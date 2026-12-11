@@ -10,13 +10,16 @@ explícita; la antigua se tacha, no se borra.
 | D3 | 2026-12-11 | Propietario | Gasto en la API de Claude autorizado con tope de 5 €, aplicado en código (`llm_spend`): «2 sí con tope de 5€». |
 | D4 | 2026-12-11 | Propietario | Las respuestas las valida un «abogado determinista» contra el texto de las fuentes: «creamos un abogado determinista que valide las respuestas en funcion del texto». |
 | D5 | 2026-12-11 | Propietario | Diseño aprobado: [spec](superpowers/specs/2026-12-11-chat-juridico-design.md). «Aprobado». |
-| D6 | 2026-12-11 | Claude (pendiente de confirmar) | El Plan 1 cubre solo el BOE de punta a punta; EUR-Lex, DGT y TC van en el Plan 2. |
+| D6 | 2026-12-11 | Propietario | El Plan 1 cubre solo el BOE de punta a punta; EUR-Lex, DGT y TC van en el Plan 2: «Sí, solo BOE». |
 | D7 | 2026-12-11 | Propietario | Codex hace el trabajo pesado y Claude audita y hace lo ligero: «encargar a codex el trabajo pesado y en claude aqui las auditorias». |
 | D8 | 2026-12-11 | Propietario | Todo queda documentado en Markdown al estilo corpushonduras: «quiero que todo lo que hagamos quede bien documentado». |
 | D9 | 2026-12-11 | Propietario | Producción: Haiku 5.5 redacta con Sonnet 5.5 como advisor; se aprovechan caché de prompts, Batches, salida estructurada y Workbench: «mejor usar sonnet de advisor». Detalle en [[plataforma-claude]]. |
-| D10 | 2026-12-11 | Claude (pendiente de confirmar) | Esta documentación es memoria del desarrollo; el chat nunca responde desde ella, solo desde evidencia oficial verificada al momento. |
+| D10 | 2026-12-11 | Propietario | Esta documentación es memoria del desarrollo; el chat nunca responde desde ella, solo desde evidencia oficial verificada al momento: «Sí, solo memoria». |
 | D11 | 2026-12-11 | Claude | Codex no consulta a Claude durante un encargo: el auditor debe ser independiente del autor. |
 | D12 | 2026-12-11 | Claude | Modelo local de desarrollo: `qwen3.5-9b-nothink` en LM Studio. |
 | D13 | 2026-12-11 | Claude | Herramientas de documentación y encargos en Node (`.mjs`) sin dependencias, con tests `node --test`: funcionan antes de que exista el `package.json` del producto. |
 | D14 | 2026-12-11 | Propietario | context-mode y graphify instalados y configurados: «puedes tambien instalar context-mode y graphify, y dejarlos totalmente configurados». graphify solo para callers, como en corpushonduras. Ver [[herramientas-contexto]]. |
 | D15 | 2026-12-11 | Claude | Ganchos de git versionados en `.githooks/` (`core.hooksPath`): pre-commit con tests de herramientas y lint de docs; post-commit y post-merge regeneran el grafo. Nunca `--no-verify`. |
+| D16 | 2026-12-11 | Propietario | Repositorio privado en GitHub como copia remota y para la CI, que ejecuta la misma verificación que el pre-push: «Sí, privado». |
+| D17 | 2026-12-11 | Propietario | Los encargos a Codex usan un perfil que solo carga los MCP context-mode y projectmem: «Sí». |
+| D18 | 2026-12-11 | Propietario | `.claude/settings.json` del proyecto deniega `git reset --hard`, `git push --force` y `--no-verify`: «Sí». |
