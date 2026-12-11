@@ -10,6 +10,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[eurlex]] — EUR-Lex (SOAP y CELLAR)
 - [[ganchos]] — Ganchos de git y de Claude Code
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
+- [[metodo-evaluacion]] — Método para medir y afirmar resultados (D20, D30, D32)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes
 

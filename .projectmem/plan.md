@@ -49,3 +49,5 @@ _Queued, but not started._
 _Move completed plans here so the top stays about the future._
 
 - [x] Fase A (D6, D10, D16-D18), fase B (D19, D20), D24 y Tarea 1 integrada (cce19aa) — 2026-12-11
+- [ ] Tras integrar T21: ajustar el gancho de cierre (D33) para que no bloquee mientras haya encargos de corrección o auditoría en curso (lo pidió el propietario)
+- [ ] Ganchos o tests para las reglas de «Medir y afirmar» (D28): informe con identificador y sin sobrescribir (juez v2), estimación de coste antes de lanzar, comprobar antes de lanzar
