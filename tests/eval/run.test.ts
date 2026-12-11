@@ -6,14 +6,19 @@ import { expect, test, vi } from 'vitest';
 import * as fixtures from '../../eval/fixtures';
 import { ejecutarEvaluacion } from '../../eval/run';
 import { answerFromDraft } from '../../eval/judge';
+import { parseIsoDate, type IsoDate } from '../../src/domain/types';
 import type { RunQuestion } from '../../src/pipeline/contrato';
+import { createRunQuestion } from '../../src/pipeline/run';
 import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
 
-async function ejecutar(contenido: string | null, sello?: string | null, modelo?: string) {
+async function ejecutar(
+  contenido: string | null, sello?: string | null, modelo?: string,
+  { crear, version }: { crear?: (hoy: IsoDate) => RunQuestion; version?: string } = {},
+) {
   const temporales = join('tmp_codex', 'salidas');
   await mkdir(temporales, { recursive: true });
   const dir = await mkdtemp(join(temporales, 'eval-'));
-  const casosPath = join(dir, 'casos.jsonl');
+  const casosPath = join(dir, `${version ?? 'casos'}.jsonl`);
   const prerregistroPath = join(dir, 'PRERREGISTRO.md');
   const runQuestion = vi.fn<RunQuestion>(async (_pregunta, emitir) => {
     emitir({ type: 'planning' });
@@ -22,11 +27,13 @@ async function ejecutar(contenido: string | null, sello?: string | null, modelo?
   });
   const sha = sello ?? createHash('sha256').update(contenido ?? '').digest('hex');
   if (contenido !== null) await writeFile(casosPath, contenido);
-  if (sello !== null) await writeFile(prerregistroPath, `# Sello\n\nsha256: ${sha}\n`);
-  const resultado = ejecutarEvaluacion({
-    casosPath, prerregistroPath, runQuestion, umbral: 0.3, salidaDir: dir,
+  const seccion = version === undefined ? '' : `## ${version}\n\n`;
+  if (sello !== null) await writeFile(prerregistroPath, `# Sello\n\n${seccion}sha256: ${sha}\n`);
+  const opciones = {
+    casosPath, prerregistroPath, crearRunQuestion: crear ?? (() => runQuestion), umbral: 0.3, salidaDir: dir,
     ahora: () => new Date('2024-06-07T08:09:10Z'), modelo,
-  });
+  };
+  const resultado = ejecutarEvaluacion(opciones);
   return { dir, resultado, runQuestion };
 }
 
@@ -146,7 +153,7 @@ test('crea el directorio de salida y limpia el temporal si falla el renombrado d
   const archivo = '2024-06-07-sin-modelo.json';
   const runQuestion = vi.fn<RunQuestion>();
   const opciones = {
-    casosPath, prerregistroPath, runQuestion, salidaDir, umbral: 0.3,
+    casosPath, prerregistroPath, crearRunQuestion: () => runQuestion, salidaDir, umbral: 0.3,
     ahora: () => new Date('2024-06-07T08:09:10Z'),
   };
   try {
@@ -194,6 +201,55 @@ test('la ejecución informa código 2 cuando el pipeline aprueba un canario', as
     await expect(resultado).resolves.toMatchObject({
       resumen: { codigoSalida: 2, total: 0 }, mensaje: 'Ejecución inválida: un canario aprobó',
     });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('el pipeline usa el hoy de cada caso cuando las preguntas no dan fecha', async () => {
+  const casos = [casoMuestra(0), { ...casoMuestra(1), fecha_referencia: parseIsoDate('2025-03-10') }];
+  const fechasUsadas: IsoDate[] = [];
+  const { dir, resultado } = await ejecutar(casos.map((c) => JSON.stringify(c)).join('\n'), undefined, undefined, {
+    crear: (hoy) => createRunQuestion({
+      today: () => { fechasUsadas.push(hoy); return hoy; },
+      llm: { complete: async () => '{}' }, connectors: [], failedRatioThreshold: 0.3, maxEvidence: 8,
+    }),
+  });
+  try {
+    expect(await resultado).toMatchObject({ rechazados: [], resumen: { total: 2 } });
+    expect(fechasUsadas).toEqual(casos.map((c) => c.fecha_referencia));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('la batería v1.1 usa su sello y ejecuta los cinco canarios', async () => {
+  const dir = await mkdtemp(join('tmp_codex', 'salidas', 'v11-'));
+  const runQuestion = vi.fn<RunQuestion>(async () => answerFromDraft('', [], 0.3));
+  const opciones = {
+    casosPath: 'eval/cases/v1.1.jsonl', prerregistroPath: 'eval/PRERREGISTRO.md',
+    crearRunQuestion: () => runQuestion, salidaDir: dir, umbral: 0.3,
+    ahora: () => new Date('2024-06-07T08:09:10Z'),
+  };
+  try {
+    const informe = await ejecutarEvaluacion(opciones);
+    expect(informe.rechazados).toEqual([]);
+    expect(informe.resumen).toMatchObject({ total: 100, canarioAprobado: false });
+    expect(informe.veredictos).toHaveLength(105);
+    expect(runQuestion).toHaveBeenCalledTimes(105);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('v1.1 detiene la evaluación si el oro de un canario aprueba', async () => {
+  const canarioAprobable = { ...casoMuestra(0), canario: true };
+  const { dir, resultado, runQuestion } = await ejecutar(
+    JSON.stringify(canarioAprobable), undefined, undefined, { version: 'v1.1' },
+  );
+  try {
+    await expect(resultado).rejects.toThrow('Un control del canario ejemplo-lau-9 aprueba');
+    expect(runQuestion).not.toHaveBeenCalled();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

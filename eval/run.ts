@@ -1,9 +1,9 @@
 // NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { resolveVigencia } from '../src/core/vigencia';
-import type { Block, Evidence, NormaMeta } from '../src/domain/types';
+import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
 import type { RunQuestion } from '../src/pipeline/contrato';
 import type { SourceConnector } from '../src/sources/types';
 import { createFixtureConnector, leerBloquesDeControl } from './fixtures';
@@ -13,15 +13,23 @@ import { CaseSchema, type EvalCase } from './schema';
 interface Opciones {
   casosPath: string;
   prerregistroPath: string;
-  runQuestion: RunQuestion;
+  crearRunQuestion: (hoy: IsoDate) => RunQuestion;
   umbral: number;
   salidaDir: string;
   ahora: () => Date;
   modelo?: string;
 }
 
-async function leerBateriaSellada(casosPath: string, prerregistroPath: string): Promise<EvalCase[]> {
-  const sello = await readFile(prerregistroPath, 'utf8');
+async function leerBateriaSellada(casosPath: string, prerregistroPath: string, version: string): Promise<EvalCase[]> {
+  let sello = await readFile(prerregistroPath, 'utf8');
+  if (/^v\d+\.\d+$/u.test(version)) {
+    const secciones = sello.split(/^## /mu).filter((seccion) => seccion.split(/\r?\n/u, 1)[0]?.trimEnd() === version);
+    const [seccion] = secciones;
+    if (seccion === undefined || secciones.length !== 1) {
+      throw new Error(`El prerregistro debe contener una única sección ${version}`);
+    }
+    sello = seccion;
+  }
   const lineasSha = sello.split(/\r?\n/u).filter((linea) => linea.startsWith('sha256:'));
   if (lineasSha.length !== 1) throw new Error('El prerregistro debe contener una única línea sha256');
   const esperado = lineasSha[0]?.slice('sha256:'.length).trim();
@@ -65,20 +73,30 @@ async function evidenciaDelCaso(c: EvalCase, fixtures: SourceConnector, dirFixtu
   });
 }
 
-async function validarBateria(casos: EvalCase[], umbral: number) {
+async function validarBateria(casos: EvalCase[], umbral: number, version: string) {
   const dirFixtures = join('tests', 'fixtures', 'boe');
   const fixtures = createFixtureConnector(dirFixtures);
   const validos: EvalCase[] = [];
   const rechazados: { caseId: string; motivo: string }[] = [];
   for (const c of casos) {
+    const controlNegativo = c.canario && version === 'v1.1';
     try {
       const evidencia = await evidenciaDelCaso(c, fixtures, dirFixtures);
       const gold = answerFromDraft(c.borrador_oro, evidencia, umbral);
       const corrupt = answerFromDraft(c.respuesta_corrupta, evidencia, umbral);
+      if (controlNegativo) {
+        const abstencion = answerFromDraft('', [], umbral);
+        if ([gold, corrupt, abstencion].some((respuesta) => judge(c, respuesta).aprobado)) {
+          throw new Error(`Un control del canario ${c.id} aprueba`);
+        }
+        validos.push(c);
+        continue;
+      }
       const validacion = validateCase(c, gold, corrupt);
       if (validacion.valid) validos.push(c);
       else rechazados.push({ caseId: c.id, motivo: validacion.motivo ?? 'El caso no supera los controles' });
     } catch (error) {
+      if (controlNegativo) throw error;
       rechazados.push({ caseId: c.id, motivo: error instanceof Error ? error.message : String(error) });
     }
   }
@@ -96,14 +114,16 @@ async function guardarInforme(salidaDir: string, archivo: string, contenido: str
   }
 }
 
-export async function ejecutarEvaluacion({ casosPath, prerregistroPath, runQuestion, umbral, salidaDir, ahora, modelo }: Opciones) {
-  const casos = await leerBateriaSellada(casosPath, prerregistroPath);
+export async function ejecutarEvaluacion({ casosPath, prerregistroPath, crearRunQuestion, umbral, salidaDir, ahora, modelo }: Opciones) {
+  const version = basename(casosPath, '.jsonl');
+  const casos = await leerBateriaSellada(casosPath, prerregistroPath, version);
   const nombreModelo = modelo ?? 'sin-modelo';
   if (!/^[\w.-]+$/u.test(nombreModelo)) throw new Error('Identificador de modelo inválido');
   const fecha = ahora().toISOString().slice(0, 10);
-  const { validos, rechazados } = await validarBateria(casos, umbral);
+  const { validos, rechazados } = await validarBateria(casos, umbral, version);
   const veredictos: Verdict[] = [];
   for (const c of validos) {
+    const runQuestion = crearRunQuestion(c.fecha_referencia);
     const respuesta = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, () => {});
     veredictos.push(judge(c, respuesta));
   }
