@@ -64,3 +64,72 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (decisión del propietario: la consulta caduca tras cada resultado)
+
+Hoy una consulta vale hasta el siguiente mensaje de texto del usuario; en modo automático eso pueden ser horas. El
+propietario decide: **una consulta caduca en cuanto llega un resultado nuevo**. Cuenta como resultado, en la
+transcripción:
+- un mensaje de texto del usuario (como ahora);
+- una notificación de tarea en segundo plano (`<task-notification>` en un mensaje de usuario);
+- el `tool_result` de una orden Bash que ejecutó `pnpm verificar`, `pnpm eval`, `pnpm test`, `pnpm mutar` o
+  `node herramientas/verificar.mjs` (busca el `tool_use_id` del `tool_use` correspondiente).
+
+`advisorEnTurno` pasa a ser `advisorVigente`: `true` si hay una consulta al advisor posterior al último resultado. Antes
+de cambiarlo, **comprueba en la transcripción real** (`transcript_path` de esta misma sesión, en solo lectura) cómo se
+guardan las notificaciones de tareas y el feedback del gancho Stop, y ajusta los tests a ese formato real. Tu entrega
+anterior está en el worktree sin comitear; parte de ella. Ejecuta tú `node --test herramientas/lib/*.test.mjs`, `pnpm
+typecheck`, `pnpm lint` y `node herramientas/saber.mjs lint`, y pega su salida en RESULTADO.md.
+
+## Reapertura 2 (sondas del coordinador que fallan)
+
+Con una transcripción sin consulta al advisor (una línea `{"type":"user","message":{"role":"user","content":"hola"}}`),
+estas órdenes se **permiten** y deben **denegarse**. En el momento del gancho `git add` aún no ha corrido, así que
+`git diff --cached` está vacío:
+
+- `git add docs/DECISIONES.md && git commit -m x`
+- `git add docs && git commit -m x`, `git add -A && git commit -m x` y `git commit -a -m x`, cuando el árbol de trabajo
+  tiene cambios (`git status --porcelain`) en `docs/DECISIONES.md`, `docs/evidencia/**` o `eval/PRERREGISTRO.md`
+- `cd /ruta && git add docs/evidencia/a.md && git commit -q -m y`
+- Un `python3 - <<EOF … open('docs/DECISIONES.md','w') … EOF` o un `sed -i` sobre esas rutas, porque el coordinador
+  edita con Python dentro de Bash y el gancho de Edit/Write no lo ve.
+
+Regla: una orden Bash que contiene `git commit` se deniega si las rutas protegidas aparecen en sus `git add` (explícitas o
+por directorio que las contenga, `-A`, `.`, `-a`) **y** tienen cambios en el árbol de trabajo o en el índice. Una orden
+Bash que escribe en una ruta protegida (redirección, `sed -i`, `tee` o un script que la nombra junto a `open(..., 'w')`)
+también. Todo, sin advisor vigente.
+
+**Contador de fallos**, con órdenes reales: casi todas empiezan por `cd /Users/… &&` y muchas acaban en un `grep` que
+sale 1 si no encuentra nada. La clave se toma de la orden principal, no de `cd`; un `grep` final sin coincidencias no
+cuenta como fallo; tres fallos de órdenes distintas no comparten clave. Un test por caso.
+
+Ejecuta tú `node --test herramientas/lib/*.test.mjs`, `pnpm typecheck`, `pnpm lint` y `node herramientas/saber.mjs lint`
+y pega la salida en RESULTADO.md.
+
+**Desactivación de emergencia (decisión del propietario: «solo tú, con un archivo»)**: si existe
+`~/.config/n8njuridico/advisor-off`, el gancho del advisor solo **avisa** (no deniega). Lo crea el propietario a mano.
+El gancho debe **denegar** cualquier orden Bash o escritura que cree, modifique o borre ese archivo o su carpeta, para
+que Claude no pueda desactivarlo. Test de ambos casos. Documéntalo en `ganchos.md`.
+
+## Reapertura 3 (sondas del coordinador con herramientas que no son Bash)
+
+Con `gancho.mjs herramienta`, la transcripción sin advisor y rutas **absolutas** (como las usa Claude):
+1. **Fallo**: `Edit` sobre `/Users/fonsi/Documents/n8nJuridico/docs/DECISIONES.md` se **permite**; debe denegarse
+   (también `Write`, `MultiEdit` y `NotebookEdit`, y las rutas de `docs/evidencia/**` y `eval/PRERREGISTRO.md`). Normaliza
+   la ruta respecto a la raíz del repo.
+2. **Exceso**: tras el tercer fallo se deniegan **todas** las herramientas, también `Read`, `TaskStop` y las de búsqueda,
+   así que no se puede diagnosticar ni parar una tarea desbocada. Criterio del coordinador: en ese estado se deniegan
+   solo las acciones (`Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Agent`); se permiten la lectura y la
+   búsqueda (`Read`, `Grep`, `Glob`, `ctx_search` y similares de solo lectura), `TaskStop` y la consulta al advisor.
+   Lista cerrada y explícita, con un test por herramienta.
+Pega en RESULTADO.md la salida de `node --test herramientas/lib/*.test.mjs`, `pnpm typecheck` y `pnpm lint`.
+
+## Reapertura 4 (el pre-commit falla: un test depende del .git del repositorio)
+
+El pre-commit verifica una **copia del commit sin `.git`**. Ahí falla `herramientas/lib/advisor.test.mjs:126` («D32
+normaliza rutas protegidas absolutas para NotebookEdit»): `fatal: no es un repositorio git`. Los tests no pueden depender
+del `.git` del repositorio: si necesitan git, crean su propio repositorio temporal (`git init` en un directorio de
+`os.tmpdir()`) o reciben la salida de git inyectada. Reprodúcelo y compruébalo con
+`GIT_DIR=/nonexistent node --test herramientas/lib/*.test.mjs` (todo a 0) y con
+`echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main 0000000000000000000000000000000000000000" | node herramientas/verificar.mjs push`
+tras comitear en tu rama. Pega ambas salidas en RESULTADO.md.

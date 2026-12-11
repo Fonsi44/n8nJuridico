@@ -1,0 +1,173 @@
+diff --git a/eval/cli.ts b/eval/cli.ts
+index d7cbe6f..1ea1764 100644
+--- a/eval/cli.ts
++++ b/eval/cli.ts
+@@ -1,13 +1,33 @@
+ // NUEVO-PORQUE: pnpm eval. Monta runQuestion con Haiku real (mismo proveedor y control de gasto que el chat, D3/D9)
+ // y el conector de fixtures del BOE (resultados reproducibles, sin red). Solo cableado: la lógica está en run.ts.
++import { execFileSync } from 'node:child_process';
+ import pg from 'pg';
+ import { createPgSpendStore, type SpendStore } from '../src/llm/budget';
+ import { createProvider } from '../src/llm/provider';
+ import { createRunQuestion } from '../src/pipeline/run';
+ import { leerConfig, leerEsfuerzoRedactor, leerVerificador } from '../src/server/deps';
+-import { ejecutarReplicas, MAX_EVIDENCIA, opcionesEval } from './run';
++import { comprobarArbolEvaluacion, ejecutarReplicas, MAX_EVIDENCIA, opcionesEval } from './run';
++
++function resolverRevisionGit(): string {
++  const opcionesGit = { encoding: 'utf8', timeout: 5000 } as const;
++  const revision = execFileSync('git', ['rev-parse', 'HEAD'], opcionesGit).trim();
++  const estado = execFileSync('git', [
++    '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal',
++    '--', 'src/', 'eval/', 'tests/fixtures/',
++  ], opcionesGit);
++  comprobarArbolEvaluacion(estado);
++  return revision;
++}
+ 
+ const { bateria, replicas } = opcionesEval(process.argv.slice(2));
++const revisionGit = (() => {
++  try {
++    return resolverRevisionGit();
++  } catch (error) {
++    console.error(error instanceof Error ? error.message : String(error));
++    process.exit(2);
++  }
++})();
+ const { databaseUrl, failedRatioThreshold } = leerConfig(process.env);
+ const verificador = leerVerificador(process.env);
+ const esfuerzoRedactor = leerEsfuerzoRedactor(process.env);
+@@ -30,7 +50,7 @@ try {
+       llm, connectors: [fixtures], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, esfuerzoRedactor,
+     }),
+     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora: () => new Date(),
+-    modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador,
++    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador,
+     presupuesto: {
+       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
+       precios: {
+diff --git a/eval/run.ts b/eval/run.ts
+index 3d6e2b4..3f0427f 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -1,9 +1,8 @@
+ // NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
+-import { execFile } from 'node:child_process';
+ import { createHash, randomUUID } from 'node:crypto';
+ import { link, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+ import { basename, join } from 'node:path';
+-import { parseArgs, promisify } from 'node:util';
++import { parseArgs } from 'node:util';
+ import { z } from 'zod';
+ import { resolveVigencia } from '../src/core/vigencia';
+ import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
+@@ -20,7 +19,6 @@ import { CaseSchema, type EvalCase } from './schema';
+ const DIR_FIXTURES = join('tests', 'fixtures', 'boe');
+ export const MAX_EVIDENCIA = 8;
+ const JUEZ = 'juez-v2';
+-const ejecutar = promisify(execFile);
+ const VERSION_BATERIA = /^v\d+\.\d+$/u;
+ type ArchivosFixtures = Awaited<ReturnType<typeof leerFixtures>>['archivos'];
+ 
+@@ -38,6 +36,7 @@ interface Opciones {
+   umbral: number;
+   salidaDir: string;
+   ahora: () => Date;
++  revisionGit: string;
+   modelo?: string;
+   esfuerzoRedactor?: 'medium' | 'high';
+   verificador?: boolean;
+@@ -48,6 +47,12 @@ function validarReplicas(replicas: number): void {
+   if (!Number.isSafeInteger(replicas) || replicas < 1) throw new Error('--replicas debe ser un entero positivo');
+ }
+ 
++export function comprobarArbolEvaluacion(estadoPorcelana: string): void {
++  if (estadoPorcelana.trim()) {
++    throw new Error('Evaluación cancelada: hay cambios sin comitear en src/, eval/ o tests/fixtures/.');
++  }
++}
++
+ export function opcionesEval(args: string[]) {
+   const { values } = parseArgs({ args, options: { bateria: { type: 'string' }, replicas: { type: 'string' } } });
+   const bateria = values.bateria ?? 'v1.1';
+@@ -268,15 +273,10 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+   const { casos, sha256Bateria } = await leerBateriaSellada(casosPath, prerregistroPath, bateria);
+   const modelo = opciones.modelo ?? 'sin-modelo';
+   if (!/^[\w.-]+$/u.test(modelo)) throw new Error('Identificador de modelo inválido');
+-  const [snapshot, git, cambios] = await Promise.all([
+-    leerFixtures(DIR_FIXTURES),
+-    ejecutar('git', ['rev-parse', 'HEAD'], { timeout: 5000 }),
+-    ejecutar('git', ['--no-optional-locks', 'diff', '--no-ext-diff', '--no-textconv', 'HEAD', '--',
+-      'src', 'eval/*.ts', 'package.json', 'pnpm-lock.yaml'], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }),
+-  ]);
++  const snapshot = await leerFixtures(DIR_FIXTURES);
+   const config = {
+-    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: snapshot.sha256, revisionGit: git.stdout.trim(), umbral, modelo,
+-    sha256CambiosGit: createHash('sha256').update(cambios.stdout).digest('hex'),
++    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: snapshot.sha256, revisionGit: opciones.revisionGit, umbral, modelo,
++    sha256CambiosGit: createHash('sha256').update('').digest('hex'),
+     esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
+     precios: presupuesto?.precios,
+   };
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index 35a1a69..a662d5f 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:f
+ import { join } from 'node:path';
+ import { expect, test, vi } from 'vitest';
+ import * as fixtures from '../../eval/fixtures';
+-import { describirRespuesta, ejecutarEvaluacion, ejecutarReplicas, opcionesEval } from '../../eval/run';
++import { comprobarArbolEvaluacion, describirRespuesta, ejecutarEvaluacion, ejecutarReplicas, opcionesEval } from '../../eval/run';
+ import { answerFromDraft } from '../../eval/judge';
+ import { parseIsoDate, type IsoDate } from '../../src/domain/types';
+ import type { FinalAnswer, RunQuestion } from '../../src/pipeline/contrato';
+@@ -31,6 +31,7 @@ async function ejecutar(
+   if (sello !== null) await writeFile(prerregistroPath, `# Sello\n\n${seccion}sha256: ${sha}\n`);
+   const opciones = {
+     casosPath, prerregistroPath, crearRunQuestion: crear ?? (() => runQuestion), umbral: 0.3, salidaDir: dir,
++    revisionGit: 'a'.repeat(40),
+     ahora: () => new Date('2024-06-07T08:09:10Z'), modelo,
+   };
+   const resultado = ejecutarEvaluacion(opciones);
+@@ -152,6 +153,7 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
+   const runQuestion = vi.fn<RunQuestion>();
+   const opciones = {
+     casosPath, prerregistroPath, crearRunQuestion: () => runQuestion, salidaDir, umbral: 0.3,
++    revisionGit: 'a'.repeat(40),
+     ahora: () => new Date('2024-06-07T08:09:10Z'),
+   };
+   try {
+@@ -166,7 +168,7 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
+       expect(informe.archivo).toMatch(/^2024-06-07T08-09-10\.000Z-.+-r1\.json$/u);
+       expect(JSON.parse(await readFile(join(salidaDir, informe.archivo), 'utf8'))).toMatchObject({
+         juez: 'juez-v2', sha256Bateria: sha.toLowerCase(), sha256Fixtures: expect.stringMatching(/^[a-f0-9]{64}$/u),
+-        revisionGit: expect.stringMatching(/^[a-f0-9]{40,64}$/u),
++        revisionGit: 'a'.repeat(40),
+         sha256CambiosGit: expect.stringMatching(/^[a-f0-9]{64}$/u), replica: 1, umbral: informe.umbral,
+         modelo: 'sin-modelo', esfuerzoRedactor: 'medium', verificador: true,
+       });
+@@ -253,6 +255,7 @@ test('la batería v1.1 usa su sello y ejecuta los cinco canarios', { timeout: 20
+   const opciones = {
+     casosPath: 'eval/cases/v1.1.jsonl', prerregistroPath: 'eval/PRERREGISTRO.md',
+     crearRunQuestion: () => runQuestion, salidaDir: dir, umbral: 0.3,
++    revisionGit: 'a'.repeat(40),
+     ahora: () => new Date('2024-06-07T08:09:10Z'),
+   };
+   try {
+@@ -422,3 +425,15 @@ test('describirRespuesta sin evidencias deja la fecha en null', () => {
+   };
+   expect(describirRespuesta('c3', sinEvidencia)).toMatchObject({ refDate: null, evidencias: [], quitadas: [] });
+ });
++
++
++test('la evaluación exige un estado limpio en las rutas consultadas', () => {
++  expect(() => comprobarArbolEvaluacion('')).not.toThrow();
++  for (const estado of [
++    ' M src/pipeline/run.ts\n',
++    'M  eval/run.ts\n',
++    '?? tests/fixtures/boe/nuevo.json\n',
++  ]) {
++    expect(() => comprobarArbolEvaluacion(estado)).toThrow(/cambios sin comitear/u);
++  }
++});

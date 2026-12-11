@@ -2,6 +2,7 @@
 
 Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 
+- [[auditoria-cruzada]] — Auditoría cruzada, Codex audita a Claude (D33)
 - [[boe-api]] — API de legislación consolidada del BOE
 - [[calidad]] — Calidad del código con herramientas probadas (D27)
 - [[cola-pesados]] — Cola FIFO de trabajos pesados con margen del 15 %
@@ -14,6 +15,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[mutantes]] — Convertir los mutantes supervivientes en encargos (D27)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes
+- [[trampas-encargos]] — Trampas comprobadas al integrar encargos de Codex
 
 ## Errores conocidos
 

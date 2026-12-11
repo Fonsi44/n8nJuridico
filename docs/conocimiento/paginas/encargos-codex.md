@@ -43,16 +43,6 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
 Error conocido: [[codex-broker-vivo]].
 
-## Auditoría cruzada (D33)
+Auditoría cruzada (D33): [[auditoria-cruzada]].
 
-- `node herramientas/codex.mjs auditar` inicializa `docs/encargos/AUDITADO_HASTA` con el commit raíz
-  si falta. Si hay pendientes, prepara el siguiente `A<nn>-AUDITORIA` con el rango fijado a hashes,
-  pide una auditoría de solo lectura y muestra la orden `lanzar`. Si ya está al día, imprime «nada que auditar».
-- Se auditan los commits desde la marca hasta HEAD. Quedan fuera los marcados con el trailer
-  `Autor-codigo: codex` y los que solo tocan memoria regenerada, entregas o revisiones de Codex,
-  recibos de auditoría o la marca. Los cambios de `ENCARGO.md` de encargos ordinarios se auditan,
-  igual que los commits que mezclan rutas excluidas con cambios auditables.
-- El autor corrige y el auditor verifica el arreglo. Registra la confirmación en una línea
-  `verificado: SÍ` en el `REVISION.md` del recibo de auditoría. Ejecuta
-  `node herramientas/codex.mjs auditado <hash>` para avanzar la marca. El rango del `ENCARGO.md`
-  del recibo debe incluir el destino y cubrir todos los pendientes hasta ese commit.
+Trampas comprobadas al integrar: [[trampas-encargos]].
