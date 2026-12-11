@@ -11,21 +11,21 @@ import { answerFromDraft, coincideArticulo, judge } from './judge';
 import { CaseSchema, type EvalCase } from './schema';
 
 const mitades = ['ajuste', 'final'] as const;
-const tipos = ['negacion', 'cantidad', 'sujeto'] as const;
+export const tiposContradiccion = ['negacion', 'cantidad', 'sujeto'] as const;
 const umbralAuditoria = 0.3;
 const lineaNoVacia = z.string().regex(/^\S(?:[^\r\n\u2028\u2029]*\S)?$/u);
 const registroSchema = z.strictObject({
   id: z.string().regex(/^\S+$/u),
   caseId: z.string().regex(/^\S+$/u),
-  tipo: z.enum(tipos),
+  tipo: z.enum(tiposContradiccion),
   mitad: z.enum(mitades),
   original: lineaNoVacia,
   contradicha: lineaNoVacia,
   motivo: lineaNoVacia,
   pregunta: lineaNoVacia,
 });
-type Registro = z.infer<typeof registroSchema>;
-type Mitad = Registro['mitad'];
+export type Registro = z.infer<typeof registroSchema>;
+export type Mitad = Registro['mitad'];
 
 function citasYMarcadoresLiterales(linea: string) {
   return linea.match(/«[^»]*»|\[E\d+\]/gu) ?? [];
@@ -190,7 +190,7 @@ function leerJsonl(texto: string, archivo: string) {
   return { registros, errores };
 }
 
-async function cli() {
+export async function leerContradicciones() {
   const archivo = 'contradicciones-v1.jsonl';
   const [textoCasos, textoRegistros] = await Promise.all([
     readFile(new URL('./cases/v1.1.jsonl', import.meta.url), 'utf8'),
@@ -207,15 +207,20 @@ async function cli() {
   const candidatos = [...casosCitados(casos).values()].map(({ caso }) => caso);
   const evidencia = await cargarEvidencias(candidatos.filter(({ id }) => referenciados.has(id)));
   const resultado = validarContradicciones(registros, casos, evidencia);
+  return { ...resultado, errores: [...errores, ...resultado.errores] };
+}
+
+async function cli() {
+  const resultado = await leerContradicciones();
   for (const mitad of mitades) {
     const recuentos = resultado.recuentos[mitad];
-    const desglose = tipos.map((tipo) => `${tipo}=${recuentos[tipo]}`).join(', ');
+    const desglose = tiposContradiccion.map((tipo) => `${tipo}=${recuentos[tipo]}`).join(', ');
     console.log(`${mitad}: ${Object.values(recuentos).reduce((a, b) => a + b, 0)} válidas (${desglose})`);
   }
   console.log(`Descartes: ${resultado.descartes.length}`);
   for (const { id, motivo } of resultado.descartes) console.log(`  ${id}: ${motivo}`);
-  for (const error of [...errores, ...resultado.errores]) console.error(error);
-  if (errores.length + resultado.errores.length > 0) process.exitCode = 1;
+  for (const error of resultado.errores) console.error(error);
+  if (resultado.errores.length > 0) process.exitCode = 1;
 }
 
 if (import.meta.main) {
