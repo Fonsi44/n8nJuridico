@@ -1,0 +1,148 @@
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index 7b1f679..fcb2538 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -183,16 +183,15 @@ function abstainWithoutEvidence(state: SearchState, available: boolean): FinalAn
+ 
+ async function auditarRespuesta(
+   draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
+-): Promise<AuditResult> {
++): Promise<AuditResult | { kind: 'salida_invalida' }> {
+   const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
+   emit({ type: 'auditing', sentences: audit.sentences.length });
+   if (audit.abstain || deps.implicacion !== true) return audit;
+ 
+   const aprobadas = audit.sentences.filter(frase => frase.kind === 'ok');
+   const resultado = await comprobarImplicacion(deps.llm, pregunta, aprobadas.map(({ text }) => text));
+-  const conservadas = new Set(resultado.kind === 'veredicto'
+-    ? aprobadas.filter((_, indice) => !resultado.rechazadas.has(indice))
+-    : []);
++  if (resultado.kind === 'salida_invalida') return resultado;
++  const conservadas = new Set(aprobadas.filter((_, indice) => !resultado.rechazadas.has(indice)));
+   const sentences = audit.sentences.filter(frase => frase.kind === 'removed' || conservadas.has(frase));
+   const failedRatio = (audit.sentences.length - conservadas.size) / audit.sentences.length;
+   const debeAbstenerse = conservadas.size === 0 || failedRatio > deps.failedRatioThreshold;
+@@ -241,6 +240,7 @@ export async function runQuestion(
+ 
+     if (deps.verificador) {
+       const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
++      if ('kind' in resultado) return abstain(state, 'llm_no_disponible', 'El verificador devolvió una salida inválida.');
+       if (!resultado.responde) return abstain(state, 'sin_evidencia', 'La evidencia encontrada no responde a la pregunta');
+       evidence = resultado.evidencia;
+     }
+@@ -253,6 +253,7 @@ export async function runQuestion(
+       effort: deps.esfuerzoRedactor ?? 'medium',
+     });
+     const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit);
++    if ('kind' in audit) return abstain(state, 'llm_no_disponible', 'La comprobación de implicación devolvió una salida inválida.');
+     if (audit.abstain) return abstain(state, 'auditoria');
+     return answer(audit, evidence);
+   } catch (error) {
+diff --git a/src/pipeline/verificador.ts b/src/pipeline/verificador.ts
+index 2c9fc05..bb0106b 100644
+--- a/src/pipeline/verificador.ts
++++ b/src/pipeline/verificador.ts
+@@ -36,7 +36,7 @@ export function parseVerificacion(raw: string): z.infer<typeof VerificacionSchem
+ 
+ export async function verificarEvidencia(
+   llm: LlmProvider, question: string, evidence: Evidence[],
+-): Promise<{ responde: boolean; evidencia: Evidence[] }> {
++): Promise<{ responde: boolean; evidencia: Evidence[] } | { kind: 'salida_invalida' }> {
+   const verificacion = parseVerificacion(await llm.complete({
+     system: VERIFIER_SYSTEM,
+     messages: [{ role: 'user', content: writerUserMessage(question, evidence) }],
+@@ -44,11 +44,12 @@ export async function verificarEvidencia(
+     maxTokens: 1000,
+     jsonSchema: VERIFICACION_JSON_SCHEMA,
+   }));
+-  if (verificacion === null) return { responde: true, evidencia: evidence };
++  if (verificacion === null) return { kind: 'salida_invalida' };
+   if (!verificacion.responde) return { responde: false, evidencia: [] };
+ 
+   const refs = new Set(verificacion.refs);
+   const seleccion = evidence.filter(({ ref }) => refs.has(ref));
++  // La literalidad no garantiza pertinencia. Este límite se mide con los casos SIN_RESPUESTA.
+   if (!seleccion.some(({ version }) => verifyQuote(verificacion.fragmento, version.text).ok)) {
+     return { responde: false, evidencia: [] };
+   }
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index 09a9bf7..582c24b 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -394,7 +394,7 @@ test.each([
+     const { deps, emit, complete } = setup();
+     complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(borrador).mockResolvedValueOnce(salida);
+     expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
+-      .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++      .toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible', message: 'La comprobación de implicación devolvió una salida inválida.' });
+   },
+ );
+ 
+@@ -406,7 +406,7 @@ property.prop([fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 })
+     complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(`${draft}\n${draft}`)
+       .mockResolvedValueOnce(JSON.stringify({ frases }));
+     expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
+-      .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++      .toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible', message: 'La comprobación de implicación devolvió una salida inválida.' });
+   },
+ );
+ 
+@@ -704,18 +704,26 @@ test.each([
+ 
+ const fragmentoVerificador = 'por las partes. Si esta fuera inferior a cinco años';
+ 
+-test.each([
+-  ['referencias válidas y desconocidas', JSON.stringify({
+-    responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9', fragmento: fragmentoVerificador,
+-  }), false],
+-  ['JSON inválido', '{', true],
+-])('el verificador deja al redactor la evidencia prevista con %s', async (_caso, verificacion, conservaTodo) => {
++test.each(['{', '{}'])('el verificador se abstiene ante una salida inválida (%s)', async salida => {
++  const { deps, emit, complete } = setup();
++  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(salida)
++    .mockResolvedValueOnce(draft.replace('[E1]', '[E2]'));
++
++  expect(await runQuestion(q, { ...deps, verificador: true }, emit)).toMatchObject({
++    kind: 'abstention', reason: 'llm_no_disponible', message: 'El verificador devolvió una salida inválida.',
++  });
++  expect(complete).toHaveBeenCalledTimes(2);
++  expect(emit).not.toHaveBeenCalledWith({ type: 'drafting' });
++});
++
++test('el verificador entrega al redactor solo la evidencia seleccionada con referencias válidas', async () => {
+   const { deps, emit, complete } = setup();
+-  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(verificacion);
+-  if (conservaTodo) complete.mockResolvedValueOnce(draft.replace('[E1]', '[E2]'));
++  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(JSON.stringify({
++    responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9', fragmento: fragmentoVerificador,
++  }));
+ 
+   expect(await runQuestion(q, { ...deps, verificador: true }, emit)).toMatchObject({
+-    kind: 'answer', evidence: [{ ref: conservaTodo ? 'E2' : 'E1', block: { blockId: 'a9' } }],
++    kind: 'answer', evidence: [{ ref: 'E1', block: { blockId: 'a9' } }],
+   });
+   expect(complete).toHaveBeenCalledTimes(3);
+   expect(complete).toHaveBeenNthCalledWith(2, expect.objectContaining({
+@@ -723,7 +731,7 @@ test.each([
+   }));
+   expect(complete).toHaveBeenNthCalledWith(3, expect.objectContaining({ system: WRITER_SYSTEM }));
+   const contenido = complete.mock.calls[2]?.[0].messages[0]?.content;
+-  expect(contenido?.match(/^\[E\d+\]/gm)).toEqual(conservaTodo ? ['[E1]', '[E2]'] : ['[E1]']);
++  expect(contenido?.match(/^\[E\d+\]/gm)).toEqual(['[E1]']);
+   expect(contenido?.split(fragmentoVerificador)).toHaveLength(2);
+   expect(emit).toHaveBeenCalledWith({ type: 'drafting' });
+ });
+diff --git a/tests/pipeline/verificador.test.ts b/tests/pipeline/verificador.test.ts
+index 0701186..3662cef 100644
+--- a/tests/pipeline/verificador.test.ts
++++ b/tests/pipeline/verificador.test.ts
+@@ -113,7 +113,7 @@ test('descarta la evidencia al recibir un veredicto negativo aunque incluya refe
+   expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
+ });
+ 
+-test('conserva toda la evidencia ante JSON inválido', async () => {
++test('distingue el JSON inválido de la falta de evidencia', async () => {
+   const llm = createFakeProvider(() => '{');
+-  expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: true, evidencia });
++  expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ kind: 'salida_invalida' });
+ });
