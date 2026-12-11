@@ -1,0 +1,32 @@
+# NUEVO-PORQUE: D16. La CI ejecuta la misma verificación que el pre-push: herramientas/verificar.mjs.
+name: verificar
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # gitleaks revisa toda la historia
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: gitleaks 8.30.1 (binario oficial, con su checksum)
+        run: |
+          v=8.30.1; f=gitleaks_${v}_linux_x64.tar.gz
+          curl -sSLO "https://github.com/gitleaks/gitleaks/releases/download/v${v}/${f}"
+          curl -sSLO "https://github.com/gitleaks/gitleaks/releases/download/v${v}/gitleaks_${v}_checksums.txt"
+          grep " ${f}\$" "gitleaks_${v}_checksums.txt" | sha256sum -c -
+          tar -xzf "$f" gitleaks && sudo mv gitleaks /usr/local/bin/ && rm -f "$f" "gitleaks_${v}_checksums.txt"
+      - name: pnpm (cuando exista package.json, con packageManager)
+        if: hashFiles('package.json') != ''
+        uses: pnpm/action-setup@v6
+      - name: dependencias
+        if: hashFiles('package.json') != ''
+        run: pnpm install --frozen-lockfile
+      - run: node herramientas/verificar.mjs todo
