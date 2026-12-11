@@ -5,7 +5,7 @@ import { normalizeText } from './normalize';
 const MARCADOR_DEROGACION = /^(Artículo|Disposición)[^()]{0,200}\((Derogad[oa]|Sin contenido)\)\s*$/;
 
 /** La versión con la fechaVigencia mayor que no pasa de refDate; en empate, la de fechaPublicacion mayor. */
-function versionEnFecha(versions: BlockVersion[], refDate: IsoDate): BlockVersion | undefined {
+export function versionEnFecha(versions: BlockVersion[], refDate: IsoDate): BlockVersion | undefined {
   let elegida: BlockVersion | undefined;
   for (const candidata of versions) {
     if (candidata.fechaVigencia > refDate) continue;

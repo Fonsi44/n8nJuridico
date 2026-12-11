@@ -1,0 +1,349 @@
+// NUEVO-PORQUE: prueba el contrato del orquestador con textos oficiales guardados y sin red.
+import { readFileSync } from 'node:fs';
+import { test as property } from '@fast-check/vitest';
+import fc from 'fast-check';
+import { expect, test, vi } from 'vitest';
+import { parseIsoDate } from '../../src/domain/types';
+import { createFakeProvider } from '../../src/llm/fake';
+import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
+import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
+import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+import { createRunQuestion, runQuestion, type ProgressEvent, type RunDeps, type Turno } from '../../src/pipeline/run';
+import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
+import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
+
+const fixture = (name: string) => readFileSync(new URL(`../fixtures/boe/${name}`, import.meta.url), 'utf8');
+const lau = parseMetadata(JSON.parse(fixture('lau-metadatos.json')));
+const ley30 = parseMetadata(JSON.parse(fixture('ley30-metadatos.json')));
+const lauResults = parseSearch(JSON.parse(fixture('busqueda-lau.json'))).filter(({ id }) => id === lau.id);
+const lauBlocks = parseFullText(lau.id, fixture('lau-texto.xml'));
+const ley30Block = parseBlock(ley30.id, fixture('ley30-a1.xml'));
+const lauIndex = parseIndex(fixture('lau-indice.xml'));
+const today = parseIsoDate('2026-12-11');
+const q = { question: '¿Cuál es el plazo mínimo de un alquiler de vivienda?', history: [] };
+const plan: SearchPlan = {
+  standaloneQuestion: q.question,
+  ambito: 'civil',
+  refDate: today,
+  normasCandidatas: [],
+  searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: ['plazo mínimo'] }],
+  keyTerms: ['plazo mínimo', 'arrendamiento', 'vivienda'],
+};
+const draft = 'Según el art. 9 de la LAU, «por las partes. Si esta fuera inferior a cinco años» [E1]';
+const notices = [
+  'La consolidación del BOE solo refleja modificaciones y derogaciones expresas y tarda de 1 a 3 días en aplicar una modificación publicada. Cada cita muestra la fecha de su última actualización consolidada.',
+  'El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.',
+  'La herramienta no sustituye el asesoramiento profesional.',
+];
+
+function boe(): SourceConnector {
+  return {
+    source: 'boe',
+    search: vi.fn(async () => lauResults),
+    getMetadata: vi.fn(async id => id === lau.id ? lau : ley30),
+    getFullText: vi.fn(async id => id === lau.id ? lauBlocks : [ley30Block]),
+    getIndex: async id => id === lau.id ? lauIndex : [{ blockId: ley30Block.blockId, titulo: ley30Block.titulo }],
+    getBlock: async (id, blockId) => {
+      const blocks = id === lau.id ? lauBlocks : [ley30Block];
+      const block = blocks.find(block => block.blockId === blockId);
+      if (!block) throw new Error(`Fixture ausente para ${id}/${blockId}`);
+      return block;
+    },
+  };
+}
+
+function setup(
+  script = (system: string) => system === PLANNER_SYSTEM ? JSON.stringify(plan) : draft,
+  connector = boe(),
+) {
+  const llm = createFakeProvider(({ system }) => script(system));
+  const complete = vi.spyOn(llm, 'complete');
+  const deps: RunDeps = { llm, connectors: [connector], today: () => today, failedRatioThreshold: 0.3, maxEvidence: 8 };
+  const emit = vi.fn<(event: ProgressEvent) => void>();
+  return { deps, emit, complete, connector };
+}
+
+test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async () => {
+  const { deps, emit, complete, connector } = setup();
+  const result = await createRunQuestion(deps)(q, emit);
+  expect(result).toMatchObject({
+    kind: 'answer',
+    text: draft,
+    evidence: [{ ref: 'E1', block: { blockId: 'a9' }, refDate: today }],
+    audit: { abstain: false, finalText: draft },
+    notices: [...notices, 'Texto consolidado del BOE actualizado a 20261113T084105Z'],
+  });
+  const events = emit.mock.calls.map(([event]) => event);
+  const fetching = events.filter(event => event.type === 'fetching');
+  expect(fetching).toContainEqual({ type: 'fetching', normaId: lau.id, blockId: 'a9' });
+  expect(events).toEqual([
+    { type: 'planning' },
+    { type: 'searching', source: 'boe', terms: 'arrendamientos plazo mínimo' },
+    ...fetching,
+    { type: 'drafting' },
+    { type: 'auditing', sentences: 1 },
+  ]);
+  expect(connector.getMetadata).toHaveBeenCalledExactlyOnceWith(lau.id);
+  expect(connector.getFullText).toHaveBeenCalledExactlyOnceWith(lau.id);
+  expect(complete).toHaveBeenCalledTimes(2);
+  expect(complete).toHaveBeenNthCalledWith(1, {
+    system: PLANNER_SYSTEM,
+    messages: [{ role: 'user', content: expect.stringContaining(`Hoy es ${today}`) }],
+    effort: 'low',
+    maxTokens: 2000,
+    jsonSchema: PLAN_JSON_SCHEMA,
+  });
+  expect(complete).toHaveBeenNthCalledWith(2, {
+    system: WRITER_SYSTEM,
+    messages: [{ role: 'user', content: expect.stringContaining('[E1] Ley 29/1994') }],
+    effort: 'medium',
+    maxTokens: 4000,
+  });
+});
+
+test('solo envía al planificador los seis últimos mensajes recortados y la pregunta actual', async () => {
+  const { deps, emit, complete } = setup();
+  const history: Turno[] = Array.from({ length: 8 }, (_, index) => ({
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    content: `${index}${'á'.repeat(1999)}resto privado`,
+  }));
+  await runQuestion({ ...q, history }, deps, emit);
+  expect(complete.mock.calls[0]?.[0].messages).toEqual([
+    ...history.slice(2).map(({ role, content }) => ({ role, content: content.slice(0, 2000) })),
+    { role: 'user', content: expect.stringContaining(q.question) },
+  ]);
+  expect(complete.mock.calls[1]?.[0].messages[0]?.content).not.toContain('á'.repeat(50));
+});
+
+test('reintenta el plan una sola vez y después busca con el plan por defecto', async () => {
+  const { deps, emit, complete, connector } = setup(system => system === PLANNER_SYSTEM ? 'basura' : draft);
+  const result = await runQuestion(q, deps, emit);
+  expect(result.kind).toBe('answer');
+  const [backup] = defaultPlan(q.question, today).searches;
+  expect(connector.search).toHaveBeenCalledExactlyOnceWith({
+    tituloWords: backup?.tituloWords, textoPhrases: backup?.textoPhrases,
+  }, 3);
+  expect(complete).toHaveBeenCalledTimes(3);
+  expect(complete.mock.calls[1]).toEqual(complete.mock.calls[0]);
+});
+
+test('usa un segundo plan válido tras el primer JSON incorrecto', async () => {
+  const standaloneQuestion = '¿Qué dice el art. 9 de la LAU?';
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce('basura').mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion, keyTerms: [] }));
+  const result = await runQuestion({ ...q, question: '¿Y qué dice ese artículo?' }, deps, emit);
+  expect(result).toMatchObject({ kind: 'answer', evidence: [{ block: { blockId: 'a9' } }] });
+  expect(complete.mock.calls[2]?.[0].messages[0]?.content).toContain(standaloneQuestion);
+});
+
+test('selecciona el art. 9 de la LAU por número aunque otros términos coincidan', async () => {
+  const question = '¿Qué dice el art. 9 de la LAU?';
+  const { deps, emit } = setup(system => system === PLANNER_SYSTEM
+    ? JSON.stringify({ ...plan, standaloneQuestion: question, keyTerms: ['competencia'] })
+    : draft);
+  const result = await runQuestion({ ...q, question }, deps, emit);
+  expect(result).toMatchObject({ kind: 'answer', evidence: [{ ref: 'E1', block: { blockId: 'a9' } }] });
+  expect(emit.mock.calls.map(([event]) => event).filter(e => e.type === 'fetching'))
+    .toEqual([{ type: 'fetching', normaId: lau.id, blockId: 'a9' }]);
+});
+
+test('mantiene el artículo pedido aunque el planificador cambie el número al reformular', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: '¿Qué dice el art. 10 de la LAU?' }));
+  const result = await runQuestion({ ...q, question: '¿Qué dice el art. 9?' }, deps, emit);
+  expect(result).toMatchObject({ kind: 'answer', evidence: [{ block: { blockId: 'a9' } }] });
+});
+
+test('se abstiene cuando la única cita es inventada e informa qué buscó y qué encontró', async () => {
+  const { deps, emit } = setup(system => system === PLANNER_SYSTEM
+    ? JSON.stringify(plan)
+    : 'La ley dice «Esta cita está inventada al completo» [E1]');
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'abstention',
+    reason: 'auditoria',
+    tried: [{ source: 'boe', terms: 'arrendamientos plazo mínimo' }],
+    candidates: [lau],
+    notices,
+  });
+});
+
+function setupHistorical(draft: string) {
+  const connector = boe();
+  connector.search = vi.fn(async () => [...lauResults, ley30]);
+  const fullText = connector.getFullText;
+  connector.getFullText = vi.fn(async id => (await fullText(id)).filter(b => b.blockId === (id === lau.id ? 'a9' : 'a1')));
+  const historicalPlan = {
+    ...plan, refDate: parseIsoDate('2020-01-01'), standaloneQuestion: '¿Qué dicen el art. 9 de la LAU y el art. 1 de la Ley 30/1992?',
+  };
+  const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM
+    ? JSON.stringify(historicalPlan)
+    : draft, connector);
+  return { deps, emit, complete, refDate: historicalPlan.refDate };
+}
+
+test('entrega solo evidencia citada en líneas aprobadas y cuenta las líneas con contenido', async () => {
+  const accepted = [draft, draft, draft];
+  const rejected = '«Esta cita está inventada al completo» [E2]';
+  const { deps, emit, complete } = setupHistorical(['', ...accepted, '  ', rejected].join('\n'));
+  const result = await runQuestion(q, deps, emit);
+  expect(result).toMatchObject({
+    kind: 'answer',
+    text: accepted.join('\n'),
+    evidence: [{ ref: 'E1', norma: { id: lau.id } }],
+    notices: [...notices, `Texto consolidado del BOE actualizado a ${lau.fechaActualizacion}`],
+  });
+  expect(complete.mock.calls[1]?.[0].messages[0]?.content).toContain('[E2] Ley 30/1992');
+  expect(emit).toHaveBeenLastCalledWith({ type: 'auditing', sentences: 4 });
+});
+
+test('cita dos normas vigentes en la fecha del plan y aplica el tope de evidencia al total', async () => {
+  const second = '«La presente Ley establece y regula las bases del régimen jurídico» [E2]';
+  const { deps, emit, complete, refDate } = setupHistorical(`${draft}\n${second}\n${second}`);
+  expect(await runQuestion(q, { ...deps, maxEvidence: 2 }, emit)).toMatchObject({
+    kind: 'answer',
+    evidence: [
+      { ref: 'E1', norma: { id: lau.id }, refDate },
+      { ref: 'E2', norma: { id: ley30.id }, refDate },
+    ],
+    notices: [...notices, ...[lau, ley30].map(n => `Texto consolidado del BOE actualizado a ${n.fechaActualizacion}`)],
+  });
+  expect(await runQuestion(q, { ...deps, maxEvidence: 1 }, emit)).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  expect(complete.mock.calls[3]?.[0].messages[0]?.content).not.toContain('[E2]');
+});
+
+test('respeta el umbral de auditoría inyectado', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(`${draft}\nsin marcador`);
+  expect(await runQuestion(q, { ...deps, failedRatioThreshold: 0.5 }, emit)).toMatchObject({
+    kind: 'answer',
+    text: draft,
+    audit: { failedRatio: 0.5, abstain: false },
+  });
+});
+
+const secondSearch = { source: 'boe', tituloWords: ['alquiler'], textoPhrases: ['duración'] } satisfies SearchPlan['searches'][number];
+const twoSearches = { ...plan, searches: [...plan.searches, secondSearch] };
+
+test('todas las búsquedas fallan con 503 y conserva ambos intentos', async () => {
+  const { deps, emit, complete, connector } = setup();
+  connector.search = vi.fn().mockRejectedValue(new SourceUnavailableError('boe', 503));
+  complete.mockResolvedValueOnce(JSON.stringify(twoSearches));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'abstention',
+    reason: 'fuente_no_disponible',
+    message: expect.stringContaining('No he podido consultar el BOE'),
+    tried: [
+      { source: 'boe', terms: 'arrendamientos plazo mínimo' },
+      { source: 'boe', terms: 'alquiler duración' },
+    ],
+    candidates: [],
+    notices,
+  });
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('continúa si la primera búsqueda falla y la segunda obtiene evidencia', async () => {
+  const { deps, emit, complete, connector } = setup();
+  connector.search = vi.fn()
+    .mockRejectedValueOnce(new SourceUnavailableError('boe', 'timeout'))
+    .mockResolvedValueOnce(lauResults);
+  complete.mockResolvedValueOnce(JSON.stringify(twoSearches));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'answer', text: draft });
+  expect(connector.search).toHaveBeenCalledTimes(2);
+});
+
+test('una consulta exitosa y vacía tras un error cuenta como BOE disponible', async () => {
+  const { deps, emit, complete, connector } = setup();
+  connector.search = vi.fn().mockRejectedValueOnce(new SourceUnavailableError('boe', 503)).mockResolvedValueOnce([]);
+  complete.mockResolvedValueOnce(JSON.stringify(twoSearches));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
+});
+
+test('sin conector BOE indica qué consulta quedó sin atender', async () => {
+  const { deps, emit } = setup();
+  expect(await runQuestion(q, { ...deps, connectors: [] }, emit)).toMatchObject({
+    kind: 'abstention', reason: 'fuente_no_disponible',
+    tried: [{ source: 'boe', terms: 'arrendamientos plazo mínimo' }],
+  });
+});
+
+test('deduplica normas, limita cada búsqueda a tres y se detiene al tener cinco', async () => {
+  const duplicate = { ...lau, titulo: 'Duplicado que no debe reemplazar la primera ficha' };
+  const norms = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => ({ ...ley30, id }));
+  const { deps, emit, complete, connector } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...twoSearches, searches: [...twoSearches.searches, secondSearch, secondSearch] }));
+  connector.search = vi.fn()
+    .mockResolvedValueOnce([lau, ...norms.slice(0, 3)])
+    .mockResolvedValueOnce([duplicate, ...norms.slice(2, 5)])
+    .mockResolvedValueOnce(norms.slice(4));
+  connector.getMetadata = vi.fn(async id => ({ ...ley30, id }));
+  connector.getFullText = vi.fn(async () => []);
+  const result = await runQuestion(q, deps, emit);
+  expect(result).toMatchObject({
+    kind: 'abstention', reason: 'sin_evidencia',
+    candidates: [lau, ...norms.slice(0, 4)],
+  });
+  expect(connector.search).toHaveBeenCalledTimes(2);
+  expect(connector.search).toHaveBeenNthCalledWith(2, { tituloWords: ['alquiler'], textoPhrases: ['duración'] }, 3);
+  expect(vi.mocked(connector.getMetadata).mock.calls.flat()).toEqual([lau.id, 'A', 'B', 'C', 'D']);
+});
+
+test('sin resultados no llama al redactor', async () => {
+  const { deps, emit, complete, connector } = setup();
+  connector.search = vi.fn(async () => []);
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia', candidates: [], notices });
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la ficha de búsqueda no lo indique', async () => {
+  const { deps, emit, complete, connector } = setup();
+  connector.search = vi.fn(async () => [{ ...ley30, fechaDerogacion: null }]);
+  const standaloneQuestion = '¿Qué dice el art. 1 de la Ley 30/1992?';
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion }));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(emit).toHaveBeenCalledWith({ type: 'fetching', normaId: ley30.id, blockId: 'a1' });
+});
+
+test.each([
+  [new LlmUnavailableError('fallo interno'), 'llm_no_disponible', 'El modelo no responde'],
+  [new BudgetExceededError('fallo interno'), 'presupuesto', 'Presupuesto de evaluación agotado'],
+  [new Error('fallo interno'), 'llm_no_disponible', 'No he podido completar la consulta'],
+])('convierte %s en abstención %s', async (error, reason, message) => {
+  const { deps, emit, complete } = setup();
+  complete.mockRejectedValueOnce(error);
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'abstention', reason, message: expect.stringContaining(message), tried: [], candidates: [], notices,
+  });
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('el rechazo del redactor conserva los intentos y las candidatas', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockRejectedValueOnce(new LlmRefusalError('privado'));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'abstention', reason: 'auditoria', message: expect.stringContaining('El modelo rechazó redactar'),
+    tried: [{ source: 'boe', terms: 'arrendamientos plazo mínimo' }], candidates: [lau], notices,
+  });
+});
+
+test('un fallo inesperado del conector produce un mensaje genérico', async () => {
+  const { deps, emit, connector } = setup();
+  connector.search = vi.fn().mockRejectedValue(new Error('privado'));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'abstention', reason: 'llm_no_disponible', message: 'No he podido completar la consulta.',
+    tried: [{ source: 'boe', terms: 'arrendamientos plazo mínimo' }],
+  });
+});
+
+test('el error de un consumidor de progreso tampoco hace que runQuestion lance', async () => {
+  const { deps } = setup();
+  const result = await runQuestion(q, deps, () => { throw new Error('progreso cerrado'); });
+  expect(result).toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible' });
+});
+
+property.prop([fc.string(), fc.string()])('nunca lanza con textos arbitrarios del planificador y el redactor', async (planner, writer) => {
+  const { deps, emit } = setup((system) => system === PLANNER_SYSTEM ? planner : writer);
+  const result = await runQuestion(q, deps, emit);
+  expect(['answer', 'abstention']).toContain(result.kind);
+});
