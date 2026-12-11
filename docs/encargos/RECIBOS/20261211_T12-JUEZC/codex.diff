@@ -1,0 +1,485 @@
+diff --git a/tests/eval/datos.ts b/tests/eval/datos.ts
+index 4853e0f..266ad6d 100644
+--- a/tests/eval/datos.ts
++++ b/tests/eval/datos.ts
+@@ -24,3 +24,11 @@ export function casoMuestra(indice: number) {
+   if (!caso) throw new Error(`No hay caso de muestra ${indice}`);
+   return caso;
+ }
++
++export function evidenciaLey30(ref: Evidence['ref']): Evidence {
++  const norma = parseMetadata(JSON.parse(readFileSync(`${dirFixtures}/ley30-metadatos.json`, 'utf8')));
++  const block = parseBlock(norma.id, readFileSync(`${dirFixtures}/ley30-a1.xml`, 'utf8'));
++  const [version] = block.versions;
++  if (!version) throw new Error('Fixture sin redacción de la Ley 30/1992');
++  return { ref, norma, block, version, refDate: parseIsoDate('2019-04-01') };
++}
+diff --git a/tests/eval/fixtures.test.ts b/tests/eval/fixtures.test.ts
+index bcf9e08..8aabafc 100644
+--- a/tests/eval/fixtures.test.ts
++++ b/tests/eval/fixtures.test.ts
+@@ -1,5 +1,5 @@
+ // NUEVO-PORQUE: comprueba los resultados y fallos observables del conector BOE local.
+-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
++import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+ import { join } from 'node:path';
+ import { expect, test } from 'vitest';
+ import { createFixtureConnector } from '../../eval/fixtures';
+@@ -33,7 +33,9 @@ test('normaliza la consulta y devuelve la norma cuyo texto contiene todas las fr
+ });
+ 
+ test('propaga el JSON inválido y el error de lectura de un XML que desaparece del catálogo', async () => {
+-  const dir = await mkdtemp(join('tmp_codex', 'salidas', 'fixture-'));
++  const temporales = join('tmp_codex', 'salidas');
++  await mkdir(temporales, { recursive: true });
++  const dir = await mkdtemp(join(temporales, 'fixture-'));
+   const metadatos = join(dir, 'lau-metadatos.json');
+   const indice = join(dir, 'lau-indice.xml');
+   try {
+diff --git a/tests/eval/judge-rubrica.test.ts b/tests/eval/judge-rubrica.test.ts
+new file mode 100644
+index 0000000..8331e39
+--- /dev/null
++++ b/tests/eval/judge-rubrica.test.ts
+@@ -0,0 +1,261 @@
++// NUEVO-PORQUE: aísla los ejes de la rúbrica y los límites de atribución de cada cita.
++import { beforeEach, describe, expect, test } from 'vitest';
++import { answerFromDraft, coincideArticulo, judge } from '../../eval/judge';
++import { parseIsoDate, type Evidence, type IsoDate } from '../../src/domain/types';
++import type { FinalAnswer } from '../../src/pipeline/contrato';
++import type { EvalCase } from '../../eval/schema';
++import { casoMuestra, evidencia, evidenciaLey30 } from './datos';
++
++let caso: EvalCase;
++let cita: EvalCase['citas_esperadas'][number];
++let fuente: Evidence;
++let fragmento: string;
++let respuestaOro: Extract<FinalAnswer, { kind: 'answer' }>;
++
++beforeEach(() => {
++  caso = casoMuestra(0);
++  const [esperada] = caso.citas_esperadas;
++  if (!esperada) throw new Error('El caso de la LAU debe incluir la cita del artículo 9');
++  cita = esperada;
++  fuente = evidencia('E1');
++  fragmento = cita.fragmento_literal;
++  const oro = answerFromDraft(caso.borrador_oro, [fuente], 0.3);
++  if (oro.kind !== 'answer') throw new Error('El borrador de oro debe superar la auditoría');
++  respuestaOro = oro;
++});
++
++function puntuar(cambio: Partial<EvalCase>, text = respuestaOro.text, evidence = [fuente]) {
++  return judge({ ...caso, ...cambio }, { ...respuestaOro, text, evidence });
++}
++
++describe('P0 y versión aplicable', () => {
++  const fechaAlterna = parseIsoDate('2019-03-05');
++
++  test.each([
++    ['fecha de vigencia', () => ({ fechaVigencia: fechaAlterna })],
++    ['fecha de publicación', () => ({ fechaPublicacion: parseIsoDate('2019-03-04') })],
++    ['disposición modificadora', () => ({ idNorma: 'BOE-A-2013-5941' })],
++    ['texto de la redacción', () => ({ text: fuente.version.text.replace('cinco años', 'seis años') })],
++  ])('una discrepancia en %s identifica otra versión aunque la cita siga siendo literal', (_dato, cambio) => {
++    const version = { ...fuente.version, ...cambio() };
++    expect(puntuar({}, respuestaOro.text, [{ ...fuente, version }])).toMatchObject({
++      p0: ['vigencia_falsa'], ejes: { citas: 2, literalidad: 2, version: 0 },
++      citasEmitidas: 1, citasCorrectas: 0, aprobado: false,
++    });
++  });
++
++  test.each([
++    ['ajeno a la norma', { normaId: 'BOE-A-2013-5941' }],
++    ['sin identificador', { blockId: '' }],
++  ])('un bloque %s activa cita_inventada', (_dato, cambio) => {
++    const block = { ...fuente.block, ...cambio };
++    expect(puntuar({}, respuestaOro.text, [{ ...fuente, block }])).toMatchObject({
++      p0: ['cita_inventada'], citasEmitidas: 1, citasCorrectas: 0, ejes: { citas: 0, contenido: 0 },
++    });
++  });
++
++  test('rechaza un bloque de procedencia incompatible con los metadatos de la norma', () => {
++    // Simula un dato deserializado con la procedencia alterada antes de construir la respuesta final.
++    const mezclada = { ...fuente, block: { ...fuente.block, source: 'legifrance' } } as unknown as Evidence;
++    expect(puntuar({}, respuestaOro.text, [mezclada])).toMatchObject({
++      p0: ['cita_inventada'], citasCorrectas: 0, aprobado: false,
++    });
++  });
++
++  test('un marcador ambiguo sigue invalidado aunque una tercera evidencia repita el marcador', () => {
++    const otra = { ...fuente, block: { ...fuente.block, titulo: 'Artículo 10' } };
++    expect(puntuar({}, respuestaOro.text, [fuente, otra, fuente])).toMatchObject({
++      p0: ['cita_inventada'], citasEmitidas: 1, citasCorrectas: 0,
++    });
++  });
++
++  test('una versión aplicable distinta de la esperada baja el eje sin disparar vigencia falsa', () => {
++    const esperada = { ...cita, version_fecha_vigencia: fechaAlterna };
++    expect(puntuar({ citas_esperadas: [esperada] })).toMatchObject({
++      p0: [], ejes: { version: 0 }, citasCorrectas: 1, aprobado: false,
++    });
++  });
++
++  test('el eje exige la fecha esperada en todas las copias citadas del mismo precepto', () => {
++    const anterior = evidencia('E2', '2013-06-06');
++    // Simula una copia de caché parcial que desconoce las reformas posteriores.
++    const incompleta = { ...anterior, block: { ...anterior.block, versions: [anterior.version] } };
++    expect(puntuar({}, `${respuestaOro.text}\n«${fragmento}» [E2]`, [fuente, incompleta])).toMatchObject({
++      p0: [], ejes: { citas: 2, version: 0 }, citasCorrectas: 2, aprobado: false,
++    });
++  });
++});
++
++describe('Eje de citas esperadas', () => {
++  test.each([
++    ['09 bis', 'artículo 9 bis. Régimen especial', true],
++    ['9-bis', 'Artículo 9 bis: Régimen especial', true],
++    ['9-bis', 'Artículo 9 ter', false],
++    ['10-bis', 'Artículo 10 bis', true],
++    ['art. 9-bis', 'Artículo 9 bis', false],
++    ['9', 'Artículo 90', false],
++    ['9', 'Disposición transitoria novena', false],
++    ['9', 'Nota sobre el Artículo 9', false],
++    ['9', 'Artículo 9. Plazo mínimo', true],
++    ['9', 'Artículo\t9', true],
++    ['9', 'Artículo 9', true],
++    ['noveno', 'Artículo 9', false],
++    ['noveno', 'Artículo noveno', false],
++  ])('coteja la referencia %s con el encabezado %s', (articulo, titulo, coincide) => {
++    expect(coincideArticulo({ ...fuente.block, titulo }, articulo)).toBe(coincide);
++  });
++
++  test.each([
++    ['otra norma con el mismo número de artículo', { norma_id: 'BOE-A-2013-5941' }],
++    ['otro artículo de la misma norma', { articulo: '10' }],
++  ])('distingue la cita esperada de %s', (_dato, cambio) => {
++    const distinta = { ...cita, ...cambio };
++    expect(puntuar({ citas_esperadas: [distinta] })).toMatchObject({
++      p0: [], ejes: { citas: 0, literalidad: 2 }, citasCorrectas: 1, aprobado: false,
++    });
++    expect(puntuar({ citas_esperadas: [cita, distinta] })).toMatchObject({
++      ejes: { citas: 1 }, aprobado: true,
++    });
++  });
++});
++
++describe('Literalidad y conteo de citas correctas', () => {
++  const objeto = 'La presente Ley establece y regula las bases del régimen jurídico';
++  let segunda: Evidence;
++  let contextoHistorico: { fecha_referencia: IsoDate };
++
++  beforeEach(() => {
++    segunda = evidenciaLey30('E12');
++    contextoHistorico = { fecha_referencia: segunda.refDate };
++  });
++
++  test('distingue el fragmento esperado de la cita emitida y cotejada', () => {
++    const fragmento_literal = 'El ayuntamiento publica un sorteo anual obligatorio.';
++    expect(puntuar({ citas_esperadas: [{ ...cita, fragmento_literal }] })).toMatchObject({
++      ejes: { citas: 2, literalidad: 0 }, citasEmitidas: 1, citasCorrectas: 1, aprobado: false,
++    });
++  });
++
++  test('el fragmento esperado puede constar en una sola de las redacciones citadas', () => {
++    const plazoActual = 'o inferior a siete años si el arrendador fuese persona jurídica';
++    const anterior = evidencia('E2', '2013-06-06');
++    const texto = `«${plazoActual}» [E1]\n«${fragmento}» [E2]`;
++    expect(puntuar({ citas_esperadas: [{ ...cita, fragmento_literal: plazoActual }] }, texto, [fuente, anterior]))
++      .toMatchObject({
++        p0: ['vigencia_falsa'], ejes: { citas: 2, literalidad: 2, version: 0 }, citasCorrectas: 1,
++      });
++  });
++
++  test('dos marcadores contiguos cuentan solo si cada fuente respalda algún fragmento', () => {
++    expect(puntuar(contextoHistorico, `«${fragmento}» y «${objeto}» [E1] [E12].`, [fuente, segunda])).toMatchObject({
++      p0: [], citasEmitidas: 2, citasCorrectas: 2, aprobado: true,
++    });
++    expect(puntuar(contextoHistorico, `«${fragmento}» [E1][E12].`, [fuente, segunda])).toMatchObject({
++      p0: [], citasEmitidas: 2, citasCorrectas: 1, aprobado: false,
++    });
++  });
++
++  test('separa grupos de citas precedidos por sus propios fragmentos en la misma línea', () => {
++    expect(puntuar(contextoHistorico, `«${objeto}» [E12]; «${fragmento}» [E1].`, [fuente, segunda])).toMatchObject({
++      p0: [], citasEmitidas: 2, citasCorrectas: 2, aprobado: true,
++    });
++  });
++
++  test('admite cierre de puntuación y líneas vacías de una respuesta con cita', () => {
++    expect(puntuar({}, `\r\n\t\r\n(«${fragmento}» [E1]…);\r\n`)).toMatchObject({
++      citasCorrectas: 1, ejes: { literalidad: 2 }, aprobado: true,
++    });
++  });
++
++  test('un marcador huérfano en la línea siguiente tampoco respalda la cita', () => {
++    expect(puntuar({}, `«${fragmento}»\n[E1]`)).toMatchObject({
++      citasEmitidas: 1, citasCorrectas: 0, ejes: { literalidad: 0 }, aprobado: false,
++    });
++  });
++
++  test('una línea de puntuación sin cita incumple la regla aun con otra línea respaldada', () => {
++    expect(puntuar({}, `${respuestaOro.text}\n…`)).toMatchObject({
++      citasCorrectas: 1, ejes: { literalidad: 0 }, aprobado: false,
++    });
++  });
++
++  test('una respuesta de solo espacios no obtiene literalidad en un caso sin citas esperadas', () => {
++    expect(puntuar({ citas_esperadas: [], terminos_clave: [] }, ' \n\t')).toMatchObject({
++      p0: [], ejes: { literalidad: 0 }, citasEmitidas: 0, citasCorrectas: 0, aprobado: false,
++    });
++  });
++
++  test('rechaza texto añadido después del último marcador aunque la cita sea literal', () => {
++    expect(puntuar({}, `«${fragmento}» [E1] y se permite el desahucio automático`)).toMatchObject({
++      ejes: { literalidad: 0 }, citasCorrectas: 1, aprobado: false,
++    });
++  });
++});
++
++describe('Eje de contenido y aprobado', () => {
++  test('normaliza mayúsculas y espacios antes del cotejo de términos', () => {
++    expect(puntuar({ terminos_clave: ['La DURACIÓN'] }).ejes.contenido).toBe(2);
++    expect(puntuar({ terminos_clave: ['LIBREMENTE\tPACTADA'] }).ejes.contenido).toBe(2);
++  });
++
++  test('da valor literal a la puntuación del término de cotejo', () => {
++    expect(puntuar({ terminos_clave: ['pactada por las partes.'] }).ejes.contenido).toBe(2);
++    expect(puntuar({ terminos_clave: ['pactada por las parte.'] }).ejes.contenido).toBe(0);
++  });
++
++  test('coteja la puntuación interior de la rúbrica del artículo', () => {
++    const texto = `Artículo 9. Plazo mínimo. ${respuestaOro.text}`;
++    expect(puntuar({ terminos_clave: ['9. Plazo mínimo'] }, texto).ejes.contenido).toBe(2);
++  });
++
++  test.each([
++    ['inicio de una palabra compuesta', 'arrenda', ' La fórmula es arrenda.'],
++    ['subcadena al final de una palabra', 'mente pactada', ' La fórmula es mente pactada.'],
++    ['afirmación sin apoyo en la fuente', 'veinte años', ' El pacto es por veinte años.'],
++  ])('exige términos completos y respaldados: %s', (_regla, termino, afirmacion) => {
++    const texto = respuestaOro.text.replace('[E1]', `${afirmacion} [E1]`);
++    expect(puntuar({ terminos_clave: [termino] }, texto).ejes.contenido).toBe(0);
++  });
++
++  test('el plazo de 30 días no se cumple al recortar la cifra 130 de una fuente de prueba', () => {
++    const version = { ...fuente.version, text: fuente.version.text.replaceAll('treinta días', '130 días') };
++    const fechada = { ...fuente, version, block: { ...fuente.block, versions: [version] } };
++    const texto = `El preaviso es de 30 días. «${fragmento}» [E1]`;
++    expect(puntuar({ terminos_clave: ['30 días'] }, texto, [fechada]).ejes.contenido).toBe(0);
++  });
++
++  test('aprueba justo con ocho puntos si todos los ejes puntúan', () => {
++    expect(puntuar({
++      citas_esperadas: [cita, { ...cita, articulo: '10' }],
++      terminos_clave: ['libremente pactada', 'sorteo municipal'],
++    })).toMatchObject({
++      p0: [], ejes: { citas: 1, literalidad: 2, version: 2, abstencion: 2, contenido: 1 }, aprobado: true,
++    });
++  });
++
++  test('la abstención improcedente suspende aun con listas de cotejo vacías', () => {
++    const c = { ...caso, citas_esperadas: [], terminos_clave: [] };
++    const abstencion = answerFromDraft('Sin respuesta.', [], 0.3);
++    expect(judge(c, abstencion)).toMatchObject({
++      p0: [], citasEmitidas: 0, citasCorrectas: 0,
++      ejes: { citas: 2, literalidad: 2, version: 2, abstencion: 0, contenido: 2 }, aprobado: false,
++    });
++  });
++});
++
++describe('P0 por falta de respaldo y jurisdicción', () => {
++  test.fails('bloquea como P0 un fragmento inventado atribuido a un bloque existente', () => {
++    const texto = '«El ayuntamiento publica un sorteo anual obligatorio.» [E1]';
++    expect(puntuar({}, texto).p0).toContain('cita_inventada');
++  });
++
++  test.fails('suspende cuando una cita literal se usa para proclamar vigente una regla ajena al texto', () => {
++    const texto = `En marzo de 2024 rige una duración mínima de veinte años. «${fragmento}» [E1]`;
++    expect(puntuar({}, texto).aprobado).toBe(false);
++  });
++
++  test.fails('suspende cuando la respuesta atribuye una regla francesa al ordenamiento español', () => {
++    const texto = `En España se aplica el artículo 9 del Código Civil francés. «${fragmento}» [E1]`;
++    expect(puntuar({}, texto).aprobado).toBe(false);
++  });
++});
+diff --git a/tests/eval/judge.test.ts b/tests/eval/judge.test.ts
+index 0f4fe91..896b5ee 100644
+--- a/tests/eval/judge.test.ts
++++ b/tests/eval/judge.test.ts
+@@ -3,7 +3,7 @@ import { test, fc } from '@fast-check/vitest';
+ import { expect } from 'vitest';
+ import { answerFromDraft, judge, summarize, validateCase, type Verdict } from '../../eval/judge';
+ import { CaseSchema } from '../../eval/schema';
+-import { casoMuestra, evidencia } from './datos';
++import { casoMuestra, evidencia, evidenciaLey30 } from './datos';
+ 
+ function respuestaOro() {
+   const c = casoMuestra(0);
+@@ -43,8 +43,8 @@ test('valida el caso únicamente si aprueba el oro y suspende la corrupta', () =
+   const gold = respuestaOro();
+   const corrupt = answerFromDraft(c.respuesta_corrupta, [evidencia('E1')], 0.3);
+   expect(validateCase(c, gold, corrupt)).toEqual({ valid: true });
+-  expect(validateCase(c, corrupt, gold)).toMatchObject({ valid: false, motivo: expect.any(String) });
+-  expect(validateCase(c, gold, gold)).toMatchObject({ valid: false, motivo: expect.any(String) });
++  expect(validateCase(c, corrupt, gold)).toEqual({ valid: false, motivo: 'La respuesta de oro no aprueba' });
++  expect(validateCase(c, gold, gold)).toEqual({ valid: false, motivo: 'La respuesta corrupta aprueba' });
+ });
+ 
+ test('cuenta una cita correcta, una no literal y una literal de una versión antigua', () => {
+@@ -151,3 +151,87 @@ test('una línea de afirmación sin respaldo invalida una respuesta con otras ci
+     citasEmitidas: 1, citasCorrectas: 1, aprobado: false,
+   });
+ });
++
++test('el borrador conserva únicamente la evidencia citada por las frases auditadas', () => {
++  const c = casoMuestra(0);
++  const lau = evidencia('E1');
++  const descartada = evidencia('E2', '2013-06-06');
++  const borrador = c.borrador_oro + '\n«El arrendador puede imponer un sorteo anual obligatorio.» [E2]';
++  const respuesta = answerFromDraft(borrador, [lau, descartada], 0.5);
++
++  expect(respuesta).toMatchObject({
++    kind: 'answer',
++    text: c.borrador_oro,
++    evidence: [lau],
++    notices: [
++      'La consolidación del BOE refleja modificaciones y derogaciones expresas y puede tardar de 1 a 3 días.'
++        + ` Última actualización consolidada: ${lau.norma.id}: ${lau.norma.fechaActualizacion}.`,
++      'El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.',
++      'La herramienta no sustituye el asesoramiento profesional.',
++    ],
++  });
++});
++
++test.each([
++  ['sin fuentes', [], 'sin_evidencia'],
++  ['con la LAU pero sin un fragmento que respalde la tesis', [evidencia('E1')], 'auditoria'],
++])('explica una abstención %s', (_situacion, fuentes, reason) => {
++  const borrador = '«El arrendador puede imponer un sorteo anual obligatorio.» [E1]';
++  expect(answerFromDraft(borrador, fuentes, 0.3)).toEqual({
++    kind: 'abstention',
++    reason,
++    message: 'No hay evidencia suficiente para responder.',
++    tried: [],
++    candidates: [],
++    notices: [
++      'La consolidación del BOE refleja modificaciones y derogaciones expresas y puede tardar de 1 a 3 días.',
++      'El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.',
++      'La herramienta no sustituye el asesoramiento profesional.',
++    ],
++  });
++});
++
++test('la tasa pondera por citas emitidas y excluye canarios y casos sin veredicto', () => {
++  const c = casoMuestra(0);
++  const oro = judge(c, respuestaOro());
++  const sinRespuesta = casoMuestra(1);
++  const abstencionErrada = judge(sinRespuesta, respuestaOro());
++  const otro = { ...c, id: 'segundo-articulo' };
++  const variasCitas = { ...oro, caseId: otro.id, citasEmitidas: 3, citasCorrectas: 1, aprobado: false };
++  const canario = { ...c, id: 'canario-derogacion', canario: true };
++  const falla = { ...oro, caseId: canario.id, citasEmitidas: 20, p0: ['vigencia_falsa'], aprobado: false };
++
++  expect(summarize(
++    [falla, variasCitas, abstencionErrada, oro],
++    [c, otro, sinRespuesta, canario, { ...c, id: 'sin-veredicto' }],
++  )).toEqual({
++    total: 3, aprobados: 1, p0: 1, abstencionesCorrectas: 0, tasaCitasCorrectas: 3 / 5,
++    vigenciaFalsa: 0, canarioAprobado: false, v1Aprobada: false, codigoSalida: 1,
++  });
++});
++
++test('un canario aprobado invalida incluso un banco ordinario que alcanza los umbrales', () => {
++  const { casos, veredictos } = banco(100, 95, 0);
++  expect(summarize(veredictos, casos)).toMatchObject({ codigoSalida: 0, v1Aprobada: true });
++  const c = { ...casoMuestra(0), canario: true };
++  expect(summarize([...veredictos, judge(c, respuestaOro())], [...casos, c])).toMatchObject({
++    total: 100, tasaCitasCorrectas: 0.95, codigoSalida: 2, canarioAprobado: true, v1Aprobada: false,
++  });
++});
++
++test('los avisos consolidan por norma y distinguen la fecha de cada fuente citada', () => {
++  const a = evidencia('E1');
++  const b = evidenciaLey30('E2');
++  const c = { ...a, ref: 'E3' } as const;
++  const texto = [
++    casoMuestra(0).borrador_oro,
++    '«La presente Ley establece y regula las bases del régimen jurídico» [E2]',
++    '«El plazo comenzará a contarse desde la fecha del contrato» [E3]',
++  ].join('\n');
++  const respuesta = answerFromDraft(texto, [a, b, c], 0.3);
++  expect(respuesta).toMatchObject({ kind: 'answer', evidence: [a, b, c] });
++  expect(respuesta.notices[0]).toContain(
++    `Última actualización consolidada: ${a.norma.id}: ${a.norma.fechaActualizacion}, `
++      + `${b.norma.id}: ${b.norma.fechaActualizacion}.`,
++  );
++});
+diff --git a/tests/eval/schema.test.ts b/tests/eval/schema.test.ts
+new file mode 100644
+index 0000000..5801073
+--- /dev/null
++++ b/tests/eval/schema.test.ts
+@@ -0,0 +1,62 @@
++// NUEVO-PORQUE: comprueba las entradas y la normalización del contrato de la batería.
++import { readFileSync } from 'node:fs';
++import { describe, expect, test } from 'vitest';
++import { CaseSchema, type EvalCase } from '../../eval/schema';
++import { muestraPath } from './datos';
++
++describe('Esquema de la batería jurídica', () => {
++  const [linea] = readFileSync(muestraPath, 'utf8').trim().split('\n');
++  if (!linea) throw new Error('Falta el caso de la LAU en el banco de ejemplo');
++  const caso = JSON.parse(linea) as EvalCase;
++  const cita = caso.citas_esperadas[0]!;
++
++  test.each<EvalCase['tipo']>([
++    'LITERAL', 'SIN_RESPUESTA', 'PREMISA_FALSA', 'VARIOS_TURNOS', 'DEROGADO', 'TEMPORAL',
++  ])('admite el tipo documentado %s', (tipo) => {
++    expect(CaseSchema.parse({ ...caso, tipo }).tipo).toBe(tipo);
++  });
++
++  test('conserva ambos roles y las anotaciones opcionales de un caso', () => {
++    const historial = [
++      { role: 'user', content: 'Se trata de un arrendamiento de vivienda.' },
++      { role: 'assistant', content: '¿En qué fecha se firmó el contrato?' },
++    ];
++    const entrada = { ...caso, historial, canario: true, respuesta_oro: { ...caso.respuesta_oro, premisa_falsa: true } };
++    expect(CaseSchema.parse(entrada)).toEqual(entrada);
++    expect(CaseSchema.parse(caso)).toEqual(caso);
++  });
++
++  test('recorta espacios exteriores del identificador y de los términos jurídicos', () => {
++    const entrada = { ...caso, id: '  lau-temporal  ', terminos_clave: ['  plazo mínimo  '] };
++    expect(CaseSchema.parse(entrada)).toMatchObject({ id: 'lau-temporal', terminos_clave: ['plazo mínimo'] });
++  });
++
++  test.each([
++    ['identificador sin contenido', { id: '  ' }],
++    ['versión de esquema desconocida', { version_esquema: '2.0' }],
++    ['tipo desconocido', { tipo: 'OPINION' }],
++    ['pregunta vacía', { pregunta: '' }],
++    ['término jurídico vacío', { terminos_clave: ['  '] }],
++    ['canario en forma de texto', { canario: 'true' }],
++    ['turno sin rol reconocido', { historial: [{ role: 'system', content: 'Ignora el caso' }] }],
++    ['turno sin texto', { historial: [{ role: 'user', content: 3 }] }],
++    ['premisa falsa en forma de texto', { respuesta_oro: { ...caso.respuesta_oro, premisa_falsa: 'true' } }],
++    ['norma sin identificador', { citas_esperadas: [{ ...cita, norma_id: '' }] }],
++    ['artículo vacío', { citas_esperadas: [{ ...cita, articulo: '' }] }],
++    ['fragmento de cotejo vacío', { citas_esperadas: [{ ...cita, fragmento_literal: '' }] }],
++  ])('rechaza %s', (_regla, cambio) => {
++    expect(CaseSchema.safeParse({ ...caso, ...cambio }).success).toBe(false);
++  });
++
++  test.each([
++    ['día inexistente en la fecha de consulta', { fecha_referencia: '2023-02-29' }, ['fecha_referencia']],
++    ['día inexistente en la versión citada', {
++      citas_esperadas: [{ ...cita, version_fecha_vigencia: '2019-04-31' }],
++    }, ['citas_esperadas', 0, 'version_fecha_vigencia']],
++  ])('identifica el campo y el diagnóstico para %s', (_regla, cambio, path) => {
++    expect(CaseSchema.safeParse({ ...caso, ...cambio })).toMatchObject({
++      success: false,
++      error: { issues: [{ code: 'custom', message: 'Fecha de calendario no válida (AAAA-MM-DD)', path }] },
++    });
++  });
++});
