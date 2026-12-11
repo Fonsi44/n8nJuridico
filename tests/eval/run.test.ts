@@ -2,11 +2,15 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import pg from 'pg';
 import { expect, test, vi } from 'vitest';
 import * as fixtures from '../../eval/fixtures';
 import { comprobarArbolEvaluacion, describirRespuesta, ejecutarEvaluacion, ejecutarReplicas, opcionesEval } from '../../eval/run';
 import { answerFromDraft } from '../../eval/judge';
+import { migrate } from '../../src/cache/migrate';
 import { parseIsoDate, type IsoDate } from '../../src/domain/types';
+import { createAnthropicProvider } from '../../src/llm/anthropic';
+import { createPgSpendStore } from '../../src/llm/budget';
 import type { FinalAnswer, RunQuestion } from '../../src/pipeline/contrato';
 import { createRunQuestion } from '../../src/pipeline/run';
 import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
@@ -371,6 +375,55 @@ test('estima el lote por maxTokens y después por el último informe comparable,
     expect(crearRunQuestion).toHaveBeenCalledTimes(2);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(!process.env.DATABASE_URL)('informa el coste liquidado de la evaluación según el registro de Postgres', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(JSON.stringify(casoMuestra(0)));
+  const schema = `t20_eval_${createHash('sha256').update(dir).digest('hex').slice(0, 20)}`;
+  const connectionString = process.env.DATABASE_URL;
+  const admin = new pg.Pool({ connectionString });
+  const pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
+  try {
+    await resultado;
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    await migrate(pool, 'db/migrations');
+    let gastoMicroEur = 0n;
+    const spend = createPgSpendStore(pool, (micros: bigint) => { gastoMicroEur += micros; });
+    await createPgSpendStore(pool).add({ provider: 'fixture', model: 'fixture', inTok: 0, outTok: 0, eur: 0.1 });
+    const saldoInicial = await spend.totalEur();
+    const precios = { entrada: 1, cacheRead: 1, cacheWrite: 1, salida: 1.5 };
+    const llm = createAnthropicProvider({
+      messages: { create: async () => ({
+        content: [], stop_reason: 'end_turn', usage: { input_tokens: 90, output_tokens: 1 },
+      }) },
+      beta: { messages: { create: vi.fn() } },
+    }, spend, {
+      model: 'claude-haiku-5-5', budget: 5,
+      prices: { input: precios.entrada, cacheRead: precios.cacheRead, cacheWrite: precios.cacheWrite, output: precios.salida },
+    });
+    const informe = await ejecutarEvaluacion({
+      ...opciones,
+      presupuesto: {
+        topeEur: 5, precios, gastoAcumuladoEur: () => spend.totalEur(),
+        gastoEvaluacionEur: () => Number(gastoMicroEur) / 1_000_000,
+      },
+      crearRunQuestion: () => async (pregunta, emitir) => {
+        await llm.complete({ system: 'á'.repeat(500), messages: [], maxTokens: 100 });
+        return runQuestion(pregunta, emitir);
+      },
+    });
+    const diferenciaEur = Number(((await spend.totalEur()) - saldoInicial).toFixed(6));
+    expect(diferenciaEur).toBe(0.000092);
+    expect(informe.costeEur).toBe(diferenciaEur);
+  } finally {
+    await pool.end();
+    try {
+      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    } finally {
+      await admin.end();
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 });
 

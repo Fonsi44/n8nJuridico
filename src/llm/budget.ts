@@ -29,7 +29,10 @@ function micros(amount: number, up: boolean): bigint {
   return BigInt(fixed.replace('.', '')) + BigInt(difference);
 }
 
-export function createPgSpendStore(pool: Pool): SpendStore {
+export function createPgSpendStore(pool: Pool, onCharge?: (micros: bigint) => void): SpendStore {
+  function recordCharges(rows: { micros: string }[]) {
+    onCharge?.(rows.reduce((total, row) => total + BigInt(row.micros), 0n));
+  }
   return {
     async totalEur() {
       const { rows } = await pool.query<{ total: string }>('SELECT COALESCE(SUM(eur), 0) AS total FROM llm_spend');
@@ -37,11 +40,13 @@ export function createPgSpendStore(pool: Pool): SpendStore {
     },
     async add({ provider, model, inTok, outTok, eur }) {
       // También permite importar cargos históricos.
-      await pool.query(
+      const { rows } = await pool.query<{ micros: string }>(
         `INSERT INTO llm_spend (provider, model, input_tokens, output_tokens, eur)
-         VALUES ($1, $2, $3, $4, ceil($5::numeric * 1000000) / 1000000)`,
+         VALUES ($1, $2, $3, $4, ceil($5::numeric * 1000000) / 1000000)
+         RETURNING (eur * 1000000)::bigint::text AS micros`,
         [provider, model, inTok, outTok, eur],
       );
+      recordCharges(rows);
     },
     async reserve(eur, budget) {
       const amount = micros(eur, true).toString();
@@ -71,14 +76,16 @@ export function createPgSpendStore(pool: Pool): SpendStore {
       return {
         async settle(charges) {
           const values = charges.map(({ eur, ...entry }) => ({ ...entry, micros: micros(eur, true).toString() }));
-          await pool.query(
+          const { rows } = await pool.query<{ micros: string }>(
             `WITH held AS (DELETE FROM llm_spend_reservations WHERE id = $1 RETURNING id)
              INSERT INTO llm_spend (provider, model, input_tokens, output_tokens, eur)
              SELECT e.provider, e.model, e."inTok", e."outTok", e.micros / 1000000
              FROM held CROSS JOIN jsonb_to_recordset($2::jsonb)
-             AS e(provider text, model text, "inTok" int, "outTok" int, micros numeric)`,
+             AS e(provider text, model text, "inTok" int, "outTok" int, micros numeric)
+             RETURNING (eur * 1000000)::bigint::text AS micros`,
             [id, JSON.stringify(values)],
           );
+          recordCharges(rows);
         },
         async release() {
           await pool.query('DELETE FROM llm_spend_reservations WHERE id = $1', [id]);

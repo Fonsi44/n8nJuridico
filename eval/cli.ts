@@ -2,7 +2,7 @@
 // y el conector de fixtures del BOE (resultados reproducibles, sin red). Solo cableado: la lógica está en run.ts.
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
-import { createPgSpendStore, type SpendStore } from '../src/llm/budget';
+import { createPgSpendStore } from '../src/llm/budget';
 import { createProvider } from '../src/llm/provider';
 import { createRunQuestion } from '../src/pipeline/run';
 import { leerConfig, leerEsfuerzoRedactor, leerVerificador } from '../src/server/deps';
@@ -33,15 +33,8 @@ const verificador = leerVerificador(process.env);
 const esfuerzoRedactor = leerEsfuerzoRedactor(process.env);
 const pool = new pg.Pool({ connectionString: databaseUrl });
 try {
-  const almacen = createPgSpendStore(pool);
-  let gastoMicroEur = 0;
-  const spend: SpendStore = {
-    totalEur: () => almacen.totalEur(),
-    async add(cargo) {
-      await almacen.add(cargo);
-      gastoMicroEur += Math.ceil(cargo.eur * 1_000_000);
-    },
-  };
+  let gastoMicroEur = 0n;
+  const spend = createPgSpendStore(pool, (micros) => { gastoMicroEur += micros; });
   const llm = createProvider(process.env, { spend });
   const entrada = Number(process.env.ANTHROPIC_PRICE_IN_EUR_PER_MTOK);
   const lote = await ejecutarReplicas({
@@ -60,7 +53,7 @@ try {
         salida: Number(process.env.ANTHROPIC_PRICE_OUT_EUR_PER_MTOK),
       },
       gastoAcumuladoEur: () => spend.totalEur(),
-      gastoEvaluacionEur: () => gastoMicroEur / 1_000_000,
+      gastoEvaluacionEur: () => Number(gastoMicroEur) / 1_000_000,
     },
   }, replicas);
   const [primero] = lote.informes;
