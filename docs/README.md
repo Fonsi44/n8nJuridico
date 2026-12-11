@@ -14,6 +14,7 @@ Adaptado del «segundo cerebro» de corpushonduras, en versión ligera (decisió
 | Diseño aprobado | `superpowers/specs/` | Lo escribe el brainstorming; no se toca sin aprobación. |
 | Plan de implementación | `superpowers/plans/` | Tareas TDD. Las casillas se marcan al integrar. |
 | Encargo a Codex y su recibo | `encargos/RECIBOS/<AAAAMMDD>_<TARJETA>/` | Solo `ENCARGO.md`, `INICIO.json`, `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff`, `META.json` y `REVISION.md`; nada de scripts. Ver [[encargos-codex]]. |
+| Ciclo de trabajo que se repite | `.agents/skills/<nombre>/SKILL.md` (≤ 60 líneas, `name` = carpeta) | Guía corta que remite a su página; `.claude/skills` es un enlace a esa carpeta. |
 | Algo que debe cumplirse siempre | Un test o una comprobación en `herramientas/` | No un texto: un texto se olvida. |
 
 El índice de páginas, [conocimiento/indice.md](conocimiento/indice.md), lo genera

@@ -40,3 +40,18 @@ export function marcasDeHistorial(texto) {
   const sinCodigo = texto.replace(/`[^`\n]*`/g, "");
   return [...sinCodigo.matchAll(/~~[^~\n]+~~|\bsustitu(?:ye|ida|ido)\s+(?:a|por)\b/gi)].map((m) => m[0]);
 }
+
+const MAX_LINEAS_SKILL = 60;   // carga progresiva (D23): el detalle va en docs/, la skill solo guía
+
+/** Problemas de un SKILL.md (formato que exigen Claude Code y Codex). */
+export function problemasSkill(carpeta, texto) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(texto);
+  if (!m) return [{ codigo: "SKILL_FRONTMATTER", detalle: "sin cabecera ---" }];
+  const campo = (k) => new RegExp(`^${k}:\\s*(.+)$`, "m").exec(m[1])?.[1].trim();
+  const problemas = [];
+  const nombre = campo("name");
+  if (nombre !== carpeta || nombre.length > 64) problemas.push({ codigo: "SKILL_NOMBRE", detalle: `name «${nombre ?? ""}» debe ser «${carpeta}» (≤ 64)` });
+  if (!campo("description")) problemas.push({ codigo: "SKILL_DESCRIPCION", detalle: "falta description" });
+  if (texto.split("\n").length > MAX_LINEAS_SKILL) problemas.push({ codigo: "SKILL_TAMAÑO", detalle: `máximo ${MAX_LINEAS_SKILL} líneas` });
+  return problemas;
+}

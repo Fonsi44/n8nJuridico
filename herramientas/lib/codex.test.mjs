@@ -84,3 +84,8 @@ test("D22: las reglas mandan usar pjm desde el repo principal y salidas grandes 
   assert.match(REGLAS, /tmp_codex\/salidas\//);
   assert.doesNotMatch(REGLAS, /project="n8njuridico"/);
 });
+
+test("D23: las reglas mandan usar las skills aplicables y anotarlas en RESULTADO.md", () => {
+  assert.match(REGLAS, /skills aplicables/);
+  assert.match(REGLAS, /## Skills usadas/);
+});

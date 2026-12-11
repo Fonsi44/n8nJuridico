@@ -1,0 +1,27 @@
+---
+name: integrar-encargo
+description: Úsala cuando termine un encargo de Codex, para auditarlo, escribir REVISION.md e integrar su rama en main. Solo para el coordinador (Claude).
+---
+
+# Auditar e integrar un encargo (D7, B2)
+
+Detalle completo: `docs/conocimiento/paginas/encargos-codex.md`. Skills de apoyo: superpowers:receiving-code-review
+y superpowers:verification-before-completion.
+
+1. Lee `META.json` y `RESULTADO.md` del recibo. Confirma que solo cambiaron los archivos permitidos:
+   `git -C <worktree> status --short`.
+2. Repite tú las órdenes de «## Tests» en el worktree. Prueba también una sonda que deba fallar.
+   Revisa el diff contra el plan, la spec y las Global Constraints.
+3. Lo aprendido va primero a su página de `docs/conocimiento/paginas/` o a DECISIONES, nunca solo al recibo.
+4. `REVISION.md` lleva `integrar la rama: SÍ|NO`, los hallazgos P1/P2/P3 y la línea
+   `Aprendido: [[página]] | Dnn | nada nuevo` (el lint la exige).
+5. Si es NO: `preparar <TARJETA>B <slug>` con los hallazgos en el ENCARGO.
+6. Si es SÍ:
+   - commit en la rama con el asunto `<TARJETA>: …` (por qué, qué y cómo se probó);
+   - `git -C <worktree> rebase main` y otra vez `pnpm verificar`;
+   - `git merge --ff-only codex/<slug>`;
+   - si cambió el lockfile, `pnpm install --frozen-lockfile` en main;
+   - commit de los docs y del recibo.
+7. Marca las casillas de la tarea en el plan y ejecuta `node herramientas/codex.mjs cerrar <TARJETA>`.
+8. `git push` (el pre-push verifica) y vigila la CI: `gh run watch <id> --exit-status`.
+9. Registra en projectmem lo que importe: `pjm note`, `pjm decision`, `pjm fix`.

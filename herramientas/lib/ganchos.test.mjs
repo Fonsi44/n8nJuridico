@@ -44,6 +44,7 @@ test("D21: tocar una herramienta, un gancho o la config de agentes exige tocar s
   assert.equal(faltaDocumentacion(["herramientas/codex.mjs", "docs/conocimiento/paginas/encargos-codex.md"]), false);
   assert.equal(faltaDocumentacion(["herramientas/lib/codex.test.mjs"]), false);   // solo tests: no cambia el uso
   assert.equal(faltaDocumentacion(["src/domain/types.ts", "package.json"]), false);
+  assert.equal(faltaDocumentacion([".agents/skills/x/SKILL.md"]), true);
   assert.equal(faltaDocumentacion([]), false);
 });
 

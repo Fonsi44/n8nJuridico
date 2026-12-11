@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo, marcasDeHistorial } from "./limites.mjs";
+import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo, marcasDeHistorial, problemasSkill } from "./limites.mjs";
 
 const PUENTE = "<!-- >>> projectmem bridge >>> -->\na\nb\nc\n<!-- <<< projectmem bridge <<< -->";
 
@@ -49,4 +49,14 @@ test("D25: los documentos describen el estado actual, sin tachados ni sustitucio
   assert.deepEqual(marcasDeHistorial("| ~~D17~~ | vieja |"), ["~~D17~~"]);
   assert.deepEqual(marcasDeHistorial("Sustituye a D17.\nsustituida por D22"), ["Sustituye a", "sustituida por"]);
   assert.deepEqual(marcasDeHistorial("`~~` en código no cuenta"), []);
+});
+
+test("D23: una skill necesita name igual a su carpeta (≤ 64) y description; cuerpo corto", () => {
+  const ok = "---\nname: encargo-codex\ndescription: Úsala al preparar un encargo.\n---\n\nPasos.\n";
+  assert.deepEqual(problemasSkill("encargo-codex", ok), []);
+  assert.deepEqual(problemasSkill("otra", ok).map((p) => p.codigo), ["SKILL_NOMBRE"]);
+  assert.deepEqual(problemasSkill("x", "---\nname: x\n---\n").map((p) => p.codigo), ["SKILL_DESCRIPCION"]);
+  assert.deepEqual(problemasSkill("x", "sin cabecera").map((p) => p.codigo), ["SKILL_FRONTMATTER"]);
+  const largo = ok + "l\n".repeat(80);
+  assert.deepEqual(problemasSkill("encargo-codex", largo).map((p) => p.codigo), ["SKILL_TAMAÑO"]);
 });

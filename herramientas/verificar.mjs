@@ -8,6 +8,9 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { problemaMensaje, archivosGrandes, faltaDocumentacion } from "./lib/ganchos.mjs";
+import { ayudaSiSePide } from "./lib/ayuda.mjs";
+
+ayudaSiSePide(import.meta.url);
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_BYTES = 1024 * 1024;

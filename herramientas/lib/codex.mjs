@@ -26,7 +26,10 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
     lo necesario con grep, head o tail. No vuelques salidas enteras.
 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
 10. No pares a preguntar: decide de forma conservadora y explica la decisión.
+10b. Usa siempre las skills aplicables (D23): las que cite el encargo, las del repo (.agents/skills) y las
+     globales (superpowers, etc.). Carga cada una solo cuando la necesites.
 11. No envíes mensajes de avance. Al terminar escribe tmp_codex/RESULTADO.md con estos apartados:
+    ## Skills usadas (cuáles y en qué paso; las del encargo como mínimo)
     ## Bloqueado (lo que no pudiste hacer y por qué)
     ## Cambiado (archivo por archivo, una línea cada uno)
     ## Encontrado (bugs, dudas y decisiones conservadoras que tomaste)

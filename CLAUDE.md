@@ -10,7 +10,10 @@ plan: `docs/superpowers/plans/`. Mapa de la documentación: `docs/README.md`.
 - Antes de investigar: `rg -i "<tema>" docs/`. Lo aprendido y comprobado va a
   `docs/conocimiento/paginas/`; cada decisión, a `docs/DECISIONES.md` y a projectmem (`pjm decision`).
 - Tras tocar `docs/`: `node herramientas/saber.mjs lint` a 0 (el índice lo regenera el gancho de edición).
-- Herramientas: `node --test herramientas/lib/*.test.mjs` a 0 antes de comitear.
+- Herramientas: cada una explica su uso con `node herramientas/<x>.mjs --help`; tests con
+  `node --test herramientas/lib/*.test.mjs` a 0 antes de comitear.
+- Skills siempre que apliquen (D23): las del repo están en `.agents/skills/` (Claude las ve por `.claude/skills`).
+  Al encargar a Codex o lanzar un subagente, nombra en el briefing las skills que debe usar.
 - Fuentes web: robots.txt y límites de uso; nunca saltar 403 ni CAPTCHA. Secretos solo en `.env.local`.
 - Salidas grandes por context-mode; `graphify explain` solo para callers (ver `docs/conocimiento/paginas/herramientas-contexto.md`).
 - Ganchos de git y de Claude: `docs/conocimiento/paginas/ganchos.md` (`git config core.hooksPath .githooks` en cada clon). Nunca `--no-verify`.

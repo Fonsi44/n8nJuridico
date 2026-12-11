@@ -13,6 +13,9 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { motivoGitPeligroso, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
+import { ayudaSiSePide } from "./lib/ayuda.mjs";
+
+ayudaSiSePide(import.meta.url);
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const run = promisify(execFile);

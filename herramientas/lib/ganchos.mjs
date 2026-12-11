@@ -34,7 +34,7 @@ export function motivoGitPeligroso(orden) {
 }
 
 // D21: herramientas, ganchos y config de agentes; un cambio en ellos cambia cómo se trabaja.
-const ACOPLADOS = /^(herramientas\/|\.githooks\/|\.claude\/|\.codex\/|\.github\/)/;
+const ACOPLADOS = /^(herramientas\/|\.githooks\/|\.claude\/|\.codex\/|\.github\/|\.agents\/)/;
 
 /** true si las rutas tocan algo acoplado (salvo tests) y ninguna documentación (docs/ o CLAUDE.md). */
 export function faltaDocumentacion(rutas) {

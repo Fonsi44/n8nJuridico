@@ -13,6 +13,9 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe, MODELO_CODEX } from "./lib/codex.mjs";
+import { ayudaSiSePide } from "./lib/ayuda.mjs";
+
+ayudaSiSePide(import.meta.url);
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RECIBOS = path.join(RAIZ, "docs/encargos/RECIBOS");

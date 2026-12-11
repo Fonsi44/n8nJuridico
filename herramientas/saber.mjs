@@ -5,7 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsearFrontmatter, lintPagina, generarIndice, enlacesDe } from "./lib/saber.mjs";
-import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo, marcasDeHistorial } from "./lib/limites.mjs";
+import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo, marcasDeHistorial, problemasSkill } from "./lib/limites.mjs";
+import { ayudaSiSePide } from "./lib/ayuda.mjs";
+
+ayudaSiSePide(import.meta.url);
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGINAS = path.join(RAIZ, "docs/conocimiento/paginas");
@@ -34,6 +37,21 @@ function historial(fallos) {
   });
   for (const r of ["CLAUDE.md", ...md("docs")]) {
     for (const m of marcasDeHistorial(leer(r))) fallos.push(`${r}: HISTORIAL «${m}» (reescribe en su sitio; el porqué va en el commit)`);
+  }
+}
+
+// D23: skills en .agents/skills (Codex) y .claude/skills como enlace a esa carpeta (Claude): un solo sitio.
+function skills(fallos) {
+  const dir = path.join(RAIZ, ".agents/skills");
+  if (!fs.existsSync(dir)) return;
+  const enlace = path.join(RAIZ, ".claude/skills");
+  if (!fs.existsSync(enlace) || !fs.lstatSync(enlace).isSymbolicLink() || fs.readlinkSync(enlace) !== "../.agents/skills") {
+    fallos.push(".claude/skills: SKILL_ENLACE debe ser un enlace simbólico a ../.agents/skills");
+  }
+  for (const d of fs.readdirSync(dir).filter((d) => fs.statSync(path.join(dir, d)).isDirectory())) {
+    const f = path.join(dir, d, "SKILL.md");
+    const texto = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+    for (const x of problemasSkill(d, texto)) fallos.push(`.agents/skills/${d}/SKILL.md: ${x.codigo} ${x.detalle}`);
   }
 }
 
@@ -83,6 +101,7 @@ function lint() {
   limites(fallos);
   recibos(fallos);
   historial(fallos);
+  skills(fallos);
   const esperado = generarIndice(paginas);
   if (!fs.existsSync(INDICE) || fs.readFileSync(INDICE, "utf8") !== esperado) {
     fallos.push("docs/conocimiento/indice.md: INDICE_DESACTUALIZADO (node herramientas/saber.mjs indice)");
