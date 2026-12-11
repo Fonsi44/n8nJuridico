@@ -1,0 +1,976 @@
+diff --git a/db/migrations/003_boe_copy.sql b/db/migrations/003_boe_copy.sql
+new file mode 100644
+index 0000000..05c4f32
+--- /dev/null
++++ b/db/migrations/003_boe_copy.sql
+@@ -0,0 +1,8 @@
++-- NUEVO-PORQUE: distingue una norma íntegramente copiada y conserva el avance incremental.
++ALTER TABLE source_docs ADD COLUMN copy_updated_at text;
++ALTER TABLE source_blocks ADD COLUMN copy_position integer;
++
++CREATE TABLE boe_copy_checkpoint (
++  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
++  started_at timestamptz NOT NULL
++);
+diff --git a/docs/conocimiento/paginas/boe-api.md b/docs/conocimiento/paginas/boe-api.md
+index 1442994..0153c11 100644
+--- a/docs/conocimiento/paginas/boe-api.md
++++ b/docs/conocimiento/paginas/boe-api.md
+@@ -4,7 +4,7 @@ fuentes: [tests/fixtures/boe/lau-texto.xml, docs/superpowers/plans/2026-12-11-ch
+ actualizado: 2026-12-11
+ ---
+ 
+-Comprobado con llamadas reales el 2026-12-11.
++Las secciones Búsqueda y Texto y metadatos se comprobaron con llamadas reales el 2026-12-11.
+ 
+ ## Búsqueda
+ - Endpoint: `https://www.boe.es/datosabiertos/api/legislacion-consolidada?query=<json>`
+@@ -31,7 +31,7 @@ Comprobado con llamadas reales el 2026-12-11.
+ - La consolidación solo recoge cambios expresos, con 1 a 3 días de retraso.
+ 
+ ## Uso responsable
+-1 petición por segundo, sin reintento en 403 y un reintento en 5xx. Ver [[reutilizacion-fuentes]].
++El conector de consulta usa 1 petición por segundo, sin reintento en 403 y con un reintento en 5xx. Ver [[reutilizacion-fuentes]].
+ - Hay redacciones con `fecha_vigencia=""` (LAU a10, `BOE-A-2026-20822`: un cambio que quedó sin efecto antes de
+   entrar en vigor). El parser las descarta: sin fecha no se puede decidir su vigencia (T05).
+ - Los metadatos llegan como un array de un elemento en `data`. El preámbulo no tiene título.
+@@ -39,3 +39,17 @@ Comprobado con llamadas reales el 2026-12-11.
+   el 2022-10-19, encontrado al construir la batería). El resolver reconoce los tres.
+ - El id de bloque no siempre es el número de artículo (LOPDGDD: el art. 12 era `a1-4`), y la LPH escribe los números con
+   letras en los títulos: se identifican por el índice (`/texto/indice`), no por el número.
++
++## Copia propia y sincronización (T42)
++- Guarda `DATABASE_URL` en `.env.local` y expórtala al ejecutar `pnpm db:migrate`.
++  `pnpm boe:copiar [--concurrencia N]` y `pnpm boe:sincronizar` cargan ese archivo con `tsx`.
++  La copia completa pide `limit=-1`, la ficha `/id/{id}` y `/id/{id}/texto`. Por defecto procesa 4 normas
++  en paralelo. La revisión del listado y la ficha delimitan la descarga del texto. Cada norma
++  se guarda en una transacción y se omiten revisiones completas ya copiadas.
++- `pnpm boe:sincronizar` relee con `from=AAAAMMDD`. Usa un día de solape y solo
++  adelanta el punto de avance si completa el lote. La ficha nueva incluye las derogaciones.
++- Estas dos órdenes paran ante 403/429 (salida 2), reintentan timeout/5xx hasta tres
++  veces y devuelven un informe JSON. Una ejecución incompleta devuelve 1.
++- La recuperación de evidencia utiliza ficha y texto locales mientras la última copia
++  correcta está dentro del TTL de la ficha. La selección de candidatas mantiene la búsqueda del BOE.
++- Fixtures y Postgres local verificados. El comportamiento de estas órdenes frente al BOE queda por comprobar.
+diff --git a/package.json b/package.json
+index 358afa2..aa161c1 100644
+--- a/package.json
++++ b/package.json
+@@ -17,6 +17,8 @@
+     "verificar": "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
+     "eval": "tsx --env-file=.env.local eval/cli.ts",
+     "contradicciones:validar": "tsx eval/contradicciones.ts",
++    "boe:copiar": "tsx --env-file=.env.local src/sources/boe/copia-cli.ts completa",
++    "boe:sincronizar": "tsx --env-file=.env.local src/sources/boe/copia-cli.ts incremental",
+     "db:migrate": "tsx src/cache/migrate.ts",
+     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "duplicados": "jscpd",
+diff --git a/src/cache/cached-connector.ts b/src/cache/cached-connector.ts
+index 8774132..9894dd1 100644
+--- a/src/cache/cached-connector.ts
++++ b/src/cache/cached-connector.ts
+@@ -70,6 +70,10 @@ export function withCache(
+   };
+ 
+   lecturasConTexto.set(cached, async normaId => {
++    const desde = new Date(cacheNow(repo).getTime() - opts.normaCheckTtlMs);
++    const copia = await repo.getCopiaNorma?.(source, normaId, desde);
++    if (copia) return copia;
++
+     const recuperada = await getNormaConTexto(inner, normaId);
+     await repo.putNorma(recuperada.norma);
+     return recuperada;
+diff --git a/src/cache/repo.ts b/src/cache/repo.ts
+index 4ac34b4..86d6045 100644
+--- a/src/cache/repo.ts
++++ b/src/cache/repo.ts
+@@ -1,9 +1,11 @@
+ // NUEVO-PORQUE: persiste la caché de fuentes y valida sus datos en la frontera de lectura.
+ import type { Pool, PoolClient } from 'pg';
+ import { z } from 'zod';
++import type { RepositorioCopiaBoe } from '../sources/boe/copia';
+ import { parseIsoDate, type Block, type NormaMeta, type SourceId } from '../domain/types';
+ 
+ export interface CacheRepo {
++  getCopiaNorma?(source: SourceId, id: string, desde: Date): Promise<{ norma: NormaMeta; blocks: Block[] } | null>;
+   getBlock(source: SourceId, normaId: string, blockId: string): Promise<{ block: Block; fetchedAt: Date } | null>;
+   putBlock(block: Block): Promise<void>;
+   getNorma(source: SourceId, id: string): Promise<{ meta: NormaMeta; fetchedAt: Date } | null>;
+@@ -74,37 +76,17 @@ async function putPgBlock(db: Pool | PoolClient, block: Block): Promise<void> {
+   );
+ }
+ 
+-async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<void> {
++async function inPgNormaTransaction<T>(
++  pool: Pool, meta: NormaMeta, write: (client: PoolClient) => Promise<T>,
++): Promise<T> {
+   const client = await pool.connect();
+   try {
+     await client.query('BEGIN');
+     // Toma el bloqueo antes de que el UPSERT obtenga su vista de los bloques de la norma.
+     await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [meta.source, meta.id]);
+-    const { rows } = await client.query(
+-      `WITH accepted AS (
+-         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
+-         VALUES ($1, $2, $3, $4)
+-         ON CONFLICT (source, doc_id) DO UPDATE
+-         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at
+-         WHERE source_docs.source_updated_at = EXCLUDED.source_updated_at
+-           OR $5::timestamptz >= (
+-             SELECT CASE WHEN stamp ~ '${canonicalUpdate}' AND pg_input_is_valid(stamp, 'timestamptz')
+-                         THEN stamp::timestamptz ELSE '-infinity'::timestamptz END
+-             FROM (VALUES (${storedUpdate})) AS previous(stamp)
+-           )
+-         RETURNING 1
+-       ), obsolete AS (
+-         DELETE FROM source_blocks
+-         WHERE source = $1 AND doc_id = $2 AND EXISTS (SELECT FROM accepted) AND COALESCE(
+-           (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
+-           $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
+-         )
+-       )
+-       SELECT 1 FROM accepted`,
+-      [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
+-    );
+-    if (block && rows.length > 0) await putPgBlock(client, block);
++    const written = await write(client);
+     await client.query('COMMIT');
++    return written;
+   } catch (error) {
+     await client.query('ROLLBACK');
+     throw error;
+@@ -113,8 +95,107 @@ async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<v
+   }
+ }
+ 
++async function upsertPgNorma(client: PoolClient, meta: NormaMeta): Promise<boolean> {
++  const { rows } = await client.query(
++    `WITH accepted AS (
++       INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
++       VALUES ($1, $2, $3, $4)
++       ON CONFLICT (source, doc_id) DO UPDATE
++       SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at
++       WHERE source_docs.source_updated_at = EXCLUDED.source_updated_at
++         OR $5::timestamptz >= (
++           SELECT CASE WHEN stamp ~ '${canonicalUpdate}' AND pg_input_is_valid(stamp, 'timestamptz')
++                       THEN stamp::timestamptz ELSE '-infinity'::timestamptz END
++           FROM (VALUES (${storedUpdate})) AS previous(stamp)
++         )
++       RETURNING 1
++     ), obsolete AS (
++       DELETE FROM source_blocks
++       WHERE source = $1 AND doc_id = $2 AND EXISTS (SELECT FROM accepted) AND COALESCE(
++         (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
++         $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
++       )
++     )
++     SELECT 1 FROM accepted`,
++    [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
++  );
++  return rows.length > 0;
++}
++
++async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<void> {
++  await inPgNormaTransaction(pool, meta, async client => {
++    if (await upsertPgNorma(client, meta) && block) await putPgBlock(client, block);
++  });
++}
++
++export function createPgBoeCopyRepo(pool: Pool): RepositorioCopiaBoe {
++  return {
++    async fechaUltimaCopia() {
++      const { rows: [row] } = await pool.query<{ started_at: Date }>(
++        'SELECT started_at FROM boe_copy_checkpoint WHERE singleton',
++      );
++      return row?.started_at ?? null;
++    },
++    async revisionCopiada(id) {
++      const { rows: [row] } = await pool.query<{ copy_updated_at: string }>(
++        `SELECT copy_updated_at FROM source_docs
++         WHERE source = 'boe' AND doc_id = $1 AND source_updated_at = copy_updated_at`, [id],
++      );
++      return row?.copy_updated_at ?? null;
++    },
++    guardar: (meta, bloques) => inPgNormaTransaction(pool, meta, async client => {
++      if (!await upsertPgNorma(client, meta)) return false;
++      const clave = [meta.source, meta.id];
++      await client.query('DELETE FROM source_blocks WHERE source = $1 AND doc_id = $2', clave);
++      await client.query(
++        `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions, copy_position)
++         SELECT $1, $2, block_id, titulo, versions, posicion
++         FROM jsonb_to_recordset($3::jsonb) AS b(block_id text, titulo text, versions jsonb, posicion integer)`,
++        [...clave, JSON.stringify(bloques.map(({ blockId, titulo, versions }, posicion) => ({
++          block_id: blockId, titulo, versions, posicion,
++        })))],
++      );
++      await client.query(
++        'UPDATE source_docs SET copy_updated_at = $3 WHERE source = $1 AND doc_id = $2',
++        [...clave, meta.fechaActualizacion],
++      );
++      return true;
++    }),
++    async marcarCopia(inicio) {
++      await pool.query(
++        `INSERT INTO boe_copy_checkpoint (started_at) VALUES ($1)
++         ON CONFLICT (singleton) DO UPDATE
++         SET started_at = GREATEST(boe_copy_checkpoint.started_at, EXCLUDED.started_at)`, [inicio],
++      );
++    },
++    async bytesDisco() {
++      const { rows: [row] } = await pool.query<{ bytes: string }>(
++        "SELECT pg_total_relation_size('source_docs') + pg_total_relation_size('source_blocks') AS bytes",
++      );
++      return Number(row!.bytes);
++    },
++  };
++}
++
+ export function createPgCacheRepo(pool: Pool): CacheRepo {
+   return {
++    async getCopiaNorma(source, id, desde) {
++      // Una sola vista MVCC para ficha, texto y punto de avance.
++      const { rows: [row] } = await pool.query<{ metadata: unknown; blocks: unknown }>(
++        `SELECT d.metadata, ARRAY(
++           SELECT jsonb_build_object('source', $1::text, 'normaId', $2::text,
++             'blockId', b.block_id, 'titulo', b.titulo, 'versions', b.versions)
++           FROM source_blocks b
++           WHERE b.source = d.source AND b.doc_id = d.doc_id AND b.copy_position IS NOT NULL
++           ORDER BY b.copy_position
++         ) AS blocks
++         FROM source_docs d
++         JOIN boe_copy_checkpoint c ON c.singleton AND c.started_at > $3 AND c.started_at <= now()
++         WHERE d.source = $1 AND d.doc_id = $2 AND d.source_updated_at = d.copy_updated_at`,
++        [source, id, desde],
++      );
++      return row ? { norma: normaMeta.parse(row.metadata), blocks: blockData.array().parse(row.blocks) } : null;
++    },
+     async getBlock(source, normaId, blockId) {
+       const { rows: [row] } = await pool.query<{ titulo: unknown; versions: unknown; fetched_at: unknown }>(
+         'SELECT titulo, versions, fetched_at FROM source_blocks WHERE source = $1 AND doc_id = $2 AND block_id = $3',
+diff --git a/src/sources/boe/copia-cli.ts b/src/sources/boe/copia-cli.ts
+new file mode 100644
+index 0000000..e659e8a
+--- /dev/null
++++ b/src/sources/boe/copia-cli.ts
+@@ -0,0 +1,34 @@
++import { parseArgs } from 'node:util';
++import pg from 'pg';
++import { createPgBoeCopyRepo } from '../../cache/repo';
++import { ejecutarCopia } from './copia';
++
++async function main() {
++  const [modo, ...args] = process.argv.slice(2);
++  if (modo !== 'completa' && modo !== 'incremental') {
++    throw new Error('Usa pnpm boe:copiar o pnpm boe:sincronizar');
++  }
++  const { values } = parseArgs({ args, options: { concurrencia: { type: 'string' } } });
++  const connectionString = process.env.DATABASE_URL;
++  if (!connectionString?.trim()) throw new Error('Falta DATABASE_URL');
++
++  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 10_000 });
++  try {
++    const informe = await ejecutarCopia(modo, {
++      repo: createPgBoeCopyRepo(pool),
++      fetch: globalThis.fetch,
++      concurrencia: values.concurrencia === undefined ? undefined : Number(values.concurrencia),
++    });
++    console.log(JSON.stringify(informe, null, 2));
++    return { completa: 0, incompleta: 1, parada: 2 }[informe.estado];
++  } finally {
++    await pool.end();
++  }
++}
++
++try {
++  process.exitCode = await main();
++} catch (error) {
++  console.error(error instanceof Error ? error.message : String(error));
++  process.exitCode = 1;
++}
+diff --git a/src/sources/boe/copia.ts b/src/sources/boe/copia.ts
+new file mode 100644
+index 0000000..d2cc41a
+--- /dev/null
++++ b/src/sources/boe/copia.ts
+@@ -0,0 +1,250 @@
++// NUEVO-PORQUE: carga y sincroniza una copia del BOE con un punto de avance durable.
++import { setTimeout as pausa } from 'node:timers/promises';
++import { z } from 'zod';
++import { sourceUpdateDate } from '../../cache/repo';
++import type { Block, NormaMeta } from '../../domain/types';
++import { parseFullText, parseMetadata, parseSearch } from './parse';
++
++const BASE = 'https://www.boe.es/datosabiertos/api/legislacion-consolidada';
++const esperaInicialMs = 1000;
++const maxReintentos = 3;
++
++export interface RepositorioCopiaBoe {
++  fechaUltimaCopia(): Promise<Date | null>;
++  revisionCopiada(id: string): Promise<string | null>;
++  guardar(meta: NormaMeta, bloques: Block[]): Promise<boolean>;
++  marcarCopia(inicio: Date): Promise<void>;
++  bytesDisco(): Promise<number>;
++}
++
++interface OpcionesCopia {
++  repo: RepositorioCopiaBoe;
++  fetch: typeof globalThis.fetch;
++  concurrencia?: number;
++  timeoutMs?: number;
++  ahora?: () => Date;
++  dormir?: (ms: number, signal: AbortSignal) => Promise<void>;
++}
++
++class ErrorPeticion extends Error {
++  constructor(readonly codigo: number | 'timeout' | 'red' | 'json') {
++    super(`BOE: ${codigo}`);
++  }
++}
++
++const respuestaFicha = z.object({ status: z.unknown(), data: z.unknown() });
++const envoltorioFicha = z.object({ metadatos: z.unknown() });
++
++function leerFicha(json: unknown): NormaMeta {
++  const { status, data } = respuestaFicha.parse(json);
++  const contenido = envoltorioFicha.safeParse(Array.isArray(data) ? data[0] : data);
++  const datos = contenido.success ? contenido.data.metadatos : data;
++  return parseMetadata({ status, data: Array.isArray(datos) ? datos : [datos] });
++}
++
++function fechaRevision(marca: string): Date {
++  const fecha = sourceUpdateDate(marca);
++  if (!fecha) throw new Error('Marca de actualización inválida: ' + marca);
++  return fecha;
++}
++
++function desde(ultima: Date): string {
++  // El filtro tiene precisión de día. Releer también el anterior cubre los bordes
++  // de calendario y las actualizaciones publicadas durante la ejecución anterior.
++  const solape = new Date(ultima);
++  solape.setUTCDate(solape.getUTCDate() - 1);
++  return solape.toISOString().slice(0, 10).replaceAll('-', '');
++}
++
++function puedeReintentar(codigo: ErrorPeticion['codigo']): boolean {
++  return codigo === 'timeout' || (typeof codigo === 'number' && codigo >= 500 && codigo <= 599);
++}
++
++function rutaListado(modo: 'completa' | 'incremental', ultima: Date | null): string {
++  const params = new URLSearchParams({ limit: '-1' });
++  if (modo === 'incremental') {
++    if (!ultima) throw new Error('Ejecuta una copia completa antes de sincronizar');
++    params.set('from', desde(ultima));
++  }
++  return `?${params}`;
++}
++
++function validarConcurrencia(concurrencia: number) {
++  if (!Number.isSafeInteger(concurrencia) || concurrencia < 1) {
++    throw new Error('La concurrencia debe ser un entero positivo');
++  }
++}
++
++function estadoCopia(parada: AbortSignal, incompleta: boolean) {
++  if (parada.aborted) return 'parada';
++  return incompleta ? 'incompleta' : 'completa';
++}
++
++export async function ejecutarCopia(modo: 'completa' | 'incremental', {
++  repo, fetch, concurrencia = 4, timeoutMs = 30_000, ahora = () => new Date(),
++  dormir = (ms, signal) => pausa(ms, undefined, { signal }),
++}: OpcionesCopia) {
++  validarConcurrencia(concurrencia);
++  const inicio = ahora();
++  const reloj = performance.now();
++
++  const parada = new AbortController();
++  const { signal } = parada;
++  const errores: Record<string, number> = {};
++  const incidencias: { norma: string | null; detalle: string }[] = [];
++  let peticiones = 0;
++  let normas = 0;
++  let bloques = 0;
++  let omitidas = 0;
++  let fallidas = 0;
++  let incompleta = false;
++
++  function contar(codigo: string | number) {
++    errores[codigo] = (errores[codigo] ?? 0) + 1;
++  }
++
++  async function intentar<T>(
++    ruta: string, formato: string, leer: (res: Response) => Promise<T>, peticion: AbortSignal,
++  ): Promise<T> {
++    peticiones++;
++    const res = await fetch(BASE + ruta, {
++      headers: { Accept: formato, 'User-Agent': 'chat-juridico-local/0.1' },
++      redirect: 'error',
++      signal: peticion,
++    });
++    if (!res.ok) {
++      const error = new ErrorPeticion(res.status);
++      if (res.status === 403 || res.status === 429) {
++        contar(res.status);
++        parada.abort(error);
++      }
++      void res.body?.cancel().catch(() => {});
++      throw error;
++    }
++    const resultado = await leer(res);
++    peticion.throwIfAborted();
++    return resultado;
++  }
++
++  async function pedir<T>(ruta: string, formato: string, leer: (res: Response) => Promise<T>): Promise<T> {
++    for (let reintentos = 0; ; reintentos++) {
++      signal.throwIfAborted();
++      const plazo = AbortSignal.timeout(timeoutMs);
++      try {
++        return await intentar(ruta, formato, leer, AbortSignal.any([signal, plazo]));
++      } catch (causa) {
++        signal.throwIfAborted();
++        const error = plazo.aborted ? new ErrorPeticion('timeout')
++          : causa instanceof ErrorPeticion ? causa
++          : new ErrorPeticion(causa instanceof SyntaxError ? 'json' : 'red');
++        contar(error.codigo);
++        if (!puedeReintentar(error.codigo) || reintentos === maxReintentos) throw error;
++      }
++      await dormir(esperaInicialMs * 2 ** reintentos, signal);
++    }
++  }
++
++  const json = (ruta: string) => pedir<unknown>(ruta, 'application/json', res => res.json());
++  const xml = (ruta: string) => pedir(ruta, 'application/xml', res => res.text());
++
++  async function descargar(id: string, revision: Date) {
++    const ruta = '/id/' + encodeURIComponent(id);
++    let texto = await xml(ruta + '/texto');
++    let meta = leerFicha(await json(ruta));
++    const version = fechaRevision(meta.fechaActualizacion);
++    if (meta.id !== id || version < revision) {
++      throw new Error('La ficha no corresponde a la revisión anunciada');
++    }
++    // El XML carece de revisión de la norma. Listado y ficha delimitan la
++    // descarga; si cambió entre ambos, la ficha nueva pasa a ser el límite inicial.
++    if (version > revision) {
++      texto = await xml(ruta + '/texto');
++      meta = leerFicha(await json(ruta));
++      if (meta.id !== id || fechaRevision(meta.fechaActualizacion).getTime() !== version.getTime()) {
++        throw new Error('La revisión volvió a cambiar durante la descarga');
++      }
++    }
++    return { meta, texto: parseFullText(id, texto) };
++  }
++
++  type Fase = 'datos' | 'postgres' | 'configuracion';
++
++  function registrar(causa: unknown, norma: string | null, fase: Fase) {
++    incompleta = true;
++    if (norma !== null) fallidas++;
++    if (!(causa instanceof ErrorPeticion)) contar(fase);
++    if (incidencias.length < 10) {
++      incidencias.push({ norma, detalle: (causa instanceof Error ? causa.message : String(causa)).slice(0, 300) });
++    }
++  }
++
++  async function copiar(entrada: NormaMeta) {
++    const { id } = entrada;
++    let fase: 'datos' | 'postgres' = 'datos';
++    try {
++      const revision = fechaRevision(entrada.fechaActualizacion);
++      fase = 'postgres';
++      const copiada = await repo.revisionCopiada(id);
++      signal.throwIfAborted();
++      if (copiada && fechaRevision(copiada) >= revision) {
++        omitidas++;
++        return;
++      }
++
++      fase = 'datos';
++      const { meta, texto } = await descargar(id, revision);
++      signal.throwIfAborted();
++      fase = 'postgres';
++      if (await repo.guardar(meta, texto)) {
++        normas++;
++        bloques += texto.length;
++      } else {
++        const vigente = await repo.revisionCopiada(id);
++        if (!vigente || fechaRevision(vigente) < revision) {
++          throw new Error('Postgres tiene una ficha más nueva sin copia completa');
++        }
++        omitidas++;
++      }
++    } catch (causa) {
++      if (!signal.aborted) registrar(causa, id, fase);
++    }
++  }
++
++  async function copiarListado() {
++    let fase: Fase = 'postgres';
++    try {
++      const ultima = await repo.fechaUltimaCopia();
++      fase = 'configuracion';
++      const listado = rutaListado(modo, ultima);
++      fase = 'datos';
++      const lista = parseSearch(await json(listado));
++      let siguiente = 0;
++      async function trabajador() {
++        while (!signal.aborted && siguiente < lista.length) {
++          await copiar(lista[siguiente++]!);
++        }
++      }
++      await Promise.all(Array.from({ length: Math.min(concurrencia, lista.length) }, trabajador));
++      if (signal.aborted) registrar(signal.reason, null, 'datos');
++    } catch (causa) {
++      registrar(causa, null, fase);
++    }
++  }
++
++  await copiarListado();
++
++  let bytesDisco: number | null = null;
++  try {
++    bytesDisco = await repo.bytesDisco();
++    if (!incompleta) await repo.marcarCopia(inicio);
++  } catch (causa) {
++    registrar(causa, null, 'postgres');
++  }
++  const duracionMs = performance.now() - reloj;
++  return {
++    estado: estadoCopia(signal, incompleta),
++    normas, bloques, omitidas, fallidas, bytesDisco, duracionMs, peticiones,
++    peticionesPorSegundo: peticiones * 1000 / duracionMs,
++    errores, incidencias,
++  };
++}
+diff --git a/tests/cache/boe-copia.test.ts b/tests/cache/boe-copia.test.ts
+new file mode 100644
+index 0000000..d564e4c
+--- /dev/null
++++ b/tests/cache/boe-copia.test.ts
+@@ -0,0 +1,88 @@
++import { randomUUID } from 'node:crypto';
++import pg from 'pg';
++import { expect, test, vi } from 'vitest';
++import { ejecutarCopia } from '../../src/sources/boe/copia';
++import { createPgBoeCopyRepo, createPgCacheRepo } from '../../src/cache/repo';
++import { getNormaConTexto, withCache } from '../../src/cache/cached-connector';
++import { migrate } from '../../src/cache/migrate';
++import { resolveVigencia } from '../../src/core/vigencia';
++import { parseIsoDate } from '../../src/domain/types';
++import { parseMetadata } from '../../src/sources/boe/parse';
++import lau from '../fixtures/boe/lau-metadatos.json';
++
++const raw = lau.data[0]!;
++const id = raw.identificador;
++const ref = parseIsoDate('2026-12-12');
++const xml = (ids: string[]) => new Response(
++  '<response><status><code>200</code></status><data><texto>' +
++  ids.map(b => `<bloque id="${b}" titulo="Artículo"><version id_norma="${id}" fecha_publicacion="19941125" fecha_vigencia="19950101"><p>Texto.</p></version></bloque>`).join('') +
++  '</texto></data></response>',
++);
++
++test.skipIf(!process.env.DATABASE_URL)('Postgres sustituye la copia completa y la caché reconoce la derogación', async () => {
++  const connectionString = process.env.DATABASE_URL;
++  const admin = new pg.Pool({ connectionString });
++  const schema = 'test_boe_' + randomUUID().replaceAll('-', '');
++  const pool = new pg.Pool({ connectionString, options: '-c search_path=' + schema });
++  const repo = createPgBoeCopyRepo(pool);
++  const cache = createPgCacheRepo(pool);
++  const fetch = vi.fn<typeof globalThis.fetch>();
++  const sincronizada = new Date(Date.now() - 3_600_000);
++  const fin = () => sincronizada;
++  const ahora = () => new Date(fin().getTime() - 3_600_000);
++  const red = vi.fn(async () => { throw new Error('La lectura debía usar la caché'); });
++  const fuente = {
++    source: 'boe' as const, getMetadata: red, getBlock: red, search: red, getFullText: red, getIndex: red,
++  };
++  const chat = withCache(fuente, cache, { normaCheckTtlMs: 86_400_000, searchTtlMs: 30_000 });
++  try {
++    await admin.query(`CREATE SCHEMA "${schema}"`);
++    await migrate(pool, 'db/migrations');
++    await cache.putNorma(parseMetadata(lau));
++    fetch.mockResolvedValueOnce(Response.json({ ...lau, data: [raw] }))
++      .mockResolvedValueOnce(xml(['a2', 'a1'])).mockResolvedValueOnce(Response.json(lau));
++    expect(await ejecutarCopia('completa', { repo, fetch, ahora })).toMatchObject({
++      estado: 'completa', normas: 1, bloques: 2, peticiones: 3,
++    });
++    expect(await repo.bytesDisco()).toBeGreaterThan(0);
++    const primera = await getNormaConTexto(chat, id);
++    expect(primera.blocks.map(block => block.blockId)).toEqual(['a2', 'a1']);
++    expect(resolveVigencia(primera.norma, primera.blocks[1]!, ref).kind).toBe('vigente');
++
++    const derogada = { ...raw, estatus_derogacion: 'S', vigencia_agotada: 'S',
++      fecha_derogacion: '20261211', fecha_actualizacion: '20261211T180000Z' };
++    fetch.mockResolvedValueOnce(Response.json({ ...lau, data: [derogada] }))
++      .mockResolvedValueOnce(xml(['a1'])).mockResolvedValueOnce(Response.json({ ...lau, data: [derogada] }));
++    expect(await ejecutarCopia('incremental', { repo, fetch, ahora: fin })).toMatchObject({
++      estado: 'completa', normas: 1, bloques: 1,
++    });
++    const pareja = await getNormaConTexto(chat, id);
++    const guardada = pareja.norma;
++    expect(pareja.blocks).toHaveLength(1);
++    const bloque = pareja.blocks[0]!;
++    expect(resolveVigencia(guardada, bloque, ref)).toEqual({ kind: 'norma_derogada', desde: '2026-12-11' });
++    expect(red).not.toHaveBeenCalled();
++    expect(await cache.getBlock('boe', id, 'a2')).toBeNull();
++    expect(await repo.fechaUltimaCopia()).toEqual(fin());
++
++    expect(await repo.guardar(parseMetadata(lau), [bloque])).toBe(false);
++    const futura = { ...guardada, fechaActualizacion: '20261213T000000Z' };
++    await expect(repo.guardar(futura, [bloque, bloque])).rejects.toThrow();
++    expect(await chat.getMetadata(id)).toEqual(guardada);
++    expect(await chat.getBlock(id, 'a1')).toEqual(bloque);
++    expect(await repo.revisionCopiada(id)).toBe(guardada.fechaActualizacion);
++    await repo.marcarCopia(ahora());
++    expect(await repo.fechaUltimaCopia()).toEqual(fin());
++
++    const vencida = withCache(fuente, cache, { normaCheckTtlMs: 1, searchTtlMs: 30_000 });
++    await expect(getNormaConTexto(vencida, id)).rejects.toThrow('La lectura debía usar la caché');
++    expect(red).toHaveBeenCalledOnce();
++  } finally {
++    await pool.end();
++    try {
++      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
++    } finally {
++      await admin.end();
++    }
++  }
++});
+diff --git a/tests/sources/boe/copia-cli.test.ts b/tests/sources/boe/copia-cli.test.ts
+new file mode 100644
+index 0000000..efeac5f
+--- /dev/null
++++ b/tests/sources/boe/copia-cli.test.ts
+@@ -0,0 +1,84 @@
++import pg from 'pg';
++import { afterEach, beforeEach, expect, test, vi } from 'vitest';
++
++const { ejecutarCopia, createPgBoeCopyRepo } = vi.hoisted(() => ({
++  ejecutarCopia: vi.fn(),
++  createPgBoeCopyRepo: vi.fn(),
++}));
++
++vi.mock('../../../src/sources/boe/copia', () => ({ ejecutarCopia }));
++vi.mock('../../../src/cache/repo', () => ({ createPgBoeCopyRepo }));
++
++const argv = process.argv;
++const codigoPrevio = process.exitCode;
++const url = 'postgres://fixture@localhost/fixture';
++const repo = { bytesDisco: vi.fn() };
++
++beforeEach(() => {
++  vi.resetModules();
++  vi.resetAllMocks();
++  vi.stubEnv('DATABASE_URL', url);
++  vi.spyOn(console, 'log').mockImplementation(() => {});
++  vi.spyOn(console, 'error').mockImplementation(() => {});
++  vi.spyOn(pg.Pool.prototype, 'end').mockResolvedValue();
++  createPgBoeCopyRepo.mockReturnValue(repo);
++});
++
++afterEach(() => {
++  process.argv = argv;
++  process.exitCode = codigoPrevio;
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
++async function invocar(...args: string[]) {
++  process.argv = ['node', 'copia-cli.ts', ...args];
++  await import('../../../src/sources/boe/copia-cli');
++  return process.exitCode;
++}
++
++test.each([
++  { modo: 'completa', args: ['--concurrencia', '7'], concurrencia: 7, estado: 'completa', codigo: 0 },
++  { modo: 'incremental', args: [], concurrencia: undefined, estado: 'incompleta', codigo: 1 },
++  { modo: 'completa', args: [], concurrencia: undefined, estado: 'parada', codigo: 2 },
++])('la CLI propaga el informe $estado y sale con $codigo', async ({ modo, args, concurrencia, estado, codigo }) => {
++  const informe = { estado, normas: 2 };
++  ejecutarCopia.mockResolvedValue(informe);
++
++  expect(await invocar(modo, ...args)).toBe(codigo);
++  expect(createPgBoeCopyRepo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
++    options: expect.objectContaining({ connectionString: url, connectionTimeoutMillis: 10_000 }),
++  }));
++  expect(ejecutarCopia).toHaveBeenCalledExactlyOnceWith(modo, { repo, fetch: globalThis.fetch, concurrencia });
++  expect(console.log).toHaveBeenCalledExactlyOnceWith(JSON.stringify(informe, null, 2));
++  expect(pg.Pool.prototype.end).toHaveBeenCalledOnce();
++});
++
++test.each([undefined, '   '])('rechaza DATABASE_URL=%j antes de abrir Postgres', async (valor) => {
++  vi.stubEnv('DATABASE_URL', valor);
++
++  expect(await invocar('completa')).toBe(1);
++  expect(console.error).toHaveBeenCalledExactlyOnceWith('Falta DATABASE_URL');
++  expect(createPgBoeCopyRepo).not.toHaveBeenCalled();
++});
++
++test('rechaza un modo ajeno a los dos comandos', async () => {
++  expect(await invocar('otro')).toBe(1);
++  expect(console.error).toHaveBeenCalledExactlyOnceWith('Usa pnpm boe:copiar o pnpm boe:sincronizar');
++  expect(ejecutarCopia).not.toHaveBeenCalled();
++});
++
++test('rechaza opciones desconocidas antes de abrir Postgres', async () => {
++  expect(await invocar('completa', '--otra')).toBe(1);
++  expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('--otra'));
++  expect(createPgBoeCopyRepo).not.toHaveBeenCalled();
++});
++
++test.each([new Error('copia fallida'), 'copia fallida'])('cierra Postgres si falla la copia (%s)', async (error) => {
++  ejecutarCopia.mockRejectedValue(error);
++
++  expect(await invocar('incremental')).toBe(1);
++  expect(pg.Pool.prototype.end).toHaveBeenCalledOnce();
++  expect(console.error).toHaveBeenCalledExactlyOnceWith('copia fallida');
++  expect(console.log).not.toHaveBeenCalled();
++});
+diff --git a/tests/sources/boe/copia.test.ts b/tests/sources/boe/copia.test.ts
+new file mode 100644
+index 0000000..61663c6
+--- /dev/null
++++ b/tests/sources/boe/copia.test.ts
+@@ -0,0 +1,241 @@
++import { readFileSync } from 'node:fs';
++import { expect, test, vi } from 'vitest';
++import { ejecutarCopia, type RepositorioCopiaBoe } from '../../../src/sources/boe/copia';
++import lau from '../../fixtures/boe/lau-metadatos.json';
++import ley30 from '../../fixtures/boe/ley30-metadatos.json';
++
++const id = lau.data[0]!.identificador;
++const otro = ley30.data[0]!.identificador;
++const texto = readFileSync(new URL('../../fixtures/boe/lau-texto.xml', import.meta.url), 'utf8');
++const ficha = (meta = lau.data[0]!) => Response.json({ status: lau.status, data: { metadatos: meta } });
++const lista = (...metas: unknown[]) => Response.json({ status: lau.status, data: metas });
++const inicio = new Date('2026-12-11T22:00:00Z');
++
++function preparar() {
++  const repo = {
++    fechaUltimaCopia: vi.fn<RepositorioCopiaBoe['fechaUltimaCopia']>().mockResolvedValue(null),
++    revisionCopiada: vi.fn<RepositorioCopiaBoe['revisionCopiada']>().mockResolvedValue(null),
++    guardar: vi.fn<RepositorioCopiaBoe['guardar']>().mockResolvedValue(true),
++    marcarCopia: vi.fn<RepositorioCopiaBoe['marcarCopia']>().mockResolvedValue(),
++    bytesDisco: vi.fn<RepositorioCopiaBoe['bytesDisco']>().mockResolvedValue(8192),
++  };
++  const fetch = vi.fn<typeof globalThis.fetch>();
++  const dormir = vi.fn(async () => {});
++  return { repo, fetch, dormir, ahora: () => inicio };
++}
++
++test('solicita toda la lista, guarda ficha y todos los bloques e informa las métricas', async () => {
++  const deps = preparar();
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0]))
++    .mockResolvedValueOnce(new Response(texto)).mockResolvedValueOnce(ficha());
++  const result = await ejecutarCopia('completa', deps);
++  expect(deps.fetch.mock.calls.map(([url]) => new URL(String(url)).pathname + new URL(String(url)).search)).toEqual([
++    '/datosabiertos/api/legislacion-consolidada?limit=-1',
++    '/datosabiertos/api/legislacion-consolidada/id/' + id + '/texto',
++    '/datosabiertos/api/legislacion-consolidada/id/' + id,
++  ]);
++  expect(deps.repo.guardar).toHaveBeenCalledWith(
++    expect.objectContaining({ id, fechaActualizacion: lau.data[0]!.fecha_actualizacion }),
++    expect.arrayContaining([expect.objectContaining({ normaId: id, blockId: 'a9' })]),
++  );
++  expect(deps.repo.marcarCopia).toHaveBeenCalledWith(inicio);
++  expect(result).toMatchObject({
++    estado: 'completa', normas: 1, bloques: 90, bytesDisco: 8192, peticiones: 3, errores: {},
++  });
++  expect(result.duracionMs).toBeGreaterThan(0);
++  expect(result.peticionesPorSegundo).toBeCloseTo(3000 / result.duracionMs);
++});
++
++test('reanuda con una revisión igual o más nueva aunque use otro formato de fecha', async () => {
++  const deps = preparar();
++  deps.repo.revisionCopiada.mockResolvedValueOnce('2026-11-13T08:41:05.000Z')
++    .mockResolvedValueOnce('20261211T000001Z');
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0], ley30.data[0]));
++  expect(await ejecutarCopia('completa', deps)).toMatchObject({ omitidas: 2, normas: 0 });
++  expect(deps.fetch).toHaveBeenCalledTimes(1);
++});
++
++test.each([403, 429])('un HTTP %i aborta las otras descargas y evita nuevos trabajos', async code => {
++  const deps = preparar();
++  const tercero = { ...lau.data[0]!, identificador: 'otra-norma' };
++  let abortada = false;
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0], ley30.data[0], tercero))
++    .mockImplementationOnce(async (_url, init) => new Promise((_resolve, reject) => {
++      init!.signal!.addEventListener('abort', () => {
++        abortada = true;
++        reject(init!.signal!.reason);
++      });
++    }))
++    .mockResolvedValueOnce(new Response(null, { status: code }));
++  const result = await ejecutarCopia('completa', { ...deps, concurrencia: 2 });
++  expect(result).toMatchObject({ estado: 'parada', errores: { [code]: 1 }, peticiones: 3 });
++  expect(abortada).toBe(true);
++  expect(deps.repo.guardar).not.toHaveBeenCalled();
++  expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
++});
++
++test('reintenta 5xx con tres esperas crecientes y conserva todos los códigos en el informe', async () => {
++  const deps = preparar();
++  for (const status of [500, 502, 503]) deps.fetch.mockResolvedValueOnce(new Response(null, { status }));
++  deps.fetch.mockResolvedValueOnce(lista());
++  expect(await ejecutarCopia('completa', deps)).toMatchObject({
++    estado: 'completa', errores: { 500: 1, 502: 1, 503: 1 }, peticiones: 4,
++  });
++  expect(deps.dormir.mock.calls).toEqual([[1000, expect.any(AbortSignal)],
++    [2000, expect.any(AbortSignal)], [4000, expect.any(AbortSignal)]]);
++});
++
++test('un timeout durante el cuerpo también se reintenta y agota tras tres esperas', async () => {
++  const deps = preparar();
++  deps.fetch.mockImplementation(async (_url, init) => new Response(new ReadableStream({
++    start: controller => init!.signal!.addEventListener('abort', () => controller.error(init!.signal!.reason)),
++  })));
++  expect(await ejecutarCopia('completa', { ...deps, timeoutMs: 5 })).toMatchObject({
++    estado: 'incompleta', errores: { timeout: 4 }, peticiones: 4,
++  });
++  expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
++});
++
++test('sincroniza con solape desde la última copia y conserva el punto de avance al fallar una ficha', async () => {
++  const deps = preparar();
++  deps.repo.fechaUltimaCopia.mockResolvedValue(new Date('2026-12-09T23:59:59Z'));
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0], ley30.data[0]))
++    .mockResolvedValueOnce(new Response(texto)).mockResolvedValueOnce(ficha())
++    .mockResolvedValueOnce(new Response(texto))
++    .mockResolvedValueOnce(new Response(null, { status: 404 }));
++  expect(await ejecutarCopia('incremental', { ...deps, concurrencia: 1 })).toMatchObject({
++    estado: 'incompleta', normas: 1, fallidas: 1, errores: { 404: 1 },
++  });
++  expect(new URL(String(deps.fetch.mock.calls[0]![0])).search).toBe('?limit=-1&from=20261208');
++  expect(String(deps.fetch.mock.calls[4]![0])).toContain(otro);
++  expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
++});
++
++test('una sincronización sin punto de avance exige una copia completa', async () => {
++  const deps = preparar();
++  expect(await ejecutarCopia('incremental', deps)).toMatchObject({
++    estado: 'incompleta', errores: { configuracion: 1 },
++    incidencias: [{ norma: null, detalle: expect.stringContaining('copia completa') }],
++  });
++  expect(deps.fetch).not.toHaveBeenCalled();
++});
++
++test('limita por defecto a cuatro descargas aunque queden más normas en la cola', async () => {
++  const deps = preparar();
++  const entradas = Array.from({ length: 5 }, (_, i) => ({ ...lau.data[0]!, identificador: 'norma-' + i }));
++  const pendientes: Array<(r: Response) => void> = [];
++  deps.fetch.mockResolvedValueOnce(lista(...entradas)).mockImplementation(
++    async () => new Promise(resolve => pendientes.push(resolve)),
++  );
++  const copia = ejecutarCopia('completa', deps);
++  await vi.waitFor(() => expect(pendientes).toHaveLength(4));
++  pendientes[0]!(new Response('error', { status: 404 }));
++  await vi.waitFor(() => expect(pendientes).toHaveLength(5));
++  for (const resolver of pendientes.slice(1)) resolver(new Response(null, { status: 404 }));
++  expect(await copia).toMatchObject({ estado: 'incompleta', fallidas: 5, errores: { 404: 5 } });
++});
++
++test('valida la configuración antes de consultar la fuente', async () => {
++  const deps = preparar();
++  for (const concurrencia of [0, 1.5]) {
++    await expect(ejecutarCopia('completa', { ...deps, concurrencia })).rejects.toThrow('entero positivo');
++  }
++  expect(deps.fetch).not.toHaveBeenCalled();
++});
++
++test.each([
++  { identificador: 'otra-norma' },
++  { fecha_actualizacion: '20261113T084104Z' },
++  { fecha_actualizacion: 'fecha incoherente' },
++])('rechaza una ficha incompatible con la lista %o', async cambio => {
++  const deps = preparar();
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0])).mockResolvedValueOnce(new Response(texto))
++    .mockResolvedValueOnce(ficha({ ...lau.data[0]!, ...cambio }));
++  expect(await ejecutarCopia('completa', deps)).toMatchObject({
++    estado: 'incompleta', normas: 0, fallidas: 1, errores: { datos: 1 }, peticiones: 3,
++  });
++  expect(deps.repo.guardar).not.toHaveBeenCalled();
++  expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
++});
++
++test.each([null, '20261113T084104Z', '20261113T084105Z'])(
++  'al detectar una ficha concurrente verifica que exista una copia completa suficiente: %s', async revision => {
++    const deps = preparar();
++    deps.repo.revisionCopiada.mockResolvedValueOnce(null).mockResolvedValueOnce(revision);
++    deps.repo.guardar.mockResolvedValue(false);
++    deps.fetch.mockResolvedValueOnce(lista(lau.data[0]))
++      .mockResolvedValueOnce(new Response(texto)).mockResolvedValueOnce(ficha());
++    const omitidas = Number(revision === '20261113T084105Z');
++    expect(await ejecutarCopia('completa', deps)).toMatchObject({
++      estado: omitidas ? 'completa' : 'incompleta', omitidas, normas: 0, fallidas: 1 - omitidas,
++    });
++  },
++);
++
++test('informa los errores de red, JSON y Postgres sin avanzar el punto de sincronización', async () => {
++  const deps = preparar();
++  deps.repo.bytesDisco.mockRejectedValue(new Error('Postgres indisponible'));
++  const opts = { ...deps, concurrencia: 1 };
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0], ley30.data[0]))
++    .mockRejectedValueOnce(new TypeError('conexión cerrada'))
++    .mockResolvedValueOnce(new Response(texto)).mockResolvedValueOnce(new Response('{'));
++  expect(await ejecutarCopia('completa', opts)).toMatchObject({
++    estado: 'incompleta', errores: { postgres: 1, red: 1, json: 1 }, bytesDisco: null, fallidas: 2,
++  });
++  expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
++});
++
++test('los valores por defecto usan el reloj del sistema y la primera espera de un segundo', async () => {
++  const deps = preparar();
++  deps.fetch.mockResolvedValueOnce(new Response(null, { status: 500 })).mockResolvedValueOnce(lista());
++  expect(await ejecutarCopia('completa', { repo: deps.repo, fetch: deps.fetch })).toMatchObject({
++    estado: 'completa', peticiones: 2, errores: { 500: 1 },
++  });
++  expect(deps.repo.marcarCopia).toHaveBeenCalledWith(expect.any(Date));
++});
++
++test('si la ficha posterior al texto anuncia un cambio, descarga y confirma la nueva revisión', async () => {
++  const deps = preparar();
++  const actual = { ...lau.data[0]!, fecha_actualizacion: '20261211T180000Z',
++    fecha_derogacion: '20261211', estatus_derogacion: 'S', vigencia_agotada: 'S' };
++  const textoActual = texto.replace('JUAN CARLOS I', 'TEXTO ACTUALIZADO');
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0]))
++    .mockResolvedValueOnce(new Response(texto))
++    .mockResolvedValueOnce(ficha(actual))
++    .mockResolvedValueOnce(new Response(textoActual))
++    .mockResolvedValueOnce(ficha(actual));
++  expect(await ejecutarCopia('completa', deps)).toMatchObject({ estado: 'completa', normas: 1, peticiones: 5 });
++  expect(deps.repo.guardar).toHaveBeenCalledWith(
++    expect.objectContaining({
++      fechaActualizacion: actual.fecha_actualizacion, fechaDerogacion: '2026-12-11', derogada: true,
++    }),
++    expect.arrayContaining([expect.objectContaining({ versions: expect.arrayContaining([
++      expect.objectContaining({ text: expect.stringContaining('TEXTO ACTUALIZADO') }),
++    ]) })]),
++  );
++});
++
++test('si la revisión vuelve a cambiar, no guarda el texto ni acredita el lote', async () => {
++  const deps = preparar();
++  const actual = { ...lau.data[0]!, fecha_actualizacion: '20261211T180000Z' };
++  deps.fetch.mockResolvedValueOnce(lista(lau.data[0]))
++    .mockResolvedValueOnce(new Response(texto))
++    .mockResolvedValueOnce(ficha(actual))
++    .mockResolvedValueOnce(new Response(texto))
++    .mockResolvedValueOnce(ficha({ ...actual, fecha_actualizacion: '20261211T180001Z' }));
++  expect(await ejecutarCopia('completa', deps)).toMatchObject({
++    estado: 'incompleta', normas: 0, fallidas: 1, errores: { datos: 1 }, peticiones: 5,
++  });
++  expect(deps.repo.guardar).not.toHaveBeenCalled();
++  expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
++});
++
++test.each(['completa', 'incremental'] as const)('sin Postgres informa del fallo antes de acceder al BOE (%s)', async modo => {
++  const deps = preparar();
++  deps.repo.fechaUltimaCopia.mockRejectedValue(new Error('Falta la migración'));
++  expect(await ejecutarCopia(modo, deps)).toMatchObject({
++    estado: 'incompleta', errores: { postgres: 1 }, peticiones: 0,
++    incidencias: [{ norma: null, detalle: 'Falta la migración' }],
++  });
++  expect(deps.fetch).not.toHaveBeenCalled();
++});

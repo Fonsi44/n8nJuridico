@@ -1,0 +1,568 @@
+diff --git a/eval/run.ts b/eval/run.ts
+index 376d65a..68abf61 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -355,6 +355,7 @@ export function describirRespuesta(caseId: string, respuesta: FinalAnswer) {
+     // Búsquedas y normas candidatas: sin ellas no se distingue un fallo del cableado de uno de la búsqueda en vivo.
+     return {
+       caseId, kind: respuesta.kind, reason: respuesta.reason, text: respuesta.message,
++      ...(respuesta.causaTecnica && { causaTecnica: respuesta.causaTecnica }),
+       intentos: respuesta.tried.map(({ source, terms }) => `${source}: ${terms}`),
+       candidatas: respuesta.candidates.map(({ id }) => id),
+     };
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index c9648cf..d2b6655 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -1,7 +1,7 @@
+ // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
+ import Anthropic from '@anthropic-ai/sdk';
+ import { eurCost, type SpendStore } from './budget';
+-import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmProvider } from './provider';
++import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
+ 
+ type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
+   & Partial<Pick<Anthropic.Usage, 'cache_read_input_tokens' | 'cache_creation_input_tokens'>>;
+@@ -23,6 +23,9 @@ interface Config { model: string; budget: number; prices: Prices; advisor?: Advi
+ 
+ const blocked = new WeakSet<SpendStore>();
+ const PROMPT_OVERHEAD = 512;
++const MAX_RETRIES = 2;
++const RETRYABLE_STATUS = new Set<number | undefined>([429, 500, 502, 503, 529]);
++const MAX_TIMER_DELAY = 2 ** 31 - 1;
+ // Cota de contexto conservadora para el contenido interno de la beta, que el cliente no puede estimar.
+ const TOOL_CONTEXT_TOKENS = 1_000_000;
+ 
+@@ -45,21 +48,51 @@ async function request(
+   params: Anthropic.MessageCreateParamsNonStreaming,
+   advisor: Advisor | undefined,
+ ) {
+-  try {
+-    if (!advisor) return { response: await client.messages.create(params) };
+-    const response = await client.beta.messages.create({
+-      ...params,
+-      betas: ['advisor-tool-2026-03-01'],
+-      tools: [{
+-        type: 'advisor_20260301', name: 'advisor', model: advisor.model,
+-        max_uses: advisor.maxUses, max_tokens: params.max_tokens,
+-      }],
+-    });
+-    return { response, iterations: response.usage.iterations };
+-  } catch (error) {
+-    if (error instanceof Anthropic.APIConnectionError) throw new LlmUnavailableError('El modelo no responde');
+-    throw error;
++  if (!advisor) return { response: await client.messages.create(params) };
++  const response = await client.beta.messages.create({
++    ...params,
++    betas: ['advisor-tool-2026-03-01'],
++    tools: [{
++      type: 'advisor_20260301', name: 'advisor', model: advisor.model,
++      max_uses: advisor.maxUses, max_tokens: params.max_tokens,
++    }],
++  });
++  return { response, iterations: response.usage.iterations };
++}
++
++function unavailable(message: string, causa: LlmFailureCause): LlmUnavailableError {
++  console.error('[anthropic] modelo no disponible', causa);
++  return new LlmUnavailableError(message, causa);
++}
++
++function spendFailure(clase: string): LlmUnavailableError {
++  return unavailable('No se pudo registrar el gasto del modelo', { sitio: 'gasto', clase, estadoHttp: null });
++}
++
++function errorClass(error: unknown): string {
++  return error instanceof Error ? error.constructor.name : 'Error';
++}
++
++function retryDelay(error: Anthropic.APIError, attempt: number): number {
++  const header = error.headers?.get('retry-after') ?? '';
++  const seconds = Number(header);
++  const retryAfter = Number.isNaN(seconds) ? Date.parse(header) - Date.now() : seconds * 1000;
++  const backoff = 250 * 2 ** attempt * (1 + Math.random() / 2);
++  return Math.ceil(Math.max(backoff, retryAfter || 0));
++}
++
++async function retryRequest(error: unknown, attempt: number): Promise<void> {
++  if (!(error instanceof Anthropic.APIError)) throw error;
++  const estadoHttp = error.status ?? null;
++  if (attempt < MAX_RETRIES && (error instanceof Anthropic.APIConnectionError || RETRYABLE_STATUS.has(error.status))) {
++    const delay = retryDelay(error, attempt);
++    // Node convierte esperas superiores al máximo del temporizador en 1 ms.
++    if (delay <= MAX_TIMER_DELAY) {
++      await new Promise<void>(resolve => setTimeout(resolve, delay));
++      return;
++    }
+   }
++  throw unavailable('El modelo no responde', { sitio: 'conexion', clase: error.name, estadoHttp });
+ }
+ 
+ function charge(model: string, usage: Usage, prices: Prices) {
+@@ -107,30 +140,44 @@ function getText(response: Response | BetaResponse): string {
+ export function createAnthropicProvider(client: AnthropicClient, spend: SpendStore, config: Config): LlmProvider {
+   return {
+     async complete(args) {
+-      if (blocked.has(spend)) throw new LlmUnavailableError('No se pudo registrar el gasto del modelo');
+       const advisor = args.advisor ? config.advisor : undefined;
+       const params = buildRequest(args, config.model);
+       if (!Number.isSafeInteger(params.max_tokens) || params.max_tokens < 0) {
+-        throw new LlmUnavailableError('El límite de tokens de salida no es válido');
+-      }
+-      const reservation = await spend.reserve(estimate(params, config.prices, advisor), config.budget);
+-      if (!reservation) throw new BudgetExceededError('Presupuesto de evaluación agotado');
+-
+-      let result: Awaited<ReturnType<typeof request>>;
+-      try {
+-        result = await request(client, params, advisor);
+-      } catch (error) {
+-        await reservation.release();
+-        throw error;
++        throw unavailable('El límite de tokens de salida no es válido', {
++          sitio: 'limite_salida', clase: 'RangeError', estadoHttp: null,
++        });
+       }
++      const maximumCost = estimate(params, config.prices, advisor);
++
++      for (let attempt = 0; ; attempt++) {
++        if (blocked.has(spend)) throw spendFailure('RegistroGastoBloqueado');
++        const reservation = await spend.reserve(maximumCost, config.budget).catch(error => {
++          throw spendFailure(errorClass(error));
++        });
++        if (!reservation) throw new BudgetExceededError('Presupuesto de evaluación agotado');
++
++        let result: Awaited<ReturnType<typeof request>>;
++        try {
++          result = await request(client, params, advisor);
++        } catch (error) {
++          try {
++            await reservation.release();
++          } catch (releaseError) {
++            blocked.add(spend);
++            throw spendFailure(errorClass(releaseError));
++          }
++          await retryRequest(error, attempt);
++          continue;
++        }
+ 
+-      try {
+-        await reservation.settle(chargesFor(result, config, advisor));
+-      } catch (error) {
+-        blocked.add(spend);
+-        throw error;
++        try {
++          await reservation.settle(chargesFor(result, config, advisor));
++        } catch (error) {
++          blocked.add(spend);
++          throw spendFailure(errorClass(error));
++        }
++        return getText(result.response);
+       }
+-      return getText(result.response);
+     },
+   };
+ }
+diff --git a/src/llm/provider.ts b/src/llm/provider.ts
+index bf5fde4..185af57 100644
+--- a/src/llm/provider.ts
++++ b/src/llm/provider.ts
+@@ -16,7 +16,17 @@ export interface LlmProvider {
+   }): Promise<string>;
+ }
+ 
+-export class LlmUnavailableError extends Error {}
++export interface LlmFailureCause {
++  sitio: 'conexion' | 'gasto' | 'limite_salida';
++  clase: string;
++  estadoHttp: number | null;
++}
++
++export class LlmUnavailableError extends Error {
++  constructor(message: string, readonly causa?: LlmFailureCause) {
++    super(message);
++  }
++}
+ export class BudgetExceededError extends Error {}
+ export class LlmRefusalError extends Error {}
+ 
+diff --git a/src/pipeline/contrato.ts b/src/pipeline/contrato.ts
+index d16f7e4..13effd4 100644
+--- a/src/pipeline/contrato.ts
++++ b/src/pipeline/contrato.ts
+@@ -2,6 +2,7 @@
+ // la interfaz (T11) y el evaluador (T12) sin que se pisen. La implementación de runQuestion vive en run.ts (T9).
+ import type { AuditResult } from '../core/audit';
+ import type { Evidence, NormaMeta, SourceId } from '../domain/types';
++import type { LlmFailureCause } from '../llm/provider';
+ 
+ /** Un turno del historial de la conversación. */
+ export interface Turno {
+@@ -28,7 +29,7 @@ export type MotivoAbstencion = 'sin_evidencia' | 'auditoria' | 'fuente_no_dispon
+ /** Respuesta final: auditada (cada evidencia lleva su refDate), o abstención explicada. */
+ export type FinalAnswer =
+   | { kind: 'answer'; text: string; evidence: Evidence[]; audit: AuditResult; notices: string[] }
+-  | { kind: 'abstention'; reason: MotivoAbstencion; message: string; tried: Intento[]; candidates: NormaMeta[]; notices: string[] };
++  | { kind: 'abstention'; reason: MotivoAbstencion; message: string; tried: Intento[]; candidates: NormaMeta[]; notices: string[]; causaTecnica?: LlmFailureCause };
+ 
+ /** runQuestion ya construido con sus dependencias (T9). La API y el evaluador lo reciben inyectado. */
+ export type RunQuestion = (q: { question: string; history: Turno[] }, emit: (e: ProgressEvent) => void) => Promise<FinalAnswer>;
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index fcb2538..590b667 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -3,7 +3,7 @@ import { getNormaConTexto } from '../cache/cached-connector';
+ import { auditDraft, type AuditResult } from '../core/audit';
+ import { resolveVigencia } from '../core/vigencia';
+ import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
+-import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmProvider } from '../llm/provider';
++import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
+ import { SourceUnavailableError, type SourceConnector } from '../sources/types';
+ import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
+ import { comprobarImplicacion } from './implicacion';
+@@ -167,11 +167,14 @@ async function collectEvidence(
+   }
+ }
+ 
+-function abstain(state: SearchState, reason: MotivoAbstencion, message = MESSAGES[reason]): FinalAnswer {
++function abstain(
++  state: SearchState, reason: MotivoAbstencion, message = MESSAGES[reason], causaTecnica?: LlmFailureCause,
++): FinalAnswer {
+   return {
+     kind: 'abstention', reason, message, tried: state.tried,
+     candidates: [...state.candidates.values()],
+     notices: [...NOTICES],
++    ...(causaTecnica && { causaTecnica }),
+   };
+ }
+ 
+@@ -211,7 +214,7 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
+ 
+ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
+   if (error instanceof BudgetExceededError) return abstain(state, 'presupuesto');
+-  if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible');
++  if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
+   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
+   console.error('[runQuestion] error inesperado', logDetail(error));
+   return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index aa22ead..398af91 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -477,6 +477,15 @@ test('describirRespuesta guarda el texto, la fecha y las evidencias de una respu
+   })).toMatchObject({ intentos: ['boe: arrendamientos fianza'], candidatas: ['BOE-A-1994-26003'] });
+ });
+ 
++test('describirRespuesta conserva la causa técnica de la abstención en el informe JSON', () => {
++  const causaTecnica = { sitio: 'conexion', clase: 'APIConnectionTimeoutError', estadoHttp: null } as const;
++  const respuesta: FinalAnswer = {
++    kind: 'abstention', reason: 'llm_no_disponible', message: 'El modelo no responde.',
++    tried: [], candidates: [], notices: [], causaTecnica,
++  };
++  expect(JSON.parse(JSON.stringify(describirRespuesta('c5', respuesta)))).toMatchObject({ causaTecnica });
++});
++
+ test('describirRespuesta sin evidencias deja la fecha en null', () => {
+   const sinEvidencia: FinalAnswer = {
+     kind: 'answer', text: '', evidence: [], notices: [],
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index b72e4ce..fe210e6 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -172,6 +172,7 @@ test.each(['general_harms', null] as const)('registra el gasto antes de rechazar
+   await expect(error).rejects.toBeInstanceOf(LlmRefusalError);
+   await expect(error).rejects.toThrow(category ? /general_harms/ : /^El modelo rechazó la petición$/);
+   expect(f.settle).toHaveBeenCalledTimes(1);
++  expect(f.create).toHaveBeenCalledTimes(1);
+   expect(await f.spend.totalEur()).toBe(0.00315);
+ });
+ 
+@@ -242,23 +243,129 @@ test('acepta una respuesta beta sin iteraciones del advisor', async () => {
+   expect(f.settle).toHaveBeenCalledTimes(1);
+ });
+ 
+-test.each([new Anthropic.APIConnectionError({ message: 'ECONNREFUSED' }), new Anthropic.APIConnectionTimeoutError()])(
+-  'traduce %s y no registra una respuesta inexistente', async error => {
+-    const f = fixture();
+-    f.create.mockRejectedValue(error);
++function httpError(status: number, headers = new Headers()) {
++  return Anthropic.APIError.generate(status, undefined, 'detalle privado', headers);
++}
++
++test('reintenta una conexión fallida y liquida solo la respuesta, con reservas distintas', async () => {
++  const f = fixture();
++  f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
++  await expect(f.start().complete(args)).resolves.toBe('unodos');
++  expect(f.reserve).toHaveBeenCalledTimes(2);
++  expect(f.release).toHaveBeenCalledTimes(1);
++  expect(f.settle).toHaveBeenCalledTimes(1);
++  expect(f.release.mock.invocationCallOrder[0]).toBeLessThan(f.reserve.mock.invocationCallOrder[1]!);
++  expect(f.reserve.mock.invocationCallOrder[1]).toBeLessThan(f.create.mock.invocationCallOrder[1]!);
++});
++
++test.each([
++  [new Anthropic.APIConnectionError({ message: 'detalle privado' }), 'APIConnectionError', null],
++  [new Anthropic.APIConnectionTimeoutError(), 'APIConnectionTimeoutError', null],
++  ...[429, 500, 502, 503, 529].map(status => {
++    const error = httpError(status);
++    return [error, error.name, status] as const;
++  }),
++] as const)('agota tres intentos ante %s con causa segura y sin saldo retenido', async (error, clase, estadoHttp) => {
++  const f = fixture();
++  f.create.mockRejectedValue(error);
++  const causa = { sitio: 'conexion', clase, estadoHttp };
++  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  try {
+     const result = f.start().complete(args);
+     await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
+-    await expect(result).rejects.toThrow('El modelo no responde');
++    await expect(result).rejects.toMatchObject({ message: 'El modelo no responde', causa });
++    expect(log).toHaveBeenCalledExactlyOnceWith('[anthropic] modelo no disponible', causa);
++    expect(f.create).toHaveBeenCalledTimes(3);
++    expect(f.reserve).toHaveBeenCalledTimes(3);
++    expect(f.release).toHaveBeenCalledTimes(3);
+     expect(f.settle).not.toHaveBeenCalled();
+-    expect(f.release).toHaveBeenCalledTimes(1);
+-  },
+-);
++    const entireBudget = await f.spend.reserve(5, 5);
++    expect(entireBudget).not.toBeNull();
++    await entireBudget?.release();
++  } finally {
++    log.mockRestore();
++  }
++});
+ 
+-test('propaga el error HTTP original incluso si su mensaje parece de conexión', async () => {
++test.each([400, 401, 403, 408, 501])('el HTTP %s termina sin reintento ni datos brutos', async status => {
+   const f = fixture();
+-  const error = new Anthropic.APIError(400, undefined, 'ECONNREFUSED', undefined);
++  const error = httpError(status);
+   f.create.mockRejectedValue(error);
+-  await expect(f.start().complete(args)).rejects.toBe(error);
++  await expect(f.start().complete(args)).rejects.toMatchObject({
++    message: 'El modelo no responde',
++    causa: { sitio: 'conexion', clase: error.name, estadoHttp: status },
++  });
++  expect(f.create).toHaveBeenCalledTimes(1);
++  expect(f.reserve).toHaveBeenCalledTimes(1);
++  expect(f.release).toHaveBeenCalledTimes(1);
++});
++
++test('la segunda reserva puede denegarse si se agotó el saldo entre intentos', async () => {
++  const f = fixture();
++  f.create.mockImplementationOnce(async () => {
++    await f.spend.add({ provider: 'fixture', model: 'fixture', inTok: 0, outTok: 0, eur: 5 });
++    throw new Anthropic.APIConnectionError({});
++  });
++  await expect(f.start().complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
++  expect(f.reserve).toHaveBeenCalledTimes(2);
++  expect(f.create).toHaveBeenCalledTimes(1);
++  expect(f.release).toHaveBeenCalledTimes(1);
++  expect(f.settle).not.toHaveBeenCalled();
++});
++
++test('un fallo al liberar retiene la reserva y bloquea el almacén', async () => {
++  const f = fixture();
++  f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
++  f.release.mockRejectedValueOnce(new Error('detalle privado'));
++  await expect(f.start().complete(args)).rejects.toMatchObject({
++    causa: { sitio: 'gasto', clase: 'Error', estadoHttp: null },
++  });
++  await expect(f.start().complete(args)).rejects.toMatchObject({
++    causa: { sitio: 'gasto', clase: 'RegistroGastoBloqueado', estadoHttp: null },
++  });
++  expect(f.create).toHaveBeenCalledTimes(1);
++  expect(f.reserve).toHaveBeenCalledTimes(1);
++  expect(f.settle).not.toHaveBeenCalled();
++  await expect(f.spend.reserve(5, 5)).resolves.toBeNull();
++});
++
++test('un Retry-After superior al temporizador de Node evita el reintento prematuro', async () => {
++  const f = fixture();
++  f.create.mockRejectedValueOnce(httpError(429, new Headers({ 'Retry-After': '2147484' })));
++  await expect(f.start().complete(args)).rejects.toMatchObject({
++    causa: { sitio: 'conexion', clase: 'RateLimitError', estadoHttp: 429 },
++  });
++  expect(f.create).toHaveBeenCalledTimes(1);
++  expect(f.release).toHaveBeenCalledTimes(1);
++});
++
++test.each([
++  ['2', 2000, 0, 500],
++  ['Fri, 11 Dec 2026 12:00:03 GMT', 3000, 0, 500],
++  ['inválido', 250, 0, 500],
++  ['0', 313, 0.5, 625],
++])('respeta Retry-After %s y la segunda espera creciente', async (header, primeraEspera, jitter, segundaEspera) => {
++  vi.useFakeTimers();
++  vi.setSystemTime(new Date('2026-12-11T12:00:00Z'));
++  const random = vi.spyOn(Math, 'random').mockReturnValue(jitter);
++  try {
++    const f = fixture();
++    f.create.mockRejectedValueOnce(httpError(429, new Headers({ 'Retry-After': header })));
++    f.create.mockRejectedValueOnce(httpError(503));
++    const result = Promise.allSettled([f.start().complete(args)]);
++    await vi.advanceTimersByTimeAsync(primeraEspera - 1);
++    expect(f.create).toHaveBeenCalledTimes(1);
++    await vi.advanceTimersByTimeAsync(1);
++    expect(f.create).toHaveBeenCalledTimes(2);
++    await vi.advanceTimersByTimeAsync(segundaEspera - 1);
++    expect(f.create).toHaveBeenCalledTimes(2);
++    await vi.advanceTimersByTimeAsync(1);
++    await expect(result).resolves.toEqual([{ status: 'fulfilled', value: 'unodos' }]);
++    expect(f.create).toHaveBeenCalledTimes(3);
++  } finally {
++    random.mockRestore();
++    vi.useRealTimers();
++  }
+ });
+ 
+ test('revisa el gasto de cada llamada concurrente después de contabilizar la anterior', async () => {
+@@ -278,7 +385,10 @@ test('el proveedor falso ejecuta el guion con el sistema y los mensajes', async
+ 
+ test.each([-1, 0.5, NaN, Infinity])('rechaza un máximo de salida inválido (%s) antes de reservar', async maxTokens => {
+   const f = fixture();
+-  await expect(f.start().complete({ ...args, maxTokens })).rejects.toThrow('El límite de tokens de salida no es válido');
++  await expect(f.start().complete({ ...args, maxTokens })).rejects.toMatchObject({
++    message: 'El límite de tokens de salida no es válido',
++    causa: { sitio: 'limite_salida', clase: 'RangeError', estadoHttp: null },
++  });
+   expect(f.reserve).not.toHaveBeenCalled();
+   expect(f.create).not.toHaveBeenCalled();
+ });
+@@ -286,7 +396,7 @@ test.each([-1, 0.5, NaN, Infinity])('rechaza un máximo de salida inválido (%s)
+ test('impide la llamada si falla el acceso a la reserva', async () => {
+   const f = fixture();
+   f.reserve.mockRejectedValueOnce(new Error('Base de datos no disponible'));
+-  await expect(f.start().complete(args)).rejects.toThrow('Base de datos no disponible');
++  await expect(f.start().complete(args)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'Error', estadoHttp: null } });
+   expect(f.create).not.toHaveBeenCalled();
+ });
+ 
+@@ -294,8 +404,12 @@ test('impide nuevas llamadas desde el mismo almacén después de un fallo de reg
+   const f = fixture();
+   const error = new Error('Base de datos no disponible');
+   f.settle.mockRejectedValueOnce(error);
+-  await expect(f.start().complete(args)).rejects.toBe(error);
+-  await expect(f.start().complete(args)).rejects.toThrow('No se pudo registrar el gasto del modelo');
++  await expect(f.start().complete(args)).rejects.toMatchObject({
++    message: 'No se pudo registrar el gasto del modelo', causa: { sitio: 'gasto', clase: 'Error', estadoHttp: null },
++  });
++  await expect(f.start().complete(args)).rejects.toMatchObject({
++    causa: { sitio: 'gasto', clase: 'RegistroGastoBloqueado', estadoHttp: null },
++  });
+   expect(f.create).toHaveBeenCalledTimes(1);
+ });
+ 
+diff --git a/tests/llm/reserva.test.ts b/tests/llm/reserva.test.ts
+index fe67ee8..c794cc9 100644
+--- a/tests/llm/reserva.test.ts
++++ b/tests/llm/reserva.test.ts
+@@ -1,5 +1,6 @@
+ // NUEVO-PORQUE: reproduce el cruce del tope y la carrera entre instancias de T16 P1-8.
+ import { randomUUID } from 'node:crypto';
++import Anthropic from '@anthropic-ai/sdk';
+ import { fc, test as property } from '@fast-check/vitest';
+ import pg from 'pg';
+ import { assert, expect, test, vi } from 'vitest';
+@@ -185,7 +186,7 @@ test.skipIf(!process.env.DATABASE_URL)('un fallo de conexión impide llamar al p
+   const pool = new pg.Pool({ connectionString: connectionString.href, connectionTimeoutMillis: 1000 });
+   try {
+     const f = fixture();
+-    await expect(f.provider(createPgSpendStore(pool)).complete(args)).rejects.toMatchObject({ code: '3D000' });
++    await expect(f.provider(createPgSpendStore(pool)).complete(args)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'DatabaseError', estadoHttp: null } });
+     expect(f.create).not.toHaveBeenCalled();
+   } finally {
+     await pool.end();
+@@ -196,7 +197,7 @@ test.skipIf(!process.env.DATABASE_URL)('un fallo al consultar el saldo revierte
+   await conPostgres(async (primero, segundo, pool) => {
+     const f = fixture();
+     await pool.query('ALTER TABLE llm_spend RENAME TO llm_spend_temporal');
+-    await expect(f.provider(primero).complete(args)).rejects.toMatchObject({ code: '42P01' });
++    await expect(f.provider(primero).complete(args)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'DatabaseError', estadoHttp: null } });
+     expect(f.create).not.toHaveBeenCalled();
+ 
+     await pool.query('ALTER TABLE llm_spend_temporal RENAME TO llm_spend');
+@@ -276,3 +277,61 @@ property.prop([fc.integer({ min: 11_000, max: 50_000 }), fc.integer({ min: 2, ma
+     expect(await spend.totalEur()).toBeLessThanOrEqual(5);
+   },
+ );
++
++test.skipIf(!process.env.DATABASE_URL).each([1, 3])(
++  'Postgres libera %i intentos fallidos y conserva solo el cargo que corresponde', async fallos => {
++    await conPostgres(async (primero, segundo, pool) => {
++      const f = fixture();
++      const ids: string[] = [];
++      let exitos = 0;
++      f.create.mockImplementation(async () => {
++        const { rows } = await pool.query<{ id: string }>('SELECT id FROM llm_spend_reservations');
++        expect(rows).toHaveLength(1);
++        const [held] = rows;
++        assert(held);
++        ids.push(held.id);
++        if (ids.length <= fallos) throw new Anthropic.APIConnectionError({});
++        exitos++;
++        return { content: [], stop_reason: 'end_turn', usage: { input_tokens: 90, output_tokens: 1 } };
++      });
++      const result = f.provider(primero).complete(args);
++      if (fallos === 1) await expect(result).resolves.toBe('');
++      else await expect(result).rejects.toMatchObject({
++        causa: { sitio: 'conexion', clase: 'APIConnectionError', estadoHttp: null },
++      });
++      expect(exitos).toBe(fallos === 1 ? 1 : 0);
++      expect(ids).toHaveLength(fallos === 1 ? 2 : 3);
++      expect(new Set(ids).size).toBe(ids.length);
++      expect(await segundo.totalEur()).toBe(exitos * 0.000091);
++      expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
++      expect((await pool.query('SELECT id FROM llm_spend')).rows).toHaveLength(exitos);
++    });
++  },
++);
++
++test.skipIf(!process.env.DATABASE_URL)('Postgres deniega el reintento si otro pool agotó el saldo tras la liberación', async () => {
++  await conPostgres(async (primero, segundo, pool) => {
++    const f = fixture();
++    f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
++    const spend: SpendStore = {
++      ...primero,
++      async reserve(eur, budget) {
++        const held = await primero.reserve(eur, budget);
++        if (!held) return null;
++        return {
++          settle: held.settle,
++          async release() {
++            await held.release();
++            const concurrente = await segundo.reserve(5, 5);
++            assert(concurrente);
++            await concurrente.settle([{ ...cargo, eur: 5 }]);
++          },
++        };
++      },
++    };
++    await expect(f.provider(spend).complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
++    expect(f.create).toHaveBeenCalledTimes(1);
++    expect(await primero.totalEur()).toBe(5);
++    expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
++  });
++});
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index 582c24b..f3062d8 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -658,6 +658,17 @@ test.each([
+   expect(complete).toHaveBeenCalledTimes(1);
+ });
+ 
++test('la abstención del redactor conserva la causa técnica y el mensaje público', async () => {
++  const { deps, emit, complete } = setup();
++  const causa = { sitio: 'conexion', clase: 'InternalServerError', estadoHttp: 503 } as const;
++  complete.mockResolvedValueOnce(JSON.stringify(plan))
++    .mockRejectedValueOnce(new LlmUnavailableError('El modelo no responde', causa));
++  expect(await runQuestion(q, deps, emit)).toMatchObject({
++    kind: 'abstention', reason: 'llm_no_disponible', message: 'El modelo no responde.',
++    causaTecnica: causa, tried: [{ source: 'boe', terms: 'arrendamientos plazo mínimo' }],
++  });
++});
++
+ test('el rechazo del redactor conserva los intentos y las candidatas', async () => {
+   const { deps, emit, complete } = setup();
+   complete.mockResolvedValueOnce(JSON.stringify(plan)).mockRejectedValueOnce(new LlmRefusalError('privado'));

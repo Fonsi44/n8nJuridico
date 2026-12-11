@@ -1,0 +1,462 @@
+diff --git a/docs/conocimiento/paginas/auditoria-cruzada.md b/docs/conocimiento/paginas/auditoria-cruzada.md
+index 8b12b8f..6d58588 100644
+--- a/docs/conocimiento/paginas/auditoria-cruzada.md
++++ b/docs/conocimiento/paginas/auditoria-cruzada.md
+@@ -7,8 +7,13 @@ actualizado: 2026-12-11
+ - `node herramientas/codex.mjs auditar` inicializa `docs/encargos/AUDITADO_HASTA` con el commit raíz
+   si falta. Si hay pendientes, prepara el siguiente `A<nn>-AUDITORIA` con el rango fijado a hashes,
+   pide una auditoría de solo lectura y muestra la orden `lanzar`. Si ya está al día, imprime «nada que auditar».
+-- Se auditan los commits desde la marca hasta HEAD. Quedan fuera los marcados con el trailer
+-  `Autor-codigo: codex` y los que solo tocan memoria regenerada (no `.projectmem/plan.md`, que edita Claude), entregas o revisiones de Codex,
++- Se auditan los commits desde la marca hasta HEAD. En un commit mixto, añade al bloque final de trailers
++  `Autor-codigo: codex` y `Autor-claude: docs/ci.md, docs/ganchos.md`. Indica rutas exactas del commit,
++  relativas a la raíz, separadas por comas. También puedes repetir `Autor-claude:`; usa un commit separado
++  para rutas que contengan comas. El encargo lista las rutas de Claude que debe auditar. Si alguna
++  ruta declarada está vacía o falta en el commit, se audita el commit completo.
++- Quedan fuera los marcados solo con el trailer de autoría `Autor-codigo: codex` y los que solo tocan
++  memoria regenerada (excepto `.projectmem/plan.md`, que edita Claude), entregas o revisiones de Codex,
+   recibos de auditoría o la marca. Los cambios de `ENCARGO.md` de encargos ordinarios se auditan,
+   igual que los commits que mezclan rutas excluidas con cambios auditables.
+ - El autor corrige y el auditor verifica el arreglo. Registra la confirmación en una línea
+diff --git a/docs/conocimiento/paginas/gancho-advisor.md b/docs/conocimiento/paginas/gancho-advisor.md
+index 9b7c399..4b36d83 100644
+--- a/docs/conocimiento/paginas/gancho-advisor.md
++++ b/docs/conocimiento/paginas/gancho-advisor.md
+@@ -8,12 +8,14 @@ actualizado: 2026-12-11
+ 
+ D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**` y `eval/PRERREGISTRO.md`.
+ Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
+-En Bash detecta escrituras a esas rutas con redirecciones, `tee`, `sed -i` y `open` de Python.
++En Bash detecta destinos de escritura con redirecciones, `tee`, `sed -i` y rutas literales en `open` de Python.
++Ejecuta la orden protegida en una llamada posterior a la consulta. Espera a que la respuesta del advisor
++quede registrada en la transcripción antes de emitir la llamada Bash o de edición.
+ Solo cuenta una consulta con respuesta del advisor sin error. Caduca con texto del usuario, notificaciones de tareas o resultados Bash de `pnpm verificar`, `eval`, `test`, `mutar` y `node herramientas/verificar.mjs`, vinculados por `tool_use_id`. El feedback interno de Stop conserva la vigencia.
+ 
+ ## Fallos repetidos
+ 
+-- **fallo** (PostToolUseFailure Bash): cuenta por sesión y clave en `~/.cache/n8njuridico/ganchos/`. La clave es ejecutable + subcomando + argumentos que no son opciones, sin `cd`, redirecciones ni filtros (`| tail`, `| grep`…); un `grep` final con salida 1 no es fallo. Al tercer fallo deniega Bash, Edit, Write, MultiEdit, NotebookEdit y Agent hasta la próxima consulta.
++- **fallo** (PostToolUseFailure Bash): cuenta por sesión y clave en `~/.cache/n8njuridico/ganchos/`. La clave incluye el ejecutable, el subcomando, los argumentos posicionales y los selectores de test con su valor (p. ej. `--test-name-pattern` y `-t`). Omite `cd`, redirecciones y filtros como `| tail` o `| grep`. Un `grep` final con salida 1 se ignora. Al tercer fallo deniega Bash, Edit, Write, MultiEdit, NotebookEdit y Agent hasta la próxima consulta.
+ Permite lectura, búsqueda, TaskStop y advisor. Si la transcripción es ilegible, avisa.
+ 
+ ## Emergencia
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index 671d758..b137621 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -195,14 +195,15 @@ async function lanzar(tarjeta, args) {
+   const bloqueo = path.join(temporal, ".lanzar.lock");
+   fs.mkdirSync(bloqueo);
+   try {
++    const base = git(inicio.worktree, "merge-base", "HEAD", "refs/heads/main");
+     fs.writeFileSync(promptRuta, componerPrompt(encargo));
+-    await ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
++    await ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
+   } finally {
+     fs.rmdirSync(bloqueo);
+   }
+ }
+ 
+-async function ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
++async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
+   const resultado = path.join(temporal, "RESULTADO.md");
+   const entrega = path.join(dir, "RESULTADO.md");
+   fs.rmSync(resultado, { force: true });
+@@ -218,11 +219,11 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, e
+   const resultadoActual = Boolean(estado?.isFile() && estado.mtimeMs > t0);
+   if (resultadoActual) fs.copyFileSync(resultado, entrega);
+   git(inicio.worktree, "add", "-A"); // tmp_codex/ ya está en .gitignore
+-  const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", inicio.base_oid],
++  const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", base],
+     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+   fs.writeFileSync(path.join(dir, "codex.diff"), diff);
+   const meta = {
+-    tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: inicio.base_oid,
++    tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: base,
+     modelo, esfuerzo,
+     exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), lineas_diff: lineasDiff(diff),
+     resultado_md: resultadoActual, broker_cerrado: brokerCerrado,
+diff --git a/herramientas/lib/advisor.test.mjs b/herramientas/lib/advisor.test.mjs
+index a2dcefb..a7a787e 100644
+--- a/herramientas/lib/advisor.test.mjs
++++ b/herramientas/lib/advisor.test.mjs
+@@ -382,3 +382,18 @@ test("tres fallos del mismo script con argumentos distintos no bloquean", (t) =>
+   assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
+     /D32: tercer fallo de node uno\.mjs/);
+ });
++
++test("A02 P2-4: la lectura de DECISIONES y la escritura a un temporal se permiten juntas", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  for (const command of [
++    "tee tmp_codex/export.txt < docs/DECISIONES.md",
++    "sed -i '' -f docs/DECISIONES.md tmp_codex/export.txt",
++    "python3 -c \"open('docs/DECISIONES.md').read(); open('tmp_codex/export.txt', 'w')\"",
++    "python3 - <<'PY'\nwith open('docs/DECISIONES.md', 'r') as origen:\n    open('tmp_codex/export.txt', mode='w').write(origen.read())\nPY",
++  ]) {
++    assert.equal(s.gancho("bash", bash(command)), undefined, command);
++  }
++  assert.equal(s.gancho("bash", bash("python3 -c \"open('docs/DECISIONES.md', mode='r+')\""))?.permissionDecision, "deny");
++  assert.equal(s.gancho("bash", bash("sed -i '' -f tmp_codex/script.sed docs/DECISIONES.md"))?.permissionDecision, "deny");
++});
+diff --git a/herramientas/lib/auditoria.mjs b/herramientas/lib/auditoria.mjs
+index 41417cf..22f775b 100644
+--- a/herramientas/lib/auditoria.mjs
++++ b/herramientas/lib/auditoria.mjs
+@@ -8,11 +8,10 @@ export const RECIBO_AUDITORIA = /^\d{8}_(A(\d{2,})-AUDITORIA)$/;
+ const RECIBO = /^docs\/encargos\/RECIBOS\/([^/]+)\/(.+)$/;
+ const HASH = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
+ 
+-function llevaTrailerCodex(cuerpo) {
++function trailersFinales(cuerpo) {
+   const bloque = cuerpo.trim().split(/\r?\n[ \t]*\r?\n/).at(-1);
+   const trailers = bloque.split(/\r?\n(?![ \t])/);
+-  return trailers.every((linea) => /^[\w-]+[ \t]*:/.test(linea)) &&
+-    trailers.some((linea) => /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/i.test(linea));
++  return trailers.every((linea) => /^[\w-]+[ \t]*:/.test(linea)) ? trailers : [];
+ }
+ 
+ function motivoRuta(ruta) {
+@@ -30,8 +29,19 @@ export function pendientesDeAuditar(commits) {
+   const excluidos = [];
+   for (const commit of commits) {
+     const motivos = commit.archivos.map(motivoRuta);
+-    if (llevaTrailerCodex(commit.cuerpo)) {
+-      excluidos.push({ ...commit, motivo: "trailer Autor-codigo: codex" });
++    const trailers = trailersFinales(commit.cuerpo);
++    if (trailers.some((linea) => /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/i.test(linea))) {
++      const declaradas = trailers.flatMap((linea) => {
++        const valor = /^Autor-claude[ \t]*:([\s\S]*)$/i.exec(linea)?.[1];
++        return valor === undefined ? [] : valor.split(",").map((ruta) => ruta.trim());
++      });
++      if (!declaradas.length) {
++        excluidos.push({ ...commit, motivo: "trailer Autor-codigo: codex" });
++      } else {
++        const validas = declaradas.every((ruta) => commit.archivos.includes(ruta));
++        const archivos = validas ? commit.archivos.filter((ruta) => declaradas.includes(ruta)) : commit.archivos;
++        pendientes.push({ ...commit, archivos, autorMixto: true });
++      }
+     } else if (motivos.length && motivos.every(Boolean)) {
+       excluidos.push({ ...commit, motivo: [...new Set(motivos)].join(", ") });
+     } else {
+@@ -42,7 +52,10 @@ export function pendientesDeAuditar(commits) {
+ }
+ 
+ export function encargoAuditoria(tarjeta, marca, head, pendientes) {
+-  const lista = pendientes.map(({ hash, asunto }) => `- \`${hash}\` ${asunto.replaceAll("<<", "«")}`);
++  const lista = pendientes.map(({ hash, asunto, archivos, autorMixto }) => {
++    const rutas = autorMixto ? `\n  Rutas para auditar: ${JSON.stringify(archivos).replaceAll("<<", "«")}` : "";
++    return `- \`${hash}\` ${asunto.replaceAll("<<", "«")}${rutas}`;
++  });
+   return `# ${tarjeta} · Auditoría cruzada de las decisiones y cambios de Claude (D33)
+ 
+ Complejidad: alta (auditoría independiente del alcance indicado)
+@@ -61,6 +74,7 @@ ${lista.join("\n")}
+ 
+ Auditoría de solo lectura. ¿Se sostienen las decisiones de Claude con el código, la
+ configuración y la evidencia disponible? Examina el diff y la motivación de cada commit pendiente.
++Si el commit indica rutas para auditar, ciñe la revisión a esas rutas.
+ Contrasta las afirmaciones con pruebas reproducibles. Para cada hallazgo P1/P2/P3,
+ indica archivo y línea, el fallo o riesgo concreto, su orden de prueba y la salida observada.
+ Identifica como sospecha cualquier hallazgo sin prueba. El autor corrige y el auditor verifica el arreglo.
+diff --git a/herramientas/lib/auditoria.test.mjs b/herramientas/lib/auditoria.test.mjs
+index d3c804c..74726bc 100644
+--- a/herramientas/lib/auditoria.test.mjs
++++ b/herramientas/lib/auditoria.test.mjs
+@@ -59,3 +59,15 @@ test("un verificado afirmativo no acredita pendientes omitidos de la lista", ()
+   assert.throws(() => auditoria.exigirVerificacion(head, [intermedio, head],
+     [{ encargo, revision }], () => [intermedio, head]), /recibo.*verificado/);
+ });
++
++test("A02 P2-3: un commit mixto conserva las rutas de Claude para la auditoría", () => {
++  const archivos = ["src/uno", "docs/uno.md", "docs/dos palabras.md", "docs/tres.md"];
++  const mixto = commit(intermedio, archivos,
++    "Detalle\n\nAutor-codigo: codex\nAutor-claude: docs/uno.md, docs/dos palabras.md\nAutor-claude: docs/tres.md");
++  const { pendientes, excluidos } = auditoria.pendientesDeAuditar([mixto]);
++  assert.deepEqual(excluidos, []);
++  assert.deepEqual(pendientes, [{ ...mixto, archivos: archivos.slice(1), autorMixto: true }]);
++  assert.match(auditoria.encargoAuditoria("A02-AUDITORIA", marca, head, pendientes), /docs\/dos palabras\.md/);
++  const rutaErronea = { ...mixto, cuerpo: mixto.cuerpo.replace("docs/tres.md", "docs/ausente.md") };
++  assert.deepEqual(auditoria.pendientesDeAuditar([rutaErronea]).pendientes[0].archivos, archivos);
++});
+diff --git a/herramientas/lib/codex.mjs b/herramientas/lib/codex.mjs
+index 4f61aab..afdb9f6 100644
+--- a/herramientas/lib/codex.mjs
++++ b/herramientas/lib/codex.mjs
+@@ -46,13 +46,15 @@ const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhi
+ 
+ /** Esfuerzo según la línea «Complejidad: baja|media|alta|muy alta» del encargo; null si falta o no vale. */
+ export function esfuerzoDe(texto) {
+-  const m = /^Complejidad:\s*(muy alta|baja|media|alta)\b/m.exec(texto);
++  const declaraciones = texto.match(/^Complejidad:[^\r\n]*/gm) ?? [];
++  if (declaraciones.length !== 1) return null;
++  const m = /^Complejidad:[ \t]*(muy alta|baja|media|alta)(?:[ \t]+(?:\([^\r\n]+\)|—[ \t]+\S.*))?[ \t]*$/.exec(declaraciones[0]);
+   return m ? ESFUERZOS[m[1]] : null;
+ }
+ 
+ export function comprobarEncargo(texto) {
+   const problemas = [];
+-  if (!esfuerzoDe(texto)) problemas.push("falta «Complejidad: baja|media|alta|muy alta» (fija el esfuerzo, D24)");
++  if (!esfuerzoDe(texto)) problemas.push("se exige una única línea «Complejidad: baja|media|alta|muy alta» (D24)");
+   for (const s of SECCIONES_OBLIGATORIAS) {
+     if (!new RegExp(`^${s}\\s*$`, "m").test(texto)) problemas.push(`falta la sección «${s}»`);
+   }
+diff --git a/herramientas/lib/codex.test.mjs b/herramientas/lib/codex.test.mjs
+index 7793630..f8acd1f 100644
+--- a/herramientas/lib/codex.test.mjs
++++ b/herramientas/lib/codex.test.mjs
+@@ -89,3 +89,10 @@ test("D23: las reglas mandan usar las skills aplicables y anotarlas en RESULTADO
+   assert.match(REGLAS, /skills aplicables/);
+   assert.match(REGLAS, /## Skills usadas/);
+ });
++
++test("A02 P3-7: comprobar rechaza niveles compuestos y declaraciones duplicadas", () => {
++  for (const valor of ["alta-media", "media superior", "alta, baja", "baja\nComplejidad: muy alta", "\nmedia"]) {
++    const encargo = encargoBueno.replace("Complejidad: media", `Complejidad: ${valor}`);
++    assert.ok(comprobarEncargo(encargo).some((p) => /Complejidad/.test(p)), valor);
++  }
++});
+diff --git a/herramientas/lib/frontera.test.mjs b/herramientas/lib/frontera.test.mjs
+index a1cdfd2..a2df554 100644
+--- a/herramientas/lib/frontera.test.mjs
++++ b/herramientas/lib/frontera.test.mjs
+@@ -21,9 +21,11 @@ function fixture(t) {
+     fs.mkdirSync(path.dirname(archivo), { recursive: true });
+     fs.writeFileSync(archivo, texto, { mode });
+   };
+-  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
++  const env = { ...process.env };
++  for (const variable of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete env[variable];
++  const git = (...args) => execFileSync("git", args, { cwd: dir, env, stdio: "pipe" });
+   git("init");
+-  return { dir, escribir, git };
++  return { dir, escribir, git, env };
+ }
+ 
+ test("P2-12: los dos comandos de Next conservan loopback aunque se reenvíe otro host", (t) => {
+@@ -53,7 +55,7 @@ test("P2-14: pnpm test usa la cola y Bash exige la entrada explícita por ella",
+ });
+ 
+ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento preparado", (t) => {
+-  const { dir, escribir, git } = fixture(t);
++  const { dir, escribir, git, env } = fixture(t);
+   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+   for (const nombre of ["ayuda", "ganchos", "verificar"]) {
+     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
+@@ -69,7 +71,7 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
+   escribir("bin/gitleaks", "#!/bin/sh\nexit 0\n", 0o755);
+   escribir("bin/lychee", "#!/bin/sh\ntest \"$(cat docs/guia.md)\" = índice\n", 0o755);
+   const ejecutar = (modo) => spawnSync(process.execPath, ["herramientas/verificar.mjs", modo], {
+-    cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` },
++    cwd: dir, encoding: "utf8", env: { ...env, PATH: `${dir}/bin:${env.PATH}` },
+   });
+   const salida = ejecutar("commit");
+   assert.equal(salida.status, 0, salida.stderr);
+@@ -81,7 +83,7 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
+ });
+ 
+ test("T30: la CLI ejecuta y anuncia las etapas de cada grupo", (t) => {
+-  const { dir, escribir, git } = fixture(t);
++  const { dir, escribir, git, env } = fixture(t);
+   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+   for (const nombre of ["ayuda", "ganchos", "verificar"]) {
+     const ruta = `herramientas/lib/${nombre}.mjs`;
+@@ -106,7 +108,7 @@ test("T30: la CLI ejecuta y anuncia las etapas de cada grupo", (t) => {
+     const registro = path.join(dir, "etapas.log");
+     fs.rmSync(registro, { force: true });
+     const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", grupo], {
+-      cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` },
++      cwd: dir, encoding: "utf8", env: { ...env, PATH: `${dir}/bin:${env.PATH}` },
+     });
+     assert.equal(salida.status, 0, salida.stderr);
+     const ejecutadas = fs.readFileSync(registro, "utf8").trim().split("\n");
+@@ -125,7 +127,7 @@ test("P2-13: el gancho de push recibe los OID por stdin", () => {
+ });
+ 
+ test("P2-13: pre-push comprueba el árbol enviado y pasa su OID a gitleaks con el checkout sucio", (t) => {
+-  const { dir, escribir, git } = fixture(t);
++  const { dir, escribir, git, env } = fixture(t);
+   const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+   escribir("docs/README.md", "Documento del árbol");
+   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+@@ -155,7 +157,7 @@ exec "$GIT_REAL" "$@"
+   const ejecutar = (punta) => spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
+     cwd: dir, encoding: "utf8",
+     input: `refs/heads/otra ${punta} refs/heads/otra ${cero}\n(delete) ${cero} refs/heads/borrada ${punta}\n`,
+-    env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GIT_REAL: gitReal, OID: punta },
++    env: { ...env, PATH: `${dir}/bin:${env.PATH}`, GIT_REAL: gitReal, OID: punta },
+   });
+   const salida = ejecutar(oid);
+   assert.equal(salida.status, 0, salida.stderr);
+@@ -203,3 +205,60 @@ test("P2-15: lanzar elimina el resultado anterior y acredita solo uno de la ejec
+     else assert.equal(fs.existsSync(entregado), false);
+   }
+ });
++
++test("A02 P3-8: la guía del advisor indica que hay que esperar su respuesta", () => {
++  const guia = leer("docs/conocimiento/paginas/gancho-advisor.md");
++  assert.match(guia, /llamada posterior[\s\S]*?respuesta[\s\S]*?transcripción/);
++});
++
++test("lanzar genera el diff contra main tras rebasar un encargo", (t) => {
++  const { dir, escribir, git, env } = fixture(t);
++  git("config", "user.name", "Fixture");
++  git("config", "user.email", "fixture@example.test");
++  git("config", "core.hooksPath", "/dev/null");
++  git("symbolic-ref", "HEAD", "refs/heads/main");
++  escribir(".gitignore", "tmp_codex/\ndocs/encargos/RECIBOS/\n");
++  escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
++  for (const nombre of ["ayuda", "auditoria", "codex"]) {
++    escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
++  }
++  const recibo = "docs/encargos/RECIBOS/20261211_T40-FIXTURE";
++  escribir(`${recibo}/ENCARGO.md`, [
++    "Complejidad: media", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]), "No pares a preguntar",
++  ].join("\n"));
++  git("add", ".");
++  git("commit", "-m", "Inicial");
++  const baseAnterior = git("rev-parse", "HEAD").toString().trim();
++  git("switch", "-c", "codex/fixture");
++  escribir("encargo.txt", "Trabajo del encargo\n");
++  git("add", "encargo.txt");
++  git("commit", "-m", "Encargo");
++  git("switch", "main");
++  escribir("ajeno.txt", "Avance de main\n");
++  git("add", "ajeno.txt");
++  git("commit", "-m", "Avance independiente");
++  const baseActual = git("rev-parse", "main").toString().trim();
++  git("switch", "codex/fixture");
++  git("rebase", "main");
++  git("switch", "main");
++  escribir("posterior.txt", "Avance posterior al rebase\n");
++  git("add", "posterior.txt");
++  git("commit", "-m", "Main vuelve a avanzar");
++  git("switch", "codex/fixture");
++  escribir(`${recibo}/INICIO.json`, JSON.stringify({ worktree: dir, rama: "codex/fixture", base_oid: baseAnterior }));
++  escribir("tmp_codex/bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
++  const casa = path.join(dir, "tmp_codex/casa");
++  const plugin = "tmp_codex/casa/.claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
++  escribir(`${plugin}/lib/broker-lifecycle.mjs`, "export const loadBrokerSession = () => null;");
++  escribir(`${plugin}/codex-companion.mjs`, 'import fs from "node:fs"; fs.appendFileSync("encargo.txt", "Edición actual\\n");');
++  const salida = spawnSync(process.execPath, ["herramientas/codex.mjs", "lanzar", "T40-FIXTURE"], {
++    cwd: dir, encoding: "utf8",
++    env: { ...env, HOME: casa, PATH: `${dir}/tmp_codex/bin:${env.PATH}` },
++  });
++  assert.equal(salida.status, 0, salida.stderr);
++  const diff = fs.readFileSync(path.join(dir, recibo, "codex.diff"), "utf8");
++  assert.doesNotMatch(diff, /ajeno\.txt|posterior\.txt/);
++  assert.match(diff, /\+Edición actual/);
++  const meta = JSON.parse(fs.readFileSync(path.join(dir, recibo, "META.json"), "utf8"));
++  assert.equal(meta.base_oid, baseActual);
++});
+diff --git a/herramientas/lib/normas.mjs b/herramientas/lib/normas.mjs
+index 7273452..cc4796d 100644
+--- a/herramientas/lib/normas.mjs
++++ b/herramientas/lib/normas.mjs
+@@ -121,12 +121,21 @@ function sinRedirecciones(command) {
+   return command.replace(redireccion, (_coincidencia, citado) => citado ?? " ");
+ }
+ 
+-function argumentosPosicionales(argumentos) {
++const SELECTORES_TEST = new Set(["--test-name-pattern", "--test-skip-pattern", "--testNamePattern", "--grep", "-t", "-g"]);
++
++function argumentosDeClave(argumentos) {
+   const posicionales = [];
+   for (let i = 0; i < argumentos.length; i++) {
+     const argumento = argumentos[i];
+     if (argumento === "--") return posicionales.concat(argumentos.slice(i + 1));
+     if (/^--?[^-]/.test(argumento)) {
++      const selector = /^([^=]+)(?:=(.*))?$/s.exec(argumento);
++      if (SELECTORES_TEST.has(selector[1])) {
++        posicionales.push(selector[1]);
++        const valor = selector[2] ?? argumentos[++i];
++        if (valor !== undefined) posicionales.push(valor.replace(/^(['"])(.*)\1$/s, "$2"));
++        continue;
++      }
+       // Solo consume valores separados de opciones de aridad conocida.
+       if (argumento === "--max-count" || (argumento === "-n" && /^\d+$/.test(argumentos[i + 1]))) i++;
+       continue;
+@@ -142,7 +151,7 @@ export function claveOrden(command = "", error) {
+     && /^Exit code 1(?:\s|$)/.test(error ?? "")) return null;
+   const [ejecutable, ...argumentos] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
+   if (!ejecutable) return null;
+-  return [path.basename(ejecutable), ...argumentosPosicionales(argumentos)].map((palabra) => {
++  return [path.basename(ejecutable), ...argumentosDeClave(argumentos)].map((palabra) => {
+     if (SECRETO.test(palabra)) return "[secreto]";
+     return /^[\w./:-]+$/.test(palabra) ? palabra : JSON.stringify(palabra);
+   }).join(" ");
+@@ -178,21 +187,52 @@ function rutasConRedireccion(tramo) {
+   });
+ }
+ 
++function archivosSed(args) {
++  const archivos = [];
++  let tieneGuion = false;
++  for (let i = 0; i < args.length; i++) {
++    const arg = args[i];
++    if (arg === "--") {
++      return archivos.concat(args.slice(i + (tieneGuion ? 1 : 2)));
++    }
++    if (/^(?:-[ef]|--(?:expression|file)(?:=|$))/.test(arg)) {
++      tieneGuion = true;
++      if (["-e", "-f", "--expression", "--file"].includes(arg)) i++;
++    } else if (arg === "-i" && args[i + 1] === "") {
++      i++;
++    } else if (!arg.startsWith("-")) {
++      if (tieneGuion) archivos.push(arg);
++      tieneGuion = true;
++    }
++  }
++  return archivos;
++}
++
+ function escribeBash(command, contexto, protegida, emergencia = false) {
+   for (const { nombre, args, tramo, cwd } of pasosBash(command, contexto)) {
+     const rutas = rutasConRedireccion(tramo);
+-    if (nombre === "tee" || (nombre === "sed" && args.some((a) => /^-i|^--in-place/.test(a)))) {
+-      rutas.push(...args);
++    if (nombre === "tee" || nombre === "sed") {
++      const [, ...operandos] = argumentosBash(sinRedirecciones(tramo));
++      if (nombre === "tee") rutas.push(...operandos);
++      if (nombre === "sed" && operandos.some((a) => /^(?:-i|--in-place(?:=|$))/.test(a))) {
++        rutas.push(...archivosSed(operandos));
++      }
+     }
+     if (emergencia && /^(?:mkdir|rmdir|touch|rm|mv|cp|install|ln|chmod|chown|truncate|unlink|rsync|dd)$/.test(nombre)) {
+       rutas.push(...args.map((a) => a.replace(/^of=/, "")));
+     }
+     if (rutas.some((ruta) => ruta !== "" && protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
+     if (/^python(?:[23](?:\.\d+)?)?$/.test(nombre)) {
+-      const fuente = tramo.includes("<<") ? command : args.join(" ");
+-      const muta = /\bopen\s*\([^,\n]+,\s*(?:mode\s*=\s*)?['"](?:[wax]|r[btx]*\+)/.test(fuente)
+-        || (emergencia && /\b(?:unlink|rmdir|mkdir|makedirs|rename|replace|write_text|write_bytes|touch|rmtree)\s*\(/.test(fuente));
+-      if (muta && [...fuente.matchAll(/['"]([^'"\n]+)['"]/g)].some(([, ruta]) =>
++      const delimitador = /<<-?[ \t]*['"]?(\w+)/.exec(tramo)?.[1];
++      const cuerpo = delimitador && new RegExp(`<<-?[ \\t]*['"]?${delimitador}\\b[^\\n]*\\n([\\s\\S]*?)^[ \\t]*${delimitador}[ \\t]*$`, "m").exec(command)?.[1];
++      const inline = args.indexOf("-c");
++      const fuente = cuerpo ?? (inline === -1 ? "" : args[inline + 1] ?? "");
++      // Solo el argumento de ruta de la llamada cuyo modo permite escribir.
++      const aperturas = /#.*|\bopen\s*\(\s*(?:file\s*=\s*)?(['"])([^'"\n]+)\1\s*,\s*(?:mode\s*=\s*)?(['"])([wax][bt+]*|r(?:[bt]\+|\+[bt]?))\3|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g;
++      if ([...fuente.matchAll(aperturas)].some(([, , ruta]) =>
++        ruta && protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
++      if (emergencia && /\b(?:unlink|rmdir|mkdir|makedirs|rename|replace|write_text|write_bytes|touch|rmtree)\s*\(/.test(fuente)
++        && [...fuente.matchAll(/['"]([^'"\n]+)['"]/g)].some(([, ruta]) =>
+         protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
+     }
+   }
+diff --git a/herramientas/lib/normas.test.mjs b/herramientas/lib/normas.test.mjs
+index ecc2de7..6439d61 100644
+--- a/herramientas/lib/normas.test.mjs
++++ b/herramientas/lib/normas.test.mjs
+@@ -98,3 +98,12 @@ test("una asignación de entorno delante no salta las normas (issue 0003)", () =
+   assert.match(evaluarBash({ command: "DEBUG=1 git log" })?.motivo ?? "", /context-mode/);
+   assert.equal(evaluarBash({ command: "DATABASE_URL=postgres://x pnpm verificar > v.txt 2>&1" }), null);
+ });
++
++test("A02 P3-6: el contador distingue patrones de test en opciones largas, cortas y negativas", () => {
++  const clave = (selector) => claveOrden(`node --test ${selector} pruebas.mjs > salida.txt`);
++  assert.equal(new Set(["fixture-a", "fixture-b", "fixture-c"]
++    .map((patron) => clave(`--test-name-pattern=${patron}`))).size, 3);
++  assert.equal(clave('--test-name-pattern="con espacios"'), clave('--test-name-pattern "con espacios"'));
++  assert.notEqual(clave("-t fixture-a"), clave("--test-name-pattern fixture-a"));
++  assert.notEqual(clave("--test-skip-pattern fixture-a"), clave("--test-name-pattern fixture-a"));
++});

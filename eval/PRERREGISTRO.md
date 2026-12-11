@@ -99,3 +99,34 @@ costar más que su cota. **No** es cableado roto que
 haya muchos `sin_evidencia` con candidatas: es la búsqueda en vivo, nunca medida; se informa (con la proporción de casos
 respondibles cuyo bloque esperado llegó a la evidencia) y no se ajusta nada con ello. La línea base posterior (3 réplicas)
 se lanza en una sola invocación y no se integra nada en `main` hasta su último informe.
+
+## Línea base en vivo y regla de adopción de T44 (búsqueda), fijadas antes de lanzarlas (2026-12-12)
+
+- **Brazo base**: 3 réplicas de la v1.1 en vivo, juez v2, en una sola invocación (`--replicas 3`), con `main` en la
+  revisión que conste en los informes (T39, T40, T41 y T43 integrados; T42 y T44 fuera). **Brazo T44**: lo mismo tras
+  integrar T44 y nada más. Entre los dos brazos no cambia en `main` nada de `src/` (aparte del propio T44), `eval/` (salvo los informes de
+  `eval/resultados/`, que se comitean antes del brazo T44), `db/` ni la configuración (`package.json`, lockfile, `.env*`),
+  ni se lanza otra ejecución de pago; los documentos y recibos sí pueden comitearse.
+- Esto **modifica** la frase «no se integra nada en `main` hasta su último informe» de la sección de la réplica de
+  prueba, antes de tener ningún dato de la línea base.
+- **Coste**: la cota que imprime el estimador, 2,85 € por réplica como en la réplica de prueba (T43 no cambió el
+  estimador, y la cota no incluye reintentos: cada reintento reserva la suya en el registro); 8,55 € el brazo; se
+  esperan ~0,5 €.
+- **Validez** (cada réplica): ≤ 2 % de abstenciones técnicas y ningún 403 o 429. **Control de D3** (por brazo): la
+  diferencia del registro de gasto en Postgres entre el inicio y el final es igual a la suma del coste de los 3
+  informes. Inicio del brazo base: 1,5390 € y 2.719 cargos. Si una réplica de un brazo es inválida, el brazo no se compara: se
+  diagnostica la causa antes de repetirlo.
+- **Métrica principal — alcance**: proporción de los casos respondibles (tipo distinto de `SIN_RESPUESTA` y `DEROGADO`,
+  y con citas esperadas; los que no tienen citas esperadas salen del denominador) en los que **alguna** norma esperada
+  llegó a las candidatas (si abstiene) o a las evidencias (si responde). Se informan por separado las dos mitades
+  (candidatas y evidencias). Se calcula con `docs/evidencia/2026-12-12-alcance.py`, sha256
+  `0506c8a3e938c55a214d051878db00a940b27cf9fe74e5d7b50ef7ec899538c1` (en el informe de la réplica de prueba da 55,0 %,
+  orientativo).
+- La v1.1 es el **conjunto de desarrollo**: T44 se diseñó a partir de los fallos de la réplica de prueba sobre estos
+  mismos casos, así que esta comparación decide la adopción, no afirma calidad (eso lo hará la v1.2 sellada).
+- **Adopción**: se adopta T44 si el **peor** alcance de sus 3 réplicas supera al **mejor** de las 3 de la base, y con
+  estas guardas, cada una con su peor valor de las 3 réplicas de T44: citas correctas ≥ 95 %, 0 `vigencia_falsa`, P0 no mayor que el mayor P0 de la
+  base y cobertura no menor que la peor de la base (un límite de candidatas mayor puede inflar el alcance sin
+  ayudar a nadie). Se informa además la cobertura, las abstenciones indebidas y las técnicas de cada réplica. Si no se cumple, T44
+  se revierte y se informa igual.
+- Nada de lo anterior se ajusta mirando los resultados: un cambio de esta regla es una versión nueva, antes de medir.

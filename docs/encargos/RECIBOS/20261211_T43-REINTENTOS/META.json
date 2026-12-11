@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T43-REINTENTOS",
+  "rama": "codex/reintentos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-reintentos",
+  "base_oid": "1d5d6b9c1c24e103ac88fb7b1848d7178dd2b43f",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 861,
+  "lineas_diff": 365,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "adf050d21e872d3824c267f5633c5edefa4064725d3adcc84314324cd61e1fbb",
+  "fin_utc": "2026-12-11T22:20:05.995Z"
+}

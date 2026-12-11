@@ -1,0 +1,129 @@
+diff --git a/src/pipeline/plan.ts b/src/pipeline/plan.ts
+index 4b0c3c7..0b13083 100644
+--- a/src/pipeline/plan.ts
++++ b/src/pipeline/plan.ts
+@@ -67,11 +67,11 @@ function fechasExplicitas(texto: string): string[] {
+ }
+ 
+ export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: readonly string[]): IsoDate | null {
+-  for (const mensaje of mensajesUsuario) {
+-    const fechas = fechasExplicitas(mensaje);
+-    if (fechas.length > 0) return fechas.some(fecha => propuesta.startsWith(fecha)) ? propuesta : null;
+-  }
+-  return hoy;
++  const fechas = new Set(mensajesUsuario.flatMap(fechasExplicitas));
++  if (fechas.size > 1) return null;
++  const [fecha] = fechas;
++  if (fecha === undefined) return hoy;
++  return propuesta.startsWith(fecha) ? propuesta : null;
+ }
+ 
+ const stopwords = new Set([
+diff --git a/tests/eval/bateria.test.ts b/tests/eval/bateria.test.ts
+index 0408cdd..edcdc73 100644
+--- a/tests/eval/bateria.test.ts
++++ b/tests/eval/bateria.test.ts
+@@ -8,6 +8,7 @@ import { resolveVigencia } from '../../src/core/vigencia';
+ import type { Evidence } from '../../src/domain/types';
+ import type { FinalAnswer } from '../../src/pipeline/contrato';
+ import { validarFechaDelPlan } from '../../src/pipeline/plan';
++import { hoyEnMadrid } from '../../src/server/deps';
+ import { dirFixtures } from './datos';
+ 
+ const versiones = ['v1.0', 'v1.1'];
+@@ -23,15 +24,19 @@ async function leerCasos(version: string): Promise<EvalCase[]> {
+   return (await leerLineas(version)).map((linea) => CaseSchema.parse(JSON.parse(linea)));
+ }
+ 
+-test('el filtro temporal acepta los 100 casos ordinarios y los 5 canarios sellados de v1.1', async () => {
++test.each(['evaluación', 'real'])('el filtro temporal de v1.1 cumple el criterio con reloj de %s', async (reloj) => {
+   const casos = await leerCasos('v1.1');
+-  const aceptados = casos.filter((caso) => {
++  expect(casos).toHaveLength(105);
++  const conVariasFechas = new Set(['temp-lsc-capital-original', 'temp-lsc-formulacion-anterior']);
++  const hoy = hoyEnMadrid();
++  for (const caso of casos) {
++    if (reloj === 'real' && !conVariasFechas.has(caso.id)) continue;
+     const anteriores = (caso.historial ?? []).filter(({ role }) => role === 'user').map(({ content }) => content).reverse();
+-    return validarFechaDelPlan(caso.fecha_referencia, caso.fecha_referencia, [caso.pregunta, ...anteriores]) === caso.fecha_referencia;
+-  });
+-  expect(casos.filter((caso) => !aceptados.includes(caso)).map(({ id }) => id)).toEqual([]);
+-  expect(aceptados.filter(({ canario }) => !canario)).toHaveLength(100);
+-  expect(aceptados.filter(({ canario }) => canario)).toHaveLength(5);
++    const fecha = caso.fecha_referencia;
++    const fechaReloj = reloj === 'evaluación' ? fecha : hoy;
++    const esperada = conVariasFechas.has(caso.id) ? null : fecha;
++    expect.soft(validarFechaDelPlan(fecha, fechaReloj, [caso.pregunta, ...anteriores]), caso.id).toBe(esperada);
++  }
+ });
+ 
+ test.each(versiones)('la batería %s contiene el reparto prerregistrado y cinco canarios adicionales', async (version) => {
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index 582c24b..2a4c61a 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -184,7 +184,54 @@ test('A01 P1-2 con reloj real se abstiene si el plan devuelve hoy para una pregu
+   expect(complete).toHaveBeenCalledTimes(1);
+ });
+ 
+-test('A01 P1-2 con reloj real recupera la versión histórica si el plan concuerda', async () => {
++test.each(['pregunta', 'historial'])('A02 P1 con reloj real rechaza hoy mencionado en %s junto a una fecha histórica', async (ubicacion) => {
++  const { deps, emit, complete, connector } = setup();
++  const hoy = hoyEnMadrid();
++  expect(hoy).not.toBe(fechaA01);
++  const consulta = ubicacion === 'pregunta'
++    ? { ...consultaA01, question: `Hoy es ${hoy}. ${consultaA01.question}` }
++    : { question: `Hoy es ${hoy}. ¿Y el mínimo del alquiler de vivienda?`,
++      history: [{ role: 'user' as const, content: consultaA01.question }] };
++  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: consulta.question, refDate: hoy }));
++
++  expect(await runQuestion(consulta, { ...deps, today: hoyEnMadrid }, emit)).toMatchObject({
++    kind: 'abstention', reason: 'fecha_por_precisar', tried: [],
++  });
++  expect(connector.search).not.toHaveBeenCalled();
++});
++
++test.each([
++  [`Hoy es ${hoyEnMadrid()}. ${consultaA01.question}`, [], fechaA01],
++  ['Tras la reforma de 2013, ¿cuál era el plazo mínimo del alquiler el 1 de enero de 2014?', [], parseIsoDate('2013-01-01')],
++  ['Tras la reforma de 2013, ¿cuál era el plazo mínimo del alquiler el 1 de enero de 2014?', [], fechaA01],
++  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], parseIsoDate('2022-01-01')],
++] satisfies [string, Turno[], typeof fechaA01][])('con reloj real pide precisar entre las fechas de %s con historial %j', async (question, history, refDate) => {
++  const { deps, emit, complete, connector } = setup();
++  expect(hoyEnMadrid()).not.toBe(fechaA01);
++  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: question, refDate }))
++    .mockResolvedValueOnce('«por las partes. Si ésta fuera inferior a tres años» [E1]');
++
++  expect(await runQuestion({ question, history }, { ...deps, today: hoyEnMadrid }, emit)).toMatchObject({
++    kind: 'abstention', reason: 'fecha_por_precisar', tried: [],
++  });
++  expect(connector.search).not.toHaveBeenCalled();
++  expect(complete).toHaveBeenCalledTimes(1);
++});
++
++test('con el reloj de evaluación pide precisar si el plan elige el año incidental', async () => {
++  const { deps, emit, complete, connector } = setup();
++  const question = 'Tras la reforma de 2013, ¿cuál era el plazo mínimo del alquiler el 1 de enero de 2014?';
++  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: question, refDate: '2013-01-01' }))
++    .mockResolvedValueOnce('«por las partes. Si ésta fuera inferior a tres años» [E1]');
++
++  expect(await runQuestion({ ...q, question }, { ...deps, today: () => fechaA01 }, emit)).toMatchObject({
++    kind: 'abstention', reason: 'fecha_por_precisar', tried: [],
++  });
++  expect(connector.search).not.toHaveBeenCalled();
++  expect(complete).toHaveBeenCalledTimes(1);
++});
++
++test('con reloj real recupera la versión histórica cuando solo se menciona una fecha', async () => {
+   const { deps, emit, complete } = setup();
+   const texto = '«por las partes. Si ésta fuera inferior a tres años» [E1]';
+   complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: consultaA01.question, refDate: fechaA01 }))
+@@ -211,7 +258,7 @@ test.each([
+   ['¿Qué dice el art. 9 el 2027-01-01?', [], '2027-01-01', '2027-01-01'],
+   ['¿Y el art. 9?', [{ role: 'user', content: 'En 2021, ¿qué decía la ley?' }], '2021-01-01', '2021-01-01'],
+   ['¿Y el art. 9?', [{ role: 'assistant', content: 'La fecha es 2021-01-01.' }], '2021-01-01', today],
+-  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], '2022-01-01', '2022-01-01'],
++  [`¿Y el art. 9 el ${today}?`, [{ role: 'user', content: `¿Qué decía la ley el ${today}?` }], today, today],
+   ['¿Qué dice la Ley 39/2015?', [], '2015-01-01', today],
+   ['¿Qué dice el Real Decreto 1/2010?', [], '2010-01-01', today],
+   ['¿Qué dice el Reglamento (UE) 2016/679?', [], '2016-01-01', today],

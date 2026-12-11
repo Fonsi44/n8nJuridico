@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T40-HERRAMIENTAS-A02",
+  "rama": "codex/herramientas-a02",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-herramientas-a02",
+  "base_oid": "221db179165ad0c378cd6e78c8c81231eac99505",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 437,
+  "lineas_diff": 230,
+  "resultado_md": true,
+  "broker_cerrado": false,
+  "encargo_sha256": "e29c3ca477d841bbe1a4f941e4b86ab0ef7aaaeadcf4534bd8071e57f5f6b3c3",
+  "fin_utc": "2026-12-11T21:20:50.723Z"
+}

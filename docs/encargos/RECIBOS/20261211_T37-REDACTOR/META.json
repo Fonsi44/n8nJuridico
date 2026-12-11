@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T37-REDACTOR",
+  "rama": "codex/redactor",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-redactor",
+  "base_oid": "0091e40c1827d09ca17c168abe31ee09e6aa228d",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 509,
+  "lineas_diff": 17,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "af85fa620850a084c40c610dc50711029704544389d5d7115c94f11666833987",
+  "fin_utc": "2026-12-11T20:04:27.093Z"
+}

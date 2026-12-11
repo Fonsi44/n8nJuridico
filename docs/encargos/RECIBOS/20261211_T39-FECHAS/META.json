@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T39-FECHAS",
+  "rama": "codex/fechas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-fechas",
+  "base_oid": "221db179165ad0c378cd6e78c8c81231eac99505",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 461,
+  "lineas_diff": 80,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "cb40d2d6265baf986c4c724429b4631ef19dbed63998c823ab15f92d0a23dbe7",
+  "fin_utc": "2026-12-11T22:13:26.102Z"
+}

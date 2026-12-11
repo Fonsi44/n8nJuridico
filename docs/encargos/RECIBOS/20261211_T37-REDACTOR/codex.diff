@@ -1,0 +1,39 @@
+diff --git a/src/pipeline/prompts.ts b/src/pipeline/prompts.ts
+index 30491eb..584f33d 100644
+--- a/src/pipeline/prompts.ts
++++ b/src/pipeline/prompts.ts
+@@ -15,6 +15,10 @@ export const WRITER_SYSTEM = `Responde en español usando exclusivamente la evid
+ Escribe una afirmación por línea y termina cada línea de afirmación con uno o más marcadores [E#] existentes, sin añadir texto ni puntuación después.
+ Incluye en cada línea al menos una cita literal entre «» copiada tal cual de la evidencia citada y que respalde la afirmación.
+ Cada cita, y cada fragmento si usas una elipsis, debe tener al menos 25 caracteres y 4 palabras.
++Las citas literales de cada línea deben contener todas las cifras que la línea afirma, con su unidad, incluidos plazos en días, meses o años, importes y porcentajes.
++Si la cifra y el derecho o trámite aparecen en pasajes distintos de la misma evidencia, usa una cita más larga que abarque ambos o dos citas seguidas delante del mismo marcador.
++Una cita que solo contenga la cifra no basta: cada cita debe tener al menos 25 caracteres y 4 palabras.
++Ejemplo ficticio de dos citas: La licencia de observación de cometas se puede renovar durante siete meses, según «El registro concede un plazo de siete meses para los siguientes trámites» y «Renovar la licencia de observación de cometas» [E1]
+ No escribas comentarios sobre la propia evidencia, como «la versión aportada figura como…».
+ Si ningún fragmento respalda una afirmación, no escribas esa línea. Contesta solo la parte respaldada de la pregunta.
+ Corrige una premisa falsa cuando la evidencia lo permita e indica qué dice realmente la norma.
+diff --git a/tests/pipeline/prompts.test.ts b/tests/pipeline/prompts.test.ts
+index 7a16421..a11939e 100644
+--- a/tests/pipeline/prompts.test.ts
++++ b/tests/pipeline/prompts.test.ts
+@@ -53,6 +53,19 @@ it('exige una cita literal por línea y descarta comentarios sobre la evidencia'
+   expect(WRITER_SYSTEM).toMatch(/corrige (?:la|una) premisa falsa/i);
+ });
+ 
++it('exige que las citas del mismo marcador contengan todas las cifras afirmadas en la línea', () => {
++  expect(WRITER_SYSTEM).toMatch(/las citas literales de cada línea[^.]*todas las cifras que la línea afirma/i);
++  expect(WRITER_SYSTEM).toMatch(/una cita más larga[^.]*dos citas seguidas delante del mismo marcador/i);
++  expect(WRITER_SYSTEM).toMatch(/una cita que solo contenga la cifra[^.]*25 caracteres y 4 palabras/i);
++});
++
++it('ilustra el respaldo de un plazo con dos citas de un ejemplo ficticio', () => {
++  expect(WRITER_SYSTEM).toMatch(/ejemplo ficticio/i);
++  expect(WRITER_SYSTEM).toContain(
++    'La licencia de observación de cometas se puede renovar durante siete meses, según «El registro concede un plazo de siete meses para los siguientes trámites» y «Renovar la licencia de observación de cometas» [E1]',
++  );
++});
++
+ it('incluye el bloque, la vigencia, la URL y el texto literal antes de la pregunta', () => {
+   expect(writerUserMessage(question, [evidence(literal)], id)).toBe(
+     `${open}\n[E1] ${title}, ${blockTitle}, versión vigente desde ${effective}, ${url}\n«${literal}»\n${close}\n\n${question}`,

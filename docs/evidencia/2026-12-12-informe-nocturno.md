@@ -1,0 +1,36 @@
+# Informe nocturno, 2026-12-12
+
+Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejarme tranquilo»). Decisiones con el advisor.
+
+## Integrado y subido
+
+- T39 (fechas: con varias fechas, abstención con cualquier reloj), T40 (hallazgos de A02 en herramientas), T41 (arnés
+  de contradicciones; Stryker 86,7 % y 85,9 % en sus archivos), T43 (reintentos con reserva por intento y causa
+  registrada; `anthropic.ts` al 92,5 %). Revisiones escritas también de T36 (SÍ) y T37 (NO, aparcado).
+- Falso positivo aceptado de T34: «Tras la reforma de 2019, ¿cuál es hoy…?» se abstiene por fecha.
+
+## Réplica de prueba en vivo (inválida, cifras orientativas)
+
+- Cableado correcto (sin 403/429, deriva 0, gasto del informe igual a la diferencia del registro: 0,157 €); inválida por
+  12 abstenciones técnicas pasajeras (`maxRetries: 0`; ninguna se repitió al volver a preguntar). Citas correctas 100 %,
+  P0 2 (los dos citan la ley correcta, LAU y LPH), cobertura 41 %.
+- **Causa de la baja cobertura** (comprobada con la API real del BOE): el planificador pone el tema en el título de la
+  búsqueda y el BOE devuelve 0 resultados; la relajación acaba buscando solo «Estatuto» o «procedimiento», y el BOE
+  devuelve las normas más recientes con esa palabra (ordena por fecha, no por relevancia).
+- Reproducción de los 25 fallos: con el nombre de la norma en el título y el tema en el texto, la norma aparece en 24 de
+  25 — **cota superior** (usé el título de la norma esperada para separar las palabras). Sin oráculo (pasando al texto
+  las últimas palabras del título), en la posición 1-3 en 12 de 22. Es **sin verificar** que la búsqueda explique «casi
+  entera» la baja cobertura y que T44 la mejore «muy» por encima: lo dirá la medición de los dos brazos.
+
+## En marcha
+
+- **Línea base** (3 réplicas en vivo de `main`) y después **T44** (búsqueda), con la regla de adopción fijada antes en
+  `eval/PRERREGISTRO.md`. Las búsquedas de la réplica de prueba pueden servir desde la caché al brazo base; el brazo T44
+  no puede usarlas (el límite de candidatas está en la clave).
+- **T42** (copia propia del BOE) entregado; espera fuera de las mediciones porque toca la caché del chat. La descarga
+  masiva irá después del último informe del brazo T44, probablemente por la mañana.
+
+## Para el propietario
+
+- Propuestas pendientes: sinónimos con EuroVoc y las materias del BOE, índice por lotes con Haiku y las fuentes
+  siguientes. El aviso del gancho de cierre (D33) seguirá saliendo mientras haya commits de Claude sin auditar.
