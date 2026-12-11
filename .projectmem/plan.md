@@ -18,7 +18,9 @@ Plan 1 en modo automático (el propietario: «ejecuta el plan completo hasta que
 - [x] T12 juez integrado (judge.ts al 68 % en Stryker: no medir con él hasta T12-JUEZC)
 - [ ] T12-JUEZC (en curso): tests del juez hasta ≥ 90 % de Stryker (solo tests/eval/)
 - [ ] T12-BATERIA (terminado, por auditar): 100 casos de textos reales del BOE y sellado del sha256 en eval/PRERREGISTRO.md
-- [ ] Cablear `pnpm eval` (eval/run.ts con createRunQuestion real y createFixtureConnector) y ejecutarlo con Haiku (tope de 5 €)
+- [x] Cablear `pnpm eval` (eval/run.ts con createRunQuestion real y createFixtureConnector) y ejecutarlo con Haiku (tope de 5 €)
+- [ ] v1.1 es ahora conjunto de desarrollo (T14 y T15 se diseñaron con sus fallos); «la v1 aprueba» (6ef8d35) RETIRADO: una sola ejecución. Decidir con 3 ejecuciones según la regla escrita en docs/evidencia/2026-12-11-eval-v1.1.md
+- [ ] Afirmación final: batería v1.2 nueva y sellada, una sola medición con la configuración congelada (pendiente de que decida el propietario)
 - [ ] T13 verificador (3.ª llamada opcional, desactivado por defecto): medir v1.1 con y sin verificador; adoptarlo solo si mejora (propietario: «prueba el verificador cuando tengas la evaluación corregida»)
 - [ ] Verificación final del plan (pnpm verificar, test:live, eval) y anotar resultados en docs/evidencia/
 - [ ] Clave de Anthropic: Llavero `anthropic-api-key-n8njuridico` → .env.local (hecho); Postgres: `docker-compose up -d db` + `pnpm db:migrate`
