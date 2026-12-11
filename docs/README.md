@@ -60,6 +60,7 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
 | `vitest.config.ts` | Configuración de los tests. |
 | `next.config.ts` | Configuración de Next.js. |
 | `stryker.config.json` | Mutaciones con Stryker (`pnpm mutar`; corte del 85 %). |
+| `stryker.herramientas.json` | Mutaciones de `herramientas/lib` con el command runner (`pnpm mutar:herramientas`; corte del 70 %, fuera de `pnpm verificar`). |
 | `.jscpd.json` | Código duplicado con jscpd (`pnpm duplicados`). |
 | `knip.json` | Código y dependencias sin usar con knip (`pnpm sin-usar`, bajo demanda). |
 | `.env.example` | Variables de entorno sin secretos (los reales, solo en `.env.local`). |
