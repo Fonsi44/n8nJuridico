@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T12-JUEZD",
+  "rama": "codex/juezd",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-juezd",
+  "base_oid": "a12daa4bfe81aba4079657254d72c827bef3d0c1",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 262,
+  "lineas_diff": 110,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "86c9c9892d89d493d2ae74cd510c283201ef039a3ad358d40d110c090996447b",
+  "fin_utc": "2026-12-11T11:42:53.797Z"
+}

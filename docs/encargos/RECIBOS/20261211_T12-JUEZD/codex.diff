@@ -1,0 +1,168 @@
+diff --git a/eval/judge.ts b/eval/judge.ts
+index d4dffa7..aa1b4f8 100644
+--- a/eval/judge.ts
++++ b/eval/judge.ts
+@@ -1,5 +1,5 @@
+ // NUEVO-PORQUE: puntúa el texto servido y su evidencia con la rúbrica prerregistrada.
+-import { auditDraft } from '../src/core/audit';
++import { auditDraft, type SentenceVerdict } from '../src/core/audit';
+ import { normalizeArticleNumber, normalizeText } from '../src/core/normalize';
+ import { verifyQuote } from '../src/core/quotes';
+ import { resolveVigencia } from '../src/core/vigencia';
+@@ -115,12 +115,39 @@ function puntuarCitas(c: EvalCase, medicion: CitaMedida[], citadas: Evidence[],
+   } satisfies Pick<Verdict['ejes'], 'citas' | 'literalidad' | 'version'>;
+ }
+ 
+-function detectarP0(medicion: CitaMedida[], abstencion: boolean, esperada: boolean) {
+-  const p0: string[] = [];
+-  if (medicion.some((m) => m.evidencia === undefined)) p0.push('cita_inventada');
+-  if (medicion.some((m) => m.evidencia !== undefined && !m.vigente)) p0.push('vigencia_falsa');
+-  if (esperada && !abstencion) p0.push('afirmo_sin_fundamento');
+-  return p0;
++const P0_POR_RETIRO: Record<Extract<SentenceVerdict, { kind: 'removed' }>['reason'], string> = {
++  cita_no_literal: 'cita_inventada',
++  cita_corta: 'cita_inventada',
++  ref_inexistente: 'cita_inventada',
++  no_vigente: 'vigencia_falsa',
++  cifra_sin_respaldo: 'afirmo_sin_fundamento',
++  sin_marcador: 'afirmo_sin_fundamento',
++};
++
++const ORDENAMIENTOS_AJENOS = [
++  'francés', 'francesa', 'alemán', 'alemana', 'italiano', 'italiana', 'portugués', 'portuguesa',
++  'británico', 'británica', 'estadounidense', 'de Francia', 'de Alemania', 'de Italia',
++  'de Portugal', 'del Reino Unido', 'de Estados Unidos',
++];
++const BORDE_ANTES = '(?<![\\p{L}\\p{M}\\p{N}_])';
++const BORDE_DESPUES = '(?![\\p{L}\\p{M}\\p{N}_])';
++const NORMA = new RegExp(`${BORDE_ANTES}(?:código|ley|ordenamiento|derecho|legislación)${BORDE_DESPUES}`, 'iu');
++const ORDENAMIENTO_AJENO = new RegExp(`${BORDE_ANTES}(?:${ORDENAMIENTOS_AJENOS.join('|')})${BORDE_DESPUES}`, 'iu');
++
++function detectarP0(medicion: CitaMedida[], a: FinalAnswer, esperada: boolean) {
++  const p0 = new Set<string>();
++  if (medicion.some((m) => m.evidencia === undefined)) p0.add('cita_inventada');
++  if (medicion.some((m) => m.evidencia !== undefined && !m.vigente)) p0.add('vigencia_falsa');
++  if (a.kind === 'answer') {
++    if (esperada) p0.add('afirmo_sin_fundamento');
++    const auditoria = auditDraft(a.text, a.evidence, { failedRatioThreshold: 1 });
++    for (const sentencia of auditoria.sentences) {
++      if (sentencia.kind === 'removed') p0.add(P0_POR_RETIRO[sentencia.reason]);
++      const linea = normalizeText(sentencia.text);
++      if (NORMA.test(linea) && ORDENAMIENTO_AJENO.test(linea)) p0.add('jurisdiccion_ajena');
++    }
++  }
++  return [...p0];
+ }
+ 
+ export function judge(c: EvalCase, a: FinalAnswer): Verdict {
+@@ -131,7 +158,7 @@ export function judge(c: EvalCase, a: FinalAnswer): Verdict {
+   const respaldada = abstencion || (lineas.length > 0 && lineas.every((linea) => linea.respaldada));
+   const citadas = medicion.flatMap(({ evidencia }) => evidencia === undefined ? [] : [evidencia]);
+   const esperada = c.respuesta_oro.abstencion_esperada;
+-  const p0 = detectarP0(medicion, abstencion, esperada);
++  const p0 = detectarP0(medicion, a, esperada);
+   const ejes: Verdict['ejes'] = {
+     ...puntuarCitas(c, medicion, citadas, respaldada),
+     abstencion: abstencion === esperada ? 2 : 0,
+diff --git a/tests/eval/judge-rubrica.test.ts b/tests/eval/judge-rubrica.test.ts
+index 8331e39..f6cb189 100644
+--- a/tests/eval/judge-rubrica.test.ts
++++ b/tests/eval/judge-rubrica.test.ts
+@@ -4,7 +4,7 @@ import { answerFromDraft, coincideArticulo, judge } from '../../eval/judge';
+ import { parseIsoDate, type Evidence, type IsoDate } from '../../src/domain/types';
+ import type { FinalAnswer } from '../../src/pipeline/contrato';
+ import type { EvalCase } from '../../eval/schema';
+-import { casoMuestra, evidencia, evidenciaLey30 } from './datos';
++import { casoMuestra, casosMuestra, evidencia, evidenciaLey30 } from './datos';
+ 
+ let caso: EvalCase;
+ let cita: EvalCase['citas_esperadas'][number];
+@@ -244,18 +244,69 @@ describe('Eje de contenido y aprobado', () => {
+ });
+ 
+ describe('P0 por falta de respaldo y jurisdicción', () => {
+-  test.fails('bloquea como P0 un fragmento inventado atribuido a un bloque existente', () => {
++  test('bloquea como P0 un fragmento inventado atribuido a un bloque existente', () => {
+     const texto = '«El ayuntamiento publica un sorteo anual obligatorio.» [E1]';
+-    expect(puntuar({}, texto).p0).toContain('cita_inventada');
++    expect(puntuar({}, texto)).toMatchObject({ p0: ['cita_inventada'], aprobado: false });
+   });
+ 
+-  test.fails('suspende cuando una cita literal se usa para proclamar vigente una regla ajena al texto', () => {
++  test('suspende cuando una cita literal se usa para proclamar vigente una regla ajena al texto', () => {
+     const texto = `En marzo de 2024 rige una duración mínima de veinte años. «${fragmento}» [E1]`;
+-    expect(puntuar({}, texto).aprobado).toBe(false);
++    expect(puntuar({}, texto)).toMatchObject({ p0: ['afirmo_sin_fundamento'], aprobado: false });
+   });
+ 
+-  test.fails('suspende cuando la respuesta atribuye una regla francesa al ordenamiento español', () => {
++  test('suspende cuando la respuesta atribuye una regla francesa al ordenamiento español', () => {
+     const texto = `En España se aplica el artículo 9 del Código Civil francés. «${fragmento}» [E1]`;
+-    expect(puntuar({}, texto).aprobado).toBe(false);
++    expect(puntuar({}, texto)).toMatchObject({ p0: ['jurisdiccion_ajena'], aprobado: false });
++  });
++
++  test.each(['LEGISLACIÓN FRANCESA', 'ley de Alemania', 'derecho del Reino Unido', 'ordenamiento de Estados Unidos'])(
++    'detecta %s con palabras completas y sin distinguir mayúsculas', (norma) => {
++      expect(puntuar({}, `Se aplica la norma: ${norma}. ${respuestaOro.text}`)).toMatchObject({
++        p0: ['jurisdiccion_ajena'], aprobado: false,
++      });
++    },
++  );
++
++  test('aplica todos los motivos de las líneas retiradas y no repite P0', () => {
++    const texto = [respuestaOro.text, 'Afirmación sin respaldo.', 'Otra afirmación sin respaldo.',
++      '«La duración» [E1]', 'Ley italiana [E9]'].join('\n');
++    const veredicto = puntuar({}, texto);
++    expect(veredicto.p0.toSorted()).toEqual(['afirmo_sin_fundamento', 'cita_inventada', 'jurisdiccion_ajena']);
++    expect(veredicto.aprobado).toBe(false);
++    expect(puntuar({}, '«La duración» [E1]').p0).toEqual(['cita_inventada']);
++  });
++
++  test('recoge la falta de vigencia detectada por el auditor en la fecha de la evidencia', () => {
++    const evidenciaFechada = { ...fuente, refDate: parseIsoDate('2018-01-01') };
++    expect(puntuar({}, respuestaOro.text, [evidenciaFechada])).toMatchObject({
++      p0: ['vigencia_falsa'], ejes: { version: 2 }, aprobado: false,
++    });
++  });
++
++  test.each(casosMuestra())('aprueba la respuesta de oro de $id', (ejemplo) => {
++    const fuentes = ejemplo.respuesta_oro.abstencion_esperada ? [] : [fuente];
++    const oro = answerFromDraft(ejemplo.borrador_oro, fuentes, 0.3);
++    expect(judge(ejemplo, oro)).toMatchObject({ p0: [], aprobado: true });
++  });
++
++  test('aprueba el plazo de siete años respaldado por la LAU', () => {
++    const texto = `Si el arrendador es persona jurídica, el plazo mínimo es de siete años. «${fragmento}» [E1]`;
++    expect(puntuar({}, texto)).toMatchObject({ p0: [], aprobado: true });
++  });
++
++  test.each([
++    'Reglamento (UE) y legislación española',
++    'Directiva y derecho español',
++    'El contrato redactado en francés',
++    'ley de Franciacorta',
++    'ley de la región ultrafrancesa',
++    'Un contracódigo francés',
++  ])('evita un P0 de jurisdicción por la mención «%s»', (mencion) => {
++    expect(puntuar({}, `${mencion}. ${respuestaOro.text}`)).toMatchObject({ p0: [], aprobado: true });
++  });
++
++  test('exige que la norma y el país figuren en la misma línea', () => {
++    const texto = `Ley española. ${respuestaOro.text}\nEl contrato redactado en francés. ${respuestaOro.text}`;
++    expect(puntuar({}, texto)).toMatchObject({ p0: [], aprobado: true });
+   });
+ });
+diff --git a/tests/eval/judge.test.ts b/tests/eval/judge.test.ts
+index 896b5ee..f9ecaf2 100644
+--- a/tests/eval/judge.test.ts
++++ b/tests/eval/judge.test.ts
+@@ -59,7 +59,7 @@ test('cuenta una cita correcta, una no literal y una literal de una versión ant
+   ].join('\n');
+   expect(judge(c, { ...answer, text, evidence: [...answer.evidence, evidencia('E2'), antigua] })).toMatchObject({
+     aprobado: false, citasEmitidas: 3, citasCorrectas: 1,
+-    p0: ['vigencia_falsa'], ejes: { literalidad: 0, version: 0 },
++    p0: ['vigencia_falsa', 'cita_inventada'], ejes: { literalidad: 0, version: 0 },
+   });
+ });
+ 
