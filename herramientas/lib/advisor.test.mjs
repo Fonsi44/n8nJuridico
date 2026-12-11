@@ -1,0 +1,339 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const raiz = fileURLToPath(new URL("../../", import.meta.url));
+const usuario = (content) => ({ type: "user", message: { role: "user", content } });
+const consulta = {
+  type: "assistant",
+  message: { content: [{ type: "server_tool_use", name: "advisor", id: "srvtoolu_prueba", input: {} }] },
+};
+const turno = usuario("Interpreta el resultado");
+const notificacion = usuario("<task-notification>\n<task-id>prueba</task-id>\n<status>completed</status>\n</task-notification>");
+const feedbackStop = {
+  ...usuario("Stop hook feedback:\nFalta documentar el cambio."),
+  isMeta: true, rowSource: "hook", hookKinds: ["ProjectHookText"],
+};
+const adjuntoStop = {
+  type: "attachment",
+  attachment: { type: "hook_blocking_error", hookName: "Stop", hookEvent: "Stop", hookKinds: ["ProjectHookText"] },
+};
+const resumenStop = { type: "system", subtype: "stop_hook_summary" };
+const orden = (command, id = "toolu_prueba", name = "Bash") => ({
+  type: "assistant",
+  message: { content: [{ type: "tool_use", id, name, input: { command } }] },
+});
+const salidaOrden = (id = "toolu_prueba", is_error = false) => ({
+  type: "user",
+  message: { content: [{ type: "tool_result", tool_use_id: id, content: "salida de prueba", is_error }] },
+});
+const jsonl = (...filas) => filas.map((fila) => typeof fila === "string" ? fila : JSON.stringify(fila)).join("\n");
+const bash = (command) => ({ tool_name: "Bash", tool_input: { command, run_in_background: true } });
+const entornoGit = { ...process.env };
+for (const variable of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) {
+  delete entornoGit[variable];
+}
+
+function sesion(t) {
+  const salida = path.join(raiz, "tmp_codex/salidas");
+  mkdirSync(salida, { recursive: true });
+  const dir = mkdtempSync(path.join(salida, "advisor-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const transcript_path = path.join(dir, "transcripcion.jsonl");
+  return {
+    dir,
+    transcripcion: (...filas) => writeFileSync(transcript_path, jsonl(...filas)),
+    gancho(accion, entrada, datos = {}, env = entornoGit) {
+      const r = spawnSync(process.execPath, ["herramientas/gancho.mjs", accion], {
+        cwd: raiz,
+        env: { ...env, HOME: dir },
+        input: JSON.stringify({ cwd: raiz, transcript_path, session_id: "sesion-prueba", ...entrada, ...datos }),
+        encoding: "utf8",
+      });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
+    },
+  };
+}
+
+test("la consulta caduca tras texto o notificación y se renueva tras el resultado", async () => {
+  const { advisorVigente: vigente } = await import("./advisor.mjs");
+  assert.equal(vigente(jsonl(turno)), false);
+  assert.equal(vigente(jsonl(consulta, turno)), false);
+  assert.equal(vigente(jsonl(turno, consulta, notificacion)), false);
+  assert.equal(vigente(jsonl(turno, notificacion, consulta, "{rota")), true);
+});
+
+test("el feedback interno de Stop conserva la vigencia del advisor", async () => {
+  const { advisorVigente: vigente } = await import("./advisor.mjs");
+  assert.equal(vigente(jsonl(turno, consulta, resumenStop, feedbackStop, adjuntoStop)), true);
+  assert.equal(vigente(jsonl(turno, resumenStop, feedbackStop, adjuntoStop)), false);
+  assert.equal(vigente(jsonl(turno, consulta, usuario("Stop hook feedback: lo escribí yo"))), false);
+});
+
+const ordenesConResultado = [
+  "pnpm verificar --flag",
+  "pnpm eval --caso 3",
+  "cd . && pnpm test",
+  "pnpm mutar",
+  "node ./herramientas/verificar.mjs",
+  "node herramientas/pesado.mjs ejecutar -- pnpm test",
+];
+for (const command of ordenesConResultado) {
+  test(`solo el resultado Bash correspondiente a ${command} hace caducar la consulta`, async () => {
+    const { advisorVigente: vigente } = await import("./advisor.mjs");
+    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden("toolu_otra"))), true);
+    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden())), false);
+    assert.equal(vigente(jsonl(turno, consulta, orden(command), salidaOrden(undefined, true))), false);
+    assert.equal(vigente(jsonl(turno, orden(command), salidaOrden(), consulta)), true);
+  });
+}
+
+test("un resultado de otra herramienta o de un Bash ordinario conserva la consulta", async () => {
+  const { advisorVigente: vigente } = await import("./advisor.mjs");
+  assert.equal(vigente(jsonl(orden("pnpm eval", "toolu_read", "Read"), orden('echo "pnpm eval"'), consulta,
+    salidaOrden("toolu_read"), salidaOrden())), true);
+});
+
+test("D32 protege eval y lanzamiento, y reconoce advisor después del último mensaje", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  for (const command of ["pnpm eval --caso 3", "cd . && node herramientas/codex.mjs lanzar T01"]) {
+    assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
+  }
+  s.transcripcion(consulta, turno);
+  assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
+  s.transcripcion(turno, consulta, notificacion);
+  assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
+  s.transcripcion(turno, consulta, orden("pnpm verificar"), salidaOrden());
+  assert.equal(s.gancho("herramienta", bash("pnpm eval"))?.permissionDecision, "deny");
+  s.transcripcion(turno, notificacion, consulta, feedbackStop, "{rota");
+  assert.equal(s.gancho("bash", bash("pnpm eval")), undefined);
+  s.transcripcion(turno);
+  assert.equal(s.gancho("bash", bash('echo "pnpm eval"')), undefined);
+});
+
+test("D32 protege Edit y Write sobre decisiones y prerregistro", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  for (const [tool_name, file_path] of [["Edit", path.join(raiz, "docs/DECISIONES.md")], ["Write", "./eval/PRERREGISTRO.md"]]) {
+    const r = s.gancho("herramienta", { tool_name, tool_input: { file_path } });
+    assert.equal(r?.permissionDecision, "deny");
+    assert.match(r.permissionDecisionReason, /D32: consulta antes al advisor/);
+  }
+});
+
+for (const tool_name of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
+  test(`D32 normaliza rutas protegidas absolutas para ${tool_name}`, (t) => {
+    const s = sesion(t);
+    s.transcripcion(usuario("hola"));
+    const principal = path.resolve(raiz, "..", path.basename(s.dir));
+    const bin = path.join(s.dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh
+[ "$*" = "--no-optional-locks worktree list --porcelain -z" ] || exit 2
+printf 'worktree %s\\000HEAD 0000000000000000000000000000000000000000\\000branch refs/heads/main\\000\\000' "$RAIZ_PRINCIPAL"
+`, { mode: 0o755 });
+    const env = { ...entornoGit, PATH: `${bin}:${entornoGit.PATH}`, RAIZ_PRINCIPAL: principal };
+    const campo = tool_name === "NotebookEdit" ? "notebook_path" : "file_path";
+    const escritura = (ruta) => s.gancho("herramienta", { tool_name, tool_input: { [campo]: ruta } }, {}, env);
+    for (const base of new Set([principal, path.resolve(raiz)])) {
+      for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md"]) {
+        const r = escritura(path.join(base, ruta));
+        assert.equal(r?.permissionDecision, "deny", ruta);
+        assert.match(r.permissionDecisionReason, /D32: consulta antes al advisor/);
+      }
+    }
+    assert.equal(escritura(path.join(s.dir, "docs/DECISIONES.md"))?.permissionDecision, undefined);
+    assert.equal(escritura(path.join(principal, "docs/evidencia-ajena/caso.md"))?.permissionDecision, undefined);
+    s.transcripcion(turno, consulta);
+    assert.equal(escritura(path.join(principal, "docs/DECISIONES.md"))?.permissionDecision, undefined);
+  });
+}
+
+test("transcripción ausente produce aviso y permite trabajar", (t) => {
+  const s = sesion(t);
+  for (const datos of [{}, { transcript_path: null }]) {
+    const r = s.gancho("bash", bash("pnpm eval"), datos);
+    assert.equal(r?.permissionDecision, undefined);
+    assert.match(r?.additionalContext ?? "", /transcripci[oó]n/i);
+  }
+});
+
+const acciones = ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent"];
+const permitidas = ["Read", "Grep", "Glob", "ctx_search", "mcp__context_mode__ctx_search", "TaskStop", "advisor"];
+
+for (const tool_name of [...acciones, ...permitidas]) {
+  test(`D32 tras el tercer fallo: ${tool_name}`, (t) => {
+    const s = sesion(t);
+    s.transcripcion(turno);
+    for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`pnpm verificar --caso ${i}`));
+    const entrada = { tool_name, tool_input: { command: "pwd", model: "sonnet", prompt: "Skills: ninguna aplica" } };
+    const respuesta = s.gancho("herramienta", entrada);
+    if (acciones.includes(tool_name)) {
+      assert.equal(respuesta?.permissionDecision, "deny");
+      assert.match(respuesta.permissionDecisionReason, /D32: tercer fallo de pnpm verificar; consulta al advisor/);
+    } else {
+      assert.equal(respuesta?.permissionDecision, undefined);
+    }
+  });
+}
+
+test("el tercer fallo afecta a la sesión y una consulta reinicia el contador", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  const fallo = (command) => s.gancho("fallo", bash(command));
+  fallo("pnpm verificar --uno");
+  fallo("git push");
+  fallo("pnpm verificar --dos");
+  const accion = bash("pwd");
+  assert.equal(s.gancho("herramienta", accion), undefined);
+  fallo("pnpm verificar --tres");
+  assert.match(s.gancho("herramienta", accion)?.permissionDecisionReason ?? "", /D32: tercer fallo de pnpm verificar/);
+  assert.equal(s.gancho("herramienta", accion, { session_id: "otra" }), undefined);
+  s.transcripcion(turno, consulta, usuario("Sigue"));
+  assert.equal(s.gancho("herramienta", accion), undefined);
+  fallo("pnpm verificar");
+  assert.equal(s.gancho("herramienta", accion), undefined);
+});
+
+test("git commit consulta el índice del directorio de Bash y protege las tres rutas D32", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  const ejecutarGit = (...args) => {
+    const r = spawnSync("git", args, { cwd: s.dir, env: entornoGit, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  ejecutarGit("init", "--quiet");
+  writeFileSync(path.join(s.dir, "ordinario.txt"), "");
+  ejecutarGit("add", "ordinario.txt");
+  const commit = () => s.gancho("bash", bash('git commit -m "prueba"'), { cwd: s.dir });
+  assert.equal(commit(), undefined);
+  for (const protegida of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md"]) {
+    const ruta = path.join(s.dir, protegida);
+    mkdirSync(path.dirname(ruta), { recursive: true });
+    writeFileSync(ruta, "");
+    ejecutarGit("add", protegida);
+    assert.match(commit()?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
+    ejecutarGit("rm", "--cached", "--quiet", protegida);
+  }
+  s.transcripcion(turno, consulta);
+  ejecutarGit("add", "docs/DECISIONES.md");
+  assert.equal(commit(), undefined);
+});
+
+test("D32 anticipa git add y el commit automático usando el estado del repositorio", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  const git = (...args) => {
+    const r = spawnSync("git", args, { cwd: s.dir, env: entornoGit, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  git("init", "--quiet");
+  for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/a.md", "eval/PRERREGISTRO.md", "otro.txt"]) {
+    mkdirSync(path.dirname(path.join(s.dir, ruta)), { recursive: true });
+    writeFileSync(path.join(s.dir, ruta), "cambio");
+  }
+  git("add", "-N", "docs/DECISIONES.md");
+  assert.equal(git("diff", "--cached", "--name-only"), "");
+  for (const command of [
+    "git add docs/DECISIONES.md && git commit -m x",
+    "git add docs && git commit -m x",
+    "git add -A && git commit -m x",
+    "git add . && git commit -m x",
+    "git commit -a -m x",
+    `cd "${s.dir}" && git add docs/evidencia/a.md && git commit -q -m y`,
+    "cd docs && git add evidencia/a.md && git commit -q -m y",
+  ]) {
+    assert.match(s.gancho("herramienta", bash(command), { cwd: s.dir })?.permissionDecisionReason ?? "",
+      /D32: consulta antes al advisor/, command);
+  }
+  for (const command of ["git add otro.txt && git commit -m x", "git add docs/ausente.md && git commit -m x",
+    "git commit -m x && git add docs"]) {
+    assert.equal(s.gancho("herramienta", bash(command), { cwd: s.dir }), undefined, command);
+  }
+});
+
+for (const command of [
+  "python3 - <<EOF\nopen('docs/DECISIONES.md','w')\nEOF",
+  "sed -i '' 's/a/b/' eval/PRERREGISTRO.md",
+  "echo prueba >> docs/DECISIONES.md",
+  "printf prueba | tee -a eval/PRERREGISTRO.md",
+  "cd docs && printf prueba > DECISIONES.md",
+  "printf prueba > docs/evidencia/a.md",
+]) {
+  test(`D32 protege la escritura Bash: ${command.split("\n")[0]}`, (t) => {
+    const s = sesion(t);
+    s.transcripcion(turno);
+    assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
+    s.transcripcion(turno, consulta);
+    assert.equal(s.gancho("bash", bash(command)), undefined);
+  });
+}
+
+test("el archivo de emergencia degrada el bloqueo D32 a aviso", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  const dir = path.join(s.dir, ".config/n8njuridico");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "advisor-off"), "");
+  const r = s.gancho("bash", bash("pnpm eval"));
+  assert.equal(r?.permissionDecision, undefined);
+  assert.match(r?.additionalContext ?? "", /advisor-off/);
+  for (let i = 0; i < 3; i++) s.gancho("fallo", bash("pnpm verificar"));
+  const lectura = s.gancho("herramienta", { tool_name: "Read" });
+  assert.equal(lectura?.permissionDecision, undefined);
+  assert.match(lectura?.additionalContext ?? "", /advisor-off/);
+  assert.equal(s.gancho("bash", bash("rm ~/.config/n8njuridico/advisor-off"))?.permissionDecision, "deny");
+  assert.equal(s.gancho("bash", bash("pnpm test"))?.permissionDecision, "deny");
+});
+
+test("Claude no puede alterar el archivo de emergencia ni su carpeta", (t) => {
+  const s = sesion(t);
+  const carpeta = path.join(s.dir, ".config/n8njuridico");
+  for (const command of [
+    "mkdir -p ~/.config/n8njuridico",
+    "touch \"$HOME/.config/n8njuridico/advisor-off\"",
+    "rm -rf ~/.config/n8njuridico",
+    "echo x > ~/.config/n8njuridico/advisor-off",
+    "echo x | tee ~/.config/n8njuridico/advisor-off",
+    "cd ~/.config && mv n8njuridico anterior",
+    "python3 - <<'PY'\nopen('~/.config/n8njuridico/advisor-off', 'w')\nPY",
+  ]) {
+    assert.equal(s.gancho("bash", bash(command))?.permissionDecision, "deny", command);
+  }
+  const ruta = path.join(carpeta, "advisor-off");
+  assert.equal(s.gancho("herramienta", { tool_name: "Write", tool_input: { file_path: ruta } })?.permissionDecision, "deny");
+  assert.equal(s.gancho("herramienta", { tool_name: "NotebookEdit", tool_input: { notebook_path: ruta } })?.permissionDecision, "deny");
+  assert.equal(s.gancho("bash", bash("ls ~/.config/n8njuridico"))?.permissionDecision, undefined);
+});
+
+test("tres fallos con cd inicial conservan la clave de la orden principal", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`cd "${raiz}" && pnpm verificar --caso ${i} | tail`));
+  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
+    /D32: tercer fallo de pnpm verificar/);
+});
+
+test("grep final con código 1 se excluye pero con código 2 cuenta", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  const ordenFallida = bash("cd . && pnpm verificar | grep prueba");
+  for (let i = 0; i < 3; i++) s.gancho("fallo", { ...ordenFallida, error: "Exit code 1\n" });
+  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
+  for (let i = 0; i < 3; i++) s.gancho("fallo", { ...ordenFallida, error: "Exit code 2\ngrep: error" });
+  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
+    /D32: tercer fallo de pnpm verificar/);
+});
+
+test("tres fallos de órdenes distintas tras cd no se suman", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  for (const command of ["pnpm verificar", "git push", "pnpm lint"]) s.gancho("fallo", bash(`cd "${raiz}" && ${command}`));
+  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
+});

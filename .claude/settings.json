@@ -32,17 +32,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/herramientas/gancho.mjs\" bash",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Agent|Write|Edit|MultiEdit|WebSearch|WebFetch|mcp__firecrawl_local__.*",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",
@@ -71,6 +61,18 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/herramientas/gancho.mjs\" cierre",
             "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/herramientas/gancho.mjs\" fallo",
+            "timeout": 10
           }
         ]
       }

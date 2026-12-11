@@ -1,11 +1,8 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
 actualizado: 2026-12-11
 ---
-
-Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pura con su test en
-`herramientas/lib/` (`ganchos.mjs`, `salud.mjs`, `limites.mjs`).
 
 ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
 - Instalar en cada clon: `pnpm exec lefthook install`. El postinstall de lefthook está denegado en
@@ -44,16 +41,19 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
   y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
   También tras una **compactación**: inyecta el estado del trabajo **calculado del repo**: encargos en curso
   (worktrees `codex/*`), terminados sin `REVISION.md`, últimos commits y planes activos de `.projectmem/plan.md`.
-- **bash** y **herramienta** (PreToolUse): aplican la tabla de arriba, también en modo bypass. Las reglas `deny` de
-  `settings.json` solo casan por prefijo; estos ganchos cubren el resto. Ignoran el cuerpo de los heredocs y
-  las asignaciones de entorno delante de la orden (`VAR=x vitest` sigue siendo `vitest`).
+- **herramienta** (PreToolUse, todas las herramientas) deriva Bash a **bash** y aplica la tabla también en modo bypass.
+  D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**` y `eval/PRERREGISTRO.md`.
+  Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
+  En Bash detecta escrituras a esas rutas con redirecciones, `tee`, `sed -i` y `open` de Python.
+  Caduca con texto del usuario, notificaciones de tareas o resultados Bash de `pnpm verificar`, `eval`, `test`, `mutar` y `node herramientas/verificar.mjs`, vinculados por `tool_use_id`. El feedback interno de Stop conserva la vigencia.
+- **fallo** (PostToolUseFailure Bash): cuenta por sesión y clave en `~/.cache/n8njuridico/ganchos/`. Omite el `cd` inicial y `grep` final con salida 1. Al tercer fallo deniega Bash, Edit, Write, MultiEdit, NotebookEdit y Agent hasta la próxima consulta.
+  Permite lectura, búsqueda, TaskStop y advisor. Si la transcripción es ilegible, avisa.
+- **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
+  Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
 - **cierre** (Stop): bloquea por falta de documentación acoplada o si falla `saber lint`. Para D33 cuenta
   los commits pendientes desde la marca (o el commit raíz) y pide `node herramientas/codex.mjs auditar`.
   Con encargos activos solo informa de ambas cuentas para D33. Cuenta los worktrees `codex/*`, incluida una
   auditoría `A<nn>-AUDITORIA`, y excluye las ramas cuyo último recibo tiene `REVISION.md`, como T16.
   Bloquea una sola vez (`stop_hook_active`). Ver [[encargos-codex]].
-
-La CI descarga sus binarios en `$RUNNER_TEMP`: dentro del repo, la comprobación de estructura (D26) los rechaza.
-
-Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.
+La CI descarga sus binarios en `$RUNNER_TEMP` (D26). Prueba local: `echo '<json>' | node herramientas/gancho.mjs <evento>`.

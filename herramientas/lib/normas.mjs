@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: D28, toda norma con su hook. Cada regla de CLAUDE.md que se puede comprobar está aquí, en código
 // puro; herramientas/gancho.mjs la aplica antes de cada herramienta. Inventario: docs/conocimiento/paginas/ganchos.md.
+import path from "node:path";
 import { motivoGitPeligroso } from "./ganchos.mjs";
 
 const deniega = (motivo) => ({ decision: "deny", motivo });
@@ -52,6 +53,7 @@ export function evaluarBash({ command = "", run_in_background = false }) {
 }
 
 const SECRETO = /sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}/;
+const ESCRITURA = /^(Write|Edit|MultiEdit)$/;
 const WEB = /^(WebSearch|WebFetch|mcp__firecrawl_local__.*)$/;
 
 function evaluarAgente(i) {
@@ -70,7 +72,158 @@ function evaluarEscritura(i) {
 /** Decisión para una herramienta que no es Bash: null, deny o recordar (aviso que no bloquea). */
 export function evaluarHerramienta({ tool_name: nombre, tool_input: i = {} }) {
   if (nombre === "Agent") return evaluarAgente(i);
-  if (/^(Write|Edit|MultiEdit)$/.test(nombre)) return evaluarEscritura(i);
+  if (ESCRITURA.test(nombre)) return evaluarEscritura(i);
   if (WEB.test(nombre)) return { decision: "recordar", motivo: "Antes de la web: ¿ya buscaste con `rg -i \"<tema>\" docs/` y `pjm search \"<tema>\"`?" };
   return null;
+}
+
+const RUTAS_ADVISOR = new Set(["docs/DECISIONES.md", "eval/PRERREGISTRO.md"]);
+
+/** Lee las órdenes simples sin confundir un argumento entre comillas con otra orden. */
+function tramosBash(command) {
+  return sinHeredocs(command).match(/(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^'"\\;\n&|])+/g) ?? [];
+}
+
+function argumentosBash(tramo) {
+  const palabras = tramo.match(/(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^'"\\\s<>])+/g) ?? [];
+  const orden = palabras.map((palabra) => palabra.replace(/^(['"])(.*)\1$/s, "$2"));
+  if (orden[0] === "env") orden.shift();
+  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(orden[0])) orden.shift();
+  return orden;
+}
+
+function ordenesBash(command = "") {
+  return tramosBash(command).map(argumentosBash);
+}
+
+const TAREAS_CON_RESULTADO = new Set(["verificar", "eval", "test", "mutar"]);
+
+function esOrdenConResultado([ejecutable, subcomando, argumento]) {
+  const nombre = ejecutable?.split("/").at(-1);
+  if (nombre === "pnpm") return TAREAS_CON_RESULTADO.has(subcomando === "run" ? argumento : subcomando);
+  return nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/verificar.mjs";
+}
+
+export function bashProduceResultado(command) {
+  return ordenesBash(command).some((orden) => {
+    const [ejecutable, script, accion, separador] = orden;
+    if (ejecutable?.split("/").at(-1) === "node" && script?.replace(/^\.\//, "") === "herramientas/pesado.mjs"
+      && accion === "ejecutar" && separador === "--") {
+      return esOrdenConResultado(orden.slice(4));
+    }
+    return esOrdenConResultado(orden);
+  });
+}
+
+export function claveOrden(command, error) {
+  const ordenes = ordenesBash(command);
+  if (path.basename(ordenes.at(-1)?.[0] ?? "") === "grep"
+    && /^Exit code 1(?:\s|$)/.test(error ?? "")) return null;
+  const [ejecutable, subcomando] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
+  if (!ejecutable) return null;
+  const nombre = path.basename(ejecutable);
+  return subcomando && /^[\w./:-]+$/.test(subcomando) ? `${nombre} ${subcomando}` : nombre;
+}
+
+function resolverRuta(cwd, ruta, home) {
+  return path.resolve(cwd, ruta.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, home));
+}
+
+function rutaEscritura(tool_name, tool_input) {
+  if (tool_name === "NotebookEdit") return tool_input.notebook_path;
+  if (ESCRITURA.test(tool_name)) return tool_input.file_path;
+}
+
+function* pasosBash(command, { cwd, home }) {
+  for (const tramo of tramosBash(command)) {
+    const [ejecutable, ...args] = argumentosBash(tramo);
+    if (!ejecutable) continue;
+    if (ejecutable === "cd" && args[0]) {
+      cwd = resolverRuta(cwd, args[0], home);
+      continue;
+    }
+    yield { nombre: path.basename(ejecutable), args, tramo, cwd };
+  }
+}
+
+function rutasConRedireccion(tramo) {
+  // Conserva los destinos entre comillas y descarta operadores dentro de argumentos.
+  const tokens = tramo.match(/'[^']*'|"(?:[^"\\]|\\.)*"|>>?|[^'"\s<>]+/g) ?? [];
+  return tokens.flatMap((token, i) => {
+    const destino = tokens[i + 1];
+    return /^>>?$/.test(token) && destino && !/^[>&]/.test(destino) ? argumentosBash(destino) : [];
+  });
+}
+
+function escribeBash(command, contexto, protegida, emergencia = false) {
+  for (const { nombre, args, tramo, cwd } of pasosBash(command, contexto)) {
+    const rutas = rutasConRedireccion(tramo);
+    if (nombre === "tee" || (nombre === "sed" && args.some((a) => /^-i|^--in-place/.test(a)))) {
+      rutas.push(...args);
+    }
+    if (emergencia && /^(?:mkdir|rmdir|touch|rm|mv|cp|install|ln|chmod|chown|truncate|unlink|rsync|dd)$/.test(nombre)) {
+      rutas.push(...args.map((a) => a.replace(/^of=/, "")));
+    }
+    if (rutas.some((ruta) => ruta !== "" && protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
+    if (/^python(?:[23](?:\.\d+)?)?$/.test(nombre)) {
+      const fuente = tramo.includes("<<") ? command : args.join(" ");
+      const muta = /\bopen\s*\([^,\n]+,\s*(?:mode\s*=\s*)?['"](?:[wax]|r[btx]*\+)/.test(fuente)
+        || (emergencia && /\b(?:unlink|rmdir|mkdir|makedirs|rename|replace|write_text|write_bytes|touch|rmtree)\s*\(/.test(fuente));
+      if (muta && [...fuente.matchAll(/['"]([^'"\n]+)['"]/g)].some(([, ruta]) =>
+        protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
+    }
+  }
+  return false;
+}
+
+function esRutaProtegida(ruta) {
+  return RUTAS_ADVISOR.has(ruta) || ruta.startsWith("docs/evidencia/");
+}
+
+function afectaCommit(command, contexto) {
+  const adds = [];
+  for (const { nombre, args, cwd } of pasosBash(command, contexto)) {
+    if (nombre !== "git") continue;
+    const [accion, ...opciones] = args;
+    if (accion === "add") {
+      const separador = opciones.indexOf("--");
+      const flags = separador === -1 ? opciones.filter((a) => a.startsWith("-")) : opciones.slice(0, separador);
+      const rutas = separador === -1 ? opciones.filter((a) => !a.startsWith("-")) : opciones.slice(separador + 1);
+      const soloRastreados = flags.some((a) => /^(?:--update|-[A-Za-z]*u[A-Za-z]*)$/.test(a));
+      const todo = soloRastreados || flags.some((a) => /^(?:--all|-[A-Za-z]*A[A-Za-z]*)$/.test(a));
+      if (!flags.some((a) => /^(?:--dry-run|-[A-Za-z]*n[A-Za-z]*)$/.test(a)) && (rutas.length || todo)) {
+        adds.push({ cwd, rutas, soloRastreados });
+      }
+    }
+    if (accion !== "commit") continue;
+    if (contexto.rutasEnIndice(cwd).some(esRutaProtegida)) return true;
+    const auto = opciones.slice(0, opciones.includes("--") ? opciones.indexOf("--") : opciones.length)
+      .some((a) => /^(?:--all|-[a-zA-Z]*a[a-zA-Z]*)$/.test(a));
+    const cambios = auto ? [...adds, { cwd, rutas: [], soloRastreados: true }] : adds;
+    if (cambios.some((add) => contexto.rutasCambiadas(add, cwd).some(esRutaProtegida))) return true;
+  }
+  return false;
+}
+
+export function protegeDesactivacion({ tool_name, tool_input = {} }, contexto) {
+  const carpeta = path.join(contexto.home, ".config/n8njuridico");
+  const protegida = (ruta, nombre) => ruta === carpeta || ruta.startsWith(carpeta + path.sep)
+    || (/^(?:rm|rmdir|mv)$/.test(nombre) && carpeta.startsWith(ruta + path.sep));
+  const ruta = rutaEscritura(tool_name, tool_input);
+  if (ruta) return protegida(resolverRuta(contexto.cwd, ruta, contexto.home));
+  return tool_name === "Bash" && typeof tool_input.command === "string"
+    && escribeBash(tool_input.command, contexto, protegida, true);
+}
+
+export function requiereAdvisor({ tool_name, tool_input = {} }, contexto) {
+  const ruta = rutaEscritura(tool_name, tool_input);
+  if (ruta) return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
+  if (tool_name !== "Bash" || typeof tool_input.command !== "string") return false;
+  const { command } = tool_input;
+  return ordenesBash(command).some(([ejecutable, subcomando, argumento]) => {
+    const nombre = ejecutable?.split("/").at(-1);
+    if (nombre === "pnpm") return subcomando === "eval" || (subcomando === "run" && argumento === "eval");
+    return nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/codex.mjs" && argumento === "lanzar";
+  }) || escribeBash(command, contexto, (ruta) => esRutaProtegida(contexto.rutaRelativa(ruta)))
+    || afectaCommit(command, contexto);
 }

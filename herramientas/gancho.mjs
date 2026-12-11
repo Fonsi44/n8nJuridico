@@ -4,8 +4,10 @@
 //   node herramientas/gancho.mjs inicio    SessionStart: salud de context-mode y `pjm brief` al contexto (D22)
 //   node herramientas/gancho.mjs bash      PreToolUse Bash: normas de lib/normas.mjs (context-mode, rg, git, Codex)
 //   node herramientas/gancho.mjs herramienta  PreToolUse Agent|Write|Edit|web: Sonnet y skills, secretos, pjm precheck
+//   node herramientas/gancho.mjs fallo     PostToolUseFailure Bash: fallos repetidos (D32)
 //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
 //   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,7 +15,8 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
-import { evaluarBash, evaluarHerramienta } from "./lib/normas.mjs";
+import { estadoAdvisor, tercerFallo } from "./lib/advisor.mjs";
+import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion, requiereAdvisor } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
@@ -80,16 +83,110 @@ async function inicio() {
 const denegar = (motivo) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: motivo } });
 const contexto = (texto) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: texto } });
 
+function leerAdvisor(d) {
+  return estadoAdvisor(fs.readFileSync(d.transcript_path, "utf8"));
+}
+
+function archivoFallos(sessionId) {
+  const nombre = createHash("sha256").update(sessionId).digest("hex");
+  return path.join(os.homedir(), ".cache/n8njuridico/ganchos", `${nombre}.jsonl`);
+}
+
+function fallo(d) {
+  if (d.tool_name !== "Bash" || !d.session_id) return;
+  try {
+    const clave = claveOrden(d.tool_input?.command, d.error);
+    if (!clave) return;
+    const { ultimaConsulta } = leerAdvisor(d);
+    const archivo = archivoFallos(d.session_id);
+    fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
+    const registro = { clave, ultimaConsulta, id: d.tool_use_id };
+    fs.appendFileSync(archivo, JSON.stringify(registro) + "\n", { mode: 0o600 });
+  } catch {
+    responder({ systemMessage: "D32: no se pudo registrar el fallo. Comprueba la transcripción y la caché de ganchos." });
+  }
+}
+
+function gitAdvisor(cwd, args) {
+  return execFileSync("git", ["--no-optional-locks", ...args], { cwd, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+const ACCIONES_TRAS_TERCER_FALLO = new Set(["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent"]);
+
+function contextoAdvisor(cwd, home) {
+  let worktrees;
+  return {
+    cwd,
+    home,
+    rutaRelativa: (ruta) => {
+      if (ruta.startsWith(RAIZ + path.sep)) return path.relative(RAIZ, ruta);
+      worktrees ??= gitAdvisor(RAIZ, ["worktree", "list", "--porcelain", "-z"]).split("\0")
+        .filter((campo) => campo.startsWith("worktree ")).map((campo) => campo.slice("worktree ".length))
+        .sort((a, b) => b.length - a.length);
+      const raiz = worktrees.find((dir) => ruta.startsWith(dir + path.sep));
+      return raiz ? path.relative(raiz, ruta) : path.relative(RAIZ, ruta);
+    },
+    rutasEnIndice: (dir) => gitAdvisor(dir, ["diff", "--cached", "--no-renames", "--name-only", "-z"]).split("\0"),
+    rutasCambiadas: ({ cwd: dir, rutas, soloRastreados }, dirCommit) => {
+      if (gitAdvisor(dir, ["rev-parse", "--show-toplevel"]) !== gitAdvisor(dirCommit, ["rev-parse", "--show-toplevel"])) return [];
+      const untracked = soloRastreados ? "--untracked-files=no" : "--untracked-files=all";
+      return gitAdvisor(dir, ["status", "--porcelain=v1", "-z", "--no-renames", untracked, "--", ...rutas])
+        .split("\0").map((entrada) => entrada.slice(3));
+    },
+  };
+}
+
+function comprobarAdvisor(d) {
+  const home = os.homedir();
+  const contexto = contextoAdvisor(d.cwd || RAIZ, home);
+  if (protegeDesactivacion(d, contexto)) {
+    return { motivo: "D32: solo el propietario puede modificar advisor-off o su carpeta" };
+  }
+  try {
+    fs.lstatSync(path.join(home, ".config/n8njuridico/advisor-off"));
+    return { aviso: "D32: control del advisor en modo aviso por advisor-off." };
+  } catch (error) {
+    if (error.code !== "ENOENT") return { aviso: "D32: no se pudo comprobar advisor-off." };
+  }
+  let estado;
+  try {
+    estado = leerAdvisor(d);
+  } catch {
+    return { aviso: "D32: transcripción ausente o ilegible. Se permite continuar." };
+  }
+  try {
+    if (d.session_id && ACCIONES_TRAS_TERCER_FALLO.has(d.tool_name)) {
+      const archivo = archivoFallos(d.session_id);
+      let historial = "";
+      try { historial = fs.readFileSync(archivo, "utf8"); } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+      const clave = tercerFallo(historial, estado.ultimaConsulta);
+      if (clave) return { motivo: `D32: tercer fallo de ${clave}; consulta al advisor` };
+    }
+    if (!estado.vigente && requiereAdvisor(d, contexto)) return { motivo: "D32: consulta antes al advisor" };
+    return {};
+  } catch {
+    return { aviso: "D32: no se pudo comprobar el estado de los fallos o del índice. Se permite continuar." };
+  }
+}
+
 function bash(d) {
+  const advisor = comprobarAdvisor({ ...d, tool_name: "Bash" });
+  if (advisor.motivo) return denegar(advisor.motivo);
   const r = evaluarBash(d.tool_input ?? {});
-  if (r) denegar(r.motivo);
+  if (r) return denegar(r.motivo);
+  if (advisor.aviso) contexto(advisor.aviso);
 }
 
 // D28: Agent, escritura y web. Antes de editar, pjm precheck se ejecuta solo y su aviso llega al contexto.
 function herramienta(d) {
+  if (d.tool_name === "Bash") return bash(d);
+  const advisor = comprobarAdvisor(d);
+  if (advisor.motivo) return denegar(advisor.motivo);
   const r = evaluarHerramienta(d);
   if (r?.decision === "deny") return denegar(r.motivo);
-  const avisos = r?.decision === "recordar" ? [r.motivo] : [];
+  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null].filter(Boolean);
   const ruta = d.tool_input?.file_path;
   if (ruta && /^(Write|Edit|MultiEdit)$/.test(d.tool_name)) {
     const pre = spawnSync("pjm", ["precheck", "-q", ruta], { cwd: RAIZ, encoding: "utf8", timeout: 5000, env: { ...process.env, NO_COLOR: "1" } });
@@ -123,7 +220,7 @@ function cierre(d) {
   if (respuesta) responder(respuesta);
 }
 
-const acciones = { inicio, bash, herramienta, edicion, cierre };
+const acciones = { inicio, bash, herramienta, fallo, edicion, cierre };
 const accion = acciones[process.argv[2]];
-if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|edicion|cierre"); process.exit(2); }
+if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|fallo|edicion|cierre"); process.exit(2); }
 await accion(await entrada());
