@@ -1,0 +1,3 @@
+#!/bin/sh
+# NUEVO-PORQUE: la misma verificación que la CI (B4, D16): historia completa con gitleaks y `pnpm verificar`.
+exec node herramientas/verificar.mjs todo

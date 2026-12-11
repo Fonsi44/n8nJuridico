@@ -1,6 +1,4 @@
 #!/bin/sh
 # NUEVO-PORQUE: lo que debe cumplirse siempre va en una comprobación, no en un texto (docs/README.md).
-# Rápido (<2 s): tests de herramientas y lint del segundo cerebro. Nunca saltarlo con --no-verify.
-set -e
-node --test herramientas/lib/*.test.mjs >/dev/null 2>&1 || { echo "pre-commit: fallan los tests de herramientas (node --test herramientas/lib/*.test.mjs)"; exit 1; }
-node herramientas/saber.mjs lint >/dev/null || { echo "pre-commit: falla el lint de docs (node herramientas/saber.mjs lint)"; exit 1; }
+# Tests de herramientas, lint de docs, gitleaks sobre lo preparado y tope de 1 MiB. Nunca --no-verify.
+exec node herramientas/verificar.mjs commit

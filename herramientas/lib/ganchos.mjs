@@ -1,0 +1,17 @@
+// NUEVO-PORQUE: reglas puras de los ganchos de git (B3, B4); la CLI está en ../verificar.mjs.
+
+const TIPOS = "feat|fix|docs|chore|test|refactor|perf|build|ci|style|revert";
+const ASUNTO = new RegExp(`^(T\\d{2}-[A-Z0-9-]+|(${TIPOS})(\\([a-z0-9-]+\\))?): \\S`);
+
+/** null si el asunto cumple «<TARJETA|tipo>: resumen»; si no, el motivo. Ignora los comentarios de git. */
+export function problemaMensaje(mensaje) {
+  const asunto = mensaje.split("\n").find((l) => !l.startsWith("#")) ?? "";
+  if (ASUNTO.test(asunto)) return null;
+  return `el asunto «${asunto}» no sigue «<TARJETA|tipo>: resumen» (tarjeta T01-ESQUELETO; tipos ${TIPOS.replaceAll("|", ", ")}; ámbito opcional en minúsculas)`;
+}
+
+/** Rutas de los archivos que superan `maximo` bytes. */
+export function archivosGrandes(archivos, maximo) {
+  return archivos.filter((a) => a.bytes > maximo)
+    .map((a) => `${a.ruta} (${(a.bytes / 1024 / 1024).toFixed(1)} MiB)`);
+}
