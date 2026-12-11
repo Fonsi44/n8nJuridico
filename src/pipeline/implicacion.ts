@@ -36,7 +36,13 @@ function parseImplicacion(raw: string): z.infer<typeof ImplicacionSchema> | null
   }
 }
 
-export async function comprobarImplicacion(llm: LlmProvider, pregunta: string, frases: readonly string[]): Promise<Set<number>> {
+export type ResultadoImplicacion =
+  | { kind: 'veredicto'; rechazadas: ReadonlySet<number> }
+  | { kind: 'salida_invalida' };
+
+export async function comprobarImplicacion(
+  llm: LlmProvider, pregunta: string, frases: readonly string[],
+): Promise<ResultadoImplicacion> {
   const entradas = frases.map((texto, indice) => ({ indice, texto, citas: vincularCitas(texto).grupos }));
   const salida = parseImplicacion(await llm.complete({
     system: IMPLICACION_SYSTEM,
@@ -45,8 +51,13 @@ export async function comprobarImplicacion(llm: LlmProvider, pregunta: string, f
     maxTokens: 2000,
     jsonSchema: IMPLICACION_JSON_SCHEMA,
   }));
-  if (salida === null || salida.frases.length !== entradas.length) return new Set();
+  if (salida === null || salida.frases.length !== entradas.length) return { kind: 'salida_invalida' };
   const decisiones = new Map(salida.frases.map(({ indice, deduce }) => [indice, deduce]));
-  if (!entradas.every(({ indice }) => decisiones.has(indice))) return new Set();
-  return new Set(entradas.filter(({ indice }) => decisiones.get(indice)).map(({ indice }) => indice));
+  const rechazadas = new Set<number>();
+  for (const { indice } of entradas) {
+    const deduce = decisiones.get(indice);
+    if (deduce === undefined) return { kind: 'salida_invalida' };
+    if (!deduce) rechazadas.add(indice);
+  }
+  return { kind: 'veredicto', rechazadas };
 }

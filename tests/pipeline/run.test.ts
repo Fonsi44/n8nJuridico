@@ -12,6 +12,7 @@ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../..
 import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
 import { createRunQuestion, relajaciones, runQuestion, type ProgressEvent, type RunDeps, type Turno } from '../../src/pipeline/run';
+import { hoyEnMadrid } from '../../src/server/deps';
 import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
 import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
 
@@ -165,22 +166,72 @@ test('P1-5 una fecha de la reformulación no cambia la fecha real de consulta', 
   expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'answer', evidence: [{ refDate: today }] });
 });
 
+const consultaA01 = {
+  ...q, question: '¿Cuál es el mínimo del alquiler de vivienda el 1 de enero de 2014 según el artículo 9 de la LAU?',
+};
+const fechaA01 = parseIsoDate('2014-01-01');
+
+test('A01 P1-2 con reloj real se abstiene si el plan devuelve hoy para una pregunta de 2014', async () => {
+  const { deps, emit, complete, connector } = setup();
+  const hoy = hoyEnMadrid();
+  expect(hoy).not.toBe(fechaA01);
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: consultaA01.question, refDate: hoy }));
+
+  expect(await runQuestion(consultaA01, { ...deps, today: hoyEnMadrid }, emit)).toMatchObject({
+    kind: 'abstention', reason: 'fecha_por_precisar', message: expect.stringMatching(/precis.*fecha/i), tried: [],
+  });
+  expect(connector.search).not.toHaveBeenCalled();
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('A01 P1-2 con reloj real recupera la versión histórica si el plan concuerda', async () => {
+  const { deps, emit, complete } = setup();
+  const texto = '«por las partes. Si ésta fuera inferior a tres años» [E1]';
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: consultaA01.question, refDate: fechaA01 }))
+    .mockResolvedValueOnce(texto);
+  expect(await runQuestion(consultaA01, { ...deps, today: hoyEnMadrid }, emit)).toMatchObject({
+    kind: 'answer', text: texto, evidence: [{ refDate: fechaA01 }],
+  });
+});
+
+test('con reloj real una pregunta sin fecha conserva hoy aunque el plan proponga 2014', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: fechaA01 }));
+  expect(await runQuestion(q, { ...deps, today: hoyEnMadrid }, emit)).toMatchObject({
+    kind: 'answer', evidence: [{ refDate: hoyEnMadrid() }],
+  });
+});
+
 test.each([
   ['¿Qué decía el art. 9 el 1 de enero de 2021?', [], '2021-01-01', '2021-01-01'],
   ['¿Qué decía el art. 9 el 01/01/2021?', [], '2021-01-01', '2021-01-01'],
   ['¿Qué decía el art. 9 el 1 de setiembre de 2021?', [], '2021-09-01', '2021-09-01'],
   ['¿Qué decía el art. 9 en 2021?', [], '2021-01-01', '2021-01-01'],
-  ['¿Qué decía el art. 9 el 2 de enero de 2021?', [], '2021-01-01', today],
-  ['¿Qué dice el art. 9 el 2027-01-01?', [], '2027-01-01', today],
+  ['¿Qué decía el art. 9 en marzo de 2021?', [], '2021-03-19', '2021-03-19'],
+  ['¿Qué dice el art. 9 el 2027-01-01?', [], '2027-01-01', '2027-01-01'],
   ['¿Y el art. 9?', [{ role: 'user', content: 'En 2021, ¿qué decía la ley?' }], '2021-01-01', '2021-01-01'],
   ['¿Y el art. 9?', [{ role: 'assistant', content: 'La fecha es 2021-01-01.' }], '2021-01-01', today],
-  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], '2021-01-01', today],
+  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], '2022-01-01', '2022-01-01'],
+  ['¿Qué dice la Ley 39/2015?', [], '2015-01-01', today],
+  ['¿Qué dice el Real Decreto 1/2010?', [], '2010-01-01', today],
+  ['¿Qué dice el Reglamento (UE) 2016/679?', [], '2016-01-01', today],
 ] satisfies [string, Turno[], string, string][])('P1-5 fecha comprobada para %s con historial %j', async (question, history, refDate, expected) => {
   const { deps, emit, complete } = setup();
   complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate }));
   expect(await runQuestion({ question, history }, deps, emit)).toMatchObject({
     kind: 'answer', evidence: [{ refDate: expected }],
   });
+});
+
+test.each([
+  ['¿Qué decía el art. 9 el 2 de enero de 2021?', [], '2021-01-01'],
+  ['¿Qué decía el art. 9 en marzo de 2021?', [], '2021-04-01'],
+  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], '2021-01-01'],
+  ['¿Y el art. 9?', [{ role: 'user', content: '¿Y en 2021?' }], today],
+] satisfies [string, Turno[], string][])('pide precisar la fecha de %s con historial %j si el plan no concuerda', async (question, history, refDate) => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate }));
+  expect(await runQuestion({ question, history }, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'fecha_por_precisar' });
 });
 
 property.prop([fc.integer({ min: 1995, max: 2025 })])(

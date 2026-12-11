@@ -23,7 +23,7 @@ export interface Intento {
   terms: string;
 }
 
-export type MotivoAbstencion = 'sin_evidencia' | 'auditoria' | 'fuente_no_disponible' | 'llm_no_disponible' | 'presupuesto';
+export type MotivoAbstencion = 'sin_evidencia' | 'auditoria' | 'fuente_no_disponible' | 'llm_no_disponible' | 'presupuesto' | 'fecha_por_precisar';
 
 /** Respuesta final: auditada (cada evidencia lleva su refDate), o abstención explicada. */
 export type FinalAnswer =

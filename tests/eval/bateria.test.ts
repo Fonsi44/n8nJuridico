@@ -7,6 +7,7 @@ import { CaseSchema, type EvalCase } from '../../eval/schema';
 import { resolveVigencia } from '../../src/core/vigencia';
 import type { Evidence } from '../../src/domain/types';
 import type { FinalAnswer } from '../../src/pipeline/contrato';
+import { validarFechaDelPlan } from '../../src/pipeline/plan';
 import { dirFixtures } from './datos';
 
 const versiones = ['v1.0', 'v1.1'];
@@ -21,6 +22,17 @@ async function leerLineas(version: string): Promise<string[]> {
 async function leerCasos(version: string): Promise<EvalCase[]> {
   return (await leerLineas(version)).map((linea) => CaseSchema.parse(JSON.parse(linea)));
 }
+
+test('el filtro temporal acepta los 100 casos ordinarios y los 5 canarios sellados de v1.1', async () => {
+  const casos = await leerCasos('v1.1');
+  const aceptados = casos.filter((caso) => {
+    const anteriores = (caso.historial ?? []).filter(({ role }) => role === 'user').map(({ content }) => content).reverse();
+    return validarFechaDelPlan(caso.fecha_referencia, caso.fecha_referencia, [caso.pregunta, ...anteriores]) === caso.fecha_referencia;
+  });
+  expect(casos.filter((caso) => !aceptados.includes(caso)).map(({ id }) => id)).toEqual([]);
+  expect(aceptados.filter(({ canario }) => !canario)).toHaveLength(100);
+  expect(aceptados.filter(({ canario }) => canario)).toHaveLength(5);
+});
 
 test.each(versiones)('la batería %s contiene el reparto prerregistrado y cinco canarios adicionales', async (version) => {
   const casos = await leerCasos(version);

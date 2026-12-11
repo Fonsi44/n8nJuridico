@@ -37,6 +37,7 @@ const MESSAGES: Record<MotivoAbstencion, string> = {
   fuente_no_disponible: 'No he podido consultar el BOE.',
   llm_no_disponible: 'El modelo no responde.',
   presupuesto: 'Presupuesto de evaluación agotado.',
+  fecha_por_precisar: '¿Puedes precisar la fecha de referencia? La fecha del plan no coincide con la que indicaste.',
 };
 
 const NORMS_PER_SEARCH = 3;
@@ -54,7 +55,7 @@ function reachedLimit(state: SearchState, maxEvidence: number): boolean {
   return state.candidates.size >= MAX_NORMS || (state.evidence.length > 0 && state.evidence.length >= maxEvidence);
 }
 
-async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate): Promise<SearchPlan> {
+async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate): Promise<SearchPlan | null> {
   const history = q.history.slice(-6);
   const messages: ChatMsg[] = history.map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
   messages.push({ role: 'user', content: `Hoy es ${today}.\n${q.question}` });
@@ -63,7 +64,8 @@ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvi
   const plan = parsePlan(await llm.complete(request), today)
     ?? parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
   const previous = history.filter(turn => turn.role === 'user').map(turn => turn.content).reverse();
-  return { ...plan, refDate: validarFechaDelPlan(plan.refDate, today, [q.question, ...previous]) };
+  const refDate = validarFechaDelPlan(plan.refDate, today, [q.question, ...previous]);
+  return refDate === null ? null : { ...plan, refDate };
 }
 
 type Consulta = { tituloWords: string[]; textoPhrases: string[] };
@@ -173,6 +175,12 @@ function abstain(state: SearchState, reason: MotivoAbstencion, message = MESSAGE
   };
 }
 
+function abstainWithoutEvidence(state: SearchState, available: boolean): FinalAnswer {
+  if (!available || state.readFailed) return abstain(state, 'fuente_no_disponible');
+  if (state.undatedRepeal) return abstain(state, 'sin_evidencia', 'El BOE señala una norma derogada sin fecha de derogación.');
+  return abstain(state, 'sin_evidencia');
+}
+
 async function auditarRespuesta(
   draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
 ): Promise<AuditResult> {
@@ -181,8 +189,10 @@ async function auditarRespuesta(
   if (audit.abstain || deps.implicacion !== true) return audit;
 
   const aprobadas = audit.sentences.filter(frase => frase.kind === 'ok');
-  const indices = await comprobarImplicacion(deps.llm, pregunta, aprobadas.map(({ text }) => text));
-  const conservadas = new Set(aprobadas.filter((_, indice) => indices.has(indice)));
+  const resultado = await comprobarImplicacion(deps.llm, pregunta, aprobadas.map(({ text }) => text));
+  const conservadas = new Set(resultado.kind === 'veredicto'
+    ? aprobadas.filter((_, indice) => !resultado.rechazadas.has(indice))
+    : []);
   const sentences = audit.sentences.filter(frase => frase.kind === 'removed' || conservadas.has(frase));
   const failedRatio = (audit.sentences.length - conservadas.size) / audit.sentences.length;
   const debeAbstenerse = conservadas.size === 0 || failedRatio > deps.failedRatioThreshold;
@@ -224,13 +234,10 @@ export async function runQuestion(
   try {
     emit({ type: 'planning' });
     const plan = await makePlan(q, deps.llm, deps.today());
+    if (plan === null) return abstain(state, 'fecha_por_precisar');
     const available = await findEvidence(plan, q.question, deps, state, emit);
     let { evidence } = state;
-    if (evidence.length === 0) {
-      if (!available || state.readFailed) return abstain(state, 'fuente_no_disponible');
-      if (state.undatedRepeal) return abstain(state, 'sin_evidencia', 'El BOE señala una norma derogada sin fecha de derogación.');
-      return abstain(state, 'sin_evidencia');
-    }
+    if (evidence.length === 0) return abstainWithoutEvidence(state, available);
 
     if (deps.verificador) {
       const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
