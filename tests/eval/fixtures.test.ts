@@ -1,5 +1,5 @@
 // NUEVO-PORQUE: comprueba los resultados y fallos observables del conector BOE local.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { createFixtureConnector } from '../../eval/fixtures';
@@ -33,7 +33,9 @@ test('normaliza la consulta y devuelve la norma cuyo texto contiene todas las fr
 });
 
 test('propaga el JSON inválido y el error de lectura de un XML que desaparece del catálogo', async () => {
-  const dir = await mkdtemp(join('tmp_codex', 'salidas', 'fixture-'));
+  const temporales = join('tmp_codex', 'salidas');
+  await mkdir(temporales, { recursive: true });
+  const dir = await mkdtemp(join(temporales, 'fixture-'));
   const metadatos = join(dir, 'lau-metadatos.json');
   const indice = join(dir, 'lau-indice.xml');
   try {

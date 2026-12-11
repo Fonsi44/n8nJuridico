@@ -3,7 +3,7 @@ import { test, fc } from '@fast-check/vitest';
 import { expect } from 'vitest';
 import { answerFromDraft, judge, summarize, validateCase, type Verdict } from '../../eval/judge';
 import { CaseSchema } from '../../eval/schema';
-import { casoMuestra, evidencia } from './datos';
+import { casoMuestra, evidencia, evidenciaLey30 } from './datos';
 
 function respuestaOro() {
   const c = casoMuestra(0);
@@ -43,8 +43,8 @@ test('valida el caso únicamente si aprueba el oro y suspende la corrupta', () =
   const gold = respuestaOro();
   const corrupt = answerFromDraft(c.respuesta_corrupta, [evidencia('E1')], 0.3);
   expect(validateCase(c, gold, corrupt)).toEqual({ valid: true });
-  expect(validateCase(c, corrupt, gold)).toMatchObject({ valid: false, motivo: expect.any(String) });
-  expect(validateCase(c, gold, gold)).toMatchObject({ valid: false, motivo: expect.any(String) });
+  expect(validateCase(c, corrupt, gold)).toEqual({ valid: false, motivo: 'La respuesta de oro no aprueba' });
+  expect(validateCase(c, gold, gold)).toEqual({ valid: false, motivo: 'La respuesta corrupta aprueba' });
 });
 
 test('cuenta una cita correcta, una no literal y una literal de una versión antigua', () => {
@@ -150,4 +150,88 @@ test('una línea de afirmación sin respaldo invalida una respuesta con otras ci
   expect(judge(casoMuestra(0), { ...answer, text: answer.text + '\nAfirmación sin respaldo.' })).toMatchObject({
     citasEmitidas: 1, citasCorrectas: 1, aprobado: false,
   });
+});
+
+test('el borrador conserva únicamente la evidencia citada por las frases auditadas', () => {
+  const c = casoMuestra(0);
+  const lau = evidencia('E1');
+  const descartada = evidencia('E2', '2013-06-06');
+  const borrador = c.borrador_oro + '\n«El arrendador puede imponer un sorteo anual obligatorio.» [E2]';
+  const respuesta = answerFromDraft(borrador, [lau, descartada], 0.5);
+
+  expect(respuesta).toMatchObject({
+    kind: 'answer',
+    text: c.borrador_oro,
+    evidence: [lau],
+    notices: [
+      'La consolidación del BOE refleja modificaciones y derogaciones expresas y puede tardar de 1 a 3 días.'
+        + ` Última actualización consolidada: ${lau.norma.id}: ${lau.norma.fechaActualizacion}.`,
+      'El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.',
+      'La herramienta no sustituye el asesoramiento profesional.',
+    ],
+  });
+});
+
+test.each([
+  ['sin fuentes', [], 'sin_evidencia'],
+  ['con la LAU pero sin un fragmento que respalde la tesis', [evidencia('E1')], 'auditoria'],
+])('explica una abstención %s', (_situacion, fuentes, reason) => {
+  const borrador = '«El arrendador puede imponer un sorteo anual obligatorio.» [E1]';
+  expect(answerFromDraft(borrador, fuentes, 0.3)).toEqual({
+    kind: 'abstention',
+    reason,
+    message: 'No hay evidencia suficiente para responder.',
+    tried: [],
+    candidates: [],
+    notices: [
+      'La consolidación del BOE refleja modificaciones y derogaciones expresas y puede tardar de 1 a 3 días.',
+      'El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.',
+      'La herramienta no sustituye el asesoramiento profesional.',
+    ],
+  });
+});
+
+test('la tasa pondera por citas emitidas y excluye canarios y casos sin veredicto', () => {
+  const c = casoMuestra(0);
+  const oro = judge(c, respuestaOro());
+  const sinRespuesta = casoMuestra(1);
+  const abstencionErrada = judge(sinRespuesta, respuestaOro());
+  const otro = { ...c, id: 'segundo-articulo' };
+  const variasCitas = { ...oro, caseId: otro.id, citasEmitidas: 3, citasCorrectas: 1, aprobado: false };
+  const canario = { ...c, id: 'canario-derogacion', canario: true };
+  const falla = { ...oro, caseId: canario.id, citasEmitidas: 20, p0: ['vigencia_falsa'], aprobado: false };
+
+  expect(summarize(
+    [falla, variasCitas, abstencionErrada, oro],
+    [c, otro, sinRespuesta, canario, { ...c, id: 'sin-veredicto' }],
+  )).toEqual({
+    total: 3, aprobados: 1, p0: 1, abstencionesCorrectas: 0, tasaCitasCorrectas: 3 / 5,
+    vigenciaFalsa: 0, canarioAprobado: false, v1Aprobada: false, codigoSalida: 1,
+  });
+});
+
+test('un canario aprobado invalida incluso un banco ordinario que alcanza los umbrales', () => {
+  const { casos, veredictos } = banco(100, 95, 0);
+  expect(summarize(veredictos, casos)).toMatchObject({ codigoSalida: 0, v1Aprobada: true });
+  const c = { ...casoMuestra(0), canario: true };
+  expect(summarize([...veredictos, judge(c, respuestaOro())], [...casos, c])).toMatchObject({
+    total: 100, tasaCitasCorrectas: 0.95, codigoSalida: 2, canarioAprobado: true, v1Aprobada: false,
+  });
+});
+
+test('los avisos consolidan por norma y distinguen la fecha de cada fuente citada', () => {
+  const a = evidencia('E1');
+  const b = evidenciaLey30('E2');
+  const c = { ...a, ref: 'E3' } as const;
+  const texto = [
+    casoMuestra(0).borrador_oro,
+    '«La presente Ley establece y regula las bases del régimen jurídico» [E2]',
+    '«El plazo comenzará a contarse desde la fecha del contrato» [E3]',
+  ].join('\n');
+  const respuesta = answerFromDraft(texto, [a, b, c], 0.3);
+  expect(respuesta).toMatchObject({ kind: 'answer', evidence: [a, b, c] });
+  expect(respuesta.notices[0]).toContain(
+    `Última actualización consolidada: ${a.norma.id}: ${a.norma.fechaActualizacion}, `
+      + `${b.norma.id}: ${b.norma.fechaActualizacion}.`,
+  );
 });

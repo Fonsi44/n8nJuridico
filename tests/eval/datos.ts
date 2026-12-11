@@ -24,3 +24,11 @@ export function casoMuestra(indice: number) {
   if (!caso) throw new Error(`No hay caso de muestra ${indice}`);
   return caso;
 }
+
+export function evidenciaLey30(ref: Evidence['ref']): Evidence {
+  const norma = parseMetadata(JSON.parse(readFileSync(`${dirFixtures}/ley30-metadatos.json`, 'utf8')));
+  const block = parseBlock(norma.id, readFileSync(`${dirFixtures}/ley30-a1.xml`, 'utf8'));
+  const [version] = block.versions;
+  if (!version) throw new Error('Fixture sin redacción de la Ley 30/1992');
+  return { ref, norma, block, version, refDate: parseIsoDate('2019-04-01') };
+}
