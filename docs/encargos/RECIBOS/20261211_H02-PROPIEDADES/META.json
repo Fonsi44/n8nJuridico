@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H02-PROPIEDADES",
+  "rama": "codex/propiedades",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-propiedades",
+  "base_oid": "9c2287bc2a27e7ee67959a5dfc9031af06839b9d",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 304,
+  "lineas_diff": 271,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "040be0d82ba098de54148a2ef76511df5deacc4a9559c1048a680f5e99127475",
+  "fin_utc": "2026-12-11T10:01:44.441Z"
+}

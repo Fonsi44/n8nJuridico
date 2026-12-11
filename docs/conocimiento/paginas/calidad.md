@@ -30,3 +30,6 @@ actualizado: 2026-12-11
   comprobar el plan.
 - **Comparar texto jurídico por subcadena engaña**: «30 días» está dentro de «130 días». Las cifras del auditor
   (T04) se buscan como palabra completa, con los bordes `(?<![\p{L}\p{N}])` y `(?![\p{L}\p{N}])`.
+- **fast-check encuentra lo que nadie escribe a mano** (H02): `normalizeText` no era idempotente con `<<>>` y la
+  vigencia dependía del orden de las versiones con fechas idénticas. Una propiedad que falla se deja en `test.skip.prop`
+  con su contraejemplo hasta que se decide.
