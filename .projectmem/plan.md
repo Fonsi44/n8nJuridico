@@ -25,6 +25,10 @@ Mejoras antes de la Tarea 2 (aprobadas el 2026-12-11):
 ## Next
 _Queued, but not started._
 
+- [ ] Chat de pruebas como artefacto de claude.ai (solo hasta tener el producto): comprobar el CORS de la API del BOE
+  desde el navegador y las capacidades del artefacto (describe_capabilities); el núcleo puro (vigencia, citas y
+  auditoría) se empaqueta en la página; el LLM, con la cuenta de cada probador; el propietario comparte el enlace.
+
 - [ ] Al retomar el plan: adaptar spec y plan a D9/D12 (solo Haiku; sin LM Studio ni qwen; advisor apagado por defecto):
   Global Constraints, .env.example (T1 ya integrada), T7 (proveedores), T12 (evaluación) y spec §5.4/§10.
 
