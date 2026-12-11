@@ -7,7 +7,7 @@ Adaptado del «segundo cerebro» de corpushonduras, en versión ligera (decisió
 
 | Qué | Dónde | Cómo |
 |---|---|---|
-| Decisión del propietario o técnica | [DECISIONES.md](DECISIONES.md) | Una fila: Id, Fecha, Quién, Regla. Con cita literal si es del propietario. Una decisión que sustituye a otra lo dice («sustituye a D3»). |
+| Decisión del propietario o técnica | [DECISIONES.md](DECISIONES.md) | Una fila: Id, Fecha, Quién, Regla. Con cita literal si es del propietario. Si cambia, se reescribe su fila; el porqué va en el commit. |
 | Término del dominio | [GLOSARIO.md](GLOSARIO.md) | Una línea por término. |
 | Algo aprendido y comprobado (API, fuente, herramienta) | `conocimiento/paginas/<slug>.md` | Frontmatter `titulo`, `fuentes`, `actualizado`. Máximo 60 líneas. Enlaces `[[slug]]`. |
 | Error ya visto y su arreglo | `conocimiento/paginas/errores/<slug>.md` | Frontmatter `titulo`, `patron`, `causa`, `arreglo`, `actualizado`. |
@@ -23,7 +23,9 @@ fuentes locales y enlaces. Para buscar: `rg -i "<tema>" docs/`.
 ## Reglas
 
 - Topes que comprueba `saber.mjs lint`, con aviso desde el 80 %: CLAUDE.md ≤ 40 líneas sin contar el
-  bloque de projectmem; DECISIONES.md ≤ 30 filas (las cerradas pasan a `DECISIONES-HISTORICO.md`).
+  bloque de projectmem; DECISIONES.md ≤ 30 filas (al acercarse, se fusionan las que se solapan).
+- Los documentos dicen solo lo vigente: nada de tachados (`~~`) ni `sustituye a` (D25; lo comprueba el lint).
+  Lo anterior está en git.
 
 - Antes de investigar algo, busca si ya está: `rg -i "<tema>" docs/`.
 - Lo verificado lleva su fuente (ruta del repo, URL oficial o ruta absoluta de otro proyecto local;

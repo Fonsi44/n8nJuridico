@@ -23,15 +23,18 @@ Replace this placeholder with a concise description of what this project does, w
 - D22: CLI antes que MCP (menos tokens): Codex sin MCP, con pjm y la CLI de context-mode; Claude usa projectmem por pjm. Sustituye a D17.
 - D23: carga progresiva: herramientas con --help y skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); usar siempre las skills aplicables, también en Codex y en los subagentes.
 - D24: Codex usa siempre gpt-6.2-sol; el esfuerzo sale de la línea «Complejidad: baja|media|alta|muy alta» del ENCARGO (low/medium/high/xhigh), que comprobar exige. El companion no admite max/ultra. [herramientas/codex.mjs]
+- D25: los documentos y el código dicen solo lo vigente; se reescribe en su sitio, sin tachados ni «sustituye a»; el porqué va en el commit. saber lint lo comprueba en docs/ (salvo los recibos) y en CLAUDE.md. Fuera DECISIONES-HISTORICO.md. [docs/]
 
 ## Notes
 - docs: diseño aprobado del chat jurídico v1
 - gotcha: el companion de Codex (task --write) no permite desactivar los MCP de ~/.codex/config.toml (computer-use, chrome, higgsfield…); corpushonduras solo los anula por codex exec con -c. Pendiente si molesta. [herramientas/codex.mjs]
 - gotcha: Codex project .codex/config.toml: un [mcp_servers.X] enabled=false para un servidor que viene de un plugin (p. ej. cua_repl) rompe la carga con «invalid transport»; hay que desactivar el plugin con [plugins."..."] enabled=false. [.codex/config.toml]
+- T01-ESQUELETO integrada (cce19aa) y CI en verde con pnpm verificar (462fdd0). Desviaciones: sdk 1.19.0 y @types/node 26.6.11 por la antigüedad mínima de pnpm 12; TS 6.0.3 por typescript-eslint. Ver docs/conocimiento/paginas/dependencias-js.md. [package.json]
 
 ## Key files
 - `herramientas/codex.mjs`
 - `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`
+- `CLAUDE.md`
 - `herramientas/lib/saber.mjs`
 - `PROMPT_inicio.md`
 - `Next.js`
@@ -46,7 +49,6 @@ Replace this placeholder with a concise description of what this project does, w
 - `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`
-- `CLAUDE.md`
 - `herramientas/verificar.mjs`
 - `herramientas/`
 - `docs/superpowers/`

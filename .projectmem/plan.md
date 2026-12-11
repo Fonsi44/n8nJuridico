@@ -17,10 +17,10 @@ Mejoras antes de la Tarea 2 (aprobadas el 2026-12-11):
 - [ ] D21: ganchos de context-mode (salud y versión al empezar, autoUpdate), puerta de docs en Stop, índice automático, docs acopladas en el commit
 - [ ] D22: Codex sin MCP (pjm y CLI de context-mode); Claude usa projectmem por `pjm`
 - [ ] D23: `--help` en las herramientas; skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); regla de skills en Codex y en los subagentes
-- [ ] Docs en estado actual: sin historial de sustituciones (pendiente de que el propietario elija)
+- [x] D25: docs en estado actual, comprobado por el lint
 - [ ] Estructura del repo documentada y comprobada (lista cerrada de carpetas de primer nivel)
 - [ ] Línea de estado como en corpushonduras: modelo, rama, sin push, contexto/umbral, ccusage y caché de prompt
-- [ ] Decidir si se borra la rama local respaldo-antes-noreply (tiene el Gmail)
+- [x] Rama respaldo-antes-noreply borrada
 
 ## Next
 _Queued, but not started._

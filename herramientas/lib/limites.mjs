@@ -34,3 +34,9 @@ export function problemasRecibo(archivos, revision) {
   }
   return problemas;
 }
+
+/** D25: marcas de historial (tachados, «sustituye a/por») fuera del código en línea; los docs dicen solo lo vigente. */
+export function marcasDeHistorial(texto) {
+  const sinCodigo = texto.replace(/`[^`\n]*`/g, "");
+  return [...sinCodigo.matchAll(/~~[^~\n]+~~|\bsustitu(?:ye|ida|ido)\s+(?:a|por)\b/gi)].map((m) => m[0]);
+}

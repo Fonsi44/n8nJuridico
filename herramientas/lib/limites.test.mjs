@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo } from "./limites.mjs";
+import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo, marcasDeHistorial } from "./limites.mjs";
 
 const PUENTE = "<!-- >>> projectmem bridge >>> -->\na\nb\nc\n<!-- <<< projectmem bridge <<< -->";
 
@@ -42,4 +42,11 @@ test("REVISION.md debe decir a dónde pasó lo aprendido", () => {
   assert.deepEqual(problemasRecibo(archivos, "Aprendido: D19\n"), []);
   assert.deepEqual(problemasRecibo(archivos, "Aprendido: nada nuevo\n"), []);
   assert.deepEqual(problemasRecibo(archivos, "Aprendido: cosas varias\n").map((x) => x.codigo), ["RECIBO_APRENDIDO"]);
+});
+
+test("D25: los documentos describen el estado actual, sin tachados ni sustituciones", () => {
+  assert.deepEqual(marcasDeHistorial("| D3 | regla vigente |\nCLI antes que MCP"), []);
+  assert.deepEqual(marcasDeHistorial("| ~~D17~~ | vieja |"), ["~~D17~~"]);
+  assert.deepEqual(marcasDeHistorial("Sustituye a D17.\nsustituida por D22"), ["Sustituye a", "sustituida por"]);
+  assert.deepEqual(marcasDeHistorial("`~~` en código no cuenta"), []);
 });

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsearFrontmatter, lintPagina, generarIndice, enlacesDe } from "./lib/saber.mjs";
-import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo } from "./lib/limites.mjs";
+import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo, marcasDeHistorial } from "./lib/limites.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGINAS = path.join(RAIZ, "docs/conocimiento/paginas");
@@ -22,6 +22,18 @@ function limites(fallos) {
     const r = evaluarLimite(nombre, valor, maximo);
     if (r.nivel === "error") fallos.push(`${r.mensaje} (LIMITE)`);
     if (r.nivel === "aviso") console.log(`aviso: ${r.mensaje}`);
+  }
+}
+
+// D25: docs/ y CLAUDE.md dicen solo lo vigente; el porqué de un cambio va en el commit. Los recibos quedan fuera.
+function historial(fallos) {
+  const md = (dir) => fs.readdirSync(path.join(RAIZ, dir), { withFileTypes: true }).flatMap((e) => {
+    const r = path.join(dir, e.name);
+    if (e.isDirectory()) return r === "docs/encargos/RECIBOS" ? [] : md(r);
+    return e.name.endsWith(".md") ? [r] : [];
+  });
+  for (const r of ["CLAUDE.md", ...md("docs")]) {
+    for (const m of marcasDeHistorial(leer(r))) fallos.push(`${r}: HISTORIAL «${m}» (reescribe en su sitio; el porqué va en el commit)`);
   }
 }
 
@@ -70,6 +82,7 @@ function lint() {
   }
   limites(fallos);
   recibos(fallos);
+  historial(fallos);
   const esperado = generarIndice(paginas);
   if (!fs.existsSync(INDICE) || fs.readFileSync(INDICE, "utf8") !== esperado) {
     fallos.push("docs/conocimiento/indice.md: INDICE_DESACTUALIZADO (node herramientas/saber.mjs indice)");
