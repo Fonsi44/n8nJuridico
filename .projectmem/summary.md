@@ -13,8 +13,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
-- ...11 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- D24: Codex usa siempre gpt-6.2-sol; el esfuerzo sale de la línea «Complejidad: baja|media|alta|muy alta» del ENCARGO (low/medium/high/xhigh), que comprobar exige. El companion no admite max/ultra. [herramientas/codex.mjs]
+- ...12 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - D25: los documentos y el código dicen solo lo vigente; se reescribe en su sitio, sin tachados ni «sustituye a»; el porqué va en el commit. saber lint lo comprueba en docs/ (salvo los recibos) y en CLAUDE.md. Fuera DECISIONES-HISTORICO.md. [docs/]
 - D22: CLI antes que MCP. Codex sin MCP; Claude usa projectmem por pjm (el gancho de inicio inyecta pjm brief). context-mode no tiene CLI de trabajo: Claude lo usa como plugin; Codex manda salidas grandes a archivo.
 - D26: el primer nivel del repo es una lista cerrada en «## Estructura del repositorio» de docs/README.md; saber lint rechaza lo demás. PROMPT_inicio.md movido a docs/. [docs/README.md]
@@ -29,18 +28,19 @@ Replace this placeholder with a concise description of what this project does, w
 - D20 y D30 reescritas: cobertura ≥ 80 % (aprobados entre los casos con respuesta) añadida antes de medir la v1.2; afirmación final solo con una batería v1.2 nueva y sellada, medida una vez con 3 ejecuciones (propietario).
 - D33: auditoría cruzada; Codex audita lo que Claude decide e implementa en cada tanda, antes de cerrarla; corrige el autor y el auditor verifica el arreglo (propietario).
 - D3, D30 y D31 reescritas tras T16: reserva de gasto antes de cada llamada y tope solo ampliable con OK del propietario; juez v2 antes de sellar v1.2; comprobación de implicación con Haiku (cada frase se deduce de su cita).
+- D27 ampliada: el código de BD se prueba contra Postgres real en pnpm verificar y en la CI, sin dobles que solo suban la cobertura (propietario: «Postgres real siempre»). T26 lo implementa; T20 se integra después.
 
 ## Notes
-- Merge: fix(eval): el juez vuelve a auditar la respuesta y detecta normas extranjeras (T12-JUEZD)
-- New feature: feat(eval): pnpm eval con Haiku real y fixtures del BOE [eval/cli.ts]
-- Merge: fix(eval): cada caso se pregunta a su fecha; batería v1.1 con canarios imposibles (T12-V11)
-- Merge: T13-VERIFICADOR: tercera llamada opcional que comprueba si la evidencia responde
-- New feature: feat(eval): pnpm eval admite VERIFICADOR=on; revisión de T13 [eval/cli.ts]
-- Merge: feat(pipeline): cita literal obligatoria por línea y verificador calibrado (T14-MEJORAS)
-- Merge: feat(pipeline): el verificador prueba su veredicto con una cita literal (T15)
-- lesson: la evaluación con Haiku tiene ruido entre ejecuciones (20 de 100 veredictos cambian entre dos versiones casi iguales); comparar versiones con 3 ejecuciones (media y dispersión), nunca con una.
-- New feature: feat(pipeline): esfuerzo del redactor configurable (ESFUERZO_REDACTOR, medium por defecto) [eval/cli.ts]
-- New feature: feat(eval): el informe guarda lo que respondió el chat en cada caso [eval/run.ts]
+- gotcha: tras T16 el gancho D33 cuenta 121 commits pendientes porque T16 no es un recibo A<nn>. No relanzar una auditoría completa: cuando terminen T18-T21, generar A01 con codex.mjs auditar y acotar su encargo a verificar los arreglos de T16 y auditar desde 1eaaa4e (T16 es la línea de base); así...
+- lesson: al escribir la lista de archivos de un encargo, incluir los tests existentes que el cambio rompe (T20 añadió una migración y no podía tocar tests/cache/migrate.test.ts). Además, el sandbox de Codex no puede escribir la cola en ~/.cache (EPERM): el coordinador repite pnpm verificar.
+- result: con el juez anterior a v2, redactor high frente a medium (3+3 ejecuciones): peor tasa de citas 98,9 % frente a 92,7 %, P0 6,33 frente a 4,33; la regla prerregistrada mantiene medium. Repetir con el juez v2.
+- Merge: fix(pipeline): fecha, derogación sin fecha, caché, selección y recuperación (T19-PIPELINE)
+- Merge: fix(citas): extracción común de citas y auditor por marca, versión e identidad (T18-CITAS)
+- gotcha: mutmut es solo para Python; en este repo las mutaciones son de Stryker (src/ y eval/). Hueco: herramientas/*.mjs sin mutaciones; cubrir con el command runner de Stryker (node --test) tras T21.
+- gotcha: mutahunter (codeintegrity-ai) es Python, AGPL-3.0 y hace llamadas a un LLM; no compensa frente a Stryker. Propuesta: herramientas/mutantes.mjs que lea el informe JSON de Stryker y genere el encargo de supervivientes.
+- Merge: fix(frontera): límite del cuerpo, localhost, ganchos sobre lo preparado, cola de pnpm test y recibos (T21-FRONTERA)
+- Merge: fix(ganchos): el cierre no bloquea por D33 mientras haya encargos en curso (T22-GANCHO)
+- lesson: como Codex no puede ejecutar pnpm verificar (EPERM en la cola), los encargos deben pedir pnpm test:cobertura sin DATABASE_URL; los tests que dependen de Postgres se saltan en verificar y dejan sin cobertura el código de BD (T20: budget.ts al 61 %). Cubrirlo siempre con dobles además de...
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -58,11 +58,11 @@ Replace this placeholder with a concise description of what this project does, w
 - `herramientas/lib/ganchos.mjs`
 - `herramientas/lib/normas.mjs`
 - `docs/conocimiento/paginas/ganchos.md`
-- `tests/server/deps.test.ts`
 - `tests/pipeline/run.test.ts`
+- `tests/server/deps.test.ts`
 - `vitest.config.ts`
+- `codex.mjs`
 - `Next.js`
-- `src/llm/`
 
 ## Open questions
 - None logged yet.
