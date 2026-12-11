@@ -35,3 +35,5 @@ Comprobado con llamadas reales el 2026-12-11.
 - Hay redacciones con `fecha_vigencia=""` (LAU a10, `BOE-A-2026-20822`: un cambio que quedó sin efecto antes de
   entrar en vigor). El parser las descarta: sin fecha no se puede decidir su vigencia (T05).
 - Los metadatos llegan como un array de un elemento en `data`. El preámbulo no tiene título.
+- El BOE marca un artículo que deja de regir con «(Derogado)», «(Sin contenido)» **o «(Suprimido)»** (LSC art. 4 bis desde
+  el 2022-10-19, encontrado al construir la batería). El resolver reconoce los tres.

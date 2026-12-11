@@ -6,6 +6,7 @@ _Last updated: 2026-12-11_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
+- [DONE] #0005 resolveVigencia no reconoce «(Suprimido)» (LSC art. 4 bis desde 2022-10-19): lo da por vigente [src/core/vigencia.ts] (fixed)
 - [DONE] #0004 Primera prueba real: tras la búsqueda en el BOE, runQuestion acaba en abstención genérica llm_no_disponible [src/pipeline/run.ts] (fixed)
 - [DONE] #0003 gancho bash: una asignación de entorno delante (VAR=x pnpm exec vitest) salta las reglas de la cola y de salidas grandes [herramientas/lib/normas.mjs] (fixed)
 - [DONE] #0002 gancho bash: la regla LEFTHOOK bloquea el texto de un heredoc que la menciona; debe contar solo como prefijo de orden [herramientas/lib/ganchos.mjs] (fixed)
@@ -30,9 +31,6 @@ Replace this placeholder with a concise description of what this project does, w
 - D9/D12: solo Claude Haiku 5.5 por la API en desarrollo y producción; sin LM Studio ni qwen; Sonnet advisor apagado por defecto (solo con decisión expresa y tope propio).
 
 ## Notes
-- Merge: T06-CACHE: caché en Postgres para las fuentes, con migraciones idempotentes
-- New feature: feat(pipeline): contrato de tipos para paralelizar las Tareas 9 a 12 [src/pipeline/contrato.ts]
-- Merge: T08-PLAN: plan de búsqueda validado y prompts del pipeline
 - Merge: T07-LLM: proveedor Anthropic (Haiku 5.5) con tope de gasto
 - Merge: T10-API: endpoint SSE de chat y conversaciones persistidas
 - Merge: T11-UI: interfaz de chat con progreso, fuentes y abstención
@@ -40,28 +38,31 @@ Replace this placeholder with a concise description of what this project does, w
 - La clave de Anthropic del proyecto vive en el Llavero (servicio anthropic-api-key-n8njuridico) y se copia a .env.local (chmod 600, ignorado por git). Precios de Haiku anotados con 1 USD = 1 EUR a propósito: sobreestima el gasto y el tope de 5 € salta antes.
 - Merge: T09-ORQUESTADOR: runQuestion, el pipeline de 2 llamadas con abstención
 - Merge: test(eval): ramas y mutantes del juez que faltaban (T12-JUEZB)
+- New feature: feat(server): cableado del chat y primera respuesta real verificada [app/api/chat/route.ts]
+- New feature: feat(ganchos): tras compactar, el estado del trabajo se recupera del repo [herramientas/gancho.mjs]
+- Merge: test(eval): el juez al 97 % y el esquema al 100 % en Stryker (T12-JUEZC)
 
 ## Key files
 - `herramientas/codex.mjs`
 - `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`
 - `CLAUDE.md`
 - `PROMPT_inicio.md`
-- `docs/conocimiento/paginas/encargos-codex.md`
 - `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
+- `docs/conocimiento/paginas/encargos-codex.md`
 - `herramientas/lib/saber.mjs`
 - `package.json`
+- `src/core/vigencia.ts`
+- `herramientas/lib/ganchos.mjs`
 - `herramientas/lib/normas.mjs`
+- `docs/conocimiento/paginas/ganchos.md`
+- `src/pipeline/run.ts`
+- `src/server/deps.ts`
 - `Next.js`
 - `src/llm/`
-- `docs/, herramientas/`
 - `DECISIONES.md`
+- `docs/, herramientas/`
 - `/.codex/config.toml`
-- `herramientas/lib/codex.mjs`
-- `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `herramientas/lib/codex.test.mjs`
-- `.githooks/, .graphifyrc`
-- `.claude/settings.json`
-- `herramientas/verificar.mjs`
 
 ## Open questions
 - None logged yet.

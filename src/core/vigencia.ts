@@ -2,7 +2,7 @@
 import type { Block, BlockVersion, IsoDate, NormaMeta, Vigencia } from '../domain/types';
 import { normalizeText } from './normalize';
 
-const MARCADOR_DEROGACION = /^(Artículo|Disposición)[^()]{0,200}\((Derogad[oa]|Sin contenido)\)\s*$/;
+const MARCADOR_DEROGACION = /^(Artículo|Disposición)[^()]{0,200}\((Derogad[oa]|Suprimid[oa]|Sin contenido)\)\s*$/;
 
 /** La versión con la fechaVigencia mayor que no pasa de refDate; en empate, la de fechaPublicacion mayor. */
 export function versionEnFecha(versions: BlockVersion[], refDate: IsoDate): BlockVersion | undefined {

@@ -205,3 +205,14 @@ test('con la misma norma y las mismas fechas, decide el texto, en cualquier orde
     expect(resolveVigencia(lau, { ...bloque, versions }, parseIsoDate('2026-12-11'))).toEqual({ kind: 'vigente', version: b });
   }
 });
+
+// Encontrado al construir la batería (T12-BATERIA): el BOE también marca así un artículo que deja de regir.
+test('«(Suprimido)» y «(Suprimida)» cuentan como derogado', () => {
+  for (const texto of ['Artículo 4 bis. Página web corporativa. (Suprimido)', 'Disposición adicional cuarta. (Suprimida)']) {
+    const version = crearVersion(lau.id, '2022-10-19', texto);
+    expect(resolveVigencia(lau, { ...bloque, versions: [version] }, parseIsoDate('2024-03-01'))).toEqual({
+      kind: 'articulo_derogado',
+      desde: version.fechaVigencia,
+    });
+  }
+});
