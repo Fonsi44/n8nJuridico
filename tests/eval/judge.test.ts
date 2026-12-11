@@ -152,6 +152,15 @@ test('una línea de afirmación sin respaldo invalida una respuesta con otras ci
   });
 });
 
+test('una línea con marcador y sin cita literal activa afirmo_sin_fundamento al reauditar', () => {
+  const answer = respuestaOro();
+  if (answer.kind !== 'answer') throw new Error('El oro debe responder');
+  const text = `${answer.text}\nEl plazo previsto es de cinco años [E1]`;
+  expect(judge(casoMuestra(0), { ...answer, text })).toMatchObject({
+    aprobado: false, p0: ['afirmo_sin_fundamento'], citasEmitidas: 2, citasCorrectas: 1,
+  });
+});
+
 test('el borrador conserva únicamente la evidencia citada por las frases auditadas', () => {
   const c = casoMuestra(0);
   const lau = evidencia('E1');

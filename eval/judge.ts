@@ -120,6 +120,7 @@ const P0_POR_RETIRO: Record<Extract<SentenceVerdict, { kind: 'removed' }>['reaso
   cita_corta: 'cita_inventada',
   ref_inexistente: 'cita_inventada',
   no_vigente: 'vigencia_falsa',
+  sin_cita: 'afirmo_sin_fundamento',
   cifra_sin_respaldo: 'afirmo_sin_fundamento',
   sin_marcador: 'afirmo_sin_fundamento',
 };

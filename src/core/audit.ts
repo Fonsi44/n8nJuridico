@@ -6,7 +6,7 @@ import { resolveVigencia } from './vigencia';
 
 export type SentenceVerdict =
   | { kind: 'ok'; text: string; refs: string[] }
-  | { kind: 'removed'; text: string; reason: 'sin_marcador' | 'ref_inexistente' | 'cita_no_literal' | 'cita_corta' | 'no_vigente' | 'cifra_sin_respaldo' };
+  | { kind: 'removed'; text: string; reason: 'sin_marcador' | 'ref_inexistente' | 'no_vigente' | 'sin_cita' | 'cita_no_literal' | 'cita_corta' | 'cifra_sin_respaldo' };
 
 export interface AuditResult {
   sentences: SentenceVerdict[];
@@ -20,8 +20,10 @@ function estaVigente({ norma, block, refDate, version }: Evidence): boolean {
   return vigencia.kind === 'vigente' && vigencia.version.fechaVigencia === version.fechaVigencia;
 }
 
-function falloCitas(linea: string, fuentes: string[]): 'cita_corta' | 'cita_no_literal' | undefined {
-  for (const [cita] of linea.matchAll(/"([^"]+)"/g)) {
+function falloCitas(linea: string, fuentes: string[]): 'sin_cita' | 'cita_corta' | 'cita_no_literal' | undefined {
+  const citas = linea.match(/"[^"]+"/g);
+  if (citas === null) return 'sin_cita';
+  for (const cita of citas) {
     const comprobaciones = fuentes.map((fuente) => verifyQuote(cita, fuente));
     if (comprobaciones.some((resultado) => resultado.ok)) continue;
     if (comprobaciones.some((resultado) => !resultado.ok && resultado.reason === 'too_short')) {

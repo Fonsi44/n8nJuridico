@@ -45,7 +45,9 @@ const e1Anterior = { ...e1, refDate: parseIsoDate('2025-01-01') };
 const opciones = { failedRatioThreshold: 0.3 };
 const pacto = 'La duración del arrendamiento será libremente pactada por las partes.';
 const lineaPacto = `«${pacto}» [E1]`;
-const lineaPlazo = 'El plazo previsto es de cinco años [E1]';
+const frasePlazo = 'El plazo previsto es de cinco años';
+const lineaPlazo = `${frasePlazo} «Si esta fuera inferior a cinco años» [E1]`;
+const citaAviso = '«con treinta días de antelación como mínimo»';
 const citaFalsa = '«La inscripción debe efectuarse ante la oficina correspondiente»';
 
 test('admite dos líneas con citas literales y conserva su texto original en orden', () => {
@@ -58,6 +60,15 @@ test('admite dos líneas con citas literales y conserva su texto original en ord
     failedRatio: 0,
     abstain: false,
     finalText: `${lineaPacto}\n${lineaAviso}`,
+  });
+});
+
+test.each([`${frasePlazo} [E1]`, `${frasePlazo} «» [E1]`])('quita la línea sin cita %s', (text) => {
+  expect(auditDraft(`${lineaPlazo}\n${text}`, [e1], { failedRatioThreshold: 0.5 })).toEqual({
+    sentences: [{ kind: 'ok', text: lineaPlazo, refs: ['E1'] }, { kind: 'removed', text, reason: 'sin_cita' }],
+    failedRatio: 0.5,
+    abstain: false,
+    finalText: lineaPlazo,
   });
 });
 
@@ -74,7 +85,8 @@ test('busca todas las citas y cifras entre las referencias de la línea y las de
 });
 
 test('quita una línea sin respaldo de cinco y mantiene las válidas en orden', () => {
-  const ok = [lineaPacto, lineaPlazo, 'El preaviso es de treinta días [E1]', 'El arrendador puede ser persona jurídica [E1]'];
+  const ok = [lineaPacto, lineaPlazo, `El preaviso es de treinta días ${citaAviso} [E1]`,
+    'El arrendador puede ser persona jurídica «si el arrendador fuese persona jurídica» [E1]'];
   const borrador = [...ok.slice(0, 2), 'Afirmación sin referencia', ...ok.slice(2)].join('\n');
   const resultado = auditDraft(borrador, [e1], opciones);
   expect(resultado.sentences.map(({ kind }) => kind)).toEqual(['ok', 'ok', 'removed', 'ok', 'ok']);
@@ -113,13 +125,15 @@ test.each([
   { text: `${citaFalsa} [E7]`, evidence: [e1], reason: 'ref_inexistente' },
   { text: `${citaFalsa} [E1][E7]`, evidence: [e1Anterior], reason: 'ref_inexistente' },
   { text: `${citaFalsa} [E2][E1]`, evidence: [e2, e1Anterior], reason: 'no_vigente' },
+  { text: `${frasePlazo} [E1]`, evidence: [e1Anterior], reason: 'no_vigente' },
+  { text: 'El plazo mínimo es de diez años [E1]', evidence: [e1], reason: 'sin_cita' },
   { text: `${citaFalsa} y diez años [E1]`, evidence: [e1], reason: 'cita_no_literal' },
   { text: 'El plazo es «cinco años» [E1]', evidence: [e1], reason: 'cita_corta' },
   { text: `${lineaPacto} ${citaFalsa}`, evidence: [e1], reason: 'cita_no_literal' },
   { text: `«${textoE2}» [E1]`, evidence: [e1, e2], reason: 'cita_no_literal' },
-  { text: 'El plazo mínimo es de diez años [E1]', evidence: [e1], reason: 'cifra_sin_respaldo' },
-  { text: 'Se exige un aviso de 30 días [E1]', evidence: [e1], reason: 'cifra_sin_respaldo' },
-  { text: 'Se habla de cinco años y diez días [E1]', evidence: [e1, e2], reason: 'cifra_sin_respaldo' },
+  { text: `El plazo mínimo es de diez años «${pacto}» [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
+  { text: `Se exige un aviso de 30 días ${citaAviso} [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
+  { text: `Se habla de cinco años y diez días «${pacto}» [E1]`, evidence: [e1, e2], reason: 'cifra_sin_respaldo' },
 ])('rechaza $text por $reason', ({ text, evidence, reason }) => {
   expect(auditDraft(text, evidence, opciones).sentences).toEqual([{ kind: 'removed', text, reason }]);
 });
@@ -135,7 +149,7 @@ test('rechaza la versión citada cuando hay otra posterior vigente en la fecha d
 test('admite cifras con mayúsculas y espacios consecutivos, incluso si la fuente usa mayúsculas', () => {
   const versionMayusculas = { ...versionE2, text: textoE2.replace('diez días', 'DIEZ DÍAS') };
   const evidencia = { ...e2, version: versionMayusculas, block: { ...e2.block, versions: [versionMayusculas] } };
-  const text = 'El plazo es de Cinco  Años y diez días [E1][E2]';
+  const text = `El plazo es de Cinco  Años y diez días «${pacto}» [E1][E2]`;
   expect(auditDraft(text, [e1, evidencia], opciones).sentences).toEqual([
     { kind: 'ok', text, refs: ['E1', 'E2'] },
   ]);
@@ -152,16 +166,16 @@ test('resuelve un marcador de más de una cifra como referencia completa', () =>
 test('comprueba todos los dígitos de la cifra citada', () => {
   const versionNumerica = { ...versionE2, text: textoE2.replace('diez días', '11 días') };
   const evidencia = { ...e2, version: versionNumerica, block: { ...e2.block, versions: [versionNumerica] } };
-  const text = 'El plazo es de 21 días [E2]';
+  const text = `El plazo es de 21 días «${versionNumerica.text}» [E2]`;
   expect(auditDraft(text, [evidencia], opciones).sentences).toEqual([
     { kind: 'removed', text, reason: 'cifra_sin_respaldo' },
   ]);
 });
 
 test('admite una versión con contenido a continuación del paréntesis de derogación', () => {
-  const conContenido = { ...versionE2, text: 'Artículo 9. (Derogado)Texto.' };
+  const conContenido = { ...versionE2, text: `Artículo 9. (Derogado)${textoE2}` };
   const evidencia = { ...e2, version: conContenido, block: { ...e2.block, versions: [conContenido] } };
-  const text = 'El bloque conserva contenido [E2]';
+  const text = `«${textoE2}» [E2]`;
   expect(auditDraft(text, [evidencia], opciones).sentences).toEqual([
     { kind: 'ok', text, refs: ['E2'] },
   ]);
@@ -179,19 +193,19 @@ test('conserva la primera versión cuando coinciden las fechas de publicación y
 test('«30 días» no queda respaldada por «130 días» de la fuente', () => {
   const e3Version = { ...version, text: 'El plazo es de 130 días naturales desde la notificación.' };
   const e3: Evidence = { ...e1, ref: 'E3', block: { ...e1.block, blockId: 'e3', versions: [e3Version] }, version: e3Version };
-  const text = 'El plazo es de 30 días [E3]';
+  const text = `El plazo es de 30 días «${e3Version.text}» [E3]`;
   expect(auditDraft(text, [e3], opciones).sentences).toEqual([{ kind: 'removed', text, reason: 'cifra_sin_respaldo' }]);
-  expect(auditDraft('El plazo es de 130 días [E3]', [e3], opciones).sentences[0]?.kind).toBe('ok');
+  expect(auditDraft(`«${e3Version.text}» [E3]`, [e3], opciones).sentences[0]?.kind).toBe('ok');
 });
 
 test('una palabra que contiene un número («ninguno») no cuenta como cifra', () => {
-  const text = 'No hay ninguno años de carencia en el pacto [E1]';
+  const text = `No hay ninguno años de carencia en el pacto «${pacto}» [E1]`;
   expect(auditDraft(text, [e1], opciones).sentences[0]?.kind).toBe('ok');
 });
 
 test('la cifra de la fuente también debe terminar en palabra completa', () => {
   const e4Version = { ...version, text: 'Se fija un plazo de 30 díasnaturales.' };
   const e4: Evidence = { ...e1, ref: 'E4', block: { ...e1.block, blockId: 'e4', versions: [e4Version] }, version: e4Version };
-  const text = 'El plazo es de 30 días [E4]';
+  const text = `El plazo es de 30 días «${e4Version.text}» [E4]`;
   expect(auditDraft(text, [e4], opciones).sentences).toEqual([{ kind: 'removed', text, reason: 'cifra_sin_respaldo' }]);
 });

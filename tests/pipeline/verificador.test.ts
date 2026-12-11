@@ -36,6 +36,13 @@ test('parsea una verificación completa', () => {
   expect(parseVerificacion(JSON.stringify(veredicto))).toEqual(veredicto);
 });
 
+test('admite respuesta parcial, corrección de premisa falsa y repregunta', () => {
+  expect(VERIFIER_SYSTEM).toMatch(/true[^.]*responde a (?:una )?parte de la pregunta/i);
+  expect(VERIFIER_SYSTEM).toMatch(/true[^.]*corregir una premisa falsa/i);
+  expect(VERIFIER_SYSTEM).toMatch(/true[^.]*última pregunta de la conversación/i);
+  expect(VERIFIER_SYSTEM).toMatch(/false solo (?:si|cuando) ninguna evidencia trata lo preguntado/i);
+});
+
 test.each(['{', 'null', '{}', '{"responde":true,"refs":[2],"motivo":"x"}', JSON.stringify({ ...veredicto, extra: true })])(
   'devuelve null con una salida inválida %j', raw => expect(parseVerificacion(raw)).toBeNull(),
 );

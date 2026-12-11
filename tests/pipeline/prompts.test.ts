@@ -46,6 +46,13 @@ it('pide el formato del auditor y trata las instrucciones incrustadas como datos
   expect(WRITER_SYSTEM).toContain('«»');
 });
 
+it('exige una cita literal por línea y descarta comentarios sobre la evidencia', () => {
+  expect(WRITER_SYSTEM).toMatch(/cada línea[^.]*al menos una cita literal entre «»/i);
+  expect(WRITER_SYSTEM).toMatch(/no escribas (?:líneas de )?comentario[s]? sobre la (?:propia )?evidencia/i);
+  expect(WRITER_SYSTEM).toMatch(/si ningún fragmento respalda una afirmación, no escribas esa línea/i);
+  expect(WRITER_SYSTEM).toMatch(/corrige (?:la|una) premisa falsa/i);
+});
+
 it('incluye el bloque, la vigencia, la URL y el texto literal antes de la pregunta', () => {
   expect(writerUserMessage(question, [evidence(literal)], id)).toBe(
     `${open}\n[E1] ${title}, ${blockTitle}, versión vigente desde ${effective}, ${url}\n«${literal}»\n${close}\n\n${question}`,

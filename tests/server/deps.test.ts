@@ -36,7 +36,7 @@ describe('hoyEnMadrid', () => {
 });
 
 describe('leerVerificador', () => {
-  it.each([['on', true], ['off', false], [undefined, false]])('interpreta %s como %s', (valor, esperado) => {
+  it.each([['on', true], ['off', false], [undefined, true]])('interpreta %s como %s', (valor, esperado) => {
     expect(leerVerificador({ ...env, VERIFICADOR: valor })).toBe(esperado);
   });
 

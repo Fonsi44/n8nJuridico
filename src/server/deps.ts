@@ -36,8 +36,8 @@ export function leerConfig(env: NodeJS.ProcessEnv): { databaseUrl: string; faile
 
 export function leerVerificador(env: NodeJS.ProcessEnv): boolean {
   const valor = env.VERIFICADOR;
-  if (valor === undefined || valor === 'off') return false;
-  if (valor === 'on') return true;
+  if (valor === undefined || valor === 'on') return true;
+  if (valor === 'off') return false;
   throw new Error('Configuración inválida: VERIFICADOR debe ser on u off');
 }
 
