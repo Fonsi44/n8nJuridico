@@ -33,3 +33,5 @@ actualizado: 2026-12-11
   `codex.mjs lanzar` usa `--sin-estancado --max-min 60` por la espera de la API.
 - Vitest en `test:cobertura` usa `--maxWorkers` y Stryker en `mutar` usa `--concurrency`.
   `pnpm verificar` y los ganchos de [[ganchos]] también entran en la cola.
+- `codex.mjs lanzar` **no** entra en la cola: un encargo pasa casi todo el tiempo esperando a la API, y ocupar un turno
+  durante hasta 60 min bloqueaba el pre-push (pasó con 5 encargos en paralelo). El `pnpm verificar` del encargo sí va por ella.

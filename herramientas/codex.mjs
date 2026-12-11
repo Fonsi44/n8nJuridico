@@ -84,18 +84,6 @@ function opcion(args, nombre) {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-async function lanzarEnCola(args) {
-  if (process.env.N8N_PESADO_TITULAR) return lanzar(args[0], args.slice(1));
-  const cola = path.join(RAIZ, "herramientas/pesado.mjs");
-  const orden = [cola, "ejecutar", "--sin-estancado", "--max-min", "60", "--",
-    process.execPath, fileURLToPath(import.meta.url), "lanzar", ...args];
-  const hijo = spawn(process.execPath, orden, { stdio: "inherit" });
-  process.exitCode = await new Promise((resolver, rechazar) => {
-    hijo.once("error", rechazar);
-    hijo.once("close", (codigo, senal) => resolver(codigo ?? (128 + os.constants.signals[senal])));
-  });
-}
-
 async function ejecutarCompanion(orden, { cwd, log, timeout, script }) {
   const hijo = spawn(process.execPath, orden, { cwd, stdio: ["ignore", log, log] });
   let vencido = false;
@@ -177,7 +165,8 @@ const [orden, ...args] = process.argv.slice(2);
 switch (orden) {
   case "preparar": preparar(args[0], args[1]); break;
   case "comprobar": process.exitCode = comprobar(args[0]) ? 0 : 1; break;
-  case "lanzar": await lanzarEnCola(args); break;
+  // No ocupa la cola: el encargo casi todo el tiempo espera a la API; su pnpm verificar sí pasa por ella.
+  case "lanzar": await lanzar(args[0], args.slice(1)); break;
   case "estado": estado(); break;
   case "cerrar": cerrar(args[0]); break;
   default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|cerrar …", 2);
