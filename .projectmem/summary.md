@@ -6,7 +6,7 @@ _Last updated: 2026-12-11_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
-- No issues logged yet.
+- [OPEN] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (open)
 
 ## Decisions
 - Orquestación B: todo en TypeScript + Next.js (sin n8n, por la licencia y la testeabilidad). v1 en local, Haiku con tope de 5 €, DGT vía HTML con art. 8 Ley 37/2007, TC vía BOE. Spec: docs/superpowers/specs/2026-12-11-chat-juridico-design.md

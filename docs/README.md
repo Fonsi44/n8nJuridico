@@ -26,7 +26,8 @@ fuentes locales y enlaces. Para buscar: `rg -i "<tema>" docs/`.
   bloque de projectmem; DECISIONES.md ≤ 30 filas (las cerradas pasan a `DECISIONES-HISTORICO.md`).
 
 - Antes de investigar algo, busca si ya está: `rg -i "<tema>" docs/`.
-- Lo verificado lleva su fuente (ruta del repo o URL oficial) y la fecha de la comprobación.
+- Lo verificado lleva su fuente (ruta del repo, URL oficial o ruta absoluta de otro proyecto local;
+  el lint solo comprueba las del repo) y la fecha de la comprobación.
 - Lo que no está verificado se dice («sin verificar»), no se omite.
 - Esta documentación es **memoria del desarrollo**. El chat nunca responde desde aquí: responde
   solo con evidencia oficial recuperada y verificada en el momento (ver D10).

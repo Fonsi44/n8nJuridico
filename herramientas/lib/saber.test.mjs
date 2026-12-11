@@ -67,3 +67,9 @@ test("el índice lista páginas y errores por separado, ordenados", () => {
   assert.match(md, /- \[\[alfa\]\] — A\n- \[\[zeta\]\] — Z/);
   assert.match(md, /## Errores conocidos\n\n- \[\[fallo\]\] — F/);
 });
+
+test("una ruta absoluta es de otro proyecto local: se cita como una URL, sin exigir que exista aquí", () => {
+  const texto = pagina("x\n", "titulo: T\nfuentes: [/Users/otro/proyecto/a.py, docs/b.md]\nactualizado: 2026-12-11");
+  const problemas = lintPagina({ texto, existe: () => false, slugs: new Set(), esError: false });
+  assert.deepEqual(problemas, [{ codigo: "FUENTE_NO_EXISTE", detalle: "docs/b.md" }]);
+});

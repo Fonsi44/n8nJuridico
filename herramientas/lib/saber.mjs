@@ -39,7 +39,8 @@ export function lintPagina({ texto, existe, slugs, esError }) {
   }
   const fuentes = Array.isArray(fm.datos.fuentes) ? fm.datos.fuentes : [];
   for (const fuente of fuentes) {
-    if (!/^https?:\/\//.test(fuente) && !existe(fuente)) {
+    // Solo se exigen las rutas del repo: una URL o una ruta absoluta (otro proyecto local) no se ve en la CI.
+    if (!/^(https?:\/\/|\/)/.test(fuente) && !existe(fuente)) {
       problemas.push({ codigo: "FUENTE_NO_EXISTE", detalle: fuente });
     }
   }
