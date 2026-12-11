@@ -1,0 +1,418 @@
+diff --git a/herramientas/lib/advisor.mjs b/herramientas/lib/advisor.mjs
+index 49b8132..36821cd 100644
+--- a/herramientas/lib/advisor.mjs
++++ b/herramientas/lib/advisor.mjs
+@@ -10,7 +10,7 @@ function* registros(lineasJsonl) {
+ export function estadoAdvisor(lineasJsonl) {
+   let ultimaConsulta = null;
+   let vigente = false;
+-  let numeroConsulta = 0;
++  const consultasPendientes = new Set();
+   const ordenesPendientes = new Set();
+   for (const registro of registros(lineasJsonl)) {
+     const contenido = registro?.message?.content;
+@@ -30,10 +30,14 @@ export function estadoAdvisor(lineasJsonl) {
+         && typeof bloque.input?.command === "string" && bashProduceResultado(bloque.input.command)) {
+         ordenesPendientes.add(bloque.id);
+       }
+-      if (bloque?.type !== "server_tool_use" || bloque.name !== "advisor") continue;
+-      numeroConsulta++;
+-      ultimaConsulta = bloque.id ?? numeroConsulta;
+-      vigente = true;
++      if (bloque?.type === "server_tool_use" && bloque.name === "advisor" && bloque.id) {
++        consultasPendientes.add(bloque.id);
++      }
++      if (bloque?.type === "advisor_tool_result" && consultasPendientes.delete(bloque.tool_use_id)
++        && bloque.content?.type === "advisor_redacted_result") {
++        ultimaConsulta = bloque.tool_use_id;
++        vigente = true;
++      }
+     }
+   }
+   return { vigente, ultimaConsulta };
+diff --git a/herramientas/lib/advisor.test.mjs b/herramientas/lib/advisor.test.mjs
+index 00aa4e9..a2dcefb 100644
+--- a/herramientas/lib/advisor.test.mjs
++++ b/herramientas/lib/advisor.test.mjs
+@@ -7,10 +7,13 @@ import test from "node:test";
+ 
+ const raiz = fileURLToPath(new URL("../../", import.meta.url));
+ const usuario = (content) => ({ type: "user", message: { role: "user", content } });
+-const consulta = {
+-  type: "assistant",
+-  message: { content: [{ type: "server_tool_use", name: "advisor", id: "srvtoolu_prueba", input: {} }] },
+-};
++const mensajeAdvisor = (bloque) => ({ type: "assistant", message: { role: "assistant", content: [bloque] } });
++const invocacion = (id = "srvtoolu_prueba") =>
++  mensajeAdvisor({ type: "server_tool_use", name: "advisor", id, input: {} });
++const respuestaAdvisor = (tool_use_id = "srvtoolu_prueba", content = {
++  type: "advisor_redacted_result", encrypted_content: "contenido-sintético",
++}) => mensajeAdvisor({ type: "advisor_tool_result", tool_use_id, content });
++const consulta = [invocacion(), respuestaAdvisor()];
+ const turno = usuario("Interpreta el resultado");
+ const notificacion = usuario("<task-notification>\n<task-id>prueba</task-id>\n<status>completed</status>\n</task-notification>");
+ const feedbackStop = {
+@@ -59,19 +62,38 @@ function sesion(t) {
+   };
+ }
+ 
++test("una invocación del advisor sin respuesta no acredita la consulta", async () => {
++  const { estadoAdvisor } = await import("./advisor.mjs");
++  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion())), { vigente: false, ultimaConsulta: null });
++});
++
++test("el resultado de error del advisor no acredita la consulta ni reinicia el contador", async () => {
++  const { estadoAdvisor } = await import("./advisor.mjs");
++  const error = respuestaAdvisor("srvtoolu_fallo", {
++    type: "advisor_tool_result_error", error_code: "unavailable",
++  });
++  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion("srvtoolu_fallo"), error)),
++    { vigente: false, ultimaConsulta: null });
++  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion(), respuestaAdvisor("srvtoolu_ajeno"))),
++    { vigente: false, ultimaConsulta: null });
++  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta, turno, invocacion("srvtoolu_fallo"), error)),
++    { vigente: false, ultimaConsulta: "srvtoolu_prueba" });
++  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta)), { vigente: true, ultimaConsulta: "srvtoolu_prueba" });
++});
++
+ test("la consulta caduca tras texto o notificación y se renueva tras el resultado", async () => {
+   const { advisorVigente: vigente } = await import("./advisor.mjs");
+   assert.equal(vigente(jsonl(turno)), false);
+-  assert.equal(vigente(jsonl(consulta, turno)), false);
+-  assert.equal(vigente(jsonl(turno, consulta, notificacion)), false);
+-  assert.equal(vigente(jsonl(turno, notificacion, consulta, "{rota")), true);
++  assert.equal(vigente(jsonl(...consulta, turno)), false);
++  assert.equal(vigente(jsonl(turno, ...consulta, notificacion)), false);
++  assert.equal(vigente(jsonl(turno, notificacion, ...consulta, "{rota")), true);
+ });
+ 
+ test("el feedback interno de Stop conserva la vigencia del advisor", async () => {
+   const { advisorVigente: vigente } = await import("./advisor.mjs");
+-  assert.equal(vigente(jsonl(turno, consulta, resumenStop, feedbackStop, adjuntoStop)), true);
++  assert.equal(vigente(jsonl(turno, ...consulta, resumenStop, feedbackStop, adjuntoStop)), true);
+   assert.equal(vigente(jsonl(turno, resumenStop, feedbackStop, adjuntoStop)), false);
+-  assert.equal(vigente(jsonl(turno, consulta, usuario("Stop hook feedback: lo escribí yo"))), false);
++  assert.equal(vigente(jsonl(turno, ...consulta, usuario("Stop hook feedback: lo escribí yo"))), false);
+ });
+ 
+ const ordenesConResultado = [
+@@ -85,16 +107,16 @@ const ordenesConResultado = [
+ for (const command of ordenesConResultado) {
+   test(`solo el resultado Bash correspondiente a ${command} hace caducar la consulta`, async () => {
+     const { advisorVigente: vigente } = await import("./advisor.mjs");
+-    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden("toolu_otra"))), true);
+-    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden())), false);
+-    assert.equal(vigente(jsonl(turno, consulta, orden(command), salidaOrden(undefined, true))), false);
+-    assert.equal(vigente(jsonl(turno, orden(command), salidaOrden(), consulta)), true);
++    assert.equal(vigente(jsonl(turno, orden(command), ...consulta, salidaOrden("toolu_otra"))), true);
++    assert.equal(vigente(jsonl(turno, orden(command), ...consulta, salidaOrden())), false);
++    assert.equal(vigente(jsonl(turno, ...consulta, orden(command), salidaOrden(undefined, true))), false);
++    assert.equal(vigente(jsonl(turno, orden(command), salidaOrden(), ...consulta)), true);
+   });
+ }
+ 
+ test("un resultado de otra herramienta o de un Bash ordinario conserva la consulta", async () => {
+   const { advisorVigente: vigente } = await import("./advisor.mjs");
+-  assert.equal(vigente(jsonl(orden("pnpm eval", "toolu_read", "Read"), orden('echo "pnpm eval"'), consulta,
++  assert.equal(vigente(jsonl(orden("pnpm eval", "toolu_read", "Read"), orden('echo "pnpm eval"'), ...consulta,
+     salidaOrden("toolu_read"), salidaOrden())), true);
+ });
+ 
+@@ -104,13 +126,13 @@ test("D32 protege eval y lanzamiento, y reconoce advisor después del último me
+   for (const command of ["pnpm eval --caso 3", "cd . && node herramientas/codex.mjs lanzar T01"]) {
+     assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
+   }
+-  s.transcripcion(consulta, turno);
++  s.transcripcion(...consulta, turno);
+   assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
+-  s.transcripcion(turno, consulta, notificacion);
++  s.transcripcion(turno, ...consulta, notificacion);
+   assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
+-  s.transcripcion(turno, consulta, orden("pnpm verificar"), salidaOrden());
++  s.transcripcion(turno, ...consulta, orden("pnpm verificar"), salidaOrden());
+   assert.equal(s.gancho("herramienta", bash("pnpm eval"))?.permissionDecision, "deny");
+-  s.transcripcion(turno, notificacion, consulta, feedbackStop, "{rota");
++  s.transcripcion(turno, notificacion, ...consulta, feedbackStop, "{rota");
+   assert.equal(s.gancho("bash", bash("pnpm eval")), undefined);
+   s.transcripcion(turno);
+   assert.equal(s.gancho("bash", bash('echo "pnpm eval"')), undefined);
+@@ -149,7 +171,7 @@ printf 'worktree %s\\000HEAD 0000000000000000000000000000000000000000\\000branch
+     }
+     assert.equal(escritura(path.join(s.dir, "docs/DECISIONES.md"))?.permissionDecision, undefined);
+     assert.equal(escritura(path.join(principal, "docs/evidencia-ajena/caso.md"))?.permissionDecision, undefined);
+-    s.transcripcion(turno, consulta);
++    s.transcripcion(turno, ...consulta);
+     assert.equal(escritura(path.join(principal, "docs/DECISIONES.md"))?.permissionDecision, undefined);
+   });
+ }
+@@ -170,7 +192,7 @@ for (const tool_name of [...acciones, ...permitidas]) {
+   test(`D32 tras el tercer fallo: ${tool_name}`, (t) => {
+     const s = sesion(t);
+     s.transcripcion(turno);
+-    for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`pnpm verificar --caso ${i}`));
++    for (let i = 0; i < 3; i++) s.gancho("fallo", bash("pnpm verificar"));
+     const entrada = { tool_name, tool_input: { command: "pwd", model: "sonnet", prompt: "Skills: ninguna aplica" } };
+     const respuesta = s.gancho("herramienta", entrada);
+     if (acciones.includes(tool_name)) {
+@@ -186,15 +208,15 @@ test("el tercer fallo afecta a la sesión y una consulta reinicia el contador",
+   const s = sesion(t);
+   s.transcripcion(turno);
+   const fallo = (command) => s.gancho("fallo", bash(command));
+-  fallo("pnpm verificar --uno");
++  fallo("pnpm verificar");
+   fallo("git push");
+-  fallo("pnpm verificar --dos");
++  fallo("pnpm verificar");
+   const accion = bash("pwd");
+   assert.equal(s.gancho("herramienta", accion), undefined);
+-  fallo("pnpm verificar --tres");
++  fallo("pnpm verificar");
+   assert.match(s.gancho("herramienta", accion)?.permissionDecisionReason ?? "", /D32: tercer fallo de pnpm verificar/);
+   assert.equal(s.gancho("herramienta", accion, { session_id: "otra" }), undefined);
+-  s.transcripcion(turno, consulta, usuario("Sigue"));
++  s.transcripcion(turno, ...consulta, usuario("Sigue"));
+   assert.equal(s.gancho("herramienta", accion), undefined);
+   fallo("pnpm verificar");
+   assert.equal(s.gancho("herramienta", accion), undefined);
+@@ -220,7 +242,7 @@ test("git commit consulta el índice del directorio de Bash y protege las tres r
+     assert.match(commit()?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
+     ejecutarGit("rm", "--cached", "--quiet", protegida);
+   }
+-  s.transcripcion(turno, consulta);
++  s.transcripcion(turno, ...consulta);
+   ejecutarGit("add", "docs/DECISIONES.md");
+   assert.equal(commit(), undefined);
+ });
+@@ -270,7 +292,7 @@ for (const command of [
+     const s = sesion(t);
+     s.transcripcion(turno);
+     assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
+-    s.transcripcion(turno, consulta);
++    s.transcripcion(turno, ...consulta);
+     assert.equal(s.gancho("bash", bash(command)), undefined);
+   });
+ }
+@@ -315,7 +337,7 @@ test("Claude no puede alterar el archivo de emergencia ni su carpeta", (t) => {
+ test("tres fallos con cd inicial conservan la clave de la orden principal", (t) => {
+   const s = sesion(t);
+   s.transcripcion(turno);
+-  for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`cd "${raiz}" && pnpm verificar --caso ${i} | tail`));
++  for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`cd "${raiz}" && pnpm verificar | tail`));
+   assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
+     /D32: tercer fallo de pnpm verificar/);
+ });
+@@ -337,3 +359,26 @@ test("tres fallos de órdenes distintas tras cd no se suman", (t) => {
+   for (const command of ["pnpm verificar", "git push", "pnpm lint"]) s.gancho("fallo", bash(`cd "${raiz}" && ${command}`));
+   assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
+ });
++
++test("tres variantes de git push suman el mismo fallo para D32", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  s.gancho("fallo", bash("cd /x && git push > /tmp/a.txt 2>&1"));
++  s.gancho("fallo", bash("cd /x && git push 2>&1 | tail -3"));
++  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
++  s.gancho("fallo", bash("git push -q"));
++  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
++    /D32: tercer fallo de git push/);
++});
++
++test("tres fallos del mismo script con argumentos distintos no bloquean", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  for (const command of ["node uno.mjs a", "node uno.mjs b", "node uno.mjs c"]) {
++    s.gancho("fallo", bash(command));
++  }
++  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
++  for (let i = 0; i < 2; i++) s.gancho("fallo", bash("node uno.mjs a"));
++  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
++    /D32: tercer fallo de node uno\.mjs/);
++});
+diff --git a/herramientas/lib/auditoria.mjs b/herramientas/lib/auditoria.mjs
+index dd32447..41417cf 100644
+--- a/herramientas/lib/auditoria.mjs
++++ b/herramientas/lib/auditoria.mjs
+@@ -17,6 +17,7 @@ function llevaTrailerCodex(cuerpo) {
+ 
+ function motivoRuta(ruta) {
+   if (ruta === MARCA_AUDITORIA) return "marca de auditoría";
++  if (ruta === ".projectmem/plan.md") return null;
+   if (ruta.startsWith(".projectmem/")) return "memoria regenerada";
+   const recibo = RECIBO.exec(ruta);
+   if (!recibo) return null;
+@@ -87,7 +88,11 @@ export function exigirVerificacion(hash, pendientes, recibos, commitsEnRango) {
+     const rango = new RegExp(`^Rango: \`(${HASH})\\.\\.(${HASH})\`[ \\t]*\\r?$`, "m").exec(encargo);
+     if (!rango) continue;
+     const cubiertos = new Set(commitsEnRango(rango[1], rango[2]));
+-    if (cubiertos.has(hash) && pendientes.every((pendiente) => cubiertos.has(pendiente))) return;
++    const lista = encargo.slice(rango.index + rango[0].length).split(/^#{1,6}[ \t]/m, 1)[0];
++    const listados = new Set([...lista.matchAll(new RegExp(`^- \`(${HASH})\`(?:[ \t]|\\r?$)`, "gm"))]
++      .map(([, commit]) => commit));
++    if (cubiertos.has(hash) && pendientes.every((pendiente) =>
++      cubiertos.has(pendiente) && listados.has(pendiente))) return;
+   }
+   throw new Error(`ningún recibo A<nn>-AUDITORIA verificado cubre ${hash} y todos los commits de Claude pendientes hasta él`);
+ }
+diff --git a/herramientas/lib/auditoria.test.mjs b/herramientas/lib/auditoria.test.mjs
+index 50224ef..d3c804c 100644
+--- a/herramientas/lib/auditoria.test.mjs
++++ b/herramientas/lib/auditoria.test.mjs
+@@ -21,9 +21,10 @@ test("excluye metadatos y trabajo de Codex, conserva decisiones y su orden", ()
+     commit("8", ["docs/DECISIONES.md"], "Autor-codigo: codex\nes un ejemplo del cuerpo"),
+     commit("9", [".projectmem/summary.md", `${recibo}/META.json`]),
+     commit("10", []),
++    commit("11", [".projectmem/plan.md"]),
+   ];
+   const { pendientes, excluidos } = auditoria.pendientesDeAuditar(commits);
+-  assert.deepEqual(pendientes.map((c) => c.hash), ["5", "6", "8", "10"]);
++  assert.deepEqual(pendientes.map((c) => c.hash), ["5", "6", "8", "10", "11"]);
+   assert.deepEqual(excluidos.map((c) => c.hash), ["1", "2", "3", "4", "7", "9"]);
+   assert.ok(excluidos.every((c) => c.motivo));
+ });
+@@ -40,7 +41,7 @@ test("el encargo generado pasa comprobar y fija el rango aunque HEAD avance", ()
+ });
+ 
+ test("el avance exige verificación afirmativa y cobertura de todos los pendientes hasta el destino", () => {
+-  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, []);
++  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, [commit(intermedio, []), commit(head, [])]);
+   const commitsEnRango = () => [intermedio, head];
+   const comprobar = (revision, hash = intermedio, pendientes = [intermedio]) =>
+     auditoria.exigirVerificacion(hash, pendientes, [{ encargo, revision }], commitsEnRango);
+@@ -52,3 +53,9 @@ test("el avance exige verificación afirmativa y cobertura de todos los pendient
+   assert.doesNotThrow(() => comprobar("verificado: SÍ"));
+   assert.doesNotThrow(() => comprobar("verificado: SÍ", head, [intermedio, head]));
+ });
++test("un verificado afirmativo no acredita pendientes omitidos de la lista", () => {
++  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, [commit(head, [])]);
++  const revision = "verificado: SÍ";
++  assert.throws(() => auditoria.exigirVerificacion(head, [intermedio, head],
++    [{ encargo, revision }], () => [intermedio, head]), /recibo.*verificado/);
++});
+diff --git a/herramientas/lib/ganchos.mjs b/herramientas/lib/ganchos.mjs
+index ee93d19..dd7815c 100644
+--- a/herramientas/lib/ganchos.mjs
++++ b/herramientas/lib/ganchos.mjs
+@@ -66,12 +66,15 @@ export function respuestaInicio({ avisos, brief, estado = "" }) {
+   };
+ }
+ 
+-/** Ramas de encargos con worktree y sin revisión en su recibo más reciente. */
++/** Ramas de encargos con worktree y sin recibo de fin ni revisión. */
+ export function ramasEnCurso({ worktrees, recibos }) {
+   const porRama = new Map(recibos.filter((r) => r.rama).map((r) => [r.rama, r]));
+   return [...worktrees.matchAll(/^branch refs\/heads\/(codex\/\S+)$/gm)]
+     .map((m) => m[1])
+-    .filter((rama) => !porRama.get(rama)?.revision);
++    .filter((rama) => {
++      const recibo = porRama.get(rama);
++      return !recibo?.meta && !recibo?.revision;
++    });
+ }
+ 
+ /** Estado del trabajo calculado del repo (no de la memoria de la sesión): se inyecta al empezar y tras compactar. */
+diff --git a/herramientas/lib/ganchos.test.mjs b/herramientas/lib/ganchos.test.mjs
+index e320813..c782942 100644
+--- a/herramientas/lib/ganchos.test.mjs
++++ b/herramientas/lib/ganchos.test.mjs
+@@ -1,7 +1,7 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import fc from "fast-check";
+-import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
++import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
+ 
+ test("señala los archivos de más de 1 MiB", () => {
+   const MiB = 1024 * 1024;
+@@ -115,3 +115,13 @@ test("el estado cuenta la auditoría activa y excluye el worktree de T16 revisad
+   assert.match(estadoTrabajo({ worktrees, recibos, commits: "", planActivo: "" }),
+     /^En curso: codex\/a01-auditoria, codex\/gancho$/m);
+ });
++
++
++test("Stop bloquea con auditoría pendiente si el encargo ya tiene META y espera revisión", () => {
++  const encargosEnCurso = ramasEnCurso({
++    worktrees: "branch refs/heads/codex/prueba\n",
++    recibos: [{ rama: "codex/prueba", meta: true, revision: false }],
++  }).length;
++  assert.match(motivoCierre({ rutas: [], lintOk: true, pendientes: 1, encargosEnCurso }).reason ?? "",
++    /sin auditar por Codex/);
++});
+diff --git a/herramientas/lib/normas.mjs b/herramientas/lib/normas.mjs
+index fae897e..7273452 100644
+--- a/herramientas/lib/normas.mjs
++++ b/herramientas/lib/normas.mjs
+@@ -115,14 +115,37 @@ export function bashProduceResultado(command) {
+   });
+ }
+ 
+-export function claveOrden(command, error) {
+-  const ordenes = ordenesBash(command);
++function sinRedirecciones(command) {
++  // Respeta comillas y escapes. Un descriptor numérico debe empezar una palabra.
++  const redireccion = /('[^']*'|"(?:[^"\\]|\\.)*"|\\.)|(?:(?<![^\s;&|<>])\d+|&)?(?:<<<|<<-?|>>|<>|>\||[<>])(?:&[\d-]+|[ \t]*(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^'"\\\s;&|<>])+)/g;
++  return command.replace(redireccion, (_coincidencia, citado) => citado ?? " ");
++}
++
++function argumentosPosicionales(argumentos) {
++  const posicionales = [];
++  for (let i = 0; i < argumentos.length; i++) {
++    const argumento = argumentos[i];
++    if (argumento === "--") return posicionales.concat(argumentos.slice(i + 1));
++    if (/^--?[^-]/.test(argumento)) {
++      // Solo consume valores separados de opciones de aridad conocida.
++      if (argumento === "--max-count" || (argumento === "-n" && /^\d+$/.test(argumentos[i + 1]))) i++;
++      continue;
++    }
++    posicionales.push(argumento);
++  }
++  return posicionales;
++}
++
++export function claveOrden(command = "", error) {
++  const ordenes = ordenesBash(sinRedirecciones(sinHeredocs(command)));
+   if (path.basename(ordenes.at(-1)?.[0] ?? "") === "grep"
+     && /^Exit code 1(?:\s|$)/.test(error ?? "")) return null;
+-  const [ejecutable, subcomando] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
++  const [ejecutable, ...argumentos] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
+   if (!ejecutable) return null;
+-  const nombre = path.basename(ejecutable);
+-  return subcomando && /^[\w./:-]+$/.test(subcomando) ? `${nombre} ${subcomando}` : nombre;
++  return [path.basename(ejecutable), ...argumentosPosicionales(argumentos)].map((palabra) => {
++    if (SECRETO.test(palabra)) return "[secreto]";
++    return /^[\w./:-]+$/.test(palabra) ? palabra : JSON.stringify(palabra);
++  }).join(" ");
+ }
+ 
+ function resolverRuta(cwd, ruta, home) {
+diff --git a/herramientas/lib/normas.test.mjs b/herramientas/lib/normas.test.mjs
+index 51c2b31..ecc2de7 100644
+--- a/herramientas/lib/normas.test.mjs
++++ b/herramientas/lib/normas.test.mjs
+@@ -1,6 +1,26 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { evaluarBash, evaluarHerramienta, sinHeredocs } from "./normas.mjs";
++import { claveOrden, evaluarBash, evaluarHerramienta, sinHeredocs } from "./normas.mjs";
++
++for (const [command, clave] of [
++  ["cd /x && git push > /tmp/a.txt 2>&1", "git push"],
++  ["cd /x && git push 2>&1 | tail -3", "git push"],
++  ["git push -q", "git push"],
++  ["git push --quiet", "git push"],
++  ["git log -n 5", "git log"],
++  ["git log --max-count=5", "git log"],
++  ["git log --max-count 5", "git log"],
++  ["node uno.mjs < 'entrada con espacios' a", "node uno.mjs a"],
++  ["node uno.mjs b", "node uno.mjs b"],
++  ["node uno.mjs a>/tmp/salida", "node uno.mjs a"],
++  ["node uno.mjs 'a>b'", 'node uno.mjs "a>b"'],
++  ["node uno.mjs -- -a", "node uno.mjs -a"],
++  ...["head", "grep x", "sed -n 1p", "cut -c1"].map((filtro) => [`git push | ${filtro}`, "git push"]),
++]) {
++  test(`D32: clave legible de ${command}`, () => {
++    assert.equal(claveOrden(command), clave);
++  });
++}
+ 
+ const deniega = (orden, extra = {}) => evaluarBash({ command: orden, ...extra })?.decision === "deny";
+ 

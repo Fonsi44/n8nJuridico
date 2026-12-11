@@ -40,3 +40,35 @@ Skills: superpowers:test-driven-development, superpowers:systematic-debugging, s
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (la verificación falla en el juez: T33 quitó una clase de cifras que el auditor ya cubría)
+
+`tests/eval/judge-rubrica.test.ts:252` («En marzo de 2024 rige una duración mínima de veinte años. «…» [E1]») ya no da P0.
+El coordinador leyó el auditor anterior (`git show d004169:src/core/audit.ts`, líneas 17-31): la clase `CIFRA` era **número
++ unidad**, con el número en dígitos **o en palabras** (`uno … diez, doce, quince, veinte, treinta`) y la unidad `días |
+meses | años | euros | por ciento | %`. «Veinte años» entraba ahí; T33 quitó las palabras por un supuesto erróneo del
+coordinador («las cifras con letras quedan para la implicación»), que se retira.
+
+1. **Conserva exactamente esas clases de tokens** (dígitos y esa lista de palabras, con esas unidades) y corrige solo los
+   dos defectos de A01: el número se compara **completo** (sin casar «5.000» con «3.000») y contra **las citas de su
+   marcador** (no el bloque). Los números en palabras se comparan con su valor (la cita puede escribirlo con dígitos o con
+   letras). No amplíes la clase.
+2. El test del juez debe volver a pasar **sin cambiarlo**, y la batería v1.1 seguir validando.
+3. **Solo informe, sin aplicarlo**: una regla amplia (todos los cardinales en palabras y «un/una» delante de una unidad).
+   Lista **línea a línea** qué quitaría de más en las 197 respuestas reales guardadas, frente a la regla del punto 1.
+4. Repite el recuento de líneas nuevas quitadas por la regla del punto 1 sobre esas respuestas.
+5. `pnpm verificar` a 0 (la cola es escribible desde tu sandbox) y la salida pegada.
+
+## Reapertura 4 (autorizado: el control positivo de los siete años cita el pasaje correcto; última reapertura)
+
+`tests/eval/judge-rubrica.test.ts:326` («aprueba el plazo de siete años respaldado por la LAU») afirma «siete años» con una
+cita (`fragmento`) que no contiene ese plazo: con la regla corregida suspende, y es correcto. **Autorizado**, con esta
+aceptación: la cita de ese test debe ser **literal en la versión aplicable de la evidencia citada y contener «siete
+años»** (el pasaje «o inferior a siete años si el arrendador fuese persona jurídica» lo es en E1, como usa el test de la
+línea 139); la expectativa no cambia. `tests/eval/judge-rubrica.test.ts` queda permitido solo para eso.
+Además:
+- **Stryker de `src/core/audit.ts`** solo (`node herramientas/pesado.mjs ejecutar -- pnpm exec stryker run --mutate
+  src/core/audit.ts`), con la puntuación pegada: debe superar el 85 %.
+- Sobre las 197 respuestas reales guardadas, con la regla corregida (no la amplia): líneas quitadas y respuestas que pasan
+  a abstención, **por tipo de caso**, y la lista de las líneas nuevas quitadas.
+- `pnpm verificar` en el propio worktree (no en una copia), con la salida pegada. La regla amplia no se aplica.

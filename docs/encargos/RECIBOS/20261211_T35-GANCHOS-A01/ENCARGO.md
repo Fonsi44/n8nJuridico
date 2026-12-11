@@ -40,3 +40,15 @@ Skills: superpowers:test-driven-development, superpowers:systematic-debugging, s
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (sonda del coordinador: la clave separa demasiado)
+
+Con el punto 5, la clave incluye un hash de la orden entera, así que tres fallos reales de `git push` escritos como
+`cd /x && git push > /tmp/a.txt 2>&1`, `cd /x && git push 2>&1 | tail -3` y `git push -q` **no se suman** y el bloqueo de
+D32 no salta nunca en la práctica. Regla: la clave = ejecutable + subcomando + **argumentos que no son opciones**,
+ignorando el `cd … &&` previo, las redirecciones (`>`, `2>&1`, `< …`), las opciones (`-q`, `--quiet`, `-n 5`…) y los filtros
+de salida encadenados (`| tail`, `| head`, `| grep`, `| sed`, `| cut`). Así esas tres formas comparten clave y
+`node uno.mjs a` frente a `node uno.mjs b` siguen separadas. La clave se guarda legible, sin hash. Un test por forma.
+Lo demás de tu entrega está bien (sondas del coordinador con instantáneas de la transcripción real: permite tras una
+consulta respondida, deniega con la invocación sin respuesta, y la consulta desbloquea el estado de tres fallos).
+Pega la salida de `node --test herramientas/lib/*.test.mjs`.

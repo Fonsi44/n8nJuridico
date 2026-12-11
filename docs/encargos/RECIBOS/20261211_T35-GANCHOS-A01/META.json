@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T35-GANCHOS-A01",
+  "rama": "codex/ganchos-a01",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-ganchos-a01",
+  "base_oid": "c35af3a41d98b3f4a94d9b26394ac93724279246",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 540,
+  "lineas_diff": 205,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "c5f45a7da3abd46b5bed417f872d56d7f6ae703dd196917c1147a531caa0de40",
+  "fin_utc": "2026-12-11T18:47:53.132Z"
+}

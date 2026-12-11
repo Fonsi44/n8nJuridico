@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T30-CI",
+  "rama": "codex/ci",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-ci",
+  "base_oid": "82c14ae01e3bd499a3150d9873c2303f416d297a",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 523,
+  "lineas_diff": 277,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "fae78ab9c0045a9984843efca931ff617d8e1df9eb21ceb3b04e3eb557e5a043",
+  "fin_utc": "2026-12-11T17:25:00.179Z"
+}

@@ -1,0 +1,472 @@
+diff --git a/.github/workflows/mutaciones.yml b/.github/workflows/mutaciones.yml
+new file mode 100644
+index 0000000..4adde9c
+--- /dev/null
++++ b/.github/workflows/mutaciones.yml
+@@ -0,0 +1,42 @@
++# NUEVO-PORQUE: T30. Ejecuta Stryker semanalmente y de forma manual.
++name: mutaciones
++on:
++  schedule:
++    - cron: '23 3 * * 1'
++  workflow_dispatch:
++permissions:
++  contents: read
++concurrency:
++  group: mutaciones-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
++  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
++jobs:
++  mutaciones:
++    runs-on: ubuntu-latest
++    timeout-minutes: 90
++    env:
++      DATABASE_URL: postgres://chat:chat@127.0.0.1:5433/chat
++      N8N_VERIFICAR: '1'
++    services:
++      postgres:
++        image: postgres:17
++        env:
++          POSTGRES_USER: chat
++          POSTGRES_PASSWORD: chat
++          POSTGRES_DB: chat
++        ports:
++          - 5433:5432
++        options: >-
++          --health-cmd "pg_isready -U chat -d chat"
++          --health-interval 5s
++          --health-timeout 3s
++          --health-retries 10
++    steps:
++      - uses: actions/checkout@v7
++      - uses: pnpm/action-setup@v6
++      - uses: actions/setup-node@v7
++        with:
++          node-version: 24
++          cache: 'pnpm'
++      - name: dependencias
++        run: pnpm install --frozen-lockfile
++      - run: node herramientas/verificar.mjs mutaciones
+diff --git a/.github/workflows/verificar.yml b/.github/workflows/verificar.yml
+index cea6905..5e71d86 100644
+--- a/.github/workflows/verificar.yml
++++ b/.github/workflows/verificar.yml
+@@ -1,4 +1,4 @@
+-# NUEVO-PORQUE: D16. La CI ejecuta la misma verificación que el pre-push: herramientas/verificar.mjs.
++# NUEVO-PORQUE: D16. Verificación del checkout limpio para push a main y pull requests.
+ name: verificar
+ on:
+   push:
+@@ -6,9 +6,14 @@ on:
+   pull_request:
+ permissions:
+   contents: read
++concurrency:
++  # Cada push a main tiene un grupo propio para que tampoco se cancelen los pendientes.
++  group: verificar-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.head.label || github.ref }}
++  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+ jobs:
+   verificar:
+     runs-on: ubuntu-latest
++    timeout-minutes: 20
+     env:
+       DATABASE_URL: postgres://chat:chat@127.0.0.1:5433/chat
+       N8N_VERIFICAR: '1'
+@@ -30,9 +35,11 @@ jobs:
+       - uses: actions/checkout@v7
+         with:
+           fetch-depth: 0   # gitleaks revisa toda la historia
++      - uses: pnpm/action-setup@v6
+       - uses: actions/setup-node@v7
+         with:
+           node-version: 24
++          cache: 'pnpm'
+       - name: gitleaks 8.30.1 (binario oficial, con su checksum)
+         run: |
+           cd "$RUNNER_TEMP"
+@@ -61,10 +68,6 @@ jobs:
+           grep " $f\$" osv-scanner_SHA256SUMS | sha256sum -c -
+           chmod +x "$f" && sudo mv "$f" /usr/local/bin/osv-scanner
+           rm -f ./*.tar.gz ./*.sha256 ./*_checksums.txt ./*SHA256SUMS
+-      - name: pnpm (cuando exista package.json, con packageManager)
+-        if: hashFiles('package.json') != ''
+-        uses: pnpm/action-setup@v6
+       - name: dependencias
+-        if: hashFiles('package.json') != ''
+         run: pnpm install --frozen-lockfile
+-      - run: node herramientas/verificar.mjs todo
++      - run: node herramientas/verificar.mjs ci
+diff --git a/docs/README.md b/docs/README.md
+index 81491e9..25fe010 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -69,7 +69,7 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
+ | `herramientas/` | CLIs de desarrollo en Node sin dependencias (D13); la lógica pura y sus tests, en `herramientas/lib/`. |
+ | `lefthook.yml` | Ganchos de git con lefthook (`pnpm exec lefthook install` en cada clon). |
+ | `commitlint.config.mjs` | Formato del asunto de los commits. |
+-| `.github/` | CI (`workflows/verificar.yml`). |
++| `.github/` | CI de push y PR (`workflows/verificar.yml`) y mutaciones semanales (`workflows/mutaciones.yml`). |
+ | `.claude/` | Configuración de Claude Code del proyecto; `skills` es un enlace a `.agents/skills`. |
+ | `.codex/` | Configuración de Codex del proyecto (modelo, sin MCP). |
+ | `.agents/` | Skills del proyecto (`.agents/skills/`). |
+diff --git a/docs/conocimiento/paginas/calidad.md b/docs/conocimiento/paginas/calidad.md
+index 5918c2c..9b4da5b 100644
+--- a/docs/conocimiento/paginas/calidad.md
++++ b/docs/conocimiento/paginas/calidad.md
+@@ -1,10 +1,17 @@
+ ---
+ titulo: Calidad del código con herramientas probadas (D27)
+-fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.config.ts, eslint.config.mjs, https://stryker-mutator.io/docs/stryker-js/vitest-runner/]
++fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.config.ts, eslint.config.mjs, .github/workflows/verificar.yml, .github/workflows/mutaciones.yml, https://stryker-mutator.io/docs/stryker-js/vitest-runner/]
+ actualizado: 2026-12-11
+ ---
+ 
+-`pnpm verificar` (pre-push y CI) = Postgres sano + typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
++- **Pre-push** ejecuta `pnpm verificar` sobre el árbol enviado con Postgres sano, typecheck, lint,
++  `test:cobertura`, `duplicados` y `mutar` (Stryker), además de las comprobaciones del repositorio (ver [[ganchos]]).
++- **CI de push a `main` y de PR** ejecuta `verificar.mjs ci` con tests de herramientas, `saber lint`, tope de tamaño,
++  gitleaks, actionlint, lychee, osv-scanner, typecheck, lint, cobertura y duplicados. Límite de 20 min.
++- **CI semanal** ejecuta solo Stryker con `verificar.mjs mutaciones`, los lunes a las 03:23 UTC desde `main`.
++  Admite también ejecución manual. Límite de 90 min.
++- `verificar.mjs todo` reúne ambos grupos. La CLI registra el inicio, el resultado y la duración de cada etapa.
++  Ambos workflows restauran la caché del almacén de pnpm con la clave derivada de `pnpm-lock.yaml`.
+ 
+ Arranca Docker (`colima start`) antes de verificar en local o hacer push. La verificación usa `docker-compose` para
+ levantar `db`, espera hasta 60 s al healthcheck y usa la `DATABASE_URL` de `.env.example`. GitHub Actions suministra
+@@ -27,7 +34,7 @@ pueden saltarse si no se ha configurado la URL.
+ - **Stryker copia el proyecto a un sandbox** y falla con el enlace simbólico `.claude/skills` (ENOTSUP), así que
+   `ignorePatterns` excluye lo que no es código.
+ - **La caché incremental de Stryker engaña**: dio por superviviente un mutante que un test nuevo ya mataba.
+-  Está desactivada (`incremental: false`); con este tamaño, la ejecución completa tarda unos 16 s.
++  Está desactivada (`incremental: false`). En T01 y T02 la ejecución completa tardaba unos 16 s.
+ - **Primera medición**: 75,7 % en el código de T01 y T02. Los tests añadidos (versión retroactiva,
+   texto antes o después del marcador, mensajes de error) la subieron a 94,3 %. Los 4 supervivientes que quedan son
+   equivalentes: `>=` dentro de un `if` que ya excluye la igualdad, `\S*$` tras un `trim` y `\s` en lugar de `\s+`,
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index b5244e6..9c6ea3a 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -1,6 +1,6 @@
+ ---
+ titulo: Ganchos de git y de Claude Code
+-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
++fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml, .github/workflows/mutaciones.yml, herramientas/pesado.mjs]
+ actualizado: 2026-12-11
+ ---
+ 
+@@ -19,8 +19,10 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+     osv-scanner (si cambia `pnpm-lock.yaml`).
+ - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
+ - **pre-push** → `verificar.mjs push`: admite cambios locales. Para cada OID de commit enviado, materializa y comprueba su árbol con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
+-  Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
+-- **CI** → `verificar.mjs todo`: comprueba el checkout, su historia y `pnpm verificar` con Postgres 17 (ver [[calidad]]).
++  `pnpm verificar` incluye cobertura y Stryker. Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
++- **CI de push a `main` y de PR** → `verificar.mjs ci`: checkout, historia y cobertura con Postgres 17.
++  Cada push a `main` conserva su ejecución. Los PR cancelan ejecuciones anteriores de la misma rama de origen.
++- **CI semanal y manual** → `verificar.mjs mutaciones`: Stryker con Postgres 17 (ver [[calidad]]). Los binarios que descarga la CI van en `$RUNNER_TEMP` por D26.
+ - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
+ - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
+   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
+@@ -54,6 +56,4 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+   auditoría `A<nn>-AUDITORIA`, y excluye las ramas cuyo último recibo tiene `REVISION.md`, como T16.
+   Bloquea una sola vez (`stop_hook_active`). Ver [[encargos-codex]].
+ 
+-La CI descarga sus binarios en `$RUNNER_TEMP`: dentro del repo, la comprobación de estructura (D26) los rechaza.
+-
+ Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.
+diff --git a/docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md b/docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md
+new file mode 100644
+index 0000000..091b2c2
+--- /dev/null
++++ b/docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md
+@@ -0,0 +1,18 @@
++# Reproducciones de T16 contra main tras los arreglos (2026-12-11)
++
++Guiones de la auditoría T16 (`juez-repro.ts`, `pipeline-repro.ts`, `pipeline-repro-cache.ts`), ejecutados contra
++`main` en `82c14ae` con una aserción suave que anota «ya no se reproduce» en vez de abortar. Sin API ni red.
++
++| Hallazgo | Resultado |
++|---|---|
++| P1-6 derogación sin fecha servida como vigente | Ya no se reproduce (abstención) |
++| P1-7 caché que sirve una norma ya derogada | Ya no se reproduce (abstención dentro del TTL) |
++| P2-9 ficha antigua que sobrescribe una nueva | Ya no se reproduce |
++| P2-1 jurisdicción descartada como P0 | Ya no se reproduce |
++| P2-3 verificador con cita ajena | Ya no se reproduce |
++| P1-2 cita literal con la conclusión contraria | **Sigue**: T25 (implicación) está desactivado hasta medirlo, y el juez v2 no detecta contradicciones |
++| P1-8 tope de gasto tras el cargo | **Sigue abierto**: T20 no está integrado |
++| P1-3, P1-4 y P1-5 | Los guiones se cortan antes (el chat ahora se abstiene donde antes respondía); cubiertos por los tests en rojo de T18 y T19, pero no confirmados con el guion original |
++
++Conclusión: no se puede decir que los P1 estén cerrados. Faltan P1-2 (diseño pendiente de medir) y P1-8 (T20), y
++P1-3, P1-4 y P1-5 solo tienen la prueba de sus tests.
+diff --git a/herramientas/lib/frontera.test.mjs b/herramientas/lib/frontera.test.mjs
+index b4af7e1..a1cdfd2 100644
+--- a/herramientas/lib/frontera.test.mjs
++++ b/herramientas/lib/frontera.test.mjs
+@@ -55,7 +55,7 @@ test("P2-14: pnpm test usa la cola y Bash exige la entrada explícita por ella",
+ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento preparado", (t) => {
+   const { dir, escribir, git } = fixture(t);
+   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+-  for (const nombre of ["ayuda", "ganchos"]) {
++  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
+     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
+   }
+   escribir("herramientas/lib/simple.test.mjs", "export {};\n");
+@@ -80,6 +80,46 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
+   assert.equal(sinPreparar.status, 0, sinPreparar.stderr);
+ });
+ 
++test("T30: la CLI ejecuta y anuncia las etapas de cada grupo", (t) => {
++  const { dir, escribir, git } = fixture(t);
++  escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
++  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
++    const ruta = `herramientas/lib/${nombre}.mjs`;
++    escribir(ruta, leer(ruta));
++  }
++  escribir("docs/README.md", "Documento");
++  escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
++  escribir(".github/workflows/verificar.yml", "Workflow");
++  git("add", "docs", ".github");
++  for (const binario of ["node", "actionlint", "lychee", "osv-scanner", "gitleaks", "pnpm"]) {
++    escribir(`bin/${binario}`, `#!/bin/sh\necho 'ejecutado ${binario}' "$@" >> etapas.log\n`, 0o755);
++  }
++  const etapasCi = [
++    /^node --test/, /^node herramientas\/saber.mjs lint$/, /^gitleaks git/,
++    /^actionlint /, /^lychee /, /^osv-scanner scan/, /^pnpm typecheck$/, /^pnpm lint$/,
++    /^node herramientas\/verificar.mjs producto pnpm test:cobertura$/, /^pnpm duplicados$/,
++  ];
++  const etapaMutaciones = /^node herramientas\/verificar.mjs producto pnpm mutar$/;
++  for (const [grupo, esperado] of [
++    ["ci", etapasCi], ["mutaciones", [etapaMutaciones]], ["todo", [...etapasCi, etapaMutaciones]],
++  ]) {
++    const registro = path.join(dir, "etapas.log");
++    fs.rmSync(registro, { force: true });
++    const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", grupo], {
++      cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` },
++    });
++    assert.equal(salida.status, 0, salida.stderr);
++    const ejecutadas = fs.readFileSync(registro, "utf8").trim().split("\n");
++    assert.equal(ejecutadas.length, esperado.length);
++    esperado.forEach((patron, indice) => assert.match(ejecutadas[indice].replace(/^ejecutado /, ""), patron));
++    const inicios = salida.stdout.match(/^verificar: inicio (.+)$/gm);
++    const finales = salida.stdout.match(/^verificar: fin (.+) \(ok, [\d.]+ s\)$/gm);
++    const total = esperado.length + Number(grupo !== "mutaciones"); // Incluye el tope de tamaño.
++    assert.equal(inicios?.length, total);
++    assert.equal(finales?.length, total);
++  }
++});
++
+ test("P2-13: el gancho de push recibe los OID por stdin", () => {
+   assert.match(leer("lefthook.yml"), /pre-push:[\s\S]*?use_stdin: true[\s\S]*?verificar\.mjs push/);
+ });
+@@ -89,7 +129,7 @@ test("P2-13: pre-push comprueba el árbol enviado y pasa su OID a gitleaks con e
+   const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+   escribir("docs/README.md", "Documento del árbol");
+   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+-  for (const nombre of ["ayuda", "ganchos"]) {
++  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
+     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
+   }
+   escribir("herramientas/lib/simple.test.mjs", "export {};\n");
+diff --git a/herramientas/lib/verificar.mjs b/herramientas/lib/verificar.mjs
+new file mode 100644
+index 0000000..d43d695
+--- /dev/null
++++ b/herramientas/lib/verificar.mjs
+@@ -0,0 +1,15 @@
++// NUEVO-PORQUE: T30. El contrato de los grupos de CI se comprueba sin lanzar herramientas.
++export const comprobacionesRepo = [
++  "herramientas", "saber", "gitleaks", "tamaño", "actionlint", "lychee", "osv",
++];
++
++const comprobacionesCi = [...comprobacionesRepo, "typecheck", "lint", "test:cobertura", "duplicados"];
++
++export function seleccionarComprobaciones(grupo) {
++  switch (grupo) {
++    case "ci": return [...comprobacionesCi];
++    case "mutaciones": return ["mutar"];
++    case "todo": return [...comprobacionesCi, ...seleccionarComprobaciones("mutaciones")];
++    default: throw new Error(`grupo de verificación desconocido: ${grupo}`);
++  }
++}
+diff --git a/herramientas/lib/verificar.test.mjs b/herramientas/lib/verificar.test.mjs
+new file mode 100644
+index 0000000..a72a810
+--- /dev/null
++++ b/herramientas/lib/verificar.test.mjs
+@@ -0,0 +1,14 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { seleccionarComprobaciones } from "./verificar.mjs";
++
++test("CI y mutaciones forman todo sin solaparse", () => {
++  const ci = seleccionarComprobaciones("ci");
++  const mutaciones = seleccionarComprobaciones("mutaciones");
++  assert.deepEqual(ci, [
++    "herramientas", "saber", "gitleaks", "tamaño", "actionlint", "lychee", "osv",
++    "typecheck", "lint", "test:cobertura", "duplicados",
++  ]);
++  assert.deepEqual(mutaciones, ["mutar"]);
++  assert.deepEqual([...ci, ...mutaciones], seleccionarComprobaciones("todo"));
++});
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index e1f8380..2aaf31e 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -1,6 +1,8 @@
+ #!/usr/bin/env node
+ // NUEVO-PORQUE: una sola verificación para pre-commit, pre-push y la CI (B3, B4, D16).
+-// Uso: node herramientas/verificar.mjs [todo]   CI: toda la historia, todo el repo y `pnpm verificar`
++// Uso: node herramientas/verificar.mjs [todo]   todas las comprobaciones del checkout
++//      node herramientas/verificar.mjs ci       todas las comprobaciones salvo Stryker
++//      node herramientas/verificar.mjs mutaciones   solo Stryker con Postgres
+ //      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
+ //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
+ //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
+@@ -11,6 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
+ import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
++import { comprobacionesRepo, seleccionarComprobaciones } from "./lib/verificar.mjs";
+ 
+ if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
+ 
+@@ -27,13 +30,27 @@ function comprobarGit(cwd, env, ...args) {
+   return execFileSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+ }
+ 
+-function paso(nombre, orden, args, cwd, env = entorno) {
+-  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8" });
++function etapa(nombre, comprobar) {
++  const inicio = performance.now();
++  let estado = "fallo";
++  fs.writeSync(1, `verificar: inicio ${nombre}\n`);
++  try {
++    const fallo = comprobar();
++    if (!fallo) estado = "ok";
++    return fallo;
++  } finally {
++    const segundos = ((performance.now() - inicio) / 1000).toFixed(2);
++    fs.writeSync(1, `verificar: fin ${nombre} (${estado}, ${segundos} s)\n`);
++  }
++}
++
++function paso(nombre, orden, args, cwd, env = entorno, stdio = "pipe") {
++  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8", stdio });
+   if (r.error?.code === "ENOENT") return `${nombre}: no encuentro «${orden}» (instálalo; no se salta)`;
+   return r.status === 0 ? null : `${nombre}: falla «${[orden, ...args].join(" ")}»\n${((r.stdout ?? "") + (r.stderr ?? "")).trim().slice(-2000)}`;
+ }
+ 
+-function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
++function prepararComprobacionesRepo({ cwd, envGit, staged, oid, bytesPreparados }) {
+   const env = bytesPreparados ? { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) } : entorno;
+   const { archivosGrandes, faltaDocumentacion } = cargar(path.join(cwd, "herramientas/lib/ganchos.mjs"));
+   const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
+@@ -49,24 +66,65 @@ function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
+     .map((f) => path.join("herramientas/lib", f));
+   const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
+   const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
+-  const fallos = [
+-    paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
+-    paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
+-    paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
++  return {
++    herramientas: () => paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
++    saber: () => paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
++    gitleaks: () => paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
+       ...(oid ? [`--log-opts=${oid}`] : []), "--redact", "--no-banner", "."], cwd, envGit),
+-    grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
+-    staged && faltaDocumentacion(cambios) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
+-    workflows.length ? paso("actionlint", "actionlint", workflows, cwd, env) : null,
+-    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
+-    !staged || rutas.includes("pnpm-lock.yaml")
+-      ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
+-  ];
++    tamaño: () => grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
++    documentacion: () => faltaDocumentacion(cambios)
++      ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
++    actionlint: workflows.length ? () => paso("actionlint", "actionlint", workflows, cwd, env) : null,
++    lychee: md.length ? () => paso("lychee (enlaces)", "lychee",
++      ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
++    osv: !staged || rutas.includes("pnpm-lock.yaml")
++      ? () => paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
++  };
++}
++
++function ejecutarComprobaciones(nombres, comprobaciones) {
++  return nombres.filter((nombre) => comprobaciones[nombre])
++    .map((nombre) => etapa(nombre, comprobaciones[nombre])).filter(Boolean);
++}
++
++function tieneProducto(cwd) {
+   const pkg = path.join(cwd, "package.json");
+-  if (!staged && fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar) {
+-    const falloInstalacion = oid ? paso("dependencias del árbol", "pnpm", ["install", "--frozen-lockfile"], cwd, env) : null;
+-    fallos.push(falloInstalacion ?? paso("pnpm verificar", "pnpm", ["verificar"], cwd, env));
++  return fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar;
++}
++
++function verificarCopiaPreparada(contexto) {
++  const { cwd, oid, staged } = contexto;
++  const nombres = [...comprobacionesRepo];
++  if (staged) nombres.splice(nombres.indexOf("actionlint"), 0, "documentacion");
++  const fallos = ejecutarComprobaciones(nombres, prepararComprobacionesRepo(contexto));
++  if (oid && tieneProducto(cwd)) {
++    const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
++    const fallo = etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
++      ["install", "--frozen-lockfile"], cwd, env, "inherit"))
++      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar"], cwd, env, "inherit"));
++    if (fallo) fallos.push(fallo);
++  }
++  return fallos;
++}
++
++function verificarCheckout(grupo) {
++  const seleccion = seleccionarComprobaciones(grupo);
++  const repo = seleccion.filter((nombre) => comprobacionesRepo.includes(nombre));
++  const fallos = repo.length ? ejecutarComprobaciones(repo, prepararComprobacionesRepo({
++    cwd: RAIZ, envGit: process.env, staged: false,
++  })) : [];
++  if (grupo === "todo" && !tieneProducto(RAIZ)) return fallos;
++
++  for (const nombre of seleccion.filter((nombre) => !comprobacionesRepo.includes(nombre))) {
++    const fallo = etapa(nombre, () => {
++      if (["test:cobertura", "mutar"].includes(nombre)) {
++        return paso(nombre, "node", ["herramientas/verificar.mjs", "producto", "pnpm", nombre], RAIZ, entorno, "inherit");
++      }
++      return paso(nombre, "pnpm", [nombre], RAIZ, entorno, "inherit");
++    });
++    if (fallo) return [...fallos, fallo];
+   }
+-  return fallos.filter(Boolean);
++  return fallos;
+ }
+ 
+ // Lee blobs directamente: una copia de checkout aplicaría filtros y conversiones de fin de línea.
+@@ -124,7 +182,7 @@ function verificarCopia(oid) {
+       fs.copyFileSync(indice, envGit.GIT_INDEX_FILE);
+     }
+     const bytesPreparados = materializarIndice(cwd, envGit);
+-    return verificar({ cwd, envGit, staged: !oid, oid, bytesPreparados });
++    return verificarCopiaPreparada({ cwd, envGit, staged: !oid, oid, bytesPreparados });
+   } finally {
+     fs.rmSync(dir, { recursive: true, force: true });
+   }
+@@ -144,8 +202,8 @@ function verificarPush(entrada) {
+ }
+ 
+ const [orden = "todo", ...args] = process.argv.slice(2);
+-if (!["commit", "push", "todo", "producto"].includes(orden)) {
+-  console.error("uso: node herramientas/verificar.mjs [todo|commit|push]");
++if (!["commit", "push", "todo", "ci", "mutaciones", "producto"].includes(orden)) {
++  console.error("uso: node herramientas/verificar.mjs [todo|ci|mutaciones|commit|push]");
+   process.exit(2);
+ }
+ try {
+@@ -159,7 +217,7 @@ try {
+   } else {
+     const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
+       : orden === "commit" ? verificarCopia()
+-      : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
++      : verificarCheckout(orden);
+     for (const f of fallos) console.error(`verificar: ${f}`);
+     if (!fallos.length) console.log(`verificar ${orden}: ok`);
+     process.exitCode = fallos.length ? 1 : 0;
