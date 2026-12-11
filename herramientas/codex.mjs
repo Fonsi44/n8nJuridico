@@ -241,8 +241,6 @@ function cerrar(tarjeta) {
   const { inicio } = reciboDe(tarjeta);
   const integrada = git(RAIZ, "branch", "--merged", "main", "--list", inicio.rama);
   if (!integrada) fallar(`${inicio.rama} no está integrada en main; no la cierro`);
-  // projectmem regenera .projectmem/summary.md también en el worktree; es generado, se descarta antes de borrar.
-  if (fs.existsSync(inicio.worktree)) git(inicio.worktree, "checkout", "--", ".projectmem/summary.md");
   if (fs.existsSync(inicio.worktree)) git(RAIZ, "worktree", "remove", inicio.worktree);
   git(RAIZ, "branch", "-d", inicio.rama);
   console.log(`cerrado: ${inicio.worktree} y ${inicio.rama}`);

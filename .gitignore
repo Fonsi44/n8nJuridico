@@ -1,4 +1,6 @@
 .projectmem/events.jsonl
+# Derivado de events.jsonl; projectmem lo reescribe tras cada commit (post-commit en segundo plano).
+.projectmem/summary.md
 .projectmem/watch.pid
 .projectmem/watch.log
 .projectmem/structure.json

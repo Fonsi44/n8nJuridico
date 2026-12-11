@@ -37,8 +37,8 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
 6. **Integrar**: commit en la rama `codex/<slug>` con el trailer `Autor-codigo: codex` al final del mensaje.
    `git -C <worktree> rebase main` (main avanza con
    docs y recibos mientras Codex trabaja); tests otra vez; `git merge --ff-only codex/<slug>` en `main`.
-7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main; descarta
-   antes el `.projectmem/summary.md` regenerado en el worktree, que si no impide borrarlo).
+7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main).
+   `.projectmem/summary.md` no se versiona: projectmem lo reescribe tras cada commit y no bloquea rebases ni cierres.
 
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
 Error conocido: [[codex-broker-vivo]].
