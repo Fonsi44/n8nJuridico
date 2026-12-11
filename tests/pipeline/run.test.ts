@@ -441,3 +441,12 @@ test('un error inesperado se registra en el log del servidor', async () => {
   expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), expect.any(Error));
   log.mockRestore();
 });
+
+test('el esfuerzo del redactor es configurable y medium por defecto', async () => {
+  const conDefecto = setup();
+  await createRunQuestion(conDefecto.deps)(q, conDefecto.emit);
+  expect(conDefecto.complete).toHaveBeenLastCalledWith(expect.objectContaining({ system: WRITER_SYSTEM, effort: 'medium' }));
+  const alto = setup();
+  await createRunQuestion({ ...alto.deps, esfuerzoRedactor: 'high' })(q, alto.emit);
+  expect(alto.complete).toHaveBeenLastCalledWith(expect.objectContaining({ system: WRITER_SYSTEM, effort: 'high' }));
+});

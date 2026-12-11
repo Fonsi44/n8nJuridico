@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crearChatHandler, hoyEnMadrid, leerConfig, leerVerificador } from '../../src/server/deps';
+import { crearChatHandler, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerVerificador } from '../../src/server/deps';
 
 const env: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
@@ -54,5 +54,14 @@ describe('crearChatHandler', () => {
   });
   it('rechaza un valor inválido del verificador al montar', () => {
     expect(() => crearChatHandler({ ...env, VERIFICADOR: 'sí' }, { fetch })).toThrow(/VERIFICADOR/);
+  });
+});
+
+describe('leerEsfuerzoRedactor', () => {
+  it('medium por defecto; acepta medium y high; rechaza el resto', () => {
+    expect(leerEsfuerzoRedactor({ NODE_ENV: 'test' })).toBe('medium');
+    expect(leerEsfuerzoRedactor({ NODE_ENV: 'test', ESFUERZO_REDACTOR: 'high' })).toBe('high');
+    expect(leerEsfuerzoRedactor({ NODE_ENV: 'test', ESFUERZO_REDACTOR: 'medium' })).toBe('medium');
+    expect(() => leerEsfuerzoRedactor({ NODE_ENV: 'test', ESFUERZO_REDACTOR: 'max' })).toThrow(/ESFUERZO_REDACTOR/);
   });
 });

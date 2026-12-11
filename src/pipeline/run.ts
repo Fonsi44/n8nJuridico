@@ -19,6 +19,7 @@ export interface RunDeps {
   failedRatioThreshold: number;
   maxEvidence: number;
   verificador?: boolean;
+  esfuerzoRedactor?: 'medium' | 'high';   // medium por defecto; high se mide antes de adoptarlo
 }
 
 const NOTICES = [
@@ -169,7 +170,7 @@ export async function runQuestion(
       system: WRITER_SYSTEM,
       messages: [{ role: 'user', content: writerUserMessage(plan.standaloneQuestion, evidence) }],
       maxTokens: 4000,
-      effort: 'medium',
+      effort: deps.esfuerzoRedactor ?? 'medium',
     });
     const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
     emit({ type: 'auditing', sentences: audit.sentences.length });

@@ -41,6 +41,13 @@ export function leerVerificador(env: NodeJS.ProcessEnv): boolean {
   throw new Error('Configuración inválida: VERIFICADOR debe ser on u off');
 }
 
+/** Esfuerzo del redactor (LLM #2): medium por defecto; high solo si la medición con 3 ejecuciones lo justifica. */
+export function leerEsfuerzoRedactor(env: NodeJS.ProcessEnv): 'medium' | 'high' {
+  const valor = env.ESFUERZO_REDACTOR ?? 'medium';
+  if (valor === 'medium' || valor === 'high') return valor;
+  throw new Error('Configuración inválida: ESFUERZO_REDACTOR debe ser medium o high');
+}
+
 /** La fecha de hoy en España: la vigencia se resuelve con la fecha jurídica local, no con la de UTC. */
 export function hoyEnMadrid(ahora: Date = new Date()): IsoDate {
   return parseIsoDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(ahora));
@@ -55,7 +62,7 @@ export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof f
   const boe = withCache(createBoeConnector({ fetch: deps.fetch }), createPgCacheRepo(pool),
     { normaCheckTtlMs: NORMA_CHECK_TTL_MS, searchTtlMs: SEARCH_TTL_MS });
   const runQuestion = createRunQuestion({
-    llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador,
+    llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, esfuerzoRedactor: leerEsfuerzoRedactor(env),
   });
   return createChatHandler({ runQuestion, conversations: createPgConversations(pool) });
 }
