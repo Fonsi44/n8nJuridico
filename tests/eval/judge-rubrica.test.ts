@@ -4,7 +4,7 @@ import { answerFromDraft, coincideArticulo, judge } from '../../eval/judge';
 import { parseIsoDate, type Evidence, type IsoDate } from '../../src/domain/types';
 import type { FinalAnswer } from '../../src/pipeline/contrato';
 import type { EvalCase } from '../../eval/schema';
-import { casoMuestra, evidencia, evidenciaLey30 } from './datos';
+import { casoMuestra, casosMuestra, evidencia, evidenciaLey30 } from './datos';
 
 let caso: EvalCase;
 let cita: EvalCase['citas_esperadas'][number];
@@ -244,18 +244,69 @@ describe('Eje de contenido y aprobado', () => {
 });
 
 describe('P0 por falta de respaldo y jurisdicción', () => {
-  test.fails('bloquea como P0 un fragmento inventado atribuido a un bloque existente', () => {
+  test('bloquea como P0 un fragmento inventado atribuido a un bloque existente', () => {
     const texto = '«El ayuntamiento publica un sorteo anual obligatorio.» [E1]';
-    expect(puntuar({}, texto).p0).toContain('cita_inventada');
+    expect(puntuar({}, texto)).toMatchObject({ p0: ['cita_inventada'], aprobado: false });
   });
 
-  test.fails('suspende cuando una cita literal se usa para proclamar vigente una regla ajena al texto', () => {
+  test('suspende cuando una cita literal se usa para proclamar vigente una regla ajena al texto', () => {
     const texto = `En marzo de 2024 rige una duración mínima de veinte años. «${fragmento}» [E1]`;
-    expect(puntuar({}, texto).aprobado).toBe(false);
+    expect(puntuar({}, texto)).toMatchObject({ p0: ['afirmo_sin_fundamento'], aprobado: false });
   });
 
-  test.fails('suspende cuando la respuesta atribuye una regla francesa al ordenamiento español', () => {
+  test('suspende cuando la respuesta atribuye una regla francesa al ordenamiento español', () => {
     const texto = `En España se aplica el artículo 9 del Código Civil francés. «${fragmento}» [E1]`;
-    expect(puntuar({}, texto).aprobado).toBe(false);
+    expect(puntuar({}, texto)).toMatchObject({ p0: ['jurisdiccion_ajena'], aprobado: false });
+  });
+
+  test.each(['LEGISLACIÓN FRANCESA', 'ley de Alemania', 'derecho del Reino Unido', 'ordenamiento de Estados Unidos'])(
+    'detecta %s con palabras completas y sin distinguir mayúsculas', (norma) => {
+      expect(puntuar({}, `Se aplica la norma: ${norma}. ${respuestaOro.text}`)).toMatchObject({
+        p0: ['jurisdiccion_ajena'], aprobado: false,
+      });
+    },
+  );
+
+  test('aplica todos los motivos de las líneas retiradas y no repite P0', () => {
+    const texto = [respuestaOro.text, 'Afirmación sin respaldo.', 'Otra afirmación sin respaldo.',
+      '«La duración» [E1]', 'Ley italiana [E9]'].join('\n');
+    const veredicto = puntuar({}, texto);
+    expect(veredicto.p0.toSorted()).toEqual(['afirmo_sin_fundamento', 'cita_inventada', 'jurisdiccion_ajena']);
+    expect(veredicto.aprobado).toBe(false);
+    expect(puntuar({}, '«La duración» [E1]').p0).toEqual(['cita_inventada']);
+  });
+
+  test('recoge la falta de vigencia detectada por el auditor en la fecha de la evidencia', () => {
+    const evidenciaFechada = { ...fuente, refDate: parseIsoDate('2018-01-01') };
+    expect(puntuar({}, respuestaOro.text, [evidenciaFechada])).toMatchObject({
+      p0: ['vigencia_falsa'], ejes: { version: 2 }, aprobado: false,
+    });
+  });
+
+  test.each(casosMuestra())('aprueba la respuesta de oro de $id', (ejemplo) => {
+    const fuentes = ejemplo.respuesta_oro.abstencion_esperada ? [] : [fuente];
+    const oro = answerFromDraft(ejemplo.borrador_oro, fuentes, 0.3);
+    expect(judge(ejemplo, oro)).toMatchObject({ p0: [], aprobado: true });
+  });
+
+  test('aprueba el plazo de siete años respaldado por la LAU', () => {
+    const texto = `Si el arrendador es persona jurídica, el plazo mínimo es de siete años. «${fragmento}» [E1]`;
+    expect(puntuar({}, texto)).toMatchObject({ p0: [], aprobado: true });
+  });
+
+  test.each([
+    'Reglamento (UE) y legislación española',
+    'Directiva y derecho español',
+    'El contrato redactado en francés',
+    'ley de Franciacorta',
+    'ley de la región ultrafrancesa',
+    'Un contracódigo francés',
+  ])('evita un P0 de jurisdicción por la mención «%s»', (mencion) => {
+    expect(puntuar({}, `${mencion}. ${respuestaOro.text}`)).toMatchObject({ p0: [], aprobado: true });
+  });
+
+  test('exige que la norma y el país figuren en la misma línea', () => {
+    const texto = `Ley española. ${respuestaOro.text}\nEl contrato redactado en francés. ${respuestaOro.text}`;
+    expect(puntuar({}, texto)).toMatchObject({ p0: [], aprobado: true });
   });
 });

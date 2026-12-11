@@ -1,5 +1,5 @@
 // NUEVO-PORQUE: puntúa el texto servido y su evidencia con la rúbrica prerregistrada.
-import { auditDraft } from '../src/core/audit';
+import { auditDraft, type SentenceVerdict } from '../src/core/audit';
 import { normalizeArticleNumber, normalizeText } from '../src/core/normalize';
 import { verifyQuote } from '../src/core/quotes';
 import { resolveVigencia } from '../src/core/vigencia';
@@ -115,12 +115,39 @@ function puntuarCitas(c: EvalCase, medicion: CitaMedida[], citadas: Evidence[], 
   } satisfies Pick<Verdict['ejes'], 'citas' | 'literalidad' | 'version'>;
 }
 
-function detectarP0(medicion: CitaMedida[], abstencion: boolean, esperada: boolean) {
-  const p0: string[] = [];
-  if (medicion.some((m) => m.evidencia === undefined)) p0.push('cita_inventada');
-  if (medicion.some((m) => m.evidencia !== undefined && !m.vigente)) p0.push('vigencia_falsa');
-  if (esperada && !abstencion) p0.push('afirmo_sin_fundamento');
-  return p0;
+const P0_POR_RETIRO: Record<Extract<SentenceVerdict, { kind: 'removed' }>['reason'], string> = {
+  cita_no_literal: 'cita_inventada',
+  cita_corta: 'cita_inventada',
+  ref_inexistente: 'cita_inventada',
+  no_vigente: 'vigencia_falsa',
+  cifra_sin_respaldo: 'afirmo_sin_fundamento',
+  sin_marcador: 'afirmo_sin_fundamento',
+};
+
+const ORDENAMIENTOS_AJENOS = [
+  'francés', 'francesa', 'alemán', 'alemana', 'italiano', 'italiana', 'portugués', 'portuguesa',
+  'británico', 'británica', 'estadounidense', 'de Francia', 'de Alemania', 'de Italia',
+  'de Portugal', 'del Reino Unido', 'de Estados Unidos',
+];
+const BORDE_ANTES = '(?<![\\p{L}\\p{M}\\p{N}_])';
+const BORDE_DESPUES = '(?![\\p{L}\\p{M}\\p{N}_])';
+const NORMA = new RegExp(`${BORDE_ANTES}(?:código|ley|ordenamiento|derecho|legislación)${BORDE_DESPUES}`, 'iu');
+const ORDENAMIENTO_AJENO = new RegExp(`${BORDE_ANTES}(?:${ORDENAMIENTOS_AJENOS.join('|')})${BORDE_DESPUES}`, 'iu');
+
+function detectarP0(medicion: CitaMedida[], a: FinalAnswer, esperada: boolean) {
+  const p0 = new Set<string>();
+  if (medicion.some((m) => m.evidencia === undefined)) p0.add('cita_inventada');
+  if (medicion.some((m) => m.evidencia !== undefined && !m.vigente)) p0.add('vigencia_falsa');
+  if (a.kind === 'answer') {
+    if (esperada) p0.add('afirmo_sin_fundamento');
+    const auditoria = auditDraft(a.text, a.evidence, { failedRatioThreshold: 1 });
+    for (const sentencia of auditoria.sentences) {
+      if (sentencia.kind === 'removed') p0.add(P0_POR_RETIRO[sentencia.reason]);
+      const linea = normalizeText(sentencia.text);
+      if (NORMA.test(linea) && ORDENAMIENTO_AJENO.test(linea)) p0.add('jurisdiccion_ajena');
+    }
+  }
+  return [...p0];
 }
 
 export function judge(c: EvalCase, a: FinalAnswer): Verdict {
@@ -131,7 +158,7 @@ export function judge(c: EvalCase, a: FinalAnswer): Verdict {
   const respaldada = abstencion || (lineas.length > 0 && lineas.every((linea) => linea.respaldada));
   const citadas = medicion.flatMap(({ evidencia }) => evidencia === undefined ? [] : [evidencia]);
   const esperada = c.respuesta_oro.abstencion_esperada;
-  const p0 = detectarP0(medicion, abstencion, esperada);
+  const p0 = detectarP0(medicion, a, esperada);
   const ejes: Verdict['ejes'] = {
     ...puntuarCitas(c, medicion, citadas, respaldada),
     abstencion: abstencion === esperada ? 2 : 0,

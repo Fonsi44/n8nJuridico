@@ -59,7 +59,7 @@ test('cuenta una cita correcta, una no literal y una literal de una versión ant
   ].join('\n');
   expect(judge(c, { ...answer, text, evidence: [...answer.evidence, evidencia('E2'), antigua] })).toMatchObject({
     aprobado: false, citasEmitidas: 3, citasCorrectas: 1,
-    p0: ['vigencia_falsa'], ejes: { literalidad: 0, version: 0 },
+    p0: ['vigencia_falsa', 'cita_inventada'], ejes: { literalidad: 0, version: 0 },
   });
 });
 
