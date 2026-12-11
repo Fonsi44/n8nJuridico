@@ -8,3 +8,7 @@
 tmp_codex/
 node_modules/
 graphify-out/
+.next/
+.pnpm-store/
+next-env.d.ts
+*.tsbuildinfo
