@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, REGLAS,
+  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpSobrantes,
 } from "./codex.mjs";
 
 const encargoBueno = [
@@ -55,4 +55,10 @@ test("elige la versión más alta del plugin, no la primera alfabética", () => 
 test("cuenta solo las líneas añadidas y quitadas del diff", () => {
   const diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-viejo\n+nuevo\n+otra\n contexto\n";
   assert.equal(lineasDiff(diff), 3);
+});
+
+test("D17: solo context-mode y projectmem pueden estar activos en un encargo", () => {
+  const lista = [{ name: "context-mode", enabled: true }, { name: "projectmem", enabled: true }, { name: "playwright", enabled: false }];
+  assert.deepEqual(mcpSobrantes(lista), []);
+  assert.deepEqual(mcpSobrantes([...lista, { name: "context7", enabled: true }]), ["context7"]);
 });

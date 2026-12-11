@@ -69,3 +69,9 @@ export function elegirVersion(nombres) {
 export function lineasDiff(diff) {
   return diff.split("\n").filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
 }
+
+/** D17: servidores MCP activos que no son context-mode ni projectmem (salida de `codex mcp list --json`). */
+export function mcpSobrantes(lista) {
+  const permitidos = new Set(["context-mode", "projectmem"]);
+  return lista.filter((s) => s.enabled && !permitidos.has(s.name)).map((s) => s.name);
+}

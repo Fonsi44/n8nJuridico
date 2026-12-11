@@ -1,0 +1,24 @@
+# NUEVO-PORQUE: D17. Los encargos a Codex solo cargan context-mode y projectmem.
+# codex.mjs lanzar se niega si `codex mcp list` muestra otro servidor activo.
+
+[mcp_servers.chrome-devtools]
+enabled = false
+
+[mcp_servers.context7]
+enabled = false
+
+# cua_repl viene de este plugin; un [mcp_servers] parcial de un servidor de plugin no es válido.
+[plugins."unified-computer-use@openai-bundled"]
+enabled = false
+
+[mcp_servers.firecrawl_local]
+enabled = false
+
+[mcp_servers.github-readonly]
+enabled = false
+
+[mcp_servers.node_repl]
+enabled = false
+
+[mcp_servers.openaiDeveloperDocs]
+enabled = false

@@ -1,6 +1,6 @@
 ---
 titulo: Encargos a Codex (ciclo completo)
-fuentes: [herramientas/codex.mjs, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
+fuentes: [herramientas/codex.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
 actualizado: 2026-12-11
 ---
 
@@ -18,6 +18,9 @@ Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Cla
    (`codex-companion.mjs task --write --cwd <worktree> --prompt-file PROMPT.md`), apaga el broker
    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
    Modelo y esfuerzo por defecto: los de `~/.codex/config.toml`; se cambian con `--modelo`/`--esfuerzo`.
+   MCP (D17): `.codex/config.toml` del repo deja solo context-mode y projectmem (exige proyecto de
+   confianza; un servidor de plugin se apaga con su `[plugins."…"]`). `lanzar` se niega si
+   `codex mcp list --json` en el worktree muestra otro activo.
 5. **Auditar** (Claude): leer RESULTADO y diff, ejecutar los tests en el worktree, revisar contra plan
    y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO`, hallazgos P1/P2/P3 y la línea
    `Aprendido: [[página]] | Dnn | nada nuevo`: lo aprendido se pasa antes a su página o a DECISIONES.
