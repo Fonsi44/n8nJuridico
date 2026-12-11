@@ -51,6 +51,25 @@ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvi
   return parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
 }
 
+type Consulta = { tituloWords: string[]; textoPhrases: string[] };
+
+/** Consultas cada vez menos exigentes: sin las frases de una en una y, al final, con una sola palabra de título.
+ *  La búsqueda del BOE une todo con «and»: un plan muy concreto no encuentra nada (primera prueba real, issue 0004). */
+export function relajaciones(tituloWords: string[], textoPhrases: string[]): Consulta[] {
+  const pasos: Consulta[] = [];
+  for (let n = textoPhrases.length; n >= 0; n--) pasos.push({ tituloWords, textoPhrases: textoPhrases.slice(0, n) });
+  if (tituloWords.length > 1) pasos.push({ tituloWords: tituloWords.slice(0, 1), textoPhrases: [] });
+  return pasos.filter(({ tituloWords: t, textoPhrases: f }) => t.length + f.length > 0);
+}
+
+async function buscarRelajando(connector: SourceConnector, consulta: Consulta) {
+  for (const paso of relajaciones(consulta.tituloWords, consulta.textoPhrases)) {
+    const results = await connector.search(paso, NORMS_PER_SEARCH);
+    if (results.length > 0) return results;
+  }
+  return [];
+}
+
 async function findCandidates(
   plan: SearchPlan, connectors: SourceConnector[], state: SearchState, emit: (e: ProgressEvent) => void,
 ): Promise<boolean> {
@@ -65,7 +84,7 @@ async function findCandidates(
     const connector = connectors.find(connector => connector.source === source);
     if (!connector) continue;
     try {
-      const results = await connector.search({ tituloWords, textoPhrases }, NORMS_PER_SEARCH);
+      const results = await buscarRelajando(connector, { tituloWords, textoPhrases });
       available = true;
       for (const norma of results.slice(0, NORMS_PER_SEARCH)) {
         if (state.candidates.size >= MAX_NORMS) break;
@@ -119,6 +138,8 @@ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
   if (error instanceof BudgetExceededError) return abstain(state, 'presupuesto');
   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible');
   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
+  // Inesperado: al usuario, un mensaje genérico; al log del servidor, el error completo para poder diagnosticarlo.
+  console.error('[runQuestion] error inesperado', error);
   return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');
 }
 

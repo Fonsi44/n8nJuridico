@@ -16,7 +16,8 @@ const norma = z.object({
   url_eli: z.url().nullish(),
 });
 
-export const searchSchema = z.object({ status: estado, data: z.array(norma) });
+// Sin resultados, el BOE devuelve "data": "" en lugar de una lista vacía (comprobado el 2026-12-11).
+export const searchSchema = z.object({ status: estado, data: z.union([z.array(norma), z.literal('').transform(() => [])]) });
 
 export const metadataSchema = z.object({
   status: estado,

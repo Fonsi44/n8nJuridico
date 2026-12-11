@@ -8,7 +8,7 @@ import { createFakeProvider } from '../../src/llm/fake';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
 import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
-import { createRunQuestion, runQuestion, type ProgressEvent, type RunDeps, type Turno } from '../../src/pipeline/run';
+import { createRunQuestion, relajaciones, runQuestion, type ProgressEvent, type RunDeps, type Turno } from '../../src/pipeline/run';
 import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
 import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
 
@@ -254,7 +254,7 @@ test('continúa si la primera búsqueda falla y la segunda obtiene evidencia', a
 
 test('una consulta exitosa y vacía tras un error cuenta como BOE disponible', async () => {
   const { deps, emit, complete, connector } = setup();
-  connector.search = vi.fn().mockRejectedValueOnce(new SourceUnavailableError('boe', 503)).mockResolvedValueOnce([]);
+  connector.search = vi.fn().mockRejectedValueOnce(new SourceUnavailableError('boe', 503)).mockResolvedValue([]);   // vacía también al relajar
   complete.mockResolvedValueOnce(JSON.stringify(twoSearches));
   expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
 });
@@ -346,4 +346,39 @@ property.prop([fc.string(), fc.string()])('nunca lanza con textos arbitrarios de
   const { deps, emit } = setup((system) => system === PLANNER_SYSTEM ? planner : writer);
   const result = await runQuestion(q, deps, emit);
   expect(['answer', 'abstention']).toContain(result.kind);
+});
+
+// Primera prueba real (issue 0004): un plan demasiado concreto no encontraba nada y el error se perdía.
+test('relajaciones quita frases y después palabras de título, sin repetir ni quedarse vacía', () => {
+  expect(relajaciones(['arrendamientos', 'urbanos'], ['duración mínima', 'cinco años'])).toEqual([
+    { tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: ['duración mínima', 'cinco años'] },
+    { tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: ['duración mínima'] },
+    { tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: [] },
+    { tituloWords: ['arrendamientos'], textoPhrases: [] },
+  ]);
+  expect(relajaciones(['arrendamientos'], [])).toEqual([{ tituloWords: ['arrendamientos'], textoPhrases: [] }]);
+  expect(relajaciones([], ['plazo mínimo', 'cinco años'])).toEqual([
+    { tituloWords: [], textoPhrases: ['plazo mínimo', 'cinco años'] },
+    { tituloWords: [], textoPhrases: ['plazo mínimo'] },
+  ]);
+});
+
+test('una búsqueda sin resultados se relaja hasta encontrar la norma', async () => {
+  const connector = boe();
+  connector.search = vi.fn(async ({ textoPhrases }) => textoPhrases.length > 0 ? [] : lauResults);
+  const { deps, emit } = setup(undefined, connector);
+  const result = await createRunQuestion(deps)(q, emit);
+  expect(result.kind).toBe('answer');
+  expect(connector.search).toHaveBeenCalledTimes(2);
+});
+
+test('un error inesperado se registra en el log del servidor', async () => {
+  const connector = boe();
+  connector.getFullText = vi.fn(async () => { throw new Error('XML roto'); });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { deps, emit } = setup(undefined, connector);
+  const result = await createRunQuestion(deps)(q, emit);
+  expect(result.kind).toBe('abstention');
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), expect.any(Error));
+  log.mockRestore();
 });

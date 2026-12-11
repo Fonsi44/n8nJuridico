@@ -136,3 +136,10 @@ describe('XML de error o incompleto del BOE', () => {
     expect(() => parseIndex(indice)).toThrow(/titulo/);
   });
 });
+
+// Primera prueba real (issue 0004): sin resultados, el BOE devuelve "data": "" en vez de una lista vacía.
+describe('búsqueda sin resultados', () => {
+  it('data vacía como cadena da una lista vacía', () => {
+    expect(parseSearch(JSON.parse(fixture('busqueda-sin-resultados.json')))).toEqual([]);
+  });
+});

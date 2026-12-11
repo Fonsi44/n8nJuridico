@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { crearChatHandler, hoyEnMadrid, leerConfig } from '../../src/server/deps';
+
+const env: NodeJS.ProcessEnv = {
+  NODE_ENV: 'test',
+  DATABASE_URL: 'postgres://chat:chat@127.0.0.1:5433/chat',
+  LLM_PROVIDER: 'anthropic',
+  LLM_MODEL: 'claude-haiku-5-5',
+  ANTHROPIC_API_KEY: 'sk-ant-prueba',
+  ANTHROPIC_BUDGET_EUR: '5',
+  ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '0.10',
+  ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '0.50',
+  ANTHROPIC_ADVISOR_MAX_USES: '0',
+  ABSTENTION_FAILED_RATIO: '0.3',
+};
+
+describe('leerConfig', () => {
+  it('lee la base de datos y el umbral de abstención', () => {
+    expect(leerConfig(env)).toEqual({ databaseUrl: 'postgres://chat:chat@127.0.0.1:5433/chat', failedRatioThreshold: 0.3 });
+  });
+  it('sin umbral usa 0.3', () => {
+    expect(leerConfig({ ...env, ABSTENTION_FAILED_RATIO: undefined }).failedRatioThreshold).toBe(0.3);
+  });
+  it('sin DATABASE_URL o con un umbral fuera de 0-1 da un error claro', () => {
+    expect(() => leerConfig({ ...env, DATABASE_URL: undefined })).toThrow(/DATABASE_URL/);
+    expect(() => leerConfig({ ...env, ABSTENTION_FAILED_RATIO: '1.5' })).toThrow(/ABSTENTION_FAILED_RATIO/);
+    expect(() => leerConfig({ ...env, ABSTENTION_FAILED_RATIO: 'x' })).toThrow(/ABSTENTION_FAILED_RATIO/);
+  });
+});
+
+describe('hoyEnMadrid', () => {
+  it('usa la fecha de Madrid, no la de UTC', () => {
+    expect(hoyEnMadrid(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
+    expect(hoyEnMadrid(new Date('2026-06-30T21:59:00Z'))).toBe('2026-06-30');
+  });
+});
+
+describe('crearChatHandler', () => {
+  it('monta el handler con el entorno completo sin conectarse a nada', () => {
+    expect(typeof crearChatHandler(env, { fetch: () => Promise.reject(new Error('sin red')) })).toBe('function');
+  });
+  it('con una configuración del proveedor inválida falla al montar, no al responder', () => {
+    expect(() => crearChatHandler({ ...env, LLM_MODEL: 'claude-opus-5-5' }, { fetch })).toThrow();
+  });
+});

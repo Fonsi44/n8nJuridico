@@ -6,6 +6,7 @@ _Last updated: 2026-12-11_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
+- [DONE] #0004 Primera prueba real: tras la búsqueda en el BOE, runQuestion acaba en abstención genérica llm_no_disponible [src/pipeline/run.ts] (fixed)
 - [DONE] #0003 gancho bash: una asignación de entorno delante (VAR=x pnpm exec vitest) salta las reglas de la cola y de salidas grandes [herramientas/lib/normas.mjs] (fixed)
 - [DONE] #0002 gancho bash: la regla LEFTHOOK bloquea el texto de un heredoc que la menciona; debe contar solo como prefijo de orden [herramientas/lib/ganchos.mjs] (fixed)
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
@@ -29,16 +30,16 @@ Replace this placeholder with a concise description of what this project does, w
 - D9/D12: solo Claude Haiku 5.5 por la API en desarrollo y producción; sin LM Studio ni qwen; Sonnet advisor apagado por defecto (solo con decisión expresa y tope propio).
 
 ## Notes
-- gotcha: el companion de Codex (task --write) no permite desactivar los MCP de ~/.codex/config.toml (computer-use, chrome, higgsfield…); corpushonduras solo los anula por codex exec con -c. Pendiente si molesta. [herramientas/codex.mjs]
-- gotcha: Codex project .codex/config.toml: un [mcp_servers.X] enabled=false para un servidor que viene de un plugin (p. ej. cua_repl) rompe la carga con «invalid transport»; hay que desactivar el plugin con [plugins."..."] enabled=false. [.codex/config.toml]
-- T01-ESQUELETO integrada (cce19aa) y CI en verde con pnpm verificar (462fdd0). Desviaciones: sdk 1.19.0 y @types/node 26.6.11 por la antigüedad mínima de pnpm 12; TS 6.0.3 por typescript-eslint. Ver docs/conocimiento/paginas/dependencias-js.md. [package.json]
-- T02-VIGENCIA integrada (a4f2a32), CI verde. Comprobado: Codex sin MCP, ve .agents/skills y pjm brief funciona en su sandbox. Sin mutator: mutaciones a mano; sobrevivió «(Derogada)» y se añadió el caso. [src/core/vigencia.ts]
-- Merge: T04-AUDITORIA: auditDraft, auditoría del borrador línea a línea con abstención
-- gotcha: mientras un subagente o Codex trabaja, git add con rutas exactas; un 'git add docs' arrastró ediciones ajenas y un log en curso (corregido con --amend antes del push).
-- Merge: feat(pesado): cola de trabajos pesados con el máximo de potencia y un 15 % libre (H01-PESADO)
-- Merge: test(boe): casos que señaló Stryker en el conector
-- Merge: test(core): propiedades con fast-check y los dos fallos que encontraron (H02-PROPIEDADES)
 - Merge: T06-CACHE: caché en Postgres para las fuentes, con migraciones idempotentes
+- New feature: feat(pipeline): contrato de tipos para paralelizar las Tareas 9 a 12 [src/pipeline/contrato.ts]
+- Merge: T08-PLAN: plan de búsqueda validado y prompts del pipeline
+- Merge: T07-LLM: proveedor Anthropic (Haiku 5.5) con tope de gasto
+- Merge: T10-API: endpoint SSE de chat y conversaciones persistidas
+- Merge: T11-UI: interfaz de chat con progreso, fuentes y abstención
+- Merge: refactor(ui): componentes y tests de interfaz en JSX (H03-JSX)
+- La clave de Anthropic del proyecto vive en el Llavero (servicio anthropic-api-key-n8njuridico) y se copia a .env.local (chmod 600, ignorado por git). Precios de Haiku anotados con 1 USD = 1 EUR a propósito: sobreestima el gasto y el tope de 5 € salta antes.
+- Merge: T09-ORQUESTADOR: runQuestion, el pipeline de 2 llamadas con abstención
+- Merge: test(eval): ramas y mutantes del juez que faltaban (T12-JUEZB)
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -46,21 +47,21 @@ Replace this placeholder with a concise description of what this project does, w
 - `CLAUDE.md`
 - `PROMPT_inicio.md`
 - `docs/conocimiento/paginas/encargos-codex.md`
+- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `herramientas/lib/saber.mjs`
+- `package.json`
+- `herramientas/lib/normas.mjs`
 - `Next.js`
 - `src/llm/`
-- `DECISIONES.md`
 - `docs/, herramientas/`
+- `DECISIONES.md`
 - `/.codex/config.toml`
-- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
+- `herramientas/lib/codex.mjs`
 - `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `herramientas/lib/codex.test.mjs`
-- `herramientas/lib/codex.mjs`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`
-- `herramientas/`
 - `herramientas/verificar.mjs`
-- `docs/superpowers/`
 
 ## Open questions
 - None logged yet.
