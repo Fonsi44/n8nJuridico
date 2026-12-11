@@ -13,14 +13,14 @@ _Loose thoughts, not yet committed to._
 ## Active plans
 _What we're working toward now. Use `- [ ]` / `- [x]` checklists._
 
-Mejoras antes de la Tarea 2 (aprobadas el 2026-12-11):
-- [x] D21: ganchos de context-mode (salud y versión al empezar, autoUpdate), puerta de docs en Stop, índice automático, docs acopladas en el commit
-- [x] D22: Codex sin MCP (pjm y CLI de context-mode); Claude usa projectmem por `pjm`
-- [x] D23: `--help` en las herramientas; skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); regla de skills en Codex y en los subagentes
-- [x] D25: docs en estado actual, comprobado por el lint
-- [x] D26: estructura del repo documentada y comprobada por el lint
-- [x] Línea de estado como en corpushonduras: modelo, rama, sin push, contexto/umbral, ccusage y caché de prompt
-- [x] Rama respaldo-antes-noreply borrada
+Plan 1 en modo automático (el propietario: «ejecuta el plan completo hasta que te diga parar»). Paralelizar al máximo sin solapes.
+- [x] T1-T11 integradas; chat funcionando de punta a punta (docs/evidencia/2026-12-11-primera-respuesta.md)
+- [x] T12 juez integrado (judge.ts al 68 % en Stryker: no medir con él hasta T12-JUEZC)
+- [ ] T12-JUEZC (en curso): tests del juez hasta ≥ 90 % de Stryker (solo tests/eval/)
+- [ ] T12-BATERIA (terminado, por auditar): 100 casos de textos reales del BOE y sellado del sha256 en eval/PRERREGISTRO.md
+- [ ] Cablear `pnpm eval` (eval/run.ts con createRunQuestion real y createFixtureConnector) y ejecutarlo con Haiku (tope de 5 €)
+- [ ] Verificación final del plan (pnpm verificar, test:live, eval) y anotar resultados en docs/evidencia/
+- [ ] Clave de Anthropic: Llavero `anthropic-api-key-n8njuridico` → .env.local (hecho); Postgres: `docker-compose up -d db` + `pnpm db:migrate`
 
 ## Next
 _Queued, but not started._
