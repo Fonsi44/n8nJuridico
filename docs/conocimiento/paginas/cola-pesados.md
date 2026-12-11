@@ -1,33 +1,35 @@
 ---
-titulo: Cola de trabajos pesados con margen del 15 % (modelo de corpushonduras)
-fuentes: [/Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/contexto_aux/pesados.py, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/CLI.md, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/EN_CURSO.md]
+titulo: Cola FIFO de trabajos pesados con margen del 15 %
+fuentes: [herramientas/pesado.mjs, herramientas/lib/pesado.mjs, herramientas/lib/pesado.test.mjs, package.json, lefthook.yml, herramientas/codex.mjs]
 actualizado: 2026-12-11
 ---
 
-Estudiado por un subagente Sonnet (D29) leyendo el código, sin ejecutarlo. Pendiente de adaptar aquí.
-
-## Cómo es allí (`pesados.py`, `lx.py pesado ejecutar|estado`)
-- **Medición**: CPU libre = el peor `% idle` de dos muestras de `top -l 3 -s 1 -n 0` (la primera muestra no
-  vale); memoria libre = `memory_pressure` («System-wide memory free percentage») o, si falla, `vm_stat`.
-  `LC_ALL=C` y plazos de 2 a 5 s.
-- **Margen**: si mín(CPU, memoria) < 15 %, el trabajo espera. Sin medición completa, solo arranca uno exclusivo.
-- **Potencia**: procesos = mín(núcleos, (memoria libre − 4 GB) / 1 GB por proceso), con un mínimo de 1. Sin `nice`.
-- **Cola**: cerrojo `flock` (compartido o `--exclusivo`), un segundo cerrojo de admisión y 10 s de gracia
-  entre arranques. Es una espera por sondeo cada 2 s, **no FIFO estricta**. Los hijos del titular no hacen cola
-  (variable de entorno).
-- **Estancado**: cada 5 s mira la CPU del grupo (`ps`) y el crecimiento de la salida. Mata a los 20 min sin actividad o
-  a los 90 min de tope (SIGTERM, 10 s, SIGKILL; sale con 124).
-- **Imposición**: un hook que deniega `pytest -n <N>` (exige `-n auto`) y una puerta de CI que, por AST, bloquea
-  subprocesos y pools fuera de `pesado()`.
-- **Trampas vistas**: el `fork` hereda el `flock`; la medición parcial bajo el umbral también debe esperar; el reloj
-  monotónico por proceso en macOS; una tubería bloqueada no debe bloquear al supervisor.
-
-## Adaptación propuesta (Node sin dependencias, D13)
-- `herramientas/lib/pesado.mjs`, pura: parseo de `top`, `memory_pressure` y `vm_stat`; `hayMargen`; `procesosOptimos`;
-  `decidirEstancado`; turnos por ticket.
-- `herramientas/pesado.mjs`, CLI `ejecutar|estado`. Node no tiene `flock`: se usa una cola FIFO real con un
-  archivo por ticket (`<secuencia>-<pid>.json`) y limpieza de los pid muertos.
-- Engancharlo en `verificar.mjs`, en los scripts de pnpm (`verificar`, `mutar`) y en `codex.mjs lanzar` (sin estancado,
-  porque espera a la API). Pasar `procesosOptimos` a Stryker (`--concurrency`) y a `node --test`.
-- **No portar**: los dos cerrojos `flock`, la puerta AST, el hook de pytest ni `lsof`.
-- **Por decidir**: `taskpolicy -b`/`nice` para que no se note en el equipo, y si la espera lleva un plazo.
+- Lanza un trabajo con `node herramientas/pesado.mjs ejecutar -- <orden…>`. Usa `--exclusivo` antes de
+  `--` para esperar a que finalicen los trabajos activos y reservar la cola para ese trabajo.
+- Consulta `node herramientas/pesado.mjs estado` para ver la cola, los activos, CPU y memoria libres,
+  y el número de procesos recomendado.
+- Los tickets viven en `~/.cache/n8njuridico/pesado/`. Usa `N8N_PESADO_DIR` para una cola aislada.
+  Cada solicitante anuncia que está eligiendo número y publica su ticket mediante reemplazo atómico.
+  Las solicitudes simultáneas con el mismo número se ordenan por PID. Los tickets de PID muerto se descartan.
+- La admisión sondea cada 2 s y separa los arranques al menos 10 s. Un exclusivo pendiente bloquea
+  a quienes llegan después. Los compartidos admitidos pueden coincidir mientras haya margen.
+- En macOS se mide CPU con el menor porcentaje inactivo de las muestras válidas de `top` tras la
+  primera, y memoria con `memory_pressure` o las páginas libres y especulativas de `vm_stat`.
+  Cuando `top` no está disponible, se muestrean los contadores de tiempo inactivo de la CPU.
+  En Linux se usan esos contadores y `MemAvailable`. Las órdenes de medición usan `LC_ALL=C`,
+  5 s de plazo para `top` y 2 s para las demás.
+- Si una medición conocida baja del 15 %, el trabajo espera. Con una medición ausente, solo puede
+  arrancar un exclusivo. El cupo es el menor entre el 85 % de los núcleos lógicos disponibles
+  y los procesos de 1 GiB que caben dejando libre el 15 % de la memoria total, con un mínimo de uno.
+- El titular exporta `N8N_PESADO_PROCESOS` y `N8N_PESADO_TITULAR=1`. Las órdenes anidadas heredan
+  el cupo y el grupo del titular. El margen se comprueba al arrancar y el cupo se aplica en
+  las herramientas que lo consumen.
+- El supervisor cuenta CPU y bytes de salida cada 5 s. Conserva el ticket mientras queden procesos
+  en el grupo, incluso si acaba su líder. Al alcanzar 20 min sin actividad o 90 min en total,
+  envía SIGTERM y, si el grupo sigue vivo tras 10 s, SIGKILL. La salida por límite es 124.
+  Ctrl-C finaliza el grupo y libera el ticket. Cuando falla `ps`, sigue vigente el tope de tiempo
+  y se comprueba la existencia del grupo antes de liberar su ticket.
+- Usa `--estancado-min N`, `--sin-estancado` y `--max-min N` antes de `--` para ajustar los límites.
+  `codex.mjs lanzar` usa `--sin-estancado --max-min 60` por la espera de la API.
+- Vitest en `test:cobertura` usa `--maxWorkers` y Stryker en `mutar` usa `--concurrency`.
+  `pnpm verificar` y los ganchos de [[ganchos]] también entran en la cola.

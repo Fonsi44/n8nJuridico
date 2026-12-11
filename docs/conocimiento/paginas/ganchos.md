@@ -1,6 +1,6 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml]
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
 actualizado: 2026-12-11
 ---
 
@@ -10,6 +10,7 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
 ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
 - Instalar en cada clon: `pnpm exec lefthook install`. El postinstall de lefthook está denegado en
   `pnpm-workspace.yaml` (`allowBuilds`) para que no toque los ganchos sin avisar.
+- Los ganchos de verificación ejecutan `node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs <modo>` (ver [[cola-pesados]]).
 - **pre-commit** → `verificar.mjs commit`:
   - tests de herramientas, `saber lint`, gitleaks sobre lo preparado y tope de 1 MiB;
   - documentación acoplada (D21): si el commit toca `herramientas/`, `lefthook.yml`, `commitlint.config.mjs`,

@@ -84,6 +84,39 @@ function opcion(args, nombre) {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
+async function lanzarEnCola(args) {
+  if (process.env.N8N_PESADO_TITULAR) return lanzar(args[0], args.slice(1));
+  const cola = path.join(RAIZ, "herramientas/pesado.mjs");
+  const orden = [cola, "ejecutar", "--sin-estancado", "--max-min", "60", "--",
+    process.execPath, fileURLToPath(import.meta.url), "lanzar", ...args];
+  const hijo = spawn(process.execPath, orden, { stdio: "inherit" });
+  process.exitCode = await new Promise((resolver, rechazar) => {
+    hijo.once("error", rechazar);
+    hijo.once("close", (codigo, senal) => resolver(codigo ?? (128 + os.constants.signals[senal])));
+  });
+}
+
+async function ejecutarCompanion(orden, { cwd, log, timeout, script }) {
+  const hijo = spawn(process.execPath, orden, { cwd, stdio: ["ignore", log, log] });
+  let vencido = false;
+  const terminar = () => hijo.kill("SIGTERM");
+  const senales = ["SIGINT", "SIGTERM", "SIGHUP"];
+  // El broker del plugin vive en otro grupo. Mantén vivo el coordinador para apagarlo.
+  for (const senal of senales) process.on(senal, terminar);
+  const reloj = setTimeout(() => { vencido = true; terminar(); }, timeout * 1000);
+  try {
+    const rc = await new Promise((resolver, rechazar) => {
+      hijo.once("error", rechazar);
+      hijo.once("close", (codigo, senal) => resolver(codigo ?? (128 + os.constants.signals[senal])));
+    });
+    clearTimeout(reloj);
+    return { rc, vencido, brokerCerrado: await apagarBroker(cwd, script) };
+  } finally {
+    clearTimeout(reloj);
+    for (const senal of senales) process.off(senal, terminar);
+  }
+}
+
 async function lanzar(tarjeta, args) {
   if (!comprobar(tarjeta)) fallar("corrige el ENCARGO antes de lanzar");
   const { dir, inicio } = reciboDe(tarjeta);
@@ -103,12 +136,9 @@ async function lanzar(tarjeta, args) {
 
   const t0 = Date.now();
   const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
-  const hijo = spawn("node", orden, { cwd: inicio.worktree, stdio: ["ignore", log, log] });
-  let vencido = false;
-  const reloj = setTimeout(() => { vencido = true; hijo.kill("SIGTERM"); }, timeout * 1000);
-  const rc = await new Promise((r) => hijo.on("close", (code) => r(code ?? 1)));
-  clearTimeout(reloj);
-  const brokerCerrado = await apagarBroker(inicio.worktree, script);
+  const { rc, vencido, brokerCerrado } = await ejecutarCompanion(orden, {
+    cwd: inicio.worktree, log, timeout, script,
+  }).finally(() => fs.closeSync(log));
 
   const resultado = path.join(inicio.worktree, "tmp_codex/RESULTADO.md");
   if (fs.existsSync(resultado)) fs.copyFileSync(resultado, path.join(dir, "RESULTADO.md"));
@@ -145,7 +175,7 @@ const [orden, ...args] = process.argv.slice(2);
 switch (orden) {
   case "preparar": preparar(args[0], args[1]); break;
   case "comprobar": process.exitCode = comprobar(args[0]) ? 0 : 1; break;
-  case "lanzar": await lanzar(args[0], args.slice(1)); break;
+  case "lanzar": await lanzarEnCola(args); break;
   case "estado": estado(); break;
   case "cerrar": cerrar(args[0]); break;
   default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|cerrar …", 2);

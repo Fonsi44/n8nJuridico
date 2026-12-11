@@ -1,0 +1,57 @@
+// NUEVO-PORQUE: parseo, admisión y límites de la cola de trabajos pesados.
+function porcentaje(valor) {
+  const numero = Number(valor);
+  return Number.isFinite(numero) && numero >= 0 && numero <= 100 ? numero : null;
+}
+
+export function parsearTop(texto) {
+  const muestras = texto.split("\n").filter((linea) => linea.startsWith("CPU usage:")).slice(1);
+  const libres = muestras.map((linea) => porcentaje(linea.match(/(?:^|[:,])\s*(\d+(?:\.\d+)?)% idle\s*$/)?.[1]));
+  return libres.length && libres.every((valor) => valor !== null) ? Math.min(...libres) : null;
+}
+
+export function parsearMemoryPressure(texto) {
+  return porcentaje(texto.match(/^System-wide memory free percentage:[ \t]*(\d+(?:\.\d+)?)%[ \t]*$/m)?.[1]);
+}
+
+export function parsearVmStat(texto, memTotalBytes) {
+  if (!Number.isFinite(memTotalBytes) || memTotalBytes <= 0) return null;
+  const pagina = Number(texto.match(/\(page size of (\d+) bytes\)/)?.[1]);
+  const libres = Number(texto.match(/^Pages free:[ \t]*(\d+)\.[ \t]*$/m)?.[1]);
+  const especulativas = texto.match(/^Pages speculative:.*$/m)?.[0];
+  const extra = especulativas === undefined ? 0 : Number(especulativas.match(/:[ \t]*(\d+)\.[ \t]*$/)?.[1]);
+  return pagina > 0 ? porcentaje(100 * (libres + extra) * pagina / memTotalBytes) : null;
+}
+
+export function hayMargen({ cpuLibre, memLibre, exclusivo }, minimo = 15) {
+  const mediciones = [cpuLibre, memLibre].filter(Number.isFinite);
+  return mediciones.every((valor) => valor >= minimo) && (mediciones.length === 2 || Boolean(exclusivo));
+}
+
+export function procesosOptimos({ nucleos, memLibreMB, costeMB = 1024, reservaMB }) {
+  const porMemoria = Math.floor((memLibreMB - reservaMB) / costeMB);
+  return Math.max(1, Math.min(Math.floor(nucleos * 0.85), porMemoria));
+}
+
+export function decidirEstancado({ ahora, inicio, ultimaActividad, estancadoMin, maxMin }) {
+  if (ahora - inicio >= maxMin * 60_000) return "tope";
+  if (estancadoMin != null && ahora - ultimaActividad >= estancadoMin * 60_000) return "estancado";
+  return null;
+}
+
+export function siguienteTicket(nombres) {
+  return nombres.reduce((ultimo, nombre) => {
+    const numero = Number(nombre.match(/^(\d+)-\d+\.json$/)?.[1]);
+    return Number.isSafeInteger(numero) ? Math.max(ultimo, numero) : ultimo;
+  }, 0) + 1;
+}
+
+function bloqueaTurno(miTicket, ticket) {
+  if (ticket.numero === null) return true;
+  if (ticket.enCurso) return miTicket.exclusivo || ticket.exclusivo;
+  return ticket.numero < miTicket.numero || (ticket.numero === miTicket.numero && ticket.pid < miTicket.pid);
+}
+
+export function esMiTurno(miTicket, tickets, pidVivo) {
+  return !tickets.some((ticket) => ticket.pid !== miTicket.pid && pidVivo(ticket.pid) && bloqueaTurno(miTicket, ticket));
+}

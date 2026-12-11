@@ -3,7 +3,7 @@
 pre-commit:
   jobs:
     - name: verificar
-      run: node herramientas/verificar.mjs commit
+      run: node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs commit
     # projectmem avisa de fallos ya vistos en los archivos del commit; solo informa (D22, D28).
     - name: projectmem precheck
       run: command -v pjm >/dev/null 2>&1 && pjm precheck --level warn ; exit 0
@@ -16,7 +16,7 @@ commit-msg:
 pre-push:
   jobs:
     - name: verificar
-      run: node herramientas/verificar.mjs todo
+      run: node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs todo
 
 # El grafo de graphify (D13) se regenera en segundo plano; si graphify no está, no pasa nada.
 post-commit:
