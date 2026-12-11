@@ -16,6 +16,7 @@
     "lint": "eslint --max-warnings 0",
     "verificar": "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
     "eval": "tsx --env-file=.env.local eval/cli.ts",
+    "contradicciones:validar": "tsx eval/contradicciones.ts",
     "db:migrate": "tsx src/cache/migrate.ts",
     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
     "duplicados": "jscpd",
