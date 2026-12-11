@@ -1,0 +1,699 @@
+diff --git a/app/components/Abstention.tsx b/app/components/Abstention.tsx
+new file mode 100644
+index 0000000..7abedca
+--- /dev/null
++++ b/app/components/Abstention.tsx
+@@ -0,0 +1,26 @@
++// NUEVO-PORQUE: explica la abstención e identifica las búsquedas y normas candidatas.
++import { createElement as h, Fragment } from 'react';
++import type { FinalAnswer } from '../../src/pipeline/contrato';
++import { Notices } from './Notices';
++
++type AbstentionAnswer = Extract<FinalAnswer, { kind: 'abstention' }>;
++
++export function Abstention({ answer }: { answer: AbstentionAnswer }) {
++  const attempts = answer.tried.map(({ source, terms }, index) =>
++    h('li', { key: index }, `${source.toUpperCase()} · ${terms}`),
++  );
++  const candidates = answer.candidates.map((norma) =>
++    h('li', { key: norma.id },
++      h('a', { href: norma.url, target: '_blank', rel: 'noopener noreferrer' }, norma.titulo),
++    ),
++  );
++
++  return h(Fragment, null,
++    h('p', null, answer.message),
++    h('h3', null, 'Se buscó:'),
++    attempts.length ? h('ul', null, attempts) : h('p', null, 'No se registraron búsquedas.'),
++    h('h3', null, 'Normas candidatas:'),
++    candidates.length ? h('ul', null, candidates) : h('p', null, 'No se encontraron normas candidatas.'),
++    h(Notices, { notices: answer.notices }),
++  );
++}
+diff --git a/app/components/Answer.tsx b/app/components/Answer.tsx
+new file mode 100644
+index 0000000..6dc4126
+--- /dev/null
++++ b/app/components/Answer.tsx
+@@ -0,0 +1,29 @@
++// NUEVO-PORQUE: presenta cada afirmación auditada con enlaces a su evidencia.
++import { createElement as h, Fragment, type MouseEvent } from 'react';
++import type { FinalAnswer } from '../../src/pipeline/contrato';
++import { Notices } from './Notices';
++import { Sources } from './Sources';
++
++type AuditedAnswer = Extract<FinalAnswer, { kind: 'answer' }>;
++
++function showLiteral(event: MouseEvent<HTMLAnchorElement>) {
++  const id = event.currentTarget.hash.slice(1);
++  const details = document.getElementById(id)?.querySelector('details');
++  if (details) details.open = true;
++}
++
++export function Answer({ answer, prefix = '' }: { answer: AuditedAnswer; prefix?: string }) {
++  const references = new Map(answer.evidence.map(({ ref }) => [`[${ref}]`, ref.slice(1)]));
++  const lines = answer.text.split(/\r?\n/).filter((line) => line.trim());
++
++  return h(Fragment, null,
++    lines.map((line, index) => h('p', { key: index },
++      line.split(/(\[E\d+\])/).map((part, position) => {
++        const number = references.get(part);
++        return number ? h('a', { key: position, href: `#${prefix}fuente-${number}`, onClick: showLiteral }, `[${number}]`) : part;
++      }),
++    )),
++    h(Sources, { evidence: answer.evidence, prefix }),
++    h(Notices, { notices: answer.notices }),
++  );
++}
+diff --git a/app/components/Chat.tsx b/app/components/Chat.tsx
+new file mode 100644
+index 0000000..f9542bb
+--- /dev/null
++++ b/app/components/Chat.tsx
+@@ -0,0 +1,111 @@
++// NUEVO-PORQUE: coordina los turnos, el progreso SSE y las conversaciones de la sesión.
++'use client';
++
++import { createElement as h, useState, type ChangeEvent, type FormEvent } from 'react';
++import type { FinalAnswer } from '../../src/pipeline/contrato';
++import { streamChat } from '../lib/sse-client';
++import { Abstention } from './Abstention';
++import { Answer } from './Answer';
++import { Progress, type ChatProgress } from './Progress';
++
++type Exchange = { question: string; answer: FinalAnswer };
++type Conversation = { id?: string; exchanges: Exchange[] };
++
++const genericError = 'No he podido responder ahora. Inténtalo de nuevo.';
++
++export function Chat() {
++  const [conversations, setConversations] = useState<Conversation[]>([]);
++  const [active, setActive] = useState(0);
++  const [draft, setDraft] = useState('');
++  const [pending, setPending] = useState('');
++  const [progress, setProgress] = useState<ChatProgress>(null);
++  const [error, setError] = useState(false);
++  const conversation = conversations[active];
++  const waiting = pending !== '';
++
++  function select(index: number) {
++    setActive(index);
++    setDraft('');
++    setError(false);
++    setProgress(null);
++  }
++
++  async function submit(event: FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    const question = draft.trim();
++    if (!question || waiting) return;
++
++    setDraft('');
++    setPending(question);
++    setProgress({ type: 'planning' });
++    setError(false);
++
++    try {
++      await streamChat({ question, conversationId: conversation?.id }, ({ event, data }) => {
++        switch (event) {
++          case 'progress':
++            setProgress(data);
++            break;
++          case 'final':
++            setConversations((previous) => {
++              const next = [...previous];
++              next[active] = {
++                id: data.conversationId,
++                exchanges: [...(previous[active]?.exchanges ?? []), { question, answer: data }],
++              };
++              return next;
++            });
++            break;
++          case 'error':
++            throw new Error(genericError);
++        }
++      });
++      setProgress('complete');
++    } catch {
++      setProgress(null);
++      setError(true);
++      setDraft(question);
++    } finally {
++      setPending('');
++    }
++  }
++
++  const exchanges = conversation?.exchanges ?? [];
++  const transcript = exchanges.map(({ question, answer }, index) => {
++    const prefix = index === exchanges.length - 1 ? '' : `turno-${index + 1}-`;
++    return h('article', { className: 'exchange', key: index },
++      h('h2', { className: 'question' }, question),
++      answer.kind === 'answer' ? h(Answer, { answer, prefix }) : h(Abstention, { answer }),
++    );
++  });
++
++  return h('div', { className: 'chat' },
++    h('nav', { className: 'conversations', 'aria-label': 'Conversaciones' },
++      h('h2', null, 'Conversaciones'),
++      h('button', { type: 'button', disabled: waiting, onClick: () => select(conversations.length) }, 'Nueva consulta'),
++      h('ul', null, conversations.map(({ exchanges }, index) =>
++        h('li', { key: index }, h('button', {
++          type: 'button',
++          'aria-current': index === active ? 'true' : undefined,
++          disabled: waiting,
++          onClick: () => select(index),
++        }, exchanges[0]?.question)),
++      )),
++    ),
++    h('main', { className: 'workspace' },
++      h('h1', null, 'Chat jurídico'),
++      transcript,
++      waiting && h('p', { className: 'question' }, pending),
++      h(Progress, { event: progress }),
++      error && h('p', { role: 'alert', className: 'error' }, genericError),
++      h('form', { className: 'composer', onSubmit: submit },
++        h('label', { htmlFor: 'question' }, 'Consulta'),
++        h('textarea', {
++          id: 'question', value: draft, rows: 3, maxLength: 4000, required: true, readOnly: waiting,
++          onChange: (event: ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value),
++        }),
++        h('button', { type: 'submit', disabled: waiting }, 'Enviar'),
++      ),
++    ),
++  );
++}
+diff --git a/app/components/Notices.tsx b/app/components/Notices.tsx
+new file mode 100644
+index 0000000..477dc99
+--- /dev/null
++++ b/app/components/Notices.tsx
+@@ -0,0 +1,8 @@
++// NUEVO-PORQUE: coloca los avisos del pipeline al pie de ambos resultados.
++import { createElement as h } from 'react';
++
++export function Notices({ notices }: { notices: string[] }) {
++  return h('footer', { className: 'notices' },
++    notices.map((notice, index) => h('p', { key: index }, notice)),
++  );
++}
+diff --git a/app/components/Progress.tsx b/app/components/Progress.tsx
+new file mode 100644
+index 0000000..b76eaae
+--- /dev/null
++++ b/app/components/Progress.tsx
+@@ -0,0 +1,20 @@
++// NUEVO-PORQUE: anuncia el estado de la consulta con los textos del plan.
++import { createElement as h } from 'react';
++import type { ProgressEvent } from '../../src/pipeline/contrato';
++
++export type ChatProgress = ProgressEvent | 'complete' | null;
++
++function progressText(event: Exclude<ChatProgress, null>): string {
++  if (event === 'complete') return 'Respuesta disponible.';
++  switch (event.type) {
++    case 'planning': return 'Analizando la consulta…';
++    case 'searching': return `Buscando en BOE: ${event.terms}`;
++    case 'fetching': return `Leyendo ${event.normaId} ${event.blockId}`;
++    case 'drafting': return 'Redactando…';
++    case 'auditing': return `Verificando ${event.sentences} frases…`;
++  }
++}
++
++export function Progress({ event }: { event: ChatProgress }) {
++  return h('div', { className: 'progress', 'aria-live': 'polite' }, event && h('p', null, progressText(event)));
++}
+diff --git a/app/components/Sources.tsx b/app/components/Sources.tsx
+new file mode 100644
+index 0000000..68234c5
+--- /dev/null
++++ b/app/components/Sources.tsx
+@@ -0,0 +1,25 @@
++// NUEVO-PORQUE: expone los bloques oficiales y el texto literal de cada versión citada.
++import { createElement as h } from 'react';
++import type { Evidence } from '../../src/domain/types';
++
++export function Sources({ evidence, prefix = '' }: { evidence: Evidence[]; prefix?: string }) {
++  if (evidence.length === 0) return null;
++
++  return h('section', { className: 'sources' },
++    h('h3', null, 'Fuentes'),
++    h('ol', { className: 'source-list' }, evidence.map(({ ref, norma, block, version, refDate }) => {
++      const number = ref.slice(1);
++      const date = refDate.split('-').reverse().join('/');
++      return h('li', { key: ref, id: `${prefix}fuente-${number}` },
++        h('h4', null, h('span', { className: 'source-ref' }, `[${number}]`), ' ', norma.titulo),
++        h('p', null, block.titulo),
++        h('p', null, `versión vigente a ${date}`),
++        h('a', { href: norma.url, target: '_blank', rel: 'noopener noreferrer' }, `Ver ${norma.titulo} en el BOE`),
++        h('details', null,
++          h('summary', null, 'Texto literal de la versión'),
++          h('p', { className: 'literal' }, version.text),
++        ),
++      );
++    })),
++  );
++}
+diff --git a/app/globals.css b/app/globals.css
+new file mode 100644
+index 0000000..10d7cd9
+--- /dev/null
++++ b/app/globals.css
+@@ -0,0 +1,108 @@
++/* NUEVO-PORQUE: define la composición, lectura y estados accesibles del chat. */
++:root {
++  color-scheme: light;
++  --canvas: #f0f3f5;
++  --paper: #fff;
++  --ink: #1c2b36;
++  --muted: #4a5b67;
++  --line: #c6d0d7;
++  --accent: #185567;
++  --highlight: #e4eff2;
++  font-family: system-ui, sans-serif;
++  color: var(--ink);
++  background: var(--canvas);
++}
++
++* { box-sizing: border-box; }
++body { margin: 0; line-height: 1.55; }
++button, textarea { font: inherit; }
++a { color: var(--accent); text-underline-offset: .18em; }
++:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
++
++.chat {
++  display: grid;
++  grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
++  min-height: 100dvh;
++  max-width: 90rem;
++  margin-inline: auto;
++}
++
++.conversations {
++  padding: clamp(1rem, 3vw, 2rem);
++  border-inline-end: 1px solid var(--line);
++}
++
++.conversations h2 { margin: 0 0 1rem; font-size: 1rem; }
++.conversations ul { list-style: none; padding: 0; }
++
++button {
++  background: var(--paper);
++  color: var(--ink);
++  border: 1px solid var(--line);
++  border-radius: .25rem;
++  min-height: 2.75rem;
++  padding: .5rem .85rem;
++  cursor: pointer;
++}
++
++button:disabled { cursor: wait; opacity: .7; }
++.conversations li button {
++  width: 100%;
++  margin-bottom: .35rem;
++  text-align: start;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++.conversations button[aria-current] { background: var(--highlight); border-color: var(--accent); }
++
++.workspace {
++  width: min(100%, 55rem);
++  padding: clamp(1.25rem, 5vw, 4rem);
++  overflow-wrap: anywhere;
++}
++
++h1 { font: 500 clamp(2rem, 5vw, 3.25rem)/1.1 Georgia, serif; margin: 0 0 1.5rem; }
++.exchange { margin-block: 0 2rem; }
++.question {
++  font-size: 1.125rem;
++  font-weight: 650;
++  border-inline-start: .2rem solid var(--accent);
++  background: var(--highlight);
++  padding: .65rem 1rem;
++  white-space: pre-wrap;
++}
++
++.sources h3 { margin-bottom: .5rem; }
++.source-list { padding: 0; list-style: none; }
++.source-list li { padding: .7rem 0; border-top: 1px solid var(--line); }
++.source-list li:target { background: var(--highlight); }
++.source-list h4, .source-list p { margin: 0 0 .25rem; }
++.source-ref { color: var(--accent); margin-inline-end: .3rem; }
++details { margin-block-start: .65rem; }
++summary { cursor: pointer; min-height: 1.75rem; }
++.literal { white-space: pre-wrap; }
++
++.notices { color: var(--muted); font-size: .9rem; border-top: 1px solid var(--line); margin-block-start: 1rem; }
++.progress { color: var(--accent); font-weight: 600; }
++.error { color: #8b2929; }
++
++.composer { display: grid; gap: .6rem; }
++.composer label { font-weight: 650; }
++.composer textarea {
++  width: 100%;
++  resize: vertical;
++  padding: .65rem;
++  border: 1px solid var(--muted);
++  border-radius: .25rem;
++  background: var(--paper);
++  color: var(--ink);
++}
++
++.composer button { justify-self: end; background: var(--accent); color: var(--paper); border-color: var(--accent); }
++
++@media (max-width: 43rem) {
++  .chat { grid-template-columns: minmax(0, 1fr); align-content: start; }
++  .conversations { border-inline-end: 0; border-block-end: 1px solid var(--line); }
++  .conversations ul { margin-block-end: 0; }
++}
+diff --git a/app/layout.tsx b/app/layout.tsx
+new file mode 100644
+index 0000000..ecc4ac0
+--- /dev/null
++++ b/app/layout.tsx
+@@ -0,0 +1,14 @@
++// NUEVO-PORQUE: fija el idioma y la identidad de la aplicación.
++import type { Metadata } from 'next';
++import type { ReactNode } from 'react';
++import './globals.css';
++
++export const metadata: Metadata = { title: 'Chat jurídico' };
++
++export default function RootLayout({ children }: { children: ReactNode }) {
++  return (
++    <html lang="es">
++      <body>{children}</body>
++    </html>
++  );
++}
+diff --git a/app/lib/sse-client.ts b/app/lib/sse-client.ts
+new file mode 100644
+index 0000000..e80bf27
+--- /dev/null
++++ b/app/lib/sse-client.ts
+@@ -0,0 +1,64 @@
++// NUEVO-PORQUE: consume el flujo incremental del chat desde el navegador.
++import type { FinalAnswer, ProgressEvent } from '../../src/pipeline/contrato';
++
++type ChatEvent =
++  | { event: 'progress'; data: ProgressEvent }
++  | { event: 'final'; data: FinalAnswer & { conversationId: string } }
++  | { event: 'error'; data: { message: string } };
++
++type ChatBody = { question: string; conversationId?: string };
++
++function parseFrame(frame: string): ChatEvent | undefined {
++  let event = '';
++  const data: string[] = [];
++  for (const line of frame.split(/\r?\n/)) {
++    if (line.startsWith('event:')) event = line.slice(6).replace(/^ /, '');
++    if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
++  }
++
++  if (!data.length) return undefined;
++  switch (event) {
++    case 'progress': return { event, data: JSON.parse(data.join('\n')) as ProgressEvent };
++    case 'final': return { event, data: JSON.parse(data.join('\n')) as FinalAnswer & { conversationId: string } };
++    case 'error': return { event, data: JSON.parse(data.join('\n')) as { message: string } };
++  }
++}
++
++export function parseSse(chunk: string): { events: ChatEvent[]; rest: string } {
++  const events: ChatEvent[] = [];
++  const frames = chunk.split(/\r?\n\r?\n/);
++  const rest = frames.pop() ?? '';
++  for (const frame of frames) {
++    const event = parseFrame(frame);
++    if (event) events.push(event);
++  }
++  return { events, rest };
++}
++
++export async function streamChat(body: ChatBody, onEvent: (event: ChatEvent) => void, fetchImpl = fetch): Promise<void> {
++  const response = await fetchImpl('/api/chat', {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
++    body: JSON.stringify(body),
++  });
++  if (!response.ok || !response.body) throw new Error('Respuesta de chat no disponible');
++
++  const reader = response.body.getReader();
++  const decoder = new TextDecoder();
++  let rest = '';
++  try {
++    for (;;) {
++      const { done, value } = await reader.read();
++      if (done) throw new Error('El flujo terminó sin respuesta final');
++      const parsed = parseSse(rest + decoder.decode(value, { stream: true }));
++      rest = parsed.rest;
++      for (const event of parsed.events) {
++        onEvent(event);
++        if (event.event !== 'progress') return;
++      }
++    }
++  } finally {
++    void reader.cancel().catch(() => undefined);
++    reader.releaseLock();
++  }
++}
+diff --git a/app/page.tsx b/app/page.tsx
+new file mode 100644
+index 0000000..1b23623
+--- /dev/null
++++ b/app/page.tsx
+@@ -0,0 +1,6 @@
++// NUEVO-PORQUE: publica la interfaz del chat en la ruta principal.
++import { Chat } from './components/Chat';
++
++export default function Page() {
++  return <Chat />;
++}
+diff --git a/tests/ui/answer.test.ts b/tests/ui/answer.test.ts
+new file mode 100644
+index 0000000..dea6fe6
+--- /dev/null
++++ b/tests/ui/answer.test.ts
+@@ -0,0 +1,72 @@
++// @vitest-environment jsdom
++// NUEVO-PORQUE: comprueba citas, fuentes, avisos y abstenciones en el DOM.
++import { cleanup, fireEvent, render, screen } from '@testing-library/react';
++import { createElement as h } from 'react';
++import { afterEach, expect, test } from 'vitest';
++import { Answer } from '../../app/components/Answer';
++import { Abstention } from '../../app/components/Abstention';
++import { Progress } from '../../app/components/Progress';
++import { Sources } from '../../app/components/Sources';
++import { answer, evidence, notice } from './fixtures';
++
++afterEach(cleanup);
++
++test('enlaza [E1] con la fuente que lo respalda', () => {
++  render(h(Answer, { answer }));
++  expect(screen.getByRole('link', { name: '[1]' }).getAttribute('href')).toBe('#fuente-1');
++  expect(document.getElementById('fuente-1')).not.toBeNull();
++});
++
++test('al activar la cita queda visible el literal de la versión', () => {
++  render(h(Answer, { answer }));
++  const detail = document.getElementById('fuente-1')?.querySelector('details');
++  expect(detail?.open).toBe(false);
++  fireEvent.click(screen.getByRole('link', { name: '[1]' }));
++  expect(detail?.open).toBe(true);
++});
++
++test('muestra la referencia ausente y el HTML como texto en líneas distintas', () => {
++  render(h(Answer, { answer: { ...answer, text: 'Primera [E9].\n<script>alert(1)</script>' } }));
++  expect(screen.getByText('Primera [E9].').tagName).toBe('P');
++  expect(screen.getByText('<script>alert(1)</script>').tagName).toBe('P');
++  expect(screen.queryByRole('link', { name: '[9]' })).toBeNull();
++  expect(document.querySelector('script')).toBeNull();
++});
++
++test('muestra fecha, bloque y literal de la versión con un enlace seguro', () => {
++  render(h(Sources, { evidence: [evidence] }));
++  expect(screen.getByText('versión vigente a 01/03/2024')).toBeTruthy();
++  expect(screen.getByText('Artículo 9')).toBeTruthy();
++  const link = screen.getByRole('link', { name: /BOE/ });
++  expect(link.getAttribute('href')).toBe(evidence.norma.url);
++  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
++  expect(link.getAttribute('target')).toBe('_blank');
++  expect(screen.getByText(evidence.version.text).closest('details')).not.toBeNull();
++});
++
++test('explica dos búsquedas y enlaza la norma candidata', () => {
++  render(h(Abstention, {
++    answer: {
++      kind: 'abstention', reason: 'sin_evidencia', message: 'Evidencia insuficiente.',
++      tried: [{ source: 'boe', terms: 'arrendamientos' }, { source: 'boe', terms: 'plazo' }],
++      candidates: [evidence.norma], notices: answer.notices,
++    },
++  }));
++  expect(screen.getByText('Evidencia insuficiente.')).toBeTruthy();
++  expect(screen.getByText(/arrendamientos/)).toBeTruthy();
++  expect(screen.getByText(/plazo/)).toBeTruthy();
++  expect(screen.getByText('Se buscó:')).toBeTruthy();
++  expect(screen.getByText('Normas candidatas:')).toBeTruthy();
++  expect(screen.getByRole('link', { name: evidence.norma.titulo }).getAttribute('href')).toBe(evidence.norma.url);
++  expect(screen.getByText(notice).closest('footer')).not.toBeNull();
++});
++
++test('muestra los avisos al pie de la respuesta', () => {
++  render(h(Answer, { answer }));
++  expect(screen.getByText(notice).closest('footer')).not.toBeNull();
++});
++
++test('anuncia la búsqueda en la región de progreso', () => {
++  render(h(Progress, { event: { type: 'searching', source: 'boe', terms: 'arrendamientos' } }));
++  expect(screen.getByText('Buscando en BOE: arrendamientos').closest('[aria-live="polite"]')).not.toBeNull();
++});
+diff --git a/tests/ui/chat.test.ts b/tests/ui/chat.test.ts
+new file mode 100644
+index 0000000..8ddb834
+--- /dev/null
++++ b/tests/ui/chat.test.ts
+@@ -0,0 +1,81 @@
++// @vitest-environment jsdom
++// NUEVO-PORQUE: comprueba la interacción mediante el contrato SSE sin llamar al servidor.
++import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
++import { createElement } from 'react';
++import { afterEach, expect, test, vi } from 'vitest';
++import { Chat } from '../../app/components/Chat';
++import { answer } from './fixtures';
++
++const genericError = 'No he podido responder ahora. Inténtalo de nuevo.';
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++});
++
++function ask(question: string) {
++  fireEvent.change(screen.getByLabelText('Consulta'), { target: { value: question } });
++  fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
++}
++
++function controlledResponse() {
++  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
++  const readable = new ReadableStream<Uint8Array>({
++    start(streamController) { controller = streamController; },
++    cancel() { controller = undefined; },
++  });
++  const encoder = new TextEncoder();
++  const send = async (event: string, data: object) => {
++    await act(async () => {
++      controller?.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
++    });
++  };
++  return { response: new Response(readable), send, close: () => controller?.close() };
++}
++
++test('muestra dos fases, la respuesta y reenvía el identificador de conversación', async () => {
++  const first = controlledResponse();
++  const second = controlledResponse();
++  const fetchFake = vi.fn<typeof fetch>().mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
++  vi.stubGlobal('fetch', fetchFake);
++  render(createElement(Chat));
++
++  ask('¿Cuál es el plazo?');
++  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Enviar' });
++  expect(button.disabled).toBe(true);
++  await first.send('progress', { type: 'planning' });
++  expect(screen.getByText('Analizando la consulta…')).toBeTruthy();
++  await first.send('progress', { type: 'searching', source: 'boe', terms: 'arrendamientos' });
++  expect(screen.getByText('Buscando en BOE: arrendamientos')).toBeTruthy();
++  await first.send('final', { ...answer, conversationId: 'conv-1' });
++  first.close();
++  expect(await screen.findByRole('link', { name: '[1]' })).toBeTruthy();
++  expect(button.disabled).toBe(false);
++  expect(screen.getByText('Respuesta disponible.').closest('[aria-live="polite"]')).not.toBeNull();
++
++  ask('¿Desde cuándo?');
++  expect(fetchFake).toHaveBeenLastCalledWith('/api/chat', expect.objectContaining({
++    method: 'POST', body: JSON.stringify({ question: '¿Desde cuándo?', conversationId: 'conv-1' }),
++  }));
++  await second.send('final', { ...answer, conversationId: 'conv-1' });
++  second.close();
++});
++
++test('un error SSE presenta un mensaje genérico y permite reintentar', async () => {
++  const stream = controlledResponse();
++  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(stream.response));
++  render(createElement(Chat));
++  ask('Consulta');
++  await stream.send('error', { message: 'Detalle interno' });
++  stream.close();
++  expect(await screen.findByText(genericError)).toBeTruthy();
++  expect(screen.queryByText('Detalle interno')).toBeNull();
++  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Enviar' }).disabled).toBe(false);
++});
++
++test('un fallo de red presenta el mismo mensaje', async () => {
++  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new Error('Detalle interno')));
++  render(createElement(Chat));
++  ask('Consulta');
++  expect(await screen.findByText(genericError)).toBeTruthy();
++  expect(screen.queryByText('Detalle interno')).toBeNull();
++});
+diff --git a/tests/ui/fixtures.ts b/tests/ui/fixtures.ts
+new file mode 100644
+index 0000000..d427fa4
+--- /dev/null
++++ b/tests/ui/fixtures.ts
+@@ -0,0 +1,27 @@
++// NUEVO-PORQUE: comparte un caso sintético entre las pruebas de componentes y del chat.
++import { parseIsoDate, type Evidence } from '../../src/domain/types';
++import type { FinalAnswer } from '../../src/pipeline/contrato';
++
++const date = parseIsoDate('2024-03-01');
++const version = {
++  idNorma: 'BOE-A-1994-26003', fechaPublicacion: date, fechaVigencia: date,
++  text: 'Texto literal de prueba.',
++};
++
++export const evidence: Evidence = {
++  ref: 'E1', refDate: date, version,
++  norma: {
++    source: 'boe', id: version.idNorma, titulo: 'Ley 29/1994', rango: 'Ley', ambito: 'Estatal',
++    fechaVigencia: date, vigenciaAgotada: false, fechaDerogacion: null, anulada: false,
++    fechaActualizacion: '2024-03-01', url: 'https://www.boe.es/buscar/act.php?id=BOE-A-1994-26003', urlEli: null,
++  },
++  block: { source: 'boe', normaId: version.idNorma, blockId: 'a9', titulo: 'Artículo 9', versions: [version] },
++};
++
++export const notice = 'El texto consolidado es informativo.';
++
++export const answer = {
++  kind: 'answer', text: '… plazo [E1].', evidence: [evidence],
++  audit: { sentences: [], failedRatio: 0, abstain: false, finalText: '… plazo [E1].' },
++  notices: [notice],
++} satisfies FinalAnswer;
+diff --git a/tests/ui/sse-client.test.ts b/tests/ui/sse-client.test.ts
+new file mode 100644
+index 0000000..e09d90c
+--- /dev/null
++++ b/tests/ui/sse-client.test.ts
+@@ -0,0 +1,24 @@
++// NUEVO-PORQUE: fija la separación de tramas SSE ante cortes arbitrarios.
++import { expect, test } from 'vitest';
++import { parseSse } from '../../app/lib/sse-client';
++
++const planning = 'event: progress\r\ndata: {"type":"planning"}\r\n\r\n';
++const error = 'event: error\ndata: {"message":"fallo"}\n\n';
++
++test('conserva una trama incompleta hasta recibir el segundo trozo', () => {
++  const first = parseSse(planning.slice(0, -1));
++  expect(first.events).toEqual([]);
++  expect(parseSse(first.rest + planning.slice(-1))).toEqual({
++    events: [{ event: 'progress', data: { type: 'planning' } }], rest: '',
++  });
++});
++
++test('separa dos eventos en un trozo', () => {
++  expect(parseSse(planning + error)).toEqual({
++    events: [
++      { event: 'progress', data: { type: 'planning' } },
++      { event: 'error', data: { message: 'fallo' } },
++    ],
++    rest: '',
++  });
++});

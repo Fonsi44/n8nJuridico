@@ -430,11 +430,11 @@ Flujo, que sigue la spec §5.1:
 - Texto fijo de los eventos de progreso: `planning`→«Analizando la consulta…», `searching`→«Buscando en BOE: <terms>», `fetching`→«Leyendo <normaId> <blockId>», `drafting`→«Redactando…», `auditing`→«Verificando <n> frases…».
 - `Answer` sustituye cada `[En]` por un enlace numerado `[n]`. `Sources` muestra, por cada evidencia, el título, el artículo, «versión vigente a <refDate dd/mm/aaaa>», un enlace al BOE y, al pulsar, el texto literal de esa versión. Los avisos se muestran siempre al pie.
 - `Abstention` muestra el mensaje, «Se buscó:» con la lista `tried` y «Normas candidatas:» con enlaces.
-- [ ] **Step 1: tests que fallan:**
+- [x] **Step 1: tests que fallan:**
   - `Answer` con el texto `'… plazo [E1].'` y una evidencia → aparece el enlace `[1]` apuntando a `#fuente-1`
   - `Abstention` con `tried` de 2 elementos → muestra los 2 términos
   - el progreso `searching` muestra «Buscando en BOE: arrendamientos»
-- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5:** Prueba manual: `docker compose up -d db`, `pnpm db:migrate`, `ANTHROPIC_API_KEY` y los precios en `.env.local`, y `pnpm dev`. Preguntar «¿Cuál es el plazo mínimo de un alquiler de vivienda?» → respuesta con una cita del art. 9 LAU, o abstención justificada. Guardar una captura en `docs/evidencia/2026-12-xx-primera-respuesta.png`.
 - [ ] **Step 6: Commit** `feat(ui): chat con progreso, fuentes y abstención`.
 

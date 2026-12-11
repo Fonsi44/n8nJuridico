@@ -24,3 +24,5 @@ Comprobado al integrar T01 (2026-12-11):
   `pnpm install --store-dir .pnpm-store`, que está en `.gitignore`.
 - **Postgres local** (T06): colima + `docker-compose up -d db` (en esta máquina Compose es la orden suelta de
   Homebrew, no `docker compose`). Después, `pnpm db:migrate` (idempotente) y `DATABASE_URL` de `.env.example`.
+- **Next 16 fija el `tsconfig`** al compilar (`jsx: react-jsx`, `lib`, `isolatedModules`, `.next/types`); se versiona tal cual.
+  Con `react-jsx`, Vitest 5 (Vite 8, oxc) compila JSX sin configuración; con `preserve`, falla al analizar los `.tsx`.
