@@ -1,0 +1,804 @@
+diff --git a/db/migrations/001_init.sql b/db/migrations/001_init.sql
+new file mode 100644
+index 0000000..3d57111
+--- /dev/null
++++ b/db/migrations/001_init.sql
+@@ -0,0 +1,52 @@
++-- NUEVO-PORQUE: crea las tablas de conversaciones, caché de fuentes y gasto de modelos.
++CREATE TABLE conversations (
++  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++  created_at timestamptz NOT NULL DEFAULT now(),
++  title text
++);
++
++CREATE TABLE messages (
++  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++  conversation_id uuid NOT NULL REFERENCES conversations(id),
++  role text NOT NULL,
++  content text NOT NULL,
++  created_at timestamptz NOT NULL DEFAULT now(),
++  audit jsonb
++);
++
++CREATE TABLE source_docs (
++  source text NOT NULL,
++  doc_id text NOT NULL,
++  metadata jsonb NOT NULL,
++  fetched_at timestamptz NOT NULL DEFAULT statement_timestamp(),
++  source_updated_at text NOT NULL,
++  PRIMARY KEY (source, doc_id)
++);
++
++CREATE TABLE source_blocks (
++  source text NOT NULL,
++  doc_id text NOT NULL,
++  block_id text NOT NULL,
++  titulo text NOT NULL,
++  versions jsonb NOT NULL,
++  fetched_at timestamptz NOT NULL DEFAULT statement_timestamp(),
++  PRIMARY KEY (source, doc_id, block_id)
++);
++
++CREATE TABLE search_cache (
++  source text NOT NULL,
++  query_hash text NOT NULL,
++  results jsonb NOT NULL,
++  expires_at timestamptz NOT NULL,
++  PRIMARY KEY (source, query_hash)
++);
++
++CREATE TABLE llm_spend (
++  id serial PRIMARY KEY,
++  provider text NOT NULL,
++  model text NOT NULL,
++  input_tokens int NOT NULL,
++  output_tokens int NOT NULL,
++  eur numeric(10,6) NOT NULL,
++  at timestamptz NOT NULL DEFAULT now()
++);
+diff --git a/docker-compose.yml b/docker-compose.yml
+new file mode 100644
+index 0000000..a47454e
+--- /dev/null
++++ b/docker-compose.yml
+@@ -0,0 +1,19 @@
++services:
++  db:
++    image: postgres:17
++    ports:
++      - "5433:5432"
++    environment:
++      POSTGRES_USER: chat
++      POSTGRES_PASSWORD: chat
++      POSTGRES_DB: chat
++    volumes:
++      - postgres-data:/var/lib/postgresql/data
++    healthcheck:
++      test: ["CMD", "pg_isready", "-U", "chat", "-d", "chat"]
++      interval: 5s
++      timeout: 3s
++      retries: 10
++
++volumes:
++  postgres-data:
+diff --git a/package.json b/package.json
+index 77fad89..51466d0 100644
+--- a/package.json
++++ b/package.json
+@@ -15,6 +15,7 @@
+     "lint": "eslint --max-warnings 0",
+     "verificar": "node herramientas/pesado.mjs ejecutar -- sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
+     "eval": "tsx eval/run.ts",
++    "db:migrate": "tsx src/cache/migrate.ts",
+     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "duplicados": "jscpd",
+     "mutar": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec stryker run ${N8N_PESADO_PROCESOS:+--concurrency \"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+diff --git a/src/cache/cached-connector.ts b/src/cache/cached-connector.ts
+new file mode 100644
+index 0000000..9cf0a2a
+--- /dev/null
++++ b/src/cache/cached-connector.ts
+@@ -0,0 +1,60 @@
++// NUEVO-PORQUE: revalida bloques y fichas del conector oficial y reutiliza búsquedas recientes.
++import { createHash } from 'node:crypto';
++import type { SearchQuery, SourceConnector } from '../sources/types';
++import { cacheNow, sourceUpdateDate, type CacheRepo } from './repo';
++
++export function queryHash({ tituloWords, textoPhrases }: SearchQuery, limit: number): string {
++  return createHash('sha256').update(JSON.stringify({ tituloWords, textoPhrases, limit })).digest('hex');
++}
++
++function capturedAfterUpdate(fetchedAt: Date, sourceUpdatedAt: string): boolean {
++  // Si falta la ficha anterior, el bloque solo se reutiliza si su captura
++  // es posterior a la marca de actualización que facilita el BOE.
++  const updated = sourceUpdateDate(sourceUpdatedAt);
++  return updated !== null && fetchedAt >= updated;
++}
++
++export function withCache(
++  inner: SourceConnector, repo: CacheRepo, opts: { normaCheckTtlMs: number; searchTtlMs: number },
++): SourceConnector {
++  const { source } = inner;
++  const fresh = (fetchedAt: Date) => cacheNow(repo).getTime() - fetchedAt.getTime() < opts.normaCheckTtlMs;
++
++  return {
++    source,
++    async getBlock(normaId, blockId) {
++      const norma = await repo.getNorma(source, normaId);
++      const cached = await repo.getBlock(source, normaId, blockId);
++      if (cached && norma && fresh(norma.fetchedAt)) return cached.block;
++
++      const meta = await inner.getMetadata(normaId);
++      const block = cached && (norma
++        ? meta.fechaActualizacion === norma.meta.fechaActualizacion
++        : capturedAfterUpdate(cached.fetchedAt, meta.fechaActualizacion))
++        ? cached.block : await inner.getBlock(normaId, blockId);
++      await repo.putNorma(meta);
++      await repo.putBlock(block);
++      return block;
++    },
++    async getMetadata(normaId) {
++      const cached = await repo.getNorma(source, normaId);
++      if (cached && fresh(cached.fetchedAt)) return cached.meta;
++
++      const meta = await inner.getMetadata(normaId);
++      await repo.putNorma(meta);
++      return meta;
++    },
++    async search(query, limit) {
++      const hash = queryHash(query, limit);
++      const cached = await repo.getSearch(source, hash);
++      if (cached !== null) return cached;
++
++      const results = await inner.search(query, limit);
++      await repo.putSearch(source, hash, results, opts.searchTtlMs);
++      return results;
++    },
++    // El índice y el texto completo se delegan. La caché del texto completo llega después.
++    getIndex: normaId => inner.getIndex(normaId),
++    getFullText: normaId => inner.getFullText(normaId),
++  };
++}
+diff --git a/src/cache/migrate.ts b/src/cache/migrate.ts
+new file mode 100644
+index 0000000..d02a3c1
+--- /dev/null
++++ b/src/cache/migrate.ts
+@@ -0,0 +1,59 @@
++// NUEVO-PORQUE: aplica cada migración SQL una vez y registra su nombre junto con el cambio.
++import { readdir, readFile } from 'node:fs/promises';
++import { join, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import pg, { type Pool, type PoolClient } from 'pg';
++
++export function pendingMigrations(files: readonly string[], applied: ReadonlySet<string>): string[] {
++  return files.filter(file => file.endsWith('.sql') && !applied.has(file)).sort();
++}
++
++async function transaction(client: PoolClient, run: () => Promise<void>): Promise<void> {
++  await client.query('BEGIN');
++  try {
++    await run();
++    await client.query('COMMIT');
++  } catch (error) {
++    await client.query('ROLLBACK');
++    throw error;
++  }
++}
++
++export async function migrate(pool: Pool, dir: string): Promise<void> {
++  const files = await readdir(dir, { withFileTypes: true });
++  const client = await pool.connect();
++  try {
++    // Mismo bloqueo para la creación del registro y para cada migración concurrente.
++    await transaction(client, async () => {
++      await client.query('SELECT pg_advisory_xact_lock(607_001)');
++      await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
++        nombre text PRIMARY KEY, aplicada timestamptz NOT NULL DEFAULT now()
++      )`);
++    });
++    const { rows } = await client.query<{ nombre: string }>('SELECT nombre FROM schema_migrations');
++    for (const name of pendingMigrations(files.filter(file => file.isFile()).map(file => file.name),
++      new Set(rows.map(row => row.nombre)))) {
++      await transaction(client, async () => {
++        await client.query('SELECT pg_advisory_xact_lock(607_001)');
++        const existing = await client.query('SELECT nombre FROM schema_migrations WHERE nombre = $1', [name]);
++        if (existing.rows.length > 0) return;
++
++        await client.query(await readFile(join(dir, name), 'utf8'));
++        await client.query('INSERT INTO schema_migrations (nombre) VALUES ($1)', [name]);
++      });
++    }
++  } finally {
++    client.release();
++  }
++}
++
++if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  const connectionString = process.env.DATABASE_URL;
++  if (!connectionString) throw new Error('Falta DATABASE_URL para ejecutar las migraciones');
++  const pool = new pg.Pool({ connectionString });
++  try {
++    await migrate(pool, 'db/migrations');
++  } finally {
++    await pool.end();
++  }
++}
+diff --git a/src/cache/repo.ts b/src/cache/repo.ts
+new file mode 100644
+index 0000000..b3d86a9
+--- /dev/null
++++ b/src/cache/repo.ts
+@@ -0,0 +1,173 @@
++// NUEVO-PORQUE: persiste la caché de fuentes y valida sus datos en la frontera de lectura.
++import type { Pool } from 'pg';
++import { z } from 'zod';
++import { parseIsoDate, type Block, type NormaMeta, type SourceId } from '../domain/types';
++
++export interface CacheRepo {
++  getBlock(source: SourceId, normaId: string, blockId: string): Promise<{ block: Block; fetchedAt: Date } | null>;
++  putBlock(block: Block): Promise<void>;
++  getNorma(source: SourceId, id: string): Promise<{ meta: NormaMeta; fetchedAt: Date } | null>;
++  putNorma(meta: NormaMeta): Promise<void>;
++  getSearch(source: SourceId, queryHash: string): Promise<NormaMeta[] | null>;
++  putSearch(source: SourceId, queryHash: string, results: NormaMeta[], ttlMs: number): Promise<void>;
++}
++
++const sourceId = z.literal('boe');
++const isoDate = z.string().transform(parseIsoDate);
++const normaMeta = z.object({
++  source: sourceId,
++  id: z.string(),
++  titulo: z.string(),
++  rango: z.string(),
++  ambito: z.string(),
++  fechaVigencia: isoDate.nullable(),
++  vigenciaAgotada: z.boolean(),
++  fechaDerogacion: isoDate.nullable(),
++  anulada: z.boolean(),
++  fechaActualizacion: z.string(),
++  url: z.string(),
++  urlEli: z.string().nullable(),
++});
++const blockData = z.object({
++  source: sourceId,
++  normaId: z.string(),
++  blockId: z.string(),
++  titulo: z.string(),
++  versions: z.array(z.object({
++    idNorma: z.string(),
++    fechaPublicacion: isoDate,
++    fechaVigencia: isoDate,
++    text: z.string(),
++  })),
++});
++const fetchedAt = z.date();
++const searchResults = z.array(normaMeta);
++
++const clocks = new WeakMap<CacheRepo, () => Date>();
++
++export function cacheNow(repo: CacheRepo): Date {
++  return clocks.get(repo)?.() ?? new Date();
++}
++
++export function sourceUpdateDate(stamp: string): Date | null {
++  const iso = stamp.replace(
++    /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/,
++    '$1-$2-$3T$4:$5:$6.000Z',
++  );
++  const date = new Date(iso);
++  return Number.isFinite(date.getTime()) && date.toISOString() === iso ? date : null;
++}
++
++export function createPgCacheRepo(pool: Pool): CacheRepo {
++  return {
++    async getBlock(source, normaId, blockId) {
++      const { rows: [row] } = await pool.query<{ titulo: unknown; versions: unknown; fetched_at: unknown }>(
++        'SELECT titulo, versions, fetched_at FROM source_blocks WHERE source = $1 AND doc_id = $2 AND block_id = $3',
++        [source, normaId, blockId],
++      );
++      return row ? {
++        block: blockData.parse({ source, normaId, blockId, titulo: row.titulo, versions: row.versions }),
++        fetchedAt: fetchedAt.parse(row.fetched_at),
++      } : null;
++    },
++    async putBlock(block) {
++      await pool.query(
++        `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions)
++         VALUES ($1, $2, $3, $4, $5)
++         ON CONFLICT (source, doc_id, block_id) DO UPDATE
++         SET titulo = EXCLUDED.titulo, versions = EXCLUDED.versions, fetched_at = EXCLUDED.fetched_at`,
++        [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)],
++      );
++    },
++    async getNorma(source, id) {
++      const { rows: [row] } = await pool.query<{ metadata: unknown; fetched_at: unknown }>(
++        'SELECT metadata, fetched_at FROM source_docs WHERE source = $1 AND doc_id = $2',
++        [source, id],
++      );
++      return row ? { meta: normaMeta.parse(row.metadata), fetchedAt: fetchedAt.parse(row.fetched_at) } : null;
++    },
++    async putNorma(meta) {
++      // Una ficha nueva invalida todos los bloques guardados bajo la revisión anterior.
++      await pool.query(
++        `WITH obsolete_blocks AS (
++           DELETE FROM source_blocks
++           WHERE source = $1 AND doc_id = $2 AND COALESCE(
++             (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
++             $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
++           )
++         )
++         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
++         VALUES ($1, $2, $3, $4)
++         ON CONFLICT (source, doc_id) DO UPDATE
++         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at`,
++        [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
++      );
++    },
++    async getSearch(source, queryHash) {
++      const { rows: [row] } = await pool.query<{ results: unknown }>(
++        'SELECT results FROM search_cache WHERE source = $1 AND query_hash = $2 AND expires_at > statement_timestamp()',
++        [source, queryHash],
++      );
++      return row ? searchResults.parse(row.results) : null;
++    },
++    async putSearch(source, queryHash, results, ttlMs) {
++      await pool.query(
++        `INSERT INTO search_cache (source, query_hash, results, expires_at)
++         VALUES ($1, $2, $3, statement_timestamp() + $4::double precision * interval '1 millisecond')
++         ON CONFLICT (source, query_hash) DO UPDATE
++         SET results = EXCLUDED.results, expires_at = EXCLUDED.expires_at`,
++        [source, queryHash, JSON.stringify(results), ttlMs],
++      );
++    },
++  };
++}
++
++function key(...parts: string[]): string {
++  return JSON.stringify(parts);
++}
++
++export function createMemoryCacheRepo(now: () => Date = () => new Date()): CacheRepo {
++  const blocks = new Map<string, { block: Block; fetchedAt: Date }>();
++  const normas = new Map<string, { meta: NormaMeta; fetchedAt: Date }>();
++  const searches = new Map<string, { results: NormaMeta[]; expiresAt: number }>();
++
++  const repo: CacheRepo = {
++    async getBlock(source, normaId, blockId) {
++      const entry = blocks.get(key(source, normaId, blockId));
++      return entry ? { block: blockData.parse(entry.block), fetchedAt: new Date(entry.fetchedAt) } : null;
++    },
++    async putBlock(block) {
++      blocks.set(key(block.source, block.normaId, block.blockId), {
++        block: structuredClone(block), fetchedAt: new Date(now()),
++      });
++    },
++    async getNorma(source, id) {
++      const entry = normas.get(key(source, id));
++      return entry ? { meta: normaMeta.parse(entry.meta), fetchedAt: new Date(entry.fetchedAt) } : null;
++    },
++    async putNorma(meta) {
++      const docKey = key(meta.source, meta.id);
++      const old = normas.get(docKey);
++      const updatedAt = sourceUpdateDate(meta.fechaActualizacion);
++      for (const [blockKey, { block, fetchedAt }] of blocks) {
++        if (block.source !== meta.source || block.normaId !== meta.id) continue;
++        const obsolete = old
++          ? old.meta.fechaActualizacion !== meta.fechaActualizacion
++          : updatedAt === null || fetchedAt < updatedAt;
++        if (obsolete) blocks.delete(blockKey);
++      }
++      normas.set(docKey, { meta: structuredClone(meta), fetchedAt: new Date(now()) });
++    },
++    async getSearch(source, queryHash) {
++      const entry = searches.get(key(source, queryHash));
++      return entry && entry.expiresAt > now().getTime() ? searchResults.parse(entry.results) : null;
++    },
++    async putSearch(source, queryHash, results, ttlMs) {
++      searches.set(key(source, queryHash), {
++        results: structuredClone(results), expiresAt: now().getTime() + ttlMs,
++      });
++    },
++  };
++  clocks.set(repo, now);
++  return repo;
++}
+diff --git a/tests/cache/cached-connector.test.ts b/tests/cache/cached-connector.test.ts
+new file mode 100644
+index 0000000..f232022
+--- /dev/null
++++ b/tests/cache/cached-connector.test.ts
+@@ -0,0 +1,239 @@
++// NUEVO-PORQUE: fija la caducidad, la revalidación y el aislamiento de la caché de fuentes.
++import { createHash } from 'node:crypto';
++import pg from 'pg';
++import { expect, test, vi } from 'vitest';
++import { queryHash, withCache } from '../../src/cache/cached-connector';
++import { createMemoryCacheRepo, createPgCacheRepo } from '../../src/cache/repo';
++import { parseIsoDate, type Block, type NormaMeta } from '../../src/domain/types';
++import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
++
++const meta: NormaMeta = {
++  source: 'boe', id: 'norma', titulo: 'Norma', rango: 'Ley', ambito: 'Estatal',
++  fechaVigencia: parseIsoDate('2026-01-01'), vigenciaAgotada: false,
++  fechaDerogacion: null, anulada: false, fechaActualizacion: '20261113T084105Z',
++  url: 'https://www.boe.es/', urlEli: null,
++};
++const block: Block = {
++  source: 'boe', normaId: meta.id, blockId: 'a9', titulo: 'Artículo 9',
++  versions: [{
++    idNorma: meta.id, fechaPublicacion: parseIsoDate('2025-12-31'),
++    fechaVigencia: parseIsoDate('2026-01-01'), text: 'Primera redacción.',
++  }],
++};
++const query = { tituloWords: ['a', 'b'], textoPhrases: ['plazo mínimo'] };
++
++function setup() {
++  let ms = Date.parse('2026-12-11T00:00:00Z');
++  const advance = (delta: number) => { ms += delta; };
++  const now = () => new Date(ms);
++  const repo = createMemoryCacheRepo(now);
++  const inner = {
++    source: 'boe',
++    getBlock: vi.fn<SourceConnector['getBlock']>().mockResolvedValue(block),
++    getMetadata: vi.fn<SourceConnector['getMetadata']>().mockResolvedValue(meta),
++    search: vi.fn<SourceConnector['search']>().mockResolvedValue([meta]),
++    getIndex: vi.fn<SourceConnector['getIndex']>().mockResolvedValue([{ blockId: block.blockId, titulo: block.titulo }]),
++    getFullText: vi.fn<SourceConnector['getFullText']>().mockResolvedValue([block]),
++  } satisfies SourceConnector;
++  const cached = withCache(inner, repo, { normaCheckTtlMs: 100, searchTtlMs: 200 });
++  return { repo, inner, cached, advance, now };
++}
++
++test('reutiliza un bloque mientras la ficha está fresca', async () => {
++  const { cached, inner, advance } = setup();
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(block);
++  advance(99);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(block);
++  expect(inner.getBlock).toHaveBeenCalledExactlyOnceWith(meta.id, block.blockId);
++  expect(inner.getMetadata).toHaveBeenCalledExactlyOnceWith(meta.id);
++});
++
++test('descarga el bloque si la ficha cambia justo al vencer el TTL', async () => {
++  const { cached, inner, advance } = setup();
++  await cached.getBlock(meta.id, block.blockId);
++  advance(100);
++  inner.getMetadata.mockResolvedValue({ ...meta, fechaActualizacion: '20261211T000000Z' });
++  const updated = { ...block, titulo: 'Nueva redacción' };
++  inner.getBlock.mockResolvedValue(updated);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(updated);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(updated);
++  expect(inner.getBlock).toHaveBeenCalledTimes(2);
++  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
++});
++
++test('putBlock es idempotente y devuelve una copia del valor', async () => {
++  const { repo, now } = setup();
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toBeNull();
++  await repo.putBlock(block);
++  const first = await repo.getBlock('boe', meta.id, block.blockId);
++  await repo.putBlock(block);
++  expect(first).toEqual({ block, fetchedAt: now() });
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toEqual(first);
++  first?.block.versions.pop();
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toEqual({ block, fetchedAt: now() });
++});
++
++test('usa la búsqueda hasta su vencimiento y luego la renueva', async () => {
++  const { cached, repo, inner, advance } = setup();
++  expect(await cached.search(query, 2)).toEqual([meta]);
++  advance(199);
++  expect(await cached.search(query, 2)).toEqual([meta]);
++  expect(inner.search).toHaveBeenCalledExactlyOnceWith(query, 2);
++  advance(1);
++  expect(await repo.getSearch('boe', queryHash(query, 2))).toBeNull();
++  inner.search.mockResolvedValue([]);
++  expect(await cached.search(query, 2)).toEqual([]);
++  expect(await cached.search(query, 2)).toEqual([]);
++  expect(inner.search).toHaveBeenCalledTimes(2);
++});
++
++test('pide la ficha ausente y conserva el bloque capturado después de la actualización', async () => {
++  const { repo, cached, inner, advance, now } = setup();
++  await repo.putBlock(block);
++  advance(100);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(block);
++  expect(inner.getMetadata).toHaveBeenCalledExactlyOnceWith(meta.id);
++  expect(inner.getBlock).not.toHaveBeenCalled();
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toEqual({ block, fetchedAt: now() });
++  expect(await repo.getNorma('boe', meta.id)).toEqual({ meta, fetchedAt: now() });
++});
++
++test('revalidar la misma fecha renueva la ficha y el bloque', async () => {
++  const { cached, inner, repo, advance, now } = setup();
++  await cached.getBlock(meta.id, block.blockId);
++  advance(100);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(block);
++  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
++  expect(inner.getBlock).toHaveBeenCalledTimes(1);
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toEqual({ block, fetchedAt: now() });
++});
++
++test('getMetadata usa el TTL y una actualización invalida los bloques anteriores', async () => {
++  const { cached, inner, repo, advance } = setup();
++  await cached.getBlock(meta.id, block.blockId);
++  expect(await cached.getMetadata(meta.id)).toEqual(meta);
++  expect(inner.getMetadata).toHaveBeenCalledTimes(1);
++  advance(100);
++  const updated = { ...meta, fechaActualizacion: '20261211T000000Z' };
++  inner.getMetadata.mockResolvedValue(updated);
++  expect(await cached.getMetadata(meta.id)).toEqual(updated);
++  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toBeNull();
++});
++
++test.each(['20261212T000000Z', 'fecha desconocida'])('con ficha ausente y revisión %s vuelve a pedir el bloque', async fechaActualizacion => {
++  const { repo, cached, inner } = setup();
++  await repo.putBlock(block);
++  inner.getMetadata.mockResolvedValue({ ...meta, fechaActualizacion });
++  await cached.getBlock(meta.id, block.blockId);
++  expect(inner.getBlock).toHaveBeenCalledExactlyOnceWith(meta.id, block.blockId);
++});
++
++test('hash SHA-256 estable y sensible al orden y al límite', () => {
++  const expected = createHash('sha256')
++    .update('{"tituloWords":["a","b"],"textoPhrases":["plazo mínimo"],"limit":2}').digest('hex');
++  expect(queryHash(query, 2)).toBe(expected);
++  expect(queryHash({ ...query }, 2)).toBe(expected);
++  expect(queryHash({ ...query, tituloWords: ['b', 'a'] }, 2)).not.toBe(expected);
++  expect(queryHash(query, 3)).not.toBe(expected);
++});
++
++test('propaga errores del conector sin guardar resultados parciales', async () => {
++  const { cached, inner, repo } = setup();
++  const error = new SourceUnavailableError('boe', 503);
++  inner.getBlock.mockRejectedValue(error);
++  inner.search.mockRejectedValue(error);
++  await expect(cached.getBlock(meta.id, block.blockId)).rejects.toBe(error);
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toBeNull();
++  expect(await repo.getNorma('boe', meta.id)).toBeNull();
++  await expect(cached.search(query, 2)).rejects.toBe(error);
++  expect(await repo.getSearch('boe', queryHash(query, 2))).toBeNull();
++  inner.getMetadata.mockRejectedValue(error);
++  await expect(cached.getMetadata(meta.id)).rejects.toBe(error);
++  expect(await repo.getNorma('boe', meta.id)).toBeNull();
++});
++
++test('delega índice y texto completo en cada llamada', async () => {
++  const { cached, inner } = setup();
++  for (let run = 0; run < 2; run += 1) {
++    expect(await cached.getIndex(meta.id)).toEqual([{ blockId: block.blockId, titulo: block.titulo }]);
++    expect(await cached.getFullText(meta.id)).toEqual([block]);
++  }
++  expect(inner.getIndex).toHaveBeenCalledTimes(2);
++  expect(inner.getFullText).toHaveBeenCalledTimes(2);
++});
++
++test('descarga un bloque ausente y vuelve a pedir la ficha', async () => {
++  const { cached, inner } = setup();
++  await cached.getMetadata(meta.id);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(block);
++  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
++});
++
++test('la primera ficha descarta un bloque anterior a su actualización y conserva los de otras normas', async () => {
++  const { cached, repo, inner } = setup();
++  const other = { ...block, normaId: 'otra-norma' };
++  await repo.putBlock(block);
++  await repo.putBlock(other);
++  inner.getMetadata.mockResolvedValue({ ...meta, fechaActualizacion: '20261211T000001Z' });
++  await cached.getMetadata(meta.id);
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toBeNull();
++  expect(await repo.getBlock('boe', other.normaId, other.blockId)).toMatchObject({ block: other });
++});
++
++test('rechaza una marca de actualización normalizada por Date a otro día', async () => {
++  const { cached, repo, inner } = setup();
++  await repo.putBlock(block);
++  inner.getMetadata.mockResolvedValue({ ...meta, fechaActualizacion: '20261131T084105Z' });
++  await cached.getBlock(meta.id, block.blockId);
++  expect(inner.getBlock).toHaveBeenCalledTimes(1);
++});
++
++test('el adaptador de Postgres valida JSON y fechas al leer y parametriza las escrituras', async () => {
++  const pool = new pg.Pool();
++  const repo = createPgCacheRepo(pool);
++  const now = new Date('2026-12-11T00:00:00Z');
++  const query = vi.spyOn(pool, 'query');
++  const respond = (...rows: object[]) => query.mockImplementationOnce(async () => ({ rows }));
++
++  respond();
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toBeNull();
++  respond({ titulo: block.titulo, versions: block.versions, fetched_at: now });
++  expect(await repo.getBlock('boe', meta.id, block.blockId)).toEqual({ block, fetchedAt: now });
++  respond({ titulo: block.titulo, versions: [{ ...block.versions[0], fechaVigencia: '2026-02-30' }], fetched_at: now });
++  await expect(repo.getBlock('boe', meta.id, block.blockId)).rejects.toThrow('Fecha de calendario');
++
++  respond();
++  expect(await repo.getNorma('boe', meta.id)).toBeNull();
++  respond({ metadata: meta, fetched_at: now });
++  expect(await repo.getNorma('boe', meta.id)).toEqual({ meta, fetchedAt: now });
++  respond({ metadata: { ...meta, fechaVigencia: '2026-01' }, fetched_at: now });
++  await expect(repo.getNorma('boe', meta.id)).rejects.toThrow('Formato de fecha');
++
++  respond();
++  expect(await repo.getSearch('boe', 'hash')).toBeNull();
++  respond({ results: [meta] });
++  expect(await repo.getSearch('boe', 'hash')).toEqual([meta]);
++  respond({ results: { id: meta.id } });
++  await expect(repo.getSearch('boe', 'hash')).rejects.toThrow();
++
++  respond();
++  await repo.putBlock(block);
++  expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, doc_id, block_id)'),
++    ['boe', meta.id, block.blockId, block.titulo, JSON.stringify(block.versions)]);
++  respond();
++  await repo.putNorma(meta);
++  expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, doc_id)'),
++    ['boe', meta.id, JSON.stringify(meta), meta.fechaActualizacion, new Date('2026-11-13T08:41:05Z')]);
++  respond();
++  await repo.putSearch('boe', 'hash', [meta], 200);
++  expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, query_hash)'),
++    ['boe', 'hash', JSON.stringify([meta]), 200]);
++  await pool.end();
++});
++
++test('el repositorio en memoria usa el reloj del sistema por defecto', async () => {
++  const repo = createMemoryCacheRepo();
++  await repo.putSearch('boe', 'hash', [meta], 60_000);
++  expect(await repo.getSearch('boe', 'hash')).toEqual([meta]);
++});
+diff --git a/tests/cache/migrate.test.ts b/tests/cache/migrate.test.ts
+new file mode 100644
+index 0000000..de2f093
+--- /dev/null
++++ b/tests/cache/migrate.test.ts
+@@ -0,0 +1,97 @@
++// NUEVO-PORQUE: comprueba la selección y el orden de las migraciones.
++import { fileURLToPath } from 'node:url';
++import pg from 'pg';
++import { expect, test, vi } from 'vitest';
++import { migrate, pendingMigrations } from '../../src/cache/migrate';
++
++test('ordena los SQL pendientes por nombre y omite los aplicados', () => {
++  const files = ['010_final.sql', 'README.md', '002_segunda.sql', '001_init.sql', '003.sql.bak'];
++  expect(pendingMigrations(files, new Set(['001_init.sql']))).toEqual(['002_segunda.sql', '010_final.sql']);
++  expect(pendingMigrations(files, new Set(files))).toEqual([]);
++});
++
++function mockConnection() {
++  const pool = new pg.Pool();
++  const client = {
++    query: vi.fn<(sql: string, values?: string[]) => Promise<{ rows: object[] }>>(),
++    release: vi.fn(),
++  };
++  vi.spyOn(pool, 'connect').mockImplementation(async () => client);
++  return { pool, client };
++}
++
++test('ejecuta y registra la migración en la misma transacción y se salta una ya aplicada', async () => {
++  const { pool, client } = mockConnection();
++  client.query.mockImplementation(async () => ({ rows: [] }));
++  const dir = 'db/migrations';
++  await migrate(pool, dir);
++  expect(client.query.mock.calls).toEqual([
++    ['BEGIN'],
++    ['SELECT pg_advisory_xact_lock(607_001)'],
++    [expect.stringContaining('CREATE TABLE IF NOT EXISTS schema_migrations')],
++    ['COMMIT'],
++    ['SELECT nombre FROM schema_migrations'],
++    ['BEGIN'],
++    ['SELECT pg_advisory_xact_lock(607_001)'],
++    ['SELECT nombre FROM schema_migrations WHERE nombre = $1', ['001_init.sql']],
++    [expect.stringContaining('CREATE TABLE source_blocks')],
++    ['INSERT INTO schema_migrations (nombre) VALUES ($1)', ['001_init.sql']],
++    ['COMMIT'],
++  ]);
++  client.query.mockClear();
++  client.query.mockImplementation(async sql => ({
++    rows: sql === 'SELECT nombre FROM schema_migrations' ? [{ nombre: '001_init.sql' }] : [],
++  }));
++  await migrate(pool, dir);
++  expect(client.query).toHaveBeenCalledTimes(5);
++  expect(client.release).toHaveBeenCalledTimes(2);
++  await pool.end();
++});
++
++test('comprueba de nuevo el registro con el bloqueo tomado y revierte los fallos', async () => {
++  const { pool, client } = mockConnection();
++  client.query.mockImplementation(async sql => ({
++    rows: sql.startsWith('SELECT nombre FROM schema_migrations WHERE') ? [{ nombre: '001_init.sql' }] : [],
++  }));
++  await migrate(pool, 'db/migrations');
++  expect(client.query).toHaveBeenCalledTimes(9);
++  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
++  const failure = new Error('fallo SQL');
++  client.query.mockImplementation(async sql => {
++    if (sql.includes('CREATE TABLE source_blocks')) throw failure;
++    return { rows: [] };
++  });
++  await expect(migrate(pool, 'db/migrations')).rejects.toBe(failure);
++  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
++  expect(client.release).toHaveBeenCalledTimes(2);
++  await pool.end();
++});
++
++test('la entrada CLI exige DATABASE_URL y cierra su pool después de migrar', async () => {
++  const argv = process.argv[1];
++  process.argv[1] = fileURLToPath(new URL('../../src/cache/migrate.ts', import.meta.url));
++  const { pool, client } = mockConnection();
++  client.query.mockImplementation(async () => ({ rows: [{ nombre: '001_init.sql' }] }));
++  const connect = vi.spyOn(pg.Pool.prototype, 'connect').mockImplementation(async () => client);
++  const end = vi.spyOn(pg.Pool.prototype, 'end').mockImplementation(async () => {});
++  try {
++    vi.stubEnv('DATABASE_URL', undefined);
++    vi.resetModules();
++    await expect(import('../../src/cache/migrate')).rejects.toThrow('Falta DATABASE_URL');
++    expect(connect).not.toHaveBeenCalled();
++
++    vi.stubEnv('DATABASE_URL', 'postgres://chat:chat@127.0.0.1:5433/chat');
++    vi.resetModules();
++    await import('../../src/cache/migrate');
++    expect(connect).toHaveBeenCalledTimes(1);
++    expect(client.release).toHaveBeenCalledTimes(1);
++    expect(end).toHaveBeenCalledTimes(1);
++  } finally {
++    if (argv === undefined) delete process.argv[1];
++    else process.argv[1] = argv;
++    vi.unstubAllEnvs();
++    connect.mockRestore();
++    end.mockRestore();
++    await pool.end();
++  }
++});
+diff --git a/tests/integration/repo.db.test.ts b/tests/integration/repo.db.test.ts
+new file mode 100644
+index 0000000..1a78c9e
+--- /dev/null
++++ b/tests/integration/repo.db.test.ts
+@@ -0,0 +1,45 @@
++// NUEVO-PORQUE: comprueba las migraciones y la persistencia contra Postgres real.
++import { randomUUID } from 'node:crypto';
++import { readFile } from 'node:fs/promises';
++import pg from 'pg';
++import { expect, test } from 'vitest';
++import { migrate } from '../../src/cache/migrate';
++import { createPgCacheRepo } from '../../src/cache/repo';
++import { parseBlock } from '../../src/sources/boe/parse';
++
++test.skipIf(!process.env.DATABASE_URL)('migra dos veces, conserva versiones y expira búsquedas', async () => {
++  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
++  const docId = `test-${randomUUID()}`;
++  try {
++    await migrate(pool, 'db/migrations');
++    const before = await pool.query('SELECT * FROM schema_migrations ORDER BY nombre');
++    expect(before.rows).toContainEqual({ nombre: '001_init.sql', aplicada: expect.any(Date) });
++    await migrate(pool, 'db/migrations');
++    expect((await pool.query('SELECT * FROM schema_migrations ORDER BY nombre')).rows).toEqual(before.rows);
++
++    const repo = createPgCacheRepo(pool);
++    const xml = await readFile(new URL('../fixtures/boe/lau-a9.xml', import.meta.url), 'utf8');
++    const block = parseBlock(docId, xml);
++    expect(block.versions.length).toBeGreaterThan(0);
++    await repo.putBlock(block);
++    expect(await repo.getBlock('boe', docId, block.blockId)).toEqual({ block, fetchedAt: expect.any(Date) });
++    await repo.putBlock(block);
++    const count = await pool.query<{ total: number }>(
++      'SELECT count(*)::int AS total FROM source_blocks WHERE source = $1 AND doc_id = $2 AND block_id = $3',
++      ['boe', docId, block.blockId],
++    );
++    expect(count.rows).toEqual([{ total: 1 }]);
++
++    await repo.putSearch('boe', docId, [], 60_000);
++    expect(await repo.getSearch('boe', docId)).toEqual([]);
++    await repo.putSearch('boe', docId, [], -1);
++    expect(await repo.getSearch('boe', docId)).toBeNull();
++  } finally {
++    try {
++      await pool.query('DELETE FROM source_blocks WHERE source = $1 AND doc_id = $2', ['boe', docId]);
++      await pool.query('DELETE FROM search_cache WHERE source = $1 AND query_hash = $2', ['boe', docId]);
++    } finally {
++      await pool.end();
++    }
++  }
++});

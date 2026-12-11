@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T06-CACHE",
+  "rama": "codex/cache",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-cache",
+  "base_oid": "969559d0945c2edb2a19332bd9371650ac9ee3ca",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 498,
+  "lineas_diff": 745,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "1213c518d3d4728f773cbe29c6a30bffc3dcfeda47499b68b80046806e4547dc",
+  "fin_utc": "2026-12-11T10:05:47.343Z"
+}

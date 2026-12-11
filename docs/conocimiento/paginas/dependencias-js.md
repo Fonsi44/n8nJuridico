@@ -22,3 +22,5 @@ Comprobado al integrar T01 (2026-12-11):
   no es un error.
 - **Codex en su sandbox** no puede escribir en el almacén global de pnpm: usa
   `pnpm install --store-dir .pnpm-store`, que está en `.gitignore`.
+- **Postgres local** (T06): colima + `docker-compose up -d db` (en esta máquina Compose es la orden suelta de
+  Homebrew, no `docker compose`). Después, `pnpm db:migrate` (idempotente) y `DATABASE_URL` de `.env.example`.

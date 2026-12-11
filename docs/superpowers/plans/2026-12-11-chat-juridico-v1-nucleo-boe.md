@@ -280,14 +280,14 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
 - `001_init.sql`: las tablas de §7 de la spec (`conversations`, `messages` con `audit jsonb`, `source_docs`, `source_blocks`, `search_cache`) más `llm_spend(id serial, provider text, model text, input_tokens int, output_tokens int, eur numeric(10,6), at timestamptz default now())`. Clave primaria de `source_blocks`: `(source, doc_id, block_id)`.
 - Regla de `withCache.getBlock`: si el bloque está en caché y la ficha de la norma se comprobó hace menos de `normaCheckTtlMs` → se usa la caché. Si no, se pide la norma; si su `fechaActualizacion` es igual a la guardada → se usa la caché y se renueva `fetchedAt`; si no → se pide el bloque y se hace upsert.
 
-- [ ] **Step 1: tests que fallan** (con la caché en memoria):
+- [x] **Step 1: tests que fallan** (con la caché en memoria):
   - un segundo `getBlock` igual no llama a `inner.getBlock`
   - con la `fechaActualizacion` de la norma cambiada y el TTL vencido → vuelve a llamar a `inner.getBlock`
   - un `putBlock` dos veces → el estado es igual que con uno solo (idempotencia)
   - una búsqueda caducada → vuelve a llamar a `inner.search`
-- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5:** `tests/integration/repo.db.test.ts` (requiere `docker compose up -d db`; se salta si no existe `DATABASE_URL`): un round-trip `putBlock`/`getBlock`, y el upsert dos veces deja 1 fila. Script `db:migrate` que aplica los `.sql` en orden y es idempotente (tabla `schema_migrations`). Ejecutar → PASS.
-- [ ] **Step 6: Commit** `feat(cache): caché Postgres idempotente para fuentes`.
+- [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [x] **Step 5:** `tests/integration/repo.db.test.ts` (requiere `docker compose up -d db`; se salta si no existe `DATABASE_URL`): un round-trip `putBlock`/`getBlock`, y el upsert dos veces deja 1 fila. Script `db:migrate` que aplica los `.sql` en orden y es idempotente (tabla `schema_migrations`). Ejecutar → PASS.
+- [x] **Step 6: Commit** `feat(cache): caché Postgres idempotente para fuentes`.
 
 ### Task 7: Proveedores LLM y presupuesto
 
