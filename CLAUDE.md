@@ -19,6 +19,8 @@ plan: `docs/superpowers/plans/`. Mapa de la documentación: `docs/README.md`.
 - Fuentes web: robots.txt y límites de uso; nunca saltar 403 ni CAPTCHA. Secretos solo en `.env.local`.
 - Salidas grandes por context-mode; `graphify explain` solo para callers (ver `docs/conocimiento/paginas/herramientas-contexto.md`).
 - Ganchos de git y de Claude: `docs/conocimiento/paginas/ganchos.md` (`pnpm exec lefthook install` en cada clon). Nunca `--no-verify` ni `LEFTHOOK=0`.
+- Advisor (D32): consultarlo antes de interpretar resultados o decidir con datos (evaluaciones, adoptar un cambio),
+  y siempre que un mismo error se repita: a la tercera vez, primero el advisor.
 - Responder siempre en español.
 
 ## projectmem por CLI (D22)
