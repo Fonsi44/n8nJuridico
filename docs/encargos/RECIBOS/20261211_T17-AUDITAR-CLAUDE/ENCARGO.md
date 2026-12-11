@@ -1,0 +1,70 @@
+# T17-AUDITAR-CLAUDE · Herramienta y gancho de la auditoría cruzada (D33)
+
+Complejidad: media (orden nueva en codex.mjs, una función pura en lib y una condición más en el gancho de cierre)
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+
+## Antecedentes
+
+- Lee D33 en `docs/DECISIONES.md`: Codex audita lo que Claude decide e implementa en cada tanda, antes de cerrarla.
+  Corrige el autor, y la marca de auditado solo avanza cuando el auditor ha verificado el arreglo.
+- Ciclo de encargos actual: `herramientas/codex.mjs` (preparar, comprobar, lanzar, cerrar) y
+  `docs/conocimiento/paginas/encargos-codex.md`. El gancho de cierre (Stop) está en `herramientas/gancho.mjs`
+  (`cierre`) y en `herramientas/lib/ganchos.mjs` (`motivoCierre`, que bloquea una sola vez para no entrar en bucle).
+- Ejemplo de encargo de auditoría: `docs/encargos/RECIBOS/20261211_T16-AUDITORIA/ENCARGO.md`.
+- Los commits de Codex se integran con `git merge --ff-only`, así que en `main` no se distinguen por autor.
+
+## Lo que hay que hacer
+
+1. **Marca**: el archivo `docs/encargos/AUDITADO_HASTA` guarda el hash del último commit auditado. Si no existe, la
+   herramienta lo crea con el commit raíz (`git rev-list --max-parents=0 HEAD`).
+2. **Qué es «de Claude»**: todo commit desde la marca hasta `HEAD` **salvo** los que llevan el trailer
+   `Autor-codigo: codex`. Desde ahora, el coordinador añade ese trailer al commit de cada rama de Codex que integra.
+   Documenta esto en `encargos-codex.md` y en la skill `integrar-encargo` (paso 6).
+3. **Función pura** en `herramientas/lib/auditoria.mjs`: `pendientesDeAuditar(commits)`, donde `commits` son
+   `{hash, asunto, cuerpo}`. Devuelve los que no llevan el trailer. Excluye también los commits que solo tocan
+   `.projectmem/` (memoria regenerada).
+4. **`node herramientas/codex.mjs auditar`**:
+   - Si no hay pendientes, imprime «nada que auditar» y sale con 0.
+   - Si los hay, hace `preparar` de una tarjeta `A<nn>-AUDITORIA` (el número sigue a la última A existente) y
+     escribe un ENCARGO.md completo que pasa `comprobar`. El encargo es de solo lectura, como el de T16; lleva el
+     rango `<marca>..HEAD`, la lista de commits pendientes y la pregunta de si las decisiones se sostienen. Pide
+     hallazgos P1/P2/P3 con su prueba.
+   - Imprime la orden `lanzar` que toca. No lanza nada.
+5. **Avance de la marca**: `node herramientas/codex.mjs auditado <hash>` escribe la marca, pero **solo** si existe un
+   recibo `A<nn>-AUDITORIA` cuyo `REVISION.md` lleva `verificado: SÍ` y cuyo rango termina en ese hash o lo incluye.
+   Si no, falla con un mensaje claro.
+6. **Gancho de cierre**: `motivoCierre` recibe `pendientes` (un número) y añade el motivo «hay N commits de Claude
+   sin auditar por Codex (D33): node herramientas/codex.mjs auditar» cuando es mayor que 0. Se mantiene el bloqueo
+   único. `gancho.mjs cierre` calcula `pendientes` con la función pura y git.
+7. Documenta todo en `encargos-codex.md`, en `docs/conocimiento/paginas/ganchos.md` y en el `--help` de codex.mjs.
+
+## Archivos que puedes tocar
+
+`herramientas/codex.mjs`, `herramientas/gancho.mjs`, `herramientas/lib/ganchos.mjs`, `herramientas/lib/ganchos.test.mjs`,
+`herramientas/lib/auditoria.mjs` (nuevo), `herramientas/lib/auditoria.test.mjs` (nuevo),
+`docs/conocimiento/paginas/encargos-codex.md`, `docs/conocimiento/paginas/ganchos.md`,
+`.agents/skills/integrar-encargo/SKILL.md`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`.
+No crees `docs/encargos/AUDITADO_HASTA` en la rama: lo crea la herramienta en el primer uso.
+
+## Tests
+
+Primero en rojo (`node --test`):
+- `pendientesDeAuditar`: excluye los commits con el trailer y los que solo tocan `.projectmem/`; conserva el resto
+  y su orden.
+- `motivoCierre` con pendientes > 0 da su motivo; con `yaBloqueado`, null; con 0, como hasta ahora.
+- El encargo que genera `auditar` pasa la comprobación de `comprobar` (prueba la función que lo escribe, sin git
+  real si se puede inyectar).
+- `auditado` sin un recibo verificado → error.
+
+Órdenes (todas a 0):
+- `node --test herramientas/lib/*.test.mjs`
+- `node herramientas/saber.mjs lint`
+- `node herramientas/codex.mjs --help`
+
+## Aceptación
+
+- Las órdenes salen a 0 y RESULTADO.md, con «## Skills usadas», resume su salida.
+- Solo cambian los archivos permitidos.
+
+No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
+en tmp_codex/RESULTADO.md.
