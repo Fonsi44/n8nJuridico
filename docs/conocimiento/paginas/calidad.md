@@ -33,3 +33,5 @@ actualizado: 2026-12-11
 - **fast-check encuentra lo que nadie escribe a mano** (H02): `normalizeText` no era idempotente con `<<>>` y la
   vigencia dependía del orden de las versiones con fechas idénticas. Una propiedad que falla se deja en `test.skip.prop`
   con su contraejemplo hasta que se decide.
+- **El juez también se mide** (T12): Stryker y la cobertura incluyen `eval/`. Una cobertura de ramas alta no basta: con el
+  97 % de ramas, `judge.ts` dejaba vivos 93 mutantes (68 %).
