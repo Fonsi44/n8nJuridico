@@ -1,0 +1,42 @@
+# NUEVO-PORQUE: T30. Ejecuta Stryker semanalmente y de forma manual.
+name: mutaciones
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mutaciones-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  mutaciones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATABASE_URL: postgres://chat:chat@127.0.0.1:5433/chat
+      N8N_VERIFICAR: '1'
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: chat
+          POSTGRES_PASSWORD: chat
+          POSTGRES_DB: chat
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U chat -d chat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - name: dependencias
+        run: pnpm install --frozen-lockfile
+      - run: node herramientas/verificar.mjs mutaciones

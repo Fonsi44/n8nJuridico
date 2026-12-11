@@ -1,6 +1,6 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
 actualizado: 2026-12-11
 ---
 
@@ -16,8 +16,8 @@ actualizado: 2026-12-11
     osv-scanner (si cambia `pnpm-lock.yaml`).
 - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
 - **pre-push** → `verificar.mjs push`: admite cambios locales. Para cada OID de commit enviado, materializa y comprueba su árbol con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
-  Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
-- **CI** → `verificar.mjs todo`: comprueba el checkout, su historia y `pnpm verificar` con Postgres 17 (ver [[calidad]]).
+  `pnpm verificar` incluye cobertura y Stryker. Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
+- **CI** (en cada push y PR, sin Stryker; Stryker semanal) → [[ci]].
 - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
 - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
@@ -56,4 +56,4 @@ actualizado: 2026-12-11
   Con encargos activos solo informa de ambas cuentas para D33. Cuenta los worktrees `codex/*`, incluida una
   auditoría `A<nn>-AUDITORIA`, y excluye las ramas cuyo último recibo tiene `REVISION.md`, como T16.
   Bloquea una sola vez (`stop_hook_active`). Ver [[encargos-codex]].
-La CI descarga sus binarios en `$RUNNER_TEMP` (D26). Prueba local: `echo '<json>' | node herramientas/gancho.mjs <evento>`.
+Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.

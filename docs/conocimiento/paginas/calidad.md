@@ -1,10 +1,17 @@
 ---
 titulo: Calidad del código con herramientas probadas (D27)
-fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.config.ts, eslint.config.mjs, https://stryker-mutator.io/docs/stryker-js/vitest-runner/]
+fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.config.ts, eslint.config.mjs, .github/workflows/verificar.yml, .github/workflows/mutaciones.yml, https://stryker-mutator.io/docs/stryker-js/vitest-runner/]
 actualizado: 2026-12-11
 ---
 
-`pnpm verificar` (pre-push y CI) = Postgres sano + typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
+- **Pre-push** ejecuta `pnpm verificar` sobre el árbol enviado con Postgres sano, typecheck, lint,
+  `test:cobertura`, `duplicados` y `mutar` (Stryker), además de las comprobaciones del repositorio (ver [[ganchos]]).
+- **CI de push a `main` y de PR** ejecuta `verificar.mjs ci` con tests de herramientas, `saber lint`, tope de tamaño,
+  gitleaks, actionlint, lychee, osv-scanner, typecheck, lint, cobertura y duplicados. Límite de 20 min.
+- **CI semanal** ejecuta solo Stryker con `verificar.mjs mutaciones`, los lunes a las 03:23 UTC desde `main`.
+  Admite también ejecución manual. Límite de 90 min.
+- `verificar.mjs todo` reúne ambos grupos. La CLI registra el inicio, el resultado y la duración de cada etapa.
+  Ambos workflows restauran la caché del almacén de pnpm con la clave derivada de `pnpm-lock.yaml`.
 
 Arranca Docker (`colima start`) antes de verificar en local o hacer push. La verificación usa `docker-compose` para
 levantar `db`, espera hasta 60 s al healthcheck y usa la `DATABASE_URL` de `.env.example`. GitHub Actions suministra
@@ -27,7 +34,7 @@ pueden saltarse si no se ha configurado la URL.
 - **Stryker copia el proyecto a un sandbox** y falla con el enlace simbólico `.claude/skills` (ENOTSUP), así que
   `ignorePatterns` excluye lo que no es código.
 - **La caché incremental de Stryker engaña**: dio por superviviente un mutante que un test nuevo ya mataba.
-  Está desactivada (`incremental: false`); con este tamaño, la ejecución completa tarda unos 16 s.
+  Está desactivada (`incremental: false`). En T01 y T02 la ejecución completa tardaba unos 16 s.
 - **Primera medición**: 75,7 % en el código de T01 y T02. Los tests añadidos (versión retroactiva,
   texto antes o después del marcador, mensajes de error) la subieron a 94,3 %. Los 4 supervivientes que quedan son
   equivalentes: `>=` dentro de un `if` que ya excluye la igualdad, `\S*$` tras un `trim` y `\s` en lugar de `\s+`,

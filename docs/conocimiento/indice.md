@@ -5,6 +5,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[auditoria-cruzada]] — Auditoría cruzada, Codex audita a Claude (D33)
 - [[boe-api]] — API de legislación consolidada del BOE
 - [[calidad]] — Calidad del código con herramientas probadas (D27)
+- [[ci]] — Integración continua en GitHub Actions (T30)
 - [[cola-pesados]] — Cola FIFO de trabajos pesados con margen del 15 %
 - [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
 - [[encargos-codex]] — Encargos a Codex (ciclo completo)

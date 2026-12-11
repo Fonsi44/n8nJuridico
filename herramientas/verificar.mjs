@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // NUEVO-PORQUE: una sola verificación para pre-commit, pre-push y la CI (B3, B4, D16).
-// Uso: node herramientas/verificar.mjs [todo]   CI: toda la historia, todo el repo y `pnpm verificar`
+// Uso: node herramientas/verificar.mjs [todo]   todas las comprobaciones del checkout
+//      node herramientas/verificar.mjs ci       todas las comprobaciones salvo Stryker
+//      node herramientas/verificar.mjs mutaciones   solo Stryker con Postgres
 //      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
 //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
 //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
@@ -11,6 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
+import { comprobacionesRepo, seleccionarComprobaciones } from "./lib/verificar.mjs";
 
 if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
 
@@ -27,13 +30,27 @@ function comprobarGit(cwd, env, ...args) {
   return execFileSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
-function paso(nombre, orden, args, cwd, env = entorno) {
-  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8" });
+function etapa(nombre, comprobar) {
+  const inicio = performance.now();
+  let estado = "fallo";
+  fs.writeSync(1, `verificar: inicio ${nombre}\n`);
+  try {
+    const fallo = comprobar();
+    if (!fallo) estado = "ok";
+    return fallo;
+  } finally {
+    const segundos = ((performance.now() - inicio) / 1000).toFixed(2);
+    fs.writeSync(1, `verificar: fin ${nombre} (${estado}, ${segundos} s)\n`);
+  }
+}
+
+function paso(nombre, orden, args, cwd, env = entorno, stdio = "pipe") {
+  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8", stdio });
   if (r.error?.code === "ENOENT") return `${nombre}: no encuentro «${orden}» (instálalo; no se salta)`;
   return r.status === 0 ? null : `${nombre}: falla «${[orden, ...args].join(" ")}»\n${((r.stdout ?? "") + (r.stderr ?? "")).trim().slice(-2000)}`;
 }
 
-function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
+function prepararComprobacionesRepo({ cwd, envGit, staged, oid, bytesPreparados }) {
   const env = bytesPreparados ? { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) } : entorno;
   const { archivosGrandes, faltaDocumentacion } = cargar(path.join(cwd, "herramientas/lib/ganchos.mjs"));
   const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
@@ -49,24 +66,65 @@ function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
     .map((f) => path.join("herramientas/lib", f));
   const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
   const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
-  const fallos = [
-    paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
-    paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
-    paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
+  return {
+    herramientas: () => paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
+    saber: () => paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
+    gitleaks: () => paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
       ...(oid ? [`--log-opts=${oid}`] : []), "--redact", "--no-banner", "."], cwd, envGit),
-    grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
-    staged && faltaDocumentacion(cambios) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
-    workflows.length ? paso("actionlint", "actionlint", workflows, cwd, env) : null,
-    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
-    !staged || rutas.includes("pnpm-lock.yaml")
-      ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
-  ];
+    tamaño: () => grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
+    documentacion: () => faltaDocumentacion(cambios)
+      ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
+    actionlint: workflows.length ? () => paso("actionlint", "actionlint", workflows, cwd, env) : null,
+    lychee: md.length ? () => paso("lychee (enlaces)", "lychee",
+      ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
+    osv: !staged || rutas.includes("pnpm-lock.yaml")
+      ? () => paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
+  };
+}
+
+function ejecutarComprobaciones(nombres, comprobaciones) {
+  return nombres.filter((nombre) => comprobaciones[nombre])
+    .map((nombre) => etapa(nombre, comprobaciones[nombre])).filter(Boolean);
+}
+
+function tieneProducto(cwd) {
   const pkg = path.join(cwd, "package.json");
-  if (!staged && fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar) {
-    const falloInstalacion = oid ? paso("dependencias del árbol", "pnpm", ["install", "--frozen-lockfile"], cwd, env) : null;
-    fallos.push(falloInstalacion ?? paso("pnpm verificar", "pnpm", ["verificar"], cwd, env));
+  return fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar;
+}
+
+function verificarCopiaPreparada(contexto) {
+  const { cwd, oid, staged } = contexto;
+  const nombres = [...comprobacionesRepo];
+  if (staged) nombres.splice(nombres.indexOf("actionlint"), 0, "documentacion");
+  const fallos = ejecutarComprobaciones(nombres, prepararComprobacionesRepo(contexto));
+  if (oid && tieneProducto(cwd)) {
+    const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
+    const fallo = etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
+      ["install", "--frozen-lockfile"], cwd, env, "inherit"))
+      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar"], cwd, env, "inherit"));
+    if (fallo) fallos.push(fallo);
   }
-  return fallos.filter(Boolean);
+  return fallos;
+}
+
+function verificarCheckout(grupo) {
+  const seleccion = seleccionarComprobaciones(grupo);
+  const repo = seleccion.filter((nombre) => comprobacionesRepo.includes(nombre));
+  const fallos = repo.length ? ejecutarComprobaciones(repo, prepararComprobacionesRepo({
+    cwd: RAIZ, envGit: process.env, staged: false,
+  })) : [];
+  if (grupo === "todo" && !tieneProducto(RAIZ)) return fallos;
+
+  for (const nombre of seleccion.filter((nombre) => !comprobacionesRepo.includes(nombre))) {
+    const fallo = etapa(nombre, () => {
+      if (["test:cobertura", "mutar"].includes(nombre)) {
+        return paso(nombre, "node", ["herramientas/verificar.mjs", "producto", "pnpm", nombre], RAIZ, entorno, "inherit");
+      }
+      return paso(nombre, "pnpm", [nombre], RAIZ, entorno, "inherit");
+    });
+    if (fallo) return [...fallos, fallo];
+  }
+  return fallos;
 }
 
 // Lee blobs directamente: una copia de checkout aplicaría filtros y conversiones de fin de línea.
@@ -124,7 +182,7 @@ function verificarCopia(oid) {
       fs.copyFileSync(indice, envGit.GIT_INDEX_FILE);
     }
     const bytesPreparados = materializarIndice(cwd, envGit);
-    return verificar({ cwd, envGit, staged: !oid, oid, bytesPreparados });
+    return verificarCopiaPreparada({ cwd, envGit, staged: !oid, oid, bytesPreparados });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -144,8 +202,8 @@ function verificarPush(entrada) {
 }
 
 const [orden = "todo", ...args] = process.argv.slice(2);
-if (!["commit", "push", "todo", "producto"].includes(orden)) {
-  console.error("uso: node herramientas/verificar.mjs [todo|commit|push]");
+if (!["commit", "push", "todo", "ci", "mutaciones", "producto"].includes(orden)) {
+  console.error("uso: node herramientas/verificar.mjs [todo|ci|mutaciones|commit|push]");
   process.exit(2);
 }
 try {
@@ -159,7 +217,7 @@ try {
   } else {
     const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
       : orden === "commit" ? verificarCopia()
-      : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
+      : verificarCheckout(orden);
     for (const f of fallos) console.error(`verificar: ${f}`);
     if (!fallos.length) console.log(`verificar ${orden}: ok`);
     process.exitCode = fallos.length ? 1 : 0;
