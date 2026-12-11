@@ -360,6 +360,8 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
 
 ### Task 9: Orquestador `runQuestion`
 
+> **Contrato ya creado** (`src/pipeline/contrato.ts`, para paralelizar T9–T12): `ProgressEvent`, `FinalAnswer`, `Turno` (= `ChatMsg`), `Intento` y `RunQuestion`. `run.ts` los importa y reexporta; no los redefine.
+
 **Files:** Create `src/pipeline/run.ts`, `src/pipeline/select.ts` · Test `tests/pipeline/run.test.ts`
 
 **Interfaces:**
