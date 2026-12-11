@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T13-VERIFICADOR",
+  "rama": "codex/verificador",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-verificador",
+  "base_oid": "09dbbaf1c35fb94a1fd01f8892eb0a6273ffed9f",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 308,
+  "lineas_diff": 210,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "3b07ba922b9cf9ca3ef0cd74b6d80d0c3ef6db06bacd4e0ca6a472d30ba039b3",
+  "fin_utc": "2026-12-11T12:15:18.891Z"
+}

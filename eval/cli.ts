@@ -4,7 +4,7 @@ import pg from 'pg';
 import { createPgSpendStore } from '../src/llm/budget';
 import { createProvider } from '../src/llm/provider';
 import { createRunQuestion } from '../src/pipeline/run';
-import { leerConfig } from '../src/server/deps';
+import { leerConfig, leerVerificador } from '../src/server/deps';
 import { createFixtureConnector } from './fixtures';
 import { ejecutarEvaluacion } from './run';
 
@@ -15,8 +15,10 @@ const connectors = [createFixtureConnector('tests/fixtures/boe')];
 
 const informe = await ejecutarEvaluacion({
   casosPath: 'eval/cases/v1.1.jsonl', prerregistroPath: 'eval/PRERREGISTRO.md',
-  crearRunQuestion: (hoy) => createRunQuestion({ llm, connectors, today: () => hoy, failedRatioThreshold, maxEvidence: 8 }),
-  umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora: () => new Date(), modelo: process.env.LLM_MODEL,
+  crearRunQuestion: (hoy) => createRunQuestion({
+    llm, connectors, today: () => hoy, failedRatioThreshold, maxEvidence: 8, verificador: leerVerificador(process.env),
+  }),
+  umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora: () => new Date(), modelo: `${process.env.LLM_MODEL ?? 'sin-modelo'}${leerVerificador(process.env) ? '-verificador' : ''}`,
 });
 await pool.end();
 console.log(JSON.stringify(informe.resumen, null, 2));
