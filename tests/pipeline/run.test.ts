@@ -346,10 +346,13 @@ const planConDosArticulos = {
   ...plan, standaloneQuestion: '¿Qué disponen el art. 1 y el art. 9 de la LAU?',
 };
 
-test('el verificador se abstiene si la evidencia no contesta y omite la redacción', async () => {
+test.each([
+  { responde: false, refs: [], motivo: 'Materia distinta', fragmento: '' },
+  { responde: true, refs: ['E2'], motivo: 'Artículo 9', fragmento: 'El contrato de prueba dura exactamente cuarenta años.' },
+])('el verificador omite la redacción si no hay apoyo literal (%j)', async verificacion => {
   const { deps, emit, complete } = setup();
   complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos))
-    .mockResolvedValueOnce(JSON.stringify({ responde: false, refs: [], motivo: 'Materia distinta' }));
+    .mockResolvedValueOnce(JSON.stringify(verificacion));
 
   expect(await runQuestion(q, { ...deps, verificador: true }, emit)).toMatchObject({
     kind: 'abstention', reason: 'sin_evidencia', message: 'La evidencia encontrada no responde a la pregunta',
@@ -359,8 +362,12 @@ test('el verificador se abstiene si la evidencia no contesta y omite la redacci�
   expect(emit).not.toHaveBeenCalledWith({ type: 'drafting' });
 });
 
+const fragmentoVerificador = 'por las partes. Si esta fuera inferior a cinco años';
+
 test.each([
-  ['referencias válidas y desconocidas', JSON.stringify({ responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9' }), false],
+  ['referencias válidas y desconocidas', JSON.stringify({
+    responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9', fragmento: fragmentoVerificador,
+  }), false],
   ['JSON inválido', '{', true],
 ])('el verificador deja al redactor la evidencia prevista con %s', async (_caso, verificacion, conservaTodo) => {
   const { deps, emit, complete } = setup();
@@ -377,11 +384,12 @@ test.each([
   expect(complete).toHaveBeenNthCalledWith(3, expect.objectContaining({ system: WRITER_SYSTEM }));
   const contenido = complete.mock.calls[2]?.[0].messages[0]?.content;
   expect(contenido?.match(/^\[E\d+\]/gm)).toEqual(conservaTodo ? ['[E1]', '[E2]'] : ['[E1]']);
+  expect(contenido?.split(fragmentoVerificador)).toHaveLength(2);
   expect(emit).toHaveBeenCalledWith({ type: 'drafting' });
 });
 
 const salidaVerificador = fc.oneof(fc.string(), fc.record({
-  responde: fc.boolean(), refs: fc.array(fc.constantFrom('E1', 'E2', 'E99')), motivo: fc.string(),
+  responde: fc.boolean(), refs: fc.array(fc.constantFrom('E1', 'E2', 'E99')), motivo: fc.string(), fragmento: fc.string(),
 }).map(verificacion => JSON.stringify(verificacion)));
 
 property.prop([salidaVerificador, fc.string()])('nunca lanza con textos arbitrarios del verificador y el redactor', async (verificacion, redaccion) => {
