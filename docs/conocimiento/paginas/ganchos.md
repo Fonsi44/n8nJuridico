@@ -33,4 +33,6 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
 - **cierre** (Stop): no deja cerrar si hay cambios sin comitear en lo acoplado sin su documentación, o si
   `saber lint` falla. Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle.
 
+La CI descarga sus binarios en `$RUNNER_TEMP`: dentro del repo, la comprobación de estructura (D26) los rechaza.
+
 Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.
