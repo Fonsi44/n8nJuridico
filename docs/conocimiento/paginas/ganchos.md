@@ -42,12 +42,7 @@ actualizado: 2026-12-11
   También tras una **compactación**: inyecta el estado del trabajo **calculado del repo**: encargos en curso
   (worktrees `codex/*`), terminados sin `REVISION.md`, últimos commits y planes activos de `.projectmem/plan.md`.
 - **herramienta** (PreToolUse, todas las herramientas) deriva Bash a **bash** y aplica la tabla también en modo bypass.
-  D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**` y `eval/PRERREGISTRO.md`.
-  Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
-  En Bash detecta escrituras a esas rutas con redirecciones, `tee`, `sed -i` y `open` de Python.
-  Caduca con texto del usuario, notificaciones de tareas o resultados Bash de `pnpm verificar`, `eval`, `test`, `mutar` y `node herramientas/verificar.mjs`, vinculados por `tool_use_id`. El feedback interno de Stop conserva la vigencia.
-- **fallo** (PostToolUseFailure Bash): cuenta por sesión y clave en `~/.cache/n8njuridico/ganchos/`. Omite el `cd` inicial y `grep` final con salida 1. Al tercer fallo deniega Bash, Edit, Write, MultiEdit, NotebookEdit y Agent hasta la próxima consulta.
-  Permite lectura, búsqueda, TaskStop y advisor. Si la transcripción es ilegible, avisa.
+  D32 (consultar al advisor antes de decidir) y el contador de fallos: [[gancho-advisor]].
 - **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.

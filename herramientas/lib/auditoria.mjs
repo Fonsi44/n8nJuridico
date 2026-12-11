@@ -17,6 +17,7 @@ function llevaTrailerCodex(cuerpo) {
 
 function motivoRuta(ruta) {
   if (ruta === MARCA_AUDITORIA) return "marca de auditoría";
+  if (ruta === ".projectmem/plan.md") return null;
   if (ruta.startsWith(".projectmem/")) return "memoria regenerada";
   const recibo = RECIBO.exec(ruta);
   if (!recibo) return null;
@@ -87,7 +88,11 @@ export function exigirVerificacion(hash, pendientes, recibos, commitsEnRango) {
     const rango = new RegExp(`^Rango: \`(${HASH})\\.\\.(${HASH})\`[ \\t]*\\r?$`, "m").exec(encargo);
     if (!rango) continue;
     const cubiertos = new Set(commitsEnRango(rango[1], rango[2]));
-    if (cubiertos.has(hash) && pendientes.every((pendiente) => cubiertos.has(pendiente))) return;
+    const lista = encargo.slice(rango.index + rango[0].length).split(/^#{1,6}[ \t]/m, 1)[0];
+    const listados = new Set([...lista.matchAll(new RegExp(`^- \`(${HASH})\`(?:[ \t]|\\r?$)`, "gm"))]
+      .map(([, commit]) => commit));
+    if (cubiertos.has(hash) && pendientes.every((pendiente) =>
+      cubiertos.has(pendiente) && listados.has(pendiente))) return;
   }
   throw new Error(`ningún recibo A<nn>-AUDITORIA verificado cubre ${hash} y todos los commits de Claude pendientes hasta él`);
 }

@@ -115,14 +115,37 @@ export function bashProduceResultado(command) {
   });
 }
 
-export function claveOrden(command, error) {
-  const ordenes = ordenesBash(command);
+function sinRedirecciones(command) {
+  // Respeta comillas y escapes. Un descriptor numérico debe empezar una palabra.
+  const redireccion = /('[^']*'|"(?:[^"\\]|\\.)*"|\\.)|(?:(?<![^\s;&|<>])\d+|&)?(?:<<<|<<-?|>>|<>|>\||[<>])(?:&[\d-]+|[ \t]*(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^'"\\\s;&|<>])+)/g;
+  return command.replace(redireccion, (_coincidencia, citado) => citado ?? " ");
+}
+
+function argumentosPosicionales(argumentos) {
+  const posicionales = [];
+  for (let i = 0; i < argumentos.length; i++) {
+    const argumento = argumentos[i];
+    if (argumento === "--") return posicionales.concat(argumentos.slice(i + 1));
+    if (/^--?[^-]/.test(argumento)) {
+      // Solo consume valores separados de opciones de aridad conocida.
+      if (argumento === "--max-count" || (argumento === "-n" && /^\d+$/.test(argumentos[i + 1]))) i++;
+      continue;
+    }
+    posicionales.push(argumento);
+  }
+  return posicionales;
+}
+
+export function claveOrden(command = "", error) {
+  const ordenes = ordenesBash(sinRedirecciones(sinHeredocs(command)));
   if (path.basename(ordenes.at(-1)?.[0] ?? "") === "grep"
     && /^Exit code 1(?:\s|$)/.test(error ?? "")) return null;
-  const [ejecutable, subcomando] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
+  const [ejecutable, ...argumentos] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
   if (!ejecutable) return null;
-  const nombre = path.basename(ejecutable);
-  return subcomando && /^[\w./:-]+$/.test(subcomando) ? `${nombre} ${subcomando}` : nombre;
+  return [path.basename(ejecutable), ...argumentosPosicionales(argumentos)].map((palabra) => {
+    if (SECRETO.test(palabra)) return "[secreto]";
+    return /^[\w./:-]+$/.test(palabra) ? palabra : JSON.stringify(palabra);
+  }).join(" ");
 }
 
 function resolverRuta(cwd, ruta, home) {

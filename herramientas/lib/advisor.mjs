@@ -10,7 +10,7 @@ function* registros(lineasJsonl) {
 export function estadoAdvisor(lineasJsonl) {
   let ultimaConsulta = null;
   let vigente = false;
-  let numeroConsulta = 0;
+  const consultasPendientes = new Set();
   const ordenesPendientes = new Set();
   for (const registro of registros(lineasJsonl)) {
     const contenido = registro?.message?.content;
@@ -30,10 +30,14 @@ export function estadoAdvisor(lineasJsonl) {
         && typeof bloque.input?.command === "string" && bashProduceResultado(bloque.input.command)) {
         ordenesPendientes.add(bloque.id);
       }
-      if (bloque?.type !== "server_tool_use" || bloque.name !== "advisor") continue;
-      numeroConsulta++;
-      ultimaConsulta = bloque.id ?? numeroConsulta;
-      vigente = true;
+      if (bloque?.type === "server_tool_use" && bloque.name === "advisor" && bloque.id) {
+        consultasPendientes.add(bloque.id);
+      }
+      if (bloque?.type === "advisor_tool_result" && consultasPendientes.delete(bloque.tool_use_id)
+        && bloque.content?.type === "advisor_redacted_result") {
+        ultimaConsulta = bloque.tool_use_id;
+        vigente = true;
+      }
     }
   }
   return { vigente, ultimaConsulta };

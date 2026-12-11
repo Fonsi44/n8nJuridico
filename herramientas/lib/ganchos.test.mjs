@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
-import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
+import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
 
 test("señala los archivos de más de 1 MiB", () => {
   const MiB = 1024 * 1024;
@@ -114,4 +114,14 @@ test("el estado cuenta la auditoría activa y excluye el worktree de T16 revisad
   ];
   assert.match(estadoTrabajo({ worktrees, recibos, commits: "", planActivo: "" }),
     /^En curso: codex\/a01-auditoria, codex\/gancho$/m);
+});
+
+
+test("Stop bloquea con auditoría pendiente si el encargo ya tiene META y espera revisión", () => {
+  const encargosEnCurso = ramasEnCurso({
+    worktrees: "branch refs/heads/codex/prueba\n",
+    recibos: [{ rama: "codex/prueba", meta: true, revision: false }],
+  }).length;
+  assert.match(motivoCierre({ rutas: [], lintOk: true, pendientes: 1, encargosEnCurso }).reason ?? "",
+    /sin auditar por Codex/);
 });

@@ -7,10 +7,13 @@ import test from "node:test";
 
 const raiz = fileURLToPath(new URL("../../", import.meta.url));
 const usuario = (content) => ({ type: "user", message: { role: "user", content } });
-const consulta = {
-  type: "assistant",
-  message: { content: [{ type: "server_tool_use", name: "advisor", id: "srvtoolu_prueba", input: {} }] },
-};
+const mensajeAdvisor = (bloque) => ({ type: "assistant", message: { role: "assistant", content: [bloque] } });
+const invocacion = (id = "srvtoolu_prueba") =>
+  mensajeAdvisor({ type: "server_tool_use", name: "advisor", id, input: {} });
+const respuestaAdvisor = (tool_use_id = "srvtoolu_prueba", content = {
+  type: "advisor_redacted_result", encrypted_content: "contenido-sintético",
+}) => mensajeAdvisor({ type: "advisor_tool_result", tool_use_id, content });
+const consulta = [invocacion(), respuestaAdvisor()];
 const turno = usuario("Interpreta el resultado");
 const notificacion = usuario("<task-notification>\n<task-id>prueba</task-id>\n<status>completed</status>\n</task-notification>");
 const feedbackStop = {
@@ -59,19 +62,38 @@ function sesion(t) {
   };
 }
 
+test("una invocación del advisor sin respuesta no acredita la consulta", async () => {
+  const { estadoAdvisor } = await import("./advisor.mjs");
+  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion())), { vigente: false, ultimaConsulta: null });
+});
+
+test("el resultado de error del advisor no acredita la consulta ni reinicia el contador", async () => {
+  const { estadoAdvisor } = await import("./advisor.mjs");
+  const error = respuestaAdvisor("srvtoolu_fallo", {
+    type: "advisor_tool_result_error", error_code: "unavailable",
+  });
+  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion("srvtoolu_fallo"), error)),
+    { vigente: false, ultimaConsulta: null });
+  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion(), respuestaAdvisor("srvtoolu_ajeno"))),
+    { vigente: false, ultimaConsulta: null });
+  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta, turno, invocacion("srvtoolu_fallo"), error)),
+    { vigente: false, ultimaConsulta: "srvtoolu_prueba" });
+  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta)), { vigente: true, ultimaConsulta: "srvtoolu_prueba" });
+});
+
 test("la consulta caduca tras texto o notificación y se renueva tras el resultado", async () => {
   const { advisorVigente: vigente } = await import("./advisor.mjs");
   assert.equal(vigente(jsonl(turno)), false);
-  assert.equal(vigente(jsonl(consulta, turno)), false);
-  assert.equal(vigente(jsonl(turno, consulta, notificacion)), false);
-  assert.equal(vigente(jsonl(turno, notificacion, consulta, "{rota")), true);
+  assert.equal(vigente(jsonl(...consulta, turno)), false);
+  assert.equal(vigente(jsonl(turno, ...consulta, notificacion)), false);
+  assert.equal(vigente(jsonl(turno, notificacion, ...consulta, "{rota")), true);
 });
 
 test("el feedback interno de Stop conserva la vigencia del advisor", async () => {
   const { advisorVigente: vigente } = await import("./advisor.mjs");
-  assert.equal(vigente(jsonl(turno, consulta, resumenStop, feedbackStop, adjuntoStop)), true);
+  assert.equal(vigente(jsonl(turno, ...consulta, resumenStop, feedbackStop, adjuntoStop)), true);
   assert.equal(vigente(jsonl(turno, resumenStop, feedbackStop, adjuntoStop)), false);
-  assert.equal(vigente(jsonl(turno, consulta, usuario("Stop hook feedback: lo escribí yo"))), false);
+  assert.equal(vigente(jsonl(turno, ...consulta, usuario("Stop hook feedback: lo escribí yo"))), false);
 });
 
 const ordenesConResultado = [
@@ -85,16 +107,16 @@ const ordenesConResultado = [
 for (const command of ordenesConResultado) {
   test(`solo el resultado Bash correspondiente a ${command} hace caducar la consulta`, async () => {
     const { advisorVigente: vigente } = await import("./advisor.mjs");
-    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden("toolu_otra"))), true);
-    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden())), false);
-    assert.equal(vigente(jsonl(turno, consulta, orden(command), salidaOrden(undefined, true))), false);
-    assert.equal(vigente(jsonl(turno, orden(command), salidaOrden(), consulta)), true);
+    assert.equal(vigente(jsonl(turno, orden(command), ...consulta, salidaOrden("toolu_otra"))), true);
+    assert.equal(vigente(jsonl(turno, orden(command), ...consulta, salidaOrden())), false);
+    assert.equal(vigente(jsonl(turno, ...consulta, orden(command), salidaOrden(undefined, true))), false);
+    assert.equal(vigente(jsonl(turno, orden(command), salidaOrden(), ...consulta)), true);
   });
 }
 
 test("un resultado de otra herramienta o de un Bash ordinario conserva la consulta", async () => {
   const { advisorVigente: vigente } = await import("./advisor.mjs");
-  assert.equal(vigente(jsonl(orden("pnpm eval", "toolu_read", "Read"), orden('echo "pnpm eval"'), consulta,
+  assert.equal(vigente(jsonl(orden("pnpm eval", "toolu_read", "Read"), orden('echo "pnpm eval"'), ...consulta,
     salidaOrden("toolu_read"), salidaOrden())), true);
 });
 
@@ -104,13 +126,13 @@ test("D32 protege eval y lanzamiento, y reconoce advisor después del último me
   for (const command of ["pnpm eval --caso 3", "cd . && node herramientas/codex.mjs lanzar T01"]) {
     assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
   }
-  s.transcripcion(consulta, turno);
+  s.transcripcion(...consulta, turno);
   assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
-  s.transcripcion(turno, consulta, notificacion);
+  s.transcripcion(turno, ...consulta, notificacion);
   assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
-  s.transcripcion(turno, consulta, orden("pnpm verificar"), salidaOrden());
+  s.transcripcion(turno, ...consulta, orden("pnpm verificar"), salidaOrden());
   assert.equal(s.gancho("herramienta", bash("pnpm eval"))?.permissionDecision, "deny");
-  s.transcripcion(turno, notificacion, consulta, feedbackStop, "{rota");
+  s.transcripcion(turno, notificacion, ...consulta, feedbackStop, "{rota");
   assert.equal(s.gancho("bash", bash("pnpm eval")), undefined);
   s.transcripcion(turno);
   assert.equal(s.gancho("bash", bash('echo "pnpm eval"')), undefined);
@@ -149,7 +171,7 @@ printf 'worktree %s\\000HEAD 0000000000000000000000000000000000000000\\000branch
     }
     assert.equal(escritura(path.join(s.dir, "docs/DECISIONES.md"))?.permissionDecision, undefined);
     assert.equal(escritura(path.join(principal, "docs/evidencia-ajena/caso.md"))?.permissionDecision, undefined);
-    s.transcripcion(turno, consulta);
+    s.transcripcion(turno, ...consulta);
     assert.equal(escritura(path.join(principal, "docs/DECISIONES.md"))?.permissionDecision, undefined);
   });
 }
@@ -170,7 +192,7 @@ for (const tool_name of [...acciones, ...permitidas]) {
   test(`D32 tras el tercer fallo: ${tool_name}`, (t) => {
     const s = sesion(t);
     s.transcripcion(turno);
-    for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`pnpm verificar --caso ${i}`));
+    for (let i = 0; i < 3; i++) s.gancho("fallo", bash("pnpm verificar"));
     const entrada = { tool_name, tool_input: { command: "pwd", model: "sonnet", prompt: "Skills: ninguna aplica" } };
     const respuesta = s.gancho("herramienta", entrada);
     if (acciones.includes(tool_name)) {
@@ -186,15 +208,15 @@ test("el tercer fallo afecta a la sesión y una consulta reinicia el contador", 
   const s = sesion(t);
   s.transcripcion(turno);
   const fallo = (command) => s.gancho("fallo", bash(command));
-  fallo("pnpm verificar --uno");
+  fallo("pnpm verificar");
   fallo("git push");
-  fallo("pnpm verificar --dos");
+  fallo("pnpm verificar");
   const accion = bash("pwd");
   assert.equal(s.gancho("herramienta", accion), undefined);
-  fallo("pnpm verificar --tres");
+  fallo("pnpm verificar");
   assert.match(s.gancho("herramienta", accion)?.permissionDecisionReason ?? "", /D32: tercer fallo de pnpm verificar/);
   assert.equal(s.gancho("herramienta", accion, { session_id: "otra" }), undefined);
-  s.transcripcion(turno, consulta, usuario("Sigue"));
+  s.transcripcion(turno, ...consulta, usuario("Sigue"));
   assert.equal(s.gancho("herramienta", accion), undefined);
   fallo("pnpm verificar");
   assert.equal(s.gancho("herramienta", accion), undefined);
@@ -220,7 +242,7 @@ test("git commit consulta el índice del directorio de Bash y protege las tres r
     assert.match(commit()?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
     ejecutarGit("rm", "--cached", "--quiet", protegida);
   }
-  s.transcripcion(turno, consulta);
+  s.transcripcion(turno, ...consulta);
   ejecutarGit("add", "docs/DECISIONES.md");
   assert.equal(commit(), undefined);
 });
@@ -270,7 +292,7 @@ for (const command of [
     const s = sesion(t);
     s.transcripcion(turno);
     assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
-    s.transcripcion(turno, consulta);
+    s.transcripcion(turno, ...consulta);
     assert.equal(s.gancho("bash", bash(command)), undefined);
   });
 }
@@ -315,7 +337,7 @@ test("Claude no puede alterar el archivo de emergencia ni su carpeta", (t) => {
 test("tres fallos con cd inicial conservan la clave de la orden principal", (t) => {
   const s = sesion(t);
   s.transcripcion(turno);
-  for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`cd "${raiz}" && pnpm verificar --caso ${i} | tail`));
+  for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`cd "${raiz}" && pnpm verificar | tail`));
   assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
     /D32: tercer fallo de pnpm verificar/);
 });
@@ -336,4 +358,27 @@ test("tres fallos de órdenes distintas tras cd no se suman", (t) => {
   s.transcripcion(turno);
   for (const command of ["pnpm verificar", "git push", "pnpm lint"]) s.gancho("fallo", bash(`cd "${raiz}" && ${command}`));
   assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
+});
+
+test("tres variantes de git push suman el mismo fallo para D32", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  s.gancho("fallo", bash("cd /x && git push > /tmp/a.txt 2>&1"));
+  s.gancho("fallo", bash("cd /x && git push 2>&1 | tail -3"));
+  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
+  s.gancho("fallo", bash("git push -q"));
+  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
+    /D32: tercer fallo de git push/);
+});
+
+test("tres fallos del mismo script con argumentos distintos no bloquean", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  for (const command of ["node uno.mjs a", "node uno.mjs b", "node uno.mjs c"]) {
+    s.gancho("fallo", bash(command));
+  }
+  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
+  for (let i = 0; i < 2; i++) s.gancho("fallo", bash("node uno.mjs a"));
+  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
+    /D32: tercer fallo de node uno\.mjs/);
 });

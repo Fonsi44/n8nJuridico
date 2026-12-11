@@ -1,6 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluarBash, evaluarHerramienta, sinHeredocs } from "./normas.mjs";
+import { claveOrden, evaluarBash, evaluarHerramienta, sinHeredocs } from "./normas.mjs";
+
+for (const [command, clave] of [
+  ["cd /x && git push > /tmp/a.txt 2>&1", "git push"],
+  ["cd /x && git push 2>&1 | tail -3", "git push"],
+  ["git push -q", "git push"],
+  ["git push --quiet", "git push"],
+  ["git log -n 5", "git log"],
+  ["git log --max-count=5", "git log"],
+  ["git log --max-count 5", "git log"],
+  ["node uno.mjs < 'entrada con espacios' a", "node uno.mjs a"],
+  ["node uno.mjs b", "node uno.mjs b"],
+  ["node uno.mjs a>/tmp/salida", "node uno.mjs a"],
+  ["node uno.mjs 'a>b'", 'node uno.mjs "a>b"'],
+  ["node uno.mjs -- -a", "node uno.mjs -a"],
+  ...["head", "grep x", "sed -n 1p", "cut -c1"].map((filtro) => [`git push | ${filtro}`, "git push"]),
+]) {
+  test(`D32: clave legible de ${command}`, () => {
+    assert.equal(claveOrden(command), clave);
+  });
+}
 
 const deniega = (orden, extra = {}) => evaluarBash({ command: orden, ...extra })?.decision === "deny";
 

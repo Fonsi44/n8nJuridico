@@ -21,9 +21,10 @@ test("excluye metadatos y trabajo de Codex, conserva decisiones y su orden", () 
     commit("8", ["docs/DECISIONES.md"], "Autor-codigo: codex\nes un ejemplo del cuerpo"),
     commit("9", [".projectmem/summary.md", `${recibo}/META.json`]),
     commit("10", []),
+    commit("11", [".projectmem/plan.md"]),
   ];
   const { pendientes, excluidos } = auditoria.pendientesDeAuditar(commits);
-  assert.deepEqual(pendientes.map((c) => c.hash), ["5", "6", "8", "10"]);
+  assert.deepEqual(pendientes.map((c) => c.hash), ["5", "6", "8", "10", "11"]);
   assert.deepEqual(excluidos.map((c) => c.hash), ["1", "2", "3", "4", "7", "9"]);
   assert.ok(excluidos.every((c) => c.motivo));
 });
@@ -40,7 +41,7 @@ test("el encargo generado pasa comprobar y fija el rango aunque HEAD avance", ()
 });
 
 test("el avance exige verificación afirmativa y cobertura de todos los pendientes hasta el destino", () => {
-  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, []);
+  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, [commit(intermedio, []), commit(head, [])]);
   const commitsEnRango = () => [intermedio, head];
   const comprobar = (revision, hash = intermedio, pendientes = [intermedio]) =>
     auditoria.exigirVerificacion(hash, pendientes, [{ encargo, revision }], commitsEnRango);
@@ -51,4 +52,10 @@ test("el avance exige verificación afirmativa y cobertura de todos los pendient
   assert.throws(() => comprobar("verificado: SÍ", head, [marca, head]), /recibo.*verificado/);
   assert.doesNotThrow(() => comprobar("verificado: SÍ"));
   assert.doesNotThrow(() => comprobar("verificado: SÍ", head, [intermedio, head]));
+});
+test("un verificado afirmativo no acredita pendientes omitidos de la lista", () => {
+  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, [commit(head, [])]);
+  const revision = "verificado: SÍ";
+  assert.throws(() => auditoria.exigirVerificacion(head, [intermedio, head],
+    [{ encargo, revision }], () => [intermedio, head]), /recibo.*verificado/);
 });

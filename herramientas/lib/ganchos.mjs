@@ -66,12 +66,15 @@ export function respuestaInicio({ avisos, brief, estado = "" }) {
   };
 }
 
-/** Ramas de encargos con worktree y sin revisión en su recibo más reciente. */
+/** Ramas de encargos con worktree y sin recibo de fin ni revisión. */
 export function ramasEnCurso({ worktrees, recibos }) {
   const porRama = new Map(recibos.filter((r) => r.rama).map((r) => [r.rama, r]));
   return [...worktrees.matchAll(/^branch refs\/heads\/(codex\/\S+)$/gm)]
     .map((m) => m[1])
-    .filter((rama) => !porRama.get(rama)?.revision);
+    .filter((rama) => {
+      const recibo = porRama.get(rama);
+      return !recibo?.meta && !recibo?.revision;
+    });
 }
 
 /** Estado del trabajo calculado del repo (no de la memoria de la sesión): se inyecta al empezar y tras compactar. */
