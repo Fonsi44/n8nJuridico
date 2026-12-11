@@ -49,11 +49,24 @@ export function regeneraIndice(ruta, raiz) {
 }
 
 /** D21/D22: respuesta de SessionStart. El brief va al contexto; al usuario solo se le enseñan los avisos. */
-export function respuestaInicio({ avisos, brief }) {
+export function respuestaInicio({ avisos, brief, estado = "" }) {
   const memoria = brief?.trim() || "pjm brief no respondió: ejecútalo a mano antes de trabajar.";
-  const contexto = [...avisos, memoria].join("\n\n");
+  const contexto = [...avisos, memoria, estado].filter(Boolean).join("\n\n");
   return {
     ...(avisos.length ? { systemMessage: avisos.join("\n") } : {}),
     hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: contexto },
   };
+}
+
+/** Estado del trabajo calculado del repo (no de la memoria de la sesión): se inyecta al empezar y tras compactar. */
+export function estadoTrabajo({ worktrees, recibos, commits, planActivo }) {
+  const ramas = [...worktrees.matchAll(/^branch refs\/heads\/(codex\/\S+)$/gm)].map((m) => m[1]);
+  const porAuditar = recibos.filter((r) => r.meta && !r.revision).map((r) => r.nombre);
+  return [
+    "## Estado del trabajo (calculado del repo)",
+    `En curso: ${ramas.length ? ramas.join(", ") : "ninguno"}`,
+    `Por auditar (terminados sin REVISION.md): ${porAuditar.length ? porAuditar.join(", ") : "ninguno"}`,
+    ...(commits.trim() ? ["Últimos commits:", ...commits.trim().split("\n").map((c) => `  ${c}`)] : []),
+    ...(planActivo.trim() ? ["Planes activos (.projectmem/plan.md):", planActivo.trim()] : []),
+  ].join("\n");
 }

@@ -41,6 +41,8 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
 - **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])
   y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
+  También tras una **compactación**: inyecta el estado del trabajo **calculado del repo**: encargos en curso
+  (worktrees `codex/*`), terminados sin `REVISION.md`, últimos commits y planes activos de `.projectmem/plan.md`.
 - **bash** y **herramienta** (PreToolUse): aplican la tabla de arriba, también en modo bypass. Las reglas `deny` de
   `settings.json` solo casan por prefijo; estos ganchos cubren el resto. Ignoran el cuerpo de los heredocs y
   las asignaciones de entorno delante de la orden (`VAR=x vitest` sigue siendo `vitest`).

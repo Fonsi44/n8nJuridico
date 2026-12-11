@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice, respuestaInicio } from "./ganchos.mjs";
+import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
 
 test("señala los archivos de más de 1 MiB", () => {
   const MiB = 1024 * 1024;
@@ -57,4 +57,29 @@ test("D22: el inicio inyecta pjm brief en el contexto y enseña al usuario solo 
   const malo = respuestaInicio({ avisos: ["context-mode: CLI vieja"], brief: null });
   assert.equal(malo.systemMessage, "context-mode: CLI vieja");
   assert.match(malo.hookSpecificOutput.additionalContext, /pjm brief no respondió/);
+});
+
+
+test("tras una compactación, el estado del trabajo sale del repo: encargos en curso, por auditar, commits y plan", () => {
+  const texto = estadoTrabajo({
+    worktrees: "worktree /r\nbranch refs/heads/main\n\nworktree /r-wt-juezc\nbranch refs/heads/codex/juezc\n",
+    recibos: [
+      { nombre: "20261211_T09-X", meta: true, revision: true },
+      { nombre: "20261211_T12-JUEZC", meta: false, revision: false },
+      { nombre: "20261211_T12-BATERIA", meta: true, revision: false },
+    ],
+    commits: "8c971bc docs: estado\n0e9e814 feat: cableado",
+    planActivo: "- [ ] T12-JUEZC (en curso)",
+  });
+  assert.match(texto, /En curso: codex\/juezc/);
+  assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): 20261211_T12-BATERIA/);
+  assert.doesNotMatch(texto, /Por auditar.*T09/);
+  assert.match(texto, /8c971bc docs: estado/);
+  assert.match(texto, /T12-JUEZC \(en curso\)/);
+});
+
+test("sin encargos ni pendientes lo dice en una línea", () => {
+  const texto = estadoTrabajo({ worktrees: "worktree /r\nbranch refs/heads/main\n", recibos: [], commits: "", planActivo: "" });
+  assert.match(texto, /En curso: ninguno/);
+  assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): ninguno/);
 });
