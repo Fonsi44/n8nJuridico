@@ -11,6 +11,7 @@ actualizado: 2026-12-11
 | Funciones simples | regla `complexity` de ESLint | ≤ 10 por función |
 | Código probado | cobertura v8 de Vitest (`pnpm test:cobertura`) | ≥ 90 % por archivo de `src/` |
 | Duplicados | jscpd 5 (`pnpm duplicados`) sobre `src/` y `herramientas/` | ≤ 1 % (50 tokens) |
+| Propiedades que siempre se cumplen | fast-check 4 + `@fast-check/vitest` (`test.prop`) | 100 casos generados por propiedad; el fallo se reduce al caso mínimo |
 | Tests que de verdad prueban | Stryker 10 + vitest-runner + typescript-checker (`pnpm mutar`) | corte del 85 % |
 | Código o dependencias sin usar | knip 6 (`pnpm sin-usar`) | bajo demanda, antes de borrar o mover |
 
