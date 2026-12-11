@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:f
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import * as fixtures from '../../eval/fixtures';
-import { describirRespuesta, ejecutarEvaluacion, ejecutarReplicas, opcionesEval } from '../../eval/run';
+import { comprobarArbolEvaluacion, describirRespuesta, ejecutarEvaluacion, ejecutarReplicas, opcionesEval } from '../../eval/run';
 import { answerFromDraft } from '../../eval/judge';
 import { parseIsoDate, type IsoDate } from '../../src/domain/types';
 import type { FinalAnswer, RunQuestion } from '../../src/pipeline/contrato';
@@ -31,6 +31,7 @@ async function ejecutar(
   if (sello !== null) await writeFile(prerregistroPath, `# Sello\n\n${seccion}sha256: ${sha}\n`);
   const opciones = {
     casosPath, prerregistroPath, crearRunQuestion: crear ?? (() => runQuestion), umbral: 0.3, salidaDir: dir,
+    revisionGit: 'a'.repeat(40),
     ahora: () => new Date('2024-06-07T08:09:10Z'), modelo,
   };
   const resultado = ejecutarEvaluacion(opciones);
@@ -152,6 +153,7 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
   const runQuestion = vi.fn<RunQuestion>();
   const opciones = {
     casosPath, prerregistroPath, crearRunQuestion: () => runQuestion, salidaDir, umbral: 0.3,
+    revisionGit: 'a'.repeat(40),
     ahora: () => new Date('2024-06-07T08:09:10Z'),
   };
   try {
@@ -166,7 +168,7 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
       expect(informe.archivo).toMatch(/^2024-06-07T08-09-10\.000Z-.+-r1\.json$/u);
       expect(JSON.parse(await readFile(join(salidaDir, informe.archivo), 'utf8'))).toMatchObject({
         juez: 'juez-v2', sha256Bateria: sha.toLowerCase(), sha256Fixtures: expect.stringMatching(/^[a-f0-9]{64}$/u),
-        revisionGit: expect.stringMatching(/^[a-f0-9]{40,64}$/u),
+        revisionGit: 'a'.repeat(40),
         sha256CambiosGit: expect.stringMatching(/^[a-f0-9]{64}$/u), replica: 1, umbral: informe.umbral,
         modelo: 'sin-modelo', esfuerzoRedactor: 'medium', verificador: true,
       });
@@ -253,6 +255,7 @@ test('la batería v1.1 usa su sello y ejecuta los cinco canarios', { timeout: 20
   const opciones = {
     casosPath: 'eval/cases/v1.1.jsonl', prerregistroPath: 'eval/PRERREGISTRO.md',
     crearRunQuestion: () => runQuestion, salidaDir: dir, umbral: 0.3,
+    revisionGit: 'a'.repeat(40),
     ahora: () => new Date('2024-06-07T08:09:10Z'),
   };
   try {
@@ -421,4 +424,16 @@ test('describirRespuesta sin evidencias deja la fecha en null', () => {
     audit: { sentences: [], failedRatio: 0, abstain: false, finalText: '' },
   };
   expect(describirRespuesta('c3', sinEvidencia)).toMatchObject({ refDate: null, evidencias: [], quitadas: [] });
+});
+
+
+test('la evaluación exige un estado limpio en las rutas consultadas', () => {
+  expect(() => comprobarArbolEvaluacion('')).not.toThrow();
+  for (const estado of [
+    ' M src/pipeline/run.ts\n',
+    'M  eval/run.ts\n',
+    '?? tests/fixtures/boe/nuevo.json\n',
+  ]) {
+    expect(() => comprobarArbolEvaluacion(estado)).toThrow(/cambios sin comitear/u);
+  }
 });

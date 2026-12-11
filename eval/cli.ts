@@ -1,13 +1,33 @@
 // NUEVO-PORQUE: pnpm eval. Monta runQuestion con Haiku real (mismo proveedor y control de gasto que el chat, D3/D9)
 // y el conector de fixtures del BOE (resultados reproducibles, sin red). Solo cableado: la lógica está en run.ts.
+import { execFileSync } from 'node:child_process';
 import pg from 'pg';
 import { createPgSpendStore, type SpendStore } from '../src/llm/budget';
 import { createProvider } from '../src/llm/provider';
 import { createRunQuestion } from '../src/pipeline/run';
 import { leerConfig, leerEsfuerzoRedactor, leerVerificador } from '../src/server/deps';
-import { ejecutarReplicas, MAX_EVIDENCIA, opcionesEval } from './run';
+import { comprobarArbolEvaluacion, ejecutarReplicas, MAX_EVIDENCIA, opcionesEval } from './run';
+
+function resolverRevisionGit(): string {
+  const opcionesGit = { encoding: 'utf8', timeout: 5000 } as const;
+  const revision = execFileSync('git', ['rev-parse', 'HEAD'], opcionesGit).trim();
+  const estado = execFileSync('git', [
+    '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal',
+    '--', 'src/', 'eval/', 'tests/fixtures/',
+  ], opcionesGit);
+  comprobarArbolEvaluacion(estado);
+  return revision;
+}
 
 const { bateria, replicas } = opcionesEval(process.argv.slice(2));
+const revisionGit = (() => {
+  try {
+    return resolverRevisionGit();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(2);
+  }
+})();
 const { databaseUrl, failedRatioThreshold } = leerConfig(process.env);
 const verificador = leerVerificador(process.env);
 const esfuerzoRedactor = leerEsfuerzoRedactor(process.env);
@@ -30,7 +50,7 @@ try {
       llm, connectors: [fixtures], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, esfuerzoRedactor,
     }),
     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora: () => new Date(),
-    modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador,
+    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador,
     presupuesto: {
       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
       precios: {

@@ -1,9 +1,8 @@
 // NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
-import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { resolveVigencia } from '../src/core/vigencia';
 import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
@@ -20,7 +19,6 @@ import { CaseSchema, type EvalCase } from './schema';
 const DIR_FIXTURES = join('tests', 'fixtures', 'boe');
 export const MAX_EVIDENCIA = 8;
 const JUEZ = 'juez-v2';
-const ejecutar = promisify(execFile);
 const VERSION_BATERIA = /^v\d+\.\d+$/u;
 type ArchivosFixtures = Awaited<ReturnType<typeof leerFixtures>>['archivos'];
 
@@ -38,6 +36,7 @@ interface Opciones {
   umbral: number;
   salidaDir: string;
   ahora: () => Date;
+  revisionGit: string;
   modelo?: string;
   esfuerzoRedactor?: 'medium' | 'high';
   verificador?: boolean;
@@ -46,6 +45,12 @@ interface Opciones {
 
 function validarReplicas(replicas: number): void {
   if (!Number.isSafeInteger(replicas) || replicas < 1) throw new Error('--replicas debe ser un entero positivo');
+}
+
+export function comprobarArbolEvaluacion(estadoPorcelana: string): void {
+  if (estadoPorcelana.trim()) {
+    throw new Error('Evaluación cancelada: hay cambios sin comitear en src/, eval/ o tests/fixtures/.');
+  }
 }
 
 export function opcionesEval(args: string[]) {
@@ -268,15 +273,10 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   const { casos, sha256Bateria } = await leerBateriaSellada(casosPath, prerregistroPath, bateria);
   const modelo = opciones.modelo ?? 'sin-modelo';
   if (!/^[\w.-]+$/u.test(modelo)) throw new Error('Identificador de modelo inválido');
-  const [snapshot, git, cambios] = await Promise.all([
-    leerFixtures(DIR_FIXTURES),
-    ejecutar('git', ['rev-parse', 'HEAD'], { timeout: 5000 }),
-    ejecutar('git', ['--no-optional-locks', 'diff', '--no-ext-diff', '--no-textconv', 'HEAD', '--',
-      'src', 'eval/*.ts', 'package.json', 'pnpm-lock.yaml'], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }),
-  ]);
+  const snapshot = await leerFixtures(DIR_FIXTURES);
   const config = {
-    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: snapshot.sha256, revisionGit: git.stdout.trim(), umbral, modelo,
-    sha256CambiosGit: createHash('sha256').update(cambios.stdout).digest('hex'),
+    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: snapshot.sha256, revisionGit: opciones.revisionGit, umbral, modelo,
+    sha256CambiosGit: createHash('sha256').update('').digest('hex'),
     esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
     precios: presupuesto?.precios,
   };
