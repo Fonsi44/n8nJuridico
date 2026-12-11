@@ -14,7 +14,7 @@ test("context-mode obligatorio: las salidas grandes no van al chat", () => {
 test("y deja pasar la misma orden cuando la salida se acota o se redirige", () => {
   for (const c of ["cat docs/README.md | head -20", "cat > a.txt <<'EOF'\nhola\nEOF", "curl -s -o /tmp/a.html https://x.es",
     "curl -s https://x.es | python3 -c 'print(1)'", "git log --oneline -5", "git log -n 3", "git diff --stat",
-    "git diff -- src/a.ts", "find . -maxdepth 2 -name x", "pnpm verificar > /tmp/v.txt 2>&1", "pnpm test 2>&1 | tail -5",
+    "git diff -- src/a.ts", "find . -maxdepth 2 -name x", "pnpm verificar > /tmp/v.txt 2>&1",
     "node --test herramientas/lib/*.test.mjs 2>&1 | grep -E 'pass|fail'", "pnpm verificar >/dev/null 2>&1; echo $?", "ls -la", "git status --short"]) {
     assert.equal(evaluarBash({ command: c }), null, c);
   }
@@ -64,10 +64,10 @@ test("antes de ir a la web, recordar docs/ y projectmem (no bloquea)", () => {
 });
 
 test("lo pesado va por la cola: Stryker y Vitest directos se deniegan aunque se filtre la salida", () => {
-  for (const c of ["npx vitest run 2>&1 | tail -3", "pnpm exec stryker run > s.txt 2>&1", "npx stryker run | tail", "vitest run > a.txt"]) {
+  for (const c of ["npx vitest run 2>&1 | tail -3", "pnpm exec stryker run > s.txt 2>&1", "npx stryker run | tail", "vitest run > a.txt", "pnpm test 2>&1 | tail -3", "pnpm run test > a.txt"]) {
     assert.match(evaluarBash({ command: c })?.motivo ?? "", /cola/, c);
   }
-  for (const c of ["pnpm mutar > s.txt 2>&1", "pnpm verificar >/dev/null 2>&1", "node herramientas/pesado.mjs ejecutar -- npx vitest run > a.txt 2>&1", "pnpm test 2>&1 | tail -3"]) {
+  for (const c of ["pnpm mutar > s.txt 2>&1", "pnpm test:cobertura > c.txt", "pnpm verificar >/dev/null 2>&1", "node herramientas/pesado.mjs ejecutar -- npx vitest run > a.txt 2>&1"]) {
     assert.equal(evaluarBash({ command: c }), null, c);
   }
 });

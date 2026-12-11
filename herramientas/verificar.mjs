@@ -1,75 +1,163 @@
 #!/usr/bin/env node
 // NUEVO-PORQUE: una sola verificación para pre-commit, pre-push y la CI (B3, B4, D16).
-// Uso: node herramientas/verificar.mjs [todo]   pre-push y CI: toda la historia, todo el repo y `pnpm verificar`
+// Uso: node herramientas/verificar.mjs [todo]   CI: toda la historia, todo el repo y `pnpm verificar`
+//      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
 //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
 // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { archivosGrandes, faltaDocumentacion } from "./lib/ganchos.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 
 ayudaSiSePide(import.meta.url);
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_BYTES = 1024 * 1024;
+const cargar = createRequire(import.meta.url);
 const git = (...a) => execFileSync("git", ["-C", RAIZ, ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
-function paso(nombre, orden, args) {
-  const r = spawnSync(orden, args, { cwd: RAIZ, encoding: "utf8" });
+const variablesGit = git("rev-parse", "--local-env-vars").trim().split("\n");
+const entorno = { ...process.env };
+for (const variable of variablesGit) delete entorno[variable];
+
+function comprobarGit(cwd, env, ...args) {
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+}
+
+function paso(nombre, orden, args, cwd, env = entorno) {
+  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8" });
   if (r.error?.code === "ENOENT") return `${nombre}: no encuentro «${orden}» (instálalo; no se salta)`;
-  return r.status === 0 ? null : `${nombre}: falla «${[orden, ...args].join(" ")}»\n${(r.stdout + r.stderr).trim().slice(-2000)}`;
+  return r.status === 0 ? null : `${nombre}: falla «${[orden, ...args].join(" ")}»\n${((r.stdout ?? "") + (r.stderr ?? "")).trim().slice(-2000)}`;
 }
 
-function tamanos(staged) {
-  const rutas = (staged ? git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z") : git("ls-files", "-z"))
-    .split("\0").filter(Boolean);
-  const bytes = (r) => staged ? Number(git("cat-file", "-s", `:${r}`)) : (fs.existsSync(path.join(RAIZ, r)) ? fs.statSync(path.join(RAIZ, r)).size : 0);
-  const grandes = archivosGrandes(rutas.map((ruta) => ({ ruta, bytes: bytes(ruta) })), MAX_BYTES);
-  return grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null;
-}
-
-// D21: un commit que cambia herramientas, ganchos o config de agentes trae su documentación.
-function documentacion() {
-  const rutas = git("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean);
-  return faltaDocumentacion(rutas) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null;
-}
-
-// D27: CLIs probadas. En el commit, solo sobre lo preparado que les toca; en «todo», sobre el repo entero.
-function externas(staged) {
-  const rutas = staged ? git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").split("\0").filter(Boolean)
-    : git("ls-files", "-z").split("\0").filter(Boolean);
+function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
+  const env = bytesPreparados ? { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) } : entorno;
+  const { archivosGrandes, faltaDocumentacion } = cargar(path.join(cwd, "herramientas/lib/ganchos.mjs"));
+  const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
+  const cambios = staged ? gitCopia("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean) : [];
+  const rutas = (staged
+    ? gitCopia("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
+    : gitCopia("ls-files", "-z")).split("\0").filter(Boolean);
+  const grandes = archivosGrandes(rutas.map((ruta) => ({
+    ruta,
+    bytes: bytesPreparados?.get(ruta) ?? fs.statSync(path.join(cwd, ruta), { throwIfNoEntry: false })?.size ?? 0,
+  })), MAX_BYTES);
+  const tests = fs.readdirSync(path.join(cwd, "herramientas/lib")).filter((f) => f.endsWith(".test.mjs"))
+    .map((f) => path.join("herramientas/lib", f));
   const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
   const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
-  return [
-    workflows.length ? paso("actionlint", "actionlint", workflows) : null,
-    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md]) : null,
-    !staged || rutas.includes("pnpm-lock.yaml") ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"]) : null,
-  ];
-}
-
-function verificar(staged) {
-  const tests = fs.readdirSync(path.join(RAIZ, "herramientas/lib")).filter((f) => f.endsWith(".test.mjs"))
-    .map((f) => path.join("herramientas/lib", f));
   const fallos = [
-    paso("tests de herramientas", "node", ["--test", ...tests]),
-    paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"]),
-    paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []), "--redact", "--no-banner", "."]),
-    tamanos(staged),
-    staged ? documentacion() : null,
-    ...externas(staged),
+    paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
+    paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
+    paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
+      ...(oid ? [`--log-opts=${oid}`] : []), "--redact", "--no-banner", "."], cwd, envGit),
+    grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
+    staged && faltaDocumentacion(cambios) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
+    workflows.length ? paso("actionlint", "actionlint", workflows, cwd, env) : null,
+    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
+    !staged || rutas.includes("pnpm-lock.yaml")
+      ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
   ];
-  const pkg = path.join(RAIZ, "package.json");
+  const pkg = path.join(cwd, "package.json");
   if (!staged && fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar) {
-    fallos.push(paso("pnpm verificar", "pnpm", ["verificar"]));
+    const falloInstalacion = oid ? paso("dependencias del árbol", "pnpm", ["install", "--frozen-lockfile"], cwd, env) : null;
+    fallos.push(falloInstalacion ?? paso("pnpm verificar", "pnpm", ["verificar"], cwd, env));
   }
   return fallos.filter(Boolean);
 }
 
+// Lee blobs directamente: una copia de checkout aplicaría filtros y conversiones de fin de línea.
+function materializarIndice(cwd, envGit) {
+  const tamanos = new Map();
+  const entradas = comprobarGit(cwd, envGit, "ls-files", "--stage", "-z").split("\0").filter(Boolean);
+  for (let inicio = 0; inicio < entradas.length; inicio += 64) {
+    const lote = entradas.slice(inicio, inicio + 64).map((entrada) => {
+      const tab = entrada.indexOf("\t");
+      const [modo, oid, etapa] = entrada.slice(0, tab).split(" ");
+      const ruta = entrada.slice(tab + 1);
+      if (etapa !== "0" || !["100644", "100755", "120000"].includes(modo)) {
+        throw new Error(`el índice no contiene un archivo verificable para ${ruta}`);
+      }
+      return { modo, oid, ruta };
+    });
+    const salida = execFileSync("git", ["cat-file", "--batch"], {
+      cwd, env: envGit, input: lote.map(({ oid }) => `${oid}\n`).join(""), maxBuffer: 128 * 1024 * 1024,
+    });
+    let cursor = 0;
+    for (const { modo, oid, ruta } of lote) {
+      const finCabecera = salida.indexOf(10, cursor);
+      const [objeto, tipo, bytes] = salida.toString("utf8", cursor, finCabecera).split(" ");
+      if (objeto !== oid || tipo !== "blob") throw new Error(`blob no disponible para ${ruta}`);
+      const fin = finCabecera + 1 + Number(bytes);
+      const contenido = salida.subarray(finCabecera + 1, fin);
+      tamanos.set(ruta, contenido.length);
+      const destino = path.join(cwd, ruta);
+      fs.mkdirSync(path.dirname(destino), { recursive: true });
+      if (modo === "120000") fs.symlinkSync(contenido, destino);
+      else fs.writeFileSync(destino, contenido, { mode: modo === "100755" ? 0o755 : 0o644 });
+      cursor = fin + 1;
+    }
+  }
+  return tamanos;
+}
+
+function verificarCopia(oid) {
+  const temporales = path.join(RAIZ, "tmp_codex/salidas");
+  fs.mkdirSync(temporales, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(temporales, "verificar-"));
+  const cwd = path.join(dir, "arbol");
+  fs.mkdirSync(cwd);
+  const envGit = {
+    ...entorno,
+    GIT_DIR: git("rev-parse", "--absolute-git-dir").trim(),
+    GIT_INDEX_FILE: path.join(dir, "index"),
+    GIT_WORK_TREE: cwd,
+  };
+  try {
+    if (oid) {
+      comprobarGit(cwd, envGit, "read-tree", oid);
+    } else {
+      const indice = git("rev-parse", "--path-format=absolute", "--git-path", "index").trim();
+      fs.copyFileSync(indice, envGit.GIT_INDEX_FILE);
+    }
+    const bytesPreparados = materializarIndice(cwd, envGit);
+    return verificar({ cwd, envGit, staged: !oid, oid, bytesPreparados });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function verificarPush(entrada) {
+  if (git("--no-optional-locks", "status", "--porcelain", "--untracked-files=normal").trim()) {
+    return ["hay cambios sin comitear; prepara un árbol limpio antes del push"];
+  }
+  const oids = new Set();
+  for (const linea of entrada.trim().split("\n").filter(Boolean)) {
+    const campos = linea.trim().split(/\s+/);
+    const oid = campos[1];
+    if (campos.length !== 4 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) {
+      throw new Error("entrada de pre-push inválida");
+    }
+    if (!/^0+$/.test(oid)) oids.add(git("rev-parse", "--verify", `${oid}^{commit}`).trim());
+  }
+  return [...oids].flatMap((oid) => verificarCopia(oid).map((fallo) => `${oid}: ${fallo}`));
+}
+
 const [orden = "todo"] = process.argv.slice(2);
-if (orden !== "commit" && orden !== "todo") { console.error("uso: node herramientas/verificar.mjs [todo|commit]"); process.exit(2); }
-const fallos = verificar(orden === "commit");
-for (const f of fallos) console.error(`verificar: ${f}`);
-if (!fallos.length) console.log(`verificar ${orden}: ok`);
-process.exitCode = fallos.length ? 1 : 0;
+if (!["commit", "push", "todo"].includes(orden)) {
+  console.error("uso: node herramientas/verificar.mjs [todo|commit|push]");
+  process.exit(2);
+}
+try {
+  const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
+    : orden === "commit" ? verificarCopia()
+    : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
+  for (const f of fallos) console.error(`verificar: ${f}`);
+  if (!fallos.length) console.log(`verificar ${orden}: ok`);
+  process.exitCode = fallos.length ? 1 : 0;
+} catch (error) {
+  console.error(`verificar: ${error.message}`);
+  process.exitCode = 1;
+}

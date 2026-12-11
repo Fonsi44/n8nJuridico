@@ -7,9 +7,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "sh -c 'for arg do case \"$arg\" in -H*|--hostname|--hostname=*) echo \"La escucha se fija en 127.0.0.1\" >&2; exit 2;; esac; done; exec next dev -H 127.0.0.1 \"$@\"' --",
+    "start": "sh -c 'for arg do case \"$arg\" in -H*|--hostname|--hostname=*) echo \"La escucha se fija en 127.0.0.1\" >&2; exit 2;; esac; done; exec next start -H 127.0.0.1 \"$@\"' --",
     "build": "next build",
-    "test": "vitest run",
+    "test": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
     "test:live": "N8N_LIVE=1 vitest run tests/live",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0",

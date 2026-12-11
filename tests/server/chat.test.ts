@@ -1,6 +1,7 @@
 // NUEVO-PORQUE: comprueba la validación, los eventos terminales y la persistencia del chat.
 import pg from 'pg';
 
+import fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
 import { POST, dynamic, runtime } from '../../app/api/chat/route';
 import type { FinalAnswer, RunQuestion, Turno } from '../../src/pipeline/contrato';
@@ -114,7 +115,7 @@ test('cierra con error si falla la escritura del asistente', async () => {
 });
 
 test('la ruta sin cableado devuelve 503', async () => {
-  const res = await POST(request('{}'));
+  const res = await POST(request('{"question":"Hola"}'));
   expect(res.status).toBe(503);
   expect(await res.json()).toEqual({ message: 'Servicio sin configurar' });
   expect(runtime).toBe('nodejs');
@@ -180,4 +181,72 @@ test('el adaptador PostgreSQL parametriza escrituras y devuelve el historial en 
   } finally {
     await pool.end();
   }
+});
+
+test('P2-10: rechaza el Content-Length excesivo antes de usar el cuerpo', async () => {
+  const solicitud = request('{"question":"Hola"}');
+  solicitud.headers.set('content-length', '16385');
+  const res = await POST(solicitud);
+  expect(res.status).toBe(413);
+  expect(await res.json()).toEqual({ message: 'El cuerpo no puede superar los 16 KiB' });
+  expect(solicitud.bodyUsed).toBe(false);
+});
+
+test('P2-10: corta el stream al exceder el límite aunque la cabecera declare menos', async () => {
+  const { handle, run } = setup();
+  const primera = new TextEncoder().encode(' '.repeat(16385));
+  const ultima = new TextEncoder().encode('{"question":"Hola"}');
+  const cancel = vi.fn();
+  const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (pull.mock.calls.length === 1) controller.enqueue(primera);
+    else {
+      controller.enqueue(ultima);
+      controller.close();
+    }
+  });
+  const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
+  const solicitud = new Request('http://localhost/api/chat', {
+    method: 'POST', body, headers: { 'content-length': '10' }, ...{ duplex: 'half' },
+  });
+  expect((await handle(solicitud)).status).toBe(413);
+  expect(pull).toHaveBeenCalledTimes(1);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(body.locked).toBe(false);
+  expect(run).not.toHaveBeenCalled();
+});
+
+test('P2-10: un UUID inválido se rechaza incluso con el servicio sin configurar', async () => {
+  expect((await POST(request('{"question":"Hola","conversationId":"inválido"}'))).status).toBe(400);
+});
+
+test('P2-10: conserva caracteres UTF-8 divididos entre chunks y libera el lector', async () => {
+  const { handle, run } = setup();
+  const bytes = new TextEncoder().encode('{"question":"ñ"}');
+  const corte = bytes.indexOf(195) + 1;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, corte));
+      controller.enqueue(bytes.slice(corte));
+      controller.close();
+    },
+  });
+  const solicitud = new Request('http://localhost/api/chat', { method: 'POST', body, ...{ duplex: 'half' } });
+  const res = await handle(solicitud);
+  expect(res.status).toBe(200);
+  expect(body.locked).toBe(false);
+  await res.text();
+  expect(run).toHaveBeenCalledExactlyOnceWith({ question: 'ñ', history: [] }, expect.any(Function));
+});
+
+test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', async () => {
+  const { handle } = setup();
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 8170, max: 8200 }), fc.boolean(), async (longitud, declarar) => {
+    const cuerpo = JSON.stringify({ question: 'Hola', extra: 'ñ'.repeat(longitud) });
+    const bytes = Buffer.byteLength(cuerpo);
+    const solicitud = request(cuerpo);
+    if (declarar) solicitud.headers.set('content-length', String(bytes));
+    const res = await handle(solicitud);
+    expect(res.status).toBe(bytes > 16384 ? 413 : 200);
+    await res.text();
+  }), { examples: [[8177, true], [8177, false], [8178, false]] });
 });

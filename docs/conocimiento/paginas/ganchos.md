@@ -12,14 +12,15 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
   `pnpm-workspace.yaml` (`allowBuilds`) para que no toque los ganchos sin avisar.
 - Los ganchos de verificación ejecutan `node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs <modo>` (ver [[cola-pesados]]).
 - **pre-commit** → `verificar.mjs commit`:
-  - tests de herramientas, `saber lint`, gitleaks sobre lo preparado y tope de 1 MiB;
+  - tests de herramientas, `saber lint`, gitleaks y tope de 1 MiB sobre una copia del índice;
   - documentación acoplada (D21): si el commit toca `herramientas/`, `lefthook.yml`, `commitlint.config.mjs`,
     `.claude/`, `.codex/`, `.github/` o `.agents/` (salvo tests), tiene que tocar `docs/` o CLAUDE.md;
   - sobre lo preparado que les toca: actionlint (workflows), lychee `--offline` (enlaces de los `.md`) y
     osv-scanner (si cambia `pnpm-lock.yaml`).
 - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
-- **pre-push** y **CI** → `verificar.mjs todo`: lo mismo sobre todo el repo, gitleaks sobre toda la historia y
-  `pnpm verificar` (ver [[calidad]]).
+- **pre-push** → `verificar.mjs push`: exige un checkout limpio y comprueba el commit de punta de cada ref enviada desde una
+  copia de su árbol, con dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
+- **CI** → `verificar.mjs todo`: comprueba el checkout de CI, toda su historia y `pnpm verificar` (ver [[calidad]]).
 - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
 - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
@@ -36,7 +37,7 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
 | Secretos solo en `.env.local` | Write/Edit | deniega |
 | `pjm precheck` antes de tocar un archivo | Write/Edit | lo ejecuta y pasa el aviso |
 | Buscar en `docs/` y en `pjm search` antes de la web | WebSearch, WebFetch y Firecrawl | recuerda |
-| Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker` o `vitest` directos, también con `npx` o `pnpm exec` | deniega; los scripts de pnpm ya van por la cola |
+| Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker`, `vitest` y `pnpm test` directos | deniega. Usa `node herramientas/pesado.mjs ejecutar -- pnpm test` en Bash. Los scripts `test`, `test:cobertura`, `mutar` y `verificar` también encolan por sí mismos |
 
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
 - **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])

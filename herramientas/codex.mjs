@@ -184,22 +184,39 @@ async function lanzar(tarjeta, args) {
   const script = companion();
   const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
   const promptRuta = path.join(dir, "PROMPT.md");
-  fs.writeFileSync(promptRuta, componerPrompt(encargo));
-  fs.mkdirSync(path.join(inicio.worktree, "tmp_codex"), { recursive: true });
   const modelo = MODELO_CODEX;              // D24: siempre el mismo modelo
   const esfuerzo = esfuerzoDe(encargo);     // D24: según «Complejidad:» del encargo
   const timeout = Number(opcion(args, "--timeout") ?? 1800);
   const orden = [script, "task", "--write", "--cwd", inicio.worktree, "--prompt-file", promptRuta,
     "--model", modelo, "--effort", esfuerzo];
 
+  const temporal = path.join(inicio.worktree, "tmp_codex");
+  fs.mkdirSync(temporal, { recursive: true });
+  const bloqueo = path.join(temporal, ".lanzar.lock");
+  fs.mkdirSync(bloqueo);
+  try {
+    fs.writeFileSync(promptRuta, componerPrompt(encargo));
+    await ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
+  } finally {
+    fs.rmdirSync(bloqueo);
+  }
+}
+
+async function ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
+  const resultado = path.join(temporal, "RESULTADO.md");
+  const entrega = path.join(dir, "RESULTADO.md");
+  fs.rmSync(resultado, { force: true });
+  fs.rmSync(entrega, { force: true });
+  fs.rmSync(path.join(dir, "META.json"), { force: true });
   const t0 = Date.now();
   const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
   const { rc, vencido, brokerCerrado } = await ejecutarCompanion(orden, {
     cwd: inicio.worktree, log, timeout, script,
   }).finally(() => fs.closeSync(log));
 
-  const resultado = path.join(inicio.worktree, "tmp_codex/RESULTADO.md");
-  if (fs.existsSync(resultado)) fs.copyFileSync(resultado, path.join(dir, "RESULTADO.md"));
+  const estado = fs.lstatSync(resultado, { throwIfNoEntry: false });
+  const resultadoActual = Boolean(estado?.isFile() && estado.mtimeMs > t0);
+  if (resultadoActual) fs.copyFileSync(resultado, entrega);
   git(inicio.worktree, "add", "-A"); // tmp_codex/ ya está en .gitignore
   const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", inicio.base_oid],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -208,7 +225,7 @@ async function lanzar(tarjeta, args) {
     tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: inicio.base_oid,
     modelo, esfuerzo,
     exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), lineas_diff: lineasDiff(diff),
-    resultado_md: fs.existsSync(resultado), broker_cerrado: brokerCerrado,
+    resultado_md: resultadoActual, broker_cerrado: brokerCerrado,
     encargo_sha256: createHash("sha256").update(encargo).digest("hex"), fin_utc: ahora(),
   };
   fs.writeFileSync(path.join(dir, "META.json"), `${JSON.stringify(meta, null, 2)}\n`);

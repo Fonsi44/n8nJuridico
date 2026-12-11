@@ -16,7 +16,8 @@ commit-msg:
 pre-push:
   jobs:
     - name: verificar
-      run: node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs todo
+      use_stdin: true
+      run: node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs push
 
 # El grafo de graphify (D13) se regenera en segundo plano; si graphify no está, no pasa nada.
 post-commit:

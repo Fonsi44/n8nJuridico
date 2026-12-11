@@ -17,24 +17,63 @@ interface ChatDeps {
   historyLimit?: number;
 }
 
-export function createChatHandler({ runQuestion, conversations, historyLimit = 6 }: ChatDeps) {
-  return async (request: Request): Promise<Response> => {
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return Response.json({ message: 'JSON inválido' }, { status: 400 });
-    }
-    const parsed = chatBody.safeParse(body);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      const message = issue?.code === 'too_small' || issue?.code === 'too_big'
-        ? issue.message
-        : 'Solicitud de chat inválida';
-      return Response.json({ message }, { status: 400 });
-    }
+const MAX_BODY_BYTES = 16 * 1024;
+type ChatBody = z.infer<typeof chatBody>;
 
-    const { conversationId, question } = parsed.data;
+function cuerpoExcesivo() {
+  return Response.json({ message: 'El cuerpo no puede superar los 16 KiB' }, { status: 413 });
+}
+
+async function leerTextoAcotado(body: ReadableStream<Uint8Array> | null) {
+  if (!body) return '';
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let texto = '';
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return texto + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return undefined;
+      }
+      texto += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function leerSolicitudChat(request: Request): Promise<ChatBody | Response> {
+  const longitud = request.headers.get('content-length');
+  if (longitud !== null && Number(longitud) > MAX_BODY_BYTES) return cuerpoExcesivo();
+
+  let body: unknown;
+  try {
+    const texto = await leerTextoAcotado(request.body);
+    if (texto === undefined) return cuerpoExcesivo();
+    body = JSON.parse(texto);
+  } catch {
+    return Response.json({ message: 'JSON inválido' }, { status: 400 });
+  }
+  const parsed = chatBody.safeParse(body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const message = issue?.code === 'too_small' || issue?.code === 'too_big'
+      ? issue.message
+      : 'Solicitud de chat inválida';
+    return Response.json({ message }, { status: 400 });
+  }
+  return parsed.data;
+}
+
+export function createChatHandler({ runQuestion, conversations, historyLimit = 6 }: ChatDeps) {
+  return async (request: Request | ChatBody): Promise<Response> => {
+    const solicitud = request instanceof Request ? await leerSolicitudChat(request) : request;
+    if (solicitud instanceof Response) return solicitud;
+    const { conversationId, question } = solicitud;
     const encoder = new TextEncoder();
     let closed = false;
     const stream = new ReadableStream<Uint8Array>({
