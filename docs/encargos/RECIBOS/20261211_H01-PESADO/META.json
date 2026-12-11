@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H01-PESADO",
+  "rama": "codex/pesado",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-pesado",
+  "base_oid": "eadb771f84fa63d06ed66fd28f4922b588a5711a",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 767,
+  "lineas_diff": 689,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "2b59e7d1ace5cbb84c7712c956a8bf1c2ea610f3a77f9ecf486a3a5c95d1f5bc",
+  "fin_utc": "2026-12-11T09:31:02.711Z"
+}

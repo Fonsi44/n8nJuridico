@@ -15,6 +15,7 @@ test.each([
   'feat(llm): proveedores',
   'T01-ESQUELETO: esqueleto Next.js',
   'T01-ESQUELETOB: arreglos',
+  'H01-PESADO: cola de trabajos pesados',
   'chore: esqueleto Next.js + tipos del dominio\n\nPor qué: una línea de cuerpo larga que pasa holgadamente de los cien caracteres sin que eso sea un problema aquí.',
   'docs: D6 y D10 confirmadas',
 ])('acepta %j', async (mensaje) => {

@@ -13,6 +13,9 @@ const SIN_COMILLAS = (s) => s.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
 // La salida está acotada si va por una tubería o se redirige la salida estándar a un archivo.
 const acotada = (cmd) => /\|/.test(cmd) || /(^|\s)1?>>?\s*[^&\s]/.test(cmd);
 const EJECUTORES = /^(pnpm\s+(verificar|test|test:cobertura|mutar|exec\s+(stryker|vitest))|node\s+--test|npx\s+(vitest|stryker)|vitest|stryker)\b/;
+// La cola del 15 % (H01): Stryker y Vitest solo por los scripts de pnpm, que ya pasan por herramientas/pesado.mjs.
+const DIRECTO_PESADO = /^(npx\s+|pnpm\s+exec\s+)?(stryker|vitest)\b/;
+const COLA = "Lo pesado va por la cola del 15 %: usa pnpm mutar, pnpm test:cobertura o pnpm verificar (o node herramientas/pesado.mjs ejecutar -- …).";
 const CONTEXT_MODE = "context-mode obligatorio: la salida puede ser grande; usa ctx_execute (o ctx_batch) e imprime solo la conclusión, o acótala";
 
 function reglaSalidaGrande(cmd, t) {
@@ -39,6 +42,7 @@ export function evaluarBash({ command = "", run_in_background = false }) {
   for (const cmd of SIN_COMILLAS(orden).split(/;|&&|\|\||\n/).map((c) => c.trim()).filter(Boolean)) {
     const t = cmd.split(/\s+/);
     if (t[0] === "grep" && t.some((x) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(x))) return deniega("Usa rg en lugar de grep -r (más rápido y respeta .gitignore).");
+    if (DIRECTO_PESADO.test(cmd)) return deniega(COLA);
     const motivo = reglaSalidaGrande(cmd, t);
     if (motivo) return deniega(motivo);
   }

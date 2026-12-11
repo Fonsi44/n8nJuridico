@@ -62,3 +62,12 @@ test("antes de ir a la web, recordar docs/ y projectmem (no bloquea)", () => {
   assert.match(r.motivo, /rg -i .* docs\/.*pjm search/);
   assert.equal(evaluarHerramienta({ tool_name: "Read", tool_input: { file_path: "/r/a" } }), null);
 });
+
+test("lo pesado va por la cola: Stryker y Vitest directos se deniegan aunque se filtre la salida", () => {
+  for (const c of ["npx vitest run 2>&1 | tail -3", "pnpm exec stryker run > s.txt 2>&1", "npx stryker run | tail", "vitest run > a.txt"]) {
+    assert.match(evaluarBash({ command: c })?.motivo ?? "", /cola/, c);
+  }
+  for (const c of ["pnpm mutar > s.txt 2>&1", "pnpm verificar >/dev/null 2>&1", "node herramientas/pesado.mjs ejecutar -- npx vitest run > a.txt 2>&1", "pnpm test 2>&1 | tail -3"]) {
+    assert.equal(evaluarBash({ command: c }), null, c);
+  }
+});

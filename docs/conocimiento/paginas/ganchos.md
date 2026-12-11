@@ -36,7 +36,7 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
 | Secretos solo en `.env.local` | Write/Edit | deniega |
 | `pjm precheck` antes de tocar un archivo | Write/Edit | lo ejecuta y pasa el aviso |
 | Buscar en `docs/` y en `pjm search` antes de la web | WebSearch, WebFetch y Firecrawl | recuerda |
-| Lo pesado va por la cola del 15 % | pendiente de H01-PESADO | — |
+| Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker` o `vitest` directos, también con `npx` o `pnpm exec` | deniega; los scripts de pnpm ya van por la cola |
 
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
 - **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])

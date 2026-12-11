@@ -34,6 +34,8 @@ Replace this placeholder with a concise description of what this project does, w
 - T01-ESQUELETO integrada (cce19aa) y CI en verde con pnpm verificar (462fdd0). Desviaciones: sdk 1.19.0 y @types/node 26.6.11 por la antigüedad mínima de pnpm 12; TS 6.0.3 por typescript-eslint. Ver docs/conocimiento/paginas/dependencias-js.md. [package.json]
 - T02-VIGENCIA integrada (a4f2a32), CI verde. Comprobado: Codex sin MCP, ve .agents/skills y pjm brief funciona en su sandbox. Sin mutator: mutaciones a mano; sobrevivió «(Derogada)» y se añadió el caso. [src/core/vigencia.ts]
 - Merge: T04-AUDITORIA: auditDraft, auditoría del borrador línea a línea con abstención
+- gotcha: mientras un subagente o Codex trabaja, git add con rutas exactas; un 'git add docs' arrastró ediciones ajenas y un log en curso (corregido con --amend antes del push).
+- Merge: feat(pesado): cola de trabajos pesados con el máximo de potencia y un 15 % libre (H01-PESADO)
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -46,15 +48,15 @@ Replace this placeholder with a concise description of what this project does, w
 - `DECISIONES.md`
 - `docs/, herramientas/`
 - `/.codex/config.toml`
-- `herramientas/lib/codex.mjs`
-- `herramientas/lib/codex.test.mjs`
 - `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
-- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `docs/conocimiento/paginas/encargos-codex.md`
+- `herramientas/lib/codex.test.mjs`
+- `herramientas/lib/codex.mjs`
+- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`
-- `herramientas/`
 - `herramientas/verificar.mjs`
+- `herramientas/`
 - `docs/superpowers/`
 
 ## Open questions

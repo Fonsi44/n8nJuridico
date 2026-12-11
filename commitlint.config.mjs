@@ -1,5 +1,5 @@
 // NUEVO-PORQUE: D27. Formato del asunto «<TARJETA|tipo>(ámbito): resumen» con commitlint, no con una regla propia.
-const TARJETA = /^T\d{2}-[A-Z0-9-]+: \S/;
+const TARJETA = /^[A-Z]\d{2}-[A-Z0-9-]+: \S/;   // T01-… (tareas del plan), H01-… (herramientas)
 
 const config = {
   extends: ['@commitlint/config-conventional'],

@@ -32,8 +32,8 @@ _Queued, but not started._
 - [ ] Al retomar el plan: adaptar spec y plan a D9/D12 (solo Haiku; sin LM Studio ni qwen; advisor apagado por defecto):
   Global Constraints, .env.example (T1 ya integrada), T7 (proveedores), T12 (evaluación) y spec §5.4/§10.
 
-- [ ] D28: toda norma con su hook (como cli_reglas.py de corpushonduras): inventario de reglas de CLAUDE.md y de las CLIs, y un gancho por regla.
-- [ ] Cola de trabajos pesados con margen del 15 % de CPU y memoria (como `lx.py pesado` de corpushonduras), adaptada a este repo.
+- [x] D28: toda norma con su hook (como cli_reglas.py de corpushonduras): inventario de reglas de CLAUDE.md y de las CLIs, y un gancho por regla.
+- [x] Cola de trabajos pesados con margen del 15 % (H01-PESADO, 04a2526) y su gancho.
 
 - [x] T02 (Tarea 2 del plan, a4f2a32). Comprobar en su recibo lo que solo un encargo real puede probar:
   Codex arranca con 0 MCP por el app-server (META y log), descubre `.agents/skills` (RESULTADO
