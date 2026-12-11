@@ -16,10 +16,12 @@ Replace this placeholder with a concise description of what this project does, w
 - D6: el Plan 1 cubre solo el BOE de punta a punta; EUR-Lex, DGT y TC van al Plan 2 (propietario, 2026-12-11).
 - D10: docs/ es solo memoria del desarrollo; el chat nunca responde desde ella, solo con evidencia oficial verificada en el momento (propietario).
 - D16: repositorio privado en GitHub como copia remota y CI; la CI ejecuta la misma verificación que el pre-push (propietario).
-- D17: los encargos a Codex usan un perfil que solo carga los MCP context-mode y projectmem (propietario). [herramientas/codex.mjs]
 - D18: .claude/settings.json del proyecto deniega git reset --hard, git push --force y --no-verify (propietario). [.claude/settings.json]
 - D19: guardas B1-B4 (topes CLAUDE.md 40 líneas propias y DECISIONES 30 filas con aviso al 80 %, recibos sin scripts con «Aprendido:», gitleaks + 1 MiB, asunto <TARJETA|tipo>: resumen, pre-push=CI=herramientas/verificar.mjs). [herramientas/]
 - D20: criterios v1 prerregistrados: ≥95 % citas correctas en ≥100 casos y 0 vigencia_falsa (spec §9). Plan: ESLint sin excepciones + pnpm verificar (T1), modelos Anthropic en lista cerrada haiku/sonnet 5.5 (T7), test anti-fuga (T12). [docs/superpowers/]
+- D21: ganchos: salud y versión de context-mode en SessionStart con autoUpdate; puerta de docs en Stop; índice regenerado al tocar docs/; un commit que toca herramientas o ganchos toca también su documentación.
+- D22: CLI antes que MCP (menos tokens): Codex sin MCP, con pjm y la CLI de context-mode; Claude usa projectmem por pjm. Sustituye a D17.
+- D23: carga progresiva: herramientas con --help y skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); usar siempre las skills aplicables, también en Codex y en los subagentes.
 
 ## Notes
 - docs: diseño aprobado del chat jurídico v1
