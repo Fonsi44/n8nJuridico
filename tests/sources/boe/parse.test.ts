@@ -75,6 +75,32 @@ describe('parseo XML del BOE', () => {
     expect(versions?.some(v => v.idNorma === 'BOE-A-2026-20822')).toBe(false);
   });
 
+  it('conserva la tabla de ingresos de la transitoria segunda de la LAU entre sus párrafos', () => {
+    const blocks = parseFullText(lau, fixture('lau-texto.xml'));
+    const version = blocks.find(b => b.blockId === 'dtsegunda')?.versions.at(-1);
+    expect(version?.text).toContain([
+      'Número de personas que convivan en la vivienda arrendada\tLímite en número de veces el salario mínimo interprofesional',
+      '1 ó 2\t2,5',
+      '3 ó 4\t3',
+      'Más de 4\t3,5',
+    ].join('\n'));
+    expect(version?.text).toMatch(/no excedan de los límites siguientes:\nNúmero de personas/u);
+    expect(version?.text).toMatch(/Más de 4\t3,5\nLos ingresos a considerar/u);
+  });
+
+  it('lee filas directas y secciones de tabla sin arrastrar notas editoriales de las celdas', () => {
+    const xml = `<response><status><code>200</code></status><data><bloque id="a1">
+      <version id_norma="${lau}" fecha_publicacion="19941125" fecha_vigencia="19950101">
+        <table><caption>Tramos</caption>
+          <thead><tr><th>Tipo</th><th>Importe</th></tr></thead>
+          <tbody><tr><td><p>Primera</p><p>clase <em>especial</em></p><p class="nota_pie">Nota</p></td><td>12,5</td></tr></tbody>
+          <tfoot><tr><td>Totales</td><td/></tr></tfoot>
+        </table>
+        <table><tr><td>Texto</td><td>13</td></tr></table>
+      </version></bloque></data></response>`;
+    expect(parseBlock(lau, xml).versions[0]?.text).toBe('Tramos\nTipo\tImporte\nPrimera clase especial\t12,5\nTotales\t\nTexto\t13');
+  });
+
   it('conserva el orden, la puntuación, los números y los párrafos directos', () => {
     const xml = `<response><status><code>200</code></status><data><bloque id="a1" titulo="Artículo 1">
       <version id_norma="${lau}" fecha_publicacion="19941125" fecha_vigencia="19950101">

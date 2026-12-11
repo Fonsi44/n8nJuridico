@@ -23,6 +23,7 @@ export const metadataSchema = z.object({
   status: estado,
   data: z.tuple([norma.extend({
     fecha_derogacion: z.string().nullish(),
+    estatus_derogacion: indicador.nullish(),
     estatus_anulacion: indicador,
   })]),
 });

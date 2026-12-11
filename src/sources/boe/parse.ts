@@ -35,13 +35,14 @@ export function parseSearch(json: unknown): NormaMeta[] {
   return result.data.data.map(normaMeta);
 }
 
-export function parseMetadata(json: unknown): NormaMeta {
+export function parseMetadata(json: unknown): NormaMeta & { derogada?: boolean } {
   const result = metadataSchema.safeParse(json);
   if (!result.success) throw result.error;
   const [norma] = result.data.data;
   return {
     ...normaMeta(norma),
     fechaDerogacion: fechaOpcional(norma.fecha_derogacion),
+    ...(norma.estatus_derogacion === 'S' ? { derogada: true } : {}),
     anulada: norma.estatus_anulacion === 'S',
   };
 }
@@ -74,10 +75,16 @@ function requireElement(nodes: XmlNode[], tag: string) {
   return children(node, tag);
 }
 
+function isFootnote(node: XmlNode) {
+  return node[':@']?.class?.startsWith('nota_pie') === true;
+}
+
 function textContent(nodes: XmlNode[]): string {
-  return nodes.flatMap(node => Object.values(node).map(value => {
+  return nodes.filter(node => !isFootnote(node)).flatMap(node => Object.entries(node).map(([tag, value]) => {
     if (typeof value === 'string') return value;
-    return Array.isArray(value) ? textContent(value) : '';
+    if (!Array.isArray(value)) return '';
+    const text = textContent(value);
+    return tag === 'p' || tag === 'br' ? `${text} ` : text;
   })).join('');
 }
 
@@ -108,11 +115,26 @@ export function parseIndex(xml: string): { blockId: string; titulo: string }[] {
   });
 }
 
+function compactText(nodes: XmlNode[]): string {
+  return textContent(nodes).replace(/\s+/g, ' ').trim();
+}
+
+function tableLines(nodes: XmlNode[]): string[] {
+  return nodes.flatMap(node => {
+    if (Object.hasOwn(node, 'caption')) return [compactText(children(node, 'caption'))];
+    if (!Object.hasOwn(node, 'tr')) {
+      return tableLines(['thead', 'tbody', 'tfoot'].flatMap(tag => children(node, tag)));
+    }
+    const cells = children(node, 'tr').filter(cell => Object.hasOwn(cell, 'th') || Object.hasOwn(cell, 'td'));
+    return [cells.map(cell => compactText(children(cell, 'th').concat(children(cell, 'td')))).join('\t')];
+  });
+}
+
 function versionText(nodes: XmlNode[]): string {
-  return elements(nodes, 'p')
-    .filter(node => !node[':@']?.class?.startsWith('nota_pie'))
-    .map(node => textContent(children(node, 'p')).replace(/\s+/g, ' ').trim())
-    .join('\n');
+  return nodes.filter(node => !isFootnote(node)).flatMap(node => {
+    if (Object.hasOwn(node, 'p')) return [compactText(children(node, 'p'))];
+    return tableLines(children(node, 'table'));
+  }).join('\n');
 }
 
 function parseVersion(node: XmlNode): BlockVersion[] {

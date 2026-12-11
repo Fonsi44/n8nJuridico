@@ -1,7 +1,19 @@
 // NUEVO-PORQUE: revalida bloques y fichas del conector oficial y reutiliza búsquedas recientes.
 import { createHash } from 'node:crypto';
+import type { Block, NormaMeta } from '../domain/types';
 import type { SearchQuery, SourceConnector } from '../sources/types';
 import { cacheNow, sourceUpdateDate, type CacheRepo } from './repo';
+
+type NormaConTexto = { norma: NormaMeta; blocks: Block[] };
+const lecturasConTexto = new WeakMap<SourceConnector, (normaId: string) => Promise<NormaConTexto>>();
+
+export async function getNormaConTexto(connector: SourceConnector, normaId: string): Promise<NormaConTexto> {
+  const leer = lecturasConTexto.get(connector);
+  if (leer) return leer(normaId);
+
+  const norma = await connector.getMetadata(normaId);
+  return { norma, blocks: await connector.getFullText(normaId) };
+}
 
 export function queryHash({ tituloWords, textoPhrases }: SearchQuery, limit: number): string {
   return createHash('sha256').update(JSON.stringify({ tituloWords, textoPhrases, limit })).digest('hex');
@@ -20,7 +32,7 @@ export function withCache(
   const { source } = inner;
   const fresh = (fetchedAt: Date) => cacheNow(repo).getTime() - fetchedAt.getTime() < opts.normaCheckTtlMs;
 
-  return {
+  const cached: SourceConnector = {
     source,
     async getBlock(normaId, blockId) {
       const norma = await repo.getNorma(source, normaId);
@@ -32,8 +44,7 @@ export function withCache(
         ? meta.fechaActualizacion === norma.meta.fechaActualizacion
         : capturedAfterUpdate(cached.fetchedAt, meta.fechaActualizacion))
         ? cached.block : await inner.getBlock(normaId, blockId);
-      await repo.putNorma(meta);
-      await repo.putBlock(block);
+      await repo.putNorma(meta, block);
       return block;
     },
     async getMetadata(normaId) {
@@ -53,8 +64,15 @@ export function withCache(
       await repo.putSearch(source, hash, results, opts.searchTtlMs);
       return results;
     },
-    // El índice y el texto completo se delegan. La caché del texto completo llega después.
+    // El índice y el texto completo siempre se recuperan de la fuente.
     getIndex: normaId => inner.getIndex(normaId),
     getFullText: normaId => inner.getFullText(normaId),
   };
+
+  lecturasConTexto.set(cached, async normaId => {
+    const recuperada = await getNormaConTexto(inner, normaId);
+    await repo.putNorma(recuperada.norma);
+    return recuperada;
+  });
+  return cached;
 }

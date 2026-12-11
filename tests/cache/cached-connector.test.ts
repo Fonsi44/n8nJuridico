@@ -1,8 +1,10 @@
 // NUEVO-PORQUE: fija la caducidad, la revalidación y el aislamiento de la caché de fuentes.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { fc, test as property } from '@fast-check/vitest';
 import pg from 'pg';
 import { expect, test, vi } from 'vitest';
-import { queryHash, withCache } from '../../src/cache/cached-connector';
+import { getNormaConTexto, queryHash, withCache } from '../../src/cache/cached-connector';
+import { migrate } from '../../src/cache/migrate';
 import { createMemoryCacheRepo, createPgCacheRepo } from '../../src/cache/repo';
 import { parseIsoDate, type Block, type NormaMeta } from '../../src/domain/types';
 import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
@@ -163,6 +165,130 @@ test('delega índice y texto completo en cada llamada', async () => {
   expect(inner.getFullText).toHaveBeenCalledTimes(2);
 });
 
+test('revalida la fecha de derogación al recuperar texto completo con la ficha todavía en TTL', async () => {
+  const { cached, inner, repo, advance } = setup();
+  await cached.getMetadata(meta.id);
+  advance(50);
+  const derogada = { ...meta, fechaActualizacion: '20261211T000000Z', fechaDerogacion: parseIsoDate('2026-12-11') };
+  const textoNuevo = { ...block, titulo: 'Texto consolidado' };
+  inner.getMetadata.mockResolvedValue(derogada);
+  inner.getFullText.mockResolvedValue([textoNuevo]);
+
+  const recuperada = await getNormaConTexto(cached, meta.id);
+
+  expect(recuperada).toEqual({ norma: derogada, blocks: [textoNuevo] });
+  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
+  expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({ meta: derogada });
+});
+
+test('una ficha anterior que termina más tarde no sustituye la ficha ni invalida sus bloques', async () => {
+  const { cached, inner, repo } = setup();
+  const solicitada = Promise.withResolvers<void>();
+  const anterior = Promise.withResolvers<NormaMeta>();
+  const derogada = {
+    ...meta, fechaActualizacion: '2026-12-11T00:00:00.000Z', fechaDerogacion: parseIsoDate('2026-12-11'),
+  };
+  inner.getMetadata.mockImplementationOnce(() => {
+    solicitada.resolve();
+    return anterior.promise;
+  }).mockResolvedValueOnce(derogada);
+
+  const pendiente = cached.getMetadata(meta.id);
+  await solicitada.promise;
+  expect(await cached.getMetadata(meta.id)).toEqual(derogada);
+  await repo.putBlock(block);
+  anterior.resolve(meta);
+  await pendiente;
+
+  expect(await cached.getMetadata(meta.id)).toEqual(derogada);
+  expect(await repo.getBlock(meta.source, meta.id, block.blockId)).toMatchObject({ block });
+});
+
+test('una descarga anterior no restaura el bloque debajo de una ficha más reciente', async () => {
+  const { cached, inner } = setup();
+  const solicitada = Promise.withResolvers<void>();
+  const bloqueAnterior = Promise.withResolvers<Block>();
+  inner.getBlock.mockImplementationOnce(() => {
+    solicitada.resolve();
+    return bloqueAnterior.promise;
+  });
+
+  const pendiente = cached.getBlock(meta.id, block.blockId);
+  await solicitada.promise;
+  const derogada = { ...meta, fechaActualizacion: '20261211T000000Z' };
+  const nuevo = { ...block, titulo: 'Bloque de la revisión actual' };
+  inner.getMetadata.mockResolvedValue(derogada);
+  inner.getBlock.mockResolvedValue(nuevo);
+  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(nuevo);
+  bloqueAnterior.resolve(block);
+  await pendiente;
+
+  expect(await cached.getMetadata(meta.id)).toEqual(derogada);
+  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(nuevo);
+});
+
+property.prop([fc.array(fc.integer({ min: 0, max: 31_535_999 }), { minLength: 1, maxLength: 12 })])(
+  'la fecha guardada es la máxima para cualquier orden de llegada de las fichas',
+  async segundos => {
+    const repo = createMemoryCacheRepo();
+    const inicio = Date.parse('2026-01-01');
+    const marca = (delta: number) => new Date(inicio + delta * 1000).toISOString();
+    for (const delta of segundos) await repo.putNorma({ ...meta, fechaActualizacion: marca(delta) });
+
+    expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({
+      meta: { fechaActualizacion: marca(Math.max(...segundos)) },
+    });
+  },
+);
+
+test('una revisión con fecha válida reemplaza una desconocida y conserva su prioridad', async () => {
+  const { repo } = setup();
+  await repo.putNorma({ ...meta, fechaActualizacion: 'fecha desconocida' });
+  await repo.putNorma(meta);
+  await repo.putNorma({ ...meta, fechaActualizacion: '20261131T084105Z' });
+  expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({ meta });
+});
+
+test('la caché en memoria conserva el indicador de derogación sin fecha', async () => {
+  const { repo } = setup();
+  const derogada = { ...meta, derogada: true };
+  await repo.putNorma(derogada);
+  await repo.putSearch(meta.source, 'derogada', [derogada], 100);
+  expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({ meta: derogada });
+  expect(await repo.getSearch(meta.source, 'derogada')).toEqual([derogada]);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('el UPSERT de Postgres preserva la ficha más reciente y su bloque', async () => {
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const repo = createPgCacheRepo(pool);
+  const id = `test-${randomUUID()}`;
+  const anterior = { ...meta, id };
+  const actual = {
+    ...anterior, fechaActualizacion: '2026-12-11T00:00:00.000Z', fechaDerogacion: parseIsoDate('2026-12-11'),
+  };
+  const texto = { ...block, normaId: id };
+  try {
+    await migrate(pool, 'db/migrations');
+    await repo.putNorma(actual, texto);
+    await repo.putNorma(anterior, { ...texto, titulo: 'Texto antiguo' });
+    await repo.putNorma({ ...actual, fechaActualizacion: 'fecha desconocida' });
+
+    expect(await repo.getNorma(meta.source, id)).toMatchObject({ meta: actual });
+    expect(await repo.getBlock(meta.source, id, block.blockId)).toMatchObject({ block: texto });
+    const posterior = { ...actual, fechaActualizacion: '20261211T000001Z' };
+    await repo.putNorma(posterior);
+    expect(await repo.getNorma(meta.source, id)).toMatchObject({ meta: posterior });
+    expect(await repo.getBlock(meta.source, id, block.blockId)).toBeNull();
+  } finally {
+    try {
+      await pool.query('DELETE FROM source_blocks WHERE source = $1 AND doc_id = $2', [meta.source, id]);
+      await pool.query('DELETE FROM source_docs WHERE source = $1 AND doc_id = $2', [meta.source, id]);
+    } finally {
+      await pool.end();
+    }
+  }
+});
+
 test('descarga un bloque ausente y vuelve a pedir la ficha', async () => {
   const { cached, inner } = setup();
   await cached.getMetadata(meta.id);
@@ -222,13 +348,45 @@ test('el adaptador de Postgres valida JSON y fechas al leer y parametriza las es
   expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, doc_id, block_id)'),
     ['boe', meta.id, block.blockId, block.titulo, JSON.stringify(block.versions)]);
   respond();
-  await repo.putNorma(meta);
-  expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, doc_id)'),
-    ['boe', meta.id, JSON.stringify(meta), meta.fechaActualizacion, new Date('2026-11-13T08:41:05Z')]);
-  respond();
   await repo.putSearch('boe', 'hash', [meta], 200);
   expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, query_hash)'),
     ['boe', 'hash', JSON.stringify([meta]), 200]);
+  await pool.end();
+});
+
+test('Postgres escribe los bloques con la ficha aceptada en la misma transacción', async () => {
+  const pool = new pg.Pool();
+  const repo = createPgCacheRepo(pool);
+  const client = {
+    query: vi.fn<(sql: string, values?: unknown[]) => Promise<{ rows: object[] }>>(),
+    release: vi.fn(),
+  };
+  vi.spyOn(pool, 'connect').mockImplementation(async () => client);
+  client.query.mockImplementation(async sql => ({ rows: sql.includes('SELECT 1 FROM accepted') ? [{}] : [] }));
+  await repo.putNorma(meta, block);
+  expect(client.query.mock.calls).toEqual([
+    ['BEGIN'],
+    [expect.stringContaining('pg_advisory_xact_lock'), [meta.source, meta.id]],
+    [expect.stringContaining('ON CONFLICT (source, doc_id)'),
+      [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, new Date('2026-11-13T08:41:05Z')]],
+    [expect.stringContaining('ON CONFLICT (source, doc_id, block_id)'),
+      [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)]],
+    ['COMMIT'],
+  ]);
+  expect(client.release).toHaveBeenCalledOnce();
+
+  client.query.mockClear().mockResolvedValue({ rows: [] });
+  await repo.putNorma(meta, block);
+  expect(client.query).toHaveBeenCalledTimes(4);
+  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+
+  client.query.mockClear().mockImplementation(async sql => {
+    if (sql.includes('INSERT INTO source_blocks')) throw new Error('fallo de bloque');
+    return { rows: [{}] };
+  });
+  await expect(repo.putNorma(meta, block)).rejects.toThrow('fallo de bloque');
+  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  expect(client.release).toHaveBeenCalledTimes(3);
   await pool.end();
 });
 

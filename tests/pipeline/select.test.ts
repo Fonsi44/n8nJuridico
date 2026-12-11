@@ -1,8 +1,10 @@
 // NUEVO-PORQUE: verifica la selección determinista por artículo y por redacción aplicable.
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { parseIsoDate, type Block, type BlockVersion } from '../../src/domain/types';
 import { defaultPlan } from '../../src/pipeline/plan';
 import { selectBlocks } from '../../src/pipeline/select';
+import { parseBlock, parseFullText } from '../../src/sources/boe/parse';
 
 const date = parseIsoDate('2020-01-01');
 const version = (text: string, effective = '2020-01-01', published = effective, idNorma = 'BOE-A-2020-1'): BlockVersion => ({
@@ -11,6 +13,7 @@ const version = (text: string, effective = '2020-01-01', published = effective, 
 const block = (blockId: string, titulo: string, ...versions: BlockVersion[]): Block => ({
   source: 'boe', normaId: 'BOE-A-2020-1', blockId, titulo, versions,
 });
+const fixture = (name: string) => readFileSync(new URL(`../fixtures/boe/${name}`, import.meta.url), 'utf8');
 
 function select(blocks: Block[], question: string, keyTerms: string[], max = 8) {
   const plan = { ...defaultPlan(question, date), keyTerms };
@@ -63,6 +66,31 @@ test('reconoce ceros iniciales, sufijos, abreviaturas y varias menciones explíc
   expect(select(blocks, '¿Artículo 09 BIS y art 10?', ['vivienda'])).toEqual([a10, bis]);
   expect(select(blocks, '¿Artículo 09 BIS y art 10?', [], 1)).toEqual([a10]);
   expect(select(blocks, '¿art. 11?', ['plazo'])).toEqual([]);
+});
+
+test('encuentra el artículo dieciocho de la LPH con una referencia numérica', () => {
+  const article = parseBlock('BOE-A-1960-10906', fixture('lph-adieciocho.xml'));
+  expect(article.titulo).toBe('Artículo dieciocho');
+  expect(select([article], '¿Qué dice el artículo 18 de la LPH?', [])).toEqual([article]);
+});
+
+test('selecciona los artículos 9 y 10 de la LAU con una sola mención plural', () => {
+  const blocks = parseFullText('BOE-A-1994-26003', fixture('lau-texto.xml'));
+  expect(select(blocks, '¿Qué dicen los artículos 9 y 10 de la LAU?', []).map(b => b.blockId))
+    .toEqual(['a9', 'a10']);
+});
+
+test('mantiene los sufijos y el orden de la norma en una enumeración de artículos', () => {
+  const third = block('a3', 'Artículo 3', version('Vivienda'));
+  const ninth = block('a9', 'Artículo 9', version('Plazo'));
+  const bis = block('a9-2', 'Artículo noveno bis', version('Renta'));
+  const tenth = block('a10', 'Artículo 10. Prórroga', version('Plazo'));
+  const annex = block('an', 'Anexo al artículo 9', version('Vivienda'));
+  const unknown = block('au', 'Artículo adicional', version('Vivienda'));
+  expect(select([third, ninth, bis, tenth, annex, unknown], '¿Arts. 09 BIS, 10 y 3?', []))
+    .toEqual([third, bis, tenth]);
+  expect(select([ninth, tenth], '¿Art. 9 y 10 años?', [])).toEqual([ninth]);
+  expect(select([ninth, tenth], '¿Artículos 9 y 10a?', [])).toEqual([ninth]);
 });
 
 test('no confunde números sin mención de artículo y admite un máximo vacío', () => {

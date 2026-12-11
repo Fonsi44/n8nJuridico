@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test as property } from '@fast-check/vitest';
 import fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
+import { withCache } from '../../src/cache/cached-connector';
+import { createMemoryCacheRepo } from '../../src/cache/repo';
+import { resolveVigencia } from '../../src/core/vigencia';
 import { parseIsoDate } from '../../src/domain/types';
 import { createFakeProvider } from '../../src/llm/fake';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
@@ -154,6 +157,42 @@ test('mantiene el artículo pedido aunque el planificador cambie el número al r
   expect(result).toMatchObject({ kind: 'answer', evidence: [{ block: { blockId: 'a9' } }] });
 });
 
+test('P1-5 una fecha de la reformulación no cambia la fecha real de consulta', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({
+    ...plan, refDate: '2021-01-01', standaloneQuestion: '¿Qué decía el artículo 9 el 1 de enero de 2021?',
+  }));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'answer', evidence: [{ refDate: today }] });
+});
+
+test.each([
+  ['¿Qué decía el art. 9 el 1 de enero de 2021?', [], '2021-01-01', '2021-01-01'],
+  ['¿Qué decía el art. 9 el 01/01/2021?', [], '2021-01-01', '2021-01-01'],
+  ['¿Qué decía el art. 9 el 1 de setiembre de 2021?', [], '2021-09-01', '2021-09-01'],
+  ['¿Qué decía el art. 9 en 2021?', [], '2021-01-01', '2021-01-01'],
+  ['¿Qué decía el art. 9 el 2 de enero de 2021?', [], '2021-01-01', today],
+  ['¿Qué dice el art. 9 el 2027-01-01?', [], '2027-01-01', today],
+  ['¿Y el art. 9?', [{ role: 'user', content: 'En 2021, ¿qué decía la ley?' }], '2021-01-01', '2021-01-01'],
+  ['¿Y el art. 9?', [{ role: 'assistant', content: 'La fecha es 2021-01-01.' }], '2021-01-01', today],
+  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], '2021-01-01', today],
+] satisfies [string, Turno[], string, string][])('P1-5 fecha comprobada para %s con historial %j', async (question, history, refDate, expected) => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate }));
+  expect(await runQuestion({ question, history }, deps, emit)).toMatchObject({
+    kind: 'answer', evidence: [{ refDate: expected }],
+  });
+});
+
+property.prop([fc.integer({ min: 1995, max: 2025 })])(
+  'P1-5 el año de un identificador de ley no autoriza cambiar la fecha',
+  async year => {
+    const { deps, emit, complete } = setup();
+    complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: `${year}-01-01` }));
+    expect(await runQuestion({ ...q, question: `¿Qué dice el art. 9 de la Ley 29/${year}?` }, deps, emit))
+      .toMatchObject({ kind: 'answer', evidence: [{ refDate: today }] });
+  },
+);
+
 test('se abstiene cuando la única cita es inventada e informa qué buscó y qué encontró', async () => {
   const { deps, emit } = setup(system => system === PLANNER_SYSTEM
     ? JSON.stringify(plan)
@@ -178,14 +217,16 @@ function setupHistorical(draft: string) {
   const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM
     ? JSON.stringify(historicalPlan)
     : draft, connector);
-  return { deps, emit, complete, refDate: historicalPlan.refDate };
+  return { deps, emit, complete, refDate: historicalPlan.refDate, consulta: {
+    ...q, question: `${q.question} A fecha de ${historicalPlan.refDate}.`,
+  } };
 }
 
 test('entrega solo evidencia citada en líneas aprobadas y cuenta las líneas con contenido', async () => {
   const accepted = [draft, draft, draft];
   const rejected = '«Esta cita está inventada al completo» [E2]';
-  const { deps, emit, complete } = setupHistorical(['', ...accepted, '  ', rejected].join('\n'));
-  const result = await runQuestion(q, deps, emit);
+  const { deps, emit, complete, consulta } = setupHistorical(['', ...accepted, '  ', rejected].join('\n'));
+  const result = await runQuestion(consulta, deps, emit);
   expect(result).toMatchObject({
     kind: 'answer',
     text: accepted.join('\n'),
@@ -198,8 +239,8 @@ test('entrega solo evidencia citada en líneas aprobadas y cuenta las líneas co
 
 test('cita dos normas vigentes en la fecha del plan y aplica el tope de evidencia al total', async () => {
   const second = '«La presente Ley establece y regula las bases del régimen jurídico» [E2]';
-  const { deps, emit, complete, refDate } = setupHistorical(`${draft}\n${second}\n${second}`);
-  expect(await runQuestion(q, { ...deps, maxEvidence: 2 }, emit)).toMatchObject({
+  const { deps, emit, complete, refDate, consulta } = setupHistorical(`${draft}\n${second}\n${second}`);
+  expect(await runQuestion(consulta, { ...deps, maxEvidence: 2 }, emit)).toMatchObject({
     kind: 'answer',
     evidence: [
       { ref: 'E1', norma: { id: lau.id }, refDate },
@@ -207,7 +248,7 @@ test('cita dos normas vigentes en la fecha del plan y aplica el tope de evidenci
     ],
     notices: [...notices, ...[lau, ley30].map(n => `Texto consolidado del BOE actualizado a ${n.fechaActualizacion}`)],
   });
-  expect(await runQuestion(q, { ...deps, maxEvidence: 1 }, emit)).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  expect(await runQuestion(consulta, { ...deps, maxEvidence: 1 }, emit)).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
   expect(complete.mock.calls[3]?.[0].messages[0]?.content).not.toContain('[E2]');
 });
 
@@ -271,7 +312,8 @@ test('deduplica normas, limita cada búsqueda a tres y se detiene al tener cinco
   const duplicate = { ...lau, titulo: 'Duplicado que no debe reemplazar la primera ficha' };
   const norms = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => ({ ...ley30, id }));
   const { deps, emit, complete, connector } = setup();
-  complete.mockResolvedValueOnce(JSON.stringify({ ...twoSearches, searches: [...twoSearches.searches, secondSearch, secondSearch] }));
+  const searches = [...twoSearches.searches, secondSearch, secondSearch].map(search => ({ ...search, textoPhrases: [] }));
+  complete.mockResolvedValueOnce(JSON.stringify({ ...twoSearches, searches }));
   connector.search = vi.fn()
     .mockResolvedValueOnce([lau, ...norms.slice(0, 3)])
     .mockResolvedValueOnce([duplicate, ...norms.slice(2, 5)])
@@ -284,7 +326,7 @@ test('deduplica normas, limita cada búsqueda a tres y se detiene al tener cinco
     candidates: [lau, ...norms.slice(0, 4)],
   });
   expect(connector.search).toHaveBeenCalledTimes(2);
-  expect(connector.search).toHaveBeenNthCalledWith(2, { tituloWords: ['alquiler'], textoPhrases: ['duración'] }, 3);
+  expect(connector.search).toHaveBeenNthCalledWith(2, { tituloWords: ['alquiler'], textoPhrases: [] }, 3);
   expect(vi.mocked(connector.getMetadata).mock.calls.flat()).toEqual([lau.id, 'A', 'B', 'C', 'D']);
 });
 
@@ -295,6 +337,23 @@ test('sin resultados no llama al redactor', async () => {
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
+test('sin términos de búsqueda el BOE disponible no recibe una consulta vacía', async () => {
+  const { deps, emit, complete, connector } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({
+    ...plan, searches: [{ source: 'boe', tituloWords: [], textoPhrases: [] }],
+  }));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
+  expect(connector.search).not.toHaveBeenCalled();
+});
+
+test('un tope de evidencia de cero conserva los resultados de búsqueda sin descargar texto', async () => {
+  const { deps, emit, connector } = setup();
+  expect(await runQuestion(q, { ...deps, maxEvidence: 0 }, emit)).toMatchObject({
+    kind: 'abstention', reason: 'sin_evidencia', candidates: lauResults,
+  });
+  expect(connector.getFullText).not.toHaveBeenCalled();
+});
+
 test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la ficha de búsqueda no lo indique', async () => {
   const { deps, emit, complete, connector } = setup();
   connector.search = vi.fn(async () => [{ ...ley30, fechaDerogacion: null }]);
@@ -303,6 +362,125 @@ test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la fich
   expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
   expect(complete).toHaveBeenCalledTimes(1);
   expect(emit).toHaveBeenCalledWith({ type: 'fetching', normaId: ley30.id, blockId: 'a1' });
+});
+
+const consultaLey30 = { ...q, question: '¿Qué dice el art. 1 de la Ley 30/1992?' };
+const borradorLey30 = '«La presente Ley establece y regula las bases del régimen jurídico» [E1]';
+
+test('P1-6 conserva la derogación expresa del BOE aunque falte su fecha', async () => {
+  const raw = JSON.parse(fixture('ley30-metadatos.json'));
+  raw.data[0].fecha_derogacion = null;
+  const ficha = parseMetadata(raw);
+  expect(ficha).toHaveProperty('derogada', true);
+  expect(resolveVigencia(ficha, ley30Block, today)).toMatchObject({ kind: 'norma_derogada_sin_fecha' });
+});
+
+test('P1-6 explica la abstención para una norma derogada sin fecha', async () => {
+  const raw = JSON.parse(fixture('ley30-metadatos.json'));
+  raw.data[0].fecha_derogacion = null;
+  const ficha = parseMetadata(raw);
+  const { deps, emit, complete, connector } = setup();
+  connector.search = vi.fn(async () => [ley30]);
+  connector.getMetadata = vi.fn(async () => ficha);
+  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(borradorLey30);
+  expect(await runQuestion(consultaLey30, deps, emit)).toMatchObject({
+    kind: 'abstention', reason: 'sin_evidencia', message: expect.stringMatching(/derogada.*sin fecha/i),
+  });
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('P1-7 revalida una ficha aún dentro del TTL al recuperar el texto', async () => {
+  const inner = boe();
+  inner.search = vi.fn(async () => [ley30]);
+  const antes = { ...ley30, fechaDerogacion: null, vigenciaAgotada: false, fechaActualizacion: '20210401T120000Z' };
+  inner.getMetadata = vi.fn().mockResolvedValueOnce(antes).mockResolvedValue(ley30);
+  const cache = withCache(inner, createMemoryCacheRepo(() => new Date('2021-04-02T03:00:00Z')), {
+    normaCheckTtlMs: 86400000, searchTtlMs: 86400000,
+  });
+  expect(await cache.getMetadata(ley30.id)).toEqual(antes);
+  const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM
+    ? JSON.stringify(plan) : borradorLey30, cache);
+  expect(await runQuestion(consultaLey30, deps, emit)).toMatchObject({
+    kind: 'abstention', reason: 'sin_evidencia',
+  });
+  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('P2-8 relaja una búsqueda estricta cuando sus candidatos carecen del artículo pedido', async () => {
+  const { deps, emit, connector } = setup();
+  connector.search = vi.fn(async ({ textoPhrases }) => textoPhrases.length ? [ley30] : [lau]);
+  expect(await runQuestion({ ...q, question: '¿Qué dice el artículo 9?' }, deps, emit)).toMatchObject({
+    kind: 'answer', evidence: [{ norma: { id: lau.id }, block: { blockId: 'a9' } }],
+  });
+  expect(connector.search).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(connector.getMetadata).mock.calls.flat()).toEqual([ley30.id, lau.id]);
+});
+
+test.each(['getMetadata', 'getFullText'] as const)('P2-8 omite una norma con 503 en %s y aprovecha la siguiente', async method => {
+  const { deps, emit, connector } = setup();
+  connector.search = vi.fn(async () => [ley30, lau]);
+  vi.mocked(connector[method]).mockRejectedValueOnce(new SourceUnavailableError('boe', 503));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'answer', evidence: [{ norma: { id: lau.id } }],
+  });
+  expect(vi.mocked(connector[method]).mock.calls.flat()).toEqual([ley30.id, lau.id]);
+});
+
+test('P2-8 si falla una ficha y no hay evidencia comunica fuente no disponible', async () => {
+  const { deps, emit, connector } = setup();
+  connector.search = vi.fn(async () => [ley30]);
+  connector.getMetadata = vi.fn().mockRejectedValue(new SourceUnavailableError('boe', 503));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'fuente_no_disponible' });
+});
+
+test('P2-8 sigue buscando si el artículo estricto tiene una redacción vacía', async () => {
+  const { deps, emit, connector } = setup();
+  const a9 = lauBlocks.find(block => block.blockId === 'a9')!;
+  connector.search = vi.fn(async ({ textoPhrases }) => textoPhrases.length ? [ley30] : [lau]);
+  const fullText = connector.getFullText;
+  connector.getFullText = vi.fn(async id => id === ley30.id
+    ? [{ ...a9, normaId: id, versions: a9.versions.map(version => ({ ...version, text: ' ' })) }]
+    : fullText(id));
+  connector.getMetadata = vi.fn(async id => id === ley30.id ? { ...ley30, fechaDerogacion: null, derogada: false } : lau);
+  expect(await runQuestion({ ...q, question: '¿Qué dice el artículo 9?' }, deps, emit)).toMatchObject({
+    kind: 'answer', evidence: [{ norma: { id: lau.id } }],
+  });
+  expect(connector.search).toHaveBeenCalledTimes(2);
+});
+
+test('P2-11 solo registra nombre, mensaje y pila de una excepción inesperada', async () => {
+  const { deps, emit, connector } = setup();
+  const error = Object.assign(new TypeError('fallo del doble'), { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' });
+  connector.search = vi.fn().mockRejectedValue(error);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(await runQuestion(q, deps, emit)).toMatchObject({
+      kind: 'abstention', message: 'No he podido completar la consulta.',
+    });
+    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
+      name: error.name, message: error.message, stack: error.stack,
+    });
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test.each([
+  ['fallo textual', 'fallo textual'],
+  [{ detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' }, 'Excepción sin mensaje de texto'],
+])('P2-11 admite valores lanzados sin un Error estándar', async (error, message) => {
+  const { deps, emit, complete } = setup();
+  complete.mockRejectedValueOnce(error);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention' });
+    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
+      name: 'Error', message, stack: undefined,
+    });
+  } finally {
+    log.mockRestore();
+  }
 });
 
 test.each([
@@ -438,7 +616,9 @@ test('un error inesperado se registra en el log del servidor', async () => {
   const { deps, emit } = setup(undefined, connector);
   const result = await createRunQuestion(deps)(q, emit);
   expect(result.kind).toBe('abstention');
-  expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), expect.any(Error));
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), {
+    name: 'Error', message: 'XML roto', stack: expect.stringContaining('XML roto'),
+  });
   log.mockRestore();
 });
 

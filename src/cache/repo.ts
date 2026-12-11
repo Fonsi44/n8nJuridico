@@ -1,5 +1,5 @@
 // NUEVO-PORQUE: persiste la caché de fuentes y valida sus datos en la frontera de lectura.
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { parseIsoDate, type Block, type NormaMeta, type SourceId } from '../domain/types';
 
@@ -7,7 +7,7 @@ export interface CacheRepo {
   getBlock(source: SourceId, normaId: string, blockId: string): Promise<{ block: Block; fetchedAt: Date } | null>;
   putBlock(block: Block): Promise<void>;
   getNorma(source: SourceId, id: string): Promise<{ meta: NormaMeta; fetchedAt: Date } | null>;
-  putNorma(meta: NormaMeta): Promise<void>;
+  putNorma(meta: NormaMeta, block?: Block): Promise<void>;
   getSearch(source: SourceId, queryHash: string): Promise<NormaMeta[] | null>;
   putSearch(source: SourceId, queryHash: string, results: NormaMeta[], ttlMs: number): Promise<void>;
 }
@@ -23,6 +23,7 @@ const normaMeta = z.object({
   fechaVigencia: isoDate.nullable(),
   vigenciaAgotada: z.boolean(),
   fechaDerogacion: isoDate.nullable(),
+  derogada: z.boolean().optional(),
   anulada: z.boolean(),
   fechaActualizacion: z.string(),
   url: z.string(),
@@ -58,6 +59,60 @@ export function sourceUpdateDate(stamp: string): Date | null {
   return Number.isFinite(date.getTime()) && date.toISOString() === iso ? date : null;
 }
 
+// source_updated_at conserva también las marcas compactas de las fichas anteriores.
+const storedUpdate = String.raw`regexp_replace(source_docs.source_updated_at,
+  '^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$', '\1-\2-\3T\4:\5:\6.000Z')`;
+const canonicalUpdate = String.raw`^([+-]\d{6}|\d{4})-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}Z$`;
+
+async function putPgBlock(db: Pool | PoolClient, block: Block): Promise<void> {
+  await db.query(
+    `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (source, doc_id, block_id) DO UPDATE
+     SET titulo = EXCLUDED.titulo, versions = EXCLUDED.versions, fetched_at = EXCLUDED.fetched_at`,
+    [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)],
+  );
+}
+
+async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Toma el bloqueo antes de que el UPSERT obtenga su vista de los bloques de la norma.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [meta.source, meta.id]);
+    const { rows } = await client.query(
+      `WITH accepted AS (
+         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (source, doc_id) DO UPDATE
+         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at
+         WHERE source_docs.source_updated_at = EXCLUDED.source_updated_at
+           OR $5::timestamptz >= (
+             SELECT CASE WHEN stamp ~ '${canonicalUpdate}' AND pg_input_is_valid(stamp, 'timestamptz')
+                         THEN stamp::timestamptz ELSE '-infinity'::timestamptz END
+             FROM (VALUES (${storedUpdate})) AS previous(stamp)
+           )
+         RETURNING 1
+       ), obsolete AS (
+         DELETE FROM source_blocks
+         WHERE source = $1 AND doc_id = $2 AND EXISTS (SELECT FROM accepted) AND COALESCE(
+           (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
+           $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
+         )
+       )
+       SELECT 1 FROM accepted`,
+      [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
+    );
+    if (block && rows.length > 0) await putPgBlock(client, block);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export function createPgCacheRepo(pool: Pool): CacheRepo {
   return {
     async getBlock(source, normaId, blockId) {
@@ -70,15 +125,7 @@ export function createPgCacheRepo(pool: Pool): CacheRepo {
         fetchedAt: fetchedAt.parse(row.fetched_at),
       } : null;
     },
-    async putBlock(block) {
-      await pool.query(
-        `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (source, doc_id, block_id) DO UPDATE
-         SET titulo = EXCLUDED.titulo, versions = EXCLUDED.versions, fetched_at = EXCLUDED.fetched_at`,
-        [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)],
-      );
-    },
+    putBlock: block => putPgBlock(pool, block),
     async getNorma(source, id) {
       const { rows: [row] } = await pool.query<{ metadata: unknown; fetched_at: unknown }>(
         'SELECT metadata, fetched_at FROM source_docs WHERE source = $1 AND doc_id = $2',
@@ -86,23 +133,7 @@ export function createPgCacheRepo(pool: Pool): CacheRepo {
       );
       return row ? { meta: normaMeta.parse(row.metadata), fetchedAt: fetchedAt.parse(row.fetched_at) } : null;
     },
-    async putNorma(meta) {
-      // Una ficha nueva invalida todos los bloques guardados bajo la revisión anterior.
-      await pool.query(
-        `WITH obsolete_blocks AS (
-           DELETE FROM source_blocks
-           WHERE source = $1 AND doc_id = $2 AND COALESCE(
-             (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
-             $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
-           )
-         )
-         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (source, doc_id) DO UPDATE
-         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at`,
-        [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
-      );
-    },
+    putNorma: (meta, block) => putPgNorma(pool, meta, block),
     async getSearch(source, queryHash) {
       const { rows: [row] } = await pool.query<{ results: unknown }>(
         'SELECT results FROM search_cache WHERE source = $1 AND query_hash = $2 AND expires_at > statement_timestamp()',
@@ -126,10 +157,21 @@ function key(...parts: string[]): string {
   return JSON.stringify(parts);
 }
 
+function canReplaceUpdate(stamp: string, previous: string, updatedAt: Date | null): boolean {
+  if (stamp === previous) return true;
+  const oldUpdate = sourceUpdateDate(previous);
+  return updatedAt !== null && (oldUpdate === null || updatedAt >= oldUpdate);
+}
+
 export function createMemoryCacheRepo(now: () => Date = () => new Date()): CacheRepo {
   const blocks = new Map<string, { block: Block; fetchedAt: Date }>();
   const normas = new Map<string, { meta: NormaMeta; fetchedAt: Date }>();
   const searches = new Map<string, { results: NormaMeta[]; expiresAt: number }>();
+  const saveBlock = (block: Block) => {
+    blocks.set(key(block.source, block.normaId, block.blockId), {
+      block: structuredClone(block), fetchedAt: new Date(now()),
+    });
+  };
 
   const repo: CacheRepo = {
     async getBlock(source, normaId, blockId) {
@@ -137,26 +179,26 @@ export function createMemoryCacheRepo(now: () => Date = () => new Date()): Cache
       return entry ? { block: blockData.parse(entry.block), fetchedAt: new Date(entry.fetchedAt) } : null;
     },
     async putBlock(block) {
-      blocks.set(key(block.source, block.normaId, block.blockId), {
-        block: structuredClone(block), fetchedAt: new Date(now()),
-      });
+      saveBlock(block);
     },
     async getNorma(source, id) {
       const entry = normas.get(key(source, id));
       return entry ? { meta: normaMeta.parse(entry.meta), fetchedAt: new Date(entry.fetchedAt) } : null;
     },
-    async putNorma(meta) {
+    async putNorma(meta, block) {
       const docKey = key(meta.source, meta.id);
       const old = normas.get(docKey);
       const updatedAt = sourceUpdateDate(meta.fechaActualizacion);
-      for (const [blockKey, { block, fetchedAt }] of blocks) {
-        if (block.source !== meta.source || block.normaId !== meta.id) continue;
+      if (old && !canReplaceUpdate(meta.fechaActualizacion, old.meta.fechaActualizacion, updatedAt)) return;
+      for (const [blockKey, { block: stored, fetchedAt }] of blocks) {
+        if (stored.source !== meta.source || stored.normaId !== meta.id) continue;
         const obsolete = old
           ? old.meta.fechaActualizacion !== meta.fechaActualizacion
           : updatedAt === null || fetchedAt < updatedAt;
         if (obsolete) blocks.delete(blockKey);
       }
       normas.set(docKey, { meta: structuredClone(meta), fetchedAt: new Date(now()) });
+      if (block) saveBlock(block);
     },
     async getSearch(source, queryHash) {
       const entry = searches.get(key(source, queryHash));

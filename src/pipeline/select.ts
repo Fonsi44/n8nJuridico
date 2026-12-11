@@ -4,16 +4,37 @@ import { versionEnFecha } from '../core/vigencia';
 import type { Block, IsoDate } from '../domain/types';
 import type { SearchPlan } from './plan';
 
-const ARTICLE = /(?<![\p{L}\p{N}])(?:art[ií]culos?\s+|arts?\.\s*|arts?\s+)([0-9]+(?:\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies))?)(?![\p{L}\p{N}])/giu;
+const SUFFIX = String.raw`(?:\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies))?`;
+const NUMBER_END = String.raw`(?![\p{L}\p{N}])`;
+const NUMBER = String.raw`[0-9]+${SUFFIX}${NUMBER_END}`;
+const NUMBER_LIST = String.raw`${NUMBER}(?:(?:\s*,\s*|\s+(?:y|e|o|u)\s+)${NUMBER})*`;
+const SINGULAR = String.raw`(?:art[ií]culo\s+|art(?:\.\s*|\s+))`;
+const PLURAL = String.raw`(?:art[ií]culos\s+|arts(?:\.\s*|\s+))`;
+const ARTICLE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${PLURAL}${NUMBER_LIST}|${SINGULAR}${NUMBER})`, 'giu');
+const ARTICLE_NUMBER = new RegExp(NUMBER, 'giu');
+const ARTICLE_TITLE = new RegExp(String.raw`^(?:${SINGULAR}|${PLURAL})((?:[0-9]+|\p{L}+)${SUFFIX})${NUMBER_END}`, 'iu');
+
+const CARDINALS = [
+  'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
+  'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve',
+  'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis',
+  'veintisiete', 'veintiocho', 'veintinueve',
+];
+const ORDINALS = ['primero', 'segundo', 'tercero', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo', 'noveno', 'décimo'];
+const WRITTEN_NUMBERS = new Map(
+  [CARDINALS, ORDINALS].flatMap(words => words.map((word, index) => [word, String(index + 1)] as const)),
+);
 
 function articleNumbers(question: string): Set<string | null> {
-  return new Set(Array.from(question.normalize('NFC').matchAll(ARTICLE),
-    ([, number = '']) => normalizeArticleNumber(number)));
+  return new Set([...question.normalize('NFC').matchAll(ARTICLE)].flatMap(([mention]) =>
+    Array.from(mention.matchAll(ARTICLE_NUMBER), ([number]) => normalizeArticleNumber(number))));
 }
 
 function matchesArticle(block: Block, numbers: ReadonlySet<string | null>): boolean {
-  const [article] = block.titulo.trim().normalize('NFC').matchAll(ARTICLE);
-  return article?.index === 0 && numbers.has(normalizeArticleNumber(article[1] ?? ''));
+  const title = ARTICLE_TITLE.exec(block.titulo.trim().normalize('NFC'))?.[1];
+  if (title === undefined) return false;
+  const number = title.replace(/^\p{L}+/u, word => WRITTEN_NUMBERS.get(word.toLowerCase()) ?? word);
+  return numbers.has(normalizeArticleNumber(number));
 }
 
 // La misma regla que resolveVigencia (un solo sitio): se puntúa la redacción que llegará al auditor.

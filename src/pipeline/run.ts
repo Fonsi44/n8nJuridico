@@ -1,11 +1,12 @@
 // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
+import { getNormaConTexto } from '../cache/cached-connector';
 import { auditDraft, type AuditResult } from '../core/audit';
 import { resolveVigencia } from '../core/vigencia';
 import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmProvider } from '../llm/provider';
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
 import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
-import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, type SearchPlan } from './plan';
+import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
 import { selectBlocks } from './select';
 import { verificarEvidencia } from './verificador';
@@ -41,17 +42,26 @@ const MAX_NORMS = 5;
 
 interface SearchState {
   tried: Intento[];
-  candidates: Map<string, { norma: NormaMeta; connector: SourceConnector }>;
+  candidates: Map<string, NormaMeta>;
+  evidence: Evidence[];
+  readFailed: boolean;
+  undatedRepeal: boolean;
+}
+
+function reachedLimit(state: SearchState, maxEvidence: number): boolean {
+  return state.candidates.size >= MAX_NORMS || (state.evidence.length > 0 && state.evidence.length >= maxEvidence);
 }
 
 async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate): Promise<SearchPlan> {
-  const messages: ChatMsg[] = q.history.slice(-6).map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+  const history = q.history.slice(-6);
+  const messages: ChatMsg[] = history.map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
   messages.push({ role: 'user', content: `Hoy es ${today}.\n${q.question}` });
   const request = { system: PLANNER_SYSTEM, messages, maxTokens: 2000, effort: 'low', jsonSchema: PLAN_JSON_SCHEMA } as const;
 
-  const first = parsePlan(await llm.complete(request), today);
-  if (first !== null) return first;
-  return parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
+  const plan = parsePlan(await llm.complete(request), today)
+    ?? parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
+  const previous = history.filter(turn => turn.role === 'user').map(turn => turn.content).reverse();
+  return { ...plan, refDate: validarFechaDelPlan(plan.refDate, today, [q.question, ...previous]) };
 }
 
 type Consulta = { tituloWords: string[]; textoPhrases: string[] };
@@ -65,64 +75,98 @@ export function relajaciones(tituloWords: string[], textoPhrases: string[]): Con
   return pasos.filter(({ tituloWords: t, textoPhrases: f }) => t.length + f.length > 0);
 }
 
-async function buscarRelajando(connector: SourceConnector, consulta: Consulta) {
-  for (const paso of relajaciones(consulta.tituloWords, consulta.textoPhrases)) {
-    const results = await connector.search(paso, NORMS_PER_SEARCH);
-    if (results.length > 0) return results;
+async function buscar(connector: SourceConnector, query: Consulta) {
+  try {
+    return await connector.search(query, NORMS_PER_SEARCH);
+  } catch (error) {
+    if (!(error instanceof SourceUnavailableError)) throw error;
+    return null;
   }
-  return [];
 }
 
-async function findCandidates(
-  plan: SearchPlan, connectors: SourceConnector[], state: SearchState, emit: (e: ProgressEvent) => void,
+async function findEvidence(
+  plan: SearchPlan, question: string, deps: RunDeps, state: SearchState, emit: (e: ProgressEvent) => void,
 ): Promise<boolean> {
   let available = false;
-  for (const { source, tituloWords, textoPhrases } of plan.searches) {
-    if (state.candidates.size >= MAX_NORMS) break;
-
-    const terms = [...tituloWords, ...textoPhrases].join(' ');
-    state.tried.push({ source, terms });
-    emit({ type: 'searching', source, terms });
-
-    const connector = connectors.find(connector => connector.source === source);
-    if (!connector) continue;
-    try {
-      const results = await buscarRelajando(connector, { tituloWords, textoPhrases });
-      available = true;
-      for (const norma of results.slice(0, NORMS_PER_SEARCH)) {
-        if (state.candidates.size >= MAX_NORMS) break;
-        if (!state.candidates.has(norma.id)) state.candidates.set(norma.id, { norma, connector });
-      }
-    } catch (error) {
-      if (!(error instanceof SourceUnavailableError)) throw error;
-    }
+  for (const search of plan.searches) {
+    if (reachedLimit(state, deps.maxEvidence)) break;
+    const connector = deps.connectors.find(connector => connector.source === search.source);
+    available = await searchForEvidence(search, connector, plan, question, deps.maxEvidence, state, emit) || available;
   }
   return available;
 }
 
-async function collectEvidence(
-  plan: SearchPlan, question: string, state: SearchState, maxEvidence: number, emit: (e: ProgressEvent) => void,
-): Promise<Evidence[]> {
-  const { refDate } = plan;
-  const evidence: Evidence[] = [];
-  for (const { norma: candidate, connector } of state.candidates.values()) {
-    const norma = await connector.getMetadata(candidate.id);
-    const blocks = await connector.getFullText(candidate.id);
-    const selected = selectBlocks(blocks, plan, question, refDate, maxEvidence - evidence.length);
-    for (const block of selected) {
-      emit({ type: 'fetching', normaId: norma.id, blockId: block.blockId });
-      const vigencia = resolveVigencia(norma, block, refDate);
-      if (vigencia.kind !== 'vigente') continue;
-      evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
-    }
+async function searchForEvidence(
+  query: SearchPlan['searches'][number], connector: SourceConnector | undefined, plan: SearchPlan, question: string,
+  maxEvidence: number, state: SearchState, emit: (e: ProgressEvent) => void,
+): Promise<boolean> {
+  const { source, tituloWords, textoPhrases } = query;
+  const steps = relajaciones(tituloWords, textoPhrases);
+  if (steps.length === 0) steps.push({ tituloWords, textoPhrases });
+  for (const step of steps) {
+    const terms = [...step.tituloWords, ...step.textoPhrases].join(' ');
+    state.tried.push({ source, terms });
+    emit({ type: 'searching', source, terms });
+    if (!connector) return false;
+    if (terms === '') return true;
+    const results = await buscar(connector, step);
+    if (!results) return false;
+    const usable = await collectCandidates(results.slice(0, NORMS_PER_SEARCH), connector, plan, question, maxEvidence, state, emit);
+    if (usable || reachedLimit(state, maxEvidence)) break;
   }
-  return evidence;
+  return true;
+}
+
+async function collectCandidates(
+  candidates: NormaMeta[], connector: SourceConnector, plan: SearchPlan, question: string, maxEvidence: number,
+  state: SearchState, emit: (e: ProgressEvent) => void,
+): Promise<boolean> {
+  for (const candidate of candidates) {
+    if (reachedLimit(state, maxEvidence)) break;
+    if (state.candidates.has(candidate.id)) continue;
+    state.candidates.set(candidate.id, candidate);
+    await collectEvidence(connector, candidate.id, plan, question, state, maxEvidence, emit);
+  }
+  return candidates.some(candidate => state.evidence.some(({ norma }) => norma.id === candidate.id));
+}
+
+async function readCandidate(connector: SourceConnector, id: string, state: SearchState) {
+  try {
+    return await getNormaConTexto(connector, id);
+  } catch (error) {
+    if (!(error instanceof SourceUnavailableError)) throw error;
+    state.readFailed = true;
+    return null;
+  }
+}
+
+async function collectEvidence(
+  connector: SourceConnector, id: string, plan: SearchPlan, question: string, state: SearchState,
+  maxEvidence: number, emit: (e: ProgressEvent) => void,
+): Promise<void> {
+  if (maxEvidence <= 0) return;
+  const { evidence } = state;
+  const pair = await readCandidate(connector, id, state);
+  if (!pair) return;
+  const { norma, blocks } = pair;
+  const { refDate } = plan;
+  for (const block of selectBlocks(blocks, plan, question, refDate, blocks.length)) {
+    emit({ type: 'fetching', normaId: norma.id, blockId: block.blockId });
+    const vigencia = resolveVigencia(norma, block, refDate);
+    if (vigencia.kind === 'norma_derogada_sin_fecha') {
+      state.undatedRepeal = true;
+      break;
+    }
+    if (vigencia.kind !== 'vigente' || !vigencia.version.text.trim()) continue;
+    evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
+    if (evidence.length >= maxEvidence) break;
+  }
 }
 
 function abstain(state: SearchState, reason: MotivoAbstencion, message = MESSAGES[reason]): FinalAnswer {
   return {
     kind: 'abstention', reason, message, tried: state.tried,
-    candidates: Array.from(state.candidates.values(), ({ norma }) => norma),
+    candidates: [...state.candidates.values()],
     notices: [...NOTICES],
   };
 }
@@ -141,23 +185,33 @@ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
   if (error instanceof BudgetExceededError) return abstain(state, 'presupuesto');
   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible');
   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
-  // Inesperado: al usuario, un mensaje genérico; al log del servidor, el error completo para poder diagnosticarlo.
-  console.error('[runQuestion] error inesperado', error);
+  console.error('[runQuestion] error inesperado', logDetail(error));
   return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');
+}
+
+function logDetail(error: unknown) {
+  const { name, message, stack } = error instanceof Error ? error : { message: error, name: undefined, stack: undefined };
+  return {
+    name: typeof name === 'string' ? name : 'Error',
+    message: typeof message === 'string' ? message : 'Excepción sin mensaje de texto',
+    stack: typeof stack === 'string' ? stack : undefined,
+  };
 }
 
 export async function runQuestion(
   q: { question: string; history: Turno[] }, deps: RunDeps, emit: (e: ProgressEvent) => void,
 ): Promise<FinalAnswer> {
-  const state: SearchState = { tried: [], candidates: new Map() };
+  const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
   try {
     emit({ type: 'planning' });
     const plan = await makePlan(q, deps.llm, deps.today());
-    const available = await findCandidates(plan, deps.connectors, state, emit);
-    if (!available) return abstain(state, 'fuente_no_disponible');
-
-    let evidence = await collectEvidence(plan, q.question, state, deps.maxEvidence, emit);
-    if (evidence.length === 0) return abstain(state, 'sin_evidencia');
+    const available = await findEvidence(plan, q.question, deps, state, emit);
+    let { evidence } = state;
+    if (evidence.length === 0) {
+      if (!available || state.readFailed) return abstain(state, 'fuente_no_disponible');
+      if (state.undatedRepeal) return abstain(state, 'sin_evidencia', 'El BOE señala una norma derogada sin fecha de derogación.');
+      return abstain(state, 'sin_evidencia');
+    }
 
     if (deps.verificador) {
       const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);

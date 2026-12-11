@@ -22,13 +22,19 @@ function esPosterior(a: BlockVersion, b: BlockVersion): boolean {
   return a.text > b.text;
 }
 
-export function resolveVigencia(norma: NormaMeta, block: Block, refDate: IsoDate): Vigencia {
+type VigenciaResuelta = Vigencia | { kind: 'norma_derogada_sin_fecha' };
+
+export function resolveVigencia(norma: NormaMeta & { derogada?: boolean }, block: Block, refDate: IsoDate): VigenciaResuelta {
   if (norma.anulada) {
     return { kind: 'norma_anulada' };
   }
 
   if (norma.fechaDerogacion !== null && refDate >= norma.fechaDerogacion) {
     return { kind: 'norma_derogada', desde: norma.fechaDerogacion };
+  }
+
+  if (norma.derogada && norma.fechaDerogacion === null) {
+    return { kind: 'norma_derogada_sin_fecha' };
   }
 
   const version = versionEnFecha(block.versions, refDate);

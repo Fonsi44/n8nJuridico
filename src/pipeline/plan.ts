@@ -48,6 +48,32 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
   }
 }
 
+const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4}))(?![\p{L}\p{N}/-])/gu;
+const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
+
+function fechasExplicitas(texto: string): string[] {
+  return Array.from(texto.normalize('NFC').toLowerCase().matchAll(temporal),
+    ([, iso, diaNumerico = '', mesNumerico = '', anioNumerico, diaLiteral = '', mesLiteral = '', anioLiteral, anio = '']) => {
+      if (iso) return iso;
+      if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico)}-${dosDigitos(diaNumerico)}`;
+      if (anioLiteral) {
+        const mes = meses.indexOf(mesLiteral === 'setiembre' ? 'septiembre' : mesLiteral) + 1;
+        return `${anioLiteral}-${dosDigitos(mes)}-${dosDigitos(diaLiteral)}`;
+      }
+      return anio;
+    });
+}
+
+export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: string[]): IsoDate {
+  if (propuesta >= hoy) return hoy;
+  for (const mensaje of mensajesUsuario) {
+    const fechas = fechasExplicitas(mensaje);
+    if (fechas.length > 0) return fechas.includes(propuesta) || fechas.includes(propuesta.slice(0, 4)) ? propuesta : hoy;
+  }
+  return hoy;
+}
+
 const stopwords = new Set([
   'acerca', 'alguna', 'alguno', 'algunas', 'algunos', 'ambos', 'antes', 'aunque', 'contra', 'cuales', 'cuáles',
   'cuando', 'cuándo', 'cuanta', 'cuánta', 'cuantas', 'cuántas', 'cuanto', 'cuánto', 'cuantos', 'cuántos',
