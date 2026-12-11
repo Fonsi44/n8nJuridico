@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T15-VERIFICADOR-CITA",
+  "rama": "codex/vercita",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-vercita",
+  "base_oid": "6ef8d35f2d1804616bec67e31f29a89c7b1147fa",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 253,
+  "lineas_diff": 91,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "265d950b5fc138e8b67109a74ceed40953a6e0bb898eea75040452da1ab98b18",
+  "fin_utc": "2026-12-11T13:00:02.814Z"
+}
