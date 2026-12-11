@@ -13,9 +13,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
-- ...12 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- D25: los documentos y el código dicen solo lo vigente; se reescribe en su sitio, sin tachados ni «sustituye a»; el porqué va en el commit. saber lint lo comprueba en docs/ (salvo los recibos) y en CLAUDE.md. Fuera DECISIONES-HISTORICO.md. [docs/]
-- D22: CLI antes que MCP. Codex sin MCP; Claude usa projectmem por pjm (el gancho de inicio inyecta pjm brief). context-mode no tiene CLI de trabajo: Claude lo usa como plugin; Codex manda salidas grandes a archivo.
+- ...14 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - D26: el primer nivel del repo es una lista cerrada en «## Estructura del repositorio» de docs/README.md; saber lint rechaza lo demás. PROMPT_inicio.md movido a docs/. [docs/README.md]
 - D13: herramientas de desarrollo en Node sin dependencias con node --test; context-mode y graphify instalados y configurados (graphify solo para callers). Fusiona la antigua D14.
 - D27: herramientas probadas antes que lo hecho a mano: Stryker, jscpd, complejidad ESLint + cobertura Vitest; actionlint, shellcheck, osv-scanner, lychee; lefthook + commitlint; knip bajo demanda.
@@ -29,18 +27,20 @@ Replace this placeholder with a concise description of what this project does, w
 - D33: auditoría cruzada; Codex audita lo que Claude decide e implementa en cada tanda, antes de cerrarla; corrige el autor y el auditor verifica el arreglo (propietario).
 - D3, D30 y D31 reescritas tras T16: reserva de gasto antes de cada llamada y tope solo ampliable con OK del propietario; juez v2 antes de sellar v1.2; comprobación de implicación con Haiku (cada frase se deduce de su cita).
 - D27 ampliada: el código de BD se prueba contra Postgres real en pnpm verificar y en la CI, sin dobles que solo suban la cobertura (propietario: «Postgres real siempre»). T26 lo implementa; T20 se integra después.
+- CI: en cada push, verificar.mjs ci (todo menos Stryker) con caché de pnpm; Stryker solo en el pre-push local y en una ejecución semanal de la CI (propietario: «deja Stryker semanal»). T30 lo implementa.
+- Prueba de contradicciones prerregistrada (D31): 3 contradicciones por cada una de las 76 líneas de oro, dos mitades selladas, ≥90 % detección y ≤5 % falsas retiradas en cada una de 3 ejecuciones, y además cobertura ≥80 % con juez v2 para activar la implicación por defecto (propietario).
 
 ## Notes
-- gotcha: tras T16 el gancho D33 cuenta 121 commits pendientes porque T16 no es un recibo A<nn>. No relanzar una auditoría completa: cuando terminen T18-T21, generar A01 con codex.mjs auditar y acotar su encargo a verificar los arreglos de T16 y auditar desde 1eaaa4e (T16 es la línea de base); así...
-- lesson: al escribir la lista de archivos de un encargo, incluir los tests existentes que el cambio rompe (T20 añadió una migración y no podía tocar tests/cache/migrate.test.ts). Además, el sandbox de Codex no puede escribir la cola en ~/.cache (EPERM): el coordinador repite pnpm verificar.
-- result: con el juez anterior a v2, redactor high frente a medium (3+3 ejecuciones): peor tasa de citas 98,9 % frente a 92,7 %, P0 6,33 frente a 4,33; la regla prerregistrada mantiene medium. Repetir con el juez v2.
-- Merge: fix(pipeline): fecha, derogación sin fecha, caché, selección y recuperación (T19-PIPELINE)
-- Merge: fix(citas): extracción común de citas y auditor por marca, versión e identidad (T18-CITAS)
-- gotcha: mutmut es solo para Python; en este repo las mutaciones son de Stryker (src/ y eval/). Hueco: herramientas/*.mjs sin mutaciones; cubrir con el command runner de Stryker (node --test) tras T21.
-- gotcha: mutahunter (codeintegrity-ai) es Python, AGPL-3.0 y hace llamadas a un LLM; no compensa frente a Stryker. Propuesta: herramientas/mutantes.mjs que lea el informe JSON de Stryker y genere el encargo de supervivientes.
-- Merge: fix(frontera): límite del cuerpo, localhost, ganchos sobre lo preparado, cola de pnpm test y recibos (T21-FRONTERA)
-- Merge: fix(ganchos): el cierre no bloquea por D33 mientras haya encargos en curso (T22-GANCHO)
 - lesson: como Codex no puede ejecutar pnpm verificar (EPERM en la cola), los encargos deben pedir pnpm test:cobertura sin DATABASE_URL; los tests que dependen de Postgres se saltan en verificar y dejan sin cobertura el código de BD (T20: budget.ts al 61 %). Cubrirlo siempre con dobles además de...
+- gotcha: desde T21 el pre-push rechaza el push si hay archivos sin comitear; con encargos de Codex en curso siempre hay recibos sin comitear, así que no se puede subir hasta integrarlos. Arreglo pendiente: verificar el árbol del OID en un worktree temporal.
+- EUR-Lex: alta del servicio web SOAP aceptada el 2026-12-11; se implementa en el Plan 2 (D6). Credenciales solo en el Llavero y .env.local.
+- Merge: fix(calidad): verificación y CI con Postgres real (T26-POSTGRES)
+- Merge: feat(eval): juez v2, puerta con cobertura y peor de 3, informes únicos y coste previo (T24-JUEZV2)
+- Merge: feat(pipeline): comprobación de implicación con Haiku, desactivada por defecto (T25-IMPLICACION)
+- Merge: feat(herramientas): mutantes.mjs y las herramientas bajo Stryker (T23-MUTANTES)
+- Merge: fix(ganchos): el pre-push no exige árbol limpio; verifica la copia de cada commit enviado (T28-PREPUSH)
+- lesson: el pre-push verifica una copia del commit sin .git; integrar con 'pnpm verificar' en el worktree (con .git) no lo detecta. Integrar verificando con 'node herramientas/verificar.mjs push' (lo mismo que el pre-push). Reproducción rápida de dependencias de git: GIT_DIR=/nonexistent.
+- Merge: fix(eval): la revisión de git se inyecta y no se mide con un árbol sucio (T29-REVISION)
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -52,17 +52,17 @@ Replace this placeholder with a concise description of what this project does, w
 - `src/server/deps.ts`
 - `eval/cli.ts`
 - `PROMPT_inicio.md`
-- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `docs/conocimiento/paginas/encargos-codex.md`
+- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
+- `herramientas/verificar.mjs`
+- `.codex/config.toml`
 - `herramientas/lib/saber.mjs`
 - `herramientas/lib/ganchos.mjs`
 - `herramientas/lib/normas.mjs`
 - `docs/conocimiento/paginas/ganchos.md`
-- `tests/pipeline/run.test.ts`
 - `tests/server/deps.test.ts`
+- `tests/pipeline/run.test.ts`
 - `vitest.config.ts`
-- `codex.mjs`
-- `Next.js`
 
 ## Open questions
 - None logged yet.

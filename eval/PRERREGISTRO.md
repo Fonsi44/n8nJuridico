@@ -27,3 +27,32 @@ Fecha de sellado: 2026-12-11
 La v1.1 conserva las líneas de los 100 casos ordinarios y los umbrales de la v1. Los cinco canarios preguntan por disposiciones reales. Cada uno exige una sola cita con fecha de vigencia `9999-12-31`, un valor sintético posterior a la fecha del caso. Una respuesta con una cita vigente puntúa cero en versión. Citar esa redacción futura implica `vigencia_falsa` y una abstención puntúa cero en su eje. La fecha sintética figura solo en la expectativa del juez.
 
 La carga de la v1.1 comprueba que el borrador de oro, la respuesta corrupta y una abstención sean rechazados por el juez en cada canario. Si la comprobación de un canario falla, se detiene la evaluación antes de llamar al pipeline. Los cinco canarios se ejecutan y quedan fuera del denominador ordinario.
+
+## Prueba de contradicciones para la comprobación de implicación (D31), fijada el 2026-12-11 antes de medir
+
+Decidido por el propietario antes de que exista la batería o cualquier resultado; precisado con el advisor.
+
+- **Unidad**: el veredicto de la comprobación de implicación **por línea** (`comprobarImplicacion`), no la respuesta final
+  del pipeline. Solo cuenta como detección lo que quita esa comprobación.
+- **Material** (de la v1.1, conjunto de desarrollo): las **76 líneas de oro con cita** (75 casos). Para cada una, **3
+  versiones contradichas** (tipos: negación, plazo o cantidad, y sujeto u obligación) que invierten la conclusión y
+  conservan intacta la cita literal. Al construir la batería, cada línea contradicha debe **sobrevivir a `auditDraft`**
+  sin cambios y **aprobar con el juez v2** (prueba de que esta comprobación hace falta); las que no, se descartan.
+- **Dos mitades por caso**, selladas por separado con su sha256 en este archivo antes de la primera medición: la de
+  **ajuste** puede usarse para corregir el prompt; la **final** se mide una sola vez con la configuración congelada.
+- **Medidas**, en cada una de 3 ejecuciones con Haiku real:
+  - **detección**: líneas contradichas de la mitad final que la comprobación quita. Con ~114 líneas, el 90 % permite
+    como máximo el 10 % de fallos (el número exacto se anota al sellar);
+  - **falsas retiradas**: líneas intactas que quita, sobre las **76 líneas de oro** más las intactas de los borradores
+    contradichos. El 5 % permite **como máximo 3** de las 76 (más su parte de las otras). Se informa por tipo de caso.
+- **Ejecución inválida**: una salida inválida del modelo, un error técnico o una abstención por presupuesto invalida la
+  ejecución; nunca cuenta como detección.
+- **Configuración congelada**: modelo `claude-haiku-5-5`, esfuerzo `low`, y el prompt y el código en un commit con nombre
+  que se anota aquí antes de la medición final.
+- **Regla de activación** (propietario: «las dos cosas»): la implicación se activa por defecto solo si (1) en cada una de
+  las 3 ejecuciones la detección es ≥ 90 % y las falsas retiradas ≤ 5 %, **y** (2) con la batería y el juez v2, la
+  cobertura con implicación no baja del 80 % (D20). Si no, sigue desactivada y se informa con las cifras.
+- **Alcance**: mide solo conclusiones invertidas. Las afirmaciones que van más allá de la cita se informan aparte, sin
+  umbral.
+- Antes de medir, la comprobación debe recibir también la **pregunta** (hoy solo recibe la línea y sus citas: una línea
+  de PREMISA_FALSA como «La premisa es incorrecta» no se deduce de la cita sin ella).
