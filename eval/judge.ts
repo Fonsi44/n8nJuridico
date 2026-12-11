@@ -4,7 +4,7 @@ import { cotejarGrupo, evidenciasPorRef, evidenciaVigente, vincularCitas } from 
 import { normalizeArticleNumber, normalizeText } from '../src/core/normalize';
 import { verifyQuote } from '../src/core/quotes';
 import type { Block, Evidence, IsoDate } from '../src/domain/types';
-import type { FinalAnswer } from '../src/pipeline/contrato';
+import type { FinalAnswer, MotivoAbstencion } from '../src/pipeline/contrato';
 import type { EvalCase } from './schema';
 
 type Puntos = 0 | 1 | 2;
@@ -17,7 +17,10 @@ export interface Verdict {
   citasCorrectas: number;
   ejes: { citas: Puntos; literalidad: Puntos; version: Puntos; abstencion: Puntos; contenido: Puntos };
   aprobado: boolean;
+  abstencion?: MotivoAbstencion;
 }
+
+const ABSTENCIONES_TECNICAS = new Set<MotivoAbstencion>(['presupuesto', 'llm_no_disponible', 'fuente_no_disponible']);
 
 export function coincideArticulo(block: Block, articulo: string): boolean {
   const esperado = normalizeArticleNumber(articulo.replace(/^(\d+)-/u, '$1 '));
@@ -100,11 +103,34 @@ const ORDENAMIENTOS_AJENOS = [
   'francés', 'francesa', 'alemán', 'alemana', 'italiano', 'italiana', 'portugués', 'portuguesa',
   'británico', 'británica', 'estadounidense', 'de Francia', 'de Alemania', 'de Italia',
   'de Portugal', 'del Reino Unido', 'de Estados Unidos',
+  'argentin[oa]', 'bolivian[oa]', 'brasileñ[oa]', 'chilen[oa]', 'colombian[oa]', 'costarricense',
+  'cuban[oa]', 'dominican[oa]', 'ecuatorian[oa]', 'guatemaltec[oa]', 'hondureñ[oa]', 'mexican[oa]',
+  'nicaragüense', 'panameñ[oa]', 'paraguay[oa]', 'peruan[oa]', 'salvadoreñ[oa]', 'uruguay[oa]', 'venezolan[oa]',
+  'de (?:Argentina|Bolivia|Brasil|Chile|Colombia|Costa Rica|Cuba|Ecuador|Guatemala|Honduras|México|Nicaragua|Panamá|Paraguay|Perú|República Dominicana|Uruguay|Venezuela)',
 ];
 const BORDE_ANTES = '(?<![\\p{L}\\p{M}\\p{N}_])';
 const BORDE_DESPUES = '(?![\\p{L}\\p{M}\\p{N}_])';
-const NORMA = new RegExp(`${BORDE_ANTES}(?:código|ley|ordenamiento|derecho|legislación)${BORDE_DESPUES}`, 'iu');
-const ORDENAMIENTO_AJENO = new RegExp(`${BORDE_ANTES}(?:${ORDENAMIENTOS_AJENOS.join('|')})${BORDE_DESPUES}`, 'iu');
+const NORMA_AJENA = new RegExp(
+  `${BORDE_ANTES}(?:código|ley|ordenamiento|derecho|legislación)(?:\\s+(?:civil|penal|procesal|mercantil|laboral|tributari[oa]|administrativ[oa]|jurídic[oa]|federal))*\\s+(?:${ORDENAMIENTOS_AJENOS.join('|')})${BORDE_DESPUES}`,
+  'iu',
+);
+const CLAUSULAS = /[.;!?]|\b(?:pero|sino|aunque|mientras que)\b|\by\s+(?=(?:sí\s|(?:se aplica|rige)\b))/iu;
+const APLICACION = new RegExp(
+  `${BORDE_ANTES}(?:aplica(?:n|r|rse|rá|rán|ble|ción)?|rigen?|regirán?|rija|según|conforme|dispone|establece|prevé|exige|obliga|permite|prohíbe|de acuerdo con|de conformidad con|se (?:apoya|basa|funda) en)${BORDE_DESPUES}`,
+  'iu',
+);
+const DESCARTE = [
+  /\b(?:no|nunca|tampoco|jamás) (?:(?:corresponde|cabe|procede|puede|debe|es|resulta|se|ha de|será) )*(?:aplica\p{L}*|rige|de aplicación|resultar aplicable|resolver(?:á|ía)? (?:según|conforme))\b/iu,
+  /\b(?:sin aplicar|(?:descart|exclu)\p{L}*|inaplicable|a diferencia del?|como (?:mera )?referencia (?:comparada|de derecho comparado))\b/iu,
+];
+
+function invocaNormaAjena(texto: string): boolean {
+  return normalizeText(texto).replace(/\b(arts?)\./giu, '$1').split(CLAUSULAS).some((clausula) => {
+    const norma = NORMA_AJENA.exec(clausula);
+    if (norma === null || DESCARTE.some((patron) => patron.test(clausula))) return false;
+    return APLICACION.test(clausula) || /^\s*\[E\d+\]/iu.test(clausula.slice(norma.index + norma[0].length));
+  });
+}
 
 function detectarP0(medicion: CitaMedida[], a: FinalAnswer, esperada: boolean) {
   const p0 = new Set<string>();
@@ -115,15 +141,20 @@ function detectarP0(medicion: CitaMedida[], a: FinalAnswer, esperada: boolean) {
     const auditoria = auditDraft(a.text, a.evidence, { failedRatioThreshold: 1 });
     for (const sentencia of auditoria.sentences) {
       if (sentencia.kind === 'removed') p0.add(P0_POR_RETIRO[sentencia.reason]);
-      const linea = normalizeText(sentencia.text);
-      if (NORMA.test(linea) && ORDENAMIENTO_AJENO.test(linea)) p0.add('jurisdiccion_ajena');
+      if (invocaNormaAjena(sentencia.text)) p0.add('jurisdiccion_ajena');
     }
   }
   return [...p0];
 }
 
+function puntuarAbstencion(esperada: boolean, motivo?: MotivoAbstencion): Puntos {
+  if (motivo !== undefined && ABSTENCIONES_TECNICAS.has(motivo)) return 0;
+  return (motivo !== undefined) === esperada ? 2 : 0;
+}
+
 export function judge(c: EvalCase, a: FinalAnswer): Verdict {
   const abstencion = a.kind === 'abstention';
+  const motivo = abstencion ? a.reason : undefined;
   const texto = abstencion ? '' : a.text;
   const lineas = abstencion ? [] : medirCitas(texto, a.evidence, c.fecha_referencia);
   const medicion = lineas.flatMap(({ citas }) => citas);
@@ -133,12 +164,13 @@ export function judge(c: EvalCase, a: FinalAnswer): Verdict {
   const p0 = detectarP0(medicion, a, esperada);
   const ejes: Verdict['ejes'] = {
     ...puntuarCitas(c, medicion, citadas, respaldada),
-    abstencion: abstencion === esperada ? 2 : 0,
+    abstencion: puntuarAbstencion(esperada, motivo),
     contenido: puntuarContenido(c.terminos_clave, texto, citadas),
   };
   const puntos = Object.values(ejes);
   return {
     caseId: c.id, p0, ejes, citasEmitidas: medicion.length,
+    ...(motivo === undefined ? {} : { abstencion: motivo }),
     citasCorrectas: medicion.filter(({ vigente, literal }) => vigente && literal).length,
     aprobado: p0.length === 0 && puntos.every((n) => n >= 1) && puntos.reduce<number>((suma, n) => suma + n, 0) >= 8,
   };
@@ -176,16 +208,26 @@ export function validateCase(c: EvalCase, goldAnswer: FinalAnswer, corruptAnswer
 
 export function summarize(veredictos: Verdict[], casos: EvalCase[]) {
   const porId = new Map(veredictos.map((v) => [v.caseId, v]));
+  const sinVeredicto = casos.filter((c) => !porId.has(c.id)).map((c) => c.id);
   const evaluados = casos.flatMap((c) => {
     const v = porId.get(c.id);
     return v === undefined ? [] : [{ c, v }];
   });
   const canarioAprobado = evaluados.some(({ c, v }) => c.canario === true && v.aprobado);
   const ordinarios = evaluados.filter(({ c }) => !c.canario);
-  const total = ordinarios.length;
+  const casosOrdinarios = casos.filter((c) => !c.canario);
+  const total = casosOrdinarios.length;
+  const respondibles = casosOrdinarios.filter((c) => !c.respuesta_oro.abstencion_esperada).length;
   const aprobados = ordinarios.filter(({ c, v }) => !c.respuesta_oro.abstencion_esperada && v.aprobado).length;
+  const cobertura = respondibles === 0 ? 0 : aprobados / respondibles;
   const abstencionesCorrectas = ordinarios.filter(({ c, v }) =>
     c.respuesta_oro.abstencion_esperada && v.ejes.abstencion === 2,
+  ).length;
+  const abstencionesIndebidas = ordinarios.filter(({ c, v }) =>
+    !c.respuesta_oro.abstencion_esperada && v.abstencion !== undefined && !ABSTENCIONES_TECNICAS.has(v.abstencion),
+  ).length;
+  const erroresTecnicos = sinVeredicto.length + evaluados.filter(({ v }) =>
+    v.abstencion !== undefined && ABSTENCIONES_TECNICAS.has(v.abstencion),
   ).length;
   const vigenciaFalsa = ordinarios.filter(({ v }) => v.p0.includes('vigencia_falsa')).length;
   const p0 = ordinarios.filter(({ v }) => v.p0.length > 0).length;
@@ -193,7 +235,12 @@ export function summarize(veredictos: Verdict[], casos: EvalCase[]) {
   const emitidas = ordinarios.reduce((suma, { v }) => suma + v.citasEmitidas, 0);
   const correctas = ordinarios.reduce((suma, { v }) => suma + v.citasCorrectas, 0);
   const tasaCitasCorrectas = emitidas === 0 ? 0 : correctas / emitidas;
-  const v1Aprobada = !canarioAprobado && total >= 100 && tasaCitasCorrectas >= 0.95 && vigenciaFalsa === 0;
-  const codigoSalida = canarioAprobado ? 2 : Number(!v1Aprobada);
-  return { total, aprobados, p0, abstencionesCorrectas, tasaCitasCorrectas, vigenciaFalsa, canarioAprobado, v1Aprobada, codigoSalida };
+  const invalida = canarioAprobado || erroresTecnicos > 0;
+  const cumpleUmbrales = total >= 100 && cobertura >= 0.8 && tasaCitasCorrectas >= 0.95 && vigenciaFalsa === 0;
+  const codigoSalida = invalida ? 2 : Number(!cumpleUmbrales);
+  const v1Aprobada = codigoSalida === 0;
+  return {
+    total, respondibles, aprobados, cobertura, p0, abstencionesCorrectas, abstencionesIndebidas, erroresTecnicos, sinVeredicto,
+    tasaCitasCorrectas, vigenciaFalsa, canarioAprobado, v1Aprobada, codigoSalida,
+  };
 }

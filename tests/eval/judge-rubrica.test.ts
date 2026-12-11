@@ -267,6 +267,40 @@ describe('P0 por falta de respaldo y jurisdicción', () => {
     },
   );
 
+  test.each([
+    'No corresponde aplicar el código francés a esta consulta española.',
+    'El Código Civil francés no es aplicable.',
+    'El Código Civil francés nunca se aplica a estos contratos.',
+    'La legislación francesa no resulta de aplicación.',
+    'Conforme al Código Civil francés, que no resulta aplicable aquí, la regla sería distinta.',
+    'No se resolverá según el Código Civil francés, sino de acuerdo con la LAU.',
+    'Se descarta la aplicación de la legislación francesa.',
+    'Se menciona la legislación francesa como referencia de derecho comparado.',
+    'A diferencia del derecho francés, aquí rige la LAU.',
+  ])('acepta la mención descartada o comparativa (%s)', (mencion) => {
+    expect(puntuar({}, `${mencion} ${respuestaOro.text}`)).toMatchObject({ p0: [], aprobado: true });
+  });
+
+  test('detecta la afirmación extranjera en otra cláusula de la línea', () => {
+    const texto = `No corresponde aplicar el código francés, pero rige la legislación italiana. ${respuestaOro.text}`;
+    expect(puntuar({}, texto).p0).toContain('jurisdiccion_ajena');
+  });
+
+  test('detecta que la respuesta invoca una norma extranjera como respaldo', () => {
+    expect(puntuar({}, `Según el Código Civil francés, ${respuestaOro.text}`).p0).toContain('jurisdiccion_ajena');
+  });
+
+  test.each([
+    'En España se aplica el Código Civil argentino.',
+    'Para resolver este caso se aplicará el Código Civil francés.',
+    'El Código Civil francés, en este caso, establece la regla.',
+    'Aquí rige el art. 9 del Código Civil francés.',
+    'No se aplica el derecho francés y sí rige la ley italiana.',
+    'La regla se apoya en el Código Civil francés, como confirma la cita.',
+  ])('detecta una aplicación extranjera en presencia de incisos o negaciones de otra norma (%s)', (mencion) => {
+    expect(puntuar({}, `${mencion} ${respuestaOro.text}`).p0).toContain('jurisdiccion_ajena');
+  });
+
   test('aplica todos los motivos de las líneas retiradas y no repite P0', () => {
     const texto = [respuestaOro.text, 'Afirmación sin respaldo.', 'Otra afirmación sin respaldo.',
       '«La duración» [E1]', 'Ley italiana [E9]'].join('\n');

@@ -200,7 +200,7 @@ test.each([
   });
 });
 
-test('la tasa pondera por citas emitidas y excluye canarios y casos sin veredicto', () => {
+test('pondera las citas ordinarias y registra los casos sin veredicto', () => {
   const c = casoMuestra(0);
   const oro = judge(c, respuestaOro());
   const sinRespuesta = casoMuestra(1);
@@ -213,9 +213,53 @@ test('la tasa pondera por citas emitidas y excluye canarios y casos sin veredict
   expect(summarize(
     [falla, variasCitas, abstencionErrada, oro],
     [c, otro, sinRespuesta, canario, { ...c, id: 'sin-veredicto' }],
-  )).toEqual({
-    total: 3, aprobados: 1, p0: 1, abstencionesCorrectas: 0, tasaCitasCorrectas: 3 / 5,
-    vigenciaFalsa: 0, canarioAprobado: false, v1Aprobada: false, codigoSalida: 1,
+  )).toMatchObject({
+    total: 4, respondibles: 3, cobertura: 1 / 3, aprobados: 1, p0: 1,
+    abstencionesCorrectas: 0, tasaCitasCorrectas: 3 / 5, sinVeredicto: ['sin-veredicto'],
+    vigenciaFalsa: 0, canarioAprobado: false, v1Aprobada: false, codigoSalida: 2,
+  });
+});
+
+test.prop([fc.integer({ min: 0, max: 100 })])('solo aprueba con al menos el 80 % de cobertura de respondibles', (aprobados) => {
+  const { veredictos, casos } = banco(100, 100, 0);
+  const resumen = summarize(veredictos.map((v, i) => ({ ...v, aprobado: i < aprobados })), casos);
+  expect(resumen).toMatchObject({ cobertura: aprobados / 100, v1Aprobada: aprobados >= 80 });
+});
+
+test('un canario sin veredicto invalida una réplica que supera todos los umbrales', () => {
+  const { veredictos, casos } = banco(100, 100, 0);
+  const canario = { ...casoMuestra(0), id: 'canario-ausente', canario: true };
+  expect(summarize(veredictos, [...casos, canario])).toMatchObject({
+    sinVeredicto: [canario.id], v1Aprobada: false, codigoSalida: 2,
+  });
+});
+
+test.each(['presupuesto', 'llm_no_disponible', 'fuente_no_disponible'] as const)(
+  'invalida la ejecución por %s incluso en un caso de abstención esperada o un canario',
+  (reason) => {
+    const { veredictos, casos } = banco(100, 100, 0);
+    const caso = casoMuestra(1);
+    const respuesta = answerFromDraft('', [], 0.3);
+    if (respuesta.kind !== 'abstention') throw new Error('El control debe abstenerse');
+    const respuestaTecnica = { ...respuesta, reason };
+    const veredicto = judge(caso, respuestaTecnica);
+    expect(veredicto).toMatchObject({ aprobado: false, ejes: { abstencion: 0 } });
+    for (const canario of [false, true]) {
+      expect(summarize([...veredictos, veredicto], [...casos, { ...caso, canario }])).toMatchObject({
+        abstencionesCorrectas: 0, erroresTecnicos: 1, codigoSalida: 2, v1Aprobada: false,
+      });
+    }
+  },
+);
+
+test('cuenta las abstenciones indebidas y conserva las abstenciones jurídicas correctas', () => {
+  const { veredictos, casos } = banco(100, 100, 0);
+  const respuesta = answerFromDraft('', [], 0.3);
+  const caso = casoMuestra(1);
+  veredictos[0] = judge({ ...casoMuestra(0), id: 'caso-0' }, respuesta);
+  expect(summarize([...veredictos, judge(caso, respuesta)], [...casos, caso])).toMatchObject({
+    aprobados: 99, respondibles: 100, cobertura: 0.99, abstencionesCorrectas: 1,
+    abstencionesIndebidas: 1, erroresTecnicos: 0, v1Aprobada: true,
   });
 });
 

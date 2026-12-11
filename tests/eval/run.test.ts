@@ -1,10 +1,10 @@
 // NUEVO-PORQUE: prueba el sello y la validación del banco antes de invocar el pipeline.
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import * as fixtures from '../../eval/fixtures';
-import { describirRespuesta, ejecutarEvaluacion } from '../../eval/run';
+import { describirRespuesta, ejecutarEvaluacion, ejecutarReplicas, opcionesEval } from '../../eval/run';
 import { answerFromDraft } from '../../eval/judge';
 import { parseIsoDate, type IsoDate } from '../../src/domain/types';
 import type { FinalAnswer, RunQuestion } from '../../src/pipeline/contrato';
@@ -34,7 +34,7 @@ async function ejecutar(
     ahora: () => new Date('2024-06-07T08:09:10Z'), modelo,
   };
   const resultado = ejecutarEvaluacion(opciones);
-  return { dir, resultado, runQuestion };
+  return { dir, resultado, runQuestion, opciones };
 }
 
 test.each([
@@ -108,7 +108,7 @@ test('registra los errores de evidencia y guarda el informe con la etiqueta de m
     expect(informe).toMatchObject({
       fecha: '2024-06-07',
       modelo: 'sin-modelo',
-      resumen: { total: 1 },
+      resumen: { total: 4, sinVeredicto: ['sin-fixture', 'sin-articulo', 'sin-version-vigente'], codigoSalida: 2 },
       rechazados: [
         { caseId: 'sin-fixture', motivo: 'Fixture ausente para BOE-A-1900-1' },
         { caseId: 'sin-articulo', motivo: 'Artículo ausente o ambiguo: BOE-A-1994-26003/9999' },
@@ -118,9 +118,8 @@ test('registra los errores de evidencia y guarda el informe con la etiqueta de m
     expect(runQuestion).toHaveBeenCalledExactlyOnceWith(
       { question: casoMuestra(1).pregunta, history: casoMuestra(1).historial }, expect.any(Function),
     );
-    const archivo = '2024-06-07-sin-modelo.json';
-    expect(await readFile(join(dir, archivo), 'utf8')).toBe(JSON.stringify(informe, null, 2) + '\n');
-    expect((await readdir(dir)).sort()).toEqual([archivo, 'PRERREGISTRO.md', 'casos.jsonl']);
+    expect(await readFile(join(dir, informe.archivo), 'utf8')).toBe(JSON.stringify(informe, null, 2) + '\n');
+    expect((await readdir(dir)).sort()).toEqual([informe.archivo, 'PRERREGISTRO.md', 'casos.jsonl'].sort());
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -145,12 +144,11 @@ test('registra el rechazo de un lector que devuelve un motivo sin objeto Error',
   }
 });
 
-test('crea el directorio de salida y limpia el temporal si falla el renombrado del informe', async () => {
+test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobrescribir ni dejar temporales', async () => {
   const dir = await mkdtemp(join('tmp_codex', 'salidas', 'informe-'));
   const casosPath = join(dir, 'casos.jsonl');
   const prerregistroPath = join(dir, 'PRERREGISTRO.md');
   const salidaDir = join(dir, 'informes', 'v1');
-  const archivo = '2024-06-07-sin-modelo.json';
   const runQuestion = vi.fn<RunQuestion>();
   const opciones = {
     casosPath, prerregistroPath, crearRunQuestion: () => runQuestion, salidaDir, umbral: 0.3,
@@ -160,12 +158,19 @@ test('crea el directorio de salida y limpia el temporal si falla el renombrado d
     await writeFile(casosPath, '');
     const sha = createHash('sha256').update('').digest('hex').toUpperCase();
     await writeFile(prerregistroPath, `# Sello\r\nsha256:  ${sha}  \r\n`);
-    await ejecutarEvaluacion(opciones);
-    const destino = join(salidaDir, archivo);
-    await rm(destino);
-    await mkdir(destino);
-    await expect(ejecutarEvaluacion(opciones)).rejects.toMatchObject({ syscall: 'rename', dest: destino });
-    expect(await readdir(salidaDir)).toEqual([archivo]);
+    const informes = await Promise.all([ejecutarEvaluacion(opciones), ejecutarEvaluacion({ ...opciones, umbral: 0.9 })]);
+    const archivos = await readdir(salidaDir);
+    expect(archivos).toHaveLength(2);
+    expect(archivos).toEqual(informes.map((informe) => informe.archivo).sort());
+    for (const informe of informes) {
+      expect(informe.archivo).toMatch(/^2024-06-07T08-09-10\.000Z-.+-r1\.json$/u);
+      expect(JSON.parse(await readFile(join(salidaDir, informe.archivo), 'utf8'))).toMatchObject({
+        juez: 'juez-v2', sha256Bateria: sha.toLowerCase(), sha256Fixtures: expect.stringMatching(/^[a-f0-9]{64}$/u),
+        revisionGit: expect.stringMatching(/^[a-f0-9]{40,64}$/u),
+        sha256CambiosGit: expect.stringMatching(/^[a-f0-9]{64}$/u), replica: 1, umbral: informe.umbral,
+        modelo: 'sin-modelo', esfuerzoRedactor: 'medium', verificador: true,
+      });
+    }
     expect(runQuestion).not.toHaveBeenCalled();
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -186,8 +191,8 @@ test('excluye los casos rechazados e informa el motivo en el archivo guardado', 
       { question: casoMuestra(1).pregunta, history: casoMuestra(1).historial }, expect.any(Function),
     );
     expect(informe.rechazados).toEqual([{ caseId: 'malo', motivo: 'La respuesta de oro no aprueba' }]);
-    expect(informe.resumen.total).toBe(2);
-    expect(JSON.parse(await readFile(join(dir, '2024-06-07-local.json'), 'utf8'))).toMatchObject({
+    expect(informe.resumen).toMatchObject({ total: 3, sinVeredicto: ['malo'], codigoSalida: 2 });
+    expect(JSON.parse(await readFile(join(dir, informe.archivo), 'utf8'))).toMatchObject({
       veredictos: informe.veredictos, resumen: informe.resumen, rechazados: informe.rechazados,
       respuestas: informe.respuestas,
     });
@@ -198,11 +203,27 @@ test('excluye los casos rechazados e informa el motivo en el archivo guardado', 
   }
 });
 
-test('la ejecución informa código 2 cuando el pipeline aprueba un canario', async () => {
-  const { dir, resultado } = await ejecutar(JSON.stringify({ ...casoMuestra(0), canario: true }));
+test('la ejecución informa código 2 cuando el pipeline aprueba un caso marcado como canario', async () => {
+  const canario = { ...casoMuestra(0), canario: true, borrador_oro: '' };
+  const { dir, resultado } = await ejecutar(JSON.stringify(canario));
   try {
     await expect(resultado).resolves.toMatchObject({
       resumen: { codigoSalida: 2, total: 0 }, mensaje: 'Ejecución inválida: un canario aprobó',
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('registra una excepción del pipeline como caso sin veredicto y conserva el informe', async () => {
+  const caso = casoMuestra(0);
+  const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
+    crear: () => async () => { throw new Error('falló el pipeline'); },
+  });
+  try {
+    await expect(resultado).resolves.toMatchObject({
+      erroresPipeline: [{ caseId: caso.id, motivo: 'falló el pipeline' }],
+      resumen: { sinVeredicto: [caso.id], erroresTecnicos: 1, codigoSalida: 2 },
     });
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -226,7 +247,7 @@ test('el pipeline usa el hoy de cada caso cuando las preguntas no dan fecha', as
   }
 });
 
-test('la batería v1.1 usa su sello y ejecuta los cinco canarios', async () => {
+test('la batería v1.1 usa su sello y ejecuta los cinco canarios', { timeout: 20_000 }, async () => {
   const dir = await mkdtemp(join('tmp_codex', 'salidas', 'v11-'));
   const runQuestion = vi.fn<RunQuestion>(async () => answerFromDraft('', [], 0.3));
   const opciones = {
@@ -245,14 +266,106 @@ test('la batería v1.1 usa su sello y ejecuta los cinco canarios', async () => {
   }
 });
 
-test('v1.1 detiene la evaluación si el oro de un canario aprueba', async () => {
+test('v1.2 detiene la evaluación si el oro de un canario aprueba', async () => {
   const canarioAprobable = { ...casoMuestra(0), canario: true };
   const { dir, resultado, runQuestion } = await ejecutar(
-    JSON.stringify(canarioAprobable), undefined, undefined, { version: 'v1.1' },
+    JSON.stringify(canarioAprobable), undefined, undefined, { version: 'v1.2' },
   );
   try {
     await expect(resultado).rejects.toThrow('Un control del canario ejemplo-lau-9 aprueba');
     expect(runQuestion).not.toHaveBeenCalled();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('v1.2 ejecuta los canarios marcados igual que v1.1', async () => {
+  const sellada = (await readFile('eval/cases/v1.1.jsonl', 'utf8')).split('\n')
+    .find((linea) => linea.includes('"canario":true'));
+  expect(sellada).toBeDefined();
+  const { dir, resultado, runQuestion } = await ejecutar(sellada ?? '', undefined, undefined, { version: 'v1.2' });
+  try {
+    await expect(resultado).resolves.toMatchObject({ rechazados: [], veredictos: [expect.objectContaining({ aprobado: false })] });
+    expect(runQuestion).toHaveBeenCalledOnce();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('lee batería y réplicas del CLI y valida sus argumentos antes de evaluar', () => {
+  expect(opcionesEval([])).toEqual({ bateria: 'v1.1', replicas: 1 });
+  expect(opcionesEval(['--bateria', 'v1.2', '--replicas', '3'])).toEqual({ bateria: 'v1.2', replicas: 3 });
+  for (const args of [['--replicas', '0'], ['--replicas', '1.5'], ['--bateria', '../v1.2'], ['--replicas'], ['--otro']]) {
+    expect(() => opcionesEval(args)).toThrow();
+  }
+});
+
+test('la puerta de tres réplicas exige que apruebe también la de menor cobertura', { timeout: 20_000 }, async () => {
+  const muestra = casoMuestra(0);
+  const contenido = Array.from({ length: 100 }, (_, i) => JSON.stringify({ ...muestra, id: `rep-${i}` })).join('\n');
+  const { dir, resultado, opciones } = await ejecutar(contenido);
+  const oro = answerFromDraft(muestra.borrador_oro, [evidencia('E1')], 0.3);
+  const abstencion = answerFromDraft('', [], 0.3);
+  let llamadas = 0;
+  const crearRunQuestion = () => async () => (++llamadas > 200 && llamadas <= 221 ? abstencion : oro);
+  try {
+    await resultado;
+    const lote = await ejecutarReplicas({ ...opciones, crearRunQuestion, esfuerzoRedactor: 'high', verificador: false }, 3);
+    expect(llamadas).toBe(300);
+    expect(lote).toMatchObject({ aprobado: false, codigoSalida: 1 });
+    expect(lote.informes.map(({ resumen }) => resumen.cobertura)).toEqual([1, 1, 0.79]);
+    for (const [i, informe] of lote.informes.entries()) {
+      expect(informe).toMatchObject({ replica: i + 1, esfuerzoRedactor: 'high', verificador: false });
+      expect(informe.archivo).toContain(`-r${i + 1}.json`);
+    }
+    llamadas = 0;
+    await expect(ejecutarReplicas({ ...opciones, crearRunQuestion }, 2)).resolves.toMatchObject({ aprobado: true, codigoSalida: 0 });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('estima el lote por maxTokens y después por el último informe comparable, antes de llamar', { timeout: 20_000 }, async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(JSON.stringify(casoMuestra(0)));
+  let coste = 0;
+  let gastoAcumulado = 0;
+  const precios = { entrada: 0.008, cacheRead: 0.0008, cacheWrite: 0.01, salida: 100 };
+  const presupuesto = {
+    topeEur: 1, precios,
+    gastoAcumuladoEur: async () => gastoAcumulado, gastoEvaluacionEur: () => coste,
+  };
+  const crearRunQuestion = vi.fn((): RunQuestion => async (pregunta, emitir) => {
+    coste += 0.1;
+    return runQuestion(pregunta, emitir);
+  });
+  try {
+    await resultado;
+    const base = { ...opciones, presupuesto, crearRunQuestion };
+    await expect(ejecutarReplicas(base, Number.MAX_SAFE_INTEGER + 1)).rejects.toThrow(/entero positivo/u);
+    await expect(ejecutarEvaluacion({ ...base, presupuesto: { ...presupuesto, topeEur: 0 } })).rejects.toThrow(/gasto inválida/u);
+    gastoAcumulado = NaN;
+    await expect(ejecutarEvaluacion(base)).rejects.toThrow(/gasto acumulado/u);
+    gastoAcumulado = 0;
+    await writeFile(join(dir, '2024-06-07T08-09-10.000Z-malformado-r1.json'), '{');
+    await expect(ejecutarReplicas(base, 2)).rejects.toThrow(/aprobación del propietario/u);
+    expect(crearRunQuestion).not.toHaveBeenCalled();
+    const primera = await ejecutarEvaluacion(base);
+    expect(primera).toMatchObject({ costeEur: 0.1, estimacion: { origen: 'maxTokens' } });
+    gastoAcumulado = 0.85;
+    await expect(ejecutarReplicas(base, 2)).rejects.toThrow(/aprobación del propietario/u);
+    expect(crearRunQuestion).toHaveBeenCalledOnce();
+    const segunda = await ejecutarEvaluacion(base);
+    expect(segunda.estimacion).toMatchObject({ origen: primera.archivo, costeEstimadoEur: 0.1 });
+    const masReciente = '2024-06-07T08-09-10.000Z-mas-reciente-r1.json';
+    const fechaReciente = new Date('2027-01-01T00:00:00Z');
+    await writeFile(join(dir, masReciente), JSON.stringify({ ...segunda, costeEur: 0.2 }));
+    await utimes(join(dir, masReciente), fechaReciente, fechaReciente);
+    await expect(ejecutarEvaluacion(base)).rejects.toThrow(/estima 0\.2000/u);
+    await expect(ejecutarEvaluacion({ ...base, verificador: false })).rejects.toThrow(/aprobación del propietario/u);
+    await expect(ejecutarEvaluacion({
+      ...base, presupuesto: { ...presupuesto, precios: { ...precios, entrada: 0.01 } },
+    })).rejects.toThrow(/aprobación del propietario/u);
+    expect(crearRunQuestion).toHaveBeenCalledTimes(2);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

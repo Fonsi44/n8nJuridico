@@ -2,7 +2,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { createFixtureConnector } from '../../eval/fixtures';
+import { createFixtureConnector, leerFixtures } from '../../eval/fixtures';
 import { dirFixtures } from './datos';
 
 const lau = 'BOE-A-1994-26003';
@@ -48,6 +48,28 @@ test('propaga el JSON inválido y el error de lectura de un XML que desaparece d
     await expect(conector.getMetadata(lau)).resolves.toMatchObject({ id: lau });
     await rm(indice);
     await expect(conector.getIndex(lau)).rejects.toMatchObject({ code: 'ENOENT', path: indice });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('la huella cambia con los bytes y el conector de la ejecución conserva la instantánea original', async () => {
+  const temporales = join('tmp_codex', 'salidas');
+  await mkdir(temporales, { recursive: true });
+  const dir = await mkdtemp(join(temporales, 'huella-fixture-'));
+  const nombre = 'lau-metadatos.json';
+  const metadatos = join(dir, nombre);
+  try {
+    const bytes = await readFile(join(dirFixtures, nombre));
+    await writeFile(metadatos, bytes);
+    const inicial = await leerFixtures(dir);
+    await writeFile(join(dir, 'nota.txt'), 'Comentario ajeno a los fixtures');
+    expect((await leerFixtures(dir)).sha256).toBe(inicial.sha256);
+    await writeFile(metadatos, '{');
+    const posterior = await leerFixtures(dir);
+    expect(posterior.sha256).not.toBe(inicial.sha256);
+    await expect(createFixtureConnector(inicial.archivos).getMetadata(lau)).resolves.toMatchObject({ id: lau });
+    await expect(createFixtureConnector(posterior.archivos).getMetadata(lau)).rejects.toThrow(SyntaxError);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
