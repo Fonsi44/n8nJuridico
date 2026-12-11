@@ -1,0 +1,188 @@
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 936ec9a..2443586 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -48,10 +48,11 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+   `settings.json` solo casan por prefijo; estos ganchos cubren el resto. Ignoran el cuerpo de los heredocs y
+   las asignaciones de entorno delante de la orden (`VAR=x vitest` sigue siendo `vitest`).
+ - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
+-- **cierre** (Stop): no deja cerrar si hay cambios sin comitear en lo acoplado sin su documentación, o si
+-  `saber lint` falla. También cuenta los commits de Claude pendientes de auditoría (D33) y muestra
+-  `node herramientas/codex.mjs auditar` si hay alguno. Si falta la marca, el cálculo usa el commit raíz.
+-  Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle. Ver [[encargos-codex]].
++- **cierre** (Stop): bloquea por falta de documentación acoplada o si falla `saber lint`. Para D33 cuenta
++  los commits pendientes desde la marca (o el commit raíz) y pide `node herramientas/codex.mjs auditar`.
++  Con encargos activos solo informa de ambas cuentas para D33. Cuenta los worktrees `codex/*`, incluida una
++  auditoría `A<nn>-AUDITORIA`, y excluye las ramas cuyo último recibo tiene `REVISION.md`, como T16.
++  Bloquea una sola vez (`stop_hook_active`). Ver [[encargos-codex]].
+ 
+ La CI descarga sus binarios en `$RUNNER_TEMP`: dentro del repo, la comprobación de estructura (D26) los rechaza.
+ 
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index 5c756a3..e678926 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -12,7 +12,7 @@ import path from "node:path";
+ import { execFile, execFileSync, spawnSync } from "node:child_process";
+ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+-import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
++import { estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+ import { evaluarBash, evaluarHerramienta } from "./lib/normas.mjs";
+ import { avisosContextMode } from "./lib/salud.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+@@ -38,18 +38,29 @@ function versionPlugin() {
+   } catch { return null; }
+ }
+ 
+-// También tras una compactación (SessionStart con source compact): el hilo se recupera del repo, no de la memoria.
+-function estadoDelRepo() {
+-  const git = (...a) => spawnSync("git", ["-C", RAIZ, ...a], { encoding: "utf8" }).stdout ?? "";
++const git = (...a) => spawnSync("git", ["-C", RAIZ, ...a], { encoding: "utf8" }).stdout ?? "";
++
++function encargosDelRepo() {
+   const dir = path.join(RAIZ, "docs/encargos/RECIBOS");
+-  const recibos = fs.existsSync(dir) ? fs.readdirSync(dir).map((nombre) => ({
+-    nombre,
+-    meta: fs.existsSync(path.join(dir, nombre, "META.json")),
+-    revision: fs.existsSync(path.join(dir, nombre, "REVISION.md")),
+-  })) : [];
++  const recibos = fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((nombre) => {
++    const inicio = path.join(dir, nombre, "INICIO.json");
++    let rama;
++    try { rama = JSON.parse(fs.readFileSync(inicio, "utf8")).rama; } catch { /* sin rama registrada */ }
++    return {
++      nombre,
++      rama,
++      meta: fs.existsSync(path.join(dir, nombre, "META.json")),
++      revision: fs.existsSync(path.join(dir, nombre, "REVISION.md")),
++    };
++  }) : [];
++  return { worktrees: git("worktree", "list", "--porcelain"), recibos };
++}
++
++// También tras una compactación (SessionStart con source compact): el hilo se recupera del repo.
++function estadoDelRepo() {
+   const plan = fs.existsSync(path.join(RAIZ, ".projectmem/plan.md")) ? fs.readFileSync(path.join(RAIZ, ".projectmem/plan.md"), "utf8") : "";
+   const activo = /## Active plans\n([\s\S]*?)(?=\n## )/.exec(plan)?.[1].replace(/^_.*_$/m, "").trim() ?? "";
+-  return estadoTrabajo({ worktrees: git("worktree", "list", "--porcelain"), recibos, commits: git("log", "--oneline", "-5"), planActivo: activo });
++  return estadoTrabajo({ ...encargosDelRepo(), commits: git("log", "--oneline", "-5"), planActivo: activo });
+ }
+ 
+ async function inicio() {
+@@ -107,8 +118,9 @@ function cierre(d) {
+     responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
+     return;
+   }
+-  const motivo = motivoCierre({ rutas, lintOk, pendientes });
+-  if (motivo) responder({ decision: "block", reason: motivo });
++  const encargosEnCurso = pendientes > 0 ? ramasEnCurso(encargosDelRepo()).length : 0;
++  const respuesta = motivoCierre({ rutas, lintOk, pendientes, encargosEnCurso });
++  if (respuesta) responder(respuesta);
+ }
+ 
+ const acciones = { inicio, bash, herramienta, edicion, cierre };
+diff --git a/herramientas/lib/ganchos.mjs b/herramientas/lib/ganchos.mjs
+index 303cb21..ee93d19 100644
+--- a/herramientas/lib/ganchos.mjs
++++ b/herramientas/lib/ganchos.mjs
+@@ -34,14 +34,21 @@ export function faltaDocumentacion(rutas) {
+   return acoplado && !rutas.some((r) => r.startsWith("docs/") || r === "CLAUDE.md");
+ }
+ 
+-/** Motivo para no dejar cerrar la sesión; null si puede cerrar. Bloquea una vez para no entrar en bucle. */
+-export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0 }) {
++/** Respuesta de Stop: bloqueo, aviso informativo o null. */
++export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0, encargosEnCurso = 0 }) {
+   if (yaBloqueado) return null;
+   const motivos = [];
+   if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
+   if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
+-  if (pendientes > 0) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
+-  return motivos.length ? `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.` : null;
++  if (pendientes > 0 && encargosEnCurso === 0) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
++  if (motivos.length) return {
++    decision: "block",
++    reason: `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.`,
++  };
++  if (pendientes > 0 && encargosEnCurso > 0) return {
++    systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
++  };
++  return null;
+ }
+ 
+ /** true si la ruta editada es una página del conocimiento de este repo. */
+@@ -59,9 +66,17 @@ export function respuestaInicio({ avisos, brief, estado = "" }) {
+   };
+ }
+ 
++/** Ramas de encargos con worktree y sin revisión en su recibo más reciente. */
++export function ramasEnCurso({ worktrees, recibos }) {
++  const porRama = new Map(recibos.filter((r) => r.rama).map((r) => [r.rama, r]));
++  return [...worktrees.matchAll(/^branch refs\/heads\/(codex\/\S+)$/gm)]
++    .map((m) => m[1])
++    .filter((rama) => !porRama.get(rama)?.revision);
++}
++
+ /** Estado del trabajo calculado del repo (no de la memoria de la sesión): se inyecta al empezar y tras compactar. */
+ export function estadoTrabajo({ worktrees, recibos, commits, planActivo }) {
+-  const ramas = [...worktrees.matchAll(/^branch refs\/heads\/(codex\/\S+)$/gm)].map((m) => m[1]);
++  const ramas = ramasEnCurso({ worktrees, recibos });
+   const porAuditar = recibos.filter((r) => r.meta && !r.revision).map((r) => r.nombre);
+   return [
+     "## Estado del trabajo (calculado del repo)",
+diff --git a/herramientas/lib/ganchos.test.mjs b/herramientas/lib/ganchos.test.mjs
+index 48b5cb0..e320813 100644
+--- a/herramientas/lib/ganchos.test.mjs
++++ b/herramientas/lib/ganchos.test.mjs
+@@ -1,5 +1,6 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
++import fc from "fast-check";
+ import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
+ 
+ test("señala los archivos de más de 1 MiB", () => {
+@@ -38,8 +39,8 @@ test("D21: tocar una herramienta, un gancho o la config de agentes exige tocar s
+ 
+ test("D21: el cierre se bloquea por cambios sin documentar o lint roto, una sola vez", () => {
+   assert.equal(motivoCierre({ rutas: [], lintOk: true, yaBloqueado: false }), null);
+-  assert.match(motivoCierre({ rutas: [".codex/config.toml"], lintOk: true, yaBloqueado: false }), /documentación/);
+-  assert.match(motivoCierre({ rutas: [], lintOk: false, yaBloqueado: false }), /saber\.mjs lint/);
++  assert.match(motivoCierre({ rutas: [".codex/config.toml"], lintOk: true, yaBloqueado: false }).reason, /documentación/);
++  assert.match(motivoCierre({ rutas: [], lintOk: false, yaBloqueado: false }).reason, /saber\.mjs lint/);
+   assert.equal(motivoCierre({ rutas: [".codex/config.toml"], lintOk: false, yaBloqueado: true }), null);
+ });
+ 
+@@ -86,7 +87,31 @@ test("sin encargos ni pendientes lo dice en una línea", () => {
+ 
+ test("Stop avisa de la auditoría D33 una sola vez", () => {
+   const estado = { rutas: [], lintOk: true, pendientes: 2 };
+-  assert.match(motivoCierre(estado), /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
++  assert.match(motivoCierre({ ...estado, encargosEnCurso: 0 }).reason, /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
+   assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
+   assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+ });
++
++test("Stop informa de los commits pendientes si hay encargos y mantiene los otros bloqueos", () => {
++  fc.assert(fc.property(fc.integer({ min: 1 }), fc.integer({ min: 1 }), (pendientes, encargosEnCurso) => {
++    const estado = { rutas: [], lintOk: true, pendientes, encargosEnCurso };
++    assert.deepEqual(motivoCierre(estado), {
++      systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
++    });
++    assert.match(motivoCierre({ ...estado, lintOk: false }).reason, /saber\.mjs lint/);
++    assert.match(motivoCierre({ ...estado, rutas: [".codex/config.toml"] }).reason, /documentación/);
++    assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
++    assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
++  }));
++});
++
++test("el estado cuenta la auditoría activa y excluye el worktree de T16 revisado", () => {
++  const worktrees = ["auditoria", "a01-auditoria", "gancho"].map((slug) =>
++    `worktree /r-wt-${slug}\nbranch refs/heads/codex/${slug}\n`).join("\n");
++  const recibos = [
++    { nombre: "20261211_T16-AUDITORIA", rama: "codex/auditoria", meta: true, revision: true },
++    { nombre: "20261211_A01-AUDITORIA", rama: "codex/a01-auditoria", meta: false, revision: false },
++  ];
++  assert.match(estadoTrabajo({ worktrees, recibos, commits: "", planActivo: "" }),
++    /^En curso: codex\/a01-auditoria, codex\/gancho$/m);
++});
