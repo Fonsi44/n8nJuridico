@@ -1,0 +1,249 @@
+diff --git a/.github/workflows/verificar.yml b/.github/workflows/verificar.yml
+index 5566c13..cea6905 100644
+--- a/.github/workflows/verificar.yml
++++ b/.github/workflows/verificar.yml
+@@ -9,6 +9,23 @@ permissions:
+ jobs:
+   verificar:
+     runs-on: ubuntu-latest
++    env:
++      DATABASE_URL: postgres://chat:chat@127.0.0.1:5433/chat
++      N8N_VERIFICAR: '1'
++    services:
++      postgres:
++        image: postgres:17
++        env:
++          POSTGRES_USER: chat
++          POSTGRES_PASSWORD: chat
++          POSTGRES_DB: chat
++        ports:
++          - 5433:5432
++        options: >-
++          --health-cmd "pg_isready -U chat -d chat"
++          --health-interval 5s
++          --health-timeout 3s
++          --health-retries 10
+     steps:
+       - uses: actions/checkout@v7
+         with:
+diff --git a/docs/conocimiento/paginas/calidad.md b/docs/conocimiento/paginas/calidad.md
+index 57582a7..e5fc0bb 100644
+--- a/docs/conocimiento/paginas/calidad.md
++++ b/docs/conocimiento/paginas/calidad.md
+@@ -4,7 +4,13 @@ fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.conf
+ actualizado: 2026-12-11
+ ---
+ 
+-`pnpm verificar` (pre-push y CI, ~18 s) = typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
++`pnpm verificar` (pre-push y CI) = Postgres sano + typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
++
++Arranca Docker (`colima start`) antes de verificar en local o hacer push. La verificación usa `docker-compose` para
++levantar `db`, espera hasta 60 s al healthcheck y usa la `DATABASE_URL` de `.env.example`. GitHub Actions suministra
++su propio servicio Postgres 17. Los tests de integración aplican las migraciones que necesitan.
++Con `N8N_VERIFICAR=1`, Vitest falla si falta `DATABASE_URL`. En el uso diario de `pnpm test`, los casos de Postgres
++pueden saltarse si no se ha configurado la URL.
+ 
+ | Qué mide | Herramienta | Umbral |
+ |---|---|---|
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 2443586..e56ac99 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -18,9 +18,9 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+   - sobre lo preparado que les toca: actionlint (workflows), lychee `--offline` (enlaces de los `.md`) y
+     osv-scanner (si cambia `pnpm-lock.yaml`).
+ - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
+-- **pre-push** → `verificar.mjs push`: exige un checkout limpio y comprueba el commit de punta de cada ref enviada desde una
+-  copia de su árbol, con dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
+-- **CI** → `verificar.mjs todo`: comprueba el checkout de CI, toda su historia y `pnpm verificar` (ver [[calidad]]).
++- **pre-push** → `verificar.mjs push`: exige un checkout limpio. Para cada ref enviada, comprueba el árbol de su punta con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
++  Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
++- **CI** → `verificar.mjs todo`: comprueba el checkout, su historia y `pnpm verificar` con Postgres 17 (ver [[calidad]]).
+ - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
+ - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
+   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
+diff --git a/herramientas/lib/postgres.mjs b/herramientas/lib/postgres.mjs
+new file mode 100644
+index 0000000..74d233a
+--- /dev/null
++++ b/herramientas/lib/postgres.mjs
+@@ -0,0 +1,31 @@
++import { spawnSync } from "node:child_process";
++import { readFileSync } from "node:fs";
++import path from "node:path";
++import { parseEnv } from "node:util";
++
++const ESPERA_SEGUNDOS = 60;
++
++export function entornoPostgres(cwd, env) {
++  const enGitHub = env.GITHUB_ACTIONS === "true";
++  const url = enGitHub ? env.DATABASE_URL
++    : parseEnv(readFileSync(path.join(cwd, ".env.example"), "utf8")).DATABASE_URL;
++  if (!url?.trim()) throw new Error("Falta DATABASE_URL para la verificación con Postgres");
++  if (!enGitHub) asegurarPostgres(cwd, env);
++  return { ...env, DATABASE_URL: url, N8N_VERIFICAR: "1", N8N_LIVE: "0" };
++}
++
++function asegurarPostgres(cwd, env) {
++  // El pre-push verifica copias temporales. Comparte el servicio del checkout principal y su puerto.
++  const resultado = spawnSync("docker-compose", [
++    "-p", "n8njuridico", "--env-file", ".env.example", "-f", "docker-compose.yml",
++    "up", "-d", "--wait", "--wait-timeout", String(ESPERA_SEGUNDOS), "db",
++  ], {
++    cwd, env, encoding: "utf8", timeout: 90_000, killSignal: "SIGKILL",
++  });
++  if (resultado.status === 0) return;
++  const detalle = resultado.error?.message ?? resultado.stderr?.trim();
++  throw new Error(
++    `No se pudo levantar Postgres sano (espera del healthcheck: ${ESPERA_SEGUNDOS} s). ` +
++    `Si Docker no responde, arranca colima y comprueba docker-compose.\n${detalle ?? ""}`,
++  );
++}
+diff --git a/herramientas/lib/postgres.test.mjs b/herramientas/lib/postgres.test.mjs
+new file mode 100644
+index 0000000..f88093e
+--- /dev/null
++++ b/herramientas/lib/postgres.test.mjs
+@@ -0,0 +1,58 @@
++import assert from "node:assert/strict";
++import { spawnSync } from "node:child_process";
++import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import { test } from "node:test";
++
++const temporales = "tmp_codex/salidas";
++
++function ejecutar(t, respuesta, variables = {}) {
++  mkdirSync(temporales, { recursive: true });
++  const bin = mkdtempSync(path.resolve(temporales, "postgres-"));
++  t.after(() => rmSync(bin, { recursive: true, force: true }));
++  writeFileSync(path.join(bin, "docker-compose"), `#!/bin/sh
++[ "$*" = '-p n8njuridico --env-file .env.example -f docker-compose.yml up -d --wait --wait-timeout 60 db' ] || exit 99
++${respuesta}
++`, { mode: 0o700 });
++  const env = {
++    ...process.env,
++    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
++    GITHUB_ACTIONS: "",
++    DATABASE_URL: "",
++    N8N_VERIFICAR: "",
++    ...variables,
++  };
++  return spawnSync(process.execPath, [
++    "herramientas/verificar.mjs", "producto", process.execPath, "-p",
++    "[process.env.N8N_VERIFICAR, process.env.DATABASE_URL].join(' ')",
++  ], { env, encoding: "utf8", timeout: 5000 });
++}
++
++test("sin acceso a Docker, indica que hay que arrancar Colima", (t) => {
++  const resultado = ejecutar(t, "echo 'Cannot connect to the Docker daemon' >&2; exit 1");
++  assert.equal(resultado.status, 1);
++  assert.match(resultado.stderr, /arranca colima/);
++  assert.equal(resultado.stdout, "");
++});
++
++test("con Postgres sano, exporta la URL de desarrollo a la verificación", (t) => {
++  const resultado = ejecutar(t, "exit 0", { DATABASE_URL: "postgres://otro" });
++  assert.equal(resultado.status, 0, resultado.stderr);
++  assert.equal(resultado.stdout.trim(), "1 postgres://chat:chat@127.0.0.1:5433/chat");
++});
++
++test("al vencer la espera del healthcheck, falla antes de ejecutar la verificación", (t) => {
++  const resultado = ejecutar(t, "echo 'timeout waiting for container to be healthy' >&2; exit 1");
++  assert.equal(resultado.status, 1);
++  assert.match(resultado.stderr, /60 s/);
++  assert.equal(resultado.stdout, "");
++});
++
++test("GitHub Actions usa la URL del servicio sin ejecutar Compose", (t) => {
++  const resultado = ejecutar(t, "exit 99", {
++    GITHUB_ACTIONS: "true",
++    DATABASE_URL: "postgres://chat:chat@127.0.0.1:5433/chat",
++  });
++  assert.equal(resultado.status, 0, resultado.stderr);
++  assert.equal(resultado.stdout.trim(), "1 postgres://chat:chat@127.0.0.1:5433/chat");
++});
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index 0dea8bb..f93c68a 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -3,6 +3,7 @@
+ // Uso: node herramientas/verificar.mjs [todo]   CI: toda la historia, todo el repo y `pnpm verificar`
+ //      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
+ //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
++//      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
+ // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
+ import fs from "node:fs";
+ import path from "node:path";
+@@ -11,7 +12,7 @@ import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ 
+-ayudaSiSePide(import.meta.url);
++if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
+ 
+ const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+ const MAX_BYTES = 1024 * 1024;
+@@ -145,18 +146,27 @@ function verificarPush(entrada) {
+   return [...oids].flatMap((oid) => verificarCopia(oid).map((fallo) => `${oid}: ${fallo}`));
+ }
+ 
+-const [orden = "todo"] = process.argv.slice(2);
+-if (!["commit", "push", "todo"].includes(orden)) {
++const [orden = "todo", ...args] = process.argv.slice(2);
++if (!["commit", "push", "todo", "producto"].includes(orden)) {
+   console.error("uso: node herramientas/verificar.mjs [todo|commit|push]");
+   process.exit(2);
+ }
+ try {
+-  const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
+-    : orden === "commit" ? verificarCopia()
+-    : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
+-  for (const f of fallos) console.error(`verificar: ${f}`);
+-  if (!fallos.length) console.log(`verificar ${orden}: ok`);
+-  process.exitCode = fallos.length ? 1 : 0;
++  if (orden === "producto") {
++    const { entornoPostgres } = await import("./lib/postgres.mjs");
++    const [comando, ...argumentos] = args;
++    const env = entornoPostgres(RAIZ, entorno);
++    const resultado = spawnSync(comando, argumentos, { cwd: RAIZ, env, stdio: "inherit" });
++    if (resultado.error) throw resultado.error;
++    process.exitCode = resultado.status ?? 1;
++  } else {
++    const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
++      : orden === "commit" ? verificarCopia()
++      : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
++    for (const f of fallos) console.error(`verificar: ${f}`);
++    if (!fallos.length) console.log(`verificar ${orden}: ok`);
++    process.exitCode = fallos.length ? 1 : 0;
++  }
+ } catch (error) {
+   console.error(`verificar: ${error.message}`);
+   process.exitCode = 1;
+diff --git a/package.json b/package.json
+index 5097362..e0318fa 100644
+--- a/package.json
++++ b/package.json
+@@ -14,7 +14,7 @@
+     "test:live": "N8N_LIVE=1 vitest run tests/live",
+     "typecheck": "tsc --noEmit",
+     "lint": "eslint --max-warnings 0",
+-    "verificar": "node herramientas/pesado.mjs ejecutar -- sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
++    "verificar": "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
+     "eval": "tsx --env-file=.env.local eval/cli.ts",
+     "db:migrate": "tsx src/cache/migrate.ts",
+     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+diff --git a/vitest.config.ts b/vitest.config.ts
+index 0cf7a46..4da7cb6 100644
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -1,5 +1,9 @@
+ import { configDefaults, defineConfig } from 'vitest/config';
+ 
++if (process.env.N8N_VERIFICAR === '1' && !process.env.DATABASE_URL?.trim()) {
++  throw new Error('Falta DATABASE_URL para ejecutar la verificación con Postgres');
++}
++
+ export default defineConfig({
+   test: {
+     include: ['tests/**/*.test.{ts,tsx}'],

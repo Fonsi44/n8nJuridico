@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T26-POSTGRES",
+  "rama": "codex/postgres",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-postgres",
+  "base_oid": "5401b2c14695e570f84fdbc9adcbed9a4f4afee6",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 738,
+  "lineas_diff": 154,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e74d8f1bc3098444db83296d693eba0d0184c73edf286789773b407b8de76adf",
+  "fin_utc": "2026-12-11T14:52:22.758Z"
+}
