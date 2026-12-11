@@ -41,3 +41,20 @@ pueden saltarse si no se ha configurado la URL.
   con su contraejemplo hasta que se decide.
 - **El juez también se mide** (T12): Stryker y la cobertura incluyen `eval/`. Una cobertura de ramas alta no basta: con el
   97 % de ramas, `judge.ts` dejaba vivos 93 mutantes (68 %).
+
+## Convertir mutantes pendientes en encargos
+
+- `pnpm mutar` genera `reports/mutation/mutation.json`. Ejecuta
+  `node herramientas/mutantes.mjs [informe]` desde la raíz para obtener por stdout un
+  borrador de `ENCARGO.md`. Si hay pendientes, guarda el borrador y pásalo al recibo
+  que crea `node herramientas/codex.mjs preparar <TARJETA> <slug>`. Completa la lista
+  de archivos permitidos y las órdenes de prueba antes de lanzarlo.
+- El borrador agrupa los supervivientes y los mutantes sin cobertura por archivo.
+  Indica la línea, el mutador, el código original y el reemplazo. Usa la cobertura del
+  informe para localizar un test y, si falta, busca un test homónimo. Si no quedan
+  pendientes, imprime «nada que matar» y sale a 0.
+- `pnpm mutar:herramientas` toma un turno exclusivo en la cola común y ejecuta
+  `node --test herramientas/lib/*.test.mjs` para mutar las librerías. El runner de
+  comandos comprueba el estado de salida de la suite y carece de cobertura por test.
+  Pasa `tmp_codex/salidas/mutacion-herramientas.json` a `mutantes.mjs` para revisar sus pendientes.
+  El corte inicial es 70 % y la medición se ejecuta por separado de `pnpm verificar`.

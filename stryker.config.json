@@ -16,7 +16,8 @@
   ],
   "reporters": [
     "clear-text",
-    "progress"
+    "progress",
+    "json"
   ],
   "incremental": false,
   "thresholds": {

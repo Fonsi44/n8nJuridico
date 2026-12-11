@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node --test herramientas/lib/*.test.mjs"
+  },
+  "coverageAnalysis": "off",
+  "mutate": [
+    "herramientas/lib/*.mjs",
+    "!herramientas/lib/*.test.mjs"
+  ],
+  "reporters": [
+    "clear-text",
+    "progress",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": "tmp_codex/salidas/mutacion-herramientas.json"
+  },
+  "incremental": false,
+  "thresholds": {
+    "break": 70
+  },
+  "tempDirName": "tmp_codex/salidas/stryker-herramientas",
+  "ignorePatterns": [
+    "/.claude",
+    "/.agents",
+    "/.codex",
+    "/.projectmem",
+    "/graphify-out",
+    "/coverage",
+    "/reports",
+    "/tmp_codex",
+    "/.pnpm-store"
+  ]
+}
