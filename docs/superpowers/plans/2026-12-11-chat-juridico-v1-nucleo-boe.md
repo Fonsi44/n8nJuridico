@@ -412,12 +412,12 @@ Flujo, que sigue la spec §5.1:
   - `POST /api/chat` con el cuerpo `{ conversationId?: string; question: string }` (zod: `question` de 1 a 4.000 caracteres). La respuesta es `text/event-stream`, con los eventos `progress` (ProgressEvent), `final` (FinalAnswer) y `error` (`{message}`), y termina con `final` o `error`.
   - `export function toSse(event: string, data: unknown): string;` → `event: <e>\ndata: <json>\n\n`
   - `conversations.ts`: `createConversation()`, `appendMessage(convId, role, content, audit?)` y `getHistory(convId, limit)`, sobre las tablas de la Task 6.
-- [ ] **Step 1: tests que fallan:**
+- [x] **Step 1: tests que fallan:**
   - `toSse('progress', {type:'planning'})` → la cadena exacta
   - un `question` vacío → 400 con el mensaje «La pregunta no puede estar vacía»
   - un `question` de 4.001 caracteres → 400
   - el handler con `runQuestion` simulado → el stream contiene `event: progress` antes de `event: final`
-- [ ] **Step 2:** FAIL → **Step 3:** implementar (las dependencias se construyen una sola vez en `src/server/deps.ts` desde `process.env`) → **Step 4:** PASS.
+- [x] **Step 2:** FAIL → **Step 3:** implementar (las dependencias se construyen una sola vez en `src/server/deps.ts` desde `process.env`) → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(api): endpoint SSE de chat con historial persistido`.
 
 ### Task 11: Interfaz de chat

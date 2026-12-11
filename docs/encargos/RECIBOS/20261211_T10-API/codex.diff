@@ -1,0 +1,439 @@
+diff --git a/app/api/chat/route.ts b/app/api/chat/route.ts
+new file mode 100644
+index 0000000..64a1d8f
+--- /dev/null
++++ b/app/api/chat/route.ts
+@@ -0,0 +1,13 @@
++// NUEVO-PORQUE: expone el punto donde se conectará el handler SSE del chat.
++import type { createChatHandler } from '../../../src/server/chat';
++
++export const runtime = 'nodejs';
++export const dynamic = 'force-dynamic';
++
++// El coordinador conectará aquí getChatHandler() de src/server/deps.ts.
++const handleChat: ReturnType<typeof createChatHandler> = async () =>
++  Response.json({ message: 'Servicio sin configurar' }, { status: 503 });
++
++export async function POST(request: Request) {
++  return handleChat(request);
++}
+diff --git a/src/server/chat.ts b/src/server/chat.ts
+new file mode 100644
+index 0000000..80a3815
+--- /dev/null
++++ b/src/server/chat.ts
+@@ -0,0 +1,72 @@
++// NUEVO-PORQUE: valida las consultas y transmite el progreso y el resultado del pipeline.
++import { z } from 'zod';
++import type { RunQuestion } from '../pipeline/contrato';
++import type { Conversations } from './conversations';
++import { toSse } from './sse';
++
++const chatBody = z.object({
++  conversationId: z.uuid().optional(),
++  question: z.string().trim()
++    .min(1, 'La pregunta no puede estar vacía')
++    .max(4000, 'La pregunta no puede superar los 4.000 caracteres'),
++});
++
++interface ChatDeps {
++  runQuestion: RunQuestion;
++  conversations: Conversations;
++  historyLimit?: number;
++}
++
++export function createChatHandler({ runQuestion, conversations, historyLimit = 6 }: ChatDeps) {
++  return async (request: Request): Promise<Response> => {
++    let body: unknown;
++    try {
++      body = await request.json();
++    } catch {
++      return Response.json({ message: 'JSON inválido' }, { status: 400 });
++    }
++    const parsed = chatBody.safeParse(body);
++    if (!parsed.success) {
++      const issue = parsed.error.issues[0];
++      const message = issue?.code === 'too_small' || issue?.code === 'too_big'
++        ? issue.message
++        : 'Solicitud de chat inválida';
++      return Response.json({ message }, { status: 400 });
++    }
++
++    const { conversationId, question } = parsed.data;
++    const encoder = new TextEncoder();
++    let closed = false;
++    const stream = new ReadableStream<Uint8Array>({
++      async start(controller) {
++        const emit = (event: string, data: unknown) => {
++          if (!closed) controller.enqueue(encoder.encode(toSse(event, data)));
++        };
++        try {
++          const id = conversationId ?? await conversations.createConversation();
++          const history = await conversations.getHistory(id, historyLimit);
++          await conversations.appendMessage(id, 'user', question);
++          const answer = await runQuestion({ question, history }, (progress) => emit('progress', progress));
++          const content = answer.kind === 'answer' ? answer.text : answer.message;
++          await conversations.appendMessage(id, 'assistant', content, answer);
++          emit('final', { ...answer, conversationId: id });
++        } catch {
++          emit('error', { message: 'No se pudo completar la consulta' });
++        } finally {
++          if (!closed) controller.close();
++          closed = true;
++        }
++      },
++      cancel() {
++        closed = true;
++      },
++    });
++    return new Response(stream, {
++      headers: {
++        'Content-Type': 'text/event-stream; charset=utf-8',
++        'Cache-Control': 'no-cache, no-transform',
++        Connection: 'keep-alive',
++      },
++    });
++  };
++}
+diff --git a/src/server/conversations.ts b/src/server/conversations.ts
+new file mode 100644
+index 0000000..f5184fe
+--- /dev/null
++++ b/src/server/conversations.ts
+@@ -0,0 +1,58 @@
++// NUEVO-PORQUE: persiste los mensajes y recupera el historial que recibe el pipeline.
++import { randomUUID } from 'node:crypto';
++import type { Pool } from 'pg';
++import type { FinalAnswer, Turno } from '../pipeline/contrato';
++
++export interface Conversations {
++  createConversation(title?: string): Promise<string>;
++  appendMessage(convId: string, role: Turno['role'], content: string, audit?: FinalAnswer): Promise<void>;
++  getHistory(convId: string, limit: number): Promise<Turno[]>;
++}
++
++export function createPgConversations(pool: Pool): Conversations {
++  return {
++    async createConversation(title) {
++      const { rows } = await pool.query<{ id: string }>(
++        'INSERT INTO conversations (title) VALUES ($1) RETURNING id',
++        [title],
++      );
++      const conversation = rows[0];
++      if (!conversation) throw new Error('No se creó la conversación');
++      return conversation.id;
++    },
++    async appendMessage(convId, role, content, audit) {
++      await pool.query(
++        'INSERT INTO messages (conversation_id, role, content, audit) VALUES ($1, $2, $3, $4)',
++        [convId, role, content, audit],
++      );
++    },
++    async getHistory(convId, limit) {
++      const { rows } = await pool.query<Turno>(
++        `SELECT role, content FROM messages
++         WHERE conversation_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
++        [convId, limit],
++      );
++      return rows.reverse();
++    },
++  };
++}
++
++export function createMemoryConversations(): Conversations {
++  const conversations = new Map<string, { title?: string; messages: (Turno & { audit?: FinalAnswer })[] }>();
++  return {
++    async createConversation(title) {
++      const id = randomUUID();
++      conversations.set(id, { title, messages: [] });
++      return id;
++    },
++    async appendMessage(convId, role, content, audit) {
++      const conversation = conversations.get(convId);
++      if (!conversation) throw new Error('No existe la conversación');
++      conversation.messages.push({ role, content, audit });
++    },
++    async getHistory(convId, limit) {
++      const messages = conversations.get(convId)?.messages ?? [];
++      return messages.slice(Math.max(0, messages.length - limit)).map(({ role, content }) => ({ role, content }));
++    },
++  };
++}
+diff --git a/src/server/sse.ts b/src/server/sse.ts
+new file mode 100644
+index 0000000..1d3fc77
+--- /dev/null
++++ b/src/server/sse.ts
+@@ -0,0 +1,5 @@
++// NUEVO-PORQUE: centraliza el formato de los eventos SSE del chat.
++export function toSse(event: string, data: unknown): string {
++  const json = JSON.stringify(data) ?? 'null';
++  return `event: ${event}\ndata: ${json.replaceAll('\n', '\ndata: ')}\n\n`;
++}
+diff --git a/tests/integration/conversations.db.test.ts b/tests/integration/conversations.db.test.ts
+new file mode 100644
+index 0000000..eec5af1
+--- /dev/null
++++ b/tests/integration/conversations.db.test.ts
+@@ -0,0 +1,51 @@
++// NUEVO-PORQUE: verifica el historial limitado y el JSON de auditoría en Postgres.
++import pg from 'pg';
++import { expect, test } from 'vitest';
++import { migrate } from '../../src/cache/migrate';
++import type { FinalAnswer } from '../../src/pipeline/contrato';
++import { createPgConversations } from '../../src/server/conversations';
++
++test.skipIf(!process.env.DATABASE_URL)('persiste mensajes y recupera los últimos en orden cronológico', async () => {
++  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
++  const conversations = createPgConversations(pool);
++  const audit: FinalAnswer = {
++    kind: 'abstention',
++    reason: 'sin_evidencia',
++    message: 'Evidencia insuficiente',
++    tried: [],
++    candidates: [],
++    notices: [],
++  };
++  let id: string | undefined;
++  try {
++    await migrate(pool, 'db/migrations');
++    id = await conversations.createConversation('Consulta de prueba');
++    expect((await pool.query('SELECT title FROM conversations WHERE id = $1', [id])).rows)
++      .toEqual([{ title: 'Consulta de prueba' }]);
++    expect(await conversations.getHistory(id, 6)).toEqual([]);
++    await conversations.appendMessage(id, 'user', 'Primera pregunta');
++    await conversations.appendMessage(id, 'assistant', audit.message, audit);
++    await conversations.appendMessage(id, 'user', 'Repregunta');
++    expect(await conversations.getHistory(id, 6)).toEqual([
++      { role: 'user', content: 'Primera pregunta' },
++      { role: 'assistant', content: audit.message },
++      { role: 'user', content: 'Repregunta' },
++    ]);
++    expect(await conversations.getHistory(id, 2)).toEqual([
++      { role: 'assistant', content: audit.message },
++      { role: 'user', content: 'Repregunta' },
++    ]);
++    expect(await conversations.getHistory(id, 0)).toEqual([]);
++    const stored = await pool.query('SELECT audit FROM messages WHERE conversation_id = $1 AND role = $2', [id, 'assistant']);
++    expect(stored.rows).toEqual([{ audit }]);
++  } finally {
++    try {
++      if (id) {
++        await pool.query('DELETE FROM messages WHERE conversation_id = $1', [id]);
++        await pool.query('DELETE FROM conversations WHERE id = $1', [id]);
++      }
++    } finally {
++      await pool.end();
++    }
++  }
++});
+diff --git a/tests/server/chat.test.ts b/tests/server/chat.test.ts
+new file mode 100644
+index 0000000..d5f9471
+--- /dev/null
++++ b/tests/server/chat.test.ts
+@@ -0,0 +1,183 @@
++// NUEVO-PORQUE: comprueba la validación, los eventos terminales y la persistencia del chat.
++import pg from 'pg';
++
++import { expect, test, vi } from 'vitest';
++import { POST, dynamic, runtime } from '../../app/api/chat/route';
++import type { FinalAnswer, RunQuestion, Turno } from '../../src/pipeline/contrato';
++import { createChatHandler } from '../../src/server/chat';
++import { createMemoryConversations, createPgConversations } from '../../src/server/conversations';
++
++const abstention: FinalAnswer = {
++  kind: 'abstention',
++  reason: 'sin_evidencia',
++  message: 'Evidencia insuficiente',
++  tried: [],
++  candidates: [],
++  notices: [],
++};
++
++const answer: FinalAnswer = {
++  kind: 'answer',
++  text: 'Respuesta auditada',
++  evidence: [],
++  audit: { finalText: 'Respuesta auditada', sentences: [], abstain: false, failedRatio: 0 },
++  notices: [],
++};
++
++function request(body: string) {
++  return new Request('http://localhost/api/chat', { method: 'POST', body });
++}
++
++function setup(runQuestion: RunQuestion = async () => abstention, historyLimit?: number) {
++  const conversations = createMemoryConversations();
++  const append = vi.spyOn(conversations, 'appendMessage');
++  const getHistory = vi.spyOn(conversations, 'getHistory');
++  const create = vi.spyOn(conversations, 'createConversation');
++  const run = vi.fn(runQuestion);
++  const handle = createChatHandler({ conversations, runQuestion: run, historyLimit });
++  return { conversations, append, getHistory, create, run, handle };
++}
++
++test.each([
++  [JSON.stringify({ question: '  \n ' }), 'La pregunta no puede estar vacía'],
++  [JSON.stringify({ question: 'a'.repeat(4001) }), 'La pregunta no puede superar los 4.000 caracteres'],
++  [JSON.stringify({ question: 'Hola', conversationId: 'inválido' }), 'Solicitud de chat inválida'],
++  [JSON.stringify({ question: 1 }), 'Solicitud de chat inválida'],
++  ['{', 'JSON inválido'],
++])('responde 400 sin persistir ni ejecutar el pipeline', async (body, message) => {
++  const { handle, create, getHistory, append, run } = setup();
++  const res = await handle(request(body));
++  expect(res.status).toBe(400);
++  expect(await res.json()).toEqual({ message });
++  for (const step of [create, getHistory, append, run]) expect(step).not.toHaveBeenCalled();
++});
++
++test.each([abstention, answer])('transmite progreso y el resultado $kind, y guarda su auditoría', async (result) => {
++  const question = 'a'.repeat(4000);
++  const { handle, create, getHistory, append } = setup(async (input, emit) => {
++    expect(input).toEqual({ question, history: [] });
++    expect(append).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'user', question);
++    emit({ type: 'planning' });
++    emit({ type: 'drafting' });
++    return result;
++  });
++  const res = await handle(request(JSON.stringify({ question: ` ${question} ` })));
++  const stream = await new Response(res.body).text();
++  const id = await create.mock.results[0]?.value;
++  expect(id).toMatch(/^[a-f0-9-]{36}$/);
++  expect(res.status).toBe(200);
++  expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
++  expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
++  expect(res.headers.get('connection')).toBe('keep-alive');
++  expect(stream).toBe(
++    'event: progress\ndata: {"type":"planning"}\n\nevent: progress\ndata: {"type":"drafting"}\n\n' +
++    `event: final\ndata: ${JSON.stringify({ ...result, conversationId: id })}\n\n`,
++  );
++  expect(getHistory).toHaveBeenCalledExactlyOnceWith(id, 6);
++  expect(append).toHaveBeenNthCalledWith(2, id, 'assistant', result.kind === 'answer' ? result.text : result.message, result);
++});
++
++test('entrega solo el historial reciente de esa conversación en orden cronológico', async () => {
++  const { conversations, create, run, handle } = setup(undefined, 2);
++  const id = await conversations.createConversation('Consulta');
++  const otherId = await conversations.createConversation();
++  const recent: Turno[] = [{ role: 'assistant', content: 'Segundo' }, { role: 'user', content: 'Tercero' }];
++  await conversations.appendMessage(id, 'user', 'Primero');
++  await conversations.appendMessage(otherId, 'user', 'Otra conversación');
++  for (const { role, content } of recent) await conversations.appendMessage(id, role, content);
++  const res = await handle(request(JSON.stringify({ conversationId: id, question: 'Ahora' })));
++  await new Response(res.body).text();
++  expect(create).toHaveBeenCalledTimes(2);
++  expect(run).toHaveBeenCalledExactlyOnceWith({ question: 'Ahora', history: recent }, expect.any(Function));
++  expect(await conversations.getHistory(id, 0)).toEqual([]);
++});
++
++test('oculta las excepciones del pipeline y cierra con error después del progreso', async () => {
++  const { handle, append } = setup(async (_, emit) => {
++    emit({ type: 'planning' });
++    throw new Error('Detalle interno');
++  });
++  const res = await handle(request(JSON.stringify({ question: 'Hola' })));
++  expect(await new Response(res.body).text()).toBe(
++    'event: progress\ndata: {"type":"planning"}\n\nevent: error\ndata: {"message":"No se pudo completar la consulta"}\n\n',
++  );
++  expect(append).toHaveBeenCalledTimes(1);
++});
++
++test('cierra con error si falla la escritura del asistente', async () => {
++  const { handle, append } = setup();
++  append.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Detalle de PostgreSQL'));
++  const res = await handle(request(JSON.stringify({ question: 'Hola' })));
++  expect(await new Response(res.body).text()).toBe(
++    'event: error\ndata: {"message":"No se pudo completar la consulta"}\n\n',
++  );
++});
++
++test('la ruta sin cableado devuelve 503', async () => {
++  const res = await POST(request('{}'));
++  expect(res.status).toBe(503);
++  expect(await res.json()).toEqual({ message: 'Servicio sin configurar' });
++  expect(runtime).toBe('nodejs');
++  expect(dynamic).toBe('force-dynamic');
++});
++
++test('informa del fallo al añadir un mensaje a una conversación inexistente', async () => {
++  const { handle, run } = setup();
++  const res = await handle(request(JSON.stringify({
++    conversationId: '4c4e7efb-7543-40c5-8744-cfa8a1b77c60',
++    question: 'Hola',
++  })));
++  expect(await new Response(res.body).text()).toBe(
++    'event: error\ndata: {"message":"No se pudo completar la consulta"}\n\n',
++  );
++  expect(run).not.toHaveBeenCalled();
++});
++
++test('la desconexión del lector permite terminar de guardar la respuesta', async () => {
++  let finish: ((answer: FinalAnswer) => void) | undefined;
++  const pending = new Promise<FinalAnswer>((resolve) => { finish = resolve; });
++  const { handle, append } = setup(async (_, emit) => {
++    emit({ type: 'planning' });
++    return pending;
++  });
++  const res = await handle(request(JSON.stringify({ question: 'Hola' })));
++  const reader = res.body?.getReader();
++  expect(await reader?.read()).toMatchObject({ done: false });
++  await reader?.cancel();
++  finish?.(abstention);
++  await vi.waitFor(() => {
++    expect(append).toHaveBeenNthCalledWith(2, expect.any(String), 'assistant', abstention.message, abstention);
++  });
++  expect(await reader?.read()).toEqual({ done: true, value: undefined });
++});
++
++test('el adaptador PostgreSQL parametriza escrituras y devuelve el historial en orden', async () => {
++  const pool = new pg.Pool();
++  const newest = { role: 'assistant', content: abstention.message };
++  const oldest = { role: 'user', content: 'Consulta' };
++  const query = vi.fn()
++    .mockResolvedValueOnce({ rows: [{ id: 'id-de-prueba' }] })
++    .mockResolvedValueOnce({ rows: [] })
++    .mockResolvedValueOnce({ rows: [] })
++    .mockResolvedValueOnce({ rows: [newest, oldest] })
++    .mockResolvedValueOnce({ rows: [] });
++  vi.spyOn(pool, 'query').mockImplementation(query);
++  try {
++    const repo = createPgConversations(pool);
++    const id = await repo.createConversation('Título');
++    expect(id).toBe('id-de-prueba');
++    await repo.appendMessage(id, 'user', oldest.content);
++    await repo.appendMessage(id, 'assistant', newest.content, abstention);
++    expect(await repo.getHistory(id, 2)).toEqual([oldest, newest]);
++    await expect(repo.createConversation()).rejects.toThrow('No se creó la conversación');
++    expect(query.mock.calls).toEqual([
++      ['INSERT INTO conversations (title) VALUES ($1) RETURNING id', ['Título']],
++      ['INSERT INTO messages (conversation_id, role, content, audit) VALUES ($1, $2, $3, $4)', [id, 'user', oldest.content, undefined]],
++      ['INSERT INTO messages (conversation_id, role, content, audit) VALUES ($1, $2, $3, $4)', [id, 'assistant', newest.content, abstention]],
++      [expect.stringMatching(/WHERE conversation_id = \$1 ORDER BY created_at DESC, id DESC LIMIT \$2/), [id, 2]],
++      [expect.any(String), [undefined]],
++    ]);
++  } finally {
++    await pool.end();
++  }
++});
+diff --git a/tests/server/sse.test.ts b/tests/server/sse.test.ts
+new file mode 100644
+index 0000000..4301ebc
+--- /dev/null
++++ b/tests/server/sse.test.ts
+@@ -0,0 +1,15 @@
++// NUEVO-PORQUE: fija el formato SSE y el escape de saltos dentro de cadenas JSON.
++import { expect, test } from 'vitest';
++import { toSse } from '../../src/server/sse';
++
++test('codifica un evento de progreso', () => {
++  expect(toSse('progress', { type: 'planning' })).toBe('event: progress\ndata: {"type":"planning"}\n\n');
++});
++
++test('conserva los saltos de línea de una respuesta en su JSON', () => {
++  expect(toSse('final', { text: 'Primera\nSegunda' })).toBe('event: final\ndata: {"text":"Primera\\nSegunda"}\n\n');
++});
++
++test('codifica un dato indefinido como JSON nulo', () => {
++  expect(toSse('final', undefined)).toBe('event: final\ndata: null\n\n');
++});

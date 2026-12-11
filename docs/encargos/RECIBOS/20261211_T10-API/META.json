@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T10-API",
+  "rama": "codex/api",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-api",
+  "base_oid": "81c753087cd0553c8e1d805dc105c27ec213e538",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 323,
+  "lineas_diff": 397,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "3d7a077873e87314f4a5ac8c9b1bd79b07820e6d500cf8b9b1364193924d373c",
+  "fin_utc": "2026-12-11T10:40:18.715Z"
+}
