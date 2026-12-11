@@ -69,7 +69,7 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
 | `herramientas/` | CLIs de desarrollo en Node sin dependencias (D13); la lógica pura y sus tests, en `herramientas/lib/`. |
 | `lefthook.yml` | Ganchos de git con lefthook (`pnpm exec lefthook install` en cada clon). |
 | `commitlint.config.mjs` | Formato del asunto de los commits. |
-| `.github/` | CI (`workflows/verificar.yml`). |
+| `.github/` | CI de push y PR (`workflows/verificar.yml`) y mutaciones semanales (`workflows/mutaciones.yml`). |
 | `.claude/` | Configuración de Claude Code del proyecto; `skills` es un enlace a `.agents/skills`. |
 | `.codex/` | Configuración de Codex del proyecto (modelo, sin MCP). |
 | `.agents/` | Skills del proyecto (`.agents/skills/`). |

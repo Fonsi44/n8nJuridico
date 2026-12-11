@@ -55,7 +55,7 @@ test("P2-14: pnpm test usa la cola y Bash exige la entrada explícita por ella",
 test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento preparado", (t) => {
   const { dir, escribir, git } = fixture(t);
   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
-  for (const nombre of ["ayuda", "ganchos"]) {
+  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
   }
   escribir("herramientas/lib/simple.test.mjs", "export {};\n");
@@ -80,6 +80,46 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
   assert.equal(sinPreparar.status, 0, sinPreparar.stderr);
 });
 
+test("T30: la CLI ejecuta y anuncia las etapas de cada grupo", (t) => {
+  const { dir, escribir, git } = fixture(t);
+  escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
+    const ruta = `herramientas/lib/${nombre}.mjs`;
+    escribir(ruta, leer(ruta));
+  }
+  escribir("docs/README.md", "Documento");
+  escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
+  escribir(".github/workflows/verificar.yml", "Workflow");
+  git("add", "docs", ".github");
+  for (const binario of ["node", "actionlint", "lychee", "osv-scanner", "gitleaks", "pnpm"]) {
+    escribir(`bin/${binario}`, `#!/bin/sh\necho 'ejecutado ${binario}' "$@" >> etapas.log\n`, 0o755);
+  }
+  const etapasCi = [
+    /^node --test/, /^node herramientas\/saber.mjs lint$/, /^gitleaks git/,
+    /^actionlint /, /^lychee /, /^osv-scanner scan/, /^pnpm typecheck$/, /^pnpm lint$/,
+    /^node herramientas\/verificar.mjs producto pnpm test:cobertura$/, /^pnpm duplicados$/,
+  ];
+  const etapaMutaciones = /^node herramientas\/verificar.mjs producto pnpm mutar$/;
+  for (const [grupo, esperado] of [
+    ["ci", etapasCi], ["mutaciones", [etapaMutaciones]], ["todo", [...etapasCi, etapaMutaciones]],
+  ]) {
+    const registro = path.join(dir, "etapas.log");
+    fs.rmSync(registro, { force: true });
+    const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", grupo], {
+      cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` },
+    });
+    assert.equal(salida.status, 0, salida.stderr);
+    const ejecutadas = fs.readFileSync(registro, "utf8").trim().split("\n");
+    assert.equal(ejecutadas.length, esperado.length);
+    esperado.forEach((patron, indice) => assert.match(ejecutadas[indice].replace(/^ejecutado /, ""), patron));
+    const inicios = salida.stdout.match(/^verificar: inicio (.+)$/gm);
+    const finales = salida.stdout.match(/^verificar: fin (.+) \(ok, [\d.]+ s\)$/gm);
+    const total = esperado.length + Number(grupo !== "mutaciones"); // Incluye el tope de tamaño.
+    assert.equal(inicios?.length, total);
+    assert.equal(finales?.length, total);
+  }
+});
+
 test("P2-13: el gancho de push recibe los OID por stdin", () => {
   assert.match(leer("lefthook.yml"), /pre-push:[\s\S]*?use_stdin: true[\s\S]*?verificar\.mjs push/);
 });
@@ -89,7 +129,7 @@ test("P2-13: pre-push comprueba el árbol enviado y pasa su OID a gitleaks con e
   const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
   escribir("docs/README.md", "Documento del árbol");
   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
-  for (const nombre of ["ayuda", "ganchos"]) {
+  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
   }
   escribir("herramientas/lib/simple.test.mjs", "export {};\n");
