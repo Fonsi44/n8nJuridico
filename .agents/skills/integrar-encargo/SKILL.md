@@ -19,7 +19,8 @@ y superpowers:verification-before-completion.
    `Aprendido: [[página]] | Dnn | nada nuevo` (el lint la exige).
 5. Si es NO: `preparar <TARJETA>B <slug>` con los hallazgos en el ENCARGO.
 6. Si es SÍ:
-   - commit en la rama con el asunto `<TARJETA>: …` (por qué, qué y cómo se probó);
+   - commit en la rama con el asunto `<TARJETA>: …` (por qué, qué y cómo se probó) y, al final, el trailer
+     `Autor-codigo: codex`: así la auditoría cruzada (D33) no vuelve a auditar lo que ya revisó Claude;
    - `git -C <worktree> rebase main` y otra vez `pnpm verificar`;
    - `git merge --ff-only codex/<slug>`;
    - si cambió el lockfile, `pnpm install --frozen-lockfile` en main;

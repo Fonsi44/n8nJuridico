@@ -1,0 +1,564 @@
+diff --git a/docs/conocimiento/paginas/encargos-codex.md b/docs/conocimiento/paginas/encargos-codex.md
+index ab505e3..1e654dd 100644
+--- a/docs/conocimiento/paginas/encargos-codex.md
++++ b/docs/conocimiento/paginas/encargos-codex.md
+@@ -33,10 +33,25 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
+    `Aprendido: [[página]] | Dnn | nada nuevo`: lo aprendido se pasa antes a su página o a DECISIONES.
+    El lint rechaza un recibo con otros archivos (scripts incluidos) o sin esa línea.
+    Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama; el ENCARGO lleva los hallazgos.
+-6. **Integrar**: commit en la rama `codex/<slug>`; `git -C <worktree> rebase main` (main avanza con
++6. **Integrar**: commit en la rama `codex/<slug>` con el trailer `Autor-codigo: codex` al final del mensaje.
++   `git -C <worktree> rebase main` (main avanza con
+    docs y recibos mientras Codex trabaja); tests otra vez; `git merge --ff-only codex/<slug>` en `main`.
+ 7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main; descarta
+    antes el `.projectmem/summary.md` regenerado en el worktree, que si no impide borrarlo).
+ 
+ Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
+ Error conocido: [[codex-broker-vivo]].
++
++## Auditoría cruzada (D33)
++
++- `node herramientas/codex.mjs auditar` inicializa `docs/encargos/AUDITADO_HASTA` con el commit raíz
++  si falta. Si hay pendientes, prepara el siguiente `A<nn>-AUDITORIA` con el rango fijado a hashes,
++  pide una auditoría de solo lectura y muestra la orden `lanzar`. Si ya está al día, imprime «nada que auditar».
++- Se auditan los commits desde la marca hasta HEAD. Quedan fuera los marcados con el trailer
++  `Autor-codigo: codex` y los que solo tocan memoria regenerada, entregas o revisiones de Codex,
++  recibos de auditoría o la marca. Los cambios de `ENCARGO.md` de encargos ordinarios se auditan,
++  igual que los commits que mezclan rutas excluidas con cambios auditables.
++- El autor corrige y el auditor verifica el arreglo. Registra la confirmación en una línea
++  `verificado: SÍ` en el `REVISION.md` del recibo de auditoría. Ejecuta
++  `node herramientas/codex.mjs auditado <hash>` para avanzar la marca. El rango del `ENCARGO.md`
++  del recibo debe incluir el destino y cubrir todos los pendientes hasta ese commit.
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 436e76e..da0bb8d 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -48,7 +48,9 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+   las asignaciones de entorno delante de la orden (`VAR=x vitest` sigue siendo `vitest`).
+ - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
+ - **cierre** (Stop): no deja cerrar si hay cambios sin comitear en lo acoplado sin su documentación, o si
+-  `saber lint` falla. Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle.
++  `saber lint` falla. También cuenta los commits de Claude pendientes de auditoría (D33) y muestra
++  `node herramientas/codex.mjs auditar` si hay alguno. Si falta la marca, el cálculo usa el commit raíz.
++  Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle. Ver [[encargos-codex]].
+ 
+ La CI descarga sus binarios en `$RUNNER_TEMP`: dentro del repo, la comprobación de estructura (D26) los rechaza.
+ 
+diff --git a/docs/encargos/RECIBOS/20261211_T17-AUDITAR-CLAUDE/ENCARGO.md b/docs/encargos/RECIBOS/20261211_T17-AUDITAR-CLAUDE/ENCARGO.md
+new file mode 100644
+index 0000000..df70432
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T17-AUDITAR-CLAUDE/ENCARGO.md
+@@ -0,0 +1,79 @@
++# T17-AUDITAR-CLAUDE · Herramienta y gancho de la auditoría cruzada (D33)
++
++Complejidad: media (orden nueva en codex.mjs, una función pura en lib y una condición más en el gancho de cierre)
++Skills: superpowers:test-driven-development, superpowers:verification-before-completion
++
++## Antecedentes
++
++- Lee D33 en `docs/DECISIONES.md`: Codex audita lo que Claude decide e implementa en cada tanda, antes de cerrarla.
++  Corrige el autor, y la marca de auditado solo avanza cuando el auditor ha verificado el arreglo.
++- Ciclo de encargos actual: `herramientas/codex.mjs` (preparar, comprobar, lanzar, cerrar) y
++  `docs/conocimiento/paginas/encargos-codex.md`. El gancho de cierre (Stop) está en `herramientas/gancho.mjs`
++  (`cierre`) y en `herramientas/lib/ganchos.mjs` (`motivoCierre`, que bloquea una sola vez para no entrar en bucle).
++- Ejemplo de encargo de auditoría: `docs/encargos/RECIBOS/20261211_T16-AUDITORIA/ENCARGO.md`.
++- Los commits de Codex se integran con `git merge --ff-only`, así que en `main` no se distinguen por autor.
++
++## Lo que hay que hacer
++
++1. **Marca**: el archivo `docs/encargos/AUDITADO_HASTA` guarda el hash del último commit auditado. Si no existe, la
++   herramienta lo crea con el commit raíz (`git rev-list --max-parents=0 HEAD`).
++2. **Qué es «de Claude»**: todo commit desde la marca hasta `HEAD` **salvo** los que llevan el trailer
++   `Autor-codigo: codex`. Desde ahora, el coordinador añade ese trailer al commit de cada rama de Codex que integra.
++   Documenta esto en `encargos-codex.md` y en la skill `integrar-encargo` (paso 6).
++3. **Función pura** en `herramientas/lib/auditoria.mjs`: `pendientesDeAuditar(commits)`, donde `commits` son
++   `{hash, asunto, cuerpo, archivos}`. Devuelve los que hay que auditar y excluye, con su motivo:
++   - los que llevan el trailer `Autor-codigo: codex` (ya los auditó Claude);
++   - los que solo tocan `.projectmem/` (memoria regenerada);
++   - **las revisiones de Claude sobre el trabajo de Codex**: los commits que solo tocan archivos de recibos
++     `docs/encargos/RECIBOS/*/` (REVISION.md, META.json, el log, etc.). Si Codex auditara esas revisiones,
++     estaría evaluando la revisión de su propio código (conflicto de interés, D33);
++   - **los recibos de las propias auditorías `A<nn>-AUDITORIA`** y el archivo de la marca.
++
++   Los encargos que escribe Claude (`ENCARGO.md`) también están en `RECIBOS/`. Como son decisiones de Claude, **sí se
++   auditan**: un commit que añade o cambia un `ENCARGO.md` no se excluye. Un commit que toca un recibo y también otros
++   archivos fuera de las exclusiones se audita entero.
++4. **`node herramientas/codex.mjs auditar`**:
++   - Si no hay pendientes, imprime «nada que auditar» y sale con 0.
++   - Si los hay, hace `preparar` de una tarjeta `A<nn>-AUDITORIA` (el número sigue a la última A existente) y
++     escribe un ENCARGO.md completo que pasa `comprobar`. El encargo es de solo lectura, como el de T16; lleva el
++     rango `<marca>..HEAD`, la lista de commits pendientes y la pregunta de si las decisiones se sostienen. Pide
++     hallazgos P1/P2/P3 con su prueba.
++   - Imprime la orden `lanzar` que toca. No lanza nada.
++5. **Avance de la marca**: `node herramientas/codex.mjs auditado <hash>` escribe la marca, pero **solo** si existe un
++   recibo `A<nn>-AUDITORIA` cuyo `REVISION.md` lleva `verificado: SÍ` y cuyo rango termina en ese hash o lo incluye.
++   Si no, falla con un mensaje claro.
++6. **Gancho de cierre**: `motivoCierre` recibe `pendientes` (un número) y añade el motivo «hay N commits de Claude
++   sin auditar por Codex (D33): node herramientas/codex.mjs auditar» cuando es mayor que 0. Se mantiene el bloqueo
++   único. `gancho.mjs cierre` calcula `pendientes` con la función pura y git.
++7. Documenta todo en `encargos-codex.md`, en `docs/conocimiento/paginas/ganchos.md` y en el `--help` de codex.mjs.
++
++## Archivos que puedes tocar
++
++`herramientas/codex.mjs`, `herramientas/gancho.mjs`, `herramientas/lib/ganchos.mjs`, `herramientas/lib/ganchos.test.mjs`,
++`herramientas/lib/auditoria.mjs` (nuevo), `herramientas/lib/auditoria.test.mjs` (nuevo),
++`docs/conocimiento/paginas/encargos-codex.md`, `docs/conocimiento/paginas/ganchos.md`,
++`.agents/skills/integrar-encargo/SKILL.md`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`.
++No crees `docs/encargos/AUDITADO_HASTA` en la rama: lo crea la herramienta en el primer uso.
++
++## Tests
++
++Primero en rojo (`node --test`):
++- `pendientesDeAuditar`: excluye los commits con el trailer, los que solo tocan `.projectmem/`, los que solo tocan
++  recibos (salvo `ENCARGO.md`) y los de las auditorías A<nn>; audita un commit mixto; conserva el resto y su orden.
++- `motivoCierre` con pendientes > 0 da su motivo; con `yaBloqueado`, null; con 0, como hasta ahora.
++- El encargo que genera `auditar` pasa la comprobación de `comprobar` (prueba la función que lo escribe, sin git
++  real si se puede inyectar).
++- `auditado` sin un recibo verificado → error.
++
++Órdenes (todas a 0):
++- `node --test herramientas/lib/*.test.mjs`
++- `node herramientas/saber.mjs lint`
++- `node herramientas/codex.mjs --help`
++
++## Aceptación
++
++- Las órdenes salen a 0 y RESULTADO.md, con «## Skills usadas», resume su salida.
++- Solo cambian los archivos permitidos.
++
++No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
++en tmp_codex/RESULTADO.md.
+diff --git a/docs/encargos/RECIBOS/20261211_T17-AUDITAR-CLAUDE/INICIO.json b/docs/encargos/RECIBOS/20261211_T17-AUDITAR-CLAUDE/INICIO.json
+new file mode 100644
+index 0000000..19e9163
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T17-AUDITAR-CLAUDE/INICIO.json
+@@ -0,0 +1,8 @@
++{
++  "tarjeta": "T17-AUDITAR-CLAUDE",
++  "slug": "auditarclaude",
++  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-auditarclaude",
++  "rama": "codex/auditarclaude",
++  "base_oid": "d291b7c1e90b6803ffe5257bf321496d0966aff0",
++  "creado_utc": "2026-12-11T13:38:48.714Z"
++}
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index 1028cad..5765316 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -6,6 +6,8 @@
+ //   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.2-sol; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
+ //   node herramientas/codex.mjs estado                      trabajos del plugin
+ //   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama (solo si ya está integrada)
++//   node herramientas/codex.mjs auditar                     prepara un encargo D33 de solo lectura y muestra cómo lanzarlo
++//   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+@@ -14,6 +16,8 @@ import { createHash } from "node:crypto";
+ import { fileURLToPath, pathToFileURL } from "node:url";
+ import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe, MODELO_CODEX } from "./lib/codex.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
++import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
++  pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
+ 
+ ayudaSiSePide(import.meta.url);
+ 
+@@ -39,7 +43,7 @@ function reciboDe(tarjeta) {
+   return { dir, inicio: JSON.parse(fs.readFileSync(path.join(dir, "INICIO.json"), "utf8")) };
+ }
+ 
+-function preparar(tarjeta, slug) {
++function preparar(tarjeta, slug, auditoria) {
+   if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug ?? "")) fallar("slug no válido (minúsculas, dígitos y guiones)");
+   const dir = path.join(RECIBOS, nombreRecibo(new Date(), tarjeta));
+   if (fs.existsSync(dir)) fallar(`ya existe ${path.relative(RAIZ, dir)}`);
+@@ -47,16 +51,82 @@ function preparar(tarjeta, slug) {
+   const worktree = path.resolve(RAIZ, "..", `${path.basename(RAIZ)}-wt-${slug}`);
+   const rama = `codex/${slug}`;
+   const existe = git(RAIZ, "branch", "--list", rama) !== "";
++  if (existe && auditoria) fallar(`la rama ${rama} ya existe; revisa el encargo de auditoría antes de repetirlo`);
+   if (existe && !fs.existsSync(worktree)) fallar(`la rama ${rama} existe sin worktree; revísala a mano`);
+   if (existe) console.log(`reencargo: reutilizo ${worktree} (rama ${rama})`);
+-  else git(RAIZ, "worktree", "add", "-b", rama, worktree, "HEAD");
++  else git(RAIZ, "worktree", "add", "-b", rama, worktree, auditoria?.head ?? "HEAD");
+   // En un reencargo la base es el punto de partida de la rama: el diff acumula todo lo hecho en ella.
+-  const base = existe ? git(RAIZ, "merge-base", "HEAD", rama) : git(RAIZ, "rev-parse", "HEAD");
++  const base = existe ? git(RAIZ, "merge-base", "HEAD", rama) : git(RAIZ, "rev-parse", rama);
+   fs.mkdirSync(dir, { recursive: true });
+-  fs.writeFileSync(path.join(dir, "ENCARGO.md"), fs.readFileSync(PLANTILLA, "utf8").replaceAll("<<TARJETA>>", tarjeta));
++  const encargo = auditoria?.encargo ?? fs.readFileSync(PLANTILLA, "utf8").replaceAll("<<TARJETA>>", tarjeta);
++  fs.writeFileSync(path.join(dir, "ENCARGO.md"), encargo);
+   const inicio = { tarjeta, slug, worktree, rama, base_oid: base, creado_utc: ahora() };
+   fs.writeFileSync(path.join(dir, "INICIO.json"), `${JSON.stringify(inicio, null, 2)}\n`);
+-  console.log(`recibo: ${path.relative(RAIZ, dir)}/ENCARGO.md (rellénalo)\nworktree: ${worktree} (rama ${rama})`);
++  const instruccion = auditoria ? "" : " (rellénalo)";
++  console.log(`recibo: ${path.relative(RAIZ, dir)}/ENCARGO.md${instruccion}\nworktree: ${worktree} (rama ${rama})`);
++}
++
++function recibosAuditoria() {
++  return fs.readdirSync(RECIBOS, { withFileTypes: true })
++    .filter((entrada) => entrada.isDirectory() && RECIBO_AUDITORIA.test(entrada.name))
++    .map((entrada) => entrada.name);
++}
++
++function auditar() {
++  const head = git(RAIZ, "rev-parse", "HEAD");
++  const marca = leerMarcaAuditoria(RAIZ, head, { inicializar: true });
++  const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
++  if (!pendientes.length) {
++    console.log("nada que auditar");
++    return;
++  }
++  const ultimo = recibosAuditoria().reduce((maximo, dir) =>
++    Math.max(maximo, Number(RECIBO_AUDITORIA.exec(dir)[2])), 0);
++  const numero = String(ultimo + 1).padStart(2, "0");
++  const tarjeta = `A${numero}-AUDITORIA`;
++  const encargo = encargoAuditoria(tarjeta, marca, head, pendientes);
++  const problemas = comprobarEncargo(encargo);
++  if (problemas.length) fallar(problemas.join("\n"));
++  preparar(tarjeta, `auditoria-a${numero}`, { head, encargo });
++  console.log(`node herramientas/codex.mjs lanzar ${tarjeta}`);
++}
++
++function auditado(destino) {
++  if (!/^[0-9a-f]{7,64}$/i.test(destino ?? "")) fallar("uso: node herramientas/codex.mjs auditado <hash>");
++  const head = git(RAIZ, "rev-parse", "HEAD");
++  const marca = leerMarcaAuditoria(RAIZ, head);
++  const hash = git(RAIZ, "rev-parse", "--verify", `${destino}^{commit}`);
++  if (!esAncestro(RAIZ, marca, hash) || !esAncestro(RAIZ, hash, head)) {
++    fallar("el destino debe estar entre AUDITADO_HASTA y HEAD");
++  }
++  const recibos = recibosAuditoria().flatMap((nombre) => {
++    const dir = path.join(RECIBOS, nombre);
++    const revision = path.join(dir, "REVISION.md");
++    const encargo = path.join(dir, "ENCARGO.md");
++    if (!fs.existsSync(revision) || !fs.existsSync(encargo)) return [];
++    return [{ revision: fs.readFileSync(revision, "utf8"), encargo: fs.readFileSync(encargo, "utf8") }];
++  });
++  const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, hash));
++  exigirVerificacion(hash, pendientes.map((commit) => commit.hash), recibos,
++    (desde, hasta) => esAncestro(RAIZ, desde, hasta)
++      ? commitsDelRango(RAIZ, desde, hasta).map((commit) => commit.hash)
++      : []);
++  const archivo = path.join(RAIZ, MARCA_AUDITORIA);
++  const temporal = `${archivo}.lock`;
++  const fd = fs.openSync(temporal, "wx");
++  try {
++    try {
++      if (leerMarcaAuditoria(RAIZ, head) !== marca) throw new Error("AUDITADO_HASTA cambió; vuelve a ejecutar auditado");
++      fs.writeFileSync(fd, `${hash}\n`);
++    } finally {
++      fs.closeSync(fd);
++    }
++    fs.renameSync(temporal, archivo);
++  } catch (error) {
++    fs.rmSync(temporal, { force: true });
++    throw error;
++  }
++  console.log(`AUDITADO_HASTA: ${hash}`);
+ }
+ 
+ function comprobar(tarjeta) {
+@@ -169,5 +239,14 @@ switch (orden) {
+   case "lanzar": await lanzar(args[0], args.slice(1)); break;
+   case "estado": estado(); break;
+   case "cerrar": cerrar(args[0]); break;
+-  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|cerrar …", 2);
++  case "auditar":
++  case "auditado":
++    try {
++      if (orden === "auditar") auditar();
++      else auditado(args[0]);
++    } catch (error) {
++      fallar(error.message);
++    }
++    break;
++  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|cerrar|auditar|auditado …", 2);
+ }
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index 07d5406..5c756a3 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -5,17 +5,18 @@
+ //   node herramientas/gancho.mjs bash      PreToolUse Bash: normas de lib/normas.mjs (context-mode, rg, git, Codex)
+ //   node herramientas/gancho.mjs herramienta  PreToolUse Agent|Write|Edit|web: Sonnet y skills, secretos, pjm precheck
+ //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
+-//   node herramientas/gancho.mjs cierre    Stop: no cierra con cambios sin documentar o lint roto
++//   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+-import { execFile, spawnSync } from "node:child_process";
++import { execFile, execFileSync, spawnSync } from "node:child_process";
+ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+ import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+ import { evaluarBash, evaluarHerramienta } from "./lib/normas.mjs";
+ import { avisosContextMode } from "./lib/salud.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
++import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
+ 
+ ayudaSiSePide(import.meta.url);
+ 
+@@ -93,10 +94,20 @@ function edicion(d) {
+ }
+ 
+ function cierre(d) {
++  if (d.stop_hook_active === true) return;
+   const estado = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: RAIZ, encoding: "utf8" }).stdout ?? "";
+   const rutas = estado.split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").at(-1));
+   const lintOk = spawnSync("node", ["herramientas/saber.mjs", "lint"], { cwd: RAIZ }).status === 0;
+-  const motivo = motivoCierre({ rutas, lintOk, yaBloqueado: d.stop_hook_active === true });
++  let pendientes;
++  try {
++    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).trim();
++    const marca = leerMarcaAuditoria(RAIZ, head);
++    pendientes = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head)).pendientes.length;
++  } catch (error) {
++    responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
++    return;
++  }
++  const motivo = motivoCierre({ rutas, lintOk, pendientes });
+   if (motivo) responder({ decision: "block", reason: motivo });
+ }
+ 
+diff --git a/herramientas/lib/auditoria.mjs b/herramientas/lib/auditoria.mjs
+new file mode 100644
+index 0000000..dd32447
+--- /dev/null
++++ b/herramientas/lib/auditoria.mjs
+@@ -0,0 +1,139 @@
++// NUEVO-PORQUE: D33 exige clasificar y verificar los commits de Claude antes del cierre.
++import fs from "node:fs";
++import path from "node:path";
++import { execFileSync, spawnSync } from "node:child_process";
++
++export const MARCA_AUDITORIA = "docs/encargos/AUDITADO_HASTA";
++export const RECIBO_AUDITORIA = /^\d{8}_(A(\d{2,})-AUDITORIA)$/;
++const RECIBO = /^docs\/encargos\/RECIBOS\/([^/]+)\/(.+)$/;
++const HASH = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
++
++function llevaTrailerCodex(cuerpo) {
++  const bloque = cuerpo.trim().split(/\r?\n[ \t]*\r?\n/).at(-1);
++  const trailers = bloque.split(/\r?\n(?![ \t])/);
++  return trailers.every((linea) => /^[\w-]+[ \t]*:/.test(linea)) &&
++    trailers.some((linea) => /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/i.test(linea));
++}
++
++function motivoRuta(ruta) {
++  if (ruta === MARCA_AUDITORIA) return "marca de auditoría";
++  if (ruta.startsWith(".projectmem/")) return "memoria regenerada";
++  const recibo = RECIBO.exec(ruta);
++  if (!recibo) return null;
++  if (RECIBO_AUDITORIA.test(recibo[1])) return "recibo de auditoría";
++  return recibo[2] === "ENCARGO.md" ? null : "recibo de trabajo de Codex";
++}
++
++export function pendientesDeAuditar(commits) {
++  const pendientes = [];
++  const excluidos = [];
++  for (const commit of commits) {
++    const motivos = commit.archivos.map(motivoRuta);
++    if (llevaTrailerCodex(commit.cuerpo)) {
++      excluidos.push({ ...commit, motivo: "trailer Autor-codigo: codex" });
++    } else if (motivos.length && motivos.every(Boolean)) {
++      excluidos.push({ ...commit, motivo: [...new Set(motivos)].join(", ") });
++    } else {
++      pendientes.push(commit);
++    }
++  }
++  return { pendientes, excluidos };
++}
++
++export function encargoAuditoria(tarjeta, marca, head, pendientes) {
++  const lista = pendientes.map(({ hash, asunto }) => `- \`${hash}\` ${asunto.replaceAll("<<", "«")}`);
++  return `# ${tarjeta} · Auditoría cruzada de las decisiones y cambios de Claude (D33)
++
++Complejidad: alta (auditoría independiente del alcance indicado)
++Skills: superpowers:requesting-code-review, superpowers:verification-before-completion
++
++## Antecedentes
++
++Lee D33 en \`docs/DECISIONES.md\` y la página \`docs/conocimiento/paginas/encargos-codex.md\`.
++Rango: \`${marca}..${head}\`
++
++Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
++
++${lista.join("\n")}
++
++## Lo que hay que hacer
++
++Auditoría de solo lectura. ¿Se sostienen las decisiones de Claude con el código, la
++configuración y la evidencia disponible? Examina el diff y la motivación de cada commit pendiente.
++Contrasta las afirmaciones con pruebas reproducibles. Para cada hallazgo P1/P2/P3,
++indica archivo y línea, el fallo o riesgo concreto, su orden de prueba y la salida observada.
++Identifica como sospecha cualquier hallazgo sin prueba. El autor corrige y el auditor verifica el arreglo.
++
++## Archivos que puedes tocar
++
++Solo \`tmp_codex/RESULTADO.md\` y \`tmp_codex/salidas/*\`. Código, configuración, datos y docs son de solo lectura.
++
++## Tests
++
++Inspecciona cada commit con \`git show <hash>\` y usa pruebas locales que no escriban fuera de
++los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órdenes y su salida resumida.
++
++## Aceptación
++
++Entrega el dictamen razonado y los hallazgos con sus pruebas en \`tmp_codex/RESULTADO.md\`.
++Indica qué se verificó y qué queda pendiente. No pares a preguntar.
++`;
++}
++
++export function exigirVerificacion(hash, pendientes, recibos, commitsEnRango) {
++  for (const { encargo, revision } of recibos) {
++    const estados = revision.match(/^verificado:[^\r\n]*/gm) ?? [];
++    if (estados.length !== 1 || estados[0].trimEnd() !== "verificado: SÍ") continue;
++    const rango = new RegExp(`^Rango: \`(${HASH})\\.\\.(${HASH})\`[ \\t]*\\r?$`, "m").exec(encargo);
++    if (!rango) continue;
++    const cubiertos = new Set(commitsEnRango(rango[1], rango[2]));
++    if (cubiertos.has(hash) && pendientes.every((pendiente) => cubiertos.has(pendiente))) return;
++  }
++  throw new Error(`ningún recibo A<nn>-AUDITORIA verificado cubre ${hash} y todos los commits de Claude pendientes hasta él`);
++}
++
++const git = (raiz, ...args) => execFileSync("git", args, { cwd: raiz, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
++
++export function esAncestro(raiz, antes, despues) {
++  const resultado = spawnSync("git", ["merge-base", "--is-ancestor", antes, despues], { cwd: raiz, encoding: "utf8" });
++  if (resultado.status === 0) return true;
++  if (resultado.status === 1) return false;
++  throw new Error(resultado.error?.message ?? (resultado.stderr.trim() || "git merge-base falló"));
++}
++
++export function leerMarcaAuditoria(raiz, head, { inicializar = false } = {}) {
++  const archivo = path.join(raiz, MARCA_AUDITORIA);
++  if (!fs.existsSync(archivo)) {
++    const raizGit = git(raiz, "rev-list", "--max-parents=0", head).trim();
++    if (!new RegExp(`^${HASH}$`).test(raizGit)) throw new Error("se necesita una única raíz Git para iniciar la auditoría");
++    if (!inicializar) return raizGit;
++    try {
++      fs.writeFileSync(archivo, `${raizGit}\n`, { flag: "wx" });
++    } catch (error) {
++      if (error.code !== "EEXIST") throw error;
++    }
++  }
++  const marca = fs.readFileSync(archivo, "utf8").trim();
++  if (!new RegExp(`^${HASH}$`).test(marca) || !esAncestro(raiz, marca, head)) {
++    throw new Error(`${MARCA_AUDITORIA} debe señalar un commit antecesor de HEAD`);
++  }
++  return marca;
++}
++
++export function commitsDelRango(raiz, marca, head) {
++  const campos = git(raiz, "log", "--reverse", "--topo-order", "--no-show-signature",
++    "--format=%x00%H%x00%s%x00%b", "--name-only", "--no-renames", "--diff-merges=first-parent",
++    "-z", `${marca}..${head}`, "--").split("\0");
++  const commits = [];
++  // Cada commit empieza con un campo vacío. Git antepone un LF a su primera ruta.
++  for (let i = 0; i < campos.length - 1;) {
++    if (campos[i++] !== "") throw new Error("formato inesperado de git log durante la auditoría");
++    const [hash, asunto, cuerpo] = campos.slice(i, i + 3);
++    i += 3;
++    const archivos = [];
++    while (campos[i]) archivos.push(campos[i++]);
++    if (archivos.length) archivos[0] = archivos[0].replace(/^\n/, "");
++    commits.push({ hash, asunto, cuerpo, archivos });
++  }
++  return commits;
++}
+diff --git a/herramientas/lib/auditoria.test.mjs b/herramientas/lib/auditoria.test.mjs
+new file mode 100644
+index 0000000..50224ef
+--- /dev/null
++++ b/herramientas/lib/auditoria.test.mjs
+@@ -0,0 +1,54 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import * as auditoria from "./auditoria.mjs";
++import { comprobarEncargo } from "./codex.mjs";
++
++const marca = "a".repeat(40);
++const head = "b".repeat(40);
++const intermedio = "c".repeat(40);
++const recibo = "docs/encargos/RECIBOS/20261211_T17-EJEMPLO";
++const commit = (hash, archivos, cuerpo = "") => ({ hash, asunto: "decisión", cuerpo, archivos });
++
++test("excluye metadatos y trabajo de Codex, conserva decisiones y su orden", () => {
++  const commits = [
++    commit("1", ["src/uno"], "Detalle\n\nAutor-codigo: codex\n"),
++    commit("2", [".projectmem/summary.md"]),
++    commit("3", [`${recibo}/REVISION.md`, `${recibo}/META.json`]),
++    commit("4", ["docs/encargos/RECIBOS/20261211_A01-AUDITORIA/ENCARGO.md"]),
++    commit("5", [`${recibo}/ENCARGO.md`]),
++    commit("6", [`${recibo}/REVISION.md`, "src/uno"]),
++    commit("7", ["docs/encargos/AUDITADO_HASTA"]),
++    commit("8", ["docs/DECISIONES.md"], "Autor-codigo: codex\nes un ejemplo del cuerpo"),
++    commit("9", [".projectmem/summary.md", `${recibo}/META.json`]),
++    commit("10", []),
++  ];
++  const { pendientes, excluidos } = auditoria.pendientesDeAuditar(commits);
++  assert.deepEqual(pendientes.map((c) => c.hash), ["5", "6", "8", "10"]);
++  assert.deepEqual(excluidos.map((c) => c.hash), ["1", "2", "3", "4", "7", "9"]);
++  assert.ok(excluidos.every((c) => c.motivo));
++});
++
++test("el encargo generado pasa comprobar y fija el rango aunque HEAD avance", () => {
++  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, [
++    { ...commit(intermedio, ["docs/DECISIONES.md"]), asunto: "decisión <<ejemplo>>" },
++  ]);
++  assert.deepEqual(comprobarEncargo(encargo), []);
++  assert.ok(encargo.includes(`Rango: \`${marca}..${head}\``));
++  assert.ok(encargo.includes(intermedio));
++  assert.match(encargo, /solo lectura/);
++  assert.match(encargo, /P1\/P2\/P3/);
++});
++
++test("el avance exige verificación afirmativa y cobertura de todos los pendientes hasta el destino", () => {
++  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, []);
++  const commitsEnRango = () => [intermedio, head];
++  const comprobar = (revision, hash = intermedio, pendientes = [intermedio]) =>
++    auditoria.exigirVerificacion(hash, pendientes, [{ encargo, revision }], commitsEnRango);
++  assert.throws(() => comprobar("verificado: NO"), /recibo.*verificado/);
++  assert.throws(() => comprobar("> verificado: SÍ"), /recibo.*verificado/);
++  assert.throws(() => comprobar("verificado: SÍ\nverificado: NO"), /recibo.*verificado/);
++  assert.throws(() => comprobar("verificado: SÍ", marca), /recibo.*verificado/);
++  assert.throws(() => comprobar("verificado: SÍ", head, [marca, head]), /recibo.*verificado/);
++  assert.doesNotThrow(() => comprobar("verificado: SÍ"));
++  assert.doesNotThrow(() => comprobar("verificado: SÍ", head, [intermedio, head]));
++});
+diff --git a/herramientas/lib/ganchos.mjs b/herramientas/lib/ganchos.mjs
+index 516d8e8..303cb21 100644
+--- a/herramientas/lib/ganchos.mjs
++++ b/herramientas/lib/ganchos.mjs
+@@ -35,11 +35,12 @@ export function faltaDocumentacion(rutas) {
+ }
+ 
+ /** Motivo para no dejar cerrar la sesión; null si puede cerrar. Bloquea una vez para no entrar en bucle. */
+-export function motivoCierre({ rutas, lintOk, yaBloqueado }) {
++export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0 }) {
+   if (yaBloqueado) return null;
+   const motivos = [];
+   if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
+   if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
++  if (pendientes > 0) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
+   return motivos.length ? `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.` : null;
+ }
+ 
+diff --git a/herramientas/lib/ganchos.test.mjs b/herramientas/lib/ganchos.test.mjs
+index 91e9862..48b5cb0 100644
+--- a/herramientas/lib/ganchos.test.mjs
++++ b/herramientas/lib/ganchos.test.mjs
+@@ -83,3 +83,10 @@ test("sin encargos ni pendientes lo dice en una línea", () => {
+   assert.match(texto, /En curso: ninguno/);
+   assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): ninguno/);
+ });
++
++test("Stop avisa de la auditoría D33 una sola vez", () => {
++  const estado = { rutas: [], lintOk: true, pendientes: 2 };
++  assert.match(motivoCierre(estado), /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
++  assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
++  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
++});

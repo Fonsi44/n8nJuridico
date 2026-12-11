@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T17-AUDITAR-CLAUDE",
+  "rama": "codex/auditarclaude",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-auditarclaude",
+  "base_oid": "d291b7c1e90b6803ffe5257bf321496d0966aff0",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 287,
+  "lineas_diff": 419,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "8fef8e77e33daf7ccbfabb90067bfaf06887c41d992d52aaa422fe0a39697dd5",
+  "fin_utc": "2026-12-11T13:46:39.204Z"
+}
