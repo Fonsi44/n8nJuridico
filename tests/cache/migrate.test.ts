@@ -1,8 +1,27 @@
 // NUEVO-PORQUE: comprueba la selección y el orden de las migraciones.
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { expect, test, vi } from 'vitest';
 import { migrate, pendingMigrations } from '../../src/cache/migrate';
+
+const dir = 'db/migrations';
+const migrationNames = (await readdir(dir, { withFileTypes: true }))
+  .filter(file => file.isFile() && file.name.endsWith('.sql'))
+  .map(file => file.name)
+  .sort();
+const appliedRows = migrationNames.map(nombre => ({ nombre }));
+const listApplied = 'SELECT nombre FROM schema_migrations';
+const lookupMigration = 'SELECT nombre FROM schema_migrations WHERE nombre = $1';
+const lock = 'SELECT pg_advisory_xact_lock(607_001)';
+const bootstrap = [
+  ['BEGIN'],
+  [lock],
+  [expect.stringContaining('CREATE TABLE IF NOT EXISTS schema_migrations')],
+  ['COMMIT'],
+  [listApplied],
+];
 
 test('ordena los SQL pendientes por nombre y omite los aplicados', () => {
   const files = ['010_final.sql', 'README.md', '002_segunda.sql', '001_init.sql', '003.sql.bak'];
@@ -20,49 +39,52 @@ function mockConnection() {
   return { pool, client };
 }
 
-test('ejecuta y registra la migración en la misma transacción y se salta una ya aplicada', async () => {
+test('ejecuta y registra cada migración en su transacción y omite las ya aplicadas', async () => {
   const { pool, client } = mockConnection();
   client.query.mockImplementation(async () => ({ rows: [] }));
-  const dir = 'db/migrations';
+  const transactions = await Promise.all(migrationNames.map(async name => [
+    ['BEGIN'],
+    [lock],
+    [lookupMigration, [name]],
+    [await readFile(join(dir, name), 'utf8')],
+    ['INSERT INTO schema_migrations (nombre) VALUES ($1)', [name]],
+    ['COMMIT'],
+  ]));
   await migrate(pool, dir);
-  expect(client.query.mock.calls).toEqual([
-    ['BEGIN'],
-    ['SELECT pg_advisory_xact_lock(607_001)'],
-    [expect.stringContaining('CREATE TABLE IF NOT EXISTS schema_migrations')],
-    ['COMMIT'],
-    ['SELECT nombre FROM schema_migrations'],
-    ['BEGIN'],
-    ['SELECT pg_advisory_xact_lock(607_001)'],
-    ['SELECT nombre FROM schema_migrations WHERE nombre = $1', ['001_init.sql']],
-    [expect.stringContaining('CREATE TABLE source_blocks')],
-    ['INSERT INTO schema_migrations (nombre) VALUES ($1)', ['001_init.sql']],
-    ['COMMIT'],
-  ]);
+  expect(client.query.mock.calls).toEqual([...bootstrap, ...transactions.flat()]);
   client.query.mockClear();
   client.query.mockImplementation(async sql => ({
-    rows: sql === 'SELECT nombre FROM schema_migrations' ? [{ nombre: '001_init.sql' }] : [],
+    rows: sql === listApplied ? appliedRows : [],
   }));
   await migrate(pool, dir);
-  expect(client.query).toHaveBeenCalledTimes(5);
+  expect(client.query.mock.calls).toEqual(bootstrap);
   expect(client.release).toHaveBeenCalledTimes(2);
   await pool.end();
 });
 
 test('comprueba de nuevo el registro con el bloqueo tomado y revierte los fallos', async () => {
   const { pool, client } = mockConnection();
-  client.query.mockImplementation(async sql => ({
-    rows: sql.startsWith('SELECT nombre FROM schema_migrations WHERE') ? [{ nombre: '001_init.sql' }] : [],
+  client.query.mockImplementation(async (sql, values) => ({
+    rows: sql === lookupMigration ? [{ nombre: values?.[0] }] : [],
   }));
-  await migrate(pool, 'db/migrations');
-  expect(client.query).toHaveBeenCalledTimes(9);
-  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+  await migrate(pool, dir);
+  expect(client.query.mock.calls).toEqual([
+    ...bootstrap,
+    ...migrationNames.flatMap(name => [['BEGIN'], [lock], [lookupMigration, [name]], ['COMMIT']]),
+  ]);
+  client.query.mockClear();
+  const [first] = migrationNames;
+  if (!first) throw new Error('Se necesita una migración SQL para probar la reversión');
+  const firstSql = await readFile(join(dir, first), 'utf8');
   const failure = new Error('fallo SQL');
   client.query.mockImplementation(async sql => {
-    if (sql.includes('CREATE TABLE source_blocks')) throw failure;
+    if (sql === firstSql) throw failure;
     return { rows: [] };
   });
-  await expect(migrate(pool, 'db/migrations')).rejects.toBe(failure);
-  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+  await expect(migrate(pool, dir)).rejects.toBe(failure);
+  expect(client.query.mock.calls).toEqual([
+    ...bootstrap, ['BEGIN'], [lock], [lookupMigration, [first]], [firstSql], ['ROLLBACK'],
+  ]);
   expect(client.release).toHaveBeenCalledTimes(2);
   await pool.end();
 });
@@ -71,7 +93,7 @@ test('la entrada CLI exige DATABASE_URL y cierra su pool después de migrar', as
   const argv = process.argv[1];
   process.argv[1] = fileURLToPath(new URL('../../src/cache/migrate.ts', import.meta.url));
   const { pool, client } = mockConnection();
-  client.query.mockImplementation(async () => ({ rows: [{ nombre: '001_init.sql' }] }));
+  client.query.mockImplementation(async sql => ({ rows: sql === listApplied ? appliedRows : [] }));
   const connect = vi.spyOn(pg.Pool.prototype, 'connect').mockImplementation(async () => client);
   const end = vi.spyOn(pg.Pool.prototype, 'end').mockImplementation(async () => {});
   try {
@@ -84,6 +106,7 @@ test('la entrada CLI exige DATABASE_URL y cierra su pool después de migrar', as
     vi.resetModules();
     await import('../../src/cache/migrate');
     expect(connect).toHaveBeenCalledTimes(1);
+    expect(client.query.mock.calls).toEqual(bootstrap);
     expect(client.release).toHaveBeenCalledTimes(1);
     expect(end).toHaveBeenCalledTimes(1);
   } finally {
