@@ -32,3 +32,26 @@ export function motivoGitPeligroso(orden) {
   }
   return null;
 }
+
+// D21: herramientas, ganchos y config de agentes; un cambio en ellos cambia cómo se trabaja.
+const ACOPLADOS = /^(herramientas\/|\.githooks\/|\.claude\/|\.codex\/|\.github\/)/;
+
+/** true si las rutas tocan algo acoplado (salvo tests) y ninguna documentación (docs/ o CLAUDE.md). */
+export function faltaDocumentacion(rutas) {
+  const acoplado = rutas.some((r) => ACOPLADOS.test(r) && !r.endsWith(".test.mjs"));
+  return acoplado && !rutas.some((r) => r.startsWith("docs/") || r === "CLAUDE.md");
+}
+
+/** Motivo para no dejar cerrar la sesión; null si puede cerrar. Bloquea una vez para no entrar en bucle. */
+export function motivoCierre({ rutas, lintOk, yaBloqueado }) {
+  if (yaBloqueado) return null;
+  const motivos = [];
+  if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
+  if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
+  return motivos.length ? `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.` : null;
+}
+
+/** true si la ruta editada es una página del conocimiento de este repo. */
+export function regeneraIndice(ruta, raiz) {
+  return ruta.startsWith(`${raiz}/docs/conocimiento/paginas/`) && ruta.endsWith(".md");
+}

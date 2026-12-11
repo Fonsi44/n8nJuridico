@@ -6,6 +6,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
 - [[encargos-codex]] — Encargos a Codex (ciclo completo)
 - [[eurlex]] — EUR-Lex (SOAP y CELLAR)
+- [[ganchos]] — Ganchos de git y de Claude Code
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
 - [[plataforma-claude]] — Plataforma de Claude para el chat (Haiku 5.5 + Sonnet 5.5)
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes

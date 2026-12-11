@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { problemaMensaje, archivosGrandes } from "./lib/ganchos.mjs";
+import { problemaMensaje, archivosGrandes, faltaDocumentacion } from "./lib/ganchos.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_BYTES = 1024 * 1024;
@@ -27,6 +27,12 @@ function tamanos(staged) {
   return grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null;
 }
 
+// D21: un commit que cambia herramientas, ganchos o config de agentes trae su documentación.
+function documentacion() {
+  const rutas = git("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean);
+  return faltaDocumentacion(rutas) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null;
+}
+
 function verificar(staged) {
   const tests = fs.readdirSync(path.join(RAIZ, "herramientas/lib")).filter((f) => f.endsWith(".test.mjs"))
     .map((f) => path.join("herramientas/lib", f));
@@ -35,6 +41,7 @@ function verificar(staged) {
     paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"]),
     paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []), "--redact", "--no-banner", "."]),
     tamanos(staged),
+    staged ? documentacion() : null,
   ];
   const pkg = path.join(RAIZ, "package.json");
   if (!staged && fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar) {

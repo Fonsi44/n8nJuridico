@@ -14,7 +14,7 @@ _Loose thoughts, not yet committed to._
 _What we're working toward now. Use `- [ ]` / `- [x]` checklists._
 
 Mejoras antes de la Tarea 2 (aprobadas el 2026-12-11):
-- [ ] D21: ganchos de context-mode (salud y versión al empezar, autoUpdate), puerta de docs en Stop, índice automático, docs acopladas en el commit
+- [x] D21: ganchos de context-mode (salud y versión al empezar, autoUpdate), puerta de docs en Stop, índice automático, docs acopladas en el commit
 - [ ] D22: Codex sin MCP (pjm y CLI de context-mode); Claude usa projectmem por `pjm`
 - [ ] D23: `--help` en las herramientas; skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); regla de skills en Codex y en los subagentes
 - [x] D25: docs en estado actual, comprobado por el lint

@@ -13,7 +13,7 @@ plan: `docs/superpowers/plans/`. Mapa de la documentación: `docs/README.md`.
 - Herramientas: `node --test herramientas/lib/*.test.mjs` a 0 antes de comitear.
 - Fuentes web: robots.txt y límites de uso; nunca saltar 403 ni CAPTCHA. Secretos solo en `.env.local`.
 - Salidas grandes por context-mode; `graphify explain` solo para callers (ver `docs/conocimiento/paginas/herramientas-contexto.md`).
-- Ganchos de git en `.githooks/` (`git config core.hooksPath .githooks` en cada clon). Nunca `--no-verify`.
+- Ganchos de git y de Claude: `docs/conocimiento/paginas/ganchos.md` (`git config core.hooksPath .githooks` en cada clon). Nunca `--no-verify`.
 - Responder siempre en español.
 
 <!-- >>> projectmem bridge >>> -->

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { problemaMensaje, archivosGrandes, motivoGitPeligroso } from "./ganchos.mjs";
+import { problemaMensaje, archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice } from "./ganchos.mjs";
 
 test("acepta los formatos reales del repo y del plan", () => {
   for (const m of ["fix(codex): lanzar recoge el diff", "docs: segundo cerebro", "feat(llm): proveedores",
@@ -36,4 +36,27 @@ test("deja pasar el uso normal, aunque el mensaje mencione los flags", () => {
     "echo git reset --hard", "git merge --ff-only codex/x", "git commit -m 'reset --hard prohibido'"]) {
     assert.equal(motivoGitPeligroso(c), null, c);
   }
+});
+
+test("D21: tocar una herramienta, un gancho o la config de agentes exige tocar su documentación", () => {
+  assert.equal(faltaDocumentacion(["herramientas/codex.mjs"]), true);
+  assert.equal(faltaDocumentacion([".githooks/pre-commit", ".claude/settings.json"]), true);
+  assert.equal(faltaDocumentacion(["herramientas/codex.mjs", "docs/conocimiento/paginas/encargos-codex.md"]), false);
+  assert.equal(faltaDocumentacion(["herramientas/lib/codex.test.mjs"]), false);   // solo tests: no cambia el uso
+  assert.equal(faltaDocumentacion(["src/domain/types.ts", "package.json"]), false);
+  assert.equal(faltaDocumentacion([]), false);
+});
+
+test("D21: el cierre se bloquea por cambios sin documentar o lint roto, una sola vez", () => {
+  assert.equal(motivoCierre({ rutas: [], lintOk: true, yaBloqueado: false }), null);
+  assert.match(motivoCierre({ rutas: [".codex/config.toml"], lintOk: true, yaBloqueado: false }), /documentación/);
+  assert.match(motivoCierre({ rutas: [], lintOk: false, yaBloqueado: false }), /saber\.mjs lint/);
+  assert.equal(motivoCierre({ rutas: [".codex/config.toml"], lintOk: false, yaBloqueado: true }), null);
+});
+
+test("D21: editar una página del conocimiento regenera el índice", () => {
+  assert.equal(regeneraIndice("/r/docs/conocimiento/paginas/boe-api.md", "/r"), true);
+  assert.equal(regeneraIndice("/r/docs/conocimiento/paginas/errores/x.md", "/r"), true);
+  assert.equal(regeneraIndice("/r/docs/DECISIONES.md", "/r"), false);
+  assert.equal(regeneraIndice("/otro/docs/conocimiento/paginas/a.md", "/r"), false);
 });

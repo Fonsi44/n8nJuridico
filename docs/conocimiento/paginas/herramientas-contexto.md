@@ -9,8 +9,13 @@ actualizado: 2026-12-11
 - Regla: toda salida de más de ~20 líneas (tests, logs, JSON, páginas web) por `ctx_execute`/`ctx_batch`,
   imprimiendo solo la conclusión. Lo que se consulta varias veces: `ctx_index` + `ctx_search`.
 - Bash directo solo para git de escritura, lanzadores, tests y órdenes sin salida.
-- Actualizar: `claude plugin marketplace update context-mode && claude plugin update context-mode@context-mode`
-  y reiniciar la sesión.
+- **Al día solo (D21)**: `.claude/settings.json` declara su marketplace con `autoUpdate: true`. Al empezar cada
+  sesión, `node herramientas/gancho.mjs inicio` ejecuta `context-mode doctor --agents claude-code --json` y compara
+  el plugin y la CLI con npm. Si algo falla o está atrasado, lo avisa con la orden que lo arregla; si todo
+  está bien, no dice nada. El check «copy» del doctor se ignora porque mira instalaciones del plugin de otros
+  proyectos (hay 60 fijadas en la 2.2.1).
+- La CLI global vive en el Node de fnm (`npm install -g context-mode@<versión>`). El 2026-12-11 estaba en la 2.2.1
+  y se subió a la 2.2.12.
 
 ## graphify (`graphifyy` 0.9.114, Apache-2.0, en `~/.local/bin/graphify`)
 - Grafo sin LLM del código (AST) y de las secciones de los `.md`. Salida en `graphify-out/` (no se versiona).
