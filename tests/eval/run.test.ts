@@ -477,6 +477,15 @@ test('describirRespuesta guarda el texto, la fecha y las evidencias de una respu
   })).toMatchObject({ intentos: ['boe: arrendamientos fianza'], candidatas: ['BOE-A-1994-26003'] });
 });
 
+test('describirRespuesta conserva la causa técnica de la abstención en el informe JSON', () => {
+  const causaTecnica = { sitio: 'conexion', clase: 'APIConnectionTimeoutError', estadoHttp: null } as const;
+  const respuesta: FinalAnswer = {
+    kind: 'abstention', reason: 'llm_no_disponible', message: 'El modelo no responde.',
+    tried: [], candidates: [], notices: [], causaTecnica,
+  };
+  expect(JSON.parse(JSON.stringify(describirRespuesta('c5', respuesta)))).toMatchObject({ causaTecnica });
+});
+
 test('describirRespuesta sin evidencias deja la fecha en null', () => {
   const sinEvidencia: FinalAnswer = {
     kind: 'answer', text: '', evidence: [], notices: [],

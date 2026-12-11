@@ -2,6 +2,7 @@
 // la interfaz (T11) y el evaluador (T12) sin que se pisen. La implementación de runQuestion vive en run.ts (T9).
 import type { AuditResult } from '../core/audit';
 import type { Evidence, NormaMeta, SourceId } from '../domain/types';
+import type { LlmFailureCause } from '../llm/provider';
 
 /** Un turno del historial de la conversación. */
 export interface Turno {
@@ -28,7 +29,7 @@ export type MotivoAbstencion = 'sin_evidencia' | 'auditoria' | 'fuente_no_dispon
 /** Respuesta final: auditada (cada evidencia lleva su refDate), o abstención explicada. */
 export type FinalAnswer =
   | { kind: 'answer'; text: string; evidence: Evidence[]; audit: AuditResult; notices: string[] }
-  | { kind: 'abstention'; reason: MotivoAbstencion; message: string; tried: Intento[]; candidates: NormaMeta[]; notices: string[] };
+  | { kind: 'abstention'; reason: MotivoAbstencion; message: string; tried: Intento[]; candidates: NormaMeta[]; notices: string[]; causaTecnica?: LlmFailureCause };
 
 /** runQuestion ya construido con sus dependencias (T9). La API y el evaluador lo reciben inyectado. */
 export type RunQuestion = (q: { question: string; history: Turno[] }, emit: (e: ProgressEvent) => void) => Promise<FinalAnswer>;

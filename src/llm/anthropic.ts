@@ -1,7 +1,7 @@
 // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
 import Anthropic from '@anthropic-ai/sdk';
 import { eurCost, type SpendStore } from './budget';
-import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmProvider } from './provider';
+import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
 
 type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
   & Partial<Pick<Anthropic.Usage, 'cache_read_input_tokens' | 'cache_creation_input_tokens'>>;
@@ -23,6 +23,9 @@ interface Config { model: string; budget: number; prices: Prices; advisor?: Advi
 
 const blocked = new WeakSet<SpendStore>();
 const PROMPT_OVERHEAD = 512;
+const MAX_RETRIES = 2;
+const RETRYABLE_STATUS = new Set<number | undefined>([429, 500, 502, 503, 529]);
+const MAX_TIMER_DELAY = 2 ** 31 - 1;
 // Cota de contexto conservadora para el contenido interno de la beta, que el cliente no puede estimar.
 const TOOL_CONTEXT_TOKENS = 1_000_000;
 
@@ -45,21 +48,51 @@ async function request(
   params: Anthropic.MessageCreateParamsNonStreaming,
   advisor: Advisor | undefined,
 ) {
-  try {
-    if (!advisor) return { response: await client.messages.create(params) };
-    const response = await client.beta.messages.create({
-      ...params,
-      betas: ['advisor-tool-2026-03-01'],
-      tools: [{
-        type: 'advisor_20260301', name: 'advisor', model: advisor.model,
-        max_uses: advisor.maxUses, max_tokens: params.max_tokens,
-      }],
-    });
-    return { response, iterations: response.usage.iterations };
-  } catch (error) {
-    if (error instanceof Anthropic.APIConnectionError) throw new LlmUnavailableError('El modelo no responde');
-    throw error;
+  if (!advisor) return { response: await client.messages.create(params) };
+  const response = await client.beta.messages.create({
+    ...params,
+    betas: ['advisor-tool-2026-03-01'],
+    tools: [{
+      type: 'advisor_20260301', name: 'advisor', model: advisor.model,
+      max_uses: advisor.maxUses, max_tokens: params.max_tokens,
+    }],
+  });
+  return { response, iterations: response.usage.iterations };
+}
+
+function unavailable(message: string, causa: LlmFailureCause): LlmUnavailableError {
+  console.error('[anthropic] modelo no disponible', causa);
+  return new LlmUnavailableError(message, causa);
+}
+
+function spendFailure(clase: string): LlmUnavailableError {
+  return unavailable('No se pudo registrar el gasto del modelo', { sitio: 'gasto', clase, estadoHttp: null });
+}
+
+function errorClass(error: unknown): string {
+  return error instanceof Error ? error.constructor.name : 'Error';
+}
+
+function retryDelay(error: Anthropic.APIError, attempt: number): number {
+  const header = error.headers?.get('retry-after') ?? '';
+  const seconds = Number(header);
+  const retryAfter = Number.isNaN(seconds) ? Date.parse(header) - Date.now() : seconds * 1000;
+  const backoff = 250 * 2 ** attempt * (1 + Math.random() / 2);
+  return Math.ceil(Math.max(backoff, retryAfter || 0));
+}
+
+async function retryRequest(error: unknown, attempt: number): Promise<void> {
+  if (!(error instanceof Anthropic.APIError)) throw error;
+  const estadoHttp = error.status ?? null;
+  if (attempt < MAX_RETRIES && (error instanceof Anthropic.APIConnectionError || RETRYABLE_STATUS.has(error.status))) {
+    const delay = retryDelay(error, attempt);
+    // Node convierte esperas superiores al máximo del temporizador en 1 ms.
+    if (delay <= MAX_TIMER_DELAY) {
+      await new Promise<void>(resolve => setTimeout(resolve, delay));
+      return;
+    }
   }
+  throw unavailable('El modelo no responde', { sitio: 'conexion', clase: error.name, estadoHttp });
 }
 
 function charge(model: string, usage: Usage, prices: Prices) {
@@ -107,30 +140,44 @@ function getText(response: Response | BetaResponse): string {
 export function createAnthropicProvider(client: AnthropicClient, spend: SpendStore, config: Config): LlmProvider {
   return {
     async complete(args) {
-      if (blocked.has(spend)) throw new LlmUnavailableError('No se pudo registrar el gasto del modelo');
       const advisor = args.advisor ? config.advisor : undefined;
       const params = buildRequest(args, config.model);
       if (!Number.isSafeInteger(params.max_tokens) || params.max_tokens < 0) {
-        throw new LlmUnavailableError('El límite de tokens de salida no es válido');
+        throw unavailable('El límite de tokens de salida no es válido', {
+          sitio: 'limite_salida', clase: 'RangeError', estadoHttp: null,
+        });
       }
-      const reservation = await spend.reserve(estimate(params, config.prices, advisor), config.budget);
-      if (!reservation) throw new BudgetExceededError('Presupuesto de evaluación agotado');
+      const maximumCost = estimate(params, config.prices, advisor);
 
-      let result: Awaited<ReturnType<typeof request>>;
-      try {
-        result = await request(client, params, advisor);
-      } catch (error) {
-        await reservation.release();
-        throw error;
-      }
+      for (let attempt = 0; ; attempt++) {
+        if (blocked.has(spend)) throw spendFailure('RegistroGastoBloqueado');
+        const reservation = await spend.reserve(maximumCost, config.budget).catch(error => {
+          throw spendFailure(errorClass(error));
+        });
+        if (!reservation) throw new BudgetExceededError('Presupuesto de evaluación agotado');
 
-      try {
-        await reservation.settle(chargesFor(result, config, advisor));
-      } catch (error) {
-        blocked.add(spend);
-        throw error;
+        let result: Awaited<ReturnType<typeof request>>;
+        try {
+          result = await request(client, params, advisor);
+        } catch (error) {
+          try {
+            await reservation.release();
+          } catch (releaseError) {
+            blocked.add(spend);
+            throw spendFailure(errorClass(releaseError));
+          }
+          await retryRequest(error, attempt);
+          continue;
+        }
+
+        try {
+          await reservation.settle(chargesFor(result, config, advisor));
+        } catch (error) {
+          blocked.add(spend);
+          throw spendFailure(errorClass(error));
+        }
+        return getText(result.response);
       }
-      return getText(result.response);
     },
   };
 }

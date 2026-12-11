@@ -355,6 +355,7 @@ export function describirRespuesta(caseId: string, respuesta: FinalAnswer) {
     // Búsquedas y normas candidatas: sin ellas no se distingue un fallo del cableado de uno de la búsqueda en vivo.
     return {
       caseId, kind: respuesta.kind, reason: respuesta.reason, text: respuesta.message,
+      ...(respuesta.causaTecnica && { causaTecnica: respuesta.causaTecnica }),
       intentos: respuesta.tried.map(({ source, terms }) => `${source}: ${terms}`),
       candidatas: respuesta.candidates.map(({ id }) => id),
     };

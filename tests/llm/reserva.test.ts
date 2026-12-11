@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: reproduce el cruce del tope y la carrera entre instancias de T16 P1-8.
 import { randomUUID } from 'node:crypto';
+import Anthropic from '@anthropic-ai/sdk';
 import { fc, test as property } from '@fast-check/vitest';
 import pg from 'pg';
 import { assert, expect, test, vi } from 'vitest';
@@ -185,7 +186,7 @@ test.skipIf(!process.env.DATABASE_URL)('un fallo de conexión impide llamar al p
   const pool = new pg.Pool({ connectionString: connectionString.href, connectionTimeoutMillis: 1000 });
   try {
     const f = fixture();
-    await expect(f.provider(createPgSpendStore(pool)).complete(args)).rejects.toMatchObject({ code: '3D000' });
+    await expect(f.provider(createPgSpendStore(pool)).complete(args)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'DatabaseError', estadoHttp: null } });
     expect(f.create).not.toHaveBeenCalled();
   } finally {
     await pool.end();
@@ -196,7 +197,7 @@ test.skipIf(!process.env.DATABASE_URL)('un fallo al consultar el saldo revierte 
   await conPostgres(async (primero, segundo, pool) => {
     const f = fixture();
     await pool.query('ALTER TABLE llm_spend RENAME TO llm_spend_temporal');
-    await expect(f.provider(primero).complete(args)).rejects.toMatchObject({ code: '42P01' });
+    await expect(f.provider(primero).complete(args)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'DatabaseError', estadoHttp: null } });
     expect(f.create).not.toHaveBeenCalled();
 
     await pool.query('ALTER TABLE llm_spend_temporal RENAME TO llm_spend');
@@ -276,3 +277,61 @@ property.prop([fc.integer({ min: 11_000, max: 50_000 }), fc.integer({ min: 2, ma
     expect(await spend.totalEur()).toBeLessThanOrEqual(5);
   },
 );
+
+test.skipIf(!process.env.DATABASE_URL).each([1, 3])(
+  'Postgres libera %i intentos fallidos y conserva solo el cargo que corresponde', async fallos => {
+    await conPostgres(async (primero, segundo, pool) => {
+      const f = fixture();
+      const ids: string[] = [];
+      let exitos = 0;
+      f.create.mockImplementation(async () => {
+        const { rows } = await pool.query<{ id: string }>('SELECT id FROM llm_spend_reservations');
+        expect(rows).toHaveLength(1);
+        const [held] = rows;
+        assert(held);
+        ids.push(held.id);
+        if (ids.length <= fallos) throw new Anthropic.APIConnectionError({});
+        exitos++;
+        return { content: [], stop_reason: 'end_turn', usage: { input_tokens: 90, output_tokens: 1 } };
+      });
+      const result = f.provider(primero).complete(args);
+      if (fallos === 1) await expect(result).resolves.toBe('');
+      else await expect(result).rejects.toMatchObject({
+        causa: { sitio: 'conexion', clase: 'APIConnectionError', estadoHttp: null },
+      });
+      expect(exitos).toBe(fallos === 1 ? 1 : 0);
+      expect(ids).toHaveLength(fallos === 1 ? 2 : 3);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(await segundo.totalEur()).toBe(exitos * 0.000091);
+      expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
+      expect((await pool.query('SELECT id FROM llm_spend')).rows).toHaveLength(exitos);
+    });
+  },
+);
+
+test.skipIf(!process.env.DATABASE_URL)('Postgres deniega el reintento si otro pool agotó el saldo tras la liberación', async () => {
+  await conPostgres(async (primero, segundo, pool) => {
+    const f = fixture();
+    f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
+    const spend: SpendStore = {
+      ...primero,
+      async reserve(eur, budget) {
+        const held = await primero.reserve(eur, budget);
+        if (!held) return null;
+        return {
+          settle: held.settle,
+          async release() {
+            await held.release();
+            const concurrente = await segundo.reserve(5, 5);
+            assert(concurrente);
+            await concurrente.settle([{ ...cargo, eur: 5 }]);
+          },
+        };
+      },
+    };
+    await expect(f.provider(spend).complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(await primero.totalEur()).toBe(5);
+    expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
+  });
+});

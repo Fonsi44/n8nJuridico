@@ -172,6 +172,7 @@ test.each(['general_harms', null] as const)('registra el gasto antes de rechazar
   await expect(error).rejects.toBeInstanceOf(LlmRefusalError);
   await expect(error).rejects.toThrow(category ? /general_harms/ : /^El modelo rechazó la petición$/);
   expect(f.settle).toHaveBeenCalledTimes(1);
+  expect(f.create).toHaveBeenCalledTimes(1);
   expect(await f.spend.totalEur()).toBe(0.00315);
 });
 
@@ -242,23 +243,129 @@ test('acepta una respuesta beta sin iteraciones del advisor', async () => {
   expect(f.settle).toHaveBeenCalledTimes(1);
 });
 
-test.each([new Anthropic.APIConnectionError({ message: 'ECONNREFUSED' }), new Anthropic.APIConnectionTimeoutError()])(
-  'traduce %s y no registra una respuesta inexistente', async error => {
-    const f = fixture();
-    f.create.mockRejectedValue(error);
+function httpError(status: number, headers = new Headers()) {
+  return Anthropic.APIError.generate(status, undefined, 'detalle privado', headers);
+}
+
+test('reintenta una conexión fallida y liquida solo la respuesta, con reservas distintas', async () => {
+  const f = fixture();
+  f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
+  await expect(f.start().complete(args)).resolves.toBe('unodos');
+  expect(f.reserve).toHaveBeenCalledTimes(2);
+  expect(f.release).toHaveBeenCalledTimes(1);
+  expect(f.settle).toHaveBeenCalledTimes(1);
+  expect(f.release.mock.invocationCallOrder[0]).toBeLessThan(f.reserve.mock.invocationCallOrder[1]!);
+  expect(f.reserve.mock.invocationCallOrder[1]).toBeLessThan(f.create.mock.invocationCallOrder[1]!);
+});
+
+test.each([
+  [new Anthropic.APIConnectionError({ message: 'detalle privado' }), 'APIConnectionError', null],
+  [new Anthropic.APIConnectionTimeoutError(), 'APIConnectionTimeoutError', null],
+  ...[429, 500, 502, 503, 529].map(status => {
+    const error = httpError(status);
+    return [error, error.name, status] as const;
+  }),
+] as const)('agota tres intentos ante %s con causa segura y sin saldo retenido', async (error, clase, estadoHttp) => {
+  const f = fixture();
+  f.create.mockRejectedValue(error);
+  const causa = { sitio: 'conexion', clase, estadoHttp };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
     const result = f.start().complete(args);
     await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
-    await expect(result).rejects.toThrow('El modelo no responde');
+    await expect(result).rejects.toMatchObject({ message: 'El modelo no responde', causa });
+    expect(log).toHaveBeenCalledExactlyOnceWith('[anthropic] modelo no disponible', causa);
+    expect(f.create).toHaveBeenCalledTimes(3);
+    expect(f.reserve).toHaveBeenCalledTimes(3);
+    expect(f.release).toHaveBeenCalledTimes(3);
     expect(f.settle).not.toHaveBeenCalled();
-    expect(f.release).toHaveBeenCalledTimes(1);
-  },
-);
+    const entireBudget = await f.spend.reserve(5, 5);
+    expect(entireBudget).not.toBeNull();
+    await entireBudget?.release();
+  } finally {
+    log.mockRestore();
+  }
+});
 
-test('propaga el error HTTP original incluso si su mensaje parece de conexión', async () => {
+test.each([400, 401, 403, 408, 501])('el HTTP %s termina sin reintento ni datos brutos', async status => {
   const f = fixture();
-  const error = new Anthropic.APIError(400, undefined, 'ECONNREFUSED', undefined);
+  const error = httpError(status);
   f.create.mockRejectedValue(error);
-  await expect(f.start().complete(args)).rejects.toBe(error);
+  await expect(f.start().complete(args)).rejects.toMatchObject({
+    message: 'El modelo no responde',
+    causa: { sitio: 'conexion', clase: error.name, estadoHttp: status },
+  });
+  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(f.reserve).toHaveBeenCalledTimes(1);
+  expect(f.release).toHaveBeenCalledTimes(1);
+});
+
+test('la segunda reserva puede denegarse si se agotó el saldo entre intentos', async () => {
+  const f = fixture();
+  f.create.mockImplementationOnce(async () => {
+    await f.spend.add({ provider: 'fixture', model: 'fixture', inTok: 0, outTok: 0, eur: 5 });
+    throw new Anthropic.APIConnectionError({});
+  });
+  await expect(f.start().complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.reserve).toHaveBeenCalledTimes(2);
+  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(f.release).toHaveBeenCalledTimes(1);
+  expect(f.settle).not.toHaveBeenCalled();
+});
+
+test('un fallo al liberar retiene la reserva y bloquea el almacén', async () => {
+  const f = fixture();
+  f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
+  f.release.mockRejectedValueOnce(new Error('detalle privado'));
+  await expect(f.start().complete(args)).rejects.toMatchObject({
+    causa: { sitio: 'gasto', clase: 'Error', estadoHttp: null },
+  });
+  await expect(f.start().complete(args)).rejects.toMatchObject({
+    causa: { sitio: 'gasto', clase: 'RegistroGastoBloqueado', estadoHttp: null },
+  });
+  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(f.reserve).toHaveBeenCalledTimes(1);
+  expect(f.settle).not.toHaveBeenCalled();
+  await expect(f.spend.reserve(5, 5)).resolves.toBeNull();
+});
+
+test('un Retry-After superior al temporizador de Node evita el reintento prematuro', async () => {
+  const f = fixture();
+  f.create.mockRejectedValueOnce(httpError(429, new Headers({ 'Retry-After': '2147484' })));
+  await expect(f.start().complete(args)).rejects.toMatchObject({
+    causa: { sitio: 'conexion', clase: 'RateLimitError', estadoHttp: 429 },
+  });
+  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(f.release).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['2', 2000, 0, 500],
+  ['Fri, 11 Dec 2026 12:00:03 GMT', 3000, 0, 500],
+  ['inválido', 250, 0, 500],
+  ['0', 313, 0.5, 625],
+])('respeta Retry-After %s y la segunda espera creciente', async (header, primeraEspera, jitter, segundaEspera) => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-11T12:00:00Z'));
+  const random = vi.spyOn(Math, 'random').mockReturnValue(jitter);
+  try {
+    const f = fixture();
+    f.create.mockRejectedValueOnce(httpError(429, new Headers({ 'Retry-After': header })));
+    f.create.mockRejectedValueOnce(httpError(503));
+    const result = Promise.allSettled([f.start().complete(args)]);
+    await vi.advanceTimersByTimeAsync(primeraEspera - 1);
+    expect(f.create).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.create).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(segundaEspera - 1);
+    expect(f.create).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toEqual([{ status: 'fulfilled', value: 'unodos' }]);
+    expect(f.create).toHaveBeenCalledTimes(3);
+  } finally {
+    random.mockRestore();
+    vi.useRealTimers();
+  }
 });
 
 test('revisa el gasto de cada llamada concurrente después de contabilizar la anterior', async () => {
@@ -278,7 +385,10 @@ test('el proveedor falso ejecuta el guion con el sistema y los mensajes', async 
 
 test.each([-1, 0.5, NaN, Infinity])('rechaza un máximo de salida inválido (%s) antes de reservar', async maxTokens => {
   const f = fixture();
-  await expect(f.start().complete({ ...args, maxTokens })).rejects.toThrow('El límite de tokens de salida no es válido');
+  await expect(f.start().complete({ ...args, maxTokens })).rejects.toMatchObject({
+    message: 'El límite de tokens de salida no es válido',
+    causa: { sitio: 'limite_salida', clase: 'RangeError', estadoHttp: null },
+  });
   expect(f.reserve).not.toHaveBeenCalled();
   expect(f.create).not.toHaveBeenCalled();
 });
@@ -286,7 +396,7 @@ test.each([-1, 0.5, NaN, Infinity])('rechaza un máximo de salida inválido (%s)
 test('impide la llamada si falla el acceso a la reserva', async () => {
   const f = fixture();
   f.reserve.mockRejectedValueOnce(new Error('Base de datos no disponible'));
-  await expect(f.start().complete(args)).rejects.toThrow('Base de datos no disponible');
+  await expect(f.start().complete(args)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'Error', estadoHttp: null } });
   expect(f.create).not.toHaveBeenCalled();
 });
 
@@ -294,8 +404,12 @@ test('impide nuevas llamadas desde el mismo almacén después de un fallo de reg
   const f = fixture();
   const error = new Error('Base de datos no disponible');
   f.settle.mockRejectedValueOnce(error);
-  await expect(f.start().complete(args)).rejects.toBe(error);
-  await expect(f.start().complete(args)).rejects.toThrow('No se pudo registrar el gasto del modelo');
+  await expect(f.start().complete(args)).rejects.toMatchObject({
+    message: 'No se pudo registrar el gasto del modelo', causa: { sitio: 'gasto', clase: 'Error', estadoHttp: null },
+  });
+  await expect(f.start().complete(args)).rejects.toMatchObject({
+    causa: { sitio: 'gasto', clase: 'RegistroGastoBloqueado', estadoHttp: null },
+  });
   expect(f.create).toHaveBeenCalledTimes(1);
 });
 

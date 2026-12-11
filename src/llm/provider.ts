@@ -16,7 +16,17 @@ export interface LlmProvider {
   }): Promise<string>;
 }
 
-export class LlmUnavailableError extends Error {}
+export interface LlmFailureCause {
+  sitio: 'conexion' | 'gasto' | 'limite_salida';
+  clase: string;
+  estadoHttp: number | null;
+}
+
+export class LlmUnavailableError extends Error {
+  constructor(message: string, readonly causa?: LlmFailureCause) {
+    super(message);
+  }
+}
 export class BudgetExceededError extends Error {}
 export class LlmRefusalError extends Error {}
 

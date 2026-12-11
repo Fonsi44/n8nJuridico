@@ -3,7 +3,7 @@ import { getNormaConTexto } from '../cache/cached-connector';
 import { auditDraft, type AuditResult } from '../core/audit';
 import { resolveVigencia } from '../core/vigencia';
 import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
-import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmProvider } from '../llm/provider';
+import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
 import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
 import { comprobarImplicacion } from './implicacion';
@@ -167,11 +167,14 @@ async function collectEvidence(
   }
 }
 
-function abstain(state: SearchState, reason: MotivoAbstencion, message = MESSAGES[reason]): FinalAnswer {
+function abstain(
+  state: SearchState, reason: MotivoAbstencion, message = MESSAGES[reason], causaTecnica?: LlmFailureCause,
+): FinalAnswer {
   return {
     kind: 'abstention', reason, message, tried: state.tried,
     candidates: [...state.candidates.values()],
     notices: [...NOTICES],
+    ...(causaTecnica && { causaTecnica }),
   };
 }
 
@@ -211,7 +214,7 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
 
 function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
   if (error instanceof BudgetExceededError) return abstain(state, 'presupuesto');
-  if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible');
+  if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
   console.error('[runQuestion] error inesperado', logDetail(error));
   return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');

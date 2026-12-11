@@ -705,6 +705,17 @@ test.each([
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
+test('la abstención del redactor conserva la causa técnica y el mensaje público', async () => {
+  const { deps, emit, complete } = setup();
+  const causa = { sitio: 'conexion', clase: 'InternalServerError', estadoHttp: 503 } as const;
+  complete.mockResolvedValueOnce(JSON.stringify(plan))
+    .mockRejectedValueOnce(new LlmUnavailableError('El modelo no responde', causa));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'abstention', reason: 'llm_no_disponible', message: 'El modelo no responde.',
+    causaTecnica: causa, tried: [{ source: 'boe', terms: 'arrendamientos plazo mínimo' }],
+  });
+});
+
 test('el rechazo del redactor conserva los intentos y las candidatas', async () => {
   const { deps, emit, complete } = setup();
   complete.mockResolvedValueOnce(JSON.stringify(plan)).mockRejectedValueOnce(new LlmRefusalError('privado'));
