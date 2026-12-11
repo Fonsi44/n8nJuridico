@@ -21,7 +21,7 @@ Skills: superpowers:test-driven-development, superpowers:systematic-debugging, s
 
 ## Archivos que puedes tocar
 
-`src/llm/*`, `src/cache/migrate.ts` y migraciones nuevas solo para la tabla de gasto, `src/server/deps.ts` (solo el cableado del gasto), `tests/llm/*`, `tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
+`src/llm/*`, `tests/cache/migrate.test.ts`, `src/cache/migrate.ts` y migraciones nuevas solo para la tabla de gasto, `src/server/deps.ts` (solo el cableado del gasto), `tests/llm/*`, `tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
 
 ## Tests
 
@@ -43,3 +43,10 @@ Skills: superpowers:test-driven-development, superpowers:systematic-debugging, s
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (T20, segunda ejecución)
+
+Tu primera entrega está en el worktree y es correcta, pero `pnpm test` falla en `tests/cache/migrate.test.ts` (sus
+dobles fijan 001 como única migración). Ese archivo ya está permitido: actualízalo para que no dependa del número de
+migraciones, sin debilitar lo que comprueba. Tu entrega ya está comiteada y rebasada sobre main (con T18, T19 y T21).
+Nada más.
