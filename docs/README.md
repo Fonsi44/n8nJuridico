@@ -26,6 +26,7 @@ fuentes locales y enlaces. Para buscar: `rg -i "<tema>" docs/`.
 - Topes que comprueba `saber.mjs lint`, con aviso desde el 80 %: CLAUDE.md ≤ 40 líneas sin contar el
   bloque de projectmem; DECISIONES.md ≤ 30 filas (al acercarse, se fusionan las que se solapan).
 - Los documentos dicen solo lo vigente: nada de tachados (`~~`) ni `sustituye a` (D25; lo comprueba el lint).
+  Si un texto jurídico lo necesita (`la Ley X sustituye a…`), va entre comillas invertidas y el lint lo ignora.
   Lo anterior está en git.
 
 - Antes de investigar algo, busca si ya está: `rg -i "<tema>" docs/`.

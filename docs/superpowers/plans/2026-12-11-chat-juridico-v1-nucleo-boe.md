@@ -6,7 +6,7 @@
 
 **Architecture:** Una sola aplicación Next.js (App Router) en TypeScript. El núcleo es puro y no depende de la red ni de la base de datos: vigencia, normalización, verificación de citas, auditoría y juez. Las piezas con efectos (conectores, caché, proveedores LLM) entran por inyección de dependencias en un pipeline fijo de 2 llamadas al LLM. La UI recibe eventos de progreso por SSE y la respuesta solo cuando ha pasado la auditoría.
 
-**Tech Stack:** Node 24, pnpm, Next.js 16, React 19, TypeScript estricto, ESLint 10 (flat config) con eslint-config-next 16 y typescript-eslint 8, zod 4, Vitest 5, fast-xml-parser 5, pg 8, openai 7 (cliente de LM Studio), @anthropic-ai/sdk 1.20, Postgres 17 en Docker (colima).
+**Tech Stack:** Node 24, pnpm, Next.js 16, React 19, TypeScript estricto, ESLint 10 (flat config) con eslint-config-next 16 y typescript-eslint 8, zod 4, Vitest 5, fast-xml-parser 5, pg 8, openai 7 (cliente de LM Studio), @anthropic-ai/sdk 1.19 (la 1.20 la bloquea la antigüedad mínima de pnpm; ver dependencias-js), Postgres 17 en Docker (colima).
 
 **Spec:** `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`
 
@@ -26,7 +26,7 @@
 - Una cita literal necesita **≥ 25 caracteres y ≥ 4 palabras** por fragmento.
 - Umbral de abstención configurable: `ABSTENTION_FAILED_RATIO=0.3`.
 - Pruebas contra las APIs reales: en `tests/live/`, fuera de `pnpm test`, con `pnpm test:live`.
-- Antes de escribir código contra una librería (Next.js, zod, openai, @anthropic-ai/sdk, pg, fast-xml-parser, Vitest), consultar su documentación actual con Context7 para la versión instalada.
+- Antes de escribir código contra una librería (Next.js, zod, openai, @anthropic-ai/sdk, pg, fast-xml-parser, Vitest) hay que comprobar su documentación actual para la versión instalada. Codex no tiene Context7 (D22): lo comprueba el coordinador con Context7 y lo copia en el ENCARGO (skill `encargo-codex`).
 - Toda salida de un LLM pasa por `stripThinking()`, que quita `<think>…</think>`, antes de parsearla o auditarla. Modelo local por defecto: `qwen3.5-9b-nothink` (comprobado con `lms ls` el 2026-12-11).
 - Comportamiento verificado de la búsqueda del BOE (2026-12-11): un valor de varias palabras sin comillas devuelve **0 resultados**; hay que usar `campo:palabra and campo:palabra` o `campo:"frase exacta"`. Los signos `¿?` en el valor devuelven 0. **No hay orden por relevancia**: por defecto se ordena por fecha de actualización. `texto:a and texto:b` sobre toda la norma da mucho ruido; la combinación que funciona es `titulo:<palabra> and texto:"<frase>"`. Probado: `texto:"plazo mínimo" and titulo:arrendamientos` devuelve la LAU.
 - Derogación verificada: `/id/{id}/metadatos` trae `fecha_derogacion` (AAAAMMDD), `estatus_derogacion` y `estatus_anulacion` (la búsqueda no los trae). Un artículo derogado dentro de una norma vigente aparece como una **versión nueva** cuyo texto es «Artículo 38. Competencia. (Derogado)».

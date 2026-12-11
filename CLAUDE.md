@@ -21,7 +21,7 @@ plan: `docs/superpowers/plans/`. Mapa de la documentación: `docs/README.md`.
 
 ## projectmem por CLI (D22)
 
-- Al empezar, el gancho de inicio inyecta `pjm brief`. Plan e intenciones: `.projectmem/plan.md` (se edita directo).
+- Al empezar, el gancho de inicio inyecta `pjm brief`; si no está en el contexto, ejecuta `pjm brief` antes de nada. Plan e intenciones: `.projectmem/plan.md` (se edita directo).
 - Antes de tocar archivos: `pjm precheck <archivos>`. Buscar en la memoria: `pjm search "<tema>"`.
 - Registrar: `pjm log "<fallo>"`, `pjm attempt`, `pjm fix`, `pjm decision "<regla>"`, `pjm note "gotcha: …"`
   (detalle con `--help`). Nunca editar `summary.md` ni `events.jsonl` a mano.

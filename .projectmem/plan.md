@@ -25,6 +25,11 @@ Mejoras antes de la Tarea 2 (aprobadas el 2026-12-11):
 ## Next
 _Queued, but not started._
 
+- [ ] T02 (Tarea 2 del plan). Comprobar en su recibo lo que solo un encargo real puede probar:
+  Codex arranca con 0 MCP por el app-server (META y log), descubre `.agents/skills` (RESULTADO
+  «## Skills usadas») y `pjm brief` le funciona desde el sandbox apuntando al repo principal.
+- [ ] Fusionar filas de DECISIONES (24/30; candidatas D13 y D14).
+
 ## Someday / maybe
 
 ## Shipped
