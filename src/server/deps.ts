@@ -60,6 +60,11 @@ export function hoyEnMadrid(ahora: Date = new Date()): IsoDate {
   return parseIsoDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(ahora));
 }
 
+export function crearConectorBoe(pool: pg.Pool, fetch: typeof globalThis.fetch) {
+  return withCache(createBoeConnector({ fetch }), createPgCacheRepo(pool),
+    { normaCheckTtlMs: NORMA_CHECK_TTL_MS, searchTtlMs: SEARCH_TTL_MS });
+}
+
 /** Monta el handler del chat. Falla al montar (no al responder) si la configuración es inválida. */
 export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof fetch }) {
   const { databaseUrl, failedRatioThreshold } = leerConfig(env);
@@ -67,8 +72,7 @@ export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof f
   const implicacion = leerImplicacion(env);
   const pool = new pg.Pool({ connectionString: databaseUrl });   // no conecta hasta la primera consulta
   const llm = createProvider(env, { spend: createPgSpendStore(pool) });
-  const boe = withCache(createBoeConnector({ fetch: deps.fetch }), createPgCacheRepo(pool),
-    { normaCheckTtlMs: NORMA_CHECK_TTL_MS, searchTtlMs: SEARCH_TTL_MS });
+  const boe = crearConectorBoe(pool, deps.fetch);
   const runQuestion = createRunQuestion({
     llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,
     verificador, implicacion, esfuerzoRedactor: leerEsfuerzoRedactor(env),

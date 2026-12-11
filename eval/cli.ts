@@ -1,12 +1,12 @@
 // NUEVO-PORQUE: pnpm eval. Monta runQuestion con Haiku real (mismo proveedor y control de gasto que el chat, D3/D9)
-// y el conector de fixtures del BOE (resultados reproducibles, sin red). Solo cableado: la lógica está en run.ts.
+// y el mismo conector del BOE con caché de Postgres.
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
 import { createPgSpendStore } from '../src/llm/budget';
 import { createProvider } from '../src/llm/provider';
 import { createRunQuestion } from '../src/pipeline/run';
-import { leerConfig, leerEsfuerzoRedactor, leerVerificador } from '../src/server/deps';
-import { comprobarArbolEvaluacion, ejecutarReplicas, MAX_EVIDENCIA, opcionesEval } from './run';
+import { crearConectorBoe, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../src/server/deps';
+import { comprobarArbolEvaluacion, ejecutarReplicas, limitarModeloEval, MAX_EVIDENCIA, opcionesEval, vigilarBoe } from './run';
 
 function resolverRevisionGit(): string {
   const opcionesGit = { encoding: 'utf8', timeout: 5000 } as const;
@@ -30,20 +30,24 @@ const revisionGit = (() => {
 })();
 const { databaseUrl, failedRatioThreshold } = leerConfig(process.env);
 const verificador = leerVerificador(process.env);
+const implicacion = leerImplicacion(process.env);
 const esfuerzoRedactor = leerEsfuerzoRedactor(process.env);
 const pool = new pg.Pool({ connectionString: databaseUrl });
 try {
   let gastoMicroEur = 0n;
   const spend = createPgSpendStore(pool, (micros) => { gastoMicroEur += micros; });
-  const llm = createProvider(process.env, { spend });
+  const llm = limitarModeloEval(createProvider(process.env, { spend }), process.env.LLM_MODEL ?? '');
+  const ahora = () => new Date();
+  const vigilancia = vigilarBoe(fetch, ahora);
+  const boe = { ...vigilancia, connector: crearConectorBoe(pool, vigilancia.fetch) };
   const entrada = Number(process.env.ANTHROPIC_PRICE_IN_EUR_PER_MTOK);
   const lote = await ejecutarReplicas({
     casosPath: `eval/cases/${bateria}.jsonl`, prerregistroPath: 'eval/PRERREGISTRO.md',
-    crearRunQuestion: (hoy, fixtures) => createRunQuestion({
-      llm, connectors: [fixtures], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, esfuerzoRedactor,
+    crearRunQuestion: (hoy, connector) => createRunQuestion({
+      llm, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
     }),
-    umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora: () => new Date(),
-    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador,
+    umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
+    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador, implicacion,
     presupuesto: {
       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
       precios: {
@@ -52,14 +56,24 @@ try {
         cacheWrite: Number(process.env.ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK?.trim() || entrada * 1.25),
         salida: Number(process.env.ANTHROPIC_PRICE_OUT_EUR_PER_MTOK),
       },
-      gastoAcumuladoEur: () => spend.totalEur(),
+      async gastoAcumuladoEur() {
+        const { rows } = await pool.query<{ gasto: string }>(`
+          SELECT (SELECT COALESCE(SUM(eur), 0) FROM llm_spend)
+               + (SELECT COALESCE(SUM(micros), 0) FROM llm_spend_reservations) / 1000000 AS gasto
+        `);
+        return Number(rows[0]?.gasto);
+      },
       gastoEvaluacionEur: () => Number(gastoMicroEur) / 1_000_000,
     },
   }, replicas);
   const [primero] = lote.informes;
-  const resumen = replicas === 1 ? { ...primero.resumen, archivo: primero.archivo } : {
-    aprobado: lote.aprobado, codigoSalida: lote.codigoSalida,
-    informes: lote.informes.map(({ archivo, replica, resumen }) => ({ archivo, replica, resumen })),
+  const resumen = replicas === 1 ? {
+    ...primero.resumen, archivo: primero.archivo, deriva: primero.deriva, corteBoe: primero.corteBoe,
+    duracionEstimadaSegundos: lote.duracionEstimadaSegundos,
+  } : {
+    aprobado: lote.aprobado, codigoSalida: lote.codigoSalida, v1Aprobada: lote.v1Aprobada,
+    aprobadoDesarrollo: lote.aprobadoDesarrollo, duracionEstimadaSegundos: lote.duracionEstimadaSegundos,
+    informes: lote.informes.map(({ archivo, replica, resumen, deriva, corteBoe }) => ({ archivo, replica, resumen, deriva, corteBoe })),
   };
   console.log(JSON.stringify(resumen, null, 2));
   process.exitCode = lote.codigoSalida;

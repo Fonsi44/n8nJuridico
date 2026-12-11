@@ -93,7 +93,7 @@ test.each([
 ])('aplica los umbrales de la v1 con %i casos, %i citas correctas y %i errores de vigencia',
   (total, correctas, falsas, esperado) => {
     const { casos, veredictos } = banco(total, correctas, falsas);
-    expect(summarize(veredictos, casos).v1Aprobada).toBe(esperado);
+    expect(summarize(veredictos, casos).aprobadoDesarrollo).toBe(esperado);
   });
 
 test('un canario aprobado invalida la ejecución y queda fuera de las métricas', () => {
@@ -223,7 +223,7 @@ test('pondera las citas ordinarias y registra los casos sin veredicto', () => {
 test.prop([fc.integer({ min: 0, max: 100 })])('solo aprueba con al menos el 80 % de cobertura de respondibles', (aprobados) => {
   const { veredictos, casos } = banco(100, 100, 0);
   const resumen = summarize(veredictos.map((v, i) => ({ ...v, aprobado: i < aprobados })), casos);
-  expect(resumen).toMatchObject({ cobertura: aprobados / 100, v1Aprobada: aprobados >= 80 });
+  expect(resumen).toMatchObject({ cobertura: aprobados / 100, aprobadoDesarrollo: aprobados >= 80 });
 });
 
 test('un canario sin veredicto invalida una réplica que supera todos los umbrales', () => {
@@ -259,13 +259,13 @@ test('cuenta las abstenciones indebidas y conserva las abstenciones jurídicas c
   veredictos[0] = judge({ ...casoMuestra(0), id: 'caso-0' }, respuesta);
   expect(summarize([...veredictos, judge(caso, respuesta)], [...casos, caso])).toMatchObject({
     aprobados: 99, respondibles: 100, cobertura: 0.99, abstencionesCorrectas: 1,
-    abstencionesIndebidas: 1, erroresTecnicos: 0, v1Aprobada: true,
+    abstencionesIndebidas: 1, erroresTecnicos: 0, aprobadoDesarrollo: true, v1Aprobada: false,
   });
 });
 
 test('un canario aprobado invalida incluso un banco ordinario que alcanza los umbrales', () => {
   const { casos, veredictos } = banco(100, 95, 0);
-  expect(summarize(veredictos, casos)).toMatchObject({ codigoSalida: 0, v1Aprobada: true });
+  expect(summarize(veredictos, casos)).toMatchObject({ codigoSalida: 0, aprobadoDesarrollo: true, v1Aprobada: false });
   const c = { ...casoMuestra(0), canario: true };
   expect(summarize([...veredictos, judge(c, respuestaOro())], [...casos, c])).toMatchObject({
     total: 100, tasaCitasCorrectas: 0.95, codigoSalida: 2, canarioAprobado: true, v1Aprobada: false,

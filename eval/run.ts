@@ -1,18 +1,22 @@
 // NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
 import { createHash, randomUUID } from 'node:crypto';
-import { link, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { z } from 'zod';
+import { setTimeout as esperarMs } from 'node:timers/promises';
+import { getNormaConTexto } from '../src/cache/cached-connector';
+import { verifyQuote } from '../src/core/quotes';
 import { resolveVigencia } from '../src/core/vigencia';
 import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
 import { eurCost } from '../src/llm/budget';
+import { LlmUnavailableError, type LlmProvider } from '../src/llm/provider';
 import type { FinalAnswer, RunQuestion } from '../src/pipeline/contrato';
 import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
+import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
-import { VERIFICACION_JSON_SCHEMA, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
-import type { SourceConnector } from '../src/sources/types';
-import { bytesMaximosEvidencia, createFixtureConnector, leerBloquesDeControl, leerFixtures } from './fixtures';
+import { parseVerificacion, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
+import { SourceUnavailableError, type SourceConnector } from '../src/sources/types';
+import { createFixtureConnector, leerBloquesDeControl, leerFixtures } from './fixtures';
 import { answerFromDraft, coincideArticulo, judge, summarize, validateCase, type Verdict } from './judge';
 import { CaseSchema, type EvalCase } from './schema';
 
@@ -20,7 +24,91 @@ const DIR_FIXTURES = join('tests', 'fixtures', 'boe');
 export const MAX_EVIDENCIA = 8;
 const JUEZ = 'juez-v2';
 const VERSION_BATERIA = /^v\d+\.\d+$/u;
-type ArchivosFixtures = Awaited<ReturnType<typeof leerFixtures>>['archivos'];
+const ESPERAS_REINTENTO_MS = [1000, 2000];
+const LIMITE_ENTRADA = 64 * 1024;
+const MAX_TOKENS = {
+  [PLANNER_SYSTEM]: 2000, [WRITER_SYSTEM]: 4000, [VERIFIER_SYSTEM]: 1000, [IMPLICACION_SYSTEM]: 2000,
+};
+type Peticion = Parameters<LlmProvider['complete']>[0];
+
+class FalloBoeTransitorio extends Error {}
+class LecturaBoeAusente extends Error {}
+
+interface BoeEvaluacion {
+  connector: SourceConnector;
+  consultas: readonly string[];
+  bloqueo: () => number | undefined;
+  falloTransitorio?: () => boolean;
+  reiniciarFallo?: () => void;
+}
+
+/** Registra intentos HTTP reales, incluidos fallos. El corte persiste para todo el lote. */
+export function vigilarBoe(consultar: typeof fetch, ahora: () => Date) {
+  const consultas: string[] = [];
+  let bloqueo: number | undefined;
+  let transitorio = false;
+  const comprobarHttp = ({ status, ok }: Response) => {
+    if (status === 403 || status === 429) {
+      bloqueo = status;
+      throw new Error(`BOE respondió HTTP ${status}`);
+    }
+    // El cliente reintenta respuestas 5xx. En eval el reintento corresponde al caso completo.
+    if (status >= 500) {
+      transitorio = true;
+      throw new FalloBoeTransitorio(`BOE respondió HTTP ${status}`);
+    }
+    if (status === 404 || status === 410) throw new LecturaBoeAusente(`BOE respondió HTTP ${status}`);
+    if (!ok) throw new Error(`BOE respondió HTTP ${status}`);
+  };
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    if (bloqueo !== undefined) throw new Error(`BOE respondió HTTP ${bloqueo}`);
+    consultas.push(ahora().toISOString());
+    let respuesta: Response;
+    try {
+      respuesta = await consultar(input, init);
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+      transitorio = true;
+      throw new FalloBoeTransitorio('El BOE no responde');
+    }
+    comprobarHttp(respuesta);
+    return respuesta;
+  };
+  return {
+    fetch, consultas, bloqueo: () => bloqueo, falloTransitorio: () => transitorio,
+    reiniciarFallo: () => { transitorio = false; },
+  };
+}
+
+function entradaEstimada(peticion: Peticion, modelo: string): number {
+  // Presupuesta un token por byte serializado. El margen cubre el envoltorio y overhead del proveedor.
+  return Buffer.byteLength(JSON.stringify(peticion)) + Buffer.byteLength(JSON.stringify(modelo)) + 1024;
+}
+
+export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider {
+  return { async complete(peticion) {
+    // Con BOE en vivo el tamaño de las versiones se conoce tras planificar. Aplica la cota antes de facturar.
+    if (peticion.advisor || peticion.maxTokens !== MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS]
+      || (peticion.system !== PLANNER_SYSTEM && entradaEstimada(peticion, modelo) > LIMITE_ENTRADA)) {
+      throw new LlmUnavailableError('La llamada excede la cota de evaluación');
+    }
+    const salida = await llm.complete(peticion);
+    return comprobarSalida(peticion, salida);
+  } };
+}
+
+async function comprobarSalida(peticion: Peticion, salida: string): Promise<string> {
+  if (peticion.system === VERIFIER_SYSTEM && parseVerificacion(salida) === null) {
+    throw new LlmUnavailableError('El verificador devolvió una salida inválida');
+  }
+  if (peticion.system === IMPLICACION_SYSTEM) {
+    // Reutiliza el contrato de implicación sobre la respuesta ya pagada.
+    const { pregunta, frases }: { pregunta: string; frases: { texto: string }[] } = JSON.parse(peticion.messages[0]!.content);
+    const veredicto = await comprobarImplicacion({ complete: async () => salida }, pregunta, frases.map(({ texto }) => texto));
+    if (veredicto.kind === 'salida_invalida') throw new LlmUnavailableError('La implicación devolvió una salida inválida');
+  }
+  return salida;
+}
 
 interface Presupuesto {
   topeEur: number;
@@ -40,6 +128,9 @@ interface Opciones {
   modelo?: string;
   esfuerzoRedactor?: 'medium' | 'high';
   verificador?: boolean;
+  implicacion?: boolean;
+  boe?: BoeEvaluacion;
+  esperar?: (ms: number) => Promise<void>;
   presupuesto?: Presupuesto;
 }
 
@@ -95,24 +186,57 @@ async function leerBateriaSellada(casosPath: string, prerregistroPath: string, v
   return { casos, sha256Bateria: real };
 }
 
-async function fuentesEsperadas(c: EvalCase, fixtures: SourceConnector) {
-  const fuentes = new Map<string, { norma: NormaMeta; block: Block }>();
+type LecturaNorma = (id: string) => ReturnType<typeof getNormaConTexto>;
+type Fuente = { norma: NormaMeta; block: Block };
+type Incidencia = { caseId: string; motivo: string };
+
+async function fuentesEsperadas(c: EvalCase, leerNorma: LecturaNorma) {
+  const fuentes = new Map<string, Fuente>();
   for (const { norma_id, articulo } of c.citas_esperadas) {
-    const [norma, bloques] = await Promise.all([fixtures.getMetadata(norma_id), fixtures.getFullText(norma_id)]);
-    const candidatos = bloques.filter((block) => coincideArticulo(block, articulo));
+    const { norma, blocks } = await leerNorma(norma_id);
+    const candidatos = blocks.filter((block) => coincideArticulo(block, articulo));
     const [block] = candidatos;
-    if (block === undefined || candidatos.length !== 1) throw new Error(`Artículo ausente o ambiguo: ${norma_id}/${articulo}`);
+    if (block === undefined || candidatos.length !== 1) {
+      throw new LecturaBoeAusente(`Artículo ausente o ambiguo: ${norma_id}/${articulo}`);
+    }
     fuentes.set(`${norma.id}/${block.blockId}`, { norma, block });
   }
   return [...fuentes.values()];
 }
 
+// Anclas del control sellado para casos sin citas esperadas. El orden preserva E1 en adelante.
+const ANCLAS_CONTROL = {
+  'BOE-A-1994-26003': 'a9',
+  'BOE-A-2000-323': 'a455 a517 a52',
+  'BOE-A-1992-26318': 'a1',
+  'BOE-A-2003-23186': 'a104 a27 a58 a65 a66 a67 a68',
+  'BOE-A-2018-16673': 'a1-4 a2-4 a3-4 a5 a7-9 a7',
+  'BOE-A-2015-10565': 'a112 a123 a14 a16 a21 a24 a30 a40 a53 a82',
+  'BOE-A-1960-10906': 'adieciocho anoveno',
+  'BOE-A-2015-10566': 'a23 a24 a32 a34 a49 a8 a9',
+  'BOE-A-2010-10544': 'a164 a196 a217 a253 a279 a28 a4 a434 a435 a436',
+  'BOE-A-2015-11430': 'a12 a14 a15 a34 a37 a38 a49 a56 a8',
+};
+
+async function cargarControlVivo(leerNorma: LecturaNorma): Promise<(Fuente | undefined)[]> {
+  const fuentes: (Fuente | undefined)[] = [];
+  for (const [id, anclas] of Object.entries(ANCLAS_CONTROL)) {
+    const { norma, blocks } = await leerNorma(id);
+    for (const ancla of anclas.split(' ')) {
+      const block = blocks.find(({ blockId }) => blockId === ancla);
+      fuentes.push(block === undefined ? undefined : { norma, block });
+    }
+  }
+  return fuentes;
+}
+
 async function evidenciaDelCaso(
-  c: EvalCase, fixtures: SourceConnector, bloquesControl: () => ReturnType<typeof leerBloquesDeControl>,
+  c: EvalCase, leerNorma: LecturaNorma, bloquesControl: () => Promise<(Fuente | undefined)[]>,
 ): Promise<Evidence[]> {
-  const fuentes = c.citas_esperadas.length === 0
-    ? await bloquesControl() : await fuentesEsperadas(c, fixtures);
-  return fuentes.flatMap(({ norma, block }, i) => {
+  const fuentes = c.citas_esperadas.length === 0 ? await bloquesControl() : await fuentesEsperadas(c, leerNorma);
+  return fuentes.flatMap((fuente, i) => {
+    if (fuente === undefined) return [];
+    const { norma, block } = fuente;
     const refDate = c.fecha_referencia;
     const vigencia = resolveVigencia(norma, block, refDate);
     if (vigencia.kind !== 'vigente') return [];
@@ -120,33 +244,109 @@ async function evidenciaDelCaso(
   });
 }
 
-async function validarBateria(casos: EvalCase[], umbral: number, fixtures: SourceConnector, archivos: ArchivosFixtures) {
-  let control: ReturnType<typeof leerBloquesDeControl> | undefined;
-  const bloquesControl = () => control ??= leerBloquesDeControl(archivos);
+function reintentar(opciones: Opciones, progreso: { reintentos: number }, repetir: () => boolean) {
+  return async <T>(intentar: () => Promise<T>): Promise<T> => {
+    let resultado = await intentar();
+    for (const espera of ESPERAS_REINTENTO_MS) {
+      if (!repetir()) break;
+      progreso.reintentos++;
+      await (opciones.esperar ?? esperarMs)(espera);
+      resultado = await intentar();
+    }
+    return resultado;
+  };
+}
+
+function esTransitorio(error: unknown): boolean {
+  return error instanceof FalloBoeTransitorio || (error instanceof SourceUnavailableError
+    && (error.status === 'timeout' || error.status >= 500));
+}
+
+async function evidenciaConReintento(
+  c: EvalCase, opciones: Opciones, progreso: { reintentos: number }, leer: LecturaNorma,
+  control: () => Promise<(Fuente | undefined)[]>,
+) {
+  let transitorio = false;
+  return reintentar(opciones, progreso, () => transitorio)(async () => {
+    try {
+      const evidencia = await evidenciaDelCaso(c, leer, control);
+      transitorio = false;
+      return evidencia;
+    } catch (error) {
+      transitorio = opciones.boe !== undefined && esTransitorio(error);
+      if (!transitorio) throw error;
+      return null;
+    }
+  });
+}
+
+function comprobarAnclas(c: EvalCase, evidencia: Evidence[]) {
+  for (const cita of c.citas_esperadas) {
+    const fechaCanario = c.canario && cita.version_fecha_vigencia > c.fecha_referencia;
+    const coincide = evidencia.some(({ norma, block, version }) => norma.id === cita.norma_id
+      && coincideArticulo(block, cita.articulo) && (fechaCanario || version.fechaVigencia === cita.version_fecha_vigencia)
+      && verifyQuote(cita.fragmento_literal, version.text).ok);
+    if (!coincide) throw new LecturaBoeAusente(`La cita sellada no coincide: ${cita.norma_id}/${cita.articulo}`);
+  }
+}
+
+function probarControles(c: EvalCase, evidencia: Evidence[], umbral: number, enVivo: boolean) {
+  if (enVivo) comprobarAnclas(c, evidencia);
+  const gold = answerFromDraft(c.borrador_oro, evidencia, umbral);
+  const corrupt = answerFromDraft(c.respuesta_corrupta, evidencia, umbral);
+  if (!c.canario) return validateCase(c, gold, corrupt);
+  const abstencion = answerFromDraft('', [], umbral);
+  if ([gold, corrupt, abstencion].some((respuesta) => judge(c, respuesta).aprobado)) {
+    throw new Error(`Un control del canario ${c.id} aprueba`);
+  }
+  if (enVivo && gold.kind === 'abstention') throw new LecturaBoeAusente('La cita vigente del canario ya no coincide');
+  return { valid: true };
+}
+
+async function validarBateria(
+  casos: EvalCase[], opciones: Opciones, connector: SourceConnector,
+  cargarControles: (leerNorma: LecturaNorma) => Promise<(Fuente | undefined)[]>,
+) {
+  const { boe, umbral } = opciones;
+  const normas = new Map<string, Awaited<ReturnType<LecturaNorma>>>();
+  const leerNorma: LecturaNorma = async (id) => {
+    const dato = normas.get(id) ?? await getNormaConTexto(connector, id);
+    normas.set(id, dato);
+    return dato;
+  };
+  let control: (Fuente | undefined)[] | undefined;
+  const bloquesControl = async () => control ??= await cargarControles(leerNorma);
   const validos: EvalCase[] = [];
-  const rechazados: { caseId: string; motivo: string }[] = [];
+  const rechazados: Incidencia[] = [];
+  const deriva: Incidencia[] = [];
+  const tecnicos: Verdict[] = [];
+  const progreso = { reintentos: 0 };
+  const enVivo = boe !== undefined;
+  const registrarError = (c: EvalCase, error: unknown) => {
+    const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };
+    if (boe?.bloqueo() !== undefined) return incidencia;
+    if (enVivo && error instanceof LecturaBoeAusente) deriva.push(incidencia);
+    else if (c.canario) throw error;
+    else rechazados.push(incidencia);
+  };
+  let corteBoe: Incidencia | undefined;
   for (const c of casos) {
     try {
-      const evidencia = await evidenciaDelCaso(c, fixtures, bloquesControl);
-      const gold = answerFromDraft(c.borrador_oro, evidencia, umbral);
-      const corrupt = answerFromDraft(c.respuesta_corrupta, evidencia, umbral);
-      if (c.canario) {
-        const abstencion = answerFromDraft('', [], umbral);
-        if ([gold, corrupt, abstencion].some((respuesta) => judge(c, respuesta).aprobado)) {
-          throw new Error(`Un control del canario ${c.id} aprueba`);
-        }
-        validos.push(c);
+      const evidencia = await evidenciaConReintento(c, opciones, progreso, leerNorma, bloquesControl);
+      if (evidencia === null) {
+        tecnicos.push(judge(c, { kind: 'abstention', reason: 'fuente_no_disponible',
+          message: 'No se pudo validar el caso contra el BOE', tried: [], candidates: [], notices: [] }));
         continue;
       }
-      const validacion = validateCase(c, gold, corrupt);
+      const validacion = probarControles(c, evidencia, umbral, enVivo);
       if (validacion.valid) validos.push(c);
-      else rechazados.push({ caseId: c.id, motivo: validacion.motivo ?? 'El caso no supera los controles' });
+      else (enVivo ? deriva : rechazados).push({ caseId: c.id, motivo: validacion.motivo ?? 'El caso no supera los controles' });
     } catch (error) {
-      if (c.canario) throw error;
-      rechazados.push({ caseId: c.id, motivo: error instanceof Error ? error.message : String(error) });
+      corteBoe = registrarError(c, error);
+      if (corteBoe) break;
     }
   }
-  return { validos, rechazados };
+  return { validos, rechazados, deriva, tecnicos, ...progreso, corteBoe };
 }
 
 /** Lo que respondió el chat en un caso, para diagnosticar sin repetir la ejecución (el juez no lo usa). */
@@ -176,56 +376,25 @@ async function guardarInforme(salidaDir: string, archivo: string, contenido: str
   }
 }
 
-const InformeConCoste = z.object({
-  inicio: z.iso.datetime(),
-  huellaConfiguracion: z.string(),
-  costeEur: z.number().positive(),
-  veredictos: z.array(z.unknown()).min(1),
-  resumen: z.object({ codigoSalida: z.union([z.literal(0), z.literal(1)]) }),
-});
-
-async function ultimoCosteComparable(dir: string, huella: string, casos: number) {
-  const entradas = await readdir(dir, { withFileTypes: true });
-  const informes = entradas.filter((e) => e.isFile() && /^\d{4}-\d{2}-\d{2}T.*-r\d+\.json$/u.test(e.name));
-  const candidatos = await Promise.all(informes.map(async ({ name }) => {
-    const ruta = join(dir, name);
-    return { archivo: name, ruta, mtimeMs: (await stat(ruta)).mtimeMs };
-  }));
-  candidatos.sort((a, b) => b.mtimeMs - a.mtimeMs || b.archivo.localeCompare(a.archivo, 'en', { numeric: true }));
-  for (const { archivo, ruta } of candidatos) {
-    try {
-      const dato: unknown = JSON.parse(await readFile(ruta, 'utf8'));
-      const r = InformeConCoste.safeParse(dato);
-      if (r.success && r.data.huellaConfiguracion === huella && r.data.veredictos.length === casos) {
-        return { origen: archivo, costePorCasoEur: r.data.costeEur / casos };
-      }
-    } catch (error) {
-      if (!(error instanceof SyntaxError) && !(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-    }
-  }
+function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto['precios'], modelo: string) {
+  const precioEntrada = Math.max(precios.entrada, precios.cacheRead, precios.cacheWrite);
+  const cotaLlamada = (entrada: number, sistema: keyof typeof MAX_TOKENS) =>
+    Math.ceil(eurCost(entrada, MAX_TOKENS[sistema], precioEntrada, precios.salida) * 1_000_000);
+  const messages = (c.historial ?? []).slice(-6).map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+  messages.push({ role: 'user', content: `Hoy es ${c.fecha_referencia}.\n${c.pregunta}` });
+  const entradaPlan = entradaEstimada({
+    system: PLANNER_SYSTEM, messages, effort: 'low', maxTokens: MAX_TOKENS[PLANNER_SYSTEM], jsonSchema: PLAN_JSON_SCHEMA,
+  }, modelo);
+  // Solo falla la fuente antes del verificador, redactor e implicación. Cada intento admite dos planes.
+  const intentos = opciones.boe === undefined ? 1 : 1 + ESPERAS_REINTENTO_MS.length;
+  return intentos * 2 * cotaLlamada(entradaPlan, PLANNER_SYSTEM)
+    + cotaLlamada(LIMITE_ENTRADA, WRITER_SYSTEM)
+    + (opciones.verificador === false ? 0 : cotaLlamada(LIMITE_ENTRADA, VERIFIER_SYSTEM))
+    + (opciones.implicacion ? cotaLlamada(LIMITE_ENTRADA, IMPLICACION_SYSTEM) : 0);
 }
 
-async function cotaCostePorCaso(casos: EvalCase[], archivos: ArchivosFixtures, verificador: boolean, presupuesto: Presupuesto) {
-  // Límites de salida de makePlan (dos intentos), verificarEvidencia y runQuestion.
-  const maxTokensPlan = 2000;
-  const salidas = 2 * maxTokensPlan + Number(verificador) * 1000 + 4000;
-  const bytesPregunta = Math.max(0, ...casos.map((c) => Buffer.byteLength(c.pregunta)));
-  const bytesHistorial = Math.max(0, ...casos.map((c) => (c.historial ?? []).slice(-6)
-    .reduce((suma, turno) => suma + Buffer.byteLength(turno.content.slice(0, 2000)), 0)));
-  const bytesEvidencia = await bytesMaximosEvidencia(archivos, MAX_EVIDENCIA);
-  // Se reserva un token por byte de entrada y margen para el formato del proveedor.
-  const plan = Buffer.byteLength(PLANNER_SYSTEM + JSON.stringify(PLAN_JSON_SCHEMA)) + bytesPregunta + bytesHistorial + 1024;
-  const preguntaAutonoma = Math.max(bytesPregunta, maxTokensPlan * 16);
-  const redaccion = bytesEvidencia + preguntaAutonoma + 1024;
-  const entradas = 2 * plan + redaccion + Buffer.byteLength(WRITER_SYSTEM)
-    + Number(verificador) * (redaccion + Buffer.byteLength(VERIFIER_SYSTEM + JSON.stringify(VERIFICACION_JSON_SCHEMA)));
-  const { entrada, cacheRead, cacheWrite, salida } = presupuesto.precios;
-  return eurCost(entradas, salidas, Math.max(entrada, cacheRead, cacheWrite), salida)
-    + (3 + Number(verificador)) / 1_000_000; // Redondeo por llamada del almacén.
-}
-
-async function estimarLote(opciones: Opciones, casos: EvalCase[], archivos: ArchivosFixtures, replicas: number, huella: string) {
-  const presupuesto = opciones.presupuesto;
+async function estimarLote(opciones: Opciones, casos: EvalCase[], replicas: number, modelo: string) {
+  const { presupuesto } = opciones;
   if (presupuesto === undefined) return;
   const { topeEur, precios } = presupuesto;
   if (![topeEur, ...Object.values(precios)].every((valor) => Number.isFinite(valor) && valor > 0)) {
@@ -233,84 +402,149 @@ async function estimarLote(opciones: Opciones, casos: EvalCase[], archivos: Arch
   }
   const gasto = await presupuesto.gastoAcumuladoEur();
   if (!Number.isFinite(gasto) || gasto < 0) throw new Error('El gasto acumulado no es válido');
-  const saldoMicroEur = Math.max(0, Math.round(topeEur * 1_000_000) - Math.round(gasto * 1_000_000));
-  const referencia = await ultimoCosteComparable(opciones.salidaDir, huella, casos.length) ?? {
-    origen: 'maxTokens',
-    costePorCasoEur: await cotaCostePorCaso(casos, archivos, opciones.verificador ?? true, presupuesto),
-  };
-  const costeMicroEur = Math.round(referencia.costePorCasoEur * casos.length * replicas * 1_000_000);
+  const saldoMicroEur = Math.max(0, Math.floor(topeEur * 1_000_000) - Math.round(gasto * 1_000_000));
+  const porCaso = casos.map((c) => cotaCasoMicroEur(c, opciones, precios, modelo));
+  const costeMicroEur = porCaso.reduce((suma, microEur) => suma + microEur, 0) * replicas;
   const saldoEur = saldoMicroEur / 1_000_000;
   const costeEstimadoEur = costeMicroEur / 1_000_000;
-  if (costeMicroEur > saldoMicroEur) {
+  if (!Number.isSafeInteger(costeMicroEur) || costeMicroEur > saldoMicroEur) {
     throw new Error(`La evaluación estima ${costeEstimadoEur.toFixed(4)} € y quedan ${saldoEur.toFixed(4)} €. Se requiere la aprobación del propietario antes de lanzarla.`);
   }
-  return { ...referencia, costeEstimadoEur, saldoEur };
+  return { origen: 'maxTokens', costeEstimadoEur, saldoEur, costePorCasoEur: (Math.max(0, ...porCaso) / 1_000_000) };
 }
 
-async function evaluarCasos(opciones: Opciones, validos: EvalCase[], fixtures: SourceConnector) {
+function corregirFalloFuente(final: FinalAnswer, boe?: BoeEvaluacion): FinalAnswer {
+  if (boe?.falloTransitorio?.() && final.kind === 'abstention' && final.reason === 'llm_no_disponible') {
+    return { ...final, reason: 'fuente_no_disponible' };
+  }
+  return final;
+}
+
+async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+  const { boe } = opciones;
   const veredictos: Verdict[] = [];
   const respuestas: ReturnType<typeof describirRespuesta>[] = [];
-  const erroresPipeline: { caseId: string; motivo: string }[] = [];
+  const erroresPipeline: Incidencia[] = [];
+  const progreso = { reintentos: 0 };
   for (const c of validos) {
+    let repetir = false;
+    const ejecutar = reintentar(opciones, progreso, () => repetir);
     try {
-      const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, fixtures);
-      const respuesta = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, () => {});
-      const veredicto = judge(c, respuesta);
-      const descripcion = describirRespuesta(c.id, respuesta);
-      veredictos.push(veredicto);
-      respuestas.push(descripcion);
+      const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+      const respuesta = await ejecutar(async () => {
+        boe?.reiniciarFallo?.();
+        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, () => {});
+        const asistida = corregirFalloFuente(final, boe);
+        repetir = boe !== undefined && boe.bloqueo() === undefined
+          && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+        return asistida;
+      });
+      if (boe?.bloqueo() !== undefined) {
+        return { veredictos, respuestas, erroresPipeline, ...progreso,
+          corteBoe: { caseId: c.id, motivo: `BOE respondió HTTP ${boe.bloqueo()}` } };
+      }
+      veredictos.push(judge(c, respuesta));
+      respuestas.push(describirRespuesta(c.id, respuesta));
     } catch (error) {
-      erroresPipeline.push({ caseId: c.id, motivo: error instanceof Error ? error.message : String(error) });
+      const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };
+      if (boe?.bloqueo() !== undefined) return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: incidencia };
+      erroresPipeline.push(incidencia);
     }
   }
-  return { veredictos, respuestas, erroresPipeline };
+  return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: undefined };
+}
+
+function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: string, modelo: string, sha256Fixtures?: string) {
+  const { umbral, presupuesto } = opciones;
+  return {
+    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: sha256Fixtures, fuente: opciones.boe ? 'boe-vivo' : 'fixtures',
+    revisionGit: opciones.revisionGit, umbral, modelo, sha256CambiosGit: createHash('sha256').update('').digest('hex'),
+    esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
+    implicacion: opciones.implicacion ?? false, precios: presupuesto?.precios,
+  };
+}
+
+async function prepararLote(
+  opciones: Opciones, casos: EvalCase[], bateria: string, sha256Bateria: string, modelo: string, replicas: number,
+) {
+  const { boe } = opciones;
+  const snapshot = boe === undefined ? await leerFixtures(DIR_FIXTURES) : undefined;
+  const connector = boe?.connector ?? createFixtureConnector(snapshot!.archivos);
+  const config = configuracionLote(opciones, bateria, sha256Bateria, modelo, snapshot?.sha256);
+  const huellaConfiguracion = createHash('sha256').update(JSON.stringify(config)).digest('hex');
+  const validacion = await validarBateria(casos, opciones, connector, snapshot
+    ? () => leerBloquesDeControl(snapshot.archivos) : cargarControlVivo);
+  return {
+    config, connector, huellaConfiguracion, validacion, consultasValidacion: boe?.consultas.slice(),
+    duracionEstimadaSegundos: boe && estimarDuracion(casos, replicas),
+    revalidarSaldo: boe !== undefined && validacion.corteBoe === undefined,
+  };
+}
+
+function estimarDuracion(casos: EvalCase[], replicas: number) {
+  const normas = new Set([...Object.keys(ANCLAS_CONTROL),
+    ...casos.flatMap((c) => c.citas_esperadas.map(({ norma_id }) => norma_id))]);
+  // Escenario orientativo: dos peticiones por norma para el control y 30 s por caso, incluidas las llamadas al modelo.
+  return 2 * normas.size + 30 * casos.length * replicas;
+}
+
+function etiquetaLote(bateria: string, replicas: number, aprobado: boolean) {
+  const v1Aprobada = aprobado && bateria === 'v1.2' && replicas === 3;
+  return { v1Aprobada, aprobadoDesarrollo: aprobado && !v1Aprobada };
 }
 
 export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   validarReplicas(replicas);
-  const { casosPath, prerregistroPath, salidaDir, ahora, umbral, presupuesto } = opciones;
+  const { casosPath, prerregistroPath, salidaDir, ahora, presupuesto, boe } = opciones;
   const bateria = basename(casosPath, '.jsonl');
   const { casos, sha256Bateria } = await leerBateriaSellada(casosPath, prerregistroPath, bateria);
   const modelo = opciones.modelo ?? 'sin-modelo';
   if (!/^[\w.-]+$/u.test(modelo)) throw new Error('Identificador de modelo inválido');
-  const snapshot = await leerFixtures(DIR_FIXTURES);
-  const config = {
-    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: snapshot.sha256, revisionGit: opciones.revisionGit, umbral, modelo,
-    sha256CambiosGit: createHash('sha256').update('').digest('hex'),
-    esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
-    precios: presupuesto?.precios,
-  };
-  const huellaConfiguracion = createHash('sha256').update(JSON.stringify(config)).digest('hex');
-  const fixtures = createFixtureConnector(snapshot.archivos);
-  const { validos, rechazados } = await validarBateria(casos, umbral, fixtures, snapshot.archivos);
-  await mkdir(salidaDir, { recursive: true });
-  const estimacion = await estimarLote(opciones, casos, snapshot.archivos, replicas, huellaConfiguracion);
+  const estimacion = await estimarLote(opciones, casos, replicas, modelo);
+  const entrada = await prepararLote(opciones, casos, bateria, sha256Bateria, modelo, replicas);
+  const { config, connector, huellaConfiguracion, duracionEstimadaSegundos, validacion, consultasValidacion } = entrada;
+  const estimacionFinal = entrada.revalidarSaldo ? await estimarLote(opciones, casos, replicas, modelo) : estimacion;
   const inicio = ahora().toISOString();
   const fecha = inicio.slice(0, 10);
   const lote = `${inicio.replaceAll(':', '-')}-${randomUUID()}`;
+  await mkdir(salidaDir, { recursive: true });
 
   async function ejecutarReplica(replica: number) {
     const gastoInicial = presupuesto?.gastoEvaluacionEur() ?? 0;
-    const resultados = await evaluarCasos(opciones, validos, fixtures);
+    const desde = boe?.consultas.length;
+    const resultados = await evaluarCasos(opciones, validacion.corteBoe ? [] : validacion.validos, connector);
+    const corteBoe = validacion.corteBoe ?? resultados.corteBoe;
     const costeEur = presupuesto === undefined ? undefined
       : Math.round((presupuesto.gastoEvaluacionEur() - gastoInicial) * 1_000_000) / 1_000_000;
-    const resumen = summarize(resultados.veredictos, casos);
-    const mensaje = resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : undefined;
+    const veredictos = [...resultados.veredictos, ...validacion.tecnicos];
+    const resumen = summarize(veredictos, casos, {
+      enVivo: boe !== undefined, deriva: validacion.deriva.map(({ caseId }) => caseId),
+      reintentos: resultados.reintentos + validacion.reintentos, bloqueada: corteBoe !== undefined,
+    });
+    const mensaje = resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : corteBoe?.motivo;
     const archivo = `${lote}-r${replica}.json`;
-    const informe = {
-      ...config, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion, costeEur,
-      ...resultados, resumen, rechazados, mensaje,
+    const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
+    return {
+      ...config, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
+      ...resultados, veredictos, resumen, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
+      duracionEstimadaSegundos, consultasBoe,
     };
-    await guardarInforme(salidaDir, archivo, JSON.stringify(informe, null, 2) + '\n');
-    return informe;
   }
 
   const informes: [Awaited<ReturnType<typeof ejecutarReplica>>, ...Awaited<ReturnType<typeof ejecutarReplica>>[]] = [
     await ejecutarReplica(1),
   ];
-  for (let replica = 2; replica <= replicas; replica++) informes.push(await ejecutarReplica(replica));
+  for (let replica = 2; replica <= replicas && !informes.at(-1)?.corteBoe; replica++) {
+    informes.push(await ejecutarReplica(replica));
+  }
   const codigoSalida = informes.reduce<number>((peor, informe) => Math.max(peor, informe.resumen.codigoSalida), 0);
-  return { informes, aprobado: codigoSalida === 0, codigoSalida };
+  const aprobado = codigoSalida === 0;
+  const etiqueta = etiquetaLote(bateria, replicas, aprobado);
+  for (const informe of informes) {
+    Object.assign(informe.resumen, etiqueta);
+    await guardarInforme(salidaDir, informe.archivo, JSON.stringify(informe, null, 2) + '\n');
+  }
+  return { informes, aprobado, ...etiqueta, codigoSalida, duracionEstimadaSegundos };
 }
 
 export async function ejecutarEvaluacion(opciones: Opciones) {

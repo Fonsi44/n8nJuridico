@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import type { Block, NormaMeta } from '../src/domain/types';
 import { normalizeText } from '../src/core/normalize';
 import { parseBlock, parseFullText, parseIndex, parseMetadata, rankNormas } from '../src/sources/boe/parse';
-import { writerUserMessage } from '../src/pipeline/prompts';
 import type { SourceConnector } from '../src/sources/types';
 
 interface Fixture {
@@ -69,18 +68,6 @@ async function bloques(origen: OrigenFixtures, fixture: Fixture): Promise<Block[
   const porId = new Map(parseFullText(fixture.norma.id, texto).map((b) => [b.blockId, b]));
   for (const block of await leerSueltos(origen, fixture)) porId.set(block.blockId, block);
   return [...porId.values()];
-}
-
-/** Reserva de entrada según los mayores bloques que pueden llegar al verificador o redactor. */
-export async function bytesMaximosEvidencia(origen: ArchivosFixtures, limite: number): Promise<number> {
-  const tamanos = await Promise.all((await catalogo(origen)).map(async (fixture) =>
-    (await bloques(origen, fixture)).map((block) =>
-      Math.max(0, ...block.versions.map((version) => 2 * Buffer.byteLength(writerUserMessage('', [{
-        ref: 'E8', norma: fixture.norma, block, version, refDate: version.fechaVigencia,
-      }], '12345678')))),
-    ),
-  ));
-  return tamanos.flat().sort((a, b) => b - a).slice(0, limite).reduce((suma, bytes) => suma + bytes, 0);
 }
 
 /** Bloques individuales, en orden de archivo, para ensayar corruptas en casos que esperan abstención. */

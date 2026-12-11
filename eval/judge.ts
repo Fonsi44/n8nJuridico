@@ -206,7 +206,9 @@ export function validateCase(c: EvalCase, goldAnswer: FinalAnswer, corruptAnswer
   return { valid: true };
 }
 
-export function summarize(veredictos: Verdict[], casos: EvalCase[]) {
+export function summarize(veredictos: Verdict[], casos: EvalCase[], {
+  enVivo = false, deriva = [], reintentos = 0, bloqueada = false,
+}: { enVivo?: boolean; deriva?: string[]; reintentos?: number; bloqueada?: boolean } = {}) {
   const porId = new Map(veredictos.map((v) => [v.caseId, v]));
   const sinVeredicto = casos.filter((c) => !porId.has(c.id)).map((c) => c.id);
   const evaluados = casos.flatMap((c) => {
@@ -226,21 +228,36 @@ export function summarize(veredictos: Verdict[], casos: EvalCase[]) {
   const abstencionesIndebidas = ordinarios.filter(({ c, v }) =>
     !c.respuesta_oro.abstencion_esperada && v.abstencion !== undefined && !ABSTENCIONES_TECNICAS.has(v.abstencion),
   ).length;
-  const erroresTecnicos = sinVeredicto.length + evaluados.filter(({ v }) =>
-    v.abstencion !== undefined && ABSTENCIONES_TECNICAS.has(v.abstencion),
-  ).length;
+  function tecnicasPorMotivo() {
+    const abstencionesPorMotivo: Record<MotivoAbstencion, number> = {
+      sin_evidencia: 0, auditoria: 0, fecha_por_precisar: 0, llm_no_disponible: 0, fuente_no_disponible: 0, presupuesto: 0,
+    };
+    for (const { v } of evaluados) {
+      if (v.abstencion !== undefined) abstencionesPorMotivo[v.abstencion]++;
+    }
+    const tecnicas = [...ABSTENCIONES_TECNICAS].reduce((suma, motivo) => suma + abstencionesPorMotivo[motivo], 0);
+    const erroresTecnicos = sinVeredicto.filter((id) => !deriva.includes(id)).length + tecnicas;
+    return { abstencionesPorMotivo, tecnicas, erroresTecnicos };
+  }
+  const { abstencionesPorMotivo, tecnicas, erroresTecnicos } = tecnicasPorMotivo();
   const vigenciaFalsa = ordinarios.filter(({ v }) => v.p0.includes('vigencia_falsa')).length;
   const p0 = ordinarios.filter(({ v }) => v.p0.length > 0).length;
   // Los veredictos de abstención aportan cero a ambos contadores.
   const emitidas = ordinarios.reduce((suma, { v }) => suma + v.citasEmitidas, 0);
   const correctas = ordinarios.reduce((suma, { v }) => suma + v.citasCorrectas, 0);
   const tasaCitasCorrectas = emitidas === 0 ? 0 : correctas / emitidas;
-  const invalida = canarioAprobado || erroresTecnicos > 0;
-  const cumpleUmbrales = total >= 100 && cobertura >= 0.8 && tasaCitasCorrectas >= 0.95 && vigenciaFalsa === 0;
-  const codigoSalida = invalida ? 2 : Number(!cumpleUmbrales);
-  const v1Aprobada = codigoSalida === 0;
+  function evaluarPuerta() {
+    const canarioSinVeredicto = casos.some((c) => c.canario && !porId.has(c.id));
+    const invalida = bloqueada || canarioAprobado || canarioSinVeredicto
+      || erroresTecnicos > (enVivo ? casos.length * 0.02 : 0);
+    const cumpleUmbrales = ordinarios.length >= 100 && cobertura >= 0.8 && tasaCitasCorrectas >= 0.95 && vigenciaFalsa === 0;
+    const codigoSalida = invalida ? 2 : Number(!cumpleUmbrales);
+    return codigoSalida;
+  }
+  const codigoSalida = evaluarPuerta();
   return {
     total, respondibles, aprobados, cobertura, p0, abstencionesCorrectas, abstencionesIndebidas, erroresTecnicos, sinVeredicto,
-    tasaCitasCorrectas, vigenciaFalsa, canarioAprobado, v1Aprobada, codigoSalida,
+    tasaCitasCorrectas, vigenciaFalsa, canarioAprobado, v1Aprobada: false, aprobadoDesarrollo: codigoSalida === 0,
+    tecnicas, reintentos, abstencionesPorMotivo, codigoSalida,
   };
 }
