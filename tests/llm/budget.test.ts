@@ -1,7 +1,6 @@
 // NUEVO-PORQUE: comprueba la aritmética y el contrato de persistencia del gasto.
-import pg from 'pg';
-import { expect, test, vi } from 'vitest';
-import { createMemorySpendStore, createPgSpendStore, eurCost } from '../../src/llm/budget';
+import { assert, expect, test } from 'vitest';
+import { createMemorySpendStore, eurCost } from '../../src/llm/budget';
 
 const entry = { provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 500, eur: 0.00315 };
 
@@ -20,23 +19,14 @@ test('el almacén en memoria suma y aísla sus instancias', async () => {
   expect(await createMemorySpendStore().totalEur()).toBe(0);
 });
 
-test('Postgres inserta los datos de gasto con parámetros y devuelve un total numérico', async () => {
-  const pool = new pg.Pool();
-  const query = vi.spyOn(pool, 'query')
-    .mockImplementationOnce(async () => ({ rows: [] }))
-    .mockImplementationOnce(async () => ({ rows: [{ total: '0.003150' }] }))
-    .mockImplementationOnce(async () => ({ rows: [] }));
-  try {
-    const store = createPgSpendStore(pool);
-    await store.add(entry);
-    expect(query).toHaveBeenNthCalledWith(
-      1, expect.stringMatching(/INSERT INTO llm_spend \(provider, model, input_tokens, output_tokens, eur\)/),
-      ['anthropic', 'claude-haiku-5-5', 1000, 500, 0.00315],
-    );
-    expect(await store.totalEur()).toBe(0.00315);
-    expect(query).toHaveBeenNthCalledWith(2, expect.stringMatching(/SELECT COALESCE\(SUM\(eur\), 0\) AS total FROM llm_spend/));
-    expect(await store.totalEur()).toBeNaN();
-  } finally {
-    await pool.end();
-  }
+test('volver a liquidar o liberar en memoria conserva el cargo y el saldo disponible', async () => {
+  const store = createMemorySpendStore();
+  const reservation = await store.reserve(0.005, 0.005);
+  assert(reservation);
+  await reservation.settle([entry]);
+  await reservation.settle([entry]);
+  await reservation.release();
+
+  expect(await store.totalEur()).toBe(0.00315);
+  await expect(store.reserve(0.001851, 0.005)).resolves.toBeNull();
 });

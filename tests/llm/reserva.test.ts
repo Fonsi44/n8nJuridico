@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { fc, test as property } from '@fast-check/vitest';
 import pg from 'pg';
-import { expect, test, vi } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 import { migrate } from '../../src/cache/migrate';
 import type { AnthropicClient } from '../../src/llm/anthropic';
 import { createMemorySpendStore, createPgSpendStore, type SpendStore } from '../../src/llm/budget';
@@ -99,17 +99,17 @@ test('mantiene la reserva durante la llamada y recupera el saldo después en mem
   await liquidacion({ ...spend }, { ...spend });
 });
 
-async function conPostgres(run: (a: SpendStore, b: SpendStore) => Promise<void>) {
+async function conPostgres(run: (a: SpendStore, b: SpendStore, pool: pg.Pool, admin: pg.Pool) => Promise<void>) {
   const connectionString = process.env.DATABASE_URL;
   const admin = new pg.Pool({ connectionString });
   const schema = 't20_' + randomUUID().replaceAll('-', '');
   const options = `-c search_path=${schema}`;
-  const poolA = new pg.Pool({ connectionString, options });
+  const poolA = new pg.Pool({ connectionString, options, max: 1, connectionTimeoutMillis: 1000 });
   const poolB = new pg.Pool({ connectionString, options });
   try {
     await admin.query(`CREATE SCHEMA ${schema}`);
     await migrate(poolA, 'db/migrations');
-    await run(createPgSpendStore(poolA), createPgSpendStore(poolB));
+    await run(createPgSpendStore(poolA), createPgSpendStore(poolB), poolA, admin);
   } finally {
     await Promise.all([poolA.end(), poolB.end()]);
     try {
@@ -121,11 +121,141 @@ async function conPostgres(run: (a: SpendStore, b: SpendStore) => Promise<void>)
 }
 
 test.skipIf(!process.env.DATABASE_URL)('D3_DOS_INSTANCIAS con dos pools Postgres y un único saldo', async () => {
-  await conPostgres(concurrencia);
+  await conPostgres(async (primero, segundo, pool, admin) => {
+    const bloqueo = await admin.connect();
+    try {
+      await bloqueo.query('BEGIN');
+      const { rows: [sesion] } = await bloqueo.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+      assert(sesion);
+      await bloqueo.query('SELECT pg_advisory_xact_lock($1)', [sesion.pid]);
+      // Retiene la primera inserción hasta que la segunda transacción también esté esperando.
+      await pool.query(`
+        CREATE FUNCTION esperar_reserva() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          PERFORM pg_advisory_xact_lock(TG_ARGV[0]::bigint);
+          RETURN NEW;
+        END; $$;
+        CREATE TRIGGER esperar_reserva BEFORE INSERT ON llm_spend_reservations
+        FOR EACH ROW EXECUTE FUNCTION esperar_reserva('${sesion.pid}');
+      `);
+      const carrera = concurrencia(primero, segundo);
+      const espera = expect.poll(async () => {
+        const { rows: [fila] } = await admin.query<{ esperando: number }>(`
+          WITH RECURSIVE bloqueados(pid) AS (
+            SELECT $1::int
+            UNION
+            SELECT a.pid FROM pg_stat_activity a
+            JOIN bloqueados b ON b.pid = ANY(pg_blocking_pids(a.pid))
+          )
+          SELECT count(*)::int - 1 AS esperando FROM bloqueados
+        `, [sesion.pid]);
+        return fila?.esperando;
+      }, { timeout: 2_000 }).toBe(2);
+      const resultados = await Promise.allSettled([carrera, espera.finally(() => bloqueo.query('ROLLBACK'))]);
+      expect(resultados[1]).toMatchObject({ status: 'fulfilled' });
+      expect(resultados[0]).toMatchObject({ status: 'fulfilled' });
+    } finally {
+      await bloqueo.query('ROLLBACK').finally(() => bloqueo.release());
+    }
+  });
 });
 
 test.skipIf(!process.env.DATABASE_URL)('la liquidación y liberación se ven desde otro pool Postgres', async () => {
   await conPostgres(liquidacion);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('D3_CRUCE_5_EUROS conserva el gasto histórico en Postgres', async () => {
+  await conPostgres(async (primero, segundo, pool) => {
+    const f = fixture();
+    const cargoHistorico = { provider: 'importación', model: 'modelo histórico', inTok: 1000, outTok: 500 };
+    await primero.add({ ...cargoHistorico, eur: 4.9989991 });
+    const { rows } = await pool.query(`SELECT provider, model, input_tokens, output_tokens, eur FROM llm_spend`);
+    expect(rows).toEqual([{
+      provider: 'importación', model: 'modelo histórico', input_tokens: 1000, output_tokens: 500, eur: '4.999000',
+    }]);
+    await expect(f.provider(segundo).complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+    expect(f.create).not.toHaveBeenCalled();
+    expect(await segundo.totalEur()).toBe(4.999);
+  });
+});
+
+test.skipIf(!process.env.DATABASE_URL)('un fallo de conexión impide llamar al proveedor', async () => {
+  const connectionString = new URL(process.env.DATABASE_URL!);
+  connectionString.pathname = '/t20_' + randomUUID().replaceAll('-', '');
+  const pool = new pg.Pool({ connectionString: connectionString.href, connectionTimeoutMillis: 1000 });
+  try {
+    const f = fixture();
+    await expect(f.provider(createPgSpendStore(pool)).complete(args)).rejects.toMatchObject({ code: '3D000' });
+    expect(f.create).not.toHaveBeenCalled();
+  } finally {
+    await pool.end();
+  }
+});
+
+test.skipIf(!process.env.DATABASE_URL)('un fallo al consultar el saldo revierte la reserva y devuelve la conexión', async () => {
+  await conPostgres(async (primero, segundo, pool) => {
+    const f = fixture();
+    await pool.query('ALTER TABLE llm_spend RENAME TO llm_spend_temporal');
+    await expect(f.provider(primero).complete(args)).rejects.toMatchObject({ code: '42P01' });
+    expect(f.create).not.toHaveBeenCalled();
+
+    await pool.query('ALTER TABLE llm_spend_temporal RENAME TO llm_spend');
+    expect(await segundo.totalEur()).toBe(0);
+    const reservation = await primero.reserve(5, 5);
+    assert(reservation);
+    await reservation.release();
+  });
+});
+
+test.skipIf(!process.env.DATABASE_URL)('una liquidación rechazada conserva íntegra la reserva de Postgres', async () => {
+  await conPostgres(async (primero, segundo) => {
+    const reservation = await primero.reserve(0.01, 0.01);
+    assert(reservation);
+    await expect(reservation.settle([
+      { ...cargo, eur: 0.001 },
+      { ...cargo, inTok: 2_147_483_648, eur: 0.002 },
+    ])).rejects.toMatchObject({ code: '22003' });
+    expect(await segundo.totalEur()).toBe(0);
+    await expect(segundo.reserve(0.000001, 0.01)).resolves.toBeNull();
+
+    await reservation.settle([{ ...cargo, eur: 0.002 }]);
+    expect(await segundo.totalEur()).toBe(0.002);
+    const siguiente = await segundo.reserve(0.008, 0.01);
+    assert(siguiente);
+    await siguiente.release();
+  });
+});
+
+test.skipIf(!process.env.DATABASE_URL)('Postgres rechaza importes inválidos y permite reservar con saldo cero', async () => {
+  await conPostgres(async (primero, segundo) => {
+    await expect(primero.reserve(Infinity, 5)).rejects.toThrow('El gasto del modelo no es válido');
+    await expect(primero.reserve(-0.01, 5)).rejects.toThrow('El gasto del modelo no es válido');
+    const reservation = await segundo.reserve(0, 0);
+    assert(reservation);
+    await reservation.release();
+    expect(await primero.totalEur()).toBe(0);
+  });
+});
+
+test.skipIf(!process.env.DATABASE_URL)('Postgres reserva con un tope en notación exponencial sin perder microeuros', async () => {
+  await conPostgres(async (primero, segundo) => {
+    await expect(primero.reserve(1e21, 1e15)).resolves.toBeNull();
+    const reservation = await primero.reserve(1e21, 1e21);
+    assert(reservation);
+    await expect(segundo.reserve(0.000001, 1e21)).resolves.toBeNull();
+    await reservation.release();
+  });
+});
+
+test.skipIf(!process.env.DATABASE_URL)('Postgres redondea reservas y cargos hacia arriba y el tope hacia abajo', async () => {
+  await conPostgres(async (primero, segundo) => {
+    await expect(primero.reserve(0.0000011, 0.000001)).resolves.toBeNull();
+    await expect(primero.reserve(0.000002, 0.0000019)).resolves.toBeNull();
+    const reservation = await primero.reserve(0.0000011, 0.000002);
+    assert(reservation);
+    await reservation.settle([{ ...cargo, eur: 0.0000011 }]);
+    expect(await segundo.totalEur()).toBe(0.000002);
+  });
 });
 
 test('D3_CONFIG_SUPERIOR_PERMITIDA autoriza una reserva con saldo de 5 € y tope de 6 €', async () => {
