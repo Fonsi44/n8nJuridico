@@ -15,3 +15,20 @@ export function archivosGrandes(archivos, maximo) {
   return archivos.filter((a) => a.bytes > maximo)
     .map((a) => `${a.ruta} (${(a.bytes / 1024 / 1024).toFixed(1)} MiB)`);
 }
+
+/** Motivo para bloquear una orden de shell con git destructivo o sin ganchos (D18); null si es segura. */
+export function motivoGitPeligroso(orden) {
+  const sinComillas = orden.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+  for (const tramo of sinComillas.split(/[;&|\n]+/)) {
+    const t = tramo.trim().split(/\s+/);
+    if (t[0] !== "git") continue;
+    let i = 1;
+    while (t[i]?.startsWith("-")) i += ["-C", "-c"].includes(t[i]) ? 2 : 1;   // opciones globales de git
+    const [sub, ...args] = t.slice(i);
+    if (args.includes("--no-verify")) return "--no-verify salta los ganchos (D15, D18)";
+    if (sub === "reset" && args.includes("--hard")) return "git reset --hard descarta trabajo (D18)";
+    if (sub === "push" && args.some((a) => a.startsWith("--force") || /^-[a-z]*f[a-z]*$/.test(a))) return "git push forzado (D18)";
+    if (sub === "commit" && args.some((a) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(a))) return "git commit -n salta los ganchos (D18)";
+  }
+  return null;
+}
