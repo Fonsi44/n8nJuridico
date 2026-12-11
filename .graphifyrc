@@ -1,4 +1,4 @@
-# graphify (D14): presupuesto corto para que una consulta no vuelque cientos de nodos (valores de corpushonduras, F0.304).
+# graphify (D13): presupuesto corto para que una consulta no vuelque cientos de nodos (valores de corpushonduras, F0.304).
 query_budget=800
 query_depth=2
 viz_node_limit=0
