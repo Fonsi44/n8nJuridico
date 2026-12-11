@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T28-PREPUSH",
+  "rama": "codex/prepush",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-prepush",
+  "base_oid": "1ab6f59715a03ab78efbf802dcc46c888f67dfe5",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 100,
+  "lineas_diff": 35,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "aeb1289b99962b94667f44293c3c174d77eef9f7d922a88ba0d9c55d88b8d00f",
+  "fin_utc": "2026-12-11T15:57:45.730Z"
+}
