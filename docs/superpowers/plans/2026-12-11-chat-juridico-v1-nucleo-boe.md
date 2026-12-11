@@ -1,0 +1,449 @@
+# Chat jurídico v1 · Plan 1: núcleo verificable con BOE — Plan de implementación
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Construir de principio a fin un chat local que responde preguntas sobre legislación estatal española usando la API del BOE en directo. Cada cita está auditada (existe, es literal y es de la versión vigente) y el sistema se abstiene si no hay evidencia. Incluye la caché en Postgres y el «abogado determinista» que lo evalúa.
+
+**Architecture:** Una sola aplicación Next.js (App Router) en TypeScript. El núcleo es puro y no depende de la red ni de la base de datos: vigencia, normalización, verificación de citas, auditoría y juez. Las piezas con efectos (conectores, caché, proveedores LLM) entran por inyección de dependencias en un pipeline fijo de 2 llamadas al LLM. La UI recibe eventos de progreso por SSE y la respuesta solo cuando ha pasado la auditoría.
+
+**Tech Stack:** Node 24, pnpm, Next.js 16, React 19, TypeScript estricto, zod 4, Vitest 5, fast-xml-parser 5, pg 8, openai 7 (cliente de LM Studio), @anthropic-ai/sdk 1.20, Postgres 17 en Docker (colima).
+
+**Spec:** `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`
+
+**Alcance:** este es el Plan 1 de 2. Fuera de este plan: EUR-Lex (SOAP + CELLAR), el TC vía BOE y la DGT. Van en el **Plan 2 (fuentes)**, que se escribe cuando este esté terminado y cuando la EU haya aprobado el alta SOAP. El Plan 1 deja la interfaz `SourceConnector` preparada para esas fuentes.
+
+## Global Constraints
+
+- Todo el texto visible para el usuario y los mensajes de commit, en español.
+- TDD: el test que falla va antes del código. Commits pequeños que digan por qué, qué y cómo se probó.
+- TypeScript con `"strict": true`. Prohibido `any` explícito, `@ts-ignore` y `as unknown as`.
+- Los datos externos se validan con zod en la frontera (respuestas de BOE y de los LLM). Dentro del sistema se confía en los tipos.
+- En desarrollo, coste 0: `LLM_PROVIDER=lmstudio` por defecto. Anthropic solo para la evaluación, con un **tope de 5 €** que se hace cumplir en el código.
+- El cambio de proveedor se hace con una línea: `LLM_PROVIDER=lmstudio|anthropic` y `LLM_MODEL=<id>`. Modelo de producción: `claude-haiku-5-5`.
+- BOE: como máximo 1 petición por segundo por proceso, con el User-Agent `chat-juridico-local/0.1`. Prohibido reintentar un 403. Los textos de bloque se piden con `Accept: application/xml`; la búsqueda, con `Accept: application/json`.
+- La normalización para comparar citas (§5.3) **no** quita tildes, mayúsculas ni puntuación interna.
+- Una cita literal necesita **≥ 25 caracteres y ≥ 4 palabras** por fragmento.
+- Umbral de abstención configurable: `ABSTENTION_FAILED_RATIO=0.3`.
+- Pruebas contra las APIs reales: en `tests/live/`, fuera de `pnpm test`, con `pnpm test:live`.
+- Secretos solo en `.env.local` (está en `.gitignore`). En el repositorio, únicamente `.env.example`.
+
+## Review Focus
+
+1. **El BOE no responde, tarda o da 4xx/5xx.** Lo esperado: abstención con «No he podido consultar el BOE» y la lista de lo que se intentó, nunca un error 500 en la UI. Se prueba en la Task 9.
+2. **La fecha de referencia es anterior a la entrada en vigor de la norma, o futura.** Lo esperado: el bloque se marca `no_vigente_en_fecha` y no se puede citar como vigente. Se prueba en la Task 2.
+3. **El LLM #1 devuelve JSON inválido dos veces seguidas.** Lo esperado: se usa el plan por defecto con la pregunta literal y el pipeline continúa. Se prueba en la Task 9.
+4. **Una cita mezcla comillas «», "" y “” o lleva saltos de línea.** Lo esperado: se normalizan y se verifican igual. Se prueba en la Task 3.
+5. **LM Studio está apagado, o se ha agotado el presupuesto de Anthropic.** Lo esperado: un mensaje claro en la UI («El modelo local no responde» / «Presupuesto de evaluación agotado») sin consumir nada más. Se prueba en las Tasks 7 y 9.
+
+---
+
+## Estructura de archivos
+
+```
+package.json, tsconfig.json, vitest.config.ts, next.config.ts
+docker-compose.yml                Postgres 17
+.env.example
+db/migrations/001_init.sql        tablas de §7 + llm_spend
+src/domain/types.ts               tipos del dominio (glosario en código)
+src/core/vigencia.ts              versión vigente en una fecha
+src/core/normalize.ts             normalización de texto y de número de artículo
+src/core/quotes.ts                verificación de cita literal
+src/core/audit.ts                 auditoría de un borrador frase a frase
+src/sources/types.ts              interfaz SourceConnector
+src/sources/boe/schemas.ts        zod de la búsqueda (JSON)
+src/sources/boe/parse.ts          parseo de la búsqueda y del bloque (XML)
+src/sources/boe/client.ts         cliente HTTP con limitador de ritmo
+src/cache/repo.ts                 caché en Postgres
+src/llm/provider.ts               interfaz LlmProvider + fábrica por variable de entorno
+src/llm/openai-compatible.ts      LM Studio
+src/llm/anthropic.ts              Anthropic + contador de presupuesto
+src/llm/fake.ts                   proveedor falso para los tests
+src/pipeline/plan.ts              zod del plan (LLM #1) + plan por defecto
+src/pipeline/prompts.ts           prompts de sistema (texto fijo)
+src/pipeline/run.ts               runQuestion: orquestador
+app/api/chat/route.ts             SSE
+app/page.tsx + app/components/*   UI
+eval/cases/v1.0.jsonl             batería
+eval/judge.ts                     abogado determinista
+eval/run.ts                       ejecutor de la evaluación
+tests/**                          espejo de src/
+tests/fixtures/boe/*              respuestas reales guardadas
+```
+
+---
+
+### Task 1: Esqueleto del proyecto y tipos del dominio
+
+**Files:**
+- Create: `package.json`, `tsconfig.json`, `vitest.config.ts`, `next.config.ts`, `.gitignore`, `.env.example`, `src/domain/types.ts`, `GLOSARIO.md`
+- Test: `tests/domain/types.test.ts`
+
+**Interfaces:**
+- Produces (en `src/domain/types.ts`):
+  ```ts
+  export type IsoDate = string & { readonly __brand: 'IsoDate' };   // 'YYYY-MM-DD'
+  export function parseIsoDate(s: string): IsoDate;                    // lanza si no es fecha válida
+  export function boeDateToIso(yyyymmdd: string): IsoDate;             // '19950101' -> '1995-01-01'
+  export type SourceId = 'boe';                                        // el Plan 2 amplía
+  export interface BlockVersion { idNorma: string; fechaPublicacion: IsoDate; fechaVigencia: IsoDate; text: string; }
+  export interface NormaMeta { source: SourceId; id: string; titulo: string; rango: string; fechaVigencia: IsoDate | null;
+                               vigenciaAgotada: boolean; fechaActualizacion: string; url: string; urlEli: string | null; }
+  export interface Block { source: SourceId; normaId: string; blockId: string; titulo: string; versions: BlockVersion[]; }
+  export type Vigencia = { kind: 'vigente'; version: BlockVersion } | { kind: 'no_vigente_en_fecha' } | { kind: 'norma_agotada' };
+  export interface Evidence { ref: `E${number}`; norma: NormaMeta; block: Block; version: BlockVersion; refDate: IsoDate; }
+  ```
+
+- [ ] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `eval` (`tsx eval/run.ts`). En `.gitignore`: `.env.local`, `node_modules`, `.next`, `.projectmem/` (si pjm no lo indica de otro modo). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
+- [ ] **Step 2: test que falla**
+  ```ts
+  test('boeDateToIso convierte AAAAMMDD', () => expect(boeDateToIso('19950101')).toBe('1995-01-01'));
+  test('parseIsoDate rechaza 2024-02-30', () => expect(() => parseIsoDate('2024-02-30')).toThrow());
+  test('parseIsoDate acepta 2024-02-29', () => expect(parseIsoDate('2024-02-29')).toBe('2024-02-29'));
+  ```
+- [ ] **Step 3:** `pnpm test tests/domain` → FAIL (no existe el módulo).
+- [ ] **Step 4:** Implementar `src/domain/types.ts`. Escribir `GLOSARIO.md` con: norma, bloque, versión, fecha de referencia, vigencia, evidencia, cita literal, abstención, auditoría, abogado determinista. Una línea cada término.
+- [ ] **Step 5:** `pnpm test tests/domain && pnpm typecheck` → PASS.
+- [ ] **Step 6: Commit** `chore: esqueleto Next.js + tipos del dominio`.
+
+### Task 2: Vigencia: qué versión aplica en una fecha
+
+**Files:** Create `src/core/vigencia.ts` · Test `tests/core/vigencia.test.ts`
+
+**Interfaces:**
+- Consumes: `Block`, `NormaMeta`, `IsoDate`, `Vigencia` (Task 1).
+- Produces: `export function resolveVigencia(norma: NormaMeta, block: Block, refDate: IsoDate): Vigencia;`
+
+Regla: si `norma.vigenciaAgotada` es verdadero → `norma_agotada`. Si no, se elige, entre las versiones con `fechaVigencia <= refDate`, la de `fechaVigencia` mayor; si hay empate, la de `fechaPublicacion` mayor. Si no hay ninguna → `no_vigente_en_fecha`.
+
+- [ ] **Step 1: tests que fallan.** Bloque con tres versiones de vigencia `1995-01-01`, `2013-06-06` y `2019-03-06`:
+  - `refDate 2024-03-01` → la versión de `2019-03-06`
+  - `refDate 2015-01-01` → la de `2013-06-06`
+  - `refDate 2019-03-06` (el mismo día) → la de `2019-03-06`
+  - `refDate 1994-12-31` → `{kind:'no_vigente_en_fecha'}`   ← Review Focus 2
+  - `vigenciaAgotada:true` → `{kind:'norma_agotada'}`
+  - dos versiones con la misma `fechaVigencia` → gana la de `fechaPublicacion` mayor
+- [ ] **Step 2:** Ejecutar → FAIL. **Step 3:** Implementar. **Step 4:** Ejecutar → PASS.
+- [ ] **Step 5: Commit** `feat(core): resolver versión vigente en fecha`.
+
+### Task 3: Normalización y verificación de citas literales
+
+**Files:** Create `src/core/normalize.ts`, `src/core/quotes.ts` · Test `tests/core/normalize.test.ts`, `tests/core/quotes.test.ts`
+
+**Interfaces:**
+- Produces:
+  ```ts
+  export function normalizeText(s: string): string;
+  export function normalizeArticleNumber(s: string): string | null;   // 'art. 09' -> '9'; '4 bis' -> '4-bis'; 'foo' -> null
+  export type QuoteCheck = { ok: true } | { ok: false; reason: 'too_short' | 'not_found' };
+  export function verifyQuote(quote: string, sourceText: string): QuoteCheck;
+  ```
+
+`normalizeText` aplica, en este orden: NFC; quitar etiquetas `<…>`; las comillas `«»“”„"` se convierten en `"` y `‘’'` en `'`; los guiones `–—‐‑` en `-`; todo bloque de espacios en blanco (incluidos `\n` y ` `) pasa a un único espacio; `trim`. **No** cambia mayúsculas ni tildes.
+
+`verifyQuote`: divide la cita por `[…]`, `[...]`, `…` o `...`. Cada fragmento, normalizado, debe tener ≥ 25 caracteres y ≥ 4 palabras (si no, `too_short`) y aparecer en `normalizeText(sourceText)` en orden, cada uno después del final del anterior (si no, `not_found`).
+
+- [ ] **Step 1: tests que fallan** (el texto fuente es el inicio real del art. 9 de la LAU, de la Task 5):
+  - una cita literal de 40 caracteres → `{ok:true}`
+  - la misma cita con «» en vez de "" y un `\n` dentro → `{ok:true}`   ← Review Focus 4
+  - la misma cita sin una tilde → `{ok:false, reason:'not_found'}`
+  - la misma cita en minúsculas cuando la fuente empieza en mayúscula → `not_found`
+  - «cinco años» → `too_short`
+  - dos fragmentos unidos con `[…]` en el orden del texto → ok; en orden invertido → `not_found`
+  - `normalizeArticleNumber`: `'Artículo 9'`→`'9'`, `'art 09'`→`'9'`, `'4bis'`→`'4-bis'`, `'4 BIS'`→`'4-bis'`, `'Disposición adicional primera'`→`null`
+- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [ ] **Step 5: Commit** `feat(core): normalización y verificación de cita literal`.
+
+### Task 4: Auditoría de un borrador frase a frase
+
+**Files:** Create `src/core/audit.ts` · Test `tests/core/audit.test.ts`
+
+**Interfaces:**
+- Consumes: `Evidence` (Task 1), `resolveVigencia` (Task 2), `verifyQuote` (Task 3).
+- Produces:
+  ```ts
+  export type SentenceVerdict =
+    | { kind: 'ok'; text: string; refs: string[] }
+    | { kind: 'removed'; text: string; reason: 'sin_marcador' | 'ref_inexistente' | 'cita_no_literal' | 'cita_corta' | 'no_vigente' };
+  export interface AuditResult { sentences: SentenceVerdict[]; failedRatio: number; abstain: boolean; finalText: string; }
+  export function auditDraft(draft: string, evidence: Evidence[], opts: { failedRatioThreshold: number }): AuditResult;
+  ```
+
+Algoritmo, que no se deduce de la firma:
+1. Dividir en frases por `(?<=[.!?…])\s+` o por salto de línea doble. Se descartan las frases vacías.
+2. Marcadores: `/\[E(\d+)\]/g`. Citas: el texto entre `«…»` o `"…"` (antes se normalizan las comillas).
+3. Una frase sin marcador → `sin_marcador`. Un marcador que no está en `evidence` → `ref_inexistente`. Cualquier marcador cuya evidencia no esté `vigente` en la fecha → `no_vigente`. Una cita de la frase que no supera `verifyQuote` contra **alguno** de los textos de las evidencias que la frase cita → su `reason`.
+4. `failedRatio = removed / total`. `abstain = (ok === 0) || failedRatio > threshold`.
+5. `finalText` = las frases `ok` unidas con un espacio; si `abstain`, cadena vacía.
+
+- [ ] **Step 1: tests que fallan**, con una evidencia `E1` (art. 9 LAU, vigente):
+  - borrador con 2 frases, ambas con `[E1]` y cita literal → `abstain:false` y 2 frases ok
+  - una frase cita `[E7]` → esa frase `ref_inexistente`
+  - una frase sin marcador entre 4 correctas → se quita y `failedRatio = 0.2`, sin abstención
+  - 2 de 4 fallan → `failedRatio = 0.5` > 0.3 → `abstain:true` y `finalText:''`
+  - todas sin marcador → `abstain:true`
+  - E1 con `refDate` anterior a su vigencia → `no_vigente`
+- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [ ] **Step 5: Commit** `feat(core): auditoría frase a frase con abstención`.
+
+### Task 5: Conector del BOE (parseo + cliente)
+
+**Files:** Create `src/sources/types.ts`, `src/sources/boe/schemas.ts`, `src/sources/boe/parse.ts`, `src/sources/boe/client.ts` · Fixtures `tests/fixtures/boe/search-arrendamientos.json`, `tests/fixtures/boe/lau-a9.xml`, `tests/fixtures/boe/lau-indice.xml` · Test `tests/sources/boe/parse.test.ts`, `tests/sources/boe/client.test.ts`, `tests/live/boe.live.test.ts`
+
+**Interfaces:**
+- Produces:
+  ```ts
+  // src/sources/types.ts
+  export interface SearchQuery { terms: string; field: 'titulo' | 'texto'; }
+  export interface SourceConnector {
+    source: SourceId;
+    search(q: SearchQuery, limit: number): Promise<NormaMeta[]>;
+    getIndex(normaId: string): Promise<{ blockId: string; titulo: string }[]>;
+    getBlock(normaId: string, blockId: string): Promise<Block>;
+  }
+  export class SourceUnavailableError extends Error { constructor(public source: SourceId, public status: number | 'timeout') }
+  // src/sources/boe/parse.ts
+  export function parseSearch(json: unknown): NormaMeta[];
+  export function parseIndex(xml: string): { blockId: string; titulo: string }[];
+  export function parseBlock(normaId: string, xml: string): Block;
+  // src/sources/boe/client.ts
+  export function createBoeConnector(deps: { fetch: typeof fetch; minIntervalMs?: number; timeoutMs?: number }): SourceConnector;
+  ```
+
+Detalles fijados por la spec y la verificación del 2026-12-11:
+- Búsqueda: `GET https://www.boe.es/datosabiertos/api/legislacion-consolidada?query=<json>&limit=<n>`, con `query = {"query":{"query_string":{"query":"<field>:<terms>"}}}`. Una comilla doble dentro de `terms` se elimina.
+- Índice: `GET …/id/{id}/texto/indice`. Bloque: `GET …/id/{id}/texto/bloque/{blockId}`. Ambos con `Accept: application/xml`.
+- `NormaMeta.url = https://www.boe.es/buscar/act.php?id={id}`, y `urlEli` sale de `url_eli`.
+- El texto de una versión es el contenido de sus `<p>` unidos con `\n` y sin etiquetas.
+- El cliente espera `minIntervalMs` (por defecto 1000) entre peticiones y aplica `timeoutMs` (por defecto 10000). Un 4xx o 5xx, o un timeout, lanza `SourceUnavailableError`. Un 403 no se reintenta nunca; un 5xx se reintenta una sola vez.
+
+- [ ] **Step 1:** Descargar los fixtures reales con `curl` (búsqueda `titulo:arrendamientos` con `limit=2`, índice y bloque `a9` de `BOE-A-1994-26003`), con 1 s entre peticiones.
+- [ ] **Step 2: tests que fallan** (`parse.test.ts`):
+  - `parseSearch` devuelve `id='BOE-A-1994-26003'`, `titulo` que empieza por `'Ley 29/1994'`, `vigenciaAgotada=false` y `fechaVigencia='1995-01-01'`
+  - `parseBlock` devuelve `blockId='a9'`, ≥ 1 versión, y el texto de la primera contiene `'Plazo mínimo'`
+  - `parseIndex` contiene `{blockId:'a9', titulo:'Artículo 9'}`
+  - `parseSearch({status:{code:'400'}})` lanza un error
+- [ ] **Step 3: tests que fallan** (`client.test.ts`, con un `fetch` falso):
+  - dos llamadas seguidas → la segunda empieza ≥ 1000 ms después (con temporizadores falsos de Vitest)
+  - una respuesta 403 → `SourceUnavailableError(status 403)` y **una sola** llamada a fetch
+  - un 503 y luego un 200 → resultado correcto y 2 llamadas
+  - la búsqueda envía la cabecera `Accept: application/json`; el bloque, `application/xml`
+- [ ] **Step 4:** FAIL → **Step 5:** implementar → **Step 6:** PASS.
+- [ ] **Step 7:** `tests/live/boe.live.test.ts`: una búsqueda real y un bloque real. Ejecutar `pnpm test:live` una vez → PASS.
+- [ ] **Step 8: Commit** `feat(boe): conector de legislación consolidada con fixtures reales`.
+
+### Task 6: Caché en Postgres
+
+**Files:** Create `docker-compose.yml`, `db/migrations/001_init.sql`, `src/cache/repo.ts`, `src/cache/cached-connector.ts` · Test `tests/cache/cached-connector.test.ts`, `tests/integration/repo.db.test.ts`
+
+**Interfaces:**
+- Consumes: `SourceConnector`, `Block`, `NormaMeta`.
+- Produces:
+  ```ts
+  export interface CacheRepo {
+    getBlock(source: SourceId, normaId: string, blockId: string): Promise<{ block: Block; fetchedAt: Date } | null>;
+    putBlock(block: Block): Promise<void>;                        // upsert idempotente
+    getNorma(source: SourceId, id: string): Promise<{ meta: NormaMeta; fetchedAt: Date } | null>;
+    putNorma(meta: NormaMeta): Promise<void>;
+    getSearch(source: SourceId, queryHash: string): Promise<NormaMeta[] | null>;   // null si no existe o ha caducado
+    putSearch(source: SourceId, queryHash: string, results: NormaMeta[], ttlMs: number): Promise<void>;
+  }
+  export function createPgCacheRepo(pool: import('pg').Pool): CacheRepo;
+  export function createMemoryCacheRepo(now?: () => Date): CacheRepo;   // para los tests
+  export function withCache(inner: SourceConnector, repo: CacheRepo, opts: { normaCheckTtlMs: number; searchTtlMs: number }): SourceConnector;
+  ```
+
+- `docker-compose.yml`: el servicio `db` con `postgres:17`, el puerto `5433:5432`, usuario, contraseña y base de datos `chat`, y un volumen con nombre.
+- `001_init.sql`: las tablas de §7 de la spec (`conversations`, `messages` con `audit jsonb`, `source_docs`, `source_blocks`, `search_cache`) más `llm_spend(id serial, provider text, model text, input_tokens int, output_tokens int, eur numeric(10,6), at timestamptz default now())`. Clave primaria de `source_blocks`: `(source, doc_id, block_id)`.
+- Regla de `withCache.getBlock`: si el bloque está en caché y la ficha de la norma se comprobó hace menos de `normaCheckTtlMs` → se usa la caché. Si no, se pide la norma; si su `fechaActualizacion` es igual a la guardada → se usa la caché y se renueva `fetchedAt`; si no → se pide el bloque y se hace upsert.
+
+- [ ] **Step 1: tests que fallan** (con la caché en memoria):
+  - un segundo `getBlock` igual no llama a `inner.getBlock`
+  - con la `fechaActualizacion` de la norma cambiada y el TTL vencido → vuelve a llamar a `inner.getBlock`
+  - un `putBlock` dos veces → el estado es igual que con uno solo (idempotencia)
+  - una búsqueda caducada → vuelve a llamar a `inner.search`
+- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [ ] **Step 5:** `tests/integration/repo.db.test.ts` (requiere `docker compose up -d db`; se salta si no existe `DATABASE_URL`): un round-trip `putBlock`/`getBlock`, y el upsert dos veces deja 1 fila. Script `db:migrate` que aplica los `.sql` en orden y es idempotente (tabla `schema_migrations`). Ejecutar → PASS.
+- [ ] **Step 6: Commit** `feat(cache): caché Postgres idempotente para fuentes`.
+
+### Task 7: Proveedores LLM y presupuesto
+
+**Files:** Create `src/llm/provider.ts`, `src/llm/openai-compatible.ts`, `src/llm/anthropic.ts`, `src/llm/budget.ts`, `src/llm/fake.ts` · Test `tests/llm/provider.test.ts`, `tests/llm/budget.test.ts`
+
+**Interfaces:**
+- Produces:
+  ```ts
+  export interface ChatMsg { role: 'user' | 'assistant'; content: string; }
+  export interface LlmProvider {
+    complete(args: { system: string; messages: ChatMsg[]; maxTokens: number; temperature?: number }): Promise<string>;
+  }
+  export class LlmUnavailableError extends Error {}
+  export class BudgetExceededError extends Error {}
+  export function createProvider(env: NodeJS.ProcessEnv, deps: { spend: SpendStore }): LlmProvider;   // por LLM_PROVIDER
+  export interface SpendStore { totalEur(): Promise<number>; add(e: { provider: string; model: string; inTok: number; outTok: number; eur: number }): Promise<void>; }
+  export function eurCost(inTok: number, outTok: number, priceInPerMTok: number, priceOutPerMTok: number): number;
+  export function createFakeProvider(script: (args: { system: string; messages: ChatMsg[] }) => string): LlmProvider;
+  ```
+- No hace falta streaming del LLM: la respuesta no se enseña hasta que pasa la auditoría (spec §5.1.6). Solo se transmite el progreso.
+- LM Studio: el cliente `openai` con `baseURL = LMSTUDIO_BASE_URL` y `apiKey: 'lm-studio'`. Un error de conexión se convierte en `LlmUnavailableError('El modelo local no responde')`.
+- Anthropic: `client.messages.create({ model, system, messages, max_tokens })`. El texto es la concatenación de los bloques `type==='text'`. Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
+
+- [ ] **Step 1: tests que fallan:**
+  - `eurCost(1_000_000, 0, 0.9, 4.5)` → `0.9`; `eurCost(0, 2_000_000, 0.9, 4.5)` → `9`
+  - un proveedor Anthropic con un cliente falso y `totalEur()=5` → lanza `BudgetExceededError` **sin** llamar al cliente   ← Review Focus 5
+  - un proveedor Anthropic tras una llamada con `usage {input_tokens:1000, output_tokens:500}` → `spend.add` recibe esos tokens
+  - `createProvider({LLM_PROVIDER:'anthropic'}, …)` sin precios → lanza un error de configuración
+  - LM Studio con un fetch que da `ECONNREFUSED` → `LlmUnavailableError`
+- [ ] **Step 2:** FAIL → **Step 3:** implementar (los clientes reales entran por inyección, para que los tests los sustituyan) → **Step 4:** PASS.
+- [ ] **Step 5: Commit** `feat(llm): proveedores LM Studio/Anthropic con tope de gasto`.
+
+### Task 8: Plan de búsqueda (LLM #1) y prompts
+
+**Files:** Create `src/pipeline/plan.ts`, `src/pipeline/prompts.ts` · Test `tests/pipeline/plan.test.ts`
+
+**Interfaces:**
+- Produces:
+  ```ts
+  export const SearchPlanSchema: z.ZodType<SearchPlan>;
+  export interface SearchPlan { standaloneQuestion: string; ambito: string; refDate: IsoDate;
+                                normasCandidatas: string[]; searches: { source: SourceId; field: 'titulo' | 'texto'; terms: string }[]; }  // searches: 1..5
+  export function parsePlan(raw: string, today: IsoDate): SearchPlan | null;   // tolera ```json …```; null si no es válido
+  export function defaultPlan(question: string, today: IsoDate): SearchPlan;   // una búsqueda en 'texto' con la pregunta literal
+  export const PLANNER_SYSTEM: string;   // pide SOLO JSON con ese esquema; fecha de hoy y reglas de repregunta (spec §5.1.1)
+  export const WRITER_SYSTEM: string;    // usa solo [E#]; cada frase con al menos un [E#]; citas literales entre «»; si no basta, dilo
+  export function writerUserMessage(question: string, evidence: Evidence[]): string;   // lista "[E1] Norma, art., versión vigente desde X, URL\n«texto»"
+  ```
+- [ ] **Step 1: tests que fallan:**
+  - `parsePlan` con un JSON válido dentro de ```` ```json ```` → objeto con `refDate` válida
+  - `parsePlan` con `searches: []` → `null`; con 6 búsquedas → `null`; con `refDate: '2024-13-01'` → `null`
+  - sin `refDate` → usa `today`
+  - `defaultPlan('¿Plazo mínimo alquiler?', hoy)` → 1 búsqueda en `field:'texto'`
+  - `writerUserMessage` contiene `[E1]`, el título de la norma y el texto literal
+- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [ ] **Step 5: Commit** `feat(pipeline): plan de búsqueda validado y prompts`.
+
+### Task 9: Orquestador `runQuestion`
+
+**Files:** Create `src/pipeline/run.ts`, `src/pipeline/select.ts` · Test `tests/pipeline/run.test.ts`
+
+**Interfaces:**
+- Consumes: Tasks 2, 4, 5, 6, 7 y 8.
+- Produces:
+  ```ts
+  export type ProgressEvent =
+    | { type: 'planning' } | { type: 'searching'; source: SourceId; terms: string }
+    | { type: 'fetching'; normaId: string; blockId: string } | { type: 'drafting' } | { type: 'auditing'; sentences: number };
+  export type FinalAnswer =
+    | { kind: 'answer'; text: string; evidence: Evidence[]; audit: AuditResult; notices: string[] }
+    | { kind: 'abstention'; reason: 'sin_evidencia' | 'auditoria' | 'fuente_no_disponible' | 'llm_no_disponible' | 'presupuesto';
+        message: string; tried: { source: SourceId; terms: string }[]; candidates: NormaMeta[]; notices: string[] };
+  export interface RunDeps { llm: LlmProvider; connectors: SourceConnector[]; today: () => IsoDate; failedRatioThreshold: number; maxEvidence: number; }
+  export async function runQuestion(q: { question: string; history: ChatMsg[] }, deps: RunDeps, emit: (e: ProgressEvent) => void): Promise<FinalAnswer>;
+  // select.ts
+  export function selectBlocks(index: { blockId: string; titulo: string }[], plan: SearchPlan): string[];   // como máximo maxEvidence
+  ```
+
+Flujo, que sigue la spec §5.1:
+1. LLM #1 con `PLANNER_SYSTEM` y los últimos 6 mensajes del historial (cada uno recortado a 2.000 caracteres). Si `parsePlan` da null, se reintenta una vez; si vuelve a dar null, se usa `defaultPlan`.
+2. Búsquedas: como máximo 3 normas por búsqueda y 5 normas en total.
+3. `selectBlocks`: se queda con los bloques de tipo artículo cuyo título contiene un número de artículo mencionado en la pregunta (vía `normalizeArticleNumber`). Si no hay ninguno, se puntúa por solapamiento de términos de la pregunta con el título y se toman los mejores. Tope: `maxEvidence` (por defecto 8).
+4. Cada bloque pasa por `resolveVigencia`. Solo las versiones `vigente` se convierten en `Evidence` (E1…En).
+5. Si no hay evidencia → `abstention:'sin_evidencia'`, sin llamar al LLM #2.
+6. LLM #2 con `WRITER_SYSTEM`, y después `auditDraft`. Si hay abstención → `abstention:'auditoria'`, con las normas candidatas.
+7. `notices` siempre incluye los 3 avisos de la spec §5.2, con la `fechaActualizacion` de cada norma citada.
+8. Errores: `SourceUnavailableError` en **todas** las fuentes → `fuente_no_disponible` con el mensaje «No he podido consultar el BOE». `LlmUnavailableError` → `llm_no_disponible`. `BudgetExceededError` → `presupuesto`. Nunca se lanza una excepción hacia el llamante.
+
+- [ ] **Step 1: tests que fallan** (LLM falso + conector BOE falso con los fixtures de la Task 5):
+  - camino feliz: una pregunta sobre el «plazo mínimo» del art. 9 LAU → `kind:'answer'`; el texto contiene `[E1]`; los eventos emitidos están en el orden `planning, searching, fetching, drafting, auditing`
+  - el LLM #1 devuelve basura dos veces → se usa `defaultPlan` y el resultado sigue siendo `answer`   ← Review Focus 3
+  - el LLM #2 inventa una cita → esa frase se quita; si era la única → `abstention:'auditoria'` con `candidates` no vacío
+  - el conector lanza `SourceUnavailableError(503)` → `abstention:'fuente_no_disponible'` y el mensaje contiene «BOE»   ← Review Focus 1
+  - el LLM lanza `LlmUnavailableError` → `llm_no_disponible`; el LLM lanza `BudgetExceededError` → `presupuesto`   ← Review Focus 5
+  - la búsqueda no da resultados → `sin_evidencia` y el LLM falso recibió **1** llamada (solo la del plan)
+- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [ ] **Step 5: Commit** `feat(pipeline): orquestador de 2 llamadas con abstención`.
+
+### Task 10: API SSE y persistencia de conversaciones
+
+**Files:** Create `app/api/chat/route.ts`, `src/server/deps.ts`, `src/server/conversations.ts` · Test `tests/server/sse.test.ts`
+
+**Interfaces:**
+- Consumes: `runQuestion`, `createProvider`, `createBoeConnector`, `withCache`, `createPgCacheRepo`.
+- Produces:
+  - `POST /api/chat` con el cuerpo `{ conversationId?: string; question: string }` (zod: `question` de 1 a 4.000 caracteres). La respuesta es `text/event-stream`, con los eventos `progress` (ProgressEvent), `final` (FinalAnswer) y `error` (`{message}`), y termina con `final` o `error`.
+  - `export function toSse(event: string, data: unknown): string;` → `event: <e>\ndata: <json>\n\n`
+  - `conversations.ts`: `createConversation()`, `appendMessage(convId, role, content, audit?)` y `getHistory(convId, limit)`, sobre las tablas de la Task 6.
+- [ ] **Step 1: tests que fallan:**
+  - `toSse('progress', {type:'planning'})` → la cadena exacta
+  - un `question` vacío → 400 con el mensaje «La pregunta no puede estar vacía»
+  - un `question` de 4.001 caracteres → 400
+  - el handler con `runQuestion` simulado → el stream contiene `event: progress` antes de `event: final`
+- [ ] **Step 2:** FAIL → **Step 3:** implementar (las dependencias se construyen una sola vez en `src/server/deps.ts` desde `process.env`) → **Step 4:** PASS.
+- [ ] **Step 5: Commit** `feat(api): endpoint SSE de chat con historial persistido`.
+
+### Task 11: Interfaz de chat
+
+**Files:** Create `app/page.tsx`, `app/components/Chat.tsx`, `app/components/Answer.tsx`, `app/components/Sources.tsx`, `app/components/Abstention.tsx`, `app/lib/sse-client.ts` · Test `tests/ui/answer.test.tsx` (Vitest + @testing-library/react + jsdom)
+
+**Interfaces:**
+- Consumes: el contrato SSE de la Task 10 y los tipos `FinalAnswer` y `ProgressEvent`.
+- Disposición: el boceto de la spec §8. La barra lateral de conversaciones queda para el final de esta task si cabe; si no, se deja una lista simple.
+- Texto fijo de los eventos de progreso: `planning`→«Analizando la consulta…», `searching`→«Buscando en BOE: <terms>», `fetching`→«Leyendo <normaId> <blockId>», `drafting`→«Redactando…», `auditing`→«Verificando <n> frases…».
+- `Answer` sustituye cada `[En]` por un enlace numerado `[n]`. `Sources` muestra, por cada evidencia, el título, el artículo, «versión vigente a <refDate dd/mm/aaaa>», un enlace al BOE y, al pulsar, el texto literal de esa versión. Los avisos se muestran siempre al pie.
+- `Abstention` muestra el mensaje, «Se buscó:» con la lista `tried` y «Normas candidatas:» con enlaces.
+- [ ] **Step 1: tests que fallan:**
+  - `Answer` con el texto `'… plazo [E1].'` y una evidencia → aparece el enlace `[1]` apuntando a `#fuente-1`
+  - `Abstention` con `tried` de 2 elementos → muestra los 2 términos
+  - el progreso `searching` muestra «Buscando en BOE: arrendamientos»
+- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [ ] **Step 5:** Prueba manual: `docker compose up -d db`, `pnpm db:migrate`, LM Studio con `qwen3.5-9b` cargado y `pnpm dev`. Preguntar «¿Cuál es el plazo mínimo de un alquiler de vivienda?» → respuesta con una cita del art. 9 LAU, o abstención justificada. Guardar una captura en `docs/evidencia/2026-12-xx-primera-respuesta.png`.
+- [ ] **Step 6: Commit** `feat(ui): chat con progreso, fuentes y abstención`.
+
+### Task 12: Abogado determinista (evaluador)
+
+**Files:** Create `eval/schema.ts`, `eval/judge.ts`, `eval/run.ts`, `eval/cases/v1.0.jsonl`, `eval/PRERREGISTRO.md` · Test `tests/eval/judge.test.ts`
+
+**Interfaces:**
+- Consumes: `runQuestion`, `verifyQuote`, `normalizeArticleNumber` y `FinalAnswer`.
+- Produces:
+  ```ts
+  export const CaseSchema: z.ZodType<EvalCase>;   // esquema de la spec §9
+  export interface EvalCase { id: string; version_esquema: '1.0'; tipo: 'LITERAL'|'SIN_RESPUESTA'|'PREMISA_FALSA'|'VARIOS_TURNOS'|'DEROGADO'|'TEMPORAL';
+    pregunta: string; historial?: ChatMsg[]; fecha_referencia: IsoDate;
+    respuesta_oro: { texto: string; abstencion_esperada: boolean; premisa_falsa?: boolean };
+    respuesta_corrupta: string;                 // debe suspender (para validar el propio juez)
+    citas_esperadas: { norma_id: string; articulo: string; version_fecha_vigencia: IsoDate; fragmento_literal: string }[];
+    terminos_clave: string[]; canario?: boolean; }
+  export interface Verdict { caseId: string; p0: string[]; ejes: { citas: 0|1|2; literalidad: 0|1|2; version: 0|1|2; abstencion: 0|1|2 }; aprobado: boolean; }
+  export function judge(c: EvalCase, a: FinalAnswer): Verdict;
+  export function validateCase(c: EvalCase, goldAnswer: FinalAnswer, corruptAnswer: FinalAnswer): { valid: boolean; motivo?: string };
+  ```
+
+Reglas de `judge`, de la spec §9:
+- **P0**: la respuesta cita una norma o un artículo que no está en `citas_esperadas` ni en la evidencia (`cita_inventada`); una evidencia citada no está vigente en `fecha_referencia` (`vigencia_falsa`); `abstencion_esperada:true` pero se respondió con una afirmación (`afirmo_sin_fundamento`). Cualquier P0 → `aprobado:false`.
+- Eje `citas`: 2 si están todas las citas esperadas, 1 si alguna, 0 si ninguna. Eje `literalidad`: 2 si cada `fragmento_literal` pasa `verifyQuote` contra el texto de la evidencia correspondiente. Eje `version`: 2 si coincide `version_fecha_vigencia`. Eje `abstencion`: 2 si coincide con `abstencion_esperada`.
+- Aprobado = sin P0 y todos los ejes ≥ 1 y suma ≥ 6.
+- Las abstenciones se informan aparte en el resumen: ni acierto ni falso positivo.
+- Canarios: casos con `canario:true` diseñados para ser imposibles. Si alguno aprueba, `run.ts` sale con código 2 y el mensaje «Ejecución inválida: un canario aprobó».
+
+`eval/run.ts`: lee la batería; **antes** de medir, comprueba que el sha256 de `v1.0.jsonl` coincide con el de `PRERREGISTRO.md`, y si no, aborta. Para cada caso, `validateCase` con las respuestas oro y corrupta (si falla, el caso se excluye y se informa). Luego ejecuta `runQuestion` con el proveedor de `LLM_PROVIDER` y escribe `eval/resultados/<fecha>-<modelo>.json` con los veredictos y un resumen (aprobados, P0, abstenciones correctas, coste en € si es Anthropic).
+
+- [ ] **Step 1: tests que fallan:**
+  - un caso LITERAL sobre el art. 9 LAU con la respuesta oro → `aprobado:true`
+  - la misma con una cita `[E2]` a un art. 99 inexistente → `p0` contiene `cita_inventada`
+  - un caso SIN_RESPUESTA y una respuesta que afirma → `p0` contiene `afirmo_sin_fundamento`
+  - `validateCase` con oro y corrupta intercambiadas → `valid:false`
+  - un canario que aprueba → `run` devuelve el código 2 (se prueba la función pura `summarize`)
+  - el sha256 no coincide con el prerregistro → `run` aborta antes de llamar a ningún LLM
+- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [ ] **Step 5:** Escribir `v1.0.jsonl` con 20 casos **a partir de los textos reales del BOE** (fixtures guardados): 8 LITERAL, 3 SIN_RESPUESTA, 2 PREMISA_FALSA, 2 VARIOS_TURNOS, 2 DEROGADO, 2 TEMPORAL y 1 canario. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado.
+- [ ] **Step 6:** `pnpm eval` con `LLM_PROVIDER=lmstudio` → resultados guardados. Con Anthropic, solo con los precios rellenados y siempre dentro del tope de 5 €.
+- [ ] **Step 7: Commit** `feat(eval): abogado determinista con prerregistro y canarios`.
+
+---
+
+## Verificación final
+
+- `pnpm typecheck && pnpm test` → 0 errores y todos los tests en verde.
+- `pnpm test:live` → BOE real en verde (una sola ejecución).
+- `pnpm eval` con qwen3.5-9b → informe guardado. Anotar en `docs/evidencia/` el número de aprobados, de P0 y de abstenciones.
+- ub-mode «Then Make it Right»: ejecutar crapper, dryer y mutator si están disponibles en esta máquina. Si no lo están, decirlo en el informe final, no darlo por hecho.
