@@ -418,7 +418,7 @@ Flujo, que sigue la spec §5.1:
   - un `question` de 4.001 caracteres → 400
   - el handler con `runQuestion` simulado → el stream contiene `event: progress` antes de `event: final`
 - [x] **Step 2:** FAIL → **Step 3:** implementar (las dependencias se construyen una sola vez en `src/server/deps.ts` desde `process.env`) → **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat(api): endpoint SSE de chat con historial persistido`.
+- [x] **Step 5: Commit** `feat(api): endpoint SSE de chat con historial persistido`.
 
 ### Task 11: Interfaz de chat
 
