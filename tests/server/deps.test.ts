@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crearChatHandler, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerVerificador } from '../../src/server/deps';
+import { crearChatHandler, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
 
 const env: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
@@ -54,6 +54,18 @@ describe('crearChatHandler', () => {
   });
   it('rechaza un valor inválido del verificador al montar', () => {
     expect(() => crearChatHandler({ ...env, VERIFICADOR: 'sí' }, { fetch })).toThrow(/VERIFICADOR/);
+  });
+  it('rechaza un valor inválido de implicación al montar', () => {
+    expect(() => crearChatHandler({ ...env, IMPLICACION: 'sí' }, { fetch })).toThrow(/IMPLICACION/);
+  });
+});
+
+describe('leerImplicacion', () => {
+  it.each([['on', true], ['off', false], [undefined, false]])('interpreta %s como %s', (valor, esperado) => {
+    expect(leerImplicacion({ ...env, IMPLICACION: valor })).toBe(esperado);
+  });
+  it.each(['true', '', 'ON'])('rechaza el valor %j', valor => {
+    expect(() => leerImplicacion({ ...env, IMPLICACION: valor })).toThrow(/Configuración inválida: IMPLICACION/);
   });
 });
 

@@ -6,6 +6,7 @@ import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmProvider } from '../llm/provider';
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
 import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
+import { comprobarImplicacion } from './implicacion';
 import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
 import { selectBlocks } from './select';
@@ -20,6 +21,7 @@ export interface RunDeps {
   failedRatioThreshold: number;
   maxEvidence: number;
   verificador?: boolean;
+  implicacion?: boolean;
   esfuerzoRedactor?: 'medium' | 'high';   // medium por defecto; high se mide antes de adoptarlo
 }
 
@@ -171,6 +173,23 @@ function abstain(state: SearchState, reason: MotivoAbstencion, message = MESSAGE
   };
 }
 
+async function auditarRespuesta(
+  draft: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
+): Promise<AuditResult> {
+  const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
+  emit({ type: 'auditing', sentences: audit.sentences.length });
+  if (audit.abstain || deps.implicacion !== true) return audit;
+
+  const aprobadas = audit.sentences.filter(frase => frase.kind === 'ok');
+  const indices = await comprobarImplicacion(deps.llm, aprobadas.map(({ text }) => text));
+  const conservadas = new Set(aprobadas.filter((_, indice) => indices.has(indice)));
+  const sentences = audit.sentences.filter(frase => frase.kind === 'removed' || conservadas.has(frase));
+  const failedRatio = (audit.sentences.length - conservadas.size) / audit.sentences.length;
+  const debeAbstenerse = conservadas.size === 0 || failedRatio > deps.failedRatioThreshold;
+  const finalText = debeAbstenerse ? '' : [...conservadas].map(({ text }) => text).join('\n');
+  return { sentences, failedRatio, abstain: debeAbstenerse, finalText };
+}
+
 function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
   const refs = new Set(audit.sentences.flatMap(line => line.kind === 'ok' ? line.refs : []));
   const cited = evidence.filter(({ ref }) => refs.has(ref));
@@ -226,8 +245,7 @@ export async function runQuestion(
       maxTokens: 4000,
       effort: deps.esfuerzoRedactor ?? 'medium',
     });
-    const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
-    emit({ type: 'auditing', sentences: audit.sentences.length });
+    const audit = await auditarRespuesta(draft, evidence, deps, emit);
     if (audit.abstain) return abstain(state, 'auditoria');
     return answer(audit, evidence);
   } catch (error) {

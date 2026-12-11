@@ -206,7 +206,7 @@ test('se abstiene cuando la única cita es inventada e informa qué buscó y qu�
   });
 });
 
-function setupHistorical(draft: string) {
+function setupHistorical(draft: string, implicacion = draft) {
   const connector = boe();
   connector.search = vi.fn(async () => [...lauResults, ley30]);
   const fullText = connector.getFullText;
@@ -216,7 +216,7 @@ function setupHistorical(draft: string) {
   };
   const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM
     ? JSON.stringify(historicalPlan)
-    : draft, connector);
+    : system === WRITER_SYSTEM ? draft : implicacion, connector);
   return { deps, emit, complete, refDate: historicalPlan.refDate, consulta: {
     ...q, question: `${q.question} A fecha de ${historicalPlan.refDate}.`,
   } };
@@ -260,6 +260,99 @@ test('respeta el umbral de auditoría inyectado', async () => {
     text: draft,
     audit: { failedRatio: 0.5, abstain: false },
   });
+});
+
+const citaProrroga = 'este se prorrogará obligatoriamente por plazos anuales';
+const contradiccion = `Por debajo del mínimo legal, el arrendador puede negar libremente la prórroga: «${citaProrroga}» [E1]`;
+
+test('la implicación retira la contradicción de T16 aunque el verificador y la auditoría acepten la cita', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(plan))
+    .mockResolvedValueOnce(JSON.stringify({ responde: true, refs: ['E1'], motivo: 'Prórroga', fragmento: citaProrroga }))
+    .mockResolvedValueOnce(contradiccion)
+    .mockResolvedValueOnce(JSON.stringify({ frases: [{ indice: 0, deduce: false, motivo: 'Dice obligatoriamente' }] }));
+  expect(await runQuestion(q, { ...deps, verificador: true, implicacion: true, failedRatioThreshold: 1 }, emit))
+    .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  expect(complete).toHaveBeenNthCalledWith(3, expect.objectContaining({ system: WRITER_SYSTEM }));
+  expect(complete).toHaveBeenNthCalledWith(4, expect.objectContaining({
+    system: expect.stringMatching(/\S/u),
+    effort: 'low',
+    maxTokens: expect.any(Number),
+    jsonSchema: expect.objectContaining({
+      properties: expect.objectContaining({ frases: expect.objectContaining({ type: 'array' }) }),
+    }),
+    messages: [{ role: 'user', content: expect.stringContaining(contradiccion) }],
+  }));
+  expect(complete.mock.calls[3]?.[0].maxTokens).toBeLessThan(4000);
+  expect(JSON.stringify(complete.mock.calls[3]?.[0].jsonSchema)).not.toMatch(/"(minimum|maximum)":/u);
+});
+
+test('recompone la respuesta y sus evidencias al alcanzar exactamente el umbral acumulado', async () => {
+  const segunda = 'Se fija una tarifa para abogados: «La presente Ley establece y regula las bases del régimen jurídico» [E2]';
+  const tercera = `Se establece la prórroga obligatoria: «${citaProrroga}» [E1]`;
+  const salida = JSON.stringify({ frases: [
+    { indice: 2, deduce: true, motivo: 'La cita ordena la prórroga' },
+    { indice: 1, deduce: false, motivo: 'La cita no habla de honorarios' },
+    { indice: 0, deduce: true, motivo: 'La cita indica el plazo' },
+  ] });
+  const { deps, emit, complete, consulta } = setupHistorical([draft, 'sin respaldo', segunda, tercera].join('\n'), salida);
+  const text = `${draft}\n${tercera}`;
+  const result = await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.5 }, emit);
+  expect(result).toMatchObject({
+    kind: 'answer', text, evidence: [{ ref: 'E1' }],
+    audit: { finalText: text, failedRatio: 0.5, abstain: false },
+    notices: [...notices, `Texto consolidado del BOE actualizado a ${lau.fechaActualizacion}`],
+  });
+  expect(JSON.stringify(result)).not.toContain(segunda);
+  const contenido = complete.mock.calls[2]?.[0].messages[0]?.content;
+  expect(JSON.parse(contenido ?? '')).toEqual({ frases: [
+    { indice: 0, texto: draft, citas: [{ refs: ['E1'], citas: ['«por las partes. Si esta fuera inferior a cinco años»'] }] },
+    { indice: 1, texto: segunda, citas: [{ refs: ['E2'], citas: ['«La presente Ley establece y regula las bases del régimen jurídico»'] }] },
+    { indice: 2, texto: tercera, citas: [{ refs: ['E1'], citas: [`«${citaProrroga}»`] }] },
+  ] });
+  expect(await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.49 }, emit))
+    .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+});
+
+test.each([
+  { borrador: draft, salida: '{' },
+  { borrador: draft, salida: '{"frases":[]}' },
+  { borrador: draft, salida: '{"frases":[{"indice":0,"deduce":"true","motivo":"Sí"}]}' },
+  { borrador: `${draft}\n${draft}`, salida: '{"frases":[{"indice":0,"deduce":true,"motivo":"Sí"},{"indice":0,"deduce":true,"motivo":"Duplicada"}]}' },
+  { borrador: draft, salida: '{"frases":[{"indice":0,"deduce":true,"motivo":"Sí"},{"indice":1,"deduce":true,"motivo":"Ajena"}]}' },
+])(
+  'una salida de implicación inválida provoca abstención ($salida)', async ({ borrador, salida }) => {
+    const { deps, emit, complete } = setup();
+    complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(borrador).mockResolvedValueOnce(salida);
+    expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
+      .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  },
+);
+
+property.prop([fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 })
+  .filter(indices => indices.length !== 2 || !indices.includes(0) || !indices.includes(1))])(
+  'solo admite una decisión por cada índice enviado', async (indices) => {
+    const { deps, emit, complete } = setup();
+    const frases = indices.map(indice => ({ indice, deduce: true, motivo: 'Sí' }));
+    complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(`${draft}\n${draft}`)
+      .mockResolvedValueOnce(JSON.stringify({ frases }));
+    expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
+      .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  },
+);
+
+test.each([undefined, false])('omite la implicación con el interruptor %s', async (implicacion) => {
+  const { deps, emit, complete } = setup();
+  expect(await runQuestion(q, { ...deps, implicacion }, emit)).toMatchObject({ kind: 'answer', text: draft });
+  expect(complete).toHaveBeenCalledTimes(2);
+});
+
+test('la abstención de la auditoría estructural evita llamar a implicación', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce('sin respaldo');
+  expect(await runQuestion(q, { ...deps, implicacion: true }, emit))
+    .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  expect(complete).toHaveBeenCalledTimes(2);
 });
 
 const secondSearch = { source: 'boe', tituloWords: ['alquiler'], textoPhrases: ['duración'] } satisfies SearchPlan['searches'][number];

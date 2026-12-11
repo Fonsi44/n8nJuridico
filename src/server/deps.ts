@@ -41,6 +41,13 @@ export function leerVerificador(env: NodeJS.ProcessEnv): boolean {
   throw new Error('Configuración inválida: VERIFICADOR debe ser on u off');
 }
 
+export function leerImplicacion(env: NodeJS.ProcessEnv): boolean {
+  const valor = env.IMPLICACION ?? 'off';
+  if (valor === 'on') return true;
+  if (valor === 'off') return false;
+  throw new Error('Configuración inválida: IMPLICACION debe ser on u off');
+}
+
 /** Esfuerzo del redactor (LLM #2): medium por defecto; high solo si la medición con 3 ejecuciones lo justifica. */
 export function leerEsfuerzoRedactor(env: NodeJS.ProcessEnv): 'medium' | 'high' {
   const valor = env.ESFUERZO_REDACTOR ?? 'medium';
@@ -57,12 +64,14 @@ export function hoyEnMadrid(ahora: Date = new Date()): IsoDate {
 export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof fetch }) {
   const { databaseUrl, failedRatioThreshold } = leerConfig(env);
   const verificador = leerVerificador(env);
+  const implicacion = leerImplicacion(env);
   const pool = new pg.Pool({ connectionString: databaseUrl });   // no conecta hasta la primera consulta
   const llm = createProvider(env, { spend: createPgSpendStore(pool) });
   const boe = withCache(createBoeConnector({ fetch: deps.fetch }), createPgCacheRepo(pool),
     { normaCheckTtlMs: NORMA_CHECK_TTL_MS, searchTtlMs: SEARCH_TTL_MS });
   const runQuestion = createRunQuestion({
-    llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, esfuerzoRedactor: leerEsfuerzoRedactor(env),
+    llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,
+    verificador, implicacion, esfuerzoRedactor: leerEsfuerzoRedactor(env),
   });
   return createChatHandler({ runQuestion, conversations: createPgConversations(pool) });
 }
