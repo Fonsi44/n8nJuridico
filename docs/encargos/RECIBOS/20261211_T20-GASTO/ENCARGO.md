@@ -1,0 +1,45 @@
+# T20-GASTO · Gasto: reserva antes de cada llamada (D3)
+
+Complejidad: alta (dinero real; concurrencia entre instancias)
+Skills: superpowers:test-driven-development, superpowers:systematic-debugging, superpowers:verification-before-completion
+
+## Antecedentes
+
+- Auditoría independiente T16: lee `docs/encargos/RECIBOS/20261211_T16-AUDITORIA/RESULTADO.md` entero; tus hallazgos se citan por su número. Todos se reprodujeron.
+- Decisiones vigentes: `docs/DECISIONES.md` (D3, D20, D30, D31, D33). Spec: `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`.
+- Hay otros encargos en paralelo sobre archivos disjuntos; no salgas de tu lista.
+
+## Lo que hay que hacer
+
+1. **P1-8**: antes de cada llamada se **reserva** el coste máximo posible (tokens de entrada estimados + `maxTokens`
+   al precio de salida). Si la reserva no cabe bajo el tope, no se llama y se abstiene con `presupuesto`. Tras la
+   respuesta, la reserva se sustituye por el coste real. Una llamada que falla libera su reserva.
+2. La reserva es **atómica entre instancias**: transacción en Postgres (bloqueo o `INSERT … WHERE suma + reserva <= tope`),
+   no un candado en memoria. El adaptador de memoria hace lo mismo para los tests.
+3. El tope sigue en configuración (lo cambia el propietario con su OK, D3); no se valida contra un máximo fijo.
+4. Las dos simulaciones de T16 (`D3_CRUCE_5_EUROS`, `D3_DOS_INSTANCIAS`) pasan a tests: nunca se supera el tope.
+
+## Archivos que puedes tocar
+
+`src/llm/*`, `src/cache/migrate.ts` y migraciones nuevas solo para la tabla de gasto, `src/server/deps.ts` (solo el cableado del gasto), `tests/llm/*`, `tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
+
+## Tests
+
+- Primero en rojo: convierte la reproducción de cada hallazgo de T16 (scripts en `/Users/fonsi/Documents/n8nJuridico-wt-auditoria/tmp_codex/`: `juez-repro.ts`,
+  `pipeline-repro.ts`, `pipeline-repro-cache.ts`, `controles-*.ts|mjs`; léelos, no los copies tal cual) en un test
+  de Vitest o `node --test` que falle por el motivo descrito. Después, el cambio mínimo que lo hace pasar.
+- Donde aplique, una propiedad con fast-check.
+- Órdenes (todas a 0): `pnpm install --frozen-lockfile --store-dir .pnpm-store`, los tests del área, `pnpm test`, y
+  `pnpm verificar` **por la cola común** en el propio worktree. Ejecuta el test de concurrencia contra el Postgres local (`docker-compose up -d db`, `DATABASE_URL` de `.env.example`) si está disponible; si no, dilo.
+- **Prohibido llamar a la API de Anthropic o a la red del BOE.**
+
+## Aceptación
+
+- Cada hallazgo asignado tiene su test, que falló antes y pasa ahora, y RESULTADO.md, con «## Skills usadas», lo
+  enumera hallazgo por hallazgo (`P1-n`/`P2-n` → test → archivo:línea del arreglo).
+- Solo cambian los archivos permitidos. Sin `any`, `as unknown as`, `@ts-ignore` ni `eslint-disable`.
+- Si un hallazgo te parece incorrecto o el arreglo exige tocar un archivo no permitido, no lo fuerces: explícalo en
+  RESULTADO.md con la prueba.
+
+No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
+en tmp_codex/RESULTADO.md.
