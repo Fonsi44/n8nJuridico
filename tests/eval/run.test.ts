@@ -469,7 +469,12 @@ test('describirRespuesta guarda el texto, la fecha y las evidencias de una respu
   });
   expect(describirRespuesta('c2', {
     kind: 'abstention', reason: 'sin_evidencia', message: 'No consta', tried: [], candidates: [], notices: [],
-  })).toEqual({ caseId: 'c2', kind: 'abstention', reason: 'sin_evidencia', text: 'No consta' });
+  })).toEqual({ caseId: 'c2', kind: 'abstention', reason: 'sin_evidencia', text: 'No consta', intentos: [], candidatas: [] });
+  expect(describirRespuesta('c4', {
+    kind: 'abstention', reason: 'sin_evidencia', message: 'No consta', notices: [],
+    tried: [{ source: 'boe', terms: 'arrendamientos fianza' }],
+    candidates: [{ source: 'boe', id: 'BOE-A-1994-26003', titulo: 'Ley 29/1994', fechaVigencia: null } as never],
+  })).toMatchObject({ intentos: ['boe: arrendamientos fianza'], candidatas: ['BOE-A-1994-26003'] });
 });
 
 test('describirRespuesta sin evidencias deja la fecha en null', () => {

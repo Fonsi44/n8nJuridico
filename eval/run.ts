@@ -352,7 +352,12 @@ async function validarBateria(
 /** Lo que respondió el chat en un caso, para diagnosticar sin repetir la ejecución (el juez no lo usa). */
 export function describirRespuesta(caseId: string, respuesta: FinalAnswer) {
   if (respuesta.kind === 'abstention') {
-    return { caseId, kind: respuesta.kind, reason: respuesta.reason, text: respuesta.message };
+    // Búsquedas y normas candidatas: sin ellas no se distingue un fallo del cableado de uno de la búsqueda en vivo.
+    return {
+      caseId, kind: respuesta.kind, reason: respuesta.reason, text: respuesta.message,
+      intentos: respuesta.tried.map(({ source, terms }) => `${source}: ${terms}`),
+      candidatas: respuesta.candidates.map(({ id }) => id),
+    };
   }
   return {
     caseId, kind: respuesta.kind, text: respuesta.text, refDate: respuesta.evidence[0]?.refDate ?? null,
