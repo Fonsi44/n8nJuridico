@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T23-MUTANTES",
+  "rama": "codex/mutantes",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-mutantes",
+  "base_oid": "679d08fc427a2c11dc2a04d50104089f42e380f4",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 2885,
+  "lineas_diff": 332,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "6e7c829842cfe8ffe887a0ae46e52c8e750167b160bfb76da386604fdffd757a",
+  "fin_utc": "2026-12-11T15:15:34.371Z"
+}

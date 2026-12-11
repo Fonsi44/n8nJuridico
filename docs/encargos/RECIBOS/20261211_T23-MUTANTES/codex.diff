@@ -1,0 +1,386 @@
+diff --git a/docs/conocimiento/paginas/calidad.md b/docs/conocimiento/paginas/calidad.md
+index 57582a7..a943385 100644
+--- a/docs/conocimiento/paginas/calidad.md
++++ b/docs/conocimiento/paginas/calidad.md
+@@ -35,3 +35,20 @@ actualizado: 2026-12-11
+   con su contraejemplo hasta que se decide.
+ - **El juez también se mide** (T12): Stryker y la cobertura incluyen `eval/`. Una cobertura de ramas alta no basta: con el
+   97 % de ramas, `judge.ts` dejaba vivos 93 mutantes (68 %).
++
++## Convertir mutantes pendientes en encargos
++
++- `pnpm mutar` genera `reports/mutation/mutation.json`. Ejecuta
++  `node herramientas/mutantes.mjs [informe]` desde la raíz para obtener por stdout un
++  borrador de `ENCARGO.md`. Si hay pendientes, guarda el borrador y pásalo al recibo
++  que crea `node herramientas/codex.mjs preparar <TARJETA> <slug>`. Completa la lista
++  de archivos permitidos y las órdenes de prueba antes de lanzarlo.
++- El borrador agrupa los supervivientes y los mutantes sin cobertura por archivo.
++  Indica la línea, el mutador, el código original y el reemplazo. Usa la cobertura del
++  informe para localizar un test y, si falta, busca un test homónimo. Si no quedan
++  pendientes, imprime «nada que matar» y sale a 0.
++- `pnpm mutar:herramientas` toma un turno exclusivo en la cola común y ejecuta
++  `node --test herramientas/lib/*.test.mjs` para mutar las librerías. El runner de
++  comandos comprueba el estado de salida de la suite y carece de cobertura por test.
++  Pasa `tmp_codex/salidas/mutacion-herramientas.json` a `mutantes.mjs` para revisar sus pendientes.
++  El corte inicial es 70 % y la medición se ejecuta por separado de `pnpm verificar`.
+diff --git a/herramientas/lib/mutantes.mjs b/herramientas/lib/mutantes.mjs
+new file mode 100644
+index 0000000..11855ab
+--- /dev/null
++++ b/herramientas/lib/mutantes.mjs
+@@ -0,0 +1,117 @@
++import path from "node:path";
++
++const ESTADOS = new Set([
++  "Killed", "Survived", "NoCoverage", "CompileError", "RuntimeError", "Timeout", "Ignored", "Pending",
++]);
++
++function directoriosComunes(archivo, prueba) {
++  const origen = path.posix.dirname(archivo).split("/").reverse();
++  const destino = path.posix.dirname(prueba).split("/").reverse();
++  const diferencia = origen.findIndex((parte, indice) => parte !== destino[indice]);
++  return diferencia === -1 ? origen.length : diferencia;
++}
++
++function pruebaCercana(archivo, pruebas) {
++  return [...pruebas].sort((a, b) =>
++    directoriosComunes(archivo, b) - directoriosComunes(archivo, a) || a.localeCompare(b))[0] ?? null;
++}
++
++function originalEn(fuente, inicios, { start, end }) {
++  const desde = inicios[start.line - 1] + start.column - 1;
++  const hasta = inicios[end.line - 1] + end.column - 1;
++  if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < 0 || hasta < desde || hasta > fuente.length) {
++    throw new Error("Informe Stryker inválido: rango de mutación fuera del código fuente");
++  }
++  return fuente.slice(desde, hasta);
++}
++
++function agruparArchivo(archivo, datos, pruebas, cobertura) {
++  if (typeof datos?.source !== "string" || !Array.isArray(datos.mutants)) {
++    throw new Error(`Informe Stryker inválido: faltan source o mutants en ${archivo}`);
++  }
++  if (datos.mutants.some((mutante) => !ESTADOS.has(mutante?.status))) {
++    throw new Error(`Informe Stryker inválido: estado de mutante desconocido en ${archivo}`);
++  }
++  const pendientes = datos.mutants.filter(({ status }) =>
++    status === "Survived" || status === "NoCoverage");
++  if (!pendientes.length) return null;
++
++  const nombre = path.posix.basename(archivo, path.posix.extname(archivo));
++  const homonimas = pruebas.filter((prueba) =>
++    path.posix.basename(prueba, path.posix.extname(prueba)) === `${nombre}.test`);
++  const alternativa = pruebaCercana(archivo, homonimas);
++  const inicios = [0, ...Array.from(datos.source.matchAll(/\r\n|[\n\r\u2028\u2029]/g),
++    (salto) => salto.index + salto[0].length)];
++  const mutantes = pendientes.map((mutante) => ({
++    linea: mutante.location.start.line,
++    mutador: mutante.mutatorName,
++    original: originalEn(datos.source, inicios, mutante.location),
++    mutado: mutante.replacement,
++    estado: mutante.status,
++    test: pruebaCercana(archivo, (mutante.coveredBy ?? [])
++      .map((id) => cobertura.get(id)).filter(Boolean)) ?? alternativa,
++  }));
++  return {
++    archivo,
++    supervivientes: pendientes.filter(({ status }) => status === "Survived").length,
++    mutantes,
++  };
++}
++
++export function resumirMutantes(informe, pruebas = []) {
++  if (!informe?.files || typeof informe.files !== "object" || Array.isArray(informe.files)) {
++    throw new Error("Informe Stryker inválido: falta el objeto files");
++  }
++  const cobertura = new Map(Object.entries(informe.testFiles ?? {}).flatMap(([archivo, datos]) =>
++    datos.tests.map(({ id }) => [id, archivo])));
++  return Object.entries(informe.files)
++    .map(([archivo, datos]) => agruparArchivo(archivo, datos, pruebas, cobertura))
++    .filter(Boolean)
++    .sort((a, b) => b.supervivientes - a.supervivientes || a.archivo.localeCompare(b.archivo));
++}
++
++export function redactarEncargo(grupos) {
++  if (!grupos.length) return "";
++
++  // Conserva código JSON reversible sin crear huecos para comprobarEncargo.
++  const codigo = (valor) => JSON.stringify(valor)?.replaceAll("<<", "\\u003c<") ??
++    "(reemplazo ausente del informe)";
++  const detalle = grupos.map(({ archivo, supervivientes, mutantes }) => [
++    `### ${archivo} (${supervivientes} supervivientes)`,
++    ...mutantes.map((m) =>
++      `- Línea ${m.linea} · ${m.mutador} · ${m.estado}\n` +
++      `  - Test cercano: ${m.test ?? "sin test localizado"}\n\n` +
++      `        ${codigo(m.original)} → ${codigo(m.mutado)}`),
++  ].join("\n\n")).join("\n\n");
++
++  return `# MUTANTES · Reforzar las pruebas de mutación
++
++Complejidad: media (pruebas focales)
++Skills: superpowers:test-driven-development, superpowers:verification-before-completion
++
++## Antecedentes
++
++Informe JSON de Stryker. Consulta docs/conocimiento/paginas/calidad.md.
++
++## Lo que hay que hacer
++
++Reproduce cada mutación y añade una prueba que falle por el motivo esperado. Documenta los mutantes equivalentes con evidencia.
++
++${detalle}
++
++## Archivos que puedes tocar
++
++Pendiente de cerrar por el coordinador según los tests identificados.
++
++## Tests
++
++Pendiente de fijar por el coordinador. Repite la medición de Stryker sobre los archivos del encargo.
++
++## Aceptación
++
++- Cada mutante tiene una prueba que lo mata o una explicación reproducible de su equivalencia.
++- Registra el rojo, el verde y la medición final en tmp_codex/RESULTADO.md.
++
++No hagas commit. No pares a preguntar durante la ejecución del encargo.
++`;
++}
+diff --git a/herramientas/lib/mutantes.test.mjs b/herramientas/lib/mutantes.test.mjs
+new file mode 100644
+index 0000000..d77a4b2
+--- /dev/null
++++ b/herramientas/lib/mutantes.test.mjs
+@@ -0,0 +1,129 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import fc from "fast-check";
++import { resumirMutantes, redactarEncargo } from "./mutantes.mjs";
++
++const ubicacion = {
++  start: { line: 2, column: 7 }, end: { line: 3, column: 4 },
++};
++function mutante(status, extra = {}) {
++  return { id: "1", status, mutatorName: "EqualityOperator", replacement: "false",
++    location: ubicacion, ...extra };
++}
++
++test("agrupa por supervivientes, incluye archivos sin cobertura y extrae el original multilínea", () => {
++  const entrada = (mutants) => ({ source: "// 👋\r\nconst a ===\r\n  b;\r\n", mutants });
++  const informe = { files: {
++    "z.ts": entrada([mutante("Survived")]),
++    "b.ts": entrada([mutante("NoCoverage"), mutante("NoCoverage")]),
++    "a.ts": entrada([mutante("Survived"), mutante("Survived", { id: "2" }), mutante("Killed")]),
++    "x.ts": entrada([mutante("CompileError")]),
++  } };
++  const grupos = resumirMutantes(informe);
++  assert.deepEqual(grupos.map(({ archivo, supervivientes }) => [archivo, supervivientes]),
++    [["a.ts", 2], ["z.ts", 1], ["b.ts", 0]]);
++  assert.equal(grupos[0].mutantes.length, 2);
++  assert.deepEqual(grupos[2].mutantes[0], {
++    linea: 2, mutador: "EqualityOperator", original: "a ===\r\n  b",
++    mutado: "false", estado: "NoCoverage", test: null,
++  });
++});
++
++test("prioriza el test de cobertura y escoge el homónimo más cercano como alternativa", () => {
++  const informe = {
++    files: { "src/core/vigencia.ts": {
++      source: "\nconst a ===\n  b;",
++      mutants: [mutante("Survived", { coveredBy: ["7"] }), mutante("NoCoverage")],
++    } },
++    testFiles: { "tests/cobertura.test.ts": { tests: [{ id: "7", name: "vigente" }] } },
++  };
++  const grupos = resumirMutantes(informe,
++    ["tests/pipeline/vigencia.test.ts", "tests/core/vigencia.test.ts"]);
++  assert.deepEqual(grupos[0].mutantes.map(({ test: cercano }) => cercano),
++    ["tests/cobertura.test.ts", "tests/core/vigencia.test.ts"]);
++  const encargo = redactarEncargo(grupos);
++  assert.match(encargo, /^# .* · /);
++  assert.match(encargo, /src\/core\/vigencia.ts/);
++  assert.match(encargo, /Línea 2.*EqualityOperator.*Survived/);
++  assert.match(encargo, /NoCoverage/);
++  assert.match(encargo, /"a ===\\n  b" → "false"/);
++  assert.match(encargo, /tests\/core\/vigencia\.test\.ts/);
++});
++
++test("falla ante informes incompletos y permite un informe válido vacío", () => {
++  assert.throws(() => resumirMutantes({}), /files/);
++  assert.throws(() => resumirMutantes({ files: { "a.ts": { mutants: [] } } }), /a\.ts/);
++  assert.deepEqual(resumirMutantes({ files: {} }), []);
++  assert.equal(redactarEncargo([]), "");
++});
++
++test("la selección y la ordenación conservan los recuentos para estados arbitrarios", () => {
++  const estado = fc.constantFrom("Killed", "Survived", "NoCoverage", "Timeout", "Ignored");
++  fc.assert(fc.property(fc.array(fc.array(estado)), (archivos) => {
++    const informe = { files: Object.fromEntries(archivos.map((estados, indice) => [
++      `${indice}.ts`, {
++        source: "\nconst a ===\n  b;",
++        mutants: estados.map((valor) => mutante(valor)),
++      },
++    ])) };
++    const grupos = resumirMutantes(informe);
++    const pendientes = (valor) => valor === "Survived" || valor === "NoCoverage";
++    assert.equal(grupos.length, archivos.filter((estados) => estados.some(pendientes)).length);
++    assert.equal(grupos.flatMap(({ mutantes }) => mutantes).length, archivos.flat().filter(pendientes).length);
++    const supervivientes = grupos.map((grupo) => grupo.supervivientes);
++    assert.deepEqual(supervivientes, archivos.filter((estados) => estados.some(pendientes))
++      .map((estados) => estados.filter((valor) => valor === "Survived").length).sort((a, b) => b - a));
++  }));
++});
++
++test("conserva el salto cuando el rango termina al inicio de la última línea vacía", () => {
++  const informe = { files: { "a.ts": {
++    source: "const n = 1;\n",
++    mutants: [mutante("Survived", {
++      location: { start: { line: 1, column: 7 }, end: { line: 2, column: 1 } },
++    })],
++  } } };
++  assert.equal(resumirMutantes(informe)[0].mutantes[0].original, "n = 1;\n");
++});
++
++test("reconoce los separadores de línea de JavaScript y conserva los originales", () => {
++  for (const salto of ["\r", "\u2028", "\u2029"]) {
++    const informe = { files: { "a.ts": {
++      source: `const a = 0;${salto}const b = true;`,
++      mutants: [mutante("Survived", {
++        location: { start: { line: 2, column: 11 }, end: { line: 2, column: 15 } },
++      })],
++    } } };
++    assert.equal(resumirMutantes(informe)[0].mutantes[0].original, "true");
++  }
++});
++
++test("un estado ausente o desconocido no se interpreta como una lista sin pendientes", () => {
++  for (const invalido of [{}, mutante("Unknown")]) {
++    const informe = { files: { "a.ts": { source: "x", mutants: [invalido] } } };
++    assert.throws(() => resumirMutantes(informe), /estado.*a\.ts/);
++  }
++});
++
++test("el código que contiene marcadores de plantilla sigue siendo utilizable en el borrador", () => {
++  const informe = { files: { "a.ts": {
++    source: '"<<original>>"',
++    mutants: [mutante("Survived", {
++      location: { start: { line: 1, column: 1 }, end: { line: 1, column: 15 } },
++      replacement: '"<<mutado>>"',
++    })],
++  } } };
++  const encargo = redactarEncargo(resumirMutantes(informe));
++  assert.doesNotMatch(encargo, /<<[^>]*>>/);
++  const linea = encargo.split("\n").find((texto) => texto.includes(" → "));
++  assert.deepEqual(linea.trim().split(" → ").map((texto) => JSON.parse(texto)),
++    ['"<<original>>"', '"<<mutado>>"']);
++});
++
++test("la ausencia de reemplazo en el esquema general queda explícita", () => {
++  const informe = { files: { "a.ts": {
++    source: "\nconst a ===\n  b;",
++    mutants: [mutante("Survived", { replacement: undefined })],
++  } } };
++  assert.match(redactarEncargo(resumirMutantes(informe)), /→ \(reemplazo ausente del informe\)/);
++});
+diff --git a/herramientas/mutantes.mjs b/herramientas/mutantes.mjs
+new file mode 100644
+index 0000000..3310034
+--- /dev/null
++++ b/herramientas/mutantes.mjs
+@@ -0,0 +1,29 @@
++import { globSync, readFileSync } from "node:fs";
++import { redactarEncargo, resumirMutantes } from "./lib/mutantes.mjs";
++
++const ayuda = `Uso: node herramientas/mutantes.mjs [informe]
++
++Lee reports/mutation/mutation.json por defecto y escribe el borrador en stdout.
++Para pnpm mutar:herramientas, pasa tmp_codex/salidas/mutacion-herramientas.json.
++Redirige stdout a ENCARGO.md si hay pendientes y completa los archivos y tests
++permitidos antes de trasladarlo al recibo de codex.mjs preparar.
++Sin pendientes imprime «nada que matar» y sale a 0. Un informe inválido sale a 1.
++`;
++const args = process.argv.slice(2);
++if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
++  process.stdout.write(ayuda);
++} else if (args.length > 1 || args[0]?.startsWith("-")) {
++  process.stderr.write(ayuda);
++  process.exitCode = 2;
++} else {
++  const informe = args[0] ?? "reports/mutation/mutation.json";
++  try {
++    const datos = JSON.parse(readFileSync(informe, "utf8"));
++    const pruebas = globSync(["tests/**/*.test.{ts,tsx}", "herramientas/lib/*.test.mjs"]);
++    const encargo = redactarEncargo(resumirMutantes(datos, pruebas));
++    process.stdout.write(encargo || "nada que matar\n");
++  } catch (error) {
++    console.error(`No se pudo procesar ${informe}: ${error.message}`);
++    process.exitCode = 1;
++  }
++}
+diff --git a/package.json b/package.json
+index 5097362..89816b5 100644
+--- a/package.json
++++ b/package.json
+@@ -20,6 +20,7 @@
+     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "duplicados": "jscpd",
+     "mutar": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec stryker run ${N8N_PESADO_PROCESOS:+--concurrency \"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
++    "mutar:herramientas": "node herramientas/pesado.mjs ejecutar --exclusivo -- sh -c 'exec stryker run stryker.herramientas.json ${N8N_PESADO_PROCESOS:+--concurrency \"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "sin-usar": "knip"
+   },
+   "dependencies": {
+diff --git a/stryker.config.json b/stryker.config.json
+index b0fca9b..abe0541 100644
+--- a/stryker.config.json
++++ b/stryker.config.json
+@@ -16,7 +16,8 @@
+   ],
+   "reporters": [
+     "clear-text",
+-    "progress"
++    "progress",
++    "json"
+   ],
+   "incremental": false,
+   "thresholds": {
+diff --git a/stryker.herramientas.json b/stryker.herramientas.json
+new file mode 100644
+index 0000000..b533676
+--- /dev/null
++++ b/stryker.herramientas.json
+@@ -0,0 +1,36 @@
++{
++  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
++  "testRunner": "command",
++  "commandRunner": {
++    "command": "node --test herramientas/lib/*.test.mjs"
++  },
++  "coverageAnalysis": "off",
++  "mutate": [
++    "herramientas/lib/*.mjs",
++    "!herramientas/lib/*.test.mjs"
++  ],
++  "reporters": [
++    "clear-text",
++    "progress",
++    "json"
++  ],
++  "jsonReporter": {
++    "fileName": "tmp_codex/salidas/mutacion-herramientas.json"
++  },
++  "incremental": false,
++  "thresholds": {
++    "break": 70
++  },
++  "tempDirName": "tmp_codex/salidas/stryker-herramientas",
++  "ignorePatterns": [
++    "/.claude",
++    "/.agents",
++    "/.codex",
++    "/.projectmem",
++    "/graphify-out",
++    "/coverage",
++    "/reports",
++    "/tmp_codex",
++    "/.pnpm-store"
++  ]
++}

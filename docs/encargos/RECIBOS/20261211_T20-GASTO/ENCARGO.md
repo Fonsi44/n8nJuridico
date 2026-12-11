@@ -21,7 +21,7 @@ Skills: superpowers:test-driven-development, superpowers:systematic-debugging, s
 
 ## Archivos que puedes tocar
 
-`src/llm/*`, `tests/cache/migrate.test.ts`, `tests/llm/*`, `src/cache/migrate.ts` y migraciones nuevas solo para la tabla de gasto, `src/server/deps.ts` (solo el cableado del gasto), `tests/llm/*`, `tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
+`src/llm/*`, `tests/cache/migrate.test.ts`, `tests/llm/*`, `eval/cli.ts`, `tests/eval/*`, `src/cache/migrate.ts` y migraciones nuevas solo para la tabla de gasto, `src/server/deps.ts` (solo el cableado del gasto), `tests/llm/*`, `tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
 
 ## Tests
 
@@ -69,3 +69,12 @@ líneas, pero las **ramas** se quedan en el 78,57 % (umbral 90 %). Añade tests 
 errores de conexión o de consulta, liberación de la reserva cuando falla la llamada, liquidación fallida, reserva que
 no cabe y concurrencia. Encuentra las ramas con `pnpm test:cobertura` y su informe por archivo. No uses dobles de
 Postgres. Si una rama no se puede alcanzar con Postgres real, quítala si es código muerto o explícalo en RESULTADO.md.
+
+## Reapertura 4 (choque con T24 al integrar)
+
+Tus tests de Postgres real están bien. Al rebasar sobre `main`, `pnpm typecheck` falla: T24 (juez v2) envuelve el
+almacén en `eval/cli.ts:18` para contar el gasto de la ejecución (`totalEur` y `add`), y tu `SpendStore` exige
+`reserve`. Haz que el envoltorio delegue también la reserva y cuente el gasto **liquidado** (el real, no el reservado),
+sin romper la atomicidad: la reserva sigue yendo al almacén de Postgres. Añade un test que lo demuestre contra
+Postgres real. Tu rama ya está rebasada sobre `main`. Archivo añadido a los permitidos: `eval/cli.ts` (solo el
+envoltorio del gasto) y `tests/eval/*` si el test va ahí.

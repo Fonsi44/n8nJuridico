@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T20-GASTO",
+  "rama": "codex/gasto",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-gasto",
+  "base_oid": "7f8b8124ed4bbca1ec196f235374480f986b9dac",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1025,
+  "lineas_diff": 18527,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "90487c586c7e4e262d5014ec7336bcf5cb60aa078f5a2fdbc8e28d85c4b3d7cc",
+  "fin_utc": "2026-12-11T15:31:27.720Z"
+}

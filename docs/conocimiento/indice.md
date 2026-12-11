@@ -11,6 +11,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[ganchos]] — Ganchos de git y de Claude Code
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
 - [[metodo-evaluacion]] — Método para medir y afirmar resultados (D20, D30, D32)
+- [[mutantes]] — Convertir los mutantes supervivientes en encargos (D27)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes
 
