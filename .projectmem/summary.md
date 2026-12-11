@@ -31,9 +31,6 @@ Replace this placeholder with a concise description of what this project does, w
 - D31: verificador activado por defecto (v1.1: P0 7→0, citas correctas 85,8→90,9 %); se calibra contra la sobreabstención y se exige una cita literal en cada línea con [E#] (T14).
 
 ## Notes
-- Merge: test(eval): ramas y mutantes del juez que faltaban (T12-JUEZB)
-- New feature: feat(server): cableado del chat y primera respuesta real verificada [app/api/chat/route.ts]
-- New feature: feat(ganchos): tras compactar, el estado del trabajo se recupera del repo [herramientas/gancho.mjs]
 - Merge: test(eval): el juez al 97 % y el esquema al 100 % en Stryker (T12-JUEZC)
 - Merge: T12-BATERIA: batería v1.0 de 100 casos de textos reales del BOE, sellada
 - Merge: fix(eval): el juez vuelve a auditar la respuesta y detecta normas extranjeras (T12-JUEZD)
@@ -41,6 +38,9 @@ Replace this placeholder with a concise description of what this project does, w
 - Merge: fix(eval): cada caso se pregunta a su fecha; batería v1.1 con canarios imposibles (T12-V11)
 - Merge: T13-VERIFICADOR: tercera llamada opcional que comprueba si la evidencia responde
 - New feature: feat(eval): pnpm eval admite VERIFICADOR=on; revisión de T13 [eval/cli.ts]
+- Merge: feat(pipeline): cita literal obligatoria por línea y verificador calibrado (T14-MEJORAS)
+- Merge: feat(pipeline): el verificador prueba su veredicto con una cita literal (T15)
+- lesson: la evaluación con Haiku tiene ruido entre ejecuciones (20 de 100 veredictos cambian entre dos versiones casi iguales); comparar versiones con 3 ejecuciones (media y dispersión), nunca con una.
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -49,8 +49,8 @@ Replace this placeholder with a concise description of what this project does, w
 - `package.json`
 - `src/core/vigencia.ts`
 - `PROMPT_inicio.md`
-- `docs/conocimiento/paginas/encargos-codex.md`
 - `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
+- `docs/conocimiento/paginas/encargos-codex.md`
 - `herramientas/lib/saber.mjs`
 - `herramientas/lib/ganchos.mjs`
 - `herramientas/lib/normas.mjs`
@@ -61,8 +61,8 @@ Replace this placeholder with a concise description of what this project does, w
 - `eval/cli.ts`
 - `Next.js`
 - `src/llm/`
-- `docs/, herramientas/`
 - `DECISIONES.md`
+- `docs/, herramientas/`
 
 ## Open questions
 - None logged yet.
