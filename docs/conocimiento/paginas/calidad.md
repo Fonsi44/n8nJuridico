@@ -4,7 +4,13 @@ fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.conf
 actualizado: 2026-12-11
 ---
 
-`pnpm verificar` (pre-push y CI, ~18 s) = typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
+`pnpm verificar` (pre-push y CI) = Postgres sano + typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
+
+Arranca Docker (`colima start`) antes de verificar en local o hacer push. La verificación usa `docker-compose` para
+levantar `db`, espera hasta 60 s al healthcheck y usa la `DATABASE_URL` de `.env.example`. GitHub Actions suministra
+su propio servicio Postgres 17. Los tests de integración aplican las migraciones que necesitan.
+Con `N8N_VERIFICAR=1`, Vitest falla si falta `DATABASE_URL`. En el uso diario de `pnpm test`, los casos de Postgres
+pueden saltarse si no se ha configurado la URL.
 
 | Qué mide | Herramienta | Umbral |
 |---|---|---|

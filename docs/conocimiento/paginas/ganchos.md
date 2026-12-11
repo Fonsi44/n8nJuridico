@@ -18,9 +18,9 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
   - sobre lo preparado que les toca: actionlint (workflows), lychee `--offline` (enlaces de los `.md`) y
     osv-scanner (si cambia `pnpm-lock.yaml`).
 - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
-- **pre-push** → `verificar.mjs push`: exige un checkout limpio y comprueba el commit de punta de cada ref enviada desde una
-  copia de su árbol, con dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
-- **CI** → `verificar.mjs todo`: comprueba el checkout de CI, toda su historia y `pnpm verificar` (ver [[calidad]]).
+- **pre-push** → `verificar.mjs push`: exige un checkout limpio. Para cada ref enviada, comprueba el árbol de su punta con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
+  Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
+- **CI** → `verificar.mjs todo`: comprueba el checkout, su historia y `pnpm verificar` con Postgres 17 (ver [[calidad]]).
 - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
 - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);

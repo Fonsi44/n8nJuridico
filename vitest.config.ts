@@ -1,5 +1,9 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
+if (process.env.N8N_VERIFICAR === '1' && !process.env.DATABASE_URL?.trim()) {
+  throw new Error('Falta DATABASE_URL para ejecutar la verificación con Postgres');
+}
+
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],

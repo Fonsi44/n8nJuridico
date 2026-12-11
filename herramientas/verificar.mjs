@@ -3,6 +3,7 @@
 // Uso: node herramientas/verificar.mjs [todo]   CI: toda la historia, todo el repo y `pnpm verificar`
 //      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
 //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
+//      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
 // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
 import fs from "node:fs";
 import path from "node:path";
@@ -11,7 +12,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 
-ayudaSiSePide(import.meta.url);
+if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_BYTES = 1024 * 1024;
@@ -145,18 +146,27 @@ function verificarPush(entrada) {
   return [...oids].flatMap((oid) => verificarCopia(oid).map((fallo) => `${oid}: ${fallo}`));
 }
 
-const [orden = "todo"] = process.argv.slice(2);
-if (!["commit", "push", "todo"].includes(orden)) {
+const [orden = "todo", ...args] = process.argv.slice(2);
+if (!["commit", "push", "todo", "producto"].includes(orden)) {
   console.error("uso: node herramientas/verificar.mjs [todo|commit|push]");
   process.exit(2);
 }
 try {
-  const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
-    : orden === "commit" ? verificarCopia()
-    : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
-  for (const f of fallos) console.error(`verificar: ${f}`);
-  if (!fallos.length) console.log(`verificar ${orden}: ok`);
-  process.exitCode = fallos.length ? 1 : 0;
+  if (orden === "producto") {
+    const { entornoPostgres } = await import("./lib/postgres.mjs");
+    const [comando, ...argumentos] = args;
+    const env = entornoPostgres(RAIZ, entorno);
+    const resultado = spawnSync(comando, argumentos, { cwd: RAIZ, env, stdio: "inherit" });
+    if (resultado.error) throw resultado.error;
+    process.exitCode = resultado.status ?? 1;
+  } else {
+    const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
+      : orden === "commit" ? verificarCopia()
+      : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
+    for (const f of fallos) console.error(`verificar: ${f}`);
+    if (!fallos.length) console.log(`verificar ${orden}: ok`);
+    process.exitCode = fallos.length ? 1 : 0;
+  }
 } catch (error) {
   console.error(`verificar: ${error.message}`);
   process.exitCode = 1;
