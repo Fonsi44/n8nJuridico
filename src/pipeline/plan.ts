@@ -67,11 +67,11 @@ function fechasExplicitas(texto: string): string[] {
 }
 
 export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: readonly string[]): IsoDate | null {
-  for (const mensaje of mensajesUsuario) {
-    const fechas = fechasExplicitas(mensaje);
-    if (fechas.length > 0) return fechas.some(fecha => propuesta.startsWith(fecha)) ? propuesta : null;
-  }
-  return hoy;
+  const fechas = new Set(mensajesUsuario.flatMap(fechasExplicitas));
+  if (fechas.size > 1) return null;
+  const [fecha] = fechas;
+  if (fecha === undefined) return hoy;
+  return propuesta.startsWith(fecha) ? propuesta : null;
 }
 
 const stopwords = new Set([

@@ -8,6 +8,7 @@ import { resolveVigencia } from '../../src/core/vigencia';
 import type { Evidence } from '../../src/domain/types';
 import type { FinalAnswer } from '../../src/pipeline/contrato';
 import { validarFechaDelPlan } from '../../src/pipeline/plan';
+import { hoyEnMadrid } from '../../src/server/deps';
 import { dirFixtures } from './datos';
 
 const versiones = ['v1.0', 'v1.1'];
@@ -23,15 +24,19 @@ async function leerCasos(version: string): Promise<EvalCase[]> {
   return (await leerLineas(version)).map((linea) => CaseSchema.parse(JSON.parse(linea)));
 }
 
-test('el filtro temporal acepta los 100 casos ordinarios y los 5 canarios sellados de v1.1', async () => {
+test.each(['evaluación', 'real'])('el filtro temporal de v1.1 cumple el criterio con reloj de %s', async (reloj) => {
   const casos = await leerCasos('v1.1');
-  const aceptados = casos.filter((caso) => {
+  expect(casos).toHaveLength(105);
+  const conVariasFechas = new Set(['temp-lsc-capital-original', 'temp-lsc-formulacion-anterior']);
+  const hoy = hoyEnMadrid();
+  for (const caso of casos) {
+    if (reloj === 'real' && !conVariasFechas.has(caso.id)) continue;
     const anteriores = (caso.historial ?? []).filter(({ role }) => role === 'user').map(({ content }) => content).reverse();
-    return validarFechaDelPlan(caso.fecha_referencia, caso.fecha_referencia, [caso.pregunta, ...anteriores]) === caso.fecha_referencia;
-  });
-  expect(casos.filter((caso) => !aceptados.includes(caso)).map(({ id }) => id)).toEqual([]);
-  expect(aceptados.filter(({ canario }) => !canario)).toHaveLength(100);
-  expect(aceptados.filter(({ canario }) => canario)).toHaveLength(5);
+    const fecha = caso.fecha_referencia;
+    const fechaReloj = reloj === 'evaluación' ? fecha : hoy;
+    const esperada = conVariasFechas.has(caso.id) ? null : fecha;
+    expect.soft(validarFechaDelPlan(fecha, fechaReloj, [caso.pregunta, ...anteriores]), caso.id).toBe(esperada);
+  }
 });
 
 test.each(versiones)('la batería %s contiene el reparto prerregistrado y cinco canarios adicionales', async (version) => {

@@ -184,7 +184,54 @@ test('A01 P1-2 con reloj real se abstiene si el plan devuelve hoy para una pregu
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
-test('A01 P1-2 con reloj real recupera la versión histórica si el plan concuerda', async () => {
+test.each(['pregunta', 'historial'])('A02 P1 con reloj real rechaza hoy mencionado en %s junto a una fecha histórica', async (ubicacion) => {
+  const { deps, emit, complete, connector } = setup();
+  const hoy = hoyEnMadrid();
+  expect(hoy).not.toBe(fechaA01);
+  const consulta = ubicacion === 'pregunta'
+    ? { ...consultaA01, question: `Hoy es ${hoy}. ${consultaA01.question}` }
+    : { question: `Hoy es ${hoy}. ¿Y el mínimo del alquiler de vivienda?`,
+      history: [{ role: 'user' as const, content: consultaA01.question }] };
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: consulta.question, refDate: hoy }));
+
+  expect(await runQuestion(consulta, { ...deps, today: hoyEnMadrid }, emit)).toMatchObject({
+    kind: 'abstention', reason: 'fecha_por_precisar', tried: [],
+  });
+  expect(connector.search).not.toHaveBeenCalled();
+});
+
+test.each([
+  [`Hoy es ${hoyEnMadrid()}. ${consultaA01.question}`, [], fechaA01],
+  ['Tras la reforma de 2013, ¿cuál era el plazo mínimo del alquiler el 1 de enero de 2014?', [], parseIsoDate('2013-01-01')],
+  ['Tras la reforma de 2013, ¿cuál era el plazo mínimo del alquiler el 1 de enero de 2014?', [], fechaA01],
+  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], parseIsoDate('2022-01-01')],
+] satisfies [string, Turno[], typeof fechaA01][])('con reloj real pide precisar entre las fechas de %s con historial %j', async (question, history, refDate) => {
+  const { deps, emit, complete, connector } = setup();
+  expect(hoyEnMadrid()).not.toBe(fechaA01);
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: question, refDate }))
+    .mockResolvedValueOnce('«por las partes. Si ésta fuera inferior a tres años» [E1]');
+
+  expect(await runQuestion({ question, history }, { ...deps, today: hoyEnMadrid }, emit)).toMatchObject({
+    kind: 'abstention', reason: 'fecha_por_precisar', tried: [],
+  });
+  expect(connector.search).not.toHaveBeenCalled();
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('con el reloj de evaluación pide precisar si el plan elige el año incidental', async () => {
+  const { deps, emit, complete, connector } = setup();
+  const question = 'Tras la reforma de 2013, ¿cuál era el plazo mínimo del alquiler el 1 de enero de 2014?';
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: question, refDate: '2013-01-01' }))
+    .mockResolvedValueOnce('«por las partes. Si ésta fuera inferior a tres años» [E1]');
+
+  expect(await runQuestion({ ...q, question }, { ...deps, today: () => fechaA01 }, emit)).toMatchObject({
+    kind: 'abstention', reason: 'fecha_por_precisar', tried: [],
+  });
+  expect(connector.search).not.toHaveBeenCalled();
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('con reloj real recupera la versión histórica cuando solo se menciona una fecha', async () => {
   const { deps, emit, complete } = setup();
   const texto = '«por las partes. Si ésta fuera inferior a tres años» [E1]';
   complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: consultaA01.question, refDate: fechaA01 }))
@@ -211,7 +258,7 @@ test.each([
   ['¿Qué dice el art. 9 el 2027-01-01?', [], '2027-01-01', '2027-01-01'],
   ['¿Y el art. 9?', [{ role: 'user', content: 'En 2021, ¿qué decía la ley?' }], '2021-01-01', '2021-01-01'],
   ['¿Y el art. 9?', [{ role: 'assistant', content: 'La fecha es 2021-01-01.' }], '2021-01-01', today],
-  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], '2022-01-01', '2022-01-01'],
+  [`¿Y el art. 9 el ${today}?`, [{ role: 'user', content: `¿Qué decía la ley el ${today}?` }], today, today],
   ['¿Qué dice la Ley 39/2015?', [], '2015-01-01', today],
   ['¿Qué dice el Real Decreto 1/2010?', [], '2010-01-01', today],
   ['¿Qué dice el Reglamento (UE) 2016/679?', [], '2016-01-01', today],
