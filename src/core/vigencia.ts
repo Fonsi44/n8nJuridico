@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: centraliza la selección de la versión aplicable en una fecha de referencia.
 import type { Block, BlockVersion, IsoDate, NormaMeta, Vigencia } from '../domain/types';
+import { normalizeText } from './normalize';
 
 const MARCADOR_DEROGACION = /^(Artículo|Disposición)[^()]{0,200}\((Derogad[oa]|Sin contenido)\)\s*$/;
 
@@ -32,7 +33,7 @@ export function resolveVigencia(norma: NormaMeta, block: Block, refDate: IsoDate
     return { kind: 'no_vigente_en_fecha' };
   }
 
-  const texto = version.text.trim().replace(/\s+/g, ' ');
+  const texto = normalizeText(version.text);
   if (MARCADOR_DEROGACION.test(texto)) {
     return { kind: 'articulo_derogado', desde: version.fechaVigencia };
   }
