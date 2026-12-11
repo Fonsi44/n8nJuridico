@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T12-V11",
+  "rama": "codex/v11",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-v11",
+  "base_oid": "32d2204ced516a33380d29a6dde3c89b33b64e2e",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 436,
+  "lineas_diff": 291,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "ab8e39b82914cfb156da1ec8c9c44003008868fae48220606cd5f22337c26c98",
+  "fin_utc": "2026-12-11T12:09:39.911Z"
+}
