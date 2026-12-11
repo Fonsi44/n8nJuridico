@@ -42,7 +42,8 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
 - **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])
   y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
 - **bash** y **herramienta** (PreToolUse): aplican la tabla de arriba, también en modo bypass. Las reglas `deny` de
-  `settings.json` solo casan por prefijo; estos ganchos cubren el resto. Ignoran el cuerpo de los heredocs.
+  `settings.json` solo casan por prefijo; estos ganchos cubren el resto. Ignoran el cuerpo de los heredocs y
+  las asignaciones de entorno delante de la orden (`VAR=x vitest` sigue siendo `vitest`).
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
 - **cierre** (Stop): no deja cerrar si hay cambios sin comitear en lo acoplado sin su documentación, o si
   `saber lint` falla. Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle.

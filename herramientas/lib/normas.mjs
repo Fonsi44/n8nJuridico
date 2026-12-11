@@ -39,7 +39,9 @@ export function evaluarBash({ command = "", run_in_background = false }) {
   if (/herramientas\/codex\.mjs\s+lanzar\b/.test(orden) && run_in_background !== true) {
     return deniega("Los encargos a Codex se lanzan en segundo plano (run_in_background: true); llega una notificación al terminar.");
   }
-  for (const cmd of SIN_COMILLAS(orden).split(/;|&&|\|\||\n/).map((c) => c.trim()).filter(Boolean)) {
+  // Las asignaciones de entorno delante (VAR=x orden, env VAR=x orden) no cambian qué orden es (issue 0003).
+  const sinEntorno = (c) => c.replace(/^(env\s+)?([A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, "");
+  for (const cmd of SIN_COMILLAS(orden).split(/;|&&|\|\||\n/).map((c) => sinEntorno(c.trim())).filter(Boolean)) {
     const t = cmd.split(/\s+/);
     if (t[0] === "grep" && t.some((x) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(x))) return deniega("Usa rg en lugar de grep -r (más rápido y respeta .gitignore).");
     if (DIRECTO_PESADO.test(cmd)) return deniega(COLA);

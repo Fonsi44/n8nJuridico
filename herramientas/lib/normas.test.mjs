@@ -71,3 +71,10 @@ test("lo pesado va por la cola: Stryker y Vitest directos se deniegan aunque se 
     assert.equal(evaluarBash({ command: c }), null, c);
   }
 });
+
+test("una asignación de entorno delante no salta las normas (issue 0003)", () => {
+  assert.match(evaluarBash({ command: "N8N_LIVE=0 pnpm exec vitest run tests/integration > a.txt 2>&1" })?.motivo ?? "", /cola/);
+  assert.match(evaluarBash({ command: "env A=1 B=2 npx stryker run | tail" })?.motivo ?? "", /cola/);
+  assert.match(evaluarBash({ command: "DEBUG=1 git log" })?.motivo ?? "", /context-mode/);
+  assert.equal(evaluarBash({ command: "DATABASE_URL=postgres://x pnpm verificar > v.txt 2>&1" }), null);
+});
