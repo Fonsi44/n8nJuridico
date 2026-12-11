@@ -35,7 +35,8 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
    Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama; el ENCARGO lleva los hallazgos.
 6. **Integrar**: commit en la rama `codex/<slug>`; `git -C <worktree> rebase main` (main avanza con
    docs y recibos mientras Codex trabaja); tests otra vez; `git merge --ff-only codex/<slug>` en `main`.
-7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main).
+7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main; descarta
+   antes el `.projectmem/summary.md` regenerado en el worktree, que si no impide borrarlo).
 
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
 Error conocido: [[codex-broker-vivo]].
