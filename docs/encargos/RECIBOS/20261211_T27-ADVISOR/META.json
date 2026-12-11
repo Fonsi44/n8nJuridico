@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T27-ADVISOR",
+  "rama": "codex/advisor",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-advisor",
+  "base_oid": "836c55b9e31e2037812eb1b0e021cd0f7b05ffde",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 189,
+  "lineas_diff": 705,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "ac9de4ac1c7cb4769b0862d85405d188c276a2ff4b9be216cc8cfd8ee865b721",
+  "fin_utc": "2026-12-11T17:28:44.541Z"
+}

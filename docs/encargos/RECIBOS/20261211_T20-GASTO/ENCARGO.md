@@ -78,3 +78,10 @@ almacén en `eval/cli.ts:18` para contar el gasto de la ejecución (`totalEur` y
 sin romper la atomicidad: la reserva sigue yendo al almacén de Postgres. Añade un test que lo demuestre contra
 Postgres real. Tu rama ya está rebasada sobre `main`. Archivo añadido a los permitidos: `eval/cli.ts` (solo el
 envoltorio del gasto) y `tests/eval/*` si el test va ahí.
+
+**Precisión del coordinador (tras consultar al advisor):** el proveedor registra el gasto **liquidando la reserva**
+(`reservation.settle` en `src/llm/anthropic.ts`), no con `add`. Un envoltorio que solo reenvíe `reserve` compila pero
+cuenta 0 €, y entonces la estimación de coste de T24 siempre daría el visto bueno. **Aceptación**: el coste que informa
+la ejecución es igual a la diferencia del registro de gasto en Postgres real antes y después (test contra el Postgres
+local). Tu rama está rebasada sobre `main` (con T23, T28 y T29; T29 cambió `eval/cli.ts`). Ejecuta tú y pega la salida
+de `pnpm typecheck`, `pnpm lint` y `N8N_VERIFICAR=1 DATABASE_URL=… pnpm test:cobertura`.

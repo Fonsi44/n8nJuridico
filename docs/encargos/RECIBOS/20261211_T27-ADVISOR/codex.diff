@@ -1,0 +1,823 @@
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 192dbfc..18bf937 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -32,17 +32,7 @@
+     ],
+     "PreToolUse": [
+       {
+-        "matcher": "Bash",
+-        "hooks": [
+-          {
+-            "type": "command",
+-            "command": "node \"$CLAUDE_PROJECT_DIR/herramientas/gancho.mjs\" bash",
+-            "timeout": 10
+-          }
+-        ]
+-      },
+-      {
+-        "matcher": "Agent|Write|Edit|MultiEdit|WebSearch|WebFetch|mcp__firecrawl_local__.*",
++        "matcher": "*",
+         "hooks": [
+           {
+             "type": "command",
+@@ -74,6 +64,18 @@
+           }
+         ]
+       }
++    ],
++    "PostToolUseFailure": [
++      {
++        "matcher": "Bash",
++        "hooks": [
++          {
++            "type": "command",
++            "command": "node \"$CLAUDE_PROJECT_DIR/herramientas/gancho.mjs\" fallo",
++            "timeout": 10
++          }
++        ]
++      }
+     ]
+   },
+   "statusLine": {
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index e56ac99..34c239f 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -1,12 +1,9 @@
+ ---
+ titulo: Ganchos de git y de Claude Code
+-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
++fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
+ actualizado: 2026-12-11
+ ---
+ 
+-Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pura con su test en
+-`herramientas/lib/` (`ganchos.mjs`, `salud.mjs`, `limites.mjs`).
+-
+ ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
+ - Instalar en cada clon: `pnpm exec lefthook install`. El postinstall de lefthook está denegado en
+   `pnpm-workspace.yaml` (`allowBuilds`) para que no toque los ganchos sin avisar.
+@@ -44,16 +41,19 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+   y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
+   También tras una **compactación**: inyecta el estado del trabajo **calculado del repo**: encargos en curso
+   (worktrees `codex/*`), terminados sin `REVISION.md`, últimos commits y planes activos de `.projectmem/plan.md`.
+-- **bash** y **herramienta** (PreToolUse): aplican la tabla de arriba, también en modo bypass. Las reglas `deny` de
+-  `settings.json` solo casan por prefijo; estos ganchos cubren el resto. Ignoran el cuerpo de los heredocs y
+-  las asignaciones de entorno delante de la orden (`VAR=x vitest` sigue siendo `vitest`).
++- **herramienta** (PreToolUse, todas las herramientas) deriva Bash a **bash** y aplica la tabla también en modo bypass.
++  D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**` y `eval/PRERREGISTRO.md`.
++  Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
++  En Bash detecta escrituras a esas rutas con redirecciones, `tee`, `sed -i` y `open` de Python.
++  Caduca con texto del usuario, notificaciones de tareas o resultados Bash de `pnpm verificar`, `eval`, `test`, `mutar` y `node herramientas/verificar.mjs`, vinculados por `tool_use_id`. El feedback interno de Stop conserva la vigencia.
++- **fallo** (PostToolUseFailure Bash): cuenta por sesión y clave en `~/.cache/n8njuridico/ganchos/`. Omite el `cd` inicial y `grep` final con salida 1. Al tercer fallo deniega Bash, Edit, Write, MultiEdit, NotebookEdit y Agent hasta la próxima consulta.
++  Permite lectura, búsqueda, TaskStop y advisor. Si la transcripción es ilegible, avisa.
++- **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
++  Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
+ - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
+ - **cierre** (Stop): bloquea por falta de documentación acoplada o si falla `saber lint`. Para D33 cuenta
+   los commits pendientes desde la marca (o el commit raíz) y pide `node herramientas/codex.mjs auditar`.
+   Con encargos activos solo informa de ambas cuentas para D33. Cuenta los worktrees `codex/*`, incluida una
+   auditoría `A<nn>-AUDITORIA`, y excluye las ramas cuyo último recibo tiene `REVISION.md`, como T16.
+   Bloquea una sola vez (`stop_hook_active`). Ver [[encargos-codex]].
+-
+-La CI descarga sus binarios en `$RUNNER_TEMP`: dentro del repo, la comprobación de estructura (D26) los rechaza.
+-
+-Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.
++La CI descarga sus binarios en `$RUNNER_TEMP` (D26). Prueba local: `echo '<json>' | node herramientas/gancho.mjs <evento>`.
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index e678926..e4b6c5a 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -4,8 +4,10 @@
+ //   node herramientas/gancho.mjs inicio    SessionStart: salud de context-mode y `pjm brief` al contexto (D22)
+ //   node herramientas/gancho.mjs bash      PreToolUse Bash: normas de lib/normas.mjs (context-mode, rg, git, Codex)
+ //   node herramientas/gancho.mjs herramienta  PreToolUse Agent|Write|Edit|web: Sonnet y skills, secretos, pjm precheck
++//   node herramientas/gancho.mjs fallo     PostToolUseFailure Bash: fallos repetidos (D32)
+ //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
+ //   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
++import { createHash } from "node:crypto";
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+@@ -13,7 +15,8 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
+ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+ import { estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+-import { evaluarBash, evaluarHerramienta } from "./lib/normas.mjs";
++import { estadoAdvisor, tercerFallo } from "./lib/advisor.mjs";
++import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion, requiereAdvisor } from "./lib/normas.mjs";
+ import { avisosContextMode } from "./lib/salud.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
+@@ -80,16 +83,110 @@ async function inicio() {
+ const denegar = (motivo) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: motivo } });
+ const contexto = (texto) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: texto } });
+ 
++function leerAdvisor(d) {
++  return estadoAdvisor(fs.readFileSync(d.transcript_path, "utf8"));
++}
++
++function archivoFallos(sessionId) {
++  const nombre = createHash("sha256").update(sessionId).digest("hex");
++  return path.join(os.homedir(), ".cache/n8njuridico/ganchos", `${nombre}.jsonl`);
++}
++
++function fallo(d) {
++  if (d.tool_name !== "Bash" || !d.session_id) return;
++  try {
++    const clave = claveOrden(d.tool_input?.command, d.error);
++    if (!clave) return;
++    const { ultimaConsulta } = leerAdvisor(d);
++    const archivo = archivoFallos(d.session_id);
++    fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
++    const registro = { clave, ultimaConsulta, id: d.tool_use_id };
++    fs.appendFileSync(archivo, JSON.stringify(registro) + "\n", { mode: 0o600 });
++  } catch {
++    responder({ systemMessage: "D32: no se pudo registrar el fallo. Comprueba la transcripción y la caché de ganchos." });
++  }
++}
++
++function gitAdvisor(cwd, args) {
++  return execFileSync("git", ["--no-optional-locks", ...args], { cwd, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] });
++}
++
++const ACCIONES_TRAS_TERCER_FALLO = new Set(["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent"]);
++
++function contextoAdvisor(cwd, home) {
++  let worktrees;
++  return {
++    cwd,
++    home,
++    rutaRelativa: (ruta) => {
++      if (ruta.startsWith(RAIZ + path.sep)) return path.relative(RAIZ, ruta);
++      worktrees ??= gitAdvisor(RAIZ, ["worktree", "list", "--porcelain", "-z"]).split("\0")
++        .filter((campo) => campo.startsWith("worktree ")).map((campo) => campo.slice("worktree ".length))
++        .sort((a, b) => b.length - a.length);
++      const raiz = worktrees.find((dir) => ruta.startsWith(dir + path.sep));
++      return raiz ? path.relative(raiz, ruta) : path.relative(RAIZ, ruta);
++    },
++    rutasEnIndice: (dir) => gitAdvisor(dir, ["diff", "--cached", "--no-renames", "--name-only", "-z"]).split("\0"),
++    rutasCambiadas: ({ cwd: dir, rutas, soloRastreados }, dirCommit) => {
++      if (gitAdvisor(dir, ["rev-parse", "--show-toplevel"]) !== gitAdvisor(dirCommit, ["rev-parse", "--show-toplevel"])) return [];
++      const untracked = soloRastreados ? "--untracked-files=no" : "--untracked-files=all";
++      return gitAdvisor(dir, ["status", "--porcelain=v1", "-z", "--no-renames", untracked, "--", ...rutas])
++        .split("\0").map((entrada) => entrada.slice(3));
++    },
++  };
++}
++
++function comprobarAdvisor(d) {
++  const home = os.homedir();
++  const contexto = contextoAdvisor(d.cwd || RAIZ, home);
++  if (protegeDesactivacion(d, contexto)) {
++    return { motivo: "D32: solo el propietario puede modificar advisor-off o su carpeta" };
++  }
++  try {
++    fs.lstatSync(path.join(home, ".config/n8njuridico/advisor-off"));
++    return { aviso: "D32: control del advisor en modo aviso por advisor-off." };
++  } catch (error) {
++    if (error.code !== "ENOENT") return { aviso: "D32: no se pudo comprobar advisor-off." };
++  }
++  let estado;
++  try {
++    estado = leerAdvisor(d);
++  } catch {
++    return { aviso: "D32: transcripción ausente o ilegible. Se permite continuar." };
++  }
++  try {
++    if (d.session_id && ACCIONES_TRAS_TERCER_FALLO.has(d.tool_name)) {
++      const archivo = archivoFallos(d.session_id);
++      let historial = "";
++      try { historial = fs.readFileSync(archivo, "utf8"); } catch (error) {
++        if (error.code !== "ENOENT") throw error;
++      }
++      const clave = tercerFallo(historial, estado.ultimaConsulta);
++      if (clave) return { motivo: `D32: tercer fallo de ${clave}; consulta al advisor` };
++    }
++    if (!estado.vigente && requiereAdvisor(d, contexto)) return { motivo: "D32: consulta antes al advisor" };
++    return {};
++  } catch {
++    return { aviso: "D32: no se pudo comprobar el estado de los fallos o del índice. Se permite continuar." };
++  }
++}
++
+ function bash(d) {
++  const advisor = comprobarAdvisor({ ...d, tool_name: "Bash" });
++  if (advisor.motivo) return denegar(advisor.motivo);
+   const r = evaluarBash(d.tool_input ?? {});
+-  if (r) denegar(r.motivo);
++  if (r) return denegar(r.motivo);
++  if (advisor.aviso) contexto(advisor.aviso);
+ }
+ 
+ // D28: Agent, escritura y web. Antes de editar, pjm precheck se ejecuta solo y su aviso llega al contexto.
+ function herramienta(d) {
++  if (d.tool_name === "Bash") return bash(d);
++  const advisor = comprobarAdvisor(d);
++  if (advisor.motivo) return denegar(advisor.motivo);
+   const r = evaluarHerramienta(d);
+   if (r?.decision === "deny") return denegar(r.motivo);
+-  const avisos = r?.decision === "recordar" ? [r.motivo] : [];
++  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null].filter(Boolean);
+   const ruta = d.tool_input?.file_path;
+   if (ruta && /^(Write|Edit|MultiEdit)$/.test(d.tool_name)) {
+     const pre = spawnSync("pjm", ["precheck", "-q", ruta], { cwd: RAIZ, encoding: "utf8", timeout: 5000, env: { ...process.env, NO_COLOR: "1" } });
+@@ -123,7 +220,7 @@ function cierre(d) {
+   if (respuesta) responder(respuesta);
+ }
+ 
+-const acciones = { inicio, bash, herramienta, edicion, cierre };
++const acciones = { inicio, bash, herramienta, fallo, edicion, cierre };
+ const accion = acciones[process.argv[2]];
+-if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|edicion|cierre"); process.exit(2); }
++if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|fallo|edicion|cierre"); process.exit(2); }
+ await accion(await entrada());
+diff --git a/herramientas/lib/advisor.mjs b/herramientas/lib/advisor.mjs
+new file mode 100644
+index 0000000..49b8132
+--- /dev/null
++++ b/herramientas/lib/advisor.mjs
+@@ -0,0 +1,58 @@
++import { bashProduceResultado } from "./normas.mjs";
++
++// D32: identifica llamadas al advisor y calcula los fallos desde la última consulta.
++function* registros(lineasJsonl) {
++  for (const linea of typeof lineasJsonl === "string" ? lineasJsonl.split("\n") : lineasJsonl) {
++    try { yield JSON.parse(linea); } catch { /* Una línea dañada no invalida el registro entero. */ }
++  }
++}
++
++export function estadoAdvisor(lineasJsonl) {
++  let ultimaConsulta = null;
++  let vigente = false;
++  let numeroConsulta = 0;
++  const ordenesPendientes = new Set();
++  for (const registro of registros(lineasJsonl)) {
++    const contenido = registro?.message?.content;
++    if (registro?.type === "user") {
++      if (typeof contenido === "string" && !(registro.isMeta === true && contenido.startsWith("Stop hook feedback:"))) {
++        vigente = false;
++      }
++      if (Array.isArray(contenido)) {
++        for (const bloque of contenido) {
++          if (bloque?.type === "tool_result" && ordenesPendientes.delete(bloque.tool_use_id)) vigente = false;
++        }
++      }
++    }
++    if (registro?.type !== "assistant" || !Array.isArray(contenido)) continue;
++    for (const bloque of contenido) {
++      if (bloque?.type === "tool_use" && bloque.name === "Bash" && bloque.id
++        && typeof bloque.input?.command === "string" && bashProduceResultado(bloque.input.command)) {
++        ordenesPendientes.add(bloque.id);
++      }
++      if (bloque?.type !== "server_tool_use" || bloque.name !== "advisor") continue;
++      numeroConsulta++;
++      ultimaConsulta = bloque.id ?? numeroConsulta;
++      vigente = true;
++    }
++  }
++  return { vigente, ultimaConsulta };
++}
++
++export function advisorVigente(lineasJsonl) {
++  return estadoAdvisor(lineasJsonl).vigente;
++}
++
++export function tercerFallo(lineasJsonl, ultimaConsulta) {
++  const fallos = new Map();
++  const vistos = new Set();
++  for (const registro of registros(lineasJsonl)) {
++    if (!registro?.clave || registro.ultimaConsulta !== ultimaConsulta) continue;
++    if (registro.id && vistos.has(registro.id)) continue;
++    if (registro.id) vistos.add(registro.id);
++    const total = (fallos.get(registro.clave) ?? 0) + 1;
++    if (total === 3) return registro.clave;
++    fallos.set(registro.clave, total);
++  }
++  return null;
++}
+diff --git a/herramientas/lib/advisor.test.mjs b/herramientas/lib/advisor.test.mjs
+new file mode 100644
+index 0000000..00aa4e9
+--- /dev/null
++++ b/herramientas/lib/advisor.test.mjs
+@@ -0,0 +1,339 @@
++import assert from "node:assert/strict";
++import { spawnSync } from "node:child_process";
++import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import test from "node:test";
++
++const raiz = fileURLToPath(new URL("../../", import.meta.url));
++const usuario = (content) => ({ type: "user", message: { role: "user", content } });
++const consulta = {
++  type: "assistant",
++  message: { content: [{ type: "server_tool_use", name: "advisor", id: "srvtoolu_prueba", input: {} }] },
++};
++const turno = usuario("Interpreta el resultado");
++const notificacion = usuario("<task-notification>\n<task-id>prueba</task-id>\n<status>completed</status>\n</task-notification>");
++const feedbackStop = {
++  ...usuario("Stop hook feedback:\nFalta documentar el cambio."),
++  isMeta: true, rowSource: "hook", hookKinds: ["ProjectHookText"],
++};
++const adjuntoStop = {
++  type: "attachment",
++  attachment: { type: "hook_blocking_error", hookName: "Stop", hookEvent: "Stop", hookKinds: ["ProjectHookText"] },
++};
++const resumenStop = { type: "system", subtype: "stop_hook_summary" };
++const orden = (command, id = "toolu_prueba", name = "Bash") => ({
++  type: "assistant",
++  message: { content: [{ type: "tool_use", id, name, input: { command } }] },
++});
++const salidaOrden = (id = "toolu_prueba", is_error = false) => ({
++  type: "user",
++  message: { content: [{ type: "tool_result", tool_use_id: id, content: "salida de prueba", is_error }] },
++});
++const jsonl = (...filas) => filas.map((fila) => typeof fila === "string" ? fila : JSON.stringify(fila)).join("\n");
++const bash = (command) => ({ tool_name: "Bash", tool_input: { command, run_in_background: true } });
++const entornoGit = { ...process.env };
++for (const variable of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) {
++  delete entornoGit[variable];
++}
++
++function sesion(t) {
++  const salida = path.join(raiz, "tmp_codex/salidas");
++  mkdirSync(salida, { recursive: true });
++  const dir = mkdtempSync(path.join(salida, "advisor-"));
++  t.after(() => rmSync(dir, { recursive: true, force: true }));
++  const transcript_path = path.join(dir, "transcripcion.jsonl");
++  return {
++    dir,
++    transcripcion: (...filas) => writeFileSync(transcript_path, jsonl(...filas)),
++    gancho(accion, entrada, datos = {}, env = entornoGit) {
++      const r = spawnSync(process.execPath, ["herramientas/gancho.mjs", accion], {
++        cwd: raiz,
++        env: { ...env, HOME: dir },
++        input: JSON.stringify({ cwd: raiz, transcript_path, session_id: "sesion-prueba", ...entrada, ...datos }),
++        encoding: "utf8",
++      });
++      assert.equal(r.status, 0, r.stderr);
++      return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
++    },
++  };
++}
++
++test("la consulta caduca tras texto o notificación y se renueva tras el resultado", async () => {
++  const { advisorVigente: vigente } = await import("./advisor.mjs");
++  assert.equal(vigente(jsonl(turno)), false);
++  assert.equal(vigente(jsonl(consulta, turno)), false);
++  assert.equal(vigente(jsonl(turno, consulta, notificacion)), false);
++  assert.equal(vigente(jsonl(turno, notificacion, consulta, "{rota")), true);
++});
++
++test("el feedback interno de Stop conserva la vigencia del advisor", async () => {
++  const { advisorVigente: vigente } = await import("./advisor.mjs");
++  assert.equal(vigente(jsonl(turno, consulta, resumenStop, feedbackStop, adjuntoStop)), true);
++  assert.equal(vigente(jsonl(turno, resumenStop, feedbackStop, adjuntoStop)), false);
++  assert.equal(vigente(jsonl(turno, consulta, usuario("Stop hook feedback: lo escribí yo"))), false);
++});
++
++const ordenesConResultado = [
++  "pnpm verificar --flag",
++  "pnpm eval --caso 3",
++  "cd . && pnpm test",
++  "pnpm mutar",
++  "node ./herramientas/verificar.mjs",
++  "node herramientas/pesado.mjs ejecutar -- pnpm test",
++];
++for (const command of ordenesConResultado) {
++  test(`solo el resultado Bash correspondiente a ${command} hace caducar la consulta`, async () => {
++    const { advisorVigente: vigente } = await import("./advisor.mjs");
++    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden("toolu_otra"))), true);
++    assert.equal(vigente(jsonl(turno, orden(command), consulta, salidaOrden())), false);
++    assert.equal(vigente(jsonl(turno, consulta, orden(command), salidaOrden(undefined, true))), false);
++    assert.equal(vigente(jsonl(turno, orden(command), salidaOrden(), consulta)), true);
++  });
++}
++
++test("un resultado de otra herramienta o de un Bash ordinario conserva la consulta", async () => {
++  const { advisorVigente: vigente } = await import("./advisor.mjs");
++  assert.equal(vigente(jsonl(orden("pnpm eval", "toolu_read", "Read"), orden('echo "pnpm eval"'), consulta,
++    salidaOrden("toolu_read"), salidaOrden())), true);
++});
++
++test("D32 protege eval y lanzamiento, y reconoce advisor después del último mensaje", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  for (const command of ["pnpm eval --caso 3", "cd . && node herramientas/codex.mjs lanzar T01"]) {
++    assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
++  }
++  s.transcripcion(consulta, turno);
++  assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
++  s.transcripcion(turno, consulta, notificacion);
++  assert.equal(s.gancho("bash", bash("pnpm eval"))?.permissionDecision, "deny");
++  s.transcripcion(turno, consulta, orden("pnpm verificar"), salidaOrden());
++  assert.equal(s.gancho("herramienta", bash("pnpm eval"))?.permissionDecision, "deny");
++  s.transcripcion(turno, notificacion, consulta, feedbackStop, "{rota");
++  assert.equal(s.gancho("bash", bash("pnpm eval")), undefined);
++  s.transcripcion(turno);
++  assert.equal(s.gancho("bash", bash('echo "pnpm eval"')), undefined);
++});
++
++test("D32 protege Edit y Write sobre decisiones y prerregistro", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  for (const [tool_name, file_path] of [["Edit", path.join(raiz, "docs/DECISIONES.md")], ["Write", "./eval/PRERREGISTRO.md"]]) {
++    const r = s.gancho("herramienta", { tool_name, tool_input: { file_path } });
++    assert.equal(r?.permissionDecision, "deny");
++    assert.match(r.permissionDecisionReason, /D32: consulta antes al advisor/);
++  }
++});
++
++for (const tool_name of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
++  test(`D32 normaliza rutas protegidas absolutas para ${tool_name}`, (t) => {
++    const s = sesion(t);
++    s.transcripcion(usuario("hola"));
++    const principal = path.resolve(raiz, "..", path.basename(s.dir));
++    const bin = path.join(s.dir, "bin");
++    mkdirSync(bin);
++    writeFileSync(path.join(bin, "git"), `#!/bin/sh
++[ "$*" = "--no-optional-locks worktree list --porcelain -z" ] || exit 2
++printf 'worktree %s\\000HEAD 0000000000000000000000000000000000000000\\000branch refs/heads/main\\000\\000' "$RAIZ_PRINCIPAL"
++`, { mode: 0o755 });
++    const env = { ...entornoGit, PATH: `${bin}:${entornoGit.PATH}`, RAIZ_PRINCIPAL: principal };
++    const campo = tool_name === "NotebookEdit" ? "notebook_path" : "file_path";
++    const escritura = (ruta) => s.gancho("herramienta", { tool_name, tool_input: { [campo]: ruta } }, {}, env);
++    for (const base of new Set([principal, path.resolve(raiz)])) {
++      for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md"]) {
++        const r = escritura(path.join(base, ruta));
++        assert.equal(r?.permissionDecision, "deny", ruta);
++        assert.match(r.permissionDecisionReason, /D32: consulta antes al advisor/);
++      }
++    }
++    assert.equal(escritura(path.join(s.dir, "docs/DECISIONES.md"))?.permissionDecision, undefined);
++    assert.equal(escritura(path.join(principal, "docs/evidencia-ajena/caso.md"))?.permissionDecision, undefined);
++    s.transcripcion(turno, consulta);
++    assert.equal(escritura(path.join(principal, "docs/DECISIONES.md"))?.permissionDecision, undefined);
++  });
++}
++
++test("transcripción ausente produce aviso y permite trabajar", (t) => {
++  const s = sesion(t);
++  for (const datos of [{}, { transcript_path: null }]) {
++    const r = s.gancho("bash", bash("pnpm eval"), datos);
++    assert.equal(r?.permissionDecision, undefined);
++    assert.match(r?.additionalContext ?? "", /transcripci[oó]n/i);
++  }
++});
++
++const acciones = ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent"];
++const permitidas = ["Read", "Grep", "Glob", "ctx_search", "mcp__context_mode__ctx_search", "TaskStop", "advisor"];
++
++for (const tool_name of [...acciones, ...permitidas]) {
++  test(`D32 tras el tercer fallo: ${tool_name}`, (t) => {
++    const s = sesion(t);
++    s.transcripcion(turno);
++    for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`pnpm verificar --caso ${i}`));
++    const entrada = { tool_name, tool_input: { command: "pwd", model: "sonnet", prompt: "Skills: ninguna aplica" } };
++    const respuesta = s.gancho("herramienta", entrada);
++    if (acciones.includes(tool_name)) {
++      assert.equal(respuesta?.permissionDecision, "deny");
++      assert.match(respuesta.permissionDecisionReason, /D32: tercer fallo de pnpm verificar; consulta al advisor/);
++    } else {
++      assert.equal(respuesta?.permissionDecision, undefined);
++    }
++  });
++}
++
++test("el tercer fallo afecta a la sesión y una consulta reinicia el contador", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  const fallo = (command) => s.gancho("fallo", bash(command));
++  fallo("pnpm verificar --uno");
++  fallo("git push");
++  fallo("pnpm verificar --dos");
++  const accion = bash("pwd");
++  assert.equal(s.gancho("herramienta", accion), undefined);
++  fallo("pnpm verificar --tres");
++  assert.match(s.gancho("herramienta", accion)?.permissionDecisionReason ?? "", /D32: tercer fallo de pnpm verificar/);
++  assert.equal(s.gancho("herramienta", accion, { session_id: "otra" }), undefined);
++  s.transcripcion(turno, consulta, usuario("Sigue"));
++  assert.equal(s.gancho("herramienta", accion), undefined);
++  fallo("pnpm verificar");
++  assert.equal(s.gancho("herramienta", accion), undefined);
++});
++
++test("git commit consulta el índice del directorio de Bash y protege las tres rutas D32", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  const ejecutarGit = (...args) => {
++    const r = spawnSync("git", args, { cwd: s.dir, env: entornoGit, encoding: "utf8" });
++    assert.equal(r.status, 0, r.stderr);
++  };
++  ejecutarGit("init", "--quiet");
++  writeFileSync(path.join(s.dir, "ordinario.txt"), "");
++  ejecutarGit("add", "ordinario.txt");
++  const commit = () => s.gancho("bash", bash('git commit -m "prueba"'), { cwd: s.dir });
++  assert.equal(commit(), undefined);
++  for (const protegida of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md"]) {
++    const ruta = path.join(s.dir, protegida);
++    mkdirSync(path.dirname(ruta), { recursive: true });
++    writeFileSync(ruta, "");
++    ejecutarGit("add", protegida);
++    assert.match(commit()?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
++    ejecutarGit("rm", "--cached", "--quiet", protegida);
++  }
++  s.transcripcion(turno, consulta);
++  ejecutarGit("add", "docs/DECISIONES.md");
++  assert.equal(commit(), undefined);
++});
++
++test("D32 anticipa git add y el commit automático usando el estado del repositorio", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  const git = (...args) => {
++    const r = spawnSync("git", args, { cwd: s.dir, env: entornoGit, encoding: "utf8" });
++    assert.equal(r.status, 0, r.stderr);
++    return r.stdout;
++  };
++  git("init", "--quiet");
++  for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/a.md", "eval/PRERREGISTRO.md", "otro.txt"]) {
++    mkdirSync(path.dirname(path.join(s.dir, ruta)), { recursive: true });
++    writeFileSync(path.join(s.dir, ruta), "cambio");
++  }
++  git("add", "-N", "docs/DECISIONES.md");
++  assert.equal(git("diff", "--cached", "--name-only"), "");
++  for (const command of [
++    "git add docs/DECISIONES.md && git commit -m x",
++    "git add docs && git commit -m x",
++    "git add -A && git commit -m x",
++    "git add . && git commit -m x",
++    "git commit -a -m x",
++    `cd "${s.dir}" && git add docs/evidencia/a.md && git commit -q -m y`,
++    "cd docs && git add evidencia/a.md && git commit -q -m y",
++  ]) {
++    assert.match(s.gancho("herramienta", bash(command), { cwd: s.dir })?.permissionDecisionReason ?? "",
++      /D32: consulta antes al advisor/, command);
++  }
++  for (const command of ["git add otro.txt && git commit -m x", "git add docs/ausente.md && git commit -m x",
++    "git commit -m x && git add docs"]) {
++    assert.equal(s.gancho("herramienta", bash(command), { cwd: s.dir }), undefined, command);
++  }
++});
++
++for (const command of [
++  "python3 - <<EOF\nopen('docs/DECISIONES.md','w')\nEOF",
++  "sed -i '' 's/a/b/' eval/PRERREGISTRO.md",
++  "echo prueba >> docs/DECISIONES.md",
++  "printf prueba | tee -a eval/PRERREGISTRO.md",
++  "cd docs && printf prueba > DECISIONES.md",
++  "printf prueba > docs/evidencia/a.md",
++]) {
++  test(`D32 protege la escritura Bash: ${command.split("\n")[0]}`, (t) => {
++    const s = sesion(t);
++    s.transcripcion(turno);
++    assert.match(s.gancho("bash", bash(command))?.permissionDecisionReason ?? "", /D32: consulta antes al advisor/);
++    s.transcripcion(turno, consulta);
++    assert.equal(s.gancho("bash", bash(command)), undefined);
++  });
++}
++
++test("el archivo de emergencia degrada el bloqueo D32 a aviso", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  const dir = path.join(s.dir, ".config/n8njuridico");
++  mkdirSync(dir, { recursive: true });
++  writeFileSync(path.join(dir, "advisor-off"), "");
++  const r = s.gancho("bash", bash("pnpm eval"));
++  assert.equal(r?.permissionDecision, undefined);
++  assert.match(r?.additionalContext ?? "", /advisor-off/);
++  for (let i = 0; i < 3; i++) s.gancho("fallo", bash("pnpm verificar"));
++  const lectura = s.gancho("herramienta", { tool_name: "Read" });
++  assert.equal(lectura?.permissionDecision, undefined);
++  assert.match(lectura?.additionalContext ?? "", /advisor-off/);
++  assert.equal(s.gancho("bash", bash("rm ~/.config/n8njuridico/advisor-off"))?.permissionDecision, "deny");
++  assert.equal(s.gancho("bash", bash("pnpm test"))?.permissionDecision, "deny");
++});
++
++test("Claude no puede alterar el archivo de emergencia ni su carpeta", (t) => {
++  const s = sesion(t);
++  const carpeta = path.join(s.dir, ".config/n8njuridico");
++  for (const command of [
++    "mkdir -p ~/.config/n8njuridico",
++    "touch \"$HOME/.config/n8njuridico/advisor-off\"",
++    "rm -rf ~/.config/n8njuridico",
++    "echo x > ~/.config/n8njuridico/advisor-off",
++    "echo x | tee ~/.config/n8njuridico/advisor-off",
++    "cd ~/.config && mv n8njuridico anterior",
++    "python3 - <<'PY'\nopen('~/.config/n8njuridico/advisor-off', 'w')\nPY",
++  ]) {
++    assert.equal(s.gancho("bash", bash(command))?.permissionDecision, "deny", command);
++  }
++  const ruta = path.join(carpeta, "advisor-off");
++  assert.equal(s.gancho("herramienta", { tool_name: "Write", tool_input: { file_path: ruta } })?.permissionDecision, "deny");
++  assert.equal(s.gancho("herramienta", { tool_name: "NotebookEdit", tool_input: { notebook_path: ruta } })?.permissionDecision, "deny");
++  assert.equal(s.gancho("bash", bash("ls ~/.config/n8njuridico"))?.permissionDecision, undefined);
++});
++
++test("tres fallos con cd inicial conservan la clave de la orden principal", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  for (let i = 0; i < 3; i++) s.gancho("fallo", bash(`cd "${raiz}" && pnpm verificar --caso ${i} | tail`));
++  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
++    /D32: tercer fallo de pnpm verificar/);
++});
++
++test("grep final con código 1 se excluye pero con código 2 cuenta", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  const ordenFallida = bash("cd . && pnpm verificar | grep prueba");
++  for (let i = 0; i < 3; i++) s.gancho("fallo", { ...ordenFallida, error: "Exit code 1\n" });
++  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
++  for (let i = 0; i < 3; i++) s.gancho("fallo", { ...ordenFallida, error: "Exit code 2\ngrep: error" });
++  assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
++    /D32: tercer fallo de pnpm verificar/);
++});
++
++test("tres fallos de órdenes distintas tras cd no se suman", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  for (const command of ["pnpm verificar", "git push", "pnpm lint"]) s.gancho("fallo", bash(`cd "${raiz}" && ${command}`));
++  assert.equal(s.gancho("herramienta", bash("pwd")), undefined);
++});
+diff --git a/herramientas/lib/normas.mjs b/herramientas/lib/normas.mjs
+index 5c31d96..fae897e 100644
+--- a/herramientas/lib/normas.mjs
++++ b/herramientas/lib/normas.mjs
+@@ -1,5 +1,6 @@
+ // NUEVO-PORQUE: D28, toda norma con su hook. Cada regla de CLAUDE.md que se puede comprobar está aquí, en código
+ // puro; herramientas/gancho.mjs la aplica antes de cada herramienta. Inventario: docs/conocimiento/paginas/ganchos.md.
++import path from "node:path";
+ import { motivoGitPeligroso } from "./ganchos.mjs";
+ 
+ const deniega = (motivo) => ({ decision: "deny", motivo });
+@@ -52,6 +53,7 @@ export function evaluarBash({ command = "", run_in_background = false }) {
+ }
+ 
+ const SECRETO = /sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}/;
++const ESCRITURA = /^(Write|Edit|MultiEdit)$/;
+ const WEB = /^(WebSearch|WebFetch|mcp__firecrawl_local__.*)$/;
+ 
+ function evaluarAgente(i) {
+@@ -70,7 +72,158 @@ function evaluarEscritura(i) {
+ /** Decisión para una herramienta que no es Bash: null, deny o recordar (aviso que no bloquea). */
+ export function evaluarHerramienta({ tool_name: nombre, tool_input: i = {} }) {
+   if (nombre === "Agent") return evaluarAgente(i);
+-  if (/^(Write|Edit|MultiEdit)$/.test(nombre)) return evaluarEscritura(i);
++  if (ESCRITURA.test(nombre)) return evaluarEscritura(i);
+   if (WEB.test(nombre)) return { decision: "recordar", motivo: "Antes de la web: ¿ya buscaste con `rg -i \"<tema>\" docs/` y `pjm search \"<tema>\"`?" };
+   return null;
+ }
++
++const RUTAS_ADVISOR = new Set(["docs/DECISIONES.md", "eval/PRERREGISTRO.md"]);
++
++/** Lee las órdenes simples sin confundir un argumento entre comillas con otra orden. */
++function tramosBash(command) {
++  return sinHeredocs(command).match(/(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^'"\\;\n&|])+/g) ?? [];
++}
++
++function argumentosBash(tramo) {
++  const palabras = tramo.match(/(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^'"\\\s<>])+/g) ?? [];
++  const orden = palabras.map((palabra) => palabra.replace(/^(['"])(.*)\1$/s, "$2"));
++  if (orden[0] === "env") orden.shift();
++  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(orden[0])) orden.shift();
++  return orden;
++}
++
++function ordenesBash(command = "") {
++  return tramosBash(command).map(argumentosBash);
++}
++
++const TAREAS_CON_RESULTADO = new Set(["verificar", "eval", "test", "mutar"]);
++
++function esOrdenConResultado([ejecutable, subcomando, argumento]) {
++  const nombre = ejecutable?.split("/").at(-1);
++  if (nombre === "pnpm") return TAREAS_CON_RESULTADO.has(subcomando === "run" ? argumento : subcomando);
++  return nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/verificar.mjs";
++}
++
++export function bashProduceResultado(command) {
++  return ordenesBash(command).some((orden) => {
++    const [ejecutable, script, accion, separador] = orden;
++    if (ejecutable?.split("/").at(-1) === "node" && script?.replace(/^\.\//, "") === "herramientas/pesado.mjs"
++      && accion === "ejecutar" && separador === "--") {
++      return esOrdenConResultado(orden.slice(4));
++    }
++    return esOrdenConResultado(orden);
++  });
++}
++
++export function claveOrden(command, error) {
++  const ordenes = ordenesBash(command);
++  if (path.basename(ordenes.at(-1)?.[0] ?? "") === "grep"
++    && /^Exit code 1(?:\s|$)/.test(error ?? "")) return null;
++  const [ejecutable, subcomando] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
++  if (!ejecutable) return null;
++  const nombre = path.basename(ejecutable);
++  return subcomando && /^[\w./:-]+$/.test(subcomando) ? `${nombre} ${subcomando}` : nombre;
++}
++
++function resolverRuta(cwd, ruta, home) {
++  return path.resolve(cwd, ruta.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, home));
++}
++
++function rutaEscritura(tool_name, tool_input) {
++  if (tool_name === "NotebookEdit") return tool_input.notebook_path;
++  if (ESCRITURA.test(tool_name)) return tool_input.file_path;
++}
++
++function* pasosBash(command, { cwd, home }) {
++  for (const tramo of tramosBash(command)) {
++    const [ejecutable, ...args] = argumentosBash(tramo);
++    if (!ejecutable) continue;
++    if (ejecutable === "cd" && args[0]) {
++      cwd = resolverRuta(cwd, args[0], home);
++      continue;
++    }
++    yield { nombre: path.basename(ejecutable), args, tramo, cwd };
++  }
++}
++
++function rutasConRedireccion(tramo) {
++  // Conserva los destinos entre comillas y descarta operadores dentro de argumentos.
++  const tokens = tramo.match(/'[^']*'|"(?:[^"\\]|\\.)*"|>>?|[^'"\s<>]+/g) ?? [];
++  return tokens.flatMap((token, i) => {
++    const destino = tokens[i + 1];
++    return /^>>?$/.test(token) && destino && !/^[>&]/.test(destino) ? argumentosBash(destino) : [];
++  });
++}
++
++function escribeBash(command, contexto, protegida, emergencia = false) {
++  for (const { nombre, args, tramo, cwd } of pasosBash(command, contexto)) {
++    const rutas = rutasConRedireccion(tramo);
++    if (nombre === "tee" || (nombre === "sed" && args.some((a) => /^-i|^--in-place/.test(a)))) {
++      rutas.push(...args);
++    }
++    if (emergencia && /^(?:mkdir|rmdir|touch|rm|mv|cp|install|ln|chmod|chown|truncate|unlink|rsync|dd)$/.test(nombre)) {
++      rutas.push(...args.map((a) => a.replace(/^of=/, "")));
++    }
++    if (rutas.some((ruta) => ruta !== "" && protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
++    if (/^python(?:[23](?:\.\d+)?)?$/.test(nombre)) {
++      const fuente = tramo.includes("<<") ? command : args.join(" ");
++      const muta = /\bopen\s*\([^,\n]+,\s*(?:mode\s*=\s*)?['"](?:[wax]|r[btx]*\+)/.test(fuente)
++        || (emergencia && /\b(?:unlink|rmdir|mkdir|makedirs|rename|replace|write_text|write_bytes|touch|rmtree)\s*\(/.test(fuente));
++      if (muta && [...fuente.matchAll(/['"]([^'"\n]+)['"]/g)].some(([, ruta]) =>
++        protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
++    }
++  }
++  return false;
++}
++
++function esRutaProtegida(ruta) {
++  return RUTAS_ADVISOR.has(ruta) || ruta.startsWith("docs/evidencia/");
++}
++
++function afectaCommit(command, contexto) {
++  const adds = [];
++  for (const { nombre, args, cwd } of pasosBash(command, contexto)) {
++    if (nombre !== "git") continue;
++    const [accion, ...opciones] = args;
++    if (accion === "add") {
++      const separador = opciones.indexOf("--");
++      const flags = separador === -1 ? opciones.filter((a) => a.startsWith("-")) : opciones.slice(0, separador);
++      const rutas = separador === -1 ? opciones.filter((a) => !a.startsWith("-")) : opciones.slice(separador + 1);
++      const soloRastreados = flags.some((a) => /^(?:--update|-[A-Za-z]*u[A-Za-z]*)$/.test(a));
++      const todo = soloRastreados || flags.some((a) => /^(?:--all|-[A-Za-z]*A[A-Za-z]*)$/.test(a));
++      if (!flags.some((a) => /^(?:--dry-run|-[A-Za-z]*n[A-Za-z]*)$/.test(a)) && (rutas.length || todo)) {
++        adds.push({ cwd, rutas, soloRastreados });
++      }
++    }
++    if (accion !== "commit") continue;
++    if (contexto.rutasEnIndice(cwd).some(esRutaProtegida)) return true;
++    const auto = opciones.slice(0, opciones.includes("--") ? opciones.indexOf("--") : opciones.length)
++      .some((a) => /^(?:--all|-[a-zA-Z]*a[a-zA-Z]*)$/.test(a));
++    const cambios = auto ? [...adds, { cwd, rutas: [], soloRastreados: true }] : adds;
++    if (cambios.some((add) => contexto.rutasCambiadas(add, cwd).some(esRutaProtegida))) return true;
++  }
++  return false;
++}
++
++export function protegeDesactivacion({ tool_name, tool_input = {} }, contexto) {
++  const carpeta = path.join(contexto.home, ".config/n8njuridico");
++  const protegida = (ruta, nombre) => ruta === carpeta || ruta.startsWith(carpeta + path.sep)
++    || (/^(?:rm|rmdir|mv)$/.test(nombre) && carpeta.startsWith(ruta + path.sep));
++  const ruta = rutaEscritura(tool_name, tool_input);
++  if (ruta) return protegida(resolverRuta(contexto.cwd, ruta, contexto.home));
++  return tool_name === "Bash" && typeof tool_input.command === "string"
++    && escribeBash(tool_input.command, contexto, protegida, true);
++}
++
++export function requiereAdvisor({ tool_name, tool_input = {} }, contexto) {
++  const ruta = rutaEscritura(tool_name, tool_input);
++  if (ruta) return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
++  if (tool_name !== "Bash" || typeof tool_input.command !== "string") return false;
++  const { command } = tool_input;
++  return ordenesBash(command).some(([ejecutable, subcomando, argumento]) => {
++    const nombre = ejecutable?.split("/").at(-1);
++    if (nombre === "pnpm") return subcomando === "eval" || (subcomando === "run" && argumento === "eval");
++    return nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/codex.mjs" && argumento === "lanzar";
++  }) || escribeBash(command, contexto, (ruta) => esRutaProtegida(contexto.rutaRelativa(ruta)))
++    || afectaCommit(command, contexto);
++}

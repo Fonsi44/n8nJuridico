@@ -14,19 +14,22 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 ## Lo que hay que hacer
 
-1. **Batería** `eval/cases/contradicciones-v1.jsonl`: por cada línea de oro citada, **3 versiones contradichas**, una de
-   cada tipo: `negacion` (afirma lo contrario), `cantidad` (cambia plazo, cifra o porcentaje de forma que la cita lo
-   desmiente) y `sujeto` (cambia quién tiene la obligación o el derecho, o lo convierte en potestativo). La cita «…» y
+1. **Batería** `eval/cases/contradicciones-v1.jsonl`: por cada línea de oro citada, hasta **3 versiones contradichas**,
+   una por cada tipo **que esa línea admita de forma natural**: `negacion` (afirma lo contrario), `cantidad` (cambia
+   plazo, cifra o porcentaje de forma que la cita lo desmiente) y `sujeto` (cambia quién tiene la obligación o el
+   derecho, o lo convierte en potestativo). No fuerces un tipo que la línea no admite. Ojo: el auditor quita las cifras
+   sin respaldo en la cita (`cifra_sin_respaldo`), así que muchas de tipo `cantidad` se descartarán; es lo esperado. La cita «…» y
    sus marcadores quedan **idénticos**; solo cambia el texto fuera de la cita. Cada registro: `id`, `caseId`, `tipo`,
-   `mitad` (`ajuste` o `final`, por caso: todas las líneas de un caso van a la misma mitad, repartiendo cada tipo de
-   caso a partes iguales), `original` y `contradicha`. Escríbelas tú, con criterio jurídico; nada generado por un LLM.
+   `mitad` (`ajuste` o `final`) asignada **por regla, no a criterio**: dentro de cada tipo de caso, ordena los
+   `caseId` y alterna (`ajuste`, `final`, `ajuste`…); todas las líneas de un caso van a la misma mitad, `original` y `contradicha`. Escríbelas tú, con criterio jurídico; nada generado por un LLM.
 2. **Validador puro** `eval/contradicciones.ts` (sin API ni red): para cada registro comprueba que la línea contradicha
    (a) **sobrevive a `auditDraft`** sin cambios con la evidencia del caso, y (b) **aprueba con el juez v2** cuando
    sustituye a la original en el oro. Los registros que no cumplan se informan y se excluyen. Devuelve el recuento por
    mitad y por tipo.
-3. `pnpm contradicciones:validar` (script nuevo) ejecuta el validador y falla si una mitad queda por debajo de 100
-   registros válidos.
-4. **No selles**: el coordinador revisa una muestra y anota el sha256 de cada mitad en `PRERREGISTRO.md`.
+3. `pnpm contradicciones:validar` (script nuevo) ejecuta el validador e **informa** los recuentos válidos por mitad y
+   tipo; falla solo si hay registros mal formados o mitades que comparten casos. Sin mínimo de registros: si la mitad
+   final queda corta, el coordinador lo lleva al propietario.
+4. **No selles**: el coordinador lee todos los registros de la mitad final y anota el sha256 de cada mitad en `PRERREGISTRO.md`.
 
 ## Archivos que puedes tocar
 
@@ -48,3 +51,36 @@ encargos en paralelo sobre `eval/cli.ts` y `tests/eval/*`.
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+
+## Reapertura (el encargo se contradecía: tú sí escribes las contradicciones)
+
+El coordinador se equivocó al escribir «nada generado por un LLM»: el modelo que se evalúa es **Haiku**, y tú eres otro
+modelo. **Escribe tú cada registro** después de leer la cita del caso, sin llamar a ninguna API y sin un guion que
+derive los registros de forma mecánica. Además:
+1. **Errores plausibles de un redactor**: frases fluidas, en el registro de la respuesta de oro, como el ejemplo de T16
+   («el arrendador puede negar la prórroga» con la cita «se prorrogará obligatoriamente»). Añadir o quitar un «no» no
+   puede ser la única técnica.
+2. Campo **`motivo`**: una línea, qué dice la cita frente a qué afirma la línea contradicha. Sirve para que el
+   coordinador revise; **nunca** se envía al modelo.
+3. Campo **`pregunta`**: en los casos de un turno, la pregunta del caso **literal** (el validador lo comprueba); en los
+   de VARIOS_TURNOS, una pregunta autónoma que escribes tú y que recoge el contexto de la conversación.
+4. **Una batería vacía falla** (`pnpm contradicciones:validar` sale con error si no hay registros válidos). No es un
+   mínimo, solo que no esté vacía.
+5. Ejecuta las órdenes **en el propio worktree**, no en una copia, y pega la salida.
+
+## Reapertura 2 (cobertura y mutaciones; la batería queda congelada)
+
+Tu entrega está comiteada en la rama (`d9f1b5b`). **La batería está congelada**: sha256 de
+`eval/cases/contradicciones-v1.jsonl` = `833f25f2ec650b5a72ee3dd8f3da4d5492ba97f14efbd81bc42c08d6af20ebe7`. El propietario
+aprobó sellarla así y el coordinador leyó las 68 de la mitad final: **no la modifiques**; `git diff HEAD -- eval/cases/`
+debe quedar vacío. Solo añades tests.
+
+`pnpm verificar` falla: `eval/contradicciones.ts` llega al 59,8 % de líneas y al 65 % de ramas (umbral, 90 % por archivo).
+- Localiza lo no cubierto con `pnpm test:cobertura` (con `DATABASE_URL` del Postgres local) y cúbrelo con tests que
+  ejecuten **la batería real con el validador real**: los ids válidos exactos por mitad (71 y 68) y los 25 descartes con
+  su motivo, más los casos de error (JSON inválido, mitades que comparten caso, cita alterada, batería vacía).
+- Prohibidos los comentarios de exclusión de cobertura y las exclusiones en la configuración.
+- **Mutaciones**: ejecuta Stryker solo sobre `eval/contradicciones.ts`
+  (`node herramientas/pesado.mjs ejecutar -- pnpm exec stryker run --mutate eval/contradicciones.ts`) y pega la
+  puntuación; debe superar el 85 %. Pega también la salida de `pnpm test:cobertura`.

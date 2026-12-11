@@ -1,66 +1,56 @@
-# T20-GASTO · Reapertura 3
+# T20-GASTO · Reapertura 4
+
+Base `9492097`, rama `codex/gasto`. El coste del informe de evaluación coincide con la diferencia en el registro de Postgres real, **0,000092 €** en la prueba de regresión.
 
 ## Skills usadas
 
-- `superpowers:using-superpowers` para seleccionar las skills del encargo.
-- `superpowers:systematic-debugging` para reproducir el 78,57 % y leer los contadores de V8 por rama.
-- `superpowers:test-driven-development` para registrar primero el fallo de cobertura y añadir las pruebas de comportamiento. El rojo de esta reapertura es la puerta de cobertura sobre la implementación entregada.
-- `superpowers:verification-before-completion` para repetir los tests, la cobertura por archivo y las comprobaciones del alcance.
-- `cierre-de-sesion` para documentar resultados y ejecutar el lint del conocimiento. El coordinador se encarga del historial Git y de los registros de projectmem.
+- `superpowers:using-superpowers` para seleccionar las guías aplicables al worktree.
+- `superpowers:brainstorming` para delimitar el cambio al contador de la evaluación y conservar la reserva atómica de D3.
+- `superpowers:systematic-debugging` para reproducir TS2741 y seguir la llamada desde `settle` hasta `costeEur`.
+- `superpowers:test-driven-development` para comprobar el informe a 0 € en rojo y repetir la prueba con el cargo liquidado.
+- `superpowers:verification-before-completion` para comprobar códigos, cobertura por archivo y alcance del diff.
+- `cierre-de-sesion` para validar la documentación y dejar este recibo al coordinador.
 
 ## Bloqueado
 
-- El sandbox devuelve `EPERM` al publicar el ticket en `~/.cache/n8njuridico/pesado`. La ejecución alternativa usa la misma herramienta de cola con `N8N_PESADO_DIR` dentro de `tmp_codex/salidas/`.
-- `pnpm verificar` en la cola alternativa completó Postgres, TypeScript, ESLint, cobertura y duplicados. Stryker agotó el plazo de cuatro minutos de la tanda con 786 de 2.993 mutantes procesados en la última muestra. La verificación global queda pendiente.
+- La verificación integral quedó incompleta en Stryker. Se interrumpió con código 130 después de comprobar que aún estimaba unos 24 minutos de trabajo, por encima del límite de cinco minutos por orden. Las tres comprobaciones pedidas en la reapertura terminaron con código 0.
+- `ctx_resume` no estaba disponible. Se recuperó el estado desde Git, el encargo y los recibos locales por CLI.
 
 ## Cambiado
 
-- `tests/llm/budget.test.ts` cubre la finalización repetida de una reserva en memoria y retira el doble de Postgres del gasto.
-- `tests/llm/reserva.test.ts` verifica persistencia, tope, redondeo, errores y concurrencia con Postgres 17, en un esquema distinto por prueba.
-- `tmp_codex/RESULTADO.md` registra los casos, el alcance y las comprobaciones.
+- `eval/cli.ts` — conecta el contador de la evaluación al almacén de Postgres y acumula microeuros liquidados.
+- `src/llm/budget.ts` — comunica los importes de las filas insertadas en `llm_spend` tras completar `add` o `settle`.
+- `tests/eval/run.test.ts` — compara `costeEur` de un informe con el incremento de `llm_spend` en un esquema de prueba de Postgres real.
+- `tmp_codex/RESULTADO.md` — recibo de la reapertura.
+- `tmp_codex/salidas/` — logs, cobertura y temporales de verificación.
 
 ## Encontrado
 
-**P1-8 de T16**. La implementación previa ya aplica la reserva de forma atómica y conserva el tope configurable. El informe de V8 reproducía 11 de 14 ramas cubiertas. Quedaban el rechazo de importes inválidos en `src/llm/budget.ts:23`, la conversión de importes grandes en `:25` y la finalización repetida en memoria en `:107`. Con las nuevas pruebas se cubren las 14 ramas y el archivo alcanza el 100 % también en líneas, sentencias y funciones.
-
-| Caso de P1-8 | Prueba | Código que verifica |
-|---|---|---|
-| `D3_CRUCE_5_EUROS` | `tests/llm/reserva.test.ts:167` importa 4,9989991 €, comprueba el cargo redondeado y verifica que con 4,999 € ya contabilizados el proveedor no se invoca. | `src/llm/budget.ts:40`, `:55–70` y `src/llm/anthropic.ts:116–121`. |
-| `D3_DOS_INSTANCIAS` | `tests/llm/reserva.test.ts:123` hace coincidir las dos transacciones mediante un disparador del esquema de prueba y un bloqueo consultivo de Postgres. Con 4,989 € iniciales solo se admite una llamada y el saldo queda en 4,999001 €. | `src/llm/budget.ts:51–70`. |
-| Liberación al fallar la llamada | `tests/llm/reserva.test.ts:163` conserva la prueba que deniega la segunda llamada mientras hay una reserva, liquida el coste real y después comprueba que un rechazo del proveedor permite una llamada posterior. | `src/llm/anthropic.ts:119–132` y `src/llm/budget.ts:72–85`. |
-| Conexión y consulta fallidas | `tests/llm/reserva.test.ts:182` y `:195` provocan `3D000` contra el servidor local y `42P01` al renombrar temporalmente la tabla de cargos dentro del esquema de prueba. Con un pool de una conexión, restaurar la tabla y reservar de nuevo comprueba que la conexión se devolvió y salió de la transacción fallida. | `src/llm/budget.ts:48–68`. |
-| Liquidación fallida | `tests/llm/reserva.test.ts:210` provoca `22003` con un contador de tokens fuera de `int4`. Ningún cargo se contabiliza, el segundo pool sigue viendo el saldo reservado y un nuevo intento válido liquida la reserva. | `src/llm/budget.ts:72–82`. |
-| Ramas aritméticas y de memoria | `tests/llm/reserva.test.ts:229`, `:240` y `:250` comprueban importes inválidos, cero, un tope de `1e21` € y el redondeo direccional. `tests/llm/budget.test.ts:22` comprueba que reintentar la liquidación o la liberación en memoria conserva el saldo. | `src/llm/budget.ts:23–29` y `:106–110`. |
-
-El rechazo por importe no finito ocurre antes de abrir la conexión. La liquidación fallida se provoca con el tipo real de la columna. El doble previo simulaba un `SUM` sin filas y esperaba `NaN`. Postgres devuelve una fila incluso con la tabla vacía y el `COALESCE` da cero, como ya comprueba la prueba de liquidación. El cliente de Anthropic es una función local de prueba y no genera peticiones. Se conserva la propiedad de fast-check del gasto concurrente en memoria. El código de producción y las migraciones siguen en el commit de partida `df276c1`.
-
-La primera mutación de `budget.ts` dejó sobrevivir la eliminación del bloqueo de Postgres. Tras forzar el solapamiento de transacciones y añadir los límites de redondeo, Stryker detectó ese cambio y llegó al 95,18 %. Sobrevivieron cuatro variantes de redondeo del adaptador en memoria.
+- **P1-8 de T16** → `D3_CRUCE_5_EUROS` y `D3_DOS_INSTANCIAS` en `tests/llm/reserva.test.ts:123` y `:167` → reserva atómica en `src/llm/budget.ts:51-74`. Las dos pruebas existentes se ejecutaron con el Postgres local.
+- **P1-8, choque T20/T24 en el informe** → `informa el coste liquidado de la evaluación según el registro de Postgres` en `tests/eval/run.test.ts:381` → `eval/cli.ts:36-37` y `:56`, `src/llm/budget.ts:77-88`. En rojo, Postgres había añadido 0,000092 € y el informe daba 0 €. La prueba arranca con 0,10 € históricos, liquida el consumo de un proveedor simulado y compara el coste con el saldo real antes y después.
+- El contador recibe los importes redondeados que devuelve `INSERT … RETURNING`. Las reservas, liberaciones y liquidaciones repetidas sin filas nuevas aportan cero al coste. Esto evita contar un cargo ajeno observado al consultar el saldo global y conserva el bloqueo de la reserva en Postgres.
+- Postgres 17 estaba disponible en `127.0.0.1:5433`. Se usó `DATABASE_URL` de `.env.example`, con un esquema aislado para la regresión. Las llamadas del proveedor y los datos del BOE fueron locales y sintéticos o extraídos de fixtures.
+- `pnpm typecheck` actualizó el `tsconfig.tsbuildinfo` ignorado que ya existía. La comprobación de producto dirige su caché incremental a `tmp_codex/salidas/`.
 
 ## Órdenes ejecutadas
 
-Los logs y los dos informes JSON de V8 están en `tmp_codex/salidas/`. Las pruebas con BD usaron el `DATABASE_URL` de `.env.example` y el Postgres local en `127.0.0.1:5433`.
+Las pruebas usaron `TMPDIR="$PWD/tmp_codex"` y `N8N_LIVE=0`. Las de Postgres usaron la URL de `.env.example`; la cobertura usó además `N8N_VERIFICAR=1`. Los scripts de pruebas y de producto usaron la cola común.
 
-| Orden | Código | Salida resumida |
-|---|---:|---|
-| `pjm brief`, `pjm search 'T20 GASTO reserva Postgres cobertura D27'` y `pjm precheck` sobre ambos tests, desde el repo principal | 0 cada una | Sin incidencias de los archivos. La búsqueda no devolvió coincidencias. |
-| `pnpm install --frozen-lockfile --store-dir .pnpm-store` | 0 | Lockfile al día. |
-| `docker compose ps db` | 1 | El binario `docker` de esta máquina carece del subcomando `compose`. |
-| `docker-compose -p n8njuridico --env-file .env.example -f docker-compose.yml ps db`, `pg_isready -h 127.0.0.1 -p 5433`, `psql … -XAtc 'SELECT version()'` | 0 cada una | Servicio sano, Postgres 17.12. |
-| `pnpm test:cobertura` por la cola común antes de editar | 1 | `EPERM` al publicar el ticket. |
-| `pnpm test:cobertura` por la cola local antes de editar, con informe `text` y `json` | 1 | 602 pruebas pasan. `budget.ts` queda en 78,57 % de ramas, por debajo del 90 %. |
-| `pnpm test tests/llm` por la cola local | 0 | 72 pruebas en 3 archivos. |
-| `pnpm test:cobertura` por la cola local después de la primera edición | 0 | 608 pruebas en 37 archivos. `budget.ts` cubre las 14 ramas. |
-| `pnpm test` por la cola local tras el refuerzo de las pruebas | 0 | 609 pruebas en 37 archivos. |
-| `pnpm test:cobertura` por la cola local tras el refuerzo de las pruebas | 1 | 608 pruebas pasan y el caso de canarios de `tests/eval/run.test.ts:229` agota 5 s. |
-| `pnpm test:cobertura --maxWorkers=2` por la cola local | 1 | El script ya pasa `maxWorkers` y Vitest rechaza el argumento duplicado. |
-| `pnpm test:cobertura --no-file-parallelism` por la cola local, con informe `text` y `json` | 0 | 609 pruebas en 37 archivos. `budget.ts` alcanza 51/51 sentencias, 14/14 ramas, 17/17 funciones y 44/44 líneas. |
-| `pnpm verificar` por la cola común | 1 | `EPERM` al publicar el ticket. |
-| `node herramientas/pesado.mjs ejecutar --max-min 4 -- pnpm verificar --tempDirName tmp_codex/salidas/t20-r3-stryker --cleanTempDir always` por la cola local | 124 | 608 pruebas, umbrales de cobertura superados y 0 duplicados. El límite de tiempo terminó Stryker. |
-| `pnpm mutar --mutate src/llm/budget.ts` por la cola local, antes del refuerzo | 1 | 81,93 %. Entre los supervivientes estaba el mutante que elimina el bloqueo. |
-| `pnpm mutar --mutate src/llm/budget.ts` por la cola local, primer intento tras el refuerzo | 1 | El escaneo inicial coincidió con la limpieza de un temporal de Vitest y recibió `ENOENT`. |
-| `pnpm mutar --mutate src/llm/budget.ts` por la cola local, reintento final | 0 | 95,18 %, por encima del corte de 85 %. Stryker informa de 79 mutantes detectados, 4 supervivientes y 15 con error. |
-| `pnpm typecheck` y `pnpm lint` tras el refuerzo de las pruebas | 0 cada una | Sin errores ni avisos. |
-| `node herramientas/saber.mjs lint` | 0 | 12 páginas válidas. Avisa de los topes de CLAUDE.md y DECISIONES.md. |
-| `git diff --check` | 0 | Sin errores de espacios. |
+| Orden | Código y salida resumida |
+|---|---|
+| `pjm brief`, `pjm search 'reserva de gasto'`, `pjm precheck` de los tres archivos versionados | 0. Consultas de solo lectura desde el repo principal. Aviso de frecuencia de cambios en `eval/cli.ts` y `tests/eval/run.test.ts`. |
+| `docker-compose … ps db` y `pg_isready -h 127.0.0.1 -p 5433` | 0. Contenedor sano y puerto disponible. |
+| `pnpm install --frozen-lockfile --store-dir .pnpm-store` | 0. Lockfile al día, pnpm 12.8.1. `salidas/t20-r4-install.txt`. |
+| `pnpm typecheck` al inicio | 2. TS2741: falta `reserve` en el envoltorio del CLI. `salidas/t20-r4-typecheck-base.txt`. |
+| `pnpm test tests/eval/run.test.ts -t 'informa el coste liquidado'` antes del arreglo | 1 esperado. `expected +0 to be 0.000092`. `salidas/t20-r4-rojo.txt`. |
+| `pnpm test tests/eval tests/llm tests/cache/migrate.test.ts tests/server/deps.test.ts` | 0. 271 pruebas aprobadas en 13 archivos. `salidas/t20-r4-area.txt`. |
+| `pnpm typecheck` | 0. `$ tsc --noEmit`. `salidas/t20-r4-typecheck.txt`. |
+| `pnpm lint` | 0. `$ eslint --max-warnings 0`. `salidas/t20-r4-lint.txt`. |
+| `N8N_VERIFICAR=1 DATABASE_URL=… pnpm test:cobertura --coverage.reportsDirectory=tmp_codex/salidas/t20-r4-coverage` | 0. 658 pruebas aprobadas en 37 archivos. `budget.ts` al 100 % en líneas (47/47), ramas (14/14), funciones (19/19) y sentencias (55/55). `salidas/t20-r4-cobertura.txt`. |
+| `pnpm test` | 0. 658 pruebas aprobadas en 37 archivos. `salidas/t20-r4-suite.txt`. |
+| `node herramientas/saber.mjs lint` | 0. 13 páginas válidas, avisos de topes 40/40 y 30/30. `salidas/t20-r4-saber.txt`. |
+| `node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c '…'` | 130. Se ejecutó la cadena de `pnpm verificar` con los temporales acotados. Typecheck, lint y cobertura completados, y `jscpd` informó `No duplicates found`. Stryker completó la prueba inicial y se interrumpió tras procesar 622 de 3489 mutantes. Avisó de una opción desconocida para la ruta del JSON y la interrupción precedió a la escritura de ese informe. `salidas/t20-r4-verificar-producto.txt`. |
+| `node herramientas/pesado.mjs estado` | 0. Cola vacía tras la interrupción. `salidas/t20-r4-estado-cola-final.txt`. |
+| `git diff --check`, `git diff --cached --exit-code`, `git status --short --branch` | 0. Tres archivos versionados modificados dentro de la lista permitida e índice intacto. |
 
-Siguiente paso: completar la mutación global en la cola común durante la auditoría del coordinador.
+Siguiente paso: auditar e integrar el diff de la reapertura junto con este recibo.
