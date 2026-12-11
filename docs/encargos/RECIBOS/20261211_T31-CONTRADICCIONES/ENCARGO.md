@@ -84,3 +84,15 @@ debe quedar vacío. Solo añades tests.
 - **Mutaciones**: ejecuta Stryker solo sobre `eval/contradicciones.ts`
   (`node herramientas/pesado.mjs ejecutar -- pnpm exec stryker run --mutate eval/contradicciones.ts`) y pega la
   puntuación; debe superar el 85 %. Pega también la salida de `pnpm test:cobertura`.
+
+## Reapertura 3 (tras T33: ids nuevos y mutaciones)
+
+El coordinador rebasó tu rama sobre `main` con T33 (el auditor coteja las cifras completas con la cita de su marcador).
+Con ese auditor, `pnpm contradicciones:validar` da **69 válidas en ajuste y 66 en la final, con 29 descartes**: las dos
+contradicciones con dígitos de la mitad final dejaron de ser válidas, como se esperaba. La batería sigue congelada
+(sha256 `833f25f2…20ebe7`; `git diff HEAD -- eval/cases/` vacío).
+1. Actualiza solo las expectativas de `tests/eval/contradicciones.test.ts` (ids válidos por mitad y descartes con su
+   motivo) a lo que da el validador real con este auditor.
+2. Stryker de `eval/contradicciones.ts` por encima del 85 % (iba al 78 %), con tests de comportamiento, sin fijar
+   textos de mensajes; pega la puntuación.
+3. `pnpm verificar` en el propio worktree, con la salida pegada.

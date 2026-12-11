@@ -56,3 +56,16 @@ Decidido por el propietario antes de que exista la batería o cualquier resultad
   umbral.
 - Antes de medir, la comprobación debe recibir también la **pregunta** (hoy solo recibe la línea y sus citas: una línea
   de PREMISA_FALSA como «La premisa es incorrecta» no se deduce de la cita sin ella).
+
+## Regla de adopción de T37 (cita con todas las cifras), fijada el 2026-12-11 antes de medir
+
+Decidida por Claude con el advisor (el propietario delegó esta noche). Ambos brazos son commits de `main` medidos con la
+evaluación en vivo de T36 (BOE en vivo y Haiku real), con la v1.1 (conjunto de desarrollo) y 3 réplicas cada uno; solo
+difieren en T37: **línea base** = `main` con T38 y T36, antes de T37; **T37** = el commit siguiente que lo integra.
+
+- **Medida, por réplica**: casos con abstención `auditoria` más casos respondidos con al menos una línea quitada por el
+  auditor. Se informan aparte las líneas quitadas por `cifra_sin_respaldo` y por `cita_no_literal` (citas más largas
+  pueden cambiar un motivo por el otro).
+- **T37 se queda** si la media de esa medida en sus 3 réplicas es **menor que la réplica más baja de la línea base**, y
+  además: la media de P0 no sube, y la media de aprobados no baja más que el rango (máximo − mínimo) de la línea base.
+- Si no se cumple, se revierte con un commit y se informa con las cifras.

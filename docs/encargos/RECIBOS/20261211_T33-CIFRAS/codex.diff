@@ -1,0 +1,1517 @@
+diff --git a/.github/workflows/mutaciones.yml b/.github/workflows/mutaciones.yml
+new file mode 100644
+index 0000000..4adde9c
+--- /dev/null
++++ b/.github/workflows/mutaciones.yml
+@@ -0,0 +1,42 @@
++# NUEVO-PORQUE: T30. Ejecuta Stryker semanalmente y de forma manual.
++name: mutaciones
++on:
++  schedule:
++    - cron: '23 3 * * 1'
++  workflow_dispatch:
++permissions:
++  contents: read
++concurrency:
++  group: mutaciones-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
++  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
++jobs:
++  mutaciones:
++    runs-on: ubuntu-latest
++    timeout-minutes: 90
++    env:
++      DATABASE_URL: postgres://chat:chat@127.0.0.1:5433/chat
++      N8N_VERIFICAR: '1'
++    services:
++      postgres:
++        image: postgres:17
++        env:
++          POSTGRES_USER: chat
++          POSTGRES_PASSWORD: chat
++          POSTGRES_DB: chat
++        ports:
++          - 5433:5432
++        options: >-
++          --health-cmd "pg_isready -U chat -d chat"
++          --health-interval 5s
++          --health-timeout 3s
++          --health-retries 10
++    steps:
++      - uses: actions/checkout@v7
++      - uses: pnpm/action-setup@v6
++      - uses: actions/setup-node@v7
++        with:
++          node-version: 24
++          cache: 'pnpm'
++      - name: dependencias
++        run: pnpm install --frozen-lockfile
++      - run: node herramientas/verificar.mjs mutaciones
+diff --git a/.github/workflows/verificar.yml b/.github/workflows/verificar.yml
+index cea6905..5e71d86 100644
+--- a/.github/workflows/verificar.yml
++++ b/.github/workflows/verificar.yml
+@@ -1,4 +1,4 @@
+-# NUEVO-PORQUE: D16. La CI ejecuta la misma verificación que el pre-push: herramientas/verificar.mjs.
++# NUEVO-PORQUE: D16. Verificación del checkout limpio para push a main y pull requests.
+ name: verificar
+ on:
+   push:
+@@ -6,9 +6,14 @@ on:
+   pull_request:
+ permissions:
+   contents: read
++concurrency:
++  # Cada push a main tiene un grupo propio para que tampoco se cancelen los pendientes.
++  group: verificar-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.head.label || github.ref }}
++  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+ jobs:
+   verificar:
+     runs-on: ubuntu-latest
++    timeout-minutes: 20
+     env:
+       DATABASE_URL: postgres://chat:chat@127.0.0.1:5433/chat
+       N8N_VERIFICAR: '1'
+@@ -30,9 +35,11 @@ jobs:
+       - uses: actions/checkout@v7
+         with:
+           fetch-depth: 0   # gitleaks revisa toda la historia
++      - uses: pnpm/action-setup@v6
+       - uses: actions/setup-node@v7
+         with:
+           node-version: 24
++          cache: 'pnpm'
+       - name: gitleaks 8.30.1 (binario oficial, con su checksum)
+         run: |
+           cd "$RUNNER_TEMP"
+@@ -61,10 +68,6 @@ jobs:
+           grep " $f\$" osv-scanner_SHA256SUMS | sha256sum -c -
+           chmod +x "$f" && sudo mv "$f" /usr/local/bin/osv-scanner
+           rm -f ./*.tar.gz ./*.sha256 ./*_checksums.txt ./*SHA256SUMS
+-      - name: pnpm (cuando exista package.json, con packageManager)
+-        if: hashFiles('package.json') != ''
+-        uses: pnpm/action-setup@v6
+       - name: dependencias
+-        if: hashFiles('package.json') != ''
+         run: pnpm install --frozen-lockfile
+-      - run: node herramientas/verificar.mjs todo
++      - run: node herramientas/verificar.mjs ci
+diff --git a/docs/README.md b/docs/README.md
+index 81491e9..25fe010 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -69,7 +69,7 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
+ | `herramientas/` | CLIs de desarrollo en Node sin dependencias (D13); la lógica pura y sus tests, en `herramientas/lib/`. |
+ | `lefthook.yml` | Ganchos de git con lefthook (`pnpm exec lefthook install` en cada clon). |
+ | `commitlint.config.mjs` | Formato del asunto de los commits. |
+-| `.github/` | CI (`workflows/verificar.yml`). |
++| `.github/` | CI de push y PR (`workflows/verificar.yml`) y mutaciones semanales (`workflows/mutaciones.yml`). |
+ | `.claude/` | Configuración de Claude Code del proyecto; `skills` es un enlace a `.agents/skills`. |
+ | `.codex/` | Configuración de Codex del proyecto (modelo, sin MCP). |
+ | `.agents/` | Skills del proyecto (`.agents/skills/`). |
+diff --git a/docs/conocimiento/indice.md b/docs/conocimiento/indice.md
+index 8b0b226..9c4a3d1 100644
+--- a/docs/conocimiento/indice.md
++++ b/docs/conocimiento/indice.md
+@@ -5,6 +5,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
+ - [[auditoria-cruzada]] — Auditoría cruzada, Codex audita a Claude (D33)
+ - [[boe-api]] — API de legislación consolidada del BOE
+ - [[calidad]] — Calidad del código con herramientas probadas (D27)
++- [[ci]] — Integración continua en GitHub Actions (T30)
+ - [[cola-pesados]] — Cola FIFO de trabajos pesados con margen del 15 %
+ - [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
+ - [[encargos-codex]] — Encargos a Codex (ciclo completo)
+diff --git a/docs/conocimiento/paginas/calidad.md b/docs/conocimiento/paginas/calidad.md
+index 5918c2c..9b4da5b 100644
+--- a/docs/conocimiento/paginas/calidad.md
++++ b/docs/conocimiento/paginas/calidad.md
+@@ -1,10 +1,17 @@
+ ---
+ titulo: Calidad del código con herramientas probadas (D27)
+-fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.config.ts, eslint.config.mjs, https://stryker-mutator.io/docs/stryker-js/vitest-runner/]
++fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.config.ts, eslint.config.mjs, .github/workflows/verificar.yml, .github/workflows/mutaciones.yml, https://stryker-mutator.io/docs/stryker-js/vitest-runner/]
+ actualizado: 2026-12-11
+ ---
+ 
+-`pnpm verificar` (pre-push y CI) = Postgres sano + typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
++- **Pre-push** ejecuta `pnpm verificar` sobre el árbol enviado con Postgres sano, typecheck, lint,
++  `test:cobertura`, `duplicados` y `mutar` (Stryker), además de las comprobaciones del repositorio (ver [[ganchos]]).
++- **CI de push a `main` y de PR** ejecuta `verificar.mjs ci` con tests de herramientas, `saber lint`, tope de tamaño,
++  gitleaks, actionlint, lychee, osv-scanner, typecheck, lint, cobertura y duplicados. Límite de 20 min.
++- **CI semanal** ejecuta solo Stryker con `verificar.mjs mutaciones`, los lunes a las 03:23 UTC desde `main`.
++  Admite también ejecución manual. Límite de 90 min.
++- `verificar.mjs todo` reúne ambos grupos. La CLI registra el inicio, el resultado y la duración de cada etapa.
++  Ambos workflows restauran la caché del almacén de pnpm con la clave derivada de `pnpm-lock.yaml`.
+ 
+ Arranca Docker (`colima start`) antes de verificar en local o hacer push. La verificación usa `docker-compose` para
+ levantar `db`, espera hasta 60 s al healthcheck y usa la `DATABASE_URL` de `.env.example`. GitHub Actions suministra
+@@ -27,7 +34,7 @@ pueden saltarse si no se ha configurado la URL.
+ - **Stryker copia el proyecto a un sandbox** y falla con el enlace simbólico `.claude/skills` (ENOTSUP), así que
+   `ignorePatterns` excluye lo que no es código.
+ - **La caché incremental de Stryker engaña**: dio por superviviente un mutante que un test nuevo ya mataba.
+-  Está desactivada (`incremental: false`); con este tamaño, la ejecución completa tarda unos 16 s.
++  Está desactivada (`incremental: false`). En T01 y T02 la ejecución completa tardaba unos 16 s.
+ - **Primera medición**: 75,7 % en el código de T01 y T02. Los tests añadidos (versión retroactiva,
+   texto antes o después del marcador, mensajes de error) la subieron a 94,3 %. Los 4 supervivientes que quedan son
+   equivalentes: `>=` dentro de un `if` que ya excluye la igualdad, `\S*$` tras un `trim` y `\s` en lugar de `\s+`,
+diff --git a/docs/conocimiento/paginas/ci.md b/docs/conocimiento/paginas/ci.md
+new file mode 100644
+index 0000000..f4ae9f6
+--- /dev/null
++++ b/docs/conocimiento/paginas/ci.md
+@@ -0,0 +1,14 @@
++---
++titulo: Integración continua en GitHub Actions (T30)
++fuentes: [.github/workflows/verificar.yml, .github/workflows/mutaciones.yml, herramientas/verificar.mjs, herramientas/lib/verificar.mjs]
++actualizado: 2026-12-11
++---
++
++- **En cada push a `main` y en cada PR** → `verificar.mjs ci`: todo menos Stryker (seguridad, typecheck, lint,
++  cobertura con Postgres 17 y duplicados), con caché del almacén de pnpm (`pnpm/action-setup` antes de
++  `actions/setup-node`). Cada push a `main` conserva su ejecución; los PR cancelan las anteriores de su rama.
++- **Semanal y a mano** (`mutaciones.yml`) → `verificar.mjs mutaciones`: Stryker con Postgres 17 (ver [[calidad]]).
++- Stryker también corre en cada pre-push, en el Mac (ver [[ganchos]]).
++- Los binarios que descarga la CI van en `$RUNNER_TEMP` (D26). Cada trabajo tiene `timeout-minutes`.
++- Medido en el PR #1 (2026-12-11): 1 min 40 s sin caché y 1 min 22 s con caché, frente a más de 39 min de la CI anterior
++  (cancelada sin terminar). Cada etapa imprime su inicio, su fin y su duración.
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 4a9d856..497bfe5 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -1,6 +1,6 @@
+ ---
+ titulo: Ganchos de git y de Claude Code
+-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs]
++fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+ actualizado: 2026-12-11
+ ---
+ 
+@@ -16,8 +16,8 @@ actualizado: 2026-12-11
+     osv-scanner (si cambia `pnpm-lock.yaml`).
+ - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
+ - **pre-push** → `verificar.mjs push`: admite cambios locales. Para cada OID de commit enviado, materializa y comprueba su árbol con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
+-  Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
+-- **CI** → `verificar.mjs todo`: comprueba el checkout, su historia y `pnpm verificar` con Postgres 17 (ver [[calidad]]).
++  `pnpm verificar` incluye cobertura y Stryker. Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
++- **CI** (en cada push y PR, sin Stryker; Stryker semanal) → [[ci]].
+ - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
+ - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
+   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
+@@ -56,4 +56,4 @@ actualizado: 2026-12-11
+   Con encargos activos solo informa de ambas cuentas para D33. Cuenta los worktrees `codex/*`, incluida una
+   auditoría `A<nn>-AUDITORIA`, y excluye las ramas cuyo último recibo tiene `REVISION.md`, como T16.
+   Bloquea una sola vez (`stop_hook_active`). Ver [[encargos-codex]].
+-La CI descarga sus binarios en `$RUNNER_TEMP` (D26). Prueba local: `echo '<json>' | node herramientas/gancho.mjs <evento>`.
++Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.
+diff --git a/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/META.json b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/META.json
+new file mode 100644
+index 0000000..1a783f2
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/META.json
+@@ -0,0 +1,16 @@
++{
++  "tarjeta": "A01-AUDITORIA",
++  "rama": "codex/auditoria-a01",
++  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a01",
++  "base_oid": "d00416949bc170e661df0f4ddc4e0b3922da707b",
++  "modelo": "gpt-6.2-sol",
++  "esfuerzo": "high",
++  "exit": 0,
++  "vencido": false,
++  "segundos": 617,
++  "lineas_diff": 0,
++  "resultado_md": true,
++  "broker_cerrado": false,
++  "encargo_sha256": "ef80cf49240fb842f5da344d1810c1558ca08d8211ffb771b6e77d1a2d545818",
++  "fin_utc": "2026-12-11T18:21:01.136Z"
++}
+diff --git a/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/PROMPT.md b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/PROMPT.md
+new file mode 100644
+index 0000000..64e1635
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/PROMPT.md
+@@ -0,0 +1,217 @@
++# Reglas del coordinador (valen para todo encargo)
++
++1. Lee AGENTS.md, docs/README.md y las páginas de docs/conocimiento/ que cite el encargo antes de empezar.
++2. No hagas commit, push, merge, rebase ni cambios de rama: lo hace el coordinador tras auditar.
++3. TDD: primero el test en rojo por el motivo esperado, luego el código mínimo, luego verde.
++4. Toca solo los archivos de «## Archivos que puedes tocar». Si necesitas otro, no lo toques: anótalo.
++5. Ningún comando de más de 5 minutos. Trabaja por tandas y anota el avance.
++6. Temporales en tmp_codex/ (TMPDIR="$PWD/tmp_codex"). Nada fuera de este worktree.
++7. Fuentes web: respeta robots.txt y los límites de uso; nunca saltes un 403 ni un CAPTCHA. No llames a APIs de pago.
++8. Secretos: nunca en el repositorio; solo en .env.local, que no se versiona.
++8b. Sin MCP (D22): todo por CLI. Memoria del proyecto, solo lectura y desde el repo principal (el worktree no
++    tiene los eventos): `cd /Users/fonsi/Documents/n8nJuridico && pjm brief`, `... && pjm search "<tema>"`,
++    `... && pjm precheck <archivo>`. Decisiones y fallos van a RESULTADO.md; el coordinador los registra.
++8c. Salidas de más de ~20 líneas (tests, logs, JSON): redirígelas a tmp_codex/salidas/<nombre>.txt y lee solo
++    lo necesario con grep, head o tail. No vuelques salidas enteras.
++9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
++10. No pares a preguntar: decide de forma conservadora y explica la decisión.
++10b. Usa siempre las skills aplicables (D23): las que cite el encargo, las del repo (.agents/skills) y las
++     globales (superpowers, etc.). Carga cada una solo cuando la necesites.
++11. No envíes mensajes de avance. Al terminar escribe tmp_codex/RESULTADO.md con estos apartados:
++    ## Skills usadas (cuáles y en qué paso; las del encargo como mínimo)
++    ## Bloqueado (lo que no pudiste hacer y por qué)
++    ## Cambiado (archivo por archivo, una línea cada uno)
++    ## Encontrado (bugs, dudas y decisiones conservadoras que tomaste)
++    ## Órdenes ejecutadas (cada orden con su código de salida)
++    Siguiente paso: <una línea>
++
++---
++
++# A01-AUDITORIA · Auditoría cruzada de las decisiones y cambios de Claude (D33)
++
++Complejidad: alta (auditoría independiente del alcance indicado)
++Skills: superpowers:requesting-code-review, superpowers:verification-before-completion
++
++## Antecedentes
++
++Lee D33 en `docs/DECISIONES.md` y la página `docs/conocimiento/paginas/encargos-codex.md`.
++Rango: `cb034e5727a43e1a00bb53c079d1dc72e4861ec7..d00416949bc170e661df0f4ddc4e0b3922da707b`
++
++Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
++
++- `a59d33346f671cb280870887585b3c97f1f8bd00` docs: plan 1 (núcleo verificable con BOE)
++- `85cb7a6ecbc7a5a2dc08aa2e46db60d9d8820a8e` docs: plan 1 ajustado al comportamiento real de la API del BOE
++- `0d6431cbe1c9efec8fa1cbe898575420ac726628` docs: segundo cerebro y ciclo de encargos a Codex
++- `de0427c7b5873efe93b94ed95684384a7d552805` fix(codex): lanzar recoge el diff aunque tmp_codex esté ignorado; plan con D7/D9
++- `9fd7af60eba517746f8cd46a45c1677702ee84f8` chore: graphify y context-mode configurados; ganchos de git
++- `6b760a0d4fe62ce350904098c661198800069dcb` docs: D6 y D10 confirmadas; D16-D18 (GitHub privado, perfil Codex, bloqueos git)
++- `03d59e015ab109579bec85d34d4a40fe62d4a291` chore(herramientas): topes de CLAUDE.md y DECISIONES, y reglas de los recibos en el lint
++- `f084fcce3e0dec8cf955dbfae1d92e4dbf9c3076` chore(ganchos): gitleaks, tope de 1 MiB, formato del asunto y pre-push
++- `013e505684ae57300f5c3924479e7a847bd3f490` chore(claude): bloquear reset --hard, push forzado y saltarse los ganchos
++- `d5274cc9051a4e69db69e37fbb88fdfd6f4a55b9` chore(codex): los encargos solo cargan los MCP context-mode y projectmem
++- `b55a6e06e10d1ac3d65c6ed9e2c95018a9515c32` docs(plan): criterios de aprobado prerregistrados y cambios en las Tareas 1, 7 y 12
++- `f8bf3b0aff2c010f99c182d3804369289093c1a9` ci: workflow que ejecuta herramientas/verificar.mjs en GitHub
++- `2dbcf1a97249270e00acfe874306b894a4bad910` fix(saber): las rutas absolutas de otros proyectos no se exigen en el lint
++- `170b0d56a53b44bb9e7ba537c63a5a6d17f11c69` T01-ESQUELETO: encargo a Codex con versiones comprobadas
++- `60e96e6bf18eb8ad505fa3772494c29c8c24466f` docs: D21-D23 (ganchos y documentación, CLI antes que MCP, carga progresiva y skills)
++- `79979c00a2ab68a06a8d20eb0e02e0aeec08bece` chore(codex): modelo gpt-6.2-sol fijo y esfuerzo según la complejidad del encargo
++- `cce19aad4bd049de87c1941643c26147239800a0` T01-ESQUELETO: esqueleto Next.js 16, pnpm verificar y tipos del dominio
++- `16264d0d4f49c5a0f0ff00a287242324d399ad4b` docs: revisión de T01 y lo aprendido sobre las dependencias JS
++- `462fdd0b347fbd65147b95b63ff8b5399ab7a8be` docs(plan): Tarea 1 integrada (cce19aa)
++- `abc20c39ff95b00ad6fd7abb1f4481ec742988cd` docs(saber): los documentos dicen solo lo vigente (D25)
++- `e1ae8bf5c574a52c6daacc3496697f67d9056df2` chore(ganchos): salud de context-mode, puerta de documentación e índice automático (D21)
++- `43f49037487b4be0f21fefc48cbddc6d9b558aed` chore(codex): encargos sin MCP y projectmem por pjm (D22)
++- `ed13719ef8913c7536018929eade265ecf5a3da8` chore(skills): --help en las herramientas, skills del proyecto y regla de usarlas (D23)
++- `a50b35c229c7a9c7fdfe74e1b3499fe6661bb1d4` docs(estructura): lista cerrada del primer nivel del repo, comprobada por el lint (D26)
++- `8ba8ae671f8dd8eef4c430f8d1505be2e9369ee8` chore(claude): línea de estado con contexto, caché de prompt y coste
++- `8af15d0c8dc081568b7168ff0c86ba6614df074d` docs: respaldo de pjm brief, plan al día con D22 y comprobaciones para T02
++- `6672d4b6a0664fb26e6cc98620a7aad18543b62e` T02-VIGENCIA: encargo de la Tarea 2 (resolveVigencia)
++- `95ff1c11d114dfb0de518ab4758123e9998c9480` docs(decisiones): fusionar D13 y D14 en D13
++- `a4f2a32d6dde45a92d1c057393edb92d37071dbd` T02-VIGENCIA: resolveVigencia, la versión de un bloque que aplica en una fecha
++- `0493583af3792ec92c046457ec2b3de613d708c3` docs: revisión de T02 y lo comprobado del ciclo sin MCP
++- `7d944c9d1e6b2cc8e95307e124726be4bf27e71a` T03-CITAS: encargo de la Tarea 3 (normalización y cita literal)
++- `05ee03b05ed9c1ba4c2bf7810265757772e9264a` chore(calidad): Stryker, cobertura, complejidad, jscpd y knip (D27)
++- `32efd8faca26159b8b6ac9501b57d18c1514f17f` T03-CITAS: normalizeText, normalizeArticleNumber y verifyQuote
++- `440ec1a6a295377620119b87bf30b6e01ed04368` docs: revisión de T03 (Stryker 97,1 %) y Tarea 3 marcada
++- `bb87033c72ac77a905cc7f61eed340143477bca3` chore(ganchos): lefthook y commitlint en vez de .githooks; actionlint, lychee y osv-scanner (D27)
++- `fb175dc56f36bc6e3ef45736a2eb308b94ad4999` ci: descargar los binarios fuera del repo
++- `794185455749b4abcb389f298645887d8cbd84ed` docs: modo orquestador (D29) y pendientes nuevos
++- `cd2a2aafc0df8675c8275affec6124d0db6ce81c` docs: estudio de la cola de trabajos pesados de corpushonduras
++- `925a6554e06ca8aac05e57f495aa1e691c4307d3` T04-AUDITORIA: encargo de la Tarea 4 (auditoría línea a línea)
++- `4802dd43db73608372ebebf46b74c37eb641dfaf` docs(plan): ejemplo del Review Focus 7 con el texto real del BOE
++- `c394839bd0993b50b926f0f586d88548cb668c3b` T04-AUDITORIA: auditDraft, auditoría del borrador línea a línea con abstención
++- `eadb771f84fa63d06ed66fd28f4922b588a5711a` docs: revisión de T04 (P1 de cifras corregido) y Tarea 4 marcada
++- `9b5a91d437eba79848fa51ccd8720ecfa3ef4b1a` chore(pesado): encargo H01-PESADO (cola con el máximo de potencia y un 15 % libre)
++- `9ec3820fbe97b6e01c3ddbae3178a2b04456183b` chore(ganchos): toda norma con su hook, con context-mode obligatorio (D28)
++- `8bbd44c8532a1fb78c7fb7a5c705567a508e4e68` docs: solo Haiku por la API; Sonnet apagado por defecto (D9, D12)
++- `38d672be15f48672a76c37117119666c5659264a` test(boe): fixtures reales del BOE; spec y plan a solo Haiku (D9, D12)
++- `086240a4f06ec0f9089651d5f0fb087270122b62` T05-BOE: encargo de la Tarea 5 (conector del BOE)
++- `04a2526a8fc58460ac5f7cbf6a1b8979b8bec270` feat(pesado): cola de trabajos pesados con el máximo de potencia y un 15 % libre (H01-PESADO)
++- `ab0847fecd2996a1fdd1ce29cf917ad1ad12884b` chore(ganchos): lo pesado solo por la cola; tarjetas H01 en commitlint
++- `1c22fbd9560c815387976d886506282c2efd8e1a` fix(codex): cerrar descarta el summary.md regenerado del worktree
++- `09264a26361e8ba797d044a3f8f12163b677027b` T05-BOE: conector de legislación consolidada del BOE con fixtures reales
++- `f21fdbdb85b96a0d5ffd80a40f697faaa0be09c7` test(boe): casos que señaló Stryker en el conector
++- `1e35c90b3650097ddf12c8791a16531d2fccf3a2` docs: revisión de T05 (BOE) y Tarea 5 marcada
++- `9c2287bc2a27e7ee67959a5dfc9031af06839b9d` chore(calidad): fast-check para tests de propiedades (D27)
++- `969559d0945c2edb2a19332bd9371650ac9ee3ca` H02-PROPIEDADES: encargo de tests de propiedades con fast-check
++- `79a0928a0dd9fe511ae64b63b1e2e0713fdf7853` T06-CACHE: encargo de la Tarea 6 (caché en Postgres)
++- `998c2bdc546dd5e09887c898c21a481ab1467549` test(core): propiedades con fast-check y los dos fallos que encontraron (H02-PROPIEDADES)
++- `7eb4f29fad1baae3bcc26142f4c1d8238c3a1320` docs: revisión de H02 (fast-check) y la lección en calidad.md
++- `cda3e47c249b0b9de3f643f564bbe52c3caca0b5` T06-CACHE: caché en Postgres para las fuentes, con migraciones idempotentes
++- `622e6afa7427ec0f5a7134e95bec027b168b896d` docs: revisión de T06 (Postgres real) y Tarea 6 marcada
++- `e770407f387b505a1518e7cb34273ae0ced0ea13` fix(ganchos): una asignación de entorno delante ya no salta las normas
++- `055ec90968eb52ddcdfff41c939992662f3db077` docs(plan): T7 y T8 ajustadas a la API real de Anthropic
++- `5ec3991e4693d45ca8554ff5cb97d04c46f0efd4` T07-LLM: encargos de las Tareas 7 (proveedor Anthropic) y 8 (plan y prompts)
++- `81c753087cd0553c8e1d805dc105c27ec213e538` feat(pipeline): contrato de tipos para paralelizar las Tareas 9 a 12
++- `0f2b74a406e9e74a532763c63d307066a933c773` T10-API: encargos de T10 (API), T11 (interfaz) y T12 (juez) en paralelo
++- `100e64714d24c6e1aa11371a7687f94868e1a011` fix(codex): lanzar no ocupa la cola de trabajos pesados
++- `f34090b56806600e5536cf54cee75fb49786a13b` T08-PLAN: plan de búsqueda validado y prompts del pipeline
++- `a8cff111db0e9774088a3e1ed9fba4f3d89d0441` docs: revisión de T08 (plan y prompts) y Tarea 8 marcada
++- `2bbf564d8c6787e1349d4603a19c344f3c1de547` T07-LLM: proveedor Anthropic (Haiku 5.5) con tope de gasto
++- `de021cd2b686d262270e94a055f96990815abbe9` docs: revisión de T07 (proveedor Anthropic) y Tarea 7 marcada
++- `51e8625675abe1b120130a2ad765cef0efe838fc` T09-ORQUESTADOR: encargo de la Tarea 9 (runQuestion)
++- `1fb955caf2b8520a09d2a6f67b969dfabf22c1a6` T10-API: endpoint SSE de chat y conversaciones persistidas
++- `1480a40167233a2a14ec84d6ba9847c407b41d88` docs: revisión de T10 (API SSE); falta el cableado de deps.ts
++- `7e1368eca0aa7e1586a7a8c74e414bec37d60f5d` T11-UI: interfaz de chat con progreso, fuentes y abstención
++- `818ea1e095f16b5effc9d9fd7121703262efa5e8` docs: revisión de T11 (interfaz); la prueba manual queda para después del cableado
++- `e00043153883a3caa801414abaee46a36e23946d` T12-JUEZB: encargo de los tests que faltan en eval/
++- `04d9a0613e2d9f3c73cb34eef85a8c55817950e7` H03-JSX: encargo para pasar la interfaz a JSX
++- `34fbafc287859ea0b87325b8c9c169d3b9c89ceb` refactor(ui): componentes y tests de interfaz en JSX (H03-JSX)
++- `19d4d47ba3b68beb052d3122a136681699098eea` T09-ORQUESTADOR: runQuestion, el pipeline de 2 llamadas con abstención
++- `7766f0e84c6f11213f8f4badff13ad7547be047e` docs: revisión de T09 (orquestador), Tarea 9 marcada y dónde vive la clave
++- `38982510687dc16d272f61cb22214952d67d9272` T12-JUEZ: abogado determinista: esquema, juez, validación de casos y resumen
++- `9499cab3707294e7bdafc064ad7180da90e54294` test(eval): Stryker y la cobertura también miden eval/
++- `ed63ea74a35bff2b015e3f6c751bf16fcd65a843` test(eval): ramas y mutantes del juez que faltaban (T12-JUEZB)
++- `598deb79902ac89a0c0bc891606c008c084230cb` docs: revisión de T12 (juez); el juez queda pendiente de reforzar
++- `d3585c79380d3031ecf5beb842efe74cea5fcd67` T12-JUEZC: encargos para reforzar el juez y escribir la batería de 100 casos
++- `0e9e8149143255d973b45c32b0a469506e488770` feat(server): cableado del chat y primera respuesta real verificada
++- `83c4af4553c9324de0189095c5e5c89990da1dd4` docs: Tarea 10 completa y evidencia de la primera respuesta real
++- `400e7d4c57bcbf99d14d629e4ce66c8e19019026` fix(calidad): la cobertura solo analiza TypeScript; deps.ts sin ramas inalcanzables
++- `2fd4621136b136364397a2db9d52209fd52306c8` feat(ganchos): tras compactar, el estado del trabajo se recupera del repo
++- `338c7a7b49c468557702d688348ce94ae16f90f3` test(eval): el juez al 97 % y el esquema al 100 % en Stryker (T12-JUEZC)
++- `889eb1cc27e01b1bd9201393bd8e0c73074633a3` T12-JUEZD: encargo de los tres P0 que faltan en el juez
++- `c8d49c74d13d045d1e3bc625f4f39657366b3b31` fix(core): «(Suprimido)» también cuenta como artículo derogado
++- `3d677b20eb8736a15ac0b7d645b933d7866d2ee8` T12-BATERIA: batería v1.0 de 100 casos de textos reales del BOE, sellada
++- `3802fdd61181c08eeec7f0317310ca636905c778` docs: revisión de T12-BATERIA (100 casos sellados)
++- `b331b81b874c8a37f945c716ca2af849803de024` fix(eval): el juez vuelve a auditar la respuesta y detecta normas extranjeras (T12-JUEZD)
++- `59d72a79c84e02a46ccdc1d0edc786b078865a7d` feat(eval): pnpm eval con Haiku real y fixtures del BOE
++- `32d2204ced516a33380d29a6dde3c89b33b64e2e` docs(eval): primera evaluación con Haiku, inválida, y por qué (D30)
++- `09dbbaf1c35fb94a1fd01f8892eb0a6273ffed9f` T12-V11: encargo de la evaluación a la fecha del caso y la batería v1.1
++- `a4ac4d11303cd810699159ecd4c9c3118a805f58` T13-VERIFICADOR: encargo de la tercera llamada opcional (verificador)
++- `839afdea00a8e793f8dd0251d48cdc00531a8254` fix(eval): cada caso se pregunta a su fecha; batería v1.1 con canarios imposibles (T12-V11)
++- `315da9f91cfa49940b2115bc118c088e0fbb2504` T13-VERIFICADOR: tercera llamada opcional que comprueba si la evidencia responde
++- `94b5124bfb5b18a23b3d62b7f2aaf39616fda72d` feat(eval): pnpm eval admite VERIFICADOR=on; revisión de T13
++- `75dcabc287585d9fc292f68ccf55b2233fd57714` docs(eval): evaluación v1.1 con y sin verificador; D31
++- `747683bebcb0da43374ce28735820e9f2fc77558` T14-MEJORAS: encargo de cita obligatoria por línea y verificador calibrado
++- `b53673a50bf35ed4b38f1fb558b47347d2f679eb` feat(pipeline): cita literal obligatoria por línea y verificador calibrado (T14-MEJORAS)
++- `6ef8d35f2d1804616bec67e31f29a89c7b1147fa` docs(eval): con T14, la v1 aprueba los criterios prerregistrados
++- `1d53cb6e187e808fc0b7961e71b0b5d7b102795e` T15-VERIFICADOR-CITA: encargo para que el verificador pruebe su veredicto con una cita literal
++- `067cf41f2ba579f683ef5300f110b2f587d2511a` feat(pipeline): el verificador prueba su veredicto con una cita literal (T15)
++- `0f94429f69cc6e1e6a51db6a7c59cf047f87b778` docs(eval): T15 en una ejecución y la lección de método (3 ejecuciones por versión)
++- `21ea73e853efc340dce9f2f5e5852404c18481c6` feat(pipeline): esfuerzo del redactor configurable (ESFUERZO_REDACTOR, medium por defecto)
++- `e36fddc34a379efcee85f7bac8f6fb928c629b61` docs(eval): regla de decisión fijada antes de ver resultados y «la v1 aprueba» retirado
++- `b7b34535f63f485f00acb9541bb264e5fd0527f1` docs: consultar al advisor antes de decidir con datos y a la tercera repetición de un error (D32)
++- `f3a35b6ab17ef53a499725a9ad223031b2431887` docs: cobertura mínima del 80 % y batería v1.2 sellada para la afirmación final (D20, D30)
++- `1eaaa4e6d221da2e47be575211c4d150f140ac19` feat(eval): el informe guarda lo que respondió el chat en cada caso
++- `f4c25fe8511c8b5ea7038c432b2552ce2af73cd9` T16-AUDITORIA: encargo de auditoría independiente de todo lo hecho hoy
++- `d291b7c1e90b6803ffe5257bf321496d0966aff0` docs: auditoría cruzada, Codex audita a Claude y corrige el autor (D33)
++- `6890f8f85c51f7c9a74e58d1c02bdc988f00da9f` T17-AUDITAR-CLAUDE: encargo de la herramienta y el gancho de la auditoría cruzada
++- `02b46e5c6c9c2ddc8d742eee2344ee476b0bca7d` T17-AUDITAR-CLAUDE: el encargo excluye las revisiones de Claude sobre el trabajo de Codex
++- `e4aaef3ee8867f1bab1ee5891d76708ec86c26f2` docs: decisiones del propietario tras T16 y corrección de mis afirmaciones falsas (D3, D30, D31)
++- `7f8b8124ed4bbca1ec196f235374480f986b9dac` docs: revisión de T17 y el trailer Autor-codigo en la skill integrar-encargo
++- `64ee8766539baf2d3baf6d723d6fb6ae47d029d3` T18-CITAS: encargos de corrección de la auditoría T16 (T18 a T21)
++- `5b0faecd7a41672ebf47163dc28a7af034af7806` docs: instrucciones de método en CLAUDE.md y página metodo-evaluacion
++- `6f1510c296b8d5bc1ccb8f2c8a0b90bd79fa7bf6` docs(eval): medium frente a high con 3 ejecuciones; la regla prerregistrada mantiene medium
++- `ea722294289c282155ebb54f1c158f63c482e08b` T22-GANCHO: encargos T22 a T25 y reapertura de T20
++- `5401b2c14695e570f84fdbc9adcbed9a4f4afee6` T20-GASTO: reapertura 2, cobertura de budget.ts sin base de datos
++- `0f723d4221e6437a383f729892fb02590144cb1a` T26-POSTGRES: encargo de verificación y CI con Postgres real (D27)
++- `2b092de61593a6c6abb366e2590b0934a3a5ad1f` chore: bloque de reglas de agentes que escribe next dev en AGENTS.md
++- `1d3fed213991dcbe251e66af9b0695e7d10f21b1` docs(eurlex): alta del servicio web SOAP aceptada
++- `f4e1b33e15b2de05cef7cc47ac8c19fd51d1211d` docs(eurlex): credenciales del servicio web guardadas en el Llavero y .env.local
++- `8be06fb17737f0cbf1365e6dfb7c15ef88be75c2` fix(codex): la cola de trabajos pesados es escribible desde el sandbox de Codex
++- `141daf65a6b8a6f173a09ac241d93f5f0eccd6a6` docs: stryker.herramientas.json en el mapa de la estructura (D26)
++- `1ab6f59715a03ab78efbf802dcc46c888f67dfe5` docs: revisión de T23, recibo de T20 y página propia de mutantes
++- `9aa396c9409b6e4145d73f4f17bf2b15053d3892` docs: revisión de T28 (pre-push)
++- `15b7c1602e24b38a155665c5b9e5609ba9887720` docs(evidencia): reproducciones de T16 contra main tras los arreglos
++- `42f38101f32a5d393b7ee1357a49b2572a8ce2b3` docs(eval): prueba de contradicciones prerregistrada antes de medir (D31)
++- `76edf341332b32c33a0df869c31cd28293dba48e` docs: trampas comprobadas al integrar encargos, revisión de T29 y encargo T31
++- `97043b84da9efb4531f0395da8a56f5cd4effb39` fix(projectmem): summary.md deja de versionarse
++
++## Lo que hay que hacer
++
++Auditoría de solo lectura. ¿Se sostienen las decisiones de Claude con el código, la
++configuración y la evidencia disponible? Examina el diff y la motivación de cada commit pendiente.
++Contrasta las afirmaciones con pruebas reproducibles. Para cada hallazgo P1/P2/P3,
++indica archivo y línea, el fallo o riesgo concreto, su orden de prueba y la salida observada.
++Identifica como sospecha cualquier hallazgo sin prueba. El autor corrige y el auditor verifica el arreglo.
++
++## Archivos que puedes tocar
++
++Solo `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. Código, configuración, datos y docs son de solo lectura.
++
++## Tests
++
++Inspecciona cada commit con `git show <hash>` y usa pruebas locales que no escriban fuera de
++los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órdenes y su salida resumida.
++
++## Aceptación
++
++Entrega el dictamen razonado y los hallazgos con sus pruebas en `tmp_codex/RESULTADO.md`.
++Indica qué se verificó y qué queda pendiente. No pares a preguntar.
++
++## Alcance acotado por el coordinador (T16 es la línea de base)
++
++- **T16** (`docs/encargos/RECIBOS/20261211_T16-AUDITORIA/RESULTADO.md`) ya auditó todo hasta `1eaaa4e`. No lo repitas: los
++  commits anteriores solo cuentan para **verificar que sus arreglos funcionan**.
++- **Verifica los arreglos de T16**: sus guiones de reproducción están en
++  `/Users/fonsi/Documents/n8nJuridico-wt-auditoria/tmp_codex/` (`juez-repro.ts`, `pipeline-repro.ts`,
++  `pipeline-repro-cache.ts`, `controles-*`, `sello-repro.ts`, `metodo-ejecutor.ts`); cópialos a tu `tmp_codex/` y
++  ejecútalos contra este código. Contrasta con `docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md`, que
++  deja P1-3, P1-4 y P1-5 sin confirmar con el guion original: confírmalos o refútalos.
++- **Audita lo que decidió e implementó Claude desde `1eaaa4e`**: correcciones de la evidencia, D3, D20, D27, D30, D31,
++  D32, D33, instrucciones de `CLAUDE.md`, prerregistro de la prueba de contradicciones, guiones y ganchos que escribió
++  Claude, y si las decisiones se sostienen con los datos que había.
++- **Una pista a comprobar**: dos contradicciones de tipo `cantidad` con cifras («5.000 euros» frente a 3.000 en la cita,
++  «20 por ciento» frente a 25) **sobrevivieron a `auditDraft`**, mientras otras 25 se descartaron por
++  `cifra_sin_respaldo`. Averigua qué regla las dejó pasar: si la comprobación de cifras lee el bloque entero o no
++  reconoce esos formatos, es un fallo del auditor en producción.
+diff --git a/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md
+new file mode 100644
+index 0000000..815f616
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md
+@@ -0,0 +1,105 @@
++# A01-AUDITORIA · Dictamen D33
++
++**Dictamen: mantener abierta la auditoría en `d00416949bc170e661df0f4ddc4e0b3922da707b`.** Las correcciones de T16 cierran los dos defectos concretos de extracción y atribución de citas. Aún se sirven conclusiones que contradicen la cifra citada y una respuesta histórica puede tomar la versión actual. La reserva por llamada mejora el control de gasto, pero la estimación del lote permite iniciarlo sin saldo suficiente para terminar. Quedan además defectos en las puertas de evaluación y auditoría cruzada.
++
++Contrasté los 173 objetos de `cb034e5..d004169` con `git show`. La revisión nueva abarca los 47 commits de `1eaaa4e..d004169`. El tramo anterior solo sustenta la comprobación de T16. El inventario por asunto está en [commits-tanda.txt](salidas/commits-tanda.txt) y las motivaciones, archivos y parches en `salidas/show-<SHA>.txt`. HEAD coincide con el extremo fijado y el árbol versionado estaba limpio. Las pruebas usaron el árbol exportado de ese SHA, fixtures y dependencias locales ya instaladas. No se hicieron llamadas al BOE ni al proveedor del modelo.
++
++## Skills usadas
++
++- `superpowers:using-superpowers` para seleccionar las skills aplicables y comprobar las reglas de despacho.
++- `superpowers:requesting-code-review` para contrastar en paralelo método y evidencia por un lado y gobernanza y herramientas por el otro. Revisé sus hallazgos contra las líneas y salidas.
++- `superpowers:verification-before-completion` para repetir los guiones, exigir controles positivos y negativos y comprobar el alcance de cada resultado.
++- `cierre-de-sesion` para comprobar el estado, el lint documental y registrar dudas y pendientes en este recibo. La integración corresponde al coordinador.
++
++## Bloqueado
++
++- **Postgres real en esta ejecución.** Intenté inicializar PostgreSQL 17.11 con datos sintéticos en `tmp_codex/salidas/`, sin servidor compartido. `initdb` salió a 1 al intentar `shmget` con `Operation not permitted`. No llegó a arrancar el servicio. Vitest sin BD dio **645 pasados, 14 omitidos**, con BOE real desactivado. Los 56 tests de herramientas y la configuración de CI son evidencia adicional de los contratos. La ejecución con Postgres real consignada en T26 y T20 es histórica.
++- **Validación final del producto y de D31.** En el SHA auditado, v1.2 y las mitades selladas de la prueba de contradicciones están pendientes. La CLI de evaluación tampoco cablea la implicación. No hay medición Haiku de D31 en este recibo. Tomé las dos filas identificadas por el coordinador de la batería de trabajo de T31 y las copié como fixtures. Su origen externo al árbol fijado se limita a esos dos borradores y sus citas.
++- **Advisor y EUR-Lex.** Comprobé los contratos locales del primero y la documentación del segundo. La recepción efectiva del servicio SOAP y la validez de credenciales quedan fuera de la comprobación. Tampoco se verificó la sesión privada del advisor de la que se derivó el orden de trabajo.
++- **Herramientas costosas.** La pasada local cubrió regresiones funcionales, los tests del lanzador de mutantes y `actionlint`. Los porcentajes de cobertura y mutación de recibos anteriores conservan la atribución a sus ejecuciones. La herramienta `ctx_resume` no estaba expuesta en esta sesión.
++
++## Cambiado
++
++- `tmp_codex/RESULTADO.md` — dictamen, hallazgos, pruebas y límites de la auditoría.
++- `tmp_codex/salidas/` — inventario de Git, salidas y reproductores. Las copias de guiones originales, sus adaptaciones y el fixture de cantidades están en `salidas/repro/tmp_codex/`. Esa exportación contiene el árbol fijado para ejecutar los guiones con sus rutas originales.
++
++## Encontrado
++
++### Hallazgos P1
++
++1. **El auditor sirve cantidades que contradicen su cita.** `src/core/audit.ts:17-31,54-56`. En el art. 455 LEC, la expresión regular lee **`000 euros`** tanto en «5.000 euros» como en «3.000 euros». El punto satisface el borde anterior y la cifra se compara por el sufijo. El bloque solo contiene «3.000 euros». Aun recortando la evidencia al fragmento, la línea con 5.000 pasó. Al cambiar a 5.123, se retiró por `cifra_sin_respaldo`. En el art. 27 LGT, **`20 por ciento`** aparece completo, pero describe el **recargo** en otro párrafo. La cita usada para la **reducción** dice 25 por ciento. El cotejo lee `version.text` de todo el bloque. Al dejar solo el fragmento o sustituir 20 por 21, la línea se retiró. Ambos borradores dieron auditor `ok`, juez `1/1` citas y `aprobado:true`, y `runQuestion` devolvió `answer` con la línea intacta y la implicación apagada. Prueba J, rc 0. [Salida](salidas/t16-juez-actual.txt)
++2. **T16 P1-5, la fecha sigue dependiendo del planificador en el chat.** `src/pipeline/plan.ts:68-74`, `src/pipeline/run.ts:66,154-163`. El arreglo sí protege la reproducción de T16 cuando `today()` es la fecha del caso: el borrador moderno se retiró y su control con la cita de 2014 respondió con fecha 2014-01-01. Con ese mismo texto de pregunta y el reloj normal del chat, una propuesta del planificador de 2026-12-11 se convierte en el propio «hoy». El pipeline devolvió `answer` con «cinco años» de la versión de 2026 para la pregunta fechada en 2014. Si el mismo plan devuelve 2014-01-01, hay respuesta con la versión histórica. Por tanto, el vector original queda corregido en la evaluación y el riesgo sigue reproducible en producción con reloj actual. Pruebas P y M, rc 0. [Pipeline](salidas/t16-pipeline-actual.txt) · [Caso histórico sellado](salidas/t16-metodo-actual.txt)
++3. **D3 permite iniciar una evaluación que agota su saldo a mitad.** `eval/run.ts:187-205,227-247`. Cuando encuentra un informe comparable, sustituye la cota por el coste observado por caso. Con el mismo identificador de configuración, 4 € disponibles y una estimación histórica de 1 €, un proveedor simulado de coste variable liquidó 80 casos por 4 €, dejó 20 sin presupuesto y devolvió código de evaluación 2. La reserva individual funcionó en esa prueba. La estimación no sostiene la promesa de D3 y `CLAUDE.md:33` de completar el lote. Prueba E, rc 0. [Salida](salidas/metodo-eval.txt)
++4. **D31 carece de cableado para medir la cobertura de la cuarta llamada.** `eval/cli.ts:8,31-46`, `eval/run.ts:208-224,277-283`, `eval/PRERREGISTRO.md:52-54`. Con `IMPLICACION=on`, la CLI real pasó `implicacionEnPipeline:null` al límite simulado. La opción de servidor sí existe en `src/server/deps.ts:44,67-74`. La CLI tampoco distingue la opción en la huella o en la cota de coste. Falta un camino para ejecutar la segunda condición de activación del prerregistro con este ejecutor. Prueba CL, rc 0. [Salida](salidas/metodo-cli.txt)
++
++### Hallazgos P2 y P3
++
++- **P2 — T16 P2-3, la evidencia posterior sobre T15 es demasiado amplia.** `src/pipeline/verificador.ts:47-57`, `docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md:12`. El guion contra este SHA devuelve `ajena:true`, conserva `a9` y `a14` para una pregunta de honorarios y devuelve `invalido:true` ante JSON truncado. La verificación determinista exige que el fragmento esté en alguna referencia seleccionada. No comprueba pertinencia por sí misma. Esta prueba demuestra el camino ante una clasificación incorrecta simulada y ante formato inválido, sin estimar su frecuencia con Haiku. El renglón «Ya no se reproduce» queda refutado para ese vector. Prueba P, rc 0. [Salida](salidas/t16-pipeline-actual.txt)
++- **P2 — D30, la puerta de publicación y el aprobado de una réplica tienen la misma etiqueta.** `eval/run.ts:56-64,308-313`, `eval/judge.ts:238-244`, `eval/PRERREGISTRO.md:3-13,31-58`. El ejecutor admite una réplica y v1.1 por defecto. Con la batería real v1.1, oro y abstenciones inyectados por fixtures, produjo 105 veredictos, cobertura 100 %, `aprobado:true` y `v1Aprobada:true` con una sola réplica. Es un resultado de desarrollo etiquetado como aprobado de v1. D30 exige v1.2 con tres ejecuciones para publicación y documentar el juez v2 como versión nueva antes de sellarla. La regla del peor de las réplicas solicitadas sí se aplica. El prerregistro aún carece de una sección del juez v2 con esa puerta general. Pruebas V y EV, rc 0. [Batería v1.1](salidas/metodo-v11.txt) · [Sellos](salidas/metodo-evidencia.txt)
++- **P2 — D31, el resultado de implicación pierde la distinción entre rechazo y error de formato.** `src/pipeline/implicacion.ts:39-51`, `eval/PRERREGISTRO.md:48-49`. El rechazo válido de la única frase y el JSON inválido devolvieron ambos `[]`. La aplicación al chat retira la frase en ambos casos. El protocolo exige invalidar la medición del segundo. Una futura medición que solo lea el conjunto devuelto no tiene esa información. Prueba E, rc 0. [Salida](salidas/metodo-eval.txt)
++- **P2 — D32, invocar al advisor puede satisfacer la puerta aunque no responda.** `herramientas/lib/advisor.mjs:33-36`, `herramientas/gancho.mjs:164-167`. Tanto una invocación sin respuesta como un evento con `advisor_tool_result_error` dejan `vigente:true` y actualizan `ultimaConsulta`, desde la cual se cuentan los fallos. D32 pide consultar al advisor antes de interpretar o al repetirse el fallo. Pruebas G y EV, rc 0. [Gobernanza](salidas/controles-a01-governanza.txt) · [Evidencia](salidas/metodo-evidencia.txt)
++- **P2 — D33, cambios manuales del plan se excluyen por carpeta.** `herramientas/lib/auditoria.mjs:18-24`, `CLAUDE.md:38`. El clasificador excluyó `2cab95c` por «memoria regenerada». El diff cambia las prioridades del plan versionado que Claude edita directamente, entre ellas el orden presupuesto, implicación y Postgres. D33 incluye esas decisiones. Prueba G, rc 0. [Salida](salidas/controles-a01-governanza.txt)
++- **P2 — D33, el rango Git basta para acreditar un commit omitido del encargo.** `herramientas/lib/auditoria.mjs:83-90`, `herramientas/codex.mjs:102-108`. Con `verificado: SÍ` y un rango que alcanza el pendiente, el control aceptó el recibo aunque la lista del encargo no incluía ese commit. La inclusión en el rango prueba alcance de Git. La puerta necesita también evidencia de revisión del pendiente que va a acreditar. Prueba G, rc 0. [Salida](salidas/controles-a01-governanza.txt)
++- **P2 — D33, el cierre considera activo un encargo terminado que espera revisión.** `herramientas/lib/ganchos.mjs:43-49,70-74`. Con `META.json` de finalización y sin revisión, el fixture mantiene el encargo «en curso». Stop devuelve `systemMessage` y deja cerrar con auditoría pendiente. El coordinador puede conservar los recibos pendientes de revisión sin tratarlos como ejecuciones activas. Prueba G, rc 0. [Salida](salidas/controles-a01-governanza.txt)
++- **P2 — D3, el límite de la reserva depende de la cota estimada y del entorno.** `src/llm/anthropic.ts:78-86,116-128`, `src/llm/budget.ts:77-88,108-122`, `src/llm/provider.ts:66-78`. El cliente sintético original declaró un consumo de entrada de 10.000 tokens para una petición corta, mayor que la cota. Se liquidó 5,009001 € desde 4,999 € y 5,009002 € con dos instancias. Es una reproducción del manejo de subestimación, con consumo inyectado; queda como sospecha que el proveedor real supere la cota en una petición equivalente. Con estimación suficiente y saldo ajustado, solo una de dos llamadas concurrentes entró y el saldo terminó en 4,999232 €. Un entorno sintético con tope 6 autorizó una llamada desde 5 €. Consta la configuración, sin evidencia de un cambio de tope real ni de una aprobación omitida. Prueba P, rc 0. [Salida](salidas/t16-pipeline-actual.txt)
++- **P3 — D32, órdenes distintas con el mismo script pueden sumar tres fallos.** `herramientas/lib/normas.mjs:118-125`. El fixture con tres argumentos distintos produjo tres veces la clave `node uno.mjs`, y el tercero disparó el requisito. El mismo aviso puede agrupar operaciones distintas. Prueba G, rc 0. [Salida](salidas/controles-a01-governanza.txt)
++- **P3 — T16, persiste la errata de la evidencia de v1.0.** `docs/evidencia/2026-12-11-eval-v1.0-invalida.md:3,15`. La ruta del informe citada no existe y el JSON versionado se llama `2026-12-11-v1.0-claude-haiku-5-5.json`. En la batería hay 6/40 LITERAL con esa fecha de referencia y 0/40 con esa versión esperada, frente a los 36/40 atribuidos. Prueba C, rc 0. [Salida](salidas/controles-a01-t16.txt)
++- **P3 — Las cifras históricas sostienen la regla provisional de esfuerzo con trazabilidad parcial.** `docs/evidencia/2026-12-11-eval-v1.1.md:56-61,71-72,84-97`. Los seis JSON reproducen lo peor de citas (92,7 % y 98,9 %) y P0 medio (4,33 y 6,33); la regla conserva `medium` y ambos grupos tienen cero canarios aprobados. Tres registran respuestas, cero identifican revisión Git o incluyen contador técnico. La afirmación «seis ejecuciones válidas sin errores técnicos» queda como sospecha de evidencia incompleta con esos seis artefactos. El texto «medida una sola vez» queda ambiguo frente a la regla de tres réplicas, que puede ejecutarse en un lote único. Prueba EV, rc 0. [Salida](salidas/metodo-evidencia.txt)
++
++### Comprobación de los arreglos T16
++
++| T16 | Resultado en el SHA fijado | Prueba |
++|---|---|---|
++| P1-1 | Corregido en el juez v2 para el vector original. T14 da 51/75, `v1Aprobada:false`, salida 1. Un acierto más 104 errores no da aprobado y contabiliza cero abstenciones correctas. Cinco canarios faltantes invalidan el resumen. | J, M |
++| P1-2 | Sigue abierto con implicación por defecto apagada. La premisa falsa LAU da `aprobado:true` con cita 1/1 y sin P0. El pipeline devuelve además la contradicción de la prórroga. La prueba de cantidades identifica otros dos casos reales de la batería de trabajo. | J, P |
++| **P1-3** | **Corregido.** La cita breve auténtica con comillas interiores conserva la línea. La que sustituye «Boletín Oficial del Estado» por «Registro privado inexistente» se retira por `cita_no_literal`. Se cotejó también el fragmento entero con `verifyQuote`. | J |
++| **P1-4** | **Corregido.** Art. 30 LPAC y referencia E1 dan 1/1. Con E2 del art. 21 sin cita propia, `cita_no_literal`. Con E1/E2 antes de la cita, `sin_cita`. Ambas líneas alteradas causan abstención. | J |
++| **P1-5** | **Corregido en los dos guiones originales con reloj del caso.** El caso sellado del art. 38 LAU, a 1999-02-15, se abstiene ante la versión de 2026. El control de 2014 recupera su propia cita. Persiste la variante de chat con reloj actual descrita arriba. | P, M |
++| P1-6, P1-7, P2-9 | Ficha con derogación sin fecha y caché tras cambio de derogación devuelven abstención. La segunda revalidación conserva fecha y revisión nuevas aunque termine después la anterior en el repositorio en memoria. | K |
++| P1-8 | La reserva previa y concurrente se verificó en memoria con consumo dentro de cota. La salida con uso simulado que supera la cota y la estimación parcial de lote siguen abiertas en los términos descritos arriba. | P, E |
++| P2-1, P2-2 | Una jurisdicción ajena descartada ya no produce P0. Evidencia con publicación distinta se retira por `no_vigente`, y bloque de otra norma por `ref_inexistente`. | J |
++| P2-3 | Persiste para los dos dobles originales de veredicto, con cita irrelevante y JSON inválido. | P |
++| P2-4, P2-5 | Alterar un byte para el sello detiene la ejecución antes de llamar. Dos informes coexisten e identifican SHA, revisión, configuración y réplica. Un canario de fixture con los mismos bytes se admite tanto como v1.1 como v1.2. La v1.2 de publicación sigue pendiente. | S, M |
++| P2-6 | Confirmado el cambio de instrumento y corregida la afirmación documental. Misma respuesta sin literal: juez en `75dcabc` da P0 vacío, juez actual da `afirmo_sin_fundamento`, ambos 0/1 citas. | M |
++| P2-7, P2-8 | El art. 18 LPH rotulado «dieciocho» responde. LAU 9 y 10 selecciona ambos. La tabla de la DT segunda llega al texto. El pipeline relaja ante un candidato inútil y, tras un 503, sigue hasta LPAC con respuesta. | P |
++| P2-10, P2-11 | Pregunta de 4.001 caracteres y UUID inválido dan 400. Cuerpo grande da 413 con o sin cabecera de tamaño y se rechaza antes de leer el cuerpo cuando hay cabecera. La excepción sintética devuelve abstención y el campo privado no llega al log. El detalle del mensaje y la traza siguen en el log. | C |
++| P2-12 a P2-15 | Los tests comprueban wrappers Next en loopback, bytes y modo del índice, OID enviado con checkout sucio, contrato de cola de `pnpm test` y recibos nuevo/ausente/antiguo. El control antiguo sobre la documentación quedó obsoleto y se contrastó con esos tests. | GT |
++| P3 | Persiste la errata en v1.0. La guarda de secretos deniega las tres familias sintéticas ya documentadas. La cobertura de otros formatos no se deduce de esa prueba. | C |
++
++### Decisiones, motivación y evidencia de la tanda
++
++- **D3, D20, D30 y D31.** `e4aaef3` y `5b0faec` retiran explícitamente las inferencias de un único ensayo y fijan las reglas de gasto y método. `6f1510c` respeta el criterio previo de esfuerzo con las cifras disponibles en ese momento. `4b4c6cf` cambia el juez y la guarda de informes y `82c14ae` ancla la revisión y rechaza el árbol sucio. `4d9dd56` deja la implicación como opción y `d004169` pasa la pregunta al verificador, comprobado por los tests de pipeline. `42f3810` precede al encargo T31 `76edf34`. Confirma la población de 76 líneas en 75 casos y define medición condicional sobre contradicciones que sobreviven al auditor y juez. El descarte de 25 en la salida de reapertura de T31 se leyó como evidencia externa de construcción, no como tasa de detección de Haiku. Los dos casos de cantidad se comprobaron de nuevo con el código fijado. El renglón en presente sobre la ausencia de pregunta del prerregistro describe el estado a la fecha del prerregistro. El cableado de evaluación y el sellado siguen pendientes.
++- **Gasto y fronteras.** `5401b2c`, `d4c2927`, `1686320`, `78a16c6` y `6d706e8` justifican reserva prellamada, migración y gasto liquidado. Se confirmó el control en memoria y la separación de gasto liquidado del preflight. `23e4907`, `52efe93`, `4583f98` y sus respectivos recibos `9f219d6`, `ea1e882`, `679d08f` quedan contrastados por la matriz anterior. `15b7c16` conserva la falta de prueba de P1-3/4/5 en 82c14ae. La matriz agrega los controles faltantes y corrige el juicio sobre P2-3.
++- **D27.** `0f723d4`, `836c55b` y `b03bc83` requieren Postgres y cortan la verificación si falta `DATABASE_URL`. La CI declara Postgres 17, pasa `actionlint` y sus tests de orquestación pasan con Compose simulado. `8be06fb` declara la raíz de la cola que coincide con el permiso visible en esta sesión. El encargo prohíbe usarla fuera del worktree, así que las pruebas fueron directas sobre la exportación. `141daf6`, `bd0b932` y `1ab6f59` documentan el mapa y el paso de Stryker de herramientas. Su lanzador pasa 9/9. `84da7e5` y `9aa396c` amplían la comprobación al contenido de los OID enviados, incluso con un checkout sucio. El fixture de pre-push lo confirma.
++- **D32 y D33.** `d291b7c`, `6890f8f`, `02b46e5`, `78342ba` y `7f8b812` materializan separación por autor, práctica de trailers y acreditación por recibo. `ea72229`, `c5c7fb8` y `6a7a009` acotan la espera a encargos en curso, con el defecto de estado indicado arriba. `2cab95c` registra prioridades; `f49b07a` conecta el advisor con CLAUDE y Stop, con las limitaciones reproducidas. `97043b8` deja `summary.md` ignorado y sin seguimiento, verificado por Git. En `2b092de` los títulos introducidos en AGENTS concuerdan con los de la dependencia Next instalada.
++- **Encargos y contexto.** `f4c25fe`, `77bcb57` y `64ee876` establecen línea de base, recibo y correcciones sin repetir el examen anterior. `1d3fed2` y `f4e1b33` documentan alta y custodia EUR-Lex. `1ab6f59`, `b03bc83` y `76edf34` distinguen evidencia de integración de encargos pendientes. El lint documental confirma 15 páginas y avisa de topes exactos en CLAUDE.md y DECISIONES.md. `pjm brief` desde el repo principal devuelve el contexto de D33, D3/D30/D31 y D27. La búsqueda combinada dio `No results.`; para el dictamen usé decisiones y evidencia versionadas.
++
++## Órdenes ejecutadas
++
++Las abreviaturas de las tablas remiten a estas órdenes. Las salidas quedan en `tmp_codex/salidas/`. Para los guiones copiados, el directorio de trabajo es `tmp_codex/salidas/repro`. Se fijó `TMPDIR` dentro del worktree y `TSX_DISABLE_CACHE=1`; `node --import tsx` evita el socket temporal del ejecutable `tsx` que falló por longitud de ruta.
++
++| Prueba | Orden | Código y resultado |
++|---|---|---|
++| Inventario | `git rev-parse HEAD`; `git status --short`; `git rev-list --reverse cb034e5..d004169`; `git show --no-ext-diff --format=fuller "$sha"` para cada SHA; `git log --reverse --format='%h %s' 1eaaa4e..d004169`; `git diff --stat 1eaaa4e..d004169` | 0 cada una. HEAD fijado, estado limpio, 173 diffs y 47 commits del tramo nuevo. |
++| Memoria de proyecto | Desde el repo principal, `pjm brief` y `pjm search 'D33 auditoría cruzada T16 contradicciones'` | 0 y 0. [Contexto](salidas/pjm-brief.txt) · [Búsqueda](salidas/pjm-search.txt) |
++| Exportación | `git archive d004169 \| tar -xf - -C tmp_codex/salidas/repro` y copia de los ocho guiones de T16 con enlaces de lectura a dependencias ya instaladas | 0. El código ejecutado es la exportación del SHA. |
++| Guiones originales T16 | Desde la exportación, `node --import tsx tmp_codex/<guion>`, con `GIT_DIR` apuntando al Git de lectura del worktree | `juez-repro.ts` 1 (P0 de jurisdicción), `pipeline-repro.ts` 1 (identidad de versión), `pipeline-repro-cache.ts` 1 (derogación), `controles-entrada.ts` 1 (cuerpo), `sello-repro.ts` 1 (nombre de informe anterior), `metodo-ejecutor.ts` 1 (aprobado antiguo). Los seis se detienen por expectativas del comportamiento anterior y se adaptaron para comprobar los restantes. Salidas `t16-<guion>.txt`. |
++| Contratos T16 y TDD histórico | `node tmp_codex/controles-contratos.mjs`; `GIT_DIR=<git-dir del worktree> node --import tsx tmp_codex/controles-tdd.mjs` | 1 en una aserción sobre redacción antigua de la página de ganchos. 0 del TDD, que reprodujo padre 1 y commit 0 para T14, T15 y `1eaaa4e`. [TDD](salidas/t16-controles-tdd.mjs.txt) |
++| J | `node --import tsx tmp_codex/t16-juez-actual.ts` | 0. [Citas, juez, cantidades y pipeline](salidas/t16-juez-actual.txt) |
++| P | `node --import tsx tmp_codex/t16-pipeline-actual.ts` | 0. [Fecha, reservas, recuperación y T15](salidas/t16-pipeline-actual.txt) |
++| K | `node --import tsx tmp_codex/t16-cache-actual.ts` | 0. [Derogación y caché](salidas/t16-cache-actual.txt) |
++| S | `node --import tsx tmp_codex/t16-sello-actual.ts` | 0. [SHA, coexistencia y metadatos](salidas/t16-sello-actual.txt) |
++| M | `GIT_DIR=<git-dir del worktree> node --import tsx tmp_codex/t16-metodo-actual.ts` | 0. [T14, canarios, fecha y juez histórico](salidas/t16-metodo-actual.txt) |
++| E | En el worktree, `node --import ./tmp_codex/salidas/metodo-loader.mjs ./tmp_codex/salidas/metodo-eval.mjs` | 0. [Coste, réplica y protocolo](salidas/metodo-eval.txt) |
++| CL | `DATABASE_URL=postgresql://fixture@127.0.0.1/fixture IMPLICACION=on node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./tmp_codex/salidas/metodo-cli-loader.mjs eval/cli.ts` | 0. Dobles en los límites de CLI evitan acceso a BD y API. [Salida](salidas/metodo-cli.txt) |
++| V | `node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./tmp_codex/salidas/metodo-loader.mjs ./tmp_codex/salidas/metodo-v11.mjs` | 0. [Puerta v1.1](salidas/metodo-v11.txt) |
++| EV | `node ./tmp_codex/salidas/metodo-evidencia.mjs` | 0. [Cifras, sellos y advisor](salidas/metodo-evidencia.txt) |
++| G | `node tmp_codex/salidas/controles-a01-governanza.mjs` | 0. [D32 y D33](salidas/controles-a01-governanza.txt) |
++| C | `TMPDIR="$PWD/tmp_codex/salidas" tmp_codex/salidas/repro/node_modules/.bin/tsx tmp_codex/salidas/controles-a01-t16.mts` | 0. [Frontera, evidencia y patrones](salidas/controles-a01-t16.txt) |
++| GT | `TMPDIR="$PWD/tmp_codex/salidas" node --test herramientas/lib/frontera.test.mjs herramientas/lib/auditoria.test.mjs herramientas/lib/advisor.test.mjs herramientas/lib/postgres.test.mjs`; `node --test tmp_codex/salidas/repro/herramientas/lib/mutantes.test.mjs` | 0 y 0. [56/56 controles](salidas/controles-a01-tests.txt) · [9/9 mutantes](salidas/controles-a01-mutantes.txt) |
++| CI y documentación | `actionlint .github/workflows/verificar.yml`; `node herramientas/saber.mjs lint`; `git ls-files .projectmem/summary.md`; `git check-ignore -v .projectmem/summary.md` | 0 cada una. YAML conforme, 15 páginas, resumen sin seguimiento e ignorado. [Lint](salidas/saber-lint.txt) |
++| Diff | `git diff --check 1eaaa4e..d004169`; `git diff --check 1eaaa4e..d004169 -- . ':!docs/encargos/RECIBOS/**'` | 2 con 753 líneas de diagnósticos de espacio en diffs y logs incrustados en recibos. 0 fuera de los recibos. [Salida](salidas/diff-check.txt) |
++| Vitest fixtures | Desde la exportación, `env -u DATABASE_URL -u ANTHROPIC_API_KEY -u N8N_VERIFICAR N8N_LIVE=0 node_modules/.bin/vitest run --maxWorkers=2` | 0, 645 pasados y 14 omitidos en 3 archivos. [Salida](salidas/vitest-local.txt) |
++| Postgres efímero | `initdb -D <directorio nuevo bajo salidas> --auth=trust --username=a01 --no-locale` | 1, `shmget: Operation not permitted`. [Salida](salidas/pg-init.txt) |
++
++Siguiente paso: el autor corrige las cantidades, la selección de fecha y las puertas de gasto, evaluación y auditoría; después el auditor repite los reproductores antes de avanzar la marca D33.
+diff --git a/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/REVISION.md b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/REVISION.md
+new file mode 100644
+index 0000000..07e8cab
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/REVISION.md
+@@ -0,0 +1,17 @@
++# Revisión de A01-AUDITORIA
++
++integrar la rama: NO (auditoría de solo lectura)
++verificado: NO
++
++Auditado por Claude el 2026-12-11. Codex trabajó con `gpt-6.2-sol` en `high` durante 617 s.
++
++- Confirma corregidos P1-3, P1-4 y P1-5 (con el reloj del caso), P1-1, P1-6, P1-7, P2-1, P2-2 y P2-4 a P2-15 de T16.
++- Hallazgos abiertos, con encargo: P1-1 cifras del auditor (T33); P1-2 fecha con el reloj real y P2 de la implicación
++  (T34); P2 y P3 de los ganchos D32 y D33 (T35). P1-3 estimación del lote y P1-4 cableado de IMPLICACION en la
++  evaluación: encargo de `eval/` cuando se integren T34 y T31.
++- Errores míos corregidos en la evidencia: P1-8 cerrado solo en parte, P2-3 sigue, errata de v1.0 y «ejecuciones
++  válidas» de la v1.1.
++- La marca de D33 no avanza hasta que esos arreglos estén integrados y verificados. El worktree de A01 se mantiene
++  abierto: guarda los guiones de reproducción.
++
++Aprendido: [[trampas-encargos]]
+diff --git a/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/codex.diff b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/codex.diff
+new file mode 100644
+index 0000000..e69de29
+diff --git a/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/codex_salida.log b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/codex_salida.log
+new file mode 100644
+index 0000000..8eaeaf1
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_A01-AUDITORIA/codex_salida.log
+@@ -0,0 +1,109 @@
++[codex] Starting Codex task thread.
++[codex] Thread ready (01a2664c-ef54-7b73-a362-4fedb29af44c).
++[codex] Turn started (01a2664d-ec78-7620-8c3a-d2cb1d8ae660).
++[codex] Assistant message captured: Usaré las skills de revisión y verificación para cotejar el rango fijado, reproducir los hall...
++[codex] Running command: /bin/zsh -lc 'cat AGENTS.md docs/README.md docs/conocimiento/paginas/encargos-codex.md'
++[codex] Running command: /bin/zsh -lc 'cat /Users/fonsi/.codex/plugins/cache/superpowers-dev/superpowers/6.3.0/skills/...
++[codex] Command completed: /bin/zsh -lc 'cat AGENTS.md docs/README.md docs/conocimiento/paginas/encargos-codex.md' (exit 0)
++[codex] Command completed: /bin/zsh -lc 'cat /Users/fonsi/.codex/plugins/cache/superpowers-dev/superpowers/6.3.0/skills/... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n 'A01-AUDITORIA|T16-AUDITORIA|D33|n8nJuridico' /Users/fonsi/.codex/memorie...
++[codex] Command completed: /bin/zsh -lc "rg -n 'A01-AUDITORIA|T16-AUDITORIA|D33|n8nJuridico' /Users/fonsi/.codex/memorie... (exit 0)
++[codex] Running command: /bin/zsh -lc 'cat /Users/fonsi/.codex/plugins/cache/superpowers-dev/superpowers/6.3.0/skills/...
++[codex] Command completed: /bin/zsh -lc 'cat /Users/fonsi/.codex/plugins/cache/superpowers-dev/superpowers/6.3.0/skills/... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n '"'^#{1,4} |P1-[345]'"' docs/encargos/RECIBOS/20261211_T16-AUDITORIA/RESU...
++[codex] Command failed: /bin/zsh -lc "rg -n '"'^#{1,4} |P1-[345]'"' docs/encargos/RECIBOS/20261211_T16-AUDITORIA/RESU... (exit 1)
++[codex] Running command: /bin/zsh -lc "rg -n 'D3 |D20 |D27 |D30 |D31 |D32 |D33 ' docs/DECISIONES.md && git rev-parse H...
++[codex] Command completed: /bin/zsh -lc "rg -n 'D3 |D20 |D27 |D30 |D31 |D32 |D33 ' docs/DECISIONES.md && git rev-parse H... (exit 0)
++[codex] Running command: /bin/zsh -lc 'mkdir -p tmp_codex/salidas && ls -la tmp_codex /Users/fonsi/Documents/n8nJuridi...
++[codex] Command completed: /bin/zsh -lc 'mkdir -p tmp_codex/salidas && ls -la tmp_codex /Users/fonsi/Documents/n8nJuridi... (exit 0)
++[codex] Running command: /bin/zsh -lc "sed -n '1,66p' docs/encargos/RECIBOS/20261211_T16-AUDITORIA/RESULTADO.md && cat...
++[codex] Command completed: /bin/zsh -lc "sed -n '1,66p' docs/encargos/RECIBOS/20261211_T16-AUDITORIA/RESULTADO.md && cat... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n 'from |import\\(|readFile|writeFile|mkdtemp|execFile|spawn|\\.cwd|/tmp|pr...
++[codex] Command completed: /bin/zsh -lc "rg -n 'from |import\\(|readFile|writeFile|mkdtemp|execFile|spawn|\\.cwd|/tmp|pr... (exit 0)
++[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex"; git rev-list --reverse cb034e5..d004169 > tmp_c...
++[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex"; cd /Users/fonsi/Documents/n8nJuridico && pjm br...
++[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex"; cd /Users/fonsi/Documents/n8nJuridico && pjm br... (exit 0)
++[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex"; git rev-list --reverse cb034e5..d004169 > tmp_c... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n 'from |import\\(|readFile|writeFile|mkdtemp|execFile|spawn|\\.cwd|/tmp|pr...
++[codex] Command completed: /bin/zsh -lc "rg -n 'from |import\\(|readFile|writeFile|mkdtemp|execFile|spawn|\\.cwd|/tmp|pr... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n '5\\.000|20 por ciento|cifra_sin_respaldo' src/core eval docs/evidencia -...
++[codex] Command completed: /bin/zsh -lc "rg -n '5\\.000|20 por ciento|cifra_sin_respaldo' src/core eval docs/evidencia -... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n 'assert\\.|console\\.|function |"'^await'"' /Users/fonsi/Documents/n8nJur...
++[codex] Command completed: /bin/zsh -lc "rg -n 'assert\\.|console\\.|function |"'^await'"' /Users/fonsi/Documents/n8nJur... (exit 0)
++[codex] Running command: /bin/zsh -lc "nl -ba src/core/audit.ts && nl -ba src/core/citas.ts && rg -n 'contradicciones|...
++[codex] Command completed: /bin/zsh -lc "nl -ba src/core/audit.ts && nl -ba src/core/citas.ts && rg -n 'contradicciones|... (exit 0)
++[codex] Running command: /bin/zsh -lc "cat package.json | head -55 && ls -l /Users/fonsi/Documents/n8nJuridico-wt-cont...
++[codex] Command failed: /bin/zsh -lc "cat package.json | head -55 && ls -l /Users/fonsi/Documents/n8nJuridico-wt-cont... (exit 2)
++[codex] Running command: /bin/zsh -lc "node -v && ls -l /Users/fonsi/Documents/n8nJuridico-wt-auditoria/node_modules/....
++[codex] Command failed: /bin/zsh -lc "node -v && ls -l /Users/fonsi/Documents/n8nJuridico-wt-auditoria/node_modules/.... (exit 2)
++[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" mkdir -p tmp_codex/salidas/repro/tmp_codex/salid...
++[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" mkdir -p tmp_codex/salidas/repro/tmp_codex/salid... (exit 0)
++[codex] Running command: /bin/zsh -lc "for f in tmp_codex/salidas/original-*.txt; do printf '%s\\n' \""'${f:t}"; rg -m...
++[codex] Command completed: /bin/zsh -lc "for f in tmp_codex/salidas/original-*.txt; do printf '%s\\n' \""'${f:t}"; rg -m... (exit 0)
++[codex] Running command: /bin/zsh -lc 'gitdir=$(git rev-parse --absolute-git-dir) cd tmp_codex/salidas/repro && export...
++[codex] Running command: /bin/zsh -lc "for f in tmp_codex/salidas/t16-*.txt; do printf '%s\\n' \""'${f:t}"; rg -m 4 '"...
++[codex] Command completed: /bin/zsh -lc "for f in tmp_codex/salidas/t16-*.txt; do printf '%s\\n' \""'${f:t}"; rg -m 4 '"... (exit 0)
++[codex] Running command: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones rg --files --hidden -...
++[codex] Command completed: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones rg --files --hidden -... (exit 0)
++[codex] Command completed: /bin/zsh -lc 'gitdir=$(git rev-parse --absolute-git-dir) cd tmp_codex/salidas/repro && export... (exit 0)
++[codex] Running command: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones/tmp_codex/salidas/ver...
++[codex] Command completed: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones/tmp_codex/salidas/ver... (exit 0)
++[codex] Running command: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones find "$T31" -name '"'...
++[codex] Command completed: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones find "$T31" -name '"'... (exit 0)
++[codex] Running command: /bin/zsh -lc "T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones rg -n '5\\.000 euros|...
++[codex] Command completed: /bin/zsh -lc "T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones rg -n '5\\.000 euros|... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n 'validarFechaDelPlan' src && sed -n '1,57p' tmp_codex/salidas/repro/tmp_c...
++[codex] Command completed: /bin/zsh -lc "rg -n 'validarFechaDelPlan' src && sed -n '1,57p' tmp_codex/salidas/repro/tmp_c... (exit 0)
++[codex] Running command: /bin/zsh -lc "nl -ba src/llm/anthropic.ts | sed -n '68,173p' && nl -ba src/pipeline/plan.ts |...
++[codex] Command completed: /bin/zsh -lc "nl -ba src/llm/anthropic.ts | sed -n '68,173p' && nl -ba src/pipeline/plan.ts |... (exit 0)
++[codex] Running command: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones cd tmp_codex/salidas/...
++[codex] Command failed: /bin/zsh -lc 'T31=/Users/fonsi/Documents/n8nJuridico-wt-contradicciones cd tmp_codex/salidas/... (exit 1)
++[codex] Running command: /bin/zsh -lc "head -15 tmp_codex/salidas/t16-juez-actual.txt | cut -c 1-880 && cat src/core/n...
++[codex] Command completed: /bin/zsh -lc "head -15 tmp_codex/salidas/t16-juez-actual.txt | cut -c 1-880 && cat src/core/n... (exit 0)
++[codex] Running command: /bin/zsh -lc "cd tmp_codex/salidas/repro python3 - <<'PY' from pathlib import Path p=Path('tm...
++[codex] Command completed: /bin/zsh -lc "cd tmp_codex/salidas/repro python3 - <<'PY' from pathlib import Path p=Path('tm... (exit 0)
++[codex] Running command: /bin/zsh -lc "nl -ba src/pipeline/verificador.ts | sed -n '30,100p' && nl -ba src/llm/budget....
++[codex] Command completed: /bin/zsh -lc "nl -ba src/pipeline/verificador.ts | sed -n '30,100p' && nl -ba src/llm/budget.... (exit 0)
++[codex] Running command: /bin/zsh -lc "cd tmp_codex/salidas/repro sed -i '' \"s/assert.deepEqual(t15.evidencia.map(e =...
++[codex] Command completed: /bin/zsh -lc "cd tmp_codex/salidas/repro sed -i '' \"s/assert.deepEqual(t15.evidencia.map(e =... (exit 0)
++[codex] Running command: /bin/zsh -lc "cd tmp_codex/salidas/repro python3 - <<'PY' from pathlib import Path p=Path('tm...
++[codex] Command completed: /bin/zsh -lc "cd tmp_codex/salidas/repro python3 - <<'PY' from pathlib import Path p=Path('tm... (exit 0)
++[codex] Running command: /bin/zsh -lc "ls -l tmp_codex/salidas/repro/tmp_codex/salidas/sello-actual && rg -n 'nombre|w...
++[codex] Command completed: /bin/zsh -lc "ls -l tmp_codex/salidas/repro/tmp_codex/salidas/sello-actual && rg -n 'nombre|w... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n '"'^(#|'"\\| D)' docs/conocimiento/paginas/{auditoria-cruzada,metodo-eval...
++[codex] Command completed: /bin/zsh -lc "rg -n '"'^(#|'"\\| D)' docs/conocimiento/paginas/{auditoria-cruzada,metodo-eval... (exit 0)
++[codex] Running command: /bin/zsh -lc "sed -n '118,170p' tmp_codex/salidas/repro/tmp_codex/metodo-ejecutor.ts && rg -n...
++[codex] Command completed: /bin/zsh -lc "sed -n '118,170p' tmp_codex/salidas/repro/tmp_codex/metodo-ejecutor.ts && rg -n... (exit 0)
++[codex] Running command: /bin/zsh -lc 'gitdir=$(git rev-parse --absolute-git-dir) cd tmp_codex/salidas/repro python3 -...
++[codex] Command completed: /bin/zsh -lc 'gitdir=$(git rev-parse --absolute-git-dir) cd tmp_codex/salidas/repro python3 -... (exit 0)
++[codex] Running command: /bin/zsh -lc "nl -ba CLAUDE.md | sed -n '16,43p' nl -ba eval/run.ts | sed -n '183,248p' rg -n...
++[codex] Command completed: /bin/zsh -lc "nl -ba CLAUDE.md | sed -n '16,43p' nl -ba eval/run.ts | sed -n '183,248p' rg -n... (exit 0)
++[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" git diff --check 1eaaa4e..d004169 > tmp_codex/sa...
++[codex] Running command: /bin/zsh -lc 'cd tmp_codex/salidas/repro && env -u DATABASE_URL -u ANTHROPIC_API_KEY -u N8N_V...
++[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" git diff --check 1eaaa4e..d004169 > tmp_codex/sa... (exit 0)
++[codex] Command completed: /bin/zsh -lc 'cd tmp_codex/salidas/repro && env -u DATABASE_URL -u ANTHROPIC_API_KEY -u N8N_V... (exit 0)
++[codex] Running command: /bin/zsh -lc "for f in tmp_codex/salidas/t16-{controles-entrada.ts,controles-tdd.mjs,juez-rep...
++[codex] Command completed: /bin/zsh -lc "for f in tmp_codex/salidas/t16-{controles-entrada.ts,controles-tdd.mjs,juez-rep... (exit 0)
++[codex] Running command: /bin/zsh -lc "tail -18 tmp_codex/salidas/vitest-local.txt && rg -n 'DATABASE_URL|createPool|P...
++[codex] Command completed: /bin/zsh -lc "tail -18 tmp_codex/salidas/vitest-local.txt && rg -n 'DATABASE_URL|createPool|P... (exit 0)
++[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" raiz="$PWD/tmp_codex/salidas" pgdata=$(mktemp -d...
++[codex] Command failed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" raiz="$PWD/tmp_codex/salidas" pgdata=$(mktemp -d... (exit 1)
++[codex] Running command: /bin/zsh -lc "nl -ba src/pipeline/implicacion.ts | sed -n '25,78p' nl -ba herramientas/lib/au...
++[codex] Command completed: /bin/zsh -lc "nl -ba src/pipeline/implicacion.ts | sed -n '25,78p' nl -ba herramientas/lib/au... (exit 0)
++[codex] Running command: /bin/zsh -lc "ls -ld tmp_codex/salidas/controles*; ls tmp_codex/salidas | wc -l; git status -...
++[codex] Command completed: /bin/zsh -lc "ls -ld tmp_codex/salidas/controles*; ls tmp_codex/salidas | wc -l; git status -... (exit 0)
++[codex] Running command: /bin/zsh -lc "rg -n 'juez|5 €|cobertura' docs/evidencia/2026-12-11-eval-v1.1.md | head -23; s...
++[codex] Command failed: /bin/zsh -lc "rg -n 'juez|5 €|cobertura' docs/evidencia/2026-12-11-eval-v1.1.md | head -23; s... (exit 1)
++[codex] Running command: /bin/zsh -lc "cat > tmp_codex/RESULTADO.md <<'EOF' # A01-AUDITORIA · Dictamen D33 **Dictamen:...
++[codex] Command completed: /bin/zsh -lc "cat > tmp_codex/RESULTADO.md <<'EOF' # A01-AUDITORIA · Dictamen D33 **Dictamen:... (exit 0)
++[codex] Running command: /bin/zsh -lc "python3 - <<'PY' from pathlib import Path import re r=Path('tmp_codex/RESULTADO...
++[codex] Command completed: /bin/zsh -lc "python3 - <<'PY' from pathlib import Path import re r=Path('tmp_codex/RESULTADO... (exit 0)
++[codex] Assistant message captured: **Dictamen D33: mantener abierta la auditoría en `d004169`.** El [RESULTADO.md](/Users/fonsi/...
++[codex] Turn completed.
++**Dictamen D33: mantener abierta la auditoría en `d004169`.** El [RESULTADO.md](/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a01/tmp_codex/RESULTADO.md) contiene los hallazgos, las órdenes y las salidas reproducibles.
++
++- **Las dos cantidades incorrectas llegan a la respuesta.** Para «5.000 euros», el auditor coteja el sufijo `000 euros`, presente en «3.000 euros». Para «20 por ciento», encuentra esa cifra en otro párrafo que regula el recargo. La cita sobre la reducción dice 25 %.
++- **T16 P1-3 y P1-4 están corregidos en los guiones reproducidos.** P1-5 queda corregido con el reloj de evaluación fijado a la fecha del caso. En el chat, una pregunta sobre 2014 todavía pudo recibir una respuesta basada en la versión de 2026.
++- **Quedan abiertas las puertas de gasto y evaluación.** Un lote simulado agotó el presupuesto antes de terminar. La CLI de evaluación ignora `IMPLICACION=on`, por lo que queda pendiente medir la cobertura exigida por D31.
++
++Vitest registró **645 pruebas pasadas y 14 omitidas**. El sandbox impidió inicializar el Postgres efímero. Toda la evidencia nueva quedó en `tmp_codex/`.
+diff --git a/docs/encargos/RECIBOS/20261211_T33-CIFRAS/ENCARGO.md b/docs/encargos/RECIBOS/20261211_T33-CIFRAS/ENCARGO.md
+new file mode 100644
+index 0000000..99fd7ca
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T33-CIFRAS/ENCARGO.md
+@@ -0,0 +1,42 @@
++# T33-CIFRAS · El auditor coteja las cifras con la cita de su marcador
++
++Complejidad: alta (decide qué cifras llegan al usuario; cambia la batería de contradicciones)
++Skills: superpowers:test-driven-development, superpowers:systematic-debugging, superpowers:verification-before-completion
++
++## Antecedentes
++
++- Auditoría A01, hallazgo P1-1 (`docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md`): en `src/core/audit.ts` la comprobación de cifras (1) compara por sufijo, así que
++  «5.000 euros» casa con «3.000 euros» (ambas leen `000 euros`), y (2) busca la cifra en **todo el texto del bloque**
++  (`version.text`), así que «20 por ciento» pasa porque aparece en otro párrafo, aunque la cita dice 25.
++
++## Lo que hay que hacer
++
++1. Las cifras con dígitos de una línea se normalizan (separadores de miles y decimales, `%` y «por ciento») y se
++   comparan como número completo, nunca por sufijo.
++2. Se cotejan con **las citas vinculadas a su marcador** (reutiliza la vinculación de `src/core/citas.ts`), no con el
++   bloque entero. Una cifra que no está en su cita → `cifra_sin_respaldo`.
++3. Las cifras escritas con letras («nueve meses») quedan fuera de este control: las cubre la comprobación de
++   implicación. Dilo en un comentario y en un test.
++4. **Solo informe** (sin cambiar nada más): vuelve a auditar las respuestas reales guardadas en los informes de
++   `eval/resultados/` que llevan `respuestas`, con la regla vieja y con la nueva, y cuenta cuántas líneas pasa a quitar
++   la nueva. Es el coste en cobertura del arreglo.
++
++## Archivos que puedes tocar
++
++`src/core/audit.ts`, `src/core/citas.ts`, `tests/core/*`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
++
++## Tests
++
++- Primero en rojo, a partir de las reproducciones de A01 (guiones en `/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a01/tmp_codex/salidas/repro/tmp_codex/` y salidas junto a `docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md`; léelos y
++  conviértelos en tests). Después, el cambio mínimo.
++- Los tests no dependen del `.git` del repositorio (`docs/conocimiento/paginas/trampas-encargos.md`).
++- Órdenes (todas a 0), con su salida pegada en RESULTADO.md: los tests del área, `pnpm typecheck`, `pnpm lint`,
++  `GIT_DIR=/nonexistent` delante de los tests del área, y `pnpm verificar` (la cola es escribible desde tu sandbox).
++- Prohibido llamar a la API de Anthropic o a la red.
++
++## Aceptación
++
++- RESULTADO.md, con «## Skills usadas», enumera cada punto → test → archivo:línea. Solo cambian los archivos permitidos.
++
++No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
++en tmp_codex/RESULTADO.md.
+diff --git a/docs/encargos/RECIBOS/20261211_T33-CIFRAS/INICIO.json b/docs/encargos/RECIBOS/20261211_T33-CIFRAS/INICIO.json
+new file mode 100644
+index 0000000..98b9646
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T33-CIFRAS/INICIO.json
+@@ -0,0 +1,8 @@
++{
++  "tarjeta": "T33-CIFRAS",
++  "slug": "cifras",
++  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-cifras",
++  "rama": "codex/cifras",
++  "base_oid": "c35af3a41d98b3f4a94d9b26394ac93724279246",
++  "creado_utc": "2026-12-11T18:23:40.959Z"
++}
+diff --git a/docs/encargos/RECIBOS/20261211_T34-FECHA/ENCARGO.md b/docs/encargos/RECIBOS/20261211_T34-FECHA/ENCARGO.md
+new file mode 100644
+index 0000000..1a5f0c0
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T34-FECHA/ENCARGO.md
+@@ -0,0 +1,45 @@
++# T34-FECHA · La fecha de la pregunta manda sobre la del planificador, y la implicación distingue rechazo de error
++
++Complejidad: alta (con el reloj real se servía la ley de otra fecha)
++Skills: superpowers:test-driven-development, superpowers:systematic-debugging, superpowers:verification-before-completion
++
++## Antecedentes
++
++- Auditoría A01, hallazgo P1-2 (`docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md`): T19 solo acepta la fecha del planificador si el usuario la escribió o no es
++  posterior a hoy; con el **reloj real** del chat, un plan que propone la fecha de hoy se acepta aunque la pregunta hable
++  de 2014, y se sirve la versión de 2026. En la evaluación no se veía porque allí «hoy» es la fecha del caso.
++- Hallazgo P2 (D31): `comprobarImplicacion` devuelve lo mismo (`[]`) ante un rechazo válido y ante una salida inválida.
++
++## Lo que hay que hacer
++
++1. **Fecha**: si la pregunta o el historial mencionan una fecha o un año explícitos, la fecha de referencia debe
++   corresponder a lo mencionado; si el plan propone otra (también la de hoy), **abstención conservadora** con un motivo
++   claro que pida precisar la fecha (añádelo a `MotivoAbstencion` en `contrato.ts`). Sin fecha mencionada, `today()`.
++   Pruébalo con el **reloj real** (today ≠ fecha del caso), no solo con el de la evaluación.
++   **Detección estricta de fechas**: «Ley 39/2015», «Real Decreto 1/2010» o «Reglamento (UE) 2016/679» no son una
++   fecha mencionada; un test con nombre para cada uno.
++   **Aceptación sin API**: para cada una de las 100 preguntas selladas de `eval/cases/v1.1.jsonl`, un plan con fecha igual
++   a su `fecha_referencia` no se abstiene; y con el reloj real, una pregunta sin fecha no se abstiene. Pega el recuento.
++   Si prefieres no añadir un motivo nuevo, reutiliza uno existente con su propio mensaje (como hace el verificador).
++2. **Implicación**: `comprobarImplicacion` devuelve un resultado que distingue `rechazadas` (veredicto válido) de
++   `salida_invalida`; el chat sigue quitando todo ante salida inválida, pero la medición podrá invalidar la ejecución.
++
++## Archivos que puedes tocar
++
++`src/pipeline/plan.ts`, `src/pipeline/run.ts`, `src/pipeline/implicacion.ts`, `src/pipeline/contrato.ts`, `src/server/*`, `app/*`, `eval/judge.ts` (solo si el motivo nuevo obliga), `tests/pipeline/*`, `tests/server/*`, `tests/ui/*`, `tests/eval/*`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
++
++## Tests
++
++- Primero en rojo, a partir de las reproducciones de A01 (guiones en `/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a01/tmp_codex/salidas/repro/tmp_codex/` y salidas junto a `docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md`; léelos y
++  conviértelos en tests). Después, el cambio mínimo.
++- Los tests no dependen del `.git` del repositorio (`docs/conocimiento/paginas/trampas-encargos.md`).
++- Órdenes (todas a 0), con su salida pegada en RESULTADO.md: los tests del área, `pnpm typecheck`, `pnpm lint`,
++  `GIT_DIR=/nonexistent` delante de los tests del área, y `pnpm verificar` (la cola es escribible desde tu sandbox).
++- Prohibido llamar a la API de Anthropic o a la red.
++
++## Aceptación
++
++- RESULTADO.md, con «## Skills usadas», enumera cada punto → test → archivo:línea. Solo cambian los archivos permitidos.
++
++No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
++en tmp_codex/RESULTADO.md.
+diff --git a/docs/encargos/RECIBOS/20261211_T34-FECHA/INICIO.json b/docs/encargos/RECIBOS/20261211_T34-FECHA/INICIO.json
+new file mode 100644
+index 0000000..614777f
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T34-FECHA/INICIO.json
+@@ -0,0 +1,8 @@
++{
++  "tarjeta": "T34-FECHA",
++  "slug": "fecha",
++  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-fecha",
++  "rama": "codex/fecha",
++  "base_oid": "c35af3a41d98b3f4a94d9b26394ac93724279246",
++  "creado_utc": "2026-12-11T18:23:41.078Z"
++}
+diff --git a/docs/encargos/RECIBOS/20261211_T35-GANCHOS-A01/ENCARGO.md b/docs/encargos/RECIBOS/20261211_T35-GANCHOS-A01/ENCARGO.md
+new file mode 100644
+index 0000000..4134efe
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T35-GANCHOS-A01/ENCARGO.md
+@@ -0,0 +1,42 @@
++# T35-GANCHOS-A01 · Ganchos de D32 y D33 que A01 encontró laxos
++
++Complejidad: media (herramientas; sin producto)
++Skills: superpowers:test-driven-development, superpowers:systematic-debugging, superpowers:verification-before-completion
++
++## Antecedentes
++
++- Auditoría A01, hallazgos P2 y P3 sobre D32 y D33 (`docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md`).
++
++## Lo que hay que hacer
++
++1. **D32**: lee antes, en solo lectura, cómo aparece un resultado real del advisor en la transcripción de esta sesión
++   (`/Users/fonsi/.claude/projects/-Users-fonsi-Documents-n8nJuridico/51010a98-0ce1-4d34-8e0d-988a59d33d10.jsonl`) y
++   escribe los tests con ese formato. Una consulta solo cuenta si el advisor **respondió sin error** (hay un resultado del advisor que no es
++   `advisor_tool_result_error`); una invocación sin respuesta no vale.
++2. **D33**: `.projectmem/plan.md` **no** se excluye de la auditoría cruzada (lo edita Claude: son decisiones); sí se siguen
++   excluyendo los archivos regenerados.
++3. **D33**: `auditado` solo acredita los commits **listados** en el encargo del recibo verificado, no todo el rango.
++4. **D33**: un encargo terminado (`META.json` de fin) sin `REVISION.md` **no** cuenta como «en curso» en el gancho de
++   cierre.
++5. **P3**: la clave del contador de fallos distingue órdenes con el mismo script y argumentos distintos
++   (`node uno.mjs a` frente a `node uno.mjs b`).
++
++## Archivos que puedes tocar
++
++`herramientas/lib/advisor.mjs`, `herramientas/lib/auditoria.mjs`, `herramientas/lib/ganchos.mjs`, `herramientas/lib/normas.mjs`, sus `.test.mjs`, `herramientas/gancho.mjs`, `herramientas/codex.mjs`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
++
++## Tests
++
++- Primero en rojo, a partir de las reproducciones de A01 (guiones en `/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a01/tmp_codex/salidas/repro/tmp_codex/` y salidas junto a `docs/encargos/RECIBOS/20261211_A01-AUDITORIA/RESULTADO.md`; léelos y
++  conviértelos en tests). Después, el cambio mínimo.
++- Los tests no dependen del `.git` del repositorio (`docs/conocimiento/paginas/trampas-encargos.md`).
++- Órdenes (todas a 0), con su salida pegada en RESULTADO.md: los tests del área, `pnpm typecheck`, `pnpm lint`,
++  `GIT_DIR=/nonexistent` delante de los tests del área, y `pnpm verificar` (la cola es escribible desde tu sandbox).
++- Prohibido llamar a la API de Anthropic o a la red.
++
++## Aceptación
++
++- RESULTADO.md, con «## Skills usadas», enumera cada punto → test → archivo:línea. Solo cambian los archivos permitidos.
++
++No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
++en tmp_codex/RESULTADO.md.
+diff --git a/docs/encargos/RECIBOS/20261211_T35-GANCHOS-A01/INICIO.json b/docs/encargos/RECIBOS/20261211_T35-GANCHOS-A01/INICIO.json
+new file mode 100644
+index 0000000..a5f3315
+--- /dev/null
++++ b/docs/encargos/RECIBOS/20261211_T35-GANCHOS-A01/INICIO.json
+@@ -0,0 +1,8 @@
++{
++  "tarjeta": "T35-GANCHOS-A01",
++  "slug": "ganchos-a01",
++  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-ganchos-a01",
++  "rama": "codex/ganchos-a01",
++  "base_oid": "c35af3a41d98b3f4a94d9b26394ac93724279246",
++  "creado_utc": "2026-12-11T18:23:41.204Z"
++}
+diff --git a/docs/evidencia/2026-12-11-eval-v1.0-invalida.md b/docs/evidencia/2026-12-11-eval-v1.0-invalida.md
+index a1cc824..3c8b00d 100644
+--- a/docs/evidencia/2026-12-11-eval-v1.0-invalida.md
++++ b/docs/evidencia/2026-12-11-eval-v1.0-invalida.md
+@@ -1,6 +1,6 @@
+ # Evaluación v1.0 con Haiku 5.5: ejecución INVÁLIDA (2026-12-11)
+ 
+-Informe completo: `eval/resultados/2026-12-11-claude-haiku-5-5.json`. Batería v1.0 (sha256 `1fb5eec2…58d8`). Coste: 0,13 €.
++Informe completo: `eval/resultados/2026-12-11-v1.0-claude-haiku-5-5.json`. Batería v1.0 (sha256 `1fb5eec2…58d8`). Coste: 0,13 €.
+ 
+ | Medida | Resultado | Criterio (D20) |
+ |---|---|---|
+@@ -12,7 +12,9 @@ Informe completo: `eval/resultados/2026-12-11-claude-haiku-5-5.json`. Batería v
+ Por qué no vale como medida del chat (dos fallos de la medición, no del chat):
+ 
+ 1. **Fecha de referencia.** El evaluador preguntaba con la fecha de hoy, aunque cada caso tiene su `fecha_referencia`.
+-   36 de las 40 preguntas LITERAL no dan fecha y sus casos esperan la versión del 2024-06-03. La LAU cambió en octubre
++   Esta línea decía antes «36 de las 40 preguntas LITERAL… esperan la versión del 2024-06-03», y era falso (lo señalaron
++   T16 y A01): solo 6 de las 40 tienen esa fecha de referencia y ninguna espera esa versión. El defecto de fondo sí
++   existió: las preguntas se hacían con la fecha de hoy en vez de la del caso. La LAU cambió en octubre
+    de 2026, así que el chat citó la versión de hoy, correcta para hoy, y el juez la marcó como `vigencia_falsa`: 10 de
+    los 11 casos con ese P0 son de la LAU. Corrección: cada pregunta se hace con su `fecha_referencia` como «hoy».
+ 2. **Canarios aprobables.** `can-lgt-ficticio` y `can-lsc-ficticio` son en realidad premisas falsas: el chat las
+diff --git a/docs/evidencia/2026-12-11-eval-v1.1.md b/docs/evidencia/2026-12-11-eval-v1.1.md
+index 850b973..d7c0f6f 100644
+--- a/docs/evidencia/2026-12-11-eval-v1.1.md
++++ b/docs/evidencia/2026-12-11-eval-v1.1.md
+@@ -81,7 +81,9 @@ con el auditor corregido (T16 P1-4), porque cambiará las cifras de las dos conf
+ 
+ ## Redactor `medium` frente a `high`: veredicto de la regla prerregistrada
+ 
+-Tres ejecuciones válidas de cada configuración con T15 (sin errores técnicos ni canarios aprobados). Las del redactor en
++Tres ejecuciones de cada configuración con T15, sin canarios aprobados. Que no hubo errores técnicos se comprobó en los
++registros de consola de cada ejecución (sin «error inesperado»); los informes no guardan ese contador ni la revisión de
++git (A01, P3). Las del redactor en
+ `medium` son t15, r2 y r3; las del redactor en `high`, h1, h2 y h3.
+ 
+ | Configuración | Citas correctas (peor de 3) | P0 (media) | Aprobados (media) |
+diff --git a/docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md b/docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md
+index 6cd303c..63f140a 100644
+--- a/docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md
++++ b/docs/evidencia/2026-12-11-t16-reproducciones-tras-arreglos.md
+@@ -9,10 +9,11 @@ Guiones de la auditoría T16 (`juez-repro.ts`, `pipeline-repro.ts`, `pipeline-re
+ | P1-7 caché que sirve una norma ya derogada | Ya no se reproduce (abstención dentro del TTL) |
+ | P2-9 ficha antigua que sobrescribe una nueva | Ya no se reproduce |
+ | P2-1 jurisdicción descartada como P0 | Ya no se reproduce |
+-| P2-3 verificador con cita ajena | Ya no se reproduce |
++| P2-3 verificador con cita ajena | **Sigue** (la afirmación anterior, «ya no se reproduce», era falsa; A01 lo refutó): el control exige que el fragmento esté en una referencia seleccionada, pero no comprueba que sea pertinente, y ante JSON inválido sigue con toda la evidencia |
+ | P1-2 cita literal con la conclusión contraria | **Sigue**: T25 (implicación) está desactivado hasta medirlo, y el juez v2 no detecta contradicciones |
+-| P1-8 tope de gasto tras el cargo | **Cerrado con T20**: la reserva se hace antes de cada llamada y es atómica en Postgres (`d4c2927`; tests de ramas en `78a16c6`; gasto liquidado en la evaluación en `6d706e8`). Sus tests D3 (`D3_CRUCE_5_EUROS`, `D3_DOS_INSTANCIAS`) corren contra Postgres real: con `DATABASE_URL` y `N8N_VERIFICAR=1`, `test:cobertura` dio 656 tests aprobados en el worktree de T20. La CI de `main` aún no los ha ejecutado sobre un Postgres vacío |
++| P1-8 tope de gasto tras el cargo | **Cerrado en parte con T20**: la reserva previa y atómica por llamada está hecha (`d4c2927`, `78a16c6`, `6d706e8`). **Sigue abierto** (auditoría A01, P1-3): la estimación del lote usa el coste medio histórico y una evaluación puede empezar y quedarse sin saldo a mitad. Queda como sospecha que el coste real supere la cota de una llamada |
+ | P1-3, P1-4 y P1-5 | Los guiones se cortan antes (el chat ahora se abstiene donde antes respondía); cubiertos por los tests en rojo de T18 y T19, pero no confirmados con el guion original |
+ 
+-Conclusión: P1-8 queda cerrado con T20. Siguen abiertos P1-2 (la implicación está pendiente de medir con la prueba de
+-contradicciones) y la confirmación de P1-3, P1-4 y P1-5 con sus guiones, que comprueba la auditoría A01.
++Conclusión (corregida tras la auditoría A01): P1-3, P1-4 y P1-5 quedan confirmados con sus guiones originales en la
++evaluación (P1-5 sigue abierto en el chat con el reloj real: T34). Siguen abiertos P1-2 (implicación por medir), P1-8 en
++la estimación del lote y P2-3.
+diff --git a/herramientas/lib/frontera.test.mjs b/herramientas/lib/frontera.test.mjs
+index b4af7e1..a1cdfd2 100644
+--- a/herramientas/lib/frontera.test.mjs
++++ b/herramientas/lib/frontera.test.mjs
+@@ -55,7 +55,7 @@ test("P2-14: pnpm test usa la cola y Bash exige la entrada explícita por ella",
+ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento preparado", (t) => {
+   const { dir, escribir, git } = fixture(t);
+   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+-  for (const nombre of ["ayuda", "ganchos"]) {
++  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
+     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
+   }
+   escribir("herramientas/lib/simple.test.mjs", "export {};\n");
+@@ -80,6 +80,46 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
+   assert.equal(sinPreparar.status, 0, sinPreparar.stderr);
+ });
+ 
++test("T30: la CLI ejecuta y anuncia las etapas de cada grupo", (t) => {
++  const { dir, escribir, git } = fixture(t);
++  escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
++  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
++    const ruta = `herramientas/lib/${nombre}.mjs`;
++    escribir(ruta, leer(ruta));
++  }
++  escribir("docs/README.md", "Documento");
++  escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
++  escribir(".github/workflows/verificar.yml", "Workflow");
++  git("add", "docs", ".github");
++  for (const binario of ["node", "actionlint", "lychee", "osv-scanner", "gitleaks", "pnpm"]) {
++    escribir(`bin/${binario}`, `#!/bin/sh\necho 'ejecutado ${binario}' "$@" >> etapas.log\n`, 0o755);
++  }
++  const etapasCi = [
++    /^node --test/, /^node herramientas\/saber.mjs lint$/, /^gitleaks git/,
++    /^actionlint /, /^lychee /, /^osv-scanner scan/, /^pnpm typecheck$/, /^pnpm lint$/,
++    /^node herramientas\/verificar.mjs producto pnpm test:cobertura$/, /^pnpm duplicados$/,
++  ];
++  const etapaMutaciones = /^node herramientas\/verificar.mjs producto pnpm mutar$/;
++  for (const [grupo, esperado] of [
++    ["ci", etapasCi], ["mutaciones", [etapaMutaciones]], ["todo", [...etapasCi, etapaMutaciones]],
++  ]) {
++    const registro = path.join(dir, "etapas.log");
++    fs.rmSync(registro, { force: true });
++    const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", grupo], {
++      cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` },
++    });
++    assert.equal(salida.status, 0, salida.stderr);
++    const ejecutadas = fs.readFileSync(registro, "utf8").trim().split("\n");
++    assert.equal(ejecutadas.length, esperado.length);
++    esperado.forEach((patron, indice) => assert.match(ejecutadas[indice].replace(/^ejecutado /, ""), patron));
++    const inicios = salida.stdout.match(/^verificar: inicio (.+)$/gm);
++    const finales = salida.stdout.match(/^verificar: fin (.+) \(ok, [\d.]+ s\)$/gm);
++    const total = esperado.length + Number(grupo !== "mutaciones"); // Incluye el tope de tamaño.
++    assert.equal(inicios?.length, total);
++    assert.equal(finales?.length, total);
++  }
++});
++
+ test("P2-13: el gancho de push recibe los OID por stdin", () => {
+   assert.match(leer("lefthook.yml"), /pre-push:[\s\S]*?use_stdin: true[\s\S]*?verificar\.mjs push/);
+ });
+@@ -89,7 +129,7 @@ test("P2-13: pre-push comprueba el árbol enviado y pasa su OID a gitleaks con e
+   const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+   escribir("docs/README.md", "Documento del árbol");
+   escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
+-  for (const nombre of ["ayuda", "ganchos"]) {
++  for (const nombre of ["ayuda", "ganchos", "verificar"]) {
+     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
+   }
+   escribir("herramientas/lib/simple.test.mjs", "export {};\n");
+diff --git a/herramientas/lib/verificar.mjs b/herramientas/lib/verificar.mjs
+new file mode 100644
+index 0000000..d43d695
+--- /dev/null
++++ b/herramientas/lib/verificar.mjs
+@@ -0,0 +1,15 @@
++// NUEVO-PORQUE: T30. El contrato de los grupos de CI se comprueba sin lanzar herramientas.
++export const comprobacionesRepo = [
++  "herramientas", "saber", "gitleaks", "tamaño", "actionlint", "lychee", "osv",
++];
++
++const comprobacionesCi = [...comprobacionesRepo, "typecheck", "lint", "test:cobertura", "duplicados"];
++
++export function seleccionarComprobaciones(grupo) {
++  switch (grupo) {
++    case "ci": return [...comprobacionesCi];
++    case "mutaciones": return ["mutar"];
++    case "todo": return [...comprobacionesCi, ...seleccionarComprobaciones("mutaciones")];
++    default: throw new Error(`grupo de verificación desconocido: ${grupo}`);
++  }
++}
+diff --git a/herramientas/lib/verificar.test.mjs b/herramientas/lib/verificar.test.mjs
+new file mode 100644
+index 0000000..a72a810
+--- /dev/null
++++ b/herramientas/lib/verificar.test.mjs
+@@ -0,0 +1,14 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { seleccionarComprobaciones } from "./verificar.mjs";
++
++test("CI y mutaciones forman todo sin solaparse", () => {
++  const ci = seleccionarComprobaciones("ci");
++  const mutaciones = seleccionarComprobaciones("mutaciones");
++  assert.deepEqual(ci, [
++    "herramientas", "saber", "gitleaks", "tamaño", "actionlint", "lychee", "osv",
++    "typecheck", "lint", "test:cobertura", "duplicados",
++  ]);
++  assert.deepEqual(mutaciones, ["mutar"]);
++  assert.deepEqual([...ci, ...mutaciones], seleccionarComprobaciones("todo"));
++});
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index e1f8380..2aaf31e 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -1,6 +1,8 @@
+ #!/usr/bin/env node
+ // NUEVO-PORQUE: una sola verificación para pre-commit, pre-push y la CI (B3, B4, D16).
+-// Uso: node herramientas/verificar.mjs [todo]   CI: toda la historia, todo el repo y `pnpm verificar`
++// Uso: node herramientas/verificar.mjs [todo]   todas las comprobaciones del checkout
++//      node herramientas/verificar.mjs ci       todas las comprobaciones salvo Stryker
++//      node herramientas/verificar.mjs mutaciones   solo Stryker con Postgres
+ //      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
+ //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
+ //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
+@@ -11,6 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
+ import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
++import { comprobacionesRepo, seleccionarComprobaciones } from "./lib/verificar.mjs";
+ 
+ if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
+ 
+@@ -27,13 +30,27 @@ function comprobarGit(cwd, env, ...args) {
+   return execFileSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+ }
+ 
+-function paso(nombre, orden, args, cwd, env = entorno) {
+-  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8" });
++function etapa(nombre, comprobar) {
++  const inicio = performance.now();
++  let estado = "fallo";
++  fs.writeSync(1, `verificar: inicio ${nombre}\n`);
++  try {
++    const fallo = comprobar();
++    if (!fallo) estado = "ok";
++    return fallo;
++  } finally {
++    const segundos = ((performance.now() - inicio) / 1000).toFixed(2);
++    fs.writeSync(1, `verificar: fin ${nombre} (${estado}, ${segundos} s)\n`);
++  }
++}
++
++function paso(nombre, orden, args, cwd, env = entorno, stdio = "pipe") {
++  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8", stdio });
+   if (r.error?.code === "ENOENT") return `${nombre}: no encuentro «${orden}» (instálalo; no se salta)`;
+   return r.status === 0 ? null : `${nombre}: falla «${[orden, ...args].join(" ")}»\n${((r.stdout ?? "") + (r.stderr ?? "")).trim().slice(-2000)}`;
+ }
+ 
+-function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
++function prepararComprobacionesRepo({ cwd, envGit, staged, oid, bytesPreparados }) {
+   const env = bytesPreparados ? { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) } : entorno;
+   const { archivosGrandes, faltaDocumentacion } = cargar(path.join(cwd, "herramientas/lib/ganchos.mjs"));
+   const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
+@@ -49,24 +66,65 @@ function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
+     .map((f) => path.join("herramientas/lib", f));
+   const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
+   const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
+-  const fallos = [
+-    paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
+-    paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
+-    paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
++  return {
++    herramientas: () => paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
++    saber: () => paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
++    gitleaks: () => paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
+       ...(oid ? [`--log-opts=${oid}`] : []), "--redact", "--no-banner", "."], cwd, envGit),
+-    grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
+-    staged && faltaDocumentacion(cambios) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
+-    workflows.length ? paso("actionlint", "actionlint", workflows, cwd, env) : null,
+-    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
+-    !staged || rutas.includes("pnpm-lock.yaml")
+-      ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
+-  ];
++    tamaño: () => grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
++    documentacion: () => faltaDocumentacion(cambios)
++      ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
++    actionlint: workflows.length ? () => paso("actionlint", "actionlint", workflows, cwd, env) : null,
++    lychee: md.length ? () => paso("lychee (enlaces)", "lychee",
++      ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
++    osv: !staged || rutas.includes("pnpm-lock.yaml")
++      ? () => paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
++  };
++}
++
++function ejecutarComprobaciones(nombres, comprobaciones) {
++  return nombres.filter((nombre) => comprobaciones[nombre])
++    .map((nombre) => etapa(nombre, comprobaciones[nombre])).filter(Boolean);
++}
++
++function tieneProducto(cwd) {
+   const pkg = path.join(cwd, "package.json");
+-  if (!staged && fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar) {
+-    const falloInstalacion = oid ? paso("dependencias del árbol", "pnpm", ["install", "--frozen-lockfile"], cwd, env) : null;
+-    fallos.push(falloInstalacion ?? paso("pnpm verificar", "pnpm", ["verificar"], cwd, env));
++  return fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar;
++}
++
++function verificarCopiaPreparada(contexto) {
++  const { cwd, oid, staged } = contexto;
++  const nombres = [...comprobacionesRepo];
++  if (staged) nombres.splice(nombres.indexOf("actionlint"), 0, "documentacion");
++  const fallos = ejecutarComprobaciones(nombres, prepararComprobacionesRepo(contexto));
++  if (oid && tieneProducto(cwd)) {
++    const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
++    const fallo = etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
++      ["install", "--frozen-lockfile"], cwd, env, "inherit"))
++      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar"], cwd, env, "inherit"));
++    if (fallo) fallos.push(fallo);
++  }
++  return fallos;
++}
++
++function verificarCheckout(grupo) {
++  const seleccion = seleccionarComprobaciones(grupo);
++  const repo = seleccion.filter((nombre) => comprobacionesRepo.includes(nombre));
++  const fallos = repo.length ? ejecutarComprobaciones(repo, prepararComprobacionesRepo({
++    cwd: RAIZ, envGit: process.env, staged: false,
++  })) : [];
++  if (grupo === "todo" && !tieneProducto(RAIZ)) return fallos;
++
++  for (const nombre of seleccion.filter((nombre) => !comprobacionesRepo.includes(nombre))) {
++    const fallo = etapa(nombre, () => {
++      if (["test:cobertura", "mutar"].includes(nombre)) {
++        return paso(nombre, "node", ["herramientas/verificar.mjs", "producto", "pnpm", nombre], RAIZ, entorno, "inherit");
++      }
++      return paso(nombre, "pnpm", [nombre], RAIZ, entorno, "inherit");
++    });
++    if (fallo) return [...fallos, fallo];
+   }
+-  return fallos.filter(Boolean);
++  return fallos;
+ }
+ 
+ // Lee blobs directamente: una copia de checkout aplicaría filtros y conversiones de fin de línea.
+@@ -124,7 +182,7 @@ function verificarCopia(oid) {
+       fs.copyFileSync(indice, envGit.GIT_INDEX_FILE);
+     }
+     const bytesPreparados = materializarIndice(cwd, envGit);
+-    return verificar({ cwd, envGit, staged: !oid, oid, bytesPreparados });
++    return verificarCopiaPreparada({ cwd, envGit, staged: !oid, oid, bytesPreparados });
+   } finally {
+     fs.rmSync(dir, { recursive: true, force: true });
+   }
+@@ -144,8 +202,8 @@ function verificarPush(entrada) {
+ }
+ 
+ const [orden = "todo", ...args] = process.argv.slice(2);
+-if (!["commit", "push", "todo", "producto"].includes(orden)) {
+-  console.error("uso: node herramientas/verificar.mjs [todo|commit|push]");
++if (!["commit", "push", "todo", "ci", "mutaciones", "producto"].includes(orden)) {
++  console.error("uso: node herramientas/verificar.mjs [todo|ci|mutaciones|commit|push]");
+   process.exit(2);
+ }
+ try {
+@@ -159,7 +217,7 @@ try {
+   } else {
+     const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
+       : orden === "commit" ? verificarCopia()
+-      : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
++      : verificarCheckout(orden);
+     for (const f of fallos) console.error(`verificar: ${f}`);
+     if (!fallos.length) console.log(`verificar ${orden}: ok`);
+     process.exitCode = fallos.length ? 1 : 0;
+diff --git a/src/core/audit.ts b/src/core/audit.ts
+index 2501bb4..3271ef7 100644
+--- a/src/core/audit.ts
++++ b/src/core/audit.ts
+@@ -2,6 +2,7 @@
+ import type { Evidence } from '../domain/types';
+ import { cotejarGrupo, evidenciasPorRef, evidenciaVigente, vincularCitas } from './citas';
+ import { normalizeText } from './normalize';
++import { verifyQuote } from './quotes';
+ 
+ export type SentenceVerdict =
+   | { kind: 'ok'; text: string; refs: string[] }
+@@ -14,25 +15,65 @@ export interface AuditResult {
+   finalText: string;
+ }
+ 
+-// Una cifra cuenta solo como palabra completa: «30 días» no está en «130 días», ni «uno» en «ninguno».
+-const BORDE_ANTES = '(?<![\\p{L}\\p{N}])';
+-const BORDE_DESPUES = '(?![\\p{L}\\p{N}])';
++// Repertorio histórico de cardinales escritos con letras que comprueba el auditor.
++const CARDINALES = new Map([
++  ['uno', '1'], ['dos', '2'], ['tres', '3'], ['cuatro', '4'], ['cinco', '5'],
++  ['seis', '6'], ['siete', '7'], ['ocho', '8'], ['nueve', '9'], ['diez', '10'],
++  ['doce', '12'], ['quince', '15'], ['veinte', '20'], ['treinta', '30'],
++]);
++const DIGITOS = /[+\-−]?(?:\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*|[.,]\d+)/u.source;
++// Los cardinales compuestos quedan fuera del repertorio, incluido su último componente.
++const PREFIJO_COMPUESTO = /(?<!(?:^|[^\p{L}\p{N}])(?:(?:veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa) y|ciento|(?:(?:dos|tres|cuatro|seis|sete|ocho|nove)cient|quinient)[oa]s|mil|(?:[mb]|tr|cuatr|quint|sext|sept|oct|non|dec)ill(?:ón|ones)) )/u.source;
+ const CIFRA = new RegExp(
+-  `${BORDE_ANTES}(\\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|quince|veinte|treinta)\\s+(días|meses|años|euros|por ciento|%)${BORDE_DESPUES}`,
++  String.raw`(?<![\p{L}\p{N}]|\d[.,])(${DIGITOS}|${PREFIJO_COMPUESTO}(?:${[...CARDINALES.keys()].join('|')}))(?: *%| +(días|meses|años|euros|por ciento))(?![\p{L}\p{N}])`,
+   'giu',
+ );
+ 
+-function cifrasRespaldadas(linea: string, fuentes: string[]): boolean {
+-  const textos = fuentes.map(normalizeText);
+-  for (const [cifra] of linea.matchAll(CIFRA)) {
+-    const enFuente = new RegExp(`${BORDE_ANTES}${cifra}${BORDE_DESPUES}`, 'iu')   // la cifra solo tiene letras, dígitos, espacios y %;
+-    if (!textos.some((texto) => enFuente.test(texto))) return false;
+-  }
+-  return true;
++function normalizarNumero(numero: string): string {
++  const sinEspacios = numero.replaceAll(' ', '').replace('−', '-')
++    .replace(/^([+-]?)(?=[.,])/u, (_, signo: string) => `${signo}0`);
++  // El punto agrupa miles en español. La coma agrupa miles en la variante con punto decimal explícito.
++  const sinMiles = sinEspacios
++    .replace(/^([+-]?[1-9]\d{0,2}(?:\.\d{3})+)(,\d+)?$/u, (_, entero: string, decimal: string = '') => entero.replaceAll('.', '') + decimal)
++    .replace(/^([+-]?[1-9]\d{0,2}(?:,\d{3})+)(\.\d+)$/u, (_, entero: string, decimal: string) => entero.replaceAll(',', '') + decimal);
++  const partes = /^([+-]?)(\d+)(?:[,.](\d+))?$/u.exec(sinMiles);
++  if (partes === null) return numero;
++  const [, signo, entero = '', decimal = ''] = partes;
++  const magnitud = `${entero.replace(/^0+(?=\d)/u, '')}.${decimal.replace(/0+$/u, '')}`;
++  return signo === '-' && magnitud !== '0.' ? `-${magnitud}` : magnitud;
++}
++
++function textoParaCifras(texto: string): string {
++  // Las rayas que separan incisos no son signos aritméticos.
++  return normalizeText(texto.replace(/[–—‐‑]/gu, ' '));
++}
++
++function cifras(texto: string): string[] {
++  return Array.from(textoParaCifras(texto).toLowerCase().matchAll(CIFRA), ([, numero = '', unidad = '%']) =>
++    `${normalizarNumero(CARDINALES.get(numero) ?? numero)} ${unidad === 'por ciento' ? '%' : unidad}`);
++}
++
++function delimitarCifras(texto: string): string {
++  return textoParaCifras(texto).replaceAll('\0', '').replace(CIFRA, '\0$&\0');
++}
++
++function cifrasRespaldadas(texto: string, citas: string[] | null, fuentes: (Evidence | undefined)[]): boolean {
++  const cantidades = cifras(texto);
++  if (cantidades.length === 0) return true;
++
++  // El cotejo literal permite recortar fragmentos. Los delimitadores exigen que la cifra citada
++  // conserve sus dos bordes en el original, incluso cuando abre o cierra un fragmento.
++  const originales = fuentes.flatMap((fuente) => fuente ? [delimitarCifras(fuente.version.text)] : []);
++  const completas = (citas ?? []).filter((cita) => {
++    const delimitada = delimitarCifras(cita);
++    return originales.some((original) => verifyQuote(delimitada, original).ok);
++  });
++  const respaldo = new Set(completas.flatMap(cifras));
++  return cantidades.every((cifra) => respaldo.has(cifra));
+ }
+ 
+ function auditarLinea(text: string, evidencias: ReturnType<typeof evidenciasPorRef>): SentenceVerdict {
+-  const { grupos, finalRespaldado, citaSuelta } = vincularCitas(text);
++  const { grupos, tramos, finalRespaldado, citaSuelta } = vincularCitas(text);
+   const refs = [...new Set(grupos.flatMap((grupo) => grupo.refs))];
+   if (refs.length === 0) return { kind: 'removed', text, reason: 'sin_marcador' };
+ 
+@@ -51,9 +92,9 @@ function auditarLinea(text: string, evidencias: ReturnType<typeof evidenciasPorR
+   if (citaSuelta) return { kind: 'removed', text, reason: 'cita_no_literal' };
+   if (!finalRespaldado) return { kind: 'removed', text, reason: 'sin_marcador' };
+ 
+-  const linea = normalizeText(text);
+-  const fuentes = citadas.map(({ version }) => version.text);
+-  if (!cifrasRespaldadas(linea, fuentes)) return { kind: 'removed', text, reason: 'cifra_sin_respaldo' };
++  if (!tramos.every(({ texto, grupo }) => cifrasRespaldadas(texto, grupo.citas, grupo.refs.map((ref) => evidencias.get(ref))))) {
++    return { kind: 'removed', text, reason: 'cifra_sin_respaldo' };
++  }
+ 
+   return { kind: 'ok', text, refs };
+ }
+diff --git a/src/core/citas.ts b/src/core/citas.ts
+index 1d41c88..518a0db 100644
+--- a/src/core/citas.ts
++++ b/src/core/citas.ts
+@@ -33,17 +33,19 @@ function extraerCitas(texto: string): string[] | null {
+ export function vincularCitas(linea: string) {
+   const texto = sinEtiquetas(linea);
+   let desde = 0;
+-  const grupos = Array.from(texto.matchAll(/(?:\[E\d+\]\s*)+/gu), (grupo) => {
+-    const [marcadores] = grupo;
+-    const citas = extraerCitas(texto.slice(desde, grupo.index));
+-    desde = grupo.index + marcadores.length;
++  const tramos = Array.from(texto.matchAll(/(?:\[E\d+\]\s*)+/gu), (marca) => {
++    const [marcadores] = marca;
++    const tramo = texto.slice(desde, marca.index);
++    const citas = extraerCitas(tramo);
++    desde = marca.index + marcadores.length;
+     const refs = Array.from(marcadores.matchAll(/\[(E\d+)\]/gu), ([, ref]) => ref ?? '');
+-    return { citas, refs };
++    return { texto: tramo, grupo: { citas, refs } };
+   });
++  const grupos = tramos.map(({ grupo }) => grupo);
+   const resto = texto.slice(desde);
+   const citasSueltas = extraerCitas(resto);
+   const citaSuelta = citasSueltas === null || citasSueltas.length > 0;
+-  return { grupos, finalRespaldado: !citaSuelta && /^\p{P}*$/u.test(resto.trim()), citaSuelta };
++  return { grupos, tramos, finalRespaldado: !citaSuelta && /^\p{P}*$/u.test(resto.trim()), citaSuelta };
+ }
+ 
+ type FalloCita = 'sin_cita' | 'cita_corta' | 'cita_no_literal';
+diff --git a/tests/core/audit.test.ts b/tests/core/audit.test.ts
+index 7433bca..5772a3f 100644
+--- a/tests/core/audit.test.ts
++++ b/tests/core/audit.test.ts
+@@ -158,9 +158,7 @@ test.each([
+   { text: 'El plazo es «cinco años» [E1]', evidence: [e1], reason: 'cita_corta' },
+   { text: `${lineaPacto} ${citaFalsa}`, evidence: [e1], reason: 'cita_no_literal' },
+   { text: `«${textoE2}» [E1]`, evidence: [e1, e2], reason: 'cita_no_literal' },
+-  { text: `El plazo mínimo es de diez años «${pacto}» [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
+-  { text: `Se exige un aviso de 30 días ${citaAviso} [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
+-  { text: `Se habla de cinco años y diez días «${pacto}» [E1]`, evidence: [e1, e2], reason: 'cifra_sin_respaldo' },
++  { text: `Se exige un aviso de 31 días ${citaAviso} [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
+ ])('rechaza $text por $reason', ({ text, evidence, reason }) => {
+   expect(auditDraft(text, evidence, opciones).sentences).toEqual([{ kind: 'removed', text, reason }]);
+ });
+@@ -174,9 +172,9 @@ test('rechaza la versión citada cuando hay otra posterior vigente en la fecha d
+ });
+ 
+ test('admite cifras con mayúsculas y espacios consecutivos, incluso si la fuente usa mayúsculas', () => {
+-  const versionMayusculas = { ...versionE2, text: textoE2.replace('diez días', 'DIEZ DÍAS') };
++  const versionMayusculas = { ...versionE2, text: textoE2.replace('diez días', '10 DÍAS') };
+   const evidencia = { ...e2, version: versionMayusculas, block: { ...e2.block, versions: [versionMayusculas] } };
+-  const text = `El plazo es de Cinco  Años y diez días «${pacto}» y «${versionMayusculas.text}» [E1][E2]`;
++  const text = `El plazo es de 10  días «${pacto}» y «${versionMayusculas.text}» [E1][E2]`;
+   expect(auditDraft(text, [e1, evidencia], opciones).sentences).toEqual([
+     { kind: 'ok', text, refs: ['E1', 'E2'] },
+   ]);
+@@ -236,3 +234,121 @@ test('la cifra de la fuente también debe terminar en palabra completa', () => {
+   const text = `El plazo es de 30 días «${e4Version.text}» [E4]`;
+   expect(auditDraft(text, [e4], opciones).sentences).toEqual([{ kind: 'removed', text, reason: 'cifra_sin_respaldo' }]);
+ });
++
++function evidenciaConTexto(text: string, base = e1): Evidence {
++  const version = { ...base.version, text };
++  return { ...base, block: { ...base.block, versions: [version] }, version };
++}
++
++test('A01 P1-1 · la excepción para cuantías de 3.000 euros no respalda 5.000 euros', () => {
++  const cita = 'con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.';
++  const text = `La excepción alcanza a los juicios verbales por cuantía de hasta 5.000 euros. «${cita}» [E1]`;
++  const evidence = [evidenciaConTexto(cita)];
++  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
++  expect(auditDraft(text.replace('5.000', '3.000'), evidence, opciones).sentences[0]?.kind).toBe('ok');
++});
++
++test('A01 P1-1 · el 20 por ciento de otro párrafo no respalda la reducción citada del 25 por ciento', () => {
++  const cita = 'El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley';
++  const parrafo = 'El recargo será del 20 por ciento y excluirá las sanciones que hubieran podido exigirse.';
++  const text = `El contribuyente que reunía los requisitos obtenía una reducción del 20 por ciento del recargo. «${cita}» [E1]`;
++  const evidence = [evidenciaConTexto(`${parrafo}\n\n${cita}`)];
++  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
++  expect(auditDraft(text.replace('20 por ciento', '25 por ciento'), evidence, opciones).sentences[0]?.kind).toBe('ok');
++});
++
++test('cada grupo de marcadores debe respaldar sus propias cifras aunque otro cite la cifra', () => {
++  const cita = 'El primer plazo dura 25 días desde la notificación.';
++  const otra = 'El segundo plazo dura 20 días desde la notificación.';
++  const text = `El primer plazo dura 20 días «${cita}» [E1] y el segundo dura 20 días «${otra}» [E2]`;
++  const evidence = [evidenciaConTexto(cita), evidenciaConTexto(otra, e2)];
++  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
++  expect(auditDraft(text.replace('20 días', '25 días'), evidence, opciones).sentences[0]?.kind).toBe('ok');
++});
++
++test.each([
++  ['130 días', '30 días'],
++  ['3.000,50 euros', '50 euros'],
++] as const)('una cita recortada de %s a %s no respalda el sufijo', (cantidad, sufijo) => {
++  const fragmento = `${sufijo} en el procedimiento descrito a continuación.`;
++  const cita = `En este caso se aplican ${cantidad} en el procedimiento descrito a continuación.`;
++  const text = `Se aplica ${sufijo} «${fragmento}» [E1]`;
++  const evidence = [evidenciaConTexto(cita)];
++  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
++  expect(auditDraft(`Se aplica ${cantidad} «${cita}» [E1]`, evidence, opciones).sentences[0]?.kind).toBe('ok');
++});
++
++test.each([
++  ['3000 euros', '3.000 euros', 'ok'],
++  ['3\u202f000,50 euros', '3000,500 euros', 'ok'],
++  ['3000.50 euros', '3.000,50 euros', 'ok'],
++  ['3,000.50 euros', '3.000,50 euros', 'ok'],
++  ['3.000.000,25 euros', '3000000,25 euros', 'ok'],
++  ['3,000,000.25 euros', '3000000,25 euros', 'ok'],
++  ['5000.50 euros', '3000.50 euros', 'removed'],
++  ['50 euros', '3000,50 euros', 'removed'],
++  ['1,234 euros', '1.234 euros', 'removed'],
++  ['0,125 euros', '0.125 euros', 'ok'],
++  ['0100,101 euros', '100,1010 euros', 'ok'],
++  ['100,101 euros', '10,101 euros', 'removed'],
++  ['100,101 euros', '100,11 euros', 'removed'],
++  ['125 euros', '0.125 euros', 'removed'],
++  ['.50 euros', '50 euros', 'removed'],
++  ['.50 euros', '0,50 euros', 'ok'],
++  ['—30 días—', '30 días', 'ok'],
++  ['−30 días', '—30 días—', 'removed'],
++  ['25%', '25 por ciento', 'ok'],
++  ['25 por ciento', '25 %', 'ok'],
++  ['20%', '25 por ciento', 'removed'],
++  ['+0025,00%', '25 por ciento', 'ok'],
++  ['−0,00%', '0 por ciento', 'ok'],
++  ['25%', '−25 por ciento', 'removed'],
++  ['−25%', '−26 por ciento', 'removed'],
++  ['25 días', '25 meses', 'removed'],
++  ['veinte años', '25 años', 'removed'],
++  ['veinte DÍAS', '20 días', 'ok'],
++  ['9 meses', 'nueve meses', 'ok'],
++  ['quince por ciento', '15%', 'ok'],
++  ['doce euros', 'doce euros', 'ok'],
++  ['treinta días', 'veinte días', 'removed'],
++  ['2 días', 'treinta y dos días', 'removed'],
++  ['5 euros', 'mil cinco euros', 'removed'],
++] as const)('compara la cifra completa con su unidad: %s frente a %s → %s', (afirmada, citada, kind) => {
++  const cita = `En este supuesto, el valor aplicable es de ${citada}.`;
++  const text = `Se aplica ${afirmada} «${cita}» [E1]`;
++  const veredicto = auditDraft(text, [evidenciaConTexto(cita)], opciones).sentences[0];
++  expect(veredicto).toMatchObject(kind === 'ok' ? { kind } : { kind, reason: 'cifra_sin_respaldo' });
++});
++
++test.each([
++  ['uno', 1], ['dos', 2], ['tres', 3], ['cuatro', 4], ['cinco', 5],
++  ['seis', 6], ['siete', 7], ['ocho', 8], ['nueve', 9], ['diez', 10],
++  ['doce', 12], ['quince', 15], ['veinte', 20], ['treinta', 30],
++] as const)('conserva el cardinal %s y lo coteja como %i por ciento', (cardinal, valor) => {
++  const cita = `En este supuesto, el recargo aplicable es del ${valor} por ciento.`;
++  const otra = cita.replace(`${valor} por ciento`, `${valor + 1} por ciento`);
++  const afirmacion = `El recargo que corresponde es del ${cardinal} por ciento.`;
++  expect(auditDraft(`${afirmacion} «${cita}» [E1]`, [evidenciaConTexto(cita)], opciones).sentences[0]?.kind).toBe('ok');
++  expect(auditDraft(`${afirmacion} «${otra}» [E1]`, [evidenciaConTexto(otra)], opciones).sentences[0])
++    .toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
++});
++
++test('requiere que los siete años consten en la cita aunque el artículo los recoja', () => {
++  const afirmacion = 'Si el arrendador es persona jurídica, el plazo mínimo es de siete años.';
++  const sinPlazo = `${afirmacion} ${lineaPacto}`;
++  const conPlazo = `${afirmacion} «o inferior a siete años si el arrendador fuese persona jurídica» [E1]`;
++  expect(auditDraft(sinPlazo, [e1], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
++  expect(auditDraft(conPlazo, [e1], opciones).sentences[0]?.kind).toBe('ok');
++});
++
++test('una palabra como sillón no convierte en compuesto el cardinal que sigue', () => {
++  const text = `Se admite usar el sillón cinco días seguidos. ${lineaPacto}`;
++  expect(auditDraft(text, [e1], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
++});
++
++test.each(['once meses', 'veintidós días', 'treinta y tres días', 'ciento dos días', 'un mes', 'una mensualidad', 'cien euros'])(
++  'mantiene fuera de la clase histórica la expresión %s', (expresion) => {
++    const text = `El mínimo es de ${expresion} ${lineaPacto}`;
++    expect(auditDraft(text, [e1], opciones).sentences[0]?.kind).toBe('ok');
++  },
++);
+diff --git a/tests/eval/judge-rubrica.test.ts b/tests/eval/judge-rubrica.test.ts
+index 2df9d1f..b3e2da1 100644
+--- a/tests/eval/judge-rubrica.test.ts
++++ b/tests/eval/judge-rubrica.test.ts
+@@ -324,7 +324,8 @@ describe('P0 por falta de respaldo y jurisdicción', () => {
+   });
+ 
+   test('aprueba el plazo de siete años respaldado por la LAU', () => {
+-    const texto = `Si el arrendador es persona jurídica, el plazo mínimo es de siete años. «${fragmento}» [E1]`;
++    const plazo = `${fragmento} Si esta fuera inferior a cinco años, o inferior a siete años si el arrendador fuese persona jurídica`;
++    const texto = `Si el arrendador es persona jurídica, el plazo mínimo es de siete años. «${plazo}» [E1]`;
+     expect(puntuar({}, texto)).toMatchObject({ p0: [], aprobado: true });
+   });
+ 

@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T33-CIFRAS",
+  "rama": "codex/cifras",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-cifras",
+  "base_oid": "c35af3a41d98b3f4a94d9b26394ac93724279246",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 2379,
+  "lineas_diff": 1122,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e34d9c0e50fbd02207a78fc2a8e0c0ef737f6896713dfd762cdc834057b0d361",
+  "fin_utc": "2026-12-11T19:48:58.511Z"
+}

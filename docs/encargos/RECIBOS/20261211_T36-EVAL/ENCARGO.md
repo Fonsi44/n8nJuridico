@@ -22,25 +22,32 @@ Skills: superpowers:test-driven-development, superpowers:systematic-debugging, s
    huella de configuración y en la cota.
 3. **Etiqueta (D30)**: `v1Aprobada` solo puede ser `true` con la batería de publicación (`v1.2`), 3 réplicas y la puerta
    completa; en otro caso el resumen dice `aprobadoDesarrollo` y `v1Aprobada: false`.
-4. **Arnés de contradicciones** (sin ejecutarlo contra la API): `pnpm contradicciones:medir --mitad ajuste|final
-   --replicas 3` llama a `comprobarImplicacion` **por línea** con la pregunta de cada registro, mide detección (líneas
-   contradichas quitadas) y falsas retiradas (líneas de oro quitadas, también las intactas), por mitad y tipo; una salida
-   inválida o un error técnico invalida la ejecución. Reutiliza la reserva de gasto, el coste liquidado, la revisión
-   inyectada y la negativa con árbol sucio. Lee los ids válidos sellados de `eval/PRERREGISTRO.md` (los anota el
-   coordinador). El campo `motivo` nunca se envía al modelo.
+4. **El arnés de contradicciones no va en este encargo**: irá en otro pequeño cuando T31 y T36 estén en `main`.
 5. **BOE en vivo (decisión del propietario: «todas las mediciones con datos reales y en entornos reales»)**: `pnpm eval`
    usa **el mismo conector que el chat** (`createBoeConnector` con `withCache` y el repositorio de Postgres, como en
-   `src/server/deps.ts`; respeta su intervalo de 1 s entre peticiones), no `createFixtureConnector`. La validación previa
+   `src/server/deps.ts`; respeta su intervalo de 1 s entre peticiones), no `createFixtureConnector`. **Se construye en un
+   solo sitio**: exporta desde `src/server/deps.ts` una función que construya el conector del BOE con caché, y úsala tanto
+   en el servidor como en `eval/cli.ts` (nada de copias). Un **403 o 429** del BOE **detiene la réplica** sin reintentar
+   ni hacer más peticiones (robots y límites de uso); solo se reintentan los tiempos agotados y los 5xx. La validación previa
    de la batería (oro aprueba, corrupta suspende) también usa el conector en vivo. Los fixtures quedan solo para los
    tests, que no pueden usar la red. Un caso cuyo texto en vivo ya no coincide con lo esperado al sellar (el BOE cambió)
    se informa aparte como **deriva**, nunca se oculta ni se cuenta como acierto. El informe guarda la fecha y hora de las
    consultas al BOE. La cota de coste no cambia (el BOE no cuesta), pero la duración sí: informa del tiempo estimado.
-6. **Mutantes de `eval/run.ts`** hasta ≥ 85 % en ese archivo, con su puntuación pegada.
+6. **Abstenciones técnicas en vivo** (regla fijada antes de tener datos en vivo): contra el BOE en vivo, un fallo
+   transitorio no debe anular sin más una réplica sin nadie despierto. Regla: **solo los fallos de la fuente**
+   (`fuente_no_disponible`: el BOE no responde o da 5xx; el cliente del BOE no reintenta) se reintentan, hasta 2 veces con
+   espera creciente. Una salida mal formada del modelo (`llm_no_disponible`) o un corte por `presupuesto` **no** se
+   reintentan (el chat tampoco lo hace): cuentan una vez como abstención técnica. La réplica
+   es inválida si las técnicas superan el **2 % de los casos**; por debajo, la réplica vale, pero esos casos no puntúan
+   como acierto y se informan aparte. El resumen siempre da el recuento de técnicas y de reintentos.
+7. **Abstenciones por motivo** en el resumen (`sin_evidencia`, `auditoria`, `fecha_por_precisar`, `llm_no_disponible`,
+   `fuente_no_disponible`, `presupuesto`), para que se vean la regla de fechas de T34 y la de T38.
+8. **Mutantes de `eval/run.ts`** hasta ≥ 85 % en ese archivo, con su puntuación pegada.
 
 ## Archivos que puedes tocar
 
-`eval/run.ts`, `eval/cli.ts`, `eval/fixtures.ts`, `eval/contradicciones.ts`, `eval/judge.ts` (solo `summarize` y la etiqueta), `package.json`
-(solo el script nuevo), `tests/eval/*` (sin cambiar las expectativas de `contradicciones.test.ts`),
+`eval/run.ts`, `eval/cli.ts`, `eval/fixtures.ts`, `eval/judge.ts` (solo `summarize` y la etiqueta), `src/server/deps.ts` (solo
+exportar el constructor del conector), `tests/server/*`, `tests/eval/*` (sin cambiar las expectativas de `contradicciones.test.ts`),
 `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
 
 ## Tests
