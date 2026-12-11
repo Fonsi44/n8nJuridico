@@ -1,0 +1,173 @@
+// NUEVO-PORQUE: persiste la caché de fuentes y valida sus datos en la frontera de lectura.
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import { parseIsoDate, type Block, type NormaMeta, type SourceId } from '../domain/types';
+
+export interface CacheRepo {
+  getBlock(source: SourceId, normaId: string, blockId: string): Promise<{ block: Block; fetchedAt: Date } | null>;
+  putBlock(block: Block): Promise<void>;
+  getNorma(source: SourceId, id: string): Promise<{ meta: NormaMeta; fetchedAt: Date } | null>;
+  putNorma(meta: NormaMeta): Promise<void>;
+  getSearch(source: SourceId, queryHash: string): Promise<NormaMeta[] | null>;
+  putSearch(source: SourceId, queryHash: string, results: NormaMeta[], ttlMs: number): Promise<void>;
+}
+
+const sourceId = z.literal('boe');
+const isoDate = z.string().transform(parseIsoDate);
+const normaMeta = z.object({
+  source: sourceId,
+  id: z.string(),
+  titulo: z.string(),
+  rango: z.string(),
+  ambito: z.string(),
+  fechaVigencia: isoDate.nullable(),
+  vigenciaAgotada: z.boolean(),
+  fechaDerogacion: isoDate.nullable(),
+  anulada: z.boolean(),
+  fechaActualizacion: z.string(),
+  url: z.string(),
+  urlEli: z.string().nullable(),
+});
+const blockData = z.object({
+  source: sourceId,
+  normaId: z.string(),
+  blockId: z.string(),
+  titulo: z.string(),
+  versions: z.array(z.object({
+    idNorma: z.string(),
+    fechaPublicacion: isoDate,
+    fechaVigencia: isoDate,
+    text: z.string(),
+  })),
+});
+const fetchedAt = z.date();
+const searchResults = z.array(normaMeta);
+
+const clocks = new WeakMap<CacheRepo, () => Date>();
+
+export function cacheNow(repo: CacheRepo): Date {
+  return clocks.get(repo)?.() ?? new Date();
+}
+
+export function sourceUpdateDate(stamp: string): Date | null {
+  const iso = stamp.replace(
+    /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/,
+    '$1-$2-$3T$4:$5:$6.000Z',
+  );
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) && date.toISOString() === iso ? date : null;
+}
+
+export function createPgCacheRepo(pool: Pool): CacheRepo {
+  return {
+    async getBlock(source, normaId, blockId) {
+      const { rows: [row] } = await pool.query<{ titulo: unknown; versions: unknown; fetched_at: unknown }>(
+        'SELECT titulo, versions, fetched_at FROM source_blocks WHERE source = $1 AND doc_id = $2 AND block_id = $3',
+        [source, normaId, blockId],
+      );
+      return row ? {
+        block: blockData.parse({ source, normaId, blockId, titulo: row.titulo, versions: row.versions }),
+        fetchedAt: fetchedAt.parse(row.fetched_at),
+      } : null;
+    },
+    async putBlock(block) {
+      await pool.query(
+        `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (source, doc_id, block_id) DO UPDATE
+         SET titulo = EXCLUDED.titulo, versions = EXCLUDED.versions, fetched_at = EXCLUDED.fetched_at`,
+        [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)],
+      );
+    },
+    async getNorma(source, id) {
+      const { rows: [row] } = await pool.query<{ metadata: unknown; fetched_at: unknown }>(
+        'SELECT metadata, fetched_at FROM source_docs WHERE source = $1 AND doc_id = $2',
+        [source, id],
+      );
+      return row ? { meta: normaMeta.parse(row.metadata), fetchedAt: fetchedAt.parse(row.fetched_at) } : null;
+    },
+    async putNorma(meta) {
+      // Una ficha nueva invalida todos los bloques guardados bajo la revisión anterior.
+      await pool.query(
+        `WITH obsolete_blocks AS (
+           DELETE FROM source_blocks
+           WHERE source = $1 AND doc_id = $2 AND COALESCE(
+             (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
+             $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
+           )
+         )
+         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (source, doc_id) DO UPDATE
+         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at`,
+        [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
+      );
+    },
+    async getSearch(source, queryHash) {
+      const { rows: [row] } = await pool.query<{ results: unknown }>(
+        'SELECT results FROM search_cache WHERE source = $1 AND query_hash = $2 AND expires_at > statement_timestamp()',
+        [source, queryHash],
+      );
+      return row ? searchResults.parse(row.results) : null;
+    },
+    async putSearch(source, queryHash, results, ttlMs) {
+      await pool.query(
+        `INSERT INTO search_cache (source, query_hash, results, expires_at)
+         VALUES ($1, $2, $3, statement_timestamp() + $4::double precision * interval '1 millisecond')
+         ON CONFLICT (source, query_hash) DO UPDATE
+         SET results = EXCLUDED.results, expires_at = EXCLUDED.expires_at`,
+        [source, queryHash, JSON.stringify(results), ttlMs],
+      );
+    },
+  };
+}
+
+function key(...parts: string[]): string {
+  return JSON.stringify(parts);
+}
+
+export function createMemoryCacheRepo(now: () => Date = () => new Date()): CacheRepo {
+  const blocks = new Map<string, { block: Block; fetchedAt: Date }>();
+  const normas = new Map<string, { meta: NormaMeta; fetchedAt: Date }>();
+  const searches = new Map<string, { results: NormaMeta[]; expiresAt: number }>();
+
+  const repo: CacheRepo = {
+    async getBlock(source, normaId, blockId) {
+      const entry = blocks.get(key(source, normaId, blockId));
+      return entry ? { block: blockData.parse(entry.block), fetchedAt: new Date(entry.fetchedAt) } : null;
+    },
+    async putBlock(block) {
+      blocks.set(key(block.source, block.normaId, block.blockId), {
+        block: structuredClone(block), fetchedAt: new Date(now()),
+      });
+    },
+    async getNorma(source, id) {
+      const entry = normas.get(key(source, id));
+      return entry ? { meta: normaMeta.parse(entry.meta), fetchedAt: new Date(entry.fetchedAt) } : null;
+    },
+    async putNorma(meta) {
+      const docKey = key(meta.source, meta.id);
+      const old = normas.get(docKey);
+      const updatedAt = sourceUpdateDate(meta.fechaActualizacion);
+      for (const [blockKey, { block, fetchedAt }] of blocks) {
+        if (block.source !== meta.source || block.normaId !== meta.id) continue;
+        const obsolete = old
+          ? old.meta.fechaActualizacion !== meta.fechaActualizacion
+          : updatedAt === null || fetchedAt < updatedAt;
+        if (obsolete) blocks.delete(blockKey);
+      }
+      normas.set(docKey, { meta: structuredClone(meta), fetchedAt: new Date(now()) });
+    },
+    async getSearch(source, queryHash) {
+      const entry = searches.get(key(source, queryHash));
+      return entry && entry.expiresAt > now().getTime() ? searchResults.parse(entry.results) : null;
+    },
+    async putSearch(source, queryHash, results, ttlMs) {
+      searches.set(key(source, queryHash), {
+        results: structuredClone(results), expiresAt: now().getTime() + ttlMs,
+      });
+    },
+  };
+  clocks.set(repo, now);
+  return repo;
+}
