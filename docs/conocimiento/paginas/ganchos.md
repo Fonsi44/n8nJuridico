@@ -16,7 +16,8 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
 - **post-commit / post-merge** → regeneran el grafo de graphify.
 
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
-- **inicio** (SessionStart): salud y versión de context-mode; calla si todo está bien. Ver [[herramientas-contexto]].
+- **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])
+  y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
 - **bash** (PreToolUse): deniega `reset --hard`, el push forzado, `--no-verify` y `commit -n`, aunque el flag
   esté en medio y en modo bypass (D18). Las reglas `deny` solo casan por prefijo; este gancho cubre el resto.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.

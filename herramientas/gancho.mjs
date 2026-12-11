@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // NUEVO-PORQUE: todos los ganchos de Claude Code del proyecto en un solo punto (D18, D21).
 // Uso (desde .claude/settings.json; lee el JSON del gancho por la entrada estándar):
-//   node herramientas/gancho.mjs inicio    SessionStart: salud y versión de context-mode
+//   node herramientas/gancho.mjs inicio    SessionStart: salud de context-mode y `pjm brief` al contexto (D22)
 //   node herramientas/gancho.mjs bash      PreToolUse Bash: bloquea git destructivo o sin ganchos
 //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
 //   node herramientas/gancho.mjs cierre    Stop: no cierra con cambios sin documentar o lint roto
@@ -11,7 +11,7 @@ import path from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { motivoGitPeligroso, motivoCierre, regeneraIndice } from "./lib/ganchos.mjs";
+import { motivoGitPeligroso, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,18 +33,17 @@ function versionPlugin() {
 }
 
 async function inicio() {
-  const [doctor, cli, npm] = await Promise.all([
+  const [doctor, cli, npm, brief] = await Promise.all([
     salida("context-mode", ["doctor", "--agents", "claude-code", "--no-input", "-q", "--json"], 10000),
     salida("context-mode", ["--version"], 5000),
     salida("npm", ["view", "context-mode", "version"], 5000),
+    run("pjm", ["brief"], { cwd: RAIZ, timeout: 10000, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } })
+      .then((r) => r.stdout.replace(/\x1b\[[0-9;]*m/g, ""), () => null),
   ]);
   let checks = null;
   try { checks = JSON.parse(doctor).agents[0].checks; } catch { /* sin doctor: avisosContextMode lo dice */ }
   const avisos = avisosContextMode({ checks, plugin: versionPlugin(), cli: cli?.trim() || null, npm: npm?.trim() || null });
-  if (avisos.length) {
-    const texto = avisos.join("\n");
-    responder({ systemMessage: texto, hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: texto } });
-  }
+  responder(respuestaInicio({ avisos, brief }));
 }
 
 function bash(d) {

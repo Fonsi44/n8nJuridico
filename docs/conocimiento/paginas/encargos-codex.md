@@ -1,6 +1,6 @@
 ---
 titulo: Encargos a Codex (ciclo completo)
-fuentes: [herramientas/codex.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
+fuentes: [AGENTS.md, herramientas/codex.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
 actualizado: 2026-12-11
 ---
 
@@ -20,9 +20,9 @@ Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Cla
    Modelo siempre `gpt-6.2-sol` (D24). El esfuerzo sale de la línea `Complejidad:` del ENCARGO, que «comprobar»
    exige: baja→low (un archivo, sin diseño), media→medium (varios archivos, interfaces dadas),
    alta→high (diseño o integración con efectos), muy alta→xhigh (núcleo crítico o mucha incertidumbre).
-   MCP (D17): `.codex/config.toml` del repo deja solo context-mode y projectmem (exige proyecto de
-   confianza; un servidor de plugin se apaga con su `[plugins."…"]`). `lanzar` se niega si
-   `codex mcp list --json` en el worktree muestra otro activo.
+   Sin MCP (D22): `.codex/config.toml` del repo los apaga todos (exige proyecto de confianza; un servidor
+   de plugin se apaga con su `[plugins."…"]`) y `lanzar` se niega si `codex mcp list --json` muestra alguno.
+   Codex consulta projectmem con `pjm` desde el repo principal y manda las salidas grandes a `tmp_codex/salidas/`.
 5. **Auditar** (Claude): leer RESULTADO y diff, ejecutar los tests en el worktree, revisar contra plan
    y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO`, hallazgos P1/P2/P3 y la línea
    `Aprendido: [[página]] | Dnn | nada nuevo`: lo aprendido se pasa antes a su página o a DECISIONES.

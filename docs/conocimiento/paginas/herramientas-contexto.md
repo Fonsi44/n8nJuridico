@@ -5,7 +5,8 @@ actualizado: 2026-12-11
 ---
 
 ## context-mode (plugin `context-mode@context-mode`, 2.2.12)
-- Instalado a nivel de usuario; también es MCP de Codex (`~/.codex/config.toml`). `ctx_doctor` en verde el 2026-12-11.
+- Instalado a nivel de usuario para Claude. En los encargos, Codex va sin él (D22): su CLI solo trae
+  `setup`, `doctor`, `upgrade`, `server` y `hook`, y `ctx_execute` existe solo como MCP. `ctx_doctor` en verde el 2026-12-11.
 - Regla: toda salida de más de ~20 líneas (tests, logs, JSON, páginas web) por `ctx_execute`/`ctx_batch`,
   imprimiendo solo la conclusión. Lo que se consulta varias veces: `ctx_index` + `ctx_search`.
 - Bash directo solo para git de escritura, lanzadores, tests y órdenes sin salida.

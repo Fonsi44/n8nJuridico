@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpSobrantes, esfuerzoDe, MODELO_CODEX,
+  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpActivos, esfuerzoDe, MODELO_CODEX,
 } from "./codex.mjs";
 
 const encargoBueno = [
@@ -35,7 +35,6 @@ test("el prompt antepone las reglas al encargo", () => {
   assert.ok(prompt.endsWith("ENCARGO"));
   assert.match(REGLAS, /tmp_codex\/RESULTADO\.md/);
   assert.match(REGLAS, /No hagas commit/);
-  assert.match(REGLAS, /project="n8njuridico"/);
 });
 
 test("nombre del recibo: fecha local AAAAMMDD y tarjeta", () => {
@@ -58,10 +57,9 @@ test("cuenta solo las líneas añadidas y quitadas del diff", () => {
   assert.equal(lineasDiff(diff), 3);
 });
 
-test("D17: solo context-mode y projectmem pueden estar activos en un encargo", () => {
-  const lista = [{ name: "context-mode", enabled: true }, { name: "projectmem", enabled: true }, { name: "playwright", enabled: false }];
-  assert.deepEqual(mcpSobrantes(lista), []);
-  assert.deepEqual(mcpSobrantes([...lista, { name: "context7", enabled: true }]), ["context7"]);
+test("D22: un encargo no carga ningún MCP; Codex usa CLI", () => {
+  assert.deepEqual(mcpActivos([{ name: "context-mode", enabled: false }, { name: "playwright", enabled: false }]), []);
+  assert.deepEqual(mcpActivos([{ name: "projectmem", enabled: true }, { name: "context7", enabled: false }]), ["projectmem"]);
 });
 
 test("D24: el modelo es siempre gpt-6.2-sol", () => assert.equal(MODELO_CODEX, "gpt-6.2-sol"));
@@ -79,4 +77,10 @@ test("un encargo sin «Complejidad:» válida no está listo", () => {
   const sinComplejidad = SECCIONES_OBLIGATORIAS.join("\n\n") + "\nNo pares a preguntar";
   assert.ok(comprobarEncargo(sinComplejidad).some((p) => /Complejidad/.test(p)));
   assert.deepEqual(comprobarEncargo(`Complejidad: media\n${sinComplejidad}`), []);
+});
+
+test("D22: las reglas mandan usar pjm desde el repo principal y salidas grandes a archivo, sin MCP", () => {
+  assert.match(REGLAS, /cd \/Users\/fonsi\/Documents\/n8nJuridico && pjm (brief|search)/);
+  assert.match(REGLAS, /tmp_codex\/salidas\//);
+  assert.doesNotMatch(REGLAS, /project="n8njuridico"/);
 });

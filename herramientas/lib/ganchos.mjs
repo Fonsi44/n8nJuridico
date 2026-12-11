@@ -55,3 +55,13 @@ export function motivoCierre({ rutas, lintOk, yaBloqueado }) {
 export function regeneraIndice(ruta, raiz) {
   return ruta.startsWith(`${raiz}/docs/conocimiento/paginas/`) && ruta.endsWith(".md");
 }
+
+/** D21/D22: respuesta de SessionStart. El brief va al contexto; al usuario solo se le enseñan los avisos. */
+export function respuestaInicio({ avisos, brief }) {
+  const memoria = brief?.trim() || "pjm brief no respondió: ejecútalo a mano antes de trabajar.";
+  const contexto = [...avisos, memoria].join("\n\n");
+  return {
+    ...(avisos.length ? { systemMessage: avisos.join("\n") } : {}),
+    hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: contexto },
+  };
+}

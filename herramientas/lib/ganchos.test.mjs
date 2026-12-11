@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { problemaMensaje, archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice } from "./ganchos.mjs";
+import { problemaMensaje, archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice, respuestaInicio } from "./ganchos.mjs";
 
 test("acepta los formatos reales del repo y del plan", () => {
   for (const m of ["fix(codex): lanzar recoge el diff", "docs: segundo cerebro", "feat(llm): proveedores",
@@ -59,4 +59,13 @@ test("D21: editar una página del conocimiento regenera el índice", () => {
   assert.equal(regeneraIndice("/r/docs/conocimiento/paginas/errores/x.md", "/r"), true);
   assert.equal(regeneraIndice("/r/docs/DECISIONES.md", "/r"), false);
   assert.equal(regeneraIndice("/otro/docs/conocimiento/paginas/a.md", "/r"), false);
+});
+
+test("D22: el inicio inyecta pjm brief en el contexto y enseña al usuario solo los avisos", () => {
+  const sano = respuestaInicio({ avisos: [], brief: "projectmem brief — x" });
+  assert.equal(sano.systemMessage, undefined);
+  assert.match(sano.hookSpecificOutput.additionalContext, /projectmem brief — x/);
+  const malo = respuestaInicio({ avisos: ["context-mode: CLI vieja"], brief: null });
+  assert.equal(malo.systemMessage, "context-mode: CLI vieja");
+  assert.match(malo.hookSpecificOutput.additionalContext, /pjm brief no respondió/);
 });

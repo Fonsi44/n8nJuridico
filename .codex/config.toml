@@ -1,8 +1,8 @@
-# NUEVO-PORQUE: D17. Los encargos a Codex solo cargan context-mode y projectmem.
+# NUEVO-PORQUE: D22. Los encargos a Codex van sin MCP: todo por CLI (pjm, rg, git), que gasta menos tokens.
 # D24: modelo fijo; el esfuerzo lo pasa codex.mjs según la complejidad del encargo.
 model = "gpt-6.2-sol"
 
-# codex.mjs lanzar se niega si `codex mcp list` muestra otro servidor activo.
+# codex.mjs lanzar se niega si `codex mcp list` muestra algún servidor activo.
 
 [mcp_servers.chrome-devtools]
 enabled = false
@@ -24,4 +24,10 @@ enabled = false
 enabled = false
 
 [mcp_servers.openaiDeveloperDocs]
+enabled = false
+
+[mcp_servers.context-mode]
+enabled = false
+
+[mcp_servers.projectmem]
 enabled = false

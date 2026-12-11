@@ -20,10 +20,10 @@ Replace this placeholder with a concise description of what this project does, w
 - D19: guardas B1-B4 (topes CLAUDE.md 40 líneas propias y DECISIONES 30 filas con aviso al 80 %, recibos sin scripts con «Aprendido:», gitleaks + 1 MiB, asunto <TARJETA|tipo>: resumen, pre-push=CI=herramientas/verificar.mjs). [herramientas/]
 - D20: criterios v1 prerregistrados: ≥95 % citas correctas en ≥100 casos y 0 vigencia_falsa (spec §9). Plan: ESLint sin excepciones + pnpm verificar (T1), modelos Anthropic en lista cerrada haiku/sonnet 5.5 (T7), test anti-fuga (T12). [docs/superpowers/]
 - D21: ganchos: salud y versión de context-mode en SessionStart con autoUpdate; puerta de docs en Stop; índice regenerado al tocar docs/; un commit que toca herramientas o ganchos toca también su documentación.
-- D22: CLI antes que MCP (menos tokens): Codex sin MCP, con pjm y la CLI de context-mode; Claude usa projectmem por pjm. Sustituye a D17.
 - D23: carga progresiva: herramientas con --help y skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); usar siempre las skills aplicables, también en Codex y en los subagentes.
 - D24: Codex usa siempre gpt-6.2-sol; el esfuerzo sale de la línea «Complejidad: baja|media|alta|muy alta» del ENCARGO (low/medium/high/xhigh), que comprobar exige. El companion no admite max/ultra. [herramientas/codex.mjs]
 - D25: los documentos y el código dicen solo lo vigente; se reescribe en su sitio, sin tachados ni «sustituye a»; el porqué va en el commit. saber lint lo comprueba en docs/ (salvo los recibos) y en CLAUDE.md. Fuera DECISIONES-HISTORICO.md. [docs/]
+- D22: CLI antes que MCP. Codex sin MCP; Claude usa projectmem por pjm (el gancho de inicio inyecta pjm brief). context-mode no tiene CLI de trabajo: Claude lo usa como plugin; Codex manda salidas grandes a archivo.
 
 ## Notes
 - docs: diseño aprobado del chat jurídico v1
@@ -42,10 +42,10 @@ Replace this placeholder with a concise description of what this project does, w
 - `DECISIONES.md`
 - `docs/, herramientas/`
 - `/.codex/config.toml`
+- `docs/conocimiento/paginas/encargos-codex.md`
 - `herramientas/lib/codex.test.mjs`
 - `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `herramientas/lib/codex.mjs`
-- `docs/conocimiento/paginas/encargos-codex.md`
 - `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`

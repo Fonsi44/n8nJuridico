@@ -19,7 +19,11 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
 6. Temporales en tmp_codex/ (TMPDIR="$PWD/tmp_codex"). Nada fuera de este worktree.
 7. Fuentes web: respeta robots.txt y los límites de uso; nunca saltes un 403 ni un CAPTCHA. No llames a APIs de pago.
 8. Secretos: nunca en el repositorio; solo en .env.local, que no se versiona.
-8b. projectmem: solo lectura y siempre con project="n8njuridico" (el worktree no está registrado). Las decisiones y fallos van a RESULTADO.md; el coordinador los registra.
+8b. Sin MCP (D22): todo por CLI. Memoria del proyecto, solo lectura y desde el repo principal (el worktree no
+    tiene los eventos): \`cd /Users/fonsi/Documents/n8nJuridico && pjm brief\`, \`... && pjm search "<tema>"\`,
+    \`... && pjm precheck <archivo>\`. Decisiones y fallos van a RESULTADO.md; el coordinador los registra.
+8c. Salidas de más de ~20 líneas (tests, logs, JSON): redirígelas a tmp_codex/salidas/<nombre>.txt y lee solo
+    lo necesario con grep, head o tail. No vuelques salidas enteras.
 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
 10. No pares a preguntar: decide de forma conservadora y explica la decisión.
 11. No envíes mensajes de avance. Al terminar escribe tmp_codex/RESULTADO.md con estos apartados:
@@ -81,8 +85,7 @@ export function lineasDiff(diff) {
   return diff.split("\n").filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
 }
 
-/** D17: servidores MCP activos que no son context-mode ni projectmem (salida de `codex mcp list --json`). */
-export function mcpSobrantes(lista) {
-  const permitidos = new Set(["context-mode", "projectmem"]);
-  return lista.filter((s) => s.enabled && !permitidos.has(s.name)).map((s) => s.name);
+/** D22: servidores MCP activos (salida de `codex mcp list --json`); un encargo trabaja sin ninguno. */
+export function mcpActivos(lista) {
+  return lista.filter((s) => s.enabled).map((s) => s.name);
 }

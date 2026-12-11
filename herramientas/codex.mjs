@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpSobrantes, esfuerzoDe, MODELO_CODEX } from "./lib/codex.mjs";
+import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe, MODELO_CODEX } from "./lib/codex.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RECIBOS = path.join(RAIZ, "docs/encargos/RECIBOS");
@@ -85,8 +85,8 @@ async function lanzar(tarjeta, args) {
   if (!comprobar(tarjeta)) fallar("corrige el ENCARGO antes de lanzar");
   const { dir, inicio } = reciboDe(tarjeta);
   const mcp = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { cwd: inicio.worktree, encoding: "utf8" }));
-  const sobrantes = mcpSobrantes(mcp);
-  if (sobrantes.length) fallar(`D17: MCP activos de más en el worktree (${sobrantes.join(", ")}); revisa .codex/config.toml`);
+  const activos = mcpActivos(mcp);
+  if (activos.length) fallar(`D22: el encargo debe ir sin MCP y hay activos (${activos.join(", ")}); revisa .codex/config.toml`);
   const script = companion();
   const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
   const promptRuta = path.join(dir, "PROMPT.md");
