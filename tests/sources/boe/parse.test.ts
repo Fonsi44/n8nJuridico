@@ -1,0 +1,116 @@
+// NUEVO-PORQUE: fija la transformación de las respuestas reales del BOE a evidencia.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  buildQueryString, parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch, rankNormas,
+} from '../../../src/sources/boe/parse';
+
+const lau = 'BOE-A-1994-26003';
+const fixture = (name: string) => readFileSync(new URL(`../../fixtures/boe/${name}`, import.meta.url), 'utf8');
+
+describe('parseo JSON del BOE', () => {
+  const search = JSON.parse(fixture('busqueda-lau.json'));
+
+  it('mapea los dos resultados y conserva las referencias oficiales', () => {
+    const results = parseSearch(search);
+    expect(results).toHaveLength(2);
+    expect(results.find(n => n.id === lau)).toEqual({
+      source: 'boe', id: lau, titulo: expect.stringMatching(/^Ley 29\/1994/),
+      rango: 'Ley', ambito: 'Estatal', vigenciaAgotada: false, fechaVigencia: '1995-01-01',
+      fechaDerogacion: null, anulada: false, fechaActualizacion: '20261113T084105Z',
+      url: `https://www.boe.es/buscar/act.php?id=${lau}`, urlEli: 'https://www.boe.es/eli/es/l/1994/11/24/29',
+    });
+  });
+
+  it('rechaza un error de API incluso con datos válidos y un registro incompleto', () => {
+    expect(() => parseSearch({ ...search, status: { code: '400' } })).toThrow();
+    expect(() => parseSearch({ status: { code: '400' } })).toThrow();
+    expect(() => parseSearch({ ...search, data: [{ identificador: lau }] })).toThrow();
+  });
+
+  it('mapea la derogación de la Ley 30/1992 y su ausencia en la LAU', () => {
+    const ley30 = parseMetadata(JSON.parse(fixture('ley30-metadatos.json')));
+    expect(ley30).toMatchObject({
+      id: 'BOE-A-1992-26318', fechaDerogacion: '2021-04-02', anulada: false, vigenciaAgotada: true,
+    });
+    expect(parseMetadata(JSON.parse(fixture('lau-metadatos.json'))).fechaDerogacion).toBeNull();
+  });
+
+  it('distingue la anulación y conserva la falta de fecha de vigencia y ELI', () => {
+    const data = [{ ...search.data[0], estatus_anulacion: 'S', fecha_vigencia: null, url_eli: null }];
+    expect(parseMetadata({ ...search, data })).toMatchObject({
+      anulada: true, fechaVigencia: null, urlEli: null,
+    });
+    expect(() => parseMetadata({ ...search, data: [] })).toThrow();
+  });
+});
+
+describe('parseo XML del BOE', () => {
+  it('lee el índice y conserva el preámbulo sin título', () => {
+    const index = parseIndex(fixture('lau-indice.xml'));
+    expect(index).toHaveLength(90);
+    expect(index[0]).toEqual({ blockId: 'preambulo', titulo: '' });
+    expect(index).toContainEqual({ blockId: 'a9', titulo: 'Artículo 9' });
+  });
+
+  it('lee las nueve redacciones del a9 sin notas editoriales', () => {
+    const block = parseBlock(lau, fixture('lau-a9.xml'));
+    expect(block).toMatchObject({ source: 'boe', normaId: lau, blockId: 'a9', titulo: 'Artículo 9' });
+    expect(block.versions).toHaveLength(9);
+    expect(block.versions[0]).toMatchObject({
+      idNorma: lau, fechaPublicacion: '1994-11-25', fechaVigencia: '1995-01-01',
+      text: expect.stringMatching(/^Artículo 9\. Plazo mínimo\.\n1\./),
+    });
+    expect(block.versions[1]?.idNorma).toBe('BOE-A-2009-18733');
+    for (const version of block.versions) expect(version.text).not.toMatch(/Ref\. BOE-|Se modifica|Téngase en cuenta/);
+  });
+
+  it('lee los 90 bloques y excluye la redacción sin fecha de vigencia del a10', () => {
+    const blocks = parseFullText(lau, fixture('lau-texto.xml'));
+    expect(blocks).toHaveLength(90);
+    expect(blocks[0]).toMatchObject({ blockId: 'preambulo', titulo: '' });
+    const versions = blocks.find(b => b.blockId === 'a10')?.versions;
+    expect(versions).toHaveLength(10);
+    expect(versions?.at(-1)?.idNorma).toBe('BOE-A-2026-23754');
+    expect(versions?.some(v => v.idNorma === 'BOE-A-2026-20822')).toBe(false);
+  });
+
+  it('conserva el orden, la puntuación, los números y los párrafos directos', () => {
+    const xml = `<response><status><code>200</code></status><data><bloque id="a1" titulo="Artículo 1">
+      <version id_norma="${lau}" fecha_publicacion="19941125" fecha_vigencia="19950101">
+        <p>  texto  <a href="#x"><em>ref</em></a>, más <strong>001</strong> &amp; otra vez. </p>
+        <p class="nota_pie_2">Nota directa</p><p class="nota_pie">Nota</p>
+        <blockquote><p class="parrafo">Nota anidada</p></blockquote>
+        <p class="parrafo"> Segundo párrafo. </p>
+      </version></bloque></data></response>`;
+    expect(parseBlock(lau, xml).versions[0]?.text).toBe('texto ref, más 001 & otra vez.\nSegundo párrafo.');
+  });
+
+  it('rechaza un estado de API erróneo, XML malformado y un bloque ausente', () => {
+    expect(() => parseIndex('<response><status><code>400</code></status><data/></response>')).toThrow();
+    expect(() => parseFullText(lau, '<response><status><code>200</code></status><data><texto></data></response>')).toThrow();
+    expect(() => parseBlock(lau, '<response><status><code>200</code></status><data/></response>')).toThrow();
+  });
+});
+
+it('construye consultas de título y frases y elimina signos', () => {
+  expect(buildQueryString({ tituloWords: ['¿arrendamientos?', '¡urbanos!'], textoPhrases: ['"plazo mínimo"'] }))
+    .toBe('titulo:arrendamientos and titulo:urbanos and texto:"plazo mínimo"');
+  expect(buildQueryString({ tituloWords: [], textoPhrases: ['¿plazo?'] })).toBe('texto:"plazo"');
+});
+
+it('aplica los tres criterios en orden y conserva los empates', () => {
+  const [base] = parseSearch(JSON.parse(fixture('busqueda-lau.json')));
+  const result = (id: string, rango: string, vigenciaAgotada = false, ambito = 'Estatal') =>
+    ({ ...base!, id, rango, vigenciaAgotada, ambito });
+  const norms = [
+    result('autonómica', 'Ley', false, 'Autonómico'), result('orden', 'Orden'),
+    result('agotada', 'Ley', true), result('otro', 'Resolución'),
+    result('rdl', 'Real Decreto-ley'), result('rd', 'Real Decreto'),
+    result('ley', 'Ley'), result('rdleg', 'Real Decreto Legislativo'),
+  ];
+  expect(rankNormas(norms).map(n => n.id)).toEqual([
+    'rdl', 'ley', 'rdleg', 'rd', 'orden', 'otro', 'agotada', 'autonómica',
+  ]);
+  expect(norms[0]?.id).toBe('autonómica');
+});

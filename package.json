@@ -9,13 +9,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "vitest run --exclude \"tests/live/**\"",
-    "test:live": "vitest run tests/live",
+    "test": "vitest run",
+    "test:live": "N8N_LIVE=1 vitest run tests/live",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0",
     "verificar": "node herramientas/pesado.mjs ejecutar -- sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
     "eval": "tsx eval/run.ts",
-    "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage --exclude \"tests/live/**\" ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+    "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
     "duplicados": "jscpd",
     "mutar": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec stryker run ${N8N_PESADO_PROCESOS:+--concurrency \"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
     "sin-usar": "knip"

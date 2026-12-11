@@ -1,8 +1,11 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
+    // Las pruebas contra el BOE real solo corren con N8N_LIVE=1 (pnpm test:live): ni pnpm test, ni la cobertura,
+    // ni Stryker (que lanzaría cientos de peticiones) las ven.
+    exclude: process.env.N8N_LIVE === '1' ? configDefaults.exclude : [...configDefaults.exclude, 'tests/live/**'],
     coverage: {
       provider: 'v8',
       include: ['src'],
