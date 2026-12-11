@@ -9,6 +9,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts', 'eval/**/*.ts'],   // solo código: eval/ también tiene .jsonl y .md
+      exclude: ['eval/cli.ts'],   // punto de entrada sin lógica (cableado con Postgres y la API real)
       // D27: el código del producto se prueba entero; cada archivo por separado, no solo la media.
       thresholds: { lines: 90, functions: 90, branches: 90, statements: 90, perFile: true },
     },
