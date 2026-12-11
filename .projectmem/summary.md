@@ -13,8 +13,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
-- ...8 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- D20: criterios v1 prerregistrados: ≥95 % citas correctas en ≥100 casos y 0 vigencia_falsa (spec §9). Plan: ESLint sin excepciones + pnpm verificar (T1), modelos Anthropic en lista cerrada haiku/sonnet 5.5 (T7), test anti-fuga (T12). [docs/superpowers/]
+- ...9 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - D21: ganchos: salud y versión de context-mode en SessionStart con autoUpdate; puerta de docs en Stop; índice regenerado al tocar docs/; un commit que toca herramientas o ganchos toca también su documentación.
 - D23: carga progresiva: herramientas con --help y skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); usar siempre las skills aplicables, también en Codex y en los subagentes.
 - D24: Codex usa siempre gpt-6.2-sol; el esfuerzo sale de la línea «Complejidad: baja|media|alta|muy alta» del ENCARGO (low/medium/high/xhigh), que comprobar exige. El companion no admite max/ultra. [herramientas/codex.mjs]
@@ -29,6 +28,7 @@ Replace this placeholder with a concise description of what this project does, w
 - D30: la evaluación pregunta cada caso con su fecha_referencia como hoy; un canario debe ser imposible de aprobar incluso respondiendo bien. La v1.0 queda como ejecución inválida y se corrige en la batería v1.1 con sello nuevo.
 - D31: verificador activado por defecto (v1.1: P0 7→0, citas correctas 85,8→90,9 %); se calibra contra la sobreabstención y se exige una cita literal en cada línea con [E#] (T14).
 - D32: consultar al advisor antes de interpretar resultados o decidir con datos, y a la tercera repetición de un mismo error, primero el advisor (propietario).
+- D20 y D30 reescritas: cobertura ≥ 80 % (aprobados entre los casos con respuesta) añadida antes de medir la v1.2; afirmación final solo con una batería v1.2 nueva y sellada, medida una vez con 3 ejecuciones (propietario).
 
 ## Notes
 - Merge: T12-BATERIA: batería v1.0 de 100 casos de textos reales del BOE, sellada
@@ -58,8 +58,8 @@ Replace this placeholder with a concise description of what this project does, w
 - `herramientas/lib/ganchos.mjs`
 - `herramientas/lib/normas.mjs`
 - `docs/conocimiento/paginas/ganchos.md`
-- `tests/pipeline/run.test.ts`
 - `tests/server/deps.test.ts`
+- `tests/pipeline/run.test.ts`
 - `vitest.config.ts`
 - `Next.js`
 - `src/llm/`
