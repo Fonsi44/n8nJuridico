@@ -34,8 +34,8 @@ Decidido por el propietario antes de que exista la batería o cualquier resultad
 
 - **Unidad**: el veredicto de la comprobación de implicación **por línea** (`comprobarImplicacion`), no la respuesta final
   del pipeline. Solo cuenta como detección lo que quita esa comprobación.
-- **Material** (de la v1.1, conjunto de desarrollo): las **76 líneas de oro con cita** (75 casos). Para cada una, **3
-  versiones contradichas** (tipos: negación, plazo o cantidad, y sujeto u obligación) que invierten la conclusión y
+- **Material** (de la v1.1, conjunto de desarrollo): las **76 líneas de oro con cita** (75 casos). Para cada una, **hasta 3
+  versiones contradichas** (solo los tipos que admite cada línea) (tipos: negación, plazo o cantidad, y sujeto u obligación) que invierten la conclusión y
   conservan intacta la cita literal. Al construir la batería, cada línea contradicha debe **sobrevivir a `auditDraft`**
   sin cambios y **aprobar con el juez v2** (prueba de que esta comprobación hace falta); las que no, se descartan.
 - **Dos mitades por caso**, selladas por separado con su sha256 en este archivo antes de la primera medición: la de
@@ -54,18 +54,48 @@ Decidido por el propietario antes de que exista la batería o cualquier resultad
   cobertura con implicación no baja del 80 % (D20). Si no, sigue desactivada y se informa con las cifras.
 - **Alcance**: mide solo conclusiones invertidas. Las afirmaciones que van más allá de la cita se informan aparte, sin
   umbral.
-- Antes de medir, la comprobación debe recibir también la **pregunta** (hoy solo recibe la línea y sus citas: una línea
-  de PREMISA_FALSA como «La premisa es incorrecta» no se deduce de la cita sin ella).
+- La comprobación recibe también la **pregunta** (T32, integrado), para que una línea de PREMISA_FALSA como «La premisa
+  es incorrecta» se pueda deducir de su cita.
 
-## Regla de adopción de T37 (cita con todas las cifras), fijada el 2026-12-11 antes de medir
+## Regla de adopción de T37: RETIRADA el 2026-12-11, sin datos en vivo
 
-Decidida por Claude con el advisor (el propietario delegó esta noche). Ambos brazos son commits de `main` medidos con la
-evaluación en vivo de T36 (BOE en vivo y Haiku real), con la v1.1 (conjunto de desarrollo) y 3 réplicas cada uno; solo
-difieren en T37: **línea base** = `main` con T38 y T36, antes de T37; **T37** = el commit siguiente que lo integra.
+Se había fijado una regla basada en contar las líneas que quita el auditor. La auditoría A02 (P2-5) demostró que puede
+premiar una conclusión falsa: con citas largas, como las que enseña T37, una cifra falsa puede encontrarse en otra parte
+de la misma cita y pasar el control de cifras; la medida no distingue citas mejores de un control más débil. Se retira
+antes de que exista ningún dato en vivo. T37 queda aparcado y volverá solo junto a la comprobación de implicación, con
+una regla nueva que cuente también las abstenciones técnicas.
 
-- **Medida, por réplica**: casos con abstención `auditoria` más casos respondidos con al menos una línea quitada por el
-  auditor. Se informan aparte las líneas quitadas por `cifra_sin_respaldo` y por `cita_no_literal` (citas más largas
-  pueden cambiar un motivo por el otro).
-- **T37 se queda** si la media de esa medida en sus 3 réplicas es **menor que la réplica más baja de la línea base**, y
-  además: la media de P0 no sube, y la media de aprobados no baja más que el rango (máximo − mínimo) de la línea base.
-- Si no se cumple, se revierte con un commit y se informa con las cifras.
+## Juez v2 (instrumento), fijado el 2026-12-11
+
+El juez v2 (la puntuación) son **`eval/judge.ts`, `src/core/audit.ts` y `src/core/citas.ts` tal como están en
+`d733336`** (sin cambios en esos tres archivos después). El ejecutor (reintentos, deriva, informe) es el de la revisión
+que registra cada informe; todas las réplicas de una línea base salen de un mismo commit. Incluye la puerta de T24 (cobertura ≥ 80 %, lo peor de 3, abstención técnica inválida), el
+control de cifras de T33 (la cifra completa en la cita de su marcador; **límite conocido**: prueba que la cifra está en la
+cita, no que pertenece a lo afirmado) y, en vivo (T36): reintentos solo de fallos de la fuente (2), réplica inválida si las
+abstenciones técnicas superan el 2 %, y deriva del BOE informada aparte. Las cifras de instrumentos anteriores no se
+comparan con las de este.
+
+## Sellado de la batería de contradicciones, 2026-12-11
+
+- Batería `eval/cases/contradicciones-v1.jsonl`, sha256 `833f25f2ec650b5a72ee3dd8f3da4d5492ba97f14efbd81bc42c08d6af20ebe7`:
+  hasta 3 contradicciones por línea de oro, escritas por Codex; Claude leyó una a una la mitad final.
+- Válidas con el juez v2: **69 en ajuste** (`contradicciones-v1.validas-ajuste.txt`, sha256
+  `656c0530c0cd7a37ec93584fdb58017bcc98db26fd5da299efc507c6384352eb`) y **66 en la final**
+  (`contradicciones-v1.validas-final.txt`, sha256 `951de193754cefd7a249024558ac71f61cb1394752c30c9e0961fe1dcc3b3b44`).
+  El arnés se niega a medir si el validador actual da un conjunto distinto de estas listas.
+- Umbral: detección ≥ 90 % en la mitad final = **como máximo 6 fallos de 66** en cada réplica; falsas retiradas ≤ 5 %
+  sobre las 76 líneas de oro (≤ 3). Si se ajusta el prompt con la mitad de ajuste, sus oros pasan a estar usados para
+  ajustar, y la base de las falsas retiradas para la afirmación final es solo la de los oros de los casos de la mitad final:
+  **38 líneas**, en las que el 5 % permite como máximo 1: a ese tamaño el umbral queda dentro del ruido.
+
+## Réplica de prueba en vivo (cableado), criterios fijados antes de lanzarla
+
+Una sola réplica de la v1.1 contra el BOE en vivo, con el juez v2. **No cuenta para la línea base.** Se considera
+**cableado roto** si hay algún 403 o 429, si todas las búsquedas vuelven vacías, o si ninguna respuesta cita la norma que
+su caso espera; también si la cota de coste previa es menor que lo que costaban antes 100 casos (~0,13 €), o si la
+validación en vivo rechaza por deriva más de un par de casos (los fixtures son del 2026-12-11). **Control de D3**: la
+diferencia del registro de gasto en Postgres antes y después debe ser igual al coste del informe, y ningún caso puede
+costar más que su cota. **No** es cableado roto que
+haya muchos `sin_evidencia` con candidatas: es la búsqueda en vivo, nunca medida; se informa (con la proporción de casos
+respondibles cuyo bloque esperado llegó a la evidencia) y no se ajusta nada con ello. La línea base posterior (3 réplicas)
+se lanza en una sola invocación y no se integra nada en `main` hasta su último informe.

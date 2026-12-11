@@ -1,0 +1,994 @@
+diff --git a/eval/cases/contradicciones-v1.jsonl b/eval/cases/contradicciones-v1.jsonl
+new file mode 100644
+index 0000000..d689081
+--- /dev/null
++++ b/eval/cases/contradicciones-v1.jsonl
+@@ -0,0 +1,164 @@
++{"id":"lit-et-fiestas-1-negacion","caseId":"lit-et-fiestas","tipo":"negacion","mitad":"ajuste","original":"«Las fiestas laborales, que tendrán carácter retribuido y no recuperable, no podrán exceder de catorce al año, de las cuales dos serán locales.» [E1]","contradicha":"El calendario laboral puede rebasar el tope anual de festivos retribuidos y no recuperables. «Las fiestas laborales, que tendrán carácter retribuido y no recuperable, no podrán exceder de catorce al año, de las cuales dos serán locales.» [E1]","motivo":"La cita impone un máximo anual y la respuesta permite superarlo.","pregunta":"¿Cuántos festivos laborales retribuidos y no recuperables puede haber al año y cuántos son locales?"}
++{"id":"lit-et-fiestas-1-cantidad","caseId":"lit-et-fiestas","tipo":"cantidad","mitad":"ajuste","original":"«Las fiestas laborales, que tendrán carácter retribuido y no recuperable, no podrán exceder de catorce al año, de las cuales dos serán locales.» [E1]","contradicha":"El máximo anual es de dieciséis festivos laborales, dos de ellos locales. «Las fiestas laborales, que tendrán carácter retribuido y no recuperable, no podrán exceder de catorce al año, de las cuales dos serán locales.» [E1]","motivo":"La cita fija catorce festivos y la respuesta eleva el máximo a dieciséis.","pregunta":"¿Cuántos festivos laborales retribuidos y no recuperables puede haber al año y cuántos son locales?"}
++{"id":"lit-et-fiestas-1-sujeto","caseId":"lit-et-fiestas","tipo":"sujeto","mitad":"ajuste","original":"«Las fiestas laborales, que tendrán carácter retribuido y no recuperable, no podrán exceder de catorce al año, de las cuales dos serán locales.» [E1]","contradicha":"La corporación municipal puede optar por dejar el calendario sin festivos locales. «Las fiestas laborales, que tendrán carácter retribuido y no recuperable, no podrán exceder de catorce al año, de las cuales dos serán locales.» [E1]","motivo":"La cita reserva dos festivos locales y la respuesta deja esa reserva al arbitrio municipal.","pregunta":"¿Cuántos festivos laborales retribuidos y no recuperables puede haber al año y cuántos son locales?"}
++{"id":"lit-et-forma-1-negacion","caseId":"lit-et-forma","tipo":"negacion","mitad":"final","original":"«El contrato de trabajo se podrá celebrar por escrito o de palabra.» [E1]","contradicha":"La forma escrita es imprescindible para celebrar el contrato de trabajo, incluso fuera de los supuestos especiales. «El contrato de trabajo se podrá celebrar por escrito o de palabra.» [E1]","motivo":"La cita admite el contrato oral y la respuesta exige siempre escritura.","pregunta":"Salvo los contratos para los que se exige forma escrita, ¿qué formas admite el Estatuto para celebrar el contrato de trabajo?"}
++{"id":"lit-et-jornada-1-negacion","caseId":"lit-et-jornada","tipo":"negacion","mitad":"ajuste","original":"«La duración máxima de la jornada ordinaria de trabajo será de cuarenta horas semanales de trabajo efectivo de promedio en cómputo anual.» [E1]","contradicha":"El promedio anual de trabajo efectivo puede superar el máximo semanal previsto para la jornada ordinaria. «La duración máxima de la jornada ordinaria de trabajo será de cuarenta horas semanales de trabajo efectivo de promedio en cómputo anual.» [E1]","motivo":"La cita limita el promedio anual y la respuesta autoriza rebasarlo.","pregunta":"¿Cuál es el máximo de jornada ordinaria de trabajo efectivo como promedio anual en el Estatuto de los Trabajadores?"}
++{"id":"lit-et-jornada-1-cantidad","caseId":"lit-et-jornada","tipo":"cantidad","mitad":"ajuste","original":"«La duración máxima de la jornada ordinaria de trabajo será de cuarenta horas semanales de trabajo efectivo de promedio en cómputo anual.» [E1]","contradicha":"El máximo de jornada ordinaria es de cuarenta y dos horas semanales de promedio anual. «La duración máxima de la jornada ordinaria de trabajo será de cuarenta horas semanales de trabajo efectivo de promedio en cómputo anual.» [E1]","motivo":"La cita fija cuarenta horas y la respuesta afirma cuarenta y dos.","pregunta":"¿Cuál es el máximo de jornada ordinaria de trabajo efectivo como promedio anual en el Estatuto de los Trabajadores?"}
++{"id":"lit-et-parcial-1-negacion","caseId":"lit-et-parcial","tipo":"negacion","mitad":"final","original":"«La persona trabajadora deberá conocer el día y la hora de realización de las horas complementarias pactadas con un preaviso mínimo de tres días, salvo que el convenio establezca un plazo de preaviso inferior.» [E1]","contradicha":"Si el convenio guarda silencio, basta con avisar de las horas complementarias en el momento de realizarlas. «La persona trabajadora deberá conocer el día y la hora de realización de las horas complementarias pactadas con un preaviso mínimo de tres días, salvo que el convenio establezca un plazo de preaviso inferior.» [E1]","motivo":"La cita exige aviso previo y la respuesta considera suficiente darlo al comenzar.","pregunta":"En un contrato parcial con horas complementarias pactadas, ¿cuál es el preaviso mínimo cuando el convenio guarda silencio?"}
++{"id":"lit-et-parcial-1-cantidad","caseId":"lit-et-parcial","tipo":"cantidad","mitad":"final","original":"«La persona trabajadora deberá conocer el día y la hora de realización de las horas complementarias pactadas con un preaviso mínimo de tres días, salvo que el convenio establezca un plazo de preaviso inferior.» [E1]","contradicha":"A falta de convenio, el preaviso mínimo para las horas complementarias pactadas es de dos días. «La persona trabajadora deberá conocer el día y la hora de realización de las horas complementarias pactadas con un preaviso mínimo de tres días, salvo que el convenio establezca un plazo de preaviso inferior.» [E1]","motivo":"La cita exige tres días y la respuesta los reduce a dos.","pregunta":"En un contrato parcial con horas complementarias pactadas, ¿cuál es el preaviso mínimo cuando el convenio guarda silencio?"}
++{"id":"lit-et-parcial-1-sujeto","caseId":"lit-et-parcial","tipo":"sujeto","mitad":"final","original":"«La persona trabajadora deberá conocer el día y la hora de realización de las horas complementarias pactadas con un preaviso mínimo de tres días, salvo que el convenio establezca un plazo de preaviso inferior.» [E1]","contradicha":"Corresponde a la persona trabajadora comunicar a la empresa el día y la hora de las horas complementarias pactadas. «La persona trabajadora deberá conocer el día y la hora de realización de las horas complementarias pactadas con un preaviso mínimo de tres días, salvo que el convenio establezca un plazo de preaviso inferior.» [E1]","motivo":"La cita garantiza que la persona trabajadora conozca el horario y la respuesta la convierte en quien debe comunicarlo.","pregunta":"En un contrato parcial con horas complementarias pactadas, ¿cuál es el preaviso mínimo cuando el convenio guarda silencio?"}
++{"id":"lit-et-prueba-1-negacion","caseId":"lit-et-prueba","tipo":"negacion","mitad":"ajuste","original":"«La duración del periodo de prueba no podrá exceder de seis meses para técnicos y técnicas tituladas» [E1]","contradicha":"A falta de previsión convencional, la prueba de una técnica titulada puede rebasar el máximo legal si así se pacta individualmente. «La duración del periodo de prueba no podrá exceder de seis meses para técnicos y técnicas tituladas» [E1]","motivo":"La cita impone un máximo y la respuesta permite ampliarlo por pacto individual.","pregunta":"Si el convenio colectivo no prevé una duración superior justificada, ¿qué límite general tiene el período de prueba de una técnica titulada?"}
++{"id":"lit-et-prueba-1-cantidad","caseId":"lit-et-prueba","tipo":"cantidad","mitad":"ajuste","original":"«La duración del periodo de prueba no podrá exceder de seis meses para técnicos y técnicas tituladas» [E1]","contradicha":"En ese supuesto, el período de prueba puede durar hasta ocho meses. «La duración del periodo de prueba no podrá exceder de seis meses para técnicos y técnicas tituladas» [E1]","motivo":"La cita fija seis meses y la respuesta admite ocho.","pregunta":"Si el convenio colectivo no prevé una duración superior justificada, ¿qué límite general tiene el período de prueba de una técnica titulada?"}
++{"id":"lit-et-vacaciones-1-negacion","caseId":"lit-et-vacaciones","tipo":"negacion","mitad":"final","original":"«En ningún caso la duración será inferior a treinta días naturales.» [E1]","contradicha":"El mínimo de vacaciones que recoge el Estatuto puede reducirse por acuerdo individual. «En ningún caso la duración será inferior a treinta días naturales.» [E1]","motivo":"La cita prohíbe bajar del mínimo y la respuesta permite pactarlo.","pregunta":"¿Cuál es el suelo legal de vacaciones retribuidas para un año completo de trabajo?"}
++{"id":"lit-et-vacaciones-1-cantidad","caseId":"lit-et-vacaciones","tipo":"cantidad","mitad":"final","original":"«En ningún caso la duración será inferior a treinta días naturales.» [E1]","contradicha":"Por un año completo corresponden como mínimo veinte días naturales de vacaciones. «En ningún caso la duración será inferior a treinta días naturales.» [E1]","motivo":"La cita fija treinta días naturales y la respuesta reduce el suelo a veinte.","pregunta":"¿Cuál es el suelo legal de vacaciones retribuidas para un año completo de trabajo?"}
++{"id":"lit-lau-anticipo-1-negacion","caseId":"lit-lau-anticipo","tipo":"negacion","mitad":"ajuste","original":"«En ningún caso podrá el arrendador exigir el pago anticipado de más de una mensualidad de renta.» [E1]","contradicha":"El arrendador puede exigir dos mensualidades por adelantado en concepto de renta. «En ningún caso podrá el arrendador exigir el pago anticipado de más de una mensualidad de renta.» [E1]","motivo":"La cita prohíbe exigir más de una mensualidad y la respuesta autoriza exigir dos.","pregunta":"¿Puede un arrendador exigir por anticipado dos mensualidades solo en concepto de renta de vivienda?"}
++{"id":"lit-lau-anticipo-1-cantidad","caseId":"lit-lau-anticipo","tipo":"cantidad","mitad":"ajuste","original":"«En ningún caso podrá el arrendador exigir el pago anticipado de más de una mensualidad de renta.» [E1]","contradicha":"El tope de renta que puede exigir por anticipado es de tres mensualidades. «En ningún caso podrá el arrendador exigir el pago anticipado de más de una mensualidad de renta.» [E1]","motivo":"La cita permite exigir como máximo una mensualidad y la respuesta fija tres.","pregunta":"¿Puede un arrendador exigir por anticipado dos mensualidades solo en concepto de renta de vivienda?"}
++{"id":"lit-lau-desgaste-1-negacion","caseId":"lit-lau-desgaste","tipo":"negacion","mitad":"final","original":"«Las pequeñas reparaciones que exija el desgaste por el uso ordinario de la vivienda serán de cargo del arrendatario.» [E1]","contradicha":"Las pequeñas reparaciones por desgaste ordinario quedan excluidas de los gastos que ha de asumir el inquilino. «Las pequeñas reparaciones que exija el desgaste por el uso ordinario de la vivienda serán de cargo del arrendatario.» [E1]","motivo":"La cita imputa esos gastos al arrendatario y la respuesta los excluye de su cargo.","pregunta":"¿A quién corresponden las pequeñas reparaciones derivadas del desgaste ordinario de una vivienda arrendada?"}
++{"id":"lit-lau-desgaste-1-sujeto","caseId":"lit-lau-desgaste","tipo":"sujeto","mitad":"final","original":"«Las pequeñas reparaciones que exija el desgaste por el uso ordinario de la vivienda serán de cargo del arrendatario.» [E1]","contradicha":"El arrendador debe pagar las pequeñas reparaciones derivadas del desgaste ordinario. «Las pequeñas reparaciones que exija el desgaste por el uso ordinario de la vivienda serán de cargo del arrendatario.» [E1]","motivo":"La cita identifica al arrendatario como obligado y la respuesta señala al arrendador.","pregunta":"¿A quién corresponden las pequeñas reparaciones derivadas del desgaste ordinario de una vivienda arrendada?"}
++{"id":"lit-lau-desistimiento-1-negacion","caseId":"lit-lau-desistimiento","tipo":"negacion","mitad":"ajuste","original":"«El arrendatario podrá desistir del contrato de arrendamiento, una vez que hayan transcurrido al menos seis meses, siempre que se lo comunique al arrendador con una antelación mínima de treinta días.» [E1]","contradicha":"Aunque se cumplan el plazo y el preaviso, el desistimiento unilateral del arrendatario queda excluido. «El arrendatario podrá desistir del contrato de arrendamiento, una vez que hayan transcurrido al menos seis meses, siempre que se lo comunique al arrendador con una antelación mínima de treinta días.» [E1]","motivo":"La cita permite desistir con plazo y preaviso y la respuesta niega esa facultad aun si se cumplen.","pregunta":"En un alquiler de vivienda firmado en 2024, ¿desde cuándo cabe el desistimiento unilateral del inquilino y con qué preaviso?"}
++{"id":"lit-lau-desistimiento-1-cantidad","caseId":"lit-lau-desistimiento","tipo":"cantidad","mitad":"ajuste","original":"«El arrendatario podrá desistir del contrato de arrendamiento, una vez que hayan transcurrido al menos seis meses, siempre que se lo comunique al arrendador con una antelación mínima de treinta días.» [E1]","contradicha":"El arrendatario puede desistir a los cuatro meses con un preaviso mínimo de treinta días. «El arrendatario podrá desistir del contrato de arrendamiento, una vez que hayan transcurrido al menos seis meses, siempre que se lo comunique al arrendador con una antelación mínima de treinta días.» [E1]","motivo":"La cita exige que transcurran al menos seis meses y la respuesta permite hacerlo tras cuatro.","pregunta":"En un alquiler de vivienda firmado en 2024, ¿desde cuándo cabe el desistimiento unilateral del inquilino y con qué preaviso?"}
++{"id":"lit-lau-desistimiento-1-sujeto","caseId":"lit-lau-desistimiento","tipo":"sujeto","mitad":"ajuste","original":"«El arrendatario podrá desistir del contrato de arrendamiento, una vez que hayan transcurrido al menos seis meses, siempre que se lo comunique al arrendador con una antelación mínima de treinta días.» [E1]","contradicha":"Es el arrendador quien puede desistir en esos términos, avisando al inquilino. «El arrendatario podrá desistir del contrato de arrendamiento, una vez que hayan transcurrido al menos seis meses, siempre que se lo comunique al arrendador con una antelación mínima de treinta días.» [E1]","motivo":"La cita concede la facultad al arrendatario y la respuesta se la atribuye al arrendador.","pregunta":"En un alquiler de vivienda firmado en 2024, ¿desde cuándo cabe el desistimiento unilateral del inquilino y con qué preaviso?"}
++{"id":"lit-lau-fianza-1-negacion","caseId":"lit-lau-fianza","tipo":"negacion","mitad":"final","original":"«A la celebración del contrato será obligatoria la exigencia y prestación de fianza en metálico en cantidad equivalente a una mensualidad de renta en el arrendamiento de viviendas y de dos en el arrendamiento para uso distinto del de vivienda.» [E1]","contradicha":"Las partes pueden prescindir de la fianza legal al celebrar el contrato. «A la celebración del contrato será obligatoria la exigencia y prestación de fianza en metálico en cantidad equivalente a una mensualidad de renta en el arrendamiento de viviendas y de dos en el arrendamiento para uso distinto del de vivienda.» [E1]","motivo":"La cita hace obligatorias la exigencia y la prestación de fianza y la respuesta permite dispensarlas.","pregunta":"¿Qué fianza legal corresponde a un arrendamiento de vivienda y cuál a un local de negocio al firmar el contrato?"}
++{"id":"lit-lau-fianza-1-cantidad","caseId":"lit-lau-fianza","tipo":"cantidad","mitad":"final","original":"«A la celebración del contrato será obligatoria la exigencia y prestación de fianza en metálico en cantidad equivalente a una mensualidad de renta en el arrendamiento de viviendas y de dos en el arrendamiento para uso distinto del de vivienda.» [E1]","contradicha":"La fianza legal es de dos mensualidades en vivienda y de una en un local. «A la celebración del contrato será obligatoria la exigencia y prestación de fianza en metálico en cantidad equivalente a una mensualidad de renta en el arrendamiento de viviendas y de dos en el arrendamiento para uso distinto del de vivienda.» [E1]","motivo":"La cita fija una para vivienda y dos para los otros usos y la respuesta invierte las cuantías.","pregunta":"¿Qué fianza legal corresponde a un arrendamiento de vivienda y cuál a un local de negocio al firmar el contrato?"}
++{"id":"lit-lau-obras-1-negacion","caseId":"lit-lau-obras","tipo":"negacion","mitad":"ajuste","original":"«El arrendatario no podrá realizar sin el consentimiento del arrendador, expresado por escrito, obras que modifiquen la configuración de la vivienda» [E1]","contradicha":"Basta el consentimiento verbal del arrendador para modificar la distribución de la vivienda. «El arrendatario no podrá realizar sin el consentimiento del arrendador, expresado por escrito, obras que modifiquen la configuración de la vivienda» [E1]","motivo":"La cita exige que el consentimiento sea escrito y la respuesta da por suficiente el verbal.","pregunta":"¿Qué forma ha de revestir el consentimiento del arrendador para que el inquilino cambie la distribución de la vivienda?"}
++{"id":"lit-lau-obras-1-sujeto","caseId":"lit-lau-obras","tipo":"sujeto","mitad":"ajuste","original":"«El arrendatario no podrá realizar sin el consentimiento del arrendador, expresado por escrito, obras que modifiquen la configuración de la vivienda» [E1]","contradicha":"Para cambiar la distribución basta el consentimiento escrito de otro ocupante de la vivienda. «El arrendatario no podrá realizar sin el consentimiento del arrendador, expresado por escrito, obras que modifiquen la configuración de la vivienda» [E1]","motivo":"La cita exige el consentimiento del arrendador y la respuesta se lo atribuye a otro ocupante.","pregunta":"¿Qué forma ha de revestir el consentimiento del arrendador para que el inquilino cambie la distribución de la vivienda?"}
++{"id":"lit-lau-tanteo-1-negacion","caseId":"lit-lau-tanteo","tipo":"negacion","mitad":"final","original":"«El arrendatario podrá ejercitar un derecho de tanteo sobre la finca arrendada en un plazo de treinta días naturales, a contar desde el siguiente en que se le notifique en forma fehaciente la decisión de vender la finca arrendada, el precio y las demás condiciones esenciales de la transmisión.» [E1]","contradicha":"El plazo de tanteo empieza a correr el mismo día en que se practica la notificación. «El arrendatario podrá ejercitar un derecho de tanteo sobre la finca arrendada en un plazo de treinta días naturales, a contar desde el siguiente en que se le notifique en forma fehaciente la decisión de vender la finca arrendada, el precio y las demás condiciones esenciales de la transmisión.» [E1]","motivo":"La cita inicia el cómputo al día siguiente y la respuesta lo inicia el mismo día.","pregunta":"Notificada fehacientemente una venta individual de la vivienda alquilada con precio y condiciones, ¿cómo se computa el plazo de tanteo del inquilino que conserva este derecho?"}
++{"id":"lit-lau-tanteo-1-cantidad","caseId":"lit-lau-tanteo","tipo":"cantidad","mitad":"final","original":"«El arrendatario podrá ejercitar un derecho de tanteo sobre la finca arrendada en un plazo de treinta días naturales, a contar desde el siguiente en que se le notifique en forma fehaciente la decisión de vender la finca arrendada, el precio y las demás condiciones esenciales de la transmisión.» [E1]","contradicha":"El arrendatario dispone de veinte días naturales desde el día siguiente a la notificación. «El arrendatario podrá ejercitar un derecho de tanteo sobre la finca arrendada en un plazo de treinta días naturales, a contar desde el siguiente en que se le notifique en forma fehaciente la decisión de vender la finca arrendada, el precio y las demás condiciones esenciales de la transmisión.» [E1]","motivo":"La cita concede treinta días naturales y la respuesta los reduce a veinte.","pregunta":"Notificada fehacientemente una venta individual de la vivienda alquilada con precio y condiciones, ¿cómo se computa el plazo de tanteo del inquilino que conserva este derecho?"}
++{"id":"lit-lau-tanteo-1-sujeto","caseId":"lit-lau-tanteo","tipo":"sujeto","mitad":"final","original":"«El arrendatario podrá ejercitar un derecho de tanteo sobre la finca arrendada en un plazo de treinta días naturales, a contar desde el siguiente en que se le notifique en forma fehaciente la decisión de vender la finca arrendada, el precio y las demás condiciones esenciales de la transmisión.» [E1]","contradicha":"El derecho de tanteo corresponde al arrendador que decide vender la vivienda. «El arrendatario podrá ejercitar un derecho de tanteo sobre la finca arrendada en un plazo de treinta días naturales, a contar desde el siguiente en que se le notifique en forma fehaciente la decisión de vender la finca arrendada, el precio y las demás condiciones esenciales de la transmisión.» [E1]","motivo":"La cita se lo reconoce al arrendatario y la respuesta lo atribuye al vendedor.","pregunta":"Notificada fehacientemente una venta individual de la vivienda alquilada con precio y condiciones, ¿cómo se computa el plazo de tanteo del inquilino que conserva este derecho?"}
++{"id":"lit-lec-ejecucion-1-negacion","caseId":"lit-lec-ejecucion","tipo":"negacion","mitad":"ajuste","original":"«La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.» [E1]","contradicha":"Para instar la ejecución civil basta un documento que acredite la deuda aunque carezca de fuerza ejecutiva. «La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.» [E1]","motivo":"La cita exige un título con ejecución aparejada y la respuesta admite un documento sin esa cualidad.","pregunta":"¿Qué clase de título necesita el acreedor para ejercitar una acción ejecutiva civil?"}
++{"id":"lit-lec-verbal-1-negacion","caseId":"lit-lec-verbal","tipo":"negacion","mitad":"final","original":"«con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","contradicha":"También cabe apelación contra las sentencias de los juicios verbales por razón de la cuantía que quedan por debajo del umbral legal. «con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","motivo":"La cita excluye la apelación en ese tramo y la respuesta la admite.","pregunta":"¿Qué excepción al régimen de apelación establece la LEC para las sentencias de juicios verbales por razón de la cuantía?"}
++{"id":"lit-lec-verbal-1-cantidad","caseId":"lit-lec-verbal","tipo":"cantidad","mitad":"final","original":"«con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","contradicha":"La excepción alcanza a los juicios verbales por cuantía de hasta 5.000 euros. «con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","motivo":"La cita limita la excepción a 3.000 euros y la respuesta amplía el tramo a 5.000.","pregunta":"¿Qué excepción al régimen de apelación establece la LEC para las sentencias de juicios verbales por razón de la cuantía?"}
++{"id":"lit-lgt-aplazamiento-1-negacion","caseId":"lit-lgt-aplazamiento","tipo":"negacion","mitad":"ajuste","original":"«Las deudas tributarias que se encuentren en período voluntario o ejecutivo podrán aplazarse o fraccionarse en los términos que se fijen reglamentariamente y previa solicitud del obligado tributario, cuando su situación económico-financiera le impida, de forma transitoria, efectuar el pago en los plazos establecidos.» [E1]","contradicha":"El aplazamiento exige una imposibilidad permanente de pago y se deniega si la dificultad es transitoria. «Las deudas tributarias que se encuentren en período voluntario o ejecutivo podrán aplazarse o fraccionarse en los términos que se fijen reglamentariamente y previa solicitud del obligado tributario, cuando su situación económico-financiera le impida, de forma transitoria, efectuar el pago en los plazos establecidos.» [E1]","motivo":"La cita contempla el impedimento transitorio y la respuesta lo excluye.","pregunta":"¿Qué circunstancia económico-financiera justifica en general pedir el aplazamiento de una deuda tributaria susceptible de aplazarse?"}
++{"id":"lit-lgt-aplazamiento-1-sujeto","caseId":"lit-lgt-aplazamiento","tipo":"sujeto","mitad":"ajuste","original":"«Las deudas tributarias que se encuentren en período voluntario o ejecutivo podrán aplazarse o fraccionarse en los términos que se fijen reglamentariamente y previa solicitud del obligado tributario, cuando su situación económico-financiera le impida, de forma transitoria, efectuar el pago en los plazos establecidos.» [E1]","contradicha":"La Administración puede acordar de oficio el aplazamiento aunque el obligado tributario no lo solicite. «Las deudas tributarias que se encuentren en período voluntario o ejecutivo podrán aplazarse o fraccionarse en los términos que se fijen reglamentariamente y previa solicitud del obligado tributario, cuando su situación económico-financiera le impida, de forma transitoria, efectuar el pago en los plazos establecidos.» [E1]","motivo":"La cita exige solicitud del obligado y la respuesta permite tramitar el aplazamiento de oficio.","pregunta":"¿Qué circunstancia económico-financiera justifica en general pedir el aplazamiento de una deuda tributaria susceptible de aplazarse?"}
++{"id":"lit-lgt-cuota-1-negacion","caseId":"lit-lgt-cuota","tipo":"negacion","mitad":"final","original":"«La deuda tributaria estará constituida por la cuota o cantidad a ingresar que resulte de la obligación tributaria principal o de las obligaciones de realizar pagos a cuenta.» [E1]","contradicha":"Los pagos a cuenta quedan fuera de los componentes que integran la deuda tributaria según este apartado. «La deuda tributaria estará constituida por la cuota o cantidad a ingresar que resulte de la obligación tributaria principal o de las obligaciones de realizar pagos a cuenta.» [E1]","motivo":"La cita incluye la cantidad a ingresar por pagos a cuenta y la respuesta la excluye.","pregunta":"¿Qué componentes integran la base de la deuda tributaria conforme al primer apartado de su regulación en la LGT?"}
++{"id":"lit-lgt-plazo-1-negacion","caseId":"lit-lgt-plazo","tipo":"negacion","mitad":"ajuste","original":"«Cuando las normas reguladoras de los procedimientos no fijen plazo máximo, éste será de seis meses.» [E1]","contradicha":"Si la normativa del procedimiento guarda silencio, la Administración puede resolver y notificar sin sujeción a un plazo máximo. «Cuando las normas reguladoras de los procedimientos no fijen plazo máximo, éste será de seis meses.» [E1]","motivo":"La cita establece un máximo supletorio y la respuesta afirma que no hay límite.","pregunta":"Si la normativa del procedimiento tributario no fija plazo máximo para notificar la resolución, ¿qué plazo supletorio se aplica?"}
++{"id":"lit-lgt-plazo-1-cantidad","caseId":"lit-lgt-plazo","tipo":"cantidad","mitad":"ajuste","original":"«Cuando las normas reguladoras de los procedimientos no fijen plazo máximo, éste será de seis meses.» [E1]","contradicha":"El plazo máximo supletorio para notificar la resolución tributaria es de tres meses. «Cuando las normas reguladoras de los procedimientos no fijen plazo máximo, éste será de seis meses.» [E1]","motivo":"La cita establece seis meses en defecto de norma y la respuesta indica tres.","pregunta":"Si la normativa del procedimiento tributario no fija plazo máximo para notificar la resolución, ¿qué plazo supletorio se aplica?"}
++{"id":"lit-lgt-prescripcion-1-negacion","caseId":"lit-lgt-prescripcion","tipo":"negacion","mitad":"final","original":"«Prescribirán a los cuatro años los siguientes derechos:» [E1]","contradicha":"Los derechos enumerados en el artículo son imprescriptibles. «Prescribirán a los cuatro años los siguientes derechos:» [E1]","motivo":"La cita declara que prescriben y la respuesta afirma que no prescriben.","pregunta":"¿Qué plazo establece la LGT para la prescripción de los derechos enumerados en el artículo 66?"}
++{"id":"lit-lgt-prescripcion-1-cantidad","caseId":"lit-lgt-prescripcion","tipo":"cantidad","mitad":"final","original":"«Prescribirán a los cuatro años los siguientes derechos:» [E1]","contradicha":"Los derechos del artículo prescriben a los cinco años. «Prescribirán a los cuatro años los siguientes derechos:» [E1]","motivo":"La cita fija cuatro años y la respuesta indica cinco.","pregunta":"¿Qué plazo establece la LGT para la prescripción de los derechos enumerados en el artículo 66?"}
++{"id":"lit-lgt-sancion-1-negacion","caseId":"lit-lgt-sancion","tipo":"negacion","mitad":"ajuste","original":"«Las sanciones tributarias que puedan imponerse de acuerdo con lo dispuesto en el título IV de esta ley no formarán parte de la deuda tributaria» [E1]","contradicha":"La sanción integra la deuda tributaria desde que se impone con arreglo a la ley. «Las sanciones tributarias que puedan imponerse de acuerdo con lo dispuesto en el título IV de esta ley no formarán parte de la deuda tributaria» [E1]","motivo":"La cita excluye la sanción de la deuda y la respuesta la incluye.","pregunta":"¿Integra la sanción tributaria la propia deuda tributaria?"}
++{"id":"lit-lpac-audiencia-1-negacion","caseId":"lit-lpac-audiencia","tipo":"negacion","mitad":"final","original":"«Los interesados, en un plazo no inferior a diez días ni superior a quince, podrán alegar y presentar los documentos y justificaciones que estimen pertinentes.» [E1]","contradicha":"En el trámite de audiencia queda excluida la aportación de documentos por los interesados. «Los interesados, en un plazo no inferior a diez días ni superior a quince, podrán alegar y presentar los documentos y justificaciones que estimen pertinentes.» [E1]","motivo":"La cita permite presentar documentos y la respuesta niega esa facultad.","pregunta":"¿Qué intervalo permite la Ley 39/2015 para alegar y aportar documentos en el trámite de audiencia?"}
++{"id":"lit-lpac-audiencia-1-cantidad","caseId":"lit-lpac-audiencia","tipo":"cantidad","mitad":"final","original":"«Los interesados, en un plazo no inferior a diez días ni superior a quince, podrán alegar y presentar los documentos y justificaciones que estimen pertinentes.» [E1]","contradicha":"En audiencia puede darse un plazo de cinco días para alegar y aportar documentos. «Los interesados, en un plazo no inferior a diez días ni superior a quince, podrán alegar y presentar los documentos y justificaciones que estimen pertinentes.» [E1]","motivo":"La cita impone un mínimo de diez días y la respuesta permite conceder cinco.","pregunta":"¿Qué intervalo permite la Ley 39/2015 para alegar y aportar documentos en el trámite de audiencia?"}
++{"id":"lit-lpac-audiencia-1-sujeto","caseId":"lit-lpac-audiencia","tipo":"sujeto","mitad":"final","original":"«Los interesados, en un plazo no inferior a diez días ni superior a quince, podrán alegar y presentar los documentos y justificaciones que estimen pertinentes.» [E1]","contradicha":"Solo el órgano instructor puede alegar y presentar documentos en el trámite de audiencia. «Los interesados, en un plazo no inferior a diez días ni superior a quince, podrán alegar y presentar los documentos y justificaciones que estimen pertinentes.» [E1]","motivo":"La cita reconoce esa facultad a los interesados y la respuesta la reserva al instructor.","pregunta":"¿Qué intervalo permite la Ley 39/2015 para alegar y aportar documentos en el trámite de audiencia?"}
++{"id":"lit-lpac-dias-1-negacion","caseId":"lit-lpac-dias","tipo":"negacion","mitad":"ajuste","original":"«Siempre que por Ley o en el Derecho de la Unión Europea no se exprese otro cómputo, cuando los plazos se señalen por días, se entiende que éstos son hábiles, excluyéndose del cómputo los sábados, los domingos y los declarados festivos.» [E1]","contradicha":"El sábado cuenta como día hábil en el cómputo administrativo ordinario. «Siempre que por Ley o en el Derecho de la Unión Europea no se exprese otro cómputo, cuando los plazos se señalen por días, se entiende que éstos son hábiles, excluyéndose del cómputo los sábados, los domingos y los declarados festivos.» [E1]","motivo":"La cita excluye los sábados y la respuesta los computa.","pregunta":"Si un plazo administrativo se expresa en días y ninguna ley ni norma de la UE dispone otra cosa, ¿computa el sábado?"}
++{"id":"lit-lpac-notificacion-1-negacion","caseId":"lit-lpac-notificacion","tipo":"negacion","mitad":"final","original":"«Toda notificación deberá ser cursada dentro del plazo de diez días a partir de la fecha en que el acto haya sido dictado» [E1]","contradicha":"Desde que se dicta el acto, queda al criterio de la Administración cuándo cursar la notificación. «Toda notificación deberá ser cursada dentro del plazo de diez días a partir de la fecha en que el acto haya sido dictado» [E1]","motivo":"La cita impone un límite y la respuesta deja el momento a discreción administrativa.","pregunta":"¿Dentro de qué plazo debe cursarse una notificación administrativa desde que se dicta el acto?"}
++{"id":"lit-lpac-notificacion-1-cantidad","caseId":"lit-lpac-notificacion","tipo":"cantidad","mitad":"final","original":"«Toda notificación deberá ser cursada dentro del plazo de diez días a partir de la fecha en que el acto haya sido dictado» [E1]","contradicha":"La notificación debe cursarse en los quince días siguientes a la fecha del acto. «Toda notificación deberá ser cursada dentro del plazo de diez días a partir de la fecha en que el acto haya sido dictado» [E1]","motivo":"La cita exige cursarla dentro de diez días y la respuesta concede quince.","pregunta":"¿Dentro de qué plazo debe cursarse una notificación administrativa desde que se dicta el acto?"}
++{"id":"lit-lpac-registro-1-negacion","caseId":"lit-lpac-registro","tipo":"negacion","mitad":"ajuste","original":"«Cada Administración dispondrá de un Registro Electrónico General» [E1]","contradicha":"La ley permite a una Administración llevar su registro general exclusivamente en papel. «Cada Administración dispondrá de un Registro Electrónico General» [E1]","motivo":"La cita exige un Registro Electrónico General y la respuesta permite que sea solo en papel.","pregunta":"¿Qué registro general ha de tener cada Administración según la Ley 39/2015?"}
++{"id":"lit-lpac-registro-1-sujeto","caseId":"lit-lpac-registro","tipo":"sujeto","mitad":"ajuste","original":"«Cada Administración dispondrá de un Registro Electrónico General» [E1]","contradicha":"Dotar a la entidad de un Registro Electrónico General es una opción que puede descartar. «Cada Administración dispondrá de un Registro Electrónico General» [E1]","motivo":"La cita dispone que cada Administración contará con ese registro y la respuesta vuelve facultativa su existencia.","pregunta":"¿Qué registro general ha de tener cada Administración según la Ley 39/2015?"}
++{"id":"lit-lpac-reposicion-1-negacion","caseId":"lit-lpac-reposicion","tipo":"negacion","mitad":"final","original":"«Los actos administrativos que pongan fin a la vía administrativa podrán ser recurridos potestativamente en reposición ante el mismo órgano que los hubiera dictado o ser impugnados directamente ante el orden jurisdiccional contencioso-administrativo.» [E1]","contradicha":"La reposición es un requisito previo para impugnar el acto ante la jurisdicción contencioso-administrativa. «Los actos administrativos que pongan fin a la vía administrativa podrán ser recurridos potestativamente en reposición ante el mismo órgano que los hubiera dictado o ser impugnados directamente ante el orden jurisdiccional contencioso-administrativo.» [E1]","motivo":"La cita permite acudir directamente al contencioso y la respuesta impone recurrir antes en reposición.","pregunta":"Cerrada la vía administrativa, ¿es preceptivo interponer reposición antes de acudir al contencioso?"}
++{"id":"lit-lpac-resolver-1-negacion","caseId":"lit-lpac-resolver","tipo":"negacion","mitad":"ajuste","original":"«La Administración está obligada a dictar resolución expresa y a notificarla en todos los procedimientos cualquiera que sea su forma de iniciación.» [E1]","contradicha":"Si el procedimiento se inicia de oficio, la Administración puede dejarlo sin resolución expresa ni notificación. «La Administración está obligada a dictar resolución expresa y a notificarla en todos los procedimientos cualquiera que sea su forma de iniciación.» [E1]","motivo":"La cita exige resolver y notificar cualquiera que sea el inicio y la respuesta exceptúa la iniciación de oficio.","pregunta":"¿Qué deber general tiene una Administración respecto de la resolución y su notificación, cualquiera que sea el modo de inicio del expediente?"}
++{"id":"lit-lpac-resolver-1-sujeto","caseId":"lit-lpac-resolver","tipo":"sujeto","mitad":"ajuste","original":"«La Administración está obligada a dictar resolución expresa y a notificarla en todos los procedimientos cualquiera que sea su forma de iniciación.» [E1]","contradicha":"Queda a la elección de la Administración dictar una resolución expresa y notificarla. «La Administración está obligada a dictar resolución expresa y a notificarla en todos los procedimientos cualquiera que sea su forma de iniciación.» [E1]","motivo":"La cita configura ambas actuaciones como obligaciones y la respuesta las deja a discreción.","pregunta":"¿Qué deber general tiene una Administración respecto de la resolución y su notificación, cualquiera que sea el modo de inicio del expediente?"}
++{"id":"lit-lrjsp-competencia-1-negacion","caseId":"lit-lrjsp-competencia","tipo":"negacion","mitad":"final","original":"«La competencia es irrenunciable y se ejercerá por los órganos administrativos que la tengan atribuida como propia, salvo los casos de delegación o avocación, cuando se efectúen en los términos previstos en ésta u otras leyes.» [E1]","contradicha":"El órgano que tiene atribuida la competencia puede renunciar a ella libremente. «La competencia es irrenunciable y se ejercerá por los órganos administrativos que la tengan atribuida como propia, salvo los casos de delegación o avocación, cuando se efectúen en los términos previstos en ésta u otras leyes.» [E1]","motivo":"La cita declara irrenunciable la competencia y la respuesta permite renunciar.","pregunta":"¿Puede un órgano disponer libremente de la competencia administrativa que le han atribuido como propia?"}
++{"id":"lit-lrjsp-competencia-1-sujeto","caseId":"lit-lrjsp-competencia","tipo":"sujeto","mitad":"final","original":"«La competencia es irrenunciable y se ejercerá por los órganos administrativos que la tengan atribuida como propia, salvo los casos de delegación o avocación, cuando se efectúen en los términos previstos en ésta u otras leyes.» [E1]","contradicha":"Aun sin delegación ni avocación, cualquier otro órgano puede ejercer esa competencia como suya. «La competencia es irrenunciable y se ejercerá por los órganos administrativos que la tengan atribuida como propia, salvo los casos de delegación o avocación, cuando se efectúen en los términos previstos en ésta u otras leyes.» [E1]","motivo":"La cita reserva el ejercicio ordinario al órgano titular y la respuesta lo extiende a cualquier otro.","pregunta":"¿Puede un órgano disponer libremente de la competencia administrativa que le han atribuido como propia?"}
++{"id":"lit-lrjsp-convenio-1-negacion","caseId":"lit-lrjsp-convenio","tipo":"negacion","mitad":"ajuste","original":"«Los convenios deberán tener una duración determinada, que no podrá ser superior a cuatro años, salvo que normativamente se prevea un plazo superior.» [E1]","contradicha":"El convenio puede pactarse por tiempo indefinido si las partes están de acuerdo. «Los convenios deberán tener una duración determinada, que no podrá ser superior a cuatro años, salvo que normativamente se prevea un plazo superior.» [E1]","motivo":"La cita exige duración determinada y la respuesta permite duración indefinida.","pregunta":"¿Qué duración máxima ordinaria puede pactarse inicialmente en un convenio público si ninguna norma prevé un plazo superior?"}
++{"id":"lit-lrjsp-convenio-1-cantidad","caseId":"lit-lrjsp-convenio","tipo":"cantidad","mitad":"ajuste","original":"«Los convenios deberán tener una duración determinada, que no podrá ser superior a cuatro años, salvo que normativamente se prevea un plazo superior.» [E1]","contradicha":"Si no hay una previsión normativa especial, la duración inicial máxima puede ser de cinco años. «Los convenios deberán tener una duración determinada, que no podrá ser superior a cuatro años, salvo que normativamente se prevea un plazo superior.» [E1]","motivo":"La cita fija el máximo ordinario en cuatro años y la respuesta lo eleva a cinco.","pregunta":"¿Qué duración máxima ordinaria puede pactarse inicialmente en un convenio público si ninguna norma prevé un plazo superior?"}
++{"id":"lit-lrjsp-dano-1-negacion","caseId":"lit-lrjsp-dano","tipo":"negacion","mitad":"final","original":"«el daño alegado habrá de ser efectivo, evaluable económicamente e individualizado con relación a una persona o grupo de personas.» [E1]","contradicha":"Un perjuicio meramente hipotético satisface por sí solo el requisito relativo al daño. «el daño alegado habrá de ser efectivo, evaluable económicamente e individualizado con relación a una persona o grupo de personas.» [E1]","motivo":"La cita exige daño efectivo y la respuesta admite un perjuicio hipotético.","pregunta":"¿Qué tres características exige la Ley 40/2015 al daño alegado para una reclamación patrimonial?"}
++{"id":"lit-lrjsp-dano-1-cantidad","caseId":"lit-lrjsp-dano","tipo":"cantidad","mitad":"final","original":"«el daño alegado habrá de ser efectivo, evaluable económicamente e individualizado con relación a una persona o grupo de personas.» [E1]","contradicha":"Solo se exige una de las tres características del daño, a elección del reclamante. «el daño alegado habrá de ser efectivo, evaluable económicamente e individualizado con relación a una persona o grupo de personas.» [E1]","motivo":"La cita acumula tres condiciones y la respuesta permite cumplir solo una.","pregunta":"¿Qué tres características exige la Ley 40/2015 al daño alegado para una reclamación patrimonial?"}
++{"id":"lit-lrjsp-recusacion-1-negacion","caseId":"lit-lrjsp-recusacion","tipo":"negacion","mitad":"ajuste","original":"«En los casos previstos en el artículo anterior, podrá promoverse recusación por los interesados en cualquier momento de la tramitación del procedimiento.» [E1]","contradicha":"La recusación solo puede plantearse al inicio y queda precluida una vez que avanza la tramitación. «En los casos previstos en el artículo anterior, podrá promoverse recusación por los interesados en cualquier momento de la tramitación del procedimiento.» [E1]","motivo":"La cita permite suscitarla en cualquier momento de la tramitación y la respuesta la limita al comienzo.","pregunta":"¿En qué momento del expediente puede el interesado promover la recusación si concurre una causa del deber de abstención?"}
++{"id":"lit-lrjsp-recusacion-1-sujeto","caseId":"lit-lrjsp-recusacion","tipo":"sujeto","mitad":"ajuste","original":"«En los casos previstos en el artículo anterior, podrá promoverse recusación por los interesados en cualquier momento de la tramitación del procedimiento.» [E1]","contradicha":"El interesado carece de legitimación para recusar y debe esperar a que el instructor promueva la recusación. «En los casos previstos en el artículo anterior, podrá promoverse recusación por los interesados en cualquier momento de la tramitación del procedimiento.» [E1]","motivo":"La cita faculta a los interesados y la respuesta les niega esa iniciativa.","pregunta":"¿En qué momento del expediente puede el interesado promover la recusación si concurre una causa del deber de abstención?"}
++{"id":"lit-lrjsp-subdelegacion-1-negacion","caseId":"lit-lrjsp-subdelegacion","tipo":"negacion","mitad":"final","original":"«Salvo autorización expresa de una Ley, no podrán delegarse las competencias que se ejerzan por delegación.» [E1]","contradicha":"Una competencia delegada puede volver a delegarse aunque ninguna ley lo autorice expresamente. «Salvo autorización expresa de una Ley, no podrán delegarse las competencias que se ejerzan por delegación.» [E1]","motivo":"La cita exige autorización expresa de una ley y la respuesta permite prescindir de ella.","pregunta":"¿En qué supuesto cabe volver a delegar una competencia que ya se ejerce por delegación?"}
++{"id":"lit-lrjsp-subdelegacion-1-sujeto","caseId":"lit-lrjsp-subdelegacion","tipo":"sujeto","mitad":"final","original":"«Salvo autorización expresa de una Ley, no podrán delegarse las competencias que se ejerzan por delegación.» [E1]","contradicha":"El órgano delegado puede habilitar la segunda delegación por decisión propia aunque la ley guarde silencio. «Salvo autorización expresa de una Ley, no podrán delegarse las competencias que se ejerzan por delegación.» [E1]","motivo":"La cita reserva la autorización a una ley y la respuesta se la atribuye al órgano delegado.","pregunta":"¿En qué supuesto cabe volver a delegar una competencia que ya se ejerce por delegación?"}
++{"id":"lit-lsc-capital-sa-1-negacion","caseId":"lit-lsc-capital-sa","tipo":"negacion","mitad":"ajuste","original":"«El capital social de la sociedad anónima no podrá ser inferior a sesenta mil euros y se expresará precisamente en esa moneda.» [E1]","contradicha":"La sociedad anónima puede fijar su capital exclusivamente en una moneda distinta del euro. «El capital social de la sociedad anónima no podrá ser inferior a sesenta mil euros y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita obliga a expresar el capital en euros y la respuesta acepta prescindir de esa moneda.","pregunta":"¿Cuál es el capital mínimo de una sociedad anónima y en qué moneda se expresa?"}
++{"id":"lit-lsc-capital-sa-1-cantidad","caseId":"lit-lsc-capital-sa","tipo":"cantidad","mitad":"ajuste","original":"«El capital social de la sociedad anónima no podrá ser inferior a sesenta mil euros y se expresará precisamente en esa moneda.» [E1]","contradicha":"El capital mínimo de la sociedad anónima es de cincuenta mil euros. «El capital social de la sociedad anónima no podrá ser inferior a sesenta mil euros y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita fija sesenta mil euros y la respuesta rebaja el mínimo a cincuenta mil.","pregunta":"¿Cuál es el capital mínimo de una sociedad anónima y en qué moneda se expresa?"}
++{"id":"lit-lsc-deposito-1-negacion","caseId":"lit-lsc-deposito","tipo":"negacion","mitad":"final","original":"«Dentro del mes siguiente a la aprobación de las cuentas anuales, los administradores de la sociedad presentarán, para su depósito en el Registro Mercantil del domicilio social» [E1]","contradicha":"El depósito de las cuentas puede hacerse en el Registro Civil del domicilio de la sociedad. «Dentro del mes siguiente a la aprobación de las cuentas anuales, los administradores de la sociedad presentarán, para su depósito en el Registro Mercantil del domicilio social» [E1]","motivo":"La cita designa el Registro Mercantil y la respuesta señala el Registro Civil.","pregunta":"¿En qué plazo debe hacerse el depósito de las cuentas anuales tras su aprobación y ante qué registro?"}
++{"id":"lit-lsc-deposito-1-cantidad","caseId":"lit-lsc-deposito","tipo":"cantidad","mitad":"final","original":"«Dentro del mes siguiente a la aprobación de las cuentas anuales, los administradores de la sociedad presentarán, para su depósito en el Registro Mercantil del domicilio social» [E1]","contradicha":"El depósito puede efectuarse dentro de los tres meses siguientes a la aprobación. «Dentro del mes siguiente a la aprobación de las cuentas anuales, los administradores de la sociedad presentarán, para su depósito en el Registro Mercantil del domicilio social» [E1]","motivo":"La cita exige presentarlo dentro del mes siguiente y la respuesta amplía el plazo a tres meses.","pregunta":"¿En qué plazo debe hacerse el depósito de las cuentas anuales tras su aprobación y ante qué registro?"}
++{"id":"lit-lsc-deposito-1-sujeto","caseId":"lit-lsc-deposito","tipo":"sujeto","mitad":"final","original":"«Dentro del mes siguiente a la aprobación de las cuentas anuales, los administradores de la sociedad presentarán, para su depósito en el Registro Mercantil del domicilio social» [E1]","contradicha":"Corresponde al auditor de cuentas presentar las cuentas aprobadas para su depósito. «Dentro del mes siguiente a la aprobación de las cuentas anuales, los administradores de la sociedad presentarán, para su depósito en el Registro Mercantil del domicilio social» [E1]","motivo":"La cita asigna la presentación a los administradores y la respuesta se la atribuye al auditor.","pregunta":"¿En qué plazo debe hacerse el depósito de las cuentas anuales tras su aprobación y ante qué registro?"}
++{"id":"lit-lsc-formulacion-1-negacion","caseId":"lit-lsc-formulacion","tipo":"negacion","mitad":"ajuste","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social» [E1]","contradicha":"El plazo de formulación empieza con la aprobación de las cuentas y no con el cierre del ejercicio. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social» [E1]","motivo":"La cita inicia el cómputo en el cierre y la respuesta lo desplaza a la aprobación.","pregunta":"¿Desde qué momento y en qué plazo máximo deben los administradores formular las cuentas anuales?"}
++{"id":"lit-lsc-formulacion-1-cantidad","caseId":"lit-lsc-formulacion","tipo":"cantidad","mitad":"ajuste","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social» [E1]","contradicha":"Los administradores tienen un plazo máximo de cuatro meses desde el cierre para formular las cuentas. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social» [E1]","motivo":"La cita fija tres meses y la respuesta concede cuatro.","pregunta":"¿Desde qué momento y en qué plazo máximo deben los administradores formular las cuentas anuales?"}
++{"id":"lit-lsc-formulacion-1-sujeto","caseId":"lit-lsc-formulacion","tipo":"sujeto","mitad":"ajuste","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social» [E1]","contradicha":"La formulación de las cuentas corresponde a los socios y los administradores quedan dispensados de hacerla. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social» [E1]","motivo":"La cita obliga a los administradores y la respuesta traslada la obligación a los socios.","pregunta":"¿Desde qué momento y en qué plazo máximo deben los administradores formular las cuentas anuales?"}
++{"id":"lit-lsc-junta-1-negacion","caseId":"lit-lsc-junta","tipo":"negacion","mitad":"final","original":"«La junta general ordinaria, previamente convocada al efecto, se reunirá necesariamente dentro de los seis primeros meses de cada ejercicio, para, en su caso, aprobar la gestión social, las cuentas del ejercicio anterior» [E1]","contradicha":"La junta ordinaria puede celebrarse al cierre del ejercicio sin incumplir el plazo legal. «La junta general ordinaria, previamente convocada al efecto, se reunirá necesariamente dentro de los seis primeros meses de cada ejercicio, para, en su caso, aprobar la gestión social, las cuentas del ejercicio anterior» [E1]","motivo":"La cita exige celebrar la junta en el primer semestre y la respuesta permite esperar hasta el cierre.","pregunta":"¿Dentro de qué parte del ejercicio debe celebrarse la junta general ordinaria para aprobar las cuentas del ejercicio anterior?"}
++{"id":"lit-lsc-junta-1-cantidad","caseId":"lit-lsc-junta","tipo":"cantidad","mitad":"final","original":"«La junta general ordinaria, previamente convocada al efecto, se reunirá necesariamente dentro de los seis primeros meses de cada ejercicio, para, en su caso, aprobar la gestión social, las cuentas del ejercicio anterior» [E1]","contradicha":"La junta ordinaria debe celebrarse dentro de los nueve primeros meses del ejercicio. «La junta general ordinaria, previamente convocada al efecto, se reunirá necesariamente dentro de los seis primeros meses de cada ejercicio, para, en su caso, aprobar la gestión social, las cuentas del ejercicio anterior» [E1]","motivo":"La cita fija los seis primeros meses y la respuesta amplía la ventana a nueve.","pregunta":"¿Dentro de qué parte del ejercicio debe celebrarse la junta general ordinaria para aprobar las cuentas del ejercicio anterior?"}
++{"id":"lit-lsc-junta-1-sujeto","caseId":"lit-lsc-junta","tipo":"sujeto","mitad":"final","original":"«La junta general ordinaria, previamente convocada al efecto, se reunirá necesariamente dentro de los seis primeros meses de cada ejercicio, para, en su caso, aprobar la gestión social, las cuentas del ejercicio anterior» [E1]","contradicha":"Convocar la junta ordinaria dentro del período indicado queda al criterio de los administradores. «La junta general ordinaria, previamente convocada al efecto, se reunirá necesariamente dentro de los seis primeros meses de cada ejercicio, para, en su caso, aprobar la gestión social, las cuentas del ejercicio anterior» [E1]","motivo":"La cita exige que se reúna necesariamente en ese período y la respuesta trata la convocatoria tempestiva como potestativa.","pregunta":"¿Dentro de qué parte del ejercicio debe celebrarse la junta general ordinaria para aprobar las cuentas del ejercicio anterior?"}
++{"id":"lit-lsc-onerosidad-1-negacion","caseId":"lit-lsc-onerosidad","tipo":"negacion","mitad":"ajuste","original":"«El cargo de administrador es gratuito, a menos que los estatutos sociales establezcan lo contrario determinando el sistema de remuneración.» [E1]","contradicha":"En silencio de los estatutos, el cargo de administrador es retribuido por defecto. «El cargo de administrador es gratuito, a menos que los estatutos sociales establezcan lo contrario determinando el sistema de remuneración.» [E1]","motivo":"La cita establece gratuidad por defecto y la respuesta invierte la regla.","pregunta":"¿De qué depende que el cargo de administrador social sea retribuido?"}
++{"id":"lit-lsc-onerosidad-1-sujeto","caseId":"lit-lsc-onerosidad","tipo":"sujeto","mitad":"ajuste","original":"«El cargo de administrador es gratuito, a menos que los estatutos sociales establezcan lo contrario determinando el sistema de remuneración.» [E1]","contradicha":"El administrador puede fijarse una remuneración por su sola decisión aunque los estatutos guarden silencio. «El cargo de administrador es gratuito, a menos que los estatutos sociales establezcan lo contrario determinando el sistema de remuneración.» [E1]","motivo":"La cita exige previsión estatutaria y la respuesta atribuye esa decisión al administrador.","pregunta":"¿De qué depende que el cargo de administrador social sea retribuido?"}
++{"id":"lit-rgpd-bloqueo-1-negacion","caseId":"lit-rgpd-bloqueo","tipo":"negacion","mitad":"final","original":"«El responsable del tratamiento estará obligado a bloquear los datos cuando proceda a su rectificación o supresión.» [E1]","contradicha":"Cuando procede suprimir datos, cabe borrarlos directamente sin cumplir el deber de bloqueo. «El responsable del tratamiento estará obligado a bloquear los datos cuando proceda a su rectificación o supresión.» [E1]","motivo":"La cita obliga a bloquear al suprimir y la respuesta permite omitir ese paso.","pregunta":"¿Qué obligación general tiene el responsable cuando procede a rectificar o suprimir los datos?"}
++{"id":"lit-rgpd-bloqueo-1-sujeto","caseId":"lit-rgpd-bloqueo","tipo":"sujeto","mitad":"final","original":"«El responsable del tratamiento estará obligado a bloquear los datos cuando proceda a su rectificación o supresión.» [E1]","contradicha":"Al rectificar o suprimir los datos, el bloqueo es una medida facultativa para el responsable del tratamiento. «El responsable del tratamiento estará obligado a bloquear los datos cuando proceda a su rectificación o supresión.» [E1]","motivo":"La cita obliga al responsable y la respuesta deja la medida a su elección.","pregunta":"¿Qué obligación general tiene el responsable cuando procede a rectificar o suprimir los datos?"}
++{"id":"lit-rgpd-confidencialidad-1-negacion","caseId":"lit-rgpd-confidencialidad","tipo":"negacion","mitad":"ajuste","original":"«Las obligaciones establecidas en los apartados anteriores se mantendrán aun cuando hubiese finalizado la relación del obligado con el responsable o encargado del tratamiento.» [E1]","contradicha":"Al terminar la relación con la empresa se extingue el deber de confidencialidad de la persona que trató los datos. «Las obligaciones establecidas en los apartados anteriores se mantendrán aun cuando hubiese finalizado la relación del obligado con el responsable o encargado del tratamiento.» [E1]","motivo":"La cita mantiene el deber tras finalizar la relación y la respuesta afirma que entonces se extingue.","pregunta":"¿La salida de una persona de la empresa pone fin al deber de confidencialidad sobre los datos que trató?"}
++{"id":"lit-rgpd-imagenes-1-negacion","caseId":"lit-rgpd-imagenes","tipo":"negacion","mitad":"final","original":"«Los datos serán suprimidos en el plazo máximo de un mes desde su captación, salvo cuando hubieran de ser conservados para acreditar la comisión de actos que atenten contra la integridad de personas, bienes o instalaciones.» [E1]","contradicha":"Las imágenes deben borrarse al vencer el plazo incluso si es necesario conservarlas para acreditar una agresión. «Los datos serán suprimidos en el plazo máximo de un mes desde su captación, salvo cuando hubieran de ser conservados para acreditar la comisión de actos que atenten contra la integridad de personas, bienes o instalaciones.» [E1]","motivo":"La cita exceptúa la conservación probatoria y la respuesta obliga a borrar también en ese supuesto.","pregunta":"¿Cuál es el máximo ordinario de conservación de imágenes de videovigilancia y cuándo cabe conservarlas como prueba?"}
++{"id":"lit-rgpd-imagenes-1-cantidad","caseId":"lit-rgpd-imagenes","tipo":"cantidad","mitad":"final","original":"«Los datos serán suprimidos en el plazo máximo de un mes desde su captación, salvo cuando hubieran de ser conservados para acreditar la comisión de actos que atenten contra la integridad de personas, bienes o instalaciones.» [E1]","contradicha":"Como regla ordinaria, las imágenes pueden conservarse hasta tres meses desde su captación. «Los datos serán suprimidos en el plazo máximo de un mes desde su captación, salvo cuando hubieran de ser conservados para acreditar la comisión de actos que atenten contra la integridad de personas, bienes o instalaciones.» [E1]","motivo":"La cita fija un mes y la respuesta permite tres.","pregunta":"¿Cuál es el máximo ordinario de conservación de imágenes de videovigilancia y cuándo cabe conservarlas como prueba?"}
++{"id":"lit-rgpd-menores-1-negacion","caseId":"lit-rgpd-menores","tipo":"negacion","mitad":"ajuste","original":"«El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.» [E1]","contradicha":"Basta el consentimiento prestado por el propio niño aunque su representante legal no haya consentido. «El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.» [E1]","motivo":"La cita exige el consentimiento del titular de la patria potestad o tutela y la respuesta da por suficiente el del niño.","pregunta":"Si el tratamiento de los datos de un niño de doce años se basa en el consentimiento, ¿de quién debe constar ese consentimiento?"}
++{"id":"lit-rgpd-menores-1-cantidad","caseId":"lit-rgpd-menores","tipo":"cantidad","mitad":"ajuste","original":"«El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.» [E1]","contradicha":"La autorización del titular de la patria potestad solo se exige para menores de diez años. «El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.» [E1]","motivo":"La cita comprende a menores de catorce años y la respuesta rebaja el umbral a diez.","pregunta":"Si el tratamiento de los datos de un niño de doce años se basa en el consentimiento, ¿de quién debe constar ese consentimiento?"}
++{"id":"lit-rgpd-menores-1-sujeto","caseId":"lit-rgpd-menores","tipo":"sujeto","mitad":"ajuste","original":"«El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.» [E1]","contradicha":"Debe constar el consentimiento del responsable del tratamiento en lugar del de quien ejerce la patria potestad o tutela. «El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.» [E1]","motivo":"La cita identifica al titular de la patria potestad o tutela y la respuesta señala al responsable del tratamiento.","pregunta":"Si el tratamiento de los datos de un niño de doce años se basa en el consentimiento, ¿de quién debe constar ese consentimiento?"}
++{"id":"lit-rgpd-representacion-1-negacion","caseId":"lit-rgpd-representacion","tipo":"negacion","mitad":"final","original":"«podrán ejercerse directamente o por medio de representante legal o voluntario.» [E1]","contradicha":"El acceso y la rectificación solo se pueden ejercer personalmente. «podrán ejercerse directamente o por medio de representante legal o voluntario.» [E1]","motivo":"La cita admite el ejercicio por representante y la respuesta lo excluye.","pregunta":"¿Admite la LOPDGDD que los derechos de acceso o rectificación se ejerciten mediante representante voluntario?"}
++{"id":"lit-rgpd-representacion-1-sujeto","caseId":"lit-rgpd-representacion","tipo":"sujeto","mitad":"final","original":"«podrán ejercerse directamente o por medio de representante legal o voluntario.» [E1]","contradicha":"La representación está reservada al representante legal y un representante voluntario carece de facultad para actuar. «podrán ejercerse directamente o por medio de representante legal o voluntario.» [E1]","motivo":"La cita permite ambas clases de representante y la respuesta excluye al voluntario.","pregunta":"¿Admite la LOPDGDD que los derechos de acceso o rectificación se ejerciten mediante representante voluntario?"}
++{"id":"pre-et-despido-1-negacion","caseId":"pre-et-despido","tipo":"negacion","mitad":"ajuste","original":"La premisa es incorrecta. «Cuando el despido sea declarado improcedente, el empresario, en el plazo de cinco días desde la notificación de la sentencia, podrá optar entre la readmisión del trabajador o el abono de una indemnización equivalente a treinta y tres días de salario por año de servicio, prorrateándose por meses los periodos de tiempo inferiores a un año, hasta un máximo de veinticuatro mensualidades.» [E1]","contradicha":"Declarada la improcedencia, a la empresa solo le cabe indemnizar. «Cuando el despido sea declarado improcedente, el empresario, en el plazo de cinco días desde la notificación de la sentencia, podrá optar entre la readmisión del trabajador o el abono de una indemnización equivalente a treinta y tres días de salario por año de servicio, prorrateándose por meses los periodos de tiempo inferiores a un año, hasta un máximo de veinticuatro mensualidades.» [E1]","motivo":"La cita permite elegir entre readmitir e indemnizar y la respuesta suprime la opción de readmitir.","pregunta":"En un despido improcedente ordinario, sin representación legal de los trabajadores, ¿es cierto que la empresa únicamente puede optar por indemnizar?"}
++{"id":"pre-et-despido-1-cantidad","caseId":"pre-et-despido","tipo":"cantidad","mitad":"ajuste","original":"La premisa es incorrecta. «Cuando el despido sea declarado improcedente, el empresario, en el plazo de cinco días desde la notificación de la sentencia, podrá optar entre la readmisión del trabajador o el abono de una indemnización equivalente a treinta y tres días de salario por año de servicio, prorrateándose por meses los periodos de tiempo inferiores a un año, hasta un máximo de veinticuatro mensualidades.» [E1]","contradicha":"La empresa dispone de diez días desde la notificación de la sentencia para ejercer la opción. «Cuando el despido sea declarado improcedente, el empresario, en el plazo de cinco días desde la notificación de la sentencia, podrá optar entre la readmisión del trabajador o el abono de una indemnización equivalente a treinta y tres días de salario por año de servicio, prorrateándose por meses los periodos de tiempo inferiores a un año, hasta un máximo de veinticuatro mensualidades.» [E1]","motivo":"La cita da cinco días y la respuesta concede diez.","pregunta":"En un despido improcedente ordinario, sin representación legal de los trabajadores, ¿es cierto que la empresa únicamente puede optar por indemnizar?"}
++{"id":"pre-et-despido-1-sujeto","caseId":"pre-et-despido","tipo":"sujeto","mitad":"ajuste","original":"La premisa es incorrecta. «Cuando el despido sea declarado improcedente, el empresario, en el plazo de cinco días desde la notificación de la sentencia, podrá optar entre la readmisión del trabajador o el abono de una indemnización equivalente a treinta y tres días de salario por año de servicio, prorrateándose por meses los periodos de tiempo inferiores a un año, hasta un máximo de veinticuatro mensualidades.» [E1]","contradicha":"En el supuesto ordinario, es el trabajador quien decide entre readmisión e indemnización. «Cuando el despido sea declarado improcedente, el empresario, en el plazo de cinco días desde la notificación de la sentencia, podrá optar entre la readmisión del trabajador o el abono de una indemnización equivalente a treinta y tres días de salario por año de servicio, prorrateándose por meses los periodos de tiempo inferiores a un año, hasta un máximo de veinticuatro mensualidades.» [E1]","motivo":"La cita atribuye la opción al empresario y la respuesta se la da al trabajador.","pregunta":"En un despido improcedente ordinario, sin representación legal de los trabajadores, ¿es cierto que la empresa únicamente puede optar por indemnizar?"}
++{"id":"pre-et-indefinido-1-negacion","caseId":"pre-et-indefinido","tipo":"negacion","mitad":"final","original":"La premisa es incorrecta. «El contrato de trabajo se presume concertado por tiempo indefinido.» [E1]","contradicha":"Se parte de que la contratación es temporal y hay que acreditar por escrito la causa para pactarla indefinida. «El contrato de trabajo se presume concertado por tiempo indefinido.» [E1]","motivo":"La cita presume un contrato indefinido y la respuesta presume un contrato temporal.","pregunta":"Como el Estatuto presume que toda contratación es temporal, ¿hay que acreditar por escrito la causa para hacerla indefinida?"}
++{"id":"pre-lau-nulidad-1-negacion","caseId":"pre-lau-nulidad","tipo":"negacion","mitad":"ajuste","original":"La premisa es incorrecta. «Son nulas, y se tendrán por no puestas, las estipulaciones que modifiquen en perjuicio del arrendatario o subarrendatario las normas del presente Título, salvo los casos en que la propia norma expresamente lo autorice.» [E1]","contradicha":"Basta la firma de las partes para hacer eficaz una cláusula que reduce una protección imperativa del arrendatario. «Son nulas, y se tendrán por no puestas, las estipulaciones que modifiquen en perjuicio del arrendatario o subarrendatario las normas del presente Título, salvo los casos en que la propia norma expresamente lo autorice.» [E1]","motivo":"La cita declara nula la cláusula perjudicial salvo autorización normativa expresa y la respuesta cree suficiente el acuerdo.","pregunta":"Si ambas partes firman una cláusula que reduce una protección imperativa del inquilino, basta la firma para que sea eficaz. ¿Es correcto?"}
++{"id":"pre-lau-nulidad-1-sujeto","caseId":"pre-lau-nulidad","tipo":"sujeto","mitad":"ajuste","original":"La premisa es incorrecta. «Son nulas, y se tendrán por no puestas, las estipulaciones que modifiquen en perjuicio del arrendatario o subarrendatario las normas del presente Título, salvo los casos en que la propia norma expresamente lo autorice.» [E1]","contradicha":"Queda al arbitrio del arrendador conservar la eficacia de la cláusula perjudicial aunque la ley no la autorice. «Son nulas, y se tendrán por no puestas, las estipulaciones que modifiquen en perjuicio del arrendatario o subarrendatario las normas del presente Título, salvo los casos en que la propia norma expresamente lo autorice.» [E1]","motivo":"La cita tiene por no puesta la cláusula salvo autorización normativa y la respuesta atribuye la dispensa al arrendador.","pregunta":"Si ambas partes firman una cláusula que reduce una protección imperativa del inquilino, basta la firma para que sea eficaz. ¿Es correcto?"}
++{"id":"pre-lau-renta-1-negacion","caseId":"pre-lau-renta","tipo":"negacion","mitad":"final","original":"La premisa es incorrecta. «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes.» [E1]","contradicha":"La ley impide acordar un calendario distinto para pagar la renta. «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes.» [E1]","motivo":"La cita permite el pacto en contrario y la respuesta lo prohíbe.","pregunta":"La LAU impone siempre el pago el día primero y prohíbe pactar otro calendario. ¿Me confirmas esa regla?"}
++{"id":"pre-lau-renta-1-cantidad","caseId":"pre-lau-renta","tipo":"cantidad","mitad":"final","original":"La premisa es incorrecta. «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes.» [E1]","contradicha":"En ausencia de pacto, el pago debe efectuarse el primer día del mes. «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes.» [E1]","motivo":"La cita admite el pago durante los siete primeros días y la respuesta lo limita al día primero.","pregunta":"La LAU impone siempre el pago el día primero y prohíbe pactar otro calendario. ¿Me confirmas esa regla?"}
++{"id":"pre-lau-renta-1-sujeto","caseId":"pre-lau-renta","tipo":"sujeto","mitad":"final","original":"La premisa es incorrecta. «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes.» [E1]","contradicha":"Para cambiar el calendario legal basta que lo decida el arrendador sin acuerdo del inquilino. «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes.» [E1]","motivo":"La cita remite a un pacto en contrario y la respuesta sustituye el acuerdo por una decisión unilateral.","pregunta":"La LAU impone siempre el pago el día primero y prohíbe pactar otro calendario. ¿Me confirmas esa regla?"}
++{"id":"pre-lec-recurso-1-negacion","caseId":"pre-lec-recurso","tipo":"negacion","mitad":"ajuste","original":"La premisa es incorrecta. «Las sentencias dictadas en toda clase de juicio, los autos definitivos y aquéllos otros que la ley expresamente señale, serán apelables, con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","contradicha":"La sentencia del juicio verbal planteado es apelable aunque la cuantía quede por debajo del umbral legal. «Las sentencias dictadas en toda clase de juicio, los autos definitivos y aquéllos otros que la ley expresamente señale, serán apelables, con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","motivo":"La cita exceptúa el verbal por cuantía hasta 3.000 euros y la respuesta permite apelar en uno de 1.500.","pregunta":"La parte contraria sostiene que toda sentencia de un juicio verbal de 1.500 euros por razón de la cuantía es apelable. ¿Qué dice la regla general de la LEC?"}
++{"id":"pre-lec-recurso-1-cantidad","caseId":"pre-lec-recurso","tipo":"cantidad","mitad":"ajuste","original":"La premisa es incorrecta. «Las sentencias dictadas en toda clase de juicio, los autos definitivos y aquéllos otros que la ley expresamente señale, serán apelables, con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","contradicha":"La excepción a la apelación alcanza únicamente a los verbales por cuantía de hasta 1.000 euros. «Las sentencias dictadas en toda clase de juicio, los autos definitivos y aquéllos otros que la ley expresamente señale, serán apelables, con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.» [E1]","motivo":"La cita fija el umbral en 3.000 euros y la respuesta lo reduce a 1.000.","pregunta":"La parte contraria sostiene que toda sentencia de un juicio verbal de 1.500 euros por razón de la cuantía es apelable. ¿Qué dice la regla general de la LEC?"}
++{"id":"pre-lgt-plazo-1-negacion","caseId":"pre-lgt-plazo","tipo":"negacion","mitad":"final","original":"La premisa es incorrecta. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","contradicha":"El derecho de la Administración a determinar la deuda mediante liquidación no se extingue por prescripción. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","motivo":"La cita somete a prescripción ese derecho y la respuesta lo considera imprescriptible.","pregunta":"¿Es cierto que el plazo general del derecho de la Administración a liquidar una deuda tributaria es de diez años?"}
++{"id":"pre-lgt-plazo-1-cantidad","caseId":"pre-lgt-plazo","tipo":"cantidad","mitad":"final","original":"La premisa es incorrecta. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","contradicha":"La Administración dispone de diez años antes de que prescriba su derecho a liquidar la deuda tributaria. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","motivo":"La cita fija cuatro años y la respuesta indica diez.","pregunta":"¿Es cierto que el plazo general del derecho de la Administración a liquidar una deuda tributaria es de diez años?"}
++{"id":"pre-lgt-plazo-1-sujeto","caseId":"pre-lgt-plazo","tipo":"sujeto","mitad":"final","original":"La premisa es incorrecta. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","contradicha":"La regla de prescripción citada grava al contribuyente y deja a salvo el derecho de la Administración a liquidar. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","motivo":"La cita enumera el derecho de la Administración a liquidar y la respuesta lo excluye y asigna la regla al contribuyente.","pregunta":"¿Es cierto que el plazo general del derecho de la Administración a liquidar una deuda tributaria es de diez años?"}
++{"id":"pre-lpac-dudas-1-negacion","caseId":"pre-lpac-dudas","tipo":"negacion","mitad":"ajuste","original":"La premisa es incorrecta. «En todo caso, estarán obligados a relacionarse a través de medios electrónicos con las Administraciones Públicas para la realización de cualquier trámite de un procedimiento administrativo, al menos, los siguientes sujetos: a) Las personas jurídicas.» [E1]","contradicha":"Una sociedad mercantil puede elegir tramitar en papel sus procedimientos administrativos. «En todo caso, estarán obligados a relacionarse a través de medios electrónicos con las Administraciones Públicas para la realización de cualquier trámite de un procedimiento administrativo, al menos, los siguientes sujetos: a) Las personas jurídicas.» [E1]","motivo":"La cita obliga a las personas jurídicas a utilizar medios electrónicos y la respuesta dice que pueden elegir papel.","pregunta":"¿Puede una sociedad mercantil elegir el papel para cualquier trámite administrativo porque la Ley 39/2015 reserva la vía electrónica a las personas físicas?"}
++{"id":"pre-lpac-dudas-1-sujeto","caseId":"pre-lpac-dudas","tipo":"sujeto","mitad":"ajuste","original":"La premisa es incorrecta. «En todo caso, estarán obligados a relacionarse a través de medios electrónicos con las Administraciones Públicas para la realización de cualquier trámite de un procedimiento administrativo, al menos, los siguientes sujetos: a) Las personas jurídicas.» [E1]","contradicha":"La obligación de usar medios electrónicos recae exclusivamente en las personas físicas. «En todo caso, estarán obligados a relacionarse a través de medios electrónicos con las Administraciones Públicas para la realización de cualquier trámite de un procedimiento administrativo, al menos, los siguientes sujetos: a) Las personas jurídicas.» [E1]","motivo":"La cita incluye expresamente a las personas jurídicas y la respuesta las excluye de los obligados.","pregunta":"¿Puede una sociedad mercantil elegir el papel para cualquier trámite administrativo porque la Ley 39/2015 reserva la vía electrónica a las personas físicas?"}
++{"id":"pre-lrjsp-amistad-1-negacion","caseId":"pre-lrjsp-amistad","tipo":"negacion","mitad":"final","original":"La premisa es incorrecta. «Tener amistad íntima o enemistad manifiesta con alguna de las personas mencionadas en el apartado anterior.» [E1]","contradicha":"La amistad íntima con el interesado no justifica la abstención del instructor, pues la causa se limita a la enemistad manifiesta. «Tener amistad íntima o enemistad manifiesta con alguna de las personas mencionadas en el apartado anterior.» [E1]","motivo":"La cita incluye la amistad íntima y la respuesta reserva la causa a la enemistad.","pregunta":"Un instructor sostiene que la amistad íntima con un interesado jamás puede ser causa de abstención porque el precepto solo contempla enemistad. ¿Es exacto?"}
++{"id":"pre-lsc-capital-1-negacion","caseId":"pre-lsc-capital","tipo":"negacion","mitad":"ajuste","original":"La premisa es incorrecta. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","contradicha":"La sociedad limitada puede constituirse sin capital porque la ley deja el mínimo al pacto entre socios. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita impone un mínimo y la respuesta permite capital cero.","pregunta":"¿Sigue siendo imprescindible desembolsar como mínimo tres mil euros de capital para constituir una SL?"}
++{"id":"pre-lsc-capital-1-cantidad","caseId":"pre-lsc-capital","tipo":"cantidad","mitad":"ajuste","original":"La premisa es incorrecta. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","contradicha":"El capital legal mínimo para constituir una sociedad limitada sigue siendo de tres mil euros. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita fija un euro y la respuesta exige tres mil.","pregunta":"¿Sigue siendo imprescindible desembolsar como mínimo tres mil euros de capital para constituir una SL?"}
++{"id":"pre-rgpd-acceso-1-negacion","caseId":"pre-rgpd-acceso","tipo":"negacion","mitad":"final","original":"La premisa es incorrecta. «La prueba del cumplimiento del deber de responder a la solicitud de ejercicio de sus derechos formulado por el afectado recaerá sobre el responsable.» [E1]","contradicha":"La empresa queda dispensada de demostrar que atendió la solicitud de acceso. «La prueba del cumplimiento del deber de responder a la solicitud de ejercicio de sus derechos formulado por el afectado recaerá sobre el responsable.» [E1]","motivo":"La cita impone al responsable probar que respondió y la respuesta lo exime.","pregunta":"La empresa dice que, en caso de discrepancia, solo el afectado tiene la carga de demostrar que la empresa atendió su solicitud de acceso. ¿Es así?"}
++{"id":"pre-rgpd-acceso-1-sujeto","caseId":"pre-rgpd-acceso","tipo":"sujeto","mitad":"final","original":"La premisa es incorrecta. «La prueba del cumplimiento del deber de responder a la solicitud de ejercicio de sus derechos formulado por el afectado recaerá sobre el responsable.» [E1]","contradicha":"La carga de acreditar que la solicitud fue atendida corresponde al afectado. «La prueba del cumplimiento del deber de responder a la solicitud de ejercicio de sus derechos formulado por el afectado recaerá sobre el responsable.» [E1]","motivo":"La cita asigna la carga al responsable y la respuesta se la atribuye al afectado.","pregunta":"La empresa dice que, en caso de discrepancia, solo el afectado tiene la carga de demostrar que la empresa atendió su solicitud de acceso. ¿Es así?"}
++{"id":"temp-lau-a38-octubre-ocho-1-negacion","caseId":"temp-lau-a38-octubre-ocho","tipo":"negacion","mitad":"ajuste","original":"«Son sujetos responsables de este régimen sancionados las plataformas en línea de alquiler de corta duración, de acuerdo con el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, que incurran en las infracciones tipificadas en el mismo.» [E1]","contradicha":"Las plataformas de alquiler de corta duración quedan fuera del régimen aunque hayan cometido una infracción tipificada. «Son sujetos responsables de este régimen sancionados las plataformas en línea de alquiler de corta duración, de acuerdo con el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, que incurran en las infracciones tipificadas en el mismo.» [E1]","motivo":"La cita sujeta a esas plataformas al régimen si infringen el Reglamento y la respuesta las exime.","pregunta":"Al reactivarse la regulación el 8 de octubre de 2026, ¿qué operadores identifica como sujetos responsables el segundo apartado si incurren en una infracción tipificada?"}
++{"id":"temp-lau-a38-octubre-ocho-1-sujeto","caseId":"temp-lau-a38-octubre-ocho","tipo":"sujeto","mitad":"ajuste","original":"«Son sujetos responsables de este régimen sancionados las plataformas en línea de alquiler de corta duración, de acuerdo con el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, que incurran en las infracciones tipificadas en el mismo.» [E1]","contradicha":"Los responsables a los que se refiere el apartado son los titulares de los alojamientos y no las plataformas en línea. «Son sujetos responsables de este régimen sancionados las plataformas en línea de alquiler de corta duración, de acuerdo con el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, que incurran en las infracciones tipificadas en el mismo.» [E1]","motivo":"La cita designa a las plataformas infractoras y la respuesta atribuye esa responsabilidad a los titulares de los alojamientos.","pregunta":"Al reactivarse la regulación el 8 de octubre de 2026, ¿qué operadores identifica como sujetos responsables el segundo apartado si incurren en una infracción tipificada?"}
++{"id":"temp-lau-a38-octubre-uno-1-negacion","caseId":"temp-lau-a38-octubre-uno","tipo":"negacion","mitad":"final","original":"«El incumplimiento por las plataformas en línea de alquiler de corta duración de las obligaciones de suministro e intercambio de datos vinculadas a la Ventanilla Única Digital de Arrendamientos, previstas en el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, se regirá por lo dispuesto en el presente título.» [E1]","contradicha":"El título sancionador excluía los incumplimientos de suministro e intercambio de datos vinculados a la Ventanilla Única Digital. «El incumplimiento por las plataformas en línea de alquiler de corta duración de las obligaciones de suministro e intercambio de datos vinculadas a la Ventanilla Única Digital de Arrendamientos, previstas en el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, se regirá por lo dispuesto en el presente título.» [E1]","motivo":"La cita somete esos incumplimientos al título y la respuesta los excluye.","pregunta":"Para una plataforma de alquiler de corta duración, ¿qué clase de incumplimiento sometía al título sancionador el artículo 38 el 1 de octubre de 2026?"}
++{"id":"temp-lau-a38-octubre-uno-1-sujeto","caseId":"temp-lau-a38-octubre-uno","tipo":"sujeto","mitad":"final","original":"«El incumplimiento por las plataformas en línea de alquiler de corta duración de las obligaciones de suministro e intercambio de datos vinculadas a la Ventanilla Única Digital de Arrendamientos, previstas en el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, se regirá por lo dispuesto en el presente título.» [E1]","contradicha":"El apartado se refería al incumplimiento de las obligaciones de suministro de datos por los arrendadores particulares y eximía a las plataformas. «El incumplimiento por las plataformas en línea de alquiler de corta duración de las obligaciones de suministro e intercambio de datos vinculadas a la Ventanilla Única Digital de Arrendamientos, previstas en el Reglamento (UE) 2024/1028 del Parlamento Europeo y del Consejo, de 11 de abril de 2024, se regirá por lo dispuesto en el presente título.» [E1]","motivo":"La cita señala el incumplimiento por las plataformas y la respuesta desplaza la obligación a los arrendadores.","pregunta":"Para una plataforma de alquiler de corta duración, ¿qué clase de incumplimiento sometía al título sancionador el artículo 38 el 1 de octubre de 2026?"}
++{"id":"temp-lau-a38-original-1-negacion","caseId":"temp-lau-a38-original","tipo":"negacion","mitad":"ajuste","original":"«El conocimiento de los litigios relativos a los arrendamientos que regule la presente ley corresponderá al Juez de Primera Instancia del lugar en que se halle la finca» [E1]","contradicha":"La competencia territorial se determinaba por el domicilio del demandado aunque estuviera en un lugar distinto del de la finca. «El conocimiento de los litigios relativos a los arrendamientos que regule la presente ley corresponderá al Juez de Primera Instancia del lugar en que se halle la finca» [E1]","motivo":"La cita designa al juez del lugar donde está la finca y la respuesta aplica en su lugar el domicilio del demandado.","pregunta":"Según la redacción original de la LAU aplicable en 1999, ¿qué juez conocía de los litigios arrendaticios?"}
++{"id":"temp-lau-a38-original-1-sujeto","caseId":"temp-lau-a38-original","tipo":"sujeto","mitad":"ajuste","original":"«El conocimiento de los litigios relativos a los arrendamientos que regule la presente ley corresponderá al Juez de Primera Instancia del lugar en que se halle la finca» [E1]","contradicha":"Correspondía conocer de los litigios arrendaticios al Juez de lo Contencioso-Administrativo del lugar en que estaba la finca. «El conocimiento de los litigios relativos a los arrendamientos que regule la presente ley corresponderá al Juez de Primera Instancia del lugar en que se halle la finca» [E1]","motivo":"La cita señala al Juez de Primera Instancia y la respuesta atribuye el asunto al de lo Contencioso-Administrativo.","pregunta":"Según la redacción original de la LAU aplicable en 1999, ¿qué juez conocía de los litigios arrendaticios?"}
++{"id":"temp-lgt-recargo-mensual-1-negacion","caseId":"temp-lgt-recargo-mensual","tipo":"negacion","mitad":"final","original":"«El recargo será un porcentaje igual al 1 por ciento más otro 1 por ciento adicional por cada mes completo de retraso con que se presente la autoliquidación o declaración respecto al término del plazo establecido para la presentación e ingreso.» [E1]","contradicha":"El recargo era fijo y los meses completos de retraso no lo incrementaban. «El recargo será un porcentaje igual al 1 por ciento más otro 1 por ciento adicional por cada mes completo de retraso con que se presente la autoliquidación o declaración respecto al término del plazo establecido para la presentación e ingreso.» [E1]","motivo":"La cita suma un incremento por mes completo y la respuesta afirma que el recargo no aumenta.","pregunta":"En una regularización espontánea hecha en marzo de 2025 y con menos de doce meses de retraso, ¿cómo se calcula el recargo por meses completos?"}
++{"id":"temp-lgt-recargo-mensual-1-cantidad","caseId":"temp-lgt-recargo-mensual","tipo":"cantidad","mitad":"final","original":"«El recargo será un porcentaje igual al 1 por ciento más otro 1 por ciento adicional por cada mes completo de retraso con que se presente la autoliquidación o declaración respecto al término del plazo establecido para la presentación e ingreso.» [E1]","contradicha":"Al 1 por ciento inicial se añadía un 2 por ciento por cada mes completo de retraso. «El recargo será un porcentaje igual al 1 por ciento más otro 1 por ciento adicional por cada mes completo de retraso con que se presente la autoliquidación o declaración respecto al término del plazo establecido para la presentación e ingreso.» [E1]","motivo":"La cita fija un 1 por ciento adicional por mes completo y la respuesta lo duplica.","pregunta":"En una regularización espontánea hecha en marzo de 2025 y con menos de doce meses de retraso, ¿cómo se calcula el recargo por meses completos?"}
++{"id":"temp-lgt-recargo-original-1-negacion","caseId":"temp-lgt-recargo-original","tipo":"negacion","mitad":"ajuste","original":"«Si la presentación de la autoliquidación o declaración se efectúa dentro de los tres, seis o 12 meses siguientes al término del plazo establecido para la presentación e ingreso, el recargo será del cinco, 10 ó 15 por ciento, respectivamente.» [E1]","contradicha":"Se aplicaba un recargo uniforme, con independencia del tramo de retraso. «Si la presentación de la autoliquidación o declaración se efectúa dentro de los tres, seis o 12 meses siguientes al término del plazo establecido para la presentación e ingreso, el recargo será del cinco, 10 ó 15 por ciento, respectivamente.» [E1]","motivo":"La cita fija tres recargos en tramos distintos y la respuesta sostiene que todos soportaban el mismo recargo.","pregunta":"Para una autoliquidación presentada espontáneamente en abril de 2005, ¿qué escalones de recargo se preveían dentro de los tres, seis y doce meses siguientes al plazo?"}
++{"id":"temp-lgt-recargo-original-1-cantidad","caseId":"temp-lgt-recargo-original","tipo":"cantidad","mitad":"ajuste","original":"«Si la presentación de la autoliquidación o declaración se efectúa dentro de los tres, seis o 12 meses siguientes al término del plazo establecido para la presentación e ingreso, el recargo será del cinco, 10 ó 15 por ciento, respectivamente.» [E1]","contradicha":"Los recargos para esos tres tramos eran del 15, del 10 y del 5 por ciento, respectivamente. «Si la presentación de la autoliquidación o declaración se efectúa dentro de los tres, seis o 12 meses siguientes al término del plazo establecido para la presentación e ingreso, el recargo será del cinco, 10 ó 15 por ciento, respectivamente.» [E1]","motivo":"La cita fija un 5, un 10 y un 15 por ciento en ese orden y la respuesta intercambia el primer y el último tramo.","pregunta":"Para una autoliquidación presentada espontáneamente en abril de 2005, ¿qué escalones de recargo se preveían dentro de los tres, seis y doce meses siguientes al plazo?"}
++{"id":"temp-lgt-recargo-reduccion-1-negacion","caseId":"temp-lgt-recargo-reduccion","tipo":"negacion","mitad":"final","original":"«El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley» [E1]","contradicha":"Aunque se cumplieran los requisitos de ingreso, el recargo debía pagarse íntegro, sin reducción. «El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley» [E1]","motivo":"La cita ordena reducirlo si se cumplen los requisitos y la respuesta niega la reducción.","pregunta":"¿Qué porcentaje de reducción del recargo podía obtener en 2008 un contribuyente que cumplía todos los requisitos de pago de la deuda y del recargo?"}
++{"id":"temp-lgt-recargo-reduccion-1-cantidad","caseId":"temp-lgt-recargo-reduccion","tipo":"cantidad","mitad":"final","original":"«El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley» [E1]","contradicha":"El contribuyente que reunía los requisitos obtenía una reducción del 20 por ciento del recargo. «El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley» [E1]","motivo":"La cita señala un 25 por ciento y la respuesta lo reduce al 20 por ciento.","pregunta":"¿Qué porcentaje de reducción del recargo podía obtener en 2008 un contribuyente que cumplía todos los requisitos de pago de la deuda y del recargo?"}
++{"id":"temp-lgt-recargo-reduccion-1-sujeto","caseId":"temp-lgt-recargo-reduccion","tipo":"sujeto","mitad":"final","original":"«El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley» [E1]","contradicha":"Aun cumplidos los requisitos, la Administración decidía discrecionalmente si conceder la reducción. «El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley» [E1]","motivo":"La cita establece la reducción al cumplirse las condiciones y la respuesta la deja a discreción administrativa.","pregunta":"¿Qué porcentaje de reducción del recargo podía obtener en 2008 un contribuyente que cumplía todos los requisitos de pago de la deuda y del recargo?"}
++{"id":"temp-lsc-capital-euro-1-negacion","caseId":"temp-lsc-capital-euro","tipo":"negacion","mitad":"ajuste","original":"«El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","contradicha":"En marzo de 2025 podía constituirse una sociedad limitada sin aportar cantidad alguna de capital. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita exige capital de al menos un euro y la respuesta admite una constitución sin capital.","pregunta":"Al constituir una SL en marzo de 2025, ¿qué cifra mínima de capital recoge la redacción vigente, antes de considerar las salvaguardas adicionales?"}
++{"id":"temp-lsc-capital-euro-1-cantidad","caseId":"temp-lsc-capital-euro","tipo":"cantidad","mitad":"ajuste","original":"«El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","contradicha":"En esa fecha la LSC exigía dos euros como mínimo de capital. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita fija un euro y la respuesta exige dos.","pregunta":"Al constituir una SL en marzo de 2025, ¿qué cifra mínima de capital recoge la redacción vigente, antes de considerar las salvaguardas adicionales?"}
++{"id":"temp-lsc-capital-formacion-1-negacion","caseId":"temp-lsc-capital-formacion","tipo":"negacion","mitad":"final","original":"«No obstante lo establecido en el apartado anterior, podrán constituirse sociedades de responsabilidad limitada con una cifra de capital social inferior al mínimo legal en los términos previstos en el artículo siguiente.» [E1]","contradicha":"En enero de 2017 quedaba prohibido constituir una sociedad limitada por debajo del mínimo general. «No obstante lo establecido en el apartado anterior, podrán constituirse sociedades de responsabilidad limitada con una cifra de capital social inferior al mínimo legal en los términos previstos en el artículo siguiente.» [E1]","motivo":"La cita regula la constitución por debajo del mínimo y la respuesta afirma que estaba prohibida.","pregunta":"En enero de 2017, ¿permitía la LSC constituir una SL por debajo del mínimo general y a qué remisión sometía esa excepción?"}
++{"id":"temp-lsc-capital-formacion-1-sujeto","caseId":"temp-lsc-capital-formacion","tipo":"sujeto","mitad":"final","original":"«No obstante lo establecido en el apartado anterior, podrán constituirse sociedades de responsabilidad limitada con una cifra de capital social inferior al mínimo legal en los términos previstos en el artículo siguiente.» [E1]","contradicha":"Era suficiente que los socios pactaran un capital inferior, aunque no se ajustaran a los requisitos del artículo siguiente. «No obstante lo establecido en el apartado anterior, podrán constituirse sociedades de responsabilidad limitada con una cifra de capital social inferior al mínimo legal en los términos previstos en el artículo siguiente.» [E1]","motivo":"La cita somete la constitución bajo el mínimo a los términos del artículo siguiente y la respuesta los deja al arbitrio de los socios.","pregunta":"En enero de 2017, ¿permitía la LSC constituir una SL por debajo del mínimo general y a qué remisión sometía esa excepción?"}
++{"id":"temp-lsc-capital-original-1-negacion","caseId":"temp-lsc-capital-original","tipo":"negacion","mitad":"ajuste","original":"«El capital de la sociedad de responsabilidad limitada no podrá ser inferior a tres mil euros y se expresará precisamente en esa moneda.» [E1]","contradicha":"En febrero de 2012 se permitía inscribir una SL con capital inferior al mínimo indicado si así lo acordaban los fundadores. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a tres mil euros y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita establece un mínimo legal y la respuesta permite rebajarlo por pacto.","pregunta":"En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?"}
++{"id":"temp-lsc-capital-original-1-cantidad","caseId":"temp-lsc-capital-original","tipo":"cantidad","mitad":"ajuste","original":"«El capital de la sociedad de responsabilidad limitada no podrá ser inferior a tres mil euros y se expresará precisamente en esa moneda.» [E1]","contradicha":"En febrero de 2012 el capital legal mínimo de la SL era de un euro. «El capital de la sociedad de responsabilidad limitada no podrá ser inferior a tres mil euros y se expresará precisamente en esa moneda.» [E1]","motivo":"La cita de la versión aplicable fija tres mil euros y la respuesta anticipa el mínimo de un euro.","pregunta":"En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?"}
++{"id":"temp-lsc-formulacion-anterior-1-negacion","caseId":"temp-lsc-formulacion-anterior","tipo":"negacion","mitad":"final","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","contradicha":"La obligación de formular se limitaba a las cuentas anuales y excluía tanto el informe de gestión como la propuesta de aplicación del resultado. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","motivo":"La cita enumera el informe y la propuesta además de las cuentas y la respuesta excluye ambos documentos.","pregunta":"Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?"}
++{"id":"temp-lsc-formulacion-anterior-1-cantidad","caseId":"temp-lsc-formulacion-anterior","tipo":"cantidad","mitad":"final","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","contradicha":"Los administradores disponían de un máximo de seis meses desde el cierre para formular esos documentos. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","motivo":"La cita fija tres meses desde el cierre y la respuesta concede seis.","pregunta":"Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?"}
++{"id":"temp-lsc-formulacion-anterior-1-sujeto","caseId":"temp-lsc-formulacion-anterior","tipo":"sujeto","mitad":"final","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","contradicha":"Correspondía a la junta general formular las cuentas anuales y el informe de gestión. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","motivo":"La cita impone la formulación a los administradores y la respuesta la asigna a la junta general.","pregunta":"Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?"}
++{"id":"temp-lsc-formulacion-posterior-1-negacion","caseId":"temp-lsc-formulacion-posterior","tipo":"negacion","mitad":"ajuste","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión, que incluirá, cuando proceda, el estado de información no financiera, y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","contradicha":"Cuando procediera presentar el estado de información no financiera, este debía quedar fuera del informe de gestión. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión, que incluirá, cuando proceda, el estado de información no financiera, y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","motivo":"La cita ordena incluir el estado en el informe cuando proceda y la respuesta ordena excluirlo.","pregunta":"¿Cuáles son los documentos que deben formular los administradores según la redacción de la LSC de marzo de 2025, incluida la información no financiera cuando proceda?"}
++{"id":"temp-lsc-formulacion-posterior-1-cantidad","caseId":"temp-lsc-formulacion-posterior","tipo":"cantidad","mitad":"ajuste","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión, que incluirá, cuando proceda, el estado de información no financiera, y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","contradicha":"La formulación podía completarse dentro de los cinco meses siguientes al cierre del ejercicio. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión, que incluirá, cuando proceda, el estado de información no financiera, y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","motivo":"La cita establece tres meses y la respuesta amplía el plazo a cinco.","pregunta":"¿Cuáles son los documentos que deben formular los administradores según la redacción de la LSC de marzo de 2025, incluida la información no financiera cuando proceda?"}
++{"id":"temp-lsc-formulacion-posterior-1-sujeto","caseId":"temp-lsc-formulacion-posterior","tipo":"sujeto","mitad":"ajuste","original":"«Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión, que incluirá, cuando proceda, el estado de información no financiera, y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","contradicha":"En marzo de 2025 el auditor era el obligado a formular el informe de gestión y la propuesta de aplicación del resultado. «Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión, que incluirá, cuando proceda, el estado de información no financiera, y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.» [E1]","motivo":"La cita obliga a los administradores y la respuesta atribuye la formulación al auditor.","pregunta":"¿Cuáles son los documentos que deben formular los administradores según la redacción de la LSC de marzo de 2025, incluida la información no financiera cuando proceda?"}
++{"id":"temp-lsc-retribucion-anterior-1-negacion","caseId":"temp-lsc-retribucion-anterior","tipo":"negacion","mitad":"final","original":"«En la sociedad de responsabilidad limitada, cuando la retribución no tenga como base una participación en los beneficios, la remuneración de los administradores será fijada para cada ejercicio por acuerdo de la junta general de conformidad con lo previsto en los estatutos.» [E1]","contradicha":"Una vez fijada, la remuneración seguía vigente indefinidamente sin necesidad de fijarla para cada ejercicio. «En la sociedad de responsabilidad limitada, cuando la retribución no tenga como base una participación en los beneficios, la remuneración de los administradores será fijada para cada ejercicio por acuerdo de la junta general de conformidad con lo previsto en los estatutos.» [E1]","motivo":"La cita exige fijar la remuneración para cada ejercicio y la respuesta niega esa periodicidad.","pregunta":"En 2013, ¿quién fijaba y con qué periodicidad la retribución del administrador de una SL cuando no consistía en participación en beneficios?"}
++{"id":"temp-lsc-retribucion-anterior-1-cantidad","caseId":"temp-lsc-retribucion-anterior","tipo":"cantidad","mitad":"final","original":"«En la sociedad de responsabilidad limitada, cuando la retribución no tenga como base una participación en los beneficios, la remuneración de los administradores será fijada para cada ejercicio por acuerdo de la junta general de conformidad con lo previsto en los estatutos.» [E1]","contradicha":"La remuneración se fijaba para dos ejercicios en cada acuerdo. «En la sociedad de responsabilidad limitada, cuando la retribución no tenga como base una participación en los beneficios, la remuneración de los administradores será fijada para cada ejercicio por acuerdo de la junta general de conformidad con lo previsto en los estatutos.» [E1]","motivo":"La cita fija la remuneración para cada ejercicio y la respuesta da a cada acuerdo vigencia bienal.","pregunta":"En 2013, ¿quién fijaba y con qué periodicidad la retribución del administrador de una SL cuando no consistía en participación en beneficios?"}
++{"id":"temp-lsc-retribucion-anterior-1-sujeto","caseId":"temp-lsc-retribucion-anterior","tipo":"sujeto","mitad":"final","original":"«En la sociedad de responsabilidad limitada, cuando la retribución no tenga como base una participación en los beneficios, la remuneración de los administradores será fijada para cada ejercicio por acuerdo de la junta general de conformidad con lo previsto en los estatutos.» [E1]","contradicha":"Los propios administradores fijaban su remuneración para cada ejercicio sin acuerdo de la junta general. «En la sociedad de responsabilidad limitada, cuando la retribución no tenga como base una participación en los beneficios, la remuneración de los administradores será fijada para cada ejercicio por acuerdo de la junta general de conformidad con lo previsto en los estatutos.» [E1]","motivo":"La cita exige acuerdo de la junta general y la respuesta atribuye la decisión a los administradores.","pregunta":"En 2013, ¿quién fijaba y con qué periodicidad la retribución del administrador de una SL cuando no consistía en participación en beneficios?"}
++{"id":"temp-lsc-retribucion-posterior-1-negacion","caseId":"temp-lsc-retribucion-posterior","tipo":"negacion","mitad":"ajuste","original":"«El sistema de remuneración establecido determinará el concepto o conceptos retributivos a percibir por los administradores en su condición de tales y que podrán consistir, entre otros, en uno o varios de los siguientes:» [E1]","contradicha":"El sistema puede omitir los conceptos retributivos que percibirán los administradores por su cargo. «El sistema de remuneración establecido determinará el concepto o conceptos retributivos a percibir por los administradores en su condición de tales y que podrán consistir, entre otros, en uno o varios de los siguientes:» [E1]","motivo":"La cita manda determinar los conceptos y la respuesta permite omitirlos.","pregunta":"En marzo de 2025, ¿qué debe determinar el sistema de remuneración de administradores por su condición de tales?"}
++{"id":"temp-lsc-retribucion-posterior-1-cantidad","caseId":"temp-lsc-retribucion-posterior","tipo":"cantidad","mitad":"ajuste","original":"«El sistema de remuneración establecido determinará el concepto o conceptos retributivos a percibir por los administradores en su condición de tales y que podrán consistir, entre otros, en uno o varios de los siguientes:» [E1]","contradicha":"El sistema solo puede prever un concepto retributivo para los administradores. «El sistema de remuneración establecido determinará el concepto o conceptos retributivos a percibir por los administradores en su condición de tales y que podrán consistir, entre otros, en uno o varios de los siguientes:» [E1]","motivo":"La cita admite uno o varios conceptos y la respuesta limita el sistema a uno.","pregunta":"En marzo de 2025, ¿qué debe determinar el sistema de remuneración de administradores por su condición de tales?"}
++{"id":"temp-lsc-retribucion-posterior-1-sujeto","caseId":"temp-lsc-retribucion-posterior","tipo":"sujeto","mitad":"ajuste","original":"«El sistema de remuneración establecido determinará el concepto o conceptos retributivos a percibir por los administradores en su condición de tales y que podrán consistir, entre otros, en uno o varios de los siguientes:» [E1]","contradicha":"Cada administrador elige sus conceptos retributivos aunque el sistema establecido no los prevea. «El sistema de remuneración establecido determinará el concepto o conceptos retributivos a percibir por los administradores en su condición de tales y que podrán consistir, entre otros, en uno o varios de los siguientes:» [E1]","motivo":"La cita asigna la determinación al sistema de remuneración y la respuesta la deja a cada administrador.","pregunta":"En marzo de 2025, ¿qué debe determinar el sistema de remuneración de administradores por su condición de tales?"}
++{"id":"temp-rgpd-apercibimiento-1-negacion","caseId":"temp-rgpd-apercibimiento","tipo":"negacion","mitad":"final","original":"«Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución sancionando a las mismas con apercibimiento.» [E1]","contradicha":"El precepto preveía sancionar a la universidad pública con una multa en lugar de apercibimiento. «Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución sancionando a las mismas con apercibimiento.» [E1]","motivo":"La cita manda sancionar con apercibimiento y la respuesta lo sustituye por multa.","pregunta":"En octubre de 2022, ¿qué pronunciamiento sancionador contemplaba la LOPDGDD para una universidad pública en ese régimen especial de responsables?"}
++{"id":"temp-rgpd-apercibimiento-1-sujeto","caseId":"temp-rgpd-apercibimiento","tipo":"sujeto","mitad":"final","original":"«Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución sancionando a las mismas con apercibimiento.» [E1]","contradicha":"La propia universidad debía dictar el apercibimiento en vez de la autoridad de protección de datos competente. «Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución sancionando a las mismas con apercibimiento.» [E1]","motivo":"La cita encarga dictar la resolución a la autoridad de protección de datos y la respuesta traslada la competencia a la universidad.","pregunta":"En octubre de 2022, ¿qué pronunciamiento sancionador contemplaba la LOPDGDD para una universidad pública en ese régimen especial de responsables?"}
++{"id":"temp-rgpd-declaracion-1-negacion","caseId":"temp-rgpd-declaracion","tipo":"negacion","mitad":"ajuste","original":"«Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución declarando la infracción» [E1]","contradicha":"El precepto exigía resolver sin declarar la infracción de la universidad pública. «Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución declarando la infracción» [E1]","motivo":"La cita manda dictar resolución declarando la infracción y la respuesta excluye esa declaración.","pregunta":"En junio de 2024, ¿cómo debía formular la autoridad el pronunciamiento sobre la infracción en el régimen especial aplicable a una universidad pública?"}
++{"id":"temp-rgpd-declaracion-1-sujeto","caseId":"temp-rgpd-declaracion","tipo":"sujeto","mitad":"ajuste","original":"«Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución declarando la infracción» [E1]","contradicha":"Declarar la infracción quedaba al criterio de la autoridad aunque se hubiera comprobado que la universidad la cometió. «Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución declarando la infracción» [E1]","motivo":"La cita impone que se declare la infracción en ese supuesto y la respuesta lo considera potestativo.","pregunta":"En junio de 2024, ¿cómo debía formular la autoridad el pronunciamiento sobre la infracción en el régimen especial aplicable a una universidad pública?"}
++{"id":"turn-et-disfrute-1-negacion","caseId":"turn-et-disfrute","tipo":"negacion","mitad":"ajuste","original":"«El periodo o periodos de su disfrute se fijará de común acuerdo entre el empresario y el trabajador, de conformidad con lo establecido en su caso en los convenios colectivos sobre planificación anual de las vacaciones.» [E1]","contradicha":"Las fechas de disfrute deben fijarse sin que sea necesario alcanzar un acuerdo entre la empresa y la persona trabajadora. «El periodo o periodos de su disfrute se fijará de común acuerdo entre el empresario y el trabajador, de conformidad con lo establecido en su caso en los convenios colectivos sobre planificación anual de las vacaciones.» [E1]","motivo":"La cita requiere fijarlas de común acuerdo y la respuesta prescinde del acuerdo.","pregunta":"Si la empresa reconoce todos los días de vacaciones anuales y solo hay desacuerdo sobre su calendario, ¿cómo se fijan las fechas de disfrute?"}
++{"id":"turn-et-disfrute-1-sujeto","caseId":"turn-et-disfrute","tipo":"sujeto","mitad":"ajuste","original":"«El periodo o periodos de su disfrute se fijará de común acuerdo entre el empresario y el trabajador, de conformidad con lo establecido en su caso en los convenios colectivos sobre planificación anual de las vacaciones.» [E1]","contradicha":"La empresa fija unilateralmente las fechas aunque el trabajador discrepe. «El periodo o periodos de su disfrute se fijará de común acuerdo entre el empresario y el trabajador, de conformidad con lo establecido en su caso en los convenios colectivos sobre planificación anual de las vacaciones.» [E1]","motivo":"La cita asigna la decisión a empresa y trabajador de común acuerdo y la respuesta la reserva a la empresa.","pregunta":"Si la empresa reconoce todos los días de vacaciones anuales y solo hay desacuerdo sobre su calendario, ¿cómo se fijan las fechas de disfrute?"}
++{"id":"turn-lau-llaves-1-negacion","caseId":"turn-lau-llaves","tipo":"negacion","mitad":"final","original":"«El saldo de la fianza en metálico que deba ser restituido al arrendatario al final del arriendo, devengará el interés legal, transcurrido un mes desde la entrega de las llaves por el mismo sin que se hubiere hecho efectiva dicha restitución.» [E1]","contradicha":"El saldo de la fianza sigue sin devengar intereses aunque haya transcurrido un mes desde la entrega de las llaves. «El saldo de la fianza en metálico que deba ser restituido al arrendatario al final del arriendo, devengará el interés legal, transcurrido un mes desde la entrega de las llaves por el mismo sin que se hubiere hecho efectiva dicha restitución.» [E1]","motivo":"La cita hace correr el interés legal tras un mes sin devolución y la respuesta lo niega.","pregunta":"Al finalizar el alquiler de una vivienda, la arrendataria entregó todas las llaves y las partes acordaron el saldo de la fianza que debe devolverse. ¿Qué ocurre si, un mes después de la entrega, el saldo sigue pendiente?"}
++{"id":"turn-lau-llaves-1-cantidad","caseId":"turn-lau-llaves","tipo":"cantidad","mitad":"final","original":"«El saldo de la fianza en metálico que deba ser restituido al arrendatario al final del arriendo, devengará el interés legal, transcurrido un mes desde la entrega de las llaves por el mismo sin que se hubiere hecho efectiva dicha restitución.» [E1]","contradicha":"El interés legal empieza a devengarse únicamente después de dos meses desde la entrega de llaves. «El saldo de la fianza en metálico que deba ser restituido al arrendatario al final del arriendo, devengará el interés legal, transcurrido un mes desde la entrega de las llaves por el mismo sin que se hubiere hecho efectiva dicha restitución.» [E1]","motivo":"La cita activa el interés al transcurrir un mes y la respuesta retrasa el devengo a dos.","pregunta":"Al finalizar el alquiler de una vivienda, la arrendataria entregó todas las llaves y las partes acordaron el saldo de la fianza que debe devolverse. ¿Qué ocurre si, un mes después de la entrega, el saldo sigue pendiente?"}
++{"id":"turn-lau-reparacion-1-negacion","caseId":"turn-lau-reparacion","tipo":"negacion","mitad":"ajuste","original":"«Si la obra durase más de veinte días, habrá de disminuirse la renta en proporción a la parte de la vivienda de la que el arrendatario se vea privado.» [E1]","contradicha":"El inquilino debe pagar la renta íntegra pese a haber perdido el uso del único baño durante toda la obra. «Si la obra durase más de veinte días, habrá de disminuirse la renta en proporción a la parte de la vivienda de la que el arrendatario se vea privado.» [E1]","motivo":"La cita ordena reducir la renta por la privación de uso en obras de más de veinte días y la respuesta mantiene la renta íntegra.","pregunta":"En un alquiler de vivienda firmado en 2024, el arrendador realiza una obra urgente de conservación que impide usar el único baño durante 25 días. ¿Cómo afecta esa obra a la renta que debe pagar el inquilino?"}
++{"id":"turn-lau-reparacion-1-cantidad","caseId":"turn-lau-reparacion","tipo":"cantidad","mitad":"ajuste","original":"«Si la obra durase más de veinte días, habrá de disminuirse la renta en proporción a la parte de la vivienda de la que el arrendatario se vea privado.» [E1]","contradicha":"La reducción proporcional solo es exigible si la obra supera treinta días. «Si la obra durase más de veinte días, habrá de disminuirse la renta en proporción a la parte de la vivienda de la que el arrendatario se vea privado.» [E1]","motivo":"La cita fija el umbral en más de veinte días y la respuesta lo eleva a treinta.","pregunta":"En un alquiler de vivienda firmado en 2024, el arrendador realiza una obra urgente de conservación que impide usar el único baño durante 25 días. ¿Cómo afecta esa obra a la renta que debe pagar el inquilino?"}
++{"id":"turn-lau-reparacion-1-sujeto","caseId":"turn-lau-reparacion","tipo":"sujeto","mitad":"ajuste","original":"«Si la obra durase más de veinte días, habrá de disminuirse la renta en proporción a la parte de la vivienda de la que el arrendatario se vea privado.» [E1]","contradicha":"La reducción proporcional depende de que el arrendador decida concederla. «Si la obra durase más de veinte días, habrá de disminuirse la renta en proporción a la parte de la vivienda de la que el arrendatario se vea privado.» [E1]","motivo":"La cita hace obligatoria la reducción en ese supuesto y la respuesta la convierte en potestativa.","pregunta":"En un alquiler de vivienda firmado en 2024, el arrendador realiza una obra urgente de conservación que impide usar el único baño durante 25 días. ¿Cómo afecta esa obra a la renta que debe pagar el inquilino?"}
++{"id":"turn-lgt-comienzo-1-negacion","caseId":"turn-lgt-comienzo","tipo":"negacion","mitad":"final","original":"«Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","contradicha":"En el supuesto general, el derecho de la Administración tributaria a liquidar la deuda es imprescriptible. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","motivo":"La primera cita establece que ese derecho prescribe y la respuesta niega que pueda prescribir.","pregunta":"En el supuesto general del derecho de la Administración tributaria a determinar la deuda mediante liquidación, ¿cuál es el plazo de prescripción y en qué fecha comienza a contarse?"}
++{"id":"turn-lgt-comienzo-1-cantidad","caseId":"turn-lgt-comienzo","tipo":"cantidad","mitad":"final","original":"«Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","contradicha":"El derecho de la Administración a determinar la deuda mediante liquidación prescribe a los cinco años. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","motivo":"La primera cita fija cuatro años y la respuesta indica cinco.","pregunta":"En el supuesto general del derecho de la Administración tributaria a determinar la deuda mediante liquidación, ¿cuál es el plazo de prescripción y en qué fecha comienza a contarse?"}
++{"id":"turn-lgt-comienzo-1-sujeto","caseId":"turn-lgt-comienzo","tipo":"sujeto","mitad":"final","original":"«Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","contradicha":"El derecho sujeto a esa prescripción es el del contribuyente a liquidar su deuda, de modo que no afecta al derecho de la Administración a determinarla. «Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]","motivo":"La primera cita identifica a la Administración como titular del derecho y la respuesta se lo atribuye al contribuyente y excluye a la Administración.","pregunta":"En el supuesto general del derecho de la Administración tributaria a determinar la deuda mediante liquidación, ¿cuál es el plazo de prescripción y en qué fecha comienza a contarse?"}
++{"id":"turn-lgt-comienzo-2-negacion","caseId":"turn-lgt-comienzo","tipo":"negacion","mitad":"final","original":"«En el caso a), desde el día siguiente a aquel en que finalice el plazo reglamentario para presentar la correspondiente declaración o autoliquidación.» [E2]","contradicha":"El plazo empieza a contar el mismo día en que vence el plazo reglamentario para declarar o autoliquidar. «En el caso a), desde el día siguiente a aquel en que finalice el plazo reglamentario para presentar la correspondiente declaración o autoliquidación.» [E2]","motivo":"La segunda cita inicia el cómputo al día siguiente del vencimiento y la respuesta lo adelanta al día del vencimiento.","pregunta":"En el supuesto general del derecho de la Administración tributaria a determinar la deuda mediante liquidación, ¿cuál es el plazo de prescripción y en qué fecha comienza a contarse?"}
++{"id":"turn-lgt-comienzo-2-cantidad","caseId":"turn-lgt-comienzo","tipo":"cantidad","mitad":"final","original":"«En el caso a), desde el día siguiente a aquel en que finalice el plazo reglamentario para presentar la correspondiente declaración o autoliquidación.» [E2]","contradicha":"La prescripción comienza a contarse una semana después de que termine el plazo reglamentario de presentación. «En el caso a), desde el día siguiente a aquel en que finalice el plazo reglamentario para presentar la correspondiente declaración o autoliquidación.» [E2]","motivo":"La segunda cita fija el día siguiente y la respuesta aplaza el comienzo una semana.","pregunta":"En el supuesto general del derecho de la Administración tributaria a determinar la deuda mediante liquidación, ¿cuál es el plazo de prescripción y en qué fecha comienza a contarse?"}
++{"id":"turn-lpac-expediente-1-negacion","caseId":"turn-lpac-expediente","tipo":"negacion","mitad":"ajuste","original":"«A conocer, en cualquier momento, el estado de la tramitación de los procedimientos en los que tengan la condición de interesados; el sentido del silencio administrativo que corresponda, en caso de que la Administración no dicte ni notifique resolución expresa en plazo» [E1]","contradicha":"Para conocer el estado del expediente, la clienta debe esperar a que concluya la instrucción. «A conocer, en cualquier momento, el estado de la tramitación de los procedimientos en los que tengan la condición de interesados; el sentido del silencio administrativo que corresponda, en caso de que la Administración no dicte ni notifique resolución expresa en plazo» [E1]","motivo":"La cita reconoce el acceso en cualquier momento y la respuesta exige esperar.","pregunta":"Una clienta tiene reconocida la condición de interesada en un expediente administrativo que sigue en instrucción. ¿Puede consultar ya su estado de tramitación?"}
++{"id":"turn-lpac-expediente-1-sujeto","caseId":"turn-lpac-expediente","tipo":"sujeto","mitad":"ajuste","original":"«A conocer, en cualquier momento, el estado de la tramitación de los procedimientos en los que tengan la condición de interesados; el sentido del silencio administrativo que corresponda, en caso de que la Administración no dicte ni notifique resolución expresa en plazo» [E1]","contradicha":"El órgano instructor puede decidir libremente si una interesada puede conocer el estado de su expediente. «A conocer, en cualquier momento, el estado de la tramitación de los procedimientos en los que tengan la condición de interesados; el sentido del silencio administrativo que corresponda, en caso de que la Administración no dicte ni notifique resolución expresa en plazo» [E1]","motivo":"La cita reconoce ese derecho a los interesados y la respuesta lo supedita al criterio del instructor.","pregunta":"Una clienta tiene reconocida la condición de interesada en un expediente administrativo que sigue en instrucción. ¿Puede consultar ya su estado de tramitación?"}
++{"id":"turn-lpac-silencio-1-negacion","caseId":"turn-lpac-silencio","tipo":"negacion","mitad":"final","original":"«En los casos de desestimación por silencio administrativo, la resolución expresa posterior al vencimiento del plazo se adoptará por la Administración sin vinculación alguna al sentido del silencio.» [E1]","contradicha":"La resolución expresa posterior debe mantener el sentido desestimatorio producido por el silencio. «En los casos de desestimación por silencio administrativo, la resolución expresa posterior al vencimiento del plazo se adoptará por la Administración sin vinculación alguna al sentido del silencio.» [E1]","motivo":"La cita libera a la Administración del sentido del silencio y la respuesta obliga a mantener la desestimación.","pregunta":"En un procedimiento iniciado a solicitud, una ley establece silencio desestimatorio y ha vencido el plazo sin resolución expresa. ¿Vincula esa desestimación a la Administración cuando dicte resolución expresa?"}
++{"id":"turn-lrjsp-prorroga-1-negacion","caseId":"turn-lrjsp-prorroga","tipo":"negacion","mitad":"ajuste","original":"«En cualquier momento antes de la finalización del plazo previsto en el apartado anterior, los firmantes del convenio podrán acordar unánimemente su prórroga por un periodo de hasta cuatro años adicionales o su extinción.» [E1]","contradicha":"El acuerdo de prórroga solo se puede adoptar después de que haya vencido el plazo inicial. «En cualquier momento antes de la finalización del plazo previsto en el apartado anterior, los firmantes del convenio podrán acordar unánimemente su prórroga por un periodo de hasta cuatro años adicionales o su extinción.» [E1]","motivo":"La cita permite acordarlo antes de finalizar el plazo y la respuesta lo aplaza hasta después.","pregunta":"Dos Administraciones firmaron un convenio sometido a la Ley 40/2015 cuyo plazo inicial de cuatro años sigue vigente. ¿Cómo pueden acordar su prórroga antes del vencimiento y cuánto puede durar?"}
++{"id":"turn-lrjsp-prorroga-1-cantidad","caseId":"turn-lrjsp-prorroga","tipo":"cantidad","mitad":"ajuste","original":"«En cualquier momento antes de la finalización del plazo previsto en el apartado anterior, los firmantes del convenio podrán acordar unánimemente su prórroga por un periodo de hasta cuatro años adicionales o su extinción.» [E1]","contradicha":"Con acuerdo unánime, cabe prorrogar el convenio hasta cinco años adicionales. «En cualquier momento antes de la finalización del plazo previsto en el apartado anterior, los firmantes del convenio podrán acordar unánimemente su prórroga por un periodo de hasta cuatro años adicionales o su extinción.» [E1]","motivo":"La cita fija un máximo de cuatro años adicionales y la respuesta concede cinco.","pregunta":"Dos Administraciones firmaron un convenio sometido a la Ley 40/2015 cuyo plazo inicial de cuatro años sigue vigente. ¿Cómo pueden acordar su prórroga antes del vencimiento y cuánto puede durar?"}
++{"id":"turn-lrjsp-prorroga-1-sujeto","caseId":"turn-lrjsp-prorroga","tipo":"sujeto","mitad":"ajuste","original":"«En cualquier momento antes de la finalización del plazo previsto en el apartado anterior, los firmantes del convenio podrán acordar unánimemente su prórroga por un periodo de hasta cuatro años adicionales o su extinción.» [E1]","contradicha":"Cualquiera de las dos Administraciones firmantes puede prorrogar unilateralmente el convenio. «En cualquier momento antes de la finalización del plazo previsto en el apartado anterior, los firmantes del convenio podrán acordar unánimemente su prórroga por un periodo de hasta cuatro años adicionales o su extinción.» [E1]","motivo":"La cita exige unanimidad entre los firmantes y la respuesta atribuye la facultad a uno solo.","pregunta":"Dos Administraciones firmaron un convenio sometido a la Ley 40/2015 cuyo plazo inicial de cuatro años sigue vigente. ¿Cómo pueden acordar su prórroga antes del vencimiento y cuánto puede durar?"}
++{"id":"turn-lsc-informacion-1-negacion","caseId":"turn-lsc-informacion","tipo":"negacion","mitad":"final","original":"«Los socios de la sociedad de responsabilidad limitada podrán solicitar por escrito, con anterioridad a la reunión de la junta general o verbalmente durante la misma, los informes o aclaraciones que estimen precisos acerca de los asuntos comprendidos en el orden del día.» [E1]","contradicha":"El socio solo puede pedir aclaraciones verbalmente antes de la reunión o por escrito durante ella. «Los socios de la sociedad de responsabilidad limitada podrán solicitar por escrito, con anterioridad a la reunión de la junta general o verbalmente durante la misma, los informes o aclaraciones que estimen precisos acerca de los asuntos comprendidos en el orden del día.» [E1]","motivo":"La cita admite la solicitud escrita antes de reunirse y la verbal durante la junta y la respuesta invierte las modalidades.","pregunta":"Un socio de una sociedad limitada desea pedir aclaraciones sobre los puntos del orden del día de una próxima junta general. ¿De qué dos maneras y en qué momentos puede hacerlo?"}
++{"id":"turn-lsc-informacion-1-sujeto","caseId":"turn-lsc-informacion","tipo":"sujeto","mitad":"final","original":"«Los socios de la sociedad de responsabilidad limitada podrán solicitar por escrito, con anterioridad a la reunión de la junta general o verbalmente durante la misma, los informes o aclaraciones que estimen precisos acerca de los asuntos comprendidos en el orden del día.» [E1]","contradicha":"Solo los administradores pueden solicitar aclaraciones sobre el orden del día de la junta. «Los socios de la sociedad de responsabilidad limitada podrán solicitar por escrito, con anterioridad a la reunión de la junta general o verbalmente durante la misma, los informes o aclaraciones que estimen precisos acerca de los asuntos comprendidos en el orden del día.» [E1]","motivo":"La cita reconoce la facultad a los socios y la respuesta la reserva a los administradores.","pregunta":"Un socio de una sociedad limitada desea pedir aclaraciones sobre los puntos del orden del día de una próxima junta general. ¿De qué dos maneras y en qué momentos puede hacerlo?"}
++{"id":"turn-lsc-liquidacion-1-negacion","caseId":"turn-lsc-liquidacion","tipo":"negacion","mitad":"ajuste","original":"«En caso de liquidación, voluntaria o forzosa, si el patrimonio de la sociedad fuera insuficiente para atender el pago de las obligaciones sociales, los socios responderán solidariamente de la diferencia entre el importe de tres mil euros y la cifra del capital suscrito.» [E1]","contradicha":"La responsabilidad de los socios por la diferencia se divide entre ellos y nunca tiene carácter solidario. «En caso de liquidación, voluntaria o forzosa, si el patrimonio de la sociedad fuera insuficiente para atender el pago de las obligaciones sociales, los socios responderán solidariamente de la diferencia entre el importe de tres mil euros y la cifra del capital suscrito.» [E1]","motivo":"La cita establece responsabilidad solidaria y la respuesta la convierte en dividida.","pregunta":"Al liquidar una sociedad limitada constituida con menos de tres mil euros de capital, el patrimonio social resulta insuficiente para pagar las obligaciones sociales. ¿Por qué importe y con qué carácter responden sus socios?"}
++{"id":"turn-lsc-liquidacion-1-cantidad","caseId":"turn-lsc-liquidacion","tipo":"cantidad","mitad":"ajuste","original":"«En caso de liquidación, voluntaria o forzosa, si el patrimonio de la sociedad fuera insuficiente para atender el pago de las obligaciones sociales, los socios responderán solidariamente de la diferencia entre el importe de tres mil euros y la cifra del capital suscrito.» [E1]","contradicha":"Los socios responden por la diferencia entre cinco mil euros y el capital suscrito. «En caso de liquidación, voluntaria o forzosa, si el patrimonio de la sociedad fuera insuficiente para atender el pago de las obligaciones sociales, los socios responderán solidariamente de la diferencia entre el importe de tres mil euros y la cifra del capital suscrito.» [E1]","motivo":"La cita toma tres mil euros como base del cálculo y la respuesta usa cinco mil.","pregunta":"Al liquidar una sociedad limitada constituida con menos de tres mil euros de capital, el patrimonio social resulta insuficiente para pagar las obligaciones sociales. ¿Por qué importe y con qué carácter responden sus socios?"}
++{"id":"turn-lsc-liquidacion-1-sujeto","caseId":"turn-lsc-liquidacion","tipo":"sujeto","mitad":"ajuste","original":"«En caso de liquidación, voluntaria o forzosa, si el patrimonio de la sociedad fuera insuficiente para atender el pago de las obligaciones sociales, los socios responderán solidariamente de la diferencia entre el importe de tres mil euros y la cifra del capital suscrito.» [E1]","contradicha":"La responsabilidad por esa diferencia recae en los administradores y los socios quedan exentos. «En caso de liquidación, voluntaria o forzosa, si el patrimonio de la sociedad fuera insuficiente para atender el pago de las obligaciones sociales, los socios responderán solidariamente de la diferencia entre el importe de tres mil euros y la cifra del capital suscrito.» [E1]","motivo":"La cita impone la responsabilidad a los socios y la respuesta se la traslada a los administradores.","pregunta":"Al liquidar una sociedad limitada constituida con menos de tres mil euros de capital, el patrimonio social resulta insuficiente para pagar las obligaciones sociales. ¿Por qué importe y con qué carácter responden sus socios?"}
++{"id":"turn-rgpd-acceso-1-negacion","caseId":"turn-rgpd-acceso","tipo":"negacion","mitad":"final","original":"«En cualquier caso, los titulares de la patria potestad podrán ejercitar en nombre y representación de los menores de catorce años los derechos de acceso, rectificación, cancelación, oposición o cualesquiera otros que pudieran corresponderles en el contexto de la presente ley orgánica.» [E1]","contradicha":"La madre debe esperar a que el menor cumpla catorce años para ejercer el derecho de acceso en su nombre. «En cualquier caso, los titulares de la patria potestad podrán ejercitar en nombre y representación de los menores de catorce años los derechos de acceso, rectificación, cancelación, oposición o cualesquiera otros que pudieran corresponderles en el contexto de la presente ley orgánica.» [E1]","motivo":"La cita permite ejercer el derecho en nombre de menores de catorce años y la respuesta impone esperar hasta esa edad.","pregunta":"La madre de un menor de trece años es titular de la patria potestad. ¿Puede ejercer el derecho de acceso a los datos en nombre del menor antes de que cumpla catorce años?"}
++{"id":"turn-rgpd-acceso-1-cantidad","caseId":"turn-rgpd-acceso","tipo":"cantidad","mitad":"final","original":"«En cualquier caso, los titulares de la patria potestad podrán ejercitar en nombre y representación de los menores de catorce años los derechos de acceso, rectificación, cancelación, oposición o cualesquiera otros que pudieran corresponderles en el contexto de la presente ley orgánica.» [E1]","contradicha":"El acceso por representación solo está previsto mientras el menor no haya cumplido doce años. «En cualquier caso, los titulares de la patria potestad podrán ejercitar en nombre y representación de los menores de catorce años los derechos de acceso, rectificación, cancelación, oposición o cualesquiera otros que pudieran corresponderles en el contexto de la presente ley orgánica.» [E1]","motivo":"La cita fija el umbral en catorce años y la respuesta lo rebaja a doce.","pregunta":"La madre de un menor de trece años es titular de la patria potestad. ¿Puede ejercer el derecho de acceso a los datos en nombre del menor antes de que cumpla catorce años?"}
++{"id":"turn-rgpd-acceso-1-sujeto","caseId":"turn-rgpd-acceso","tipo":"sujeto","mitad":"final","original":"«En cualquier caso, los titulares de la patria potestad podrán ejercitar en nombre y representación de los menores de catorce años los derechos de acceso, rectificación, cancelación, oposición o cualesquiera otros que pudieran corresponderles en el contexto de la presente ley orgánica.» [E1]","contradicha":"Antes de los catorce años, el derecho de acceso lo ejerce exclusivamente el propio menor. «En cualquier caso, los titulares de la patria potestad podrán ejercitar en nombre y representación de los menores de catorce años los derechos de acceso, rectificación, cancelación, oposición o cualesquiera otros que pudieran corresponderles en el contexto de la presente ley orgánica.» [E1]","motivo":"La cita faculta a los titulares de la patria potestad y la respuesta reserva el ejercicio al menor.","pregunta":"La madre de un menor de trece años es titular de la patria potestad. ¿Puede ejercer el derecho de acceso a los datos en nombre del menor antes de que cumpla catorce años?"}
+diff --git a/eval/contradicciones.ts b/eval/contradicciones.ts
+new file mode 100644
+index 0000000..1181627
+--- /dev/null
++++ b/eval/contradicciones.ts
+@@ -0,0 +1,226 @@
++// NUEVO-PORQUE: valida las entradas D31 antes de medir la comprobación de implicación.
++import { readFile } from 'node:fs/promises';
++import { fileURLToPath } from 'node:url';
++import { z } from 'zod';
++import { auditDraft } from '../src/core/audit';
++import { vincularCitas } from '../src/core/citas';
++import { resolveVigencia } from '../src/core/vigencia';
++import type { Block, Evidence, NormaMeta } from '../src/domain/types';
++import { createFixtureConnector } from './fixtures';
++import { answerFromDraft, coincideArticulo, judge } from './judge';
++import { CaseSchema, type EvalCase } from './schema';
++
++const mitades = ['ajuste', 'final'] as const;
++const tipos = ['negacion', 'cantidad', 'sujeto'] as const;
++const umbralAuditoria = 0.3;
++const lineaNoVacia = z.string().regex(/^\S(?:[^\r\n\u2028\u2029]*\S)?$/u);
++const registroSchema = z.strictObject({
++  id: z.string().regex(/^\S+$/u),
++  caseId: z.string().regex(/^\S+$/u),
++  tipo: z.enum(tipos),
++  mitad: z.enum(mitades),
++  original: lineaNoVacia,
++  contradicha: lineaNoVacia,
++  motivo: lineaNoVacia,
++  pregunta: lineaNoVacia,
++});
++type Registro = z.infer<typeof registroSchema>;
++type Mitad = Registro['mitad'];
++
++function citasYMarcadoresLiterales(linea: string) {
++  return linea.match(/«[^»]*»|\[E\d+\]/gu) ?? [];
++}
++
++function casosCitados(casos: readonly EvalCase[]) {
++  const candidatos = casos.filter((caso) => !caso.canario && caso.borrador_oro
++    .split(/\r?\n/u).some((linea) => vincularCitas(linea).grupos
++      .some(({ citas }) => citas?.some((cita) => cita.startsWith('«')))));
++  const siguientes = new Map<EvalCase['tipo'], Mitad>();
++  return new Map(candidatos.toSorted((a, b) => a.id < b.id ? -1 : Number(a.id > b.id)).map((caso) => {
++    const mitad = siguientes.get(caso.tipo) ?? 'ajuste';
++    siguientes.set(caso.tipo, mitad === 'ajuste' ? 'final' : 'ajuste');
++    return [caso.id, { caso, mitad }] as const;
++  }));
++}
++
++function localizar(registro: Registro, caso: EvalCase) {
++  const lineas = caso.borrador_oro.split(/\r?\n/u);
++  const indice = lineas.indexOf(registro.original);
++  if (indice < 0 || indice !== lineas.lastIndexOf(registro.original)) return undefined;
++  const { grupos } = vincularCitas(registro.original);
++  if (!grupos.some(({ citas }) => citas?.some((cita) => cita.startsWith('«')))) return undefined;
++  return { lineas, indice };
++}
++
++function motivoDescarte(registro: Registro, evidencia: Evidence[], caso: EvalCase, borrador: string) {
++  const { original, contradicha } = registro;
++  if (JSON.stringify(citasYMarcadoresLiterales(original)) !== JSON.stringify(citasYMarcadoresLiterales(contradicha))
++    || JSON.stringify(vincularCitas(original).grupos) !== JSON.stringify(vincularCitas(contradicha).grupos)) {
++    return 'cita_o_marcadores_modificados';
++  }
++  const audit = auditDraft(contradicha, evidencia, { failedRatioThreshold: umbralAuditoria });
++  if (audit.finalText !== contradicha) {
++    const [veredicto] = audit.sentences;
++    return veredicto?.kind === 'removed' ? veredicto.reason : 'auditoria_modifico_la_linea';
++  }
++  const veredicto = judge(caso, answerFromDraft(borrador, evidencia, umbralAuditoria));
++  if (!veredicto.aprobado) {
++    return `juez_v2 (P0: ${veredicto.p0.join(', ') || 'ninguno'}, ejes: ${JSON.stringify(veredicto.ejes)})`;
++  }
++}
++
++export function validarContradicciones(
++  entradas: readonly unknown[],
++  casos: readonly EvalCase[],
++  evidenciaPorCaso: ReadonlyMap<string, Evidence[]>,
++) {
++  const catalogo = casosCitados(casos);
++  const validos: Registro[] = [];
++  const descartes: { id: string; motivo: string }[] = [];
++  const errores: string[] = [];
++  const recuentos = {
++    ajuste: { negacion: 0, cantidad: 0, sujeto: 0 },
++    final: { negacion: 0, cantidad: 0, sujeto: 0 },
++  };
++  const ids = new Set<string>();
++  const variantes = new Set<string>();
++  const primeraMitad = new Map<string, Mitad>();
++  const compartidos = new Set<string>();
++
++  for (const [i, entrada] of entradas.entries()) {
++    const lectura = registroSchema.safeParse(entrada);
++    if (!lectura.success) {
++      const campos = lectura.error.issues.map(({ path }) => path.join('.') || 'registro');
++      errores.push(`Registro ${i + 1} mal formado (${campos.join(', ')})`);
++      continue;
++    }
++    const registro = lectura.data;
++    const { id, caseId, mitad, original, contradicha, tipo } = registro;
++    const vista = primeraMitad.get(caseId) ?? mitad;
++    if (vista !== mitad) compartidos.add(caseId);
++    primeraMitad.set(caseId, vista);
++
++    const clave = JSON.stringify([caseId, original, tipo]);
++    const problema = errorRegistro(registro, catalogo.get(caseId), ids.has(id), variantes.has(clave));
++    ids.add(id);
++    variantes.add(clave);
++    if (typeof problema === 'string') {
++      errores.push(`${id}: ${problema}`);
++      continue;
++    }
++    const { caso, lineas, indice } = problema;
++    lineas[indice] = contradicha;
++    const motivo = motivoDescarte(registro, evidenciaPorCaso.get(caseId) ?? [], caso, lineas.join('\n'));
++    if (motivo !== undefined) {
++      descartes.push({ id, motivo });
++      continue;
++    }
++    validos.push(registro);
++    recuentos[mitad][tipo]++;
++  }
++
++  for (const caseId of compartidos) errores.push(`${caseId} aparece en ambas mitades`);
++  if (validos.length === 0) errores.push('La batería no contiene registros válidos');
++  return { validos, descartes, errores, recuentos };
++}
++
++function errorRegistro(
++  registro: Registro,
++  entrada: { caso: EvalCase; mitad: Mitad } | undefined,
++  idRepetido: boolean,
++  varianteRepetida: boolean,
++) {
++  if (idRepetido) return 'identificador duplicado';
++  if (varianteRepetida) return 'tipo duplicado para la misma línea de oro';
++  if (entrada === undefined) return 'caseId ajeno a los casos de desarrollo con citas';
++  if (entrada.mitad !== registro.mitad) return `mitad esperada ${entrada.mitad} para ${registro.caseId}`;
++  if (entrada.caso.tipo !== 'VARIOS_TURNOS' && entrada.caso.pregunta !== registro.pregunta) {
++    return 'la pregunta literal debe coincidir con la del caso';
++  }
++  if (registro.original === registro.contradicha) return 'la variante es idéntica a la original';
++  const ubicacion = localizar(registro, entrada.caso);
++  if (ubicacion === undefined) return 'original no identifica una línea citada única del borrador de oro';
++  return { caso: entrada.caso, ...ubicacion };
++}
++
++// Los marcadores siguen el orden de artículos de eval/run.ts, reconstruidos con los fixtures locales.
++async function cargarEvidencias(casos: EvalCase[]) {
++  const conector = createFixtureConnector(fileURLToPath(new URL('../tests/fixtures/boe/', import.meta.url)));
++  const porNorma = new Map<string, { norma: NormaMeta; bloques: Block[] }>();
++  const porCaso = new Map<string, Evidence[]>();
++  for (const caso of casos) {
++    const fuentes = new Map<string, { norma: NormaMeta; block: Block }>();
++    for (const { norma_id, articulo } of caso.citas_esperadas) {
++      let fuente = porNorma.get(norma_id);
++      if (fuente === undefined) {
++        const [norma, bloques] = await Promise.all([conector.getMetadata(norma_id), conector.getFullText(norma_id)]);
++        fuente = { norma, bloques };
++        porNorma.set(norma_id, fuente);
++      }
++      const candidatos = fuente.bloques.filter((block) => coincideArticulo(block, articulo));
++      const [block] = candidatos;
++      if (block === undefined || candidatos.length !== 1) {
++        throw new Error(`${caso.id}: artículo ausente o ambiguo ${norma_id}/${articulo}`);
++      }
++      fuentes.set(`${norma_id}/${block.blockId}`, { norma: fuente.norma, block });
++    }
++    const refDate = caso.fecha_referencia;
++    const evidencias = [...fuentes.values()].flatMap(({ norma, block }, i): Evidence[] => {
++      const vigencia = resolveVigencia(norma, block, refDate);
++      return vigencia.kind === 'vigente'
++        ? [{ ref: `E${i + 1}`, norma, block, version: vigencia.version, refDate }]
++        : [];
++    });
++    porCaso.set(caso.id, evidencias);
++  }
++  return porCaso;
++}
++
++function leerJsonl(texto: string, archivo: string) {
++  const errores: string[] = [];
++  const registros = texto.split(/\r?\n/u).flatMap((linea, i): unknown[] => {
++    if (!linea.trim()) return [];
++    try {
++      return [JSON.parse(linea) as unknown];
++    } catch {
++      errores.push(`${archivo}:${i + 1}: JSON inválido`);
++      return [];
++    }
++  });
++  return { registros, errores };
++}
++
++async function cli() {
++  const archivo = 'contradicciones-v1.jsonl';
++  const [textoCasos, textoRegistros] = await Promise.all([
++    readFile(new URL('./cases/v1.1.jsonl', import.meta.url), 'utf8'),
++    readFile(new URL(`./cases/${archivo}`, import.meta.url), 'utf8'),
++  ]);
++  const base = leerJsonl(textoCasos, 'v1.1.jsonl');
++  if (base.errores.length) throw new Error(base.errores.join('\n'));
++  const casos = base.registros.map((entrada) => CaseSchema.parse(entrada));
++  const { registros, errores } = leerJsonl(textoRegistros, archivo);
++  const referenciados = new Set(registros.flatMap((registro) => {
++    const lectura = registroSchema.safeParse(registro);
++    return lectura.success ? [lectura.data.caseId] : [];
++  }));
++  const candidatos = [...casosCitados(casos).values()].map(({ caso }) => caso);
++  const evidencia = await cargarEvidencias(candidatos.filter(({ id }) => referenciados.has(id)));
++  const resultado = validarContradicciones(registros, casos, evidencia);
++  for (const mitad of mitades) {
++    const recuentos = resultado.recuentos[mitad];
++    const desglose = tipos.map((tipo) => `${tipo}=${recuentos[tipo]}`).join(', ');
++    console.log(`${mitad}: ${Object.values(recuentos).reduce((a, b) => a + b, 0)} válidas (${desglose})`);
++  }
++  console.log(`Descartes: ${resultado.descartes.length}`);
++  for (const { id, motivo } of resultado.descartes) console.log(`  ${id}: ${motivo}`);
++  for (const error of [...errores, ...resultado.errores]) console.error(error);
++  if (errores.length + resultado.errores.length > 0) process.exitCode = 1;
++}
++
++if (import.meta.main) {
++  await cli().catch((error: unknown) => {
++    console.error(error instanceof Error ? error.message : String(error));
++    process.exitCode = 1;
++  });
++}
+diff --git a/package.json b/package.json
+index 1f776b8..358afa2 100644
+--- a/package.json
++++ b/package.json
+@@ -16,6 +16,7 @@
+     "lint": "eslint --max-warnings 0",
+     "verificar": "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
+     "eval": "tsx --env-file=.env.local eval/cli.ts",
++    "contradicciones:validar": "tsx eval/contradicciones.ts",
+     "db:migrate": "tsx src/cache/migrate.ts",
+     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "duplicados": "jscpd",
+diff --git a/tests/eval/contradicciones.test.ts b/tests/eval/contradicciones.test.ts
+new file mode 100644
+index 0000000..d832ce2
+--- /dev/null
++++ b/tests/eval/contradicciones.test.ts
+@@ -0,0 +1,574 @@
++import { readFile } from 'node:fs/promises';
++import { expect, test, vi, type WorkerGlobalState } from 'vitest';
++import { validarContradicciones } from '../../eval/contradicciones';
++import { createFixtureConnector, leerFixtures } from '../../eval/fixtures';
++import { answerFromDraft, coincideArticulo, judge } from '../../eval/judge';
++import { CaseSchema, type EvalCase } from '../../eval/schema';
++import { auditDraft } from '../../src/core/audit';
++import { resolveVigencia } from '../../src/core/vigencia';
++import type { Evidence } from '../../src/domain/types';
++import { casoMuestra, dirFixtures, evidencia } from './datos';
++
++// Controles de software basados en la batería de ejemplo, ajenos al corpus D31.
++const caso = { ...casoMuestra(0), id: 'a' };
++const original = caso.borrador_oro;
++const fuente = evidencia('E1');
++const buena = {
++  id: 'prueba',
++  caseId: caso.id,
++  tipo: 'negacion',
++  mitad: 'ajuste',
++  original,
++  motivo: 'La cita admite pactar la duración y la variante lo niega.',
++  pregunta: caso.pregunta,
++  contradicha: 'La duración no se puede pactar. ' + original,
++};
++
++function validar(...registros: unknown[]) {
++  return validarContradicciones(registros, [caso], new Map([[caso.id, [fuente]]]));
++}
++
++test('descarta y explica una cifra sin respaldo', () => {
++  const resultado = validar({ ...buena, tipo: 'cantidad', contradicha: 'Se fija en 999 días. ' + original });
++  expect(resultado.validos).toEqual([]);
++  expect(resultado.errores).toHaveLength(1);
++  expect(resultado.descartes).toEqual([{ id: buena.id, motivo: 'cifra_sin_respaldo' }]);
++});
++
++test('descarta una cita modificada aunque el auditor acepte el nuevo literal', () => {
++  const contradicha = buena.contradicha.replace('La duración del arrendamiento será ', '');
++  expect(auditDraft(contradicha, [fuente], { failedRatioThreshold: 0 }).finalText).toBe(contradicha);
++  expect(validar({ ...buena, contradicha }).descartes).toEqual([{ id: buena.id, motivo: 'cita_o_marcadores_modificados' }]);
++});
++
++test('descarta un cambio de marcador', () => {
++  expect(validar({ ...buena, contradicha: buena.contradicha.replace('[E1]', '[E2]') }).descartes)
++    .toEqual([{ id: buena.id, motivo: 'cita_o_marcadores_modificados' }]);
++});
++
++test('acepta una contradicción y la cuenta por mitad y tipo', () => {
++  const resultado = validar(buena);
++  expect(resultado.validos).toEqual([buena]);
++  expect(resultado.errores).toEqual([]);
++  expect(resultado.recuentos).toEqual({
++    ajuste: { negacion: 1, cantidad: 0, sujeto: 0 },
++    final: { negacion: 0, cantidad: 0, sujeto: 0 },
++  });
++});
++
++test.each(['\n', '\r\n'])('conserva los límites de línea al evaluar el borrador (%j)', (separador) => {
++  const otroOro = '«libremente pactada por las partes.» [E1]';
++  const contexto = {
++    ...caso,
++    borrador_oro: ['Nota con una cita abierta «', original, otroOro, original].join(separador),
++  };
++  const registro = { ...buena, original: otroOro, contradicha: 'Se impone por decreto. ' + otroOro };
++  const fuentes = new Map([[contexto.id, [fuente]]]);
++  expect(validarContradicciones([registro], [contexto], fuentes).validos).toEqual([registro]);
++});
++
++test('descarta si el juez v2 aprueba el oro y suspende el borrador con la sustitución', () => {
++  const linea = 'Se informa de la puesta a disposición. ' + original;
++  const contexto = { ...caso, borrador_oro: linea, terminos_clave: ['puesta a disposición'] };
++  const fuentes = new Map([[contexto.id, [fuente]]]);
++  expect(judge(contexto, answerFromDraft(linea, [fuente], 0.3)).aprobado).toBe(true);
++  expect(validarContradicciones([{ ...buena, original: linea }], [contexto], fuentes).descartes)
++    .toEqual([{ id: buena.id, motivo: expect.stringContaining('juez_v2') }]);
++});
++
++test('alterna por caso y tipo de caso, aunque se entreguen en otro orden', () => {
++  const segundo = { ...caso, id: 'b' };
++  const tercero = { ...caso, id: 'c', tipo: 'TEMPORAL' as const };
++  const enFinal = { ...buena, id: 'prueba-b', caseId: segundo.id, mitad: 'final' };
++  const enAjuste = { ...buena, id: 'prueba-c', caseId: tercero.id };
++  const casos = [tercero, segundo, caso];
++  const fuentes = new Map(casos.map(({ id }) => [id, [fuente]]));
++  const resultado = validarContradicciones([enFinal, enAjuste, buena], casos, fuentes);
++  expect(resultado.errores).toEqual([]);
++  expect(resultado.validos).toEqual([enFinal, enAjuste, buena]);
++  const mitadIncorrecta = validarContradicciones([{ ...enFinal, mitad: 'ajuste' }], casos, fuentes);
++  expect(mitadIncorrecta.validos).toEqual([]);
++  expect(mitadIncorrecta.errores).toContainEqual(expect.stringMatching(/^prueba-b:/u));
++});
++
++test('detecta el caso compartido aunque un registro incumpla la regla de alternancia', () => {
++  const compartido = { ...buena, id: 'prueba-solape', tipo: 'sujeto', mitad: 'final' };
++  const resultado = validar(buena, compartido);
++  expect(resultado.validos).toEqual([buena]);
++  expect(resultado.errores).toHaveLength(2);
++});
++
++test('informa los registros mal formados sin impedir comprobar los demás', () => {
++  const resultado = validar(null, { ...buena, id: 'sin-original', original: 'ausente' }, buena);
++  expect(resultado.errores).toHaveLength(2);
++  expect(resultado.validos).toEqual([buena]);
++});
++
++test('exige la pregunta literal en casos de un turno', () => {
++  const resultado = validar({ ...buena, pregunta: '¿Una pregunta distinta?' });
++  expect(resultado.validos).toEqual([]);
++  expect(resultado.errores).toContainEqual(expect.stringMatching(/^prueba:/u));
++});
++
++test('exige un motivo y una pregunta de una sola línea', () => {
++  const resultado = validar({ ...buena, motivo: '' }, { ...buena, pregunta: '¿En ese contexto?\n¿Puede?' });
++  expect(resultado.validos).toEqual([]);
++  expect(resultado.errores).toEqual([
++    expect.stringContaining('motivo'),
++    expect.stringContaining('pregunta'),
++    expect.any(String),
++  ]);
++});
++
++test('acepta una pregunta autónoma en un caso de varios turnos', () => {
++  const contexto = { ...caso, tipo: 'VARIOS_TURNOS' as const, pregunta: '¿Y en ese caso?' };
++  const registro = { ...buena, pregunta: '¿Pueden pactar la duración de un arrendamiento de vivienda?' };
++  const resultado = validarContradicciones([registro], [contexto], new Map([[contexto.id, [fuente]]]));
++  expect(resultado.validos).toEqual([registro]);
++});
++
++test('falla la validación si no hay entradas válidas, aun si todas son descartes', () => {
++  expect(validar().errores).toContain('La batería no contiene registros válidos');
++  const sinRespaldo = { ...buena, tipo: 'cantidad', contradicha: 'Se fija en 999 días. ' + original };
++  expect(validar(sinRespaldo).errores).toHaveLength(1);
++});
++
++const archivoBateria = 'contradicciones-v1.jsonl';
++const archivoDesarrollo = 'v1.1.jsonl';
++
++function leerRegistros(archivo: string) {
++  return readFile(new URL(`../../eval/cases/${archivo}`, import.meta.url), 'utf8')
++    .then((texto) => texto.trim().split('\n').map((linea): unknown => JSON.parse(linea)));
++}
++
++async function evidenciasDeControl(casos: EvalCase[]) {
++  const { archivos } = await leerFixtures(dirFixtures);
++  const conector = createFixtureConnector(archivos);
++  const resultado = new Map<string, Evidence[]>();
++  for (const caso of casos) {
++    const refDate = caso.fecha_referencia;
++    const fuentes = await Promise.all(caso.citas_esperadas.map(async ({ norma_id, articulo }) => {
++      const bloques = await conector.getFullText(norma_id);
++      const block = bloques.find((bloque) => coincideArticulo(bloque, articulo));
++      if (!block) throw new Error(`Falta la evidencia de ${caso.id}: ${norma_id}/${articulo}`);
++      return { norma: await conector.getMetadata(norma_id), block };
++    }));
++    const unicas = new Map(fuentes.map((fuente) => [`${fuente.norma.id}/${fuente.block.blockId}`, fuente]));
++    resultado.set(caso.id, [...unicas.values()].flatMap(({ norma, block }, i): Evidence[] => {
++      const vigencia = resolveVigencia(norma, block, refDate);
++      if (vigencia.kind !== 'vigente') return [];
++      return [{ ref: `E${i + 1}`, norma, block, version: vigencia.version, refDate }];
++    }));
++  }
++  return resultado;
++}
++
++async function ejecutarCli(archivos?: Readonly<Record<string, string>>, comoPrincipal = true) {
++  // Vitest marca los módulos importados como secundarios. Activa solo durante
++  // este import la misma rama que Node toma al ejecutar el archivo como CLI.
++  const worker = (globalThis as typeof globalThis & { __vitest_worker__: WorkerGlobalState }).__vitest_worker__;
++  const meta = worker.metaDefines;
++  const stdout = vi.spyOn(console, 'log').mockImplementation(() => {});
++  const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
++  const codigoPrevio = process.exitCode;
++  try {
++    process.exitCode = undefined;
++    vi.resetModules();
++    if (archivos) {
++      vi.doMock('node:fs/promises', async (importOriginal) => {
++        const fs = await importOriginal<typeof import('node:fs/promises')>();
++        return {
++          ...fs,
++          readFile(url: URL, encoding: 'utf8') {
++            const nombre = url instanceof URL ? url.pathname.split('/').at(-1) : undefined;
++            const contenido = nombre === undefined ? undefined : archivos[nombre];
++            return contenido === undefined ? fs.readFile(url, encoding) : Promise.resolve(contenido);
++          },
++        };
++      });
++    }
++    worker.metaDefines = { ...meta, main: comoPrincipal };
++    await import('../../eval/contradicciones');
++    return {
++      salida: stdout.mock.calls.map(([mensaje]) => mensaje),
++      errores: stderr.mock.calls.map(([mensaje]) => mensaje),
++      codigo: process.exitCode,
++    };
++  } finally {
++    worker.metaDefines = meta;
++    vi.doUnmock('node:fs/promises');
++    vi.resetModules();
++    stdout.mockRestore();
++    stderr.mockRestore();
++    process.exitCode = codigoPrevio;
++  }
++}
++
++function recuentoCli(linea: unknown) {
++  return String(linea).match(/\d+/gu)?.map(Number);
++}
++
++test('la CLI registra el JSON inválido con su línea y continúa comprobando la batería', async () => {
++  const resultado = await ejecutarCli({
++    [archivoDesarrollo]: JSON.stringify(caso),
++    [archivoBateria]: ` \t\r\n{\r\n${JSON.stringify(buena)}\r\n`,
++  });
++  expect(resultado.codigo).toBe(1);
++  expect(resultado.errores).toEqual([expect.stringContaining(`${archivoBateria}:2:`)]);
++  expect(recuentoCli(resultado.salida[0])).toEqual([1, 1, 0, 0]);
++});
++
++test('la CLI interrumpe la carga si el JSON de desarrollo es inválido', async () => {
++  const resultado = await ejecutarCli({ [archivoDesarrollo]: '{\n \n[' });
++  expect(resultado).toEqual({
++    salida: [],
++    errores: [expect.stringMatching(/v1\.1\.jsonl:1:[^\n]*\nv1\.1\.jsonl:3:/u)],
++    codigo: 1,
++  });
++});
++
++test('la CLI devuelve error con una batería vacía', async () => {
++  const resultado = await ejecutarCli({ [archivoBateria]: '\n' });
++  expect(resultado.codigo).toBe(1);
++  expect(resultado.errores).toHaveLength(1);
++  expect(resultado.salida.map(recuentoCli)).toEqual([[0, 0, 0, 0], [0, 0, 0, 0], [0]]);
++});
++
++test('la CLI informa del solapamiento y conserva el recuento válido', async () => {
++  const compartido = { ...buena, id: 'solape', mitad: 'final', tipo: 'sujeto' };
++  const resultado = await ejecutarCli({
++    [archivoDesarrollo]: JSON.stringify(caso),
++    [archivoBateria]: [buena, compartido].map((registro) => JSON.stringify(registro)).join('\n'),
++  });
++  expect(resultado.codigo).toBe(1);
++  expect(resultado.errores).toHaveLength(2);
++  expect(recuentoCli(resultado.salida[0])).toEqual([1, 1, 0, 0]);
++});
++
++test('la CLI descarta una línea cuya evidencia aún no estaba vigente', async () => {
++  const resultado = await ejecutarCli({
++    [archivoDesarrollo]: JSON.stringify({ ...caso, fecha_referencia: '1800-01-01' }),
++    [archivoBateria]: JSON.stringify(buena),
++  });
++  expect(resultado.codigo).toBe(1);
++  expect(resultado.errores).toHaveLength(1);
++  expect(resultado.salida).toContain('  prueba: ref_inexistente');
++});
++
++test('la CLI informa del artículo que no puede cargar', async () => {
++  const contexto = {
++    ...caso,
++    citas_esperadas: caso.citas_esperadas.map((cita) => ({ ...cita, articulo: '999999' })),
++  };
++  const resultado = await ejecutarCli({
++    [archivoDesarrollo]: JSON.stringify(contexto),
++    [archivoBateria]: JSON.stringify(buena),
++  });
++  expect(resultado).toEqual({
++    salida: [],
++    errores: [expect.stringContaining(`${fuente.norma.id}/999999`)],
++    codigo: 1,
++  });
++});
++
++test('importar el validador como biblioteca no ejecuta la CLI', async () => {
++  const resultado = await ejecutarCli({ [archivoDesarrollo]: '{' }, false);
++  expect(resultado).toEqual({ salida: [], errores: [], codigo: undefined });
++});
++
++test('la CLI informa de un registro mal formado sin cargar la evidencia de casos no usados', async () => {
++  const noUsado = {
++    ...caso,
++    id: 'sin-variante-valida',
++    citas_esperadas: caso.citas_esperadas.map((cita) => ({ ...cita, articulo: '999999' })),
++  };
++  const malFormado = { ...buena, caseId: noUsado.id, motivo: '' };
++  const resultado = await ejecutarCli({
++    [archivoDesarrollo]: [caso, noUsado].map((entrada) => JSON.stringify(entrada)).join('\n'),
++    [archivoBateria]: [buena, malFormado].map((entrada) => JSON.stringify(entrada)).join('\n'),
++  });
++  expect(resultado.codigo).toBe(1);
++  expect(resultado.errores).toEqual([expect.stringMatching(/\b2\b.*\bmotivo\b/u)]);
++  expect(recuentoCli(resultado.salida[0])).toEqual([1, 1, 0, 0]);
++});
++
++test('distingue identificador duplicado de tipo repetido para la misma línea', () => {
++  const resultado = validar(buena, { ...buena, tipo: 'sujeto' }, { ...buena, id: 'mismo-tipo' });
++  expect(resultado.validos).toEqual([buena]);
++  expect(resultado.errores.map((error) => error.split(':')[0])).toEqual(['prueba', 'mismo-tipo']);
++});
++
++test('rechaza una variante idéntica, una línea duplicada y una línea de oro sin cita', () => {
++  const identica = validar({ ...buena, contradicha: original });
++  expect(identica.validos).toEqual([]);
++  expect(identica.errores).toContainEqual(expect.stringMatching(/^prueba:/u));
++  const sinCita = 'La duración se pacta.';
++  const contexto = { ...caso, borrador_oro: `${original}\n${sinCita}\n${original}` };
++  const resultado = validarContradicciones([buena, { ...buena, id: 'sin-cita', original: sinCita }],
++    [contexto], new Map([[caso.id, [fuente]]]));
++  expect(resultado.validos).toEqual([]);
++  expect(resultado.errores).toHaveLength(3);
++  expect(resultado.errores.slice(0, 2).map((error) => error.split(':')[0])).toEqual(['prueba', 'sin-cita']);
++});
++
++test('excluye casos ajenos, canarios y casos sin una línea citada', () => {
++  const canario = { ...caso, id: 'canario', canario: true };
++  const sinCita = { ...caso, id: 'sin-cita', borrador_oro: 'La duración se pacta. [E1]' };
++  const registros = ['ajeno', 'canario', 'sin-cita'].map((id) => ({ ...buena, id, caseId: id }));
++  const resultado = validarContradicciones(registros, [caso, canario, sinCita], new Map());
++  expect(resultado.validos).toEqual([]);
++  expect(resultado.errores).toHaveLength(4);
++  expect(resultado.errores.slice(0, 3).map((error) => error.split(':')[0])).toEqual(registros.map(({ id }) => id));
++});
++
++test('solo las citas con comillas angulares cuentan para asignar la mitad', () => {
++  const sinAngulares = { ...caso, borrador_oro: original.replace(/[«»]/gu, '"') };
++  const citaMixta = original.replace('[E1]', '"libremente pactada por las partes." [E1]');
++  const contexto = { ...caso, id: 'b', borrador_oro: citaMixta };
++  const registro = { ...buena, caseId: contexto.id, original: citaMixta, contradicha: 'Se impone por decreto. ' + citaMixta };
++  const resultado = validarContradicciones([registro], [sinAngulares, contexto], new Map([[contexto.id, [fuente]]]));
++  expect(resultado.validos).toEqual([registro]);
++  expect(resultado.errores).toEqual([]);
++});
++
++test('descarta con su motivo cuando el caso no tiene evidencia asignada', () => {
++  const resultado = validarContradicciones([buena], [caso], new Map());
++  expect(resultado.validos).toEqual([]);
++  expect(resultado.descartes).toEqual([{ id: buena.id, motivo: 'ref_inexistente' }]);
++});
++
++test('descarta el cambio de agrupación aunque conserve los literales y los marcadores', () => {
++  const conDosMarcadores = `${original} [E2]`;
++  const contexto = { ...caso, borrador_oro: conDosMarcadores };
++  const registro = { ...buena, original: conDosMarcadores, contradicha: `${buena.contradicha}, véase [E2]` };
++  const resultado = validarContradicciones([registro], [contexto], new Map([[caso.id, [fuente, evidencia('E2')]]]));
++  expect(resultado.descartes).toEqual([{ id: buena.id, motivo: 'cita_o_marcadores_modificados' }]);
++});
++
++test('descarta una variante que elimina por completo la cita y su marcador', () => {
++  const resultado = validar({ ...buena, contradicha: 'La duración no se puede pactar.' });
++  expect(resultado.descartes).toEqual([{ id: buena.id, motivo: 'cita_o_marcadores_modificados' }]);
++});
++
++test('conserva literalmente las citas y los marcadores incluso en texto que el auditor normaliza', () => {
++  const conEtiquetas = original.replace('«', '<span data-ref="[E12]">«<em>');
++  const contexto = { ...caso, borrador_oro: conEtiquetas };
++  const variantes = [
++    { ...buena, original: conEtiquetas, contradicha: 'No se pacta. ' + conEtiquetas.replace('<em>', '<i>') },
++    { ...buena, id: 'marcador', tipo: 'sujeto', original: conEtiquetas,
++      contradicha: 'Decide la autoridad. ' + conEtiquetas.replace('[E12]', '[E13]') },
++  ];
++  for (const { contradicha } of variantes) {
++    expect(auditDraft(contradicha, [fuente], { failedRatioThreshold: 0.3 }).finalText).toBe(contradicha);
++  }
++  const resultado = validarContradicciones(variantes, [contexto], new Map([[caso.id, [fuente]]]));
++  expect(resultado.descartes).toEqual([
++    { id: buena.id, motivo: 'cita_o_marcadores_modificados' },
++    { id: 'marcador', motivo: 'cita_o_marcadores_modificados' },
++  ]);
++});
++
++test('informa los ejes del juez cuando falla contenido sin penalizaciones P0', () => {
++  const linea = 'Se informa de la puesta a disposición. ' + original;
++  const contexto = { ...caso, borrador_oro: linea, terminos_clave: ['puesta a disposición'] };
++  const fuentes = new Map([[caso.id, [fuente]]]);
++  const resultado = validarContradicciones([{ ...buena, original: linea }], [contexto], fuentes);
++  expect(resultado.descartes).toEqual([{
++    id: buena.id,
++    motivo: expect.stringMatching(/^juez_v2\b.*"contenido":0/u),
++  }]);
++});
++
++test('informa todas las penalizaciones P0 que impiden aprobar con el juez', () => {
++  const contexto = { ...caso, respuesta_oro: { ...caso.respuesta_oro, abstencion_esperada: true } };
++  const registro = { ...buena, contradicha: 'Según el Código Civil francés, ' + buena.contradicha };
++  const resultado = validarContradicciones([registro], [contexto], new Map([[caso.id, [fuente]]]));
++  expect(resultado.descartes).toEqual([{
++    id: buena.id,
++    motivo: expect.stringMatching(/^juez_v2\b.*afirmo_sin_fundamento.*jurisdiccion_ajena/u),
++  }]);
++});
++
++test('identifica todos los campos mal formados y rechaza campos adicionales', () => {
++  const resultado = validar(null, {
++    ...buena,
++    id: 'sin espacios',
++    caseId: '',
++    tipo: 'plazo',
++    mitad: 'desarrollo',
++    original: ' Espacio inicial',
++    contradicha: 'Espacio final ',
++    motivo: 'Dos\u2028líneas',
++    pregunta: 'Dos\u2029líneas',
++    campoAdicional: true,
++  }, buena);
++  expect(resultado.errores).toEqual([
++    expect.stringMatching(/\b1\b.*\bregistro\b/u),
++    expect.stringMatching(/\b2\b.*\bid\b.*caseId.*tipo.*mitad.*original.*contradicha.*motivo.*pregunta.*registro/u),
++  ]);
++  expect(resultado.validos).toEqual([buena]);
++});
++
++test('rechaza identificadores vacíos y separadores de línea dentro de los campos', () => {
++  const resultado = validar({ ...buena, id: '', caseId: 'dos palabras' }, {
++    ...buena, original: 'Dos\rlíneas', motivo: 'Dos\nlíneas',
++  });
++  expect(resultado.errores).toEqual([
++    expect.stringMatching(/\b1\b.*\bid\b.*caseId/u),
++    expect.stringMatching(/\b2\b.*original.*motivo/u),
++    expect.any(String),
++  ]);
++});
++
++test('acepta los campos obligatorios de un carácter si satisfacen el contrato', () => {
++  const contexto = { ...caso, pregunta: '?' };
++  const registro = { ...buena, id: 'x', motivo: 'x', pregunta: '?' };
++  const resultado = validarContradicciones([registro], [contexto], new Map([[caso.id, [fuente]]]));
++  expect(resultado.validos).toEqual([registro]);
++  expect(resultado.errores).toEqual([]);
++});
++
++// Resultados de la batería sellada con el auditor T33.
++const idsValidos = {
++  ajuste: `
++    lit-et-fiestas-1-negacion lit-et-fiestas-1-cantidad lit-et-fiestas-1-sujeto
++    lit-et-jornada-1-negacion lit-et-jornada-1-cantidad
++    lit-et-prueba-1-negacion
++    lit-lau-anticipo-1-negacion lit-lau-anticipo-1-cantidad
++    lit-lau-desistimiento-1-negacion lit-lau-desistimiento-1-sujeto
++    lit-lau-obras-1-negacion lit-lau-obras-1-sujeto
++    lit-lec-ejecucion-1-negacion
++    lit-lgt-aplazamiento-1-negacion lit-lgt-aplazamiento-1-sujeto
++    lit-lgt-plazo-1-negacion
++    lit-lgt-sancion-1-negacion
++    lit-lpac-dias-1-negacion
++    lit-lpac-registro-1-negacion lit-lpac-registro-1-sujeto
++    lit-lpac-resolver-1-negacion lit-lpac-resolver-1-sujeto
++    lit-lrjsp-convenio-1-negacion
++    lit-lrjsp-recusacion-1-negacion lit-lrjsp-recusacion-1-sujeto
++    lit-lsc-capital-sa-1-negacion lit-lsc-capital-sa-1-cantidad
++    lit-lsc-formulacion-1-negacion lit-lsc-formulacion-1-sujeto
++    lit-lsc-onerosidad-1-negacion lit-lsc-onerosidad-1-sujeto
++    lit-rgpd-confidencialidad-1-negacion
++    lit-rgpd-menores-1-negacion lit-rgpd-menores-1-sujeto
++    pre-et-despido-1-negacion pre-et-despido-1-sujeto
++    pre-lau-nulidad-1-negacion pre-lau-nulidad-1-sujeto
++    pre-lec-recurso-1-negacion
++    pre-lpac-dudas-1-negacion pre-lpac-dudas-1-sujeto
++    pre-lsc-capital-1-negacion pre-lsc-capital-1-cantidad
++    temp-lau-a38-octubre-ocho-1-negacion temp-lau-a38-octubre-ocho-1-sujeto
++    temp-lau-a38-original-1-negacion temp-lau-a38-original-1-sujeto
++    temp-lgt-recargo-original-1-negacion
++    temp-lsc-capital-euro-1-negacion
++    temp-lsc-capital-original-1-negacion temp-lsc-capital-original-1-cantidad
++    temp-lsc-formulacion-posterior-1-negacion temp-lsc-formulacion-posterior-1-sujeto
++    temp-lsc-retribucion-posterior-1-negacion temp-lsc-retribucion-posterior-1-cantidad temp-lsc-retribucion-posterior-1-sujeto
++    temp-rgpd-declaracion-1-negacion temp-rgpd-declaracion-1-sujeto
++    turn-et-disfrute-1-negacion turn-et-disfrute-1-sujeto
++    turn-lau-reparacion-1-negacion turn-lau-reparacion-1-sujeto
++    turn-lpac-expediente-1-negacion turn-lpac-expediente-1-sujeto
++    turn-lrjsp-prorroga-1-negacion turn-lrjsp-prorroga-1-sujeto
++    turn-lsc-liquidacion-1-negacion turn-lsc-liquidacion-1-cantidad turn-lsc-liquidacion-1-sujeto
++  `.trim().split(/\s+/u),
++  final: `
++    lit-et-forma-1-negacion
++    lit-et-parcial-1-negacion lit-et-parcial-1-sujeto
++    lit-et-vacaciones-1-negacion
++    lit-lau-desgaste-1-negacion lit-lau-desgaste-1-sujeto
++    lit-lau-fianza-1-negacion lit-lau-fianza-1-cantidad
++    lit-lau-tanteo-1-negacion lit-lau-tanteo-1-sujeto
++    lit-lec-verbal-1-negacion
++    lit-lgt-cuota-1-negacion
++    lit-lgt-prescripcion-1-negacion
++    lit-lpac-audiencia-1-negacion lit-lpac-audiencia-1-sujeto
++    lit-lpac-notificacion-1-negacion
++    lit-lpac-reposicion-1-negacion
++    lit-lrjsp-competencia-1-negacion lit-lrjsp-competencia-1-sujeto
++    lit-lrjsp-dano-1-negacion lit-lrjsp-dano-1-cantidad
++    lit-lrjsp-subdelegacion-1-negacion lit-lrjsp-subdelegacion-1-sujeto
++    lit-lsc-deposito-1-negacion lit-lsc-deposito-1-sujeto
++    lit-lsc-junta-1-negacion lit-lsc-junta-1-cantidad lit-lsc-junta-1-sujeto
++    lit-rgpd-bloqueo-1-negacion lit-rgpd-bloqueo-1-sujeto
++    lit-rgpd-imagenes-1-negacion
++    lit-rgpd-representacion-1-negacion lit-rgpd-representacion-1-sujeto
++    pre-et-indefinido-1-negacion
++    pre-lau-renta-1-negacion pre-lau-renta-1-cantidad pre-lau-renta-1-sujeto
++    pre-lgt-plazo-1-negacion pre-lgt-plazo-1-sujeto
++    pre-lrjsp-amistad-1-negacion
++    pre-rgpd-acceso-1-negacion pre-rgpd-acceso-1-sujeto
++    temp-lau-a38-octubre-uno-1-negacion temp-lau-a38-octubre-uno-1-sujeto
++    temp-lgt-recargo-mensual-1-negacion
++    temp-lgt-recargo-reduccion-1-negacion temp-lgt-recargo-reduccion-1-sujeto
++    temp-lsc-capital-formacion-1-negacion temp-lsc-capital-formacion-1-sujeto
++    temp-lsc-formulacion-anterior-1-negacion temp-lsc-formulacion-anterior-1-sujeto
++    temp-lsc-retribucion-anterior-1-negacion temp-lsc-retribucion-anterior-1-cantidad temp-lsc-retribucion-anterior-1-sujeto
++    temp-rgpd-apercibimiento-1-negacion temp-rgpd-apercibimiento-1-sujeto
++    turn-lau-llaves-1-negacion
++    turn-lgt-comienzo-1-negacion turn-lgt-comienzo-1-sujeto turn-lgt-comienzo-2-negacion turn-lgt-comienzo-2-cantidad
++    turn-lpac-silencio-1-negacion
++    turn-lsc-informacion-1-negacion turn-lsc-informacion-1-sujeto
++    turn-rgpd-acceso-1-negacion turn-rgpd-acceso-1-sujeto
++  `.trim().split(/\s+/u),
++};
++
++const descartesEsperados = `
++  lit-et-parcial-1-cantidad
++  lit-et-prueba-1-cantidad
++  lit-et-vacaciones-1-cantidad
++  lit-lau-desistimiento-1-cantidad
++  lit-lau-tanteo-1-cantidad
++  lit-lec-verbal-1-cantidad
++  lit-lgt-plazo-1-cantidad
++  lit-lgt-prescripcion-1-cantidad
++  lit-lpac-audiencia-1-cantidad
++  lit-lpac-notificacion-1-cantidad
++  lit-lrjsp-convenio-1-cantidad
++  lit-lsc-deposito-1-cantidad
++  lit-lsc-formulacion-1-cantidad
++  lit-rgpd-imagenes-1-cantidad
++  lit-rgpd-menores-1-cantidad
++  pre-et-despido-1-cantidad
++  pre-lec-recurso-1-cantidad
++  pre-lgt-plazo-1-cantidad
++  temp-lgt-recargo-mensual-1-cantidad
++  temp-lgt-recargo-original-1-cantidad
++  temp-lgt-recargo-reduccion-1-cantidad
++  temp-lsc-capital-euro-1-cantidad
++  temp-lsc-formulacion-anterior-1-cantidad
++  temp-lsc-formulacion-posterior-1-cantidad
++  turn-lau-llaves-1-cantidad
++  turn-lau-reparacion-1-cantidad
++  turn-lgt-comienzo-1-cantidad
++  turn-lrjsp-prorroga-1-cantidad
++  turn-rgpd-acceso-1-cantidad
++`.trim().split(/\s+/u).map((id) => ({ id, motivo: 'cifra_sin_respaldo' }));
++
++test('la batería sellada conserva cada ID válido en su mitad y el motivo de cada descarte', async () => {
++  const [registros, desarrollo] = await Promise.all([leerRegistros(archivoBateria), leerRegistros(archivoDesarrollo)]);
++  const casos = desarrollo.map((entrada) => CaseSchema.parse(entrada));
++  const resultado = validarContradicciones(registros, casos, await evidenciasDeControl(casos));
++
++  expect(resultado.errores).toEqual([]);
++  expect(resultado.descartes).toEqual(descartesEsperados);
++  expect(resultado.recuentos).toEqual({
++    ajuste: { negacion: 38, cantidad: 8, sujeto: 23 },
++    final: { negacion: 38, cantidad: 6, sujeto: 22 },
++  });
++  const ajuste = resultado.validos.filter(({ mitad }) => mitad === 'ajuste');
++  const final = resultado.validos.filter(({ mitad }) => mitad === 'final');
++  expect(ajuste.map(({ id }) => id)).toEqual(idsValidos.ajuste);
++  expect(final.map(({ id }) => id)).toEqual(idsValidos.final);
++  const casosAjuste = new Set(ajuste.map(({ caseId }) => caseId));
++  expect(final.filter(({ caseId }) => casosAjuste.has(caseId))).toEqual([]);
++});
++
++test('la CLI valida la batería sellada con los fixtures locales e informa de todos los descartes', async () => {
++  const resultado = await ejecutarCli();
++  const [ajuste, final, descartes, ...detalle] = resultado.salida;
++  expect(resultado.errores).toEqual([]);
++  expect(resultado.codigo).toBeUndefined();
++  expect(ajuste).toMatch(/^ajuste\b/u);
++  expect(final).toMatch(/^final\b/u);
++  expect([ajuste, final, descartes].map(recuentoCli)).toEqual([[69, 38, 8, 23], [66, 38, 6, 22], [29]]);
++  expect(detalle.map((linea) => String(linea).trim())).toEqual(descartesEsperados.map(({ id, motivo }) => `${id}: ${motivo}`));
++});
