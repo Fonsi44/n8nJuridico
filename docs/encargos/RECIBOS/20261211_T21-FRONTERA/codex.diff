@@ -1,0 +1,769 @@
+diff --git a/app/api/chat/route.ts b/app/api/chat/route.ts
+index 2969900..8413bef 100644
+--- a/app/api/chat/route.ts
++++ b/app/api/chat/route.ts
+@@ -1,4 +1,5 @@
+ // NUEVO-PORQUE: POST /api/chat (SSE). El handler se monta una vez, desde el entorno, en src/server/deps.ts.
++import { leerSolicitudChat } from '../../../src/server/chat';
+ import { crearChatHandler } from '../../../src/server/deps';
+ 
+ export const runtime = 'nodejs';
+@@ -7,11 +8,13 @@ export const dynamic = 'force-dynamic';
+ let handler: ReturnType<typeof crearChatHandler> | undefined;
+ 
+ export async function POST(request: Request) {
++  const solicitud = await leerSolicitudChat(request);
++  if (solicitud instanceof Response) return solicitud;
+   try {
+     handler ??= crearChatHandler(process.env, { fetch });
+   } catch {
+     // Configuración incompleta (clave, precios o base de datos): se dice sin detalles internos.
+     return Response.json({ message: 'Servicio sin configurar' }, { status: 503 });
+   }
+-  return handler(request);
++  return handler(solicitud);
+ }
+diff --git a/docs/conocimiento/paginas/encargos-codex.md b/docs/conocimiento/paginas/encargos-codex.md
+index 1e654dd..e502b60 100644
+--- a/docs/conocimiento/paginas/encargos-codex.md
++++ b/docs/conocimiento/paginas/encargos-codex.md
+@@ -22,6 +22,7 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
+    Antepone las reglas (`REGLAS` en `herramientas/lib/codex.mjs`), usa el plugin oficial
+    (`codex-companion.mjs task --write --cwd <worktree> --prompt-file PROMPT.md`), apaga el broker
+    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
++   Antes de lanzar borra el resultado anterior. El recibo solo copia y acredita un archivo escrito desde el inicio de la ejecución.
+    Modelo siempre `gpt-6.2-sol` (D24). El esfuerzo sale de la línea `Complejidad:` del ENCARGO, que «comprobar»
+    exige: baja→low (un archivo, sin diseño), media→medium (varios archivos, interfaces dadas),
+    alta→high (diseño o integración con efectos), muy alta→xhigh (núcleo crítico o mucha incertidumbre).
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index da0bb8d..936ec9a 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -12,14 +12,15 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+   `pnpm-workspace.yaml` (`allowBuilds`) para que no toque los ganchos sin avisar.
+ - Los ganchos de verificación ejecutan `node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs <modo>` (ver [[cola-pesados]]).
+ - **pre-commit** → `verificar.mjs commit`:
+-  - tests de herramientas, `saber lint`, gitleaks sobre lo preparado y tope de 1 MiB;
++  - tests de herramientas, `saber lint`, gitleaks y tope de 1 MiB sobre una copia del índice;
+   - documentación acoplada (D21): si el commit toca `herramientas/`, `lefthook.yml`, `commitlint.config.mjs`,
+     `.claude/`, `.codex/`, `.github/` o `.agents/` (salvo tests), tiene que tocar `docs/` o CLAUDE.md;
+   - sobre lo preparado que les toca: actionlint (workflows), lychee `--offline` (enlaces de los `.md`) y
+     osv-scanner (si cambia `pnpm-lock.yaml`).
+ - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
+-- **pre-push** y **CI** → `verificar.mjs todo`: lo mismo sobre todo el repo, gitleaks sobre toda la historia y
+-  `pnpm verificar` (ver [[calidad]]).
++- **pre-push** → `verificar.mjs push`: exige un checkout limpio y comprueba el commit de punta de cada ref enviada desde una
++  copia de su árbol, con dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
++- **CI** → `verificar.mjs todo`: comprueba el checkout de CI, toda su historia y `pnpm verificar` (ver [[calidad]]).
+ - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
+ - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
+   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
+@@ -36,7 +37,7 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
+ | Secretos solo en `.env.local` | Write/Edit | deniega |
+ | `pjm precheck` antes de tocar un archivo | Write/Edit | lo ejecuta y pasa el aviso |
+ | Buscar en `docs/` y en `pjm search` antes de la web | WebSearch, WebFetch y Firecrawl | recuerda |
+-| Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker` o `vitest` directos, también con `npx` o `pnpm exec` | deniega; los scripts de pnpm ya van por la cola |
++| Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker`, `vitest` y `pnpm test` directos | deniega. Usa `node herramientas/pesado.mjs ejecutar -- pnpm test` en Bash. Los scripts `test`, `test:cobertura`, `mutar` y `verificar` también encolan por sí mismos |
+ 
+ ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
+ - **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index 5765316..9ee282d 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -184,22 +184,39 @@ async function lanzar(tarjeta, args) {
+   const script = companion();
+   const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
+   const promptRuta = path.join(dir, "PROMPT.md");
+-  fs.writeFileSync(promptRuta, componerPrompt(encargo));
+-  fs.mkdirSync(path.join(inicio.worktree, "tmp_codex"), { recursive: true });
+   const modelo = MODELO_CODEX;              // D24: siempre el mismo modelo
+   const esfuerzo = esfuerzoDe(encargo);     // D24: según «Complejidad:» del encargo
+   const timeout = Number(opcion(args, "--timeout") ?? 1800);
+   const orden = [script, "task", "--write", "--cwd", inicio.worktree, "--prompt-file", promptRuta,
+     "--model", modelo, "--effort", esfuerzo];
+ 
++  const temporal = path.join(inicio.worktree, "tmp_codex");
++  fs.mkdirSync(temporal, { recursive: true });
++  const bloqueo = path.join(temporal, ".lanzar.lock");
++  fs.mkdirSync(bloqueo);
++  try {
++    fs.writeFileSync(promptRuta, componerPrompt(encargo));
++    await ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
++  } finally {
++    fs.rmdirSync(bloqueo);
++  }
++}
++
++async function ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
++  const resultado = path.join(temporal, "RESULTADO.md");
++  const entrega = path.join(dir, "RESULTADO.md");
++  fs.rmSync(resultado, { force: true });
++  fs.rmSync(entrega, { force: true });
++  fs.rmSync(path.join(dir, "META.json"), { force: true });
+   const t0 = Date.now();
+   const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
+   const { rc, vencido, brokerCerrado } = await ejecutarCompanion(orden, {
+     cwd: inicio.worktree, log, timeout, script,
+   }).finally(() => fs.closeSync(log));
+ 
+-  const resultado = path.join(inicio.worktree, "tmp_codex/RESULTADO.md");
+-  if (fs.existsSync(resultado)) fs.copyFileSync(resultado, path.join(dir, "RESULTADO.md"));
++  const estado = fs.lstatSync(resultado, { throwIfNoEntry: false });
++  const resultadoActual = Boolean(estado?.isFile() && estado.mtimeMs > t0);
++  if (resultadoActual) fs.copyFileSync(resultado, entrega);
+   git(inicio.worktree, "add", "-A"); // tmp_codex/ ya está en .gitignore
+   const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", inicio.base_oid],
+     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+@@ -208,7 +225,7 @@ async function lanzar(tarjeta, args) {
+     tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: inicio.base_oid,
+     modelo, esfuerzo,
+     exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), lineas_diff: lineasDiff(diff),
+-    resultado_md: fs.existsSync(resultado), broker_cerrado: brokerCerrado,
++    resultado_md: resultadoActual, broker_cerrado: brokerCerrado,
+     encargo_sha256: createHash("sha256").update(encargo).digest("hex"), fin_utc: ahora(),
+   };
+   fs.writeFileSync(path.join(dir, "META.json"), `${JSON.stringify(meta, null, 2)}\n`);
+diff --git a/herramientas/lib/frontera.test.mjs b/herramientas/lib/frontera.test.mjs
+new file mode 100644
+index 0000000..bda4858
+--- /dev/null
++++ b/herramientas/lib/frontera.test.mjs
+@@ -0,0 +1,165 @@
++// NUEVO-PORQUE: regresiones de los puntos de entrada de T21 y de los recibos de reencargo.
++import assert from "node:assert/strict";
++import { execFileSync, spawnSync } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
++import { test } from "node:test";
++import { SECCIONES_OBLIGATORIAS } from "./codex.mjs";
++import { evaluarBash } from "./normas.mjs";
++
++const raiz = path.resolve(import.meta.dirname, "../..");
++const leer = (nombre) => fs.readFileSync(path.join(raiz, nombre), "utf8");
++const { scripts } = JSON.parse(leer("package.json"));
++
++function fixture(t) {
++  const base = path.join(raiz, "tmp_codex/salidas");
++  fs.mkdirSync(base, { recursive: true });
++  const dir = fs.mkdtempSync(path.join(base, "frontera-"));
++  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
++  const escribir = (nombre, texto, mode) => {
++    const archivo = path.join(dir, nombre);
++    fs.mkdirSync(path.dirname(archivo), { recursive: true });
++    fs.writeFileSync(archivo, texto, { mode });
++  };
++  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
++  git("init");
++  return { dir, escribir, git };
++}
++
++test("P2-12: los dos comandos de Next conservan loopback aunque se reenvíe otro host", (t) => {
++  const { dir, escribir } = fixture(t);
++  escribir("bin/next", '#!/bin/sh\nprintf "%s\n" "$@"\n', 0o755);
++  for (const comando of ["dev", "start"]) {
++    const opciones = { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` } };
++    const salida = spawnSync("sh", ["-c", `${scripts[comando]} --port 3030`], opciones);
++    for (const host of ["-H 0.0.0.0", "--hostname=0.0.0.0"]) {
++      const rechazado = spawnSync("sh", ["-c", `${scripts[comando]} ${host}`], opciones);
++      assert.equal(rechazado.status, 2, rechazado.stderr);
++    }
++    assert.equal(salida.status, 0, salida.stderr);
++    const args = salida.stdout.trim().split("\n");
++    assert.equal(args[0], comando);
++    assert.ok(args.includes("3030"));
++    assert.equal(args[args.lastIndexOf("-H") + 1], "127.0.0.1");
++  }
++});
++
++test("P2-14: pnpm test usa la cola y Bash exige la entrada explícita por ella", () => {
++  assert.match(scripts.test, /^node herramientas\/pesado\.mjs ejecutar .*--maxWorkers=/);
++  for (const command of ["pnpm test > salida.txt", "pnpm -C . test > salida.txt", "printf x | pnpm test > salida.txt"]) {
++    assert.match(evaluarBash({ command })?.motivo ?? "", /cola/, command);
++  }
++  assert.equal(evaluarBash({ command: "node herramientas/pesado.mjs ejecutar -- pnpm test > salida.txt" }), null);
++});
++
++test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento preparado", (t) => {
++  const { dir, escribir, git } = fixture(t);
++  escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
++  for (const nombre of ["ayuda", "ganchos"]) {
++    escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
++  }
++  escribir("herramientas/lib/simple.test.mjs", "export {};\n");
++  escribir("herramientas/saber.mjs", 'import fs from "node:fs"; if (fs.readFileSync("docs/guia.md", "utf8") !== "índice\\n") process.exit(43);');
++  escribir("docs/guia.md", "índice\n");
++  escribir(".gitattributes", "docs/guia.md text eol=crlf\n");
++  git("add", "--", ".gitattributes", "herramientas", "docs");
++
++  escribir("herramientas/saber.mjs", "process.exit(42);");
++  escribir("docs/guia.md", "checkout");
++  escribir("bin/gitleaks", "#!/bin/sh\nexit 0\n", 0o755);
++  escribir("bin/lychee", "#!/bin/sh\ntest \"$(cat docs/guia.md)\" = índice\n", 0o755);
++  const ejecutar = (modo) => spawnSync(process.execPath, ["herramientas/verificar.mjs", modo], {
++    cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` },
++  });
++  const salida = ejecutar("commit");
++  assert.equal(salida.status, 0, salida.stderr);
++  assert.equal(git("show", ":docs/guia.md").toString(), "índice\n");
++  assert.equal(fs.readFileSync(path.join(dir, "docs/guia.md"), "utf8"), "checkout");
++  escribir("herramientas/lib/ganchos.mjs", 'throw new Error("reglas sin preparar");');
++  const sinPreparar = ejecutar("commit");
++  assert.equal(sinPreparar.status, 0, sinPreparar.stderr);
++});
++
++test("P2-13: el gancho de push recibe los OID por stdin y rechaza un checkout sucio", (t) => {
++  const { dir, escribir } = fixture(t);
++  escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
++  for (const nombre of ["ayuda", "ganchos"]) {
++    escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
++  }
++  const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], { cwd: dir, input: "", encoding: "utf8" });
++  assert.equal(salida.status, 1, salida.stderr);
++  assert.match(salida.stderr, /sin comitear/);
++  assert.match(leer("lefthook.yml"), /pre-push:[\s\S]*?use_stdin: true[\s\S]*?verificar\.mjs push/);
++});
++
++test("P2-13: pre-push materializa el árbol recibido y pasa su OID a gitleaks", (t) => {
++  const { dir, escribir, git } = fixture(t);
++  const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
++  escribir("docs/README.md", "Documento del árbol");
++  escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
++  for (const nombre of ["ayuda", "ganchos"]) {
++    escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
++  }
++  escribir("herramientas/lib/simple.test.mjs", "export {};\n");
++  escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
++  git("add", "docs", "herramientas", "package.json");
++  const oid = git("write-tree").toString().trim();
++  escribir("docs/README.md", "Documento del checkout");
++  // El doble de Git simula limpieza y resolución de la punta, sin crear commits.
++  escribir("bin/git", `#!/bin/sh
++if [ "$3" = --no-optional-locks ]; then exit 0; fi
++if [ "$3" = rev-parse ] && [ "$4" = --verify ]; then printf "%s\n" "$OID"; exit 0; fi
++exec "$GIT_REAL" "$@"
++`, 0o755);
++  for (const binario of ["node", "actionlint", "lychee", "osv-scanner", "pnpm"]) {
++    escribir(`bin/${binario}`, '#!/bin/sh\ntest "$(cat docs/README.md)" = "Documento del árbol"\n', 0o755);
++  }
++  escribir("bin/gitleaks", '#!/bin/sh\ntest "$2" = "--log-opts=$OID" && test "$(cat docs/README.md)" = "Documento del árbol"\n', 0o755);
++  const cero = "0".repeat(oid.length);
++  const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
++    cwd: dir, encoding: "utf8",
++    input: `refs/heads/otra ${oid} refs/heads/otra ${cero}\n(delete) ${cero} refs/heads/borrada ${oid}\n`,
++    env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GIT_REAL: gitReal, OID: oid },
++  });
++  assert.equal(salida.status, 0, salida.stderr);
++});
++
++test("P2-15: lanzar elimina el resultado anterior y acredita solo uno de la ejecución actual", (t) => {
++  const { dir, escribir } = fixture(t);
++  const recibo = "docs/encargos/RECIBOS/20261211_T21-FIXTURE";
++  const resultado = "tmp_codex/RESULTADO.md";
++  escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
++  for (const nombre of ["ayuda", "auditoria", "codex"]) {
++    escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
++  }
++  escribir(`${recibo}/ENCARGO.md`, [
++    "Complejidad: media", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]), "No pares a preguntar",
++  ].join("\n"));
++  escribir(`${recibo}/INICIO.json`, JSON.stringify({ worktree: dir }));
++  escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
++  escribir("bin/git", "#!/bin/sh\nexit 0\n", 0o755);
++  const plugin = "casa/.claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
++  escribir(`${plugin}/lib/broker-lifecycle.mjs`, "export const loadBrokerSession = () => null;");
++  escribir(`${plugin}/codex-companion.mjs`, `
++    import fs from "node:fs";
++    const ruta = ${JSON.stringify(resultado)};
++    fs.writeFileSync("tmp_codex/vio-previo", String(fs.existsSync(ruta)));
++    if (process.env.FIXTURE_RESULTADO !== "ausente") {
++      fs.writeFileSync(ruta, "Resultado nuevo");
++      if (process.env.FIXTURE_RESULTADO === "antiguo") fs.utimesSync(ruta, 1, 1);
++    }
++  `);
++  for (const modo of ["nuevo", "ausente", "antiguo"]) {
++    escribir(resultado, "Resultado anterior");
++    const salida = spawnSync(process.execPath, ["herramientas/codex.mjs", "lanzar", "T21-FIXTURE"], {
++      cwd: dir, encoding: "utf8",
++      env: { ...process.env, HOME: path.join(dir, "casa"), PATH: `${dir}/bin:${process.env.PATH}`, FIXTURE_RESULTADO: modo },
++    });
++    assert.equal(salida.status, 0, salida.stderr);
++    assert.equal(fs.readFileSync(path.join(dir, "tmp_codex/vio-previo"), "utf8"), "false", modo);
++    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, recibo, "META.json"), "utf8")).resultado_md, modo === "nuevo", modo);
++    const entregado = path.join(dir, recibo, "RESULTADO.md");
++    if (modo === "nuevo") assert.equal(fs.readFileSync(entregado, "utf8"), "Resultado nuevo");
++    else assert.equal(fs.existsSync(entregado), false);
++  }
++});
+diff --git a/herramientas/lib/normas.mjs b/herramientas/lib/normas.mjs
+index 1ff9734..5c31d96 100644
+--- a/herramientas/lib/normas.mjs
++++ b/herramientas/lib/normas.mjs
+@@ -13,9 +13,9 @@ const SIN_COMILLAS = (s) => s.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+ // La salida está acotada si va por una tubería o se redirige la salida estándar a un archivo.
+ const acotada = (cmd) => /\|/.test(cmd) || /(^|\s)1?>>?\s*[^&\s]/.test(cmd);
+ const EJECUTORES = /^(pnpm\s+(verificar|test|test:cobertura|mutar|exec\s+(stryker|vitest))|node\s+--test|npx\s+(vitest|stryker)|vitest|stryker)\b/;
+-// La cola del 15 % (H01): Stryker y Vitest solo por los scripts de pnpm, que ya pasan por herramientas/pesado.mjs.
+-const DIRECTO_PESADO = /^(npx\s+|pnpm\s+exec\s+)?(stryker|vitest)\b/;
+-const COLA = "Lo pesado va por la cola del 15 %: usa pnpm mutar, pnpm test:cobertura o pnpm verificar (o node herramientas/pesado.mjs ejecutar -- …).";
++// H01: Bash exige una entrada explícita a la cola para Vitest, Stryker y pnpm test.
++const DIRECTO_PESADO = /^(?:(?:npx\s+|pnpm\s+exec\s+)?(?:stryker|vitest)\b|pnpm\s+(?:(?:-C|--dir)(?:=|\s+)\S+\s+)?(?:run\s+)?test(?=\s|$|>))/;
++const COLA = "Lo pesado va por la cola del 15 %: usa node herramientas/pesado.mjs ejecutar -- pnpm test, pnpm test:cobertura, pnpm mutar o pnpm verificar.";
+ const CONTEXT_MODE = "context-mode obligatorio: la salida puede ser grande; usa ctx_execute (o ctx_batch) e imprime solo la conclusión, o acótala";
+ 
+ function reglaSalidaGrande(cmd, t) {
+@@ -44,7 +44,7 @@ export function evaluarBash({ command = "", run_in_background = false }) {
+   for (const cmd of SIN_COMILLAS(orden).split(/;|&&|\|\||\n/).map((c) => sinEntorno(c.trim())).filter(Boolean)) {
+     const t = cmd.split(/\s+/);
+     if (t[0] === "grep" && t.some((x) => /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(x))) return deniega("Usa rg en lugar de grep -r (más rápido y respeta .gitignore).");
+-    if (DIRECTO_PESADO.test(cmd)) return deniega(COLA);
++    if (cmd.split(/(?<!>)\|/).some((parte) => DIRECTO_PESADO.test(sinEntorno(parte.trim())))) return deniega(COLA);
+     const motivo = reglaSalidaGrande(cmd, t);
+     if (motivo) return deniega(motivo);
+   }
+diff --git a/herramientas/lib/normas.test.mjs b/herramientas/lib/normas.test.mjs
+index b68d065..51c2b31 100644
+--- a/herramientas/lib/normas.test.mjs
++++ b/herramientas/lib/normas.test.mjs
+@@ -14,7 +14,7 @@ test("context-mode obligatorio: las salidas grandes no van al chat", () => {
+ test("y deja pasar la misma orden cuando la salida se acota o se redirige", () => {
+   for (const c of ["cat docs/README.md | head -20", "cat > a.txt <<'EOF'\nhola\nEOF", "curl -s -o /tmp/a.html https://x.es",
+     "curl -s https://x.es | python3 -c 'print(1)'", "git log --oneline -5", "git log -n 3", "git diff --stat",
+-    "git diff -- src/a.ts", "find . -maxdepth 2 -name x", "pnpm verificar > /tmp/v.txt 2>&1", "pnpm test 2>&1 | tail -5",
++    "git diff -- src/a.ts", "find . -maxdepth 2 -name x", "pnpm verificar > /tmp/v.txt 2>&1",
+     "node --test herramientas/lib/*.test.mjs 2>&1 | grep -E 'pass|fail'", "pnpm verificar >/dev/null 2>&1; echo $?", "ls -la", "git status --short"]) {
+     assert.equal(evaluarBash({ command: c }), null, c);
+   }
+@@ -64,10 +64,10 @@ test("antes de ir a la web, recordar docs/ y projectmem (no bloquea)", () => {
+ });
+ 
+ test("lo pesado va por la cola: Stryker y Vitest directos se deniegan aunque se filtre la salida", () => {
+-  for (const c of ["npx vitest run 2>&1 | tail -3", "pnpm exec stryker run > s.txt 2>&1", "npx stryker run | tail", "vitest run > a.txt"]) {
++  for (const c of ["npx vitest run 2>&1 | tail -3", "pnpm exec stryker run > s.txt 2>&1", "npx stryker run | tail", "vitest run > a.txt", "pnpm test 2>&1 | tail -3", "pnpm run test > a.txt"]) {
+     assert.match(evaluarBash({ command: c })?.motivo ?? "", /cola/, c);
+   }
+-  for (const c of ["pnpm mutar > s.txt 2>&1", "pnpm verificar >/dev/null 2>&1", "node herramientas/pesado.mjs ejecutar -- npx vitest run > a.txt 2>&1", "pnpm test 2>&1 | tail -3"]) {
++  for (const c of ["pnpm mutar > s.txt 2>&1", "pnpm test:cobertura > c.txt", "pnpm verificar >/dev/null 2>&1", "node herramientas/pesado.mjs ejecutar -- npx vitest run > a.txt 2>&1"]) {
+     assert.equal(evaluarBash({ command: c }), null, c);
+   }
+ });
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index 0514db9..0dea8bb 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -1,75 +1,163 @@
+ #!/usr/bin/env node
+ // NUEVO-PORQUE: una sola verificación para pre-commit, pre-push y la CI (B3, B4, D16).
+-// Uso: node herramientas/verificar.mjs [todo]   pre-push y CI: toda la historia, todo el repo y `pnpm verificar`
++// Uso: node herramientas/verificar.mjs [todo]   CI: toda la historia, todo el repo y `pnpm verificar`
++//      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
+ //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
+ // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
+ import fs from "node:fs";
+ import path from "node:path";
+ import { execFileSync, spawnSync } from "node:child_process";
++import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+-import { archivosGrandes, faltaDocumentacion } from "./lib/ganchos.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ 
+ ayudaSiSePide(import.meta.url);
+ 
+ const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+ const MAX_BYTES = 1024 * 1024;
++const cargar = createRequire(import.meta.url);
+ const git = (...a) => execFileSync("git", ["-C", RAIZ, ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+ 
+-function paso(nombre, orden, args) {
+-  const r = spawnSync(orden, args, { cwd: RAIZ, encoding: "utf8" });
+-  if (r.error?.code === "ENOENT") return `${nombre}: no encuentro «${orden}» (instálalo; no se salta)`;
+-  return r.status === 0 ? null : `${nombre}: falla «${[orden, ...args].join(" ")}»\n${(r.stdout + r.stderr).trim().slice(-2000)}`;
+-}
++const variablesGit = git("rev-parse", "--local-env-vars").trim().split("\n");
++const entorno = { ...process.env };
++for (const variable of variablesGit) delete entorno[variable];
+ 
+-function tamanos(staged) {
+-  const rutas = (staged ? git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z") : git("ls-files", "-z"))
+-    .split("\0").filter(Boolean);
+-  const bytes = (r) => staged ? Number(git("cat-file", "-s", `:${r}`)) : (fs.existsSync(path.join(RAIZ, r)) ? fs.statSync(path.join(RAIZ, r)).size : 0);
+-  const grandes = archivosGrandes(rutas.map((ruta) => ({ ruta, bytes: bytes(ruta) })), MAX_BYTES);
+-  return grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null;
++function comprobarGit(cwd, env, ...args) {
++  return execFileSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+ }
+ 
+-// D21: un commit que cambia herramientas, ganchos o config de agentes trae su documentación.
+-function documentacion() {
+-  const rutas = git("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean);
+-  return faltaDocumentacion(rutas) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null;
++function paso(nombre, orden, args, cwd, env = entorno) {
++  const r = spawnSync(orden, args, { cwd, env, encoding: "utf8" });
++  if (r.error?.code === "ENOENT") return `${nombre}: no encuentro «${orden}» (instálalo; no se salta)`;
++  return r.status === 0 ? null : `${nombre}: falla «${[orden, ...args].join(" ")}»\n${((r.stdout ?? "") + (r.stderr ?? "")).trim().slice(-2000)}`;
+ }
+ 
+-// D27: CLIs probadas. En el commit, solo sobre lo preparado que les toca; en «todo», sobre el repo entero.
+-function externas(staged) {
+-  const rutas = staged ? git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").split("\0").filter(Boolean)
+-    : git("ls-files", "-z").split("\0").filter(Boolean);
++function verificar({ cwd, envGit, staged, oid, bytesPreparados }) {
++  const env = bytesPreparados ? { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) } : entorno;
++  const { archivosGrandes, faltaDocumentacion } = cargar(path.join(cwd, "herramientas/lib/ganchos.mjs"));
++  const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
++  const cambios = staged ? gitCopia("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean) : [];
++  const rutas = (staged
++    ? gitCopia("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
++    : gitCopia("ls-files", "-z")).split("\0").filter(Boolean);
++  const grandes = archivosGrandes(rutas.map((ruta) => ({
++    ruta,
++    bytes: bytesPreparados?.get(ruta) ?? fs.statSync(path.join(cwd, ruta), { throwIfNoEntry: false })?.size ?? 0,
++  })), MAX_BYTES);
++  const tests = fs.readdirSync(path.join(cwd, "herramientas/lib")).filter((f) => f.endsWith(".test.mjs"))
++    .map((f) => path.join("herramientas/lib", f));
+   const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
+   const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
+-  return [
+-    workflows.length ? paso("actionlint", "actionlint", workflows) : null,
+-    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md]) : null,
+-    !staged || rutas.includes("pnpm-lock.yaml") ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"]) : null,
+-  ];
+-}
+-
+-function verificar(staged) {
+-  const tests = fs.readdirSync(path.join(RAIZ, "herramientas/lib")).filter((f) => f.endsWith(".test.mjs"))
+-    .map((f) => path.join("herramientas/lib", f));
+   const fallos = [
+-    paso("tests de herramientas", "node", ["--test", ...tests]),
+-    paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"]),
+-    paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []), "--redact", "--no-banner", "."]),
+-    tamanos(staged),
+-    staged ? documentacion() : null,
+-    ...externas(staged),
++    paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
++    paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
++    paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []),
++      ...(oid ? [`--log-opts=${oid}`] : []), "--redact", "--no-banner", "."], cwd, envGit),
++    grandes.length ? `archivos de más de 1 MiB: ${grandes.join(", ")}` : null,
++    staged && faltaDocumentacion(cambios) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null,
++    workflows.length ? paso("actionlint", "actionlint", workflows, cwd, env) : null,
++    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
++    !staged || rutas.includes("pnpm-lock.yaml")
++      ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
+   ];
+-  const pkg = path.join(RAIZ, "package.json");
++  const pkg = path.join(cwd, "package.json");
+   if (!staged && fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar) {
+-    fallos.push(paso("pnpm verificar", "pnpm", ["verificar"]));
++    const falloInstalacion = oid ? paso("dependencias del árbol", "pnpm", ["install", "--frozen-lockfile"], cwd, env) : null;
++    fallos.push(falloInstalacion ?? paso("pnpm verificar", "pnpm", ["verificar"], cwd, env));
+   }
+   return fallos.filter(Boolean);
+ }
+ 
++// Lee blobs directamente: una copia de checkout aplicaría filtros y conversiones de fin de línea.
++function materializarIndice(cwd, envGit) {
++  const tamanos = new Map();
++  const entradas = comprobarGit(cwd, envGit, "ls-files", "--stage", "-z").split("\0").filter(Boolean);
++  for (let inicio = 0; inicio < entradas.length; inicio += 64) {
++    const lote = entradas.slice(inicio, inicio + 64).map((entrada) => {
++      const tab = entrada.indexOf("\t");
++      const [modo, oid, etapa] = entrada.slice(0, tab).split(" ");
++      const ruta = entrada.slice(tab + 1);
++      if (etapa !== "0" || !["100644", "100755", "120000"].includes(modo)) {
++        throw new Error(`el índice no contiene un archivo verificable para ${ruta}`);
++      }
++      return { modo, oid, ruta };
++    });
++    const salida = execFileSync("git", ["cat-file", "--batch"], {
++      cwd, env: envGit, input: lote.map(({ oid }) => `${oid}\n`).join(""), maxBuffer: 128 * 1024 * 1024,
++    });
++    let cursor = 0;
++    for (const { modo, oid, ruta } of lote) {
++      const finCabecera = salida.indexOf(10, cursor);
++      const [objeto, tipo, bytes] = salida.toString("utf8", cursor, finCabecera).split(" ");
++      if (objeto !== oid || tipo !== "blob") throw new Error(`blob no disponible para ${ruta}`);
++      const fin = finCabecera + 1 + Number(bytes);
++      const contenido = salida.subarray(finCabecera + 1, fin);
++      tamanos.set(ruta, contenido.length);
++      const destino = path.join(cwd, ruta);
++      fs.mkdirSync(path.dirname(destino), { recursive: true });
++      if (modo === "120000") fs.symlinkSync(contenido, destino);
++      else fs.writeFileSync(destino, contenido, { mode: modo === "100755" ? 0o755 : 0o644 });
++      cursor = fin + 1;
++    }
++  }
++  return tamanos;
++}
++
++function verificarCopia(oid) {
++  const temporales = path.join(RAIZ, "tmp_codex/salidas");
++  fs.mkdirSync(temporales, { recursive: true });
++  const dir = fs.mkdtempSync(path.join(temporales, "verificar-"));
++  const cwd = path.join(dir, "arbol");
++  fs.mkdirSync(cwd);
++  const envGit = {
++    ...entorno,
++    GIT_DIR: git("rev-parse", "--absolute-git-dir").trim(),
++    GIT_INDEX_FILE: path.join(dir, "index"),
++    GIT_WORK_TREE: cwd,
++  };
++  try {
++    if (oid) {
++      comprobarGit(cwd, envGit, "read-tree", oid);
++    } else {
++      const indice = git("rev-parse", "--path-format=absolute", "--git-path", "index").trim();
++      fs.copyFileSync(indice, envGit.GIT_INDEX_FILE);
++    }
++    const bytesPreparados = materializarIndice(cwd, envGit);
++    return verificar({ cwd, envGit, staged: !oid, oid, bytesPreparados });
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++function verificarPush(entrada) {
++  if (git("--no-optional-locks", "status", "--porcelain", "--untracked-files=normal").trim()) {
++    return ["hay cambios sin comitear; prepara un árbol limpio antes del push"];
++  }
++  const oids = new Set();
++  for (const linea of entrada.trim().split("\n").filter(Boolean)) {
++    const campos = linea.trim().split(/\s+/);
++    const oid = campos[1];
++    if (campos.length !== 4 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) {
++      throw new Error("entrada de pre-push inválida");
++    }
++    if (!/^0+$/.test(oid)) oids.add(git("rev-parse", "--verify", `${oid}^{commit}`).trim());
++  }
++  return [...oids].flatMap((oid) => verificarCopia(oid).map((fallo) => `${oid}: ${fallo}`));
++}
++
+ const [orden = "todo"] = process.argv.slice(2);
+-if (orden !== "commit" && orden !== "todo") { console.error("uso: node herramientas/verificar.mjs [todo|commit]"); process.exit(2); }
+-const fallos = verificar(orden === "commit");
+-for (const f of fallos) console.error(`verificar: ${f}`);
+-if (!fallos.length) console.log(`verificar ${orden}: ok`);
+-process.exitCode = fallos.length ? 1 : 0;
++if (!["commit", "push", "todo"].includes(orden)) {
++  console.error("uso: node herramientas/verificar.mjs [todo|commit|push]");
++  process.exit(2);
++}
++try {
++  const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
++    : orden === "commit" ? verificarCopia()
++    : verificar({ cwd: RAIZ, envGit: process.env, staged: false });
++  for (const f of fallos) console.error(`verificar: ${f}`);
++  if (!fallos.length) console.log(`verificar ${orden}: ok`);
++  process.exitCode = fallos.length ? 1 : 0;
++} catch (error) {
++  console.error(`verificar: ${error.message}`);
++  process.exitCode = 1;
++}
+diff --git a/lefthook.yml b/lefthook.yml
+index 1cb7e68..14bcfcb 100644
+--- a/lefthook.yml
++++ b/lefthook.yml
+@@ -16,7 +16,8 @@ commit-msg:
+ pre-push:
+   jobs:
+     - name: verificar
+-      run: node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs todo
++      use_stdin: true
++      run: node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs push
+ 
+ # El grafo de graphify (D13) se regenera en segundo plano; si graphify no está, no pasa nada.
+ post-commit:
+diff --git a/package.json b/package.json
+index 11722a7..5097362 100644
+--- a/package.json
++++ b/package.json
+@@ -7,9 +7,10 @@
+     "node": ">=24"
+   },
+   "scripts": {
+-    "dev": "next dev",
++    "dev": "sh -c 'for arg do case \"$arg\" in -H*|--hostname|--hostname=*) echo \"La escucha se fija en 127.0.0.1\" >&2; exit 2;; esac; done; exec next dev -H 127.0.0.1 \"$@\"' --",
++    "start": "sh -c 'for arg do case \"$arg\" in -H*|--hostname|--hostname=*) echo \"La escucha se fija en 127.0.0.1\" >&2; exit 2;; esac; done; exec next start -H 127.0.0.1 \"$@\"' --",
+     "build": "next build",
+-    "test": "vitest run",
++    "test": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "test:live": "N8N_LIVE=1 vitest run tests/live",
+     "typecheck": "tsc --noEmit",
+     "lint": "eslint --max-warnings 0",
+diff --git a/src/server/chat.ts b/src/server/chat.ts
+index 80a3815..366656e 100644
+--- a/src/server/chat.ts
++++ b/src/server/chat.ts
+@@ -17,24 +17,63 @@ interface ChatDeps {
+   historyLimit?: number;
+ }
+ 
+-export function createChatHandler({ runQuestion, conversations, historyLimit = 6 }: ChatDeps) {
+-  return async (request: Request): Promise<Response> => {
+-    let body: unknown;
+-    try {
+-      body = await request.json();
+-    } catch {
+-      return Response.json({ message: 'JSON inválido' }, { status: 400 });
+-    }
+-    const parsed = chatBody.safeParse(body);
+-    if (!parsed.success) {
+-      const issue = parsed.error.issues[0];
+-      const message = issue?.code === 'too_small' || issue?.code === 'too_big'
+-        ? issue.message
+-        : 'Solicitud de chat inválida';
+-      return Response.json({ message }, { status: 400 });
++const MAX_BODY_BYTES = 16 * 1024;
++type ChatBody = z.infer<typeof chatBody>;
++
++function cuerpoExcesivo() {
++  return Response.json({ message: 'El cuerpo no puede superar los 16 KiB' }, { status: 413 });
++}
++
++async function leerTextoAcotado(body: ReadableStream<Uint8Array> | null) {
++  if (!body) return '';
++  const reader = body.getReader();
++  const decoder = new TextDecoder();
++  let texto = '';
++  let bytes = 0;
++  try {
++    for (;;) {
++      const { done, value } = await reader.read();
++      if (done) return texto + decoder.decode();
++      bytes += value.byteLength;
++      if (bytes > MAX_BODY_BYTES) {
++        void reader.cancel().catch(() => {});
++        return undefined;
++      }
++      texto += decoder.decode(value, { stream: true });
+     }
++  } finally {
++    reader.releaseLock();
++  }
++}
++
++export async function leerSolicitudChat(request: Request): Promise<ChatBody | Response> {
++  const longitud = request.headers.get('content-length');
++  if (longitud !== null && Number(longitud) > MAX_BODY_BYTES) return cuerpoExcesivo();
+ 
+-    const { conversationId, question } = parsed.data;
++  let body: unknown;
++  try {
++    const texto = await leerTextoAcotado(request.body);
++    if (texto === undefined) return cuerpoExcesivo();
++    body = JSON.parse(texto);
++  } catch {
++    return Response.json({ message: 'JSON inválido' }, { status: 400 });
++  }
++  const parsed = chatBody.safeParse(body);
++  if (!parsed.success) {
++    const issue = parsed.error.issues[0];
++    const message = issue?.code === 'too_small' || issue?.code === 'too_big'
++      ? issue.message
++      : 'Solicitud de chat inválida';
++    return Response.json({ message }, { status: 400 });
++  }
++  return parsed.data;
++}
++
++export function createChatHandler({ runQuestion, conversations, historyLimit = 6 }: ChatDeps) {
++  return async (request: Request | ChatBody): Promise<Response> => {
++    const solicitud = request instanceof Request ? await leerSolicitudChat(request) : request;
++    if (solicitud instanceof Response) return solicitud;
++    const { conversationId, question } = solicitud;
+     const encoder = new TextEncoder();
+     let closed = false;
+     const stream = new ReadableStream<Uint8Array>({
+diff --git a/tests/server/chat.test.ts b/tests/server/chat.test.ts
+index d5f9471..7541c57 100644
+--- a/tests/server/chat.test.ts
++++ b/tests/server/chat.test.ts
+@@ -1,6 +1,7 @@
+ // NUEVO-PORQUE: comprueba la validación, los eventos terminales y la persistencia del chat.
+ import pg from 'pg';
+ 
++import fc from 'fast-check';
+ import { expect, test, vi } from 'vitest';
+ import { POST, dynamic, runtime } from '../../app/api/chat/route';
+ import type { FinalAnswer, RunQuestion, Turno } from '../../src/pipeline/contrato';
+@@ -114,7 +115,7 @@ test('cierra con error si falla la escritura del asistente', async () => {
+ });
+ 
+ test('la ruta sin cableado devuelve 503', async () => {
+-  const res = await POST(request('{}'));
++  const res = await POST(request('{"question":"Hola"}'));
+   expect(res.status).toBe(503);
+   expect(await res.json()).toEqual({ message: 'Servicio sin configurar' });
+   expect(runtime).toBe('nodejs');
+@@ -181,3 +182,71 @@ test('el adaptador PostgreSQL parametriza escrituras y devuelve el historial en
+     await pool.end();
+   }
+ });
++
++test('P2-10: rechaza el Content-Length excesivo antes de usar el cuerpo', async () => {
++  const solicitud = request('{"question":"Hola"}');
++  solicitud.headers.set('content-length', '16385');
++  const res = await POST(solicitud);
++  expect(res.status).toBe(413);
++  expect(await res.json()).toEqual({ message: 'El cuerpo no puede superar los 16 KiB' });
++  expect(solicitud.bodyUsed).toBe(false);
++});
++
++test('P2-10: corta el stream al exceder el límite aunque la cabecera declare menos', async () => {
++  const { handle, run } = setup();
++  const primera = new TextEncoder().encode(' '.repeat(16385));
++  const ultima = new TextEncoder().encode('{"question":"Hola"}');
++  const cancel = vi.fn();
++  const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
++    if (pull.mock.calls.length === 1) controller.enqueue(primera);
++    else {
++      controller.enqueue(ultima);
++      controller.close();
++    }
++  });
++  const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
++  const solicitud = new Request('http://localhost/api/chat', {
++    method: 'POST', body, headers: { 'content-length': '10' }, ...{ duplex: 'half' },
++  });
++  expect((await handle(solicitud)).status).toBe(413);
++  expect(pull).toHaveBeenCalledTimes(1);
++  expect(cancel).toHaveBeenCalledOnce();
++  expect(body.locked).toBe(false);
++  expect(run).not.toHaveBeenCalled();
++});
++
++test('P2-10: un UUID inválido se rechaza incluso con el servicio sin configurar', async () => {
++  expect((await POST(request('{"question":"Hola","conversationId":"inválido"}'))).status).toBe(400);
++});
++
++test('P2-10: conserva caracteres UTF-8 divididos entre chunks y libera el lector', async () => {
++  const { handle, run } = setup();
++  const bytes = new TextEncoder().encode('{"question":"ñ"}');
++  const corte = bytes.indexOf(195) + 1;
++  const body = new ReadableStream({
++    start(controller) {
++      controller.enqueue(bytes.slice(0, corte));
++      controller.enqueue(bytes.slice(corte));
++      controller.close();
++    },
++  });
++  const solicitud = new Request('http://localhost/api/chat', { method: 'POST', body, ...{ duplex: 'half' } });
++  const res = await handle(solicitud);
++  expect(res.status).toBe(200);
++  expect(body.locked).toBe(false);
++  await res.text();
++  expect(run).toHaveBeenCalledExactlyOnceWith({ question: 'ñ', history: [] }, expect.any(Function));
++});
++
++test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', async () => {
++  const { handle } = setup();
++  await fc.assert(fc.asyncProperty(fc.integer({ min: 8170, max: 8200 }), fc.boolean(), async (longitud, declarar) => {
++    const cuerpo = JSON.stringify({ question: 'Hola', extra: 'ñ'.repeat(longitud) });
++    const bytes = Buffer.byteLength(cuerpo);
++    const solicitud = request(cuerpo);
++    if (declarar) solicitud.headers.set('content-length', String(bytes));
++    const res = await handle(solicitud);
++    expect(res.status).toBe(bytes > 16384 ? 413 : 200);
++    await res.text();
++  }), { examples: [[8177, true], [8177, false], [8178, false]] });
++});
