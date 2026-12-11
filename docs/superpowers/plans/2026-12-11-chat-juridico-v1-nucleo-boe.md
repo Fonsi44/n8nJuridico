@@ -194,7 +194,7 @@ Algoritmo, que no se deduce de la firma:
   - 2 de 4 fallan → `failedRatio = 0.5` > 0.3 → `abstain:true` y `finalText:''`
   - todas sin marcador → `abstain:true`
   - E1 con `refDate` anterior a su vigencia → `no_vigente`
-  - la línea «Según el art. 9 de la LAU, la duración es libre «…por las partes. Si ésta fuera inferior a cinco años…» [E1]» → `ok` (no se parte)   ← Review Focus 7
+  - la línea «Según el art. 9 de la LAU, la duración es libre «…por las partes. Si esta fuera inferior a cinco años…» [E1]» → `ok` (texto vigente del BOE: «esta», sin tilde) (no se parte)   ← Review Focus 7
   - «El plazo mínimo es de diez años [E1]» → `cifra_sin_respaldo`; «…cinco años [E1]» → `ok`
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(core): auditoría frase a frase con abstención`.
