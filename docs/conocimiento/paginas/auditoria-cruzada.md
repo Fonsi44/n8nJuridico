@@ -7,8 +7,13 @@ actualizado: 2026-12-11
 - `node herramientas/codex.mjs auditar` inicializa `docs/encargos/AUDITADO_HASTA` con el commit raíz
   si falta. Si hay pendientes, prepara el siguiente `A<nn>-AUDITORIA` con el rango fijado a hashes,
   pide una auditoría de solo lectura y muestra la orden `lanzar`. Si ya está al día, imprime «nada que auditar».
-- Se auditan los commits desde la marca hasta HEAD. Quedan fuera los marcados con el trailer
-  `Autor-codigo: codex` y los que solo tocan memoria regenerada (no `.projectmem/plan.md`, que edita Claude), entregas o revisiones de Codex,
+- Se auditan los commits desde la marca hasta HEAD. En un commit mixto, añade al bloque final de trailers
+  `Autor-codigo: codex` y `Autor-claude: docs/ci.md, docs/ganchos.md`. Indica rutas exactas del commit,
+  relativas a la raíz, separadas por comas. También puedes repetir `Autor-claude:`; usa un commit separado
+  para rutas que contengan comas. El encargo lista las rutas de Claude que debe auditar. Si alguna
+  ruta declarada está vacía o falta en el commit, se audita el commit completo.
+- Quedan fuera los marcados solo con el trailer de autoría `Autor-codigo: codex` y los que solo tocan
+  memoria regenerada (excepto `.projectmem/plan.md`, que edita Claude), entregas o revisiones de Codex,
   recibos de auditoría o la marca. Los cambios de `ENCARGO.md` de encargos ordinarios se auditan,
   igual que los commits que mezclan rutas excluidas con cambios auditables.
 - El autor corrige y el auditor verifica el arreglo. Registra la confirmación en una línea

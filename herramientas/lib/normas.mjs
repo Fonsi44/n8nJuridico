@@ -121,12 +121,21 @@ function sinRedirecciones(command) {
   return command.replace(redireccion, (_coincidencia, citado) => citado ?? " ");
 }
 
-function argumentosPosicionales(argumentos) {
+const SELECTORES_TEST = new Set(["--test-name-pattern", "--test-skip-pattern", "--testNamePattern", "--grep", "-t", "-g"]);
+
+function argumentosDeClave(argumentos) {
   const posicionales = [];
   for (let i = 0; i < argumentos.length; i++) {
     const argumento = argumentos[i];
     if (argumento === "--") return posicionales.concat(argumentos.slice(i + 1));
     if (/^--?[^-]/.test(argumento)) {
+      const selector = /^([^=]+)(?:=(.*))?$/s.exec(argumento);
+      if (SELECTORES_TEST.has(selector[1])) {
+        posicionales.push(selector[1]);
+        const valor = selector[2] ?? argumentos[++i];
+        if (valor !== undefined) posicionales.push(valor.replace(/^(['"])(.*)\1$/s, "$2"));
+        continue;
+      }
       // Solo consume valores separados de opciones de aridad conocida.
       if (argumento === "--max-count" || (argumento === "-n" && /^\d+$/.test(argumentos[i + 1]))) i++;
       continue;
@@ -142,7 +151,7 @@ export function claveOrden(command = "", error) {
     && /^Exit code 1(?:\s|$)/.test(error ?? "")) return null;
   const [ejecutable, ...argumentos] = ordenes.find(([nombre]) => nombre && nombre !== "cd") ?? [];
   if (!ejecutable) return null;
-  return [path.basename(ejecutable), ...argumentosPosicionales(argumentos)].map((palabra) => {
+  return [path.basename(ejecutable), ...argumentosDeClave(argumentos)].map((palabra) => {
     if (SECRETO.test(palabra)) return "[secreto]";
     return /^[\w./:-]+$/.test(palabra) ? palabra : JSON.stringify(palabra);
   }).join(" ");
@@ -178,21 +187,52 @@ function rutasConRedireccion(tramo) {
   });
 }
 
+function archivosSed(args) {
+  const archivos = [];
+  let tieneGuion = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--") {
+      return archivos.concat(args.slice(i + (tieneGuion ? 1 : 2)));
+    }
+    if (/^(?:-[ef]|--(?:expression|file)(?:=|$))/.test(arg)) {
+      tieneGuion = true;
+      if (["-e", "-f", "--expression", "--file"].includes(arg)) i++;
+    } else if (arg === "-i" && args[i + 1] === "") {
+      i++;
+    } else if (!arg.startsWith("-")) {
+      if (tieneGuion) archivos.push(arg);
+      tieneGuion = true;
+    }
+  }
+  return archivos;
+}
+
 function escribeBash(command, contexto, protegida, emergencia = false) {
   for (const { nombre, args, tramo, cwd } of pasosBash(command, contexto)) {
     const rutas = rutasConRedireccion(tramo);
-    if (nombre === "tee" || (nombre === "sed" && args.some((a) => /^-i|^--in-place/.test(a)))) {
-      rutas.push(...args);
+    if (nombre === "tee" || nombre === "sed") {
+      const [, ...operandos] = argumentosBash(sinRedirecciones(tramo));
+      if (nombre === "tee") rutas.push(...operandos);
+      if (nombre === "sed" && operandos.some((a) => /^(?:-i|--in-place(?:=|$))/.test(a))) {
+        rutas.push(...archivosSed(operandos));
+      }
     }
     if (emergencia && /^(?:mkdir|rmdir|touch|rm|mv|cp|install|ln|chmod|chown|truncate|unlink|rsync|dd)$/.test(nombre)) {
       rutas.push(...args.map((a) => a.replace(/^of=/, "")));
     }
     if (rutas.some((ruta) => ruta !== "" && protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
     if (/^python(?:[23](?:\.\d+)?)?$/.test(nombre)) {
-      const fuente = tramo.includes("<<") ? command : args.join(" ");
-      const muta = /\bopen\s*\([^,\n]+,\s*(?:mode\s*=\s*)?['"](?:[wax]|r[btx]*\+)/.test(fuente)
-        || (emergencia && /\b(?:unlink|rmdir|mkdir|makedirs|rename|replace|write_text|write_bytes|touch|rmtree)\s*\(/.test(fuente));
-      if (muta && [...fuente.matchAll(/['"]([^'"\n]+)['"]/g)].some(([, ruta]) =>
+      const delimitador = /<<-?[ \t]*['"]?(\w+)/.exec(tramo)?.[1];
+      const cuerpo = delimitador && new RegExp(`<<-?[ \\t]*['"]?${delimitador}\\b[^\\n]*\\n([\\s\\S]*?)^[ \\t]*${delimitador}[ \\t]*$`, "m").exec(command)?.[1];
+      const inline = args.indexOf("-c");
+      const fuente = cuerpo ?? (inline === -1 ? "" : args[inline + 1] ?? "");
+      // Solo el argumento de ruta de la llamada cuyo modo permite escribir.
+      const aperturas = /#.*|\bopen\s*\(\s*(?:file\s*=\s*)?(['"])([^'"\n]+)\1\s*,\s*(?:mode\s*=\s*)?(['"])([wax][bt+]*|r(?:[bt]\+|\+[bt]?))\3|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g;
+      if ([...fuente.matchAll(aperturas)].some(([, , ruta]) =>
+        ruta && protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
+      if (emergencia && /\b(?:unlink|rmdir|mkdir|makedirs|rename|replace|write_text|write_bytes|touch|rmtree)\s*\(/.test(fuente)
+        && [...fuente.matchAll(/['"]([^'"\n]+)['"]/g)].some(([, ruta]) =>
         protegida(resolverRuta(cwd, ruta, contexto.home), nombre))) return true;
     }
   }

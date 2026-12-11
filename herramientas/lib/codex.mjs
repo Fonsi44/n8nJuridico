@@ -46,13 +46,15 @@ const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhi
 
 /** Esfuerzo según la línea «Complejidad: baja|media|alta|muy alta» del encargo; null si falta o no vale. */
 export function esfuerzoDe(texto) {
-  const m = /^Complejidad:\s*(muy alta|baja|media|alta)\b/m.exec(texto);
+  const declaraciones = texto.match(/^Complejidad:[^\r\n]*/gm) ?? [];
+  if (declaraciones.length !== 1) return null;
+  const m = /^Complejidad:[ \t]*(muy alta|baja|media|alta)(?:[ \t]+(?:\([^\r\n]+\)|—[ \t]+\S.*))?[ \t]*$/.exec(declaraciones[0]);
   return m ? ESFUERZOS[m[1]] : null;
 }
 
 export function comprobarEncargo(texto) {
   const problemas = [];
-  if (!esfuerzoDe(texto)) problemas.push("falta «Complejidad: baja|media|alta|muy alta» (fija el esfuerzo, D24)");
+  if (!esfuerzoDe(texto)) problemas.push("se exige una única línea «Complejidad: baja|media|alta|muy alta» (D24)");
   for (const s of SECCIONES_OBLIGATORIAS) {
     if (!new RegExp(`^${s}\\s*$`, "m").test(texto)) problemas.push(`falta la sección «${s}»`);
   }

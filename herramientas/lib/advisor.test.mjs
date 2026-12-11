@@ -382,3 +382,18 @@ test("tres fallos del mismo script con argumentos distintos no bloquean", (t) =>
   assert.match(s.gancho("herramienta", bash("pwd"))?.permissionDecisionReason ?? "",
     /D32: tercer fallo de node uno\.mjs/);
 });
+
+test("A02 P2-4: la lectura de DECISIONES y la escritura a un temporal se permiten juntas", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  for (const command of [
+    "tee tmp_codex/export.txt < docs/DECISIONES.md",
+    "sed -i '' -f docs/DECISIONES.md tmp_codex/export.txt",
+    "python3 -c \"open('docs/DECISIONES.md').read(); open('tmp_codex/export.txt', 'w')\"",
+    "python3 - <<'PY'\nwith open('docs/DECISIONES.md', 'r') as origen:\n    open('tmp_codex/export.txt', mode='w').write(origen.read())\nPY",
+  ]) {
+    assert.equal(s.gancho("bash", bash(command)), undefined, command);
+  }
+  assert.equal(s.gancho("bash", bash("python3 -c \"open('docs/DECISIONES.md', mode='r+')\""))?.permissionDecision, "deny");
+  assert.equal(s.gancho("bash", bash("sed -i '' -f tmp_codex/script.sed docs/DECISIONES.md"))?.permissionDecision, "deny");
+});

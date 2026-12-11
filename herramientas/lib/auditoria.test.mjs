@@ -59,3 +59,15 @@ test("un verificado afirmativo no acredita pendientes omitidos de la lista", () 
   assert.throws(() => auditoria.exigirVerificacion(head, [intermedio, head],
     [{ encargo, revision }], () => [intermedio, head]), /recibo.*verificado/);
 });
+
+test("A02 P2-3: un commit mixto conserva las rutas de Claude para la auditoría", () => {
+  const archivos = ["src/uno", "docs/uno.md", "docs/dos palabras.md", "docs/tres.md"];
+  const mixto = commit(intermedio, archivos,
+    "Detalle\n\nAutor-codigo: codex\nAutor-claude: docs/uno.md, docs/dos palabras.md\nAutor-claude: docs/tres.md");
+  const { pendientes, excluidos } = auditoria.pendientesDeAuditar([mixto]);
+  assert.deepEqual(excluidos, []);
+  assert.deepEqual(pendientes, [{ ...mixto, archivos: archivos.slice(1), autorMixto: true }]);
+  assert.match(auditoria.encargoAuditoria("A02-AUDITORIA", marca, head, pendientes), /docs\/dos palabras\.md/);
+  const rutaErronea = { ...mixto, cuerpo: mixto.cuerpo.replace("docs/tres.md", "docs/ausente.md") };
+  assert.deepEqual(auditoria.pendientesDeAuditar([rutaErronea]).pendientes[0].archivos, archivos);
+});

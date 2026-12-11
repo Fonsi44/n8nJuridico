@@ -195,14 +195,15 @@ async function lanzar(tarjeta, args) {
   const bloqueo = path.join(temporal, ".lanzar.lock");
   fs.mkdirSync(bloqueo);
   try {
+    const base = git(inicio.worktree, "merge-base", "HEAD", "refs/heads/main");
     fs.writeFileSync(promptRuta, componerPrompt(encargo));
-    await ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
+    await ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
   } finally {
     fs.rmdirSync(bloqueo);
   }
 }
 
-async function ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
+async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
   const resultado = path.join(temporal, "RESULTADO.md");
   const entrega = path.join(dir, "RESULTADO.md");
   fs.rmSync(resultado, { force: true });
@@ -218,11 +219,11 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, encargo, orden, modelo, e
   const resultadoActual = Boolean(estado?.isFile() && estado.mtimeMs > t0);
   if (resultadoActual) fs.copyFileSync(resultado, entrega);
   git(inicio.worktree, "add", "-A"); // tmp_codex/ ya está en .gitignore
-  const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", inicio.base_oid],
+  const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", base],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   fs.writeFileSync(path.join(dir, "codex.diff"), diff);
   const meta = {
-    tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: inicio.base_oid,
+    tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: base,
     modelo, esfuerzo,
     exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), lineas_diff: lineasDiff(diff),
     resultado_md: resultadoActual, broker_cerrado: brokerCerrado,

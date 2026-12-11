@@ -98,3 +98,12 @@ test("una asignación de entorno delante no salta las normas (issue 0003)", () =
   assert.match(evaluarBash({ command: "DEBUG=1 git log" })?.motivo ?? "", /context-mode/);
   assert.equal(evaluarBash({ command: "DATABASE_URL=postgres://x pnpm verificar > v.txt 2>&1" }), null);
 });
+
+test("A02 P3-6: el contador distingue patrones de test en opciones largas, cortas y negativas", () => {
+  const clave = (selector) => claveOrden(`node --test ${selector} pruebas.mjs > salida.txt`);
+  assert.equal(new Set(["fixture-a", "fixture-b", "fixture-c"]
+    .map((patron) => clave(`--test-name-pattern=${patron}`))).size, 3);
+  assert.equal(clave('--test-name-pattern="con espacios"'), clave('--test-name-pattern "con espacios"'));
+  assert.notEqual(clave("-t fixture-a"), clave("--test-name-pattern fixture-a"));
+  assert.notEqual(clave("--test-skip-pattern fixture-a"), clave("--test-name-pattern fixture-a"));
+});

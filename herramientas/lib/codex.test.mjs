@@ -89,3 +89,10 @@ test("D23: las reglas mandan usar las skills aplicables y anotarlas en RESULTADO
   assert.match(REGLAS, /skills aplicables/);
   assert.match(REGLAS, /## Skills usadas/);
 });
+
+test("A02 P3-7: comprobar rechaza niveles compuestos y declaraciones duplicadas", () => {
+  for (const valor of ["alta-media", "media superior", "alta, baja", "baja\nComplejidad: muy alta", "\nmedia"]) {
+    const encargo = encargoBueno.replace("Complejidad: media", `Complejidad: ${valor}`);
+    assert.ok(comprobarEncargo(encargo).some((p) => /Complejidad/.test(p)), valor);
+  }
+});

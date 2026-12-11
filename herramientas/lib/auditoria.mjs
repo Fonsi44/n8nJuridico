@@ -8,11 +8,10 @@ export const RECIBO_AUDITORIA = /^\d{8}_(A(\d{2,})-AUDITORIA)$/;
 const RECIBO = /^docs\/encargos\/RECIBOS\/([^/]+)\/(.+)$/;
 const HASH = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
 
-function llevaTrailerCodex(cuerpo) {
+function trailersFinales(cuerpo) {
   const bloque = cuerpo.trim().split(/\r?\n[ \t]*\r?\n/).at(-1);
   const trailers = bloque.split(/\r?\n(?![ \t])/);
-  return trailers.every((linea) => /^[\w-]+[ \t]*:/.test(linea)) &&
-    trailers.some((linea) => /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/i.test(linea));
+  return trailers.every((linea) => /^[\w-]+[ \t]*:/.test(linea)) ? trailers : [];
 }
 
 function motivoRuta(ruta) {
@@ -30,8 +29,19 @@ export function pendientesDeAuditar(commits) {
   const excluidos = [];
   for (const commit of commits) {
     const motivos = commit.archivos.map(motivoRuta);
-    if (llevaTrailerCodex(commit.cuerpo)) {
-      excluidos.push({ ...commit, motivo: "trailer Autor-codigo: codex" });
+    const trailers = trailersFinales(commit.cuerpo);
+    if (trailers.some((linea) => /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/i.test(linea))) {
+      const declaradas = trailers.flatMap((linea) => {
+        const valor = /^Autor-claude[ \t]*:([\s\S]*)$/i.exec(linea)?.[1];
+        return valor === undefined ? [] : valor.split(",").map((ruta) => ruta.trim());
+      });
+      if (!declaradas.length) {
+        excluidos.push({ ...commit, motivo: "trailer Autor-codigo: codex" });
+      } else {
+        const validas = declaradas.every((ruta) => commit.archivos.includes(ruta));
+        const archivos = validas ? commit.archivos.filter((ruta) => declaradas.includes(ruta)) : commit.archivos;
+        pendientes.push({ ...commit, archivos, autorMixto: true });
+      }
     } else if (motivos.length && motivos.every(Boolean)) {
       excluidos.push({ ...commit, motivo: [...new Set(motivos)].join(", ") });
     } else {
@@ -42,7 +52,10 @@ export function pendientesDeAuditar(commits) {
 }
 
 export function encargoAuditoria(tarjeta, marca, head, pendientes) {
-  const lista = pendientes.map(({ hash, asunto }) => `- \`${hash}\` ${asunto.replaceAll("<<", "«")}`);
+  const lista = pendientes.map(({ hash, asunto, archivos, autorMixto }) => {
+    const rutas = autorMixto ? `\n  Rutas para auditar: ${JSON.stringify(archivos).replaceAll("<<", "«")}` : "";
+    return `- \`${hash}\` ${asunto.replaceAll("<<", "«")}${rutas}`;
+  });
   return `# ${tarjeta} · Auditoría cruzada de las decisiones y cambios de Claude (D33)
 
 Complejidad: alta (auditoría independiente del alcance indicado)
@@ -61,6 +74,7 @@ ${lista.join("\n")}
 
 Auditoría de solo lectura. ¿Se sostienen las decisiones de Claude con el código, la
 configuración y la evidencia disponible? Examina el diff y la motivación de cada commit pendiente.
+Si el commit indica rutas para auditar, ciñe la revisión a esas rutas.
 Contrasta las afirmaciones con pruebas reproducibles. Para cada hallazgo P1/P2/P3,
 indica archivo y línea, el fallo o riesgo concreto, su orden de prueba y la salida observada.
 Identifica como sospecha cualquier hallazgo sin prueba. El autor corrige y el auditor verifica el arreglo.

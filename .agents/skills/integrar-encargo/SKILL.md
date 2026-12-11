@@ -21,6 +21,7 @@ y superpowers:verification-before-completion.
 6. Si es SÍ:
    - commit en la rama con el asunto `<TARJETA>: …` (por qué, qué y cómo se probó) y, al final, el trailer
      `Autor-codigo: codex`: así la auditoría cruzada (D33) no vuelve a auditar lo que ya revisó Claude;
+     si el commit lleva también cambios del coordinador, añade `Autor-claude: <rutas>` para que sí se auditen;
    - `git -C <worktree> rebase main` y otra vez `pnpm verificar`;
    - `git merge --ff-only codex/<slug>`;
    - si cambió el lockfile, `pnpm install --frozen-lockfile` en main;
