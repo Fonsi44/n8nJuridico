@@ -16,7 +16,10 @@ function versionEnFecha(versions: BlockVersion[], refDate: IsoDate): BlockVersio
 
 function esPosterior(a: BlockVersion, b: BlockVersion): boolean {
   if (a.fechaVigencia !== b.fechaVigencia) return a.fechaVigencia > b.fechaVigencia;
-  return a.fechaPublicacion > b.fechaPublicacion;
+  if (a.fechaPublicacion !== b.fechaPublicacion) return a.fechaPublicacion > b.fechaPublicacion;
+  // Empate exacto de fechas: un criterio fijo para que el orden de las versiones no cambie el resultado (fast-check, H02).
+  if (a.idNorma !== b.idNorma) return a.idNorma > b.idNorma;
+  return a.text > b.text;
 }
 
 export function resolveVigencia(norma: NormaMeta, block: Block, refDate: IsoDate): Vigencia {

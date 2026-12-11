@@ -188,3 +188,20 @@ test('el marcador solo cuenta al final: contenido después de «(Derogado)» no 
   expect(resolveVigencia(lau, { ...bloque, versions: [version] }, parseIsoDate('2024-03-01'))).toEqual({ kind: 'vigente', version });
 });
 
+
+// Empate exacto de fechas (H02, fast-check): el resultado no depende del orden de las versiones.
+test('a igual vigencia y publicación, gana la norma modificadora de id mayor, en cualquier orden', () => {
+  const a = crearVersion('BOE-A-2026-20266', '2026-10-01', 'Artículo 9. Redacción A.', '2026-09-30');
+  const b = crearVersion('BOE-A-2026-20823', '2026-10-01', 'Artículo 9. Redacción B.', '2026-09-30');
+  for (const versions of [[a, b], [b, a]]) {
+    expect(resolveVigencia(lau, { ...bloque, versions }, parseIsoDate('2026-12-11'))).toEqual({ kind: 'vigente', version: b });
+  }
+});
+
+test('con la misma norma y las mismas fechas, decide el texto, en cualquier orden', () => {
+  const a = crearVersion(lau.id, '2026-10-01', 'Artículo 9. Redacción A.');
+  const b = crearVersion(lau.id, '2026-10-01', 'Artículo 9. Redacción B.');
+  for (const versions of [[a, b], [b, a]]) {
+    expect(resolveVigencia(lau, { ...bloque, versions }, parseIsoDate('2026-12-11'))).toEqual({ kind: 'vigente', version: b });
+  }
+});

@@ -1,8 +1,15 @@
 // NUEVO-PORQUE: centraliza la normalización de texto y números de artículo para cotejar citas.
+/** Quita etiquetas hasta que no quede ninguna: «<<>>» deja «< >», que vuelve a ser etiqueta (fast-check, H02). */
+function sinEtiquetas(s: string): string {
+  for (let actual = s; ; ) {
+    const siguiente = actual.replace(/<[^<>]*>/gu, ' ');
+    if (siguiente === actual) return actual;
+    actual = siguiente;
+  }
+}
+
 export function normalizeText(s: string): string {
-  return s
-    .normalize('NFC')
-    .replace(/<[^<>]*>/gu, ' ')
+  return sinEtiquetas(s.normalize('NFC'))
     .replace(/[«»“”„"]/gu, '"')
     .replace(/[‘’']/gu, "'")
     .replace(/[–—‐‑]/gu, '-')
