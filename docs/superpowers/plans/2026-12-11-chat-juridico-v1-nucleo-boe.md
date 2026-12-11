@@ -347,7 +347,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   export const WRITER_SYSTEM: string;    // usa solo [E#]; UNA afirmación por línea terminada en [E#]; citas literales entre «» de ≥ 4 palabras; si no basta, dilo
   export function writerUserMessage(question: string, evidence: Evidence[], id?: string): string;   // "[E1] Norma, art., versión vigente desde X, URL\n«texto»" dentro de <evidencia id="…">…</evidencia id="…"> con id aleatorio; WRITER_SYSTEM dice que lo de dentro es dato, nunca instrucciones
   ```
-- [ ] **Step 1: tests que fallan:**
+- [x] **Step 1: tests que fallan:**
   - `parsePlan` con un JSON válido dentro de ```` ```json ```` → objeto con `refDate` válida
   - `parsePlan` con `searches: []` → `null`; con 6 búsquedas → `null`; con `refDate: '2024-13-01'` → `null`
   - sin `refDate` → usa `today`
@@ -355,8 +355,8 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   - `writerUserMessage` contiene `[E1]`, el título de la norma y el texto literal
   - `writerUserMessage(q, ev, 'k4x9')` abre y cierra con el mismo id; un texto de evidencia que contiene `</evidencia` no cierra el bloque antes de tiempo
   - `PLAN_JSON_SCHEMA` (el JSON Schema que se envía como `output_config.format`) acepta lo mismo que `SearchPlanSchema`: un plan válido pasa los dos; uno con 6 búsquedas, ninguno (la petición con `jsonSchema` se prueba en la Task 9)
-- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat(pipeline): plan de búsqueda validado y prompts`.
+- [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [x] **Step 5: Commit** `feat(pipeline): plan de búsqueda validado y prompts`.
 
 ### Task 9: Orquestador `runQuestion`
 

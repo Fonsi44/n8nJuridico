@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T08-PLAN",
+  "rama": "codex/plan",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-plan",
+  "base_oid": "055ec90968eb52ddcdfff41c939992662f3db077",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 371,
+  "lineas_diff": 318,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "669bb69ee95308883cba03a6ad7b1c3dda77b15284dbe5f4643b4e7ec3c524ef",
+  "fin_utc": "2026-12-11T10:37:12.746Z"
+}
