@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`
 
-**Alcance:** este es el Plan 1 de 2. Fuera de este plan: EUR-Lex (SOAP + CELLAR), el TC vía BOE y la DGT. Van en el **Plan 2 (fuentes)**, que se escribe cuando este esté terminado y cuando la EU haya aprobado el alta SOAP. El Plan 1 deja la interfaz `SourceConnector` preparada para esas fuentes.
+**Alcance:** este es el Plan 1 de 2. Fuera de este plan: EUR-Lex (SOAP + CELLAR), el TC vía BOE y la DGT. Van en el **Plan 2 (fuentes)**, que se escribe cuando este esté terminado y cuando la UE haya aprobado el alta SOAP. **Sin verificar:** que las sentencias del TC se puedan obtener por la API del BOE. Se comprueba al empezar el Plan 2. El Plan 1 deja la interfaz `SourceConnector` preparada para esas fuentes.
 
 ## Global Constraints
 
@@ -25,6 +25,10 @@
 - Una cita literal necesita **≥ 25 caracteres y ≥ 4 palabras** por fragmento.
 - Umbral de abstención configurable: `ABSTENTION_FAILED_RATIO=0.3`.
 - Pruebas contra las APIs reales: en `tests/live/`, fuera de `pnpm test`, con `pnpm test:live`.
+- Antes de escribir código contra una librería (Next.js, zod, openai, @anthropic-ai/sdk, pg, fast-xml-parser, Vitest), consultar su documentación actual con Context7 para la versión instalada.
+- Toda salida de un LLM pasa por `stripThinking()`, que quita `<think>…</think>`, antes de parsearla o auditarla. Modelo local por defecto: `qwen3.5-9b-nothink` (comprobado con `lms ls` el 2026-12-11).
+- Comportamiento verificado de la búsqueda del BOE (2026-12-11): un valor de varias palabras sin comillas devuelve **0 resultados**; hay que usar `campo:palabra and campo:palabra` o `campo:"frase exacta"`. Los signos `¿?` en el valor devuelven 0. **No hay orden por relevancia**: por defecto se ordena por fecha de actualización. `texto:a and texto:b` sobre toda la norma da mucho ruido; la combinación que funciona es `titulo:<palabra> and texto:"<frase>"`. Probado: `texto:"plazo mínimo" and titulo:arrendamientos` devuelve la LAU.
+- Derogación verificada: `/id/{id}/metadatos` trae `fecha_derogacion` (AAAAMMDD), `estatus_derogacion` y `estatus_anulacion` (la búsqueda no los trae). Un artículo derogado dentro de una norma vigente aparece como una **versión nueva** cuyo texto es «Artículo 38. Competencia. (Derogado)».
 - Secretos solo en `.env.local` (está en `.gitignore`). En el repositorio, únicamente `.env.example`.
 
 ## Review Focus
@@ -34,6 +38,8 @@
 3. **El LLM #1 devuelve JSON inválido dos veces seguidas.** Lo esperado: se usa el plan por defecto con la pregunta literal y el pipeline continúa. Se prueba en la Task 9.
 4. **Una cita mezcla comillas «», "" y “” o lleva saltos de línea.** Lo esperado: se normalizan y se verifican igual. Se prueba en la Task 3.
 5. **LM Studio está apagado, o se ha agotado el presupuesto de Anthropic.** Lo esperado: un mensaje claro en la UI («El modelo local no responde» / «Presupuesto de evaluación agotado») sin consumir nada más. Se prueba en las Tasks 7 y 9.
+6. **Una pregunta sin número de artículo** («¿Cuál es el plazo mínimo de un alquiler de vivienda?»). Lo esperado: encuentra el art. 9 LAU por su **texto**, no por el título del bloque (que solo dice «Artículo 9»). Se prueba en la Task 9.
+7. **Una frase con «art. 9» o una cita que contiene un punto interno.** Lo esperado: no se parte en dos ni provoca una abstención falsa. Se prueba en la Task 4.
 
 ---
 
@@ -86,14 +92,16 @@ tests/fixtures/boe/*              respuestas reales guardadas
   export function boeDateToIso(yyyymmdd: string): IsoDate;             // '19950101' -> '1995-01-01'
   export type SourceId = 'boe';                                        // el Plan 2 amplía
   export interface BlockVersion { idNorma: string; fechaPublicacion: IsoDate; fechaVigencia: IsoDate; text: string; }
-  export interface NormaMeta { source: SourceId; id: string; titulo: string; rango: string; fechaVigencia: IsoDate | null;
-                               vigenciaAgotada: boolean; fechaActualizacion: string; url: string; urlEli: string | null; }
+  export interface NormaMeta { source: SourceId; id: string; titulo: string; rango: string; ambito: string; fechaVigencia: IsoDate | null;
+                               vigenciaAgotada: boolean; fechaDerogacion: IsoDate | null; anulada: boolean;   // estos dos, de /metadatos
+                               fechaActualizacion: string; url: string; urlEli: string | null; }
   export interface Block { source: SourceId; normaId: string; blockId: string; titulo: string; versions: BlockVersion[]; }
-  export type Vigencia = { kind: 'vigente'; version: BlockVersion } | { kind: 'no_vigente_en_fecha' } | { kind: 'norma_agotada' };
+  export type Vigencia = { kind: 'vigente'; version: BlockVersion } | { kind: 'no_vigente_en_fecha' }
+                     | { kind: 'norma_derogada'; desde: IsoDate } | { kind: 'norma_anulada' } | { kind: 'articulo_derogado'; desde: IsoDate };
   export interface Evidence { ref: `E${number}`; norma: NormaMeta; block: Block; version: BlockVersion; refDate: IsoDate; }
   ```
 
-- [ ] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `eval` (`tsx eval/run.ts`). En `.gitignore`: `.env.local`, `node_modules`, `.next`, `.projectmem/` (si pjm no lo indica de otro modo). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
+- [ ] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `eval` (`tsx eval/run.ts`). En `.gitignore`: `.env.local`, `node_modules`, `.next`, `.projectmem/` (si pjm no lo indica de otro modo). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b-nothink`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
 - [ ] **Step 2: test que falla**
   ```ts
   test('boeDateToIso convierte AAAAMMDD', () => expect(boeDateToIso('19950101')).toBe('1995-01-01'));
@@ -113,14 +121,16 @@ tests/fixtures/boe/*              respuestas reales guardadas
 - Consumes: `Block`, `NormaMeta`, `IsoDate`, `Vigencia` (Task 1).
 - Produces: `export function resolveVigencia(norma: NormaMeta, block: Block, refDate: IsoDate): Vigencia;`
 
-Regla: si `norma.vigenciaAgotada` es verdadero → `norma_agotada`. Si no, se elige, entre las versiones con `fechaVigencia <= refDate`, la de `fechaVigencia` mayor; si hay empate, la de `fechaPublicacion` mayor. Si no hay ninguna → `no_vigente_en_fecha`.
+Regla, en este orden: (1) `norma.anulada` → `norma_anulada`. (2) `fechaDerogacion` y `refDate >= fechaDerogacion` → `norma_derogada`. (3) Entre las versiones con `fechaVigencia <= refDate`, la de `fechaVigencia` mayor; si hay empate, la de `fechaPublicacion` mayor. Si no hay ninguna → `no_vigente_en_fecha`. (4) Si el texto de esa versión, normalizado, cumple `/^(Artículo|Disposición)[^()]{0,200}\((Derogad[oa]|Sin contenido)\)\s*$/` → `articulo_derogado` desde su `fechaVigencia`. `vigenciaAgotada` **no** decide nada por sí sola, porque no lleva fecha.
 
 - [ ] **Step 1: tests que fallan.** Bloque con tres versiones de vigencia `1995-01-01`, `2013-06-06` y `2019-03-06`:
   - `refDate 2024-03-01` → la versión de `2019-03-06`
   - `refDate 2015-01-01` → la de `2013-06-06`
   - `refDate 2019-03-06` (el mismo día) → la de `2019-03-06`
   - `refDate 1994-12-31` → `{kind:'no_vigente_en_fecha'}`   ← Review Focus 2
-  - `vigenciaAgotada:true` → `{kind:'norma_agotada'}`
+  - `fechaDerogacion:'2021-04-02'`: con `refDate 2021-04-02` → `norma_derogada`; con `refDate 2015-01-01` → la versión vigente (fixture Ley 30/1992)
+  - última versión con el texto «Artículo 38. Competencia. (Derogado)» (fixture LAU a38) con `refDate` posterior → `articulo_derogado`; con `refDate` anterior → la versión con contenido
+  - `anulada:true` → `norma_anulada`
   - dos versiones con la misma `fechaVigencia` → gana la de `fechaPublicacion` mayor
 - [ ] **Step 2:** Ejecutar → FAIL. **Step 3:** Implementar. **Step 4:** Ejecutar → PASS.
 - [ ] **Step 5: Commit** `feat(core): resolver versión vigente en fecha`.
@@ -163,17 +173,18 @@ Regla: si `norma.vigenciaAgotada` es verdadero → `norma_agotada`. Si no, se el
   ```ts
   export type SentenceVerdict =
     | { kind: 'ok'; text: string; refs: string[] }
-    | { kind: 'removed'; text: string; reason: 'sin_marcador' | 'ref_inexistente' | 'cita_no_literal' | 'cita_corta' | 'no_vigente' };
+    | { kind: 'removed'; text: string; reason: 'sin_marcador' | 'ref_inexistente' | 'cita_no_literal' | 'cita_corta' | 'no_vigente' | 'cifra_sin_respaldo' };
   export interface AuditResult { sentences: SentenceVerdict[]; failedRatio: number; abstain: boolean; finalText: string; }
   export function auditDraft(draft: string, evidence: Evidence[], opts: { failedRatioThreshold: number }): AuditResult;
   ```
 
 Algoritmo, que no se deduce de la firma:
-1. Dividir en frases por `(?<=[.!?…])\s+` o por salto de línea doble. Se descartan las frases vacías.
+1. Unidad = **una línea**. `WRITER_SYSTEM` (Task 8) exige una afirmación por línea, terminada en uno o más `[E#]`. Se divide por `\n`, se descartan las líneas vacías y **no** se divide por puntos, así que «art. 9» y las citas con puntos internos no rompen nada.
 2. Marcadores: `/\[E(\d+)\]/g`. Citas: el texto entre `«…»` o `"…"` (antes se normalizan las comillas).
 3. Una frase sin marcador → `sin_marcador`. Un marcador que no está en `evidence` → `ref_inexistente`. Cualquier marcador cuya evidencia no esté `vigente` en la fecha → `no_vigente`. Una cita de la frase que no supera `verifyQuote` contra **alguno** de los textos de las evidencias que la frase cita → su `reason`.
+3 bis. **Cifras con unidad** (idea de corpushonduras, `analisis_validacion.py`): toda expresión `(\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|quince|veinte|treinta)\s+(días|meses|años|euros|por ciento|%)` de la línea debe aparecer (sin distinguir mayúsculas, solo en esta comprobación) en el texto de alguna evidencia citada; si no → `cifra_sin_respaldo`.
 4. `failedRatio = removed / total`. `abstain = (ok === 0) || failedRatio > threshold`.
-5. `finalText` = las frases `ok` unidas con un espacio; si `abstain`, cadena vacía.
+5. `finalText` = las líneas `ok` unidas con `\n`; si `abstain`, cadena vacía.
 
 - [ ] **Step 1: tests que fallan**, con una evidencia `E1` (art. 9 LAU, vigente):
   - borrador con 2 frases, ambas con `[E1]` y cita literal → `abstain:false` y 2 frases ok
@@ -182,6 +193,8 @@ Algoritmo, que no se deduce de la firma:
   - 2 de 4 fallan → `failedRatio = 0.5` > 0.3 → `abstain:true` y `finalText:''`
   - todas sin marcador → `abstain:true`
   - E1 con `refDate` anterior a su vigencia → `no_vigente`
+  - la línea «Según el art. 9 de la LAU, la duración es libre «…por las partes. Si ésta fuera inferior a cinco años…» [E1]» → `ok` (no se parte)   ← Review Focus 7
+  - «El plazo mínimo es de diez años [E1]» → `cifra_sin_respaldo`; «…cinco años [E1]» → `ok`
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(core): auditoría frase a frase con abstención`.
 
@@ -193,35 +206,46 @@ Algoritmo, que no se deduce de la firma:
 - Produces:
   ```ts
   // src/sources/types.ts
-  export interface SearchQuery { terms: string; field: 'titulo' | 'texto'; }
+  export interface SearchQuery { tituloWords: string[]; textoPhrases: string[]; }   // al menos uno no vacío
   export interface SourceConnector {
     source: SourceId;
     search(q: SearchQuery, limit: number): Promise<NormaMeta[]>;
     getIndex(normaId: string): Promise<{ blockId: string; titulo: string }[]>;
     getBlock(normaId: string, blockId: string): Promise<Block>;
+    getMetadata(normaId: string): Promise<NormaMeta>;                // incluye fechaDerogacion / anulada
+    getFullText(normaId: string): Promise<Block[]>;                  // todas las versiones de todos los bloques
   }
   export class SourceUnavailableError extends Error { constructor(public source: SourceId, public status: number | 'timeout') }
   // src/sources/boe/parse.ts
   export function parseSearch(json: unknown): NormaMeta[];
   export function parseIndex(xml: string): { blockId: string; titulo: string }[];
   export function parseBlock(normaId: string, xml: string): Block;
+  export function parseFullText(normaId: string, xml: string): Block[];
+  export function parseMetadata(json: unknown): NormaMeta;
+  export function buildQueryString(q: SearchQuery): string;          // 'titulo:a and titulo:b and texto:"frase"'
+  export function rankNormas(ns: NormaMeta[]): NormaMeta[];          // Estatal primero; vigenciaAgotada N primero; rango Ley/RDLeg/RDL > RD > Orden > resto
   // src/sources/boe/client.ts
   export function createBoeConnector(deps: { fetch: typeof fetch; minIntervalMs?: number; timeoutMs?: number }): SourceConnector;
   ```
 
 Detalles fijados por la spec y la verificación del 2026-12-11:
-- Búsqueda: `GET https://www.boe.es/datosabiertos/api/legislacion-consolidada?query=<json>&limit=<n>`, con `query = {"query":{"query_string":{"query":"<field>:<terms>"}}}`. Una comilla doble dentro de `terms` se elimina.
+- Búsqueda: `GET https://www.boe.es/datosabiertos/api/legislacion-consolidada?query=<json>&limit=20`, con `query = {"query":{"query_string":{"query":buildQueryString(q)}}}`. `buildQueryString` quita `¿?¡!"` de cada palabra o frase, une las palabras de título con `and` (`titulo:w`) y las frases con `texto:"…"`. Después se aplica `rankNormas` en local, porque el BOE no ordena por relevancia.
+- Metadatos: `GET …/id/{id}/metadatos` (JSON). Texto completo: `GET …/id/{id}/texto` (XML; LAU ≈ 670 KB y 90 bloques). Se guarda en caché y se usa para elegir artículos por contenido.
 - Índice: `GET …/id/{id}/texto/indice`. Bloque: `GET …/id/{id}/texto/bloque/{blockId}`. Ambos con `Accept: application/xml`.
 - `NormaMeta.url = https://www.boe.es/buscar/act.php?id={id}`, y `urlEli` sale de `url_eli`.
 - El texto de una versión es el contenido de sus `<p>` unidos con `\n` y sin etiquetas.
 - El cliente espera `minIntervalMs` (por defecto 1000) entre peticiones y aplica `timeoutMs` (por defecto 10000). Un 4xx o 5xx, o un timeout, lanza `SourceUnavailableError`. Un 403 no se reintenta nunca; un 5xx se reintenta una sola vez.
 
-- [ ] **Step 1:** Descargar los fixtures reales con `curl` (búsqueda `titulo:arrendamientos` con `limit=2`, índice y bloque `a9` de `BOE-A-1994-26003`), con 1 s entre peticiones.
+- [ ] **Step 1:** Descargar los fixtures reales con `curl`, con 1 s entre peticiones: la búsqueda `texto:"plazo mínimo" and titulo:arrendamientos`, `/texto` completo y `/metadatos` de `BOE-A-1994-26003` (LAU), y `/metadatos` y bloque `a1` de `BOE-A-1992-26318` (Ley 30/1992, derogada el 2021-04-02).
 - [ ] **Step 2: tests que fallan** (`parse.test.ts`):
   - `parseSearch` devuelve `id='BOE-A-1994-26003'`, `titulo` que empieza por `'Ley 29/1994'`, `vigenciaAgotada=false` y `fechaVigencia='1995-01-01'`
   - `parseBlock` devuelve `blockId='a9'`, ≥ 1 versión, y el texto de la primera contiene `'Plazo mínimo'`
   - `parseIndex` contiene `{blockId:'a9', titulo:'Artículo 9'}`
   - `parseSearch({status:{code:'400'}})` lanza un error
+  - `parseMetadata(ley30)` → `fechaDerogacion:'2021-04-02'` y `anulada:false`
+  - `parseFullText(lau)` → 90 bloques; el bloque `a38` tiene una última versión cuyo texto contiene `(Derogado)`
+  - `buildQueryString({tituloWords:['arrendamientos'], textoPhrases:['plazo mínimo']})` → `'titulo:arrendamientos and texto:"plazo mínimo"'`; con `'¿plazo?'` se quitan los signos
+  - `rankNormas` pone una Ley estatal no agotada por delante de una Orden y de una ley autonómica
 - [ ] **Step 3: tests que fallan** (`client.test.ts`, con un `fetch` falso):
   - dos llamadas seguidas → la segunda empieza ≥ 1000 ms después (con temporizadores falsos de Vitest)
   - una respuesta 403 → `SourceUnavailableError(status 403)` y **una sola** llamada a fetch
@@ -282,6 +306,8 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   export interface SpendStore { totalEur(): Promise<number>; add(e: { provider: string; model: string; inTok: number; outTok: number; eur: number }): Promise<void>; }
   export function eurCost(inTok: number, outTok: number, priceInPerMTok: number, priceOutPerMTok: number): number;
   export function createFakeProvider(script: (args: { system: string; messages: ChatMsg[] }) => string): LlmProvider;
+  export function createPgSpendStore(pool: import('pg').Pool): SpendStore;   // tabla llm_spend (Task 6)
+  export function stripThinking(raw: string): string;
   ```
 - No hace falta streaming del LLM: la respuesta no se enseña hasta que pasa la auditoría (spec §5.1.6). Solo se transmite el progreso.
 - LM Studio: el cliente `openai` con `baseURL = LMSTUDIO_BASE_URL` y `apiKey: 'lm-studio'`. Un error de conexión se convierte en `LlmUnavailableError('El modelo local no responde')`.
@@ -293,6 +319,8 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   - un proveedor Anthropic tras una llamada con `usage {input_tokens:1000, output_tokens:500}` → `spend.add` recibe esos tokens
   - `createProvider({LLM_PROVIDER:'anthropic'}, …)` sin precios → lanza un error de configuración
   - LM Studio con un fetch que da `ECONNREFUSED` → `LlmUnavailableError`
+  - `stripThinking('<think>x</think>\n{"a":1}')` → `'{"a":1}'`
+  - `createPgSpendStore`: `add` dos veces y `totalEur` suma (test de integración, se salta si no existe `DATABASE_URL`)
 - [ ] **Step 2:** FAIL → **Step 3:** implementar (los clientes reales entran por inyección, para que los tests los sustituyan) → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(llm): proveedores LM Studio/Anthropic con tope de gasto`.
 
@@ -305,18 +333,20 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   ```ts
   export const SearchPlanSchema: z.ZodType<SearchPlan>;
   export interface SearchPlan { standaloneQuestion: string; ambito: string; refDate: IsoDate;
-                                normasCandidatas: string[]; searches: { source: SourceId; field: 'titulo' | 'texto'; terms: string }[]; }  // searches: 1..5
+                                normasCandidatas: string[]; searches: { source: SourceId; tituloWords: string[]; textoPhrases: string[] }[];   // 1..5
+                                keyTerms: string[]; }   // términos para elegir artículos por contenido
   export function parsePlan(raw: string, today: IsoDate): SearchPlan | null;   // tolera ```json …```; null si no es válido
-  export function defaultPlan(question: string, today: IsoDate): SearchPlan;   // una búsqueda en 'texto' con la pregunta literal
+  export function defaultPlan(question: string, today: IsoDate): SearchPlan;   // palabras de ≥5 letras sin stopwords: las 2 más largas como textoPhrases sueltas y todas en keyTerms
   export const PLANNER_SYSTEM: string;   // pide SOLO JSON con ese esquema; fecha de hoy y reglas de repregunta (spec §5.1.1)
-  export const WRITER_SYSTEM: string;    // usa solo [E#]; cada frase con al menos un [E#]; citas literales entre «»; si no basta, dilo
+  export const WRITER_SYSTEM: string;    // usa solo [E#]; UNA afirmación por línea terminada en [E#]; citas literales entre «» de ≥ 4 palabras; si no basta, dilo
+export function stripThinking(raw: string): string;   // quita <think>…</think> (también en src/llm, reexportado)
   export function writerUserMessage(question: string, evidence: Evidence[]): string;   // lista "[E1] Norma, art., versión vigente desde X, URL\n«texto»"
   ```
 - [ ] **Step 1: tests que fallan:**
   - `parsePlan` con un JSON válido dentro de ```` ```json ```` → objeto con `refDate` válida
   - `parsePlan` con `searches: []` → `null`; con 6 búsquedas → `null`; con `refDate: '2024-13-01'` → `null`
   - sin `refDate` → usa `today`
-  - `defaultPlan('¿Plazo mínimo alquiler?', hoy)` → 1 búsqueda en `field:'texto'`
+  - `defaultPlan('¿Cuál es el plazo mínimo de un alquiler de vivienda?', hoy)` → ninguna frase contiene `¿` ni `?`, y `keyTerms` incluye `'alquiler'` y `'vivienda'`
   - `writerUserMessage` contiene `[E1]`, el título de la norma y el texto literal
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(pipeline): plan de búsqueda validado y prompts`.
@@ -339,13 +369,13 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   export interface RunDeps { llm: LlmProvider; connectors: SourceConnector[]; today: () => IsoDate; failedRatioThreshold: number; maxEvidence: number; }
   export async function runQuestion(q: { question: string; history: ChatMsg[] }, deps: RunDeps, emit: (e: ProgressEvent) => void): Promise<FinalAnswer>;
   // select.ts
-  export function selectBlocks(index: { blockId: string; titulo: string }[], plan: SearchPlan): string[];   // como máximo maxEvidence
+  export function selectBlocks(blocks: Block[], plan: SearchPlan, question: string, refDate: IsoDate, max: number): Block[];
   ```
 
 Flujo, que sigue la spec §5.1:
 1. LLM #1 con `PLANNER_SYSTEM` y los últimos 6 mensajes del historial (cada uno recortado a 2.000 caracteres). Si `parsePlan` da null, se reintenta una vez; si vuelve a dar null, se usa `defaultPlan`.
 2. Búsquedas: como máximo 3 normas por búsqueda y 5 normas en total.
-3. `selectBlocks`: se queda con los bloques de tipo artículo cuyo título contiene un número de artículo mencionado en la pregunta (vía `normalizeArticleNumber`). Si no hay ninguno, se puntúa por solapamiento de términos de la pregunta con el título y se toman los mejores. Tope: `maxEvidence` (por defecto 8).
+3. `selectBlocks` (con el texto completo de `getFullText`, en caché): si la pregunta menciona un número de artículo (`normalizeArticleNumber`), se toman esos bloques. Si no, se puntúa el **texto de la versión aplicable en `refDate`** por el número de `keyTerms` distintos que contiene (comparación sin distinguir mayúsculas, solo para puntuar) y se toman los mejores con puntuación > 0. Se excluyen el preámbulo y la firma. Tope: `maxEvidence` (por defecto 8). Antes, `getMetadata` de cada norma, para conocer su derogación.
 4. Cada bloque pasa por `resolveVigencia`. Solo las versiones `vigente` se convierten en `Evidence` (E1…En).
 5. Si no hay evidencia → `abstention:'sin_evidencia'`, sin llamar al LLM #2.
 6. LLM #2 con `WRITER_SYSTEM`, y después `auditDraft`. Si hay abstención → `abstention:'auditoria'`, con las normas candidatas.
@@ -353,7 +383,8 @@ Flujo, que sigue la spec §5.1:
 8. Errores: `SourceUnavailableError` en **todas** las fuentes → `fuente_no_disponible` con el mensaje «No he podido consultar el BOE». `LlmUnavailableError` → `llm_no_disponible`. `BudgetExceededError` → `presupuesto`. Nunca se lanza una excepción hacia el llamante.
 
 - [ ] **Step 1: tests que fallan** (LLM falso + conector BOE falso con los fixtures de la Task 5):
-  - camino feliz: una pregunta sobre el «plazo mínimo» del art. 9 LAU → `kind:'answer'`; el texto contiene `[E1]`; los eventos emitidos están en el orden `planning, searching, fetching, drafting, auditing`
+  - camino feliz: «¿Cuál es el plazo mínimo de un alquiler de vivienda?» (**sin número de artículo**) → el art. 9 LAU está entre las evidencias, `kind:'answer'`;   ← Review Focus 6
+    el texto contiene `[E1]`; los eventos emitidos están en el orden `planning, searching, fetching, drafting, auditing`
   - el LLM #1 devuelve basura dos veces → se usa `defaultPlan` y el resultado sigue siendo `answer`   ← Review Focus 3
   - el LLM #2 inventa una cita → esa frase se quita; si era la única → `abstention:'auditoria'` con `candidates` no vacío
   - el conector lanza `SourceUnavailableError(503)` → `abstention:'fuente_no_disponible'` y el mensaje contiene «BOE»   ← Review Focus 1
@@ -410,22 +441,25 @@ Flujo, que sigue la spec §5.1:
   export interface EvalCase { id: string; version_esquema: '1.0'; tipo: 'LITERAL'|'SIN_RESPUESTA'|'PREMISA_FALSA'|'VARIOS_TURNOS'|'DEROGADO'|'TEMPORAL';
     pregunta: string; historial?: ChatMsg[]; fecha_referencia: IsoDate;
     respuesta_oro: { texto: string; abstencion_esperada: boolean; premisa_falsa?: boolean };
-    respuesta_corrupta: string;                 // debe suspender (para validar el propio juez)
+    respuesta_corrupta: string;                 // borrador (formato WRITER) que debe suspender
+    borrador_oro: string;                       // borrador que debe aprobar
     citas_esperadas: { norma_id: string; articulo: string; version_fecha_vigencia: IsoDate; fragmento_literal: string }[];
     terminos_clave: string[]; canario?: boolean; }
-  export interface Verdict { caseId: string; p0: string[]; ejes: { citas: 0|1|2; literalidad: 0|1|2; version: 0|1|2; abstencion: 0|1|2 }; aprobado: boolean; }
+  export interface Verdict { caseId: string; p0: string[]; ejes: { citas: 0|1|2; literalidad: 0|1|2; version: 0|1|2; abstencion: 0|1|2; contenido: 0|1|2 }; aprobado: boolean; }
+  export function answerFromDraft(draft: string, evidence: Evidence[], threshold: number): FinalAnswer;   // auditDraft + avisos, sin LLM
+  export function createFixtureConnector(dir: string): SourceConnector;   // lee tests/fixtures/boe/*: la evaluación NO usa el BOE en vivo
   export function judge(c: EvalCase, a: FinalAnswer): Verdict;
   export function validateCase(c: EvalCase, goldAnswer: FinalAnswer, corruptAnswer: FinalAnswer): { valid: boolean; motivo?: string };
   ```
 
 Reglas de `judge`, de la spec §9:
 - **P0**: la respuesta cita una norma o un artículo que no está en `citas_esperadas` ni en la evidencia (`cita_inventada`); una evidencia citada no está vigente en `fecha_referencia` (`vigencia_falsa`); `abstencion_esperada:true` pero se respondió con una afirmación (`afirmo_sin_fundamento`). Cualquier P0 → `aprobado:false`.
-- Eje `citas`: 2 si están todas las citas esperadas, 1 si alguna, 0 si ninguna. Eje `literalidad`: 2 si cada `fragmento_literal` pasa `verifyQuote` contra el texto de la evidencia correspondiente. Eje `version`: 2 si coincide `version_fecha_vigencia`. Eje `abstencion`: 2 si coincide con `abstencion_esperada`.
-- Aprobado = sin P0 y todos los ejes ≥ 1 y suma ≥ 6.
+- Eje `citas`: 2 si están todas las citas esperadas, 1 si alguna, 0 si ninguna. Eje `literalidad`: 2 si cada `fragmento_literal` pasa `verifyQuote` contra el texto de la evidencia correspondiente. Eje `version`: 2 si coincide `version_fecha_vigencia`. Eje `abstencion`: 2 si coincide con `abstencion_esperada`. Eje `contenido`: 2 si todos los `terminos_clave` aparecen en el texto de la respuesta **y** en alguna evidencia citada, 1 si alguno, 0 si ninguno. Este eje detecta «diez años [E1]» cuando la fuente dice cinco.
+- Aprobado = sin P0 y todos los ejes ≥ 1 y suma ≥ 8 (sobre 10).
 - Las abstenciones se informan aparte en el resumen: ni acierto ni falso positivo.
 - Canarios: casos con `canario:true` diseñados para ser imposibles. Si alguno aprueba, `run.ts` sale con código 2 y el mensaje «Ejecución inválida: un canario aprobó».
 
-`eval/run.ts`: lee la batería; **antes** de medir, comprueba que el sha256 de `v1.0.jsonl` coincide con el de `PRERREGISTRO.md`, y si no, aborta. Para cada caso, `validateCase` con las respuestas oro y corrupta (si falla, el caso se excluye y se informa). Luego ejecuta `runQuestion` con el proveedor de `LLM_PROVIDER` y escribe `eval/resultados/<fecha>-<modelo>.json` con los veredictos y un resumen (aprobados, P0, abstenciones correctas, coste en € si es Anthropic).
+`eval/run.ts`: lee la batería; **antes** de medir, comprueba que el sha256 de `v1.0.jsonl` coincide con el de `PRERREGISTRO.md`, y si no, aborta. Para cada caso, `validateCase` con `answerFromDraft(borrador_oro)` y `answerFromDraft(respuesta_corrupta)` sobre la evidencia de los fixtures (si falla, el caso se excluye y se informa). Luego ejecuta `runQuestion` con el proveedor de `LLM_PROVIDER` y **`createFixtureConnector`** (resultados reproducibles) y escribe `eval/resultados/<fecha>-<modelo>.json` con los veredictos y un resumen (aprobados, P0, abstenciones correctas, coste en € si es Anthropic).
 
 - [ ] **Step 1: tests que fallan:**
   - un caso LITERAL sobre el art. 9 LAU con la respuesta oro → `aprobado:true`
