@@ -19,7 +19,7 @@ Mejoras antes de la Tarea 2 (aprobadas el 2026-12-11):
 - [x] D23: `--help` en las herramientas; skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); regla de skills en Codex y en los subagentes
 - [x] D25: docs en estado actual, comprobado por el lint
 - [x] D26: estructura del repo documentada y comprobada por el lint
-- [ ] Línea de estado como en corpushonduras: modelo, rama, sin push, contexto/umbral, ccusage y caché de prompt
+- [x] Línea de estado como en corpushonduras: modelo, rama, sin push, contexto/umbral, ccusage y caché de prompt
 - [x] Rama respaldo-antes-noreply borrada
 
 ## Next

@@ -1,6 +1,6 @@
 ---
 titulo: Ahorro de contexto: context-mode y graphify
-fuentes: [.graphifyrc, .graphifyignore, .githooks/post-commit, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/CLI.md]
+fuentes: [herramientas/linea.mjs, https://code.claude.com/docs/en/statusline, .graphifyrc, .graphifyignore, .githooks/post-commit, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/CLI.md]
 actualizado: 2026-12-11
 ---
 
@@ -17,6 +17,15 @@ actualizado: 2026-12-11
   proyectos (hay 60 fijadas en la 2.2.1).
 - La CLI global vive en el Node de fnm (`npm install -g context-mode@<versión>`). El 2026-12-11 estaba en la 2.2.1
   y se subió a la 2.2.12.
+
+## Línea de estado (`herramientas/linea.mjs`, `statusLine` en `.claude/settings.json`)
+- Primera línea: modelo · rama · commits sin subir · contexto (tokens y % hasta la compactación automática,
+  con aviso desde el 80 %) · caché del último mensaje (% leído; tokens leídos, escritos y nuevos).
+  Verde, amarillo o rojo según el estado.
+- Segunda línea: `ccusage statusline` (coste de la sesión, del día y del bloque), si está instalado.
+- Los datos salen del campo `context_window` que Claude Code pasa a la línea (`total_input_tokens`,
+  `used_percentage` respecto a la ventana de compactación y `current_usage`); no se lee la transcripción.
+  Equivale a la de corpushonduras (`contexto_sesion.py --linea-estado` + `statusline_cache.py` + ccusage).
 
 ## graphify (`graphifyy` 0.9.114, Apache-2.0, en `~/.local/bin/graphify`)
 - Grafo sin LLM del código (AST) y de las secciones de los `.md`. Salida en `graphify-out/` (no se versiona).
