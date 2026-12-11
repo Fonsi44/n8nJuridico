@@ -30,3 +30,12 @@
 [codex] Command completed: /bin/zsh -lc "git status --short --untracked-files=all && git diff --check && git diff --cach... (exit 0)
 [codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" pnpm verificar > tmp_codex/salidas/verificar.txt...
 [codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" pnpm verificar > tmp_codex/salidas/verificar.txt... (exit 0)
+[codex] Running command: /bin/zsh -lc "cat > tmp_codex/RESULTADO.md <<'EOF' # T02-VIGENCIA ## Skills usadas - "'`super...
+[codex] Command completed: /bin/zsh -lc "cat > tmp_codex/RESULTADO.md <<'EOF' # T02-VIGENCIA ## Skills usadas - "'`super... (exit 0)
+[codex] Assistant message captured: Implementé `resolveVigencia` para seleccionar la versión aplicable en la fecha consultada, co...
+[codex] Turn completed.
+Implementé `resolveVigencia` para seleccionar la versión aplicable en la fecha consultada, con prioridad para la anulación y la derogación de la norma. Si dos versiones coinciden en ambas fechas, conserva la primera encontrada.
+
+El test falló primero por falta del módulo. Después pasaron las 14 pruebas de vigencia y las 20 pruebas de `pnpm verificar`. `pjm brief` funcionó y encontré las tres skills del repositorio.
+
+La entrega queda en el worktree para revisión del coordinador, sin commit. [RESULTADO.md](/Users/fonsi/Documents/n8nJuridico-wt-vigencia/tmp_codex/RESULTADO.md)

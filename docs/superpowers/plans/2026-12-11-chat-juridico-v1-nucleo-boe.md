@@ -124,7 +124,7 @@ tests/fixtures/boe/*              respuestas reales guardadas
 
 Regla, en este orden: (1) `norma.anulada` → `norma_anulada`. (2) `fechaDerogacion` y `refDate >= fechaDerogacion` → `norma_derogada`. (3) Entre las versiones con `fechaVigencia <= refDate`, la de `fechaVigencia` mayor; si hay empate, la de `fechaPublicacion` mayor. Si no hay ninguna → `no_vigente_en_fecha`. (4) Si el texto de esa versión, normalizado, cumple `/^(Artículo|Disposición)[^()]{0,200}\((Derogad[oa]|Sin contenido)\)\s*$/` → `articulo_derogado` desde su `fechaVigencia`. `vigenciaAgotada` **no** decide nada por sí sola, porque no lleva fecha.
 
-- [ ] **Step 1: tests que fallan.** Bloque con tres versiones de vigencia `1995-01-01`, `2013-06-06` y `2019-03-06`:
+- [x] **Step 1: tests que fallan.** Bloque con tres versiones de vigencia `1995-01-01`, `2013-06-06` y `2019-03-06`:
   - `refDate 2024-03-01` → la versión de `2019-03-06`
   - `refDate 2015-01-01` → la de `2013-06-06`
   - `refDate 2019-03-06` (el mismo día) → la de `2019-03-06`
@@ -133,8 +133,8 @@ Regla, en este orden: (1) `norma.anulada` → `norma_anulada`. (2) `fechaDerogac
   - última versión con el texto «Artículo 38. Competencia. (Derogado)» (fixture LAU a38) con `refDate` posterior → `articulo_derogado`; con `refDate` anterior → la versión con contenido
   - `anulada:true` → `norma_anulada`
   - dos versiones con la misma `fechaVigencia` → gana la de `fechaPublicacion` mayor
-- [ ] **Step 2:** Ejecutar → FAIL. **Step 3:** Implementar. **Step 4:** Ejecutar → PASS.
-- [ ] **Step 5: Commit** `feat(core): resolver versión vigente en fecha`.
+- [x] **Step 2:** Ejecutar → FAIL. **Step 3:** Implementar. **Step 4:** Ejecutar → PASS.
+- [x] **Step 5: Commit** `feat(core): resolver versión vigente en fecha`.
 
 ### Task 3: Normalización y verificación de citas literales
 

@@ -5,9 +5,11 @@ actualizado: 2026-12-11
 ---
 
 Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Claude (D11).
-Skills del ciclo: `encargo-codex` e `integrar-encargo` (`.agents/skills/`). Codex debe usar las skills
-aplicables y listarlas en «## Skills usadas» de RESULTADO.md (D23). Sin verificar todavía: que Codex
-descubra las de `.agents/skills` (según su código, sí); se comprueba en el próximo encargo.
+Skills del ciclo: `encargo-codex` e `integrar-encargo` (`.agents/skills/`). Codex usa las skills
+aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado en T02: ve las de
+`.agents/skills`, arranca sin MCP y `pjm brief` le funciona desde el sandbox apuntando al repo principal.
+- Auditoría sin mutator instalado: muta a mano las condiciones clave y comprueba que algún test falla.
+  En T02 sobrevivió «(Derogada)» en femenino y el auditor añadió ese caso.
 
 1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.

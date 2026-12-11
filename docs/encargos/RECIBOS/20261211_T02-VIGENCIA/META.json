@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T02-VIGENCIA",
+  "rama": "codex/vigencia",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-vigencia",
+  "base_oid": "8af15d0c8dc081568b7168ff0c86ba6614df074d",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 132,
+  "lineas_diff": 199,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "d10b5c328a49860a90e8f3f0f7d7f9a02b865fffaa68752376c76e4cf343a4b7",
+  "fin_utc": "2026-12-11T08:22:15.329Z"
+}
