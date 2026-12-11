@@ -158,7 +158,7 @@ test.each([
   { text: 'El plazo es «cinco años» [E1]', evidence: [e1], reason: 'cita_corta' },
   { text: `${lineaPacto} ${citaFalsa}`, evidence: [e1], reason: 'cita_no_literal' },
   { text: `«${textoE2}» [E1]`, evidence: [e1, e2], reason: 'cita_no_literal' },
-  { text: `Se exige un aviso de 30 días ${citaAviso} [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
+  { text: `Se exige un aviso de 31 días ${citaAviso} [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
 ])('rechaza $text por $reason', ({ text, evidence, reason }) => {
   expect(auditDraft(text, evidence, opciones).sentences).toEqual([{ kind: 'removed', text, reason }]);
 });
@@ -283,10 +283,15 @@ test.each([
   ['3\u202f000,50 euros', '3000,500 euros', 'ok'],
   ['3000.50 euros', '3.000,50 euros', 'ok'],
   ['3,000.50 euros', '3.000,50 euros', 'ok'],
+  ['3.000.000,25 euros', '3000000,25 euros', 'ok'],
+  ['3,000,000.25 euros', '3000000,25 euros', 'ok'],
   ['5000.50 euros', '3000.50 euros', 'removed'],
   ['50 euros', '3000,50 euros', 'removed'],
   ['1,234 euros', '1.234 euros', 'removed'],
   ['0,125 euros', '0.125 euros', 'ok'],
+  ['0100,101 euros', '100,1010 euros', 'ok'],
+  ['100,101 euros', '10,101 euros', 'removed'],
+  ['100,101 euros', '100,11 euros', 'removed'],
   ['125 euros', '0.125 euros', 'removed'],
   ['.50 euros', '50 euros', 'removed'],
   ['.50 euros', '0,50 euros', 'ok'],
@@ -296,8 +301,18 @@ test.each([
   ['25 por ciento', '25 %', 'ok'],
   ['20%', '25 por ciento', 'removed'],
   ['+0025,00%', '25 por ciento', 'ok'],
+  ['−0,00%', '0 por ciento', 'ok'],
   ['25%', '−25 por ciento', 'removed'],
+  ['−25%', '−26 por ciento', 'removed'],
   ['25 días', '25 meses', 'removed'],
+  ['veinte años', '25 años', 'removed'],
+  ['veinte DÍAS', '20 días', 'ok'],
+  ['9 meses', 'nueve meses', 'ok'],
+  ['quince por ciento', '15%', 'ok'],
+  ['doce euros', 'doce euros', 'ok'],
+  ['treinta días', 'veinte días', 'removed'],
+  ['2 días', 'treinta y dos días', 'removed'],
+  ['5 euros', 'mil cinco euros', 'removed'],
 ] as const)('compara la cifra completa con su unidad: %s frente a %s → %s', (afirmada, citada, kind) => {
   const cita = `En este supuesto, el valor aplicable es de ${citada}.`;
   const text = `Se aplica ${afirmada} «${cita}» [E1]`;
@@ -305,7 +320,35 @@ test.each([
   expect(veredicto).toMatchObject(kind === 'ok' ? { kind } : { kind, reason: 'cifra_sin_respaldo' });
 });
 
-test('las cifras escritas con letras, como nueve meses, quedan para la comprobación de implicación', () => {
-  const text = `El plazo mínimo es de nueve meses ${lineaPacto}`;
-  expect(auditDraft(text, [e1], opciones).sentences[0]?.kind).toBe('ok');
+test.each([
+  ['uno', 1], ['dos', 2], ['tres', 3], ['cuatro', 4], ['cinco', 5],
+  ['seis', 6], ['siete', 7], ['ocho', 8], ['nueve', 9], ['diez', 10],
+  ['doce', 12], ['quince', 15], ['veinte', 20], ['treinta', 30],
+] as const)('conserva el cardinal %s y lo coteja como %i por ciento', (cardinal, valor) => {
+  const cita = `En este supuesto, el recargo aplicable es del ${valor} por ciento.`;
+  const otra = cita.replace(`${valor} por ciento`, `${valor + 1} por ciento`);
+  const afirmacion = `El recargo que corresponde es del ${cardinal} por ciento.`;
+  expect(auditDraft(`${afirmacion} «${cita}» [E1]`, [evidenciaConTexto(cita)], opciones).sentences[0]?.kind).toBe('ok');
+  expect(auditDraft(`${afirmacion} «${otra}» [E1]`, [evidenciaConTexto(otra)], opciones).sentences[0])
+    .toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
 });
+
+test('requiere que los siete años consten en la cita aunque el artículo los recoja', () => {
+  const afirmacion = 'Si el arrendador es persona jurídica, el plazo mínimo es de siete años.';
+  const sinPlazo = `${afirmacion} ${lineaPacto}`;
+  const conPlazo = `${afirmacion} «o inferior a siete años si el arrendador fuese persona jurídica» [E1]`;
+  expect(auditDraft(sinPlazo, [e1], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
+  expect(auditDraft(conPlazo, [e1], opciones).sentences[0]?.kind).toBe('ok');
+});
+
+test('una palabra como sillón no convierte en compuesto el cardinal que sigue', () => {
+  const text = `Se admite usar el sillón cinco días seguidos. ${lineaPacto}`;
+  expect(auditDraft(text, [e1], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
+});
+
+test.each(['once meses', 'veintidós días', 'treinta y tres días', 'ciento dos días', 'un mes', 'una mensualidad', 'cien euros'])(
+  'mantiene fuera de la clase histórica la expresión %s', (expresion) => {
+    const text = `El mínimo es de ${expresion} ${lineaPacto}`;
+    expect(auditDraft(text, [e1], opciones).sentences[0]?.kind).toBe('ok');
+  },
+);

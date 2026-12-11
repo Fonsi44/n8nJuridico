@@ -15,8 +15,19 @@ export interface AuditResult {
   finalText: string;
 }
 
-// Las cifras escritas con letras, como «nueve meses», las cubre la comprobación de implicación.
-const CIFRA = /(?<![\p{L}\p{N}]|\d[.,])([+\-−]?(?:\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*|[.,]\d+))(?: *%| +(días|meses|años|euros|por ciento))(?![\p{L}\p{N}])/giu;
+// Repertorio histórico de cardinales escritos con letras que comprueba el auditor.
+const CARDINALES = new Map([
+  ['uno', '1'], ['dos', '2'], ['tres', '3'], ['cuatro', '4'], ['cinco', '5'],
+  ['seis', '6'], ['siete', '7'], ['ocho', '8'], ['nueve', '9'], ['diez', '10'],
+  ['doce', '12'], ['quince', '15'], ['veinte', '20'], ['treinta', '30'],
+]);
+const DIGITOS = /[+\-−]?(?:\d+(?:(?:[.,]| (?=\d{3}(?!\d)))\d+)*|[.,]\d+)/u.source;
+// Los cardinales compuestos quedan fuera del repertorio, incluido su último componente.
+const PREFIJO_COMPUESTO = /(?<!(?:^|[^\p{L}\p{N}])(?:(?:veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa) y|ciento|(?:(?:dos|tres|cuatro|seis|sete|ocho|nove)cient|quinient)[oa]s|mil|(?:[mb]|tr|cuatr|quint|sext|sept|oct|non|dec)ill(?:ón|ones)) )/u.source;
+const CIFRA = new RegExp(
+  String.raw`(?<![\p{L}\p{N}]|\d[.,])(${DIGITOS}|${PREFIJO_COMPUESTO}(?:${[...CARDINALES.keys()].join('|')}))(?: *%| +(días|meses|años|euros|por ciento))(?![\p{L}\p{N}])`,
+  'giu',
+);
 
 function normalizarNumero(numero: string): string {
   const sinEspacios = numero.replaceAll(' ', '').replace('−', '-')
@@ -39,7 +50,7 @@ function textoParaCifras(texto: string): string {
 
 function cifras(texto: string): string[] {
   return Array.from(textoParaCifras(texto).toLowerCase().matchAll(CIFRA), ([, numero = '', unidad = '%']) =>
-    `${normalizarNumero(numero)} ${unidad === 'por ciento' ? '%' : unidad}`);
+    `${normalizarNumero(CARDINALES.get(numero) ?? numero)} ${unidad === 'por ciento' ? '%' : unidad}`);
 }
 
 function delimitarCifras(texto: string): string {

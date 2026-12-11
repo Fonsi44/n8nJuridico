@@ -324,7 +324,8 @@ describe('P0 por falta de respaldo y jurisdicción', () => {
   });
 
   test('aprueba el plazo de siete años respaldado por la LAU', () => {
-    const texto = `Si el arrendador es persona jurídica, el plazo mínimo es de siete años. «${fragmento}» [E1]`;
+    const plazo = `${fragmento} Si esta fuera inferior a cinco años, o inferior a siete años si el arrendador fuese persona jurídica`;
+    const texto = `Si el arrendador es persona jurídica, el plazo mínimo es de siete años. «${plazo}» [E1]`;
     expect(puntuar({}, texto)).toMatchObject({ p0: [], aprobado: true });
   });
 
