@@ -18,10 +18,13 @@ Replace this placeholder with a concise description of what this project does, w
 - D16: repositorio privado en GitHub como copia remota y CI; la CI ejecuta la misma verificación que el pre-push (propietario).
 - D17: los encargos a Codex usan un perfil que solo carga los MCP context-mode y projectmem (propietario). [herramientas/codex.mjs]
 - D18: .claude/settings.json del proyecto deniega git reset --hard, git push --force y --no-verify (propietario). [.claude/settings.json]
+- D19: guardas B1-B4 (topes CLAUDE.md 40 líneas propias y DECISIONES 30 filas con aviso al 80 %, recibos sin scripts con «Aprendido:», gitleaks + 1 MiB, asunto <TARJETA|tipo>: resumen, pre-push=CI=herramientas/verificar.mjs). [herramientas/]
+- D20: criterios v1 prerregistrados: ≥95 % citas correctas en ≥100 casos y 0 vigencia_falsa (spec §9). Plan: ESLint sin excepciones + pnpm verificar (T1), modelos Anthropic en lista cerrada haiku/sonnet 5.5 (T7), test anti-fuga (T12). [docs/superpowers/]
 
 ## Notes
 - docs: diseño aprobado del chat jurídico v1
 - gotcha: el companion de Codex (task --write) no permite desactivar los MCP de ~/.codex/config.toml (computer-use, chrome, higgsfield…); corpushonduras solo los anula por codex exec con -c. Pendiente si molesta. [herramientas/codex.mjs]
+- gotcha: Codex project .codex/config.toml: un [mcp_servers.X] enabled=false para un servidor que viene de un plugin (p. ej. cua_repl) rompe la carga con «invalid transport»; hay que desactivar el plugin con [plugins."..."] enabled=false. [.codex/config.toml]
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -39,6 +42,11 @@ Replace this placeholder with a concise description of what this project does, w
 - `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`
+- `CLAUDE.md`
+- `herramientas/verificar.mjs`
+- `herramientas/`
+- `docs/superpowers/`
+- `.codex/config.toml`
 
 ## Open questions
 - None logged yet.
