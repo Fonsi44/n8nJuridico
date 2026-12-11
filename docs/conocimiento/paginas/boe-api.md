@@ -37,3 +37,5 @@ Comprobado con llamadas reales el 2026-12-11.
 - Los metadatos llegan como un array de un elemento en `data`. El preámbulo no tiene título.
 - El BOE marca un artículo que deja de regir con «(Derogado)», «(Sin contenido)» **o «(Suprimido)»** (LSC art. 4 bis desde
   el 2022-10-19, encontrado al construir la batería). El resolver reconoce los tres.
+- El id de bloque no siempre es el número de artículo (LOPDGDD: el art. 12 era `a1-4`), y la LPH escribe los números con
+  letras en los títulos: se identifican por el índice (`/texto/indice`), no por el número.

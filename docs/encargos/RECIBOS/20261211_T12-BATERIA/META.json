@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T12-BATERIA",
+  "rama": "codex/bateria",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-bateria",
+  "base_oid": "598deb79902ac89a0c0bc891606c008c084230cb",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 992,
+  "lineas_diff": 4362,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "22cb7880ab45d4bfab1b240686f69b82682aaf721663daa9681c312c06fd9c4b",
+  "fin_utc": "2026-12-11T11:30:41.248Z"
+}
