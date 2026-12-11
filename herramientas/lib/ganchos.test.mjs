@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fc from "fast-check";
 import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
 
 test("señala los archivos de más de 1 MiB", () => {
@@ -38,8 +39,8 @@ test("D21: tocar una herramienta, un gancho o la config de agentes exige tocar s
 
 test("D21: el cierre se bloquea por cambios sin documentar o lint roto, una sola vez", () => {
   assert.equal(motivoCierre({ rutas: [], lintOk: true, yaBloqueado: false }), null);
-  assert.match(motivoCierre({ rutas: [".codex/config.toml"], lintOk: true, yaBloqueado: false }), /documentación/);
-  assert.match(motivoCierre({ rutas: [], lintOk: false, yaBloqueado: false }), /saber\.mjs lint/);
+  assert.match(motivoCierre({ rutas: [".codex/config.toml"], lintOk: true, yaBloqueado: false }).reason, /documentación/);
+  assert.match(motivoCierre({ rutas: [], lintOk: false, yaBloqueado: false }).reason, /saber\.mjs lint/);
   assert.equal(motivoCierre({ rutas: [".codex/config.toml"], lintOk: false, yaBloqueado: true }), null);
 });
 
@@ -86,7 +87,31 @@ test("sin encargos ni pendientes lo dice en una línea", () => {
 
 test("Stop avisa de la auditoría D33 una sola vez", () => {
   const estado = { rutas: [], lintOk: true, pendientes: 2 };
-  assert.match(motivoCierre(estado), /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
+  assert.match(motivoCierre({ ...estado, encargosEnCurso: 0 }).reason, /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
   assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
   assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+});
+
+test("Stop informa de los commits pendientes si hay encargos y mantiene los otros bloqueos", () => {
+  fc.assert(fc.property(fc.integer({ min: 1 }), fc.integer({ min: 1 }), (pendientes, encargosEnCurso) => {
+    const estado = { rutas: [], lintOk: true, pendientes, encargosEnCurso };
+    assert.deepEqual(motivoCierre(estado), {
+      systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
+    });
+    assert.match(motivoCierre({ ...estado, lintOk: false }).reason, /saber\.mjs lint/);
+    assert.match(motivoCierre({ ...estado, rutas: [".codex/config.toml"] }).reason, /documentación/);
+    assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+    assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
+  }));
+});
+
+test("el estado cuenta la auditoría activa y excluye el worktree de T16 revisado", () => {
+  const worktrees = ["auditoria", "a01-auditoria", "gancho"].map((slug) =>
+    `worktree /r-wt-${slug}\nbranch refs/heads/codex/${slug}\n`).join("\n");
+  const recibos = [
+    { nombre: "20261211_T16-AUDITORIA", rama: "codex/auditoria", meta: true, revision: true },
+    { nombre: "20261211_A01-AUDITORIA", rama: "codex/a01-auditoria", meta: false, revision: false },
+  ];
+  assert.match(estadoTrabajo({ worktrees, recibos, commits: "", planActivo: "" }),
+    /^En curso: codex\/a01-auditoria, codex\/gancho$/m);
 });

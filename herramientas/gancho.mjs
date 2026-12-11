@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+import { estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { evaluarBash, evaluarHerramienta } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
@@ -38,18 +38,29 @@ function versionPlugin() {
   } catch { return null; }
 }
 
-// También tras una compactación (SessionStart con source compact): el hilo se recupera del repo, no de la memoria.
-function estadoDelRepo() {
-  const git = (...a) => spawnSync("git", ["-C", RAIZ, ...a], { encoding: "utf8" }).stdout ?? "";
+const git = (...a) => spawnSync("git", ["-C", RAIZ, ...a], { encoding: "utf8" }).stdout ?? "";
+
+function encargosDelRepo() {
   const dir = path.join(RAIZ, "docs/encargos/RECIBOS");
-  const recibos = fs.existsSync(dir) ? fs.readdirSync(dir).map((nombre) => ({
-    nombre,
-    meta: fs.existsSync(path.join(dir, nombre, "META.json")),
-    revision: fs.existsSync(path.join(dir, nombre, "REVISION.md")),
-  })) : [];
+  const recibos = fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((nombre) => {
+    const inicio = path.join(dir, nombre, "INICIO.json");
+    let rama;
+    try { rama = JSON.parse(fs.readFileSync(inicio, "utf8")).rama; } catch { /* sin rama registrada */ }
+    return {
+      nombre,
+      rama,
+      meta: fs.existsSync(path.join(dir, nombre, "META.json")),
+      revision: fs.existsSync(path.join(dir, nombre, "REVISION.md")),
+    };
+  }) : [];
+  return { worktrees: git("worktree", "list", "--porcelain"), recibos };
+}
+
+// También tras una compactación (SessionStart con source compact): el hilo se recupera del repo.
+function estadoDelRepo() {
   const plan = fs.existsSync(path.join(RAIZ, ".projectmem/plan.md")) ? fs.readFileSync(path.join(RAIZ, ".projectmem/plan.md"), "utf8") : "";
   const activo = /## Active plans\n([\s\S]*?)(?=\n## )/.exec(plan)?.[1].replace(/^_.*_$/m, "").trim() ?? "";
-  return estadoTrabajo({ worktrees: git("worktree", "list", "--porcelain"), recibos, commits: git("log", "--oneline", "-5"), planActivo: activo });
+  return estadoTrabajo({ ...encargosDelRepo(), commits: git("log", "--oneline", "-5"), planActivo: activo });
 }
 
 async function inicio() {
@@ -107,8 +118,9 @@ function cierre(d) {
     responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
     return;
   }
-  const motivo = motivoCierre({ rutas, lintOk, pendientes });
-  if (motivo) responder({ decision: "block", reason: motivo });
+  const encargosEnCurso = pendientes > 0 ? ramasEnCurso(encargosDelRepo()).length : 0;
+  const respuesta = motivoCierre({ rutas, lintOk, pendientes, encargosEnCurso });
+  if (respuesta) responder(respuesta);
 }
 
 const acciones = { inicio, bash, herramienta, edicion, cierre };

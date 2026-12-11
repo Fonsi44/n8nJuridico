@@ -34,14 +34,21 @@ export function faltaDocumentacion(rutas) {
   return acoplado && !rutas.some((r) => r.startsWith("docs/") || r === "CLAUDE.md");
 }
 
-/** Motivo para no dejar cerrar la sesión; null si puede cerrar. Bloquea una vez para no entrar en bucle. */
-export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0 }) {
+/** Respuesta de Stop: bloqueo, aviso informativo o null. */
+export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0, encargosEnCurso = 0 }) {
   if (yaBloqueado) return null;
   const motivos = [];
   if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
   if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
-  if (pendientes > 0) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
-  return motivos.length ? `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.` : null;
+  if (pendientes > 0 && encargosEnCurso === 0) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
+  if (motivos.length) return {
+    decision: "block",
+    reason: `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.`,
+  };
+  if (pendientes > 0 && encargosEnCurso > 0) return {
+    systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
+  };
+  return null;
 }
 
 /** true si la ruta editada es una página del conocimiento de este repo. */
@@ -59,9 +66,17 @@ export function respuestaInicio({ avisos, brief, estado = "" }) {
   };
 }
 
+/** Ramas de encargos con worktree y sin revisión en su recibo más reciente. */
+export function ramasEnCurso({ worktrees, recibos }) {
+  const porRama = new Map(recibos.filter((r) => r.rama).map((r) => [r.rama, r]));
+  return [...worktrees.matchAll(/^branch refs\/heads\/(codex\/\S+)$/gm)]
+    .map((m) => m[1])
+    .filter((rama) => !porRama.get(rama)?.revision);
+}
+
 /** Estado del trabajo calculado del repo (no de la memoria de la sesión): se inyecta al empezar y tras compactar. */
 export function estadoTrabajo({ worktrees, recibos, commits, planActivo }) {
-  const ramas = [...worktrees.matchAll(/^branch refs\/heads\/(codex\/\S+)$/gm)].map((m) => m[1]);
+  const ramas = ramasEnCurso({ worktrees, recibos });
   const porAuditar = recibos.filter((r) => r.meta && !r.revision).map((r) => r.nombre);
   return [
     "## Estado del trabajo (calculado del repo)",
