@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T09-ORQUESTADOR",
+  "rama": "codex/orquestador",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-orquestador",
+  "base_oid": "de021cd2b686d262270e94a055f96990815abbe9",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 554,
+  "lineas_diff": 631,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "1cad55648497f7f30630c662d298a2570f82b449bb7601f1301e45b5a89bdae2",
+  "fin_utc": "2026-12-11T10:58:03.732Z"
+}

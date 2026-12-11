@@ -391,7 +391,7 @@ Flujo, que sigue la spec §5.1:
 7. `notices` siempre incluye los 3 avisos de la spec §5.2, con la `fechaActualizacion` de cada norma citada.
 8. Errores: `SourceUnavailableError` en **todas** las fuentes → `fuente_no_disponible` con el mensaje «No he podido consultar el BOE». `LlmUnavailableError` → `llm_no_disponible`. `BudgetExceededError` → `presupuesto`. Nunca se lanza una excepción hacia el llamante.
 
-- [ ] **Step 1: tests que fallan** (LLM falso + conector BOE falso con los fixtures de la Task 5):
+- [x] **Step 1: tests que fallan** (LLM falso + conector BOE falso con los fixtures de la Task 5):
   - camino feliz: «¿Cuál es el plazo mínimo de un alquiler de vivienda?» (**sin número de artículo**) → el art. 9 LAU está entre las evidencias, `kind:'answer'`;   ← Review Focus 6
     el texto contiene `[E1]`; los eventos emitidos están en el orden `planning, searching, fetching, drafting, auditing`
   - el LLM #1 devuelve basura dos veces → se usa `defaultPlan` y el resultado sigue siendo `answer`   ← Review Focus 3
@@ -399,8 +399,8 @@ Flujo, que sigue la spec §5.1:
   - el conector lanza `SourceUnavailableError(503)` → `abstention:'fuente_no_disponible'` y el mensaje contiene «BOE»   ← Review Focus 1
   - el LLM lanza `LlmUnavailableError` → `llm_no_disponible`; el LLM lanza `BudgetExceededError` → `presupuesto`   ← Review Focus 5
   - la búsqueda no da resultados → `sin_evidencia` y el LLM falso recibió **1** llamada (solo la del plan)
-- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat(pipeline): orquestador de 2 llamadas con abstención`.
+- [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [x] **Step 5: Commit** `feat(pipeline): orquestador de 2 llamadas con abstención`.
 
 ### Task 10: API SSE y persistencia de conversaciones
 

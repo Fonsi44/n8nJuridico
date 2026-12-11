@@ -33,3 +33,5 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 - **Evidencia como dato**: envolverla en etiquetas con id aleatorio para que no se lea como instrucciones.
 - **Proveedor (T07)**: `src/llm/`. Reintentos del SDK desactivados (evitan contar dos veces un gasto); si no se puede
   anotar el gasto, no se hacen más llamadas; la caché se cobra con sus precios (lectura 0,1×, escritura 1,25× del de entrada).
+- **Clave**: en el Llavero (servicio `anthropic-api-key-n8njuridico`), copiada a `.env.local` (chmod 600, fuera de git).
+  Precios de Haiku con 1 $ = 1 € a propósito: sobreestiman el gasto y el tope de 5 € salta antes.
