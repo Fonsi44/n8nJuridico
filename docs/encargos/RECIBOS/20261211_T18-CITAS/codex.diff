@@ -1,0 +1,393 @@
+diff --git a/eval/judge.ts b/eval/judge.ts
+index 7b65427..2e68289 100644
+--- a/eval/judge.ts
++++ b/eval/judge.ts
+@@ -1,9 +1,9 @@
+ // NUEVO-PORQUE: puntúa el texto servido y su evidencia con la rúbrica prerregistrada.
+ import { auditDraft, type SentenceVerdict } from '../src/core/audit';
++import { cotejarGrupo, evidenciasPorRef, evidenciaVigente, vincularCitas } from '../src/core/citas';
+ import { normalizeArticleNumber, normalizeText } from '../src/core/normalize';
+ import { verifyQuote } from '../src/core/quotes';
+-import { resolveVigencia } from '../src/core/vigencia';
+-import type { Block, BlockVersion, Evidence, IsoDate } from '../src/domain/types';
++import type { Block, Evidence, IsoDate } from '../src/domain/types';
+ import type { FinalAnswer } from '../src/pipeline/contrato';
+ import type { EvalCase } from './schema';
+ 
+@@ -25,53 +25,24 @@ export function coincideArticulo(block: Block, articulo: string): boolean {
+   return esperado !== null && titulo !== undefined && normalizeArticleNumber(titulo) === esperado;
+ }
+ 
+-function mismaVersion(a: BlockVersion, b: BlockVersion): boolean {
+-  return a.fechaVigencia === b.fechaVigencia && a.fechaPublicacion === b.fechaPublicacion
+-    && a.idNorma === b.idNorma && a.text === b.text;
+-}
+-
+-function esVigente({ norma, block, version }: Evidence, fecha: IsoDate): boolean {
+-  const vigente = resolveVigencia(norma, block, fecha);
+-  return vigente.kind === 'vigente' && mismaVersion(vigente.version, version);
+-}
+-
+-function evidenciasPorRef(evidence: Evidence[]) {
+-  const fuentes = new Map<string, Evidence | undefined>();
+-  for (const e of evidence) {
+-    const identificada = e.norma.id === e.block.normaId && e.norma.source === e.block.source && e.block.blockId !== '';
+-    fuentes.set(e.ref, identificada && !fuentes.has(e.ref) ? e : undefined);
+-  }
+-  return fuentes;
+-}
+-
+-function medirGrupo(texto: string, refs: (Evidence | undefined)[], fecha: IsoDate) {
+-  const fragmentos = Array.from(texto.matchAll(/"([^"]+)"/gu), ([, cita]) => cita ?? '');
+-  const comprobaciones = refs.map((e) =>
+-    fragmentos.map((cita) => e !== undefined && verifyQuote(cita, e.version.text).ok),
+-  );
+-  const todosLiterales = fragmentos.every((_, i) => comprobaciones.some((resultados) => resultados[i]));
++function medirGrupo(citas: string[] | null, refs: (Evidence | undefined)[], fecha: IsoDate) {
++  const { literales } = cotejarGrupo(citas, refs);
+   return refs.map((e, i) => ({
+     evidencia: e,
+-    vigente: e !== undefined && esVigente(e, fecha),
+-    literal: todosLiterales && (comprobaciones[i]?.some(Boolean) ?? false),
++    vigente: e !== undefined && evidenciaVigente(e, fecha),
++    literal: literales[i] === true,
+   }));
+ }
+ 
+ function medirLinea(linea: string, fuentes: ReturnType<typeof evidenciasPorRef>, fecha: IsoDate) {
+-  let desde = 0;
+-  const citas = Array.from(linea.matchAll(/(?:\[E\d+\]\s*)+/gu)).flatMap((grupo) => {
+-    const [marcadores] = grupo;
+-    const refs = Array.from(marcadores.matchAll(/\[E\d+\]/gu), ([ref]) => fuentes.get(ref.slice(1, -1)));
+-    const texto = linea.slice(desde, grupo.index);
+-    desde = grupo.index + marcadores.length;
+-    return medirGrupo(texto, refs, fecha);
+-  });
+-  return { citas, respaldada: citas.length > 0 && /^\p{P}*$/u.test(linea.slice(desde).trim()) };
++  const { grupos, finalRespaldado } = vincularCitas(linea);
++  const citas = grupos.flatMap((grupo) => medirGrupo(grupo.citas, grupo.refs.map((ref) => fuentes.get(ref)), fecha));
++  return { citas, respaldada: citas.length > 0 && finalRespaldado };
+ }
+ 
+ function medirCitas(text: string, evidence: Evidence[], fecha: IsoDate) {
+   const fuentes = evidenciasPorRef(evidence);
+-  return text.split(/\r?\n/u).map(normalizeText).filter(Boolean).map((linea) => medirLinea(linea, fuentes, fecha));
++  return text.split(/\r?\n/u).filter((linea) => normalizeText(linea) !== '').map((linea) => medirLinea(linea, fuentes, fecha));
+ }
+ 
+ type CitaMedida = ReturnType<typeof medirGrupo>[number];
+diff --git a/src/core/audit.ts b/src/core/audit.ts
+index 9815fc8..2501bb4 100644
+--- a/src/core/audit.ts
++++ b/src/core/audit.ts
+@@ -1,8 +1,7 @@
+ // NUEVO-PORQUE: filtra las líneas del borrador según su respaldo y calcula cuándo abstenerse.
+ import type { Evidence } from '../domain/types';
++import { cotejarGrupo, evidenciasPorRef, evidenciaVigente, vincularCitas } from './citas';
+ import { normalizeText } from './normalize';
+-import { verifyQuote } from './quotes';
+-import { resolveVigencia } from './vigencia';
+ 
+ export type SentenceVerdict =
+   | { kind: 'ok'; text: string; refs: string[] }
+@@ -15,24 +14,6 @@ export interface AuditResult {
+   finalText: string;
+ }
+ 
+-function estaVigente({ norma, block, refDate, version }: Evidence): boolean {
+-  const vigencia = resolveVigencia(norma, block, refDate);
+-  return vigencia.kind === 'vigente' && vigencia.version.fechaVigencia === version.fechaVigencia;
+-}
+-
+-function falloCitas(linea: string, fuentes: string[]): 'sin_cita' | 'cita_corta' | 'cita_no_literal' | undefined {
+-  const citas = linea.match(/"[^"]+"/g);
+-  if (citas === null) return 'sin_cita';
+-  for (const cita of citas) {
+-    const comprobaciones = fuentes.map((fuente) => verifyQuote(cita, fuente));
+-    if (comprobaciones.some((resultado) => resultado.ok)) continue;
+-    if (comprobaciones.some((resultado) => !resultado.ok && resultado.reason === 'too_short')) {
+-      return 'cita_corta';
+-    }
+-    return 'cita_no_literal';
+-  }
+-}
+-
+ // Una cifra cuenta solo como palabra completa: «30 días» no está en «130 días», ni «uno» en «ninguno».
+ const BORDE_ANTES = '(?<![\\p{L}\\p{N}])';
+ const BORDE_DESPUES = '(?![\\p{L}\\p{N}])';
+@@ -50,8 +31,9 @@ function cifrasRespaldadas(linea: string, fuentes: string[]): boolean {
+   return true;
+ }
+ 
+-function auditarLinea(text: string, evidencias: ReadonlyMap<string, Evidence>): SentenceVerdict {
+-  const refs = [...new Set(Array.from(text.matchAll(/\[E(\d+)\]/g), ([, numero]) => `E${numero}`))];
++function auditarLinea(text: string, evidencias: ReturnType<typeof evidenciasPorRef>): SentenceVerdict {
++  const { grupos, finalRespaldado, citaSuelta } = vincularCitas(text);
++  const refs = [...new Set(grupos.flatMap((grupo) => grupo.refs))];
+   if (refs.length === 0) return { kind: 'removed', text, reason: 'sin_marcador' };
+ 
+   const citadas: Evidence[] = [];
+@@ -60,19 +42,24 @@ function auditarLinea(text: string, evidencias: ReadonlyMap<string, Evidence>):
+     if (evidencia === undefined) return { kind: 'removed', text, reason: 'ref_inexistente' };
+     citadas.push(evidencia);
+   }
+-  if (!citadas.every(estaVigente)) return { kind: 'removed', text, reason: 'no_vigente' };
++  if (!citadas.every((e) => evidenciaVigente(e, e.refDate))) return { kind: 'removed', text, reason: 'no_vigente' };
++
++  for (const { citas, refs } of grupos) {
++    const { fallo } = cotejarGrupo(citas, refs.map((ref) => evidencias.get(ref)));
++    if (fallo !== undefined) return { kind: 'removed', text, reason: fallo };
++  }
++  if (citaSuelta) return { kind: 'removed', text, reason: 'cita_no_literal' };
++  if (!finalRespaldado) return { kind: 'removed', text, reason: 'sin_marcador' };
+ 
+   const linea = normalizeText(text);
+   const fuentes = citadas.map(({ version }) => version.text);
+-  const cita = falloCitas(linea, fuentes);
+-  if (cita !== undefined) return { kind: 'removed', text, reason: cita };
+   if (!cifrasRespaldadas(linea, fuentes)) return { kind: 'removed', text, reason: 'cifra_sin_respaldo' };
+ 
+   return { kind: 'ok', text, refs };
+ }
+ 
+ export function auditDraft(draft: string, evidence: Evidence[], opts: { failedRatioThreshold: number }): AuditResult {
+-  const evidencias = new Map<string, Evidence>(evidence.map((evidencia) => [evidencia.ref, evidencia]));
++  const evidencias = evidenciasPorRef(evidence);
+   const lineas = draft.split('\n').map((linea) => linea.trim()).filter(Boolean);
+   const sentences = lineas.map((linea) => auditarLinea(linea, evidencias));
+   const aprobadas = sentences.filter((veredicto) => veredicto.kind === 'ok');
+diff --git a/src/core/citas.ts b/src/core/citas.ts
+new file mode 100644
+index 0000000..1d41c88
+--- /dev/null
++++ b/src/core/citas.ts
+@@ -0,0 +1,87 @@
++// NUEVO-PORQUE: el auditor y el juez deben vincular y cotejar las mismas citas por marcador.
++import type { BlockVersion, Evidence, IsoDate } from '../domain/types';
++import { sinEtiquetas } from './normalize';
++import { verifyQuote } from './quotes';
++import { resolveVigencia } from './vigencia';
++
++const CIERRES = new Map([
++  ['«', '»'], ['“', '”'], ['„', '”'], ['"', '"'], ['‘', '’'],
++]);
++
++function extraerCitas(texto: string): string[] | null {
++  const citas: string[] = [];
++  const cierres: string[] = [];
++  let inicio = 0;
++  for (let i = 0; i < texto.length; i++) {
++    const signo = texto.charAt(i);
++    if (signo === cierres.at(-1)) {
++      cierres.pop();
++      if (cierres.length === 0 && texto.slice(inicio + 1, i).trim() !== '') {
++        citas.push(texto.slice(inicio, i + 1));
++      }
++    } else {
++      const cierre = CIERRES.get(signo);
++      if (cierre === undefined || (signo === '‘' && cierres.length === 0)) continue;
++      if (cierres.length === 0) inicio = i;
++      cierres.push(cierre);
++    }
++  }
++  // Si el marcador corta una cita, no puede aprovechar otra que se cerró antes.
++  return cierres.length === 0 ? citas : null;
++}
++
++export function vincularCitas(linea: string) {
++  const texto = sinEtiquetas(linea);
++  let desde = 0;
++  const grupos = Array.from(texto.matchAll(/(?:\[E\d+\]\s*)+/gu), (grupo) => {
++    const [marcadores] = grupo;
++    const citas = extraerCitas(texto.slice(desde, grupo.index));
++    desde = grupo.index + marcadores.length;
++    const refs = Array.from(marcadores.matchAll(/\[(E\d+)\]/gu), ([, ref]) => ref ?? '');
++    return { citas, refs };
++  });
++  const resto = texto.slice(desde);
++  const citasSueltas = extraerCitas(resto);
++  const citaSuelta = citasSueltas === null || citasSueltas.length > 0;
++  return { grupos, finalRespaldado: !citaSuelta && /^\p{P}*$/u.test(resto.trim()), citaSuelta };
++}
++
++type FalloCita = 'sin_cita' | 'cita_corta' | 'cita_no_literal';
++
++export function cotejarGrupo(
++  citas: string[] | null,
++  fuentes: (Evidence | undefined)[],
++): { literales: boolean[]; fallo: FalloCita | undefined } {
++  const literales = fuentes.map(() => false);
++  if (citas === null || citas.length === 0) return { literales, fallo: 'sin_cita' };
++
++  for (const cita of citas) {
++    const resultados = fuentes.map((fuente) => fuente && verifyQuote(cita, fuente.version.text));
++    if (!resultados.some((resultado) => resultado?.ok)) {
++      const fallo: FalloCita = resultados.some((r) => r?.ok === false && r.reason === 'too_short')
++        ? 'cita_corta' : 'cita_no_literal';
++      return { literales: literales.fill(false), fallo };
++    }
++    resultados.forEach((resultado, i) => { if (resultado?.ok) literales[i] = true; });
++  }
++  return { literales, fallo: literales.every(Boolean) ? undefined : 'cita_no_literal' };
++}
++
++export function evidenciasPorRef(evidence: Evidence[]): ReadonlyMap<string, Evidence | undefined> {
++  const fuentes = new Map<string, Evidence | undefined>();
++  for (const e of evidence) {
++    const identificada = e.norma.id === e.block.normaId && e.norma.source === e.block.source && e.block.blockId !== '';
++    fuentes.set(e.ref, identificada && !fuentes.has(e.ref) ? e : undefined);
++  }
++  return fuentes;
++}
++
++function mismaVersion(a: BlockVersion, b: BlockVersion): boolean {
++  return a.fechaVigencia === b.fechaVigencia && a.fechaPublicacion === b.fechaPublicacion
++    && a.idNorma === b.idNorma && a.text === b.text;
++}
++
++export function evidenciaVigente({ norma, block, version }: Evidence, fecha: IsoDate): boolean {
++  const vigente = resolveVigencia(norma, block, fecha);
++  return vigente.kind === 'vigente' && mismaVersion(vigente.version, version);
++}
+diff --git a/src/core/normalize.ts b/src/core/normalize.ts
+index cccc960..93b4e8d 100644
+--- a/src/core/normalize.ts
++++ b/src/core/normalize.ts
+@@ -1,6 +1,6 @@
+ // NUEVO-PORQUE: centraliza la normalización de texto y números de artículo para cotejar citas.
+ /** Quita etiquetas hasta que no quede ninguna: «<<>>» deja «< >», que vuelve a ser etiqueta (fast-check, H02). */
+-function sinEtiquetas(s: string): string {
++export function sinEtiquetas(s: string): string {
+   for (let actual = s; ; ) {
+     const siguiente = actual.replace(/<[^<>]*>/gu, ' ');
+     if (siguiente === actual) return actual;
+diff --git a/tests/core/audit.test.ts b/tests/core/audit.test.ts
+index c65fc15..7433bca 100644
+--- a/tests/core/audit.test.ts
++++ b/tests/core/audit.test.ts
+@@ -50,6 +50,33 @@ const lineaPlazo = `${frasePlazo} «Si esta fuera inferior a cinco años» [E1]`
+ const citaAviso = '«con treinta días de antelación como mínimo»';
+ const citaFalsa = '«La inscripción debe efectuarse ante la oficina correspondiente»';
+ 
++test.each([
++  ['una cita para dos fuentes', `${lineaPacto} [E2]`, 'cita_no_literal'],
++  ['marcas antes de sus citas', `[E1] [E2] «${pacto}» y «${textoE2}»`, 'sin_cita'],
++  ['grupos con citas cruzadas', `«${pacto}» [E2] y «${textoE2}» [E1]`, 'cita_no_literal'],
++  ['la segunda marca sin cita', `${lineaPacto} y también [E2]`, 'sin_cita'],
++  ['una marca dentro de otro literal', `«${pacto}» «El arrendatario adquiere la propiedad automáticamente [E1]»`, 'sin_cita'],
++  ['una marca que corta una cita seguida de otro grupo válido', `«${pacto}» «El inmueble pasa [E1] al inquilino» «${textoE2}» [E2]`, 'sin_cita'],
++])('P1-4 rechaza %s', (_caso, borrador, reason) => {
++  expect(auditDraft(borrador, [e1, e2], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason });
++});
++
++test.each([
++  { fechaPublicacion: parseIsoDate('2026-10-06') },
++  { idNorma: 'BOE-A-1994-26002' },
++  { text: `Artículo 8. ${pacto}` },
++])('P2-2 rechaza la versión desplazada en el empate por %j', (diferencia) => {
++  const desplazada = { ...version, ...diferencia };
++  const evidence = { ...e1, version: desplazada, block: { ...e1.block, versions: [desplazada, version] } };
++  expect(auditDraft(lineaPacto, [evidence], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'no_vigente' });
++  expect(auditDraft(lineaPacto, [{ ...evidence, version: { ...version } }], opciones).sentences[0]?.kind).toBe('ok');
++});
++
++test('P2-2 rechaza un bloque cuyo identificador pertenece a otra norma', () => {
++  const evidence = { ...e1, block: { ...e1.block, normaId: 'BOE-A-2015-10565' } };
++  expect(auditDraft(lineaPacto, [evidence], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'ref_inexistente' });
++});
++
+ test('admite dos líneas con citas literales y conserva su texto original en orden', () => {
+   const lineaAviso = '"con treinta días de antelación como mínimo" [E1]';
+   expect(auditDraft(`  ${lineaPacto}\r\n\t \n  ${lineaAviso}  `, [e1], opciones)).toEqual({
+@@ -149,7 +176,7 @@ test('rechaza la versión citada cuando hay otra posterior vigente en la fecha d
+ test('admite cifras con mayúsculas y espacios consecutivos, incluso si la fuente usa mayúsculas', () => {
+   const versionMayusculas = { ...versionE2, text: textoE2.replace('diez días', 'DIEZ DÍAS') };
+   const evidencia = { ...e2, version: versionMayusculas, block: { ...e2.block, versions: [versionMayusculas] } };
+-  const text = `El plazo es de Cinco  Años y diez días «${pacto}» [E1][E2]`;
++  const text = `El plazo es de Cinco  Años y diez días «${pacto}» y «${versionMayusculas.text}» [E1][E2]`;
+   expect(auditDraft(text, [e1, evidencia], opciones).sentences).toEqual([
+     { kind: 'ok', text, refs: ['E1', 'E2'] },
+   ]);
+diff --git a/tests/eval/judge-citas.test.ts b/tests/eval/judge-citas.test.ts
+new file mode 100644
+index 0000000..bda454e
+--- /dev/null
++++ b/tests/eval/judge-citas.test.ts
+@@ -0,0 +1,64 @@
++// NUEVO-PORQUE: reproduce la pérdida del interior de una cita en el auditor y el juez (T16 P1-3).
++import { fc, test } from '@fast-check/vitest';
++import { expect } from 'vitest';
++import { createFixtureConnector } from '../../eval/fixtures';
++import { coincideArticulo, judge } from '../../eval/judge';
++import { auditDraft } from '../../src/core/audit';
++import { resolveVigencia } from '../../src/core/vigencia';
++import { parseIsoDate, type Evidence } from '../../src/domain/types';
++import { casoMuestra, dirFixtures, evidencia } from './datos';
++
++const opciones = { failedRatioThreshold: 0.3 };
++
++async function sanciones() {
++  const boe = createFixtureConnector(dirFixtures);
++  const norma = await boe.getMetadata('BOE-A-1994-26003');
++  const block = (await boe.getFullText(norma.id)).find((b) => coincideArticulo(b, '43'));
++  if (block === undefined) throw new Error('El fixture debe incluir el artículo 43');
++  const refDate = parseIsoDate('2026-12-11');
++  const vigente = resolveVigencia(norma, block, refDate);
++  if (vigente.kind !== 'vigente') throw new Error('El artículo 43 debe estar vigente en el fixture');
++  const version = vigente.version;
++  const parrafo = version.text.split('\n').find((linea) => linea.includes('en el «Boletín Oficial del Estado»'));
++  if (parrafo === undefined) throw new Error('El fixture debe conservar el nombre del diario oficial entre comillas');
++  const fuente: Evidence = { ref: 'E1', norma, block, refDate, version };
++  const caso = { ...casoMuestra(0), fecha_referencia: refDate, terminos_clave: [], citas_esperadas: [] };
++  return { fuente, caso, parrafo };
++}
++
++test('P1-3 admite la cita oficial con dos palabras antes de las comillas interiores', async () => {
++  const { fuente, caso, parrafo } = await sanciones();
++  const text = `«${parrafo.slice(parrafo.indexOf('en el «'))}» [E1]`;
++  const evidence = [fuente];
++  const audit = auditDraft(text, evidence, opciones);
++  const veredicto = judge(caso, { kind: 'answer', text, evidence, audit, notices: [] });
++  expect({ servida: !audit.abstain, correctas: veredicto.citasCorrectas }).toEqual({ servida: true, correctas: 1 });
++});
++
++test('P1-3 rechaza la alteración del nombre del diario dentro de las comillas', async () => {
++  const { fuente, caso, parrafo } = await sanciones();
++  const text = `«${parrafo.replace('Boletín Oficial del Estado', 'Registro privado inexistente')}» [E1]`;
++  const evidence = [fuente];
++  const audit = auditDraft(text, evidence, opciones);
++  const veredicto = judge(caso, { kind: 'answer', text, evidence, audit, notices: [] });
++  expect({ sentencia: audit.sentences[0], correctas: veredicto.citasCorrectas }).toEqual({
++    sentencia: { kind: 'removed', text, reason: 'cita_no_literal' },
++    correctas: 0,
++  });
++});
++
++test.prop([fc.constantFrom(['“', '”'], ['"', '"'], ['‘', '’'], ['«', '»']), fc.nat()])(
++  'P1-3 coteja el interior a cualquier nivel de comillas',
++  ([abre, cierra], folio) => {
++    const texto = `La anotación se debe inscribir en el libro «Registro de ${abre}folio ${folio}${cierra}» antes de publicar la resolución definitiva.`;
++    const base = evidencia('E1');
++    const version = { ...base.version, text: texto };
++    const fuente = { ...base, version, block: { ...base.block, versions: [version] } };
++    const literal = `«${texto}» [E1]`;
++    const corrupta = literal.replace(`folio ${folio}`, `folio ${folio + 1}`);
++    expect([
++      auditDraft(literal, [fuente], opciones).abstain,
++      auditDraft(corrupta, [fuente], opciones).sentences[0],
++    ]).toEqual([false, { kind: 'removed', text: corrupta, reason: 'cita_no_literal' }]);
++  },
++);
+diff --git a/tests/eval/judge-rubrica.test.ts b/tests/eval/judge-rubrica.test.ts
+index f6cb189..089db05 100644
+--- a/tests/eval/judge-rubrica.test.ts
++++ b/tests/eval/judge-rubrica.test.ts
+@@ -151,7 +151,7 @@ describe('Literalidad y conteo de citas correctas', () => {
+       p0: [], citasEmitidas: 2, citasCorrectas: 2, aprobado: true,
+     });
+     expect(puntuar(contextoHistorico, `«${fragmento}» [E1][E12].`, [fuente, segunda])).toMatchObject({
+-      p0: [], citasEmitidas: 2, citasCorrectas: 1, aprobado: false,
++      p0: ['cita_inventada'], citasEmitidas: 2, citasCorrectas: 1, aprobado: false,
+     });
+   });
+ 
