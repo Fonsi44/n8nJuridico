@@ -158,9 +158,7 @@ test.each([
   { text: 'El plazo es «cinco años» [E1]', evidence: [e1], reason: 'cita_corta' },
   { text: `${lineaPacto} ${citaFalsa}`, evidence: [e1], reason: 'cita_no_literal' },
   { text: `«${textoE2}» [E1]`, evidence: [e1, e2], reason: 'cita_no_literal' },
-  { text: `El plazo mínimo es de diez años «${pacto}» [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
   { text: `Se exige un aviso de 30 días ${citaAviso} [E1]`, evidence: [e1], reason: 'cifra_sin_respaldo' },
-  { text: `Se habla de cinco años y diez días «${pacto}» [E1]`, evidence: [e1, e2], reason: 'cifra_sin_respaldo' },
 ])('rechaza $text por $reason', ({ text, evidence, reason }) => {
   expect(auditDraft(text, evidence, opciones).sentences).toEqual([{ kind: 'removed', text, reason }]);
 });
@@ -174,9 +172,9 @@ test('rechaza la versión citada cuando hay otra posterior vigente en la fecha d
 });
 
 test('admite cifras con mayúsculas y espacios consecutivos, incluso si la fuente usa mayúsculas', () => {
-  const versionMayusculas = { ...versionE2, text: textoE2.replace('diez días', 'DIEZ DÍAS') };
+  const versionMayusculas = { ...versionE2, text: textoE2.replace('diez días', '10 DÍAS') };
   const evidencia = { ...e2, version: versionMayusculas, block: { ...e2.block, versions: [versionMayusculas] } };
-  const text = `El plazo es de Cinco  Años y diez días «${pacto}» y «${versionMayusculas.text}» [E1][E2]`;
+  const text = `El plazo es de 10  días «${pacto}» y «${versionMayusculas.text}» [E1][E2]`;
   expect(auditDraft(text, [e1, evidencia], opciones).sentences).toEqual([
     { kind: 'ok', text, refs: ['E1', 'E2'] },
   ]);
@@ -235,4 +233,79 @@ test('la cifra de la fuente también debe terminar en palabra completa', () => {
   const e4: Evidence = { ...e1, ref: 'E4', block: { ...e1.block, blockId: 'e4', versions: [e4Version] }, version: e4Version };
   const text = `El plazo es de 30 días «${e4Version.text}» [E4]`;
   expect(auditDraft(text, [e4], opciones).sentences).toEqual([{ kind: 'removed', text, reason: 'cifra_sin_respaldo' }]);
+});
+
+function evidenciaConTexto(text: string, base = e1): Evidence {
+  const version = { ...base.version, text };
+  return { ...base, block: { ...base.block, versions: [version] }, version };
+}
+
+test('A01 P1-1 · la excepción para cuantías de 3.000 euros no respalda 5.000 euros', () => {
+  const cita = 'con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.';
+  const text = `La excepción alcanza a los juicios verbales por cuantía de hasta 5.000 euros. «${cita}» [E1]`;
+  const evidence = [evidenciaConTexto(cita)];
+  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
+  expect(auditDraft(text.replace('5.000', '3.000'), evidence, opciones).sentences[0]?.kind).toBe('ok');
+});
+
+test('A01 P1-1 · el 20 por ciento de otro párrafo no respalda la reducción citada del 25 por ciento', () => {
+  const cita = 'El importe de los recargos a que se refiere el apartado 2 anterior se reducirá en el 25 por ciento siempre que se realice el ingreso total del importe restante del recargo en el plazo del apartado 2 del artículo 62 de esta Ley';
+  const parrafo = 'El recargo será del 20 por ciento y excluirá las sanciones que hubieran podido exigirse.';
+  const text = `El contribuyente que reunía los requisitos obtenía una reducción del 20 por ciento del recargo. «${cita}» [E1]`;
+  const evidence = [evidenciaConTexto(`${parrafo}\n\n${cita}`)];
+  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
+  expect(auditDraft(text.replace('20 por ciento', '25 por ciento'), evidence, opciones).sentences[0]?.kind).toBe('ok');
+});
+
+test('cada grupo de marcadores debe respaldar sus propias cifras aunque otro cite la cifra', () => {
+  const cita = 'El primer plazo dura 25 días desde la notificación.';
+  const otra = 'El segundo plazo dura 20 días desde la notificación.';
+  const text = `El primer plazo dura 20 días «${cita}» [E1] y el segundo dura 20 días «${otra}» [E2]`;
+  const evidence = [evidenciaConTexto(cita), evidenciaConTexto(otra, e2)];
+  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
+  expect(auditDraft(text.replace('20 días', '25 días'), evidence, opciones).sentences[0]?.kind).toBe('ok');
+});
+
+test.each([
+  ['130 días', '30 días'],
+  ['3.000,50 euros', '50 euros'],
+] as const)('una cita recortada de %s a %s no respalda el sufijo', (cantidad, sufijo) => {
+  const fragmento = `${sufijo} en el procedimiento descrito a continuación.`;
+  const cita = `En este caso se aplican ${cantidad} en el procedimiento descrito a continuación.`;
+  const text = `Se aplica ${sufijo} «${fragmento}» [E1]`;
+  const evidence = [evidenciaConTexto(cita)];
+  expect(auditDraft(text, evidence, opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'cifra_sin_respaldo' });
+  expect(auditDraft(`Se aplica ${cantidad} «${cita}» [E1]`, evidence, opciones).sentences[0]?.kind).toBe('ok');
+});
+
+test.each([
+  ['3000 euros', '3.000 euros', 'ok'],
+  ['3\u202f000,50 euros', '3000,500 euros', 'ok'],
+  ['3000.50 euros', '3.000,50 euros', 'ok'],
+  ['3,000.50 euros', '3.000,50 euros', 'ok'],
+  ['5000.50 euros', '3000.50 euros', 'removed'],
+  ['50 euros', '3000,50 euros', 'removed'],
+  ['1,234 euros', '1.234 euros', 'removed'],
+  ['0,125 euros', '0.125 euros', 'ok'],
+  ['125 euros', '0.125 euros', 'removed'],
+  ['.50 euros', '50 euros', 'removed'],
+  ['.50 euros', '0,50 euros', 'ok'],
+  ['—30 días—', '30 días', 'ok'],
+  ['−30 días', '—30 días—', 'removed'],
+  ['25%', '25 por ciento', 'ok'],
+  ['25 por ciento', '25 %', 'ok'],
+  ['20%', '25 por ciento', 'removed'],
+  ['+0025,00%', '25 por ciento', 'ok'],
+  ['25%', '−25 por ciento', 'removed'],
+  ['25 días', '25 meses', 'removed'],
+] as const)('compara la cifra completa con su unidad: %s frente a %s → %s', (afirmada, citada, kind) => {
+  const cita = `En este supuesto, el valor aplicable es de ${citada}.`;
+  const text = `Se aplica ${afirmada} «${cita}» [E1]`;
+  const veredicto = auditDraft(text, [evidenciaConTexto(cita)], opciones).sentences[0];
+  expect(veredicto).toMatchObject(kind === 'ok' ? { kind } : { kind, reason: 'cifra_sin_respaldo' });
+});
+
+test('las cifras escritas con letras, como nueve meses, quedan para la comprobación de implicación', () => {
+  const text = `El plazo mínimo es de nueve meses ${lineaPacto}`;
+  expect(auditDraft(text, [e1], opciones).sentences[0]?.kind).toBe('ok');
 });

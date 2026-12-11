@@ -33,17 +33,19 @@ function extraerCitas(texto: string): string[] | null {
 export function vincularCitas(linea: string) {
   const texto = sinEtiquetas(linea);
   let desde = 0;
-  const grupos = Array.from(texto.matchAll(/(?:\[E\d+\]\s*)+/gu), (grupo) => {
-    const [marcadores] = grupo;
-    const citas = extraerCitas(texto.slice(desde, grupo.index));
-    desde = grupo.index + marcadores.length;
+  const tramos = Array.from(texto.matchAll(/(?:\[E\d+\]\s*)+/gu), (marca) => {
+    const [marcadores] = marca;
+    const tramo = texto.slice(desde, marca.index);
+    const citas = extraerCitas(tramo);
+    desde = marca.index + marcadores.length;
     const refs = Array.from(marcadores.matchAll(/\[(E\d+)\]/gu), ([, ref]) => ref ?? '');
-    return { citas, refs };
+    return { texto: tramo, grupo: { citas, refs } };
   });
+  const grupos = tramos.map(({ grupo }) => grupo);
   const resto = texto.slice(desde);
   const citasSueltas = extraerCitas(resto);
   const citaSuelta = citasSueltas === null || citasSueltas.length > 0;
-  return { grupos, finalRespaldado: !citaSuelta && /^\p{P}*$/u.test(resto.trim()), citaSuelta };
+  return { grupos, tramos, finalRespaldado: !citaSuelta && /^\p{P}*$/u.test(resto.trim()), citaSuelta };
 }
 
 type FalloCita = 'sin_cita' | 'cita_corta' | 'cita_no_literal';
