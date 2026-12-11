@@ -13,10 +13,10 @@ commit; git guarda lo anterior. Las citas del propietario se mantienen: son la a
 | D6 | 2026-12-11 | Propietario | El Plan 1 cubre solo el BOE de punta a punta; EUR-Lex, DGT y TC van en el Plan 2: «Sí, solo BOE». |
 | D7 | 2026-12-11 | Propietario | Codex hace el trabajo pesado y Claude audita y hace lo ligero: «encargar a codex el trabajo pesado y en claude aqui las auditorias». |
 | D8 | 2026-12-11 | Propietario | Todo queda documentado en Markdown al estilo corpushonduras: «quiero que todo lo que hagamos quede bien documentado». |
-| D9 | 2026-12-11 | Propietario | Producción: Haiku 5.5 redacta con Sonnet 5.5 como advisor; se aprovechan caché de prompts, Batches, salida estructurada y Workbench: «mejor usar sonnet de advisor». Detalle en [[plataforma-claude]]. |
+| D9 | 2026-12-11 | Propietario | Modelo del chat: Claude Haiku 5.5 por la API (clave de la Console), en desarrollo y en producción. Sonnet 5.5 como advisor queda **apagado** por defecto; solo se enciende con una decisión expresa y con tope de usos y de gasto propios: «prefiero hacerlo todo con haiku por la apikey y el tema de sonnet tenemos que controlarlo mucho». Detalle en [[plataforma-claude]]. |
 | D10 | 2026-12-11 | Propietario | Esta documentación es memoria del desarrollo; el chat nunca responde desde ella, solo desde evidencia oficial verificada al momento: «Sí, solo memoria». |
 | D11 | 2026-12-11 | Claude | Codex no consulta a Claude durante un encargo: el auditor debe ser independiente del autor. |
-| D12 | 2026-12-11 | Claude | Modelo local de desarrollo: `qwen3.5-9b-nothink` en LM Studio. |
+| D12 | 2026-12-11 | Propietario | Sin modelo local: el desarrollo también usa Haiku por la API, dentro del tope de gasto de D3 (incluye lo que se gaste desarrollando). |
 | D13 | 2026-12-11 | Propietario | Herramientas de desarrollo: CLIs en Node (`.mjs`) sin dependencias, con tests `node --test`, que funcionan antes que el producto; context-mode y graphify instalados y configurados, con graphify solo para ver quién llama a qué: «puedes tambien instalar context-mode y graphify, y dejarlos totalmente configurados». Ver [[herramientas-contexto]]. |
 | D16 | 2026-12-11 | Propietario | Repositorio privado en GitHub como copia remota y para la CI, que ejecuta la misma verificación que el pre-push: «Sí, privado». |
 | D18 | 2026-12-11 | Propietario | `.claude/settings.json` del proyecto deniega `git reset --hard`, `git push --force` y `--no-verify`: «Sí». |

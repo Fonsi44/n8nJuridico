@@ -10,8 +10,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
-- ...4 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- D10: docs/ es solo memoria del desarrollo; el chat nunca responde desde ella, solo con evidencia oficial verificada en el momento (propietario).
+- ...5 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - D16: repositorio privado en GitHub como copia remota y CI; la CI ejecuta la misma verificación que el pre-push (propietario).
 - D18: .claude/settings.json del proyecto deniega git reset --hard, git push --force y --no-verify (propietario). [.claude/settings.json]
 - D19: guardas B1-B4 (topes CLAUDE.md 40 líneas propias y DECISIONES 30 filas con aviso al 80 %, recibos sin scripts con «Aprendido:», gitleaks + 1 MiB, asunto <TARJETA|tipo>: resumen, pre-push=CI=herramientas/verificar.mjs). [herramientas/]
@@ -26,6 +25,7 @@ Replace this placeholder with a concise description of what this project does, w
 - D27: herramientas probadas antes que lo hecho a mano: Stryker, jscpd, complejidad ESLint + cobertura Vitest; actionlint, shellcheck, osv-scanner, lychee; lefthook + commitlint; knip bajo demanda.
 - D28: toda norma con su hook: cada regla de CLAUDE.md o de uso de CLIs se impone o recomienda con un gancho (como cli_reglas.py de corpushonduras).
 - D29: modo orquestador: subagentes con model sonnet (Sonnet 5.5) para investigar y lo mecánico; código con Codex gpt-6.2-sol; Claude coordina y audita.
+- D9/D12: solo Claude Haiku 5.5 por la API en desarrollo y producción; sin LM Studio ni qwen; Sonnet advisor apagado por defecto (solo con decisión expresa y tope propio).
 
 ## Notes
 - docs: diseño aprobado del chat jurídico v1
@@ -43,18 +43,18 @@ Replace this placeholder with a concise description of what this project does, w
 - `herramientas/lib/saber.mjs`
 - `Next.js`
 - `src/llm/`
-- `docs/, herramientas/`
 - `DECISIONES.md`
+- `docs/, herramientas/`
 - `/.codex/config.toml`
-- `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `herramientas/lib/codex.mjs`
 - `herramientas/lib/codex.test.mjs`
+- `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `docs/conocimiento/paginas/encargos-codex.md`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`
-- `herramientas/verificar.mjs`
 - `herramientas/`
+- `herramientas/verificar.mjs`
 - `docs/superpowers/`
 
 ## Open questions
