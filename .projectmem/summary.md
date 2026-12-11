@@ -33,6 +33,7 @@ Replace this placeholder with a concise description of what this project does, w
 - gotcha: Codex project .codex/config.toml: un [mcp_servers.X] enabled=false para un servidor que viene de un plugin (p. ej. cua_repl) rompe la carga con «invalid transport»; hay que desactivar el plugin con [plugins."..."] enabled=false. [.codex/config.toml]
 - T01-ESQUELETO integrada (cce19aa) y CI en verde con pnpm verificar (462fdd0). Desviaciones: sdk 1.19.0 y @types/node 26.6.11 por la antigüedad mínima de pnpm 12; TS 6.0.3 por typescript-eslint. Ver docs/conocimiento/paginas/dependencias-js.md. [package.json]
 - T02-VIGENCIA integrada (a4f2a32), CI verde. Comprobado: Codex sin MCP, ve .agents/skills y pjm brief funciona en su sandbox. Sin mutator: mutaciones a mano; sobrevivió «(Derogada)» y se añadió el caso. [src/core/vigencia.ts]
+- Merge: T04-AUDITORIA: auditDraft, auditoría del borrador línea a línea con abstención
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -45,15 +46,15 @@ Replace this placeholder with a concise description of what this project does, w
 - `docs/, herramientas/`
 - `DECISIONES.md`
 - `/.codex/config.toml`
-- `herramientas/lib/codex.test.mjs`
 - `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
-- `docs/conocimiento/paginas/encargos-codex.md`
-- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `herramientas/lib/codex.mjs`
+- `herramientas/lib/codex.test.mjs`
+- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
+- `docs/conocimiento/paginas/encargos-codex.md`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`
-- `herramientas/`
 - `herramientas/verificar.mjs`
+- `herramientas/`
 - `docs/superpowers/`
 
 ## Open questions
