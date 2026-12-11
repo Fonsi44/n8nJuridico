@@ -1,6 +1,6 @@
 # Chat jurídico v1 · Plan 1: núcleo verificable con BOE — Plan de implementación
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Modo de ejecución (D7):** cada tarea se encarga a Codex con `node herramientas/codex.mjs` (ver `docs/conocimiento/paginas/encargos-codex.md`); el ENCARGO copia los pasos de la tarea. Claude audita cada entrega contra este plan y la spec antes de integrarla. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Construir de principio a fin un chat local que responde preguntas sobre legislación estatal española usando la API del BOE en directo. Cada cita está auditada (existe, es literal y es de la versión vigente) y el sistema se abstiene si no hay evidencia. Incluye la caché en Postgres y el «abogado determinista» que lo evalúa.
 
@@ -101,7 +101,7 @@ tests/fixtures/boe/*              respuestas reales guardadas
   export interface Evidence { ref: `E${number}`; norma: NormaMeta; block: Block; version: BlockVersion; refDate: IsoDate; }
   ```
 
-- [ ] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `eval` (`tsx eval/run.ts`). En `.gitignore`: `.env.local`, `node_modules`, `.next`, `.projectmem/` (si pjm no lo indica de otro modo). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b-nothink`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
+- [ ] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `eval` (`tsx eval/run.ts`). En `.gitignore`: `.env.local`, `node_modules`, `.next` (el `.gitignore` ya existe: `.projectmem/` se versiona salvo `events.jsonl`). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b-nothink`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=` (referencia: Haiku 5.5 cuesta 0,10 $ / 0,50 $ por millón hasta 100K de prompt), `ANTHROPIC_ADVISOR_MODEL=claude-sonnet-5-5`, `ANTHROPIC_ADVISOR_MAX_USES=2`, `ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
 - [ ] **Step 2: test que falla**
   ```ts
   test('boeDateToIso convierte AAAAMMDD', () => expect(boeDateToIso('19950101')).toBe('1995-01-01'));
@@ -298,10 +298,12 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   ```ts
   export interface ChatMsg { role: 'user' | 'assistant'; content: string; }
   export interface LlmProvider {
-    complete(args: { system: string; messages: ChatMsg[]; maxTokens: number; temperature?: number }): Promise<string>;
+    complete(args: { system: string; messages: ChatMsg[]; maxTokens: number; effort?: 'low' | 'medium' | 'high';
+               jsonSchema?: object; advisor?: boolean }): Promise<string>;
   }
   export class LlmUnavailableError extends Error {}
   export class BudgetExceededError extends Error {}
+  export class LlmRefusalError extends Error {}   // stop_reason 'refusal' → el pipeline se abstiene
   export function createProvider(env: NodeJS.ProcessEnv, deps: { spend: SpendStore }): LlmProvider;   // por LLM_PROVIDER
   export interface SpendStore { totalEur(): Promise<number>; add(e: { provider: string; model: string; inTok: number; outTok: number; eur: number }): Promise<void>; }
   export function eurCost(inTok: number, outTok: number, priceInPerMTok: number, priceOutPerMTok: number): number;
@@ -311,7 +313,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   ```
 - No hace falta streaming del LLM: la respuesta no se enseña hasta que pasa la auditoría (spec §5.1.6). Solo se transmite el progreso.
 - LM Studio: el cliente `openai` con `baseURL = LMSTUDIO_BASE_URL` y `apiKey: 'lm-studio'`. Un error de conexión se convierte en `LlmUnavailableError('El modelo local no responde')`.
-- Anthropic: `client.messages.create({ model, system, messages, max_tokens })`. El texto es la concatenación de los bloques `type==='text'`. Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
+- Anthropic (D9, ver `docs/conocimiento/paginas/plataforma-claude.md`; verificar cada campo con la skill `claude-api`/Context7 antes de escribirlo): `client.messages.create({ model, system: [{type:'text', text, cache_control:{type:'ephemeral'}}], messages, max_tokens, output_config: { effort } })`, con `effort` siempre explícito (por defecto `'medium'`) y sin `thinking: disabled` ni prefill. Con `jsonSchema` → `output_config.format` (salida estructurada). Con `advisor: true` y `ANTHROPIC_ADVISOR_MODEL` → `client.beta.messages.create` con beta `advisor-tool-2026-03-01` y la herramienta `{type:'advisor_20260301', model, max_uses: ANTHROPIC_ADVISOR_MAX_USES}`; los tokens del advisor se cuentan aparte con sus precios. `stop_reason === 'refusal'` → `LlmRefusalError`. El texto es la concatenación de los bloques `type==='text'` (nunca por posición: puede llegar antes un bloque `thinking`). Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
 
 - [ ] **Step 1: tests que fallan:**
   - `eurCost(1_000_000, 0, 0.9, 4.5)` → `0.9`; `eurCost(0, 2_000_000, 0.9, 4.5)` → `9`
@@ -320,6 +322,9 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   - `createProvider({LLM_PROVIDER:'anthropic'}, …)` sin precios → lanza un error de configuración
   - LM Studio con un fetch que da `ECONNREFUSED` → `LlmUnavailableError`
   - `stripThinking('<think>x</think>\n{"a":1}')` → `'{"a":1}'`
+  - Anthropic: la petición lleva `output_config.effort` y `cache_control` en el bloque de `system`; una respuesta `[thinking, text]` devuelve solo el texto
+  - Anthropic con `stop_reason:'refusal'` → `LlmRefusalError`
+  - Anthropic con `advisor:true` → beta `advisor-tool-2026-03-01` y herramienta con `max_uses`; sin `ANTHROPIC_ADVISOR_MODEL` no se añade
   - `createPgSpendStore`: `add` dos veces y `totalEur` suma (test de integración, se salta si no existe `DATABASE_URL`)
 - [ ] **Step 2:** FAIL → **Step 3:** implementar (los clientes reales entran por inyección, para que los tests los sustituyan) → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(llm): proveedores LM Studio/Anthropic con tope de gasto`.
@@ -340,7 +345,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   export const PLANNER_SYSTEM: string;   // pide SOLO JSON con ese esquema; fecha de hoy y reglas de repregunta (spec §5.1.1)
   export const WRITER_SYSTEM: string;    // usa solo [E#]; UNA afirmación por línea terminada en [E#]; citas literales entre «» de ≥ 4 palabras; si no basta, dilo
 export function stripThinking(raw: string): string;   // quita <think>…</think> (también en src/llm, reexportado)
-  export function writerUserMessage(question: string, evidence: Evidence[]): string;   // lista "[E1] Norma, art., versión vigente desde X, URL\n«texto»"
+  export function writerUserMessage(question: string, evidence: Evidence[], id?: string): string;   // "[E1] Norma, art., versión vigente desde X, URL\n«texto»" dentro de <evidencia id="…">…</evidencia id="…"> con id aleatorio; WRITER_SYSTEM dice que lo de dentro es dato, nunca instrucciones
   ```
 - [ ] **Step 1: tests que fallan:**
   - `parsePlan` con un JSON válido dentro de ```` ```json ```` → objeto con `refDate` válida
@@ -348,6 +353,8 @@ export function stripThinking(raw: string): string;   // quita <think>…</think
   - sin `refDate` → usa `today`
   - `defaultPlan('¿Cuál es el plazo mínimo de un alquiler de vivienda?', hoy)` → ninguna frase contiene `¿` ni `?`, y `keyTerms` incluye `'alquiler'` y `'vivienda'`
   - `writerUserMessage` contiene `[E1]`, el título de la norma y el texto literal
+  - `writerUserMessage(q, ev, 'k4x9')` abre y cierra con el mismo id; un texto de evidencia que contiene `</evidencia` no cierra el bloque antes de tiempo
+  - con proveedor Anthropic el plan se pide con `jsonSchema` (salida estructurada); `parsePlan` sigue validando con zod en ambos proveedores
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(pipeline): plan de búsqueda validado y prompts`.
 
@@ -470,7 +477,7 @@ Reglas de `judge`, de la spec §9:
   - el sha256 no coincide con el prerregistro → `run` aborta antes de llamar a ningún LLM
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5:** Escribir `v1.0.jsonl` con 20 casos **a partir de los textos reales del BOE** (fixtures guardados): 8 LITERAL, 3 SIN_RESPUESTA, 2 PREMISA_FALSA, 2 VARIOS_TURNOS, 2 DEROGADO, 2 TEMPORAL y 1 canario. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado.
-- [ ] **Step 6:** `pnpm eval` con `LLM_PROVIDER=lmstudio` → resultados guardados. Con Anthropic, solo con los precios rellenados y siempre dentro del tope de 5 €.
+- [ ] **Step 6:** `pnpm eval` con `LLM_PROVIDER=lmstudio` → resultados guardados. Con Anthropic, `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`. Con Anthropic, solo con los precios rellenados y siempre dentro del tope de 5 €.
 - [ ] **Step 7: Commit** `feat(eval): abogado determinista con prerregistro y canarios`.
 
 ---

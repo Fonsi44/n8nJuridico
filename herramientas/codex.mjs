@@ -43,10 +43,15 @@ function preparar(tarjeta, slug) {
   if (git(RAIZ, "status", "--porcelain")) console.warn("aviso: hay cambios sin comitear; el worktree parte de HEAD y no los verá");
   const worktree = path.resolve(RAIZ, "..", `${path.basename(RAIZ)}-wt-${slug}`);
   const rama = `codex/${slug}`;
-  git(RAIZ, "worktree", "add", "-b", rama, worktree, "HEAD");
+  const existe = git(RAIZ, "branch", "--list", rama) !== "";
+  if (existe && !fs.existsSync(worktree)) fallar(`la rama ${rama} existe sin worktree; revísala a mano`);
+  if (existe) console.log(`reencargo: reutilizo ${worktree} (rama ${rama})`);
+  else git(RAIZ, "worktree", "add", "-b", rama, worktree, "HEAD");
+  // En un reencargo la base es el punto de partida de la rama: el diff acumula todo lo hecho en ella.
+  const base = existe ? git(RAIZ, "merge-base", "HEAD", rama) : git(RAIZ, "rev-parse", "HEAD");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "ENCARGO.md"), fs.readFileSync(PLANTILLA, "utf8").replaceAll("<<TARJETA>>", tarjeta));
-  const inicio = { tarjeta, slug, worktree, rama, base_oid: git(RAIZ, "rev-parse", "HEAD"), creado_utc: ahora() };
+  const inicio = { tarjeta, slug, worktree, rama, base_oid: base, creado_utc: ahora() };
   fs.writeFileSync(path.join(dir, "INICIO.json"), `${JSON.stringify(inicio, null, 2)}\n`);
   console.log(`recibo: ${path.relative(RAIZ, dir)}/ENCARGO.md (rellénalo)\nworktree: ${worktree} (rama ${rama})`);
 }
@@ -102,7 +107,7 @@ async function lanzar(tarjeta, args) {
 
   const resultado = path.join(inicio.worktree, "tmp_codex/RESULTADO.md");
   if (fs.existsSync(resultado)) fs.copyFileSync(resultado, path.join(dir, "RESULTADO.md"));
-  git(inicio.worktree, "add", "-A", "--", ".", ":(exclude)tmp_codex");
+  git(inicio.worktree, "add", "-A"); // tmp_codex/ ya está en .gitignore
   const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", inicio.base_oid],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   fs.writeFileSync(path.join(dir, "codex.diff"), diff);

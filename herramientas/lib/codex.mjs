@@ -19,6 +19,7 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
 6. Temporales en tmp_codex/ (TMPDIR="$PWD/tmp_codex"). Nada fuera de este worktree.
 7. Fuentes web: respeta robots.txt y los límites de uso; nunca saltes un 403 ni un CAPTCHA. No llames a APIs de pago.
 8. Secretos: nunca en el repositorio; solo en .env.local, que no se versiona.
+8b. projectmem: solo lectura y siempre con project="n8njuridico" (el worktree no está registrado). Las decisiones y fallos van a RESULTADO.md; el coordinador los registra.
 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
 10. No pares a preguntar: decide de forma conservadora y explica la decisión.
 11. No envíes mensajes de avance. Al terminar escribe tmp_codex/RESULTADO.md con estos apartados:

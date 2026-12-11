@@ -118,6 +118,12 @@ Una interfaz `LlmProvider { completeJson(schema, msgs), streamText(msgs) }` con 
 Se elige con `LLM_PROVIDER=lmstudio|anthropic` y el modelo con `LLM_MODEL`. Las pruebas usan un proveedor
 falso que devuelve respuestas predefinidas.
 
+**Ampliación D9 (propietario, 2026-12-11):** en producción Haiku 5.5 redacta y puede consultar a
+Sonnet 5.5 como *advisor* dentro de la misma llamada (`max_uses` acotado). Sigue habiendo dos llamadas
+nuestras al LLM; el advisor añade consultas internas que cuentan en el tope de gasto. Se usan además
+caché de prompts, salida estructurada para el plan, Batches para el evaluador y Workbench para afinar
+prompts. Detalle: `docs/conocimiento/paginas/plataforma-claude.md`.
+
 ## 6. Fuentes (verificado el 2026-12-11)
 
 ### 6.1 BOE — legislación consolidada (núcleo de la v1)

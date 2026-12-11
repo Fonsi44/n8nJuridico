@@ -20,8 +20,9 @@ Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Cla
    Modelo y esfuerzo por defecto: los de `~/.codex/config.toml`; se cambian con `--modelo`/`--esfuerzo`.
 5. **Auditar** (Claude): leer RESULTADO y diff, ejecutar los tests en el worktree, revisar contra plan
    y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO` y hallazgos P1/P2/P3.
-   Si NO: nuevo encargo `<TARJETA>B` en el mismo worktree con los hallazgos.
-6. **Integrar**: commit en la rama `codex/<slug>` y `git merge --ff-only` en `main`.
+   Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama; el ENCARGO lleva los hallazgos.
+6. **Integrar**: commit en la rama `codex/<slug>`; `git -C <worktree> rebase main` (main avanza con
+   docs y recibos mientras Codex trabaja); tests otra vez; `git merge --ff-only codex/<slug>` en `main`.
 7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main).
 
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.

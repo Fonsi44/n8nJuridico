@@ -34,6 +34,7 @@ test("el prompt antepone las reglas al encargo", () => {
   assert.ok(prompt.endsWith("ENCARGO"));
   assert.match(REGLAS, /tmp_codex\/RESULTADO\.md/);
   assert.match(REGLAS, /No hagas commit/);
+  assert.match(REGLAS, /project="n8njuridico"/);
 });
 
 test("nombre del recibo: fecha local AAAAMMDD y tarjeta", () => {
