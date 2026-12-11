@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a435" tipo="precepto" titulo="Artículo 435">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 435. Denominación social.</p>
+        <p class="parrafo">1. La denominación de la sociedad nueva empresa estará formada por los dos apellidos y el nombre de uno de los socios fundadores seguidos de un código alfanumérico que permita la identificación de la sociedad de manera única e inequívoca.</p>
+        <p class="parrafo">El procedimiento de asignación del código se regulará por orden del Ministro de Economía y Hacienda.</p>
+        <p class="parrafo">2. En la denominación de la compañía deberá figurar necesariamente la indicación «Sociedad Limitada nueva empresa» o su abreviatura «SLNE».</p>
+        <p class="parrafo">3. La denominación social se incorporará inmediatamente a una subsección especial de la Sección de Denominaciones del Registro Mercantil Central, quedando constancia de ello en la correspondiente certificación que se expida. Las certificaciones acreditativas de la denominación de la sociedad nueva empresa podrán pedirse, indistintamente, por un socio o por un tercero en su nombre. El beneficiario o interesado a cuyo favor se expida la certificación coincidirá necesariamente con el socio fundador que figura en la expresada denominación.</p>
+      </version>
+      <version id_norma="BOE-A-2011-13240" fecha_publicacion="20110802" fecha_vigencia="20111002">
+        <p class="articulo">Artículo 435. Denominación social.</p>
+        <p class="parrafo">1. En su constitución, la denominación de la sociedad nueva empresa estará formada por los dos apellidos y el nombre de uno de los socios fundadores seguidos de un código alfanumérico que permita la identificación de la sociedad de manera única e inequívoca.</p>
+        <p class="parrafo">2. En la denominación de la compañía deberá figurar necesariamente la indicación «Sociedad Limitada nueva empresa» o su abreviatura «SLNE».</p>
+        <p class="parrafo">3. La denominación social se incorporará inmediatamente a una subsección especial de la Sección de Denominaciones del Registro Mercantil Central, quedando constancia de ello en la correspondiente certificación que se expida. Las certificaciones acreditativas de la denominación de la sociedad nueva empresa podrán pedirse, indistintamente, por un socio o por un tercero en su nombre. El beneficiario o interesado a cuyo favor se expida la certificación coincidirá necesariamente con el socio fundador que figura en la expresada denominación.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica el apartado 1 por el art. 1.26 de la Ley 25/2011, de 1 de agosto. <a class="refPost">Ref. BOE-A-2011-13240</a>.</p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2022-15818" fecha_publicacion="20220929" fecha_vigencia="20221019">
+        <p class="articulo">Artículo 435. Denominación social.</p>
+        <p class="parrafo">
+          <strong>(Derogado)</strong>
+        </p>
+        <blockquote>
+          <p class="nota_pie">Se deroga por el art. 2.6 de la Ley 18/2022, de 28 de septiembre. <a class="refPost">Ref. BOE-A-2022-15818#a2</a></p>
+          <p class="nota_pie">Se modifica el apartado 1 por el art. 1.26 de la Ley 25/2011, de 1 de agosto. <a class="refPost">Ref. BOE-A-2011-13240</a>.</p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

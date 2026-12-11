@@ -12,4 +12,5 @@ Fijado el 11 de diciembre de 2026 conforme a D20 y a la sección 9 de la especif
 2. Cerrar el contenido y calcular su huella sobre los bytes del archivo con `shasum -a 256 eval/cases/v1.0.jsonl`. Sustituir `PENDIENTE` por la huella antes de la primera medición.
 3. Conservar batería, fixtures y prerregistro juntos. Cualquier modificación de la batería o de los umbrales requiere una nueva versión con su propio sello. El banco de ejemplo sirve para probar el evaluador.
 
-sha256: PENDIENTE
+sha256: 1fb5eec2ff9ee4f5149c6779020fbd3afb660f08fc3865f2d85df64cbd6858d8
+Fecha de sellado: 2026-12-11

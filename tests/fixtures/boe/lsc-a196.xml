@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a196" tipo="precepto" titulo="Artículo 196">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 196. Derecho de información en la sociedad de responsabilidad limitada.</p>
+        <p class="parrafo">1. Los socios de la sociedad de responsabilidad limitada podrán solicitar por escrito, con anterioridad a la reunión de la junta general o verbalmente durante la misma, los informes o aclaraciones que estimen precisos acerca de los asuntos comprendidos en el orden del día.</p>
+        <p class="parrafo">2. El órgano de administración estará obligado a proporcionárselos, en forma oral o escrita de acuerdo con el momento y la naturaleza de la información solicitada, salvo en los casos en que, a juicio del propio órgano, la publicidad de ésta perjudique el interés social.</p>
+        <p class="parrafo">3. No procederá la denegación de la información cuando la solicitud esté apoyada por socios que representen, al menos, el veinticinco por ciento del capital social.</p>
+      </version>
+    </bloque>
+  </data>
+</response>

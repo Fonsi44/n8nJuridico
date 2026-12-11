@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a253" tipo="precepto" titulo="Artículo 253">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 253. Formulación.</p>
+        <p class="parrafo">1. Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.</p>
+        <p class="parrafo">2. Las cuentas anuales y el informe de gestión deberán ser firmados por todos los administradores. Si faltare la firma de alguno de ellos se señalará en cada uno de los documentos en que falte, con expresa indicación de la causa.</p>
+      </version>
+      <version id_norma="BOE-A-2018-17989" fecha_publicacion="20181229" fecha_vigencia="20181230">
+        <p class="articulo">Artículo 253. Formulación.</p>
+        <p class="parrafo">1. Los administradores de la sociedad están obligados a formular, en el plazo máximo de tres meses contados a partir del cierre del ejercicio social, las cuentas anuales, el informe de gestión, que incluirá, cuando proceda, el estado de información no financiera, y la propuesta de aplicación del resultado, así como, en su caso, las cuentas y el informe de gestión consolidados.</p>
+        <p class="parrafo">2. Las cuentas anuales y el informe de gestión, incluido cuando proceda, el estado de información no financiera, deberán ser firmados por todos los administradores. Si faltare la firma de alguno de ellos se señalará en cada uno de los documentos en que falte, con expresa indicación de la causa.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica por el art. 2.2 de la Ley 11/2018, de 28 de diciembre. <a class="refPost">Ref. BOE-A-2018-17989</a></p>
+          <p class="nota_pie_2">Téngase en cuenta que esta modificación será de aplicación para los ejercicios económicos que se inicien a partir del 1 de enero de 2018, según establece la disposición transitoria de la citada Ley.</p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

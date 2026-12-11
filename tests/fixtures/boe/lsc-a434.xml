@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a434" tipo="precepto" titulo="Artículo 434">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 434. Régimen jurídico.</p>
+        <p class="parrafo">La sociedad nueva empresa se regula en este título como especialidad de la sociedad de responsabilidad limitada.</p>
+      </version>
+      <version id_norma="BOE-A-2022-15818" fecha_publicacion="20220929" fecha_vigencia="20221019">
+        <p class="articulo">Artículo 434. Régimen jurídico.</p>
+        <p class="parrafo">
+          <strong>(Derogado)</strong>
+        </p>
+        <blockquote>
+          <p class="nota_pie">Se deroga por el art. 2.6 de la Ley 18/2022, de 28 de septiembre. <a class="refPost">Ref. BOE-A-2022-15818#a2</a></p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

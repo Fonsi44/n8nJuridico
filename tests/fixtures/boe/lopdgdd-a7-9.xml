@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a7-9" tipo="precepto" titulo="Artículo 77">
+      <version id_norma="BOE-A-2018-16673" fecha_publicacion="20181206" fecha_vigencia="20181207">
+        <p class="articulo">Artículo 77. Régimen aplicable a determinadas categorías de responsables o encargados del tratamiento.</p>
+        <p class="parrafo">1. El régimen establecido en este artículo será de aplicación a los tratamientos de los que sean responsables o encargados:</p>
+        <p class="parrafo_2">a) Los órganos constitucionales o con relevancia constitucional y las instituciones de las comunidades autónomas análogas a los mismos.</p>
+        <p class="parrafo">b) Los órganos jurisdiccionales.</p>
+        <p class="parrafo">c) La Administración General del Estado, las Administraciones de las comunidades autónomas y las entidades que integran la Administración Local.</p>
+        <p class="parrafo">d) Los organismos públicos y entidades de Derecho público vinculadas o dependientes de las Administraciones Públicas.</p>
+        <p class="parrafo">e) Las autoridades administrativas independientes.</p>
+        <p class="parrafo">f)	El Banco de España.</p>
+        <p class="parrafo">g) Las corporaciones de Derecho público cuando las finalidades del tratamiento se relacionen con el ejercicio de potestades de derecho público.</p>
+        <p class="parrafo">h) Las fundaciones del sector público.</p>
+        <p class="parrafo">i)	Las Universidades Públicas.</p>
+        <p class="parrafo">j)	Los consorcios.</p>
+        <p class="parrafo">k)	Los grupos parlamentarios de las Cortes Generales y las Asambleas Legislativas autonómicas, así como los grupos políticos de las Corporaciones Locales.</p>
+        <p class="parrafo_2">2. Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución sancionando a las mismas con apercibimiento. La resolución establecerá asimismo las medidas que proceda adoptar para que cese la conducta o se corrijan los efectos de la infracción que se hubiese cometido.</p>
+        <p class="parrafo">La resolución se notificará al responsable o encargado del tratamiento, al órgano del que dependa jerárquicamente, en su caso, y a los afectados que tuvieran la condición de interesado, en su caso.</p>
+        <p class="parrafo">3. Sin perjuicio de lo establecido en el apartado anterior, la autoridad de protección de datos propondrá también la iniciación de actuaciones disciplinarias cuando existan indicios suficientes para ello. En este caso, el procedimiento y las sanciones a aplicar serán las establecidas en la legislación sobre régimen disciplinario o sancionador que resulte de aplicación.</p>
+        <p class="parrafo">Asimismo, cuando las infracciones sean imputables a autoridades y directivos, y se acredite la existencia de informes técnicos o recomendaciones para el tratamiento que no hubieran sido debidamente atendidos, en la resolución en la que se imponga la sanción se incluirá una amonestación con denominación del cargo responsable y se ordenará la publicación en el Boletín Oficial del Estado o autonómico que corresponda.</p>
+        <p class="parrafo">4. Se deberán comunicar a la autoridad de protección de datos las resoluciones que recaigan en relación con las medidas y actuaciones a que se refieren los apartados anteriores.</p>
+        <p class="parrafo">5. Se comunicarán al Defensor del Pueblo o, en su caso, a las instituciones análogas de las comunidades autónomas las actuaciones realizadas y las resoluciones dictadas al amparo de este artículo.</p>
+        <p class="parrafo">6. Cuando la autoridad competente sea la Agencia Española de Protección de Datos, esta publicará en su página web con la debida separación las resoluciones referidas a las entidades del apartado 1 de este artículo, con expresa indicación de la identidad del responsable o encargado del tratamiento que hubiera cometido la infracción.</p>
+        <p class="parrafo">Cuando la competencia corresponda a una autoridad autonómica de protección de datos se estará, en cuanto a la publicidad de estas resoluciones, a lo que disponga su normativa específica.</p>
+      </version>
+      <version id_norma="BOE-A-2023-11022" fecha_publicacion="20230509" fecha_vigencia="20230510">
+        <p class="articulo">Artículo 77. Régimen aplicable a determinadas categorías de responsables o encargados del tratamiento.</p>
+        <p class="parrafo">1. El régimen establecido en este artículo será de aplicación a los tratamientos de los que sean responsables o encargados:</p>
+        <p class="parrafo_2">a) Los órganos constitucionales o con relevancia constitucional y las instituciones de las comunidades autónomas análogas a los mismos.</p>
+        <p class="parrafo">b) Los órganos jurisdiccionales.</p>
+        <p class="parrafo">c) La Administración General del Estado, las Administraciones de las comunidades autónomas y las entidades que integran la Administración Local.</p>
+        <p class="parrafo">d) Los organismos públicos y entidades de Derecho público vinculadas o dependientes de las Administraciones Públicas.</p>
+        <p class="parrafo">e) Las autoridades administrativas independientes.</p>
+        <p class="parrafo">f) El Banco de España.</p>
+        <p class="parrafo">g) Las corporaciones de Derecho público cuando las finalidades del tratamiento se relacionen con el ejercicio de potestades de derecho público.</p>
+        <p class="parrafo">h) Las fundaciones del sector público.</p>
+        <p class="parrafo">i) Las Universidades Públicas.</p>
+        <p class="parrafo">j) Los consorcios.</p>
+        <p class="parrafo">k) Los grupos parlamentarios de las Cortes Generales y las Asambleas Legislativas autonómicas, así como los grupos políticos de las Corporaciones Locales.</p>
+        <p class="parrafo_2">2. Cuando los responsables o encargados enumerados en el apartado 1 cometiesen alguna de las infracciones a las que se refieren los artículos 72 a 74 de esta ley orgánica, la autoridad de protección de datos que resulte competente dictará resolución declarando la infracción y estableciendo, en su caso, las medidas que proceda adoptar para que cese la conducta o se corrijan los efectos de la infracción que se hubiese cometido, con excepción de la prevista en el artículo 58.2.i del Reglamento (UE) 2016/679 del Parlamento Europeo y del Consejo, de 27 de abril de 2016.</p>
+        <p class="parrafo">La resolución se notificará al responsable o encargado del tratamiento, al órgano del que dependa jerárquicamente, en su caso, y a los afectados que tuvieran la condición de interesado, en su caso.</p>
+        <p class="parrafo">3. Sin perjuicio de lo establecido en el apartado anterior, la autoridad de protección de datos propondrá también la iniciación de actuaciones disciplinarias cuando existan indicios suficientes para ello. En este caso, el procedimiento y las sanciones a aplicar serán las establecidas en la legislación sobre régimen disciplinario o sancionador que resulte de aplicación.</p>
+        <p class="parrafo">Asimismo, cuando las infracciones sean imputables a autoridades y directivos, y se acredite la existencia de informes técnicos o recomendaciones para el tratamiento que no hubieran sido debidamente atendidos, en la resolución en la que se imponga la sanción se incluirá una amonestación con denominación del cargo responsable y se ordenará la publicación en el Boletín Oficial del Estado o autonómico que corresponda.</p>
+        <p class="parrafo">4. Se deberán comunicar a la autoridad de protección de datos las resoluciones que recaigan en relación con las medidas y actuaciones a que se refieren los apartados anteriores.</p>
+        <p class="parrafo">5. Se comunicarán al Defensor del Pueblo o, en su caso, a las instituciones análogas de las comunidades autónomas las actuaciones realizadas y las resoluciones dictadas al amparo de este artículo.</p>
+        <p class="parrafo">6. Cuando la autoridad competente sea la Agencia Española de Protección de Datos, esta publicará en su página web con la debida separación las resoluciones referidas a las entidades del apartado 1 de este artículo, con expresa indicación de la identidad del responsable o encargado del tratamiento que hubiera cometido la infracción.</p>
+        <p class="parrafo">Cuando la competencia corresponda a una autoridad autonómica de protección de datos se estará, en cuanto a la publicidad de estas resoluciones, a lo que disponga su normativa específica.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica el apartado 2 por la disposición final 9.9 de la Ley 11/2023, de 8 de mayo. <a class="refPost">Ref. BOE-A-2023-11022#df-9</a></p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

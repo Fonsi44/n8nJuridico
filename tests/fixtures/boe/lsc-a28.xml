@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a28" tipo="precepto" titulo="Artículo 28">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 28. Autonomía de la voluntad.</p>
+        <p class="parrafo">En la escritura y en los estatutos se podrán incluir, además, todos los pactos y condiciones que los socios fundadores juzguen conveniente establecer, siempre que no se opongan a las leyes ni contradigan los principios configuradores del tipo social elegido.</p>
+      </version>
+    </bloque>
+  </data>
+</response>

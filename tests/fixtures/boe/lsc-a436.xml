@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a436" tipo="precepto" titulo="Artículo 436">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 436. Objeto social.</p>
+        <p class="parrafo">1. La sociedad nueva empresa tendrá como objeto social todas o alguna de las siguientes actividades, que se transcribirán literalmente en los estatutos: agrícola, ganadera, forestal, pesquera, industrial, de construcción, comercial, turística, de transportes, de comunicaciones, de intermediación, de profesionales o de servicios en general.</p>
+        <p class="parrafo">2. Además, los socios fundadores podrán incluir en el objeto social cualquier actividad singular distinta de las anteriores. Si la inclusión de dicha actividad singular diera lugar a una calificación negativa del registrador mercantil de la escritura de constitución de la sociedad, no se paralizará su inscripción, que se practicará, sin la actividad singular en cuestión, siempre que los socios fundadores lo consientan expresamente en la propia escritura de constitución o con posterioridad.</p>
+        <p class="parrafo">3. En ningún caso podrán incluirse en el objeto social aquellas actividades para las cuales se exija forma de sociedad anónima ni aquellas cuyo ejercicio implique objeto único y exclusivo.</p>
+      </version>
+      <version id_norma="BOE-A-2022-15818" fecha_publicacion="20220929" fecha_vigencia="20221019">
+        <p class="articulo">Artículo 436. Objeto social.</p>
+        <p class="parrafo">
+          <strong>(Derogado)</strong>
+        </p>
+        <blockquote>
+          <p class="nota_pie">Se deroga por el art. 2.6 de la Ley 18/2022, de 28 de septiembre. <a class="refPost">Ref. BOE-A-2022-15818#a2</a></p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

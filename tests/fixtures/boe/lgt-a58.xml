@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a58" tipo="precepto" titulo="Artículo 58">
+      <version id_norma="BOE-A-2003-23186" fecha_publicacion="20031218" fecha_vigencia="20040701">
+        <p class="articulo">Artículo 58. Deuda tributaria.</p>
+        <p class="parrafo">1. La deuda tributaria estará constituida por la cuota o cantidad a ingresar que resulte de la obligación tributaria principal o de las obligaciones de realizar pagos a cuenta.</p>
+        <p class="parrafo">2. Además, la deuda tributaria estará integrada, en su caso, por:</p>
+        <p class="parrafo_2">a) El interés de demora.</p>
+        <p class="parrafo">b) Los recargos por declaración extemporánea.</p>
+        <p class="parrafo">c) Los recargos del período ejecutivo.</p>
+        <p class="parrafo">d) Los recargos exigibles legalmente sobre las bases o las cuotas, a favor del Tesoro o de otros entes públicos.</p>
+        <p class="parrafo_2">3. Las sanciones tributarias que puedan imponerse de acuerdo con lo dispuesto en el título IV de esta ley no formarán parte de la deuda tributaria, pero en su recaudación se aplicarán las normas incluidas en el capítulo V del título III de esta ley.</p>
+      </version>
+    </bloque>
+  </data>
+</response>

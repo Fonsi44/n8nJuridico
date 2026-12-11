@@ -1,0 +1,40 @@
+{
+    "status": {
+        "code": "200",
+        "text": "ok"
+    },
+    "data": [
+        {
+            "fecha_actualizacion": "20251219T123733Z",
+            "identificador": "BOE-A-2010-10544",
+            "ambito": {
+                "codigo": "1",
+                "texto": "Estatal"
+            },
+            "departamento": {
+                "codigo": "7710",
+                "texto": "Ministerio de la Presidencia"
+            },
+            "rango": {
+                "codigo": "1310",
+                "texto": "Real Decreto Legislativo"
+            },
+            "fecha_disposicion": "20100702",
+            "numero_oficial": "1\/2010",
+            "titulo": "Real Decreto Legislativo 1\/2010, de 2 de julio, por el que se aprueba el texto refundido de la Ley de Sociedades de Capital.",
+            "diario": "Bolet\u00edn Oficial del Estado",
+            "fecha_publicacion": "20100703",
+            "diario_numero": "161",
+            "fecha_vigencia": "20100901",
+            "estatus_derogacion": "N",
+            "estatus_anulacion": "N",
+            "vigencia_agotada": "N",
+            "estado_consolidacion": {
+                "codigo": "3",
+                "texto": "Finalizado"
+            },
+            "url_eli": "https:\/\/www.boe.es\/eli\/es\/rdlg\/2010\/07\/02\/1",
+            "url_html_consolidada": "https:\/\/www.boe.es\/buscar\/act.php?id=BOE-A-2010-10544"
+        }
+    ]
+}

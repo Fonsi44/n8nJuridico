@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a4" tipo="precepto" titulo="Artículo 4">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 4. Capital social mínimo.</p>
+        <p class="parrafo">1. El capital de la sociedad de responsabilidad limitada no podrá ser inferior a tres mil euros y se expresará precisamente en esa moneda.</p>
+        <p class="parrafo">2. El capital social de la sociedad anónima no podrá ser inferior a sesenta mil euros y se expresará precisamente en esa moneda.</p>
+      </version>
+      <version id_norma="BOE-A-2013-10074" fecha_publicacion="20130928" fecha_vigencia="20130929">
+        <p class="articulo">Artículo 4. Capital social mínimo.</p>
+        <p class="parrafo">1. El capital de la sociedad de responsabilidad limitada no podrá ser inferior a tres mil euros y se expresará precisamente en esa moneda.</p>
+        <p class="parrafo">2. No obstante lo establecido en el apartado anterior, podrán constituirse sociedades de responsabilidad limitada con una cifra de capital social inferior al mínimo legal en los términos previstos en el artículo siguiente.</p>
+        <p class="parrafo">3. El capital social de la sociedad anónima no podrá ser inferior a sesenta mil euros y se expresará precisamente en esa moneda.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica por el art. 12.1 de la Ley 14/2013, de 27 de septiembre. <a class="refPost">Ref. BOE-A-2013-10074</a>.</p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2022-15818" fecha_publicacion="20220929" fecha_vigencia="20221019">
+        <p class="articulo">Artículo 4. Capital social mínimo.</p>
+        <p class="parrafo">1. El capital de la sociedad de responsabilidad limitada no podrá ser inferior a un euro y se expresará precisamente en esa moneda.</p>
+        <p class="parrafo">Mientras el capital de las sociedades de responsabilidad limitada no alcance la cifra de tres mil euros, se aplicarán las siguientes reglas:</p>
+        <p class="parrafo_2">Deberá destinarse a la reserva legal una cifra al menos igual al 20 por ciento del beneficio hasta que dicha reserva junto con el capital social alcance el importe de tres mil euros.</p>
+        <p class="parrafo">En caso de liquidación, voluntaria o forzosa, si el patrimonio de la sociedad fuera insuficiente para atender el pago de las obligaciones sociales, los socios responderán solidariamente de la diferencia entre el importe de tres mil euros y la cifra del capital suscrito.</p>
+        <p class="parrafo_2">2. El capital social de la sociedad anónima no podrá ser inferior a sesenta mil euros y se expresará precisamente en esa moneda.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica por el art. 2.1 de la Ley 18/2022, de 28 de septiembre. <a class="refPost">Ref. BOE-A-2022-15818#a2</a></p>
+          <p class="nota_pie">Se modifica por el art. 12.1 de la Ley 14/2013, de 27 de septiembre. <a class="refPost">Ref. BOE-A-2013-10074</a>.</p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a517" tipo="precepto" titulo="Artículo 517">
+      <version id_norma="BOE-A-2000-323" fecha_publicacion="20000108" fecha_vigencia="20010108">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Sólo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales firmes.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º Las escrituras públicas, con tal que sea primera copia ; o si es segunda que esté dada en virtud de mandamiento judicial y con citación de la persona a quien deba perjudicar, o de su causante, o que se expida con la conformidad de todas las partes.</p>
+        <p class="parrafo">5.º Las pólizas de contratos mercantiles firmadas por las partes y por corredor de comercio colegiado que las intervenga, con tal que se acompañe certificación en la que dicho corredor acredite la conformidad de la póliza con los asientos de su libro registro y la fecha de éstos.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.º El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en casos de rebeldía del acusado o de sentencia absolutoria o sobreseimiento en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <p class="parrafo">9.º Las demás resoluciones judiciales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+      </version>
+      <version id_norma="BOE-A-2003-23646" fecha_publicacion="20031226" fecha_vigencia="20040326">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Sólo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º Las escrituras públicas, con tal que sea primera copia ; o si es segunda que esté dada en virtud de mandamiento judicial y con citación de la persona a quien deba perjudicar, o de su causante, o que se expida con la conformidad de todas las partes.</p>
+        <p class="parrafo">5.º Las pólizas de contratos mercantiles firmadas por las partes y por corredor de comercio colegiado que las intervenga, con tal que se acompañe certificación en la que dicho corredor acredite la conformidad de la póliza con los asientos de su libro registro y la fecha de éstos.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.º El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en casos de rebeldía del acusado o de sentencia absolutoria o sobreseimiento en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <p class="parrafo">9.º Las demás resoluciones judiciales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 1.1 de la Ley 60/2003, de 23 de diciembre. <a class="refPost">Ref. BOE-A-2003-23646</a></p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2011-15937" fecha_publicacion="20111011" fecha_vigencia="20111031">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Sólo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º Las escrituras públicas, con tal que sea primera copia ; o si es segunda que esté dada en virtud de mandamiento judicial y con citación de la persona a quien deba perjudicar, o de su causante, o que se expida con la conformidad de todas las partes.</p>
+        <p class="parrafo">5.º Las pólizas de contratos mercantiles firmadas por las partes y por corredor de comercio colegiado que las intervenga, con tal que se acompañe certificación en la que dicho corredor acredite la conformidad de la póliza con los asientos de su libro registro y la fecha de éstos.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.º El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en casos de rebeldía del acusado o de sentencia absolutoria o sobreseimiento en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <p class="parrafo">9.º Las demás resoluciones procesales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica el punto 9 del apartado 2 por el art. 4.24 de la Ley 37/2011, de 10 de octubre. <a class="refPost">Ref. BOE-A-2011-15937</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 1.1 de la Ley 60/2003, de 23 de diciembre. <a class="refPost">Ref. BOE-A-2003-23646</a></p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2012-3152" fecha_publicacion="20120306" fecha_vigencia="20120307">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Sólo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales y los acuerdos de mediación, debiendo estos últimos haber sido elevados a escritura pública de acuerdo con la Ley de mediación en asuntos civiles y mercantiles.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º Las escrituras públicas, con tal que sea primera copia ; o si es segunda que esté dada en virtud de mandamiento judicial y con citación de la persona a quien deba perjudicar, o de su causante, o que se expida con la conformidad de todas las partes.</p>
+        <p class="parrafo">5.º Las pólizas de contratos mercantiles firmadas por las partes y por corredor de comercio colegiado que las intervenga, con tal que se acompañe certificación en la que dicho corredor acredite la conformidad de la póliza con los asientos de su libro registro y la fecha de éstos.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.º El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en casos de rebeldía del acusado o de sentencia absolutoria o sobreseimiento en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <p class="parrafo">9.º Las demás resoluciones procesales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 2.12 del Real Decreto-ley 5/2012, de 5 de marzo. <a class="refPost">Ref. BOE-A-2012-3152</a>.</p>
+          <p class="nota_pie">Se modifica el punto 9 del apartado 2 por el art. 4.24 de la Ley 37/2011, de 10 de octubre. <a class="refPost">Ref. BOE-A-2011-15937</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 1.1 de la Ley 60/2003, de 23 de diciembre. <a class="refPost">Ref. BOE-A-2003-23646</a></p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2012-9112" fecha_publicacion="20120707" fecha_vigencia="20120727">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Sólo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo_2">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales y los acuerdos de mediación, debiendo estos últimos haber sido elevados a escritura pública de acuerdo con la Ley de mediación en asuntos civiles y mercantiles.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º Las escrituras públicas, con tal que sea primera copia ; o si es segunda que esté dada en virtud de mandamiento judicial y con citación de la persona a quien deba perjudicar, o de su causante, o que se expida con la conformidad de todas las partes.</p>
+        <p class="parrafo">5.º Las pólizas de contratos mercantiles firmadas por las partes y por corredor de comercio colegiado que las intervenga, con tal que se acompañe certificación en la que dicho corredor acredite la conformidad de la póliza con los asientos de su libro registro y la fecha de éstos.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.º El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en casos de rebeldía del acusado o de sentencia absolutoria o sobreseimiento en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <p class="parrafo">9.º Las demás resoluciones procesales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 3.15 de la Ley 5/2012, de 6 de julio. <a class="refPost">Ref. BOE-A-2012-9112</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 2.12 del Real Decreto-ley 5/2012, de 5 de marzo. <a class="refPost">Ref. BOE-A-2012-3152</a>.</p>
+          <p class="nota_pie">Se modifica el punto 9 del apartado 2 por el art. 4.24 de la Ley 37/2011, de 10 de octubre. <a class="refPost">Ref. BOE-A-2011-15937</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 1.1 de la Ley 60/2003, de 23 de diciembre. <a class="refPost">Ref. BOE-A-2003-23646</a></p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2015-10197" fecha_publicacion="20150923" fecha_vigencia="20160101">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Sólo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo_2">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales y los acuerdos de mediación, debiendo estos últimos haber sido elevados a escritura pública de acuerdo con la Ley de mediación en asuntos civiles y mercantiles.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º Las escrituras públicas, con tal que sea primera copia ; o si es segunda que esté dada en virtud de mandamiento judicial y con citación de la persona a quien deba perjudicar, o de su causante, o que se expida con la conformidad de todas las partes.</p>
+        <p class="parrafo">5.º Las pólizas de contratos mercantiles firmadas por las partes y por corredor de comercio colegiado que las intervenga, con tal que se acompañe certificación en la que dicho corredor acredite la conformidad de la póliza con los asientos de su libro registro y la fecha de éstos.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.° El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en los supuestos previstos por la ley en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <blockquote class="noDesde20160101">
+          <p class="parrafo">Téngase en cuenta que esta actualización del apartado 8º establecida por la disposición final 1 de la Ley 35/2015, de 22 de septiembre. <a class="refPost">Ref. BOE-A-2015-10197</a>. entra en vigor el 1 de enero de 2016, según determina su disposición final 5.</p>
+          <p class="parrafo">Redacción anterior:</p>
+          <p class="parrafo">"8.º El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en casos de rebeldía del acusado o de sentencia absolutoria o sobreseimiento en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor."</p>
+        </blockquote>
+        <p class="parrafo">9.º Las demás resoluciones procesales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica el apartado 8 por la disposición final 1 de la Ley 35/2015, de 22 de septiembre. <a class="refPost">Ref. BOE-A-2015-10197</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 3.15 de la Ley 5/2012, de 6 de julio. <a class="refPost">Ref. BOE-A-2012-9112</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 2.12 del Real Decreto-ley 5/2012, de 5 de marzo. <a class="refPost">Ref. BOE-A-2012-3152</a>.</p>
+          <p class="nota_pie">Se modifica el punto 9 del apartado 2 por el art. 4.24 de la Ley 37/2011, de 10 de octubre. <a class="refPost">Ref. BOE-A-2011-15937</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 1.1 de la Ley 60/2003, de 23 de diciembre. <a class="refPost">Ref. BOE-A-2003-23646</a></p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2023-7053" fecha_publicacion="20230318" fecha_vigencia="20230407">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Solo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo_2">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales y los acuerdos de mediación, debiendo estos últimos haber sido elevados a escritura pública de acuerdo con la Ley de mediación en asuntos civiles y mercantiles.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º Las escrituras públicas, con tal que sea primera copia; o si es segunda que esté dada en virtud de mandamiento judicial y con citación de la persona a quien deba perjudicar, o de su causante, o que se expida con la conformidad de todas las partes.</p>
+        <p class="parrafo">5.º Las pólizas de contratos mercantiles firmadas por las partes y por corredor de comercio colegiado que las intervenga, con tal que se acompañe certificación en la que dicho corredor acredite la conformidad de la póliza con los asientos de su libro registro y la fecha de estos.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta o por las entidades responsables de la administración de la inscripción y registro respecto de los valores representados mediante sistemas basados en tecnología de registros distribuidos a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.° El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en los supuestos previstos por la ley en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <p class="parrafo">9.º Las demás resoluciones procesales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica por la disposición final 3.1 de la Ley 6/2023, de 17 de marzo. <a class="refPost">Ref. BOE-A-2023-7053#df-3</a></p>
+          <p class="nota_pie">Se modifica el apartado 8 por la disposición final 1 de la Ley 35/2015, de 22 de septiembre. <a class="refPost">Ref. BOE-A-2015-10197</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 3.15 de la Ley 5/2012, de 6 de julio. <a class="refPost">Ref. BOE-A-2012-9112</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 2.12 del Real Decreto-ley 5/2012, de 5 de marzo. <a class="refPost">Ref. BOE-A-2012-3152</a>.</p>
+          <p class="nota_pie">Se modifica el punto 9 del apartado 2 por el art. 4.24 de la Ley 37/2011, de 10 de octubre. <a class="refPost">Ref. BOE-A-2011-15937</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 1.1 de la Ley 60/2003, de 23 de diciembre. <a class="refPost">Ref. BOE-A-2003-23646</a></p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2025-76" fecha_publicacion="20250103" fecha_vigencia="20250403">
+        <p class="articulo">Artículo 517. Acción ejecutiva. Títulos ejecutivos.</p>
+        <p class="parrafo">1. La acción ejecutiva deberá fundarse en un título que tenga aparejada ejecución.</p>
+        <p class="parrafo">2. Solo tendrán aparejada ejecución los siguientes títulos:</p>
+        <p class="parrafo_2">1.º La sentencia de condena firme.</p>
+        <p class="parrafo">2.º Los laudos o resoluciones arbitrales y los acuerdos de mediación, debiendo estos últimos haber sido elevados a escritura pública de acuerdo con la Ley de mediación en asuntos civiles y mercantiles, así como los acuerdos alcanzados por las partes en cualquier otro de los medios adecuados de solución de controversias que igualmente hubieren sido elevados a escritura pública.</p>
+        <p class="parrafo">3.º Las resoluciones judiciales que aprueben u homologuen transacciones judiciales y acuerdos logrados en el proceso, acompañadas, si fuere necesario para constancia de su concreto contenido, de los correspondientes testimonios de las actuaciones.</p>
+        <p class="parrafo">4.º La copia de la escritura pública matriz que el interesado solicite que se expida con tal carácter.</p>
+        <p class="parrafo">5.º El testimonio expedido por el notario del original de la póliza debidamente conservada en su Libro-Registro o la copia autorizada de la misma, acompañada de la certificación a que se refiere el artículo 572.2 de esta ley.</p>
+        <p class="parrafo">6.º Los títulos al portador o nominativos, legítimamente emitidos, que representen obligaciones vencidas y los cupones, también vencidos, de dichos títulos, siempre que los cupones confronten con los títulos y éstos, en todo caso, con los libros talonarios.</p>
+        <p class="parrafo">La protesta de falsedad del título formulada en el acto de la confrontación no impedirá, si ésta resulta conforme, que se despache la ejecución, sin perjuicio de la posterior oposición a la ejecución que pueda formular el deudor alegando falsedad en el título.</p>
+        <p class="parrafo">7.º Los certificados no caducados expedidos por las entidades encargadas de los registros contables respecto de los valores representados mediante anotaciones en cuenta a los que se refiere la Ley del Mercado de Valores, siempre que se acompañe copia de la escritura pública de representación de los valores o, en su caso, de la emisión, cuando tal escritura sea necesaria, conforme a la legislación vigente.</p>
+        <p class="parrafo">Instada y despachada la ejecución, no caducarán los certificados a que se refiere el párrafo anterior.</p>
+        <p class="parrafo">8.° El auto que establezca la cantidad máxima reclamable en concepto de indemnización, dictado en los supuestos previstos por la ley en procesos penales incoados por hechos cubiertos por el Seguro Obligatorio de Responsabilidad Civil derivada del uso y circulación de vehículos de motor.</p>
+        <p class="parrafo">9.º Las demás resoluciones procesales y documentos que, por disposición de esta u otra ley, lleven aparejada ejecución.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifican los puntos 2º, 4º, 5º y 7º del apartado 2, con efectos de 3 de abril de 2025, por el art. 22.42 de la Ley Orgánica 1/2025, de 2 de enero. <a class="refPost">Ref. BOE-A-2025-76#a2-4</a></p>
+          <p class="nota_pie">Se modifica por la disposición final 3.1 de la Ley 6/2023, de 17 de marzo. <a class="refPost">Ref. BOE-A-2023-7053#df-3</a></p>
+          <p class="nota_pie">Se modifica el apartado 8 por la disposición final 1 de la Ley 35/2015, de 22 de septiembre. <a class="refPost">Ref. BOE-A-2015-10197</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 3.15 de la Ley 5/2012, de 6 de julio. <a class="refPost">Ref. BOE-A-2012-9112</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 2.12 del Real Decreto-ley 5/2012, de 5 de marzo. <a class="refPost">Ref. BOE-A-2012-3152</a>.</p>
+          <p class="nota_pie">Se modifica el punto 9 del apartado 2 por el art. 4.24 de la Ley 37/2011, de 10 de octubre. <a class="refPost">Ref. BOE-A-2011-15937</a>.</p>
+          <p class="nota_pie">Se modifica el punto 2 del apartado 2 por la disposición final 1.1 de la Ley 60/2003, de 23 de diciembre. <a class="refPost">Ref. BOE-A-2003-23646</a></p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

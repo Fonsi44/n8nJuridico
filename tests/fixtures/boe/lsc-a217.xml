@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<response>
+  <status>
+    <code>200</code>
+    <text>ok</text>
+  </status>
+  <data>
+    <bloque id="a217" tipo="precepto" titulo="Artículo 217">
+      <version id_norma="BOE-A-2010-10544" fecha_publicacion="20100703" fecha_vigencia="20100901">
+        <p class="articulo">Artículo 217. Remuneración de los administradores.</p>
+        <p class="parrafo">1. El cargo de administrador es gratuito, a menos que los estatutos sociales establezcan lo contrario determinando el sistema de retribución.</p>
+        <p class="parrafo">2. En la sociedad de responsabilidad limitada, cuando la retribución no tenga como base una participación en los beneficios, la remuneración de los administradores será fijada para cada ejercicio por acuerdo de la junta general de conformidad con lo previsto en los estatutos.</p>
+        <blockquote>
+          <p class="nota_pie">Redactado el apartado 2 conforme a la corrección de errores publicada en BOE núm. 210, de 30 de agosto de 2010. <a class="refPost">Ref. BOE-A-2010-13539</a><a href="http://www.boe.es/diario_boe/txt.php?a=a&amp;id=BOE-A-2010-13539" target="_blank"/></p>
+        </blockquote>
+      </version>
+      <version id_norma="BOE-A-2014-12589" fecha_publicacion="20141204" fecha_vigencia="20150101">
+        <p class="articulo">Artículo 217. Remuneración de los administradores.</p>
+        <p class="parrafo">1. El cargo de administrador es gratuito, a menos que los estatutos sociales establezcan lo contrario determinando el sistema de remuneración.</p>
+        <p class="parrafo">2. El sistema de remuneración establecido determinará el concepto o conceptos retributivos a percibir por los administradores en su condición de tales y que podrán consistir, entre otros, en uno o varios de los siguientes:</p>
+        <p class="parrafo_2">a) una asignación fija,</p>
+        <p class="parrafo">b) dietas de asistencia,</p>
+        <p class="parrafo">c) participación en beneficios,</p>
+        <p class="parrafo">d) retribución variable con indicadores o parámetros generales de referencia,</p>
+        <p class="parrafo">e) remuneración en acciones o vinculada a su evolución,</p>
+        <p class="parrafo">f) indemnizaciones por cese, siempre y cuando el cese no estuviese motivado por el incumplimiento de las funciones de administrador y</p>
+        <p class="parrafo">g) los sistemas de ahorro o previsión que se consideren oportunos.</p>
+        <p class="parrafo_2">3. El importe máximo de la remuneración anual del conjunto de los administradores en su condición de tales deberá ser aprobado por la junta general y permanecerá vigente en tanto no se apruebe su modificación. Salvo que la junta general determine otra cosa, la distribución de la retribución entre los distintos administradores se establecerá por acuerdo de éstos y, en el caso del consejo de administración, por decisión del mismo, que deberá tomar en consideración las funciones y responsabilidades atribuidas a cada consejero.</p>
+        <p class="parrafo">4. La remuneración de los administradores deberá en todo caso guardar una proporción razonable con la importancia de la sociedad, la situación económica que tuviera en cada momento y los estándares de mercado de empresas comparables. El sistema de remuneración establecido deberá estar orientado a promover la rentabilidad y sostenibilidad a largo plazo de la sociedad e incorporar las cautelas necesarias para evitar la asunción excesiva de riesgos y la recompensa de resultados desfavorables.</p>
+        <blockquote>
+          <p class="nota_pie">Se modifica por el art. único.10 de la Ley 31/2014, de 3 de diciembre. <a class="refPost">Ref. BOE-A-2014-12589</a>.</p>
+          <p class="nota_pie">Redactado el apartado 2 conforme a la corrección de errores publicada en BOE núm. 210, de 30 de agosto de 2010. <a class="refPost">Ref. BOE-A-2010-13539</a></p>
+        </blockquote>
+      </version>
+    </bloque>
+  </data>
+</response>

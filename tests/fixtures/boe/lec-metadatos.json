@@ -1,0 +1,40 @@
+{
+    "status": {
+        "code": "200",
+        "text": "ok"
+    },
+    "data": [
+        {
+            "fecha_actualizacion": "20261130T134005Z",
+            "identificador": "BOE-A-2000-323",
+            "ambito": {
+                "codigo": "1",
+                "texto": "Estatal"
+            },
+            "departamento": {
+                "codigo": "7723",
+                "texto": "Jefatura del Estado"
+            },
+            "rango": {
+                "codigo": "1300",
+                "texto": "Ley"
+            },
+            "fecha_disposicion": "20000107",
+            "numero_oficial": "1\/2000",
+            "titulo": "Ley 1\/2000, de 7 de enero, de Enjuiciamiento Civil.",
+            "diario": "Bolet\u00edn Oficial del Estado",
+            "fecha_publicacion": "20000108",
+            "diario_numero": "7",
+            "fecha_vigencia": "20010108",
+            "estatus_derogacion": "N",
+            "estatus_anulacion": "N",
+            "vigencia_agotada": "N",
+            "estado_consolidacion": {
+                "codigo": "3",
+                "texto": "Finalizado"
+            },
+            "url_eli": "https:\/\/www.boe.es\/eli\/es\/l\/2000\/01\/07\/1",
+            "url_html_consolidada": "https:\/\/www.boe.es\/buscar\/act.php?id=BOE-A-2000-323"
+        }
+    ]
+}
