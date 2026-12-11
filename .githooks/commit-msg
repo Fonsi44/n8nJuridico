@@ -1,3 +1,0 @@
-#!/bin/sh
-# NUEVO-PORQUE: asunto «<TARJETA|tipo>: resumen» (B4); la regla está en herramientas/lib/ganchos.mjs.
-exec node herramientas/verificar.mjs mensaje "$1"

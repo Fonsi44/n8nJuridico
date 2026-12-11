@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // NUEVO-PORQUE: una sola verificación para pre-commit, pre-push y la CI (B3, B4, D16).
-// Uso: node herramientas/verificar.mjs [todo]   pre-push y CI: historia completa y `pnpm verificar`
+// Uso: node herramientas/verificar.mjs [todo]   pre-push y CI: toda la historia, todo el repo y `pnpm verificar`
 //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
-//      node herramientas/verificar.mjs mensaje <archivo>   commit-msg
+// El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { problemaMensaje, archivosGrandes, faltaDocumentacion } from "./lib/ganchos.mjs";
+import { archivosGrandes, faltaDocumentacion } from "./lib/ganchos.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 
 ayudaSiSePide(import.meta.url);
@@ -36,6 +36,19 @@ function documentacion() {
   return faltaDocumentacion(rutas) ? "el commit cambia herramientas, ganchos o config sin tocar docs/ ni CLAUDE.md (D21)" : null;
 }
 
+// D27: CLIs probadas. En el commit, solo sobre lo preparado que les toca; en «todo», sobre el repo entero.
+function externas(staged) {
+  const rutas = staged ? git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").split("\0").filter(Boolean)
+    : git("ls-files", "-z").split("\0").filter(Boolean);
+  const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
+  const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
+  return [
+    workflows.length ? paso("actionlint", "actionlint", workflows) : null,
+    md.length ? paso("lychee (enlaces)", "lychee", ["--offline", "--no-progress", "--format", "compact", ...md]) : null,
+    !staged || rutas.includes("pnpm-lock.yaml") ? paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"]) : null,
+  ];
+}
+
 function verificar(staged) {
   const tests = fs.readdirSync(path.join(RAIZ, "herramientas/lib")).filter((f) => f.endsWith(".test.mjs"))
     .map((f) => path.join("herramientas/lib", f));
@@ -45,6 +58,7 @@ function verificar(staged) {
     paso("gitleaks", "gitleaks", ["git", ...(staged ? ["--staged"] : []), "--redact", "--no-banner", "."]),
     tamanos(staged),
     staged ? documentacion() : null,
+    ...externas(staged),
   ];
   const pkg = path.join(RAIZ, "package.json");
   if (!staged && fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar) {
@@ -53,11 +67,9 @@ function verificar(staged) {
   return fallos.filter(Boolean);
 }
 
-const [orden = "todo", arg] = process.argv.slice(2);
-let fallos;
-if (orden === "mensaje") fallos = [problemaMensaje(fs.readFileSync(arg, "utf8"))].filter(Boolean);
-else if (orden === "commit" || orden === "todo") fallos = verificar(orden === "commit");
-else { console.error("uso: node herramientas/verificar.mjs [todo|commit|mensaje <archivo>]"); process.exit(2); }
+const [orden = "todo"] = process.argv.slice(2);
+if (orden !== "commit" && orden !== "todo") { console.error("uso: node herramientas/verificar.mjs [todo|commit]"); process.exit(2); }
+const fallos = verificar(orden === "commit");
 for (const f of fallos) console.error(`verificar: ${f}`);
-if (!fallos.length && orden !== "mensaje") console.log(`verificar ${orden}: ok`);
+if (!fallos.length) console.log(`verificar ${orden}: ok`);
 process.exitCode = fallos.length ? 1 : 0;

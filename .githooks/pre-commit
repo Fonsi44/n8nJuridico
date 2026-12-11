@@ -1,4 +1,0 @@
-#!/bin/sh
-# NUEVO-PORQUE: lo que debe cumplirse siempre va en una comprobación, no en un texto (docs/README.md).
-# Tests de herramientas, lint de docs, gitleaks sobre lo preparado y tope de 1 MiB. Nunca --no-verify.
-exec node herramientas/verificar.mjs commit

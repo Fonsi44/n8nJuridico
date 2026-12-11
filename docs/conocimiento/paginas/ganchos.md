@@ -1,19 +1,28 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [.githooks/pre-commit, .githooks/commit-msg, .githooks/pre-push, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml]
+fuentes: [lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml]
 actualizado: 2026-12-11
 ---
 
 Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pura con su test en
 `herramientas/lib/` (`ganchos.mjs`, `salud.mjs`, `limites.mjs`).
 
-## git (`core.hooksPath=.githooks`; nunca `--no-verify`)
-- **pre-commit** → `verificar.mjs commit`. Ejecuta los tests de herramientas, `saber lint`, gitleaks sobre lo
-  preparado y el tope de 1 MiB por archivo. Además, si el commit toca `herramientas/`, `.githooks/`, `.claude/`,
-  `.codex/` o `.github/` (salvo tests), tiene que tocar `docs/` o CLAUDE.md (D21).
-- **commit-msg** → asunto `<TARJETA|tipo>(ámbito opcional): resumen` (D19).
-- **pre-push** y **CI** → `verificar.mjs todo`: gitleaks sobre toda la historia y `pnpm verificar`.
-- **post-commit / post-merge** → regeneran el grafo de graphify.
+## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
+- Instalar en cada clon: `pnpm exec lefthook install`. El postinstall de lefthook está denegado en
+  `pnpm-workspace.yaml` (`allowBuilds`) para que no toque los ganchos sin avisar.
+- **pre-commit** → `verificar.mjs commit`:
+  - tests de herramientas, `saber lint`, gitleaks sobre lo preparado y tope de 1 MiB;
+  - documentación acoplada (D21): si el commit toca `herramientas/`, `lefthook.yml`, `commitlint.config.mjs`,
+    `.claude/`, `.codex/`, `.github/` o `.agents/` (salvo tests), tiene que tocar `docs/` o CLAUDE.md;
+  - sobre lo preparado que les toca: actionlint (workflows), lychee `--offline` (enlaces de los `.md`) y
+    osv-scanner (si cambia `pnpm-lock.yaml`).
+- **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
+- **pre-push** y **CI** → `verificar.mjs todo`: lo mismo sobre todo el repo, gitleaks sobre toda la historia y
+  `pnpm verificar` (ver [[calidad]]).
+- **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
+- **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
+  Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
+  ahora van en `lefthook.yml` y los `.old` se pueden borrar.
 
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
 - **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])

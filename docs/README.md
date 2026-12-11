@@ -66,7 +66,8 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
 | `.gitignore` | Lo que no se versiona. |
 | `docs/` | Segundo cerebro: este mapa, decisiones, glosario, conocimiento, spec, plan, recibos y el encargo inicial. |
 | `herramientas/` | CLIs de desarrollo en Node sin dependencias (D13); la lógica pura y sus tests, en `herramientas/lib/`. |
-| `.githooks/` | Ganchos de git (`core.hooksPath`). |
+| `lefthook.yml` | Ganchos de git con lefthook (`pnpm exec lefthook install` en cada clon). |
+| `commitlint.config.mjs` | Formato del asunto de los commits. |
 | `.github/` | CI (`workflows/verificar.yml`). |
 | `.claude/` | Configuración de Claude Code del proyecto; `skills` es un enlace a `.agents/skills`. |
 | `.codex/` | Configuración de Codex del proyecto (modelo, sin MCP). |

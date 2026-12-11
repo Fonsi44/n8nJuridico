@@ -1,14 +1,4 @@
-// NUEVO-PORQUE: reglas puras de los ganchos de git (B3, B4); la CLI está en ../verificar.mjs.
-
-const TIPOS = "feat|fix|docs|chore|test|refactor|perf|build|ci|style|revert";
-const ASUNTO = new RegExp(`^(T\\d{2}-[A-Z0-9-]+|(${TIPOS})(\\([a-z0-9-]+\\))?): \\S`);
-
-/** null si el asunto cumple «<TARJETA|tipo>: resumen»; si no, el motivo. Ignora los comentarios de git. */
-export function problemaMensaje(mensaje) {
-  const asunto = mensaje.split("\n").find((l) => !l.startsWith("#")) ?? "";
-  if (ASUNTO.test(asunto)) return null;
-  return `el asunto «${asunto}» no sigue «<TARJETA|tipo>: resumen» (tarjeta T01-ESQUELETO; tipos ${TIPOS.replaceAll("|", ", ")}; ámbito opcional en minúsculas)`;
-}
+// NUEVO-PORQUE: reglas puras de los ganchos de git y de Claude; las CLIs son ../verificar.mjs y ../gancho.mjs.
 
 /** Rutas de los archivos que superan `maximo` bytes. */
 export function archivosGrandes(archivos, maximo) {
@@ -20,6 +10,8 @@ export function archivosGrandes(archivos, maximo) {
 export function motivoGitPeligroso(orden) {
   const sinComillas = orden.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
   for (const tramo of sinComillas.split(/[;&|\n]+/)) {
+    // lefthook se salta con LEFTHOOK=0 o false delante de la orden: equivale a --no-verify (D18, D27).
+    if (/^(export\s+|env\s+)?LEFTHOOK=(0|false)\b/.test(tramo.trim())) return "LEFTHOOK=0 salta los ganchos (D18)";
     const t = tramo.trim().split(/\s+/);
     if (t[0] !== "git") continue;
     let i = 1;
@@ -34,7 +26,7 @@ export function motivoGitPeligroso(orden) {
 }
 
 // D21: herramientas, ganchos y config de agentes; un cambio en ellos cambia cómo se trabaja.
-const ACOPLADOS = /^(herramientas\/|\.githooks\/|\.claude\/|\.codex\/|\.github\/|\.agents\/)/;
+const ACOPLADOS = /^(herramientas\/|lefthook\.yml$|commitlint\.config\.mjs$|\.claude\/|\.codex\/|\.github\/|\.agents\/)/;
 
 /** true si las rutas tocan algo acoplado (salvo tests) y ninguna documentación (docs/ o CLAUDE.md). */
 export function faltaDocumentacion(rutas) {

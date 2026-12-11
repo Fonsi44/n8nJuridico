@@ -6,6 +6,7 @@ _Last updated: 2026-12-11_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
+- [DONE] #0002 gancho bash: la regla LEFTHOOK bloquea el texto de un heredoc que la menciona; debe contar solo como prefijo de orden [herramientas/lib/ganchos.mjs] (fixed)
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
@@ -41,12 +42,12 @@ Replace this placeholder with a concise description of what this project does, w
 - `herramientas/lib/saber.mjs`
 - `Next.js`
 - `src/llm/`
-- `DECISIONES.md`
 - `docs/, herramientas/`
+- `DECISIONES.md`
 - `/.codex/config.toml`
-- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `herramientas/lib/codex.test.mjs`
 - `docs/conocimiento/paginas/encargos-codex.md`
+- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `herramientas/lib/codex.mjs`
 - `.githooks/, .graphifyrc`

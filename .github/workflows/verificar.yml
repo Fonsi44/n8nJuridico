@@ -23,6 +23,25 @@ jobs:
           curl -sSLO "https://github.com/gitleaks/gitleaks/releases/download/v${v}/gitleaks_${v}_checksums.txt"
           grep " ${f}\$" "gitleaks_${v}_checksums.txt" | sha256sum -c -
           tar -xzf "$f" gitleaks && sudo mv gitleaks /usr/local/bin/ && rm -f "$f" "gitleaks_${v}_checksums.txt"
+      - name: actionlint 1.7.12, lychee 0.24.2 y osv-scanner 2.7.1 (binarios oficiales, con checksum; D27)
+        run: |
+          set -eu
+          f=actionlint_1.7.12_linux_amd64.tar.gz
+          curl -sSLO "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$f"
+          curl -sSLO "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_checksums.txt"
+          grep " $f\$" actionlint_1.7.12_checksums.txt | sha256sum -c -
+          tar -xzf "$f" actionlint && sudo mv actionlint /usr/local/bin/
+          f=lychee-x86_64-unknown-linux-gnu.tar.gz
+          curl -sSLO "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/$f"
+          curl -sSLO "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/$f.sha256"
+          echo "$(cut -d' ' -f1 "$f.sha256")  $f" | sha256sum -c -
+          tar -xzf "$f" && sudo mv "$(find . -maxdepth 2 -type f -name lychee | head -1)" /usr/local/bin/lychee
+          f=osv-scanner_linux_amd64
+          curl -sSLO "https://github.com/google/osv-scanner/releases/download/v2.7.1/$f"
+          curl -sSLO "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_SHA256SUMS"
+          grep " $f\$" osv-scanner_SHA256SUMS | sha256sum -c -
+          chmod +x "$f" && sudo mv "$f" /usr/local/bin/osv-scanner
+          rm -f ./*.tar.gz ./*.sha256 ./*_checksums.txt ./*SHA256SUMS
       - name: pnpm (cuando exista package.json, con packageManager)
         if: hashFiles('package.json') != ''
         uses: pnpm/action-setup@v6

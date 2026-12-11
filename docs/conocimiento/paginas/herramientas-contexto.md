@@ -1,6 +1,6 @@
 ---
 titulo: Ahorro de contexto: context-mode y graphify
-fuentes: [herramientas/linea.mjs, https://code.claude.com/docs/en/statusline, .graphifyrc, .graphifyignore, .githooks/post-commit, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/CLI.md]
+fuentes: [herramientas/linea.mjs, https://code.claude.com/docs/en/statusline, .graphifyrc, .graphifyignore, lefthook.yml, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/CLI.md]
 actualizado: 2026-12-11
 ---
 
@@ -31,7 +31,7 @@ actualizado: 2026-12-11
 - Grafo sin LLM del código (AST) y de las secciones de los `.md`. Salida en `graphify-out/` (no se versiona).
 - Configuración versionada: `.graphifyrc` (presupuesto corto: `query_budget=800`, `query_depth=2`) y
   `.graphifyignore` (fuera datos, dependencias, salidas y `.projectmem/`).
-- Se regenera solo tras cada commit y merge (`.githooks/post-commit`, `post-merge`; `core.hooksPath=.githooks`).
+- Se regenera solo tras cada commit y merge (`post-commit` y `post-merge` de `lefthook.yml`).
   A mano: `graphify update .` (0,4 s con el repo actual).
 - **Uso**: `graphify explain "<símbolo>"` para ver quién llama a qué cuando el nombre es único; confirmar
   con `rg -n -w`. Para todo lo demás, `rg` directo.

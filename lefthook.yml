@@ -1,0 +1,34 @@
+# NUEVO-PORQUE: D27. Ganchos de git con lefthook; las comprobaciones viven en herramientas/verificar.mjs y commitlint.
+# Instalar en cada clon: pnpm exec lefthook install. Nunca --no-verify ni LEFTHOOK=0 (D18).
+pre-commit:
+  jobs:
+    - name: verificar
+      run: node herramientas/verificar.mjs commit
+    # projectmem avisa de fallos ya vistos en los archivos del commit; solo informa (D22, D28).
+    - name: projectmem precheck
+      run: command -v pjm >/dev/null 2>&1 && pjm precheck --level warn ; exit 0
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}
+
+pre-push:
+  jobs:
+    - name: verificar
+      run: node herramientas/verificar.mjs todo
+
+# El grafo de graphify (D13) se regenera en segundo plano; si graphify no está, no pasa nada.
+post-commit:
+  jobs:
+    - name: projectmem
+      run: command -v pjm >/dev/null 2>&1 && (pjm _auto-capture commit >/dev/null 2>&1 &) ; exit 0
+    - name: graphify
+      run: command -v graphify >/dev/null 2>&1 && (graphify update . >/dev/null 2>&1 &) ; exit 0
+
+post-merge:
+  jobs:
+    - name: projectmem
+      run: command -v pjm >/dev/null 2>&1 && (pjm _auto-capture merge >/dev/null 2>&1 &) ; exit 0
+    - name: graphify
+      run: command -v graphify >/dev/null 2>&1 && (graphify update . >/dev/null 2>&1 &) ; exit 0

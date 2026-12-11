@@ -16,7 +16,7 @@ plan: `docs/superpowers/plans/`. Mapa de la documentación: `docs/README.md`.
   Al encargar a Codex o lanzar un subagente, nombra en el briefing las skills que debe usar.
 - Fuentes web: robots.txt y límites de uso; nunca saltar 403 ni CAPTCHA. Secretos solo en `.env.local`.
 - Salidas grandes por context-mode; `graphify explain` solo para callers (ver `docs/conocimiento/paginas/herramientas-contexto.md`).
-- Ganchos de git y de Claude: `docs/conocimiento/paginas/ganchos.md` (`git config core.hooksPath .githooks` en cada clon). Nunca `--no-verify`.
+- Ganchos de git y de Claude: `docs/conocimiento/paginas/ganchos.md` (`pnpm exec lefthook install` en cada clon). Nunca `--no-verify` ni `LEFTHOOK=0`.
 - Responder siempre en español.
 
 ## projectmem por CLI (D22)

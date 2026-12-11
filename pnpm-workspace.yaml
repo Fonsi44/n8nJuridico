@@ -1,2 +1,8 @@
 allowBuilds:
   esbuild: true
+  lefthook: false
+
+# D27: versiones corregidas de dependencias indirectas de Stryker (osv-scanner, 2026-12-11).
+overrides:
+  "@stryker-mutator/core>minimatch": 11.0.12
+  qs: 6.16.3
