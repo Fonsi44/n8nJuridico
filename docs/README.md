@@ -36,3 +36,39 @@ fuentes locales y enlaces. Para buscar: `rg -i "<tema>" docs/`.
   solo con evidencia oficial recuperada y verificada en el momento (ver D10).
 - projectmem (`.projectmem/`) es el registro de eventos de sesión. Las decisiones se anotan en
   los dos sitios: `add_decision` y una fila en DECISIONES.md.
+
+## Estructura del repositorio
+
+Lista cerrada del primer nivel (D26). `saber.mjs lint` rechaza cualquier otra entrada versionada o
+pendiente de versionar. Para añadir una, primero va su fila aquí, con el porqué en el commit. Lo que está
+en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no cuenta.
+
+| Entrada | Qué va |
+|---|---|
+| `app/` | Next.js App Router: página del chat y `app/api/chat/route.ts` (SSE). |
+| `src/` | Código del producto. Subcarpetas fijadas en el plan: `domain`, `core`, `sources`, `cache`, `llm`, `pipeline`. |
+| `tests/` | Tests de Vitest, en espejo de `src/`. `tests/live/` va contra las API reales y `tests/fixtures/`, con respuestas guardadas. |
+| `eval/` | Abogado determinista: batería, juez, ejecutor y `PRERREGISTRO.md`. |
+| `db/` | Migraciones SQL de Postgres (`db/migrations/`). |
+| `docker-compose.yml` | Postgres 17 de desarrollo. |
+| `package.json` | Manifiesto, scripts (`pnpm verificar`) y `packageManager`. |
+| `pnpm-lock.yaml` | Versiones exactas instaladas. |
+| `pnpm-workspace.yaml` | Ajustes de pnpm (`allowBuilds`). |
+| `tsconfig.json` | TypeScript estricto. |
+| `eslint.config.mjs` | ESLint sin excepciones. |
+| `vitest.config.ts` | Configuración de los tests. |
+| `next.config.ts` | Configuración de Next.js. |
+| `.env.example` | Variables de entorno sin secretos (los reales, solo en `.env.local`). |
+| `.gitignore` | Lo que no se versiona. |
+| `docs/` | Segundo cerebro: este mapa, decisiones, glosario, conocimiento, spec, plan, recibos y el encargo inicial. |
+| `herramientas/` | CLIs de desarrollo en Node sin dependencias (D13); la lógica pura y sus tests, en `herramientas/lib/`. |
+| `.githooks/` | Ganchos de git (`core.hooksPath`). |
+| `.github/` | CI (`workflows/verificar.yml`). |
+| `.claude/` | Configuración de Claude Code del proyecto; `skills` es un enlace a `.agents/skills`. |
+| `.codex/` | Configuración de Codex del proyecto (modelo, sin MCP). |
+| `.agents/` | Skills del proyecto (`.agents/skills/`). |
+| `.projectmem/` | Memoria de projectmem (los eventos no se versionan). |
+| `.graphifyrc` | Configuración de graphify. |
+| `.graphifyignore` | Lo que graphify no indexa. |
+| `CLAUDE.md` | Reglas para Claude (≤ 40 líneas propias). |
+| `AGENTS.md` | Reglas para Codex y otros agentes. |

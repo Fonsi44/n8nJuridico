@@ -3,8 +3,10 @@
 // Uso: node herramientas/saber.mjs indice | lint
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parsearFrontmatter, lintPagina, generarIndice, enlacesDe } from "./lib/saber.mjs";
+import { entradasPermitidas, entradasDesconocidas } from "./lib/estructura.mjs";
 import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo, marcasDeHistorial, problemasSkill } from "./lib/limites.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 
@@ -55,6 +57,15 @@ function skills(fallos) {
   }
 }
 
+// D26: el primer nivel del repo es una lista cerrada (tabla de docs/README.md).
+function estructura(fallos) {
+  const listar = (...a) => execFileSync("git", ["-C", RAIZ, "ls-files", "-z", ...a], { encoding: "utf8" }).split("\0").filter(Boolean);
+  const rutas = [...listar(), ...listar("--others", "--exclude-standard")].filter((r) => fs.existsSync(path.join(RAIZ, r)));
+  for (const e of entradasDesconocidas(rutas, entradasPermitidas(leer("docs/README.md")))) {
+    fallos.push(`${e}: ESTRUCTURA no está en «## Estructura del repositorio» de docs/README.md`);
+  }
+}
+
 function recibos(fallos) {
   if (!fs.existsSync(RECIBOS)) return;
   for (const d of fs.readdirSync(RECIBOS).sort()) {
@@ -102,6 +113,7 @@ function lint() {
   recibos(fallos);
   historial(fallos);
   skills(fallos);
+  estructura(fallos);
   const esperado = generarIndice(paginas);
   if (!fs.existsSync(INDICE) || fs.readFileSync(INDICE, "utf8") !== esperado) {
     fallos.push("docs/conocimiento/indice.md: INDICE_DESACTUALIZADO (node herramientas/saber.mjs indice)");
