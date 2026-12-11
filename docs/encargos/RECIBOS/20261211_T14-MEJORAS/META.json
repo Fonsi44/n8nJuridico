@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T14-MEJORAS",
+  "rama": "codex/mejoras",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-mejoras",
+  "base_oid": "75dcabc287585d9fc292f68ccf55b2233fd57714",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 252,
+  "lineas_diff": 96,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "3513493b9eefd2fbb565a7043afaea76022f29c414ab3996ee0e22b2217efd17",
+  "fin_utc": "2026-12-11T12:37:35.761Z"
+}
