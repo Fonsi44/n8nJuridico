@@ -33,8 +33,19 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
 
 `;
 
+// D24: Codex trabaja siempre con este modelo; el esfuerzo depende de la complejidad del encargo.
+export const MODELO_CODEX = "gpt-6.2-sol";
+const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhigh" };
+
+/** Esfuerzo según la línea «Complejidad: baja|media|alta|muy alta» del encargo; null si falta o no vale. */
+export function esfuerzoDe(texto) {
+  const m = /^Complejidad:\s*(muy alta|baja|media|alta)\b/m.exec(texto);
+  return m ? ESFUERZOS[m[1]] : null;
+}
+
 export function comprobarEncargo(texto) {
   const problemas = [];
+  if (!esfuerzoDe(texto)) problemas.push("falta «Complejidad: baja|media|alta|muy alta» (fija el esfuerzo, D24)");
   for (const s of SECCIONES_OBLIGATORIAS) {
     if (!new RegExp(`^${s}\\s*$`, "m").test(texto)) problemas.push(`falta la sección «${s}»`);
   }

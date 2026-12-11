@@ -22,6 +22,7 @@ Replace this placeholder with a concise description of what this project does, w
 - D21: ganchos: salud y versión de context-mode en SessionStart con autoUpdate; puerta de docs en Stop; índice regenerado al tocar docs/; un commit que toca herramientas o ganchos toca también su documentación.
 - D22: CLI antes que MCP (menos tokens): Codex sin MCP, con pjm y la CLI de context-mode; Claude usa projectmem por pjm. Sustituye a D17.
 - D23: carga progresiva: herramientas con --help y skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); usar siempre las skills aplicables, también en Codex y en los subagentes.
+- D24: Codex usa siempre gpt-6.2-sol; el esfuerzo sale de la línea «Complejidad: baja|media|alta|muy alta» del ENCARGO (low/medium/high/xhigh), que comprobar exige. El companion no admite max/ultra. [herramientas/codex.mjs]
 
 ## Notes
 - docs: diseño aprobado del chat jurídico v1

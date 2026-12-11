@@ -3,7 +3,7 @@
 // Uso (desde la raíz del repo):
 //   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-wt-<slug> + recibo con ENCARGO.md
 //   node herramientas/codex.mjs comprobar <TARJETA>         secciones obligatorias y huecos
-//   node herramientas/codex.mjs lanzar <TARJETA> [--modelo M] [--esfuerzo E] [--timeout SEG]   (en segundo plano)
+//   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.2-sol; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
 //   node herramientas/codex.mjs estado                      trabajos del plugin
 //   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama (solo si ya está integrada)
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpSobrantes } from "./lib/codex.mjs";
+import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpSobrantes, esfuerzoDe, MODELO_CODEX } from "./lib/codex.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RECIBOS = path.join(RAIZ, "docs/encargos/RECIBOS");
@@ -92,12 +92,11 @@ async function lanzar(tarjeta, args) {
   const promptRuta = path.join(dir, "PROMPT.md");
   fs.writeFileSync(promptRuta, componerPrompt(encargo));
   fs.mkdirSync(path.join(inicio.worktree, "tmp_codex"), { recursive: true });
-  const modelo = opcion(args, "--modelo");
-  const esfuerzo = opcion(args, "--esfuerzo");
+  const modelo = MODELO_CODEX;              // D24: siempre el mismo modelo
+  const esfuerzo = esfuerzoDe(encargo);     // D24: según «Complejidad:» del encargo
   const timeout = Number(opcion(args, "--timeout") ?? 1800);
-  const orden = [script, "task", "--write", "--cwd", inicio.worktree, "--prompt-file", promptRuta];
-  if (modelo) orden.push("--model", modelo);
-  if (esfuerzo) orden.push("--effort", esfuerzo);
+  const orden = [script, "task", "--write", "--cwd", inicio.worktree, "--prompt-file", promptRuta,
+    "--model", modelo, "--effort", esfuerzo];
 
   const t0 = Date.now();
   const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
@@ -116,7 +115,7 @@ async function lanzar(tarjeta, args) {
   fs.writeFileSync(path.join(dir, "codex.diff"), diff);
   const meta = {
     tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: inicio.base_oid,
-    modelo: modelo ?? "(config de Codex)", esfuerzo: esfuerzo ?? "(config de Codex)",
+    modelo, esfuerzo,
     exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), lineas_diff: lineasDiff(diff),
     resultado_md: fs.existsSync(resultado), broker_cerrado: brokerCerrado,
     encargo_sha256: createHash("sha256").update(encargo).digest("hex"), fin_utc: ahora(),

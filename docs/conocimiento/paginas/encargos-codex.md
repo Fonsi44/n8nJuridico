@@ -17,7 +17,9 @@ Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Cla
    Antepone las reglas (`REGLAS` en `herramientas/lib/codex.mjs`), usa el plugin oficial
    (`codex-companion.mjs task --write --cwd <worktree> --prompt-file PROMPT.md`), apaga el broker
    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
-   Modelo y esfuerzo por defecto: los de `~/.codex/config.toml`; se cambian con `--modelo`/`--esfuerzo`.
+   Modelo siempre `gpt-6.2-sol` (D24). El esfuerzo sale de la línea `Complejidad:` del ENCARGO, que «comprobar»
+   exige: baja→low (un archivo, sin diseño), media→medium (varios archivos, interfaces dadas),
+   alta→high (diseño o integración con efectos), muy alta→xhigh (núcleo crítico o mucha incertidumbre).
    MCP (D17): `.codex/config.toml` del repo deja solo context-mode y projectmem (exige proyecto de
    confianza; un servidor de plugin se apaga con su `[plugins."…"]`). `lanzar` se niega si
    `codex mcp list --json` en el worktree muestra otro activo.

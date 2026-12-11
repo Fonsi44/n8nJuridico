@@ -1,5 +1,6 @@
 # <<TARJETA>> · <<título corto>>
 
+Complejidad: <<baja|media|alta|muy alta>> (<<por qué>>)
 Skills: superpowers:test-driven-development, superpowers:verification-before-completion
 Plan: docs/superpowers/plans/<<plan>>.md, Tarea <<n>>
 

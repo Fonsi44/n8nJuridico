@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpSobrantes,
+  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpSobrantes, esfuerzoDe, MODELO_CODEX,
 } from "./codex.mjs";
 
 const encargoBueno = [
   "# T01-ESQUELETO · Esqueleto",
+  "Complejidad: media",
   ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]),
   "No pares a preguntar: decide de forma conservadora y explícalo.",
 ].join("\n");
@@ -61,4 +62,21 @@ test("D17: solo context-mode y projectmem pueden estar activos en un encargo", (
   const lista = [{ name: "context-mode", enabled: true }, { name: "projectmem", enabled: true }, { name: "playwright", enabled: false }];
   assert.deepEqual(mcpSobrantes(lista), []);
   assert.deepEqual(mcpSobrantes([...lista, { name: "context7", enabled: true }]), ["context7"]);
+});
+
+test("D24: el modelo es siempre gpt-6.2-sol", () => assert.equal(MODELO_CODEX, "gpt-6.2-sol"));
+
+test("D24: el esfuerzo sale de la línea «Complejidad:» del encargo", () => {
+  assert.equal(esfuerzoDe("# T\nComplejidad: baja (un archivo)\n"), "low");
+  assert.equal(esfuerzoDe("Complejidad: media"), "medium");
+  assert.equal(esfuerzoDe("Complejidad: alta — varias piezas"), "high");
+  assert.equal(esfuerzoDe("Complejidad: muy alta"), "xhigh");
+  assert.equal(esfuerzoDe("sin línea"), null);
+  assert.equal(esfuerzoDe("Complejidad: enorme"), null);
+});
+
+test("un encargo sin «Complejidad:» válida no está listo", () => {
+  const sinComplejidad = SECCIONES_OBLIGATORIAS.join("\n\n") + "\nNo pares a preguntar";
+  assert.ok(comprobarEncargo(sinComplejidad).some((p) => /Complejidad/.test(p)));
+  assert.deepEqual(comprobarEncargo(`Complejidad: media\n${sinComplejidad}`), []);
 });

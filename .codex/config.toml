@@ -1,4 +1,7 @@
 # NUEVO-PORQUE: D17. Los encargos a Codex solo cargan context-mode y projectmem.
+# D24: modelo fijo; el esfuerzo lo pasa codex.mjs según la complejidad del encargo.
+model = "gpt-6.2-sol"
+
 # codex.mjs lanzar se niega si `codex mcp list` muestra otro servidor activo.
 
 [mcp_servers.chrome-devtools]
