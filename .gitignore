@@ -7,3 +7,4 @@
 .env*.local
 tmp_codex/
 node_modules/
+graphify-out/

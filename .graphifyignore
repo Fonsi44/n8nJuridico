@@ -1,0 +1,24 @@
+# graphify (D14): grafo sin LLM del código (AST) y de los .md (secciones). Se regenera con `graphify update .`.
+# Fuera: datos, dependencias, salidas y memoria de herramientas; dentro: código, docs y los .md de los recibos.
+*.json
+*.jsonl
+*.txt
+*.html
+*.csv
+*.sql
+*.pdf
+*.png
+*.jpg
+*.webp
+*.db
+*.sqlite
+*.log
+*.diff
+node_modules/
+.next/
+coverage/
+graphify-out/
+.projectmem/
+tmp_codex/
+eval/resultados/
+tests/fixtures/

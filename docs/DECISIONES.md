@@ -18,3 +18,5 @@ explícita; la antigua se tacha, no se borra.
 | D11 | 2026-12-11 | Claude | Codex no consulta a Claude durante un encargo: el auditor debe ser independiente del autor. |
 | D12 | 2026-12-11 | Claude | Modelo local de desarrollo: `qwen3.5-9b-nothink` en LM Studio. |
 | D13 | 2026-12-11 | Claude | Herramientas de documentación y encargos en Node (`.mjs`) sin dependencias, con tests `node --test`: funcionan antes de que exista el `package.json` del producto. |
+| D14 | 2026-12-11 | Propietario | context-mode y graphify instalados y configurados: «puedes tambien instalar context-mode y graphify, y dejarlos totalmente configurados». graphify solo para callers, como en corpushonduras. Ver [[herramientas-contexto]]. |
+| D15 | 2026-12-11 | Claude | Ganchos de git versionados en `.githooks/` (`core.hooksPath`): pre-commit con tests de herramientas y lint de docs; post-commit y post-merge regeneran el grafo. Nunca `--no-verify`. |
