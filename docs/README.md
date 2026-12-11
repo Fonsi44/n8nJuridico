@@ -13,7 +13,7 @@ Adaptado del «segundo cerebro» de corpushonduras, en versión ligera (decisió
 | Error ya visto y su arreglo | `conocimiento/paginas/errores/<slug>.md` | Frontmatter `titulo`, `patron`, `causa`, `arreglo`, `actualizado`. |
 | Diseño aprobado | `superpowers/specs/` | Lo escribe el brainstorming; no se toca sin aprobación. |
 | Plan de implementación | `superpowers/plans/` | Tareas TDD. Las casillas se marcan al integrar. |
-| Encargo a Codex y su recibo | `encargos/RECIBOS/<AAAAMMDD>_<TARJETA>/` | `ENCARGO.md`, `RESULTADO.md`, `META.json`, `codex.diff`, `REVISION.md`. Ver [[encargos-codex]]. |
+| Encargo a Codex y su recibo | `encargos/RECIBOS/<AAAAMMDD>_<TARJETA>/` | Solo `ENCARGO.md`, `INICIO.json`, `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff`, `META.json` y `REVISION.md`; nada de scripts. Ver [[encargos-codex]]. |
 | Algo que debe cumplirse siempre | Un test o una comprobación en `herramientas/` | No un texto: un texto se olvida. |
 
 El índice de páginas, [conocimiento/indice.md](conocimiento/indice.md), lo genera
@@ -21,6 +21,9 @@ El índice de páginas, [conocimiento/indice.md](conocimiento/indice.md), lo gen
 fuentes locales y enlaces. Para buscar: `rg -i "<tema>" docs/`.
 
 ## Reglas
+
+- Topes que comprueba `saber.mjs lint`, con aviso desde el 80 %: CLAUDE.md ≤ 40 líneas sin contar el
+  bloque de projectmem; DECISIONES.md ≤ 30 filas (las cerradas pasan a `DECISIONES-HISTORICO.md`).
 
 - Antes de investigar algo, busca si ya está: `rg -i "<tema>" docs/`.
 - Lo verificado lleva su fuente (ruta del repo o URL oficial) y la fecha de la comprobación.

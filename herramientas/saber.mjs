@@ -5,11 +5,36 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsearFrontmatter, lintPagina, generarIndice, enlacesDe } from "./lib/saber.mjs";
+import { lineasPropias, filasDecisiones, evaluarLimite, problemasRecibo } from "./lib/limites.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGINAS = path.join(RAIZ, "docs/conocimiento/paginas");
 const INDICE = path.join(RAIZ, "docs/conocimiento/indice.md");
 const OTROS_CON_ENLACES = ["docs/README.md", "docs/DECISIONES.md", "docs/GLOSARIO.md"];
+const RECIBOS = path.join(RAIZ, "docs/encargos/RECIBOS");
+const leer = (r) => fs.readFileSync(path.join(RAIZ, r), "utf8");
+
+// Topes de B1: CLAUDE.md ≤ 40 líneas propias; DECISIONES.md ≤ 30 filas (las cerradas van al histórico).
+function limites(fallos) {
+  const medidas = [["CLAUDE.md", lineasPropias(leer("CLAUDE.md")), 40],
+    ["docs/DECISIONES.md", filasDecisiones(leer("docs/DECISIONES.md")), 30]];
+  for (const [nombre, valor, maximo] of medidas) {
+    const r = evaluarLimite(nombre, valor, maximo);
+    if (r.nivel === "error") fallos.push(`${r.mensaje} (LIMITE)`);
+    if (r.nivel === "aviso") console.log(`aviso: ${r.mensaje}`);
+  }
+}
+
+function recibos(fallos) {
+  if (!fs.existsSync(RECIBOS)) return;
+  for (const d of fs.readdirSync(RECIBOS).sort()) {
+    const dir = path.join(RECIBOS, d);
+    if (!fs.statSync(dir).isDirectory()) continue;
+    const rev = path.join(dir, "REVISION.md");
+    const revision = fs.existsSync(rev) ? fs.readFileSync(rev, "utf8") : null;
+    for (const x of problemasRecibo(fs.readdirSync(dir), revision)) fallos.push(`docs/encargos/RECIBOS/${d}: ${x.codigo} ${x.detalle}`);
+  }
+}
 
 function leerPaginas() {
   const lista = [];
@@ -43,6 +68,8 @@ function lint() {
       if (!slugs.has(s)) fallos.push(`${r}: ENLACE_ROTO ${s}`);
     }
   }
+  limites(fallos);
+  recibos(fallos);
   const esperado = generarIndice(paginas);
   if (!fs.existsSync(INDICE) || fs.readFileSync(INDICE, "utf8") !== esperado) {
     fallos.push("docs/conocimiento/indice.md: INDICE_DESACTUALIZADO (node herramientas/saber.mjs indice)");

@@ -1,7 +1,8 @@
 # Decisiones
 
 Registro único de decisiones vigentes. Una decisión que cambia otra la sustituye de forma
-explícita; la antigua se tacha, no se borra.
+explícita; la antigua se tacha y, cuando se pasa del tope de 30 filas, se mueve sin cambios a
+[DECISIONES-HISTORICO.md](DECISIONES-HISTORICO.md).
 
 | Id | Fecha | Quién | Regla |
 |---|---|---|---|

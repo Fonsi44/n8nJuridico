@@ -19,7 +19,9 @@ Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Cla
    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
    Modelo y esfuerzo por defecto: los de `~/.codex/config.toml`; se cambian con `--modelo`/`--esfuerzo`.
 5. **Auditar** (Claude): leer RESULTADO y diff, ejecutar los tests en el worktree, revisar contra plan
-   y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO` y hallazgos P1/P2/P3.
+   y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO`, hallazgos P1/P2/P3 y la línea
+   `Aprendido: [[página]] | Dnn | nada nuevo`: lo aprendido se pasa antes a su página o a DECISIONES.
+   El lint rechaza un recibo con otros archivos (scripts incluidos) o sin esa línea.
    Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama; el ENCARGO lleva los hallazgos.
 6. **Integrar**: commit en la rama `codex/<slug>`; `git -C <worktree> rebase main` (main avanza con
    docs y recibos mientras Codex trabaja); tests otra vez; `git merge --ff-only codex/<slug>` en `main`.
