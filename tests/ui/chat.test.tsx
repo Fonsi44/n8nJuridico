@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 // NUEVO-PORQUE: comprueba la interacción mediante el contrato SSE sin llamar al servidor.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { createElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Chat } from '../../app/components/Chat';
 import { answer } from './fixtures';
@@ -37,7 +36,7 @@ test('muestra dos fases, la respuesta y reenvía el identificador de conversaci�
   const second = controlledResponse();
   const fetchFake = vi.fn<typeof fetch>().mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
   vi.stubGlobal('fetch', fetchFake);
-  render(createElement(Chat));
+  render(<Chat />);
 
   ask('¿Cuál es el plazo?');
   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Enviar' });
@@ -63,7 +62,7 @@ test('muestra dos fases, la respuesta y reenvía el identificador de conversaci�
 test('un error SSE presenta un mensaje genérico y permite reintentar', async () => {
   const stream = controlledResponse();
   vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(stream.response));
-  render(createElement(Chat));
+  render(<Chat />);
   ask('Consulta');
   await stream.send('error', { message: 'Detalle interno' });
   stream.close();
@@ -74,7 +73,7 @@ test('un error SSE presenta un mensaje genérico y permite reintentar', async ()
 
 test('un fallo de red presenta el mismo mensaje', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new Error('Detalle interno')));
-  render(createElement(Chat));
+  render(<Chat />);
   ask('Consulta');
   expect(await screen.findByText(genericError)).toBeTruthy();
   expect(screen.queryByText('Detalle interno')).toBeNull();

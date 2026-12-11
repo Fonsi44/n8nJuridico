@@ -1,5 +1,4 @@
 // NUEVO-PORQUE: anuncia el estado de la consulta con los textos del plan.
-import { createElement as h } from 'react';
 import type { ProgressEvent } from '../../src/pipeline/contrato';
 
 export type ChatProgress = ProgressEvent | 'complete' | null;
@@ -16,5 +15,9 @@ function progressText(event: Exclude<ChatProgress, null>): string {
 }
 
 export function Progress({ event }: { event: ChatProgress }) {
-  return h('div', { className: 'progress', 'aria-live': 'polite' }, event && h('p', null, progressText(event)));
+  return (
+    <div className="progress" aria-live="polite">
+      {event && <p>{progressText(event)}</p>}
+    </div>
+  );
 }
