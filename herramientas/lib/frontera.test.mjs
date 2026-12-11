@@ -80,19 +80,11 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
   assert.equal(sinPreparar.status, 0, sinPreparar.stderr);
 });
 
-test("P2-13: el gancho de push recibe los OID por stdin y rechaza un checkout sucio", (t) => {
-  const { dir, escribir } = fixture(t);
-  escribir("herramientas/verificar.mjs", leer("herramientas/verificar.mjs"));
-  for (const nombre of ["ayuda", "ganchos"]) {
-    escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
-  }
-  const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], { cwd: dir, input: "", encoding: "utf8" });
-  assert.equal(salida.status, 1, salida.stderr);
-  assert.match(salida.stderr, /sin comitear/);
+test("P2-13: el gancho de push recibe los OID por stdin", () => {
   assert.match(leer("lefthook.yml"), /pre-push:[\s\S]*?use_stdin: true[\s\S]*?verificar\.mjs push/);
 });
 
-test("P2-13: pre-push materializa el árbol recibido y pasa su OID a gitleaks", (t) => {
+test("P2-13: pre-push comprueba el árbol enviado y pasa su OID a gitleaks con el checkout sucio", (t) => {
   const { dir, escribir, git } = fixture(t);
   const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
   escribir("docs/README.md", "Documento del árbol");
@@ -104,10 +96,12 @@ test("P2-13: pre-push materializa el árbol recibido y pasa su OID a gitleaks", 
   escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
   git("add", "docs", "herramientas", "package.json");
   const oid = git("write-tree").toString().trim();
+  escribir("docs/README.md", "Documento inválido");
+  git("add", "docs/README.md");
+  const oidInvalido = git("write-tree").toString().trim();
   escribir("docs/README.md", "Documento del checkout");
-  // El doble de Git simula limpieza y resolución de la punta, sin crear commits.
+  // El doble de Git resuelve los OID de fixture sin crear commits.
   escribir("bin/git", `#!/bin/sh
-if [ "$3" = --no-optional-locks ]; then exit 0; fi
 if [ "$3" = rev-parse ] && [ "$4" = --verify ]; then printf "%s\n" "$OID"; exit 0; fi
 exec "$GIT_REAL" "$@"
 `, 0o755);
@@ -116,12 +110,18 @@ exec "$GIT_REAL" "$@"
   }
   escribir("bin/gitleaks", '#!/bin/sh\ntest "$2" = "--log-opts=$OID" && test "$(cat docs/README.md)" = "Documento del árbol"\n', 0o755);
   const cero = "0".repeat(oid.length);
-  const salida = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
+  assert.match(git("status", "--porcelain").toString(), /^AM docs\/README\.md$/m);
+  assert.match(git("status", "--porcelain").toString(), /^\?\? bin\/$/m);
+  const ejecutar = (punta) => spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
     cwd: dir, encoding: "utf8",
-    input: `refs/heads/otra ${oid} refs/heads/otra ${cero}\n(delete) ${cero} refs/heads/borrada ${oid}\n`,
-    env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GIT_REAL: gitReal, OID: oid },
+    input: `refs/heads/otra ${punta} refs/heads/otra ${cero}\n(delete) ${cero} refs/heads/borrada ${punta}\n`,
+    env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GIT_REAL: gitReal, OID: punta },
   });
+  const salida = ejecutar(oid);
   assert.equal(salida.status, 0, salida.stderr);
+  const fallo = ejecutar(oidInvalido);
+  assert.equal(fallo.status, 1, fallo.stderr);
+  assert.match(fallo.stderr, new RegExp(`verificar: ${oidInvalido}: lint de docs:`));
 });
 
 test("P2-15: lanzar elimina el resultado anterior y acredita solo uno de la ejecución actual", (t) => {

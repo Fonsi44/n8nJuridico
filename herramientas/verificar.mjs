@@ -131,9 +131,6 @@ function verificarCopia(oid) {
 }
 
 function verificarPush(entrada) {
-  if (git("--no-optional-locks", "status", "--porcelain", "--untracked-files=normal").trim()) {
-    return ["hay cambios sin comitear; prepara un árbol limpio antes del push"];
-  }
   const oids = new Set();
   for (const linea of entrada.trim().split("\n").filter(Boolean)) {
     const campos = linea.trim().split(/\s+/);
