@@ -1,0 +1,1237 @@
+diff --git a/src/cache/cached-connector.ts b/src/cache/cached-connector.ts
+index 9cf0a2a..8774132 100644
+--- a/src/cache/cached-connector.ts
++++ b/src/cache/cached-connector.ts
+@@ -1,8 +1,20 @@
+ // NUEVO-PORQUE: revalida bloques y fichas del conector oficial y reutiliza búsquedas recientes.
+ import { createHash } from 'node:crypto';
++import type { Block, NormaMeta } from '../domain/types';
+ import type { SearchQuery, SourceConnector } from '../sources/types';
+ import { cacheNow, sourceUpdateDate, type CacheRepo } from './repo';
+ 
++type NormaConTexto = { norma: NormaMeta; blocks: Block[] };
++const lecturasConTexto = new WeakMap<SourceConnector, (normaId: string) => Promise<NormaConTexto>>();
++
++export async function getNormaConTexto(connector: SourceConnector, normaId: string): Promise<NormaConTexto> {
++  const leer = lecturasConTexto.get(connector);
++  if (leer) return leer(normaId);
++
++  const norma = await connector.getMetadata(normaId);
++  return { norma, blocks: await connector.getFullText(normaId) };
++}
++
+ export function queryHash({ tituloWords, textoPhrases }: SearchQuery, limit: number): string {
+   return createHash('sha256').update(JSON.stringify({ tituloWords, textoPhrases, limit })).digest('hex');
+ }
+@@ -20,7 +32,7 @@ export function withCache(
+   const { source } = inner;
+   const fresh = (fetchedAt: Date) => cacheNow(repo).getTime() - fetchedAt.getTime() < opts.normaCheckTtlMs;
+ 
+-  return {
++  const cached: SourceConnector = {
+     source,
+     async getBlock(normaId, blockId) {
+       const norma = await repo.getNorma(source, normaId);
+@@ -32,8 +44,7 @@ export function withCache(
+         ? meta.fechaActualizacion === norma.meta.fechaActualizacion
+         : capturedAfterUpdate(cached.fetchedAt, meta.fechaActualizacion))
+         ? cached.block : await inner.getBlock(normaId, blockId);
+-      await repo.putNorma(meta);
+-      await repo.putBlock(block);
++      await repo.putNorma(meta, block);
+       return block;
+     },
+     async getMetadata(normaId) {
+@@ -53,8 +64,15 @@ export function withCache(
+       await repo.putSearch(source, hash, results, opts.searchTtlMs);
+       return results;
+     },
+-    // El índice y el texto completo se delegan. La caché del texto completo llega después.
++    // El índice y el texto completo siempre se recuperan de la fuente.
+     getIndex: normaId => inner.getIndex(normaId),
+     getFullText: normaId => inner.getFullText(normaId),
+   };
++
++  lecturasConTexto.set(cached, async normaId => {
++    const recuperada = await getNormaConTexto(inner, normaId);
++    await repo.putNorma(recuperada.norma);
++    return recuperada;
++  });
++  return cached;
+ }
+diff --git a/src/cache/repo.ts b/src/cache/repo.ts
+index b3d86a9..4ac34b4 100644
+--- a/src/cache/repo.ts
++++ b/src/cache/repo.ts
+@@ -1,5 +1,5 @@
+ // NUEVO-PORQUE: persiste la caché de fuentes y valida sus datos en la frontera de lectura.
+-import type { Pool } from 'pg';
++import type { Pool, PoolClient } from 'pg';
+ import { z } from 'zod';
+ import { parseIsoDate, type Block, type NormaMeta, type SourceId } from '../domain/types';
+ 
+@@ -7,7 +7,7 @@ export interface CacheRepo {
+   getBlock(source: SourceId, normaId: string, blockId: string): Promise<{ block: Block; fetchedAt: Date } | null>;
+   putBlock(block: Block): Promise<void>;
+   getNorma(source: SourceId, id: string): Promise<{ meta: NormaMeta; fetchedAt: Date } | null>;
+-  putNorma(meta: NormaMeta): Promise<void>;
++  putNorma(meta: NormaMeta, block?: Block): Promise<void>;
+   getSearch(source: SourceId, queryHash: string): Promise<NormaMeta[] | null>;
+   putSearch(source: SourceId, queryHash: string, results: NormaMeta[], ttlMs: number): Promise<void>;
+ }
+@@ -23,6 +23,7 @@ const normaMeta = z.object({
+   fechaVigencia: isoDate.nullable(),
+   vigenciaAgotada: z.boolean(),
+   fechaDerogacion: isoDate.nullable(),
++  derogada: z.boolean().optional(),
+   anulada: z.boolean(),
+   fechaActualizacion: z.string(),
+   url: z.string(),
+@@ -58,6 +59,60 @@ export function sourceUpdateDate(stamp: string): Date | null {
+   return Number.isFinite(date.getTime()) && date.toISOString() === iso ? date : null;
+ }
+ 
++// source_updated_at conserva también las marcas compactas de las fichas anteriores.
++const storedUpdate = String.raw`regexp_replace(source_docs.source_updated_at,
++  '^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$', '\1-\2-\3T\4:\5:\6.000Z')`;
++const canonicalUpdate = String.raw`^([+-]\d{6}|\d{4})-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}Z$`;
++
++async function putPgBlock(db: Pool | PoolClient, block: Block): Promise<void> {
++  await db.query(
++    `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions)
++     VALUES ($1, $2, $3, $4, $5)
++     ON CONFLICT (source, doc_id, block_id) DO UPDATE
++     SET titulo = EXCLUDED.titulo, versions = EXCLUDED.versions, fetched_at = EXCLUDED.fetched_at`,
++    [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)],
++  );
++}
++
++async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<void> {
++  const client = await pool.connect();
++  try {
++    await client.query('BEGIN');
++    // Toma el bloqueo antes de que el UPSERT obtenga su vista de los bloques de la norma.
++    await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [meta.source, meta.id]);
++    const { rows } = await client.query(
++      `WITH accepted AS (
++         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
++         VALUES ($1, $2, $3, $4)
++         ON CONFLICT (source, doc_id) DO UPDATE
++         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at
++         WHERE source_docs.source_updated_at = EXCLUDED.source_updated_at
++           OR $5::timestamptz >= (
++             SELECT CASE WHEN stamp ~ '${canonicalUpdate}' AND pg_input_is_valid(stamp, 'timestamptz')
++                         THEN stamp::timestamptz ELSE '-infinity'::timestamptz END
++             FROM (VALUES (${storedUpdate})) AS previous(stamp)
++           )
++         RETURNING 1
++       ), obsolete AS (
++         DELETE FROM source_blocks
++         WHERE source = $1 AND doc_id = $2 AND EXISTS (SELECT FROM accepted) AND COALESCE(
++           (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
++           $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
++         )
++       )
++       SELECT 1 FROM accepted`,
++      [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
++    );
++    if (block && rows.length > 0) await putPgBlock(client, block);
++    await client.query('COMMIT');
++  } catch (error) {
++    await client.query('ROLLBACK');
++    throw error;
++  } finally {
++    client.release();
++  }
++}
++
+ export function createPgCacheRepo(pool: Pool): CacheRepo {
+   return {
+     async getBlock(source, normaId, blockId) {
+@@ -70,15 +125,7 @@ export function createPgCacheRepo(pool: Pool): CacheRepo {
+         fetchedAt: fetchedAt.parse(row.fetched_at),
+       } : null;
+     },
+-    async putBlock(block) {
+-      await pool.query(
+-        `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions)
+-         VALUES ($1, $2, $3, $4, $5)
+-         ON CONFLICT (source, doc_id, block_id) DO UPDATE
+-         SET titulo = EXCLUDED.titulo, versions = EXCLUDED.versions, fetched_at = EXCLUDED.fetched_at`,
+-        [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)],
+-      );
+-    },
++    putBlock: block => putPgBlock(pool, block),
+     async getNorma(source, id) {
+       const { rows: [row] } = await pool.query<{ metadata: unknown; fetched_at: unknown }>(
+         'SELECT metadata, fetched_at FROM source_docs WHERE source = $1 AND doc_id = $2',
+@@ -86,23 +133,7 @@ export function createPgCacheRepo(pool: Pool): CacheRepo {
+       );
+       return row ? { meta: normaMeta.parse(row.metadata), fetchedAt: fetchedAt.parse(row.fetched_at) } : null;
+     },
+-    async putNorma(meta) {
+-      // Una ficha nueva invalida todos los bloques guardados bajo la revisión anterior.
+-      await pool.query(
+-        `WITH obsolete_blocks AS (
+-           DELETE FROM source_blocks
+-           WHERE source = $1 AND doc_id = $2 AND COALESCE(
+-             (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
+-             $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
+-           )
+-         )
+-         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
+-         VALUES ($1, $2, $3, $4)
+-         ON CONFLICT (source, doc_id) DO UPDATE
+-         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at`,
+-        [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
+-      );
+-    },
++    putNorma: (meta, block) => putPgNorma(pool, meta, block),
+     async getSearch(source, queryHash) {
+       const { rows: [row] } = await pool.query<{ results: unknown }>(
+         'SELECT results FROM search_cache WHERE source = $1 AND query_hash = $2 AND expires_at > statement_timestamp()',
+@@ -126,10 +157,21 @@ function key(...parts: string[]): string {
+   return JSON.stringify(parts);
+ }
+ 
++function canReplaceUpdate(stamp: string, previous: string, updatedAt: Date | null): boolean {
++  if (stamp === previous) return true;
++  const oldUpdate = sourceUpdateDate(previous);
++  return updatedAt !== null && (oldUpdate === null || updatedAt >= oldUpdate);
++}
++
+ export function createMemoryCacheRepo(now: () => Date = () => new Date()): CacheRepo {
+   const blocks = new Map<string, { block: Block; fetchedAt: Date }>();
+   const normas = new Map<string, { meta: NormaMeta; fetchedAt: Date }>();
+   const searches = new Map<string, { results: NormaMeta[]; expiresAt: number }>();
++  const saveBlock = (block: Block) => {
++    blocks.set(key(block.source, block.normaId, block.blockId), {
++      block: structuredClone(block), fetchedAt: new Date(now()),
++    });
++  };
+ 
+   const repo: CacheRepo = {
+     async getBlock(source, normaId, blockId) {
+@@ -137,26 +179,26 @@ export function createMemoryCacheRepo(now: () => Date = () => new Date()): Cache
+       return entry ? { block: blockData.parse(entry.block), fetchedAt: new Date(entry.fetchedAt) } : null;
+     },
+     async putBlock(block) {
+-      blocks.set(key(block.source, block.normaId, block.blockId), {
+-        block: structuredClone(block), fetchedAt: new Date(now()),
+-      });
++      saveBlock(block);
+     },
+     async getNorma(source, id) {
+       const entry = normas.get(key(source, id));
+       return entry ? { meta: normaMeta.parse(entry.meta), fetchedAt: new Date(entry.fetchedAt) } : null;
+     },
+-    async putNorma(meta) {
++    async putNorma(meta, block) {
+       const docKey = key(meta.source, meta.id);
+       const old = normas.get(docKey);
+       const updatedAt = sourceUpdateDate(meta.fechaActualizacion);
+-      for (const [blockKey, { block, fetchedAt }] of blocks) {
+-        if (block.source !== meta.source || block.normaId !== meta.id) continue;
++      if (old && !canReplaceUpdate(meta.fechaActualizacion, old.meta.fechaActualizacion, updatedAt)) return;
++      for (const [blockKey, { block: stored, fetchedAt }] of blocks) {
++        if (stored.source !== meta.source || stored.normaId !== meta.id) continue;
+         const obsolete = old
+           ? old.meta.fechaActualizacion !== meta.fechaActualizacion
+           : updatedAt === null || fetchedAt < updatedAt;
+         if (obsolete) blocks.delete(blockKey);
+       }
+       normas.set(docKey, { meta: structuredClone(meta), fetchedAt: new Date(now()) });
++      if (block) saveBlock(block);
+     },
+     async getSearch(source, queryHash) {
+       const entry = searches.get(key(source, queryHash));
+diff --git a/src/core/vigencia.ts b/src/core/vigencia.ts
+index cb4db4e..211c16d 100644
+--- a/src/core/vigencia.ts
++++ b/src/core/vigencia.ts
+@@ -22,7 +22,9 @@ function esPosterior(a: BlockVersion, b: BlockVersion): boolean {
+   return a.text > b.text;
+ }
+ 
+-export function resolveVigencia(norma: NormaMeta, block: Block, refDate: IsoDate): Vigencia {
++type VigenciaResuelta = Vigencia | { kind: 'norma_derogada_sin_fecha' };
++
++export function resolveVigencia(norma: NormaMeta & { derogada?: boolean }, block: Block, refDate: IsoDate): VigenciaResuelta {
+   if (norma.anulada) {
+     return { kind: 'norma_anulada' };
+   }
+@@ -31,6 +33,10 @@ export function resolveVigencia(norma: NormaMeta, block: Block, refDate: IsoDate
+     return { kind: 'norma_derogada', desde: norma.fechaDerogacion };
+   }
+ 
++  if (norma.derogada && norma.fechaDerogacion === null) {
++    return { kind: 'norma_derogada_sin_fecha' };
++  }
++
+   const version = versionEnFecha(block.versions, refDate);
+   if (version === undefined) {
+     return { kind: 'no_vigente_en_fecha' };
+diff --git a/src/pipeline/plan.ts b/src/pipeline/plan.ts
+index 5ff363b..6d38a6c 100644
+--- a/src/pipeline/plan.ts
++++ b/src/pipeline/plan.ts
+@@ -48,6 +48,32 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
+   }
+ }
+ 
++const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4}))(?![\p{L}\p{N}/-])/gu;
++const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
++const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
++
++function fechasExplicitas(texto: string): string[] {
++  return Array.from(texto.normalize('NFC').toLowerCase().matchAll(temporal),
++    ([, iso, diaNumerico = '', mesNumerico = '', anioNumerico, diaLiteral = '', mesLiteral = '', anioLiteral, anio = '']) => {
++      if (iso) return iso;
++      if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico)}-${dosDigitos(diaNumerico)}`;
++      if (anioLiteral) {
++        const mes = meses.indexOf(mesLiteral === 'setiembre' ? 'septiembre' : mesLiteral) + 1;
++        return `${anioLiteral}-${dosDigitos(mes)}-${dosDigitos(diaLiteral)}`;
++      }
++      return anio;
++    });
++}
++
++export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: string[]): IsoDate {
++  if (propuesta >= hoy) return hoy;
++  for (const mensaje of mensajesUsuario) {
++    const fechas = fechasExplicitas(mensaje);
++    if (fechas.length > 0) return fechas.includes(propuesta) || fechas.includes(propuesta.slice(0, 4)) ? propuesta : hoy;
++  }
++  return hoy;
++}
++
+ const stopwords = new Set([
+   'acerca', 'alguna', 'alguno', 'algunas', 'algunos', 'ambos', 'antes', 'aunque', 'contra', 'cuales', 'cuáles',
+   'cuando', 'cuándo', 'cuanta', 'cuánta', 'cuantas', 'cuántas', 'cuanto', 'cuánto', 'cuantos', 'cuántos',
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index 4e98dad..1940560 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -1,11 +1,12 @@
+ // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
++import { getNormaConTexto } from '../cache/cached-connector';
+ import { auditDraft, type AuditResult } from '../core/audit';
+ import { resolveVigencia } from '../core/vigencia';
+ import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmProvider } from '../llm/provider';
+ import { SourceUnavailableError, type SourceConnector } from '../sources/types';
+ import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
+-import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, type SearchPlan } from './plan';
++import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
+ import { selectBlocks } from './select';
+ import { verificarEvidencia } from './verificador';
+@@ -41,17 +42,26 @@ const MAX_NORMS = 5;
+ 
+ interface SearchState {
+   tried: Intento[];
+-  candidates: Map<string, { norma: NormaMeta; connector: SourceConnector }>;
++  candidates: Map<string, NormaMeta>;
++  evidence: Evidence[];
++  readFailed: boolean;
++  undatedRepeal: boolean;
++}
++
++function reachedLimit(state: SearchState, maxEvidence: number): boolean {
++  return state.candidates.size >= MAX_NORMS || (state.evidence.length > 0 && state.evidence.length >= maxEvidence);
+ }
+ 
+ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate): Promise<SearchPlan> {
+-  const messages: ChatMsg[] = q.history.slice(-6).map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
++  const history = q.history.slice(-6);
++  const messages: ChatMsg[] = history.map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+   messages.push({ role: 'user', content: `Hoy es ${today}.\n${q.question}` });
+   const request = { system: PLANNER_SYSTEM, messages, maxTokens: 2000, effort: 'low', jsonSchema: PLAN_JSON_SCHEMA } as const;
+ 
+-  const first = parsePlan(await llm.complete(request), today);
+-  if (first !== null) return first;
+-  return parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
++  const plan = parsePlan(await llm.complete(request), today)
++    ?? parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
++  const previous = history.filter(turn => turn.role === 'user').map(turn => turn.content).reverse();
++  return { ...plan, refDate: validarFechaDelPlan(plan.refDate, today, [q.question, ...previous]) };
+ }
+ 
+ type Consulta = { tituloWords: string[]; textoPhrases: string[] };
+@@ -65,64 +75,98 @@ export function relajaciones(tituloWords: string[], textoPhrases: string[]): Con
+   return pasos.filter(({ tituloWords: t, textoPhrases: f }) => t.length + f.length > 0);
+ }
+ 
+-async function buscarRelajando(connector: SourceConnector, consulta: Consulta) {
+-  for (const paso of relajaciones(consulta.tituloWords, consulta.textoPhrases)) {
+-    const results = await connector.search(paso, NORMS_PER_SEARCH);
+-    if (results.length > 0) return results;
++async function buscar(connector: SourceConnector, query: Consulta) {
++  try {
++    return await connector.search(query, NORMS_PER_SEARCH);
++  } catch (error) {
++    if (!(error instanceof SourceUnavailableError)) throw error;
++    return null;
+   }
+-  return [];
+ }
+ 
+-async function findCandidates(
+-  plan: SearchPlan, connectors: SourceConnector[], state: SearchState, emit: (e: ProgressEvent) => void,
++async function findEvidence(
++  plan: SearchPlan, question: string, deps: RunDeps, state: SearchState, emit: (e: ProgressEvent) => void,
+ ): Promise<boolean> {
+   let available = false;
+-  for (const { source, tituloWords, textoPhrases } of plan.searches) {
+-    if (state.candidates.size >= MAX_NORMS) break;
++  for (const search of plan.searches) {
++    if (reachedLimit(state, deps.maxEvidence)) break;
++    const connector = deps.connectors.find(connector => connector.source === search.source);
++    available = await searchForEvidence(search, connector, plan, question, deps.maxEvidence, state, emit) || available;
++  }
++  return available;
++}
+ 
+-    const terms = [...tituloWords, ...textoPhrases].join(' ');
++async function searchForEvidence(
++  query: SearchPlan['searches'][number], connector: SourceConnector | undefined, plan: SearchPlan, question: string,
++  maxEvidence: number, state: SearchState, emit: (e: ProgressEvent) => void,
++): Promise<boolean> {
++  const { source, tituloWords, textoPhrases } = query;
++  const steps = relajaciones(tituloWords, textoPhrases);
++  if (steps.length === 0) steps.push({ tituloWords, textoPhrases });
++  for (const step of steps) {
++    const terms = [...step.tituloWords, ...step.textoPhrases].join(' ');
+     state.tried.push({ source, terms });
+     emit({ type: 'searching', source, terms });
++    if (!connector) return false;
++    if (terms === '') return true;
++    const results = await buscar(connector, step);
++    if (!results) return false;
++    const usable = await collectCandidates(results.slice(0, NORMS_PER_SEARCH), connector, plan, question, maxEvidence, state, emit);
++    if (usable || reachedLimit(state, maxEvidence)) break;
++  }
++  return true;
++}
+ 
+-    const connector = connectors.find(connector => connector.source === source);
+-    if (!connector) continue;
+-    try {
+-      const results = await buscarRelajando(connector, { tituloWords, textoPhrases });
+-      available = true;
+-      for (const norma of results.slice(0, NORMS_PER_SEARCH)) {
+-        if (state.candidates.size >= MAX_NORMS) break;
+-        if (!state.candidates.has(norma.id)) state.candidates.set(norma.id, { norma, connector });
+-      }
+-    } catch (error) {
+-      if (!(error instanceof SourceUnavailableError)) throw error;
+-    }
++async function collectCandidates(
++  candidates: NormaMeta[], connector: SourceConnector, plan: SearchPlan, question: string, maxEvidence: number,
++  state: SearchState, emit: (e: ProgressEvent) => void,
++): Promise<boolean> {
++  for (const candidate of candidates) {
++    if (reachedLimit(state, maxEvidence)) break;
++    if (state.candidates.has(candidate.id)) continue;
++    state.candidates.set(candidate.id, candidate);
++    await collectEvidence(connector, candidate.id, plan, question, state, maxEvidence, emit);
++  }
++  return candidates.some(candidate => state.evidence.some(({ norma }) => norma.id === candidate.id));
++}
++
++async function readCandidate(connector: SourceConnector, id: string, state: SearchState) {
++  try {
++    return await getNormaConTexto(connector, id);
++  } catch (error) {
++    if (!(error instanceof SourceUnavailableError)) throw error;
++    state.readFailed = true;
++    return null;
+   }
+-  return available;
+ }
+ 
+ async function collectEvidence(
+-  plan: SearchPlan, question: string, state: SearchState, maxEvidence: number, emit: (e: ProgressEvent) => void,
+-): Promise<Evidence[]> {
++  connector: SourceConnector, id: string, plan: SearchPlan, question: string, state: SearchState,
++  maxEvidence: number, emit: (e: ProgressEvent) => void,
++): Promise<void> {
++  if (maxEvidence <= 0) return;
++  const { evidence } = state;
++  const pair = await readCandidate(connector, id, state);
++  if (!pair) return;
++  const { norma, blocks } = pair;
+   const { refDate } = plan;
+-  const evidence: Evidence[] = [];
+-  for (const { norma: candidate, connector } of state.candidates.values()) {
+-    const norma = await connector.getMetadata(candidate.id);
+-    const blocks = await connector.getFullText(candidate.id);
+-    const selected = selectBlocks(blocks, plan, question, refDate, maxEvidence - evidence.length);
+-    for (const block of selected) {
+-      emit({ type: 'fetching', normaId: norma.id, blockId: block.blockId });
+-      const vigencia = resolveVigencia(norma, block, refDate);
+-      if (vigencia.kind !== 'vigente') continue;
+-      evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
++  for (const block of selectBlocks(blocks, plan, question, refDate, blocks.length)) {
++    emit({ type: 'fetching', normaId: norma.id, blockId: block.blockId });
++    const vigencia = resolveVigencia(norma, block, refDate);
++    if (vigencia.kind === 'norma_derogada_sin_fecha') {
++      state.undatedRepeal = true;
++      break;
+     }
++    if (vigencia.kind !== 'vigente' || !vigencia.version.text.trim()) continue;
++    evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
++    if (evidence.length >= maxEvidence) break;
+   }
+-  return evidence;
+ }
+ 
+ function abstain(state: SearchState, reason: MotivoAbstencion, message = MESSAGES[reason]): FinalAnswer {
+   return {
+     kind: 'abstention', reason, message, tried: state.tried,
+-    candidates: Array.from(state.candidates.values(), ({ norma }) => norma),
++    candidates: [...state.candidates.values()],
+     notices: [...NOTICES],
+   };
+ }
+@@ -141,23 +185,33 @@ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
+   if (error instanceof BudgetExceededError) return abstain(state, 'presupuesto');
+   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible');
+   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
+-  // Inesperado: al usuario, un mensaje genérico; al log del servidor, el error completo para poder diagnosticarlo.
+-  console.error('[runQuestion] error inesperado', error);
++  console.error('[runQuestion] error inesperado', logDetail(error));
+   return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');
+ }
+ 
++function logDetail(error: unknown) {
++  const { name, message, stack } = error instanceof Error ? error : { message: error, name: undefined, stack: undefined };
++  return {
++    name: typeof name === 'string' ? name : 'Error',
++    message: typeof message === 'string' ? message : 'Excepción sin mensaje de texto',
++    stack: typeof stack === 'string' ? stack : undefined,
++  };
++}
++
+ export async function runQuestion(
+   q: { question: string; history: Turno[] }, deps: RunDeps, emit: (e: ProgressEvent) => void,
+ ): Promise<FinalAnswer> {
+-  const state: SearchState = { tried: [], candidates: new Map() };
++  const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
+   try {
+     emit({ type: 'planning' });
+     const plan = await makePlan(q, deps.llm, deps.today());
+-    const available = await findCandidates(plan, deps.connectors, state, emit);
+-    if (!available) return abstain(state, 'fuente_no_disponible');
+-
+-    let evidence = await collectEvidence(plan, q.question, state, deps.maxEvidence, emit);
+-    if (evidence.length === 0) return abstain(state, 'sin_evidencia');
++    const available = await findEvidence(plan, q.question, deps, state, emit);
++    let { evidence } = state;
++    if (evidence.length === 0) {
++      if (!available || state.readFailed) return abstain(state, 'fuente_no_disponible');
++      if (state.undatedRepeal) return abstain(state, 'sin_evidencia', 'El BOE señala una norma derogada sin fecha de derogación.');
++      return abstain(state, 'sin_evidencia');
++    }
+ 
+     if (deps.verificador) {
+       const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
+diff --git a/src/pipeline/select.ts b/src/pipeline/select.ts
+index 34fc99e..fbc3e7a 100644
+--- a/src/pipeline/select.ts
++++ b/src/pipeline/select.ts
+@@ -4,16 +4,37 @@ import { versionEnFecha } from '../core/vigencia';
+ import type { Block, IsoDate } from '../domain/types';
+ import type { SearchPlan } from './plan';
+ 
+-const ARTICLE = /(?<![\p{L}\p{N}])(?:art[ií]culos?\s+|arts?\.\s*|arts?\s+)([0-9]+(?:\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies))?)(?![\p{L}\p{N}])/giu;
++const SUFFIX = String.raw`(?:\s*(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies))?`;
++const NUMBER_END = String.raw`(?![\p{L}\p{N}])`;
++const NUMBER = String.raw`[0-9]+${SUFFIX}${NUMBER_END}`;
++const NUMBER_LIST = String.raw`${NUMBER}(?:(?:\s*,\s*|\s+(?:y|e|o|u)\s+)${NUMBER})*`;
++const SINGULAR = String.raw`(?:art[ií]culo\s+|art(?:\.\s*|\s+))`;
++const PLURAL = String.raw`(?:art[ií]culos\s+|arts(?:\.\s*|\s+))`;
++const ARTICLE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${PLURAL}${NUMBER_LIST}|${SINGULAR}${NUMBER})`, 'giu');
++const ARTICLE_NUMBER = new RegExp(NUMBER, 'giu');
++const ARTICLE_TITLE = new RegExp(String.raw`^(?:${SINGULAR}|${PLURAL})((?:[0-9]+|\p{L}+)${SUFFIX})${NUMBER_END}`, 'iu');
++
++const CARDINALS = [
++  'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
++  'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve',
++  'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis',
++  'veintisiete', 'veintiocho', 'veintinueve',
++];
++const ORDINALS = ['primero', 'segundo', 'tercero', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo', 'noveno', 'décimo'];
++const WRITTEN_NUMBERS = new Map(
++  [CARDINALS, ORDINALS].flatMap(words => words.map((word, index) => [word, String(index + 1)] as const)),
++);
+ 
+ function articleNumbers(question: string): Set<string | null> {
+-  return new Set(Array.from(question.normalize('NFC').matchAll(ARTICLE),
+-    ([, number = '']) => normalizeArticleNumber(number)));
++  return new Set([...question.normalize('NFC').matchAll(ARTICLE)].flatMap(([mention]) =>
++    Array.from(mention.matchAll(ARTICLE_NUMBER), ([number]) => normalizeArticleNumber(number))));
+ }
+ 
+ function matchesArticle(block: Block, numbers: ReadonlySet<string | null>): boolean {
+-  const [article] = block.titulo.trim().normalize('NFC').matchAll(ARTICLE);
+-  return article?.index === 0 && numbers.has(normalizeArticleNumber(article[1] ?? ''));
++  const title = ARTICLE_TITLE.exec(block.titulo.trim().normalize('NFC'))?.[1];
++  if (title === undefined) return false;
++  const number = title.replace(/^\p{L}+/u, word => WRITTEN_NUMBERS.get(word.toLowerCase()) ?? word);
++  return numbers.has(normalizeArticleNumber(number));
+ }
+ 
+ // La misma regla que resolveVigencia (un solo sitio): se puntúa la redacción que llegará al auditor.
+diff --git a/src/sources/boe/parse.ts b/src/sources/boe/parse.ts
+index 38df125..15c6b4d 100644
+--- a/src/sources/boe/parse.ts
++++ b/src/sources/boe/parse.ts
+@@ -35,13 +35,14 @@ export function parseSearch(json: unknown): NormaMeta[] {
+   return result.data.data.map(normaMeta);
+ }
+ 
+-export function parseMetadata(json: unknown): NormaMeta {
++export function parseMetadata(json: unknown): NormaMeta & { derogada?: boolean } {
+   const result = metadataSchema.safeParse(json);
+   if (!result.success) throw result.error;
+   const [norma] = result.data.data;
+   return {
+     ...normaMeta(norma),
+     fechaDerogacion: fechaOpcional(norma.fecha_derogacion),
++    ...(norma.estatus_derogacion === 'S' ? { derogada: true } : {}),
+     anulada: norma.estatus_anulacion === 'S',
+   };
+ }
+@@ -74,10 +75,16 @@ function requireElement(nodes: XmlNode[], tag: string) {
+   return children(node, tag);
+ }
+ 
++function isFootnote(node: XmlNode) {
++  return node[':@']?.class?.startsWith('nota_pie') === true;
++}
++
+ function textContent(nodes: XmlNode[]): string {
+-  return nodes.flatMap(node => Object.values(node).map(value => {
++  return nodes.filter(node => !isFootnote(node)).flatMap(node => Object.entries(node).map(([tag, value]) => {
+     if (typeof value === 'string') return value;
+-    return Array.isArray(value) ? textContent(value) : '';
++    if (!Array.isArray(value)) return '';
++    const text = textContent(value);
++    return tag === 'p' || tag === 'br' ? `${text} ` : text;
+   })).join('');
+ }
+ 
+@@ -108,11 +115,26 @@ export function parseIndex(xml: string): { blockId: string; titulo: string }[] {
+   });
+ }
+ 
++function compactText(nodes: XmlNode[]): string {
++  return textContent(nodes).replace(/\s+/g, ' ').trim();
++}
++
++function tableLines(nodes: XmlNode[]): string[] {
++  return nodes.flatMap(node => {
++    if (Object.hasOwn(node, 'caption')) return [compactText(children(node, 'caption'))];
++    if (!Object.hasOwn(node, 'tr')) {
++      return tableLines(['thead', 'tbody', 'tfoot'].flatMap(tag => children(node, tag)));
++    }
++    const cells = children(node, 'tr').filter(cell => Object.hasOwn(cell, 'th') || Object.hasOwn(cell, 'td'));
++    return [cells.map(cell => compactText(children(cell, 'th').concat(children(cell, 'td')))).join('\t')];
++  });
++}
++
+ function versionText(nodes: XmlNode[]): string {
+-  return elements(nodes, 'p')
+-    .filter(node => !node[':@']?.class?.startsWith('nota_pie'))
+-    .map(node => textContent(children(node, 'p')).replace(/\s+/g, ' ').trim())
+-    .join('\n');
++  return nodes.filter(node => !isFootnote(node)).flatMap(node => {
++    if (Object.hasOwn(node, 'p')) return [compactText(children(node, 'p'))];
++    return tableLines(children(node, 'table'));
++  }).join('\n');
+ }
+ 
+ function parseVersion(node: XmlNode): BlockVersion[] {
+diff --git a/src/sources/boe/schemas.ts b/src/sources/boe/schemas.ts
+index 2935144..13463c6 100644
+--- a/src/sources/boe/schemas.ts
++++ b/src/sources/boe/schemas.ts
+@@ -23,6 +23,7 @@ export const metadataSchema = z.object({
+   status: estado,
+   data: z.tuple([norma.extend({
+     fecha_derogacion: z.string().nullish(),
++    estatus_derogacion: indicador.nullish(),
+     estatus_anulacion: indicador,
+   })]),
+ });
+diff --git a/tests/cache/cached-connector.test.ts b/tests/cache/cached-connector.test.ts
+index f232022..b5998bf 100644
+--- a/tests/cache/cached-connector.test.ts
++++ b/tests/cache/cached-connector.test.ts
+@@ -1,8 +1,10 @@
+ // NUEVO-PORQUE: fija la caducidad, la revalidación y el aislamiento de la caché de fuentes.
+-import { createHash } from 'node:crypto';
++import { createHash, randomUUID } from 'node:crypto';
++import { fc, test as property } from '@fast-check/vitest';
+ import pg from 'pg';
+ import { expect, test, vi } from 'vitest';
+-import { queryHash, withCache } from '../../src/cache/cached-connector';
++import { getNormaConTexto, queryHash, withCache } from '../../src/cache/cached-connector';
++import { migrate } from '../../src/cache/migrate';
+ import { createMemoryCacheRepo, createPgCacheRepo } from '../../src/cache/repo';
+ import { parseIsoDate, type Block, type NormaMeta } from '../../src/domain/types';
+ import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
+@@ -163,6 +165,130 @@ test('delega índice y texto completo en cada llamada', async () => {
+   expect(inner.getFullText).toHaveBeenCalledTimes(2);
+ });
+ 
++test('revalida la fecha de derogación al recuperar texto completo con la ficha todavía en TTL', async () => {
++  const { cached, inner, repo, advance } = setup();
++  await cached.getMetadata(meta.id);
++  advance(50);
++  const derogada = { ...meta, fechaActualizacion: '20261211T000000Z', fechaDerogacion: parseIsoDate('2026-12-11') };
++  const textoNuevo = { ...block, titulo: 'Texto consolidado' };
++  inner.getMetadata.mockResolvedValue(derogada);
++  inner.getFullText.mockResolvedValue([textoNuevo]);
++
++  const recuperada = await getNormaConTexto(cached, meta.id);
++
++  expect(recuperada).toEqual({ norma: derogada, blocks: [textoNuevo] });
++  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
++  expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({ meta: derogada });
++});
++
++test('una ficha anterior que termina más tarde no sustituye la ficha ni invalida sus bloques', async () => {
++  const { cached, inner, repo } = setup();
++  const solicitada = Promise.withResolvers<void>();
++  const anterior = Promise.withResolvers<NormaMeta>();
++  const derogada = {
++    ...meta, fechaActualizacion: '2026-12-11T00:00:00.000Z', fechaDerogacion: parseIsoDate('2026-12-11'),
++  };
++  inner.getMetadata.mockImplementationOnce(() => {
++    solicitada.resolve();
++    return anterior.promise;
++  }).mockResolvedValueOnce(derogada);
++
++  const pendiente = cached.getMetadata(meta.id);
++  await solicitada.promise;
++  expect(await cached.getMetadata(meta.id)).toEqual(derogada);
++  await repo.putBlock(block);
++  anterior.resolve(meta);
++  await pendiente;
++
++  expect(await cached.getMetadata(meta.id)).toEqual(derogada);
++  expect(await repo.getBlock(meta.source, meta.id, block.blockId)).toMatchObject({ block });
++});
++
++test('una descarga anterior no restaura el bloque debajo de una ficha más reciente', async () => {
++  const { cached, inner } = setup();
++  const solicitada = Promise.withResolvers<void>();
++  const bloqueAnterior = Promise.withResolvers<Block>();
++  inner.getBlock.mockImplementationOnce(() => {
++    solicitada.resolve();
++    return bloqueAnterior.promise;
++  });
++
++  const pendiente = cached.getBlock(meta.id, block.blockId);
++  await solicitada.promise;
++  const derogada = { ...meta, fechaActualizacion: '20261211T000000Z' };
++  const nuevo = { ...block, titulo: 'Bloque de la revisión actual' };
++  inner.getMetadata.mockResolvedValue(derogada);
++  inner.getBlock.mockResolvedValue(nuevo);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(nuevo);
++  bloqueAnterior.resolve(block);
++  await pendiente;
++
++  expect(await cached.getMetadata(meta.id)).toEqual(derogada);
++  expect(await cached.getBlock(meta.id, block.blockId)).toEqual(nuevo);
++});
++
++property.prop([fc.array(fc.integer({ min: 0, max: 31_535_999 }), { minLength: 1, maxLength: 12 })])(
++  'la fecha guardada es la máxima para cualquier orden de llegada de las fichas',
++  async segundos => {
++    const repo = createMemoryCacheRepo();
++    const inicio = Date.parse('2026-01-01');
++    const marca = (delta: number) => new Date(inicio + delta * 1000).toISOString();
++    for (const delta of segundos) await repo.putNorma({ ...meta, fechaActualizacion: marca(delta) });
++
++    expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({
++      meta: { fechaActualizacion: marca(Math.max(...segundos)) },
++    });
++  },
++);
++
++test('una revisión con fecha válida reemplaza una desconocida y conserva su prioridad', async () => {
++  const { repo } = setup();
++  await repo.putNorma({ ...meta, fechaActualizacion: 'fecha desconocida' });
++  await repo.putNorma(meta);
++  await repo.putNorma({ ...meta, fechaActualizacion: '20261131T084105Z' });
++  expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({ meta });
++});
++
++test('la caché en memoria conserva el indicador de derogación sin fecha', async () => {
++  const { repo } = setup();
++  const derogada = { ...meta, derogada: true };
++  await repo.putNorma(derogada);
++  await repo.putSearch(meta.source, 'derogada', [derogada], 100);
++  expect(await repo.getNorma(meta.source, meta.id)).toMatchObject({ meta: derogada });
++  expect(await repo.getSearch(meta.source, 'derogada')).toEqual([derogada]);
++});
++
++test.skipIf(!process.env.DATABASE_URL)('el UPSERT de Postgres preserva la ficha más reciente y su bloque', async () => {
++  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
++  const repo = createPgCacheRepo(pool);
++  const id = `test-${randomUUID()}`;
++  const anterior = { ...meta, id };
++  const actual = {
++    ...anterior, fechaActualizacion: '2026-12-11T00:00:00.000Z', fechaDerogacion: parseIsoDate('2026-12-11'),
++  };
++  const texto = { ...block, normaId: id };
++  try {
++    await migrate(pool, 'db/migrations');
++    await repo.putNorma(actual, texto);
++    await repo.putNorma(anterior, { ...texto, titulo: 'Texto antiguo' });
++    await repo.putNorma({ ...actual, fechaActualizacion: 'fecha desconocida' });
++
++    expect(await repo.getNorma(meta.source, id)).toMatchObject({ meta: actual });
++    expect(await repo.getBlock(meta.source, id, block.blockId)).toMatchObject({ block: texto });
++    const posterior = { ...actual, fechaActualizacion: '20261211T000001Z' };
++    await repo.putNorma(posterior);
++    expect(await repo.getNorma(meta.source, id)).toMatchObject({ meta: posterior });
++    expect(await repo.getBlock(meta.source, id, block.blockId)).toBeNull();
++  } finally {
++    try {
++      await pool.query('DELETE FROM source_blocks WHERE source = $1 AND doc_id = $2', [meta.source, id]);
++      await pool.query('DELETE FROM source_docs WHERE source = $1 AND doc_id = $2', [meta.source, id]);
++    } finally {
++      await pool.end();
++    }
++  }
++});
++
+ test('descarga un bloque ausente y vuelve a pedir la ficha', async () => {
+   const { cached, inner } = setup();
+   await cached.getMetadata(meta.id);
+@@ -222,16 +348,48 @@ test('el adaptador de Postgres valida JSON y fechas al leer y parametriza las es
+   expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, doc_id, block_id)'),
+     ['boe', meta.id, block.blockId, block.titulo, JSON.stringify(block.versions)]);
+   respond();
+-  await repo.putNorma(meta);
+-  expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, doc_id)'),
+-    ['boe', meta.id, JSON.stringify(meta), meta.fechaActualizacion, new Date('2026-11-13T08:41:05Z')]);
+-  respond();
+   await repo.putSearch('boe', 'hash', [meta], 200);
+   expect(query).toHaveBeenLastCalledWith(expect.stringContaining('ON CONFLICT (source, query_hash)'),
+     ['boe', 'hash', JSON.stringify([meta]), 200]);
+   await pool.end();
+ });
+ 
++test('Postgres escribe los bloques con la ficha aceptada en la misma transacción', async () => {
++  const pool = new pg.Pool();
++  const repo = createPgCacheRepo(pool);
++  const client = {
++    query: vi.fn<(sql: string, values?: unknown[]) => Promise<{ rows: object[] }>>(),
++    release: vi.fn(),
++  };
++  vi.spyOn(pool, 'connect').mockImplementation(async () => client);
++  client.query.mockImplementation(async sql => ({ rows: sql.includes('SELECT 1 FROM accepted') ? [{}] : [] }));
++  await repo.putNorma(meta, block);
++  expect(client.query.mock.calls).toEqual([
++    ['BEGIN'],
++    [expect.stringContaining('pg_advisory_xact_lock'), [meta.source, meta.id]],
++    [expect.stringContaining('ON CONFLICT (source, doc_id)'),
++      [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, new Date('2026-11-13T08:41:05Z')]],
++    [expect.stringContaining('ON CONFLICT (source, doc_id, block_id)'),
++      [block.source, block.normaId, block.blockId, block.titulo, JSON.stringify(block.versions)]],
++    ['COMMIT'],
++  ]);
++  expect(client.release).toHaveBeenCalledOnce();
++
++  client.query.mockClear().mockResolvedValue({ rows: [] });
++  await repo.putNorma(meta, block);
++  expect(client.query).toHaveBeenCalledTimes(4);
++  expect(client.query).toHaveBeenLastCalledWith('COMMIT');
++
++  client.query.mockClear().mockImplementation(async sql => {
++    if (sql.includes('INSERT INTO source_blocks')) throw new Error('fallo de bloque');
++    return { rows: [{}] };
++  });
++  await expect(repo.putNorma(meta, block)).rejects.toThrow('fallo de bloque');
++  expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
++  expect(client.release).toHaveBeenCalledTimes(3);
++  await pool.end();
++});
++
+ test('el repositorio en memoria usa el reloj del sistema por defecto', async () => {
+   const repo = createMemoryCacheRepo();
+   await repo.putSearch('boe', 'hash', [meta], 60_000);
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index d123b44..f6db77a 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
+ import { test as property } from '@fast-check/vitest';
+ import fc from 'fast-check';
+ import { expect, test, vi } from 'vitest';
++import { withCache } from '../../src/cache/cached-connector';
++import { createMemoryCacheRepo } from '../../src/cache/repo';
++import { resolveVigencia } from '../../src/core/vigencia';
+ import { parseIsoDate } from '../../src/domain/types';
+ import { createFakeProvider } from '../../src/llm/fake';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
+@@ -154,6 +157,42 @@ test('mantiene el artículo pedido aunque el planificador cambie el número al r
+   expect(result).toMatchObject({ kind: 'answer', evidence: [{ block: { blockId: 'a9' } }] });
+ });
+ 
++test('P1-5 una fecha de la reformulación no cambia la fecha real de consulta', async () => {
++  const { deps, emit, complete } = setup();
++  complete.mockResolvedValueOnce(JSON.stringify({
++    ...plan, refDate: '2021-01-01', standaloneQuestion: '¿Qué decía el artículo 9 el 1 de enero de 2021?',
++  }));
++  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'answer', evidence: [{ refDate: today }] });
++});
++
++test.each([
++  ['¿Qué decía el art. 9 el 1 de enero de 2021?', [], '2021-01-01', '2021-01-01'],
++  ['¿Qué decía el art. 9 el 01/01/2021?', [], '2021-01-01', '2021-01-01'],
++  ['¿Qué decía el art. 9 el 1 de setiembre de 2021?', [], '2021-09-01', '2021-09-01'],
++  ['¿Qué decía el art. 9 en 2021?', [], '2021-01-01', '2021-01-01'],
++  ['¿Qué decía el art. 9 el 2 de enero de 2021?', [], '2021-01-01', today],
++  ['¿Qué dice el art. 9 el 2027-01-01?', [], '2027-01-01', today],
++  ['¿Y el art. 9?', [{ role: 'user', content: 'En 2021, ¿qué decía la ley?' }], '2021-01-01', '2021-01-01'],
++  ['¿Y el art. 9?', [{ role: 'assistant', content: 'La fecha es 2021-01-01.' }], '2021-01-01', today],
++  ['¿Y el art. 9 en 2022?', [{ role: 'user', content: '¿Y en 2021?' }], '2021-01-01', today],
++] satisfies [string, Turno[], string, string][])('P1-5 fecha comprobada para %s con historial %j', async (question, history, refDate, expected) => {
++  const { deps, emit, complete } = setup();
++  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate }));
++  expect(await runQuestion({ question, history }, deps, emit)).toMatchObject({
++    kind: 'answer', evidence: [{ refDate: expected }],
++  });
++});
++
++property.prop([fc.integer({ min: 1995, max: 2025 })])(
++  'P1-5 el año de un identificador de ley no autoriza cambiar la fecha',
++  async year => {
++    const { deps, emit, complete } = setup();
++    complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: `${year}-01-01` }));
++    expect(await runQuestion({ ...q, question: `¿Qué dice el art. 9 de la Ley 29/${year}?` }, deps, emit))
++      .toMatchObject({ kind: 'answer', evidence: [{ refDate: today }] });
++  },
++);
++
+ test('se abstiene cuando la única cita es inventada e informa qué buscó y qué encontró', async () => {
+   const { deps, emit } = setup(system => system === PLANNER_SYSTEM
+     ? JSON.stringify(plan)
+@@ -178,14 +217,16 @@ function setupHistorical(draft: string) {
+   const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM
+     ? JSON.stringify(historicalPlan)
+     : draft, connector);
+-  return { deps, emit, complete, refDate: historicalPlan.refDate };
++  return { deps, emit, complete, refDate: historicalPlan.refDate, consulta: {
++    ...q, question: `${q.question} A fecha de ${historicalPlan.refDate}.`,
++  } };
+ }
+ 
+ test('entrega solo evidencia citada en líneas aprobadas y cuenta las líneas con contenido', async () => {
+   const accepted = [draft, draft, draft];
+   const rejected = '«Esta cita está inventada al completo» [E2]';
+-  const { deps, emit, complete } = setupHistorical(['', ...accepted, '  ', rejected].join('\n'));
+-  const result = await runQuestion(q, deps, emit);
++  const { deps, emit, complete, consulta } = setupHistorical(['', ...accepted, '  ', rejected].join('\n'));
++  const result = await runQuestion(consulta, deps, emit);
+   expect(result).toMatchObject({
+     kind: 'answer',
+     text: accepted.join('\n'),
+@@ -198,8 +239,8 @@ test('entrega solo evidencia citada en líneas aprobadas y cuenta las líneas co
+ 
+ test('cita dos normas vigentes en la fecha del plan y aplica el tope de evidencia al total', async () => {
+   const second = '«La presente Ley establece y regula las bases del régimen jurídico» [E2]';
+-  const { deps, emit, complete, refDate } = setupHistorical(`${draft}\n${second}\n${second}`);
+-  expect(await runQuestion(q, { ...deps, maxEvidence: 2 }, emit)).toMatchObject({
++  const { deps, emit, complete, refDate, consulta } = setupHistorical(`${draft}\n${second}\n${second}`);
++  expect(await runQuestion(consulta, { ...deps, maxEvidence: 2 }, emit)).toMatchObject({
+     kind: 'answer',
+     evidence: [
+       { ref: 'E1', norma: { id: lau.id }, refDate },
+@@ -207,7 +248,7 @@ test('cita dos normas vigentes en la fecha del plan y aplica el tope de evidenci
+     ],
+     notices: [...notices, ...[lau, ley30].map(n => `Texto consolidado del BOE actualizado a ${n.fechaActualizacion}`)],
+   });
+-  expect(await runQuestion(q, { ...deps, maxEvidence: 1 }, emit)).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++  expect(await runQuestion(consulta, { ...deps, maxEvidence: 1 }, emit)).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+   expect(complete.mock.calls[3]?.[0].messages[0]?.content).not.toContain('[E2]');
+ });
+ 
+@@ -271,7 +312,8 @@ test('deduplica normas, limita cada búsqueda a tres y se detiene al tener cinco
+   const duplicate = { ...lau, titulo: 'Duplicado que no debe reemplazar la primera ficha' };
+   const norms = ['A', 'B', 'C', 'D', 'E', 'F'].map(id => ({ ...ley30, id }));
+   const { deps, emit, complete, connector } = setup();
+-  complete.mockResolvedValueOnce(JSON.stringify({ ...twoSearches, searches: [...twoSearches.searches, secondSearch, secondSearch] }));
++  const searches = [...twoSearches.searches, secondSearch, secondSearch].map(search => ({ ...search, textoPhrases: [] }));
++  complete.mockResolvedValueOnce(JSON.stringify({ ...twoSearches, searches }));
+   connector.search = vi.fn()
+     .mockResolvedValueOnce([lau, ...norms.slice(0, 3)])
+     .mockResolvedValueOnce([duplicate, ...norms.slice(2, 5)])
+@@ -284,7 +326,7 @@ test('deduplica normas, limita cada búsqueda a tres y se detiene al tener cinco
+     candidates: [lau, ...norms.slice(0, 4)],
+   });
+   expect(connector.search).toHaveBeenCalledTimes(2);
+-  expect(connector.search).toHaveBeenNthCalledWith(2, { tituloWords: ['alquiler'], textoPhrases: ['duración'] }, 3);
++  expect(connector.search).toHaveBeenNthCalledWith(2, { tituloWords: ['alquiler'], textoPhrases: [] }, 3);
+   expect(vi.mocked(connector.getMetadata).mock.calls.flat()).toEqual([lau.id, 'A', 'B', 'C', 'D']);
+ });
+ 
+@@ -295,6 +337,23 @@ test('sin resultados no llama al redactor', async () => {
+   expect(complete).toHaveBeenCalledTimes(1);
+ });
+ 
++test('sin términos de búsqueda el BOE disponible no recibe una consulta vacía', async () => {
++  const { deps, emit, complete, connector } = setup();
++  complete.mockResolvedValueOnce(JSON.stringify({
++    ...plan, searches: [{ source: 'boe', tituloWords: [], textoPhrases: [] }],
++  }));
++  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
++  expect(connector.search).not.toHaveBeenCalled();
++});
++
++test('un tope de evidencia de cero conserva los resultados de búsqueda sin descargar texto', async () => {
++  const { deps, emit, connector } = setup();
++  expect(await runQuestion(q, { ...deps, maxEvidence: 0 }, emit)).toMatchObject({
++    kind: 'abstention', reason: 'sin_evidencia', candidates: lauResults,
++  });
++  expect(connector.getFullText).not.toHaveBeenCalled();
++});
++
+ test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la ficha de búsqueda no lo indique', async () => {
+   const { deps, emit, complete, connector } = setup();
+   connector.search = vi.fn(async () => [{ ...ley30, fechaDerogacion: null }]);
+@@ -305,6 +364,125 @@ test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la fich
+   expect(emit).toHaveBeenCalledWith({ type: 'fetching', normaId: ley30.id, blockId: 'a1' });
+ });
+ 
++const consultaLey30 = { ...q, question: '¿Qué dice el art. 1 de la Ley 30/1992?' };
++const borradorLey30 = '«La presente Ley establece y regula las bases del régimen jurídico» [E1]';
++
++test('P1-6 conserva la derogación expresa del BOE aunque falte su fecha', async () => {
++  const raw = JSON.parse(fixture('ley30-metadatos.json'));
++  raw.data[0].fecha_derogacion = null;
++  const ficha = parseMetadata(raw);
++  expect(ficha).toHaveProperty('derogada', true);
++  expect(resolveVigencia(ficha, ley30Block, today)).toMatchObject({ kind: 'norma_derogada_sin_fecha' });
++});
++
++test('P1-6 explica la abstención para una norma derogada sin fecha', async () => {
++  const raw = JSON.parse(fixture('ley30-metadatos.json'));
++  raw.data[0].fecha_derogacion = null;
++  const ficha = parseMetadata(raw);
++  const { deps, emit, complete, connector } = setup();
++  connector.search = vi.fn(async () => [ley30]);
++  connector.getMetadata = vi.fn(async () => ficha);
++  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(borradorLey30);
++  expect(await runQuestion(consultaLey30, deps, emit)).toMatchObject({
++    kind: 'abstention', reason: 'sin_evidencia', message: expect.stringMatching(/derogada.*sin fecha/i),
++  });
++  expect(complete).toHaveBeenCalledTimes(1);
++});
++
++test('P1-7 revalida una ficha aún dentro del TTL al recuperar el texto', async () => {
++  const inner = boe();
++  inner.search = vi.fn(async () => [ley30]);
++  const antes = { ...ley30, fechaDerogacion: null, vigenciaAgotada: false, fechaActualizacion: '20210401T120000Z' };
++  inner.getMetadata = vi.fn().mockResolvedValueOnce(antes).mockResolvedValue(ley30);
++  const cache = withCache(inner, createMemoryCacheRepo(() => new Date('2021-04-02T03:00:00Z')), {
++    normaCheckTtlMs: 86400000, searchTtlMs: 86400000,
++  });
++  expect(await cache.getMetadata(ley30.id)).toEqual(antes);
++  const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM
++    ? JSON.stringify(plan) : borradorLey30, cache);
++  expect(await runQuestion(consultaLey30, deps, emit)).toMatchObject({
++    kind: 'abstention', reason: 'sin_evidencia',
++  });
++  expect(inner.getMetadata).toHaveBeenCalledTimes(2);
++  expect(complete).toHaveBeenCalledTimes(1);
++});
++
++test('P2-8 relaja una búsqueda estricta cuando sus candidatos carecen del artículo pedido', async () => {
++  const { deps, emit, connector } = setup();
++  connector.search = vi.fn(async ({ textoPhrases }) => textoPhrases.length ? [ley30] : [lau]);
++  expect(await runQuestion({ ...q, question: '¿Qué dice el artículo 9?' }, deps, emit)).toMatchObject({
++    kind: 'answer', evidence: [{ norma: { id: lau.id }, block: { blockId: 'a9' } }],
++  });
++  expect(connector.search).toHaveBeenCalledTimes(2);
++  expect(vi.mocked(connector.getMetadata).mock.calls.flat()).toEqual([ley30.id, lau.id]);
++});
++
++test.each(['getMetadata', 'getFullText'] as const)('P2-8 omite una norma con 503 en %s y aprovecha la siguiente', async method => {
++  const { deps, emit, connector } = setup();
++  connector.search = vi.fn(async () => [ley30, lau]);
++  vi.mocked(connector[method]).mockRejectedValueOnce(new SourceUnavailableError('boe', 503));
++  expect(await runQuestion(q, deps, emit)).toMatchObject({
++    kind: 'answer', evidence: [{ norma: { id: lau.id } }],
++  });
++  expect(vi.mocked(connector[method]).mock.calls.flat()).toEqual([ley30.id, lau.id]);
++});
++
++test('P2-8 si falla una ficha y no hay evidencia comunica fuente no disponible', async () => {
++  const { deps, emit, connector } = setup();
++  connector.search = vi.fn(async () => [ley30]);
++  connector.getMetadata = vi.fn().mockRejectedValue(new SourceUnavailableError('boe', 503));
++  expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'fuente_no_disponible' });
++});
++
++test('P2-8 sigue buscando si el artículo estricto tiene una redacción vacía', async () => {
++  const { deps, emit, connector } = setup();
++  const a9 = lauBlocks.find(block => block.blockId === 'a9')!;
++  connector.search = vi.fn(async ({ textoPhrases }) => textoPhrases.length ? [ley30] : [lau]);
++  const fullText = connector.getFullText;
++  connector.getFullText = vi.fn(async id => id === ley30.id
++    ? [{ ...a9, normaId: id, versions: a9.versions.map(version => ({ ...version, text: ' ' })) }]
++    : fullText(id));
++  connector.getMetadata = vi.fn(async id => id === ley30.id ? { ...ley30, fechaDerogacion: null, derogada: false } : lau);
++  expect(await runQuestion({ ...q, question: '¿Qué dice el artículo 9?' }, deps, emit)).toMatchObject({
++    kind: 'answer', evidence: [{ norma: { id: lau.id } }],
++  });
++  expect(connector.search).toHaveBeenCalledTimes(2);
++});
++
++test('P2-11 solo registra nombre, mensaje y pila de una excepción inesperada', async () => {
++  const { deps, emit, connector } = setup();
++  const error = Object.assign(new TypeError('fallo del doble'), { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' });
++  connector.search = vi.fn().mockRejectedValue(error);
++  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  try {
++    expect(await runQuestion(q, deps, emit)).toMatchObject({
++      kind: 'abstention', message: 'No he podido completar la consulta.',
++    });
++    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
++      name: error.name, message: error.message, stack: error.stack,
++    });
++  } finally {
++    log.mockRestore();
++  }
++});
++
++test.each([
++  ['fallo textual', 'fallo textual'],
++  [{ detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' }, 'Excepción sin mensaje de texto'],
++])('P2-11 admite valores lanzados sin un Error estándar', async (error, message) => {
++  const { deps, emit, complete } = setup();
++  complete.mockRejectedValueOnce(error);
++  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  try {
++    expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention' });
++    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
++      name: 'Error', message, stack: undefined,
++    });
++  } finally {
++    log.mockRestore();
++  }
++});
++
+ test.each([
+   [new LlmUnavailableError('fallo interno'), 'llm_no_disponible', 'El modelo no responde'],
+   [new BudgetExceededError('fallo interno'), 'presupuesto', 'Presupuesto de evaluación agotado'],
+@@ -438,7 +616,9 @@ test('un error inesperado se registra en el log del servidor', async () => {
+   const { deps, emit } = setup(undefined, connector);
+   const result = await createRunQuestion(deps)(q, emit);
+   expect(result.kind).toBe('abstention');
+-  expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), expect.any(Error));
++  expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), {
++    name: 'Error', message: 'XML roto', stack: expect.stringContaining('XML roto'),
++  });
+   log.mockRestore();
+ });
+ 
+diff --git a/tests/pipeline/select.test.ts b/tests/pipeline/select.test.ts
+index 0726bb4..98af750 100644
+--- a/tests/pipeline/select.test.ts
++++ b/tests/pipeline/select.test.ts
+@@ -1,8 +1,10 @@
+ // NUEVO-PORQUE: verifica la selección determinista por artículo y por redacción aplicable.
++import { readFileSync } from 'node:fs';
+ import { expect, test } from 'vitest';
+ import { parseIsoDate, type Block, type BlockVersion } from '../../src/domain/types';
+ import { defaultPlan } from '../../src/pipeline/plan';
+ import { selectBlocks } from '../../src/pipeline/select';
++import { parseBlock, parseFullText } from '../../src/sources/boe/parse';
+ 
+ const date = parseIsoDate('2020-01-01');
+ const version = (text: string, effective = '2020-01-01', published = effective, idNorma = 'BOE-A-2020-1'): BlockVersion => ({
+@@ -11,6 +13,7 @@ const version = (text: string, effective = '2020-01-01', published = effective,
+ const block = (blockId: string, titulo: string, ...versions: BlockVersion[]): Block => ({
+   source: 'boe', normaId: 'BOE-A-2020-1', blockId, titulo, versions,
+ });
++const fixture = (name: string) => readFileSync(new URL(`../fixtures/boe/${name}`, import.meta.url), 'utf8');
+ 
+ function select(blocks: Block[], question: string, keyTerms: string[], max = 8) {
+   const plan = { ...defaultPlan(question, date), keyTerms };
+@@ -65,6 +68,31 @@ test('reconoce ceros iniciales, sufijos, abreviaturas y varias menciones explíc
+   expect(select(blocks, '¿art. 11?', ['plazo'])).toEqual([]);
+ });
+ 
++test('encuentra el artículo dieciocho de la LPH con una referencia numérica', () => {
++  const article = parseBlock('BOE-A-1960-10906', fixture('lph-adieciocho.xml'));
++  expect(article.titulo).toBe('Artículo dieciocho');
++  expect(select([article], '¿Qué dice el artículo 18 de la LPH?', [])).toEqual([article]);
++});
++
++test('selecciona los artículos 9 y 10 de la LAU con una sola mención plural', () => {
++  const blocks = parseFullText('BOE-A-1994-26003', fixture('lau-texto.xml'));
++  expect(select(blocks, '¿Qué dicen los artículos 9 y 10 de la LAU?', []).map(b => b.blockId))
++    .toEqual(['a9', 'a10']);
++});
++
++test('mantiene los sufijos y el orden de la norma en una enumeración de artículos', () => {
++  const third = block('a3', 'Artículo 3', version('Vivienda'));
++  const ninth = block('a9', 'Artículo 9', version('Plazo'));
++  const bis = block('a9-2', 'Artículo noveno bis', version('Renta'));
++  const tenth = block('a10', 'Artículo 10. Prórroga', version('Plazo'));
++  const annex = block('an', 'Anexo al artículo 9', version('Vivienda'));
++  const unknown = block('au', 'Artículo adicional', version('Vivienda'));
++  expect(select([third, ninth, bis, tenth, annex, unknown], '¿Arts. 09 BIS, 10 y 3?', []))
++    .toEqual([third, bis, tenth]);
++  expect(select([ninth, tenth], '¿Art. 9 y 10 años?', [])).toEqual([ninth]);
++  expect(select([ninth, tenth], '¿Artículos 9 y 10a?', [])).toEqual([ninth]);
++});
++
+ test('no confunde números sin mención de artículo y admite un máximo vacío', () => {
+   const a9 = block('a9', 'Artículo 9', version('Vivienda'));
+   const a2 = block('a2', 'Artículo 2', version('Plazo de renta'));
+diff --git a/tests/sources/boe/parse.test.ts b/tests/sources/boe/parse.test.ts
+index f9b60ef..03800ed 100644
+--- a/tests/sources/boe/parse.test.ts
++++ b/tests/sources/boe/parse.test.ts
+@@ -75,6 +75,32 @@ describe('parseo XML del BOE', () => {
+     expect(versions?.some(v => v.idNorma === 'BOE-A-2026-20822')).toBe(false);
+   });
+ 
++  it('conserva la tabla de ingresos de la transitoria segunda de la LAU entre sus párrafos', () => {
++    const blocks = parseFullText(lau, fixture('lau-texto.xml'));
++    const version = blocks.find(b => b.blockId === 'dtsegunda')?.versions.at(-1);
++    expect(version?.text).toContain([
++      'Número de personas que convivan en la vivienda arrendada\tLímite en número de veces el salario mínimo interprofesional',
++      '1 ó 2\t2,5',
++      '3 ó 4\t3',
++      'Más de 4\t3,5',
++    ].join('\n'));
++    expect(version?.text).toMatch(/no excedan de los límites siguientes:\nNúmero de personas/u);
++    expect(version?.text).toMatch(/Más de 4\t3,5\nLos ingresos a considerar/u);
++  });
++
++  it('lee filas directas y secciones de tabla sin arrastrar notas editoriales de las celdas', () => {
++    const xml = `<response><status><code>200</code></status><data><bloque id="a1">
++      <version id_norma="${lau}" fecha_publicacion="19941125" fecha_vigencia="19950101">
++        <table><caption>Tramos</caption>
++          <thead><tr><th>Tipo</th><th>Importe</th></tr></thead>
++          <tbody><tr><td><p>Primera</p><p>clase <em>especial</em></p><p class="nota_pie">Nota</p></td><td>12,5</td></tr></tbody>
++          <tfoot><tr><td>Totales</td><td/></tr></tfoot>
++        </table>
++        <table><tr><td>Texto</td><td>13</td></tr></table>
++      </version></bloque></data></response>`;
++    expect(parseBlock(lau, xml).versions[0]?.text).toBe('Tramos\nTipo\tImporte\nPrimera clase especial\t12,5\nTotales\t\nTexto\t13');
++  });
++
+   it('conserva el orden, la puntuación, los números y los párrafos directos', () => {
+     const xml = `<response><status><code>200</code></status><data><bloque id="a1" titulo="Artículo 1">
+       <version id_norma="${lau}" fecha_publicacion="19941125" fecha_vigencia="19950101">

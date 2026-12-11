@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T19-PIPELINE",
+  "rama": "codex/pipeline",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-pipeline",
+  "base_oid": "7f8b8124ed4bbca1ec196f235374480f986b9dac",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 936,
+  "lineas_diff": 816,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "b63a190253d493f4f63a7696f064c1d16cf392cadb1ed02a5a1eb9b97df6576a",
+  "fin_utc": "2026-12-11T14:04:36.147Z"
+}
