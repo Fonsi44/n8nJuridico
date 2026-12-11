@@ -52,3 +52,13 @@ _Move completed plans here so the top stays about the future._
 - [ ] Tras integrar T21: ajustar el gancho de cierre (D33) para que no bloquee mientras haya encargos de corrección o auditoría en curso (lo pidió el propietario)
 - [ ] Ganchos o tests para las reglas de «Medir y afirmar» (D28): informe con identificador y sin sobrescribir (juez v2), estimación de coste antes de lanzar, comprobar antes de lanzar
 - [ ] Tras integrar T21: encargo herramientas/mutantes.mjs (informe JSON de Stryker → encargo de supervivientes por archivo) y herramientas/ bajo Stryker con el command runner (propietario: «sí, encarga mutantes.mjs cuando acabe T21»)
+- [ ] Tras integrar T26: encargo T27-KNIP. Quitar la dependencia openai (resto de qwen, D9), configurar knip para eslint (typescript-eslint) y el binario pjm, dejar de exportar tipos sin uso (SentenceVerdict, Intento, MotivoAbstencion) y meter `pnpm sin-usar` (knip) en `pnpm verificar`, que hoy no lo ejecuta
+- [ ] Pre-push (T21, P2-13): rechaza el push con cualquier archivo sin comitear, y con encargos en curso siempre hay recibos sin comitear. Cambiarlo para verificar el árbol del OID enviado en un worktree temporal (`git worktree add --detach`) sin exigir que el directorio esté limpio
+- [ ] Plan 2: EUR-Lex SOAP. Alta aceptada el 2026-12-11; credenciales ya guardadas (Llavero eurlex-webservice-n8njuridico y .env.local)
+- [ ] Orden acordado con el advisor (propietario: «adelante con ese plan, consulta antes a tu advisor»):
+  1. Terminar la cadena (T24, T25) e integrar T23; comitear recibos y revisiones (T20, T23 a T26).
+  2. Comitear `.codex/config.toml` (writable_roots de la cola: arregla el EPERM de Codex, repetido de T18 a T26).
+  3. Arreglar el pre-push: verificar el árbol del OID en un worktree temporal. Después push y CI en verde (la CI con Postgres aún no ha corrido).
+  4. Volver a ejecutar las reproducciones de T16 (`../n8nJuridico-wt-auditoria/tmp_codex/*.ts`) contra main: los P1 cerrados = ya no se reproducen.
+  5. `pnpm mutar:herramientas` sobre main; comprobar a mano 3 supervivientes (uno en auditoria.mjs); `mutantes.mjs` → 3 encargos disjuntos con triaje (muerto → borrar; equivalente o texto → lista justificada; hueco → test de comportamiento; prohibido fijar textos). Orden: normas, ganchos, auditoria, codex, pesado, limites; linea y ayuda al final. Solo el coordinador toca stryker.herramientas.json y package.json.
+  6. Antes de medir IMPLICACION: prueba de contradicciones (oros con la conclusión invertida, Haiku real, tasa de detección y de falsas retiradas), anotada en PRERREGISTRO.md con el juez v2.
