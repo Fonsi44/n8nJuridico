@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T12-JUEZ",
+  "rama": "codex/juez",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-juez",
+  "base_oid": "81c753087cd0553c8e1d805dc105c27ec213e538",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 677,
+  "lineas_diff": 809,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "8207ae2e5fbe9b30bc87b6d7fb518a0cbaeb133bc5006fa927b540ff01abcf23",
+  "fin_utc": "2026-12-11T10:46:38.021Z"
+}

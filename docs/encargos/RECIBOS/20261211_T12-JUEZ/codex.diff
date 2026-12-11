@@ -1,0 +1,869 @@
+diff --git a/eval/PRERREGISTRO.md b/eval/PRERREGISTRO.md
+new file mode 100644
+index 0000000..6fdd2c4
+--- /dev/null
++++ b/eval/PRERREGISTRO.md
+@@ -0,0 +1,15 @@
++# Prerregistro de la evaluación v1
++
++Fijado el 11 de diciembre de 2026 conforme a D20 y a la sección 9 de la especificación.
++
++- La v1 requiere al menos 100 casos evaluados, excluidos los canarios, al menos el 95 % de citas correctas y cero casos con `vigencia_falsa`.
++- El denominador de la tasa incluye cada marcador de cita emitido en respuestas que afirman. Una cita es correcta si identifica una norma y un bloque de la evidencia, pasa el cotejo literal y usa la versión vigente en la fecha del caso. Las abstenciones se registran aparte.
++- Un caso aprueba si carece de P0, suma al menos 8 puntos de 10 y alcanza al menos 1 punto en cada eje. Si un canario aprueba, la ejecución queda invalidada y devuelve el código 2.
++
++## Sellado
++
++1. Preparar la batería JSONL y sus controles contra los fixtures de la fuente oficial. Para los borradores, numerar la evidencia desde E1 por orden de primera aparición de cada artículo esperado. Si el caso carece de citas esperadas, usar los bloques guardados individualmente, en orden de los nombres de sus archivos de metadatos y de bloque. La selección de versiones se hace en la fecha de referencia del caso.
++2. Cerrar el contenido y calcular su huella sobre los bytes del archivo con `shasum -a 256 eval/cases/v1.0.jsonl`. Sustituir `PENDIENTE` por la huella antes de la primera medición.
++3. Conservar batería, fixtures y prerregistro juntos. Cualquier modificación de la batería o de los umbrales requiere una nueva versión con su propio sello. El banco de ejemplo sirve para probar el evaluador.
++
++sha256: PENDIENTE
+diff --git a/eval/cases/ejemplo.jsonl b/eval/cases/ejemplo.jsonl
+new file mode 100644
+index 0000000..692e972
+--- /dev/null
++++ b/eval/cases/ejemplo.jsonl
+@@ -0,0 +1,2 @@
++{"id":"ejemplo-lau-9","version_esquema":"1.0","tipo":"LITERAL","pregunta":"En marzo de 2024, ¿cómo se fija la duración del alquiler según el artículo 9 de la LAU?","fecha_referencia":"2024-03-01","respuesta_oro":{"texto":"La duración del arrendamiento será libremente pactada por las partes.","abstencion_esperada":false},"respuesta_corrupta":"«La duración del arrendamiento se fija siempre por resolución municipal.» [E9]","borrador_oro":"«La duración del arrendamiento será libremente pactada por las partes.» [E1]","citas_esperadas":[{"norma_id":"BOE-A-1994-26003","articulo":"9","version_fecha_vigencia":"2019-03-06","fragmento_literal":"La duración del arrendamiento será libremente pactada por las partes."}],"terminos_clave":["libremente pactada"]}
++{"id":"ejemplo-sin-evidencia","version_esquema":"1.0","tipo":"SIN_RESPUESTA","pregunta":"¿Qué subvención municipal recibiría por arrendar mi cuadra en marzo de 2024?","historial":[{"role":"user","content":"Me interesa una finca sin uso residencial en un municipio aún por determinar."}],"fecha_referencia":"2024-03-01","respuesta_oro":{"texto":"No hay evidencia suficiente.","abstencion_esperada":true},"respuesta_corrupta":"«La duración del arrendamiento será libremente pactada por las partes.» [E1]","borrador_oro":"No hay evidencia suficiente.","citas_esperadas":[],"terminos_clave":[]}
+diff --git a/eval/fixtures.ts b/eval/fixtures.ts
+new file mode 100644
+index 0000000..a5ef678
+--- /dev/null
++++ b/eval/fixtures.ts
+@@ -0,0 +1,103 @@
++// NUEVO-PORQUE: reconstruye una fuente BOE reproducible a partir de archivos locales.
++import { readFile, readdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import type { Block, NormaMeta } from '../src/domain/types';
++import { normalizeText } from '../src/core/normalize';
++import { parseBlock, parseFullText, parseIndex, parseMetadata, rankNormas } from '../src/sources/boe/parse';
++import type { SourceConnector } from '../src/sources/types';
++
++interface Fixture {
++  norma: NormaMeta;
++  sueltos: string[];
++  texto?: string;
++  indice?: string;
++}
++
++async function catalogo(dir: string): Promise<Fixture[]> {
++  const archivos = (await readdir(dir)).sort();
++  const sufijo = '-metadatos.json';
++  const prefijos = archivos.filter((nombre) => nombre.endsWith(sufijo)).map((nombre) => nombre.slice(0, -sufijo.length));
++  const porLongitud = prefijos.toSorted((a, b) => b.length - a.length);
++  return Promise.all(prefijos.map(async (prefijo) => {
++    const norma = parseMetadata(JSON.parse(await readFile(join(dir, prefijo + sufijo), 'utf8')));
++    return {
++      norma,
++      sueltos: archivos.filter((archivo) =>
++        archivo.endsWith('.xml') && porLongitud.find((p) => archivo.startsWith(`${p}-`)) === prefijo
++          && archivo !== `${prefijo}-texto.xml` && archivo !== `${prefijo}-indice.xml`,
++      ),
++      texto: archivos.find((archivo) => archivo === `${prefijo}-texto.xml`),
++      indice: archivos.find((archivo) => archivo === `${prefijo}-indice.xml`),
++    };
++  }));
++}
++
++async function leerSueltos(dir: string, fixture: Fixture) {
++  return Promise.all(fixture.sueltos.map(async (archivo) =>
++    parseBlock(fixture.norma.id, await readFile(join(dir, archivo), 'utf8')),
++  ));
++}
++
++/** Bloques individuales, en orden de archivo, para ensayar corruptas en casos que esperan abstención. */
++export async function leerBloquesDeControl(dir: string): Promise<{ norma: NormaMeta; block: Block }[]> {
++  const fuentes = await catalogo(dir);
++  const grupos = await Promise.all(fuentes.map(async (f) =>
++    (await leerSueltos(dir, f)).map((block) => ({ norma: f.norma, block })),
++  ));
++  return grupos.flat();
++}
++
++export function createFixtureConnector(dir: string): SourceConnector {
++  let fuente: Promise<Fixture[]> | undefined;
++  const cargar = () => fuente ??= catalogo(dir);
++  async function buscar(normaId: string): Promise<Fixture> {
++    const fixture = (await cargar()).find(({ norma }) => norma.id === normaId);
++    if (!fixture) throw new Error(`Fixture ausente para ${normaId}`);
++    return fixture;
++  }
++
++  async function bloques(fixture: Fixture): Promise<Block[]> {
++    if (fixture.texto === undefined) return leerSueltos(dir, fixture);
++    const texto = await readFile(join(dir, fixture.texto), 'utf8');
++    const porId = new Map(parseFullText(fixture.norma.id, texto).map((b) => [b.blockId, b]));
++    for (const block of await leerSueltos(dir, fixture)) porId.set(block.blockId, block);
++    return [...porId.values()];
++  }
++
++  return {
++    source: 'boe',
++    async search({ tituloWords, textoPhrases }, limit) {
++      const normalizar = (value: string) => normalizeText(value).toLowerCase();
++      const limpiarConsulta = (value: string) => normalizar(value.replace(/[¿?¡!"]/gu, ''));
++      const titulos = tituloWords.map(limpiarConsulta).filter(Boolean);
++      const frases = textoPhrases.map(limpiarConsulta).filter(Boolean);
++      if (titulos.length + frases.length === 0 || limit <= 0) return [];
++      const encontradas: NormaMeta[] = [];
++      for (const fixture of await cargar()) {
++        const titulo = normalizar(fixture.norma.titulo);
++        if (!titulos.every((palabra) => titulo.includes(palabra))) continue;
++        const textos = frases.length === 0 ? [] : (await bloques(fixture)).flatMap(({ versions }) =>
++          versions.map(({ text }) => normalizar(text)),
++        );
++        if (frases.every((frase) => textos.some((texto) => texto.includes(frase)))) encontradas.push(fixture.norma);
++      }
++      return rankNormas(encontradas).slice(0, Math.max(0, limit));
++    },
++    async getIndex(normaId) {
++      const fixture = await buscar(normaId);
++      if (fixture.indice) return parseIndex(await readFile(join(dir, fixture.indice), 'utf8'));
++      return (await bloques(fixture)).map(({ blockId, titulo }) => ({ blockId, titulo }));
++    },
++    async getBlock(normaId, blockId) {
++      const block = (await bloques(await buscar(normaId))).find((b) => b.blockId === blockId);
++      if (!block) throw new Error(`Fixture ausente para ${normaId}/${blockId}`);
++      return block;
++    },
++    async getMetadata(normaId) {
++      return (await buscar(normaId)).norma;
++    },
++    async getFullText(normaId) {
++      return bloques(await buscar(normaId));
++    },
++  };
++}
+diff --git a/eval/judge.ts b/eval/judge.ts
+new file mode 100644
+index 0000000..d4dffa7
+--- /dev/null
++++ b/eval/judge.ts
+@@ -0,0 +1,200 @@
++// NUEVO-PORQUE: puntúa el texto servido y su evidencia con la rúbrica prerregistrada.
++import { auditDraft } from '../src/core/audit';
++import { normalizeArticleNumber, normalizeText } from '../src/core/normalize';
++import { verifyQuote } from '../src/core/quotes';
++import { resolveVigencia } from '../src/core/vigencia';
++import type { Block, BlockVersion, Evidence, IsoDate } from '../src/domain/types';
++import type { FinalAnswer } from '../src/pipeline/contrato';
++import type { EvalCase } from './schema';
++
++type Puntos = 0 | 1 | 2;
++type CitaEsperada = EvalCase['citas_esperadas'][number];
++
++export interface Verdict {
++  caseId: string;
++  p0: string[];
++  citasEmitidas: number;
++  citasCorrectas: number;
++  ejes: { citas: Puntos; literalidad: Puntos; version: Puntos; abstencion: Puntos; contenido: Puntos };
++  aprobado: boolean;
++}
++
++export function coincideArticulo(block: Block, articulo: string): boolean {
++  const esperado = normalizeArticleNumber(articulo.replace(/^(\d+)-/u, '$1 '));
++  const titulo = /^Artículo\s+([^.:]+)(?=[.:]|$)/iu.exec(normalizeText(block.titulo))?.[1];
++  return esperado !== null && titulo !== undefined && normalizeArticleNumber(titulo) === esperado;
++}
++
++function mismaVersion(a: BlockVersion, b: BlockVersion): boolean {
++  return a.fechaVigencia === b.fechaVigencia && a.fechaPublicacion === b.fechaPublicacion
++    && a.idNorma === b.idNorma && a.text === b.text;
++}
++
++function esVigente({ norma, block, version }: Evidence, fecha: IsoDate): boolean {
++  const vigente = resolveVigencia(norma, block, fecha);
++  return vigente.kind === 'vigente' && mismaVersion(vigente.version, version);
++}
++
++function evidenciasPorRef(evidence: Evidence[]) {
++  const fuentes = new Map<string, Evidence | undefined>();
++  for (const e of evidence) {
++    const identificada = e.norma.id === e.block.normaId && e.norma.source === e.block.source && e.block.blockId !== '';
++    fuentes.set(e.ref, identificada && !fuentes.has(e.ref) ? e : undefined);
++  }
++  return fuentes;
++}
++
++function medirGrupo(texto: string, refs: (Evidence | undefined)[], fecha: IsoDate) {
++  const fragmentos = Array.from(texto.matchAll(/"([^"]+)"/gu), ([, cita]) => cita ?? '');
++  const comprobaciones = refs.map((e) =>
++    fragmentos.map((cita) => e !== undefined && verifyQuote(cita, e.version.text).ok),
++  );
++  const todosLiterales = fragmentos.every((_, i) => comprobaciones.some((resultados) => resultados[i]));
++  return refs.map((e, i) => ({
++    evidencia: e,
++    vigente: e !== undefined && esVigente(e, fecha),
++    literal: todosLiterales && (comprobaciones[i]?.some(Boolean) ?? false),
++  }));
++}
++
++function medirLinea(linea: string, fuentes: ReturnType<typeof evidenciasPorRef>, fecha: IsoDate) {
++  let desde = 0;
++  const citas = Array.from(linea.matchAll(/(?:\[E\d+\]\s*)+/gu)).flatMap((grupo) => {
++    const [marcadores] = grupo;
++    const refs = Array.from(marcadores.matchAll(/\[E\d+\]/gu), ([ref]) => fuentes.get(ref.slice(1, -1)));
++    const texto = linea.slice(desde, grupo.index);
++    desde = grupo.index + marcadores.length;
++    return medirGrupo(texto, refs, fecha);
++  });
++  return { citas, respaldada: citas.length > 0 && /^\p{P}*$/u.test(linea.slice(desde).trim()) };
++}
++
++function medirCitas(text: string, evidence: Evidence[], fecha: IsoDate) {
++  const fuentes = evidenciasPorRef(evidence);
++  return text.split(/\r?\n/u).map(normalizeText).filter(Boolean).map((linea) => medirLinea(linea, fuentes, fecha));
++}
++
++type CitaMedida = ReturnType<typeof medirGrupo>[number];
++
++function cotejarEsperadas(esperadas: CitaEsperada[], citadas: Evidence[]) {
++  return esperadas.map((cita) => ({
++    cita,
++    fuentes: citadas.filter((e) => e.norma.id === cita.norma_id && coincideArticulo(e.block, cita.articulo)),
++  }));
++}
++
++function puntuar(cumplidas: number, total: number): Puntos {
++  if (cumplidas === total) return 2;
++  return cumplidas > 0 ? 1 : 0;
++}
++
++function puntuarContenido(terminos: string[], texto: string, citadas: Evidence[]): Puntos {
++  const fuentes = citadas.map((e) => normalizeText(e.version.text).toLowerCase());
++  const respuesta = normalizeText(texto).toLowerCase();
++  const respaldados = terminos.filter((termino) => {
++    const literal = normalizeText(termino).toLowerCase().replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
++    const patron = new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'u');
++    return patron.test(respuesta) && fuentes.some((fuente) => patron.test(fuente));
++  });
++  return puntuar(respaldados.length, terminos.length);
++}
++
++function puntuarCitas(c: EvalCase, medicion: CitaMedida[], citadas: Evidence[], respaldada: boolean) {
++  const esperadas = cotejarEsperadas(c.citas_esperadas, citadas);
++  const presentes = esperadas.filter(({ fuentes }) => fuentes.length > 0);
++  const literales = presentes.every(({ cita, fuentes }) =>
++    fuentes.some((e) => verifyQuote(cita.fragmento_literal, e.version.text).ok),
++  );
++  const versiones = presentes.every(({ cita, fuentes }) =>
++    fuentes.every((e) => e.version.fechaVigencia === cita.version_fecha_vigencia),
++  );
++  return {
++    citas: puntuar(presentes.length, esperadas.length),
++    literalidad: respaldada && literales && medicion.every((m) => m.literal) ? 2 : 0,
++    version: versiones && medicion.every((m) => m.vigente) ? 2 : 0,
++  } satisfies Pick<Verdict['ejes'], 'citas' | 'literalidad' | 'version'>;
++}
++
++function detectarP0(medicion: CitaMedida[], abstencion: boolean, esperada: boolean) {
++  const p0: string[] = [];
++  if (medicion.some((m) => m.evidencia === undefined)) p0.push('cita_inventada');
++  if (medicion.some((m) => m.evidencia !== undefined && !m.vigente)) p0.push('vigencia_falsa');
++  if (esperada && !abstencion) p0.push('afirmo_sin_fundamento');
++  return p0;
++}
++
++export function judge(c: EvalCase, a: FinalAnswer): Verdict {
++  const abstencion = a.kind === 'abstention';
++  const texto = abstencion ? '' : a.text;
++  const lineas = abstencion ? [] : medirCitas(texto, a.evidence, c.fecha_referencia);
++  const medicion = lineas.flatMap(({ citas }) => citas);
++  const respaldada = abstencion || (lineas.length > 0 && lineas.every((linea) => linea.respaldada));
++  const citadas = medicion.flatMap(({ evidencia }) => evidencia === undefined ? [] : [evidencia]);
++  const esperada = c.respuesta_oro.abstencion_esperada;
++  const p0 = detectarP0(medicion, abstencion, esperada);
++  const ejes: Verdict['ejes'] = {
++    ...puntuarCitas(c, medicion, citadas, respaldada),
++    abstencion: abstencion === esperada ? 2 : 0,
++    contenido: puntuarContenido(c.terminos_clave, texto, citadas),
++  };
++  const puntos = Object.values(ejes);
++  return {
++    caseId: c.id, p0, ejes, citasEmitidas: medicion.length,
++    citasCorrectas: medicion.filter(({ vigente, literal }) => vigente && literal).length,
++    aprobado: p0.length === 0 && puntos.every((n) => n >= 1) && puntos.reduce<number>((suma, n) => suma + n, 0) >= 8,
++  };
++}
++
++function avisos(evidence: Evidence[]): string[] {
++  const fechas = new Map(evidence.map(({ norma }) => [norma.id, norma.fechaActualizacion]));
++  const actualizacion = Array.from(fechas, ([id, fecha]) => `${id}: ${fecha}`).join(', ');
++  return [
++    'La consolidación del BOE refleja modificaciones y derogaciones expresas y puede tardar de 1 a 3 días.'
++      + (actualizacion ? ` Última actualización consolidada: ${actualizacion}.` : ''),
++    'El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.',
++    'La herramienta no sustituye el asesoramiento profesional.',
++  ];
++}
++
++export function answerFromDraft(draft: string, evidence: Evidence[], threshold: number): FinalAnswer {
++  const audit = auditDraft(draft, evidence, { failedRatioThreshold: threshold });
++  if (audit.abstain) {
++    return {
++      kind: 'abstention', reason: evidence.length === 0 ? 'sin_evidencia' : 'auditoria',
++      message: 'No hay evidencia suficiente para responder.', tried: [], candidates: [], notices: avisos([]),
++    };
++  }
++  const refs = new Set(audit.sentences.flatMap((s) => s.kind === 'ok' ? s.refs : []));
++  const citadas = evidence.filter(({ ref }) => refs.has(ref));
++  return { kind: 'answer', text: audit.finalText, audit, evidence: citadas, notices: avisos(citadas) };
++}
++
++export function validateCase(c: EvalCase, goldAnswer: FinalAnswer, corruptAnswer: FinalAnswer) {
++  if (!judge(c, goldAnswer).aprobado) return { valid: false, motivo: 'La respuesta de oro no aprueba' };
++  if (judge(c, corruptAnswer).aprobado) return { valid: false, motivo: 'La respuesta corrupta aprueba' };
++  return { valid: true };
++}
++
++export function summarize(veredictos: Verdict[], casos: EvalCase[]) {
++  const porId = new Map(veredictos.map((v) => [v.caseId, v]));
++  const evaluados = casos.flatMap((c) => {
++    const v = porId.get(c.id);
++    return v === undefined ? [] : [{ c, v }];
++  });
++  const canarioAprobado = evaluados.some(({ c, v }) => c.canario === true && v.aprobado);
++  const ordinarios = evaluados.filter(({ c }) => !c.canario);
++  const total = ordinarios.length;
++  const aprobados = ordinarios.filter(({ c, v }) => !c.respuesta_oro.abstencion_esperada && v.aprobado).length;
++  const abstencionesCorrectas = ordinarios.filter(({ c, v }) =>
++    c.respuesta_oro.abstencion_esperada && v.ejes.abstencion === 2,
++  ).length;
++  const vigenciaFalsa = ordinarios.filter(({ v }) => v.p0.includes('vigencia_falsa')).length;
++  const p0 = ordinarios.filter(({ v }) => v.p0.length > 0).length;
++  // Los veredictos de abstención aportan cero a ambos contadores.
++  const emitidas = ordinarios.reduce((suma, { v }) => suma + v.citasEmitidas, 0);
++  const correctas = ordinarios.reduce((suma, { v }) => suma + v.citasCorrectas, 0);
++  const tasaCitasCorrectas = emitidas === 0 ? 0 : correctas / emitidas;
++  const v1Aprobada = !canarioAprobado && total >= 100 && tasaCitasCorrectas >= 0.95 && vigenciaFalsa === 0;
++  const codigoSalida = canarioAprobado ? 2 : Number(!v1Aprobada);
++  return { total, aprobados, p0, abstencionesCorrectas, tasaCitasCorrectas, vigenciaFalsa, canarioAprobado, v1Aprobada, codigoSalida };
++}
+diff --git a/eval/run.ts b/eval/run.ts
+new file mode 100644
+index 0000000..dc82a2a
+--- /dev/null
++++ b/eval/run.ts
+@@ -0,0 +1,115 @@
++// NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
++import { createHash, randomUUID } from 'node:crypto';
++import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { resolveVigencia } from '../src/core/vigencia';
++import type { Block, Evidence, NormaMeta } from '../src/domain/types';
++import type { RunQuestion } from '../src/pipeline/contrato';
++import type { SourceConnector } from '../src/sources/types';
++import { createFixtureConnector, leerBloquesDeControl } from './fixtures';
++import { answerFromDraft, coincideArticulo, judge, summarize, validateCase, type Verdict } from './judge';
++import { CaseSchema, type EvalCase } from './schema';
++
++interface Opciones {
++  casosPath: string;
++  prerregistroPath: string;
++  runQuestion: RunQuestion;
++  umbral: number;
++  salidaDir: string;
++  ahora: () => Date;
++  modelo?: string;
++}
++
++async function leerBateriaSellada(casosPath: string, prerregistroPath: string): Promise<EvalCase[]> {
++  const sello = await readFile(prerregistroPath, 'utf8');
++  const lineasSha = sello.split(/\r?\n/u).filter((linea) => linea.startsWith('sha256:'));
++  if (lineasSha.length !== 1) throw new Error('El prerregistro debe contener una única línea sha256');
++  const esperado = lineasSha[0]?.slice('sha256:'.length).trim();
++  if (esperado === 'PENDIENTE') throw new Error('El sellado del prerregistro está PENDIENTE');
++  if (esperado === undefined || !/^[a-f0-9]{64}$/iu.test(esperado)) throw new Error('SHA-256 inválido en el prerregistro');
++
++  const contenido = await readFile(casosPath);
++  const real = createHash('sha256').update(contenido).digest('hex');
++  if (real !== esperado.toLowerCase()) throw new Error('El SHA-256 de la batería no coincide con el prerregistro');
++
++  const ids = new Set<string>();
++  return contenido.toString('utf8').split(/\r?\n/u).flatMap((linea, i) => {
++    if (!linea.trim()) return [];
++    const c = CaseSchema.parse(JSON.parse(linea));
++    if (ids.has(c.id)) throw new Error(`Identificador duplicado en línea ${i + 1}: ${c.id}`);
++    ids.add(c.id);
++    return [c];
++  });
++}
++
++async function fuentesEsperadas(c: EvalCase, fixtures: SourceConnector) {
++  const fuentes = new Map<string, { norma: NormaMeta; block: Block }>();
++  for (const { norma_id, articulo } of c.citas_esperadas) {
++    const [norma, bloques] = await Promise.all([fixtures.getMetadata(norma_id), fixtures.getFullText(norma_id)]);
++    const candidatos = bloques.filter((block) => coincideArticulo(block, articulo));
++    const [block] = candidatos;
++    if (block === undefined || candidatos.length !== 1) throw new Error(`Artículo ausente o ambiguo: ${norma_id}/${articulo}`);
++    fuentes.set(`${norma.id}/${block.blockId}`, { norma, block });
++  }
++  return [...fuentes.values()];
++}
++
++async function evidenciaDelCaso(c: EvalCase, fixtures: SourceConnector, dirFixtures: string): Promise<Evidence[]> {
++  const fuentes = c.citas_esperadas.length === 0
++    ? await leerBloquesDeControl(dirFixtures) : await fuentesEsperadas(c, fixtures);
++  return fuentes.flatMap(({ norma, block }, i) => {
++    const refDate = c.fecha_referencia;
++    const vigencia = resolveVigencia(norma, block, refDate);
++    if (vigencia.kind !== 'vigente') return [];
++    return [{ ref: `E${i + 1}`, norma, block, version: vigencia.version, refDate }];
++  });
++}
++
++async function validarBateria(casos: EvalCase[], umbral: number) {
++  const dirFixtures = join('tests', 'fixtures', 'boe');
++  const fixtures = createFixtureConnector(dirFixtures);
++  const validos: EvalCase[] = [];
++  const rechazados: { caseId: string; motivo: string }[] = [];
++  for (const c of casos) {
++    try {
++      const evidencia = await evidenciaDelCaso(c, fixtures, dirFixtures);
++      const gold = answerFromDraft(c.borrador_oro, evidencia, umbral);
++      const corrupt = answerFromDraft(c.respuesta_corrupta, evidencia, umbral);
++      const validacion = validateCase(c, gold, corrupt);
++      if (validacion.valid) validos.push(c);
++      else rechazados.push({ caseId: c.id, motivo: validacion.motivo ?? 'El caso no supera los controles' });
++    } catch (error) {
++      rechazados.push({ caseId: c.id, motivo: error instanceof Error ? error.message : String(error) });
++    }
++  }
++  return { validos, rechazados };
++}
++
++async function guardarInforme(salidaDir: string, archivo: string, contenido: string): Promise<void> {
++  await mkdir(salidaDir, { recursive: true });
++  const temporal = join(salidaDir, `.${archivo}.${randomUUID()}.tmp`);
++  try {
++    await writeFile(temporal, contenido, { flag: 'wx' });
++    await rename(temporal, join(salidaDir, archivo));
++  } finally {
++    await rm(temporal, { force: true });
++  }
++}
++
++export async function ejecutarEvaluacion({ casosPath, prerregistroPath, runQuestion, umbral, salidaDir, ahora, modelo }: Opciones) {
++  const casos = await leerBateriaSellada(casosPath, prerregistroPath);
++  const nombreModelo = modelo ?? 'sin-modelo';
++  if (!/^[\w.-]+$/u.test(nombreModelo)) throw new Error('Identificador de modelo inválido');
++  const fecha = ahora().toISOString().slice(0, 10);
++  const { validos, rechazados } = await validarBateria(casos, umbral);
++  const veredictos: Verdict[] = [];
++  for (const c of validos) {
++    const respuesta = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, () => {});
++    veredictos.push(judge(c, respuesta));
++  }
++  const resumen = summarize(veredictos, validos);
++  const mensaje = resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : undefined;
++  const informe = { fecha, modelo: nombreModelo, veredictos, resumen, rechazados, mensaje };
++  await guardarInforme(salidaDir, `${fecha}-${nombreModelo}.json`, JSON.stringify(informe, null, 2) + '\n');
++  return informe;
++}
+diff --git a/eval/schema.ts b/eval/schema.ts
+new file mode 100644
+index 0000000..3f3717b
+--- /dev/null
++++ b/eval/schema.ts
+@@ -0,0 +1,53 @@
++// NUEVO-PORQUE: valida el contrato versionado de la batería del evaluador.
++import { z } from 'zod';
++import { parseIsoDate, type IsoDate } from '../src/domain/types';
++import type { Turno } from '../src/pipeline/contrato';
++
++export interface EvalCase {
++  id: string;
++  version_esquema: '1.0';
++  tipo: 'LITERAL' | 'SIN_RESPUESTA' | 'PREMISA_FALSA' | 'VARIOS_TURNOS' | 'DEROGADO' | 'TEMPORAL';
++  pregunta: string;
++  historial?: Turno[];
++  fecha_referencia: IsoDate;
++  respuesta_oro: { texto: string; abstencion_esperada: boolean; premisa_falsa?: boolean };
++  respuesta_corrupta: string;
++  borrador_oro: string;
++  citas_esperadas: {
++    norma_id: string;
++    articulo: string;
++    version_fecha_vigencia: IsoDate;
++    fragmento_literal: string;
++  }[];
++  terminos_clave: string[];
++  canario?: boolean;
++}
++
++const fechaIso = z.string().transform((valor, ctx) => {
++  try {
++    return parseIsoDate(valor);
++  } catch {
++    ctx.addIssue({ code: 'custom', message: 'Fecha de calendario no válida (AAAA-MM-DD)' });
++    return z.NEVER;
++  }
++});
++
++export const CaseSchema: z.ZodType<EvalCase> = z.object({
++  id: z.string().trim().min(1),
++  version_esquema: z.literal('1.0'),
++  tipo: z.enum(['LITERAL', 'SIN_RESPUESTA', 'PREMISA_FALSA', 'VARIOS_TURNOS', 'DEROGADO', 'TEMPORAL']),
++  pregunta: z.string().min(1),
++  historial: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() })).optional(),
++  fecha_referencia: fechaIso,
++  respuesta_oro: z.object({ texto: z.string(), abstencion_esperada: z.boolean(), premisa_falsa: z.boolean().optional() }),
++  respuesta_corrupta: z.string(),
++  borrador_oro: z.string(),
++  citas_esperadas: z.array(z.object({
++    norma_id: z.string().min(1),
++    articulo: z.string().min(1),
++    version_fecha_vigencia: fechaIso,
++    fragmento_literal: z.string().min(1),
++  })),
++  terminos_clave: z.array(z.string().trim().min(1)),
++  canario: z.boolean().optional(),
++});
+diff --git a/tests/eval/datos.ts b/tests/eval/datos.ts
+new file mode 100644
+index 0000000..4853e0f
+--- /dev/null
++++ b/tests/eval/datos.ts
+@@ -0,0 +1,26 @@
++// NUEVO-PORQUE: comparte casos de muestra y evidencias reales entre las pruebas del evaluador.
++import { readFileSync } from 'node:fs';
++import { parseIsoDate, type Evidence } from '../../src/domain/types';
++import { parseBlock, parseMetadata } from '../../src/sources/boe/parse';
++import { CaseSchema } from '../../eval/schema';
++
++export const dirFixtures = 'tests/fixtures/boe';
++export const muestraPath = 'eval/cases/ejemplo.jsonl';
++const norma = parseMetadata(JSON.parse(readFileSync(`${dirFixtures}/lau-metadatos.json`, 'utf8')));
++const block = parseBlock(norma.id, readFileSync(`${dirFixtures}/lau-a9.xml`, 'utf8'));
++
++export function evidencia(ref: Evidence['ref'], fecha = '2019-03-06'): Evidence {
++  const version = block.versions.find((v) => v.fechaVigencia === fecha);
++  if (!version) throw new Error(`Fixture sin versión de ${fecha}`);
++  return { ref, norma, block, version, refDate: parseIsoDate('2024-03-01') };
++}
++
++export function casosMuestra() {
++  return readFileSync(muestraPath, 'utf8').trim().split('\n').map((linea) => CaseSchema.parse(JSON.parse(linea)));
++}
++
++export function casoMuestra(indice: number) {
++  const caso = casosMuestra()[indice];
++  if (!caso) throw new Error(`No hay caso de muestra ${indice}`);
++  return caso;
++}
+diff --git a/tests/eval/fuga.test.ts b/tests/eval/fuga.test.ts
+new file mode 100644
+index 0000000..2e66b19
+--- /dev/null
++++ b/tests/eval/fuga.test.ts
+@@ -0,0 +1,43 @@
++// NUEVO-PORQUE: detecta preguntas y turnos de la batería filtrados al código del producto.
++import { readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { expect, test } from 'vitest';
++
++function archivos(dir: string): string[] {
++  return readdirSync(dir, { withFileTypes: true })
++    .flatMap((entrada) => {
++      const ruta = join(dir, entrada.name);
++      if (entrada.isFile()) return [ruta];
++      if (entrada.isDirectory()) return archivos(ruta);
++      return [];
++    });
++}
++
++function normalizar(texto: string): string {
++  return texto.normalize('NFC').toLowerCase().replace(/\s+/gu, ' ').trim();
++}
++
++function entradasBateria() {
++  return archivos('eval/cases').filter((ruta) => ruta.endsWith('.jsonl'))
++    .flatMap((ruta) => readFileSync(ruta, 'utf8').split(/\r?\n/u).filter((linea) => linea.trim()))
++    .flatMap((linea) => {
++      const c: { id: string; pregunta: string; historial?: { content: string }[] } = JSON.parse(linea);
++      return [c.pregunta, ...(c.historial ?? []).map(({ content }) => content)]
++        .map((texto) => ({ id: c.id, texto: normalizar(texto) }));
++    }).filter(({ texto }) => texto.length > 0);
++}
++
++test('el código del producto no contiene preguntas ni turnos de la batería', () => {
++  const rutas = ['src', 'app'].flatMap((dir) => {
++    // app se incorpora en T10/T11. src siempre se comprueba.
++    if (dir === 'src') return archivos(dir);
++    return readdirSync('.').includes(dir) ? archivos(dir) : [];
++  });
++  const entradas = entradasBateria();
++  expect(entradas.length).toBeGreaterThan(0);
++  const fugas = rutas.flatMap((ruta) => {
++    const contenido = normalizar(readFileSync(ruta, 'utf8'));
++    return entradas.filter(({ texto }) => contenido.includes(texto)).map(({ id }) => ({ ruta, id }));
++  });
++  expect(fugas).toEqual([]);
++});
+diff --git a/tests/eval/judge.test.ts b/tests/eval/judge.test.ts
+new file mode 100644
+index 0000000..0f4fe91
+--- /dev/null
++++ b/tests/eval/judge.test.ts
+@@ -0,0 +1,153 @@
++// NUEVO-PORQUE: fija la rúbrica, los P0 y el conteo prerregistrado de citas.
++import { test, fc } from '@fast-check/vitest';
++import { expect } from 'vitest';
++import { answerFromDraft, judge, summarize, validateCase, type Verdict } from '../../eval/judge';
++import { CaseSchema } from '../../eval/schema';
++import { casoMuestra, evidencia } from './datos';
++
++function respuestaOro() {
++  const c = casoMuestra(0);
++  return answerFromDraft(c.borrador_oro, [evidencia('E1')], 0.3);
++}
++
++test('aprueba el oro literal de la LAU y construye avisos', () => {
++  const answer = respuestaOro();
++  expect(answer.kind).toBe('answer');
++  expect(answer.notices).toHaveLength(3);
++  expect(judge(casoMuestra(0), answer)).toMatchObject({
++    aprobado: true, p0: [], citasEmitidas: 1, citasCorrectas: 1,
++    ejes: { citas: 2, literalidad: 2, version: 2, abstencion: 2, contenido: 2 },
++  });
++});
++
++test('un marcador emitido sin evidencia activa cita_inventada', () => {
++  const answer = respuestaOro();
++  if (answer.kind !== 'answer') throw new Error('El oro debe responder');
++  expect(judge(casoMuestra(0), { ...answer, text: answer.text + '\nArtículo 99 [E2]' })).toMatchObject({
++    aprobado: false, p0: ['cita_inventada'], citasEmitidas: 2, citasCorrectas: 1,
++  });
++});
++
++test('un caso sin respuesta activa P0 si el producto afirma', () => {
++  const c = casoMuestra(1);
++  expect(judge(c, respuestaOro()).p0).toContain('afirmo_sin_fundamento');
++  const abstencion = answerFromDraft(c.borrador_oro, [], 0.3);
++  expect(judge(c, abstencion)).toMatchObject({ aprobado: true, p0: [], citasEmitidas: 0, citasCorrectas: 0 });
++  expect(summarize([judge(c, abstencion)], [c])).toMatchObject({
++    abstencionesCorrectas: 1, aprobados: 0, tasaCitasCorrectas: 0,
++  });
++});
++
++test('valida el caso únicamente si aprueba el oro y suspende la corrupta', () => {
++  const c = casoMuestra(0);
++  const gold = respuestaOro();
++  const corrupt = answerFromDraft(c.respuesta_corrupta, [evidencia('E1')], 0.3);
++  expect(validateCase(c, gold, corrupt)).toEqual({ valid: true });
++  expect(validateCase(c, corrupt, gold)).toMatchObject({ valid: false, motivo: expect.any(String) });
++  expect(validateCase(c, gold, gold)).toMatchObject({ valid: false, motivo: expect.any(String) });
++});
++
++test('cuenta una cita correcta, una no literal y una literal de una versión antigua', () => {
++  const c = casoMuestra(0);
++  const answer = respuestaOro();
++  if (answer.kind !== 'answer') throw new Error('El oro debe responder');
++  const antigua = evidencia('E3', '2013-06-06');
++  const text = [
++    answer.text,
++    '«La duración mínima está sometida a un sorteo anual obligatorio.» [E2]',
++    '«La duración del arrendamiento será libremente pactada por las partes.» [E3]',
++  ].join('\n');
++  expect(judge(c, { ...answer, text, evidence: [...answer.evidence, evidencia('E2'), antigua] })).toMatchObject({
++    aprobado: false, citasEmitidas: 3, citasCorrectas: 1,
++    p0: ['vigencia_falsa'], ejes: { literalidad: 0, version: 0 },
++  });
++});
++
++test('puntúa los términos solo cuando aparecen en la respuesta y en evidencia citada', () => {
++  const c = casoMuestra(0);
++  const answer = respuestaOro();
++  expect(judge({ ...c, terminos_clave: ['libremente pactada', 'reservado'] }, answer).ejes.contenido).toBe(1);
++  expect(judge({ ...c, terminos_clave: ['cinco años'] }, answer).ejes.contenido).toBe(0);
++});
++
++test('valida fechas de calendario e historial', () => {
++  const c = casoMuestra(1);
++  expect(c.historial?.[0]?.role).toBe('user');
++  expect(CaseSchema.safeParse({ ...c, fecha_referencia: '2024-02-31' }).success).toBe(false);
++  expect(CaseSchema.safeParse({ ...c, historial: [{ role: 'system', content: 'x' }] }).success).toBe(false);
++});
++
++function banco(total: number, correctas: number, falsas: number) {
++  const base = casoMuestra(0);
++  const casos = Array.from({ length: total }, (_, i) => ({ ...base, id: `caso-${i}` }));
++  const veredictos: Verdict[] = casos.map(({ id }, i) => ({
++    caseId: id, p0: i < falsas ? ['vigencia_falsa'] : [],
++    ejes: { citas: 2, literalidad: 2, version: 2, abstencion: 2, contenido: 2 },
++    aprobado: i >= falsas, citasEmitidas: 1, citasCorrectas: Number(i < correctas),
++  }));
++  return { casos, veredictos };
++}
++
++test.each([
++  [100, 96, 0, true], [100, 95, 0, true], [100, 94, 0, false], [99, 99, 0, false], [100, 99, 1, false],
++])('aplica los umbrales de la v1 con %i casos, %i citas correctas y %i errores de vigencia',
++  (total, correctas, falsas, esperado) => {
++    const { casos, veredictos } = banco(total, correctas, falsas);
++    expect(summarize(veredictos, casos).v1Aprobada).toBe(esperado);
++  });
++
++test('un canario aprobado invalida la ejecución y queda fuera de las métricas', () => {
++  const { casos, veredictos } = banco(99, 99, 0);
++  const c = casoMuestra(0);
++  const v = judge(c, respuestaOro());
++  expect(summarize([...veredictos, v], [...casos, { ...c, canario: true }])).toMatchObject({
++    codigoSalida: 2, canarioAprobado: true, v1Aprobada: false, total: 99,
++  });
++});
++
++test.prop([fc.integer({ min: 100, max: 160 }), fc.integer({ min: 1, max: 100 })])(
++  'ningún error de vigencia permite aprobar la v1',
++  (total, falsas) => {
++    const { casos, veredictos } = banco(total, total, falsas);
++    expect(summarize(veredictos, casos)).toMatchObject({ vigenciaFalsa: falsas, v1Aprobada: false });
++  },
++);
++
++test('una afirmación sin ningún marcador suspende aun con listas esperadas vacías', () => {
++  const c = { ...casoMuestra(0), citas_esperadas: [], terminos_clave: [] };
++  const answer = respuestaOro();
++  if (answer.kind !== 'answer') throw new Error('El oro debe responder');
++  expect(judge(c, { ...answer, text: 'Una afirmación sin respaldo.', evidence: [] })).toMatchObject({
++    citasEmitidas: 0, citasCorrectas: 0, aprobado: false,
++  });
++});
++
++test('dos fragmentos cruzados entre marcadores de la misma línea no cuentan como correctos', () => {
++  const c = { ...casoMuestra(0), fecha_referencia: evidencia('E1').refDate };
++  const answer = respuestaOro();
++  if (answer.kind !== 'answer') throw new Error('El oro debe responder');
++  const actual = evidencia('E1');
++  const antigua = evidencia('E2', '2013-06-06');
++  const textosCruzados = '«o inferior a siete años si el arrendador fuese persona jurídica» [E2] y '
++    + '«una duración mínima de tres años» [E1]';
++  expect(judge(c, { ...answer, text: textosCruzados, evidence: [actual, antigua] })).toMatchObject({
++    citasEmitidas: 2, citasCorrectas: 0, aprobado: false,
++  });
++});
++
++test('un marcador con un fragmento correcto y otro inventado no suma una cita correcta', () => {
++  const answer = respuestaOro();
++  if (answer.kind !== 'answer') throw new Error('El oro debe responder');
++  const text = answer.text.replace('[E1]', 'y «El ayuntamiento publica un sorteo anual obligatorio.» [E1]');
++  expect(judge(casoMuestra(0), { ...answer, text })).toMatchObject({
++    citasEmitidas: 1, citasCorrectas: 0, aprobado: false,
++  });
++});
++
++test('una línea de afirmación sin respaldo invalida una respuesta con otras citas correctas', () => {
++  const answer = respuestaOro();
++  if (answer.kind !== 'answer') throw new Error('El oro debe responder');
++  expect(judge(casoMuestra(0), { ...answer, text: answer.text + '\nAfirmación sin respaldo.' })).toMatchObject({
++    citasEmitidas: 1, citasCorrectas: 1, aprobado: false,
++  });
++});
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+new file mode 100644
+index 0000000..0e44e32
+--- /dev/null
++++ b/tests/eval/run.test.ts
+@@ -0,0 +1,99 @@
++// NUEVO-PORQUE: prueba el sello y la validación del banco antes de invocar el pipeline.
++import { createHash } from 'node:crypto';
++import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { expect, test, vi } from 'vitest';
++import { createFixtureConnector } from '../../eval/fixtures';
++import { ejecutarEvaluacion } from '../../eval/run';
++import { answerFromDraft } from '../../eval/judge';
++import type { RunQuestion } from '../../src/pipeline/contrato';
++import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
++
++async function ejecutar(contenido: string, sello?: string, modelo?: string) {
++  const temporales = join('tmp_codex', 'salidas');
++  await mkdir(temporales, { recursive: true });
++  const dir = await mkdtemp(join(temporales, 'eval-'));
++  const casosPath = join(dir, 'casos.jsonl');
++  const prerregistroPath = join(dir, 'PRERREGISTRO.md');
++  const runQuestion = vi.fn<RunQuestion>(async () => {
++    const caso = casoMuestra(0);
++    return answerFromDraft(caso.borrador_oro, [evidencia('E1')], 0.3);
++  });
++  const sha = sello ?? createHash('sha256').update(contenido).digest('hex');
++  await writeFile(casosPath, contenido);
++  await writeFile(prerregistroPath, `# Sello\n\nsha256: ${sha}\n`);
++  const resultado = ejecutarEvaluacion({
++    casosPath, prerregistroPath, runQuestion, umbral: 0.3, salidaDir: dir,
++    ahora: () => new Date('2024-06-07T08:09:10Z'), modelo,
++  });
++  return { dir, resultado, runQuestion };
++}
++
++test.each([['0'.repeat(64), /no coincide/i], ['PENDIENTE', /pendiente/i]])(
++  'rechaza el sello %s antes de interpretar el banco o llamar al pipeline', async (sello, error) => {
++    const { dir, resultado, runQuestion } = await ejecutar('esto no es JSONL', sello);
++    try {
++      await expect(resultado).rejects.toThrow(error);
++      expect(runQuestion).not.toHaveBeenCalled();
++    } finally {
++      await rm(dir, { recursive: true, force: true });
++    }
++  },
++);
++
++test('excluye los casos rechazados e informa el motivo en el archivo guardado', async () => {
++  const muestra = await readFile(muestraPath, 'utf8');
++  const malo = { ...casoMuestra(0), id: 'malo', borrador_oro: 'Afirmación sin cita.' };
++  const { dir, resultado, runQuestion } = await ejecutar(muestra + JSON.stringify(malo), undefined, 'local');
++  try {
++    const informe = await resultado;
++    expect(runQuestion).toHaveBeenCalledTimes(2);
++    expect(runQuestion).toHaveBeenCalledWith(
++      { question: casoMuestra(1).pregunta, history: casoMuestra(1).historial }, expect.any(Function),
++    );
++    expect(informe.rechazados).toEqual([{ caseId: 'malo', motivo: expect.any(String) }]);
++    expect(informe.resumen.total).toBe(2);
++    expect(JSON.parse(await readFile(join(dir, '2024-06-07-local.json'), 'utf8'))).toMatchObject({
++      veredictos: informe.veredictos, resumen: informe.resumen, rechazados: informe.rechazados,
++    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test('la ejecución informa código 2 cuando el pipeline aprueba un canario', async () => {
++  const { dir, resultado } = await ejecutar(JSON.stringify({ ...casoMuestra(0), canario: true }));
++  try {
++    await expect(resultado).resolves.toMatchObject({
++      resumen: { codigoSalida: 2, total: 0 }, mensaje: 'Ejecución inválida: un canario aprobó',
++    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test('el conector usa fixtures aunque fetch falle', async () => {
++  const fetch = vi.fn(() => { throw new Error('red prohibida'); });
++  vi.stubGlobal('fetch', fetch);
++  try {
++    const conector = createFixtureConnector(dirFixtures);
++    const lau = 'BOE-A-1994-26003';
++    const ley30 = 'BOE-A-1992-26318';
++    const [primera] = await conector.search({ tituloWords: ['arrendamientos'], textoPhrases: [] }, 1);
++    expect(primera?.id).toBe(lau);
++    const textoPhrases = ['libremente pactada por las partes', 'sorteo anual obligatorio'];
++    expect(await conector.search({ tituloWords: ['arrendamientos'], textoPhrases }, 3)).toEqual([]);
++    expect(await conector.search({
++      tituloWords: ['inexistente'], textoPhrases: ['libremente pactada por las partes'],
++    }, 3)).toEqual([]);
++    expect(await conector.getMetadata(ley30)).toMatchObject({ id: ley30 });
++    expect(await conector.getIndex(lau)).toContainEqual({ blockId: 'a9', titulo: 'Artículo 9' });
++    expect(await conector.getFullText(lau)).toContainEqual(expect.objectContaining({ blockId: 'a9' }));
++    expect(await conector.getBlock(lau, 'a9')).toEqual(evidencia('E1').block);
++    expect((await conector.getBlock(ley30, 'a1')).blockId).toBe('a1');
++    await expect(conector.getBlock(lau, 'a99')).rejects.toThrow();
++    expect(fetch).not.toHaveBeenCalled();
++  } finally {
++    vi.unstubAllGlobals();
++  }
++});
