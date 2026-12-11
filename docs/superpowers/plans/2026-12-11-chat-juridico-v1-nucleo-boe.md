@@ -187,7 +187,7 @@ Algoritmo, que no se deduce de la firma:
 4. `failedRatio = removed / total`. `abstain = (ok === 0) || failedRatio > threshold`.
 5. `finalText` = las líneas `ok` unidas con `\n`; si `abstain`, cadena vacía.
 
-- [ ] **Step 1: tests que fallan**, con una evidencia `E1` (art. 9 LAU, vigente):
+- [x] **Step 1: tests que fallan**, con una evidencia `E1` (art. 9 LAU, vigente):
   - borrador con 2 frases, ambas con `[E1]` y cita literal → `abstain:false` y 2 frases ok
   - una frase cita `[E7]` → esa frase `ref_inexistente`
   - una frase sin marcador entre 4 correctas → se quita y `failedRatio = 0.2`, sin abstención
@@ -196,8 +196,8 @@ Algoritmo, que no se deduce de la firma:
   - E1 con `refDate` anterior a su vigencia → `no_vigente`
   - la línea «Según el art. 9 de la LAU, la duración es libre «…por las partes. Si esta fuera inferior a cinco años…» [E1]» → `ok` (texto vigente del BOE: «esta», sin tilde) (no se parte)   ← Review Focus 7
   - «El plazo mínimo es de diez años [E1]» → `cifra_sin_respaldo`; «…cinco años [E1]» → `ok`
-- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat(core): auditoría frase a frase con abstención`.
+- [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [x] **Step 5: Commit** `feat(core): auditoría frase a frase con abstención`.
 
 ### Task 5: Conector del BOE (parseo + cliente)
 

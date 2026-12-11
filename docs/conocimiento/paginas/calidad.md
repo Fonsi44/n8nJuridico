@@ -27,3 +27,5 @@ actualizado: 2026-12-11
   que el margen `{0,200}` absorbe.
 - **knip** señala como sin usar las dependencias que se instalaron para tareas posteriores. No se borra nada sin
   comprobar el plan.
+- **Comparar texto jurídico por subcadena engaña**: «30 días» está dentro de «130 días». Las cifras del auditor
+  (T04) se buscan como palabra completa, con los bordes `(?<![\p{L}\p{N}])` y `(?![\p{L}\p{N}])`.
