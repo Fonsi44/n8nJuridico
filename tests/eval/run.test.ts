@@ -4,10 +4,10 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import * as fixtures from '../../eval/fixtures';
-import { ejecutarEvaluacion } from '../../eval/run';
+import { describirRespuesta, ejecutarEvaluacion } from '../../eval/run';
 import { answerFromDraft } from '../../eval/judge';
 import { parseIsoDate, type IsoDate } from '../../src/domain/types';
-import type { RunQuestion } from '../../src/pipeline/contrato';
+import type { FinalAnswer, RunQuestion } from '../../src/pipeline/contrato';
 import { createRunQuestion } from '../../src/pipeline/run';
 import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
 
@@ -189,7 +189,10 @@ test('excluye los casos rechazados e informa el motivo en el archivo guardado', 
     expect(informe.resumen.total).toBe(2);
     expect(JSON.parse(await readFile(join(dir, '2024-06-07-local.json'), 'utf8'))).toMatchObject({
       veredictos: informe.veredictos, resumen: informe.resumen, rechazados: informe.rechazados,
+      respuestas: informe.respuestas,
     });
+    expect(informe.respuestas.map((r) => r.caseId)).toEqual([casoMuestra(0).id, casoMuestra(1).id]);
+    expect(informe.respuestas.every((r) => r.kind === 'answer' || r.kind === 'abstention')).toBe(true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -279,4 +282,30 @@ test('el conector usa fixtures aunque fetch falle', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('describirRespuesta guarda el texto, la fecha y las evidencias de una respuesta, y el motivo de una abstención', () => {
+  const e = evidencia('E1');
+  const respuesta: FinalAnswer = {
+    kind: 'answer', text: 'Dice «x» [E1].', evidence: [e], notices: [],
+    audit: { sentences: [{ kind: 'ok', text: 'a', refs: ['E1'] }, { kind: 'removed', text: 'b', reason: 'sin_cita' }],
+      failedRatio: 0.5, abstain: false, finalText: 'a' },
+  };
+  expect(describirRespuesta('c1', respuesta)).toEqual({
+    caseId: 'c1', kind: 'answer', text: 'Dice «x» [E1].', refDate: '2024-03-01',
+    evidencias: [{ ref: 'E1', normaId: e.norma.id, blockId: e.block.blockId, idNorma: e.version.idNorma,
+      fechaVigencia: e.version.fechaVigencia }],
+    quitadas: ['sin_cita'],
+  });
+  expect(describirRespuesta('c2', {
+    kind: 'abstention', reason: 'sin_evidencia', message: 'No consta', tried: [], candidates: [], notices: [],
+  })).toEqual({ caseId: 'c2', kind: 'abstention', reason: 'sin_evidencia', text: 'No consta' });
+});
+
+test('describirRespuesta sin evidencias deja la fecha en null', () => {
+  const sinEvidencia: FinalAnswer = {
+    kind: 'answer', text: '', evidence: [], notices: [],
+    audit: { sentences: [], failedRatio: 0, abstain: false, finalText: '' },
+  };
+  expect(describirRespuesta('c3', sinEvidencia)).toMatchObject({ refDate: null, evidencias: [], quitadas: [] });
 });

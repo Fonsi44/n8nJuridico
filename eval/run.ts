@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { resolveVigencia } from '../src/core/vigencia';
 import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
-import type { RunQuestion } from '../src/pipeline/contrato';
+import type { FinalAnswer, RunQuestion } from '../src/pipeline/contrato';
 import type { SourceConnector } from '../src/sources/types';
 import { createFixtureConnector, leerBloquesDeControl } from './fixtures';
 import { answerFromDraft, coincideArticulo, judge, summarize, validateCase, type Verdict } from './judge';
@@ -103,6 +103,21 @@ async function validarBateria(casos: EvalCase[], umbral: number, version: string
   return { validos, rechazados };
 }
 
+/** Lo que respondió el chat en un caso, para diagnosticar sin repetir la ejecución (el juez no lo usa). */
+export function describirRespuesta(caseId: string, respuesta: FinalAnswer) {
+  if (respuesta.kind === 'abstention') {
+    return { caseId, kind: respuesta.kind, reason: respuesta.reason, text: respuesta.message };
+  }
+  return {
+    caseId, kind: respuesta.kind, text: respuesta.text, refDate: respuesta.evidence[0]?.refDate ?? null,
+    evidencias: respuesta.evidence.map((e) => ({
+      ref: e.ref, normaId: e.norma.id, blockId: e.block.blockId, idNorma: e.version.idNorma,
+      fechaVigencia: e.version.fechaVigencia,
+    })),
+    quitadas: respuesta.audit.sentences.flatMap((f) => (f.kind === 'removed' ? [f.reason] : [])),
+  };
+}
+
 async function guardarInforme(salidaDir: string, archivo: string, contenido: string): Promise<void> {
   await mkdir(salidaDir, { recursive: true });
   const temporal = join(salidaDir, `.${archivo}.${randomUUID()}.tmp`);
@@ -122,14 +137,16 @@ export async function ejecutarEvaluacion({ casosPath, prerregistroPath, crearRun
   const fecha = ahora().toISOString().slice(0, 10);
   const { validos, rechazados } = await validarBateria(casos, umbral, version);
   const veredictos: Verdict[] = [];
+  const respuestas: ReturnType<typeof describirRespuesta>[] = [];
   for (const c of validos) {
     const runQuestion = crearRunQuestion(c.fecha_referencia);
     const respuesta = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, () => {});
     veredictos.push(judge(c, respuesta));
+    respuestas.push(describirRespuesta(c.id, respuesta));
   }
   const resumen = summarize(veredictos, validos);
   const mensaje = resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : undefined;
-  const informe = { fecha, modelo: nombreModelo, veredictos, resumen, rechazados, mensaje };
+  const informe = { fecha, modelo: nombreModelo, veredictos, resumen, rechazados, mensaje, respuestas };
   await guardarInforme(salidaDir, `${fecha}-${nombreModelo}.json`, JSON.stringify(informe, null, 2) + '\n');
   return informe;
 }
