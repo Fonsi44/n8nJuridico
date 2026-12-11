@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { expect, test, vi } from 'vitest';
 import type { AnthropicClient } from '../../src/llm/anthropic';
-import { createMemorySpendStore } from '../../src/llm/budget';
+import { createMemorySpendStore, type SpendReservation } from '../../src/llm/budget';
 import { createFakeProvider } from '../../src/llm/fake';
 import {
   ANTHROPIC_MODELOS_PERMITIDOS,
@@ -49,9 +49,26 @@ function fixture(changes: Partial<NodeJS.ProcessEnv> = {}) {
   const createBeta = vi.fn<AnthropicClient['beta']['messages']['create']>().mockResolvedValue(response);
   const client = { messages: { create }, beta: { messages: { create: createBeta } } };
   const spend = createMemorySpendStore();
-  const add = vi.spyOn(spend, 'add');
-  const total = vi.spyOn(spend, 'totalEur');
-  return { create, createBeta, spend, add, total, start: () => createProvider({ ...env, ...changes }, { spend, client }) };
+  const settle = vi.fn<SpendReservation['settle']>();
+  const release = vi.fn<SpendReservation['release']>();
+  const reserveFromMemory = spend.reserve;
+  const reserve = vi.spyOn(spend, 'reserve').mockImplementation(async (eur, budget) => {
+    const reservation = await reserveFromMemory(eur, budget);
+    if (!reservation) return null;
+    return {
+      async settle(charges) {
+        await settle(charges);
+        await reservation.settle(charges);
+      },
+      async release() {
+        await release();
+        await reservation.release();
+      },
+    };
+  });
+  return { create, createBeta, spend, reserve, settle, release,
+    start: () => createProvider({ ...env, ...changes }, { spend, client }) };
+
 }
 
 test('solo Haiku ejecuta el chat y la lista cerrada incluye Sonnet para el advisor', () => {
@@ -100,12 +117,25 @@ test('la instancia del SDK desactiva los reintentos automáticos', async () => {
 
 test.each([5, 6])('corta antes del cliente cuando el gasto es %s', async amount => {
   const f = fixture(advisor);
-  f.total.mockResolvedValue(amount);
+  await f.spend.add({ provider: 'fixture', model: 'fixture', inTok: 0, outTok: 0, eur: amount });
   await expect(f.start().complete({ ...args, advisor: true }))
     .rejects.toThrow(new BudgetExceededError('Presupuesto de evaluación agotado'));
   expect(f.create).not.toHaveBeenCalled();
   expect(f.createBeta).not.toHaveBeenCalled();
-  expect(f.add).not.toHaveBeenCalled();
+  expect(f.settle).not.toHaveBeenCalled();
+});
+
+test('reserva el máximo de salida aunque la consulta sea corta', async () => {
+  const f = fixture({ ANTHROPIC_BUDGET_EUR: '0.01' });
+  await expect(f.start().complete({ ...args, maxTokens: 4000 })).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+test('la estimación incluye el esquema y el precio de entrada más caro, incluido el de caché', async () => {
+  const f = fixture({ ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: '4', ANTHROPIC_BUDGET_EUR: '0.01' });
+  const jsonSchema = { type: 'string', description: 'á'.repeat(2000) };
+  await expect(f.start().complete({ ...args, jsonSchema })).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.create).not.toHaveBeenCalled();
 });
 
 test('envía el sistema cacheable y effort explícito, concatena texto y registra los tokens reales', async () => {
@@ -119,9 +149,9 @@ test('envía el sistema cacheable y effort explícito, concatena texto y registr
     output_config: { effort: 'medium' },
   });
   expect(f.createBeta).not.toHaveBeenCalled();
-  expect(f.add).toHaveBeenCalledExactlyOnceWith({
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith([{
     provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 500, eur: 0.00315,
-  });
+  }]);
 });
 
 test('transmite el esquema sin modificarlo junto con el effort pedido', async () => {
@@ -141,7 +171,7 @@ test.each(['general_harms', null] as const)('registra el gasto antes de rechazar
   const error = f.start().complete(args);
   await expect(error).rejects.toBeInstanceOf(LlmRefusalError);
   await expect(error).rejects.toThrow(category ? /general_harms/ : /^El modelo rechazó la petición$/);
-  expect(f.add).toHaveBeenCalledTimes(1);
+  expect(f.settle).toHaveBeenCalledTimes(1);
   expect(await f.spend.totalEur()).toBe(0.00315);
 });
 
@@ -171,14 +201,14 @@ test.each([
 });
 
 test('envía la herramienta advisor y registra sus iteraciones a sus propios precios', async () => {
-  const f = fixture(advisor);
+  const f = fixture({ ...advisor, ANTHROPIC_BUDGET_EUR: '10' });
   f.createBeta.mockResolvedValue({
     ...response,
     content: [...response.content, {
       type: 'advisor_tool_result', tool_use_id: 'error',
       content: { type: 'advisor_tool_result_error', error_code: 'overloaded' },
     }],
-    usage: { ...response.usage, iterations: [{
+    usage: { ...response.usage, output_tokens: 1100, iterations: [{
       type: 'advisor_message', model: 'claude-sonnet-5-5', input_tokens: 400, output_tokens: 200,
       cache_creation_input_tokens: 20, cache_read_input_tokens: 10, cache_creation: null,
     }] },
@@ -192,17 +222,24 @@ test('envía la herramienta advisor y registra sus iteraciones a sus propios pre
     messages: args.messages,
     output_config: { effort: 'medium' },
     betas: ['advisor-tool-2026-03-01'],
-    tools: [{ type: 'advisor_20260301', name: 'advisor', model: 'claude-sonnet-5-5', max_uses: 2 }],
+    tools: [{ type: 'advisor_20260301', name: 'advisor', model: 'claude-sonnet-5-5', max_uses: 2, max_tokens: 500 }],
   });
-  expect(f.add).toHaveBeenNthCalledWith(2, {
-    provider: 'anthropic', model: 'claude-sonnet-5-5', inTok: 400, outTok: 200, eur: 0.002852,
-  });
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith([
+    { provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 1100, eur: 0.00585 },
+    { provider: 'anthropic', model: 'claude-sonnet-5-5', inTok: 400, outTok: 200, eur: 0.002852 },
+  ]);
+});
+
+test('reserva la salida de cada iteración del ejecutor cuando hay advisor', async () => {
+  const f = fixture({ ...advisor, ANTHROPIC_BUDGET_EUR: '7.265' });
+  await expect(f.start().complete({ ...args, advisor: true })).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.createBeta).not.toHaveBeenCalled();
 });
 
 test('acepta una respuesta beta sin iteraciones del advisor', async () => {
-  const f = fixture(advisor);
+  const f = fixture({ ...advisor, ANTHROPIC_BUDGET_EUR: '10' });
   await expect(f.start().complete({ ...args, advisor: true })).resolves.toBe('unodos');
-  expect(f.add).toHaveBeenCalledTimes(1);
+  expect(f.settle).toHaveBeenCalledTimes(1);
 });
 
 test.each([new Anthropic.APIConnectionError({ message: 'ECONNREFUSED' }), new Anthropic.APIConnectionTimeoutError()])(
@@ -212,7 +249,8 @@ test.each([new Anthropic.APIConnectionError({ message: 'ECONNREFUSED' }), new An
     const result = f.start().complete(args);
     await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
     await expect(result).rejects.toThrow('El modelo no responde');
-    expect(f.add).not.toHaveBeenCalled();
+    expect(f.settle).not.toHaveBeenCalled();
+    expect(f.release).toHaveBeenCalledTimes(1);
   },
 );
 
@@ -225,9 +263,10 @@ test('propaga el error HTTP original incluso si su mensaje parece de conexión',
 
 test('revisa el gasto de cada llamada concurrente después de contabilizar la anterior', async () => {
   const f = fixture({ ANTHROPIC_BUDGET_EUR: '0.00315' });
-  const [first, second] = [f.start().complete(args), f.start().complete(args)];
-  await expect(first).resolves.toBe('unodos');
-  await expect(second).rejects.toBeInstanceOf(BudgetExceededError);
+  await Promise.all([
+    expect(f.start().complete(args)).resolves.toBe('unodos'),
+    expect(f.start().complete(args)).rejects.toBeInstanceOf(BudgetExceededError),
+  ]);
   expect(f.create).toHaveBeenCalledTimes(1);
 });
 
@@ -237,23 +276,30 @@ test('el proveedor falso ejecuta el guion con el sistema y los mensajes', async 
   expect(script).toHaveBeenCalledExactlyOnceWith({ system: args.system, messages: args.messages });
 });
 
-test.each([-1, NaN, Infinity])('cierra el acceso al cliente si el total es inválido (%s)', async amount => {
+test.each([-1, 0.5, NaN, Infinity])('rechaza un máximo de salida inválido (%s) antes de reservar', async maxTokens => {
   const f = fixture();
-  f.total.mockResolvedValue(amount);
-  await expect(f.start().complete(args)).rejects.toThrow('El gasto del modelo no es válido');
+  await expect(f.start().complete({ ...args, maxTokens })).rejects.toThrow('El límite de tokens de salida no es válido');
+  expect(f.reserve).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+test('impide la llamada si falla el acceso a la reserva', async () => {
+  const f = fixture();
+  f.reserve.mockRejectedValueOnce(new Error('Base de datos no disponible'));
+  await expect(f.start().complete(args)).rejects.toThrow('Base de datos no disponible');
   expect(f.create).not.toHaveBeenCalled();
 });
 
 test('impide nuevas llamadas desde el mismo almacén después de un fallo de registro', async () => {
   const f = fixture();
   const error = new Error('Base de datos no disponible');
-  f.add.mockRejectedValueOnce(error);
+  f.settle.mockRejectedValueOnce(error);
   await expect(f.start().complete(args)).rejects.toBe(error);
   await expect(f.start().complete(args)).rejects.toThrow('No se pudo registrar el gasto del modelo');
   expect(f.create).toHaveBeenCalledTimes(1);
 });
 
-test('la cola permite continuar después de un rechazo contabilizado', async () => {
+test('el proveedor permite continuar después de un rechazo contabilizado', async () => {
   const f = fixture();
   f.create.mockResolvedValueOnce({ ...response, stop_reason: 'refusal' });
   const provider = f.start();

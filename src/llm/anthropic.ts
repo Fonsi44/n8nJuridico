@@ -21,9 +21,10 @@ interface Prices { input: number; output: number; cacheRead: number; cacheWrite:
 interface Advisor { model: string; maxUses: number; prices: Prices; }
 interface Config { model: string; budget: number; prices: Prices; advisor?: Advisor; }
 
-// Una instancia compartida del almacén comprueba y registra cada llamada en orden.
-const pending = new WeakMap<SpendStore, Promise<void>>();
 const blocked = new WeakSet<SpendStore>();
+const PROMPT_OVERHEAD = 512;
+// Cota de contexto conservadora para el contenido interno de la beta, que el cliente no puede estimar.
+const TOOL_CONTEXT_TOKENS = 1_000_000;
 
 function buildRequest(args: CompleteArgs, model: string): Anthropic.MessageCreateParamsNonStreaming {
   const output_config: Anthropic.OutputConfig = { effort: args.effort ?? 'medium' };
@@ -49,7 +50,10 @@ async function request(
     const response = await client.beta.messages.create({
       ...params,
       betas: ['advisor-tool-2026-03-01'],
-      tools: [{ type: 'advisor_20260301', name: 'advisor', model: advisor.model, max_uses: advisor.maxUses }],
+      tools: [{
+        type: 'advisor_20260301', name: 'advisor', model: advisor.model,
+        max_uses: advisor.maxUses, max_tokens: params.max_tokens,
+      }],
     });
     return { response, iterations: response.usage.iterations };
   } catch (error) {
@@ -58,32 +62,38 @@ async function request(
   }
 }
 
-function charge(spend: SpendStore, model: string, usage: Usage, prices: Prices): Promise<void> {
+function charge(model: string, usage: Usage, prices: Prices) {
   const inTok = usage.input_tokens;
   const outTok = usage.output_tokens;
   const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
     usage.cache_read_input_tokens ?? 0, usage.cache_creation_input_tokens ?? 0, prices.cacheRead, prices.cacheWrite,
   );
-  return spend.add({ provider: 'anthropic', model, inTok, outTok, eur });
+  return { provider: 'anthropic', model, inTok, outTok, eur };
 }
 
-async function recordSpend(
-  spend: SpendStore,
-  config: Config,
-  usage: Usage,
-  advisor: Advisor | undefined,
-  iterations: Anthropic.Beta.BetaUsage['iterations'] | undefined,
-) {
-  try {
-    await charge(spend, config.model, usage, config.prices);
-    if (!advisor) return;
-    for (const iteration of iterations ?? []) {
-      if (iteration.type === 'advisor_message') await charge(spend, iteration.model, iteration, advisor.prices);
+function maxInputPrice(prices: Prices): number {
+  return Math.max(prices.input, prices.cacheRead, prices.cacheWrite);
+}
+
+function estimate(params: Anthropic.MessageCreateParamsNonStreaming, prices: Prices, advisor: Advisor | undefined): number {
+  // Un token por byte UTF-8 y margen para el formato interno del prompt. Incluye el esquema JSON.
+  const input = Buffer.byteLength(JSON.stringify(params)) + PROMPT_OVERHEAD;
+  const primary = eurCost(input, params.max_tokens, maxInputPrice(prices), prices.output);
+  if (!advisor) return primary;
+  const advisorTurn = eurCost(TOOL_CONTEXT_TOKENS, params.max_tokens, maxInputPrice(advisor.prices), advisor.prices.output);
+  // El máximo de salida se aplica por iteración del ejecutor. Cada uso factura otra fila del advisor.
+  const primaryTurn = eurCost(TOOL_CONTEXT_TOKENS, params.max_tokens, maxInputPrice(prices), prices.output);
+  return primary + advisor.maxUses * (advisorTurn + primaryTurn + 0.000001);
+}
+
+function chargesFor(result: Awaited<ReturnType<typeof request>>, config: Config, advisor: Advisor | undefined) {
+  const charges = [charge(config.model, result.response.usage, config.prices)];
+  if (advisor) {
+    for (const iteration of result.iterations ?? []) {
+      if (iteration.type === 'advisor_message') charges.push(charge(iteration.model, iteration, advisor.prices));
     }
-  } catch (error) {
-    blocked.add(spend);
-    throw error;
   }
+  return charges;
 }
 
 function getText(response: Response | BetaResponse): string {
@@ -95,23 +105,32 @@ function getText(response: Response | BetaResponse): string {
 }
 
 export function createAnthropicProvider(client: AnthropicClient, spend: SpendStore, config: Config): LlmProvider {
-  async function complete(args: CompleteArgs): Promise<string> {
-    if (blocked.has(spend)) throw new LlmUnavailableError('No se pudo registrar el gasto del modelo');
-    const total = await spend.totalEur();
-    if (!Number.isFinite(total) || total < 0) throw new LlmUnavailableError('El gasto del modelo no es válido');
-    if (total >= config.budget) throw new BudgetExceededError('Presupuesto de evaluación agotado');
-
-    const advisor = args.advisor ? config.advisor : undefined;
-    const { response, iterations } = await request(client, buildRequest(args, config.model), advisor);
-    await recordSpend(spend, config, response.usage, advisor, iterations);
-    return getText(response);
-  }
-
   return {
-    complete(args) {
-      const result = (pending.get(spend) ?? Promise.resolve()).then(() => complete(args));
-      pending.set(spend, result.then(() => undefined, () => undefined));
-      return result;
+    async complete(args) {
+      if (blocked.has(spend)) throw new LlmUnavailableError('No se pudo registrar el gasto del modelo');
+      const advisor = args.advisor ? config.advisor : undefined;
+      const params = buildRequest(args, config.model);
+      if (!Number.isSafeInteger(params.max_tokens) || params.max_tokens < 0) {
+        throw new LlmUnavailableError('El límite de tokens de salida no es válido');
+      }
+      const reservation = await spend.reserve(estimate(params, config.prices, advisor), config.budget);
+      if (!reservation) throw new BudgetExceededError('Presupuesto de evaluación agotado');
+
+      let result: Awaited<ReturnType<typeof request>>;
+      try {
+        result = await request(client, params, advisor);
+      } catch (error) {
+        await reservation.release();
+        throw error;
+      }
+
+      try {
+        await reservation.settle(chargesFor(result, config, advisor));
+      } catch (error) {
+        blocked.add(spend);
+        throw error;
+      }
+      return getText(result.response);
     },
   };
 }

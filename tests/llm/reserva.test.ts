@@ -1,0 +1,148 @@
+// NUEVO-PORQUE: reproduce el cruce del tope y la carrera entre instancias de T16 P1-8.
+import { randomUUID } from 'node:crypto';
+import { fc, test as property } from '@fast-check/vitest';
+import pg from 'pg';
+import { expect, test, vi } from 'vitest';
+import { migrate } from '../../src/cache/migrate';
+import type { AnthropicClient } from '../../src/llm/anthropic';
+import { createMemorySpendStore, createPgSpendStore, type SpendStore } from '../../src/llm/budget';
+import { BudgetExceededError, createProvider } from '../../src/llm/provider';
+import { createRunQuestion } from '../../src/pipeline/run';
+import { parseIsoDate } from '../../src/domain/types';
+
+const args = { system: 'á'.repeat(5000), messages: [], maxTokens: 1 };
+const cargo = { provider: 'fixture', model: 'fixture', inTok: 0, outTok: 0 };
+const env = {
+  NODE_ENV: 'test',
+  LLM_PROVIDER: 'anthropic', LLM_MODEL: 'claude-haiku-5-5',
+  ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '1', ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '1',
+  ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: '1', ANTHROPIC_BUDGET_EUR: '5',
+} satisfies NodeJS.ProcessEnv;
+
+function fixture() {
+  const create = vi.fn<AnthropicClient['messages']['create']>().mockResolvedValue({
+    content: [], stop_reason: 'end_turn', usage: { input_tokens: 10_000, output_tokens: 1 },
+  });
+  const client: AnthropicClient = {
+    messages: { create }, beta: { messages: { create: vi.fn() } },
+  };
+  return { create, provider: (spend: SpendStore, budget = '5') =>
+    createProvider({ ...env, ANTHROPIC_BUDGET_EUR: budget }, { spend, client }) };
+}
+
+async function concurrencia(primero: SpendStore, segundo: SpendStore) {
+  const f = fixture();
+  await primero.add({ ...cargo, eur: 4.989 });
+  const resultados = await Promise.allSettled([
+    f.provider(primero).complete(args), f.provider(segundo).complete(args),
+  ]);
+  expect(resultados).toContainEqual({ status: 'fulfilled', value: '' });
+  expect(resultados.some(result => result.status === 'rejected' && result.reason instanceof BudgetExceededError)).toBe(true);
+  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(await segundo.totalEur()).toBeCloseTo(4.999001, 6);
+}
+
+async function liquidacion(primero: SpendStore, segundo: SpendStore) {
+  const f = fixture();
+  const budget = '0.02';
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<Awaited<ReturnType<AnthropicClient['messages']['create']>>>();
+  f.create.mockImplementationOnce(() => {
+    started.resolve();
+    return response.promise;
+  });
+  const call = f.provider(primero, budget).complete(args);
+  try {
+    await Promise.race([started.promise, call]);
+    await expect(f.provider(segundo, budget).complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+    expect(await segundo.totalEur()).toBe(0);
+  } finally {
+    response.resolve({ content: [], stop_reason: 'end_turn', usage: { input_tokens: 90, output_tokens: 1 } });
+    await call;
+  }
+  expect(await segundo.totalEur()).toBe(0.000091);
+  const failure = new Error('Fallo del proveedor');
+  f.create.mockRejectedValueOnce(failure);
+  await expect(f.provider(segundo, budget).complete(args)).rejects.toBe(failure);
+  expect(await primero.totalEur()).toBe(0.000091);
+  await expect(f.provider(primero, budget).complete(args)).resolves.toBe('');
+  expect(await segundo.totalEur()).toBe(0.010092);
+}
+
+test('D3_CRUCE_5_EUROS rechaza antes del primer cargo que cruzaría el tope', async () => {
+  const f = fixture();
+  const spend = createMemorySpendStore();
+  await spend.add({ ...cargo, eur: 4.999 });
+  await expect(f.provider(spend).complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.create).not.toHaveBeenCalled();
+  expect(await spend.totalEur()).toBe(4.999);
+});
+
+test('la denegación del proveedor llega al chat como abstención presupuesto', async () => {
+  const f = fixture();
+  const run = createRunQuestion({
+    llm: f.provider(createMemorySpendStore(), '0.000001'), connectors: [],
+    today: () => parseIsoDate('2026-12-11'), failedRatioThreshold: 0.3, maxEvidence: 8,
+  });
+  await expect(run({ question: 'Consulta', history: [] }, () => {}))
+    .resolves.toMatchObject({ kind: 'abstention', reason: 'presupuesto' });
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+test('D3_DOS_INSTANCIAS admite una sola llamada con dos referencias al mismo saldo en memoria', async () => {
+  const spend = createMemorySpendStore();
+  await concurrencia({ ...spend }, { ...spend });
+});
+
+test('mantiene la reserva durante la llamada y recupera el saldo después en memoria', async () => {
+  const spend = createMemorySpendStore();
+  await liquidacion({ ...spend }, { ...spend });
+});
+
+async function conPostgres(run: (a: SpendStore, b: SpendStore) => Promise<void>) {
+  const connectionString = process.env.DATABASE_URL;
+  const admin = new pg.Pool({ connectionString });
+  const schema = 't20_' + randomUUID().replaceAll('-', '');
+  const options = `-c search_path=${schema}`;
+  const poolA = new pg.Pool({ connectionString, options });
+  const poolB = new pg.Pool({ connectionString, options });
+  try {
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    await migrate(poolA, 'db/migrations');
+    await run(createPgSpendStore(poolA), createPgSpendStore(poolB));
+  } finally {
+    await Promise.all([poolA.end(), poolB.end()]);
+    try {
+      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    } finally {
+      await admin.end();
+    }
+  }
+}
+
+test.skipIf(!process.env.DATABASE_URL)('D3_DOS_INSTANCIAS con dos pools Postgres y un único saldo', async () => {
+  await conPostgres(concurrencia);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('la liquidación y liberación se ven desde otro pool Postgres', async () => {
+  await conPostgres(liquidacion);
+});
+
+test('D3_CONFIG_SUPERIOR_PERMITIDA autoriza una reserva con saldo de 5 € y tope de 6 €', async () => {
+  const f = fixture();
+  const spend = createMemorySpendStore();
+  await spend.add({ ...cargo, eur: 5 });
+  await expect(f.provider(spend, '6').complete(args)).resolves.toBe('');
+  expect(await spend.totalEur()).toBeCloseTo(5.010001, 6);
+});
+
+property.prop([fc.integer({ min: 11_000, max: 50_000 }), fc.integer({ min: 2, max: 12 })], { seed: 208 })(
+  'ninguna ráfaga concurrente contabiliza más que el presupuesto', async (margen, cantidad) => {
+    const f = fixture();
+    const spend = createMemorySpendStore();
+    await spend.add({ ...cargo, eur: 5 - margen / 1_000_000 });
+    await Promise.allSettled(Array.from({ length: cantidad }, () => f.provider({ ...spend }).complete(args)));
+    expect(f.create.mock.calls.length).toBeGreaterThan(0);
+    expect(await spend.totalEur()).toBeLessThanOrEqual(5);
+  },
+);
