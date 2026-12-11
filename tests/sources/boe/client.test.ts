@@ -105,3 +105,14 @@ it('envía consulta codificada, límite y cabeceras a cada endpoint', async () =
     expect(headers.get('user-agent')).toBe('chat-juridico-local/0.1');
   }
 });
+
+// Casos añadidos por la auditoría con Stryker (D27).
+it('un 500 exacto también se reintenta una vez', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(ok());
+  const promise = createBoeConnector({ fetch, minIntervalMs: 25 }).search(q, 20);
+  await vi.advanceTimersByTimeAsync(25);
+  await expect(promise).resolves.toContainEqual(expect.objectContaining({ id: lau }));
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

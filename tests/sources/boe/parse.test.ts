@@ -114,3 +114,25 @@ it('aplica los tres criterios en orden y conserva los empates', () => {
   ]);
   expect(norms[0]?.id).toBe('autonómica');
 });
+
+// Casos añadidos por la auditoría con Stryker (D27): respuestas de error del BOE en XML.
+describe('XML de error o incompleto del BOE', () => {
+  const envolver = (codigo: string, data = '<data><bloque id="a1" tipo="precepto" titulo="Artículo 1"><version id_norma="X" fecha_publicacion="20000101" fecha_vigencia="20000101"><p class="articulo">Artículo 1.</p></version></bloque></data>') =>
+    `<?xml version="1.0" encoding="utf-8"?><response><status><code>${codigo}</code><text>x</text></status>${data}</response>`;
+  it('acepta un XML correcto con estado 200', () => {
+    expect(parseBlock(lau, envolver('200')).blockId).toBe('a1');
+  });
+  it('rechaza un estado distinto de 200', () => {
+    expect(() => parseBlock(lau, envolver('404'))).toThrow(/404/);
+  });
+  it('rechaza una respuesta sin <data>', () => {
+    expect(() => parseBlock(lau, envolver('200', ''))).toThrow(/Falta <data>/);
+  });
+  it('rechaza un XML mal formado', () => {
+    expect(() => parseBlock(lau, '<response><status>')).toThrow(/XML/);
+  });
+  it('rechaza un índice sin título de bloque', () => {
+    const indice = '<?xml version="1.0"?><response><status><code>200</code></status><data><bloque><id>a1</id></bloque></data></response>';
+    expect(() => parseIndex(indice)).toThrow(/titulo/);
+  });
+});

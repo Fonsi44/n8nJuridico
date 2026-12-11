@@ -85,9 +85,8 @@ function xmlData(xml: string): XmlNode[] {
   if (XMLValidator.validate(xml) !== true) throw new Error('XML del BOE no válido');
   const response = requireElement(xmlParser.parse(xml) as XmlNode[], 'response');
   const status = requireElement(response, 'status');
-  if (textContent(requireElement(status, 'code')).trim() !== '200') {
-    throw new Error('Estado de API no válido en el XML del BOE');
-  }
+  const codigo = textContent(requireElement(status, 'code')).trim();
+  if (codigo !== '200') throw new Error(`Estado ${codigo} en el XML del BOE`);
   return requireElement(response, 'data');
 }
 
