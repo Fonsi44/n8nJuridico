@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+// NUEVO-PORQUE: ciclo de encargos a Codex por el plugin oficial, con recibo y broker apagado (D7).
+// Uso (desde la raíz del repo):
+//   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-wt-<slug> + recibo con ENCARGO.md
+//   node herramientas/codex.mjs comprobar <TARJETA>         secciones obligatorias y huecos
+//   node herramientas/codex.mjs lanzar <TARJETA> [--modelo M] [--esfuerzo E] [--timeout SEG]   (en segundo plano)
+//   node herramientas/codex.mjs estado                      trabajos del plugin
+//   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama (solo si ya está integrada)
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff } from "./lib/codex.mjs";
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const RECIBOS = path.join(RAIZ, "docs/encargos/RECIBOS");
+const PLANTILLA = path.join(RAIZ, "docs/encargos/PLANTILLA_ENCARGO.md");
+const PLUGIN = path.join(os.homedir(), ".claude/plugins/cache/openai-codex/codex");
+
+const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+const ahora = () => new Date().toISOString();
+const fallar = (msg, rc = 1) => { console.error(msg); process.exit(rc); };
+
+function companion() {
+  const version = fs.existsSync(PLUGIN) ? elegirVersion(fs.readdirSync(PLUGIN)) : null;
+  if (!version) fallar(`no encuentro el plugin de Codex en ${PLUGIN}`);
+  return path.join(PLUGIN, version, "scripts/codex-companion.mjs");
+}
+
+function reciboDe(tarjeta) {
+  const dirs = fs.existsSync(RECIBOS) ? fs.readdirSync(RECIBOS).filter((d) => d.endsWith(`_${tarjeta}`)).sort() : [];
+  if (!dirs.length) fallar(`no hay recibo para ${tarjeta}; usa «preparar»`);
+  const dir = path.join(RECIBOS, dirs.at(-1));
+  return { dir, inicio: JSON.parse(fs.readFileSync(path.join(dir, "INICIO.json"), "utf8")) };
+}
+
+function preparar(tarjeta, slug) {
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug ?? "")) fallar("slug no válido (minúsculas, dígitos y guiones)");
+  const dir = path.join(RECIBOS, nombreRecibo(new Date(), tarjeta));
+  if (fs.existsSync(dir)) fallar(`ya existe ${path.relative(RAIZ, dir)}`);
+  if (git(RAIZ, "status", "--porcelain")) console.warn("aviso: hay cambios sin comitear; el worktree parte de HEAD y no los verá");
+  const worktree = path.resolve(RAIZ, "..", `${path.basename(RAIZ)}-wt-${slug}`);
+  const rama = `codex/${slug}`;
+  git(RAIZ, "worktree", "add", "-b", rama, worktree, "HEAD");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "ENCARGO.md"), fs.readFileSync(PLANTILLA, "utf8").replaceAll("<<TARJETA>>", tarjeta));
+  const inicio = { tarjeta, slug, worktree, rama, base_oid: git(RAIZ, "rev-parse", "HEAD"), creado_utc: ahora() };
+  fs.writeFileSync(path.join(dir, "INICIO.json"), `${JSON.stringify(inicio, null, 2)}\n`);
+  console.log(`recibo: ${path.relative(RAIZ, dir)}/ENCARGO.md (rellénalo)\nworktree: ${worktree} (rama ${rama})`);
+}
+
+function comprobar(tarjeta) {
+  const { dir } = reciboDe(tarjeta);
+  const problemas = comprobarEncargo(fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8"));
+  for (const p of problemas) console.log(`- ${p}`);
+  console.log(problemas.length ? "encargo NO listo" : "encargo listo");
+  return problemas.length === 0;
+}
+
+async function apagarBroker(cwd, script) {
+  const lib = await import(pathToFileURL(path.join(path.dirname(script), "lib/broker-lifecycle.mjs")).href);
+  const sesion = lib.loadBrokerSession(cwd);
+  if (!sesion) return false;
+  if (sesion.endpoint) {
+    await Promise.race([lib.sendBrokerShutdown(sesion.endpoint), new Promise((r) => setTimeout(r, 4000))]);
+  }
+  if (Number.isFinite(sesion.pid)) { try { process.kill(sesion.pid, "SIGTERM"); } catch { /* ya terminó */ } }
+  lib.clearBrokerSession(cwd);
+  return true;
+}
+
+function opcion(args, nombre) {
+  const i = args.indexOf(nombre);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+async function lanzar(tarjeta, args) {
+  if (!comprobar(tarjeta)) fallar("corrige el ENCARGO antes de lanzar");
+  const { dir, inicio } = reciboDe(tarjeta);
+  const script = companion();
+  const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
+  const promptRuta = path.join(dir, "PROMPT.md");
+  fs.writeFileSync(promptRuta, componerPrompt(encargo));
+  fs.mkdirSync(path.join(inicio.worktree, "tmp_codex"), { recursive: true });
+  const modelo = opcion(args, "--modelo");
+  const esfuerzo = opcion(args, "--esfuerzo");
+  const timeout = Number(opcion(args, "--timeout") ?? 1800);
+  const orden = [script, "task", "--write", "--cwd", inicio.worktree, "--prompt-file", promptRuta];
+  if (modelo) orden.push("--model", modelo);
+  if (esfuerzo) orden.push("--effort", esfuerzo);
+
+  const t0 = Date.now();
+  const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
+  const hijo = spawn("node", orden, { cwd: inicio.worktree, stdio: ["ignore", log, log] });
+  let vencido = false;
+  const reloj = setTimeout(() => { vencido = true; hijo.kill("SIGTERM"); }, timeout * 1000);
+  const rc = await new Promise((r) => hijo.on("close", (code) => r(code ?? 1)));
+  clearTimeout(reloj);
+  const brokerCerrado = await apagarBroker(inicio.worktree, script);
+
+  const resultado = path.join(inicio.worktree, "tmp_codex/RESULTADO.md");
+  if (fs.existsSync(resultado)) fs.copyFileSync(resultado, path.join(dir, "RESULTADO.md"));
+  git(inicio.worktree, "add", "-A", "--", ".", ":(exclude)tmp_codex");
+  const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", inicio.base_oid],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  fs.writeFileSync(path.join(dir, "codex.diff"), diff);
+  const meta = {
+    tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: inicio.base_oid,
+    modelo: modelo ?? "(config de Codex)", esfuerzo: esfuerzo ?? "(config de Codex)",
+    exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), lineas_diff: lineasDiff(diff),
+    resultado_md: fs.existsSync(resultado), broker_cerrado: brokerCerrado,
+    encargo_sha256: createHash("sha256").update(encargo).digest("hex"), fin_utc: ahora(),
+  };
+  fs.writeFileSync(path.join(dir, "META.json"), `${JSON.stringify(meta, null, 2)}\n`);
+  console.log(JSON.stringify(meta, null, 2));
+  process.exitCode = rc;
+}
+
+function estado() {
+  execFileSync("node", [companion(), "status", "--all"], { stdio: "inherit" });
+}
+
+function cerrar(tarjeta) {
+  const { inicio } = reciboDe(tarjeta);
+  const integrada = git(RAIZ, "branch", "--merged", "main", "--list", inicio.rama);
+  if (!integrada) fallar(`${inicio.rama} no está integrada en main; no la cierro`);
+  if (fs.existsSync(inicio.worktree)) git(RAIZ, "worktree", "remove", inicio.worktree);
+  git(RAIZ, "branch", "-d", inicio.rama);
+  console.log(`cerrado: ${inicio.worktree} y ${inicio.rama}`);
+}
+
+const [orden, ...args] = process.argv.slice(2);
+switch (orden) {
+  case "preparar": preparar(args[0], args[1]); break;
+  case "comprobar": process.exitCode = comprobar(args[0]) ? 0 : 1; break;
+  case "lanzar": await lanzar(args[0], args.slice(1)); break;
+  case "estado": estado(); break;
+  case "cerrar": cerrar(args[0]); break;
+  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|cerrar …", 2);
+}

@@ -1,0 +1,9 @@
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json
+
+# Producto y encargos
+.env*.local
+tmp_codex/
+node_modules/

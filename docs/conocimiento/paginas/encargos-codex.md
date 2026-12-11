@@ -1,0 +1,28 @@
+---
+titulo: Encargos a Codex (ciclo completo)
+fuentes: [herramientas/codex.mjs, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
+actualizado: 2026-12-11
+---
+
+Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Claude (D11).
+
+1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
+   `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
+   Comitea antes: el worktree parte de HEAD.
+2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
+   tests con órdenes exactas, aceptación. Preflight: criterios sin contradicciones, ninguna
+   orden de más de 5 min, datos de ejemplo de menos de 25 KB, rutas fuera del worktree absolutas.
+3. **Comprobar**: `node herramientas/codex.mjs comprobar T01-ESQUELETO`.
+4. **Lanzar** en segundo plano (Bash `run_in_background`): `node herramientas/codex.mjs lanzar T01-ESQUELETO`.
+   Antepone las reglas (`REGLAS` en `herramientas/lib/codex.mjs`), usa el plugin oficial
+   (`codex-companion.mjs task --write --cwd <worktree> --prompt-file PROMPT.md`), apaga el broker
+   al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
+   Modelo y esfuerzo por defecto: los de `~/.codex/config.toml`; se cambian con `--modelo`/`--esfuerzo`.
+5. **Auditar** (Claude): leer RESULTADO y diff, ejecutar los tests en el worktree, revisar contra plan
+   y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO` y hallazgos P1/P2/P3.
+   Si NO: nuevo encargo `<TARJETA>B` en el mismo worktree con los hallazgos.
+6. **Integrar**: commit en la rama `codex/<slug>` y `git merge --ff-only` en `main`.
+7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main).
+
+Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
+Error conocido: [[codex-broker-vivo]].
