@@ -6,11 +6,37 @@
     "moduleResolution": "bundler",
     "module": "esnext",
     "target": "ES2023",
-    "jsx": "preserve",
+    "jsx": "react-jsx",
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "plugins": [{ "name": "next" }]
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "incremental": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true
   },
-  "include": ["src", "tests", "app", "eval", "*.ts"],
-  "exclude": ["node_modules", "herramientas", "tmp_codex", ".pnpm-store"]
+  "include": [
+    "src",
+    "tests",
+    "app",
+    "eval",
+    "*.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "herramientas",
+    "tmp_codex",
+    ".pnpm-store"
+  ]
 }
