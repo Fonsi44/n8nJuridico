@@ -1,6 +1,6 @@
 ---
 titulo: API de legislación consolidada del BOE
-fuentes: [docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md, https://www.boe.es/datosabiertos/api/legislacion-consolidada]
+fuentes: [tests/fixtures/boe/lau-texto.xml, docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md, https://www.boe.es/datosabiertos/api/legislacion-consolidada]
 actualizado: 2026-12-11
 ---
 
@@ -20,7 +20,14 @@ Comprobado con llamadas reales el 2026-12-11.
 - `/id/{id}/texto/bloque/{bid}` **solo en XML**; pedirlo en JSON devuelve 400.
 - `/id/{id}/metadatos` (JSON) trae `fecha_derogacion`, `estatus_derogacion`, `estatus_anulacion`.
   Ley 30/1992 (`BOE-A-1992-26318`): `fecha_derogacion` 20210402, `vigencia_agotada` S.
-- Artículo derogado = versión nueva con texto «Artículo 38. Competencia. (Derogado)» (LAU a38).
+- Artículo derogado = versión nueva cuyo texto legal es «Artículo 38. Competencia.» + «(Derogado)» (LAU a38).
+  El motivo («Se deroga por…») va en `<blockquote><p class="nota_pie">`: es una **nota editorial**, no texto de la
+  ley. Se excluye del texto de la versión; si no, «(Derogado)» no queda al final y el artículo parece vigente.
+- LAU a38 (comprobado el 2026-12-11): 5 versiones. Vigente en 1995 → derogado en 2001 → «Sujetos responsables» el
+  2026-10-01 (RDL 26/2026) → sin efecto el 2026-10-02 (derogación del RDL) → «Sujetos responsables» desde el 2026-10-08.
+  La LAU tiene 90 bloques; ninguno tiene hoy como última versión una derogada. Clases de `<p>`: `parrafo`, `articulo`,
+  `nota_pie`, `nota_pie_2`, `parrafo_2`, tablas, `sangrado`, títulos y capítulos.
+- Fixtures reales en `tests/fixtures/boe/` (descargados el 2026-12-11, 1 petición por segundo).
 - La consolidación solo recoge cambios expresos, con 1 a 3 días de retraso.
 
 ## Uso responsable

@@ -1,5 +1,5 @@
 ---
-titulo: Plataforma de Claude para el chat (Haiku 5.5 + Sonnet 5.5)
+titulo: Plataforma de Claude para el chat (solo Haiku 5.5)
 fuentes: [https://platform.claude.com/docs/en/build-with-claude/prompt-caching, https://platform.claude.com/docs/en/build-with-claude/citations.md]
 actualizado: 2026-12-11
 ---
@@ -13,11 +13,15 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
   sin prefill (400); el rechazo llega como `stop_reason: "refusal"` sin respaldo del servidor → abstención.
 - Leer los bloques de la respuesta por tipo (`text`), nunca por posición.
 
-## Advisor (D9)
+## Modelo del chat (D9, D12)
+- El chat usa solo `claude-haiku-5-5` por la API de Anthropic, en desarrollo y en producción. No hay modelo local.
+- Todo el gasto, también el del desarrollo, cuenta en `llm_spend` y en el tope de 5 € (D3).
+
+## Advisor (D9): apagado por defecto
+- Solo se enciende con decisión expresa, con `ANTHROPIC_ADVISOR_MODEL` definido y `ANTHROPIC_ADVISOR_MAX_USES > 0` (por defecto 0), y con tope de usos y de gasto propios.
 - Beta `advisor-tool-2026-03-01`, herramienta `advisor_20260301`, solo en la API directa.
-- Haiku 5.5 como ejecutor con Sonnet 5.5 como advisor es pareja válida.
 - `max_uses` limita consultas; `max_tokens` limita la salida del advisor. El consejo llega cifrado.
-- Su consumo debe contar en `llm_spend` (comprobar el campo de uso al implementar).
+- Si se enciende, su consumo debe contar en `llm_spend` con sus precios (comprobar el campo de uso al implementar).
 
 ## Otros recursos
 - **Caché de prompts**: prefijo estable primero (instrucciones, reglas de cita); mínimo 512 tokens.

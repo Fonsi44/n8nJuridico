@@ -6,7 +6,7 @@
 
 **Architecture:** Una sola aplicación Next.js (App Router) en TypeScript. El núcleo es puro y no depende de la red ni de la base de datos: vigencia, normalización, verificación de citas, auditoría y juez. Las piezas con efectos (conectores, caché, proveedores LLM) entran por inyección de dependencias en un pipeline fijo de 2 llamadas al LLM. La UI recibe eventos de progreso por SSE y la respuesta solo cuando ha pasado la auditoría.
 
-**Tech Stack:** Node 24, pnpm, Next.js 16, React 19, TypeScript estricto, ESLint 10 (flat config) con eslint-config-next 16 y typescript-eslint 8, zod 4, Vitest 5, fast-xml-parser 5, pg 8, openai 7 (cliente de LM Studio), @anthropic-ai/sdk 1.19 (la 1.20 la bloquea la antigüedad mínima de pnpm; ver dependencias-js), Postgres 17 en Docker (colima).
+**Tech Stack:** Node 24, pnpm, Next.js 16, React 19, TypeScript estricto, ESLint 10 (flat config) con eslint-config-next 16 y typescript-eslint 8, zod 4, Vitest 5, fast-xml-parser 5, pg 8, @anthropic-ai/sdk 1.19 (único cliente de LLM) (la 1.20 la bloquea la antigüedad mínima de pnpm; ver dependencias-js), Postgres 17 en Docker (colima).
 
 **Spec:** `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`
 
@@ -19,15 +19,15 @@
 - TypeScript con `"strict": true`. Prohibido `any` explícito, `@ts-ignore` y `as unknown as`.
 - ESLint sin excepciones: `eslint --max-warnings 0` y `linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' }`, así que ningún `eslint-disable` tiene efecto. La orden única es `pnpm verificar`, que ejecutan los ganchos pre-push y la CI vía `node herramientas/verificar.mjs`.
 - Los datos externos se validan con zod en la frontera (respuestas de BOE y de los LLM). Dentro del sistema se confía en los tipos.
-- En desarrollo, coste 0: `LLM_PROVIDER=lmstudio` por defecto. Anthropic solo para la evaluación, con un **tope de 5 €** que se hace cumplir en el código.
-- El cambio de proveedor se hace con una línea: `LLM_PROVIDER=lmstudio|anthropic` y `LLM_MODEL=<id>`. Modelo de producción: `claude-haiku-5-5`.
+- El chat usa solo Claude Haiku 5.5 (`claude-haiku-5-5`) por la API de Anthropic, en desarrollo y en producción (D9, D12). Todo el gasto, también el del desarrollo, cuenta en un **tope de 5 €** (D3) que se hace cumplir en el código.
+- Configuración: `LLM_PROVIDER=anthropic` y `LLM_MODEL=claude-haiku-5-5`. Sonnet 5.5 como advisor está apagado por defecto (`ANTHROPIC_ADVISOR_MAX_USES=0`); solo se enciende con decisión expresa y con tope de usos y de gasto propios.
 - BOE: como máximo 1 petición por segundo por proceso, con el User-Agent `chat-juridico-local/0.1`. Prohibido reintentar un 403. Los textos de bloque se piden con `Accept: application/xml`; la búsqueda, con `Accept: application/json`.
 - La normalización para comparar citas (§5.3) **no** quita tildes, mayúsculas ni puntuación interna.
 - Una cita literal necesita **≥ 25 caracteres y ≥ 4 palabras** por fragmento.
 - Umbral de abstención configurable: `ABSTENTION_FAILED_RATIO=0.3`.
 - Pruebas contra las APIs reales: en `tests/live/`, fuera de `pnpm test`, con `pnpm test:live`.
-- Antes de escribir código contra una librería (Next.js, zod, openai, @anthropic-ai/sdk, pg, fast-xml-parser, Vitest) hay que comprobar su documentación actual para la versión instalada. Codex no tiene Context7 (D22): lo comprueba el coordinador con Context7 y lo copia en el ENCARGO (skill `encargo-codex`).
-- Toda salida de un LLM pasa por `stripThinking()`, que quita `<think>…</think>`, antes de parsearla o auditarla. Modelo local por defecto: `qwen3.5-9b-nothink` (comprobado con `lms ls` el 2026-12-11).
+- Antes de escribir código contra una librería (Next.js, zod, @anthropic-ai/sdk, pg, fast-xml-parser, Vitest) hay que comprobar su documentación actual para la versión instalada. Codex no tiene Context7 (D22): lo comprueba el coordinador con Context7 y lo copia en el ENCARGO (skill `encargo-codex`).
+- Toda salida de un LLM pasa por `stripThinking()`, que quita `<think>…</think>`, antes de parsearla o auditarla.
 - Comportamiento verificado de la búsqueda del BOE (2026-12-11): un valor de varias palabras sin comillas devuelve **0 resultados**; hay que usar `campo:palabra and campo:palabra` o `campo:"frase exacta"`. Los signos `¿?` en el valor devuelven 0. **No hay orden por relevancia**: por defecto se ordena por fecha de actualización. `texto:a and texto:b` sobre toda la norma da mucho ruido; la combinación que funciona es `titulo:<palabra> and texto:"<frase>"`. Probado: `texto:"plazo mínimo" and titulo:arrendamientos` devuelve la LAU.
 - Derogación verificada: `/id/{id}/metadatos` trae `fecha_derogacion` (AAAAMMDD), `estatus_derogacion` y `estatus_anulacion` (la búsqueda no los trae). Un artículo derogado dentro de una norma vigente aparece como una **versión nueva** cuyo texto es «Artículo 38. Competencia. (Derogado)».
 - Secretos solo en `.env.local` (está en `.gitignore`). En el repositorio, únicamente `.env.example`.
@@ -38,7 +38,7 @@
 2. **La fecha de referencia es anterior a la entrada en vigor de la norma, o futura.** Lo esperado: el bloque se marca `no_vigente_en_fecha` y no se puede citar como vigente. Se prueba en la Task 2.
 3. **El LLM #1 devuelve JSON inválido dos veces seguidas.** Lo esperado: se usa el plan por defecto con la pregunta literal y el pipeline continúa. Se prueba en la Task 9.
 4. **Una cita mezcla comillas «», "" y “” o lleva saltos de línea.** Lo esperado: se normalizan y se verifican igual. Se prueba en la Task 3.
-5. **LM Studio está apagado, o se ha agotado el presupuesto de Anthropic.** Lo esperado: un mensaje claro en la UI («El modelo local no responde» / «Presupuesto de evaluación agotado») sin consumir nada más. Se prueba en las Tasks 7 y 9.
+5. **La API de Anthropic no responde, o se ha agotado el presupuesto.** Lo esperado: un mensaje claro en la UI («El modelo no responde» / «Presupuesto de evaluación agotado») sin consumir nada más. Se prueba en las Tasks 7 y 9.
 6. **Una pregunta sin número de artículo** («¿Cuál es el plazo mínimo de un alquiler de vivienda?»). Lo esperado: encuentra el art. 9 LAU por su **texto**, no por el título del bloque (que solo dice «Artículo 9»). Se prueba en la Task 9.
 7. **Una frase con «art. 9» o una cita que contiene un punto interno.** Lo esperado: no se parte en dos ni provoca una abstención falsa. Se prueba en la Task 4.
 
@@ -62,7 +62,6 @@ src/sources/boe/parse.ts          parseo de la búsqueda y del bloque (XML)
 src/sources/boe/client.ts         cliente HTTP con limitador de ritmo
 src/cache/repo.ts                 caché en Postgres
 src/llm/provider.ts               interfaz LlmProvider + fábrica por variable de entorno
-src/llm/openai-compatible.ts      LM Studio
 src/llm/anthropic.ts              Anthropic + contador de presupuesto
 src/llm/fake.ts                   proveedor falso para los tests
 src/pipeline/plan.ts              zod del plan (LLM #1) + plan por defecto
@@ -102,7 +101,7 @@ tests/fixtures/boe/*              respuestas reales guardadas
   export interface Evidence { ref: `E${number}`; norma: NormaMeta; block: Block; version: BlockVersion; refDate: IsoDate; }
   ```
 
-- [x] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. `package.json` lleva el campo `packageManager` (`pnpm@<versión instalada>`): la CI (`.github/workflows/verificar.yml`) lo usa para instalar pnpm. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `lint` (`eslint --max-warnings 0`), `verificar` (`pnpm typecheck && pnpm lint && pnpm test`), `eval` (`tsx eval/run.ts`). `tsconfig.json` con `"strict": true` (más `noUncheckedIndexedAccess`). `eslint.config.mjs`: `eslint-config-next/core-web-vitals` + `eslint-config-next/typescript`, `@typescript-eslint/no-explicit-any` y `@typescript-eslint/ban-ts-comment` en `error`, y `linterOptions` como en Global Constraints (comprobar la sintaxis con Context7 para ESLint 10). En `.gitignore`: `.env.local`, `node_modules`, `.next` (el `.gitignore` ya existe: `.projectmem/` se versiona salvo `events.jsonl`). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b-nothink`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=` (referencia: Haiku 5.5 cuesta 0,10 $ / 0,50 $ por millón hasta 100K de prompt), `ANTHROPIC_ADVISOR_MODEL=claude-sonnet-5-5`, `ANTHROPIC_ADVISOR_MAX_USES=2`, `ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
+- [x] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. `package.json` lleva el campo `packageManager` (`pnpm@<versión instalada>`): la CI (`.github/workflows/verificar.yml`) lo usa para instalar pnpm. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `lint` (`eslint --max-warnings 0`), `verificar` (`pnpm typecheck && pnpm lint && pnpm test`), `eval` (`tsx eval/run.ts`). `tsconfig.json` con `"strict": true` (más `noUncheckedIndexedAccess`). `eslint.config.mjs`: `eslint-config-next/core-web-vitals` + `eslint-config-next/typescript`, `@typescript-eslint/no-explicit-any` y `@typescript-eslint/ban-ts-comment` en `error`, y `linterOptions` como en Global Constraints (comprobar la sintaxis con Context7 para ESLint 10). En `.gitignore`: `.env.local`, `node_modules`, `.next` (el `.gitignore` ya existe: `.projectmem/` se versiona salvo `events.jsonl`). En `.env.example`: `LLM_PROVIDER=anthropic`, `LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=` (referencia: Haiku 5.5 cuesta 0,10 $ / 0,50 $ por millón hasta 100K de prompt), `ANTHROPIC_ADVISOR_MODEL=claude-sonnet-5-5`, `ANTHROPIC_ADVISOR_MAX_USES=0`, `ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios de Haiku se rellenan a mano con la tarifa vigente; si están vacíos, el proveedor Anthropic se niega a arrancar. Los precios del advisor solo hacen falta si el advisor está encendido.
 - [x] **Step 2: test que falla**
   ```ts
   test('boeDateToIso convierte AAAAMMDD', () => expect(boeDateToIso('19950101')).toBe('1995-01-01'));
@@ -292,7 +291,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
 
 ### Task 7: Proveedores LLM y presupuesto
 
-**Files:** Create `src/llm/provider.ts`, `src/llm/openai-compatible.ts`, `src/llm/anthropic.ts`, `src/llm/budget.ts`, `src/llm/fake.ts` · Test `tests/llm/provider.test.ts`, `tests/llm/budget.test.ts`
+**Files:** Create `src/llm/provider.ts`, `src/llm/anthropic.ts`, `src/llm/budget.ts`, `src/llm/fake.ts` · Test `tests/llm/provider.test.ts`, `tests/llm/budget.test.ts`
 
 **Interfaces:**
 - Produces:
@@ -313,24 +312,24 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   export function stripThinking(raw: string): string;
   ```
 - No hace falta streaming del LLM: la respuesta no se enseña hasta que pasa la auditoría (spec §5.1.6). Solo se transmite el progreso.
-- LM Studio: el cliente `openai` con `baseURL = LMSTUDIO_BASE_URL` y `apiKey: 'lm-studio'`. Un error de conexión se convierte en `LlmUnavailableError('El modelo local no responde')`.
-- **Lista cerrada de modelos (B6):** `ANTHROPIC_MODELOS_PERMITIDOS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const`. Con `LLM_PROVIDER=anthropic`, `createProvider` lanza un error de configuración si `LLM_MODEL` o `ANTHROPIC_ADVISOR_MODEL` no están en la lista. No se aplica a LM Studio: `qwen3.5-9b-nothink` sigue siendo el modelo local (D12).
-- Anthropic (D9, ver `docs/conocimiento/paginas/plataforma-claude.md`; verificar cada campo con la skill `claude-api`/Context7 antes de escribirlo): `client.messages.create({ model, system: [{type:'text', text, cache_control:{type:'ephemeral'}}], messages, max_tokens, output_config: { effort } })`, con `effort` siempre explícito (por defecto `'medium'`) y sin `thinking: disabled` ni prefill. Con `jsonSchema` → `output_config.format` (salida estructurada). Con `advisor: true` y `ANTHROPIC_ADVISOR_MODEL` → `client.beta.messages.create` con beta `advisor-tool-2026-03-01` y la herramienta `{type:'advisor_20260301', model, max_uses: ANTHROPIC_ADVISOR_MAX_USES}`; los tokens del advisor se cuentan aparte con sus precios. `stop_reason === 'refusal'` → `LlmRefusalError`. El texto es la concatenación de los bloques `type==='text'` (nunca por posición: puede llegar antes un bloque `thinking`). Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
+- Proveedores: el único real es Anthropic (SDK oficial). `createFakeProvider` es solo para tests. `createProvider` lanza un error de configuración si `LLM_PROVIDER` no es `anthropic`. Un error de conexión con la API se convierte en `LlmUnavailableError('El modelo no responde')`.
+- **Lista cerrada de modelos (B6):** `ANTHROPIC_MODELOS_PERMITIDOS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const`. `createProvider` lanza un error de configuración si `LLM_MODEL` o `ANTHROPIC_ADVISOR_MODEL` (cuando está definido) no están en la lista. El modelo del chat es `claude-haiku-5-5` (D9).
+- Anthropic (D9, ver `docs/conocimiento/paginas/plataforma-claude.md`; verificar cada campo con la skill `claude-api`/Context7 antes de escribirlo): `client.messages.create({ model, system: [{type:'text', text, cache_control:{type:'ephemeral'}}], messages, max_tokens, output_config: { effort } })`, con `effort` siempre explícito (por defecto `'medium'`) y sin `thinking: disabled` ni prefill. Con `jsonSchema` → `output_config.format` (salida estructurada). El advisor está apagado por defecto: solo se añade con `advisor: true`, `ANTHROPIC_ADVISOR_MODEL` definido **y** `ANTHROPIC_ADVISOR_MAX_USES > 0` (por defecto 0). En ese caso → `client.beta.messages.create` con beta `advisor-tool-2026-03-01` y la herramienta `{type:'advisor_20260301', model, max_uses: ANTHROPIC_ADVISOR_MAX_USES}`; los tokens del advisor se cuentan aparte con sus precios. `stop_reason === 'refusal'` → `LlmRefusalError`. El texto es la concatenación de los bloques `type==='text'` (nunca por posición: puede llegar antes un bloque `thinking`). Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
 
 - [ ] **Step 1: tests que fallan:**
   - `eurCost(1_000_000, 0, 0.9, 4.5)` → `0.9`; `eurCost(0, 2_000_000, 0.9, 4.5)` → `9`
   - un proveedor Anthropic con un cliente falso y `totalEur()=5` → lanza `BudgetExceededError` **sin** llamar al cliente   ← Review Focus 5
   - un proveedor Anthropic tras una llamada con `usage {input_tokens:1000, output_tokens:500}` → `spend.add` recibe esos tokens
   - `createProvider({LLM_PROVIDER:'anthropic'}, …)` sin precios → lanza un error de configuración
-  - `createProvider` con `LLM_PROVIDER:'anthropic'` y `LLM_MODEL:'claude-opus-5-5'` (o `ANTHROPIC_ADVISOR_MODEL` fuera de la lista) → error de configuración sin llamar al cliente; con `LLM_PROVIDER:'lmstudio'` y `qwen3.5-9b-nothink` → arranca
-  - LM Studio con un fetch que da `ECONNREFUSED` → `LlmUnavailableError`
+  - `createProvider` con `LLM_PROVIDER:'anthropic'` y `LLM_MODEL:'claude-opus-5-5'` (o `ANTHROPIC_ADVISOR_MODEL` fuera de la lista) → error de configuración sin llamar al cliente; con `LLM_PROVIDER:'anthropic'` y `claude-haiku-5-5` con precios → arranca; con `LLM_PROVIDER` distinto de `anthropic` → error de configuración
+  - Anthropic con un cliente que da `ECONNREFUSED` → `LlmUnavailableError`
   - `stripThinking('<think>x</think>\n{"a":1}')` → `'{"a":1}'`
   - Anthropic: la petición lleva `output_config.effort` y `cache_control` en el bloque de `system`; una respuesta `[thinking, text]` devuelve solo el texto
   - Anthropic con `stop_reason:'refusal'` → `LlmRefusalError`
-  - Anthropic con `advisor:true` → beta `advisor-tool-2026-03-01` y herramienta con `max_uses`; sin `ANTHROPIC_ADVISOR_MODEL` no se añade
+  - Anthropic con `advisor:true`, `ANTHROPIC_ADVISOR_MODEL` definido y `ANTHROPIC_ADVISOR_MAX_USES=2` → beta `advisor-tool-2026-03-01` y herramienta con `max_uses`; sin `ANTHROPIC_ADVISOR_MODEL`, o con `ANTHROPIC_ADVISOR_MAX_USES=0` (el valor por defecto), no se añade
   - `createPgSpendStore`: `add` dos veces y `totalEur` suma (test de integración, se salta si no existe `DATABASE_URL`)
 - [ ] **Step 2:** FAIL → **Step 3:** implementar (los clientes reales entran por inyección, para que los tests los sustituyan) → **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat(llm): proveedores LM Studio/Anthropic con tope de gasto`.
+- [ ] **Step 5: Commit** `feat(llm): proveedor Anthropic con tope de gasto`.
 
 ### Task 8: Plan de búsqueda (LLM #1) y prompts
 
@@ -436,7 +435,7 @@ Flujo, que sigue la spec §5.1:
   - `Abstention` con `tried` de 2 elementos → muestra los 2 términos
   - el progreso `searching` muestra «Buscando en BOE: arrendamientos»
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5:** Prueba manual: `docker compose up -d db`, `pnpm db:migrate`, LM Studio con `qwen3.5-9b` cargado y `pnpm dev`. Preguntar «¿Cuál es el plazo mínimo de un alquiler de vivienda?» → respuesta con una cita del art. 9 LAU, o abstención justificada. Guardar una captura en `docs/evidencia/2026-12-xx-primera-respuesta.png`.
+- [ ] **Step 5:** Prueba manual: `docker compose up -d db`, `pnpm db:migrate`, `ANTHROPIC_API_KEY` y los precios en `.env.local`, y `pnpm dev`. Preguntar «¿Cuál es el plazo mínimo de un alquiler de vivienda?» → respuesta con una cita del art. 9 LAU, o abstención justificada. Guardar una captura en `docs/evidencia/2026-12-xx-primera-respuesta.png`.
 - [ ] **Step 6: Commit** `feat(ui): chat con progreso, fuentes y abstención`.
 
 ### Task 12: Abogado determinista (evaluador)
@@ -483,7 +482,7 @@ Reglas de `judge`, de la spec §9:
   - **Anti-fuga (B6):** `tests/eval/fuga.test.ts` lee cada `pregunta` (y cada turno de `historial`) de `eval/cases/*.jsonl`, la normaliza (minúsculas, espacios) y comprueba que no aparece en ningún archivo de `src/`, `app/` ni en los prompts de `src/pipeline/prompts.ts`. Se ve fallar copiando una pregunta en un comentario de `src/pipeline/prompts.ts`.
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5:** Escribir `v1.0.jsonl` con **100 casos** (spec §9, B5) **a partir de los textos reales del BOE** (fixtures guardados): 40 LITERAL, 15 SIN_RESPUESTA, 10 PREMISA_FALSA, 10 VARIOS_TURNOS, 10 DEROGADO y 15 TEMPORAL, más 5 canarios que no cuentan. Los casos se reparten entre varias normas y no se ajustan después de medir. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado (≥ 95 % de citas correctas, 0 `vigencia_falsa`, ≥ 100 casos).
-- [ ] **Step 6:** `pnpm eval` con `LLM_PROVIDER=lmstudio` → resultados guardados. Con Anthropic, `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`. Con Anthropic, solo con los precios rellenados y siempre dentro del tope de 5 €.
+- [ ] **Step 6:** `pnpm eval` con Haiku 5.5, con los precios rellenados y siempre dentro del tope de 5 € → resultados guardados. `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`.
 - [ ] **Step 7: Commit** `feat(eval): abogado determinista con prerregistro y canarios`.
 
 ---
@@ -492,5 +491,5 @@ Reglas de `judge`, de la spec §9:
 
 - `pnpm typecheck && pnpm test` → 0 errores y todos los tests en verde.
 - `pnpm test:live` → BOE real en verde (una sola ejecución).
-- `pnpm eval` con qwen3.5-9b → informe guardado. Anotar en `docs/evidencia/` el número de aprobados, de P0 y de abstenciones.
+- `pnpm eval` con Haiku 5.5 dentro del tope de 5 € → informe guardado. Anotar en `docs/evidencia/` el número de aprobados, de P0 y de abstenciones.
 - ub-mode «Then Make it Right» con herramientas probadas (D27), todo dentro de `pnpm verificar`: complejidad ≤ 10 (ESLint) más cobertura ≥ 90 % por archivo (equivalente a crapper), jscpd (dryer) y Stryker con corte del 85 % (mutator).

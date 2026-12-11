@@ -10,7 +10,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[eurlex]] — EUR-Lex (SOAP y CELLAR)
 - [[ganchos]] — Ganchos de git y de Claude Code
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
-- [[plataforma-claude]] — Plataforma de Claude para el chat (Haiku 5.5 + Sonnet 5.5)
+- [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes
 
 ## Errores conocidos

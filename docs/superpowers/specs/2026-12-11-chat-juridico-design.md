@@ -24,7 +24,7 @@ evidencia se ve como una ventaja.
 - Cada cita se audita con código determinista: la norma existe, el artículo existe, el texto citado es literal y la versión es la vigente en la fecha de referencia.
 - No responder (abstención) cuando no hay evidencia, mostrando lo que se buscó.
 - Caché persistente en Postgres de las fuentes ya verificadas.
-- Elegir el proveedor del LLM en una línea de configuración: LM Studio en desarrollo, Claude Haiku en producción.
+- Elegir el proveedor del LLM en una línea de configuración: Claude Haiku 5.5 por la API de Anthropic, en desarrollo y en producción.
 
 **No objetivos v1**
 - CENDOJ y jurisprudencia del Tribunal Supremo y otros tribunales, porque el uso comercial exige un acuerdo con el CGPJ.
@@ -37,13 +37,12 @@ evidencia se ve como una ventaja.
 - Citar una versión derogada o no vigente como si estuviera vigente.
 - Responder con seguridad sin fuente.
 - Saltar un 403, un CAPTCHA o robots.txt, o superar los límites de uso de una fuente.
-- Gasto en desarrollo por encima de lo autorizado. Todo es gratis salvo la evaluación con Haiku, que tiene un **tope de 5 €**. Ese tope se hace cumplir en código: un contador de tokens y coste, guardado en Postgres, que bloquea las llamadas a Anthropic al llegar al tope.
+- Gasto en desarrollo por encima de lo autorizado. Todo el gasto con Haiku, también el del desarrollo, cuenta en un **tope de 5 €**. Ese tope se hace cumplir en código: un contador de tokens y coste, guardado en Postgres, que bloquea las llamadas a Anthropic al llegar al tope.
 
 ## 3. Restricciones
 
-- Durante el desarrollo todo es gratis y corre en el MacBook (M5 Pro, 24 GB).
-- El LLM de desarrollo es LM Studio, con su API compatible con OpenAI. Ahora está instalado **qwen3.5-9b**; el candidato es un Qwen de unos 27B en MLX 4-bit (unos 16 GB). El diseño debe funcionar con el de 9B. El de 27B es una mejora, no un requisito.
-- El LLM de producción es Claude Haiku por la API de pago de Anthropic, con una API key de la Console.
+- El desarrollo corre en el MacBook (M5 Pro, 24 GB) y llama a la API de Anthropic, dentro del tope de 5 € (D3, D12).
+- El LLM, en desarrollo y en producción, es Claude Haiku 5.5 (`claude-haiku-5-5`) por la API de pago de Anthropic, con una API key de la Console. No hay modelo local (D12).
 - **Licencia de las fuentes:** solo se usan fuentes reutilizables comercialmente. Las condiciones de reutilización del BOE se aceptan al usar su API.
 - **Postgres en desarrollo:** Docker está parado. La recomendación es arrancar Docker (Postgres en un contenedor, con `docker compose`), con Postgres nativo de Homebrew como alternativa. Lo decide quien construya.
 - Se trabaja en español, con TDD y commits pequeños. Antes de escribir código contra una API se verifica su documentación actual.
@@ -71,7 +70,7 @@ web (UI de chat, streaming)
                     3. resolver vigencia / versión en fecha (puro)
                     4. LLM: redactar con la evidencia, citas marcadas
                     5. auditor de citas (puro) → aprobar / quitar / abstenerse
-                  ├─ proveedor LLM (interfaz; LM Studio | Anthropic)
+                  ├─ proveedor LLM (interfaz; Anthropic | falso para tests)
                   └─ caché (Postgres)
 ```
 
@@ -113,14 +112,13 @@ HTML/XML. **No** se ignoran mayúsculas, tildes ni puntuación interna: eso camb
 
 ### 5.4 Abstracción del proveedor LLM
 
-Una interfaz `LlmProvider { completeJson(schema, msgs), streamText(msgs) }` con dos implementaciones:
-`OpenAICompatibleProvider` (LM Studio, `http://127.0.0.1:1234/v1`) y `AnthropicProvider` (SDK oficial).
-Se elige con `LLM_PROVIDER=lmstudio|anthropic` y el modelo con `LLM_MODEL`. Las pruebas usan un proveedor
+Una interfaz `LlmProvider { completeJson(schema, msgs), streamText(msgs) }` con una implementación real:
+`AnthropicProvider` (SDK oficial). Se configura con `LLM_PROVIDER=anthropic` y `LLM_MODEL=claude-haiku-5-5`. Las pruebas usan un proveedor
 falso que devuelve respuestas predefinidas.
 
-**Ampliación D9 (propietario, 2026-12-11):** en producción Haiku 5.5 redacta y puede consultar a
-Sonnet 5.5 como *advisor* dentro de la misma llamada (`max_uses` acotado). Sigue habiendo dos llamadas
-nuestras al LLM; el advisor añade consultas internas que cuentan en el tope de gasto. Se usan además
+**Modelo (D9, propietario, 2026-12-11):** Haiku 5.5 redacta. Sonnet 5.5 como *advisor* dentro de la misma
+llamada está apagado por defecto (`ANTHROPIC_ADVISOR_MAX_USES=0`); solo se enciende con decisión expresa y con
+tope de usos y de gasto propios. Hay dos llamadas nuestras al LLM; las consultas internas del advisor, si se encendieran, cuentan en el tope de gasto. Se usan además
 caché de prompts, salida estructurada para el plan, Batches para el evaluador y Workbench para afinar
 prompts. Detalle: `docs/conocimiento/paginas/plataforma-claude.md`.
 
@@ -217,14 +215,14 @@ Al pulsar una cita se ve el texto literal de esa versión y el enlace a la fuent
     Si no se cumplen, la v1 no se abre a nadie. No se bajan los umbrales después de medir: un cambio de umbral es una batería nueva.
   - **Prerregistro**: los umbrales y la batería se congelan con su sha256 antes de medir. No se comparan baterías distintas; un cambio de batería es una versión nueva (v1.1).
   - **Origen de los casos**: el texto real de la fuente (fixture del BOE o de EUR-Lex), nunca el índice propio, para no medir en círculo.
-  - Lo que sigue a continuación es la definición original del evaluador: Es un conjunto de preguntas (≥ 100 desde B5; al principio se pensó en unas 20) en las que la respuesta correcta se define **por el texto de la fuente**, no por el criterio de una persona. Cada caso indica: la pregunta, la fecha de referencia, la norma y los artículos que deben citarse, los fragmentos literales que deben aparecer (o los términos clave, como «cinco años») y si lo correcto es abstenerse. Un verificador en código puro puntúa cada respuesta en cuatro cosas: cita lo esperado, las citas son literales, la versión es la correcta y se abstiene cuando debe. Los casos se crean a partir del texto real del BOE o de EUR-Lex (fixture guardado). Sirve para comparar qwen 9B, el de 27B y Haiku (este último dentro del tope de 5 €) y como prueba de regresión.
+  - Lo que sigue a continuación es la definición original del evaluador: Es un conjunto de preguntas (≥ 100 desde B5; al principio se pensó en unas 20) en las que la respuesta correcta se define **por el texto de la fuente**, no por el criterio de una persona. Cada caso indica: la pregunta, la fecha de referencia, la norma y los artículos que deben citarse, los fragmentos literales que deben aparecer (o los términos clave, como «cinco años») y si lo correcto es abstenerse. Un verificador en código puro puntúa cada respuesta en cuatro cosas: cita lo esperado, las citas son literales, la versión es la correcta y se abstiene cuando debe. Los casos se crean a partir del texto real del BOE o de EUR-Lex (fixture guardado). Sirve para medir Haiku (dentro del tope de 5 €) y como prueba de regresión.
 - Lección de corpushonduras: que un artículo aparezca en el texto consolidado no prueba que esté vigente. Por eso la batería incluye casos `DEROGADO` y `TEMPORAL`, además de casos de fe de erratas y de inconstitucionalidad cuando los haya.
 - Límite del abogado determinista: comprueba que la respuesta **se ajusta al texto** citado, no que la interpretación jurídica sea correcta. No sustituye la revisión humana antes de abrir el servicio al público.
 
 ## 10. Lo que decidió el usuario
 
 - Producto: chat de suscripción; la v1 es solo la web.
-- Desarrollo gratis en local con LM Studio y Qwen; producción con Claude Haiku por API; cambio de proveedor en una línea.
+- Solo Claude Haiku 5.5 por la API, en desarrollo y en producción; sin modelo local (D9, D12).
 - Fuentes de la v1: BOE, EUR-Lex, DGT y TC; CENDOJ fuera.
 - 2 o 3 llamadas al LLM; todo lo demás, con código determinista.
 - Orquestación B: todo en TypeScript con Next.js.
