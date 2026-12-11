@@ -21,7 +21,7 @@ Skills: superpowers:test-driven-development, superpowers:systematic-debugging, s
 
 ## Archivos que puedes tocar
 
-`src/llm/*`, `tests/cache/migrate.test.ts`, `src/cache/migrate.ts` y migraciones nuevas solo para la tabla de gasto, `src/server/deps.ts` (solo el cableado del gasto), `tests/llm/*`, `tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
+`src/llm/*`, `tests/cache/migrate.test.ts`, `tests/llm/*`, `src/cache/migrate.ts` y migraciones nuevas solo para la tabla de gasto, `src/server/deps.ts` (solo el cableado del gasto), `tests/llm/*`, `tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`. También `node_modules/` y `.pnpm-store/`.
 
 ## Tests
 
@@ -50,3 +50,12 @@ Tu primera entrega está en el worktree y es correcta, pero `pnpm test` falla en
 dobles fijan 001 como única migración). Ese archivo ya está permitido: actualízalo para que no dependa del número de
 migraciones, sin debilitar lo que comprueba. Tu entrega ya está comiteada y rebasada sobre main (con T18, T19 y T21).
 Nada más.
+
+## Reapertura 2 (T20, tercera ejecución)
+
+`pnpm verificar` falla por cobertura: `src/llm/budget.ts` llega al 61 % de líneas (umbral del 90 % por archivo), porque
+los tests de Postgres se saltan sin `DATABASE_URL` y la verificación se ejecuta sin base de datos. Añade tests de
+`createPgSpendStore` con un cliente de Postgres **simulado** (como `tests/cache/migrate.test.ts`), que cubran la
+reserva, la liquidación, la liberación, el rechazo por tope y los errores, sin necesitar base de datos. Los tests con
+Postgres real se quedan como están. Comprueba con `pnpm test:cobertura` sin `DATABASE_URL`. Todo lo anterior ya está
+comiteado en la rama; no lo cambies salvo que un test nuevo revele un fallo real (explícalo).
