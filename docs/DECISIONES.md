@@ -24,3 +24,5 @@ explícita; la antigua se tacha y, cuando se pasa del tope de 30 filas, se mueve
 | D16 | 2026-12-11 | Propietario | Repositorio privado en GitHub como copia remota y para la CI, que ejecuta la misma verificación que el pre-push: «Sí, privado». |
 | D17 | 2026-12-11 | Propietario | Los encargos a Codex usan un perfil que solo carga los MCP context-mode y projectmem: «Sí». |
 | D18 | 2026-12-11 | Propietario | `.claude/settings.json` del proyecto deniega `git reset --hard`, `git push --force` y `--no-verify`: «Sí». |
+| D19 | 2026-12-11 | Propietario | Guardas antes de la Tarea 1 (B1–B4): topes de CLAUDE.md (40 líneas propias) y DECISIONES (30 filas) con aviso al 80 %; recibos sin scripts y con «Aprendido:»; gitleaks y tope de 1 MiB en pre-commit; asunto «<TARJETA\|tipo>: resumen»; pre-push = CI = `herramientas/verificar.mjs`. |
+| D20 | 2026-12-11 | Propietario | Criterios de aprobado de la v1, prerregistrados: ≥ 95 % de citas correctas en ≥ 100 casos y 0 `vigencia_falsa` (spec §9). Plan: ESLint sin excepciones y `pnpm verificar` (T1), modelos Anthropic en lista cerrada (T7), test anti-fuga de la batería (T12). |

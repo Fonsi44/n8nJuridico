@@ -6,7 +6,7 @@
 
 **Architecture:** Una sola aplicación Next.js (App Router) en TypeScript. El núcleo es puro y no depende de la red ni de la base de datos: vigencia, normalización, verificación de citas, auditoría y juez. Las piezas con efectos (conectores, caché, proveedores LLM) entran por inyección de dependencias en un pipeline fijo de 2 llamadas al LLM. La UI recibe eventos de progreso por SSE y la respuesta solo cuando ha pasado la auditoría.
 
-**Tech Stack:** Node 24, pnpm, Next.js 16, React 19, TypeScript estricto, zod 4, Vitest 5, fast-xml-parser 5, pg 8, openai 7 (cliente de LM Studio), @anthropic-ai/sdk 1.20, Postgres 17 en Docker (colima).
+**Tech Stack:** Node 24, pnpm, Next.js 16, React 19, TypeScript estricto, ESLint 10 (flat config) con eslint-config-next 16 y typescript-eslint 8, zod 4, Vitest 5, fast-xml-parser 5, pg 8, openai 7 (cliente de LM Studio), @anthropic-ai/sdk 1.20, Postgres 17 en Docker (colima).
 
 **Spec:** `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`
 
@@ -17,6 +17,7 @@
 - Todo el texto visible para el usuario y los mensajes de commit, en español.
 - TDD: el test que falla va antes del código. Commits pequeños que digan por qué, qué y cómo se probó.
 - TypeScript con `"strict": true`. Prohibido `any` explícito, `@ts-ignore` y `as unknown as`.
+- ESLint sin excepciones: `eslint --max-warnings 0` y `linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' }`, así que ningún `eslint-disable` tiene efecto. La orden única es `pnpm verificar`, que ejecutan los ganchos pre-push y la CI vía `node herramientas/verificar.mjs`.
 - Los datos externos se validan con zod en la frontera (respuestas de BOE y de los LLM). Dentro del sistema se confía en los tipos.
 - En desarrollo, coste 0: `LLM_PROVIDER=lmstudio` por defecto. Anthropic solo para la evaluación, con un **tope de 5 €** que se hace cumplir en el código.
 - El cambio de proveedor se hace con una línea: `LLM_PROVIDER=lmstudio|anthropic` y `LLM_MODEL=<id>`. Modelo de producción: `claude-haiku-5-5`.
@@ -81,7 +82,7 @@ tests/fixtures/boe/*              respuestas reales guardadas
 ### Task 1: Esqueleto del proyecto y tipos del dominio
 
 **Files:**
-- Create: `package.json`, `tsconfig.json`, `vitest.config.ts`, `next.config.ts`, `.gitignore`, `.env.example`, `src/domain/types.ts`, `GLOSARIO.md`
+- Create: `package.json`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts`, `next.config.ts`, `.gitignore`, `.env.example`, `src/domain/types.ts`, `GLOSARIO.md`
 - Test: `tests/domain/types.test.ts`
 
 **Interfaces:**
@@ -101,7 +102,7 @@ tests/fixtures/boe/*              respuestas reales guardadas
   export interface Evidence { ref: `E${number}`; norma: NormaMeta; block: Block; version: BlockVersion; refDate: IsoDate; }
   ```
 
-- [ ] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `eval` (`tsx eval/run.ts`). En `.gitignore`: `.env.local`, `node_modules`, `.next` (el `.gitignore` ya existe: `.projectmem/` se versiona salvo `events.jsonl`). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b-nothink`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=` (referencia: Haiku 5.5 cuesta 0,10 $ / 0,50 $ por millón hasta 100K de prompt), `ANTHROPIC_ADVISOR_MODEL=claude-sonnet-5-5`, `ANTHROPIC_ADVISOR_MAX_USES=2`, `ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
+- [ ] **Step 1:** Inicializar con `pnpm init` y añadir las dependencias con las versiones de Tech Stack. Scripts: `dev`, `build`, `test` (`vitest run --exclude tests/live/**`), `test:live` (`vitest run tests/live`), `typecheck` (`tsc --noEmit`), `lint` (`eslint --max-warnings 0`), `verificar` (`pnpm typecheck && pnpm lint && pnpm test`), `eval` (`tsx eval/run.ts`). `tsconfig.json` con `"strict": true` (más `noUncheckedIndexedAccess`). `eslint.config.mjs`: `eslint-config-next/core-web-vitals` + `eslint-config-next/typescript`, `@typescript-eslint/no-explicit-any` y `@typescript-eslint/ban-ts-comment` en `error`, y `linterOptions` como en Global Constraints (comprobar la sintaxis con Context7 para ESLint 10). En `.gitignore`: `.env.local`, `node_modules`, `.next` (el `.gitignore` ya existe: `.projectmem/` se versiona salvo `events.jsonl`). En `.env.example`: `LLM_PROVIDER=lmstudio`, `LLM_MODEL=qwen3.5-9b-nothink`, `LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1`, `ANTHROPIC_API_KEY=`, `ANTHROPIC_BUDGET_EUR=5`, `ANTHROPIC_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=` (referencia: Haiku 5.5 cuesta 0,10 $ / 0,50 $ por millón hasta 100K de prompt), `ANTHROPIC_ADVISOR_MODEL=claude-sonnet-5-5`, `ANTHROPIC_ADVISOR_MAX_USES=2`, `ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK=`, `ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK=`, `DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat`, `ABSTENTION_FAILED_RATIO=0.3`. Los precios se rellenan a mano con la tarifa vigente de Haiku; si están vacíos, el proveedor Anthropic se niega a arrancar.
 - [ ] **Step 2: test que falla**
   ```ts
   test('boeDateToIso convierte AAAAMMDD', () => expect(boeDateToIso('19950101')).toBe('1995-01-01'));
@@ -110,7 +111,7 @@ tests/fixtures/boe/*              respuestas reales guardadas
   ```
 - [ ] **Step 3:** `pnpm test tests/domain` → FAIL (no existe el módulo).
 - [ ] **Step 4:** Implementar `src/domain/types.ts`. Escribir `GLOSARIO.md` con: norma, bloque, versión, fecha de referencia, vigencia, evidencia, cita literal, abstención, auditoría, abogado determinista. Una línea cada término.
-- [ ] **Step 5:** `pnpm test tests/domain && pnpm typecheck` → PASS.
+- [ ] **Step 5:** `pnpm test tests/domain && pnpm verificar` → PASS. Comprobación de «sin excepciones»: un `// eslint-disable-next-line` y un `any` temporales en `src/domain/types.ts` hacen fallar `pnpm lint`; después se quitan.
 - [ ] **Step 6: Commit** `chore: esqueleto Next.js + tipos del dominio`.
 
 ### Task 2: Vigencia: qué versión aplica en una fecha
@@ -313,6 +314,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   ```
 - No hace falta streaming del LLM: la respuesta no se enseña hasta que pasa la auditoría (spec §5.1.6). Solo se transmite el progreso.
 - LM Studio: el cliente `openai` con `baseURL = LMSTUDIO_BASE_URL` y `apiKey: 'lm-studio'`. Un error de conexión se convierte en `LlmUnavailableError('El modelo local no responde')`.
+- **Lista cerrada de modelos (B6):** `ANTHROPIC_MODELOS_PERMITIDOS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const`. Con `LLM_PROVIDER=anthropic`, `createProvider` lanza un error de configuración si `LLM_MODEL` o `ANTHROPIC_ADVISOR_MODEL` no están en la lista. No se aplica a LM Studio: `qwen3.5-9b-nothink` sigue siendo el modelo local (D12).
 - Anthropic (D9, ver `docs/conocimiento/paginas/plataforma-claude.md`; verificar cada campo con la skill `claude-api`/Context7 antes de escribirlo): `client.messages.create({ model, system: [{type:'text', text, cache_control:{type:'ephemeral'}}], messages, max_tokens, output_config: { effort } })`, con `effort` siempre explícito (por defecto `'medium'`) y sin `thinking: disabled` ni prefill. Con `jsonSchema` → `output_config.format` (salida estructurada). Con `advisor: true` y `ANTHROPIC_ADVISOR_MODEL` → `client.beta.messages.create` con beta `advisor-tool-2026-03-01` y la herramienta `{type:'advisor_20260301', model, max_uses: ANTHROPIC_ADVISOR_MAX_USES}`; los tokens del advisor se cuentan aparte con sus precios. `stop_reason === 'refusal'` → `LlmRefusalError`. El texto es la concatenación de los bloques `type==='text'` (nunca por posición: puede llegar antes un bloque `thinking`). Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
 
 - [ ] **Step 1: tests que fallan:**
@@ -320,6 +322,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   - un proveedor Anthropic con un cliente falso y `totalEur()=5` → lanza `BudgetExceededError` **sin** llamar al cliente   ← Review Focus 5
   - un proveedor Anthropic tras una llamada con `usage {input_tokens:1000, output_tokens:500}` → `spend.add` recibe esos tokens
   - `createProvider({LLM_PROVIDER:'anthropic'}, …)` sin precios → lanza un error de configuración
+  - `createProvider` con `LLM_PROVIDER:'anthropic'` y `LLM_MODEL:'claude-opus-5-5'` (o `ANTHROPIC_ADVISOR_MODEL` fuera de la lista) → error de configuración sin llamar al cliente; con `LLM_PROVIDER:'lmstudio'` y `qwen3.5-9b-nothink` → arranca
   - LM Studio con un fetch que da `ECONNREFUSED` → `LlmUnavailableError`
   - `stripThinking('<think>x</think>\n{"a":1}')` → `'{"a":1}'`
   - Anthropic: la petición lleva `output_config.effort` y `cache_control` en el bloque de `system`; una respuesta `[thinking, text]` devuelve solo el texto
@@ -452,7 +455,7 @@ Flujo, que sigue la spec §5.1:
     borrador_oro: string;                       // borrador que debe aprobar
     citas_esperadas: { norma_id: string; articulo: string; version_fecha_vigencia: IsoDate; fragmento_literal: string }[];
     terminos_clave: string[]; canario?: boolean; }
-  export interface Verdict { caseId: string; p0: string[]; ejes: { citas: 0|1|2; literalidad: 0|1|2; version: 0|1|2; abstencion: 0|1|2; contenido: 0|1|2 }; aprobado: boolean; }
+  export interface Verdict { caseId: string; p0: string[]; citasEmitidas: number; citasCorrectas: number;   // B5 ejes: { citas: 0|1|2; literalidad: 0|1|2; version: 0|1|2; abstencion: 0|1|2; contenido: 0|1|2 }; aprobado: boolean; }
   export function answerFromDraft(draft: string, evidence: Evidence[], threshold: number): FinalAnswer;   // auditDraft + avisos, sin LLM
   export function createFixtureConnector(dir: string): SourceConnector;   // lee tests/fixtures/boe/*: la evaluación NO usa el BOE en vivo
   export function judge(c: EvalCase, a: FinalAnswer): Verdict;
@@ -464,6 +467,7 @@ Reglas de `judge`, de la spec §9:
 - Eje `citas`: 2 si están todas las citas esperadas, 1 si alguna, 0 si ninguna. Eje `literalidad`: 2 si cada `fragmento_literal` pasa `verifyQuote` contra el texto de la evidencia correspondiente. Eje `version`: 2 si coincide `version_fecha_vigencia`. Eje `abstencion`: 2 si coincide con `abstencion_esperada`. Eje `contenido`: 2 si todos los `terminos_clave` aparecen en el texto de la respuesta **y** en alguna evidencia citada, 1 si alguno, 0 si ninguno. Este eje detecta «diez años [E1]» cuando la fuente dice cinco.
 - Aprobado = sin P0 y todos los ejes ≥ 1 y suma ≥ 8 (sobre 10).
 - Las abstenciones se informan aparte en el resumen: ni acierto ni falso positivo.
+- **Criterios de aprobado de la v1 (spec §9, B5):** `summarize` calcula la tasa de citas correctas (suma de `citasCorrectas` / suma de `citasEmitidas` en las respuestas que no se abstienen) y cuenta los casos con `vigencia_falsa`. `v1Aprobada = casos ≥ 100 && tasa ≥ 0.95 && vigenciaFalsa === 0`. Los umbrales están en `PRERREGISTRO.md` y se sellan con la batería.
 - Canarios: casos con `canario:true` diseñados para ser imposibles. Si alguno aprueba, `run.ts` sale con código 2 y el mensaje «Ejecución inválida: un canario aprobó».
 
 `eval/run.ts`: lee la batería; **antes** de medir, comprueba que el sha256 de `v1.0.jsonl` coincide con el de `PRERREGISTRO.md`, y si no, aborta. Para cada caso, `validateCase` con `answerFromDraft(borrador_oro)` y `answerFromDraft(respuesta_corrupta)` sobre la evidencia de los fixtures (si falla, el caso se excluye y se informa). Luego ejecuta `runQuestion` con el proveedor de `LLM_PROVIDER` y **`createFixtureConnector`** (resultados reproducibles) y escribe `eval/resultados/<fecha>-<modelo>.json` con los veredictos y un resumen (aprobados, P0, abstenciones correctas, coste en € si es Anthropic).
@@ -475,8 +479,10 @@ Reglas de `judge`, de la spec §9:
   - `validateCase` con oro y corrupta intercambiadas → `valid:false`
   - un canario que aprueba → `run` devuelve el código 2 (se prueba la función pura `summarize`)
   - el sha256 no coincide con el prerregistro → `run` aborta antes de llamar a ningún LLM
+  - `summarize`: 100 casos con 96/100 citas correctas y 0 `vigencia_falsa` → `v1Aprobada:true`; 94/100 → `false`; 99 casos → `false`; un `vigencia_falsa` → `false`
+  - **Anti-fuga (B6):** `tests/eval/fuga.test.ts` lee cada `pregunta` (y cada turno de `historial`) de `eval/cases/*.jsonl`, la normaliza (minúsculas, espacios) y comprueba que no aparece en ningún archivo de `src/`, `app/` ni en los prompts de `src/pipeline/prompts.ts`. Se ve fallar copiando una pregunta en un comentario de `src/pipeline/prompts.ts`.
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5:** Escribir `v1.0.jsonl` con 20 casos **a partir de los textos reales del BOE** (fixtures guardados): 8 LITERAL, 3 SIN_RESPUESTA, 2 PREMISA_FALSA, 2 VARIOS_TURNOS, 2 DEROGADO, 2 TEMPORAL y 1 canario. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado.
+- [ ] **Step 5:** Escribir `v1.0.jsonl` con **100 casos** (spec §9, B5) **a partir de los textos reales del BOE** (fixtures guardados): 40 LITERAL, 15 SIN_RESPUESTA, 10 PREMISA_FALSA, 10 VARIOS_TURNOS, 10 DEROGADO y 15 TEMPORAL, más 5 canarios que no cuentan. Los casos se reparten entre varias normas y no se ajustan después de medir. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado (≥ 95 % de citas correctas, 0 `vigencia_falsa`, ≥ 100 casos).
 - [ ] **Step 6:** `pnpm eval` con `LLM_PROVIDER=lmstudio` → resultados guardados. Con Anthropic, `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`. Con Anthropic, solo con los precios rellenados y siempre dentro del tope de 5 €.
 - [ ] **Step 7: Commit** `feat(eval): abogado determinista con prerregistro y canarios`.
 
