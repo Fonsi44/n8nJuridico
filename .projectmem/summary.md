@@ -13,8 +13,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
-- ...10 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- D23: carga progresiva: herramientas con --help y skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); usar siempre las skills aplicables, también en Codex y en los subagentes.
+- ...11 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - D24: Codex usa siempre gpt-6.2-sol; el esfuerzo sale de la línea «Complejidad: baja|media|alta|muy alta» del ENCARGO (low/medium/high/xhigh), que comprobar exige. El companion no admite max/ultra. [herramientas/codex.mjs]
 - D25: los documentos y el código dicen solo lo vigente; se reescribe en su sitio, sin tachados ni «sustituye a»; el porqué va en el commit. saber lint lo comprueba en docs/ (salvo los recibos) y en CLAUDE.md. Fuera DECISIONES-HISTORICO.md. [docs/]
 - D22: CLI antes que MCP. Codex sin MCP; Claude usa projectmem por pjm (el gancho de inicio inyecta pjm brief). context-mode no tiene CLI de trabajo: Claude lo usa como plugin; Codex manda salidas grandes a archivo.
@@ -29,6 +28,7 @@ Replace this placeholder with a concise description of what this project does, w
 - D32: consultar al advisor antes de interpretar resultados o decidir con datos, y a la tercera repetición de un mismo error, primero el advisor (propietario).
 - D20 y D30 reescritas: cobertura ≥ 80 % (aprobados entre los casos con respuesta) añadida antes de medir la v1.2; afirmación final solo con una batería v1.2 nueva y sellada, medida una vez con 3 ejecuciones (propietario).
 - D33: auditoría cruzada; Codex audita lo que Claude decide e implementa en cada tanda, antes de cerrarla; corrige el autor y el auditor verifica el arreglo (propietario).
+- D3, D30 y D31 reescritas tras T16: reserva de gasto antes de cada llamada y tope solo ampliable con OK del propietario; juez v2 antes de sellar v1.2; comprobación de implicación con Haiku (cada frase se deduce de su cita).
 
 ## Notes
 - Merge: fix(eval): el juez vuelve a auditar la respuesta y detecta normas extranjeras (T12-JUEZD)
@@ -52,14 +52,14 @@ Replace this placeholder with a concise description of what this project does, w
 - `src/server/deps.ts`
 - `eval/cli.ts`
 - `PROMPT_inicio.md`
-- `docs/conocimiento/paginas/encargos-codex.md`
 - `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
+- `docs/conocimiento/paginas/encargos-codex.md`
 - `herramientas/lib/saber.mjs`
 - `herramientas/lib/ganchos.mjs`
 - `herramientas/lib/normas.mjs`
 - `docs/conocimiento/paginas/ganchos.md`
-- `tests/pipeline/run.test.ts`
 - `tests/server/deps.test.ts`
+- `tests/pipeline/run.test.ts`
 - `vitest.config.ts`
 - `Next.js`
 - `src/llm/`
