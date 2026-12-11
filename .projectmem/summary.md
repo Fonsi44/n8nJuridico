@@ -13,8 +13,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
-- ...9 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- D21: ganchos: salud y versión de context-mode en SessionStart con autoUpdate; puerta de docs en Stop; índice regenerado al tocar docs/; un commit que toca herramientas o ganchos toca también su documentación.
+- ...10 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - D23: carga progresiva: herramientas con --help y skills del proyecto (encargo-codex, integrar-encargo, cierre-de-sesion); usar siempre las skills aplicables, también en Codex y en los subagentes.
 - D24: Codex usa siempre gpt-6.2-sol; el esfuerzo sale de la línea «Complejidad: baja|media|alta|muy alta» del ENCARGO (low/medium/high/xhigh), que comprobar exige. El companion no admite max/ultra. [herramientas/codex.mjs]
 - D25: los documentos y el código dicen solo lo vigente; se reescribe en su sitio, sin tachados ni «sustituye a»; el porqué va en el commit. saber lint lo comprueba en docs/ (salvo los recibos) y en CLAUDE.md. Fuera DECISIONES-HISTORICO.md. [docs/]
@@ -29,9 +28,9 @@ Replace this placeholder with a concise description of what this project does, w
 - D31: verificador activado por defecto (v1.1: P0 7→0, citas correctas 85,8→90,9 %); se calibra contra la sobreabstención y se exige una cita literal en cada línea con [E#] (T14).
 - D32: consultar al advisor antes de interpretar resultados o decidir con datos, y a la tercera repetición de un mismo error, primero el advisor (propietario).
 - D20 y D30 reescritas: cobertura ≥ 80 % (aprobados entre los casos con respuesta) añadida antes de medir la v1.2; afirmación final solo con una batería v1.2 nueva y sellada, medida una vez con 3 ejecuciones (propietario).
+- D33: auditoría cruzada; Codex audita lo que Claude decide e implementa en cada tanda, antes de cerrarla; corrige el autor y el auditor verifica el arreglo (propietario).
 
 ## Notes
-- Merge: T12-BATERIA: batería v1.0 de 100 casos de textos reales del BOE, sellada
 - Merge: fix(eval): el juez vuelve a auditar la respuesta y detecta normas extranjeras (T12-JUEZD)
 - New feature: feat(eval): pnpm eval con Haiku real y fixtures del BOE [eval/cli.ts]
 - Merge: fix(eval): cada caso se pregunta a su fecha; batería v1.1 con canarios imposibles (T12-V11)
@@ -41,6 +40,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Merge: feat(pipeline): el verificador prueba su veredicto con una cita literal (T15)
 - lesson: la evaluación con Haiku tiene ruido entre ejecuciones (20 de 100 veredictos cambian entre dos versiones casi iguales); comparar versiones con 3 ejecuciones (media y dispersión), nunca con una.
 - New feature: feat(pipeline): esfuerzo del redactor configurable (ESFUERZO_REDACTOR, medium por defecto) [eval/cli.ts]
+- New feature: feat(eval): el informe guarda lo que respondió el chat en cada caso [eval/run.ts]
 
 ## Key files
 - `herramientas/codex.mjs`
@@ -52,14 +52,14 @@ Replace this placeholder with a concise description of what this project does, w
 - `src/server/deps.ts`
 - `eval/cli.ts`
 - `PROMPT_inicio.md`
-- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `docs/conocimiento/paginas/encargos-codex.md`
+- `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
 - `herramientas/lib/saber.mjs`
 - `herramientas/lib/ganchos.mjs`
 - `herramientas/lib/normas.mjs`
 - `docs/conocimiento/paginas/ganchos.md`
-- `tests/server/deps.test.ts`
 - `tests/pipeline/run.test.ts`
+- `tests/server/deps.test.ts`
 - `vitest.config.ts`
 - `Next.js`
 - `src/llm/`
