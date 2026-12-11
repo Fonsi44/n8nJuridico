@@ -31,3 +31,5 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 - **Citas nativas** (documentos con `citations.enabled`): propuesta para la redacción, sin decidir.
 - **Workbench**: afinar prompts a mano; su gasto no pasa por nuestro contador.
 - **Evidencia como dato**: envolverla en etiquetas con id aleatorio para que no se lea como instrucciones.
+- **Proveedor (T07)**: `src/llm/`. Reintentos del SDK desactivados (evitan contar dos veces un gasto); si no se puede
+  anotar el gasto, no se hacen más llamadas; la caché se cobra con sus precios (lectura 0,1×, escritura 1,25× del de entrada).

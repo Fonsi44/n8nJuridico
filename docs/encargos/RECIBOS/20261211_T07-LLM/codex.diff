@@ -1,0 +1,628 @@
+diff --git a/.env.example b/.env.example
+index 3c98e6e..f0934fe 100644
+--- a/.env.example
++++ b/.env.example
+@@ -5,6 +5,8 @@ ANTHROPIC_BUDGET_EUR=5
+ # Referencia de Haiku 5.5 hasta 100K de prompt por millón de tokens, 0,10 USD de entrada y 0,50 USD de salida.
+ ANTHROPIC_PRICE_IN_EUR_PER_MTOK=
+ ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=
++ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK=
++ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK=
+ ANTHROPIC_ADVISOR_MODEL=claude-sonnet-5-5
+ ANTHROPIC_ADVISOR_MAX_USES=0
+ ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK=
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+new file mode 100644
+index 0000000..dd4c79c
+--- /dev/null
++++ b/src/llm/anthropic.ts
+@@ -0,0 +1,117 @@
++// NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
++import Anthropic from '@anthropic-ai/sdk';
++import { eurCost, type SpendStore } from './budget';
++import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmProvider } from './provider';
++
++type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
++  & Partial<Pick<Anthropic.Usage, 'cache_read_input_tokens' | 'cache_creation_input_tokens'>>;
++type Response = Pick<Anthropic.Message, 'content' | 'stop_reason'>
++  & Partial<Pick<Anthropic.Message, 'stop_details'>> & { usage: Usage };
++type BetaResponse = Pick<Anthropic.Beta.BetaMessage, 'content' | 'stop_reason'>
++  & Partial<Pick<Anthropic.Beta.BetaMessage, 'stop_details'>>
++  & { usage: Usage & Partial<Pick<Anthropic.Beta.BetaUsage, 'iterations'>> };
++type CompleteArgs = Parameters<LlmProvider['complete']>[0];
++
++export interface AnthropicClient {
++  messages: { create(args: Anthropic.MessageCreateParamsNonStreaming): Promise<Response> };
++  beta: { messages: { create(args: Anthropic.Beta.MessageCreateParamsNonStreaming): Promise<BetaResponse> } };
++}
++
++interface Prices { input: number; output: number; cacheRead: number; cacheWrite: number; }
++interface Advisor { model: string; maxUses: number; prices: Prices; }
++interface Config { model: string; budget: number; prices: Prices; advisor?: Advisor; }
++
++// Una instancia compartida del almacén comprueba y registra cada llamada en orden.
++const pending = new WeakMap<SpendStore, Promise<void>>();
++const blocked = new WeakSet<SpendStore>();
++
++function buildRequest(args: CompleteArgs, model: string): Anthropic.MessageCreateParamsNonStreaming {
++  const output_config: Anthropic.OutputConfig = { effort: args.effort ?? 'medium' };
++  if (args.jsonSchema) {
++    output_config.format = { type: 'json_schema', schema: args.jsonSchema as Anthropic.JSONOutputFormat['schema'] };
++  }
++  return {
++    model,
++    max_tokens: args.maxTokens,
++    system: [{ type: 'text', text: args.system, cache_control: { type: 'ephemeral' } }],
++    messages: args.messages,
++    output_config,
++  };
++}
++
++async function request(
++  client: AnthropicClient,
++  params: Anthropic.MessageCreateParamsNonStreaming,
++  advisor: Advisor | undefined,
++) {
++  try {
++    if (!advisor) return { response: await client.messages.create(params) };
++    const response = await client.beta.messages.create({
++      ...params,
++      betas: ['advisor-tool-2026-03-01'],
++      tools: [{ type: 'advisor_20260301', name: 'advisor', model: advisor.model, max_uses: advisor.maxUses }],
++    });
++    return { response, iterations: response.usage.iterations };
++  } catch (error) {
++    if (error instanceof Anthropic.APIConnectionError) throw new LlmUnavailableError('El modelo no responde');
++    throw error;
++  }
++}
++
++function charge(spend: SpendStore, model: string, usage: Usage, prices: Prices): Promise<void> {
++  const inTok = usage.input_tokens;
++  const outTok = usage.output_tokens;
++  const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
++    usage.cache_read_input_tokens ?? 0, usage.cache_creation_input_tokens ?? 0, prices.cacheRead, prices.cacheWrite,
++  );
++  return spend.add({ provider: 'anthropic', model, inTok, outTok, eur });
++}
++
++async function recordSpend(
++  spend: SpendStore,
++  config: Config,
++  usage: Usage,
++  advisor: Advisor | undefined,
++  iterations: Anthropic.Beta.BetaUsage['iterations'] | undefined,
++) {
++  try {
++    await charge(spend, config.model, usage, config.prices);
++    if (!advisor) return;
++    for (const iteration of iterations ?? []) {
++      if (iteration.type === 'advisor_message') await charge(spend, iteration.model, iteration, advisor.prices);
++    }
++  } catch (error) {
++    blocked.add(spend);
++    throw error;
++  }
++}
++
++function getText(response: Response | BetaResponse): string {
++  if (response.stop_reason === 'refusal') {
++    const category = response.stop_details?.category;
++    throw new LlmRefusalError(category ? `El modelo rechazó la petición (${category})` : 'El modelo rechazó la petición');
++  }
++  return response.content.map(block => block.type === 'text' ? block.text : '').join('');
++}
++
++export function createAnthropicProvider(client: AnthropicClient, spend: SpendStore, config: Config): LlmProvider {
++  async function complete(args: CompleteArgs): Promise<string> {
++    if (blocked.has(spend)) throw new LlmUnavailableError('No se pudo registrar el gasto del modelo');
++    const total = await spend.totalEur();
++    if (!Number.isFinite(total) || total < 0) throw new LlmUnavailableError('El gasto del modelo no es válido');
++    if (total >= config.budget) throw new BudgetExceededError('Presupuesto de evaluación agotado');
++
++    const advisor = args.advisor ? config.advisor : undefined;
++    const { response, iterations } = await request(client, buildRequest(args, config.model), advisor);
++    await recordSpend(spend, config, response.usage, advisor, iterations);
++    return getText(response);
++  }
++
++  return {
++    complete(args) {
++      const result = (pending.get(spend) ?? Promise.resolve()).then(() => complete(args));
++      pending.set(spend, result.then(() => undefined, () => undefined));
++      return result;
++    },
++  };
++}
+diff --git a/src/llm/budget.ts b/src/llm/budget.ts
+new file mode 100644
+index 0000000..a98dea3
+--- /dev/null
++++ b/src/llm/budget.ts
+@@ -0,0 +1,40 @@
++// NUEVO-PORQUE: centraliza el cálculo y la persistencia del gasto en euros.
++import type { Pool } from 'pg';
++
++export interface SpendStore {
++  totalEur(): Promise<number>;
++  add(e: { provider: string; model: string; inTok: number; outTok: number; eur: number }): Promise<void>;
++}
++
++export function eurCost(inTok: number, outTok: number, priceInPerMTok: number, priceOutPerMTok: number): number {
++  return (inTok * priceInPerMTok + outTok * priceOutPerMTok) / 1_000_000;
++}
++
++export function createPgSpendStore(pool: Pool): SpendStore {
++  return {
++    async totalEur() {
++      const { rows } = await pool.query<{ total: string }>('SELECT COALESCE(SUM(eur), 0) AS total FROM llm_spend');
++      return Number(rows[0]?.total);
++    },
++    async add({ provider, model, inTok, outTok, eur }) {
++      // La columna admite seis decimales. Redondear hacia arriba evita infracontabilizar el gasto.
++      await pool.query(
++        `INSERT INTO llm_spend (provider, model, input_tokens, output_tokens, eur)
++         VALUES ($1, $2, $3, $4, ceil($5::numeric * 1000000) / 1000000)`,
++        [provider, model, inTok, outTok, eur],
++      );
++    },
++  };
++}
++
++export function createMemorySpendStore(): SpendStore {
++  let total = 0;
++  return {
++    async totalEur() {
++      return total;
++    },
++    async add({ eur }) {
++      total += eur;
++    },
++  };
++}
+diff --git a/src/llm/fake.ts b/src/llm/fake.ts
+new file mode 100644
+index 0000000..2e02dd3
+--- /dev/null
++++ b/src/llm/fake.ts
+@@ -0,0 +1,10 @@
++// NUEVO-PORQUE: permite probar los consumidores del LLM con respuestas deterministas.
++import type { ChatMsg, LlmProvider } from './provider';
++
++export function createFakeProvider(script: (args: { system: string; messages: ChatMsg[] }) => string): LlmProvider {
++  return {
++    async complete({ system, messages }) {
++      return script({ system, messages });
++    },
++  };
++}
+diff --git a/src/llm/provider.ts b/src/llm/provider.ts
+new file mode 100644
+index 0000000..ed17df2
+--- /dev/null
++++ b/src/llm/provider.ts
+@@ -0,0 +1,78 @@
++// NUEVO-PORQUE: define el contrato del LLM y valida su configuración antes de activarlo.
++import Anthropic from '@anthropic-ai/sdk';
++import { createAnthropicProvider, type AnthropicClient } from './anthropic';
++import type { SpendStore } from './budget';
++
++export interface ChatMsg { role: 'user' | 'assistant'; content: string; }
++
++export interface LlmProvider {
++  complete(args: {
++    system: string;
++    messages: ChatMsg[];
++    maxTokens: number;
++    effort?: 'low' | 'medium' | 'high';
++    jsonSchema?: object;
++    advisor?: boolean;
++  }): Promise<string>;
++}
++
++export class LlmUnavailableError extends Error {}
++export class BudgetExceededError extends Error {}
++export class LlmRefusalError extends Error {}
++
++export const ANTHROPIC_MODELOS_PERMITIDOS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const;
++
++function configuracion(key: string, expected: string): Error {
++  return new Error(`Configuración inválida: ${key} ${expected}`);
++}
++
++function positivo(env: NodeJS.ProcessEnv, key: string, fallback?: number): number {
++  const raw = env[key];
++  const value = raw === undefined || raw.trim() === '' ? (fallback ?? NaN) : Number(raw);
++  if (!Number.isFinite(value) || value <= 0) throw configuracion(key, 'debe ser un número mayor que 0');
++  return value;
++}
++
++function modeloAdvisor(value: string | undefined) {
++  if (value === undefined) return undefined;
++  const model = ANTHROPIC_MODELOS_PERMITIDOS.find(allowed => allowed === value);
++  if (!model) throw configuracion('ANTHROPIC_ADVISOR_MODEL', 'debe estar en la lista de modelos permitidos');
++  return model;
++}
++
++function configurarAdvisor(env: NodeJS.ProcessEnv) {
++  const model = modeloAdvisor(env.ANTHROPIC_ADVISOR_MODEL);
++  const raw = env.ANTHROPIC_ADVISOR_MAX_USES ?? '0';
++  const maxUses = Number(raw);
++  if (raw.trim() === '' || !Number.isSafeInteger(maxUses) || maxUses < 0) {
++    throw configuracion('ANTHROPIC_ADVISOR_MAX_USES', 'debe ser un entero no negativo');
++  }
++  if (!model || maxUses === 0) return undefined;
++  const input = positivo(env, 'ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK');
++  const output = positivo(env, 'ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK');
++  return { model, maxUses, prices: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 } };
++}
++
++function crearCliente(apiKey: string | undefined): AnthropicClient {
++  if (!apiKey?.trim()) throw configuracion('ANTHROPIC_API_KEY', 'es obligatoria');
++  return new Anthropic({ apiKey, maxRetries: 0 });
++}
++
++export function createProvider(
++  env: NodeJS.ProcessEnv,
++  deps: { spend: SpendStore; client?: AnthropicClient },
++): LlmProvider {
++  if (env.LLM_PROVIDER !== 'anthropic') throw configuracion('LLM_PROVIDER', 'debe ser anthropic');
++  const [model] = ANTHROPIC_MODELOS_PERMITIDOS;
++  if (env.LLM_MODEL !== model) throw configuracion('LLM_MODEL', `debe ser ${model}`);
++  const input = positivo(env, 'ANTHROPIC_PRICE_IN_EUR_PER_MTOK');
++  const output = positivo(env, 'ANTHROPIC_PRICE_OUT_EUR_PER_MTOK');
++  const budget = positivo(env, 'ANTHROPIC_BUDGET_EUR');
++  const cacheRead = positivo(env, 'ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK', input * 0.1);
++  const cacheWrite = positivo(env, 'ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK', input * 1.25);
++  const advisor = configurarAdvisor(env);
++  const client = deps.client ?? crearCliente(env.ANTHROPIC_API_KEY);
++  return createAnthropicProvider(client, deps.spend, {
++    model, budget, advisor, prices: { input, output, cacheRead, cacheWrite },
++  });
++}
+diff --git a/tests/integration/spend.db.test.ts b/tests/integration/spend.db.test.ts
+new file mode 100644
+index 0000000..df7edd7
+--- /dev/null
++++ b/tests/integration/spend.db.test.ts
+@@ -0,0 +1,23 @@
++// NUEVO-PORQUE: comprueba la suma persistida en Postgres con una tabla temporal aislada.
++import pg from 'pg';
++import { expect, test } from 'vitest';
++import { migrate } from '../../src/cache/migrate';
++import { createPgSpendStore } from '../../src/llm/budget';
++
++test.skipIf(!process.env.DATABASE_URL)('persiste dos cargos y suma su coste en Postgres', async () => {
++  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
++  try {
++    await migrate(pool, 'db/migrations');
++    await pool.query('CREATE TEMP TABLE llm_spend (LIKE public.llm_spend)');
++    await pool.query('ALTER TABLE llm_spend ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY');
++    await pool.query('ALTER TABLE llm_spend ALTER COLUMN at SET DEFAULT now()');
++    const store = createPgSpendStore(pool);
++    expect(await store.totalEur()).toBe(0);
++    const entry = { provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 500 };
++    await store.add({ ...entry, eur: 0.00315 });
++    await store.add({ ...entry, eur: 0.0063 });
++    expect(await store.totalEur()).toBe(0.00945);
++  } finally {
++    await pool.end();
++  }
++});
+diff --git a/tests/llm/budget.test.ts b/tests/llm/budget.test.ts
+new file mode 100644
+index 0000000..01216f7
+--- /dev/null
++++ b/tests/llm/budget.test.ts
+@@ -0,0 +1,42 @@
++// NUEVO-PORQUE: comprueba la aritmética y el contrato de persistencia del gasto.
++import pg from 'pg';
++import { expect, test, vi } from 'vitest';
++import { createMemorySpendStore, createPgSpendStore, eurCost } from '../../src/llm/budget';
++
++const entry = { provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 500, eur: 0.00315 };
++
++test.each([[1_000_000, 0, 0.9], [0, 2_000_000, 9], [1000, 500, 0.00315]])(
++  'calcula el coste de %s tokens de entrada y %s de salida', (inTok, outTok, expected) => {
++    expect(eurCost(inTok, outTok, 0.9, 4.5)).toBe(expected);
++  },
++);
++
++test('el almacén en memoria suma y aísla sus instancias', async () => {
++  const store = createMemorySpendStore();
++  expect(await store.totalEur()).toBe(0);
++  await store.add(entry);
++  await store.add(entry);
++  expect(await store.totalEur()).toBe(0.0063);
++  expect(await createMemorySpendStore().totalEur()).toBe(0);
++});
++
++test('Postgres inserta los datos de gasto con parámetros y devuelve un total numérico', async () => {
++  const pool = new pg.Pool();
++  const query = vi.spyOn(pool, 'query')
++    .mockImplementationOnce(async () => ({ rows: [] }))
++    .mockImplementationOnce(async () => ({ rows: [{ total: '0.003150' }] }))
++    .mockImplementationOnce(async () => ({ rows: [] }));
++  try {
++    const store = createPgSpendStore(pool);
++    await store.add(entry);
++    expect(query).toHaveBeenNthCalledWith(
++      1, expect.stringMatching(/INSERT INTO llm_spend \(provider, model, input_tokens, output_tokens, eur\)/),
++      ['anthropic', 'claude-haiku-5-5', 1000, 500, 0.00315],
++    );
++    expect(await store.totalEur()).toBe(0.00315);
++    expect(query).toHaveBeenNthCalledWith(2, expect.stringMatching(/SELECT COALESCE\(SUM\(eur\), 0\) AS total FROM llm_spend/));
++    expect(await store.totalEur()).toBeNaN();
++  } finally {
++    await pool.end();
++  }
++});
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+new file mode 100644
+index 0000000..3b7adf4
+--- /dev/null
++++ b/tests/llm/provider.test.ts
+@@ -0,0 +1,263 @@
++// NUEVO-PORQUE: fija el contrato de Anthropic, su configuración y el gasto sin usar la API.
++import Anthropic from '@anthropic-ai/sdk';
++import { expect, test, vi } from 'vitest';
++import type { AnthropicClient } from '../../src/llm/anthropic';
++import { createMemorySpendStore } from '../../src/llm/budget';
++import { createFakeProvider } from '../../src/llm/fake';
++import {
++  ANTHROPIC_MODELOS_PERMITIDOS,
++  BudgetExceededError,
++  createProvider,
++  LlmRefusalError,
++  LlmUnavailableError,
++  type LlmProvider,
++} from '../../src/llm/provider';
++
++const env = {
++  NODE_ENV: 'test',
++  LLM_PROVIDER: 'anthropic',
++  LLM_MODEL: 'claude-haiku-5-5',
++  ANTHROPIC_BUDGET_EUR: '5',
++  ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '0.9',
++  ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '4.5',
++} satisfies NodeJS.ProcessEnv;
++const advisor = {
++  ANTHROPIC_ADVISOR_MODEL: 'claude-sonnet-5-5',
++  ANTHROPIC_ADVISOR_MAX_USES: '2',
++  ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK: '2',
++  ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK: '10',
++};
++const args: Parameters<LlmProvider['complete']>[0] = {
++  system: 'Instrucciones',
++  messages: [{ role: 'user', content: 'Consulta' }],
++  maxTokens: 500,
++};
++const textBlock = (text: string): Anthropic.TextBlock => ({ type: 'text', text, citations: null });
++const response = {
++  content: [{ type: 'thinking', thinking: 'interno', signature: 'firma' }, textBlock('uno'), textBlock('dos')],
++  stop_reason: 'end_turn',
++  stop_details: null,
++  usage: {
++    input_tokens: 1000,
++    output_tokens: 500,
++    cache_creation_input_tokens: null,
++  },
++} satisfies Pick<Anthropic.Message, 'content' | 'stop_reason' | 'stop_details'> & { usage: Partial<Anthropic.Usage> };
++
++function fixture(changes: Partial<NodeJS.ProcessEnv> = {}) {
++  const create = vi.fn<AnthropicClient['messages']['create']>().mockResolvedValue(response);
++  const createBeta = vi.fn<AnthropicClient['beta']['messages']['create']>().mockResolvedValue(response);
++  const client = { messages: { create }, beta: { messages: { create: createBeta } } };
++  const spend = createMemorySpendStore();
++  const add = vi.spyOn(spend, 'add');
++  const total = vi.spyOn(spend, 'totalEur');
++  return { create, createBeta, spend, add, total, start: () => createProvider({ ...env, ...changes }, { spend, client }) };
++}
++
++test('solo Haiku ejecuta el chat y la lista cerrada incluye Sonnet para el advisor', () => {
++  expect(ANTHROPIC_MODELOS_PERMITIDOS).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5']);
++  expect(fixture().start().complete).toBeTypeOf('function');
++});
++
++test.each([
++  ['LLM_PROVIDER', 'otro'], ['LLM_MODEL', 'claude-opus-5-5'], ['LLM_MODEL', 'claude-sonnet-5-5'],
++  ['ANTHROPIC_ADVISOR_MODEL', 'claude-opus-5-5'], ['ANTHROPIC_ADVISOR_MODEL', ''],
++  ['ANTHROPIC_PRICE_IN_EUR_PER_MTOK', undefined], ['ANTHROPIC_PRICE_OUT_EUR_PER_MTOK', ''],
++  ['ANTHROPIC_BUDGET_EUR', 'NaN'], ['ANTHROPIC_BUDGET_EUR', 'Infinity'],
++  ['ANTHROPIC_BUDGET_EUR', '0'], ['ANTHROPIC_BUDGET_EUR', '-1'],
++  ['ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK', 'hola'], ['ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK', '0'],
++  ['ANTHROPIC_ADVISOR_MAX_USES', '1.5'], ['ANTHROPIC_ADVISOR_MAX_USES', '-1'],
++  ['ANTHROPIC_ADVISOR_MAX_USES', '9007199254740992'], ['ANTHROPIC_ADVISOR_MAX_USES', '   '],
++])('rechaza %s = %s antes de llamar al cliente', (key, value) => {
++  const f = fixture({ [key]: value });
++  expect(f.start).toThrow(key);
++  expect(f.create).not.toHaveBeenCalled();
++  expect(f.createBeta).not.toHaveBeenCalled();
++});
++
++test('exige los precios del advisor cuando se habilita', () => {
++  expect(fixture({ ...advisor, ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK: undefined }).start)
++    .toThrow('ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK');
++});
++
++test.each([undefined, '   '])('el proveedor real requiere una clave configurada (%s)', apiKey => {
++  expect(() => createProvider({ ...env, ANTHROPIC_API_KEY: apiKey }, { spend: createMemorySpendStore() }))
++    .toThrow('ANTHROPIC_API_KEY es obligatoria');
++});
++
++test('la instancia del SDK desactiva los reintentos automáticos', async () => {
++  const post = vi.spyOn(Anthropic.prototype, 'post').mockImplementation(function (this: Anthropic) {
++    throw new Error(`Reintentos del SDK: ${this.maxRetries}`);
++  });
++  try {
++    const provider = createProvider({ ...env, ANTHROPIC_API_KEY: 'valor-sintetico' }, { spend: createMemorySpendStore() });
++    await expect(provider.complete(args)).rejects.toThrow(/^Reintentos del SDK: 0$/);
++    expect(post).toHaveBeenCalledTimes(1);
++  } finally {
++    post.mockRestore();
++  }
++});
++
++test.each([5, 6])('corta antes del cliente cuando el gasto es %s', async amount => {
++  const f = fixture(advisor);
++  f.total.mockResolvedValue(amount);
++  await expect(f.start().complete({ ...args, advisor: true }))
++    .rejects.toThrow(new BudgetExceededError('Presupuesto de evaluación agotado'));
++  expect(f.create).not.toHaveBeenCalled();
++  expect(f.createBeta).not.toHaveBeenCalled();
++  expect(f.add).not.toHaveBeenCalled();
++});
++
++test('envía el sistema cacheable y effort explícito, concatena texto y registra los tokens reales', async () => {
++  const f = fixture();
++  await expect(f.start().complete(args)).resolves.toBe('unodos');
++  expect(f.create).toHaveBeenCalledExactlyOnceWith({
++    model: 'claude-haiku-5-5',
++    max_tokens: 500,
++    system: [{ type: 'text', text: args.system, cache_control: { type: 'ephemeral' } }],
++    messages: args.messages,
++    output_config: { effort: 'medium' },
++  });
++  expect(f.createBeta).not.toHaveBeenCalled();
++  expect(f.add).toHaveBeenCalledExactlyOnceWith({
++    provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 500, eur: 0.00315,
++  });
++});
++
++test('transmite el esquema sin modificarlo junto con el effort pedido', async () => {
++  const f = fixture();
++  const schema = { type: 'object', additionalProperties: false };
++  await f.start().complete({ ...args, effort: 'high', jsonSchema: schema });
++  const format = f.create.mock.calls[0]?.[0].output_config?.format;
++  expect(f.create.mock.calls[0]?.[0].output_config).toEqual({ effort: 'high', format: { type: 'json_schema', schema } });
++  expect(format?.schema).toBe(schema);
++});
++
++test.each(['general_harms', null] as const)('registra el gasto antes de rechazar una negativa (%s)', async category => {
++  const f = fixture();
++  f.create.mockResolvedValue({ ...response, stop_reason: 'refusal', stop_details: category ? {
++    type: 'refusal', category, explanation: null,
++  } : null });
++  const error = f.start().complete(args);
++  await expect(error).rejects.toBeInstanceOf(LlmRefusalError);
++  await expect(error).rejects.toThrow(category ? /general_harms/ : /^El modelo rechazó la petición$/);
++  expect(f.add).toHaveBeenCalledTimes(1);
++  expect(await f.spend.totalEur()).toBe(0.00315);
++});
++
++test.each([
++  [{}, (100 * 0.09 + 200 * 1.125) / 1_000_000],
++  [{ ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK: '   ', ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: '' }, 0.000234],
++  [{ ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK: '2', ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: '3' }, 0.0008],
++])('suma la lectura y la escritura de caché con %j', async (changes, cacheEur) => {
++  const f = fixture(changes);
++  f.create.mockResolvedValue({ ...response, usage: {
++    ...response.usage, cache_read_input_tokens: 100, cache_creation_input_tokens: 200,
++  } });
++  await f.start().complete(args);
++  expect(await f.spend.totalEur()).toBeCloseTo(0.00315 + cacheEur, 12);
++});
++
++test.each([
++  { changes: { ...advisor, ANTHROPIC_ADVISOR_MAX_USES: '0' }, requested: true },
++  { changes: { ...advisor, ANTHROPIC_ADVISOR_MAX_USES: undefined }, requested: true },
++  { changes: { ...advisor, ANTHROPIC_ADVISOR_MODEL: undefined }, requested: true },
++  { changes: advisor, requested: false },
++])('omite la beta si falta una condición de activación %j', async ({ changes, requested }) => {
++  const f = fixture(changes);
++  await expect(f.start().complete({ ...args, advisor: requested })).resolves.toBe('unodos');
++  expect(f.create).toHaveBeenCalledTimes(1);
++  expect(f.createBeta).not.toHaveBeenCalled();
++});
++
++test('envía la herramienta advisor y registra sus iteraciones a sus propios precios', async () => {
++  const f = fixture(advisor);
++  f.createBeta.mockResolvedValue({
++    ...response,
++    content: [...response.content, {
++      type: 'advisor_tool_result', tool_use_id: 'error',
++      content: { type: 'advisor_tool_result_error', error_code: 'overloaded' },
++    }],
++    usage: { ...response.usage, iterations: [{
++      type: 'advisor_message', model: 'claude-sonnet-5-5', input_tokens: 400, output_tokens: 200,
++      cache_creation_input_tokens: 20, cache_read_input_tokens: 10, cache_creation: null,
++    }] },
++  });
++  await expect(f.start().complete({ ...args, advisor: true })).resolves.toBe('unodos');
++  expect(f.create).not.toHaveBeenCalled();
++  expect(f.createBeta).toHaveBeenCalledExactlyOnceWith({
++    model: 'claude-haiku-5-5',
++    max_tokens: 500,
++    system: [{ type: 'text', text: args.system, cache_control: { type: 'ephemeral' } }],
++    messages: args.messages,
++    output_config: { effort: 'medium' },
++    betas: ['advisor-tool-2026-03-01'],
++    tools: [{ type: 'advisor_20260301', name: 'advisor', model: 'claude-sonnet-5-5', max_uses: 2 }],
++  });
++  expect(f.add).toHaveBeenNthCalledWith(2, {
++    provider: 'anthropic', model: 'claude-sonnet-5-5', inTok: 400, outTok: 200, eur: 0.002852,
++  });
++});
++
++test('acepta una respuesta beta sin iteraciones del advisor', async () => {
++  const f = fixture(advisor);
++  await expect(f.start().complete({ ...args, advisor: true })).resolves.toBe('unodos');
++  expect(f.add).toHaveBeenCalledTimes(1);
++});
++
++test.each([new Anthropic.APIConnectionError({ message: 'ECONNREFUSED' }), new Anthropic.APIConnectionTimeoutError()])(
++  'traduce %s y no registra una respuesta inexistente', async error => {
++    const f = fixture();
++    f.create.mockRejectedValue(error);
++    const result = f.start().complete(args);
++    await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
++    await expect(result).rejects.toThrow('El modelo no responde');
++    expect(f.add).not.toHaveBeenCalled();
++  },
++);
++
++test('propaga el error HTTP original incluso si su mensaje parece de conexión', async () => {
++  const f = fixture();
++  const error = new Anthropic.APIError(400, undefined, 'ECONNREFUSED', undefined);
++  f.create.mockRejectedValue(error);
++  await expect(f.start().complete(args)).rejects.toBe(error);
++});
++
++test('revisa el gasto de cada llamada concurrente después de contabilizar la anterior', async () => {
++  const f = fixture({ ANTHROPIC_BUDGET_EUR: '0.00315' });
++  const [first, second] = [f.start().complete(args), f.start().complete(args)];
++  await expect(first).resolves.toBe('unodos');
++  await expect(second).rejects.toBeInstanceOf(BudgetExceededError);
++  expect(f.create).toHaveBeenCalledTimes(1);
++});
++
++test('el proveedor falso ejecuta el guion con el sistema y los mensajes', async () => {
++  const script = vi.fn(() => 'respuesta');
++  await expect(createFakeProvider(script).complete(args)).resolves.toBe('respuesta');
++  expect(script).toHaveBeenCalledExactlyOnceWith({ system: args.system, messages: args.messages });
++});
++
++test.each([-1, NaN, Infinity])('cierra el acceso al cliente si el total es inválido (%s)', async amount => {
++  const f = fixture();
++  f.total.mockResolvedValue(amount);
++  await expect(f.start().complete(args)).rejects.toThrow('El gasto del modelo no es válido');
++  expect(f.create).not.toHaveBeenCalled();
++});
++
++test('impide nuevas llamadas desde el mismo almacén después de un fallo de registro', async () => {
++  const f = fixture();
++  const error = new Error('Base de datos no disponible');
++  f.add.mockRejectedValueOnce(error);
++  await expect(f.start().complete(args)).rejects.toBe(error);
++  await expect(f.start().complete(args)).rejects.toThrow('No se pudo registrar el gasto del modelo');
++  expect(f.create).toHaveBeenCalledTimes(1);
++});
++
++test('la cola permite continuar después de un rechazo contabilizado', async () => {
++  const f = fixture();
++  f.create.mockResolvedValueOnce({ ...response, stop_reason: 'refusal' });
++  const provider = f.start();
++  await expect(provider.complete(args)).rejects.toBeInstanceOf(LlmRefusalError);
++  await expect(provider.complete(args)).resolves.toBe('unodos');
++  expect(await f.spend.totalEur()).toBe(0.0063);
++});

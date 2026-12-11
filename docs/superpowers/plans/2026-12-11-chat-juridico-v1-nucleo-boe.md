@@ -315,7 +315,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
 - **Lista cerrada de modelos (B6):** `ANTHROPIC_MODELOS_PERMITIDOS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const`. `createProvider` lanza un error de configuración si `LLM_MODEL` o `ANTHROPIC_ADVISOR_MODEL` (cuando está definido) no están en la lista. El modelo del chat es `claude-haiku-5-5` (D9).
 - Anthropic (D9, ver `docs/conocimiento/paginas/plataforma-claude.md`; verificar cada campo con la skill `claude-api`/Context7 antes de escribirlo): `client.messages.create({ model, system: [{type:'text', text, cache_control:{type:'ephemeral'}}], messages, max_tokens, output_config: { effort } })`, con `effort` siempre explícito (por defecto `'medium'`) y sin `thinking: disabled` ni prefill. Con `jsonSchema` → `output_config.format` (salida estructurada). El advisor está apagado por defecto: solo se añade con `advisor: true`, `ANTHROPIC_ADVISOR_MODEL` definido **y** `ANTHROPIC_ADVISOR_MAX_USES > 0` (por defecto 0). En ese caso → `client.beta.messages.create` con beta `advisor-tool-2026-03-01` y la herramienta `{type:'advisor_20260301', name:'advisor', model, max_uses: ANTHROPIC_ADVISOR_MAX_USES}` (con Haiku 5.5 como ejecutor se admite Sonnet 5.5 como advisor); los tokens del advisor se cuentan aparte con sus precios. `stop_reason === 'refusal'` → `LlmRefusalError`. El texto es la concatenación de los bloques `type==='text'` (nunca por posición: puede llegar antes un bloque `thinking`). Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
 
-- [ ] **Step 1: tests que fallan:**
+- [x] **Step 1: tests que fallan:**
   - `eurCost(1_000_000, 0, 0.9, 4.5)` → `0.9`; `eurCost(0, 2_000_000, 0.9, 4.5)` → `9`
   - un proveedor Anthropic con un cliente falso y `totalEur()=5` → lanza `BudgetExceededError` **sin** llamar al cliente   ← Review Focus 5
   - un proveedor Anthropic tras una llamada con `usage {input_tokens:1000, output_tokens:500}` → `spend.add` recibe esos tokens
@@ -326,8 +326,8 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   - Anthropic con `stop_reason:'refusal'` → `LlmRefusalError`
   - Anthropic con `advisor:true`, `ANTHROPIC_ADVISOR_MODEL` definido y `ANTHROPIC_ADVISOR_MAX_USES=2` → beta `advisor-tool-2026-03-01` y herramienta con `max_uses`; sin `ANTHROPIC_ADVISOR_MODEL`, o con `ANTHROPIC_ADVISOR_MAX_USES=0` (el valor por defecto), no se añade
   - `createPgSpendStore`: `add` dos veces y `totalEur` suma (test de integración, se salta si no existe `DATABASE_URL`)
-- [ ] **Step 2:** FAIL → **Step 3:** implementar (los clientes reales entran por inyección, para que los tests los sustituyan) → **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat(llm): proveedor Anthropic con tope de gasto`.
+- [x] **Step 2:** FAIL → **Step 3:** implementar (los clientes reales entran por inyección, para que los tests los sustituyan) → **Step 4:** PASS.
+- [x] **Step 5: Commit** `feat(llm): proveedor Anthropic con tope de gasto`.
 
 ### Task 8: Plan de búsqueda (LLM #1) y prompts
 

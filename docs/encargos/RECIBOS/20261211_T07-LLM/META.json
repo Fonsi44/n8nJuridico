@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T07-LLM",
+  "rama": "codex/llm",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-llm",
+  "base_oid": "055ec90968eb52ddcdfff41c939992662f3db077",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 701,
+  "lineas_diff": 575,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "12959b5643e7de53deb88870f60ee26798cd433488aacc318acf31f3189a5c6a",
+  "fin_utc": "2026-12-11T10:42:30.353Z"
+}
