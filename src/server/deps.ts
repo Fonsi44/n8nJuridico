@@ -29,9 +29,7 @@ const Config = z.object({
 export function leerConfig(env: NodeJS.ProcessEnv): { databaseUrl: string; failedRatioThreshold: number } {
   const r = Config.safeParse(env);
   if (!r.success) {
-    const problema = r.error.issues[0];
-    const campo = String(problema?.path[0] ?? 'configuración');
-    throw new Error(`Configuración inválida: ${campo}: ${problema?.message ?? 'valor no válido'}`);
+    throw new Error(`Configuración inválida: ${r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
   }
   return { databaseUrl: r.data.DATABASE_URL, failedRatioThreshold: r.data.ABSTENTION_FAILED_RATIO };
 }
@@ -48,6 +46,6 @@ export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof f
   const llm = createProvider(env, { spend: createPgSpendStore(pool) });
   const boe = withCache(createBoeConnector({ fetch: deps.fetch }), createPgCacheRepo(pool),
     { normaCheckTtlMs: NORMA_CHECK_TTL_MS, searchTtlMs: SEARCH_TTL_MS });
-  const runQuestion = createRunQuestion({ llm, connectors: [boe], today: () => hoyEnMadrid(), failedRatioThreshold, maxEvidence: MAX_EVIDENCIA });
+  const runQuestion = createRunQuestion({ llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA });
   return createChatHandler({ runQuestion, conversations: createPgConversations(pool) });
 }
