@@ -33,10 +33,25 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
    `Aprendido: [[página]] | Dnn | nada nuevo`: lo aprendido se pasa antes a su página o a DECISIONES.
    El lint rechaza un recibo con otros archivos (scripts incluidos) o sin esa línea.
    Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama; el ENCARGO lleva los hallazgos.
-6. **Integrar**: commit en la rama `codex/<slug>`; `git -C <worktree> rebase main` (main avanza con
+6. **Integrar**: commit en la rama `codex/<slug>` con el trailer `Autor-codigo: codex` al final del mensaje.
+   `git -C <worktree> rebase main` (main avanza con
    docs y recibos mientras Codex trabaja); tests otra vez; `git merge --ff-only codex/<slug>` en `main`.
 7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main; descarta
    antes el `.projectmem/summary.md` regenerado en el worktree, que si no impide borrarlo).
 
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
 Error conocido: [[codex-broker-vivo]].
+
+## Auditoría cruzada (D33)
+
+- `node herramientas/codex.mjs auditar` inicializa `docs/encargos/AUDITADO_HASTA` con el commit raíz
+  si falta. Si hay pendientes, prepara el siguiente `A<nn>-AUDITORIA` con el rango fijado a hashes,
+  pide una auditoría de solo lectura y muestra la orden `lanzar`. Si ya está al día, imprime «nada que auditar».
+- Se auditan los commits desde la marca hasta HEAD. Quedan fuera los marcados con el trailer
+  `Autor-codigo: codex` y los que solo tocan memoria regenerada, entregas o revisiones de Codex,
+  recibos de auditoría o la marca. Los cambios de `ENCARGO.md` de encargos ordinarios se auditan,
+  igual que los commits que mezclan rutas excluidas con cambios auditables.
+- El autor corrige y el auditor verifica el arreglo. Registra la confirmación en una línea
+  `verificado: SÍ` en el `REVISION.md` del recibo de auditoría. Ejecuta
+  `node herramientas/codex.mjs auditado <hash>` para avanzar la marca. El rango del `ENCARGO.md`
+  del recibo debe incluir el destino y cubrir todos los pendientes hasta ese commit.

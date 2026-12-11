@@ -35,11 +35,12 @@ export function faltaDocumentacion(rutas) {
 }
 
 /** Motivo para no dejar cerrar la sesión; null si puede cerrar. Bloquea una vez para no entrar en bucle. */
-export function motivoCierre({ rutas, lintOk, yaBloqueado }) {
+export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0 }) {
   if (yaBloqueado) return null;
   const motivos = [];
   if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
   if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
+  if (pendientes > 0) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
   return motivos.length ? `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.` : null;
 }
 

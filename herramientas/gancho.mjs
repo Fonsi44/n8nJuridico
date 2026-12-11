@@ -5,17 +5,18 @@
 //   node herramientas/gancho.mjs bash      PreToolUse Bash: normas de lib/normas.mjs (context-mode, rg, git, Codex)
 //   node herramientas/gancho.mjs herramienta  PreToolUse Agent|Write|Edit|web: Sonnet y skills, secretos, pjm precheck
 //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
-//   node herramientas/gancho.mjs cierre    Stop: no cierra con cambios sin documentar o lint roto
+//   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFile, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { evaluarBash, evaluarHerramienta } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
+import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -93,10 +94,20 @@ function edicion(d) {
 }
 
 function cierre(d) {
+  if (d.stop_hook_active === true) return;
   const estado = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: RAIZ, encoding: "utf8" }).stdout ?? "";
   const rutas = estado.split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").at(-1));
   const lintOk = spawnSync("node", ["herramientas/saber.mjs", "lint"], { cwd: RAIZ }).status === 0;
-  const motivo = motivoCierre({ rutas, lintOk, yaBloqueado: d.stop_hook_active === true });
+  let pendientes;
+  try {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).trim();
+    const marca = leerMarcaAuditoria(RAIZ, head);
+    pendientes = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head)).pendientes.length;
+  } catch (error) {
+    responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
+    return;
+  }
+  const motivo = motivoCierre({ rutas, lintOk, pendientes });
   if (motivo) responder({ decision: "block", reason: motivo });
 }
 

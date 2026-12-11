@@ -83,3 +83,10 @@ test("sin encargos ni pendientes lo dice en una línea", () => {
   assert.match(texto, /En curso: ninguno/);
   assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): ninguno/);
 });
+
+test("Stop avisa de la auditoría D33 una sola vez", () => {
+  const estado = { rutas: [], lintOk: true, pendientes: 2 };
+  assert.match(motivoCierre(estado), /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
+  assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
+  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+});

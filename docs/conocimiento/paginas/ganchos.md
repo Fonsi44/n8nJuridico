@@ -48,7 +48,9 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
   las asignaciones de entorno delante de la orden (`VAR=x vitest` sigue siendo `vitest`).
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
 - **cierre** (Stop): no deja cerrar si hay cambios sin comitear en lo acoplado sin su documentación, o si
-  `saber lint` falla. Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle.
+  `saber lint` falla. También cuenta los commits de Claude pendientes de auditoría (D33) y muestra
+  `node herramientas/codex.mjs auditar` si hay alguno. Si falta la marca, el cálculo usa el commit raíz.
+  Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle. Ver [[encargos-codex]].
 
 La CI descarga sus binarios en `$RUNNER_TEMP`: dentro del repo, la comprobación de estructura (D26) los rechaza.
 

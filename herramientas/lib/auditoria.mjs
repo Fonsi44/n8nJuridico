@@ -1,0 +1,139 @@
+// NUEVO-PORQUE: D33 exige clasificar y verificar los commits de Claude antes del cierre.
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+
+export const MARCA_AUDITORIA = "docs/encargos/AUDITADO_HASTA";
+export const RECIBO_AUDITORIA = /^\d{8}_(A(\d{2,})-AUDITORIA)$/;
+const RECIBO = /^docs\/encargos\/RECIBOS\/([^/]+)\/(.+)$/;
+const HASH = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
+
+function llevaTrailerCodex(cuerpo) {
+  const bloque = cuerpo.trim().split(/\r?\n[ \t]*\r?\n/).at(-1);
+  const trailers = bloque.split(/\r?\n(?![ \t])/);
+  return trailers.every((linea) => /^[\w-]+[ \t]*:/.test(linea)) &&
+    trailers.some((linea) => /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/i.test(linea));
+}
+
+function motivoRuta(ruta) {
+  if (ruta === MARCA_AUDITORIA) return "marca de auditoría";
+  if (ruta.startsWith(".projectmem/")) return "memoria regenerada";
+  const recibo = RECIBO.exec(ruta);
+  if (!recibo) return null;
+  if (RECIBO_AUDITORIA.test(recibo[1])) return "recibo de auditoría";
+  return recibo[2] === "ENCARGO.md" ? null : "recibo de trabajo de Codex";
+}
+
+export function pendientesDeAuditar(commits) {
+  const pendientes = [];
+  const excluidos = [];
+  for (const commit of commits) {
+    const motivos = commit.archivos.map(motivoRuta);
+    if (llevaTrailerCodex(commit.cuerpo)) {
+      excluidos.push({ ...commit, motivo: "trailer Autor-codigo: codex" });
+    } else if (motivos.length && motivos.every(Boolean)) {
+      excluidos.push({ ...commit, motivo: [...new Set(motivos)].join(", ") });
+    } else {
+      pendientes.push(commit);
+    }
+  }
+  return { pendientes, excluidos };
+}
+
+export function encargoAuditoria(tarjeta, marca, head, pendientes) {
+  const lista = pendientes.map(({ hash, asunto }) => `- \`${hash}\` ${asunto.replaceAll("<<", "«")}`);
+  return `# ${tarjeta} · Auditoría cruzada de las decisiones y cambios de Claude (D33)
+
+Complejidad: alta (auditoría independiente del alcance indicado)
+Skills: superpowers:requesting-code-review, superpowers:verification-before-completion
+
+## Antecedentes
+
+Lee D33 en \`docs/DECISIONES.md\` y la página \`docs/conocimiento/paginas/encargos-codex.md\`.
+Rango: \`${marca}..${head}\`
+
+Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
+
+${lista.join("\n")}
+
+## Lo que hay que hacer
+
+Auditoría de solo lectura. ¿Se sostienen las decisiones de Claude con el código, la
+configuración y la evidencia disponible? Examina el diff y la motivación de cada commit pendiente.
+Contrasta las afirmaciones con pruebas reproducibles. Para cada hallazgo P1/P2/P3,
+indica archivo y línea, el fallo o riesgo concreto, su orden de prueba y la salida observada.
+Identifica como sospecha cualquier hallazgo sin prueba. El autor corrige y el auditor verifica el arreglo.
+
+## Archivos que puedes tocar
+
+Solo \`tmp_codex/RESULTADO.md\` y \`tmp_codex/salidas/*\`. Código, configuración, datos y docs son de solo lectura.
+
+## Tests
+
+Inspecciona cada commit con \`git show <hash>\` y usa pruebas locales que no escriban fuera de
+los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órdenes y su salida resumida.
+
+## Aceptación
+
+Entrega el dictamen razonado y los hallazgos con sus pruebas en \`tmp_codex/RESULTADO.md\`.
+Indica qué se verificó y qué queda pendiente. No pares a preguntar.
+`;
+}
+
+export function exigirVerificacion(hash, pendientes, recibos, commitsEnRango) {
+  for (const { encargo, revision } of recibos) {
+    const estados = revision.match(/^verificado:[^\r\n]*/gm) ?? [];
+    if (estados.length !== 1 || estados[0].trimEnd() !== "verificado: SÍ") continue;
+    const rango = new RegExp(`^Rango: \`(${HASH})\\.\\.(${HASH})\`[ \\t]*\\r?$`, "m").exec(encargo);
+    if (!rango) continue;
+    const cubiertos = new Set(commitsEnRango(rango[1], rango[2]));
+    if (cubiertos.has(hash) && pendientes.every((pendiente) => cubiertos.has(pendiente))) return;
+  }
+  throw new Error(`ningún recibo A<nn>-AUDITORIA verificado cubre ${hash} y todos los commits de Claude pendientes hasta él`);
+}
+
+const git = (raiz, ...args) => execFileSync("git", args, { cwd: raiz, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+
+export function esAncestro(raiz, antes, despues) {
+  const resultado = spawnSync("git", ["merge-base", "--is-ancestor", antes, despues], { cwd: raiz, encoding: "utf8" });
+  if (resultado.status === 0) return true;
+  if (resultado.status === 1) return false;
+  throw new Error(resultado.error?.message ?? (resultado.stderr.trim() || "git merge-base falló"));
+}
+
+export function leerMarcaAuditoria(raiz, head, { inicializar = false } = {}) {
+  const archivo = path.join(raiz, MARCA_AUDITORIA);
+  if (!fs.existsSync(archivo)) {
+    const raizGit = git(raiz, "rev-list", "--max-parents=0", head).trim();
+    if (!new RegExp(`^${HASH}$`).test(raizGit)) throw new Error("se necesita una única raíz Git para iniciar la auditoría");
+    if (!inicializar) return raizGit;
+    try {
+      fs.writeFileSync(archivo, `${raizGit}\n`, { flag: "wx" });
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+  }
+  const marca = fs.readFileSync(archivo, "utf8").trim();
+  if (!new RegExp(`^${HASH}$`).test(marca) || !esAncestro(raiz, marca, head)) {
+    throw new Error(`${MARCA_AUDITORIA} debe señalar un commit antecesor de HEAD`);
+  }
+  return marca;
+}
+
+export function commitsDelRango(raiz, marca, head) {
+  const campos = git(raiz, "log", "--reverse", "--topo-order", "--no-show-signature",
+    "--format=%x00%H%x00%s%x00%b", "--name-only", "--no-renames", "--diff-merges=first-parent",
+    "-z", `${marca}..${head}`, "--").split("\0");
+  const commits = [];
+  // Cada commit empieza con un campo vacío. Git antepone un LF a su primera ruta.
+  for (let i = 0; i < campos.length - 1;) {
+    if (campos[i++] !== "") throw new Error("formato inesperado de git log durante la auditoría");
+    const [hash, asunto, cuerpo] = campos.slice(i, i + 3);
+    i += 3;
+    const archivos = [];
+    while (campos[i]) archivos.push(campos[i++]);
+    if (archivos.length) archivos[0] = archivos[0].replace(/^\n/, "");
+    commits.push({ hash, asunto, cuerpo, archivos });
+  }
+  return commits;
+}
