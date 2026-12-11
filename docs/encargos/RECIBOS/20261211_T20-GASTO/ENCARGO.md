@@ -59,3 +59,13 @@ los tests de Postgres se saltan sin `DATABASE_URL` y la verificación se ejecuta
 reserva, la liquidación, la liberación, el rechazo por tope y los errores, sin necesitar base de datos. Los tests con
 Postgres real se quedan como están. Comprueba con `pnpm test:cobertura` sin `DATABASE_URL`. Todo lo anterior ya está
 comiteado en la rama; no lo cambies salvo que un test nuevo revele un fallo real (explícalo).
+
+## Reapertura 3 (sustituye a la reapertura 2: nada de dobles)
+
+El propietario decidió en D27 probar el código de base de datos **contra Postgres real**, nunca con dobles; T26 ya lo
+hace en `pnpm verificar` (levanta `db` y exporta `DATABASE_URL`). Con Postgres real, `src/llm/budget.ts` cumple
+líneas, pero las **ramas** se quedan en el 78,57 % (umbral 90 %). Añade tests **contra el Postgres local**
+(`DATABASE_URL` de `.env.example`; el contenedor `db` ya está levantado en el puerto 5433) para las ramas sin cubrir:
+errores de conexión o de consulta, liberación de la reserva cuando falla la llamada, liquidación fallida, reserva que
+no cabe y concurrencia. Encuentra las ramas con `pnpm test:cobertura` y su informe por archivo. No uses dobles de
+Postgres. Si una rama no se puede alcanzar con Postgres real, quítala si es código muerto o explícalo en RESULTADO.md.

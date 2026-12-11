@@ -31,3 +31,8 @@ enabled = false
 
 [mcp_servers.projectmem]
 enabled = false
+
+# La cola común de trabajos pesados (herramientas/pesado.mjs) guarda sus tickets fuera del worktree.
+# Sin esto, `pnpm verificar` de Codex fallaba con EPERM (T18 a T26). Se mantiene la cola común y su límite de CPU.
+[sandbox_workspace_write]
+writable_roots = ["/Users/fonsi/.cache/n8njuridico"]
