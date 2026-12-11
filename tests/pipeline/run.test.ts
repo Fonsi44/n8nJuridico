@@ -217,7 +217,7 @@ function setupHistorical(draft: string, implicacion = draft) {
   const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM
     ? JSON.stringify(historicalPlan)
     : system === WRITER_SYSTEM ? draft : implicacion, connector);
-  return { deps, emit, complete, refDate: historicalPlan.refDate, consulta: {
+  return { deps, emit, complete, historicalPlan, refDate: historicalPlan.refDate, consulta: {
     ...q, question: `${q.question} A fecha de ${historicalPlan.refDate}.`,
   } };
 }
@@ -265,6 +265,24 @@ test('respeta el umbral de auditoría inyectado', async () => {
 const citaProrroga = 'este se prorrogará obligatoriamente por plazos anuales';
 const contradiccion = `Por debajo del mínimo legal, el arrendador puede negar libremente la prórroga: «${citaProrroga}» [E1]`;
 
+test('la implicación recibe la pregunta autónoma para evaluar correcciones de premisas falsas', async () => {
+  const pregunta = '¿Por qué dura un año el alquiler de vivienda?';
+  const borrador = 'La premisa es incorrecta: «por las partes. Si esta fuera inferior a cinco años» [E1]';
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: pregunta }))
+    .mockResolvedValueOnce(borrador)
+    .mockResolvedValueOnce(JSON.stringify({ frases: [{ indice: 0, deduce: true, motivo: 'La cita desmiente la premisa' }] }));
+
+  expect(await runQuestion(q, { ...deps, implicacion: true }, emit))
+    .toMatchObject({ kind: 'answer', text: borrador });
+  const peticion = complete.mock.calls[2]![0];
+  expect.soft(JSON.parse(peticion.messages[0]!.content)).toMatchObject({
+    pregunta,
+    frases: [{ indice: 0, texto: borrador }],
+  });
+  expect(peticion.system).toMatch(/premisa falsa de la pregunta.*se deduce.*si la cita desmiente esa premisa/u);
+});
+
 test('la implicación retira la contradicción de T16 aunque el verificador y la auditoría acepten la cita', async () => {
   const { deps, emit, complete } = setup();
   complete.mockResolvedValueOnce(JSON.stringify(plan))
@@ -295,7 +313,7 @@ test('recompone la respuesta y sus evidencias al alcanzar exactamente el umbral 
     { indice: 1, deduce: false, motivo: 'La cita no habla de honorarios' },
     { indice: 0, deduce: true, motivo: 'La cita indica el plazo' },
   ] });
-  const { deps, emit, complete, consulta } = setupHistorical([draft, 'sin respaldo', segunda, tercera].join('\n'), salida);
+  const { deps, emit, complete, consulta, historicalPlan } = setupHistorical([draft, 'sin respaldo', segunda, tercera].join('\n'), salida);
   const text = `${draft}\n${tercera}`;
   const result = await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.5 }, emit);
   expect(result).toMatchObject({
@@ -305,7 +323,7 @@ test('recompone la respuesta y sus evidencias al alcanzar exactamente el umbral 
   });
   expect(JSON.stringify(result)).not.toContain(segunda);
   const contenido = complete.mock.calls[2]?.[0].messages[0]?.content;
-  expect(JSON.parse(contenido ?? '')).toEqual({ frases: [
+  expect(JSON.parse(contenido ?? '')).toEqual({ pregunta: historicalPlan.standaloneQuestion, frases: [
     { indice: 0, texto: draft, citas: [{ refs: ['E1'], citas: ['«por las partes. Si esta fuera inferior a cinco años»'] }] },
     { indice: 1, texto: segunda, citas: [{ refs: ['E2'], citas: ['«La presente Ley establece y regula las bases del régimen jurídico»'] }] },
     { indice: 2, texto: tercera, citas: [{ refs: ['E1'], citas: [`«${citaProrroga}»`] }] },

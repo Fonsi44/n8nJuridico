@@ -174,14 +174,14 @@ function abstain(state: SearchState, reason: MotivoAbstencion, message = MESSAGE
 }
 
 async function auditarRespuesta(
-  draft: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
+  draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
 ): Promise<AuditResult> {
   const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
   emit({ type: 'auditing', sentences: audit.sentences.length });
   if (audit.abstain || deps.implicacion !== true) return audit;
 
   const aprobadas = audit.sentences.filter(frase => frase.kind === 'ok');
-  const indices = await comprobarImplicacion(deps.llm, aprobadas.map(({ text }) => text));
+  const indices = await comprobarImplicacion(deps.llm, pregunta, aprobadas.map(({ text }) => text));
   const conservadas = new Set(aprobadas.filter((_, indice) => indices.has(indice)));
   const sentences = audit.sentences.filter(frase => frase.kind === 'removed' || conservadas.has(frase));
   const failedRatio = (audit.sentences.length - conservadas.size) / audit.sentences.length;
@@ -245,7 +245,7 @@ export async function runQuestion(
       maxTokens: 4000,
       effort: deps.esfuerzoRedactor ?? 'medium',
     });
-    const audit = await auditarRespuesta(draft, evidence, deps, emit);
+    const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit);
     if (audit.abstain) return abstain(state, 'auditoria');
     return answer(audit, evidence);
   } catch (error) {
