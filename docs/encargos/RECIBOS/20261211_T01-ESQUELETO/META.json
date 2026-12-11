@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T01-ESQUELETO",
+  "rama": "codex/esqueleto",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-esqueleto",
+  "base_oid": "2dbcf1a97249270e00acfe874306b894a4bad910",
+  "modelo": "(config de Codex)",
+  "esfuerzo": "(config de Codex)",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 402,
+  "lineas_diff": 5340,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "783057787385c87b875db995a1593a04921c9c57c185468d52fee5c342e5f7c1",
+  "fin_utc": "2026-12-11T07:56:55.912Z"
+}

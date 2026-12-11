@@ -3,6 +3,7 @@
 Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 
 - [[boe-api]] — API de legislación consolidada del BOE
+- [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
 - [[encargos-codex]] — Encargos a Codex (ciclo completo)
 - [[eurlex]] — EUR-Lex (SOAP y CELLAR)
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
