@@ -8,6 +8,7 @@ import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion
 import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
 import { selectBlocks } from './select';
+import { verificarEvidencia } from './verificador';
 
 export type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno };
 
@@ -17,6 +18,7 @@ export interface RunDeps {
   today: () => IsoDate;
   failedRatioThreshold: number;
   maxEvidence: number;
+  verificador?: boolean;
 }
 
 const NOTICES = [
@@ -153,8 +155,14 @@ export async function runQuestion(
     const available = await findCandidates(plan, deps.connectors, state, emit);
     if (!available) return abstain(state, 'fuente_no_disponible');
 
-    const evidence = await collectEvidence(plan, q.question, state, deps.maxEvidence, emit);
+    let evidence = await collectEvidence(plan, q.question, state, deps.maxEvidence, emit);
     if (evidence.length === 0) return abstain(state, 'sin_evidencia');
+
+    if (deps.verificador) {
+      const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
+      if (!resultado.responde) return abstain(state, 'sin_evidencia', 'La evidencia encontrada no responde a la pregunta');
+      evidence = resultado.evidencia;
+    }
 
     emit({ type: 'drafting' });
     const draft = await deps.llm.complete({

@@ -34,6 +34,13 @@ export function leerConfig(env: NodeJS.ProcessEnv): { databaseUrl: string; faile
   return { databaseUrl: r.data.DATABASE_URL, failedRatioThreshold: r.data.ABSTENTION_FAILED_RATIO };
 }
 
+export function leerVerificador(env: NodeJS.ProcessEnv): boolean {
+  const valor = env.VERIFICADOR;
+  if (valor === undefined || valor === 'off') return false;
+  if (valor === 'on') return true;
+  throw new Error('Configuración inválida: VERIFICADOR debe ser on u off');
+}
+
 /** La fecha de hoy en España: la vigencia se resuelve con la fecha jurídica local, no con la de UTC. */
 export function hoyEnMadrid(ahora: Date = new Date()): IsoDate {
   return parseIsoDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(ahora));
@@ -42,10 +49,13 @@ export function hoyEnMadrid(ahora: Date = new Date()): IsoDate {
 /** Monta el handler del chat. Falla al montar (no al responder) si la configuración es inválida. */
 export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof fetch }) {
   const { databaseUrl, failedRatioThreshold } = leerConfig(env);
+  const verificador = leerVerificador(env);
   const pool = new pg.Pool({ connectionString: databaseUrl });   // no conecta hasta la primera consulta
   const llm = createProvider(env, { spend: createPgSpendStore(pool) });
   const boe = withCache(createBoeConnector({ fetch: deps.fetch }), createPgCacheRepo(pool),
     { normaCheckTtlMs: NORMA_CHECK_TTL_MS, searchTtlMs: SEARCH_TTL_MS });
-  const runQuestion = createRunQuestion({ llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA });
+  const runQuestion = createRunQuestion({
+    llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador,
+  });
   return createChatHandler({ runQuestion, conversations: createPgConversations(pool) });
 }

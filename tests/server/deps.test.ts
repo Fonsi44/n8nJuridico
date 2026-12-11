@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crearChatHandler, hoyEnMadrid, leerConfig } from '../../src/server/deps';
+import { crearChatHandler, hoyEnMadrid, leerConfig, leerVerificador } from '../../src/server/deps';
 
 const env: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
@@ -35,11 +35,24 @@ describe('hoyEnMadrid', () => {
   });
 });
 
+describe('leerVerificador', () => {
+  it.each([['on', true], ['off', false], [undefined, false]])('interpreta %s como %s', (valor, esperado) => {
+    expect(leerVerificador({ ...env, VERIFICADOR: valor })).toBe(esperado);
+  });
+
+  it.each(['true', '', 'ON'])('rechaza el valor %j', valor => {
+    expect(() => leerVerificador({ ...env, VERIFICADOR: valor })).toThrow(/Configuración inválida: VERIFICADOR/);
+  });
+});
+
 describe('crearChatHandler', () => {
   it('monta el handler con el entorno completo sin conectarse a nada', () => {
     expect(typeof crearChatHandler(env, { fetch: () => Promise.reject(new Error('sin red')) })).toBe('function');
   });
   it('con una configuración del proveedor inválida falla al montar, no al responder', () => {
     expect(() => crearChatHandler({ ...env, LLM_MODEL: 'claude-opus-5-5' }, { fetch })).toThrow();
+  });
+  it('rechaza un valor inválido del verificador al montar', () => {
+    expect(() => crearChatHandler({ ...env, VERIFICADOR: 'sí' }, { fetch })).toThrow(/VERIFICADOR/);
   });
 });

@@ -342,6 +342,57 @@ test('el error de un consumidor de progreso tampoco hace que runQuestion lance',
   expect(result).toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible' });
 });
 
+const planConDosArticulos = {
+  ...plan, standaloneQuestion: '¿Qué disponen el art. 1 y el art. 9 de la LAU?',
+};
+
+test('el verificador se abstiene si la evidencia no contesta y omite la redacción', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos))
+    .mockResolvedValueOnce(JSON.stringify({ responde: false, refs: [], motivo: 'Materia distinta' }));
+
+  expect(await runQuestion(q, { ...deps, verificador: true }, emit)).toMatchObject({
+    kind: 'abstention', reason: 'sin_evidencia', message: 'La evidencia encontrada no responde a la pregunta',
+  });
+  expect(complete).toHaveBeenCalledTimes(2);
+  expect(complete.mock.calls[1]?.[0].system).not.toBe(WRITER_SYSTEM);
+  expect(emit).not.toHaveBeenCalledWith({ type: 'drafting' });
+});
+
+test.each([
+  ['referencias válidas y desconocidas', JSON.stringify({ responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9' }), false],
+  ['JSON inválido', '{', true],
+])('el verificador deja al redactor la evidencia prevista con %s', async (_caso, verificacion, conservaTodo) => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(verificacion);
+  if (conservaTodo) complete.mockResolvedValueOnce(draft.replace('[E1]', '[E2]'));
+
+  expect(await runQuestion(q, { ...deps, verificador: true }, emit)).toMatchObject({
+    kind: 'answer', evidence: [{ ref: conservaTodo ? 'E2' : 'E1', block: { blockId: 'a9' } }],
+  });
+  expect(complete).toHaveBeenCalledTimes(3);
+  expect(complete).toHaveBeenNthCalledWith(2, expect.objectContaining({
+    messages: [{ role: 'user', content: expect.stringContaining(planConDosArticulos.standaloneQuestion) }],
+  }));
+  expect(complete).toHaveBeenNthCalledWith(3, expect.objectContaining({ system: WRITER_SYSTEM }));
+  const contenido = complete.mock.calls[2]?.[0].messages[0]?.content;
+  expect(contenido?.match(/^\[E\d+\]/gm)).toEqual(conservaTodo ? ['[E1]', '[E2]'] : ['[E1]']);
+  expect(emit).toHaveBeenCalledWith({ type: 'drafting' });
+});
+
+const salidaVerificador = fc.oneof(fc.string(), fc.record({
+  responde: fc.boolean(), refs: fc.array(fc.constantFrom('E1', 'E2', 'E99')), motivo: fc.string(),
+}).map(verificacion => JSON.stringify(verificacion)));
+
+property.prop([salidaVerificador, fc.string()])('nunca lanza con textos arbitrarios del verificador y el redactor', async (verificacion, redaccion) => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos))
+    .mockResolvedValueOnce(verificacion).mockResolvedValueOnce(redaccion);
+  const result = await runQuestion(q, { ...deps, verificador: true }, emit);
+  expect(['answer', 'abstention']).toContain(result.kind);
+  expect(complete.mock.calls[1]?.[0].jsonSchema).toBeDefined();
+});
+
 property.prop([fc.string(), fc.string()])('nunca lanza con textos arbitrarios del planificador y el redactor', async (planner, writer) => {
   const { deps, emit } = setup((system) => system === PLANNER_SYSTEM ? planner : writer);
   const result = await runQuestion(q, deps, emit);
