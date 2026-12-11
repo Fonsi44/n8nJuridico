@@ -36,7 +36,7 @@ export function parseVerificacion(raw: string): z.infer<typeof VerificacionSchem
 
 export async function verificarEvidencia(
   llm: LlmProvider, question: string, evidence: Evidence[],
-): Promise<{ responde: boolean; evidencia: Evidence[] }> {
+): Promise<{ responde: boolean; evidencia: Evidence[] } | { kind: 'salida_invalida' }> {
   const verificacion = parseVerificacion(await llm.complete({
     system: VERIFIER_SYSTEM,
     messages: [{ role: 'user', content: writerUserMessage(question, evidence) }],
@@ -44,11 +44,12 @@ export async function verificarEvidencia(
     maxTokens: 1000,
     jsonSchema: VERIFICACION_JSON_SCHEMA,
   }));
-  if (verificacion === null) return { responde: true, evidencia: evidence };
+  if (verificacion === null) return { kind: 'salida_invalida' };
   if (!verificacion.responde) return { responde: false, evidencia: [] };
 
   const refs = new Set(verificacion.refs);
   const seleccion = evidence.filter(({ ref }) => refs.has(ref));
+  // La literalidad no garantiza pertinencia. Este límite se mide con los casos SIN_RESPUESTA.
   if (!seleccion.some(({ version }) => verifyQuote(verificacion.fragmento, version.text).ok)) {
     return { responde: false, evidencia: [] };
   }

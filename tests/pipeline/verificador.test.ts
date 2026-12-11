@@ -113,7 +113,7 @@ test('descarta la evidencia al recibir un veredicto negativo aunque incluya refe
   expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
 });
 
-test('conserva toda la evidencia ante JSON inválido', async () => {
+test('distingue el JSON inválido de la falta de evidencia', async () => {
   const llm = createFakeProvider(() => '{');
-  expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: true, evidencia });
+  expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ kind: 'salida_invalida' });
 });

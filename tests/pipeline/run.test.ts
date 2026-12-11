@@ -394,7 +394,7 @@ test.each([
     const { deps, emit, complete } = setup();
     complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(borrador).mockResolvedValueOnce(salida);
     expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
-      .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+      .toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible', message: 'La comprobación de implicación devolvió una salida inválida.' });
   },
 );
 
@@ -406,7 +406,7 @@ property.prop([fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 })
     complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(`${draft}\n${draft}`)
       .mockResolvedValueOnce(JSON.stringify({ frases }));
     expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
-      .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+      .toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible', message: 'La comprobación de implicación devolvió una salida inválida.' });
   },
 );
 
@@ -704,18 +704,26 @@ test.each([
 
 const fragmentoVerificador = 'por las partes. Si esta fuera inferior a cinco años';
 
-test.each([
-  ['referencias válidas y desconocidas', JSON.stringify({
-    responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9', fragmento: fragmentoVerificador,
-  }), false],
-  ['JSON inválido', '{', true],
-])('el verificador deja al redactor la evidencia prevista con %s', async (_caso, verificacion, conservaTodo) => {
+test.each(['{', '{}'])('el verificador se abstiene ante una salida inválida (%s)', async salida => {
   const { deps, emit, complete } = setup();
-  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(verificacion);
-  if (conservaTodo) complete.mockResolvedValueOnce(draft.replace('[E1]', '[E2]'));
+  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(salida)
+    .mockResolvedValueOnce(draft.replace('[E1]', '[E2]'));
 
   expect(await runQuestion(q, { ...deps, verificador: true }, emit)).toMatchObject({
-    kind: 'answer', evidence: [{ ref: conservaTodo ? 'E2' : 'E1', block: { blockId: 'a9' } }],
+    kind: 'abstention', reason: 'llm_no_disponible', message: 'El verificador devolvió una salida inválida.',
+  });
+  expect(complete).toHaveBeenCalledTimes(2);
+  expect(emit).not.toHaveBeenCalledWith({ type: 'drafting' });
+});
+
+test('el verificador entrega al redactor solo la evidencia seleccionada con referencias válidas', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(JSON.stringify({
+    responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9', fragmento: fragmentoVerificador,
+  }));
+
+  expect(await runQuestion(q, { ...deps, verificador: true }, emit)).toMatchObject({
+    kind: 'answer', evidence: [{ ref: 'E1', block: { blockId: 'a9' } }],
   });
   expect(complete).toHaveBeenCalledTimes(3);
   expect(complete).toHaveBeenNthCalledWith(2, expect.objectContaining({
@@ -723,7 +731,7 @@ test.each([
   }));
   expect(complete).toHaveBeenNthCalledWith(3, expect.objectContaining({ system: WRITER_SYSTEM }));
   const contenido = complete.mock.calls[2]?.[0].messages[0]?.content;
-  expect(contenido?.match(/^\[E\d+\]/gm)).toEqual(conservaTodo ? ['[E1]', '[E2]'] : ['[E1]']);
+  expect(contenido?.match(/^\[E\d+\]/gm)).toEqual(['[E1]']);
   expect(contenido?.split(fragmentoVerificador)).toHaveLength(2);
   expect(emit).toHaveBeenCalledWith({ type: 'drafting' });
 });

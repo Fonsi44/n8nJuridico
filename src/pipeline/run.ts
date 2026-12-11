@@ -183,16 +183,15 @@ function abstainWithoutEvidence(state: SearchState, available: boolean): FinalAn
 
 async function auditarRespuesta(
   draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
-): Promise<AuditResult> {
+): Promise<AuditResult | { kind: 'salida_invalida' }> {
   const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
   emit({ type: 'auditing', sentences: audit.sentences.length });
   if (audit.abstain || deps.implicacion !== true) return audit;
 
   const aprobadas = audit.sentences.filter(frase => frase.kind === 'ok');
   const resultado = await comprobarImplicacion(deps.llm, pregunta, aprobadas.map(({ text }) => text));
-  const conservadas = new Set(resultado.kind === 'veredicto'
-    ? aprobadas.filter((_, indice) => !resultado.rechazadas.has(indice))
-    : []);
+  if (resultado.kind === 'salida_invalida') return resultado;
+  const conservadas = new Set(aprobadas.filter((_, indice) => !resultado.rechazadas.has(indice)));
   const sentences = audit.sentences.filter(frase => frase.kind === 'removed' || conservadas.has(frase));
   const failedRatio = (audit.sentences.length - conservadas.size) / audit.sentences.length;
   const debeAbstenerse = conservadas.size === 0 || failedRatio > deps.failedRatioThreshold;
@@ -241,6 +240,7 @@ export async function runQuestion(
 
     if (deps.verificador) {
       const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
+      if ('kind' in resultado) return abstain(state, 'llm_no_disponible', 'El verificador devolvió una salida inválida.');
       if (!resultado.responde) return abstain(state, 'sin_evidencia', 'La evidencia encontrada no responde a la pregunta');
       evidence = resultado.evidencia;
     }
@@ -253,6 +253,7 @@ export async function runQuestion(
       effort: deps.esfuerzoRedactor ?? 'medium',
     });
     const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit);
+    if ('kind' in audit) return abstain(state, 'llm_no_disponible', 'La comprobación de implicación devolvió una salida inválida.');
     if (audit.abstain) return abstain(state, 'auditoria');
     return answer(audit, evidence);
   } catch (error) {
