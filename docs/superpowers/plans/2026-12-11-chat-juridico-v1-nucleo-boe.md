@@ -27,7 +27,7 @@
 - Umbral de abstención configurable: `ABSTENTION_FAILED_RATIO=0.3`.
 - Pruebas contra las APIs reales: en `tests/live/`, fuera de `pnpm test`, con `pnpm test:live`.
 - Antes de escribir código contra una librería (Next.js, zod, @anthropic-ai/sdk, pg, fast-xml-parser, Vitest) hay que comprobar su documentación actual para la versión instalada. Codex no tiene Context7 (D22): lo comprueba el coordinador con Context7 y lo copia en el ENCARGO (skill `encargo-codex`).
-- Toda salida de un LLM pasa por `stripThinking()`, que quita `<think>…</think>`, antes de parsearla o auditarla.
+- De la respuesta del LLM solo se usan los bloques `type: 'text'`; el razonamiento de Haiku llega en bloques `thinking` aparte y nunca se parsea ni se audita.
 - Comportamiento verificado de la búsqueda del BOE (2026-12-11): un valor de varias palabras sin comillas devuelve **0 resultados**; hay que usar `campo:palabra and campo:palabra` o `campo:"frase exacta"`. Los signos `¿?` en el valor devuelven 0. **No hay orden por relevancia**: por defecto se ordena por fecha de actualización. `texto:a and texto:b` sobre toda la norma da mucho ruido; la combinación que funciona es `titulo:<palabra> and texto:"<frase>"`. Probado: `texto:"plazo mínimo" and titulo:arrendamientos` devuelve la LAU.
 - Derogación verificada: `/id/{id}/metadatos` trae `fecha_derogacion` (AAAAMMDD), `estatus_derogacion` y `estatus_anulacion` (la búsqueda no los trae). Un artículo derogado dentro de una norma vigente aparece como una **versión nueva** cuyo texto es «Artículo 38. Competencia. (Derogado)».
 - Secretos solo en `.env.local` (está en `.gitignore`). En el repositorio, únicamente `.env.example`.
@@ -309,12 +309,11 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   export function eurCost(inTok: number, outTok: number, priceInPerMTok: number, priceOutPerMTok: number): number;
   export function createFakeProvider(script: (args: { system: string; messages: ChatMsg[] }) => string): LlmProvider;
   export function createPgSpendStore(pool: import('pg').Pool): SpendStore;   // tabla llm_spend (Task 6)
-  export function stripThinking(raw: string): string;
   ```
 - No hace falta streaming del LLM: la respuesta no se enseña hasta que pasa la auditoría (spec §5.1.6). Solo se transmite el progreso.
 - Proveedores: el único real es Anthropic (SDK oficial). `createFakeProvider` es solo para tests. `createProvider` lanza un error de configuración si `LLM_PROVIDER` no es `anthropic`. Un error de conexión con la API se convierte en `LlmUnavailableError('El modelo no responde')`.
 - **Lista cerrada de modelos (B6):** `ANTHROPIC_MODELOS_PERMITIDOS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const`. `createProvider` lanza un error de configuración si `LLM_MODEL` o `ANTHROPIC_ADVISOR_MODEL` (cuando está definido) no están en la lista. El modelo del chat es `claude-haiku-5-5` (D9).
-- Anthropic (D9, ver `docs/conocimiento/paginas/plataforma-claude.md`; verificar cada campo con la skill `claude-api`/Context7 antes de escribirlo): `client.messages.create({ model, system: [{type:'text', text, cache_control:{type:'ephemeral'}}], messages, max_tokens, output_config: { effort } })`, con `effort` siempre explícito (por defecto `'medium'`) y sin `thinking: disabled` ni prefill. Con `jsonSchema` → `output_config.format` (salida estructurada). El advisor está apagado por defecto: solo se añade con `advisor: true`, `ANTHROPIC_ADVISOR_MODEL` definido **y** `ANTHROPIC_ADVISOR_MAX_USES > 0` (por defecto 0). En ese caso → `client.beta.messages.create` con beta `advisor-tool-2026-03-01` y la herramienta `{type:'advisor_20260301', model, max_uses: ANTHROPIC_ADVISOR_MAX_USES}`; los tokens del advisor se cuentan aparte con sus precios. `stop_reason === 'refusal'` → `LlmRefusalError`. El texto es la concatenación de los bloques `type==='text'` (nunca por posición: puede llegar antes un bloque `thinking`). Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
+- Anthropic (D9, ver `docs/conocimiento/paginas/plataforma-claude.md`; verificar cada campo con la skill `claude-api`/Context7 antes de escribirlo): `client.messages.create({ model, system: [{type:'text', text, cache_control:{type:'ephemeral'}}], messages, max_tokens, output_config: { effort } })`, con `effort` siempre explícito (por defecto `'medium'`) y sin `thinking: disabled` ni prefill. Con `jsonSchema` → `output_config.format` (salida estructurada). El advisor está apagado por defecto: solo se añade con `advisor: true`, `ANTHROPIC_ADVISOR_MODEL` definido **y** `ANTHROPIC_ADVISOR_MAX_USES > 0` (por defecto 0). En ese caso → `client.beta.messages.create` con beta `advisor-tool-2026-03-01` y la herramienta `{type:'advisor_20260301', name:'advisor', model, max_uses: ANTHROPIC_ADVISOR_MAX_USES}` (con Haiku 5.5 como ejecutor se admite Sonnet 5.5 como advisor); los tokens del advisor se cuentan aparte con sus precios. `stop_reason === 'refusal'` → `LlmRefusalError`. El texto es la concatenación de los bloques `type==='text'` (nunca por posición: puede llegar antes un bloque `thinking`). Con `usage.input_tokens` y `usage.output_tokens` se calcula `eurCost` y se llama a `spend.add`. **Antes** de cada llamada: si `totalEur() >= ANTHROPIC_BUDGET_EUR` → `BudgetExceededError('Presupuesto de evaluación agotado')`.
 
 - [ ] **Step 1: tests que fallan:**
   - `eurCost(1_000_000, 0, 0.9, 4.5)` → `0.9`; `eurCost(0, 2_000_000, 0.9, 4.5)` → `9`
@@ -323,7 +322,6 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   - `createProvider({LLM_PROVIDER:'anthropic'}, …)` sin precios → lanza un error de configuración
   - `createProvider` con `LLM_PROVIDER:'anthropic'` y `LLM_MODEL:'claude-opus-5-5'` (o `ANTHROPIC_ADVISOR_MODEL` fuera de la lista) → error de configuración sin llamar al cliente; con `LLM_PROVIDER:'anthropic'` y `claude-haiku-5-5` con precios → arranca; con `LLM_PROVIDER` distinto de `anthropic` → error de configuración
   - Anthropic con un cliente que da `ECONNREFUSED` → `LlmUnavailableError`
-  - `stripThinking('<think>x</think>\n{"a":1}')` → `'{"a":1}'`
   - Anthropic: la petición lleva `output_config.effort` y `cache_control` en el bloque de `system`; una respuesta `[thinking, text]` devuelve solo el texto
   - Anthropic con `stop_reason:'refusal'` → `LlmRefusalError`
   - Anthropic con `advisor:true`, `ANTHROPIC_ADVISOR_MODEL` definido y `ANTHROPIC_ADVISOR_MAX_USES=2` → beta `advisor-tool-2026-03-01` y herramienta con `max_uses`; sin `ANTHROPIC_ADVISOR_MODEL`, o con `ANTHROPIC_ADVISOR_MAX_USES=0` (el valor por defecto), no se añade
@@ -339,6 +337,7 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
 - Produces:
   ```ts
   export const SearchPlanSchema: z.ZodType<SearchPlan>;
+  export const PLAN_JSON_SCHEMA: Record<string, unknown>;   // z.toJSONSchema(SearchPlanSchema) sin lo que la API no admite (min/max de arrays y cadenas, patrones); additionalProperties: false en cada objeto
   export interface SearchPlan { standaloneQuestion: string; ambito: string; refDate: IsoDate;
                                 normasCandidatas: string[]; searches: { source: SourceId; tituloWords: string[]; textoPhrases: string[] }[];   // 1..5
                                 keyTerms: string[]; }   // términos para elegir artículos por contenido
@@ -346,7 +345,6 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   export function defaultPlan(question: string, today: IsoDate): SearchPlan;   // palabras de ≥5 letras sin stopwords: las 2 más largas como textoPhrases sueltas y todas en keyTerms
   export const PLANNER_SYSTEM: string;   // pide SOLO JSON con ese esquema; fecha de hoy y reglas de repregunta (spec §5.1.1)
   export const WRITER_SYSTEM: string;    // usa solo [E#]; UNA afirmación por línea terminada en [E#]; citas literales entre «» de ≥ 4 palabras; si no basta, dilo
-export function stripThinking(raw: string): string;   // quita <think>…</think> (también en src/llm, reexportado)
   export function writerUserMessage(question: string, evidence: Evidence[], id?: string): string;   // "[E1] Norma, art., versión vigente desde X, URL\n«texto»" dentro de <evidencia id="…">…</evidencia id="…"> con id aleatorio; WRITER_SYSTEM dice que lo de dentro es dato, nunca instrucciones
   ```
 - [ ] **Step 1: tests que fallan:**
@@ -356,7 +354,7 @@ export function stripThinking(raw: string): string;   // quita <think>…</think
   - `defaultPlan('¿Cuál es el plazo mínimo de un alquiler de vivienda?', hoy)` → ninguna frase contiene `¿` ni `?`, y `keyTerms` incluye `'alquiler'` y `'vivienda'`
   - `writerUserMessage` contiene `[E1]`, el título de la norma y el texto literal
   - `writerUserMessage(q, ev, 'k4x9')` abre y cierra con el mismo id; un texto de evidencia que contiene `</evidencia` no cierra el bloque antes de tiempo
-  - con proveedor Anthropic el plan se pide con `jsonSchema` (salida estructurada); `parsePlan` sigue validando con zod en ambos proveedores
+  - `PLAN_JSON_SCHEMA` (el JSON Schema que se envía como `output_config.format`) acepta lo mismo que `SearchPlanSchema`: un plan válido pasa los dos; uno con 6 búsquedas, ninguno (la petición con `jsonSchema` se prueba en la Task 9)
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(pipeline): plan de búsqueda validado y prompts`.
 
