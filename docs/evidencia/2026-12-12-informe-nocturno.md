@@ -34,3 +34,12 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
 
 - Propuestas pendientes: sinónimos con EuroVoc y las materias del BOE, índice por lotes con Haiku y las fuentes
   siguientes. El aviso del gancho de cierre (D33) seguirá saliendo mientras haya commits de Claude sin auditar.
+
+## Actualización (durante el brazo base)
+
+- La auditoría A03 de Codex encontró un fallo en mi script de alcance (P1: el denominador dependía del informe); lo
+  corregí y lo fijé como enmienda en `eval/PRERREGISTRO.md` antes de abrir ninguna cifra. P2 (métrica compuesta) queda
+  como límite conocido.
+- El brazo base corre con la migración 003 de T42 aplicada en la base compartida (la aplicaron sus tests).
+- T44 deja el límite de candidatas en 3: con `MAX_NORMS = 5`, un límite de 5 llenaría las candidatas con la primera
+  búsqueda.

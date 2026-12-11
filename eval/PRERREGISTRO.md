@@ -130,3 +130,20 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   ayudar a nadie). Se informa además la cobertura, las abstenciones indebidas y las técnicas de cada réplica. Si no se cumple, T44
   se revierte y se informa igual.
 - Nada de lo anterior se ajusta mirando los resultados: un cambio de esta regla es una versión nueva, antes de medir.
+
+### Enmienda 1 de la regla de T44 (alcance v2), antes de abrir ninguna cifra de la línea base (2026-12-12)
+
+- Motivo: auditoría A03, P1. El script contaba los respondibles presentes en el informe; un caso ausente o repetido
+  cambiaba el denominador. **Alcance v2**: el denominador son los **80 respondibles de la batería sellada**; un caso
+  ausente del informe cuenta como no alcanzado; un caso repetido o ajeno a la batería aborta el cálculo. Script
+  `docs/evidencia/2026-12-12-alcance.py`, sha256 `99d427dd3f0fc64b173c74d4d7dca257c826c62e4b73babeae3167cc68d71c86`
+  (sustituye a la huella anterior); en el informe de la réplica de prueba sigue dando 55,0 %.
+- Del brazo base solo se ha visto que avanza (registro de gasto en 1,5639 € y 2.759 cargos, caché escribiendo); ninguna
+  métrica. El brazo base corre con la migración 003 de T42 ya aplicada en la base compartida; el brazo T44, igual.
+- Durante los brazos también puede cambiar este archivo (solo enmiendas anteriores a leer cifras).
+- **Límite conocido** (A03, P2): la métrica es compuesta. En una abstención cuenta la norma esperada entre las
+  candidatas; en una respuesta, solo en la evidencia (que sale siempre de las candidatas, `src/pipeline/run.ts:125-134`),
+  porque el informe no guarda las candidatas de las respuestas. Así el alcance nunca supera a la recuperación real y el
+  hueco solo está en las respuestas; como T44 debería convertir abstenciones en respuestas, el sesgo va **contra** la
+  adopción. No se instrumenta porque cambiaría `eval/run.ts` entre los brazos; el script informa, sin decidir con
+  ello, cuántas respuestas no tienen la norma esperada en la evidencia.
