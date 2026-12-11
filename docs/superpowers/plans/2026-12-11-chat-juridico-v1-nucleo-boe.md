@@ -236,8 +236,8 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
 - El texto de una versión es el contenido de sus `<p>` unidos con `\n` y sin etiquetas.
 - El cliente espera `minIntervalMs` (por defecto 1000) entre peticiones y aplica `timeoutMs` (por defecto 10000). Un 4xx o 5xx, o un timeout, lanza `SourceUnavailableError`. Un 403 no se reintenta nunca; un 5xx se reintenta una sola vez.
 
-- [ ] **Step 1:** Descargar los fixtures reales con `curl`, con 1 s entre peticiones: la búsqueda `texto:"plazo mínimo" and titulo:arrendamientos`, `/texto` completo y `/metadatos` de `BOE-A-1994-26003` (LAU), y `/metadatos` y bloque `a1` de `BOE-A-1992-26318` (Ley 30/1992, derogada el 2021-04-02).
-- [ ] **Step 2: tests que fallan** (`parse.test.ts`):
+- [x] **Step 1:** Descargar los fixtures reales con `curl`, con 1 s entre peticiones: la búsqueda `texto:"plazo mínimo" and titulo:arrendamientos`, `/texto` completo y `/metadatos` de `BOE-A-1994-26003` (LAU), y `/metadatos` y bloque `a1` de `BOE-A-1992-26318` (Ley 30/1992, derogada el 2021-04-02).
+- [x] **Step 2: tests que fallan** (`parse.test.ts`):
   - `parseSearch` devuelve `id='BOE-A-1994-26003'`, `titulo` que empieza por `'Ley 29/1994'`, `vigenciaAgotada=false` y `fechaVigencia='1995-01-01'`
   - `parseBlock` devuelve `blockId='a9'`, ≥ 1 versión, y el texto de la primera contiene `'Plazo mínimo'`
   - `parseIndex` contiene `{blockId:'a9', titulo:'Artículo 9'}`
@@ -246,14 +246,14 @@ Detalles fijados por la spec y la verificación del 2026-12-11:
   - `parseFullText(lau)` → 90 bloques; el bloque `a38` tiene una última versión cuyo texto contiene `(Derogado)`
   - `buildQueryString({tituloWords:['arrendamientos'], textoPhrases:['plazo mínimo']})` → `'titulo:arrendamientos and texto:"plazo mínimo"'`; con `'¿plazo?'` se quitan los signos
   - `rankNormas` pone una Ley estatal no agotada por delante de una Orden y de una ley autonómica
-- [ ] **Step 3: tests que fallan** (`client.test.ts`, con un `fetch` falso):
+- [x] **Step 3: tests que fallan** (`client.test.ts`, con un `fetch` falso):
   - dos llamadas seguidas → la segunda empieza ≥ 1000 ms después (con temporizadores falsos de Vitest)
   - una respuesta 403 → `SourceUnavailableError(status 403)` y **una sola** llamada a fetch
   - un 503 y luego un 200 → resultado correcto y 2 llamadas
   - la búsqueda envía la cabecera `Accept: application/json`; el bloque, `application/xml`
-- [ ] **Step 4:** FAIL → **Step 5:** implementar → **Step 6:** PASS.
-- [ ] **Step 7:** `tests/live/boe.live.test.ts`: una búsqueda real y un bloque real. Ejecutar `pnpm test:live` una vez → PASS.
-- [ ] **Step 8: Commit** `feat(boe): conector de legislación consolidada con fixtures reales`.
+- [x] **Step 4:** FAIL → **Step 5:** implementar → **Step 6:** PASS.
+- [x] **Step 7:** `tests/live/boe.live.test.ts`: una búsqueda real y un bloque real. Ejecutar `pnpm test:live` una vez → PASS.
+- [x] **Step 8: Commit** `feat(boe): conector de legislación consolidada con fixtures reales`.
 
 ### Task 6: Caché en Postgres
 

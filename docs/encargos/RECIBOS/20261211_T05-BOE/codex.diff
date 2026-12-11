@@ -1,0 +1,623 @@
+diff --git a/src/sources/boe/client.ts b/src/sources/boe/client.ts
+new file mode 100644
+index 0000000..1317a87
+--- /dev/null
++++ b/src/sources/boe/client.ts
+@@ -0,0 +1,86 @@
++// NUEVO-PORQUE: encapsula el acceso al BOE con negociación de formato y ritmo de peticiones.
++import { SourceUnavailableError, type SourceConnector } from '../types';
++import { buildQueryString, parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch, rankNormas } from './parse';
++
++const BASE = 'https://www.boe.es/datosabiertos/api/legislacion-consolidada';
++
++interface BoeDeps {
++  fetch: typeof fetch;
++  minIntervalMs?: number;
++  timeoutMs?: number;
++}
++
++function createRateLimiter(interval: number) {
++  let queue = Promise.resolve();
++  let lastStart = -Infinity;
++
++  return function waitForTurn() {
++    queue = queue.then(async () => {
++      const remaining = lastStart + interval - performance.now();
++      if (remaining > 0) await new Promise(resolve => setTimeout(resolve, Math.ceil(remaining)));
++      lastStart = performance.now();
++    });
++    return queue;
++  };
++}
++
++export function createBoeConnector({
++  fetch, minIntervalMs = 1000, timeoutMs = 10_000,
++}: BoeDeps): SourceConnector {
++  const waitForTurn = createRateLimiter(minIntervalMs);
++
++  async function attempt<T>(path: string, accept: string, read: (response: Response) => Promise<T>): Promise<T> {
++    await waitForTurn();
++    const controller = new AbortController();
++    const timer = setTimeout(() => controller.abort(), timeoutMs);
++    try {
++      const response = await fetch(BASE + path, {
++        headers: { Accept: accept, 'User-Agent': 'chat-juridico-local/0.1' },
++        signal: controller.signal,
++      });
++      if (!response.ok) throw new SourceUnavailableError('boe', response.status);
++      return await read(response);
++    } catch (error) {
++      if (controller.signal.aborted) throw new SourceUnavailableError('boe', 'timeout');
++      throw error;
++    } finally {
++      clearTimeout(timer);
++    }
++  }
++
++  async function request<T>(path: string, accept: string, read: (response: Response) => Promise<T>) {
++    try {
++      return await attempt(path, accept, read);
++    } catch (error) {
++      if (error instanceof SourceUnavailableError && typeof error.status === 'number' && error.status >= 500) {
++        return attempt(path, accept, read);
++      }
++      throw error;
++    }
++  }
++
++  const getJson = (path: string) => request<unknown>(path, 'application/json', response => response.json());
++  const getXml = (path: string) => request(path, 'application/xml', response => response.text());
++  const normaPath = (id: string) => `/id/${encodeURIComponent(id)}`;
++
++  return {
++    source: 'boe',
++    async search(q, limit) {
++      const query = JSON.stringify({ query: { query_string: { query: buildQueryString(q) } } });
++      const params = new URLSearchParams({ query, limit: String(limit) });
++      return rankNormas(parseSearch(await getJson(`?${params}`)));
++    },
++    async getIndex(id) {
++      return parseIndex(await getXml(`${normaPath(id)}/texto/indice`));
++    },
++    async getBlock(id, blockId) {
++      return parseBlock(id, await getXml(`${normaPath(id)}/texto/bloque/${encodeURIComponent(blockId)}`));
++    },
++    async getMetadata(id) {
++      return parseMetadata(await getJson(`${normaPath(id)}/metadatos`));
++    },
++    async getFullText(id) {
++      return parseFullText(id, await getXml(`${normaPath(id)}/texto`));
++    },
++  };
++}
+diff --git a/src/sources/boe/parse.ts b/src/sources/boe/parse.ts
+new file mode 100644
+index 0000000..548f35e
+--- /dev/null
++++ b/src/sources/boe/parse.ts
+@@ -0,0 +1,174 @@
++// NUEVO-PORQUE: traduce el JSON y el XML del BOE a bloques y metadatos verificables.
++import { XMLParser, XMLValidator } from 'fast-xml-parser';
++import { z } from 'zod';
++import { boeDateToIso, type Block, type BlockVersion, type NormaMeta } from '../../domain/types';
++import type { SearchQuery } from '../types';
++import { metadataSchema, searchSchema } from './schemas';
++
++type NormaBoe = z.infer<typeof searchSchema>['data'][number];
++
++function fechaOpcional(fecha: string | null | undefined) {
++  return fecha ? boeDateToIso(fecha) : null;
++}
++
++function normaMeta(norma: NormaBoe): NormaMeta {
++  const id = norma.identificador;
++  return {
++    source: 'boe',
++    id,
++    titulo: norma.titulo,
++    rango: norma.rango.texto,
++    ambito: norma.ambito.texto,
++    fechaVigencia: fechaOpcional(norma.fecha_vigencia),
++    vigenciaAgotada: norma.vigencia_agotada === 'S',
++    fechaDerogacion: null,
++    anulada: false,
++    fechaActualizacion: norma.fecha_actualizacion,
++    url: `https://www.boe.es/buscar/act.php?id=${id}`,
++    urlEli: norma.url_eli ?? null,
++  };
++}
++
++export function parseSearch(json: unknown): NormaMeta[] {
++  const result = searchSchema.safeParse(json);
++  if (!result.success) throw result.error;
++  return result.data.data.map(normaMeta);
++}
++
++export function parseMetadata(json: unknown): NormaMeta {
++  const result = metadataSchema.safeParse(json);
++  if (!result.success) throw result.error;
++  const [norma] = result.data.data;
++  return {
++    ...normaMeta(norma),
++    fechaDerogacion: fechaOpcional(norma.fecha_derogacion),
++    anulada: norma.estatus_anulacion === 'S',
++  };
++}
++
++interface XmlNode {
++  [tag: string]: XmlNode[] | Record<string, string> | string | undefined;
++  ':@'?: Record<string, string>;
++}
++
++const xmlParser = new XMLParser({
++  preserveOrder: true,
++  ignoreAttributes: false,
++  attributeNamePrefix: '',
++  trimValues: false,
++  parseTagValue: false,
++});
++
++function elements(nodes: XmlNode[], tag: string) {
++  return nodes.filter(node => Object.hasOwn(node, tag));
++}
++
++function children(node: XmlNode | undefined, tag: string): XmlNode[] {
++  const value = node?.[tag];
++  return Array.isArray(value) ? value : [];
++}
++
++function requireElement(nodes: XmlNode[], tag: string) {
++  const [node] = elements(nodes, tag);
++  if (!node) throw new Error(`Falta <${tag}> en el XML del BOE`);
++  return children(node, tag);
++}
++
++function textContent(nodes: XmlNode[]): string {
++  return nodes.flatMap(node => Object.values(node).map(value => {
++    if (typeof value === 'string') return value;
++    return Array.isArray(value) ? textContent(value) : '';
++  })).join('');
++}
++
++function xmlData(xml: string): XmlNode[] {
++  if (XMLValidator.validate(xml) !== true) throw new Error('XML del BOE no válido');
++  const response = requireElement(xmlParser.parse(xml) as XmlNode[], 'response');
++  const status = requireElement(response, 'status');
++  if (textContent(requireElement(status, 'code')).trim() !== '200') {
++    throw new Error('Estado de API no válido en el XML del BOE');
++  }
++  return requireElement(response, 'data');
++}
++
++const indexEntry = z.object({ blockId: z.string().min(1), titulo: z.string() });
++const blockAttributes = z.object({ id: z.string().min(1), titulo: z.string().default('') });
++const versionAttributes = z.object({
++  id_norma: z.string().min(1),
++  fecha_publicacion: z.string(),
++  fecha_vigencia: z.string(),
++});
++
++export function parseIndex(xml: string): { blockId: string; titulo: string }[] {
++  return elements(xmlData(xml), 'bloque').map(node => {
++    const content = children(node, 'bloque');
++    return indexEntry.parse({
++      blockId: textContent(requireElement(content, 'id')).trim(),
++      titulo: textContent(requireElement(content, 'titulo')).trim(),
++    });
++  });
++}
++
++function versionText(nodes: XmlNode[]): string {
++  return elements(nodes, 'p')
++    .filter(node => !node[':@']?.class?.startsWith('nota_pie'))
++    .map(node => textContent(children(node, 'p')).replace(/\s+/g, ' ').trim())
++    .join('\n');
++}
++
++function parseVersion(node: XmlNode): BlockVersion[] {
++  const attrs = versionAttributes.parse(node[':@']);
++  // Una fecha vacía no permite seleccionar esta redacción como vigente.
++  if (attrs.fecha_vigencia === '') return [];
++  return [{
++    idNorma: attrs.id_norma,
++    fechaPublicacion: boeDateToIso(attrs.fecha_publicacion),
++    fechaVigencia: boeDateToIso(attrs.fecha_vigencia),
++    text: versionText(children(node, 'version')),
++  }];
++}
++
++function readBlock(normaId: string, node: XmlNode): Block {
++  const { id, titulo } = blockAttributes.parse(node[':@']);
++  return {
++    source: 'boe',
++    normaId,
++    blockId: id,
++    titulo,
++    versions: elements(children(node, 'bloque'), 'version').flatMap(parseVersion),
++  };
++}
++
++export function parseBlock(normaId: string, xml: string): Block {
++  const [node] = elements(xmlData(xml), 'bloque');
++  if (!node) throw new Error('Falta el bloque en el XML del BOE');
++  return readBlock(normaId, node);
++}
++
++export function parseFullText(normaId: string, xml: string): Block[] {
++  return elements(requireElement(xmlData(xml), 'texto'), 'bloque').map(node => readBlock(normaId, node));
++}
++
++function limpiar(terminos: string[]): string[] {
++  return terminos.map(termino => termino.replace(/[¿?¡!"]/g, '').trim()).filter(Boolean);
++}
++
++export function buildQueryString(q: SearchQuery): string {
++  return [
++    ...limpiar(q.tituloWords).map(word => `titulo:${word}`),
++    ...limpiar(q.textoPhrases).map(phrase => `texto:"${phrase}"`),
++  ].join(' and ');
++}
++
++const rangos = new Map([
++  ['Ley', 3], ['Real Decreto Legislativo', 3], ['Real Decreto-ley', 3],
++  ['Real Decreto', 2], ['Orden', 1],
++]);
++
++export function rankNormas(ns: NormaMeta[]): NormaMeta[] {
++  return ns.toSorted((a, b) =>
++    Number(b.ambito === 'Estatal') - Number(a.ambito === 'Estatal') ||
++    Number(a.vigenciaAgotada) - Number(b.vigenciaAgotada) ||
++    (rangos.get(b.rango) ?? 0) - (rangos.get(a.rango) ?? 0),
++  );
++}
+diff --git a/src/sources/boe/schemas.ts b/src/sources/boe/schemas.ts
+new file mode 100644
+index 0000000..66d870f
+--- /dev/null
++++ b/src/sources/boe/schemas.ts
+@@ -0,0 +1,27 @@
++// NUEVO-PORQUE: valida las respuestas JSON del BOE antes de convertirlas a metadatos jurídicos.
++import { z } from 'zod';
++
++const descripcion = z.object({ texto: z.string() });
++const indicador = z.enum(['S', 'N']);
++const estado = z.object({ code: z.literal('200') });
++
++const norma = z.object({
++  identificador: z.string().min(1),
++  titulo: z.string().min(1),
++  rango: descripcion,
++  ambito: descripcion,
++  fecha_vigencia: z.string().nullish(),
++  fecha_actualizacion: z.string().min(1),
++  vigencia_agotada: indicador,
++  url_eli: z.url().nullish(),
++});
++
++export const searchSchema = z.object({ status: estado, data: z.array(norma) });
++
++export const metadataSchema = z.object({
++  status: estado,
++  data: z.tuple([norma.extend({
++    fecha_derogacion: z.string().nullish(),
++    estatus_anulacion: indicador,
++  })]),
++});
+diff --git a/src/sources/types.ts b/src/sources/types.ts
+new file mode 100644
+index 0000000..b6ea317
+--- /dev/null
++++ b/src/sources/types.ts
+@@ -0,0 +1,23 @@
++// NUEVO-PORQUE: define el contrato de consulta y recuperación para las fuentes oficiales.
++import type { Block, NormaMeta, SourceId } from '../domain/types';
++
++export interface SearchQuery {
++  tituloWords: string[];
++  textoPhrases: string[];
++}
++
++export interface SourceConnector {
++  source: SourceId;
++  search(q: SearchQuery, limit: number): Promise<NormaMeta[]>;
++  getIndex(normaId: string): Promise<{ blockId: string; titulo: string }[]>;
++  getBlock(normaId: string, blockId: string): Promise<Block>;
++  getMetadata(normaId: string): Promise<NormaMeta>;
++  getFullText(normaId: string): Promise<Block[]>;
++}
++
++export class SourceUnavailableError extends Error {
++  constructor(public source: SourceId, public status: number | 'timeout') {
++    super(`Fuente ${source} no disponible (${status})`);
++    this.name = 'SourceUnavailableError';
++  }
++}
+diff --git a/tests/live/boe.live.test.ts b/tests/live/boe.live.test.ts
+new file mode 100644
+index 0000000..6a583c0
+--- /dev/null
++++ b/tests/live/boe.live.test.ts
+@@ -0,0 +1,15 @@
++// NUEVO-PORQUE: comprueba la búsqueda y el bloque de la LAU con la API oficial.
++import { expect, it } from 'vitest';
++import { createBoeConnector } from '../../src/sources/boe/client';
++
++// Stryker descubre también este directorio y debe trabajar sin red.
++it.skipIf(Boolean(process.env.STRYKER_MUTATOR_WORKER))('encuentra la LAU y recupera las versiones de su artículo 9', async () => {
++  const boe = createBoeConnector({ fetch, minIntervalMs: 1000 });
++  const normas = await boe.search({ tituloWords: ['arrendamientos'], textoPhrases: ['plazo mínimo'] }, 20);
++  const lau = normas.find(norma => norma.id === 'BOE-A-1994-26003');
++  expect(lau).toBeDefined();
++  if (!lau) throw new Error('La búsqueda del BOE no devolvió la LAU');
++  const bloque = await boe.getBlock(lau.id, 'a9');
++  expect(bloque.blockId).toBe('a9');
++  expect(bloque.versions[0]?.text).toMatch(/^Artículo 9\. Plazo mínimo\./);
++}, 45_000);
+diff --git a/tests/sources/boe/client.test.ts b/tests/sources/boe/client.test.ts
+new file mode 100644
+index 0000000..14eac19
+--- /dev/null
++++ b/tests/sources/boe/client.test.ts
+@@ -0,0 +1,107 @@
++// NUEVO-PORQUE: verifica el contrato HTTP del BOE con reloj y transporte controlados.
++import { readFileSync } from 'node:fs';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { createBoeConnector } from '../../../src/sources/boe/client';
++import { SourceUnavailableError } from '../../../src/sources/types';
++
++const lau = 'BOE-A-1994-26003';
++const base = 'https://www.boe.es/datosabiertos/api/legislacion-consolidada';
++const q = { tituloWords: ['arrendamientos'], textoPhrases: ['plazo mínimo'] };
++const ok = (name = 'busqueda-lau.json') =>
++  new Response(readFileSync(new URL(`../../fixtures/boe/${name}`, import.meta.url), 'utf8'));
++const url = (input: Parameters<typeof fetch>[0]) => new URL(String(input));
++
++beforeEach(() => vi.useFakeTimers());
++afterEach(() => vi.useRealTimers());
++
++it('espacia los inicios concurrentes con el intervalo predeterminado', async () => {
++  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => ok());
++  const client = createBoeConnector({ fetch });
++  const requests = Promise.all([client.search(q, 20), client.search(q, 20), client.search(q, 20)]);
++
++  await vi.advanceTimersByTimeAsync(0);
++  expect(fetch).toHaveBeenCalledTimes(1);
++  await vi.advanceTimersByTimeAsync(999);
++  expect(fetch).toHaveBeenCalledTimes(1);
++  await vi.advanceTimersByTimeAsync(1);
++  expect(fetch).toHaveBeenCalledTimes(2);
++  await vi.advanceTimersByTimeAsync(999);
++  expect(fetch).toHaveBeenCalledTimes(2);
++  await vi.advanceTimersByTimeAsync(1);
++  expect(fetch).toHaveBeenCalledTimes(3);
++  await requests;
++});
++
++it.each([403, 404])('informa HTTP %i sin reintentar', async (status) => {
++  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status }));
++  const promise = createBoeConnector({ fetch }).search(q, 20);
++  await expect(promise).rejects.toBeInstanceOf(SourceUnavailableError);
++  await expect(promise).rejects.toMatchObject({ source: 'boe', status });
++  expect(fetch).toHaveBeenCalledTimes(1);
++});
++
++it.each([200, 503])('reintenta el 503 una sola vez con segunda respuesta %i', async (status) => {
++  const fetch = vi.fn<typeof globalThis.fetch>()
++    .mockResolvedValueOnce(new Response(null, { status: 503 }))
++    .mockResolvedValueOnce(status === 200 ? ok() : new Response(null, { status }));
++  const promise = createBoeConnector({ fetch, minIntervalMs: 25 }).search(q, 20);
++  const check = status === 200
++    ? expect(promise).resolves.toContainEqual(expect.objectContaining({ id: lau }))
++    : expect(promise).rejects.toMatchObject({ source: 'boe', status: 503 });
++  await vi.advanceTimersByTimeAsync(24);
++  expect(fetch).toHaveBeenCalledTimes(1);
++  await vi.advanceTimersByTimeAsync(1);
++  await check;
++  expect(fetch).toHaveBeenCalledTimes(2);
++});
++
++it.each([['personalizado', 50], ['predeterminado', 10_000]] as const)(
++  'aborta una petición con el timeout %s', async (mode, ms) => {
++    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((_input, init) =>
++      new Promise((_resolve, reject) => {
++        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
++      }),
++    );
++    const options = mode === 'personalizado' ? { timeoutMs: ms } : {};
++    const promise = createBoeConnector({ fetch, ...options }).search(q, 20);
++    const check = expect(promise).rejects.toMatchObject({ source: 'boe', status: 'timeout' });
++    await vi.advanceTimersByTimeAsync(ms - 1);
++    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
++    await vi.advanceTimersByTimeAsync(1);
++    await check;
++    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
++    expect(fetch).toHaveBeenCalledTimes(1);
++  },
++);
++
++it('envía consulta codificada, límite y cabeceras a cada endpoint', async () => {
++  const fetch = vi.fn<typeof globalThis.fetch>()
++    .mockImplementationOnce(async () => ok())
++    .mockImplementationOnce(async () => ok('lau-metadatos.json'))
++    .mockImplementationOnce(async () => ok('lau-indice.xml'))
++    .mockImplementationOnce(async () => ok('lau-a9.xml'))
++    .mockImplementationOnce(async () => ok('lau-texto.xml'));
++  const client = createBoeConnector({ fetch, minIntervalMs: 0 });
++  expect(client.source).toBe('boe');
++  const search = await client.search(q, 20);
++  expect(search[0]?.id).toBe(lau);
++  expect(await client.getMetadata(lau)).toMatchObject({ id: lau });
++  expect(await client.getIndex(lau)).toContainEqual({ blockId: 'a9', titulo: 'Artículo 9' });
++  expect(await client.getBlock(lau, 'a9')).toMatchObject({ blockId: 'a9', normaId: lau });
++  expect(await client.getFullText(lau)).toHaveLength(90);
++
++  const [address] = fetch.mock.calls[0]!;
++  expect(url(address).searchParams.get('limit')).toBe('20');
++  expect(url(address).searchParams.get('query')).toBe(JSON.stringify({
++    query: { query_string: { query: 'titulo:arrendamientos and texto:"plazo mínimo"' } },
++  }));
++  expect(String(address)).toContain('%C3%AD');
++  const endpoints = ['', `/id/${lau}/metadatos`, `/id/${lau}/texto/indice`, `/id/${lau}/texto/bloque/a9`, `/id/${lau}/texto`];
++  expect(fetch.mock.calls).toHaveLength(endpoints.length);
++  for (const [i, [input, init]] of fetch.mock.calls.entries()) {
++    expect(url(input).href.split('?')[0]).toBe(base + endpoints[i]);
++    const headers = new Headers(init?.headers);
++    expect(headers.get('accept')).toBe(i < 2 ? 'application/json' : 'application/xml');
++    expect(headers.get('user-agent')).toBe('chat-juridico-local/0.1');
++  }
++});
+diff --git a/tests/sources/boe/parse.test.ts b/tests/sources/boe/parse.test.ts
+new file mode 100644
+index 0000000..dd29ecb
+--- /dev/null
++++ b/tests/sources/boe/parse.test.ts
+@@ -0,0 +1,116 @@
++// NUEVO-PORQUE: fija la transformación de las respuestas reales del BOE a evidencia.
++import { readFileSync } from 'node:fs';
++import { describe, expect, it } from 'vitest';
++import {
++  buildQueryString, parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch, rankNormas,
++} from '../../../src/sources/boe/parse';
++
++const lau = 'BOE-A-1994-26003';
++const fixture = (name: string) => readFileSync(new URL(`../../fixtures/boe/${name}`, import.meta.url), 'utf8');
++
++describe('parseo JSON del BOE', () => {
++  const search = JSON.parse(fixture('busqueda-lau.json'));
++
++  it('mapea los dos resultados y conserva las referencias oficiales', () => {
++    const results = parseSearch(search);
++    expect(results).toHaveLength(2);
++    expect(results.find(n => n.id === lau)).toEqual({
++      source: 'boe', id: lau, titulo: expect.stringMatching(/^Ley 29\/1994/),
++      rango: 'Ley', ambito: 'Estatal', vigenciaAgotada: false, fechaVigencia: '1995-01-01',
++      fechaDerogacion: null, anulada: false, fechaActualizacion: '20261113T084105Z',
++      url: `https://www.boe.es/buscar/act.php?id=${lau}`, urlEli: 'https://www.boe.es/eli/es/l/1994/11/24/29',
++    });
++  });
++
++  it('rechaza un error de API incluso con datos válidos y un registro incompleto', () => {
++    expect(() => parseSearch({ ...search, status: { code: '400' } })).toThrow();
++    expect(() => parseSearch({ status: { code: '400' } })).toThrow();
++    expect(() => parseSearch({ ...search, data: [{ identificador: lau }] })).toThrow();
++  });
++
++  it('mapea la derogación de la Ley 30/1992 y su ausencia en la LAU', () => {
++    const ley30 = parseMetadata(JSON.parse(fixture('ley30-metadatos.json')));
++    expect(ley30).toMatchObject({
++      id: 'BOE-A-1992-26318', fechaDerogacion: '2021-04-02', anulada: false, vigenciaAgotada: true,
++    });
++    expect(parseMetadata(JSON.parse(fixture('lau-metadatos.json'))).fechaDerogacion).toBeNull();
++  });
++
++  it('distingue la anulación y conserva la falta de fecha de vigencia y ELI', () => {
++    const data = [{ ...search.data[0], estatus_anulacion: 'S', fecha_vigencia: null, url_eli: null }];
++    expect(parseMetadata({ ...search, data })).toMatchObject({
++      anulada: true, fechaVigencia: null, urlEli: null,
++    });
++    expect(() => parseMetadata({ ...search, data: [] })).toThrow();
++  });
++});
++
++describe('parseo XML del BOE', () => {
++  it('lee el índice y conserva el preámbulo sin título', () => {
++    const index = parseIndex(fixture('lau-indice.xml'));
++    expect(index).toHaveLength(90);
++    expect(index[0]).toEqual({ blockId: 'preambulo', titulo: '' });
++    expect(index).toContainEqual({ blockId: 'a9', titulo: 'Artículo 9' });
++  });
++
++  it('lee las nueve redacciones del a9 sin notas editoriales', () => {
++    const block = parseBlock(lau, fixture('lau-a9.xml'));
++    expect(block).toMatchObject({ source: 'boe', normaId: lau, blockId: 'a9', titulo: 'Artículo 9' });
++    expect(block.versions).toHaveLength(9);
++    expect(block.versions[0]).toMatchObject({
++      idNorma: lau, fechaPublicacion: '1994-11-25', fechaVigencia: '1995-01-01',
++      text: expect.stringMatching(/^Artículo 9\. Plazo mínimo\.\n1\./),
++    });
++    expect(block.versions[1]?.idNorma).toBe('BOE-A-2009-18733');
++    for (const version of block.versions) expect(version.text).not.toMatch(/Ref\. BOE-|Se modifica|Téngase en cuenta/);
++  });
++
++  it('lee los 90 bloques y excluye la redacción sin fecha de vigencia del a10', () => {
++    const blocks = parseFullText(lau, fixture('lau-texto.xml'));
++    expect(blocks).toHaveLength(90);
++    expect(blocks[0]).toMatchObject({ blockId: 'preambulo', titulo: '' });
++    const versions = blocks.find(b => b.blockId === 'a10')?.versions;
++    expect(versions).toHaveLength(10);
++    expect(versions?.at(-1)?.idNorma).toBe('BOE-A-2026-23754');
++    expect(versions?.some(v => v.idNorma === 'BOE-A-2026-20822')).toBe(false);
++  });
++
++  it('conserva el orden, la puntuación, los números y los párrafos directos', () => {
++    const xml = `<response><status><code>200</code></status><data><bloque id="a1" titulo="Artículo 1">
++      <version id_norma="${lau}" fecha_publicacion="19941125" fecha_vigencia="19950101">
++        <p>  texto  <a href="#x"><em>ref</em></a>, más <strong>001</strong> &amp; otra vez. </p>
++        <p class="nota_pie_2">Nota directa</p><p class="nota_pie">Nota</p>
++        <blockquote><p class="parrafo">Nota anidada</p></blockquote>
++        <p class="parrafo"> Segundo párrafo. </p>
++      </version></bloque></data></response>`;
++    expect(parseBlock(lau, xml).versions[0]?.text).toBe('texto ref, más 001 & otra vez.\nSegundo párrafo.');
++  });
++
++  it('rechaza un estado de API erróneo, XML malformado y un bloque ausente', () => {
++    expect(() => parseIndex('<response><status><code>400</code></status><data/></response>')).toThrow();
++    expect(() => parseFullText(lau, '<response><status><code>200</code></status><data><texto></data></response>')).toThrow();
++    expect(() => parseBlock(lau, '<response><status><code>200</code></status><data/></response>')).toThrow();
++  });
++});
++
++it('construye consultas de título y frases y elimina signos', () => {
++  expect(buildQueryString({ tituloWords: ['¿arrendamientos?', '¡urbanos!'], textoPhrases: ['"plazo mínimo"'] }))
++    .toBe('titulo:arrendamientos and titulo:urbanos and texto:"plazo mínimo"');
++  expect(buildQueryString({ tituloWords: [], textoPhrases: ['¿plazo?'] })).toBe('texto:"plazo"');
++});
++
++it('aplica los tres criterios en orden y conserva los empates', () => {
++  const [base] = parseSearch(JSON.parse(fixture('busqueda-lau.json')));
++  const result = (id: string, rango: string, vigenciaAgotada = false, ambito = 'Estatal') =>
++    ({ ...base!, id, rango, vigenciaAgotada, ambito });
++  const norms = [
++    result('autonómica', 'Ley', false, 'Autonómico'), result('orden', 'Orden'),
++    result('agotada', 'Ley', true), result('otro', 'Resolución'),
++    result('rdl', 'Real Decreto-ley'), result('rd', 'Real Decreto'),
++    result('ley', 'Ley'), result('rdleg', 'Real Decreto Legislativo'),
++  ];
++  expect(rankNormas(norms).map(n => n.id)).toEqual([
++    'rdl', 'ley', 'rdleg', 'rd', 'orden', 'otro', 'agotada', 'autonómica',
++  ]);
++  expect(norms[0]?.id).toBe('autonómica');
++});
+diff --git a/tests/sources/boe/vigencia-real.test.ts b/tests/sources/boe/vigencia-real.test.ts
+new file mode 100644
+index 0000000..f42d5d1
+--- /dev/null
++++ b/tests/sources/boe/vigencia-real.test.ts
+@@ -0,0 +1,27 @@
++// NUEVO-PORQUE: comprueba la vigencia histórica con las redacciones oficiales del a38.
++import { readFileSync } from 'node:fs';
++import { expect, it } from 'vitest';
++import { resolveVigencia } from '../../../src/core/vigencia';
++import { parseIsoDate } from '../../../src/domain/types';
++import { parseFullText, parseMetadata } from '../../../src/sources/boe/parse';
++
++it('reconoce las dos derogaciones del artículo 38 y los periodos vigentes', () => {
++  const fixture = (name: string) => readFileSync(new URL(`../../fixtures/boe/${name}`, import.meta.url), 'utf8');
++  const norma = parseMetadata(JSON.parse(fixture('lau-metadatos.json')));
++  const bloque = parseFullText(norma.id, fixture('lau-texto.xml')).find(b => b.blockId === 'a38');
++  expect(bloque).toBeDefined();
++  if (!bloque) throw new Error('Falta el a38 en la LAU');
++  const vigencia = (date: string) => resolveVigencia(norma, bloque, parseIsoDate(date));
++
++  expect(vigencia('2000-06-01')).toMatchObject({
++    kind: 'vigente', version: { text: expect.stringMatching(/^Artículo 38\. Competencia\./) },
++  });
++  expect(vigencia('2010-01-01')).toEqual({ kind: 'articulo_derogado', desde: '2001-01-08' });
++  expect(vigencia('2026-10-01')).toMatchObject({
++    kind: 'vigente', version: { text: expect.stringMatching(/^Artículo 38\. Sujetos responsables\./) },
++  });
++  expect(vigencia('2026-10-05')).toEqual({ kind: 'articulo_derogado', desde: '2026-10-02' });
++  expect(vigencia('2026-12-11')).toMatchObject({
++    kind: 'vigente', version: { text: expect.stringMatching(/^Artículo 38\. Sujetos responsables\./) },
++  });
++});

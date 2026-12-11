@@ -32,3 +32,6 @@ Comprobado con llamadas reales el 2026-12-11.
 
 ## Uso responsable
 1 petición por segundo, sin reintento en 403 y un reintento en 5xx. Ver [[reutilizacion-fuentes]].
+- Hay redacciones con `fecha_vigencia=""` (LAU a10, `BOE-A-2026-20822`: un cambio que quedó sin efecto antes de
+  entrar en vigor). El parser las descarta: sin fecha no se puede decidir su vigencia (T05).
+- Los metadatos llegan como un array de un elemento en `data`. El preámbulo no tiene título.
