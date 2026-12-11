@@ -3,6 +3,7 @@
 Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 
 - [[boe-api]] — API de legislación consolidada del BOE
+- [[calidad]] — Calidad del código con herramientas probadas (D27)
 - [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
 - [[encargos-codex]] — Encargos a Codex (ciclo completo)
 - [[eurlex]] — EUR-Lex (SOAP y CELLAR)

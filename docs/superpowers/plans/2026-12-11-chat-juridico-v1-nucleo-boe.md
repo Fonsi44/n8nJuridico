@@ -493,4 +493,4 @@ Reglas de `judge`, de la spec §9:
 - `pnpm typecheck && pnpm test` → 0 errores y todos los tests en verde.
 - `pnpm test:live` → BOE real en verde (una sola ejecución).
 - `pnpm eval` con qwen3.5-9b → informe guardado. Anotar en `docs/evidencia/` el número de aprobados, de P0 y de abstenciones.
-- ub-mode «Then Make it Right»: ejecutar crapper, dryer y mutator si están disponibles en esta máquina. Si no lo están, decirlo en el informe final, no darlo por hecho.
+- ub-mode «Then Make it Right» con herramientas probadas (D27), todo dentro de `pnpm verificar`: complejidad ≤ 10 (ESLint) más cobertura ≥ 90 % por archivo (equivalente a crapper), jscpd (dryer) y Stryker con corte del 85 % (mutator).

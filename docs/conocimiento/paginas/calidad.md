@@ -1,0 +1,29 @@
+---
+titulo: Calidad del código con herramientas probadas (D27)
+fuentes: [package.json, stryker.config.json, .jscpd.json, knip.json, vitest.config.ts, eslint.config.mjs, https://stryker-mutator.io/docs/stryker-js/vitest-runner/]
+actualizado: 2026-12-11
+---
+
+`pnpm verificar` (pre-push y CI, ~18 s) = typecheck + lint + `test:cobertura` + `duplicados` + `mutar`.
+
+| Qué mide | Herramienta | Umbral |
+|---|---|---|
+| Funciones simples | regla `complexity` de ESLint | ≤ 10 por función |
+| Código probado | cobertura v8 de Vitest (`pnpm test:cobertura`) | ≥ 90 % por archivo de `src/` |
+| Duplicados | jscpd 5 (`pnpm duplicados`) sobre `src/` y `herramientas/` | ≤ 1 % (50 tokens) |
+| Tests que de verdad prueban | Stryker 10 + vitest-runner + typescript-checker (`pnpm mutar`) | corte del 85 % |
+| Código o dependencias sin usar | knip 6 (`pnpm sin-usar`) | bajo demanda, antes de borrar o mover |
+
+## Trampas comprobadas (2026-12-11)
+- **Stryker con pnpm**: no encuentra sus plugins por sí solo (busca en su carpeta aislada de `.pnpm`), así que
+  van en `plugins` de forma explícita.
+- **Stryker copia el proyecto a un sandbox** y falla con el enlace simbólico `.claude/skills` (ENOTSUP), así que
+  `ignorePatterns` excluye lo que no es código.
+- **La caché incremental de Stryker engaña**: dio por superviviente un mutante que un test nuevo ya mataba.
+  Está desactivada (`incremental: false`); con este tamaño, la ejecución completa tarda unos 16 s.
+- **Primera medición**: 75,7 % en el código de T01 y T02. Los tests añadidos (versión retroactiva,
+  texto antes o después del marcador, mensajes de error) la subieron a 94,3 %. Los 4 supervivientes que quedan son
+  equivalentes: `>=` dentro de un `if` que ya excluye la igualdad, `\S*$` tras un `trim` y `\s` en lugar de `\s+`,
+  que el margen `{0,200}` absorbe.
+- **knip** señala como sin usar las dependencias que se instalaron para tareas posteriores. No se borra nada sin
+  comprobar el plan.

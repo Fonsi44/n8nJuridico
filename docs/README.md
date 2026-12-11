@@ -59,6 +59,9 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
 | `eslint.config.mjs` | ESLint sin excepciones. |
 | `vitest.config.ts` | Configuración de los tests. |
 | `next.config.ts` | Configuración de Next.js. |
+| `stryker.config.json` | Mutaciones con Stryker (`pnpm mutar`; corte del 85 %). |
+| `.jscpd.json` | Código duplicado con jscpd (`pnpm duplicados`). |
+| `knip.json` | Código y dependencias sin usar con knip (`pnpm sin-usar`, bajo demanda). |
 | `.env.example` | Variables de entorno sin secretos (los reales, solo en `.env.local`). |
 | `.gitignore` | Lo que no se versiona. |
 | `docs/` | Segundo cerebro: este mapa, decisiones, glosario, conocimiento, spec, plan, recibos y el encargo inicial. |

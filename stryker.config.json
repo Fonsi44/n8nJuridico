@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "plugins": [
+    "@stryker-mutator/vitest-runner",
+    "@stryker-mutator/typescript-checker"
+  ],
+  "testRunner": "vitest",
+  "checkers": [
+    "typescript"
+  ],
+  "tsconfigFile": "tsconfig.json",
+  "mutate": [
+    "src/**/*.ts"
+  ],
+  "reporters": [
+    "clear-text",
+    "progress"
+  ],
+  "incremental": false,
+  "thresholds": {
+    "high": 95,
+    "low": 85,
+    "break": 85
+  },
+  "ignorePatterns": [
+    "/.claude",
+    "/.agents",
+    "/.codex",
+    "/.projectmem",
+    "/docs",
+    "/herramientas",
+    "/graphify-out",
+    "/coverage",
+    "/reports",
+    "/tmp_codex",
+    "/.pnpm-store"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T03-CITAS",
+  "rama": "codex/citas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-citas",
+  "base_oid": "81004f2a9e0b2e47a488921e2ec54988f68ef7c5",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 162,
+  "lineas_diff": 137,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "9bee1f7e7456faf6c93012ebbba82325766348ba2705da3e88243b69c5b25061",
+  "fin_utc": "2026-12-11T08:28:47.832Z"
+}

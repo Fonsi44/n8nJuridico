@@ -1,0 +1,161 @@
+diff --git a/src/core/normalize.ts b/src/core/normalize.ts
+new file mode 100644
+index 0000000..6c966e6
+--- /dev/null
++++ b/src/core/normalize.ts
+@@ -0,0 +1,23 @@
++// NUEVO-PORQUE: centraliza la normalización de texto y números de artículo para cotejar citas.
++export function normalizeText(s: string): string {
++  return s
++    .normalize('NFC')
++    .replace(/<[^<>]*>/gu, ' ')
++    .replace(/[«»“”„"]/gu, '"')
++    .replace(/[‘’']/gu, "'")
++    .replace(/[–—‐‑]/gu, '-')
++    .replace(/\s+/gu, ' ')
++    .trim();
++}
++
++export function normalizeArticleNumber(s: string): string | null {
++  const match = /^(?:(?:artículo|art)\s+|art\.\s*)?([0-9]+)(?:\s*(bis|ter|quater|quinquies|sexies|septies|octies|novies|decies))?$/iu.exec(
++    s.normalize('NFC').trim(),
++  );
++  const digits = match?.[1];
++  if (digits === undefined) return null;
++
++  const number = digits.replace(/^0+(?=[0-9])/u, '');
++  const suffix = match?.[2];
++  return suffix === undefined ? number : `${number}-${suffix.toLowerCase()}`;
++}
+diff --git a/src/core/quotes.ts b/src/core/quotes.ts
+new file mode 100644
+index 0000000..ec02759
+--- /dev/null
++++ b/src/core/quotes.ts
+@@ -0,0 +1,29 @@
++// NUEVO-PORQUE: verifica la presencia ordenada de todos los fragmentos de una cita literal.
++import { normalizeText } from './normalize';
++
++export type QuoteCheck = { ok: true } | { ok: false; reason: 'too_short' | 'not_found' };
++
++export function verifyQuote(quote: string, sourceText: string): QuoteCheck {
++  // Las comillas exteriores delimitan la cita. Las interiores se cotejan con la fuente.
++  const text = quote.trim().replace(/^(?:«([\s\S]*)»|“([\s\S]*)”|„([\s\S]*)[“”]|"([\s\S]*)")$/u, '$1$2$3$4');
++  const fragments = text
++    .split(/\[…\]|\[\.\.\.\]|…|\.\.\./u)
++    .map(normalizeText)
++    .filter(Boolean);
++
++  if (
++    fragments.length === 0 ||
++    fragments.some((fragment) => [...fragment].length < 25 || fragment.split(' ').length < 4)
++  ) {
++    return { ok: false, reason: 'too_short' };
++  }
++
++  const source = normalizeText(sourceText);
++  let offset = 0;
++  for (const fragment of fragments) {
++    const start = source.indexOf(fragment, offset);
++    if (start === -1) return { ok: false, reason: 'not_found' };
++    offset = start + fragment.length;
++  }
++  return { ok: true };
++}
+diff --git a/tests/core/normalize.test.ts b/tests/core/normalize.test.ts
+new file mode 100644
+index 0000000..d674e46
+--- /dev/null
++++ b/tests/core/normalize.test.ts
+@@ -0,0 +1,32 @@
++// NUEVO-PORQUE: fija la normalización admitida para cotejar citas y números de artículo.
++import { expect, test } from 'vitest';
++import { normalizeArticleNumber, normalizeText } from '../../src/core/normalize';
++
++test.each([
++  ['«a» “b” „c" ‘d’', '"a" "b" "c" \'d\''],
++  ['a–b—c‐d‑e', 'a-b-c-d-e'],
++  [' \tLa\u00a0\u00a0duración\n mínima. ', 'La duración mínima.'],
++  ['<p>uno</p><p class="parrafo">dos</p>', 'uno dos'],
++  ['Cafe\u0301, Sí.', 'Café, Sí.'],
++])('normaliza %j a %j', (input, expected) => {
++  expect(normalizeText(input)).toBe(expected);
++});
++
++test.each([
++  ['Artículo 9', '9'],
++  ['artículo 09', '9'],
++  ['art 09', '9'],
++  ['Art. 9', '9'],
++  ['9', '9'],
++  ['4bis', '4-bis'],
++  ['4 bis', '4-bis'],
++  ['4 BIS', '4-bis'],
++  ['art. 4 ter', '4-ter'],
++  ['000', '0'],
++  ['art. 0009007199254740993 decies', '9007199254740993-decies'],
++  ['Disposición adicional primera', null],
++  ['Disposición adicional 4', null],
++  ['foo', null],
++])('normaliza el número de artículo %j a %j', (input, expected) => {
++  expect(normalizeArticleNumber(input)).toBe(expected);
++});
+diff --git a/tests/core/quotes.test.ts b/tests/core/quotes.test.ts
+new file mode 100644
+index 0000000..d1fc156
+--- /dev/null
++++ b/tests/core/quotes.test.ts
+@@ -0,0 +1,53 @@
++// NUEVO-PORQUE: comprueba la literalidad con el texto XML del artículo 9 de la LAU.
++import { expect, test } from 'vitest';
++import { verifyQuote } from '../../src/core/quotes';
++
++const articulo9Lau =
++  '\n        <p class="articulo">Artículo 9. Plazo mínimo.</p>\n        <p class="parrafo">1. La duración del arrendamiento será libremente pactada por las partes.</p>';
++const cita = 'La duración del arrendamiento será libremente';
++const inicio = 'La duración del arrendamiento';
++const final = 'será libremente pactada por las partes.';
++
++test.each([
++  cita,
++  '«La duración del\n  arrendamiento será libremente»',
++  'Plazo mínimo. 1. La duración del arrendamiento',
++  `… ${cita}`,
++])('acepta la cita literal %j', (quote) => {
++  expect(verifyQuote(quote, articulo9Lau)).toEqual({ ok: true });
++});
++
++test.each([
++  'La duracion del arrendamiento será libremente',
++  'la duración del arrendamiento será libremente',
++  'La duración, del arrendamiento será libremente',
++  `${cita} […] ${cita}`,
++  `${cita} […] del arrendamiento será libremente pactada`,
++])('rechaza la cita no literal %j', (quote) => {
++  expect(verifyQuote(quote, articulo9Lau)).toEqual({ ok: false, reason: 'not_found' });
++});
++
++test.each(['[…]', '[...]', '…', '...'])('exige orden con el separador %j', (separator) => {
++  expect(verifyQuote(`${inicio} ${separator} ${final}`, articulo9Lau)).toEqual({ ok: true });
++  expect(verifyQuote(`${final} ${separator} ${inicio}`, articulo9Lau)).toEqual({
++    ok: false,
++    reason: 'not_found',
++  });
++});
++
++test.each([
++  'cinco años',
++  'arrendamiento será libremente',
++  '…',
++  '',
++  'Este fragmento no aparece en la fuente [...] cinco años',
++])('da prioridad a la longitud mínima en %j', (quote) => {
++  expect(verifyQuote(quote, articulo9Lau)).toEqual({ ok: false, reason: 'too_short' });
++});
++
++test('mide el mínimo en puntos de código', () => {
++  const veinticuatro = '😀 abcd efgh ijklmnopqrst';
++  const veinticinco = `${veinticuatro}u`;
++  expect(verifyQuote(veinticuatro, veinticinco)).toEqual({ ok: false, reason: 'too_short' });
++  expect(verifyQuote(veinticinco, veinticinco)).toEqual({ ok: true });
++});

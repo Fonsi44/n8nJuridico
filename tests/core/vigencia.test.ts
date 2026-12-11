@@ -167,3 +167,24 @@ test('elige la misma versión con el bloque en orden inverso y sin modificarlo',
     version: version2013,
   });
 });
+
+// Casos añadidos por la auditoría con Stryker (D27).
+test('una versión retroactiva (publicada después, con vigencia anterior) no gana a la de vigencia mayor', () => {
+  const posterior = crearVersion(lau.id, '2019-03-06', 'Artículo 9. Texto de 2019.', '2019-03-05');
+  const retroactiva = crearVersion(lau.id, '2013-06-06', 'Artículo 9. Corrección retroactiva.', '2020-01-10');
+  expect(resolveVigencia(lau, { ...bloque, versions: [retroactiva, posterior] }, parseIsoDate('2024-03-01'))).toEqual({
+    kind: 'vigente',
+    version: posterior,
+  });
+});
+
+test('el marcador solo cuenta al principio: una nota antes de «Artículo» no deroga', () => {
+  const version = crearVersion(lau.id, '2019-03-06', 'Nota. Artículo 38. Competencia. (Derogado)');
+  expect(resolveVigencia(lau, { ...bloque, versions: [version] }, parseIsoDate('2024-03-01'))).toEqual({ kind: 'vigente', version });
+});
+
+test('el marcador solo cuenta al final: contenido después de «(Derogado)» no deroga', () => {
+  const version = crearVersion(lau.id, '2019-03-06', 'Artículo 38. Competencia. (Derogado) Véase el artículo 39.');
+  expect(resolveVigencia(lau, { ...bloque, versions: [version] }, parseIsoDate('2024-03-01'))).toEqual({ kind: 'vigente', version });
+});
+

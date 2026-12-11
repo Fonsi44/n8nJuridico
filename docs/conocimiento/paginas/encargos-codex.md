@@ -8,8 +8,8 @@ Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Cla
 Skills del ciclo: `encargo-codex` e `integrar-encargo` (`.agents/skills/`). Codex usa las skills
 aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado en T02: ve las de
 `.agents/skills`, arranca sin MCP y `pjm brief` le funciona desde el sandbox apuntando al repo principal.
-- Auditoría sin mutator instalado: muta a mano las condiciones clave y comprueba que algún test falla.
-  En T02 sobrevivió «(Derogada)» en femenino y el auditor añadió ese caso.
+- Auditoría de los tests con Stryker (`pnpm mutar`, dentro de `pnpm verificar`; ver [[calidad]]). Las 7 mutaciones
+  a mano de T02 dejaron pasar 17 mutantes que Stryker sí encontró.
 
 1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.

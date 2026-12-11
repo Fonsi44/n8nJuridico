@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "herramientas/*.mjs",
+    "herramientas/lib/*.test.mjs"
+  ],
+  "project": [
+    "src/**/*.ts",
+    "tests/**/*.ts",
+    "herramientas/**/*.mjs"
+  ],
+  "ignoreBinaries": [
+    "codex",
+    "ccusage"
+  ]
+}

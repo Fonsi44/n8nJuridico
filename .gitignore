@@ -12,3 +12,8 @@ graphify-out/
 .pnpm-store/
 next-env.d.ts
 *.tsbuildinfo
+
+# D27: informes de cobertura y de Stryker
+coverage/
+reports/
+.stryker-tmp/

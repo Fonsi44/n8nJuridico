@@ -10,7 +10,9 @@ y superpowers:verification-before-completion.
 
 1. Lee `META.json` y `RESULTADO.md` del recibo. Confirma que solo cambiaron los archivos permitidos:
    `git -C <worktree> status --short`.
-2. Repite tú las órdenes de «## Tests» en el worktree. Prueba también una sonda que deba fallar.
+2. Repite tú las órdenes de «## Tests» en el worktree. `pnpm verificar` incluye las mutaciones con Stryker
+   (`pnpm mutar`, corte del 85 %): cada mutante superviviente es un test que falta o un mutante equivalente que
+   hay que justificar en REVISION.md. No mutes a mano (D27).
    Revisa el diff contra el plan, la spec y las Global Constraints.
 3. Lo aprendido va primero a su página de `docs/conocimiento/paginas/` o a DECISIONES, nunca solo al recibo.
 4. `REVISION.md` lleva `integrar la rama: SÍ|NO`, los hallazgos P1/P2/P3 y la línea
