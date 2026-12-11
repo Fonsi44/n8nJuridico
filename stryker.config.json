@@ -10,7 +10,8 @@
   ],
   "tsconfigFile": "tsconfig.json",
   "mutate": [
-    "src/**/*.ts"
+    "src/**/*.ts",
+    "eval/**/*.ts"
   ],
   "reporters": [
     "clear-text",
