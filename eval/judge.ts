@@ -1,9 +1,9 @@
 // NUEVO-PORQUE: puntúa el texto servido y su evidencia con la rúbrica prerregistrada.
 import { auditDraft, type SentenceVerdict } from '../src/core/audit';
+import { cotejarGrupo, evidenciasPorRef, evidenciaVigente, vincularCitas } from '../src/core/citas';
 import { normalizeArticleNumber, normalizeText } from '../src/core/normalize';
 import { verifyQuote } from '../src/core/quotes';
-import { resolveVigencia } from '../src/core/vigencia';
-import type { Block, BlockVersion, Evidence, IsoDate } from '../src/domain/types';
+import type { Block, Evidence, IsoDate } from '../src/domain/types';
 import type { FinalAnswer } from '../src/pipeline/contrato';
 import type { EvalCase } from './schema';
 
@@ -25,53 +25,24 @@ export function coincideArticulo(block: Block, articulo: string): boolean {
   return esperado !== null && titulo !== undefined && normalizeArticleNumber(titulo) === esperado;
 }
 
-function mismaVersion(a: BlockVersion, b: BlockVersion): boolean {
-  return a.fechaVigencia === b.fechaVigencia && a.fechaPublicacion === b.fechaPublicacion
-    && a.idNorma === b.idNorma && a.text === b.text;
-}
-
-function esVigente({ norma, block, version }: Evidence, fecha: IsoDate): boolean {
-  const vigente = resolveVigencia(norma, block, fecha);
-  return vigente.kind === 'vigente' && mismaVersion(vigente.version, version);
-}
-
-function evidenciasPorRef(evidence: Evidence[]) {
-  const fuentes = new Map<string, Evidence | undefined>();
-  for (const e of evidence) {
-    const identificada = e.norma.id === e.block.normaId && e.norma.source === e.block.source && e.block.blockId !== '';
-    fuentes.set(e.ref, identificada && !fuentes.has(e.ref) ? e : undefined);
-  }
-  return fuentes;
-}
-
-function medirGrupo(texto: string, refs: (Evidence | undefined)[], fecha: IsoDate) {
-  const fragmentos = Array.from(texto.matchAll(/"([^"]+)"/gu), ([, cita]) => cita ?? '');
-  const comprobaciones = refs.map((e) =>
-    fragmentos.map((cita) => e !== undefined && verifyQuote(cita, e.version.text).ok),
-  );
-  const todosLiterales = fragmentos.every((_, i) => comprobaciones.some((resultados) => resultados[i]));
+function medirGrupo(citas: string[] | null, refs: (Evidence | undefined)[], fecha: IsoDate) {
+  const { literales } = cotejarGrupo(citas, refs);
   return refs.map((e, i) => ({
     evidencia: e,
-    vigente: e !== undefined && esVigente(e, fecha),
-    literal: todosLiterales && (comprobaciones[i]?.some(Boolean) ?? false),
+    vigente: e !== undefined && evidenciaVigente(e, fecha),
+    literal: literales[i] === true,
   }));
 }
 
 function medirLinea(linea: string, fuentes: ReturnType<typeof evidenciasPorRef>, fecha: IsoDate) {
-  let desde = 0;
-  const citas = Array.from(linea.matchAll(/(?:\[E\d+\]\s*)+/gu)).flatMap((grupo) => {
-    const [marcadores] = grupo;
-    const refs = Array.from(marcadores.matchAll(/\[E\d+\]/gu), ([ref]) => fuentes.get(ref.slice(1, -1)));
-    const texto = linea.slice(desde, grupo.index);
-    desde = grupo.index + marcadores.length;
-    return medirGrupo(texto, refs, fecha);
-  });
-  return { citas, respaldada: citas.length > 0 && /^\p{P}*$/u.test(linea.slice(desde).trim()) };
+  const { grupos, finalRespaldado } = vincularCitas(linea);
+  const citas = grupos.flatMap((grupo) => medirGrupo(grupo.citas, grupo.refs.map((ref) => fuentes.get(ref)), fecha));
+  return { citas, respaldada: citas.length > 0 && finalRespaldado };
 }
 
 function medirCitas(text: string, evidence: Evidence[], fecha: IsoDate) {
   const fuentes = evidenciasPorRef(evidence);
-  return text.split(/\r?\n/u).map(normalizeText).filter(Boolean).map((linea) => medirLinea(linea, fuentes, fecha));
+  return text.split(/\r?\n/u).filter((linea) => normalizeText(linea) !== '').map((linea) => medirLinea(linea, fuentes, fecha));
 }
 
 type CitaMedida = ReturnType<typeof medirGrupo>[number];

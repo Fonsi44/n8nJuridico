@@ -1,8 +1,7 @@
 // NUEVO-PORQUE: filtra las líneas del borrador según su respaldo y calcula cuándo abstenerse.
 import type { Evidence } from '../domain/types';
+import { cotejarGrupo, evidenciasPorRef, evidenciaVigente, vincularCitas } from './citas';
 import { normalizeText } from './normalize';
-import { verifyQuote } from './quotes';
-import { resolveVigencia } from './vigencia';
 
 export type SentenceVerdict =
   | { kind: 'ok'; text: string; refs: string[] }
@@ -13,24 +12,6 @@ export interface AuditResult {
   failedRatio: number;
   abstain: boolean;
   finalText: string;
-}
-
-function estaVigente({ norma, block, refDate, version }: Evidence): boolean {
-  const vigencia = resolveVigencia(norma, block, refDate);
-  return vigencia.kind === 'vigente' && vigencia.version.fechaVigencia === version.fechaVigencia;
-}
-
-function falloCitas(linea: string, fuentes: string[]): 'sin_cita' | 'cita_corta' | 'cita_no_literal' | undefined {
-  const citas = linea.match(/"[^"]+"/g);
-  if (citas === null) return 'sin_cita';
-  for (const cita of citas) {
-    const comprobaciones = fuentes.map((fuente) => verifyQuote(cita, fuente));
-    if (comprobaciones.some((resultado) => resultado.ok)) continue;
-    if (comprobaciones.some((resultado) => !resultado.ok && resultado.reason === 'too_short')) {
-      return 'cita_corta';
-    }
-    return 'cita_no_literal';
-  }
 }
 
 // Una cifra cuenta solo como palabra completa: «30 días» no está en «130 días», ni «uno» en «ninguno».
@@ -50,8 +31,9 @@ function cifrasRespaldadas(linea: string, fuentes: string[]): boolean {
   return true;
 }
 
-function auditarLinea(text: string, evidencias: ReadonlyMap<string, Evidence>): SentenceVerdict {
-  const refs = [...new Set(Array.from(text.matchAll(/\[E(\d+)\]/g), ([, numero]) => `E${numero}`))];
+function auditarLinea(text: string, evidencias: ReturnType<typeof evidenciasPorRef>): SentenceVerdict {
+  const { grupos, finalRespaldado, citaSuelta } = vincularCitas(text);
+  const refs = [...new Set(grupos.flatMap((grupo) => grupo.refs))];
   if (refs.length === 0) return { kind: 'removed', text, reason: 'sin_marcador' };
 
   const citadas: Evidence[] = [];
@@ -60,19 +42,24 @@ function auditarLinea(text: string, evidencias: ReadonlyMap<string, Evidence>): 
     if (evidencia === undefined) return { kind: 'removed', text, reason: 'ref_inexistente' };
     citadas.push(evidencia);
   }
-  if (!citadas.every(estaVigente)) return { kind: 'removed', text, reason: 'no_vigente' };
+  if (!citadas.every((e) => evidenciaVigente(e, e.refDate))) return { kind: 'removed', text, reason: 'no_vigente' };
+
+  for (const { citas, refs } of grupos) {
+    const { fallo } = cotejarGrupo(citas, refs.map((ref) => evidencias.get(ref)));
+    if (fallo !== undefined) return { kind: 'removed', text, reason: fallo };
+  }
+  if (citaSuelta) return { kind: 'removed', text, reason: 'cita_no_literal' };
+  if (!finalRespaldado) return { kind: 'removed', text, reason: 'sin_marcador' };
 
   const linea = normalizeText(text);
   const fuentes = citadas.map(({ version }) => version.text);
-  const cita = falloCitas(linea, fuentes);
-  if (cita !== undefined) return { kind: 'removed', text, reason: cita };
   if (!cifrasRespaldadas(linea, fuentes)) return { kind: 'removed', text, reason: 'cifra_sin_respaldo' };
 
   return { kind: 'ok', text, refs };
 }
 
 export function auditDraft(draft: string, evidence: Evidence[], opts: { failedRatioThreshold: number }): AuditResult {
-  const evidencias = new Map<string, Evidence>(evidence.map((evidencia) => [evidencia.ref, evidencia]));
+  const evidencias = evidenciasPorRef(evidence);
   const lineas = draft.split('\n').map((linea) => linea.trim()).filter(Boolean);
   const sentences = lineas.map((linea) => auditarLinea(linea, evidencias));
   const aprobadas = sentences.filter((veredicto) => veredicto.kind === 'ok');

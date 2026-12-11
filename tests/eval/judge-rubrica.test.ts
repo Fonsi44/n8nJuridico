@@ -151,7 +151,7 @@ describe('Literalidad y conteo de citas correctas', () => {
       p0: [], citasEmitidas: 2, citasCorrectas: 2, aprobado: true,
     });
     expect(puntuar(contextoHistorico, `«${fragmento}» [E1][E12].`, [fuente, segunda])).toMatchObject({
-      p0: [], citasEmitidas: 2, citasCorrectas: 1, aprobado: false,
+      p0: ['cita_inventada'], citasEmitidas: 2, citasCorrectas: 1, aprobado: false,
     });
   });
 

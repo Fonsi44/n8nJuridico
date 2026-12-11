@@ -50,6 +50,33 @@ const lineaPlazo = `${frasePlazo} «Si esta fuera inferior a cinco años» [E1]`
 const citaAviso = '«con treinta días de antelación como mínimo»';
 const citaFalsa = '«La inscripción debe efectuarse ante la oficina correspondiente»';
 
+test.each([
+  ['una cita para dos fuentes', `${lineaPacto} [E2]`, 'cita_no_literal'],
+  ['marcas antes de sus citas', `[E1] [E2] «${pacto}» y «${textoE2}»`, 'sin_cita'],
+  ['grupos con citas cruzadas', `«${pacto}» [E2] y «${textoE2}» [E1]`, 'cita_no_literal'],
+  ['la segunda marca sin cita', `${lineaPacto} y también [E2]`, 'sin_cita'],
+  ['una marca dentro de otro literal', `«${pacto}» «El arrendatario adquiere la propiedad automáticamente [E1]»`, 'sin_cita'],
+  ['una marca que corta una cita seguida de otro grupo válido', `«${pacto}» «El inmueble pasa [E1] al inquilino» «${textoE2}» [E2]`, 'sin_cita'],
+])('P1-4 rechaza %s', (_caso, borrador, reason) => {
+  expect(auditDraft(borrador, [e1, e2], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason });
+});
+
+test.each([
+  { fechaPublicacion: parseIsoDate('2026-10-06') },
+  { idNorma: 'BOE-A-1994-26002' },
+  { text: `Artículo 8. ${pacto}` },
+])('P2-2 rechaza la versión desplazada en el empate por %j', (diferencia) => {
+  const desplazada = { ...version, ...diferencia };
+  const evidence = { ...e1, version: desplazada, block: { ...e1.block, versions: [desplazada, version] } };
+  expect(auditDraft(lineaPacto, [evidence], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'no_vigente' });
+  expect(auditDraft(lineaPacto, [{ ...evidence, version: { ...version } }], opciones).sentences[0]?.kind).toBe('ok');
+});
+
+test('P2-2 rechaza un bloque cuyo identificador pertenece a otra norma', () => {
+  const evidence = { ...e1, block: { ...e1.block, normaId: 'BOE-A-2015-10565' } };
+  expect(auditDraft(lineaPacto, [evidence], opciones).sentences[0]).toMatchObject({ kind: 'removed', reason: 'ref_inexistente' });
+});
+
 test('admite dos líneas con citas literales y conserva su texto original en orden', () => {
   const lineaAviso = '"con treinta días de antelación como mínimo" [E1]';
   expect(auditDraft(`  ${lineaPacto}\r\n\t \n  ${lineaAviso}  `, [e1], opciones)).toEqual({
@@ -149,7 +176,7 @@ test('rechaza la versión citada cuando hay otra posterior vigente en la fecha d
 test('admite cifras con mayúsculas y espacios consecutivos, incluso si la fuente usa mayúsculas', () => {
   const versionMayusculas = { ...versionE2, text: textoE2.replace('diez días', 'DIEZ DÍAS') };
   const evidencia = { ...e2, version: versionMayusculas, block: { ...e2.block, versions: [versionMayusculas] } };
-  const text = `El plazo es de Cinco  Años y diez días «${pacto}» [E1][E2]`;
+  const text = `El plazo es de Cinco  Años y diez días «${pacto}» y «${versionMayusculas.text}» [E1][E2]`;
   expect(auditDraft(text, [e1, evidencia], opciones).sentences).toEqual([
     { kind: 'ok', text, refs: ['E1', 'E2'] },
   ]);
