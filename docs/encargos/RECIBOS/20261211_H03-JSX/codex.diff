@@ -1,0 +1,399 @@
+diff --git a/app/components/Abstention.tsx b/app/components/Abstention.tsx
+index 7abedca..e200c21 100644
+--- a/app/components/Abstention.tsx
++++ b/app/components/Abstention.tsx
+@@ -1,26 +1,27 @@
+ // NUEVO-PORQUE: explica la abstención e identifica las búsquedas y normas candidatas.
+-import { createElement as h, Fragment } from 'react';
+ import type { FinalAnswer } from '../../src/pipeline/contrato';
+ import { Notices } from './Notices';
+ 
+ type AbstentionAnswer = Extract<FinalAnswer, { kind: 'abstention' }>;
+ 
+ export function Abstention({ answer }: { answer: AbstentionAnswer }) {
+-  const attempts = answer.tried.map(({ source, terms }, index) =>
+-    h('li', { key: index }, `${source.toUpperCase()} · ${terms}`),
+-  );
+-  const candidates = answer.candidates.map((norma) =>
+-    h('li', { key: norma.id },
+-      h('a', { href: norma.url, target: '_blank', rel: 'noopener noreferrer' }, norma.titulo),
+-    ),
+-  );
++  const attempts = answer.tried.map(({ source, terms }, index) => (
++    <li key={index}>{`${source.toUpperCase()} · ${terms}`}</li>
++  ));
++  const candidates = answer.candidates.map((norma) => (
++    <li key={norma.id}>
++      <a href={norma.url} target="_blank" rel="noopener noreferrer">{norma.titulo}</a>
++    </li>
++  ));
+ 
+-  return h(Fragment, null,
+-    h('p', null, answer.message),
+-    h('h3', null, 'Se buscó:'),
+-    attempts.length ? h('ul', null, attempts) : h('p', null, 'No se registraron búsquedas.'),
+-    h('h3', null, 'Normas candidatas:'),
+-    candidates.length ? h('ul', null, candidates) : h('p', null, 'No se encontraron normas candidatas.'),
+-    h(Notices, { notices: answer.notices }),
++  return (
++    <>
++      <p>{answer.message}</p>
++      <h3>Se buscó:</h3>
++      {attempts.length ? <ul>{attempts}</ul> : <p>No se registraron búsquedas.</p>}
++      <h3>Normas candidatas:</h3>
++      {candidates.length ? <ul>{candidates}</ul> : <p>No se encontraron normas candidatas.</p>}
++      <Notices notices={answer.notices} />
++    </>
+   );
+ }
+diff --git a/app/components/Answer.tsx b/app/components/Answer.tsx
+index 6dc4126..022a0d7 100644
+--- a/app/components/Answer.tsx
++++ b/app/components/Answer.tsx
+@@ -1,5 +1,5 @@
+ // NUEVO-PORQUE: presenta cada afirmación auditada con enlaces a su evidencia.
+-import { createElement as h, Fragment, type MouseEvent } from 'react';
++import type { MouseEvent } from 'react';
+ import type { FinalAnswer } from '../../src/pipeline/contrato';
+ import { Notices } from './Notices';
+ import { Sources } from './Sources';
+@@ -16,14 +16,20 @@ export function Answer({ answer, prefix = '' }: { answer: AuditedAnswer; prefix?
+   const references = new Map(answer.evidence.map(({ ref }) => [`[${ref}]`, ref.slice(1)]));
+   const lines = answer.text.split(/\r?\n/).filter((line) => line.trim());
+ 
+-  return h(Fragment, null,
+-    lines.map((line, index) => h('p', { key: index },
+-      line.split(/(\[E\d+\])/).map((part, position) => {
+-        const number = references.get(part);
+-        return number ? h('a', { key: position, href: `#${prefix}fuente-${number}`, onClick: showLiteral }, `[${number}]`) : part;
+-      }),
+-    )),
+-    h(Sources, { evidence: answer.evidence, prefix }),
+-    h(Notices, { notices: answer.notices }),
++  return (
++    <>
++      {lines.map((line, index) => (
++        <p key={index}>
++          {line.split(/(\[E\d+\])/).map((part, position) => {
++            const number = references.get(part);
++            return number
++              ? <a key={position} href={`#${prefix}fuente-${number}`} onClick={showLiteral}>{`[${number}]`}</a>
++              : part;
++          })}
++        </p>
++      ))}
++      <Sources evidence={answer.evidence} prefix={prefix} />
++      <Notices notices={answer.notices} />
++    </>
+   );
+ }
+diff --git a/app/components/Chat.tsx b/app/components/Chat.tsx
+index f9542bb..6eede13 100644
+--- a/app/components/Chat.tsx
++++ b/app/components/Chat.tsx
+@@ -1,7 +1,7 @@
+ // NUEVO-PORQUE: coordina los turnos, el progreso SSE y las conversaciones de la sesión.
+ 'use client';
+ 
+-import { createElement as h, useState, type ChangeEvent, type FormEvent } from 'react';
++import { useState, type ChangeEvent, type FormEvent } from 'react';
+ import type { FinalAnswer } from '../../src/pipeline/contrato';
+ import { streamChat } from '../lib/sse-client';
+ import { Abstention } from './Abstention';
+@@ -73,39 +73,54 @@ export function Chat() {
+   const exchanges = conversation?.exchanges ?? [];
+   const transcript = exchanges.map(({ question, answer }, index) => {
+     const prefix = index === exchanges.length - 1 ? '' : `turno-${index + 1}-`;
+-    return h('article', { className: 'exchange', key: index },
+-      h('h2', { className: 'question' }, question),
+-      answer.kind === 'answer' ? h(Answer, { answer, prefix }) : h(Abstention, { answer }),
++    return (
++      <article className="exchange" key={index}>
++        <h2 className="question">{question}</h2>
++        {answer.kind === 'answer' ? <Answer answer={answer} prefix={prefix} /> : <Abstention answer={answer} />}
++      </article>
+     );
+   });
+ 
+-  return h('div', { className: 'chat' },
+-    h('nav', { className: 'conversations', 'aria-label': 'Conversaciones' },
+-      h('h2', null, 'Conversaciones'),
+-      h('button', { type: 'button', disabled: waiting, onClick: () => select(conversations.length) }, 'Nueva consulta'),
+-      h('ul', null, conversations.map(({ exchanges }, index) =>
+-        h('li', { key: index }, h('button', {
+-          type: 'button',
+-          'aria-current': index === active ? 'true' : undefined,
+-          disabled: waiting,
+-          onClick: () => select(index),
+-        }, exchanges[0]?.question)),
+-      )),
+-    ),
+-    h('main', { className: 'workspace' },
+-      h('h1', null, 'Chat jurídico'),
+-      transcript,
+-      waiting && h('p', { className: 'question' }, pending),
+-      h(Progress, { event: progress }),
+-      error && h('p', { role: 'alert', className: 'error' }, genericError),
+-      h('form', { className: 'composer', onSubmit: submit },
+-        h('label', { htmlFor: 'question' }, 'Consulta'),
+-        h('textarea', {
+-          id: 'question', value: draft, rows: 3, maxLength: 4000, required: true, readOnly: waiting,
+-          onChange: (event: ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value),
+-        }),
+-        h('button', { type: 'submit', disabled: waiting }, 'Enviar'),
+-      ),
+-    ),
++  return (
++    <div className="chat">
++      <nav className="conversations" aria-label="Conversaciones">
++        <h2>Conversaciones</h2>
++        <button type="button" disabled={waiting} onClick={() => select(conversations.length)}>Nueva consulta</button>
++        <ul>
++          {conversations.map(({ exchanges }, index) => (
++            <li key={index}>
++              <button
++                type="button"
++                aria-current={index === active ? 'true' : undefined}
++                disabled={waiting}
++                onClick={() => select(index)}
++              >
++                {exchanges[0]?.question}
++              </button>
++            </li>
++          ))}
++        </ul>
++      </nav>
++      <main className="workspace">
++        <h1>Chat jurídico</h1>
++        {transcript}
++        {waiting && <p className="question">{pending}</p>}
++        <Progress event={progress} />
++        {error && <p role="alert" className="error">{genericError}</p>}
++        <form className="composer" onSubmit={submit}>
++          <label htmlFor="question">Consulta</label>
++          <textarea
++            id="question"
++            value={draft}
++            rows={3}
++            maxLength={4000}
++            required
++            readOnly={waiting}
++            onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value)}
++          />
++          <button type="submit" disabled={waiting}>Enviar</button>
++        </form>
++      </main>
++    </div>
+   );
+ }
+diff --git a/app/components/Notices.tsx b/app/components/Notices.tsx
+index 477dc99..3c0a187 100644
+--- a/app/components/Notices.tsx
++++ b/app/components/Notices.tsx
+@@ -1,8 +1,9 @@
+ // NUEVO-PORQUE: coloca los avisos del pipeline al pie de ambos resultados.
+-import { createElement as h } from 'react';
+ 
+ export function Notices({ notices }: { notices: string[] }) {
+-  return h('footer', { className: 'notices' },
+-    notices.map((notice, index) => h('p', { key: index }, notice)),
++  return (
++    <footer className="notices">
++      {notices.map((notice, index) => <p key={index}>{notice}</p>)}
++    </footer>
+   );
+ }
+diff --git a/app/components/Progress.tsx b/app/components/Progress.tsx
+index b76eaae..53ac88e 100644
+--- a/app/components/Progress.tsx
++++ b/app/components/Progress.tsx
+@@ -1,5 +1,4 @@
+ // NUEVO-PORQUE: anuncia el estado de la consulta con los textos del plan.
+-import { createElement as h } from 'react';
+ import type { ProgressEvent } from '../../src/pipeline/contrato';
+ 
+ export type ChatProgress = ProgressEvent | 'complete' | null;
+@@ -16,5 +15,9 @@ function progressText(event: Exclude<ChatProgress, null>): string {
+ }
+ 
+ export function Progress({ event }: { event: ChatProgress }) {
+-  return h('div', { className: 'progress', 'aria-live': 'polite' }, event && h('p', null, progressText(event)));
++  return (
++    <div className="progress" aria-live="polite">
++      {event && <p>{progressText(event)}</p>}
++    </div>
++  );
+ }
+diff --git a/app/components/Sources.tsx b/app/components/Sources.tsx
+index 68234c5..66d924e 100644
+--- a/app/components/Sources.tsx
++++ b/app/components/Sources.tsx
+@@ -1,25 +1,30 @@
+ // NUEVO-PORQUE: expone los bloques oficiales y el texto literal de cada versión citada.
+-import { createElement as h } from 'react';
+ import type { Evidence } from '../../src/domain/types';
+ 
+ export function Sources({ evidence, prefix = '' }: { evidence: Evidence[]; prefix?: string }) {
+   if (evidence.length === 0) return null;
+ 
+-  return h('section', { className: 'sources' },
+-    h('h3', null, 'Fuentes'),
+-    h('ol', { className: 'source-list' }, evidence.map(({ ref, norma, block, version, refDate }) => {
+-      const number = ref.slice(1);
+-      const date = refDate.split('-').reverse().join('/');
+-      return h('li', { key: ref, id: `${prefix}fuente-${number}` },
+-        h('h4', null, h('span', { className: 'source-ref' }, `[${number}]`), ' ', norma.titulo),
+-        h('p', null, block.titulo),
+-        h('p', null, `versión vigente a ${date}`),
+-        h('a', { href: norma.url, target: '_blank', rel: 'noopener noreferrer' }, `Ver ${norma.titulo} en el BOE`),
+-        h('details', null,
+-          h('summary', null, 'Texto literal de la versión'),
+-          h('p', { className: 'literal' }, version.text),
+-        ),
+-      );
+-    })),
++  return (
++    <section className="sources">
++      <h3>Fuentes</h3>
++      <ol className="source-list">
++        {evidence.map(({ ref, norma, block, version, refDate }) => {
++          const number = ref.slice(1);
++          const date = refDate.split('-').reverse().join('/');
++          return (
++            <li key={ref} id={`${prefix}fuente-${number}`}>
++              <h4><span className="source-ref">{`[${number}]`}</span>{' '}{norma.titulo}</h4>
++              <p>{block.titulo}</p>
++              <p>{`versión vigente a ${date}`}</p>
++              <a href={norma.url} target="_blank" rel="noopener noreferrer">{`Ver ${norma.titulo} en el BOE`}</a>
++              <details>
++                <summary>Texto literal de la versión</summary>
++                <p className="literal">{version.text}</p>
++              </details>
++            </li>
++          );
++        })}
++      </ol>
++    </section>
+   );
+ }
+diff --git a/tests/ui/answer.test.ts b/tests/ui/answer.test.tsx
+similarity index 87%
+rename from tests/ui/answer.test.ts
+rename to tests/ui/answer.test.tsx
+index dea6fe6..dcc1846 100644
+--- a/tests/ui/answer.test.ts
++++ b/tests/ui/answer.test.tsx
+@@ -1,7 +1,6 @@
+ // @vitest-environment jsdom
+ // NUEVO-PORQUE: comprueba citas, fuentes, avisos y abstenciones en el DOM.
+ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+-import { createElement as h } from 'react';
+ import { afterEach, expect, test } from 'vitest';
+ import { Answer } from '../../app/components/Answer';
+ import { Abstention } from '../../app/components/Abstention';
+@@ -12,13 +11,13 @@ import { answer, evidence, notice } from './fixtures';
+ afterEach(cleanup);
+ 
+ test('enlaza [E1] con la fuente que lo respalda', () => {
+-  render(h(Answer, { answer }));
++  render(<Answer answer={answer} />);
+   expect(screen.getByRole('link', { name: '[1]' }).getAttribute('href')).toBe('#fuente-1');
+   expect(document.getElementById('fuente-1')).not.toBeNull();
+ });
+ 
+ test('al activar la cita queda visible el literal de la versión', () => {
+-  render(h(Answer, { answer }));
++  render(<Answer answer={answer} />);
+   const detail = document.getElementById('fuente-1')?.querySelector('details');
+   expect(detail?.open).toBe(false);
+   fireEvent.click(screen.getByRole('link', { name: '[1]' }));
+@@ -26,7 +25,7 @@ test('al activar la cita queda visible el literal de la versión', () => {
+ });
+ 
+ test('muestra la referencia ausente y el HTML como texto en líneas distintas', () => {
+-  render(h(Answer, { answer: { ...answer, text: 'Primera [E9].\n<script>alert(1)</script>' } }));
++  render(<Answer answer={{ ...answer, text: 'Primera [E9].\n<script>alert(1)</script>' }} />);
+   expect(screen.getByText('Primera [E9].').tagName).toBe('P');
+   expect(screen.getByText('<script>alert(1)</script>').tagName).toBe('P');
+   expect(screen.queryByRole('link', { name: '[9]' })).toBeNull();
+@@ -34,7 +33,7 @@ test('muestra la referencia ausente y el HTML como texto en líneas distintas',
+ });
+ 
+ test('muestra fecha, bloque y literal de la versión con un enlace seguro', () => {
+-  render(h(Sources, { evidence: [evidence] }));
++  render(<Sources evidence={[evidence]} />);
+   expect(screen.getByText('versión vigente a 01/03/2024')).toBeTruthy();
+   expect(screen.getByText('Artículo 9')).toBeTruthy();
+   const link = screen.getByRole('link', { name: /BOE/ });
+@@ -45,13 +44,11 @@ test('muestra fecha, bloque y literal de la versión con un enlace seguro', () =
+ });
+ 
+ test('explica dos búsquedas y enlaza la norma candidata', () => {
+-  render(h(Abstention, {
+-    answer: {
++  render(<Abstention answer={{
+       kind: 'abstention', reason: 'sin_evidencia', message: 'Evidencia insuficiente.',
+       tried: [{ source: 'boe', terms: 'arrendamientos' }, { source: 'boe', terms: 'plazo' }],
+       candidates: [evidence.norma], notices: answer.notices,
+-    },
+-  }));
++  }} />);
+   expect(screen.getByText('Evidencia insuficiente.')).toBeTruthy();
+   expect(screen.getByText(/arrendamientos/)).toBeTruthy();
+   expect(screen.getByText(/plazo/)).toBeTruthy();
+@@ -62,11 +59,11 @@ test('explica dos búsquedas y enlaza la norma candidata', () => {
+ });
+ 
+ test('muestra los avisos al pie de la respuesta', () => {
+-  render(h(Answer, { answer }));
++  render(<Answer answer={answer} />);
+   expect(screen.getByText(notice).closest('footer')).not.toBeNull();
+ });
+ 
+ test('anuncia la búsqueda en la región de progreso', () => {
+-  render(h(Progress, { event: { type: 'searching', source: 'boe', terms: 'arrendamientos' } }));
++  render(<Progress event={{ type: 'searching', source: 'boe', terms: 'arrendamientos' }} />);
+   expect(screen.getByText('Buscando en BOE: arrendamientos').closest('[aria-live="polite"]')).not.toBeNull();
+ });
+diff --git a/tests/ui/chat.test.ts b/tests/ui/chat.test.tsx
+similarity index 96%
+rename from tests/ui/chat.test.ts
+rename to tests/ui/chat.test.tsx
+index 8ddb834..fcd1b40 100644
+--- a/tests/ui/chat.test.ts
++++ b/tests/ui/chat.test.tsx
+@@ -1,7 +1,6 @@
+ // @vitest-environment jsdom
+ // NUEVO-PORQUE: comprueba la interacción mediante el contrato SSE sin llamar al servidor.
+ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+-import { createElement } from 'react';
+ import { afterEach, expect, test, vi } from 'vitest';
+ import { Chat } from '../../app/components/Chat';
+ import { answer } from './fixtures';
+@@ -37,7 +36,7 @@ test('muestra dos fases, la respuesta y reenvía el identificador de conversaci
+   const second = controlledResponse();
+   const fetchFake = vi.fn<typeof fetch>().mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
+   vi.stubGlobal('fetch', fetchFake);
+-  render(createElement(Chat));
++  render(<Chat />);
+ 
+   ask('¿Cuál es el plazo?');
+   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Enviar' });
+@@ -63,7 +62,7 @@ test('muestra dos fases, la respuesta y reenvía el identificador de conversaci
+ test('un error SSE presenta un mensaje genérico y permite reintentar', async () => {
+   const stream = controlledResponse();
+   vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(stream.response));
+-  render(createElement(Chat));
++  render(<Chat />);
+   ask('Consulta');
+   await stream.send('error', { message: 'Detalle interno' });
+   stream.close();
+@@ -74,7 +73,7 @@ test('un error SSE presenta un mensaje genérico y permite reintentar', async ()
+ 
+ test('un fallo de red presenta el mismo mensaje', async () => {
+   vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new Error('Detalle interno')));
+-  render(createElement(Chat));
++  render(<Chat />);
+   ask('Consulta');
+   expect(await screen.findByText(genericError)).toBeTruthy();
+   expect(screen.queryByText('Detalle interno')).toBeNull();

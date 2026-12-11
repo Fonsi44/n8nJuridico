@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H03-JSX",
+  "rama": "codex/jsx",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-jsx",
+  "base_oid": "e00043153883a3caa801414abaee46a36e23946d",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 115,
+  "lineas_diff": 217,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e17d989af81cf51ad15afa01d24475fd0bb92e05487b12eb7fd72a100b595df6",
+  "fin_utc": "2026-12-11T10:57:38.423Z"
+}
