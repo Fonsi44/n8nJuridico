@@ -153,7 +153,7 @@ Regla, en este orden: (1) `norma.anulada` → `norma_anulada`. (2) `fechaDerogac
 
 `verifyQuote`: divide la cita por `[…]`, `[...]`, `…` o `...`. Cada fragmento, normalizado, debe tener ≥ 25 caracteres y ≥ 4 palabras (si no, `too_short`) y aparecer en `normalizeText(sourceText)` en orden, cada uno después del final del anterior (si no, `not_found`).
 
-- [ ] **Step 1: tests que fallan** (el texto fuente es el inicio real del art. 9 de la LAU, de la Task 5):
+- [x] **Step 1: tests que fallan** (el texto fuente es el inicio real del art. 9 de la LAU, de la Task 5):
   - una cita literal de 40 caracteres → `{ok:true}`
   - la misma cita con «» en vez de "" y un `\n` dentro → `{ok:true}`   ← Review Focus 4
   - la misma cita sin una tilde → `{ok:false, reason:'not_found'}`
@@ -161,8 +161,8 @@ Regla, en este orden: (1) `norma.anulada` → `norma_anulada`. (2) `fechaDerogac
   - «cinco años» → `too_short`
   - dos fragmentos unidos con `[…]` en el orden del texto → ok; en orden invertido → `not_found`
   - `normalizeArticleNumber`: `'Artículo 9'`→`'9'`, `'art 09'`→`'9'`, `'4bis'`→`'4-bis'`, `'4 BIS'`→`'4-bis'`, `'Disposición adicional primera'`→`null`
-- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat(core): normalización y verificación de cita literal`.
+- [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [x] **Step 5: Commit** `feat(core): normalización y verificación de cita literal`.
 
 ### Task 4: Auditoría de un borrador frase a frase
 
