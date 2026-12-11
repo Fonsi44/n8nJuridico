@@ -10,7 +10,8 @@ actualizado: 2026-12-11
   el texto se obtiene por CELLAR.
 - **Alta SOAP**: **aceptada** el 2026-12-11 («Su solicitud de servicio web de EUR-Lex se ha aceptado»), con la
   cuenta EU Login del propietario. Usuario y contraseña del servicio web nunca van al repositorio: se guardan en el
-  Llavero y se copian a `.env.local` (como la clave de Anthropic), cuando se empiece a usar.
+  Llavero (servicio `eurlex-webservice-n8njuridico`) y en `.env.local` (`EURLEX_USER`, `EURLEX_PASSWORD`);
+  guardados el 2026-12-11. El comando con `read` debe ejecutarse en una terminal propia: con `!` no es interactivo.
 - Se implementa en el Plan 2 (D6); el alta ya no bloquea.
 
 Ver [[reutilizacion-fuentes]].
