@@ -25,6 +25,9 @@ Mejoras antes de la Tarea 2 (aprobadas el 2026-12-11):
 ## Next
 _Queued, but not started._
 
+- [ ] D28: toda norma con su hook (como cli_reglas.py de corpushonduras): inventario de reglas de CLAUDE.md y de las CLIs, y un gancho por regla.
+- [ ] Cola de trabajos pesados con margen del 15 % de CPU y memoria (como `lx.py pesado` de corpushonduras), adaptada a este repo.
+
 - [x] T02 (Tarea 2 del plan, a4f2a32). Comprobar en su recibo lo que solo un encargo real puede probar:
   Codex arranca con 0 MCP por el app-server (META y log), descubre `.agents/skills` (RESULTADO
   «## Skills usadas») y `pjm brief` le funciona desde el sandbox apuntando al repo principal.

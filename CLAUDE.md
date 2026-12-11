@@ -5,6 +5,8 @@ plan: `docs/superpowers/plans/`. Mapa de la documentación: `docs/README.md`.
 
 ## Papel de Claude en este repo (D7)
 
+- Modo orquestador (D29): investigación y trabajo mecánico, con subagentes `model: sonnet` (Sonnet 5.5) y un
+  briefing con sus skills; el código, con Codex (`gpt-6.2-sol`). Claude no lee en bruto lo que puede delegar.
 - Coordina y audita; Codex implementa las tareas pesadas por encargo
   (`docs/conocimiento/paginas/encargos-codex.md`, `node herramientas/codex.mjs`).
 - Antes de investigar: `rg -i "<tema>" docs/`. Lo aprendido y comprobado va a

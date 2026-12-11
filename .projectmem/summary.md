@@ -10,8 +10,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0001 CI: saber lint falla con FUENTE_NO_EXISTE en rutas absolutas de otros proyectos locales (corpushonduras), que no existen en el runner [herramientas/lib/saber.mjs] (fixed)
 
 ## Decisions
-- ...3 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- D6: el Plan 1 cubre solo el BOE de punta a punta; EUR-Lex, DGT y TC van al Plan 2 (propietario, 2026-12-11).
+- ...4 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - D10: docs/ es solo memoria del desarrollo; el chat nunca responde desde ella, solo con evidencia oficial verificada en el momento (propietario).
 - D16: repositorio privado en GitHub como copia remota y CI; la CI ejecuta la misma verificación que el pre-push (propietario).
 - D18: .claude/settings.json del proyecto deniega git reset --hard, git push --force y --no-verify (propietario). [.claude/settings.json]
@@ -26,6 +25,7 @@ Replace this placeholder with a concise description of what this project does, w
 - D13: herramientas de desarrollo en Node sin dependencias con node --test; context-mode y graphify instalados y configurados (graphify solo para callers). Fusiona la antigua D14.
 - D27: herramientas probadas antes que lo hecho a mano: Stryker, jscpd, complejidad ESLint + cobertura Vitest; actionlint, shellcheck, osv-scanner, lychee; lefthook + commitlint; knip bajo demanda.
 - D28: toda norma con su hook: cada regla de CLAUDE.md o de uso de CLIs se impone o recomienda con un gancho (como cli_reglas.py de corpushonduras).
+- D29: modo orquestador: subagentes con model sonnet (Sonnet 5.5) para investigar y lo mecánico; código con Codex gpt-6.2-sol; Claude coordina y audita.
 
 ## Notes
 - docs: diseño aprobado del chat jurídico v1
@@ -46,9 +46,9 @@ Replace this placeholder with a concise description of what this project does, w
 - `DECISIONES.md`
 - `/.codex/config.toml`
 - `herramientas/lib/codex.test.mjs`
+- `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `docs/conocimiento/paginas/encargos-codex.md`
 - `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`
-- `docs/conocimiento/paginas/errores/codex-broker-vivo.md`
 - `herramientas/lib/codex.mjs`
 - `.githooks/, .graphifyrc`
 - `.claude/settings.json`
