@@ -21,8 +21,17 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
    `Autor-codigo: codex`. Desde ahora, el coordinador añade ese trailer al commit de cada rama de Codex que integra.
    Documenta esto en `encargos-codex.md` y en la skill `integrar-encargo` (paso 6).
 3. **Función pura** en `herramientas/lib/auditoria.mjs`: `pendientesDeAuditar(commits)`, donde `commits` son
-   `{hash, asunto, cuerpo}`. Devuelve los que no llevan el trailer. Excluye también los commits que solo tocan
-   `.projectmem/` (memoria regenerada).
+   `{hash, asunto, cuerpo, archivos}`. Devuelve los que hay que auditar y excluye, con su motivo:
+   - los que llevan el trailer `Autor-codigo: codex` (ya los auditó Claude);
+   - los que solo tocan `.projectmem/` (memoria regenerada);
+   - **las revisiones de Claude sobre el trabajo de Codex**: los commits que solo tocan archivos de recibos
+     `docs/encargos/RECIBOS/*/` (REVISION.md, META.json, el log, etc.). Si Codex auditara esas revisiones,
+     estaría evaluando la revisión de su propio código (conflicto de interés, D33);
+   - **los recibos de las propias auditorías `A<nn>-AUDITORIA`** y el archivo de la marca.
+
+   Los encargos que escribe Claude (`ENCARGO.md`) también están en `RECIBOS/`. Como son decisiones de Claude, **sí se
+   auditan**: un commit que añade o cambia un `ENCARGO.md` no se excluye. Un commit que toca un recibo y también otros
+   archivos fuera de las exclusiones se audita entero.
 4. **`node herramientas/codex.mjs auditar`**:
    - Si no hay pendientes, imprime «nada que auditar» y sale con 0.
    - Si los hay, hace `preparar` de una tarjeta `A<nn>-AUDITORIA` (el número sigue a la última A existente) y
@@ -49,8 +58,8 @@ No crees `docs/encargos/AUDITADO_HASTA` en la rama: lo crea la herramienta en el
 ## Tests
 
 Primero en rojo (`node --test`):
-- `pendientesDeAuditar`: excluye los commits con el trailer y los que solo tocan `.projectmem/`; conserva el resto
-  y su orden.
+- `pendientesDeAuditar`: excluye los commits con el trailer, los que solo tocan `.projectmem/`, los que solo tocan
+  recibos (salvo `ENCARGO.md`) y los de las auditorías A<nn>; audita un commit mixto; conserva el resto y su orden.
 - `motivoCierre` con pendientes > 0 da su motivo; con `yaBloqueado`, null; con 0, como hasta ahora.
 - El encargo que genera `auditar` pasa la comprobación de `comprobar` (prueba la función que lo escribe, sin git
   real si se puede inyectar).
