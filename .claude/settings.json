@@ -40,6 +40,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Agent|Write|Edit|MultiEdit|WebSearch|WebFetch|mcp__firecrawl_local__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/herramientas/gancho.mjs\" herramienta",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

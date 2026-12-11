@@ -2,7 +2,8 @@
 // NUEVO-PORQUE: todos los ganchos de Claude Code del proyecto en un solo punto (D18, D21).
 // Uso (desde .claude/settings.json; lee el JSON del gancho por la entrada estándar):
 //   node herramientas/gancho.mjs inicio    SessionStart: salud de context-mode y `pjm brief` al contexto (D22)
-//   node herramientas/gancho.mjs bash      PreToolUse Bash: bloquea git destructivo o sin ganchos
+//   node herramientas/gancho.mjs bash      PreToolUse Bash: normas de lib/normas.mjs (context-mode, rg, git, Codex)
+//   node herramientas/gancho.mjs herramienta  PreToolUse Agent|Write|Edit|web: Sonnet y skills, secretos, pjm precheck
 //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
 //   node herramientas/gancho.mjs cierre    Stop: no cierra con cambios sin documentar o lint roto
 import fs from "node:fs";
@@ -11,7 +12,8 @@ import path from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { motivoGitPeligroso, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+import { motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+import { evaluarBash, evaluarHerramienta } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 
@@ -49,11 +51,26 @@ async function inicio() {
   responder(respuestaInicio({ avisos, brief }));
 }
 
+const denegar = (motivo) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: motivo } });
+const contexto = (texto) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: texto } });
+
 function bash(d) {
-  const motivo = motivoGitPeligroso(d.tool_input?.command ?? "");
-  if (motivo) {
-    responder({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `Bloqueado: ${motivo}.` } });
+  const r = evaluarBash(d.tool_input ?? {});
+  if (r) denegar(r.motivo);
+}
+
+// D28: Agent, escritura y web. Antes de editar, pjm precheck se ejecuta solo y su aviso llega al contexto.
+function herramienta(d) {
+  const r = evaluarHerramienta(d);
+  if (r?.decision === "deny") return denegar(r.motivo);
+  const avisos = r?.decision === "recordar" ? [r.motivo] : [];
+  const ruta = d.tool_input?.file_path;
+  if (ruta && /^(Write|Edit|MultiEdit)$/.test(d.tool_name)) {
+    const pre = spawnSync("pjm", ["precheck", "-q", ruta], { cwd: RAIZ, encoding: "utf8", timeout: 5000, env: { ...process.env, NO_COLOR: "1" } });
+    const texto = (pre.stdout ?? "").replace(/\x1b\[[0-9;]*m/g, "").trim();
+    if (/WARN|BLOCK/.test(texto)) avisos.push(`pjm precheck ${ruta}:\n${texto}`);
   }
+  if (avisos.length) contexto(avisos.join("\n\n"));
 }
 
 function edicion(d) {
@@ -69,7 +86,7 @@ function cierre(d) {
   if (motivo) responder({ decision: "block", reason: motivo });
 }
 
-const acciones = { inicio, bash, edicion, cierre };
+const acciones = { inicio, bash, herramienta, edicion, cierre };
 const accion = acciones[process.argv[2]];
-if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|edicion|cierre"); process.exit(2); }
+if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|edicion|cierre"); process.exit(2); }
 await accion(await entrada());

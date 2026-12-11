@@ -1,0 +1,64 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { evaluarBash, evaluarHerramienta, sinHeredocs } from "./normas.mjs";
+
+const deniega = (orden, extra = {}) => evaluarBash({ command: orden, ...extra })?.decision === "deny";
+
+test("context-mode obligatorio: las salidas grandes no van al chat", () => {
+  for (const c of ["cat docs/README.md", "curl -s https://x.es/a", "git log", "git log --oneline", "git diff",
+    "find . -name '*.ts'", "pnpm verificar", "pnpm test", "node --test herramientas/lib/x.test.mjs", "pnpm exec stryker run"]) {
+    assert.ok(deniega(c), c);
+  }
+});
+
+test("y deja pasar la misma orden cuando la salida se acota o se redirige", () => {
+  for (const c of ["cat docs/README.md | head -20", "cat > a.txt <<'EOF'\nhola\nEOF", "curl -s -o /tmp/a.html https://x.es",
+    "curl -s https://x.es | python3 -c 'print(1)'", "git log --oneline -5", "git log -n 3", "git diff --stat",
+    "git diff -- src/a.ts", "find . -maxdepth 2 -name x", "pnpm verificar > /tmp/v.txt 2>&1", "pnpm test 2>&1 | tail -5",
+    "node --test herramientas/lib/*.test.mjs 2>&1 | grep -E 'pass|fail'", "pnpm verificar >/dev/null 2>&1; echo $?", "ls -la", "git status --short"]) {
+    assert.equal(evaluarBash({ command: c }), null, c);
+  }
+});
+
+test("rg antes que grep -r", () => {
+  assert.ok(deniega("grep -rn foo src"));
+  assert.ok(deniega("grep -R foo ."));
+  assert.equal(evaluarBash({ command: "grep -n foo a.txt" }), null);
+});
+
+test("los encargos a Codex van en segundo plano", () => {
+  assert.ok(deniega("node herramientas/codex.mjs lanzar T01-X"));
+  assert.equal(evaluarBash({ command: "node herramientas/codex.mjs lanzar T01-X", run_in_background: true }), null);
+  assert.equal(evaluarBash({ command: "node herramientas/codex.mjs comprobar T01-X" }), null);
+});
+
+test("D18 sigue vigente y un heredoc que solo menciona órdenes no dispara nada", () => {
+  assert.ok(deniega("git push -f"));
+  assert.equal(evaluarBash({ command: "cat > a.md <<'EOF'\ncat docs/x.md\ngit log\nLEFTHOOK=0 git push\nEOF" }), null);
+  assert.equal(sinHeredocs("cat > a <<'EOF'\nuno\ndos\nEOF\necho fin"), "cat > a <<'EOF'\necho fin");
+});
+
+test("D29: un subagente usa Sonnet y su briefing nombra las skills", () => {
+  const agente = (tool_input) => evaluarHerramienta({ tool_name: "Agent", tool_input })?.decision;
+  assert.equal(agente({ prompt: "Investiga X. Skills: superpowers:verification-before-completion", model: "sonnet" }), undefined);
+  assert.equal(agente({ prompt: "Investiga X. Skills: ninguna aplica", model: "opus" }), "deny");
+  assert.equal(agente({ prompt: "Investiga X sin más", model: "sonnet" }), "deny");
+  assert.equal(agente({ prompt: "x", subagent_type: "fork" }), undefined);   // un fork hereda el modelo por diseño
+});
+
+test("secretos solo en .env.local", () => {
+  const escribe = (file_path, content) => evaluarHerramienta({ tool_name: "Write", tool_input: { file_path, content } })?.decision;
+  const clave = "sk-ant-api03-" + "a".repeat(40);
+  assert.equal(escribe("/r/src/a.ts", `const k = "${clave}";`), "deny");
+  assert.equal(escribe("/r/.env.local", `ANTHROPIC_API_KEY=${clave}`), undefined);
+  assert.equal(escribe("/r/.env.example", "ANTHROPIC_API_KEY="), undefined);
+  const edita = evaluarHerramienta({ tool_name: "Edit", tool_input: { file_path: "/r/a.md", new_string: clave } })?.decision;
+  assert.equal(edita, "deny");
+});
+
+test("antes de ir a la web, recordar docs/ y projectmem (no bloquea)", () => {
+  const r = evaluarHerramienta({ tool_name: "WebSearch", tool_input: { query: "x" } });
+  assert.equal(r?.decision, "recordar");
+  assert.match(r.motivo, /rg -i .* docs\/.*pjm search/);
+  assert.equal(evaluarHerramienta({ tool_name: "Read", tool_input: { file_path: "/r/a" } }), null);
+});

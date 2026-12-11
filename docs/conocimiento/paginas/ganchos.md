@@ -1,6 +1,6 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml]
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, .claude/settings.json, .github/workflows/verificar.yml]
 actualizado: 2026-12-11
 ---
 
@@ -24,11 +24,24 @@ Lo que debe cumplirse siempre se comprueba aquí. Cada regla es una función pur
   Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
   ahora van en `lefthook.yml` y los `.old` se pueden borrar.
 
+## Normas con su gancho (D28, `herramientas/lib/normas.mjs`)
+| Norma | Dónde | Efecto |
+|---|---|---|
+| context-mode obligatorio: nada de salidas grandes en el chat | Bash: `cat`, `curl` sin `-o`, `find` sin `-maxdepth`, `git log` sin `-n`, `git diff` sin `--stat` o rutas, tests y `pnpm verificar` sin redirigir ni filtrar | deniega |
+| `rg` antes que `grep -r` | Bash | deniega |
+| Git destructivo o sin ganchos (D18) | Bash | deniega |
+| Encargos a Codex en segundo plano | Bash: `codex.mjs lanzar` sin `run_in_background` | deniega |
+| Subagentes con Sonnet y sus skills en el briefing (D29, D23) | Agent | deniega |
+| Secretos solo en `.env.local` | Write/Edit | deniega |
+| `pjm precheck` antes de tocar un archivo | Write/Edit | lo ejecuta y pasa el aviso |
+| Buscar en `docs/` y en `pjm search` antes de la web | WebSearch, WebFetch y Firecrawl | recuerda |
+| Lo pesado va por la cola del 15 % | pendiente de H01-PESADO | — |
+
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
 - **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])
   y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
-- **bash** (PreToolUse): deniega `reset --hard`, el push forzado, `--no-verify` y `commit -n`, aunque el flag
-  esté en medio y en modo bypass (D18). Las reglas `deny` solo casan por prefijo; este gancho cubre el resto.
+- **bash** y **herramienta** (PreToolUse): aplican la tabla de arriba, también en modo bypass. Las reglas `deny` de
+  `settings.json` solo casan por prefijo; estos ganchos cubren el resto. Ignoran el cuerpo de los heredocs.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
 - **cierre** (Stop): no deja cerrar si hay cambios sin comitear en lo acoplado sin su documentación, o si
   `saber lint` falla. Bloquea una sola vez (`stop_hook_active`) para no entrar en bucle.
