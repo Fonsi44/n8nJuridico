@@ -28,11 +28,12 @@ repetitivos o redundantes, y nos permitan avanzar más rápidos sin perder calid
    `tests/`, `herramientas/` y la configuración; si el pre-push encuentra la misma huella ya verificada (solo cambió
    `docs/`), no repite. Ahorra ~14 min por push. No pierde nada: el árbol verificado es el mismo.
 2. **Stryker: global una vez por lote, no por encargo.** Codex muta solo sus archivos (ya en T47); el coordinador
-   integra 2-3 encargos disjuntos y verifica la punta una sola vez. Opción a decidir por el propietario: integración con
-   Stryker **incremental** y el global en la CI semanal y antes de toda afirmación medida. La documentación oficial
+   integra 2-3 encargos disjuntos y verifica la punta una sola vez. Stryker **incremental**, decidido **no** por ahora (el propietario
+   lo delegó en Claude y el advisor): integración con Stryker incremental y el global en la CI semanal y antes de toda afirmación medida. La documentación oficial
    (stryker-mutator.io, «Incremental») dice que el modo incremental vuelve a ejecutar los mutantes del código cambiado y
    los cubiertos por tests cambiados, pero no detecta cambios del entorno (dependencias, configuración) ni de ficheros
-   auxiliares de test: **una debilitación de tests compartidos podría pasar hasta la CI semanal**. Esa es la pérdida.
+   auxiliares de test: **una debilitación de tests compartidos podría pasar hasta la CI semanal**. Esa es la pérdida; se revisa con
+   los minutos de Stryker global al día una vez integrados T47 y T49.
 3. **Plantilla de encargo con las normas fijas**, que `preparar` escribe sola: tests sin `.git`, herramientas sin
    TypeScript del producto, Postgres solo el del proyecto (docker, 5433), Stryker focal con su umbral, sin red, sin
    `pnpm verificar` global. Habría evitado 4 reaperturas y el uso del Postgres de Homebrew (T46).
@@ -45,8 +46,9 @@ repetitivos o redundantes, y nos permitan avanzar más rápidos sin perder calid
    tiempo, `lanzar` mata todo el grupo de procesos (esta noche quedaron un bróker y su Stryker huérfanos).
 6. **Mediciones**: cada abstención técnica lleva su causa (T48 lo hace); el ejecutor para el lote tras una réplica
    inválida, como ya hace con el corte del BOE; ningún arreglo ni brazo de pago sobre una causa no reproducida por el
-   mismo camino. Opción a decidir: los cambios de búsqueda se miden primero con una etapa barata (solo planificador y
-   búsqueda, céntimos) y el brazo completo solo si pasa (regla nueva en el prerregistro).
+   mismo camino. Decidido **sí** (delegado): los cambios de búsqueda se miden primero con una etapa barata (solo planificador y
+   búsqueda, céntimos) y el brazo completo solo si pasa; puede parar un cambio, nunca adoptarlo (regla nueva en el prerregistro, auditada
+   antes de usarla).
 7. **Plantilla del prerregistro** con lo que hizo falta enmendar dos veces: alcance de la congelación, D3 por brazo,
    denominador fijo, «peor de 3» por guarda, alcance de 403/429. Y la auditoría de Codex de la regla **antes** de lanzar.
 8. **Gancho D32, solo defectos** (sin tocar la regla del propietario): que la respuesta del advisor cuente en la llamada
@@ -54,8 +56,14 @@ repetitivos o redundantes, y nos permitan avanzar más rápidos sin perder calid
    de las 11 denegaciones.
 9. **D33**: separar «auditado hasta» de «hallazgos abiertos». Hoy A03 auditó todo el rango y el gancho sigue contando
    153 commits; el siguiente `auditar` los volvería a listar todos.
-10. **`DECISIONES.md` está lleno** (30/30): la decisión de recursos solo está en projectmem. Proponer al propietario
-    archivar las decisiones sustituidas o subir el tope.
+10. **`DECISIONES.md` está lleno** (30/30): la decisión de recursos solo está en projectmem. Decidido (delegado):
+    subir el tope, porque no hay filas sustituidas que archivar y fusionar filas rompería referencias.
+
+## Recursos del Mac (regla del propietario)
+
+«Paralelizar siempre que se pueda dejando un 15% de margen de cpu y memoria, no de uno en uno, y luego todo lo que
+requiera de cpu y memoria que se lance siempre al máximo de potencia»: la cola admite con un 15 % libre, cada trabajo
+usa los núcleos libres menos el margen descontando lo ya asignado, y no hay tope fijo de encargos (T50).
 
 ## Lo que no se toca (cada uno cazó un error real esta sesión)
 

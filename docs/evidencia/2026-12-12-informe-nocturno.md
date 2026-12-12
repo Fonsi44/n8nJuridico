@@ -63,6 +63,7 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
 - Siguiente: los tres lanzamientos del evaluador llevan causa (T48); el límite nuevo saldrá de lo que acote el prompt
   del chat (192 KiB queda retirado: a ~2,8 bytes por token, 70.000 tokens ya rozan esa cifra) y del escalón de precio
   de Haiku por encima de 100.000 tokens; enmienda 3 antes de repetir el brazo.
-- Recursos del Mac (el propietario lo aprueba: «si tu crees que asi optimizamos mejor los recursos, sin perder calidad»):
-  Stryker y la suite completa de uno en uno, procesos sobre núcleos libres, Codex solo muta sus archivos (el global, al
-  integrar y en la CI semanal), como mucho 2 encargos a la vez y ninguno durante una medición en vivo.
+- Recursos del Mac (regla del propietario: «paralelizar siempre que se pueda dejando un 15% de margen de cpu y memoria…
+  y todo lo que requiera de cpu y memoria que se lance siempre al máximo de potencia»): todo en paralelo con un 15 %
+  libre, cada trabajo con los núcleos libres menos el margen y descontando lo ya asignado (T50); Codex solo muta sus
+  archivos (el global, una vez por lote y en la CI semanal); sin tope fijo de encargos.
