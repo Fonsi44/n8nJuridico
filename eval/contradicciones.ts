@@ -1,4 +1,5 @@
 // NUEVO-PORQUE: valida las entradas D31 antes de medir la comprobación de implicación.
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -190,11 +191,26 @@ function leerJsonl(texto: string, archivo: string) {
   return { registros, errores };
 }
 
-export async function leerContradicciones() {
+export const huellasContradicciones = {
+  'contradicciones-v1.jsonl': '833f25f2ec650b5a72ee3dd8f3da4d5492ba97f14efbd81bc42c08d6af20ebe7',
+  'contradicciones-v1.validas-ajuste.txt': '656c0530c0cd7a37ec93584fdb58017bcc98db26fd5da299efc507c6384352eb',
+  'contradicciones-v1.validas-final.txt': '951de193754cefd7a249024558ac71f61cb1394752c30c9e0961fe1dcc3b3b44',
+} as const;
+
+export async function leerArchivoSellado(archivo: keyof typeof huellasContradicciones) {
+  const bytes = await readFile(new URL(`./cases/${archivo}`, import.meta.url));
+  const huella = createHash('sha256').update(bytes).digest('hex');
+  if (huella !== huellasContradicciones[archivo]) {
+    throw new Error(`El SHA-256 de ${archivo} no coincide con el sello de eval/PRERREGISTRO.md`);
+  }
+  return bytes.toString('utf8');
+}
+
+export async function leerContradicciones(registrosSellados?: string) {
   const archivo = 'contradicciones-v1.jsonl';
   const [textoCasos, textoRegistros] = await Promise.all([
     readFile(new URL('./cases/v1.1.jsonl', import.meta.url), 'utf8'),
-    readFile(new URL(`./cases/${archivo}`, import.meta.url), 'utf8'),
+    registrosSellados ?? readFile(new URL(`./cases/${archivo}`, import.meta.url), 'utf8'),
   ]);
   const base = leerJsonl(textoCasos, 'v1.1.jsonl');
   if (base.errores.length) throw new Error(base.errores.join('\n'));

@@ -3,10 +3,17 @@ import { basename, join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { ejecutarCli, guardarMedicion, medirDesdeCli } from '../../eval/medir-contradicciones';
 
-const { git, query, end, complete, pool, proveedor } = vi.hoisted(() => ({
-  git: vi.fn(), query: vi.fn(), end: vi.fn(), complete: vi.fn(), pool: vi.fn(), proveedor: vi.fn(),
+import { huellasContradicciones } from '../../eval/contradicciones';
+
+const { leer, git, query, end, complete, pool, proveedor } = vi.hoisted(() => ({
+  leer: vi.fn(), git: vi.fn(), query: vi.fn(), end: vi.fn(), complete: vi.fn(), pool: vi.fn(), proveedor: vi.fn(),
 }));
 
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...real, readFile: (...args: Parameters<typeof real.readFile>) =>
+    leer(...args) ?? real.readFile(...args) };
+});
 vi.mock('node:child_process', () => ({ execFileSync: git }));
 vi.mock('pg', () => ({ default: { Pool: pool } }));
 vi.mock('../../src/llm/provider', () => ({ createProvider: proveedor }));
@@ -98,4 +105,42 @@ test('exige la base de gastos y cierra el pool si el lote no cabe', async () => 
   await expect(medirDesdeCli(args, { ...env, ANTHROPIC_BUDGET_EUR: '1' })).rejects.toThrow(/quedan 0 €/u);
   expect(complete).not.toHaveBeenCalled();
   expect(end).toHaveBeenCalledOnce();
+});
+
+test('la mitad de ajuste usa su lista sellada al estimar el presupuesto', async () => {
+  preparar();
+  await expect(medirDesdeCli(['--mitad', 'ajuste', '--replicas', '2'], {
+    ...env, ANTHROPIC_BUDGET_EUR: '1',
+  })).rejects.toThrow(/quedan 0 €/u);
+  expect(complete).not.toHaveBeenCalled();
+  expect(end).toHaveBeenCalledOnce();
+});
+
+test.each([
+  'contradicciones-v1.jsonl',
+  'contradicciones-v1.validas-ajuste.txt',
+  'contradicciones-v1.validas-final.txt',
+])('rechaza %s reordenado antes de configurar el proveedor', async (archivo) => {
+  preparar();
+  const url = new URL(`../../eval/cases/${archivo}`, import.meta.url);
+  const original = await readFile(url, 'utf8');
+  const lineas = original.trimEnd().split('\n');
+  const reordenado = lineas.reverse().join('\n') + '\n';
+  if (archivo.endsWith('final.txt')) expect(lineas).toHaveLength(66);
+  leer.mockImplementation((ruta, encoding) => {
+    if (ruta instanceof URL && ruta.href === url.href) {
+      return Promise.resolve(encoding === 'utf8' ? reordenado : Buffer.from(reordenado));
+    }
+  });
+  await expect(medirDesdeCli(args, { ...env, ANTHROPIC_BUDGET_EUR: '1' }))
+    .rejects.toThrow(`SHA-256 de ${archivo}`);
+  expect(pool).not.toHaveBeenCalled();
+  expect(proveedor).not.toHaveBeenCalled();
+  expect(complete).not.toHaveBeenCalled();
+});
+
+test('las tres huellas constantes figuran en el prerregistro', async () => {
+  const texto = await readFile(new URL('../../eval/PRERREGISTRO.md', import.meta.url), 'utf8');
+  expect(Object.values(huellasContradicciones)).toHaveLength(3);
+  for (const huella of Object.values(huellasContradicciones)) expect(texto).toContain(huella);
 });

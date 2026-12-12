@@ -1,14 +1,14 @@
 // NUEVO-PORQUE: ejecuta la medición por línea de D31 sobre una mitad sellada.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { createPgSpendStore, eurCost } from '../src/llm/budget';
 import { createProvider, type LlmProvider } from '../src/llm/provider';
 import { comprobarImplicacion } from '../src/pipeline/implicacion';
-import { leerContradicciones, tiposContradiccion, type Mitad, type Registro } from './contradicciones';
+import { leerArchivoSellado, leerContradicciones, tiposContradiccion, type Mitad, type Registro } from './contradicciones';
 import { comprobarArbolEvaluacion, opcionesEval } from './run';
 
 const modelo = 'claude-haiku-5-5';
@@ -179,10 +179,13 @@ export async function medirDesdeCli(args: string[], env: NodeJS.ProcessEnv, sali
     '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal',
     '--', 'src/', 'eval/', 'tests/fixtures/',
   ]));
-  const [validados, selladas] = await Promise.all([
-    leerContradicciones(),
-    readFile(new URL(`./cases/contradicciones-v1.validas-${mitad}.txt`, import.meta.url), 'utf8'),
+  const [bateria, ajuste, final] = await Promise.all([
+    leerArchivoSellado('contradicciones-v1.jsonl'),
+    leerArchivoSellado('contradicciones-v1.validas-ajuste.txt'),
+    leerArchivoSellado('contradicciones-v1.validas-final.txt'),
   ]);
+  const validados = await leerContradicciones(bateria);
+  const selladas = mitad === 'ajuste' ? ajuste : final;
   if (!env.DATABASE_URL?.trim()) throw new Error('Falta DATABASE_URL');
   const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
   try {
