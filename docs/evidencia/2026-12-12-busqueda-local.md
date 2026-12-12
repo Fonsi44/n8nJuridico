@@ -181,3 +181,13 @@ enmienda 1 (variante B de abajo) la sonda da Código Civil fuera de las 3 primer
 - `lit-rgpd-representacion` se pierde porque ahora sale primero `BOE-A-2021-18134` en lugar de la LOPDGDD
   (`BOE-A-2018-16673`); queda como incidencia para la batería ancha, sin arreglarlo contra la v1.1. No se dice «mejor
   que el BOE»: el control era de no inferioridad.
+
+## Etapa con `--concurrencia 10` (pasada informativa; primera ejecución real de T62)
+
+- `main` en `fb9767d`; copia sincronizada e índice recargado (marca 22:37:38 UTC, 0 NULL); registro al empezar
+  5,058277 € / 7.965 cargos, 0 reservas; cola vacía. Lanzada 22:39:37 UTC, fin 22:41:01 UTC (**1 min 24 s**, frente a
+  unos 13 min en serie). Informes `…84740371…-busqueda-r{1,2,3}.json`, comiteados en `6e4ad83` antes de calcular.
+- Validez: 0 técnicas y 0 respuestas en las tres. D3: 0,068734 € en 315 cargos, igual a la suma de `costeEur`.
+- Alcance: 69, 74 y 71 de 80 (en serie: 69, 72 y 71). Duración por caso: mediana ~2,0-2,1 s, p95 4,8-5,4 s. Abstenciones:
+  `llm_no_disponible` 95, 98 y 94; `sin_evidencia` 8, 5 y 9; `fecha_por_precisar` 2, 2 y 2.
+- Solo informa: con 10 a la vez, la recuperación no se rompe y la réplica tarda una décima parte.
