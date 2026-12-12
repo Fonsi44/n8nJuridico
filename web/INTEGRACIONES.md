@@ -11,8 +11,9 @@ Codex que pedía el encargo.
 - Cliente OAuth web «Cotejo web local». Orígenes `http://127.0.0.1:3100` y `http://localhost:3100`; redirecciones
   `…/api/auth/callback/google` en ambos. Se añadió `localhost` porque Auth.js construye el retorno con ese nombre.
 - APIs habilitadas: Drive, Calendar, Gmail, People y Tasks.
-- **Pendiente:** Google Picker API (la URL de la biblioteca no cargó; comprobar nombre y si exige clave de API de
-  navegador, que no existe).
+- Picker API habilitada. Clave de API de navegador «Cotejo Picker navegador», restringida a Google Picker API y a los
+  referentes `http://localhost:3100/*` y `http://127.0.0.1:3100/*`; en `.env.local` como `WEB_GOOGLE_PICKER_KEY`.
+- Redirecciones del cliente para Drive: `…/api/integraciones/google/drive/retorno` en `localhost` y `127.0.0.1`.
 - Secreto del cliente: en el Llavero (`cotejo-google-client-secret`) y en `web/.env.local`. Existe además una copia en
   claro del JSON descargado en `~/Downloads`; borrarla es decisión del propietario.
 - A petición del propietario se cerraron seis proyectos antiguos (restaurables hasta el 11 ene 2027): CorpusHonduras OCR,
@@ -31,9 +32,11 @@ Codex que pedía el encargo.
 |---|---|---|
 | Entrar con Google | Hecho | Recorrido real en Brave: identidad y sesión creadas; cierre de sesión probado |
 | Entrar con Microsoft | Hecho con cuenta de organización | Recorrido real: primero rechazado sin `xms_edov`; tras añadir el reclamo al token de identidad, identidad y sesión creadas. Cuenta personal de Microsoft: sin probar |
-| Google Picker y OneDrive | No empezado | — |
+| Google Picker (importar de Drive) | Código y conexión hechos; **Picker sin completar en Brave**; apagado por defecto (`WEB_GOOGLE_DRIVE`) | Conexión real con `drive.file` guardada cifrada; el Picker carga pero su marco pide iniciar sesión (cookies de terceros bloqueadas por Brave). Importación sin probar: sin grabación real |
+| OneDrive | No empezado | — |
 | Calendario, correo, Docs/Word, contactos, Tasks/To Do, Meet/Teams | No empezado | — |
-| Tokens cifrados y desconexión | No empezado (`WEB_TOKEN_KEY` ya existe en `.env.local`) | — |
+| Tokens cifrados (AES-256-GCM, contexto por cuenta y servicio) | Hecho, 11 pruebas | Sobre copiado a otra cuenta no se abre |
+| Desconexión y revocación | Código hecho (`DELETE /api/integraciones/google/drive`), sin probar en vivo | — |
 
 ## Decisiones de seguridad de la entrada
 - Auth.js (`@auth/core` 0.41.3) solo hace el intercambio con el proveedor y pide `openid email profile`. Su cookie de

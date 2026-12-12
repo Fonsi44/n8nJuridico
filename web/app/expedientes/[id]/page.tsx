@@ -4,6 +4,7 @@ import { leerExpediente } from "../../../lib/expedientes/lectura";
 import { perfilDe } from "../../../lib/mesa";
 import { repositorioDocumentos } from "@/lib/documentos";
 import { limiteMB } from "@/lib/documentos/formatos";
+import { integracionActiva } from "@/lib/integraciones/activas";
 import { Asunto } from "../../../componentes/expedientes/Asunto";
 
 export const metadata = { title: "Expediente", robots: { index: false, follow: false } };
@@ -20,6 +21,7 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
       <Asunto
         key={id}
         motorActivo={!!motorDisponible()}
+        drive={integracionActiva("google_drive")}
         {...{ expediente, perfil, documentos, limite }}
       />
     );
