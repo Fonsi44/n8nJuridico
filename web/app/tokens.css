@@ -18,7 +18,8 @@
   --velo: #10192373;
   --interfaz: "Atkinson Hyperlegible", sans-serif;
   --legal: "Literata Variable", serif;
-  --lectura: 67ch;
+  --lectura: 46ch;
+  --lectura-legal: 53ch;
   --ancho-carril: clamp(14.5rem, 18.5vw, 18.75rem);
   --ancho-folio: clamp(20rem, 28vw, 34rem);
   --alto-barra: 4.25rem;

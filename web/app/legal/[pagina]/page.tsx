@@ -33,7 +33,7 @@ const textos = {
       ],
       [
         "Preferencias y sesión",
-        "La aplicación usa una cookie de sesión y otra para mantener el tema de lectura.",
+        "La aplicación usa una cookie de sesión y cookies de preferencias para el tema de lectura y el atajo del teclado.",
       ],
       [
         "Revisión pendiente",

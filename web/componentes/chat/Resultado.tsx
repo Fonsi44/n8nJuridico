@@ -33,6 +33,7 @@ function Alternativas({ datos, reformular }: { datos: Abstencion; reformular: ()
           </ul>
         </details>
       )}
+      {!datos.candidates.length && <FechaCopia />}
       {!!datos.candidates.length && (
         <>
           <h4>Normas candidatas</h4>
@@ -60,6 +61,20 @@ export function Avisos({ avisos }: { avisos: string[] }) {
     </section>
   );
 }
+function Procedencia({ folios }: { folios: Folio[] }) {
+  const fuentes = [...new Set(folios.map((f) => f.evidencia.norma.id))];
+  return (
+    <div className="procedencia">
+      {fuentes.map((id) => (
+        <div key={id}>
+          {fuentes.length > 1 && <p className="ayuda">{id}</p>}
+          <FechaCopia id={id} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 type Props = {
   turno: Turno;
   seleccionar: (f: Folio, lista: Folio[]) => void;
@@ -81,6 +96,7 @@ export function Resultado({ turno, seleccionar, escribir }: Props) {
         <Alternativas datos={resultado} reformular={() => escribir(pregunta)} />
       )}
       <Avisos avisos={resultado.notices} />
+      {resultado.kind === "answer" && <Procedencia folios={folios} />}
     </article>
   );
 }

@@ -10,7 +10,7 @@ import { ErrorConsulta } from "../lib/chat/flujo";
 import { foliar, type Folio } from "../lib/chat/folios";
 import { solicitud, type Turno } from "../lib/chat/contrato";
 
-type Seleccion = { actual: Folio; folios: Folio[] };
+type Seleccion = { actual: Folio; folios: Folio[]; revision?: number };
 
 function delTurno(turno?: Turno) {
   if (!turno) return;
@@ -20,7 +20,11 @@ function delTurno(turno?: Turno) {
 
 function useConsulta(iniciales: Turno[]) {
   const [turnos, anotar] = useState(iniciales);
-  const [seleccion, elegir] = useState<Seleccion | undefined>(() => delTurno(iniciales.at(-1)));
+  const [seleccion, poner] = useState<Seleccion | undefined>(() => delTurno(iniciales.at(-1)));
+  function elegir(s?: Seleccion) {
+    // Una selección nueva, incluso del mismo pasaje, vuelve a la redacción aplicada.
+    poner((previa) => (s ? { ...s, revision: (previa?.revision ?? 0) + 1 } : undefined));
+  }
   const [pregunta, cambiar] = useState("");
   const [progreso, mostrar] = useState("");
   const [error, avisar] = useState("");
@@ -82,7 +86,13 @@ function useConsulta(iniciales: Turno[]) {
   return { turnos, seleccion, elegir, progreso, escribir, nueva, compositor };
 }
 
-export function Consulta({ iniciales = [] }: { iniciales?: Turno[] }) {
+export function Consulta({ iniciales = [], barra = true }: { iniciales?: Turno[]; barra?: boolean }) {
+  const [atajo, usarAtajo] = useState(barra);
+  function cambiarAtajo() {
+    document.cookie =
+      "atajo_barra=" + (atajo ? "0" : "1") + "; Path=/; Max-Age=31536000; SameSite=Strict; Secure";
+    usarAtajo(!atajo);
+  }
   const { turnos, seleccion, elegir, progreso, escribir, nueva, compositor } = useConsulta(iniciales);
   const lista = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -91,13 +101,20 @@ export function Consulta({ iniciales = [] }: { iniciales?: Turno[] }) {
     if (ultimo && (turnos.length || progreso)) ultimo.scrollIntoView({ block: "start" });
   }, [turnos, progreso]);
   const panel = seleccion && (
-    <Folios {...seleccion} seleccionar={(actual) => elegir({ ...seleccion, actual })} />
+    <Folios
+      key={seleccion.revision ?? 0}
+      {...seleccion}
+      seleccionar={(actual) => elegir({ ...seleccion, actual })}
+    />
   );
   return (
     <Marco
       nueva={nueva}
       folios={panel}
-      ordenes={[{ nombre: "Escribir pregunta", ejecutar: () => compositor.editor.current?.focus() }]}
+      ordenes={[
+        { nombre: "Escribir pregunta", ejecutar: () => compositor.editor.current?.focus() },
+        { nombre: (atajo ? "Desactivar" : "Activar") + " el atajo /", ejecutar: cambiarAtajo },
+      ]}
     >
       <div className="lectura" ref={lista}>
         {!turnos.length && !progreso ? (
@@ -119,7 +136,7 @@ export function Consulta({ iniciales = [] }: { iniciales?: Turno[] }) {
           </div>
         )}
       </div>
-      <Compositor {...compositor} />
+      <Compositor atajo={atajo} {...compositor} />
     </Marco>
   );
 }

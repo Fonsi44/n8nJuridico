@@ -38,7 +38,7 @@
   margin-top: 0.4rem;
 }
 .visor {
-  width: min(94%, 74rem);
+  width: min(94%, 68rem);
   display: grid;
   grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.4fr);
   gap: 2.5rem;

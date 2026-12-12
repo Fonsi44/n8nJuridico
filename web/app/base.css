@@ -106,14 +106,17 @@ textarea {
   outline: 3px solid var(--tinta);
   outline-offset: 3px;
 }
-[tabindex="-1"]:focus {
-  outline: none;
+[tabindex="-1"]:focus-visible {
+  outline-offset: -3px;
 }
 svg {
   flex-shrink: 0;
 }
 svg.lucide {
   stroke-width: 1.7;
+}
+.boton-ordenes:hover kbd {
+  color: var(--tinta);
 }
 kbd {
   font: 400 0.8rem/1.4 var(--interfaz);
@@ -186,7 +189,7 @@ kbd {
   justify-content: center;
   min-width: 2.6rem;
 }
-button:where(:not(.primario)):hover:not(:disabled),
+button:where(:not(.primario, [aria-pressed="true"])):hover:not(:disabled),
 .accion:hover,
 .boton:not(.primario):hover {
   background-color: var(--regla);
@@ -204,9 +207,13 @@ button:where(:not(.primario)):hover:not(:disabled),
 }
 .texto-legal {
   font: 400 1rem/1.6 var(--legal);
-  max-width: var(--lectura);
+  max-width: var(--lectura-legal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.texto-legal p,
+.articulo p {
+  max-width: var(--lectura-legal);
 }
 .marca {
   font: 650 1.6rem/1.2 var(--legal);

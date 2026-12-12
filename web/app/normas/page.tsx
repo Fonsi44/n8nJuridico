@@ -4,23 +4,38 @@ import { ArrowUpRight, Search } from "lucide-react";
 import { Publica } from "../../componentes/Publica";
 import { fecha } from "../../lib/fecha";
 import { buscar } from "../../lib/boe/normas";
+import { indiceDeTexto } from "../../config/indice";
 import { rutaNorma, termino } from "../../lib/boe/articulo";
 
 export const metadata = { title: "Buscar normas" };
-const consulta = z.object({ q: termino, p: z.coerce.number().int().min(1).max(1000).default(1) });
+const consulta = z.object({
+  q: termino,
+  ambito: z.enum(["titulo", "texto"]).default("titulo"),
+  p: z.coerce.number().int().min(1).max(1000).default(1),
+});
 
-async function Coincidencias({ q, p }: { q: string; p: number }) {
-  const filas = await buscar(q, p).catch(() => null);
+async function Coincidencias({ q, p, ambito }: z.infer<typeof consulta>) {
+  const proveedor = ambito === "texto" ? indiceDeTexto() : buscar;
+  if (!proveedor)
+    return <p role="alert">La búsqueda en el articulado no está disponible. Busque por título.</p>;
+  const filas = await proveedor(q, p).catch(() => null);
   if (!filas)
     return (
       <p role="alert" className="error">
         La copia no responde. Vuelva a buscar en unos instantes.
       </p>
     );
-  const ruta = (pagina: number) => "/normas?q=" + encodeURIComponent(q) + "&p=" + pagina;
+  const ruta = (pagina: number) =>
+    "/normas?q=" + encodeURIComponent(q) + "&ambito=" + ambito + "&p=" + pagina;
   return (
     <>
-      <h2>{filas.length ? "Resultados por título" : "Sin coincidencias"}</h2>
+      <h2>
+        {filas.length
+          ? ambito === "texto"
+            ? "Resultados en el articulado"
+            : "Resultados por título"
+          : "Sin coincidencias"}
+      </h2>
       {!filas.length && <p>Pruebe con menos palabras o con el número y el año de la ley.</p>}
       {filas.slice(0, 20).map((n) => (
         <div key={n.id} className="resultado-norma">
@@ -72,6 +87,12 @@ export default async function Buscar({
             defaultValue={datos.data?.q}
             required
           />
+          {indiceDeTexto() && (
+            <select name="ambito" aria-label="Buscar en" defaultValue={datos.data?.ambito}>
+              <option value="titulo">Título</option>
+              <option value="texto">Texto del articulado</option>
+            </select>
+          )}
           <button className="boton primario">
             <Search size={19} />
             Buscar

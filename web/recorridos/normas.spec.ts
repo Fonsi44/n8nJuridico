@@ -8,6 +8,9 @@ test("del título al índice y del artículo al cambio de redacción", async ({ 
     .getByRole("searchbox", { name: "Título de la norma" })
     .fill("Ley 29/1994 Arrendamientos Urbanos");
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await page.getByRole("heading", { name: "Resultados por título" }).waitFor();
+  await captura(page, "busqueda");
+  await accesible(page);
   await page.getByRole("link", { name: /^Ley 29.1994, de 24/ }).click();
   await page.getByRole("link", { name: "Artículo 9", exact: true }).click();
   await expect(page.getByText("Artículo 9. Plazo mínimo.", { exact: false }).first()).toBeVisible();
@@ -57,4 +60,13 @@ test("el índice móvil permite saltar al artículo sin escribir el id de bloque
   await expect(page.getByRole("link", { name: "Artículo 12", exact: true })).toBeInViewport();
   await captura(page, "norma-movil");
   await accesible(page);
+});
+
+test("pedir el texto sin índice no confunde el articulado con una coincidencia de título", async ({
+  page,
+}) => {
+  await page.goto("/normas?q=arrendamientos&ambito=texto");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Busque por título");
+  await expect(page.getByRole("heading", { name: "Resultados por título" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Texto del articulado" })).toHaveCount(0);
 });

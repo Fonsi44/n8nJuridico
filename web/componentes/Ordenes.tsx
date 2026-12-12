@@ -58,7 +58,8 @@ export function Ordenes({
             value={buscar}
             onChange={(e) => cambiar(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && opciones[0]) elegir(opciones[0]);
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && buscar.trim() && opciones[0])
+                elegir(opciones[0]);
             }}
           />
         </label>

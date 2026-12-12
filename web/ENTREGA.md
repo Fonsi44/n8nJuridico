@@ -459,3 +459,115 @@ Running 17 tests using 1 worker
   17 passed (16.5s)
 [rc=0]
 ```
+
+## Revisión de los tramos 1 a 3 al retomar el encargo original
+
+Se revisaron desde el principio las entregas `3f77eba`, `56030ae` y `1a457c8`. En Chrome, sobre la compilación anterior, se comprobó lo siguiente antes de corregirlo.
+
+- `e2e lectura.spec.ts` y `e2e lectura.spec.ts --grep "se vuelve|la paleta|leyenda"` dieron seis fallos. El foco de la paleta llegaba al panel con el contorno suprimido. Las líneas más largas del artículo, la respuesta y los avisos medían 86, 85 y 97 caracteres. El folio conservaba la comparación anterior en otro turno y al repetir F1. La atribución dependía del panel. Intro con filtro vacío borraba el borrador. Axe midió 4,27 a 1 en la tecla con el puntero encima.
+- `test pruebas/tokens.test.ts` encontró una carencia en el detector de familias literales. Ahora reconoce abreviaturas y atributos sin depender de un repertorio de fuentes conocidas.
+- `e2e normas.spec.ts --grep "sin índice"` detectó que un ámbito de articulado se ignoraba y se daban resultados por título. Se reservó el proveedor del núcleo y se rechaza ese ámbito hasta que esté disponible. No se busca en el texto de los bloques.
+
+Se utiliza la cola para las órdenes anteriores. Se comprobaron en Chrome el salto con Cmd y Ctrl, la opción de desactivar la barra, el foco, el contraste al pasar el puntero y el recuento en líneas reales de la grabación. Es una medición de ese caso con las tipografías cargadas. El ancho en unidades tipográficas no garantiza un máximo matemático para textos arbitrarios. Se corrigió también el retorno a la redacción aplicada al elegir un folio o cambiar de turno. La fuente y la fecha se conservan junto a la respuesta en móvil. Axe cubre además la paleta abierta y los resultados del buscador. Las pestañas con expedientes reales dependen del tramo 4.
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  6 passed (6)
+      Tests  16 passed (16)
+   Start at  09:35:20
+   Duration  1.56s (environment 38%, import 34%, tests 23%, transform 3%, setup 1%, worker 1%)
+
+    Isolate  6 workers spawned · ~128ms startup each (spawn + environment, per file)
+             at least ~639ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 57ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 323ms
+  Running TypeScript ...
+  Finished TypeScript in 1071ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/9) ...
+  Generating static pages using 2 workers (2/9)
+  Generating static pages using 2 workers (4/9)
+  Generating static pages using 2 workers (6/9)
+✓ Generating static pages using 2 workers (9/9) in 76ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia
+├ ƒ /api/copia/[id]
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+[WebServer] $ next start -p 3100 --hostname ::1
+
+Running 24 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:4:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (1.9s)
+  ✓   2 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Doble Nacionalidad (1.3s)
+  ✓   3 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.3s)
+  ✓   4 recorridos/chat.spec.ts:71:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.4s)
+  ✓   5 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (457ms)
+  ✓   6 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.2s)
+  ✓   7 recorridos/lectura.spec.ts:58:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.1s)
+  ✓   8 recorridos/lectura.spec.ts:78:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.3s)
+  ✓   9 recorridos/lectura.spec.ts:102:1 › la paleta sin selección protege el borrador y permite desactivar la barra (348ms)
+  ✓  10 recorridos/lectura.spec.ts:123:1 › la leyenda del atajo mantiene contraste al pasar el puntero (434ms)
+  ✓  11 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (443ms)
+  ✓  12 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (480ms)
+  ✓  13 recorridos/mesa.spec.ts:32:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (468ms)
+  ✓  14 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.2s)
+  ✓  15 recorridos/normas.spec.ts:32:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.6s)
+  ✓  16 recorridos/normas.spec.ts:46:1 › la candidata de la abstención abre el visor propio (1.1s)
+  ✓  17 recorridos/normas.spec.ts:56:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (567ms)
+  ✓  18 recorridos/normas.spec.ts:65:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (153ms)
+  ✓  19 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (766ms)
+  ✓  20 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (555ms)
+  ✓  21 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (783ms)
+  ✓  22 recorridos/portada.spec.ts:53:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (323ms)
+  ✓  23 recorridos/portada.spec.ts:68:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (298ms)
+  ✓  24 recorridos/portada.spec.ts:92:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (600ms)
+
+  24 passed (24.0s)
+[rc=0]
+```

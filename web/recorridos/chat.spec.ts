@@ -80,6 +80,8 @@ test("desde el móvil se llega a la cita sin enviar de nuevo la pregunta", async
   await expect(folios.locator("mark")).toHaveText(
     "La duración del arrendamiento será libremente pactada por las partes",
   );
+  await expect(folios.getByRole("button", { name: /8 de octubre de 2026.*aplicada/ })).toBeAttached();
+  await expect(folios.locator("mark")).toBeInViewport();
   await captura(page, "folio-movil");
   await accesible(page);
   await page.keyboard.press("Escape");

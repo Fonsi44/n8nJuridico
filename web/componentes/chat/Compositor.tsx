@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { ArrowUp, OctagonX } from "lucide-react";
 
 type Propiedades = {
+  atajo: boolean;
   editor: RefObject<HTMLTextAreaElement | null>;
   pregunta: string;
   cambiar: (texto: string) => void;
@@ -16,8 +17,9 @@ function editable(destino: EventTarget | null) {
     (destino.isContentEditable || destino.matches("input,textarea,select"))
   );
 }
-function useAtajo(editor: Propiedades["editor"]) {
+function useAtajo(editor: Propiedades["editor"], activo: boolean) {
   useEffect(() => {
+    if (!activo) return;
     function enfocar(e: KeyboardEvent) {
       if (
         e.key !== "/" ||
@@ -33,10 +35,11 @@ function useAtajo(editor: Propiedades["editor"]) {
     }
     window.addEventListener("keydown", enfocar);
     return () => window.removeEventListener("keydown", enfocar);
-  }, [editor]);
+  }, [editor, activo]);
 }
 
 export function Compositor({
+  atajo,
   editor,
   pregunta,
   cambiar,
@@ -45,7 +48,7 @@ export function Compositor({
   cancelar,
   error,
 }: Propiedades) {
-  useAtajo(editor);
+  useAtajo(editor, atajo);
   const formulario = useRef<HTMLFormElement>(null);
   return (
     <form

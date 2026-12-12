@@ -4,11 +4,11 @@ import { z } from "zod";
 import { Fuente } from "../Fuente";
 
 const estructura = z.object({ fecha: z.iso.date().nullable() });
-export function FechaCopia({ id }: { id: string }) {
-  const [dato, poner] = useState<{ id: string; sello: string | null }>();
+export function FechaCopia({ id }: { id?: string }) {
+  const [dato, poner] = useState<{ id?: string; sello: string | null }>();
   useEffect(() => {
     const cancelar = new AbortController();
-    fetch("/api/copia/" + encodeURIComponent(id), { signal: cancelar.signal })
+    fetch("/api/copia" + (id ? "/" + encodeURIComponent(id) : ""), { signal: cancelar.signal })
       .then((r) => r.json())
       .then((obj) => poner({ id, sello: estructura.parse(obj).fecha }))
       .catch(() => {

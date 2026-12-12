@@ -13,6 +13,7 @@ function revisarCSS(css: string) {
   postcss.parse(css).walkDecls(({ prop, value }) => {
     const plano = value.replace(/var\(--[\w-]+\)/g, "");
     if (color.test(value) || nombres.test(plano) || familia.test(value)) fallos.push(value);
+    if (prop === "font" && !/(?:^inherit|var\(--[\w-]+\))$/.test(value)) fallos.push(value);
     if (prop === "font-family" && !/^(?:inherit|var\(--[\w-]+\))$/.test(value)) fallos.push(value);
   });
   return fallos;
@@ -28,6 +29,9 @@ function revisarCodigo(texto: string) {
   );
   return [
     ...fallos,
+    ...[...texto.matchAll(/\bfont(?:Family|[-]family)?\s*[:=]\s*\{?["'`]+([^"'`]+)/g)]
+      .map((a) => a[1])
+      .filter((x) => !/(?:^inherit|var\(--[\w-]+\))$/.test(x)),
     ...[...atributos].map((a) => a[1]).filter((x) => nombres.test(x) || familia.test(x)),
   ];
 }
@@ -64,4 +68,11 @@ test("la interfaz dispone de papel, tinta y tipografías locales y usa solo toke
     const revisar = fichero.endsWith(".css") ? revisarCSS : revisarCodigo;
     expect(revisar(leer(fichero)), fichero).toEqual([]);
   }
+});
+
+test("se detectan las familias literales incluso en abreviaturas y atributos sin color", () => {
+  expect.soft(revisarCSS("p{font: 1rem Futura}")).not.toHaveLength(0);
+  expect.soft(revisarCodigo('const estilo = { fontFamily: "Futura" }')).not.toHaveLength(0);
+  expect.soft(revisarCodigo('<text fontFamily="Futura">')).not.toHaveLength(0);
+  expect.soft(revisarCSS("p{font: 650 1.2rem/1.45 var(--legal)}")).toEqual([]);
 });

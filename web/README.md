@@ -43,3 +43,9 @@ La demostración pública lee en el servidor la respuesta grabada del alquiler y
 El método admite un archivo opcional `web/content/metricas.json`, con un array de objetos `{ nombre, valor, unidad, fecha }`, valor numérico y fecha ISO. Este formato se propone al núcleo para las mediciones autorizadas. Si falta o no es válido, se omite la sección. La ruta de precios necesita tanto `WEB_PRECIOS=1` como planes aprobados en `config/planes.ts`.
 
 Desde `/#ejemplo` se alternan la respuesta de la LAU y la abstención de auditoría. La muestra pública no transfiere el identificador de conversación. «Preparar cita» selecciona el literal y su procedencia sin tocar el portapapeles. La copia solo se intenta al pulsar el botón del diálogo. [Estudio de marketing y diseño](./ESTUDIO.md).
+
+## Preferencias de teclado y límites del buscador
+
+Con la paleta abierta, escriba parte de la orden y pulse Intro o active el botón correspondiente. Intro sin filtro conserva el borrador. El atajo de la barra para enfocar el compositor se activa o desactiva desde la paleta. La cookie de preferencia se llama `atajo_barra`. El atajo no interviene en editores ni en diálogos.
+
+`WEB_BUSQUEDA_TEXTO=0` reserva el selector de ámbito. Mientras no haya proveedor del índice del núcleo, el adaptador tipado de `config/indice.ts` queda sin conexión y no se ofrece el selector. Una petición expresa de texto no se convierte en búsqueda por título.

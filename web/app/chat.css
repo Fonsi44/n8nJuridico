@@ -16,7 +16,7 @@
 .turno,
 .progreso {
   flex-shrink: 0;
-  width: min(100%, 42rem);
+  width: min(100%, 37rem);
   margin: 0 auto;
   padding: 1rem 0 2.5rem;
 }
@@ -87,6 +87,11 @@ summary {
 }
 .avisos {
   font-size: 0.88rem;
+}
+.procedencia {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1rem;
 }
 .avisos p {
   margin-top: 0.5rem;
