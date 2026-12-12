@@ -153,6 +153,7 @@ test("en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.goto("/mesa");
+  await page.getByLabel("Tema de la interfaz").selectOption("sistema");
   await conCuenta(page);
   await page.reload();
   await page.getByRole("button", { name: "Alquiler de vivienda" }).click();

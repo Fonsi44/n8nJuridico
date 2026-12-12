@@ -18,7 +18,7 @@
 .hoja-despacho h2,
 .permisos-despacho h3 {
   font: 550 1.4rem/1.35 var(--legal);
-  letter-spacing: -0.025em;
+  letter-spacing: normal;
 }
 .hoja-despacho h2 {
   margin-bottom: 0.6rem;

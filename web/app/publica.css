@@ -14,22 +14,22 @@
   gap: 1rem;
 }
 .cabecera-publica {
-  background: var(--hoja);
-  border-bottom: 1px solid var(--regla);
+  background: var(--papel);
+  border-bottom: 1px solid var(--bisel);
 }
 .cabecera-publica .linea {
-  gap: 1.4rem;
+  gap: 1rem;
 }
 .cabecera-publica .accion {
-  font-weight: 700;
+  font-weight: 400;
   padding-inline: 0.55rem;
 }
 .cabecera-publica .marca {
   font-size: 1.85rem;
 }
 .cabecera-publica .marca svg {
-  width: 2.4rem;
-  height: 2.4rem;
+  width: 1.85rem;
+  height: 1.85rem;
 }
 .pie-publico {
   border-top: 1px solid var(--regla);
@@ -52,8 +52,8 @@
 .portada h1 {
   font-size: clamp(3.2rem, 6.3vw, 6.7rem);
   line-height: 1.03;
-  font-weight: 530;
-  letter-spacing: -0.06em;
+  font-weight: 425;
+  letter-spacing: normal;
   text-wrap: unset;
 }
 .portada p {
@@ -142,7 +142,7 @@
 .ejemplo h2,
 .acceso-publico h2 {
   font: 550 clamp(2rem, 3.2vw, 3.6rem)/1.2 var(--legal);
-  letter-spacing: -0.046em;
+  letter-spacing: normal;
 }
 .grabacion,
 .enlace-explicacion {
@@ -374,6 +374,7 @@
   .portada .accion {
     padding-inline: 0.4rem;
   }
+  .cabecera-publica .separador,
   .cabecera-publica .enlace-metodo {
     display: none;
   }

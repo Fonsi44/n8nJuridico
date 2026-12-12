@@ -34,7 +34,7 @@
 }
 .guardar-dialogo h2 {
   font: 550 clamp(1.4rem, 5vw, 1.8rem)/1.25 var(--legal);
-  letter-spacing: -0.035em;
+  letter-spacing: normal;
 }
 .guardar-formulario {
   display: grid;

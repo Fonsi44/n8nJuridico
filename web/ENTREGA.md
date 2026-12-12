@@ -959,3 +959,157 @@ Running 42 tests using 1 worker
   42 passed (44.1s)
 [rc=0]
 ```
+
+## Rediseño 1. Tema, componentes y escucha
+
+Tras leer `docs/web/REDISENO-codex.md` se registró el plan en [DISENO.md](./DISENO.md). Se usaron `frontend-design`, `gemini-frontend-design`, `web-design-guidelines`, `react-best-practices`, `modern-web-guidance` y `a11y-debugging`. La revisión se apoya en los documentos de Next instalados, el registro de shadcn, los repositorios y las fuentes de DISENO.md. Los complementos de navegador y el MCP de Chrome no estaban publicados en este proceso. Se usaron Chrome local, Playwright, el árbol accesible y axe. La captura de Linear carecía de estilos. Se respetaron las restricciones de los servidores estáticos.
+
+Arranqué el MCP `shadcn` por su transporte estándar con la versión consultada por npm desde `web/`. Busqué button, tooltip, resizable y sidebar, comprobé los componentes y utilicé la orden de instalación del MCP sobre el registro `@shadcn`. Se adaptaron al CSS del producto. `components.json` y el lockfile solo afectan al subproyecto. Se consultó `npm view <paquete> version` antes de instalar.
+
+```text
+shadcn 4.24.1
+modern-web-guidance 1.0.4
+radix-ui 1.8.4
+react-resizable-panels 4.27.2
+cn 0.5.2
+class-variance-authority 0.7.1
+$ npx --yes shadcn@4.24.1 add @shadcn/button @shadcn/tooltip @shadcn/resizable @shadcn/separator --yes
+✔ Created 4 files:
+  - componentes/ui/button.tsx
+  - componentes/ui/tooltip.tsx
+  - componentes/ui/resizable.tsx
+  - componentes/ui/separator.tsx
+[rc=0]
+```
+
+Antes fallaban el test de escucha y los cuatro recorridos de tema y espaciado. El arranque de usuario fija `-H 127.0.0.1 -p 3100` en desarrollo y producción. Verificado en ejecución con la lista de sockets locales. Playwright levanta su instancia aislada en el bucle IPv6 del mismo puerto, con el proveedor de grabaciones en 3199. Se comprobó el tema del sistema eligiéndolo explícitamente en las pruebas que emulan oscuro. La preferencia inicial es clara.
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  10 passed (10)
+      Tests  28 passed (28)
+   Start at  10:13:08
+   Duration  2.28s (tests 35%, import 31%, environment 26%, transform 5%, setup 1%, worker 1%)
+
+    Isolate  10 workers spawned · ~94ms startup each (spawn + environment, per file)
+             at least ~843ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 61ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 496ms
+  Running TypeScript ...
+  Finished TypeScript in 1803ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/14) ...
+  Generating static pages using 2 workers (3/14)
+  Generating static pages using 2 workers (6/14)
+  Generating static pages using 2 workers (10/14)
+✓ Generating static pages using 2 workers (14/14) in 92ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia
+├ ƒ /api/copia/[id]
+├ ƒ /api/cuenta
+├ ƒ /api/despacho
+├ ƒ /api/expedientes
+├ ƒ /api/expedientes/[id]
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /api/sesion
+├ ƒ /despacho
+├ ƒ /expedientes/[id]
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+
+Running 46 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:7:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (2.1s)
+  ✓   2 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Doble Nacionalidad (1.4s)
+  ✓   3 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.4s)
+  ✓   4 recorridos/chat.spec.ts:74:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.5s)
+  ✓   5 recorridos/cuenta.spec.ts:9:1 › el chat exige sesión antes de aceptar una consulta (16ms)
+  ✓   6 recorridos/cuenta.spec.ts:16:1 › el alta abre una sesión y mis conversaciones se recuperan después de salir (3.2s)
+  ✓   7 recorridos/cuenta.spec.ts:59:1 › el límite diario se respeta con peticiones concurrentes y se conservan los bytes del SSE (593ms)
+  ✓   8 recorridos/cuenta.spec.ts:82:1 › la cuenta solo recibe su propio historial y puede recuperar también una abstención (1.0s)
+  ✓   9 recorridos/cuenta.spec.ts:113:1 › el alta solo admite el correo y la clave del titular, y el cierre termina la sesión (129ms)
+  ✓  10 recorridos/cuenta.spec.ts:130:1 › en móvil el acceso desde el compositor conserva la pregunta sin enviarla (865ms)
+  ✓  11 recorridos/cuenta.spec.ts:159:1 › desde nueva consulta se puede volver al hilo anterior sin duplicar la pregunta (1.4s)
+  ✓  12 recorridos/diseno.spec.ts:6:1 › primera visita en papel claro incluso con el dispositivo oscuro y modo del sistema opcional (311ms)
+  ✓  13 recorridos/diseno.spec.ts:23:3 › la portada da espacio a las letras y permite cambiar el tema a 1440 px (564ms)
+  ✓  14 recorridos/diseno.spec.ts:23:3 › la portada da espacio a las letras y permite cambiar el tema a 1024 px (513ms)
+  ✓  15 recorridos/diseno.spec.ts:23:3 › la portada da espacio a las letras y permite cambiar el tema a 390 px (500ms)
+  ✓  16 recorridos/expedientes.spec.ts:5:1 › puedo abrir un expediente privado, anotar, fechar una tarea y marcarla como hecha (1.5s)
+  ✓  17 recorridos/expedientes.spec.ts:48:1 › el titular puede incorporar una cuenta al despacho y retirarla (1.1s)
+  ✓  18 recorridos/expedientes.spec.ts:72:1 › se comprueba el permiso al compartir, al retirar el acceso y al guardar anotaciones (414ms)
+  ✓  19 recorridos/expedientes.spec.ts:105:1 › puedo guardar la respuesta y la abstención sin publicar el resto de la conversación (2.5s)
+  ✓  20 recorridos/expedientes.spec.ts:151:1 › compartir la carpeta requiere una acción del titular y se puede volver a privado (635ms)
+  ✓  21 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la nota (529ms)
+  ✓  22 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la tarea (697ms)
+  ✓  23 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la consulta (1.3s)
+  ✓  24 recorridos/expedientes.spec.ts:221:1 › la actividad cuenta una sola vez la misma tarea confirmada desde dos pestañas (253ms)
+  ✓  25 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (366ms)
+  ✓  26 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.3s)
+  ✓  27 recorridos/lectura.spec.ts:60:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.3s)
+  ✓  28 recorridos/lectura.spec.ts:82:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.5s)
+  ✓  29 recorridos/lectura.spec.ts:108:1 › la paleta sin selección protege el borrador y permite desactivar la barra (339ms)
+  ✓  30 recorridos/lectura.spec.ts:129:1 › la leyenda del atajo mantiene contraste al pasar el puntero (406ms)
+  ✓  31 recorridos/lectura.spec.ts:135:1 › la acción de buscar se lee sin partir la palabra (182ms)
+  ✓  32 recorridos/lectura.spec.ts:150:1 › en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar (1.4s)
+  ✓  33 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (547ms)
+  ✓  34 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (562ms)
+  ✓  35 recorridos/mesa.spec.ts:33:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (482ms)
+  ✓  36 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.2s)
+  ✓  37 recorridos/normas.spec.ts:32:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.8s)
+  ✓  38 recorridos/normas.spec.ts:47:1 › la candidata de la abstención abre el visor propio (1.2s)
+  ✓  39 recorridos/normas.spec.ts:58:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (762ms)
+  ✓  40 recorridos/normas.spec.ts:67:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (150ms)
+  ✓  41 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (771ms)
+  ✓  42 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (548ms)
+  ✓  43 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (747ms)
+  ✓  44 recorridos/portada.spec.ts:54:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (498ms)
+  ✓  45 recorridos/portada.spec.ts:69:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (358ms)
+  ✓  46 recorridos/portada.spec.ts:93:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (623ms)
+
+  46 passed (45.7s)
+[rc=0]
+```

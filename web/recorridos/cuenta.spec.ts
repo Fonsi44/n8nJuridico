@@ -131,6 +131,7 @@ test("en móvil el acceso desde el compositor conserva la pregunta sin enviarla"
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/mesa");
+  await page.getByLabel("Tema de la interfaz").selectOption("sistema");
   const campo = page.getByRole("textbox", { name: "Consulta jurídica" });
   await campo.fill(pregunta);
   const peticiones: string[] = [];

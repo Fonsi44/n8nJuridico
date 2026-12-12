@@ -25,7 +25,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "pnpm start --hostname ::1",
+      command: "pnpm exec next start -H ::1 -p 3100",
       url: url + "/",
       reuseExistingServer: false,
       env: {

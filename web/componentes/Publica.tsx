@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { Button } from "./ui/button";
+import { Separator } from "./ui/separator";
 import { Marca } from "./Marca";
 import { SelectorTema } from "./Tema";
 
@@ -25,11 +26,11 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
               Precios
             </Link>
           )}
+          <Separator orientation="vertical" />
           <SelectorTema />
-          <Link href="/mesa" className="boton primario">
-            Abrir la mesa
-            <ArrowUpRight size={17} />
-          </Link>
+          <Button asChild>
+            <Link href="/mesa">Abrir la mesa</Link>
+          </Button>
         </nav>
       </header>
       <main id="contenido" tabIndex={-1}>

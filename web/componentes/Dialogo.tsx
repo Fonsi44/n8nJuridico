@@ -1,6 +1,7 @@
 "use client";
 import { useId, useRef, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
+import { Button } from "./ui/button";
 
 type Propiedades = {
   titulo: string;
@@ -25,9 +26,14 @@ export function Dialogo({ titulo, referencia, children, clase = "", alCerrar }: 
       <div className="cuerpo-dialogo">
         <header className="entre">
           <h2 id={id}>{titulo}</h2>
-          <button className="icono" aria-label="Cerrar" onClick={() => referencia.current?.close()}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Cerrar"
+            onClick={() => referencia.current?.close()}
+          >
             <X size={20} />
-          </button>
+          </Button>
         </header>
         {children}
       </div>

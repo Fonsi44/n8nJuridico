@@ -1,16 +1,16 @@
 # Cotejo
 
-Aplicación autónoma en `web/`, sobre Next.js 16.5.1, React 19.3.1 y TypeScript 6.0.3. Utiliza Node 24 y pnpm 12.8.1. Desde el worktree, instale con `pnpm -C web install --frozen-lockfile`. Para desarrollo use `pnpm -C web dev`. Para servir la compilación, `pnpm -C web start`. El puerto es el 3100.
+Aplicación autónoma en `web/`, sobre Next.js 16.5.1, React 19.3.1 y TypeScript 6.0.3. Utiliza Node 24 y pnpm 12.8.1. Desde el worktree, instale con `pnpm -C web install --frozen-lockfile`. Para desarrollo use `pnpm -C web dev`. Para servir la compilación, `pnpm -C web start`. Ambos escuchan únicamente en [127.0.0.1:3100](http://127.0.0.1:3100/).
 
 ## Rutas y diseño
 
 La portada está en `/`, el método en `/metodo` y la mesa en `/mesa`. El marco reparte el trabajo entre el carril de expedientes, el centro y los folios. En móvil los laterales pasan a diálogos. Abra las órdenes con Cmd o Ctrl y K, y cierre con Esc.
 
-`app/tokens.css` centraliza colores, tipos locales y dimensiones. La cookie de preferencia se valida en el servidor. El modo del sistema sigue el dispositivo mediante CSS. El proxy de Next crea un nonce por solicitud. Las fuentes se empaquetan con la aplicación.
+`app/tokens.css` centraliza colores, tipos locales y dimensiones. En la primera visita se usa el tema claro. La cookie de preferencia se valida en el servidor. El modo del sistema sigue el dispositivo mediante CSS. El proxy de Next crea un nonce por solicitud. `next/font/local` precarga los WOFF2 latinos instalados con Fontsource. El registro oficial `@shadcn` se configura en `components.json`. Las primitivas adaptadas a los tokens están en `componentes/ui/` y utilizan Radix, Lucide y CSS local. El plan y las revisiones visuales están en [DISENO.md](./DISENO.md).
 
 ## Comprobaciones
 
-Deje libre el puerto 3100 para Playwright. Se utiliza Chrome local en modo sin interfaz. Las capturas se regeneran en `web/test-results/vistas/`.
+Deje libres el puerto 3100 en la interfaz IPv6 local y el 3199 en la interfaz IPv4 local para Playwright. Se utiliza Chrome local en modo sin interfaz. Las capturas se regeneran en `web/test-results/vistas/`.
 
 ```sh
 pnpm -C web typecheck
@@ -34,7 +34,7 @@ En `/normas` la búsqueda contrasta las palabras con el título de `source_docs`
 
 En la regla de vigencia las marcas corresponden a redacciones en orden cronológico. La distancia entre marcas no mide días. El rombo identifica la referencia. La comparación parte de la redacción elegida y llega a la de referencia. Se puede leer cualquiera completa. Si la copia no contiene la misma redacción que la cita, el folio mantiene el texto recibido y avisa sin atribuir otra versión.
 
-La consulta local y la prueba de navegador pueden coexistir. Para ello use `pnpm -C web start --hostname 127.0.0.1` con el puerto fijo 3100. Playwright usa exclusivamente el bucle local IPv6 `[::1]` en el mismo puerto y rechaza reutilizar un servidor ajeno.
+La consulta local y la prueba de navegador pueden coexistir. Para ello use `pnpm -C web start` con el puerto fijo 3100. Playwright usa exclusivamente el bucle local IPv6 `[::1]` en el mismo puerto y rechaza reutilizar un servidor ajeno.
 
 ## Portada y contenido editorial
 

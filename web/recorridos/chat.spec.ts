@@ -75,6 +75,7 @@ test("desde el móvil se llega a la cita sin enviar de nuevo la pregunta", async
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.goto("/mesa");
+  await page.getByLabel("Tema de la interfaz").selectOption("sistema");
   await page.getByRole("button", { name: "Alquiler de vivienda" }).click();
   await page.getByRole("button", { name: "Enviar consulta" }).click();
   const enlace = page.getByRole("button", { name: /Consultar folio F1/ }).first();

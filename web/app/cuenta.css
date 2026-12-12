@@ -37,7 +37,7 @@
 }
 .cuenta-dialogo h2 {
   font: 550 clamp(1.6rem, 6vw, 2rem)/1.2 var(--legal);
-  letter-spacing: -0.035em;
+  letter-spacing: normal;
 }
 .cuenta-formulario,
 .cuenta-campo {

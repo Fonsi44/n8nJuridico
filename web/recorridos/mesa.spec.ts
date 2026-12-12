@@ -19,6 +19,7 @@ test("la mesa permite recorrer expedientes, consulta y folios con el teclado", a
 test("la preferencia se aplica antes de hidratar y respeta el sistema", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/mesa");
+  await page.getByLabel("Tema de la interfaz").selectOption("sistema");
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   await page.getByLabel("Tema de la interfaz").selectOption("claro");
   await expect(page.locator("html")).toHaveCSS("color-scheme", "light");

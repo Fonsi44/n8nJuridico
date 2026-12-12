@@ -40,6 +40,7 @@ test("la portada conserva sus acciones y sus avisos en móvil y modo oscuro", as
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.goto("/");
+  await page.getByLabel("Tema de la interfaz").selectOption("sistema");
   await expect(page.getByRole("link", { name: "Ver un cotejo real" })).toBeInViewport();
   await captura(page, "portada-movil");
   await accesible(page);

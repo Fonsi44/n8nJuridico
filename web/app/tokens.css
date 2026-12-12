@@ -1,7 +1,3 @@
-@import "@fontsource/atkinson-hyperlegible/latin-400.css";
-@import "@fontsource/atkinson-hyperlegible/latin-700.css";
-@import "@fontsource-variable/literata";
-
 :root {
   color-scheme: light;
   --papel: light-dark(#eef1ee, #151e26);
@@ -16,8 +12,20 @@
   --borde: color-mix(in srgb, var(--tinta) 56%, var(--hoja));
   --sombra: light-dark(#1c273315, #00000035);
   --velo: #10192373;
-  --interfaz: "Atkinson Hyperlegible", sans-serif;
-  --legal: "Literata Variable", serif;
+  --interfaz: var(--letra-controles, "Atkinson Hyperlegible"), sans-serif;
+  --legal: var(--letra-lectura, "Literata Variable"), serif;
+  --texto: 1rem;
+  --detalle: 0.875rem;
+  --titulo: 1.25rem;
+  --resalte: color-mix(in srgb, var(--cotejo) 13%, var(--hoja));
+  --suave: color-mix(in srgb, var(--tinta) 5%, var(--hoja));
+  --bisel: color-mix(in srgb, var(--tinta) 10%, transparent);
+  --canto: color-mix(in srgb, var(--tinta) 25%, var(--papel));
+  --radio: 0.52rem;
+  --pliego:
+    0 1.2rem 3.6rem -1.35rem color-mix(in srgb, var(--tinta) 22%, transparent),
+    0 0.2rem 0.7rem var(--sombra);
+  --ancho-web: min(91%, 84rem);
   --lectura: 46ch;
   --lectura-legal: 53ch;
   --ancho-carril: clamp(14.5rem, 18.5vw, 18.75rem);

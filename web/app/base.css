@@ -5,6 +5,10 @@ html {
   background: var(--papel);
   color: var(--tinta);
   font: 100%/1.5 var(--interfaz);
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--canto) transparent;
 }
 body,
 h1,
@@ -31,8 +35,8 @@ h4 {
   text-wrap: balance;
 }
 h1 {
-  font: 550 clamp(2rem, 3.15vw, 3.45rem)/1.2 var(--legal);
-  letter-spacing: -0.04em;
+  font: 460 clamp(2rem, 1.15rem + 2.2vw, 3.45rem)/1.19 var(--legal);
+  letter-spacing: normal;
 }
 h2 {
   font-size: 1.18rem;
@@ -119,7 +123,7 @@ svg.lucide {
   color: var(--tinta);
 }
 kbd {
-  font: 400 0.8rem/1.4 var(--interfaz);
+  font: 400 0.8125rem/1.4 var(--interfaz);
   color: var(--grafito);
   border: 1px solid var(--regla);
   border-radius: 0.26rem;
@@ -168,16 +172,16 @@ kbd {
 .icono {
   min-height: 2.6rem;
   padding: 0.55rem 0.8rem;
-  border-radius: 0.5rem;
-  font-size: 0.96rem;
+  border-radius: var(--radio);
+  font-size: var(--texto);
   line-height: 1.25;
   text-decoration: none;
 }
 .boton {
   justify-content: center;
   font-weight: 700;
-  border: 1px solid var(--borde);
-  padding: 0.7rem 1.05rem;
+  border: 1px solid var(--canto);
+  padding: 0.62rem 1rem;
 }
 .primario {
   background: var(--tinta);
@@ -200,7 +204,7 @@ button:where(:not(.primario, [aria-pressed="true"])):hover:not(:disabled),
 }
 .ayuda {
   color: var(--grafito);
-  font-size: 0.92rem;
+  font-size: var(--detalle);
 }
 .error {
   color: var(--lacre);
@@ -216,8 +220,8 @@ button:where(:not(.primario, [aria-pressed="true"])):hover:not(:disabled),
   max-width: var(--lectura-legal);
 }
 .marca {
-  font: 650 1.6rem/1.2 var(--legal);
-  letter-spacing: -0.05em;
+  font: 575 1.6rem/1.3 var(--legal);
+  letter-spacing: normal;
   text-decoration: none;
   gap: 0.5rem;
 }
@@ -228,10 +232,12 @@ button:where(:not(.primario, [aria-pressed="true"])):hover:not(:disabled),
 .tema select {
   font-size: 0.93rem;
   padding: 0.5rem 0.1rem;
-  background: var(--hoja);
+  color: var(--tinta);
+  background-color: transparent;
   border: none;
 }
 dialog {
+  overscroll-behavior: contain;
   background: var(--hoja);
   color: var(--tinta);
   padding: 0;
@@ -274,5 +280,116 @@ dialog::backdrop {
     animation: none !important;
     scroll-behavior: auto !important;
     transition: none !important;
+  }
+}
+
+::selection {
+  color: var(--hoja);
+  background: var(--tinta);
+}
+time,
+kbd,
+.numero-folio,
+.regla {
+  font-variant-numeric: tabular-nums;
+}
+h1,
+h2,
+h3,
+h4,
+[id] {
+  scroll-margin-block-start: 1rem;
+}
+p {
+  text-wrap: pretty;
+}
+button,
+select,
+summary,
+a,
+textarea,
+input,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: var(--regla);
+}
+button,
+a,
+.tema {
+  transition:
+    background-color 0.15s ease-out,
+    box-shadow 0.15s ease-out,
+    color 0.15s ease-out;
+}
+button:not(:disabled):active,
+.boton:active {
+  box-shadow: inset 0 2px 6px var(--sombra);
+}
+select option {
+  color: var(--tinta);
+  background: var(--hoja);
+}
+button.compacto,
+a.compacto {
+  font-size: var(--detalle);
+  min-height: 2.1rem;
+  padding: 0.4rem 0.7rem;
+}
+.boton.grande {
+  min-height: 3rem;
+  padding-inline: 1.35rem;
+}
+.enlace-accion {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.enlace-accion:hover {
+  text-decoration-thickness: 2px;
+}
+.ayuda-flotante {
+  max-width: min(17rem, 85vw);
+  background: var(--tinta);
+  color: var(--hoja);
+  font-size: var(--detalle);
+  line-height: 1.4;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.42rem;
+  z-index: 32;
+  box-shadow: 0 0.4rem 1rem var(--sombra);
+}
+.punta-ayuda {
+  fill: var(--tinta);
+}
+.separador {
+  background: var(--regla);
+  flex: none;
+}
+.separador[data-orientation="vertical"] {
+  width: 1px;
+  height: 1.35rem;
+}
+.separador[data-orientation="horizontal"] {
+  height: 1px;
+  width: 100%;
+}
+@media (pointer: coarse) {
+  .boton,
+  .accion,
+  .icono,
+  .tema {
+    min-height: 2.75rem;
+  }
+  .icono,
+  .tema {
+    min-width: 2.75rem;
+  }
+}
+@media (forced-colors: active) {
+  button,
+  .boton {
+    outline: 1px solid currentColor;
+  }
+  :focus-visible {
+    outline: 3px double currentColor;
   }
 }
