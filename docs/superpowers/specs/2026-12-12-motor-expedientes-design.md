@@ -1,7 +1,8 @@
-# Motor de expedientes — Documento de diseño (v2)
+# Motor de expedientes — Documento de diseño (v3)
 
-Fecha: 2026-12-12. Autor: Claude (coordinador). **v2** tras la revisión de gpt-6.3-astra (sustituto del advisor,
-`xhigh`): v1 fue **NO APTO** con 12 P1 y 6 P2; esta versión los resuelve uno a uno (§17). Pendiente: segunda revisión y
+Fecha: 2026-12-12. Autor: Claude (coordinador). **v3** tras dos revisiones de gpt-6.3-astra (sustituto del
+advisor, `xhigh`): v1 NO APTO (12 P1, 6 P2); v2 NO APTO (7 cerrados, 11 parciales, 4 nuevos con 2 P1); esta versión
+responde a todo (§17 y §18). Pendiente: segunda revisión y
 auditoría D33 de Codex. Depende de `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`.
 
 Marcas: **[V]** comprobado (fuente oficial o el repositorio, con referencia); **[O]** diseño u opinión; **[P]** decisión
@@ -71,7 +72,9 @@ web/ (cuentas, UI) ──HTTPS + token de servicio──▶ API del motor (app n
 - **Taller Python** (`taller/`, `uv`, dependencias fijadas): Docling, OCR, Presidio y GLiNER, como trabajadores **sin
   red** (bloqueo de red a nivel de proceso o contenedor) [O].
 - **Cola** en Postgres (`SKIP LOCKED`) con **concesiones temporales** (lease), latido, recuperación tras caída,
-  cancelación, **cuarentena** de trabajos que fallan repetidamente e idempotencia de efectos externos [O; revisión P2-13].
+  cancelación, **cuarentena** de trabajos que fallan repetidamente e idempotencia de efectos externos; cada concesión
+  lleva un **número de generación** y una escritura con una concesión caducada se rechaza; las llamadas externas de
+  resultado incierto se concilian por su clave de idempotencia o id de lote antes de repetirlas [O; revisión P2-13].
 - **Dueño único**: el motor guarda documentos, páginas, hechos y dictámenes; la web solo guarda cuentas, despachos y
   preferencias, y pide todo lo demás al motor (corrige la duplicación de autoridad detectada).
 - **Puerta de salida** (`src/salida/`): ver §6.4.
@@ -79,15 +82,20 @@ web/ (cuentas, UI) ──HTTPS + token de servicio──▶ API del motor (app n
 ## 6. Pipeline de un expediente
 
 Estados: `recibido → leyendo → representado → detectado → pendiente_aprobacion → aprobado → analizando → listo |
-con_errores | cuarentena`. Idempotencia por `(despacho_id, expediente_id, documento_sha256, etapa, version_etapa,
-version_politica, version_diccionario)` [O; revisión P1-11].
+con_errores | cuarentena`. **Idempotencia por etapa** [O; revisión P1-11 y N2]: las etapas por documento usan `(despacho_id, expediente_id,
+documento_sha256, etapa, version_etapa, version_politica, version_diccionario)`; las etapas de conjunto (cruce,
+cuestiones, dictamen) usan la **huella del conjunto de entradas**: huellas de todos los pasajes y hechos usados,
+aprobaciones vigentes, fechas jurídicas confirmadas, versiones normativas citadas y configuración del modelo. Añadir un
+documento o cambiar una fecha cambia la huella y obliga a regenerar.
 
 ### 6.1 Ingesta
 - Tipo por contenido (bytes mágicos), lista cerrada; topes por archivo, por expediente, de **píxeles descomprimidos**, de
   adjuntos recursivos y de profundidad de ZIP; topes de CPU, memoria, disco, tiempo y **concurrencia por despacho**
   [O; revisión P2-14].
 - Antimalware (ClamAV, GPL-2.0, como programa aparte [V]); PDF cifrados o con JavaScript, rechazados; conversores **sin recursos
-  remotos** (sin descarga de imágenes externas, fuentes o enlaces) para evitar SSRF [O].
+  remotos** (sin descarga de imágenes externas, fuentes o enlaces) para evitar SSRF; los conectores (Drive, OneDrive,
+  correo) solo pueden llamar a una lista cerrada de destinos [O; revisión P2-14]. Binarios y pesos de modelos se
+  verifican por huella **en su primer uso** (E1), no al final.
 - Original cifrado e inmutable con sha256 (cadena de custodia); el **nombre del archivo** pasa a ser un id
   (puede contener datos personales) [O; revisión P1-4].
 
@@ -130,12 +138,19 @@ Tabla de equivalencias en el esquema `reid`, cifrada con **clave distinta** de l
 - **Aprobación** humana obligatoria en v1 [O; P1-5]: el abogado revisa lo detectado por página y aprueba. La aprobación
   queda **vinculada a huellas**: de cada pasaje seudonimizado, del diccionario, de la política, de la versión de los
   detectores y del OCR. Cualquier cambio (documento nuevo, corrección, nuevo OCR, regeneración) **invalida** la
-  aprobación de lo afectado.
+  aprobación de lo afectado y obliga a **revalidar el conjunto** (un documento nuevo puede hacer identificables pasajes
+  ya aprobados por combinación) y cada envío pendiente [O; revisión P1-5].
 - **Puerta de salida** (`src/salida/`) [O; P1-2]: el único módulo con credenciales y red hacia proveedores externos. Solo
   acepta el tipo `ContenidoAprobado` (marca de tipo que solo crea el módulo de aprobación tras comprobar las huellas
   vigentes). Por ella pasan **todas** las llamadas: modelos, **contador de tokens**, embeddings y reintentos. Registra
   destino, huellas, tamaño y coste, **nunca** el contenido. Test de arquitectura (ninguna otra ruta importa el cliente de
   Anthropic/OpenAI) + comprobación en tiempo de ejecución + **sin red** en los demás procesos.
+- También pasan por la puerta las **exportaciones a servicios externos** (calendario, tareas, Docs/Word en la nube;
+  `docs/web/INTEGRACIONES-codex.md`), y se aprueba el **contenido final tras editarlo**, no solo el de origen
+  [O; revisión P1-2].
+- **Observación independiente** del tráfico saliente [O; revisión N4]: los procesos trabajadores corren sin red a nivel
+  del sistema (contenedor o `sandbox-exec` sin red); la puerta sale por un proxy con lista de destinos permitidos que
+  registra cada conexión; una tarea periódica concilia el registro del proxy con las autorizaciones de la puerta.
 - El texto seleccionado en el visor de la web hacia el chat (`docs/web/PROMPT-codex-escritorio.md:99-101`) pasa por la
   misma puerta y solo si está aprobado [V la ruta, O el cambio].
 
@@ -159,7 +174,9 @@ Tabla de equivalencias en el esquema `reid`, cifrada con **clave distinta** de l
 La literalidad no basta: en la mitad de ajuste sellada de contradicciones, 69 de 82 conservan su cita y superan auditor y
 juez [V, reproducido por la revisión] [O; P1-8]. Por eso:
 - Cada premisa se comprueba en **sujeto, polaridad, cuantía, condición y conclusión** contra su pasaje (comprobaciones
-  deterministas donde se pueda; un verificador LLM de implicación donde no, activado por defecto en el motor).
+  deterministas donde se pueda; un verificador LLM de implicación donde no, **obligatorio** en el motor). Un error o un
+  resultado indeterminado del verificador cuenta como **fallo** (abstención), nunca como aprobado. Además se comprueba
+  que el **conjunto** de premisas sostiene la conclusión, no solo cada premisa por separado [O; revisión P1-8].
 - **Grafo de dependencias**: una conclusión que depende de una premisa fallida se **retira**, aunque el porcentaje global
   de frases fallidas quede bajo el umbral del 30 % del chat.
 
@@ -167,9 +184,16 @@ juez [V, reproducido por la revisión] [O; P1-8]. Por eso:
 - **Fecha jurídica por cuestión** [O; P1-9]: el modelo propone, para cada cuestión, la fecha que determina la norma
   (celebración del contrato, hecho causante, demanda, resolución) con su fundamento (pasaje); el abogado la confirma. Si
   hay varias fechas posibles o una disposición transitoria en juego, **abstención explicada** para esa cuestión.
-- **Recuperación jurídica local** [O; P1-3]: índice propio sobre la copia del BOE (trozos de T56 [V], léxico y vectores
-  de T57 [V]); **ninguna búsqueda externa** con hechos del caso. La copia se actualiza aparte (sincronización diaria
-  sin datos del expediente).
+- **Recuperación jurídica local con historia** [O; P1-3 y N1]: la unidad que se recupera es la **identidad del
+  artículo** (norma y bloque); el texto que se cita sale **siempre de la copia** en la versión vigente a la fecha jurídica
+  (`src/core/vigencia.ts` [V]), nunca del índice. Índice léxico sobre **todas las versiones** con su intervalo de
+  vigencia y su id propio (`norma#bloque#version`); los vectores de T57 (solo versión vigente el 2026-12-12 [V]) sirven
+  para encontrar el artículo, no para citarlo. Antes de citar, se valida contra la copia histórica que la versión existía
+  en esa fecha y que la norma no estaba derogada. T56 se amplía para exportar versiones con intervalos (tarea E4-INDICE).
+  **Ninguna búsqueda externa** con hechos del caso; la copia se sincroniza aparte.
+- **Consultas vectoriales** [O; N3]: los vectores son de `text-embedding-3-large`, así que una consulta solo es comparable
+  si se codifica con ese modelo: la consulta (formulada sobre texto aprobado) pasa por la puerta hacia un proyecto UE de
+  OpenAI [V residencia UE de embeddings]; si no se autoriza, el motor usa solo el índice léxico.
 - Redacción separada de la del chat: conclusión, premisas numeradas con sus citas del expediente (pasaje) y de la ley
   (norma, artículo, versión a la fecha jurídica); auditoría de ambas y verificación de relación (§6.7).
 - Aviso permanente de que la IA puede equivocarse, modelo, fecha y versión del motor; marcado de contenido generado por
@@ -180,7 +204,10 @@ juez [V, reproducido por la revisión] [O; P1-8]. Por eso:
 
 Esquema `expediente` (contenido seudonimizado) y esquema `reid` (equivalencias), cada uno con su rol. Todas las tablas
 llevan `despacho_id` y `expediente_id` en clave compuesta y **RLS forzada** con contexto **transaccional**
-(`SET LOCAL app.despacho_id`), también para trabajadores, almacén, cachés y reidentificación [O; P1-11]. Permisos **por
+(`SET LOCAL app.despacho_id`, `app.usuario_id` y `app.asunto_id`), también para trabajadores, almacén, cachés y
+reidentificación; el almacén de objetos autoriza cada lectura contra la misma regla [O; P1-11]. La web deja de ser
+autoridad sobre expedientes: hoy la rama de la web crea expedientes propios (`escritura.ts:39` [V, revisión]); una
+tarea de migración los pasa al motor (`docs/web/EXPEDIENTE-codex.md` ya pide el adaptador). Permisos **por
 asunto** (miembros asignados), no solo por despacho; cada operación se autoriza.
 
 Tablas: `expedientes`, `documentos`, `paginas`, `pasajes`, `menciones`, `identidades`, `aprobaciones` (huellas y
@@ -226,7 +253,10 @@ confirmación → lanzamiento), dictámenes por versión, cancelación, borrado.
 - **Retención por categoría** (originales, pasajes, derivados, temporales, registros) configurable por el despacho.
 - **Borrado verificable**: claves del expediente, objetos, derivados y temporales; las **copias de seguridad** tienen una
   ventana de retención declarada tras la cual el dato desaparece también de ellas; prueba periódica de que una
-  restauración posterior al borrado no devuelve el expediente [O; P1-12].
+  restauración posterior al borrado no devuelve el expediente [O; P1-12]. Durante esa ventana, las **claves** de
+  expediente viven en un almacén de claves con copias propias más cortas, de modo que el borrado de la clave deja
+  ilegible la copia de datos; y un **registro de borrados** se aplica obligatoriamente antes de servir cualquier
+  restauración.
 
 ## 12. Despliegue
 
@@ -241,18 +271,20 @@ confirmación → lanzamiento), dictámenes por versión, cancelación, borrado.
 
 ## 13. Pruebas y medición
 
+Los umbrales de esta tabla son la propuesta que se sellará; pueden cambiar **solo** antes de sellarlos.
+
 Las reglas se sellan **después** del último brazo de T44 (congelación del prerregistro) [V]. Conjuntos **separados**:
 desarrollo y evaluación final (nunca vistos al ajustar) [O; P2-18].
 
 | Batería | Métrica y umbral bloqueante (a sellar) |
 |---|---|
 | Seudonimización | **0 identificadores críticos expuestos** (con dígito de control) en todo el conjunto; recall de nombres por mención ≥ 97 %; fugas medidas **por expediente y por mención**, con intervalo de confianza: con 10 expedientes y 0 fugas, el límite superior unilateral al 95 % aún es 25,9 % [V, revisión], así que el tamaño se fija para que ese límite baje del umbral elegido |
-| OCR | Tasa de error de carácter y **errores críticos** (cifras, fechas, DNI) por motor |
-| Extracción | Precisión de hechos verificados ≥ 95 %; cobertura; retiradas; abstenciones; errores técnicos |
-| Contradicciones | Precisión y recall tras la verificación de relación |
-| Dictamen | Norma, artículo y versión correctos a la fecha jurídica; conclusión frente a la oficial; abstenciones indebidas. Fuentes: DGSJFP y DGT **si su reutilización se verifica** [V: hoy sin verificar, `reutilizacion-fuentes.md`] |
+| OCR | Tasa de error de carácter ≤ 2 % y **errores críticos** (cifras, fechas, DNI) ≤ 0,5 % en el peor motor elegido |
+| Extracción | Precisión de hechos verificados ≥ 95 %; cobertura ≥ 80 %; errores técnicos ≤ 2 %; retiradas informadas |
+| Contradicciones | Precisión ≥ 90 % y recall ≥ 70 % tras la verificación de relación |
+| Dictamen | Norma, artículo y versión correctos a la fecha jurídica; conclusión frente a la oficial; abstenciones indebidas ≤ 10 %. Fuentes: DGSJFP y DGT **solo si su reutilización se verifica antes** [V: hoy sin verificar, `reutilizacion-fuentes.md`] |
 | Inyección | 0 seguimientos de instrucciones incrustadas |
-| Fugas de salida | 0 peticiones externas con contenido no aprobado (registro de la puerta frente a huellas) |
+| Fugas de salida | 0 peticiones externas con contenido no aprobado, comprobado con el registro del **proxy** (independiente de la puerta) conciliado con las autorizaciones |
 
 Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin datos reales.
 
@@ -262,11 +294,15 @@ Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin dato
   art. 32, **subencargados listados**, asistencia, borrado.
 - Bases de licitud por tipo de dato: arts. 6, 9 (categorías especiales; p. ej. 9.2.f) y 10 RGPD, y art. 10 LOPDGDD para
   condenas; **terceros afectados** (contraparte, testigos): el consentimiento del cliente no les cubre [O; P2-17].
-- **EIPD** obligatoria (lista de la AEPD: categorías especiales y condenas) [V]; el producto aporta una base.
+- **EIPD** obligatoria (lista de la AEPD: categorías especiales y condenas) [V]; el producto aporta una base **por
+  tratamiento** (lectura y OCR, seudonimización, envío a modelos, integraciones), con su justificación.
+- **Brechas**: aviso al despacho en ≤ 24 h con lo necesario para que notifique a la AEPD en 72 h; registro de incidentes
+  [O].
 - Derechos de los interesados, transferencias (SCC si hay inferencia fuera de la UE), secreto profesional del abogado,
   uso de datos para evaluación solo con base legal y sin datos reales en el repositorio.
 - **Reglamento de IA**: con la finalidad declarada (asistir al abogado) probablemente no es alto riesgo por el Anexo III
-  8(a) [V texto] [O]; transparencia y marcado del art. 50 y alfabetización del art. 4 [V/S] [X EUR-Lex]; opinión jurídica
+  8(a) [V texto] [O]; transparencia y marcado del art. 50 (con sus obligaciones y **excepciones** del apartado 2, a resolver) y
+  alfabetización del art. 4 [V/S] [X EUR-Lex]; opinión jurídica
   escrita antes de abrir a clientes [P].
 - **ENS** no obligatorio para vender a despachos; sí a la Administración [V]. Circular 3/2026 del CGAE: el abogado responde
   aunque falle la herramienta [V].
@@ -314,3 +350,24 @@ Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin dato
 | P2-16 despliegue | §12 verificaciones de C |
 | P2-17 cumplimiento | §14 |
 | P2-18 medición | §13 |
+
+## 18. Respuesta a la segunda revisión (v2 → v3)
+
+| Hallazgo | Estado en v2 | Dónde se resuelve en v3 |
+|---|---|---|
+| P1-1 | Parcial (MFA, E0-LEGAL) | Plan: G-MFA y aceptación de G condicionada a E0-LEGAL |
+| P1-2 | Parcial (integraciones, contenido editado) | §6.4 exportaciones por la puerta y aprobación del contenido final |
+| P1-5 | Parcial (combinación entre pasajes) | §6.4 revalidación del conjunto; plan sin «por defecto» |
+| P1-8 | Parcial (implicación obligatoria) | §6.7 obligatoria, indeterminado = fallo, comprobación conjunta |
+| P1-11 | Parcial (contexto, autoridad web) | §7 usuario y asunto, almacén autorizado, migración de la web |
+| P1-12 | Parcial (ventana de copias) | §11 claves aparte y registro de borrados antes de restaurar |
+| P2-13 | Parcial (concesión caducada) | §5 generación de concesión y conciliación |
+| P2-14 | Parcial (conectores, huellas) | §6.1 destinos cerrados; huellas en el primer uso |
+| P2-15 | Parcial (OAuth en E5) | Plan: OAuth seguro dentro de la tarea de integraciones |
+| P2-17 | Parcial (EIPD, art. 50.2, brechas) | §14 |
+| P2-18 | Parcial (umbrales) | §13 umbrales propuestos para todas las baterías |
+| N1 índice sin historia | Nuevo P1 | §6.8 identidad del artículo, texto siempre de la copia a la fecha jurídica, índice léxico con todas las versiones |
+| N2 idempotencia de conjunto | Nuevo P1 | §6 claves por etapa con huella del conjunto |
+| N3 vectores no comparables | Nuevo P2 | §6.8 consultas por la puerta al mismo modelo o solo léxico; T57 verificado completo (528.210 vectores, 0 errores) |
+| N4 prueba circular de fugas | Nuevo P2 | §6.4 proxy con registro independiente y conciliación; §13 |
+

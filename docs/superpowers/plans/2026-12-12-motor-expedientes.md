@@ -14,7 +14,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 ## Global Constraints
 
 - Las del Plan 1 (TDD, español, zod en la frontera, sin `any`, mutantes ≥ 85 % por archivo, nada simulado).
-- **Ningún texto sale hacia un modelo externo sin pasar por la seudonimización y, por defecto, por la revisión humana.**
+- **Ningún texto sale hacia un servicio externo sin pasar por la seudonimización, la aprobación humana vigente y la
+  puerta de salida.**
   Un test de arquitectura lo comprueba: el único camino hacia `src/llm/` desde `src/expediente/` pasa por el texto
   seudonimizado.
 - Los expedientes reales de prueba **nunca** se comitean; viven cifrados en `~/.local/state/n8njuridico/expedientes`.
@@ -42,8 +43,13 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   trabajadores sin red; el contador de tokens y los embeddings pasan por ella.
 - **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.
 - **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`run.ts:223-233`).
-- **G-COLA**: cola con lease, latido, cancelación, cuarentena e idempotencia con la clave compuesta de la spec §6.
-- Aceptación de fase: revisión de seguridad de Codex (D33) CONFORME y la prueba de fuga en verde.
+- **G-COLA**: cola con lease y número de generación, latido, cancelación, cuarentena, conciliación de llamadas externas
+  inciertas e idempotencia por etapa (spec §6).
+- **G-MFA**: MFA obligatoria (TOTP o passkeys) en cuentas de despacho, con pruebas.
+- **G-PROXY**: procesos trabajadores sin red a nivel del sistema y proxy de salida con lista permitida y registro
+  independiente, conciliado con las autorizaciones de la puerta.
+- Aceptación de fase: revisión de seguridad de Codex (D33) CONFORME, pruebas de fuga en verde y **E0-LEGAL
+  terminado**.
 
 ## Fase 1 · Cimientos
 
@@ -81,8 +87,9 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   de salida; cotejo local, retirada y recuento; tramos bajo 95.000 tokens; caché y lotes; reserva por expediente.
 - **E4-RELACION**: verificación de sujeto, polaridad, cuantía, condición y conclusión; grafo de dependencias que retira
   conclusiones con premisas fallidas.
-- **E4-INDICE**: recuperación jurídica local (trozos de T56, léxico y vectores de T57) para el dictamen, sin búsquedas
-  externas con hechos del caso.
+- **E4-INDICE**: exportación de **todas las versiones** con intervalo de vigencia e id `norma#bloque#version` (amplía
+  T56); índice léxico sobre ellas; vectores de T57 solo para localizar el artículo; texto citado siempre de la copia a la
+  fecha jurídica; consultas vectoriales por la puerta o solo léxico.
 - **E4-INYECCION**: batería de documentos con instrucciones incrustadas; 0 seguimientos.
 - **E4-CRUCE**: fusión, cronología, contradicciones deterministas y propuestas del modelo verificadas.
 - **E4-DICTAMEN**: cuestiones con **fecha jurídica** propuesta y confirmada (abstención ante transitorias o fechas
@@ -93,8 +100,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 
 ## Fase 5 · Producción
 
-- **E5-SEGURIDAD**: revisión ASVS nivel 2/3 por Codex (auditoría D33), OAuth seguro de las integraciones, cadena de
-  suministro (huellas de binarios y pesos, licencias, SBOM).
+- **E5-SEGURIDAD**: revisión ASVS nivel 2/3 por Codex (auditoría D33) y SBOM. (El OAuth seguro va en la propia tarea de
+  integraciones de la web; las huellas de binarios y pesos, en su primer uso, E1.)
 - **E5-LEGAL** (propietario + profesional): contrato de encargo, EIPD base, privacidad, opinión sobre el Reglamento de IA.
 - **E5-DESPLIEGUE**: hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE,
   ~25-45 €/mes fijos) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
