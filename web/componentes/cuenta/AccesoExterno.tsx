@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { MarcaProveedor } from "../integraciones/MarcaProveedor";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { z } from "zod";
 import { catalogo, identificadores, type Identificador } from "@/lib/cuenta/catalogo";
 import { fragmentoAcceso, idMicrosoft, localMicrosoft } from "@/lib/cuenta/retorno";
 
 const salida = z.object({ url: z.url() });
-const etiquetas = { google: "Google", [idMicrosoft]: "Microsoft" };
+const marcas = {
+  google: { icono: "google", accion: "Continuar con Google", nombre: "Google" },
+  [idMicrosoft]: {
+    icono: "microsoft",
+    accion: "Iniciar sesión con Microsoft",
+    nombre: "Microsoft",
+  },
+} as const;
 const portales = {
   google: "https://accounts.google.com",
   [idMicrosoft]: "https://login.microsoftonline.com",
@@ -31,18 +39,33 @@ async function empezar(id: Identificador, cierre: AbortSignal) {
   return url;
 }
 
+function EtiquetaAcceso({ id, abriendo = false }: { id: Identificador; abriendo?: boolean }) {
+  const marca = marcas[id];
+  return (
+    <>
+      <MarcaProveedor marca={marca.icono} />
+      <span>{abriendo ? "Abriendo " + marca.nombre : marca.accion}</span>
+    </>
+  );
+}
+
 function MicrosoftLocal() {
+  const ayuda = useId();
   return (
     <div className="entrar-localhost">
       <a
-        className="boton"
+        className="acceso-proveedor acceso-microsoft"
+        aria-describedby={ayuda}
         href={localMicrosoft + "/mesa" + fragmentoAcceso}
         rel="noopener noreferrer"
         target="_blank"
       >
-        Usar Microsoft en localhost <ArrowUpRight size={17} />
+        <EtiquetaAcceso id={idMicrosoft} />
       </a>
-      <p className="ayuda">En la nueva pestaña, elija «Continuar con Microsoft».</p>
+      <p className="ayuda" id={ayuda}>
+        <ArrowUpRight size={15} aria-hidden="true" />
+        <span>Se abrirá otra pestaña en localhost. Allí, vuelva a elegir Microsoft.</span>
+      </p>
     </div>
   );
 }
@@ -107,12 +130,12 @@ function Opciones({ lista }: { lista: Opcion[] }) {
           <button
             key={id}
             type="button"
-            className="boton"
+            className={"acceso-proveedor acceso-" + marcas[id].icono}
+            aria-busy={pendiente === id}
             disabled={!!pendiente}
             onClick={(event) => void entrar(id, event.currentTarget)}
           >
-            {pendiente === id ? "Abriendo " : "Continuar con "}
-            {etiquetas[id]}
+            <EtiquetaAcceso id={id} abriendo={pendiente === id} />
           </button>
         ),
       )}

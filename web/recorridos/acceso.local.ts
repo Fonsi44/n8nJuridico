@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext } from "@playwright/test";
+import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { accesible, captura } from "./utiles";
 
 const ip = "http://127.0.0.1:3100";
@@ -23,34 +23,70 @@ async function soloVista(contexto: BrowserContext) {
   return () => bloqueadas;
 }
 
+async function comprobarMarca(accion: Locator, nombre: string) {
+  const marca = accion.locator("img");
+  await expect(marca).toBeVisible({ timeout: 2500 });
+  await expect(marca).toHaveAttribute("alt", "");
+  expect(await marca.getAttribute("style")).toBeNull();
+  await expect(marca).toHaveAttribute("src", "/proveedores/" + nombre + ".png");
+  await marca.evaluate((img: HTMLImageElement) => img.decode());
+  expect(await marca.evaluate((img) => img.getBoundingClientRect().width)).toBeGreaterThanOrEqual(19);
+}
+
+async function comprobarFila(accion: Locator) {
+  await expect(accion).toBeInViewport();
+  const caja = await accion.boundingBox();
+  const icono = await accion.locator("img").boundingBox();
+  const lineas = await accion.locator("span").evaluate((etiqueta) => {
+    const texto = document.createRange();
+    texto.selectNodeContents(etiqueta);
+    return texto.getClientRects().length;
+  });
+  expect.soft(lineas).toBe(1);
+  expect(await accion.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  if (!caja || !icono) throw Error("Falta el botón o el símbolo de acceso.");
+  expect.soft(Math.round(icono.x - caja.x)).toBe(12);
+}
+
+async function comprobarCatalogo(page: Page, origen: string) {
+  const catalogo = page.waitForResponse((r) => r.url() === origen + ruta);
+  await page.goto(origen + "/mesa");
+  const servicios = await (await catalogo).json();
+  expect(servicios.google?.signinUrl).toBe(origen + "/api/auth/signin/google");
+  expect(servicios.google?.callbackUrl).toBe(origen + "/api/auth/callback/google");
+  const ms = servicios["microsoft-entra-id"];
+  expect(ms?.signinUrl).toBe(nombre + "/api/auth/signin/microsoft-entra-id");
+  expect(ms?.callbackUrl).toBe(nombre + "/api/auth/callback/microsoft-entra-id");
+}
+
 // El catálogo lo construye la aplicación local. No se pulsa ningún botón
 // de autorización ni se accede a perfiles personales.
 for (const origen of [ip, nombre]) {
   test("el acceso anuncia los retornos registrados desde " + origen, async ({ context, page }) => {
     const bloqueadas = await soloVista(context);
-    const catalogo = page.waitForResponse((r) => r.url() === origen + ruta);
-    await page.goto(origen + "/mesa");
-    const servicios = await (await catalogo).json();
-    expect(servicios.google?.signinUrl).toBe(origen + "/api/auth/signin/google");
-    expect(servicios.google?.callbackUrl).toBe(origen + "/api/auth/callback/google");
-    const ms = servicios["microsoft-entra-id"];
-    expect(ms?.signinUrl).toBe(nombre + "/api/auth/signin/microsoft-entra-id");
-    expect(ms?.callbackUrl).toBe(nombre + "/api/auth/callback/microsoft-entra-id");
+    await comprobarCatalogo(page, origen);
     await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
     const d = page.getByRole("dialog", { name: "Iniciar sesión" });
     await expect(d.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
-    const directo = d.getByRole("button", { name: "Continuar con Microsoft" });
-    const abrir = d.getByRole("link", { name: /Microsoft en localhost/ });
+    await comprobarMarca(d.getByRole("button", { name: "Continuar con Google" }), "google");
+    const directo = d.getByRole("button", { name: "Iniciar sesión con Microsoft", exact: true });
+    const abrir = d.getByRole("link", { name: "Iniciar sesión con Microsoft", exact: true });
     await expect(directo).toHaveCount(origen === nombre ? 1 : 0);
     await expect(abrir).toHaveCount(origen === ip ? 1 : 0);
-    for (const width of [1440, 1024, 390]) {
-      await page.setViewportSize({ width, height: 900 });
+    await comprobarMarca(origen === ip ? abrir : directo, "microsoft");
+    for (const width of [1440, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 740 : 900 });
       await expect(d).toBeVisible();
       await expect(d.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
       await accesible(page);
       await captura(page, "acceso-" + (origen === ip ? "ip" : "nombre") + "-" + width);
+      await expect(d.getByRole("button", { name: "Crear cuenta", exact: true })).toBeInViewport({
+        ratio: 1,
+        timeout: 1500,
+      });
     }
     if (origen === ip) {
+      await expect(abrir).toHaveAccessibleDescription(/otra pestaña.*localhost/i);
       await expect(abrir).toHaveAttribute("href", nombre + "/mesa#iniciar-sesion");
       await expect(abrir).toHaveAttribute("rel", /noreferrer/);
       const nueva = page.waitForEvent("popup");
@@ -59,7 +95,7 @@ for (const origen of [ip, nombre]) {
       await otra.setViewportSize({ width: 390, height: 740 });
       await expect(otra.getByRole("dialog", { name: "Iniciar sesión" })).toBeVisible();
       await expect(otra).toHaveURL(nombre + "/mesa");
-      await expect(otra.getByRole("button", { name: "Continuar con Microsoft" })).toBeVisible();
+      await expect(otra.getByRole("button", { name: "Iniciar sesión con Microsoft" })).toBeVisible();
       await accesible(otra);
       await captura(otra, "acceso-enlace-390");
       await expect(d).toBeVisible();
@@ -67,6 +103,34 @@ for (const origen of [ip, nombre]) {
     expect(bloqueadas()).toBe(0);
   });
 }
+
+test("ambos accesos se distinguen en modo oscuro y conservan sus nombres al cambiar de tamaño", async ({
+  context,
+  page,
+}) => {
+  const bloqueadas = await soloVista(context);
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto(nombre + "/mesa");
+  await page.getByLabel("Tema de la interfaz").selectOption("sistema");
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "Iniciar sesión" });
+  const google = d.getByRole("button", { name: "Continuar con Google", exact: true });
+  const microsoft = d.getByRole("button", { name: "Iniciar sesión con Microsoft", exact: true });
+  await comprobarMarca(google, "google");
+  await comprobarMarca(microsoft, "microsoft");
+  await google.focus();
+  await page.keyboard.press("Tab");
+  await expect(microsoft).toBeFocused();
+  for (const width of [1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: width <= 390 ? 740 : 900 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await comprobarFila(google);
+    await comprobarFila(microsoft);
+    await accesible(page);
+    await captura(page, "acceso-oscuro-" + width);
+  }
+  expect(bloqueadas()).toBe(0);
+});
 
 // Las peticiones de identificación se bloquean en el navegador antes de
 // tocar el servidor. No se entrega al formulario ninguna respuesta inventada.

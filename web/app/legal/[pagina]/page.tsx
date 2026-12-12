@@ -19,6 +19,10 @@ const textos = {
         "Origen de la información",
         "Los textos proceden de la Agencia Estatal Boletín Oficial del Estado. Las respuestas del asistente requieren revisión profesional.",
       ],
+      [
+        "Marcas de los proveedores",
+        "Google, Gmail, Google Calendar, Google Docs, Google Drive, Google Meet y Google Tasks son marcas de Google LLC. Microsoft, Microsoft Teams, Microsoft To Do, OneDrive, Outlook y Word son marcas del grupo de empresas Microsoft. Cotejo es independiente. Las marcas identifican las opciones de acceso y los servicios compatibles.",
+      ],
     ],
   },
   privacidad: {

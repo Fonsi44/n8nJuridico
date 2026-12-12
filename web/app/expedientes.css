@@ -328,6 +328,15 @@
   }
 }
 
+dialog.elegir-servicio {
+  width: min(94vw, 34rem);
+}
+@media (max-width: 35rem) {
+  .elegir-servicio .destinos > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .destinos {
   margin: 0;
   padding: 0;
@@ -358,6 +367,9 @@
   cursor: pointer;
   border-radius: 0.4rem;
   flex: 1 0 auto;
+}
+.destinos label svg {
+  flex: none;
 }
 .destinos label:has(:checked) {
   border-color: var(--tinta);
@@ -450,13 +462,20 @@
   justify-content: flex-end;
 }
 @media (min-width: 23rem) and (max-width: 32rem) {
-  .alta-cliente .destinos > div {
-    display: flex;
+  :is(.importar-correo, .alta-cliente) .destinos > div {
+    grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
   }
-  .alta-cliente .destinos > div label {
-    padding-inline: 0.43rem;
-    justify-content: center;
-    gap: 0.28rem;
+  :is(.importar-correo, .alta-cliente) .destinos > div label {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.25rem;
+    padding: 0.45rem 0.65rem;
+  }
+  :is(.importar-correo, .alta-cliente) .destinos input {
+    grid-area: 1 / 2;
+  }
+  :is(.importar-correo, .alta-cliente) .destinos span {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 32rem) {

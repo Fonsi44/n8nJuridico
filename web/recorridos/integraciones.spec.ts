@@ -7,6 +7,10 @@ const activas = process.env.PRUEBA_CONEXIONES === "1";
 
 test("documentos de la nube solo aparecen si están configurados y autorizados", async ({ page }) => {
   await conCuenta(page);
+  let bloqueos = 0;
+  page.on("console", (e) => {
+    if (e.type() === "error" && e.text().includes("Content Security Policy")) bloqueos++;
+  });
   const alta = await page.request.post("/api/expedientes", {
     data: { nombre: "Documentos de trabajo" },
   });
@@ -40,6 +44,8 @@ test("documentos de la nube solo aparecen si están configurados y autorizados",
   const d = page.getByRole("dialog", { name: "Importar de la nube" });
   const boton = d.getByRole("button", { name: /Elegir en/ });
   await expect(boton).toBeDisabled();
+  expect.soft(bloqueos).toBe(0);
+  expect.soft(await boton.locator("img").getAttribute("style")).toBeNull();
   await d.getByRole("radio", { name: /OneDrive/ }).check();
   await expect(d.getByText(/permiso de lectura/)).toBeVisible();
   await d.getByRole("checkbox", { name: /público o propio/ }).check();
@@ -48,6 +54,16 @@ test("documentos de la nube solo aparecen si están configurados y autorizados",
     await page.setViewportSize({ width, height: 900 });
     await accesible(page);
     await captura(page, "nube-" + width);
+    const lineas = await d.getByRole("radio").evaluateAll((origenes) =>
+      origenes.map((control) => {
+        const nombre = control.closest("label")?.querySelector("span");
+        if (!nombre) return 0;
+        const texto = document.createRange();
+        texto.selectNodeContents(nombre);
+        return texto.getClientRects().length;
+      }),
+    );
+    expect.soft(lineas).toEqual([1, 1]);
   }
   await page.keyboard.press("Escape");
   await abrir.click();
@@ -282,6 +298,45 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
   await filtrar("Todos").check({ timeout: 2000 });
   await expect(encabezados).toHaveCount(14);
   await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
+});
+
+test("cada servicio conserva su nombre y tiene un símbolo propio al recorrer las conexiones", async ({
+  page,
+}) => {
+  await conCuenta(page);
+  await page.goto("/integraciones");
+  const lista = page.getByRole("list", { name: "Servicios de la cuenta" });
+  const titulos = lista.getByRole("heading", { level: 2 });
+  await expect(titulos).toHaveCount(activas ? 14 : 2);
+  const vistos = new Set<string>();
+  for (const titulo of await titulos.all()) {
+    await expect(titulo).toHaveAccessibleName(await titulo.innerText());
+    const icono = titulo.locator("svg");
+    await expect(icono).toBeVisible();
+    await expect(icono).toHaveAttribute("aria-hidden", "true");
+    // La rasterización depende de la posición fraccionaria de cada fila.
+    // Medir la silueta que dibuja el navegador sin depender del nombre del recurso.
+    const forma = await icono.evaluate((svg) =>
+      Array.from(svg.children)
+        .filter((trazo): trazo is SVGGeometryElement => trazo instanceof SVGGeometryElement)
+        .map((trazo) => {
+          const { x, y, width, height } = trazo.getBBox();
+          return [x, y, width, height, trazo.getTotalLength()];
+        }),
+    );
+    expect(forma.length).toBeGreaterThan(0);
+    vistos.add(JSON.stringify(forma));
+  }
+  expect(vistos.size).toBe(await titulos.count());
+  await expect(lista.locator("img")).toHaveCount(activas ? 1 : 0);
+  if (!activas) return;
+  const conectar = lista.getByRole("button", { name: "Conectar Google Drive", exact: true });
+  await expect(conectar).toHaveAttribute("title", "Conectar Google Drive");
+  const drive = conectar.locator("img");
+  await expect(drive).toHaveAttribute("src", "/proveedores/google-drive.png");
+  await expect(drive).toHaveAttribute("alt", "");
+  expect(await drive.getAttribute("style")).toBeNull();
+  await drive.evaluate((img: HTMLImageElement) => img.decode());
 });
 
 test("desde el enlace de un servicio llego a su acción con el teclado y puedo cambiar de proveedor", async ({

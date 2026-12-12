@@ -1,4 +1,6 @@
 "use client";
+import { IconoServicio } from "./IconoServicio";
+
 type Opcion = { nombre: string; servicio: string };
 export function Destinos({
   opciones,
@@ -25,7 +27,8 @@ export function Destinos({
               checked={op.servicio === valor}
               onChange={() => elegir(op.servicio)}
             />
-            {op.nombre}
+            <IconoServicio servicio={op.servicio} />
+            <span>{op.nombre}</span>
           </label>
         ))}
       </div>

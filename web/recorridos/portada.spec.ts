@@ -42,11 +42,19 @@ test("la portada conserva sus acciones y sus avisos en móvil y modo oscuro", as
   await page.goto("/");
   await page.getByLabel("Tema de la interfaz").selectOption("sistema");
   await expect(page.getByRole("link", { name: "Ver un cotejo real" })).toBeInViewport();
+  await expect(page.locator('img[src^="/proveedores/"]')).toHaveCount(0);
   await captura(page, "portada-movil");
   await accesible(page);
   for (const texto of ["Aviso legal", "Privacidad", "Condiciones"]) {
     await page.getByRole("link", { name: texto, exact: true }).click();
     await expect(page.getByText(/pendiente de revisión del propietario/)).toBeVisible();
+    if (texto === "Aviso legal") {
+      await expect(page.getByRole("heading", { name: "Marcas de los proveedores" })).toBeVisible();
+      await expect(page.getByText(/marcas de Google LLC/)).toBeVisible();
+      await expect(page.getByText(/marcas del grupo de empresas Microsoft/)).toBeVisible();
+      await captura(page, "marcas-aviso-360");
+      await accesible(page);
+    }
     await page.goBack();
   }
 });

@@ -23,3 +23,14 @@ export const lectura = fuenteLocal({
   variable: "--letra-lectura",
   display: "swap",
 });
+
+// Subconjunto de Google Sans Medium para la etiqueta de acceso. Su licencia
+// acompaña al archivo y la mesa solo lo necesita si se muestra esta opción.
+export const accesoGoogle = fuenteLocal({
+  src: "../public/proveedores/google-sans-medio.ttf",
+  weight: "500",
+  variable: "--letra-google",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});

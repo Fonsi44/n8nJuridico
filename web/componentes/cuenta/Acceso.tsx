@@ -193,7 +193,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
     </div>
   );
   const formulario = (
-    <Dialogo titulo={modo} referencia={dialogo} clase="cuenta-dialogo" alCerrar={cerrar}>
+    <Dialogo titulo={modo} referencia={dialogo} clase="cuenta-dialogo cuenta-acceso" alCerrar={cerrar}>
       <form
         key={version}
         className="cuenta-formulario"
@@ -207,7 +207,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
         <p>
           {alta
             ? "Guarde sus consultas y los folios que las respaldan."
-            : "Retome sus consultas guardadas en Cotejo."}
+            : "Retome sus consultas guardadas."}
         </p>
         <label className="cuenta-campo">
           Correo electrónico

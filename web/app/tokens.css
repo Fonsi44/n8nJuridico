@@ -28,6 +28,14 @@
   --foto-compacta: linear-gradient(90deg, #0d141bee, #0f14199f 85%, #0f141970);
   --interfaz: var(--letra-controles, "Atkinson Hyperlegible"), sans-serif;
   --legal: var(--letra-lectura, "Literata Variable"), serif;
+  /* Identificación de cuenta. Colores de los controles claros de ambos proveedores. */
+  --fondo-acceso: #ffffff;
+  --borde-google: #747775;
+  --texto-google: #1f1f1f;
+  --tipo-google: var(--letra-google, var(--interfaz));
+  --borde-microsoft: #8c8c8c;
+  --texto-microsoft: #5e5e5e;
+  --tipo-microsoft: "Segoe UI", system-ui, var(--interfaz);
   --texto: 1rem;
   --detalle: 0.875rem;
   --titulo: 1.25rem;

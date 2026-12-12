@@ -277,7 +277,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  flex: 1 1 10rem;
+  flex: 1 1 13.5rem;
   padding: 0.8rem;
   border-radius: var(--radio);
   border: 1px solid var(--regla);
@@ -288,7 +288,18 @@
   border-color: var(--tinta);
   font-weight: 700;
 }
+.elegir-nube input,
+.elegir-nube svg {
+  flex: none;
+}
+.elegir-archivo:disabled {
+  opacity: 1;
+  background: var(--suave);
+  border-color: var(--canto);
+  color: var(--grafito);
+}
 .elegir-nube input {
+  margin: 0;
   accent-color: var(--tinta);
   width: 1rem;
   height: 1rem;
@@ -335,15 +346,6 @@
   flex-shrink: 0;
 }
 
-@media (min-width: 23rem) and (max-width: 32rem) {
-  .importar-correo .destinos > div {
-    display: flex;
-  }
-  .importar-correo .destinos > div label {
-    padding-inline: 0.5rem;
-    justify-content: center;
-  }
-}
 @media (max-width: 32rem) {
   .importar-correo .cuenta-formulario {
     gap: 0.7rem;

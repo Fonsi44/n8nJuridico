@@ -1,17 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  CalendarDays,
-  ContactRound,
-  FilePenLine,
-  Files,
-  KeyRound,
-  ListChecks,
-  LockKeyhole,
-  Mail,
-  ShieldCheck,
-  Video,
-} from "lucide-react";
+import { KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
+import { IconoServicio } from "@/componentes/integraciones/IconoServicio";
 import { Escritorio } from "@/componentes/Escritorio";
 import { PanelConexiones, type FilaServicio } from "@/componentes/cuenta/PanelConexiones";
 import { ConsentimientoMicrosoft } from "@/componentes/cuenta/ConsentimientoMicrosoft";
@@ -80,25 +70,15 @@ function estadoVisible(activa: boolean, conexion?: Estado) {
 
 const mostrarServicio = (s: Servicio, conexion?: Estado) =>
   !!conexion || s.uso === "documento" || integracionActiva(s.bandera);
-const iconos = {
-  documento: Files,
-  correo: Mail,
-  cliente: ContactRound,
-  agenda: CalendarDays,
-  tarea: ListChecks,
-  escrito: FilePenLine,
-  reunion: Video,
-};
 function filaServicio(s: Servicio, conexiones: Estado[]): FilaServicio[] {
   const conexion = conexiones.find((c) => c.proveedor === s.proveedor && c.servicio === s.servicio);
   if (!mostrarServicio(s, conexion)) return [];
   const activa = disponible(s);
-  const Icono = iconos[s.uso];
   const descripcion = (
     <>
       <header className="entre">
         <h2 className="linea">
-          <Icono size={21} />
+          <IconoServicio servicio={s.servicio} tamano={21} />
           {s.nombre}
         </h2>
         <span className="ayuda">{estadoVisible(activa, conexion)}</span>

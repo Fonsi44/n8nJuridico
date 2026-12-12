@@ -75,6 +75,8 @@ for (const [titulo, campo, valor, opciones] of [
       await expect(d.getByRole("link", { name: /Conexiones/ })).toHaveCount(0);
       return;
     }
+    const origenes = d.getByRole("group", { name: "Origen" });
+    await expect(origenes.locator("label svg[aria-hidden=true]")).toHaveCount(3, { timeout: 2500 });
     for (const [radio, servicio, nombre] of opciones) {
       await d.getByRole("radio", { name: radio, exact: true }).check();
       const origen = d.getByLabel(campo);
@@ -108,11 +110,21 @@ test("un selector sin permiso no abandona el expediente ni empieza una autorizac
     ["OneDrive personal", "onedrive", "microsoft/onedrive"],
   ]) {
     await d.getByRole("radio", { name: nombre }).check();
+    const elegir = d.getByRole("button", { name: "Elegir en " + nombre, exact: true });
+    const imagen = elegir.locator("img");
+    if (servicio === "drive") {
+      await expect(elegir).toHaveAttribute("title", "Elegir en Google Drive");
+      await expect(imagen).toHaveAttribute("src", "/proveedores/google-drive.png");
+      await expect(imagen).toHaveAttribute("alt", "");
+      await imagen.evaluate((img: HTMLImageElement) => img.decode());
+    } else {
+      await expect(imagen).toHaveCount(0);
+    }
     const campo = d.getByLabel(/Título del documento/);
     await campo.fill("Anexo de la consulta");
     const confirmar = d.getByRole("checkbox");
     await confirmar.check();
-    await d.getByRole("button", { name: /Elegir en/ }).click();
+    await elegir.click();
     await expect(d.getByRole("alert")).toContainText(/permiso/i);
     await expect(campo).toHaveValue("Anexo de la consulta");
     await expect(confirmar).not.toBeChecked();
@@ -176,4 +188,53 @@ test("puedo cancelar la espera del selector sin iniciar otro permiso ni recupera
   await expect(d.getByRole("checkbox")).not.toBeChecked();
   await expect(d.getByRole("alert")).toHaveCount(0);
   expect(peticiones).toEqual([token]);
+});
+
+test("los símbolos del selector son locales y el teclado permite cambiar de cuenta en tema oscuro", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await abrirExpediente(page);
+  await page.getByLabel("Tema de la interfaz").selectOption("sistema");
+  const sitio = new URL(page.url()).origin;
+  let externas = 0;
+  await page.route(/^https?:\/\//, (ruta) => {
+    if (new URL(ruta.request().url()).origin === sitio) return ruta.continue();
+    externas++;
+    return ruta.abort();
+  });
+  const abrir = page.getByRole("button", { name: "Importar de la nube" });
+  if (visible) {
+    await abrir.click();
+    const formulario = page.getByRole("dialog", { name: "Importar de la nube" });
+    const drive = formulario.getByRole("radio", { name: "Google Drive", exact: true });
+    const personal = formulario.getByRole("radio", { name: "OneDrive personal", exact: true });
+    await drive.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(personal).toBeChecked();
+    await expect(
+      formulario.getByRole("button", { name: "Elegir en OneDrive personal" }).locator("img"),
+    ).toHaveCount(0);
+    await page.keyboard.press("ArrowLeft");
+    await expect(drive).toBeChecked();
+    await formulario.getByRole("checkbox").check();
+    const elegir = formulario.getByRole("button", { name: "Elegir en Google Drive" });
+    await expect(elegir).toBeEnabled();
+    await elegir.locator("img").evaluate((imagen: HTMLImageElement) => imagen.decode());
+    for (const width of [1440, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: width < 400 ? 765 : 900 });
+      await elegir.scrollIntoViewIfNeeded();
+      await accesible(page);
+      await captura(page, "drive-oscuro-" + width);
+    }
+    await page.keyboard.press("Escape");
+  } else {
+    await expect(abrir).toHaveCount(0);
+  }
+  await page.goto("/integraciones");
+  const panel = page.getByRole("list", { name: "Servicios de la cuenta" });
+  await expect(panel.locator("img")).toHaveCount(visible ? 1 : 0);
+  await accesible(page);
+  await captura(page, "panel-oscuro");
+  expect(externas).toBe(0);
 });

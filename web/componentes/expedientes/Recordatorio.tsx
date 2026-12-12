@@ -81,6 +81,7 @@ export function Recordatorio({ tarea, ficha, calendarios }: Datos & { calendario
       <Dialogo
         referencia={dialogo.referencia}
         titulo="Preparar recordatorio"
+        clase={calendarios.length > 0 ? "elegir-servicio" : ""}
         alCerrar={() => fijar(undefined)}
       >
         {base && (

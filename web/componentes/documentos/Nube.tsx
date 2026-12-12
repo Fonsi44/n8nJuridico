@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EnlaceConexion } from "../integraciones/EnlaceConexion";
+import { IconoServicio } from "../integraciones/IconoServicio";
+import { MarcaProveedor } from "../integraciones/MarcaProveedor";
 import { useRouter } from "next/navigation";
 import { CloudDownload, LockKeyhole, Users } from "lucide-react";
 import { z } from "zod";
@@ -148,7 +150,7 @@ export function Nube({ expediente, drive, onedrive, limite }: Datos) {
       </span>
       <Dialogo
         titulo="Importar de la nube"
-        clase="cuenta-dialogo subir-documento"
+        clase="cuenta-dialogo elegir-servicio"
         referencia={ventana.referencia}
         alCerrar={reiniciar}
       >
@@ -173,7 +175,8 @@ export function Nube({ expediente, drive, onedrive, limite }: Datos) {
                         confirmar(false);
                       }}
                     />
-                    {servicios[s].nombre}
+                    <IconoServicio servicio={s} />
+                    <span>{servicios[s].nombre}</span>
                   </label>
                 ),
             )}
@@ -202,7 +205,12 @@ export function Nube({ expediente, drive, onedrive, limite }: Datos) {
               Es un documento público o propio, sin datos de terceros. Tengo permiso para incorporarlo.
             </span>
           </label>
-          <button className="boton primario" disabled={!autorizado || pendiente}>
+          <button
+            className="boton primario elegir-archivo"
+            disabled={!autorizado || pendiente}
+            title={servicio === "drive" ? "Elegir en Google Drive" : undefined}
+          >
+            {servicio === "drive" && <MarcaProveedor marca="google-drive" />}
             Elegir en {nombre}
           </button>
         </form>

@@ -240,3 +240,26 @@ El nuevo destino solo identifica el servicio. Se descarta enviar por URL el asun
 En Chrome revisé `nube`, `pendiente-drive`, `fila-drive`, `gmail` y `buscar-people` a 1.440, 1.024 y 390 px, además del destino de Gmail abierto desde el formulario. A 390 px el icono del enlace quedaba separado del texto al cambiar de línea. Ahora el nombre, la flecha y el aviso forman un grupo. El título del archivo sigue visible al faltar el permiso, junto con la forma de continuar.
 
 El foco de la primera versión tocaba el dibujo del sobre. Extendí el fondo hacia el margen de la lista para separar el contorno del icono sin desplazar el contenido. Probé con teclado el paso desde el servicio hasta el botón y la vuelta a la pestaña del expediente. El diálogo de correo puede requerir desplazamiento vertical en pantallas bajas. Se mantiene la información sobre el alcance del permiso antes de la confirmación.
+
+## Identidad de la cuenta y de cada servicio
+
+Objetivo de la revisión con frontend-design, web-design-guidelines y a11y-debugging. Distinguir las dos formas de acceso de un vistazo y poder reconocer el mismo servicio en el selector y en Conexiones. Los nombres, los estados de permisos y el foco de teclado seguirán aportando la información esencial.
+
+- Reservar los símbolos originales de Google y Microsoft para la identificación y el de Google Drive para sus acciones. Mantener el fondo claro de los botones de acceso en ambos temas, con la misma anchura y el espacio de seguridad que indica cada guía.
+- Usar las letras de cada proveedor en su botón. El resto de la interfaz conserva Atkinson y Literata. Definir los colores y la tipografía en los tokens. La paleta de Cotejo conserva su significado.
+- Elegir un símbolo de Lucide por servicio. Componer cada selección con icono, nombre y control nativo. Comprobar especialmente el correo, los contactos y las opciones de agenda en 390 px.
+- Evitar transferencias a terceros al mostrar los iconos y duplicados en la lectura accesible. Revisar la interfaz servida en las dos direcciones locales, con el teclado y en modo oscuro.
+
+### Revisión del acceso con marcas
+
+Revisé el diálogo real de acceso en Chrome a 1.440, 1.024, 390 y 320 px. Comprobé la IP y localhost en tema claro y repetí en localhost con tema oscuro. Las primeras capturas del botón de Microsoft mostraban dos líneas en la pantalla más estrecha. Al centrar cada pareja de icono y texto, en la vista de 390 px la G quedaba a 69 px del borde y el símbolo de Microsoft a 40 px. Anclé ambas imágenes a 12 px del comienzo del control. Al reducir el espacio del encabezado y del pie en móviles bajos se ven los dos accesos y «Crear cuenta» a 320 × 740 px. Se conservan el tamaño de letra de los botones de los proveedores, la posibilidad de ajustar la escala y el desplazamiento del diálogo si el contenido requiere más espacio.
+
+La G original tiene proporción 200 × 204. Cabe en una caja de 20 × 20 mediante `object-fit: contain`. El PNG de Microsoft contiene 19 × 19 píxeles de color dentro de 21 × 21. El blanco de los botones se conserva en ambos temas. El foco se muestra fuera de ese fondo. La flecha y la explicación de la segunda pestaña acompañan al control cuando se entra por IP.
+
+Comprobé las recomendaciones de accesibilidad y React y la lista del MCP de shadcn sobre importaciones, imágenes y pruebas. Los iconos locales de Next se sirven sin transformación. Mostrar los símbolos y la letra de acceso no requiere orígenes externos, cambios en la política de seguridad ni dependencias nuevas. Las acciones conservan sus nombres accesibles sin que el lector de pantalla repita la marca.
+
+### Revisión de Conexiones y los selectores
+
+Revisé el panel de permisos y los selectores de archivo, correo, contactos, agenda, tareas, escritos y reuniones a 1.440, 1.024 y 390 px. En la primera versión, el icono desplazaba Outlook a otra fila y partía «OneDrive personal» en dos líneas en el escritorio. Amplié a 34 rem el ancho máximo de los diálogos de archivo y calendario. En la revisión final, las opciones de calendario ocupan una sola fila en escritorio y cada opción conserva su nombre completo. A 520 y 390 px se apilan para que se pueda tocar toda la etiqueta.
+
+El control nativo distingue la elección y el icono ayuda a reconocer el servicio. Una misma silueta acompaña al nombre en Conexiones y en los formularios del expediente. Revisé también el acceso y la importación de Drive en modo oscuro a 320 y 390 px. El nombre del servicio, el permiso y la acción siguen visibles. El componente que muestra la marca conserva las dimensiones de la imagen sin el estilo en línea que Chrome bloqueaba al abrir el expediente.

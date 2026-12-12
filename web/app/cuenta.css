@@ -102,8 +102,87 @@
 .entrar-localhost {
   gap: 0.35rem;
 }
-.cuenta-externo .boton {
-  text-align: center;
+.entrar-localhost .ayuda {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+.entrar-localhost .ayuda svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 0.2rem;
+}
+.cuenta-externo .acceso-proveedor {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0.6875rem;
+  min-height: 2.5625rem;
+  font: 500 0.875rem/1.25rem var(--tipo-google);
+  color: var(--texto-google);
+  background: var(--fondo-acceso);
+  border: 1px solid var(--borde-google);
+  border-radius: 0.25rem;
+  text-align: start;
+  text-decoration: none;
+}
+.cuenta-externo .acceso-microsoft {
+  gap: 0.6875rem;
+  font: 600 0.9375rem/1.25rem var(--tipo-microsoft);
+  color: var(--texto-microsoft);
+  border-color: var(--borde-microsoft);
+  border-radius: 0;
+}
+.simbolo-proveedor {
+  display: flex;
+  flex: none;
+}
+.simbolo-proveedor img {
+  object-fit: contain;
+}
+.cuenta-externo .acceso-proveedor:hover:not(:disabled, :focus-visible) {
+  background: var(--fondo-acceso);
+  box-shadow: 0 0.12rem 0.45rem var(--sombra);
+  outline: 1px solid currentColor;
+  outline-offset: -2px;
+}
+.acceso-proveedor:disabled {
+  opacity: 1;
+  cursor: wait;
+}
+.acceso-proveedor:disabled span {
+  color: var(--texto-microsoft);
+}
+
+@media (max-width: 22rem) {
+  .cuenta-acceso {
+    max-width: calc(100vw - 1.5rem);
+  }
+  .cuenta-acceso .cuerpo-dialogo {
+    padding: 1rem;
+  }
+  .cuenta-alternativa {
+    font-size: 0.9375rem;
+    column-gap: 0.2rem;
+  }
+}
+@media (max-width: 32rem) and (max-height: 48rem) {
+  .cuenta-acceso .cuerpo-dialogo > header {
+    padding-bottom: 0.55rem;
+    margin-bottom: 0.65rem;
+  }
+  .cuenta-acceso .cuenta-formulario {
+    gap: 0.75rem;
+  }
+  .cuenta-externo {
+    margin-top: 0.85rem;
+    padding-top: 0.7rem;
+  }
+  .cuenta-alternativa {
+    margin-top: 0.75rem;
+    padding-top: 0.25rem;
+  }
 }
 
 .enlace-permiso {

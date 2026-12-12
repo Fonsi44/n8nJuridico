@@ -48,10 +48,15 @@ test("puedo revisar la fecha y el título de Calendar y Outlook sin que la web p
     await expect(d.getByRole("button", { name: "Revisar con el motor" })).toBeDisabled();
     await expect(d).toContainText("pendiente de conexión");
     await expect(d.getByRole("button", { name: /Descargar/ })).toHaveCount(0);
-    for (const width of [1440, 1024, 390]) {
+    for (const width of [1440, 1024, 520, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await accesible(page);
       await captura(page, servicio + "-" + width);
+      const alturas = await d
+        .getByRole("radio")
+        .evaluateAll((opciones) => opciones.map((e) => Math.round(e.getBoundingClientRect().top)));
+      expect(alturas).toHaveLength(3);
+      expect(new Set(alturas).size).toBe(width >= 1024 ? 1 : 3);
     }
   }
 });

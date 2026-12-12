@@ -22,7 +22,9 @@ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
 
 ### Acceso por las dos direcciones locales
 
-Con la vista compilada en servicio y los dos clientes de acceso configurados, abra [la mesa en la IP](http://127.0.0.1:3100/mesa) o [en localhost](http://localhost:3100/mesa). Google conserva el origen de la pestaña que inició la operación. Microsoft requiere `localhost`. Desde la IP, «Usar Microsoft en localhost» abre otra pestaña con el diálogo de acceso. La autorización se inicia al elegir «Continuar con Microsoft». Los dos orígenes conservan sesiones independientes.
+Con la vista compilada en servicio y los dos clientes de acceso configurados, abra [la mesa en la IP](http://127.0.0.1:3100/mesa) o [en localhost](http://localhost:3100/mesa). Google conserva el origen de la pestaña que inició la operación. Microsoft requiere `localhost`. Desde la IP, «Iniciar sesión con Microsoft» abre otra pestaña con el diálogo de acceso. Para iniciar la identificación, vuelva a elegir Microsoft en esa pestaña. Los dos orígenes conservan sesiones independientes.
+
+Los dos botones de acceso muestran sus símbolos oficiales junto al texto. El [aviso legal](http://127.0.0.1:3100/legal/aviso) recoge las atribuciones. Cada servicio de Conexiones tiene un icono de función que se repite al elegirlo en el expediente. Los [recursos y límites de uso](INTEGRACIONES.md#identidad-de-los-proveedores-en-la-interfaz) se documentan por separado.
 
 El recorrido de lectura de la vista local se ejecuta por separado, con el puerto 3100 de IPv6 libre y sin la batería de pruebas general en curso.
 

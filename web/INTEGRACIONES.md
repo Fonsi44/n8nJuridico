@@ -192,6 +192,19 @@ Para Microsoft se mantiene el único retorno del registro de Entra. Desde la IP 
 
 Las [pruebas locales de acceso](README.md#acceso-por-las-dos-direcciones-locales) examinan el catálogo y los botones. Para comprobar un error y una cancelación se pulsa «Continuar con Google» con la primera solicitud bloqueada en el navegador. Ninguna petición de identificación llega al servidor ni al proveedor. Los resultados anteriores en Brave corresponden a la versión que se probó en aquel momento. Falta repetir esos recorridos tras los cambios de origen.
 
+## Identidad de los proveedores en la interfaz
+
+Las marcas identifican una acción de la cuenta. La portada comercial conserva la identidad de Cotejo. Los recursos se sirven desde la propia aplicación. No hace falta cargar un script del proveedor, una fuente remota ni un píxel externo para mostrar el diálogo de acceso.
+
+| Superficie | Recurso y alcance |
+| --- | --- |
+| Continuar con Google | [Guía de identidad](https://developers.google.com/identity/branding-guidelines) y [símbolo G oficial](https://developers.google.com/static/identity/images/g-logo.png). Texto localizado, G multicolor sobre fondo blanco, contorno y separación de la versión web. [Google Sans](https://fonts.google.com/specimen/Google+Sans) Medium solo en este control. Se incluye la [licencia OFL 1.1](public/proveedores/OFL-google-sans.txt). |
+| Iniciar sesión con Microsoft | [Guía de Microsoft Entra](https://learn.microsoft.com/es-es/entra/identity-platform/howto-add-branding-in-apps) y [pictograma oficial](https://learn.microsoft.com/en-us/entra/identity-platform/media/howto-add-branding-in-apps/ms-symbollockup_mssymbol_19.png). Se usa en la entrada a la identificación. En la IP, una indicación asociada al enlace explica el paso previo por localhost. Segoe UI se utiliza cuando ya está instalada. |
+| Conectar Google Drive y elegir un archivo | [Reglas específicas de Google Drive](https://developers.google.com/workspace/drive/api/guides/branding) y [recurso oficial](https://www.gstatic.com/images/branding/productlogos/drive_2026/v2/web-64dp/logo_drive_2026_color_2x_web_64dp.png). Las acciones incluyen el nombre completo y una descripción emergente. El símbolo se muestra únicamente cuando la acción está disponible en la interfaz. |
+| Servicios y selectores | Cada uno de los catorce servicios tiene un pictograma funcional de Lucide y su nombre. Los filtros siguen identificando a los proveedores con texto. Los nombres, los estados y las confirmaciones se pueden leer sin interpretar colores ni iconos. |
+
+Las guías de [iconos de Google](https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/), [compatibilidad y atribución](https://partnermarketinghub.withgoogle.com/brands/google/use-cases/product-co-branding/) y [marcas de Microsoft](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks) condicionan el uso de sus recursos. La [referencia del selector de OneDrive](https://learn.microsoft.com/en-us/onedrive/developer/controls/file-pickers/?view=odsp-graph-online#branding-guidance) distingue expresamente la cuenta personal y la de trabajo. Se reserva cualquier otra marca gráfica hasta confirmar una autorización específica. Las atribuciones están en el [aviso legal](http://127.0.0.1:3100/legal/aviso), pendiente de revisión del propietario antes de publicar.
+
 ## Lo que falta para la aceptación
 
 La cuenta de desarrollo, las credenciales de las consolas y las autorizaciones de uso de datos son decisiones distintas. El entorno de esta entrega permite la comprobación local. Para una aceptación posterior, el coordinador deberá acotar las operaciones autorizadas con datos públicos o propios sin terceros. No repetir las altas de aplicaciones.

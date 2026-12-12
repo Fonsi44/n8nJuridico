@@ -18,6 +18,11 @@
   justify-items: start;
   scroll-margin-block: 1.5rem;
 }
+.servicio-cuenta .boton:disabled {
+  color: var(--grafito);
+  background: var(--suave);
+  opacity: 1;
+}
 .servicio-cuenta + .servicio-cuenta {
   border-top: 1px solid var(--regla);
 }

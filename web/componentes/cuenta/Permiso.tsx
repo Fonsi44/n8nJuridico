@@ -3,6 +3,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { ArrowUpRight, Unplug } from "lucide-react";
 import { Dialogo, useDialogo } from "../Dialogo";
+import { MarcaProveedor } from "../integraciones/MarcaProveedor";
 import type { Permiso } from "@/lib/integraciones/boveda";
 
 const mensaje = z.object({ message: z.string() });
@@ -70,7 +71,14 @@ export function Administrar({
   return (
     <>
       {activa && !conectada && (
-        <button type="button" className="boton" disabled={pendiente} onClick={() => void aplicar(false)}>
+        <button
+          type="button"
+          className="boton"
+          disabled={pendiente}
+          onClick={() => void aplicar(false)}
+          title={servicio.servicio === "drive" ? "Conectar Google Drive" : undefined}
+        >
+          {servicio.servicio === "drive" && <MarcaProveedor marca="google-drive" />}
           Conectar {servicio.nombre}
           <ArrowUpRight size={17} />
         </button>
