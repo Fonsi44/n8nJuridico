@@ -240,3 +240,14 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   y quizá T58, y el brazo no los lleva. Si se adopta, se integran T44 y T44B sobre `main`, y la siguiente medición usa
   el juez v3.
 - **Si no se cumple**: T44B no se adopta, y no hay tercer candidato sin el propietario.
+
+### Enmienda 1 de la regla de T44B (repetición), antes de abrir ninguna métrica del primer lote (2026-12-12)
+
+- El primer brazo T44B (lote `823301d9`) es inválido: r3 tiene 3 técnicas de 100 (`codigoSalida` 2). Diagnóstico en
+  `docs/evidencia/2026-12-12-brazos.md`. No se ha abierto ninguna métrica suya.
+- **Repetición**: mismo candidato `3d3e3ed`, mismas guardas, base, scripts y protocolo; tres réplicas nuevas en una sola
+  invocación (`--replicas 3`). No se mezclan réplicas de los dos lotes.
+- El primer lote no se abre hasta cerrar la repetición, y entonces solo como informativo: no decide nada.
+- El límite del 2 % de técnicas no cambia.
+- **Una sola repetición**. Con unas 0,8 técnicas por réplica (7 en 9 réplicas, orientativo), cerca de 1 de cada 8
+  brazos saldría inválido por azar. Si la repetición también es inválida, se para y el dato va al propietario.
