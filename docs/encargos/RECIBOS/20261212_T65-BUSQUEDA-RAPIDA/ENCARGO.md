@@ -26,9 +26,13 @@ Plan: `.projectmem/plan.md`, plan 2, bloque C; evidencia `docs/evidencia/2026-12
 
 ## Comprobación previa
 
-- El rojo es de rendimiento, no de resultado: los tests actuales pasan con las dos formas. Añade un test que fije el
-  plan (por ejemplo, que `EXPLAIN` de una consulta con título y frase no contenga `Nested Loop Semi Join` sobre
-  `boe_trozos`, o que el subplan de trozos se ejecute una sola vez), y comprueba que falla con la forma actual.
+- El rojo es de rendimiento, no de resultado: los tests actuales pasan con las dos formas. Añade un test que fije una
+  propiedad **estructural** del plan, que no dependa de las estadísticas de la tabla de fixtures: que el subplan sobre
+  `boe_trozos` sea un `InitPlan` (se ejecuta una sola vez por consulta, `loops=1`). Comprueba que falla con la forma
+  actual.
+- Antes de cerrar, compara **identificadores**, no recuentos, entre la forma actual y la nueva sobre la copia completa
+  en una base temporal con los datos (como en T61): las 20 consultas del banco de T61 y las consultas de
+  `docs/evidencia/2026-12-12-carga-busqueda.ts`. Deben coincidir y en el mismo orden.
 - Siguen valiendo todos los tests de T64 (frescura por norma, norma reformada que no casa por frase, índice nunca
   cargado).
 - **Verificación aislada obligatoria** (pjm #0012; prevalece sobre la regla general «Postgres del proyecto»): crea una
