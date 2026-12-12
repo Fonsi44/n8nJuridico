@@ -40,3 +40,17 @@ export function rutaNorma(id: string, bloque?: string) {
   const ruta = "/normas/" + encodeURIComponent(id);
   return bloque ? ruta + "?bloque=" + encodeURIComponent(bloque) : ruta;
 }
+
+export type Redaccion = { redaccion: string; fijada: string };
+export function rutaRedaccion(id: string, bloque: string, { redaccion, fijada }: Redaccion) {
+  return (
+    rutaNorma(id, bloque) + "&" + new URLSearchParams({ redaccion, fijada }).toString() + "#articulo"
+  );
+}
+export function referenciaVersion(versiones: Version[], origen?: Redaccion) {
+  if (!origen) return versiones.at(-1);
+  const candidatas = versiones.filter(
+    (v) => v.fechaVigencia === origen.redaccion && v.idNorma === origen.fijada,
+  );
+  if (candidatas.length === 1) return candidatas[0];
+}

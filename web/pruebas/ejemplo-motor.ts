@@ -20,7 +20,7 @@ const intervalo = (texto: string) => ({
   fin: texto1.indexOf(texto) + texto.length,
 });
 const fecha = "2024-03-14";
-const instante = "2026-10-12T10:12:00Z";
+const instante = "2026-12-12T10:12:00Z";
 const huellas = {
   conjunto: huella(1),
   diccionario: huella(2),
@@ -104,7 +104,7 @@ export function versionPrueba(version = 2): Dictamen {
     generado_por_ia: true,
     entradas: {
       huella_entrada: huella(version === 2 ? 10 : 9),
-      manifiesto: { marca_copia: "2026-10-11", huella_indice: huella(14) },
+      manifiesto: { marca_copia: "2026-11-13", huella_indice: huella(14) },
       versiones_recuperadas: ["BOE-A-1994-26003#a9#2019-03-06#1"],
       pasajes: [huella(6)],
       hechos: [huella(8)],
@@ -132,6 +132,7 @@ export function versionPrueba(version = 2): Dictamen {
             bloque_id: "a9",
             articulo: "Artículo 9",
             version_id: "BOE-A-2019-3108",
+            fecha_copia: "2026-11-13",
             fecha_vigencia: "2019-03-06",
             fecha_juridica: fecha,
             cita: "La duración del arrendamiento será libremente pactada por las partes.",

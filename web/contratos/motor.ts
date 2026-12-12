@@ -214,9 +214,10 @@ export const citaLegal = z
   .strictObject({
     norma_id: z.string().regex(/^BOE-[A-Z]-\d{4}-\d+$/),
     norma: linea,
-    bloque_id: linea,
+    bloque_id: linea.max(200).regex(/^[^\s/?#]+$/),
     articulo: linea,
-    version_id: linea,
+    version_id: z.string().regex(/^BOE-[A-Z]-\d{4}-\d+$/),
+    fecha_copia: fecha,
     fecha_vigencia: fecha,
     fecha_juridica: fecha,
     cita: texto,
@@ -285,6 +286,10 @@ function respaldada(d: Dictamen, c: z.infer<typeof conclusion>) {
 }
 export const dictamen = versionDictamen
   .refine((d) => d.premisas.every((p, i) => p.numero === i + 1), "Premisas sin orden.")
+  .refine(
+    (d) => new Set(d.entradas.fechas.map((f) => f.cuestion_id)).size === d.entradas.fechas.length,
+    "Fechas jurídicas duplicadas.",
+  )
   .refine(
     (d) => d.conclusiones.every((c) => respaldada(d, c)),
     "La conclusión carece de respaldo verificado.",

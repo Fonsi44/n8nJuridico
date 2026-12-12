@@ -111,3 +111,12 @@ Revisé el progreso, las páginas, las identidades y las combinaciones a 1440, 1
 - `componentes/motor/Revision.tsx:24` — un botón desactivado sin explicación ocultaría el siguiente paso. La lista muestra lo que falta y el alcance de una anulación. La confirmación incluye el riesgo residual.
 - `componentes/motor/Panel.tsx:97` — el estado se anuncia en texto. Si el total se desconoce, la vista de progreso omite la barra. El detalle de cuarentena queda junto a su documento.
 - `app/motor.css` — en las combinaciones, la referencia podía dejar solo un número de página en la línea siguiente. Separé la procedencia debajo del fragmento y mantuve unidos la palabra «Página» y el número.
+
+## Expediente. Fuentes, fechas y dictamen
+
+Revisé hechos, contradicciones, cuestiones y dictamen a 1440, 1024 y 390 px con la misma composición que usa la ruta privada. Las dos rentas de la prueba se pueden confrontar en la misma línea en escritorio y tableta. En 390 px la disposición en una sola columna permite leer los dos pasajes sin arrastrar lateralmente. El encabezado reserva el centro al asunto y sitúa la actualización junto al estado.
+
+- `componentes/motor/Hechos.tsx:43` — repetir identificadores largos en la cronología hacía que el código del pasaje pesara más que los hechos. El título y la página permanecen junto a la cita. «Leer pasaje» abre el contexto y su identificador. Se resalta únicamente una coincidencia literal que se distingue de otras posibles.
+- `componentes/motor/Cuestiones.tsx:44` — la propuesta y su fundamento se leen al mismo nivel. La abstención tiene una explicación y carece de controles de confirmación.
+- `componentes/motor/Dictamen.tsx:151` — el aviso y la marca de IA permanecen a la vista con el desplazamiento. Los enlaces de la conclusión llevan a las premisas numeradas. La conclusión retirada y su motivo permanecen visibles. Una versión anterior conserva sus citas sin incorporar texto de la página actual.
+- `lib/boe/articulo.ts:50` — el vínculo inicial abría la última redacción de la norma aunque la referencia fuera histórica. La prueba sobre la copia detectó la diferencia. Ahora el enlace y su copia conservan la redacción citada. Una referencia contradictoria avisa y exige una elección explícita para continuar.

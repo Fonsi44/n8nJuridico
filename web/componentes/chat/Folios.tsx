@@ -6,7 +6,7 @@ import { FechaCopia } from "./FechaCopia";
 import { PrepararCita } from "./PrepararCita";
 import { referenciaDe } from "../../lib/chat/referencia";
 import Link from "next/link";
-import { rutaNorma } from "../../lib/boe/articulo";
+import { rutaRedaccion } from "../../lib/boe/articulo";
 import { ReglaFolio } from "../normas/ReglaFolio";
 
 export function Literal({ texto, cita }: { texto: string; cita?: string }) {
@@ -63,7 +63,14 @@ export function Hoja({ folio }: { folio: Folio }) {
         </div>
       </ReglaFolio>
       <footer>
-        <Link className="linea" href={rutaNorma(norma.id, block.blockId)} prefetch={false}>
+        <Link
+          className="linea"
+          href={rutaRedaccion(norma.id, block.blockId, {
+            redaccion: version.fechaVigencia,
+            fijada: version.idNorma,
+          })}
+          prefetch={false}
+        >
           Ver el artículo en la norma
         </Link>
         <a className="linea" target="_blank" rel="noreferrer" href={enlaceBOE(norma.id)}>

@@ -1,3 +1,4 @@
+import { proyectarResultados, corresponde } from "../lib/motor/resultados";
 import { clavePrueba, ejemploMotor, paraAprobar, terminada, versionPrueba } from "./ejemplo-motor";
 import {
   validarVista,
@@ -214,4 +215,47 @@ test("si se incorpora otro documento, la aprobación anterior no habilita los re
       fundamento: v.cuestiones[1].fundamento,
     }),
   ).toThrow();
+});
+
+test("una revisión pendiente no distribuye el análisis anterior al navegador", async () => {
+  const antes = ejemploMotor();
+  const v = proyectarResultados(antes);
+  expect(v.hechos).toEqual([]);
+  expect(v.contradicciones).toEqual([]);
+  expect(v.cuestiones).toEqual([]);
+  expect(v.dictamenes).toEqual([]);
+  expect(v.revision).toEqual(antes.revision);
+  expect(proyectarResultados(terminada())).toEqual(terminada());
+});
+test("la versión anterior se conserva como histórica si cambian la fecha, la huella o la aprobación", async () => {
+  const v = terminada();
+  const previa = v.dictamenes[0],
+    actual = v.dictamenes[1];
+  expect(corresponde(v, previa)).toBe(false);
+  expect(corresponde(v, actual)).toBe(true);
+  const modificada = structuredClone(actual);
+  modificada.entradas.aprobaciones = [clavePrueba(16)];
+  expect(corresponde(v, modificada)).toBe(false);
+  const fecha = v.cuestiones.find((c) => c.estado === "confirmada")!;
+  fecha.fecha_juridica = "2024-04-04";
+  expect(corresponde(v, actual)).toBe(false);
+});
+test("no se admite una conclusión con fechas contradictorias para la misma cuestión", () => {
+  const d = versionPrueba();
+  d.entradas.fechas.push({ ...d.entradas.fechas[0], fecha_juridica: "2024-04-04" });
+  expect(dictamen.safeParse(d).success).toBe(false);
+});
+
+test("una cita activa no puede abrir el pasaje de otra página ni de otro documento", () => {
+  for (const cruzado of [{ documento_id: clavePrueba(99) }, { pagina: 1 }, { pasaje_id: "ajeno" }]) {
+    const v = structuredClone(terminada());
+    Object.assign(v.hechos[0].fuente, cruzado);
+    expect(() => proyectarResultados(v)).toThrow();
+  }
+  const v = structuredClone(terminada());
+  v.contradicciones[0].derecha.pasaje_id = "inexistente";
+  expect(() => proyectarResultados(v)).toThrow();
+  const expediente = structuredClone(terminada());
+  expediente.dictamenes[1].premisas[0].documentos[0].pagina = 2;
+  expect(() => proyectarResultados(expediente)).toThrow();
 });

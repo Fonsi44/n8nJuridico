@@ -1,6 +1,7 @@
 import type { Cuenta } from "../cuenta/sesion";
 import { conExpediente, RecursoAusente } from "../expedientes/permisos";
 import { contextoMotor, type ServicioMotor, type SolicitudMotor } from "../../contratos/motor";
+import { proyectarResultados } from "./resultados";
 import { validarVista, revalidarSolicitud } from "./revision";
 
 export class RevisionDistinta extends Error {}
@@ -28,7 +29,7 @@ export async function operar(
   orden?: SolicitudMotor,
 ) {
   const ambito = await autorizarMotor(cuenta, id, servicio);
-  const actual = validarVista(ambito, await servicio.consultar(ambito));
+  const actual = proyectarResultados(validarVista(ambito, await servicio.consultar(ambito)));
   if (!orden) return actual;
   let aprobada: SolicitudMotor;
   try {
@@ -38,5 +39,5 @@ export async function operar(
   }
   const posterior = validarVista(ambito, await servicio.revisar(ambito, aprobada));
   if (posterior.progreso.secuencia < actual.progreso.secuencia) throw new RevisionDistinta();
-  return posterior;
+  return proyectarResultados(posterior);
 }

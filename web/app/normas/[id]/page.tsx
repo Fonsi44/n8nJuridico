@@ -12,6 +12,8 @@ import {
   numeroArticulo,
   rutaNorma,
   type Entrada,
+  type Redaccion,
+  referenciaVersion,
   type Contenido,
 } from "../../../lib/boe/articulo";
 import { indiceDe, leerBloque } from "../../../lib/boe/normas";
@@ -19,8 +21,17 @@ import { enlaceBOE, fecha } from "../../../lib/fecha";
 
 export const metadata = { title: "Visor de normas" };
 const consulta = z
-  .object({ bloque: bloqueId.optional(), articulo: numeroArticulo.optional() })
+  .object({
+    bloque: bloqueId.optional(),
+    articulo: numeroArticulo.optional(),
+    redaccion: z.iso.date().optional(),
+    fijada: identificador.optional(),
+  })
+  .refine((p) => Boolean(p.fijada) === Boolean(p.redaccion) && (!p.redaccion || !!p.bloque))
   .refine((p) => !(p.bloque && p.articulo));
+function origen({ redaccion, fijada }: z.infer<typeof consulta>) {
+  if (redaccion && fijada) return { redaccion, fijada };
+}
 type Parametros = {
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -48,23 +59,45 @@ function Navegacion({ id, indice, actual }: { id: string; indice: Entrada[]; act
   );
 }
 
-function Articulado({ id, bloque }: { id: string; bloque: Contenido }) {
-  const base = bloque.versiones.at(-1);
+function Articulado({ id, bloque, edicion }: { id: string; bloque: Contenido; edicion?: Redaccion }) {
+  const base = referenciaVersion(bloque.versiones, edicion);
+  if (edicion && !base)
+    return (
+      <article id="articulo" className="articulado" tabIndex={-1}>
+        <h2>{bloque.titulo}</h2>
+        <p role="status">
+          No se puede identificar la redacción enlazada en la copia. Revise las fechas de la referencia.
+        </p>
+        <Link href={rutaNorma(id, bloque.id)}>Consultar la última redacción de la copia</Link>
+      </article>
+    );
   if (!base) return <p>No hay redacciones de este apartado en la copia.</p>;
   return (
     <article className="articulado" id="articulo" tabIndex={-1}>
       <div className="entre encabezado-articulo">
         <h2>{bloque.titulo || "Texto inicial"}</h2>
-        <Enlace id={id} bloque={bloque.id} key={bloque.id} />
+        <Enlace
+          id={id}
+          bloque={bloque.id}
+          key={bloque.id + base.fechaVigencia + base.idNorma}
+          edicion={edicion}
+        />
       </div>
-      <p className="ayuda">Referencia de lectura · Última redacción de la copia</p>
+      <p className="ayuda">
+        Referencia de lectura · {edicion ? "Redacción enlazada" : "Última redacción de la copia"}
+      </p>
       <p className="ayuda">
         <a href={enlaceBOE(base.idNorma)} target="_blank" rel="noreferrer">
           {base.idNorma}
         </a>{" "}
         · Publicación del {fecha(base.fechaPublicacion)}
       </p>
-      <Regla conSelector versiones={bloque.versiones} base={base} key={bloque.id}>
+      <Regla
+        conSelector
+        versiones={bloque.versiones}
+        base={base}
+        key={bloque.id + base.fechaVigencia + base.idNorma}
+      >
         <div className="texto-legal literal">{base.text || "Esta redacción no contiene texto."}</div>
       </Regla>
     </article>
@@ -114,7 +147,7 @@ export default async function Visor({ params, searchParams }: Parametros) {
         <div className="bloque">
           {bloque ? (
             <>
-              <Articulado id={id} bloque={bloque} />
+              <Articulado id={id} bloque={bloque} edicion={origen(datos.data)} />
               <Navegacion id={id} indice={norma.indice} actual={bloque.id} />
             </>
           ) : (

@@ -1,7 +1,20 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, RefreshCw, ListChecks, ScanText, FileText } from "lucide-react";
-import { prepararOrden, nombreDocumento } from "../../lib/motor/revision";
+import {
+  ArrowLeft,
+  RefreshCw,
+  ListChecks,
+  ScanText,
+  FileText,
+  CalendarDays,
+  Columns2,
+  CalendarSearch,
+  ScrollText,
+} from "lucide-react";
+import { Hechos, Contradicciones } from "./Hechos";
+import { Cuestiones } from "./Cuestiones";
+import { Dictamenes } from "./Dictamen";
+import { prepararOrden, nombreDocumento, aprobacionAplicable } from "../../lib/motor/revision";
 import type { VistaMotor, SolicitudMotor, AccionMotor, EstadoExpediente } from "../../contratos/motor";
 import { RevisionDatos } from "./Revision";
 
@@ -64,12 +77,27 @@ function Progreso({ vista }: { vista: VistaMotor }) {
 const secciones = [
   ["Progreso", ListChecks],
   ["Revisión", ScanText],
+  ["Hechos", CalendarDays],
+  ["Contradicciones", Columns2],
+  ["Cuestiones", CalendarSearch],
+  ["Dictamen", ScrollText],
 ] as const;
 type Seccion = (typeof secciones)[number][0];
 
 function Cuerpo({ actual, vista, decidir }: { actual: Seccion } & Entorno): ReactNode {
   if (actual === "Progreso") return <Progreso vista={vista} />;
-  return <RevisionDatos {...{ vista, decidir }} />;
+  if (actual === "Revisión") return <RevisionDatos {...{ vista, decidir }} />;
+  if (!aprobacionAplicable(vista))
+    return (
+      <section>
+        <h2>{actual}</h2>
+        <p className="vacio-motor">Revise y apruebe el conjunto antes de consultar el análisis.</p>
+      </section>
+    );
+  if (actual === "Hechos") return <Hechos vista={vista} />;
+  if (actual === "Contradicciones") return <Contradicciones vista={vista} />;
+  if (actual === "Cuestiones") return <Cuestiones {...{ vista, decidir }} />;
+  return <Dictamenes vista={vista} />;
 }
 export function PanelMotor({ vista, solicitar, pendiente, mensaje, error, refrescar }: Datos) {
   const [actual, elegir] = useState<Seccion>(
@@ -94,9 +122,20 @@ export function PanelMotor({ vista, solicitar, pendiente, mensaje, error, refres
           <ArrowLeft size={17} /> Volver al expediente
         </a>
         <h1>{vista.titulo}</h1>
-        <span aria-live="polite" className="etapa-motor">
-          {etapas[vista.progreso.estado]}
-        </span>
+        <div className="etapa-motor">
+          <span aria-live="polite">{etapas[vista.progreso.estado]}</span>
+          {refrescar && (
+            <button
+              className="icono"
+              aria-label="Actualizar"
+              title="Actualizar"
+              disabled={pendiente}
+              onClick={refrescar}
+            >
+              <RefreshCw size={17} />
+            </button>
+          )}
+        </div>
       </header>
       <div className="mesa-motor">
         <nav aria-label="Secciones del expediente">
@@ -114,12 +153,6 @@ export function PanelMotor({ vista, solicitar, pendiente, mensaje, error, refres
               {nombre}
             </button>
           ))}
-          {refrescar && (
-            <button className="linea" disabled={pendiente} onClick={refrescar}>
-              <RefreshCw size={17} />
-              Actualizar
-            </button>
-          )}
         </nav>
         <main id="contenido" tabIndex={-1} aria-busy={!!pendiente}>
           <p role="status" className="aviso-motor">

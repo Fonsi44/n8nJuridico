@@ -385,3 +385,370 @@
   display: block;
   margin-top: 0.18rem;
 }
+
+.etapa-motor {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.filtro-motor,
+.version-motor {
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block: 1.55rem;
+}
+.filtro-motor select,
+.version-motor select {
+  padding-block: 0.48rem;
+}
+.vacio-motor {
+  margin-block: 2rem;
+  padding-block: 2rem;
+  border-top: 1px solid var(--regla);
+  max-width: 51ch;
+}
+.cronologia-motor,
+.premisas-motor ol {
+  list-style: none;
+  padding: 0;
+}
+.cronologia-motor li,
+.cuestion-motor,
+.premisas-motor li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
+  background: var(--hoja);
+  gap: clamp(1.45rem, 3vw, 2.3rem);
+  padding: clamp(1.35rem, 2.3vw, 2rem);
+  border-bottom: 1px solid var(--regla);
+}
+.fecha-motor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+.fecha-motor > span,
+.fecha-motor > em {
+  font-size: 0.94rem;
+  color: var(--grafito);
+}
+.pasaje-motor {
+  margin-block: 0.9rem 0;
+  padding-inline-start: 1.1rem;
+  border-inline-start: 2px solid var(--borde);
+  min-width: 0;
+}
+.pasaje-motor figcaption {
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+  margin-top: 0.92rem;
+  line-height: 1.52;
+}
+.pasaje-motor figcaption span,
+.pasaje-motor bdi {
+  overflow-wrap: anywhere;
+}
+.pasaje-motor figcaption span {
+  display: block;
+}
+.pasaje-motor .fuente {
+  margin-top: 0.7rem;
+}
+.retiradas-motor {
+  margin-top: 2rem;
+}
+.retiradas-motor > h3,
+.retiradas-motor h4 {
+  color: var(--lacre);
+}
+.retiradas-motor > h3 {
+  margin-bottom: 0.75rem;
+}
+.retiradas-motor h3 + p {
+  margin-top: 0.36rem;
+}
+.contradiccion-motor {
+  padding-top: 1.5rem;
+  border-block-start: 1px solid var(--regla);
+  margin-top: 1.8rem;
+}
+.contradiccion-motor h3 {
+  color: var(--lacre);
+  margin-bottom: 0.5rem;
+}
+.contradiccion-motor > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.15rem;
+  margin-top: 1.5rem;
+}
+.contradiccion-motor .pasaje-motor {
+  padding: clamp(1.35rem, 3vw, 2.8rem);
+  border: none;
+  margin: 0;
+  background: var(--hoja);
+}
+.contradiccion-motor blockquote {
+  font-size: clamp(1.13rem, 1.8vw, 1.48rem);
+}
+.contradiccion-motor figcaption {
+  padding-top: 1.3rem;
+  border-block-start: 1px solid var(--regla);
+  margin-top: 2rem;
+}
+.cuestion-motor {
+  grid-template-columns: minmax(0, 1.45fr) minmax(13rem, 1fr);
+}
+.cuestion-motor h3 {
+  font: 500 1.16rem/1.45 var(--legal);
+  max-width: 38ch;
+}
+.cuestion-motor h4 {
+  margin-bottom: 0.3rem;
+}
+.cuestion-motor h3 + h4 {
+  margin: 1rem 0 0.45rem;
+}
+.cuestion-motor .pasaje-motor {
+  margin-top: 0.5rem;
+}
+.fecha-juridica label {
+  display: grid;
+  gap: 0.32rem;
+  margin: 1.18rem 0 0.65rem;
+}
+.fecha-juridica input,
+.fecha-juridica button {
+  max-width: 16rem;
+  width: 100%;
+}
+.aviso-dictamen {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  padding: 1rem 0;
+  background: var(--papel);
+  border-bottom: 1px solid var(--borde);
+}
+.aviso-dictamen p {
+  max-width: unset;
+}
+.aviso-dictamen strong {
+  margin-inline-end: 1rem;
+}
+.version-motor label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.version-motor > div {
+  text-align: end;
+}
+.historica-motor {
+  padding: 1rem 0 1.1rem;
+  max-width: 61ch;
+  border-top: 1px solid var(--regla);
+}
+.conclusiones-motor,
+.premisas-motor,
+.huellas-motor {
+  background: var(--hoja);
+  padding: clamp(1.25rem, 3.8vw, 3rem);
+}
+.conclusiones-motor h3,
+.premisas-motor h3 {
+  font: 500 1.4rem/1.3 var(--legal);
+  margin-bottom: 1.55rem;
+}
+.conclusion-motor {
+  margin-top: 1rem;
+}
+.conclusion-motor .texto-legal {
+  font-size: 1.15rem;
+  line-height: 1.6;
+}
+.conclusion-motor p + div {
+  margin-top: 1.15rem;
+}
+.conclusiones-motor .retiradas-motor {
+  padding-top: 1.3rem;
+  border-block-start: 1px solid var(--regla);
+}
+.retiradas-motor .conclusion-motor {
+  margin-top: 0;
+}
+.retiradas-motor .conclusion-motor + .conclusion-motor {
+  margin-top: 1rem;
+}
+.retiradas-motor .texto-legal {
+  font-size: 1rem;
+  margin-block: 0.6rem 0.4rem;
+}
+.retiradas-motor .ayuda {
+  margin-top: 0.45rem;
+}
+.premisas-motor {
+  padding-block: 1rem;
+}
+.premisas-motor li {
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  padding: 1.9rem 0;
+  border-top: 1px solid var(--regla);
+  border-bottom: 0;
+  scroll-margin-top: 7rem;
+}
+.premisas-motor h4 {
+  margin-bottom: 0.65rem;
+}
+.premisas-motor .texto-legal + .error {
+  margin-top: 0.7rem;
+}
+.premisas-motor .pasaje-motor:first-child {
+  margin-top: 0;
+}
+.huellas-motor {
+  padding-top: 0;
+}
+.huellas-motor summary {
+  padding: 1rem 0;
+  border-top: 1px solid var(--regla);
+  font-weight: 700;
+  cursor: pointer;
+}
+.huellas-motor dt {
+  margin-top: 0.7rem;
+  font-weight: 700;
+}
+@media (max-width: 54rem) {
+  .mesa-motor > nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mesa-motor > nav button {
+    flex-wrap: nowrap;
+  }
+  .version-motor > div {
+    text-align: start;
+  }
+}
+@media (max-width: 43rem) {
+  .mesa-motor > nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 1.4rem;
+    gap: 0.08rem;
+  }
+  .mesa-motor > nav button {
+    padding: 0.52rem 0.42rem;
+  }
+  .barra-motor {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.45rem;
+    padding-block: 0.62rem 1rem;
+  }
+  .etapa-motor {
+    gap: 0.15rem;
+  }
+  .etapa-motor button {
+    margin-inline-end: -0.35rem;
+  }
+  .cronologia-motor li,
+  .cuestion-motor,
+  .premisas-motor li,
+  .contradiccion-motor > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cronologia-motor li,
+  .cuestion-motor,
+  .premisas-motor li {
+    gap: 1rem;
+  }
+  .fecha-motor {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    flex-wrap: wrap;
+  }
+  .fecha-juridica input,
+  .fecha-juridica button {
+    max-width: none;
+  }
+  .aviso-dictamen {
+    padding: 0.82rem 0;
+    align-items: flex-start;
+    font-size: 0.93rem;
+    line-height: 1.36;
+    gap: 0.55rem;
+  }
+  .aviso-dictamen strong {
+    display: block;
+  }
+  .version-motor {
+    margin-block: 1.12rem;
+  }
+  .version-motor label {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .contradiccion-motor figcaption {
+    padding-top: 0.95rem;
+    margin-top: 1.35rem;
+  }
+  .pasaje-motor {
+    padding-inline-start: 0.85rem;
+  }
+  .premisas-motor li {
+    scroll-margin-top: 9rem;
+  }
+  .filtro-motor {
+    margin-block: 1rem;
+    gap: 0.45rem;
+  }
+}
+@media (max-width: 23rem) {
+  .mesa-motor > nav svg {
+    display: none;
+  }
+  .barra-motor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .barra-motor h1 {
+    grid-area: auto;
+  }
+  .barra-motor .etapa-motor {
+    justify-self: stretch;
+    text-align: start;
+    justify-content: space-between;
+  }
+}
+
+.leer-pasaje {
+  display: block;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  min-height: 2.55rem;
+  font-weight: 700;
+}
+.contexto-pasaje {
+  width: min(94vw, 43rem);
+}
+.contexto-pasaje .cuerpo-dialogo {
+  padding: clamp(1.35rem, 4vw, 2.4rem);
+}
+.contexto-pasaje .texto-legal {
+  margin: 1.55rem auto 1rem;
+}
+.contexto-pasaje mark {
+  color: var(--tinta);
+  background: var(--bisel);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.contexto-pasaje .ayuda {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--regla);
+  overflow-wrap: anywhere;
+}
