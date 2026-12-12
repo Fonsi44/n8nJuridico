@@ -42,7 +42,7 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 - [x] Paso 1, etapa: 60 < 61 (no cumple) → candidato de orden (T66) → única remedición 69/72/71 (cumple, en desarrollo y
       con sesgo declarado).
 - [x] Paso 2, prueba del sistema 10/25/50/100 a la vez: 12 réplicas válidas, citas 1 y vigencia falsa 0; 57 s el lote de
-      300 preguntas con 100 a la vez; 2,32 €.
+      315 casos (300 ordinarios y 15 canarios) con 100 a la vez; 2,32 € (≈ 0,0018 € por caso lanzado).
 
 **C. Defectos conocidos del chat y del corpus**
 - [ ] #0009: el verificador da salidas inválidas (en `temp-lau-a38-octubre-ocho` y `der-lsc-nueva-empresa`, y en la prueba

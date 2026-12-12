@@ -361,4 +361,10 @@ una afirmación nueva sin respaldo:
 - `.projectmem/plan.md` (102 indebidas ordinarias y criterio de clasificación);
 - `T65-BUSQUEDA-RAPIDA/REVISION.md` y `docs/evidencia/2026-12-12-compara-t65.ts` (218 consultas: comprueba con el código
   que el juego es el pedido, sin ejecutarlo contra la base).
-Dictamen final: CONFORME o los hallazgos que queden, con su prueba.
+Tu primer dictamen está en `git show 101d387:docs/encargos/RECIBOS/20261213_A09-AUDITORIA/RESULTADO.md` (`lanzar` borra el
+anterior). Las correcciones están en `101d387` y en el commit siguiente (tramos de id de D3, nombre correcto del
+reintento del 429, cierre del paso 2 y bloque B del plan con 1.260/315 casos, nota en la enmienda 1, tiempos de T65
+como orientativos).
+Da un veredicto por **cada uno de los 10 hallazgos**: corregido, declarado o abierto, con su prueba. Di hasta qué commit
+cubre tu dictamen: el rango original acaba en `46e4e20`; las correcciones y T67 van a la siguiente auditoría.
+Dictamen final: CONFORME o los hallazgos que queden.

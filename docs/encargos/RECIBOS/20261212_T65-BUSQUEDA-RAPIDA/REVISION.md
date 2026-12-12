@@ -14,7 +14,8 @@ Auditado por Claude el 2026-12-12.
 - *Corrección (auditoría A09):* las 138 consultas no eran el juego exacto que pedía el encargo (faltaban las 80 de la
   batería con título y frase). Repetido el 2026-12-13 con el juego completo sobre la copia completa (mismo script,
   ampliado): **218 de 218** consultas (20 del banco, 80 de la batería con título y frase y 118 frases) dan los mismos
-  identificadores en el mismo orden; tiempo total 208.661 ms con la forma de T64 frente a 33.663 ms con la de T65.
+  identificadores en el mismo orden; tiempo total 208.661 ms con la forma de T64 frente a 33.663 ms con la de T65 (orientativo: pudo coincidir con
+  otra carga en la máquina).
 - Repetido por el coordinador: `vitest` de `tests/sources/local.db.test.ts` y `tests/indice` 38/38; `tsc` y `eslint` a 0.
   Codex: Stryker de `local.ts` 100 %, `verificar --sin-mutantes` 1.020/1.020 en una base temporal; `EXPLAIN ANALYZE` de
   «seguridad social» + «incapacidad temporal», 14,3 ms (antes 737,6 ms).

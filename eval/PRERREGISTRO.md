@@ -350,6 +350,7 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   3), validez, D3 y configuración comprobable. **Una sola remedición.** Se informa el caso a caso frente al lote
   `94e1d6d0`: reordenar puede perder casos que hoy se alcanzan.
 - **Sesgo declarado**: el candidato se diseñó tras leer el caso a caso de la v1.1 (conjunto de desarrollo). La
-  clasificación confirma 3 casos por orden (Estatuto); el resto no lo cubre este candidato.
+  clasificación confirma 3 casos por orden (Estatuto); el resto no lo cubre este candidato. *Nota (auditoría A09, sin tocar la regla):* «confirma» decía
+  más de lo comprobado; el patrón respalda probar el desempate, no una causa única (`docs/evidencia/2026-12-12-busqueda-local.md`).
 - **Si vuelve a fallar**, se para y el dato va al propietario. El juicio de fondo de la búsqueda local espera a la
   batería ancha. No se vuelve al BOE.

@@ -229,18 +229,21 @@ ordinarios y 5 canarios, y la validez se calcula sobre 105: 2/105 = 1,905 % es e
 2 %»); cada lote lanza 315 casos (1.260 en los cuatro escalones), y las duraciones cubren los 315; el coste es
 2,323236 / 1.260 ≈ 0,001844 € por caso lanzado (≈ 0,001936 € por ordinario, con los controles); (2) los informes de etapa
 no llevan `juez` (`eval/run.ts:615-628`), aunque la regla lo pedía en cada informe: desviación declarada; (3) registro
-final tras N = 100: id máximo 11.446, 11.446 cargos, 7,450247 € y 0 reservas.
+final tras N = 100: id máximo 11.446, 11.446 cargos, 7,450247 € y 0 reservas. D3 **por tramos de id**, consultado en
+la base del proyecto: ids 8281-9077 → 797 cargos, 0,604391 €; 9078-9863 → 786, 0,557856 €; 9864-10656 → 793,
+0,579200 €; 10657-11446 → 790, 0,581789 €: igual a la suma de `costeEur` de cada escalón.
 
 
 - **Los cuatro escalones son válidos y cumplen las guardas absolutas** (citas correctas 1 y vigencia falsa 0 en las 12
   réplicas). N = 25 r1 quedó **justo en el límite** del 2 % (2 técnicas).
-- **Técnicas**: 4 en 1.200 casos, todas `verificador_invalido`, en **cuatro casos distintos** (`der-lsc-objeto` en N=10 r2;
+- **Técnicas**: 4 en 1.260 casos lanzados (1.200 ordinarios y 60 canarios), todas `verificador_invalido`, en **cuatro casos distintos** (`der-lsc-objeto` en N=10 r2;
   `lit-lgt-sancion` y `pre-lec-recurso` en N=25 r1; `turn-lrjsp-prorroga` en N=100 r1). *Corrección:* la primera versión
   del cierre decía «el fallo conocido (pjm #0009)»; no son los dos casos de la #0009, así que el fallo del verificador es
   más amplio (se anota en la incidencia). No se atribuye a la concurrencia ni se descarta.
 - **Reintentos y 429**: `resumen.reintentos` 0 en las 12 réplicas, `erroresPipeline` vacío y ninguna causa técnica con
-  `estadoHttp` 429. 0 consultas al BOE. *Corrección A09:* eso prueba cero 429 **finales**; el cliente de Anthropic
-  reintenta internamente (`src/llm/anthropic.ts`) y un 429 recuperado no queda en el informe. Que lo hubiera es una
+  `estadoHttp` 429. 0 consultas al BOE. *Corrección A09:* eso prueba cero 429 **finales**; nuestro proveedor
+  reintenta los 429 y 5xx (`retryRequest`, `src/llm/anthropic.ts:28,77-96,184`; el cliente del SDK va con `maxRetries:
+  0`) y un 429 recuperado no queda en el informe. Que lo hubiera es una
   sospecha sin prueba; la regla solo penaliza el no recuperado.
 - **Abstenciones por `reason`** (12 réplicas): `sin_evidencia` 34-47, `auditoria` 5-15, `fecha_por_precisar` 2,
   `llm_no_disponible` 0-2 (las técnicas); **ninguna** `presupuesto` ni `fuente_no_disponible`.
@@ -249,13 +252,15 @@ final tras N = 100: id máximo 11.446, 11.446 cargos, 7,450247 € y 0 reservas.
   respuesta (`sin-*`) o de norma derogada (`der-*`). Solo informa: no se compara con el juez v2 ni se arregla contra la
   v1.1; va a la batería ancha.
 - **Duraciones** (sin «antes»: los brazos de juez v2 buscaban en el BOE a una petición por segundo, así que no son
-  comparables): el lote de 3 réplicas (300 preguntas) tardó 3 min 40 s con 10 a la vez, 1 min 45 s con 25, 1 min 07 s con
+  comparables): el lote de 3 réplicas (315 casos: 300 ordinarios y 15 canarios) tardó 3 min 40 s con 10 a la vez, 1 min 45 s con 25, 1 min 07 s con
   50 y 57 s con 100. Lo único comparable es la etapa: ~13 min en serie frente a 1 min 24 s con 10 a la vez. La duración
   por caso sube con la concurrencia (mediana ~6,3 s con 10 → ~8,7 s con 100; p95 ~11 → ~14 s), sin causa conocida;
   `PG_POOL_MAX` no estaba definido (por defecto 20).
-- **Coste**: 2,323236 € los cuatro escalones (0,604391 + 0,557856 + 0,579200 + 0,581789), ~0,0019 € por pregunta. D3
+- **Coste**: 2,323236 € los cuatro escalones (0,604391 + 0,557856 + 0,579200 + 0,581789): ≈ 0,001844 € por caso
+  lanzado (1.260) y ≈ 0,001936 € por caso ordinario (1.200), con el coste de los controles. D3
   exacto en los cuatro, confirmado con la cadena de registros de partida (8.280 → 9.077 → 9.863 → 10.656 → 11.446
-  cargos). En N = 25 la cota por id del cálculo estaba mal escrita; la cadena lo confirma. Registro tras la prueba:
+  cargos). En N = 25 la cota por id del primer cálculo estaba mal escrita; la consulta por tramos de id de la cabecera lo
+  confirma. Registro tras la prueba:
   7,450247 € / 11.446 cargos.
 - **Revisiones**: los escalones corrieron en `604ce06`, `3f373c3`, `ab470a6` y `2e845c3`; entre el primero y el último
   solo cambian `docs/` y `eval/resultados/`.
