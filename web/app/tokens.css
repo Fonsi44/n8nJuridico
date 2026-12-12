@@ -40,9 +40,9 @@
   --ancho-web: min(91%, 84rem);
   --lectura: 46ch;
   --lectura-legal: 53ch;
-  --ancho-carril: clamp(14.5rem, 18.5vw, 18.75rem);
+  --ancho-carril: clamp(13.5rem, 18vw, 17.5rem);
   --ancho-folio: clamp(20rem, 28vw, 34rem);
-  --alto-barra: 4.25rem;
+  --alto-barra: 3.65rem;
   --margen: clamp(1.25rem, 3.2vw, 3.75rem);
 }
 :root[data-tema="oscuro"] {

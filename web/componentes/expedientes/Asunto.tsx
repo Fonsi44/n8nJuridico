@@ -16,7 +16,7 @@ import { Resultado } from "../chat/Resultado";
 import { usePrepararConsulta } from "../chat/borrador";
 import { Legajo } from "../arte/Legajo";
 import { Añadir, Compartir, Seccion, Tarea } from "./Acciones";
-import { foliar, type Folio } from "../../lib/chat/folios";
+import { primerPasaje, type Folio } from "../../lib/chat/folios";
 import type { Expediente } from "../../lib/expedientes/contrato";
 import type { Perfil } from "../../lib/mesa";
 
@@ -113,8 +113,8 @@ function Seguimiento({ expediente }: Datos) {
 type Lectura = { actual: Folio; folios: Folio[]; revision: number };
 function primerFolio(expediente: Expediente) {
   for (const g of expediente.guardados) {
-    const folios = foliar(g.resultado);
-    if (folios.length) return { actual: folios[0], folios, revision: 0 };
+    const primera = primerPasaje(g.resultado);
+    if (primera) return { ...primera, revision: 0 };
   }
 }
 
@@ -163,7 +163,13 @@ export function Asunto({ expediente, perfil }: Datos & { perfil: Perfil }) {
           <Seguimiento expediente={expediente} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (
-              <Resultado key={g.id} turno={g} seleccionar={seleccionar} escribir={preparar}>
+              <Resultado
+                key={g.id}
+                turno={g}
+                activo={lectura?.actual}
+                seleccionar={seleccionar}
+                escribir={preparar}
+              >
                 <p className="ayuda autor-entrada">Guardada por {g.autor}</p>
               </Resultado>
             ))}

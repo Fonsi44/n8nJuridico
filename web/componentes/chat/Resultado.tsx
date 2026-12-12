@@ -86,11 +86,12 @@ function Procedencia({ folios }: { folios: Folio[] }) {
 
 type Props = {
   turno: TurnoVisible;
+  activo?: Folio;
   children?: ReactNode;
   seleccionar: (f: Folio, lista: Folio[]) => void;
   escribir?: (texto: string) => void;
 };
-export function Resultado({ turno, seleccionar, escribir, children }: Props) {
+export function Resultado({ turno, activo, seleccionar, escribir, children }: Props) {
   const { pregunta, resultado } = turno;
   const folios = foliar(resultado);
   return (
@@ -99,6 +100,7 @@ export function Resultado({ turno, seleccionar, escribir, children }: Props) {
       {resultado.kind === "answer" ? (
         <Frases
           frases={resultado.audit.sentences}
+          activo={activo}
           folios={folios}
           seleccionar={(f) => seleccionar(f, folios)}
         />

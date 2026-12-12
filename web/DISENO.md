@@ -54,3 +54,14 @@ Revisé la portada, sus cambios de fecha y los créditos en Chrome a 1440, 1024 
 - `componentes/normas/Regla.tsx:35` — las fechas intermedias eran difíciles de descubrir en pantalla táctil. El selector permite elegirlas directamente y los puntos admiten flechas, Inicio y Fin.
 - `componentes/normas/Regla.tsx:219` — al cambiar a 1995 el artículo desplegable aún enseñaba 2026. El texto y los datos de publicación de la aplicada se ocultan durante la comparación. Los dos textos tienen sus fechas identificadas.
 - `componentes/Fotografia.tsx:12` — el estilo por defecto de la imagen provocaba dos errores de CSP. Se mantienen los tamaños adaptativos y se omite ese estilo sin relajar la política.
+
+## Parte 3. Mesa de trabajo
+
+El diseño anterior separaba la pregunta de las sugerencias con una zona vacía y ocultaba los folios en tablet. En la nueva composición, el título, el editor y las sugerencias se leen en ese orden. Un tirador entre la consulta y el artículo permite ampliar el texto jurídico. Al plegar el carril se libera espacio sin borrar el borrador. El folio vacío sirve para buscar una norma por título y enlaza el ejemplo público. La guía usa una fotografía de la [Antigua Librería de Salamanca, de Carlos Reusser Monsalvez](https://commons.wikimedia.org/wiki/File:Antigua_Librer%C3%ADa_de_la_Universidad_de_Salamanca_(s._XIII)_(30183859623).jpg), CC0.
+
+- `componentes/Division.tsx:9` — la retícula inicial se sirve por CSS. Los componentes de shadcn ajustan las medidas tras hidratar y evitan estilos en línea en el HTML inicial. El tirador responde al ratón y a las flechas.
+- `componentes/Ordenes.tsx:10` — la paleta admite flechas y búsqueda sin tildes. Con el filtro vacío, Intro no borra el borrador.
+- `componentes/chat/Frases.tsx:44` — una cita final duplicaba casi todo el texto de la afirmación. Cuando se encuentra exactamente en un único folio se puede desplegar desde el centro. F1 identifica la selección y abre el texto con el literal resaltado.
+- `app/chat.css:270` — la última fecha se recortaba en el ancho de 1024 px. Los márgenes responden al ancho del propio folio. El control de la fecha debe entrar entero en la prueba de navegador.
+
+Comprobé en Chrome la vista inicial en 1440, 1024, 390, 320 y 960 px. También inspeccioné las capturas `cotejo-mesa` con cuenta a 1440, 1024 y 390, el modo oscuro y la selección del tercer F1. En móvil el editor permanece al alcance mientras la respuesta se desplaza y el folio se lee en su propio diálogo. La mesa de 1024 permite cotejar en paralelo sin perder las nueve fechas. Los textos largos siguen necesitando desplazamiento vertical. Al pasar el ratón, un estilo compartido reducía el contraste de F1 a 1,37. Se reservó el fondo de cotejo y se indica el puntero con un contorno. Eliminé el fundido de entrada porque la medición durante la llegada detectó 4,3 en textos pequeños. La hoja solo se desplaza, con movimiento reducido desactivado por completo.

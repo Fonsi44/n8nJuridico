@@ -1,5 +1,5 @@
 import Markdown from "react-markdown";
-import { CheckCheck } from "lucide-react";
+import { CheckCheck, ChevronDown } from "lucide-react";
 import type { Frase } from "../../lib/chat/contrato";
 import { citasDe, type Folio } from "../../lib/chat/folios";
 import { useVerFolios } from "../Marco";
@@ -28,11 +28,38 @@ export function Retiradas({ frases }: { frases: Frase[] }) {
 
 interface Opciones {
   folios: Folio[];
+  activo?: Folio;
   seleccionar: (folio: Folio) => void;
+}
+
+function desglose(texto: string, citas: Folio[]) {
+  // Solo separar una cita final si la localizamos exactamente en su único folio.
+  const cita = citas.length === 1 ? citas[0].cita : undefined;
+  const final = "«" + cita + "»";
+  if (!cita || !texto.endsWith(final)) return { texto };
+  const cuerpo = texto.slice(0, -final.length).trimEnd();
+  return cuerpo ? { texto: cuerpo.replace(/([^.!?…])$/u, "$1."), cita } : { texto };
+}
+
+function Sello({ cita }: { cita?: string }) {
+  const firma = (
+    <span className="linea">
+      <CheckCheck aria-hidden="true" size={17} /> Cita literal comprobada
+      {cita && <ChevronDown size={14} aria-hidden="true" />}
+    </span>
+  );
+  if (!cita) return firma;
+  return (
+    <details className="detalle-literal">
+      <summary>{firma}</summary>
+      <blockquote className="texto-legal">«{cita}»</blockquote>
+    </details>
+  );
 }
 
 function Comprobada({
   frase,
+  activo,
   folios,
   seleccionar,
 }: Opciones & { frase: Extract<Frase, { kind: "ok" }> }) {
@@ -40,6 +67,8 @@ function Comprobada({
   const limpio = frase.text.replace(/\s*\[(E\d+)\]/g, (texto, ref: string) =>
     frase.refs.includes(ref) ? "" : texto,
   );
+  const citas = citasDe(frase, folios);
+  const { texto, cita } = desglose(limpio, citas);
   return (
     <div className="frase">
       <div className="texto-legal">
@@ -48,13 +77,16 @@ function Comprobada({
           allowedElements={["p", "strong", "em", "ul", "ol", "li", "blockquote", "code", "br"]}
           unwrapDisallowed
         >
-          {limpio}
+          {texto}
         </Markdown>
       </div>
       <div className="linea firma">
-        {citasDe(frase, folios).map((f) => (
+        {citas.map((f) => (
           <button
             key={f.numero}
+            aria-current={
+              activo?.origen === frase && activo.evidencia === f.evidencia ? "true" : undefined
+            }
             className="ref-folio"
             aria-label={"Consultar folio F" + f.numero + ", " + f.evidencia.block.titulo}
             onClick={() => {
@@ -65,10 +97,7 @@ function Comprobada({
             F{f.numero}
           </button>
         ))}
-        <span className="linea">
-          <CheckCheck aria-hidden="true" size={17} />
-          Cita literal comprobada
-        </span>
+        <Sello cita={cita} />
       </div>
     </div>
   );

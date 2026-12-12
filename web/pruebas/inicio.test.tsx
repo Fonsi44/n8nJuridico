@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { Inicio } from "../componentes/Inicio";
+import { Ejemplos } from "../componentes/Inicio";
 
 test("un ejemplo escribe una pregunta editable sin enviarla", () => {
   let consulta = "";
   render(
-    <Inicio
+    <Ejemplos
       elegir={(texto) => {
         consulta = texto;
       }}

@@ -4,7 +4,7 @@ Aplicación autónoma en `web/`, sobre Next.js 16.5.1, React 19.3.1 y TypeScript
 
 ## Rutas y diseño
 
-La portada está en `/`, el método en `/metodo` y la mesa en `/mesa`. El marco reparte el trabajo entre el carril de expedientes, el centro y los folios. En móvil los laterales pasan a diálogos. Abra las órdenes con Cmd o Ctrl y K, y cierre con Esc.
+La portada está en `/`, el método en `/metodo` y la mesa en `/mesa`. El marco reparte el trabajo entre el carril de expedientes, el centro y los folios. En escritorio se puede ocultar el carril y ajustar el ancho de los folios con el tirador o con las flechas de izquierda y derecha. Por debajo de 960 px los folios pasan a un diálogo y hasta 760 px también los expedientes. Abra las órdenes con Cmd o Ctrl y K, use las flechas verticales para recorrerlas y cierre con Esc. Las búsquedas de órdenes admiten nombres sin tildes.
 
 `app/tokens.css` centraliza colores, tipos locales y dimensiones. En la primera visita se usa el tema claro. La cookie de preferencia se valida en el servidor. El modo del sistema sigue el dispositivo mediante CSS. El proxy de Next crea un nonce por solicitud. `next/font/local` precarga los WOFF2 latinos instalados con Fontsource. El registro oficial `@shadcn` se configura en `components.json`. Las primitivas adaptadas a los tokens están en `componentes/ui/` y utilizan Radix, Lucide y CSS local. El plan y las revisiones visuales están en [DISENO.md](./DISENO.md).
 

@@ -14,6 +14,15 @@ const fotografias = [
     url: "https://creativecommons.org/licenses/by/2.0/",
   },
   {
+    titulo: "Antigua Librería de la Universidad de Salamanca (s. XIII)",
+    autor: "Carlos Reusser Monsalvez",
+    descripcion: "Sala de lectura bajo los arcos de la biblioteca, en blanco y negro.",
+    fuente:
+      "https://commons.wikimedia.org/wiki/File:Antigua_Librer%C3%ADa_de_la_Universidad_de_Salamanca_(s._XIII)_(30183859623).jpg",
+    licencia: "CC0 1.0 Universal",
+    url: "https://creativecommons.org/publicdomain/zero/1.0/",
+  },
+  {
     titulo: "Columnas y fachada del Congreso de los Diputados de España",
     autor: "Dilema",
     descripcion: "Detalle del pórtico del Palacio de las Cortes, en Madrid.",

@@ -26,18 +26,19 @@
 }
 .turno h2 {
   font: 550 clamp(1.25rem, 1.52vw, 1.7rem)/1.4 var(--legal);
-  letter-spacing: -0.02em;
+  letter-spacing: normal;
   margin-bottom: 2rem;
   white-space: pre-wrap;
 }
 .frase + .frase {
-  margin-top: 1.55rem;
+  margin-top: 1.38rem;
 }
 .frase .texto-legal,
 .abstencion .texto-legal {
   font-size: clamp(1rem, 1.15vw, 1.12rem);
 }
 .firma {
+  align-items: flex-start;
   color: var(--cotejo);
   font-size: 0.88rem;
   margin-top: 0.5rem;
@@ -57,13 +58,20 @@
   font-size: 0.93rem;
   padding: 0.2rem 0.5rem;
 }
+.ref-folio:hover:not(:disabled) {
+  box-shadow:
+    0 0 0 2px var(--hoja),
+    0 0 0 3px var(--cotejo);
+}
 .ref-folio {
+  transition: box-shadow 0.15s ease-out;
   background: color-mix(in srgb, var(--cotejo) 9%, var(--hoja));
   color: var(--cotejo);
   border: 1px solid currentColor;
 }
 .numero-folio,
-.ref-folio[aria-pressed="true"] {
+.ref-folio[aria-pressed="true"],
+.ref-folio[aria-current] {
   color: var(--hoja);
   background: var(--cotejo);
 }
@@ -143,12 +151,10 @@ summary {
 }
 @keyframes llegada {
   from {
-    transform: translateY(0.85rem) rotate(1deg);
-    opacity: 0.15;
+    transform: translateY(0.75rem);
   }
   to {
     transform: none;
-    opacity: 1;
   }
 }
 .ficha-folio > p {
@@ -206,7 +212,7 @@ summary {
   gap: 0.35rem;
 }
 .folio .preparar-cita {
-  margin-top: 0.8rem;
+  margin-top: 0;
 }
 .cita-lista .cuerpo-dialogo {
   display: grid;
@@ -218,4 +224,77 @@ summary {
 .cita-lista textarea {
   max-height: 43dvh;
   resize: vertical;
+}
+
+.detalle-literal {
+  flex: 1;
+  min-width: 0;
+}
+.detalle-literal summary {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  font-size: 0.88rem;
+  font-weight: 400;
+  min-height: 2.05rem;
+  list-style: none;
+}
+.detalle-literal summary::-webkit-details-marker {
+  display: none;
+}
+.detalle-literal summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.22rem;
+}
+.detalle-literal[open] .lucide-chevron-down {
+  rotate: 180deg;
+}
+.detalle-literal blockquote {
+  color: var(--tinta);
+  border-left: 2px solid var(--cotejo);
+  padding: 0 0 0 0.85rem;
+  margin: 0.5rem 0;
+}
+.frase .detalle-literal .texto-legal {
+  font-size: 0.98rem;
+}
+.frase:has([aria-current]) > .texto-legal {
+  font-weight: 460;
+}
+.ficha-folio dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container (width < 400px) {
+  .pliego {
+    padding: 0.67rem;
+  }
+  .folio {
+    padding: 0.9rem;
+  }
+  .ficha-folio dl {
+    font-size: 0.85rem;
+  }
+  .ficha-folio > p {
+    font-size: 0.96rem;
+    margin-block: 0.65rem;
+  }
+  .folio .regla {
+    margin-block: 0.8rem 0.3rem;
+    padding-top: 0.7rem;
+  }
+  .folio .regla h4 {
+    font-size: 0.94rem;
+  }
+  .folio .fechas-eje {
+    font-size: 0.82rem;
+  }
+  .folio .literal {
+    margin-top: 0.75rem;
+  }
+}
+@container (width < 325px) {
+  .folio .eje {
+    grid-auto-columns: minmax(1.52rem, 1fr);
+  }
 }

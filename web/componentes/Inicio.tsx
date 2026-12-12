@@ -18,21 +18,28 @@ const temas = [
   },
 ];
 
-export function Inicio({ elegir }: { elegir: (texto: string) => void }) {
+export function Ejemplos({ elegir }: { elegir: (texto: string) => void }) {
   return (
-    <section className="inicio">
-      <h1>¿Qué quiere consultar?</h1>
-      <p>Plantee una cuestión de legislación estatal. Si la fecha importa, inclúyala en la pregunta.</p>
-      <h2>Empezar con un ejemplo</h2>
+    <section className="propuestas">
+      <h2>Partir de una pregunta</h2>
       <div className="ejemplos">
         {temas.map(({ icono: Icono, titulo, pregunta }) => (
           <button key={titulo} onClick={() => elegir(pregunta)}>
-            <Icono aria-hidden="true" size={19} />
+            <Icono aria-hidden="true" size={17} />
             {titulo}
             <ArrowUpLeft aria-hidden="true" size={17} />
           </button>
         ))}
       </div>
     </section>
+  );
+}
+
+export function Inicio() {
+  return (
+    <header className="inicio">
+      <h1>¿Qué quiere consultar?</h1>
+      <p>Si la fecha es relevante, inclúyala para situar la consulta.</p>
+    </header>
   );
 }

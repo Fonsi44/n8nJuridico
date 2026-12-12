@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { ArrowUp, OctagonX } from "lucide-react";
+import { ArrowUp, OctagonX, BookOpen } from "lucide-react";
 
 type Propiedades = {
   atajo: boolean;
@@ -67,7 +67,7 @@ export function Compositor({
       <div className="campo-pregunta">
         <textarea
           aria-label="Consulta jurídica"
-          placeholder="Escriba una pregunta sobre legislación estatal…"
+          placeholder="Escriba su pregunta sobre legislación estatal…"
           rows={2}
           ref={editor}
           maxLength={4000}
@@ -82,9 +82,11 @@ export function Compositor({
           }}
         />
         <div className="entre">
-          <span className="ayuda">
-            {pregunta.length > 3600 ? pregunta.length + " / 4.000" : "Mayús + Intro para otra línea"}
+          <span className="ayuda linea ambito">
+            <BookOpen size={16} aria-hidden="true" />
+            {pregunta.length > 3600 ? pregunta.length + " / 4.000" : "Legislación estatal · BOE"}
           </span>
+          <span className="ayuda salto">Mayús + Intro para otra línea</span>
           {pendiente ? (
             <button type="button" className="boton" onClick={cancelar}>
               <OctagonX size={16} />

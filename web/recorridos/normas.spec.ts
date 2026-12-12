@@ -4,6 +4,7 @@ import { accesible, captura, conCuenta } from "./utiles";
 test("del título al índice y del artículo al cambio de redacción", async ({ page }) => {
   await page.goto("/mesa");
   await page.getByRole("link", { name: "Buscar normas" }).click();
+  await expect(page.getByRole("heading", { name: "Buscar normas", level: 1 })).toBeVisible();
   await page
     .getByRole("searchbox", { name: "Título de la norma" })
     .fill("Ley 29/1994 Arrendamientos Urbanos");

@@ -5,22 +5,21 @@ import { Guardar } from "./expedientes/Guardar";
 import type { Perfil } from "../lib/mesa";
 import type { Carpeta } from "../lib/expedientes/contrato";
 import { rutaMesa } from "./cuenta/Historial";
-import { Inicio } from "./Inicio";
+import { Inicio, Ejemplos } from "./Inicio";
 import { useBorrador } from "./chat/borrador";
 import { Compositor } from "./chat/Compositor";
 import { Folios } from "./chat/Folios";
 import { Resultado } from "./chat/Resultado";
 import { consultar } from "../lib/chat/enviar";
 import { ErrorConsulta } from "../lib/chat/flujo";
-import { foliar, type Folio } from "../lib/chat/folios";
+import { primerPasaje, type Folio } from "../lib/chat/folios";
 import { solicitud, type Turno, type Resumen } from "../lib/chat/contrato";
 
 type Seleccion = { actual: Folio; folios: Folio[]; revision?: number };
 
 function delTurno(turno?: Turno) {
   if (!turno) return;
-  const folios = foliar(turno.resultado);
-  if (folios.length) return { actual: folios[0], folios };
+  return primerPasaje(turno.resultado);
 }
 
 function useConsulta(iniciales: Turno[], inicial: string) {
@@ -193,6 +192,7 @@ export function Consulta({ iniciales, barra, perfil, conectado, borrador }: Prop
     useConsulta(iniciales, inicial);
   const lista = useSeguirConsulta(turnos, progreso);
   const panel = panelDe(seleccion, elegir);
+  const inicio = !turnos.length && !progreso;
   const { expedientes, alGuardar, usuario } = usePanel(perfil, recientes);
   return (
     <Escritorio
@@ -206,30 +206,30 @@ export function Consulta({ iniciales, barra, perfil, conectado, borrador }: Prop
         { nombre: (atajo ? "Desactivar" : "Activar") + " el atajo /", ejecutar: cambiarAtajo },
       ]}
     >
-      <div className="lectura" ref={lista}>
-        {!turnos.length && !progreso ? (
-          <Inicio elegir={escribir} />
-        ) : (
-          <h1 className="solo-lector">Consulta jurídica</h1>
-        )}
-        {turnos.map((turno) => (
-          <Resultado
-            key={turno.id}
-            turno={turno}
-            escribir={escribir}
-            seleccionar={(actual, folios) => elegir({ actual, folios })}
-          >
-            <Guardar turno={turno.id} expedientes={expedientes} alGuardar={alGuardar} />
-          </Resultado>
-        ))}
-        {progreso && (
-          <div className="progreso" role="status" aria-live="polite">
-            {progreso}
-          </div>
-        )}
+      <div className={inicio ? "dialogo-consulta en-blanco" : "dialogo-consulta"}>
+        <div className="lectura" ref={lista}>
+          {inicio ? <Inicio /> : <h1 className="solo-lector">Consulta jurídica</h1>}
+          {turnos.map((turno) => (
+            <Resultado
+              key={turno.id}
+              turno={turno}
+              activo={seleccion?.actual}
+              escribir={escribir}
+              seleccionar={(actual, folios) => elegir({ actual, folios })}
+            >
+              <Guardar turno={turno.id} expedientes={expedientes} alGuardar={alGuardar} />
+            </Resultado>
+          ))}
+          {progreso && (
+            <div className="progreso" role="status" aria-live="polite">
+              {progreso}
+            </div>
+          )}
+        </div>
+        <Compositor atajo={atajo} {...compositor} enviar={perfil ? compositor.enviar : acceder} />
+        <Estado {...{ perfil, disponibles, conectado }} abrir={acceder} />
+        {inicio && <Ejemplos elegir={escribir} />}
       </div>
-      <Estado {...{ perfil, disponibles, conectado }} abrir={acceder} />
-      <Compositor atajo={atajo} {...compositor} enviar={perfil ? compositor.enviar : acceder} />
     </Escritorio>
   );
 }

@@ -193,7 +193,7 @@ kbd {
   justify-content: center;
   min-width: 2.6rem;
 }
-button:where(:not(.primario, [aria-pressed="true"])):hover:not(:disabled),
+button:where(:not(.primario, [aria-pressed="true"], [aria-current], .ref-folio)):hover:not(:disabled),
 .accion:hover,
 .boton:not(.primario):hover {
   background-color: var(--regla);

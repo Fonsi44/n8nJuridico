@@ -1,8 +1,30 @@
 "use client";
-import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { BookOpen, Files, FolderOpen, Menu, SquarePen, Search } from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import {
+  BookOpen,
+  Files,
+  FolderOpen,
+  Menu,
+  SquarePen,
+  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronRight,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SinFolios } from "./SinFolios";
+import { Division } from "./Division";
+import { Button } from "./ui/button";
+import { Separator } from "./ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { Marca } from "./Marca";
 import { Dialogo, useDialogo } from "./Dialogo";
 import { Ordenes, type Orden } from "./Ordenes";
@@ -24,30 +46,26 @@ function useEstrecha(ancho: number) {
 const VerFolios = createContext(() => {});
 export const useVerFolios = () => useContext(VerFolios);
 
-function SinFolios() {
+function Plegar({ oculto, alternar }: { oculto: boolean; alternar: () => void }) {
+  const texto = oculto ? "Mostrar expedientes" : "Ocultar expedientes";
+  const Icono = oculto ? PanelLeftOpen : PanelLeftClose;
   return (
-    <div className="sin-folios">
-      <svg
-        viewBox="0 0 106 108"
-        width="104"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      >
-        <g transform="rotate(-10 52 54)">
-          <path fill="var(--papel)" d="M17 13h63v81H17z" />
-        </g>
-        <g transform="rotate(5 52 54)">
-          <path fill="var(--hoja)" d="M25 9h48l15 15v70H25z" />
-          <path d="M73 9v15h15M36 58h41m-41 7h41m-41 7h29" />
-          <path d="M40 31q-6 4-5 12h7v-7h-5m15-5q-6 4-5 12h7v-7h-5" />
-        </g>
-      </svg>
-      <h3>El texto de las citas</h3>
-      <p>Seleccione un folio en la respuesta para leer el artículo y cotejar su redacción.</p>
-      <Link href="/metodo">Cómo verificamos</Link>
-    </div>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="plegar-expedientes"
+          aria-label={texto}
+          aria-controls="carril"
+          aria-expanded={!oculto}
+          onClick={alternar}
+        >
+          <Icono size={18} aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{texto}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -83,7 +101,9 @@ export function Marco({
 }: Partes) {
   const menu = useDialogo();
   const carrilMovil = useEstrecha(760);
-  const foliosMovil = useEstrecha(1100);
+  const foliosMovil = useEstrecha(959);
+  const [oculto, plegar] = useState(false);
+  const alternar = () => plegar((v) => !v);
   const panel = useDialogo();
   const paleta = useRef<HTMLDialogElement>(null);
   const escritorio = useRef<HTMLElement>(null);
@@ -105,7 +125,7 @@ export function Marco({
     <>
       <div className="atajos">
         <button
-          className="boton primario"
+          className="boton primario accion-nueva"
           onClick={() => {
             menu.cerrar();
             iniciar();
@@ -125,7 +145,11 @@ export function Marco({
           <FolderOpen size={19} aria-hidden="true" />
           Expedientes
         </h2>
-        {carril ?? <p className="ayuda">Los asuntos de su despacho se organizan aquí.</p>}
+        {carril ?? (
+          <p className="ayuda">
+            Inicie sesión para reunir consultas, notas y tareas de un mismo asunto.
+          </p>
+        )}
       </nav>
       {historial}
       <div className="pie-carril">
@@ -139,17 +163,20 @@ export function Marco({
   );
   return (
     <VerFolios.Provider value={abrirFolios}>
-      <div className="mesa">
+      <div className="mesa" data-plegado={oculto}>
         <header className="barra">
           <button className="icono abrir-menu" onClick={menu.abrir} aria-label="Abrir expedientes">
             <Menu />
           </button>
           <div className="identidad">
             <Marca />
+            <Plegar {...{ oculto, alternar }} />
           </div>
+          <ChevronRight className="separador-barra" size={15} aria-hidden="true" />
           <span className="titulo-barra">{titulo}</span>
           <div className="controles">
             <Ordenes lista={acciones} referencia={paleta} />
+            <Separator orientation="vertical" />
             <SelectorTema />
             <button
               className="icono abrir-folios"
@@ -160,19 +187,28 @@ export function Marco({
             </button>
           </div>
         </header>
-        {!carrilMovil && <div className="carril">{contenidoCarril}</div>}
-        <main id="contenido" tabIndex={-1} className="centro">
-          {children}
-        </main>
-        {!foliosMovil && (
-          <aside className="folios" aria-label={tituloPanel} ref={escritorio} tabIndex={-1}>
-            <h2 className="cabecera-folios">
-              <Files size={19} />
-              {tituloPanel}
-            </h2>
-            {contenidoFolios}
-          </aside>
+        {!carrilMovil && (
+          <div id="carril" className="carril" hidden={oculto}>
+            {contenidoCarril}
+          </div>
         )}
+        <Division
+          nombre={nombrePanel}
+          lateral={
+            foliosMovil ? undefined : (
+              <aside className="folios" aria-label={tituloPanel} ref={escritorio} tabIndex={-1}>
+                <h2 className="cabecera-folios">
+                  <Files size={18} /> {tituloPanel}
+                </h2>
+                {contenidoFolios}
+              </aside>
+            )
+          }
+        >
+          <main id="contenido" tabIndex={-1} className="centro">
+            {children}
+          </main>
+        </Division>
       </div>
       {carrilMovil && (
         <Dialogo titulo="Expedientes" referencia={menu.referencia} clase="lateral izquierda">

@@ -43,7 +43,7 @@ export function Hoja({ folio }: { folio: Folio }) {
             <dd>{fecha(refDate)}</dd>
           </div>
           <div>
-            <dt>Vigencia desde el</dt>
+            <dt>Aplicada desde el</dt>
             <dd>{fecha(version.fechaVigencia)}</dd>
           </div>
           <div>
@@ -57,10 +57,10 @@ export function Hoja({ folio }: { folio: Folio }) {
         </dl>
       </header>
       <ReglaFolio evidencia={folio.evidencia} key={folio.numero + "-" + (folio.cita ?? "")}>
+        {folio.cita && <PrepararCita cita={folio.cita} referencia={referenciaDe(folio.evidencia)} />}
         <div className="texto-legal literal">
           <Literal texto={version.text} cita={folio.cita} />
         </div>
-        {folio.cita && <PrepararCita cita={folio.cita} referencia={referenciaDe(folio.evidencia)} />}
       </ReglaFolio>
       <footer>
         <Link className="linea" href={rutaNorma(norma.id, block.blockId)} prefetch={false}>
