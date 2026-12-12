@@ -37,8 +37,8 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
    Modelo siempre `gpt-6.3-astra` (D24). El esfuerzo sale de la línea `Complejidad:` del ENCARGO, que «comprobar»
    exige: baja→low (un archivo, sin diseño), media→medium (varios archivos, interfaces dadas),
    alta→high (diseño o integración con efectos), muy alta→xhigh (núcleo crítico o mucha incertidumbre).
-   Sin MCP (D22): `.codex/config.toml` del repo los apaga todos (exige proyecto de confianza; un servidor
-   de plugin se apaga con su `[plugins."…"]`) y `lanzar` se niega si `codex mcp list --json` muestra alguno.
+   Sin MCP (D22): `.codex/config.toml` del repo los apaga todos (exige proyecto de confianza; un servidor de plugin
+   se apaga con su `[plugins."…"]`; un MCP global nuevo pide aquí `enabled = false`, también en worktrees ya creados) y `lanzar` se niega si `codex mcp list --json` muestra alguno.
    Codex consulta projectmem con `pjm` desde el repo principal y manda las salidas grandes a `tmp_codex/salidas/`.
 5. **Auditar** (Claude): leer RESULTADO y diff, ejecutar los tests en el worktree, revisar contra plan
    y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO`, hallazgos P1/P2/P3 y la línea

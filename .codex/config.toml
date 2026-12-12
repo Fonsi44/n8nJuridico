@@ -1,6 +1,6 @@
 # NUEVO-PORQUE: D22. Los encargos a Codex van sin MCP: todo por CLI (pjm, rg, git), que gasta menos tokens.
 # D24: modelo fijo; el esfuerzo lo pasa codex.mjs según la complejidad del encargo.
-model = "gpt-6.2-sol"
+model = "gpt-6.3-astra"
 
 # codex.mjs lanzar se niega si `codex mcp list` muestra algún servidor activo.
 
@@ -36,3 +36,5 @@ enabled = false
 # Sin esto, `pnpm verificar` de Codex fallaba con EPERM (T18 a T26). Se mantiene la cola común y su límite de CPU.
 [sandbox_workspace_write]
 writable_roots = ["/Users/fonsi/.cache/n8njuridico"]
+[mcp_servers.shadcn]
+enabled = false
