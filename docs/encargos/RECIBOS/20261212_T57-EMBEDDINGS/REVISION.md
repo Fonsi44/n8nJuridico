@@ -1,0 +1,20 @@
+# Revisión de T57-EMBEDDINGS
+
+integrar la rama: SÍ, después del último brazo de medición (su `src/` y `package.json` no pueden entrar en `main` antes)
+verificado: SÍ (rama `codex/embeddings`, commit `4c03d5c`)
+
+Auditado por Claude el 2026-12-12.
+
+- Repetido por el coordinador: 90 tests del índice, typecheck y lint a 0. Stryker de `src/indice/embeber.ts` 90,80 %
+  (Codex, incremental); se repite completo en la verificación de integración.
+- Sonda que debe fallar: un tope menor que la estimación se niega sin subir nada (rc 1).
+- Piloto real con 100 trozos: 100 vectores de 3.072, 0 errores, 36.728 tokens reales (estimación 48.041). Cada vector cae
+  en la fila de su huella: coseno ≥ 0,999997 contra los tres vectores grabados de `lote-salida.jsonl`. La salida se
+  asocia por `custom_id` línea a línea (`embeber.ts:342`). Reanudar no sube nada nuevo (mismo lote, un intento).
+- Fichero completo lanzado desde `4c03d5c` con tope de 22 $ (previsión conservadora 21,34 $; por tokens contados, ~17 $),
+  salida en `~/.local/state/n8njuridico/embeddings/boe-2026-12-12-large`.
+- Sin verificar con OpenAI real: la forma de un error por entrada (una entrada vacía también devuelve 200) y la forma del
+  rechazo por cola llena. Lo segundo se comprueba en el lote completo.
+- P3: el CLI no imprime progreso; el avance solo está en `estado.json`.
+
+Aprendido: [[recuperacion]]

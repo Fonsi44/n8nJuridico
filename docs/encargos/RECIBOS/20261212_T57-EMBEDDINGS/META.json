@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T57-EMBEDDINGS",
+  "rama": "codex/embeddings",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-embeddings",
+  "base_oid": "83e1bc4536f1e11e42608a889fa1d5ac20204697",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1183,
+  "lineas_diff": 1385,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "14da208c63cf07891b8ebb5f7f6c4cb3f8fa465a41a4c22f263a06d12bac1900",
+  "fin_utc": "2026-12-12T07:14:41.536Z"
+}
