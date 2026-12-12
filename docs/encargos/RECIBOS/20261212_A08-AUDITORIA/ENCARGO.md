@@ -255,11 +255,26 @@ Prohibido: abrir `.env.local`, llamar al BOE, a Anthropic o a OpenAI, y escribir
 
 ## Reapertura (verificar los arreglos del autor)
 
-El autor corrigió tus hallazgos en `df99bde` (licencias, puerto local de la web, P2 del tope de T57 en su revisión) y
+El autor corrigió tus hallazgos en `df99bde` (licencias; el puerto local **solo en el prompt**: `web/package.json` de
+`codex/web-workspace` sigue sin `-H`, es archivo de Codex web y se corrige allí o en la auditoría de la web; P2 del tope
+de T57 en su revisión) y
 `70a76a6` (nota de evidencia: lectura de la copia comprobada y sin comprobar, consultas SQL de D3, sonda y salida
-versionadas en `docs/evidencia/2026-12-12-sonda-lee-copia.*`). Tu worktree se pone en la punta de `main`.
+versionadas en `docs/evidencia/2026-12-12-sonda-lee-copia.*`). Declarado por el autor y pendiente de corregir en la nota: entre `9154f20` y `83e1bc4` cambiaron
+`src/pipeline/run.ts`, `src/pipeline/contrato.ts` y `src/server/chat.ts` (T54), así que la comprobación previa a la base
+corrió con el pipeline anterior a T54; la nota solo nombra `src/cache` y `src/sources`. Tu worktree se pone en la punta de `main`.
 
 **Primera línea** de `tmp_codex/RESULTADO.md`, encima del contenido actual (consérvalo):
 `Arreglos de A08: CONFORME | NO CONFORME`, con el motivo en la línea siguiente. Dictamina solo si tus hallazgos quedan
 cerrados o declarados con honestidad (lo no probado, dicho como no probado). Lo nuevo, en una lista aparte. Mismas
 prohibiciones: sin `.env.local`, sin red y sin escribir en Postgres.
+
+## Reapertura 2 (verificar los arreglos de la reapertura)
+
+Arreglos en `5a5c64b` y `4c05f39`: la sonda previa a la base queda **sin acreditar** (desviación 3 y punto 1 de «Lectura
+de la copia», con el pipeline anterior a T54 declarado); el punto 4 es un indicio retrospectivo, no una prueba; las
+atribuciones de DGT (inferencia del RD 1495/2011, la ficha enlaza Petete) y DGSJFP (licencia sin verificar); la
+revisión de T57 dice «integrar la rama: NO» hasta T57B y el último brazo. Pendiente declarado, fuera de este rango: la
+escucha local de `web/package.json` en la rama de la web.
+
+**Primera línea**, encima de lo actual (consérvalo): `Arreglos de la reapertura de A08: CONFORME | NO CONFORME`, con el
+motivo en la siguiente. Solo esos dos commits; lo nuevo, en lista aparte. Mismas prohibiciones.
