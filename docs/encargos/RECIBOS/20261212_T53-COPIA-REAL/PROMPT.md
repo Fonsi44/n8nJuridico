@@ -93,3 +93,19 @@ real; las rutas y la paginación se comprobaron una a una (ver Antecedentes).
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (un test de T42 usa la ficha antigua)
+
+`integrar` falló en la verificación: `tests/cache/boe-copia.test.ts > Postgres sustituye la copia completa y la caché
+reconoce la derogación` espera `estado: 'completa'` y obtiene `incompleta`, porque su fetch falso sirve la ficha en
+`/id/<norma>` (la ruta que ya no se usa). No estaba en tu lista de archivos: omisión del coordinador. Pásalo a las rutas
+reales (`/metadatos` y el listado paginado) con las respuestas grabadas de `tests/fixtures/boe-real/` donde sirvan, sin
+debilitar lo que comprueba (sustitución completa y derogación posterior). Tu rama ya tiene un commit de `integrar`; deja
+tus cambios sin comitear encima. Archivo adicional permitido: `tests/cache/boe-copia.test.ts`. Comprueba con ese test y
+con `pnpm test` del área contra el Postgres del proyecto. **No toques nada más**: el coordinador está descargando el BOE
+desde este worktree.
+Además: en `tests/cache/boe-copia.test.ts` el fetch falso responde **por URL**, no por orden de llamada (la paginación
+añade peticiones y los trabajadores se intercalan); conserva su esquema propio y `search_path` (la base del proyecto ya
+tiene la copia real). Los otros dos usuarios de la copia, `tests/sources/boe/copia.test.ts` y `copia-cli.test.ts`, ya
+usan las rutas nuevas: no los toques salvo que fallen. Pega la línea de resumen del test con cuántos **se ejecutaron y
+cuántos se omitieron**: es `skipIf(!DATABASE_URL)`, así que un verde sin base de datos no prueba nada.
