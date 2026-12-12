@@ -7,7 +7,7 @@ import type { Perfil } from "../lib/mesa";
 import { rutaExpediente, type Carpeta } from "../lib/expedientes/contrato";
 import { Marco } from "./Marco";
 import { Historial } from "./cuenta/Historial";
-import { Acceso } from "./cuenta/Acceso";
+import { useAcceso } from "./cuenta/Acceso";
 import { NuevoExpediente } from "./expedientes/Guardar";
 
 function Carpetas({ expedientes, activa }: { expedientes: Carpeta[]; activa?: string }) {
@@ -51,8 +51,14 @@ export function Escritorio({
   ...resto
 }: Props) {
   const router = useRouter();
-  const cuenta = <Acceso correo={perfil?.correo} solicitud={acceso} />;
-  if (!perfil) return <Marco {...resto} cuenta={cuenta} ordenes={ordenes} />;
+  const { cuenta, formulario } = useAcceso({ correo: perfil?.correo, solicitud: acceso });
+  if (!perfil)
+    return (
+      <>
+        <Marco {...resto} cuenta={cuenta} ordenes={ordenes} />
+        {formulario}
+      </>
+    );
   const equipo = () => router.push("/despacho");
   const carpetas = perfil.expedientes.map((e) => ({
     nombre: "Abrir expediente · " + e.nombre + " · " + e.id.slice(0, 6),

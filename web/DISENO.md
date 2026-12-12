@@ -194,3 +194,9 @@ En una cita pendiente, «Reunión en línea» separa la videollamada de la desca
 El mismo icono de nube y catorce filas seguidas dificultaban encontrar un servicio. Ahora hay un icono por uso y se puede filtrar el listado por proveedor cuando hay más de dos opciones. La cuenta muestra los permisos guardados y las retiradas por revisar por separado. El estado de la fila ocupa una línea propia en columnas pequeñas. El aviso de desconexión permanece sobre los filtros y recibe el foco aunque desaparezca el servicio.
 
 Al revisar el panel, el clic en los controles de filtro llegaba a su etiqueta. Se amplió el control nativo a toda la pestaña y se comprobó también con las flechas. En la variante sin permisos, axe identificó una región con desplazamiento sin acceso por teclado en móvil. Se le dio el nombre de la vista y un foco interior para no recortar el indicador.
+
+### Entrada de Google y Microsoft
+
+El formulario distingue las credenciales locales y la identificación con un proveedor. En la IP, el enlace de Microsoft muestra la apertura de una pestaña local y explica qué botón elegir. En localhost están los dos botones de acceso. El diálogo se abre directamente en la segunda pestaña y queda pendiente la elección del usuario. La marca de apertura se quita de la dirección para que no reaparezca al recargar.
+
+En las primeras capturas el formulario desaparecía a 390 píxeles. Al pasar por el umbral de 760 píxeles se desmontaba el carril que alojaba el diálogo. Ahora en el carril solo están sus botones. Se comprobó el formulario a 1440, 1024 y 390 píxeles en ambos orígenes y en la nueva pestaña a 390 por 740. Se verificaron también los dos sentidos del cambio de tamaño, el foco, el descarte al cerrar y la creación de cuenta en la navegación móvil.

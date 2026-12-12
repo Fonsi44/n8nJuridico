@@ -87,3 +87,21 @@
   text-decoration: underline;
   font-weight: 700;
 }
+
+.cuenta-externo,
+.entrar-localhost {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+}
+.cuenta-externo {
+  border-top: 1px solid var(--regla);
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+}
+.entrar-localhost {
+  gap: 0.35rem;
+}
+.cuenta-externo .boton {
+  text-align: center;
+}

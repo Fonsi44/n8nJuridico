@@ -1,8 +1,6 @@
 # Integraciones con Google y Microsoft
 
-Registro de lo creado en las consolas y del estado de cada integración. Sin secretos. Escrito el 2026-12-12 por Claude
-con las cuentas ya abiertas del propietario en Brave. Las consolas se manejaron con la extensión de Claude. La de
-Codex no estaba disponible.
+El [estado por integración](#estado-por-integración) distingue los recorridos con proveedores de las comprobaciones locales de Cotejo. El registro de las consolas y las primeras pruebas en Brave proceden de la entrega de Claude del 12 de diciembre de 2026. Se usó su extensión con las cuentas ya abiertas del propietario. En la continuación de Codex no hubo una extensión oficial conectada a Brave o Chrome. No se repitió el registro ni se modificaron los consentimientos desde esta sesión.
 
 ## Google Cloud
 - Proyecto «n8nJuridico web pruebas» (`n8njuridico-web-pruebas`). Sin facturación. Creado nuevo: no existía.
@@ -31,8 +29,8 @@ Codex no estaba disponible.
 ## Estado por integración
 | Integración | Estado | Evidencia |
 |---|---|---|
-| Entrar con Google | Hecho | Recorrido real en Brave: identidad y sesión creadas; cierre de sesión probado |
-| Entrar con Microsoft | Hecho con cuenta de organización | Recorrido real: primero rechazado sin `xms_edov`; tras añadir el reclamo al token de identidad, identidad y sesión creadas. Cuenta personal de Microsoft: sin probar |
+| Entrar con Google | Entrada registrada en Brave. Retornos locales revisados. | Se probaron en Brave la identidad, la sesión y su cierre. Falta repetir el intercambio tras ajustar el origen de la IP. |
+| Entrar con Microsoft | Entrada registrada con cuenta de organización. | El primer intento se rechazó sin `xms_edov`. Tras añadir el reclamo al token de identidad se crearon la identidad y la sesión. Falta repetir el intercambio y probar la cuenta personal. |
 | Google Picker (importar de Drive) | Código y conexión hechos; **Picker abre y lista Drive tras corregir el referente**; apagado por defecto (`WEB_GOOGLE_DRIVE`) | Conexión real con `drive.file` guardada cifrada; el Picker abre y lista Drive (antes: marco sin sesión por las cookies de terceros de Brave y «clave de desarrollador no válida» por el referente vacío). Importación sin probar: no se eligió ningún archivo porque el Drive del propietario solo contiene documentos personales y de clientes |
 | OneDrive personal | Selector oficial v8, OAuth y descarga preparados, apagados por defecto (WEB_ONEDRIVE) | Comprobados localmente el formulario, el aviso, el bloqueo sin conexión, la autorización del asunto y la persistencia. Sin ensayo en cuenta real. El alcance del proveedor permite leer más de un archivo. OneDrive empresarial requiere SharePoint y queda fuera de esta configuración. |
 | Google Calendar y Outlook | Agenda y recordatorio local disponibles. Preparados la propuesta y el control de versiones para el motor. Salidas apagadas. | Verificados el calendario civil, los permisos, la preparación de altas y cambios y el bloqueo sin motor. Sin envío ni confirmación de las cuentas externas. |
@@ -171,3 +169,21 @@ No se ha solicitado ningún consentimiento nuevo, transmitido una cita ni abiert
 En [Conexiones](http://localhost:3100/integraciones), el recuento de permisos guardados y el de retiradas por revisar son independientes. Una autorización antigua se puede retirar aunque se haya apagado el servicio. El recuento de la pestaña indica cuántos servicios se muestran para ese proveedor. El estado de la fila indica si está disponible.
 
 La desconexión bloquea temporalmente las demás operaciones del listado y el cambio de proveedor. Al terminar, el resultado recibe el foco y queda fuera de las filas que pueden desaparecer. Con Microsoft incluye los enlaces oficiales al portal personal y al de trabajo para retirar el consentimiento. El aviso de esa operación se conserva durante la actualización de la lista. Si se recarga la página, los enlaces siguen disponibles en «Permisos». No hay seguimiento en Cotejo de la decisión que se tome en el portal de Microsoft.
+
+## Origen del acceso en la máquina local
+
+La comprobación de la vista compilada detectó que al abrir `127.0.0.1`, Next suministraba a Auth.js una URL normalizada a `localhost`. El origen del navegador se conserva ahora al entrar y al volver con Google. Tanto la identificación como la autorización de un servicio usan la misma lista de orígenes registrados.
+
+Para Microsoft se mantiene el único retorno del registro de Entra. Desde la IP se abre la [mesa de localhost](http://localhost:3100/mesa#iniciar-sesion) en otra pestaña. El fragmento solo abre el diálogo local de acceso y se retira de la barra de direcciones. El usuario elige si continúa con Microsoft. No se transfieren consultas, datos del formulario ni cookies entre los dos orígenes. Puede abrir directamente `localhost:3100` para trabajar con ambos proveedores en la misma sesión.
+
+Las [pruebas locales de acceso](README.md#acceso-por-las-dos-direcciones-locales) examinan el catálogo y los botones. Para comprobar un error y una cancelación se pulsa «Continuar con Google» con la primera solicitud bloqueada en el navegador. Ninguna petición de identificación llega al servidor ni al proveedor. Los resultados anteriores en Brave corresponden a la versión que se probó en aquel momento. Falta repetir esos recorridos tras los cambios de origen.
+
+## Lo que falta para la aceptación
+
+La cuenta de desarrollo, las credenciales de las consolas y las autorizaciones de uso de datos son decisiones distintas. El entorno de esta entrega permite la comprobación local. Para una aceptación posterior, el coordinador deberá acotar las operaciones autorizadas con datos públicos o propios sin terceros. No repetir las altas de aplicaciones.
+
+1. Repetir en el navegador autorizado la identificación y la salida con Google desde la IP y localhost, y con Microsoft desde localhost. Distinguir la cuenta personal de la de organización. Comprobar la sesión propia de Cotejo y la autorización incremental con la misma identidad.
+2. Para cada entrada autorizada, contrastar el elemento elegido con la copia recibida, su origen y su fecha. En documentos, comprobar también el SHA-256. En correo, contrastar el original y todos los adjuntos. Conservar los permisos amplios apagados mientras no se admita su alcance. El selector de OneDrive personal no limita el permiso de lectura a un solo archivo.
+3. Verificar la renovación y la retirada del permiso de una cuenta de prueba. En Google, tener en cuenta el efecto sobre los demás servicios de la misma identidad. En Microsoft, comprobar la retirada manual en el portal adecuado. Una retirada local no acredita la revocación en el proveedor.
+4. Antes de probar las salidas, el núcleo debe proporcionar la puerta privada de la sección 6.4. Tras una aprobación vigente, comprobar una sola entrega de los datos revisados. Verificar que cambiar el contenido exige una revisión nueva, que conciliar una entrega incierta evita duplicados y que las reuniones solo muestran el enlace al titular.
+5. Conservar únicamente respuestas reales depuradas y autorizadas en `web/fixtures/google/` y `web/fixtures/microsoft/`. Excluir credenciales, cabeceras de autenticación, contenido privado y enlaces de incorporación o de descarga. Documentar la operación, el resultado y sus límites antes de activar el servicio. Sin grabación válida, la prueba del proveedor continúa pendiente.

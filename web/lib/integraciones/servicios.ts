@@ -1,7 +1,8 @@
+import { rutaMicrosoft } from "../cuenta/retorno";
 import { motorDisponible } from "../../config/motor";
 import { createHash } from "node:crypto";
 import { integracionActiva } from "./activas";
-import type { Permiso, Proveedor } from "./boveda";
+import type { Permiso } from "./boveda";
 import { desafioPkce, urlAutorizacion, ALCANCE_DRIVE } from "./google";
 import { urlAutorizacionMicrosoft } from "./microsoft";
 
@@ -162,14 +163,6 @@ export function servicioDe(proveedor: string, servicio: string) {
 export const esSalida = (s: Servicio) => !["documento", "correo", "cliente"].includes(s.uso);
 export const disponible = (s: Servicio) =>
   integracionActiva(s.bandera) && (!esSalida(s) || !!motorDisponible()?.salidas);
-export function origenPermitido(peticion: Request, proveedor: Proveedor) {
-  const url = new URL(peticion.url);
-  const host = peticion.headers.get("host") ?? url.host;
-  if (url.protocol !== "http:") return null;
-  if (host === "localhost:3100") return "http://localhost:3100";
-  return host === "127.0.0.1:3100" && proveedor === "google" ? "http://127.0.0.1:3100" : null;
-}
-export const rutaMicrosoft = "/api/auth/callback/microsoft-entra-id";
 export const retorno = (s: Servicio, origen: string) =>
   origen + (s.proveedor === "google" ? "/api/integraciones/google/drive/retorno" : rutaMicrosoft);
 export const retoIdentidad = (verificador: string) =>

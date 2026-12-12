@@ -20,6 +20,18 @@ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
 ```
 
+### Acceso por las dos direcciones locales
+
+Con la vista compilada en servicio y los dos clientes de acceso configurados, abra [la mesa en la IP](http://127.0.0.1:3100/mesa) o [en localhost](http://localhost:3100/mesa). Google conserva el origen de la pestaña que inició la operación. Microsoft requiere `localhost`. Desde la IP, «Usar Microsoft en localhost» abre otra pestaña con el diálogo de acceso. La autorización se inicia al elegir «Continuar con Microsoft». Los dos orígenes conservan sesiones independientes.
+
+El recorrido de lectura de la vista local se ejecuta por separado, con el puerto 3100 de IPv6 libre y sin la batería de pruebas general en curso.
+
+```sh
+node herramientas/pesado.mjs ejecutar -- pnpm -C web exec playwright test --config=playwright.acceso.config.ts
+```
+
+El navegador de prueba usa un contexto vacío, comprueba los retornos de ambos servicios, abre la segunda pestaña local y revisa la accesibilidad de los diálogos. Solo permite lecturas locales y limita la API al catálogo de acceso. Dos casos comprueban también que un intento fallido o interrumpido no afecte a la siguiente apertura. Bloquean en el navegador la primera petición de identificación antes de que llegue a Cotejo. El recorrido falla si no están configurados los dos clientes. No comprueba el consentimiento ni el intercambio con Google o Microsoft.
+
 ## Chat y fuentes
 
 El navegador envía JSON al mismo origen, a `/api/chat`. `lib/chat/contrato.ts` valida con Zod los tipos del núcleo sin importarlo. El lector conserva los eventos parciales hasta completar el marco UTF-8. Solo las frases aprobadas reciben un folio. Una cita se ilumina dentro del bloque si el fragmento se encuentra literalmente. La presentación de Markdown admite texto y una lista cerrada de elementos sin interpretar HTML, imágenes ni enlaces arbitrarios.

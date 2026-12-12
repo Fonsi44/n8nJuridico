@@ -173,3 +173,56 @@ test("desde nueva consulta se puede volver al hilo anterior sin duplicar la preg
   await expect(page.getByRole("heading", { name: pregunta })).toHaveCount(1);
   await expect(page.getByText("Cita literal comprobada", { exact: true })).toHaveCount(4);
 });
+
+test("el acceso permanece abierto al cambiar de escritorio a móvil y conserva lo escrito hasta cerrar", async ({
+  page,
+}) => {
+  const direccion = correo();
+  await page.goto("/mesa");
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+  const dialogo = page.getByRole("dialog", { name: "Iniciar sesión" });
+  const campo = dialogo.getByLabel("Correo electrónico", { exact: true });
+  await campo.fill(direccion);
+  for (const width of [390, 1024, 760, 761]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(dialogo).toBeVisible();
+    await expect(campo).toHaveValue(direccion);
+    await expect(campo).toBeFocused();
+  }
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+  await expect(campo).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.getByRole("button", { name: "Abrir expedientes" }).click();
+  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+  const alta = page.getByRole("dialog", { name: "Crear cuenta" });
+  await alta.getByLabel("Correo electrónico", { exact: true }).fill(direccion);
+  await page.setViewportSize({ width: 1024, height: 760 });
+  await expect(alta).toBeVisible();
+  await expect(alta.getByLabel("Correo electrónico", { exact: true })).toHaveValue(direccion);
+  await page.keyboard.press("Escape");
+  await expect(alta).toHaveCount(0);
+});
+
+test("el acceso desde otra pestaña solo abre el diálogo local y no se repite al recargar", async ({
+  page,
+}) => {
+  const entradas: string[] = [];
+  page.on("request", (p) => {
+    const url = new URL(p.url());
+    if (p.method() !== "GET" || url.pathname.startsWith("/api/auth/signin/"))
+      entradas.push(url.pathname);
+  });
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto("/mesa#iniciar-sesion");
+  const acceso = page.getByRole("dialog", { name: "Iniciar sesión" });
+  await expect(acceso).toBeVisible();
+  await expect(acceso.getByLabel("Correo electrónico", { exact: true })).toBeFocused();
+  await expect(page).toHaveURL(/\/mesa$/);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Acceda a su cuenta" })).toBeVisible();
+  await expect(acceso).toHaveCount(0);
+  expect(entradas).toEqual([]);
+});

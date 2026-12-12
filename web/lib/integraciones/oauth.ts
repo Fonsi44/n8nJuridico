@@ -18,7 +18,8 @@ import {
   guardarAutorizada,
   retirarPermiso,
 } from "./solicitud";
-import { configurarPermiso, disponible, origenPermitido, servicioDe, type Servicio } from "./servicios";
+import { origenPermitido } from "../cuenta/retorno";
+import { configurarPermiso, disponible, servicioDe, type Servicio } from "./servicios";
 
 const cookie = (proveedor: Proveedor) => "__Host-cotejo-conexion-" + proveedor;
 const atributos = { path: "/", httpOnly: true, secure: true, sameSite: "lax" } as const;

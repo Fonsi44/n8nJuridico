@@ -2,6 +2,18 @@
 
 Trabajo en la rama `codex/web-workspace` a partir de `d1f3178`. Solo se versiona `web/`. No se ha invocado al núcleo ni a servicios jurídicos o de modelos. La comprobación de conectividad de Postgres se limitó a identidad y permisos, con el entorno cargado por Node y sin volcar datos de conexión. El registro de npm respondió a las consultas de versión.
 
+## Estado actual de la entrega local
+
+La [portada](http://127.0.0.1:3100/) demuestra el cotejo con las grabaciones. En la [mesa](http://localhost:3100/mesa) se puede entrar por correo, crear un expediente y trabajar con material público o propio sin datos de terceros. La vista aislada arranca sin URL de chat. El recorrido con el núcleo lo realiza el coordinador al aceptar.
+
+- **Funcionamiento local.** Consulta de la copia de las normas, historial de pruebas, permisos por asunto, adjuntos, correos .eml, fichas de clientes, citas y tareas con descarga .ics, borradores y exportación a Word y PDF. La aplicación conserva el origen de los archivos y controla el acceso al importar.
+- **Cuentas externas.** El registro previo documenta el inicio de sesión en Brave con Google y Microsoft de organización y la apertura de Google Picker. El trabajo posterior comprueba localmente los dos orígenes, la entrada desde la IP, las cancelaciones y el panel de [Conexiones](http://localhost:3100/integraciones). La versión actual requiere repetir la identificación con los proveedores. La cuenta personal de Microsoft sigue sin probarse.
+- **Integraciones pendientes de aceptación.** Los catorce servicios se controlan por separado. Faltan grabaciones autorizadas de las API y recorridos reales de importación, renovación y revocación. En OneDrive, correo y contactos hay que tener en cuenta el alcance real de los permisos. No se usaron archivos personales ni se consultaron buzones o libretas.
+- **Motor.** El envío a calendarios, listas, editores en la nube y servicios de reuniones está bloqueado hasta disponer del adaptador privado y de la revisión del contenido final. La aprobación del expediente y la salida de fragmentos desde el visor también dependen del motor. El diseño aplicado es el de la versión 4 en `b4f605a`.
+- **Documentación.** [Estado y permisos por servicio](INTEGRACIONES.md), [arranque y pruebas](README.md), [revisión visual](DISENO.md). Los apartados siguientes son el registro cronológico de trabajo. Los resultados y pendientes de las primeras entregas se refieren al punto de la rama en que se obtuvieron.
+
+**Última comprobación local.** Pasaron typecheck, lint sin avisos, 200 pruebas en 35 archivos y la compilación. Chrome completó los 137 escenarios con las integraciones visibles y los mismos 137 en la configuración habitual. Se añadieron cuatro recorridos de lectura y cancelación sobre la web servida. Las comprobaciones de axe se refieren a los estados recorridos. La base propia tiene 20 migraciones aplicadas y no quedaron esquemas de prueba. Los detalles están al final de este documento.
+
 ## Tramo 1. Mesa, tipografía y tema
 
 Se puede abrir la portada, leer el método, pasar a la mesa, elegir y editar una pregunta, abrir órdenes con teclado, cambiar de tema y recorrer los laterales en móvil. El envío pertenece al tramo 2. Se eligió Cotejo como nombre de trabajo. Se usa una cookie de preferencia y CSS para que no haya cambio de tema al hidratar. Las familias se sirven localmente. La selección de complementos de lint evita dependencias pares incompatibles con ESLint 10.
@@ -6906,5 +6918,442 @@ Running 135 tests using 1 worker
   ✓  135 recorridos/visor.spec.ts:128:1 › si se seleccionan dos leyes se puede elegir en móvil la que se desea consultar (847ms)
 
   135 passed (2.2m)
+[rc=0]
+```
+
+## Integraciones · Dirección de entrada y regreso
+
+El catálogo servido en la IP anunciaba `http://localhost:3100/api/auth/signin/google` en la prueba de Chrome. El mismo recorrido desde localhost pasó. Next normalizaba la dirección de bucle de la URL que utilizaba Auth.js. El servidor selecciona ahora el origen de la petición entre los dos registrados para Google y el único registrado para Microsoft. Las pruebas sobre NextRequest verifican que el formulario y los parámetros del retorno se conservan. Se comprobó el catálogo de la aplicación compilada sin iniciar identificación externa.
+
+Desde `127.0.0.1`, «Usar Microsoft en localhost» abre la mesa local en otra pestaña. La dirección solo contiene un fragmento fijo para mostrar el formulario una vez. No se transmite una consulta, un correo ni un permiso a otra pestaña. La decisión de continuar con el proveedor es explícita. El primer recorrido del enlace y el del cambio de tamaño reprodujeron la ausencia del diálogo. Se separó el formulario del menú lateral móvil y se probó la conservación del foco y del campo durante la rotación. Al cerrar se descartan los valores. La primera pasada de lint detectó complejidad 12 en la función de la ruta y una importación sobrante. Se separó la presentación de las respuestas y se retiró la importación.
+
+Los dos recorridos siguientes se ejecutaron con la vista local de producción, en un contexto de Chrome independiente, sin compartir el perfil del propietario. El navegador solo admite GET a las dos direcciones locales, con la API limitada a `/api/auth/providers`. Comprueba los retornos publicados por Cotejo, los dos diálogos y el enlace local. No prueba los proveedores. Las capturas y axe incluyen ambos orígenes en escritorio, tableta y móvil.
+
+```text
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web exec playwright test --config=playwright.acceso.config.ts
+
+Running 2 tests using 1 worker
+
+  ✓  1 recorridos/acceso.local.ts:29:3 › el acceso anuncia los retornos registrados desde http://127.0.0.1:3100 (1.4s)
+  ✓  2 recorridos/acceso.local.ts:29:3 › el acceso anuncia los retornos registrados desde http://localhost:3100 (821ms)
+
+  2 passed (2.7s)
+[rc=0]
+```
+
+La revisión del cierre del diálogo detectó que un intento fallido sobrevivía al cerrar y que una espera pendiente podía acabar en una navegación tardía. Antes del cambio, dos recorridos mostraron un aviso residual y un botón bloqueado. Ahora solo se conserva el catálogo de acceso. Cada apertura tiene una solicitud cancelable y descarta su error al cerrarse. La navegación comprueba que la petición y su diálogo sigan vigentes. En los dos casos de error, Chrome corta la primera solicitud de identificación antes de que llegue a Cotejo. No se devuelven respuestas inventadas.
+
+Se ejecutaron de nuevo los cuatro recorridos de acceso. A continuación figuran las dos ejecuciones de la misma batería de Chrome, con las opciones de integración visibles y en su configuración ordinaria. La aplicación de prueba solo usa la base de datos propia y la copia local de lectura. El chat se sirve desde las tres grabaciones del árbol.
+
+```text
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web exec playwright test --config=playwright.acceso.config.ts
+
+Running 4 tests using 1 worker
+
+  ✓  1 recorridos/acceso.local.ts:29:3 › el acceso anuncia los retornos registrados desde http://127.0.0.1:3100 (1.4s)
+  ✓  2 recorridos/acceso.local.ts:29:3 › el acceso anuncia los retornos registrados desde http://localhost:3100 (801ms)
+  ✓  3 recorridos/acceso.local.ts:73:1 › un fallo de acceso queda en el diálogo en el que se produjo (268ms)
+  ✓  4 recorridos/acceso.local.ts:89:1 › cerrar mientras se abre el acceso cancela la espera y permite volver a intentarlo (232ms)
+
+  4 passed (3.1s)
+[rc=0]
+```
+
+```text
+$ PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e  --timeout=35000 --max-failures=1
+$ playwright test --timeout=35000 --max-failures=1
+
+Running 137 tests using 1 worker
+
+  ✓    1 recorridos/agenda.spec.ts:6:1 › puedo anotar un plazo manual, revisarlo y descargar solo lo que he elegido para mi calendario (2.4s)
+  ✓    2 recorridos/agenda.spec.ts:61:1 › el cambio de fecha desde otra pestaña exige revisar el último texto antes de descargar o editar (534ms)
+  ✓    3 recorridos/asignaciones.spec.ts:18:1 › una incorporación posterior al despacho no da acceso a un asunto ya compartido (379ms)
+  ✓    4 recorridos/asignaciones.spec.ts:30:1 › el titular puede elegir los miembros del asunto y retirar la asignación sin sacarlos del despacho (1.7s)
+  ✓    5 recorridos/asignaciones.spec.ts:94:1 › al cambiar los miembros se conserva la cita y se vuelve a confirmar quién podrá verla aunque se edite (933ms)
+  ✓    6 recorridos/buzon.spec.ts:6:1 › el buzón solo se consulta por identificador con autorización y permiso de lectura separado (2.2s)
+  ✓    7 recorridos/calendario.spec.ts:4:1 › puedo revisar la fecha y el título de Calendar y Outlook sin que la web pueda autorizar el envío (1.8s)
+  ✓    8 recorridos/chat.spec.ts:7:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (1.5s)
+  ✓    9 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Doble Nacionalidad (1.4s)
+  ✓   10 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.4s)
+  ✓   11 recorridos/chat.spec.ts:74:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.4s)
+  ✓   12 recorridos/citas.spec.ts:5:1 › guardo una cita con hora de Madrid, la corrijo y descargo un recordatorio privado (2.9s)
+  ✓   13 recorridos/citas.spec.ts:83:1 › la API comprueba el horario de una cita y no admite horarios al editar tareas (269ms)
+  ✓   14 recorridos/clientes.spec.ts:6:1 › incorporo una ficha propia, compruebo quién puede verla y puedo retirarla sin invitar al contacto (2.2s)
+  ✓   15 recorridos/clientes.spec.ts:61:1 › busco una ficha individual de Google o Outlook solo al decidirlo y sin abrir ninguna libreta de direcciones (2.0s)
+  ✓   16 recorridos/clientes.spec.ts:125:1 › las fichas siguen los permisos por asunto, incluidos el alta y la retirada (424ms)
+  ✓   17 recorridos/correos.spec.ts:7:1 › incorporo un mensaje elegido con su PDF y solo veo el texto al abrirlo en el expediente (2.2s)
+  ✓   18 recorridos/correos.spec.ts:67:1 › la incorporación exige autorización actual y un lote íntegro de adjuntos sin aceptar el origen del navegador (306ms)
+  ✓   19 recorridos/correos.spec.ts:105:1 › la asignación al expediente rige el correo y el adjunto también después de retirarla (447ms)
+  ✓   20 recorridos/cuenta.spec.ts:9:1 › el chat exige sesión antes de aceptar una consulta (3ms)
+  ✓   21 recorridos/cuenta.spec.ts:16:1 › el alta abre una sesión y mis conversaciones se recuperan después de salir (3.1s)
+  ✓   22 recorridos/cuenta.spec.ts:59:1 › el límite diario se respeta con peticiones concurrentes y se conservan los bytes del SSE (598ms)
+  ✓   23 recorridos/cuenta.spec.ts:82:1 › la cuenta solo recibe su propio historial y puede recuperar también una abstención (1.0s)
+  ✓   24 recorridos/cuenta.spec.ts:113:1 › el alta solo admite el correo y la clave del titular, y el cierre termina la sesión (132ms)
+  ✓   25 recorridos/cuenta.spec.ts:130:1 › en móvil el acceso desde el compositor conserva la pregunta sin enviarla (844ms)
+  ✓   26 recorridos/cuenta.spec.ts:159:1 › desde nueva consulta se puede volver al hilo anterior sin duplicar la pregunta (1.4s)
+  ✓   27 recorridos/cuenta.spec.ts:177:1 › el acceso permanece abierto al cambiar de escritorio a móvil y conserva lo escrito hasta cerrar (368ms)
+  ✓   28 recorridos/cuenta.spec.ts:208:1 › el acceso desde otra pestaña solo abre el diálogo local y no se repite al recargar (233ms)
+  ✓   29 recorridos/diseno.spec.ts:7:1 › primera visita en papel claro incluso con el dispositivo oscuro y modo del sistema opcional (356ms)
+  ✓   30 recorridos/diseno.spec.ts:24:3 › la portada da espacio a las letras y permite cambiar el tema a 1440 px (698ms)
+  ✓   31 recorridos/diseno.spec.ts:24:3 › la portada da espacio a las letras y permite cambiar el tema a 1024 px (614ms)
+  ✓   32 recorridos/diseno.spec.ts:24:3 › la portada da espacio a las letras y permite cambiar el tema a 390 px (524ms)
+  ✓   33 recorridos/diseno.spec.ts:48:3 › cotejo en la primera pantalla a 1440 px (845ms)
+  ✓   34 recorridos/diseno.spec.ts:48:3 › cotejo en la primera pantalla a 1024 px (780ms)
+  ✓   35 recorridos/diseno.spec.ts:48:3 › cotejo en la primera pantalla a 390 px (703ms)
+  ✓   36 recorridos/diseno.spec.ts:80:1 › al comparar se retira la conexión con la cita y repetir F1 recupera el pasaje (261ms)
+  ✓   37 recorridos/diseno.spec.ts:98:1 › desde la portada se llega a los resultados por título con Intro (308ms)
+  ✓   38 recorridos/diseno.spec.ts:106:3 › fotografía de apertura y prueba completa visibles desde el inicio a 1440 px (303ms)
+  ✓   39 recorridos/diseno.spec.ts:106:3 › fotografía de apertura y prueba completa visibles desde el inicio a 390 px (267ms)
+  ✓   40 recorridos/diseno.spec.ts:133:1 › la portada sirve sus fotos sin excepciones en la política de seguridad (244ms)
+  ✓   41 recorridos/diseno.spec.ts:144:1 › la captura de página completa mantiene legible F1 y el salto se muestra al usar el teclado (387ms)
+  ✓   42 recorridos/diseno.spec.ts:186:1 › la marca y las palabras de la cabecera se leen enteras en tabletas estrechas (359ms)
+  ✓   43 recorridos/diseno.spec.ts:219:1 › los cuatro temas del cotejo se reparten en filas completas sin cortar etiquetas (286ms)
+  ✓   44 recorridos/documentos.spec.ts:16:1 › subo un PDF con título propio y descargo el mismo original sin divulgar su nombre (1.6s)
+  ✓   45 recorridos/documentos.spec.ts:63:1 › el acceso al contenido depende del expediente, también tras retirar un miembro (432ms)
+  ✓   46 recorridos/documentos.spec.ts:94:1 › solo admite formatos reconocibles y una copia por expediente, con un tope de tamaño (438ms)
+  ✓   47 recorridos/escrito-nube.spec.ts:5:1 › Google Docs y Word en OneDrive requieren el último borrador y la aprobación del motor (1.9s)
+  ✓   48 recorridos/escritorio.spec.ts:4:1 › puedo plegar el carril y ajustar los folios con teclado o ratón sin perder mi pregunta (693ms)
+  ✓   49 recorridos/escritorio.spec.ts:52:1 › la paleta permite buscar sin acentos y recorrer las órdenes sin mover el borrador (198ms)
+  ✓   50 recorridos/escritorio.spec.ts:73:1 › se puede consultar una norma desde la columna de folios sin enviar la pregunta (352ms)
+  ✓   51 recorridos/escritorio.spec.ts:84:3 › la consulta empieza en el editor y conserva el literal a 1440 px (1.7s)
+  ✓   52 recorridos/escritorio.spec.ts:84:3 › la consulta empieza en el editor y conserva el literal a 1024 px (1.7s)
+  ✓   53 recorridos/escritorio.spec.ts:84:3 › la consulta empieza en el editor y conserva el literal a 390 px (1.6s)
+  ✓   54 recorridos/escritorio.spec.ts:114:1 › se distingue la frase activa aunque las cuatro remitan a F1 y se puede desplegar el literal (1.8s)
+  ✓   55 recorridos/expedientes.spec.ts:5:1 › puedo abrir un expediente privado, anotar, fechar una tarea y marcarla como hecha (1.5s)
+  ✓   56 recorridos/expedientes.spec.ts:48:1 › el titular puede incorporar una cuenta al despacho y retirarla (1.1s)
+  ✓   57 recorridos/expedientes.spec.ts:72:1 › se comprueba el permiso al compartir, al retirar el acceso y al guardar anotaciones (400ms)
+  ✓   58 recorridos/expedientes.spec.ts:105:1 › puedo guardar la respuesta y la abstención sin publicar el resto de la conversación (2.6s)
+  ✓   59 recorridos/expedientes.spec.ts:151:1 › compartir la carpeta requiere una acción del titular y se puede volver a privado (703ms)
+  ✓   60 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la nota (534ms)
+  ✓   61 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la tarea (526ms)
+  ✓   62 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la consulta (1.3s)
+  ✓   63 recorridos/expedientes.spec.ts:221:1 › la actividad cuenta una sola vez la misma tarea confirmada desde dos pestañas (248ms)
+  ✓   64 recorridos/exportacion.spec.ts:71:1 › de la pregunta con folios a la abstención, el expediente, su PDF y el escrito en Word y PDF (3.6s)
+  ✓   65 recorridos/exportacion.spec.ts:129:1 › la descarga requiere permiso, texto y citas de consultas que pertenecen al asunto (379ms)
+  ✓   66 recorridos/exportacion.spec.ts:154:1 › si hay un carácter que el PDF no imprime el editor permite descargarlo en Word (496ms)
+  ✓   67 recorridos/exportacion.spec.ts:174:1 › la política aclara dónde se prepara la copia del escrito y qué queda guardado (169ms)
+  ✓   68 recorridos/grabacion.spec.ts:4:1 › los cuatro temas conservan su lugar y cada fragmento se lee en su párrafo original (771ms)
+  ✓   69 recorridos/grabacion.spec.ts:40:1 › en 1995 no se mezcla el texto completo de 2026 ni la norma que lo fijó (354ms)
+  ✓   70 recorridos/grabacion.spec.ts:61:1 › la fecha exacta se puede elegir sin pasar el puntero y distingue cambios de texto idéntico (469ms)
+  ✓   71 recorridos/grabacion.spec.ts:76:1 › en móvil se vuelve al F1 que se pulsó en la respuesta completa (280ms)
+  ✓   72 recorridos/grabacion.spec.ts:88:1 › a 1440 × 900 se ve la regla y F1 abre el pasaje con su contexto (315ms)
+  ✓   73 recorridos/integraciones.spec.ts:8:1 › documentos de la nube solo aparecen si están configurados y autorizados (1.1s)
+  ✓   74 recorridos/integraciones.spec.ts:57:1 › puedo consultar los permisos desde mi cuenta y entiendo por qué se denegó una conexión (1.3s)
+  ✓   75 recorridos/integraciones.spec.ts:99:1 › puedo quitar un permiso antiguo con el servicio apagado y distinguir una revocación pendiente (1.4s)
+  ✓   76 recorridos/integraciones.spec.ts:157:1 › la retirada de Outlook deja instrucciones aunque su fila desaparezca al actualizar (1.3s)
+  ✓   77 recorridos/integraciones.spec.ts:221:1 › puedo distinguir mis permisos y recorrer solo las conexiones de un proveedor (1.0s)
+  ✓   78 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (394ms)
+  ✓   79 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.3s)
+  ✓   80 recorridos/lectura.spec.ts:60:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.3s)
+  ✓   81 recorridos/lectura.spec.ts:82:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.4s)
+  ✓   82 recorridos/lectura.spec.ts:108:1 › la paleta sin selección protege el borrador y permite desactivar la barra (352ms)
+  ✓   83 recorridos/lectura.spec.ts:129:1 › la leyenda del atajo mantiene contraste al pasar el puntero (444ms)
+  ✓   84 recorridos/lectura.spec.ts:135:1 › la acción de buscar se lee sin partir la palabra (190ms)
+  ✓   85 recorridos/lectura.spec.ts:150:1 › en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar (1.3s)
+  ✓   86 recorridos/listas.spec.ts:5:1 › la lista de tareas muestra el estado y la fecha que reviso y queda fuera de los plazos (1.9s)
+  ✓   87 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (447ms)
+  ✓   88 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (522ms)
+  ✓   89 recorridos/mesa.spec.ts:33:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (460ms)
+  ✓   90 recorridos/motor-resultados.spec.ts:13:3 › puedo seguir la cronología y comparar pasajes sin dar por válidos los retirados a 1440 px (954ms)
+  ✓   91 recorridos/motor-resultados.spec.ts:49:3 › las cuestiones y el dictamen conservan la fecha, la fuente y el motivo de retirada a 1440 px (839ms)
+  ✓   92 recorridos/motor-resultados.spec.ts:13:3 › puedo seguir la cronología y comparar pasajes sin dar por válidos los retirados a 1024 px (717ms)
+  ✓   93 recorridos/motor-resultados.spec.ts:49:3 › las cuestiones y el dictamen conservan la fecha, la fuente y el motivo de retirada a 1024 px (845ms)
+  ✓   94 recorridos/motor-resultados.spec.ts:13:3 › puedo seguir la cronología y comparar pasajes sin dar por válidos los retirados a 390 px (695ms)
+  ✓   95 recorridos/motor-resultados.spec.ts:49:3 › las cuestiones y el dictamen conservan la fecha, la fuente y el motivo de retirada a 390 px (841ms)
+  ✓   96 recorridos/motor-resultados.spec.ts:113:1 › un cambio de OCR deja los datos de análisis fuera de la vista hasta que se revalide el conjunto (342ms)
+  ✓   97 recorridos/motor-resultados.spec.ts:127:1 › la ley citada abre su redacción en la copia, sin filtrar una fecha del expediente en la URL (737ms)
+  ✓   98 recorridos/motor-resultados.spec.ts:159:1 › el contexto del pasaje procede de la revisión actual y no se adjunta a una conclusión histórica (481ms)
+  ✓   99 recorridos/motor.spec.ts:6:1 › la aplicación sin motor no ofrece el análisis ni publica los ejemplos de prueba (337ms)
+  ✓  100 recorridos/motor.spec.ts:31:3 › puedo revisar el avance y las menciones de la página a 1440 px (1.3s)
+  ✓  101 recorridos/motor.spec.ts:31:3 › puedo revisar el avance y las menciones de la página a 1024 px (1.3s)
+  ✓  102 recorridos/motor.spec.ts:31:3 › puedo revisar el avance y las menciones de la página a 390 px (1.2s)
+  ✓  103 recorridos/motor.spec.ts:60:1 › puedo añadir una selección, corregirla o quitar una mención con la referencia a la revisión (478ms)
+  ✓  104 recorridos/motor.spec.ts:107:1 › la identidad ambigua sigue separada, se decide la fusión y se puede generalizar un grupo (799ms)
+  ✓  105 recorridos/motor.spec.ts:142:1 › tras un cambio de OCR se avisa de la anulación y aprobar requiere confirmar el conjunto (349ms)
+  ✓  106 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.2s)
+  ✓  107 recorridos/normas.spec.ts:38:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.7s)
+  ✓  108 recorridos/normas.spec.ts:53:1 › la candidata de la abstención abre el visor propio (1.2s)
+  ✓  109 recorridos/normas.spec.ts:64:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (497ms)
+  ✓  110 recorridos/normas.spec.ts:73:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (136ms)
+  ✓  111 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 1440 px (1.4s)
+  ✓  112 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 1024 px (1.4s)
+  ✓  113 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 390 px (1.3s)
+  ✓  114 recorridos/paginas.spec.ts:46:1 › el índice distingue 9 y 9 bis al escribir el número e ir al artículo con Intro (534ms)
+  ✓  115 recorridos/paginas.spec.ts:68:1 › sin permiso de portapapeles deja seleccionada la URL exacta del apartado (293ms)
+  ✓  116 recorridos/paginas.spec.ts:87:1 › desde el índice del expediente se llega a las notas y a la actividad (764ms)
+  ✓  117 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (858ms)
+  ✓  118 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (564ms)
+  ✓  119 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (686ms)
+  ✓  120 recorridos/portada.spec.ts:54:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (342ms)
+  ✓  121 recorridos/portada.spec.ts:69:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (307ms)
+  ✓  122 recorridos/portada.spec.ts:93:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (679ms)
+  ✓  123 recorridos/redaccion.spec.ts:19:3 › redacto con los literales del expediente y recupero el borrador privado a 1440 px (2.2s)
+  ✓  124 recorridos/redaccion.spec.ts:19:3 › redacto con los literales del expediente y recupero el borrador privado a 1024 px (2.2s)
+  ✓  125 recorridos/redaccion.spec.ts:19:3 › redacto con los literales del expediente y recupero el borrador privado a 390 px (2.1s)
+  ✓  126 recorridos/redaccion.spec.ts:75:1 › puedo empezar sin una consulta y un segundo editor no puede pisar el borrador (647ms)
+  ✓  127 recorridos/redaccion.spec.ts:97:1 › el borrador sigue privado al compartir y las citas de un expediente ajeno no se guardan (1.6s)
+  ✓  128 recorridos/redaccion.spec.ts:128:1 › puedo descartar una versión propia de forma expresa sin borrar el asunto (606ms)
+  ✓  129 recorridos/redaccion.spec.ts:148:1 › en móvil se inserta en mitad del párrafo, recupera el foco y no se pierde el texto al quitar la cita (1.6s)
+  ✓  130 recorridos/reuniones.spec.ts:28:1 › la reunión se prepara sobre una cita pendiente y ningún enlace procede del navegador (2.1s)
+  ✓  131 recorridos/visor.spec.ts:45:3 › solo la referencia seleccionada viaja a la copia local desde el PDF a 1440 px (986ms)
+  ✓  132 recorridos/visor.spec.ts:45:3 › solo la referencia seleccionada viaja a la copia local desde el PDF a 1024 px (998ms)
+  ✓  133 recorridos/visor.spec.ts:45:3 › solo la referencia seleccionada viaja a la copia local desde el PDF a 390 px (952ms)
+  ✓  134 recorridos/visor.spec.ts:82:1 › puedo ampliar, leer sin ratón y cambiar de página sin arrastrar una selección antigua (919ms)
+  ✓  135 recorridos/visor.spec.ts:101:1 › puedo arrastrar el puntero sobre la línea impresa y quitar la selección (789ms)
+  ✓  136 recorridos/visor.spec.ts:120:1 › privacidad explica qué se consulta desde el visor y limita las subidas a la demostración (162ms)
+  ✓  137 recorridos/visor.spec.ts:128:1 › si se seleccionan dos leyes se puede elegir en móvil la que se desea consultar (962ms)
+
+  137 passed (2.2m)
+[rc=0]
+```
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  35 passed (35)
+      Tests  200 passed (200)
+   Start at  18:54:26
+   Duration  8.14s (tests 61%, import 25%, environment 9%, transform 2%, setup 2%, worker 1%)
+
+    Isolate  35 workers spawned · ~62ms startup each (spawn + environment, per file)
+             at least ~2.11s faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 13ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 258ms
+  Running TypeScript ...
+  Finished TypeScript in 1438ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/21) ...
+  Generating static pages using 2 workers (5/21)
+  Generating static pages using 2 workers (10/21)
+  Generating static pages using 2 workers (15/21)
+✓ Generating static pages using 2 workers (21/21) in 70ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/auth/[...auth]
+├ ƒ /api/chat
+├ ƒ /api/copia
+├ ƒ /api/copia/[id]
+├ ƒ /api/cuenta
+├ ƒ /api/despacho
+├ ƒ /api/expedientes
+├ ƒ /api/expedientes/[id]
+├ ƒ /api/expedientes/[id]/agenda
+├ ƒ /api/expedientes/[id]/borrador
+├ ƒ /api/expedientes/[id]/clientes
+├ ƒ /api/expedientes/[id]/clientes/consultar
+├ ƒ /api/expedientes/[id]/correos
+├ ƒ /api/expedientes/[id]/correos/[correo]
+├ ƒ /api/expedientes/[id]/correos/importar
+├ ƒ /api/expedientes/[id]/documentos
+├ ƒ /api/expedientes/[id]/documentos/[documento]
+├ ƒ /api/expedientes/[id]/documentos/[documento]/norma
+├ ƒ /api/expedientes/[id]/escrito
+├ ƒ /api/expedientes/[id]/exportar
+├ ƒ /api/expedientes/[id]/importar/google-drive
+├ ƒ /api/expedientes/[id]/importar/onedrive
+├ ƒ /api/expedientes/[id]/motor
+├ ƒ /api/expedientes/[id]/recordatorio
+├ ƒ /api/expedientes/[id]/reunion
+├ ƒ /api/integraciones/[proveedor]/[servicio]
+├ ƒ /api/integraciones/google/drive/retorno
+├ ƒ /api/integraciones/google/drive/token
+├ ƒ /api/integraciones/microsoft/onedrive/token
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /api/sesion
+├ ƒ /api/visor/pdf.worker.mjs
+├ ƒ /creditos
+├ ƒ /despacho
+├ ƒ /expedientes/[id]
+├ ƒ /expedientes/[id]/documentos/[documento]
+├ ƒ /expedientes/[id]/motor
+├ ƒ /expedientes/[id]/redaccion
+├ ○ /icon.svg
+├ ƒ /integraciones
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+
+Running 137 tests using 1 worker
+
+  ✓    1 recorridos/agenda.spec.ts:6:1 › puedo anotar un plazo manual, revisarlo y descargar solo lo que he elegido para mi calendario (2.4s)
+  ✓    2 recorridos/agenda.spec.ts:61:1 › el cambio de fecha desde otra pestaña exige revisar el último texto antes de descargar o editar (516ms)
+  ✓    3 recorridos/asignaciones.spec.ts:18:1 › una incorporación posterior al despacho no da acceso a un asunto ya compartido (385ms)
+  ✓    4 recorridos/asignaciones.spec.ts:30:1 › el titular puede elegir los miembros del asunto y retirar la asignación sin sacarlos del despacho (1.7s)
+  ✓    5 recorridos/asignaciones.spec.ts:94:1 › al cambiar los miembros se conserva la cita y se vuelve a confirmar quién podrá verla aunque se edite (899ms)
+  ✓    6 recorridos/buzon.spec.ts:6:1 › el buzón solo se consulta por identificador con autorización y permiso de lectura separado (680ms)
+  ✓    7 recorridos/calendario.spec.ts:4:1 › puedo revisar la fecha y el título de Calendar y Outlook sin que la web pueda autorizar el envío (421ms)
+  ✓    8 recorridos/chat.spec.ts:7:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (1.5s)
+  ✓    9 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Doble Nacionalidad (1.4s)
+  ✓   10 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.4s)
+  ✓   11 recorridos/chat.spec.ts:74:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.5s)
+  ✓   12 recorridos/citas.spec.ts:5:1 › guardo una cita con hora de Madrid, la corrijo y descargo un recordatorio privado (2.8s)
+  ✓   13 recorridos/citas.spec.ts:83:1 › la API comprueba el horario de una cita y no admite horarios al editar tareas (268ms)
+  ✓   14 recorridos/clientes.spec.ts:6:1 › incorporo una ficha propia, compruebo quién puede verla y puedo retirarla sin invitar al contacto (2.1s)
+  ✓   15 recorridos/clientes.spec.ts:61:1 › busco una ficha individual de Google o Outlook solo al decidirlo y sin abrir ninguna libreta de direcciones (367ms)
+  ✓   16 recorridos/clientes.spec.ts:125:1 › las fichas siguen los permisos por asunto, incluidos el alta y la retirada (420ms)
+  ✓   17 recorridos/correos.spec.ts:7:1 › incorporo un mensaje elegido con su PDF y solo veo el texto al abrirlo en el expediente (2.0s)
+  ✓   18 recorridos/correos.spec.ts:67:1 › la incorporación exige autorización actual y un lote íntegro de adjuntos sin aceptar el origen del navegador (300ms)
+  ✓   19 recorridos/correos.spec.ts:105:1 › la asignación al expediente rige el correo y el adjunto también después de retirarla (445ms)
+  ✓   20 recorridos/cuenta.spec.ts:9:1 › el chat exige sesión antes de aceptar una consulta (3ms)
+  ✓   21 recorridos/cuenta.spec.ts:16:1 › el alta abre una sesión y mis conversaciones se recuperan después de salir (3.1s)
+  ✓   22 recorridos/cuenta.spec.ts:59:1 › el límite diario se respeta con peticiones concurrentes y se conservan los bytes del SSE (593ms)
+  ✓   23 recorridos/cuenta.spec.ts:82:1 › la cuenta solo recibe su propio historial y puede recuperar también una abstención (991ms)
+  ✓   24 recorridos/cuenta.spec.ts:113:1 › el alta solo admite el correo y la clave del titular, y el cierre termina la sesión (131ms)
+  ✓   25 recorridos/cuenta.spec.ts:130:1 › en móvil el acceso desde el compositor conserva la pregunta sin enviarla (827ms)
+  ✓   26 recorridos/cuenta.spec.ts:159:1 › desde nueva consulta se puede volver al hilo anterior sin duplicar la pregunta (1.4s)
+  ✓   27 recorridos/cuenta.spec.ts:177:1 › el acceso permanece abierto al cambiar de escritorio a móvil y conserva lo escrito hasta cerrar (396ms)
+  ✓   28 recorridos/cuenta.spec.ts:208:1 › el acceso desde otra pestaña solo abre el diálogo local y no se repite al recargar (243ms)
+  ✓   29 recorridos/diseno.spec.ts:7:1 › primera visita en papel claro incluso con el dispositivo oscuro y modo del sistema opcional (360ms)
+  ✓   30 recorridos/diseno.spec.ts:24:3 › la portada da espacio a las letras y permite cambiar el tema a 1440 px (687ms)
+  ✓   31 recorridos/diseno.spec.ts:24:3 › la portada da espacio a las letras y permite cambiar el tema a 1024 px (613ms)
+  ✓   32 recorridos/diseno.spec.ts:24:3 › la portada da espacio a las letras y permite cambiar el tema a 390 px (524ms)
+  ✓   33 recorridos/diseno.spec.ts:48:3 › cotejo en la primera pantalla a 1440 px (882ms)
+  ✓   34 recorridos/diseno.spec.ts:48:3 › cotejo en la primera pantalla a 1024 px (794ms)
+  ✓   35 recorridos/diseno.spec.ts:48:3 › cotejo en la primera pantalla a 390 px (715ms)
+  ✓   36 recorridos/diseno.spec.ts:80:1 › al comparar se retira la conexión con la cita y repetir F1 recupera el pasaje (262ms)
+  ✓   37 recorridos/diseno.spec.ts:98:1 › desde la portada se llega a los resultados por título con Intro (319ms)
+  ✓   38 recorridos/diseno.spec.ts:106:3 › fotografía de apertura y prueba completa visibles desde el inicio a 1440 px (300ms)
+  ✓   39 recorridos/diseno.spec.ts:106:3 › fotografía de apertura y prueba completa visibles desde el inicio a 390 px (271ms)
+  ✓   40 recorridos/diseno.spec.ts:133:1 › la portada sirve sus fotos sin excepciones en la política de seguridad (238ms)
+  ✓   41 recorridos/diseno.spec.ts:144:1 › la captura de página completa mantiene legible F1 y el salto se muestra al usar el teclado (380ms)
+  ✓   42 recorridos/diseno.spec.ts:186:1 › la marca y las palabras de la cabecera se leen enteras en tabletas estrechas (359ms)
+  ✓   43 recorridos/diseno.spec.ts:219:1 › los cuatro temas del cotejo se reparten en filas completas sin cortar etiquetas (289ms)
+  ✓   44 recorridos/documentos.spec.ts:16:1 › subo un PDF con título propio y descargo el mismo original sin divulgar su nombre (1.6s)
+  ✓   45 recorridos/documentos.spec.ts:63:1 › el acceso al contenido depende del expediente, también tras retirar un miembro (431ms)
+  ✓   46 recorridos/documentos.spec.ts:94:1 › solo admite formatos reconocibles y una copia por expediente, con un tope de tamaño (437ms)
+  ✓   47 recorridos/escrito-nube.spec.ts:5:1 › Google Docs y Word en OneDrive requieren el último borrador y la aprobación del motor (360ms)
+  ✓   48 recorridos/escritorio.spec.ts:4:1 › puedo plegar el carril y ajustar los folios con teclado o ratón sin perder mi pregunta (724ms)
+  ✓   49 recorridos/escritorio.spec.ts:52:1 › la paleta permite buscar sin acentos y recorrer las órdenes sin mover el borrador (198ms)
+  ✓   50 recorridos/escritorio.spec.ts:73:1 › se puede consultar una norma desde la columna de folios sin enviar la pregunta (360ms)
+  ✓   51 recorridos/escritorio.spec.ts:84:3 › la consulta empieza en el editor y conserva el literal a 1440 px (1.7s)
+  ✓   52 recorridos/escritorio.spec.ts:84:3 › la consulta empieza en el editor y conserva el literal a 1024 px (1.7s)
+  ✓   53 recorridos/escritorio.spec.ts:84:3 › la consulta empieza en el editor y conserva el literal a 390 px (1.6s)
+  ✓   54 recorridos/escritorio.spec.ts:114:1 › se distingue la frase activa aunque las cuatro remitan a F1 y se puede desplegar el literal (1.8s)
+  ✓   55 recorridos/expedientes.spec.ts:5:1 › puedo abrir un expediente privado, anotar, fechar una tarea y marcarla como hecha (1.5s)
+  ✓   56 recorridos/expedientes.spec.ts:48:1 › el titular puede incorporar una cuenta al despacho y retirarla (1.1s)
+  ✓   57 recorridos/expedientes.spec.ts:72:1 › se comprueba el permiso al compartir, al retirar el acceso y al guardar anotaciones (397ms)
+  ✓   58 recorridos/expedientes.spec.ts:105:1 › puedo guardar la respuesta y la abstención sin publicar el resto de la conversación (2.5s)
+  ✓   59 recorridos/expedientes.spec.ts:151:1 › compartir la carpeta requiere una acción del titular y se puede volver a privado (714ms)
+  ✓   60 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la nota (533ms)
+  ✓   61 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la tarea (524ms)
+  ✓   62 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la consulta (1.3s)
+  ✓   63 recorridos/expedientes.spec.ts:221:1 › la actividad cuenta una sola vez la misma tarea confirmada desde dos pestañas (248ms)
+  ✓   64 recorridos/exportacion.spec.ts:71:1 › de la pregunta con folios a la abstención, el expediente, su PDF y el escrito en Word y PDF (3.5s)
+  ✓   65 recorridos/exportacion.spec.ts:129:1 › la descarga requiere permiso, texto y citas de consultas que pertenecen al asunto (371ms)
+  ✓   66 recorridos/exportacion.spec.ts:154:1 › si hay un carácter que el PDF no imprime el editor permite descargarlo en Word (496ms)
+  ✓   67 recorridos/exportacion.spec.ts:174:1 › la política aclara dónde se prepara la copia del escrito y qué queda guardado (145ms)
+  ✓   68 recorridos/grabacion.spec.ts:4:1 › los cuatro temas conservan su lugar y cada fragmento se lee en su párrafo original (761ms)
+  ✓   69 recorridos/grabacion.spec.ts:40:1 › en 1995 no se mezcla el texto completo de 2026 ni la norma que lo fijó (345ms)
+  ✓   70 recorridos/grabacion.spec.ts:61:1 › la fecha exacta se puede elegir sin pasar el puntero y distingue cambios de texto idéntico (495ms)
+  ✓   71 recorridos/grabacion.spec.ts:76:1 › en móvil se vuelve al F1 que se pulsó en la respuesta completa (289ms)
+  ✓   72 recorridos/grabacion.spec.ts:88:1 › a 1440 × 900 se ve la regla y F1 abre el pasaje con su contexto (315ms)
+  ✓   73 recorridos/integraciones.spec.ts:8:1 › documentos de la nube solo aparecen si están configurados y autorizados (322ms)
+  ✓   74 recorridos/integraciones.spec.ts:57:1 › puedo consultar los permisos desde mi cuenta y entiendo por qué se denegó una conexión (1.2s)
+  ✓   75 recorridos/integraciones.spec.ts:99:1 › puedo quitar un permiso antiguo con el servicio apagado y distinguir una revocación pendiente (1.3s)
+  ✓   76 recorridos/integraciones.spec.ts:157:1 › la retirada de Outlook deja instrucciones aunque su fila desaparezca al actualizar (1.2s)
+  ✓   77 recorridos/integraciones.spec.ts:221:1 › puedo distinguir mis permisos y recorrer solo las conexiones de un proveedor (655ms)
+  ✓   78 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (376ms)
+  ✓   79 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.3s)
+  ✓   80 recorridos/lectura.spec.ts:60:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.3s)
+  ✓   81 recorridos/lectura.spec.ts:82:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.4s)
+  ✓   82 recorridos/lectura.spec.ts:108:1 › la paleta sin selección protege el borrador y permite desactivar la barra (348ms)
+  ✓   83 recorridos/lectura.spec.ts:129:1 › la leyenda del atajo mantiene contraste al pasar el puntero (439ms)
+  ✓   84 recorridos/lectura.spec.ts:135:1 › la acción de buscar se lee sin partir la palabra (181ms)
+  ✓   85 recorridos/lectura.spec.ts:150:1 › en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar (1.3s)
+  ✓   86 recorridos/listas.spec.ts:5:1 › la lista de tareas muestra el estado y la fecha que reviso y queda fuera de los plazos (375ms)
+  ✓   87 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (441ms)
+  ✓   88 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (530ms)
+  ✓   89 recorridos/mesa.spec.ts:33:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (461ms)
+  ✓   90 recorridos/motor-resultados.spec.ts:13:3 › puedo seguir la cronología y comparar pasajes sin dar por válidos los retirados a 1440 px (901ms)
+  ✓   91 recorridos/motor-resultados.spec.ts:49:3 › las cuestiones y el dictamen conservan la fecha, la fuente y el motivo de retirada a 1440 px (856ms)
+  ✓   92 recorridos/motor-resultados.spec.ts:13:3 › puedo seguir la cronología y comparar pasajes sin dar por válidos los retirados a 1024 px (732ms)
+  ✓   93 recorridos/motor-resultados.spec.ts:49:3 › las cuestiones y el dictamen conservan la fecha, la fuente y el motivo de retirada a 1024 px (846ms)
+  ✓   94 recorridos/motor-resultados.spec.ts:13:3 › puedo seguir la cronología y comparar pasajes sin dar por válidos los retirados a 390 px (725ms)
+  ✓   95 recorridos/motor-resultados.spec.ts:49:3 › las cuestiones y el dictamen conservan la fecha, la fuente y el motivo de retirada a 390 px (838ms)
+  ✓   96 recorridos/motor-resultados.spec.ts:113:1 › un cambio de OCR deja los datos de análisis fuera de la vista hasta que se revalide el conjunto (351ms)
+  ✓   97 recorridos/motor-resultados.spec.ts:127:1 › la ley citada abre su redacción en la copia, sin filtrar una fecha del expediente en la URL (713ms)
+  ✓   98 recorridos/motor-resultados.spec.ts:159:1 › el contexto del pasaje procede de la revisión actual y no se adjunta a una conclusión histórica (459ms)
+  ✓   99 recorridos/motor.spec.ts:6:1 › la aplicación sin motor no ofrece el análisis ni publica los ejemplos de prueba (346ms)
+  ✓  100 recorridos/motor.spec.ts:31:3 › puedo revisar el avance y las menciones de la página a 1440 px (1.3s)
+  ✓  101 recorridos/motor.spec.ts:31:3 › puedo revisar el avance y las menciones de la página a 1024 px (1.2s)
+  ✓  102 recorridos/motor.spec.ts:31:3 › puedo revisar el avance y las menciones de la página a 390 px (1.2s)
+  ✓  103 recorridos/motor.spec.ts:60:1 › puedo añadir una selección, corregirla o quitar una mención con la referencia a la revisión (508ms)
+  ✓  104 recorridos/motor.spec.ts:107:1 › la identidad ambigua sigue separada, se decide la fusión y se puede generalizar un grupo (784ms)
+  ✓  105 recorridos/motor.spec.ts:142:1 › tras un cambio de OCR se avisa de la anulación y aprobar requiere confirmar el conjunto (366ms)
+  ✓  106 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.2s)
+  ✓  107 recorridos/normas.spec.ts:38:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.7s)
+  ✓  108 recorridos/normas.spec.ts:53:1 › la candidata de la abstención abre el visor propio (1.2s)
+  ✓  109 recorridos/normas.spec.ts:64:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (514ms)
+  ✓  110 recorridos/normas.spec.ts:73:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (153ms)
+  ✓  111 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 1440 px (1.4s)
+  ✓  112 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 1024 px (1.4s)
+  ✓  113 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 390 px (1.3s)
+  ✓  114 recorridos/paginas.spec.ts:46:1 › el índice distingue 9 y 9 bis al escribir el número e ir al artículo con Intro (518ms)
+  ✓  115 recorridos/paginas.spec.ts:68:1 › sin permiso de portapapeles deja seleccionada la URL exacta del apartado (327ms)
+  ✓  116 recorridos/paginas.spec.ts:87:1 › desde el índice del expediente se llega a las notas y a la actividad (746ms)
+  ✓  117 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (844ms)
+  ✓  118 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (557ms)
+  ✓  119 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (705ms)
+  ✓  120 recorridos/portada.spec.ts:54:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (335ms)
+  ✓  121 recorridos/portada.spec.ts:69:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (302ms)
+  ✓  122 recorridos/portada.spec.ts:93:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (674ms)
+  ✓  123 recorridos/redaccion.spec.ts:19:3 › redacto con los literales del expediente y recupero el borrador privado a 1440 px (2.2s)
+  ✓  124 recorridos/redaccion.spec.ts:19:3 › redacto con los literales del expediente y recupero el borrador privado a 1024 px (2.2s)
+  ✓  125 recorridos/redaccion.spec.ts:19:3 › redacto con los literales del expediente y recupero el borrador privado a 390 px (2.1s)
+  ✓  126 recorridos/redaccion.spec.ts:75:1 › puedo empezar sin una consulta y un segundo editor no puede pisar el borrador (612ms)
+  ✓  127 recorridos/redaccion.spec.ts:97:1 › el borrador sigue privado al compartir y las citas de un expediente ajeno no se guardan (1.6s)
+  ✓  128 recorridos/redaccion.spec.ts:128:1 › puedo descartar una versión propia de forma expresa sin borrar el asunto (609ms)
+  ✓  129 recorridos/redaccion.spec.ts:148:1 › en móvil se inserta en mitad del párrafo, recupera el foco y no se pierde el texto al quitar la cita (1.5s)
+  ✓  130 recorridos/reuniones.spec.ts:28:1 › la reunión se prepara sobre una cita pendiente y ningún enlace procede del navegador (441ms)
+  ✓  131 recorridos/visor.spec.ts:45:3 › solo la referencia seleccionada viaja a la copia local desde el PDF a 1440 px (1.0s)
+  ✓  132 recorridos/visor.spec.ts:45:3 › solo la referencia seleccionada viaja a la copia local desde el PDF a 1024 px (984ms)
+  ✓  133 recorridos/visor.spec.ts:45:3 › solo la referencia seleccionada viaja a la copia local desde el PDF a 390 px (935ms)
+  ✓  134 recorridos/visor.spec.ts:82:1 › puedo ampliar, leer sin ratón y cambiar de página sin arrastrar una selección antigua (943ms)
+  ✓  135 recorridos/visor.spec.ts:101:1 › puedo arrastrar el puntero sobre la línea impresa y quitar la selección (778ms)
+  ✓  136 recorridos/visor.spec.ts:120:1 › privacidad explica qué se consulta desde el visor y limita las subidas a la demostración (171ms)
+  ✓  137 recorridos/visor.spec.ts:128:1 › si se seleccionan dos leyes se puede elegir en móvil la que se desea consultar (870ms)
+
+  137 passed (2.0m)
 [rc=0]
 ```

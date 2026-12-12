@@ -17,7 +17,8 @@ import {
   guardarAutorizada,
   retirarPermiso,
 } from "../lib/integraciones/solicitud";
-import { servicioDe, configurarPermiso, origenPermitido } from "../lib/integraciones/servicios";
+import { origenPermitido } from "../lib/cuenta/retorno";
+import { servicioDe, configurarPermiso } from "../lib/integraciones/servicios";
 import { aleatorio, prepararEsquema } from "./aislamiento";
 import { conAsunto } from "./integraciones";
 

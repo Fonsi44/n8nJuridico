@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { Unplug, Eye, EyeOff, LogIn, LogOut, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { fragmentoAcceso } from "@/lib/cuenta/retorno";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { z } from "zod";
 import { Dialogo } from "../Dialogo";
 import { AccesoExterno } from "./AccesoExterno";
@@ -16,7 +17,6 @@ type Propiedades = {
 type Modo = "Crear cuenta" | "Iniciar sesión";
 
 const mensaje = z.object({ message: z.string().trim().min(1) });
-const sinCambios = () => () => {};
 
 function usePeticion() {
   const enCurso = useRef(false);
@@ -114,7 +114,9 @@ function Clave({ alta, pendiente }: { alta: boolean; pendiente: boolean }) {
   );
 }
 
-function Invitado({ solicitud }: Pick<Propiedades, "solicitud">) {
+// El formulario pertenece al escritorio. Solo sus botones cambian de sitio
+// cuando el carril de expedientes pasa a ser un menú para móvil.
+export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
   const router = useRouter();
   const propia = useRef<HTMLDialogElement>(null);
   const dialogo = solicitud ?? propia;
@@ -123,12 +125,17 @@ function Invitado({ solicitud }: Pick<Propiedades, "solicitud">) {
   const [version, reiniciar] = useState(0);
   const alta = modo === "Crear cuenta";
   const { pendiente, enviar, limpiar, error } = usePeticion();
-  // El compositor también puede pedir acceso con el menú lateral del móvil cerrado.
-  const destino = useSyncExternalStore<HTMLElement | null>(
-    sinCambios,
-    () => document.body,
-    () => null,
-  );
+
+  // El enlace de localhost solo abre el diálogo. No se repite al recargar
+  // y nunca inicia una autorización externa por su cuenta.
+  useEffect(() => {
+    if (!solicitud || window.location.hash !== fragmentoAcceso) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (!cuentaActiva && solicitud.current && !solicitud.current.open) {
+      solicitud.current.showModal();
+      correo.current?.focus();
+    }
+  }, [solicitud, cuentaActiva]);
 
   function abrir(titulo: Modo) {
     // El lector de pantalla debe anunciar el título correcto al abrir el diálogo.
@@ -161,89 +168,83 @@ function Invitado({ solicitud }: Pick<Propiedades, "solicitud">) {
       router.refresh();
     });
   }
-  return (
-    <>
-      <div className="cuenta-invitado">
-        <button
-          type="button"
-          className="boton"
-          aria-haspopup="dialog"
-          disabled={pendiente}
-          onClick={() => abrir("Crear cuenta")}
-        >
-          Crear cuenta
-        </button>
-        <button
-          type="button"
-          className="accion"
-          aria-haspopup="dialog"
-          disabled={pendiente}
-          onClick={() => abrir("Iniciar sesión")}
-        >
-          <LogIn size={18} aria-hidden="true" />
-          Iniciar sesión
-        </button>
-      </div>
-      {destino &&
-        createPortal(
-          <Dialogo titulo={modo} referencia={dialogo} clase="cuenta-dialogo" alCerrar={cerrar}>
-            <form
-              key={version}
-              className="cuenta-formulario"
-              method="post"
-              aria-busy={pendiente}
-              onSubmit={(evento) => {
-                evento.preventDefault();
-                acceder(evento.currentTarget);
-              }}
-            >
-              <p>
-                {alta
-                  ? "Guarde sus consultas y los folios que las respaldan."
-                  : "Retome sus consultas guardadas en Cotejo."}
-              </p>
-              <label className="cuenta-campo">
-                Correo electrónico
-                <input
-                  type="email"
-                  name="correo"
-                  maxLength={254}
-                  ref={correo}
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  readOnly={pendiente}
-                  required
-                />
-              </label>
-              <Clave key={modo} alta={alta} pendiente={pendiente} />
-              {error && (
-                <p role="alert" className="error">
-                  {error}
-                </p>
-              )}
-              <button type="submit" className="boton primario" disabled={pendiente}>
-                {pendiente ? "Un momento…" : modo}
-              </button>
-            </form>
-            <AccesoExterno />
-            <p className="cuenta-alternativa">
-              {alta ? "¿Ya tiene cuenta?" : "¿Aún no tiene cuenta?"}
-              <button
-                type="button"
-                disabled={pendiente}
-                onClick={() => abrir(alta ? "Iniciar sesión" : "Crear cuenta")}
-              >
-                {alta ? "Iniciar sesión" : "Crear cuenta"}
-              </button>
-            </p>
-          </Dialogo>,
-          destino,
-        )}
-    </>
+  if (cuentaActiva) return { cuenta: <Sesion correo={cuentaActiva} />, formulario: null };
+  const cuenta = (
+    <div className="cuenta-invitado">
+      <button
+        type="button"
+        className="boton"
+        aria-haspopup="dialog"
+        disabled={pendiente}
+        onClick={() => abrir("Crear cuenta")}
+      >
+        Crear cuenta
+      </button>
+      <button
+        type="button"
+        className="accion"
+        aria-haspopup="dialog"
+        disabled={pendiente}
+        onClick={() => abrir("Iniciar sesión")}
+      >
+        <LogIn size={18} aria-hidden="true" />
+        Iniciar sesión
+      </button>
+    </div>
   );
-}
-
-export function Acceso({ correo, solicitud }: Propiedades) {
-  return correo ? <Sesion correo={correo} /> : <Invitado solicitud={solicitud} />;
+  const formulario = (
+    <Dialogo titulo={modo} referencia={dialogo} clase="cuenta-dialogo" alCerrar={cerrar}>
+      <form
+        key={version}
+        className="cuenta-formulario"
+        method="post"
+        aria-busy={pendiente}
+        onSubmit={(evento) => {
+          evento.preventDefault();
+          acceder(evento.currentTarget);
+        }}
+      >
+        <p>
+          {alta
+            ? "Guarde sus consultas y los folios que las respaldan."
+            : "Retome sus consultas guardadas en Cotejo."}
+        </p>
+        <label className="cuenta-campo">
+          Correo electrónico
+          <input
+            type="email"
+            name="correo"
+            maxLength={254}
+            ref={correo}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            readOnly={pendiente}
+            required
+          />
+        </label>
+        <Clave key={modo} alta={alta} pendiente={pendiente} />
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="boton primario" disabled={pendiente}>
+          {pendiente ? "Un momento…" : modo}
+        </button>
+      </form>
+      <AccesoExterno version={version} />
+      <p className="cuenta-alternativa">
+        {alta ? "¿Ya tiene cuenta?" : "¿Aún no tiene cuenta?"}
+        <button
+          type="button"
+          disabled={pendiente}
+          onClick={() => abrir(alta ? "Iniciar sesión" : "Crear cuenta")}
+        >
+          {alta ? "Iniciar sesión" : "Crear cuenta"}
+        </button>
+      </p>
+    </Dialogo>
+  );
+  return { cuenta, formulario };
 }

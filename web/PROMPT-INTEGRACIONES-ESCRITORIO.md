@@ -2,7 +2,9 @@
 
 ## Encargo
 
-Hazte cargo de las integraciones de Google y Microsoft descritas en `docs/web/INTEGRACIONES-codex.md`. Trabaja en español, de principio a fin y sin detenerte a preguntar por decisiones ordinarias. El propietario ha autorizado el registro gratuito de las apps de prueba con sus cuentas ya abiertas en Brave mediante la extensión oficial de Codex. La sesión que preparó el relevo no pudo controlar Brave y no registró ninguna app. Comprueba en las consolas qué existe antes de crear nada.
+Hazte cargo de las integraciones de Google y Microsoft descritas en `docs/web/INTEGRACIONES-codex.md`. Trabaja en español, de principio a fin y sin detenerte a preguntar por decisiones ordinarias. El propietario ha autorizado el registro gratuito de las apps de prueba con sus cuentas ya abiertas en Brave mediante la extensión oficial de Codex. Los dos registros ya constan en `web/INTEGRACIONES.md`. Reutilízalos. Antes de intervenir, comprueba el estado actual y el apartado «Lo que falta para la aceptación» de ese archivo. No dupliques aplicaciones ni reemplaces secretos al retomar el trabajo.
+
+El código local incluye el panel de permisos y los catorce servicios. Los pasos de implementación sirven de lista de verificación para detectar lo que falte. El acceso desde la IP conserva el origen de Google y abre una segunda pestaña local para Microsoft. Comprueba primero la vista servida con la orden de `web/README.md` del apartado «Acceso por las dos direcciones locales». El catálogo y las pruebas de Chrome no acreditan el canje ni el funcionamiento de los proveedores.
 
 ### Antes de empezar
 
