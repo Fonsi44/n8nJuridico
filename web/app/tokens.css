@@ -1,0 +1,34 @@
+@import "@fontsource/atkinson-hyperlegible/latin-400.css";
+@import "@fontsource/atkinson-hyperlegible/latin-700.css";
+@import "@fontsource-variable/literata";
+
+:root {
+  color-scheme: light;
+  --papel: light-dark(#eef1ee, #151e26);
+  --tinta: light-dark(#1c2733, #edf1ed);
+  --grafito: light-dark(#5b6670, #abb6be);
+  --cotejo: light-dark(#2e6b52, #8fd7b0);
+  --lacre: light-dark(#9c2a36, #ffa1ad);
+  --carpetilla: light-dark(#c9a44c, #e0b858);
+  --hoja: light-dark(#fff, #1d2934);
+  --lomo: light-dark(#e4e9e5, #111920);
+  --regla: color-mix(in srgb, var(--tinta) 16%, transparent);
+  --borde: color-mix(in srgb, var(--tinta) 56%, var(--hoja));
+  --sombra: light-dark(#1c273315, #00000035);
+  --velo: #10192373;
+  --interfaz: "Atkinson Hyperlegible", sans-serif;
+  --legal: "Literata Variable", serif;
+  --lectura: 67ch;
+  --ancho-carril: clamp(14.5rem, 18.5vw, 18.75rem);
+  --ancho-folio: clamp(20rem, 28vw, 34rem);
+  --alto-barra: 4.25rem;
+  --margen: clamp(1.25rem, 3.2vw, 3.75rem);
+}
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-tema="sistema"] {
+    color-scheme: dark;
+  }
+}

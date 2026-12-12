@@ -1,0 +1,271 @@
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--papel);
+  color: var(--tinta);
+  font: 100%/1.5 var(--interfaz);
+}
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+blockquote,
+figure,
+dl,
+dd {
+  margin: 0;
+}
+body {
+  min-width: 18rem;
+}
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.24;
+  text-wrap: balance;
+}
+h1 {
+  font: 550 clamp(2rem, 3.15vw, 3.45rem)/1.2 var(--legal);
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-size: 1.18rem;
+}
+h3 {
+  font-size: 1.05rem;
+}
+p,
+li,
+h1,
+h2,
+h3,
+h4,
+dd,
+a,
+button {
+  overflow-wrap: anywhere;
+}
+p {
+  max-width: var(--lectura);
+}
+button,
+select,
+input,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+input,
+textarea,
+select {
+  border: 1px solid var(--borde);
+  border-radius: 0.4rem;
+  background: var(--hoja);
+  padding: 0.65rem 0.8rem;
+  min-width: 0;
+  max-width: 100%;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--grafito);
+  opacity: 1;
+}
+input:not([type="checkbox"], [type="radio"]),
+textarea {
+  width: 100%;
+}
+:focus-visible {
+  outline: 3px solid var(--tinta);
+  outline-offset: 3px;
+}
+[tabindex="-1"]:focus {
+  outline: none;
+}
+svg {
+  flex-shrink: 0;
+}
+svg.lucide {
+  stroke-width: 1.7;
+}
+kbd {
+  font: 400 0.8rem/1.4 var(--interfaz);
+  color: var(--grafito);
+  border: 1px solid var(--regla);
+  border-radius: 0.26rem;
+  padding: 0.04rem 0.4rem;
+}
+.saltar {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 20;
+  transform: translateY(-180%);
+  background: var(--tinta);
+  color: var(--hoja);
+  padding: 0.7rem 1rem;
+}
+.saltar:focus {
+  transform: none;
+}
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.entre,
+.linea,
+.boton,
+.accion,
+.icono,
+.tema,
+.marca,
+.filtro {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.entre {
+  justify-content: space-between;
+}
+.linea {
+  flex-wrap: wrap;
+}
+.boton,
+.accion,
+.icono {
+  min-height: 2.6rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.5rem;
+  font-size: 0.96rem;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.boton {
+  justify-content: center;
+  font-weight: 700;
+  border: 1px solid var(--borde);
+  padding: 0.7rem 1.05rem;
+}
+.primario {
+  background: var(--tinta);
+  color: var(--hoja);
+  border-color: var(--tinta);
+}
+.icono {
+  padding: 0.5rem;
+  justify-content: center;
+  min-width: 2.6rem;
+}
+button:where(:not(.primario)):hover:not(:disabled),
+.accion:hover,
+.boton:not(.primario):hover {
+  background-color: var(--regla);
+}
+.primario:hover:not(:disabled) {
+  box-shadow: 0 0.2rem 0.7rem var(--sombra);
+  background: color-mix(in srgb, var(--tinta) 88%, var(--hoja));
+}
+.ayuda {
+  color: var(--grafito);
+  font-size: 0.92rem;
+}
+.error {
+  color: var(--lacre);
+}
+.texto-legal {
+  font: 400 1rem/1.6 var(--legal);
+  max-width: var(--lectura);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.marca {
+  font: 650 1.6rem/1.2 var(--legal);
+  letter-spacing: -0.05em;
+  text-decoration: none;
+  gap: 0.5rem;
+}
+.tema {
+  gap: 0.15rem;
+  padding-left: 0.4rem;
+}
+.tema select {
+  font-size: 0.93rem;
+  padding: 0.5rem 0.1rem;
+  background: var(--hoja);
+  border: none;
+}
+dialog {
+  background: var(--hoja);
+  color: var(--tinta);
+  padding: 0;
+  border: 1px solid var(--regla);
+  border-radius: 0.8rem;
+  width: min(30rem, 94vw);
+  max-height: 90dvh;
+  box-shadow: 0 1rem 4rem var(--sombra);
+}
+dialog::backdrop {
+  background: var(--velo);
+}
+.cuerpo-dialogo {
+  padding: 1.25rem;
+}
+.cuerpo-dialogo > header {
+  margin-bottom: 1rem;
+}
+.filtro {
+  padding-left: 0.8rem;
+  border: 1px solid var(--borde);
+  border-radius: 0.4rem;
+}
+.filtro > input {
+  padding-left: 0.1rem;
+  border: none;
+}
+.lista {
+  padding-block: 0.7rem;
+}
+.lista > * {
+  width: 100%;
+  padding: 0.75rem 0.4rem;
+  border-bottom: 1px solid var(--regla);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
