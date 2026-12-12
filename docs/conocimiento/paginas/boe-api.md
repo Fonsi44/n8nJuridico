@@ -1,7 +1,7 @@
 ---
 titulo: API de legislación consolidada del BOE
 fuentes: [tests/fixtures/boe/lau-texto.xml, docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md, https://www.boe.es/datosabiertos/api/legislacion-consolidada]
-actualizado: 2026-12-11
+actualizado: 2026-12-12
 ---
 
 Las secciones Búsqueda y Texto y metadatos se comprobaron con llamadas reales el 2026-12-11.
@@ -42,14 +42,18 @@ El conector de consulta usa 1 petición por segundo, sin reintento en 403 y con 
 
 ## Copia propia y sincronización (T42)
 - Guarda `DATABASE_URL` en `.env.local` y expórtala al ejecutar `pnpm db:migrate`.
-  `pnpm boe:copiar [--concurrencia N]` y `pnpm boe:sincronizar` cargan ese archivo con `tsx`.
-  La copia completa pide `limit=-1`, la ficha `/id/{id}` y `/id/{id}/texto`. Por defecto procesa 4 normas
-  en paralelo. La revisión del listado y la ficha delimitan la descarga del texto. Cada norma
-  se guarda en una transacción y se omiten revisiones completas ya copiadas.
+  `pnpm boe:copiar` y `pnpm boe:sincronizar` cargan ese archivo con `tsx`. Ambas órdenes aceptan
+  `--concurrencia N` (por defecto 4) y `--tamano-pagina N` (por defecto 1.000).
+- El BOE corta `limit=-1` en 10.000 normas (comprobado el 2026-12-12). Las dos órdenes
+  usan `limit` y `offset` hasta recibir una página vacía y procesan cada identificador una vez.
+- La ficha se pide en `/id/{id}/metadatos` y el texto en `/id/{id}/texto`. La revisión del listado
+  y la ficha delimitan la descarga. Cada norma se guarda en una transacción y se omiten
+  revisiones completas ya copiadas.
 - `pnpm boe:sincronizar` relee con `from=AAAAMMDD`. Usa un día de solape y solo
   adelanta el punto de avance si completa el lote. La ficha nueva incluye las derogaciones.
-- Estas dos órdenes paran ante 403/429 (salida 2), reintentan timeout/5xx hasta tres
-  veces y devuelven un informe JSON. Una ejecución incompleta devuelve 1.
+- Estas dos órdenes paran ante 403/429, SIGINT o SIGTERM (salida 2), reintentan timeout/5xx
+  hasta tres veces y devuelven un informe JSON por stdout. Por stderr imprimen los fallos
+  al producirse y las métricas cada 100 normas procesadas. Una ejecución incompleta devuelve 1.
 - La recuperación de evidencia utiliza ficha y texto locales mientras la última copia
   correcta está dentro del TTL de la ficha. La selección de candidatas mantiene la búsqueda del BOE.
-- Fixtures y Postgres local verificados. El comportamiento de estas órdenes frente al BOE queda por comprobar.
+- Las respuestas reales grabadas del 2026-12-12 están en `tests/fixtures/boe-real/`.

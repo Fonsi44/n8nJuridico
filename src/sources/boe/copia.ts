@@ -1,6 +1,5 @@
 // NUEVO-PORQUE: carga y sincroniza una copia del BOE con un punto de avance durable.
 import { setTimeout as pausa } from 'node:timers/promises';
-import { z } from 'zod';
 import { sourceUpdateDate } from '../../cache/repo';
 import type { Block, NormaMeta } from '../../domain/types';
 import { parseFullText, parseMetadata, parseSearch } from './parse';
@@ -8,6 +7,7 @@ import { parseFullText, parseMetadata, parseSearch } from './parse';
 const BASE = 'https://www.boe.es/datosabiertos/api/legislacion-consolidada';
 const esperaInicialMs = 1000;
 const maxReintentos = 3;
+export const concurrenciaPorDefecto = 4;
 
 export interface RepositorioCopiaBoe {
   fechaUltimaCopia(): Promise<Date | null>;
@@ -21,6 +21,9 @@ interface OpcionesCopia {
   repo: RepositorioCopiaBoe;
   fetch: typeof globalThis.fetch;
   concurrencia?: number;
+  tamanoPagina?: number;
+  signal?: AbortSignal;
+  informar?: (mensaje: string) => void;
   timeoutMs?: number;
   ahora?: () => Date;
   dormir?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -30,16 +33,6 @@ class ErrorPeticion extends Error {
   constructor(readonly codigo: number | 'timeout' | 'red' | 'json') {
     super(`BOE: ${codigo}`);
   }
-}
-
-const respuestaFicha = z.object({ status: z.unknown(), data: z.unknown() });
-const envoltorioFicha = z.object({ metadatos: z.unknown() });
-
-function leerFicha(json: unknown): NormaMeta {
-  const { status, data } = respuestaFicha.parse(json);
-  const contenido = envoltorioFicha.safeParse(Array.isArray(data) ? data[0] : data);
-  const datos = contenido.success ? contenido.data.metadatos : data;
-  return parseMetadata({ status, data: Array.isArray(datos) ? datos : [datos] });
 }
 
 function fechaRevision(marca: string): Date {
@@ -60,18 +53,9 @@ function puedeReintentar(codigo: ErrorPeticion['codigo']): boolean {
   return codigo === 'timeout' || (typeof codigo === 'number' && codigo >= 500 && codigo <= 599);
 }
 
-function rutaListado(modo: 'completa' | 'incremental', ultima: Date | null): string {
-  const params = new URLSearchParams({ limit: '-1' });
-  if (modo === 'incremental') {
-    if (!ultima) throw new Error('Ejecuta una copia completa antes de sincronizar');
-    params.set('from', desde(ultima));
-  }
-  return `?${params}`;
-}
-
-function validarConcurrencia(concurrencia: number) {
-  if (!Number.isSafeInteger(concurrencia) || concurrencia < 1) {
-    throw new Error('La concurrencia debe ser un entero positivo');
+function validarEnteroPositivo(valor: number, nombre: string) {
+  if (!Number.isSafeInteger(valor) || valor < 1) {
+    throw new Error(`${nombre} debe ser un entero positivo`);
   }
 }
 
@@ -81,15 +65,17 @@ function estadoCopia(parada: AbortSignal, incompleta: boolean) {
 }
 
 export async function ejecutarCopia(modo: 'completa' | 'incremental', {
-  repo, fetch, concurrencia = 4, timeoutMs = 30_000, ahora = () => new Date(),
+  repo, fetch, concurrencia = concurrenciaPorDefecto, tamanoPagina = 1000, signal: externa, informar,
+  timeoutMs = 30_000, ahora = () => new Date(),
   dormir = (ms, signal) => pausa(ms, undefined, { signal }),
 }: OpcionesCopia) {
-  validarConcurrencia(concurrencia);
+  validarEnteroPositivo(concurrencia, 'La concurrencia');
+  validarEnteroPositivo(tamanoPagina, 'El tamaño de página');
   const inicio = ahora();
   const reloj = performance.now();
 
   const parada = new AbortController();
-  const { signal } = parada;
+  const signal = externa ? AbortSignal.any([externa, parada.signal]) : parada.signal;
   const errores: Record<string, number> = {};
   const incidencias: { norma: string | null; detalle: string }[] = [];
   let peticiones = 0;
@@ -98,9 +84,15 @@ export async function ejecutarCopia(modo: 'completa' | 'incremental', {
   let omitidas = 0;
   let fallidas = 0;
   let incompleta = false;
+  let proximoProgreso = 100;
+  let progreso = Promise.resolve();
 
   function contar(codigo: string | number) {
     errores[codigo] = (errores[codigo] ?? 0) + 1;
+  }
+
+  function avisarFallo(norma: string | null, fase: string, codigo: string | number) {
+    informar?.(`Fallo norma=${norma ?? '-'} fase=${fase} código=${codigo}`);
   }
 
   async function intentar<T>(
@@ -113,20 +105,18 @@ export async function ejecutarCopia(modo: 'completa' | 'incremental', {
       signal: peticion,
     });
     if (!res.ok) {
-      const error = new ErrorPeticion(res.status);
-      if (res.status === 403 || res.status === 429) {
-        contar(res.status);
-        parada.abort(error);
-      }
       void res.body?.cancel().catch(() => {});
-      throw error;
+      throw new ErrorPeticion(res.status);
     }
     const resultado = await leer(res);
     peticion.throwIfAborted();
     return resultado;
   }
 
-  async function pedir<T>(ruta: string, formato: string, leer: (res: Response) => Promise<T>): Promise<T> {
+  async function pedir<T>(
+    ruta: string, formato: string, leer: (res: Response) => Promise<T>,
+    fase: 'listado' | 'metadatos' | 'texto', norma: string | null,
+  ): Promise<T> {
     for (let reintentos = 0; ; reintentos++) {
       signal.throwIfAborted();
       const plazo = AbortSignal.timeout(timeoutMs);
@@ -138,19 +128,22 @@ export async function ejecutarCopia(modo: 'completa' | 'incremental', {
           : causa instanceof ErrorPeticion ? causa
           : new ErrorPeticion(causa instanceof SyntaxError ? 'json' : 'red');
         contar(error.codigo);
+        avisarFallo(norma, fase, error.codigo);
+        if (error.codigo === 403 || error.codigo === 429) parada.abort(error);
         if (!puedeReintentar(error.codigo) || reintentos === maxReintentos) throw error;
       }
       await dormir(esperaInicialMs * 2 ** reintentos, signal);
     }
   }
 
-  const json = (ruta: string) => pedir<unknown>(ruta, 'application/json', res => res.json());
-  const xml = (ruta: string) => pedir(ruta, 'application/xml', res => res.text());
-
   async function descargar(id: string, revision: Date) {
     const ruta = '/id/' + encodeURIComponent(id);
-    let texto = await xml(ruta + '/texto');
-    let meta = leerFicha(await json(ruta));
+    const leerTexto = () => pedir(ruta + '/texto', 'application/xml', res => res.text(), 'texto', id);
+    const leerMeta = async () => parseMetadata(
+      await pedir<unknown>(ruta + '/metadatos', 'application/json', res => res.json(), 'metadatos', id),
+    );
+    let texto = await leerTexto();
+    let meta = await leerMeta();
     const version = fechaRevision(meta.fechaActualizacion);
     if (meta.id !== id || version < revision) {
       throw new Error('La ficha no corresponde a la revisión anunciada');
@@ -158,8 +151,8 @@ export async function ejecutarCopia(modo: 'completa' | 'incremental', {
     // El XML carece de revisión de la norma. Listado y ficha delimitan la
     // descarga; si cambió entre ambos, la ficha nueva pasa a ser el límite inicial.
     if (version > revision) {
-      texto = await xml(ruta + '/texto');
-      meta = leerFicha(await json(ruta));
+      texto = await leerTexto();
+      meta = await leerMeta();
       if (meta.id !== id || fechaRevision(meta.fechaActualizacion).getTime() !== version.getTime()) {
         throw new Error('La revisión volvió a cambiar durante la descarga');
       }
@@ -169,12 +162,28 @@ export async function ejecutarCopia(modo: 'completa' | 'incremental', {
 
   type Fase = 'datos' | 'postgres' | 'configuracion';
 
+  function anotar(causa: unknown, norma: string | null) {
+    if (incidencias.length < 10) {
+      incidencias.push({ norma, detalle: (causa instanceof Error ? causa.message : String(causa)).slice(0, 300) });
+    }
+  }
+
   function registrar(causa: unknown, norma: string | null, fase: Fase) {
     incompleta = true;
     if (norma !== null) fallidas++;
-    if (!(causa instanceof ErrorPeticion)) contar(fase);
-    if (incidencias.length < 10) {
-      incidencias.push({ norma, detalle: (causa instanceof Error ? causa.message : String(causa)).slice(0, 300) });
+    if (!(causa instanceof ErrorPeticion)) {
+      contar(fase);
+      avisarFallo(norma, fase, fase);
+    }
+    anotar(causa, norma);
+  }
+
+  async function medirDisco() {
+    try {
+      return await repo.bytesDisco();
+    } catch (causa) {
+      registrar(causa, null, 'postgres');
+      return null;
     }
   }
 
@@ -207,39 +216,69 @@ export async function ejecutarCopia(modo: 'completa' | 'incremental', {
       }
     } catch (causa) {
       if (!signal.aborted) registrar(causa, id, fase);
+    } finally {
+      const procesadas = normas + omitidas + fallidas;
+      if (informar && procesadas === proximoProgreso) {
+        proximoProgreso += 100;
+        const recuento = `copiadas=${normas} omitidas=${omitidas} fallidas=${fallidas}`;
+        const ritmo = procesadas * 60_000 / (performance.now() - reloj);
+        progreso = progreso.then(async () => {
+          informar(`Progreso ${recuento} normas/min=${ritmo.toFixed(1)} bytes=${await medirDisco()}`);
+        });
+        await progreso;
+      }
     }
   }
 
   async function copiarListado() {
     let fase: Fase = 'postgres';
     try {
+      signal.throwIfAborted();
       const ultima = await repo.fechaUltimaCopia();
       fase = 'configuracion';
-      const listado = rutaListado(modo, ultima);
-      fase = 'datos';
-      const lista = parseSearch(await json(listado));
-      let siguiente = 0;
-      async function trabajador() {
-        while (!signal.aborted && siguiente < lista.length) {
-          await copiar(lista[siguiente++]!);
-        }
+      const params = new URLSearchParams({ limit: String(tamanoPagina), offset: '0' });
+      if (modo === 'incremental') {
+        if (!ultima) throw new Error('Ejecuta una copia completa antes de sincronizar');
+        params.set('from', desde(ultima));
       }
-      await Promise.all(Array.from({ length: Math.min(concurrencia, lista.length) }, trabajador));
-      if (signal.aborted) registrar(signal.reason, null, 'datos');
+      fase = 'datos';
+      const vistas = new Set<string>();
+      let offset = 0;
+      while (!signal.aborted) {
+        params.set('offset', String(offset));
+        const pagina = parseSearch(await pedir<unknown>(
+          `?${params}`, 'application/json', res => res.json(), 'listado', null,
+        ));
+        if (pagina.length === 0) break;
+        offset += pagina.length;
+        let siguiente = 0;
+        async function trabajador() {
+          while (!signal.aborted && siguiente < pagina.length) {
+            const entrada = pagina[siguiente++]!;
+            if (vistas.has(entrada.id)) continue;
+            vistas.add(entrada.id);
+            await copiar(entrada);
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(concurrencia, pagina.length) }, trabajador));
+      }
     } catch (causa) {
-      registrar(causa, null, fase);
+      if (!signal.aborted) registrar(causa, null, fase);
+    }
+  }
+
+  async function marcarCopia() {
+    try {
+      if (!signal.aborted && !incompleta) await repo.marcarCopia(inicio);
+    } catch (causa) {
+      registrar(causa, null, 'postgres');
     }
   }
 
   await copiarListado();
-
-  let bytesDisco: number | null = null;
-  try {
-    bytesDisco = await repo.bytesDisco();
-    if (!incompleta) await repo.marcarCopia(inicio);
-  } catch (causa) {
-    registrar(causa, null, 'postgres');
-  }
+  const bytesDisco = await medirDisco();
+  await marcarCopia();
+  if (signal.aborted) anotar(signal.reason, null);
   const duracionMs = performance.now() - reloj;
   return {
     estado: estadoCopia(signal, incompleta),

@@ -3,11 +3,15 @@ import { expect, test, vi } from 'vitest';
 import { ejecutarCopia, type RepositorioCopiaBoe } from '../../../src/sources/boe/copia';
 import lau from '../../fixtures/boe/lau-metadatos.json';
 import ley30 from '../../fixtures/boe/ley30-metadatos.json';
+import lpac from '../../fixtures/boe/lpac-metadatos.json';
+import fichaReal from '../../fixtures/boe-real/metadatos-BOE-A-1994-26003.json';
+import paginaReal from '../../fixtures/boe-real/listado-limit5-offset12000.json';
 
 const id = lau.data[0]!.identificador;
 const otro = ley30.data[0]!.identificador;
 const texto = readFileSync(new URL('../../fixtures/boe/lau-texto.xml', import.meta.url), 'utf8');
-const ficha = (meta = lau.data[0]!) => Response.json({ status: lau.status, data: { metadatos: meta } });
+const falloFicha = readFileSync(new URL('../../fixtures/boe-real/ficha-400-BOE-A-1994-26003.json', import.meta.url), 'utf8');
+const ficha = (meta = lau.data[0]!) => Response.json({ status: lau.status, data: [meta] });
 const lista = (...metas: unknown[]) => Response.json({ status: lau.status, data: metas });
 const inicio = new Date('2026-12-11T22:00:00Z');
 
@@ -19,7 +23,10 @@ function preparar() {
     marcarCopia: vi.fn<RepositorioCopiaBoe['marcarCopia']>().mockResolvedValue(),
     bytesDisco: vi.fn<RepositorioCopiaBoe['bytesDisco']>().mockResolvedValue(8192),
   };
-  const fetch = vi.fn<typeof globalThis.fetch>();
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async url => {
+    if (new URL(String(url)).searchParams.has('offset')) return lista();
+    throw new Error('Petición sin fixture: ' + String(url));
+  });
   const dormir = vi.fn(async () => {});
   return { repo, fetch, dormir, ahora: () => inicio };
 }
@@ -30,9 +37,10 @@ test('solicita toda la lista, guarda ficha y todos los bloques e informa las mé
     .mockResolvedValueOnce(new Response(texto)).mockResolvedValueOnce(ficha());
   const result = await ejecutarCopia('completa', deps);
   expect(deps.fetch.mock.calls.map(([url]) => new URL(String(url)).pathname + new URL(String(url)).search)).toEqual([
-    '/datosabiertos/api/legislacion-consolidada?limit=-1',
+    '/datosabiertos/api/legislacion-consolidada?limit=1000&offset=0',
     '/datosabiertos/api/legislacion-consolidada/id/' + id + '/texto',
-    '/datosabiertos/api/legislacion-consolidada/id/' + id,
+    '/datosabiertos/api/legislacion-consolidada/id/' + id + '/metadatos',
+    '/datosabiertos/api/legislacion-consolidada?limit=1000&offset=1',
   ]);
   expect(deps.repo.guardar).toHaveBeenCalledWith(
     expect.objectContaining({ id, fechaActualizacion: lau.data[0]!.fecha_actualizacion }),
@@ -40,10 +48,10 @@ test('solicita toda la lista, guarda ficha y todos los bloques e informa las mé
   );
   expect(deps.repo.marcarCopia).toHaveBeenCalledWith(inicio);
   expect(result).toMatchObject({
-    estado: 'completa', normas: 1, bloques: 90, bytesDisco: 8192, peticiones: 3, errores: {},
+    estado: 'completa', normas: 1, bloques: 90, bytesDisco: 8192, peticiones: 4, errores: {},
   });
   expect(result.duracionMs).toBeGreaterThan(0);
-  expect(result.peticionesPorSegundo).toBeCloseTo(3000 / result.duracionMs);
+  expect(result.peticionesPorSegundo).toBeCloseTo(4000 / result.duracionMs);
 });
 
 test('reanuda con una revisión igual o más nueva aunque use otro formato de fecha', async () => {
@@ -52,7 +60,7 @@ test('reanuda con una revisión igual o más nueva aunque use otro formato de fe
     .mockResolvedValueOnce('20261211T000001Z');
   deps.fetch.mockResolvedValueOnce(lista(lau.data[0], ley30.data[0]));
   expect(await ejecutarCopia('completa', deps)).toMatchObject({ omitidas: 2, normas: 0 });
-  expect(deps.fetch).toHaveBeenCalledTimes(1);
+  expect(deps.fetch).toHaveBeenCalledTimes(2);
 });
 
 test.each([403, 429])('un HTTP %i aborta las otras descargas y evita nuevos trabajos', async code => {
@@ -106,7 +114,10 @@ test('sincroniza con solape desde la última copia y conserva el punto de avance
   expect(await ejecutarCopia('incremental', { ...deps, concurrencia: 1 })).toMatchObject({
     estado: 'incompleta', normas: 1, fallidas: 1, errores: { 404: 1 },
   });
-  expect(new URL(String(deps.fetch.mock.calls[0]![0])).search).toBe('?limit=-1&from=20261208');
+  expect(deps.fetch.mock.calls.flatMap(([url]) => {
+    const { search } = new URL(String(url));
+    return search ? [search] : [];
+  })).toEqual(['?limit=1000&offset=0&from=20261208', '?limit=1000&offset=2&from=20261208']);
   expect(String(deps.fetch.mock.calls[4]![0])).toContain(otro);
   expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
 });
@@ -125,7 +136,8 @@ test('limita por defecto a cuatro descargas aunque queden más normas en la cola
   const entradas = Array.from({ length: 5 }, (_, i) => ({ ...lau.data[0]!, identificador: 'norma-' + i }));
   const pendientes: Array<(r: Response) => void> = [];
   deps.fetch.mockResolvedValueOnce(lista(...entradas)).mockImplementation(
-    async () => new Promise(resolve => pendientes.push(resolve)),
+    async url => new URL(String(url)).searchParams.has('offset')
+      ? lista() : new Promise(resolve => pendientes.push(resolve)),
   );
   const copia = ejecutarCopia('completa', deps);
   await vi.waitFor(() => expect(pendientes).toHaveLength(4));
@@ -137,8 +149,8 @@ test('limita por defecto a cuatro descargas aunque queden más normas en la cola
 
 test('valida la configuración antes de consultar la fuente', async () => {
   const deps = preparar();
-  for (const concurrencia of [0, 1.5]) {
-    await expect(ejecutarCopia('completa', { ...deps, concurrencia })).rejects.toThrow('entero positivo');
+  for (const opciones of [{ concurrencia: 0 }, { concurrencia: 1.5 }, { tamanoPagina: 0 }, { tamanoPagina: NaN }]) {
+    await expect(ejecutarCopia('completa', { ...deps, ...opciones })).rejects.toThrow('entero positivo');
   }
   expect(deps.fetch).not.toHaveBeenCalled();
 });
@@ -152,7 +164,7 @@ test.each([
   deps.fetch.mockResolvedValueOnce(lista(lau.data[0])).mockResolvedValueOnce(new Response(texto))
     .mockResolvedValueOnce(ficha({ ...lau.data[0]!, ...cambio }));
   expect(await ejecutarCopia('completa', deps)).toMatchObject({
-    estado: 'incompleta', normas: 0, fallidas: 1, errores: { datos: 1 }, peticiones: 3,
+    estado: 'incompleta', normas: 0, fallidas: 1, errores: { datos: 1 }, peticiones: 4,
   });
   expect(deps.repo.guardar).not.toHaveBeenCalled();
   expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
@@ -204,7 +216,7 @@ test('si la ficha posterior al texto anuncia un cambio, descarga y confirma la n
     .mockResolvedValueOnce(ficha(actual))
     .mockResolvedValueOnce(new Response(textoActual))
     .mockResolvedValueOnce(ficha(actual));
-  expect(await ejecutarCopia('completa', deps)).toMatchObject({ estado: 'completa', normas: 1, peticiones: 5 });
+  expect(await ejecutarCopia('completa', deps)).toMatchObject({ estado: 'completa', normas: 1, peticiones: 6 });
   expect(deps.repo.guardar).toHaveBeenCalledWith(
     expect.objectContaining({
       fechaActualizacion: actual.fecha_actualizacion, fechaDerogacion: '2026-12-11', derogada: true,
@@ -224,7 +236,7 @@ test('si la revisión vuelve a cambiar, no guarda el texto ni acredita el lote',
     .mockResolvedValueOnce(new Response(texto))
     .mockResolvedValueOnce(ficha({ ...actual, fecha_actualizacion: '20261211T180001Z' }));
   expect(await ejecutarCopia('completa', deps)).toMatchObject({
-    estado: 'incompleta', normas: 0, fallidas: 1, errores: { datos: 1 }, peticiones: 5,
+    estado: 'incompleta', normas: 0, fallidas: 1, errores: { datos: 1 }, peticiones: 6,
   });
   expect(deps.repo.guardar).not.toHaveBeenCalled();
   expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
@@ -238,4 +250,115 @@ test.each(['completa', 'incremental'] as const)('sin Postgres informa del fallo 
     incidencias: [{ norma: null, detalle: 'Falta la migración' }],
   });
   expect(deps.fetch).not.toHaveBeenCalled();
+});
+
+
+test('copia LAU y LPAC con la ficha y el texto tal como se reciben del BOE', async () => {
+  const deps = preparar();
+  const idLpac = lpac.data[0]!.identificador;
+  const textoLpac = readFileSync(new URL('../../fixtures/boe-real/texto-BOE-A-2015-10565.xml', import.meta.url), 'utf8');
+  deps.fetch.mockImplementation(async url => {
+    const { pathname, searchParams } = new URL(String(url));
+    if (pathname.endsWith('/' + id)) return new Response(falloFicha, { status: 400 });
+    if (pathname.endsWith('/' + id + '/metadatos')) return Response.json(fichaReal);
+    if (pathname.endsWith('/' + id + '/texto')) return new Response(texto);
+    if (pathname.endsWith('/' + idLpac + '/metadatos')) return Response.json(lpac);
+    if (pathname.endsWith('/' + idLpac + '/texto')) return new Response(textoLpac);
+    if (searchParams.get('offset') === '2') return lista();
+    return lista(fichaReal.data[0], lpac.data[0]);
+  });
+
+  expect(await ejecutarCopia('completa', deps)).toMatchObject({
+    estado: 'completa', normas: 2, fallidas: 0, errores: {},
+  });
+  expect(deps.repo.guardar).toHaveBeenCalledWith(
+    expect.objectContaining({ id: idLpac, titulo: lpac.data[0]!.titulo }),
+    expect.arrayContaining([expect.objectContaining({ normaId: idLpac, blockId: 'a112' })]),
+  );
+});
+
+test('atraviesa el corte de 10.000 y avanza por filas recibidas aunque haya duplicados y páginas cortas', async () => {
+  const deps = preparar();
+  const consultas: string[] = [];
+  deps.repo.revisionCopiada.mockResolvedValue('20261211T000001Z');
+  deps.fetch.mockImplementation(async url => {
+    const { search, searchParams } = new URL(String(url));
+    consultas.push(search);
+    const offset = searchParams.get('offset');
+    if (searchParams.get('limit') === '-1' || offset === '0') {
+      return lista(...Array.from({ length: 10_000 }, () => fichaReal.data[0]));
+    }
+    if (offset === '10000') return lista(...Array.from({ length: 2000 }, () => fichaReal.data[0]));
+    if (offset === '12000') return Response.json(paginaReal);
+    return Response.json({ status: paginaReal.status, data: '' });
+  });
+
+  expect(await ejecutarCopia('completa', { ...deps, tamanoPagina: 10_000 })).toMatchObject({
+    estado: 'completa', omitidas: 6, fallidas: 0,
+  });
+  expect(consultas).toEqual(['?limit=10000&offset=0', '?limit=10000&offset=10000',
+    '?limit=10000&offset=12000', '?limit=10000&offset=12005']);
+  expect(deps.repo.revisionCopiada).toHaveBeenCalledTimes(6);
+});
+
+test('emite el fallo al producirse y el progreso cada 100 normas antes de terminar', async () => {
+  const deps = preparar();
+  const informar = vi.fn<(mensaje: string) => void>();
+  const entradas = Array.from({ length: 201 }, (_, i) => ({ ...lau.data[0]!, identificador: 'norma-' + i }));
+  deps.repo.revisionCopiada.mockResolvedValue('20261211T000001Z');
+  deps.fetch.mockImplementation(async url => {
+    const { pathname, searchParams } = new URL(String(url));
+    if (pathname.endsWith('/texto')) return new Response(texto);
+    if (pathname.endsWith('/metadatos') || pathname.endsWith('/id/norma-0')) {
+      return new Response(falloFicha, { status: 400 });
+    }
+    return searchParams.get('offset') === '201' ? lista() : lista(...entradas);
+  });
+  let mensajesAntesDeLaSegundaNorma: string[] = [];
+  deps.repo.revisionCopiada.mockResolvedValueOnce(null).mockImplementationOnce(async () => {
+    mensajesAntesDeLaSegundaNorma = informar.mock.calls.map(([mensaje]) => mensaje);
+    return '20261211T000001Z';
+  });
+
+  expect(await ejecutarCopia('completa', { ...deps, concurrencia: 1, informar })).toMatchObject({
+    estado: 'incompleta', omitidas: 200, fallidas: 1,
+  });
+  expect(mensajesAntesDeLaSegundaNorma).toEqual([expect.stringMatching(/norma-0.*metadatos.*400/)]);
+  expect(informar.mock.calls).toEqual([
+    [expect.stringMatching(/norma-0.*metadatos.*400/)],
+    [expect.stringMatching(/copiadas=0 omitidas=99 fallidas=1 normas\/min=[\d.]+ bytes=8192/)],
+    [expect.stringMatching(/copiadas=0 omitidas=199 fallidas=1 normas\/min=[\d.]+ bytes=8192/)],
+  ]);
+});
+
+test('una señal espera la escritura en curso sin lanzar más trabajo ni guardar el punto de avance', async () => {
+  const deps = preparar();
+  const parada = new AbortController();
+  const escritura = Promise.withResolvers<boolean>();
+  deps.fetch.mockResolvedValueOnce(lista(lau.data[0], ley30.data[0]))
+    .mockResolvedValueOnce(new Response(texto)).mockResolvedValueOnce(ficha());
+  deps.repo.guardar.mockReturnValueOnce(escritura.promise);
+  const copia = ejecutarCopia('completa', { ...deps, concurrencia: 1, signal: parada.signal });
+  await vi.waitFor(() => expect(deps.repo.guardar).toHaveBeenCalledOnce());
+  parada.abort(new Error('SIGTERM'));
+  expect(deps.repo.bytesDisco).not.toHaveBeenCalled();
+  escritura.resolve(true);
+
+  expect(await copia).toMatchObject({
+    estado: 'parada', normas: 1, fallidas: 0, errores: {}, peticiones: 3,
+    incidencias: [{ norma: null, detalle: 'SIGTERM' }],
+  });
+  expect(deps.repo.marcarCopia).not.toHaveBeenCalled();
+  expect(deps.repo.revisionCopiada).toHaveBeenCalledOnce();
+});
+
+test('informa el fallo de Postgres al actualizar el punto de avance', async () => {
+  const deps = preparar();
+  const informar = vi.fn();
+  deps.repo.marcarCopia.mockRejectedValue('punto de avance indisponible');
+  expect(await ejecutarCopia('completa', { ...deps, informar })).toMatchObject({
+    estado: 'incompleta', errores: { postgres: 1 },
+    incidencias: [{ norma: null, detalle: 'punto de avance indisponible' }],
+  });
+  expect(informar).toHaveBeenCalledExactlyOnceWith('Fallo norma=- fase=postgres código=postgres');
 });
