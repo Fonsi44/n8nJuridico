@@ -28,6 +28,13 @@ La primera ejecución se cortó a los 13 minutos por un reinicio del Mac (exit 1
 cambios sin comitear: revísalos antes de seguir, no los des por buenos, y termina el encargo. La base temporal
 `t61_tmp`, si la usabas, se ha borrado.
 
+Las extensiones son de la base, no del esquema: con un esquema por test, `CREATE EXTENSION IF NOT EXISTS unaccent` no
+hace nada si ya vive en otro esquema, y borrar un esquema en cascada puede llevársela. Fija dónde vive (`public` o
+`pg_catalog`) y referencia la función con su esquema; pruébalo con dos archivos de test en paralelo. La base del
+proyecto tendrá `unaccent` cuando el coordinador aplique la 004: ajusta así la aceptación («sin tablas ni columnas
+nuevas, salvo la extensión que aplicará el coordinador»). Mide en una máquina con 14 CPU y 8 GB para la VM de Docker
+(colima), y anótalo junto a las latencias.
+
 ## Lo que hay que hacer
 
 1. Migración `db/migrations/004_busqueda_local.sql`, idempotente. `CREATE EXTENSION IF NOT EXISTS unaccent`; una
