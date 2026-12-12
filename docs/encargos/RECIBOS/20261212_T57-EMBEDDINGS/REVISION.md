@@ -1,6 +1,9 @@
 # Revisión de T57-EMBEDDINGS
 
-integrar la rama: SÍ, después del último brazo de medición (su `src/` y `package.json` no pueden entrar en `main` antes)
+integrar la rama: NO
+
+Todavía no: falta T57B (el tope no avisa si la liquidación supera la estimación) y su `src/` y `package.json` no pueden
+entrar en `main` antes del último brazo de medición. Se reabre con una revisión nueva cuando se cumplan las dos cosas.
 verificado: SÍ (rama `codex/embeddings`, commit `4c03d5c`)
 
 Auditado por Claude el 2026-12-12.

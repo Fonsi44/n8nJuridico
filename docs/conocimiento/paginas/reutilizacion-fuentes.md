@@ -12,17 +12,18 @@ Lectura documentada, no dictamen jurídico. Detalle en la spec, §6.4.
 - **Ley 37/2007 art. 8**: la reutilización **podrá estar sometida, entre otras**, a estas condiciones: no alterar ni
   desnaturalizar, citar la fuente, dar la fecha de actualización cuando conste, y no revertir la disociación de datos
   personales combinándolos con otras fuentes. No es una lista cerrada: cada fuente puede añadir las suyas.
-- **DGT** (consultas vinculantes, Petete): el aviso de Petete no declara condiciones; la ficha oficial de datos.gob.es remite a
-  Petete y la licencia al aviso legal general de Hacienda (`hacienda.gob.es/es-ES/Paginas/Avisolegal.aspx`): uso comercial
-  permitido para documentos sujetos a sus condiciones; la atribución «Origen de los datos: Ministerio de Hacienda» es un
+- **DGT** (consultas vinculantes, Petete): el aviso de Petete no declara condiciones; la ficha oficial de datos.gob.es enlaza en
+  «Condiciones de uso» el aviso de Petete, **no** el aviso legal general de Hacienda. Que a Petete se aplique el régimen
+  general del aviso de Hacienda (`hacienda.gob.es/es-ES/Paginas/Avisolegal.aspx`: uso comercial permitido para documentos
+  sujetos a sus condiciones) **es una inferencia** del RD 1495/2011, no algo que diga la ficha; la atribución «Origen de los datos: Ministerio de Hacienda» es un
   **ejemplo** del aviso, la fecha se exige cuando consta en origen, y no se puede desnaturalizar el sentido. Régimen
   general del RD 1495/2011 (arts. 7-8 y anexo), con posibles condiciones específicas. Corregido tras A08 (P2). Solo buscador HTML; el texto completo pide sesión (un 401 no se
   fuerza). `robots.txt` vacío. Comprobado el 2026-12-12.
 - **TEAC** (criterios DYCTEA): páginas HTML por identificador con Criterio y Referencias normativas separados; licencia,
   previsiblemente la de Hacienda (sin confirmar). Sin `robots.txt`.
 - **DGSJFP** (recursos registrales y notariales): en el BOE (sección III), por su API de sumarios
-  (`/datosabiertos/api/boe/sumario/AAAAMMDD`) y `txt.php`; licencia del BOE (uso comercial según la ficha de datos.gob.es; **el aviso primario de
-  reutilización del BOE no se ha leído**: sin verificar su alcance ni sus exclusiones). `robots.txt` prohíbe
+  (`/datosabiertos/api/boe/sumario/AAAAMMDD`) y `txt.php`; **licencia sin verificar**: la ficha de datos.gob.es solo enlaza en «Condiciones de uso» el
+  aviso primario de reutilización del BOE, que no se ha leído; no afirma permiso comercial. `robots.txt` prohíbe
   `/diario_boe/xml.php?`. Hechos, «Vistos los artículos…» y fundamentos separables; unas 2.000 al año (estimado).
 - **Exámenes de acceso** a la abogacía y la procura: respuesta marcada solo en rojo en el PDF, sin artículos; reutilización
   sin confirmar. **TC**: licencia de su web sin aclarar.

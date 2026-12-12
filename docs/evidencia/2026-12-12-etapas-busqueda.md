@@ -57,6 +57,9 @@ se diseñó tras una réplica en vivo de esta misma batería: la cifra es optimi
 2. `bloques.py` se probó una vez sobre la réplica r1 de la base antes de comitearlo (cifra vista: 33). No se cambió
    después y lo dice su docstring. No afecta a la regla, que lee solo `alcance.py`.
 
+3. La comprobación previa a la base no se archivó (ver «Lectura de la copia»): el requisito queda sin acreditar con
+   evidencia archivada; lo sustituye la prueba sobre la base de datos del punto 4, obtenida después.
+
 ## Lo que corrió a la vez
 
 - Durante la base: tests y mutantes de T44 sobre la misma base de datos. Solo tocan filas propias
@@ -88,8 +91,10 @@ con un `fetch` que registra las rutas no debe pedir ningún `/texto`»). Está m
 
 1. **Antes de la etapa base** (05:58 UTC, `main` en `9154f20`): la sonda respondió con `BOE-A-1994-26003#a9` y su única
    petición al BOE fue la búsqueda (nota de projectmem `evt_bfa56cc6`, 05:58:04Z). **La traza de rutas no se guardó en
-   un archivo.** Entre `9154f20` y `83e1bc4` no cambió `src/cache` ni `src/sources` (`git diff --stat 9154f20 83e1bc4 --
-   src/cache src/sources` vacío).
+   un archivo**, y corrió con el pipeline anterior a T54: entre `9154f20` y `83e1bc4` no cambiaron `src/cache` ni
+   `src/sources`, pero sí `src/pipeline/run.ts`, `src/pipeline/contrato.ts` y `src/server/chat.ts` (eventos de
+   instrumentación de T54). **El requisito «antes de la etapa base» de la enmienda queda sin acreditar con evidencia
+   archivada** (A08, reapertura).
 2. **Repetición después de las dos etapas** (08:01:56 UTC, `main` en `c1b1b6e`, desde `tmp_codex/`): salida en
    `2026-12-12-sonda-lee-copia.salida.txt` (respuesta `BOE-A-1994-26003#a9`; dos rutas, ambas la búsqueda
    `/datosabiertos/api/legislacion-consolidada ?query,limit`; «PIDE /texto: false»). Una ejecución previa a las 08:01:35
@@ -98,5 +103,13 @@ con un `fetch` que registra las rutas no debe pedir ningún `/texto`»). Está m
    comprobante de la base.
 3. **Las etapas mismas:** los informes guardan solo los instantes de cada petición al BOE (`consultasBoe`), sin rutas. En
    las seis réplicas hay menos peticiones que búsquedas registradas (base 376/462, 245/430, 235/456; T44 207/258,
-   172/261, 134/267; el resto salió de la caché de búsquedas). Es **compatible** con que solo se pidieran búsquedas, pero
-   **no lo prueba**: que las etapas no pidieran ningún `/texto` queda sin demostrar.
+   172/261, 134/267). La diferencia **no identifica** cuántas búsquedas salieron de la caché ni excluye por sí sola una
+   petición `/texto`.
+4. **Prueba sobre la base de datos (2026-12-12, después de A08):** las 143 normas que aparecen en `candidatasPipeline` o
+   `bloquesPrevios` de las seis réplicas tienen copia elegible (`source_updated_at = copy_updated_at`: 143 de 143, 0 sin
+   copia, 0 desfasadas), y la última lectura de su ficha y de sus bloques es de las 04:39:34 UTC, anterior a las dos
+   etapas. Sin copia elegible, el conector pide la norma al BOE y la guarda con `putNorma`, que reescribe `fetched_at`
+   (`src/cache/cached-connector.ts:72-79`, `src/cache/repo.ts:74,98-104`: con la misma versión la actualización se acepta y `fetched_at` toma su valor por
+   defecto, `statement_timestamp()`); como ninguna de esas filas cambió durante las
+   etapas, **ninguna norma de las etapas se leyó del BOE por `/texto`**. Las sincronizaciones previas a cada etapa
+   actualizaron 0 normas.
