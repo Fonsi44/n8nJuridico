@@ -10,6 +10,12 @@ Plan: decisión del propietario (2026-12-12): «lanza todas las preguntas al mis
   brazo de 3 réplicas tarda ~40 min.
 - El tope de gasto es compartido y con reservas (`llm_spend_reservations`); la cota previa se calcula por caso.
 
+## Reanudación (2026-12-12, 15:05 UTC)
+
+La primera ejecución se cortó a los 13 minutos por un reinicio del Mac (exit 143). Tu worktree conserva sus
+cambios sin comitear: revísalos antes de seguir, no los des por buenos, y termina el encargo. La base temporal
+`t61_tmp`, si la usabas, se ha borrado.
+
 ## Lo que hay que hacer
 
 1. Opción `--concurrencia N` (entero ≥ 1, por defecto 1) en `opcionesEval`. Con N = 1 el informe y la estimación son los de hoy salvo `juez`

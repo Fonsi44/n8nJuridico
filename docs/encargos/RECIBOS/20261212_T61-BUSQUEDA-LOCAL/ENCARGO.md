@@ -22,6 +22,12 @@ Plan: decisión del propietario (2026-12-12): «todo a nuestra base de datos, el
   mismos trozos).
 - Extensiones disponibles en la imagen `postgres:17`: `unaccent` y `pg_trgm` (no `vector`).
 
+## Reanudación (2026-12-12, 15:05 UTC)
+
+La primera ejecución se cortó a los 13 minutos por un reinicio del Mac (exit 143). Tu worktree conserva sus
+cambios sin comitear: revísalos antes de seguir, no los des por buenos, y termina el encargo. La base temporal
+`t61_tmp`, si la usabas, se ha borrado.
+
 ## Lo que hay que hacer
 
 1. Migración `db/migrations/004_busqueda_local.sql`, idempotente. `CREATE EXTENSION IF NOT EXISTS unaccent`; una
