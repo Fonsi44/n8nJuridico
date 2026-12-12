@@ -10,7 +10,7 @@
 
 | Consultas | A la vez | Pool 20: mediana / p95 / máx. | Pool 80: mediana / p95 / máx. |
 |---|---|---|---|
-| Banco de T61 (20) | 1 | 3,5 / 7,4 / 7,4 ms | 3,3 / 4,8 / 4,8 ms |
+| Banco de T61 (20) | 1 | 3,5 / 7,4 / 7,4 ms (**solo 3 consultas**: no comparable con la línea de T61) | 3,3 / 4,8 / 4,8 ms (ídem) |
 | Banco de T61 (20) | 50 | 15,0 / 395 / 1.027 ms | 16,9 / 298 / 876 ms |
 | Batería v1.1 (80) | 1 | 50 / 167 / 167 ms | 41 / 110 / 110 ms |
 | Batería v1.1 (80) | 10 | 47 / 600 / 699 ms | 43 / 573 / 696 ms |
@@ -43,7 +43,21 @@
   dos que el BOE no alcanzaba nunca (`can-lsc-capital-sa-version-futura`, `turn-lsc-liquidacion`). Siempre alcanzados:
   53 (local) frente a 59 (BOE). Las cifras coinciden con las del brazo T44B (65, 60, 62) por casualidad: los conjuntos
   de casos son distintos.
-- Causa de los tres del Estatuto (diagnóstico, no decide): tras relajar, la consulta queda en el título «Estatuto
+- Abstenciones por `reason` (igual en las tres réplicas): `llm_no_disponible` 96 (el corte de la etapa tras el
+  planificador), `sin_evidencia` 7 y `fecha_por_precisar` 2. Ninguna `fuente_no_disponible` ni `presupuesto`.
+- **Clasificación por mecanismo** de los 10 casos que la búsqueda local no alcanza en ninguna réplica (diagnóstico
+  gratuito, no decide). `collectCandidates` (`src/pipeline/run.ts:132-144`) recorre las candidatas en orden y se para al
+  llenar las 8 plazas de evidencia, así que el primer puesto lo decide todo.
+  - **Orden sin relevancia** (4): `lit-et-forma`, `lit-et-jornada`, `pre-et-indefinido` y `lit-lsc-formulacion`. Hay una
+    sola candidata y es otra ley que comparte palabras del título. Con `search` solo por título, la norma esperada sale
+    **segunda**: para «Estatuto Trabajadores» gana la Ley 20/2007 (`BOE-A-2007-13409`), y para «Sociedades Capital», la
+    Ley 1/1999.
+  - **Frase estricta** (1): `lit-lsc-deposito`. «depósito de las cuentas anuales en el Registro Mercantil» da 0 normas con
+    `phraseto_tsquery` (exige las palabras seguidas), la consulta se relaja hasta otras leyes. El BOE sí la alcanzaba.
+  - **Otra ley entre las candidatas, sin diagnosticar** (3): `temp-lau-a38-octubre-ocho`, `temp-lau-a38-octubre-uno` y
+    `temp-rgpd-declaracion`.
+  - **No es búsqueda** (2): `temp-lsc-capital-original` y `temp-lsc-formulacion-anterior` (`fecha_por_precisar`).
+- Causa de los tres del Estatuto (diagnóstico, no decide; confirmada con la clasificación anterior): tras relajar, la consulta queda en el título «Estatuto
   Trabajadores»; con la raíz española casa también la Ley 20/2007 del Estatuto del Trabajo Autónomo
   (`BOE-A-2007-13409`), y sin orden por relevancia el desempate por identificador la pone antes que
   `BOE-A-2015-11430`. Es el P3 de la REVISION de T61 (orden por `doc_id` y `rankNormas`, sin relevancia).
