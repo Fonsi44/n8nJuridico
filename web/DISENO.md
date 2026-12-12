@@ -97,3 +97,7 @@ Revisé el documento y la selección en 1440, 1024 y 390 px. El PDF conserva la 
 - `componentes/documentos/PaginaPdf.tsx:55` — la capa de texto y el lienzo usan el mismo tamaño al variar el ancho del panel. Se comprobó el arrastre con ratón, además del rango nativo y la selección por botón.
 - `componentes/documentos/Visor.tsx:142` — al cambiar de página se descarta la selección anterior. Se ofrece quitarla expresamente si se quiere seguir leyendo.
 - `app/icon.svg:1` — la primera visita solicitaba un icono ausente. Se usa el signo de la marca en la pestaña.
+
+## Expediente. Personas asignadas
+
+En `componentes/expedientes/Acciones.tsx:62`, el diálogo presenta una lista de casillas asociadas a los correos del equipo, inicialmente vacías en un asunto privado. Revisé las capturas `asignar` a 1440, 1024 y 390 px con dos miembros y una sola asignación. El nombre del asunto y la explicación van antes de la lista. El área pulsable ocupa la fila completa. La primera iteración conservaba las marcas canceladas al cerrar. En `componentes/expedientes/Acciones.tsx:81` se recupera la lista guardada al reabrir. «Hacer privado» se mantiene separado de la modificación de lectores.

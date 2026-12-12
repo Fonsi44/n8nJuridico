@@ -24,7 +24,10 @@ function Permisos() {
       <h3 className="linea">
         <UsersRound size={18} aria-hidden="true" /> Expedientes compartidos
       </h3>
-      <p>Los miembros pueden consultar los expedientes que comparta con el despacho y añadir notas.</p>
+      <p>
+        El titular elige quién puede abrir y anotar un asunto. Los nuevos miembros necesitan una
+        asignación expresa.
+      </p>
       <p>Quien deje el equipo perderá el acceso a los asuntos compartidos. Sus notas se conservan.</p>
     </div>
   );

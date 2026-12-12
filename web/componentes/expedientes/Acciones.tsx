@@ -59,46 +59,84 @@ function useCambio(id: string) {
   return { error, pendiente, aplicar, limpiar: () => avisar("") };
 }
 
-export function Compartir({ ficha }: { ficha: Carpeta }) {
+function Personas({ ficha }: { ficha: Expediente }) {
+  if (!ficha.participantes.length)
+    return (
+      <p className="ayuda">
+        No hay otros miembros. Quienes entren al despacho después necesitarán una asignación.
+      </p>
+    );
+  return (
+    <fieldset className="asignaciones">
+      <legend>Personas con acceso</legend>
+      {ficha.participantes.map((p) => (
+        <label key={p.id}>
+          <input type="checkbox" name="miembros" value={p.id} defaultChecked={p.asignado} />
+          <span>{p.correo}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+function Permiso({ ficha, retirar }: { ficha: Expediente; retirar: boolean }) {
   const { referencia, abrir, cerrar } = useDialogo();
   const { aplicar, error, pendiente, limpiar } = useCambio(ficha.id);
-  const privado = !ficha.compartido;
-  const Icono = privado ? Users : LockKeyhole;
-  const titulo = privado ? "Compartir" : "Hacer privado";
-  if (!ficha.propio) return null;
+  const formulario = useRef<HTMLFormElement>(null);
+  const Icono = retirar ? LockKeyhole : Users;
+  const editar = !retirar && ficha.compartido;
+  const titulo = retirar ? "Hacer privado" : editar ? "Gestionar acceso" : "Compartir";
+  const accion = retirar ? "Dejar privado" : editar ? "Actualizar acceso" : "Compartir con el despacho";
+  function guardar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const miembros = new FormData(e.currentTarget).getAll("miembros").map(String);
+    aplicar(
+      { accion: "compartir", compartido: !retirar, miembros, accesoEsperado: ficha.acceso },
+      cerrar,
+    );
+  }
   return (
     <>
-      <button className="boton" onClick={abrir}>
+      <button
+        className="boton"
+        onClick={() => {
+          formulario.current?.reset();
+          abrir();
+        }}
+      >
         <Icono size={17} />
         {titulo}
       </button>
       <Dialogo referencia={referencia} titulo={titulo} alCerrar={limpiar} clase="decision-carpeta">
-        <p>
+        <form ref={formulario} className="cuenta-formulario" onSubmit={guardar} key={ficha.acceso}>
           <strong>{ficha.nombre}</strong>
-        </p>
-        <p>
-          {privado
-            ? "Los miembros actuales y futuros de «" +
-              ficha.despacho +
-              "» podrán leer y añadir contenido al expediente, incluidos los documentos y las consultas guardadas."
-            : "Los demás miembros de «" +
-              ficha.despacho +
-              "» perderán el acceso a este expediente. Se conserva el trabajo del equipo."}
-        </p>
-        {error && (
-          <p role="alert" className="error">
-            {error}
+          <p>
+            {retirar
+              ? "Las personas asignadas perderán el acceso a este expediente. Se conserva el trabajo del equipo."
+              : "Solo las personas que marque en «" +
+                ficha.despacho +
+                "» podrán leer y añadir contenido al expediente, incluidos los documentos y las consultas guardadas."}
           </p>
-        )}
-        <button
-          className="boton primario"
-          disabled={pendiente}
-          onClick={() => aplicar({ accion: "compartir", compartido: privado }, cerrar)}
-        >
-          {privado ? "Compartir con el despacho" : "Dejar privado"}
-        </button>
+          {!retirar && <Personas ficha={ficha} />}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button className="boton primario" disabled={pendiente}>
+            {accion}
+          </button>
+        </form>
       </Dialogo>
     </>
+  );
+}
+export function Compartir({ ficha }: { ficha: Expediente }) {
+  if (!ficha.propio) return null;
+  return (
+    <div className="linea permisos-asunto" key={ficha.acceso}>
+      <Permiso ficha={ficha} retirar={false} />
+      {ficha.compartido && <Permiso ficha={ficha} retirar />}
+    </div>
   );
 }
 
@@ -140,7 +178,7 @@ export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tar
             fecha: String(datos.get("fecha")),
             compartidoEsperado,
           };
-    aplicar(contenido, () => {
+    aplicar({ ...contenido, accesoEsperado: ficha.acceso }, () => {
       formulario.reset();
       cerrar();
     });

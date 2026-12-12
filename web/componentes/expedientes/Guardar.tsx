@@ -11,7 +11,7 @@ import { Dialogo, useDialogo } from "../Dialogo";
 
 type Consulta = { turno: string; expedientes: Carpeta[]; alGuardar: (carpeta: Carpeta) => void };
 type Accion = Consulta | { turno?: never; expedientes: Carpeta[]; alGuardar?: never };
-type Destino = { nombre: string } | Pick<Carpeta, "id" | "compartido">;
+type Destino = { nombre: string } | Pick<Carpeta, "id" | "compartido" | "acceso">;
 type Registro = { guardado: Carpeta } | { error: string; actual?: Carpeta };
 const fallo = z.object({ message: z.string().trim().min(1), actual: carpeta.optional() });
 const nuevo = "nuevo";
@@ -33,7 +33,12 @@ async function registrar(destino: Destino, turno?: string): Promise<Registro> {
     body: JSON.stringify(
       crear
         ? { nombre: destino.nombre, turno }
-        : { accion: "guardar", turno, compartidoEsperado: destino.compartido },
+        : {
+            accion: "guardar",
+            turno,
+            compartidoEsperado: destino.compartido,
+            accesoEsperado: destino.acceso,
+          },
     ),
   });
   const datos: unknown = await respuesta.json().catch(() => null);
@@ -74,7 +79,7 @@ function Alcance({ seleccion, turno }: { seleccion?: Carpeta; turno?: string }) 
         <strong>{compartido ? "Expediente compartido" : "Expediente privado"}</strong>
         <p>
           {compartido
-            ? `Los miembros de ${seleccion.despacho} podrán leer esta consulta.`
+            ? `Los miembros asignados de ${seleccion.despacho} podrán leer esta consulta.`
             : "Solo usted tiene acceso."}
         </p>
         {turno && (
@@ -119,7 +124,12 @@ function Formulario({ turno, expedientes, pendiente, error, enviar }: Campos) {
       aria-busy={pendiente}
       onSubmit={(evento) => {
         evento.preventDefault();
-        if (seleccion) return enviar({ id: seleccion.id, compartido: seleccion.compartido });
+        if (seleccion)
+          return enviar({
+            id: seleccion.id,
+            compartido: seleccion.compartido,
+            acceso: seleccion.acceso,
+          });
         const nombre = String(new FormData(evento.currentTarget).get("nombre") ?? "").trim();
         if (crear && nombre) enviar({ nombre });
       }}

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { CambioDeAcceso } from "../expedientes/escritura";
+import { comprobarAlcance } from "../expedientes/escritura";
 import { conExpediente, registrar, RecursoAusente } from "../expedientes/permisos";
 import { datosSubida, fichaDocumento } from "./contrato";
 import { huellaDe, escribir, recuperar } from "./almacen";
@@ -75,12 +75,12 @@ export const local: RepositorioDocumentos = {
     const datos = datosSubida.parse(entrada);
     // No decodificar archivos de un asunto no autorizado ni tener la BD bloqueada durante la lectura.
     await conExpediente(cuenta, expediente, async (_, actual) => {
-      if (actual.compartido !== datos.compartidoEsperado) throw new CambioDeAcceso(actual);
+      comprobarAlcance(actual, datos);
     });
     const { formato, paginas } = await identificar(bytes);
     const huella = huellaDe(bytes);
     return conExpediente(cuenta, expediente, async (c, actual) => {
-      if (actual.compartido !== datos.compartidoEsperado) throw new CambioDeAcceso(actual);
+      comprobarAlcance(actual, datos);
       const previo = await c.query(
         "SELECT " + campos + " FROM documentos WHERE expediente_id=$1 AND sha256=$2",
         [expediente, huella],

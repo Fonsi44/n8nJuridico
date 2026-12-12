@@ -16,6 +16,7 @@ export const cambio = z.discriminatedUnion("accion", [
   z.strictObject({
     accion: z.literal("anotar"),
     compartidoEsperado: z.boolean(),
+    accesoEsperado: identificador.optional(),
     texto: z
       .string()
       .trim()
@@ -26,19 +27,32 @@ export const cambio = z.discriminatedUnion("accion", [
   z.strictObject({
     accion: z.literal("tarea"),
     compartidoEsperado: z.boolean(),
+    accesoEsperado: identificador.optional(),
     titulo: linea(200),
     fecha: z.iso.date().refine((d) => d.slice(0, 4) !== "0000"),
   }),
   z.strictObject({ accion: z.literal("resolver"), id: identificador, hecha: z.boolean() }),
-  z.strictObject({ accion: z.literal("compartir"), compartido: z.boolean() }),
+  z.strictObject({
+    accion: z.literal("compartir"),
+    compartido: z.boolean(),
+    miembros: z.array(identificador).max(500).optional(),
+    accesoEsperado: identificador.optional(),
+  }),
   z.strictObject({
     accion: z.literal("guardar"),
     turno: identificador,
     compartidoEsperado: z.boolean(),
+    accesoEsperado: identificador.optional(),
   }),
 ]);
 export type Cambio = z.infer<typeof cambio>;
+export const participante = z.strictObject({
+  id: identificador,
+  correo: z.string(),
+  asignado: z.boolean(),
+});
 export const carpeta = z.object({
+  acceso: identificador,
   id: identificador,
   nombre,
   compartido: z.boolean(),
@@ -67,6 +81,7 @@ export const evento = z.object({
 });
 export type Guardado = TurnoVisible & { id: string; autor: string };
 export type Expediente = Carpeta & {
+  participantes: z.infer<typeof participante>[];
   notas: z.infer<typeof nota>[];
   tareas: z.infer<typeof tarea>[];
   guardados: Guardado[];

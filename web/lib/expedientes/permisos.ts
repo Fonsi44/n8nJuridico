@@ -9,15 +9,26 @@ export class RecursoAusente extends Error {}
 // Única regla de visibilidad. En un expediente concreto se conservan ambos permisos
 // durante la operación, también si se intenta retirar a un miembro simultáneamente.
 async function permitidos(c: PoolClient, cuenta: Cuenta, id?: string) {
-  const consulta = `SELECT e.id,e.nombre,e.compartido,e.creador_id=$1 AS propio,d.nombre AS despacho
+  const consulta = `SELECT e.id,e.nombre,e.acceso,e.compartido,e.creador_id=$1 AS propio,d.nombre AS despacho
    FROM expedientes e
    JOIN despachos d ON d.id=e.despacho_id
    JOIN miembros m ON m.despacho_id=e.despacho_id AND m.cuenta_id=$1
-   WHERE (e.creador_id=$1 OR e.compartido) AND ($2::uuid IS NULL OR e.id=$2)
+   WHERE (e.creador_id=$1 OR (e.compartido AND EXISTS (
+      SELECT 1 FROM asignaciones a WHERE a.despacho_id=e.despacho_id AND a.expediente_id=e.id AND a.cuenta_id=$1
+   ))) AND ($2::uuid IS NULL OR e.id=$2)
    ORDER BY e.creado DESC,e.id`;
   const bloqueo = id ? " FOR SHARE OF m FOR UPDATE OF e" : "";
   const { rows } = await c.query(consulta + bloqueo, [cuenta.id, id ?? null]);
-  return carpeta.array().parse(rows);
+  const visibles = carpeta.array().parse(rows);
+  // Tras esperar por un cambio de acceso, compruebe la asignación en la nueva instantánea.
+  if (id && visibles.length && !visibles[0].propio) {
+    const permiso = await c.query(
+      "SELECT 1 FROM asignaciones WHERE expediente_id=$1 AND cuenta_id=$2 FOR SHARE",
+      [id, cuenta.id],
+    );
+    if (!permiso.rowCount) return [];
+  }
+  return visibles;
 }
 
 export function carpetas(cuenta: Cuenta) {

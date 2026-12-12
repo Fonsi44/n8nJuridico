@@ -10,6 +10,7 @@ export const formato = z.enum(["pdf", "docx", "png", "jpeg"]);
 export const datosSubida = z.strictObject({
   titulo: tituloDocumento.nullable(),
   compartidoEsperado: z.boolean(),
+  accesoEsperado: z.uuid().optional(),
   usoAutorizado: z.literal(true),
 });
 export const fichaDocumento = z.strictObject({

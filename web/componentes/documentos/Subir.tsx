@@ -52,6 +52,7 @@ async function enviar(ficha: Carpeta, archivo: File, titulo: string) {
       "Content-Type": "application/octet-stream",
       "X-Uso-Autorizado": "1",
       "X-Documento-Titulo": encodeURIComponent(titulo),
+      "X-Version-Acceso": ficha.acceso,
       "X-Compartido-Esperado": ficha.compartido ? "1" : "0",
     },
   });

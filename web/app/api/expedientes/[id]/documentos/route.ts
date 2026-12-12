@@ -24,6 +24,7 @@ function datos(cabeceras: Headers) {
     return datosSubida.safeParse({
       titulo: titulo ? decodeURIComponent(titulo) : null,
       compartidoEsperado: compartido === "1",
+      accesoEsperado: cabeceras.get("X-Version-Acceso") ?? undefined,
       usoAutorizado: cabeceras.get("X-Uso-Autorizado") === "1",
     }).data;
   } catch {

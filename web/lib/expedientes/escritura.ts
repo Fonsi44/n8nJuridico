@@ -36,7 +36,7 @@ export function crearExpediente(cuenta: Cuenta, datos: NuevaCarpeta) {
     );
     if (rows.length !== 1) throw new SinPermiso();
     const alta = await c.query(
-      "INSERT INTO expedientes (despacho_id,creador_id,nombre) VALUES ($1,$2,$3) RETURNING id,nombre,compartido",
+      "INSERT INTO expedientes (despacho_id,creador_id,nombre) VALUES ($1,$2,$3) RETURNING id,nombre,compartido,acceso",
       [rows[0].id, cuenta.id, datos.nombre],
     );
     const ficha = carpeta.parse({ ...alta.rows[0], despacho: rows[0].nombre, propio: true });
@@ -46,17 +46,60 @@ export function crearExpediente(cuenta: Cuenta, datos: NuevaCarpeta) {
   });
 }
 
-async function compartir(c: PoolClient, ficha: Carpeta, autor: string, compartido: boolean) {
+export function comprobarAlcance(
+  ficha: Carpeta,
+  datos: Cambio | { compartidoEsperado: boolean; accesoEsperado?: string },
+) {
+  if ("compartidoEsperado" in datos && datos.compartidoEsperado !== ficha.compartido)
+    throw new CambioDeAcceso(ficha);
+  if (
+    "accesoEsperado" in datos &&
+    datos.accesoEsperado !== undefined &&
+    datos.accesoEsperado !== ficha.acceso
+  )
+    throw new CambioDeAcceso(ficha);
+}
+
+async function asignar(c: PoolClient, ficha: Carpeta, miembros?: string[]) {
+  const asignados = await c.query(
+    `
+  INSERT INTO asignaciones (despacho_id,expediente_id,cuenta_id)
+  SELECT m.despacho_id,e.id,m.cuenta_id FROM expedientes e
+  JOIN miembros m ON e.despacho_id=m.despacho_id
+  WHERE e.id=$1 AND m.rol='miembro' AND ($2::uuid[] IS NULL OR m.cuenta_id=ANY($2))`,
+    [ficha.id, miembros ?? null],
+  );
+  if (miembros && miembros.length !== asignados.rowCount) throw new CambioDeAcceso(ficha);
+  return asignados.rowCount ?? 0;
+}
+async function compartir(
+  c: PoolClient,
+  ficha: Carpeta,
+  autor: string,
+  datos: Extract<Cambio, { accion: "compartir" }>,
+) {
   if (!ficha.propio) throw new SinPermiso();
-  if (ficha.compartido === compartido) return ficha;
-  await c.query("UPDATE expedientes SET compartido=$2 WHERE id=$1", [ficha.id, compartido]);
+  const { compartido, miembros } = datos;
+  if (ficha.compartido === compartido) {
+    if (!compartido || !miembros) return ficha;
+    if (!datos.accesoEsperado) throw new CambioDeAcceso(ficha);
+  }
+  await c.query("DELETE FROM asignaciones WHERE expediente_id=$1", [ficha.id]);
+  const n = compartido ? await asignar(c, ficha, miembros) : 0;
+  const { rows } = await c.query<{ acceso: string }>(
+    "UPDATE expedientes SET compartido=$2,acceso=gen_random_uuid() WHERE id=$1 RETURNING acceso",
+    [ficha.id, compartido],
+  );
+  const accion = ficha.compartido
+    ? "Actualizó los permisos del expediente."
+    : "Compartió el expediente con el despacho.";
   await registrar(
     c,
     ficha.id,
     autor,
-    compartido ? "Compartió el expediente con el despacho." : "Volvió a dejar el expediente privado.",
+    compartido ? accion + " Miembros asignados · " + n + "." : "Volvió a dejar el expediente privado.",
   );
-  return { ...ficha, compartido };
+  return { ...ficha, compartido, acceso: rows[0].acceso };
 }
 
 async function completar(c: PoolClient, id: string, autor: string, tarea: string, hecha: boolean) {
@@ -74,13 +117,11 @@ async function completar(c: PoolClient, id: string, autor: string, tarea: string
 export function modificarExpediente(cuenta: Cuenta, id: string, datos: Cambio) {
   return conExpediente(cuenta, id, async (c, ficha) => {
     // Los permisos ya se comprobaron y la fila sigue bloqueada hasta acabar la escritura.
-    if ("compartidoEsperado" in datos && datos.compartidoEsperado !== ficha.compartido) {
-      throw new CambioDeAcceso(ficha);
-    }
+    comprobarAlcance(ficha, datos);
     const autor = cuenta.id;
     switch (datos.accion) {
       case "compartir":
-        return compartir(c, ficha, autor, datos.compartido);
+        return compartir(c, ficha, autor, datos);
       case "guardar":
         await guardar(c, id, autor, datos.turno);
         break;

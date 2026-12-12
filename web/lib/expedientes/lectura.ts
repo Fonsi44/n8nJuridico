@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Cuenta } from "../cuenta/sesion";
 import { final, type Final, type TurnoVisible } from "../chat/contrato";
 import { conExpediente } from "./permisos";
-import { nota, tarea, evento, type Expediente, type Guardado } from "./contrato";
+import { nota, tarea, evento, participante, type Expediente, type Guardado } from "./contrato";
 
 const entrada = z.object({ id: z.uuid(), pregunta: z.string(), resultado: final, autor: z.string() });
 
@@ -47,8 +47,20 @@ export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente> 
       [id],
     );
     const guardados = await guardadosDe(c, id);
+    const participantes = ficha.propio
+      ? await c.query(
+          `
+     SELECT m.cuenta_id AS id,u.correo,a.cuenta_id IS NOT NULL AS asignado
+     FROM expedientes e JOIN miembros m ON m.despacho_id=e.despacho_id
+     JOIN cuentas u ON u.id=m.cuenta_id
+     LEFT JOIN asignaciones a ON a.despacho_id=m.despacho_id AND a.expediente_id=e.id AND a.cuenta_id=m.cuenta_id
+     WHERE e.id=$1 AND m.rol='miembro' ORDER BY u.correo`,
+          [id],
+        )
+      : undefined;
     return {
       ...ficha,
+      participantes: participante.array().parse(participantes?.rows ?? []),
       notas: nota.array().parse(notas.rows),
       tareas: tarea.array().parse(tareas.rows),
       actividad: evento.array().parse(actividad.rows),
