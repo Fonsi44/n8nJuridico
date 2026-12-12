@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T50-PARALELO",
+  "rama": "codex/paralelo",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-paralelo",
+  "base_oid": "6df996b00611cac75ccd7a6b0aedc93195afc543",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 258,
+  "lineas_diff": 246,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "179f1ad7f1812d524dc5d43fe86289201ef2daa0e43a53269d1ea2bb303c0af9",
+  "fin_utc": "2026-12-12T01:59:40.707Z"
+}
