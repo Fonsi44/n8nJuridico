@@ -22,13 +22,20 @@ Plan: visto bueno del propietario (2026-12-12): «sí, hazlo», tras proponer el
 
 ## Lo que hay que hacer
 
-1. `pnpm mutar` en `integrar` y en la verificación del push corre con `--incremental --incrementalFile
-   ~/.cache/n8njuridico/stryker-incremental.json`. El umbral (`break` 85) no cambia.
-2. Orden nueva `node herramientas/verificar.mjs mutaciones-completas`: Stryker de todo el proyecto con `--incremental
-   --force` (reescribe el archivo). Si el archivo incremental no existe o tiene más de 24 h, la verificación del push
-   corre la pasada completa en lugar de la incremental (así nunca pasan más de 24 h sin una completa).
-3. `costeMB`: mide el RSS máximo de un proceso de prueba de Stryker (vitest) durante una pasada y fija el valor medido
-   con un 25 % de margen, citando la medición en un comentario. El margen del 15 % de CPU y memoria no cambia.
+1. Solo en la verificación de `integrar` y en la del push (no en el script `pnpm mutar` de las pasadas focales),
+   Stryker corre con `--incremental --incrementalFile "$N8N_STRYKER_INCREMENTAL"`. Por defecto la variable apunta a
+   `~/.local/state/n8njuridico/stryker/incremental.json`, fuera de las raíces escribibles del sandbox de Codex
+   (`.codex/config.toml`). El umbral (`break` 85) no cambia.
+2. Un sello aparte, `sello-completa.json` junto al archivo incremental, con la hora y el commit, que **solo** escribe una
+   pasada `--incremental --force` terminada bien. La verificación corre la pasada completa (`--force`) si el sello falta
+   o tiene más de 24 h. Stryker reescribe el archivo incremental en cada pasada, así que su fecha no sirve de sello.
+3. Orden nueva `node herramientas/verificar.mjs mutaciones-completas`: la pasada completa con `--force`, que escribe el
+   sello.
+4. `costeMB`: mide el pico de RSS de **todo** el árbol de procesos de Stryker (con el comprobador de TypeScript) en una
+   pasada completa, divídelo por la concurrencia usada y fija el resultado con un 25 % de margen, citando la medición en
+   un comentario. El margen del 15 % de CPU y memoria no cambia.
+5. Para tus mediciones usa tu propio archivo incremental y tu sello en `tmp_codex/` (con `N8N_STRYKER_INCREMENTAL`),
+   nunca los de `~/.local/state`.
 
 ## Comprobación previa
 
@@ -44,17 +51,21 @@ scripts), `stryker.config.json`, `docs/conocimiento/paginas/ganchos.md`, `tmp_co
 
 ## Tests
 
-- Primero en rojo: la orden de mutación del push lleva `--incremental` y el `--incrementalFile` fuera del árbol; con el
-  archivo ausente o de más de 24 h, lleva `--force`; `mutaciones-completas` lleva `--force`; `procesosOptimos` usa el
-  `costeMB` nuevo y sigue respetando el 15 %.
-- Mide y pega: una pasada completa (`mutaciones-completas`) y, después, una incremental sin cambios y otra tras tocar
-  un solo archivo de `src/`, con sus duraciones y el número de procesos.
+- Primero en rojo: la orden de mutación de la verificación lleva `--incremental` y `--incrementalFile` con la ruta de
+  la variable; sin sello o con un sello de más de 24 h, lleva `--force`; una pasada fallida no escribe el sello;
+  `mutaciones-completas` lleva `--force` y escribe el sello; `pnpm mutar` sigue sin `--incremental`;
+  `procesosOptimos` usa el `costeMB` nuevo y sigue respetando el 15 %.
+- Mide y pega: una pasada completa y, después, una incremental sin cambios y otra tras tocar un solo archivo de `src/`,
+  con duración, número de procesos, puntuación y mutantes por tiempo agotado. Repite la completa con la concurrencia
+  anterior (4 procesos) para comparar.
 - Órdenes, a 0 y pegadas: `node --test herramientas/lib/*.test.mjs` y `node herramientas/saber.mjs lint`.
 
 ## Aceptación
 
 - Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
 - Solo cambian los archivos permitidos. La regla del 85 % por archivo no cambia.
+- Con el `costeMB` nuevo, la pasada completa da la misma puntuación y no más mutantes por tiempo agotado que con 4
+  procesos, y la tabla por archivo tras una incremental sin cambios es igual a la de la completa.
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.

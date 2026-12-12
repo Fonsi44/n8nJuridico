@@ -251,3 +251,16 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - El límite del 2 % de técnicas no cambia.
 - **Una sola repetición**. Con unas 0,8 técnicas por réplica (7 en 9 réplicas, orientativo), cerca de 1 de cada 8
   brazos saldría inválido por azar. Si la repetición también es inválida, se para y el dato va al propietario.
+
+## Juez v3, declarado antes de cualquier medición nueva (2026-12-12)
+
+- **Qué cambia respecto del juez v2**: solo T60 (`07d21e0`): `sinEtiquetas` (`src/core/normalize.ts`) quita únicamente
+  etiquetas HTML y conserva `<` y `>`. Afecta al juez porque `auditDraft` y `verifyQuote` pasan por `normalizeText`.
+  `eval/judge.ts` no cambia.
+- **Efecto esperado**: una cita que omite comparaciones de la fuente deja de contar como literal. Más estricto, nunca
+  más permisivo.
+- **Comparabilidad**: las mediciones con juez v2 (brazos base, T44 y T44B) no se recalculan ni se comparan con las de
+  v3. Toda medición nueva declara `juez-v3` (constante `JUEZ` de `eval/run.ts`, que hay que subir de versión antes de
+  medir).
+- Quedan para un juez v4, sin fecha: unidades en singular (`src/core/audit.ts:28`), derecho extranjero y descarte por
+  cláusula (`eval/judge.ts:117-127`) y desempate alfabético (`src/core/vigencia.ts:22`).
