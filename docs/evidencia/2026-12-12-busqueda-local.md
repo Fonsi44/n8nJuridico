@@ -219,15 +219,29 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
 ### Cierre del paso 2
 
 - **Los cuatro escalones son válidos y cumplen las guardas absolutas** (citas correctas 1 y vigencia falsa 0 en las 12
-  réplicas). Técnicas: 4 en 1.200 casos, todas `verificador_invalido` (el fallo conocido, pjm #0009); 0 cortes, 0
-  reintentos y ningún 429 del modelo ni del BOE (0 consultas al BOE).
-- **Tiempos**: el lote de 3 réplicas (300 preguntas) pasa de unos 40 min en serie (brazos de juez v2) a 3 min 40 s con 10
-  a la vez, 1 min 45 s con 25, 1 min 07 s con 50 y 57 s con 100. La duración por caso sube con la concurrencia (mediana
-  ~6,3 s con 10 → ~8,7 s con 100; p95 ~11 → ~14 s).
-- **Coste**: 2,323236 € los cuatro escalones (0,60 + 0,56 + 0,58 + 0,58), ~0,0019 € por pregunta; D3 exacto por id y por
-  hora en todos. Registro tras la prueba: 7,450247 € / 11.446 cargos.
-- Lo que solo informa (P0, cobertura y abstenciones indebidas) varía entre escalones y réplicas sin patrón con la
-  concurrencia; por la regla, sus diferencias **no** se atribuyen a la concurrencia, y no se comparan con los brazos de
-  juez v2. No se afirma «funciona» ni «mejora»: las cifras quedan tal cual.
-- Límites: misma máquina (14 CPU, colima 8 GB), un solo usuario del API de Anthropic y la batería de desarrollo v1.1
-  (100 preguntas): «todas a la vez» son 100 simultáneas, no miles; la carga de búsqueda sí llegó a 500 (paso 0).
+  réplicas). N = 25 r1 quedó **justo en el límite** del 2 % (2 técnicas).
+- **Técnicas**: 4 en 1.200 casos, todas `verificador_invalido`, en **cuatro casos distintos** (`der-lsc-objeto` en N=10 r2;
+  `lit-lgt-sancion` y `pre-lec-recurso` en N=25 r1; `turn-lrjsp-prorroga` en N=100 r1). *Corrección:* la primera versión
+  del cierre decía «el fallo conocido (pjm #0009)»; no son los dos casos de la #0009, así que el fallo del verificador es
+  más amplio (se anota en la incidencia). No se atribuye a la concurrencia ni se descarta.
+- **Reintentos y 429**: `resumen.reintentos` 0 en las 12 réplicas, `erroresPipeline` vacío y ninguna causa técnica con
+  `estadoHttp` 429. 0 consultas al BOE.
+- **Abstenciones por `reason`** (12 réplicas): `sin_evidencia` 34-47, `auditoria` 5-15, `fecha_por_precisar` 2,
+  `llm_no_disponible` 0-2 (las técnicas); **ninguna** `presupuesto` ni `fuente_no_disponible`.
+- **P0**: 17 en 12 réplicas, todos `afirmo_sin_fundamento`: `sin-lsc-firma` 10 (en 10 de 12 réplicas),
+  `der-lsc-nueva-empresa` 3, `der-lsc-objeto` 2, `sin-lph-acuerdo` 1 y `sin-et-acta` 1. Son respuestas en casos sin
+  respuesta (`sin-*`) o de norma derogada (`der-*`). Solo informa: no se compara con el juez v2 ni se arregla contra la
+  v1.1; va a la batería ancha.
+- **Duraciones** (sin «antes»: los brazos de juez v2 buscaban en el BOE a una petición por segundo, así que no son
+  comparables): el lote de 3 réplicas (300 preguntas) tardó 3 min 40 s con 10 a la vez, 1 min 45 s con 25, 1 min 07 s con
+  50 y 57 s con 100. Lo único comparable es la etapa: ~13 min en serie frente a 1 min 24 s con 10 a la vez. La duración
+  por caso sube con la concurrencia (mediana ~6,3 s con 10 → ~8,7 s con 100; p95 ~11 → ~14 s), sin causa conocida;
+  `PG_POOL_MAX` no estaba definido (por defecto 20).
+- **Coste**: 2,323236 € los cuatro escalones (0,604391 + 0,557856 + 0,579200 + 0,581789), ~0,0019 € por pregunta. D3
+  exacto en los cuatro, confirmado con la cadena de registros de partida (8.280 → 9.077 → 9.863 → 10.656 → 11.446
+  cargos). En N = 25 la cota por id del cálculo estaba mal escrita; la cadena lo confirma. Registro tras la prueba:
+  7,450247 € / 11.446 cargos.
+- **Revisiones**: los escalones corrieron en `604ce06`, `3f373c3`, `ab470a6` y `2e845c3`; entre el primero y el último
+  solo cambian `docs/` y `eval/resultados/`.
+- No se afirma «funciona» ni «escala». Se probaron 100 preguntas a la vez de punta a punta y 500 búsquedas a la vez (paso
+  0), no miles; misma máquina (14 CPU, colima 8 GB), una sola clave del API y la batería de desarrollo v1.1.
