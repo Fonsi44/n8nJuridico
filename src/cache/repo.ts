@@ -1,9 +1,11 @@
 // NUEVO-PORQUE: persiste la caché de fuentes y valida sus datos en la frontera de lectura.
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
+import type { RepositorioCopiaBoe } from '../sources/boe/copia';
 import { parseIsoDate, type Block, type NormaMeta, type SourceId } from '../domain/types';
 
 export interface CacheRepo {
+  getCopiaNorma?(source: SourceId, id: string, desde: Date): Promise<{ norma: NormaMeta; blocks: Block[] } | null>;
   getBlock(source: SourceId, normaId: string, blockId: string): Promise<{ block: Block; fetchedAt: Date } | null>;
   putBlock(block: Block): Promise<void>;
   getNorma(source: SourceId, id: string): Promise<{ meta: NormaMeta; fetchedAt: Date } | null>;
@@ -74,37 +76,17 @@ async function putPgBlock(db: Pool | PoolClient, block: Block): Promise<void> {
   );
 }
 
-async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<void> {
+async function inPgNormaTransaction<T>(
+  pool: Pool, meta: NormaMeta, write: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     // Toma el bloqueo antes de que el UPSERT obtenga su vista de los bloques de la norma.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [meta.source, meta.id]);
-    const { rows } = await client.query(
-      `WITH accepted AS (
-         INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (source, doc_id) DO UPDATE
-         SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at
-         WHERE source_docs.source_updated_at = EXCLUDED.source_updated_at
-           OR $5::timestamptz >= (
-             SELECT CASE WHEN stamp ~ '${canonicalUpdate}' AND pg_input_is_valid(stamp, 'timestamptz')
-                         THEN stamp::timestamptz ELSE '-infinity'::timestamptz END
-             FROM (VALUES (${storedUpdate})) AS previous(stamp)
-           )
-         RETURNING 1
-       ), obsolete AS (
-         DELETE FROM source_blocks
-         WHERE source = $1 AND doc_id = $2 AND EXISTS (SELECT FROM accepted) AND COALESCE(
-           (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
-           $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
-         )
-       )
-       SELECT 1 FROM accepted`,
-      [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
-    );
-    if (block && rows.length > 0) await putPgBlock(client, block);
+    const written = await write(client);
     await client.query('COMMIT');
+    return written;
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -113,8 +95,107 @@ async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<v
   }
 }
 
+async function upsertPgNorma(client: PoolClient, meta: NormaMeta): Promise<boolean> {
+  const { rows } = await client.query(
+    `WITH accepted AS (
+       INSERT INTO source_docs (source, doc_id, metadata, source_updated_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (source, doc_id) DO UPDATE
+       SET metadata = EXCLUDED.metadata, fetched_at = EXCLUDED.fetched_at, source_updated_at = EXCLUDED.source_updated_at
+       WHERE source_docs.source_updated_at = EXCLUDED.source_updated_at
+         OR $5::timestamptz >= (
+           SELECT CASE WHEN stamp ~ '${canonicalUpdate}' AND pg_input_is_valid(stamp, 'timestamptz')
+                       THEN stamp::timestamptz ELSE '-infinity'::timestamptz END
+           FROM (VALUES (${storedUpdate})) AS previous(stamp)
+         )
+       RETURNING 1
+     ), obsolete AS (
+       DELETE FROM source_blocks
+       WHERE source = $1 AND doc_id = $2 AND EXISTS (SELECT FROM accepted) AND COALESCE(
+         (SELECT source_updated_at <> $4 FROM source_docs WHERE source = $1 AND doc_id = $2),
+         $5::timestamptz IS NULL OR fetched_at < $5::timestamptz
+       )
+     )
+     SELECT 1 FROM accepted`,
+    [meta.source, meta.id, JSON.stringify(meta), meta.fechaActualizacion, sourceUpdateDate(meta.fechaActualizacion)],
+  );
+  return rows.length > 0;
+}
+
+async function putPgNorma(pool: Pool, meta: NormaMeta, block?: Block): Promise<void> {
+  await inPgNormaTransaction(pool, meta, async client => {
+    if (await upsertPgNorma(client, meta) && block) await putPgBlock(client, block);
+  });
+}
+
+export function createPgBoeCopyRepo(pool: Pool): RepositorioCopiaBoe {
+  return {
+    async fechaUltimaCopia() {
+      const { rows: [row] } = await pool.query<{ started_at: Date }>(
+        'SELECT started_at FROM boe_copy_checkpoint WHERE singleton',
+      );
+      return row?.started_at ?? null;
+    },
+    async revisionCopiada(id) {
+      const { rows: [row] } = await pool.query<{ copy_updated_at: string }>(
+        `SELECT copy_updated_at FROM source_docs
+         WHERE source = 'boe' AND doc_id = $1 AND source_updated_at = copy_updated_at`, [id],
+      );
+      return row?.copy_updated_at ?? null;
+    },
+    guardar: (meta, bloques) => inPgNormaTransaction(pool, meta, async client => {
+      if (!await upsertPgNorma(client, meta)) return false;
+      const clave = [meta.source, meta.id];
+      await client.query('DELETE FROM source_blocks WHERE source = $1 AND doc_id = $2', clave);
+      await client.query(
+        `INSERT INTO source_blocks (source, doc_id, block_id, titulo, versions, copy_position)
+         SELECT $1, $2, block_id, titulo, versions, posicion
+         FROM jsonb_to_recordset($3::jsonb) AS b(block_id text, titulo text, versions jsonb, posicion integer)`,
+        [...clave, JSON.stringify(bloques.map(({ blockId, titulo, versions }, posicion) => ({
+          block_id: blockId, titulo, versions, posicion,
+        })))],
+      );
+      await client.query(
+        'UPDATE source_docs SET copy_updated_at = $3 WHERE source = $1 AND doc_id = $2',
+        [...clave, meta.fechaActualizacion],
+      );
+      return true;
+    }),
+    async marcarCopia(inicio) {
+      await pool.query(
+        `INSERT INTO boe_copy_checkpoint (started_at) VALUES ($1)
+         ON CONFLICT (singleton) DO UPDATE
+         SET started_at = GREATEST(boe_copy_checkpoint.started_at, EXCLUDED.started_at)`, [inicio],
+      );
+    },
+    async bytesDisco() {
+      const { rows: [row] } = await pool.query<{ bytes: string }>(
+        "SELECT pg_total_relation_size('source_docs') + pg_total_relation_size('source_blocks') AS bytes",
+      );
+      return Number(row!.bytes);
+    },
+  };
+}
+
 export function createPgCacheRepo(pool: Pool): CacheRepo {
   return {
+    async getCopiaNorma(source, id, desde) {
+      // Una sola vista MVCC para ficha, texto y punto de avance.
+      const { rows: [row] } = await pool.query<{ metadata: unknown; blocks: unknown }>(
+        `SELECT d.metadata, ARRAY(
+           SELECT jsonb_build_object('source', $1::text, 'normaId', $2::text,
+             'blockId', b.block_id, 'titulo', b.titulo, 'versions', b.versions)
+           FROM source_blocks b
+           WHERE b.source = d.source AND b.doc_id = d.doc_id AND b.copy_position IS NOT NULL
+           ORDER BY b.copy_position
+         ) AS blocks
+         FROM source_docs d
+         JOIN boe_copy_checkpoint c ON c.singleton AND c.started_at > $3 AND c.started_at <= now()
+         WHERE d.source = $1 AND d.doc_id = $2 AND d.source_updated_at = d.copy_updated_at`,
+        [source, id, desde],
+      );
+      return row ? { norma: normaMeta.parse(row.metadata), blocks: blockData.array().parse(row.blocks) } : null;
+    },
     async getBlock(source, normaId, blockId) {
       const { rows: [row] } = await pool.query<{ titulo: unknown; versions: unknown; fetched_at: unknown }>(
         'SELECT titulo, versions, fetched_at FROM source_blocks WHERE source = $1 AND doc_id = $2 AND block_id = $3',

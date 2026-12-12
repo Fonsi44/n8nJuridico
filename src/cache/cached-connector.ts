@@ -70,6 +70,10 @@ export function withCache(
   };
 
   lecturasConTexto.set(cached, async normaId => {
+    const desde = new Date(cacheNow(repo).getTime() - opts.normaCheckTtlMs);
+    const copia = await repo.getCopiaNorma?.(source, normaId, desde);
+    if (copia) return copia;
+
     const recuperada = await getNormaConTexto(inner, normaId);
     await repo.putNorma(recuperada.norma);
     return recuperada;
