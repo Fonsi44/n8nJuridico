@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { tituloBreve, dia } from "../agenda/contrato";
 import { siguiente } from "../agenda/recordatorio";
-import { destinoAgenda } from "./contrato";
+import { destinoCalendario } from "./contrato";
 
 const entrada = z.strictObject({
   uid: z.uuid(),
   titulo: tituloBreve,
   fecha: dia,
-  servicio: destinoAgenda,
+  servicio: destinoCalendario,
 });
 const medianoche = (fecha: string) => ({
   dateTime: fecha + "T00:00:00",

@@ -36,8 +36,9 @@ export interface ServicioSalida {
   // Reservar una revisión no entrega nada al destinatario.
   revisar(propuesta: PropuestaSalida): Promise<z.infer<typeof revisionSalida>>;
   // Única vía de entrega. La puerta conserva el id remoto, ETag y la relación
-  // con referencia. Solo actualiza el evento propio sin invitados, con control
-  // de versión. Un conflicto exige revisar, nunca crear un segundo recurso.
+  // con referencia. Para tareas resuelve la lista propia predeterminada sin
+  // compartir. Actualiza solo la tarea propia o el evento sin invitados, con
+  // control de versión. Un conflicto exige revisar, nunca duplicar el recurso.
   confirmar(
     propuesta: PropuestaSalida,
     revision_id: string,

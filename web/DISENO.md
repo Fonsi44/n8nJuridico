@@ -176,3 +176,7 @@ El destino inicial sigue siendo «Descargar». Al seleccionar un editor externo 
 En el índice del expediente se ve el número de fichas. Para leerlas se abre la lista, donde cada procedencia lleva su fecha y hay una confirmación antes de retirar una ficha. En el alta se mantienen a la vista el carácter privado o compartido del asunto y la advertencia sobre quién verá los datos. El cambio de origen vacía el formulario. Editar un campo retira el consentimiento.
 
 Capturas de Playwright a 1440, 1024 y 390 píxeles en los recorridos de clientes. Se revisan el alta manual, la lista, las opciones de libreta y el aviso de falta de autorización. La selección de un contacto real sigue pendiente de revisión con datos propios autorizados.
+
+### Lista de tareas
+
+Las tareas muestran «Lista de tareas» cuando hay destinos configurados. El cuadro abre un resumen del estado y del día guardados, con la distinción entre día previsto y vencimiento. El título se propone sin copiar la descripción. La confirmación previa a la salida vuelve a mostrarlo completo, con ajuste de línea para textos largos. Se revisaron las capturas de Google Tasks y Microsoft To Do a 1440, 1024 y 390 píxeles. En móvil, cada destino ocupa una fila.

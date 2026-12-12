@@ -80,7 +80,7 @@ function Cabecera({ expediente }: Datos) {
     </header>
   );
 }
-function Seguimiento({ expediente, calendarios }: Datos & { calendarios: OpcionAgenda[] }) {
+function Seguimiento({ expediente, opcionesAgenda }: Datos & { opcionesAgenda: OpcionAgenda[] }) {
   const { tareas, notas } = expediente;
   return (
     <>
@@ -98,7 +98,7 @@ function Seguimiento({ expediente, calendarios }: Datos & { calendarios: OpcionA
         {tareas.length ? (
           <ul className="tareas">
             {tareas.map((t) => (
-              <Tarea key={t.id} tarea={t} ficha={expediente} calendarios={calendarios} />
+              <Tarea key={t.id} tarea={t} ficha={expediente} opcionesAgenda={opcionesAgenda} />
             ))}
           </ul>
         ) : (
@@ -191,7 +191,7 @@ export function Asunto({
   libretas,
   limite,
   motorActivo,
-  calendarios,
+  opcionesAgenda,
   drive,
   onedrive,
 }: Datos &
@@ -202,7 +202,7 @@ export function Asunto({
     libretas: ServicioContacto[];
     clientes: number;
     motorActivo: boolean;
-    calendarios: OpcionAgenda[];
+    opcionesAgenda: OpcionAgenda[];
     drive: boolean;
     onedrive: boolean;
   }) {
@@ -239,7 +239,7 @@ export function Asunto({
           <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
           <Correos {...{ expediente, correos, limite, buzones }} />
           <Clientes key={expediente.acceso} {...{ expediente, clientes, libretas }} />
-          <Seguimiento expediente={expediente} calendarios={calendarios} />
+          <Seguimiento expediente={expediente} opcionesAgenda={opcionesAgenda} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (
               <Resultado

@@ -115,6 +115,26 @@ export const servicios: readonly Servicio[] = [
     detalle:
       "Buscar en la carpeta de contactos predeterminada. El permiso permite leer todos sus contactos.",
   },
+  {
+    proveedor: "google",
+    servicio: "tasks",
+    nombre: "Google Tasks",
+    alcance: "https://www.googleapis.com/auth/tasks",
+    bandera: "google_tasks",
+    uso: "tarea",
+    detalle:
+      "Crear y actualizar tareas en su lista predeterminada. El permiso permite leer y modificar todas sus tareas y listas de Google.",
+  },
+  {
+    proveedor: "microsoft",
+    servicio: "todo",
+    nombre: "Microsoft To Do",
+    alcance: "https://graph.microsoft.com/Tasks.ReadWrite",
+    bandera: "microsoft_todo",
+    uso: "tarea",
+    detalle:
+      "Crear y actualizar tareas en su lista predeterminada. El permiso permite leer y modificar sus tareas y listas de Microsoft.",
+  },
 ];
 export function servicioDe(proveedor: string, servicio: string) {
   return servicios.find((s) => s.proveedor === proveedor && s.servicio === servicio);

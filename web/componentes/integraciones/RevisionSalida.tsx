@@ -9,6 +9,7 @@ type Destino = { servicio: string; nombre: string; activa: boolean; conectada: b
 type Props = {
   url: string;
   destino: Destino;
+  titulo?: string;
   datos: Record<string, unknown> | (() => Promise<Record<string, unknown>>);
   ocupada: boolean;
   ocupar: (v: boolean) => void;
@@ -51,16 +52,16 @@ function Informacion({ destino }: Pick<Props, "destino">) {
     </p>
   );
 }
-export function RevisionSalida({ url, destino, datos, ocupada, ocupar }: Props) {
+export function RevisionSalida({ url, destino, titulo, datos, ocupada, ocupar }: Props) {
   const router = useRouter();
   const [revision, fijar] = useState<ResultadoSalida>();
   const [error, avisar] = useState("");
-  const [conforme, aceptar] = useState(false);
+
   async function pedir(decision: PasoSalida) {
     if (ocupada || !destino.activa || !destino.conectada) return;
     ocupar(true);
     avisar("");
-    aceptar(false);
+
     fijar(undefined);
     try {
       const entrada = typeof datos === "function" ? await datos() : datos;
@@ -77,30 +78,7 @@ export function RevisionSalida({ url, destino, datos, ocupada, ocupar }: Props) 
   if (revision?.estado === "confirmada")
     return <p role="status">El motor confirmó la entrega en {destino.nombre}.</p>;
   if (revision?.estado === "revisar") {
-    const accion = revision.modo === "actualizar" ? "Actualizar en " : "Crear en ";
-    return (
-      <>
-        <label className="confirmar-envio">
-          <input type="checkbox" checked={conforme} onChange={(e) => aceptar(e.target.checked)} />
-          He revisado la versión final y autorizo su envío a {destino.nombre}.
-        </label>
-        <button
-          type="button"
-          className="boton primario"
-          disabled={ocupada || !conforme}
-          onClick={() =>
-            void pedir({
-              accion: "enviar",
-              revision_id: revision.revision_id,
-              huella_final: revision.huella_final,
-            })
-          }
-        >
-          <Send size={16} />
-          {accion + destino.nombre}
-        </button>
-      </>
-    );
+    return <Confirmar key={revision.revision_id} {...{ destino, titulo, revision, ocupada, pedir }} />;
   }
   return (
     <>
@@ -118,6 +96,48 @@ export function RevisionSalida({ url, destino, datos, ocupada, ocupar }: Props) 
       >
         <ShieldCheck size={17} />
         Revisar con el motor
+      </button>
+    </>
+  );
+}
+
+function Confirmar({
+  destino,
+  titulo,
+  revision,
+  ocupada,
+  pedir,
+}: Pick<Props, "destino" | "titulo" | "ocupada"> & {
+  revision: Extract<ResultadoSalida, { estado: "revisar" }>;
+  pedir: (decision: PasoSalida) => Promise<void>;
+}) {
+  const [conforme, aceptar] = useState(false);
+  const accion = revision.modo === "actualizar" ? "Actualizar en " : "Crear en ";
+  return (
+    <>
+      {titulo && (
+        <p className="titulo-revisado">
+          Título final · <strong>{titulo}</strong>
+        </p>
+      )}
+      <label className="confirmar-envio">
+        <input type="checkbox" checked={conforme} onChange={(e) => aceptar(e.target.checked)} />
+        He revisado la versión final y autorizo su envío a {destino.nombre}.
+      </label>
+      <button
+        type="button"
+        className="boton primario"
+        disabled={ocupada || !conforme || !destino.activa || !destino.conectada}
+        onClick={() =>
+          void pedir({
+            accion: "enviar",
+            revision_id: revision.revision_id,
+            huella_final: revision.huella_final,
+          })
+        }
+      >
+        <Send size={16} />
+        {accion + destino.nombre}
       </button>
     </>
   );

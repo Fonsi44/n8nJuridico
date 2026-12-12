@@ -206,3 +206,9 @@ La migración 018 habilita «Añadir cliente». Introduzca nombre y correo de pr
 Se admiten 50 fichas por asunto. Una dirección ya guardada con el mismo nombre permite reunir varias procedencias, cada una con su fecha. Un nombre distinto exige revisar la ficha existente. La aplicación cifra nombre, correo e identificador de origen con claves separadas por propósito y expediente. La actividad no incluye esos valores.
 
 Las búsquedas de [Contactos de Google y Outlook](INTEGRACIONES.md#fichas-y-libretas-de-contactos) se controlan mediante `WEB_GOOGLE_CONTACTS` y `WEB_OUTLOOK_CONTACTS`. Tras seleccionar un servicio se requiere autorización explícita para buscar la dirección y una nueva confirmación para incorporar la coincidencia revisada. Las pruebas locales se ejecutan sin acceder a libretas personales.
+
+### Enviar una tarea a una lista
+
+Las opciones `WEB_GOOGLE_TASKS` y `WEB_MICROSOFT_TODO` se aplican solo a las tareas, con las mismas condiciones que los calendarios. «Lista de tareas» propone el título neutro, la fecha guardada y el estado actual. La descripción interna queda en el expediente. Al editar, completar o reabrir una tarea entregada, revise la actualización desde ese mismo botón. El cambio no se propaga automáticamente.
+
+Las pruebas de interfaz sin proveedor se reproducen con `PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e listas.spec.ts calendario.spec.ts`. Más información sobre [permisos y listas](INTEGRACIONES.md#google-tasks-y-microsoft-to-do).

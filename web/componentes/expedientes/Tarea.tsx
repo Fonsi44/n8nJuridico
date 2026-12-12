@@ -6,7 +6,8 @@ import { fecha } from "@/lib/fecha";
 import type { Carpeta } from "@/lib/expedientes/contrato";
 import { CamposAgenda, type Anotacion } from "./CamposAgenda";
 import { useCambio } from "./Acciones";
-import type { OpcionAgenda } from "@/lib/salidas/contrato";
+import { ListaTareas } from "./ListaTareas";
+import { destinoCalendario, destinoLista, type OpcionAgenda } from "@/lib/salidas/contrato";
 import { Recordatorio } from "./Recordatorio";
 
 type Props = { tarea: Anotacion; ficha: Carpeta };
@@ -75,7 +76,9 @@ function Editar({ tarea, ficha }: Props) {
     </>
   );
 }
-export function Tarea({ tarea, ficha, calendarios }: Props & { calendarios: OpcionAgenda[] }) {
+export function Tarea({ tarea, ficha, opcionesAgenda }: Props & { opcionesAgenda: OpcionAgenda[] }) {
+  const calendarios = opcionesAgenda.filter((s) => destinoCalendario.safeParse(s.servicio).success);
+  const listas = opcionesAgenda.filter((s) => destinoLista.safeParse(s.servicio).success);
   const { aplicar, pendiente, error } = useCambio(ficha.id);
   const [hecha, marcar] = useOptimistic(tarea.hecha);
   function actualizar(valor: boolean) {
@@ -112,12 +115,14 @@ export function Tarea({ tarea, ficha, calendarios }: Props & { calendarios: Opci
       <div className="linea herramientas-agenda">
         <Editar tarea={tarea} ficha={ficha} />
         <Recordatorio tarea={tarea} ficha={ficha} calendarios={calendarios} />
+        <ListaTareas tarea={tarea} ficha={ficha} listas={listas} />
       </div>
-      {calendarios
+      {opcionesAgenda
         .filter((s) => s.pendientes.includes(tarea.id))
         .map((s) => (
           <p key={s.servicio} className="ayuda">
-            Revise la actualización pendiente en {s.nombre} desde «Calendario».
+            Revise la actualización pendiente en {s.nombre} desde «
+            {listas.includes(s) ? "Lista de tareas" : "Calendario"}».
           </p>
         ))}
       {error && (

@@ -16,7 +16,7 @@ import { coincide } from "../lib/salidas/operar";
 import { iniciarIntento, leerIntento, cerrarIntento } from "../lib/salidas/intentos";
 import { confirmarEnlace } from "../lib/salidas/enlace";
 import { SinConfirmacion } from "../lib/salidas/errores";
-import { prepararAgenda, calendariosDe } from "../lib/salidas/agenda";
+import { prepararAgenda, opcionesAgendaDe } from "../lib/salidas/agenda";
 import { huellaFinal } from "../lib/salidas/huella";
 import { TareaDesfasada } from "../lib/agenda/contrato";
 import { SinConexion } from "../lib/salidas/errores";
@@ -222,7 +222,7 @@ test("la preparación lee la última fecha con permiso activo y separa una tarea
   });
   process.env.WEB_GOOGLE_CALENDAR = "1";
   try {
-    const [s] = await calendariosDe(cuenta, id);
+    const [s] = await opcionesAgendaDe(cuenta, id);
     expect(s).toMatchObject({ pendientes: [t.id], activa: false, conectada: true });
   } finally {
     process.env.WEB_GOOGLE_CALENDAR = "0";

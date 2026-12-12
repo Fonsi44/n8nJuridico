@@ -45,6 +45,8 @@ export default defineConfig({
         WEB_ONEDRIVE_WORD: nubes,
         WEB_GOOGLE_CONTACTS: nubes,
         WEB_OUTLOOK_CONTACTS: nubes,
+        WEB_GOOGLE_TASKS: nubes,
+        WEB_MICROSOFT_TODO: nubes,
         WEB_MOTOR: "0",
         WEB_GOOGLE_DRIVE: nubes,
         WEB_ONEDRIVE: nubes,

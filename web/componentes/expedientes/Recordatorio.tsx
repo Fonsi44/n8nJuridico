@@ -124,6 +124,7 @@ export function Recordatorio({ tarea, ficha, calendarios }: Datos & { calendario
                   key={destino + ":" + texto}
                   url={"/api/expedientes/" + base.ficha.id + "/agenda"}
                   destino={remoto}
+                  titulo={texto.trim()}
                   datos={{
                     id: base.tarea.id,
                     version: base.tarea.version,

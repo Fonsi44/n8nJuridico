@@ -6,7 +6,7 @@ export const tituloBreve = z
   .string()
   .min(1)
   .max(100)
-  .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u)
+  .regex(/^[^\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]+$/u)
   .trim()
   .min(1);
 export const solicitudRecordatorio = z.strictObject({

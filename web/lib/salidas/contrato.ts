@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { solicitudRecordatorio } from "../agenda/contrato";
 import { huella } from "../../contratos/motor";
-export const destinoAgenda = z.enum(["calendar", "calendario"]);
+export const destinoCalendario = z.enum(["calendar", "calendario"]);
+export const destinoLista = z.enum(["tasks", "todo"]);
+export const destinoAgenda = z.enum([...destinoCalendario.options, ...destinoLista.options]);
 export type DestinoAgenda = z.infer<typeof destinoAgenda>;
 export const pasoSalida = z.discriminatedUnion("accion", [
   z.strictObject({ accion: z.literal("revisar") }),

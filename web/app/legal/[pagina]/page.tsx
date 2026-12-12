@@ -73,6 +73,10 @@ const textos = {
         "Google y Outlook solicitan lectura de la libreta de contactos. Ambas opciones están apagadas por defecto. Si se activan, el proveedor recibirá la dirección que elija buscar. Se solicita una coincidencia por correo para su revisión. La selección cifrada dura cinco minutos y se vincula a su sesión. Solo al confirmarla se crea la ficha.",
       ],
       [
+        "Listas de tareas",
+        "Google Tasks y Microsoft To Do están desactivados por defecto. Los permisos permiten leer y modificar listas y tareas. Tras revisar y autorizar cada envío, su lista predeterminada recibirá el título elegido, el día y el estado. Se conservará una referencia para actualizar la misma tarea. Desconectar mantiene las tareas ya entregadas.",
+      ],
+      [
         "Agenda y calendarios",
         "El archivo de calendario se descarga en su dispositivo con el título revisado y el día que haya indicado. Google Calendar y Outlook están desactivados por defecto. Cuando estén disponibles, se le pedirá autorización para cada destino. El motor deberá comprobar su aprobación de los datos y de la versión final antes de enviarla o actualizarla. La web guardará una referencia por destino, la versión, la huella y la fecha de confirmación.",
       ],

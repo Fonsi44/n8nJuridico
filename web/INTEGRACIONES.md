@@ -39,7 +39,8 @@ Codex no estaba disponible.
 | Correo de Gmail y Outlook | Importación de un .eml disponible. Lectura delegada de un mensaje por identificador tras bandera. | Verificados el original, los adjuntos, el acceso y la retirada del permiso durante una operación. Sin consulta real del buzón. |
 | Google Docs y Word en OneDrive | Preparación desde el borrador privado. Salidas apagadas. | Verificados el DOCX, las notas, la huella y la invalidación al editar. Pendiente el motor y la conversión o carga real. |
 | Contactos de Google y Outlook | Alta manual disponible. Búsqueda individual tras bandera. | Comprobados los permisos, el aislamiento de fichas y la selección caducable. Pendiente la consulta a cada proveedor. |
-| Tasks/To Do, Meet/Teams | Pendientes | — |
+| Google Tasks y Microsoft To Do | Tareas con fecha y estado preparadas para el motor. Salidas apagadas. | Verificados el cambio de día, la reapertura, los permisos y la revisión. Pendientes las listas reales. |
+| Google Meet y Teams | Pendientes | — |
 | Tokens cifrados (AES-256-GCM, contexto por cuenta y servicio) | Hecho, 11 pruebas | Sobre copiado a otra cuenta no se abre |
 | Desconexión y revocación | Panel y retirada local incluso con el servicio apagado. Google tiene revocación por proyecto y Microsoft requiere retirada manual en el proveedor. | Sin recorrido remoto nuevo. |
 
@@ -138,3 +139,14 @@ Las opciones `WEB_GOOGLE_CONTACTS` y `WEB_OUTLOOK_CONTACTS` permanecen apagadas.
 El servidor entrega una selección cifrada por cinco minutos, vinculada a la sesión, la cuenta, el asunto, su acceso y la versión de la conexión. La siguiente búsqueda válida en esa sesión y expediente sustituye a la anterior. Al confirmar se revalida el permiso y se consume la selección incluso si se detecta un conflicto de nombre o se supera la cuota. La base solo conserva la huella de la selección hasta usarla, sustituirla o purgarla al preparar otra. Al cerrar sesión se elimina.
 
 En esta tanda no se ha consultado una libreta. Falta comprobar en las consolas los permisos, el alcance real de cada búsqueda con una ficha propia autorizada, la selección, la confirmación y la retirada del permiso. No hay respuestas grabadas de esas APIs.
+
+## Google Tasks y Microsoft To Do
+
+En las tareas del expediente se puede preparar una creación o una actualización. Los plazos no admiten esta operación. El usuario ve la fecha y el estado de la versión elegida y edita el título que se quiere llevar a la lista. El servidor obtiene la fecha y el estado bajo el mismo bloqueo de versión. Nunca acepta una lista, un destinatario ni un estado desde el navegador.
+
+- `WEB_GOOGLE_TASKS` pide `https://www.googleapis.com/auth/tasks`. [Google Tasks](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) usa `due` como día previsto y descarta la hora. Se expresa como medianoche UTC. El motor deberá resolver la [lista predeterminada](https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/get) mediante `@default`. Se propone el estado `needsAction` o `completed` al [crear](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/insert) o [actualizar](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/patch) la tarea.
+- `WEB_MICROSOFT_TODO` pide `https://graph.microsoft.com/Tasks.ReadWrite`. La [lista de To Do](https://learn.microsoft.com/en-us/graph/api/resources/todotasklist?view=graph-rest-1.0) debe tener `wellknownListName=defaultList`, pertenecer al usuario y estar sin compartir. Se propone la fecha de vencimiento a medianoche de Madrid, con estado `notStarted` o `completed` al [crear](https://learn.microsoft.com/en-us/graph/api/todotasklist-post-tasks?view=graph-rest-1.0) y al [actualizar](https://learn.microsoft.com/en-us/graph/api/todotask-update?view=graph-rest-1.0). El estado y el día deberán cotejarse en la respuesta del proveedor.
+
+Ambos permisos dan acceso de lectura y escritura a las listas y tareas del titular. El uso se restringe a la lista predeterminada privada y la tarea creada por esa conexión. El motor deberá resolver la identidad, comprobar la lista y conservar el identificador de la tarea y su versión. Si hay cambios en el proveedor o la recepción queda en duda, deberá conciliar antes de reintentar. No se presupone que una segunda creación sea idempotente.
+
+Las dos opciones permanecen apagadas. Se comprobaron la solicitud de permisos, la propuesta y la gestión local de cambios sin consentimientos ni envíos externos. Faltan la puerta de salida, la validación del destino real, la grabación autorizada y el recorrido en Brave.

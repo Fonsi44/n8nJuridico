@@ -1,33 +1,50 @@
 import type { PoolClient } from "pg";
 import type { Cuenta } from "../cuenta/sesion";
 import type { Carpeta } from "../expedientes/contrato";
-import { conExpediente } from "../expedientes/permisos";
+import { conExpediente, RecursoAusente } from "../expedientes/permisos";
 import { fechaEnExpediente } from "../agenda/recordatorio";
-import { disponible, servicioDe, servicios, type Servicio } from "../integraciones/servicios";
+import { disponible, servicios, type Servicio } from "../integraciones/servicios";
 import { integracionActiva } from "../integraciones/activas";
-import { destinoAgenda, type OpcionAgenda, type PeticionAgenda } from "./contrato";
+import {
+  destinoAgenda,
+  destinoCalendario,
+  destinoLista,
+  type OpcionAgenda,
+  type PeticionAgenda,
+} from "./contrato";
+import { proyectarLista } from "./listas";
 import { proyectarCalendario } from "./calendario";
 import { vincular } from "./enlace";
 import { SinConexion } from "./errores";
 
-export function calendarioDe(nombre: string) {
+export function servicioAgenda(nombre: string) {
   if (!destinoAgenda.safeParse(nombre).success) return;
-  return servicioDe(nombre === "calendar" ? "google" : "microsoft", nombre);
+  return servicios.find((s) => s.servicio === nombre);
 }
 export function prepararAgenda(cuenta: Cuenta, expediente: string, p: PeticionAgenda) {
   return conExpediente(cuenta, expediente, (c, ficha) => cargarAgenda(c, ficha, cuenta, p));
 }
 export async function cargarAgenda(c: PoolClient, ficha: Carpeta, cuenta: Cuenta, p: PeticionAgenda) {
-  const s = calendarioDe(p.servicio);
+  const s = servicioAgenda(p.servicio);
   if (!s) throw new SinConexion();
   const actual = await fechaEnExpediente(c, ficha, p);
+  const lista = destinoLista.safeParse(p.servicio).data;
+  if (lista && actual.clase !== "tarea") throw new RecursoAusente();
   const r = { cuenta: cuenta.id, expediente: ficha.id, origen: p.id, version: actual.version };
   const v = await vincular(c, r, s);
-  const contenido = proyectarCalendario(
-    { uid: v.referencia, fecha: actual.fecha, titulo: p.titulo, servicio: p.servicio },
-    v.modo,
-  );
-  return { ...v, servicio: p.servicio, contenido };
+  const { titulo, fecha, hecha } = actual;
+  if (lista)
+    return {
+      ...v,
+      servicio: lista,
+      contenido: proyectarLista({ servicio: lista, fecha, titulo, hecha }),
+    };
+  const servicio = destinoCalendario.parse(p.servicio);
+  return {
+    ...v,
+    servicio,
+    contenido: proyectarCalendario({ uid: v.referencia, fecha, titulo, servicio }, v.modo),
+  };
 }
 async function opcion(c: PoolClient, cuenta: Cuenta, id: string, s: Servicio): Promise<OpcionAgenda> {
   const { rows } = await c.query<{ pendientes: string[] }>(
@@ -41,14 +58,16 @@ async function opcion(c: PoolClient, cuenta: Cuenta, id: string, s: Servicio): P
   );
   return {
     servicio: destinoAgenda.parse(s.servicio),
-    nombre: s.proveedor === "google" ? "Google Calendar" : "Outlook",
+    nombre: s.servicio === "calendario" ? "Outlook" : s.nombre,
     activa: disponible(s),
     conectada: !!rows.length,
     pendientes: rows[0]?.pendientes ?? [],
   };
 }
-export async function calendariosDe(cuenta: Cuenta, id: string) {
-  const activos = servicios.filter((s) => s.uso === "agenda" && integracionActiva(s.bandera));
+export async function opcionesAgendaDe(cuenta: Cuenta, id: string) {
+  const activos = servicios.filter(
+    (s) => destinoAgenda.safeParse(s.servicio).success && integracionActiva(s.bandera),
+  );
   if (!activos.length) return [];
   return conExpediente(cuenta, id, async (c) => {
     const opciones: OpcionAgenda[] = [];
