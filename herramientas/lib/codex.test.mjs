@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as pausa } from "node:timers/promises";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
-  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpActivos, esfuerzoDe, MODELO_CODEX,
+  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpActivos, esfuerzoDe, MODELO_CODEX,
 } from "./codex.mjs";
 
 const encargoBueno = [
@@ -366,4 +366,40 @@ printf '%s\n' p900001 R1 'n${cwd}' p900002 R1 'n${cwd}/src' p900003 R1 'n${cwd}b
   { cwd, env: f.env, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), [900001, 900002]);
+});
+
+const ramaRedactor = "codex/redactor";
+const anterior = { tarjeta: "T37-REDACTOR", rama: ramaRedactor, creado_utc: "2026-12-11T12:00:00Z" };
+const actual = { tarjeta: "T58-REDACTOR", rama: ramaRedactor, creado_utc: "2026-12-12T12:00:00Z" };
+const reencargo = { tarjeta: "T58B-REDACTOR", rama: ramaRedactor, recibos: [actual], sucio: "" };
+
+test("rechaza la rama de otra tarjeta e identifica a la dueña", () => {
+  assert.equal(motivoReutilizacion({ ...reencargo, tarjeta: actual.tarjeta, recibos: [anterior] }),
+    "la rama codex/redactor es de T37-REDACTOR");
+});
+
+test("admite un reencargo limpio del mismo identificador", () => {
+  assert.equal(motivoReutilizacion(reencargo), null);
+});
+
+test("manda el recibo más reciente independientemente del orden", () => {
+  for (const recibos of [[actual, anterior], [anterior, actual]]) {
+    assert.equal(motivoReutilizacion({ ...reencargo, recibos }), null);
+  }
+});
+
+test("una rama sin recibo requiere revisión manual", () => {
+  assert.equal(motivoReutilizacion({ ...reencargo, rama: "codex/otra" }),
+    "la rama codex/otra no tiene recibo; revísala a mano");
+});
+
+test("rechaza cambios fuera de tmp_codex y muestra la ruta", () => {
+  for (const sucio of [" M src/x.ts", "?? tmp_codex/\n?? tmp_codex_copia/", "R  src/x.ts -> tmp_codex/x.ts"]) {
+    assert.equal(motivoReutilizacion({ ...reencargo, sucio, worktree: "/wt" }),
+      "el worktree /wt tiene cambios sin comitear");
+  }
+});
+
+test("permite cambios limitados a tmp_codex", () => {
+  assert.equal(motivoReutilizacion({ ...reencargo, sucio: "?? tmp_codex/RESULTADO.md" }), null);
 });

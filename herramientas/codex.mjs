@@ -15,7 +15,7 @@ import path, { matchesGlob } from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
+import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
   MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
@@ -55,8 +55,18 @@ function preparar(tarjeta, slug, auditoria) {
   const existe = git(RAIZ, "branch", "--list", rama) !== "";
   if (existe && auditoria) fallar(`la rama ${rama} ya existe; revisa el encargo de auditoría antes de repetirlo`);
   if (existe && !fs.existsSync(worktree)) fallar(`la rama ${rama} existe sin worktree; revísala a mano`);
-  if (existe) console.log(`reencargo: reutilizo ${worktree} (rama ${rama})`);
-  else git(RAIZ, "worktree", "add", "-b", rama, worktree, auditoria?.head ?? "HEAD");
+  if (existe) {
+    const recibos = (fs.existsSync(RECIBOS) ? fs.readdirSync(RECIBOS, { withFileTypes: true }) : [])
+      .filter((entrada) => entrada.isDirectory())
+      .map((entrada) => path.join(RECIBOS, entrada.name, "INICIO.json"))
+      .filter((archivo) => fs.existsSync(archivo))
+      .map((archivo) => JSON.parse(fs.readFileSync(archivo, "utf8")));
+    // Conserva los dos caracteres de estado que git() recortaría con trim().
+    const sucio = execFileSync("git", ["-C", worktree, "status", "--porcelain"], { encoding: "utf8" });
+    const motivo = motivoReutilizacion({ tarjeta, rama, recibos, sucio, worktree });
+    if (motivo) fallar(motivo);
+    console.log(`reencargo: reutilizo ${worktree} (rama ${rama})`);
+  } else git(RAIZ, "worktree", "add", "-b", rama, worktree, auditoria?.head ?? "HEAD");
   // En un reencargo la base es el punto de partida de la rama: el diff acumula todo lo hecho en ella.
   const base = existe ? git(RAIZ, "merge-base", "HEAD", rama) : git(RAIZ, "rev-parse", rama);
   fs.mkdirSync(dir, { recursive: true });

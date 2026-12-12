@@ -192,3 +192,21 @@ export async function terminarProcesos(pids) {
   const pendientes = pidsPresentes.filter((pid) => vivos.has(pid));
   if (pendientes.length) throw new Error(`siguen vivos tras SIGKILL: ${pendientes.join(", ")}`);
 }
+
+export function motivoReutilizacion({ tarjeta, rama, recibos, sucio, worktree }) {
+  const ultimo = recibos.filter((r) => r.rama === rama)
+    .sort((a, b) => Date.parse(b.creado_utc) - Date.parse(a.creado_utc))[0];
+  if (!ultimo) return `la rama ${rama} no tiene recibo; revísala a mano`;
+  const id = (nombre) => nombre.match(/^[A-Z]\d+/)?.[0];
+  if (!id(tarjeta) || id(tarjeta) !== id(ultimo.tarjeta)) {
+    return `la rama ${rama} es de ${ultimo.tarjeta}`;
+  }
+  for (const linea of sucio.split("\n")) {
+    if (!linea) continue;
+    const rutas = linea.slice(3).split(" -> ");
+    if (rutas.some((ruta) => !/^"?tmp_codex\//.test(ruta))) {
+      return `el worktree ${worktree ?? ultimo.worktree ?? rama} tiene cambios sin comitear`;
+    }
+  }
+  return null;
+}

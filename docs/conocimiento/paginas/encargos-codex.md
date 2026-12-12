@@ -45,7 +45,7 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
    `Aprendido: [[página]] | Dnn | nada nuevo`, y un bloque `## Commit` (asunto y cuerpo). Lo aprendido se escribe en su
    página o en DECISIONES **después** de integrar: `integrar` exige main limpio.
    El lint rechaza un recibo con otros archivos (scripts incluidos) o sin esa línea.
-   Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama; el ENCARGO lleva los hallazgos.
+   Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama (se niega si son de otra tarjeta o hay cambios fuera de `tmp_codex/`, T59); el ENCARGO lleva los hallazgos.
 6. **Integrar**: `node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <rutas>]` comitea cada tarjeta con
    su trailer, rebasa en cadena, verifica una vez la punta, exige el 85 % por archivo, avanza `main` y cierra. A mano solo tras un fallo de git o de D21
    (nunca de la puerta por archivo), y también con el 85 % de cada archivo antes de `merge --ff-only` y `cerrar`.
