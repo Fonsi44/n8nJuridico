@@ -291,7 +291,8 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   - Se informan las abstenciones por `reason`: `fuente_no_disponible` y `presupuesto` delatan fallos de la copia o del
     tope.
 - **0. Prueba de carga gratuita** (sin modelo ni gasto; `docs/evidencia/2026-12-12-carga-busqueda.ts`, sha256
-  `4d7973cc50fb70926baef7ed02af3dd751f702076166b0ce2f4093c992338223`):
+  `c3f6742af08b72a418d9cf95affcaef6d5d6f28b8dafc3247800aa80a08407f9`; corregida antes de medir la ruta de importación, que daba ERR_MODULE_NOT_FOUND, y con ello la
+  huella anterior `4d7973cc…`):
   - Tiene dos juegos de consultas: el banco de 20 consultas de T61 (1 y 50 a la vez, para comparar con su línea) y
     consultas deterministas de la batería v1.1 (1, 10, 50, 100 y 500 a la vez).
   - Las consultas de la batería llevan hasta 3 palabras del título de la norma esperada y el primer término clave del

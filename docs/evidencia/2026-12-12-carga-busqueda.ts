@@ -2,7 +2,7 @@
 // Uso: tsx --env-file=.env.local docs/evidencia/2026-12-12-carga-busqueda.ts <PG_POOL_MAX>
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
-import { crearConectorBoe } from '../src/server/deps';
+import { crearConectorBoe } from '../../src/server/deps';
 
 const poolMax = Number(process.argv[2] ?? 20);
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: poolMax });
