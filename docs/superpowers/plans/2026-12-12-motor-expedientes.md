@@ -47,7 +47,11 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   inciertas e idempotencia por etapa (spec §6).
 - **G-MFA**: MFA obligatoria (TOTP o passkeys) en cuentas de despacho, con pruebas.
 - **G-PROXY**: procesos trabajadores sin red a nivel del sistema y proxy de salida con lista permitida y registro
-  independiente, conciliado con las autorizaciones de la puerta.
+  independiente **por petición** (no por conexión), con la huella del cuerpo enviado, conciliado petición a petición con
+  las autorizaciones de la puerta (spec §13).
+- **G-WEB-MIGRACION**: la web deja de crear expedientes propios (`escritura.ts:39` en la rama de la web): migración de
+  los existentes al motor por el adaptador `RepositorioDocumentos` y retirada del almacén anterior; encargo aparte a
+  Codex web (spec §7).
 - Aceptación de fase: revisión de seguridad de Codex (D33) CONFORME, pruebas de fuga en verde y **E0-LEGAL
   terminado**.
 
@@ -87,8 +91,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   de salida; cotejo local, retirada y recuento; tramos bajo 95.000 tokens; caché y lotes; reserva por expediente.
 - **E4-RELACION**: verificación de sujeto, polaridad, cuantía, condición y conclusión; grafo de dependencias que retira
   conclusiones con premisas fallidas.
-- **E4-INDICE**: exportación de **todas las versiones** con intervalo de vigencia e id `norma#bloque#version` (amplía
-  T56); índice léxico sobre ellas; vectores de T57 solo para localizar el artículo; texto citado siempre de la copia a la
+- **E4-INDICE**: exportación de **todas las versiones** con intervalo de vigencia e id de trozo
+  `norma#bloque#version#parte`, y cada huella vectorial con todas sus procedencias (amplía T56); índice léxico sobre ellas; vectores de T57 solo para localizar el artículo; texto citado siempre de la copia a la
   fecha jurídica; consultas vectoriales por la puerta o solo léxico.
 - **E4-INYECCION**: batería de documentos con instrucciones incrustadas; 0 seguimientos.
 - **E4-CRUCE**: fusión, cronología, contradicciones deterministas y propuestas del modelo verificadas.

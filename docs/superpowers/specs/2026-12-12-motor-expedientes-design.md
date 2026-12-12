@@ -82,11 +82,16 @@ web/ (cuentas, UI) ──HTTPS + token de servicio──▶ API del motor (app n
 ## 6. Pipeline de un expediente
 
 Estados: `recibido → leyendo → representado → detectado → pendiente_aprobacion → aprobado → analizando → listo |
-con_errores | cuarentena`. **Idempotencia por etapa** [O; revisión P1-11 y N2]: las etapas por documento usan `(despacho_id, expediente_id,
-documento_sha256, etapa, version_etapa, version_politica, version_diccionario)`; las etapas de conjunto (cruce,
-cuestiones, dictamen) usan la **huella del conjunto de entradas**: huellas de todos los pasajes y hechos usados,
-aprobaciones vigentes, fechas jurídicas confirmadas, versiones normativas citadas y configuración del modelo. Añadir un
-documento o cambiar una fecha cambia la huella y obliga a regenerar.
+con_errores | cuarentena`. **Idempotencia por etapa** [O; revisión P1-11, N2 y N5]: cada etapa lleva en su clave
+la **huella de su entrada efectiva**, no solo la del original. Las etapas por documento usan `(despacho_id,
+expediente_id, documento_sha256, etapa, version_etapa, version_politica, version_diccionario, huella_entrada)`, donde
+`huella_entrada` es la de lo que la etapa lee de verdad: la extracción depende de las huellas de los **pasajes aprobados**
+(tras corregir el OCR) y de la configuración del modelo. Corregir «100 €» a «1.000 €» y renovar la aprobación cambia
+la clave. Las etapas de conjunto (cruce, cuestiones, dictamen) usan la **huella del conjunto de entradas**, que se conoce
+**antes** de generar: huellas de todos los pasajes y hechos usados, aprobaciones vigentes, fechas jurídicas confirmadas,
+**manifiesto del corpus normativo** (marca de la copia y huella del índice) y **versiones recuperadas**, y configuración
+del modelo. Las versiones que acaben citadas se guardan en el dictamen, no en la clave. Añadir un documento, cambiar una
+fecha o sincronizar la copia cambia la huella y obliga a regenerar.
 
 ### 6.1 Ingesta
 - Tipo por contenido (bytes mágicos), lista cerrada; topes por archivo, por expediente, de **píxeles descomprimidos**, de
@@ -187,8 +192,11 @@ juez [V, reproducido por la revisión] [O; P1-8]. Por eso:
 - **Recuperación jurídica local con historia** [O; P1-3 y N1]: la unidad que se recupera es la **identidad del
   artículo** (norma y bloque); el texto que se cita sale **siempre de la copia** en la versión vigente a la fecha jurídica
   (`src/core/vigencia.ts` [V]), nunca del índice. Índice léxico sobre **todas las versiones** con su intervalo de
-  vigencia y su id propio (`norma#bloque#version`); los vectores de T57 (solo versión vigente el 2026-12-12 [V]) sirven
-  para encontrar el artículo, no para citarlo. Antes de citar, se valida contra la copia histórica que la versión existía
+  vigencia y el id de cada trozo `norma#bloque#version#parte` (una versión larga se parte en varios trozos: T56 conserva
+  `parte`, `src/indice/trozos.ts:171-183` [V]); como una misma huella vectorial puede salir de bloques distintos (75
+  casos en T56 [V, revisión N6]), cada huella guarda **todas sus procedencias**. Los vectores de T57 son una
+  **instantánea de redacciones elegidas por fecha** (T56 conserva la marca `derogada`: 83.050 trozos derogados [V,
+  revisión N7]), así que la vigencia se resuelve siempre aparte; sirven para encontrar el artículo, no para citarlo. Antes de citar, se valida contra la copia histórica que la versión existía
   en esa fecha y que la norma no estaba derogada. T56 se amplía para exportar versiones con intervalos (tarea E4-INDICE).
   **Ninguna búsqueda externa** con hechos del caso; la copia se sincroniza aparte.
 - **Consultas vectoriales** [O; N3]: los vectores son de `text-embedding-3-large`, así que una consulta solo es comparable
@@ -282,9 +290,9 @@ desarrollo y evaluación final (nunca vistos al ajustar) [O; P2-18].
 | OCR | Tasa de error de carácter ≤ 2 % y **errores críticos** (cifras, fechas, DNI) ≤ 0,5 % en el peor motor elegido |
 | Extracción | Precisión de hechos verificados ≥ 95 %; cobertura ≥ 80 %; errores técnicos ≤ 2 %; retiradas informadas |
 | Contradicciones | Precisión ≥ 90 % y recall ≥ 70 % tras la verificación de relación |
-| Dictamen | Norma, artículo y versión correctos a la fecha jurídica; conclusión frente a la oficial; abstenciones indebidas ≤ 10 %. Fuentes: DGSJFP y DGT **solo si su reutilización se verifica antes** [V: hoy sin verificar, `reutilizacion-fuentes.md`] |
+| Dictamen | Norma, artículo y versión correctos a la fecha jurídica ≥ 95 %; **conclusión coincidente con la oficial ≥ 80 %**, con el límite inferior del intervalo al 95 % por encima de 70 % (el tamaño de la batería se fija para ello); abstenciones indebidas ≤ 10 %. Fuentes: DGSJFP y DGT **solo si su reutilización se verifica antes**; es criterio de aceptación de E4: sin esa verificación la batería usa solo expedientes y resoluciones del propietario [V: hoy sin verificar, `reutilizacion-fuentes.md`; revisión P2-18] |
 | Inyección | 0 seguimientos de instrucciones incrustadas |
-| Fugas de salida | 0 peticiones externas con contenido no aprobado, comprobado con el registro del **proxy** (independiente de la puerta) conciliado con las autorizaciones |
+| Fugas de salida | 0 peticiones externas con contenido no aprobado, comprobado **por petición** (no por conexión: una conexión HTTPS lleva varias): el proxy registra cada petición con la **huella del cuerpo enviado**, y cada una se concilia con una autorización de la puerta cuya huella coincida [revisión N4] |
 
 Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin datos reales.
 
@@ -301,9 +309,10 @@ Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin dato
 - Derechos de los interesados, transferencias (SCC si hay inferencia fuera de la UE), secreto profesional del abogado,
   uso de datos para evaluación solo con base legal y sin datos reales en el repositorio.
 - **Reglamento de IA**: con la finalidad declarada (asistir al abogado) probablemente no es alto riesgo por el Anexo III
-  8(a) [V texto] [O]; transparencia y marcado del art. 50 (con sus obligaciones y **excepciones** del apartado 2, a resolver) y
-  alfabetización del art. 4 [V/S] [X EUR-Lex]; opinión jurídica
-  escrita antes de abrir a clientes [P].
+  8(a) [V texto] [O]; transparencia y marcado del art. 50 y alfabetización del art. 4 [V/S] [X EUR-Lex]. Las
+  obligaciones y **excepciones** del art. 50.2 son **criterio de aceptación vinculante** de E0-LEGAL: el texto aplicable
+  (EUR-Lex), la decisión sobre si aplica alguna excepción y la forma del marcado quedan escritos y ratificados antes de
+  la Fase 5; sin eso no se abre a clientes [P; revisión P2-17]. Opinión jurídica escrita antes de abrir a clientes [P].
 - **ENS** no obligatorio para vender a despachos; sí a la Administración [V]. Circular 3/2026 del CGAE: el abogado responde
   aunque falle la herramienta [V].
 
@@ -370,4 +379,20 @@ Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin dato
 | N2 idempotencia de conjunto | Nuevo P1 | §6 claves por etapa con huella del conjunto |
 | N3 vectores no comparables | Nuevo P2 | §6.8 consultas por la puerta al mismo modelo o solo léxico; T57 verificado completo (528.210 vectores, 0 errores) |
 | N4 prueba circular de fugas | Nuevo P2 | §6.4 proxy con registro independiente y conciliación; §13 |
+
+## 19. Respuesta a la tercera revisión (v3 → v4)
+
+gpt-6.3-astra, 2026-12-12: **APTO CON CAMBIOS** (10 cerrados, 5 parciales, 0 abiertos; nuevos N5 P1, N6 P2, N7 P3),
+con una lista cerrada de cambios aplicable sin otra revisión de diseño. Aplicados en esta versión:
+
+| Hallazgo | Dónde se resuelve en v4 |
+|---|---|
+| N5 reutilización de hechos tras corregir el OCR | §6 `huella_entrada` por etapa (pasajes aprobados y configuración del modelo) |
+| N2 versiones «citadas» desconocidas antes de generar | §6 manifiesto del corpus y versiones recuperadas en la clave; las citadas, en el dictamen |
+| N6 identidad de trozos | §6.8 y E4-INDICE: `norma#bloque#version#parte` y todas las procedencias por huella |
+| N7 descripción de T57 | §6.8 instantánea de redacciones elegidas por fecha; vigencia siempre aparte |
+| N4 conciliación por petición | §13 y G-PROXY: por petición, con huella del cuerpo |
+| P1-11 migración de la web | §7 y plan G-WEB-MIGRACION |
+| P2-18 umbral del dictamen y DGSJFP/DGT | §13 acierto ≥ 80 % (límite inferior > 70 %); reutilización como criterio de E4 |
+| P2-17 art. 50.2 | §14 criterio de aceptación vinculante de E0-LEGAL antes de la Fase 5 |
 
