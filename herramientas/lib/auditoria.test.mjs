@@ -34,6 +34,7 @@ test("el encargo generado pasa comprobar y fija el rango aunque HEAD avance", ()
     { ...commit(intermedio, ["docs/DECISIONES.md"]), asunto: "decisión <<ejemplo>>" },
   ]);
   assert.deepEqual(comprobarEncargo(encargo), []);
+  assert.match(encargo, /^## Comprobación previa$/m);
   assert.ok(encargo.includes(`Rango: \`${marca}..${head}\``));
   assert.ok(encargo.includes(intermedio));
   assert.match(encargo, /solo lectura/);

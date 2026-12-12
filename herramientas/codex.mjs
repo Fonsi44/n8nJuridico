@@ -5,16 +5,18 @@
 //   node herramientas/codex.mjs comprobar <TARJETA>         secciones obligatorias y huecos
 //   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.2-sol; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
 //   node herramientas/codex.mjs estado                      trabajos del plugin
+//   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
 //   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama (solo si ya está integrada)
 //   node herramientas/codex.mjs auditar                     prepara un encargo D33 de solo lectura y muestra cómo lanzarlo
 //   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe, MODELO_CODEX } from "./lib/codex.mjs";
+import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
+  MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
@@ -137,16 +139,27 @@ function comprobar(tarjeta) {
   return problemas.length === 0;
 }
 
-async function apagarBroker(cwd, script) {
+async function apagarProcesos(cwd, script, hijo) {
   const lib = await import(pathToFileURL(path.join(path.dirname(script), "lib/broker-lifecycle.mjs")).href);
   const sesion = lib.loadBrokerSession(cwd);
-  if (!sesion) return false;
-  if (sesion.endpoint) {
-    await Promise.race([lib.sendBrokerShutdown(sesion.endpoint), new Promise((r) => setTimeout(r, 4000))]);
+  if (!hijo && !sesion) return false;
+  // Captura también los nietos antes de que la muerte de un padre los reasigne a otro proceso.
+  const tienePidBroker = Number.isSafeInteger(sesion?.pid) && sesion.pid > 1;
+  const procesos = localizarProcesos([hijo?.pid, sesion?.pid], tienePidBroker ? undefined : cwd);
+  if (hijo) console.log(`corte de Codex en ${cwd}. Procesos: ${procesos.join(", ") || "ninguno"}`);
+  else if (sesion?.endpoint) {
+    let reloj;
+    try {
+      await Promise.race([lib.sendBrokerShutdown(sesion.endpoint), new Promise((resolver) => {
+        reloj = setTimeout(resolver, 4000);
+      })]);
+    } catch (error) {
+      console.warn(`falló el cierre por socket del bróker. ${error.message}`);
+    } finally { clearTimeout(reloj); }
   }
-  if (Number.isFinite(sesion.pid)) { try { process.kill(sesion.pid, "SIGTERM"); } catch { /* ya terminó */ } }
-  lib.clearBrokerSession(cwd);
-  return true;
+  await terminarProcesos(procesos);
+  if (sesion) lib.clearBrokerSession(cwd);
+  return Boolean(sesion || hijo);
 }
 
 function opcion(args, nombre) {
@@ -157,18 +170,25 @@ function opcion(args, nombre) {
 async function ejecutarCompanion(orden, { cwd, log, timeout, script }) {
   const hijo = spawn(process.execPath, orden, { cwd, stdio: ["ignore", log, log] });
   let vencido = false;
-  const terminar = () => hijo.kill("SIGTERM");
+  let corte;
+  let limpieza;
+  const { promise: falloDeCorte, reject: rechazarCorte } = Promise.withResolvers();
+  const terminar = () => {
+    corte ??= (limpieza ??= apagarProcesos(cwd, script, hijo));
+    corte.catch(rechazarCorte);
+  };
   const senales = ["SIGINT", "SIGTERM", "SIGHUP"];
-  // El broker del plugin vive en otro grupo. Mantén vivo el coordinador para apagarlo.
   for (const senal of senales) process.on(senal, terminar);
   const reloj = setTimeout(() => { vencido = true; terminar(); }, timeout * 1000);
   try {
-    const rc = await new Promise((resolver, rechazar) => {
+    const fin = new Promise((resolver, rechazar) => {
       hijo.once("error", rechazar);
       hijo.once("close", (codigo, senal) => resolver(codigo ?? (128 + os.constants.signals[senal])));
     });
+    const rc = await Promise.race([fin, falloDeCorte]);
     clearTimeout(reloj);
-    return { rc, vencido, brokerCerrado: await apagarBroker(cwd, script) };
+    const brokerCerrado = await (limpieza ??= apagarProcesos(cwd, script));
+    return { rc: rc || (corte ? 1 : 0), vencido, brokerCerrado };
   } finally {
     clearTimeout(reloj);
     for (const senal of senales) process.off(senal, terminar);
@@ -247,6 +267,200 @@ function cerrar(tarjeta) {
   console.log(`cerrado: ${inicio.worktree} y ${inicio.rama}`);
 }
 
+function revisionParaIntegrar(tarjeta, dir) {
+  const archivo = path.join(dir, "REVISION.md");
+  const existe = fs.existsSync(archivo);
+  const revision = existe ? fs.readFileSync(archivo, "utf8") : "";
+  const bloque = /^## Commit[ \t]*\r?\n([\s\S]*?)(?=^#{1,2} |(?![\s\S]))/m.exec(revision)?.[1].trim();
+  if (!bloque) {
+    const meta = fs.readFileSync(path.join(dir, "META.json"), "utf8");
+    const resultado = fs.readFileSync(path.join(dir, "RESULTADO.md"), "utf8");
+    const evidencia = `${meta.trim()}\n\n${resultado.trim()}`.split("\n").map((linea) => `> ${linea}`).join("\n");
+    const borrador = `## Commit\n\n${tarjeta}: <<asunto por completar>>\n\n<<Por qué, qué y cómo se probó.>>\n\n## Evidencia del encargo\n\n${evidencia}\n`;
+    if (!existe) {
+      fs.writeFileSync(archivo, `# Revisión de ${tarjeta}\n\nintegrar la rama: NO\n\nAprendido: nada nuevo\n\n${borrador}`, { flag: "wx" });
+    } else if (!/^## Commit[ \t]*\r?$/m.test(revision)) {
+      fs.appendFileSync(archivo, `\n\n${borrador}`);
+    } else {
+      fs.writeFileSync(archivo, revision.replace(/^## Commit[^\S\n]*\n(?:[ \t]*\r?\n)*/m, `${borrador}\n`));
+    }
+    throw new Error(`${tarjeta}: completa el borrador de ${archivo}`);
+  }
+  const veredictos = revision.match(/^integrar la rama:[^\r\n]*$/gm) ?? [];
+  if (veredictos.length !== 1 || veredictos[0].trim() !== "integrar la rama: SÍ" || /<<[^>]*>>/.test(bloque)) {
+    throw new Error(`${tarjeta}: completa REVISION.md con «integrar la rama: SÍ» y el mensaje de commit`);
+  }
+  if (/^Autor-(?:codigo|claude):/im.test(bloque)) {
+    throw new Error(`${tarjeta}: los trailers de autoría los añade integrar`);
+  }
+  const [asunto, ...lineas] = bloque.split(/\r?\n/);
+  const cuerpo = lineas.join("\n").trim();
+  return [asunto, cuerpo].filter(Boolean).join("\n\n");
+}
+
+const RESUMEN = ".projectmem/summary.md";
+const cambiosEn = (cwd, base, punta) => git(cwd, "diff", "--name-only", "--no-renames", "-z", base, punta).split("\0").filter(Boolean);
+
+function prepararIntegracion(tarjeta, main, autorClaude, temporal, indice) {
+  const { dir, inicio: { worktree, rama } } = reciboDe(tarjeta);
+  const mensaje = revisionParaIntegrar(tarjeta, dir);
+  const comun = (cwd) => git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  if (!rama.startsWith("codex/") || comun(worktree) !== comun(RAIZ) || git(worktree, "symbolic-ref", "--short", "HEAD") !== rama) {
+    throw new Error(`${tarjeta}: el worktree no tiene activa su rama ${rama} del proyecto`);
+  }
+  const head = git(worktree, "rev-parse", "HEAD");
+  const anterior = !esAncestro(RAIZ, head, main);
+  if (anterior && git(worktree, "log", "-1", "--format=%B").split(/\n\nAutor-codigo: codex(?:\n|$)/)[0] !== mensaje) {
+    throw new Error(`${tarjeta}: hay commits previos sin integrar en ${rama}`);
+  }
+  const base = anterior ? git(worktree, "rev-parse", "HEAD^") : head;
+  const rutas = new Set([
+    ...cambiosEn(worktree, base, head),
+    ...git(worktree, "diff", "--name-only", "--no-renames", "-z", "HEAD").split("\0"),
+    ...git(worktree, "ls-files", "--others", "--exclude-standard", "-z").split("\0"),
+  ]);
+  const autoria = autorClaude.filter((ruta) => rutas.has(ruta) && ruta !== RESUMEN);
+  const trailers = ["Autor-codigo: codex"];
+  if (autoria.length) trailers.push(`Autor-claude: ${autoria.join(", ")}`);
+  const texto = `${mensaje}\n\n${trailers.join("\n")}\n`;
+  const archivo = path.join(temporal, `mensaje-${indice}.txt`);
+  fs.writeFileSync(archivo, texto);
+  const validacion = spawnSync("pnpm", ["exec", "commitlint", "--edit", archivo], { cwd: worktree, stdio: "inherit" });
+  if (validacion.status !== 0) throw new Error(`${tarjeta}: falla commitlint (${validacion.error?.message ?? validacion.status})`);
+  return { tarjeta, rama, worktree, base, anterior, archivo, texto, autoria };
+}
+
+function aplicarTarjeta(plan, punta) {
+  const { tarjeta, worktree, base, anterior, archivo, texto } = plan;
+  // En las ramas actuales summary.md está ignorado. Solo restaura si la rama lo versiona.
+  if (git(worktree, "ls-tree", "--name-only", "HEAD", "--", RESUMEN)) {
+    git(worktree, "restore", "--source=HEAD", "--staged", "--worktree", "--", RESUMEN);
+  }
+  git(worktree, "add", "-A");
+  try {
+    if (!anterior) git(worktree, "commit", "--cleanup=verbatim", "--file", archivo);
+    else if (git(worktree, "diff", "--cached", "--name-only") || git(worktree, "log", "-1", "--format=%B") !== texto.trim()) {
+      throw new Error("el reintento requiere el mismo commit y un worktree limpio");
+    }
+  } catch (error) {
+    throw new Error(`${tarjeta}: falla el commit. ${error.message}`);
+  }
+  // Solo rebasa el commit de esta tarjeta. Un reintento puede elegir un subconjunto del lote anterior.
+  try {
+    git(worktree, "rebase", "--onto", punta, base);
+  } catch (error) {
+    for (const dir of ["rebase-merge", "rebase-apply"]) {
+      if (fs.existsSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", dir))) {
+        git(worktree, "rebase", "--abort");
+        break;
+      }
+    }
+    throw new Error(`${tarjeta}: falla el rebase sobre ${punta}. ${error.message}`);
+  }
+  return git(worktree, "rev-parse", "HEAD");
+}
+
+function verificarPunta(temporal, punta, main) {
+  // verificar push destruye su copia del árbol al salir. Conserva el informe justo
+  // después de la única llamada a pnpm verificar, en el mismo directorio que la produjo.
+  const informe = path.join(temporal, "mutation.json");
+  fs.writeFileSync(path.join(temporal, "pnpm"), `#!/bin/sh
+PATH="$N8N_INTEGRAR_PATH"
+export PATH
+pnpm "$@" || exit $?
+if [ "$#" -eq 1 ] && [ "$1" = verificar ]; then
+  cp reports/mutation/mutation.json "$N8N_INTEGRAR_INFORME"
+fi
+`, { mode: 0o700 });
+  const verificacion = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
+    cwd: RAIZ,
+    env: { ...process.env, PATH: `${temporal}${path.delimiter}${process.env.PATH}`,
+      N8N_INTEGRAR_PATH: process.env.PATH, N8N_INTEGRAR_INFORME: informe },
+    input: `refs/heads/main ${punta} refs/heads/main ${main}\n`,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+  if (verificacion.status !== 0) {
+    throw new Error(`falla verificar push (${verificacion.error?.message ?? verificacion.status}); revisa la comprobación indicada arriba`);
+  }
+  if (!fs.existsSync(informe)) throw new Error("verificar push no produjo el informe JSON de Stryker");
+  return JSON.parse(fs.readFileSync(informe, "utf8"));
+}
+
+function comprobarPuntuaciones(punta, tarjetas, informe) {
+  const finales = new Set(git(RAIZ, "ls-tree", "-r", "--name-only", "-z", punta).split("\0"));
+  const archivos = informe?.files;
+  if (!archivos || typeof archivos !== "object" || Array.isArray(archivos)) throw new Error("informe Stryker sin objeto files");
+  const fallos = [];
+  for (const { tarjeta, rutas } of tarjetas) {
+    for (const ruta of rutas) {
+      const nombre = `${tarjeta} ${ruta}`;
+      if (!finales.has(ruta) || !/^(?:src|eval)\/.*\.ts$/.test(ruta) || ruta === "eval/cli.ts") {
+        console.log(`${nombre}: fuera del alcance del Stryker de la punta`);
+        continue;
+      }
+      const mutantes = archivos[ruta]?.mutants;
+      const estados = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "CompileError", "RuntimeError"];
+      if (!Array.isArray(mutantes) || mutantes.some((m) => !estados.includes(m?.status))) {
+        fallos.push(`${nombre}: sin datos válidos en el informe Stryker`);
+        continue;
+      }
+      const detectados = mutantes.filter(({ status }) => status === "Killed" || status === "Timeout").length;
+      const noDetectados = mutantes.filter(({ status }) => status === "Survived" || status === "NoCoverage").length;
+      const total = detectados + noDetectados;
+      const puntuacion = total ? (100 * detectados) / total : null;
+      console.log(`${nombre}: ${puntuacion === null ? "sin mutantes puntuables" : `${puntuacion.toFixed(2)} %`}`);
+      if (puntuacion !== null && puntuacion < 85) fallos.push(`${nombre}: por debajo del 85 %`);
+    }
+  }
+  if (fallos.length) throw new Error(fallos.join("\n"));
+}
+
+function integrar(args) {
+  const opcionAutor = args.indexOf("--autor-claude");
+  const tarjetas = opcionAutor < 0 ? args : args.slice(0, opcionAutor);
+  const rutas = opcionAutor < 0 ? [] : args[opcionAutor + 1]?.split(",").map((ruta) => ruta.trim());
+  if (!tarjetas.length || new Set(tarjetas).size !== tarjetas.length || tarjetas.some((t) => !/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(t)) ||
+      (opcionAutor >= 0 && (args.length !== opcionAutor + 2 || !rutas?.every((ruta) => ruta && !/[\r\n]/.test(ruta))))) {
+    throw new Error("uso: node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]");
+  }
+  if (git(RAIZ, "symbolic-ref", "--short", "HEAD") !== "main" || git(RAIZ, "status", "--porcelain", "--untracked-files=no")) {
+    throw new Error("integrar requiere main activo y limpio de cambios versionados");
+  }
+  const main = git(RAIZ, "rev-parse", "HEAD");
+  const temporales = path.join(RAIZ, "tmp_codex/salidas");
+  fs.mkdirSync(temporales, { recursive: true });
+  const candado = path.join(temporales, ".integrar.lock");
+  fs.mkdirSync(candado);
+  try {
+    integrarLote(tarjetas, main, rutas, candado);
+  } finally {
+    fs.rmSync(candado, { recursive: true, force: true });
+  }
+}
+
+function integrarLote(tarjetas, main, rutas, temporal) {
+  const planes = tarjetas.map((tarjeta, i) => prepararIntegracion(tarjeta, main, rutas, temporal, i));
+  for (const ruta of rutas) {
+    if (!planes.some(({ autoria }) => autoria.includes(ruta))) throw new Error(`ruta de Autor-claude sin cambios: ${ruta}`);
+  }
+  if (new Set(planes.map(({ rama }) => rama)).size !== planes.length) throw new Error("el lote repite una rama de encargo");
+  let punta = main;
+  const cambios = [];
+  for (const plan of planes) {
+    const siguiente = aplicarTarjeta(plan, punta);
+    cambios.push({ tarjeta: plan.tarjeta, rutas: cambiosEn(RAIZ, punta, siguiente) });
+    punta = siguiente;
+  }
+  const informe = verificarPunta(temporal, punta, main);
+  comprobarPuntuaciones(punta, cambios, informe);
+  if (git(RAIZ, "symbolic-ref", "HEAD") !== "refs/heads/main" || git(RAIZ, "rev-parse", "HEAD") !== main ||
+      git(RAIZ, "status", "--porcelain", "--untracked-files=no")) {
+    throw new Error("main cambió durante la integración; vuelve a verificar el lote");
+  }
+  git(RAIZ, "merge", "--ff-only", punta);
+  for (const tarjeta of tarjetas) cerrar(tarjeta);
+}
+
 const [orden, ...args] = process.argv.slice(2);
 switch (orden) {
   case "preparar": preparar(args[0], args[1]); break;
@@ -255,14 +469,16 @@ switch (orden) {
   case "lanzar": await lanzar(args[0], args.slice(1)); break;
   case "estado": estado(); break;
   case "cerrar": cerrar(args[0]); break;
+  case "integrar":
   case "auditar":
   case "auditado":
     try {
-      if (orden === "auditar") auditar();
+      if (orden === "integrar") integrar(args);
+      else if (orden === "auditar") auditar();
       else auditado(args[0]);
     } catch (error) {
       fallar(error.message);
     }
     break;
-  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|cerrar|auditar|auditado …", 2);
+  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|integrar|cerrar|auditar|auditado …", 2);
 }

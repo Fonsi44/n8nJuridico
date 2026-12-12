@@ -14,6 +14,12 @@ docs/conocimiento/paginas/. Pon la búsqueda hecha (`rg -i "<tema>" docs/`) y su
 <<Copia los pasos de la tarea del plan: interfaces exactas (nombres, tipos, firmas) y los valores de la spec.
 Si hay fases, numéralas. Nada de «manejar casos límite»: di cuáles.>>
 
+## Comprobación previa
+
+<<Indica la orden que ejecutaste sobre el código actual y el fallo esperado que observaste. Si el rojo
+no aplica, explica por qué. Cita la fuente de cada cifra y registra cómo comprobaste que el alcance,
+las órdenes y la aceptación son compatibles.>>
+
 ## Archivos que puedes tocar
 
 <<Lista cerrada de rutas. Todo lo demás es solo lectura.>>

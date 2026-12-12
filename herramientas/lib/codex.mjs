@@ -1,8 +1,12 @@
-// NUEVO-PORQUE: lógica pura de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
+// NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { setTimeout as pausa } from "node:timers/promises";
 
 export const SECCIONES_OBLIGATORIAS = [
   "## Antecedentes",
   "## Lo que hay que hacer",
+  "## Comprobación previa",
   "## Archivos que puedes tocar",
   "## Tests",
   "## Aceptación",
@@ -24,6 +28,11 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
     \`... && pjm precheck <archivo>\`. Decisiones y fallos van a RESULTADO.md; el coordinador los registra.
 8c. Salidas de más de ~20 líneas (tests, logs, JSON): redirígelas a tmp_codex/salidas/<nombre>.txt y lee solo
     lo necesario con grep, head o tail. No vuelques salidas enteras.
+8d. Los tests no dependen del .git del repositorio. Compruébalos también con GIT_DIR=/nonexistent.
+8e. Las herramientas de herramientas/ son Node puro y no importan TypeScript del producto.
+8f. Postgres solo del proyecto (docker, 127.0.0.1:5433, esquema propio). Nunca uses otro servidor de la máquina.
+8g. Stryker solo sobre los archivos del encargo, con umbral ≥ 85 %. Usa pnpm verificar --sin-mutantes y nunca el Stryker global.
+8h. Está prohibido llamar a la API de Anthropic.
 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
 10. No pares a preguntar: decide de forma conservadora y explica la decisión.
 10b. Usa siempre las skills aplicables (D23): las que cite el encargo, las del repo (.agents/skills) y las
@@ -57,6 +66,10 @@ export function comprobarEncargo(texto) {
   if (!esfuerzoDe(texto)) problemas.push("se exige una única línea «Complejidad: baja|media|alta|muy alta» (D24)");
   for (const s of SECCIONES_OBLIGATORIAS) {
     if (!new RegExp(`^${s}\\s*$`, "m").test(texto)) problemas.push(`falta la sección «${s}»`);
+  }
+  if (/^## Comprobación previa[ \t]*\r?$/m.test(texto) &&
+      !/^## Comprobación previa[ \t]*\r?\n(?:[ \t]*\r?\n)*[ \t]*[^\s#]/m.test(texto)) {
+    problemas.push("la sección «## Comprobación previa» está vacía");
   }
   if (!/No pares a preguntar/.test(texto)) problemas.push("falta «No pares a preguntar»");
   const huecos = texto.match(/<<[^>]*>>/g) ?? [];
@@ -93,4 +106,88 @@ export function lineasDiff(diff) {
 /** D22: servidores MCP activos (salida de `codex mcp list --json`); un encargo trabaja sin ninguno. */
 export function mcpActivos(lista) {
   return lista.filter((s) => s.enabled).map((s) => s.name);
+}
+
+function procesosLinux() {
+  const procesos = [];
+  for (const entrada of readdirSync("/proc").filter((nombre) => /^\d+$/.test(nombre))) {
+    try {
+      const stat = readFileSync(`/proc/${entrada}/stat`, "utf8");
+      const [estado, padre] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      if (estado === "Z" || estado === "X") continue;
+      const proceso = { pid: Number(entrada), padre: Number(padre) };
+      procesos.push(proceso);
+      try { proceso.cwd = readlinkSync(`/proc/${entrada}/cwd`); } catch { /* murió o pertenece a otro usuario */ }
+    } catch { /* el proceso desapareció o no se puede leer */ }
+  }
+  return procesos;
+}
+
+function procesosConCwd() {
+  if (process.platform === "linux") return procesosLinux();
+  const procesos = [];
+  const salida = execFileSync("lsof", ["-w", "-a", "-u", String(process.getuid()), "-d", "cwd", "-FpcRn"], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 5000,
+  });
+  for (const linea of salida.split("\n")) {
+    const valor = linea.slice(1);
+    if (linea.startsWith("p")) procesos.push({ pid: Number(valor) });
+    if (linea.startsWith("R")) procesos.at(-1).padre = Number(valor);
+    if (linea.startsWith("n")) procesos.at(-1).cwd = valor;
+  }
+  return procesos;
+}
+
+function listarProcesos(buscarCwd) {
+  if (!buscarCwd) {
+    try {
+      const salida = execFileSync("ps", ["-axo", "pid=,ppid="], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 5000,
+      });
+      return salida.trim().split("\n").map((linea) => {
+        const [pid, padre] = linea.trim().split(/\s+/).map(Number);
+        return { pid, padre };
+      });
+    } catch { /* En el sandbox de macOS ps puede estar denegado. */ }
+  }
+  return procesosConCwd();
+}
+
+export function localizarProcesos(raices, cwd) {
+  const procesos = listarProcesos(Boolean(cwd));
+  const coordinador = new Set([process.pid]);
+  const padres = new Map(procesos.map(({ pid, padre }) => [pid, padre]));
+  for (let padre = process.ppid; padre > 1 && !coordinador.has(padre); padre = padres.get(padre)) {
+    coordinador.add(padre);
+  }
+  const ruta = cwd && realpathSync(cwd);
+  const pids = new Set([...raices, ...procesos.filter((p) => ruta && p.cwd === ruta).map((p) => p.pid)]
+    .filter((pid) => Number.isSafeInteger(pid) && pid > 1 && !coordinador.has(pid)));
+  for (const pid of pids) {
+    for (const hijo of procesos) {
+      if (hijo.padre === pid && !coordinador.has(hijo.pid)) pids.add(hijo.pid);
+    }
+  }
+  return [...pids].reverse();
+}
+
+function enviar(pid, senal) {
+  try { process.kill(pid, senal); return true; }
+  catch (error) {
+    if (error.code !== "ESRCH") throw error;
+    return false;
+  }
+}
+
+export async function terminarProcesos(pids) {
+  for (const pid of pids) enviar(pid, "SIGTERM");
+  for (let intento = 0; intento < 10 && pids.some((pid) => enviar(pid, 0)); intento++) await pausa(50);
+  for (const pid of pids) enviar(pid, "SIGKILL");
+  for (let intento = 0; intento < 10 && pids.some((pid) => enviar(pid, 0)); intento++) await pausa(50);
+  // Un zombi ya no puede ejecutar código, aunque el sistema todavía conserve el PID.
+  const pidsPresentes = pids.filter((pid) => enviar(pid, 0));
+  if (!pidsPresentes.length) return;
+  const vivos = new Set(procesosConCwd().map(({ pid }) => pid));
+  const pendientes = pidsPresentes.filter((pid) => vivos.has(pid));
+  if (pendientes.length) throw new Error(`siguen vivos tras SIGKILL: ${pendientes.join(", ")}`);
 }

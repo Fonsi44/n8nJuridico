@@ -16,8 +16,13 @@ Detalle completo: `docs/conocimiento/paginas/encargos-codex.md`. Órdenes: `node
    - Codex no tiene Context7 ni MCP (D22). Comprueba tú las versiones y las API (Context7, `npm view`)
      y escribe lo comprobado en el encargo.
    - Pasos copiados del plan, una lista cerrada de archivos, las órdenes de test exactas y la aceptación.
+   - En `## Comprobación previa`, registra el rojo observado sobre el código actual (o por qué no aplica),
+     la fuente de cada cifra y el cotejo entre alcance, órdenes y aceptación.
+   - Las reglas que antepone `lanzar` ya fijan tests sin `.git`, Node puro en herramientas, Postgres del
+     proyecto, Stryker focal al 85 %, `pnpm verificar --sin-mutantes` y la prohibición de la API de Anthropic.
 4. `node herramientas/codex.mjs comprobar <TARJETA>` → «encargo listo».
 5. Comitea el ENCARGO en main con el asunto `<TARJETA>: encargo …`.
 6. Lanza en segundo plano (Bash `run_in_background`): `node herramientas/codex.mjs lanzar <TARJETA>`.
    No consultes el estado sin motivo: llega una notificación al terminar.
+   Al cortar por tiempo o señal, el lanzador lista y termina los procesos del encargo, incluidos los nietos del bróker.
 7. Después, la skill `integrar-encargo`.

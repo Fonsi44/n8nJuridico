@@ -79,6 +79,12 @@ Contrasta las afirmaciones con pruebas reproducibles. Para cada hallazgo P1/P2/P
 indica archivo y línea, el fallo o riesgo concreto, su orden de prueba y la salida observada.
 Identifica como sospecha cualquier hallazgo sin prueba. El autor corrige y el auditor verifica el arreglo.
 
+## Comprobación previa
+
+El generador fijó el rango en dos hashes y obtuvo la lista de commits del historial Git de ese rango.
+El alcance de solo lectura coincide con las rutas de salida permitidas. No aplica un test en rojo de
+implementación porque el encargo pide verificar cambios existentes con pruebas locales.
+
 ## Archivos que puedes tocar
 
 Solo \`tmp_codex/RESULTADO.md\` y \`tmp_codex/salidas/*\`. Código, configuración, datos y docs son de solo lectura.
