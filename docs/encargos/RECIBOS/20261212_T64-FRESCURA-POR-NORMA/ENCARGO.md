@@ -20,7 +20,10 @@ La primera ejecución se detuvo sin `RESULTADO.md` mientras repetía la verifica
 `pnpm verificar` sin aislar la base y las pruebas aplicaron la 005 en la base del proyecto (`chat.public`; la columna
 quedó a NULL en los 528.303 trozos). No lo deshagas: lo decide el coordinador tras auditar. Para cualquier verificación
 usa **siempre** una base temporal propia (`CREATE DATABASE t64_tmp` en el mismo servidor, con 001-005 aplicadas) y
-`GITHUB_ACTIONS=true DATABASE_URL=<t64_tmp> pnpm verificar --sin-mutantes`; bórrala al terminar. Revisa tus cambios sin
+`GITHUB_ACTIONS=true DATABASE_URL=<t64_tmp> pnpm verificar --sin-mutantes`; lo mismo para `vitest` y `pnpm mutar`
+(siempre con `DATABASE_URL` de `t64_tmp`). Esta nota **prevalece** sobre la regla general «Postgres del proyecto». Bórrala
+al terminar. **La 005 queda congelada** (sha256 `1986840024c525de…`): ya consta aplicada en la base del proyecto y un
+cambio en el archivo no llegaría a ella; si necesitas otro cambio de esquema, va en una 006. Revisa tus cambios sin
 comitear antes de seguir y termina el encargo, con `tmp_codex/RESULTADO.md`.
 
 ## Lo que hay que hacer

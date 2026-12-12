@@ -25,6 +25,12 @@ Auditado por Claude el 2026-12-12.
   medirá la etapa de búsqueda con criterio comiteado antes de afirmar nada.
 - P3: Codex vio cuatro esquemas de test nuevos durante su ejecución, de otra verificación en curso (incidencia #0010).
 
+- Corrección (2026-12-12, 16:40 UTC): el commit `2a9e301` dice que el coordinador aplicó la 004 a la base del
+  proyecto, y **estaba mal**. La aplicó la propia verificación de `integrar` (fila de `schema_migrations` a las
+  15:31:03 UTC, mientras corrían sus tests): en modo local, `pnpm verificar` usa la base del proyecto y los tests migran
+  su `public` (incidencia pjm #0012). El `migrate.ts` del coordinador corrió después y no tenía nada que aplicar. Lo que
+  sí hizo el coordinador fue `indice:cargar` (528.303 trozos).
+
 Aprendido: [[recuperacion]]
 
 ## Commit
