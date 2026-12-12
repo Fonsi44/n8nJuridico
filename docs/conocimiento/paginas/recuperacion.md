@@ -14,13 +14,15 @@ respondibles la norma esperada no estaba entre las candidatas.
   documento y por norma; léxico 57, denso 77, híbrido 77 (empate denso-híbrido)
   (`…/RECIBOS/20261029_F9-4-confirmacion3/DECISION.md:7-12`; el modelo, en el prerregistro de `F9-4-rerankb`).
 - **corpushonduras, complejas** (n = 30, derecho hondureño; < 5 puntos es ruido): en F0.421, con las mismas
-  subpreguntas de Haiku en todos los brazos, ningún reordenador gana por su regla (Haiku +5,6 en rec@10, −3,4 en rec@K
-  frente a Qwen3) (`…/20261122_F0421/RESULTADO.md:4-22`). En LX.RET1, descomposición + RRF + reordenado con Haiku dio
+  subpreguntas de Haiku en todos los brazos, el reordenador local Qwen3 sube 10 puntos de rec@10 en investigación pero
+  tarda ~80 s por consulta (inviable tal cual); Haiku no se propuso (+5,6 en rec@10 y −3,4 en rec@K frente a Qwen3) (`…/20261122_F0421/RESULTADO.md:4-22`). En LX.RET1, descomposición + RRF + reordenado con Haiku dio
   rec@K 72,2 % frente a 47,2 % (`…/20261122_LX-RET1/RECIBO.md:8-14`), sin brazo que aísle la reescritura ni brazo local.
 - **Polonia** ([arXiv 2608.30929](https://arxiv.org/abs/2608.30929); 264 de 300 preguntas con su disposición en el
   corpus de 82.508 artículos): anotar con un LLM al indexar (27 % del corpus, 100 % de las referencias) y reordenar da
   Hit@1 72,3 % (BM25 61,7 %, denso 52,3 %); a k = 20 lo iguala DTF «using no model call before generation». La
-  pseudo-relevancia baja 6,1 puntos en Hit@1 y sube 6,1 en Hit@20; la reescritura sola empeora la cabeza.
+  pseudo-relevancia baja 6,1 puntos en Hit@1 y sube 6,1 en Hit@20 y 9,9 en Hit@100; la reescritura sola empeora la
+  cabeza, pero integrada en la cascada aporta 7,5 en Hit@1; la ventaja de ranking no pasa a las citas (ASCR-H 67,3 %
+  frente a DTF 70,3 %, p = 0,19).
 - **Ley Abierta** (BOE, AGPL-3.0, [caso](https://alexmj.dev/cases/leyabierta/)): hoy híbrido (BM25 + vectores int8 +
   reordenado con LLM); su primer híbrido empeoró con preguntas de ciudadanos y su arnés lo cazó. Ideas, no código.
 - Nada de esto aísla una técnica para el BOE: **cada una es un brazo a medir por tipo de pregunta.**
@@ -30,15 +32,16 @@ respondibles la norma esperada no estaba entre las candidatas.
 1. **Instrumento**: para cada caso, el informe guarda las 5 candidatas y los bloques seleccionados **antes del
    verificador** (`src/pipeline/run.ts:240-254`), y aparte el veredicto del verificador y lo citado: un rechazo del
    verificador no cuenta como fallo de búsqueda.
-2. **Dos métricas**: norma esperada entre las 5 candidatas (basta un conector `search`, que devuelve normas); recall de
-   todos los artículos necesarios entre los bloques (exige que cada brazo entregue su ranking de artículos al punto de
+2. **Dos métricas**: norma esperada entre las 5 candidatas (basta un conector `search`, que devuelve normas); recall de los
+   artículos necesarios y **cobertura del conjunto completo** (todos los de la pregunta) entre los bloques (exige que cada brazo entregue su ranking de artículos al punto de
    selección de bloques, `run.ts:118-166`, con la misma vigencia y los mismos topes).
 3. **Regla de comparación en `eval/PRERREGISTRO.md` antes de medir**: esperados con versión por fecha, denominador
    fijo, ausentes como fallos, controles emparejados (misma bolsa para cada reordenador; anotación frente al mismo índice
    sin ella), umbral, 3 réplicas, **caché de búsquedas separada por brazo** (o sin ella), guardas de latencia, coste,
    fallos técnicos y seguridad jurídica. La etapa de búsqueda solo descarta; adoptar exige el brazo de respuesta.
 4. **Batería compleja sellada**: preguntas reales primero (fallos observados, exámenes oficiales, consultas de la DGT,
-   con su reutilización comprobada), borradores de LLM como estrato aparte, tamaño 84-243 con mitad ciega.
+   con su reutilización comprobada), borradores de LLM como estrato aparte, tamaño 84-243; la mitad de desarrollo se mide con 3 réplicas y la **mitad ciega se
+   abre y se mide una sola vez**, al final, con la configuración congelada.
 5. **Índice propio** por artículo con su jerarquía, desde la copia de T42 (el chat lee el texto de la copia; el índice
    va aparte). Brazos: léxico, denso, fusión, reordenador local, reordenador Haiku, descomposición con Haiku + RRF +
    reordenador local, anotaciones al indexar. Modelos locales y créditos de OpenAI permitidos (D12; propietario).

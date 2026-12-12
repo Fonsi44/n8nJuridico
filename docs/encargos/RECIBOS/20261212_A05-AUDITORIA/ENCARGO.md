@@ -237,3 +237,12 @@ línea** de `tmp_codex/RESULTADO.md`, encima del contenido actual (consérvalo):
 con el motivo en la línea siguiente. Solo esos commits.
 D12 es decisión del propietario: di solo si está registrada fielmente. Fuera de este dictamen: el texto antiguo de la
 spec (§3, «No hay modelo local (D12)» y el tope de 5 €) se corrige en el commit siguiente.
+
+## Reapertura 2 (verificar los arreglos de la reapertura)
+
+El autor corrigió tus tres P1 y los P2 de la reapertura en `e47b4e8` (página de recuperación y vía manual de
+`encargos-codex.md`) y puso al día el diseño, el plan y `plataforma-claude.md` con D3 y D12 en `8eb6e6d`. Tu worktree
+ya está en la punta de `main`. **Primera línea**, encima del contenido actual (consérvalo):
+`Arreglos de la reapertura: CONFORME | NO CONFORME`, con el motivo en la línea siguiente. Solo `8eb6e6d` y `e47b4e8`.
+Dictamina **solo** si tus hallazgos ya listados quedan cerrados. Lo nuevo que veas va en una lista aparte para la regla
+prerregistrada de comparación, que tendrá su propia auditoría antes de cualquier brazo.

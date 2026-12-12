@@ -482,7 +482,7 @@ Reglas de `judge`, de la spec §9:
   - **Anti-fuga (B6):** `tests/eval/fuga.test.ts` lee cada `pregunta` (y cada turno de `historial`) de `eval/cases/*.jsonl`, la normaliza (minúsculas, espacios) y comprueba que no aparece en ningún archivo de `src/`, `app/` ni en los prompts de `src/pipeline/prompts.ts`. Se ve fallar copiando una pregunta en un comentario de `src/pipeline/prompts.ts`.
 - [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
 - [ ] **Step 5:** Escribir `v1.0.jsonl` con **100 casos** (spec §9, B5) **a partir de los textos reales del BOE** (fixtures guardados): 40 LITERAL, 15 SIN_RESPUESTA, 10 PREMISA_FALSA, 10 VARIOS_TURNOS, 10 DEROGADO y 15 TEMPORAL, más 5 canarios que no cuentan. Los casos se reparten entre varias normas y no se ajustan después de medir. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado (≥ 95 % de citas correctas, 0 `vigencia_falsa`, ≥ 100 casos).
-- [ ] **Step 6:** `pnpm eval` con Haiku 5.5, con los precios rellenados y siempre dentro del tope de 5 € → resultados guardados. `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`.
+- [ ] **Step 6:** `pnpm eval` con Haiku 5.5, con los precios rellenados y siempre dentro del tope de gasto (D3) → resultados guardados. `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`.
 - [ ] **Step 7: Commit** `feat(eval): abogado determinista con prerregistro y canarios`.
 
 ---
@@ -491,5 +491,5 @@ Reglas de `judge`, de la spec §9:
 
 - `pnpm typecheck && pnpm test` → 0 errores y todos los tests en verde.
 - `pnpm test:live` → BOE real en verde (una sola ejecución).
-- `pnpm eval` con Haiku 5.5 dentro del tope de 5 € → informe guardado. Anotar en `docs/evidencia/` el número de aprobados, de P0 y de abstenciones.
+- `pnpm eval` con Haiku 5.5 dentro del tope de gasto (D3) → informe guardado. Anotar en `docs/evidencia/` el número de aprobados, de P0 y de abstenciones.
 - ub-mode «Then Make it Right» con herramientas probadas (D27), todo dentro de `pnpm verificar`: complejidad ≤ 10 (ESLint) más cobertura ≥ 90 % por archivo (equivalente a crapper), jscpd (dryer) y Stryker con corte del 85 % (mutator).

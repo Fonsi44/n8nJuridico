@@ -236,7 +236,8 @@ Al pulsar una cita se ve el texto literal de esa versión y el enlace a la fuent
 ## 10. Lo que decidió el usuario
 
 - Producto: chat de suscripción; la v1 es solo la web.
-- Solo Claude Haiku 5.5 por la API, en desarrollo y en producción; sin modelo local (D9, D12).
+- Claude Haiku 5.5 por la API, en desarrollo y en producción (D9); modelos locales permitidos si una medición real
+  demuestra que sirven (D12).
 - Fuentes de la v1: BOE, EUR-Lex, DGT y TC; CENDOJ fuera.
 - 2 o 3 llamadas al LLM; todo lo demás, con código determinista.
 - Orquestación B: todo en TypeScript con Next.js.

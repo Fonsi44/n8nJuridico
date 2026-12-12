@@ -1,3 +1,72 @@
+Arreglos de la reapertura: NO CONFORME
+Se cierran los tres P1 técnicos y la puerta manual por archivo. Sigue incompleta la regla de recuperación del conjunto de artículos, quedan dos P2 de interpretación de la evidencia y persisten textos incompatibles con D3 y D12.
+
+Reapertura 2 de A05 (D33). Alcance exclusivo de `8eb6e6d` y `e47b4e8`. Revisé sus diffs y la motivación del autor. Los blobs de contexto y los recibos se consultaron como evidencia. La revisión de recuperación verifica el contrato documental. Su instrumentación y la comparación entre brazos requieren su propio prerregistro.
+
+## Skills usadas
+
+- `superpowers:using-superpowers`, selección de las guías aplicables.
+- `superpowers:requesting-code-review`, dos revisiones independientes, una de recuperación y otra de integración y D3/D12. Cotejé sus conclusiones con las fuentes y sondas locales.
+- `superpowers:verification-before-completion`, reproducción focal con y sin Git, comparación de los dos blobs, lint documental y comprobación del recibo por bytes.
+- `cierre-de-sesion`, comprobación del árbol y cierre en este recibo. Git y el registro en projectmem quedan a cargo del coordinador.
+
+## Bloqueado
+
+- El resultado local previo faltaba. Recuperé el recibo histórico versionado en `e47b4e8` y lo conservé byte por byte al final del archivo.
+- arXiv y Ley Abierta se cotejaron con las capturas locales de los originales guardadas en A05. Los recibos de CorpusHonduras y el informe de la réplica se abrieron directamente. No se repitieron mediciones ni se hicieron solicitudes de red.
+- Las pruebas de esta reapertura son focales. El lint se ejecutó en el árbol Git porque enumera sus páginas versionadas. La vía manual se verificó con una sonda de la puerta, sin ejecutar una integración.
+
+## Cambiado
+
+- `tmp_codex/RESULTADO.md` — antepuesto el dictamen de la segunda reapertura al recibo conservado.
+- `tmp_codex/salidas/reapertura2-dictamen.md` — bloque antepuesto al resultado.
+- `tmp_codex/salidas/reapertura2-regla.py` — sonda de las dos métricas de artículo, el sellado ciego y la tabla del artículo polaco.
+- `tmp_codex/salidas/reapertura2-*` — diffs, versiones de referencia y salidas de comprobación de las órdenes indicadas abajo.
+
+## Encontrado
+
+### Hallazgos anteriores cerrados
+
+| Hallazgo del recibo anterior | Arreglo y prueba fresca |
+| --- | --- |
+| P1, corte antes del verificador | `docs/conocimiento/paginas/recuperacion.md:30–32` separa los bloques recuperados del veredicto y la cita. `reapertura-sonda.mjs`, rc 0, mostró `antesDelVerificador=["a1","a2"]`, `antesDelRedactor=[]` y `razon="sin_evidencia"` tras el rechazo simulado. |
+| P1, ranking de artículos | `recuperacion.md:33–35` reserva `search` para el ranking de normas y exige que el ranking de artículos de cada brazo llegue a la selección de bloques, con vigencia y topes comunes. La misma sonda, rc 0, mostró que inyectar los dos órdenes opuestos en `search` produjo `[["a1"],["a1"]]` antes del redactor. |
+| P1, caché entre brazos | `recuperacion.md:36–39` exige separar o desactivar la caché de búsquedas. La sonda, rc 0, devolvió `["A","A"]` con caché compartida y `"B"` con caché separada. |
+| P2, alcance de 25/30 | `recuperacion.md:7–9` identifica la réplica inválida como orientativa. `verificar-recuperacion.py`, rc 0, devuelve 25 abstenciones respondibles por `sin_evidencia` sin ninguna norma esperada entre las candidatas y 5 con alguna. El informe nocturno, líneas 12–25, registra 12 abstenciones técnicas de causa indeterminada. |
+| P2, vía manual | `docs/conocimiento/paginas/encargos-codex.md:49–51` la reserva a fallos de Git o D21 y exige el 85 % de cada archivo puntuable antes de avanzar `main` y cerrar. Coincide con la skill de integración, líneas 25–28, y con `herramientas/codex.mjs:428–440,513–519`. La sonda `reapertura-puerta.mjs`, rc 0, mostró que con 90 % agregado la puerta rechaza `b.ts: 0.00 %`. |
+
+### Hallazgos anteriores pendientes
+
+- **P1 · Regla de recuperación completa**. `recuperacion.md:33–41` conserva el recall de artículos necesarios. Al abreviar el plan retiró la cobertura explícita del conjunto completo, que A05 pedía además del recall. También retiró «mitad ciega medida una vez», cuando ya quedaba por concretar su relación con las tres réplicas. La sonda de la regla, rc 0, confirmó ambas supresiones frente al padre de `e47b4e8` y obtuvo `recall=1/3, conjunto completo=0` en la misma pregunta sintética. El prerregistro debe fijar ambos resultados y la fase de apertura ciega antes de medir.
+- **P2 · Alcance de F0.421**. `recuperacion.md:13–19` elimina las inferencias genéricas sobre la reescritura y el híbrido, documenta el empate a 77/84 y conserva correctamente las diferencias Haiku–Qwen3. «Ningún reordenador gana por su regla» sigue siendo demasiado amplio para el veredicto que A05 pedía aclarar. El cotejo local, rc 0, devuelve `Reordenador local: qwen3 (c)`, +10 puntos de recall@10 en investigación y unos 80 s de cadena, inviable tal cual para servir. Haiku queda fuera de propuesta al dar +5,6 en recall@10 y −3,4 en recall@K. El resultado registra 154 de 894 llamadas de reordenado de Haiku que volvieron al orden de fusión. LX.RET1 confirma 72,2 % frente a 47,2 % para la cadena y comparte la descomposición entre brazos. [F0.421](</Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/RECIBOS/20261122_F0421/RESULTADO.md:17>) · [LX.RET1](</Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/RECIBOS/20261122_LX-RET1/RECIBO.md:8>)
+- **P2 · Alcance del estudio polaco**. `recuperacion.md:20–26` ya atribuye correctamente DTF al resumen y limita el perjuicio de la reescritura a su uso aislado en cabeza. Distingue la pérdida de 6,1 puntos de pseudo-relevancia en Hit@1 de la ganancia de 6,1 en Hit@20. Sigue faltando el contrapunto que pidió la reapertura sobre la transferencia a citas y el efecto del análisis integrado. El cotejo de arXiv, rc 0, recupera +9,9 puntos de pseudo-relevancia en Hit@100, +7,5 puntos de Hit@1 del análisis integrado y exactitud de cita ASCR-H 67,3 % frente a DTF 70,3 %, p=0,19. La ficha de Ley Abierta conserva el carácter de caso de terceros y coincide con el original guardado. [Artículo original](https://arxiv.org/html/2608.30929v1) · [Caso Ley Abierta](https://alexmj.dev/cases/leyabierta/)
+
+### Fidelidad de la actualización D3/D12
+
+- **P2 · D3**. `8eb6e6d` actualiza las menciones generales de diseño, plan y plataforma. El plan `docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md:485,494` aún fija 5 € para el paso de evaluación y la verificación final. El grep del blob, rc 0, devuelve ambos pasos vigentes. La decisión D3 y `pjm search 'tope de gasto'`, rc 0, registran 50 € autorizados en `evt_5a8b3e1c81704821b919`. La mención de 5 € en la definición original del evaluador de la spec, línea 232, queda identificada como histórica.
+- **P2 · D12**. El §3 del diseño ya reproduce el permiso condicionado. El §10 de `docs/superpowers/specs/2026-12-11-chat-juridico-design.md:239` sigue atribuyendo a D12 «sin modelo local». El mismo grep devuelve esa frase y `pjm search 'modelos locales'`, rc 0, devuelve el permiso para embeddings, reordenado y un LLM local si se mide que sirve, `evt_e97cede8cf68454589f7`. La página de plataforma describe Haiku como modelo en uso y recoge el permiso para embeddings y reordenado. D12, en DECISIONES.md:19, sigue fiel a la decisión del propietario.
+
+### Observaciones nuevas para la auditoría del prerregistro
+
+- Al citar Hit@20 en `recuperacion.md:22`, expresar la convergencia con el comparador. La tabla 2 da DTF 86,0 % y ASCR-H 84,5 %. La sonda da +1,5 puntos y el contraste pareado del artículo da p=0,45.
+- En `recuperacion.md:19`, precisar que LX.RET1 carece de un brazo con un reordenador local alternativo como Qwen3. El recibo incluye una línea base bge-base.
+- Fijar en el prerregistro los cortes de normas y bloques y la política para resultados más cortos. El instrumento documental todavía debe materializar la traza antes del verificador por caso.
+
+## Órdenes ejecutadas
+
+- `git status --short --branch`, `git rev-parse HEAD main` y `git merge-base --is-ancestor 8eb6e6d HEAD`, rc 0. HEAD y main coinciden en `e47b4e8`. `ls -l tmp_codex/RESULTADO.md`, rc 1, archivo local inicialmente ausente.
+- `git show 8eb6e6d`, `git show e47b4e8` y `git show e47b4e8^:docs/conocimiento/paginas/recuperacion.md`, rc 0. Diffs guardados, 76 y 2.776 líneas. Lectura de AGENTS.md, docs/README.md, D3/D12/D33, páginas del encargo, skills y recibo anterior.
+- `node --experimental-transform-types --disable-warning=ExperimentalWarning tmp_codex/salidas/reapertura-sonda.mjs`, `node tmp_codex/salidas/reapertura-puerta.mjs` y `python3 -I tmp_codex/salidas/verificar-recuperacion.py`, rc 0 con y sin `GIT_DIR=/nonexistent`. `cmp` de cada par de salidas, rc 0.
+- `python3 -I tmp_codex/salidas/reapertura2-regla.py < tmp_codex/salidas/reapertura2-padre-recuperacion.md`, rc 0 con y sin `GIT_DIR=/nonexistent` y `cmp` rc 0. Salidas de la fixture y de la tabla citadas arriba.
+- `rg -n` de cifras y método en los cuatro recibos de CorpusHonduras, rc 0, nueve coincidencias en `reapertura2-cifras-locales.txt`. `rg -n` de DTF, pseudo-relevancia, análisis de consulta y exactitud de cita en `web-arxiv-html.txt`, rc 0, extracto `reapertura2-arxiv.txt`. `sed -n '151,160p;379,382p'` añade tamaños, cobertura y p=0,45. `rg -ni 'citizen|ciudadan|hybrid|híbrido' tmp_codex/salidas/web-source-1.txt`, rc 0.
+- `git grep -n -Ei 'sin modelo local|no hay modelo local|tope de 5 €' 8eb6e6d -- docs/superpowers/plans docs/superpowers/specs`, rc 0, cuatro coincidencias guardadas. Desde el principal, `pjm search` para «modelos locales», «50 euros» y «tope de gasto», rc 0. «50 euros» sin resultados, la tercera consulta sí recuperó D3.
+- `node herramientas/saber.mjs lint`, rc 0, 18 páginas y avisos 40/40 en CLAUDE.md y 30/30 en DECISIONES. `git diff --check 8eb6e6d^ 8eb6e6d` y el equivalente de `e47b4e8` acotado a las dos páginas auditadas, rc 0. El chequeo completo de `e47b4e8` dio rc 2 por espacios en parches archivados y una línea vacía en un log de recibo.
+- `git show e47b4e8:docs/encargos/RECIBOS/20261212_A05-AUDITORIA/RESULTADO.md`, `python3 -I` para anteponer el dictamen y comprobar el sufijo por bytes, y `git status --short`, rc 0. Árbol versionado limpio.
+
+Siguiente paso: El autor corrige los puntos pendientes y el coordinador somete el prerregistro de comparación a su propia auditoría antes de ejecutar cualquier brazo.
+
+---
+
 Arreglos A05: NO CONFORME
 El plan ya exige trazas por caso y una regla previa, pero permite medir después del verificador, comparar brazos con resultados de caché cruzados y evaluar un índice por artículo mediante una interfaz que devuelve normas. Quedan además afirmaciones sin respaldo en el resumen de evidencia y una vía manual que omite explicitar la puerta por archivo.
 
