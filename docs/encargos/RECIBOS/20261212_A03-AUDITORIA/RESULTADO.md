@@ -1,3 +1,5 @@
+Enmienda 2: CONFORME
+La frase tachada retira la dirección de sesgo infundada y la guarda rechaza el contraejemplo (2 ≤ 0 + 3). Las pruebas simuladas confirman el veto a 403/429 del BOE y que el 429 del modelo cuenta como abstención técnica si agota sus reintentos. Evidencia en `tmp_codex/salidas/a03-enmienda2-evidencia.md`.
 Enmienda 1: CONFORME
 El denominador sigue siendo 80 si falta un caso, el alcance no aumenta y la repetición o inclusión de un caso ajeno aborta con rc=1. La huella publicada coincide.
 

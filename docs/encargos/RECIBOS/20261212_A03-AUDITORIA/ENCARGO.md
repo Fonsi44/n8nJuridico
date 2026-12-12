@@ -203,3 +203,12 @@ antes de empezar el resto del rango: `Enmienda 1: CONFORME` o `Enmienda 1: NO CO
 siguiente.
 Un `RESULTADO.md` sin hallazgos (o sin «sin hallazgos» explícito, por commit) para el resto del rango no se acepta: la
 primera ejecución se detuvo a los 120 s con el rango pendiente.
+
+## Reapertura 2 (solo la enmienda 2; corta)
+
+Tu worktree ya está en `40f4b22`. Audita **solo** la enmienda 2 de `eval/PRERREGISTRO.md` y la frase tachada de la
+enmienda 1, contra tus dos P2 nuevos. **Primera línea** de `tmp_codex/RESULTADO.md`: `Enmienda 2: CONFORME` o
+`Enmienda 2: NO CONFORME`, con el motivo en la siguiente. Añade esas dos líneas **encima** del contenido actual de
+`tmp_codex/RESULTADO.md` (cópialo de `docs/encargos/RECIBOS/20261212_A03-AUDITORIA/RESULTADO.md` si no está) y conserva
+el resto. Nada más del rango: ya lo auditaste. No leas los informes de
+`eval/resultados/` ni la salida de la línea base.
