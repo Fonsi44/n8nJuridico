@@ -348,3 +348,17 @@ adopciones o gasto, y después el resto por muestreo declarado.
 Prohibido: abrir `.env.local`, llamar al BOE, a Anthropic o a OpenAI, y escribir en Postgres (solo lectura del catálogo
 si hace falta). No ejecutes `pnpm verificar`, `pnpm mutar` ni `vitest` contra la base del proyecto (pjm #0012); si necesitas
 Postgres, crea una base temporal propia (`CREATE DATABASE a09_tmp`) y bórrala al terminar.
+
+## Reapertura (verificar los arreglos del autor)
+
+El coordinador aplicó tus hallazgos en `101d387` (correcciones en su sitio, diciendo que estaban mal). Verifica, de solo
+lectura y con las mismas prohibiciones, que cada P2 y P3 queda corregido o declarado, y que ninguna corrección introduce
+una afirmación nueva sin respaldo:
+- `docs/evidencia/2026-12-12-busqueda-local.md` (429 finales, N=25, denominadores sobre 105, juez en etapa, id máximo y
+  reservas finales, «el primer puesto», variante A de la sonda);
+- `docs/evidencia/2026-12-12-brazos.md` (denominadores y umbral de cobertura);
+- `eval/PRERREGISTRO.md` (corrección del juez v3);
+- `.projectmem/plan.md` (102 indebidas ordinarias y criterio de clasificación);
+- `T65-BUSQUEDA-RAPIDA/REVISION.md` y `docs/evidencia/2026-12-12-compara-t65.ts` (218 consultas: comprueba con el código
+  que el juego es el pedido, sin ejecutarlo contra la base).
+Dictamen final: CONFORME o los hallazgos que queden, con su prueba.
