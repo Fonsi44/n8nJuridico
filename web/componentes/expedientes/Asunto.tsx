@@ -14,7 +14,6 @@ import { Escritorio } from "../Escritorio";
 import { Folios } from "../chat/Folios";
 import { Resultado } from "../chat/Resultado";
 import { usePrepararConsulta } from "../chat/borrador";
-import { Legajo } from "../arte/Legajo";
 import { Añadir, Compartir, Seccion, Tarea } from "./Acciones";
 import { primerPasaje, type Folio } from "../../lib/chat/folios";
 import type { Expediente } from "../../lib/expedientes/contrato";
@@ -35,7 +34,7 @@ function Firma({ iso, autor }: { iso: string; autor: string }) {
 }
 function Actividad({ expediente }: Datos) {
   return (
-    <details className="actividad-asunto" id="actividad">
+    <details className="actividad-asunto" id="actividad" tabIndex={-1}>
       <summary>
         <span className="linea">
           <History size={19} /> Actividad del expediente
@@ -119,28 +118,39 @@ function primerFolio(expediente: Expediente) {
 }
 
 function Indice({ expediente }: Datos) {
+  const destinos = [
+    ["tareas", "Tareas pendientes", expediente.tareas.filter((t) => !t.hecha).length],
+    ["notas", "Notas", expediente.notas.length],
+    ["consultas", "Consultas", expediente.guardados.length],
+    ["actividad", "Actividad", expediente.actividad.length],
+  ] as const;
+  function mostrar(id: string, elemento: HTMLAnchorElement) {
+    const destino = document.getElementById(id);
+    if (!destino) return;
+    elemento.closest("dialog")?.close();
+    if (destino instanceof HTMLDetailsElement) destino.open = true;
+    destino.focus({ preventScroll: true });
+    destino.scrollIntoView({ block: "start" });
+  }
   return (
-    <div className="indice-asunto">
-      <figure>
-        <Legajo />
-      </figure>
+    <nav className="indice-asunto" aria-label="Índice del expediente">
       <h3>Índice del expediente</h3>
-      <dl>
-        <div>
-          <dt>Tareas pendientes</dt>
-          <dd>{expediente.tareas.filter((t) => !t.hecha).length}</dd>
-        </div>
-        <div>
-          <dt>Notas</dt>
-          <dd>{expediente.notas.length}</dd>
-        </div>
-        <div>
-          <dt>Consultas</dt>
-          <dd>{expediente.guardados.length}</dd>
-        </div>
-      </dl>
+      {destinos.map(([id, nombre, n]) => (
+        <a
+          key={id}
+          href={"#" + id}
+          onClick={(e) => {
+            e.preventDefault();
+            mostrar(id, e.currentTarget);
+          }}
+          className="entre"
+        >
+          <span>{nombre}</span>
+          <strong>{n}</strong>
+        </a>
+      ))}
       <p>Abra una cita de una respuesta guardada para cotejarla aquí con la ley.</p>
-    </div>
+    </nav>
   );
 }
 

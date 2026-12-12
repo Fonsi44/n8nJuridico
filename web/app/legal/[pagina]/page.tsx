@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Publica } from "../../../componentes/Publica";
@@ -65,18 +66,31 @@ export default async function Legal({ params }: { params: Promise<{ pagina: stri
   const datos = textos[validada.data];
   return (
     <Publica>
-      <article className="articulo">
-        <h1>{datos.titulo}</h1>
-        <p>
-          <strong>Borrador pendiente de revisión del propietario</strong>
-        </p>
-        {datos.apartados.map(([titulo, texto]) => (
-          <section key={titulo}>
-            <h2>{titulo}</h2>
-            <p>{texto}</p>
-          </section>
-        ))}
-      </article>
+      <div className="documentos-legales">
+        <nav aria-label="Documentos legales">
+          {Object.entries(textos).map(([id, ficha]) => (
+            <Link
+              key={id}
+              href={"/legal/" + id}
+              aria-current={validada.data === id ? "page" : undefined}
+            >
+              {ficha.titulo}
+            </Link>
+          ))}
+        </nav>
+        <article className="articulo">
+          <h1>{datos.titulo}</h1>
+          <p>
+            <strong>Borrador pendiente de revisión del propietario</strong>
+          </p>
+          {datos.apartados.map(([titulo, texto]) => (
+            <section key={titulo}>
+              <h2>{titulo}</h2>
+              <p>{texto}</p>
+            </section>
+          ))}
+        </article>
+      </div>
     </Publica>
   );
 }

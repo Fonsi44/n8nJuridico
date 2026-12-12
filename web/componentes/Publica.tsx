@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "./ui/button";
 import { Separator } from "./ui/separator";
+import { Navegacion } from "./Navegacion";
 import { Marca } from "./Marca";
 import { SelectorTema } from "./Tema";
 
@@ -15,20 +16,7 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
       <header className="entre cabecera-publica">
         <Marca />
         <nav className="linea" aria-label="Navegación principal">
-          <Link href="/#expedientes" className="accion enlace-metodo">
-            Expedientes
-          </Link>
-          <Link href="/normas" className="accion enlace-metodo">
-            Normas
-          </Link>
-          <Link href="/metodo" className="accion enlace-metodo">
-            Cómo verificamos
-          </Link>
-          {preciosVisibles() && (
-            <Link className="accion" href="/precios">
-              Precios
-            </Link>
-          )}
+          <Navegacion precios={preciosVisibles()} />
           <Separator orientation="vertical" />
           <SelectorTema />
           <Button asChild>

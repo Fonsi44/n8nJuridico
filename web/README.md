@@ -32,6 +32,8 @@ Playwright controla el puerto 3199 durante las pruebas. `recorridos/grabaciones.
 
 En `/normas` la búsqueda contrasta las palabras con el título de `source_docs`. No busca en el articulado. La navegación a `/normas/BOE-A-1994-26003?articulo=9` distingue el artículo 9 del 9 bis. Se lee primero el índice ordenado por `copy_position` de esa norma, después el bloque seleccionado por identificador. En la vista independiente la referencia es la última redacción de la copia, sin inferir su aplicabilidad. El folio del chat conserva la aplicada en la respuesta.
 
+El buscador también ofrece accesos al plazo mínimo del alquiler, las vacaciones anuales y el derecho de desistimiento. Dentro de una norma, el filtro admite un título o un número con sufijo. Intro abre una coincidencia inequívoca. «Copiar enlace al artículo» lleva al bloque identificado en la última redacción de la copia, aunque se esté comparando otra fecha. Si se deniega el portapapeles, queda seleccionada la URL para copiarla a mano.
+
 En la regla de vigencia las marcas corresponden a redacciones en orden cronológico. La distancia entre marcas no mide días. El rombo identifica la referencia. La comparación parte de la redacción elegida y llega a la de referencia. Se puede leer cualquiera completa. Si la copia no contiene la misma redacción que la cita, el folio mantiene el texto recibido y avisa sin atribuir otra versión.
 
 La consulta local y la prueba de navegador pueden coexistir. Para ello use `pnpm -C web start` con el puerto fijo 3100. Playwright usa exclusivamente el bucle local IPv6 `[::1]` en el mismo puerto y rechaza reutilizar un servidor ajeno.
@@ -39,6 +41,8 @@ La consulta local y la prueba de navegador pueden coexistir. Para ello use `pnpm
 ## Portada y contenido editorial
 
 La demostración pública lee en el servidor la respuesta grabada del alquiler y contrasta sus versiones con la copia local. No envía preguntas ni ofrece como propia una respuesta a lo que escriba el visitante. Los cuatro temas mantienen su posición. F1 identifica el mismo artículo. El subrayado se limita al texto de la grabación dentro del párrafo y «Preparar cita» incluye su referencia. En el modo de comparación se retiran los controles de la versión aplicada. La coincidencia literal no certifica la interpretación. Las fotografías se sirven desde `public/fotos/` mediante `getImageProps`. Autores, fichas de Wikimedia Commons y licencias en `/creditos`. Las páginas de aviso legal, privacidad y condiciones son borradores y requieren la revisión del propietario.
+
+En móvil, «Abrir navegación» da acceso a las mismas secciones públicas que la barra de escritorio. Los tres borradores legales se enlazan entre sí. En el área personal, el índice del expediente lleva a las secciones y abre la lista de actividad.
 
 El método admite un archivo opcional `web/content/metricas.json`, con un array de objetos `{ nombre, valor, unidad, fecha }`, valor numérico y fecha ISO. Este formato se propone al núcleo para las mediciones autorizadas. Si falta o no es válido, se omite la sección. La ruta de precios necesita tanto `WEB_PRECIOS=1` como planes aprobados en `config/planes.ts`.
 

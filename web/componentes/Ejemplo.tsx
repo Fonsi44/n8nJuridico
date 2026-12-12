@@ -110,6 +110,7 @@ function FolioPublico({
       <Regla
         aplicada
         muestra
+        conSelector
         base={datos.version}
         versiones={datos.versiones}
         key={revision}

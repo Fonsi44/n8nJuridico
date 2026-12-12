@@ -65,3 +65,17 @@ El diseño anterior separaba la pregunta de las sugerencias con una zona vacía 
 - `app/chat.css:270` — la última fecha se recortaba en el ancho de 1024 px. Los márgenes responden al ancho del propio folio. El control de la fecha debe entrar entero en la prueba de navegador.
 
 Comprobé en Chrome la vista inicial en 1440, 1024, 390, 320 y 960 px. También inspeccioné las capturas `cotejo-mesa` con cuenta a 1440, 1024 y 390, el modo oscuro y la selección del tercer F1. En móvil el editor permanece al alcance mientras la respuesta se desplaza y el folio se lee en su propio diálogo. La mesa de 1024 permite cotejar en paralelo sin perder las nueve fechas. Los textos largos siguen necesitando desplazamiento vertical. Al pasar el ratón, un estilo compartido reducía el contraste de F1 a 1,37. Se reservó el fondo de cotejo y se indica el puntero con un contorno. Eliminé el fundido de entrada porque la medición durante la llegada detectó 4,3 en textos pequeños. La hoja solo se desplaza, con movimiento reducido desactivado por completo.
+
+## Parte 4. Método, búsqueda, lectura y gestión
+
+En las capturas a 1440, 1024 y 390 px revisé el método, el buscador, la norma, el aviso de privacidad y el expediente. La explicación del método dejaba demasiado espacio al adorno. Ahora abre con la diferencia entre localizar una cita y valorar si se aplica al caso. La [Biblioteca Nacional de España, de Emilio J. Rodríguez Posada](https://commons.wikimedia.org/wiki/File:Biblioteca_Nacional_de_Espa%C3%B1a_(25764730141).jpg), CC BY-SA 2.0, se conserva en color. En el móvil el enlace a la prueba queda antes de la foto. El buscador da prioridad al formulario y a tres lecturas directas. Una vez elegida la norma se retira la foto para dedicar el ancho al articulado.
+
+- `componentes/Navegacion.tsx:34` — a 390 px la barra se quedaba sin enlaces de navegación. El menú compacto ofrece las mismas rutas y marca la actual.
+- `componentes/normas/Indice.tsx:25` — filtrar por 9 devolvía también el 9 bis. Se distingue la coincidencia exacta al pulsar Intro. Se mantienen los otros resultados para recorrerlos.
+- `app/normas.css:141` — el cambio simultáneo de fondo y letra al elegir un apartado daba 4,02 de contraste durante la transición. La inversión de colores ahora es inmediata.
+- `componentes/normas/Enlace.tsx:9` — el enlace apunta al bloque y avisa de qué redacción se abrirá. La URL queda disponible para copiar a mano si el navegador lo impide.
+- `componentes/expedientes/Asunto.tsx:125` — la ilustración del legajo consumía espacio sin ayudar a trabajar. El índice muestra recuentos, mueve el foco al contenido y abre la actividad. En móvil se accede desde los folios.
+
+En Chrome medí el desbordamiento de la cabecera y el documento en 320, 360, 366, 390, 800, 821, 870, 960, 1024 y 1440 px, en la portada, método, búsqueda, artículo 9, privacidad y créditos. La página cabe a esas anchuras. En el artículo se conserva el desplazamiento horizontal del índice en móvil. El título del expediente y los correos largos se parten en varias líneas para conservar el texto completo. La legibilidad del correo en el carril estrecho tiene ese coste.
+
+En el artículo 38 del Estatuto de los Trabajadores, la captura inicial mostraba una lista de una sola opción, un punto y el mismo año a los dos lados. Ahora se lee la única fecha disponible y se recupera espacio para el artículo. Se comprobó a los tres tamaños que la entrada de índice elegida está en pantalla.

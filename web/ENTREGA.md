@@ -1422,3 +1422,172 @@ Running 66 tests using 1 worker
   66 passed (1.0m)
 [rc=0]
 ```
+
+## Rediseño 4. Páginas interiores
+
+El paso de portada se confirmó antes de ejecutar `git rebase main` y quedó con la referencia `bc8ee94` después del rebase. La mesa se cerró en `85e6eef`. Los dos scripts de arranque de usuario están fijados a `-H 127.0.0.1 -p 3100`. La revisión de capturas a 1440, 1024 y 390 está en [DISENO.md](./DISENO.md). La web local se arranca sin destino de chat.
+
+El método usa una fotografía de la Biblioteca Nacional con crédito y licencia en `/creditos`. Hay navegación móvil, saltos al alquiler, vacaciones y desistimiento, índice por número con sufijos, enlace al bloque, selector de fecha y navegación entre los borradores legales. En despacho y expediente se redujo el espacio perdido y los recuentos ahora llevan a las secciones. Los planes permanecen ocultos.
+
+En rojo, `node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e paginas.spec.ts --timeout=4200` dio 5 fallos. En el recorrido focal posterior, 15 pasaron y axe detectó un contraste intermedio de 4,02 al cambiar de artículo. Se corrigió el estilo y se añadió cobertura del permiso denegado para copiar un enlace.
+
+Al revisar las capturas finales se detectó una lista con una única redacción en el artículo 38. La nueva prueba en rojo (`e2e paginas.spec.ts --grep "1440 px" --timeout=5800`, por la cola) encontró un selector donde se esperaban cero. Se sustituyó por la fecha en texto y se repitieron las cinco comprobaciones.
+
+Comprobaciones adicionales en 127.0.0.1. El texto completo de las nueve fechas de la LAU coincidió con su redacción en la grabación. Cero errores de consola. En oscuro a 390 y 1440 px, axe no detectó infracciones en método, normas, artículo 38 del Estatuto, privacidad y créditos. La portada, el método y la mesa devolvieron HTTP 200.
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  10 passed (10)
+      Tests  28 passed (28)
+   Start at  11:08:53
+   Duration  2.20s (environment 35%, import 30%, tests 29%, transform 3%, setup 1%, worker 1%)
+
+    Isolate  10 workers spawned · ~106ms startup each (spawn + environment, per file)
+             at least ~958ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 14ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 243ms
+  Running TypeScript ...
+  Finished TypeScript in 945ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/15) ...
+  Generating static pages using 2 workers (3/15)
+  Generating static pages using 2 workers (7/15)
+  Generating static pages using 2 workers (11/15)
+✓ Generating static pages using 2 workers (15/15) in 87ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia
+├ ƒ /api/copia/[id]
+├ ƒ /api/cuenta
+├ ƒ /api/despacho
+├ ƒ /api/expedientes
+├ ƒ /api/expedientes/[id]
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /api/sesion
+├ ƒ /creditos
+├ ƒ /despacho
+├ ƒ /expedientes/[id]
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+
+Running 72 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:7:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (2.0s)
+  ✓   2 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Doble Nacionalidad (1.5s)
+  ✓   3 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.5s)
+  ✓   4 recorridos/chat.spec.ts:74:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.5s)
+  ✓   5 recorridos/cuenta.spec.ts:9:1 › el chat exige sesión antes de aceptar una consulta (16ms)
+  ✓   6 recorridos/cuenta.spec.ts:16:1 › el alta abre una sesión y mis conversaciones se recuperan después de salir (3.3s)
+  ✓   7 recorridos/cuenta.spec.ts:59:1 › el límite diario se respeta con peticiones concurrentes y se conservan los bytes del SSE (604ms)
+  ✓   8 recorridos/cuenta.spec.ts:82:1 › la cuenta solo recibe su propio historial y puede recuperar también una abstención (1.1s)
+  ✓   9 recorridos/cuenta.spec.ts:113:1 › el alta solo admite el correo y la clave del titular, y el cierre termina la sesión (134ms)
+  ✓  10 recorridos/cuenta.spec.ts:130:1 › en móvil el acceso desde el compositor conserva la pregunta sin enviarla (860ms)
+  ✓  11 recorridos/cuenta.spec.ts:159:1 › desde nueva consulta se puede volver al hilo anterior sin duplicar la pregunta (1.4s)
+  ✓  12 recorridos/diseno.spec.ts:6:1 › primera visita en papel claro incluso con el dispositivo oscuro y modo del sistema opcional (388ms)
+  ✓  13 recorridos/diseno.spec.ts:23:3 › la portada da espacio a las letras y permite cambiar el tema a 1440 px (728ms)
+  ✓  14 recorridos/diseno.spec.ts:23:3 › la portada da espacio a las letras y permite cambiar el tema a 1024 px (637ms)
+  ✓  15 recorridos/diseno.spec.ts:23:3 › la portada da espacio a las letras y permite cambiar el tema a 390 px (544ms)
+  ✓  16 recorridos/diseno.spec.ts:47:3 › cotejo en la primera pantalla a 1440 px (904ms)
+  ✓  17 recorridos/diseno.spec.ts:47:3 › cotejo en la primera pantalla a 1024 px (811ms)
+  ✓  18 recorridos/diseno.spec.ts:47:3 › cotejo en la primera pantalla a 390 px (748ms)
+  ✓  19 recorridos/diseno.spec.ts:79:1 › al comparar se retira la conexión con la cita y repetir F1 recupera el pasaje (292ms)
+  ✓  20 recorridos/diseno.spec.ts:97:1 › desde la portada se llega a los resultados por título con Intro (344ms)
+  ✓  21 recorridos/diseno.spec.ts:105:3 › fotografía de apertura y prueba completa visibles desde el inicio a 1440 px (303ms)
+  ✓  22 recorridos/diseno.spec.ts:105:3 › fotografía de apertura y prueba completa visibles desde el inicio a 390 px (300ms)
+  ✓  23 recorridos/diseno.spec.ts:132:1 › la portada sirve sus fotos sin excepciones en la política de seguridad (247ms)
+  ✓  24 recorridos/escritorio.spec.ts:4:1 › puedo plegar el carril y ajustar los folios con teclado o ratón sin perder mi pregunta (754ms)
+  ✓  25 recorridos/escritorio.spec.ts:49:1 › la paleta permite buscar sin acentos y recorrer las órdenes sin mover el borrador (199ms)
+  ✓  26 recorridos/escritorio.spec.ts:70:1 › se puede consultar una norma desde la columna de folios sin enviar la pregunta (360ms)
+  ✓  27 recorridos/escritorio.spec.ts:81:3 › la consulta empieza en el editor y conserva el literal a 1440 px (1.7s)
+  ✓  28 recorridos/escritorio.spec.ts:81:3 › la consulta empieza en el editor y conserva el literal a 1024 px (1.8s)
+  ✓  29 recorridos/escritorio.spec.ts:81:3 › la consulta empieza en el editor y conserva el literal a 390 px (1.6s)
+  ✓  30 recorridos/escritorio.spec.ts:111:1 › se distingue la frase activa aunque las cuatro remitan a F1 y se puede desplegar el literal (1.8s)
+  ✓  31 recorridos/expedientes.spec.ts:5:1 › puedo abrir un expediente privado, anotar, fechar una tarea y marcarla como hecha (1.6s)
+  ✓  32 recorridos/expedientes.spec.ts:48:1 › el titular puede incorporar una cuenta al despacho y retirarla (1.2s)
+  ✓  33 recorridos/expedientes.spec.ts:72:1 › se comprueba el permiso al compartir, al retirar el acceso y al guardar anotaciones (400ms)
+  ✓  34 recorridos/expedientes.spec.ts:105:1 › puedo guardar la respuesta y la abstención sin publicar el resto de la conversación (2.6s)
+  ✓  35 recorridos/expedientes.spec.ts:151:1 › compartir la carpeta requiere una acción del titular y se puede volver a privado (743ms)
+  ✓  36 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la nota (588ms)
+  ✓  37 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la tarea (596ms)
+  ✓  38 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la consulta (1.4s)
+  ✓  39 recorridos/expedientes.spec.ts:221:1 › la actividad cuenta una sola vez la misma tarea confirmada desde dos pestañas (259ms)
+  ✓  40 recorridos/grabacion.spec.ts:4:1 › los cuatro temas conservan su lugar y cada fragmento se lee en su párrafo original (795ms)
+  ✓  41 recorridos/grabacion.spec.ts:40:1 › en 1995 no se mezcla el texto completo de 2026 ni la norma que lo fijó (375ms)
+  ✓  42 recorridos/grabacion.spec.ts:61:1 › la fecha exacta se puede elegir sin pasar el puntero y distingue cambios de texto idéntico (528ms)
+  ✓  43 recorridos/grabacion.spec.ts:76:1 › en móvil se vuelve al F1 que se pulsó en la respuesta completa (302ms)
+  ✓  44 recorridos/grabacion.spec.ts:88:1 › a 1440 × 900 se ve la regla y F1 abre el pasaje con su contexto (380ms)
+  ✓  45 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (412ms)
+  ✓  46 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.3s)
+  ✓  47 recorridos/lectura.spec.ts:60:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.3s)
+  ✓  48 recorridos/lectura.spec.ts:82:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.5s)
+  ✓  49 recorridos/lectura.spec.ts:108:1 › la paleta sin selección protege el borrador y permite desactivar la barra (352ms)
+  ✓  50 recorridos/lectura.spec.ts:129:1 › la leyenda del atajo mantiene contraste al pasar el puntero (439ms)
+  ✓  51 recorridos/lectura.spec.ts:135:1 › la acción de buscar se lee sin partir la palabra (186ms)
+  ✓  52 recorridos/lectura.spec.ts:150:1 › en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar (1.3s)
+  ✓  53 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (477ms)
+  ✓  54 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (522ms)
+  ✓  55 recorridos/mesa.spec.ts:33:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (506ms)
+  ✓  56 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.3s)
+  ✓  57 recorridos/normas.spec.ts:38:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.8s)
+  ✓  58 recorridos/normas.spec.ts:53:1 › la candidata de la abstención abre el visor propio (1.6s)
+  ✓  59 recorridos/normas.spec.ts:64:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (623ms)
+  ✓  60 recorridos/normas.spec.ts:73:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (152ms)
+  ✓  61 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 1440 px (1.4s)
+  ✓  62 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 1024 px (1.3s)
+  ✓  63 recorridos/paginas.spec.ts:5:3 › método, selección de normas e índice legal accesibles a 390 px (1.3s)
+  ✓  64 recorridos/paginas.spec.ts:46:1 › el índice distingue 9 y 9 bis al escribir el número e ir al artículo con Intro (553ms)
+  ✓  65 recorridos/paginas.spec.ts:68:1 › sin permiso de portapapeles deja seleccionada la URL exacta del apartado (321ms)
+  ✓  66 recorridos/paginas.spec.ts:87:1 › desde el índice del expediente se llega a las notas y a la actividad (763ms)
+  ✓  67 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (864ms)
+  ✓  68 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (555ms)
+  ✓  69 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (762ms)
+  ✓  70 recorridos/portada.spec.ts:54:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (342ms)
+  ✓  71 recorridos/portada.spec.ts:69:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (360ms)
+  ✓  72 recorridos/portada.spec.ts:93:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (704ms)
+
+  72 passed (1.1m)
+[rc=0]
+```

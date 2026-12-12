@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { Publica } from "../../../componentes/Publica";
+import { Enlace } from "../../../componentes/normas/Enlace";
 import { Regla } from "../../../componentes/normas/Regla";
 import { Indice } from "../../../componentes/normas/Indice";
 import { identificador, bloqueId } from "../../../lib/chat/contrato";
@@ -32,13 +33,13 @@ function Navegacion({ id, indice, actual }: { id: string; indice: Entrada[]; act
   return (
     <nav className="entre secuencia" aria-label="Recorrer el articulado">
       {anterior && (
-        <Link className="accion" href={rutaNorma(id, anterior.id)}>
+        <Link className="accion" href={rutaNorma(id, anterior.id) + "#articulo"}>
           <ChevronLeft size={18} />
           {anterior.titulo || "Texto inicial"}
         </Link>
       )}
       {siguiente && (
-        <Link className="accion" href={rutaNorma(id, siguiente.id)}>
+        <Link className="accion" href={rutaNorma(id, siguiente.id) + "#articulo"}>
           {siguiente.titulo || "Siguiente"}
           <ChevronRight size={18} />
         </Link>
@@ -47,12 +48,15 @@ function Navegacion({ id, indice, actual }: { id: string; indice: Entrada[]; act
   );
 }
 
-function Articulado({ bloque }: { bloque: Contenido }) {
+function Articulado({ id, bloque }: { id: string; bloque: Contenido }) {
   const base = bloque.versiones.at(-1);
   if (!base) return <p>No hay redacciones de este apartado en la copia.</p>;
   return (
-    <article className="articulado">
-      <h2>{bloque.titulo || "Texto inicial"}</h2>
+    <article className="articulado" id="articulo" tabIndex={-1}>
+      <div className="entre encabezado-articulo">
+        <h2>{bloque.titulo || "Texto inicial"}</h2>
+        <Enlace id={id} bloque={bloque.id} key={bloque.id} />
+      </div>
       <p className="ayuda">Referencia de lectura · Última redacción de la copia</p>
       <p className="ayuda">
         <a href={enlaceBOE(base.idNorma)} target="_blank" rel="noreferrer">
@@ -60,7 +64,7 @@ function Articulado({ bloque }: { bloque: Contenido }) {
         </a>{" "}
         · Publicación del {fecha(base.fechaPublicacion)}
       </p>
-      <Regla versiones={bloque.versiones} base={base} key={bloque.id}>
+      <Regla conSelector versiones={bloque.versiones} base={base} key={bloque.id}>
         <div className="texto-legal literal">{base.text || "Esta redacción no contiene texto."}</div>
       </Regla>
     </article>
@@ -110,7 +114,7 @@ export default async function Visor({ params, searchParams }: Parametros) {
         <div className="bloque">
           {bloque ? (
             <>
-              <Articulado bloque={bloque} />
+              <Articulado id={id} bloque={bloque} />
               <Navegacion id={id} indice={norma.indice} actual={bloque.id} />
             </>
           ) : (

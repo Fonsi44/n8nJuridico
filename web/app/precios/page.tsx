@@ -6,7 +6,7 @@ export default function Precios() {
   if (!preciosVisibles()) notFound();
   return (
     <Publica>
-      <article className="articulo">
+      <article className="articulo planes-aprobados">
         <h1>Precios</h1>
         {planes.map((p) => (
           <section key={p.nombre}>

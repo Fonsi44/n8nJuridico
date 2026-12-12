@@ -12,6 +12,7 @@ type Datos = {
   base: Version;
   aplicada?: boolean;
   muestra?: boolean;
+  conSelector?: boolean;
   pie?: ReactNode;
   children: ReactNode;
 };
@@ -49,15 +50,23 @@ function SelectorDeFecha({ versiones, actual, elegir }: Pick<Eje, "versiones" | 
 }
 
 function EjeVigencia({ versiones, actual, referencia, aplicada, elegir, selector }: Eje) {
+  if (versiones.length === 1) {
+    const { fechaVigencia } = versiones[0];
+    return (
+      <section className="regla" aria-label="Regla de vigencia">
+        <p>
+          Única redacción en la copia · <time dateTime={fechaVigencia}>{fecha(fechaVigencia)}</time>
+        </p>
+      </section>
+    );
+  }
   const nombre = aplicada ? "aplicada" : "referencia";
   return (
     <section className="regla" aria-label="Regla de vigencia">
       <div className="entre cabeza-regla">
         <h4>Regla de vigencia</h4>
         {selector && <SelectorDeFecha {...{ versiones, actual, elegir }} />}
-        <span className={selector ? "solo-lector" : "ayuda"}>
-          {versiones.length === 1 ? "Una redacción" : versiones.length + " redacciones"}
-        </span>
+        <span className={selector ? "solo-lector" : "ayuda"}>{versiones.length} redacciones</span>
       </div>
       <div className="eje">
         {versiones.map((v, i) => {
@@ -216,7 +225,15 @@ function AtajoComparacion({
   );
 }
 
-export function Regla({ versiones, base, aplicada = false, muestra = false, pie, children }: Datos) {
+export function Regla({
+  versiones,
+  base,
+  aplicada = false,
+  muestra = false,
+  conSelector,
+  pie,
+  children,
+}: Datos) {
   const referencia = indiceVersion(versiones, base);
   const [actual, elegir] = useState(referencia);
   const mostrarCita = muestra && actual === referencia;
@@ -247,7 +264,7 @@ export function Regla({ versiones, base, aplicada = false, muestra = false, pie,
     <>
       {muestra && <span ref={regreso} hidden />}
       {mostrarCita && children}
-      <EjeVigencia {...{ versiones, actual, referencia, aplicada, elegir, selector: muestra }} />
+      <EjeVigencia {...{ versiones, actual, referencia, aplicada, elegir, selector: conSelector }} />
       {mostrarCita && (
         <>
           <AtajoComparacion {...{ versiones, referencia, elegir }} />

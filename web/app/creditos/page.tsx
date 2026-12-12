@@ -23,6 +23,16 @@ const fotografias = [
     url: "https://creativecommons.org/publicdomain/zero/1.0/",
   },
   {
+    titulo: "Biblioteca Nacional de España",
+    autor: "Emilio J. Rodríguez Posada (Emijrp)",
+    descripcion:
+      "Fachada de la Biblioteca Nacional en Madrid. El encuadre y los cambios de tamaño y compresión de esta fotografía se distribuyen bajo la misma licencia CC BY-SA 2.0.",
+    fuente:
+      "https://commons.wikimedia.org/wiki/File:Biblioteca_Nacional_de_Espa%C3%B1a_(25764730141).jpg",
+    licencia: "CC BY-SA 2.0",
+    url: "https://creativecommons.org/licenses/by-sa/2.0/",
+  },
+  {
     titulo: "Columnas y fachada del Congreso de los Diputados de España",
     autor: "Dilema",
     descripcion: "Detalle del pórtico del Palacio de las Cortes, en Madrid.",

@@ -48,10 +48,10 @@
 }
 .cabecera-asunto {
   padding: 0 0 1.65rem;
-  border-bottom: 3px double var(--borde);
+  border-bottom: 1px solid var(--borde);
 }
 .cabecera-asunto h1 {
-  font-size: clamp(1.86rem, 2.7vw, 2.65rem);
+  font-size: clamp(1.86rem, 5.2cqi, 2.35rem);
   padding: 1.15rem 0 0.55rem;
 }
 .cabecera-asunto .boton {
@@ -184,37 +184,35 @@
   margin-bottom: 0;
 }
 .indice-asunto {
-  width: min(89%, 21rem);
-  margin: clamp(1.5rem, 5vh, 4rem) auto;
-  padding-inline: 0.45rem;
-}
-.indice-asunto figure {
-  width: 85%;
-  margin: 0 auto 1.6rem;
-}
-.indice-asunto figure svg {
-  width: 100%;
-  height: auto;
-  display: block;
+  margin-inline: auto;
+  padding: 1.75rem clamp(1.05rem, 6cqi, 2rem);
+  max-width: 30rem;
 }
 .indice-asunto h3 {
-  font: 550 1.35rem/1.26 var(--legal);
-  margin-bottom: 1rem;
+  font: 500 1.36rem/1.26 var(--legal);
+  margin-bottom: 1.15rem;
 }
-.indice-asunto dl div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-block: 0.75rem;
+.indice-asunto a {
+  padding-block: 0.9rem;
   border-bottom: 1px solid var(--regla);
+  text-decoration: none;
 }
-.indice-asunto dd {
-  font-weight: 700;
+.indice-asunto a:hover span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.indice-asunto strong {
   font-variant-numeric: tabular-nums;
 }
 .indice-asunto p {
   color: var(--grafito);
   margin-top: 1.45rem;
+  font-size: 0.95rem;
+}
+.apartado-asunto[tabindex]:focus-visible,
+.actividad-asunto[tabindex]:focus-visible {
+  outline-offset: 0.3rem;
+  outline-width: 2px;
 }
 @media (max-width: 500px) {
   .apartado-asunto > header {

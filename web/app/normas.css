@@ -1,23 +1,83 @@
 .buscador {
-  width: min(90%, 49rem);
-  margin: clamp(2rem, 7vw, 6.5rem) auto;
+  display: grid;
+  width: min(90%, 76rem);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: clamp(2rem, 7vw, 7.5rem);
+  margin: clamp(2rem, 5.7vw, 5.7rem) auto;
+  align-items: start;
 }
-.buscador > p {
-  font-size: 1.13rem;
+.buscador.con-resultados {
+  display: block;
+  max-width: 52rem;
+  margin-block: clamp(1.7rem, 3.8vw, 3rem);
+}
+.buscador picture {
+  display: block;
+  position: relative;
+  height: 100%;
+  min-height: 28rem;
+}
+.buscador img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 55% center;
+  border-radius: var(--radio);
+}
+.busqueda-titulo > p {
+  font-size: clamp(1rem, 1.45vw, 1.22rem);
   color: var(--grafito);
-  margin-top: 1rem;
+  margin-top: 0.85rem;
+}
+.buscador .seleccion-normas {
+  padding: 0;
+}
+.seleccion-normas h2 {
+  font-size: 1.04rem;
+}
+.seleccion-normas a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-decoration: none;
+  padding: 1.03rem 0;
+  border-top: 1px solid var(--regla);
+  gap: 1.2rem;
+}
+.seleccion-normas a:last-child {
+  border-bottom: 1px solid var(--regla);
+}
+.seleccion-normas strong {
+  font: 480 clamp(1.04rem, 1.52vw, 1.32rem)/1.4 var(--legal);
+}
+.seleccion-normas a .ayuda {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.93rem;
+}
+.seleccion-normas a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.seleccion-normas a svg {
+  transition: transform 150ms ease-out;
+}
+.seleccion-normas a:hover svg {
+  transform: translate(0.18rem, -0.18rem);
 }
 .formulario-buscar {
   display: flex;
   gap: 0.7rem;
-  margin-block: 2rem 3rem;
+  margin-block: 1.55rem 1.5rem;
 }
 .formulario-buscar button {
   flex: none;
   white-space: nowrap;
 }
 .formulario-buscar input {
-  padding: 1rem;
+  padding: 0.9rem 1rem;
 }
 .buscador h2,
 .buscador nav {
@@ -42,11 +102,11 @@
   margin-top: 0.4rem;
 }
 .visor {
-  width: min(94%, 68rem);
+  width: min(92%, 73rem);
   display: grid;
   grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.4fr);
-  gap: 2.5rem;
-  margin: 2.5rem auto;
+  gap: clamp(1.5rem, 3.4vw, 3.2rem);
+  margin: 1.75rem auto 3rem;
   align-items: start;
   grid-auto-rows: max-content;
 }
@@ -57,8 +117,8 @@
   gap: 0.9rem;
 }
 .titulo-norma h1 {
-  font-size: clamp(1.7rem, 2.5vw, 2.45rem);
-  max-width: 55ch;
+  font-size: clamp(1.6rem, 2.3vw, 2.27rem);
+  max-width: 52ch;
   text-wrap: pretty;
 }
 .titulo-norma a {
@@ -78,6 +138,8 @@
   margin: -0.3rem;
 }
 .entrada {
+  /* La inversión simultánea de tinta y fondo pierde el contraste a mitad de la transición. */
+  transition: none;
   display: block;
   line-height: 1.25;
   padding: 0.7rem;
@@ -92,14 +154,14 @@
   color: var(--hoja);
 }
 .bloque {
-  padding: clamp(1rem, 3.8vw, 3rem);
+  padding: clamp(1rem, 3vw, 2.4rem);
+  border-radius: var(--radio);
   background: var(--hoja);
   box-shadow: 0 0.4rem 1rem var(--sombra);
   min-width: 0;
 }
 .articulado h2 {
-  font: 550 1.65rem/1.3 var(--legal);
-  margin-bottom: 0.8rem;
+  font: 500 1.7rem/1.3 var(--legal);
 }
 .articulado .texto-legal {
   font-size: 1.095rem;
@@ -255,7 +317,113 @@
 .folio footer a + a {
   margin-top: 0.65rem;
 }
+.encabezado-articulo {
+  margin-bottom: 0.85rem;
+  flex-wrap: wrap;
+}
+.enlace-articulo .accion {
+  font-size: 0.92rem;
+  font-weight: 700;
+  gap: 0.4rem;
+  padding: 0.45rem 0.55rem;
+  min-height: 2.35rem;
+}
+.enlace-articulo .ayuda:not(:empty) {
+  margin-block: 0.5rem;
+}
+.articulado:focus-visible {
+  outline-width: 2px;
+  outline-offset: 0.5rem;
+}
+.articulado .regla {
+  margin-block: 1.35rem 1rem;
+}
+.articulado .cabeza-regla select {
+  font-size: 0.94rem;
+  min-height: 2.15rem;
+}
+.articulado .literal {
+  margin-inline: auto;
+}
+.articulado .leyenda-diff {
+  max-width: 60ch;
+}
+.entradas {
+  scrollbar-width: thin;
+}
+.entrada {
+  font-size: 0.96rem;
+}
+.entrada[aria-current] {
+  font-weight: 700;
+}
+.indice h2 {
+  font-size: 1.05rem;
+}
+@media (max-width: 860px) {
+  .buscador {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 42rem;
+    gap: 2.3rem;
+  }
+  .buscador picture {
+    height: auto;
+    min-height: 0;
+  }
+  .buscador img {
+    position: static;
+    aspect-ratio: 1.92;
+    object-position: center 35%;
+    height: auto;
+  }
+}
 @media (max-width: 760px) {
+  .articulado .cabeza-regla {
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+  .articulado .cabeza-regla select {
+    font-size: 0.85rem;
+    margin-left: 0;
+  }
+  .articulado .regla h4 {
+    font-size: 0.95rem;
+  }
+  .articulado h2 {
+    font-size: 1.38rem;
+  }
+  .encabezado-articulo {
+    gap: 0.25rem 0.75rem;
+  }
+  .enlace-articulo .accion {
+    padding-inline: 0.2rem;
+  }
+  .titulo-norma h1 {
+    font-size: 1.46rem;
+  }
+  .titulo-norma {
+    gap: 0.72rem;
+  }
+  .indice h2 {
+    font-size: 1rem;
+  }
+  .indice .entradas {
+    scroll-snap-type: x proximity;
+  }
+  .indice .entrada {
+    font-size: 0.91rem;
+    scroll-snap-align: center;
+  }
+  .visor .indice {
+    gap: 0.6rem;
+  }
+  .buscador h1 {
+    font-size: 2.4rem;
+  }
+  .buscador .seleccion-normas h2 {
+    padding-block: 0.7rem 0.95rem;
+  }
+
   .visor {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.2rem;

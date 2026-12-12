@@ -27,7 +27,12 @@ test("del título al índice y del artículo al cambio de redacción", async ({ 
   await page.getByRole("button", { name: "Leer esta redacción" }).click();
   await expect(page.locator("ins")).toHaveCount(0);
   await page.getByRole("button", { name: "Volver a la referencia" }).click();
-  await expect(page.getByText("8 de octubre de 2026", { exact: false }).first()).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Regla de vigencia" })
+      .getByRole("time")
+      .filter({ hasText: "8 de octubre de 2026" }),
+  ).toBeVisible();
 });
 
 test("la regla del folio conserva cuál se aplicó al comparar con otra", async ({ page }) => {

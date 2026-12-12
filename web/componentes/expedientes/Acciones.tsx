@@ -214,7 +214,7 @@ export function Seccion({
   id: string;
 }) {
   return (
-    <section className="apartado-asunto" id={id} aria-label={titulo}>
+    <section className="apartado-asunto" tabIndex={-1} id={id} aria-label={titulo}>
       <header className="entre">
         <h2 className="linea">
           {icono}
