@@ -3,6 +3,8 @@ import { ExternalLink } from "lucide-react";
 import { enlaceBOE, fecha } from "../../lib/fecha";
 import type { Folio } from "../../lib/chat/folios";
 import { FechaCopia } from "./FechaCopia";
+import { PrepararCita } from "./PrepararCita";
+import { referenciaDe } from "../../lib/chat/referencia";
 import Link from "next/link";
 import { rutaNorma } from "../../lib/boe/articulo";
 import { ReglaFolio } from "../normas/ReglaFolio";
@@ -58,6 +60,7 @@ export function Hoja({ folio }: { folio: Folio }) {
         <div className="texto-legal literal">
           <Literal texto={version.text} cita={folio.cita} />
         </div>
+        {folio.cita && <PrepararCita cita={folio.cita} referencia={referenciaDe(folio.evidencia)} />}
       </ReglaFolio>
       <footer>
         <Link className="linea" href={rutaNorma(norma.id, block.blockId)} prefetch={false}>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowDown, ArrowRight, CheckCheck } from "lucide-react";
 import { Publica } from "../componentes/Publica";
+import { Legajo } from "../componentes/arte/Legajo";
 import { Tribunal } from "../componentes/arte/Tribunal";
 import { Ejemplo } from "../componentes/Ejemplo";
 import { leerEjemplo } from "../lib/ejemplo";
@@ -19,25 +20,27 @@ export default async function Portada() {
         <section>
           <h1>Antes de citar, coteje.</h1>
           <p>
-            Consulte la legislación estatal con IA. Abra el artículo del BOE junto a la respuesta y
-            compruebe qué redacción se utilizó.
+            Consulte la legislación estatal del BOE con IA. Vaya de la respuesta al párrafo exacto y
+            compare qué cambió en la ley.
           </p>
           <div className="linea">
-            <Link className="boton primario" href="/mesa">
-              Plantear una consulta
-              <ArrowRight size={18} />
-            </Link>
             {datos ? (
-              <a className="accion" href="#ejemplo">
+              <a className="boton primario" href="#ejemplo">
                 Ver un cotejo real
-                <ArrowDown size={17} />
+                <ArrowDown size={18} />
               </a>
             ) : (
-              <Link className="accion" href="/normas">
-                Buscar normas
+              <Link className="boton primario" href="/normas">
+                Buscar normas <ArrowRight size={18} />
               </Link>
             )}
+            <Link className="accion" href="/metodo">
+              Cómo verificamos
+            </Link>
           </div>
+          {datos && (
+            <span className="nota-portada">Sin registro · Ejemplo grabado, sin enviar una consulta</span>
+          )}
         </section>
         <figure className="ilustracion">
           <Tribunal />
@@ -59,14 +62,24 @@ export default async function Portada() {
       </div>
       {datos && <Ejemplo datos={datos} />}
       <section className="acceso-publico">
+        <figure>
+          <Legajo />
+        </figure>
         <div>
           <h2>¿Ya sabe qué ley busca?</h2>
-          <p>Vaya al índice de la norma y compare el texto de un artículo en dos fechas.</p>
+          <p>
+            Abra el índice de la norma y compare el texto de un artículo en dos fechas. La búsqueda por
+            título está abierta, sin cuenta.
+          </p>
+          <div className="linea">
+            <Link href="/normas" className="boton primario">
+              Buscar por título <ArrowRight size={18} />
+            </Link>
+            <Link href="/mesa" className="accion">
+              Plantear una consulta <ArrowRight size={17} />
+            </Link>
+          </div>
         </div>
-        <Link href="/normas" className="boton">
-          Buscar por título
-          <ArrowRight size={18} />
-        </Link>
       </section>
     </Publica>
   );

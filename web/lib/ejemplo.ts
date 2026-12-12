@@ -4,6 +4,22 @@ import { decodificar } from "./chat/flujo";
 import { citasDe, foliar } from "./chat/folios";
 import { leerBloque } from "./boe/normas";
 import { actualizacion } from "./boe/copia";
+import { referenciaDe } from "./chat/referencia";
+
+async function abstencionGrabada() {
+  const registro = await readFile(path.join(process.cwd(), "fixtures", "chat-abstencion-auditoria.sse"));
+  const final = decodificar()(registro);
+  if (final?.kind !== "abstention") return;
+  const candidatas = await Promise.all(
+    final.candidates.map(async ({ id, titulo }) => ({ id, titulo, sello: await actualizacion(id) })),
+  );
+  return {
+    mensaje: final.message,
+    intentos: final.tried.map((i) => i.terms),
+    candidatas,
+    avisos: final.notices,
+  };
+}
 
 export async function leerEjemplo() {
   const registro = await readFile(path.join(process.cwd(), "fixtures", "chat-respuesta.sse"));
@@ -20,13 +36,16 @@ export async function leerEjemplo() {
       if (!cita) return [];
       return [{ cita, afirmacion: f.text.split("«" + cita + "»")[0].trim() }];
     });
-  const [bloque, sello] = await Promise.all([
+  const [bloque, sello, abstencion] = await Promise.all([
     leerBloque(norma.id, block.blockId),
     actualizacion(norma.id),
+    abstencionGrabada().catch(() => undefined),
   ]);
   if (!bloque || !frases.length) return;
   // El navegador público no necesita el identificador de conversación de la grabación.
   return {
+    abstencion,
+    referencia: referenciaDe(primerFolio.evidencia),
     id: norma.id,
     titulo: norma.titulo,
     bloque: block.blockId,

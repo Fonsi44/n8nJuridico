@@ -38,6 +38,8 @@ La consulta local y la prueba de navegador pueden coexistir. Para ello use `pnpm
 
 ## Portada y contenido editorial
 
-La demostración pública lee en el servidor la respuesta grabada del alquiler y contrasta sus versiones con la copia local. No envía preguntas ni ofrece como propia una respuesta a lo que escriba el visitante. Los dos grabados son SVG originales de `componentes/arte/`. Las páginas de aviso legal, privacidad y condiciones son borradores y requieren la revisión del propietario.
+La demostración pública lee en el servidor la respuesta grabada del alquiler y contrasta sus versiones con la copia local. No envía preguntas ni ofrece como propia una respuesta a lo que escriba el visitante. Los grabados son SVG originales de `componentes/arte/`. Las páginas de aviso legal, privacidad y condiciones son borradores y requieren la revisión del propietario.
 
 El método admite un archivo opcional `web/content/metricas.json`, con un array de objetos `{ nombre, valor, unidad, fecha }`, valor numérico y fecha ISO. Este formato se propone al núcleo para las mediciones autorizadas. Si falta o no es válido, se omite la sección. La ruta de precios necesita tanto `WEB_PRECIOS=1` como planes aprobados en `config/planes.ts`.
+
+Desde `/#ejemplo` se alternan la respuesta de la LAU y la abstención de auditoría. La muestra pública no transfiere el identificador de conversación. «Preparar cita» selecciona el literal y su procedencia sin tocar el portapapeles. La copia solo se intenta al pulsar el botón del diálogo. [Estudio de marketing y diseño](./ESTUDIO.md).

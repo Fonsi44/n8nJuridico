@@ -144,10 +144,78 @@
   font: 550 clamp(2rem, 3.2vw, 3.6rem)/1.2 var(--legal);
   letter-spacing: -0.046em;
 }
+.grabacion,
+.enlace-explicacion {
+  width: min(100%, 78rem);
+  margin: 0 auto 2.2rem;
+  flex-wrap: wrap;
+}
+.grabacion p {
+  font-size: 1.04rem;
+  font-weight: 700;
+}
+.grabacion .boton {
+  padding: 0.6rem 0.8rem;
+  min-height: 2.5rem;
+}
 .grabacion {
+  border-bottom: 1px solid var(--regla);
+  padding-bottom: 1rem;
+}
+.enlace-explicacion {
+  margin: 2rem auto 0;
+  justify-content: space-between;
+  border-top: 1px solid var(--regla);
+  padding-top: 1.35rem;
+}
+.enlace-explicacion a {
+  font-weight: 700;
+}
+.nota-portada {
+  display: block;
   color: var(--grafito);
-  font-size: 0.97rem;
-  margin-bottom: 1.2rem;
+  font-size: 0.94rem;
+  margin-top: 1rem;
+}
+.ejemplo .pista {
+  margin-block: 1.4rem 0;
+  max-width: 48ch;
+}
+.acciones-cita {
+  flex-wrap: wrap;
+  gap: 0.2rem 0.55rem;
+  margin-top: 0.5rem;
+}
+.acciones-cita .firma {
+  margin: 0;
+}
+.volver-frase {
+  display: none;
+}
+.enlaces-norma {
+  margin: 1rem 0 0.8rem;
+  gap: 0.75rem 1.5rem;
+}
+.enlaces-norma a:first-child {
+  font-weight: 700;
+}
+.mensaje-limite {
+  margin: 2rem 0;
+  padding-left: 1.1rem;
+  border-left: 3px solid var(--tinta);
+  font-size: 1.3rem;
+}
+.intentos-publicos {
+  padding: 0;
+  list-style-position: inside;
+  margin: 0.9rem 0 1.65rem;
+}
+.intentos-publicos li {
+  border-bottom: 1px solid var(--regla);
+  padding-block: 0.75rem;
+}
+.intentos-publicos li::marker {
+  font-weight: 700;
 }
 .ejemplo h2 + p,
 .acceso-publico h2 + p {
@@ -229,10 +297,19 @@
   margin: 0;
 }
 .acceso-publico {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
   align-items: center;
-  width: min(90%, 78rem);
+  width: min(90%, 70rem);
   padding-block: clamp(3.5rem, 6vw, 7rem);
+}
+.acceso-publico figure svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.acceso-publico .linea {
+  margin-top: 1.75rem;
+  gap: 0.65rem;
 }
 .acceso-publico h2 {
   font-size: clamp(1.85rem, 2.7vw, 2.75rem);
@@ -344,8 +421,41 @@
   .opciones-cita button {
     font-size: 0.94rem;
   }
-  .acceso-publico .boton {
-    justify-self: start;
+  .acceso-publico figure {
+    width: min(72%, 18rem);
+  }
+  .volver-frase {
+    display: flex;
+    padding-inline: 0;
+    margin: -0.65rem 0 0.5rem;
+    font-weight: 700;
+  }
+  .prueba-papel {
+    padding: 1rem;
+  }
+  .prueba-papel .extracto {
+    max-height: clamp(10rem, 34dvh, 16.5rem);
+  }
+  .grabacion {
+    margin-bottom: 1.5rem;
+    gap: 0.65rem;
+  }
+  .grabacion p,
+  .grabacion .boton {
+    font-size: 0.93rem;
+  }
+  .grabacion .boton {
+    padding: 0.52rem;
+    gap: 0.4rem;
+  }
+  .ejemplo .pista {
+    font-size: 0.95rem;
+  }
+  .nota-portada {
+    font-size: 0.87rem;
+  }
+  .pareja {
+    gap: 1.6rem;
   }
 }
 @media (max-width: 355px) {

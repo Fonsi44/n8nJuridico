@@ -357,3 +357,105 @@ Running 14 tests using 1 worker
   14 passed (21.8s)
 [rc=0]
 ```
+
+## Aplicación del estudio de competencia
+
+Por autorización posterior y acotada del propietario se consultaron páginas públicas de la competencia. [ESTUDIO.md](./ESTUDIO.md) recoge 48 páginas de 14 marcas, método, fuentes y límites de las 26 capturas. Se usó Firecrawl local por HTTP al faltar el MCP, y Chrome para capturas al fallar el motor de imagen. Los 403 de Tirant e Iberley detuvieron el acceso. No se usaron cuentas, formularios, asistentes, integraciones ni servicios de pago. Solo se versiona el análisis propio.
+
+Se dio prioridad a probar un cotejo antes del registro, con la grabación real y los avisos intactos. Se puede abrir una segunda consulta grabada de abstención, ver las búsquedas y saltar a la ley candidata. No se afirma exclusividad. La fecha de referencia distingue el día de la consulta de la fecha de la redacción y la de actualización de la copia. La muestra y el chat permiten preparar el literal y la procedencia solo sobre el folio aplicado. El grabado del legajo se suma a la portada y a la lupa. En móvil se devuelve el foco a la frase de partida.
+
+Rojo en la compilación anterior con `node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e portada.spec.ts --grep 'perderme|preparar|segunda' --timeout=6800`. Fallaron los tres recorridos por ausencia de «Volver a la frase», «Preparar cita» y el aviso «Sin registro».
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  6 passed (6)
+      Tests  15 passed (15)
+   Start at  09:27:37
+   Duration  1.54s (environment 36%, import 33%, tests 26%, transform 4%, setup 1%, worker 1%)
+
+    Isolate  6 workers spawned · ~123ms startup each (spawn + environment, per file)
+             at least ~613ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 17ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 368ms
+  Running TypeScript ...
+  Finished TypeScript in 1355ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/8) ...
+  Generating static pages using 2 workers (2/8)
+  Generating static pages using 2 workers (4/8)
+  Generating static pages using 2 workers (6/8)
+✓ Generating static pages using 2 workers (8/8) in 72ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia/[id]
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+[WebServer] $ next start -p 3100 --hostname ::1
+
+Running 17 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:4:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (1.7s)
+  ✓   2 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Doble Nacionalidad (1.4s)
+  ✓   3 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.3s)
+  ✓   4 recorridos/chat.spec.ts:71:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.4s)
+  ✓   5 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (393ms)
+  ✓   6 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (460ms)
+  ✓   7 recorridos/mesa.spec.ts:32:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (467ms)
+  ✓   8 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.1s)
+  ✓   9 recorridos/normas.spec.ts:29:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.6s)
+  ✓  10 recorridos/normas.spec.ts:43:1 › la candidata de la abstención abre el visor propio (1.1s)
+  ✓  11 recorridos/normas.spec.ts:53:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (544ms)
+  ✓  12 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (779ms)
+  ✓  13 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (584ms)
+  ✓  14 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (795ms)
+  ✓  15 recorridos/portada.spec.ts:53:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (320ms)
+  ✓  16 recorridos/portada.spec.ts:68:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (303ms)
+  ✓  17 recorridos/portada.spec.ts:92:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (588ms)
+
+  17 passed (16.5s)
+[rc=0]
+```

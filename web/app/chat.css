@@ -192,3 +192,25 @@ summary {
     padding: 1rem;
   }
 }
+
+.preparar-cita {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.24rem;
+  padding-inline: 0.3rem;
+  gap: 0.35rem;
+}
+.folio .preparar-cita {
+  margin-top: 0.8rem;
+}
+.cita-lista .cuerpo-dialogo {
+  display: grid;
+  gap: 0.7rem;
+}
+.cita-lista .cuerpo-dialogo header {
+  margin: 0;
+}
+.cita-lista textarea {
+  max-height: 43dvh;
+  resize: vertical;
+}
