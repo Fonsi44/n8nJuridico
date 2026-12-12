@@ -3,7 +3,8 @@
 Instrucciones para el propietario: abre Codex escritorio **en la carpeta `/Users/fonsi/Documents/n8nJuridico-wt-web`**
 (no en `n8nJuridico`) y pega desde «## Encargo» hasta el final. Claude ya dejó preparados en esa carpeta la rama
 `codex/web-workspace`, `web/.env.local` (base de datos propia, chmod 600, ignorado por git) y tres respuestas reales del
-chat en `web/fixtures/`. Escrito por Claude el 2026-12-12 con un estudio de la competencia en España y las ideas de
+chat en `web/fixtures/` (comiteadas), con las dependencias de la raíz instaladas para que funcionen los ganchos.
+**Permite a Codex acceso a la red** en esa carpeta (npm y Postgres local). Escrito por Claude el 2026-12-12 con un estudio de la competencia en España y las ideas de
 producto de lexhonduras-app (sin su código); auditado con el advisor.
 
 ---
@@ -15,7 +16,8 @@ núcleo (búsqueda en la legislación consolidada del BOE, versión vigente, cit
 existe en este repositorio y lo mantienen otros (Claude y otros encargos de Codex) **en paralelo contigo**, con
 mediciones en curso que cualquier interferencia invalidaría. Construye un producto completo y con un diseño propio.
 
-Escribe siempre en español: interfaz, comentarios, commits y documentación.
+Escribe siempre en español: interfaz, comentarios, commits y documentación. **Este prompt manda sobre `AGENTS.md`**
+donde choquen: aquí sí haces commits en tu rama, y tu informe es `web/ENTREGA.md` (no `tmp_codex/`).
 
 ### 1. Aislamiento (obligatorio, por encima de todo lo demás)
 
@@ -36,9 +38,15 @@ Escribe siempre en español: interfaz, comentarios, commits y documentación.
    abras `/Users/fonsi/Documents/lexhonduras-app` ni copies código o textos de ningún competidor.
 7. Lo pesado (tests, Playwright, `next build`) va por la cola de la máquina, que deja margen al resto:
    `node herramientas/pesado.mjs ejecutar -- pnpm -C web <orden>`.
-8. Prohibido: `pnpm eval`, `pnpm boe:*`, `pnpm verificar`, `pnpm mutar` y `pnpm dev` de la raíz; `git push`,
+8. **Nada simulado:** si Postgres o el registro de npm no responden, para y escríbelo en `web/ENTREGA.md`; nunca una
+   base de datos en memoria ni dependencias inventadas. Los tests que escriben en tu base usan un **esquema desechable**
+   dentro de `web` (créalo con un nombre aleatorio y bórralo al terminar, como hace `tests/llm/reserva.test.ts`).
+9. **Puertos:** `web/` arranca siempre en el **3100** (`next dev -p 3100`, `next start -p 3100`); el servidor que sirve
+   las respuestas grabadas en tus tests, en el **3199**. `CHAT_API_URL` es obligatoria y sin valor por defecto: si
+   falta, el proxy responde 503 con un mensaje claro (el 3000 lo ocupa otra app de la máquina).
+10. Prohibido: `pnpm eval`, `pnpm boe:*`, `pnpm verificar`, `pnpm mutar` y `pnpm dev` de la raíz; `git push`,
    `--no-verify`, `LEFTHOOK=0`, `git reset --hard`, `push --force`.
-9. Commits pequeños y ordenados en tu rama: Conventional Commits (`feat(web): …`, asunto de 120 caracteres como mucho),
+11. Commits pequeños y ordenados en tu rama: Conventional Commits (`feat(web): …`, asunto de 120 caracteres como mucho),
    cuerpo con por qué, qué y cómo se probó, y el trailer `Autor-codigo: codex`. Si un gancho falla, arregla la causa.
 
 ### 2. Datos reales que tienes
@@ -59,7 +67,8 @@ Escribe siempre en español: interfaz, comentarios, commits y documentación.
     `fecha_por_precisar`.
 - **Tres respuestas reales grabadas** (2026-12-12), en `web/fixtures/`: `chat-respuesta.sse` (respuesta con el art. 9 de
   la LAU), `chat-abstencion.sse` (`sin_evidencia`: derecho hondureño) y `chat-abstencion-auditoria.sse` (`auditoria`).
-  Todos los tests del chat se construyen sobre ellas, sin inventar otras formas.
+  Todos los tests del chat se construyen sobre ellas, sin inventar otras formas. Las cuatro frases de la respuesta son
+  `ok`: la forma de una frase `removed` está en el tipo pero **no observada**; su test sigue el tipo y lo dice.
 - **La copia del BOE, solo lectura**, en `WEB_BOE_DATABASE_URL` (rol `web`: `SELECT` en dos tablas y nada más):
   - `source_docs(source, doc_id, metadata jsonb, source_updated_at, copy_updated_at)`: una fila por norma;
   - `source_blocks(source, doc_id, block_id, titulo, versions jsonb, copy_position)`: un bloque por artículo o parte,
@@ -67,6 +76,8 @@ Escribe siempre en español: interfaz, comentarios, commits y documentación.
     `a9`): 9 versiones con `fechaVigencia` 1995-01-01, 2009-12-24, 2013-06-06, 2018-12-19, 2019-01-24, 2019-03-06,
     …, 2026-10-08, cada una `{ text, idNorma, fechaVigencia, fechaPublicacion }`.
   - Los ids de bloque no siempre son `a<n>` (en la LOPDGDD el art. 12 es `a1-4`): busca por `titulo`.
+  - **No hagas búsqueda por texto** sobre `source_blocks`: sin índices propios sería recorrer 578.791 filas en la base
+    que usan las mediciones. Deja su sitio tras `WEB_BUSQUEDA_TEXTO=0` (la servirá el índice del núcleo).
 - **Tu base propia**, en `WEB_DATABASE_URL` (base `web`, de la que el rol `web` es dueño): cuentas, organizaciones,
   expedientes, documentos, notas, tareas, conversaciones (el núcleo no ofrece leer conversaciones: guarda tú cada
   pregunta y su `final`).
@@ -76,12 +87,13 @@ Escribe siempre en español: interfaz, comentarios, commits y documentación.
 Público inicial: abogados individuales, pequeños despachos y asesorías. Compiten la gran editorial (vLex/Vincent,
 Aranzadi LA LEY, Lefebvre GenIA-L, Tirant), las suites nuevas (Iberley IA, Maite, Prudencia, Lexroom) y las extranjeras
 para grandes despachos (Harvey, Legora). Todas ofrecen chat con fuentes, análisis de documentos, expedientes y
-redacción; ninguna enseña el texto literal con su versión vigente al lado de cada afirmación.
+redacción. Por lo que publican (no se probaron por dentro), ninguna parece enseñar el texto literal con su versión
+vigente junto a cada afirmación: esa es la apuesta.
 
 **Paridad (debe estar y funcionar de punta a punta):**
 
 1. Chat con progreso visible, respuesta con citas, conversaciones guardadas y reanudables.
-2. Buscador de normas (por título y por texto, sobre la copia) y visor con índice, articulado en orden y versiones.
+2. Buscador de normas por título (sobre `source_docs`) y visor con índice, articulado en orden y versiones.
 3. Expedientes: carpetas con documentos (PDF, DOCX, imagen), notas, tareas con fecha, y respuestas del chat guardadas.
 4. Visor de PDF con selección de texto y dos acciones explícitas: «Buscar la norma citada» (detecta en el texto
    referencias como «artículo 9 de la Ley 29/1994» y abre el visor; sin IA) y «Preguntar al chat» (abre el compositor
