@@ -159,9 +159,12 @@ async function comprobarSalida(peticion: Peticion, salida: string): Promise<stri
   return salida;
 }
 
+type PreciosEval = { entrada: number; cacheRead: number; cacheWrite: number; salida: number };
+
 interface Presupuesto {
   topeEur: number;
-  precios: { entrada: number; cacheRead: number; cacheWrite: number; salida: number };
+  precios: PreciosEval;
+  preciosRedactor?: PreciosEval;
   gastoAcumuladoEur: () => Promise<number>;
   gastoEvaluacionEur: () => number;
 }
@@ -175,6 +178,7 @@ interface Opciones {
   ahora: () => Date;
   revisionGit: string;
   modelo?: string;
+  modeloRedactor?: string;
   esfuerzoRedactor?: 'medium' | 'high';
   verificador?: boolean;
   implicacion?: boolean;
@@ -438,10 +442,12 @@ async function guardarInforme(salidaDir: string, archivo: string, contenido: str
   }
 }
 
-function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto['precios'], modelo: string) {
-  const precioEntrada = Math.max(precios.entrada, precios.cacheRead, precios.cacheWrite);
-  const cotaLlamada = (entrada: number, sistema: keyof typeof MAX_TOKENS) =>
-    Math.ceil(eurCost(entrada, MAX_TOKENS[sistema], precioEntrada, precios.salida) * 1_000_000);
+function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, presupuesto: Presupuesto, modelo: string) {
+  const { precios, preciosRedactor } = presupuesto;
+  const cotaLlamada = (entrada: number, sistema: keyof typeof MAX_TOKENS, tarifa: PreciosEval = precios) => {
+    const precioEntrada = Math.max(tarifa.entrada, tarifa.cacheRead, tarifa.cacheWrite);
+    return Math.ceil(eurCost(entrada, MAX_TOKENS[sistema], precioEntrada, tarifa.salida) * 1_000_000);
+  };
   const messages = (c.historial ?? []).slice(-6).map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
   messages.push({ role: 'user', content: `Hoy es ${c.fecha_referencia}.\n${c.pregunta}` });
   const entradaPlan = entradaEstimada({
@@ -452,7 +458,7 @@ function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto[
   const cotaPlan = intentos * 2 * cotaLlamada(entradaPlan, PLANNER_SYSTEM);
   if (opciones.etapa === 'busqueda') return cotaPlan;
   return cotaPlan
-    + cotaLlamada(LIMITE_ENTRADA_TOKENS, WRITER_SYSTEM)
+    + cotaLlamada(LIMITE_ENTRADA_TOKENS, WRITER_SYSTEM, preciosRedactor)
     + (opciones.verificador === false ? 0 : cotaLlamada(LIMITE_ENTRADA_TOKENS, VERIFIER_SYSTEM))
     + (opciones.implicacion ? cotaLlamada(LIMITE_ENTRADA_TOKENS, IMPLICACION_SYSTEM) : 0);
 }
@@ -460,14 +466,14 @@ function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto[
 async function estimarLote(opciones: Opciones, casos: EvalCase[], replicas: number, modelo: string) {
   const { presupuesto } = opciones;
   if (presupuesto === undefined) return;
-  const { topeEur, precios } = presupuesto;
-  if (![topeEur, ...Object.values(precios)].every((valor) => Number.isFinite(valor) && valor > 0)) {
+  const { topeEur, precios, preciosRedactor } = presupuesto;
+  if (![topeEur, ...Object.values(precios), ...Object.values(preciosRedactor ?? {})].every((valor) => Number.isFinite(valor) && valor > 0)) {
     throw new Error('Configuración de gasto inválida');
   }
   const gasto = await presupuesto.gastoAcumuladoEur();
   if (!Number.isFinite(gasto) || gasto < 0) throw new Error('El gasto acumulado no es válido');
   const saldoMicroEur = Math.max(0, Math.floor(topeEur * 1_000_000) - Math.round(gasto * 1_000_000));
-  const porCaso = casos.map((c) => cotaCasoMicroEur(c, opciones, precios, modelo));
+  const porCaso = casos.map((c) => cotaCasoMicroEur(c, opciones, presupuesto, modelo));
   const costeMicroEur = porCaso.reduce((suma, microEur) => suma + microEur, 0) * replicas;
   const saldoEur = saldoMicroEur / 1_000_000;
   const costeEstimadoEur = costeMicroEur / 1_000_000;
@@ -556,7 +562,11 @@ function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: s
     ...(opciones.etapa === 'busqueda' ? { etapa: opciones.etapa, etapaParcial: true } : { juez: JUEZ }), bateria, sha256Bateria, sha256Fixtures: sha256Fixtures, fuente: opciones.boe ? 'boe-vivo' : 'fixtures',
     revisionGit: opciones.revisionGit, umbral, modelo, sha256CambiosGit: createHash('sha256').update('').digest('hex'),
     esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
-    implicacion: opciones.implicacion ?? false, precios: presupuesto?.precios,
+    implicacion: opciones.implicacion ?? false,
+    precios: presupuesto?.preciosRedactor
+      ? { ...presupuesto.precios, redactor: presupuesto.preciosRedactor }
+      : presupuesto?.precios,
+    modeloRedactor: opciones.modeloRedactor,
   };
 }
 

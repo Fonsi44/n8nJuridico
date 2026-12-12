@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import Anthropic from '@anthropic-ai/sdk';
 import pg from 'pg';
 import { createPgSpendStore } from '../src/llm/budget';
-import { createProvider } from '../src/llm/provider';
+import { createProvider, leerPreciosRedactor, type LlmProvider } from '../src/llm/provider';
 import { createRunQuestion } from '../src/pipeline/run';
 import { crearConectorBoe, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../src/server/deps';
 import { comprobarArbolEvaluacion, ejecutarReplicas, limitarModeloEval, MAX_EVIDENCIA, opcionesEval, vigilarBoe } from './run';
@@ -40,9 +40,11 @@ try {
   const provider = createProvider(process.env, { spend });
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
   const modelo = process.env.LLM_MODEL ?? '';
-  const llm = limitarModeloEval(provider, modelo, async ({ system, messages, effort, jsonSchema }) => {
+  const providerRedactor = createProvider(process.env, { spend, client, general: provider }, 'redactor');
+  const redactor = leerPreciosRedactor(process.env);
+  const limitar = (proveedor: LlmProvider, nombreModelo: string) => limitarModeloEval(proveedor, nombreModelo, async ({ system, messages, effort, jsonSchema }) => {
     const { input_tokens } = await client.messages.countTokens({
-      model: modelo,
+      model: nombreModelo,
       system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
       messages,
       output_config: {
@@ -52,6 +54,8 @@ try {
     });
     return input_tokens;
   }, etapa);
+  const llm = limitar(provider, modelo);
+  const llmRedactor = redactor ? limitar(providerRedactor, redactor.modelo) : llm;
   const ahora = () => new Date();
   const vigilancia = vigilarBoe(fetch, ahora);
   const boe = { ...vigilancia, connector: crearConectorBoe(pool, vigilancia.fetch) };
@@ -59,10 +63,10 @@ try {
   const lote = await ejecutarReplicas({
     casosPath: `eval/cases/${bateria}.jsonl`, prerregistroPath: 'eval/PRERREGISTRO.md',
     crearRunQuestion: (hoy, connector) => createRunQuestion({
-      llm, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
+      llm, llmRedactor, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
     }),
     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
-    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador, implicacion, etapa,
+    revisionGit, modelo, modeloRedactor: redactor?.modelo, esfuerzoRedactor, verificador, implicacion, etapa,
     presupuesto: {
       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
       precios: {
@@ -70,6 +74,10 @@ try {
         cacheRead: Number(process.env.ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK?.trim() || entrada * 0.1),
         cacheWrite: Number(process.env.ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK?.trim() || entrada * 1.25),
         salida: Number(process.env.ANTHROPIC_PRICE_OUT_EUR_PER_MTOK),
+      },
+      preciosRedactor: redactor && {
+        entrada: redactor.prices.input, salida: redactor.prices.output,
+        cacheRead: redactor.prices.cacheRead, cacheWrite: redactor.prices.cacheWrite,
       },
       async gastoAcumuladoEur() {
         const { rows } = await pool.query<{ gasto: string }>(`

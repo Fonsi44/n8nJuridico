@@ -1201,3 +1201,35 @@ test('la búsqueda corta una petición pequeña posterior al plan sin contador n
   expect(contar).not.toHaveBeenCalled();
   expect(complete).not.toHaveBeenCalled();
 });
+
+test('Sonnet aumenta solo la cota del redactor por caso y réplica y queda en la huella', async () => {
+  const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)), undefined, 'claude-haiku-5-5');
+  const precios = { entrada: 1, cacheRead: 0.1, cacheWrite: 1.25, salida: 5 };
+  const preciosRedactor = { entrada: 2, cacheRead: 0.1, cacheWrite: 2.5, salida: 10 };
+  const presupuesto = { topeEur: 10, precios, gastoAcumuladoEur: async () => 0, gastoEvaluacionEur: () => 0 };
+  try {
+    await resultado;
+    const base = { ...opciones, presupuesto };
+    const general = await ejecutarReplicas(base, 2);
+    const entrada = { ...base, modeloRedactor: 'claude-sonnet-5-5', presupuesto: { ...presupuesto, preciosRedactor } };
+    const separado = await ejecutarReplicas(entrada, 2);
+    const [haiku] = general.informes;
+    const [sonnet] = separado.informes;
+    const diferencia = 0.13875;
+    expect(haiku.huellaConfiguracion).toBe('510f5dee146dc4e5a218cf41f7423c1a550bb2512c6f7f3a1d62b61fd800993f');
+    expect(haiku.estimacion).toEqual({
+      origen: 'maxTokens', limiteEntradaTokens: 95_000, costeEstimadoEur: 0.579436, saldoEur: 10, costePorCasoEur: 0.289718,
+    });
+
+    expect(sonnet.estimacion!.costePorCasoEur - haiku.estimacion!.costePorCasoEur).toBeCloseTo(diferencia, 6);
+    expect(sonnet.estimacion!.costeEstimadoEur - haiku.estimacion!.costeEstimadoEur).toBeCloseTo(2 * diferencia, 6);
+    expect(sonnet).toMatchObject({ modeloRedactor: entrada.modeloRedactor, precios: { ...precios, redactor: preciosRedactor } });
+    expect(sonnet.huellaConfiguracion).not.toBe(haiku.huellaConfiguracion);
+    expect(haiku).toMatchObject({ precios });
+    expect(haiku.modeloRedactor).toBeUndefined();
+    const sinSaldo = { ...entrada, presupuesto: { ...entrada.presupuesto, topeEur: haiku.estimacion!.costeEstimadoEur } };
+    await expect(ejecutarReplicas(sinSaldo, 2)).rejects.toThrow('Se requiere la aprobación');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

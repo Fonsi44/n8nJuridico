@@ -80,16 +80,39 @@ function crearCliente(apiKey: string | undefined): AnthropicClient {
   return new Anthropic({ apiKey, maxRetries: 0 });
 }
 
+export function leerPreciosRedactor(env: NodeJS.ProcessEnv) {
+  const modelo = env.LLM_REDACTOR_MODEL;
+  if (modelo === undefined || modelo === env.LLM_MODEL) return undefined;
+  if (modelo !== 'claude-sonnet-5-5') throw configuracion('LLM_REDACTOR_MODEL', 'debe ser LLM_MODEL o claude-sonnet-5-5');
+  const input = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK');
+  const output = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK');
+  const cacheRead = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_CACHE_READ_EUR_PER_MTOK', input * 0.05);
+  const cacheWrite = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_CACHE_WRITE_EUR_PER_MTOK', input * 1.25);
+  return { modelo, prices: { input, output, cacheRead, cacheWrite } };
+}
+
+type ProviderDeps = { spend: SpendStore; client?: AnthropicClient };
+
+export function createProvider(env: NodeJS.ProcessEnv, deps: ProviderDeps, papel?: 'general'): LlmProvider;
+export function createProvider(env: NodeJS.ProcessEnv, deps: ProviderDeps & { general: LlmProvider }, papel: 'redactor'): LlmProvider;
 export function createProvider(
   env: NodeJS.ProcessEnv,
-  deps: { spend: SpendStore; client?: AnthropicClient },
+  deps: ProviderDeps & { general?: LlmProvider },
+  papel: 'general' | 'redactor' = 'general',
 ): LlmProvider {
   if (env.LLM_PROVIDER !== 'anthropic') throw configuracion('LLM_PROVIDER', 'debe ser anthropic');
   const [model] = ANTHROPIC_MODELOS_PERMITIDOS;
   if (env.LLM_MODEL !== model) throw configuracion('LLM_MODEL', `debe ser ${model}`);
+  const budget = positivo(env, 'ANTHROPIC_BUDGET_EUR');
+  if (papel === 'redactor') {
+    const redactor = leerPreciosRedactor(env);
+    if (!redactor) return deps.general!;
+    return createAnthropicProvider(deps.client ?? crearCliente(env.ANTHROPIC_API_KEY), deps.spend, {
+      model: redactor.modelo, prices: redactor.prices, budget,
+    });
+  }
   const input = positivo(env, 'ANTHROPIC_PRICE_IN_EUR_PER_MTOK');
   const output = positivo(env, 'ANTHROPIC_PRICE_OUT_EUR_PER_MTOK');
-  const budget = positivo(env, 'ANTHROPIC_BUDGET_EUR');
   const cacheRead = positivo(env, 'ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK', input * 0.1);
   const cacheWrite = positivo(env, 'ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK', input * 1.25);
   const advisor = configurarAdvisor(env);

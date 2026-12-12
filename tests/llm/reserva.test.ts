@@ -368,3 +368,25 @@ test.skipIf(!process.env.DATABASE_URL)('Postgres deniega el reintento si otro po
     expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
   });
 });
+
+test.skipIf(!process.env.DATABASE_URL)('Sonnet factura en el mismo esquema y se detiene por el gasto de Haiku', async () => {
+  await conPostgres(async (spend, mismoSaldo, pool) => {
+    const config = {
+      ...env, LLM_REDACTOR_MODEL: 'claude-sonnet-5-5', ANTHROPIC_BUDGET_EUR: '0.045',
+      ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2', ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
+    };
+    const { create } = fixture();
+    const client = { messages: { create }, beta: { messages: { create: vi.fn() } } };
+    const general = createProvider(config, { spend, client });
+    const redactor = createProvider(config, { spend: mismoSaldo, client, general }, 'redactor');
+    await general.complete(args);
+    await redactor.complete(args);
+    await expect(redactor.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+    expect(create).toHaveBeenCalledTimes(2);
+    const { rows } = await pool.query('SELECT model, eur::float8 AS eur FROM llm_spend ORDER BY id');
+    expect(rows).toEqual([
+      { model: 'claude-haiku-5-5', eur: 0.010001 },
+      { model: 'claude-sonnet-5-5', eur: 0.02001 },
+    ]);
+  });
+});

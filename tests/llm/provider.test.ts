@@ -77,7 +77,8 @@ function fixture(changes: Partial<NodeJS.ProcessEnv> = {}) {
     };
   });
   return { create, createBeta, spend, reserve, settle, release,
-    start: () => createProvider({ ...env, ...changes }, { spend, client }) };
+    start: () => createProvider({ ...env, ...changes }, { spend, client }),
+    redactor: (general: LlmProvider) => createProvider({ ...env, ...changes }, { spend, client, general }, 'redactor') };
 
 }
 
@@ -502,4 +503,56 @@ test('el proveedor permite continuar después de un rechazo contabilizado', asyn
   await expect(provider.complete(args)).rejects.toBeInstanceOf(LlmRefusalError);
   await expect(provider.complete(args)).resolves.toBe('unodos');
   expect(await f.spend.totalEur()).toBe(0.0063);
+});
+
+const sonnet = {
+  LLM_REDACTOR_MODEL: 'claude-sonnet-5-5',
+  ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2',
+  ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
+};
+
+test.each([undefined, env.LLM_MODEL])('reutiliza el proveedor general con modelo redactor %s', (modelo) => {
+  const f = fixture({ LLM_REDACTOR_MODEL: modelo, ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: 'inválido' });
+  const general = f.start();
+  expect(f.redactor(general)).toBe(general);
+});
+
+test.each([
+  ['LLM_REDACTOR_MODEL', 'otro'],
+  ['ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK', undefined],
+  ['ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK', undefined],
+  ['ANTHROPIC_REDACTOR_PRICE_CACHE_READ_EUR_PER_MTOK', '-1'],
+  ['ANTHROPIC_REDACTOR_PRICE_CACHE_WRITE_EUR_PER_MTOK', 'NaN'],
+])('valida la configuración del redactor %s', (key, value) => {
+  const f = fixture({ ...sonnet, [key]: value });
+  expect(() => f.redactor(f.start())).toThrow(key);
+});
+
+test.each([
+  [{}, 0.00755],
+  [{
+    ANTHROPIC_REDACTOR_PRICE_CACHE_READ_EUR_PER_MTOK: '0.2',
+    ANTHROPIC_REDACTOR_PRICE_CACHE_WRITE_EUR_PER_MTOK: '3',
+  }, 0.0077],
+] as const)('liquida el precio de Sonnet con caché %j, sin tramo largo ni advisor', async (cache, eur) => {
+  const f = fixture({ ...sonnet, ...advisor, ...longPricing, ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS: '1', ...cache });
+  f.create.mockResolvedValueOnce({
+    ...response, usage: { ...response.usage, cache_read_input_tokens: 500, cache_creation_input_tokens: 200 },
+  });
+  await f.redactor(f.start()).complete({ ...args, advisor: true });
+  expect(f.create.mock.calls[0]?.[0].model).toBe(sonnet.LLM_REDACTOR_MODEL);
+  expect(f.createBeta).not.toHaveBeenCalled();
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ model: sonnet.LLM_REDACTOR_MODEL, eur })]);
+});
+
+test('Sonnet comparte el saldo consumido por Haiku', async () => {
+  const config = { ...sonnet, ANTHROPIC_BUDGET_EUR: '0.008' };
+  const sinGasto = fixture(config);
+  await expect(sinGasto.redactor(sinGasto.start()).complete(args)).resolves.toBe('unodos');
+  const f = fixture(config);
+  const general = f.start();
+  const redactor = f.redactor(general);
+  await general.complete(args);
+  await expect(redactor.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.create).toHaveBeenCalledTimes(1);
 });
