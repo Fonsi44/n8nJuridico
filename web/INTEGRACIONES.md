@@ -34,7 +34,7 @@ Codex que pedía el encargo.
 | Entrar con Google | Hecho | Recorrido real en Brave: identidad y sesión creadas; cierre de sesión probado |
 | Entrar con Microsoft | Hecho con cuenta de organización | Recorrido real: primero rechazado sin `xms_edov`; tras añadir el reclamo al token de identidad, identidad y sesión creadas. Cuenta personal de Microsoft: sin probar |
 | Google Picker (importar de Drive) | Código y conexión hechos; **Picker abre y lista Drive tras corregir el referente**; apagado por defecto (`WEB_GOOGLE_DRIVE`) | Conexión real con `drive.file` guardada cifrada; el Picker abre y lista Drive (antes: marco sin sesión por las cookies de terceros de Brave y «clave de desarrollador no válida» por el referente vacío). Importación sin probar: no se eligió ningún archivo porque el Drive del propietario solo contiene documentos personales y de clientes |
-| OneDrive | No empezado | — |
+| OneDrive | Base OAuth de Microsoft hecha (permiso incremental con PKCE, intercambio, renovación, lista cerrada de alcances de Graph; 6 pruebas). **Selector, rutas y descarga sin hacer** | El selector v8 se abre con un formulario POST a `onedrive.live.com/picker` (personal) o `{inquilino}-my.sharepoint.com` (organización) y pide al sitio un token de SharePoint, distinto del de Graph con el que se descarga; hay que decidir qué cuenta se usa y comprobar que tiene OneDrive |
 | Calendario, correo, Docs/Word, contactos, Tasks/To Do, Meet/Teams | No empezado | — |
 | Tokens cifrados (AES-256-GCM, contexto por cuenta y servicio) | Hecho, 11 pruebas | Sobre copiado a otra cuenta no se abre |
 | Desconexión y revocación | Código hecho (`DELETE /api/integraciones/google/drive`), sin probar en vivo | — |
@@ -54,3 +54,6 @@ Codex que pedía el encargo.
 
 ## Variables
 Nombres en `web/.env.example`; los valores solo en `web/.env.local`.
+
+## Microsoft: lo que Microsoft no ofrece
+El punto de revocación de tokens v2 no existe: desconectar borra la conexión aquí y el permiso se retira en https://myapps.microsoft.com. Las redirecciones de cada integración de Microsoft (`…/api/integraciones/microsoft/<servicio>/retorno`) hay que registrarlas en Entra al construir la ruta.
