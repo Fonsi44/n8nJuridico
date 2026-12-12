@@ -1,0 +1,587 @@
+diff --git a/eval/cli.ts b/eval/cli.ts
+index f09d41d..79c067b 100644
+--- a/eval/cli.ts
++++ b/eval/cli.ts
+@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
+ import Anthropic from '@anthropic-ai/sdk';
+ import pg from 'pg';
+ import { createPgSpendStore } from '../src/llm/budget';
+-import { createProvider } from '../src/llm/provider';
++import { createProvider, leerPreciosRedactor, type LlmProvider } from '../src/llm/provider';
+ import { createRunQuestion } from '../src/pipeline/run';
+ import { crearConectorBoe, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../src/server/deps';
+ import { comprobarArbolEvaluacion, ejecutarReplicas, limitarModeloEval, MAX_EVIDENCIA, opcionesEval, vigilarBoe } from './run';
+@@ -40,9 +40,11 @@ try {
+   const provider = createProvider(process.env, { spend });
+   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
+   const modelo = process.env.LLM_MODEL ?? '';
+-  const llm = limitarModeloEval(provider, modelo, async ({ system, messages, effort, jsonSchema }) => {
++  const providerRedactor = createProvider(process.env, { spend, client, general: provider }, 'redactor');
++  const redactor = leerPreciosRedactor(process.env);
++  const limitar = (proveedor: LlmProvider, nombreModelo: string) => limitarModeloEval(proveedor, nombreModelo, async ({ system, messages, effort, jsonSchema }) => {
+     const { input_tokens } = await client.messages.countTokens({
+-      model: modelo,
++      model: nombreModelo,
+       system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+       messages,
+       output_config: {
+@@ -52,6 +54,8 @@ try {
+     });
+     return input_tokens;
+   }, etapa);
++  const llm = limitar(provider, modelo);
++  const llmRedactor = redactor ? limitar(providerRedactor, redactor.modelo) : llm;
+   const ahora = () => new Date();
+   const vigilancia = vigilarBoe(fetch, ahora);
+   const boe = { ...vigilancia, connector: crearConectorBoe(pool, vigilancia.fetch) };
+@@ -59,10 +63,10 @@ try {
+   const lote = await ejecutarReplicas({
+     casosPath: `eval/cases/${bateria}.jsonl`, prerregistroPath: 'eval/PRERREGISTRO.md',
+     crearRunQuestion: (hoy, connector) => createRunQuestion({
+-      llm, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
++      llm, llmRedactor, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
+     }),
+     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
+-    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador, implicacion, etapa,
++    revisionGit, modelo, modeloRedactor: redactor?.modelo, esfuerzoRedactor, verificador, implicacion, etapa,
+     presupuesto: {
+       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
+       precios: {
+@@ -71,6 +75,10 @@ try {
+         cacheWrite: Number(process.env.ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK?.trim() || entrada * 1.25),
+         salida: Number(process.env.ANTHROPIC_PRICE_OUT_EUR_PER_MTOK),
+       },
++      preciosRedactor: redactor && {
++        entrada: redactor.prices.input, salida: redactor.prices.output,
++        cacheRead: redactor.prices.cacheRead, cacheWrite: redactor.prices.cacheWrite,
++      },
+       async gastoAcumuladoEur() {
+         const { rows } = await pool.query<{ gasto: string }>(`
+           SELECT (SELECT COALESCE(SUM(eur), 0) FROM llm_spend)
+diff --git a/eval/run.ts b/eval/run.ts
+index 6d88aeb..7a3aea5 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -159,9 +159,12 @@ async function comprobarSalida(peticion: Peticion, salida: string): Promise<stri
+   return salida;
+ }
+ 
++type PreciosEval = { entrada: number; cacheRead: number; cacheWrite: number; salida: number };
++
+ interface Presupuesto {
+   topeEur: number;
+-  precios: { entrada: number; cacheRead: number; cacheWrite: number; salida: number };
++  precios: PreciosEval;
++  preciosRedactor?: PreciosEval;
+   gastoAcumuladoEur: () => Promise<number>;
+   gastoEvaluacionEur: () => number;
+ }
+@@ -175,6 +178,7 @@ interface Opciones {
+   ahora: () => Date;
+   revisionGit: string;
+   modelo?: string;
++  modeloRedactor?: string;
+   esfuerzoRedactor?: 'medium' | 'high';
+   verificador?: boolean;
+   implicacion?: boolean;
+@@ -438,10 +442,12 @@ async function guardarInforme(salidaDir: string, archivo: string, contenido: str
+   }
+ }
+ 
+-function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto['precios'], modelo: string) {
+-  const precioEntrada = Math.max(precios.entrada, precios.cacheRead, precios.cacheWrite);
+-  const cotaLlamada = (entrada: number, sistema: keyof typeof MAX_TOKENS) =>
+-    Math.ceil(eurCost(entrada, MAX_TOKENS[sistema], precioEntrada, precios.salida) * 1_000_000);
++function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, presupuesto: Presupuesto, modelo: string) {
++  const { precios, preciosRedactor } = presupuesto;
++  const cotaLlamada = (entrada: number, sistema: keyof typeof MAX_TOKENS, tarifa: PreciosEval = precios) => {
++    const precioEntrada = Math.max(tarifa.entrada, tarifa.cacheRead, tarifa.cacheWrite);
++    return Math.ceil(eurCost(entrada, MAX_TOKENS[sistema], precioEntrada, tarifa.salida) * 1_000_000);
++  };
+   const messages = (c.historial ?? []).slice(-6).map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+   messages.push({ role: 'user', content: `Hoy es ${c.fecha_referencia}.\n${c.pregunta}` });
+   const entradaPlan = entradaEstimada({
+@@ -452,7 +458,7 @@ function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto[
+   const cotaPlan = intentos * 2 * cotaLlamada(entradaPlan, PLANNER_SYSTEM);
+   if (opciones.etapa === 'busqueda') return cotaPlan;
+   return cotaPlan
+-    + cotaLlamada(LIMITE_ENTRADA_TOKENS, WRITER_SYSTEM)
++    + cotaLlamada(LIMITE_ENTRADA_TOKENS, WRITER_SYSTEM, preciosRedactor)
+     + (opciones.verificador === false ? 0 : cotaLlamada(LIMITE_ENTRADA_TOKENS, VERIFIER_SYSTEM))
+     + (opciones.implicacion ? cotaLlamada(LIMITE_ENTRADA_TOKENS, IMPLICACION_SYSTEM) : 0);
+ }
+@@ -460,14 +466,14 @@ function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto[
+ async function estimarLote(opciones: Opciones, casos: EvalCase[], replicas: number, modelo: string) {
+   const { presupuesto } = opciones;
+   if (presupuesto === undefined) return;
+-  const { topeEur, precios } = presupuesto;
+-  if (![topeEur, ...Object.values(precios)].every((valor) => Number.isFinite(valor) && valor > 0)) {
++  const { topeEur, precios, preciosRedactor } = presupuesto;
++  if (![topeEur, ...Object.values(precios), ...Object.values(preciosRedactor ?? {})].every((valor) => Number.isFinite(valor) && valor > 0)) {
+     throw new Error('Configuración de gasto inválida');
+   }
+   const gasto = await presupuesto.gastoAcumuladoEur();
+   if (!Number.isFinite(gasto) || gasto < 0) throw new Error('El gasto acumulado no es válido');
+   const saldoMicroEur = Math.max(0, Math.floor(topeEur * 1_000_000) - Math.round(gasto * 1_000_000));
+-  const porCaso = casos.map((c) => cotaCasoMicroEur(c, opciones, precios, modelo));
++  const porCaso = casos.map((c) => cotaCasoMicroEur(c, opciones, presupuesto, modelo));
+   const costeMicroEur = porCaso.reduce((suma, microEur) => suma + microEur, 0) * replicas;
+   const saldoEur = saldoMicroEur / 1_000_000;
+   const costeEstimadoEur = costeMicroEur / 1_000_000;
+@@ -556,7 +562,11 @@ function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: s
+     ...(opciones.etapa === 'busqueda' ? { etapa: opciones.etapa, etapaParcial: true } : { juez: JUEZ }), bateria, sha256Bateria, sha256Fixtures: sha256Fixtures, fuente: opciones.boe ? 'boe-vivo' : 'fixtures',
+     revisionGit: opciones.revisionGit, umbral, modelo, sha256CambiosGit: createHash('sha256').update('').digest('hex'),
+     esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
+-    implicacion: opciones.implicacion ?? false, precios: presupuesto?.precios,
++    implicacion: opciones.implicacion ?? false,
++    precios: presupuesto?.preciosRedactor
++      ? { ...presupuesto.precios, redactor: presupuesto.preciosRedactor }
++      : presupuesto?.precios,
++    modeloRedactor: opciones.modeloRedactor,
+   };
+ }
+ 
+diff --git a/src/llm/provider.ts b/src/llm/provider.ts
+index 6348119..decd559 100644
+--- a/src/llm/provider.ts
++++ b/src/llm/provider.ts
+@@ -80,16 +80,39 @@ function crearCliente(apiKey: string | undefined): AnthropicClient {
+   return new Anthropic({ apiKey, maxRetries: 0 });
+ }
+ 
++export function leerPreciosRedactor(env: NodeJS.ProcessEnv) {
++  const modelo = env.LLM_REDACTOR_MODEL;
++  if (modelo === undefined || modelo === env.LLM_MODEL) return undefined;
++  if (modelo !== 'claude-sonnet-5-5') throw configuracion('LLM_REDACTOR_MODEL', 'debe ser LLM_MODEL o claude-sonnet-5-5');
++  const input = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK');
++  const output = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK');
++  const cacheRead = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_CACHE_READ_EUR_PER_MTOK', input * 0.05);
++  const cacheWrite = positivo(env, 'ANTHROPIC_REDACTOR_PRICE_CACHE_WRITE_EUR_PER_MTOK', input * 1.25);
++  return { modelo, prices: { input, output, cacheRead, cacheWrite } };
++}
++
++type ProviderDeps = { spend: SpendStore; client?: AnthropicClient };
++
++export function createProvider(env: NodeJS.ProcessEnv, deps: ProviderDeps, papel?: 'general'): LlmProvider;
++export function createProvider(env: NodeJS.ProcessEnv, deps: ProviderDeps & { general: LlmProvider }, papel: 'redactor'): LlmProvider;
+ export function createProvider(
+   env: NodeJS.ProcessEnv,
+-  deps: { spend: SpendStore; client?: AnthropicClient },
++  deps: ProviderDeps & { general?: LlmProvider },
++  papel: 'general' | 'redactor' = 'general',
+ ): LlmProvider {
+   if (env.LLM_PROVIDER !== 'anthropic') throw configuracion('LLM_PROVIDER', 'debe ser anthropic');
+   const [model] = ANTHROPIC_MODELOS_PERMITIDOS;
+   if (env.LLM_MODEL !== model) throw configuracion('LLM_MODEL', `debe ser ${model}`);
++  const budget = positivo(env, 'ANTHROPIC_BUDGET_EUR');
++  if (papel === 'redactor') {
++    const redactor = leerPreciosRedactor(env);
++    if (!redactor) return deps.general!;
++    return createAnthropicProvider(deps.client ?? crearCliente(env.ANTHROPIC_API_KEY), deps.spend, {
++      model: redactor.modelo, prices: redactor.prices, budget,
++    });
++  }
+   const input = positivo(env, 'ANTHROPIC_PRICE_IN_EUR_PER_MTOK');
+   const output = positivo(env, 'ANTHROPIC_PRICE_OUT_EUR_PER_MTOK');
+-  const budget = positivo(env, 'ANTHROPIC_BUDGET_EUR');
+   const cacheRead = positivo(env, 'ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK', input * 0.1);
+   const cacheWrite = positivo(env, 'ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK', input * 1.25);
+   const advisor = configurarAdvisor(env);
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index e3f0352..fd12931 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -16,6 +16,7 @@ export type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion
+ 
+ export interface RunDeps {
+   llm: LlmProvider;
++  llmRedactor?: LlmProvider;
+   connectors: SourceConnector[];
+   today: () => IsoDate;
+   failedRatioThreshold: number;
+@@ -233,6 +234,10 @@ function logDetail(error: unknown) {
+   };
+ }
+ 
++function proveedorRedactor(deps: RunDeps): LlmProvider {
++  return deps.llmRedactor ?? deps.llm;
++}
++
+ export async function runQuestion(
+   q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
+ ): Promise<FinalAnswer> {
+@@ -253,7 +258,7 @@ export async function runQuestion(
+     }
+ 
+     emit({ type: 'drafting' });
+-    const draft = await deps.llm.complete({
++    const draft = await proveedorRedactor(deps).complete({
+       system: WRITER_SYSTEM,
+       messages: [{ role: 'user', content: writerUserMessage(plan.standaloneQuestion, evidence) }],
+       maxTokens: 4000,
+diff --git a/src/server/deps.ts b/src/server/deps.ts
+index ffb5a2d..e255497 100644
+--- a/src/server/deps.ts
++++ b/src/server/deps.ts
+@@ -71,10 +71,12 @@ export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof f
+   const verificador = leerVerificador(env);
+   const implicacion = leerImplicacion(env);
+   const pool = new pg.Pool({ connectionString: databaseUrl });   // no conecta hasta la primera consulta
+-  const llm = createProvider(env, { spend: createPgSpendStore(pool) });
++  const spend = createPgSpendStore(pool);
++  const llm = createProvider(env, { spend });
++  const llmRedactor = createProvider(env, { spend, general: llm }, 'redactor');
+   const boe = crearConectorBoe(pool, deps.fetch);
+   const runQuestion = createRunQuestion({
+-    llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,
++    llm, llmRedactor, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,
+     verificador, implicacion, esfuerzoRedactor: leerEsfuerzoRedactor(env),
+   });
+   return createChatHandler({ runQuestion, conversations: createPgConversations(pool) });
+diff --git a/tests/eval/cli.test.ts b/tests/eval/cli.test.ts
+index 4e1139c..95f6236 100644
+--- a/tests/eval/cli.test.ts
++++ b/tests/eval/cli.test.ts
+@@ -37,10 +37,13 @@ afterEach(() => {
+   vi.restoreAllMocks();
+ });
+ 
+-test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema en la etapa de búsqueda', async () => {
++test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de cada proveedor', async () => {
+   vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
+   vi.stubEnv('IMPLICACION', 'on');
+   vi.stubEnv('LLM_MODEL', 'claude-haiku-5-5');
++  vi.stubEnv('LLM_REDACTOR_MODEL', 'claude-sonnet-5-5');
++  vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK', '2');
++  vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK', '10');
+   dobles.contar.mockResolvedValue({ input_tokens: 95_001 });
+   dobles.crearConector.mockReturnValue(dobles.conector);
+   dobles.ejecutar.mockImplementation(async (opciones, replicas) => {
+@@ -49,16 +52,26 @@ test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema en la etapa de b
+     opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector);
+     const messages = [{ role: 'user', content: 'a'.repeat(100_000) }];
+     const schema = { type: 'object', additionalProperties: false };
+-    const [{ llm }] = dobles.montarPipeline.mock.calls[0]!;
+-    await expect(llm.complete({
+-      system: WRITER_SYSTEM, messages, maxTokens: 4000, effort: 'high', jsonSchema: schema,
+-    })).rejects.toMatchObject({ causa: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 } });
+-    expect(dobles.contar).toHaveBeenCalledExactlyOnceWith({
+-      model: 'claude-haiku-5-5',
++    expect(opciones).toMatchObject({
++      modelo: 'claude-haiku-5-5', modeloRedactor: 'claude-sonnet-5-5',
++      presupuesto: { preciosRedactor: { entrada: 2, salida: 10, cacheRead: 0.1, cacheWrite: 2.5 } },
++    });
++    const [{ llm, llmRedactor }] = dobles.montarPipeline.mock.calls[0]!;
++    const peticion = { system: WRITER_SYSTEM, messages, maxTokens: 4000, effort: 'high' as const, jsonSchema: schema };
++    for (const proveedor of [llm, llmRedactor]) {
++      await expect(proveedor.complete(peticion)).rejects.toMatchObject({
++        causa: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 },
++      });
++    }
++    const solicitudConteo = {
+       system: [{ type: 'text', text: WRITER_SYSTEM, cache_control: { type: 'ephemeral' } }],
+       messages,
+       output_config: { effort: 'high', format: { type: 'json_schema', schema } },
+-    });
++    };
++    expect(dobles.contar.mock.calls).toEqual([
++      [{ ...solicitudConteo, model: 'claude-haiku-5-5' }],
++      [{ ...solicitudConteo, model: 'claude-sonnet-5-5' }],
++    ]);
+     expect(dobles.complete).not.toHaveBeenCalled();
+     return { informes: [{ resumen: {}, archivo: 'fixture.json' }], codigoSalida: 0 };
+   });
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index 614db84..0d7c589 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -1201,3 +1201,35 @@ test('la búsqueda corta una petición pequeña posterior al plan sin contador n
+   expect(contar).not.toHaveBeenCalled();
+   expect(complete).not.toHaveBeenCalled();
+ });
++
++test('Sonnet aumenta solo la cota del redactor por caso y réplica y queda en la huella', async () => {
++  const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)), undefined, 'claude-haiku-5-5');
++  const precios = { entrada: 1, cacheRead: 0.1, cacheWrite: 1.25, salida: 5 };
++  const preciosRedactor = { entrada: 2, cacheRead: 0.1, cacheWrite: 2.5, salida: 10 };
++  const presupuesto = { topeEur: 10, precios, gastoAcumuladoEur: async () => 0, gastoEvaluacionEur: () => 0 };
++  try {
++    await resultado;
++    const base = { ...opciones, presupuesto };
++    const general = await ejecutarReplicas(base, 2);
++    const entrada = { ...base, modeloRedactor: 'claude-sonnet-5-5', presupuesto: { ...presupuesto, preciosRedactor } };
++    const separado = await ejecutarReplicas(entrada, 2);
++    const [haiku] = general.informes;
++    const [sonnet] = separado.informes;
++    const diferencia = 0.13875;
++    expect(haiku.huellaConfiguracion).toBe('510f5dee146dc4e5a218cf41f7423c1a550bb2512c6f7f3a1d62b61fd800993f');
++    expect(haiku.estimacion).toEqual({
++      origen: 'maxTokens', limiteEntradaTokens: 95_000, costeEstimadoEur: 0.579436, saldoEur: 10, costePorCasoEur: 0.289718,
++    });
++
++    expect(sonnet.estimacion!.costePorCasoEur - haiku.estimacion!.costePorCasoEur).toBeCloseTo(diferencia, 6);
++    expect(sonnet.estimacion!.costeEstimadoEur - haiku.estimacion!.costeEstimadoEur).toBeCloseTo(2 * diferencia, 6);
++    expect(sonnet).toMatchObject({ modeloRedactor: entrada.modeloRedactor, precios: { ...precios, redactor: preciosRedactor } });
++    expect(sonnet.huellaConfiguracion).not.toBe(haiku.huellaConfiguracion);
++    expect(haiku).toMatchObject({ precios });
++    expect(haiku.modeloRedactor).toBeUndefined();
++    const sinSaldo = { ...entrada, presupuesto: { ...entrada.presupuesto, topeEur: haiku.estimacion!.costeEstimadoEur } };
++    await expect(ejecutarReplicas(sinSaldo, 2)).rejects.toThrow('Se requiere la aprobación');
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index 4282164..a77d8aa 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -77,7 +77,8 @@ function fixture(changes: Partial<NodeJS.ProcessEnv> = {}) {
+     };
+   });
+   return { create, createBeta, spend, reserve, settle, release,
+-    start: () => createProvider({ ...env, ...changes }, { spend, client }) };
++    start: () => createProvider({ ...env, ...changes }, { spend, client }),
++    redactor: (general: LlmProvider) => createProvider({ ...env, ...changes }, { spend, client, general }, 'redactor') };
+ 
+ }
+ 
+@@ -503,3 +504,55 @@ test('el proveedor permite continuar después de un rechazo contabilizado', asyn
+   await expect(provider.complete(args)).resolves.toBe('unodos');
+   expect(await f.spend.totalEur()).toBe(0.0063);
+ });
++
++const sonnet = {
++  LLM_REDACTOR_MODEL: 'claude-sonnet-5-5',
++  ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2',
++  ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
++};
++
++test.each([undefined, env.LLM_MODEL])('reutiliza el proveedor general con modelo redactor %s', (modelo) => {
++  const f = fixture({ LLM_REDACTOR_MODEL: modelo, ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: 'inválido' });
++  const general = f.start();
++  expect(f.redactor(general)).toBe(general);
++});
++
++test.each([
++  ['LLM_REDACTOR_MODEL', 'otro'],
++  ['ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK', undefined],
++  ['ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK', undefined],
++  ['ANTHROPIC_REDACTOR_PRICE_CACHE_READ_EUR_PER_MTOK', '-1'],
++  ['ANTHROPIC_REDACTOR_PRICE_CACHE_WRITE_EUR_PER_MTOK', 'NaN'],
++])('valida la configuración del redactor %s', (key, value) => {
++  const f = fixture({ ...sonnet, [key]: value });
++  expect(() => f.redactor(f.start())).toThrow(key);
++});
++
++test.each([
++  [{}, 0.00755],
++  [{
++    ANTHROPIC_REDACTOR_PRICE_CACHE_READ_EUR_PER_MTOK: '0.2',
++    ANTHROPIC_REDACTOR_PRICE_CACHE_WRITE_EUR_PER_MTOK: '3',
++  }, 0.0077],
++] as const)('liquida el precio de Sonnet con caché %j, sin tramo largo ni advisor', async (cache, eur) => {
++  const f = fixture({ ...sonnet, ...advisor, ...longPricing, ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS: '1', ...cache });
++  f.create.mockResolvedValueOnce({
++    ...response, usage: { ...response.usage, cache_read_input_tokens: 500, cache_creation_input_tokens: 200 },
++  });
++  await f.redactor(f.start()).complete({ ...args, advisor: true });
++  expect(f.create.mock.calls[0]?.[0].model).toBe(sonnet.LLM_REDACTOR_MODEL);
++  expect(f.createBeta).not.toHaveBeenCalled();
++  expect(f.settle).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ model: sonnet.LLM_REDACTOR_MODEL, eur })]);
++});
++
++test('Sonnet comparte el saldo consumido por Haiku', async () => {
++  const config = { ...sonnet, ANTHROPIC_BUDGET_EUR: '0.008' };
++  const sinGasto = fixture(config);
++  await expect(sinGasto.redactor(sinGasto.start()).complete(args)).resolves.toBe('unodos');
++  const f = fixture(config);
++  const general = f.start();
++  const redactor = f.redactor(general);
++  await general.complete(args);
++  await expect(redactor.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
++  expect(f.create).toHaveBeenCalledTimes(1);
++});
+diff --git a/tests/llm/reserva.test.ts b/tests/llm/reserva.test.ts
+index ced62b1..a909120 100644
+--- a/tests/llm/reserva.test.ts
++++ b/tests/llm/reserva.test.ts
+@@ -368,3 +368,25 @@ test.skipIf(!process.env.DATABASE_URL)('Postgres deniega el reintento si otro po
+     expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
+   });
+ });
++
++test.skipIf(!process.env.DATABASE_URL)('Sonnet factura en el mismo esquema y se detiene por el gasto de Haiku', async () => {
++  await conPostgres(async (spend, mismoSaldo, pool) => {
++    const config = {
++      ...env, LLM_REDACTOR_MODEL: 'claude-sonnet-5-5', ANTHROPIC_BUDGET_EUR: '0.045',
++      ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2', ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
++    };
++    const { create } = fixture();
++    const client = { messages: { create }, beta: { messages: { create: vi.fn() } } };
++    const general = createProvider(config, { spend, client });
++    const redactor = createProvider(config, { spend: mismoSaldo, client, general }, 'redactor');
++    await general.complete(args);
++    await redactor.complete(args);
++    await expect(redactor.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
++    expect(create).toHaveBeenCalledTimes(2);
++    const { rows } = await pool.query('SELECT model, eur::float8 AS eur FROM llm_spend ORDER BY id');
++    expect(rows).toEqual([
++      { model: 'claude-haiku-5-5', eur: 0.010001 },
++      { model: 'claude-sonnet-5-5', eur: 0.02001 },
++    ]);
++  });
++});
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index 688291e..09af120 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -7,8 +7,11 @@ import { withCache } from '../../src/cache/cached-connector';
+ import { createMemoryCacheRepo } from '../../src/cache/repo';
+ import { resolveVigencia } from '../../src/core/vigencia';
+ import { parseIsoDate } from '../../src/domain/types';
++import type { AnthropicClient } from '../../src/llm/anthropic';
++import { createMemorySpendStore } from '../../src/llm/budget';
++
+ import { createFakeProvider } from '../../src/llm/fake';
+-import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
++import { BudgetExceededError, createProvider, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
+ import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+ import type { EmitirEventoPipeline } from '../../src/pipeline/contrato';
+@@ -872,3 +875,29 @@ test('el esfuerzo del redactor es configurable y medium por defecto', async () =
+   await createRunQuestion({ ...alto.deps, esfuerzoRedactor: 'high' })(q, alto.emit);
+   expect(alto.complete).toHaveBeenLastCalledWith(expect.objectContaining({ system: WRITER_SYSTEM, effort: 'high' }));
+ });
++
++test('el pipeline usa Sonnet solo para redactar y mantiene Haiku para planificar y verificar', async () => {
++  const { deps, emit } = setup();
++  const env = {
++    NODE_ENV: 'test' as const, LLM_PROVIDER: 'anthropic', LLM_MODEL: 'claude-haiku-5-5', LLM_REDACTOR_MODEL: 'claude-sonnet-5-5',
++    ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '1', ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '5', ANTHROPIC_BUDGET_EUR: '10',
++    ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2', ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
++  };
++  const fragmento = 'por las partes. Si esta fuera inferior a cinco años';
++  const create = vi.fn<AnthropicClient['messages']['create']>().mockImplementation(async ({ system }) => {
++    const prompt = typeof system === 'string' ? system : system?.[0]?.text;
++    const text = prompt === PLANNER_SYSTEM ? JSON.stringify(plan) : prompt === WRITER_SYSTEM ? draft :
++      JSON.stringify({ responde: true, refs: ['E1'], motivo: 'Aporta el plazo', fragmento });
++    return { content: [{ type: 'text', text, citations: null }], stop_reason: 'end_turn', stop_details: null,
++      usage: { input_tokens: 1000, output_tokens: 500 } };
++  });
++  const client = { messages: { create }, beta: { messages: { create: vi.fn() } } };
++  const spend = createMemorySpendStore();
++  const llm = createProvider(env, { spend, client });
++  const llmRedactor = createProvider(env, { spend, client, general: llm }, 'redactor');
++  const result = await createRunQuestion({ ...deps, llm, llmRedactor, verificador: true })(q, emit);
++  expect(result.kind).toBe('answer');
++  expect(create.mock.calls.map(([request]) => request.model)).toEqual([
++    'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-sonnet-5-5',
++  ]);
++});
+diff --git a/tests/server/deps.test.ts b/tests/server/deps.test.ts
+index 174210c..c0daaac 100644
+--- a/tests/server/deps.test.ts
++++ b/tests/server/deps.test.ts
+@@ -1,5 +1,9 @@
+-import { describe, expect, it } from 'vitest';
+-import { crearChatHandler, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
++import { readFileSync } from 'node:fs';
++import pg from 'pg';
++import { describe, expect, it, vi } from 'vitest';
++import * as cache from '../../src/cache/repo';
++import * as pipeline from '../../src/pipeline/run';
++import { crearChatHandler, crearConectorBoe, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
+ 
+ const env: NodeJS.ProcessEnv = {
+   NODE_ENV: 'test',
+@@ -29,9 +33,42 @@ describe('leerConfig', () => {
+ });
+ 
+ describe('hoyEnMadrid', () => {
+-  it('usa la fecha de Madrid, no la de UTC', () => {
++  it('cambia de fecha a medianoche de Madrid en invierno y verano', () => {
+     expect(hoyEnMadrid(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
+-    expect(hoyEnMadrid(new Date('2026-06-30T21:59:00Z'))).toBe('2026-06-30');
++    expect(hoyEnMadrid(new Date('2026-06-30T21:59:59.999Z'))).toBe('2026-06-30');
++    expect(hoyEnMadrid(new Date('2026-06-30T22:00:00Z'))).toBe('2026-07-01');
++  });
++});
++
++describe('crearConectorBoe', () => {
++  it.each([
++    ['ficha', 'lau-metadatos.json', '2026-07-02T00:00:00Z'],
++    ['búsqueda', 'busqueda-lau.json', '2026-07-08T00:00:00Z'],
++  ])('reutiliza la %s hasta el instante de caducidad', async (tipo, archivo, vencimiento) => {
++    let ahora = new Date('2026-07-01T00:00:00Z');
++    const repo = cache.createMemoryCacheRepo(() => ahora);
++    using repositorio = vi.spyOn(cache, 'createPgCacheRepo').mockReturnValue(repo);
++    const contenido = readFileSync(new URL(`../fixtures/boe/${archivo}`, import.meta.url), 'utf8');
++    const fetchBoe = vi.fn(async () => new Response(contenido));
++    const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
++    try {
++      const conector = crearConectorBoe(pool, fetchBoe);
++      expect(repositorio).toHaveBeenCalledExactlyOnceWith(pool);
++      const consultar = tipo === 'ficha'
++        ? () => conector.getMetadata('BOE-A-1994-26003')
++        : () => conector.search({ tituloWords: ['arrendamientos'], textoPhrases: [] }, 10);
++
++      const inicial = await consultar();
++      expect(fetchBoe).toHaveBeenCalledTimes(1);
++      ahora = new Date(Date.parse(vencimiento) - 1);
++      expect(await consultar()).toEqual(inicial);
++      expect(fetchBoe).toHaveBeenCalledTimes(1);
++      ahora = new Date(vencimiento);
++      expect(await consultar()).toEqual(inicial);
++      expect(fetchBoe).toHaveBeenCalledTimes(2);
++    } finally {
++      await pool.end();
++    }
+   });
+ });
+ 
+@@ -46,8 +83,20 @@ describe('leerVerificador', () => {
+ });
+ 
+ describe('crearChatHandler', () => {
+-  it('monta el handler con el entorno completo sin conectarse a nada', () => {
+-    expect(typeof crearChatHandler(env, { fetch: () => Promise.reject(new Error('sin red')) })).toBe('function');
++  it('monta el chat con la base configurada y el conector BOE', async () => {
++    using crearRepo = vi.spyOn(cache, 'createPgCacheRepo');
++    using crearOrquestador = vi.spyOn(pipeline, 'createRunQuestion');
++    const fetchBoe = vi.fn(() => Promise.reject(new Error('sin red')));
++    const handler = crearChatHandler(env, { fetch: fetchBoe });
++    const pool = crearRepo.mock.calls[0]![0];
++    try {
++      expect(handler).toBeTypeOf('function');
++      expect(pool.options.connectionString).toBe(env.DATABASE_URL);
++      expect(crearOrquestador.mock.calls[0]![0].connectors.map(conector => conector.source)).toEqual(['boe']);
++      expect(fetchBoe).not.toHaveBeenCalled();
++    } finally {
++      await pool.end();
++    }
+   });
+   it('con una configuración del proveedor inválida falla al montar, no al responder', () => {
+     expect(() => crearChatHandler({ ...env, LLM_MODEL: 'claude-opus-5-5' }, { fetch })).toThrow();
+@@ -77,3 +126,22 @@ describe('leerEsfuerzoRedactor', () => {
+     expect(() => leerEsfuerzoRedactor({ NODE_ENV: 'test', ESFUERZO_REDACTOR: 'max' })).toThrow(/ESFUERZO_REDACTOR/);
+   });
+ });
++
++it('valida los precios del redactor Sonnet al montar el chat', () => {
++  const configuracion = { ...env, LLM_REDACTOR_MODEL: 'claude-sonnet-5-5' };
++  expect(() => crearChatHandler(configuracion, { fetch })).toThrow(/ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK/);
++  expect(crearChatHandler({
++    ...configuracion, ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2', ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
++  }, { fetch })).toBeTypeOf('function');
++});
++
++it.each([
++  ['x', 'ABSTENTION_FAILED_RATIO debe ser un número'],
++  ['-0.1', 'ABSTENTION_FAILED_RATIO debe estar entre 0 y 1'],
++  ['1.1', 'ABSTENTION_FAILED_RATIO debe estar entre 0 y 1'],
++])('identifica ambos errores de configuración para un umbral %s', (umbral, error) => {
++  expect(() => leerConfig({ ...env, DATABASE_URL: 'inválida', ABSTENTION_FAILED_RATIO: umbral })).toThrow(
++    new Error('Configuración inválida: DATABASE_URL: DATABASE_URL debe ser una URL de Postgres; ' +
++      `ABSTENTION_FAILED_RATIO: ${error}`),
++  );
++});

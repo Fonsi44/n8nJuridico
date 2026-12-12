@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T58-REDACTOR",
+  "rama": "codex/redactor-sonnet",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-redactor-sonnet",
+  "base_oid": "35ae2b9a87b590b2560bfb2903a22eebb47a1c15",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 310,
+  "lineas_diff": 337,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "f4cdbcf0fb62b24fabb2234fa2ffdca710c4fe36000735e91e5650f08c5980f3",
+  "fin_utc": "2026-12-12T08:25:06.190Z"
+}
