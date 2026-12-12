@@ -191,3 +191,17 @@ enmienda 1 (variante B de abajo) la sonda da Código Civil fuera de las 3 primer
 - Alcance: 69, 74 y 71 de 80 (en serie: 69, 72 y 71). Duración por caso: mediana ~2,0-2,1 s, p95 4,8-5,4 s. Abstenciones:
   `llm_no_disponible` 95, 98 y 94; `sin_evidencia` 8, 5 y 9; `fecha_por_precisar` 2, 2 y 2.
 - Solo informa: con 10 a la vez, la recuperación no se rompe y la réplica tarda una décima parte.
+
+## Paso 2 — prueba del sistema por escalones
+
+Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sincronizar y recargar el índice (0 NULL,
+0 con versión distinta), con la cola vacía y nada en el puerto del chat del núcleo. Guardas absolutas (peor de 3):
+`tasaCitasCorrectas` ≥ 0,95 y `vigenciaFalsa` = 0. Lo demás solo informa y **no** se compara con los brazos de juez v2.
+
+| N | Lote (commit) | Duración del lote | Validez (técnicas) | Citas | Vig. falsa | P0 | Cobertura | Abst. indebidas | Caso: mediana / p95 | D3 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | `68040639` (`40347be`) | 3 min 40 s (22:43:55-22:47:35 UTC) | 0, 1, 0 (1 `verificador_invalido`) | 1, 1, 1 | 0, 0, 0 | 0, 2, 2 | 0,533; 0,573; 0,533 | 32, 25, 28 | 6,3/10,9; 6,2/12,0; 6,5/12,1 s | 0,604391 € en 797 cargos (por id y por hora), igual a la suma |
+
+- N = 10: configuración con `juez-v3` (primera comprobación), batería v1.1 `7f80f13d…`, `consultasBoe` vacío;
+  `codigoSalida` 1 en las tres; registro al empezar 5,127011 € / 8.280 cargos, 0 reservas. **Guardas cumplidas**: se pasa
+  a N = 25.
