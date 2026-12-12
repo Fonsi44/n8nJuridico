@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { rutaExpediente } from "@/lib/expedientes/contrato";
 import { Download, Files, FileText, FileImage } from "lucide-react";
 import { Seccion } from "../expedientes/Acciones";
 import { Subir } from "./Subir";
@@ -12,7 +14,18 @@ function Fila({ id, d }: { id: string; d: Documento }) {
     <li className="linea">
       <Icono size={23} aria-hidden="true" />
       <div>
-        <strong>{nombre}</strong>
+        {d.formato === "pdf" ? (
+          <Link
+            className="abrir-documento"
+            aria-label={"Abrir PDF · " + nombre}
+            href={rutaExpediente(id) + "/documentos/" + d.id}
+            prefetch={false}
+          >
+            <strong>{nombre}</strong>
+          </Link>
+        ) : (
+          <strong>{nombre}</strong>
+        )}
         <p className="ayuda">
           {d.formato.toUpperCase()} · {peso(d.tamano)}
           {d.formato === "pdf" && " · " + d.paginas + (d.paginas === 1 ? " página" : " páginas")}

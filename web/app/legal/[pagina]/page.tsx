@@ -30,7 +30,7 @@ const textos = {
       ],
       [
         "Consultas y documentos",
-        "Al enviar una pregunta se comunica su contenido al servicio de consulta. Al seleccionar un fragmento de un PDF puede revisar y editar el borrador antes del envío. Evite incorporar datos personales innecesarios.",
+        "Al enviar una pregunta se comunica su contenido al servicio de consulta. El visor no envía fragmentos al chat. Al pulsar «Buscar la norma citada» se consulta la referencia normativa en la copia local. En esta demostración incorpore solo documentos públicos o propios sin datos de terceros.",
       ],
       [
         "Preferencias y sesión",
@@ -51,7 +51,7 @@ const textos = {
       ],
       [
         "Acceso y colaboración",
-        "Proteja el acceso a su cuenta. Suba únicamente documentos cuyo tratamiento pueda autorizar y revise los permisos del despacho antes de compartir un expediente.",
+        "Proteja el acceso a su cuenta. Utilice solo documentos públicos o propios sin datos de terceros. Revise los permisos del despacho antes de compartir un expediente.",
       ],
       [
         "Ámbito del servicio",

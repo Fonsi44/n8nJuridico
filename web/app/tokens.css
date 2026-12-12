@@ -10,6 +10,8 @@
   --lomo: light-dark(#e4e9e5, #111920);
   --regla: color-mix(in srgb, var(--tinta) 16%, transparent);
   --borde: color-mix(in srgb, var(--tinta) 56%, var(--hoja));
+  --transparente: transparent;
+  --seleccion-pdf: color-mix(in srgb, var(--tinta-foto) 28%, transparent);
   --sombra: light-dark(#1c273315, #00000035);
   --velo: #10192373;
   --texto-foto: #ffffff;

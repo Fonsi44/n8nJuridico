@@ -16,6 +16,7 @@ export function pdfDePrueba(opciones: PDFKit.PDFDocumentOptions = {}, accion = f
       .moveDown()
       .fontSize(13)
       .text("Consulte el " + mencion + " sobre el plazo del alquiler.");
+    archivo.moveDown().text("Compare con el artículo 12 de la Ley Orgánica 3/2018.");
     archivo.addPage().text("Segunda página. Artículo 38 del Real Decreto Legislativo 2/2015.");
     if (accion) archivo.addNamedJavaScript("vacio", "void 0");
     archivo.end();

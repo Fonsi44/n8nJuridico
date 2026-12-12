@@ -88,3 +88,12 @@ En las capturas `subida` y `documentos` a 1440, 1024 y 390 px, el título del as
 
 - `componentes/documentos/Subir.tsx:16` — ocultar el nombre hacía difícil saber si se había seleccionado algo. El control cambia de icono y texto y se anuncia el peso. Al cambiar de archivo se requiere confirmar de nuevo el permiso.
 - `componentes/documentos/Lista.tsx:8` — el formato y el tamaño identifican la clase de original sin depender de un icono. Sin título, la ficha enseña parte de un identificador opaco.
+
+## Expediente. Visor de PDF
+
+Revisé el documento y la selección en 1440, 1024 y 390 px. El PDF conserva la disposición de la hoja. En móvil la letra de un A4 ajustado al ancho queda pequeña. «Leer como texto» permite pasar a Literata sin desplazamiento lateral cuando hay texto nativo. El selector de página y la búsqueda se mantienen fuera del desplazamiento de la hoja. El panel lateral conserva el contexto. Al pie queda la referencia que se consultará para evitar repetir el párrafo tres veces.
+
+- `componentes/documentos/Visor.tsx:31` — el nombre accesible de «Ajustar al ancho» omitía el porcentaje visible. Se incluye el valor y se verifica con axe.
+- `componentes/documentos/PaginaPdf.tsx:55` — la capa de texto y el lienzo usan el mismo tamaño al variar el ancho del panel. Se comprobó el arrastre con ratón, además del rango nativo y la selección por botón.
+- `componentes/documentos/Visor.tsx:142` — al cambiar de página se descarta la selección anterior. Se ofrece quitarla expresamente si se quiere seguir leyendo.
+- `app/icon.svg:1` — la primera visita solicitaba un icono ausente. Se usa el signo de la marca en la pestaña.
