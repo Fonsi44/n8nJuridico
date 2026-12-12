@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T62-EVAL-CONCURRENTE",
+  "rama": "codex/eval-concurrente",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-eval-concurrente",
+  "base_oid": "8873db3c69f828a4922daa637533dd72f34c9980",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1218,
+  "lineas_diff": 361,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "90ff027fc706813479fc50386d15e5015cfed9ce33298ec6b352367033a5ca94",
+  "fin_utc": "2026-12-12T15:28:27.474Z"
+}

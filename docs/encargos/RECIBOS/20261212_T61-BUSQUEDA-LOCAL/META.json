@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T61-BUSQUEDA-LOCAL",
+  "rama": "codex/busqueda-local",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-busqueda-local",
+  "base_oid": "8873db3c69f828a4922daa637533dd72f34c9980",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1170,
+  "lineas_diff": 446,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "c3bb4ab7068b5e380e247759f7b59b509e0c2b3c8c4ad15d3d1e8dbda153460f",
+  "fin_utc": "2026-12-12T15:27:38.607Z"
+}

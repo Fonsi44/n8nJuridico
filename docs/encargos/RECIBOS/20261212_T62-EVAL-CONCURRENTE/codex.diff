@@ -1,0 +1,599 @@
+diff --git a/eval/cli.ts b/eval/cli.ts
+index 79c067b..2c0bb0c 100644
+--- a/eval/cli.ts
++++ b/eval/cli.ts
+@@ -20,7 +20,7 @@ function resolverRevisionGit(): string {
+   return revision;
+ }
+ 
+-const { bateria, replicas, etapa } = opcionesEval(process.argv.slice(2));
++const { bateria, replicas, etapa, concurrencia } = opcionesEval(process.argv.slice(2));
+ const revisionGit = (() => {
+   try {
+     return resolverRevisionGit();
+@@ -33,7 +33,12 @@ const { databaseUrl, failedRatioThreshold } = leerConfig(process.env);
+ const verificador = leerVerificador(process.env);
+ const implicacion = leerImplicacion(process.env);
+ const esfuerzoRedactor = leerEsfuerzoRedactor(process.env);
+-const pool = new pg.Pool({ connectionString: databaseUrl });
++const limitePool = process.env.PG_POOL_MAX ?? '20';
++const max = Number(limitePool);
++if (!/^\d+$/u.test(limitePool) || !Number.isSafeInteger(max) || max < 1) {
++  throw new Error('PG_POOL_MAX debe ser un entero positivo');
++}
++const pool = new pg.Pool({ connectionString: databaseUrl, max });
+ try {
+   let gastoMicroEur = 0n;
+   const spend = createPgSpendStore(pool, (micros) => { gastoMicroEur += micros; });
+@@ -66,7 +71,7 @@ try {
+       llm, llmRedactor, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
+     }),
+     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
+-    revisionGit, modelo, modeloRedactor: redactor?.modelo, esfuerzoRedactor, verificador, implicacion, etapa,
++    revisionGit, modelo, modeloRedactor: redactor?.modelo, esfuerzoRedactor, verificador, implicacion, etapa, concurrencia,
+     presupuesto: {
+       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
+       precios: {
+diff --git a/eval/run.ts b/eval/run.ts
+index 7a3aea5..7a69d47 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -1,4 +1,5 @@
+ // NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
++import { AsyncLocalStorage } from 'node:async_hooks';
+ import { createHash, randomUUID } from 'node:crypto';
+ import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+ import { basename, join } from 'node:path';
+@@ -22,7 +23,7 @@ import { CaseSchema, type EvalCase } from './schema';
+ 
+ const DIR_FIXTURES = join('tests', 'fixtures', 'boe');
+ export const MAX_EVIDENCIA = 8;
+-const JUEZ = 'juez-v2';
++const JUEZ = 'juez-v3';
+ const VERSION_BATERIA = /^v\d+\.\d+$/u;
+ const ESPERAS_REINTENTO_MS = [1000, 2000];
+ const LIMITE_ENTRADA_TOKENS = 95_000;
+@@ -36,10 +37,14 @@ type Etapa = 'busqueda';
+ class FalloBoeTransitorio extends Error {}
+ class LecturaBoeAusente extends Error {}
+ 
++// El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
++const intentoBoe = new AsyncLocalStorage<{ transitorio: boolean; caseId: string }>();
++
+ interface BoeEvaluacion {
+   connector: SourceConnector;
+   consultas: readonly string[];
+   bloqueo: () => number | undefined;
++  casoBloqueado?: () => string | undefined;
+   falloTransitorio?: () => boolean;
+   reiniciarFallo?: () => void;
+ }
+@@ -48,15 +53,20 @@ interface BoeEvaluacion {
+ export function vigilarBoe(consultar: typeof fetch, ahora: () => Date) {
+   const consultas: string[] = [];
+   let bloqueo: number | undefined;
+-  let transitorio = false;
++  let casoBloqueado: string | undefined;
++  const fueraDeCaso = { transitorio: false };
++  const estado = () => intentoBoe.getStore() ?? fueraDeCaso;
+   const comprobarHttp = ({ status, ok }: Response) => {
+     if (status === 403 || status === 429) {
+-      bloqueo = status;
++      if (bloqueo === undefined) {
++        bloqueo = status;
++        casoBloqueado = intentoBoe.getStore()?.caseId;
++      }
+       throw new Error(`BOE respondió HTTP ${status}`);
+     }
+     // El cliente reintenta respuestas 5xx. En eval el reintento corresponde al caso completo.
+     if (status >= 500) {
+-      transitorio = true;
++      estado().transitorio = true;
+       throw new FalloBoeTransitorio(`BOE respondió HTTP ${status}`);
+     }
+     if (status === 404 || status === 410) throw new LecturaBoeAusente(`BOE respondió HTTP ${status}`);
+@@ -70,15 +80,16 @@ export function vigilarBoe(consultar: typeof fetch, ahora: () => Date) {
+       respuesta = await consultar(input, init);
+     } catch (error) {
+       if (init?.signal?.aborted) throw error;
+-      transitorio = true;
++      estado().transitorio = true;
+       throw new FalloBoeTransitorio('El BOE no responde');
+     }
+     comprobarHttp(respuesta);
+     return respuesta;
+   };
+   return {
+-    fetch, consultas, bloqueo: () => bloqueo, falloTransitorio: () => transitorio,
+-    reiniciarFallo: () => { transitorio = false; },
++    fetch, consultas, bloqueo: () => bloqueo, casoBloqueado: () => casoBloqueado,
++    falloTransitorio: () => estado().transitorio,
++    reiniciarFallo: () => { estado().transitorio = false; },
+   };
+ }
+ 
+@@ -170,6 +181,7 @@ interface Presupuesto {
+ }
+ 
+ interface Opciones {
++  concurrencia?: number;
+   casosPath: string;
+   prerregistroPath: string;
+   crearRunQuestion: (hoy: IsoDate, fixtures: SourceConnector) => RunQuestion;
+@@ -198,9 +210,14 @@ export function comprobarArbolEvaluacion(estadoPorcelana: string): void {
+   }
+ }
+ 
++function validarConcurrencia(n = 1) {
++  if (!Number.isSafeInteger(n) || n < 1) throw new Error('--concurrencia debe ser un entero positivo');
++  return n;
++}
++
+ export function opcionesEval(args: string[]) {
+   const { values } = parseArgs({ args, options: {
+-    bateria: { type: 'string' }, replicas: { type: 'string' }, etapa: { type: 'string' },
++    concurrencia: { type: 'string' }, bateria: { type: 'string' }, replicas: { type: 'string' }, etapa: { type: 'string' },
+   } });
+   const bateria = values.bateria ?? 'v1.1';
+   if (!VERSION_BATERIA.test(bateria)) throw new Error('--bateria debe tener el formato vN.N');
+@@ -210,7 +227,9 @@ export function opcionesEval(args: string[]) {
+   validarReplicas(replicas);
+   const { etapa } = values;
+   if (etapa !== undefined && etapa !== 'busqueda') throw new Error('--etapa debe ser busqueda');
+-  return { bateria, replicas, ...(etapa && { etapa: 'busqueda' as const }) };
++  const n = values.concurrencia ?? '1';
++  const concurrencia = validarConcurrencia(/^\d+$/u.test(n) ? Number(n) : NaN);
++  return { bateria, replicas, concurrencia, ...(etapa && { etapa: 'busqueda' as const }) };
+ }
+ 
+ async function leerBateriaSellada(casosPath: string, prerregistroPath: string, version: string) {
+@@ -307,8 +326,9 @@ function reintentar(opciones: Opciones, progreso: { reintentos: number }, repeti
+     let resultado = await intentar();
+     for (const espera of ESPERAS_REINTENTO_MS) {
+       if (!repetir()) break;
+-      progreso.reintentos++;
+       await (opciones.esperar ?? esperarMs)(espera);
++      if (opciones.boe?.bloqueo() !== undefined) break;
++      progreso.reintentos++;
+       resultado = await intentar();
+     }
+     return resultado;
+@@ -510,50 +530,86 @@ type TrazaBusqueda = {
+   bloquesPrevios: string[];
+ };
+ 
+-async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
++type Tiempos = { reintentos: number; duracionMs: number };
++type ResultadoCaso = Tiempos & {
++  detalle?: ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & { veredictoVerificador: boolean | null };
++  veredicto?: Verdict;
++  error?: Incidencia & Tiempos;
++  corteBoe?: Incidencia & Tiempos;
++};
++
++async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceConnector): Promise<ResultadoCaso> {
+   const { boe, etapa } = opciones;
+-  const veredictos: Verdict[] = [];
+-  const respuestas: (ReturnType<typeof describirRespuesta> & TrazaBusqueda & { veredictoVerificador: boolean | null })[] = [];
+-  const erroresPipeline: Incidencia[] = [];
++  // El bloqueo frena la cola global, pero no invalida respuestas independientes ya en vuelo.
++  const bloqueoPropio = () => (boe?.casoBloqueado?.() ?? c.id) === c.id ? boe?.bloqueo() : undefined;
++  const inicio = performance.now();
+   const progreso = { reintentos: 0 };
+-  for (const c of validos) {
+-    let repetir = false;
+-    const ejecutar = reintentar(opciones, progreso, () => repetir);
+-    try {
+-      const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+-      const { respuesta, traza } = await ejecutar(async () => {
+-        boe?.reiniciarFallo?.();
+-        const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
+-        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
+-          if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
+-          if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
+-        });
+-        const asistida = corregirFalloFuente(final, boe);
+-        repetir = boe !== undefined && boe.bloqueo() === undefined
+-          && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+-        return { respuesta: asistida, traza };
++  const tiempos = () => ({ ...progreso, duracionMs: Math.round(performance.now() - inicio) });
++  let repetir = false;
++  const ejecutar = reintentar(opciones, progreso, () => repetir);
++  try {
++    const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
++    const { respuesta, traza } = await ejecutar(() => intentoBoe.run({ transitorio: false, caseId: c.id }, async () => {
++      boe?.reiniciarFallo?.();
++      const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
++      const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
++        if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
++        if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
+       });
+-      const detalle = {
+-        ...describirRespuesta(c.id, respuesta),
+-        ...traza,
+-        veredictoVerificador: veredictoVerificador(respuesta, opciones),
+-      };
+-      if (etapa === 'busqueda') respuestas.push(detalle);
+-      if (boe?.bloqueo() !== undefined) {
+-        return { veredictos, respuestas, erroresPipeline, ...progreso,
+-          corteBoe: { caseId: c.id, motivo: `BOE respondió HTTP ${boe.bloqueo()}` } };
+-      }
+-      if (etapa !== 'busqueda') {
+-        veredictos.push(judge(c, respuesta));
+-        respuestas.push(detalle);
+-      }
+-    } catch (error) {
+-      const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };
+-      if (boe?.bloqueo() !== undefined) return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: incidencia };
+-      erroresPipeline.push(incidencia);
++      const asistida = corregirFalloFuente(final, boe);
++      repetir = boe !== undefined && boe.bloqueo() === undefined
++        && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
++      return { respuesta: asistida, traza };
++    }));
++    const medicion = tiempos();
++    const detalle = {
++      ...describirRespuesta(c.id, respuesta), ...traza, ...medicion,
++      veredictoVerificador: veredictoVerificador(respuesta, opciones),
++    };
++    const bloqueo = bloqueoPropio();
++    if (bloqueo !== undefined) {
++      return { ...medicion, detalle: etapa ? detalle : undefined,
++        corteBoe: { ...medicion, caseId: c.id, motivo: `BOE respondió HTTP ${bloqueo}` } };
+     }
++    return { ...medicion, detalle, veredicto: etapa ? undefined : judge(c, respuesta) };
++  } catch (error) {
++    const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error), ...tiempos() };
++    if (bloqueoPropio() !== undefined) return { ...incidencia, corteBoe: incidencia };
++    return { ...incidencia, error: incidencia };
+   }
+-  return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: undefined };
++}
++
++function resumirDuraciones(ms: number[]) {
++  ms.sort((a, b) => a - b);
++  const n = ms.length;
++  const duracionMedianaMs = n ? (ms[Math.floor((n - 1) / 2)]! + ms[Math.floor(n / 2)]!) / 2 : null;
++  return { duracionMedianaMs, duracionP95Ms: ms[Math.ceil(n * 0.95) - 1] ?? null };
++}
++
++async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
++  const cola = validos.entries();
++  const casos: ResultadoCaso[] = [];
++  let corteBoe: Incidencia | undefined;
++  async function trabajar() {
++    // next() asigna cada índice una sola vez, antes de ceder el control al pipeline.
++    while (!corteBoe && opciones.boe?.bloqueo() === undefined) {
++      const siguiente = cola.next();
++      if (siguiente.done) return;
++      const [i, caso] = siguiente.value;
++      const resultado = await evaluarCaso(opciones, caso, connector);
++      casos[i] = resultado;
++      corteBoe ??= resultado.corteBoe;
++    }
++  }
++  await Promise.all(Array.from({ length: Math.min(opciones.concurrencia ?? 1, validos.length) }, trabajar));
++  return {
++    veredictos: casos.flatMap(c => c.veredicto ?? []),
++    respuestas: casos.flatMap(c => c.detalle ?? []),
++    erroresPipeline: casos.flatMap(c => c.error ?? []),
++    reintentos: casos.reduce((total, c) => total + c.reintentos, 0),
++    duraciones: resumirDuraciones(casos.map(c => c.duracionMs)),
++    corteBoe,
++  };
+ }
+ 
+ function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: string, modelo: string, sha256Fixtures?: string) {
+@@ -567,6 +623,7 @@ function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: s
+       ? { ...presupuesto.precios, redactor: presupuesto.preciosRedactor }
+       : presupuesto?.precios,
+     modeloRedactor: opciones.modeloRedactor,
++    ...(validarConcurrencia(opciones.concurrencia) > 1 && { concurrencia: opciones.concurrencia }),
+   };
+ }
+ 
+@@ -629,6 +686,7 @@ function resumirReplica(
+ 
+ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+   validarReplicas(replicas);
++  const concurrencia = validarConcurrencia(opciones.concurrencia);
+   const { casosPath, prerregistroPath, salidaDir, ahora, presupuesto, boe } = opciones;
+   const bateria = basename(casosPath, '.jsonl');
+   const { casos, sha256Bateria } = await leerBateriaSellada(casosPath, prerregistroPath, bateria);
+@@ -651,7 +709,8 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+     const corteBoe = validacion.corteBoe ?? resultados.corteBoe;
+     const costeEur = presupuesto === undefined ? undefined
+       : Math.round((presupuesto.gastoEvaluacionEur() - gastoInicial) * 1_000_000) / 1_000_000;
+-    const veredictos = [...resultados.veredictos, ...validacion.tecnicos];
++    const porId = new Map([...resultados.veredictos, ...validacion.tecnicos].map(v => [v.caseId, v]));
++    const veredictos = casos.flatMap(c => porId.get(c.id) ?? []);
+     const { resumen, mensaje } = resumirReplica(opciones.etapa, resultados, veredictos, casos, {
+       enVivo: boe !== undefined, deriva: validacion.deriva.map(({ caseId }) => caseId),
+       reintentos: resultados.reintentos + validacion.reintentos, bloqueada: corteBoe !== undefined,
+@@ -659,8 +718,9 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+     const archivo = `${lote}${etapaArchivo}-r${replica}.json`;
+     const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
+     return {
+-      ...config, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
+-      ...resultados, veredictos, resumen, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
++      ...config, concurrencia, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
++      respuestas: resultados.respuestas, erroresPipeline: resultados.erroresPipeline, reintentos: resultados.reintentos,
++      veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
+       duracionEstimadaSegundos, consultasBoe,
+     };
+   }
+diff --git a/tests/eval/cli.test.ts b/tests/eval/cli.test.ts
+index 95f6236..10fd7d3 100644
+--- a/tests/eval/cli.test.ts
++++ b/tests/eval/cli.test.ts
+@@ -7,16 +7,17 @@ const dobles = vi.hoisted(() => ({
+   crearConector: vi.fn(),
+   montarPipeline: vi.fn(),
+   ejecutar: vi.fn(),
++  pool: vi.fn(),
+   end: vi.fn(),
+   contar: vi.fn(),
+   complete: vi.fn(() => { throw new Error('prohibido llamar al modelo'); }),
+ }));
+ 
+ vi.mock('node:child_process', () => ({
+-  execFileSync: vi.fn().mockReturnValueOnce('a'.repeat(40)).mockReturnValueOnce(''),
++  execFileSync: vi.fn((_cmd, args) => args[0] === 'rev-parse' ? 'a'.repeat(40) : ''),
+ }));
+ vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { countTokens: dobles.contar }; } }));
+-vi.mock('pg', () => ({ default: { Pool: class { end = dobles.end; } } }));
++vi.mock('pg', () => ({ default: { Pool: class { constructor(config: unknown) { dobles.pool(config); } end = dobles.end; } } }));
+ vi.mock('../../src/llm/provider', async (importar) => ({
+   ...(await importar<typeof import('../../src/llm/provider')>()),
+   createProvider: () => ({ complete: dobles.complete }),
+@@ -28,17 +29,20 @@ vi.mock('../../src/server/deps', async (importar) => ({
+ vi.mock('../../src/pipeline/run', () => ({ createRunQuestion: dobles.montarPipeline }));
+ vi.mock('../../eval/run', async (importar) => ({
+   ...(await importar<typeof import('../../eval/run')>()),
+-  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1, etapa: 'busqueda' }),
++  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1, concurrencia: 4, etapa: 'busqueda' }),
+   ejecutarReplicas: dobles.ejecutar,
+ }));
+ 
+ afterEach(() => {
++  vi.resetModules();
++  vi.clearAllMocks();
+   vi.unstubAllEnvs();
+   vi.restoreAllMocks();
+ });
+ 
+-test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de cada proveedor', async () => {
++test.each([[undefined, 20], ['7', 7]] as const)('la CLI conecta el BOE y cuenta por proveedor con PG_POOL_MAX=%s', async (limite, max) => {
+   vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
++  vi.stubEnv('PG_POOL_MAX', limite);
+   vi.stubEnv('IMPLICACION', 'on');
+   vi.stubEnv('LLM_MODEL', 'claude-haiku-5-5');
+   vi.stubEnv('LLM_REDACTOR_MODEL', 'claude-sonnet-5-5');
+@@ -79,6 +83,8 @@ test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de
+   const codigoPrevio = process.exitCode;
+   try {
+     await import('../../eval/cli');
++    expect(dobles.pool).toHaveBeenCalledWith(expect.objectContaining({ max }));
++    expect(dobles.ejecutar.mock.calls[0]![0].concurrencia).toBe(4);
+     expect(dobles.crearConector).toHaveBeenCalledWith(expect.anything(), expect.any(Function));
+     expect(dobles.montarPipeline).toHaveBeenCalledWith(expect.objectContaining({
+       connectors: [dobles.conector], implicacion: true,
+@@ -90,3 +96,10 @@ test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de
+     process.exitCode = codigoPrevio;
+   }
+ });
++
++test.each(['0', '-1', '1.2', '1e2', '9007199254740992'])('rechaza PG_POOL_MAX=%s antes de abrir el pool', async limite => {
++  vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
++  vi.stubEnv('PG_POOL_MAX', limite);
++  await expect(import('../../eval/cli')).rejects.toThrow('PG_POOL_MAX');
++  expect(dobles.pool).not.toHaveBeenCalled();
++});
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index 2eeb847..e12bd04 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -176,7 +176,7 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
+     for (const informe of informes) {
+       expect(informe.archivo).toMatch(/^2024-06-07T08-09-10\.000Z-.+-r1\.json$/u);
+       expect(JSON.parse(await readFile(join(salidaDir, informe.archivo), 'utf8'))).toMatchObject({
+-        juez: 'juez-v2', sha256Bateria: sha.toLowerCase(), sha256Fixtures: expect.stringMatching(/^[a-f0-9]{64}$/u),
++        juez: 'juez-v3', sha256Bateria: sha.toLowerCase(), sha256Fixtures: expect.stringMatching(/^[a-f0-9]{64}$/u),
+         revisionGit: 'a'.repeat(40),
+         sha256CambiosGit: expect.stringMatching(/^[a-f0-9]{64}$/u), replica: 1, umbral: informe.umbral,
+         modelo: 'sin-modelo', esfuerzoRedactor: 'medium', verificador: true,
+@@ -342,8 +342,8 @@ test('v1.2 ejecuta los canarios marcados igual que v1.1', async () => {
+ });
+ 
+ test('lee batería y réplicas del CLI y valida sus argumentos antes de evaluar', () => {
+-  expect(opcionesEval([])).toEqual({ bateria: 'v1.1', replicas: 1 });
+-  expect(opcionesEval(['--bateria', 'v1.2', '--replicas', '3'])).toEqual({ bateria: 'v1.2', replicas: 3 });
++  expect(opcionesEval([])).toEqual({ bateria: 'v1.1', replicas: 1, concurrencia: 1 });
++  expect(opcionesEval(['--bateria', 'v1.2', '--replicas', '3'])).toEqual({ bateria: 'v1.2', replicas: 3, concurrencia: 1 });
+   for (const args of [['--replicas', '0'], ['--replicas', '1.5'], ['--bateria', '../v1.2'], ['--replicas'], ['--otro']]) {
+     expect(() => opcionesEval(args)).toThrow();
+   }
+@@ -931,7 +931,7 @@ test('revisa el saldo al terminar el control en vivo y no inicia el pipeline si
+ });
+ 
+ test('valida los límites completos de batería y réplicas y acepta un estado git vacío con espacios', () => {
+-  expect(opcionesEval(['--bateria', 'v12.34', '--replicas', '20'])).toEqual({ bateria: 'v12.34', replicas: 20 });
++  expect(opcionesEval(['--bateria', 'v12.34', '--replicas', '20'])).toEqual({ bateria: 'v12.34', replicas: 20, concurrencia: 1 });
+   expect(() => opcionesEval(['--bateria', 'v1.2ajena'])).toThrow('--bateria debe tener el formato vN.N');
+   for (const replicas of ['1e2', 'x2', '2x']) {
+     expect(() => opcionesEval(['--replicas', replicas])).toThrow('--replicas debe ser un entero positivo');
+@@ -1187,7 +1187,7 @@ test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta
+ });
+ 
+ test('acepta la etapa de búsqueda y rechaza etapas desconocidas', () => {
+-  expect(opcionesEval(['--etapa', 'busqueda'])).toEqual({ bateria: 'v1.1', replicas: 1, etapa: 'busqueda' });
++  expect(opcionesEval(['--etapa', 'busqueda'])).toEqual({ bateria: 'v1.1', replicas: 1, concurrencia: 1, etapa: 'busqueda' });
+   expect(() => opcionesEval(['--etapa', 'redaccion'])).toThrow('--etapa debe ser busqueda');
+ });
+ 
+@@ -1216,7 +1216,7 @@ test('Sonnet aumenta solo la cota del redactor por caso y réplica y queda en la
+     const [haiku] = general.informes;
+     const [sonnet] = separado.informes;
+     const diferencia = 0.13875;
+-    expect(haiku.huellaConfiguracion).toBe('510f5dee146dc4e5a218cf41f7423c1a550bb2512c6f7f3a1d62b61fd800993f');
++    expect(haiku.huellaConfiguracion).toBe('7a2e921ca70cad1d56b3c52bcb4eb44ce94d2a7e6acbab11f7dc40af39809f05');
+     expect(haiku.estimacion).toEqual({
+       origen: 'maxTokens', limiteEntradaTokens: 95_000, costeEstimadoEur: 0.580988, saldoEur: 10, costePorCasoEur: 0.290494,
+     });
+@@ -1233,3 +1233,156 @@ test('Sonnet aumenta solo la cota del redactor por caso y réplica y queda en la
+     await rm(dir, { recursive: true, force: true });
+   }
+ });
++
++test('concurrencia solo acepta enteros positivos seguros', () => {
++  expect(opcionesEval(['--concurrencia', '4']).concurrencia).toBe(4);
++  for (const n of ['0', '1.2', '1e2', ' ', '9007199254740992']) {
++    expect(() => opcionesEval(['--concurrencia', n])).toThrow('--concurrencia');
++  }
++});
++
++function bateriaConcurrente(n: number) {
++  return Array.from({ length: n }, (_, i) =>
++    JSON.stringify({ ...casoMuestra(0), id: 'caso-' + i, pregunta: 'Pregunta ' + i })).join('\n');
++}
++
++test('cuatro en vuelo respetan orden, huella, duraciones y barrera entre réplicas', async () => {
++  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(8));
++  try {
++    const base = await resultado;
++    const uno = await ejecutarEvaluacion({ ...opciones, concurrencia: 1 });
++    expect(uno.huellaConfiguracion).toBe(base.huellaConfiguracion);
++    let activos = 0, pico = 0, terminados = 0;
++    const inicios: number[] = [];
++    const lento: RunQuestion = async (entrada, emitir) => {
++      inicios.push(terminados);
++      pico = Math.max(pico, ++activos);
++      await new Promise(resolve => setTimeout(resolve, entrada.question.endsWith('0') ? 25 : 2));
++      activos--;
++      terminados++;
++      return runQuestion(entrada, emitir);
++    };
++    const lote = await ejecutarReplicas({ ...opciones, concurrencia: 4, crearRunQuestion: () => lento }, 2);
++    expect(pico).toBe(4);
++    expect(inicios[8]).toBe(8);
++    for (const r of lote.informes) {
++      expect(r.concurrencia).toBe(4);
++      expect(r.huellaConfiguracion).not.toBe(base.huellaConfiguracion);
++      expect(r.veredictos).toEqual(base.veredictos);
++      expect(r.estimacion).toEqual(base.estimacion);
++      const sinTiempo = (informe: typeof base) => informe.respuestas.map(x => ({ ...x, duracionMs: 0 }));
++      expect(sinTiempo(r)).toEqual(sinTiempo(base));
++      const ms = r.respuestas.map(x => x.duracionMs).sort((a, b) => a - b);
++      expect(ms[7]).toBeGreaterThan(0);
++      expect(r.resumen).toMatchObject({ duracionMedianaMs: (ms[3]! + ms[4]!) / 2, duracionP95Ms: ms[7] });
++    }
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test('dos casos concurrentes aíslan el fallo BOE, la causa del modelo y los reintentos', async () => {
++  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(2));
++  try {
++    await resultado;
++    const vigilancia = vigilarBoe(async () => new Response(null, { status: 503 }), opciones.ahora);
++    let intentos = 0;
++    const causaTecnica = { sitio: 'conexion', clase: 'Timeout', estadoHttp: null } as const;
++    const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
++      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
++      esperar: async () => {}, crearRunQuestion: () => async (entrada, emitir) => {
++        if (entrada.question.endsWith('0')) {
++          if (++intentos > 1) return runQuestion(entrada, emitir);
++          await vigilancia.fetch('https://www.boe.es/').catch(() => undefined);
++          await new Promise(resolve => setTimeout(resolve, 10));
++        } else await new Promise(resolve => setTimeout(resolve, 2));
++        return { ...abstencion('llm_no_disponible'), causaTecnica };
++      } });
++    expect(informe.respuestas).toMatchObject([
++      { kind: 'answer', reintentos: 1 },
++      { kind: 'abstention', reason: 'llm_no_disponible', causaTecnica, reintentos: 0 },
++    ]);
++    expect(informe.resumen.reintentos).toBe(1);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test('concurrencia comparte la reserva antes de llamar y deniega el segundo gasto', async () => {
++  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(2));
++  try {
++    await resultado;
++    const eventos: string[] = [];
++    let reservado = 0;
++    const proveedor = createAnthropicProvider({
++      messages: { create: async () => {
++        eventos.push('llamada');
++        await new Promise(resolve => setTimeout(resolve, 5));
++        return { content: [], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } };
++      } }, beta: { messages: { create: vi.fn() } },
++    }, {
++      totalEur: async () => 0, add: vi.fn(),
++      async reserve(importe, tope) {
++        if (reservado + importe > tope) { eventos.push('denegada'); return null; }
++        reservado += importe;
++        eventos.push('reserva');
++        return { release: vi.fn(), settle: async () => { reservado -= importe; } };
++      },
++    }, { model: 'claude-haiku-5-5', budget: 1,
++      prices: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } });
++    const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
++      crearRunQuestion: () => async (entrada, emitir) => {
++        await proveedor.complete({ system: 'x', messages: [], maxTokens: 600_000 });
++        return runQuestion(entrada, emitir);
++      } });
++    expect(eventos).toEqual(['reserva', 'denegada', 'llamada']);
++    expect(informe.erroresPipeline).toMatchObject([{ motivo: 'Presupuesto de evaluación agotado' }]);
++    expect(reservado).toBe(0);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test('un bloqueo concurrente cancela el reintento en espera y el resto de la cola', async () => {
++  const { dir, resultado, opciones } = await ejecutar(bateriaConcurrente(4));
++  try {
++    await resultado;
++    const espera = Promise.withResolvers<void>();
++    const bloqueado = Promise.withResolvers<void>();
++    const vigilancia = vigilarBoe(async () => new Response(null, { status: 429 }), opciones.ahora);
++    const ejecutarCaso = vi.fn<RunQuestion>(async ({ question }) => {
++      if (question.endsWith('1')) {
++        await espera.promise;
++        await vigilancia.fetch('https://www.boe.es/').catch(() => undefined);
++        bloqueado.resolve();
++      }
++      return abstencion('fuente_no_disponible');
++    });
++    const lote = await ejecutarReplicas({ ...opciones, concurrencia: 2,
++      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
++      esperar: () => { espera.resolve(); return bloqueado.promise; },
++      crearRunQuestion: () => ejecutarCaso }, 2);
++    expect(ejecutarCaso).toHaveBeenCalledTimes(2);
++    expect(lote.informes).toHaveLength(1);
++    expect(lote.informes[0].resumen).toMatchObject({ codigoSalida: 2, reintentos: 0 });
++  } finally { await rm(dir, { recursive: true, force: true }); }
++}, 2000);
++
++test('el corte HTTP se atribuye al caso que lo recibe aunque otro termine antes', async () => {
++  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(3));
++  try {
++    await resultado;
++    const denegado = Promise.withResolvers<void>();
++    const vigilancia = vigilarBoe(async () => new Response(null, { status: 403 }), opciones.ahora);
++    const ejecutarCaso = vi.fn<RunQuestion>(async (entrada, emitir) => {
++      if (entrada.question.endsWith('1')) {
++        await vigilancia.fetch('https://www.boe.es/').catch(() => undefined);
++        denegado.resolve();
++        await new Promise(resolve => setTimeout(resolve, 10));
++        return abstencion('fuente_no_disponible');
++      }
++      await denegado.promise;
++      return runQuestion(entrada, emitir);
++    });
++    const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
++      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
++      crearRunQuestion: () => ejecutarCaso });
++    expect(informe.corteBoe).toMatchObject({ caseId: 'caso-1', motivo: 'BOE respondió HTTP 403', duracionMs: expect.any(Number) });
++    expect(informe.respuestas).toMatchObject([{ caseId: 'caso-0', kind: 'answer' }]);
++    expect(ejecutarCaso).toHaveBeenCalledTimes(2);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
