@@ -120,3 +120,12 @@ Revisé hechos, contradicciones, cuestiones y dictamen a 1440, 1024 y 390 px con
 - `componentes/motor/Cuestiones.tsx:44` — la propuesta y su fundamento se leen al mismo nivel. La abstención tiene una explicación y carece de controles de confirmación.
 - `componentes/motor/Dictamen.tsx:151` — el aviso y la marca de IA permanecen a la vista con el desplazamiento. Los enlaces de la conclusión llevan a las premisas numeradas. La conclusión retirada y su motivo permanecen visibles. Una versión anterior conserva sus citas sin incorporar texto de la página actual.
 - `lib/boe/articulo.ts:50` — el vínculo inicial abría la última redacción de la norma aunque la referencia fuera histórica. La prueba sobre la copia detectó la diferencia. Ahora el enlace y su copia conservan la redacción citada. Una referencia contradictoria avisa y exige una elección explícita para continuar.
+
+## Redacción. Hoja y biblioteca
+
+Revisé el editor con y sin cita y el panel de selección en 1440, 1024 y 390 px. El carril conserva el expediente activo, la hoja muestra los apartados de la plantilla y la biblioteca lateral permite buscar por palabras de la cita, de la consulta o de la referencia. En tableta se conservan las tres zonas con el tirador. En móvil el selector de citas se abre en un diálogo y devuelve el foco al párrafo de continuación.
+
+- `componentes/redaccion/Hoja.tsx:125` — la primera captura de móvil cortaba el título dentro de una caja de una sola línea. El título ahora ocupa las líneas necesarias. Se comprueba su altura y anchura visibles después de recargar.
+- `componentes/redaccion/Hoja.tsx:79` — la selección podía quedar atrasada si se abría el panel nada más colocar el cursor. Se recoge al dejar el campo y al abrir las citas. Se comprobó la inserción entre dos frases, la retirada y la recuperación del foco.
+- `componentes/redaccion/Biblioteca.tsx:28` — la misma fuente puede respaldar varias citas. Se conserva el folio del chat y la numeración de nota indica el orden de inserción en el escrito.
+- `componentes/redaccion/edicion.ts:57` — el estado de guardado y la privacidad se muestran junto al botón. Si dos pestañas discrepan, la segunda mantiene su texto y avisa del conflicto.

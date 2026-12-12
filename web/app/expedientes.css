@@ -273,3 +273,8 @@
     padding-inline: 0.66rem;
   }
 }
+
+.acciones-asunto {
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}

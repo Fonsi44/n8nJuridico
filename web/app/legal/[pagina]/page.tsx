@@ -33,6 +33,10 @@ const textos = {
         "Al enviar una pregunta se comunica su contenido al servicio de consulta. El visor no envía fragmentos al chat. Al pulsar «Buscar la norma citada» se consulta la referencia normativa en la copia local. En esta demostración incorpore solo documentos públicos o propios sin datos de terceros.",
       ],
       [
+        "Borradores privados",
+        "Puede guardar un borrador por expediente en su cuenta. Solo usted puede abrir ese escrito, también al trabajar en un asunto compartido. Puede eliminarlo desde el editor. No incluya datos de terceros.",
+      ],
+      [
         "Preferencias y sesión",
         "La aplicación usa una cookie de sesión y cookies de preferencias para el tema de lectura y el atajo del teclado.",
       ],

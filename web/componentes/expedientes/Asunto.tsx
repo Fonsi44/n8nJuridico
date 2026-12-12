@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  FilePenLine,
   CalendarCheck2,
   History,
   LockKeyhole,
@@ -63,7 +64,13 @@ function Cabecera({ expediente }: Datos) {
         <Compartir ficha={expediente} />
       </div>
       <h1>{expediente.nombre}</h1>
-      <p className="ayuda">{expediente.despacho}</p>
+      <div className="entre acciones-asunto">
+        <p className="ayuda">{expediente.despacho}</p>
+        <Link prefetch={false} className="boton" href={"/expedientes/" + expediente.id + "/redaccion"}>
+          <FilePenLine size={17} />
+          Redactar escrito
+        </Link>
+      </div>
     </header>
   );
 }
