@@ -1,13 +1,20 @@
 import { paginaPrivada } from "../../../lib/expedientes/api";
 import { leerExpediente } from "../../../lib/expedientes/lectura";
 import { perfilDe } from "../../../lib/mesa";
+import { repositorioDocumentos } from "@/lib/documentos";
+import { limiteMB } from "@/lib/documentos/formatos";
 import { Asunto } from "../../../componentes/expedientes/Asunto";
 
 export const metadata = { title: "Expediente", robots: { index: false, follow: false } };
 export default async function Pagina({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return paginaPrivada(id, async (cuenta) => {
-    const [expediente, perfil] = await Promise.all([leerExpediente(cuenta, id), perfilDe(cuenta)]);
-    return <Asunto key={id} {...{ expediente, perfil }} />;
+    const [expediente, perfil, documentos] = await Promise.all([
+      leerExpediente(cuenta, id),
+      perfilDe(cuenta),
+      repositorioDocumentos().listar({ cuenta, expediente: id }),
+    ]);
+    const limite = process.env.WEB_ALMACEN_DIR ? limiteMB() : 0;
+    return <Asunto key={id} {...{ expediente, perfil, documentos, limite }} />;
   });
 }

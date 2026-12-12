@@ -11,6 +11,7 @@ import "./cuenta.css";
 import "./guardar.css";
 import "./despacho.css";
 import "./expedientes.css";
+import "./documentos.css";
 import "./chat.css";
 import "./normas.css";
 import "./publica.css";

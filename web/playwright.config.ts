@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 
@@ -30,6 +31,10 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         WEB_ESQUEMA_PRUEBA: esquema,
+        WEB_ALMACEN_DIR: resolve(".cache", "almacenes", esquema),
+        WEB_LIMITE_DOCUMENTO_MB: "1",
+        WEB_MOTOR: "0",
+        WEB_PREGUNTAR_DOCUMENTO: "0",
         WEB_CUOTA_DIARIA: "2",
         CHAT_API_URL: "http://127.0.0.1:3199/api/chat",
         NEXT_TELEMETRY_DISABLED: "1",

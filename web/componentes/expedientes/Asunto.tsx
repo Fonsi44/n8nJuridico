@@ -10,6 +10,7 @@ import {
   NotebookPen,
   Users,
 } from "lucide-react";
+import { ListaDocumentos, type ArchivoLocal } from "../documentos/Lista";
 import { Escritorio } from "../Escritorio";
 import { Folios } from "../chat/Folios";
 import { Resultado } from "../chat/Resultado";
@@ -117,8 +118,9 @@ function primerFolio(expediente: Expediente) {
   }
 }
 
-function Indice({ expediente }: Datos) {
+function Indice({ expediente, total }: Datos & { total: number }) {
   const destinos = [
+    ["documentos", "Documentos", total],
     ["tareas", "Tareas pendientes", expediente.tareas.filter((t) => !t.hecha).length],
     ["notas", "Notas", expediente.notas.length],
     ["consultas", "Consultas", expediente.guardados.length],
@@ -154,7 +156,12 @@ function Indice({ expediente }: Datos) {
   );
 }
 
-export function Asunto({ expediente, perfil }: Datos & { perfil: Perfil }) {
+export function Asunto({
+  expediente,
+  perfil,
+  documentos,
+  limite,
+}: Datos & ArchivoLocal & { perfil: Perfil }) {
   const preparar = usePrepararConsulta(perfil.correo);
   const [lectura, leer] = useState<Lectura | undefined>(() => primerFolio(expediente));
   function seleccionar(actual: Folio, folios: Folio[]) {
@@ -163,13 +170,14 @@ export function Asunto({ expediente, perfil }: Datos & { perfil: Perfil }) {
   const panel = lectura ? (
     <Folios key={lectura.revision} {...lectura} seleccionar={(f) => seleccionar(f, lectura.folios)} />
   ) : (
-    <Indice expediente={expediente} />
+    <Indice expediente={expediente} total={documentos.length} />
   );
   return (
     <Escritorio perfil={perfil} activa={expediente.id} titulo="Expediente" folios={panel}>
       <div className="lectura">
         <div className="asunto">
           <Cabecera expediente={expediente} />
+          <ListaDocumentos {...{ expediente, documentos, limite }} />
           <Seguimiento expediente={expediente} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (

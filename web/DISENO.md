@@ -79,3 +79,12 @@ En las capturas a 1440, 1024 y 390 px revisé el método, el buscador, la norma,
 En Chrome medí el desbordamiento de la cabecera y el documento en 320, 360, 366, 390, 800, 821, 870, 960, 1024 y 1440 px, en la portada, método, búsqueda, artículo 9, privacidad y créditos. La página cabe a esas anchuras. En el artículo se conserva el desplazamiento horizontal del índice en móvil. El título del expediente y los correos largos se parten en varias líneas para conservar el texto completo. La legibilidad del correo en el carril estrecho tiene ese coste.
 
 En el artículo 38 del Estatuto de los Trabajadores, la captura inicial mostraba una lista de una sola opción, un punto y el mismo año a los dos lados. Ahora se lee la única fecha disponible y se recupera espacio para el artículo. Se comprobó a los tres tamaños que la entrada de índice elegida está en pantalla.
+
+## Expediente. Originales locales
+
+Plan de lectura para el expediente. El índice lateral se mantiene como mapa. En el centro, los originales aparecen antes de las tareas. El visor conserva un acceso al asunto y sitúa los artículos reconocidos en el área de folios. La revisión de datos personales tendrá prioridad sobre los resultados del motor y distinguirá claramente texto original, menciones y decisiones del profesional.
+
+En las capturas `subida` y `documentos` a 1440, 1024 y 390 px, el título del asunto y la condición de acceso son visibles antes de elegir un archivo. En el diálogo, un control separado informa de la selección y del peso sin mostrar el nombre. En móvil la descarga ocupa una segunda línea. El espacio facilita pulsarla sin tocar el título. Se conservan las acciones de tareas, notas y consulta en la misma columna de lectura.
+
+- `componentes/documentos/Subir.tsx:16` — ocultar el nombre hacía difícil saber si se había seleccionado algo. El control cambia de icono y texto y se anuncia el peso. Al cambiar de archivo se requiere confirmar de nuevo el permiso.
+- `componentes/documentos/Lista.tsx:8` — el formato y el tamaño identifican la clase de original sin depender de un icono. Sin título, la ficha enseña parte de un identificador opaco.

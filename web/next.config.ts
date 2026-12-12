@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const configuracion: NextConfig = {
+  serverExternalPackages: ["pdfjs-dist", "sharp", "yauzl", "pdfkit"],
   poweredByHeader: false,
   devIndicators: false,
   turbopack: { root: process.cwd() },
