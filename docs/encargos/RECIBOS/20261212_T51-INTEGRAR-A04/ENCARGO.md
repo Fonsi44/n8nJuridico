@@ -21,12 +21,13 @@ Auditoría A04 (`docs/encargos/RECIBOS/20261212_A04-AUDITORIA/RESULTADO.md`, hal
    producto como clave (junto a la marca de T47, en `~/.local/state/n8njuridico/`). Si una verificación posterior dice
    «producto ya verificado en <oid>», lee esas puntuaciones y aplica el umbral del 85 % a los archivos puntuables del
    lote (los que casan con los patrones `mutate` de la configuración de Stryker). Si no hay puntuaciones guardadas para
-   esa huella, **fuerza** una verificación completa en vez de fallar. Un lote solo documental (sin archivos
+   esa huella, **fuerza** una verificación completa en vez de fallar: añade a `verificar.mjs push` una opción explícita
+   (p. ej. `--forzar-producto`) que ignora la marca de T47, y úsala; nunca borres marcas. Un lote solo documental (sin archivos
    puntuables) se integra sin informe.
-3. **La puerta de main limpio** no cuenta los cambios bajo `docs/encargos/RECIBOS/` (los recibos que escriben los
+2. **La puerta de main limpio** no cuenta los cambios bajo `docs/encargos/RECIBOS/` (los recibos que escriben los
    encargos en curso): hoy `integrar` se bloquea en cuanto hay un encargo corriendo o una tarjeta reabierta con sus
    recibos versionados (`herramientas/codex.mjs:426-427`, `git status --porcelain --untracked-files=no`).
-2. La búsqueda por directorio incluye los procesos cuyo directorio está **dentro** del worktree (prefijo de ruta con
+3. La búsqueda por directorio incluye los procesos cuyo directorio está **dentro** del worktree (prefijo de ruta con
    separador, sin confundir `…-wt-a` con `…-wt-ab`).
 
 ## Comprobación previa
@@ -36,8 +37,10 @@ huella con `huellaProducto` (también `055053c` y `6df996b`).
 
 ## Archivos que puedes tocar
 
-`herramientas/codex.mjs`, `herramientas/lib/codex.mjs`, `herramientas/lib/codex.test.mjs`, `tmp_codex/RESULTADO.md` y
-`tmp_codex/salidas/*`.
+`herramientas/codex.mjs`, `herramientas/lib/codex.mjs`, `herramientas/lib/codex.test.mjs`, `herramientas/verificar.mjs`,
+`herramientas/lib/verificar.mjs`, `herramientas/lib/verificar*.test.mjs`, `tmp_codex/RESULTADO.md` y `tmp_codex/salidas/*`.
+El directorio de puntuaciones y marcas es un parámetro (variable de entorno o argumento): los tests usan uno temporal,
+nunca `~/.local/state`, que está fuera de tus rutas de escritura a propósito.
 
 ## Tests
 

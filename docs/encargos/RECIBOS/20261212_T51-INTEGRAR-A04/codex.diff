@@ -1,0 +1,448 @@
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index f31f3d7..1aff538 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -11,9 +11,9 @@
+ //   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
+ import fs from "node:fs";
+ import os from "node:os";
+-import path from "node:path";
++import path, { matchesGlob } from "node:path";
+ import { execFileSync, spawn, spawnSync } from "node:child_process";
+-import { createHash } from "node:crypto";
++import { createHash, randomUUID } from "node:crypto";
+ import { fileURLToPath, pathToFileURL } from "node:url";
+ import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
+   MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
+@@ -360,7 +360,7 @@ function aplicarTarjeta(plan, punta) {
+   return git(worktree, "rev-parse", "HEAD");
+ }
+ 
+-function verificarPunta(temporal, punta, main) {
++function verificarPunta(temporal, punta, main, forzar = false) {
+   // verificar push destruye su copia del árbol al salir. Conserva el informe justo
+   // después de la única llamada a pnpm verificar, en el mismo directorio que la produjo.
+   const informe = path.join(temporal, "mutation.json");
+@@ -372,50 +372,109 @@ if [ "$#" -eq 1 ] && [ "$1" = verificar ]; then
+   cp reports/mutation/mutation.json "$N8N_INTEGRAR_INFORME"
+ fi
+ `, { mode: 0o700 });
+-  const verificacion = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
+-    cwd: RAIZ,
+-    env: { ...process.env, PATH: `${temporal}${path.delimiter}${process.env.PATH}`,
+-      N8N_INTEGRAR_PATH: process.env.PATH, N8N_INTEGRAR_INFORME: informe },
+-    input: `refs/heads/main ${punta} refs/heads/main ${main}\n`,
+-    stdio: ["pipe", "inherit", "inherit"],
+-  });
++  const args = ["herramientas/verificar.mjs", "push"];
++  if (forzar) args.push("--forzar-producto");
++  const registro = fs.openSync(path.join(temporal, "verificar.log"), "w");
++  let verificacion;
++  try {
++    verificacion = spawnSync(process.execPath, args, {
++      cwd: RAIZ,
++      env: { ...process.env, PATH: `${temporal}${path.delimiter}${process.env.PATH}`,
++        N8N_INTEGRAR_PATH: process.env.PATH, N8N_INTEGRAR_INFORME: informe },
++      input: `refs/heads/main ${punta} refs/heads/main ${main}\n`,
++      stdio: ["pipe", registro, "inherit"],
++    });
++  } finally {
++    fs.closeSync(registro);
++  }
++  const salida = fs.readFileSync(path.join(temporal, "verificar.log"), "utf8");
++  process.stdout.write(salida);
+   if (verificacion.status !== 0) {
+     throw new Error(`falla verificar push (${verificacion.error?.message ?? verificacion.status}); revisa la comprobación indicada arriba`);
+   }
+-  if (!fs.existsSync(informe)) throw new Error("verificar push no produjo el informe JSON de Stryker");
+-  return JSON.parse(fs.readFileSync(informe, "utf8"));
++  if (fs.existsSync(informe)) return JSON.parse(fs.readFileSync(informe, "utf8"));
++  if (!forzar && /^producto ya verificado en (?:[a-f0-9]{40}|[a-f0-9]{64})$/m.test(salida)) return null;
++  throw new Error("verificar push no produjo el informe JSON de Stryker");
+ }
+ 
+-function comprobarPuntuaciones(punta, tarjetas, informe) {
++function rutasPuntuables(punta, tarjetas) {
+   const finales = new Set(git(RAIZ, "ls-tree", "-r", "--name-only", "-z", punta).split("\0"));
++  if (!finales.has("stryker.config.json")) return [];
++  const { mutate } = JSON.parse(git(RAIZ, "show", `${punta}:stryker.config.json`));
++  return tarjetas.flatMap(({ tarjeta, rutas }) => rutas.filter((ruta) =>
++    finales.has(ruta) && mutate.some((patron) => !patron.startsWith("!") && matchesGlob(ruta, patron))
++    && !mutate.some((patron) => patron.startsWith("!") && matchesGlob(ruta, patron.slice(1)))
++  ).map((ruta) => ({ tarjeta, ruta })));
++}
++
++function extraerPuntuaciones(informe) {
+   const archivos = informe?.files;
+   if (!archivos || typeof archivos !== "object" || Array.isArray(archivos)) throw new Error("informe Stryker sin objeto files");
++  const estados = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "CompileError", "RuntimeError"];
++  const puntuaciones = Object.create(null);
++  for (const [ruta, datos] of Object.entries(archivos)) {
++    const mutantes = datos?.mutants;
++    if (!Array.isArray(mutantes) || mutantes.some((m) => !estados.includes(m?.status))) continue;
++    const detectados = mutantes.filter(({ status }) => status === "Killed" || status === "Timeout").length;
++    const noDetectados = mutantes.filter(({ status }) => status === "Survived" || status === "NoCoverage").length;
++    const total = detectados + noDetectados;
++    puntuaciones[ruta] = total ? (100 * detectados) / total : null;
++  }
++  return puntuaciones;
++}
++
++const puntuacionValida = (valor) => valor === null || (typeof valor === "number" && valor >= 0 && valor <= 100);
++
++function comprobarPuntuaciones(rutas, puntuaciones) {
+   const fallos = [];
+-  for (const { tarjeta, rutas } of tarjetas) {
+-    for (const ruta of rutas) {
+-      const nombre = `${tarjeta} ${ruta}`;
+-      if (!finales.has(ruta) || !/^(?:src|eval)\/.*\.ts$/.test(ruta) || ruta === "eval/cli.ts") {
+-        console.log(`${nombre}: fuera del alcance del Stryker de la punta`);
+-        continue;
+-      }
+-      const mutantes = archivos[ruta]?.mutants;
+-      const estados = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "CompileError", "RuntimeError"];
+-      if (!Array.isArray(mutantes) || mutantes.some((m) => !estados.includes(m?.status))) {
+-        fallos.push(`${nombre}: sin datos válidos en el informe Stryker`);
+-        continue;
+-      }
+-      const detectados = mutantes.filter(({ status }) => status === "Killed" || status === "Timeout").length;
+-      const noDetectados = mutantes.filter(({ status }) => status === "Survived" || status === "NoCoverage").length;
+-      const total = detectados + noDetectados;
+-      const puntuacion = total ? (100 * detectados) / total : null;
+-      console.log(`${nombre}: ${puntuacion === null ? "sin mutantes puntuables" : `${puntuacion.toFixed(2)} %`}`);
+-      if (puntuacion !== null && puntuacion < 85) fallos.push(`${nombre}: por debajo del 85 %`);
++  for (const { tarjeta, ruta } of rutas) {
++    const nombre = `${tarjeta} ${ruta}`;
++    const puntuacion = puntuaciones[ruta];
++    if (!puntuacionValida(puntuacion)) {
++      fallos.push(`${nombre}: sin datos válidos en el informe Stryker`);
++      continue;
+     }
++    console.log(`${nombre}: ${puntuacion === null ? "sin mutantes puntuables" : `${puntuacion.toFixed(2)} %`}`);
++    if (puntuacion !== null && puntuacion < 85) fallos.push(`${nombre}: por debajo del 85 %`);
+   }
+   if (fallos.length) throw new Error(fallos.join("\n"));
+ }
+ 
+-function integrar(args) {
++async function verificarPuntuaciones(temporal, punta, main, cambios) {
++  const { directorioVerificados, huellaProducto } = await import("./lib/verificar.mjs");
++  const rutas = rutasPuntuables(punta, cambios);
++  const huella = huellaProducto((...args) => execFileSync("git", args, {
++    cwd: RAIZ, encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
++  }), punta);
++  const archivo = path.join(directorioVerificados(), `${huella}.stryker.json`);
++  let informe = verificarPunta(temporal, punta, main);
++  if (informe === null) {
++    if (!rutas.length) return;
++    let guardadas;
++    try { guardadas = JSON.parse(fs.readFileSync(archivo, "utf8")); } catch { /* Se vuelve a verificar. */ }
++    if (guardadas && rutas.every(({ ruta }) => Object.hasOwn(guardadas, ruta) && puntuacionValida(guardadas[ruta]))) {
++      comprobarPuntuaciones(rutas, guardadas);
++      return;
++    }
++    informe = verificarPunta(temporal, punta, main, true);
++  }
++  const puntuaciones = extraerPuntuaciones(informe);
++  const provisional = `${archivo}.${randomUUID()}.tmp`;
++  try {
++    fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
++    fs.writeFileSync(provisional, JSON.stringify(puntuaciones), { flag: "wx", mode: 0o600 });
++    fs.renameSync(provisional, archivo);
++  } catch (error) {
++    console.warn(`integrar: no se pudieron guardar las puntuaciones (${error.message})`);
++    try { fs.rmSync(provisional, { force: true }); } catch { /* No se publicó la caché. */ }
++  }
++  comprobarPuntuaciones(rutas, puntuaciones);
++}
++
++const cambiosVersionados = () => git(RAIZ, "status", "--porcelain", "--untracked-files=no", "--",
++  ".", ":(exclude)docs/encargos/RECIBOS/");
++
++async function integrar(args) {
+   const opcionAutor = args.indexOf("--autor-claude");
+   const tarjetas = opcionAutor < 0 ? args : args.slice(0, opcionAutor);
+   const rutas = opcionAutor < 0 ? [] : args[opcionAutor + 1]?.split(",").map((ruta) => ruta.trim());
+@@ -423,7 +482,7 @@ function integrar(args) {
+       (opcionAutor >= 0 && (args.length !== opcionAutor + 2 || !rutas?.every((ruta) => ruta && !/[\r\n]/.test(ruta))))) {
+     throw new Error("uso: node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]");
+   }
+-  if (git(RAIZ, "symbolic-ref", "--short", "HEAD") !== "main" || git(RAIZ, "status", "--porcelain", "--untracked-files=no")) {
++  if (git(RAIZ, "symbolic-ref", "--short", "HEAD") !== "main" || cambiosVersionados()) {
+     throw new Error("integrar requiere main activo y limpio de cambios versionados");
+   }
+   const main = git(RAIZ, "rev-parse", "HEAD");
+@@ -432,13 +491,13 @@ function integrar(args) {
+   const candado = path.join(temporales, ".integrar.lock");
+   fs.mkdirSync(candado);
+   try {
+-    integrarLote(tarjetas, main, rutas, candado);
++    await integrarLote(tarjetas, main, rutas, candado);
+   } finally {
+     fs.rmSync(candado, { recursive: true, force: true });
+   }
+ }
+ 
+-function integrarLote(tarjetas, main, rutas, temporal) {
++async function integrarLote(tarjetas, main, rutas, temporal) {
+   const planes = tarjetas.map((tarjeta, i) => prepararIntegracion(tarjeta, main, rutas, temporal, i));
+   for (const ruta of rutas) {
+     if (!planes.some(({ autoria }) => autoria.includes(ruta))) throw new Error(`ruta de Autor-claude sin cambios: ${ruta}`);
+@@ -451,10 +510,9 @@ function integrarLote(tarjetas, main, rutas, temporal) {
+     cambios.push({ tarjeta: plan.tarjeta, rutas: cambiosEn(RAIZ, punta, siguiente) });
+     punta = siguiente;
+   }
+-  const informe = verificarPunta(temporal, punta, main);
+-  comprobarPuntuaciones(punta, cambios, informe);
++  await verificarPuntuaciones(temporal, punta, main, cambios);
+   if (git(RAIZ, "symbolic-ref", "HEAD") !== "refs/heads/main" || git(RAIZ, "rev-parse", "HEAD") !== main ||
+-      git(RAIZ, "status", "--porcelain", "--untracked-files=no")) {
++      cambiosVersionados()) {
+     throw new Error("main cambió durante la integración; vuelve a verificar el lote");
+   }
+   git(RAIZ, "merge", "--ff-only", punta);
+@@ -473,7 +531,7 @@ switch (orden) {
+   case "auditar":
+   case "auditado":
+     try {
+-      if (orden === "integrar") integrar(args);
++      if (orden === "integrar") await integrar(args);
+       else if (orden === "auditar") auditar();
+       else auditado(args[0]);
+     } catch (error) {
+diff --git a/herramientas/lib/codex.mjs b/herramientas/lib/codex.mjs
+index 8f8fa9e..291d41b 100644
+--- a/herramientas/lib/codex.mjs
++++ b/herramientas/lib/codex.mjs
+@@ -1,6 +1,7 @@
+ // NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
+ import { execFileSync } from "node:child_process";
+ import { readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
++import { sep } from "node:path";
+ import { setTimeout as pausa } from "node:timers/promises";
+ 
+ export const SECCIONES_OBLIGATORIAS = [
+@@ -161,7 +162,7 @@ export function localizarProcesos(raices, cwd) {
+     coordinador.add(padre);
+   }
+   const ruta = cwd && realpathSync(cwd);
+-  const pids = new Set([...raices, ...procesos.filter((p) => ruta && p.cwd === ruta).map((p) => p.pid)]
++  const pids = new Set([...raices, ...procesos.filter((p) => ruta && (p.cwd === ruta || p.cwd?.startsWith(ruta.endsWith(sep) ? ruta : ruta + sep))).map((p) => p.pid)]
+     .filter((pid) => Number.isSafeInteger(pid) && pid > 1 && !coordinador.has(pid)));
+   for (const pid of pids) {
+     for (const hijo of procesos) {
+diff --git a/herramientas/lib/codex.test.mjs b/herramientas/lib/codex.test.mjs
+index 479db7f..f600bd5 100644
+--- a/herramientas/lib/codex.test.mjs
++++ b/herramientas/lib/codex.test.mjs
+@@ -128,7 +128,7 @@ function repositorioTemporal(t) {
+   fs.cpSync(path.join(raiz, "herramientas/lib"), path.join(repo, "herramientas/lib"), {
+     recursive: true, filter: (ruta) => !ruta.endsWith(".test.mjs"),
+   });
+-  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: caja, TMPDIR: caja };
++  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: caja, TMPDIR: caja, N8N_VERIFICADOS_DIR: path.join(caja, "marcas") };
+   for (const variable of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).trim().split("\n")) {
+     delete env[variable];
+   }
+@@ -160,11 +160,14 @@ import path from 'node:path';
+ import { execFileSync } from 'node:child_process';
+ const entrada = fs.readFileSync(0, 'utf8');
+ fs.appendFileSync(path.join(process.env.HOME, 'verificaciones'), process.argv[2] + ' ' + entrada);
++if (process.argv.includes('--forzar-producto')) fs.appendFileSync(path.join(process.env.HOME, 'forzado'), 'sí');
++else if (process.env.PRUEBA_CACHE) { console.log('producto ya verificado en ' + 'a'.repeat(40)); process.exit(0); }
+ if (process.env.PRUEBA_FALLO) { console.error('verificar: falla la comprobación de cobertura'); process.exit(1); }
+ const copia = fs.mkdtempSync(path.join(process.env.HOME, 'copia-'));
+ try { execFileSync('pnpm', ['verificar'], { cwd: copia }); }
+ finally { fs.rmSync(copia, { recursive: true }); }
+ `);
++  escribir("repo/stryker.config.json", JSON.stringify({ mutate: ["src/**/*.ts"] }));
+   git(repo, "add", "-A");
+   git(repo, "commit", "-qm", "base");
+   const base = git(repo, "rev-parse", "HEAD");
+@@ -319,3 +322,48 @@ setInterval(() => {}, 1000);
+     assert.equal(fs.existsSync(path.join(worktree, "tmp_codex/.lanzar.lock")), false);
+   });
+ }
++
++for (const caso of ["documental", "sin puntuaciones", "con puntuaciones", "recibo modificado"]) {
++  test(`integrar T51 — ${caso}`, (t) => {
++    const f = repositorioTemporal(t);
++    const una = f.tarjeta(1);
++    let ruta = "src/f1.ts";
++    if (caso === "documental") {
++      fs.unlinkSync(path.join(una.worktree, ruta));
++      ruta = "docs/nota.md";
++      f.escribir(`wt1/${ruta}`, "nota");
++    }
++    if (caso === "recibo modificado") {
++      const recibo = "docs/encargos/RECIBOS/en-curso.md";
++      f.escribir(`repo/${recibo}`, "antes");
++      f.git(f.repo, "add", recibo);
++      f.git(f.repo, "commit", "-qm", "recibo");
++      f.escribir(`repo/${recibo}`, "durante");
++    }
++    f.escribir("informe.json", informeDe());
++    const args = ["integrar", una.id, "--autor-claude", ruta];
++    if (caso === "con puntuaciones") {
++      const primera = f.ejecutar(args);
++      assert.equal(primera.status, 0, primera.stdout + primera.stderr);
++      f.git(f.repo, "reset", "--hard", f.base);
++      f.tarjeta(1);
++      fs.unlinkSync(path.join(f.caja, "informe.json"));
++    }
++    const r = f.ejecutar(args, { PRUEBA_CACHE: caso === "recibo modificado" ? "" : "1" });
++    assert.equal(r.status, 0, r.stdout + r.stderr);
++    assert.equal(fs.existsSync(path.join(f.caja, "forzado")), caso === "sin puntuaciones");
++  });
++}
++
++test("localiza nietos huérfanos dentro del worktree sin tomar un prefijo vecino", { skip: process.platform === "linux" }, (t) => {
++  const f = repositorioTemporal(t);
++  const cwd = fs.realpathSync(f.repo);
++  f.escribir("bin/lsof", `#!/bin/sh
++printf '%s\n' p900001 R1 'n${cwd}' p900002 R1 'n${cwd}/src' p900003 R1 'n${cwd}b/src'
++`, 0o755);
++  const r = spawnSync(process.execPath, ["--input-type=module", "-e",
++    'import { localizarProcesos } from "./herramientas/lib/codex.mjs"; console.log(JSON.stringify(localizarProcesos([], process.cwd()).sort()));'],
++  { cwd, env: f.env, encoding: "utf8" });
++  assert.equal(r.status, 0, r.stderr);
++  assert.deepEqual(JSON.parse(r.stdout), [900001, 900002]);
++});
+diff --git a/herramientas/lib/verificar-producto.test.mjs b/herramientas/lib/verificar-producto.test.mjs
+index 0b69306..29d7260 100644
+--- a/herramientas/lib/verificar-producto.test.mjs
++++ b/herramientas/lib/verificar-producto.test.mjs
+@@ -80,3 +80,16 @@ test("reutiliza un éxito completo e informa del OID que se verificó", (t) => {
+     ...opciones, huella: "d".repeat(64), comprobar: () => "hay que verificar el nuevo árbol",
+   }), "hay que verificar el nuevo árbol");
+ });
++
++test("forzar ignora una marca y conserva la anterior si falla la comprobación", (t) => {
++  const directorio = temporal(t);
++  const huella = "a".repeat(64);
++  const opciones = { directorio, huella, oid: "b".repeat(40), comprobar: () => null };
++  assert.equal(verificar.verificarProductoPush(opciones), null);
++  const archivo = path.join(directorio, huella);
++  const original = fs.readFileSync(archivo, "utf8");
++  assert.equal(verificar.verificarProductoPush({
++    ...opciones, forzar: true, comprobar: () => "falló Stryker",
++  }), "falló Stryker");
++  assert.equal(fs.readFileSync(archivo, "utf8"), original);
++});
+diff --git a/herramientas/lib/verificar.mjs b/herramientas/lib/verificar.mjs
+index 1c6e103..015b73d 100644
+--- a/herramientas/lib/verificar.mjs
++++ b/herramientas/lib/verificar.mjs
+@@ -1,5 +1,6 @@
+ // NUEVO-PORQUE: T30. El contrato de los grupos de CI se comprueba sin lanzar herramientas.
+ import { createHash, randomUUID } from "node:crypto";
++import { homedir } from "node:os";
+ import fs from "node:fs";
+ import path from "node:path";
+ 
+@@ -18,6 +19,10 @@ export function seleccionarComprobaciones(grupo) {
+   }
+ }
+ 
++export function directorioVerificados() {
++  return path.resolve(process.env.N8N_VERIFICADOS_DIR || path.join(homedir(), ".local/state/n8njuridico/verificados"));
++}
++
+ export function huellaProducto(git, oid) {
+   const entradas = git("-c", "core.quotePath=true", "ls-tree", "-r", oid);
+   // Git cita la ruta completa cuando contiene caracteres especiales.
+@@ -51,13 +56,13 @@ function guardarVerificacion(archivo, oid) {
+ }
+ 
+ export function verificarProductoPush({
+-  directorio, huella, oid, argumentos = [], repoCorrecto = true, comprobar, anunciar = console.log,
++  directorio, huella, oid, argumentos = [], repoCorrecto = true, forzar = false, comprobar, anunciar = console.log,
+ }) {
+   // Solo pnpm verificar sin argumentos ejecuta la puerta completa del push.
+   if (argumentos.length) return comprobar(argumentos);
+ 
+   const archivo = path.join(directorio, huella);
+-  const anterior = oidVerificado(archivo);
++  const anterior = forzar ? undefined : oidVerificado(archivo);
+   if (anterior) {
+     anunciar(`producto ya verificado en ${anterior}`);
+     return null;
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index 4f21310..6c649d1 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -3,19 +3,18 @@
+ // Uso: node herramientas/verificar.mjs [todo]   todas las comprobaciones del checkout
+ //      node herramientas/verificar.mjs ci       todas las comprobaciones salvo Stryker
+ //      node herramientas/verificar.mjs mutaciones   solo Stryker con Postgres
+-//      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
++//      node herramientas/verificar.mjs push [--forzar-producto]   pre-push: lee de stdin los OID enviados
+ //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
+ //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
+ // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
+ import fs from "node:fs";
+-import { homedir } from "node:os";
+ import path from "node:path";
+ import { execFileSync, spawnSync } from "node:child_process";
+ import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import {
+-  comprobacionesRepo, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
++  comprobacionesRepo, directorioVerificados, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
+ } from "./lib/verificar.mjs";
+ 
+ if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
+@@ -109,7 +108,8 @@ function verificarCopiaPreparada(contexto) {
+     const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
+     // Las marcas identifican commits. Los árboles de prueba se comprueban sin persistir estado.
+     const fallo = gitCopia("cat-file", "-t", oid).trim() === "commit" ? verificarProductoPush({
+-      directorio: path.join(homedir(), ".local/state/n8njuridico/verificados"),
++      directorio: directorioVerificados(),
++      forzar: contexto.forzar,
+       huella: huellaProducto(gitCopia, oid),
+       oid, repoCorrecto: fallos.length === 0, comprobar,
+     }) : comprobar();
+@@ -173,7 +173,7 @@ function materializarIndice(cwd, envGit) {
+   return tamanos;
+ }
+ 
+-function verificarCopia(oid) {
++function verificarCopia(oid, forzar) {
+   const temporales = path.join(RAIZ, "tmp_codex/salidas");
+   fs.mkdirSync(temporales, { recursive: true });
+   const dir = fs.mkdtempSync(path.join(temporales, "verificar-"));
+@@ -193,13 +193,13 @@ function verificarCopia(oid) {
+       fs.copyFileSync(indice, envGit.GIT_INDEX_FILE);
+     }
+     const bytesPreparados = materializarIndice(cwd, envGit);
+-    return verificarCopiaPreparada({ cwd, envGit, staged: !oid, oid, bytesPreparados });
++    return verificarCopiaPreparada({ cwd, envGit, staged: !oid, oid, bytesPreparados, forzar });
+   } finally {
+     fs.rmSync(dir, { recursive: true, force: true });
+   }
+ }
+ 
+-function verificarPush(entrada) {
++function verificarPush(entrada, forzar) {
+   const oids = new Set();
+   for (const linea of entrada.trim().split("\n").filter(Boolean)) {
+     const campos = linea.trim().split(/\s+/);
+@@ -209,7 +209,7 @@ function verificarPush(entrada) {
+     }
+     if (!/^0+$/.test(oid)) oids.add(git("rev-parse", "--verify", `${oid}^{commit}`).trim());
+   }
+-  return [...oids].flatMap((oid) => verificarCopia(oid).map((fallo) => `${oid}: ${fallo}`));
++  return [...oids].flatMap((oid) => verificarCopia(oid, forzar).map((fallo) => `${oid}: ${fallo}`));
+ }
+ 
+ const [orden = "todo", ...args] = process.argv.slice(2);
+@@ -226,7 +226,7 @@ try {
+     if (resultado.error) throw resultado.error;
+     process.exitCode = resultado.status ?? 1;
+   } else {
+-    const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
++    const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"), args.includes("--forzar-producto"))
+       : orden === "commit" ? verificarCopia()
+       : verificarCheckout(orden);
+     for (const f of fallos) console.error(`verificar: ${f}`);
