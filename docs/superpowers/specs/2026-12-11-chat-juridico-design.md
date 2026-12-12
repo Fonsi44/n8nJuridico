@@ -16,6 +16,19 @@ posible.
 el tono es técnico, se cita norma y artículo exactos, se incluyen consultas de la DGT, y no responder cuando falta
 evidencia se ve como una ventaja.
 
+**Objetivo final (propietario, 2026-12-12):** «que nuestro chat sea capaz de recibir un expediente completo sobre un
+caso y poder procesarlo todo, extraer los datos importantes, y cruzarlos para poder sacar un veredicto… bajo aviso de
+que la IA puede cometer errores, cotejar siempre los resultados, se comporte como un abogado». El chat de hoy es el
+primer paso de ese motor. Lo que exige más adelante, sobre la misma base verificable:
+
+- ingerir expedientes completos (varios documentos y PDF largos, p. ej. sentencias de 100 páginas) y convertirlos en
+  bloques con su fuente;
+- seleccionar los pasajes relevantes dentro de documentos grandes, sin enviarlos enteros al modelo;
+- extraer los hechos y datos de cada documento con su cita literal, y cruzarlos entre documentos y con la norma;
+- razonar como un abogado hasta una valoración, con cada conclusión citada y verificable, y abstenerse donde falte
+  evidencia;
+- avisar siempre de que la IA puede equivocarse y de que el resultado se coteja.
+
 ## 2. Objetivos, no objetivos y anti-objetivos
 
 **Objetivos v1**
