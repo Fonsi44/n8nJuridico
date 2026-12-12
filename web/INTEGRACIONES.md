@@ -30,7 +30,7 @@ Codex que pedía el encargo.
 | Integración | Estado | Evidencia |
 |---|---|---|
 | Entrar con Google | Hecho | Recorrido real en Brave: identidad y sesión creadas; cierre de sesión probado |
-| Entrar con Microsoft | Intercambio hecho; **cuentas de organización rechazadas** | El intercambio llega; la política exige `xms_edov` y el correo de una organización no lo trae |
+| Entrar con Microsoft | Hecho con cuenta de organización | Recorrido real: primero rechazado sin `xms_edov`; tras añadir el reclamo al token de identidad, identidad y sesión creadas. Cuenta personal de Microsoft: sin probar |
 | Google Picker y OneDrive | No empezado | — |
 | Calendario, correo, Docs/Word, contactos, Tasks/To Do, Meet/Teams | No empezado | — |
 | Tokens cifrados y desconexión | No empezado (`WEB_TOKEN_KEY` ya existe en `.env.local`) | — |
@@ -41,8 +41,10 @@ Codex que pedía el encargo.
 - Una identidad es `proveedor + sujeto`. El correo solo enlaza con una cuenta existente si el proveedor lo da por
   verificado: Google con `email_verified`; Microsoft con cuenta personal o con `xms_edov`. Sin eso no se entra.
 - El sujeto de Microsoft incluye el inquilino. Las cuentas de proveedor no tienen contraseña.
-- Pendiente para el propietario: para entrar con su cuenta de organización hay que añadir el reclamo opcional `xms_edov`
-  al token de identidad en «Configuración de token».
+- En Entra se añadió el reclamo opcional `xms_edov` al token de identidad de «Cotejo web local»; sin él, las cuentas de
+  organización se rechazan.
+- Defecto conocido: tras volver de Google o de Microsoft, la primera vista de la mesa aún no muestra la sesión; aparece al
+  recargar. Pendiente de corregir. Tampoco hay aviso visible cuando se deniega el acceso (solo `?acceso=denegado`).
 
 ## Variables
 Nombres en `web/.env.example`; los valores solo en `web/.env.local`.
