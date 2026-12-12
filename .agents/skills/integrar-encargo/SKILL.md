@@ -26,8 +26,6 @@ y superpowers:verification-before-completion.
    añade los trailers, rebasa sobre la punta anterior y verifica una vez en modo push. Solo avanza main
    y cierra los worktrees si pasa la verificación y cada archivo puntuable alcanza el 85 %.
    Si hay un conflicto o falla una comprobación, revisa la salida y reduce el lote si hace falta.
-   Si el producto ya estaba verificado (solo cambió `docs/`), no hay informe nuevo de Stryker: hasta que `integrar`
-   lo admita (T51), integra ese lote documental a mano.
 7. Si cambió el lockfile, ejecuta `pnpm install --frozen-lockfile` en main. Escribe lo aprendido del paso 3, marca
    las casillas en el plan y comitea los docs y recibos.
 8. `git push` (el pre-push verifica) y vigila la CI: `gh run watch <id> --exit-status`.
