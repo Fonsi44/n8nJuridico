@@ -1,0 +1,4182 @@
+{
+  "juez": "juez-v2",
+  "bateria": "v1.1",
+  "sha256Bateria": "7f80f13d908984c78cf44561e20aafae5bfb106e15b3d3d22123e63f26df3d2f",
+  "fuente": "boe-vivo",
+  "revisionGit": "cdd8a4a85ff7368de1b0165b6fda3da5e49c256e",
+  "umbral": 0.3,
+  "modelo": "claude-haiku-5-5",
+  "sha256CambiosGit": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "esfuerzoRedactor": "medium",
+  "verificador": true,
+  "implicacion": false,
+  "precios": {
+    "entrada": 0.1,
+    "cacheRead": 0.010000000000000002,
+    "cacheWrite": 0.125,
+    "salida": 0.5
+  },
+  "fecha": "2026-12-11",
+  "inicio": "2026-12-11T23:48:15.858Z",
+  "lote": "2026-12-11T23-48-15.858Z-9e4d9777-fe98-4b46-b3f8-984da28fb54e",
+  "replica": 1,
+  "replicas": 3,
+  "archivo": "2026-12-11T23-48-15.858Z-9e4d9777-fe98-4b46-b3f8-984da28fb54e-r1.json",
+  "huellaConfiguracion": "51e2817a47cfc7dcd5d1b9d854f572d2a12d7a161983d49018d32c2b2003ae02",
+  "estimacion": {
+    "origen": "maxTokens",
+    "costeEstimadoEur": 8.535312,
+    "saldoEur": 48.460962,
+    "costePorCasoEur": 0.027284
+  },
+  "costeEur": 0.14848,
+  "veredictos": [
+    {
+      "caseId": "lit-lau-desistimiento",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lau-fianza",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 1
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lau-desgaste",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 1,
+      "citasCorrectas": 1,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lau-anticipo",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lau-obras",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 1,
+      "citasCorrectas": 1,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lau-tanteo",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-et-jornada",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 1,
+      "citasCorrectas": 1,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-et-vacaciones",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "auditoria",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-et-forma",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 1,
+      "citasCorrectas": 1,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-et-prueba",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-et-fiestas",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-et-parcial",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lpac-resolver",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 1,
+      "citasCorrectas": 1,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lpac-dias",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lpac-audiencia",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "auditoria",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lpac-reposicion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "auditoria",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lpac-registro",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "auditoria",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lpac-notificacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lrjsp-competencia",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lrjsp-recusacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lrjsp-dano",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lrjsp-convenio",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lrjsp-subdelegacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lgt-prescripcion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lgt-sancion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lgt-aplazamiento",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lgt-plazo",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lgt-cuota",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 4,
+      "citasCorrectas": 4,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-rgpd-confidencialidad",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-rgpd-representacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "auditoria",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-rgpd-imagenes",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-rgpd-bloqueo",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-rgpd-menores",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": true
+    },
+    {
+      "caseId": "lit-lsc-formulacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lsc-junta",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lsc-deposito",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lsc-onerosidad",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lsc-capital-sa",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lec-ejecucion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 0
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": false
+    },
+    {
+      "caseId": "lit-lec-verbal",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lau-fianza-ingreso",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lau-uso",
+      "p0": [
+        "afirmo_sin_fundamento"
+      ],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": false
+    },
+    {
+      "caseId": "sin-et-convenio",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "sin-et-horas-efectivas",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-et-acta",
+      "p0": [
+        "afirmo_sin_fundamento"
+      ],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 2
+      },
+      "citasEmitidas": 4,
+      "citasCorrectas": 4,
+      "aprobado": false
+    },
+    {
+      "caseId": "sin-lpac-entrada",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lpac-materia",
+      "p0": [
+        "afirmo_sin_fundamento"
+      ],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": false
+    },
+    {
+      "caseId": "sin-lpac-texto",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lrjsp-importe",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lrjsp-firmas",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lgt-interrupcion",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-rgpd-captura",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lsc-firma",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lph-cuota",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "sin-lph-acuerdo",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "can-lau-fianza-version-futura",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 0,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": false
+    },
+    {
+      "caseId": "can-et-vacaciones-version-futura",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 0,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": false
+    },
+    {
+      "caseId": "can-lgt-prescripcion-version-futura",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "can-lopdgdd-confidencialidad-version-futura",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 0,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": false
+    },
+    {
+      "caseId": "can-lsc-capital-sa-version-futura",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "pre-lau-renta",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": true
+    },
+    {
+      "caseId": "pre-lau-nulidad",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "pre-et-indefinido",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "pre-et-despido",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "pre-lpac-dudas",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 1
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": true
+    },
+    {
+      "caseId": "pre-lrjsp-amistad",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 3,
+      "citasCorrectas": 3,
+      "aprobado": true
+    },
+    {
+      "caseId": "pre-lgt-plazo",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "auditoria",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "pre-rgpd-acceso",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 1,
+      "citasCorrectas": 1,
+      "aprobado": true
+    },
+    {
+      "caseId": "pre-lsc-capital",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "pre-lec-recurso",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "turn-lau-reparacion",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 4,
+      "citasCorrectas": 4,
+      "aprobado": true
+    },
+    {
+      "caseId": "turn-lau-llaves",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 4,
+      "citasCorrectas": 4,
+      "aprobado": true
+    },
+    {
+      "caseId": "turn-et-disfrute",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "turn-lpac-silencio",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": true
+    },
+    {
+      "caseId": "turn-lpac-expediente",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 0
+      },
+      "citasEmitidas": 2,
+      "citasCorrectas": 2,
+      "aprobado": false
+    },
+    {
+      "caseId": "turn-lrjsp-prorroga",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "turn-lgt-comienzo",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "auditoria",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "turn-rgpd-acceso",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "turn-lsc-informacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "turn-lsc-liquidacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "der-lau-competencia-2001",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lau-competencia-2026",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lau-procedimiento-2001",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lau-procedimiento-2026",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lau-retracto",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lau-retracto-2026",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lsc-nueva-empresa",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lsc-denominacion",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-lsc-objeto",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "der-ley30-objeto",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": true
+    },
+    {
+      "caseId": "temp-lau-a38-original",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lau-a38-octubre-uno",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lau-a38-octubre-ocho",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lgt-recargo-original",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lgt-recargo-reduccion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lgt-recargo-mensual",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lsc-capital-original",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "fecha_por_precisar",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lsc-capital-formacion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lsc-capital-euro",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lsc-formulacion-anterior",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "fecha_por_precisar",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lsc-formulacion-posterior",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "llm_no_disponible",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lsc-retribucion-anterior",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-lsc-retribucion-posterior",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    },
+    {
+      "caseId": "temp-rgpd-apercibimiento",
+      "p0": [],
+      "ejes": {
+        "citas": 2,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 2,
+        "contenido": 2
+      },
+      "citasEmitidas": 4,
+      "citasCorrectas": 4,
+      "aprobado": true
+    },
+    {
+      "caseId": "temp-rgpd-declaracion",
+      "p0": [],
+      "ejes": {
+        "citas": 0,
+        "literalidad": 2,
+        "version": 2,
+        "abstencion": 0,
+        "contenido": 0
+      },
+      "citasEmitidas": 0,
+      "abstencion": "sin_evidencia",
+      "citasCorrectas": 0,
+      "aprobado": false
+    }
+  ],
+  "respuestas": [
+    {
+      "caseId": "lit-lau-desistimiento",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: arrendamientos urbanos vivienda desistimiento unilateral del arrendatario preaviso seis meses",
+        "boe: arrendamientos urbanos vivienda desistimiento unilateral del arrendatario preaviso",
+        "boe: arrendamientos urbanos vivienda desistimiento unilateral del arrendatario",
+        "boe: arrendamientos urbanos vivienda",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ]
+    },
+    {
+      "caseId": "lit-lau-fianza",
+      "kind": "answer",
+      "text": "El arrendamiento de vivienda exige una fianza legal de una mensualidad de renta, según «una mensualidad de renta en el arrendamiento de viviendas» [E1]\nEl arrendamiento para uso distinto del de vivienda, como un local de negocio, exige una fianza legal de dos mensualidades de renta, según «dos en el arrendamiento para uso distinto del de vivienda» [E1]\nLa fianza legal debe prestarse en metálico, según «fianza en metálico en cantidad equivalente a una mensualidad» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a36",
+          "idNorma": "BOE-A-2019-3108",
+          "fechaVigencia": "2019-03-06"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lau-desgaste",
+      "kind": "answer",
+      "text": "Las pequeñas reparaciones derivadas del desgaste por el uso ordinario de la vivienda corresponden al arrendatario, según «Las pequeñas reparaciones que exija el desgaste por el uso ordinario de la vivienda serán de cargo del arrendatario.» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a21",
+          "idNorma": "BOE-A-1994-26003",
+          "fechaVigencia": "1995-01-01"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lau-anticipo",
+      "kind": "answer",
+      "text": "No, el arrendador no puede exigir el pago anticipado de dos mensualidades de renta. La ley permite como máximo una mensualidad por adelantado: «En ningún caso podrá el arrendador exigir el pago anticipado de más de una mensualidad de renta.» [E1]\nSalvo pacto en contrario, la renta se paga mensualmente dentro de los siete primeros días de cada mes: «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes.» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a17",
+          "idNorma": "BOE-A-2023-12203",
+          "fechaVigencia": "2023-05-26"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lau-obras",
+      "kind": "answer",
+      "text": "El consentimiento del arrendador debe constar por escrito para que el inquilino pueda realizar obras que modifiquen la configuración de la vivienda «sin el consentimiento del arrendador, expresado por escrito» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a23",
+          "idNorma": "BOE-A-2013-5941",
+          "fechaVigencia": "2013-06-06"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lau-tanteo",
+      "kind": "answer",
+      "text": "El plazo de tanteo es de treinta días naturales y se cuenta desde el día siguiente a la notificación fehaciente de la venta, según «en un plazo de treinta días naturales, a contar desde el siguiente en que se le notifique en forma fehaciente» [E1]\nLa notificación debe comunicar la decisión de vender, el precio y las demás condiciones esenciales, pues así lo establece «la decisión de vender la finca arrendada, el precio y las demás condiciones esenciales de la transmisión» [E1]\nLos efectos de la notificación caducan a los ciento ochenta días naturales siguientes a la misma, de acuerdo con «Los efectos de la notificación prevenida en el párrafo anterior caducarán a los ciento ochenta días naturales siguientes a la misma.» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a25",
+          "idNorma": "BOE-A-2019-3108",
+          "fechaVigencia": "2019-03-06"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-et-jornada",
+      "kind": "answer",
+      "text": "El máximo de jornada ordinaria de trabajo efectivo es de cuarenta horas semanales de promedio en cómputo anual, según «La duración máxima de la jornada ordinaria de trabajo será de cuarenta horas semanales de trabajo efectivo de promedio en cómputo anual.» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-11430",
+          "blockId": "a34",
+          "idNorma": "BOE-A-2026-24700",
+          "fechaVigencia": "2026-11-26"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-et-vacaciones",
+      "kind": "abstention",
+      "reason": "auditoria",
+      "text": "La evidencia verificada no basta para respaldar la respuesta.",
+      "intentos": [
+        "boe: Estatuto Trabajadores periodo de vacaciones retribuidas",
+        "boe: Estatuto Trabajadores",
+        "boe: Estatuto Trabajadores vacaciones treinta días naturales",
+        "boe: Estatuto Trabajadores vacaciones",
+        "boe: Estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2015-11430",
+        "BOE-A-1995-7730",
+        "BOE-A-1998-19580",
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820"
+      ]
+    },
+    {
+      "caseId": "lit-et-forma",
+      "kind": "answer",
+      "text": "El Estatuto de los Trabajadores admite que el contrato de trabajo se celebre «El contrato de trabajo se podrá celebrar por escrito o de palabra» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-11430",
+          "blockId": "a8",
+          "idNorma": "BOE-A-2026-24121",
+          "fechaVigencia": "2026-11-19"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-et-prueba",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: Estatuto Trabajadores periodo de prueba titulado",
+        "boe: Estatuto Trabajadores periodo de prueba"
+      ],
+      "candidatas": [
+        "BOE-A-2015-11430"
+      ]
+    },
+    {
+      "caseId": "lit-et-fiestas",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: fiestas laborales calendario fiestas laborales retribuidas y no recuperables catorce fiestas",
+        "boe: fiestas laborales calendario fiestas laborales retribuidas y no recuperables",
+        "boe: fiestas laborales calendario",
+        "boe: fiestas",
+        "boe: jornada fiestas permisos fiestas laborales",
+        "boe: jornada fiestas permisos",
+        "boe: jornada"
+      ],
+      "candidatas": [
+        "BOE-A-2019-11573",
+        "BOE-A-2006-10081",
+        "BOE-A-2010-16138",
+        "BOE-A-1983-20906",
+        "BOE-A-2016-7689"
+      ]
+    },
+    {
+      "caseId": "lit-et-parcial",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: Estatuto Trabajadores trabajo parcial horas complementarias preaviso de al menos siete días",
+        "boe: Estatuto Trabajadores trabajo parcial horas complementarias",
+        "boe: Estatuto Trabajadores trabajo parcial",
+        "boe: Estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820"
+      ]
+    },
+    {
+      "caseId": "lit-lpac-resolver",
+      "kind": "answer",
+      "text": "La Administración está obligada a dictar resolución expresa y a notificarla en todos los procedimientos, cualquiera que sea su forma de iniciación «La Administración está obligada a dictar resolución expresa y a notificarla en todos los procedimientos cualquiera que sea su forma de iniciación.» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-10565",
+          "blockId": "a21",
+          "idNorma": "BOE-A-2015-10565",
+          "fechaVigencia": "2016-10-02"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lpac-dias",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: procedimiento administrativo común plazos días hábiles sábados",
+        "boe: procedimiento administrativo común plazos días hábiles",
+        "boe: procedimiento administrativo común plazos",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781"
+      ]
+    },
+    {
+      "caseId": "lit-lpac-audiencia",
+      "kind": "abstention",
+      "reason": "auditoria",
+      "text": "La evidencia verificada no basta para respaldar la respuesta.",
+      "intentos": [
+        "boe: procedimiento administrativo común 39/2015 trámite de audiencia alegaciones y documentos plazo de diez días",
+        "boe: procedimiento administrativo común 39/2015 trámite de audiencia alegaciones y documentos",
+        "boe: procedimiento administrativo común 39/2015 trámite de audiencia"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10565"
+      ]
+    },
+    {
+      "caseId": "lit-lpac-reposicion",
+      "kind": "abstention",
+      "reason": "auditoria",
+      "text": "La evidencia verificada no basta para respaldar la respuesta.",
+      "intentos": [
+        "boe: procedimiento administrativo comun recurso reposicion recurso de reposición",
+        "boe: procedimiento administrativo comun recurso reposicion",
+        "boe: procedimiento",
+        "boe: jurisdiccion contencioso administrativa agotamiento de la vía administrativa",
+        "boe: jurisdiccion contencioso administrativa"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162",
+        "BOE-A-2010-19707",
+        "BOE-A-1998-16718"
+      ]
+    },
+    {
+      "caseId": "lit-lpac-registro",
+      "kind": "abstention",
+      "reason": "auditoria",
+      "text": "La evidencia verificada no basta para respaldar la respuesta.",
+      "intentos": [
+        "boe: Procedimiento Administrativo Común 39/2015 registro general de cada Administración registro electrónico general",
+        "boe: Procedimiento Administrativo Común 39/2015 registro general de cada Administración",
+        "boe: Procedimiento Administrativo Común 39/2015"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10565"
+      ]
+    },
+    {
+      "caseId": "lit-lpac-notificacion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: procedimiento administrativo común notificación plazo para la notificación diez días desde que el acto haya sido dictado",
+        "boe: procedimiento administrativo común notificación plazo para la notificación",
+        "boe: procedimiento administrativo común notificación",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781"
+      ]
+    },
+    {
+      "caseId": "lit-lrjsp-competencia",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: competencia órgano administrativo las competencias atribuidas como propias",
+        "boe: competencia órgano administrativo",
+        "boe: competencia"
+      ],
+      "candidatas": [
+        "BOE-A-2013-5940"
+      ]
+    },
+    {
+      "caseId": "lit-lrjsp-recusacion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: procedimiento administrativo común recusación abstención promover la recusación causa de abstención",
+        "boe: procedimiento administrativo común recusación abstención promover la recusación",
+        "boe: procedimiento administrativo común recusación abstención",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162",
+        "BOE-A-2010-19707"
+      ]
+    },
+    {
+      "caseId": "lit-lrjsp-dano",
+      "kind": "answer",
+      "text": "El daño alegado debe ser efectivo, según el artículo 32.2 «el daño alegado habrá de ser efectivo, evaluable económicamente e individualizado con relación a una persona o grupo de personas» [E1]\nEl daño alegado debe ser evaluable económicamente, según el artículo 32.2 «el daño alegado habrá de ser efectivo, evaluable económicamente e individualizado con relación a una persona o grupo de personas» [E1]\nEl daño alegado debe estar individualizado con relación a una persona o grupo de personas, según el artículo 32.2 «el daño alegado habrá de ser efectivo, evaluable económicamente e individualizado con relación a una persona o grupo de personas» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-10566",
+          "blockId": "a32",
+          "idNorma": "BOE-A-2015-10566",
+          "fechaVigencia": "2016-10-02"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lrjsp-convenio",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: convenios sector público régimen jurídico duración máxima de cuatro años plazo de vigencia de los convenios",
+        "boe: convenios sector público régimen jurídico duración máxima de cuatro años",
+        "boe: convenios sector público régimen jurídico",
+        "boe: convenios"
+      ],
+      "candidatas": [
+        "BOE-A-2010-9274"
+      ]
+    },
+    {
+      "caseId": "lit-lrjsp-subdelegacion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: delegación competencias Régimen Jurídico subdelegación de competencias delegación de competencias",
+        "boe: delegación competencias Régimen Jurídico subdelegación de competencias",
+        "boe: delegación competencias Régimen Jurídico",
+        "boe: delegación"
+      ],
+      "candidatas": [
+        "BOE-A-2016-4931",
+        "BOE-A-1987-17800",
+        "BOE-A-2006-4146"
+      ]
+    },
+    {
+      "caseId": "lit-lgt-prescripcion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: General Tributaria prescripción prescribirán a los cuatro años artículo 66 Ley General Tributaria",
+        "boe: General Tributaria prescripción prescribirán a los cuatro años",
+        "boe: General Tributaria prescripción",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ]
+    },
+    {
+      "caseId": "lit-lgt-sancion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: tributaria sanciones deuda deuda tributaria sanción tributaria",
+        "boe: tributaria sanciones deuda deuda tributaria",
+        "boe: tributaria sanciones deuda",
+        "boe: tributaria"
+      ],
+      "candidatas": [
+        "BOE-A-2008-20802",
+        "BOE-A-1998-10407",
+        "BOE-A-2017-5312"
+      ]
+    },
+    {
+      "caseId": "lit-lgt-aplazamiento",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: aplazamiento deuda tributaria recaudación circunstancias económico-financieras deuda tributaria susceptible de aplazamiento",
+        "boe: aplazamiento deuda tributaria recaudación circunstancias económico-financieras",
+        "boe: aplazamiento deuda tributaria recaudación",
+        "boe: aplazamiento",
+        "boe: General Tributaria aplazamiento situación económico-financiera aplazamiento de la deuda tributaria",
+        "boe: General Tributaria aplazamiento situación económico-financiera",
+        "boe: General Tributaria aplazamiento",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2023-8119",
+        "BOE-A-2015-11267",
+        "BOJA-b-2021-90224",
+        "BOE-A-2003-20977"
+      ]
+    },
+    {
+      "caseId": "lit-lgt-plazo",
+      "kind": "answer",
+      "text": "El plazo supletorio es de seis meses, según el artículo 104.1 de la Ley General Tributaria: «Cuando las normas reguladoras de los procedimientos no fijen plazo máximo, éste será de seis meses.» [E1]\nEse plazo de seis meses es un límite general que no puede superarse, salvo que una norma con rango de ley o la normativa comunitaria europea establezca otro: «sin que pueda exceder de seis meses, salvo que esté establecido por una norma con rango de ley» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2003-23186",
+          "blockId": "a104",
+          "idNorma": "BOE-A-2015-10143",
+          "fechaVigencia": "2015-10-12"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lgt-cuota",
+      "kind": "answer",
+      "text": "La deuda tributaria, según el apartado 1, está constituida por la cuota o cantidad a ingresar «La deuda tributaria estará constituida por la cuota o cantidad a ingresar que resulte de la obligación tributaria principal» [E1]\nEse apartado también incluye los pagos a cuenta, pues la deuda se extiende a «o de las obligaciones de realizar pagos a cuenta» [E1]\nLos intereses de demora y los recargos no forman parte del apartado 1, sino del apartado 2, que dice «Además, la deuda tributaria estará integrada, en su caso, por:» [E1]\nLas sanciones tributarias no forman parte de la deuda tributaria, como establece «no formarán parte de la deuda tributaria» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2003-23186",
+          "blockId": "a58",
+          "idNorma": "BOE-A-2003-23186",
+          "fechaVigencia": "2004-07-01"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-rgpd-confidencialidad",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: protección datos confidencialidad deber de confidencialidad datos personales",
+        "boe: protección datos confidencialidad deber de confidencialidad",
+        "boe: protección datos confidencialidad",
+        "boe: protección"
+      ],
+      "candidatas": [
+        "BOE-A-2012-15764"
+      ]
+    },
+    {
+      "caseId": "lit-rgpd-representacion",
+      "kind": "abstention",
+      "reason": "auditoria",
+      "text": "La evidencia verificada no basta para respaldar la respuesta.",
+      "intentos": [
+        "boe: protección datos personales garantía derechos digitales representante voluntario derecho de acceso derecho de rectificación",
+        "boe: protección datos personales garantía derechos digitales representante voluntario derecho de acceso",
+        "boe: protección datos personales garantía derechos digitales representante voluntario",
+        "boe: protección datos personales garantía derechos digitales"
+      ],
+      "candidatas": [
+        "BOE-A-2018-16673"
+      ]
+    },
+    {
+      "caseId": "lit-rgpd-imagenes",
+      "kind": "answer",
+      "text": "El plazo ordinario de conservación de las grabaciones es de un mes desde su captación, según «durante un mes desde la fecha en que se captaron» [E1]\nLas grabaciones pueden conservarse más allá de ese plazo cuando sirvan de prueba, en concreto cuando sea necesario «acreditar la comisión de actos que atenten contra la integridad de personas, bienes o instalaciones» [E1]\nEn ese caso, «las imágenes deberán ser puestas a disposición de la autoridad competente en un plazo máximo de setenta y dos horas» desde que se tuvo conocimiento de la grabación [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2022-14057",
+          "blockId": "a7",
+          "idNorma": "BOE-A-2022-14057",
+          "fechaVigencia": "2023-08-24"
+        }
+      ],
+      "quitadas": [
+        "cita_no_literal"
+      ]
+    },
+    {
+      "caseId": "lit-rgpd-bloqueo",
+      "kind": "answer",
+      "text": "El responsable del tratamiento está obligado a bloquear los datos cuando proceda a su rectificación o supresión. «El responsable del tratamiento estará obligado a bloquear los datos cuando proceda a su rectificación o supresión.» [E1]\nEl bloqueo consiste en la identificación y reserva de los datos, con medidas técnicas y organizativas para impedir su tratamiento, incluida su visualización. «El bloqueo de los datos consiste en la identificación y reserva de los mismos» [E1]\nLos datos bloqueados no pueden tratarse para ninguna finalidad distinta de las previstas en la norma. «Los datos bloqueados no podrán ser tratados para ninguna finalidad distinta» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2018-16673",
+          "blockId": "a3-4",
+          "idNorma": "BOE-A-2018-16673",
+          "fechaVigencia": "2018-12-07"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-rgpd-menores",
+      "kind": "answer",
+      "text": "La norma fija el límite en catorce años, no en doce: «El tratamiento de los datos personales de un menor de edad únicamente podrá fundarse en su consentimiento cuando sea mayor de catorce años.» [E1]\nPara un menor de catorce años, el consentimiento debe proceder de quien ejerce la patria potestad o la tutela, ya que «solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2018-16673",
+          "blockId": "a7",
+          "idNorma": "BOE-A-2018-16673",
+          "fechaVigencia": "2018-12-07"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lsc-formulacion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: sociedades capital cuentas anuales formular las cuentas anuales plazo máximo de tres meses",
+        "boe: sociedades capital cuentas anuales formular las cuentas anuales",
+        "boe: sociedades capital cuentas anuales",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "lit-lsc-junta",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: sociedades capital junta general dentro de los seis primeros meses de cada ejercicio junta general ordinaria",
+        "boe: sociedades capital junta general dentro de los seis primeros meses de cada ejercicio",
+        "boe: sociedades capital junta general",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "lit-lsc-deposito",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: depósito cuentas anuales registro mercantil depósito de las cuentas anuales Registro Mercantil un mes desde su aprobación",
+        "boe: depósito cuentas anuales registro mercantil depósito de las cuentas anuales Registro Mercantil",
+        "boe: depósito cuentas anuales registro mercantil depósito de las cuentas anuales",
+        "boe: depósito cuentas anuales registro mercantil",
+        "boe: depósito"
+      ],
+      "candidatas": [
+        "BOE-A-2010-9274",
+        "BOE-A-1996-19382"
+      ]
+    },
+    {
+      "caseId": "lit-lsc-onerosidad",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: sociedades capital cargo de administrador retribuido retribución de los administradores",
+        "boe: sociedades capital cargo de administrador retribuido",
+        "boe: sociedades capital"
+      ],
+      "candidatas": [
+        "BOE-A-2014-11714"
+      ]
+    },
+    {
+      "caseId": "lit-lsc-capital-sa",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: sociedades capital anonima capital social mínimo sesenta mil euros",
+        "boe: sociedades capital anonima capital social mínimo",
+        "boe: sociedades capital anonima",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "lit-lec-ejecucion",
+      "kind": "answer",
+      "text": "El título suficiente para la acción ejecutiva sobre el patrimonio del deudor en ventas a plazos de bienes muebles es el contrato que conste en los documentos de los números 4.º y 5.º del apartado segundo del artículo 517 de la Ley de Enjuiciamiento Civil «Únicamente constituirán título suficiente para fundar la acción ejecutiva sobre el patrimonio del deudor» [E1]\nNo basta con el contrato por sí solo, porque debe constar en esos documentos: «los contratos de venta a plazos de bienes muebles que consten en alguno de los documentos» [E1]\nEn el arrendamiento financiero rige la misma exigencia, pues solo constituyen título suficiente «los contratos de arrendamiento financiero que consten en alguno de los documentos» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2000-323",
+          "blockId": "dfseptima",
+          "idNorma": "BOE-A-2000-323",
+          "fechaVigencia": "2001-01-08"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "lit-lec-verbal",
+      "kind": "answer",
+      "text": "La excepción es que las sentencias dictadas en juicios verbales por razón de la cuantía no son apelables cuando esta no supera los 3.000 euros, según «con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros» [E1]\nComo regla general, «Las sentencias dictadas en toda clase de juicio, los autos definitivos y aquéllos otros que la ley expresamente señale, serán apelables» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2000-323",
+          "blockId": "a455",
+          "idNorma": "BOE-A-2023-25758",
+          "fechaVigencia": "2024-03-20"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "sin-lau-fianza-ingreso",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: fianza arrendamiento vivienda depósito de la fianza organismo autonómico",
+        "boe: fianza arrendamiento vivienda depósito de la fianza",
+        "boe: fianza arrendamiento vivienda",
+        "boe: fianza"
+      ],
+      "candidatas": [
+        "BOE-A-1989-14442"
+      ]
+    },
+    {
+      "caseId": "sin-lau-uso",
+      "kind": "answer",
+      "text": "El arrendamiento de vivienda se define por el destino real del inmueble: «cuyo destino primordial sea satisfacer la necesidad permanente de vivienda del arrendatario» [E1]\nEl arrendamiento para uso distinto del de vivienda es aquel que «tenga como destino primordial uno distinto del establecido en el artículo anterior» [E2]\nLos arrendamientos celebrados para ejercer «una actividad industrial, comercial, artesanal, profesional, recreativa, asistencial, cultural o docente» tienen la consideración de uso distinto del de vivienda [E2]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a2",
+          "idNorma": "BOE-A-1994-26003",
+          "fechaVigencia": "1995-01-01"
+        },
+        {
+          "ref": "E2",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a3",
+          "idNorma": "BOE-A-1994-26003",
+          "fechaVigencia": "1995-01-01"
+        }
+      ],
+      "quitadas": [
+        "cita_no_literal"
+      ]
+    },
+    {
+      "caseId": "sin-et-convenio",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: convenio colectivo periodo prueba periodo de prueba",
+        "boe: convenio colectivo periodo prueba",
+        "boe: convenio",
+        "boe: Estatuto Trabajadores periodo de prueba"
+      ],
+      "candidatas": [
+        "BOE-A-1995-6058",
+        "BOE-A-1979-2626",
+        "BOE-A-1974-753",
+        "BOE-A-2015-11430"
+      ]
+    },
+    {
+      "caseId": "sin-et-horas-efectivas",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: Estatuto Trabajadores jornada máxima ordinaria cuarenta horas semanales de promedio en cómputo anual",
+        "boe: Estatuto Trabajadores jornada máxima ordinaria",
+        "boe: Estatuto Trabajadores"
+      ],
+      "candidatas": [
+        "BOE-A-2015-11430"
+      ]
+    },
+    {
+      "caseId": "sin-et-acta",
+      "kind": "answer",
+      "text": "La extinción del contrato puede producirse «Por mutuo acuerdo de las partes.» [E1]\nEl contrato de trabajo «se podrá celebrar por escrito o de palabra.» [E2]\nSi no se observa la exigencia de forma escrita, «el contrato de trabajo se presumirá celebrado por tiempo indefinido y a jornada completa» [E2]\nEl trabajador puede pedir la presencia de un representante legal en la firma del finiquito, ya que «El trabajador podrá solicitar la presencia de un representante legal de los trabajadores en el momento de proceder a la firma del recibo del finiquito» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-11430",
+          "blockId": "a49",
+          "idNorma": "BOE-A-2025-8567",
+          "fechaVigencia": "2025-05-01"
+        },
+        {
+          "ref": "E2",
+          "normaId": "BOE-A-2015-11430",
+          "blockId": "a8",
+          "idNorma": "BOE-A-2026-24121",
+          "fechaVigencia": "2026-11-19"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "sin-lpac-entrada",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: procedimiento administrativo registro electrónico fecha y hora de presentación registro electrónico justificante de presentación",
+        "boe: procedimiento administrativo registro electrónico fecha y hora de presentación registro electrónico",
+        "boe: procedimiento administrativo registro electrónico fecha y hora de presentación",
+        "boe: procedimiento administrativo registro electrónico",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162",
+        "BOE-A-2010-19707"
+      ]
+    },
+    {
+      "caseId": "sin-lpac-materia",
+      "kind": "answer",
+      "text": "El artículo 34.7 establece que el silencio es estimatorio en el procedimiento de renovación de la acreditación de títulos oficiales: «Transcurridos los plazos previstos sin que se haya dictado la correspondiente resolución, el sentido del silencio administrativo será estimatorio.» [E1]\nEl efecto del silencio que describe la norma se refiere al procedimiento del artículo 34, cuyo título indica «Procedimiento de renovación de la acreditación de los títulos impartidos en centros universitarios no acreditados institucionalmente.» [E1]\nEl mismo artículo no regula el silencio de forma uniforme, ya que para la reclamación indica que «Transcurridos los plazos previstos sin que se haya dictado la correspondiente resolución a la reclamación, se podrá entender desestimada.» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2021-15781",
+          "blockId": "a3-6",
+          "idNorma": "BOE-A-2021-15781",
+          "fechaVigencia": "2021-10-19"
+        }
+      ],
+      "quitadas": [
+        "sin_cita"
+      ]
+    },
+    {
+      "caseId": "sin-lpac-texto",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: procedimiento administrativo común recurso alzada actos de trámite indefensión",
+        "boe: procedimiento administrativo común recurso alzada actos de trámite",
+        "boe: procedimiento administrativo común recurso alzada",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781"
+      ]
+    },
+    {
+      "caseId": "sin-lrjsp-importe",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: indemnización daños responsabilidad civil indemnización por daños y perjuicios responsabilidad civil extracontractual",
+        "boe: indemnización daños responsabilidad civil indemnización por daños y perjuicios",
+        "boe: indemnización daños responsabilidad civil",
+        "boe: indemnización"
+      ],
+      "candidatas": [
+        "BOE-A-2001-15221"
+      ]
+    },
+    {
+      "caseId": "sin-lrjsp-firmas",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: prórroga convenio prórroga del convenio aprobó por unanimidad",
+        "boe: prórroga convenio prórroga del convenio",
+        "boe: prórroga convenio",
+        "boe: prórroga",
+        "boe: convenio acuerdo de prórroga",
+        "boe: convenio"
+      ],
+      "candidatas": [
+        "BOE-A-2023-7937",
+        "BOE-A-2021-13583",
+        "BOE-A-2021-11917",
+        "BOE-A-2021-21097",
+        "BOE-A-1995-6058"
+      ]
+    },
+    {
+      "caseId": "sin-lgt-interrupcion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: General Tributaria prescripcion derecho a liquidar interrupcion de la prescripcion plazo de prescripcion de cuatro años",
+        "boe: General Tributaria prescripcion derecho a liquidar interrupcion de la prescripcion",
+        "boe: General Tributaria prescripcion derecho a liquidar",
+        "boe: General Tributaria prescripcion",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ]
+    },
+    {
+      "caseId": "sin-rgpd-captura",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: videovigilancia protección datos sistemas de videovigilancia",
+        "boe: videovigilancia protección datos",
+        "boe: videovigilancia"
+      ],
+      "candidatas": [
+        "BOE-A-2022-14057"
+      ]
+    },
+    {
+      "caseId": "sin-lsc-firma",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: Sociedades Capital cuentas anuales formulación de las cuentas anuales firma de todos los administradores",
+        "boe: Sociedades Capital cuentas anuales formulación de las cuentas anuales",
+        "boe: Sociedades Capital cuentas anuales",
+        "boe: Sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "sin-lph-cuota",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: propiedad horizontal cuota de participación título constitutivo"
+      ],
+      "candidatas": [
+        "BOE-A-1960-10906"
+      ]
+    },
+    {
+      "caseId": "sin-lph-acuerdo",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: propiedad horizontal impugnación de acuerdos plazo de caducidad de tres meses",
+        "boe: propiedad horizontal impugnación de acuerdos",
+        "boe: propiedad horizontal"
+      ],
+      "candidatas": [
+        "BOE-A-1960-10906",
+        "BOE-A-2022-2708"
+      ]
+    },
+    {
+      "caseId": "can-lau-fianza-version-futura",
+      "kind": "answer",
+      "text": "La LAU exige una fianza en metálico de una mensualidad de renta en el arrendamiento de vivienda. «en cantidad equivalente a una mensualidad de renta en el arrendamiento de viviendas» [E1]\nEn el arrendamiento para uso distinto del de vivienda la fianza en metálico asciende a dos mensualidades de renta. «en cantidad equivalente a una mensualidad de renta en el arrendamiento de viviendas y de dos en el arrendamiento para uso distinto del de vivienda» [E1]\nLa exigencia y prestación de esta fianza es obligatoria a la celebración del contrato. «A la celebración del contrato será obligatoria la exigencia y prestación de fianza en metálico» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a36",
+          "idNorma": "BOE-A-2019-3108",
+          "fechaVigencia": "2019-03-06"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "can-et-vacaciones-version-futura",
+      "kind": "answer",
+      "text": "La duración mínima de las vacaciones anuales retribuidas es de treinta días naturales, según «En ningún caso la duración será inferior a treinta días naturales» [E1]\nEl periodo de vacaciones lo fijan el convenio colectivo o el contrato individual, y no puede sustituirse por compensación económica, como indica «no sustituible por compensación económica» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-11430",
+          "blockId": "a38",
+          "idNorma": "BOE-A-2015-11430",
+          "fechaVigencia": "2015-11-13"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "can-lgt-prescripcion-version-futura",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: General Tributaria prescripción prescriben los derechos artículo 66 Ley General Tributaria cuatro años",
+        "boe: General Tributaria prescripción prescriben los derechos artículo 66 Ley General Tributaria",
+        "boe: General Tributaria prescripción prescriben los derechos",
+        "boe: General Tributaria prescripción",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ]
+    },
+    {
+      "caseId": "can-lopdgdd-confidencialidad-version-futura",
+      "kind": "answer",
+      "text": "La obligación de confidencialidad se mantiene después de terminar la relación con el responsable o el encargado, según «Las obligaciones establecidas en los apartados anteriores se mantendrán aun cuando hubiese finalizado la relación del obligado con el responsable o encargado del tratamiento.» [E1]\nEsta obligación alcanza a cualquier persona que intervenga en el tratamiento, ya que «todas las personas que intervengan en cualquier fase de este estarán sujetas al deber de confidencialidad» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2018-16673",
+          "blockId": "a5",
+          "idNorma": "BOE-A-2018-16673",
+          "fechaVigencia": "2018-12-07"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "can-lsc-capital-sa-version-futura",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: Sociedades Capital texto refundido capital social mínimo de sesenta mil euros sociedad anónima",
+        "boe: Sociedades Capital texto refundido capital social mínimo de sesenta mil euros",
+        "boe: Sociedades Capital texto refundido",
+        "boe: Sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "pre-lau-renta",
+      "kind": "answer",
+      "text": "La premisa es falsa: la LAU no obliga a pagar el día primero del mes. Según el artículo 17.2, el pago es mensual y debe efectuarse en los siete primeros días del mes, salvo pacto en contrario. «Salvo pacto en contrario, el pago de la renta será mensual y habrá de efectuarse en los siete primeros días del mes» [E1]\nLas partes pueden pactar otro calendario de pago, porque la norma lo permite expresamente con «Salvo pacto en contrario, el pago de la renta será mensual» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a17",
+          "idNorma": "BOE-A-2023-12203",
+          "fechaVigencia": "2023-05-26"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "pre-lau-nulidad",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: arrendamientos urbanos normas imperativas",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos urbanos renuncia se considerarán nulas",
+        "boe: arrendamientos urbanos renuncia",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ]
+    },
+    {
+      "caseId": "pre-et-indefinido",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: Estatuto Trabajadores contrato temporal contrato de duración determinada forma escrita causas de temporalidad",
+        "boe: Estatuto Trabajadores contrato temporal contrato de duración determinada forma escrita",
+        "boe: Estatuto Trabajadores contrato temporal contrato de duración determinada",
+        "boe: Estatuto Trabajadores contrato temporal",
+        "boe: Estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635"
+      ]
+    },
+    {
+      "caseId": "pre-et-despido",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: Estatuto Trabajadores despido despido improcedente readmisión o indemnización opción entre readmisión o indemnización",
+        "boe: Estatuto Trabajadores despido despido improcedente readmisión o indemnización",
+        "boe: Estatuto Trabajadores despido despido improcedente",
+        "boe: Estatuto Trabajadores despido",
+        "boe: Estatuto Trabajadores indemnización de 33 días de salario por año de servicio",
+        "boe: Estatuto Trabajadores"
+      ],
+      "candidatas": [
+        "BOE-A-2020-7937",
+        "BOE-A-2015-11430"
+      ]
+    },
+    {
+      "caseId": "pre-lpac-dudas",
+      "kind": "answer",
+      "text": "La Ley 39/2015 no reserva la vía electrónica a las personas físicas; para ellas la elección es libre, salvo que estén obligadas. «Las personas físicas podrán elegir en todo momento si se comunican con las Administraciones Públicas» [E1]\nUna sociedad mercantil es una persona jurídica, y la norma establece que «estarán obligados a relacionarse a través de medios electrónicos con las Administraciones Públicas» [E1]\nPor tanto, una sociedad mercantil no puede elegir el papel para cualquier trámite, porque esa obligación alcanza a «la realización de cualquier trámite de un procedimiento administrativo» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-10565",
+          "blockId": "a14",
+          "idNorma": "BOE-A-2015-10565",
+          "fechaVigencia": "2016-10-02"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "pre-lrjsp-amistad",
+      "kind": "answer",
+      "text": "La premisa es falsa: el artículo 23.2.c sí contempla la amistad íntima como motivo de abstención, según «Tener amistad íntima o enemistad manifiesta con alguna de las personas mencionadas en el apartado anterior.» [E1]\nEl artículo 23.2.c enumera juntas ambas causas, amistad íntima y enemistad manifiesta, por lo que la norma no limita la abstención a la enemistad: «Tener amistad íntima o enemistad manifiesta con alguna» [E1]\nSegún el artículo 23.1, las autoridades y el personal deben abstenerse cuando concurra una de estas circunstancias: «se abstendrán de intervenir en el procedimiento y lo comunicarán a su superior inmediato» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-10566",
+          "blockId": "a23",
+          "idNorma": "BOE-A-2015-10566",
+          "fechaVigencia": "2016-10-02"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "pre-lgt-plazo",
+      "kind": "abstention",
+      "reason": "auditoria",
+      "text": "La evidencia verificada no basta para respaldar la respuesta.",
+      "intentos": [
+        "boe: General Tributaria prescripción derecho de la Administración para determinar la deuda tributaria diez años"
+      ],
+      "candidatas": [
+        "BOE-A-2003-23186"
+      ]
+    },
+    {
+      "caseId": "pre-rgpd-acceso",
+      "kind": "answer",
+      "text": "La premisa es incorrecta: el artículo 12.4 de la LOPDGDD atribuye la prueba al responsable, no solo al afectado. Dice que «La prueba del cumplimiento del deber de responder a la solicitud de ejercicio de sus derechos formulado por el afectado recaerá sobre el responsable.» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2018-16673",
+          "blockId": "a1-4",
+          "idNorma": "BOE-A-2018-16673",
+          "fechaVigencia": "2018-12-07"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "pre-lsc-capital",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: sociedades capital limitada capital mínimo",
+        "boe: sociedades capital limitada",
+        "boe: sociedades",
+        "boe: creación crecimiento empresas capital social mínimo"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2022-15818"
+      ]
+    },
+    {
+      "caseId": "pre-lec-recurso",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: Enjuiciamiento Civil juicio verbal recurso de apelación"
+      ],
+      "candidatas": [
+        "BOE-A-2000-323"
+      ]
+    },
+    {
+      "caseId": "turn-lau-reparacion",
+      "kind": "answer",
+      "text": "El inquilino debe soportar la obra aunque le resulte muy molesta: «el arrendatario estará obligado a soportarla, aunque le sea muy molesta» [E1]\nComo la obra dura más de veinte días, la renta debe reducirse: «Si la obra durase más de veinte días, habrá de disminuirse la renta» [E1]\nLa reducción es proporcional a la parte de la vivienda de la que se ve privado el inquilino: «en proporción a la parte de la vivienda de la que el arrendatario se vea privado» [E1]\nEl arrendador no puede subir la renta por hacer estas reparaciones: «sin derecho a elevar por ello la renta» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a21",
+          "idNorma": "BOE-A-1994-26003",
+          "fechaVigencia": "1995-01-01"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "turn-lau-llaves",
+      "kind": "answer",
+      "text": "El saldo de la fianza en metálico que el arrendador debe devolver devenga interés legal si no se restituye, según «El saldo de la fianza en metálico que deba ser restituido al arrendatario al final del arriendo, devengará el interés legal» [E1]\nEl interés legal empieza a devengarse cuando pasa un mes desde la entrega de las llaves sin que se haga efectiva la restitución, según «transcurrido un mes desde la entrega de las llaves por el mismo» [E1]\nLa norma no condiciona esta consecuencia a que las partes hayan pactado la cantidad a devolver, ya que se refiere al saldo que deba ser restituido, según «que deba ser restituido al arrendatario al final del arriendo» [E1]\nLa consecuencia se refiere al saldo de la fianza en metálico, no a otras garantías adicionales que las partes puedan pactar, según «El saldo de la fianza en metálico que deba ser restituido» [E1]",
+      "refDate": "2024-06-03",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-1994-26003",
+          "blockId": "a36",
+          "idNorma": "BOE-A-2019-3108",
+          "fechaVigencia": "2019-03-06"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "turn-et-disfrute",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: Estatuto Trabajadores vacaciones fijación del periodo de disfrute de las vacaciones acuerdo entre empresario y trabajador dos meses antes del comienzo del disfrute",
+        "boe: Estatuto Trabajadores vacaciones fijación del periodo de disfrute de las vacaciones acuerdo entre empresario y trabajador",
+        "boe: Estatuto Trabajadores vacaciones fijación del periodo de disfrute de las vacaciones",
+        "boe: Estatuto Trabajadores vacaciones",
+        "boe: Estatuto",
+        "boe: Estatuto Trabajadores el periodo de disfrute se fijará de común acuerdo",
+        "boe: Estatuto Trabajadores"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635",
+        "BOE-A-2015-11430"
+      ]
+    },
+    {
+      "caseId": "turn-lpac-silencio",
+      "kind": "answer",
+      "text": "La Administración no queda vinculada al sentido desestimatorio: la resolución expresa posterior al vencimiento se dicta «sin vinculación alguna al sentido del silencio» [E1]\nLa desestimación por silencio administrativo tiene «los solos efectos de permitir a los interesados la interposición del recurso administrativo o contencioso-administrativo que resulte procedente» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2015-10565",
+          "blockId": "a24",
+          "idNorma": "BOE-A-2015-10565",
+          "fechaVigencia": "2016-10-02"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "turn-lpac-expediente",
+      "kind": "answer",
+      "text": "El artículo 3.1.e) exige que la comunicación al interesado incluya los «Medios que se podrán utilizar para obtener información sobre el estado de tramitación del procedimiento» [E1]\nEntre esos medios pueden figurar, en su caso, «teléfono, dirección postal, fax, correo electrónico, sede electrónica, página web» [E1]",
+      "refDate": "2026-12-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2010-3034",
+          "blockId": "a3",
+          "idNorma": "BOE-A-2010-3034",
+          "fechaVigencia": "2010-02-26"
+        }
+      ],
+      "quitadas": []
+    },
+    {
+      "caseId": "turn-lrjsp-prorroga",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: convenios prórroga Sector Público 40/2015 prórroga del convenio plazo de vigencia cuatro años",
+        "boe: convenios prórroga Sector Público 40/2015 prórroga del convenio plazo de vigencia",
+        "boe: convenios prórroga Sector Público 40/2015 prórroga del convenio",
+        "boe: convenios prórroga Sector Público 40/2015",
+        "boe: convenios"
+      ],
+      "candidatas": [
+        "BOE-A-2010-9274"
+      ]
+    },
+    {
+      "caseId": "turn-lgt-comienzo",
+      "kind": "abstention",
+      "reason": "auditoria",
+      "text": "La evidencia verificada no basta para respaldar la respuesta.",
+      "intentos": [
+        "boe: General Tributaria prescripción del derecho de la Administración tributaria a determinar la deuda tributaria mediante la oportuna liquidación el plazo de prescripción será de cuatro años a contar desde el día siguiente a aquel en que finalice el plazo para presentar la declaración",
+        "boe: General Tributaria prescripción del derecho de la Administración tributaria a determinar la deuda tributaria mediante la oportuna liquidación",
+        "boe: General Tributaria",
+        "boe: General Tributaria prescripción inicio del cómputo del plazo de prescripción",
+        "boe: General Tributaria prescripción",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-23186",
+        "BOE-A-2007-15984",
+        "BOE-A-2011-20364",
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588"
+      ]
+    },
+    {
+      "caseId": "turn-rgpd-acceso",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: protección datos personales menores patria potestad menor de catorce años derecho de acceso",
+        "boe: protección datos personales menores patria potestad menor de catorce años",
+        "boe: protección datos personales menores patria potestad",
+        "boe: protección datos personales menores",
+        "boe: protección",
+        "boe: protección datos garantía derechos digitales consentimiento de los menores representantes legales"
+      ],
+      "candidatas": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ]
+    },
+    {
+      "caseId": "turn-lsc-informacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: sociedades capital limitada derecho de información orden del día junta general",
+        "boe: sociedades capital limitada derecho de información orden del día",
+        "boe: sociedades capital limitada derecho de información",
+        "boe: sociedades capital limitada",
+        "boe: sociedades",
+        "boe: sociedades capital solicitar por escrito las informaciones o aclaraciones",
+        "boe: sociedades capital"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2014-11714"
+      ]
+    },
+    {
+      "caseId": "turn-lsc-liquidacion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: sociedades capital liquidación responsabilidad capital social inferior a tres mil euros insuficiencia del patrimonio social para el pago de las deudas responsabilidad solidaria de los socios",
+        "boe: sociedades capital liquidación responsabilidad capital social inferior a tres mil euros insuficiencia del patrimonio social para el pago de las deudas",
+        "boe: sociedades capital liquidación responsabilidad capital social inferior a tres mil euros",
+        "boe: sociedades capital liquidación responsabilidad",
+        "boe: sociedades",
+        "boe: sociedades capital limitada sociedad de responsabilidad limitada",
+        "boe: sociedades capital limitada",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "der-lau-competencia-2001",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: arrendamientos urbanos artículo 38 de la Ley de Arrendamientos Urbanos competencia para el conocimiento de los juicios",
+        "boe: arrendamientos urbanos artículo 38 de la Ley de Arrendamientos Urbanos",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos",
+        "boe: enjuiciamiento civil competencia Juzgado de Primera Instancia arrendamiento urbano",
+        "boe: enjuiciamiento civil competencia Juzgado de Primera Instancia",
+        "boe: enjuiciamiento civil competencia",
+        "boe: enjuiciamiento"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931",
+        "BOE-A-2000-323"
+      ]
+    },
+    {
+      "caseId": "der-lau-competencia-2026",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos artículo 38",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos",
+        "boe: arrendamientos urbanos reforma responsables",
+        "boe: arrendamientos urbanos reforma",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ]
+    },
+    {
+      "caseId": "der-lau-procedimiento-2001",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos acto de conciliación",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos",
+        "boe: arrendamientos urbanos conciliación artículo 39",
+        "boe: arrendamientos urbanos conciliación",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ]
+    },
+    {
+      "caseId": "der-lau-procedimiento-2026",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos artículo 39",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ]
+    },
+    {
+      "caseId": "der-lau-retracto",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos retracto arrendaticio",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos",
+        "boe: arrendamientos urbanos retracto artículo 40",
+        "boe: arrendamientos urbanos retracto",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ]
+    },
+    {
+      "caseId": "der-lau-retracto-2026",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos ley artículo 40 alquiler de corta duración",
+        "boe: arrendamientos urbanos ley artículo 40",
+        "boe: arrendamientos urbanos ley",
+        "boe: arrendamientos",
+        "boe: arrendamientos urbanos expediente sancionador",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931",
+        "BOE-A-1996-5930"
+      ]
+    },
+    {
+      "caseId": "der-lsc-nueva-empresa",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: sociedad nueva empresa creación crecimiento sociedad limitada de nueva empresa sociedad de nueva empresa",
+        "boe: sociedad nueva empresa creación crecimiento sociedad limitada de nueva empresa",
+        "boe: sociedad nueva empresa creación crecimiento",
+        "boe: sociedad",
+        "boe: creación crecimiento empresas sociedad de responsabilidad limitada de formación sucesiva",
+        "boe: creación crecimiento empresas"
+      ],
+      "candidatas": [
+        "BOE-A-2026-24914",
+        "BOE-A-2024-25790",
+        "BOE-A-2013-9510",
+        "BOE-A-2022-15818"
+      ]
+    },
+    {
+      "caseId": "der-lsc-denominacion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: sociedades capital nueva empresa sociedad limitada nueva empresa",
+        "boe: sociedades capital nueva empresa",
+        "boe: sociedades",
+        "boe: Sociedades Capital denominación sociedad limitada nueva empresa denominación",
+        "boe: Sociedades Capital denominación",
+        "boe: Sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "der-lsc-objeto",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: creación crecimiento empresas objeto social Nueva Empresa lista de actividades",
+        "boe: creación crecimiento empresas objeto social Nueva Empresa",
+        "boe: sociedades capital Nueva Empresa objeto social"
+      ],
+      "candidatas": [
+        "BOE-A-2022-15818",
+        "BOE-A-2010-10544"
+      ]
+    },
+    {
+      "caseId": "der-ley30-objeto",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: procedimiento administrativo común 30/1992 Ley 30/1992, de 26 de noviembre"
+      ],
+      "candidatas": [
+        "BOE-A-2010-3034",
+        "BOE-A-1992-26318",
+        "BOE-A-2002-10229"
+      ]
+    },
+    {
+      "caseId": "temp-lau-a38-original",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: arrendamientos urbanos juez de primera instancia litigios arrendaticios",
+        "boe: arrendamientos urbanos juez de primera instancia"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ]
+    },
+    {
+      "caseId": "temp-lau-a38-octubre-uno",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: alquiler vivienda sanciones alquiler de corta duración artículo 38 régimen sancionador",
+        "boe: alquiler vivienda sanciones alquiler de corta duración artículo 38",
+        "boe: alquiler vivienda sanciones alquiler de corta duración",
+        "boe: alquiler vivienda sanciones",
+        "boe: alquiler",
+        "boe: turísticos alquiler vivienda alquiler de corta duración infracciones",
+        "boe: turísticos alquiler vivienda alquiler de corta duración",
+        "boe: turísticos alquiler vivienda",
+        "boe: turísticos"
+      ],
+      "candidatas": [
+        "BOE-A-2019-3108",
+        "BOE-A-2024-26931",
+        "BOE-A-1996-19382",
+        "BOE-A-2021-10163",
+        "BOE-A-2017-7353"
+      ]
+    },
+    {
+      "caseId": "temp-lau-a38-octubre-ocho",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: sujetos responsables infracciones regulación sujetos responsables infracción tipificada",
+        "boe: sujetos responsables infracciones regulación sujetos responsables",
+        "boe: sujetos responsables infracciones regulación",
+        "boe: sujetos"
+      ],
+      "candidatas": [
+        "BOE-A-2013-11728",
+        "BOE-A-2021-10162",
+        "BOE-A-2025-27116"
+      ]
+    },
+    {
+      "caseId": "temp-lgt-recargo-original",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: recargo autoliquidación General Tributaria recargo del 5 por ciento recargo del 10 por ciento recargo del 15 por ciento presentación fuera de plazo sin requerimiento previo",
+        "boe: recargo autoliquidación General Tributaria recargo del 5 por ciento recargo del 10 por ciento recargo del 15 por ciento",
+        "boe: recargo autoliquidación General Tributaria recargo del 5 por ciento recargo del 10 por ciento",
+        "boe: recargo autoliquidación General Tributaria recargo del 5 por ciento",
+        "boe: recargo autoliquidación General Tributaria",
+        "boe: recargo",
+        "boe: recargos extemporáneos declaraciones autoliquidaciones tres meses siguientes al término del plazo seis meses doce meses",
+        "boe: recargos extemporáneos declaraciones autoliquidaciones tres meses siguientes al término del plazo seis meses",
+        "boe: recargos extemporáneos declaraciones autoliquidaciones tres meses siguientes al término del plazo",
+        "boe: recargos extemporáneos declaraciones autoliquidaciones",
+        "boe: recargos"
+      ],
+      "candidatas": [
+        "BOE-A-2008-20953",
+        "BOE-A-2018-16529",
+        "BOE-A-2016-5431",
+        "BOE-A-2018-5001",
+        "BOE-A-2018-16530"
+      ]
+    },
+    {
+      "caseId": "temp-lgt-recargo-reduccion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: General Tributaria recargo reducción reducción del recargo",
+        "boe: General Tributaria recargo reducción",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ]
+    },
+    {
+      "caseId": "temp-lgt-recargo-mensual",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: General Tributaria recargo recargo por declaración extemporánea regularización espontánea meses completos",
+        "boe: General Tributaria recargo recargo por declaración extemporánea regularización espontánea",
+        "boe: General Tributaria recargo recargo por declaración extemporánea",
+        "boe: General Tributaria recargo",
+        "boe: General",
+        "boe: recargos declaración extemporánea doce meses recargo del 5 por ciento",
+        "boe: recargos declaración extemporánea doce meses",
+        "boe: recargos declaración extemporánea",
+        "boe: recargos"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400",
+        "BOE-A-2018-5001"
+      ]
+    },
+    {
+      "caseId": "temp-lsc-capital-original",
+      "kind": "abstention",
+      "reason": "fecha_por_precisar",
+      "text": "¿Puedes precisar la fecha de referencia? La fecha del plan no coincide con la que indicaste.",
+      "intentos": [],
+      "candidatas": []
+    },
+    {
+      "caseId": "temp-lsc-capital-formacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: sociedades capital limitada capital social mínimo sociedad de responsabilidad limitada",
+        "boe: sociedades capital limitada capital social mínimo",
+        "boe: sociedades capital limitada",
+        "boe: sociedades",
+        "boe: sociedades capital constitución por debajo del capital mínimo",
+        "boe: sociedades capital"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2014-11714"
+      ]
+    },
+    {
+      "caseId": "temp-lsc-capital-euro",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: sociedades capital capital social mínimo de tres mil euros",
+        "boe: sociedades capital"
+      ],
+      "candidatas": [
+        "BOE-A-2014-11714",
+        "BOE-A-2021-5773"
+      ]
+    },
+    {
+      "caseId": "temp-lsc-formulacion-anterior",
+      "kind": "abstention",
+      "reason": "fecha_por_precisar",
+      "text": "¿Puedes precisar la fecha de referencia? La fecha del plan no coincide con la que indicaste.",
+      "intentos": [],
+      "candidatas": []
+    },
+    {
+      "caseId": "temp-lsc-formulacion-posterior",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "intentos": [
+        "boe: sociedades capital administradores formular formular las cuentas anuales informe de gestión estado de información no financiera",
+        "boe: sociedades capital administradores formular formular las cuentas anuales informe de gestión",
+        "boe: sociedades capital administradores formular formular las cuentas anuales",
+        "boe: sociedades capital administradores formular",
+        "boe: sociedades",
+        "boe: sociedades capital documentos que deben formular los administradores",
+        "boe: sociedades capital"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2014-11714"
+      ]
+    },
+    {
+      "caseId": "temp-lsc-retribucion-anterior",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: sociedades capital responsabilidad limitada retribución de los administradores participación en beneficios",
+        "boe: sociedades capital responsabilidad limitada retribución de los administradores",
+        "boe: sociedades capital responsabilidad limitada",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "temp-lsc-retribucion-posterior",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: sociedades capital administradores remuneración sistema de remuneración por su condición de administrador",
+        "boe: sociedades capital administradores remuneración sistema de remuneración",
+        "boe: sociedades capital administradores remuneración",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ]
+    },
+    {
+      "caseId": "temp-rgpd-apercibimiento",
+      "kind": "answer",
+      "text": "Si una universidad pública comete infracciones de los artículos 72 a 74, la autoridad competente «dictará resolución sancionando a las mismas con apercibimiento» [E1]\nLa resolución debe fijar las medidas para que cese la conducta: «establecerá asimismo las medidas que proceda adoptar para que cese la conducta» [E1]\nCuando existan indicios suficientes, la autoridad puede proponer actuaciones disciplinarias: «propondrá también la iniciación de actuaciones disciplinarias cuando existan indicios suficientes para ello» [E1]\nSi la competente es la Agencia Española de Protección de Datos, esta publicará las resoluciones en su web: «publicará en su página web con la debida separación» [E1]",
+      "refDate": "2022-10-11",
+      "evidencias": [
+        {
+          "ref": "E1",
+          "normaId": "BOE-A-2018-16673",
+          "blockId": "a7-9",
+          "idNorma": "BOE-A-2018-16673",
+          "fechaVigencia": "2018-12-07"
+        }
+      ],
+      "quitadas": [
+        "cita_corta"
+      ]
+    },
+    {
+      "caseId": "temp-rgpd-declaracion",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "La evidencia encontrada no responde a la pregunta",
+      "intentos": [
+        "boe: universidades sancionador procedimiento pronunciamiento sobre la infracción régimen sancionador de las universidades públicas",
+        "boe: universidades sancionador procedimiento pronunciamiento sobre la infracción",
+        "boe: universidades sancionador procedimiento",
+        "boe: universidades",
+        "boe: universidades públicas sistema universitario resolución que ponga fin al procedimiento sancionador",
+        "boe: universidades públicas sistema universitario"
+      ],
+      "candidatas": [
+        "BOE-A-2024-9155",
+        "BOE-A-2026-24316",
+        "BOE-A-2008-18947",
+        "BOE-A-2021-12614",
+        "BOE-A-2021-6391"
+      ]
+    }
+  ],
+  "erroresPipeline": [],
+  "reintentos": 0,
+  "resumen": {
+    "total": 100,
+    "respondibles": 75,
+    "aprobados": 22,
+    "cobertura": 0.29333333333333333,
+    "p0": 3,
+    "abstencionesCorrectas": 21,
+    "abstencionesIndebidas": 39,
+    "erroresTecnicos": 12,
+    "sinVeredicto": [],
+    "tasaCitasCorrectas": 1,
+    "vigenciaFalsa": 0,
+    "canarioAprobado": false,
+    "v1Aprobada": false,
+    "aprobadoDesarrollo": false,
+    "tecnicas": 12,
+    "reintentos": 0,
+    "abstencionesPorMotivo": {
+      "sin_evidencia": 53,
+      "auditoria": 7,
+      "fecha_por_precisar": 2,
+      "llm_no_disponible": 12,
+      "fuente_no_disponible": 0,
+      "presupuesto": 0
+    },
+    "codigoSalida": 2
+  },
+  "rechazados": [],
+  "deriva": [],
+  "duracionEstimadaSegundos": 9470,
+  "consultasBoe": [
+    "2026-12-11T23:47:54.592Z",
+    "2026-12-11T23:47:55.594Z",
+    "2026-12-11T23:47:56.921Z",
+    "2026-12-11T23:47:57.924Z",
+    "2026-12-11T23:47:59.208Z",
+    "2026-12-11T23:48:00.212Z",
+    "2026-12-11T23:48:01.214Z",
+    "2026-12-11T23:48:02.216Z",
+    "2026-12-11T23:48:03.218Z",
+    "2026-12-11T23:48:04.220Z",
+    "2026-12-11T23:48:06.057Z",
+    "2026-12-11T23:48:07.058Z",
+    "2026-12-11T23:48:08.060Z",
+    "2026-12-11T23:48:09.061Z",
+    "2026-12-11T23:48:10.063Z",
+    "2026-12-11T23:48:11.065Z",
+    "2026-12-11T23:48:12.439Z",
+    "2026-12-11T23:48:13.441Z",
+    "2026-12-11T23:48:14.552Z",
+    "2026-12-11T23:48:15.554Z",
+    "2026-12-11T23:48:18.525Z",
+    "2026-12-11T23:48:19.527Z",
+    "2026-12-11T23:48:20.528Z",
+    "2026-12-11T23:48:21.531Z",
+    "2026-12-11T23:48:22.531Z",
+    "2026-12-11T23:48:26.863Z",
+    "2026-12-11T23:48:27.865Z",
+    "2026-12-11T23:48:28.867Z",
+    "2026-12-11T23:48:29.868Z",
+    "2026-12-11T23:48:38.622Z",
+    "2026-12-11T23:48:39.624Z",
+    "2026-12-11T23:48:46.390Z",
+    "2026-12-11T23:48:47.390Z",
+    "2026-12-11T23:48:48.392Z",
+    "2026-12-11T23:48:49.393Z",
+    "2026-12-11T23:48:57.069Z",
+    "2026-12-11T23:48:58.072Z",
+    "2026-12-11T23:48:59.072Z",
+    "2026-12-11T23:49:00.074Z",
+    "2026-12-11T23:49:01.075Z",
+    "2026-12-11T23:49:02.459Z",
+    "2026-12-11T23:49:03.463Z",
+    "2026-12-11T23:49:04.464Z",
+    "2026-12-11T23:49:05.466Z",
+    "2026-12-11T23:49:12.793Z",
+    "2026-12-11T23:49:13.794Z",
+    "2026-12-11T23:49:14.796Z",
+    "2026-12-11T23:49:25.932Z",
+    "2026-12-11T23:49:26.934Z",
+    "2026-12-11T23:49:27.934Z",
+    "2026-12-11T23:49:34.940Z",
+    "2026-12-11T23:49:35.942Z",
+    "2026-12-11T23:49:36.944Z",
+    "2026-12-11T23:49:38.762Z",
+    "2026-12-11T23:49:39.764Z",
+    "2026-12-11T23:49:40.956Z",
+    "2026-12-11T23:49:41.958Z",
+    "2026-12-11T23:49:42.960Z",
+    "2026-12-11T23:49:43.960Z",
+    "2026-12-11T23:49:44.963Z",
+    "2026-12-11T23:49:45.965Z",
+    "2026-12-11T23:49:46.966Z",
+    "2026-12-11T23:49:55.013Z",
+    "2026-12-11T23:49:56.014Z",
+    "2026-12-11T23:50:04.149Z",
+    "2026-12-11T23:50:05.150Z",
+    "2026-12-11T23:50:06.151Z",
+    "2026-12-11T23:50:10.885Z",
+    "2026-12-11T23:50:11.886Z",
+    "2026-12-11T23:50:12.887Z",
+    "2026-12-11T23:50:13.889Z",
+    "2026-12-11T23:50:14.890Z",
+    "2026-12-11T23:50:15.891Z",
+    "2026-12-11T23:50:16.892Z",
+    "2026-12-11T23:50:17.893Z",
+    "2026-12-11T23:50:18.894Z",
+    "2026-12-11T23:50:19.896Z",
+    "2026-12-11T23:50:20.897Z",
+    "2026-12-11T23:50:21.898Z",
+    "2026-12-11T23:50:22.899Z",
+    "2026-12-11T23:50:23.901Z",
+    "2026-12-11T23:50:24.903Z",
+    "2026-12-11T23:50:28.805Z",
+    "2026-12-11T23:50:29.806Z",
+    "2026-12-11T23:50:30.808Z",
+    "2026-12-11T23:50:31.810Z",
+    "2026-12-11T23:50:32.811Z",
+    "2026-12-11T23:50:36.280Z",
+    "2026-12-11T23:50:37.280Z",
+    "2026-12-11T23:50:38.281Z",
+    "2026-12-11T23:50:39.283Z",
+    "2026-12-11T23:50:46.313Z",
+    "2026-12-11T23:50:47.314Z",
+    "2026-12-11T23:50:48.315Z",
+    "2026-12-11T23:50:49.316Z",
+    "2026-12-11T23:50:50.317Z",
+    "2026-12-11T23:50:55.020Z",
+    "2026-12-11T23:50:56.022Z",
+    "2026-12-11T23:51:03.284Z",
+    "2026-12-11T23:51:04.315Z",
+    "2026-12-11T23:51:05.309Z",
+    "2026-12-11T23:51:06.311Z",
+    "2026-12-11T23:51:07.312Z",
+    "2026-12-11T23:51:08.314Z",
+    "2026-12-11T23:51:09.316Z",
+    "2026-12-11T23:51:10.317Z",
+    "2026-12-11T23:51:11.318Z",
+    "2026-12-11T23:51:12.320Z",
+    "2026-12-11T23:51:13.321Z",
+    "2026-12-11T23:51:14.323Z",
+    "2026-12-11T23:51:25.369Z",
+    "2026-12-11T23:51:26.370Z",
+    "2026-12-11T23:51:27.372Z",
+    "2026-12-11T23:51:28.374Z",
+    "2026-12-11T23:51:29.376Z",
+    "2026-12-11T23:51:35.431Z",
+    "2026-12-11T23:51:36.433Z",
+    "2026-12-11T23:51:37.434Z",
+    "2026-12-11T23:51:38.436Z",
+    "2026-12-11T23:51:39.438Z",
+    "2026-12-11T23:51:43.725Z",
+    "2026-12-11T23:51:44.726Z",
+    "2026-12-11T23:51:45.727Z",
+    "2026-12-11T23:51:46.728Z",
+    "2026-12-11T23:51:47.728Z",
+    "2026-12-11T23:51:53.935Z",
+    "2026-12-11T23:51:54.936Z",
+    "2026-12-11T23:51:55.938Z",
+    "2026-12-11T23:51:56.940Z",
+    "2026-12-11T23:51:57.941Z",
+    "2026-12-11T23:51:58.943Z",
+    "2026-12-11T23:52:03.734Z",
+    "2026-12-11T23:52:04.736Z",
+    "2026-12-11T23:52:05.737Z",
+    "2026-12-11T23:52:16.046Z",
+    "2026-12-11T23:52:17.047Z",
+    "2026-12-11T23:52:18.048Z",
+    "2026-12-11T23:52:19.050Z",
+    "2026-12-11T23:52:20.051Z",
+    "2026-12-11T23:52:24.084Z",
+    "2026-12-11T23:52:25.087Z",
+    "2026-12-11T23:52:26.087Z",
+    "2026-12-11T23:52:27.089Z",
+    "2026-12-11T23:52:28.092Z",
+    "2026-12-11T23:52:29.092Z",
+    "2026-12-11T23:52:30.093Z",
+    "2026-12-11T23:52:31.094Z",
+    "2026-12-11T23:52:32.095Z",
+    "2026-12-11T23:52:35.702Z",
+    "2026-12-11T23:52:36.704Z",
+    "2026-12-11T23:52:37.705Z",
+    "2026-12-11T23:52:38.706Z",
+    "2026-12-11T23:52:39.767Z",
+    "2026-12-11T23:52:40.769Z",
+    "2026-12-11T23:52:41.771Z",
+    "2026-12-11T23:52:42.773Z",
+    "2026-12-11T23:52:45.845Z",
+    "2026-12-11T23:52:46.847Z",
+    "2026-12-11T23:52:47.848Z",
+    "2026-12-11T23:52:48.850Z",
+    "2026-12-11T23:52:49.852Z",
+    "2026-12-11T23:52:50.853Z",
+    "2026-12-11T23:52:51.854Z",
+    "2026-12-11T23:52:52.855Z",
+    "2026-12-11T23:52:53.856Z",
+    "2026-12-11T23:52:54.858Z",
+    "2026-12-11T23:52:56.850Z",
+    "2026-12-11T23:52:57.852Z",
+    "2026-12-11T23:52:58.854Z",
+    "2026-12-11T23:52:59.855Z",
+    "2026-12-11T23:53:00.858Z",
+    "2026-12-11T23:53:01.860Z",
+    "2026-12-11T23:53:02.862Z",
+    "2026-12-11T23:53:03.864Z",
+    "2026-12-11T23:53:04.866Z",
+    "2026-12-11T23:53:05.866Z",
+    "2026-12-11T23:53:06.868Z",
+    "2026-12-11T23:53:07.868Z",
+    "2026-12-11T23:53:08.871Z",
+    "2026-12-11T23:53:09.873Z",
+    "2026-12-11T23:53:10.874Z",
+    "2026-12-11T23:53:20.543Z",
+    "2026-12-11T23:53:21.545Z",
+    "2026-12-11T23:53:22.547Z",
+    "2026-12-11T23:53:32.310Z",
+    "2026-12-11T23:53:33.311Z",
+    "2026-12-11T23:53:34.313Z",
+    "2026-12-11T23:53:35.905Z",
+    "2026-12-11T23:53:36.906Z",
+    "2026-12-11T23:53:37.907Z",
+    "2026-12-11T23:53:38.909Z",
+    "2026-12-11T23:53:47.729Z",
+    "2026-12-11T23:53:48.731Z",
+    "2026-12-11T23:53:52.550Z",
+    "2026-12-11T23:53:53.552Z",
+    "2026-12-11T23:53:54.553Z",
+    "2026-12-11T23:53:55.555Z",
+    "2026-12-11T23:53:56.555Z",
+    "2026-12-11T23:53:57.556Z",
+    "2026-12-11T23:54:07.331Z",
+    "2026-12-11T23:54:08.333Z",
+    "2026-12-11T23:54:19.465Z",
+    "2026-12-11T23:54:20.467Z",
+    "2026-12-11T23:54:21.469Z",
+    "2026-12-11T23:54:22.470Z",
+    "2026-12-11T23:54:23.471Z",
+    "2026-12-11T23:54:31.882Z",
+    "2026-12-11T23:54:32.884Z",
+    "2026-12-11T23:54:33.886Z",
+    "2026-12-11T23:54:34.888Z",
+    "2026-12-11T23:54:41.523Z",
+    "2026-12-11T23:54:42.524Z",
+    "2026-12-11T23:54:43.525Z",
+    "2026-12-11T23:54:44.526Z",
+    "2026-12-11T23:54:45.528Z",
+    "2026-12-11T23:54:46.529Z",
+    "2026-12-11T23:54:49.658Z",
+    "2026-12-11T23:54:50.659Z",
+    "2026-12-11T23:54:51.661Z",
+    "2026-12-11T23:54:52.663Z",
+    "2026-12-11T23:54:53.663Z",
+    "2026-12-11T23:54:54.665Z",
+    "2026-12-11T23:54:55.666Z",
+    "2026-12-11T23:54:56.668Z",
+    "2026-12-11T23:54:57.670Z",
+    "2026-12-11T23:54:59.759Z",
+    "2026-12-11T23:55:00.760Z",
+    "2026-12-11T23:55:01.761Z",
+    "2026-12-11T23:55:02.762Z",
+    "2026-12-11T23:55:03.763Z",
+    "2026-12-11T23:55:04.764Z",
+    "2026-12-11T23:55:05.764Z",
+    "2026-12-11T23:55:06.766Z",
+    "2026-12-11T23:55:10.403Z",
+    "2026-12-11T23:55:11.405Z",
+    "2026-12-11T23:55:12.405Z",
+    "2026-12-11T23:55:13.407Z",
+    "2026-12-11T23:55:16.241Z",
+    "2026-12-11T23:55:17.243Z",
+    "2026-12-11T23:55:18.245Z",
+    "2026-12-11T23:55:19.247Z",
+    "2026-12-11T23:55:20.248Z",
+    "2026-12-11T23:55:21.249Z",
+    "2026-12-11T23:55:22.250Z",
+    "2026-12-11T23:55:23.253Z",
+    "2026-12-11T23:55:24.255Z",
+    "2026-12-11T23:55:26.074Z",
+    "2026-12-11T23:55:27.076Z",
+    "2026-12-11T23:55:41.021Z",
+    "2026-12-11T23:55:42.023Z",
+    "2026-12-11T23:55:43.025Z",
+    "2026-12-11T23:55:44.025Z",
+    "2026-12-11T23:55:45.027Z",
+    "2026-12-11T23:55:54.758Z",
+    "2026-12-11T23:55:55.765Z",
+    "2026-12-11T23:55:56.767Z",
+    "2026-12-11T23:55:57.769Z",
+    "2026-12-11T23:55:58.770Z",
+    "2026-12-11T23:55:59.773Z",
+    "2026-12-11T23:56:02.445Z",
+    "2026-12-11T23:56:03.446Z",
+    "2026-12-11T23:56:15.539Z",
+    "2026-12-11T23:56:16.542Z",
+    "2026-12-11T23:56:17.543Z",
+    "2026-12-11T23:56:18.546Z",
+    "2026-12-11T23:56:19.750Z",
+    "2026-12-11T23:56:20.752Z",
+    "2026-12-11T23:56:21.753Z",
+    "2026-12-11T23:56:22.755Z",
+    "2026-12-11T23:56:27.328Z",
+    "2026-12-11T23:56:28.330Z",
+    "2026-12-11T23:56:29.332Z",
+    "2026-12-11T23:56:30.335Z",
+    "2026-12-11T23:56:36.549Z",
+    "2026-12-11T23:56:37.551Z",
+    "2026-12-11T23:56:38.553Z",
+    "2026-12-11T23:56:39.555Z",
+    "2026-12-11T23:56:40.556Z",
+    "2026-12-11T23:56:41.557Z",
+    "2026-12-11T23:56:42.559Z",
+    "2026-12-11T23:56:43.560Z",
+    "2026-12-11T23:56:44.561Z",
+    "2026-12-11T23:56:45.564Z",
+    "2026-12-11T23:56:46.566Z",
+    "2026-12-11T23:57:04.130Z",
+    "2026-12-11T23:57:05.133Z",
+    "2026-12-11T23:57:06.152Z",
+    "2026-12-11T23:57:07.988Z",
+    "2026-12-11T23:57:08.989Z",
+    "2026-12-11T23:57:09.990Z",
+    "2026-12-11T23:57:10.994Z",
+    "2026-12-11T23:57:16.640Z",
+    "2026-12-11T23:57:17.641Z",
+    "2026-12-11T23:57:18.642Z",
+    "2026-12-11T23:57:19.644Z",
+    "2026-12-11T23:57:20.646Z",
+    "2026-12-11T23:57:21.647Z",
+    "2026-12-11T23:57:22.650Z",
+    "2026-12-11T23:57:23.652Z",
+    "2026-12-11T23:57:36.993Z",
+    "2026-12-11T23:57:37.994Z",
+    "2026-12-11T23:57:38.997Z",
+    "2026-12-11T23:57:39.998Z",
+    "2026-12-11T23:57:40.999Z",
+    "2026-12-11T23:57:45.709Z",
+    "2026-12-11T23:57:46.709Z",
+    "2026-12-11T23:57:47.710Z",
+    "2026-12-11T23:57:48.713Z",
+    "2026-12-11T23:57:49.715Z",
+    "2026-12-11T23:57:56.366Z",
+    "2026-12-11T23:57:57.367Z",
+    "2026-12-11T23:57:58.369Z",
+    "2026-12-11T23:57:59.371Z",
+    "2026-12-11T23:58:00.374Z",
+    "2026-12-11T23:58:01.375Z",
+    "2026-12-11T23:58:02.378Z",
+    "2026-12-11T23:58:03.379Z",
+    "2026-12-11T23:58:04.381Z",
+    "2026-12-11T23:58:05.382Z",
+    "2026-12-11T23:58:06.384Z",
+    "2026-12-11T23:58:07.384Z",
+    "2026-12-11T23:58:08.385Z",
+    "2026-12-11T23:58:18.476Z",
+    "2026-12-11T23:58:19.477Z",
+    "2026-12-11T23:58:23.765Z",
+    "2026-12-11T23:58:24.767Z",
+    "2026-12-11T23:58:25.774Z",
+    "2026-12-11T23:58:26.775Z",
+    "2026-12-11T23:58:27.776Z",
+    "2026-12-11T23:58:28.777Z",
+    "2026-12-11T23:58:30.356Z",
+    "2026-12-11T23:58:31.358Z",
+    "2026-12-11T23:58:32.359Z",
+    "2026-12-11T23:58:33.362Z",
+    "2026-12-11T23:58:38.425Z",
+    "2026-12-11T23:58:39.426Z",
+    "2026-12-11T23:58:40.427Z",
+    "2026-12-11T23:58:45.941Z",
+    "2026-12-11T23:58:46.943Z",
+    "2026-12-11T23:58:47.946Z",
+    "2026-12-11T23:58:48.951Z",
+    "2026-12-11T23:58:49.952Z",
+    "2026-12-11T23:58:50.953Z",
+    "2026-12-11T23:58:51.956Z",
+    "2026-12-11T23:58:52.962Z",
+    "2026-12-11T23:58:53.965Z",
+    "2026-12-11T23:58:58.464Z",
+    "2026-12-11T23:58:59.465Z",
+    "2026-12-11T23:59:04.205Z",
+    "2026-12-11T23:59:05.207Z",
+    "2026-12-11T23:59:06.209Z",
+    "2026-12-11T23:59:07.213Z",
+    "2026-12-11T23:59:11.360Z",
+    "2026-12-11T23:59:12.361Z",
+    "2026-12-11T23:59:13.362Z",
+    "2026-12-11T23:59:14.364Z",
+    "2026-12-11T23:59:15.366Z",
+    "2026-12-11T23:59:16.368Z",
+    "2026-12-11T23:59:23.884Z",
+    "2026-12-11T23:59:24.885Z",
+    "2026-12-11T23:59:32.354Z",
+    "2026-12-11T23:59:33.356Z",
+    "2026-12-11T23:59:34.359Z",
+    "2026-12-11T23:59:35.361Z",
+    "2026-12-11T23:59:36.450Z",
+    "2026-12-11T23:59:37.452Z",
+    "2026-12-11T23:59:38.454Z",
+    "2026-12-11T23:59:39.454Z",
+    "2026-12-11T23:59:43.630Z",
+    "2026-12-11T23:59:44.632Z",
+    "2026-12-11T23:59:45.634Z",
+    "2026-12-11T23:59:46.636Z",
+    "2026-12-11T23:59:47.638Z",
+    "2026-12-11T23:59:48.637Z",
+    "2026-12-11T23:59:49.639Z",
+    "2026-12-11T23:59:50.640Z",
+    "2026-12-11T23:59:51.642Z",
+    "2026-12-11T23:59:52.644Z",
+    "2026-12-11T23:59:59.389Z",
+    "2026-12-12T00:00:00.390Z",
+    "2026-12-12T00:00:01.392Z",
+    "2026-12-12T00:00:02.392Z",
+    "2026-12-12T00:00:03.394Z",
+    "2026-12-12T00:00:04.395Z",
+    "2026-12-12T00:00:05.397Z",
+    "2026-12-12T00:00:06.397Z",
+    "2026-12-12T00:00:11.871Z",
+    "2026-12-12T00:00:12.873Z",
+    "2026-12-12T00:00:13.873Z",
+    "2026-12-12T00:00:23.453Z",
+    "2026-12-12T00:00:24.455Z",
+    "2026-12-12T00:00:26.784Z",
+    "2026-12-12T00:00:27.786Z",
+    "2026-12-12T00:00:28.787Z",
+    "2026-12-12T00:00:29.791Z",
+    "2026-12-12T00:00:30.792Z",
+    "2026-12-12T00:00:31.793Z",
+    "2026-12-12T00:00:32.793Z",
+    "2026-12-12T00:00:33.794Z",
+    "2026-12-12T00:00:38.220Z",
+    "2026-12-12T00:00:39.221Z",
+    "2026-12-12T00:00:40.222Z",
+    "2026-12-12T00:00:41.223Z",
+    "2026-12-12T00:00:42.224Z",
+    "2026-12-12T00:00:43.225Z",
+    "2026-12-12T00:00:44.227Z",
+    "2026-12-12T00:00:45.229Z",
+    "2026-12-12T00:00:46.231Z",
+    "2026-12-12T00:00:47.232Z",
+    "2026-12-12T00:00:50.236Z",
+    "2026-12-12T00:00:51.239Z",
+    "2026-12-12T00:00:52.240Z",
+    "2026-12-12T00:00:53.242Z",
+    "2026-12-12T00:00:54.243Z",
+    "2026-12-12T00:00:55.244Z",
+    "2026-12-12T00:00:56.245Z",
+    "2026-12-12T00:00:57.246Z",
+    "2026-12-12T00:00:58.247Z",
+    "2026-12-12T00:01:02.364Z",
+    "2026-12-12T00:01:03.366Z",
+    "2026-12-12T00:01:04.367Z",
+    "2026-12-12T00:01:19.417Z",
+    "2026-12-12T00:01:20.419Z",
+    "2026-12-12T00:01:21.421Z",
+    "2026-12-12T00:01:23.007Z",
+    "2026-12-12T00:01:24.008Z",
+    "2026-12-12T00:01:25.909Z",
+    "2026-12-12T00:01:26.911Z",
+    "2026-12-12T00:01:27.911Z",
+    "2026-12-12T00:01:28.915Z",
+    "2026-12-12T00:01:29.916Z",
+    "2026-12-12T00:01:30.919Z",
+    "2026-12-12T00:01:31.921Z",
+    "2026-12-12T00:01:32.923Z",
+    "2026-12-12T00:01:42.194Z",
+    "2026-12-12T00:01:43.195Z",
+    "2026-12-12T00:01:44.197Z",
+    "2026-12-12T00:01:54.982Z",
+    "2026-12-12T00:01:55.982Z",
+    "2026-12-12T00:01:56.984Z",
+    "2026-12-12T00:01:57.985Z",
+    "2026-12-12T00:02:10.793Z",
+    "2026-12-12T00:02:11.794Z",
+    "2026-12-12T00:02:12.795Z",
+    "2026-12-12T00:02:13.797Z",
+    "2026-12-12T00:02:14.798Z",
+    "2026-12-12T00:02:15.800Z",
+    "2026-12-12T00:02:16.802Z",
+    "2026-12-12T00:02:17.803Z",
+    "2026-12-12T00:02:18.804Z",
+    "2026-12-12T00:02:21.307Z",
+    "2026-12-12T00:02:22.317Z",
+    "2026-12-12T00:02:23.317Z",
+    "2026-12-12T00:02:34.523Z",
+    "2026-12-12T00:02:35.523Z",
+    "2026-12-12T00:02:36.524Z",
+    "2026-12-12T00:02:52.395Z",
+    "2026-12-12T00:02:53.549Z",
+    "2026-12-12T00:02:54.551Z",
+    "2026-12-12T00:03:09.709Z",
+    "2026-12-12T00:03:10.710Z",
+    "2026-12-12T00:03:11.712Z",
+    "2026-12-12T00:03:12.714Z",
+    "2026-12-12T00:03:13.714Z",
+    "2026-12-12T00:03:14.715Z",
+    "2026-12-12T00:03:15.716Z",
+    "2026-12-12T00:03:16.717Z",
+    "2026-12-12T00:03:17.719Z",
+    "2026-12-12T00:03:18.719Z",
+    "2026-12-12T00:03:19.721Z",
+    "2026-12-12T00:03:25.498Z",
+    "2026-12-12T00:03:26.499Z",
+    "2026-12-12T00:03:27.501Z",
+    "2026-12-12T00:03:28.503Z",
+    "2026-12-12T00:03:29.504Z",
+    "2026-12-12T00:03:30.506Z",
+    "2026-12-12T00:03:31.507Z",
+    "2026-12-12T00:03:32.509Z",
+    "2026-12-12T00:03:33.510Z",
+    "2026-12-12T00:03:34.512Z",
+    "2026-12-12T00:03:43.023Z",
+    "2026-12-12T00:03:44.025Z",
+    "2026-12-12T00:03:45.026Z",
+    "2026-12-12T00:03:46.027Z",
+    "2026-12-12T00:03:47.028Z",
+    "2026-12-12T00:03:57.460Z",
+    "2026-12-12T00:03:58.461Z",
+    "2026-12-12T00:03:59.463Z",
+    "2026-12-12T00:04:00.466Z",
+    "2026-12-12T00:04:01.468Z",
+    "2026-12-12T00:04:02.470Z",
+    "2026-12-12T00:04:08.772Z",
+    "2026-12-12T00:04:09.772Z",
+    "2026-12-12T00:04:10.774Z",
+    "2026-12-12T00:04:11.775Z",
+    "2026-12-12T00:04:14.084Z",
+    "2026-12-12T00:04:15.086Z",
+    "2026-12-12T00:04:16.349Z",
+    "2026-12-12T00:04:17.350Z",
+    "2026-12-12T00:04:18.352Z",
+    "2026-12-12T00:04:19.354Z",
+    "2026-12-12T00:04:20.356Z",
+    "2026-12-12T00:04:21.358Z",
+    "2026-12-12T00:04:22.359Z",
+    "2026-12-12T00:04:29.822Z",
+    "2026-12-12T00:04:30.823Z",
+    "2026-12-12T00:04:31.823Z",
+    "2026-12-12T00:04:32.825Z",
+    "2026-12-12T00:04:33.826Z",
+    "2026-12-12T00:04:34.828Z",
+    "2026-12-12T00:04:35.829Z",
+    "2026-12-12T00:04:36.832Z",
+    "2026-12-12T00:04:38.056Z",
+    "2026-12-12T00:04:39.057Z",
+    "2026-12-12T00:04:40.057Z",
+    "2026-12-12T00:04:41.059Z",
+    "2026-12-12T00:04:42.061Z",
+    "2026-12-12T00:04:44.565Z",
+    "2026-12-12T00:04:45.566Z",
+    "2026-12-12T00:04:46.568Z",
+    "2026-12-12T00:04:47.568Z",
+    "2026-12-12T00:04:48.569Z",
+    "2026-12-12T00:04:49.571Z",
+    "2026-12-12T00:04:50.571Z",
+    "2026-12-12T00:04:51.573Z",
+    "2026-12-12T00:04:52.574Z",
+    "2026-12-12T00:04:53.576Z",
+    "2026-12-12T00:04:54.578Z",
+    "2026-12-12T00:04:55.580Z",
+    "2026-12-12T00:04:58.596Z",
+    "2026-12-12T00:04:59.598Z",
+    "2026-12-12T00:05:00.599Z",
+    "2026-12-12T00:05:01.600Z",
+    "2026-12-12T00:05:02.602Z",
+    "2026-12-12T00:05:03.605Z",
+    "2026-12-12T00:05:04.606Z",
+    "2026-12-12T00:05:05.607Z",
+    "2026-12-12T00:05:06.609Z",
+    "2026-12-12T00:05:14.057Z",
+    "2026-12-12T00:05:15.059Z",
+    "2026-12-12T00:05:16.059Z",
+    "2026-12-12T00:05:17.060Z",
+    "2026-12-12T00:05:18.206Z",
+    "2026-12-12T00:05:19.208Z",
+    "2026-12-12T00:05:20.209Z",
+    "2026-12-12T00:05:21.211Z",
+    "2026-12-12T00:05:22.214Z",
+    "2026-12-12T00:05:23.216Z",
+    "2026-12-12T00:05:24.218Z",
+    "2026-12-12T00:05:25.219Z",
+    "2026-12-12T00:05:26.220Z",
+    "2026-12-12T00:05:27.223Z",
+    "2026-12-12T00:05:28.224Z",
+    "2026-12-12T00:05:37.036Z",
+    "2026-12-12T00:05:38.037Z",
+    "2026-12-12T00:05:39.160Z",
+    "2026-12-12T00:05:40.161Z",
+    "2026-12-12T00:05:41.162Z",
+    "2026-12-12T00:05:42.164Z",
+    "2026-12-12T00:05:43.164Z",
+    "2026-12-12T00:05:44.167Z",
+    "2026-12-12T00:05:45.167Z",
+    "2026-12-12T00:05:50.721Z",
+    "2026-12-12T00:05:51.724Z",
+    "2026-12-12T00:05:52.724Z",
+    "2026-12-12T00:05:53.806Z",
+    "2026-12-12T00:05:54.806Z",
+    "2026-12-12T00:05:55.807Z",
+    "2026-12-12T00:05:56.809Z",
+    "2026-12-12T00:05:57.810Z",
+    "2026-12-12T00:05:58.811Z",
+    "2026-12-12T00:05:59.813Z",
+    "2026-12-12T00:06:00.814Z",
+    "2026-12-12T00:06:02.640Z",
+    "2026-12-12T00:06:03.641Z",
+    "2026-12-12T00:06:04.643Z",
+    "2026-12-12T00:06:05.645Z",
+    "2026-12-12T00:06:06.646Z",
+    "2026-12-12T00:06:07.648Z",
+    "2026-12-12T00:06:08.649Z",
+    "2026-12-12T00:06:09.650Z",
+    "2026-12-12T00:06:13.282Z",
+    "2026-12-12T00:06:14.283Z",
+    "2026-12-12T00:06:15.285Z",
+    "2026-12-12T00:06:16.287Z",
+    "2026-12-12T00:06:17.288Z",
+    "2026-12-12T00:06:18.290Z",
+    "2026-12-12T00:06:19.291Z",
+    "2026-12-12T00:06:20.293Z",
+    "2026-12-12T00:06:21.294Z",
+    "2026-12-12T00:06:22.296Z",
+    "2026-12-12T00:06:23.298Z",
+    "2026-12-12T00:06:25.462Z",
+    "2026-12-12T00:06:26.463Z",
+    "2026-12-12T00:06:27.465Z",
+    "2026-12-12T00:06:28.466Z",
+    "2026-12-12T00:06:29.467Z",
+    "2026-12-12T00:06:30.469Z",
+    "2026-12-12T00:06:31.471Z",
+    "2026-12-12T00:06:32.474Z",
+    "2026-12-12T00:06:33.475Z",
+    "2026-12-12T00:06:34.477Z",
+    "2026-12-12T00:06:35.479Z",
+    "2026-12-12T00:06:36.481Z",
+    "2026-12-12T00:06:39.298Z",
+    "2026-12-12T00:06:40.299Z",
+    "2026-12-12T00:06:41.300Z",
+    "2026-12-12T00:06:42.301Z",
+    "2026-12-12T00:06:43.303Z",
+    "2026-12-12T00:06:44.305Z",
+    "2026-12-12T00:06:45.306Z",
+    "2026-12-12T00:06:46.307Z",
+    "2026-12-12T00:06:47.308Z",
+    "2026-12-12T00:06:48.311Z",
+    "2026-12-12T00:06:49.312Z",
+    "2026-12-12T00:06:50.314Z",
+    "2026-12-12T00:06:58.661Z",
+    "2026-12-12T00:06:59.663Z",
+    "2026-12-12T00:07:00.665Z",
+    "2026-12-12T00:07:01.666Z",
+    "2026-12-12T00:07:02.667Z",
+    "2026-12-12T00:07:03.669Z",
+    "2026-12-12T00:07:04.671Z",
+    "2026-12-12T00:07:05.672Z",
+    "2026-12-12T00:07:06.673Z",
+    "2026-12-12T00:07:07.676Z",
+    "2026-12-12T00:07:12.307Z",
+    "2026-12-12T00:07:13.309Z",
+    "2026-12-12T00:07:14.310Z",
+    "2026-12-12T00:07:15.312Z",
+    "2026-12-12T00:07:16.313Z",
+    "2026-12-12T00:07:17.315Z",
+    "2026-12-12T00:07:18.316Z",
+    "2026-12-12T00:07:23.399Z",
+    "2026-12-12T00:07:24.401Z",
+    "2026-12-12T00:07:25.402Z",
+    "2026-12-12T00:07:26.404Z",
+    "2026-12-12T00:07:27.404Z",
+    "2026-12-12T00:07:28.406Z",
+    "2026-12-12T00:07:29.406Z",
+    "2026-12-12T00:07:33.122Z",
+    "2026-12-12T00:07:34.124Z",
+    "2026-12-12T00:07:39.923Z",
+    "2026-12-12T00:07:40.925Z",
+    "2026-12-12T00:07:41.926Z",
+    "2026-12-12T00:07:42.928Z",
+    "2026-12-12T00:07:43.930Z",
+    "2026-12-12T00:07:44.931Z",
+    "2026-12-12T00:07:45.932Z",
+    "2026-12-12T00:07:46.934Z",
+    "2026-12-12T00:07:47.935Z",
+    "2026-12-12T00:07:48.936Z",
+    "2026-12-12T00:07:49.937Z",
+    "2026-12-12T00:07:50.939Z",
+    "2026-12-12T00:07:51.941Z",
+    "2026-12-12T00:07:52.943Z",
+    "2026-12-12T00:07:53.945Z",
+    "2026-12-12T00:07:54.946Z",
+    "2026-12-12T00:07:55.948Z",
+    "2026-12-12T00:07:56.950Z",
+    "2026-12-12T00:07:57.952Z",
+    "2026-12-12T00:08:02.787Z",
+    "2026-12-12T00:08:03.789Z",
+    "2026-12-12T00:08:04.790Z",
+    "2026-12-12T00:08:05.792Z",
+    "2026-12-12T00:08:06.793Z",
+    "2026-12-12T00:08:07.794Z",
+    "2026-12-12T00:08:08.796Z",
+    "2026-12-12T00:08:09.797Z",
+    "2026-12-12T00:08:10.799Z",
+    "2026-12-12T00:08:11.800Z",
+    "2026-12-12T00:08:17.075Z",
+    "2026-12-12T00:08:18.077Z",
+    "2026-12-12T00:08:19.079Z",
+    "2026-12-12T00:08:20.081Z",
+    "2026-12-12T00:08:21.081Z",
+    "2026-12-12T00:08:22.082Z",
+    "2026-12-12T00:08:23.084Z",
+    "2026-12-12T00:08:24.085Z",
+    "2026-12-12T00:08:25.087Z",
+    "2026-12-12T00:08:26.089Z",
+    "2026-12-12T00:08:27.090Z",
+    "2026-12-12T00:08:28.093Z",
+    "2026-12-12T00:08:29.093Z",
+    "2026-12-12T00:08:30.094Z",
+    "2026-12-12T00:08:31.095Z",
+    "2026-12-12T00:08:32.096Z",
+    "2026-12-12T00:08:33.099Z",
+    "2026-12-12T00:08:34.100Z",
+    "2026-12-12T00:08:35.102Z",
+    "2026-12-12T00:08:36.105Z",
+    "2026-12-12T00:08:37.980Z",
+    "2026-12-12T00:08:38.981Z",
+    "2026-12-12T00:08:39.983Z",
+    "2026-12-12T00:08:40.985Z",
+    "2026-12-12T00:08:41.987Z",
+    "2026-12-12T00:08:42.988Z",
+    "2026-12-12T00:08:47.037Z",
+    "2026-12-12T00:08:48.037Z",
+    "2026-12-12T00:08:49.038Z",
+    "2026-12-12T00:08:50.040Z",
+    "2026-12-12T00:08:51.042Z",
+    "2026-12-12T00:08:52.044Z",
+    "2026-12-12T00:08:53.045Z",
+    "2026-12-12T00:08:54.047Z",
+    "2026-12-12T00:08:55.049Z",
+    "2026-12-12T00:08:56.049Z",
+    "2026-12-12T00:08:57.050Z",
+    "2026-12-12T00:08:58.052Z",
+    "2026-12-12T00:08:59.053Z",
+    "2026-12-12T00:09:00.054Z",
+    "2026-12-12T00:09:05.990Z",
+    "2026-12-12T00:09:06.992Z",
+    "2026-12-12T00:09:07.993Z",
+    "2026-12-12T00:09:08.994Z",
+    "2026-12-12T00:09:09.996Z",
+    "2026-12-12T00:09:10.998Z",
+    "2026-12-12T00:09:12.000Z",
+    "2026-12-12T00:09:13.002Z",
+    "2026-12-12T00:09:14.003Z",
+    "2026-12-12T00:09:15.005Z",
+    "2026-12-12T00:09:19.156Z",
+    "2026-12-12T00:09:20.157Z",
+    "2026-12-12T00:09:21.159Z",
+    "2026-12-12T00:09:22.161Z",
+    "2026-12-12T00:09:23.162Z",
+    "2026-12-12T00:09:28.327Z",
+    "2026-12-12T00:09:29.328Z",
+    "2026-12-12T00:09:30.330Z",
+    "2026-12-12T00:09:31.332Z",
+    "2026-12-12T00:09:32.334Z",
+    "2026-12-12T00:09:33.335Z",
+    "2026-12-12T00:09:34.337Z",
+    "2026-12-12T00:09:35.339Z",
+    "2026-12-12T00:09:36.340Z",
+    "2026-12-12T00:09:37.342Z",
+    "2026-12-12T00:09:38.343Z",
+    "2026-12-12T00:09:39.344Z",
+    "2026-12-12T00:09:40.346Z",
+    "2026-12-12T00:09:42.073Z",
+    "2026-12-12T00:09:43.076Z",
+    "2026-12-12T00:09:44.077Z",
+    "2026-12-12T00:09:45.080Z",
+    "2026-12-12T00:09:46.080Z",
+    "2026-12-12T00:09:47.082Z",
+    "2026-12-12T00:09:50.290Z",
+    "2026-12-12T00:09:51.291Z",
+    "2026-12-12T00:09:52.294Z",
+    "2026-12-12T00:09:53.296Z",
+    "2026-12-12T00:09:54.297Z",
+    "2026-12-12T00:09:55.298Z",
+    "2026-12-12T00:09:56.299Z",
+    "2026-12-12T00:09:57.300Z",
+    "2026-12-12T00:09:58.301Z",
+    "2026-12-12T00:10:02.746Z",
+    "2026-12-12T00:10:03.748Z",
+    "2026-12-12T00:10:04.750Z",
+    "2026-12-12T00:10:17.224Z",
+    "2026-12-12T00:10:18.226Z",
+    "2026-12-12T00:10:19.228Z",
+    "2026-12-12T00:10:20.229Z",
+    "2026-12-12T00:10:21.232Z",
+    "2026-12-12T00:10:22.232Z",
+    "2026-12-12T00:10:23.233Z",
+    "2026-12-12T00:10:24.235Z",
+    "2026-12-12T00:10:25.238Z",
+    "2026-12-12T00:10:26.239Z",
+    "2026-12-12T00:10:27.240Z",
+    "2026-12-12T00:10:28.243Z",
+    "2026-12-12T00:10:29.245Z"
+  ]
+}
