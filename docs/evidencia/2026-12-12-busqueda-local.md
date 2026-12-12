@@ -166,3 +166,18 @@ enmienda 1 (variante B de abajo) la sonda da Código Civil fuera de las 3 primer
   además `lit-lsc-deposito`. Nunca alcanzados (7): `lit-lsc-deposito`, `lit-rgpd-representacion`, `pre-lrjsp-amistad`,
   `temp-lau-a38-octubre-uno`, `temp-lsc-capital-original`, `temp-lsc-formulacion-anterior` y `temp-rgpd-declaracion`.
 - Solo informativo (`bloques.py`): artículo esperado entre los bloques 61, 61 y 59 (antes 54, 54 y 57).
+- Abstenciones por `reason` (r1, r2, r3): `llm_no_disponible` 96, 97 y 96 (el corte de la etapa); `sin_evidencia` 7, 6 y
+  7; `fecha_por_precisar` 2, 2 y 2. Ninguna `fuente_no_disponible` ni `presupuesto`.
+- **Primer lanzamiento sin efecto**: a las 21:59:44 UTC salió con `rc=1` por la guarda de la cola (había un `web e2e` en
+  curso), sin cargos ni informes. La remedición es la única ejecución con efecto.
+- Los informes de etapa no llevan el campo `juez` (`eval/run.ts:618`); el `juez-v3` se comprobará en el paso 2.
+- **El alcance no se infla con más candidatas**: la media por caso baja a 1,26, 1,21 y 1,30 (antes 1,49, 1,44 y 1,39; BOE
+  1,38, 1,35 y 1,30). El salto de siempre alcanzados (53 → 68) es mayor que los 4 casos diagnosticados: 14 casos pasan de
+  intermitentes a fijos, casi todos del Estatuto y de Sociedades de Capital (`can-et-vacaciones-version-futura`,
+  `lit-et-fiestas`, `lit-et-parcial`, `lit-et-prueba`, `lit-et-vacaciones`, `lit-lrjsp-competencia`, `lit-lsc-junta`,
+  `lit-lsc-onerosidad`, `pre-et-despido`, `temp-lsc-capital-formacion`, `temp-lsc-formulacion-posterior`,
+  `temp-lsc-retribucion-anterior`, `temp-lsc-retribucion-posterior`, `turn-et-disfrute`): coherente con que la consulta de
+  solo título ya no dependa del desempate por identificador, pero no se afirma que sea la única causa.
+- `lit-rgpd-representacion` se pierde porque ahora sale primero `BOE-A-2021-18134` en lugar de la LOPDGDD
+  (`BOE-A-2018-16673`); queda como incidencia para la batería ancha, sin arreglarlo contra la v1.1. No se dice «mejor
+  que el BOE»: el control era de no inferioridad.
