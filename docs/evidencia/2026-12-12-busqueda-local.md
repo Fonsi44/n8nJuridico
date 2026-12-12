@@ -47,7 +47,10 @@
   planificador), `sin_evidencia` 7 y `fecha_por_precisar` 2. Ninguna `fuente_no_disponible` ni `presupuesto`.
 - **Clasificación por mecanismo** de los 10 casos que la búsqueda local no alcanza en ninguna réplica (diagnóstico
   gratuito, no decide). `collectCandidates` (`src/pipeline/run.ts:132-144`) recorre las candidatas en orden y se para al
-  llenar las 8 plazas de evidencia, así que el primer puesto lo decide todo.
+  llenar las 8 plazas de evidencia, así que el primer puesto decide a menudo. *Corrección A09:* decía «lo decide todo»,
+  y estaba mal: en `94e1d6d0` hay 14, 13 y 10 aciertos posteriores a la primera candidata (2, 2 y 5 en `be499327`), y
+  `lit-et-forma` r2 termina en otra norma por otra consulta. El patrón respalda probar el desempate; no prueba una causa
+  única de los fallos del Estatuto.
   - **Orden sin relevancia, confirmado** (3): `lit-et-jornada` y `pre-et-indefinido` (Ley 20/2007, `BOE-A-2007-13409`,
     en las tres réplicas) y `lit-et-forma` (la misma en r1 y r3; en r2, `BOE-…-24011`). Con `search` solo por título, la
     norma esperada sale **segunda** para «Estatuto Trabajadores».
@@ -93,8 +96,10 @@ vuelve):
 - Se miraron 3 consultas de la v1.1 (las del diagnóstico) y 5 del banco de T61. De esas 5, **dos tienen como esperada una
   norma de la batería** (Enjuiciamiento Civil, `BOE-A-2000-323`, y Protección de Datos, `BOE-A-2018-16673`); las otras
   tres (Código Penal, Código Civil y Propiedad Horizontal) están fuera de sus 8 normas.
+- La sonda `2026-12-12-sonda-candidato.ts` calcula la variante A pero solo imprime la B (P3 de A09): el 14/20 de A no
+  se puede comprobar con su salida normal; se declara.
 - Límite: el Código Civil queda 2.º tras `rankNormas` (es un Real Decreto y `rangos` lo pone por debajo de las leyes), y el
-  primer puesto lo decide todo.
+  primer puesto decide a menudo (corrección A09: decía «lo decide todo»).
 
 **Atención:** esta tabla describe un orden **descartado** (corte antes de `rankNormas`). Con el candidato sellado en la
 enmienda 1 (variante B de abajo) la sonda da Código Civil fuera de las 3 primeras y Protección de Datos 3.ª, no 2.ª y
@@ -209,14 +214,23 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
   `codigoSalida` 1 en las tres; registro al empezar 5,127011 € / 8.280 cargos, 0 reservas. **Guardas cumplidas**: se pasa
   a N = 25.
 - N = 25: `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres; registro al empezar 5,731402 € / 9.077 cargos,
-  0 reservas. Las 2 técnicas de r1 son el fallo conocido del verificador (pjm #0009), no de la concurrencia. **Guardas
-  cumplidas**: se pasa a N = 50.
+  0 reservas. Las 2 técnicas de r1 son `verificador_invalido` (*corrección A09:* la primera versión decía «el fallo
+  conocido (pjm #0009), no de la concurrencia», y estaba mal: son otros casos y no hay control en serie con la misma
+  búsqueda y el mismo juez; ni se atribuyen ni se descartan). **Guardas cumplidas**: se pasa a N = 50.
 - N = 50: `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres, 0 reintentos; registro al empezar 6,289258 € /
   9.863 cargos, 0 reservas. **Guardas cumplidas**: se pasa a N = 100.
 - N = 100 (las 100 preguntas de cada réplica a la vez): `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres,
-  0 reintentos y ningún 429; registro al empezar 6,868458 € / 10.656 cargos, 0 reservas. **Guardas cumplidas.**
+  0 reintentos del evaluador y ningún 429 final observado; registro al empezar 6,868458 € / 10.656 cargos, 0 reservas. **Guardas cumplidas.**
 
 ### Cierre del paso 2
+
+*Correcciones de la auditoría A09 (2026-12-13), aplicadas en su sitio:* (1) cada réplica tiene **105** casos, 100
+ordinarios y 5 canarios, y la validez se calcula sobre 105: 2/105 = 1,905 % es el máximo admisible (no «justo en el
+2 %»); cada lote lanza 315 casos (1.260 en los cuatro escalones), y las duraciones cubren los 315; el coste es
+2,323236 / 1.260 ≈ 0,001844 € por caso lanzado (≈ 0,001936 € por ordinario, con los controles); (2) los informes de etapa
+no llevan `juez` (`eval/run.ts:615-628`), aunque la regla lo pedía en cada informe: desviación declarada; (3) registro
+final tras N = 100: id máximo 11.446, 11.446 cargos, 7,450247 € y 0 reservas.
+
 
 - **Los cuatro escalones son válidos y cumplen las guardas absolutas** (citas correctas 1 y vigencia falsa 0 en las 12
   réplicas). N = 25 r1 quedó **justo en el límite** del 2 % (2 técnicas).
@@ -225,7 +239,9 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
   del cierre decía «el fallo conocido (pjm #0009)»; no son los dos casos de la #0009, así que el fallo del verificador es
   más amplio (se anota en la incidencia). No se atribuye a la concurrencia ni se descarta.
 - **Reintentos y 429**: `resumen.reintentos` 0 en las 12 réplicas, `erroresPipeline` vacío y ninguna causa técnica con
-  `estadoHttp` 429. 0 consultas al BOE.
+  `estadoHttp` 429. 0 consultas al BOE. *Corrección A09:* eso prueba cero 429 **finales**; el cliente de Anthropic
+  reintenta internamente (`src/llm/anthropic.ts`) y un 429 recuperado no queda en el informe. Que lo hubiera es una
+  sospecha sin prueba; la regla solo penaliza el no recuperado.
 - **Abstenciones por `reason`** (12 réplicas): `sin_evidencia` 34-47, `auditoria` 5-15, `fecha_por_precisar` 2,
   `llm_no_disponible` 0-2 (las técnicas); **ninguna** `presupuesto` ni `fuente_no_disponible`.
 - **P0**: 17 en 12 réplicas, todos `afirmo_sin_fundamento`: `sin-lsc-firma` 10 (en 10 de 12 réplicas),

@@ -11,6 +11,10 @@ Auditado por Claude el 2026-12-12.
 - **Misma semántica, comprobado por el coordinador sobre la copia completa** (`docs/evidencia/2026-12-12-compara-t65.ts`, base
   del proyecto, solo lectura): 138 consultas (las 20 del banco de T61 y 118 frases de los términos clave de la v1.1) dan los
   mismos identificadores en el mismo orden con la forma de T64 y con la de T65. Tiempo total: 9.497 ms frente a 5.038 ms.
+- *Corrección (auditoría A09):* las 138 consultas no eran el juego exacto que pedía el encargo (faltaban las 80 de la
+  batería con título y frase). Repetido el 2026-12-13 con el juego completo sobre la copia completa (mismo script,
+  ampliado): **218 de 218** consultas (20 del banco, 80 de la batería con título y frase y 118 frases) dan los mismos
+  identificadores en el mismo orden; tiempo total 208.661 ms con la forma de T64 frente a 33.663 ms con la de T65.
 - Repetido por el coordinador: `vitest` de `tests/sources/local.db.test.ts` y `tests/indice` 38/38; `tsc` y `eslint` a 0.
   Codex: Stryker de `local.ts` 100 %, `verificar --sin-mutantes` 1.020/1.020 en una base temporal; `EXPLAIN ANALYZE` de
   «seguridad social» + «incapacidad temporal», 14,3 ms (antes 737,6 ms).

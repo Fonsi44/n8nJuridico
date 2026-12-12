@@ -257,8 +257,11 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **Qué cambia respecto del juez v2**: solo T60 (`07d21e0`): `sinEtiquetas` (`src/core/normalize.ts`) quita únicamente
   etiquetas HTML y conserva `<` y `>`. Afecta al juez porque `auditDraft` y `verifyQuote` pasan por `normalizeText`.
   `eval/judge.ts` no cambia.
-- **Efecto esperado**: una cita que omite comparaciones de la fuente deja de contar como literal. Más estricto, nunca
-  más permisivo.
+- **Efecto esperado**: una cita que omite comparaciones de la fuente deja de contar como literal. ~~Más estricto, nunca
+  más permisivo.~~ *Corrección (auditoría A09, 2026-12-13):* «nunca más permisivo» **estaba mal**. Con una fuente que
+  contiene `< 500` y `> 100`, el juez v2 recortaba la cita (`too_short`, P0 `cita_inventada`) y el v3 la conserva y la
+  aprueba: v3 puede aprobar lo que v2 rechazaba. Tampoco valida un catálogo HTML, solo formas de etiqueta. No se ha
+  medido su efecto sobre los brazos de juez v2.
 - **Comparabilidad**: las mediciones con juez v2 (brazos base, T44 y T44B) no se recalculan ni se comparan con las de
   v3. Toda medición nueva declara `juez-v3` (constante `JUEZ` de `eval/run.ts`, que hay que subir de versión antes de
   medir).
