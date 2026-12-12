@@ -129,6 +129,7 @@ async function collectCandidates(
     if (reachedLimit(state, maxEvidence)) break;
     if (state.candidates.has(candidate.id)) continue;
     state.candidates.set(candidate.id, candidate);
+    emit({ type: 'candidata', normaId: candidate.id });
     await collectEvidence(connector, candidate.id, plan, question, state, maxEvidence, emit);
   }
   return candidates.some(candidate => state.evidence.some(({ norma }) => norma.id === candidate.id));
@@ -163,6 +164,7 @@ async function collectEvidence(
     }
     if (vigencia.kind !== 'vigente' || !vigencia.version.text.trim()) continue;
     evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
+    emit({ type: 'evidencia', normaId: norma.id, blockId: block.blockId });
     if (evidence.length >= maxEvidence) break;
   }
 }

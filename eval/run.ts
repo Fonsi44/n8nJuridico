@@ -490,10 +490,24 @@ function corregirFalloFuente(final: FinalAnswer, boe?: BoeEvaluacion): FinalAnsw
   return boe?.falloTransitorio?.() ? { ...final, reason: 'fuente_no_disponible' } : final;
 }
 
+function veredictoVerificador(respuesta: FinalAnswer, opciones: Opciones): boolean | null {
+  if (opciones.etapa === 'busqueda' || opciones.verificador === false) return null;
+  if (respuesta.kind === 'answer') return true;
+  if (respuesta.reason === 'sin_evidencia' && respuesta.message === 'La evidencia encontrada no responde a la pregunta') {
+    return false;
+  }
+  return null;
+}
+
+type TrazaBusqueda = {
+  candidatasPipeline: string[];
+  bloquesPrevios: string[];
+};
+
 async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
   const { boe, etapa } = opciones;
   const veredictos: Verdict[] = [];
-  const respuestas: ReturnType<typeof describirRespuesta>[] = [];
+  const respuestas: (ReturnType<typeof describirRespuesta> & TrazaBusqueda & { veredictoVerificador: boolean | null })[] = [];
   const erroresPipeline: Incidencia[] = [];
   const progreso = { reintentos: 0 };
   for (const c of validos) {
@@ -501,22 +515,31 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
     const ejecutar = reintentar(opciones, progreso, () => repetir);
     try {
       const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
-      const respuesta = await ejecutar(async () => {
+      const { respuesta, traza } = await ejecutar(async () => {
         boe?.reiniciarFallo?.();
-        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, () => {});
+        const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
+        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
+          if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
+          if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
+        });
         const asistida = corregirFalloFuente(final, boe);
         repetir = boe !== undefined && boe.bloqueo() === undefined
           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
-        return asistida;
+        return { respuesta: asistida, traza };
       });
-      if (etapa === 'busqueda') respuestas.push(describirRespuesta(c.id, respuesta));
+      const detalle = {
+        ...describirRespuesta(c.id, respuesta),
+        ...traza,
+        veredictoVerificador: veredictoVerificador(respuesta, opciones),
+      };
+      if (etapa === 'busqueda') respuestas.push(detalle);
       if (boe?.bloqueo() !== undefined) {
         return { veredictos, respuestas, erroresPipeline, ...progreso,
           corteBoe: { caseId: c.id, motivo: `BOE respondió HTTP ${boe.bloqueo()}` } };
       }
       if (etapa !== 'busqueda') {
         veredictos.push(judge(c, respuesta));
-        respuestas.push(describirRespuesta(c.id, respuesta));
+        respuestas.push(detalle);
       }
     } catch (error) {
       const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };

@@ -188,6 +188,43 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
   }
 });
 
+test.each([true, false])('el informe conserva la selección anterior al verificador (responde=%s)', async responde => {
+  const caso = { ...casoMuestra(0), pregunta: 'En marzo de 2024, ¿qué disponen el art. 1 y el art. 9 de la LAU?' };
+  const plan = {
+    standaloneQuestion: caso.pregunta,
+    ambito: 'civil', refDate: caso.fecha_referencia,
+    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }],
+    keyTerms: [],
+  };
+  const complete = vi.fn<LlmProvider['complete']>()
+    .mockResolvedValueOnce(JSON.stringify(plan))
+    .mockResolvedValueOnce(JSON.stringify({
+      responde, refs: responde ? ['E2'] : [], motivo: 'Revisión de la evidencia',
+      fragmento: responde ? 'La duración del arrendamiento será libremente pactada por las partes.' : '',
+    }))
+    .mockResolvedValueOnce(caso.borrador_oro);
+  const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
+    crear: (hoy, connector) => createRunQuestion({
+      llm: { complete }, connectors: [connector], today: () => hoy,
+      failedRatioThreshold: 0.3, maxEvidence: 8, verificador: true,
+    }),
+  });
+  try {
+    const { archivo } = await resultado;
+    expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
+      respuestas: [{
+        caseId: caso.id, candidatasPipeline: ['BOE-A-1994-26003'],
+        bloquesPrevios: ['BOE-A-1994-26003#a1', 'BOE-A-1994-26003#a9'],
+        veredictoVerificador: responde,
+        ...(responde ? { kind: 'answer', evidencias: [{ blockId: 'a9' }] }
+          : { kind: 'abstention', reason: 'sin_evidencia' }),
+      }],
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('excluye los casos rechazados e informa el motivo en el archivo guardado', async () => {
   const muestra = await readFile(muestraPath, 'utf8');
   const malo = { ...casoMuestra(0), id: 'malo', borrador_oro: 'Afirmación sin cita.' };
@@ -818,17 +855,21 @@ test('una denegación durante la validación impide construir el pipeline y cons
   }
 });
 
-test('un fallo de transporte que el pipeline devuelve como error técnico reintenta la fuente y se recupera', async () => {
+test('un fallo de transporte reintenta la fuente y el informe conserva la traza del último intento', async () => {
   const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)));
   const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new TypeError()).mockResolvedValue(new Response());
   const vigilado = vigilarBoe(fetch, opciones.ahora);
   const connector = fixtures.createFixtureConnector(dirFixtures);
   const esperar = vi.fn(async () => {});
-  const runQuestion = vi.fn<RunQuestion>(async () => {
+  const runQuestion = vi.fn<RunQuestion>(async (_pregunta, emitir) => {
     try {
       await vigilado.fetch('https://www.boe.es/');
+      emitir({ type: 'candidata', normaId: 'segunda' });
+      emitir({ type: 'evidencia', normaId: 'segunda', blockId: 'a2' });
       return abstencion('auditoria');
     } catch {
+      emitir({ type: 'candidata', normaId: 'primera' });
+      emitir({ type: 'evidencia', normaId: 'primera', blockId: 'a1' });
       return abstencion('llm_no_disponible');
     }
   });
@@ -839,6 +880,9 @@ test('un fallo de transporte que el pipeline devuelve como error técnico reinte
     expect(runQuestion).toHaveBeenCalledTimes(2);
     expect(esperar.mock.calls).toEqual([[1000]]);
     expect(informe.resumen).toMatchObject({ tecnicas: 0, reintentos: 1, abstencionesPorMotivo: { auditoria: 1 } });
+    expect(informe.respuestas).toMatchObject([{
+      candidatasPipeline: ['segunda'], bloquesPrevios: ['segunda#a2'], veredictoVerificador: null,
+    }]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -1124,6 +1168,8 @@ test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta
         respuestas: [{
           caseId: caso.id, kind: 'abstention',
           candidatas: ['BOE-A-1994-26003'], intentos: ['boe: arrendamientos'],
+          candidatasPipeline: ['BOE-A-1994-26003'], bloquesPrevios: ['BOE-A-1994-26003#a9'],
+          veredictoVerificador: null,
           causaTecnica: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 },
         }],
       });

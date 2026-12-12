@@ -14,7 +14,9 @@ export interface Turno {
 export type ProgressEvent =
   | { type: 'planning' }
   | { type: 'searching'; source: SourceId; terms: string }
+  | { type: 'candidata'; normaId: string }
   | { type: 'fetching'; normaId: string; blockId: string }
+  | { type: 'evidencia'; normaId: string; blockId: string }
   | { type: 'drafting' }
   | { type: 'auditing'; sentences: number };
 

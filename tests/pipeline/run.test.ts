@@ -83,7 +83,8 @@ test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async 
   expect(events).toEqual([
     { type: 'planning' },
     { type: 'searching', source: 'boe', terms: 'arrendamientos plazo mínimo' },
-    ...fetching,
+    { type: 'candidata', normaId: lau.id },
+    ...fetching.flatMap(event => [event, { ...event, type: 'evidencia' }]),
     { type: 'drafting' },
     { type: 'auditing', sentences: 1 },
   ]);
@@ -534,6 +535,8 @@ test('deduplica normas, limita cada búsqueda a tres y se detiene al tener cinco
     kind: 'abstention', reason: 'sin_evidencia',
     candidates: [lau, ...norms.slice(0, 4)],
   });
+  expect(emit.mock.calls.map(([event]) => event).filter(e => e.type === 'candidata'))
+    .toEqual([lau.id, 'A', 'B', 'C', 'D'].map(normaId => ({ type: 'candidata', normaId })));
   expect(connector.search).toHaveBeenCalledTimes(2);
   expect(connector.search).toHaveBeenNthCalledWith(2, { tituloWords: ['alquiler'], textoPhrases: [] }, 3);
   expect(vi.mocked(connector.getMetadata).mock.calls.flat()).toEqual([lau.id, 'A', 'B', 'C', 'D']);
@@ -571,6 +574,7 @@ test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la fich
   expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
   expect(complete).toHaveBeenCalledTimes(1);
   expect(emit).toHaveBeenCalledWith({ type: 'fetching', normaId: ley30.id, blockId: 'a1' });
+  expect(emit).not.toHaveBeenCalledWith({ type: 'evidencia', normaId: ley30.id, blockId: 'a1' });
 });
 
 const consultaLey30 = { ...q, question: '¿Qué dice el art. 1 de la Ley 30/1992?' };
