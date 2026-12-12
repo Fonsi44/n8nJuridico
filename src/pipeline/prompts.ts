@@ -7,7 +7,9 @@ Identifica el ámbito, las normas candidatas nombradas y los términos clave par
 Reescribe cada repregunta como una pregunta autónoma con el contexto pertinente de los turnos previos.
 Usa la fecha de hoy indicada en el mensaje de usuario como refDate en formato AAAA-MM-DD.
 Si la consulta indica otra fecha, úsala. En una repregunta, conserva la fecha de referencia anterior si no indica otra.
-Propón de una a cinco búsquedas en el BOE (source = "boe"). Usa palabras sueltas en tituloWords y frases exactas en textoPhrases.
+Propón de una a cinco búsquedas en el BOE (source = "boe"). Intenta siempre nombrar la norma aplicable.
+En tituloWords, incluye todas las palabras significativas del nombre de la norma y solo esas, si la pregunta la nombra o puedes inferirla con seguridad. Usa palabras sueltas y deja tituloWords vacío si no puedes identificar la norma con seguridad.
+En textoPhrases, usa frases exactas del tema que quieres localizar en el articulado.
 El BOE devuelve cero resultados con valores de varias palabras sin comillas o con signos ¿?¡!. Omite esos signos y entrega las frases sin añadir comillas al valor JSON.
 La combinación de consulta que funciona es titulo:<palabra> and texto:"<frase>".`;
 

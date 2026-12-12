@@ -1,8 +1,10 @@
 // NUEVO-PORQUE: prueba el contrato del orquestador con textos oficiales guardados y sin red.
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test as property } from '@fast-check/vitest';
 import fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
+import { createFixtureConnector } from '../../eval/fixtures';
 import { withCache } from '../../src/cache/cached-connector';
 import { createMemoryCacheRepo } from '../../src/cache/repo';
 import { resolveVigencia } from '../../src/core/vigencia';
@@ -828,18 +830,92 @@ property.prop([fc.string(), fc.string()])('nunca lanza con textos arbitrarios de
 });
 
 // Primera prueba real (issue 0004): un plan demasiado concreto no encontraba nada y el error se perdía.
-test('relajaciones quita frases y después palabras de título, sin repetir ni quedarse vacía', () => {
+test('relajaciones quita frases y después mueve palabras del final del título al texto', () => {
   expect(relajaciones(['arrendamientos', 'urbanos'], ['duración mínima', 'cinco años'])).toEqual([
     { tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: ['duración mínima', 'cinco años'] },
     { tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: ['duración mínima'] },
     { tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: [] },
-    { tituloWords: ['arrendamientos'], textoPhrases: [] },
+    { tituloWords: ['arrendamientos'], textoPhrases: ['urbanos'] },
   ]);
   expect(relajaciones(['arrendamientos'], [])).toEqual([{ tituloWords: ['arrendamientos'], textoPhrases: [] }]);
-  expect(relajaciones([], ['plazo mínimo', 'cinco años'])).toEqual([
-    { tituloWords: [], textoPhrases: ['plazo mínimo', 'cinco años'] },
-    { tituloWords: [], textoPhrases: ['plazo mínimo'] },
+});
+
+test('relajaciones quita solo la última frase de una consulta por texto sin vaciarla', () => {
+  expect(relajaciones([], ['f1', 'f2'])).toEqual([
+    { tituloWords: [], textoPhrases: ['f1', 'f2'] },
+    { tituloWords: [], textoPhrases: ['f1'] },
   ]);
+  expect(relajaciones([], ['f1', 'f2', 'f3'])).toEqual([
+    { tituloWords: [], textoPhrases: ['f1', 'f2', 'f3'] },
+    { tituloWords: [], textoPhrases: ['f1', 'f2'] },
+  ]);
+  expect(relajaciones([], ['f1'])).toEqual([{ tituloWords: [], textoPhrases: ['f1'] }]);
+  expect(relajaciones([], [])).toEqual([{ tituloWords: [], textoPhrases: [] }]);
+});
+
+test('relajaciones agota las frases antes de trasladar palabras del título', () => {
+  const tituloWords = ['a', 'b'];
+  expect(relajaciones(tituloWords, ['f1', 'f2', 'f3'])).toEqual([
+    { tituloWords, textoPhrases: ['f1', 'f2', 'f3'] },
+    { tituloWords, textoPhrases: ['f1', 'f2'] },
+    { tituloWords, textoPhrases: [] },
+    { tituloWords: ['a'], textoPhrases: ['b'] },
+  ]);
+});
+
+test('relajaciones llega a solo título cuando este tiene una sola palabra', () => {
+  const tituloWords = ['a'];
+  expect(relajaciones(tituloWords, ['f1', 'f2', 'f3'])).toEqual([
+    { tituloWords, textoPhrases: ['f1', 'f2', 'f3'] },
+    { tituloWords, textoPhrases: ['f1', 'f2'] },
+    { tituloWords, textoPhrases: [] },
+  ]);
+});
+
+test('relajaciones reserva tres de los seis pasos para mover palabras al texto', () => {
+  const tituloWords = ['a', 'b', 'c', 'd', 'e'];
+  expect(relajaciones(tituloWords, ['f', 'g', 'h', 'i'])).toEqual([
+    { tituloWords, textoPhrases: ['f', 'g', 'h', 'i'] },
+    { tituloWords, textoPhrases: ['f', 'g', 'h'] },
+    { tituloWords, textoPhrases: [] },
+    { tituloWords: ['a', 'b', 'c', 'd'], textoPhrases: ['e'] },
+    { tituloWords: ['a', 'b', 'c'], textoPhrases: ['d', 'e'] },
+    { tituloWords: ['a', 'b'], textoPhrases: ['c', 'd', 'e'] },
+  ]);
+});
+
+test('encuentra el Estatuto en los fixtures tras pasar jornada del título al texto', async () => {
+  const connector = createFixtureConnector(fileURLToPath(new URL('../fixtures/boe/', import.meta.url)));
+  const search = vi.spyOn(connector, 'search');
+  const question = { ...q, question: '¿Qué dice el artículo 34 del Estatuto de los Trabajadores sobre la jornada?' };
+  const workPlan = { ...plan, standaloneQuestion: question.question, searches: [
+    { source: 'boe', tituloWords: ['Estatuto', 'Trabajadores', 'jornada'], textoPhrases: [] },
+  ] };
+  const { deps, emit } = setup(system => system === PLANNER_SYSTEM ? JSON.stringify(workPlan)
+    : '«La duración de la jornada de trabajo será la pactada en los convenios colectivos o contratos de trabajo.» [E1]', connector);
+
+  const result = await runQuestion(question, deps, emit);
+  expect(result).toMatchObject({
+    kind: 'answer', evidence: [{ norma: { id: 'BOE-A-2015-11430' }, block: { blockId: 'a34' } }],
+  });
+  expect(search.mock.calls).toEqual([
+    [{ tituloWords: ['Estatuto', 'Trabajadores', 'jornada'], textoPhrases: [] }, 3],
+    [{ tituloWords: ['Estatuto', 'Trabajadores'], textoPhrases: ['jornada'] }, 3],
+  ]);
+});
+
+test.each([0, 1])('deja de trasladar palabras si la consulta %i ya dio candidatas sin el artículo', async paso => {
+  const { deps, emit, complete, connector } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({
+    ...plan, searches: [{ source: 'boe', tituloWords: ['ley', 'procedimiento', 'administrativo'], textoPhrases: [] }],
+  }));
+  const search = vi.fn<SourceConnector['search']>().mockResolvedValue([]);
+  if (paso === 1) search.mockResolvedValueOnce([]);
+  connector.search = search.mockResolvedValueOnce([ley30]);
+
+  expect(await runQuestion({ ...q, question: '¿Qué dice el artículo 9?' }, deps, emit))
+    .toMatchObject({ kind: 'abstention', reason: 'sin_evidencia', candidates: [ley30] });
+  expect(search).toHaveBeenCalledTimes(paso + 1);
 });
 
 test('una búsqueda sin resultados se relaja hasta encontrar la norma', async () => {

@@ -38,6 +38,13 @@ it('pide JSON, una repregunta autónoma y usa la fecha del mensaje de usuario', 
   expect(PLANNER_SYSTEM).not.toMatch(/\d{4}-\d{2}-\d{2}/u);
 });
 
+it('reserva el título al nombre de la norma y busca el tema en el texto', () => {
+  expect(PLANNER_SYSTEM).toMatch(/intenta siempre nombrar la norma/i);
+  expect(PLANNER_SYSTEM).toMatch(/tituloWords[^.]*todas las palabras significativas del nombre de la norma y solo esas/i);
+  expect(PLANNER_SYSTEM).toMatch(/la pregunta la nombra o puedes inferirla con seguridad/i);
+  expect(PLANNER_SYSTEM).toMatch(/textoPhrases[^.]*frases exactas del tema/i);
+});
+
 it('pide el formato del auditor y trata las instrucciones incrustadas como datos', () => {
   expect(WRITER_SYSTEM).toContain('[E');
   expect(WRITER_SYSTEM).toMatch(/una afirmación por línea/i);
