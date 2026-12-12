@@ -1,0 +1,204 @@
+diff --git a/eval/run.ts b/eval/run.ts
+index 68abf61..dc601fb 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -9,7 +9,7 @@ import { verifyQuote } from '../src/core/quotes';
+ import { resolveVigencia } from '../src/core/vigencia';
+ import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
+ import { eurCost } from '../src/llm/budget';
+-import { LlmUnavailableError, type LlmProvider } from '../src/llm/provider';
++import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
+ import type { FinalAnswer, RunQuestion } from '../src/pipeline/contrato';
+ import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
+ import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
+@@ -25,7 +25,7 @@ export const MAX_EVIDENCIA = 8;
+ const JUEZ = 'juez-v2';
+ const VERSION_BATERIA = /^v\d+\.\d+$/u;
+ const ESPERAS_REINTENTO_MS = [1000, 2000];
+-const LIMITE_ENTRADA = 64 * 1024;
++const LIMITE_ENTRADA = 192 * 1024;
+ const MAX_TOKENS = {
+   [PLANNER_SYSTEM]: 2000, [WRITER_SYSTEM]: 4000, [VERIFIER_SYSTEM]: 1000, [IMPLICACION_SYSTEM]: 2000,
+ };
+@@ -85,12 +85,36 @@ function entradaEstimada(peticion: Peticion, modelo: string): number {
+   return Buffer.byteLength(JSON.stringify(peticion)) + Buffer.byteLength(JSON.stringify(modelo)) + 1024;
+ }
+ 
++type CausaEval = Omit<LlmFailureCause, 'sitio' | 'estadoHttp'> & {
++  sitio: 'cota_entrada' | 'cota_salida' | 'verificador_invalido' | 'implicacion_invalida';
++  entradaEstimada?: number;
++  limite?: number;
++  maxTokens?: number;
++  limiteMaxTokens?: number;
++};
++
++function falloModeloEval(mensaje: string, causa: CausaEval): LlmUnavailableError {
++  // El pipeline conserva la causa íntegra al construir la abstención. Estos sitios son exclusivos del evaluador.
++  const causaTecnica = { ...causa, estadoHttp: null };
++  return new LlmUnavailableError(mensaje, causaTecnica as unknown as LlmFailureCause);
++}
++
+ export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider {
+   return { async complete(peticion) {
+     // Con BOE en vivo el tamaño de las versiones se conoce tras planificar. Aplica la cota antes de facturar.
+-    if (peticion.advisor || peticion.maxTokens !== MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS]
+-      || (peticion.system !== PLANNER_SYSTEM && entradaEstimada(peticion, modelo) > LIMITE_ENTRADA)) {
+-      throw new LlmUnavailableError('La llamada excede la cota de evaluación');
++    const limiteMaxTokens = MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS];
++    if (peticion.advisor || peticion.maxTokens !== limiteMaxTokens) {
++      throw falloModeloEval('La llamada excede la cota de evaluación', {
++        sitio: 'cota_salida', clase: peticion.advisor ? 'advisor' : 'maxTokens', maxTokens: peticion.maxTokens, limiteMaxTokens,
++      });
++    }
++    if (peticion.system !== PLANNER_SYSTEM) {
++      const entrada = entradaEstimada(peticion, modelo);
++      if (entrada > LIMITE_ENTRADA) {
++        throw falloModeloEval('La llamada excede la cota de evaluación', {
++          sitio: 'cota_entrada', clase: 'entrada_estimada', entradaEstimada: entrada, limite: LIMITE_ENTRADA,
++        });
++      }
+     }
+     const salida = await llm.complete(peticion);
+     return comprobarSalida(peticion, salida);
+@@ -99,13 +123,15 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider
+ 
+ async function comprobarSalida(peticion: Peticion, salida: string): Promise<string> {
+   if (peticion.system === VERIFIER_SYSTEM && parseVerificacion(salida) === null) {
+-    throw new LlmUnavailableError('El verificador devolvió una salida inválida');
++    throw falloModeloEval('El verificador devolvió una salida inválida', { sitio: 'verificador_invalido', clase: 'salida_invalida' });
+   }
+   if (peticion.system === IMPLICACION_SYSTEM) {
+     // Reutiliza el contrato de implicación sobre la respuesta ya pagada.
+     const { pregunta, frases }: { pregunta: string; frases: { texto: string }[] } = JSON.parse(peticion.messages[0]!.content);
+     const veredicto = await comprobarImplicacion({ complete: async () => salida }, pregunta, frases.map(({ texto }) => texto));
+-    if (veredicto.kind === 'salida_invalida') throw new LlmUnavailableError('La implicación devolvió una salida inválida');
++    if (veredicto.kind === 'salida_invalida') {
++      throw falloModeloEval('La implicación devolvió una salida inválida', { sitio: 'implicacion_invalida', clase: 'salida_invalida' });
++    }
+   }
+   return salida;
+ }
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index 398af91..f49fd8a 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -22,7 +22,7 @@ import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
+ 
+ async function ejecutar(
+   contenido: string | null, sello?: string | null, modelo?: string,
+-  { crear, version }: { crear?: (hoy: IsoDate) => RunQuestion; version?: string } = {},
++  { crear, version }: { crear?: Parameters<typeof ejecutarEvaluacion>[0]['crearRunQuestion']; version?: string } = {},
+ ) {
+   const temporales = join('tmp_codex', 'salidas');
+   await mkdir(temporales, { recursive: true });
+@@ -655,9 +655,13 @@ test('bloquea la entrada sobredimensionada, el advisor y los máximos no presupu
+   const modelo = limitarModeloEval({ complete }, 'fixture');
+   const messages = [{ role: 'user' as const, content: 'abc' }];
+   const redactar = { system: WRITER_SYSTEM, messages, maxTokens: 4000 };
+-  await expect(modelo.complete({ ...redactar, advisor: true })).rejects.toThrow('excede la cota');
+-  await expect(modelo.complete({ ...redactar, maxTokens: 4001 })).rejects.toThrow('excede la cota');
+-  await expect(modelo.complete({ ...redactar, messages: [{ role: 'user', content: '\u0000'.repeat(16000) }] }))
++  await expect(modelo.complete({ ...redactar, advisor: true })).rejects.toMatchObject({
++    causa: { sitio: 'cota_salida', clase: 'advisor', maxTokens: 4000, limiteMaxTokens: 4000 },
++  });
++  await expect(modelo.complete({ ...redactar, maxTokens: 4001 })).rejects.toMatchObject({
++    causa: { sitio: 'cota_salida', clase: 'maxTokens', maxTokens: 4001, limiteMaxTokens: 4000 },
++  });
++  await expect(modelo.complete({ ...redactar, messages: [{ role: 'user', content: '\u0000'.repeat(33000) }] }))
+     .rejects.toThrow('excede la cota');
+   expect(complete).not.toHaveBeenCalled();
+   await expect(modelo.complete({ system: PLANNER_SYSTEM, messages, maxTokens: 2000 })).resolves.toBe('plan');
+@@ -665,6 +669,65 @@ test('bloquea la entrada sobredimensionada, el advisor y los máximos no presupu
+   expect(complete).toHaveBeenCalledTimes(2);
+ });
+ 
++test.each([
++  { sitio: 'cota_entrada', clase: 'entrada_estimada', llamadas: 1 },
++  { sitio: 'cota_salida', clase: 'advisor', llamadas: 0 },
++  { sitio: 'verificador_invalido', clase: 'salida_invalida', llamadas: 2 },
++  { sitio: 'implicacion_invalida', clase: 'salida_invalida', llamadas: 3 },
++])('el informe conserva la causa técnica $sitio del envoltorio', async ({ sitio, clase, llamadas }) => {
++  const caso = casoMuestra(0);
++  const plan = {
++    standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
++    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }],
++    keyTerms: ['duración', 'arrendamiento'],
++  };
++  const complete = vi.fn<LlmProvider['complete']>()
++    .mockResolvedValueOnce(JSON.stringify(plan))
++    .mockResolvedValueOnce(sitio === 'verificador_invalido' ? '{' : caso.borrador_oro)
++    .mockResolvedValueOnce('{');
++  const limitado = limitarModeloEval({ complete }, 'fixture');
++  const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
++    crear: (hoy, connector) => createRunQuestion({
++      llm: { complete(peticion) {
++        if (sitio === 'cota_salida') return limitado.complete({ ...peticion, advisor: true });
++        if (sitio === 'cota_entrada' && peticion.system === WRITER_SYSTEM) {
++          return limitado.complete({ ...peticion, messages: [{ role: 'user', content: 'a'.repeat(200 * 1024) }] });
++        }
++        return limitado.complete(peticion);
++      } },
++      connectors: [connector], today: () => hoy, failedRatioThreshold: 0.3, maxEvidence: 8,
++      verificador: sitio === 'verificador_invalido', implicacion: sitio === 'implicacion_invalida',
++    }),
++  });
++  try {
++    const { archivo } = await resultado;
++    expect(complete).toHaveBeenCalledTimes(llamadas);
++    expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
++      respuestas: [{ caseId: caso.id, kind: 'abstention', reason: 'llm_no_disponible', causaTecnica: { sitio, clase, estadoHttp: null } }],
++    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test('admite una petición de 100 KiB y corta una de 200 KiB con el tamaño estimado y el límite', async () => {
++  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue('borrador');
++  const nombre = 'fixture';
++  const limitado = limitarModeloEval({ complete }, nombre);
++  const peticion = (kib: number) => ({
++    system: WRITER_SYSTEM, messages: [{ role: 'user' as const, content: 'x'.repeat(kib * 1024) }], maxTokens: 4000,
++  });
++  await expect(limitado.complete(peticion(100))).resolves.toBe('borrador');
++  const grande = peticion(200);
++  await expect(limitado.complete(grande)).rejects.toMatchObject({
++    causa: {
++      sitio: 'cota_entrada', entradaEstimada: Buffer.byteLength(JSON.stringify(grande)) + Buffer.byteLength(JSON.stringify(nombre)) + 1024,
++      limite: 192 * 1024,
++    },
++  });
++  expect(complete).toHaveBeenCalledExactlyOnceWith(peticion(100));
++});
++
+ test('distingue la salida mal formada de un rechazo válido de implicación sin volver a facturar', async () => {
+   const frase = 'Afirmación sobre la duración del arrendamiento.';
+   const complete = vi.fn<LlmProvider['complete']>()
+@@ -829,7 +892,7 @@ test('la cota admite justo el límite de entrada serializada y reconoce un verif
+   const nombre = 'fixture';
+   const modelo = limitarModeloEval({ complete }, nombre);
+   const pedido = { system: WRITER_SYSTEM, messages: [{ role: 'user' as const, content: '' }], maxTokens: 4000 };
+-  const n = 64 * 1024 - 1024 - Buffer.byteLength(JSON.stringify(nombre)) - Buffer.byteLength(JSON.stringify(pedido));
++  const n = 192 * 1024 - 1024 - Buffer.byteLength(JSON.stringify(nombre)) - Buffer.byteLength(JSON.stringify(pedido));
+   pedido.messages[0]!.content = 'x'.repeat(n);
+   await expect(modelo.complete(pedido)).resolves.toBe(salida);
+   pedido.messages[0]!.content += 'x';
+@@ -876,7 +939,8 @@ test('presupuesta tarifa máxima de entrada y respeta el saldo exacto en microeu
+   const { dir, resultado, opciones } = await ejecutar(JSON.stringify(caso));
+   const precios = { entrada: 1, cacheRead: 2, cacheWrite: 3, salida: 1 };
+   let gasto = 0;
+-  const presupuesto = { topeEur: 1, precios, gastoAcumuladoEur: async () => gasto, gastoEvaluacionEur: () => 0 };
++  const topeEur = 2;
++  const presupuesto = { topeEur, precios, gastoAcumuladoEur: async () => gasto, gastoEvaluacionEur: () => 0 };
+   try {
+     await resultado;
+     const base = { ...opciones, presupuesto };
+@@ -894,7 +958,7 @@ test('presupuesta tarifa máxima de entrada y respeta el saldo exacto en microeu
+     gasto = -1;
+     await expect(ejecutarEvaluacion(base)).rejects.toThrow('El gasto acumulado no es válido');
+     const exacto = informe.estimacion!.costeEstimadoEur;
+-    gasto = (1_000_000 - Math.round(exacto * 1_000_000)) / 1_000_000;
++    gasto = (topeEur * 1_000_000 - Math.round(exacto * 1_000_000)) / 1_000_000;
+     await expect(ejecutarEvaluacion(base)).resolves.toMatchObject({ estimacion: { saldoEur: exacto } });
+   } finally {
+     await rm(dir, { recursive: true, force: true });

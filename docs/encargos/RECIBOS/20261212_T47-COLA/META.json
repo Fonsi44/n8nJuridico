@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T47-COLA",
+  "rama": "codex/cola",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-cola",
+  "base_oid": "f5f049dd939ea0718c8cf91f459352113d5c1121",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 295,
+  "lineas_diff": 188,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "d614cfad94e946d3efd7a8c48819d71e985f1dd103b8caa72d905b1f8909760c",
+  "fin_utc": "2026-12-12T01:00:47.037Z"
+}

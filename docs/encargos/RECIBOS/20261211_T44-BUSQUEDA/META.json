@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T44-BUSQUEDA",
+  "rama": "codex/busqueda",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-busqueda",
+  "base_oid": "08879fd933f9ef3a05003e34e1a066ff27a82cd4",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 2400,
+  "lineas_diff": 122,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7ed678ebaa8ee9593238df0add955007a9cbd7aab597ebb343941b30100c31eb",
+  "fin_utc": "2026-12-12T00:45:49.217Z"
+}

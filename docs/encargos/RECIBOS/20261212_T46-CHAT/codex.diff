@@ -1,0 +1,306 @@
+diff --git a/src/server/chat.ts b/src/server/chat.ts
+index 366656e..a057d27 100644
+--- a/src/server/chat.ts
++++ b/src/server/chat.ts
+@@ -84,10 +84,9 @@ export function createChatHandler({ runQuestion, conversations, historyLimit = 6
+         try {
+           const id = conversationId ?? await conversations.createConversation();
+           const history = await conversations.getHistory(id, historyLimit);
+-          await conversations.appendMessage(id, 'user', question);
+           const answer = await runQuestion({ question, history }, (progress) => emit('progress', progress));
+           const content = answer.kind === 'answer' ? answer.text : answer.message;
+-          await conversations.appendMessage(id, 'assistant', content, answer);
++          await conversations.appendExchange(id, question, content, answer);
+           emit('final', { ...answer, conversationId: id });
+         } catch {
+           emit('error', { message: 'No se pudo completar la consulta' });
+diff --git a/src/server/conversations.ts b/src/server/conversations.ts
+index f5184fe..0879f8b 100644
+--- a/src/server/conversations.ts
++++ b/src/server/conversations.ts
+@@ -6,6 +6,7 @@ import type { FinalAnswer, Turno } from '../pipeline/contrato';
+ export interface Conversations {
+   createConversation(title?: string): Promise<string>;
+   appendMessage(convId: string, role: Turno['role'], content: string, audit?: FinalAnswer): Promise<void>;
++  appendExchange(convId: string, question: string, content: string, audit: FinalAnswer): Promise<void>;
+   getHistory(convId: string, limit: number): Promise<Turno[]>;
+ }
+ 
+@@ -26,13 +27,38 @@ export function createPgConversations(pool: Pool): Conversations {
+         [convId, role, content, audit],
+       );
+     },
++    async appendExchange(convId, question, content, audit) {
++      const client = await pool.connect();
++      try {
++        await client.query('BEGIN');
++        const locked = await client.query('SELECT id FROM conversations WHERE id = $1 FOR UPDATE', [convId]);
++        if (locked.rowCount === 0) throw new Error('No existe la conversación');
++
++        const insert = `INSERT INTO messages (conversation_id, role, content, audit, created_at)
++                        VALUES ($1, $2, $3, $4, clock_timestamp())`;
++        await client.query(insert, [convId, 'user', question, null]);
++        await client.query(insert, [convId, 'assistant', content, audit]);
++        await client.query('COMMIT');
++      } catch (error) {
++        await client.query('ROLLBACK');
++        throw error;
++      } finally {
++        client.release();
++      }
++    },
+     async getHistory(convId, limit) {
+-      const { rows } = await pool.query<Turno>(
+-        `SELECT role, content FROM messages
+-         WHERE conversation_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
++      const { rows } = await pool.query<Turno | { role: null; content: null }>(
++        `SELECT recent.role, recent.content FROM conversations
++         LEFT JOIN LATERAL (
++           SELECT role, content, created_at, id FROM messages
++           WHERE conversation_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2
++         ) AS recent ON true
++         WHERE conversations.id = $1
++         ORDER BY recent.created_at DESC, recent.id DESC`,
+         [convId, limit],
+       );
+-      return rows.reverse();
++      if (rows.length === 0) throw new Error('No existe la conversación');
++      return rows.reverse().filter(row => row.role !== null);
+     },
+   };
+ }
+@@ -50,8 +76,15 @@ export function createMemoryConversations(): Conversations {
+       if (!conversation) throw new Error('No existe la conversación');
+       conversation.messages.push({ role, content, audit });
+     },
++    async appendExchange(convId, question, content, audit) {
++      const conversation = conversations.get(convId);
++      if (!conversation) throw new Error('No existe la conversación');
++      conversation.messages.push({ role: 'user', content: question }, { role: 'assistant', content, audit });
++    },
+     async getHistory(convId, limit) {
+-      const messages = conversations.get(convId)?.messages ?? [];
++      const conversation = conversations.get(convId);
++      if (!conversation) throw new Error('No existe la conversación');
++      const { messages } = conversation;
+       return messages.slice(Math.max(0, messages.length - limit)).map(({ role, content }) => ({ role, content }));
+     },
+   };
+diff --git a/tests/integration/conversations.db.test.ts b/tests/integration/conversations.db.test.ts
+index eec5af1..343a545 100644
+--- a/tests/integration/conversations.db.test.ts
++++ b/tests/integration/conversations.db.test.ts
+@@ -1,8 +1,10 @@
+ // NUEVO-PORQUE: verifica el historial limitado y el JSON de auditoría en Postgres.
++import { randomUUID } from 'node:crypto';
+ import pg from 'pg';
+ import { expect, test } from 'vitest';
+ import { migrate } from '../../src/cache/migrate';
+ import type { FinalAnswer } from '../../src/pipeline/contrato';
++import { createChatHandler } from '../../src/server/chat';
+ import { createPgConversations } from '../../src/server/conversations';
+ 
+ test.skipIf(!process.env.DATABASE_URL)('persiste mensajes y recupera los últimos en orden cronológico', async () => {
+@@ -49,3 +51,87 @@ test.skipIf(!process.env.DATABASE_URL)('persiste mensajes y recupera los último
+     }
+   }
+ });
++
++test.skipIf(!process.env.DATABASE_URL)('guarda consultas solapadas en pares adyacentes', async () => {
++  const schema = 'chat_' + randomUUID().replaceAll('-', '');
++  const admin = new pg.Pool({ connectionString: process.env.DATABASE_URL });
++  const url = new URL(process.env.DATABASE_URL!);
++  url.searchParams.set('options', `-c search_path=${schema}`);
++  const pool = new pg.Pool({ connectionString: url.toString() });
++  const conversations = createPgConversations(pool);
++  const started = Promise.withResolvers<void>();
++  const first = Promise.withResolvers<void>();
++  try {
++    await admin.query(`CREATE SCHEMA "${schema}"`);
++    await migrate(pool, 'db/migrations');
++    const conversationId = await conversations.createConversation();
++    await expect(conversations.getHistory(randomUUID(), 6)).rejects.toThrow('No existe la conversación');
++    const handle = createChatHandler({
++      conversations,
++      async runQuestion({ question }) {
++        if (question === 'p1') {
++          started.resolve();
++          await first.promise;
++        }
++        return {
++          kind: 'abstention',
++          reason: 'sin_evidencia',
++          message: question === 'p1' ? 'r1' : 'r2',
++          tried: [],
++          candidates: [],
++          notices: [],
++        };
++      },
++    });
++    const slow = await handle({ conversationId, question: 'p1' });
++    await started.promise;
++    const fast = await handle({ conversationId, question: 'p2' });
++    await fast.text();
++    first.resolve();
++    await slow.text();
++    expect(await conversations.getHistory(conversationId, 6)).toEqual([
++      { role: 'user', content: 'p2' },
++      { role: 'assistant', content: 'r2' },
++      { role: 'user', content: 'p1' },
++      { role: 'assistant', content: 'r1' },
++    ]);
++
++    await pool.query("ALTER TABLE messages ADD CHECK (content <> 'respuesta rechazada')");
++    const audit: FinalAnswer = {
++      kind: 'abstention',
++      reason: 'sin_evidencia',
++      message: 'respuesta rechazada',
++      tried: [],
++      candidates: [],
++      notices: [],
++    };
++    const nextConversation = await conversations.createConversation();
++    await expect(conversations.appendExchange(nextConversation, 'fallo', audit.message, audit))
++      .rejects.toMatchObject({ code: '23514' });
++    expect(await conversations.getHistory(nextConversation, 6)).toEqual([]);
++    await expect(conversations.appendExchange(randomUUID(), 'sin conversación', audit.message, audit))
++      .rejects.toThrow('No existe la conversación');
++
++    const exchanges = Array.from({ length: 4 }, (_, i) => [
++      { role: 'user', content: `pregunta ${i}` },
++      { role: 'assistant', content: `respuesta ${i}` },
++    ] as const);
++    await Promise.all(exchanges.map(([question, answer]) => conversations.appendExchange(
++      nextConversation, question.content, answer.content, { ...audit, message: answer.content },
++    )));
++    const history = await conversations.getHistory(nextConversation, 8);
++    expect(history).toHaveLength(8);
++    for (const [question, answer] of exchanges) {
++      const index = history.findIndex(turn => turn.content === question.content);
++      expect(history.slice(index, index + 2)).toEqual([question, answer]);
++    }
++  } finally {
++    first.resolve();
++    await pool.end();
++    try {
++      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
++    } finally {
++      await admin.end();
++    }
++  }
++});
+diff --git a/tests/server/chat.test.ts b/tests/server/chat.test.ts
+index 7541c57..b83b1b0 100644
+--- a/tests/server/chat.test.ts
++++ b/tests/server/chat.test.ts
+@@ -31,7 +31,7 @@ function request(body: string) {
+ 
+ function setup(runQuestion: RunQuestion = async () => abstention, historyLimit?: number) {
+   const conversations = createMemoryConversations();
+-  const append = vi.spyOn(conversations, 'appendMessage');
++  const append = vi.spyOn(conversations, 'appendExchange');
+   const getHistory = vi.spyOn(conversations, 'getHistory');
+   const create = vi.spyOn(conversations, 'createConversation');
+   const run = vi.fn(runQuestion);
+@@ -57,7 +57,7 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
+   const question = 'a'.repeat(4000);
+   const { handle, create, getHistory, append } = setup(async (input, emit) => {
+     expect(input).toEqual({ question, history: [] });
+-    expect(append).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'user', question);
++    expect(append).not.toHaveBeenCalled();
+     emit({ type: 'planning' });
+     emit({ type: 'drafting' });
+     return result;
+@@ -75,7 +75,7 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
+     `event: final\ndata: ${JSON.stringify({ ...result, conversationId: id })}\n\n`,
+   );
+   expect(getHistory).toHaveBeenCalledExactlyOnceWith(id, 6);
+-  expect(append).toHaveBeenNthCalledWith(2, id, 'assistant', result.kind === 'answer' ? result.text : result.message, result);
++  expect(append).toHaveBeenCalledExactlyOnceWith(id, question, result.kind === 'answer' ? result.text : result.message, result);
+ });
+ 
+ test('entrega solo el historial reciente de esa conversación en orden cronológico', async () => {
+@@ -93,21 +93,55 @@ test('entrega solo el historial reciente de esa conversación en orden cronológ
+   expect(await conversations.getHistory(id, 0)).toEqual([]);
+ });
+ 
++test('guarda consultas solapadas en pares y lee solo el historial disponible al empezar', async () => {
++  const first = Promise.withResolvers<FinalAnswer>();
++  const started = Promise.withResolvers<void>();
++  const { conversations, handle, run } = setup(async ({ question }) => {
++    if (question === 'p1') {
++      started.resolve();
++      return first.promise;
++    }
++    return abstention;
++  });
++  const conversationId = await conversations.createConversation();
++  const response1 = await handle({ conversationId, question: 'p1' });
++  await started.promise;
++  const response2 = await handle({ conversationId, question: 'p2' });
++  await response2.text();
++  first.resolve(answer);
++  await response1.text();
++
++  const history: Turno[] = [
++    { role: 'user', content: 'p2' },
++    { role: 'assistant', content: abstention.message },
++    { role: 'user', content: 'p1' },
++    { role: 'assistant', content: answer.text },
++  ];
++  expect(await conversations.getHistory(conversationId, 6)).toEqual(history);
++  expect(run.mock.calls.map(([input]) => input)).toEqual([
++    { question: 'p1', history: [] },
++    { question: 'p2', history: [] },
++  ]);
++  await (await handle({ conversationId, question: 'p3' })).text();
++  expect(run).toHaveBeenLastCalledWith({ question: 'p3', history }, expect.any(Function));
++});
++
+ test('oculta las excepciones del pipeline y cierra con error después del progreso', async () => {
+-  const { handle, append } = setup(async (_, emit) => {
++  const { handle, conversations } = setup(async (_, emit) => {
+     emit({ type: 'planning' });
+     throw new Error('Detalle interno');
+   });
+-  const res = await handle(request(JSON.stringify({ question: 'Hola' })));
++  const conversationId = await conversations.createConversation();
++  const res = await handle({ question: 'Hola', conversationId });
+   expect(await new Response(res.body).text()).toBe(
+     'event: progress\ndata: {"type":"planning"}\n\nevent: error\ndata: {"message":"No se pudo completar la consulta"}\n\n',
+   );
+-  expect(append).toHaveBeenCalledTimes(1);
++  expect(await conversations.getHistory(conversationId, 6)).toEqual([]);
+ });
+ 
+-test('cierra con error si falla la escritura del asistente', async () => {
++test('cierra con error si falla la escritura del intercambio', async () => {
+   const { handle, append } = setup();
+-  append.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Detalle de PostgreSQL'));
++  append.mockRejectedValueOnce(new Error('Detalle de PostgreSQL'));
+   const res = await handle(request(JSON.stringify({ question: 'Hola' })));
+   expect(await new Response(res.body).text()).toBe(
+     'event: error\ndata: {"message":"No se pudo completar la consulta"}\n\n',
+@@ -134,6 +168,13 @@ test('informa del fallo al añadir un mensaje a una conversación inexistente',
+   expect(run).not.toHaveBeenCalled();
+ });
+ 
++test('el almacén en memoria rechaza escrituras en una conversación inexistente', async () => {
++  const conversations = createMemoryConversations();
++  const id = '4c4e7efb-7543-40c5-8744-cfa8a1b77c60';
++  await expect(conversations.appendMessage(id, 'user', 'Hola')).rejects.toThrow('No existe la conversación');
++  await expect(conversations.appendExchange(id, 'Hola', answer.text, answer)).rejects.toThrow('No existe la conversación');
++});
++
+ test('la desconexión del lector permite terminar de guardar la respuesta', async () => {
+   let finish: ((answer: FinalAnswer) => void) | undefined;
+   const pending = new Promise<FinalAnswer>((resolve) => { finish = resolve; });
+@@ -147,7 +188,7 @@ test('la desconexión del lector permite terminar de guardar la respuesta', asyn
+   await reader?.cancel();
+   finish?.(abstention);
+   await vi.waitFor(() => {
+-    expect(append).toHaveBeenNthCalledWith(2, expect.any(String), 'assistant', abstention.message, abstention);
++    expect(append).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'Hola', abstention.message, abstention);
+   });
+   expect(await reader?.read()).toEqual({ done: true, value: undefined });
+ });

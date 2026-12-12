@@ -1,0 +1,143 @@
+diff --git a/eval/contradicciones.ts b/eval/contradicciones.ts
+index 80128ba..02cc3c8 100644
+--- a/eval/contradicciones.ts
++++ b/eval/contradicciones.ts
+@@ -1,4 +1,5 @@
+ // NUEVO-PORQUE: valida las entradas D31 antes de medir la comprobación de implicación.
++import { createHash } from 'node:crypto';
+ import { readFile } from 'node:fs/promises';
+ import { fileURLToPath } from 'node:url';
+ import { z } from 'zod';
+@@ -190,11 +191,26 @@ function leerJsonl(texto: string, archivo: string) {
+   return { registros, errores };
+ }
+ 
+-export async function leerContradicciones() {
++export const huellasContradicciones = {
++  'contradicciones-v1.jsonl': '833f25f2ec650b5a72ee3dd8f3da4d5492ba97f14efbd81bc42c08d6af20ebe7',
++  'contradicciones-v1.validas-ajuste.txt': '656c0530c0cd7a37ec93584fdb58017bcc98db26fd5da299efc507c6384352eb',
++  'contradicciones-v1.validas-final.txt': '951de193754cefd7a249024558ac71f61cb1394752c30c9e0961fe1dcc3b3b44',
++} as const;
++
++export async function leerArchivoSellado(archivo: keyof typeof huellasContradicciones) {
++  const bytes = await readFile(new URL(`./cases/${archivo}`, import.meta.url));
++  const huella = createHash('sha256').update(bytes).digest('hex');
++  if (huella !== huellasContradicciones[archivo]) {
++    throw new Error(`El SHA-256 de ${archivo} no coincide con el sello de eval/PRERREGISTRO.md`);
++  }
++  return bytes.toString('utf8');
++}
++
++export async function leerContradicciones(registrosSellados?: string) {
+   const archivo = 'contradicciones-v1.jsonl';
+   const [textoCasos, textoRegistros] = await Promise.all([
+     readFile(new URL('./cases/v1.1.jsonl', import.meta.url), 'utf8'),
+-    readFile(new URL(`./cases/${archivo}`, import.meta.url), 'utf8'),
++    registrosSellados ?? readFile(new URL(`./cases/${archivo}`, import.meta.url), 'utf8'),
+   ]);
+   const base = leerJsonl(textoCasos, 'v1.1.jsonl');
+   if (base.errores.length) throw new Error(base.errores.join('\n'));
+diff --git a/eval/medir-contradicciones.ts b/eval/medir-contradicciones.ts
+index ea37fad..8068965 100644
+--- a/eval/medir-contradicciones.ts
++++ b/eval/medir-contradicciones.ts
+@@ -1,14 +1,14 @@
+ // NUEVO-PORQUE: ejecuta la medición por línea de D31 sobre una mitad sellada.
+ import { execFileSync } from 'node:child_process';
+ import { randomUUID } from 'node:crypto';
+-import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
++import { link, mkdir, rm, writeFile } from 'node:fs/promises';
+ import { join } from 'node:path';
+ import { parseArgs } from 'node:util';
+ import pg from 'pg';
+ import { createPgSpendStore, eurCost } from '../src/llm/budget';
+ import { createProvider, type LlmProvider } from '../src/llm/provider';
+ import { comprobarImplicacion } from '../src/pipeline/implicacion';
+-import { leerContradicciones, tiposContradiccion, type Mitad, type Registro } from './contradicciones';
++import { leerArchivoSellado, leerContradicciones, tiposContradiccion, type Mitad, type Registro } from './contradicciones';
+ import { comprobarArbolEvaluacion, opcionesEval } from './run';
+ 
+ const modelo = 'claude-haiku-5-5';
+@@ -179,10 +179,13 @@ export async function medirDesdeCli(args: string[], env: NodeJS.ProcessEnv, sali
+     '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal',
+     '--', 'src/', 'eval/', 'tests/fixtures/',
+   ]));
+-  const [validados, selladas] = await Promise.all([
+-    leerContradicciones(),
+-    readFile(new URL(`./cases/contradicciones-v1.validas-${mitad}.txt`, import.meta.url), 'utf8'),
++  const [bateria, ajuste, final] = await Promise.all([
++    leerArchivoSellado('contradicciones-v1.jsonl'),
++    leerArchivoSellado('contradicciones-v1.validas-ajuste.txt'),
++    leerArchivoSellado('contradicciones-v1.validas-final.txt'),
+   ]);
++  const validados = await leerContradicciones(bateria);
++  const selladas = mitad === 'ajuste' ? ajuste : final;
+   if (!env.DATABASE_URL?.trim()) throw new Error('Falta DATABASE_URL');
+   const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
+   try {
+diff --git a/tests/eval/contradicciones-cli.test.ts b/tests/eval/contradicciones-cli.test.ts
+index 3513c46..46de23a 100644
+--- a/tests/eval/contradicciones-cli.test.ts
++++ b/tests/eval/contradicciones-cli.test.ts
+@@ -3,10 +3,17 @@ import { basename, join } from 'node:path';
+ import { afterEach, expect, test, vi } from 'vitest';
+ import { ejecutarCli, guardarMedicion, medirDesdeCli } from '../../eval/medir-contradicciones';
+ 
+-const { git, query, end, complete, pool, proveedor } = vi.hoisted(() => ({
+-  git: vi.fn(), query: vi.fn(), end: vi.fn(), complete: vi.fn(), pool: vi.fn(), proveedor: vi.fn(),
++import { huellasContradicciones } from '../../eval/contradicciones';
++
++const { leer, git, query, end, complete, pool, proveedor } = vi.hoisted(() => ({
++  leer: vi.fn(), git: vi.fn(), query: vi.fn(), end: vi.fn(), complete: vi.fn(), pool: vi.fn(), proveedor: vi.fn(),
+ }));
+ 
++vi.mock('node:fs/promises', async (importOriginal) => {
++  const real = await importOriginal<typeof import('node:fs/promises')>();
++  return { ...real, readFile: (...args: Parameters<typeof real.readFile>) =>
++    leer(...args) ?? real.readFile(...args) };
++});
+ vi.mock('node:child_process', () => ({ execFileSync: git }));
+ vi.mock('pg', () => ({ default: { Pool: pool } }));
+ vi.mock('../../src/llm/provider', () => ({ createProvider: proveedor }));
+@@ -99,3 +106,41 @@ test('exige la base de gastos y cierra el pool si el lote no cabe', async () =>
+   expect(complete).not.toHaveBeenCalled();
+   expect(end).toHaveBeenCalledOnce();
+ });
++
++test('la mitad de ajuste usa su lista sellada al estimar el presupuesto', async () => {
++  preparar();
++  await expect(medirDesdeCli(['--mitad', 'ajuste', '--replicas', '2'], {
++    ...env, ANTHROPIC_BUDGET_EUR: '1',
++  })).rejects.toThrow(/quedan 0 €/u);
++  expect(complete).not.toHaveBeenCalled();
++  expect(end).toHaveBeenCalledOnce();
++});
++
++test.each([
++  'contradicciones-v1.jsonl',
++  'contradicciones-v1.validas-ajuste.txt',
++  'contradicciones-v1.validas-final.txt',
++])('rechaza %s reordenado antes de configurar el proveedor', async (archivo) => {
++  preparar();
++  const url = new URL(`../../eval/cases/${archivo}`, import.meta.url);
++  const original = await readFile(url, 'utf8');
++  const lineas = original.trimEnd().split('\n');
++  const reordenado = lineas.reverse().join('\n') + '\n';
++  if (archivo.endsWith('final.txt')) expect(lineas).toHaveLength(66);
++  leer.mockImplementation((ruta, encoding) => {
++    if (ruta instanceof URL && ruta.href === url.href) {
++      return Promise.resolve(encoding === 'utf8' ? reordenado : Buffer.from(reordenado));
++    }
++  });
++  await expect(medirDesdeCli(args, { ...env, ANTHROPIC_BUDGET_EUR: '1' }))
++    .rejects.toThrow(`SHA-256 de ${archivo}`);
++  expect(pool).not.toHaveBeenCalled();
++  expect(proveedor).not.toHaveBeenCalled();
++  expect(complete).not.toHaveBeenCalled();
++});
++
++test('las tres huellas constantes figuran en el prerregistro', async () => {
++  const texto = await readFile(new URL('../../eval/PRERREGISTRO.md', import.meta.url), 'utf8');
++  expect(Object.values(huellasContradicciones)).toHaveLength(3);
++  for (const huella of Object.values(huellasContradicciones)) expect(texto).toContain(huella);
++});

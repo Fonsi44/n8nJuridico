@@ -1,0 +1,331 @@
+diff --git a/docs/conocimiento/paginas/encargos-codex.md b/docs/conocimiento/paginas/encargos-codex.md
+index 41c6853..b640ff5 100644
+--- a/docs/conocimiento/paginas/encargos-codex.md
++++ b/docs/conocimiento/paginas/encargos-codex.md
+@@ -1,15 +1,17 @@
+ ---
+ titulo: Encargos a Codex (ciclo completo)
+ fuentes: [AGENTS.md, herramientas/codex.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
+-actualizado: 2026-12-11
++actualizado: 2026-12-12
+ ---
+ 
+ Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Claude (D11).
+ Skills del ciclo: `encargo-codex` e `integrar-encargo` (`.agents/skills/`). Codex usa las skills
+ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado en T02: ve las de
+ `.agents/skills`, arranca sin MCP y `pjm brief` le funciona desde el sandbox apuntando al repo principal.
+-- Auditoría de los tests con Stryker (`pnpm mutar`, dentro de `pnpm verificar`; ver [[calidad]]). Las 7 mutaciones
+-  a mano de T02 dejaron pasar 17 mutantes que Stryker sí encontró.
++- Codex ejecuta Stryker solo sobre los archivos del encargo, con `pnpm mutar --mutate <rutas>`, y verifica
++  con `pnpm verificar --sin-mutantes`. Pasa ambas órdenes por la cola, que les reserva un turno exclusivo.
++  El pre-push y la CI semanal siguen ejecutando Stryker global (ver [[calidad]]).
++- En local, usa solo el Postgres Docker del proyecto en `127.0.0.1:5433`.
+ 
+ 1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
+    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
+diff --git a/herramientas/lib/pesado.mjs b/herramientas/lib/pesado.mjs
+index 34cde58..bcd2afd 100644
+--- a/herramientas/lib/pesado.mjs
++++ b/herramientas/lib/pesado.mjs
+@@ -23,14 +23,41 @@ export function parsearVmStat(texto, memTotalBytes) {
+   return pagina > 0 ? porcentaje(100 * (libres + extra) * pagina / memTotalBytes) : null;
+ }
+ 
++export function requiereExclusividad([ejecutable, ...args]) {
++  const nombre = ejecutable.split("/").at(-1);
++  if (nombre === "stryker") return true;
++  if (nombre === "pnpm") {
++    const opcionesDirectorio = ["-C", "--dir", "-F", "--filter"];
++    let inicio = 0;
++    while (opcionesDirectorio.includes(args[inicio])) inicio += 2;
++    const [subcomando, argumento] = args.slice(inicio);
++    const script = subcomando === "run" ? argumento : subcomando;
++    return ["mutar", "mutar:herramientas", "test", "test:cobertura", "verificar"].includes(script)
++      || (["exec", "dlx"].includes(subcomando) && argumento?.split("/").at(-1) === "stryker");
++  }
++  if (nombre === "npx") return args[0] === "stryker";
++  if (nombre === "node" && args[0]?.split("/").at(-1) === "verificar.mjs") {
++    return ["todo", "push", "ci", "mutaciones"].includes(args[1] ?? "todo");
++  }
++  // En código de shell basta detectar los nombres aunque aparezcan dentro de un argumento.
++  if (!["sh", "bash", "zsh"].includes(nombre) || !/^-[a-z]*c[a-z]*$/.test(args[0])) return false;
++  const palabras = args[1]?.split(/[\s;&|()<>"']+/) ?? [];
++  return palabras.some((palabra, i) => {
++    const comando = palabra.split("/").at(-1);
++    return ["stryker", "pnpm", "npx"].includes(comando) && requiereExclusividad(palabras.slice(i));
++  });
++}
++
+ export function hayMargen({ cpuLibre, memLibre, exclusivo }, minimo = 15) {
+-  const mediciones = [cpuLibre, memLibre].filter(Number.isFinite);
+-  return mediciones.every((valor) => valor >= minimo) && (mediciones.length === 2 || Boolean(exclusivo));
++  const minCpu = exclusivo ? minimo : Math.max(30, minimo);
++  if (Number.isFinite(cpuLibre) ? cpuLibre < minCpu : !exclusivo) return false;
++  return Number.isFinite(memLibre) ? memLibre >= minimo : Boolean(exclusivo);
+ }
+ 
+-export function procesosOptimos({ nucleos, memLibreMB, costeMB = 1024, reservaMB }) {
++export function procesosOptimos({ nucleos, cpuLibre, memLibreMB, costeMB = 1024, reservaMB }) {
++  const porCpu = Math.floor(nucleos * (cpuLibre ?? 0) / 100 * 0.85);
+   const porMemoria = Math.floor((memLibreMB - reservaMB) / costeMB);
+-  return Math.max(1, Math.min(Math.floor(nucleos * 0.85), porMemoria));
++  return Math.max(1, Math.min(porCpu, porMemoria));
+ }
+ 
+ export function decidirEstancado({ ahora, inicio, ultimaActividad, estancadoMin, maxMin }) {
+diff --git a/herramientas/lib/pesado.test.mjs b/herramientas/lib/pesado.test.mjs
+index 9e85a55..05b65cb 100644
+--- a/herramientas/lib/pesado.test.mjs
++++ b/herramientas/lib/pesado.test.mjs
+@@ -1,8 +1,13 @@
+ import assert from "node:assert/strict";
++import { spawn, spawnSync } from "node:child_process";
++import fs from "node:fs/promises";
++import path from "node:path";
+ import { test } from "node:test";
++import { setTimeout as pausa } from "node:timers/promises";
++import { fileURLToPath } from "node:url";
+ import {
+   decidirEstancado, esMiTurno, hayMargen, parsearMemoryPressure, parsearTop, parsearVmStat,
+-  procesosOptimos, siguienteTicket,
++  procesosOptimos, requiereExclusividad, siguienteTicket,
+ } from "./pesado.mjs";
+ 
+ const cpu = (idle) => `CPU usage: 12.50% user, 11.79% sys, ${idle}% idle \n`;
+@@ -39,23 +44,90 @@ test("margen mínimo y degradación conservadora", () => {
+   const margen = (cpuLibre, memLibre, exclusivo = false) => hayMargen({ cpuLibre, memLibre, exclusivo });
+   assert.equal(margen(14, 16, true), false);
+   assert.equal(margen(16, 14), false);
+-  assert.equal(margen(15, 15), true);
+-  assert.equal(margen(16, 16), true);
++  assert.equal(margen(20, 40), false);
++  assert.equal(margen(29, 40), false);
++  assert.equal(margen(30, 15), true);
++  assert.equal(margen(15, 15, true), true);
+   assert.equal(margen(null, 16), false);
+   assert.equal(margen(16, undefined, true), true);
+   assert.equal(margen(null, null, true), true);
+   assert.equal(margen(null, 14, true), false);
+-  assert.equal(hayMargen({ cpuLibre: 15, memLibre: 15 }, 16), false);
++  assert.equal(hayMargen({ cpuLibre: 40, memLibre: 15 }, 16), false);
+ });
+ 
+ test("procesos limitados por CPU o memoria, con suelo de uno", () => {
+-  const procesos = (memLibreMB) => procesosOptimos({ nucleos: 18, memLibreMB, reservaMB: 3600 });
++  const procesos = (memLibreMB, cpuLibre = 100) => procesosOptimos({ nucleos: 18, cpuLibre, memLibreMB, reservaMB: 3600 });
++  assert.equal(procesos(24_000, 40), 6);
+   assert.equal(procesos(24_000), 15);
+   assert.equal(procesos(6800), 3);
+   assert.equal(procesos(3500), 1);
++  assert.equal(procesos(24_000, null), 1);
+   assert.equal(procesosOptimos({ nucleos: 1, memLibreMB: 3000, reservaMB: 0, costeMB: 500 }), 1);
+ });
+ 
++test("Stryker sin --exclusivo publica un ticket exclusivo y espera al exclusivo activo", async () => {
++  const salidas = fileURLToPath(new URL("../../tmp_codex/salidas/", import.meta.url));
++  await fs.mkdir(salidas, { recursive: true });
++  const dir = await fs.mkdtemp(path.join(salidas, "cola-test-"));
++  const cli = fileURLToPath(new URL("../pesado.mjs", import.meta.url));
++  const nombre = `ticket-${process.pid}-0000.json`;
++  const activo = ticket(1, process.pid, true, true);
++  let hijo, cierre;
++  try {
++    await fs.writeFile(path.join(dir, nombre), JSON.stringify(activo));
++    hijo = spawn(process.execPath, [cli, "ejecutar", "--", path.join(dir, "stryker"), "run"], {
++      env: { ...process.env, N8N_PESADO_DIR: dir, N8N_PESADO_TITULAR: "" },
++      stdio: "ignore",
++    });
++    cierre = new Promise((resolver) => hijo.once("close", resolver));
++    const plazo = Date.now() + 5000;
++    let pendiente;
++    while (Date.now() < plazo) {
++      const entrada = (await fs.readdir(dir)).find((archivo) => archivo.startsWith(`ticket-${hijo.pid}-`));
++      if (entrada) {
++        pendiente = JSON.parse(await fs.readFile(path.join(dir, entrada), "utf8"));
++        if (pendiente.numero !== null) break;
++      }
++      await pausa(20);
++    }
++    assert.equal(pendiente?.numero, 2);
++    assert.equal(pendiente.enCurso, false);
++    assert.equal(pendiente.exclusivo, true);
++    assert.equal(esMiTurno(pendiente, [activo, pendiente], vivo), false);
++    assert.equal(esMiTurno(pendiente, [{ ...activo, exclusivo: false }, pendiente], vivo), false);
++  } finally {
++    hijo?.kill();
++    await cierre;
++    await fs.rm(dir, { recursive: true, force: true });
++  }
++});
++
++test("reconoce las entradas de la suite completa, Stryker y el pre-push", () => {
++  for (const orden of [
++    ["pnpm", "mutar", "--mutate", "src/a.ts"],
++    ["pnpm", "test"],
++    ["pnpm", "run", "test:cobertura"],
++    ["pnpm", "-C", ".", "test"],
++    ["pnpm", "verificar", "--sin-mutantes"],
++    ["pnpm", "exec", "stryker", "run"],
++    ["sh", "-c", "exec stryker run"],
++    ["sh", "-c", "pnpm lint && pnpm -C . test"],
++    ["node", "herramientas/verificar.mjs", "push"],
++  ]) assert.equal(requiereExclusividad(orden), true, JSON.stringify(orden));
++  assert.equal(requiereExclusividad(["pnpm", "test:live"]), false);
++  assert.equal(requiereExclusividad(["node", "herramientas/verificar.mjs", "commit"]), false);
++});
++
++test("un trabajo compartido no presta su turno a una orden anidada exclusiva", () => {
++  const cli = fileURLToPath(new URL("../pesado.mjs", import.meta.url));
++  const resultado = spawnSync(process.execPath, [cli, "ejecutar", "--exclusivo", "--", process.execPath, "-e", ""], {
++    env: { ...process.env, N8N_PESADO_TITULAR: "1" },
++    encoding: "utf8", timeout: 5000,
++  });
++  assert.equal(resultado.status, 1, resultado.stderr);
++  assert.match(resultado.stderr, /necesita un turno exclusivo/);
++});
++
+ test("el estancamiento usa la actividad más reciente y prevalece el tope", () => {
+   const opciones = { inicio: 0, ultimaActividad: 0, estancadoMin: 20, maxMin: 90 };
+   assert.equal(decidirEstancado({ ...opciones, ahora: 1_199_999 }), null);
+@@ -90,8 +162,6 @@ test("FIFO entre pendientes, compartidos concurrentes y exclusivos solos", () =>
+ });
+ 
+ test("el titular reutiliza su cupo, conserva los argumentos y devuelve el código del hijo", async () => {
+-  const { spawnSync } = await import("node:child_process");
+-  const { fileURLToPath } = await import("node:url");
+   const cli = fileURLToPath(new URL("../pesado.mjs", import.meta.url));
+   const resultado = spawnSync(process.execPath, [cli, "ejecutar", "--", process.execPath, "-e",
+     "console.log(process.env.N8N_PESADO_PROCESOS, process.argv[1]); process.exitCode = 7;", "--", "--help"], {
+diff --git a/herramientas/lib/verificar.test.mjs b/herramientas/lib/verificar.test.mjs
+index a72a810..c6da38e 100644
+--- a/herramientas/lib/verificar.test.mjs
++++ b/herramientas/lib/verificar.test.mjs
+@@ -1,5 +1,9 @@
+ import assert from "node:assert/strict";
++import { spawnSync } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
+ import { test } from "node:test";
++import { fileURLToPath } from "node:url";
+ import { seleccionarComprobaciones } from "./verificar.mjs";
+ 
+ test("CI y mutaciones forman todo sin solaparse", () => {
+@@ -12,3 +16,33 @@ test("CI y mutaciones forman todo sin solaparse", () => {
+   assert.deepEqual(mutaciones, ["mutar"]);
+   assert.deepEqual([...ci, ...mutaciones], seleccionarComprobaciones("todo"));
+ });
++
++test("el script de verificar omite solo la etapa de mutaciones si se pide", () => {
++  const cwd = fileURLToPath(new URL("../../", import.meta.url));
++  const salidas = path.join(cwd, "tmp_codex/salidas");
++  fs.mkdirSync(salidas, { recursive: true });
++  const dir = fs.mkdtempSync(path.join(salidas, "verificar-test-"));
++  const { scripts } = JSON.parse(fs.readFileSync(path.join(cwd, "package.json"), "utf8"));
++  const comunes = ["typecheck", "lint", "test:cobertura", "duplicados"];
++  try {
++    // Intercepta cada etapa en el límite del CLI, sin ejecutar pnpm ni sus herramientas.
++    fs.writeFileSync(path.join(dir, "pnpm"), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 });
++    const ejecutar = (...args) => {
++      const resultado = spawnSync("sh", ["-c", scripts.verificar + ' "$@"', "--", ...args], {
++        cwd, timeout: 5000, encoding: "utf8",
++        env: {
++          ...process.env, PATH: dir + path.delimiter + process.env.PATH,
++          GITHUB_ACTIONS: "true", DATABASE_URL: "postgresql://127.0.0.1:5433/prueba",
++          N8N_PESADO_TITULAR: "exclusivo",
++        },
++      });
++      assert.equal(resultado.status, 0, resultado.stderr || resultado.error?.message);
++      return resultado.stdout.trim().split("\n");
++    };
++    assert.deepEqual(ejecutar(), [...comunes, "mutar"]);
++    assert.deepEqual(ejecutar("--mutate", "src/archivo con espacio.ts"), [...comunes, "mutar", "--mutate", "src/archivo con espacio.ts"]);
++    assert.deepEqual(ejecutar("--sin-mutantes"), comunes);
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/herramientas/pesado.mjs b/herramientas/pesado.mjs
+index b5e00df..52af473 100644
+--- a/herramientas/pesado.mjs
++++ b/herramientas/pesado.mjs
+@@ -14,7 +14,7 @@ import { promisify } from "node:util";
+ import { textoAyuda } from "./lib/ayuda.mjs";
+ import {
+   decidirEstancado, esMiTurno, hayMargen, parsearMemoryPressure, parsearTop, parsearVmStat,
+-  procesosOptimos, siguienteTicket,
++  procesosOptimos, requiereExclusividad, siguienteTicket,
+ } from "./lib/pesado.mjs";
+ 
+ const cola = process.env.N8N_PESADO_DIR ?? path.join(os.homedir(), ".cache", "n8njuridico", "pesado");
+@@ -80,7 +80,8 @@ async function medir() {
+   ]);
+   const totalMB = os.totalmem() / 1024 ** 2;
+   const procesos = procesosOptimos({
+-    nucleos: os.availableParallelism(), memLibreMB: totalMB * (memLibre ?? 0) / 100, reservaMB: totalMB * 0.15,
++    nucleos: os.availableParallelism(), cpuLibre, memLibreMB: totalMB * (memLibre ?? 0) / 100,
++    reservaMB: totalMB * 0.15,
+   });
+   return { cpuLibre, memLibre, procesos };
+ }
+@@ -317,7 +318,10 @@ async function ejecutar(opciones) {
+     const ticket = tomarTicket(nombre, opciones);
+     const procesos = await admitir(ticket, interrupcion);
+     if (procesos === null) return interrupcion.reason;
+-    const env = { ...process.env, N8N_PESADO_TITULAR: "1", N8N_PESADO_PROCESOS: String(procesos) };
++    const env = {
++      ...process.env, N8N_PESADO_TITULAR: ticket.exclusivo ? "exclusivo" : "1",
++      N8N_PESADO_PROCESOS: String(procesos),
++    };
+     const { hijo, estado } = lanzar(opciones.orden, { detached: true, env, stdio: ["inherit", "pipe", "pipe"] });
+     grupo = hijo.pid;
+     const inicio = performance.now();
+@@ -371,7 +375,7 @@ function leerMinutos(valor) {
+ 
+ function leerOpciones(args, orden) {
+   if (!orden[0]) throw new Error("falta la orden tras --");
+-  const opciones = { exclusivo: false, estancadoMin: 20, maxMin: 90, orden };
++  const opciones = { exclusivo: requiereExclusividad(orden), estancadoMin: 20, maxMin: 90, orden };
+   let sinEstancado = false;
+   for (let i = 0; i < args.length; i++) {
+     switch (args[i]) {
+@@ -399,7 +403,12 @@ async function principal(args) {
+   }
+   if (accion !== "ejecutar" || separador === -1) throw new Error("uso: pesado.mjs ejecutar […] -- <orden…> | estado");
+   const opciones = leerOpciones(flags, args.slice(separador + 1));
+-  return process.env.N8N_PESADO_TITULAR ? directo(opciones.orden) : ejecutar(opciones);
++  const titular = process.env.N8N_PESADO_TITULAR;
++  if (!titular) return ejecutar(opciones);
++  if (opciones.exclusivo && titular !== "exclusivo") {
++    throw new Error("la orden necesita un turno exclusivo; relanza el trabajo exterior con --exclusivo");
++  }
++  return directo(opciones.orden);
+ }
+ 
+ try {
+diff --git a/package.json b/package.json
+index a9087f8..7663bdd 100644
+--- a/package.json
++++ b/package.json
+@@ -10,18 +10,18 @@
+     "dev": "sh -c 'for arg do case \"$arg\" in -H*|--hostname|--hostname=*) echo \"La escucha se fija en 127.0.0.1\" >&2; exit 2;; esac; done; exec next dev -H 127.0.0.1 \"$@\"' --",
+     "start": "sh -c 'for arg do case \"$arg\" in -H*|--hostname|--hostname=*) echo \"La escucha se fija en 127.0.0.1\" >&2; exit 2;; esac; done; exec next start -H 127.0.0.1 \"$@\"' --",
+     "build": "next build",
+-    "test": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
++    "test": "node herramientas/pesado.mjs ejecutar --exclusivo -- sh -c 'exec vitest run ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "test:live": "N8N_LIVE=1 vitest run tests/live",
+     "typecheck": "tsc --noEmit",
+     "lint": "eslint --max-warnings 0",
+-    "verificar": "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c 'pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados && exec pnpm mutar \"$@\"' --",
++    "verificar": "node herramientas/pesado.mjs ejecutar --exclusivo -- node herramientas/verificar.mjs producto sh -c 'sin_mutantes=; for arg do shift; case \"$arg\" in --sin-mutantes) sin_mutantes=1;; *) set -- \"$@\" \"$arg\";; esac; done; pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados || exit $?; [ -n \"$sin_mutantes\" ] || exec pnpm mutar \"$@\"' --",
+     "eval": "tsx --env-file=.env.local eval/cli.ts",
+     "contradicciones:medir": "tsx --env-file-if-exists=.env.local eval/medir-contradicciones.ts",
+     "contradicciones:validar": "tsx eval/contradicciones.ts",
+     "db:migrate": "tsx src/cache/migrate.ts",
+-    "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
++    "test:cobertura": "node herramientas/pesado.mjs ejecutar --exclusivo -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "duplicados": "jscpd",
+-    "mutar": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec stryker run ${N8N_PESADO_PROCESOS:+--concurrency \"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
++    "mutar": "node herramientas/pesado.mjs ejecutar --exclusivo -- sh -c 'exec stryker run ${N8N_PESADO_PROCESOS:+--concurrency \"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "mutar:herramientas": "node herramientas/pesado.mjs ejecutar --exclusivo -- sh -c 'exec stryker run stryker.herramientas.json ${N8N_PESADO_PROCESOS:+--concurrency \"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "sin-usar": "knip"
+   },
