@@ -12,6 +12,18 @@
   --borde: color-mix(in srgb, var(--tinta) 56%, var(--hoja));
   --sombra: light-dark(#1c273315, #00000035);
   --velo: #10192373;
+  --texto-foto: #ffffff;
+  --tinta-foto: #18212a;
+  --negativo: #10171d;
+  --foto-izquierda: linear-gradient(
+    90deg,
+    #0d141bf2 0%,
+    #11181ddf 26%,
+    #12191f85 47%,
+    #12191f11 67%,
+    transparent 100%
+  );
+  --foto-compacta: linear-gradient(90deg, #0d141bee, #0f14199f 85%, #0f141970);
   --interfaz: var(--letra-controles, "Atkinson Hyperlegible"), sans-serif;
   --legal: var(--letra-lectura, "Literata Variable"), serif;
   --texto: 1rem;

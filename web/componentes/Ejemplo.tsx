@@ -1,38 +1,83 @@
 "use client";
-import { useState, useRef, useEffect, type RefObject } from "react";
+import { useState, useRef, useLayoutEffect, type RefObject } from "react";
 import Link from "next/link";
-import { CheckCheck, ArrowUpRight, ArrowDownRight, ArrowUp, ArrowLeftRight, Search } from "lucide-react";
+import {
+  CheckCheck,
+  ArrowUpRight,
+  ArrowUp,
+  ArrowLeftRight,
+  Search,
+  FolderOpen,
+  ChevronDown,
+} from "lucide-react";
+import { Button } from "./ui/button";
+import { Correspondencia } from "./arte/Correspondencia";
 import { fecha, enlaceBOE } from "../lib/fecha";
 import { rutaNorma } from "../lib/boe/articulo";
 import type { EjemploReal } from "../lib/ejemplo";
 import { Regla } from "./normas/Regla";
 import { Avisos } from "./chat/Resultado";
 import { Fuente } from "./Fuente";
-import { Literal } from "./chat/Folios";
+
 import { PrepararCita } from "./chat/PrepararCita";
 
 type Muestra = { datos: EjemploReal; indice: number };
-function CitaEjemplo({ datos, indice }: Muestra) {
-  const texto = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const caja = texto.current;
-    const marca = caja?.querySelector("mark");
-    if (!caja || !marca) return;
-    const { top, bottom } = marca.getBoundingClientRect();
-    const marco = caja.getBoundingClientRect();
-    if (top < marco.top || bottom > marco.bottom - 32)
-      caja.scrollTop += top - marco.top - caja.clientHeight / 3;
-  }, [indice]);
+type Elegir = (indice: number, origen: HTMLButtonElement, seguir?: boolean) => void;
+
+function Contexto({ datos, indice, ampliar }: Muestra & { ampliar: boolean }) {
+  const [completo, mostrar] = useState(ampliar);
+  const { antes, cita, despues } = datos.frases[indice];
+  const previo = antes.split(" ").slice(-7).join(" ");
+  const posterior = despues.split(" ").slice(0, 6).join(" ");
   return (
-    <div
-      ref={texto}
-      className="extracto texto-legal"
-      tabIndex={0}
-      role="region"
-      aria-label="Texto del artículo"
-    >
-      <Literal texto={datos.version.text} cita={datos.frases[indice].cita} />
-    </div>
+    <>
+      <blockquote aria-label="Cita del artículo" className="extracto texto-legal" aria-live="polite">
+        {completo || antes === previo ? antes : "… " + previo}
+        <mark>{cita}</mark>
+        {completo || despues === posterior ? despues : posterior + "…"}
+      </blockquote>
+      <div className="entre acciones-cita">
+        <span className="linea firma">
+          <CheckCheck aria-hidden="true" size={18} />
+          Cita literal comprobada
+        </span>
+        <PrepararCita cita={cita} referencia={datos.referencia} />
+      </div>
+      <button className="abrir-parrafo" aria-expanded={completo} onClick={() => mostrar(!completo)}>
+        {completo ? "Ver fragmento" : "Ver párrafo completo"}{" "}
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      <Correspondencia seleccion={indice} />
+    </>
+  );
+}
+
+function PieAplicado({ datos }: { datos: EjemploReal }) {
+  return (
+    <>
+      <details className="contexto-publico">
+        <summary>
+          Leer el artículo completo <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <div
+          className="texto-legal texto-completo"
+          role="region"
+          aria-label="Texto del artículo"
+          tabIndex={0}
+        >
+          {datos.version.text}
+        </div>
+      </details>
+      <div className="datos-copia ayuda">
+        <p>
+          Redacción fijada por{" "}
+          <a href={enlaceBOE(datos.version.idNorma)} target="_blank" rel="noreferrer">
+            {datos.version.idNorma}
+          </a>
+        </p>
+        <p>Publicada el {fecha(datos.version.fechaPublicacion)}</p>
+      </div>
+    </>
   );
 }
 
@@ -41,33 +86,36 @@ function FolioPublico({
   indice,
   hoja,
   volver,
-}: Muestra & { hoja: RefObject<HTMLElement | null>; volver: () => void }) {
+  revision,
+  ampliar,
+}: Muestra & {
+  revision: number;
+  ampliar: boolean;
+  hoja: RefObject<HTMLElement | null>;
+  volver: () => void;
+}) {
   return (
     <article className="prueba-papel" ref={hoja} tabIndex={-1} aria-label="Folio F1">
-      <button className="accion volver-frase" onClick={volver}>
-        <ArrowUp size={15} />
-        Volver a la frase
-      </button>
-      <header className="entre">
-        <h3>Artículo 9 · Plazo mínimo</h3>
+      {revision > 0 && (
+        <button className="accion volver-frase" onClick={volver}>
+          <ArrowUp size={15} />
+          Volver a la frase
+        </button>
+      )}
+      <header className="linea cabecera-prueba">
         <span className="numero-folio">F1</span>
+        <h3>{datos.epigrafe}</h3>
       </header>
-      <p className="ayuda">{datos.titulo}</p>
-      <p className="ayuda">Fecha de referencia · {fecha(datos.refDate)}</p>
-      <p className="ayuda">
-        Redacción fijada por{" "}
-        <a href={enlaceBOE(datos.version.idNorma)} target="_blank" rel="noreferrer">
-          {datos.version.idNorma}
-        </a>
-      </p>
-      <Regla aplicada base={datos.version} versiones={datos.versiones} key={indice}>
-        <div className="entre acciones-cita">
-          <span className="linea firma">
-            <CheckCheck aria-hidden="true" size={17} /> Cita literal comprobada
-          </span>
-          <PrepararCita cita={datos.frases[indice].cita} referencia={datos.referencia} />
-        </div>
-        <CitaEjemplo datos={datos} indice={indice} />
+      <p className="ley-ejemplo">{datos.titulo}</p>
+      <Regla
+        aplicada
+        muestra
+        base={datos.version}
+        versiones={datos.versiones}
+        key={revision}
+        pie={<PieAplicado datos={datos} />}
+      >
+        <Contexto {...{ datos, indice, ampliar }} />
       </Regla>
       <div className="linea enlaces-norma">
         <Link className="linea" href={rutaNorma(datos.id, datos.bloque)}>
@@ -82,45 +130,102 @@ function FolioPublico({
   );
 }
 
+function RespuestaGrabada({ datos, indice, ver }: Muestra & { ver: Elegir }) {
+  const elegida = datos.frases[indice];
+  return (
+    <div className="prueba-respuesta">
+      <h2>¿Cinco años o siete?</h2>
+      <p>Prórroga del alquiler de una vivienda</p>
+      <div className="opciones-cita" role="group" aria-label="Frases de la grabación">
+        {datos.frases.map((f, i) => (
+          <button
+            key={f.tema}
+            aria-pressed={i === indice}
+            aria-label={indice === i ? f.tema : f.tema + ". " + f.afirmacion}
+            onClick={(e) => ver(i, e.currentTarget)}
+          >
+            {f.tema}
+          </button>
+        ))}
+      </div>
+      <button
+        className="frase-elegida"
+        aria-label={elegida.afirmacion + " F1"}
+        onClick={(e) => ver(indice, e.currentTarget, true)}
+      >
+        <span>{elegida.afirmacion}.</span>
+        <span className="ref-folio">F1</span>
+      </button>
+      <details className="respuesta-integra">
+        <summary>
+          Ver la respuesta completa <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        {datos.frases.map(({ original }, i) => (
+          <p className="texto-legal" key={i}>
+            {original}{" "}
+            <button
+              className="ref-folio"
+              onClick={(e) => ver(i, e.currentTarget, true)}
+              aria-label={"Cotejar la frase " + (i + 1)}
+            >
+              F1
+            </button>
+          </p>
+        ))}
+      </details>
+      <div className="pista">
+        <p>
+          La grabación resume el artículo. Revise las condiciones de la prórroga en el apartado 1 y las
+          excepciones de los apartados 3 y 4.
+        </p>
+        <p className="ayuda">Fecha de referencia · {fecha(datos.refDate)}</p>
+        <p className="ayuda">Consolidación del BOE · {fecha(datos.consolidacion)}</p>
+      </div>
+    </div>
+  );
+}
+
+function mostrarFolio(hoja: HTMLElement, movil: boolean) {
+  if (movil) hoja.focus({ preventScroll: true });
+  const literal = hoja.querySelector("mark")?.getBoundingClientRect();
+  if (movil || (literal && (literal.top < 0 || literal.bottom > innerHeight)))
+    hoja.scrollIntoView({ block: "start" });
+}
+
 function Cotejo({ datos, indice, elegir }: Muestra & { elegir: (i: number) => void }) {
   const hoja = useRef<HTMLElement>(null);
-  const listado = useRef<HTMLDivElement>(null);
-  function ver(i: number) {
+  const origen = useRef<HTMLButtonElement>(null);
+  const [{ revision, ampliar }, reabrir] = useState({ revision: 0, ampliar: false });
+  const seguirFolio = useRef(false);
+  const ver: Elegir = (i, boton, seguir = false) => {
+    origen.current = boton;
+    seguirFolio.current = seguir;
     elegir(i);
-    if (!matchMedia("(max-width: 820px)").matches) return;
-    hoja.current?.focus({ preventScroll: true });
-    hoja.current?.scrollIntoView({ block: "start" });
-  }
+    const completo = seguir && matchMedia("(min-width: 821px)").matches;
+    reabrir((n) => ({ revision: n.revision + 1, ampliar: completo }));
+  };
+  useLayoutEffect(() => {
+    if (!revision || !hoja.current) return;
+    const movil = matchMedia("(max-width: 820px)").matches;
+    if (!seguirFolio.current) {
+      if (movil) origen.current?.closest(".opciones-cita")?.scrollIntoView({ block: "start" });
+      return;
+    }
+    mostrarFolio(hoja.current, movil);
+  }, [revision]);
   function volver() {
-    const actual = listado.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
-    actual?.focus({ preventScroll: true });
-    actual?.scrollIntoView({ block: "center" });
+    const boton =
+      origen.current
+        ?.closest(".opciones-cita")
+        ?.parentElement?.querySelector<HTMLButtonElement>(".frase-elegida") ?? origen.current;
+    boton?.focus({ preventScroll: true });
+    boton?.scrollIntoView({ block: "center" });
   }
   return (
     <>
       <div className="pareja">
-        <div>
-          <h2>¿Cinco años o siete?</h2>
-          <p>
-            En un alquiler de vivienda importa quién arrienda. Pulse una frase para leer su cita en el
-            artículo.
-          </p>
-          <div className="opciones-cita" ref={listado}>
-            {datos.frases.map((f, i) => (
-              <button key={i} aria-pressed={i === indice} onClick={() => ver(i)}>
-                <span>{f.afirmacion}</span>
-                <span className="ref-folio">
-                  F1 <ArrowDownRight size={14} />
-                </span>
-              </button>
-            ))}
-          </div>
-          <p className="pista ayuda">
-            Elija otra fecha en la regla de vigencia para ver qué cambió respecto a la redacción de la
-            respuesta.
-          </p>
-        </div>
-        <FolioPublico {...{ datos, indice, hoja, volver }} />
+        <RespuestaGrabada {...{ datos, indice, ver }} />
+        <FolioPublico {...{ datos, indice, hoja, volver, revision, ampliar }} />
       </div>
       <Avisos avisos={datos.avisos} />
     </>
@@ -130,8 +235,8 @@ function Cotejo({ datos, indice, elegir }: Muestra & { elegir: (i: number) => vo
 function Limite({ datos }: { datos: NonNullable<EjemploReal["abstencion"]> }) {
   return (
     <>
-      <div className="pareja">
-        <div>
+      <div className="pareja limite">
+        <div className="prueba-respuesta">
           <h2>¿Por qué se abstuvo?</h2>
           <p>
             En otra consulta, sobre desistimiento del alquiler, el asistente encontró una ley
@@ -172,12 +277,16 @@ export function Ejemplo({ datos }: { datos: EjemploReal }) {
   return (
     <section className="ejemplo" aria-label="Ejemplo de cotejo" id="ejemplo" tabIndex={-1}>
       <div className="entre grabacion">
-        <p role="status">{segunda ? "Abstención grabada" : "Respuesta grabada"}</p>
+        <div className="linea pestana-ejemplo">
+          <FolderOpen size={17} aria-hidden="true" />
+          <span role="status">{segunda ? "Abstención grabada" : "Respuesta grabada"}</span>
+        </div>
+        <span className="ayuda sin-registro">Arrendamientos urbanos</span>
         {datos.abstencion && (
-          <button className="boton" onClick={() => alternar(!limite)}>
-            <ArrowLeftRight size={17} />
+          <Button variant="ghost" size="sm" onClick={() => alternar(!limite)}>
+            <ArrowLeftRight size={16} aria-hidden="true" />
             {segunda ? "Ver el cotejo" : "Ver una abstención"}
-          </button>
+          </Button>
         )}
       </div>
       {segunda ? <Limite datos={segunda} /> : <Cotejo {...{ datos, indice, elegir }} />}

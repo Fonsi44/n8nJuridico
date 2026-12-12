@@ -38,7 +38,7 @@ La consulta local y la prueba de navegador pueden coexistir. Para ello use `pnpm
 
 ## Portada y contenido editorial
 
-La demostración pública lee en el servidor la respuesta grabada del alquiler y contrasta sus versiones con la copia local. No envía preguntas ni ofrece como propia una respuesta a lo que escriba el visitante. Los grabados son SVG originales de `componentes/arte/`. Las páginas de aviso legal, privacidad y condiciones son borradores y requieren la revisión del propietario.
+La demostración pública lee en el servidor la respuesta grabada del alquiler y contrasta sus versiones con la copia local. No envía preguntas ni ofrece como propia una respuesta a lo que escriba el visitante. Los cuatro temas mantienen su posición. F1 identifica el mismo artículo. El subrayado se limita al texto de la grabación dentro del párrafo y «Preparar cita» incluye su referencia. En el modo de comparación se retiran los controles de la versión aplicada. La coincidencia literal no certifica la interpretación. Las fotografías se sirven desde `public/fotos/` mediante `getImageProps`. Autores, fichas de Wikimedia Commons y licencias en `/creditos`. Las páginas de aviso legal, privacidad y condiciones son borradores y requieren la revisión del propietario.
 
 El método admite un archivo opcional `web/content/metricas.json`, con un array de objetos `{ nombre, valor, unidad, fecha }`, valor numérico y fecha ISO. Este formato se propone al núcleo para las mediciones autorizadas. Si falta o no es válido, se omite la sección. La ruta de precios necesita tanto `WEB_PRECIOS=1` como planes aprobados en `config/planes.ts`.
 

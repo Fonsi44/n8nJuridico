@@ -1,65 +1,119 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, useRef, useLayoutEffect, type KeyboardEvent, type ReactNode } from "react";
+import { Tooltip, TooltipTrigger, TooltipContent } from "../ui/tooltip";
 import { ArrowLeftRight, BookOpen, Undo2 } from "lucide-react";
 import { fecha, enlaceBOE } from "../../lib/fecha";
 import type { Version } from "../../lib/chat/contrato";
 import { indiceVersion } from "../../lib/boe/articulo";
 import { cambios } from "../../lib/boe/diferencias";
 
-type Datos = { versiones: Version[]; base: Version; aplicada?: boolean; children: ReactNode };
+type Datos = {
+  versiones: Version[];
+  base: Version;
+  aplicada?: boolean;
+  muestra?: boolean;
+  pie?: ReactNode;
+  children: ReactNode;
+};
 type Eje = {
   versiones: Version[];
   actual: number;
   referencia: number;
   aplicada: boolean;
   elegir: (i: number) => void;
+  selector?: boolean;
 };
 
-function EjeVigencia({ versiones, actual, referencia, aplicada, elegir }: Eje) {
-  const [indice, senalar] = useState<number>();
-  const nombre = aplicada ? "aplicada" : "referencia";
+function recorrer(e: KeyboardEvent<HTMLButtonElement>, i: number, n: number) {
+  const siguiente: Record<string, number> = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: n - 1 };
+  const posicion = siguiente[e.key];
+  if (posicion === undefined) return;
+  e.preventDefault();
+  const botones = e.currentTarget.parentElement?.querySelectorAll("button");
+  botones?.[Math.max(0, Math.min(n - 1, posicion))]?.focus();
+}
+function SelectorDeFecha({ versiones, actual, elegir }: Pick<Eje, "versiones" | "actual" | "elegir">) {
   return (
-    <section className="regla" aria-label="Regla de vigencia">
-      <div className="entre">
-        <h4>Regla de vigencia</h4>
-        <span className="ayuda">
-          {versiones.length === 1 ? "Una redacción" : versiones.length + " redacciones"}
-        </span>
-      </div>
-      <div className="eje" onMouseLeave={() => senalar(undefined)}>
-        {versiones.map((v, i) => {
-          const etiqueta = fecha(v.fechaVigencia) + (i === referencia ? ", " + nombre : "");
-          return (
-            <button
-              type="button"
-              key={i}
-              aria-label={etiqueta}
-              title={etiqueta}
-              aria-pressed={i === actual}
-              data-base={i === referencia}
-              onMouseEnter={() => senalar(i)}
-              onFocus={() => senalar(i)}
-              onBlur={() => senalar(undefined)}
-              onClick={() => elegir(i)}
-            >
-              <span />
-            </button>
-          );
-        })}
-      </div>
-      <div className="entre fechas-eje" aria-hidden="true">
-        <span>{versiones[0].fechaVigencia.slice(0, 4)}</span>
-        <span>{fecha(versiones[indice ?? actual].fechaVigencia)}</span>
-        <span>{versiones.at(-1)?.fechaVigencia.slice(0, 4)}</span>
-      </div>
-      <p className="ayuda">
-        ◆ {aplicada ? "Aplicada" : "Referencia"} · {fecha(versiones[referencia].fechaVigencia)}
-      </p>
-    </section>
+    <select
+      aria-label="Elegir redacción"
+      value={actual}
+      onChange={(e) => elegir(Number(e.target.value))}
+    >
+      {versiones.map((v, i) => (
+        <option key={i} value={i}>
+          {fecha(v.fechaVigencia)}
+        </option>
+      ))}
+    </select>
   );
 }
 
-function Diferencias({ elegida, base }: { elegida: Version; base: Version }) {
+function EjeVigencia({ versiones, actual, referencia, aplicada, elegir, selector }: Eje) {
+  const nombre = aplicada ? "aplicada" : "referencia";
+  return (
+    <section className="regla" aria-label="Regla de vigencia">
+      <div className="entre cabeza-regla">
+        <h4>Regla de vigencia</h4>
+        {selector && <SelectorDeFecha {...{ versiones, actual, elegir }} />}
+        <span className={selector ? "solo-lector" : "ayuda"}>
+          {versiones.length === 1 ? "Una redacción" : versiones.length + " redacciones"}
+        </span>
+      </div>
+      <div className="eje">
+        {versiones.map((v, i) => {
+          const etiqueta = fecha(v.fechaVigencia) + (i === referencia ? ", " + nombre : "");
+          return (
+            <Tooltip key={i}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={etiqueta}
+                  aria-pressed={i === actual}
+                  data-base={i === referencia}
+                  onKeyDown={(e) => recorrer(e, i, versiones.length)}
+                  onClick={() => elegir(i)}
+                >
+                  <span aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{etiqueta}</TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </div>
+      <div className="entre fechas-eje">
+        <span aria-hidden="true">{versiones[0].fechaVigencia.slice(0, 4)}</span>
+        <span>
+          {aplicada ? "Aplicada" : "Referencia"} ·{" "}
+          <time dateTime={versiones[referencia].fechaVigencia}>
+            {fecha(versiones[referencia].fechaVigencia)}
+          </time>
+        </span>
+        <span aria-hidden="true">{versiones.at(-1)?.fechaVigencia.slice(0, 4)}</span>
+      </div>
+    </section>
+  );
+}
+function Diferencias({
+  elegida,
+  base,
+  mostrar,
+}: {
+  elegida: Version;
+  base: Version;
+  mostrar?: boolean;
+}) {
+  const destino = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!mostrar || !destino.current) return;
+    const regla = destino.current.closest(".prueba-papel")?.querySelector(".regla");
+    if (
+      regla &&
+      (regla.getBoundingClientRect().top < 0 ||
+        destino.current.getBoundingClientRect().bottom > innerHeight)
+    )
+      regla.scrollIntoView({ block: "start" });
+  }, [mostrar]);
   const trozos = useMemo(() => cambios(elegida.text, base.text), [elegida, base]);
   return (
     <>
@@ -74,6 +128,7 @@ function Diferencias({ elegida, base }: { elegida: Version; base: Version }) {
         )}
       </p>
       <div
+        ref={destino}
         className="texto-legal literal diferencias"
         tabIndex={0}
         role="region"
@@ -94,10 +149,12 @@ function Comparacion({
   base,
   volver,
   aplicada,
+  mostrar,
 }: {
   elegida: Version;
   base: Version;
   volver: () => void;
+  mostrar?: boolean;
   aplicada: boolean;
 }) {
   const [leer, alternar] = useState(false);
@@ -139,15 +196,43 @@ function Comparacion({
           {elegida.text}
         </div>
       ) : (
-        <Diferencias elegida={elegida} base={base} />
+        <Diferencias elegida={elegida} base={base} mostrar={mostrar} />
       )}
     </>
   );
 }
 
-export function Regla({ versiones, base, aplicada = false, children }: Datos) {
+function AtajoComparacion({
+  versiones,
+  referencia,
+  elegir,
+}: Pick<Eje, "versiones" | "referencia" | "elegir">) {
+  if (referencia <= 0) return null;
+  return (
+    <button className="accion comparar-primera" onClick={() => elegir(0)}>
+      <ArrowLeftRight size={16} aria-hidden="true" />
+      Comparar con {versiones[0].fechaVigencia.slice(0, 4)}
+    </button>
+  );
+}
+
+export function Regla({ versiones, base, aplicada = false, muestra = false, pie, children }: Datos) {
   const referencia = indiceVersion(versiones, base);
   const [actual, elegir] = useState(referencia);
+  const mostrarCita = muestra && actual === referencia;
+  const regreso = useRef<HTMLSpanElement>(null);
+  const volverAlFolio = useRef(false);
+  useLayoutEffect(() => {
+    if (!volverAlFolio.current) return;
+    volverAlFolio.current = false;
+    const panel = regreso.current?.closest(".prueba-papel");
+    panel?.querySelector<HTMLElement>(".eje [aria-pressed=true]")?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "start" });
+  }, [actual]);
+  function volver() {
+    volverAlFolio.current = muestra;
+    elegir(referencia);
+  }
   if (referencia < 0)
     return (
       <>
@@ -155,19 +240,29 @@ export function Regla({ versiones, base, aplicada = false, children }: Datos) {
           La copia no recoge esta misma redacción. No se puede comparar con seguridad.
         </p>
         {children}
+        {pie}
       </>
     );
   return (
     <>
-      <EjeVigencia {...{ versiones, actual, referencia, aplicada, elegir }} />
+      {muestra && <span ref={regreso} hidden />}
+      {mostrarCita && children}
+      <EjeVigencia {...{ versiones, actual, referencia, aplicada, elegir, selector: muestra }} />
+      {mostrarCita && (
+        <>
+          <AtajoComparacion {...{ versiones, referencia, elegir }} />
+          {pie}
+        </>
+      )}
       {actual === referencia ? (
-        children
+        !muestra && children
       ) : (
         <Comparacion
           key={actual}
+          mostrar={muestra}
           elegida={versiones[actual]}
           base={base}
-          volver={() => elegir(referencia)}
+          volver={volver}
           aplicada={aplicada}
         />
       )}

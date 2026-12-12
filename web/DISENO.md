@@ -42,3 +42,15 @@ Revisé las capturas `base-1440`, `base-1024` y `base-390`. Con el tamaño ópti
 - `app/publica.css:56` — la versión anterior comprimía el titular hasta −0,06 em. Corregido en los tres tamaños.
 - `lib/tema.ts:5` — la elección implícita de sistema podía abrir el sitio en oscuro. Corregido para primeras visitas. Las preferencias explícitas se respetan en servidor.
 - `componentes/ui/button.tsx:6` — reemplazadas las utilidades predeterminadas por variantes con los mismos tokens en páginas y diálogos. Las ayudas y el separador ajustable quedan listos para emplearlos en el folio y la mesa.
+
+## Parte 2. Portada y cotejo de la LAU
+
+La primera composición de esta parte, solo tipográfica, dejaba la cita incompleta a la altura de un portátil. El propietario pidió fotografía real. Integré la [biblioteca de Salamanca, de Carlos Reusser Monsalvez](https://commons.wikimedia.org/wiki/File:Biblioteca_de_la_Universidad_de_Salamanca_(30041998444).jpg) y las [columnas del Congreso, de Dilema](https://commons.wikimedia.org/wiki/File:Columnas_y_fachada_del_Congreso_de_los_Diputados_de_Espa%C3%B1a.JPG). El recorte de la primera conserva la mesa y evita el reflejo del cristal. La segunda introduce la búsqueda. Las dos se sirven localmente, sin animación.
+
+Revisé la portada, sus cambios de fecha y los créditos en Chrome a 1440, 1024 y 390 px. En la primera iteración con foto el tamaño del titular desplazaba la regla. La escala ahora responde también a la altura. A 390 × 844 se ven la frase, el literal, el selector y los nueve controles. Con textos más largos hay que desplazarse. Dejo visible el contexto necesario para interpretar el fragmento y una acción para leer el párrafo entero. El título «¿Cinco años o siete?» es editorial. La grabación contiene la respuesta y sus fuentes, sin la pregunta original.
+
+- `componentes/Ejemplo.tsx:27` — el fragmento de siete años perdía la condición de prórroga. Se ve el contexto literal con el pasaje marcado y se puede ampliar. La copia para un escrito conserva solo el fragmento acreditado y su referencia.
+- `componentes/Ejemplo.tsx:139` — los temas cambiaban de lugar al pulsarlos. Permanecen en orden de lectura, con selección visible. Se recupera en móvil el foco del F1 usado en la respuesta completa.
+- `componentes/normas/Regla.tsx:35` — las fechas intermedias eran difíciles de descubrir en pantalla táctil. El selector permite elegirlas directamente y los puntos admiten flechas, Inicio y Fin.
+- `componentes/normas/Regla.tsx:219` — al cambiar a 1995 el artículo desplegable aún enseñaba 2026. El texto y los datos de publicación de la aplicada se ocultan durante la comparación. Los dos textos tienen sus fechas identificadas.
+- `componentes/Fotografia.tsx:12` — el estilo por defecto de la imagen provocaba dos errores de CSP. Se mantienen los tamaños adaptativos y se omite ese estilo sin relajar la política.

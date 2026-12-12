@@ -42,3 +42,100 @@ for (const width of vistas) {
     },
   );
 }
+
+for (const width of vistas) {
+  test("cotejo en la primera pantalla a " + width + " px", async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await page.goto("/");
+    const ejemplo = page.getByRole("region", { name: "Ejemplo de cotejo" });
+    const seleccion = ejemplo.getByRole("button", { name: /Si el arrendador es persona jurídica/ });
+    const regla = ejemplo.getByRole("region", { name: "Regla de vigencia" });
+    const fechas = regla.getByRole("button");
+    await expect(fechas).toHaveCount(9);
+    await expect(seleccion).toBeInViewport({ ratio: 0.9 });
+    await expect(seleccion).toContainText("F1");
+    if (width === 390) await seleccion.click();
+    await expect(ejemplo.locator("mark")).toBeInViewport({ ratio: 0.7 });
+    await expect(fechas.first()).toBeInViewport();
+    await expect(fechas.last()).toBeInViewport();
+    await expect(regla.getByRole("button", { name: /8 de octubre de 2026.*aplicada/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await captura(page, "portada-" + width);
+    await fechas.last().focus();
+    await fechas.last().press("ArrowLeft");
+    await expect(fechas.nth(7)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(fechas.first()).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(ejemplo.getByRole("region", { name: "Cambios en la redacción" })).toBeVisible();
+    await expect(ejemplo.locator("ins").first()).toBeVisible();
+    await captura(page, "cambio-" + width);
+    await accesible(page);
+  });
+}
+
+test("al comparar se retira la conexión con la cita y repetir F1 recupera el pasaje", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  const f1 = page.getByRole("button", { name: /Si el arrendador es persona jurídica/ });
+  await expect(f1).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Cita literal comprobada")).toBeInViewport();
+  await page.getByRole("button", { name: /1 de enero de 1995/ }).click();
+  await expect(page.getByRole("region", { name: "Cambios en la redacción" })).toBeVisible();
+  await expect(page.locator("svg.correspondencia path")).not.toBeVisible();
+  await f1.click();
+  await expect(page.locator("mark")).toHaveText(
+    "o de siete años si el arrendador fuese persona jurídica",
+  );
+  await expect(page.locator("svg.correspondencia path")).toBeVisible();
+});
+
+test("desde la portada se llega a los resultados por título con Intro", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("searchbox", { name: "Título de la norma" }).fill("Ley 29/1994");
+  await page.getByRole("searchbox").press("Enter");
+  await expect(page.getByRole("link", { name: /^Ley 29.1994, de 24/ })).toBeVisible();
+});
+
+for (const width of [1440, 390])
+  test(
+    "fotografía de apertura y prueba completa visibles desde el inicio a " + width + " px",
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+      await page.goto("/");
+      const imagen = page.getByRole("img", { name: /biblioteca/i }).first();
+      await expect(imagen).toBeInViewport();
+      await imagen.evaluate((n) => (n as HTMLImageElement).decode());
+      expect(await imagen.evaluate((n) => (n as HTMLImageElement).naturalWidth)).toBeGreaterThanOrEqual(
+        360,
+      );
+      expect(await imagen.evaluate((n) => new URL((n as HTMLImageElement).currentSrc).origin)).toBe(
+        new URL(page.url()).origin,
+      );
+      await expect(page.locator("mark")).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("button", { name: /8 de octubre de 2026.*aplicada/ }),
+      ).toBeInViewport();
+      await expect(page.getByRole("link", { name: /Créditos fotográficos/ })).toBeVisible();
+      await page.getByRole("button", { name: "Comparar con 1995" }).click();
+      await expect(page.getByRole("region", { name: "Cambios en la redacción" })).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Cambios en la redacción" }).locator("ins").first(),
+      ).toBeInViewport();
+    },
+  );
+
+test("la portada sirve sus fotos sin excepciones en la política de seguridad", async ({ page }) => {
+  const errores: string[] = [];
+  page.on("console", (mensaje) => {
+    if (mensaje.type() === "error") errores.push(mensaje.text());
+  });
+  await page.goto("/");
+  await page.getByRole("img", { name: /Congreso/ }).scrollIntoViewIfNeeded();
+  await page.getByRole("img", { name: /Congreso/ }).evaluate((n) => (n as HTMLImageElement).decode());
+  expect(errores).toEqual([]);
+});

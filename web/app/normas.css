@@ -125,84 +125,92 @@
 .regla .ayuda {
   font-size: 0.85rem;
 }
-.regla > p {
-  margin-top: 0.55rem;
-}
 .eje {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(1.7rem, 1fr);
-  overflow-x: auto;
-  padding: 0.32rem 0.15rem 0;
+  padding: 0.15rem 0.1rem 0;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x proximity;
 }
 .eje button {
-  min-height: 2.55rem;
-  position: relative;
-  isolation: isolate;
+  min-height: 2.9rem;
   display: grid;
   place-items: center;
+  position: relative;
+  isolation: isolate;
+  scroll-snap-align: center;
 }
 .eje button:focus-visible {
   outline-offset: -3px;
-  border-radius: 0.35rem;
+  border-radius: 0.32rem;
 }
-.eje button::before {
-  content: "";
+.eje button::before,
+.eje button::after {
+  pointer-events: none;
   position: absolute;
-  width: 100%;
+  content: "";
+  inset-inline: 0;
+  top: 50%;
   height: 1px;
   background: var(--borde);
-  top: 50%;
-  left: 0;
   z-index: -1;
 }
-.eje button:first-child::before {
-  width: 50%;
-  left: 50%;
+.eje button::after {
+  height: 0.38rem;
+  inset-inline: calc(50% + 1px) calc(-50% + 1px);
+  transform: translateY(-50%);
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 calc(20% - 1px),
+    var(--canto) calc(20% - 1px) 20%
+  );
 }
-.eje button:last-child::before {
-  width: 50%;
-}
+.eje button:last-child::after,
 .eje button:only-child::before {
   display: none;
 }
+.eje button:first-child::before {
+  left: 50%;
+}
+.eje button:last-child::before {
+  right: 50%;
+}
 .eje button span {
+  position: relative;
   display: block;
-  height: 0.85rem;
-  width: 0.2rem;
-  background: var(--grafito);
-  transition:
-    height 0.14s ease,
-    transform 0.14s ease;
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  border: 1.6px solid var(--tinta);
+  background: var(--hoja);
+  transition: transform 0.15s ease-out;
 }
 .eje button[data-base="true"] span {
-  background: var(--tinta);
-  width: 0.75rem;
-  height: 0.75rem;
-  transform: rotate(45deg);
-}
-.eje button[aria-pressed="true"]:not([data-base="true"]) span {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
+  border-radius: 0.12rem;
+  width: 0.79rem;
+  height: 0.79rem;
+  rotate: 45deg;
   background: var(--tinta);
 }
 .eje button[aria-pressed="true"] span {
+  background: var(--tinta);
   box-shadow:
     0 0 0 3px var(--hoja),
-    0 0 0 4px var(--tinta);
+    0 0 0 4.5px var(--tinta);
 }
 .eje button:hover:not(:disabled) {
   background: none;
 }
-.eje button:hover:not([aria-pressed="true"]):not([data-base="true"]) span {
-  height: 1.5rem;
+.eje button:hover:not([aria-pressed="true"]) span {
+  transform: scale(1.4);
   background: var(--tinta);
 }
 .fechas-eje {
-  font-size: 0.86rem;
-  font-variant-numeric: tabular-nums;
+  font-size: var(--detalle);
   color: var(--grafito);
+  gap: 0.45rem;
 }
 .fechas-eje span:nth-child(2) {
   color: var(--tinta);

@@ -14,6 +14,7 @@ import "./expedientes.css";
 import "./chat.css";
 import "./normas.css";
 import "./publica.css";
+import "./portada.css";
 
 export const metadata: Metadata = {
   title: { default: "Cotejo · Consulta jurídica", template: "%s · Cotejo" },

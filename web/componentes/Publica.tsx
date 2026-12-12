@@ -15,6 +15,9 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
       <header className="entre cabecera-publica">
         <Marca />
         <nav className="linea" aria-label="Navegación principal">
+          <Link href="/#expedientes" className="accion enlace-metodo">
+            Expedientes
+          </Link>
           <Link href="/normas" className="accion enlace-metodo">
             Normas
           </Link>
@@ -43,6 +46,7 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
           <Link href="/legal/aviso">Aviso legal</Link>
           <Link href="/legal/privacidad">Privacidad</Link>
           <Link href="/legal/condiciones">Condiciones</Link>
+          <Link href="/creditos">Créditos fotográficos</Link>
         </nav>
       </footer>
     </div>
