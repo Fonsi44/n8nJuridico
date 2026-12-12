@@ -58,7 +58,8 @@ se diseñó tras una réplica en vivo de esta misma batería: la cifra es optimi
    después y lo dice su docstring. No afecta a la regla, que lee solo `alcance.py`.
 
 3. La comprobación previa a la base no se archivó (ver «Lectura de la copia»): el requisito queda sin acreditar con
-   evidencia archivada; lo sustituye la prueba sobre la base de datos del punto 4, obtenida después.
+   evidencia archivada. El punto 4 aporta un indicio retrospectivo, no lo sustituye: **la sonda previa queda sin
+   acreditar**.
 
 ## Lo que corrió a la vez
 
@@ -105,11 +106,11 @@ con un `fetch` que registra las rutas no debe pedir ningún `/texto`»). Está m
    las seis réplicas hay menos peticiones que búsquedas registradas (base 376/462, 245/430, 235/456; T44 207/258,
    172/261, 134/267). La diferencia **no identifica** cuántas búsquedas salieron de la caché ni excluye por sí sola una
    petición `/texto`.
-4. **Prueba sobre la base de datos (2026-12-12, después de A08):** las 143 normas que aparecen en `candidatasPipeline` o
-   `bloquesPrevios` de las seis réplicas tienen copia elegible (`source_updated_at = copy_updated_at`: 143 de 143, 0 sin
-   copia, 0 desfasadas), y la última lectura de su ficha y de sus bloques es de las 04:39:34 UTC, anterior a las dos
-   etapas. Sin copia elegible, el conector pide la norma al BOE y la guarda con `putNorma`, que reescribe `fetched_at`
-   (`src/cache/cached-connector.ts:72-79`, `src/cache/repo.ts:74,98-104`: con la misma versión la actualización se acepta y `fetched_at` toma su valor por
-   defecto, `statement_timestamp()`); como ninguna de esas filas cambió durante las
-   etapas, **ninguna norma de las etapas se leyó del BOE por `/texto`**. Las sincronizaciones previas a cada etapa
-   actualizaron 0 normas.
+4. **Indicio retrospectivo sobre la base de datos (2026-12-12, después de A08; no es prueba):** las 143 normas que
+   aparecen en `candidatasPipeline` o `bloquesPrevios` de las seis réplicas tienen copia elegible
+   (`source_updated_at = copy_updated_at`: 143 de 143, 0 sin copia, 0 desfasadas), y la última `fetched_at` de su ficha es
+   de las 04:39:34 UTC, anterior a las dos etapas. Sin copia elegible, el conector pide `/texto` y llama a `putNorma`,
+   cuyo UPSERT aceptado renueva `source_docs.fetched_at` (`src/cache/cached-connector.ts:72-79`, `src/cache/repo.ts:98-104`).
+   Es **compatible** con que no se pidiera ningún `/texto`, pero no lo demuestra: esa rama no escribe bloques (sus
+   marcas no dicen nada), una versión anterior puede rechazarse sin escribir, y el ejecutor solo guarda la traza del
+   intento final de cada caso (`eval/run.ts:518`). Revisado con gpt-6.2-sol, sustituto del advisor.
