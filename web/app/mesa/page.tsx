@@ -3,10 +3,13 @@ import { redirect, notFound } from "next/navigation";
 import { z } from "zod";
 import { Consulta } from "../../componentes/Consulta";
 import { cuentaActual } from "../../lib/cuenta/sesion";
-import { historial, leerConversacion } from "../../lib/chat/historial";
+import { perfilDe } from "../../lib/mesa";
+import { leerConversacion } from "../../lib/chat/historial";
 
 export const metadata = { title: "Mesa de trabajo", robots: { index: false, follow: false } };
-const ruta = z.object({ conversacion: z.uuid().optional() });
+const ruta = z
+  .object({ conversacion: z.uuid().optional(), borrador: z.uuid().optional() })
+  .refine((d) => !(d.conversacion && d.borrador));
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Mesa({ searchParams }: Props) {
@@ -24,16 +27,17 @@ export default async function Mesa({ searchParams }: Props) {
     return <Consulta key="nueva" iniciales={[]} {...opciones} />;
   }
   const [registro, iniciales] = await Promise.all([
-    historial(cuenta.id),
+    perfilDe(cuenta),
     id ? leerConversacion(cuenta.id, id) : [],
   ]);
   if (id && !iniciales.length) notFound();
   return (
     <Consulta
-      key={id ?? "nueva"}
+      key={id ?? parametros.data.borrador ?? "nueva"}
+      borrador={parametros.data.borrador}
       iniciales={iniciales}
       {...opciones}
-      perfil={{ correo: cuenta.correo, ...registro }}
+      perfil={registro}
     />
   );
 }

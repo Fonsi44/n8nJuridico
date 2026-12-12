@@ -1,0 +1,75 @@
+import { z } from "zod";
+import type { TurnoVisible } from "../chat/contrato";
+
+export const identificador = z.uuid();
+const linea = (limite: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(limite)
+    .regex(/^[^\0\n\r]+$/);
+const nombre = linea(120);
+export const nuevaCarpeta = z.strictObject({ nombre, turno: identificador.optional() });
+export type NuevaCarpeta = z.infer<typeof nuevaCarpeta>;
+export const cambio = z.discriminatedUnion("accion", [
+  z.strictObject({
+    accion: z.literal("anotar"),
+    compartidoEsperado: z.boolean(),
+    texto: z
+      .string()
+      .trim()
+      .min(1)
+      .max(4000)
+      .regex(/^[^\0]+$/),
+  }),
+  z.strictObject({
+    accion: z.literal("tarea"),
+    compartidoEsperado: z.boolean(),
+    titulo: linea(200),
+    fecha: z.iso.date().refine((d) => d.slice(0, 4) !== "0000"),
+  }),
+  z.strictObject({ accion: z.literal("resolver"), id: identificador, hecha: z.boolean() }),
+  z.strictObject({ accion: z.literal("compartir"), compartido: z.boolean() }),
+  z.strictObject({
+    accion: z.literal("guardar"),
+    turno: identificador,
+    compartidoEsperado: z.boolean(),
+  }),
+]);
+export type Cambio = z.infer<typeof cambio>;
+export const carpeta = z.object({
+  id: identificador,
+  nombre,
+  compartido: z.boolean(),
+  propio: z.boolean(),
+  despacho: z.string(),
+});
+export type Carpeta = z.infer<typeof carpeta>;
+export const nota = z.object({
+  id: identificador,
+  autor: z.string(),
+  texto: z.string(),
+  creada: z.date().transform((d) => d.toISOString()),
+});
+export const tarea = z.object({
+  id: identificador,
+  autor: z.string(),
+  titulo: z.string(),
+  fecha: z.iso.date(),
+  hecha: z.boolean(),
+});
+export const evento = z.object({
+  id: z.string(),
+  autor: z.string(),
+  detalle: z.string(),
+  fecha: z.date().transform((d) => d.toISOString()),
+});
+export type Guardado = TurnoVisible & { id: string; autor: string };
+export type Expediente = Carpeta & {
+  notas: z.infer<typeof nota>[];
+  tareas: z.infer<typeof tarea>[];
+  guardados: Guardado[];
+  actividad: z.infer<typeof evento>[];
+};
+export const rutaExpediente = (id: string) => "/expedientes/" + encodeURIComponent(id);

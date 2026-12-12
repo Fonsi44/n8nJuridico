@@ -1,3 +1,4 @@
+import { gastoPorMensaje } from "../../config/nucleo";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { PoolClient } from "pg";
@@ -39,7 +40,7 @@ export async function leerConversacion(cuenta: string, id: string) {
       [cuenta, z.uuid().parse(id)],
     ),
   );
-  return turno.array().parse(rows);
+  return turno.array().parse(rows.map((fila) => ({ ...fila, gasto: gastoPorMensaje(fila.gasto) })));
 }
 
 type Conversacion = { id: string; remota: string };

@@ -69,3 +69,17 @@ El proxy valida la sesión, la propiedad de la conversación y la cuota antes de
 Los encabezados de respuesta `X-Conversacion` y `X-Turno` identifican los registros locales. Al continuar se pasa la referencia local en `conversationId` y el servidor resuelve el identificador original del núcleo dentro de la cuenta. También acepta la referencia del núcleo si esa cuenta tiene exactamente una conversación con ella. Así se pueden reutilizar grabaciones con el mismo identificador sin mezclar historiales. Los datos de la cuenta y los folios privados se sirven con caché privada sin almacenamiento.
 
 Playwright crea un esquema aleatorio `web_prueba_…` antes de las pruebas y lo destruye en la limpieza. Vitest hace lo mismo en sus pruebas de escritura. Ambos usan las migraciones reales. En el esquema temporal no hay alternativa al esquema público si falta una tabla. La configuración de prueba solo admite el servicio de grabaciones de 3199.
+
+## Despacho, expedientes y permisos
+
+En `/despacho` el titular puede modificar el nombre e incorporar o retirar cuentas registradas. Una cuenta puede participar como miembro en otros despachos. `/api/despacho` deriva la pertenencia de la sesión. Los expedientes nuevos se crean privados en el despacho propio. El titular decide si los comparte con los miembros actuales y futuros. El miembro puede leer la carpeta compartida, añadir notas, crear y resolver tareas y archivar consultas propias. Al retirar acceso, el historial del expediente permanece.
+
+`GET` y `POST /api/expedientes` listan y crean carpetas. El acceso a `/expedientes/[id]` y las operaciones de `GET` y `PATCH /api/expedientes/[id]` pasan por `conExpediente` en `lib/expedientes/permisos.ts`. Un guardado revela al equipo solo el turno elegido con su pregunta, respuesta o abstención y fuentes. Las altas en una carpeta existente incluyen `compartidoEsperado` como precondición. Si el ámbito ha cambiado, la operación devuelve 409 y pide revisar el acceso. Los permisos se calculan en el servidor.
+
+## Contratos de trabajo futuro
+
+`lib/nucleo/contratos.ts` describe dos propuestas con validación en tiempo de ejecución. Los proveedores están ausentes. Las banderas privadas de `config/nucleo.ts` quedan apagadas y no se publican rutas ni accesos de menú.
+
+- `WEB_ANALISIS_EXPEDIENTE=0`. Para `POST /api/expedientes/:id/analisis` se propone cuerpo vacío, selección de documentos en el servidor, índice, cronología, partes, cuantías, plazos, pares de pasajes contradictorios y dictamen. Procedencia por documento y página, premisas numeradas y aviso obligatorio.
+- `WEB_COMPROBADOR=0`. Para `POST /api/expedientes/:id/comprobacion` se propone el cuerpo `{ documentoId }` y hallazgos con fragmento, observación y procedencia.
+- `WEB_GASTO=0`. El flujo todavía no informa del gasto. El adaptador solo muestra una cantidad decimal y moneda válidas que el núcleo entregue en el futuro.

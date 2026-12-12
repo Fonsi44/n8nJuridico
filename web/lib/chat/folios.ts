@@ -1,7 +1,7 @@
-import type { Evidencia, Frase, Final } from "./contrato";
+import type { Evidencia, Frase, TurnoVisible } from "./contrato";
 
 export type Folio = { numero: number; evidencia: Evidencia; cita?: string };
-export function foliar(final: Final): Folio[] {
+export function foliar(final: TurnoVisible["resultado"]): Folio[] {
   if (final.kind !== "answer") return [];
   const usadas = new Set(final.audit.sentences.flatMap((f) => (f.kind === "ok" ? f.refs : [])));
   return final.evidence

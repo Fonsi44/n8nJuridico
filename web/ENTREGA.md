@@ -811,3 +811,151 @@ Running 33 tests using 1 worker
   33 passed (33.7s)
 [rc=0]
 ```
+
+## Tramo 4b. Despacho y expedientes
+
+El titular gestiona el equipo y comparte carpetas por decisión explícita. Los miembros autorizados pueden anotar, resolver tareas y guardar una respuesta o una abstención propia. La ficha recupera los folios, el registro y las tareas. Reformular lleva el texto a un borrador de la cuenta sin enviarlo ni incluirlo en la dirección. El mandato original de aislamiento permanece vigente tras `git rebase --autostash main`, completado sin conflicto sobre `39cbe5a` el 12 de diciembre. Los identificadores anteriores de esta rama cambiaron al reaplicar los commits.
+
+- El primer recorrido de expedientes dio cuatro fallos por acciones ausentes y creación con HTTP 404. Las nueve pruebas de contratos empezaron sin los módulos. Los contratos, mensajes y banderas se detallan en README. La comprobación y el análisis no se exponen ni se simulan.
+- La primera pasada completa tras implementar dio 37 recorridos correctos y un fallo al marcar una tarea. Añadí confirmación visual inmediata con reversión en error y comprobación del estado tras recargar.
+- La prueba de cambio de visibilidad en otra pestaña obtuvo tres veces HTTP 200 al esperar 409. Ahora se valida la visibilidad esperada bajo el bloqueo del expediente. Tras el aviso, el usuario decide de nuevo. La prueba de dos finalizaciones concurrentes produjo dos entradas en lugar de una. La operación duplicada ya no genera actividad.
+- Se revisaron las capturas del asunto a 1440, 1024 y 390 px, del equipo y de la consulta recuperada. Para el rediseño quedan la proporción del carril, el espaciado de los títulos y la eliminación de los dibujos en los estados vacíos.
+- Primera y segunda ejecución sobre la base propia, sin insertar cuentas de prueba en el esquema de uso normal.
+
+```text
+$ pnpm -C web db:migrar
+$ node --env-file-if-exists=.env.local scripts/migrar.mts
+Migraciones aplicadas · 002_expedientes.sql
+[rc=0]
+$ pnpm -C web db:migrar
+$ node --env-file-if-exists=.env.local scripts/migrar.mts
+Sin migraciones pendientes.
+[rc=0]
+```
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  9 passed (9)
+      Tests  27 passed (27)
+   Start at  10:08:41
+   Duration  2.14s (tests 37%, import 30%, environment 29%, transform 3%, setup 1%, worker 1%)
+
+    Isolate  9 workers spawned · ~103ms startup each (spawn + environment, per file)
+             at least ~822ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 16ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 161ms
+  Running TypeScript ...
+  Finished TypeScript in 1032ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/14) ...
+  Generating static pages using 2 workers (3/14)
+  Generating static pages using 2 workers (6/14)
+  Generating static pages using 2 workers (10/14)
+✓ Generating static pages using 2 workers (14/14) in 86ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia
+├ ƒ /api/copia/[id]
+├ ƒ /api/cuenta
+├ ƒ /api/despacho
+├ ƒ /api/expedientes
+├ ƒ /api/expedientes/[id]
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /api/sesion
+├ ƒ /despacho
+├ ƒ /expedientes/[id]
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+[WebServer] $ next start -p 3100 --hostname ::1
+
+Running 42 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:7:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (2.0s)
+  ✓   2 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Doble Nacionalidad (1.5s)
+  ✓   3 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.5s)
+  ✓   4 recorridos/chat.spec.ts:74:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.5s)
+  ✓   5 recorridos/cuenta.spec.ts:9:1 › el chat exige sesión antes de aceptar una consulta (16ms)
+  ✓   6 recorridos/cuenta.spec.ts:16:1 › el alta abre una sesión y mis conversaciones se recuperan después de salir (3.4s)
+  ✓   7 recorridos/cuenta.spec.ts:59:1 › el límite diario se respeta con peticiones concurrentes y se conservan los bytes del SSE (604ms)
+  ✓   8 recorridos/cuenta.spec.ts:82:1 › la cuenta solo recibe su propio historial y puede recuperar también una abstención (1.2s)
+  ✓   9 recorridos/cuenta.spec.ts:113:1 › el alta solo admite el correo y la clave del titular, y el cierre termina la sesión (137ms)
+  ✓  10 recorridos/cuenta.spec.ts:130:1 › en móvil el acceso desde el compositor conserva la pregunta sin enviarla (958ms)
+  ✓  11 recorridos/cuenta.spec.ts:158:1 › desde nueva consulta se puede volver al hilo anterior sin duplicar la pregunta (1.4s)
+  ✓  12 recorridos/expedientes.spec.ts:5:1 › puedo abrir un expediente privado, anotar, fechar una tarea y marcarla como hecha (1.5s)
+  ✓  13 recorridos/expedientes.spec.ts:48:1 › el titular puede incorporar una cuenta al despacho y retirarla (1.1s)
+  ✓  14 recorridos/expedientes.spec.ts:72:1 › se comprueba el permiso al compartir, al retirar el acceso y al guardar anotaciones (443ms)
+  ✓  15 recorridos/expedientes.spec.ts:105:1 › puedo guardar la respuesta y la abstención sin publicar el resto de la conversación (2.6s)
+  ✓  16 recorridos/expedientes.spec.ts:151:1 › compartir la carpeta requiere una acción del titular y se puede volver a privado (690ms)
+  ✓  17 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la nota (553ms)
+  ✓  18 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la tarea (548ms)
+  ✓  19 recorridos/expedientes.spec.ts:172:3 › si cambia el acceso no se comparte sin confirmar la consulta (1.4s)
+  ✓  20 recorridos/expedientes.spec.ts:221:1 › la actividad cuenta una sola vez la misma tarea confirmada desde dos pestañas (264ms)
+  ✓  21 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (416ms)
+  ✓  22 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.4s)
+  ✓  23 recorridos/lectura.spec.ts:60:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.4s)
+  ✓  24 recorridos/lectura.spec.ts:82:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.5s)
+  ✓  25 recorridos/lectura.spec.ts:108:1 › la paleta sin selección protege el borrador y permite desactivar la barra (352ms)
+  ✓  26 recorridos/lectura.spec.ts:129:1 › la leyenda del atajo mantiene contraste al pasar el puntero (410ms)
+  ✓  27 recorridos/lectura.spec.ts:135:1 › la acción de buscar se lee sin partir la palabra (181ms)
+  ✓  28 recorridos/lectura.spec.ts:150:1 › en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar (1.3s)
+  ✓  29 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (458ms)
+  ✓  30 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (484ms)
+  ✓  31 recorridos/mesa.spec.ts:32:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (449ms)
+  ✓  32 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.3s)
+  ✓  33 recorridos/normas.spec.ts:32:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.8s)
+  ✓  34 recorridos/normas.spec.ts:47:1 › la candidata de la abstención abre el visor propio (1.3s)
+  ✓  35 recorridos/normas.spec.ts:58:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (539ms)
+  ✓  36 recorridos/normas.spec.ts:67:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (150ms)
+  ✓  37 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (780ms)
+  ✓  38 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (639ms)
+  ✓  39 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (785ms)
+  ✓  40 recorridos/portada.spec.ts:53:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (424ms)
+  ✓  41 recorridos/portada.spec.ts:68:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (304ms)
+  ✓  42 recorridos/portada.spec.ts:92:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (688ms)
+
+  42 passed (44.1s)
+[rc=0]
+```

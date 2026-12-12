@@ -1,5 +1,6 @@
 import { ArrowUpRight, PencilLine } from "lucide-react";
-import type { Abstencion, Turno } from "../../lib/chat/contrato";
+import type { ReactNode } from "react";
+import type { Abstencion, TurnoVisible } from "../../lib/chat/contrato";
 import Link from "next/link";
 import { rutaNorma } from "../../lib/boe/articulo";
 import { foliar, type Folio } from "../../lib/chat/folios";
@@ -14,15 +15,23 @@ const titulos = {
   presupuesto: "Límite de consulta alcanzado",
   fecha_por_precisar: "Falta precisar la fecha",
 };
-function Alternativas({ datos, reformular }: { datos: Abstencion; reformular: () => void }) {
+function Alternativas({
+  datos,
+  reformular,
+}: {
+  datos: Omit<Abstencion, "conversationId" | "causaTecnica">;
+  reformular?: () => void;
+}) {
   return (
     <section className="abstencion">
       <h3>{titulos[datos.reason]}</h3>
       <p className="texto-legal">{datos.message}</p>
-      <button className="boton" onClick={reformular}>
-        <PencilLine size={17} />
-        Reformular
-      </button>
+      {reformular && (
+        <button className="boton" onClick={reformular}>
+          <PencilLine size={17} />
+          Reformular
+        </button>
+      )}
       {!!datos.tried.length && (
         <details>
           <summary>Qué se buscó</summary>
@@ -76,11 +85,12 @@ function Procedencia({ folios }: { folios: Folio[] }) {
 }
 
 type Props = {
-  turno: Turno;
+  turno: TurnoVisible;
+  children?: ReactNode;
   seleccionar: (f: Folio, lista: Folio[]) => void;
-  escribir: (texto: string) => void;
+  escribir?: (texto: string) => void;
 };
-export function Resultado({ turno, seleccionar, escribir }: Props) {
+export function Resultado({ turno, seleccionar, escribir, children }: Props) {
   const { pregunta, resultado } = turno;
   const folios = foliar(resultado);
   return (
@@ -93,10 +103,12 @@ export function Resultado({ turno, seleccionar, escribir }: Props) {
           seleccionar={(f) => seleccionar(f, folios)}
         />
       ) : (
-        <Alternativas datos={resultado} reformular={() => escribir(pregunta)} />
+        <Alternativas datos={resultado} reformular={escribir ? () => escribir(pregunta) : undefined} />
       )}
       <Avisos avisos={resultado.notices} />
       {resultado.kind === "answer" && <Procedencia folios={folios} />}
+      {turno.gasto && <p className="ayuda">Gasto de la consulta · {turno.gasto}</p>}
+      {children}
     </article>
   );
 }

@@ -133,6 +133,12 @@ export const turno = z.object({
   conversacion: z.uuid(),
   pregunta: solicitud.shape.question,
   resultado: final,
+  gasto: z.string().optional(),
 });
 export type Turno = z.infer<typeof turno>;
+export type TurnoVisible = {
+  pregunta: string;
+  resultado: Omit<Respuesta, "conversationId"> | Omit<Abstencion, "conversationId" | "causaTecnica">;
+  gasto?: string;
+};
 export type Resumen = { id: string; titulo: string };

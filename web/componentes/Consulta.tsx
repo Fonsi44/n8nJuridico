@@ -1,9 +1,12 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { Marco } from "./Marco";
-import { Acceso } from "./cuenta/Acceso";
-import { Historial, rutaMesa } from "./cuenta/Historial";
+import { Escritorio } from "./Escritorio";
+import { Guardar } from "./expedientes/Guardar";
+import type { Perfil } from "../lib/mesa";
+import type { Carpeta } from "../lib/expedientes/contrato";
+import { rutaMesa } from "./cuenta/Historial";
 import { Inicio } from "./Inicio";
+import { useBorrador } from "./chat/borrador";
 import { Compositor } from "./chat/Compositor";
 import { Folios } from "./chat/Folios";
 import { Resultado } from "./chat/Resultado";
@@ -20,7 +23,7 @@ function delTurno(turno?: Turno) {
   if (folios.length) return { actual: folios[0], folios };
 }
 
-function useConsulta(iniciales: Turno[]) {
+function useConsulta(iniciales: Turno[], inicial: string) {
   const [disponibles, contar] = useState<number>();
   const [recientes, actualizar] = useState<Resumen[]>([]);
   const [turnos, anotar] = useState(iniciales);
@@ -29,7 +32,7 @@ function useConsulta(iniciales: Turno[]) {
     // Una selección nueva, incluso del mismo pasaje, vuelve a la redacción aplicada.
     poner((previa) => (s ? { ...s, revision: (previa?.revision ?? 0) + 1 } : undefined));
   }
-  const [pregunta, cambiar] = useState("");
+  const [pregunta, cambiar] = useState(inicial);
   const [progreso, mostrar] = useState("");
   const [error, avisar] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -98,8 +101,13 @@ function useConsulta(iniciales: Turno[]) {
   return { turnos, seleccion, elegir, progreso, escribir, nueva, compositor, disponibles, recientes };
 }
 
-type Perfil = { correo: string; consultas: Resumen[]; disponibles: number };
-type Props = { iniciales: Turno[]; barra: boolean; perfil?: Perfil; conectado: boolean };
+type Props = {
+  borrador?: string;
+  iniciales: Turno[];
+  barra: boolean;
+  perfil?: Perfil;
+  conectado: boolean;
+};
 
 function Estado({
   perfil,
@@ -135,9 +143,19 @@ function Estado({
   );
 }
 
-function recientesPrimero(perfil: Perfil, recientes: Resumen[]) {
+function recientesPrimero<T extends { id: string }>(previas: T[], recientes: T[]) {
   const nuevas = new Set(recientes.map((c) => c.id));
-  return [...recientes, ...perfil.consultas.filter((c) => !nuevas.has(c.id))];
+  return [...recientes, ...previas.filter((c) => !nuevas.has(c.id))];
+}
+
+function usePanel(perfil: Perfil | undefined, recientes: Resumen[]) {
+  const [creadas, incorporar] = useState<Carpeta[]>([]);
+  const expedientes = recientesPrimero(perfil?.expedientes ?? [], creadas);
+  const alGuardar = (carpeta: Carpeta) => incorporar((previas) => recientesPrimero(previas, [carpeta]));
+  const usuario = perfil
+    ? { ...perfil, consultas: recientesPrimero(perfil.consultas, recientes), expedientes }
+    : undefined;
+  return { expedientes, alGuardar, usuario };
 }
 
 function useSeguirConsulta(turnos: Turno[], progreso: string) {
@@ -161,7 +179,8 @@ function panelDe(seleccion: Seleccion | undefined, elegir: (seleccion: Seleccion
   );
 }
 
-export function Consulta({ iniciales, barra, perfil, conectado }: Props) {
+export function Consulta({ iniciales, barra, perfil, conectado, borrador }: Props) {
+  const inicial = useBorrador(borrador, perfil?.correo);
   const acceso = useRef<HTMLDialogElement>(null);
   const acceder = () => acceso.current?.showModal();
   const [atajo, usarAtajo] = useState(barra);
@@ -171,18 +190,16 @@ export function Consulta({ iniciales, barra, perfil, conectado }: Props) {
     usarAtajo(!atajo);
   }
   const { turnos, seleccion, elegir, progreso, escribir, nueva, compositor, recientes, disponibles } =
-    useConsulta(iniciales);
+    useConsulta(iniciales, inicial);
   const lista = useSeguirConsulta(turnos, progreso);
   const panel = panelDe(seleccion, elegir);
+  const { expedientes, alGuardar, usuario } = usePanel(perfil, recientes);
   return (
-    <Marco
+    <Escritorio
       nueva={nueva}
-      historial={
-        perfil && (
-          <Historial consultas={recientesPrimero(perfil, recientes)} actual={turnos[0]?.conversacion} />
-        )
-      }
-      cuenta={<Acceso solicitud={acceso} correo={perfil?.correo} />}
+      acceso={acceso}
+      perfil={usuario}
+      conversacion={turnos[0]?.conversacion}
       folios={panel}
       ordenes={[
         { nombre: "Escribir pregunta", ejecutar: () => compositor.editor.current?.focus() },
@@ -201,7 +218,9 @@ export function Consulta({ iniciales, barra, perfil, conectado }: Props) {
             turno={turno}
             escribir={escribir}
             seleccionar={(actual, folios) => elegir({ actual, folios })}
-          />
+          >
+            <Guardar turno={turno.id} expedientes={expedientes} alGuardar={alGuardar} />
+          </Resultado>
         ))}
         {progreso && (
           <div className="progreso" role="status" aria-live="polite">
@@ -211,6 +230,6 @@ export function Consulta({ iniciales, barra, perfil, conectado }: Props) {
       </div>
       <Estado {...{ perfil, disponibles, conectado }} abrir={acceder} />
       <Compositor atajo={atajo} {...compositor} enviar={perfil ? compositor.enviar : acceder} />
-    </Marco>
+    </Escritorio>
   );
 }

@@ -1,0 +1,140 @@
+.vista-despacho {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1.5rem, 4vw, 3.75rem) var(--margen) 4rem;
+  container-type: inline-size;
+}
+.hoja-despacho {
+  margin-inline: auto;
+  width: min(100%, 42rem);
+  overflow-wrap: anywhere;
+}
+.hoja-despacho h1 {
+  font-size: clamp(2rem, 6cqi, 2.85rem);
+  margin-bottom: 1.55rem;
+}
+.hoja-despacho h2,
+.permisos-despacho h3 {
+  font: 550 1.4rem/1.35 var(--legal);
+  letter-spacing: -0.025em;
+}
+.hoja-despacho h2 {
+  margin-bottom: 0.6rem;
+}
+.hoja-despacho > section {
+  margin-top: 2rem;
+  padding-top: 1.55rem;
+  border-top: 3px double var(--borde);
+}
+.campo-despacho {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.65rem 0.85rem;
+  margin-top: 1.1rem;
+}
+.campo-despacho label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  font-weight: 700;
+}
+.campo-despacho input {
+  font-weight: 400;
+}
+.campo-despacho .boton {
+  min-height: 3rem;
+}
+.campo-despacho .error {
+  grid-column: 1 / -1;
+}
+.miembros-despacho,
+.colaboraciones-despacho,
+.actividad-despacho ol {
+  margin-top: 1.3rem;
+  list-style: none;
+  padding: 0;
+}
+.miembros-despacho li,
+.colaboraciones-despacho li {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-block: 0.9rem;
+  border-top: 1px solid var(--regla);
+}
+.miembros-despacho li > div {
+  display: grid;
+  min-width: 0;
+  gap: 0.12rem;
+}
+.miembros-despacho .accion {
+  flex-shrink: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+  margin-left: auto;
+}
+.colaboraciones-despacho li {
+  justify-content: space-between;
+}
+.actividad-despacho li {
+  position: relative;
+  margin-left: 0.4rem;
+  border-left: 1px solid var(--borde);
+  padding: 0 0 1.3rem 1.25rem;
+}
+.actividad-despacho li::before {
+  content: "";
+  position: absolute;
+  top: 0.4rem;
+  left: -0.28rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--tinta);
+  background: var(--hoja);
+  transform: rotate(45deg);
+}
+.actividad-despacho li:last-child {
+  padding-bottom: 0;
+}
+.actividad-despacho .ayuda {
+  margin-top: 0.22rem;
+  max-width: var(--lectura);
+}
+.permisos-despacho {
+  padding: clamp(1.25rem, 2.2vw, 2rem);
+}
+.permisos-despacho h3 {
+  font-size: 1.18rem;
+}
+.permisos-despacho h3:not(:first-child) {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--borde);
+  padding-top: 1.5rem;
+}
+.permisos-despacho p,
+.baja-despacho p + p {
+  margin-top: 0.8rem;
+}
+.baja-despacho .linea {
+  margin-top: 1.5rem;
+  justify-content: flex-end;
+}
+@container (width < 27rem) {
+  .campo-despacho {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .miembros-despacho li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.35rem 0.6rem;
+  }
+  .miembros-despacho .accion {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: 0;
+    padding-inline: 0.1rem;
+  }
+}

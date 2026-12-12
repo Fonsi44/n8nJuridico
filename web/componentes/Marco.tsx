@@ -58,9 +58,15 @@ interface Partes {
   cuenta?: ReactNode;
   historial?: ReactNode;
   titulo?: string;
+  tituloPanel?: string;
   ordenes?: Orden[];
   nueva?: () => void;
   herramientas?: ReactNode;
+}
+
+function useInicio(nueva?: () => void) {
+  const router = useRouter();
+  return nueva ?? (() => router.push("/mesa"));
 }
 
 export function Marco({
@@ -70,6 +76,7 @@ export function Marco({
   cuenta,
   historial,
   titulo = "Consulta",
+  tituloPanel = "Folios",
   ordenes = [],
   nueva,
   herramientas,
@@ -81,15 +88,16 @@ export function Marco({
   const paleta = useRef<HTMLDialogElement>(null);
   const escritorio = useRef<HTMLElement>(null);
   const router = useRouter();
-  const iniciar = nueva ?? (() => router.push("/mesa"));
+  const iniciar = useInicio(nueva);
   function abrirFolios() {
     if (escritorio.current?.offsetWidth) escritorio.current.focus();
     else panel.abrir();
   }
+  const nombrePanel = tituloPanel.toLocaleLowerCase("es");
   const acciones = [
     { nombre: "Nueva consulta", ejecutar: iniciar },
     { nombre: "Buscar normas", ejecutar: () => router.push("/normas") },
-    { nombre: "Ver folios", ejecutar: abrirFolios },
+    { nombre: "Ver " + nombrePanel, ejecutar: abrirFolios },
     ...ordenes,
   ];
   const contenidoFolios = folios ?? <SinFolios />;
@@ -143,7 +151,11 @@ export function Marco({
           <div className="controles">
             <Ordenes lista={acciones} referencia={paleta} />
             <SelectorTema />
-            <button className="icono abrir-folios" onClick={panel.abrir} aria-label="Abrir folios">
+            <button
+              className="icono abrir-folios"
+              onClick={panel.abrir}
+              aria-label={"Abrir " + nombrePanel}
+            >
               <Files size={21} />
             </button>
           </div>
@@ -153,10 +165,10 @@ export function Marco({
           {children}
         </main>
         {!foliosMovil && (
-          <aside className="folios" aria-label="Folios" ref={escritorio} tabIndex={-1}>
+          <aside className="folios" aria-label={tituloPanel} ref={escritorio} tabIndex={-1}>
             <h2 className="cabecera-folios">
               <Files size={19} />
-              Folios
+              {tituloPanel}
             </h2>
             {contenidoFolios}
           </aside>
@@ -168,7 +180,7 @@ export function Marco({
         </Dialogo>
       )}
       {foliosMovil && (
-        <Dialogo titulo="Folios" referencia={panel.referencia} clase="lateral derecha">
+        <Dialogo titulo={tituloPanel} referencia={panel.referencia} clase="lateral derecha">
           <div className="interior-lateral">{contenidoFolios}</div>
         </Dialogo>
       )}
