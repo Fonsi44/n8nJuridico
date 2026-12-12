@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, vi } from 'vitest';
-import { cargar, test } from './copia';
+import { cargar, lau, test } from './copia';
 
 test.skipIf(!process.env.DATABASE_URL)('carga atómica, repetible y con los índices de la migración', async ({ pool }) => {
   const snapshot = async () => (await pool.query('SELECT * FROM boe_trozos ORDER BY id')).rows;
@@ -9,6 +10,10 @@ test.skipIf(!process.env.DATABASE_URL)('carga atómica, repetible y con los índ
   const rows = await snapshot();
   expect(count).toBeGreaterThan(0);
   expect(rows).toHaveLength(count);
+  expect(rows.every(row => row.norma_copy_updated_at === lau.fechaActualizacion)).toBe(true);
+  // migrate ya ejecutó la 005 sobre la 004. Repetir el SQL con datos debe conservarlos.
+  await pool.query(readFileSync('db/migrations/005_frescura_por_norma.sql', 'utf8'));
+  expect(await snapshot()).toEqual(rows);
   expect(rows).toContainEqual(expect.objectContaining({
     norma_id: 'BOE-A-1994-26003', block_id: 'a11', parte: 1, sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
     texto: expect.stringContaining('El arrendatario podrá desistir'), tsv: expect.stringContaining('desist'),

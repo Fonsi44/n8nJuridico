@@ -1,4 +1,4 @@
-// NUEVO-PORQUE: aislar la copia y las cuatro migraciones para cada prueba de búsqueda y carga.
+// NUEVO-PORQUE: aislar la copia y las migraciones para cada prueba de búsqueda y carga.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';

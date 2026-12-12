@@ -30,7 +30,7 @@ test.skipIf(!process.env.DATABASE_URL)('pregunta completa sin peticiones ni cach
   const llm = createFakeProvider(({ system }) => system === PLANNER_SYSTEM ? JSON.stringify(plan) : draft);
   const run = createRunQuestion({ llm, connectors: [boe], today: () => today, failedRatioThreshold: 0.3, maxEvidence: 8 });
   expect(await run({ question, history: [] }, vi.fn())).toMatchObject({ kind: 'answer', text: draft });
-  await pool.query("UPDATE boe_trozos_marca SET started_at = '2000-01-01'");
+  await pool.query('DELETE FROM boe_trozos_marca');
   await expect(boe.search(consulta, 3)).rejects.toBeInstanceOf(SourceUnavailableError);
   expect(await run({ question, history: [] }, vi.fn())).toMatchObject({ kind: 'abstention', reason: 'fuente_no_disponible' });
   expect(fetch).not.toHaveBeenCalled();
@@ -78,14 +78,39 @@ test.skipIf(!process.env.DATABASE_URL)('ordena antes de limitar y descarta las c
   await expect(boe.getFullText('ausente')).rejects.toBeInstanceOf(SourceUnavailableError);
 });
 
-test.skipIf(!process.env.DATABASE_URL)('sin marca o con el índice atrasado se abstiene incluso para lecturas directas', async ({ pool }) => {
+test.skipIf(!process.env.DATABASE_URL)('sin carga la búsqueda da 503 pero se puede leer la copia', async ({ pool }) => {
   const boe = crearConectorBoe(pool, espia());
-  await expect(boe.search(consulta, 1)).rejects.toMatchObject({ source: 'boe', status: 503 });
+  await expect(boe.search(consulta, 1)).rejects.toEqual(new SourceUnavailableError('boe', 503));
+  expect(await boe.getMetadata(lau.id)).toEqual(lau);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('sincronizar sin cambios conserva los resultados', async ({ pool }) => {
+  const boe = crearConectorBoe(pool, espia());
   await cargar(pool);
-  await pool.query("UPDATE boe_trozos_marca SET started_at = started_at - interval '1 microsecond'");
-  await expect(boe.search(consulta, 1)).rejects.toMatchObject({ source: 'boe', status: 503 });
-  await expect(boe.getIndex(lau.id)).rejects.toBeInstanceOf(SourceUnavailableError);
-  await expect(boe.getBlock(lau.id, 'a9')).rejects.toBeInstanceOf(SourceUnavailableError);
-  await expect(boe.getMetadata(lau.id)).rejects.toBeInstanceOf(SourceUnavailableError);
-  await expect(boe.getFullText(lau.id)).rejects.toBeInstanceOf(SourceUnavailableError);
+  const buscar = () => boe.search({ tituloWords, textoPhrases: [frase] }, 3);
+  const antes = await buscar();
+  expect(antes).toEqual([lau]);
+  await pool.query("UPDATE boe_copy_checkpoint SET started_at = started_at + interval '1 second'");
+  expect(await buscar()).toEqual(antes);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('una reforma solo suspende las frases de esa norma hasta recargar', async ({ pool }) => {
+  const repo = createPgBoeCopyRepo(pool);
+  const otra = { ...lau, id: 'A' };
+  await repo.guardar(otra, blocks);
+  await cargar(pool);
+  const boe = crearConectorBoe(pool, espia());
+  const buscar = () => boe.search({ tituloWords: [], textoPhrases: [frase] }, 3);
+  expect(await buscar()).toHaveLength(2);
+  const nueva = { ...lau, fechaActualizacion: '20300101T000000Z' };
+  await repo.guardar(nueva, blocks);
+  expect(await buscar()).toEqual([otra]);
+  expect(await boe.search(consulta, 3)).toContainEqual(nueva);
+  await pool.query("UPDATE boe_copy_checkpoint SET started_at = started_at + interval '1 second'");
+  expect(await boe.getFullText(lau.id)).toEqual(blocks);
+  expect(await boe.getIndex(lau.id)).toEqual(blocks.map(({ blockId, titulo }) => ({ blockId, titulo })));
+  expect(await boe.getBlock(lau.id, 'a9')).toEqual(blocks.find(b => b.blockId === 'a9'));
+  expect(await boe.getMetadata(lau.id)).toEqual(nueva);
+  await cargar(pool);
+  expect(await buscar()).toContainEqual(nueva);
 });

@@ -10,15 +10,12 @@ function terminos(valores: string[]) {
 }
 
 export function createLocalBoeConnector(pool: Pool): SourceConnector {
-  const marcaVigente = `
-    FROM boe_copy_checkpoint c JOIN boe_trozos_marca m ON m.started_at >= c.started_at
-  `;
   const repo = createPgCacheRepo(pool);
 
   async function leer(id: string) {
     // getCopiaNorma valida ficha y bloques en una misma lectura, sin caducidad por TTL.
     const copia = await repo.getCopiaNorma!('boe', id, new Date(0));
-    if (!copia || !(await pool.query('SELECT 1 ' + marcaVigente)).rowCount) {
+    if (!copia) {
       throw new SourceUnavailableError('boe', 503);
     }
     return copia;
@@ -36,22 +33,22 @@ export function createLocalBoeConnector(pool: Pool): SourceConnector {
         filtros.push("d.titulo_tsv @@ plainto_tsquery('es_unaccent', $1)");
       }
       // Cada frase puede aparecer en un trozo distinto, nunca a caballo entre dos trozos.
-      // Calcula los ids una vez por frase. Un EXISTS correlacionado repetía el GIN por cada título.
+      // Calcula los pares de norma y versión una vez por frase. Un EXISTS correlacionado repetía el GIN por cada título.
       for (const frase of frases) {
         const n = valores.push(frase);
-        filtros.push(`d.doc_id = ANY(ARRAY(
-          SELECT DISTINCT t.norma_id FROM boe_trozos t
+        filtros.push(`(d.doc_id, d.copy_updated_at) IN (
+          SELECT t.norma_id, t.norma_copy_updated_at FROM boe_trozos t
           WHERE t.tsv @@ phraseto_tsquery('es_unaccent', $${n})
-        ))`);
+        )`);
       }
-      // Una sola instantánea distingue cero resultados de la ausencia de una marca válida.
+      // Una sola instantánea distingue cero resultados de un índice nunca cargado.
       const { rows: [fila] } = await pool.query<{ normas: NormaMeta[] }>(`
         SELECT ARRAY(
           SELECT d.metadata FROM source_docs d
           WHERE d.source = 'boe' AND d.copy_updated_at = d.source_updated_at
             AND ${filtros.join(' AND ') || 'FALSE'}
           ORDER BY d.doc_id
-        ) AS normas ${marcaVigente}
+        ) AS normas FROM boe_trozos_marca
       `, valores);
       if (!fila) throw new SourceUnavailableError('boe', 503);
       return rankNormas(fila.normas).slice(0, limit);
