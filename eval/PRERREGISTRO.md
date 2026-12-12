@@ -189,3 +189,11 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   embeddings de OpenAI no cuentan, y su código corre desde su worktree porque `src/` está congelado en `main`).
 - **Antes de la etapa base**: una pregunta real con un `fetch` que registra las rutas no debe pedir ningún `/texto` (el
   chat lee la copia).
+- **Validez, con un solo script**: `docs/evidencia/2026-12-12-validez.py`, sha256
+  `86c12b8c609a8081a84b9e0e80801ce944dde94f354619d11c9c22f28b2d431f` (técnicas según `resumen.tecnicas` del ejecutor;
+  respuestas, que deben ser 0 en una etapa; cortes previstos; corte del BOE; coste). La forma del informe de etapa es la
+  que fija el test del ejecutor (`tests/eval/run.test.ts:1118-1128`).
+- **Caché de búsquedas compartida** (7 días) entre etapas y brazos: es neutral para la comparación, porque una consulta
+  idéntica devuelve lo mismo del BOE y T44 cambia las consultas (otras claves); se declara.
+- **Orden de T44**: no se integra hasta que termine el brazo base; su etapa y su brazo corren desde el commit de su rama,
+  y sus informes se comitean en `eval/resultados/` de `main`.
