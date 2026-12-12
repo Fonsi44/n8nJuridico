@@ -164,8 +164,9 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 
 - **El brazo base anterior es inválido y no cuenta**: 33 abstenciones técnicas (12, 6 y 15 de 105) por el guarda de
   tamaño del evaluador (`eval/run.ts:93`, 64 KiB), que el chat no tiene (confirmado por A04). Sus métricas no se abren.
-- **Contenido de los brazos, por revisión**: la etapa base y el brazo base usan **la misma revisión de `main`** (la que
-  conste en sus informes, tras integrar T54 y T56; con la copia propia del BOE en uso: el chat lee el texto de la copia).
+- **Contenido de los brazos, por revisión**: la etapa base y el brazo base usan revisiones de `main` (las que consten en
+  sus informes, tras integrar T54 y T56) **que solo difieren en `docs/` y `eval/resultados/`** (los informes de la etapa
+  se comitean antes del brazo, porque el ejecutor se niega con `eval/` sucio; con la copia propia del BOE en uso: el chat lee el texto de la copia).
   La etapa y el brazo T44 usan esa revisión más **solo** los archivos de T44 (`src/pipeline/prompts.ts`,
   `src/pipeline/run.ts` en `relajaciones`, y sus tests).
 - **Límite de entrada** (sustituye a los 64 KiB): cada petición que no es del planificador se cuenta con
@@ -174,8 +175,9 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   es técnica y cuenta (`eval/run.ts:574-576` solo excluye `etapa_busqueda`). El guarda se mantiene aunque T52 cobre el
   escalón: acota la cota previa dentro del tope; el chat no lo tiene y eso se declara. Cota previa: **3,62 € por réplica
   con verificador** (estimador, T48), 10,86 € por brazo de 3 réplicas; registro de gasto al sellar: 2,03201 € y 3.621 cargos.
-- **Frescura de la copia**: justo antes de cada brazo y de cada etapa se ejecuta `pnpm boe:sincronizar`; el informe anota
-  la marca (`boe_copy_checkpoint.started_at`) y el brazo termina antes de marca + 24 h (si no, se invalida).
+- **Frescura de la copia**: justo antes de cada brazo y de cada etapa se ejecuta `pnpm boe:sincronizar`; el coordinador
+  anota la marca (`boe_copy_checkpoint.started_at`) y el registro de gasto antes y después en la nota de evidencia (el
+  informe del ejecutor no tiene ese campo), y el brazo termina antes de marca + 24 h (si no, se invalida).
 - **Etapa de búsqueda** (`pnpm eval --etapa busqueda`, informes `<lote>-busqueda-r<n>.json`, 3 réplicas por brazo, base
   y T44, sin facturar nada después del planificador): la métrica es el alcance de `docs/evidencia/2026-12-12-alcance.py`
   (huella sin cambios), que en la etapa lee solo `candidatas`: recuperación pura. Todos los casos deben ser abstenciones
@@ -190,7 +192,8 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **Antes de la etapa base**: una pregunta real con un `fetch` que registra las rutas no debe pedir ningún `/texto` (el
   chat lee la copia).
 - **Validez, con un solo script**: `docs/evidencia/2026-12-12-validez.py`, sha256
-  `86c12b8c609a8081a84b9e0e80801ce944dde94f354619d11c9c22f28b2d431f` (técnicas según `resumen.tecnicas` del ejecutor;
+  `2befd0cf5f38ccb7aa86b6cb21774a1cfa63845e76623ee11366239862d8c49c` (errores técnicos según `resumen.erroresTecnicos` del
+  ejecutor; un informe sin respuestas es inválido; más de 2 cortes previstos no invalida, detiene los brazos de pago;
   respuestas, que deben ser 0 en una etapa; cortes previstos; corte del BOE; coste). La forma del informe de etapa es la
   que fija el test del ejecutor (`tests/eval/run.test.ts:1118-1128`).
 - **Caché de búsquedas compartida** (7 días) entre etapas y brazos: es neutral para la comparación, porque una consulta
