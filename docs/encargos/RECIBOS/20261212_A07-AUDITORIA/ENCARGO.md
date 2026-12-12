@@ -192,7 +192,7 @@ Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
 
 ## Lo que hay que hacer
 
-**Alcance:** solo `b6d8a1e` (¿cierra el P2 de A06 sobre la atribución polaca?) y `4f912e6` (enmienda 3 de la regla de
+**Alcance:** solo `b6d8a1e` (¿cierra el P2 de A06 sobre la atribución polaca?) y `4f912e6`..`89d06ce` (enmienda 3 de la regla de
 T44 en `eval/PRERREGISTRO.md`). **Primera línea** de tu RESULTADO.md: `Enmienda 3: CONFORME | NO CONFORME`, con el motivo
 en la siguiente. Comprueba cada afirmación de la enmienda contra el código de `main` (`eval/run.ts`, el script sellado
 `docs/evidencia/2026-12-12-alcance.py`, `src/cache/repo.ts` para la marca de la copia). No abras `.env.local`.
@@ -223,3 +223,7 @@ los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órden
 
 Entrega el dictamen razonado y los hallazgos con sus pruebas en `tmp_codex/RESULTADO.md`.
 Indica qué se verificó y qué queda pendiente. No pares a preguntar.
+Pega la salida de los dos scripts sellados (`alcance.py` y `validez.py`) sobre un informe de etapa generado por el propio
+ejecutor (el test de `tests/eval/run.test.ts:1101-1128` lo escribe). **CONFORME** abre la etapa; lo nuevo que veas va en
+una lista aparte, para la siguiente revisión de la regla.
+Si alguno de los dos scripts falla al leer el informe generado por el ejecutor, es NO CONFORME.

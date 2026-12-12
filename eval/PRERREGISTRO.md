@@ -169,8 +169,9 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   se comitean antes del brazo, porque el ejecutor se niega con `eval/` sucio; con la copia propia del BOE en uso: el chat lee el texto de la copia).
   La etapa y el brazo T44 usan esa revisión más **solo** los archivos de T44 (`src/pipeline/prompts.ts`,
   `src/pipeline/run.ts` en `relajaciones`, y sus tests).
-- **Límite de entrada** (sustituye a los 64 KiB): cada petición que no es del planificador se cuenta con
-  `messages.countTokens` y se corta por encima de **95.000 tokens** (bajo el escalón de precio de Haiku de 100.000), como
+- **Límite de entrada** (sustituye a los 64 KiB): cada petición que no es del planificador cuya estimación (un token por
+  byte, cota superior) pasa de 95.000 se cuenta con `messages.countTokens` (por debajo no puede pasar), y se corta por
+  encima de **95.000 tokens** (bajo el escalón de precio de Haiku de 100.000), como
   abstención técnica con causa `cota_entrada`, que cuenta para el 2 %. Un fallo del contador (`contador_tokens`) también
   es técnica y cuenta (`eval/run.ts:574-576` solo excluye `etapa_busqueda`). El guarda se mantiene aunque T52 cobre el
   escalón: acota la cota previa dentro del tope; el chat no lo tiene y eso se declara. Cota previa: **3,62 € por réplica
@@ -178,10 +179,11 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **Frescura de la copia**: justo antes de cada brazo y de cada etapa se ejecuta `pnpm boe:sincronizar`; el coordinador
   anota la marca (`boe_copy_checkpoint.started_at`) y el registro de gasto antes y después en la nota de evidencia (el
   informe del ejecutor no tiene ese campo), y el brazo termina antes de marca + 24 h (si no, se invalida).
-- **Etapa de búsqueda** (`pnpm eval --etapa busqueda`, informes `<lote>-busqueda-r<n>.json`, 3 réplicas por brazo, base
+- **Etapa de búsqueda** (`pnpm eval --etapa busqueda --replicas 3`, informes `<lote>-busqueda-r<n>.json`, 3 réplicas por brazo, base
   y T44, sin facturar nada después del planificador): la métrica es el alcance de `docs/evidencia/2026-12-12-alcance.py`
-  (huella sin cambios), que en la etapa lee solo `candidatas`: recuperación pura. Todos los casos deben ser abstenciones
-  (`etapa_busqueda`, `sin_evidencia` o `fecha_por_precisar`); **una respuesta o una «mitad evidencias» distinta de 0
+  (huella sin cambios), que en la etapa lee solo `candidatas`: recuperación pura. Todos los casos deben ser abstenciones (las
+  rechazadas tras el planificador, motivo `llm_no_disponible` con causa `etapa_busqueda`; además `sin_evidencia`,
+  `fecha_por_precisar` o técnicas, que cuentan para el 2 %); **una respuesta o una «mitad evidencias» distinta de 0
   invalida la réplica**. **Solo puede parar**:
   si el peor alcance de T44 no supera al mejor de la base, T44 no pasa a brazos de pago. Nunca adopta.
 - **Cortes previstos**: los casos de la etapa cuya `causaTecnica.tokensEntrada` (tokens contados) pasa de 95.000 (no el
@@ -192,11 +194,16 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **Antes de la etapa base**: una pregunta real con un `fetch` que registra las rutas no debe pedir ningún `/texto` (el
   chat lee la copia).
 - **Validez, con un solo script**: `docs/evidencia/2026-12-12-validez.py`, sha256
-  `2befd0cf5f38ccb7aa86b6cb21774a1cfa63845e76623ee11366239862d8c49c` (errores técnicos según `resumen.erroresTecnicos` del
-  ejecutor; un informe sin respuestas es inválido; más de 2 cortes previstos no invalida, detiene los brazos de pago;
-  respuestas, que deben ser 0 en una etapa; cortes previstos; corte del BOE; coste). La forma del informe de etapa es la
-  que fija el test del ejecutor (`tests/eval/run.test.ts:1118-1128`).
-- **Caché de búsquedas compartida** (7 días) entre etapas y brazos: es neutral para la comparación, porque una consulta
-  idéntica devuelve lo mismo del BOE y T44 cambia las consultas (otras claves); se declara.
+  `890a7eedccff7aee3c874a7e5f53a0a914a3f6a4bc01327352cbf32c504ae743` (la validez es la del ejecutor, `resumen.codigoSalida == 2`, con el 2 % sobre
+  la batería; además, en una etapa ninguna respuesta, y todo informe trae `costeEur`; más de 2 cortes previstos no
+  invalida, detiene los brazos de pago;
+  respuestas, que deben ser 0 en una etapa; cortes previstos; corte del BOE; coste). La forma del informe de etapa es la que
+  escribe `pnpm eval --etapa busqueda` (A07 la generó con el ejecutor sobre la v1.1).
+- **Caché de búsquedas**: no es neutral (A07: un resultado vacío guardado puede tapar una norma durante 7 días). Justo
+  antes de cada etapa y de cada brazo se vacía `search_cache` (la copia de las normas no se toca) y el coordinador anota
+  las filas borradas en la nota de evidencia. Es una diferencia declarada con el chat (que guarda 7 días); las réplicas de
+  una misma invocación sí comparten la caché.
+- **T56** (índice) no toca el camino del chat: se integra antes de la etapa base o después del último brazo, nunca entre
+  medias; su exportación corre desde su worktree.
 - **Orden de T44**: no se integra hasta que termine el brazo base; su etapa y su brazo corren desde el commit de su rama,
   y sus informes se comitean en `eval/resultados/` de `main`.
