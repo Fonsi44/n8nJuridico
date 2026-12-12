@@ -1,0 +1,50 @@
+# T62-EVAL-CONCURRENTE · El evaluador puede lanzar los casos de una réplica en paralelo
+
+Complejidad: media (concurrencia en el ejecutor, con el orden del informe y el tope de gasto intactos)
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+Plan: decisión del propietario (2026-12-12): «lanza todas las preguntas al mismo tiempo para testear que nuestro sistema funciona»
+
+## Antecedentes
+
+- `eval/run.ts` ejecuta los casos uno a uno (sin opción de paralelismo; `opcionesEval`, `eval/run.ts:195-209`). Un
+  brazo de 3 réplicas tarda ~40 min.
+- El tope de gasto es compartido y con reservas (`llm_spend_reservations`); la cota previa se calcula por caso.
+
+## Lo que hay que hacer
+
+1. Opción `--concurrencia N` (entero ≥ 1, por defecto 1) en `opcionesEval`. Con N = 1 el informe y la estimación son idénticos a los de
+   hoy salvo el campo `juez` (paso 4), y la opción no entra en la huella si vale 1.
+2. Con N > 1, los casos de cada réplica corren con un máximo de N en vuelo (cola propia, sin dependencias nuevas).
+   Las réplicas siguen siendo secuenciales. El informe conserva el orden de la batería en `respuestas` y `veredictos`.
+   `concurrencia` se guarda en el informe y entra en la huella.
+3. Cada caso guarda su duración (ms) en el informe, y el resumen la mediana y el p95.
+4. Sube la constante `JUEZ` de `eval/run.ts:25` de `'juez-v2'` a `'juez-v3'` (declarado en `eval/PRERREGISTRO.md`:
+   T60 cambió `normalizeText`, que usa el juez). Ajusta los tests que fijan huellas con el juez v2.
+5. `eval/cli.ts` pasa `concurrencia` de `opcionesEval` a `ejecutarReplicas`, y su `pg.Pool` usa `PG_POOL_MAX`
+   (entero ≥ 1, por defecto 20).
+
+## Comprobación previa
+
+- Rojo observado en `main`: `opcionesEval(['--concurrencia', '4'])` lanza «Unknown option '--concurrencia'»
+  (`tmp_codex/sonda-t62.ts`).
+- El juez v3 está declarado en `eval/PRERREGISTRO.md` («Juez v3»).
+
+## Archivos que puedes tocar
+
+`eval/run.ts`, `eval/cli.ts`, `tests/eval/run.test.ts`, `tests/eval/cli.test.ts`, `tmp_codex/RESULTADO.md`.
+
+## Tests
+
+- Primero en rojo: con N = 4 y un `runQuestion` falso con retardos distintos, nunca hay más de 4 casos en vuelo, el
+  informe sale en el orden de la batería y coincide con el de N = 1 salvo `concurrencia` y duraciones; con N = 1 la
+  huella es la misma que con el juez v3 sin la opción; el tope de gasto se respeta con casos concurrentes (reserva antes de cada llamada).
+- Órdenes, a 0 y pegadas: `pnpm typecheck`, `pnpm lint`, `pnpm exec vitest run tests/eval`,
+  `pnpm verificar --sin-mutantes` y Stryker focal de `eval/run.ts` (≥ 85 %).
+
+## Aceptación
+
+- Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
+- Solo cambian los archivos permitidos. Ninguna llamada real a APIs.
+
+No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
+en tmp_codex/RESULTADO.md.
