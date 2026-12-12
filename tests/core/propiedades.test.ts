@@ -1,7 +1,7 @@
 import { test, fc } from '@fast-check/vitest';
 import { expect } from 'vitest';
 import { auditDraft } from '../../src/core/audit';
-import { normalizeArticleNumber, normalizeText } from '../../src/core/normalize';
+import { normalizeArticleNumber, normalizeText, sinEtiquetas } from '../../src/core/normalize';
 import { verifyQuote } from '../../src/core/quotes';
 import { resolveVigencia } from '../../src/core/vigencia';
 import { parseIsoDate, type Block, type BlockVersion, type Evidence, type NormaMeta } from '../../src/domain/types';
@@ -15,7 +15,14 @@ const textoConEtiquetas = fc.array(fc.oneof(
   fc.stringMatching(/^[a-z]{0,8}$/).map((tag) => `<<${tag}>>`),
 ), { maxLength: 12 }).map((partes) => partes.join(''));
 
-// <<>> se convierte en < > y después en vacío.
+const textoConSignosSueltos = fc.array(
+  fc.oneof(fc.stringMatching(/^[a-zA-Z0-9 ]{1,10}$/), fc.constantFrom('<', '>', ' ')),
+).map((partes) => partes.join('')).filter((texto) => !/<[a-zA-Z]/u.test(texto));
+
+test.prop([textoConSignosSueltos], casos)('sinEtiquetas conserva los signos sueltos', (texto) => {
+  expect(sinEtiquetas(texto)).toBe(texto);
+});
+
 test.prop([textoConEtiquetas], casos)('normalizeText es idempotente', (texto) => {
   const normalizado = normalizeText(texto);
   expect(normalizeText(normalizado)).toBe(normalizado);

@@ -1,8 +1,8 @@
 // NUEVO-PORQUE: centraliza la normalización de texto y números de artículo para cotejar citas.
-/** Quita etiquetas hasta que no quede ninguna: «<<>>» deja «< >», que vuelve a ser etiqueta (fast-check, H02). */
+/** Repite hasta que no queden etiquetas: al quitar «<br/>» de «<p<br/>>» aparece «<p >». */
 export function sinEtiquetas(s: string): string {
   for (let actual = s; ; ) {
-    const siguiente = actual.replace(/<[^<>]*>/gu, ' ');
+    const siguiente = actual.replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/gu, ' ');
     if (siguiente === actual) return actual;
     actual = siguiente;
   }

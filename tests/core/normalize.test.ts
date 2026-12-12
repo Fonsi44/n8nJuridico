@@ -3,6 +3,14 @@ import { expect, test } from 'vitest';
 import { normalizeArticleNumber, normalizeText } from '../../src/core/normalize';
 
 test.each([
+  ['a < b > c', 'a < b > c'],
+  ['<5 y >3', '<5 y >3'],
+  ['<p>uno</p><br/>dos', 'uno dos'],
+  ['<p class="x">a</p>', 'a'],
+  ['<X-2>uno</X-2>', 'uno'],
+  ['<a=b>', '<a=b>'],
+  ['<p<br/>data-x="1">dos', 'dos'],
+  ['<<>>', '<<>>'],
   ['«a» “b” „c" ‘d’', '"a" "b" "c" \'d\''],
   ['a–b—c‐d‑e', 'a-b-c-d-e'],
   [' \tLa\u00a0\u00a0duración\n mínima. ', 'La duración mínima.'],

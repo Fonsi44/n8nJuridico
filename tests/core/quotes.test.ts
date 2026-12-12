@@ -2,6 +2,17 @@
 import { expect, test } from 'vitest';
 import { verifyQuote } from '../../src/core/quotes';
 
+const cuantia = 'La cuantía del contrato es < 500 euros y > 100 euros según el anexo.';
+
+test('rechaza la cita que omite los límites de la cuantía', () => {
+  expect(verifyQuote('La cuantía del contrato es 100 euros según el anexo', cuantia))
+    .toEqual({ ok: false, reason: 'not_found' });
+});
+
+test('acepta los límites literales de la cuantía', () => {
+  expect(verifyQuote('es < 500 euros y > 100 euros', cuantia)).toEqual({ ok: true });
+});
+
 const articulo9Lau =
   '\n        <p class="articulo">Artículo 9. Plazo mínimo.</p>\n        <p class="parrafo">1. La duración del arrendamiento será libremente pactada por las partes.</p>';
 const cita = 'La duración del arrendamiento será libremente';
