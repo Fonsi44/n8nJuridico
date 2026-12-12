@@ -2,15 +2,15 @@
   "tarjeta": "A09-AUDITORIA",
   "rama": "codex/auditoria-a09",
   "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a09",
-  "base_oid": "46e4e207f60c4ee86a10dc5ea40d67f68a541977",
+  "base_oid": "5963b1e62868222f30a11f7a003219cdd309e5a8",
   "modelo": "gpt-6.3-astra",
   "esfuerzo": "high",
   "exit": 0,
   "vencido": false,
-  "segundos": 624,
+  "segundos": 445,
   "lineas_diff": 0,
   "resultado_md": true,
   "broker_cerrado": true,
-  "encargo_sha256": "a833f6eccf2ba196afc473e8f0be1b06691a1a075de3af22acfdd8fc7041765f",
-  "fin_utc": "2026-12-12T23:35:29.665Z"
+  "encargo_sha256": "d068a345e9799736928954a39d0c689b87a7ad80342db086c1e30ccba49a75ee",
+  "fin_utc": "2026-12-12T23:58:21.432Z"
 }

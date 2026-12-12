@@ -368,3 +368,9 @@ como orientativos).
 Da un veredicto por **cada uno de los 10 hallazgos**: corregido, declarado o abierto, con su prueba. Di hasta qué commit
 cubre tu dictamen: el rango original acaba en `46e4e20`; las correcciones y T67 van a la siguiente auditoría.
 Dictamen final: CONFORME o los hallazgos que queden.
+
+## Segunda reapertura
+
+Tu segundo dictamen está en `git show <commit de este encargo>^:docs/encargos/RECIBOS/20261213_A09-AUDITORIA/RESULTADO.md`
+(el commit que añade esta sección lo guarda). Verifica solo los tres P2 que dejaste abiertos (3, 4 y 7) y el P3 de los
+5xx contra `fd17440`, con las mismas prohibiciones. Veredicto por cada uno, cobertura hasta `46e4e20` y dictamen final.

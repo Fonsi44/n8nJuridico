@@ -382,3 +382,23 @@ adopciones o gasto, y después el resto por muestreo declarado.
 Prohibido: abrir `.env.local`, llamar al BOE, a Anthropic o a OpenAI, y escribir en Postgres (solo lectura del catálogo
 si hace falta). No ejecutes `pnpm verificar`, `pnpm mutar` ni `vitest` contra la base del proyecto (pjm #0012); si necesitas
 Postgres, crea una base temporal propia (`CREATE DATABASE a09_tmp`) y bórrala al terminar.
+
+## Reapertura (verificar los arreglos del autor)
+
+El coordinador aplicó tus hallazgos en `101d387` (correcciones en su sitio, diciendo que estaban mal). Verifica, de solo
+lectura y con las mismas prohibiciones, que cada P2 y P3 queda corregido o declarado, y que ninguna corrección introduce
+una afirmación nueva sin respaldo:
+- `docs/evidencia/2026-12-12-busqueda-local.md` (429 finales, N=25, denominadores sobre 105, juez en etapa, id máximo y
+  reservas finales, «el primer puesto», variante A de la sonda);
+- `docs/evidencia/2026-12-12-brazos.md` (denominadores y umbral de cobertura);
+- `eval/PRERREGISTRO.md` (corrección del juez v3);
+- `.projectmem/plan.md` (102 indebidas ordinarias y criterio de clasificación);
+- `T65-BUSQUEDA-RAPIDA/REVISION.md` y `docs/evidencia/2026-12-12-compara-t65.ts` (218 consultas: comprueba con el código
+  que el juego es el pedido, sin ejecutarlo contra la base).
+Tu primer dictamen está en `git show 101d387:docs/encargos/RECIBOS/20261213_A09-AUDITORIA/RESULTADO.md` (`lanzar` borra el
+anterior). Las correcciones están en `101d387` y en el commit siguiente (tramos de id de D3, nombre correcto del
+reintento del 429, cierre del paso 2 y bloque B del plan con 1.260/315 casos, nota en la enmienda 1, tiempos de T65
+como orientativos).
+Da un veredicto por **cada uno de los 10 hallazgos**: corregido, declarado o abierto, con su prueba. Di hasta qué commit
+cubre tu dictamen: el rango original acaba en `46e4e20`; las correcciones y T67 van a la siguiente auditoría.
+Dictamen final: CONFORME o los hallazgos que queden.
