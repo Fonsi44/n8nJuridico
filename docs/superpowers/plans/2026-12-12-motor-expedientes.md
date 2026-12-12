@@ -29,7 +29,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   **Ghostscript AGPL en OCRmyPDF**, art. 50 en EUR-Lex, reutilización de DGSJFP/DGT, embeddings de OpenAI en la UE).
   Resultado en `docs/conocimiento/paginas/expedientes.md`.
 - **E0-LEGAL** (propietario + profesional): contrato de encargo, EIPD base, bases de licitud por tipo de dato y terceros,
-  opinión sobre el Reglamento de IA. **Sin esto no entra ningún dato real de un tercero.**
+  opinión sobre el Reglamento de IA y, como criterio vinculante, el art. 50.2 (texto, excepción aplicable o no y forma
+  del marcado; spec §14). **Sin esto no entra ningún dato real de un tercero.**
 - **E0-REGLAS** (Claude, **después** del último brazo de T44): sellar las baterías de la spec §13 con tamaños calculados
   para el intervalo de confianza; separar desarrollo y evaluación final.
 
@@ -100,7 +101,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   dudosas) → recuperación local → redactor propio (Haiku o Sonnet, T58) → auditoría de ambas citas y de la relación →
   dictamen versionado con aviso y marcado del art. 50.
 - **E4-API**: endpoints de la spec §10 con token de servicio y RLS; estimación y confirmación de coste.
-- **Medición**: baterías de extracción, contradicciones y dictamen (DGSJFP/DGT y expedientes del propietario).
+- **Medición**: baterías de extracción, contradicciones y dictamen (expedientes del propietario; DGSJFP/DGT solo si su
+  reutilización está verificada, criterio de aceptación de la fase; spec §13).
 
 ## Fase 5 · Producción
 
@@ -119,4 +121,5 @@ documentos públicos o del propietario sin terceros. Fase 1 tras el último braz
 paralelo por archivos disjuntos. Fase 4 exige la batería de seudonimización superada (0 identificadores críticos
 expuestos). Fase 5 exige E0-LEGAL y las decisiones [P].
 
-Revisión de gpt-6.3-astra (v1 NO APTO, 2026-12-12) incorporada: ver la tabla de la spec §17.
+Revisiones de gpt-6.3-astra incorporadas: v1 NO APTO (spec §17), v2 NO APTO (§18), v3 APTO CON CAMBIOS, aplicados en
+la v4 (§19). Los umbrales de la spec §13 son una propuesta del coordinador, por sellar con el propietario.

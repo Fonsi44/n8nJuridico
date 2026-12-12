@@ -13,4 +13,4 @@ Auditado por Claude el 2026-12-12.
   puerta (el script está sellado, A08 verificó sus huellas). Observación: `validez.py` solo imprime la invalidez
   genérica de `corteBoe`. A08 no los revisó.
 
-Aprendido: [[metodo-evaluacion]]
+Aprendido: nada nuevo

@@ -17,4 +17,4 @@ Auditado por Claude el 2026-12-12.
   alfabético (`src/core/vigencia.ts:22`).
 - `AUDITADO_HASTA` sigue en `cb034e5`: la marca de D33 no avanza.
 
-Aprendido: [[metodo-evaluacion]]
+Aprendido: nada nuevo
