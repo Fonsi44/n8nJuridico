@@ -8,7 +8,7 @@ export function fallo(message: string, status = 400) {
   return json({ message }, status);
 }
 
-export async function leerAcotado(peticion: Request, limite: number) {
+export async function leerAcotado(peticion: Request | Response, limite: number) {
   if (Number(peticion.headers.get("content-length")) > limite) return;
   const lector = peticion.body?.getReader();
   if (!lector) return;

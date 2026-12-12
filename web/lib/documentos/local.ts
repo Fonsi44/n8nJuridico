@@ -6,7 +6,7 @@ import { conExpediente, registrar, RecursoAusente } from "../expedientes/permiso
 import { datosSubida, fichaDocumento } from "./contrato";
 import { huellaDe, escribir, recuperar } from "./almacen";
 import { identificar } from "./formatos";
-import { DocumentoInvalido, type RepositorioDocumentos } from "./repositorio";
+import { DocumentoInvalido, type Procedencia, type RepositorioDocumentos } from "./repositorio";
 
 const campos = "id,titulo,formato,tamano,paginas,creado";
 const fichaBD = fichaDocumento.extend({ creado: z.date().transform((d) => d.toISOString()) });
@@ -46,6 +46,14 @@ async function claveDe(c: PoolClient, expediente: string) {
   return rows[0].clave;
 }
 
+async function procedencia(c: PoolClient, id: string, origen?: Procedencia) {
+  if (!origen) return;
+  await c.query(
+    "INSERT INTO origenes_documento(documento_id,proveedor,servicio,id_externo) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+    [id, origen.proveedor, origen.servicio, origen.idExterno],
+  );
+}
+
 // La web solo conserva originales de demostración hasta la migración al motor.
 export const local: RepositorioDocumentos = {
   listar: ({ cuenta, expediente }) =>
@@ -71,7 +79,7 @@ export const local: RepositorioDocumentos = {
       const bytes = await recuperar({ expediente, id, huella: sha256 }, clave, ficha.tamano);
       return { ficha, bytes };
     }),
-  async guardar({ cuenta, expediente }, entrada, bytes) {
+  async guardar({ cuenta, expediente }, entrada, bytes, origen) {
     const datos = datosSubida.parse(entrada);
     // No decodificar archivos de un asunto no autorizado ni tener la BD bloqueada durante la lectura.
     await conExpediente(cuenta, expediente, async (_, actual) => {
@@ -85,7 +93,11 @@ export const local: RepositorioDocumentos = {
         "SELECT " + campos + " FROM documentos WHERE expediente_id=$1 AND sha256=$2",
         [expediente, huella],
       );
-      if (previo.rows.length) return { ficha: fichaBD.parse(previo.rows[0]), nuevo: false };
+      if (previo.rows.length) {
+        const ficha = fichaBD.parse(previo.rows[0]);
+        await procedencia(c, ficha.id, origen);
+        return { ficha, nuevo: false };
+      }
       await cupo(c, expediente, paginas);
       const { rows } = await c.query(
         "INSERT INTO documentos (expediente_id,autor_id,titulo,formato,tamano,sha256,paginas) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING " +
@@ -93,6 +105,7 @@ export const local: RepositorioDocumentos = {
         [expediente, cuenta.id, datos.titulo, formato, bytes.length, huella, paginas],
       );
       const ficha = fichaBD.parse(rows[0]);
+      await procedencia(c, ficha.id, origen);
       const clave = await claveDe(c, expediente);
       await registrar(c, expediente, cuenta.id, "Añadió el documento " + ficha.id.slice(0, 8) + ".");
       await escribir({ expediente, id: ficha.id, huella }, clave, bytes);

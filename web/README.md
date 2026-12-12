@@ -138,3 +138,9 @@ La migración `005_borradores.sql` y GET, PUT y DELETE de `/api/expedientes/[id]
 `POST /api/expedientes/[id]/exportar` recibe un objeto JSON con `formato` (`docx` o `pdf`) y `escrito` con el esquema del editor. Exige cuenta y acceso actual al expediente. El servidor resuelve las citas por identificador y consulta la fecha de actualización de las normas en `source_docs` en la copia de solo lectura. La respuesta es un adjunto con caché privada sin almacenamiento. Los archivos se generan en memoria. Esta ruta no exporta a un servicio en la nube y no interviene en la aprobación de contenido para terceros.
 
 El archivo de Word conserva párrafos editables, notas al pie nativas y campos de página. Word puede sustituir las fuentes locales si no están instaladas en el equipo. El PDF se compone en A4 con subconjuntos de fuentes locales incrustados. Reserva espacio para las notas en la página de la cita, parte las líneas largas y numera las páginas. Si faltan glifos, una cita no cabe con su fuente o se exceden 120 páginas, el editor propone descargar el archivo de Word. La preparación de ambos formatos tiene un tope de 2.500 párrafos, incluidos título y encabezados. Se omiten los apartados vacíos.
+
+## Documentos de la nube
+
+Tras migrar, las banderas `WEB_GOOGLE_DRIVE` y `WEB_ONEDRIVE` controlan por separado la interfaz y las rutas de importación. De forma predeterminada están apagadas. Hace falta un almacén local configurado. No habilite OneDrive con la política de acceso a un solo archivo. Microsoft exige un permiso de lectura más amplio. Consulte [el registro de integraciones](INTEGRACIONES.md) antes de configurar consentimientos o credenciales.
+
+Para comprobar ambos formularios sin credenciales de usuario, tras compilar ejecute `PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e integraciones.spec.ts`. Esta variable se limita al servidor efímero de Playwright. No se envían formularios al proveedor en estas pruebas.

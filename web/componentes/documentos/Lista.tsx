@@ -3,7 +3,7 @@ import { rutaExpediente } from "@/lib/expedientes/contrato";
 import { Download, Files, FileText, FileImage } from "lucide-react";
 import { Seccion } from "../expedientes/Acciones";
 import { Subir } from "./Subir";
-import { ImportarDrive } from "./ImportarDrive";
+import { Nube } from "./Nube";
 import type { Carpeta } from "@/lib/expedientes/contrato";
 import { nombreVisible, peso, rutaDescarga, type Documento } from "@/lib/documentos/contrato";
 
@@ -43,7 +43,8 @@ export function ListaDocumentos({
   documentos,
   limite,
   drive = false,
-}: ArchivoLocal & { expediente: Carpeta; drive?: boolean }) {
+  onedrive = false,
+}: ArchivoLocal & { expediente: Carpeta; drive?: boolean; onedrive?: boolean }) {
   return (
     <Seccion
       titulo="Documentos"
@@ -53,7 +54,7 @@ export function ListaDocumentos({
         limite > 0 && (
           <>
             <Subir expediente={expediente} limite={limite} />
-            {drive && <ImportarDrive expediente={expediente} />}
+            {(drive || onedrive) && <Nube {...{ expediente, drive, onedrive, limite }} />}
           </>
         )
       }

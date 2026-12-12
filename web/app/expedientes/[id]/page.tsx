@@ -22,6 +22,7 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
         key={id}
         motorActivo={!!motorDisponible()}
         drive={integracionActiva("google_drive")}
+        onedrive={integracionActiva("onedrive")}
         {...{ expediente, perfil, documentos, limite }}
       />
     );

@@ -2,15 +2,21 @@ import { z } from "zod";
 
 const GRAPH = "https://graph.microsoft.com/";
 // Solo lo que el encargo contempla, con el menor permiso que sirve a cada integración.
+// OneDrive.ReadOnly es el alcance con el que el selector de cuentas personales pide su token; no lleva prefijo de Graph.
+const DE_SELECTOR = "OneDrive.ReadOnly";
 export const ALCANCES_MICROSOFT = [
-  "Files.Read",
-  "Calendars.ReadWrite",
-  "Mail.Read",
-  "Contacts.Read",
-  "Tasks.ReadWrite",
-].map((a) => GRAPH + a);
+  ...["Files.Read", "Calendars.ReadWrite", "Mail.Read", "Contacts.Read", "Tasks.ReadWrite"].map(
+    (a) => GRAPH + a,
+  ),
+  DE_SELECTOR,
+];
+export type Autoridad = "common" | "consumers";
+const AUTORIDADES: readonly string[] = ["common", "consumers"];
 const DEL_INICIO = new Set(["openid", "profile", "email", "offline_access"]);
-const BASE = "https://login.microsoftonline.com/common/oauth2/v2.0/";
+const base = (autoridad: Autoridad = "common") => {
+  if (!AUTORIDADES.includes(autoridad)) throw Error("Autoridad de Microsoft no permitida.");
+  return "https://login.microsoftonline.com/" + autoridad + "/oauth2/v2.0/";
+};
 
 function comprobarAlcances(alcances: string[]) {
   if (alcances.length === 0 || alcances.some((a) => !ALCANCES_MICROSOFT.includes(a))) {
@@ -26,8 +32,9 @@ export function urlAutorizacionMicrosoft(p: {
   desafio: string;
   alcances: string[];
   correo?: string;
+  autoridad?: Autoridad;
 }) {
-  const url = new URL(BASE + "authorize");
+  const url = new URL(base(p.autoridad) + "authorize");
   const q = url.searchParams;
   q.set("client_id", p.clientId);
   q.set("redirect_uri", p.redirectUri);
@@ -48,9 +55,10 @@ export function peticionIntercambioMicrosoft(p: {
   secreto: string;
   redirectUri: string;
   alcances: string[];
+  autoridad?: Autoridad;
 }) {
   return {
-    url: BASE + "token",
+    url: base(p.autoridad) + "token",
     cuerpo: new URLSearchParams({
       grant_type: "authorization_code",
       code: p.codigo,
@@ -68,9 +76,10 @@ export function peticionRenovacionMicrosoft(p: {
   clientId: string;
   secreto: string;
   alcances: string[];
+  autoridad?: Autoridad;
 }) {
   return {
-    url: BASE + "token",
+    url: base(p.autoridad) + "token",
     cuerpo: new URLSearchParams({
       grant_type: "refresh_token",
       refresh_token: p.renovacion,
@@ -89,14 +98,20 @@ const respuesta = z.object({
 });
 
 // Microsoft puede devolver los alcances con o sin prefijo de Graph.
-const completo = (a: string) => (DEL_INICIO.has(a) || a.includes("/") ? a : GRAPH + a);
+const completo = (a: string) =>
+  DEL_INICIO.has(a) || a === DE_SELECTOR || a.includes("/") ? a : GRAPH + a;
 
 export function leerTokenMicrosoft(cruda: unknown, pedidos: string[], ahora = new Date()) {
   const r = respuesta.safeParse(cruda);
   if (!r.success) return null;
   const alcances = r.data.scope.split(" ").map(completo);
   if (alcances.some((a) => !DEL_INICIO.has(a) && !ALCANCES_MICROSOFT.includes(a))) return null;
-  if (!pedidos.every((a) => alcances.includes(a))) return null;
+  if (
+    !pedidos.length ||
+    !pedidos.every((a) => alcances.includes(a)) ||
+    alcances.some((a) => !DEL_INICIO.has(a) && !pedidos.includes(a))
+  )
+    return null;
   return {
     acceso: r.data.access_token,
     renovacion: r.data.refresh_token ?? null,

@@ -1,18 +1,40 @@
 import { expect, test } from "vitest";
-import { leerRespuestaAcotada, urlDescargaDrive, urlFichaDrive, validarFichaDrive } from "../lib/integraciones/drive";
+import {
+  leerRespuestaAcotada,
+  urlDescargaDrive,
+  urlFichaDrive,
+  validarFichaDrive,
+} from "../lib/integraciones/drive";
 
 const MB = 1024 * 1024;
-const pdf = { id: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", name: "Escrito.pdf", mimeType: "application/pdf", size: "2048" };
+const pdf = {
+  id: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+  name: "Escrito.pdf",
+  mimeType: "application/pdf",
+  size: "2048",
+};
 
 test("una ficha PDF dentro del límite se acepta con su formato y su título", () => {
-  expect(validarFichaDrive(pdf, 20 * MB)).toEqual({ ok: true, formato: "pdf", titulo: "Escrito.pdf", id: pdf.id });
+  expect(validarFichaDrive(pdf, 20 * MB)).toEqual({
+    ok: true,
+    formato: "pdf",
+    titulo: "Escrito.pdf",
+    id: pdf.id,
+    tamano: 2048,
+  });
 });
 
 test("DOCX, PNG y JPEG se reconocen por su tipo", () => {
   const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   expect(validarFichaDrive({ ...pdf, mimeType: docx }, MB)).toMatchObject({ ok: true, formato: "docx" });
-  expect(validarFichaDrive({ ...pdf, mimeType: "image/png" }, MB)).toMatchObject({ ok: true, formato: "png" });
-  expect(validarFichaDrive({ ...pdf, mimeType: "image/jpeg" }, MB)).toMatchObject({ ok: true, formato: "jpeg" });
+  expect(validarFichaDrive({ ...pdf, mimeType: "image/png" }, MB)).toMatchObject({
+    ok: true,
+    formato: "png",
+  });
+  expect(validarFichaDrive({ ...pdf, mimeType: "image/jpeg" }, MB)).toMatchObject({
+    ok: true,
+    formato: "jpeg",
+  });
 });
 
 test("un documento nativo de Google se rechaza con el motivo, sin exportarlo", () => {
@@ -54,4 +76,13 @@ test("la descarga acotada devuelve los bytes dentro del límite y nada por encim
   expect(await leerRespuestaAcotada(new Response(Buffer.from("demasiado largo")), 5)).toBeUndefined();
   const sinCuerpo = new Response(null, { status: 204 });
   expect(await leerRespuestaAcotada(sinCuerpo, 5)).toBeUndefined();
+});
+
+test("una descarga parcial o con menos bytes de los declarados no se incorpora al asunto", async () => {
+  const datos = Buffer.from("archivo local de prueba");
+  expect(
+    await leerRespuestaAcotada(new Response(datos, { status: 206 }), MB, datos.length),
+  ).toBeUndefined();
+  expect(await leerRespuestaAcotada(new Response(datos), MB, datos.length + 1)).toBeUndefined();
+  expect(await leerRespuestaAcotada(new Response(datos), MB, datos.length)).toEqual(datos);
 });

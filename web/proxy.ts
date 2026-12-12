@@ -9,6 +9,7 @@ export function proxy(peticion: NextRequest) {
     nonce,
     desarrollo: process.env.NODE_ENV === "development",
     googleDrive,
+    oneDrive: integracionActiva("onedrive"),
   });
   const cabeceras = new Headers(peticion.headers);
   cabeceras.set("x-nonce", nonce);

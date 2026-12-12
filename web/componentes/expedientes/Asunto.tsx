@@ -170,7 +170,8 @@ export function Asunto({
   limite,
   motorActivo,
   drive,
-}: Datos & ArchivoLocal & { perfil: Perfil; motorActivo: boolean; drive: boolean }) {
+  onedrive,
+}: Datos & ArchivoLocal & { perfil: Perfil; motorActivo: boolean; drive: boolean; onedrive: boolean }) {
   const preparar = usePrepararConsulta(perfil.correo);
   const [lectura, leer] = useState<Lectura | undefined>(() => primerFolio(expediente));
   function seleccionar(actual: Folio, folios: Folio[]) {
@@ -196,7 +197,7 @@ export function Asunto({
               <ArrowUpRight size={17} />
             </Link>
           )}
-          <ListaDocumentos {...{ expediente, documentos, limite, drive }} />
+          <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
           <Seguimiento expediente={expediente} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (

@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 
+const nubes = process.env.PRUEBA_CONEXIONES === "1" ? "1" : "0";
 const esquema = "web_prueba_" + randomBytes(12).toString("hex");
 const url = "http://[::1]:3100";
 export default defineConfig({
@@ -34,6 +35,8 @@ export default defineConfig({
         WEB_ALMACEN_DIR: resolve(".cache", "almacenes", esquema),
         WEB_LIMITE_DOCUMENTO_MB: "1",
         WEB_MOTOR: "0",
+        WEB_GOOGLE_DRIVE: nubes,
+        WEB_ONEDRIVE: nubes,
         WEB_PREGUNTAR_DOCUMENTO: "0",
         WEB_CUOTA_DIARIA: "2",
         CHAT_API_URL: "http://127.0.0.1:3199/api/chat",

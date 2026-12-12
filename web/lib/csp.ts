@@ -1,19 +1,26 @@
-type Opciones = { nonce: string; desarrollo: boolean; googleDrive: boolean };
+type Opciones = { nonce: string; desarrollo: boolean; googleDrive: boolean; oneDrive?: boolean };
 
 // Con strict-dynamic, los scripts que inserta nuestro código ya nonceado (p. ej. el cargador del Picker) se permiten;
 // los hosts de script solo se declaran por compatibilidad con navegadores sin strict-dynamic.
-export function politicaSeguridad({ nonce, desarrollo, googleDrive }: Opciones) {
+export function politicaSeguridad({ nonce, desarrollo, googleDrive, oneDrive = false }: Opciones) {
   const picker = googleDrive;
   const directivas: string[] = [
     "default-src 'self'",
-    "script-src 'self' 'nonce-" + nonce + "' 'strict-dynamic'" + (desarrollo ? " 'unsafe-eval'" : "") + (picker ? " https://apis.google.com" : ""),
-    "style-src 'self' " + (desarrollo ? "'unsafe-inline'" : "'nonce-" + nonce + "'") + (picker ? " https://www.gstatic.com" : ""),
-    "img-src 'self' data: blob:" + (picker ? " https://*.googleusercontent.com https://ssl.gstatic.com https://www.gstatic.com" : ""),
+    "script-src 'self' 'nonce-" +
+      nonce +
+      "' 'strict-dynamic'" +
+      (desarrollo ? " 'unsafe-eval'" : "") +
+      (picker ? " https://apis.google.com" : ""),
+    "style-src 'self' " +
+      (desarrollo ? "'unsafe-inline'" : "'nonce-" + nonce + "'") +
+      (picker ? " https://www.gstatic.com" : ""),
+    "img-src 'self' data: blob:" +
+      (picker ? " https://*.googleusercontent.com https://ssl.gstatic.com https://www.gstatic.com" : ""),
     "font-src 'self'" + (picker ? " https://fonts.gstatic.com" : ""),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
+    "form-action 'self'" + (oneDrive ? " https://onedrive.live.com" : ""),
     "frame-ancestors 'none'",
   ];
   if (picker) {

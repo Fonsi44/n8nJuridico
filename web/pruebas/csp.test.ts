@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { politicaReferente, politicaSeguridad } from "../lib/csp";
 
-const directivas = (p: string) => Object.fromEntries(p.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)]));
+const directivas = (p: string) =>
+  Object.fromEntries(p.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)]));
 
 test("sin Google Drive la política no menciona ningún host de Google", () => {
   const p = politicaSeguridad({ nonce: "n", desarrollo: false, googleDrive: false });
@@ -14,7 +15,9 @@ test("sin Google Drive la política no menciona ningún host de Google", () => {
 
 test("con Google Drive solo se abren los hosts del Picker, sin comodines generales", () => {
   const d = directivas(politicaSeguridad({ nonce: "n", desarrollo: false, googleDrive: true }));
-  expect(d["frame-src"]).toEqual(expect.arrayContaining(["https://docs.google.com", "https://content.googleapis.com"]));
+  expect(d["frame-src"]).toEqual(
+    expect.arrayContaining(["https://docs.google.com", "https://content.googleapis.com"]),
+  );
   expect(d["connect-src"]).toEqual(expect.arrayContaining(["'self'", "https://www.googleapis.com"]));
   expect(d["script-src"]).toContain("https://apis.google.com");
   for (const lista of Object.values(d)) expect(lista).not.toContain("*");
@@ -34,4 +37,19 @@ test("el script lleva nonce y strict-dynamic, nunca unsafe-inline, y el modo des
 test("el referente solo se envía como origen cuando Google Drive necesita validar la clave del Picker", () => {
   expect(politicaReferente({ googleDrive: false })).toBe("no-referrer");
   expect(politicaReferente({ googleDrive: true })).toBe("strict-origin");
+});
+
+test("con OneDrive solo se permite enviar el formulario del selector a onedrive.live.com", () => {
+  const sin = directivas(
+    politicaSeguridad({ nonce: "n", desarrollo: false, googleDrive: false, oneDrive: false }),
+  );
+  expect(sin["form-action"]).toEqual(["'self'"]);
+  const con = directivas(
+    politicaSeguridad({ nonce: "n", desarrollo: false, googleDrive: false, oneDrive: true }),
+  );
+  expect(con["form-action"]).toEqual(["'self'", "https://onedrive.live.com"]);
+  expect(con["frame-ancestors"]).toEqual(["'none'"]);
+  expect(
+    politicaSeguridad({ nonce: "n", desarrollo: false, googleDrive: false, oneDrive: true }),
+  ).not.toMatch(/google/);
 });
