@@ -1,0 +1,149 @@
+Recuperación: NO CONFORME
+
+**A05 · Auditoría cruzada D33.** Revisé `6df996b..858b298e26aba8d842115a2eff07c7b0f9a755fd`, según la delimitación de A04 y el último SHA indicado. El rango real contiene diez commits, incluidos T50 de Codex como contexto de integración y la última corrección de la página de recuperación. Apliqué las restricciones de ruta de los trailers. El archivo `AUDITADO_HASTA` del árbol todavía apunta a `cb034e5`. El corte `6df996b` es el alcance de este encargo. T48 (reapertura) y T52 quedan para la enmienda 3.
+
+El 25/30 se reproduce en un subconjunto de una réplica inválida. El plan propone dos métricas que los informes actuales no observan simultáneamente y deja abiertos los controles que harían comparables los brazos.
+
+## Skills usadas
+
+- `superpowers:using-superpowers`, selección de las guías aplicables.
+- `superpowers:requesting-code-review`, revisión delegada de fuentes originales y del lote sobre SHAs fijados. Contrasté los resultados con las extracciones, el árbol y las salidas locales.
+- `superpowers:verification-before-completion`, reproducción independiente del 25/30, verificación de fuentes y comprobaciones de cierre.
+- `cierre-de-sesion`, comprobación del estado del árbol, lint y recibo. Apliqué las reglas de solo lectura del encargo.
+
+## Bloqueado
+
+- La evidencia de Ley Abierta sobre la regresión se pudo leer en el caso original. Esa página carece del banco, los resultados y el arnés necesarios para reproducirla.
+- La cifra de créditos y su fecha constan en projectmem como parte de una propuesta. Su saldo y caducidad en la cuenta carecen de verificación independiente en este encargo.
+- El arnés de medición propuesto requiere una batería sellada, trazas de las dos etapas y un prerregistro concreto. La auditoría cotejó los datos ya guardados.
+- No había herramienta `ctx_resume` expuesta. El trabajo se hizo con CLI a partir del árbol fijado y projectmem en lectura.
+
+## Cambiado
+
+- `tmp_codex/RESULTADO.md` — dictamen, comprobaciones y pendientes de A05.
+- `tmp_codex/salidas/contraste-arxiv.txt` — Extracto de comprobación de una afirmación.
+- `tmp_codex/salidas/contraste-f0421.txt` — Extracto de comprobación de una afirmación.
+- `tmp_codex/salidas/diff-check-a05.txt` — Salida de la comprobación de whitespace.
+- `tmp_codex/salidas/lint-a05.txt` — Salida de lint.
+- `tmp_codex/salidas/local-20261029_F9-4-confirmacion3-DECISION.md.txt` — Extracto numerado del recibo original.
+- `tmp_codex/salidas/local-20261029_F9-4-confirmacion3-PRERREGISTRO.md.txt` — Extracto numerado del recibo original.
+- `tmp_codex/salidas/local-20261122_F0421-RESULTADO.md.txt` — Extracto numerado del recibo original.
+- `tmp_codex/salidas/local-20261122_LX-RET1-RECIBO.md.txt` — Extracto numerado del recibo original.
+- `tmp_codex/salidas/lote-huella-repetida.txt` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/lote-huella.mjs` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/lote-huella.txt` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/lote-marca-sin-git.txt` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/lote-marca.txt` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/lote-pesado-sin-git.txt` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/lote-pesado.txt` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/lote-pjm.txt` — Evidencia de Git, marca o pruebas focales del lote.
+- `tmp_codex/salidas/pjm-15% de margen.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-Objetivo final.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-OpenAI.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-Sonnet.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-Stryker incremental.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-T47.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-T50+T51.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-T50.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-T51.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-brief.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-créditos de OpenAI.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-etapa barata.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-rebase.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/pjm-tope de DECISIONES.txt` — Salida de consulta de projectmem.
+- `tmp_codex/salidas/plan-medicion.txt` — Extracto numerado del plan auditado.
+- `tmp_codex/salidas/politica-diff.txt` — Diff de política de recursos y decisiones delegadas.
+- `tmp_codex/salidas/reproduccion-recuperacion-sin-git.txt` — Salida de la reproducción del 25/30.
+- `tmp_codex/salidas/reproduccion-recuperacion.txt` — Salida de la reproducción del 25/30.
+- `tmp_codex/salidas/show-04a057a.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-05e0b85.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-5e16b71.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-858b298.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-9e364b1.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-9eb7419.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-bf834d8.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-e09e9a6.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-f73737e.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/show-f8ee5c3.txt` — Diff del commit y motivación.
+- `tmp_codex/salidas/verificar-recuperacion.py` — Script local de reproducción.
+- `tmp_codex/salidas/web-arxiv-html.txt` — Fuente pública, reglas de acceso o ayuda de Firecrawl.
+- `tmp_codex/salidas/web-firecrawl-help.txt` — Fuente pública, reglas de acceso o ayuda de Firecrawl.
+- `tmp_codex/salidas/web-firecrawl-robots-0.txt` — Fuente pública, reglas de acceso o ayuda de Firecrawl.
+- `tmp_codex/salidas/web-firecrawl-robots-1.txt` — Fuente pública, reglas de acceso o ayuda de Firecrawl.
+- `tmp_codex/salidas/web-firecrawl-scrape-help.txt` — Fuente pública, reglas de acceso o ayuda de Firecrawl.
+- `tmp_codex/salidas/web-source-0.txt` — Fuente pública, reglas de acceso o ayuda de Firecrawl.
+- `tmp_codex/salidas/web-source-1.txt` — Fuente pública, reglas de acceso o ayuda de Firecrawl.
+
+## Encontrado
+
+### Hallazgos sobre recuperación
+
+**P1 · `docs/conocimiento/paginas/recuperacion.md:37`**. La métrica exige saber, en cada caso, si las normas esperadas llegan a las cinco candidatas y si sus artículos llegan a los ocho bloques disponibles antes de redactar. El límite de cinco existe en `src/pipeline/run.ts:44–55` y el de ocho en `src/server/deps.ts:18,77`. Pero `eval/run.ts:353–370` guarda candidatas solo para las abstenciones y evidencia solo para las respuestas. `src/pipeline/run.ts:205–210` ya ha filtrado esa evidencia a la que se citó. Con la salida actual, una omisión del redactor puede contarse como fallo de recuperación y no se puede comparar la cascada completa en todos los brazos. Prueba `python3 -I tmp_codex/salidas/verificar-recuperacion.py`, rc 0 con y sin Git. Del informe, 38 respuestas sin candidatas visibles y 67 abstenciones sin bloques visibles. `rg -n 'candidatas:|evidencias:' eval/run.ts`, rc 0, líneas 360 y 365 en salidas mutuamente excluyentes. La etapa de búsqueda propuesta debe acreditar que entrega ambos puntos de corte para cada caso antes de medir.
+
+**P1 · `recuperacion.md:39–45`**. El esquema incluye sellado, estratos, prerregistro y guardas, pero deja abierta la regla que decidirá un cambio. En casos complejos, recuperar un artículo de tres puede dar un acierto pleno si se usa Hit@8. Los brazos tampoco fijan sobre qué bolsa se aplica cada reordenador ni si una anotación de índice se compara con el mismo índice sin anotaciones. Es posible atribuir a un componente una mejora debida a cambiar el conjunto de candidatos. Prueba `git show 858b298:docs/conocimiento/paginas/recuperacion.md | nl -ba | sed -n '35,49p'`, rc 0. La salida difiere del prerregistro operativo existente en `eval/PRERREGISTRO.md:105–158`, que sí fija réplicas, denominador y umbrales para T44. Para esta comparación faltan identificadores de norma y artículo/versión por fecha, denominador fijo y política ante faltantes, recall de artículos necesarios y cobertura del conjunto completo, controles emparejados, umbral y réplicas, y condiciones comparables de caché, latencia y coste. Las guardas deben incluir los fallos técnicos y la seguridad jurídica al validar el brazo completo. El resultado de búsqueda sirve para descartar; la adopción requiere comprobar también la respuesta.
+
+**P2 · `recuperacion.md:7–8`**. La cifra existe, pero el titular la proyecta al estado actual y mezcla norma candidata con artículo. Al unir el JSON de la réplica con la v1.1, restringiendo a respondibles, salen 25 abstenciones `sin_evidencia` sin ninguna norma esperada entre las candidatas y 5 con alguna. Hay además 9 `llm_no_disponible` sin ninguna norma esperada y 1 con alguna en ese mismo subconjunto de respondibles. No se observa aquí si el artículo alcanzó los bloques cuando sí llegó alguna norma. El informe nocturno, líneas 12–25, marca la réplica inválida y la causa de sus cortes técnicos sin determinar. Orden `python3 -I tmp_codex/salidas/verificar-recuperacion.py`, rc 0, salida en `reproduccion-recuperacion.txt`.
+
+**P2 · `recuperacion.md:17–21,32–33`**. El «empate» de F0.421 oculta que Haiku supera por 5,6 puntos en rec@10, fuera de la regla de <5, y queda 3,4 por debajo en rec@K. El preregistro exigía ganar ≥5 en ambas métricas para proponer Haiku. El 17 % de llamadas de Haiku volvió al orden de fusión por fallo de formato. Tampoco se aísla la descomposición: los cuatro brazos reciben las mismas subpreguntas y LX.RET1 mantiene la cadena previa. En F9.4 el híbrido empata con denso a R@5 (77/84), mientras que en F0.421 se compara con la cadena reordenada. La conclusión genérica «reescritura ayuda» y «híbrido simple empeora» carece de ese contraste causal en los recibos citados. Orden `rg -n '17 %|5,6|parámetros|mismas subpreguntas|57 de 84' "$base"/{20261029_F9-4-confirmacion3/DECISION.md,20261122_F0421/{PRERREGISTRO,RESULTADO}.md}`, rc 0. Salidas y cifras exactas en el cotejo.
+
+**P2 · `recuperacion.md:23–28,32`**. La ficha de Polonia omite que los porcentajes de ranking usan 264 casos recuperables de 300. Las anotaciones cubren el 100 % de las referencias frente al 27 % del corpus. La pseudo-relevancia cae 6,1 puntos en Hit@1 y sube 6,1 en Hit@20 y 9,9 en Hit@100. La reescritura aislada decae; el análisis integrado en la cascada aporta 7,5 puntos en cabeza. DTF prescinde de llamadas al modelo en la recuperación, según el propio resumen, y usa anotaciones offline. El Hit@1 superior tampoco acredita mayor exactitud de cita (67,3 % ASCR-H frente a 70,3 % DTF, p=0,19). Orden `rg -n 'Retrievable n|dense-prf scores|dense-rephrased scores|Citation accuracy|factor of 9.5' tmp_codex/salidas/web-arxiv-html.txt`, rc 0. [Artículo original](https://arxiv.org/html/2608.30929v1)
+
+**P3 · `recuperacion.md:13–16`**. Se pudo abrir el recibo del modelo y comprobar que el prerregistro fija Qwen3-Reranker-0.6B. Se puede sustituir la atribución indirecta por esa fuente. El 83/84 mide procedencia de documento/norma. No acredita recall de artículos. Orden `rg -n -i 'qwen3|bge.m3' "$base"/{20261028_F9-4-rerankb,20261029_F9-4-confirmacion3}/PRERREGISTRO.md`, rc 0, líneas 12 y 18 respectivamente.
+
+### Cotejo cifra por cifra
+
+| Página | Fuente abierta y resultado |
+|---|---|
+| 7–8 · 25 de 30 | **Sí**, JSON de `eval/resultados/2026-12-11T21-33-51.166Z-dd573728-de3c-47c5-a51a-e49266bb5e6c-r1.json`, banco `eval/cases/v1.1.jsonl` e informe nocturno:12–25. 25/30 `sin_evidencia` respondibles sin ninguna norma esperada. Réplica inválida. |
+| 12–16 · 84, una pasada, R@5 83/84 por documento y norma, 57/84 léxico, 77/84 denso y 77/84 híbrido, 2,38 s/consulta y modelo 0.6B | **Sí**, recibos `20261029_F9-4-confirmacion3/{DECISION,PRERREGISTRO}.md`, datos `RESULTADO.json` y `20261028_F9-4-rerankb/PRERREGISTRO.md:12`. Muestreo por guion y una ejecución tras el sellado. BGE-M3 y Qwen3 local confirmados. 2,38 s corresponde al reordenador en ese banco. |
+| 16–19 · n=30, <5 puntos, rec@K 62 %/58 %, rec@10 47 %/41 % | **Sí**, `20261122_F0421/RESULTADO.md:2–22` y `privado/cifras.txt:19–20`. En investigación, Qwen3 61,7 % y Haiku 58,3 % @K; Haiku 46,7 % y Qwen3 41,1 % @10. El <5 es un criterio de ruido del recibo. |
+| 20–22 · n=30, rec@K 72,2 %, 47,2 % y 53,3 % | **Sí**, `20261122_LX-RET1/RECIBO.md:8–14`. Mismos casos de F0.421. Los tres brazos son actual, RRF y RRF con Haiku. El brazo final se midió antes del cambio de lotes posterior. Los costes y latencias de recibos diferentes se dejaron fuera de la comparación. |
+| 23–25 · arXiv 2608.30929, 82.508, 1.133, 300, rank 1 72,3 %, 61,7 %, 52,3 %, +27,6 pp | **Sí**, resumen y artículo, tablas 1–3. Corpus y tamaño bruto correctos; métricas de ranking sobre 264. 72,3 − 44,7 = 27,6 al retirar el reordenador de esa cascada. |
+| 26–28 · k=20, ≈1/9 de latencia, <1/2 de coste | **Sí**, artículo, tablas 2 y 5. DTF 86,0 % y ASCR-H 84,5 %. p50 820/7.784 ms (10,53 %) y 0,108/0,230 USD por 100 consultas (46,96 %), con generación incluida. |
+| 29–31 · 12.415 leyes, int8, AGPL-3.0 | **Sí**, caso Ley Abierta del autor. Confirma la cifra, la licencia, BM25 + vectores int8 + reordenado LLM y la regresión que detectó el arnés para el primer híbrido BM25 + RRF + Gemini. |
+| 37–45 · cinco normas, ocho bloques, v1.1 y T42 | **Sí**, `src/pipeline/run.ts:44–55`, `src/server/deps.ts:18,77`, `eval/PRERREGISTRO.md:8–20`, banco v1.1 y encargo T42. Cinco y ocho son topes. El prerregistro describe la elaboración a partir de texto oficial. En este corte T42 figura entregada y pendiente de integración. |
+| 46–49 · D12, D1, 17-12 | **Sí** para el texto de D12 y D1 en `docs/DECISIONES.md`. **Sí** para el 17-12-2026 como fecha anotada por Claude, `evt_2b74cdda9da745758cc3`. **Sin acceso** a comprobación de cuenta. |
+
+Los recibos externos, en la tabla, son relativos a `/Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/RECIBOS/`. Fuentes públicas abiertas [arXiv](https://arxiv.org/abs/2608.30929), [texto completo](https://arxiv.org/html/2608.30929v1) y [Ley Abierta](https://alexmj.dev/cases/leyabierta/).
+
+### Decisiones del propietario y propuesta
+
+- **Haiku y Sonnet.** Registro fiel a la orden citada, «sí, sigue con Haiku y mide también Sonnet como redactor», `evt_6f534ab6811a4e9cb7d8`. D9 conserva Haiku para el chat. La prueba futura cambia solo el redactor y conserva Haiku en planificación y verificación. `src/server/deps.ts:77–78` y `src/pipeline/run.ts:254–256` concuerdan con lo vigente al SHA, con un proveedor compartido y esfuerzo de redacción configurable. El evento separa la medición pendiente del despliegue. T52 está fuera de este alcance.
+- **Objetivo final.** Registro fiel. La cita de `evt_46f1a8905c124bfaaa47` coincide con la introducida por `04a057a` en la spec:19–21. Los requisitos derivados conservan ingesta completa, datos cotejables con su fuente, cruce con los documentos y el derecho, valoración verificable y aviso de cotejo.
+- **Créditos de OpenAI.** `pjm search "créditos de OpenAI"` devuelve `evt_2b74cdda9da745758cc3` como nota de Claude. Propone 170 USD con caducidad anotada el 17-12-2026, solo para comparar embeddings frente a BGE-M3 y para redactar preguntas. Queda pendiente el OK y la clave. `recuperacion.md:47–49` conserva la condición y el carácter experimental. El futuro brazo necesita presupuestar embeddings del corpus y de las consultas. Cualquier ayuda al redactar la batería debe quedar fijada antes de probar los brazos y los oros requieren validación contra fuentes.
+
+### Lote T50 + T51
+
+- **Rebase e integración comprobados.** `git range-diff 5e16b71..c7a5062 04a057a..f8ee5c3` devuelve `8f38dda = 9eb7419` y `c7a5062 = f8ee5c3`, rc 0. El reflog de main registra `f8ee5c3 merge codex/integrar-a04: Fast-forward`. El diff entre las puntas solo modifica la spec del objetivo final. El blob de `encargos-codex.md` coincide antes y después del rebase. La comparación con el diff entregado de T51 da el mismo patch-id de herramientas (`602b10a7…`), y la comparación equivalente de T50 da `fddef269…`. En T51, el añadido de Claude está en `encargos-codex.md:16–17`. La resolución final conserva el cambio, aunque el conflicto intermedio carece de registro disponible.
+- **Marca comprobada.** `node tmp_codex/salidas/lote-huella.mjs`, rc 0, da la misma huella de producto `ac99c2fa…` a `c7a5062` y `f8ee5c3`. La implementación de T47 lee la marca cuyo OID es `c7a5062`, imprime «producto ya verificado en c7a5062…» y devuelve `null` sin invocar el verificador. El primer lote T47+T49 tiene otra huella, y la edición de la skill en `9e364b1` genera una nueva que conserva el HEAD auditado. La marca acredita el acierto de caché. Los 1409 s y el 88,74 % declarados en la motivación del cierre quedan sin corroboración porque no apareció la salida original ni el informe de mutaciones.
+- **P2 · `docs/conocimiento/paginas/encargos-codex.md:45–51`.** La página todavía manda escribir lo aprendido antes de integrar y presenta el rebase y avance manual como ciclo habitual. La skill vigente, `.agents/skills/integrar-encargo/SKILL.md:17,23–29`, exige main limpio, integra desde la CLI con puerta por archivo puntuable y difiere la escritura al paso 7. Seguir la página puede ensuciar main antes de la integración o dejar sin ejecutar la puerta del 85 % de la CLI. Las dos órdenes `git show … | rg …` del registro devuelven rc 0 y muestran ambas instrucciones en conflicto. La comprobación de la resolución documental del lote no elimina este desacuerdo.
+
+### Inspección por commit
+
+| Commit | Motivación y resultado de la comprobación |
+|---|---|
+| `f73737e` | Regla del 15 % y decisiones delegadas. La cita de recursos coincide con `evt_b301f7b1ecd048b3a148` y encargo T50. Aplazar Stryker incremental y permitir una etapa barata solo como filtro coincide con `evt_ed61611e467245e79ba7` y `evt_a150b397181d4c2ba617`. El lint acredita el tope de 30/30. La propuesta de ampliarlo consta en el documento y el límite de código sigue en 30. |
+| `05e0b85` | Corrige el orden de aprendizaje e integración en la ruta declarada de la skill. El cambio es coherente con la puerta de main limpio; quedó la discrepancia con la página del ciclo. La salvedad de la réplica en la versión final se usa como contexto del 25/30. |
+| `e09e9a6` | Recibo T50 y encargo T51 ampliado para recibos en curso y aciertos de caché. Se contrastó el diff y sus motivaciones con la entrega posterior. Las cifras del recibo son históricas. |
+| `5e16b71` | Versiona la entrega T51 para partir de main limpio. El diff del recibo permite comparar el parche de herramientas con el integrado. Los 200 tests son el resultado comunicado por la entrega, distinto de las 14 pruebas focales ejecutadas aquí. |
+| `04a057a` | Formaliza el objetivo final. La cita y sus requisitos corresponden al evento del propietario. |
+| `9eb7419` | Autor-codigo: codex. Contexto del lote. Patch-id y range-diff conservados. Suite focal de cola ejecutada con y sin Git. |
+| `f8ee5c3` | Revisión limitada a `encargos-codex.md`. El añadido de caché de puntuaciones y recibos es compatible con T51; el procedimiento anterior de la misma página se contradice con la skill. |
+| `9e364b1` | Revisión limitada a la skill indicada. Retira la vía manual provisional tras T51. Se comprobó el avance de main y se distinguieron las marcas anterior y posterior a la edición de la skill. |
+| `bf834d8` | Introduce las fuentes y el plan de recuperación. Se contrastó su motivación con el 25/30, los recibos y los textos originales. |
+| `858b298` | Corrige atribuciones y distingue norma de disposición. La página aún requiere los cambios documentados arriba. |
+
+## Órdenes ejecutadas
+
+- `git status --short --branch`, `git rev-parse HEAD`, `git log --reverse --format='%h %s' 6df996b..858b298`, `git log --reverse --format='%h %s%n%b' 6df996b..858b298` y `git reflog -10`, rc 0. HEAD fijado y diez commits.
+- `git show --format=fuller <hash>` por cada entrada anterior, rc 0 las diez. Con `-- <ruta>` para `05e0b85`, `f8ee5c3` y `9e364b1`, y `--stat` para el commit de Codex `9eb7419`. Diffs en `salidas/show-*.txt`. `git show --format=fuller f73737e -- docs/evidencia/2026-12-12-{auditoria-procedimiento,informe-nocturno}.md`, rc 0.
+- `nl -ba "$base/<recibo>/<archivo>"` y `rg -n` de cifras y método, rc 0 para los cuatro extractos de `salidas/local-*.txt`, el modelo en F9-4-rerankb y los porcentajes de F0.421. `python3 -I - "$base/20261029_F9-4-confirmacion3/RESULTADO.json"`, rc 0, 84 por modo y sello registrado OK. `base` apunta al directorio de recibos indicado en el cotejo.
+- `python3 -I tmp_codex/salidas/verificar-recuperacion.py` y la misma con `GIT_DIR=/nonexistent`, rc 0/0. `cmp tmp_codex/salidas/reproduccion-recuperacion{,-sin-git}.txt`, rc 0. `git show 858b298:docs/conocimiento/paginas/recuperacion.md | nl -ba | sed -n '35,49p'`, rc 0.
+- Firecrawl local por CLI, `TMPDIR="$PWD/tmp_codex" FIRECRAWL_API_KEY=local firecrawl --api-url http://127.0.0.1:3002 scrape '<URL>' --format <formato>` a `salidas/web-*.txt`. `https://arxiv.org/robots.txt` y `https://alexmj.dev/robots.txt` con `rawHtml`, rc 0/0. Después, `https://arxiv.org/abs/2608.30929`, `https://alexmj.dev/cases/leyabierta/` y `https://arxiv.org/html/2608.30929v1` con `markdown`, rc 0/0/0. Se respetaron las pausas de los dominios. La CLI indicó que no pudo guardar sesiones auxiliares, y las extracciones requeridas se guardaron. La sonda inicial `curl` hacia `/health` fue rechazada por el hook al no redirigir el cuerpo; se usó la CLI prevista para abrir las fuentes.
+- `pjm brief` y `pjm search` desde el repo principal con `Sonnet`, `OpenAI`, `Objetivo final`, `créditos de OpenAI`, `T50`, `T51`, `T47`, `Stryker incremental`, `etapa barata`, `tope de DECISIONES`, `15% de margen`, `rebase`, `T50+T51`, `1409`, `88,74`, `conflicto` y `c7a5062`, rc 0 cada una. Extractos en `salidas/pjm-*.txt` y `salidas/lote-pjm.txt`. Las búsquedas de cifras de verificación y conflicto retornaron «No matches».
+- `git range-diff 5e16b71..c7a5062 04a057a..f8ee5c3`, `git diff --name-status c7a5062 f8ee5c3`, `git diff c7a5062 f8ee5c3 -- docs/conocimiento/paginas/encargos-codex.md`, `git reflog show main --format='%h %gs'`, rc 0 en cada orden. Parches equivalentes y fast-forward.
+- `git show f8ee5c3:docs/conocimiento/paginas/encargos-codex.md | rg -n 'lo aprendido se pasa antes|^6\.|^7\.|--ff-only|forzar-producto'` y `git show 9e364b1:.agents/skills/integrar-encargo/SKILL.md | rg -n 'paso 7|^6\.|^7\.|puntuable|docs/'`, rc 0/0. Contradicción reproducida.
+- `TMPDIR="$PWD/tmp_codex" node tmp_codex/salidas/lote-huella.mjs`, rc 0 en ambas ejecuciones. Inspección de huellas y marca real en lectura. `node --test herramientas/lib/pesado.test.mjs` y `node --test --test-name-pattern='reutiliza un éxito|forzar ignora' herramientas/lib/verificar-producto.test.mjs`, rc 0/0, 12 y 2 pruebas. Repetidas con `GIT_DIR=/nonexistent`, rc 0/0. Salidas `lote-*.txt`.
+- `node herramientas/saber.mjs lint`, rc 0, 18 páginas, avisos 40/40 en CLAUDE.md y 30/30 en DECISIONES. `git diff --check 6df996b..858b298`, rc 2, espacios de contexto de parches archivados y entradas de recibos. Salidas `lint-a05.txt` y `diff-check-a05.txt`. El conjunto de pruebas focales se limita a las rutas de auditoría. El Stryker global y las pruebas que crean commits o rebases quedan fuera de la ejecución.
+
+Siguiente paso: Que el autor corrija la página de recuperación y el ciclo de integración, concrete el prerregistro y entregue los cambios para verificación D33.

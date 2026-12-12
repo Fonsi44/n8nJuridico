@@ -42,13 +42,13 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
    Codex consulta projectmem con `pjm` desde el repo principal y manda las salidas grandes a `tmp_codex/salidas/`.
 5. **Auditar** (Claude): leer RESULTADO y diff, ejecutar los tests en el worktree, revisar contra plan
    y spec. Escribir `REVISION.md` con veredicto `integrar la rama: SÍ|NO`, hallazgos P1/P2/P3 y la línea
-   `Aprendido: [[página]] | Dnn | nada nuevo`: lo aprendido se pasa antes a su página o a DECISIONES.
+   `Aprendido: [[página]] | Dnn | nada nuevo`, y un bloque `## Commit` (asunto y cuerpo). Lo aprendido se escribe en su
+   página o en DECISIONES **después** de integrar: `integrar` exige main limpio.
    El lint rechaza un recibo con otros archivos (scripts incluidos) o sin esa línea.
    Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama; el ENCARGO lleva los hallazgos.
-6. **Integrar**: commit en la rama `codex/<slug>` con el trailer `Autor-codigo: codex` al final del mensaje.
-   `git -C <worktree> rebase main` (main avanza con
-   docs y recibos mientras Codex trabaja); tests otra vez; `git merge --ff-only codex/<slug>` en `main`.
-7. **Cerrar**: `node herramientas/codex.mjs cerrar T01-ESQUELETO` (se niega si la rama no está en main).
+6. **Integrar**: `node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <rutas>]` comitea cada tarjeta con
+   su trailer, rebasa en cadena, verifica una vez la punta, exige el 85 % por archivo, avanza `main` y cierra. A mano
+   (commit, `rebase main`, verificación de la punta, `merge --ff-only`, `cerrar`) solo si se detiene a medias.
    `.projectmem/summary.md` no se versiona: projectmem lo reescribe tras cada commit y no bloquea rebases ni cierres.
 
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
