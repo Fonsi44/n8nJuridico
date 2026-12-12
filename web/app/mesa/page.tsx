@@ -8,8 +8,14 @@ import { leerConversacion } from "../../lib/chat/historial";
 
 export const metadata = { title: "Mesa de trabajo", robots: { index: false, follow: false } };
 const ruta = z
-  .object({ conversacion: z.uuid().optional(), borrador: z.uuid().optional() })
+  .object({
+    acceso: z.string().optional(),
+    error: z.string().optional(),
+    conversacion: z.uuid().optional(),
+    borrador: z.uuid().optional(),
+  })
   .refine((d) => !(d.conversacion && d.borrador));
+const denegado = (p: z.infer<typeof ruta>) => p.acceso === "denegado" || !!p.error;
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Mesa({ searchParams }: Props) {
@@ -21,7 +27,11 @@ export default async function Mesa({ searchParams }: Props) {
     .catch("1")
     .parse((await cookies()).get("atajo_barra")?.value);
   const cuenta = await cuentaActual();
-  const opciones = { barra: barra === "1", conectado: !!process.env.CHAT_API_URL };
+  const opciones = {
+    accesoDenegado: denegado(parametros.data),
+    barra: barra === "1",
+    conectado: !!process.env.CHAT_API_URL,
+  };
   if (!cuenta) {
     if (id) redirect("/mesa");
     return <Consulta key="nueva" iniciales={[]} {...opciones} />;

@@ -1,6 +1,7 @@
 "use client";
 
-import { Eye, EyeOff, LogIn, LogOut, UserRound } from "lucide-react";
+import Link from "next/link";
+import { Unplug, Eye, EyeOff, LogIn, LogOut, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -59,6 +60,10 @@ function Sesion({ correo }: { correo: string }) {
         <UserRound size={18} aria-hidden="true" />
         <span>{correo}</span>
       </div>
+      <Link className="accion" href="/integraciones" prefetch={false}>
+        <Unplug size={18} aria-hidden="true" />
+        Conexiones
+      </Link>
       <button type="button" className="accion" onClick={salir} disabled={pendiente}>
         <LogOut size={18} aria-hidden="true" />
         {pendiente ? "Cerrando sesión…" : "Cerrar sesión"}

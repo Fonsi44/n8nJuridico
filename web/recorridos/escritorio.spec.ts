@@ -5,6 +5,9 @@ test("puedo plegar el carril y ajustar los folios con teclado o ratón sin perde
   page,
 }) => {
   const errores: string[] = [];
+  page.on("response", (r) => {
+    if (r.status() >= 400) errores.push(r.status() + " " + new URL(r.url()).pathname);
+  });
   page.on("console", (m) => {
     if (m.type() === "error") errores.push(m.text());
   });

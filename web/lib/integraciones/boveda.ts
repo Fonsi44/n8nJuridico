@@ -2,81 +2,129 @@ import type { PoolClient } from "pg";
 import { cifrar, descifrar } from "./cifrado";
 
 export type Proveedor = "google" | "microsoft";
-export type Conexion = {
-  proveedor: Proveedor;
-  servicio: string;
-  alcances: string[];
-  acceso: string;
-  renovacion: string | null;
-  vence: Date;
-};
+export type Permiso = { proveedor: Proveedor; servicio: string };
+export type Credencial = { alcances: string[]; acceso: string; renovacion: string | null; vence: Date };
+export type Conexion = Permiso & Credencial & { version: string; sujeto: string | null };
+const contexto = (cuenta: string, p: Permiso, tipo: string) =>
+  [cuenta, p.proveedor, p.servicio, tipo].join(":");
+type Alta = Permiso &
+  Omit<Credencial, "renovacion"> & { renovacion?: string | null; sujeto?: string | null };
+function proteger(cuenta: string, datos: Alta, clave: Buffer) {
+  return [
+    cifrar(datos.acceso, clave, contexto(cuenta, datos, "acceso")),
+    datos.renovacion ? cifrar(datos.renovacion, clave, contexto(cuenta, datos, "renovacion")) : null,
+  ];
+}
 
-const contexto = (cuenta: string, proveedor: string, servicio: string, tipo: string) =>
-  [cuenta, proveedor, servicio, tipo].join(":");
-
-export async function guardarConexion(
-  cliente: PoolClient,
-  clave: Buffer,
-  cuenta: string,
-  c: Omit<Conexion, "renovacion"> & { renovacion?: string | null },
-) {
-  const acceso = cifrar(c.acceso, clave, contexto(cuenta, c.proveedor, c.servicio, "acceso"));
-  const renovacion = c.renovacion
-    ? cifrar(c.renovacion, clave, contexto(cuenta, c.proveedor, c.servicio, "renovacion"))
-    : null;
-  await cliente.query(
-    `INSERT INTO conexiones (cuenta_id, proveedor, servicio, alcances, acceso_cifrado, renovacion_cifrada, vence)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (cuenta_id, proveedor, servicio) DO UPDATE SET
-       alcances = EXCLUDED.alcances, acceso_cifrado = EXCLUDED.acceso_cifrado,
-       renovacion_cifrada = COALESCE(EXCLUDED.renovacion_cifrada, conexiones.renovacion_cifrada),
-       vence = EXCLUDED.vence`,
-    [cuenta, c.proveedor, c.servicio, c.alcances, acceso, renovacion, c.vence],
+export async function guardarConexion(c: PoolClient, clave: Buffer, cuenta: string, datos: Alta) {
+  // Un alta nueva jamás hereda el permiso de renovación de otra concesión.
+  await c.query(
+    `INSERT INTO conexiones(cuenta_id,proveedor,servicio,alcances,acceso_cifrado,renovacion_cifrada,vence,sujeto)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+ ON CONFLICT(cuenta_id,proveedor,servicio) DO UPDATE SET
+ alcances=EXCLUDED.alcances, acceso_cifrado=EXCLUDED.acceso_cifrado, renovacion_cifrada=EXCLUDED.renovacion_cifrada,
+ vence=EXCLUDED.vence,sujeto=EXCLUDED.sujeto,version=gen_random_uuid(),creada=now()`,
+    [
+      cuenta,
+      datos.proveedor,
+      datos.servicio,
+      datos.alcances,
+      ...proteger(cuenta, datos, clave),
+      datos.vence,
+      datos.sujeto ?? null,
+    ],
   );
 }
 
-type Fila = { alcances: string[]; acceso_cifrado: Buffer; renovacion_cifrada: Buffer | null; vence: Date };
-
-function abrir(clave: Buffer, cuenta: string, proveedor: Proveedor, servicio: string, f: Fila): Conexion {
+export async function renovarConexion(
+  c: PoolClient,
+  clave: Buffer,
+  cuenta: string,
+  anterior: Conexion,
+  nueva: Credencial,
+) {
+  // Si se desconectó, caducó el vínculo o se concedió un nuevo permiso mientras
+  // el proveedor respondía, este canje ya no tiene derecho a modificar la fila.
+  const r = await c.query(
+    `UPDATE conexiones SET alcances=$4,acceso_cifrado=$5,
+ renovacion_cifrada=COALESCE($6,renovacion_cifrada),vence=$7, version=gen_random_uuid()
+ WHERE cuenta_id=$1 AND proveedor=$2 AND servicio=$3 AND version=$8 AND sujeto IS NOT NULL`,
+    [
+      cuenta,
+      anterior.proveedor,
+      anterior.servicio,
+      nueva.alcances,
+      ...proteger(cuenta, { ...anterior, ...nueva }, clave),
+      nueva.vence,
+      anterior.version,
+    ],
+  );
+  return r.rowCount === 1;
+}
+type Fila = {
+  alcances: string[];
+  acceso_cifrado: Buffer;
+  renovacion_cifrada: Buffer | null;
+  vence: Date;
+  sujeto: string | null;
+  version: string;
+};
+function abrir(clave: Buffer, cuenta: string, p: Permiso, f?: Fila): Conexion | null {
+  if (!f) return null;
   return {
-    proveedor,
-    servicio,
+    ...p,
     alcances: f.alcances,
     vence: f.vence,
-    acceso: descifrar(f.acceso_cifrado, clave, contexto(cuenta, proveedor, servicio, "acceso")),
+    version: f.version,
+    sujeto: f.sujeto,
+    acceso: descifrar(f.acceso_cifrado, clave, contexto(cuenta, p, "acceso")),
     renovacion: f.renovacion_cifrada
-      ? descifrar(f.renovacion_cifrada, clave, contexto(cuenta, proveedor, servicio, "renovacion"))
+      ? descifrar(f.renovacion_cifrada, clave, contexto(cuenta, p, "renovacion"))
       : null,
   };
 }
-
+const campos = "alcances,acceso_cifrado,renovacion_cifrada,vence,sujeto,version";
+const filtro = " FROM conexiones WHERE cuenta_id=$1 AND proveedor=$2 AND servicio=$3";
 export async function leerConexion(
-  cliente: PoolClient,
+  c: PoolClient,
   clave: Buffer,
   cuenta: string,
   proveedor: Proveedor,
   servicio: string,
 ) {
-  const r = await cliente.query<Fila>(
-    `SELECT alcances, acceso_cifrado, renovacion_cifrada, vence FROM conexiones
-     WHERE cuenta_id = $1 AND proveedor = $2 AND servicio = $3`,
-    [cuenta, proveedor, servicio],
-  );
-  return r.rows[0] ? abrir(clave, cuenta, proveedor, servicio, r.rows[0]) : null;
+  const r = await c.query<Fila>("SELECT " + campos + filtro, [cuenta, proveedor, servicio]);
+  return abrir(clave, cuenta, { proveedor, servicio }, r.rows[0]);
 }
-
-// Borra la conexión y devuelve lo que había, para que quien llama pueda revocar el permiso en el proveedor.
 export async function desconectar(
-  cliente: PoolClient,
+  c: PoolClient,
   clave: Buffer,
   cuenta: string,
   proveedor: Proveedor,
   servicio: string,
 ) {
-  const r = await cliente.query<Fila>(
-    `DELETE FROM conexiones WHERE cuenta_id = $1 AND proveedor = $2 AND servicio = $3
-     RETURNING alcances, acceso_cifrado, renovacion_cifrada, vence`,
-    [cuenta, proveedor, servicio],
+  const r = await c.query<Fila>("DELETE" + filtro + " RETURNING " + campos, [
+    cuenta,
+    proveedor,
+    servicio,
+  ]);
+  return abrir(clave, cuenta, { proveedor, servicio }, r.rows[0]);
+}
+export async function estadoConexiones(c: PoolClient, cuenta: string) {
+  const { rows } = await c.query<
+    Permiso & {
+      vinculada: boolean;
+      vigente: boolean;
+      renovable: boolean;
+      retirada: boolean;
+      vencida: boolean;
+    }
+  >(
+    `SELECT proveedor,servicio,sujeto IS NOT NULL AS vinculada,vence>now() AS vigente, renovacion_cifrada IS NOT NULL AS renovable, false AS retirada,false AS vencida
+    FROM conexiones WHERE cuenta_id=$1
+    UNION ALL SELECT 'google', servicio,false,false,false,true,bool_and(vencida)
+    FROM (SELECT servicio,vence<=now() AS vencida FROM revocaciones_google WHERE cuenta_id=$1
+     UNION ALL SELECT servicio,true FROM retiradas_vencidas WHERE cuenta_id=$1) AS r GROUP BY servicio`,
+    [cuenta],
   );
-  return r.rows[0] ? abrir(clave, cuenta, proveedor, servicio, r.rows[0]) : null;
+  return rows;
 }

@@ -20,15 +20,17 @@ export function urlAutorizacion(p: {
   estado: string;
   desafio: string;
   correo?: string;
+  alcance?: string;
 }) {
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   const q = url.searchParams;
   q.set("client_id", p.clientId);
   q.set("redirect_uri", p.redirectUri);
   q.set("response_type", "code");
-  q.set("scope", ALCANCE_DRIVE);
+  q.set("scope", p.alcance ?? ALCANCE_DRIVE);
   q.set("access_type", "offline");
-  q.set("include_granted_scopes", "true");
+  q.set("include_granted_scopes", "false");
+  q.set("prompt", "consent");
   q.set("code_challenge", p.desafio);
   q.set("code_challenge_method", "S256");
   q.set("state", p.estado);
@@ -63,12 +65,12 @@ const respuestaToken = z.object({
   scope: z.string().min(1),
 });
 
-export function leerRespuestaToken(cruda: unknown, ahora = new Date()) {
+export function leerRespuestaToken(cruda: unknown, ahora = new Date(), alcance = ALCANCE_DRIVE) {
   const r = respuestaToken.safeParse(cruda);
   if (!r.success) return null;
   const alcances = r.data.scope.split(" ");
-  if (!alcances.includes(ALCANCE_DRIVE)) return null;
-  if (alcances.some((a) => a !== ALCANCE_DRIVE && !DEL_INICIO.has(a))) return null;
+  if (!alcances.includes(alcance)) return null;
+  if (alcances.some((a) => a !== alcance && !DEL_INICIO.has(a))) return null;
   return {
     acceso: r.data.access_token,
     renovacion: r.data.refresh_token ?? null,
@@ -101,11 +103,13 @@ const firma = (partes: string[], clave: string) =>
   createHmac("sha256", clave).update(partes.join(".")).digest("base64url");
 
 export function firmarConexion(c: Conexion, clave: string) {
+  if (!clave) throw Error("Falta la clave de firma.");
   const partes = [c.cuenta, c.estado, c.verificador];
   return [...partes, firma(partes, clave)].join(".");
 }
 
 export function abrirConexion(valor: string, clave: string): Conexion | null {
+  if (!clave) return null;
   const partes = valor.split(".");
   if (partes.length !== 4 || partes.some((p) => p === "")) return null;
   const esperada = Buffer.from(firma(partes.slice(0, 3), clave));

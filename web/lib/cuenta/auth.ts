@@ -14,7 +14,9 @@ function disponibles() {
   const lista = [];
   const { AUTH_GOOGLE_ID: gid, AUTH_GOOGLE_SECRET: gsecreto } = process.env;
   if (gid && gsecreto) {
-    lista.push(Google({ clientId: gid, clientSecret: gsecreto, authorization: { params: { scope: ALCANCE } } }));
+    lista.push(
+      Google({ clientId: gid, clientSecret: gsecreto, authorization: { params: { scope: ALCANCE } } }),
+    );
   }
   const { AUTH_MICROSOFT_ENTRA_ID_ID: mid, AUTH_MICROSOFT_ENTRA_ID_SECRET: msecreto } = process.env;
   if (mid && msecreto) {
@@ -23,6 +25,10 @@ function disponibles() {
         clientId: mid,
         clientSecret: msecreto,
         issuer: process.env.AUTH_MICROSOFT_ENTRA_ID_ISSUER,
+        // Se limita al identificador de OpenID. El perfil por defecto solicita también una foto a Graph.
+        profile(perfil) {
+          return { id: perfil.sub, email: perfil.email, name: null, image: null };
+        },
         authorization: { params: { scope: ALCANCE } },
       }),
     );
@@ -36,12 +42,21 @@ export function configuracionAuth(): AuthConfig {
     providers: disponibles(),
     secret: process.env.AUTH_SECRET,
     trustHost: true,
+    logger: {
+      error() {
+        console.error("Falló la identificación externa.");
+      },
+      warn() {},
+      debug() {},
+    },
     // Auth.js solo hace el intercambio con el proveedor; la sesión de Cotejo es la propia.
     session: { strategy: "jwt", maxAge: 60 },
     pages: { error: "/mesa", signIn: "/mesa" },
     callbacks: {
       async signIn({ account, profile }) {
-        const proveedor = account ? proveedores[account.provider as keyof typeof proveedores] : undefined;
+        const proveedor = account
+          ? proveedores[account.provider as keyof typeof proveedores]
+          : undefined;
         const identidad = proveedor && profile ? identidadDePerfil(proveedor, profile) : null;
         if (!identidad) return fallo;
         const cuenta = await abrirSesion((cliente) => resolverIdentidad(cliente, identidad));

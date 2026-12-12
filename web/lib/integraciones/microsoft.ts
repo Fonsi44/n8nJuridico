@@ -50,6 +50,7 @@ export function urlAutorizacionMicrosoft(p: {
 
 export function peticionIntercambioMicrosoft(p: {
   codigo: string;
+  identificar?: boolean;
   verificador: string;
   clientId: string;
   secreto: string;
@@ -66,7 +67,7 @@ export function peticionIntercambioMicrosoft(p: {
       client_id: p.clientId,
       client_secret: p.secreto,
       redirect_uri: p.redirectUri,
-      scope: comprobarAlcances(p.alcances),
+      scope: (p.identificar ? "openid " : "") + comprobarAlcances(p.alcances),
     }).toString(),
   };
 }

@@ -1,5 +1,5 @@
 import { leerRespuestaAcotada } from "./drive";
-import { ALCANCE_GRAPH, tokenParaAlcance } from "./microsoft-servidor";
+import { accesoVigente } from "./credenciales";
 import {
   destinoDeDescarga,
   urlContenidoOneDrive,
@@ -27,7 +27,7 @@ export async function descargarDeOneDrive(
   elemento: string,
   limiteBytes: number,
 ): Promise<DescargaOneDrive> {
-  const token = await tokenParaAlcance(cuenta, ALCANCE_GRAPH).catch(() => null);
+  const token = await accesoVigente(cuenta, "microsoft", "onedrive", true).catch(() => null);
   if (!token) return error("Conecte OneDrive de nuevo.", 409);
   const cruda = await pedir(urlFichaOneDrive(disco, elemento), token.acceso);
   if (cruda.status !== 200)

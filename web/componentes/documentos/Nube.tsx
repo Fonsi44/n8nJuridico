@@ -21,10 +21,11 @@ type Servicio = keyof typeof servicios;
 async function conectar(servicio: Servicio) {
   const { ruta, dominio } = servicios[servicio];
   const r = await fetch("/api/integraciones/" + ruta, { method: "POST" });
-  if (!r.ok) throw Error();
+  if (!r.ok) return z.object({ message: z.string() }).parse(await r.json()).message;
   const { url } = z.object({ url: z.url() }).parse(await r.json());
   if (new URL(url).origin !== dominio) throw Error();
   location.assign(url);
+  return "";
 }
 
 async function importar(
@@ -67,7 +68,7 @@ export function Nube({ expediente, drive, onedrive, limite }: Datos) {
     ventana.cerrar();
     try {
       const archivo = await (servicio === "drive" ? elegirDrive() : elegirOneDrive());
-      if (archivo === "conectar") return await conectar(servicio);
+      if (archivo === "conectar") return avisar(await conectar(servicio));
       if (!archivo) return;
       avisar(await importar(expediente, titulo, archivo));
       router.refresh();

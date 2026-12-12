@@ -101,6 +101,7 @@ function useConsulta(iniciales: Turno[], inicial: string) {
 }
 
 type Props = {
+  accesoDenegado?: boolean;
   borrador?: string;
   iniciales: Turno[];
   barra: boolean;
@@ -178,7 +179,14 @@ function panelDe(seleccion: Seleccion | undefined, elegir: (seleccion: Seleccion
   );
 }
 
-export function Consulta({ iniciales, barra, perfil, conectado, borrador }: Props) {
+function AvisoIdentidad({ denegado }: { denegado?: boolean }) {
+  return denegado ? (
+    <p role="alert" className="error">
+      No se pudo verificar la cuenta externa. Vuelva a iniciar sesión con un correo verificado.
+    </p>
+  ) : null;
+}
+export function Consulta({ accesoDenegado, iniciales, barra, perfil, conectado, borrador }: Props) {
   const inicial = useBorrador(borrador, perfil?.correo);
   const acceso = useRef<HTMLDialogElement>(null);
   const acceder = () => acceso.current?.showModal();
@@ -208,6 +216,7 @@ export function Consulta({ iniciales, barra, perfil, conectado, borrador }: Prop
     >
       <div className={inicio ? "dialogo-consulta en-blanco" : "dialogo-consulta"}>
         <div className="lectura" ref={lista}>
+          <AvisoIdentidad denegado={accesoDenegado} />
           {inicio ? <Inicio /> : <h1 className="solo-lector">Consulta jurídica</h1>}
           {turnos.map((turno) => (
             <Resultado

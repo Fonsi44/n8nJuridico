@@ -19,6 +19,10 @@ function huellaActual(almacen: Awaited<ReturnType<typeof cookies>>) {
   return valor ? huella(valor) : null;
 }
 
+export async function sesionActual() {
+  return huellaActual(await cookies());
+}
+
 export async function cuentaActual(): Promise<Cuenta | null> {
   const actual = huellaActual(await cookies());
   if (!actual) return null;

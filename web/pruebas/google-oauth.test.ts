@@ -34,7 +34,8 @@ test("la URL de autorización pide solo drive.file, acceso sin conexión y PKCE"
   expect(p.get("scope")).toBe(DRIVE);
   expect(p.get("response_type")).toBe("code");
   expect(p.get("access_type")).toBe("offline");
-  expect(p.get("include_granted_scopes")).toBe("true");
+  expect(p.get("include_granted_scopes")).toBe("false");
+  expect(p.get("prompt")).toBe("consent");
   expect(p.get("code_challenge")).toBe("desafio-1");
   expect(p.get("code_challenge_method")).toBe("S256");
   expect(p.get("state")).toBe("estado-1");
@@ -69,17 +70,30 @@ test("la respuesta del token se convierte en acceso, renovación, caducidad y al
     { access_token: "a", refresh_token: "r", expires_in: 3599, scope: DRIVE, token_type: "Bearer" },
     ahora,
   );
-  expect(t).toEqual({ acceso: "a", renovacion: "r", vence: new Date("2026-12-12T12:59:59Z"), alcances: [DRIVE] });
+  expect(t).toEqual({
+    acceso: "a",
+    renovacion: "r",
+    vence: new Date("2026-12-12T12:59:59Z"),
+    alcances: [DRIVE],
+  });
 });
 
 test("una respuesta sin renovación es válida (se conserva la anterior)", () => {
-  const t = leerRespuestaToken({ access_token: "a", expires_in: 10, scope: DRIVE, token_type: "Bearer" }, new Date(0));
+  const t = leerRespuestaToken(
+    { access_token: "a", expires_in: 10, scope: DRIVE, token_type: "Bearer" },
+    new Date(0),
+  );
   expect(t?.renovacion).toBeNull();
 });
 
 test("los permisos del inicio de sesión que Google devuelve con include_granted_scopes se aceptan", () => {
   const t = leerRespuestaToken(
-    { access_token: "a", expires_in: 10, token_type: "Bearer", scope: "openid https://www.googleapis.com/auth/userinfo.email " + DRIVE },
+    {
+      access_token: "a",
+      expires_in: 10,
+      token_type: "Bearer",
+      scope: "openid https://www.googleapis.com/auth/userinfo.email " + DRIVE,
+    },
     new Date(0),
   );
   expect(t?.alcances).toContain(DRIVE);
@@ -87,14 +101,21 @@ test("los permisos del inicio de sesión que Google devuelve con include_granted
 
 test("una respuesta con permisos ajenos o sin drive.file se rechaza", () => {
   const base = { access_token: "a", expires_in: 10, token_type: "Bearer" };
-  expect(leerRespuestaToken({ ...base, scope: DRIVE + " https://mail.google.com/" }, new Date(0))).toBeNull();
+  expect(
+    leerRespuestaToken({ ...base, scope: DRIVE + " https://mail.google.com/" }, new Date(0)),
+  ).toBeNull();
   expect(leerRespuestaToken({ ...base, scope: "openid email" }, new Date(0))).toBeNull();
 });
 
 test("una respuesta malformada se rechaza", () => {
   expect(leerRespuestaToken({ error: "invalid_grant" }, new Date(0))).toBeNull();
   expect(leerRespuestaToken(null, new Date(0))).toBeNull();
-  expect(leerRespuestaToken({ access_token: "a", expires_in: -1, scope: DRIVE, token_type: "Bearer" }, new Date(0))).toBeNull();
+  expect(
+    leerRespuestaToken(
+      { access_token: "a", expires_in: -1, scope: DRIVE, token_type: "Bearer" },
+      new Date(0),
+    ),
+  ).toBeNull();
 });
 
 test("la renovación pide un acceso nuevo con la renovación guardada y sin PKCE", () => {
@@ -124,7 +145,11 @@ test("las integraciones están apagadas salvo que la bandera valga exactamente 1
 
 test("la cookie de conexión ata la cuenta al estado y se abre solo con la misma clave", () => {
   const valor = firmarConexion({ cuenta: "c1", estado: "e1", verificador: "v1" }, "clave-de-prueba");
-  expect(abrirConexion(valor, "clave-de-prueba")).toEqual({ cuenta: "c1", estado: "e1", verificador: "v1" });
+  expect(abrirConexion(valor, "clave-de-prueba")).toEqual({
+    cuenta: "c1",
+    estado: "e1",
+    verificador: "v1",
+  });
   expect(abrirConexion(valor, "otra-clave")).toBeNull();
 });
 

@@ -37,7 +37,7 @@ Codex no estaba disponible.
 | OneDrive personal | Selector oficial v8, OAuth y descarga preparados, apagados por defecto (WEB_ONEDRIVE) | Comprobados localmente el formulario, el aviso, el bloqueo sin conexión, la autorización del asunto y la persistencia. Sin ensayo en cuenta real. El alcance del proveedor permite leer más de un archivo. OneDrive empresarial requiere SharePoint y queda fuera de esta configuración. |
 | Calendario, correo, Docs/Word, contactos, Tasks/To Do, Meet/Teams | No empezado | — |
 | Tokens cifrados (AES-256-GCM, contexto por cuenta y servicio) | Hecho, 11 pruebas | Sobre copiado a otra cuenta no se abre |
-| Desconexión y revocación | Código hecho (`DELETE /api/integraciones/google/drive`), sin probar en vivo | — |
+| Desconexión y revocación | Panel y retirada local incluso con el servicio apagado. Google tiene revocación por proyecto y Microsoft requiere retirada manual en el proveedor. | Sin recorrido remoto nuevo. |
 
 ## Decisiones de seguridad de la entrada
 - Auth.js (`@auth/core` 0.41.3) solo hace el intercambio con el proveedor y pide `openid email profile`. Su cookie de
@@ -50,13 +50,13 @@ Codex no estaba disponible.
 - La cookie de sesión es `SameSite=Strict` y no viaja en una redirección que viene de Google o Microsoft. Por eso el retorno
   se entrega como una página propia que navega después a la mesa (`regresoPropio`); así la primera vista ya muestra la
   sesión. Comprobado en Brave con Google.
-- No hay aviso visible cuando se deniega el acceso (solo `?acceso=denegado`). Pendiente.
+- La mesa muestra un aviso cuando se rechaza la identificación externa. En el retorno de una integración, un aviso de un solo uso se vincula a la cuenta y la sesión que iniciaron el flujo.
 
 ## Variables
 Nombres en `web/.env.example`; los valores solo en `web/.env.local`.
 
 ## Microsoft: lo que Microsoft no ofrece
-El punto de revocación de tokens v2 no existe: desconectar borra la conexión aquí y el permiso se retira en https://myapps.microsoft.com. Las redirecciones de cada integración de Microsoft (`…/api/integraciones/microsoft/<servicio>/retorno`) hay que registrarlas en Entra al construir la ruta.
+Microsoft no ofrece un punto de revocación v2 de un permiso delegado individual. Cotejo retira el acceso local y el usuario completa la retirada en [Microsoft personal](https://account.live.com/consent/Manage) o [Microsoft de trabajo](https://myapps.microsoft.com/). La opción de invalidar todas las sesiones del usuario afectaría a otros productos y queda excluida.
 
 ## Importaciones de documentos
 
@@ -67,3 +67,17 @@ El [selector personal v8 de OneDrive](https://learn.microsoft.com/en-us/onedrive
 Google usa [Picker](https://developers.google.com/workspace/drive/picker/guides/overview) con `drive.file`. Los documentos nativos requieren descargar antes un formato compatible. La clave del navegador se limita por API y origen en consola. No se ha abierto ningún archivo del propietario en esta revisión.
 
 La prueba local usa Chrome aislado contra una base efímera. No existe una grabación depurada en `fixtures/google/` ni `fixtures/microsoft/` para el intercambio, la renovación, la ficha, los bytes o la revocación. En esta sesión no hay extensión conectada de Brave ni Chrome. Ningún test local se cuenta como recorrido del proveedor.
+
+## Vínculo y permisos del panel
+
+La página privada `/integraciones` pertenece a la cuenta. Antes de enlazar un servicio, entre con el proveedor desde la mesa. La navegación de autorización pide el permiso del servicio y la identidad OpenID. La nueva autorización comprueba el identificador previamente enlazado, el emisor, la firma, el destinatario, la caducidad y el valor único de la solicitud. Para Microsoft se incorpora el inquilino al identificador. Se ha retirado la lectura de la foto que ofrece de forma predeterminada el proveedor de Auth.js.
+
+Se reutilizan los retornos consignados en el registro anterior, sin cambiar las consolas. En Google se mantiene `/api/integraciones/google/drive/retorno` en los dos orígenes locales. Los permisos posteriores usan el mismo retorno y la solicitud guardada decide qué servicio se autorizó. Para Microsoft se utiliza `http://localhost:3100/api/auth/callback/microsoft-entra-id`. Los estados de conexión de Cotejo tienen un prefijo propio y se contrastan con una cookie firmada, una solicitud de un solo uso y una sesión local vigente. Las demás respuestas de identificación siguen en Auth.js. El nuevo flujo no se ha verificado en cuentas reales.
+
+Los permisos previos sin sujeto enlazado necesitan desconexión y una nueva autorización. El acceso caducado requiere renovación y el servidor descarta cualquier respuesta tardía después de una desconexión. [Microsoft documenta la rotación del permiso de renovación](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens). Las claves públicas siguen las especificaciones de [Google](https://developers.google.com/identity/openid-connect/openid-connect) y [Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc).
+
+[Google revoca todos los permisos del proyecto para la identidad elegida](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). Las concesiones se piden por separado y sin combinar alcances. El diálogo informa de la extensión de la retirada. La pantalla de Google también permite [revisar las conexiones](https://myaccount.google.com/connections).
+
+### Seguimiento de las retiradas
+
+Las migraciones 010 a 012 enlazan la solicitud y el permiso con la identidad, preparan la retirada tras la baja y conservan el aviso si vence el plazo. Google mantiene una única credencial cifrada por servicio en la cola, inutilizable desde el flujo de conexión. Se puede reintentar desde el panel durante 24 horas. En una baja, la orden de operador descrita en [el manual](README.md#retirada-y-baja-de-cuenta) recibe un aviso sin contenido después de la confirmación de PostgreSQL si está en ejecución. Sin esa orden la cola persiste. Cada lote intenta como máximo diez retiradas y cuenta todas las que faltan. Al caducar el sobre, la siguiente limpieza lo elimina y conserva la indicación de revisión manual para las cuentas activas. La prueba local de la cola confirma la notificación y la retirada del acceso local. La confirmación del proveedor sigue sin comprobarse.

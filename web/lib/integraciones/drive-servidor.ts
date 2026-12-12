@@ -1,5 +1,5 @@
 import { leerRespuestaAcotada, urlDescargaDrive, urlFichaDrive, validarFichaDrive } from "./drive";
-import { accesoVigente } from "./google-servidor";
+import { accesoVigente } from "./credenciales";
 
 export type Descarga =
   | { ok: true; bytes: Buffer; id: string; titulo: string }
@@ -20,7 +20,7 @@ export async function descargarDeDrive(
   archivo: string,
   limiteBytes: number,
 ): Promise<Descarga> {
-  const vigente = await accesoVigente(cuenta).catch(() => null);
+  const vigente = await accesoVigente(cuenta, "google", "drive").catch(() => null);
   if (!vigente) return error("Conecte Google Drive de nuevo.", 409);
   const cruda = await pedir(urlFichaDrive(archivo), vigente.acceso);
   if (cruda.status !== 200)

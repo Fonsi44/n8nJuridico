@@ -1,0 +1,43 @@
+.conexiones-cuenta > ul {
+  list-style: none;
+  padding: 0;
+  margin: 1.75rem 0;
+  border-block: 1px solid var(--borde);
+}
+.conexiones-cuenta h1 {
+  margin-bottom: 0.75rem;
+}
+.servicio-cuenta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 1.55rem 0;
+  justify-items: start;
+}
+.servicio-cuenta + .servicio-cuenta {
+  border-top: 1px solid var(--regla);
+}
+.servicio-cuenta > header {
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+}
+.servicio-cuenta h2 {
+  margin-bottom: 0;
+}
+.servicio-cuenta > header .ayuda {
+  font-weight: 700;
+}
+.servicio-cuenta > p {
+  max-width: 57ch;
+}
+.aviso-conexion {
+  padding: 0.85rem 1rem;
+  background: var(--lomo);
+  border-left: 3px solid var(--tinta);
+  margin-top: 1.25rem;
+}
+.permisos-despacho a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

@@ -32,6 +32,13 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         WEB_ESQUEMA_PRUEBA: esquema,
+        WEB_TOKEN_KEY: randomBytes(32).toString("base64"),
+        AUTH_SECRET: randomBytes(40).toString("base64"),
+        AUTH_GOOGLE_ID: "",
+        AUTH_GOOGLE_SECRET: "",
+        AUTH_MICROSOFT_ENTRA_ID_ID: "",
+        AUTH_MICROSOFT_ENTRA_ID_SECRET: "",
+        WEB_GOOGLE_PICKER_KEY: "",
         WEB_ALMACEN_DIR: resolve(".cache", "almacenes", esquema),
         WEB_LIMITE_DOCUMENTO_MB: "1",
         WEB_MOTOR: "0",

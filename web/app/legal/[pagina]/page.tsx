@@ -41,6 +41,18 @@ const textos = {
         "La descarga de Word o PDF se prepara en el servidor local con el texto que ve en el editor. Esta operación no guarda los cambios del borrador ni envía documentos a servicios externos. La copia descargada queda en su dispositivo.",
       ],
       [
+        "Google y Microsoft",
+        "Al identificarse con un proveedor, Cotejo vincula su cuenta mediante el identificador de usuario y el correo verificado. El inicio de sesión no da acceso a sus archivos. Cada servicio solicita un permiso separado. Los permisos de acceso y renovación se cifran en la base de la web. Puede retirarlos en Conexiones y revisar el consentimiento en el proveedor. En Microsoft, complete la retirada en su cuenta.",
+      ],
+      [
+        "Retirada de permisos",
+        "Al desconectar Google, se retiran los servicios de la misma identidad vinculados al proyecto. Si Google no lo confirma, el acceso local queda cortado. Para reintentar la retirada se reserva un único permiso cifrado por servicio, también al borrar la cuenta. El plazo para usarlo es de 24 horas. Se elimina al confirmarse o en la siguiente limpieza tras el vencimiento.",
+      ],
+      [
+        "Archivos importados",
+        "Cuando elige un archivo, el selector del proveedor recibe el origen de la aplicación y un permiso temporal. Google limita el permiso a archivos abiertos o creados con la aplicación. Microsoft pide lectura de todos los archivos personales, por lo que OneDrive está desactivado por defecto. Se conservan una copia cifrada en el expediente y el servicio, identificador y fecha de importación. Desconectar mantiene las copias ya incorporadas.",
+      ],
+      [
         "Preferencias y sesión",
         "La aplicación usa una cookie de sesión y cookies de preferencias para el tema de lectura y el atajo del teclado.",
       ],
