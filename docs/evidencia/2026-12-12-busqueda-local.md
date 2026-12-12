@@ -79,12 +79,31 @@ vuelve):
 | Sociedades Capital (v1.1) | 2.ª | 1.ª | 1.ª | no la devolvía |
 | Arrendamientos Urbanos (v1.1) | 1.ª | 1.ª | 1.ª | 1.ª |
 | Código Penal (banco T61) | 1.ª | 1.ª | 1.ª | — |
-| Código Civil (banco T61) | fuera | fuera | 2.ª | — |
+| Código Civil (banco T61) | fuera | 2.ª (corrección: la primera versión decía «fuera», mezclando órdenes) | 2.ª | — |
 | Enjuiciamiento Civil (banco T61) | 1.ª | 1.ª | 1.ª | 1.ª |
 | Propiedad Horizontal (banco T61) | 1.ª | 1.ª | 1.ª | 1.ª |
-| Protección Datos Personales (banco T61) | fuera | 3.ª | 1.ª | — |
+| Protección Datos Personales (banco T61) | fuera | 1.ª (corrección: decía «3.ª») | 1.ª | — |
 
 - Con raíces, «trabajadores» y «trabajo» empatan: la relevancia por raíces no separa el Estatuto de la Ley 20/2007.
 - `rangos` (`parse.ts:184-187`) no incluye «Ley Orgánica» (184 normas), que vale 0, por debajo de Orden; con el corte a 3
   antes de `rankNormas` deja de pesar.
-- Se miraron 3 consultas de la v1.1 (las del diagnóstico) y 5 del banco de T61; no más casos de la batería.
+- Con el corte antes de `rankNormas`, raíces y palabra exacta solo difieren en una fila, la del Estatuto, que es de la
+  batería: esa consulta decide entre las dos.
+- Se miraron 3 consultas de la v1.1 (las del diagnóstico) y 5 del banco de T61. De esas 5, **dos tienen como esperada una
+  norma de la batería** (Enjuiciamiento Civil, `BOE-A-2000-323`, y Protección de Datos, `BOE-A-2018-16673`); las otras
+  tres (Código Penal, Código Civil y Propiedad Horizontal) están fuera de sus 8 normas.
+- Límite: el Código Civil queda 2.º tras `rankNormas` (es un Real Decreto y `rangos` lo pone por debajo de las leyes), y el
+  primer puesto lo decide todo.
+
+### Banco de T61 completo (20 consultas) frente al orden de hoy (`docs/evidencia/2026-12-12-sonda-candidato.ts`)
+
+- **Variante A** (la relevancia manda sobre el orden de hoy y luego el corte): 14 de 20 cambian. Mejora Estatuto,
+  Protección de Datos y Procedimiento Administrativo Común, pero **saca de las 3 primeras** la ley principal de Propiedad
+  Intelectual (`BOE-A-1996-8930`) y de Contratos del Sector Público (`BOE-A-2017-12902`): normalizar por longitud
+  favorece los títulos cortos. Descartada: sus pérdidas caerían fuera de las 8 normas de la batería.
+- **Variante B** (`rankNormas` manda; la relevancia solo desempata dentro de cada clase; luego el corte): las 2
+  consultas solo de frase son idénticas; 12 de 20 cambian, pero **el primer puesto solo cambia en 5**: Estatuto (pasa a
+  `BOE-A-2015-11430`), Procedimiento Administrativo Común (`BOE-A-2015-10565`), Registro Civil (`BOE-A-2011-12628`),
+  Código Civil (otra norma, ninguna es el Código) y Seguridad Social + incapacidad temporal (otra). Ninguna ley principal
+  sale de las 3 primeras.
+
