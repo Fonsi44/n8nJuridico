@@ -14,10 +14,17 @@ export default defineConfig({
     screenshot: "only-on-failure",
     serviceWorkers: "block",
   },
-  webServer: {
-    command: "pnpm start",
-    url: url + "/mesa",
-    reuseExistingServer: false,
-    env: { CHAT_API_URL: "", NEXT_TELEMETRY_DISABLED: "1" },
-  },
+  webServer: [
+    {
+      command: "node recorridos/grabaciones.mjs",
+      url: "http://127.0.0.1:3199/estado",
+      reuseExistingServer: false,
+    },
+    {
+      command: "pnpm start",
+      url: url + "/mesa",
+      reuseExistingServer: false,
+      env: { CHAT_API_URL: "http://127.0.0.1:3199/api/chat", NEXT_TELEMETRY_DISABLED: "1" },
+    },
+  ],
 });

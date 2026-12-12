@@ -1,0 +1,19 @@
+import type { Evidencia, Frase, Final } from "./contrato";
+
+export type Folio = { numero: number; evidencia: Evidencia; cita?: string };
+export function foliar(final: Final): Folio[] {
+  if (final.kind !== "answer") return [];
+  const usadas = new Set(final.audit.sentences.flatMap((f) => (f.kind === "ok" ? f.refs : [])));
+  return final.evidence
+    .filter((e) => usadas.has(e.ref))
+    .map((evidencia, i) => ({ numero: i + 1, evidencia }));
+}
+export function citasDe(frase: Extract<Frase, { kind: "ok" }>, folios: Folio[]) {
+  const citas = Array.from(
+    frase.text.matchAll(/«([^»]+)»|“([^”]+)”|"([^"]+)"/g),
+    (m) => m[1] ?? m[2] ?? m[3],
+  );
+  return folios
+    .filter((f) => frase.refs.includes(f.evidencia.ref))
+    .map((f) => ({ ...f, cita: citas.find((c) => f.evidencia.version.text.includes(c)) }));
+}

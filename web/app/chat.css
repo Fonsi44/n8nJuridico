@@ -1,0 +1,193 @@
+.compositor .entre {
+  gap: 0.6rem;
+  padding-top: 0.38rem;
+}
+.compositor .boton {
+  padding: 0.49rem 1rem;
+  border-radius: 0.6rem;
+  min-height: 2.5rem;
+}
+.compositor .ayuda {
+  font-size: 0.85rem;
+}
+.compositor .error {
+  margin: 0 auto 1rem;
+}
+.turno,
+.progreso {
+  flex-shrink: 0;
+  width: min(100%, 42rem);
+  margin: 0 auto;
+  padding: 1rem 0 2.5rem;
+}
+.turno + * {
+  border-top: 1px solid var(--regla);
+  padding-top: 2rem;
+}
+.turno h2 {
+  font: 550 clamp(1.25rem, 1.52vw, 1.7rem)/1.4 var(--legal);
+  letter-spacing: -0.02em;
+  margin-bottom: 2rem;
+  white-space: pre-wrap;
+}
+.frase + .frase {
+  margin-top: 1.55rem;
+}
+.frase .texto-legal,
+.abstencion .texto-legal {
+  font-size: clamp(1rem, 1.15vw, 1.12rem);
+}
+.firma {
+  color: var(--cotejo);
+  font-size: 0.88rem;
+  margin-top: 0.5rem;
+}
+.firma span {
+  gap: 0.32rem;
+}
+.ref-folio,
+.numero-folio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.55rem;
+  min-height: 2.05rem;
+  border-radius: 0.36rem;
+  font-weight: 700;
+  font-size: 0.93rem;
+  padding: 0.2rem 0.5rem;
+}
+.ref-folio {
+  background: color-mix(in srgb, var(--cotejo) 9%, var(--hoja));
+  color: var(--cotejo);
+  border: 1px solid currentColor;
+}
+.numero-folio,
+.ref-folio[aria-pressed="true"] {
+  color: var(--hoja);
+  background: var(--cotejo);
+}
+.retirada,
+.abstencion details,
+.avisos {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--regla);
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.retirada {
+  color: var(--lacre);
+}
+.retirada blockquote {
+  margin-top: 0.5rem;
+  text-decoration: line-through;
+}
+.avisos {
+  font-size: 0.88rem;
+}
+.avisos p {
+  margin-top: 0.5rem;
+}
+.progreso {
+  color: var(--grafito);
+  overflow-wrap: anywhere;
+}
+.abstencion {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+}
+.abstencion h3 {
+  font-size: 1.22rem;
+}
+.abstencion details {
+  margin: 0;
+  width: 100%;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--regla);
+}
+.abstencion ul {
+  margin-top: 1rem;
+  padding-left: 1.1rem;
+}
+.abstencion li + li {
+  margin-top: 0.55rem;
+}
+.fuente {
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.abstencion .fuente {
+  margin-top: 0.7rem;
+}
+.pliego {
+  padding: 1.15rem;
+}
+.pestañas-folios {
+  padding-bottom: 0.9rem;
+}
+.folio {
+  box-shadow: 0 0.25rem 0.8rem var(--sombra);
+  border: 1px solid var(--regla);
+  background: var(--hoja);
+  padding: 1.3rem;
+  animation: llegada 0.42s cubic-bezier(0.15, 0.83, 0.3, 1) both;
+}
+@keyframes llegada {
+  from {
+    transform: translateY(0.85rem) rotate(1deg);
+    opacity: 0.15;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.ficha-folio > p {
+  font-size: 1.02rem;
+  margin-block: 0.85rem;
+}
+.ficha-folio dl {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+.ficha-folio dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+}
+.ficha-folio dt {
+  color: var(--grafito);
+}
+.ficha-folio dd {
+  font-weight: 700;
+}
+.literal {
+  border-block: 1px solid var(--regla);
+  padding: 1.1rem 0;
+  margin: 1.15rem 0;
+  font-size: 0.97rem;
+}
+.literal mark {
+  background: color-mix(in srgb, var(--cotejo) 16%, var(--hoja));
+  color: var(--tinta);
+  box-shadow: inset 0 -2px var(--cotejo);
+}
+.folio footer .fuente {
+  margin-top: 1rem;
+}
+@media (max-width: 760px) {
+  .compositor .ayuda {
+    font-size: 0.8rem;
+  }
+  .pliego {
+    padding: 0.75rem;
+  }
+  .folio {
+    padding: 1rem;
+  }
+}

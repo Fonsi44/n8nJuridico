@@ -4,7 +4,10 @@ import { ArrowUpRight } from "lucide-react";
 import { Marca } from "./Marca";
 import { SelectorTema } from "./Tema";
 
-export function Publica({ children }: { children: ReactNode }) {
+import { actualizacion } from "../lib/boe/copia";
+import { Fuente } from "./Fuente";
+export async function Publica({ children }: { children: ReactNode }) {
+  const sello = await actualizacion().catch(() => null);
   return (
     <div className="publica">
       <header className="entre cabecera-publica">
@@ -24,7 +27,7 @@ export function Publica({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="pie-publico entre">
-        <span>Legislación consolidada estatal del BOE</span>
+        <Fuente sello={sello} />
         <Link href="/metodo">Cómo verificamos</Link>
       </footer>
     </div>

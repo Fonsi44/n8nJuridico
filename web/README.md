@@ -19,3 +19,11 @@ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
 node herramientas/pesado.mjs ejecutar -- pnpm -C web build
 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
 ```
+
+## Chat y fuentes
+
+El navegador envía JSON al mismo origen, a `/api/chat`. `lib/chat/contrato.ts` valida con Zod los tipos del núcleo sin importarlo. El lector conserva los eventos parciales hasta completar el marco UTF-8. Solo las frases aprobadas reciben un folio. Una cita se ilumina dentro del bloque si el fragmento se encuentra literalmente. La presentación de Markdown admite texto y una lista cerrada de elementos sin interpretar HTML, imágenes ni enlaces arbitrarios.
+
+La copia se consulta con `WEB_BOE_DATABASE_URL` en modo de solo lectura. En páginas generales se indica la actualización más reciente de las normas de la copia. En los folios se utiliza la fila de la norma. Los avisos del núcleo se transcriben completos.
+
+Playwright controla el puerto 3199 durante las pruebas. `recorridos/grabaciones.mjs` sirve los bytes de las tres grabaciones de `fixtures/`. Los tests no necesitan servicios de IA.

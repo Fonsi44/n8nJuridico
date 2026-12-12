@@ -46,7 +46,7 @@ export function Ordenes({
         aria-keyshortcuts="Control+k Meta+k"
       >
         <Command size={17} aria-hidden="true" />
-        <span>Órdenes{" "}</span>
+        <span>Órdenes </span>
         <kbd>Ctrl K</kbd>
       </button>
       <Dialogo titulo="Órdenes" referencia={referencia} alCerrar={() => cambiar("")}>

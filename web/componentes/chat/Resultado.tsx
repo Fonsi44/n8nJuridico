@@ -1,0 +1,85 @@
+import { ExternalLink, PencilLine } from "lucide-react";
+import type { Abstencion, Turno } from "../../lib/chat/contrato";
+import { enlaceBOE } from "../../lib/fecha";
+import { foliar, type Folio } from "../../lib/chat/folios";
+import { Frases } from "./Frases";
+import { FechaCopia } from "./FechaCopia";
+
+const titulos = {
+  sin_evidencia: "Sin evidencia suficiente",
+  auditoria: "La respuesta no superó el cotejo",
+  fuente_no_disponible: "Fuente no disponible",
+  llm_no_disponible: "Servicio de respuesta no disponible",
+  presupuesto: "Límite de consulta alcanzado",
+  fecha_por_precisar: "Falta precisar la fecha",
+};
+function Alternativas({ datos, reformular }: { datos: Abstencion; reformular: () => void }) {
+  return (
+    <section className="abstencion">
+      <h3>{titulos[datos.reason]}</h3>
+      <p className="texto-legal">{datos.message}</p>
+      <button className="boton" onClick={reformular}>
+        <PencilLine size={17} />
+        Reformular
+      </button>
+      {!!datos.tried.length && (
+        <details>
+          <summary>Qué se buscó</summary>
+          <ul>
+            {datos.tried.map((intento, i) => (
+              <li key={i}>BOE · {intento.terms}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {!!datos.candidates.length && (
+        <>
+          <h4>Normas candidatas</h4>
+          {datos.candidates.map((n) => (
+            <div key={n.id}>
+              <a href={enlaceBOE(n.id)} target="_blank" rel="noreferrer">
+                {n.titulo} <ExternalLink size={15} />
+              </a>
+              <FechaCopia id={n.id} />
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+export function Avisos({ avisos }: { avisos: string[] }) {
+  if (!avisos.length) return null;
+  return (
+    <section className="avisos ayuda">
+      <h4>Avisos de la consulta</h4>
+      {avisos.map((aviso, i) => (
+        <p key={i}>{aviso}</p>
+      ))}
+    </section>
+  );
+}
+type Props = {
+  turno: Turno;
+  seleccionar: (f: Folio, lista: Folio[]) => void;
+  escribir: (texto: string) => void;
+};
+export function Resultado({ turno, seleccionar, escribir }: Props) {
+  const { pregunta, resultado } = turno;
+  const folios = foliar(resultado);
+  return (
+    <article className="turno">
+      <h2>{pregunta}</h2>
+      {resultado.kind === "answer" ? (
+        <Frases
+          frases={resultado.audit.sentences}
+          folios={folios}
+          seleccionar={(f) => seleccionar(f, folios)}
+        />
+      ) : (
+        <Alternativas datos={resultado} reformular={() => escribir(pregunta)} />
+      )}
+      <Avisos avisos={resultado.notices} />
+    </article>
+  );
+}
