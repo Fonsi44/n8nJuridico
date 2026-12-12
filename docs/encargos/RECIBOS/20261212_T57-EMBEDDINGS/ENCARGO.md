@@ -17,10 +17,15 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 - Medido por el coordinador en el fichero aceptado: 262.725.385 tokens (`cl100k_base`), máximo 5.925 por trozo; **93
   huellas repetidas** (textos idénticos); la huella es el sha256 del `texto` completo (con su prefijo).
+- Cola de la API por lotes (guía oficial): los lotes comparten el límite de tokens en cola por modelo, que se cuenta
+  **al enviarlos**; la forma exacta del rechazo no está observada: trata como «cola llena» un error cuyo código o
+  mensaje lo indique y explícalo en RESULTADO.md.
 - **Respuestas reales grabadas** en `tests/fixtures/openai-real/` (2026-12-12): `embedding-sincrono.json` (base64,
   12.288 bytes = 3.072 `float32`), `fichero-subido.json`, `lote-creado.json`, `lote-estado.json`; la entrada
-  `lote-entrada.jsonl` y sus 3 trozos `trozos-3.jsonl`. El coordinador añadirá la salida y los errores del lote al
-  terminar. **Los tests usan estas formas, no unas inventadas.**
+  `lote-entrada.jsonl` y sus 3 trozos `trozos-3.jsonl`. `lote-final.json` (estado `completed`) y `lote-salida.jsonl` (3 líneas, `response.status_code` 200, `body` con `data`
+  y `usage`). `lote-error-entrada.jsonl`, `lote-error-final.json` y `lote-error-output.jsonl`: una
+  entrada vacía **también devuelve 200** (sin fichero de errores). La línea de error por entrada sigue **sin observar**: su test lleva la forma de la guía y se marca «sin
+  verificar» en RESULTADO.md. **Los tests usan estas formas, no unas inventadas.**
 - **Nunca abras `.env.local`** ni imprimas la clave; el CLI la lee de `OPENAI_API_KEY` del entorno.
 
 ## Lo que hay que hacer
@@ -34,6 +39,9 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
      estado; volver a ejecutar continúa sin duplicar lotes;
    - **una sola petición por huella**: los trozos con la misma huella se embeben una vez (`custom_id` debe ser único);
    - **lee la salida línea a línea** (un lote de 50.000 vectores en JSON ocupa unos 800 MB): nunca entera en memoria;
+   - **la salida puede venir en otro orden** que la entrada (guía oficial: «the output line order may not match the input
+     line order»): se asocia por `custom_id`, nunca por posición;
+   - un lote que acabe `expired`, `failed` o `cancelled` se reenvía solo con las huellas que aún no tienen vector;
    - si la API rechaza un lote por el límite de la cola, **espera y reintenta** (no es un error); cualquier otro error
      para y queda en el estado;
    - guarda los vectores **por huella de trozo**: por lote, un binario `float32` fila a fila y un JSONL con las huellas
