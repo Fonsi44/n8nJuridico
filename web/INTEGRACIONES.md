@@ -94,3 +94,9 @@ El archivo local `.ics` está disponible para una tarea o plazo del expediente. 
 Las migraciones 014 y 015 pertenecen a la web. Guardan por usuario, identidad, servicio y expediente la referencia opaca, la versión, la huella y el último recibo, y permiten señalar una entrega incierta sin guardar el texto. El usuario decide la actualización de la fecha desde «Calendario». Cada intento pendiente se consulta por su referencia antes de considerar un nuevo envío. La confirmación de una revisión que el motor haya descartado será siempre inválida. El motor deberá conservar el identificador y la versión externos para impedir duplicados y aplicar estas comprobaciones en cada reintento.
 
 No hay adaptador de red del motor disponible ni respuestas reales de las API de calendario. No se han modificado los consentimientos ni enviado eventos.
+
+## Mensaje local y adjuntos
+
+La importación local usa el archivo .eml elegido por el usuario. Está disponible con el almacén configurado y no requiere autorización de Gmail ni de Outlook. La procedencia se registra como «local», con huella SHA-256 del original e instante de incorporación. Los adjuntos remiten al mensaje por su posición, incluso si un documento ya existía. Un archivo descargado por el usuario no acredita qué servicio produjo el mensaje.
+
+El original completo y las copias de los documentos se cifran con la clave del asunto. El índice no incluye cabeceras del correo. La vista de lectura devuelve texto, remitente declarado y enlaces a los adjuntos del propio expediente. El HTML se convierte localmente en texto y no se cargan imágenes externas. Las pruebas se realizaron con archivos propios de la batería local, sin acceder a buzones. El alcance real de la lectura delegada requiere evaluación separada.

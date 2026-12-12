@@ -284,3 +284,44 @@
   width: 1rem;
   height: 1rem;
 }
+
+.abrir-correo {
+  padding: 0;
+  text-align: left;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.lectura-correo {
+  width: min(94vw, 40rem);
+  overflow-wrap: anywhere;
+}
+.lectura-correo article {
+  line-height: 1.55;
+}
+.lectura-correo .remitente-correo {
+  margin-block: 0.45rem 0.15rem;
+}
+.lectura-correo .ayuda {
+  margin-top: 0.4rem;
+}
+.texto-correo {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-block: 1.35rem;
+  margin-block: 1rem;
+  border-block: 1px solid var(--regla);
+}
+.lectura-correo ul {
+  padding: 0;
+  list-style: none;
+  margin-bottom: 0;
+}
+.lectura-correo a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.lectura-correo svg {
+  flex-shrink: 0;
+}

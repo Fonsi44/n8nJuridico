@@ -1,15 +1,13 @@
-import { randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { comprobarAlcance } from "../expedientes/escritura";
-import { conExpediente, registrar, RecursoAusente } from "../expedientes/permisos";
-import { datosSubida, fichaDocumento } from "./contrato";
-import { huellaDe, escribir, recuperar } from "./almacen";
-import { identificar } from "./formatos";
-import { DocumentoInvalido, type Procedencia, type RepositorioDocumentos } from "./repositorio";
-
-const campos = "id,titulo,formato,tamano,paginas,creado";
-const fichaBD = fichaDocumento.extend({ creado: z.date().transform((d) => d.toISOString()) });
+import { conExpediente, RecursoAusente } from "../expedientes/permisos";
+import { datosSubida } from "./contrato";
+import { conLote } from "./lote";
+import { recuperar } from "./almacen";
+import type { RepositorioDocumentos } from "./repositorio";
+import { campos, fichaBD, prepararArchivo, registrarArchivo } from "./registro";
+import { correosLocales } from "./correos";
 const interno = fichaBD.extend({
   sha256: z.string().length(64),
   clave: z.instanceof(Buffer).refine((b) => b.length === 32),
@@ -23,39 +21,9 @@ async function buscar(c: PoolClient, expediente: string, id: string) {
   return fichaBD.parse(rows[0]);
 }
 
-async function cupo(c: PoolClient, expediente: string, paginas: number | null) {
-  const { rows } = await c.query<{ n: number; total: number }>(
-    "SELECT COUNT(*)::int AS n, COALESCE(SUM(paginas),0)::int AS total FROM documentos WHERE expediente_id=$1",
-    [expediente],
-  );
-  if (rows[0].n >= 50 || rows[0].total + (paginas ?? 0) > 2000)
-    throw new DocumentoInvalido(
-      "El expediente admite hasta 50 documentos y 2.000 páginas contabilizadas.",
-      413,
-    );
-}
-async function claveDe(c: PoolClient, expediente: string) {
-  await c.query(
-    "INSERT INTO claves_documentos (expediente_id,clave) VALUES ($1,$2) ON CONFLICT DO NOTHING",
-    [expediente, randomBytes(32)],
-  );
-  const { rows } = await c.query<{ clave: Buffer }>(
-    "SELECT clave FROM claves_documentos WHERE expediente_id=$1",
-    [expediente],
-  );
-  return rows[0].clave;
-}
-
-async function procedencia(c: PoolClient, id: string, origen?: Procedencia) {
-  if (!origen) return;
-  await c.query(
-    "INSERT INTO origenes_documento(documento_id,proveedor,servicio,id_externo) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
-    [id, origen.proveedor, origen.servicio, origen.idExterno],
-  );
-}
-
 // La web solo conserva originales de demostración hasta la migración al motor.
 export const local: RepositorioDocumentos = {
+  ...correosLocales,
   listar: ({ cuenta, expediente }) =>
     conExpediente(cuenta, expediente, async (c) => {
       const { rows } = await c.query(
@@ -85,31 +53,11 @@ export const local: RepositorioDocumentos = {
     await conExpediente(cuenta, expediente, async (_, actual) => {
       comprobarAlcance(actual, datos);
     });
-    const { formato, paginas } = await identificar(bytes);
-    const huella = huellaDe(bytes);
-    return conExpediente(cuenta, expediente, async (c, actual) => {
-      comprobarAlcance(actual, datos);
-      const previo = await c.query(
-        "SELECT " + campos + " FROM documentos WHERE expediente_id=$1 AND sha256=$2",
-        [expediente, huella],
-      );
-      if (previo.rows.length) {
-        const ficha = fichaBD.parse(previo.rows[0]);
-        await procedencia(c, ficha.id, origen);
-        return { ficha, nuevo: false };
-      }
-      await cupo(c, expediente, paginas);
-      const { rows } = await c.query(
-        "INSERT INTO documentos (expediente_id,autor_id,titulo,formato,tamano,sha256,paginas) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING " +
-          campos,
-        [expediente, cuenta.id, datos.titulo, formato, bytes.length, huella, paginas],
-      );
-      const ficha = fichaBD.parse(rows[0]);
-      await procedencia(c, ficha.id, origen);
-      const clave = await claveDe(c, expediente);
-      await registrar(c, expediente, cuenta.id, "Añadió el documento " + ficha.id.slice(0, 8) + ".");
-      await escribir({ expediente, id: ficha.id, huella }, clave, bytes);
-      return { ficha, nuevo: true };
+    const preparado = await prepararArchivo(bytes);
+    return conLote({ cuenta, expediente }, datos, async (c) => {
+      const alta = await registrarArchivo(c, { cuenta, expediente }, datos.titulo, preparado, origen);
+      const ubicacion = { expediente, id: alta.ficha.id, huella: preparado.huella };
+      return { resultado: alta, lote: alta.nuevo ? [{ ubicacion, bytes }] : [] };
     });
   },
 };

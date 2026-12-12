@@ -11,6 +11,8 @@ import {
   NotebookPen,
   Users,
 } from "lucide-react";
+import type { FichaCorreo } from "@/lib/correo/contrato";
+import { Correos } from "../correo/Correos";
 import { ListaDocumentos, type ArchivoLocal } from "../documentos/Lista";
 import { Escritorio } from "../Escritorio";
 import { Folios } from "../chat/Folios";
@@ -132,9 +134,10 @@ function primerFolio(expediente: Expediente) {
   }
 }
 
-function Indice({ expediente, total }: Datos & { total: number }) {
+function Indice({ expediente, total, mensajes }: Datos & { total: number; mensajes: number }) {
   const destinos = [
     ["documentos", "Documentos", total],
+    ["correos", "Correo", mensajes],
     ["tareas", "Agenda pendiente", expediente.tareas.filter((t) => !t.hecha).length],
     ["notas", "Notas", expediente.notas.length],
     ["consultas", "Consultas", expediente.guardados.length],
@@ -174,6 +177,7 @@ export function Asunto({
   expediente,
   perfil,
   documentos,
+  correos,
   limite,
   motorActivo,
   calendarios,
@@ -182,6 +186,7 @@ export function Asunto({
 }: Datos &
   ArchivoLocal & {
     perfil: Perfil;
+    correos: FichaCorreo[];
     motorActivo: boolean;
     calendarios: OpcionAgenda[];
     drive: boolean;
@@ -195,7 +200,7 @@ export function Asunto({
   const panel = lectura ? (
     <Folios key={lectura.revision} {...lectura} seleccionar={(f) => seleccionar(f, lectura.folios)} />
   ) : (
-    <Indice expediente={expediente} total={documentos.length} />
+    <Indice expediente={expediente} total={documentos.length} mensajes={correos.length} />
   );
   return (
     <Escritorio perfil={perfil} activa={expediente.id} titulo="Expediente" folios={panel}>
@@ -213,6 +218,7 @@ export function Asunto({
             </Link>
           )}
           <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
+          <Correos {...{ expediente, correos, limite }} />
           <Seguimiento expediente={expediente} calendarios={calendarios} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (

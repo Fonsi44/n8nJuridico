@@ -158,3 +158,7 @@ Revisé el panel de conexiones y los diálogos de selección, retirada y agenda 
 ## Destino de calendario
 
 El recordatorio parte de la descarga local. Con las opciones de pruebas visibles, cada destino externo conserva el título y el día a la vista e indica por qué necesita una aprobación. El botón permanece inactivo sin motor. En las primeras capturas el tercer destino quedaba solo en otra línea en móvil. Tras la revisión, las tres opciones ocupan filas de ancho completo en móvil y se disponen en horizontal en tableta y escritorio. Verificado en Chrome a 390, 1024 y 1440 píxeles.
+
+## Lectura de correo
+
+El índice del asunto muestra el título elegido o una referencia corta, el origen, el peso, la fecha de incorporación y el número de adjuntos. Al abrir el mensaje, una doble regla separa el título editorial de los datos declarados por el remitente. El texto y los adjuntos tienen secciones propias. El importador indica qué se compartirá y oculta el nombre del archivo elegido. Revisé ambos diálogos a 390, 1024 y 1440 píxeles en Chrome con un mensaje local, un PDF y una segunda importación del mismo original.

@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { mkdir, open, realpath } from "node:fs/promises";
+import { mkdir, open, realpath, unlink, rmdir } from "node:fs/promises";
 import { constants } from "node:fs";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep, dirname } from "node:path";
 import { z } from "zod";
 import { esquema } from "../bd/conexion";
 
@@ -48,10 +48,15 @@ export async function escribir(u: Ubicacion, clave: Buffer, bytes: Buffer) {
   const aes = createCipheriv("aes-256-gcm", clave, iv);
   aes.setAAD(vinculo(u));
   const datos = Buffer.concat([iv, aes.update(bytes), aes.final(), aes.getAuthTag()]);
-  const fd = await open(await fichero(u, true), "wx", 0o600);
+  const ruta = await fichero(u, true);
+  const fd = await open(ruta, "wx", 0o600);
   try {
     await fd.writeFile(datos);
     await fd.sync();
+  } catch (e) {
+    await unlink(ruta).catch(() => {});
+    await rmdir(dirname(ruta)).catch(() => {});
+    throw e;
   } finally {
     await fd.close();
   }
@@ -71,4 +76,12 @@ export async function recuperar(u: Ubicacion, clave: Buffer, tamano: number) {
   } finally {
     await fd.close();
   }
+}
+
+export type PendienteLocal = { ubicacion: Ubicacion; bytes: Buffer };
+// Uso exclusivo del lote que ha creado esta ubicación y ha comprobado el rollback.
+export async function retirar(u: Ubicacion) {
+  const ruta = await fichero(u);
+  await unlink(ruta);
+  await rmdir(dirname(ruta));
 }

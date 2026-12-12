@@ -1,3 +1,4 @@
+import type { PermisoCorreo, ProcedenciaCorreo, ContenidoCorreo, FichaCorreo } from "../correo/contrato";
 import type { Cuenta } from "../cuenta/sesion";
 import type { DatosSubida, Documento } from "./contrato";
 
@@ -9,6 +10,14 @@ export type Procedencia = (
 ) & { idExterno: string };
 export type Original = { ficha: Documento; bytes: Buffer };
 export interface RepositorioDocumentos {
+  listarCorreos(asunto: Asunto): Promise<FichaCorreo[]>;
+  abrirCorreo(asunto: Asunto, id: string): Promise<ContenidoCorreo>;
+  guardarCorreo(
+    asunto: Asunto,
+    datos: PermisoCorreo,
+    bytes: Buffer,
+    origen?: ProcedenciaCorreo,
+  ): Promise<{ ficha: FichaCorreo; nuevo: boolean }>;
   listar(asunto: Asunto): Promise<Documento[]>;
   ficha(asunto: Asunto, id: string): Promise<Documento>;
   abrir(asunto: Asunto, id: string): Promise<Original>;
