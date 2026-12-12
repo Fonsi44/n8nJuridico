@@ -1,0 +1,48 @@
+# Integraciones con Google y Microsoft
+
+Registro de lo creado en las consolas y del estado de cada integración. Sin secretos. Escrito el 2026-12-12 por Claude
+con las cuentas ya abiertas del propietario en Brave; las consolas se manejaron con la extensión de Claude, no con la de
+Codex que pedía el encargo.
+
+## Google Cloud
+- Proyecto «n8nJuridico web pruebas» (`n8njuridico-web-pruebas`). Sin facturación. Creado nuevo: no existía.
+- Google Auth Platform: app «Cotejo (pruebas)», tipo externo, estado **Prueba**; usuario de prueba: el propietario. No se
+  envió a verificación. Se aceptó la política de datos de las APIs de Google con confirmación del propietario.
+- Cliente OAuth web «Cotejo web local». Orígenes `http://127.0.0.1:3100` y `http://localhost:3100`; redirecciones
+  `…/api/auth/callback/google` en ambos. Se añadió `localhost` porque Auth.js construye el retorno con ese nombre.
+- APIs habilitadas: Drive, Calendar, Gmail, People y Tasks.
+- **Pendiente:** Google Picker API (la URL de la biblioteca no cargó; comprobar nombre y si exige clave de API de
+  navegador, que no existe).
+- Secreto del cliente: en el Llavero (`cotejo-google-client-secret`) y en `web/.env.local`. Existe además una copia en
+  claro del JSON descargado en `~/Downloads`; borrarla es decisión del propietario.
+- A petición del propietario se cerraron seis proyectos antiguos (restaurables hasta el 11 ene 2027): CorpusHonduras OCR,
+  LexHonduras, FonsiDev, Pineda y Asociados, Pineda Asociados Forms Nuevo y justicia-verdadera.
+
+## Microsoft Entra (inquilino del propietario)
+- Registro «Cotejo web local»; cuentas de cualquier inquilino de Entra ID y personales. Sin editor verificado.
+- Redirección web `http://localhost:3100/api/auth/callback/microsoft-entra-id`. **Desvío del encargo:** Entra rechaza
+  `127.0.0.1`. Hay que abrir la web en `localhost:3100` para entrar con Microsoft.
+- Secreto «Cotejo local pruebas» (caduca 10/6/2027): en el Llavero (`cotejo-microsoft-client-secret`) y en `.env.local`.
+- Permisos de Graph: ninguno añadido; cada integración los pedirá al activarse.
+- Había otras apps en el inquilino; no se tocaron.
+
+## Estado por integración
+| Integración | Estado | Evidencia |
+|---|---|---|
+| Entrar con Google | Hecho | Recorrido real en Brave: identidad y sesión creadas; cierre de sesión probado |
+| Entrar con Microsoft | Intercambio hecho; **cuentas de organización rechazadas** | El intercambio llega; la política exige `xms_edov` y el correo de una organización no lo trae |
+| Google Picker y OneDrive | No empezado | — |
+| Calendario, correo, Docs/Word, contactos, Tasks/To Do, Meet/Teams | No empezado | — |
+| Tokens cifrados y desconexión | No empezado (`WEB_TOKEN_KEY` ya existe en `.env.local`) | — |
+
+## Decisiones de seguridad de la entrada
+- Auth.js (`@auth/core` 0.41.3) solo hace el intercambio con el proveedor y pide `openid email profile`. Su cookie de
+  sesión se descarta; la sesión es la propia (`__Host-cotejo`, `sesiones`).
+- Una identidad es `proveedor + sujeto`. El correo solo enlaza con una cuenta existente si el proveedor lo da por
+  verificado: Google con `email_verified`; Microsoft con cuenta personal o con `xms_edov`. Sin eso no se entra.
+- El sujeto de Microsoft incluye el inquilino. Las cuentas de proveedor no tienen contraseña.
+- Pendiente para el propietario: para entrar con su cuenta de organización hay que añadir el reclamo opcional `xms_edov`
+  al token de identidad en «Configuración de token».
+
+## Variables
+Nombres en `web/.env.example`; los valores solo en `web/.env.local`.

@@ -3583,3 +3583,8 @@ Tras leer íntegramente `docs/web/INTEGRACIONES-codex.md` comprobé que Brave es
 Las comprobaciones de cierre dieron cinco migraciones registradas en la base propia y cero esquemas de prueba pendientes. Comprobé que los artefactos de prueba y la configuración local están ignorados. Los cambios de la rama se limitan a `web/`. No se hizo push ni integración en main.
 
 Verifiqué los siete documentos locales citados en el relevo y la presencia de la especificación en main. Comprobé que las dos URI de retorno coinciden con el encargo de integraciones. Las tres grabaciones del chat siguen idénticas a las de `002a873`.
+
+## Integraciones, tramo 1: entrar con Google y Microsoft
+`40c7158` añade el acceso con Google y Microsoft con `@auth/core` 0.41.3: identidades por proveedor y sujeto, enlace por correo solo si el proveedor lo verifica, sin segunda sesión y sin contraseña para esas cuentas (migración `006_identidades.sql`, aplicada en la base de desarrollo).
+Pasaron typecheck, lint y 67 pruebas (13 nuevas). **Probado de verdad en Brave:** acceso con Google (identidad y sesión creadas, cierre de sesión) y el intercambio con Microsoft, que la política rechazó para la cuenta de organización por falta de `xms_edov`. **Sin probar:** Microsoft con éxito, cuenta personal de Microsoft, `build` y `e2e` de este tramo.
+**No empezado:** selectores de Drive y OneDrive, calendario, correo, tokens cifrados, desconexión y el resto. Registro de consolas, URI y desvíos en `web/INTEGRACIONES.md`.
