@@ -264,3 +264,60 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   medir).
 - Quedan para un juez v4, sin fecha: unidades en singular (`src/core/audit.ts:28`), derecho extranjero y descarte por
   cláusula (`eval/judge.ts:117-127`) y desempate alfabético (`src/core/vigencia.ts:22`).
+
+## Búsqueda local (T61, T64) y concurrencia (T62): control y prueba del sistema, fijados antes de medir (2026-12-12)
+
+- **Contexto**: el propietario decidió la arquitectura («todo a nuestra base de datos, el BOE solo para sincronizar» y
+  «lanza todas las preguntas al mismo tiempo»). T61, T62 y T64 están en `main`. Esto **no** decide si se adoptan: controla
+  que la búsqueda local no empeora la recuperación y prueba que el sistema aguanta la concurrencia.
+- **Condiciones comunes**:
+  - `main` en la revisión que conste en los informes, con las migraciones 004 y 005, y `pnpm indice:cargar` justo
+    después de `boe:sincronizar`. Hacen falta 0 trozos con `norma_copy_updated_at` a NULL y 0 con versión distinta de la
+    de su copia.
+  - Juez v3. Nada más escribe en `llm_spend` ni corre un `verificar` durante cada medición (sus tests usan la base del
+    proyecto, pjm #0012).
+  - Antes y después de cada medición se anotan el registro de gasto, los cargos, el id máximo y las reservas. D3 sin
+    redondear.
+  - Máquina: 14 CPU, VM de colima con 8 GB, Firecrawl apagado. `boe_trozos` sin tuplas muertas (`n_dead_tup` 0 tras el
+    autovacuum de las 17:02 UTC). Postgres con `max_connections` = 100.
+- **Configuración comprobable** en cada informe:
+  - `revisionGit` de `main`;
+  - `juez` `juez-v3`, `bateria` `v1.1`, `sha256Bateria` `7f80f13d…`, `modelo` `claude-haiku-5-5`;
+  - `verificador` verdadero e `implicacion` falso;
+  - `concurrencia` la del paso, `modeloRedactor` ausente (T58 sin activar);
+  - `consultasBoe` vacío. Si tiene alguna consulta, la réplica no vale.
+  - `fuente` sigue diciendo `boe-vivo`: depende de que el ejecutor monte el vigilante del BOE (`opciones.boe`), no del
+    conector, y se declara.
+  - Se informan las abstenciones por `reason`: `fuente_no_disponible` y `presupuesto` delatan fallos de la copia o del
+    tope.
+- **0. Prueba de carga gratuita** (sin modelo ni gasto; `docs/evidencia/2026-12-12-carga-busqueda.ts`, sha256
+  `4d7973cc50fb70926baef7ed02af3dd751f702076166b0ce2f4093c992338223`):
+  - Tiene dos juegos de consultas: el banco de 20 consultas de T61 (1 y 50 a la vez, para comparar con su línea) y
+    consultas deterministas de la batería v1.1 (1, 10, 50, 100 y 500 a la vez).
+  - Las consultas de la batería llevan hasta 3 palabras del título de la norma esperada y el primer término clave del
+    caso, porque los `intentos` no separan título y frases. El script imprime 5 de ellas.
+  - Cada escalón se repite 3 veces, con `PG_POOL_MAX` en 20 y en 80.
+  - Informa la mediana, el p95, el máximo, los errores con su mensaje, los vacíos y las conexiones.
+  - Solo informa. Un error de conexión o de tiempo agotado detiene los pasos 1 y 2 hasta diagnosticarlo.
+- **1. Etapa de búsqueda local**: `pnpm eval --etapa busqueda --replicas 3`, con concurrencia 1, la misma que la etapa
+  T44.
+  - Solo factura el planificador. Se esperan ~0,07 €.
+  - Validez de `2026-12-12-validez.py`. Métrica: alcance de `2026-12-12-alcance.py`, sobre las candidatas.
+  - **Control de no inferioridad**: el peor alcance de las 3 réplicas debe ser ≥ 61, el peor de la etapa T44 con el BOE
+    (`docs/evidencia/2026-12-12-etapas-busqueda.md`: 64, 66 y 61), que usó el mismo planificador. Se informa además el
+    caso a caso frente a T44.
+  - Una segunda pasada con `--concurrencia 10` (otros ~0,07 €) solo informa.
+  - Si no llega a 61, no se lanza el paso 2. El arreglo es un candidato nuevo con una sola remedición, y no se itera
+    contra la v1.1: el juicio de fondo espera a la batería ancha. No se vuelve al BOE.
+- **2. Prueba del sistema por escalones**, solo si el paso 1 cumple:
+  - `pnpm eval --replicas 3 --concurrencia N`, con N = 10, 25, 50 y 100. Con 100 van las 100 preguntas de cada réplica
+    a la vez.
+  - Cada escalón es un lote de 3 réplicas. Cota del estimador por escalón: unos 10,9 €; se esperan ~0,7 €.
+  - **Guardas absolutas que detienen los escalones**: `tasaCitasCorrectas` ≥ 0,95 y `vigenciaFalsa` = 0, el peor de 3. La
+    validez es la de siempre: ≤ 2 % de técnicas, y un 429 no recuperado es técnica.
+  - Solo informan: P0 y cobertura (sus umbrales salían de una base con juez v2), las abstenciones indebidas y por
+    `reason`, la duración de la réplica, y la mediana y el p95 por caso.
+  - Lo que mide la prueba son técnicas, 429 y latencias. Las diferencias de calidad entre escalones **no** se atribuyen
+    a la concurrencia.
+  - **No se compara** con los brazos de juez v2 (base, T44 y T44B). No se afirma «funciona» ni «mejora».
+  - Si una réplica de un escalón es inválida, se diagnostica y se repite ese escalón una sola vez.
