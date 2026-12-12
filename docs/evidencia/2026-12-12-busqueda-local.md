@@ -107,3 +107,23 @@ vuelve):
   Código Civil (otra norma, ninguna es el Código) y Seguridad Social + incapacidad temporal (otra). Ninguna ley principal
   sale de las 3 primeras.
 
+
+## Paso 0 repetido tras T65 (solo informa)
+
+- `main` en `f903302` (T65 integrado en `60f3412`); script corregido (con menos búsquedas a la vez que consultas, cada
+  ronda las recorre todas). En la cola de trabajos pesados había **otra tarea en curso** que no era de esta medición (la
+  CPU estaba al 70 % libre): las latencias pueden estar algo infladas. Salida en
+  `~/.local/state/n8njuridico/carga-busqueda-t65-2059.txt`. **0 errores y 0 peticiones al BOE.**
+
+| Consultas | A la vez | Pool 20: mediana / p95 / máx. | Pool 80: mediana / p95 / máx. |
+|---|---|---|---|
+| Banco de T61 (20) | 1 | 1,5 / 57,7 / 520,5 ms | 1,8 / 19,1 / 38,3 ms |
+| Banco de T61 (20) | 50 | 11,1 / 37,6 / 66,9 ms | 13,2 / 43,6 / 77,7 ms |
+| Batería v1.1 (80) | 1 | 11,4 / 166 / 1.026 ms | 8,5 / 79 / 189 ms |
+| Batería v1.1 (80) | 10 | 12,9 / 100 / 224 ms | 12,5 / 104 / 201 ms |
+| Batería v1.1 (80) | 50 | 55 / 197 / 325 ms | 37 / 198 / 302 ms |
+| Batería v1.1 (80) | 100 | 181 / 395 / 556 ms | 102 / 346 / 470 ms |
+| Batería v1.1 (80) | 500 | 1.040 / 2.048 / 2.390 ms | 765 / 1.697 / 1.976 ms |
+
+- Frente al paso 0 anterior (con la regresión de T64): con 100 a la vez, el p95 baja de 3,7-4,1 s a 346-395 ms; con 500,
+  de 17,5-22,2 s a 1,7-2,0 s. El p95 del banco con 50 a la vez (38-44 ms) vuelve a la línea de T61 (48 ms).
