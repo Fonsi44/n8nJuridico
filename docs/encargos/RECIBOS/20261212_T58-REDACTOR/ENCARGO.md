@@ -20,13 +20,16 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 1. `src/llm/provider.ts`: `createProvider` acepta un **papel** (`'general' | 'redactor'`). Para `redactor`, si
    `LLM_REDACTOR_MODEL` falta o es igual a `LLM_MODEL`, devuelve el mismo proveedor general (comportamiento actual,
    sin cambios). Si es `claude-sonnet-5-5`, crea otro proveedor con sus precios obligatorios
-   `ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK` y `…_OUT_…` (caché leída y escrita con los mismos defectos que el
-   general), **sin tarifa larga y sin advisor**, y el mismo registro de gasto y el mismo tope `ANTHROPIC_BUDGET_EUR`.
+   `ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK` y `…_OUT_…`, y opcionales `…_CACHE_READ_…` y `…_CACHE_WRITE_…` (por defecto
+   los mismos factores que el general; Sonnet 5.5 cobra la caché leída a la **mitad** de `entrada × 0,1`), **sin tarifa larga y sin advisor**, y el mismo registro de gasto y el mismo tope `ANTHROPIC_BUDGET_EUR`.
    Cualquier otro valor: error de configuración.
 2. `src/pipeline/run.ts`: `RunDeps` gana `llmRedactor?: LlmProvider`; **solo** la llamada del redactor usa
    `deps.llmRedactor ?? deps.llm`. Nada más cambia en ese archivo.
 3. `src/server/deps.ts` y `eval/cli.ts`: crean el proveedor del redactor y lo pasan. En `eval/cli.ts`, el redactor
    pasa por `limitarModeloEval` con **su** modelo y su contador de tokens; el informe guarda `modeloRedactor`.
+4. `eval/run.ts`: la estimación, la cota por caso y por réplica, `precios` y `huellaConfiguracion` usan los precios del
+   redactor para la llamada del redactor (con un solo juego de precios, un redactor Sonnet quedaría infravalorado unas
+   20 veces). Sin `LLM_REDACTOR_MODEL`, las cifras y la huella no cambian.
 
 ## Comprobación previa
 
@@ -35,8 +38,7 @@ se trata) y en la referencia oficial de modelos citada arriba.
 
 ## Archivos que puedes tocar
 
-`src/llm/provider.ts`, `src/pipeline/run.ts`, `src/server/deps.ts`, `eval/cli.ts`, `eval/run.ts` (solo si hace falta
-para `modeloRedactor`), sus tests en `tests/`, `tmp_codex/RESULTADO.md`. **No** toques `.env.example` ni
+`src/llm/provider.ts`, `src/pipeline/run.ts`, `src/server/deps.ts`, `eval/cli.ts`, `eval/run.ts`, sus tests en `tests/`, `tmp_codex/RESULTADO.md`. **No** toques `.env.example` ni
 `package.json` (los toca otro encargo en paralelo): lista las variables nuevas en RESULTADO.md.
 
 ## Tests
@@ -44,9 +46,12 @@ para `modeloRedactor`), sus tests en `tests/`, `tmp_codex/RESULTADO.md`. **No** 
 - Primero en rojo: sin `LLM_REDACTOR_MODEL`, el redactor usa el proveedor general (mismo objeto); con Sonnet y sin sus
   precios, error de configuración; con Sonnet, el redactor llama a Sonnet y el planificador y el verificador a Haiku
   (con un cliente falso que anote el modelo de cada petición); el cargo del redactor se registra con su modelo y su
-  precio; un valor no permitido falla.
+  precio; un valor no permitido falla; **el tope es uno solo**: con cargos de Haiku cerca del tope, la llamada del redactor
+  Sonnet se niega; sin `LLM_REDACTOR_MODEL`, la estimación y la huella de la evaluación son idénticas a las de antes.
+- **Nunca escribas en el `llm_spend` real**: los tests de gasto usan una tabla temporal o un esquema propio, como
+  `tests/integration/spend.db.test.ts` y `tests/llm/reserva.test.ts`.
 - Órdenes, a 0 y pegadas: `pnpm typecheck`, `pnpm lint`, los tests del área con Postgres real y Stryker de
-  `src/llm/provider.ts` y `src/pipeline/run.ts` (≥ 85 % cada uno).
+  `src/llm/provider.ts`, `src/pipeline/run.ts`, `src/server/deps.ts` y `eval/run.ts` (≥ 85 % cada uno).
 
 ## Aceptación
 
