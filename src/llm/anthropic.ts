@@ -18,8 +18,9 @@ export interface AnthropicClient {
 }
 
 interface Prices { input: number; output: number; cacheRead: number; cacheWrite: number; }
+interface LongPricing { threshold: number; prices: Prices; }
 interface Advisor { model: string; maxUses: number; prices: Prices; }
-interface Config { model: string; budget: number; prices: Prices; advisor?: Advisor; }
+interface Config { model: string; budget: number; prices: Prices; advisor?: Advisor; longPricing?: LongPricing; }
 
 const blocked = new WeakSet<SpendStore>();
 const PROMPT_OVERHEAD = 512;
@@ -95,11 +96,18 @@ async function retryRequest(error: unknown, attempt: number): Promise<void> {
   throw unavailable('El modelo no responde', { sitio: 'conexion', clase: error.name, estadoHttp });
 }
 
-function charge(model: string, usage: Usage, prices: Prices) {
+function pricesForPrompt(input: number, prices: Prices, longPricing?: LongPricing): Prices {
+  return longPricing && input > longPricing.threshold ? longPricing.prices : prices;
+}
+
+function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: LongPricing) {
   const inTok = usage.input_tokens;
   const outTok = usage.output_tokens;
+  const cacheRead = usage.cache_read_input_tokens ?? 0;
+  const cacheWrite = usage.cache_creation_input_tokens ?? 0;
+  const prices = pricesForPrompt(inTok + cacheRead + cacheWrite, basePrices, longPricing);
   const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
-    usage.cache_read_input_tokens ?? 0, usage.cache_creation_input_tokens ?? 0, prices.cacheRead, prices.cacheWrite,
+    cacheRead, cacheWrite, prices.cacheRead, prices.cacheWrite,
   );
   return { provider: 'anthropic', model, inTok, outTok, eur };
 }
@@ -108,19 +116,26 @@ function maxInputPrice(prices: Prices): number {
   return Math.max(prices.input, prices.cacheRead, prices.cacheWrite);
 }
 
-function estimate(params: Anthropic.MessageCreateParamsNonStreaming, prices: Prices, advisor: Advisor | undefined): number {
+function estimate(params: Anthropic.MessageCreateParamsNonStreaming, config: Config, advisor: Advisor | undefined): number {
   // Un token por byte UTF-8 y margen para el formato interno del prompt. Incluye el esquema JSON.
   const input = Buffer.byteLength(JSON.stringify(params)) + PROMPT_OVERHEAD;
-  const primary = eurCost(input, params.max_tokens, maxInputPrice(prices), prices.output);
+  // El contexto de las iteraciones del ejecutor también puede activar el tramo largo de la petición.
+  const extraTurns = advisor?.maxUses ?? 0;
+  const totalInput = input + extraTurns * TOOL_CONTEXT_TOKENS;
+  const totalOutput = params.max_tokens * (1 + extraTurns);
+  const prices = pricesForPrompt(totalInput, config.prices, config.longPricing);
+  const shortInput = Math.min(totalInput, config.longPricing?.threshold ?? totalInput);
+  // La cota puede cruzar el umbral aunque la petición real siga en un tramo corto más caro.
+  const shortCost = eurCost(shortInput, totalOutput, maxInputPrice(config.prices), config.prices.output);
+  const primary = Math.max(shortCost, eurCost(totalInput, totalOutput, maxInputPrice(prices), prices.output));
   if (!advisor) return primary;
   const advisorTurn = eurCost(TOOL_CONTEXT_TOKENS, params.max_tokens, maxInputPrice(advisor.prices), advisor.prices.output);
-  // El máximo de salida se aplica por iteración del ejecutor. Cada uso factura otra fila del advisor.
-  const primaryTurn = eurCost(TOOL_CONTEXT_TOKENS, params.max_tokens, maxInputPrice(prices), prices.output);
-  return primary + advisor.maxUses * (advisorTurn + primaryTurn + 0.000001);
+  // Cada uso del advisor factura una fila propia, con redondeo a microeuros.
+  return primary + extraTurns * (advisorTurn + 0.000001);
 }
 
 function chargesFor(result: Awaited<ReturnType<typeof request>>, config: Config, advisor: Advisor | undefined) {
-  const charges = [charge(config.model, result.response.usage, config.prices)];
+  const charges = [charge(config.model, result.response.usage, config.prices, config.longPricing)];
   if (advisor) {
     for (const iteration of result.iterations ?? []) {
       if (iteration.type === 'advisor_message') charges.push(charge(iteration.model, iteration, advisor.prices));
@@ -147,7 +162,7 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
           sitio: 'limite_salida', clase: 'RangeError', estadoHttp: null,
         });
       }
-      const maximumCost = estimate(params, config.prices, advisor);
+      const maximumCost = estimate(params, config, advisor);
 
       for (let attempt = 0; ; attempt++) {
         if (blocked.has(spend)) throw spendFailure('RegistroGastoBloqueado');

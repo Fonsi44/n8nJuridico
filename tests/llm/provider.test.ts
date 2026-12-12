@@ -27,6 +27,16 @@ const advisor = {
   ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK: '2',
   ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK: '10',
 };
+const longPricing = {
+  ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS: '100000',
+  ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK: '0.50',
+  ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK: '2.50',
+};
+const haikuPrices = {
+  ...longPricing,
+  ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '0.10',
+  ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '0.50',
+};
 const args: Parameters<LlmProvider['complete']>[0] = {
   system: 'Instrucciones',
   messages: [{ role: 'user', content: 'Consulta' }],
@@ -95,6 +105,78 @@ test.each([
 test('exige los precios del advisor cuando se habilita', () => {
   expect(fixture({ ...advisor, ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK: undefined }).start)
     .toThrow('ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK');
+});
+
+test.each(Object.entries(longPricing))('rechaza configurar solo %s', (key, value) => {
+  expect(fixture({ [key]: value }).start).toThrow('ANTHROPIC_PRICE_LONG_');
+});
+
+test.each(Object.keys(longPricing))('exige %s cuando se configura el resto del tramo', key => {
+  expect(fixture({ ...longPricing, [key]: undefined }).start).toThrow(key);
+});
+
+test.each([
+  ['ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS', '1.5'],
+  ['ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS', '0'],
+  ['ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS', '9007199254740992'],
+  ['ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK', ''],
+  ['ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK', 'Infinity'],
+])('valida %s = %s', (key, value) => {
+  expect(fixture({ ...longPricing, [key]: value }).start).toThrow(key);
+});
+
+test.each([
+  [99_000, 0, 0, 0.01015],
+  [100_000, 0, 0, 0.01025],
+  [99_000, 1000, 0, 0.01016],
+  [60_000, 50_000, 0, 0.03375],
+  [60_000, 0, 50_000, 0.06250],
+  [60_000, 30_000, 10_001, 0.039000625],
+])('liquida el prompt con %i tokens nuevos, %i leídos y %i escritos', async (input, read, write, eur) => {
+  const f = fixture(haikuPrices);
+  f.create.mockResolvedValueOnce({ ...response, usage: {
+    input_tokens: input, output_tokens: 500, cache_read_input_tokens: read, cache_creation_input_tokens: write,
+  } });
+  await expect(f.start().complete(args)).resolves.toBe('unodos');
+  const [recorded] = f.settle.mock.calls[0]!;
+  expect(recorded).toHaveLength(1);
+  expect(recorded[0]).toMatchObject({ inTok: input, outTok: 500 });
+  expect(recorded[0]?.eur).toBeCloseTo(eur, 9);
+});
+
+test('reserva el tramo largo con su tarifa de escritura en caché y de salida', async () => {
+  const f = fixture(haikuPrices);
+  await expect(f.start().complete({ ...args, system: 'á'.repeat(50_000) })).resolves.toBe('unodos');
+  const [params] = f.create.mock.calls[0]!;
+  const estimate = Buffer.byteLength(JSON.stringify(params)) + 512;
+  expect(estimate).toBeGreaterThan(100_000);
+  expect(f.reserve).toHaveBeenCalledExactlyOnceWith((estimate * 0.625 + 500 * 2.50) / 1_000_000, 5);
+});
+
+test('reserva el tramo corto si la entrada estimada queda bajo el umbral', async () => {
+  const f = fixture(haikuPrices);
+  await expect(f.start().complete(args)).resolves.toBe('unodos');
+  const [params] = f.create.mock.calls[0]!;
+  const estimate = Buffer.byteLength(JSON.stringify(params)) + 512;
+  expect(f.reserve).toHaveBeenCalledExactlyOnceWith((estimate * 0.125 + 500 * 0.50) / 1_000_000, 5);
+});
+
+test('protege el presupuesto si la escritura de caché del tramo corto cuesta más', async () => {
+  const f = fixture({
+    ...haikuPrices, ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: '10', ANTHROPIC_BUDGET_EUR: '0.1',
+  });
+  f.create.mockResolvedValueOnce({ ...response, usage: {
+    input_tokens: 0, output_tokens: 500, cache_creation_input_tokens: 50_000,
+  } });
+  await expect(f.start().complete({ ...args, system: 'á'.repeat(50_000) })).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.reserve).toHaveBeenCalledExactlyOnceWith(1.00025, 0.1);
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+test('reserva el tramo largo para el ejecutor si el advisor puede ampliar el prompt', async () => {
+  const f = fixture({ ...haikuPrices, ...advisor, ANTHROPIC_BUDGET_EUR: '5.6' });
+  await expect(f.start().complete({ ...args, advisor: true })).rejects.toBeInstanceOf(BudgetExceededError);
+  expect(f.createBeta).not.toHaveBeenCalled();
 });
 
 test.each([undefined, '   '])('el proveedor real requiere una clave configurada (%s)', apiKey => {

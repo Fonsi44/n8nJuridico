@@ -121,6 +121,39 @@ async function conPostgres(run: (a: SpendStore, b: SpendStore, pool: pg.Pool, ad
   }
 }
 
+test.skipIf(!process.env.DATABASE_URL)('Postgres retiene y liquida la tarifa larga de Haiku', async () => {
+  await conPostgres(async (primero, segundo, pool) => {
+    let heldMicros: string | undefined;
+    const create = vi.fn<AnthropicClient['messages']['create']>().mockImplementation(async () => {
+      const { rows } = await pool.query<{ micros: string }>('SELECT micros FROM llm_spend_reservations');
+      expect(rows).toHaveLength(1);
+      heldMicros = rows[0]?.micros;
+      return { content: [], stop_reason: 'end_turn', usage: {
+        input_tokens: 60_000, output_tokens: 500, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 10_000,
+      } };
+    });
+    const client = { messages: { create }, beta: { messages: { create: vi.fn() } } };
+    const config = {
+      ...env,
+      ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '0.10', ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '0.50',
+      ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: undefined,
+      ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS: '100000',
+      ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK: '0.50', ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK: '2.50',
+    };
+    const request = { ...args, system: 'a'.repeat(100_000), maxTokens: 500 };
+    const blocked = createProvider({ ...config, ANTHROPIC_BUDGET_EUR: '0.03' }, { spend: primero, client });
+    await expect(blocked.complete(request)).rejects.toBeInstanceOf(BudgetExceededError);
+    expect(create).not.toHaveBeenCalled();
+
+    await expect(createProvider(config, { spend: primero, client }).complete(request)).resolves.toBe('');
+    expect(Number(heldMicros)).toBeGreaterThan(62_500);
+    expect(await segundo.totalEur()).toBe(0.04);
+    const { rows } = await pool.query('SELECT model, input_tokens, output_tokens, eur FROM llm_spend');
+    expect(rows).toEqual([{ model: 'claude-haiku-5-5', input_tokens: 60_000, output_tokens: 500, eur: '0.040000' }]);
+    expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
+  });
+});
+
 test.skipIf(!process.env.DATABASE_URL)('D3_DOS_INSTANCIAS con dos pools Postgres y un único saldo', async () => {
   await conPostgres(async (primero, segundo, pool, admin) => {
     const bloqueo = await admin.connect();

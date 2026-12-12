@@ -63,6 +63,18 @@ function configurarAdvisor(env: NodeJS.ProcessEnv) {
   return { model, maxUses, prices: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 } };
 }
 
+function configurarTarifaLarga(env: NodeJS.ProcessEnv) {
+  const thresholdKey = 'ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS';
+  const inputKey = 'ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK';
+  const outputKey = 'ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK';
+  if ([thresholdKey, inputKey, outputKey].every(key => env[key] === undefined)) return undefined;
+  const threshold = positivo(env, thresholdKey);
+  if (!Number.isSafeInteger(threshold)) throw configuracion(thresholdKey, 'debe ser un entero positivo');
+  const input = positivo(env, inputKey);
+  const output = positivo(env, outputKey);
+  return { threshold, prices: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 } };
+}
+
 function crearCliente(apiKey: string | undefined): AnthropicClient {
   if (!apiKey?.trim()) throw configuracion('ANTHROPIC_API_KEY', 'es obligatoria');
   return new Anthropic({ apiKey, maxRetries: 0 });
@@ -81,8 +93,9 @@ export function createProvider(
   const cacheRead = positivo(env, 'ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK', input * 0.1);
   const cacheWrite = positivo(env, 'ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK', input * 1.25);
   const advisor = configurarAdvisor(env);
+  const longPricing = configurarTarifaLarga(env);
   const client = deps.client ?? crearCliente(env.ANTHROPIC_API_KEY);
   return createAnthropicProvider(client, deps.spend, {
-    model, budget, advisor, prices: { input, output, cacheRead, cacheWrite },
+    model, budget, advisor, prices: { input, output, cacheRead, cacheWrite }, longPricing,
   });
 }
