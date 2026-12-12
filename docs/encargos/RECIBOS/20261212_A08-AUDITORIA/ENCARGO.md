@@ -252,3 +252,14 @@ declarado.
    comprobable, o se marca como no verificada?
 
 Prohibido: abrir `.env.local`, llamar al BOE, a Anthropic o a OpenAI, y escribir en Postgres.
+
+## Reapertura (verificar los arreglos del autor)
+
+El autor corrigió tus hallazgos en `df99bde` (licencias, puerto local de la web, P2 del tope de T57 en su revisión) y
+`70a76a6` (nota de evidencia: lectura de la copia comprobada y sin comprobar, consultas SQL de D3, sonda y salida
+versionadas en `docs/evidencia/2026-12-12-sonda-lee-copia.*`). Tu worktree se pone en la punta de `main`.
+
+**Primera línea** de `tmp_codex/RESULTADO.md`, encima del contenido actual (consérvalo):
+`Arreglos de A08: CONFORME | NO CONFORME`, con el motivo en la línea siguiente. Dictamina solo si tus hallazgos quedan
+cerrados o declarados con honestidad (lo no probado, dicho como no probado). Lo nuevo, en una lista aparte. Mismas
+prohibiciones: sin `.env.local`, sin red y sin escribir en Postgres.
