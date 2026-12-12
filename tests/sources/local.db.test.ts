@@ -114,3 +114,31 @@ test.skipIf(!process.env.DATABASE_URL)('una reforma solo suspende las frases de 
   await cargar(pool);
   expect(await buscar()).toContainEqual(nueva);
 });
+
+test.skipIf(!process.env.DATABASE_URL)('calcula los trozos una vez por frase en un InitPlan', async ({ pool }) => {
+  await cargar(pool);
+  const query = vi.spyOn(pool, 'query');
+  await crearConectorBoe(pool, espia()).search({ tituloWords, textoPhrases: [frase] }, 3);
+  const [sql, valores] = query.mock.calls[0] as unknown as [string, string[]];
+  query.mockRestore();
+  const { rows } = await pool.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, valores);
+  type Nodo = {
+    'Parent Relationship'?: string;
+    'Actual Loops': number;
+    'Relation Name'?: string;
+    Plans?: Nodo[];
+  };
+  function comprobar(nodo: Nodo, dentroDeFrase = false): number {
+    const init = nodo['Parent Relationship'] === 'InitPlan';
+    if (init) expect(nodo['Actual Loops']).toBe(1);
+    if (nodo['Relation Name'] === 'boe_trozos') {
+      expect(dentroDeFrase).toBe(true);
+      expect(nodo['Actual Loops']).toBe(1);
+      return 1;
+    }
+    return (nodo.Plans ?? []).reduce((n, hijo) => n + comprobar(hijo, dentroDeFrase || init), 0);
+  }
+  // Excluir el InitPlan exterior que reúne las normas incluso con el filtro antiguo.
+  const normas: Nodo = rows[0]['QUERY PLAN'][0].Plan.Plans[0];
+  expect(normas.Plans?.map(hijo => comprobar(hijo))).toContain(1);
+});

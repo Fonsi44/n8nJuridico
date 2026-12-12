@@ -33,13 +33,15 @@ export function createLocalBoeConnector(pool: Pool): SourceConnector {
         filtros.push("d.titulo_tsv @@ plainto_tsquery('es_unaccent', $1)");
       }
       // Cada frase puede aparecer en un trozo distinto, nunca a caballo entre dos trozos.
-      // Calcula los pares de norma y versión una vez por frase. Un EXISTS correlacionado repetía el GIN por cada título.
+      // El array se calcula una vez por frase. El IN por pares repetía el GIN por cada título.
       for (const frase of frases) {
         const n = valores.push(frase);
-        filtros.push(`(d.doc_id, d.copy_updated_at) IN (
-          SELECT t.norma_id, t.norma_copy_updated_at FROM boe_trozos t
+        filtros.push(`d.doc_id = ANY(ARRAY(
+          SELECT DISTINCT t.norma_id FROM boe_trozos t
+          JOIN source_docs v ON v.source = 'boe' AND v.doc_id = t.norma_id
+            AND v.copy_updated_at = t.norma_copy_updated_at
           WHERE t.tsv @@ phraseto_tsquery('es_unaccent', $${n})
-        )`);
+        ))`);
       }
       // Una sola instantánea distingue cero resultados de un índice nunca cargado.
       const { rows: [fila] } = await pool.query<{ normas: NormaMeta[] }>(`
