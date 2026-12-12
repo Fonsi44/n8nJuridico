@@ -64,4 +64,6 @@ se diseñó tras una réplica en vivo de esta misma batería: la cifra es optimi
   esquemas propios: sin efecto en la caché ni en el registro de la etapa.
 - Durante T44: Codex con T57 (embeddings: sus tests no llaman al BOE ni escriben en `llm_spend`) y lotes de prueba de
   OpenAI (permitidos por la enmienda).
-- Después de T44 (no durante): las grabaciones para la web añadieron 5 cargos (0,00302 €).
+- Después de T44 (no durante): las grabaciones para la web añadieron **8 cargos (0,00606 €)**, ids 4256-4263, de 07:23:03
+  a 07:23:41 UTC. *Corrección:* la primera versión de esta nota decía 5 cargos (0,00302 €) y estaba mal: no contaba la
+  tercera grabación (ids 4261-4263). Con ella, el registro cuadra: 4.263 cargos y 2,17401 €, sin ningún cargo de tests.
