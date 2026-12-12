@@ -243,7 +243,7 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 
 ### Enmienda 1 de la regla de T44B (repetición), antes de abrir ninguna métrica del primer lote (2026-12-12)
 
-- El primer brazo T44B (lote `823301d9`) es inválido: r3 tiene 3 técnicas de 100 (`codigoSalida` 2). Diagnóstico en
+- El primer brazo T44B (lote `823301d9`) es inválido: r3 tiene 3 técnicas de 100 (`codigoSalida` 2; *nota A09:* 3 de 105 sobre el umbral, una de un canario). Diagnóstico en
   `docs/evidencia/2026-12-12-brazos.md`. No se ha abierto ninguna métrica suya.
 - **Repetición**: mismo candidato `3d3e3ed`, mismas guardas, base, scripts y protocolo; tres réplicas nuevas en una sola
   invocación (`--replicas 3`). No se mezclan réplicas de los dos lotes.
@@ -315,7 +315,7 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
     contra la v1.1: el juicio de fondo espera a la batería ancha. No se vuelve al BOE.
 - **2. Prueba del sistema por escalones**, solo si el paso 1 cumple:
   - `pnpm eval --replicas 3 --concurrencia N`, con N = 10, 25, 50 y 100. Con 100 van las 100 preguntas de cada réplica
-    a la vez.
+    a la vez. *Nota A09 (no cambia la regla):* son 100 trabajadores para 105 casos (100 ordinarios y 5 canarios).
   - Cada escalón es un lote de 3 réplicas. Cota del estimador por escalón: unos 10,9 €; se esperan ~0,7 €.
   - **Guardas absolutas que detienen los escalones**: `tasaCitasCorrectas` ≥ 0,95 y `vigenciaFalsa` = 0, el peor de 3. La
     validez es la de siempre: ≤ 2 % de técnicas, y un 429 no recuperado es técnica.

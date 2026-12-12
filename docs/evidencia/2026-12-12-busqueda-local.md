@@ -51,7 +51,8 @@
   y estaba mal: en `94e1d6d0` hay 14, 13 y 10 aciertos posteriores a la primera candidata (2, 2 y 5 en `be499327`), y
   `lit-et-forma` r2 termina en otra norma por otra consulta. El patrón respalda probar el desempate; no prueba una causa
   única de los fallos del Estatuto.
-  - **Orden sin relevancia, confirmado** (3): `lit-et-jornada` y `pre-et-indefinido` (Ley 20/2007, `BOE-A-2007-13409`,
+  - **Orden sin relevancia, probable** (3; decía «confirmado», y estaba mal — A09: `lit-et-forma` r2 termina en otra
+    norma por otra consulta, y la sonda de solo título no prueba la causa de esa réplica): `lit-et-jornada` y `pre-et-indefinido` (Ley 20/2007, `BOE-A-2007-13409`,
     en las tres réplicas) y `lit-et-forma` (la misma en r1 y r3; en r2, `BOE-…-24011`). Con `search` solo por título, la
     norma esperada sale **segunda** para «Estatuto Trabajadores».
   - **Orden, probable** (1): `lit-lsc-formulacion` (candidata `BOE-…-3422` en r1 y r2 y Ley 1/1999 en r3). Con
@@ -62,7 +63,7 @@
   - **Otra ley entre las candidatas, sin diagnosticar** (3): `temp-lau-a38-octubre-ocho`, `temp-lau-a38-octubre-uno` y
     `temp-rgpd-declaracion`.
   - **No es búsqueda** (2): `temp-lsc-capital-original` y `temp-lsc-formulacion-anterior` (`fecha_por_precisar`).
-- Causa de los tres del Estatuto (diagnóstico, no decide; confirmada con la clasificación anterior): tras relajar, la consulta queda en el título «Estatuto
+- Causa probable de los tres del Estatuto (diagnóstico, no decide; decía «confirmada», y estaba mal — A09): tras relajar, la consulta queda en el título «Estatuto
   Trabajadores»; con la raíz española casa también la Ley 20/2007 del Estatuto del Trabajo Autónomo
   (`BOE-A-2007-13409`), y sin orden por relevancia el desempate por identificador la pone antes que
   `BOE-A-2015-11430`. Es el P3 de la REVISION de T61 (orden por `doc_id` y `rankNormas`, sin relevancia).
@@ -206,7 +207,7 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
 | N | Lote (commit) | Duración del lote | Validez (técnicas) | Citas | Vig. falsa | P0 | Cobertura | Abst. indebidas | Caso: mediana / p95 | D3 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 10 | `68040639` (`40347be`) | 3 min 40 s (22:43:55-22:47:35 UTC) | 0, 1, 0 (1 `verificador_invalido`) | 1, 1, 1 | 0, 0, 0 | 0, 2, 2 | 0,533; 0,573; 0,533 | 32, 25, 28 | 6,3/10,9; 6,2/12,0; 6,5/12,1 s | 0,604391 € en 797 cargos (por id y por hora), igual a la suma |
-| 25 | `1c6e3cf3` (`ade2e98`) | 1 min 45 s (22:50:51-22:52:36 UTC) | 2, 0, 0 (2 `verificador_invalido` en r1: justo en el 2 %) | 1, 1, 1 | 0, 0, 0 | 1, 1, 1 | 0,573; 0,653; 0,600 | 25, 21, 28 | 6,5/10,7; 6,5/11,7; 6,3/10,7 s | 0,557856 € en 786 cargos, igual a la suma |
+| 25 | `1c6e3cf3` (`ade2e98`) | 1 min 45 s (22:50:51-22:52:36 UTC) | 2, 0, 0 (2 `verificador_invalido` en r1: 2/105 = 1,905 %, máximo admisible) | 1, 1, 1 | 0, 0, 0 | 1, 1, 1 | 0,573; 0,653; 0,600 | 25, 21, 28 | 6,5/10,7; 6,5/11,7; 6,3/10,7 s | 0,557856 € en 786 cargos, igual a la suma |
 | 50 | `04ddd8bc` (`68d0ffb`) | 1 min 07 s (22:55:39-22:56:46 UTC) | 0, 0, 0 | 1, 1, 1 | 0, 0, 0 | 1, 4, 1 | 0,600; 0,533; 0,533 | 26, 28, 31 | 7,1/10,7; 7,0/11,9; 6,4/10,2 s | 0,579200 € en 793 cargos, igual a la suma |
 | 100 | `9b4d4752` (`1a6fee0`) | 57 s (22:59:30-23:00:27 UTC) | 1, 0, 0 (1 `verificador_invalido`) | 1, 1, 1 | 0, 0, 0 | 1, 2, 1 | 0,467; 0,533; 0,587 | 34, 31, 25 | 8,9/14,5; 8,2/13,1; 8,9/13,6 s | 0,581789 € en 790 cargos, igual a la suma |
 
@@ -219,7 +220,8 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
   búsqueda y el mismo juez; ni se atribuyen ni se descartan). **Guardas cumplidas**: se pasa a N = 50.
 - N = 50: `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres, 0 reintentos; registro al empezar 6,289258 € /
   9.863 cargos, 0 reservas. **Guardas cumplidas**: se pasa a N = 100.
-- N = 100 (las 100 preguntas de cada réplica a la vez): `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres,
+- N = 100 (100 trabajadores para los 105 casos de cada réplica: arrancan 95 ordinarios y los 5 canarios, y los 5
+  ordinarios restantes esperan hueco; decía «las 100 preguntas a la vez»): `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres,
   0 reintentos del evaluador y ningún 429 final observado; registro al empezar 6,868458 € / 10.656 cargos, 0 reservas. **Guardas cumplidas.**
 
 ### Cierre del paso 2
@@ -235,14 +237,14 @@ la base del proyecto: ids 8281-9077 → 797 cargos, 0,604391 €; 9078-9863 → 
 
 
 - **Los cuatro escalones son válidos y cumplen las guardas absolutas** (citas correctas 1 y vigencia falsa 0 en las 12
-  réplicas). N = 25 r1 quedó **justo en el límite** del 2 % (2 técnicas).
+  réplicas). N = 25 r1 quedó en el máximo admisible (2 técnicas de 105 = 1,905 %; decía «justo en el límite del 2 %»).
 - **Técnicas**: 4 en 1.260 casos lanzados (1.200 ordinarios y 60 canarios), todas `verificador_invalido`, en **cuatro casos distintos** (`der-lsc-objeto` en N=10 r2;
   `lit-lgt-sancion` y `pre-lec-recurso` en N=25 r1; `turn-lrjsp-prorroga` en N=100 r1). *Corrección:* la primera versión
   del cierre decía «el fallo conocido (pjm #0009)»; no son los dos casos de la #0009, así que el fallo del verificador es
   más amplio (se anota en la incidencia). No se atribuye a la concurrencia ni se descarta.
 - **Reintentos y 429**: `resumen.reintentos` 0 en las 12 réplicas, `erroresPipeline` vacío y ninguna causa técnica con
   `estadoHttp` 429. 0 consultas al BOE. *Corrección A09:* eso prueba cero 429 **finales**; nuestro proveedor
-  reintenta los 429 y 5xx (`retryRequest`, `src/llm/anthropic.ts:28,77-96,184`; el cliente del SDK va con `maxRetries:
+  reintenta los 429 y ciertos 5xx (500, 502, 503 y 529; no 501 ni 504) (`retryRequest`, `src/llm/anthropic.ts:28,77-96,184`; el cliente del SDK va con `maxRetries:
   0`) y un 429 recuperado no queda en el informe. Que lo hubiera es una
   sospecha sin prueba; la regla solo penaliza el no recuperado.
 - **Abstenciones por `reason`** (12 réplicas): `sin_evidencia` 34-47, `auditoria` 5-15, `fecha_por_precisar` 2,

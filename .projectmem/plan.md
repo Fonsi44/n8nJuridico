@@ -63,11 +63,11 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 - [ ] Generación con las reglas de `eval/` y sellado del sha256 en el prerregistro; el propietario valida una muestra.
 - [ ] v1.2 sellada para la afirmación final: una sola medición con la configuración congelada.
 
-**E. Mejoras del chat, una palanca cada vez (embudo del brazo T44B: 102 abstenciones indebidas de casos ordinarios; la primera versión decía 106 e incluía 4 de canarios, y estaba mal — A09; clasificación por el primer paso que falla)**
+**E. Mejoras del chat, una palanca cada vez (embudo del brazo T44B: 102 abstenciones indebidas de casos ordinarios; la primera versión decía 106 e incluía 4 de canarios, y estaba mal — A09; clasificación por el primer paso que falla y artículo por el mapa de `docs/evidencia/2026-12-12-bloques.py`; la segunda versión construía el id «a + número», perdía dos bloques presentes y estaba mal — A09: norma 37, auditoría 30, artículo 20, verificador 9, fecha 6)**
 - [ ] Búsqueda de la norma (36 % de las pérdidas): orden por relevancia (hecho, T66) y búsqueda híbrida con los embeddings de
       T57 (528.210 vectores; coinciden al 100 % con `boe_trozos`; requiere pgvector en la imagen de Docker).
-- [ ] Retiradas de la auditoría (27 %): medir el redactor Sonnet 5.5 (T58, construido) frente a Haiku.
-- [ ] Artículo correcto (22 %): que la búsqueda devuelva artículos (el índice ya sabe qué trozo casa), no solo normas.
+- [ ] Retiradas de la auditoría (29 %): medir el redactor Sonnet 5.5 (T58, construido) frente a Haiku.
+- [ ] Artículo correcto (20 %): que la búsqueda devuelva artículos (el índice ya sabe qué trozo casa), no solo normas.
 - [ ] Verificador (9 %): revisar sus rechazos con la batería nueva.
 
 **F. Ampliar el corpus (una fuente cada vez: condiciones de reutilización, robots y límites comprobados en su web
