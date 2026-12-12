@@ -1,3 +1,92 @@
+Arreglos de A07: CONFORME
+Los dos scripts sellados leen el control v1.1 del ejecutor. `validez.py` rechaza el control sin presupuesto con rc 1 y motivo explícito, y declara válidas las tres réplicas con presupuesto simulado, rc 0. Se cierran las reproducciones del dictamen anterior en `66b7223` y `f054a9c`. Alcance del dictamen: los arreglos de A07 en `main` y `HEAD` fijados en `f054a9c29a9855d100a11a5f74f364dff44c6690`.
+
+## Skills usadas
+
+- `superpowers:using-superpowers`, para seleccionar las guías de revisión y cierre.
+- `superpowers:requesting-code-review`, para el contraste independiente del diff con los hallazgos del recibo.
+- `superpowers:verification-before-completion`, para volver a ejecutar los scripts, verificar las huellas y contrastar los controles positivos y negativos.
+- `cierre-de-sesion`, para comprobar el estado de Git, pasar el lint documental y entregar el recibo para D33.
+
+## Bloqueado
+
+El encargo de reapertura se verificó con fixtures. Quedan como condiciones operativas de la etapa real integrar T54, sincronizar la copia del BOE, registrar su marca y el gasto, vaciar `search_cache` y comprobar la pregunta con registro de rutas. La marca que lee el repositorio es `boe_copy_checkpoint.started_at` en `src/cache/repo.ts:131–137`; la copia se elige con marca vigente y revisión coincidente en las líneas 182–197. Las pruebas se ejecutaron sin servicios externos ni lectura de `.env.local`.
+
+## Cambiado
+
+- `tmp_codex/RESULTADO.md` — reapertura y evidencia nueva, con el dictamen anterior íntegro al final, recuperado del recibo versionado porque el lanzador había retirado la copia temporal.
+- `tmp_codex/salidas/` — diffs, salidas de scripts y Vitest, y controles de verificación.
+
+## Encontrado
+
+### Hallazgos anteriores
+
+- **P1 · Contrato de lectura.** `eval/PRERREGISTRO.md:197–202` ahora referencia el informe del CLI en la v1.1. El CLI configura presupuesto y el ejecutor escribe `costeEur` en `eval/run.ts:614–630`. El caso unitario `ejemplo-lau-9` sigue siendo correctamente rechazado por `alcance.py`, rc 1. Se aplicó la aceptación de la reapertura a los controles completos del ejecutor sobre el banco sellado. Los dos se leen sin excepción de Python. El control sin presupuesto fue rechazado por `costeEur` y el control con presupuesto pasó.
+- **P2 · Conteo y causas.** La regla en `eval/PRERREGISTRO.md:173–177,183–187` distingue la estimación de la llamada al contador y el motivo `llm_no_disponible` de la causa `etapa_busqueda`. Coincide con `eval/run.ts:119–129,575–589`. La prueba del ejecutor pasó con `GIT_DIR=/nonexistent`. La sonda renovada de contador produjo `contador_tokens` y 1 técnica de 105, con rc 0 en ambos scripts.
+- **P2 · Denominador y canarios.** La decisión en `validez.py:25–31` adopta `resumen.codigoSalida`. El ejecutor calcula el 2 % sobre el banco en `eval/run.ts:586–589` y el juez usa ese mismo denominador en vivo e invalida canarios aprobados o sin veredicto en `eval/judge.ts:249–254`. La reproducción de 99 respuestas y dos técnicas dejó de invalidarse, rc 0. El control con total explícito imprime `2/105` y rc 0. El canario aprobado y el corte BOE con cero respuestas dieron rc 1. Un informe sin `codigoSalida` se rechaza con rc 1.
+- **P2 · Neutralidad de caché.** La regla en `eval/PRERREGISTRO.md:203–206` reconoce el sesgo y exige vaciar `search_cache` por etapa y brazo, con registro del número de filas y precalentamiento compartido solo dentro de una invocación. Es un control operativo. El código consulta dicha tabla en `src/cache/repo.ts:220–228`.
+- **P3 · Réplicas.** La orden operativa en `eval/PRERREGISTRO.md:183` ya incluye `--replicas 3`. El ejecutor lee el parámetro en `eval/run.ts:199–209` y emite una réplica por vuelta salvo invalidez en `eval/run.ts:635–641`.
+- **Revisión base y sellos.** `f054a9c` fija T54 como precondición en `eval/PRERREGISTRO.md:167–172` y exige `codigoSalida` en el script. Las huellas de ambos scripts y el banco coinciden con la regla. La observación histórica sobre el alcance del pronóstico queda en el recibo conservado. El P2 de atribución de A06 conserva su cierre anterior.
+
+### Hallazgos nuevos para la siguiente revisión de la regla
+
+La revisión independiente propuso mantener abierto el P2 de causas por el rechazo del planificador. El dictamen de reapertura da por cerrada la reproducción de A07 sobre `contador_tokens` y la distinción entre motivo y causa. El rechazo del planificador tiene una reproducción nueva y queda registrado a continuación.
+
+- **P2 · Rechazo del planificador ausente de la enumeración.** En `eval/PRERREGISTRO.md:185–187` falta `auditoria`. Cuando el proveedor rehúsa planificar, `src/pipeline/run.ts:219–220,239–240` permite esa abstención y el filtro de `eval/run.ts:575–576` la excluye de las técnicas. Orden de prueba: Vitest sobre `tests/eval/auditoria-rechazo-plan.test.ts` en la copia bajo `salidas/verificacion`, y los dos scripts sobre `salidas/a07-reapertura-rechazo-plan/*-busqueda-r1.json`. Con el proveedor simulado, el ejecutor emitió 105 abstenciones por `auditoria`, `erroresTecnicos=0`, `codigoSalida=0`. Alcance dio 0,0 % y rc 0. Validez dio «válido» y rc 0. Una etapa podría computar falta de alcance cuando el proveedor rehusó planificar. El control fuerza ese rechazo y no mide su frecuencia real.
+- **P3 · Denominador mostrado en brazos.** `validez.py:18,34` imprime `resumen.total`, que en un brazo contiene los casos ordinarios según `eval/judge.ts:220–221`. La puerta usa además los canarios, `eval/judge.ts:249–252`. Orden: `python3 -I docs/evidencia/2026-12-12-validez.py eval/resultados/2026-12-11T23-48-15*`. Resultado: rc 1 y «técnicas 12/100», «6/100» y «15/100». El banco sellado v1.1 contiene 100 ordinarios y 5 canarios. El efecto comprobado está en el denominador mostrado, pues la decisión ya toma el código del ejecutor. [Salida](salidas/a07-reapertura-base-historica.txt)
+- **Observación de diagnóstico.** `validez.py:23,26–27` lee `corteBoe` y solo imprime la invalidez genérica del ejecutor. Al pasar `tmp_codex/salidas/control-corte-vacio.json`, que registra «BOE respondió HTTP 429», salió «el ejecutor la marca inválida (codigoSalida 2)» con rc 1. El motivo concreto queda disponible en el JSON del ejecutor. [Salida](salidas/a07-reapertura-corte-vacio.txt)
+
+## Órdenes ejecutadas
+
+- `git rev-parse HEAD main`, `git show 66b7223 f054a9c -- eval/PRERREGISTRO.md docs/evidencia/2026-12-12-validez.py` y `git diff --check 89d06ce..HEAD -- eval/PRERREGISTRO.md docs/evidencia/2026-12-12-validez.py` — rc 0. El diff de auditoría está en `salidas/a07-reapertura-diff.txt`. El `git diff --check 89d06ce..HEAD` sin filtrar dio rc 2 por una línea en blanco al final del log histórico del recibo A07.
+- `git diff --exit-code 89d06ce..HEAD -- eval/run.ts eval/judge.ts src/cache/repo.ts tests/eval/run.test.ts` y `cmp` de los tres archivos de código y test usados de la copia — rc 0. `pjm search 'A07'` desde el repo principal — rc 0, sin coincidencias.
+- `shasum -a 256 docs/evidencia/2026-12-12-{alcance,validez}.py eval/cases/v1.1.jsonl` — rc 0. Alcance `99d427dd3f0fc64b173c74d4d7dca257c826c62e4b73babeae3167cc68d71c86`, validez `84b2a0e8dac46677500675f341babdc12ff199c4b7fc5df5452cc3eb65b24ad1`, banco `7f80f13d908984c78cf44561e20aafae5bfb106e15b3d3d22123e63f26df3d2f`.
+- Desde `tmp_codex/salidas/verificacion`, `env -u DATABASE_URL -u N8N_VERIFICAR -u N8N_LIVE GIT_DIR=/nonexistent NODE_ENV=test node node_modules/vitest/vitest.mjs run --cache=false --configLoader runner --testTimeout=25000 <test>` — rc 0 para `tests/eval/run.test.ts` (62 pasan, 1 omitida por Postgres), `tests/eval/auditoria-presupuesto.test.ts` (1 pasa) y `tests/eval/auditoria-rechazo-plan.test.ts` (1 pasa). Salidas `a07-reapertura-vitest*.txt`. Los temporales de cada ejecución quedaron en el worktree.
+- `python3 -I docs/evidencia/2026-12-12-validez.py tmp_codex/salidas/control-{denominador,canario,corte-vacio}.json`, sobre cada archivo por separado — rc 0, 1 y 1, respectivamente. La misma orden aplicada a los controles `a07-reapertura-{tecnicas-2-de-105,sin-codigo,respuesta-en-etapa}.json` dio rc 0, 1 y 1. Salidas en los `.txt` homónimos. Los controles de esta viñeta son sintéticos.
+- `TMPDIR="$PWD/tmp_codex" node herramientas/saber.mjs lint` — rc 0, 18 páginas, avisos de topes 40/40 y 30/30. `git status --short --untracked-files=all` — rc 0, sin cambios visibles.
+
+### Salidas literales de los scripts sellados
+
+`GIT_DIR=/nonexistent python3 -I docs/evidencia/2026-12-12-alcance.py tmp_codex/salidas/etapa-v11/*-busqueda-r*.json` — rc 0.
+
+```text
+tmp_codex/salidas/etapa-v11/2024-06-07T08-09-10.000Z-9b8a9a2e-0bdf-498b-9c42-96039ad23797-busqueda-r1.json: respondibles 80 (en el informe 80), alcance 13.8% (11), mitad candidatas 11, mitad evidencias 0, respuestas sin la norma esperada en la evidencia 0
+tmp_codex/salidas/etapa-v11/2024-06-07T08-09-10.000Z-9b8a9a2e-0bdf-498b-9c42-96039ad23797-busqueda-r2.json: respondibles 80 (en el informe 80), alcance 13.8% (11), mitad candidatas 11, mitad evidencias 0, respuestas sin la norma esperada en la evidencia 0
+tmp_codex/salidas/etapa-v11/2024-06-07T08-09-10.000Z-9b8a9a2e-0bdf-498b-9c42-96039ad23797-busqueda-r3.json: respondibles 80 (en el informe 80), alcance 13.8% (11), mitad candidatas 11, mitad evidencias 0, respuestas sin la norma esperada en la evidencia 0
+```
+
+`GIT_DIR=/nonexistent python3 -I docs/evidencia/2026-12-12-validez.py tmp_codex/salidas/etapa-v11/*-busqueda-r*.json` — rc 1.
+
+```text
+tmp_codex/salidas/etapa-v11/2024-06-07T08-09-10.000Z-9b8a9a2e-0bdf-498b-9c42-96039ad23797-busqueda-r1.json: etapa réplica 1/3 revisión 89d06ce: técnicas 0/105, respuestas 0, cortes previstos 82, coste 0.00000 € → INVÁLIDO: sin costeEur (presupuesto no configurado) · PARA LOS BRAZOS DE PAGO (más de 2 cortes previstos)
+tmp_codex/salidas/etapa-v11/2024-06-07T08-09-10.000Z-9b8a9a2e-0bdf-498b-9c42-96039ad23797-busqueda-r2.json: etapa réplica 2/3 revisión 89d06ce: técnicas 0/105, respuestas 0, cortes previstos 82, coste 0.00000 € → INVÁLIDO: sin costeEur (presupuesto no configurado) · PARA LOS BRAZOS DE PAGO (más de 2 cortes previstos)
+tmp_codex/salidas/etapa-v11/2024-06-07T08-09-10.000Z-9b8a9a2e-0bdf-498b-9c42-96039ad23797-busqueda-r3.json: etapa réplica 3/3 revisión 89d06ce: técnicas 0/105, respuestas 0, cortes previstos 82, coste 0.00000 € → INVÁLIDO: sin costeEur (presupuesto no configurado) · PARA LOS BRAZOS DE PAGO (más de 2 cortes previstos)
+coste total de los informes: 0.00000 € (compárese con la diferencia del registro de gasto)
+```
+
+`GIT_DIR=/nonexistent python3 -I docs/evidencia/2026-12-12-alcance.py tmp_codex/salidas/etapa-con-presupuesto/*-busqueda-r*.json` — rc 0.
+
+```text
+tmp_codex/salidas/etapa-con-presupuesto/2024-06-07T08-09-10.000Z-fae2386a-0022-4a51-8b91-cc9f6c136903-busqueda-r1.json: respondibles 80 (en el informe 80), alcance 13.8% (11), mitad candidatas 11, mitad evidencias 0, respuestas sin la norma esperada en la evidencia 0
+tmp_codex/salidas/etapa-con-presupuesto/2024-06-07T08-09-10.000Z-fae2386a-0022-4a51-8b91-cc9f6c136903-busqueda-r2.json: respondibles 80 (en el informe 80), alcance 13.8% (11), mitad candidatas 11, mitad evidencias 0, respuestas sin la norma esperada en la evidencia 0
+tmp_codex/salidas/etapa-con-presupuesto/2024-06-07T08-09-10.000Z-fae2386a-0022-4a51-8b91-cc9f6c136903-busqueda-r3.json: respondibles 80 (en el informe 80), alcance 13.8% (11), mitad candidatas 11, mitad evidencias 0, respuestas sin la norma esperada en la evidencia 0
+```
+
+`GIT_DIR=/nonexistent python3 -I docs/evidencia/2026-12-12-validez.py tmp_codex/salidas/etapa-con-presupuesto/*-busqueda-r*.json` — rc 0.
+
+```text
+tmp_codex/salidas/etapa-con-presupuesto/2024-06-07T08-09-10.000Z-fae2386a-0022-4a51-8b91-cc9f6c136903-busqueda-r1.json: etapa réplica 1/3 revisión 89d06ce: técnicas 0/105, respuestas 0, cortes previstos 82, coste 0.00000 € → válido · PARA LOS BRAZOS DE PAGO (más de 2 cortes previstos)
+tmp_codex/salidas/etapa-con-presupuesto/2024-06-07T08-09-10.000Z-fae2386a-0022-4a51-8b91-cc9f6c136903-busqueda-r2.json: etapa réplica 2/3 revisión 89d06ce: técnicas 0/105, respuestas 0, cortes previstos 82, coste 0.00000 € → válido · PARA LOS BRAZOS DE PAGO (más de 2 cortes previstos)
+tmp_codex/salidas/etapa-con-presupuesto/2024-06-07T08-09-10.000Z-fae2386a-0022-4a51-8b91-cc9f6c136903-busqueda-r3.json: etapa réplica 3/3 revisión 89d06ce: técnicas 0/105, respuestas 0, cortes previstos 82, coste 0.00000 € → válido · PARA LOS BRAZOS DE PAGO (más de 2 cortes previstos)
+coste total de los informes: 0.00000 € (compárese con la diferencia del registro de gasto)
+```
+
+Siguiente paso: El coordinador aplica las condiciones de la etapa base tras integrar T54 y lleva los hallazgos nuevos a la siguiente revisión de la regla.
+
+---
+
+## Dictamen original conservado
+
 Enmienda 3: NO CONFORME
 `validez.py` falla con `KeyError: 'costeEur'` sobre el informe que escribe el test indicado. `alcance.py` también rechaza ese informe porque su caso de muestra es ajeno a la v1.1. Ambos scripts leen el control con la v1.1 y presupuesto simulado. Ese control delimita el fallo y la puerta del encargo sigue cerrada.
 

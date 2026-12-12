@@ -1,0 +1,1107 @@
+diff --git a/docs/conocimiento/paginas/recuperacion.md b/docs/conocimiento/paginas/recuperacion.md
+index 47c137c..7638f76 100644
+--- a/docs/conocimiento/paginas/recuperacion.md
++++ b/docs/conocimiento/paginas/recuperacion.md
+@@ -46,3 +46,4 @@ respondibles la norma esperada no estaba entre las candidatas.
+ 5. **Índice propio** por artículo con su jerarquía, desde la copia de T42 (el chat lee el texto de la copia; el índice
+    va aparte). Brazos: léxico, denso, fusión, reordenador local, reordenador Haiku, descomposición con Haiku + RRF +
+    reordenador local, anotaciones al indexar. Modelos locales y créditos de OpenAI permitidos (D12; propietario).
++   Formato. `pnpm indice:exportar salida.jsonl --fecha AAAA-MM-DD` genera JSONL UTF-8 ordenado por norma y posición, con `id` (`norma#bloque#parte`, desde 1), `normaId`, `blockId`, `parte`, `fechaVigencia`, `derogada`, `texto` (prefijo de norma, anexo y niveles vigentes y título del bloque, ≤ 1.000 bytes, seguido del cuerpo hasta un total de 8.000 bytes) y `sha256` del texto, más `salida.jsonl.manifest.json` con `fechaReferencia`, `trozos` y `sha256` del fichero. Los encabezados de hasta 300 bytes aportan jerarquía, los capítulos con contenido se exportan y los cuerpos vacíos se excluyen.
+diff --git a/eval/run.ts b/eval/run.ts
+index e5a5c6c..6d88aeb 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -490,10 +490,24 @@ function corregirFalloFuente(final: FinalAnswer, boe?: BoeEvaluacion): FinalAnsw
+   return boe?.falloTransitorio?.() ? { ...final, reason: 'fuente_no_disponible' } : final;
+ }
+ 
++function veredictoVerificador(respuesta: FinalAnswer, opciones: Opciones): boolean | null {
++  if (opciones.etapa === 'busqueda' || opciones.verificador === false) return null;
++  if (respuesta.kind === 'answer') return true;
++  if (respuesta.reason === 'sin_evidencia' && respuesta.message === 'La evidencia encontrada no responde a la pregunta') {
++    return false;
++  }
++  return null;
++}
++
++type TrazaBusqueda = {
++  candidatasPipeline: string[];
++  bloquesPrevios: string[];
++};
++
+ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+   const { boe, etapa } = opciones;
+   const veredictos: Verdict[] = [];
+-  const respuestas: ReturnType<typeof describirRespuesta>[] = [];
++  const respuestas: (ReturnType<typeof describirRespuesta> & TrazaBusqueda & { veredictoVerificador: boolean | null })[] = [];
+   const erroresPipeline: Incidencia[] = [];
+   const progreso = { reintentos: 0 };
+   for (const c of validos) {
+@@ -501,22 +515,31 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector:
+     const ejecutar = reintentar(opciones, progreso, () => repetir);
+     try {
+       const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+-      const respuesta = await ejecutar(async () => {
++      const { respuesta, traza } = await ejecutar(async () => {
+         boe?.reiniciarFallo?.();
+-        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, () => {});
++        const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
++        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
++          if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
++          if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
++        });
+         const asistida = corregirFalloFuente(final, boe);
+         repetir = boe !== undefined && boe.bloqueo() === undefined
+           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+-        return asistida;
++        return { respuesta: asistida, traza };
+       });
+-      if (etapa === 'busqueda') respuestas.push(describirRespuesta(c.id, respuesta));
++      const detalle = {
++        ...describirRespuesta(c.id, respuesta),
++        ...traza,
++        veredictoVerificador: veredictoVerificador(respuesta, opciones),
++      };
++      if (etapa === 'busqueda') respuestas.push(detalle);
+       if (boe?.bloqueo() !== undefined) {
+         return { veredictos, respuestas, erroresPipeline, ...progreso,
+           corteBoe: { caseId: c.id, motivo: `BOE respondió HTTP ${boe.bloqueo()}` } };
+       }
+       if (etapa !== 'busqueda') {
+         veredictos.push(judge(c, respuesta));
+-        respuestas.push(describirRespuesta(c.id, respuesta));
++        respuestas.push(detalle);
+       }
+     } catch (error) {
+       const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };
+diff --git a/package.json b/package.json
+index ea5fdf1..395ea05 100644
+--- a/package.json
++++ b/package.json
+@@ -20,6 +20,7 @@
+     "contradicciones:validar": "tsx eval/contradicciones.ts",
+     "boe:copiar": "tsx --env-file=.env.local src/sources/boe/copia-cli.ts completa",
+     "boe:sincronizar": "tsx --env-file=.env.local src/sources/boe/copia-cli.ts incremental",
++    "indice:exportar": "tsx --env-file-if-exists=.env.local src/indice/exportar-cli.ts",
+     "db:migrate": "tsx src/cache/migrate.ts",
+     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "duplicados": "jscpd",
+diff --git a/src/indice/exportar-cli.ts b/src/indice/exportar-cli.ts
+new file mode 100644
+index 0000000..7069258
+--- /dev/null
++++ b/src/indice/exportar-cli.ts
+@@ -0,0 +1,33 @@
++import { parseArgs } from 'node:util';
++import pg from 'pg';
++import { parseIsoDate } from '../domain/types';
++import { exportarCopia } from './exportar';
++
++async function main() {
++  const { values, positionals } = parseArgs({
++    options: { fecha: { type: 'string' } },
++    allowPositionals: true,
++  });
++  const [salida] = positionals;
++  if (positionals.length !== 1 || !salida || values.fecha === undefined) {
++    throw new Error('Uso: pnpm indice:exportar <salida.jsonl> --fecha AAAA-MM-DD');
++  }
++  const fecha = parseIsoDate(values.fecha);
++  const connectionString = process.env.DATABASE_URL;
++  if (!connectionString?.trim()) throw new Error('Falta DATABASE_URL');
++
++  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 10_000 });
++  try {
++    await exportarCopia(pool, salida, fecha);
++  } finally {
++    await pool.end();
++  }
++}
++
++try {
++  await main();
++  process.exitCode = 0;
++} catch (error) {
++  console.error(String(error));
++  process.exitCode = 1;
++}
+diff --git a/src/indice/exportar.ts b/src/indice/exportar.ts
+new file mode 100644
+index 0000000..788df19
+--- /dev/null
++++ b/src/indice/exportar.ts
+@@ -0,0 +1,70 @@
++import { createHash } from 'node:crypto';
++import { createWriteStream } from 'node:fs';
++import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { pipeline } from 'node:stream/promises';
++import type { Pool } from 'pg';
++import type { IsoDate } from '../domain/types';
++import { crearTrozador, type BloqueParaIndice } from './trozos';
++
++async function* leerCopia(pool: Pool): AsyncGenerator<BloqueParaIndice> {
++  const client = await pool.connect();
++  try {
++    await client.query('BEGIN READ ONLY');
++    // El cursor conserva la misma vista de la copia y limita la memoria a una tanda.
++    await client.query(`
++      DECLARE bloques_boe NO SCROLL CURSOR FOR
++      SELECT d.doc_id AS "normaId", b.block_id AS "blockId", d.metadata->>'titulo' AS "tituloNorma",
++             b.titulo AS "tituloBloque", COALESCE(d.metadata->'derogada' = 'true'::jsonb, false) AS derogada,
++             b.versions
++      FROM source_docs d
++      JOIN source_blocks b ON b.source = d.source AND b.doc_id = d.doc_id
++      WHERE d.source = 'boe' AND d.copy_updated_at = d.source_updated_at AND b.copy_position IS NOT NULL
++      ORDER BY d.doc_id COLLATE "C", b.copy_position, b.block_id COLLATE "C"
++    `);
++    for (;;) {
++      const { rows } = await client.query<BloqueParaIndice>('FETCH FORWARD 128 FROM bloques_boe');
++      if (rows.length === 0) break;
++      yield* rows;
++    }
++    await client.query('COMMIT');
++  } finally {
++    // Si la lectura o la escritura fallan, cerrar la conexión descarta el cursor y la transacción.
++    client.release(true);
++  }
++}
++
++export async function exportarCopia(pool: Pool, salida: string, fechaReferencia: IsoDate): Promise<void> {
++  const manifiesto = salida + '.manifest.json';
++  const temporal = salida + '.tmp';
++  await mkdir(temporal);
++  const ficheroTemporal = join(temporal, 'trozos.jsonl');
++  const manifiestoTemporal = join(temporal, 'manifest.json');
++  const hash = createHash('sha256');
++  let trozos = 0;
++
++  async function* lineas() {
++    const trocear = crearTrozador(fechaReferencia);
++    for await (const bloque of leerCopia(pool)) {
++      for (const trozo of trocear(bloque)) {
++        const linea = JSON.stringify(trozo) + '\n';
++        hash.update(linea, 'utf8');
++        trozos++;
++        yield linea;
++      }
++    }
++  }
++
++  try {
++    await pipeline(lineas(), createWriteStream(ficheroTemporal));
++    await writeFile(manifiestoTemporal, JSON.stringify({
++      fechaReferencia, trozos, sha256: hash.digest('hex'),
++    }) + '\n');
++    // Publica el manifiesto al final para que una interrupción deje la exportación sin recibo.
++    await rm(manifiesto, { force: true });
++    await rename(ficheroTemporal, salida);
++    await rename(manifiestoTemporal, manifiesto);
++  } finally {
++    await rm(temporal, { recursive: true, force: true });
++  }
++}
+diff --git a/src/indice/trozos.ts b/src/indice/trozos.ts
+new file mode 100644
+index 0000000..24227d6
+--- /dev/null
++++ b/src/indice/trozos.ts
+@@ -0,0 +1,186 @@
++import { createHash } from 'node:crypto';
++import { versionEnFecha } from '../core/vigencia';
++import type { BlockVersion, IsoDate } from '../domain/types';
++
++const MAX_BYTES = 8000;
++const MAX_PREFIJO_BYTES = 1000;
++const MAX_ENCABEZADO_BYTES = 300;
++const MAX_ROTULO_BYTES = 200;
++const SEPARADOR = ' › ';
++const NIVELES = ['libro', 'parte', 'título', 'capítulo', 'sección', 'subsección'];
++const DESIGNACIONES = new Set([
++  'preliminar', 'único', 'única', 'general', 'especial',
++  'primero', 'primera', 'segundo', 'segunda', 'tercero', 'tercera',
++  'cuarto', 'cuarta', 'quinto', 'quinta', 'sexto', 'sexta', 'séptimo', 'séptima',
++  'octavo', 'octava', 'noveno', 'novena', 'décimo', 'décima',
++]);
++
++export interface BloqueParaIndice {
++  normaId: string;
++  blockId: string;
++  tituloNorma: string;
++  tituloBloque: string;
++  derogada: boolean;
++  versions: BlockVersion[];
++}
++
++export interface Trozo {
++  id: string;
++  normaId: string;
++  blockId: string;
++  parte: number;
++  fechaVigencia: IsoDate;
++  derogada: boolean;
++  texto: string;
++  sha256: string;
++}
++
++function* partir(texto: string, limite: number): Generator<string> {
++  let parte = '';
++  let bytes = 0;
++  // Conserva también los separadores para poder reconstruir íntegramente el cuerpo.
++  for (const linea of texto.match(/[^\n]*\n|[^\n]+/g) ?? []) {
++    const longitud = Buffer.byteLength(linea);
++    if (bytes > 0 && bytes + longitud > limite) {
++      yield parte;
++      parte = '';
++      bytes = 0;
++    }
++    if (longitud <= limite) {
++      parte += linea;
++      bytes += longitud;
++      continue;
++    }
++    for (const caracter of linea) {
++      const longitudCaracter = Buffer.byteLength(caracter);
++      if (bytes + longitudCaracter > limite) {
++        yield parte;
++        parte = '';
++        bytes = 0;
++      }
++      parte += caracter;
++      bytes += longitudCaracter;
++    }
++  }
++  yield parte;
++}
++
++function recortarBytes(texto: string, limite: number): string {
++  let bytes = 0;
++  let recorte = '';
++  for (const caracter of texto) {
++    bytes += Buffer.byteLength(caracter);
++    if (bytes > limite) break;
++    recorte += caracter;
++  }
++  return recorte;
++}
++
++function prefijoPara(bloque: BloqueParaIndice, tituloBloque: string, jerarquia: string[]): string {
++  const norma = bloque.tituloNorma.replace(/[\r\n]+/g, ' ');
++  const bloqueEnUnaLinea = tituloBloque.replace(/[\r\n]+/g, ' ');
++  const [anexo, ...encabezados] = jerarquia;
++  const niveles = encabezados.filter(Boolean);
++  const formar = () => [norma, ...[anexo, ...niveles].filter(Boolean), bloqueEnUnaLinea].join(SEPARADOR) + '\n';
++  let prefijo = formar();
++  while (niveles.length && Buffer.byteLength(prefijo) > MAX_PREFIJO_BYTES) {
++    niveles.shift();
++    prefijo = formar();
++  }
++  if (Buffer.byteLength(prefijo) <= MAX_PREFIJO_BYTES) return prefijo;
++
++  const soloBloque = SEPARADOR + bloqueEnUnaLinea + '\n';
++  const conAnexo = anexo ? SEPARADOR + anexo + soloBloque : soloBloque;
++  const final = Buffer.byteLength(conAnexo) < MAX_PREFIJO_BYTES ? conAnexo : soloBloque;
++  const espacioNorma = MAX_PREFIJO_BYTES - Buffer.byteLength(final);
++  if (espacioNorma <= 0) {
++    throw new Error(`El título de ${bloque.normaId}#${bloque.blockId} no deja espacio para un prefijo de ${MAX_PREFIJO_BYTES} bytes`);
++  }
++  return recortarBytes(norma, espacioNorma) + final;
++}
++
++function nivelDe(rotulo: string): number {
++  const [tipo, designacion] = rotulo.toLowerCase().split(/[\s.ªº:–—-]+/u, 2);
++  if (!designacion || !(DESIGNACIONES.has(designacion) || /^(?:\d+|[ivxlcdm]+)$/u.test(designacion))) return -1;
++  return NIVELES.findIndex(nombre => nombre === tipo);
++}
++
++function tipoDeCorte(titulo: string, primera: string): string | undefined {
++  const tipo = /^(anexos?|disposición|preámbulo|firmas?)(?![\p{L}\p{N}])/iu.exec(titulo || primera)?.[1];
++  if (tipo) return tipo.toLowerCase();
++  // La copia conserva estas fórmulas del BOE incluso en bloques sin título.
++  if (!titulo && /^(?:Por tanto,|Felipe VI)$/iu.test(primera.trim())) return 'reinicio';
++  return undefined;
++}
++
++function etiquetaDe(primera: string, segunda: string | undefined): string {
++  const etiqueta = [primera, segunda].join(' ').trim().replace(/\s+/gu, ' ');
++  return recortarBytes(etiqueta, MAX_ROTULO_BYTES);
++}
++
++export function crearTrozador(fecha: IsoDate): (bloque: BloqueParaIndice) => Trozo[] {
++  let normaActual: string | undefined;
++  let anexo = '';
++  const jerarquia: string[] = [];
++
++  return bloque => {
++    if (bloque.normaId !== normaActual) {
++      normaActual = bloque.normaId;
++      jerarquia.length = 0;
++      anexo = '';
++    }
++
++    const version = versionEnFecha(bloque.versions, fecha);
++    if (!version) return [];
++    const texto = version.text.trim();
++    const lineas = texto.split(/\r?\n/u, 2);
++    const primera = lineas[0]!;
++
++    // El título del bloque distingue un encabezado del texto citado dentro de un artículo.
++    const titulo = bloque.tituloBloque.trim();
++    const rotulo = titulo || primera;
++    const corte = tipoDeCorte(titulo, primera);
++    if (corte) {
++      jerarquia.length = 0;
++      if (corte.startsWith('anexo')) {
++        anexo = etiquetaDe(rotulo, undefined);
++        return crearTrozos(bloque, version, rotulo, []);
++      }
++      return crearTrozos(bloque, version, rotulo, [anexo]);
++    }
++    if (!texto) return [];
++
++    const nivel = nivelDe(rotulo);
++    if (nivel < 0) return crearTrozos(bloque, version, bloque.tituloBloque, [anexo, ...jerarquia]);
++
++    jerarquia.length = nivel;
++    const padres = [anexo, ...jerarquia];
++    const esEncabezado = Buffer.byteLength(version.text) <= MAX_ENCABEZADO_BYTES;
++    jerarquia[nivel] = etiquetaDe(primera, esEncabezado ? lineas[1] : undefined);
++    return esEncabezado ? [] : crearTrozos(bloque, version, rotulo, padres);
++  };
++}
++
++function crearTrozos(bloque: BloqueParaIndice, version: BlockVersion, tituloBloque: string, jerarquia: string[]): Trozo[] {
++  if (!version.text.trim()) return [];
++  const { normaId, blockId, derogada } = bloque;
++  const clave = `${normaId}#${blockId}`;
++  const prefijo = prefijoPara(bloque, tituloBloque, jerarquia);
++  const limite = MAX_BYTES - Buffer.byteLength(prefijo);
++
++  const cuerpos = Array.from(partir(version.text, limite)).filter(cuerpo => cuerpo.trim());
++  return cuerpos.map((cuerpo, indice) => {
++    const parte = indice + 1;
++    const texto = prefijo + cuerpo;
++    return {
++      id: `${clave}#${parte}`,
++      normaId,
++      blockId,
++      parte,
++      fechaVigencia: version.fechaVigencia,
++      derogada,
++      texto,
++      sha256: createHash('sha256').update(texto).digest('hex'),
++    };
++  });
++}
+diff --git a/src/pipeline/contrato.ts b/src/pipeline/contrato.ts
+index 13effd4..ab05e51 100644
+--- a/src/pipeline/contrato.ts
++++ b/src/pipeline/contrato.ts
+@@ -18,6 +18,12 @@ export type ProgressEvent =
+   | { type: 'drafting' }
+   | { type: 'auditing'; sentences: number };
+ 
++export type EventoInstrumento =
++  | { type: 'candidata'; normaId: string }
++  | { type: 'evidencia'; normaId: string; blockId: string };
++
++export type EmitirEventoPipeline = (evento: ProgressEvent | EventoInstrumento) => void;
++
+ /** Lo que se buscó, para explicar una abstención. */
+ export interface Intento {
+   source: SourceId;
+@@ -32,4 +38,4 @@ export type FinalAnswer =
+   | { kind: 'abstention'; reason: MotivoAbstencion; message: string; tried: Intento[]; candidates: NormaMeta[]; notices: string[]; causaTecnica?: LlmFailureCause };
+ 
+ /** runQuestion ya construido con sus dependencias (T9). La API y el evaluador lo reciben inyectado. */
+-export type RunQuestion = (q: { question: string; history: Turno[] }, emit: (e: ProgressEvent) => void) => Promise<FinalAnswer>;
++export type RunQuestion = (q: { question: string; history: Turno[] }, emit: EmitirEventoPipeline) => Promise<FinalAnswer>;
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index aa28ce8..e3f0352 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -5,7 +5,7 @@ import { resolveVigencia } from '../core/vigencia';
+ import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
+ import { SourceUnavailableError, type SourceConnector } from '../sources/types';
+-import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
++import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
+ import { comprobarImplicacion } from './implicacion';
+ import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
+@@ -89,7 +89,7 @@ async function buscar(connector: SourceConnector, query: Consulta) {
+ }
+ 
+ async function findEvidence(
+-  plan: SearchPlan, question: string, deps: RunDeps, state: SearchState, emit: (e: ProgressEvent) => void,
++  plan: SearchPlan, question: string, deps: RunDeps, state: SearchState, emit: EmitirEventoPipeline,
+ ): Promise<boolean> {
+   let available = false;
+   for (const search of plan.searches) {
+@@ -102,7 +102,7 @@ async function findEvidence(
+ 
+ async function searchForEvidence(
+   query: SearchPlan['searches'][number], connector: SourceConnector | undefined, plan: SearchPlan, question: string,
+-  maxEvidence: number, state: SearchState, emit: (e: ProgressEvent) => void,
++  maxEvidence: number, state: SearchState, emit: EmitirEventoPipeline,
+ ): Promise<boolean> {
+   const { source, tituloWords, textoPhrases } = query;
+   const steps = relajaciones(tituloWords, textoPhrases);
+@@ -123,12 +123,13 @@ async function searchForEvidence(
+ 
+ async function collectCandidates(
+   candidates: NormaMeta[], connector: SourceConnector, plan: SearchPlan, question: string, maxEvidence: number,
+-  state: SearchState, emit: (e: ProgressEvent) => void,
++  state: SearchState, emit: EmitirEventoPipeline,
+ ): Promise<boolean> {
+   for (const candidate of candidates) {
+     if (reachedLimit(state, maxEvidence)) break;
+     if (state.candidates.has(candidate.id)) continue;
+     state.candidates.set(candidate.id, candidate);
++    emit({ type: 'candidata', normaId: candidate.id });
+     await collectEvidence(connector, candidate.id, plan, question, state, maxEvidence, emit);
+   }
+   return candidates.some(candidate => state.evidence.some(({ norma }) => norma.id === candidate.id));
+@@ -146,7 +147,7 @@ async function readCandidate(connector: SourceConnector, id: string, state: Sear
+ 
+ async function collectEvidence(
+   connector: SourceConnector, id: string, plan: SearchPlan, question: string, state: SearchState,
+-  maxEvidence: number, emit: (e: ProgressEvent) => void,
++  maxEvidence: number, emit: EmitirEventoPipeline,
+ ): Promise<void> {
+   if (maxEvidence <= 0) return;
+   const { evidence } = state;
+@@ -163,6 +164,7 @@ async function collectEvidence(
+     }
+     if (vigencia.kind !== 'vigente' || !vigencia.version.text.trim()) continue;
+     evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
++    emit({ type: 'evidencia', normaId: norma.id, blockId: block.blockId });
+     if (evidence.length >= maxEvidence) break;
+   }
+ }
+@@ -185,7 +187,7 @@ function abstainWithoutEvidence(state: SearchState, available: boolean): FinalAn
+ }
+ 
+ async function auditarRespuesta(
+-  draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
++  draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: EmitirEventoPipeline,
+ ): Promise<AuditResult | { kind: 'salida_invalida' }> {
+   const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
+   emit({ type: 'auditing', sentences: audit.sentences.length });
+@@ -232,7 +234,7 @@ function logDetail(error: unknown) {
+ }
+ 
+ export async function runQuestion(
+-  q: { question: string; history: Turno[] }, deps: RunDeps, emit: (e: ProgressEvent) => void,
++  q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
+ ): Promise<FinalAnswer> {
+   const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
+   try {
+diff --git a/src/server/chat.ts b/src/server/chat.ts
+index a057d27..cb29644 100644
+--- a/src/server/chat.ts
++++ b/src/server/chat.ts
+@@ -84,7 +84,10 @@ export function createChatHandler({ runQuestion, conversations, historyLimit = 6
+         try {
+           const id = conversationId ?? await conversations.createConversation();
+           const history = await conversations.getHistory(id, historyLimit);
+-          const answer = await runQuestion({ question, history }, (progress) => emit('progress', progress));
++          const answer = await runQuestion({ question, history }, (evento) => {
++            if (evento.type === 'candidata' || evento.type === 'evidencia') return;
++            emit('progress', evento);
++          });
+           const content = answer.kind === 'answer' ? answer.text : answer.message;
+           await conversations.appendExchange(id, question, content, answer);
+           emit('final', { ...answer, conversationId: id });
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index 5ddf0d1..614db84 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -188,6 +188,43 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
+   }
+ });
+ 
++test.each([true, false])('el informe conserva la selección anterior al verificador (responde=%s)', async responde => {
++  const caso = { ...casoMuestra(0), pregunta: 'En marzo de 2024, ¿qué disponen el art. 1 y el art. 9 de la LAU?' };
++  const plan = {
++    standaloneQuestion: caso.pregunta,
++    ambito: 'civil', refDate: caso.fecha_referencia,
++    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }],
++    keyTerms: [],
++  };
++  const complete = vi.fn<LlmProvider['complete']>()
++    .mockResolvedValueOnce(JSON.stringify(plan))
++    .mockResolvedValueOnce(JSON.stringify({
++      responde, refs: responde ? ['E2'] : [], motivo: 'Revisión de la evidencia',
++      fragmento: responde ? 'La duración del arrendamiento será libremente pactada por las partes.' : '',
++    }))
++    .mockResolvedValueOnce(caso.borrador_oro);
++  const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
++    crear: (hoy, connector) => createRunQuestion({
++      llm: { complete }, connectors: [connector], today: () => hoy,
++      failedRatioThreshold: 0.3, maxEvidence: 8, verificador: true,
++    }),
++  });
++  try {
++    const { archivo } = await resultado;
++    expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
++      respuestas: [{
++        caseId: caso.id, candidatasPipeline: ['BOE-A-1994-26003'],
++        bloquesPrevios: ['BOE-A-1994-26003#a1', 'BOE-A-1994-26003#a9'],
++        veredictoVerificador: responde,
++        ...(responde ? { kind: 'answer', evidencias: [{ blockId: 'a9' }] }
++          : { kind: 'abstention', reason: 'sin_evidencia' }),
++      }],
++    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
+ test('excluye los casos rechazados e informa el motivo en el archivo guardado', async () => {
+   const muestra = await readFile(muestraPath, 'utf8');
+   const malo = { ...casoMuestra(0), id: 'malo', borrador_oro: 'Afirmación sin cita.' };
+@@ -818,17 +855,21 @@ test('una denegación durante la validación impide construir el pipeline y cons
+   }
+ });
+ 
+-test('un fallo de transporte que el pipeline devuelve como error técnico reintenta la fuente y se recupera', async () => {
++test('un fallo de transporte reintenta la fuente y el informe conserva la traza del último intento', async () => {
+   const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)));
+   const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new TypeError()).mockResolvedValue(new Response());
+   const vigilado = vigilarBoe(fetch, opciones.ahora);
+   const connector = fixtures.createFixtureConnector(dirFixtures);
+   const esperar = vi.fn(async () => {});
+-  const runQuestion = vi.fn<RunQuestion>(async () => {
++  const runQuestion = vi.fn<RunQuestion>(async (_pregunta, emitir) => {
+     try {
+       await vigilado.fetch('https://www.boe.es/');
++      emitir({ type: 'candidata', normaId: 'segunda' });
++      emitir({ type: 'evidencia', normaId: 'segunda', blockId: 'a2' });
+       return abstencion('auditoria');
+     } catch {
++      emitir({ type: 'candidata', normaId: 'primera' });
++      emitir({ type: 'evidencia', normaId: 'primera', blockId: 'a1' });
+       return abstencion('llm_no_disponible');
+     }
+   });
+@@ -839,6 +880,9 @@ test('un fallo de transporte que el pipeline devuelve como error técnico reinte
+     expect(runQuestion).toHaveBeenCalledTimes(2);
+     expect(esperar.mock.calls).toEqual([[1000]]);
+     expect(informe.resumen).toMatchObject({ tecnicas: 0, reintentos: 1, abstencionesPorMotivo: { auditoria: 1 } });
++    expect(informe.respuestas).toMatchObject([{
++      candidatasPipeline: ['segunda'], bloquesPrevios: ['segunda#a2'], veredictoVerificador: null,
++    }]);
+   } finally {
+     await rm(dir, { recursive: true, force: true });
+   }
+@@ -1124,6 +1168,8 @@ test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta
+         respuestas: [{
+           caseId: caso.id, kind: 'abstention',
+           candidatas: ['BOE-A-1994-26003'], intentos: ['boe: arrendamientos'],
++          candidatasPipeline: ['BOE-A-1994-26003'], bloquesPrevios: ['BOE-A-1994-26003#a9'],
++          veredictoVerificador: null,
+           causaTecnica: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 },
+         }],
+       });
+diff --git a/tests/indice/exportar.db.test.ts b/tests/indice/exportar.db.test.ts
+new file mode 100644
+index 0000000..7bcfa06
+--- /dev/null
++++ b/tests/indice/exportar.db.test.ts
+@@ -0,0 +1,156 @@
++import { createHash, randomUUID } from 'node:crypto';
++import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import pg from 'pg';
++import { afterEach, expect, test, vi } from 'vitest';
++import { migrate } from '../../src/cache/migrate';
++
++const urlProyecto = process.env.DATABASE_URL;
++const argv = process.argv;
++const codigoPrevio = process.exitCode;
++
++afterEach(() => {
++  process.argv = argv;
++  process.exitCode = codigoPrevio;
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
++async function invocar(...args: string[]) {
++  vi.resetModules();
++  process.argv = ['node', 'exportar-cli.ts', ...args];
++  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
++  error.mockClear();
++  await import('../../src/indice/exportar-cli');
++  return { codigo: process.exitCode, error: error.mock.lastCall?.[0] };
++}
++
++test.each([
++  { args: ['salida.jsonl'], error: 'Uso:' },
++  { args: ['--fecha', '2026-12-12'], error: 'Uso:' },
++  { args: ['salida.jsonl', 'extra', '--fecha', '2026-12-12'], error: 'Uso:' },
++  { args: ['salida.jsonl', '--fecha', '2026-02-30'], error: 'Fecha de calendario' },
++  { args: ['salida.jsonl', '--fecha', '2026-12-12'], error: 'Falta DATABASE_URL' },
++])('la CLI rechaza $args sin abrir Postgres', async ({ args, error }) => {
++  vi.stubEnv('DATABASE_URL', ' ');
++  expect(await invocar(...args)).toEqual({ codigo: 1, error: expect.stringContaining(error) });
++});
++
++test.skipIf(!urlProyecto)('exporta por fecha en orden estable desde un esquema propio de Postgres', async () => {
++  const url = new URL(urlProyecto!);
++  expect(url.hostname).toBe('127.0.0.1');
++  expect(url.port).toBe('5433');
++  const esquema = 'trozos_' + randomUUID().replaceAll('-', '');
++  const admin = new pg.Pool({ connectionString: url.href });
++  url.searchParams.set('options', `-c search_path=${esquema}`);
++  const pool = new pg.Pool({ connectionString: url.href });
++  const dir = await mkdtemp(join(tmpdir(), 'trozos-'));
++  const salida = join(dir, 'salida.jsonl');
++  const manifiesto = salida + '.manifest.json';
++  const fecha = '2026-12-12';
++  const version = (text: string, fechaVigencia = '2020-01-01') => ({
++    idNorma: 'BOE-A-2020-1', fechaPublicacion: fechaVigencia, fechaVigencia, text,
++  });
++  const filas = [
++    ['boe', 'B', 'pr', 1, [version('Preámbulo B')]],
++    ['boe', 'L', 'a9', 7, [version('Duración mínima')], 'Artículo 9'],
++    ['boe', 'L', 'tiii', 11, [version('TÍTULO III\nDe los arrendamientos para uso distinto')], 'TÍTULO III'],
++    ['boe', 'L', 'pr', 1, [version('Preámbulo de la LAU')], 'Preámbulo'],
++    ['boe', 'L', 'ti', 2, [version('TÍTULO I\nÁmbito de la ley')], 'TÍTULO I'],
++    ['boe', 'L', 'a1', 3, [version('Ámbito de aplicación')], 'Artículo 1'],
++    ['boe', 'L', 'tii', 4, [
++      version('TÍTULO II\nDe los arrendamientos de vivienda'),
++      version('TÍTULO II\nNueva redacción', '2027-01-01'),
++    ], 'TÍTULO II'],
++    ['boe', 'L', 'ci', 5, [version('CAPÍTULO I\nNormas generales')], 'CAPÍTULO I'],
++    ['boe', 'L', 'cii', 6, [version('CAPÍTULO II\nDe la duración del contrato')], 'CAPÍTULO II'],
++    ['boe', 'L', 'cf', 8, [version('CAPÍTULO III\nFuturo', '2027-01-01')], 'CAPÍTULO III'],
++    ['boe', 'L', 'a4', 9, [version('CAPÍTULO I\nReglas citadas en un artículo')], 'Artículo 4'],
++    ['boe', 'L', 'vacío', 10, [version(' \t\n')], 'Artículo vacío'],
++    ['boe', 'L', 'a29', 12, [version('Enajenación')], 'Artículo 29'],
++    ['boe', 'L', 'adicional', 13, [version('Régimen especial')], 'Disposición adicional primera'],
++    ['boe', 'M', 'pr', 1, [version('Otra ley')], 'Preámbulo'],
++    ['boe', 'A', 'a', 2, [version('Futuro', '2027-01-01'), version('Actual', '2024-01-01'), version('Antiguo')]],
++    ['boe', 'A', 'df', 3, [version('Solo futuro', '2027-01-01')]],
++    ['boe', 'A', 'z', 1, [version('Disposición A')]],
++    ['boe', 'A', 'en-cache', null, [version('Caché parcial')]],
++    ['boe', 'C', 'obsoleto', 1, [version('Copia invalidada')]],
++    ['otra', 'A', 'otra-fuente', 1, [version('Otra fuente')]],
++  ] as const;
++
++  try {
++    await admin.query(`CREATE SCHEMA ${esquema}`);
++    vi.stubEnv('DATABASE_URL', url.href);
++    const args = [salida, '--fecha', fecha];
++    expect(await invocar(...args)).toMatchObject({ codigo: 1, error: expect.stringContaining('source_docs') });
++    await expect(readFile(salida)).rejects.toMatchObject({ code: 'ENOENT' });
++    await migrate(pool, 'db/migrations');
++    for (const [source, id, derogada, copia] of [
++      ['boe', 'B', true, 'actual'], ['boe', 'A', undefined, 'actual'],
++      ['boe', 'C', false, 'obsoleta'], ['otra', 'A', false, 'actual'],
++      ['boe', 'L', false, 'actual'], ['boe', 'M', false, 'actual'],
++    ] as const) {
++      await pool.query(
++        'INSERT INTO source_docs (source, doc_id, metadata, source_updated_at, copy_updated_at) VALUES ($1, $2, $3, $4, $5)',
++        [source, id, { titulo: id === 'L' ? 'Ley de Arrendamientos Urbanos' : `Norma ${id}`, derogada }, 'actual', copia],
++      );
++    }
++    for (const [source, norma, bloque, posicion, versions, titulo = `Bloque ${bloque}`] of filas) {
++      await pool.query(
++        'INSERT INTO source_blocks (source, doc_id, block_id, titulo, copy_position, versions) VALUES ($1, $2, $3, $4, $5, $6)',
++        [source, norma, bloque, titulo, posicion, JSON.stringify(versions)],
++      );
++    }
++    expect(await invocar(...args)).toMatchObject({ codigo: 0 });
++    const fichero = await readFile(salida);
++    const partes = fichero.toString().trimEnd().split('\n').map(linea => JSON.parse(linea));
++    expect(partes.map(({ id, texto, derogada, fechaVigencia }) => [id, texto, derogada, fechaVigencia])).toEqual([
++      ['A#z#1', 'Norma A › Bloque z\nDisposición A', false, '2020-01-01'],
++      ['A#a#1', 'Norma A › Bloque a\nActual', false, '2024-01-01'],
++      ['B#pr#1', 'Norma B › Bloque pr\nPreámbulo B', true, '2020-01-01'],
++      ['L#pr#1', 'Ley de Arrendamientos Urbanos › Preámbulo\nPreámbulo de la LAU', false, '2020-01-01'],
++      ['L#a1#1', 'Ley de Arrendamientos Urbanos › TÍTULO I Ámbito de la ley › Artículo 1\nÁmbito de aplicación', false, '2020-01-01'],
++      ['L#a9#1', 'Ley de Arrendamientos Urbanos › TÍTULO II De los arrendamientos de vivienda › CAPÍTULO II De la duración del contrato › Artículo 9\nDuración mínima', false, '2020-01-01'],
++      ['L#a4#1', 'Ley de Arrendamientos Urbanos › TÍTULO II De los arrendamientos de vivienda › CAPÍTULO II De la duración del contrato › Artículo 4\nCAPÍTULO I\nReglas citadas en un artículo', false, '2020-01-01'],
++      ['L#a29#1', 'Ley de Arrendamientos Urbanos › TÍTULO III De los arrendamientos para uso distinto › Artículo 29\nEnajenación', false, '2020-01-01'],
++      ['L#adicional#1', 'Ley de Arrendamientos Urbanos › Disposición adicional primera\nRégimen especial', false, '2020-01-01'],
++      ['M#pr#1', 'Norma M › Preámbulo\nOtra ley', false, '2020-01-01'],
++    ]);
++    const recibo = await readFile(manifiesto);
++    expect(JSON.parse(recibo.toString())).toEqual({
++      fechaReferencia: fecha, trozos: 10, sha256: createHash('sha256').update(fichero).digest('hex'),
++    });
++    expect(await invocar(...args)).toMatchObject({ codigo: 0 });
++    expect(await readFile(salida)).toEqual(fichero);
++    expect(await readFile(manifiesto)).toEqual(recibo);
++    await mkdir(salida + '.tmp');
++    expect(await invocar(...args)).toMatchObject({ codigo: 1, error: expect.stringContaining('EEXIST') });
++    expect(await readFile(salida)).toEqual(fichero);
++    expect(await readFile(manifiesto)).toEqual(recibo);
++    await rm(salida + '.tmp', { recursive: true });
++
++    expect(await invocar(salida, '--fecha', '2027-01-01')).toMatchObject({ codigo: 0 });
++    expect((await readFile(salida, 'utf8')).trimEnd().split('\n').map(linea => JSON.parse(linea).texto)).toEqual([
++      'Norma A › Bloque z\nDisposición A',
++      'Norma A › Bloque a\nFuturo',
++      'Norma A › Bloque df\nSolo futuro',
++      'Norma B › Bloque pr\nPreámbulo B',
++      'Ley de Arrendamientos Urbanos › Preámbulo\nPreámbulo de la LAU',
++      'Ley de Arrendamientos Urbanos › TÍTULO I Ámbito de la ley › Artículo 1\nÁmbito de aplicación',
++      'Ley de Arrendamientos Urbanos › TÍTULO II Nueva redacción › CAPÍTULO II De la duración del contrato › Artículo 9\nDuración mínima',
++      'Ley de Arrendamientos Urbanos › TÍTULO II Nueva redacción › CAPÍTULO III Futuro › Artículo 4\nCAPÍTULO I\nReglas citadas en un artículo',
++      'Ley de Arrendamientos Urbanos › TÍTULO III De los arrendamientos para uso distinto › Artículo 29\nEnajenación',
++      'Ley de Arrendamientos Urbanos › Disposición adicional primera\nRégimen especial',
++      'Norma M › Preámbulo\nOtra ley',
++    ]);
++  } finally {
++    await pool.end();
++    try {
++      await admin.query(`DROP SCHEMA IF EXISTS ${esquema} CASCADE`);
++    } finally {
++      await admin.end();
++      await rm(dir, { recursive: true, force: true });
++    }
++  }
++});
+diff --git a/tests/indice/trozos.test.ts b/tests/indice/trozos.test.ts
+new file mode 100644
+index 0000000..13cc954
+--- /dev/null
++++ b/tests/indice/trozos.test.ts
+@@ -0,0 +1,258 @@
++import { createHash } from 'node:crypto';
++import { expect, test } from 'vitest';
++import { parseIsoDate, type IsoDate } from '../../src/domain/types';
++import { crearTrozador, type BloqueParaIndice } from '../../src/indice/trozos';
++
++const fecha = parseIsoDate('2026-12-12');
++const anterior = parseIsoDate('2020-01-01');
++const futura = parseIsoDate('2027-01-01');
++const prefijo = 'Ley de prueba › Preámbulo\n';
++const version = (text: string, fechaVigencia = anterior, fechaPublicacion = fechaVigencia) => ({
++  text, fechaVigencia, fechaPublicacion, idNorma: 'BOE-A-2020-1',
++});
++const bloque = {
++  normaId: 'BOE-A-2020-1',
++  blockId: 'pr',
++  tituloNorma: 'Ley de prueba',
++  tituloBloque: 'Preámbulo',
++  derogada: false,
++  versions: [version('Texto breve')],
++};
++const crearTrozos = (entrada: BloqueParaIndice, referencia: IsoDate) => crearTrozador(referencia)(entrada);
++const articulo = { ...bloque, blockId: 'a9', tituloBloque: 'Artículo 9' };
++
++test('mantiene los seis niveles, admite saltos de nivel y cierra los inferiores', () => {
++  const trocear = crearTrozador(fecha);
++  const encabezados = [
++    ['LIBRO PRIMERO', 'General'],
++    ['PARTE ESPECIAL', 'Contratos'],
++    ['TÍTULO PRELIMINAR', 'Ámbito'],
++    ['CAPÍTULO ÚNICO', 'Reglas'],
++    ['Sección 1.ª', 'Primera sección'],
++    ['Subsección 1.ª', 'Primera subsección'],
++  ];
++  for (const [titulo, subtitulo] of encabezados) {
++    expect(trocear({
++      ...bloque, tituloBloque: titulo!, versions: [version(`${titulo}\r\n  ${subtitulo}`)],
++    })).toEqual([]);
++  }
++  const niveles = 'LIBRO PRIMERO General › PARTE ESPECIAL Contratos › TÍTULO PRELIMINAR Ámbito';
++  expect(trocear(articulo)[0]?.texto).toBe(
++    `Ley de prueba › ${niveles} › CAPÍTULO ÚNICO Reglas › Sección 1.ª Primera sección › Subsección 1.ª Primera subsección › Artículo 9\nTexto breve`,
++  );
++  expect(trocear({ ...bloque, tituloBloque: '', versions: [version('Capítulo II\nOtro')] })).toEqual([]);
++  expect(trocear(articulo)[0]?.texto).toBe(`Ley de prueba › ${niveles} › Capítulo II Otro › Artículo 9\nTexto breve`);
++  expect(trocear({ ...articulo, normaId: 'otra' })[0]?.texto).toBe('Ley de prueba › Artículo 9\nTexto breve');
++});
++
++test('repite los encabezados en cada parte sin cortar un párrafo que cabe con el prefijo', () => {
++  const trocear = crearTrozador(fecha);
++  trocear({ ...bloque, tituloBloque: 'TÍTULO I', versions: [version('TÍTULO I\nÁmbito')] });
++  const cabecera = 'Ley de prueba › TÍTULO I Ámbito › Artículo 9\n';
++  const parrafo = 'p'.repeat(7999 - Buffer.byteLength(cabecera)) + '\n';
++  const trozos = trocear({ ...articulo, versions: [version('Introducción\n' + parrafo + 'Cierre')] });
++  expect(trozos.map(trozo => trozo.texto)).toEqual([
++    cabecera + 'Introducción\n', cabecera + parrafo, cabecera + 'Cierre',
++  ]);
++});
++
++test('exige una designación completa para reconocer un encabezado', () => {
++  for (const tituloBloque of ['Título', 'Título profesional', 'Título preliminarmente citado', 'Título 12a']) {
++    const [trozo] = crearTrozos({ ...bloque, tituloBloque }, fecha);
++    expect(trozo?.texto).toBe(`Ley de prueba › ${tituloBloque}\nTexto breve`);
++  }
++});
++
++test('reconoce numeraciones y designaciones de encabezado escritas de distintas formas', () => {
++  const trocear = crearTrozador(fecha);
++  const encabezados = [
++    'TÍTULO PRELIMINAR', 'CAPÍTULO ÚNICO', 'PARTE ÚNICA', 'PARTE GENERAL', 'PARTE ESPECIAL',
++    'LIBRO PRIMERO', 'SECCIÓN PRIMERA', 'CAPÍTULO SEGUNDO', 'SECCIÓN SEGUNDA',
++    'CAPÍTULO TERCERO', 'SECCIÓN TERCERA',
++    'CAPÍTULO CUARTO', 'SECCIÓN CUARTA', 'CAPÍTULO QUINTO', 'SECCIÓN QUINTA',
++    'CAPÍTULO SEXTO', 'SECCIÓN SEXTA', 'CAPÍTULO SÉPTIMO', 'SECCIÓN SÉPTIMA',
++    'CAPÍTULO OCTAVO', 'SECCIÓN OCTAVA', 'CAPÍTULO NOVENO', 'SECCIÓN NOVENA',
++    'CAPÍTULO DÉCIMO', 'SECCIÓN DÉCIMA', 'CAPÍTULO 12',
++  ];
++  for (const titulo of encabezados) {
++    expect(trocear({ ...bloque, tituloBloque: `  ${titulo}`, versions: [version(titulo)] })).toEqual([]);
++  }
++  const sinRotulo = { ...bloque, tituloBloque: ' ', versions: [version('\n\nCAPÍTULO II\nOtro')] };
++  expect(trocear(sinRotulo)).toEqual([]);
++});
++
++test('conserva los campos, la jerarquía y la huella exacta del texto', () => {
++  const texto = prefijo + 'Texto breve';
++  expect(crearTrozos(bloque, fecha)).toEqual([{
++    id: 'BOE-A-2020-1#pr#1',
++    normaId: 'BOE-A-2020-1',
++    blockId: 'pr',
++    parte: 1,
++    fechaVigencia: anterior,
++    derogada: false,
++    texto,
++    sha256: createHash('sha256').update(texto).digest('hex'),
++  }]);
++});
++
++test('20.000 bytes en 40 párrafos de 500 se conservan completos en tres trozos', () => {
++  const lineas = Array.from({ length: 40 }, (_, i) => String(i).padEnd(499, 'x') + '\n');
++  const trozos = crearTrozos({ ...bloque, versions: [version(lineas.join(''))] }, fecha);
++  expect(trozos).toHaveLength(3);
++  expect(trozos.map(trozo => trozo.id)).toEqual([1, 2, 3].map(i => `BOE-A-2020-1#pr#${i}`));
++  expect(trozos.map(trozo => trozo.parte)).toEqual([1, 2, 3]);
++  const corte = Math.floor((8000 - Buffer.byteLength(prefijo)) / 500);
++  expect(trozos.map(trozo => trozo.texto)).toEqual([0, corte, 2 * corte].map(i =>
++    prefijo + lineas.slice(i, i + corte).join(''),
++  ));
++  expect(trozos.every(trozo => Buffer.byteLength(trozo.texto) <= 8000)).toBe(true);
++});
++
++test('parte un párrafo sobredimensionado entre caracteres UTF-8 y conserva los saltos', () => {
++  const texto = 'Primero\r\n\n' + '🦉'.repeat(2400) + '\nÚltimo';
++  const trozos = crearTrozos({ ...bloque, versions: [version(texto)] }, fecha);
++  expect(trozos).toHaveLength(3);
++  expect(trozos[0]?.texto).toBe(prefijo + 'Primero\r\n\n');
++  expect(trozos[1]?.texto).toBe(prefijo + '🦉'.repeat(Math.floor((8000 - Buffer.byteLength(prefijo)) / 4)));
++  expect(trozos.map(trozo => trozo.texto.slice(prefijo.length)).join('')).toBe(texto);
++  for (const trozo of trozos) {
++    expect(Buffer.byteLength(trozo.texto)).toBeLessThanOrEqual(8000);
++    expect(trozo.texto).toBe(Buffer.from(trozo.texto).toString('utf8'));
++  }
++});
++
++test('aplica el límite inclusivo al texto completo, con la jerarquía en una línea', () => {
++  const texto = 'x'.repeat(8000 - Buffer.byteLength(prefijo));
++  const trozos = crearTrozos({ ...bloque, tituloBloque: 'Preámbulo', versions: [version(texto)] }, fecha);
++  expect(trozos.map(trozo => trozo.texto)).toEqual([prefijo + texto]);
++  expect(crearTrozos({ ...bloque, tituloNorma: 'Ley\r\nde prueba', tituloBloque: 'Preámbulo\nI' }, fecha)[0]?.texto)
++    .toBe('Ley de prueba › Preámbulo I\nTexto breve');
++});
++
++test('preserva el título del bloque al acotar un título de norma largo en UTF-8', () => {
++  const tituloNorma = 'á'.repeat(1500);
++  const [trozo] = crearTrozos({ ...articulo, tituloNorma }, fecha);
++  const cabecera = 'á'.repeat(Math.floor((1000 - Buffer.byteLength(' › Artículo 9\n')) / 2)) + ' › Artículo 9\n';
++  expect(trozo?.texto).toBe(cabecera + 'Texto breve');
++  expect(Buffer.byteLength(cabecera)).toBeLessThanOrEqual(1000);
++});
++
++test('mantiene el anexo al recortar la norma y lo omite si impediría incluir el título del bloque', () => {
++  const trocear = crearTrozador(fecha);
++  trocear({ ...bloque, tituloBloque: 'ANEXO I', versions: [version('ANEXO I\nContenido')] });
++  const [conAnexo] = trocear({ ...articulo, tituloNorma: 'x'.repeat(1200) });
++  const final = ' › ANEXO I › Artículo 9\n';
++  expect(conAnexo?.texto).toBe('x'.repeat(1000 - Buffer.byteLength(final)) + final + 'Texto breve');
++  const tituloBloque = 'b'.repeat(985);
++  expect(trocear({ ...articulo, tituloBloque })[0]?.texto).toBe('Ley de pr › ' + tituloBloque + '\nTexto breve');
++});
++
++test('un encabezado de 300 bytes conserva solo el rótulo y el título, con límite de 200 bytes', () => {
++  const trocear = crearTrozador(fecha);
++  const inicio = 'TÍTULO I\n';
++  const titulo = 'é'.repeat(104);
++  const texto = inicio + titulo + '\n' + 'x'.repeat(299 - Buffer.byteLength(inicio + titulo));
++  expect(Buffer.byteLength(texto)).toBe(300);
++  expect(trocear({ ...bloque, tituloBloque: 'TÍTULO I', versions: [version(texto)] })).toEqual([]);
++  expect(trocear(articulo)[0]?.texto).toBe(
++    'Ley de prueba › TÍTULO I ' + 'é'.repeat(95) + ' › Artículo 9\nTexto breve',
++  );
++  const corto = { ...bloque, tituloBloque: 'CAPÍTULO I', versions: [version('CAPÍTULO I\nÁmbito\nLínea ajena')] };
++  expect(trocear(corto)).toEqual([]);
++  expect(trocear(articulo)[0]?.texto).toContain(' › CAPÍTULO I Ámbito › ');
++  const largo = { ...corto, versions: [version('CAPÍTULO I\n' + 'x'.repeat(301 - Buffer.byteLength('CAPÍTULO I\n')))] };
++  expect(trocear(largo)).toHaveLength(1);
++  expect(trocear(articulo)[0]?.texto).toContain(' › CAPÍTULO I › ');
++});
++
++test('acota primero la jerarquía intermedia y conserva los títulos de norma y bloque', () => {
++  const trocear = crearTrozador(fecha);
++  const tituloNorma = 'Ley ' + 'n'.repeat(220);
++  trocear({ ...bloque, tituloNorma, tituloBloque: 'ANEXO I', versions: [version('ANEXO I\nContenido')] });
++  for (const rotulo of ['LIBRO I', 'PARTE I', 'TÍTULO I', 'CAPÍTULO I', 'SECCIÓN I', 'SUBSECCIÓN I']) {
++    trocear({ ...bloque, tituloNorma, tituloBloque: rotulo, versions: [version(rotulo + '\n' + 'x'.repeat(210))] });
++  }
++  const [trozo] = trocear({ ...articulo, tituloNorma });
++  const cabecera = trozo!.texto.split('\n')[0]!;
++  expect(Buffer.byteLength(cabecera + '\n')).toBeLessThanOrEqual(1000);
++  expect(cabecera.startsWith(tituloNorma + ' › ANEXO I › ')).toBe(true);
++  expect(cabecera.endsWith(' › Artículo 9')).toBe(true);
++  expect(cabecera).toContain(' › SUBSECCIÓN I ');
++});
++
++test('exporta capítulos de 50 KB bajo su anexo y reinicia al llegar al siguiente', () => {
++  const trocear = crearTrozador(fecha);
++  const norma = { ...bloque, normaId: 'BOE-A-1990-2728' };
++  const procesar = (blockId: string, tituloBloque: string, texto: string) =>
++    trocear({ ...norma, blockId, tituloBloque, versions: [version(texto)] });
++  procesar('t', 'TÍTULO I', 'TÍTULO I\nReglas comunes');
++  expect(procesar('ai', 'ANEXO I', 'ANEXO I\nContenido')[0]?.texto).toBe('Ley de prueba › ANEXO I\nANEXO I\nContenido');
++
++  const parrafos = 'x'.repeat(499).concat('\n').repeat(100);
++  for (const [id, rotulo] of [['ci', 'CAPÍTULO PRIMERO'], ['cii', 'CAPÍTULO SEGUNDO']] as const) {
++    const texto = rotulo + '\nCaracterísticas técnicas\n' + parrafos;
++    const prefijo = `Ley de prueba › ANEXO I › ${rotulo}\n`;
++    const trozos = procesar(id, rotulo, texto);
++    expect(trozos).toHaveLength(7);
++    expect(trozos.map(trozo => trozo.texto.slice(prefijo.length)).join('')).toBe(texto);
++    expect(trozos.every(trozo => trozo.texto.startsWith(prefijo) && Buffer.byteLength(trozo.texto) <= 8000)).toBe(true);
++    expect(procesar('detalle', 'Artículo 1', 'Detalle')[0]?.texto).toBe(
++      `Ley de prueba › ANEXO I › ${rotulo} › Artículo 1\nDetalle`,
++    );
++  }
++  expect(procesar('anii', '', 'ANEXO II\nOtro anexo')[0]?.texto).toBe('Ley de prueba › ANEXO II\nANEXO II\nOtro anexo');
++  expect(procesar('detalle', 'Artículo 1', 'Detalle')[0]?.texto).toBe('Ley de prueba › ANEXO II › Artículo 1\nDetalle');
++});
++
++test.each([
++  ['segunda', 'Disposición final segunda', 'Se modifica la ley.'],
++  ['p', 'Preámbulo', 'Texto introductorio'],
++  ['f', 'Firma', 'Texto de la firma'],
++  ['sin-rotulo', '', 'Disposición adicional primera\nContenido'],
++  ['cierre-innominado', '', 'Por tanto,\nMando a todos los españoles que guarden esta ley.'],
++  ['apertura-innominada', '', 'FELIPE VI\nREY DE ESPAÑA\nA todos los que la presente vieren y entendieren.'],
++])('reinicia la jerarquía por el rótulo del bloque %s', (blockId, tituloBloque, texto) => {
++  const trocear = crearTrozador(fecha);
++  trocear({ ...bloque, tituloBloque: 'CAPÍTULO I', versions: [version('CAPÍTULO I\nÁmbito')] });
++  const [trozo] = trocear({ ...bloque, blockId, tituloBloque, versions: [version(texto)] });
++  expect(trozo?.texto).toBe(`Ley de prueba › ${tituloBloque || texto.split('\n')[0]}\n${texto}`);
++  expect(trocear(articulo)[0]?.texto).toBe('Ley de prueba › Artículo 9\nTexto breve');
++});
++
++test('excluye las versiones vacías y las partes que solo contienen espacios', () => {
++  for (const texto of ['', ' \t\r\n ']) {
++    expect(crearTrozos({ ...bloque, versions: [version(texto)] }, fecha)).toEqual([]);
++  }
++  const [unico, sobrante] = crearTrozos({
++    ...bloque, versions: [version(' '.repeat(7999 - Buffer.byteLength(prefijo)) + '\nTexto')],
++  }, fecha);
++  expect(unico).toMatchObject({ parte: 1, texto: prefijo + 'Texto' });
++  expect(sobrante).toBeUndefined();
++});
++
++test('rechaza un título de bloque que por sí solo impide respetar el límite del prefijo', () => {
++  const tituloBloque = 'x'.repeat(1000);
++  expect(() => crearTrozos({ ...bloque, tituloBloque }, fecha)).toThrow('BOE-A-2020-1#pr');
++});
++
++test('usa exactamente los bytes disponibles tanto entre líneas como dentro de una línea', () => {
++  const limite = 8000 - Buffer.byteLength(prefijo);
++  const linea = 'a'.repeat(limite - 2) + '\n';
++  expect(crearTrozos({ ...bloque, versions: [version(linea + 'x')] }, fecha).map(trozo => trozo.texto))
++    .toEqual([prefijo + linea + 'x']);
++  const larga = 'á'.repeat(Math.floor(limite / 2)) + 'a'.repeat(limite % 2);
++  expect(crearTrozos({ ...bloque, versions: [version(larga + 'x')] }, fecha).map(trozo => trozo.texto))
++    .toEqual([prefijo + larga, prefijo + 'x']);
++});
++
++test('excluye bloques sin versión aplicable y elige una sola redacción según la fecha', () => {
++  const versions = [version('Futura', futura), version('Antigua'), version('Revisada', anterior, fecha)];
++  expect(crearTrozos({ ...bloque, versions: [versions[0]!] }, fecha)).toEqual([]);
++  expect(crearTrozos({ ...bloque, versions: [] }, fecha)).toEqual([]);
++  const resultado = crearTrozos({ ...bloque, derogada: true, versions }, fecha);
++  expect(resultado).toHaveLength(1);
++  expect(resultado[0]).toMatchObject({ fechaVigencia: anterior, texto: prefijo + 'Revisada', derogada: true });
++  const nuevo = crearTrozos({ ...bloque, versions }, futura);
++  expect(nuevo).toHaveLength(1);
++  expect(nuevo[0]).toMatchObject({ fechaVigencia: futura, texto: prefijo + 'Futura' });
++});
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index c133c4b..688291e 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -11,7 +11,8 @@ import { createFakeProvider } from '../../src/llm/fake';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
+ import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+-import { createRunQuestion, relajaciones, runQuestion, type ProgressEvent, type RunDeps, type Turno } from '../../src/pipeline/run';
++import type { EmitirEventoPipeline } from '../../src/pipeline/contrato';
++import { createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
+ import { hoyEnMadrid } from '../../src/server/deps';
+ import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
+ import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
+@@ -63,7 +64,7 @@ function setup(
+   const llm = createFakeProvider(({ system }) => script(system));
+   const complete = vi.spyOn(llm, 'complete');
+   const deps: RunDeps = { llm, connectors: [connector], today: () => today, failedRatioThreshold: 0.3, maxEvidence: 8 };
+-  const emit = vi.fn<(event: ProgressEvent) => void>();
++  const emit = vi.fn<EmitirEventoPipeline>();
+   return { deps, emit, complete, connector };
+ }
+ 
+@@ -83,7 +84,8 @@ test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async
+   expect(events).toEqual([
+     { type: 'planning' },
+     { type: 'searching', source: 'boe', terms: 'arrendamientos plazo mínimo' },
+-    ...fetching,
++    { type: 'candidata', normaId: lau.id },
++    ...fetching.flatMap(event => [event, { ...event, type: 'evidencia' }]),
+     { type: 'drafting' },
+     { type: 'auditing', sentences: 1 },
+   ]);
+@@ -534,6 +536,8 @@ test('deduplica normas, limita cada búsqueda a tres y se detiene al tener cinco
+     kind: 'abstention', reason: 'sin_evidencia',
+     candidates: [lau, ...norms.slice(0, 4)],
+   });
++  expect(emit.mock.calls.map(([event]) => event).filter(e => e.type === 'candidata'))
++    .toEqual([lau.id, 'A', 'B', 'C', 'D'].map(normaId => ({ type: 'candidata', normaId })));
+   expect(connector.search).toHaveBeenCalledTimes(2);
+   expect(connector.search).toHaveBeenNthCalledWith(2, { tituloWords: ['alquiler'], textoPhrases: [] }, 3);
+   expect(vi.mocked(connector.getMetadata).mock.calls.flat()).toEqual([lau.id, 'A', 'B', 'C', 'D']);
+@@ -571,6 +575,7 @@ test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la fich
+   expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
+   expect(complete).toHaveBeenCalledTimes(1);
+   expect(emit).toHaveBeenCalledWith({ type: 'fetching', normaId: ley30.id, blockId: 'a1' });
++  expect(emit).not.toHaveBeenCalledWith({ type: 'evidencia', normaId: ley30.id, blockId: 'a1' });
+ });
+ 
+ const consultaLey30 = { ...q, question: '¿Qué dice el art. 1 de la Ley 30/1992?' };
+diff --git a/tests/server/chat.test.ts b/tests/server/chat.test.ts
+index b83b1b0..a0446dd 100644
+--- a/tests/server/chat.test.ts
++++ b/tests/server/chat.test.ts
+@@ -59,6 +59,9 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
+     expect(input).toEqual({ question, history: [] });
+     expect(append).not.toHaveBeenCalled();
+     emit({ type: 'planning' });
++    emit({ type: 'candidata', normaId: 'BOE-A-1994-26003' });
++    emit({ type: 'fetching', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
++    emit({ type: 'evidencia', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
+     emit({ type: 'drafting' });
+     return result;
+   });
+@@ -71,7 +74,9 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
+   expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
+   expect(res.headers.get('connection')).toBe('keep-alive');
+   expect(stream).toBe(
+-    'event: progress\ndata: {"type":"planning"}\n\nevent: progress\ndata: {"type":"drafting"}\n\n' +
++    'event: progress\ndata: {"type":"planning"}\n\n' +
++    'event: progress\ndata: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"a1"}\n\n' +
++    'event: progress\ndata: {"type":"drafting"}\n\n' +
+     `event: final\ndata: ${JSON.stringify({ ...result, conversationId: id })}\n\n`,
+   );
+   expect(getHistory).toHaveBeenCalledExactlyOnceWith(id, 6);

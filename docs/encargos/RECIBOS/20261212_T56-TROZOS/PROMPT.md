@@ -89,3 +89,60 @@ OpenAI; las columnas de la copia, en `db/migrations/003_boe_copy.sql` y `src/cac
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (jerarquía completa desde los bloques de encabezado; sin encabezados sueltos ni trozos vacíos)
+
+Aceptación real del coordinador sobre la copia (fecha 2026-12-12): 610.132 trozos de 12.436 normas, máximo 8.000 bytes,
+dos exportaciones idénticas. El propietario pidió cuidar dónde se corta («es muy importante saber cortar donde toca»).
+Comprobado en la copia:
+
+- Los encabezados son bloques propios, en orden de `copy_position`: en la LAU, `ti` «TÍTULO I / Ámbito de la ley», `tii`
+  «TÍTULO II / De los arrendamientos de vivienda», `ci` «CAPÍTULO I / Normas generales», `cii` «CAPÍTULO II / De la
+  duración del contrato»… Los textos más cortos del fichero son esos encabezados (2.726 «CAPÍTULO I / Disposiciones
+  generales», 782 «TÍTULO I…», 607 «TÍTULO PRELIMINAR…», 484 «Sección 1.ª…») y hay 881 trozos vacíos.
+- Los bloques partidos son sobre todo preámbulos (`pr`, `preambulo`: ~3.950), anexos (`ai`, `an`, `ani`, `A`: ~2.250) y
+  ~3.300 artículos.
+
+1. **Prefijo con la jerarquía completa**: recorriendo los bloques en orden, se mantiene la pila de encabezados vigentes
+   (LIBRO, PARTE, TÍTULO, CAPÍTULO, SECCIÓN, SUBSECCIÓN, reconocidos por el texto del encabezado y su nivel) y cada trozo
+   lleva «norma › título › capítulo › sección › bloque» (solo los niveles que existan; un encabezado de un nivel cierra
+   los inferiores).
+2. **Los bloques de encabezado no son trozos.**
+3. **Los trozos con texto vacío no entran.**
+4. Lo demás no cambia (fecha de referencia, 8.000 bytes con el prefijo, párrafos, manifiesto, idempotencia).
+
+Tests en rojo primero, con un fixture que imite la LAU real (preámbulo, TÍTULO I, artículos, TÍTULO II, CAPÍTULO I…):
+el artículo 9 lleva «Ley… › TÍTULO II De los arrendamientos de vivienda › CAPÍTULO II De la duración del contrato ›
+Artículo 9»; un TÍTULO nuevo cierra el capítulo anterior; los encabezados y los vacíos no salen. Tu rama ya tiene el
+commit de `integrar`: deja tus cambios sin comitear encima. Órdenes, todas a 0 y con la salida pegada: `pnpm typecheck`,
+`pnpm lint`, los tests del área y Stryker de `src/indice/trozos.ts` (≥ 85 %).
+
+## Reapertura 2 (encabezados con contenido: medido en la copia real)
+
+La exportación real de la versión 2 falla: `La jerarquía de BOE-A-1990-2728#anii no deja espacio para un trozo de 8000
+bytes`. En esa norma `ci` («CAPÍTULO PRIMERO / Características técnicas…») mide 50.708 bytes y `cii` 62.708: son capítulos
+**con su contenido**, no encabezados, y su texto entero acaba en el prefijo. Medido por el coordinador sobre toda la copia:
+84.538 bloques empiezan como encabezado (LIBRO, PARTE, TÍTULO, CAPÍTULO, SECCIÓN, SUBSECCIÓN); mediana 45 bytes, p99
+276; 819 pasan de 300 bytes y 643 de 1.000.
+
+1. Un bloque es **encabezado** solo si su texto vigente cabe en **300 bytes**. Si no, es contenido y se trocea como
+   cualquier bloque; su primera línea (el rótulo «CAPÍTULO …») sí actualiza la pila para los bloques que le siguen.
+2. Cada encabezado aporta al prefijo como mucho su rótulo y su título (las dos primeras líneas), recortadas a 200 bytes.
+3. El prefijo completo (norma incluida) no pasa de **1.000 bytes**: si se pasa, se recortan primero los niveles
+   intermedios y nunca el del bloque.
+
+Tests en rojo primero con un fixture que imite `BOE-A-1990-2728` (capítulos de 50 KB dentro de un anexo): exporta sin
+error, los capítulos largos salen como trozos y ningún prefijo pasa de 1.000 bytes; el de la LAU sigue igual. Tu rama ya
+está sobre el T54 corregido (typecheck y lint a 0): deja tus cambios sin comitear encima. Órdenes, a 0 y pegadas:
+`pnpm typecheck`, `pnpm lint`, tests del área y Stryker de `src/indice/trozos.ts` (≥ 85 %).
+4. **Reinicio de la pila**: un bloque de disposición (título «Disposición …»), anexo («ANEXO …»), preámbulo o firma
+   **vacía la pila** de encabezados: no hereda el último TÍTULO o CAPÍTULO. Un anexo encabeza lo que le sigue hasta el
+   siguiente anexo o el final (en `BOE-A-1990-2728`, `ci` y `cii` van bajo «ANEXO I» y `anii` no lleva ningún capítulo).
+   Los ids no son fiables (la disposición final segunda de esa norma tiene id `segunda`): decide por el título y la
+   primera línea. El XML del BOE trae `tipo="encabezado|precepto|preambulo|firma"`, pero la copia no lo guarda y en la
+   muestra 134 de 1.062 «encabezados» traen contenido: no te apoyes en él.
+
+Tests en rojo añadidos: la «Disposición adicional primera» de la LAU no lleva TÍTULO ni CAPÍTULO; en el fixture de
+1990-2728, `ci` va bajo ANEXO I y `anii` no lleva capítulo. Aceptación del coordinador sobre el fichero entero: el prefijo
+más largo en bytes; 0 trozos «Disposición…» con TÍTULO o CAPÍTULO en el prefijo; 20 prefijos al azar leídos; normas sin
+trozo explicadas.

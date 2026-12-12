@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T54-INSTRUMENTO",
+  "rama": "codex/instrumento",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-instrumento",
+  "base_oid": "9001b77af3684d775782ae0acf515c591bca9268",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 520,
+  "lineas_diff": 132,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "71626d4e35cad4ab81846dfb32c5cc19920524d99a40b7dc5139a99abac318fb",
+  "fin_utc": "2026-12-12T05:22:08.235Z"
+}

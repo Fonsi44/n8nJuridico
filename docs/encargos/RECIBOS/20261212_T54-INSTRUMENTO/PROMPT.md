@@ -84,3 +84,22 @@ toca solo la línea 131 y el import del tipo, para no chocar.
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (los eventos nuevos no deben llegar al navegador)
+
+`integrar` falló en `pnpm typecheck` (`app/components/Progress.tsx(6,60): error TS2366`), lo que tu RESULTADO ya decía
+en «Bloqueado» y el coordinador no leyó. `src/server/chat.ts:87` reenvía al navegador todos los eventos sin mirar su tipo,
+así que ampliar `ProgressEvent` cambia lo que ve el usuario. Decisión del coordinador (conservadora):
+
+1. `ProgressEvent` vuelve a ser exactamente el de antes. Los dos eventos nuevos van en un tipo propio de instrumentación
+   (p. ej. `EventoInstrumento = { type: 'candidata'; normaId } | { type: 'evidencia'; normaId; blockId }`) y el `emit` del
+   pipeline acepta la unión de ambos.
+2. `src/server/chat.ts` reenvía al navegador **solo** los `ProgressEvent` (filtra los de instrumentación).
+3. `eval/run.ts` sigue recogiéndolos para el informe.
+4. Nada de `app/` cambia.
+
+Tests en rojo primero: el flujo SSE de una pregunta no lleva ni `candidata` ni `evidencia`; el informe de la evaluación
+sigue teniendo `candidatasPipeline` y `bloquesPrevios`. Archivos adicionales permitidos: `src/server/chat.ts`,
+`tests/server/chat.test.ts`. Tu rama ya tiene el commit de `integrar`: deja tus cambios sin comitear encima. Órdenes, todas
+a 0 y con la salida pegada: `pnpm typecheck`, `pnpm lint`, los tests del área y Stryker de `eval/run.ts` (≥ 85 %; si el
+tiempo no da, dilo en «Bloqueado» con la cifra parcial).

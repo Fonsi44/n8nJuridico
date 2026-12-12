@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T56-TROZOS",
+  "rama": "codex/trozos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-trozos",
+  "base_oid": "9001b77af3684d775782ae0acf515c591bca9268",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 845,
+  "lineas_diff": 837,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "5a28270e8f69f369aee42e89df760d77ca14da8597f0af04c9dcf548fa9530e1",
+  "fin_utc": "2026-12-12T05:46:13.460Z"
+}

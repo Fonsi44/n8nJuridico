@@ -227,3 +227,12 @@ Pega la salida de los dos scripts sellados (`alcance.py` y `validez.py`) sobre u
 ejecutor (el test de `tests/eval/run.test.ts:1101-1128` lo escribe). **CONFORME** abre la etapa; lo nuevo que veas va en
 una lista aparte, para la siguiente revisión de la regla.
 Si alguno de los dos scripts falla al leer el informe generado por el ejecutor, es NO CONFORME.
+
+## Reapertura (verificar los arreglos)
+
+El autor corrigió tus hallazgos en `66b7223` y `f054a9c` (enmienda 3 y `docs/evidencia/2026-12-12-validez.py`, huella nueva en la
+regla). Tu worktree ya está ahí. **Primera línea**, encima de lo actual (consérvalo): `Arreglos de A07: CONFORME | NO
+CONFORME`. Dictamina **solo** si tus hallazgos listados quedan cerrados; pega la salida y el código de salida de los dos
+scripts sobre tu control `tmp_codex/salidas/etapa-v11` (un control sin presupuesto debe salir inválido por `costeEur`).
+Lo nuevo, en una lista aparte.
+Incluye un **control positivo**: tu control de la v1.1 con presupuesto simulado (con `costeEur`) debe dar «válido» y código 0.
