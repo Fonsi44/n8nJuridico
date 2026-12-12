@@ -59,3 +59,15 @@ se trata) y en la referencia oficial de modelos citada arriba.
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (mutantes de `src/server/deps.ts` por debajo del 85 %)
+
+Medido por el coordinador (Stryker de los cuatro archivos, 2026-12-12): `provider.ts` 93,58 %, `pipeline/run.ts`
+90,45 %, `eval/run.ts` 88,37 %, **`server/deps.ts` 83,33 %** (la puerta es por archivo). Supervivientes de `deps.ts`:
+L15-L17 (las constantes `HORA`, `NORMA_CHECK_TTL_MS` y `SEARCH_TTL_MS`: ningún test fija sus valores), L32 (el mensaje de
+configuración inválida), L60 (las opciones de `Intl.DateTimeFormat` de `hoyEnMadrid`), L73 (las opciones de `pg.Pool`) y
+L79 (`connectors: [boe]`).
+
+**Solo tests** (`tests/server/deps.test.ts`; nada de `src/`): tests de comportamiento que maten esos mutantes (p. ej.
+la fecha de Madrid cerca de medianoche UTC, el TTL de la ficha y de la búsqueda observado en el conector, el texto del
+error de configuración). Vuelve a pasar Stryker de `src/server/deps.ts` (≥ 85 %) y pega la tabla en RESULTADO.md.
