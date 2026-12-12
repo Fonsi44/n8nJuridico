@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Cuenta } from "../cuenta/sesion";
 import { conExpediente } from "../expedientes/permisos";
+import { atribuir } from "./atribucion";
 import { guardadosDe } from "../expedientes/lectura";
 import { reunirCitas, escrito, componer, nuevoEscrito, type PeticionBorrador } from "./escrito";
 
@@ -12,7 +13,7 @@ export function leerBorrador(cuenta: Cuenta, id: string) {
       [id, cuenta.id],
     );
     const datos = rows.length ? fila.parse(rows[0]) : { version: null, escrito: nuevoEscrito() };
-    const citas = reunirCitas(await guardadosDe(c, id));
+    const citas = await atribuir(reunirCitas(await guardadosDe(c, id)), "editor");
     return { ...datos, citas, id, nombre: ficha.nombre };
   });
 }

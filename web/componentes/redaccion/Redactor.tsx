@@ -17,6 +17,7 @@ import {
 } from "../../lib/redaccion/escrito";
 import { Biblioteca } from "./Biblioteca";
 import { Hoja, nombreTramo } from "./Hoja";
+import { Exportar } from "./Exportar";
 import { useEdicion } from "./edicion";
 
 const inicio = { apartado: 1, tramo: 0, posicion: 0 };
@@ -147,7 +148,10 @@ export function Redactor({ datos, perfil }: { datos: PaginaBorrador; perfil: Per
           <Link className="linea volver-escrito" href={"/expedientes/" + datos.id} prefetch={false}>
             <ArrowLeft size={16} /> {datos.nombre}
           </Link>
-          <h1>Redactar escrito</h1>
+          <div className="entre cabecera-redactor">
+            <h1>Redactar escrito</h1>
+            <Exportar id={datos.id} escrito={escrito} documento={documento} ocupado={pendiente} />
+          </div>
           <fieldset disabled={pendiente}>
             <legend className="solo-lector">Editor de escrito privado</legend>
             <Acciones edicion={edicion} reiniciar={() => seleccionar(inicio)} />

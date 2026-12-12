@@ -256,3 +256,71 @@
     gap: 0.28rem;
   }
 }
+
+.cabecera-redactor {
+  margin: 0.65rem 0 1.65rem;
+  flex-wrap: wrap;
+}
+.cabecera-redactor h1 {
+  margin: 0;
+}
+.ventana-exportar {
+  width: min(30rem, 94vw);
+}
+.ventana-exportar .cuerpo-dialogo {
+  padding: clamp(1.12rem, 4vw, 1.7rem);
+}
+.resumen-exportar {
+  padding: 1.35rem 0 0;
+  border-top: 1px solid var(--regla);
+}
+.resumen-exportar h3 {
+  font: 500 1.28rem/1.35 var(--legal);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.resumen-exportar p,
+.formatos-escrito small {
+  margin-top: 0.35rem;
+  display: block;
+  color: var(--grafito);
+  font-size: 0.91rem;
+}
+.alcance-exportar {
+  margin: 1rem 0 1.3rem;
+  line-height: 1.45;
+}
+.formatos-escrito {
+  display: grid;
+  gap: 0.65rem;
+}
+.formatos-escrito button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+.formatos-escrito button span {
+  flex: 1;
+}
+.formatos-escrito small {
+  margin-top: 0.12rem;
+}
+.ventana-exportar :where([role="alert"], [role="status"]:not(:empty)) {
+  margin-top: 0.95rem;
+}
+@container (width < 560px) {
+  .cabecera-redactor {
+    margin-bottom: 1.1rem;
+  }
+  .cabecera-redactor .boton {
+    padding-inline: 0.68rem;
+    gap: 0.35rem;
+  }
+  .cabecera-redactor h1 {
+    font-size: clamp(1.32rem, 6.45cqi, 1.65rem);
+  }
+}

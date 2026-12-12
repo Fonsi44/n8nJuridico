@@ -18,6 +18,7 @@ function useCambios(activo: boolean) {
       if (
         !enlace ||
         enlace.target ||
+        enlace.hasAttribute("download") ||
         e.ctrlKey ||
         e.metaKey ||
         enlace.getAttribute("href")?.startsWith("#")

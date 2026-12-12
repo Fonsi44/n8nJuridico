@@ -129,3 +129,12 @@ Revisé el editor con y sin cita y el panel de selección en 1440, 1024 y 390 px
 - `componentes/redaccion/Hoja.tsx:79` — la selección podía quedar atrasada si se abría el panel nada más colocar el cursor. Se recoge al dejar el campo y al abrir las citas. Se comprobó la inserción entre dos frases, la retirada y la recuperación del foco.
 - `componentes/redaccion/Biblioteca.tsx:28` — la misma fuente puede respaldar varias citas. Se conserva el folio del chat y la numeración de nota indica el orden de inserción en el escrito.
 - `componentes/redaccion/edicion.ts:57` — el estado de guardado y la privacidad se muestran junto al botón. Si dos pestañas discrepan, la segunda mantiene su texto y avisa del conflicto.
+
+## Redacción. Descarga e impresión
+
+Revisé el diálogo desde la consulta del alquiler, con cambios sin guardar, en 1440, 1024 y 390 px. El título del escrito puede ocupar varias líneas. En la pantalla pequeña se ven las dos acciones y sus formatos sin desplazar el diálogo. Dentro del editor, la descarga vuelve al texto sin marcar el borrador como guardado.
+
+- `componentes/redaccion/Exportar.tsx:109` — la primera prueba con axe detectó que las etiquetas accesibles omitían la descripción visible de los dos formatos. Ahora se lee la etiqueta completa y se anuncia el inicio de la descarga. El cierre interrumpe una petición pendiente.
+- `lib/redaccion/atribucion.ts:7` — la fecha de actualización de la copia figuraba en el archivo pero faltaba en la nota del editor. Ambos usan ya el mismo criterio de atribución. La fecha de referencia y la de la redacción aplicada se conservan por separado.
+- `lib/redaccion/paginar.ts:61` — la cita se separa del texto propio por la sangría y una regla. Se calcula el espacio de las notas antes de fijar la página. La comprobación de cuarenta inserciones compara cantidad, posición y número en las páginas extraídas del PDF.
+- `lib/redaccion/word.ts:24` — abrí el DOCX descargado en LibreOffice y revisé su impresión junto al PDF nativo. Ambos presentaron el título, los tres apartados, el literal, la llamada elevada, la fuente completa bajo la línea de separación y la numeración en el margen inferior de una hoja A4. Las métricas de los tipos sustituidos por el procesador de textos difieren de las del PDF.

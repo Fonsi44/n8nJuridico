@@ -33,3 +33,13 @@ export async function actualizacion(id?: string) {
       );
   return rows[0]?.sello ? dia(rows[0].sello) : null;
 }
+
+export async function actualizaciones(ids: string[]) {
+  const normas = identificador.array().parse([...new Set(ids)]);
+  if (!normas.length) return new Map<string, string>();
+  const { rows } = await copia().query<{ id: string; sello: string }>(
+    "SELECT doc_id AS id,copy_updated_at AS sello FROM source_docs WHERE source='boe' AND doc_id=ANY($1::text[])",
+    [normas],
+  );
+  return new Map(rows.filter((r) => r.sello).map((r) => [r.id, dia(r.sello)]));
+}
