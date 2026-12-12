@@ -97,6 +97,14 @@ Las migraciones 014 y 015 pertenecen a la web. Guardan por usuario, identidad, s
 
 No hay adaptador de red del motor disponible ni respuestas reales de las API de calendario. No se han modificado los consentimientos ni enviado eventos.
 
+### Comprobación de las copias importadas
+
+En un asunto de prueba abra «Cotejar» junto al documento o al mensaje. El servidor comprueba de nuevo el acceso al expediente, descifra la copia y compara su longitud y su SHA-256 con el registro del alta. Para un mensaje comprueba también la cantidad y el orden de los adjuntos, sus huellas respecto al MIME y los documentos que se conservan. Si falta uno, la ficha del correo no se valida.
+
+La ficha presenta las vías de incorporación que constan y su fecha en Madrid. Un adjunto se identifica por el título elegido para el correo o su referencia y la posición en el mensaje. Los nombres de archivo, cabeceras, identificadores del proveedor y permisos quedan fuera. El listado general no recibe la huella.
+
+Para la aceptación, elija en «Cotejar» la misma copia pública o propia desde el dispositivo. Para correo elija el original .eml completo. El navegador compara el tamaño y, si coincide, calcula la huella con Web Crypto. No envía la copia, su nombre ni su huella al servidor. Guardar de nuevo un documento o reexportar un correo puede cambiar sus bytes aunque el texto sea el mismo. Una coincidencia acredita igualdad de las copias cotejadas, sin certificar autoría, validez de una firma o fecha de emisión. La comparación tampoco consulta la versión que se encuentre en la nube.
+
 ## Mensaje local y adjuntos
 
 La importación local usa el archivo .eml elegido por el usuario. Está disponible con el almacén configurado y no requiere autorización de Gmail ni de Outlook. La procedencia se registra como «local», con huella SHA-256 del original e instante de incorporación. Los adjuntos remiten al mensaje por su posición, incluso si un documento ya existía. Un archivo descargado por el usuario no acredita qué servicio produjo el mensaje.
@@ -183,7 +191,7 @@ Las [pruebas locales de acceso](README.md#acceso-por-las-dos-direcciones-locales
 La cuenta de desarrollo, las credenciales de las consolas y las autorizaciones de uso de datos son decisiones distintas. El entorno de esta entrega permite la comprobación local. Para una aceptación posterior, el coordinador deberá acotar las operaciones autorizadas con datos públicos o propios sin terceros. No repetir las altas de aplicaciones.
 
 1. Repetir en el navegador autorizado la identificación y la salida con Google desde la IP y localhost, y con Microsoft desde localhost. Distinguir la cuenta personal de la de organización. Comprobar la sesión propia de Cotejo y la autorización incremental con la misma identidad.
-2. Para cada entrada autorizada, contrastar el elemento elegido con la copia recibida, su origen y su fecha. En documentos, comprobar también el SHA-256. En correo, contrastar el original y todos los adjuntos. Conservar los permisos amplios apagados mientras no se admita su alcance. El selector de OneDrive personal no limita el permiso de lectura a un solo archivo.
+2. Para cada entrada autorizada, contrastar el elemento elegido con la copia recibida, su origen y su fecha. Usar [Cotejar](#comprobación-de-las-copias-importadas) con el archivo del dispositivo y verificar el SHA-256. En correo, contrastar el original y todos los adjuntos. Conservar los permisos amplios apagados mientras no se admita su alcance. El selector de OneDrive personal no limita el permiso de lectura a un solo archivo.
 3. Verificar la renovación y la retirada del permiso de una cuenta de prueba. En Google, tener en cuenta el efecto sobre los demás servicios de la misma identidad. En Microsoft, comprobar la retirada manual en el portal adecuado. Una retirada local no acredita la revocación en el proveedor.
 4. Antes de probar las salidas, el núcleo debe proporcionar la puerta privada de la sección 6.4. Tras una aprobación vigente, comprobar una sola entrega de los datos revisados. Verificar que cambiar el contenido exige una revisión nueva, que conciliar una entrega incierta evita duplicados y que las reuniones solo muestran el enlace al titular.
 5. Conservar únicamente respuestas reales depuradas y autorizadas en `web/fixtures/google/` y `web/fixtures/microsoft/`. Excluir credenciales, cabeceras de autenticación, contenido privado y enlaces de incorporación o de descarga. Documentar la operación, el resultado y sus límites antes de activar el servicio. Sin grabación válida, la prueba del proveedor continúa pendiente.

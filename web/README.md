@@ -111,6 +111,12 @@ El botón «Subir documento» envía el cuerpo binario sin nombre a `POST /api/e
 
 Se admite PDF, DOCX, PNG y JPEG. Se comprueba el contenido con PDF.js, lectura acotada de ZIP y Sharp. El visor no ejecuta acciones de documentos. El tope local es de 50 archivos y 2.000 páginas contabilizadas. La paginación de DOCX queda indeterminada hasta disponer de lector del motor. El límite de imagen suelta es de 25 megapíxeles. La validación de estructura no certifica que un archivo esté libre de malware.
 
+### Cotejar una copia sin volver a subirla
+
+Desde Documentos o Correo, abra «Cotejar» y elija una copia del dispositivo. También puede abrir la huella SHA-256 del original para contrastarla por otro medio. La copia elegida permanece en el navegador. La fecha es la de incorporación al asunto. Para correo se compara el .eml completo y se revisan los adjuntos guardados. [Alcance del cotejo](INTEGRACIONES.md#comprobación-de-las-copias-importadas).
+
+La operación de lectura pasa por `RepositorioDocumentos.cotejar` y la autorización del asunto. La migración 021 registra la primera subida directa de un documento, incluso si ya existía como adjunto o importación. Las subidas anteriores a esta migración pueden carecer de ese dato. No se infiere su origen. Los ficheros siguen deduplicados por huella dentro del expediente.
+
 ## Visor de PDF y búsqueda local
 
 El título del PDF abre `/expedientes/[id]/documentos/[documento]`, con ambos identificadores opacos. PDF.js y el trabajador se sirven desde la instalación local. Se dibuja una página a la vez. Use el número de página e Intro para saltar, más y menos para ampliar o reducir y el porcentaje para ajustar el ancho. «Leer como texto» muestra una vista que se adapta a pantallas estrechas. Si falta texto nativo se informa de ello. No se hace OCR en la web.

@@ -15,6 +15,7 @@ import { nombreVisible, peso, rutaDescarga, type Documento } from "@/lib/documen
 import { rutaExpediente, type Carpeta } from "@/lib/expedientes/contrato";
 import { Seccion } from "../expedientes/Acciones";
 import { Dialogo, useDialogo } from "../Dialogo";
+import { Cotejar } from "../documentos/Cotejar";
 import { ImportarCorreo } from "./Importar";
 
 const fecha = new Intl.DateTimeFormat("es-ES", {
@@ -109,6 +110,9 @@ function Fila({ correo, id }: { correo: FichaCorreo; id: string }) {
         </p>
         <p className="ayuda">Incorporado el {fecha.format(new Date(correo.creado))}</p>
       </div>
+      <span className="acciones-original">
+        <Cotejar id={correo.id} tipo="correo" nombre={titulo} />
+      </span>
       <Dialogo
         clase="cuenta-dialogo lectura-correo"
         referencia={dialogo.referencia}

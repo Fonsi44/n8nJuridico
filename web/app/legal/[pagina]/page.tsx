@@ -37,6 +37,10 @@ const textos = {
         "Puede guardar un borrador por expediente en su cuenta. Solo usted puede abrir ese escrito, también al trabajar en un asunto compartido. Puede eliminarlo desde el editor. No incluya datos de terceros.",
       ],
       [
+        "Cotejo de originales",
+        "Al abrir «Cotejar», Cotejo comprueba la huella SHA-256 del original guardado y muestra su procedencia registrada. La copia que elija para comparar se lee en su navegador. Ni el archivo elegido ni su huella se envían al servidor.",
+      ],
+      [
         "Descarga de escritos",
         "La descarga de Word o PDF se prepara en el servidor local con el texto que ve en el editor. Esta operación no guarda los cambios del borrador ni envía documentos a servicios externos. La copia descargada queda en su dispositivo.",
       ],

@@ -15,6 +15,7 @@ import type { FichaCorreo, ServicioCorreo } from "@/lib/correo/contrato";
 import type { ServicioContacto } from "@/lib/clientes/contrato";
 import { Clientes } from "../clientes/Clientes";
 import { Correos } from "../correo/Correos";
+import { CotejoDeOriginales } from "../documentos/Cotejar";
 import { ListaDocumentos, type ArchivoLocal } from "../documentos/Lista";
 import { Escritorio } from "../Escritorio";
 import { Folios } from "../chat/Folios";
@@ -237,8 +238,10 @@ export function Asunto({
               <ArrowUpRight size={17} />
             </Link>
           )}
-          <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
-          <Correos {...{ expediente, correos, limite, buzones }} />
+          <CotejoDeOriginales expediente={expediente.id}>
+            <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
+            <Correos {...{ expediente, correos, limite, buzones }} />
+          </CotejoDeOriginales>
           <Clientes key={expediente.acceso} {...{ expediente, clientes, libretas }} />
           <Seguimiento expediente={expediente} opcionesAgenda={opcionesAgenda} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>

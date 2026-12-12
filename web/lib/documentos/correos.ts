@@ -29,20 +29,21 @@ async function fichas(c: PoolClient, expediente: string, id?: string) {
   return fichaBDCorreo.array().parse(r.rows);
 }
 const datosInternos = z.object({
+  creado: z.date().transform((d) => d.toISOString()),
   sha256: z.string().length(64),
   clave: z.instanceof(Buffer).refine((b) => b.length === 32),
   tamano: z.int().positive(),
 });
-async function abrir(c: PoolClient, expediente: string, id: string) {
+export async function correoComprobado(c: PoolClient, expediente: string, id: string) {
   const r = await c.query(
-    "SELECT sha256,tamano,clave FROM correos JOIN claves_documentos USING(expediente_id) WHERE expediente_id=$1 AND id=$2",
+    "SELECT sha256,tamano,clave,creado FROM correos JOIN claves_documentos USING(expediente_id) WHERE expediente_id=$1 AND id=$2",
     [expediente, z.uuid().parse(id)],
   );
   if (!r.rowCount) throw new RecursoAusente();
-  const { sha256, clave, tamano } = datosInternos.parse(r.rows[0]);
+  const { sha256, clave, tamano, creado } = datosInternos.parse(r.rows[0]);
   const bytes = await verificarCopia(expediente, id, sha256, clave, tamano);
   const a = await c.query(
-    `SELECT d.id,d.titulo,d.tamano,d.formato,d.paginas,d.creado,d.sha256 FROM adjuntos_correo a
+    `SELECT d.id,d.titulo,d.tamano,d.formato,d.paginas,d.creado,d.sha256,a.orden FROM adjuntos_correo a
     JOIN documentos d ON d.id=a.documento_id AND d.expediente_id=a.expediente_id
     WHERE a.expediente_id=$1 AND a.correo_id=$2 ORDER BY a.orden`,
     [expediente, id],
@@ -50,12 +51,14 @@ async function abrir(c: PoolClient, expediente: string, id: string) {
   const datos = await interpretarCorreo(bytes, "lectura");
   if (
     a.rows.length !== datos.adjuntos.length ||
-    datos.adjuntos.some((adjunto, i) => huellaDe(adjunto) !== a.rows[i].sha256)
+    datos.adjuntos.some(
+      (adjunto, i) => a.rows[i].orden !== i + 1 || huellaDe(adjunto) !== a.rows[i].sha256,
+    )
   )
     throw new DocumentoInvalido("No se pudieron comprobar los adjuntos del correo.", 409);
   for (const adjunto of a.rows)
     await verificarCopia(expediente, adjunto.id, adjunto.sha256, clave, adjunto.tamano);
-  return contenidoCorreo.parse({
+  const contenido = contenidoCorreo.parse({
     ...datos,
     adjuntos: fichaBD.array().parse(
       a.rows.map(({ id, titulo, tamano, formato, paginas, creado }) => ({
@@ -68,6 +71,7 @@ async function abrir(c: PoolClient, expediente: string, id: string) {
       })),
     ),
   });
+  return { contenido, sha256, tamano, creado };
 }
 
 type Correo = {
@@ -101,7 +105,7 @@ async function reservar(c: PoolClient, a: Asunto, m: Correo) {
     [expediente, m.huella],
   );
   if (previo.rows[0]) {
-    await abrir(c, expediente, previo.rows[0].id);
+    await correoComprobado(c, expediente, previo.rows[0].id);
     return { id: previo.rows[0].id, nuevo: false };
   }
   const r = await c.query<{ id: string }>(
@@ -160,7 +164,11 @@ export const correosLocales: Correos = {
   listarCorreos: ({ cuenta, expediente }) =>
     conExpediente(cuenta, expediente, (c) => fichas(c, expediente)),
   abrirCorreo: ({ cuenta, expediente }, id) =>
-    conExpediente(cuenta, expediente, (c) => abrir(c, expediente, id)),
+    conExpediente(
+      cuenta,
+      expediente,
+      async (c) => (await correoComprobado(c, expediente, id)).contenido,
+    ),
   async guardarCorreo(a, entrada, bytes, origen) {
     const datos = permisoCorreo.parse(entrada);
     await conExpediente(a.cuenta, a.expediente, async (_, actual) => comprobarAlcance(actual, datos));

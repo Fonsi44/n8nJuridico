@@ -2,6 +2,7 @@ import Link from "next/link";
 import { rutaExpediente } from "@/lib/expedientes/contrato";
 import { Download, Files, FileText, FileImage } from "lucide-react";
 import { Seccion } from "../expedientes/Acciones";
+import { Cotejar } from "./Cotejar";
 import { Subir } from "./Subir";
 import { Nube } from "./Nube";
 import type { Carpeta } from "@/lib/expedientes/contrato";
@@ -32,9 +33,12 @@ function Fila({ id, d }: { id: string; d: Documento }) {
           {d.formato === "pdf" && " · " + d.paginas + (d.paginas === 1 ? " página" : " páginas")}
         </p>
       </div>
-      <a className="accion" href={rutaDescarga(id, d.id)} download aria-label={"Descargar " + nombre}>
-        <Download size={17} /> Descargar
-      </a>
+      <span className="acciones-original">
+        <Cotejar id={d.id} tipo="documento" nombre={nombre} />
+        <a className="accion" href={rutaDescarga(id, d.id)} download aria-label={"Descargar " + nombre}>
+          <Download size={17} aria-hidden="true" /> Descargar
+        </a>
+      </span>
     </li>
   );
 }

@@ -200,3 +200,23 @@ Al revisar el panel, el clic en los controles de filtro llegaba a su etiqueta. S
 El formulario distingue las credenciales locales y la identificación con un proveedor. En la IP, el enlace de Microsoft muestra la apertura de una pestaña local y explica qué botón elegir. En localhost están los dos botones de acceso. El diálogo se abre directamente en la segunda pestaña y queda pendiente la elección del usuario. La marca de apertura se quita de la dirección para que no reaparezca al recargar.
 
 En las primeras capturas el formulario desaparecía a 390 píxeles. Al pasar por el umbral de 760 píxeles se desmontaba el carril que alojaba el diálogo. Ahora en el carril solo están sus botones. Se comprobó el formulario a 1440, 1024 y 390 píxeles en ambos orígenes y en la nueva pestaña a 390 por 740. Se verificaron también los dos sentidos del cambio de tamaño, el foco, el descarte al cerrar y la creación de cuenta en la navegación móvil.
+
+## Cotejar el original de un documento o un correo
+
+El abogado quiere saber si tiene la misma copia que figura en el asunto. El acceso se sitúa junto a la descarga en la línea del documento y junto al título en la del correo. La ficha ocupa el diálogo de la mesa, con Atkinson para instrucciones y cifras y Literata para el encabezado. La acción principal es elegir una copia. En móvil se apilan los controles, sin acortar la referencia. La comparación ocurre en el navegador.
+
+```text
+Cotejar original                                    Cerrar
+Título elegido o referencia del archivo
+Vía de incorporación                    Fecha en Madrid
+Huella SHA-256 del original                       Abrir
+[ Elegir una copia ]                    Resultado en texto
+```
+
+La procedencia debe distinguir una subida, una importación y la posición de un adjunto. Si faltan datos históricos la ficha lo dice. Usamos papel, tinta y grafito para la información y lacre para la diferencia entre archivos. El verde de las citas jurídicas permanece reservado. Se descartó el sello de «autenticidad» porque el cotejo compara bytes, sin probar autoría ni fecha cierta. La ficha no debe mostrar nombres originales, identificadores externos ni cabeceras del correo.
+
+### Revisión del cotejo
+
+Revisé en Chrome `documentos`, `cotejo-correo` y `cotejo-diferencia` a 1.440, 1.024 y 390 px. A 1.024 px los dos controles caben junto al título de la prueba. Para dar espacio al nombre en la columna central estrecha, el grupo de acciones pasa a otra línea a 390 px. En móvil la huella completa se lee en dos renglones y puede seleccionarse de una vez. Los estados de igualdad y diferencia tienen iconos y texto. El detalle se cierra al salir y el foco vuelve al control de la fila.
+
+Apliqué las referencias locales de Modern Web Guidance sobre diálogos y formularios, la lista de comprobación del MCP de shadcn y las guías de interfaz de Vercel. El diálogo común usa el botón de cierre del proyecto. La comparación solo empieza al elegir la copia. La lectura del original se cancela al cerrar mientras se espera la respuesta. Los recorridos usaron Chrome y axe. La prueba del navegador no cubre la lectura con un lector de pantalla físico.

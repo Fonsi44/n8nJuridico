@@ -4,14 +4,11 @@ import { comprobarAlcance } from "../expedientes/escritura";
 import { conExpediente, RecursoAusente } from "../expedientes/permisos";
 import { datosSubida } from "./contrato";
 import { conLote } from "./lote";
-import { recuperar } from "./almacen";
+import { cotejarLocal, documentoComprobado } from "./cotejo-local";
 import type { RepositorioDocumentos } from "./repositorio";
 import { campos, fichaBD, prepararArchivo, registrarArchivo } from "./registro";
 import { correosLocales } from "./correos";
-const interno = fichaBD.extend({
-  sha256: z.string().length(64),
-  clave: z.instanceof(Buffer).refine((b) => b.length === 32),
-});
+
 async function buscar(c: PoolClient, expediente: string, id: string) {
   const { rows } = await c.query(
     "SELECT " + campos + " FROM documentos WHERE expediente_id=$1 AND id=$2",
@@ -24,6 +21,7 @@ async function buscar(c: PoolClient, expediente: string, id: string) {
 // La web solo conserva originales de demostración hasta la migración al motor.
 export const local: RepositorioDocumentos = {
   ...correosLocales,
+  cotejar: cotejarLocal,
   listar: ({ cuenta, expediente }) =>
     conExpediente(cuenta, expediente, async (c) => {
       const { rows } = await c.query(
@@ -36,15 +34,7 @@ export const local: RepositorioDocumentos = {
     conExpediente(cuenta, expediente, (c) => buscar(c, expediente, id)),
   abrir: ({ cuenta, expediente }, id) =>
     conExpediente(cuenta, expediente, async (c) => {
-      const { rows } = await c.query(
-        "SELECT " +
-          campos +
-          ",sha256,clave FROM documentos JOIN claves_documentos USING(expediente_id) WHERE expediente_id=$1 AND id=$2",
-        [expediente, z.uuid().parse(id)],
-      );
-      if (!rows.length) throw new RecursoAusente();
-      const { clave, sha256, ...ficha } = interno.parse(rows[0]);
-      const bytes = await recuperar({ expediente, id, huella: sha256 }, clave, ficha.tamano);
+      const { ficha, bytes } = await documentoComprobado(c, expediente, id);
       return { ficha, bytes };
     }),
   async guardar({ cuenta, expediente }, entrada, bytes, origen) {
@@ -56,6 +46,11 @@ export const local: RepositorioDocumentos = {
     const preparado = await prepararArchivo(bytes);
     return conLote({ cuenta, expediente }, datos, async (c) => {
       const alta = await registrarArchivo(c, { cuenta, expediente }, datos.titulo, preparado, origen);
+      if (!origen)
+        await c.query(
+          "UPDATE documentos SET primera_subida=now() WHERE expediente_id=$1 AND id=$2 AND primera_subida IS NULL",
+          [expediente, alta.ficha.id],
+        );
       const ubicacion = { expediente, id: alta.ficha.id, huella: preparado.huella };
       return { resultado: alta, lote: alta.nuevo ? [{ ubicacion, bytes }] : [] };
     });

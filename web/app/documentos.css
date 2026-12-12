@@ -14,9 +14,18 @@
   flex: 1 1 11rem;
   min-width: 0;
 }
-.lista-documentos li > .accion {
+.acciones-original {
+  margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+.acciones-original .accion {
+  min-height: 3rem;
   font-size: 0.94rem;
-  margin-left: auto;
+  padding-inline: 0.55rem;
+  gap: 0.42rem;
 }
 .lista-documentos strong {
   overflow-wrap: anywhere;
@@ -342,4 +351,73 @@
   .importar-correo .aviso-motor {
     padding: 0.55rem 0.65rem;
   }
+}
+
+.cuenta-dialogo.cotejo-original {
+  width: min(94vw, 33rem);
+  font-variant-numeric: tabular-nums;
+}
+.cotejo-original::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.ficha-original {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.ficha-original > header > strong {
+  font-size: var(--titulo);
+  line-height: 1.28;
+  text-wrap: pretty;
+}
+.ficha-original header .ayuda {
+  margin-block: 0.25rem 1rem;
+}
+.procedencias {
+  background: var(--papel);
+  padding: 0.85rem 1rem;
+  border-inline-start: 3px solid var(--tinta);
+}
+.procedencias h3 {
+  font: 700 var(--texto)/1.35 var(--interfaz);
+}
+.procedencias .ayuda + p {
+  margin-block-start: 0.48rem;
+}
+.origen-copia {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: 0.5rem;
+}
+.origen-copia + p {
+  margin-top: 0.28rem;
+}
+.ficha-original details {
+  margin-block: 0.25rem 1rem;
+  border-block-end: 1px solid var(--regla);
+}
+.ficha-original summary {
+  cursor: pointer;
+  min-height: 3rem;
+  padding-block: 0.75rem;
+  font-weight: 700;
+}
+.ficha-original details p {
+  margin-block-end: 0.85rem;
+  font-size: var(--detalle);
+  user-select: all;
+}
+.comparar-copia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+}
+.comparar-copia .boton {
+  min-height: 3rem;
+}
+.comparar-copia .linea strong {
+  flex: 1;
 }

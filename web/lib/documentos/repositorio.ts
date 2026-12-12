@@ -1,4 +1,5 @@
 import type { PermisoCorreo, ProcedenciaCorreo, ContenidoCorreo, FichaCorreo } from "../correo/contrato";
+import type { CotejoOriginal, TipoOriginal } from "./cotejo";
 import type { Cuenta } from "../cuenta/sesion";
 import type { DatosSubida, Documento } from "./contrato";
 
@@ -10,6 +11,7 @@ export type Procedencia = (
 ) & { idExterno: string; versionPermiso: string };
 export type Original = { ficha: Documento; bytes: Buffer };
 export interface RepositorioDocumentos {
+  cotejar(asunto: Asunto, tipo: TipoOriginal, id: string): Promise<CotejoOriginal>;
   listarCorreos(asunto: Asunto): Promise<FichaCorreo[]>;
   abrirCorreo(asunto: Asunto, id: string): Promise<ContenidoCorreo>;
   guardarCorreo(

@@ -132,10 +132,17 @@ test("la asignación al expediente rige el correo y el adjunto también después
   expect((await request.post(mensajes, enviar)).status()).toBe(404);
   const alta = await page.request.post(mensajes, enviar);
   expect(alta.status()).toBe(201);
-  const lectura = mensajes + "/" + (await alta.json()).id;
+  const idCorreo = (await alta.json()).id;
+  const lectura = mensajes + "/" + idCorreo;
   const { adjuntos } = await (await page.request.get(lectura)).json();
   const comprobar = async (estado: number) => {
-    for (const ruta of [mensajes, lectura, api + "/documentos/" + adjuntos[0].id])
+    for (const ruta of [
+      mensajes,
+      lectura,
+      api + "/documentos/" + adjuntos[0].id,
+      api + "/cotejo/correo/" + idCorreo,
+      api + "/cotejo/documento/" + adjuntos[0].id,
+    ])
       expect((await request.get(ruta)).status()).toBe(estado);
   };
   await comprobar(404);
