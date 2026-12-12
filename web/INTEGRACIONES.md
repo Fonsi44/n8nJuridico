@@ -38,7 +38,8 @@ Codex no estaba disponible.
 | Google Calendar y Outlook | Agenda y recordatorio local disponibles. Preparados la propuesta y el control de versiones para el motor. Salidas apagadas. | Verificados el calendario civil, los permisos, la preparación de altas y cambios y el bloqueo sin motor. Sin envío ni confirmación de las cuentas externas. |
 | Correo de Gmail y Outlook | Importación de un .eml disponible. Lectura delegada de un mensaje por identificador tras bandera. | Verificados el original, los adjuntos, el acceso y la retirada del permiso durante una operación. Sin consulta real del buzón. |
 | Google Docs y Word en OneDrive | Preparación desde el borrador privado. Salidas apagadas. | Verificados el DOCX, las notas, la huella y la invalidación al editar. Pendiente el motor y la conversión o carga real. |
-| Contactos, Tasks/To Do, Meet/Teams | Pendientes | — |
+| Contactos de Google y Outlook | Alta manual disponible. Búsqueda individual tras bandera. | Comprobados los permisos, el aislamiento de fichas y la selección caducable. Pendiente la consulta a cada proveedor. |
+| Tasks/To Do, Meet/Teams | Pendientes | — |
 | Tokens cifrados (AES-256-GCM, contexto por cuenta y servicio) | Hecho, 11 pruebas | Sobre copiado a otra cuenta no se abre |
 | Desconexión y revocación | Panel y retirada local incluso con el servicio apagado. Google tiene revocación por proyecto y Microsoft requiere retirada manual en el proveedor. | Sin recorrido remoto nuevo. |
 
@@ -126,3 +127,14 @@ Ambos destinos permanecen apagados y necesitan una autorización por servicio. E
 La puerta deberá comprobar que la ubicación de destino no está compartida y rechazar un conflicto de nombre. Se crea una copia independiente por versión guardada y destino. La referencia de conciliación es estable para el borrador privado de cada cuenta en ese expediente y servicio. La versión concreta forma parte de la clave de idempotencia. Una versión ya confirmada no permite volver a enviarla al mismo destino. El motor deberá conservar su relación con el recurso externo y las huellas en su registro de entregas.
 
 Sin el motor privado, las banderas solo muestran la interfaz bloqueada. Pendientes las confirmaciones de los proveedores, la conservación real de las referencias tras la conversión y los recorridos en Brave.
+
+## Fichas y libretas de contactos
+
+Las opciones `WEB_GOOGLE_CONTACTS` y `WEB_OUTLOOK_CONTACTS` permanecen apagadas. Cada autorización es independiente. El permiso permite leer toda la libreta. El formulario limita la búsqueda a una dirección completa introducida por el usuario y advierte del alcance antes de enviarla al proveedor. Solo se admite una ficha propia de prueba sin datos de terceros.
+
+- [Google People](https://developers.google.com/people/api/rest/v1/people/searchContacts) con `https://www.googleapis.com/auth/contacts.readonly`. Se descarta la primera consulta vacía que requiere la caché. Después se pide la coincidencia entre contactos, con nombre y direcciones y un máximo de dos resultados. People admite prefijos. Se exige un solo resultado y se coteja la dirección exacta.
+- [Contactos de Outlook](https://learn.microsoft.com/en-us/graph/api/user-list-contacts?view=graph-rest-1.0) con `https://graph.microsoft.com/Contacts.Read`. El filtro busca la dirección en la carpeta predeterminada. Se descartan listas ambiguas o paginadas. En ambas libretas el identificador de origen se conserva cifrado y se omiten las otras direcciones.
+
+El servidor entrega una selección cifrada por cinco minutos, vinculada a la sesión, la cuenta, el asunto, su acceso y la versión de la conexión. La siguiente búsqueda válida en esa sesión y expediente sustituye a la anterior. Al confirmar se revalida el permiso y se consume la selección incluso si se detecta un conflicto de nombre o se supera la cuota. La base solo conserva la huella de la selección hasta usarla, sustituirla o purgarla al preparar otra. Al cerrar sesión se elimina.
+
+En esta tanda no se ha consultado una libreta. Falta comprobar en las consolas los permisos, el alcance real de cada búsqueda con una ficha propia autorizada, la selección, la confirmación y la retirada del permiso. No hay respuestas grabadas de esas APIs.

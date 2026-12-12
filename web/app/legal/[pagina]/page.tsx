@@ -65,6 +65,14 @@ const textos = {
         "Las opciones de lectura de Gmail y Outlook están desactivadas por defecto. El permiso de cada proveedor cubre todo el buzón. Si lo activa, se buscará el identificador que usted indique y se descargará únicamente el mensaje coincidente con sus adjuntos. Se guardarán el original cifrado, el identificador del proveedor, la fecha y el servicio. Al desconectar se conservan los mensajes ya incorporados. Puede usar un archivo .eml sin autorizar el acceso al buzón.",
       ],
       [
+        "Clientes del expediente",
+        "En esta fase use solo una ficha propia de prueba. Se cifran nombre, correo e identificador de origen por expediente. Se conservan el servicio, la fecha y una huella para reconocer duplicados en el mismo asunto. Las personas con acceso al expediente pueden consultar las fichas. El titular o quien incorporó la ficha puede quitarla de ese asunto. El contacto original y sus permisos de acceso no cambian.",
+      ],
+      [
+        "Búsqueda en contactos",
+        "Google y Outlook solicitan lectura de la libreta de contactos. Ambas opciones están apagadas por defecto. Si se activan, el proveedor recibirá la dirección que elija buscar. Se solicita una coincidencia por correo para su revisión. La selección cifrada dura cinco minutos y se vincula a su sesión. Solo al confirmarla se crea la ficha.",
+      ],
+      [
         "Agenda y calendarios",
         "El archivo de calendario se descarga en su dispositivo con el título revisado y el día que haya indicado. Google Calendar y Outlook están desactivados por defecto. Cuando estén disponibles, se le pedirá autorización para cada destino. El motor deberá comprobar su aprobación de los datos y de la versión final antes de enviarla o actualizarla. La web guardará una referencia por destino, la versión, la huella y la fecha de confirmación.",
       ],

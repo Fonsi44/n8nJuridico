@@ -12,6 +12,8 @@ import {
   Users,
 } from "lucide-react";
 import type { FichaCorreo, ServicioCorreo } from "@/lib/correo/contrato";
+import type { ServicioContacto } from "@/lib/clientes/contrato";
+import { Clientes } from "../clientes/Clientes";
 import { Correos } from "../correo/Correos";
 import { ListaDocumentos, type ArchivoLocal } from "../documentos/Lista";
 import { Escritorio } from "../Escritorio";
@@ -134,10 +136,16 @@ function primerFolio(expediente: Expediente) {
   }
 }
 
-function Indice({ expediente, total, mensajes }: Datos & { total: number; mensajes: number }) {
+function Indice({
+  expediente,
+  total,
+  mensajes,
+  clientes,
+}: Datos & { total: number; mensajes: number; clientes: number }) {
   const destinos = [
     ["documentos", "Documentos", total],
     ["correos", "Correo", mensajes],
+    ["clientes", "Clientes", clientes],
     ["tareas", "Agenda pendiente", expediente.tareas.filter((t) => !t.hecha).length],
     ["notas", "Notas", expediente.notas.length],
     ["consultas", "Consultas", expediente.guardados.length],
@@ -179,6 +187,8 @@ export function Asunto({
   documentos,
   correos,
   buzones,
+  clientes,
+  libretas,
   limite,
   motorActivo,
   calendarios,
@@ -189,6 +199,8 @@ export function Asunto({
     perfil: Perfil;
     correos: FichaCorreo[];
     buzones: ServicioCorreo[];
+    libretas: ServicioContacto[];
+    clientes: number;
     motorActivo: boolean;
     calendarios: OpcionAgenda[];
     drive: boolean;
@@ -202,7 +214,12 @@ export function Asunto({
   const panel = lectura ? (
     <Folios key={lectura.revision} {...lectura} seleccionar={(f) => seleccionar(f, lectura.folios)} />
   ) : (
-    <Indice expediente={expediente} total={documentos.length} mensajes={correos.length} />
+    <Indice
+      expediente={expediente}
+      total={documentos.length}
+      mensajes={correos.length}
+      clientes={clientes}
+    />
   );
   return (
     <Escritorio perfil={perfil} activa={expediente.id} titulo="Expediente" folios={panel}>
@@ -221,6 +238,7 @@ export function Asunto({
           )}
           <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
           <Correos {...{ expediente, correos, limite, buzones }} />
+          <Clientes key={expediente.acceso} {...{ expediente, clientes, libretas }} />
           <Seguimiento expediente={expediente} calendarios={calendarios} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (

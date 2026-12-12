@@ -95,6 +95,26 @@ export const servicios: readonly Servicio[] = [
     detalle:
       "Crear un archivo Word en la carpeta de la aplicación en OneDrive. El permiso se limita a leer y modificar los archivos de esa carpeta.",
   },
+  {
+    proveedor: "google",
+    servicio: "people",
+    nombre: "Contactos de Google",
+    alcance: "https://www.googleapis.com/auth/contacts.readonly",
+    bandera: "google_contacts",
+    uso: "cliente",
+    detalle:
+      "Buscar por correo y revisar una ficha antes de incorporarla. El permiso permite leer todos sus contactos.",
+  },
+  {
+    proveedor: "microsoft",
+    servicio: "contactos",
+    nombre: "Contactos de Outlook",
+    alcance: "https://graph.microsoft.com/Contacts.Read",
+    bandera: "outlook_contacts",
+    uso: "cliente",
+    detalle:
+      "Buscar en la carpeta de contactos predeterminada. El permiso permite leer todos sus contactos.",
+  },
 ];
 export function servicioDe(proveedor: string, servicio: string) {
   return servicios.find((s) => s.proveedor === proveedor && s.servicio === servicio);

@@ -198,3 +198,11 @@ La descarga local de Word o PDF mantiene los cambios de la pestaña incluso sin 
 La migración 017 permite conservar la copia DOCX cifrada dentro del borrador durante la revisión. Los metadatos de creación del generador de Word pueden variar entre ejecuciones. Reutilizar el mismo archivo permite revisar y confirmar los mismos bytes. Al guardar otra versión se descarta la copia local preparada. Al eliminar el borrador se elimina su fila completa. Las copias ya entregadas a un proveedor se gestionan allí.
 
 La solicitud de salida incluye la huella de la vista. El servidor relee el borrador y revalida las citas y las fechas en la copia de las normas. Al motor se le propone la copia, su huella SHA-256, tipo y tamaño y el destino revisado. La huella final incluye el contexto, los datos de aprobación, la versión, el permiso y el nombre de la copia. La puerta debe comprobar el contenido de ese DOCX antes de la entrega. Con el adaptador pendiente, Cotejo no puede autorizar la escritura ni enviar el archivo.
+
+### Clientes del expediente
+
+La migración 018 habilita «Añadir cliente». Introduzca nombre y correo de prueba propios. El índice solo indica cuántas fichas hay. «Ver clientes» carga los datos en ese momento, con el permiso actual. La ficha no invita al contacto ni le da acceso al asunto. El autor o el titular pueden retirarla sin modificar la libreta de origen.
+
+Se admiten 50 fichas por asunto. Una dirección ya guardada con el mismo nombre permite reunir varias procedencias, cada una con su fecha. Un nombre distinto exige revisar la ficha existente. La aplicación cifra nombre, correo e identificador de origen con claves separadas por propósito y expediente. La actividad no incluye esos valores.
+
+Las búsquedas de [Contactos de Google y Outlook](INTEGRACIONES.md#fichas-y-libretas-de-contactos) se controlan mediante `WEB_GOOGLE_CONTACTS` y `WEB_OUTLOOK_CONTACTS`. Tras seleccionar un servicio se requiere autorización explícita para buscar la dirección y una nueva confirmación para incorporar la coincidencia revisada. Las pruebas locales se ejecutan sin acceder a libretas personales.

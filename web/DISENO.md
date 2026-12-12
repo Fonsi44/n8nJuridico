@@ -170,3 +170,9 @@ Al activar las opciones de prueba, el primer control ofrece el archivo .eml y lo
 ## Copia editable del escrito
 
 El destino inicial sigue siendo «Descargar». Al seleccionar un editor externo aparecen el nombre final del archivo, la vista de lectura con los apartados y sus notas y el estado de la autorización. Las opciones de nube explican por qué se exige guardar el borrador. Cerrar el diálogo vuelve a seleccionar la descarga local. Revisé Google Docs y Word en OneDrive en Chrome a 1440, 1024 y 390 píxeles. La vista del escrito admite desplazamiento y foco propio para revisar documentos largos.
+
+### Clientes y selección de contactos
+
+En el índice del expediente se ve el número de fichas. Para leerlas se abre la lista, donde cada procedencia lleva su fecha y hay una confirmación antes de retirar una ficha. En el alta se mantienen a la vista el carácter privado o compartido del asunto y la advertencia sobre quién verá los datos. El cambio de origen vacía el formulario. Editar un campo retira el consentimiento.
+
+Capturas de Playwright a 1440, 1024 y 390 píxeles en los recorridos de clientes. Se revisan el alta manual, la lista, las opciones de libreta y el aviso de falta de autorización. La selección de un contacto real sigue pendiente de revisión con datos propios autorizados.

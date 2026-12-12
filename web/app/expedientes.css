@@ -395,3 +395,72 @@
     min-height: 2.65rem;
   }
 }
+
+.alta-cliente.cuenta-dialogo,
+.fichas-cliente.cuenta-dialogo {
+  width: min(94vw, 32rem);
+}
+.alta-cliente .cuenta-formulario {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.alta-cliente .cuenta-formulario > p.linea {
+  color: var(--grafito);
+}
+.fichas-cliente ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.fichas-cliente li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  padding-block: 0.85rem;
+}
+.fichas-cliente li + li {
+  border-top: 1px solid var(--regla);
+}
+.vista-contacto,
+.datos-cliente,
+.retirar-cliente {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.vista-contacto {
+  background: var(--papel);
+  border-block: 1px solid var(--regla);
+  padding: 1rem;
+}
+.datos-cliente strong,
+.vista-contacto strong {
+  font: 550 1.16rem/1.35 var(--legal);
+}
+.vista-contacto .ayuda {
+  margin-block: 0.6rem;
+}
+.retirar-cliente .linea {
+  margin-top: 1.15rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (min-width: 23rem) and (max-width: 32rem) {
+  .alta-cliente .destinos > div {
+    display: flex;
+  }
+  .alta-cliente .destinos > div label {
+    padding-inline: 0.43rem;
+    justify-content: center;
+    gap: 0.28rem;
+  }
+}
+@media (max-width: 32rem) {
+  .alta-cliente .cuenta-formulario {
+    gap: 0.75rem;
+  }
+}

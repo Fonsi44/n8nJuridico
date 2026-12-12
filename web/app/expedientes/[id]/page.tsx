@@ -1,3 +1,5 @@
+import { contarClientes } from "@/lib/clientes/registro";
+import { fuentesVisibles } from "@/lib/clientes/contactos";
 import { servicioCorreo } from "@/lib/correo/contrato";
 import { calendariosDe } from "@/lib/salidas/agenda";
 import { motorDisponible } from "@/config/motor";
@@ -13,12 +15,13 @@ export const metadata = { title: "Expediente", robots: { index: false, follow: f
 export default async function Pagina({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return paginaPrivada(id, async (cuenta) => {
-    const [expediente, perfil, documentos, calendarios, correos] = await Promise.all([
+    const [expediente, perfil, documentos, calendarios, correos, clientes] = await Promise.all([
       leerExpediente(cuenta, id),
       perfilDe(cuenta),
       repositorioDocumentos().listar({ cuenta, expediente: id }),
       calendariosDe(cuenta, id),
       repositorioDocumentos().listarCorreos({ cuenta, expediente: id }),
+      contarClientes({ cuenta, expediente: id }),
     ]);
     const limite = process.env.WEB_ALMACEN_DIR ? limiteMB() : 0;
     return (
@@ -26,6 +29,8 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
         key={id}
         motorActivo={!!motorDisponible()}
         buzones={servicioCorreo.options.filter((s) => integracionActiva(s))}
+        clientes={clientes}
+        libretas={fuentesVisibles()}
         drive={integracionActiva("google_drive")}
         onedrive={integracionActiva("onedrive")}
         {...{ expediente, perfil, documentos, limite, calendarios, correos }}

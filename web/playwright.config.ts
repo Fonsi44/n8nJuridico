@@ -43,6 +43,8 @@ export default defineConfig({
         WEB_LIMITE_DOCUMENTO_MB: "1",
         WEB_GOOGLE_DOCS: nubes,
         WEB_ONEDRIVE_WORD: nubes,
+        WEB_GOOGLE_CONTACTS: nubes,
+        WEB_OUTLOOK_CONTACTS: nubes,
         WEB_MOTOR: "0",
         WEB_GOOGLE_DRIVE: nubes,
         WEB_ONEDRIVE: nubes,
