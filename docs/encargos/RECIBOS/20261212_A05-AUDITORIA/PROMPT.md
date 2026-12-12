@@ -262,3 +262,12 @@ mantener Haiku con Sonnet como redactor y el objetivo final: son decisiones del 
 fielmente. La propuesta sobre los créditos de OpenAI está en `pjm search "créditos de OpenAI"`.
 
 **Fuera de este alcance:** T48 (reapertura) y T52: sus encargos aún no están en tu árbol; se auditan con la enmienda 3.
+
+## Reapertura (verificar los arreglos del autor)
+
+El autor corrigió en `858b298..2af823d` (incluye `1708fc6`) la página de recuperación (tus dos P1 y los P2/P3) y `encargos-codex.md`, y
+reescribió D12 en su sitio (modelos locales, decisión del propietario). Tu worktree ya está en `2af823d`. **Primera
+línea** de `tmp_codex/RESULTADO.md`, encima del contenido actual (consérvalo): `Arreglos A05: CONFORME | NO CONFORME`,
+con el motivo en la línea siguiente. Solo esos commits.
+D12 es decisión del propietario: di solo si está registrada fielmente. Fuera de este dictamen: el texto antiguo de la
+spec (§3, «No hay modelo local (D12)» y el tope de 5 €) se corrige en el commit siguiente.

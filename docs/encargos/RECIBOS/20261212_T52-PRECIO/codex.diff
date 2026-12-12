@@ -1,0 +1,273 @@
+diff --git a/.env.example b/.env.example
+index da55a4d..959bb61 100644
+--- a/.env.example
++++ b/.env.example
+@@ -7,6 +7,12 @@ ANTHROPIC_PRICE_IN_EUR_PER_MTOK=
+ ANTHROPIC_PRICE_OUT_EUR_PER_MTOK=
+ ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK=
+ ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK=
++# Tramo largo opcional de Haiku 5.5. Para activarlo, define las tres variables con los importes en EUR.
++# Por encima del umbral se aplica a toda la petición. Referencia por millón: 0,50 USD de entrada y 2,50 USD de salida.
++# La lectura y la escritura de caché cuestan respectivamente 0,1× y 1,25× la entrada larga.
++# ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS=100000
++# ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK=
++# ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK=
+ ANTHROPIC_ADVISOR_MODEL=claude-sonnet-5-5
+ ANTHROPIC_ADVISOR_MAX_USES=0
+ ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK=
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index d2b6655..b2e3a79 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -18,8 +18,9 @@ export interface AnthropicClient {
+ }
+ 
+ interface Prices { input: number; output: number; cacheRead: number; cacheWrite: number; }
++interface LongPricing { threshold: number; prices: Prices; }
+ interface Advisor { model: string; maxUses: number; prices: Prices; }
+-interface Config { model: string; budget: number; prices: Prices; advisor?: Advisor; }
++interface Config { model: string; budget: number; prices: Prices; advisor?: Advisor; longPricing?: LongPricing; }
+ 
+ const blocked = new WeakSet<SpendStore>();
+ const PROMPT_OVERHEAD = 512;
+@@ -95,11 +96,18 @@ async function retryRequest(error: unknown, attempt: number): Promise<void> {
+   throw unavailable('El modelo no responde', { sitio: 'conexion', clase: error.name, estadoHttp });
+ }
+ 
+-function charge(model: string, usage: Usage, prices: Prices) {
++function pricesForPrompt(input: number, prices: Prices, longPricing?: LongPricing): Prices {
++  return longPricing && input > longPricing.threshold ? longPricing.prices : prices;
++}
++
++function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: LongPricing) {
+   const inTok = usage.input_tokens;
+   const outTok = usage.output_tokens;
++  const cacheRead = usage.cache_read_input_tokens ?? 0;
++  const cacheWrite = usage.cache_creation_input_tokens ?? 0;
++  const prices = pricesForPrompt(inTok + cacheRead + cacheWrite, basePrices, longPricing);
+   const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
+-    usage.cache_read_input_tokens ?? 0, usage.cache_creation_input_tokens ?? 0, prices.cacheRead, prices.cacheWrite,
++    cacheRead, cacheWrite, prices.cacheRead, prices.cacheWrite,
+   );
+   return { provider: 'anthropic', model, inTok, outTok, eur };
+ }
+@@ -108,19 +116,26 @@ function maxInputPrice(prices: Prices): number {
+   return Math.max(prices.input, prices.cacheRead, prices.cacheWrite);
+ }
+ 
+-function estimate(params: Anthropic.MessageCreateParamsNonStreaming, prices: Prices, advisor: Advisor | undefined): number {
++function estimate(params: Anthropic.MessageCreateParamsNonStreaming, config: Config, advisor: Advisor | undefined): number {
+   // Un token por byte UTF-8 y margen para el formato interno del prompt. Incluye el esquema JSON.
+   const input = Buffer.byteLength(JSON.stringify(params)) + PROMPT_OVERHEAD;
+-  const primary = eurCost(input, params.max_tokens, maxInputPrice(prices), prices.output);
++  // El contexto de las iteraciones del ejecutor también puede activar el tramo largo de la petición.
++  const extraTurns = advisor?.maxUses ?? 0;
++  const totalInput = input + extraTurns * TOOL_CONTEXT_TOKENS;
++  const totalOutput = params.max_tokens * (1 + extraTurns);
++  const prices = pricesForPrompt(totalInput, config.prices, config.longPricing);
++  const shortInput = Math.min(totalInput, config.longPricing?.threshold ?? totalInput);
++  // La cota puede cruzar el umbral aunque la petición real siga en un tramo corto más caro.
++  const shortCost = eurCost(shortInput, totalOutput, maxInputPrice(config.prices), config.prices.output);
++  const primary = Math.max(shortCost, eurCost(totalInput, totalOutput, maxInputPrice(prices), prices.output));
+   if (!advisor) return primary;
+   const advisorTurn = eurCost(TOOL_CONTEXT_TOKENS, params.max_tokens, maxInputPrice(advisor.prices), advisor.prices.output);
+-  // El máximo de salida se aplica por iteración del ejecutor. Cada uso factura otra fila del advisor.
+-  const primaryTurn = eurCost(TOOL_CONTEXT_TOKENS, params.max_tokens, maxInputPrice(prices), prices.output);
+-  return primary + advisor.maxUses * (advisorTurn + primaryTurn + 0.000001);
++  // Cada uso del advisor factura una fila propia, con redondeo a microeuros.
++  return primary + extraTurns * (advisorTurn + 0.000001);
+ }
+ 
+ function chargesFor(result: Awaited<ReturnType<typeof request>>, config: Config, advisor: Advisor | undefined) {
+-  const charges = [charge(config.model, result.response.usage, config.prices)];
++  const charges = [charge(config.model, result.response.usage, config.prices, config.longPricing)];
+   if (advisor) {
+     for (const iteration of result.iterations ?? []) {
+       if (iteration.type === 'advisor_message') charges.push(charge(iteration.model, iteration, advisor.prices));
+@@ -147,7 +162,7 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
+           sitio: 'limite_salida', clase: 'RangeError', estadoHttp: null,
+         });
+       }
+-      const maximumCost = estimate(params, config.prices, advisor);
++      const maximumCost = estimate(params, config, advisor);
+ 
+       for (let attempt = 0; ; attempt++) {
+         if (blocked.has(spend)) throw spendFailure('RegistroGastoBloqueado');
+diff --git a/src/llm/provider.ts b/src/llm/provider.ts
+index 185af57..6348119 100644
+--- a/src/llm/provider.ts
++++ b/src/llm/provider.ts
+@@ -63,6 +63,18 @@ function configurarAdvisor(env: NodeJS.ProcessEnv) {
+   return { model, maxUses, prices: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 } };
+ }
+ 
++function configurarTarifaLarga(env: NodeJS.ProcessEnv) {
++  const thresholdKey = 'ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS';
++  const inputKey = 'ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK';
++  const outputKey = 'ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK';
++  if ([thresholdKey, inputKey, outputKey].every(key => env[key] === undefined)) return undefined;
++  const threshold = positivo(env, thresholdKey);
++  if (!Number.isSafeInteger(threshold)) throw configuracion(thresholdKey, 'debe ser un entero positivo');
++  const input = positivo(env, inputKey);
++  const output = positivo(env, outputKey);
++  return { threshold, prices: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 } };
++}
++
+ function crearCliente(apiKey: string | undefined): AnthropicClient {
+   if (!apiKey?.trim()) throw configuracion('ANTHROPIC_API_KEY', 'es obligatoria');
+   return new Anthropic({ apiKey, maxRetries: 0 });
+@@ -81,8 +93,9 @@ export function createProvider(
+   const cacheRead = positivo(env, 'ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK', input * 0.1);
+   const cacheWrite = positivo(env, 'ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK', input * 1.25);
+   const advisor = configurarAdvisor(env);
++  const longPricing = configurarTarifaLarga(env);
+   const client = deps.client ?? crearCliente(env.ANTHROPIC_API_KEY);
+   return createAnthropicProvider(client, deps.spend, {
+-    model, budget, advisor, prices: { input, output, cacheRead, cacheWrite },
++    model, budget, advisor, prices: { input, output, cacheRead, cacheWrite }, longPricing,
+   });
+ }
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index fe210e6..4282164 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -27,6 +27,16 @@ const advisor = {
+   ANTHROPIC_ADVISOR_PRICE_IN_EUR_PER_MTOK: '2',
+   ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK: '10',
+ };
++const longPricing = {
++  ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS: '100000',
++  ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK: '0.50',
++  ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK: '2.50',
++};
++const haikuPrices = {
++  ...longPricing,
++  ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '0.10',
++  ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '0.50',
++};
+ const args: Parameters<LlmProvider['complete']>[0] = {
+   system: 'Instrucciones',
+   messages: [{ role: 'user', content: 'Consulta' }],
+@@ -97,6 +107,78 @@ test('exige los precios del advisor cuando se habilita', () => {
+     .toThrow('ANTHROPIC_ADVISOR_PRICE_OUT_EUR_PER_MTOK');
+ });
+ 
++test.each(Object.entries(longPricing))('rechaza configurar solo %s', (key, value) => {
++  expect(fixture({ [key]: value }).start).toThrow('ANTHROPIC_PRICE_LONG_');
++});
++
++test.each(Object.keys(longPricing))('exige %s cuando se configura el resto del tramo', key => {
++  expect(fixture({ ...longPricing, [key]: undefined }).start).toThrow(key);
++});
++
++test.each([
++  ['ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS', '1.5'],
++  ['ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS', '0'],
++  ['ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS', '9007199254740992'],
++  ['ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK', ''],
++  ['ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK', 'Infinity'],
++])('valida %s = %s', (key, value) => {
++  expect(fixture({ ...longPricing, [key]: value }).start).toThrow(key);
++});
++
++test.each([
++  [99_000, 0, 0, 0.01015],
++  [100_000, 0, 0, 0.01025],
++  [99_000, 1000, 0, 0.01016],
++  [60_000, 50_000, 0, 0.03375],
++  [60_000, 0, 50_000, 0.06250],
++  [60_000, 30_000, 10_001, 0.039000625],
++])('liquida el prompt con %i tokens nuevos, %i leídos y %i escritos', async (input, read, write, eur) => {
++  const f = fixture(haikuPrices);
++  f.create.mockResolvedValueOnce({ ...response, usage: {
++    input_tokens: input, output_tokens: 500, cache_read_input_tokens: read, cache_creation_input_tokens: write,
++  } });
++  await expect(f.start().complete(args)).resolves.toBe('unodos');
++  const [recorded] = f.settle.mock.calls[0]!;
++  expect(recorded).toHaveLength(1);
++  expect(recorded[0]).toMatchObject({ inTok: input, outTok: 500 });
++  expect(recorded[0]?.eur).toBeCloseTo(eur, 9);
++});
++
++test('reserva el tramo largo con su tarifa de escritura en caché y de salida', async () => {
++  const f = fixture(haikuPrices);
++  await expect(f.start().complete({ ...args, system: 'á'.repeat(50_000) })).resolves.toBe('unodos');
++  const [params] = f.create.mock.calls[0]!;
++  const estimate = Buffer.byteLength(JSON.stringify(params)) + 512;
++  expect(estimate).toBeGreaterThan(100_000);
++  expect(f.reserve).toHaveBeenCalledExactlyOnceWith((estimate * 0.625 + 500 * 2.50) / 1_000_000, 5);
++});
++
++test('reserva el tramo corto si la entrada estimada queda bajo el umbral', async () => {
++  const f = fixture(haikuPrices);
++  await expect(f.start().complete(args)).resolves.toBe('unodos');
++  const [params] = f.create.mock.calls[0]!;
++  const estimate = Buffer.byteLength(JSON.stringify(params)) + 512;
++  expect(f.reserve).toHaveBeenCalledExactlyOnceWith((estimate * 0.125 + 500 * 0.50) / 1_000_000, 5);
++});
++
++test('protege el presupuesto si la escritura de caché del tramo corto cuesta más', async () => {
++  const f = fixture({
++    ...haikuPrices, ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: '10', ANTHROPIC_BUDGET_EUR: '0.1',
++  });
++  f.create.mockResolvedValueOnce({ ...response, usage: {
++    input_tokens: 0, output_tokens: 500, cache_creation_input_tokens: 50_000,
++  } });
++  await expect(f.start().complete({ ...args, system: 'á'.repeat(50_000) })).rejects.toBeInstanceOf(BudgetExceededError);
++  expect(f.reserve).toHaveBeenCalledExactlyOnceWith(1.00025, 0.1);
++  expect(f.create).not.toHaveBeenCalled();
++});
++
++test('reserva el tramo largo para el ejecutor si el advisor puede ampliar el prompt', async () => {
++  const f = fixture({ ...haikuPrices, ...advisor, ANTHROPIC_BUDGET_EUR: '5.6' });
++  await expect(f.start().complete({ ...args, advisor: true })).rejects.toBeInstanceOf(BudgetExceededError);
++  expect(f.createBeta).not.toHaveBeenCalled();
++});
++
+ test.each([undefined, '   '])('el proveedor real requiere una clave configurada (%s)', apiKey => {
+   expect(() => createProvider({ ...env, ANTHROPIC_API_KEY: apiKey }, { spend: createMemorySpendStore() }))
+     .toThrow('ANTHROPIC_API_KEY es obligatoria');
+diff --git a/tests/llm/reserva.test.ts b/tests/llm/reserva.test.ts
+index c794cc9..ced62b1 100644
+--- a/tests/llm/reserva.test.ts
++++ b/tests/llm/reserva.test.ts
+@@ -121,6 +121,39 @@ async function conPostgres(run: (a: SpendStore, b: SpendStore, pool: pg.Pool, ad
+   }
+ }
+ 
++test.skipIf(!process.env.DATABASE_URL)('Postgres retiene y liquida la tarifa larga de Haiku', async () => {
++  await conPostgres(async (primero, segundo, pool) => {
++    let heldMicros: string | undefined;
++    const create = vi.fn<AnthropicClient['messages']['create']>().mockImplementation(async () => {
++      const { rows } = await pool.query<{ micros: string }>('SELECT micros FROM llm_spend_reservations');
++      expect(rows).toHaveLength(1);
++      heldMicros = rows[0]?.micros;
++      return { content: [], stop_reason: 'end_turn', usage: {
++        input_tokens: 60_000, output_tokens: 500, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 10_000,
++      } };
++    });
++    const client = { messages: { create }, beta: { messages: { create: vi.fn() } } };
++    const config = {
++      ...env,
++      ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '0.10', ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '0.50',
++      ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK: undefined,
++      ANTHROPIC_PRICE_LONG_THRESHOLD_TOKENS: '100000',
++      ANTHROPIC_PRICE_LONG_IN_EUR_PER_MTOK: '0.50', ANTHROPIC_PRICE_LONG_OUT_EUR_PER_MTOK: '2.50',
++    };
++    const request = { ...args, system: 'a'.repeat(100_000), maxTokens: 500 };
++    const blocked = createProvider({ ...config, ANTHROPIC_BUDGET_EUR: '0.03' }, { spend: primero, client });
++    await expect(blocked.complete(request)).rejects.toBeInstanceOf(BudgetExceededError);
++    expect(create).not.toHaveBeenCalled();
++
++    await expect(createProvider(config, { spend: primero, client }).complete(request)).resolves.toBe('');
++    expect(Number(heldMicros)).toBeGreaterThan(62_500);
++    expect(await segundo.totalEur()).toBe(0.04);
++    const { rows } = await pool.query('SELECT model, input_tokens, output_tokens, eur FROM llm_spend');
++    expect(rows).toEqual([{ model: 'claude-haiku-5-5', input_tokens: 60_000, output_tokens: 500, eur: '0.040000' }]);
++    expect((await pool.query('SELECT id FROM llm_spend_reservations')).rows).toEqual([]);
++  });
++});
++
+ test.skipIf(!process.env.DATABASE_URL)('D3_DOS_INSTANCIAS con dos pools Postgres y un único saldo', async () => {
+   await conPostgres(async (primero, segundo, pool, admin) => {
+     const bloqueo = await admin.connect();

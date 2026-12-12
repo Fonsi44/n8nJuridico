@@ -1,3 +1,68 @@
+Arreglos A05: NO CONFORME
+El plan ya exige trazas por caso y una regla previa, pero permite medir después del verificador, comparar brazos con resultados de caché cruzados y evaluar un índice por artículo mediante una interfaz que devuelve normas. Quedan además afirmaciones sin respaldo en el resumen de evidencia y una vía manual que omite explicitar la puerta por archivo.
+
+Reapertura D33 · `858b298..2af823d`. Se inspeccionaron los dos commits con `git show`. `1708fc6` registra D12 y adapta el plan al permiso del propietario. `2af823d` revisa la evidencia, el diseño de medición y el ciclo de integración, y versiona el recibo histórico de A05. La auditoría se limita a este rango.
+
+## Skills usadas
+
+- `superpowers:using-superpowers`: selección de instrucciones para la reapertura.
+- `superpowers:requesting-code-review`: segunda revisión independiente y contraste de sus hallazgos con fuentes y sondas locales.
+- `superpowers:verification-before-completion`: reproducción con y sin Git, lint documental y comprobación de la conservación del recibo.
+- `cierre-de-sesion`: lint, estado del árbol y cierre en este resultado. El encargo reserva al coordinador los cambios en Git y projectmem.
+
+## Bloqueado
+
+- Se cotejó el artículo de arXiv con la copia de su fuente original guardada en A05. La reapertura no hizo peticiones externas. El cotejo anterior de Ley Abierta se conserva íntegro y su texto permanece igual en este rango.
+- El lint documental necesita listar archivos versionados con Git. En el árbol real dio rc 0. Con `GIT_DIR=/nonexistent` dio rc 1, con `fatal: not a git repository: '/nonexistent'`. Las reproducciones focales sí corren sin Git y dan la misma salida.
+- El encargo excluye la actualización posterior de la spec. Las sondas usan fixtures y no acreditan resultados de ningún brazo futuro.
+
+## Cambiado
+
+- `tmp_codex/RESULTADO.md`: dictamen de reapertura antepuesto a la copia exacta del recibo anterior versionado, recuperada porque el archivo local faltaba.
+- `tmp_codex/salidas/reapertura-dictamen.md`: bloque de reapertura usado para ensamblar y comprobar el resultado.
+- `tmp_codex/salidas/reapertura-sonda.mjs`: sonda local para los dos cortes de evidencia, el contrato de `search` y la caché.
+- `tmp_codex/salidas/reapertura-puerta.mjs`: sonda local que contrasta el umbral agregado y la función de la CLI que comprueba archivos.
+- Los demás archivos `reapertura-*.txt` de `tmp_codex/salidas/` conservan salidas de las órdenes de abajo.
+
+## Encontrado
+
+### Qué se corrigió
+
+- **Regla de comparación del P1 original**. `recuperacion.md:40–54` ya manda fijar antes de medir las referencias por fecha, los faltantes, el denominador, recall de artículos necesarios y cobertura del conjunto, controles emparejados, umbral, réplicas y guardas. Separa el descarte por búsqueda de la adopción con respuesta completa. La batería conserva sellado y mitad ciega. Al concretar el prerregistro queda por asignar las tres réplicas y la única apertura ciega a sus fases respectivas.
+- **Precisión de las cifras y fuentes**. El 25/30 se refiere ahora a normas candidatas en casos respondibles, antes de T44. F0.421 ya describe +5,6 y −3,4 puntos y que su regla no da ganador. Polonia ya declara 264 de 300 recuperables y el desequilibrio de anotaciones (27 % del corpus frente al 100 % de las referencias). El P3 de Qwen3 y la unidad del 83/84 se cierran: el prerregistro F9-4-rerankb:12 fija Qwen3-Reranker-0.6B y el recibo F9-4-confirmacion3 mide documento y norma.
+- **Ciclo principal de integración**. `encargos-codex.md:43–50` ya pide `REVISION.md`, deja lo aprendido para después de integrar y usa la CLI de lotes partiendo de main limpio. La comprobación de main limpio y del avance después de puntuar se ve en `herramientas/codex.mjs:485–487,513–519`.
+- **D12 fiel a lo registrado por el propietario**. `docs/DECISIONES.md:19` conserva el permiso para los modelos locales sujeto a evidencia real y el presupuesto mensual previsto de 100 USD para OpenAI y 200 USD para Claude. `recuperacion.md:55–58` recoge el permiso de usar los créditos a criterio de Claude. `pjm search` devolvió las citas del propietario en `evt_e97cede8cf68454589f7` y `evt_5325150b259446498bcb`. El registro distingue esas cifras previstas del tope operativo de D3.
+
+### Hallazgos pendientes
+
+- **P1 · `docs/conocimiento/paginas/recuperacion.md:37–39`**. El instrumento ya se exige para todos los casos, pero «previos al redactor» admite tomar el corte después del verificador. En `src/pipeline/run.ts:240–254`, el corte de recuperación precede a la verificación, que puede filtrar bloques o abstenerse antes de redactar. La sonda `node --experimental-transform-types --disable-warning=ExperimentalWarning tmp_codex/salidas/reapertura-sonda.mjs`, rc 0, obtuvo `antesDelVerificador: ["a1","a2"]`, `antesDelRedactor: []`, `razon: "sin_evidencia"`. Contar esa segunda lista como recuperación convertiría un rechazo del verificador en dos fallos del buscador. El contrato de medición necesita declarar el corte de recuperación antes del verificador y registrar aparte lo que llega a redacción cuando interese medir esa etapa.
+- **P1 · `recuperacion.md:49–58`**. La página propone un índice por artículo y mide cada brazo como conector `search` del chat. El contrato actual devuelve `NormaMeta[]` (`src/sources/types.ts:4–15`) y el chat vuelve a leer los bloques de cada norma y los ordena con `selectBlocks` (`src/pipeline/run.ts:118–166`). La misma sonda, rc 0, pasó dos rankings de artículo opuestos en el resultado sintético de `search` para la misma norma, con tope de un bloque para hacer visible el orden. Ambos enviaron `["a1"]` al redactor. El conector de normas basta para la primera métrica. La de artículos necesita que cada brazo entregue su ranking al punto de selección de bloques, con vigencia y topes comunes.
+- **P1 · `recuperacion.md:43,57–58`**. «Misma caché» debe fijar el mismo régimen de caché con claves independientes por brazo o excluir la caché de búsquedas. El conector de chat usa `withCache` (`src/server/deps.ts:63–65`), cuya clave es fuente y hash de consulta y límite (`src/cache/cached-connector.ts:19–20,58–64`). La misma sonda, rc 0, reprodujo `cacheCompartida: ["A","A"]` y `cacheSeparada: "B"`. Con caché compartida, el segundo brazo puede devolver el resultado del primero sin consultarse, sesgando recall, latencia y coste.
+- **P2 · `recuperacion.md:7–9`**. La proporción se reproduce, pero se sigue omitiendo que proviene de una réplica inválida, de uso orientativo. `python3 -I tmp_codex/salidas/verificar-recuperacion.py`, rc 0, devuelve 25 abstenciones `sin_evidencia` sin ninguna norma esperada y 5 con alguna. `nl -ba docs/evidencia/2026-12-12-informe-nocturno.md | sed -n '12,25p'`, rc 0, identifica 12 abstenciones técnicas de causa indeterminada e invalida la réplica. El 25/30 describe ese subconjunto y no establece la causa de la baja cobertura general.
+- **P2 · `recuperacion.md:17–22,32–33`**. Se corrigió el veredicto de F0.421, pero la conclusión «la reescritura con LLM ayuda» no está aislada en el contraste y «el híbrido simple empeora» carece del comparador. El cotejo local de abajo, rc 0, muestra las mismas subpreguntas en los cuatro brazos de F0.421, 154/894 llamadas Haiku que volvieron al orden de fusión y empate a 77/84 entre denso e híbrido en F9.4. LX.RET1 mide la cadena descompuesta con RRF y reranking, sin un brazo que aísle el efecto de reescribir. La caída frente a la cadena reordenada no demuestra caída frente a denso.
+- **P2 · `recuperacion.md:25–33`**. Se corrigió el denominador polaco, pero la atribución de DTF contradice el resumen y las conclusiones de las ablaciones siguen siendo demasiado generales. El extracto de arXiv de abajo, rc 0, devuelve «using no model call before generation» en el propio resumen. La pseudo-relevancia cae 6,1 puntos en Hit@1 y sube 6,1 en Hit@20 y 9,9 en Hit@100. La reescritura aislada empeora en la cabeza, pero el análisis integrado en la cascada aporta 7,5 puntos en Hit@1. Tampoco se observó una mejora significativa de exactitud de cita con ASCR-H frente a DTF (67,3 % frente a 70,3 %, p=0,19). [Artículo original](https://arxiv.org/html/2608.30929v1)
+- **P2 · `docs/conocimiento/paginas/encargos-codex.md:49–51`**. El camino manual queda habilitado cuando la CLI se detiene «a medias», incluso si se detuvo al rechazar un archivo puntuable. La frase «verificación de la punta» admite tomar como suficiente el umbral global y pasar a `merge --ff-only` y `cerrar`. `node tmp_codex/salidas/reapertura-puerta.mjs`, rc 0, muestra 90 % agregado frente al mínimo de 85 %, mientras la función real de `herramientas/codex.mjs:428–440` rechaza `b.ts: 0.00 %`. La prueba es sintética y no hace operaciones Git. La ruta de recuperación debe conservar esa puerta antes de avanzar main, o seguir la skill de integración (:25–28) y diagnosticar el fallo o reducir el lote.
+
+Observación del recibo incorporado: el `diff --check` del rango completo señala una línea vacía al final de `codex_salida.log:100`. El mismo chequeo limitado a los tres documentos corregidos devuelve rc 0.
+
+## Órdenes ejecutadas
+
+- `git status --short`, `git rev-parse --short HEAD`, `git log --oneline 858b298..2af823d`, `git show --stat 1708fc6`, `git show --stat 2af823d`, `git show 1708fc6 -- docs/DECISIONES.md docs/conocimiento/paginas/recuperacion.md`, `git show 2af823d` y `git diff --unified=2 858b298..2af823d -- docs/DECISIONES.md docs/conocimiento/paginas`: rc 0. HEAD `2af823d`, dos commits, árbol versionado limpio. Se guardaron ambos shows y el diff documental.
+- `node herramientas/saber.mjs lint`: rc 0, «ok: 18 páginas» y avisos de topes 40/40 y 30/30. Con `GIT_DIR=/nonexistent`: rc 1 porque el lint enumera páginas con Git.
+- `git diff --check 858b298..2af823d`: rc 2 por el log del recibo. `git diff --check 858b298..2af823d -- docs/DECISIONES.md docs/conocimiento/paginas/encargos-codex.md docs/conocimiento/paginas/recuperacion.md`: rc 0.
+- `python3 -I tmp_codex/salidas/verificar-recuperacion.py`: rc 0 en ambas ejecuciones, con y sin `GIT_DIR=/nonexistent`. `cmp tmp_codex/salidas/reapertura-replica{,-sin-git}.txt`: rc 0. 105 casos, 38 respuestas sin candidatas visibles y 67 abstenciones sin bloques visibles.
+- `node --experimental-transform-types --disable-warning=ExperimentalWarning tmp_codex/salidas/reapertura-sonda.mjs`: rc 0 con y sin `GIT_DIR=/nonexistent`. `cmp tmp_codex/salidas/reapertura-sonda{,-sin-git}.txt`: rc 0. El primer intento sin transformación requirió habilitarla por un parámetro de propiedad TypeScript (rc 1). El siguiente requirió completar la ficha sintética conforme al esquema de caché (rc 1).
+- `node tmp_codex/salidas/reapertura-puerta.mjs`: rc 0 con y sin `GIT_DIR=/nonexistent`. `cmp tmp_codex/salidas/reapertura-puerta-{normal,sin-git}.txt`: rc 0.
+- `node herramientas/codex.mjs --help`: rc 0. Confirma la sintaxis de lotes y `--autor-claude`. Se contrastó con `nl -ba .agents/skills/integrar-encargo/SKILL.md | sed -n '10,55p'` y las líneas de la CLI indicadas en los hallazgos.
+- Con `base=/Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/RECIBOS`, `rg -n 'mismas subpreguntas|154 de 894|5,6|−3,4|5 puntos|57 de 84|2,38' "$base"/{20261029_F9-4-confirmacion3/DECISION.md,20261122_F0421/{PRERREGISTRO,RESULTADO}.md,20261122_LX-RET1/RECIBO.md}` y `rg -n -i 'qwen3|bge.m3' "$base"/{20261028_F9-4-rerankb,20261029_F9-4-confirmacion3}/PRERREGISTRO.md`: rc 0 en ambas órdenes. Salidas `reapertura-cotejo-local.txt` y `reapertura-qwen.txt`.
+- `sed -n '23p;156p;334p;451p;455p;459p;504p' tmp_codex/salidas/web-arxiv-html.txt`: rc 0, salida `reapertura-arxiv.txt`. `nl -ba docs/evidencia/2026-12-12-informe-nocturno.md | sed -n '12,25p'`: rc 0, réplica inválida.
+- Desde `/Users/fonsi/Documents/n8nJuridico`: `pjm brief` y `pjm search` para «modelos locales», «100 dólares», «200 dólares», «créditos de OpenAI» y «D12». Todos rc 0, con salidas en `tmp_codex/salidas/reapertura-pjm-*.txt` del worktree.
+- Comprobación final por bytes con `python3 -I`: dictamen al principio y recibo de A05 íntegro al final, rc 0. `git status --short`: rc 0 sin cambios versionados.
+
+Siguiente paso: Que el autor corrija los puntos pendientes del plan y del ciclo de integración, y devuelva el arreglo para verificación D33.
+
+---
+
 Recuperación: NO CONFORME
 
 **A05 · Auditoría cruzada D33.** Revisé `6df996b..858b298e26aba8d842115a2eff07c7b0f9a755fd`, según la delimitación de A04 y el último SHA indicado. El rango real contiene diez commits, incluidos T50 de Codex como contexto de integración y la última corrección de la página de recuperación. Apliqué las restricciones de ruta de los trailers. El archivo `AUDITADO_HASTA` del árbol todavía apunta a `cb034e5`. El corte `6df996b` es el alcance de este encargo. T48 (reapertura) y T52 quedan para la enmienda 3.

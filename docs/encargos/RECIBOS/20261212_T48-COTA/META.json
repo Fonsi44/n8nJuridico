@@ -2,15 +2,15 @@
   "tarjeta": "T48-COTA",
   "rama": "codex/cota",
   "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-cota",
-  "base_oid": "f5f049dd939ea0718c8cf91f459352113d5c1121",
+  "base_oid": "5e16b710c0b88a76ec0ed2142bf2666acb4d71d1",
   "modelo": "gpt-6.2-sol",
   "esfuerzo": "high",
   "exit": 0,
   "vencido": false,
-  "segundos": 471,
-  "lineas_diff": 118,
+  "segundos": 1536,
+  "lineas_diff": 475,
   "resultado_md": true,
   "broker_cerrado": true,
-  "encargo_sha256": "052defcc4d86c76ebe9455d24f83ab6f93c41bc07fc3c105d95b096488a9a499",
-  "fin_utc": "2026-12-12T01:03:42.906Z"
+  "encargo_sha256": "f53b598dc2c6c20d82303febea47c103c215a4d120ac82761fedc0de1de95da4",
+  "fin_utc": "2026-12-12T02:48:32.723Z"
 }

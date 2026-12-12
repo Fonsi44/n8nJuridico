@@ -1,5 +1,69 @@
+diff --git a/eval/cli.ts b/eval/cli.ts
+index 03996d4..f09d41d 100644
+--- a/eval/cli.ts
++++ b/eval/cli.ts
+@@ -1,6 +1,7 @@
+ // NUEVO-PORQUE: pnpm eval. Monta runQuestion con Haiku real (mismo proveedor y control de gasto que el chat, D3/D9)
+ // y el mismo conector del BOE con caché de Postgres.
+ import { execFileSync } from 'node:child_process';
++import Anthropic from '@anthropic-ai/sdk';
+ import pg from 'pg';
+ import { createPgSpendStore } from '../src/llm/budget';
+ import { createProvider } from '../src/llm/provider';
+@@ -19,7 +20,7 @@ function resolverRevisionGit(): string {
+   return revision;
+ }
+ 
+-const { bateria, replicas } = opcionesEval(process.argv.slice(2));
++const { bateria, replicas, etapa } = opcionesEval(process.argv.slice(2));
+ const revisionGit = (() => {
+   try {
+     return resolverRevisionGit();
+@@ -36,7 +37,21 @@ const pool = new pg.Pool({ connectionString: databaseUrl });
+ try {
+   let gastoMicroEur = 0n;
+   const spend = createPgSpendStore(pool, (micros) => { gastoMicroEur += micros; });
+-  const llm = limitarModeloEval(createProvider(process.env, { spend }), process.env.LLM_MODEL ?? '');
++  const provider = createProvider(process.env, { spend });
++  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
++  const modelo = process.env.LLM_MODEL ?? '';
++  const llm = limitarModeloEval(provider, modelo, async ({ system, messages, effort, jsonSchema }) => {
++    const { input_tokens } = await client.messages.countTokens({
++      model: modelo,
++      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
++      messages,
++      output_config: {
++        effort: effort ?? 'medium',
++        ...(jsonSchema && { format: { type: 'json_schema', schema: jsonSchema } }),
++      },
++    });
++    return input_tokens;
++  }, etapa);
+   const ahora = () => new Date();
+   const vigilancia = vigilarBoe(fetch, ahora);
+   const boe = { ...vigilancia, connector: crearConectorBoe(pool, vigilancia.fetch) };
+@@ -47,7 +62,7 @@ try {
+       llm, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
+     }),
+     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
+-    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador, implicacion,
++    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador, implicacion, etapa,
+     presupuesto: {
+       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
+       precios: {
+@@ -75,7 +90,9 @@ try {
+     aprobadoDesarrollo: lote.aprobadoDesarrollo, duracionEstimadaSegundos: lote.duracionEstimadaSegundos,
+     informes: lote.informes.map(({ archivo, replica, resumen, deriva, corteBoe }) => ({ archivo, replica, resumen, deriva, corteBoe })),
+   };
+-  console.log(JSON.stringify(resumen, null, 2));
++  console.log(JSON.stringify({
++    ...resumen, ...(etapa && { etapa, etapaParcial: true }), estimacion: primero.estimacion,
++  }, null, 2));
+   process.exitCode = lote.codigoSalida;
+ } catch (error) {
+   console.error(error instanceof Error ? error.message : String(error));
 diff --git a/eval/run.ts b/eval/run.ts
-index 68abf61..dc601fb 100644
+index 68abf61..e5a5c6c 100644
 --- a/eval/run.ts
 +++ b/eval/run.ts
 @@ -9,7 +9,7 @@ import { verifyQuote } from '../src/core/quotes';
@@ -11,56 +75,86 @@ index 68abf61..dc601fb 100644
  import type { FinalAnswer, RunQuestion } from '../src/pipeline/contrato';
  import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
  import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
-@@ -25,7 +25,7 @@ export const MAX_EVIDENCIA = 8;
+@@ -25,11 +25,13 @@ export const MAX_EVIDENCIA = 8;
  const JUEZ = 'juez-v2';
  const VERSION_BATERIA = /^v\d+\.\d+$/u;
  const ESPERAS_REINTENTO_MS = [1000, 2000];
 -const LIMITE_ENTRADA = 64 * 1024;
-+const LIMITE_ENTRADA = 192 * 1024;
++const LIMITE_ENTRADA_TOKENS = 95_000;
  const MAX_TOKENS = {
    [PLANNER_SYSTEM]: 2000, [WRITER_SYSTEM]: 4000, [VERIFIER_SYSTEM]: 1000, [IMPLICACION_SYSTEM]: 2000,
  };
-@@ -85,12 +85,36 @@ function entradaEstimada(peticion: Peticion, modelo: string): number {
+ type Peticion = Parameters<LlmProvider['complete']>[0];
++type ContarTokens = (peticion: Peticion) => Promise<number>;
++type Etapa = 'busqueda';
+ 
+ class FalloBoeTransitorio extends Error {}
+ class LecturaBoeAusente extends Error {}
+@@ -85,13 +87,58 @@ function entradaEstimada(peticion: Peticion, modelo: string): number {
    return Buffer.byteLength(JSON.stringify(peticion)) + Buffer.byteLength(JSON.stringify(modelo)) + 1024;
  }
  
+-export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider {
 +type CausaEval = Omit<LlmFailureCause, 'sitio' | 'estadoHttp'> & {
-+  sitio: 'cota_entrada' | 'cota_salida' | 'verificador_invalido' | 'implicacion_invalida';
++  sitio: 'cota_entrada' | 'cota_salida' | 'verificador_invalido' | 'implicacion_invalida' | 'contador_tokens' | 'etapa_busqueda';
 +  entradaEstimada?: number;
++  tokensEntrada?: number;
 +  limite?: number;
 +  maxTokens?: number;
 +  limiteMaxTokens?: number;
 +};
 +
-+function falloModeloEval(mensaje: string, causa: CausaEval): LlmUnavailableError {
++function falloModeloEval(mensaje: string, causa: CausaEval, estadoHttp: number | null = null): LlmUnavailableError {
 +  // El pipeline conserva la causa íntegra al construir la abstención. Estos sitios son exclusivos del evaluador.
-+  const causaTecnica = { ...causa, estadoHttp: null };
++  const causaTecnica = { ...causa, estadoHttp };
 +  return new LlmUnavailableError(mensaje, causaTecnica as unknown as LlmFailureCause);
 +}
 +
- export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider {
++async function contarEntrada(peticion: Peticion, entrada: number, contarTokens: ContarTokens) {
++  try {
++    const tokens = await contarTokens(peticion);
++    if (!Number.isSafeInteger(tokens) || tokens < 0) throw new RangeError('Recuento de tokens inválido');
++    return tokens;
++  } catch (error) {
++    const estado = error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : null;
++    throw falloModeloEval('No se pudieron contar los tokens de entrada', {
++      sitio: 'contador_tokens', clase: error instanceof Error ? error.name : 'Error',
++      entradaEstimada: entrada, limite: LIMITE_ENTRADA_TOKENS,
++    }, estado);
++  }
++}
++
++async function limitarEntrada(peticion: Peticion, modelo: string, contarTokens: ContarTokens, etapa?: Etapa) {
++  if (peticion.system === PLANNER_SYSTEM) return;
++  const entrada = entradaEstimada(peticion, modelo);
++  const tokensEntrada = entrada > LIMITE_ENTRADA_TOKENS ? await contarEntrada(peticion, entrada, contarTokens) : undefined;
++  const detalle = { entradaEstimada: entrada, limite: LIMITE_ENTRADA_TOKENS, tokensEntrada };
++  if (etapa === 'busqueda') {
++    throw falloModeloEval('La etapa parcial termina tras la búsqueda', { ...detalle, sitio: 'etapa_busqueda', clase: 'etapa_parcial' });
++  }
++  if (tokensEntrada !== undefined && tokensEntrada > LIMITE_ENTRADA_TOKENS) {
++    throw falloModeloEval('La llamada excede la cota de evaluación', { ...detalle, sitio: 'cota_entrada', clase: 'tokens_contados' });
++  }
++}
++
++export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens: ContarTokens, etapa?: Etapa): LlmProvider {
    return { async complete(peticion) {
-     // Con BOE en vivo el tamaño de las versiones se conoce tras planificar. Aplica la cota antes de facturar.
+-    // Con BOE en vivo el tamaño de las versiones se conoce tras planificar. Aplica la cota antes de facturar.
 -    if (peticion.advisor || peticion.maxTokens !== MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS]
 -      || (peticion.system !== PLANNER_SYSTEM && entradaEstimada(peticion, modelo) > LIMITE_ENTRADA)) {
 -      throw new LlmUnavailableError('La llamada excede la cota de evaluación');
 +    const limiteMaxTokens = MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS];
-+    if (peticion.advisor || peticion.maxTokens !== limiteMaxTokens) {
++    const soloBusqueda = etapa === 'busqueda' && peticion.system !== PLANNER_SYSTEM;
++    if (!soloBusqueda && (peticion.advisor || peticion.maxTokens !== limiteMaxTokens)) {
 +      throw falloModeloEval('La llamada excede la cota de evaluación', {
 +        sitio: 'cota_salida', clase: peticion.advisor ? 'advisor' : 'maxTokens', maxTokens: peticion.maxTokens, limiteMaxTokens,
 +      });
-+    }
-+    if (peticion.system !== PLANNER_SYSTEM) {
-+      const entrada = entradaEstimada(peticion, modelo);
-+      if (entrada > LIMITE_ENTRADA) {
-+        throw falloModeloEval('La llamada excede la cota de evaluación', {
-+          sitio: 'cota_entrada', clase: 'entrada_estimada', entradaEstimada: entrada, limite: LIMITE_ENTRADA,
-+        });
-+      }
      }
++    await limitarEntrada(peticion, modelo, contarTokens, etapa);
      const salida = await llm.complete(peticion);
      return comprobarSalida(peticion, salida);
-@@ -99,13 +123,15 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider
+   } };
+@@ -99,13 +146,15 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider
  
  async function comprobarSalida(peticion: Peticion, salida: string): Promise<string> {
    if (peticion.system === VERIFIER_SYSTEM && parseVerificacion(salida) === null) {
@@ -78,8 +172,296 @@ index 68abf61..dc601fb 100644
    }
    return salida;
  }
+@@ -129,6 +178,7 @@ interface Opciones {
+   esfuerzoRedactor?: 'medium' | 'high';
+   verificador?: boolean;
+   implicacion?: boolean;
++  etapa?: Etapa;
+   boe?: BoeEvaluacion;
+   esperar?: (ms: number) => Promise<void>;
+   presupuesto?: Presupuesto;
+@@ -145,14 +195,18 @@ export function comprobarArbolEvaluacion(estadoPorcelana: string): void {
+ }
+ 
+ export function opcionesEval(args: string[]) {
+-  const { values } = parseArgs({ args, options: { bateria: { type: 'string' }, replicas: { type: 'string' } } });
++  const { values } = parseArgs({ args, options: {
++    bateria: { type: 'string' }, replicas: { type: 'string' }, etapa: { type: 'string' },
++  } });
+   const bateria = values.bateria ?? 'v1.1';
+   if (!VERSION_BATERIA.test(bateria)) throw new Error('--bateria debe tener el formato vN.N');
+   const cantidad = values.replicas ?? '1';
+   if (!/^\d+$/u.test(cantidad)) throw new Error('--replicas debe ser un entero positivo');
+   const replicas = Number(cantidad);
+   validarReplicas(replicas);
+-  return { bateria, replicas };
++  const { etapa } = values;
++  if (etapa !== undefined && etapa !== 'busqueda') throw new Error('--etapa debe ser busqueda');
++  return { bateria, replicas, ...(etapa && { etapa: 'busqueda' as const }) };
+ }
+ 
+ async function leerBateriaSellada(casosPath: string, prerregistroPath: string, version: string) {
+@@ -330,6 +384,8 @@ async function validarBateria(
+     else rechazados.push(incidencia);
+   };
+   let corteBoe: Incidencia | undefined;
++  // La etapa parcial ejercita todo el banco sellado sin ejecutar sus controles de adjudicación.
++  if (opciones.etapa === 'busqueda') return { validos: casos, rechazados, deriva, tecnicos, ...progreso, corteBoe };
+   for (const c of casos) {
+     try {
+       const evidencia = await evidenciaConReintento(c, opciones, progreso, leerNorma, bloquesControl);
+@@ -393,10 +449,12 @@ function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto[
+   }, modelo);
+   // Solo falla la fuente antes del verificador, redactor e implicación. Cada intento admite dos planes.
+   const intentos = opciones.boe === undefined ? 1 : 1 + ESPERAS_REINTENTO_MS.length;
+-  return intentos * 2 * cotaLlamada(entradaPlan, PLANNER_SYSTEM)
+-    + cotaLlamada(LIMITE_ENTRADA, WRITER_SYSTEM)
+-    + (opciones.verificador === false ? 0 : cotaLlamada(LIMITE_ENTRADA, VERIFIER_SYSTEM))
+-    + (opciones.implicacion ? cotaLlamada(LIMITE_ENTRADA, IMPLICACION_SYSTEM) : 0);
++  const cotaPlan = intentos * 2 * cotaLlamada(entradaPlan, PLANNER_SYSTEM);
++  if (opciones.etapa === 'busqueda') return cotaPlan;
++  return cotaPlan
++    + cotaLlamada(LIMITE_ENTRADA_TOKENS, WRITER_SYSTEM)
++    + (opciones.verificador === false ? 0 : cotaLlamada(LIMITE_ENTRADA_TOKENS, VERIFIER_SYSTEM))
++    + (opciones.implicacion ? cotaLlamada(LIMITE_ENTRADA_TOKENS, IMPLICACION_SYSTEM) : 0);
+ }
+ 
+ async function estimarLote(opciones: Opciones, casos: EvalCase[], replicas: number, modelo: string) {
+@@ -416,18 +474,24 @@ async function estimarLote(opciones: Opciones, casos: EvalCase[], replicas: numb
+   if (!Number.isSafeInteger(costeMicroEur) || costeMicroEur > saldoMicroEur) {
+     throw new Error(`La evaluación estima ${costeEstimadoEur.toFixed(4)} € y quedan ${saldoEur.toFixed(4)} €. Se requiere la aprobación del propietario antes de lanzarla.`);
+   }
+-  return { origen: 'maxTokens', costeEstimadoEur, saldoEur, costePorCasoEur: (Math.max(0, ...porCaso) / 1_000_000) };
++  return {
++    origen: 'maxTokens', limiteEntradaTokens: LIMITE_ENTRADA_TOKENS,
++    costeEstimadoEur, saldoEur, costePorCasoEur: Math.max(0, ...porCaso) / 1_000_000,
++  };
++}
++
++function esCorteDeBusqueda(sitio: string | undefined) {
++  return sitio === 'etapa_busqueda' || sitio === 'contador_tokens';
+ }
+ 
+ function corregirFalloFuente(final: FinalAnswer, boe?: BoeEvaluacion): FinalAnswer {
+-  if (boe?.falloTransitorio?.() && final.kind === 'abstention' && final.reason === 'llm_no_disponible') {
+-    return { ...final, reason: 'fuente_no_disponible' };
+-  }
+-  return final;
++  if (final.kind !== 'abstention' || final.reason !== 'llm_no_disponible') return final;
++  if (esCorteDeBusqueda(final.causaTecnica?.sitio)) return final;
++  return boe?.falloTransitorio?.() ? { ...final, reason: 'fuente_no_disponible' } : final;
+ }
+ 
+ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+-  const { boe } = opciones;
++  const { boe, etapa } = opciones;
+   const veredictos: Verdict[] = [];
+   const respuestas: ReturnType<typeof describirRespuesta>[] = [];
+   const erroresPipeline: Incidencia[] = [];
+@@ -445,12 +509,15 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector:
+           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+         return asistida;
+       });
++      if (etapa === 'busqueda') respuestas.push(describirRespuesta(c.id, respuesta));
+       if (boe?.bloqueo() !== undefined) {
+         return { veredictos, respuestas, erroresPipeline, ...progreso,
+           corteBoe: { caseId: c.id, motivo: `BOE respondió HTTP ${boe.bloqueo()}` } };
+       }
+-      veredictos.push(judge(c, respuesta));
+-      respuestas.push(describirRespuesta(c.id, respuesta));
++      if (etapa !== 'busqueda') {
++        veredictos.push(judge(c, respuesta));
++        respuestas.push(describirRespuesta(c.id, respuesta));
++      }
+     } catch (error) {
+       const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };
+       if (boe?.bloqueo() !== undefined) return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: incidencia };
+@@ -463,7 +530,7 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector:
+ function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: string, modelo: string, sha256Fixtures?: string) {
+   const { umbral, presupuesto } = opciones;
+   return {
+-    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: sha256Fixtures, fuente: opciones.boe ? 'boe-vivo' : 'fixtures',
++    ...(opciones.etapa === 'busqueda' ? { etapa: opciones.etapa, etapaParcial: true } : { juez: JUEZ }), bateria, sha256Bateria, sha256Fixtures: sha256Fixtures, fuente: opciones.boe ? 'boe-vivo' : 'fixtures',
+     revisionGit: opciones.revisionGit, umbral, modelo, sha256CambiosGit: createHash('sha256').update('').digest('hex'),
+     esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
+     implicacion: opciones.implicacion ?? false, precios: presupuesto?.precios,
+@@ -499,6 +566,34 @@ function etiquetaLote(bateria: string, replicas: number, aprobado: boolean) {
+   return { v1Aprobada, aprobadoDesarrollo: aprobado && !v1Aprobada };
+ }
+ 
++function resumirBusqueda(resultados: Awaited<ReturnType<typeof evaluarCasos>>, total: number) {
++  const fallos = resultados.respuestas.filter((respuesta) => respuesta.kind === 'abstention');
++  const peticionesGrandesRechazadas = fallos.filter(({ causaTecnica }) =>
++    causaTecnica !== undefined && esCorteDeBusqueda(causaTecnica.sitio)
++    && 'entradaEstimada' in causaTecnica && Number(causaTecnica.entradaEstimada) > LIMITE_ENTRADA_TOKENS,
++  ).length;
++  const tecnicas = fallos.filter(({ reason, causaTecnica }) =>
++    String(causaTecnica?.sitio) !== 'etapa_busqueda' && ['llm_no_disponible', 'fuente_no_disponible', 'presupuesto'].includes(reason),
++  ).length;
++  const erroresTecnicos = resultados.erroresPipeline.length + tecnicas;
++  return { total, tecnicas, erroresTecnicos, peticionesGrandesRechazadas, reintentos: resultados.reintentos };
++}
++
++function resumirReplica(
++  etapa: Etapa | undefined, resultados: Awaited<ReturnType<typeof evaluarCasos>>, veredictos: Verdict[],
++  casos: EvalCase[], opciones: NonNullable<Parameters<typeof summarize>[2]>, corteBoe?: Incidencia,
++) {
++  if (etapa === 'busqueda') {
++    const resumen = resumirBusqueda(resultados, casos.length);
++    return {
++      resumen: { ...resumen, codigoSalida: corteBoe || resumen.erroresTecnicos > casos.length * 0.02 ? 2 : 0 },
++      mensaje: corteBoe?.motivo,
++    };
++  }
++  const resumen = summarize(veredictos, casos, opciones);
++  return { resumen, mensaje: resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : corteBoe?.motivo };
++}
++
+ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+   validarReplicas(replicas);
+   const { casosPath, prerregistroPath, salidaDir, ahora, presupuesto, boe } = opciones;
+@@ -515,6 +610,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+   const lote = `${inicio.replaceAll(':', '-')}-${randomUUID()}`;
+   await mkdir(salidaDir, { recursive: true });
+ 
++  const etapaArchivo = opciones.etapa === 'busqueda' ? '-busqueda' : '';
+   async function ejecutarReplica(replica: number) {
+     const gastoInicial = presupuesto?.gastoEvaluacionEur() ?? 0;
+     const desde = boe?.consultas.length;
+@@ -523,12 +619,11 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+     const costeEur = presupuesto === undefined ? undefined
+       : Math.round((presupuesto.gastoEvaluacionEur() - gastoInicial) * 1_000_000) / 1_000_000;
+     const veredictos = [...resultados.veredictos, ...validacion.tecnicos];
+-    const resumen = summarize(veredictos, casos, {
++    const { resumen, mensaje } = resumirReplica(opciones.etapa, resultados, veredictos, casos, {
+       enVivo: boe !== undefined, deriva: validacion.deriva.map(({ caseId }) => caseId),
+       reintentos: resultados.reintentos + validacion.reintentos, bloqueada: corteBoe !== undefined,
+-    });
+-    const mensaje = resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : corteBoe?.motivo;
+-    const archivo = `${lote}-r${replica}.json`;
++    }, corteBoe);
++    const archivo = `${lote}${etapaArchivo}-r${replica}.json`;
+     const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
+     return {
+       ...config, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
+@@ -540,17 +635,23 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+   const informes: [Awaited<ReturnType<typeof ejecutarReplica>>, ...Awaited<ReturnType<typeof ejecutarReplica>>[]] = [
+     await ejecutarReplica(1),
+   ];
+-  for (let replica = 2; replica <= replicas && !informes.at(-1)?.corteBoe; replica++) {
++  for (let replica = 2; replica <= replicas && informes.at(-1)?.resumen.codigoSalida !== 2; replica++) {
+     informes.push(await ejecutarReplica(replica));
+   }
+   const codigoSalida = informes.reduce<number>((peor, informe) => Math.max(peor, informe.resumen.codigoSalida), 0);
+-  const aprobado = codigoSalida === 0;
++  const aprobado = codigoSalida === 0 && opciones.etapa !== 'busqueda';
+   const etiqueta = etiquetaLote(bateria, replicas, aprobado);
+-  for (const informe of informes) {
+-    Object.assign(informe.resumen, etiqueta);
++  const etiquetar = (informe: Awaited<ReturnType<typeof ejecutarReplica>>) => ({
++    ...informe, resumen: { ...informe.resumen, ...etiqueta },
++  });
++  const [primero, ...resto] = informes;
++  const publicados: [ReturnType<typeof etiquetar>, ...ReturnType<typeof etiquetar>[]] = [
++    etiquetar(primero), ...resto.map(etiquetar),
++  ];
++  for (const informe of publicados) {
+     await guardarInforme(salidaDir, informe.archivo, JSON.stringify(informe, null, 2) + '\n');
+   }
+-  return { informes, aprobado, ...etiqueta, codigoSalida, duracionEstimadaSegundos };
++  return { informes: publicados, aprobado, ...etiqueta, codigoSalida, duracionEstimadaSegundos };
+ }
+ 
+ export async function ejecutarEvaluacion(opciones: Opciones) {
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index 590b667..aa28ce8 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -213,7 +213,9 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
+ }
+ 
+ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
+-  if (error instanceof BudgetExceededError) return abstain(state, 'presupuesto');
++  if (error instanceof BudgetExceededError) {
++    return abstain(state, 'presupuesto', undefined, { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null });
++  }
+   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
+   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
+   console.error('[runQuestion] error inesperado', logDetail(error));
+diff --git a/tests/eval/cli.test.ts b/tests/eval/cli.test.ts
+index 17a5ddb..4e1139c 100644
+--- a/tests/eval/cli.test.ts
++++ b/tests/eval/cli.test.ts
+@@ -1,5 +1,6 @@
+ import { afterEach, expect, test, vi } from 'vitest';
+ import { parseIsoDate } from '../../src/domain/types';
++import { WRITER_SYSTEM } from '../../src/pipeline/prompts';
+ 
+ const dobles = vi.hoisted(() => ({
+   conector: { source: 'boe' as const },
+@@ -7,15 +8,18 @@ const dobles = vi.hoisted(() => ({
+   montarPipeline: vi.fn(),
+   ejecutar: vi.fn(),
+   end: vi.fn(),
++  contar: vi.fn(),
++  complete: vi.fn(() => { throw new Error('prohibido llamar al modelo'); }),
+ }));
+ 
+ vi.mock('node:child_process', () => ({
+   execFileSync: vi.fn().mockReturnValueOnce('a'.repeat(40)).mockReturnValueOnce(''),
+ }));
++vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { countTokens: dobles.contar }; } }));
+ vi.mock('pg', () => ({ default: { Pool: class { end = dobles.end; } } }));
+ vi.mock('../../src/llm/provider', async (importar) => ({
+   ...(await importar<typeof import('../../src/llm/provider')>()),
+-  createProvider: () => ({ complete: vi.fn(() => { throw new Error('prohibido llamar al modelo'); }) }),
++  createProvider: () => ({ complete: dobles.complete }),
+ }));
+ vi.mock('../../src/server/deps', async (importar) => ({
+   ...(await importar<typeof import('../../src/server/deps')>()),
+@@ -24,7 +28,7 @@ vi.mock('../../src/server/deps', async (importar) => ({
+ vi.mock('../../src/pipeline/run', () => ({ createRunQuestion: dobles.montarPipeline }));
+ vi.mock('../../eval/run', async (importar) => ({
+   ...(await importar<typeof import('../../eval/run')>()),
+-  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1 }),
++  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1, etapa: 'busqueda' }),
+   ejecutarReplicas: dobles.ejecutar,
+ }));
+ 
+@@ -33,14 +37,29 @@ afterEach(() => {
+   vi.restoreAllMocks();
+ });
+ 
+-test('la CLI conecta el BOE compartido e IMPLICACION con el pipeline y el lote', async () => {
++test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema en la etapa de búsqueda', async () => {
+   vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
+   vi.stubEnv('IMPLICACION', 'on');
++  vi.stubEnv('LLM_MODEL', 'claude-haiku-5-5');
++  dobles.contar.mockResolvedValue({ input_tokens: 95_001 });
+   dobles.crearConector.mockReturnValue(dobles.conector);
+   dobles.ejecutar.mockImplementation(async (opciones, replicas) => {
+     expect(replicas).toBe(1);
+-    expect(opciones).toMatchObject({ implicacion: true, boe: { connector: dobles.conector } });
++    expect(opciones).toMatchObject({ etapa: 'busqueda', implicacion: true, boe: { connector: dobles.conector } });
+     opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector);
++    const messages = [{ role: 'user', content: 'a'.repeat(100_000) }];
++    const schema = { type: 'object', additionalProperties: false };
++    const [{ llm }] = dobles.montarPipeline.mock.calls[0]!;
++    await expect(llm.complete({
++      system: WRITER_SYSTEM, messages, maxTokens: 4000, effort: 'high', jsonSchema: schema,
++    })).rejects.toMatchObject({ causa: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 } });
++    expect(dobles.contar).toHaveBeenCalledExactlyOnceWith({
++      model: 'claude-haiku-5-5',
++      system: [{ type: 'text', text: WRITER_SYSTEM, cache_control: { type: 'ephemeral' } }],
++      messages,
++      output_config: { effort: 'high', format: { type: 'json_schema', schema } },
++    });
++    expect(dobles.complete).not.toHaveBeenCalled();
+     return { informes: [{ resumen: {}, archivo: 'fixture.json' }], codigoSalida: 0 };
+   });
+   const consola = vi.spyOn(console, 'log').mockImplementation(() => {});
 diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
-index 398af91..f49fd8a 100644
+index 398af91..5ddf0d1 100644
 --- a/tests/eval/run.test.ts
 +++ b/tests/eval/run.test.ts
 @@ -22,7 +22,7 @@ import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
@@ -91,8 +473,23 @@ index 398af91..f49fd8a 100644
  ) {
    const temporales = join('tmp_codex', 'salidas');
    await mkdir(temporales, { recursive: true });
-@@ -655,9 +655,13 @@ test('bloquea la entrada sobredimensionada, el advisor y los máximos no presupu
-   const modelo = limitarModeloEval({ complete }, 'fixture');
+@@ -325,7 +325,9 @@ test('la puerta de tres réplicas exige que apruebe también la de menor cobertu
+     const lote = await ejecutarReplicas({ ...opciones, crearRunQuestion, esfuerzoRedactor: 'high', verificador: false }, 3);
+     expect(llamadas).toBe(300);
+     expect(lote).toMatchObject({ aprobado: false, codigoSalida: 1 });
+-    expect(lote.informes.map(({ resumen }) => resumen.cobertura)).toEqual([1, 1, 0.79]);
++    expect(lote.informes.map(({ resumen }) => resumen)).toMatchObject([
++      { cobertura: 1 }, { cobertura: 1 }, { cobertura: 0.79 },
++    ]);
+     expect(lote.informes.every(({ resumen }) => !resumen.v1Aprobada)).toBe(true);
+     for (const [i, informe] of lote.informes.entries()) {
+       expect(informe).toMatchObject({ replica: i + 1, esfuerzoRedactor: 'high', verificador: false });
+@@ -652,12 +654,16 @@ test('el transporte distingue 5xx, fallo de conexión y errores definitivos', as
+ 
+ test('bloquea la entrada sobredimensionada, el advisor y los máximos no presupuestados antes de facturar', async () => {
+   const complete = vi.fn<LlmProvider['complete']>().mockResolvedValueOnce('plan').mockResolvedValueOnce('{');
+-  const modelo = limitarModeloEval({ complete }, 'fixture');
++  const modelo = limitarModeloEval({ complete }, 'fixture', async () => 95_001);
    const messages = [{ role: 'user' as const, content: 'abc' }];
    const redactar = { system: WRITER_SYSTEM, messages, maxTokens: 4000 };
 -  await expect(modelo.complete({ ...redactar, advisor: true })).rejects.toThrow('excede la cota');
@@ -108,12 +505,13 @@ index 398af91..f49fd8a 100644
      .rejects.toThrow('excede la cota');
    expect(complete).not.toHaveBeenCalled();
    await expect(modelo.complete({ system: PLANNER_SYSTEM, messages, maxTokens: 2000 })).resolves.toBe('plan');
-@@ -665,6 +669,65 @@ test('bloquea la entrada sobredimensionada, el advisor y los máximos no presupu
+@@ -665,12 +671,78 @@ test('bloquea la entrada sobredimensionada, el advisor y los máximos no presupu
    expect(complete).toHaveBeenCalledTimes(2);
  });
  
 +test.each([
-+  { sitio: 'cota_entrada', clase: 'entrada_estimada', llamadas: 1 },
++  { sitio: 'cota_entrada', clase: 'tokens_contados', llamadas: 1 },
++  { sitio: 'contador_tokens', clase: 'Error', llamadas: 1 },
 +  { sitio: 'cota_salida', clase: 'advisor', llamadas: 0 },
 +  { sitio: 'verificador_invalido', clase: 'salida_invalida', llamadas: 2 },
 +  { sitio: 'implicacion_invalida', clase: 'salida_invalida', llamadas: 3 },
@@ -128,12 +526,15 @@ index 398af91..f49fd8a 100644
 +    .mockResolvedValueOnce(JSON.stringify(plan))
 +    .mockResolvedValueOnce(sitio === 'verificador_invalido' ? '{' : caso.borrador_oro)
 +    .mockResolvedValueOnce('{');
-+  const limitado = limitarModeloEval({ complete }, 'fixture');
++  const limitado = limitarModeloEval({ complete }, 'fixture', async () => {
++    if (sitio === 'contador_tokens') throw new Error('fallo del contador');
++    return 95_001;
++  });
 +  const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
 +    crear: (hoy, connector) => createRunQuestion({
 +      llm: { complete(peticion) {
 +        if (sitio === 'cota_salida') return limitado.complete({ ...peticion, advisor: true });
-+        if (sitio === 'cota_entrada' && peticion.system === WRITER_SYSTEM) {
++        if (['cota_entrada', 'contador_tokens'].includes(sitio) && peticion.system === WRITER_SYSTEM) {
 +          return limitado.complete({ ...peticion, messages: [{ role: 'user', content: 'a'.repeat(200 * 1024) }] });
 +        }
 +        return limitado.complete(peticion);
@@ -146,44 +547,87 @@ index 398af91..f49fd8a 100644
 +    const { archivo } = await resultado;
 +    expect(complete).toHaveBeenCalledTimes(llamadas);
 +    expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
-+      respuestas: [{ caseId: caso.id, kind: 'abstention', reason: 'llm_no_disponible', causaTecnica: { sitio, clase, estadoHttp: null } }],
++      respuestas: [{ caseId: caso.id, kind: 'abstention', reason: 'llm_no_disponible', causaTecnica: {
++        sitio, clase, estadoHttp: null, ...(sitio === 'cota_entrada' && { tokensEntrada: 95_001, limite: 95_000 }),
++      } }],
 +    });
 +  } finally {
 +    await rm(dir, { recursive: true, force: true });
 +  }
 +});
 +
-+test('admite una petición de 100 KiB y corta una de 200 KiB con el tamaño estimado y el límite', async () => {
++test('admite 95.000 tokens contados y corta 95.001 antes de facturar', async () => {
 +  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue('borrador');
 +  const nombre = 'fixture';
-+  const limitado = limitarModeloEval({ complete }, nombre);
-+  const peticion = (kib: number) => ({
-+    system: WRITER_SYSTEM, messages: [{ role: 'user' as const, content: 'x'.repeat(kib * 1024) }], maxTokens: 4000,
-+  });
-+  await expect(limitado.complete(peticion(100))).resolves.toBe('borrador');
-+  const grande = peticion(200);
++  const contar = vi.fn().mockResolvedValueOnce(95_000).mockResolvedValueOnce(95_001);
++  const limitado = limitarModeloEval({ complete }, nombre, contar);
++  const grande = {
++    system: WRITER_SYSTEM, messages: [{ role: 'user' as const, content: 'x'.repeat(200 * 1024) }], maxTokens: 4000,
++  };
++  await expect(limitado.complete(grande)).resolves.toBe('borrador');
 +  await expect(limitado.complete(grande)).rejects.toMatchObject({
 +    causa: {
 +      sitio: 'cota_entrada', entradaEstimada: Buffer.byteLength(JSON.stringify(grande)) + Buffer.byteLength(JSON.stringify(nombre)) + 1024,
-+      limite: 192 * 1024,
++      tokensEntrada: 95_001, limite: 95_000,
 +    },
 +  });
-+  expect(complete).toHaveBeenCalledExactlyOnceWith(peticion(100));
++  expect(contar.mock.calls).toEqual([[grande], [grande]]);
++  expect(complete).toHaveBeenCalledExactlyOnceWith(grande);
 +});
 +
  test('distingue la salida mal formada de un rechazo válido de implicación sin volver a facturar', async () => {
    const frase = 'Afirmación sobre la duración del arrendamiento.';
    const complete = vi.fn<LlmProvider['complete']>()
-@@ -829,7 +892,7 @@ test('la cota admite justo el límite de entrada serializada y reconoce un verif
+     .mockResolvedValueOnce('{"frases":[]}')
+     .mockResolvedValueOnce('{"frases":[{"indice":0,"deduce":false,"motivo":"no se deduce"}]}');
+-  const modelo = limitarModeloEval({ complete }, 'fixture');
++  const modelo = limitarModeloEval({ complete }, 'fixture', async () => 95_001);
+   await expect(comprobarImplicacion(modelo, 'Pregunta', [frase])).rejects.toThrow('La implicación devolvió una salida inválida');
+   await expect(comprobarImplicacion(modelo, 'Pregunta', [frase])).resolves.toEqual({ kind: 'veredicto', rechazadas: new Set([0]) });
+   expect(complete).toHaveBeenCalledTimes(2);
+@@ -686,11 +758,11 @@ test('la cota incluye seis planes en vivo y una llamada por etapa activa, redond
+     await resultado;
+     const lote = await ejecutarReplicas({ ...base, implicacion: true }, 2);
+     expect(lote.informes[0].estimacion).toEqual({
+-      origen: 'maxTokens', saldoEur: 1, costeEstimadoEur: 0.038018, costePorCasoEur: 0.019009,
++      origen: 'maxTokens', limiteEntradaTokens: 95_000, saldoEur: 1, costeEstimadoEur: 0.038018, costePorCasoEur: 0.019009,
+     });
+     const simple = await ejecutarEvaluacion({ ...base, verificador: false });
+     expect(simple.estimacion).toEqual({
+-      origen: 'maxTokens', saldoEur: 1, costeEstimadoEur: 0.016007, costePorCasoEur: 0.016007,
++      origen: 'maxTokens', limiteEntradaTokens: 95_000, saldoEur: 1, costeEstimadoEur: 0.016007, costePorCasoEur: 0.016007,
+     });
+   } finally {
+     await rm(dir, { recursive: true, force: true });
+@@ -823,19 +895,22 @@ test('valida los límites completos de batería y réplicas y acepta un estado g
+   expect(() => comprobarArbolEvaluacion('  \n')).not.toThrow();
+ });
+ 
+-test('la cota admite justo el límite de entrada serializada y reconoce un verificador bien formado', async () => {
++test('omite el contador hasta 95.000 bytes inclusive y reconoce un verificador bien formado', async () => {
+   const salida = '{"responde":false,"refs":[],"motivo":"","fragmento":""}';
+   const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(salida);
++  const contar = vi.fn().mockResolvedValue(95_000);
    const nombre = 'fixture';
-   const modelo = limitarModeloEval({ complete }, nombre);
+-  const modelo = limitarModeloEval({ complete }, nombre);
++  const modelo = limitarModeloEval({ complete }, nombre, contar);
    const pedido = { system: WRITER_SYSTEM, messages: [{ role: 'user' as const, content: '' }], maxTokens: 4000 };
 -  const n = 64 * 1024 - 1024 - Buffer.byteLength(JSON.stringify(nombre)) - Buffer.byteLength(JSON.stringify(pedido));
-+  const n = 192 * 1024 - 1024 - Buffer.byteLength(JSON.stringify(nombre)) - Buffer.byteLength(JSON.stringify(pedido));
++  const n = 95_000 - 1024 - Buffer.byteLength(JSON.stringify(nombre)) - Buffer.byteLength(JSON.stringify(pedido));
    pedido.messages[0]!.content = 'x'.repeat(n);
    await expect(modelo.complete(pedido)).resolves.toBe(salida);
++  expect(contar).not.toHaveBeenCalled();
    pedido.messages[0]!.content += 'x';
-@@ -876,7 +939,8 @@ test('presupuesta tarifa máxima de entrada y respeta el saldo exacto en microeu
+-  await expect(modelo.complete(pedido)).rejects.toThrow('excede la cota');
++  await expect(modelo.complete(pedido)).resolves.toBe(salida);
+   await expect(modelo.complete({ system: VERIFIER_SYSTEM, messages: [], maxTokens: 1000 })).resolves.toBe(salida);
+-  expect(complete).toHaveBeenCalledTimes(2);
++  expect(contar).toHaveBeenCalledTimes(1);
++  expect(complete).toHaveBeenCalledTimes(3);
+ });
+ 
+ test('distingue el timeout del cliente del fallo de transporte y reconoce HTTP 500', async () => {
+@@ -876,7 +951,8 @@ test('presupuesta tarifa máxima de entrada y respeta el saldo exacto en microeu
    const { dir, resultado, opciones } = await ejecutar(JSON.stringify(caso));
    const precios = { entrada: 1, cacheRead: 2, cacheWrite: 3, salida: 1 };
    let gasto = 0;
@@ -193,7 +637,7 @@ index 398af91..f49fd8a 100644
    try {
      await resultado;
      const base = { ...opciones, presupuesto };
-@@ -894,7 +958,7 @@ test('presupuesta tarifa máxima de entrada y respeta el saldo exacto en microeu
+@@ -894,7 +970,7 @@ test('presupuesta tarifa máxima de entrada y respeta el saldo exacto en microeu
      gasto = -1;
      await expect(ejecutarEvaluacion(base)).rejects.toThrow('El gasto acumulado no es válido');
      const exacto = informe.estimacion!.costeEstimadoEur;
@@ -202,3 +646,162 @@ index 398af91..f49fd8a 100644
      await expect(ejecutarEvaluacion(base)).resolves.toMatchObject({ estimacion: { saldoEur: exacto } });
    } finally {
      await rm(dir, { recursive: true, force: true });
+@@ -944,3 +1020,138 @@ test('la cita de otro artículo no satisface un ancla aunque el pasaje aparezca
+     await rm(dir, { recursive: true, force: true });
+   }
+ });
++
++test('el lote en vivo se detiene después de guardar la primera réplica inválida', async () => {
++  const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)));
++  const connector = fixtures.createFixtureConnector(dirFixtures);
++  const run = vi.fn(async () => abstencion('llm_no_disponible'));
++  try {
++    await resultado;
++    const lote = await ejecutarReplicas({
++      ...opciones, boe: { connector, consultas: [], bloqueo: () => undefined }, crearRunQuestion: () => run,
++    }, 3);
++    expect(lote.codigoSalida).toBe(2);
++    expect(lote.informes).toHaveLength(1);
++    expect(lote.informes[0].resumen).toMatchObject({ erroresTecnicos: 1 });
++    expect(run).toHaveBeenCalledTimes(1);
++    expect(await readdir(dir)).toContain(lote.informes[0].archivo);
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test('un fallo del contador en evaluación completa es terminal aunque el BOE haya fallado antes', async () => {
++  const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)));
++  const complete = vi.fn<LlmProvider['complete']>();
++  const contar = vi.fn().mockRejectedValueOnce(new Error('contador ocupado')).mockResolvedValue(95_000);
++  const limitado = limitarModeloEval({ complete }, 'fixture', contar);
++  const esperar = vi.fn(async () => {});
++  try {
++    await resultado;
++    const informe = await ejecutarEvaluacion({
++      ...opciones, esperar,
++      boe: {
++        connector: fixtures.createFixtureConnector(dirFixtures), consultas: [],
++        bloqueo: () => undefined, falloTransitorio: () => true,
++      },
++      crearRunQuestion: (hoy, connector) => createRunQuestion({
++        llm: { complete(peticion) {
++          if (peticion.system === PLANNER_SYSTEM) return Promise.resolve(JSON.stringify({
++            standaloneQuestion: casoMuestra(0).pregunta, ambito: 'civil', refDate: hoy,
++            normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }],
++            keyTerms: ['duración', 'arrendamiento'],
++          }));
++          return limitado.complete({ ...peticion, messages: [{ role: 'user', content: 'x'.repeat(100_000) }] });
++        } },
++        connectors: [connector], today: () => hoy, failedRatioThreshold: 0.3, maxEvidence: 8, verificador: false,
++      }),
++    });
++    expect(esperar).not.toHaveBeenCalled();
++    expect(complete).not.toHaveBeenCalled();
++    expect(informe).toMatchObject({
++      resumen: { codigoSalida: 2, erroresTecnicos: 1 },
++      respuestas: [{ reason: 'llm_no_disponible', causaTecnica: { sitio: 'contador_tokens' } }],
++    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta los rechazos grandes sin juez', async () => {
++  const caso = casoMuestra(0);
++  const plan = {
++    standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
++    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }],
++    keyTerms: ['duración', 'arrendamiento'],
++  };
++  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(JSON.stringify(plan));
++  const contar = vi.fn().mockResolvedValue(95_001);
++  const limitado = limitarModeloEval({ complete }, 'fixture', contar, 'busqueda');
++  const { dir, resultado, opciones } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
++    crear: (hoy, connector) => createRunQuestion({
++      llm: { complete(peticion) {
++        if (peticion.system === WRITER_SYSTEM) {
++          return limitado.complete({ ...peticion, messages: [{ role: 'user', content: 'x'.repeat(100_000) }] });
++        }
++        return limitado.complete(peticion);
++      } },
++      connectors: [connector], today: () => hoy, failedRatioThreshold: 0.3, maxEvidence: 8, verificador: false,
++    }),
++  });
++  try {
++    await resultado;
++    complete.mockClear();
++    contar.mockClear();
++    const esperar = vi.fn(async () => {});
++    const busqueda = {
++      ...opciones, etapa: 'busqueda' as const, esperar,
++      boe: {
++        connector: fixtures.createFixtureConnector(dirFixtures), consultas: [],
++        bloqueo: () => undefined, falloTransitorio: () => true,
++      },
++    };
++    const lote = await ejecutarReplicas(busqueda, 3);
++    expect(esperar).not.toHaveBeenCalled();
++    expect(lote).toMatchObject({ codigoSalida: 0, aprobado: false, v1Aprobada: false, aprobadoDesarrollo: false });
++    expect(lote.informes).toHaveLength(3);
++    expect(complete.mock.calls.map(([p]) => p.system)).toEqual(Array(3).fill(PLANNER_SYSTEM));
++    expect(contar).toHaveBeenCalledTimes(3);
++    for (const { archivo } of lote.informes) {
++      expect(archivo).toMatch(/-busqueda-r[123]\.json$/u);
++      expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
++        etapa: 'busqueda', etapaParcial: true, veredictos: [],
++        resumen: { erroresTecnicos: 0, peticionesGrandesRechazadas: 1 },
++        respuestas: [{
++          caseId: caso.id, kind: 'abstention',
++          candidatas: ['BOE-A-1994-26003'], intentos: ['boe: arrendamientos'],
++          causaTecnica: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 },
++        }],
++      });
++    }
++    contar.mockRejectedValueOnce(Object.assign(new Error('contador ocupado'), { status: 429 }));
++    const invalido = await ejecutarReplicas(busqueda, 3);
++    expect(invalido.informes).toHaveLength(1);
++    expect(invalido.informes[0]).toMatchObject({
++      resumen: { codigoSalida: 2, erroresTecnicos: 1, peticionesGrandesRechazadas: 1 },
++      respuestas: [{ causaTecnica: { sitio: 'contador_tokens', estadoHttp: 429 } }],
++    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test('acepta la etapa de búsqueda y rechaza etapas desconocidas', () => {
++  expect(opcionesEval(['--etapa', 'busqueda'])).toEqual({ bateria: 'v1.1', replicas: 1, etapa: 'busqueda' });
++  expect(() => opcionesEval(['--etapa', 'redaccion'])).toThrow('--etapa debe ser busqueda');
++});
++
++test('la búsqueda corta una petición pequeña posterior al plan sin contador ni proveedor', async () => {
++  const complete = vi.fn<LlmProvider['complete']>();
++  const contar = vi.fn();
++  const modelo = limitarModeloEval({ complete }, 'fixture', contar, 'busqueda');
++  await expect(modelo.complete({
++    system: WRITER_SYSTEM, messages: [{ role: 'user', content: 'abc' }], maxTokens: 1, advisor: true,
++  })).rejects.toMatchObject({ causa: { sitio: 'etapa_busqueda', tokensEntrada: undefined } });
++  expect(contar).not.toHaveBeenCalled();
++  expect(complete).not.toHaveBeenCalled();
++});
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index 896293e..c133c4b 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -705,6 +705,15 @@ test.each([
+   expect(complete).toHaveBeenCalledTimes(1);
+ });
+ 
++test('el presupuesto agotado conserva su causa técnica', async () => {
++  const { deps, emit, complete } = setup();
++  complete.mockRejectedValueOnce(new BudgetExceededError('fallo interno'));
++  expect(await runQuestion(q, deps, emit)).toMatchObject({
++    kind: 'abstention', reason: 'presupuesto',
++    causaTecnica: { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null },
++  });
++});
++
+ test('la abstención del redactor conserva la causa técnica y el mensaje público', async () => {
+   const { deps, emit, complete } = setup();
+   const causa = { sitio: 'conexion', clase: 'InternalServerError', estadoHttp: 503 } as const;
