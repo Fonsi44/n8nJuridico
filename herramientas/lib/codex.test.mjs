@@ -67,7 +67,7 @@ test("D22: un encargo no carga ningún MCP; Codex usa CLI", () => {
   assert.deepEqual(mcpActivos([{ name: "projectmem", enabled: true }, { name: "context7", enabled: false }]), ["projectmem"]);
 });
 
-test("D24: el modelo es siempre gpt-6.2-sol", () => assert.equal(MODELO_CODEX, "gpt-6.2-sol"));
+test("D24: el modelo es siempre gpt-6.3-astra", () => assert.equal(MODELO_CODEX, "gpt-6.3-astra"));
 
 test("D24: el esfuerzo sale de la línea «Complejidad:» del encargo", () => {
   assert.equal(esfuerzoDe("# T\nComplejidad: baja (un archivo)\n"), "low");

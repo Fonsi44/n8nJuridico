@@ -34,7 +34,7 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
    (`codex-companion.mjs task --write --cwd <worktree> --prompt-file PROMPT.md`), apaga el broker
    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
    Antes de lanzar borra el resultado anterior. El recibo solo copia y acredita un archivo escrito desde el inicio de la ejecución.
-   Modelo siempre `gpt-6.2-sol` (D24). El esfuerzo sale de la línea `Complejidad:` del ENCARGO, que «comprobar»
+   Modelo siempre `gpt-6.3-astra` (D24). El esfuerzo sale de la línea `Complejidad:` del ENCARGO, que «comprobar»
    exige: baja→low (un archivo, sin diseño), media→medium (varios archivos, interfaces dadas),
    alta→high (diseño o integración con efectos), muy alta→xhigh (núcleo crítico o mucha incertidumbre).
    Sin MCP (D22): `.codex/config.toml` del repo los apaga todos (exige proyecto de confianza; un servidor

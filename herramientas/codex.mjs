@@ -3,7 +3,7 @@
 // Uso (desde la raíz del repo):
 //   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-wt-<slug> + recibo con ENCARGO.md
 //   node herramientas/codex.mjs comprobar <TARJETA>         secciones obligatorias y huecos
-//   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.2-sol; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
+//   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.3-astra; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
 //   node herramientas/codex.mjs estado                      trabajos del plugin
 //   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
 //   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama (solo si ya está integrada)

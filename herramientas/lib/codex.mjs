@@ -51,7 +51,7 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
 `;
 
 // D24: Codex trabaja siempre con este modelo; el esfuerzo depende de la complejidad del encargo.
-export const MODELO_CODEX = "gpt-6.2-sol";
+export const MODELO_CODEX = "gpt-6.3-astra";
 const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhigh" };
 
 /** Esfuerzo según la línea «Complejidad: baja|media|alta|muy alta» del encargo; null si falta o no vale. */
