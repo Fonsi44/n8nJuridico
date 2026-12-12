@@ -165,3 +165,9 @@ La migración 020 conserva el enlace cifrado con una clave derivada para ese pro
 Editar, cerrar o eliminar la cita, desconectar el servicio o volver a autorizarlo retira el enlace local. Una confirmación tardía conserva el recibo para evitar duplicados, sin restaurar el enlace de un permiso anterior. Los cambios locales no cancelan la reunión externa. La actualización exige otra revisión. Para cancelar un evento ya entregado hay que gestionarlo con su proveedor.
 
 No se ha solicitado ningún consentimiento nuevo, transmitido una cita ni abierto una reunión real. La puerta de salida del motor y los recibos de ambas cuentas siguen pendientes.
+
+## Gestión de permisos en la cuenta
+
+En [Conexiones](http://localhost:3100/integraciones), el recuento de permisos guardados y el de retiradas por revisar son independientes. Una autorización antigua se puede retirar aunque se haya apagado el servicio. El recuento de la pestaña indica cuántos servicios se muestran para ese proveedor. El estado de la fila indica si está disponible.
+
+La desconexión bloquea temporalmente las demás operaciones del listado y el cambio de proveedor. Al terminar, el resultado recibe el foco y queda fuera de las filas que pueden desaparecer. Con Microsoft incluye los enlaces oficiales al portal personal y al de trabajo para retirar el consentimiento. El aviso de esa operación se conserva durante la actualización de la lista. Si se recarga la página, los enlaces siguen disponibles en «Permisos». No hay seguimiento en Cotejo de la decisión que se tome en el portal de Microsoft.

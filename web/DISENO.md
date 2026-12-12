@@ -188,3 +188,9 @@ La fila de agenda reúne las tres altas. En pantallas estrechas los botones llev
 ### Reunión en línea
 
 En una cita pendiente, «Reunión en línea» separa la videollamada de la descarga de calendario. El diálogo presenta el proveedor elegido, la fecha y el horario de Madrid y un título editable. El texto explica quién podrá abrir el enlace. El aviso junto a la acción principal identifica qué falta para revisar y enviar. Se revisaron las capturas de Meet y Teams a 1440, 1024 y 390 píxeles. En móvil se apilan los dos destinos y se conserva la hora junto al día.
+
+### Conexiones y retirada de permisos
+
+El mismo icono de nube y catorce filas seguidas dificultaban encontrar un servicio. Ahora hay un icono por uso y se puede filtrar el listado por proveedor cuando hay más de dos opciones. La cuenta muestra los permisos guardados y las retiradas por revisar por separado. El estado de la fila ocupa una línea propia en columnas pequeñas. El aviso de desconexión permanece sobre los filtros y recibe el foco aunque desaparezca el servicio.
+
+Al revisar el panel, el clic en los controles de filtro llegaba a su etiqueta. Se amplió el control nativo a toda la pestaña y se comprobó también con las flechas. En la variante sin permisos, axe identificó una región con desplazamiento sin acceso por teclado en móvil. Se le dio el nombre de la vista y un foco interior para no recortar el indicador.

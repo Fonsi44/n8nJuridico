@@ -153,3 +153,133 @@ test("puedo quitar un permiso antiguo con el servicio apagado y distinguir una r
   );
   await accesible(page);
 });
+
+test("la retirada de Outlook deja instrucciones aunque su fila desaparezca al actualizar", async ({
+  page,
+}) => {
+  const cuenta = await conCuenta(page);
+  esquemaPrueba.parse(process.env.WEB_ESQUEMA_PRUEBA);
+  await transaccion(async (c) => {
+    const r = await c.query<{ id: string }>("SELECT id FROM cuentas WHERE correo=$1", [cuenta.correo]);
+    for (const servicio of ["outlook", "onedrive"]) {
+      await guardarConexion(c, randomBytes(32), r.rows[0].id, {
+        proveedor: "microsoft",
+        servicio,
+        alcances: [],
+        acceso: randomUUID(),
+        vence: new Date(0),
+      });
+    }
+  });
+  await page.goto("/integraciones");
+  const quitar = page.getByRole("button", { name: "Desconectar Correo de Outlook", exact: true });
+  const otra = page.getByRole("button", { name: "Desconectar OneDrive personal" });
+  const google = page.getByRole("radio", { name: "Google", exact: true });
+  await expect(page.getByText("2 permisos guardados")).toBeVisible();
+  await quitar.click();
+  await transaccion(async (c) => {
+    // Mantener abierta la operación real en PostgreSQL hasta comprobar el panel.
+    await c.query("SELECT id FROM cuentas WHERE correo=$1 FOR UPDATE", [cuenta.correo]);
+    const inicio = page.waitForRequest(
+      (p) => p.method() === "DELETE" && p.url().endsWith("/microsoft/outlook"),
+      { timeout: 3000 },
+    );
+    await page.getByRole("button", { name: "Confirmar desconexión" }).click();
+    await inicio;
+    await expect(quitar).toBeDisabled({ timeout: 1500 });
+    await expect.soft(google).toBeDisabled({ timeout: 1500 });
+    await expect.soft(otra).toBeDisabled({ timeout: 1500 });
+  });
+  await expect(quitar).toHaveCount(0);
+  await expect(otra).toBeEnabled();
+  await expect(page.getByText("Un permiso guardado", { exact: true })).toBeVisible();
+  const fila = page.getByRole("heading", { name: "Correo de Outlook", exact: true });
+  await expect(fila).toHaveCount(activas ? 1 : 0);
+  const aviso = page
+    .getByRole("status")
+    .filter({ hasText: "Complete la retirada del permiso en su cuenta de Microsoft" });
+  await expect(aviso).toBeVisible();
+  await expect(aviso).toContainText("Correo de Outlook");
+  await expect(aviso.getByRole("link", { name: "Microsoft personal" })).toHaveAttribute(
+    "href",
+    "https://account.live.com/consent/Manage",
+  );
+  await expect(aviso.getByRole("link", { name: "Microsoft de trabajo" })).toHaveAttribute(
+    "href",
+    "https://myapps.microsoft.com/",
+  );
+  await expect(aviso).toBeFocused();
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await accesible(page);
+    await captura(page, "retirada-outlook-" + width);
+  }
+  await page.reload();
+  await expect(aviso).toHaveCount(0);
+});
+
+test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveedor", async ({
+  page,
+}) => {
+  await conCuenta(page);
+  await page.goto("/integraciones");
+  await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
+  const lista = page.getByRole("list", { name: "Servicios de la cuenta" });
+  await expect(lista.getByRole("listitem")).toHaveCount(activas ? 14 : 2);
+  const proveedores = page.getByRole("group", { name: "Filtrar por proveedor" });
+  if (!activas) {
+    await expect(proveedores).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Sin conectar otra cuenta" })).toBeVisible();
+    await expect(lista.getByText("Desactivado", { exact: true })).toHaveCount(2);
+    await page.setViewportSize({ width: 390, height: 575 });
+    const region = page.getByRole("region", { name: "Conexiones", exact: true });
+    await region.focus();
+    await expect(region).toBeFocused();
+    const ayuda = region.getByText(/Durante las pruebas/);
+    await expect(ayuda).not.toBeInViewport();
+    await page.keyboard.press("End");
+    await expect(ayuda).toBeInViewport();
+    await accesible(page);
+    return;
+  }
+  const filtrar = (nombre: string) => proveedores.getByRole("radio", { name: nombre, exact: true });
+  await expect(filtrar("Todos")).toBeChecked();
+  const google = [
+    "Google Drive",
+    "Google Calendar",
+    "Gmail",
+    "Google Docs",
+    "Contactos de Google",
+    "Google Tasks",
+    "Google Meet",
+  ];
+  const microsoft = [
+    "OneDrive personal",
+    "Calendario de Outlook",
+    "Correo de Outlook",
+    "Word en OneDrive",
+    "Contactos de Outlook",
+    "Microsoft To Do",
+    "Microsoft Teams",
+  ];
+  const encabezados = lista.getByRole("heading");
+  await filtrar("Todos").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(filtrar("Google")).toBeChecked();
+  await expect(encabezados).toHaveText(google);
+  await expect(lista.getByText("Desactivado", { exact: true })).toHaveCount(4);
+  await expect(lista.getByRole("button", { name: /^Conectar/ })).toHaveCount(3);
+  await page.keyboard.press("ArrowRight");
+  await expect(filtrar("Microsoft")).toBeChecked();
+  await expect(encabezados).toHaveText(microsoft);
+  await expect(lista.getByText("Desactivado", { exact: true })).toHaveCount(4);
+  await expect(lista.getByRole("button", { name: /^Conectar/ })).toHaveCount(3);
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await accesible(page);
+    await captura(page, "permisos-microsoft-" + width);
+  }
+  await filtrar("Todos").check({ timeout: 2000 });
+  await expect(encabezados).toHaveCount(14);
+  await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
+});

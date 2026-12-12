@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
 import { ArrowUpRight, Unplug } from "lucide-react";
@@ -7,9 +6,24 @@ import { Dialogo, useDialogo } from "../Dialogo";
 import type { Permiso } from "@/lib/integraciones/boveda";
 
 const mensaje = z.object({ message: z.string() });
-async function gestionar(s: Permiso, quitar: boolean) {
+export type ResultadoRetirada = { nombre: string; texto: string; manual: boolean };
+export type ControlServicio = {
+  servicio: Permiso & { nombre: string };
+  conectada: boolean;
+  retirada: boolean;
+  activa: boolean;
+};
+function resultadoRetirada(revocada: boolean | null, manual: boolean) {
+  if (revocada) return "Google confirmó la retirada de los permisos.";
+  if (revocada === null && !manual) return "No queda una conexión local que retirar.";
+  return manual
+    ? "Se retiró el acceso local. Complete la retirada del permiso en su cuenta de Microsoft."
+    : "Se retiró el acceso local. Espere 30 segundos para reintentarlo o revise el permiso en su cuenta de Google.";
+}
+async function gestionar(s: ControlServicio["servicio"], quitar: boolean) {
   const peticion = await fetch("/api/integraciones/" + s.proveedor + "/" + s.servicio, {
     method: quitar ? "DELETE" : "POST",
+    signal: AbortSignal.timeout(20000),
   });
   const datos: unknown = await peticion.json();
   if (!peticion.ok) return mensaje.parse(datos).message;
@@ -22,34 +36,31 @@ async function gestionar(s: Permiso, quitar: boolean) {
     return "";
   }
   const r = z.object({ revocada: z.boolean().nullable(), manual: z.boolean() }).parse(datos);
-  if (r.revocada) return "Google confirmó la retirada de los permisos.";
-  if (r.revocada === null && !r.manual) return "No queda una conexión local que retirar.";
-  return s.proveedor === "google"
-    ? "Se retiró el acceso local. Espere 30 segundos para reintentarlo o revise el permiso en su cuenta de Google."
-    : "Se retiró el acceso local. Complete la retirada del permiso en su cuenta de Microsoft.";
+  return { nombre: s.nombre, texto: resultadoRetirada(r.revocada, r.manual), manual: r.manual };
 }
 export function Administrar({
   servicio,
   conectada,
   retirada,
   activa,
-}: {
-  servicio: Permiso & { nombre: string };
-  conectada: boolean;
-  retirada: boolean;
-  activa: boolean;
+  alRetirar,
+  pendiente,
+  esperar,
+}: ControlServicio & {
+  alRetirar: (resultado: ResultadoRetirada) => void;
+  pendiente: boolean;
+  esperar: (v: boolean) => void;
 }) {
-  const router = useRouter();
   const dialogo = useDialogo();
-  const [pendiente, esperar] = useState(false);
   const [aviso, avisar] = useState("");
   async function aplicar(quitar: boolean) {
     if (pendiente) return;
     esperar(true);
     avisar("");
     try {
-      avisar(await gestionar(servicio, quitar));
-      if (quitar) router.refresh();
+      const resultado = await gestionar(servicio, quitar);
+      if (typeof resultado === "string") return avisar(resultado);
+      alRetirar(resultado);
     } catch {
       avisar("No se pudo confirmar el cambio. Revise sus conexiones e inténtelo de nuevo.");
     } finally {
@@ -81,9 +92,7 @@ export function Administrar({
         referencia={dialogo.referencia}
         clase="cuenta-dialogo"
       >
-        <p>
-          Se borrará el permiso guardado aquí. Los documentos que ya importó seguirán en sus expedientes.
-        </p>
+        <p>Se borrará el permiso guardado aquí. Las copias ya importadas seguirán en sus expedientes.</p>
         <p>
           {servicio.proveedor === "google"
             ? "Google retirará todos los permisos de esta identidad en el mismo proyecto. Cotejo desconectará también los demás servicios de Google de esa identidad."

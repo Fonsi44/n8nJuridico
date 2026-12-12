@@ -1,8 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Cloud, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
+import {
+  CalendarDays,
+  ContactRound,
+  FilePenLine,
+  Files,
+  KeyRound,
+  ListChecks,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+  Video,
+} from "lucide-react";
 import { Escritorio } from "@/componentes/Escritorio";
-import { Administrar } from "@/componentes/cuenta/Permiso";
+import { PanelConexiones, type FilaServicio } from "@/componentes/cuenta/PanelConexiones";
+import { ConsentimientoMicrosoft } from "@/componentes/cuenta/ConsentimientoMicrosoft";
 import { leerAviso } from "@/lib/integraciones/avisos";
 import { cuentaActual, sesionActual } from "@/lib/cuenta/sesion";
 import { transaccion } from "@/lib/bd/conexion";
@@ -47,15 +59,7 @@ function Permisos() {
         <a target="_blank" rel="noreferrer" href="https://myaccount.google.com/connections">
           Google
         </a>
-        ,{" "}
-        <a target="_blank" rel="noreferrer" href="https://account.live.com/consent/Manage">
-          Microsoft personal
-        </a>{" "}
-        o{" "}
-        <a target="_blank" rel="noreferrer" href="https://myapps.microsoft.com/">
-          Microsoft de trabajo
-        </a>
-        .
+        , <ConsentimientoMicrosoft />.
       </p>
       <p>
         <Link href="/legal/privacidad">Consultar la política de privacidad</Link>
@@ -76,15 +80,25 @@ function estadoVisible(activa: boolean, conexion?: Estado) {
 
 const mostrarServicio = (s: Servicio, conexion?: Estado) =>
   !!conexion || s.uso === "documento" || integracionActiva(s.bandera);
-function Fila({ s, conexiones }: { s: Servicio; conexiones: Estado[] }) {
+const iconos = {
+  documento: Files,
+  correo: Mail,
+  cliente: ContactRound,
+  agenda: CalendarDays,
+  tarea: ListChecks,
+  escrito: FilePenLine,
+  reunion: Video,
+};
+function filaServicio(s: Servicio, conexiones: Estado[]): FilaServicio[] {
   const conexion = conexiones.find((c) => c.proveedor === s.proveedor && c.servicio === s.servicio);
-  if (!mostrarServicio(s, conexion)) return null;
+  if (!mostrarServicio(s, conexion)) return [];
   const activa = disponible(s);
-  return (
-    <li className="servicio-cuenta">
+  const Icono = iconos[s.uso];
+  const descripcion = (
+    <>
       <header className="entre">
         <h2 className="linea">
-          <Cloud size={21} />
+          <Icono size={21} />
           {s.nombre}
         </h2>
         <span className="ayuda">{estadoVisible(activa, conexion)}</span>
@@ -104,13 +118,45 @@ function Fila({ s, conexiones }: { s: Servicio; conexiones: Estado[] }) {
           antes de volver a conectar.
         </p>
       )}
-      <Administrar
-        servicio={{ nombre: s.nombre, proveedor: s.proveedor, servicio: s.servicio }}
-        activa={activa}
-        conectada={!!conexion && !conexion.vencida}
-        retirada={conexion?.retirada ?? false}
-      />
-    </li>
+    </>
+  );
+  return [
+    {
+      servicio: { nombre: s.nombre, proveedor: s.proveedor, servicio: s.servicio },
+      activa,
+      conectada: !!conexion && !conexion.vencida,
+      retirada: conexion?.retirada ?? false,
+      descripcion,
+    },
+  ];
+}
+
+function Resumen({ conexiones }: { conexiones: Estado[] }) {
+  const n = conexiones.filter((c) => !c.retirada).length;
+  const pendientes = conexiones.length - n;
+  const texto = n === 1 ? "Un permiso guardado" : n + " permisos guardados";
+  return (
+    <p className="resumen-permisos linea">
+      <KeyRound size={17} />
+      <strong>{n ? texto : "Ningún permiso guardado"}</strong>
+      {pendientes > 0 && (
+        <span>
+          {pendientes === 1 ? "Una retirada por revisar" : pendientes + " retiradas por revisar"}
+        </span>
+      )}
+    </p>
+  );
+}
+
+function OpcionesLocales() {
+  return (
+    <aside className="operaciones-locales" aria-labelledby="alternativas">
+      <h2 id="alternativas">Sin conectar otra cuenta</h2>
+      <p>
+        En el expediente puede subir archivos, importar un correo .eml con sus adjuntos y añadir clientes
+        a mano. Desde la agenda puede descargar un recordatorio .ics.
+      </p>
+    </aside>
   );
 }
 
@@ -126,29 +172,28 @@ export default async function Conexiones({
     transaccion((c) => estadoConexiones(c, cuenta.id)),
     searchParams,
   ]);
+  const filas = servicios.flatMap((s) => filaServicio(s, conexiones));
   const justificante = await leerAviso(cuenta.id, await sesionActual(), params.aviso);
   const aviso = justificante
     ? justificante.nombre + " · " + resultados.get(justificante.resultado)
     : null;
   return (
     <Escritorio perfil={perfil} titulo="Conexiones" tituloPanel="Permisos" folios={<Permisos />}>
-      <div className="vista-despacho">
+      <div
+        className="vista-despacho vista-conexiones"
+        role="region"
+        aria-labelledby="titulo-conexiones"
+        tabIndex={0}
+      >
         <div className="hoja-despacho conexiones-cuenta">
-          <h1>Conexiones</h1>
+          <h1 id="titulo-conexiones">Conexiones</h1>
+          <Resumen conexiones={conexiones} />
           <p>
-            Decida qué servicios puede usar Cotejo con su cuenta. Conecte cada uno con la misma identidad
-            que utilizó al entrar.
+            Use la misma identidad con la que entró en Cotejo. Puede retirar un permiso aunque el
+            servicio esté desactivado.
           </p>
-          {aviso && (
-            <p role="status" className="aviso-conexion">
-              {aviso}
-            </p>
-          )}
-          <ul>
-            {servicios.map((s) => (
-              <Fila key={s.proveedor + s.servicio} s={s} conexiones={conexiones} />
-            ))}
-          </ul>
+          <PanelConexiones filas={filas} aviso={aviso} />
+          {!filas.some((f) => f.activa) && <OpcionesLocales />}
           <p className="ayuda">
             Durante las pruebas, use solo material público o propio sin datos de terceros. Los servicios
             desactivados no pueden consultar su cuenta.
