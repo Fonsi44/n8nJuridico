@@ -1,15 +1,19 @@
 ---
 titulo: Encargos a Codex (ciclo completo)
 fuentes: [AGENTS.md, herramientas/codex.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
-actualizado: 2026-12-11
+actualizado: 2026-12-12
 ---
 
 Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Claude (D11).
 Skills del ciclo: `encargo-codex` e `integrar-encargo` (`.agents/skills/`). Codex usa las skills
 aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado en T02: ve las de
 `.agents/skills`, arranca sin MCP y `pjm brief` le funciona desde el sandbox apuntando al repo principal.
-- Auditoría de los tests con Stryker (`pnpm mutar`, dentro de `pnpm verificar`; ver [[calidad]]). Las 7 mutaciones
-  a mano de T02 dejaron pasar 17 mutantes que Stryker sí encontró.
+- Codex ejecuta Stryker solo sobre los archivos del encargo, con `pnpm mutar --mutate <rutas>`, y verifica
+  con `pnpm verificar --sin-mutantes`. Pasa ambas órdenes por la cola, que les reserva un turno exclusivo.
+  La CI semanal ejecuta Stryker global (ver [[calidad]]). El pre-push verifica el producto con Stryker global
+  por cada huella de árbol fuera de `docs/`. Cuando ya hay una verificación completa de esa huella,
+  indica el OID verificado y vuelve a ejecutar las comprobaciones del repositorio.
+- En local, usa solo el Postgres Docker del proyecto en `127.0.0.1:5433`.
 
 1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.

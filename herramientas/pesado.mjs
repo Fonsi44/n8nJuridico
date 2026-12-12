@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 import { textoAyuda } from "./lib/ayuda.mjs";
 import {
   decidirEstancado, esMiTurno, hayMargen, parsearMemoryPressure, parsearTop, parsearVmStat,
-  procesosOptimos, siguienteTicket,
+  procesosOptimos, requiereExclusividad, siguienteTicket,
 } from "./lib/pesado.mjs";
 
 const cola = process.env.N8N_PESADO_DIR ?? path.join(os.homedir(), ".cache", "n8njuridico", "pesado");
@@ -80,7 +80,8 @@ async function medir() {
   ]);
   const totalMB = os.totalmem() / 1024 ** 2;
   const procesos = procesosOptimos({
-    nucleos: os.availableParallelism(), memLibreMB: totalMB * (memLibre ?? 0) / 100, reservaMB: totalMB * 0.15,
+    nucleos: os.availableParallelism(), cpuLibre, memLibreMB: totalMB * (memLibre ?? 0) / 100,
+    reservaMB: totalMB * 0.15,
   });
   return { cpuLibre, memLibre, procesos };
 }
@@ -317,7 +318,10 @@ async function ejecutar(opciones) {
     const ticket = tomarTicket(nombre, opciones);
     const procesos = await admitir(ticket, interrupcion);
     if (procesos === null) return interrupcion.reason;
-    const env = { ...process.env, N8N_PESADO_TITULAR: "1", N8N_PESADO_PROCESOS: String(procesos) };
+    const env = {
+      ...process.env, N8N_PESADO_TITULAR: ticket.exclusivo ? "exclusivo" : "1",
+      N8N_PESADO_PROCESOS: String(procesos),
+    };
     const { hijo, estado } = lanzar(opciones.orden, { detached: true, env, stdio: ["inherit", "pipe", "pipe"] });
     grupo = hijo.pid;
     const inicio = performance.now();
@@ -371,7 +375,7 @@ function leerMinutos(valor) {
 
 function leerOpciones(args, orden) {
   if (!orden[0]) throw new Error("falta la orden tras --");
-  const opciones = { exclusivo: false, estancadoMin: 20, maxMin: 90, orden };
+  const opciones = { exclusivo: requiereExclusividad(orden), estancadoMin: 20, maxMin: 90, orden };
   let sinEstancado = false;
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
@@ -399,7 +403,12 @@ async function principal(args) {
   }
   if (accion !== "ejecutar" || separador === -1) throw new Error("uso: pesado.mjs ejecutar […] -- <orden…> | estado");
   const opciones = leerOpciones(flags, args.slice(separador + 1));
-  return process.env.N8N_PESADO_TITULAR ? directo(opciones.orden) : ejecutar(opciones);
+  const titular = process.env.N8N_PESADO_TITULAR;
+  if (!titular) return ejecutar(opciones);
+  if (opciones.exclusivo && titular !== "exclusivo") {
+    throw new Error("la orden necesita un turno exclusivo; relanza el trabajo exterior con --exclusivo");
+  }
+  return directo(opciones.orden);
 }
 
 try {

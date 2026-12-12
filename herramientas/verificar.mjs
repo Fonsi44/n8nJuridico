@@ -8,12 +8,15 @@
 //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
 // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
 import fs from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { comprobacionesRepo, seleccionarComprobaciones } from "./lib/verificar.mjs";
+import {
+  comprobacionesRepo, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
+} from "./lib/verificar.mjs";
 
 if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
 
@@ -93,15 +96,23 @@ function tieneProducto(cwd) {
 }
 
 function verificarCopiaPreparada(contexto) {
-  const { cwd, oid, staged } = contexto;
+  const { cwd, envGit, oid, staged } = contexto;
   const nombres = [...comprobacionesRepo];
   if (staged) nombres.splice(nombres.indexOf("actionlint"), 0, "documentacion");
   const fallos = ejecutarComprobaciones(nombres, prepararComprobacionesRepo(contexto));
   if (oid && tieneProducto(cwd)) {
     const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
-    const fallo = etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
+    const comprobar = (argumentos = []) => etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
       ["install", "--frozen-lockfile"], cwd, env, "inherit"))
-      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar"], cwd, env, "inherit"));
+      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar", ...argumentos],
+        cwd, env, "inherit"));
+    const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
+    // Las marcas identifican commits. Los árboles de prueba se comprueban sin persistir estado.
+    const fallo = gitCopia("cat-file", "-t", oid).trim() === "commit" ? verificarProductoPush({
+      directorio: path.join(homedir(), ".local/state/n8njuridico/verificados"),
+      huella: huellaProducto(gitCopia, oid),
+      oid, repoCorrecto: fallos.length === 0, comprobar,
+    }) : comprobar();
     if (fallo) fallos.push(fallo);
   }
   return fallos;
