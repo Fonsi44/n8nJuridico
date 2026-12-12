@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { test, expect } from "@playwright/test";
 import { accesible, captura } from "./utiles";
 
@@ -138,4 +139,103 @@ test("la portada sirve sus fotos sin excepciones en la política de seguridad", 
   await page.getByRole("img", { name: /Congreso/ }).scrollIntoViewIfNeeded();
   await page.getByRole("img", { name: /Congreso/ }).evaluate((n) => (n as HTMLImageElement).decode());
   expect(errores).toEqual([]);
+});
+
+test("la captura de página completa mantiene legible F1 y el salto se muestra al usar el teclado", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const saltar = page.getByRole("link", { name: "Saltar al contenido" });
+  await page.keyboard.press("Tab");
+  await expect(saltar).toBeFocused();
+  await expect(saltar).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#contenido$/);
+  const frase = page.getByRole("button", { name: /Si el arrendador es persona jurídica/ });
+  await frase.click();
+  await expect(page.getByRole("region", { name: "Ejemplo de cotejo" }).locator("mark")).toBeInViewport();
+  await expect(saltar).not.toBeFocused();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  // En la captura completa se pintan también los elementos fijos desplazados por encima del visor.
+  // Se compara solo la frase con F1 para que las imágenes de carga diferida no afecten al resultado.
+  const zona = await frase.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      left: Math.floor(rect.left + window.scrollX),
+      top: Math.floor(rect.top + window.scrollY),
+      width: Math.ceil(rect.width),
+      height: Math.ceil(rect.height),
+    };
+  });
+  async function tomar() {
+    const captura = await page.screenshot({ fullPage: true, animations: "disabled", scale: "css" });
+    return sharp(captura).extract(zona).raw().toBuffer();
+  }
+  const conEnlace = await tomar();
+  await saltar.evaluate((el) => el.setAttribute("hidden", ""));
+  const sinEnlace = await tomar();
+  // El suavizado de la esquina de F1 varía unos pocos niveles entre capturas en Chrome.
+  // Se controla la diferencia máxima de cualquier canal para detectar incluso un trazo superpuesto.
+  expect(conEnlace.length).toBe(sinEnlace.length);
+  const cambio = conEnlace.reduce((maximo, v, i) => Math.max(maximo, Math.abs(v - sinEnlace[i])), 0);
+  expect(cambio).toBeLessThan(8);
+});
+
+test("la marca y las palabras de la cabecera se leen enteras en tabletas estrechas", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const cabecera = page.getByRole("banner");
+  for (const width of [820, 821, 840, 900, 959, 960, 1024]) {
+    await page.setViewportSize({ width, height: 820 });
+    const partidos = await cabecera.getByRole("link").evaluateAll((enlaces) =>
+      enlaces.flatMap((e) => {
+        const trozos = Array.from(e.childNodes).filter(
+          (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+        );
+        return trozos
+          .filter((n) => {
+            const rango = document.createRange();
+            rango.selectNodeContents(n);
+            return rango.getClientRects().length > 1;
+          })
+          .map((n) => n.textContent);
+      }),
+    );
+    expect.soft(partidos, "Cabecera a " + width + " px").toEqual([]);
+    await expect(cabecera.getByRole("link", { name: "Abrir la mesa" })).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 821, height: 820 });
+  await cabecera.getByRole("button", { name: "Abrir navegación" }).click();
+  const nav = page.getByRole("dialog", { name: "Navegación" });
+  await expect(nav.getByRole("link")).toHaveText(["Expedientes", "Normas", "Cómo verificamos"]);
+  await page.keyboard.press("Escape");
+  await expect(nav).toBeHidden();
+});
+
+test("los cuatro temas del cotejo se reparten en filas completas sin cortar etiquetas", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const temas = page.getByRole("group", { name: "Frases de la grabación" }).getByRole("button");
+  for (const width of [320, 360, 370, 375, 390, 820, 821, 840, 900, 930, 960, 1024]) {
+    await page.setViewportSize({ width, height: 820 });
+    const filas = await temas.evaluateAll((lista) =>
+      lista.map((n) => ({ y: n.getBoundingClientRect().top, cabe: n.scrollWidth <= n.clientWidth + 1 })),
+    );
+    const tamaños = [...new Set(filas.map((f) => f.y))].map(
+      (y) => filas.filter((f) => f.y === y).length,
+    );
+    expect.soft(tamaños, "Filas a " + width + " px").toEqual(tamaños.length === 1 ? [4] : [2, 2]);
+    expect
+      .soft(
+        filas.every((f) => f.cabe),
+        "Etiquetas a " + width + " px",
+      )
+      .toBe(true);
+  }
 });

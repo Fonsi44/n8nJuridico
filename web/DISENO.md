@@ -138,3 +138,15 @@ Revisé el diálogo desde la consulta del alquiler, con cambios sin guardar, en 
 - `lib/redaccion/atribucion.ts:7` — la fecha de actualización de la copia figuraba en el archivo pero faltaba en la nota del editor. Ambos usan ya el mismo criterio de atribución. La fecha de referencia y la de la redacción aplicada se conservan por separado.
 - `lib/redaccion/paginar.ts:61` — la cita se separa del texto propio por la sangría y una regla. Se calcula el espacio de las notas antes de fijar la página. La comprobación de cuarenta inserciones compara cantidad, posición y número en las páginas extraídas del PDF.
 - `lib/redaccion/word.ts:24` — abrí el DOCX descargado en LibreOffice y revisé su impresión junto al PDF nativo. Ambos presentaron el título, los tres apartados, el literal, la llamada elevada, la fuente completa bajo la línea de separación y la numeración en el margen inferior de una hoja A4. Las métricas de los tipos sustituidos por el procesador de textos difieren de las del PDF.
+
+## Portada. Captura completa tras tocar F1
+
+- `app/base.css:141` — al bajar a la cita a 390 px, el enlace «Saltar al contenido» permanecía fuera de la ventana visible pero reaparecía encima de la frase en una captura de la página completa. Se recorta el enlace sin foco. El primer Tab lo muestra e Intro lleva al contenido. Revisé de nuevo la portada servida a 1440, 1024 y 390 px.
+- `recorridos/diseno.spec.ts:144` — la comparación inicial de dos capturas completas incluía también fotografías de carga diferida. El control visual se centra en el rectángulo de la respuesta en la página completa. Probé en el navegador que el estilo anterior modificaba esa zona y el actual la deja legible. Verifiqué también que un cambio en la foto inferior solo altera la comparación global.
+
+Al repetir la prueba con Chrome apareció una diferencia de tres niveles de color en un píxel aislado de la esquina de F1. En la misma comparación con el enlace superpuesto se midieron 18.028 componentes de color distintos y una diferencia máxima de 227. La prueba inspecciona el valor máximo de cualquier canal y exige que sea inferior a ocho. Se repitió diez veces sin fallos.
+
+- `app/publica.css:145` — la cabecera cabía en la ventana a 821 px, pero la última letra de Cotejo y de varios enlaces pasaba a otra línea. Se anticipa el menú compacto a las tabletas estrechas y se conserva la navegación por teclado.
+- `app/portada.css:686` — el cuarto tema del alquiler se quedaba solo en otra fila. El grupo usa dos columnas al disponer de menos de 22 rem en la zona de respuesta. Así se conservan las cuatro acciones y su orden tanto al estrechar la pantalla como al repartir la hoja con el panel de folios.
+
+Comprobé los temas a 26 anchuras entre 320 y 1440 px, la portada y la cabecera con las dos disposiciones y las capturas habituales a 1440, 1024 y 390 px. En la portada oscura abrí las cuatro citas a 320, 821, 1024 y 1440 px. No hubo desbordamientos ni infracciones detectadas por axe en esas vistas.
