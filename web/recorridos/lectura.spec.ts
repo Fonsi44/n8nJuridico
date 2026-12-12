@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from "@playwright/test";
-import { accesible } from "./utiles";
+import { accesible, captura } from "./utiles";
 
 async function lineaMasLarga(zona: Locator) {
   await zona.first().waitFor();
@@ -124,4 +124,42 @@ test("la leyenda del atajo mantiene contraste al pasar el puntero", async ({ pag
   await page.goto("/mesa");
   await page.getByRole("button", { name: "Órdenes Ctrl K" }).hover();
   await accesible(page);
+});
+
+test("la acción de buscar se lee sin partir la palabra", async ({ page }) => {
+  await page.goto("/normas");
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const accion = page.getByRole("button", { name: "Buscar", exact: true });
+  for (const width of [1440, 768, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const lineas = await accion.evaluate((nodo) => {
+      const texto = document.createRange();
+      texto.selectNodeContents(nodo.lastChild!);
+      return texto.getClientRects().length;
+    });
+    expect(lineas).toBe(1);
+  }
+});
+
+test("en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+  await page.goto("/mesa");
+  await page.getByRole("button", { name: "Alquiler de vivienda" }).click();
+  await page.getByRole("button", { name: "Enviar consulta" }).click();
+  await page
+    .getByRole("button", { name: /Consultar folio F1/ })
+    .first()
+    .click();
+  const panel = page.getByRole("dialog", { name: "Folios" });
+  await panel.getByRole("button", { name: /8 de octubre de 2026.*aplicada/ }).waitFor();
+  await expect(panel).toContainText("13 de noviembre de 2026");
+  await captura(page, "cabecera-movil");
+  await expect(panel.locator("mark")).toBeInViewport({ ratio: 0.99 });
+  await expect(panel.getByRole("heading", { name: "Artículo 9", exact: true })).toBeInViewport({
+    ratio: 0.99,
+    timeout: 1400,
+  });
 });

@@ -571,3 +571,111 @@ Running 24 tests using 1 worker
   24 passed (24.0s)
 [rc=0]
 ```
+
+### Encuadre del buscador y del folio
+
+La revisión de la captura de resultados mostró el botón «Buscar» partido en dos líneas en escritorio. El recorrido `e2e lectura.spec.ts --grep "sin partir|cabecera de F1"` midió dos líneas en lugar de una. Se evita que el campo de búsqueda comprima la acción. En móvil se verificó la primera cita y la cabecera de F1 tras cargar regla y sello de la copia en tres repeticiones. No se reprodujo el recorte de una captura anterior una vez cargada la información. Ambos casos quedan como pruebas.
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  6 passed (6)
+      Tests  16 passed (16)
+   Start at  09:37:51
+   Duration  1.63s (environment 36%, import 33%, tests 26%, transform 4%, setup 1%, worker 1%)
+
+    Isolate  6 workers spawned · ~127ms startup each (spawn + environment, per file)
+             at least ~637ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 16ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 229ms
+  Running TypeScript ...
+  Finished TypeScript in 880ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/9) ...
+  Generating static pages using 2 workers (2/9)
+  Generating static pages using 2 workers (4/9)
+  Generating static pages using 2 workers (6/9)
+✓ Generating static pages using 2 workers (9/9) in 68ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia
+├ ƒ /api/copia/[id]
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+[WebServer] $ next start -p 3100 --hostname ::1
+
+Running 26 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:4:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (1.7s)
+  ✓   2 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Doble Nacionalidad (1.3s)
+  ✓   3 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.3s)
+  ✓   4 recorridos/chat.spec.ts:71:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (3.0s)
+  ✓   5 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (442ms)
+  ✓   6 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.4s)
+  ✓   7 recorridos/lectura.spec.ts:58:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.8s)
+  ✓   8 recorridos/lectura.spec.ts:78:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.5s)
+  ✓   9 recorridos/lectura.spec.ts:102:1 › la paleta sin selección protege el borrador y permite desactivar la barra (429ms)
+  ✓  10 recorridos/lectura.spec.ts:123:1 › la leyenda del atajo mantiene contraste al pasar el puntero (1.2s)
+  ✓  11 recorridos/lectura.spec.ts:129:1 › la acción de buscar se lee sin partir la palabra (313ms)
+  ✓  12 recorridos/lectura.spec.ts:144:1 › en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar (1.2s)
+  ✓  13 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (442ms)
+  ✓  14 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (491ms)
+  ✓  15 recorridos/mesa.spec.ts:32:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (501ms)
+  ✓  16 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.2s)
+  ✓  17 recorridos/normas.spec.ts:32:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.6s)
+  ✓  18 recorridos/normas.spec.ts:46:1 › la candidata de la abstención abre el visor propio (1.1s)
+  ✓  19 recorridos/normas.spec.ts:56:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (711ms)
+  ✓  20 recorridos/normas.spec.ts:65:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (402ms)
+  ✓  21 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (1.8s)
+  ✓  22 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (675ms)
+  ✓  23 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (812ms)
+  ✓  24 recorridos/portada.spec.ts:53:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (352ms)
+  ✓  25 recorridos/portada.spec.ts:68:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (332ms)
+  ✓  26 recorridos/portada.spec.ts:92:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (616ms)
+
+  26 passed (30.1s)
+[rc=0]
+```

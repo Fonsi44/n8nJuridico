@@ -12,6 +12,10 @@
   gap: 0.7rem;
   margin-block: 2rem 3rem;
 }
+.formulario-buscar button {
+  flex: none;
+  white-space: nowrap;
+}
 .formulario-buscar input {
   padding: 1rem;
 }
