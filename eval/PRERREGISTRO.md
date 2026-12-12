@@ -159,3 +159,33 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **403/429**: la condición «ningún 403 o 429» de la validez se refiere al **BOE** (el vigilante del ejecutor la
   aplica). Para el modelo, un 429 recuperado por los reintentos de T43 no invalida; uno no recuperado es una abstención
   técnica que cuenta en el límite del 2 %.
+
+### Enmienda 3 de la regla de T44 (antes de cualquier etapa o brazo nuevo), 2026-12-12
+
+- **El brazo base anterior es inválido y no cuenta**: 33 abstenciones técnicas (12, 6 y 15 de 105) por el guarda de
+  tamaño del evaluador (`eval/run.ts:93`, 64 KiB), que el chat no tiene (confirmado por A04). Sus métricas no se abren.
+- **Contenido de los brazos, por revisión**: la etapa base y el brazo base usan **la misma revisión de `main`** (la que
+  conste en sus informes, tras integrar T54 y T56; con la copia propia del BOE en uso: el chat lee el texto de la copia).
+  La etapa y el brazo T44 usan esa revisión más **solo** los archivos de T44 (`src/pipeline/prompts.ts`,
+  `src/pipeline/run.ts` en `relajaciones`, y sus tests).
+- **Límite de entrada** (sustituye a los 64 KiB): cada petición que no es del planificador se cuenta con
+  `messages.countTokens` y se corta por encima de **95.000 tokens** (bajo el escalón de precio de Haiku de 100.000), como
+  abstención técnica con causa `cota_entrada`, que cuenta para el 2 %. Un fallo del contador (`contador_tokens`) también
+  es técnica y cuenta (`eval/run.ts:574-576` solo excluye `etapa_busqueda`). El guarda se mantiene aunque T52 cobre el
+  escalón: acota la cota previa dentro del tope; el chat no lo tiene y eso se declara. Cota previa: **3,62 € por réplica
+  con verificador** (estimador, T48), 10,86 € por brazo de 3 réplicas; registro de gasto al sellar: 2,03201 € y 3.621 cargos.
+- **Frescura de la copia**: justo antes de cada brazo y de cada etapa se ejecuta `pnpm boe:sincronizar`; el informe anota
+  la marca (`boe_copy_checkpoint.started_at`) y el brazo termina antes de marca + 24 h (si no, se invalida).
+- **Etapa de búsqueda** (`pnpm eval --etapa busqueda`, informes `<lote>-busqueda-r<n>.json`, 3 réplicas por brazo, base
+  y T44, sin facturar nada después del planificador): la métrica es el alcance de `docs/evidencia/2026-12-12-alcance.py`
+  (huella sin cambios), que en la etapa lee solo `candidatas`: recuperación pura. Todos los casos deben ser abstenciones
+  (`etapa_busqueda`, `sin_evidencia` o `fecha_por_precisar`); **una respuesta o una «mitad evidencias» distinta de 0
+  invalida la réplica**. **Solo puede parar**:
+  si el peor alcance de T44 no supera al mejor de la base, T44 no pasa a brazos de pago. Nunca adopta.
+- **Cortes previstos**: los casos de la etapa cuya `causaTecnica.tokensEntrada` (tokens contados) pasa de 95.000 (no el
+  campo `peticionesGrandesRechazadas`, que cuenta por bytes estimados). Si alguna réplica
+  de la etapa prevé más de 2 cortes, no se lanza ningún brazo de pago y la cuestión del límite va al propietario.
+- **Nada se solapa**: durante una etapa o un brazo no corre nada que escriba en `llm_spend` ni que llame al BOE (los
+  embeddings de OpenAI no cuentan, y su código corre desde su worktree porque `src/` está congelado en `main`).
+- **Antes de la etapa base**: una pregunta real con un `fetch` que registra las rutas no debe pedir ningún `/texto` (el
+  chat lee la copia).
