@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { contextoMotor, huella, huellasRevision, type ContextoMotor } from "./motor";
+import type { cargarEscrito } from "../lib/salidas/escrito";
 import type { cargarAgenda } from "../lib/salidas/agenda";
 
 // Propuesta de contrato privado para los §§6.4, 7 y 10 de la especificación
 // del motor. La web nunca construye ContenidoAprobado. El adaptador firma el
 // contexto y el motor valida al revisar y justo antes de transmitir o reintentar.
-export type Preparacion = Awaited<ReturnType<typeof cargarAgenda>>;
+export type Preparacion = Awaited<ReturnType<typeof cargarAgenda | typeof cargarEscrito>>;
 export type PropuestaSalida = {
   contexto: ContextoMotor;
   acceso: string;

@@ -9,7 +9,7 @@ type Destino = { servicio: string; nombre: string; activa: boolean; conectada: b
 type Props = {
   url: string;
   destino: Destino;
-  datos: object;
+  datos: Record<string, unknown> | (() => Promise<Record<string, unknown>>);
   ocupada: boolean;
   ocupar: (v: boolean) => void;
 };
@@ -63,7 +63,8 @@ export function RevisionSalida({ url, destino, datos, ocupada, ocupar }: Props) 
     aceptar(false);
     fijar(undefined);
     try {
-      const r = await solicitar(url, { ...datos, servicio: destino.servicio }, decision);
+      const entrada = typeof datos === "function" ? await datos() : datos;
+      const r = await solicitar(url, { ...entrada, servicio: destino.servicio }, decision);
       if (typeof r === "string") return avisar(r);
       fijar(r);
       if (r.estado === "confirmada") router.refresh();

@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import type { Servicio } from "../integraciones/servicios";
 import { SinConexion, SinConfirmacion } from "./errores";
+import { destinoEscrito } from "./contrato";
 import { huella } from "../../contratos/motor";
 import { registrar } from "../expedientes/permisos";
 
@@ -45,9 +46,9 @@ export async function confirmarEnlace(
   recibo: string,
   marca: string,
 ) {
-  const n = await c.query(
+  const n = await c.query<{ servicio: string }>(
     `UPDATE enlaces_salida SET version_enviada=$4,recibo=$5,huella=$6,confirmado=now()
-    WHERE referencia=$1 AND cuenta_id=$2 AND expediente_id=$3 AND origen=$7 AND recibo IS NOT DISTINCT FROM $8::uuid AND revision_pendiente IS NULL`,
+    WHERE referencia=$1 AND cuenta_id=$2 AND expediente_id=$3 AND origen=$7 AND recibo IS NOT DISTINCT FROM $8::uuid AND revision_pendiente IS NULL RETURNING servicio`,
     [
       v.referencia,
       r.cuenta,
@@ -60,10 +61,11 @@ export async function confirmarEnlace(
     ],
   );
   if (n.rowCount !== 1) throw new SinConfirmacion();
+  const actualizacion = v.anterior && !destinoEscrito.safeParse(n.rows[0].servicio).success;
   await registrar(
     c,
     r.expediente,
     r.cuenta,
-    v.anterior ? "Actualizó una exportación autorizada." : "Completó una exportación autorizada.",
+    actualizacion ? "Actualizó una exportación autorizada." : "Completó una exportación autorizada.",
   );
 }

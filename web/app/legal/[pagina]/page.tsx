@@ -41,6 +41,10 @@ const textos = {
         "La descarga de Word o PDF se prepara en el servidor local con el texto que ve en el editor. Esta operación no guarda los cambios del borrador ni envía documentos a servicios externos. La copia descargada queda en su dispositivo.",
       ],
       [
+        "Escritos en la nube",
+        "Google Docs y Word en OneDrive están desactivados por defecto. Cuando estén disponibles, se le pedirá guardar el borrador, revisar el nombre, el contenido y las notas y autorizar la copia. Se conservará cifrado el archivo Word de la revisión junto al borrador hasta que lo modifique o elimine. Google podrá convertirlo en un documento editable y Microsoft lo recibirá en la carpeta de la aplicación. Desconectar el servicio o borrar el borrador no elimina la copia externa.",
+      ],
+      [
         "Google y Microsoft",
         "Al identificarse con un proveedor, Cotejo vincula su cuenta mediante el identificador de usuario y el correo verificado. El inicio de sesión no da acceso a sus archivos. Cada servicio solicita un permiso separado. Los permisos de acceso y renovación se cifran en la base de la web. Puede retirarlos en Conexiones y revisar el consentimiento en el proveedor. En Microsoft, complete la retirada en su cuenta.",
       ],

@@ -166,3 +166,7 @@ El índice del asunto muestra el título elegido o una referencia corta, el orig
 ## Origen del correo
 
 Al activar las opciones de prueba, el primer control ofrece el archivo .eml y los buzones configurados. La guía cambia con el proveedor y avisa del alcance real de la lectura. Cambiar el identificador o el buzón exige confirmar de nuevo el permiso. En la primera revisión a 390 píxeles el botón principal quedaba por debajo del área visible. Reduje el texto y agrupé las tres etiquetas en una fila a partir de 368 píxeles. En Chrome a 390 × 900 se ven el alcance, el consentimiento y «Incorporar al expediente». Revisé también ambos proveedores a 1024 y 1440 píxeles.
+
+## Copia editable del escrito
+
+El destino inicial sigue siendo «Descargar». Al seleccionar un editor externo aparecen el nombre final del archivo, la vista de lectura con los apartados y sus notas y el estado de la autorización. Las opciones de nube explican por qué se exige guardar el borrador. Cerrar el diálogo vuelve a seleccionar la descarga local. Revisé Google Docs y Word en OneDrive en Chrome a 1440, 1024 y 390 píxeles. La vista del escrito admite desplazamiento y foco propio para revisar documentos largos.

@@ -14,7 +14,14 @@ export function leerBorrador(cuenta: Cuenta, id: string) {
     );
     const datos = rows.length ? fila.parse(rows[0]) : { version: null, escrito: nuevoEscrito() };
     const citas = await atribuir(reunirCitas(await guardadosDe(c, id)), "editor");
-    return { ...datos, citas, id, nombre: ficha.nombre };
+    return {
+      ...datos,
+      citas,
+      id,
+      nombre: ficha.nombre,
+      acceso: ficha.acceso,
+      compartido: ficha.compartido,
+    };
   });
 }
 

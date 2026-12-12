@@ -15,11 +15,12 @@ import { autorizarMotor } from "../motor/acceso";
 import { aprobacionAplicable, validarVista } from "../motor/revision";
 import type { Carpeta } from "../expedientes/contrato";
 import { conExpediente } from "../expedientes/permisos";
+import { cargarEscrito } from "./escrito";
 import { cargarAgenda } from "./agenda";
 import { confirmarEnlace } from "./enlace";
 import { huellaFinal } from "./huella";
 import { RequiereRevision, SinConfirmacion } from "./errores";
-import type { PasoSalida, PeticionAgenda, ResultadoSalida } from "./contrato";
+import type { PasoSalida, PeticionAgenda, PeticionEscrito, ResultadoSalida } from "./contrato";
 
 export async function verificarRevision(cuenta: Cuenta, id: string, motor: ProveedorMotor) {
   const contexto = await autorizarMotor(cuenta, id, motor.servicio);
@@ -161,4 +162,15 @@ async function ejecutar(
 }
 export function operarAgenda(cuenta: Cuenta, id: string, motor: ProveedorMotor, orden: PeticionAgenda) {
   return ejecutar(cuenta, id, motor, orden, (c, ficha) => cargarAgenda(c, ficha, cuenta, orden));
+}
+
+export function operarEscrito(
+  cuenta: Cuenta,
+  id: string,
+  motor: ProveedorMotor,
+  orden: PeticionEscrito,
+) {
+  return ejecutar(cuenta, id, motor, { ...orden, id }, (c, ficha) =>
+    cargarEscrito(c, ficha, cuenta, orden),
+  );
 }

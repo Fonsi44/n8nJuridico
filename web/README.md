@@ -190,3 +190,11 @@ El repositorio comprueba el permiso al abrir cada mensaje o documento y antes y 
 En el recorrido previsto, el usuario elige un correo en su proveedor y copia el valor de Message-ID, entre ángulos. Gmail lo muestra en «Mostrar original» y Outlook web en «Ver detalles del mensaje». En «Importar correo» se elige el proveedor y se introduce ese valor. Los identificadores complejos que el filtro no pueda representar requieren la vía local .eml. La aplicación no muestra listados de mensajes del proveedor. El índice local conserva el servicio y el original sigue los permisos del expediente.
 
 Para revisar las opciones de la interfaz sin red se usa `PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e buzon.spec.ts correos.spec.ts integraciones.spec.ts`. Es un interruptor de la batería local, sin credenciales de los proveedores.
+
+### Copia editable del escrito
+
+La descarga local de Word o PDF mantiene los cambios de la pestaña incluso sin guardar. Las opciones de nube piden la versión guardada del borrador privado. El diálogo presenta el nombre que recibirá el archivo y el contenido final con sus notas. Los destinos están tras `WEB_GOOGLE_DOCS` y `WEB_ONEDRIVE_WORD`. Véanse [permisos y límites](INTEGRACIONES.md#escritos-en-google-docs-y-word-en-onedrive).
+
+La migración 017 permite conservar la copia DOCX cifrada dentro del borrador durante la revisión. Los metadatos de creación del generador de Word pueden variar entre ejecuciones. Reutilizar el mismo archivo permite revisar y confirmar los mismos bytes. Al guardar otra versión se descarta la copia local preparada. Al eliminar el borrador se elimina su fila completa. Las copias ya entregadas a un proveedor se gestionan allí.
+
+La solicitud de salida incluye la huella de la vista. El servidor relee el borrador y revalida las citas y las fechas en la copia de las normas. Al motor se le propone la copia, su huella SHA-256, tipo y tamaño y el destino revisado. La huella final incluye el contexto, los datos de aprobación, la versión, el permiso y el nombre de la copia. La puerta debe comprobar el contenido de ese DOCX antes de la entrega. Con el adaptador pendiente, Cotejo no puede autorizar la escritura ni enviar el archivo.

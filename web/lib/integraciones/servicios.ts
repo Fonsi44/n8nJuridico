@@ -75,6 +75,26 @@ export const servicios: readonly Servicio[] = [
     detalle:
       "Importar un mensaje y sus adjuntos mediante su identificador. Microsoft pide permiso de lectura de todo el buzón.",
   },
+  {
+    proveedor: "google",
+    servicio: "docs",
+    nombre: "Google Docs",
+    alcance: "https://www.googleapis.com/auth/drive.file",
+    bandera: "google_docs",
+    uso: "escrito",
+    detalle:
+      "Crear una copia editable del escrito revisado. El permiso permite ver y modificar archivos abiertos o creados con Cotejo en Drive.",
+  },
+  {
+    proveedor: "microsoft",
+    servicio: "word",
+    nombre: "Word en OneDrive",
+    alcance: "https://graph.microsoft.com/Files.ReadWrite.AppFolder",
+    bandera: "onedrive_word",
+    uso: "escrito",
+    detalle:
+      "Crear un archivo Word en la carpeta de la aplicación en OneDrive. El permiso se limita a leer y modificar los archivos de esa carpeta.",
+  },
 ];
 export function servicioDe(proveedor: string, servicio: string) {
   return servicios.find((s) => s.proveedor === proveedor && s.servicio === servicio);

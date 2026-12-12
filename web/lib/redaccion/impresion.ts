@@ -33,3 +33,18 @@ export function parrafos(documento: DocumentoEscrito) {
   return partes;
 }
 export type { Parrafo };
+
+// Esta es la vista que revisa el usuario. Excluye la pregunta privada, los
+// identificadores internos y las ayudas de la plantilla.
+export function vistaEscrito(d: DocumentoEscrito) {
+  return parrafos(d).map(({ tipo, texto, nota }) => ({
+    tipo,
+    texto,
+    nota: nota ? { numero: nota.numero, referencia: nota.referencia } : null,
+  }));
+}
+export async function huellaVista(d: DocumentoEscrito) {
+  const texto = new TextEncoder().encode(JSON.stringify(vistaEscrito(d)));
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", texto));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}

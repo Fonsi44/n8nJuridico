@@ -31,3 +31,35 @@ export const resultadoSalida = z.discriminatedUnion("estado", [
   z.strictObject({ estado: z.literal("confirmada") }),
 ]);
 export type ResultadoSalida = z.infer<typeof resultadoSalida>;
+
+export const destinoEscrito = z.enum(["docs", "word"]);
+export const nombreCopia = z
+  .string()
+  .max(95)
+  .regex(/^[^\\/:*?"<>|#%\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u)
+  .trim()
+  .min(1)
+  .refine(
+    (v) => !v.endsWith(".") && !v.startsWith("~$") && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(v),
+  );
+const copia = z.strictObject({
+  version: z.uuid(),
+  accesoEsperado: z.uuid(),
+  compartidoEsperado: z.boolean(),
+  huella_vista: huella,
+  servicio: destinoEscrito,
+  nombre: nombreCopia,
+});
+export const peticionEscrito = z.discriminatedUnion("accion", [
+  copia.extend(pasoSalida.options[0].shape),
+  copia.extend(pasoSalida.options[1].shape),
+]);
+export type PeticionEscrito = z.infer<typeof peticionEscrito>;
+export type OpcionEscrito = {
+  servicio: PeticionEscrito["servicio"];
+  nombre: string;
+  activa: boolean;
+  conectada: boolean;
+};
+export const nombreEnDestino = (servicio: OpcionEscrito["servicio"], nombre: string) =>
+  servicio === "word" && !/\.docx$/i.test(nombre) ? nombre + ".docx" : nombre;

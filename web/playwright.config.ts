@@ -41,6 +41,8 @@ export default defineConfig({
         WEB_GOOGLE_PICKER_KEY: "",
         WEB_ALMACEN_DIR: resolve(".cache", "almacenes", esquema),
         WEB_LIMITE_DOCUMENTO_MB: "1",
+        WEB_GOOGLE_DOCS: nubes,
+        WEB_ONEDRIVE_WORD: nubes,
         WEB_MOTOR: "0",
         WEB_GOOGLE_DRIVE: nubes,
         WEB_ONEDRIVE: nubes,

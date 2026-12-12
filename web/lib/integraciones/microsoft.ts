@@ -5,9 +5,14 @@ const GRAPH = "https://graph.microsoft.com/";
 // OneDrive.ReadOnly es el alcance con el que el selector de cuentas personales pide su token; no lleva prefijo de Graph.
 const DE_SELECTOR = "OneDrive.ReadOnly";
 export const ALCANCES_MICROSOFT = [
-  ...["Files.Read", "Calendars.ReadWrite", "Mail.Read", "Contacts.Read", "Tasks.ReadWrite"].map(
-    (a) => GRAPH + a,
-  ),
+  ...[
+    "Files.Read",
+    "Files.ReadWrite.AppFolder",
+    "Calendars.ReadWrite",
+    "Mail.Read",
+    "Contacts.Read",
+    "Tasks.ReadWrite",
+  ].map((a) => GRAPH + a),
   DE_SELECTOR,
 ];
 export type Autoridad = "common" | "consumers";

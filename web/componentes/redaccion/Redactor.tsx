@@ -17,6 +17,7 @@ import {
 } from "../../lib/redaccion/escrito";
 import { Biblioteca } from "./Biblioteca";
 import { Hoja, nombreTramo } from "./Hoja";
+import type { OpcionEscrito } from "@/lib/salidas/contrato";
 import { Exportar } from "./Exportar";
 import { useEdicion } from "./edicion";
 
@@ -98,7 +99,15 @@ function enfocar(cursor: Cursor) {
     }
   });
 }
-export function Redactor({ datos, perfil }: { datos: PaginaBorrador; perfil: Perfil }) {
+export function Redactor({
+  datos,
+  perfil,
+  editores,
+}: {
+  datos: PaginaBorrador;
+  perfil: Perfil;
+  editores: OpcionEscrito[];
+}) {
   const edicion = useEdicion(datos);
   const { escrito, cambiar, pendiente } = edicion;
   const [cursor, anotar] = useState<Cursor>(inicio);
@@ -150,7 +159,18 @@ export function Redactor({ datos, perfil }: { datos: PaginaBorrador; perfil: Per
           </Link>
           <div className="entre cabecera-redactor">
             <h1>Redactar escrito</h1>
-            <Exportar id={datos.id} escrito={escrito} documento={documento} ocupado={pendiente} />
+            <Exportar
+              id={datos.id}
+              escrito={escrito}
+              documento={documento}
+              ocupado={pendiente}
+              nube={{
+                editores,
+                acceso: datos.acceso,
+                compartido: datos.compartido,
+                version: edicion.cambios ? null : edicion.version,
+              }}
+            />
           </div>
           <fieldset disabled={pendiente}>
             <legend className="solo-lector">Editor de escrito privado</legend>
