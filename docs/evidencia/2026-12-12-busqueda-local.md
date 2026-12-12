@@ -132,3 +132,18 @@ enmienda 1 (variante B de abajo) la sonda da Código Civil fuera de las 3 primer
 
 - Frente al paso 0 anterior (con la regresión de T64): con 100 a la vez, el p95 baja de 3,7-4,1 s a 346-395 ms; con 500,
   de 17,5-22,2 s a 1,7-2,0 s. El p95 del banco con 50 a la vez (38-44 ms) vuelve a la línea de T61 (48 ms).
+
+## Paso 0 tras T66, con la cola vacía (solo informa)
+
+- `main` en `c144f63` (T66 integrado en `315db18`); cola de trabajos pesados vacía antes y después; salida en
+  `~/.local/state/n8njuridico/carga-busqueda-t66-2156.txt`. **0 errores y 0 peticiones al BOE.**
+- Pool 20 → 80: banco de T61 con 50 a la vez, p95 33,9 / 41,6 ms; batería con 100 a la vez, p95 372 / 340 ms; con 500,
+  p95 2.006 / 1.573 ms (máx. 2.356 / 1.842 ms). El orden por relevancia de T66 no añade coste visible frente a T65.
+
+## Remedición de la etapa (enmienda 1): condiciones, anotadas antes de lanzarla
+
+- **Commit del candidato**: T66 en `315db18` (con T65 en `60f3412`); se mide `main` en la revisión que conste en los
+  informes.
+- Copia sincronizada (completa 0 normas, 0 fallidas) e índice recargado justo después: marca de la copia y del
+  índice `2026-12-12 21:57:16.312+00`; 0 trozos a NULL y 0 con versión distinta. Registro al empezar: 4.992197 € / 7650 / max 7650; 0 reservas. Cola vacía; nada
+  escucha en el puerto del chat del núcleo.
