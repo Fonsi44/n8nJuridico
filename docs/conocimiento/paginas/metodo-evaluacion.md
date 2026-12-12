@@ -34,3 +34,16 @@ demostró que la puerta de publicación aprobaba con 1 de 75 casos.
 - Antes de interpretar, el advisor (D32). Después, la auditoría cruzada (D33).
 - Si una afirmación publicada resulta falsa, se corrige **en el documento donde se escribió**, diciendo que estaba
   mal, y no solo en una sección posterior.
+
+## Mediciones de pago: causas, parada y reproducción (auditoría del procedimiento, 2026-12-12)
+
+Aprobado por el propietario («sí, aplica las propuestas 1 a 6»; propuesta 6 de
+`docs/evidencia/2026-12-12-auditoria-procedimiento.md`):
+
+- Toda abstención técnica lleva su causa (sitio, clase y estado) en el informe; una sin causa es un defecto del
+  instrumento y se arregla antes de volver a medir.
+- El ejecutor para el lote tras una réplica inválida, como ya hace con un corte del BOE (pendiente en la reapertura de
+  T48).
+- Ningún encargo de arreglo ni brazo de pago sobre una causa **no reproducida por el mismo camino** que la medición: la
+  sonda que descartó el guarda del evaluador no pasaba por él (cuatro réplicas en vivo inválidas).
+- La regla de decisión se audita (D33) **antes** de lanzar el brazo, no durante.
