@@ -203,6 +203,7 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
 | 10 | `68040639` (`40347be`) | 3 min 40 s (22:43:55-22:47:35 UTC) | 0, 1, 0 (1 `verificador_invalido`) | 1, 1, 1 | 0, 0, 0 | 0, 2, 2 | 0,533; 0,573; 0,533 | 32, 25, 28 | 6,3/10,9; 6,2/12,0; 6,5/12,1 s | 0,604391 € en 797 cargos (por id y por hora), igual a la suma |
 | 25 | `1c6e3cf3` (`ade2e98`) | 1 min 45 s (22:50:51-22:52:36 UTC) | 2, 0, 0 (2 `verificador_invalido` en r1: justo en el 2 %) | 1, 1, 1 | 0, 0, 0 | 1, 1, 1 | 0,573; 0,653; 0,600 | 25, 21, 28 | 6,5/10,7; 6,5/11,7; 6,3/10,7 s | 0,557856 € en 786 cargos, igual a la suma |
 | 50 | `04ddd8bc` (`68d0ffb`) | 1 min 07 s (22:55:39-22:56:46 UTC) | 0, 0, 0 | 1, 1, 1 | 0, 0, 0 | 1, 4, 1 | 0,600; 0,533; 0,533 | 26, 28, 31 | 7,1/10,7; 7,0/11,9; 6,4/10,2 s | 0,579200 € en 793 cargos, igual a la suma |
+| 100 | `9b4d4752` (`1a6fee0`) | 57 s (22:59:30-23:00:27 UTC) | 1, 0, 0 (1 `verificador_invalido`) | 1, 1, 1 | 0, 0, 0 | 1, 2, 1 | 0,467; 0,533; 0,587 | 34, 31, 25 | 8,9/14,5; 8,2/13,1; 8,9/13,6 s | 0,581789 € en 790 cargos, igual a la suma |
 
 - N = 10: configuración con `juez-v3` (primera comprobación), batería v1.1 `7f80f13d…`, `consultasBoe` vacío;
   `codigoSalida` 1 en las tres; registro al empezar 5,127011 € / 8.280 cargos, 0 reservas. **Guardas cumplidas**: se pasa
@@ -212,3 +213,21 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
   cumplidas**: se pasa a N = 50.
 - N = 50: `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres, 0 reintentos; registro al empezar 6,289258 € /
   9.863 cargos, 0 reservas. **Guardas cumplidas**: se pasa a N = 100.
+- N = 100 (las 100 preguntas de cada réplica a la vez): `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres,
+  0 reintentos y ningún 429; registro al empezar 6,868458 € / 10.656 cargos, 0 reservas. **Guardas cumplidas.**
+
+### Cierre del paso 2
+
+- **Los cuatro escalones son válidos y cumplen las guardas absolutas** (citas correctas 1 y vigencia falsa 0 en las 12
+  réplicas). Técnicas: 4 en 1.200 casos, todas `verificador_invalido` (el fallo conocido, pjm #0009); 0 cortes, 0
+  reintentos y ningún 429 del modelo ni del BOE (0 consultas al BOE).
+- **Tiempos**: el lote de 3 réplicas (300 preguntas) pasa de unos 40 min en serie (brazos de juez v2) a 3 min 40 s con 10
+  a la vez, 1 min 45 s con 25, 1 min 07 s con 50 y 57 s con 100. La duración por caso sube con la concurrencia (mediana
+  ~6,3 s con 10 → ~8,7 s con 100; p95 ~11 → ~14 s).
+- **Coste**: 2,323236 € los cuatro escalones (0,60 + 0,56 + 0,58 + 0,58), ~0,0019 € por pregunta; D3 exacto por id y por
+  hora en todos. Registro tras la prueba: 7,450247 € / 11.446 cargos.
+- Lo que solo informa (P0, cobertura y abstenciones indebidas) varía entre escalones y réplicas sin patrón con la
+  concurrencia; por la regla, sus diferencias **no** se atribuyen a la concurrencia, y no se comparan con los brazos de
+  juez v2. No se afirma «funciona» ni «mejora»: las cifras quedan tal cual.
+- Límites: misma máquina (14 CPU, colima 8 GB), un solo usuario del API de Anthropic y la batería de desarrollo v1.1
+  (100 preguntas): «todas a la vez» son 100 simultáneas, no miles; la carga de búsqueda sí llegó a 500 (paso 0).
