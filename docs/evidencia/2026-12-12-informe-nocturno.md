@@ -12,7 +12,8 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
 ## Réplica de prueba en vivo (inválida, cifras orientativas)
 
 - Cableado correcto (sin 403/429, deriva 0, gasto del informe igual a la diferencia del registro: 0,157 €); inválida por
-  12 abstenciones técnicas pasajeras (`maxRetries: 0`; ninguna se repitió al volver a preguntar). Citas correctas 100 %,
+  12 abstenciones técnicas, que no eran cortes pasajeros de Anthropic (lo dije y estaba mal) sino el guarda
+  de tamaño del propio evaluador (ver «Brazo base»). Citas correctas 100 %,
   P0 2 (los dos citan la ley correcta, LAU y LPH), cobertura 41 %.
 - **Causa de la baja cobertura** (comprobada con la API real del BOE): el planificador pone el tema en el título de la
   búsqueda y el BOE devuelve 0 resultados; la relajación acaba buscando solo «Estatuto» o «procedimiento», y el BOE
@@ -47,3 +48,21 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
   alcance de 403/429). Del brazo base solo se ha visto que avanza. T44 reabierto por dos huecos en `relajaciones` que
   vio el advisor (con tres frases se saltaba la consulta de solo título; los planes solo por texto perdieron la
   relajación).
+
+## Brazo base (3 réplicas en vivo, `cdd8a4a`): inválido
+
+- Abstenciones técnicas 12, 6 y 15 de 105 (límite 2 %); sin corte del BOE; D3 exacto (0,44507 € en informes y registro,
+  676 cargos, 0 reservas). Métricas sin abrir: el brazo se repetirá.
+- **Causa** (deducida sin gastar): todas `llm_no_disponible` **sin causa técnica**, y el único lanzamiento del proveedor
+  la lleva siempre; así que las corta el envoltorio del evaluador (`eval/run.ts:93`, entrada estimada > 64 KiB), no
+  Anthropic: 12 casos se repiten entre réplicas (hasta 4 veces), todos con búsquedas hechas. **Confirmado** con el
+  registro de gasto: la sonda de los 12 casos (sin el guarda) facturó entradas de 31.495 a 70.156 tokens; con el guarda,
+  ninguna llamada pasa de 23.387. Por eso «11 de 12 pasan» en la sonda: no pasaba por lo que los cortaba. El chat no tiene ese guarda: la medición salía de su camino. T43
+  (reintentos) no tocaba la causa, y mi diagnóstico anterior («cortes pasajeros») no estaba verificado. Los mensajes de
+  los commits ya subidos (`d00fa0d`, `08879fd`) lo repiten y no se reescriben: esta corrección vale para ellos.
+- Siguiente: los tres lanzamientos del evaluador llevan causa (T48); el límite nuevo saldrá de lo que acote el prompt
+  del chat (192 KiB queda retirado: a ~2,8 bytes por token, 70.000 tokens ya rozan esa cifra) y del escalón de precio
+  de Haiku por encima de 100.000 tokens; enmienda 3 antes de repetir el brazo.
+- Recursos del Mac (el propietario lo aprueba: «si tu crees que asi optimizamos mejor los recursos, sin perder calidad»):
+  Stryker y la suite completa de uno en uno, procesos sobre núcleos libres, Codex solo muta sus archivos (el global, al
+  integrar y en la CI semanal), como mucho 2 encargos a la vez y ninguno durante una medición en vivo.

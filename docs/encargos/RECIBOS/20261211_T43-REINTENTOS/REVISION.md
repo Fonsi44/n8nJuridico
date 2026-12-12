@@ -8,3 +8,5 @@ Auditado por Claude el 2026-12-12.
 - Integrado verificando como el pre-push: 0.
 
 Aprendido: [[trampas-encargos]]
+
+- **Corrección (2026-12-12)**: el «Origen» de arriba estaba mal. Los fallos no eran cortes pasajeros de Anthropic sino el guarda de tamaño del evaluador (`eval/run.ts:93`); los reintentos siguen siendo útiles, pero no tocaban esa causa.
