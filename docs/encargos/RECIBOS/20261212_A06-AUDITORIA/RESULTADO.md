@@ -1,0 +1,55 @@
+Arreglos de la segunda reapertura de A05: NO CONFORME
+
+En `dca4c034cff95424d30afc77cc4597828491d744` queda un P2 de atribución. El estudio polaco mide una ganancia de 7,5 puntos de Hit@1 para la etapa completa de análisis de consulta. La página atribuye esa ganancia a la reescritura. La cobertura del conjunto completo, el protocolo de la mitad ciega, F0.421 y los pasajes señalados de D3 y D12 quedan verificados.
+
+La decisión de usar cuatro conexiones del BOE es razonable según el registro disponible y coincide con el valor por defecto del código. El techo de unas 19 peticiones/s sigue siendo una observación histórica sin traza independiente. Las tres variables declaradas de T52 coinciden con la tarifa oficial y funcionan con fixtures.
+
+## Skills usadas
+
+- `superpowers:using-superpowers`, selección de las guías aplicables al encargo.
+- `superpowers:requesting-code-review`, revisión independiente del diff documental y contraste de los resultados con el original polaco y los recibos de CorpusHonduras.
+- `superpowers:verification-before-completion`, comprobación del SHA, pruebas con y sin Git, integridad de recibos y lint.
+- `claude-api`, localización del documento oficial de precios y cotejo del umbral, las tarifas y la caché.
+- `cierre-de-sesion`, comprobación del árbol y entrega de este recibo.
+
+## Bloqueado
+
+- La configuración desplegada de T52 se acredita únicamente por el evento de projectmem que declara su puesta en servicio. La auditoría usó las tres variables indicadas en un entorno sintético y dejó cerrado el archivo de credenciales.
+- La medición del BOE no aporta series crudas, el reparto de tiempo entre niveles de concurrencia ni la orden y los parámetros exactos de la ejecución final. Las notas permiten juzgar la elección, pero no recalcular el techo ni confirmar que toda la copia se ejecutó a cuatro conexiones. Las pruebas fueron locales con fixtures. Las únicas consultas web leyeron documentación pública de precios mediante Firecrawl local.
+- El cumplimiento experimental del prerregistro, el contenido de la base descargada y la implementación posterior de T53 quedan fuera del dictamen. T53 figura en el SHA como encargo documental.
+
+## Cambiado
+
+- `tmp_codex/RESULTADO.md` — dictamen y evidencias de A06.
+- `tmp_codex/salidas/a06-*` — diff, extractos y pruebas reproducibles indicados abajo.
+
+## Encontrado
+
+### Segunda reapertura de A05
+
+`git show dca4c03` identifica el motivo D33 y el encargo T53. El commit tiene por padre `e47b4e8` y modifica 12 archivos bajo `docs/`. A05 ya cubrió el tramo anterior. Los dos prompts reproducen sus encargos, el SHA-256 de `META.json` coincide con el encargo A05 y el nuevo resultado conserva byte a byte el resultado previo como sufijo.
+
+- **P2 · Atribución de la ganancia en Hit@1**. En `docs/conocimiento/paginas/recuperacion.md:23–25`, «la reescritura […] integrada en la cascada aporta 7,5 en Hit@1» asigna a una técnica el resultado de eliminar una etapa con más de una función. La llamada de análisis también asigna el dominio jurídico que puntúa en el ranking documental. La prueba `rg -n 'domain the query-analysis call|dense-rephrased scores|no-analysis .*64\.8|ascr-h .*72\.3' /Users/fonsi/Documents/n8nJuridico-wt-auditoria-a05/tmp_codex/salidas/web-arxiv-html.txt` (rc 0, extracto `a06-arxiv.txt`) muestra el dominio en la línea 249, `ascr-h 72,3` frente a `no-analysis 64,8` en la tabla 2, el delta de 7,5 puntos con p=0,004 en la línea 365 y `dense-rephrased 50,0 %` frente a `dense 52,3 %` en la línea 455. El artículo respalda la ganancia conjunta del análisis de consulta y el empeoramiento de la reescritura aislada. Separarlos importa al elegir el brazo que se medirá. Los demás valores añadidos coinciden con el artículo, incluidos los +9,9 puntos de pseudo-relevancia en Hit@100 y la exactitud de cita ASCR-H 67,3 % frente a DTF 70,3 %, p=0,19. [Artículo original, captura local HTML](https://arxiv.org/html/2608.30929v1)
+- **Recuperación y mitad ciega, cerrados.** `recuperacion.md:35–44` exige recall por artículo y cobertura de todos los artículos necesarios. El ejemplo de control obtiene recall de 1/3 y cobertura completa de 0 en la misma pregunta. Las tres réplicas corresponden a desarrollo y la mitad ciega se mide una vez con configuración congelada.
+- **F0.421, cerrado.** `recuperacion.md:16–18` recupera el resultado del candidato local. El recibo aclara la referencia de la mejora: Qwen3 gana 10 puntos de recall@10 a bge-base en investigación y el brazo tarda 80,2 s por consulta. Haiku no se propuso con +5,6 puntos en recall@10 y −3,4 en recall@K frente a Qwen3. [Resultado de F0.421](/Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/RECIBOS/20261122_F0421/RESULTADO.md:19)
+- **D3 y D12, cerrados en los pasajes señalados.** La sonda comprueba las dos referencias al tope vigente D3 en el plan, líneas 485 y 494, y el permiso condicionado de modelos locales en la spec, líneas 239–240. D3 fija 50 € y D12 permite modelos locales si una medición real acredita su utilidad. La referencia a 5 € de la spec, línea 232, sigue identificada como parte de la definición original.
+- **Observaciones de A05.** En `recuperacion.md:19`, el recibo de LX.RET1 muestra la línea base bge-base con recall@K del 47,2 % y la cadena RRF+Haiku con 72,2 %. La ausencia corresponde a un brazo alternativo de reordenado local. En la línea 22, DTF y ASCR-H convergen en Hit@20 con 86,0 % y 84,5 %, respectivamente, p=0,45. Son las precisiones que A05 ya dejó indicadas. [Recibo LX.RET1](/Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/RECIBOS/20261122_LX-RET1/RECIBO.md:8) · [Artículo original](https://arxiv.org/html/2608.30929v1)
+- **T53 en el commit.** `ENCARGO.md:8–35` documenta la ficha `/metadatos`, la paginación y la falta de progreso en T42. El código de contexto confirma que la copia de ese SHA aún usa `limit=-1` y la ficha `/id/{id}` (`src/sources/boe/copia.ts:63–69,150–153`). La captura del BOE en vivo mencionada por el autor queda como antecedente. La decisión posterior sobre concurrencia se apoya en una ejecución declarada con código T53 anterior a su integración.
+
+### Decisiones en projectmem
+
+- **BOE, cuatro conexiones.** `pjm search 'techo'` (rc 0) devuelve una nota de las 04:26 UTC que eligió ocho conexiones, con unas 19 peticiones/s, e indica que 12 y 24 no elevaron el ritmo. Para 24 registra 107 fallos y 45 respuestas 503 en 83 s, sin desglose que permita saber si se solapan. La nota posterior de las 04:44 UTC registra 12.504 de 12.507 normas en unos 25 min, cuatro conexiones casi sin fallos, algún 503 con ocho y cortes o 503 con 12–24. Es evidencia suficiente para preferir cuatro en esa descarga. El código usa cuatro trabajadores por defecto y permite configurar el número por CLI (`copia.ts:83–87,220–227`, `copia-cli.ts:11–20`). La sonda confirmó pico 4 y 10/10 guardadas, parada sin guardados ni reintento ante 403/429 y una espera de 1.000 ms con recuperación ante un 503 simulado. Los trabajadores acotan las solicitudes simultáneas. Las peticiones por segundo dependen de la latencia.
+- **T52, importes y frontera correctos.** `pjm search 'tarifa larga'` (rc 0) registra `100000`, `0.50` y `2.50`. La tabla oficial confirma 0,50 USD de entrada y 2,50 USD de salida por millón por encima de 100.000 tokens de prompt, con caché contada para el umbral. 100.000 exactos quedan en tarifa corta. La equivalencia 1 USD = 1 EUR es el criterio contable indicado. Las tres variables se validan en `src/llm/provider.ts:66–75`. La sonda del proveedor, con 500 tokens de salida, liquidó 0,01025 € con 100.000 de entrada y 0,0512505 € con 100.001. Con 60.000 nuevos, 30.000 leídos y 10.001 escritos en caché liquidó 0,039000625 €. La reserva larga fue 0,064195625 € para el prompt sintético y se rechazó una configuración parcial. [Precios oficiales, tabla y regla de contexto largo](https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing)
+- **Copia de seguridad.** `pjm search 'copia de seguridad'` (rc 0) distingue el riesgo registrado a las 04:38 UTC y la decisión expresa del propietario a las 04:39 UTC de prescindir de la copia. El volumen persistente de Postgres se declara en `docker-compose.yml:10–11,18–19`; `llm_spend` guarda el registro de gasto (`db/migrations/001_init.sql:44`, `src/llm/budget.ts:34–36`). La persistencia entre reinicios está contemplada. La pérdida del volumen deja la recuperación del histórico sin un respaldo acreditado. El registro recoge esa consecuencia y atribuye la decisión al propietario.
+
+## Órdenes ejecutadas
+
+- `git rev-parse HEAD`, `git rev-parse dca4c03^`, `git rev-list --oneline e47b4e8..dca4c03`, `git show --format=fuller dca4c034cff95424d30afc77cc4597828491d744`, `git diff --name-only dca4c03^ dca4c03` y `git diff --check dca4c03^ dca4c03` → rc 0. Un commit, 12 archivos documentales, sin avisos de espacios. Diff en `a06-git-show.txt`.
+- Lecturas focales con `cat`, `rg -n` y `nl -ba` de AGENTS.md, docs/README.md, D3/D9/D12/D33, página del encargo, skills, docs modificados, archivos de contexto y recibos → rc 0, salvo patrones exploratorios sin resultado. Contrastes con el original de arXiv y los recibos F0.421 y LX.RET1 vía `rg -n` y `sed -n` → rc 0. Extractos en `a06-arxiv.txt`, `a06-f0421.txt` y `a06-lxret1.txt`.
+- Desde el principal, `pjm search 'techo'`, `pjm search 'tarifa larga'`, `pjm search 'copia de seguridad'` y `pjm search '4 conexiones'` → rc 0. Salidas en `a06-pjm-*.txt`.
+- `git show dca4c03^:docs/encargos/RECIBOS/20261212_A05-AUDITORIA/RESULTADO.md` → rc 0, padre archivado. `python3 -I tmp_codex/salidas/a06-documentos.py tmp_codex/salidas/a06-a05-padre.md`, también con `GIT_DIR=/nonexistent`, y `cmp` de ambas salidas → rc 0. Métricas, D3/D12 y dos recibos comprobados.
+- `node --experimental-transform-types --disable-warning=ExperimentalWarning tmp_codex/salidas/a06-fixtures.mjs`, también con `GIT_DIR=/nonexistent`, y `cmp` de ambas salidas → rc 0. Cuatro liquidaciones, rechazo de configuración parcial y cuatro escenarios BOE con respuestas inyectadas. El primer intento de ejecutar la sonda sin transformar TypeScript y el siguiente con resolución CommonJS del parser XML dieron rc 1. Se ajustó la sonda para transformar TypeScript y resolver dependencias ESM desde la instalación existente.
+- `firecrawl scrape --api-url http://127.0.0.1:3002 --api-key fc-local <URL>` para `/robots.txt`, guía general y específica de migración y página oficial de precios → rc 0. Robots excluye `/api/`. Las consultas usaron únicamente rutas públicas de documentación. El tanteo inicial con un argumento `--timeout` no reconocido dio rc 1. Capturas en `a06-robots-claude.txt` y `a06-claude-*.txt`.
+- `node herramientas/saber.mjs lint` → rc 0, 18 páginas y avisos de topes 40/40 en CLAUDE.md y 30/30 en DECISIONES.md. `git check-ignore tmp_codex/RESULTADO.md tmp_codex/salidas/a06-fixtures.mjs` y `git status --short` → rc 0, árbol versionado limpio.
+
+Siguiente paso: El autor corrige la atribución de los 7,5 puntos y el auditor la verifica contra la comparación ASCR-H frente a no-analysis antes de avanzar la marca D33.

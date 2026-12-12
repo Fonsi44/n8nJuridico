@@ -21,7 +21,8 @@ respondibles la norma esperada no estaba entre las candidatas.
   corpus de 82.508 artículos): anotar con un LLM al indexar (27 % del corpus, 100 % de las referencias) y reordenar da
   Hit@1 72,3 % (BM25 61,7 %, denso 52,3 %); a k = 20 lo iguala DTF «using no model call before generation». La
   pseudo-relevancia baja 6,1 puntos en Hit@1 y sube 6,1 en Hit@20 y 9,9 en Hit@100; la reescritura sola empeora la
-  cabeza, pero integrada en la cascada aporta 7,5 en Hit@1; la ventaja de ranking no pasa a las citas (ASCR-H 67,3 %
+  cabeza; quitar toda la etapa de análisis de la consulta (que reescribe y asigna el dominio jurídico) cuesta 7,5 puntos
+  de Hit@1; la ventaja de ranking no pasa a las citas (ASCR-H 67,3 %
   frente a DTF 70,3 %, p = 0,19).
 - **Ley Abierta** (BOE, AGPL-3.0, [caso](https://alexmj.dev/cases/leyabierta/)): hoy híbrido (BM25 + vectores int8 +
   reordenado con LLM); su primer híbrido empeoró con preguntas de ciudadanos y su arnés lo cazó. Ideas, no código.
