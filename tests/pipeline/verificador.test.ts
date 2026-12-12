@@ -49,6 +49,13 @@ test('admite respuesta parcial, corrección de premisa falsa y repregunta', () =
   expect(VERIFIER_SYSTEM).toMatch(/true[^.]*última pregunta de la conversación/i);
 });
 
+test('exige el hecho determinante para decidir un caso concreto', () => {
+  expect(VERIFIER_SYSTEM).toContain(
+    'Marca responde como true si la evidencia permite corregir una premisa falsa.\n' +
+      'Marca responde como false si la pregunta pide decidir un caso concreto y la respuesta depende de un hecho del caso que ni la pregunta ni la evidencia aportan: exponer la regla general no contesta esa pregunta. Esta condición prevalece sobre la respuesta parcial.\n',
+  );
+});
+
 test('exige un fragmento literal de refs y se abstiene si falta', () => {
   expect(VERIFIER_SYSTEM).toMatch(/true[^.]*obligatorio[^.]*fragmento literal[^.]*refs/i);
   expect(VERIFIER_SYSTEM).toMatch(/25 caracteres y 4 palabras/i);

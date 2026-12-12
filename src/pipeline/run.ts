@@ -70,13 +70,19 @@ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvi
 
 type Consulta = { tituloWords: string[]; textoPhrases: string[] };
 
-/** Consultas cada vez menos exigentes: sin las frases de una en una y, al final, con una sola palabra de título.
- *  La búsqueda del BOE une todo con «and»: un plan muy concreto no encuentra nada (primera prueba real, issue 0004). */
+/** Conserva la consulta original y reserva hasta tres pasos para trasladar al texto el final del título. */
 export function relajaciones(tituloWords: string[], textoPhrases: string[]): Consulta[] {
-  const pasos: Consulta[] = [];
-  for (let n = textoPhrases.length; n >= 0; n--) pasos.push({ tituloWords, textoPhrases: textoPhrases.slice(0, n) });
-  if (tituloWords.length > 1) pasos.push({ tituloWords: tituloWords.slice(0, 1), textoPhrases: [] });
-  return pasos.filter(({ tituloWords: t, textoPhrases: f }) => t.length + f.length > 0);
+  const pasos: Consulta[] = [{ tituloWords, textoPhrases }];
+  if (textoPhrases.length > 1) {
+    pasos.push({ tituloWords, textoPhrases: textoPhrases.slice(0, -1) });
+  }
+  if (tituloWords.length > 0 && textoPhrases.length > 0) {
+    pasos.push({ tituloWords, textoPhrases: [] });
+  }
+  for (let movidas = 1; movidas <= Math.min(3, tituloWords.length - 1); movidas++) {
+    pasos.push({ tituloWords: tituloWords.slice(0, -movidas), textoPhrases: tituloWords.slice(-movidas) });
+  }
+  return pasos;
 }
 
 async function buscar(connector: SourceConnector, query: Consulta) {
@@ -105,9 +111,9 @@ async function searchForEvidence(
   maxEvidence: number, state: SearchState, emit: EmitirEventoPipeline,
 ): Promise<boolean> {
   const { source, tituloWords, textoPhrases } = query;
-  const steps = relajaciones(tituloWords, textoPhrases);
-  if (steps.length === 0) steps.push({ tituloWords, textoPhrases });
-  for (const step of steps) {
+  let conResultados = false;
+  for (const step of relajaciones(tituloWords, textoPhrases)) {
+    if (conResultados && step.tituloWords.length < tituloWords.length) break;
     const terms = [...step.tituloWords, ...step.textoPhrases].join(' ');
     state.tried.push({ source, terms });
     emit({ type: 'searching', source, terms });
@@ -115,6 +121,7 @@ async function searchForEvidence(
     if (terms === '') return true;
     const results = await buscar(connector, step);
     if (!results) return false;
+    conResultados ||= results.length > 0;
     const usable = await collectCandidates(results.slice(0, NORMS_PER_SEARCH), connector, plan, question, maxEvidence, state, emit);
     if (usable || reachedLimit(state, maxEvidence)) break;
   }
