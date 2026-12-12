@@ -14,6 +14,15 @@ Plan: P2 de la REVISION de T61 (`docs/encargos/RECIBOS/20261212_T61-BUSQUEDA-LOC
 - La sincronización diaria (12:00, launchd) encadena `boe:sincronizar` y `indice:cargar`, pero la ventana existe.
 - `src/indice/cargar.ts:28` solo carga normas con copia completa (`copy_updated_at = source_updated_at`).
 
+## Reanudación (2026-12-12, 16:35 UTC)
+
+La primera ejecución se detuvo sin `RESULTADO.md` mientras repetía la verificación. **Incidencia**: ejecutaste
+`pnpm verificar` sin aislar la base y las pruebas aplicaron la 005 en la base del proyecto (`chat.public`; la columna
+quedó a NULL en los 528.303 trozos). No lo deshagas: lo decide el coordinador tras auditar. Para cualquier verificación
+usa **siempre** una base temporal propia (`CREATE DATABASE t64_tmp` en el mismo servidor, con 001-005 aplicadas) y
+`GITHUB_ACTIONS=true DATABASE_URL=<t64_tmp> pnpm verificar --sin-mutantes`; bórrala al terminar. Revisa tus cambios sin
+comitear antes de seguir y termina el encargo, con `tmp_codex/RESULTADO.md`.
+
 ## Lo que hay que hacer
 
 1. Migración aditiva `db/migrations/005_frescura_por_norma.sql`, idempotente: columna `norma_copy_updated_at text`
