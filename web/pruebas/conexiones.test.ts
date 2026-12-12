@@ -100,10 +100,13 @@ test("una renovación tardía no repone un permiso retirado ni sustituye una con
   const leer = () => transaccion((c) => leerConexion(c, clave, cuenta.id, "google", "drive"));
   const previa = (await leer())!;
   const renovar = () => transaccion((c) => renovarConexion(c, clave, cuenta.id, previa, tokenLocal()));
-  expect(await renovar()).toBe(true);
-  expect(await renovar()).toBe(false);
+  const nuevaVersion = await renovar();
+  expect(nuevaVersion).not.toBeNull();
+  expect(nuevaVersion).not.toBe(previa.version);
+  expect((await leer())?.version).toBe(nuevaVersion);
+  expect(await renovar()).toBeNull();
   await transaccion((c) => desconectar(c, clave, cuenta.id, "google", "drive"));
-  expect(await renovar()).toBe(false);
+  expect(await renovar()).toBeNull();
   expect(await leer()).toBeNull();
   await transaccion((c) =>
     guardarConexion(c, clave, cuenta.id, {
@@ -111,7 +114,7 @@ test("una renovación tardía no repone un permiso retirado ni sustituye una con
       ...{ proveedor: "google", servicio: "drive" },
     }),
   );
-  expect(await renovar()).toBe(false);
+  expect(await renovar()).toBeNull();
   const nuevo = { ...tokenLocal(), renovacion: null, proveedor: "google", servicio: "drive" } as const;
   await transaccion((c) => guardarConexion(c, clave, cuenta.id, nuevo));
   expect((await leer())?.renovacion).toBeNull();

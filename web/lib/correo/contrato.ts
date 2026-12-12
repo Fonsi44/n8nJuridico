@@ -3,7 +3,25 @@ import { datosSubida, tituloDocumento, fichaDocumento } from "../documentos/cont
 export const permisoCorreo = datosSubida.required().extend({ sinTerceros: z.literal(true) });
 export type PermisoCorreo = z.infer<typeof permisoCorreo>;
 export const servicioCorreo = z.enum(["gmail", "outlook"]);
+export type ServicioCorreo = z.infer<typeof servicioCorreo>;
+export const identificadorMensaje = z
+  .string()
+  .max(512)
+  .trim()
+  .transform((v) => (v.startsWith("<") ? v : "<" + v + ">"))
+  .pipe(
+    z
+      .string()
+      .max(512)
+      .regex(/^<[A-Za-z0-9._+%~=-]+@[A-Za-z0-9.-]+>$/),
+  );
+export const seleccionMensaje = permisoCorreo.extend({
+  servicio: servicioCorreo,
+  mensaje: identificadorMensaje,
+});
 export const procedenciaCorreo = z.strictObject({
+  versionPermiso: z.uuid(),
+  mensaje: identificadorMensaje,
   servicio: servicioCorreo,
   idExterno: z
     .string()

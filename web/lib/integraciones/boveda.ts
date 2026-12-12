@@ -45,10 +45,10 @@ export async function renovarConexion(
 ) {
   // Si se desconectó, caducó el vínculo o se concedió un nuevo permiso mientras
   // el proveedor respondía, este canje ya no tiene derecho a modificar la fila.
-  const r = await c.query(
+  const r = await c.query<{ version: string }>(
     `UPDATE conexiones SET alcances=$4,acceso_cifrado=$5,
  renovacion_cifrada=COALESCE($6,renovacion_cifrada),vence=$7, version=gen_random_uuid()
- WHERE cuenta_id=$1 AND proveedor=$2 AND servicio=$3 AND version=$8 AND sujeto IS NOT NULL`,
+ WHERE cuenta_id=$1 AND proveedor=$2 AND servicio=$3 AND version=$8 AND sujeto IS NOT NULL RETURNING version`,
     [
       cuenta,
       anterior.proveedor,
@@ -59,7 +59,7 @@ export async function renovarConexion(
       anterior.version,
     ],
   );
-  return r.rowCount === 1;
+  return r.rows[0]?.version ?? null;
 }
 type Fila = {
   alcances: string[];

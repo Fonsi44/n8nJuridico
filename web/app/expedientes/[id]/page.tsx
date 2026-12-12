@@ -1,3 +1,4 @@
+import { servicioCorreo } from "@/lib/correo/contrato";
 import { calendariosDe } from "@/lib/salidas/agenda";
 import { motorDisponible } from "@/config/motor";
 import { paginaPrivada } from "../../../lib/expedientes/api";
@@ -24,6 +25,7 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
       <Asunto
         key={id}
         motorActivo={!!motorDisponible()}
+        buzones={servicioCorreo.options.filter((s) => integracionActiva(s))}
         drive={integracionActiva("google_drive")}
         onedrive={integracionActiva("onedrive")}
         {...{ expediente, perfil, documentos, limite, calendarios, correos }}

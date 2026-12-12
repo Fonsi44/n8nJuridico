@@ -55,6 +55,26 @@ export const servicios: readonly Servicio[] = [
       "Crear y actualizar recordatorios en su calendario predeterminado. Microsoft pide permiso de lectura y escritura de sus calendarios.",
     uso: "agenda",
   },
+  {
+    proveedor: "google",
+    servicio: "gmail",
+    nombre: "Gmail",
+    uso: "correo",
+    bandera: "gmail",
+    alcance: "https://www.googleapis.com/auth/gmail.readonly",
+    detalle:
+      "Importar un mensaje y sus adjuntos mediante su identificador. Google pide permiso de lectura de todo el buzón.",
+  },
+  {
+    proveedor: "microsoft",
+    servicio: "outlook",
+    nombre: "Correo de Outlook",
+    uso: "correo",
+    bandera: "outlook",
+    alcance: "https://graph.microsoft.com/Mail.Read",
+    detalle:
+      "Importar un mensaje y sus adjuntos mediante su identificador. Microsoft pide permiso de lectura de todo el buzón.",
+  },
 ];
 export function servicioDe(proveedor: string, servicio: string) {
   return servicios.find((s) => s.proveedor === proveedor && s.servicio === servicio);

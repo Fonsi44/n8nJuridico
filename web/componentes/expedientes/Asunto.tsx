@@ -11,7 +11,7 @@ import {
   NotebookPen,
   Users,
 } from "lucide-react";
-import type { FichaCorreo } from "@/lib/correo/contrato";
+import type { FichaCorreo, ServicioCorreo } from "@/lib/correo/contrato";
 import { Correos } from "../correo/Correos";
 import { ListaDocumentos, type ArchivoLocal } from "../documentos/Lista";
 import { Escritorio } from "../Escritorio";
@@ -178,6 +178,7 @@ export function Asunto({
   perfil,
   documentos,
   correos,
+  buzones,
   limite,
   motorActivo,
   calendarios,
@@ -187,6 +188,7 @@ export function Asunto({
   ArchivoLocal & {
     perfil: Perfil;
     correos: FichaCorreo[];
+    buzones: ServicioCorreo[];
     motorActivo: boolean;
     calendarios: OpcionAgenda[];
     drive: boolean;
@@ -218,7 +220,7 @@ export function Asunto({
             </Link>
           )}
           <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
-          <Correos {...{ expediente, correos, limite }} />
+          <Correos {...{ expediente, correos, limite, buzones }} />
           <Seguimiento expediente={expediente} calendarios={calendarios} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (

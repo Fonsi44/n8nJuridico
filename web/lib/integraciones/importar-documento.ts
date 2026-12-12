@@ -9,6 +9,7 @@ import { comprobarAlcance } from "../expedientes/escritura";
 import { conExpediente } from "../expedientes/permisos";
 import { cuerpo, fallo, json } from "../http";
 import { integracionActiva } from "./activas";
+import { errorLectura } from "./entrada";
 import { idDrive } from "./drive";
 import { descargarDeDrive } from "./drive-servidor";
 import { idOneDrive } from "./onedrive";
@@ -38,7 +39,12 @@ export function importarDocumento(
       );
     // La consulta al proveedor también requiere permiso. Se revalida bajo bloqueo al guardar.
     await conExpediente(cuenta, expediente, async (_, actual) => comprobarAlcance(actual, datos));
-    return descargar(cuenta, expediente, datos);
+    try {
+      return await descargar(cuenta, expediente, datos);
+    } catch (e) {
+      if (e instanceof DocumentoInvalido) return fallo(e.message, e.estado);
+      throw e;
+    }
   });
 }
 
@@ -49,30 +55,24 @@ async function descargar(
 ) {
   const max = limiteMB() * 1024 * 1024;
   if (!max || !process.env.WEB_ALMACEN_DIR) return fallo("El almacén local no está configurado.", 503);
+  const lectura = { asunto: { cuenta, expediente }, permiso: datos };
   const descarga = await (
     "archivo" in datos
-      ? descargarDeDrive(cuenta.id, datos.archivo, max)
-      : descargarDeOneDrive(cuenta.id, datos.disco, datos.elemento, max)
-  ).catch(() => null);
+      ? descargarDeDrive(lectura, datos.archivo, max)
+      : descargarDeOneDrive(lectura, datos.disco, datos.elemento, max)
+  ).catch(errorLectura);
   if (!descarga) return fallo("Se interrumpió la descarga. Vuelva a elegir el documento.", 502);
   if (!descarga.ok) return fallo(descarga.motivo, descarga.estado);
-  try {
-    const { ficha, nuevo } = await repositorioDocumentos().guardar(
-      { cuenta, expediente },
-      {
-        titulo: datos.titulo,
-        compartidoEsperado: datos.compartidoEsperado,
-        accesoEsperado: datos.accesoEsperado,
-        usoAutorizado: true,
-      },
-      descarga.bytes,
-      "disco" in datos
-        ? { proveedor: "microsoft", servicio: "onedrive", idExterno: datos.disco + "/" + descarga.id }
-        : { proveedor: "google", servicio: "drive", idExterno: descarga.id },
-    );
-    return json(ficha, nuevo ? 201 : 200);
-  } catch (e) {
-    if (e instanceof DocumentoInvalido) return fallo(e.message, e.estado);
-    throw e;
-  }
+  const { ficha, nuevo } = await repositorioDocumentos().guardar(
+    { cuenta, expediente },
+    {
+      titulo: datos.titulo,
+      compartidoEsperado: datos.compartidoEsperado,
+      accesoEsperado: datos.accesoEsperado,
+      usoAutorizado: true,
+    },
+    descarga.bytes,
+    descarga.origen,
+  );
+  return json(ficha, nuevo ? 201 : 200);
 }

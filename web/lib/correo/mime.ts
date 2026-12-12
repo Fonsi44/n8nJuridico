@@ -43,8 +43,21 @@ async function analizar(bytes: Buffer, lectura: boolean) {
     throw defecto();
   }
 }
-export async function interpretarCorreo(bytes: Buffer, modo: "alta" | "lectura" = "alta") {
+function comprobarIdentificador(m: Email, esperado: string) {
+  const campos = m.headers.filter((h) => h.key === "message-id");
+  if (campos.length !== 1 || campos[0].value.trim() !== esperado)
+    throw new DocumentoInvalido(
+      "El original no coincide con el mensaje seleccionado. Revise el identificador.",
+      409,
+    );
+}
+export async function interpretarCorreo(
+  bytes: Buffer,
+  modo: "alta" | "lectura" = "alta",
+  esperado?: string,
+) {
   const m = await analizar(bytes, modo === "lectura");
+  if (esperado) comprobarIdentificador(m, esperado);
   const datos = cabecera(m);
   const texto = (m.text?.trim() || extraerTexto(m.html ?? ""))
     .replace(/\r\n?/g, "\n")

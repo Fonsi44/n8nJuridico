@@ -325,3 +325,21 @@
 .lectura-correo svg {
   flex-shrink: 0;
 }
+
+@media (min-width: 23rem) and (max-width: 32rem) {
+  .importar-correo .destinos > div {
+    display: flex;
+  }
+  .importar-correo .destinos > div label {
+    padding-inline: 0.5rem;
+    justify-content: center;
+  }
+}
+@media (max-width: 32rem) {
+  .importar-correo .cuenta-formulario {
+    gap: 0.7rem;
+  }
+  .importar-correo .aviso-motor {
+    padding: 0.55rem 0.65rem;
+  }
+}

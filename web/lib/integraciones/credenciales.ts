@@ -83,7 +83,12 @@ export async function accesoVigente(
   if (!actual?.sujeto || !actual.alcances.includes(s.alcance)) return null;
   const otroRecurso = servicio === "onedrive" && graph;
   if (!otroRecurso && actual.vence.getTime() - Date.now() > 60_000)
-    return { acceso: actual.acceso, vence: actual.vence, vinculo: actual.sujeto };
+    return {
+      acceso: actual.acceso,
+      vence: actual.vence,
+      vinculo: actual.sujeto,
+      version: actual.version,
+    };
   return actualizar(s, cuenta, actual, clave, otroRecurso, actual.sujeto);
 }
 async function actualizar(
@@ -98,6 +103,6 @@ async function actualizar(
   if (!nuevo) return null;
   // Graph consume un acceso distinto al del selector. Solo rota el permiso de renovación.
   const datos = otroRecurso ? { ...actual, renovacion: nuevo.renovacion } : nuevo;
-  if (!(await transaccion((c) => renovarConexion(c, clave, cuenta, actual, datos)))) return null;
-  return { acceso: nuevo.acceso, vence: nuevo.vence, vinculo };
+  const version = await transaccion((c) => renovarConexion(c, clave, cuenta, actual, datos));
+  return version ? { acceso: nuevo.acceso, vence: nuevo.vence, vinculo, version } : null;
 }

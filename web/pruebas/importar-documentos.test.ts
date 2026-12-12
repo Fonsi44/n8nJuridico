@@ -5,13 +5,17 @@ import { local } from "../lib/documentos/local";
 import { huellaDe } from "../lib/documentos/almacen";
 import { aleatorio, prepararEsquema } from "./aislamiento";
 import { imagenDePrueba } from "./archivos";
-import { conAsunto } from "./integraciones";
+import { conAsunto, permisoDePrueba } from "./integraciones";
 
 let limpiar: (() => Promise<void>) | undefined;
 beforeAll(async () => {
   limpiar = await prepararEsquema(aleatorio());
+  process.env.WEB_GOOGLE_DRIVE = "1";
+  process.env.WEB_ONEDRIVE = "1";
 });
 afterAll(async () => {
+  process.env.WEB_GOOGLE_DRIVE = "0";
+  process.env.WEB_ONEDRIVE = "0";
   await limpiar?.();
 });
 
@@ -19,8 +23,19 @@ test("el mismo original importado dos veces de distintos servicios conserva amba
   const { asunto, alcance } = await conAsunto();
   const bytes = await imagenDePrueba();
   const datos = { ...alcance, titulo: "Ejemplo" };
-  const drive = { proveedor: "google", servicio: "drive", idExterno: randomUUID() } as const;
-  const onedrive = { proveedor: "microsoft", servicio: "onedrive", idExterno: randomUUID() } as const;
+  const drive = {
+    proveedor: "google",
+    servicio: "drive",
+    idExterno: randomUUID(),
+    versionPermiso: await permisoDePrueba(asunto.cuenta.id, "drive"),
+  } as const;
+  const onedrive = {
+    proveedor: "microsoft",
+    servicio: "onedrive",
+    idExterno: randomUUID(),
+    versionPermiso: await permisoDePrueba(asunto.cuenta.id, "onedrive"),
+    venceGraph: new Date(Date.now() + 60_000),
+  } as const;
   const { ficha } = await local.guardar(asunto, datos, bytes, drive);
   const repetido = await local.guardar(asunto, datos, bytes, onedrive);
   await local.guardar(asunto, datos, bytes, drive);
@@ -48,6 +63,8 @@ test("si falla el registro del origen tampoco queda visible el documento o el al
     local.guardar(asunto, { ...alcance, titulo: null }, await imagenDePrueba(), {
       proveedor: "microsoft",
       servicio: "onedrive",
+      versionPermiso: await permisoDePrueba(asunto.cuenta.id, "onedrive"),
+      venceGraph: new Date(Date.now() + 60_000),
       idExterno: "",
     }),
   ).rejects.toThrow();
@@ -59,4 +76,43 @@ test("si falla el registro del origen tampoco queda visible el documento o el al
       )
     ).rowCount,
   ).toBe(1);
+});
+
+test("retirar el servicio antes de guardar invalida la copia elegida en la nube", async () => {
+  const { asunto, alcance } = await conAsunto();
+  const versionPermiso = await permisoDePrueba(asunto.cuenta.id, "drive");
+  const origen = {
+    proveedor: "google",
+    servicio: "drive",
+    idExterno: randomUUID(),
+    versionPermiso,
+  } as const;
+  const bytes = await imagenDePrueba();
+  await transaccion((c) => c.query("DELETE FROM conexiones WHERE cuenta_id=$1", [asunto.cuenta.id]));
+  await expect(local.guardar(asunto, { ...alcance, titulo: null }, bytes, origen)).rejects.toMatchObject(
+    { estado: 409 },
+  );
+  expect(await local.listar(asunto)).toEqual([]);
+});
+
+test("la vigencia del permiso para el original de OneDrive es la de Graph y no la del selector", async () => {
+  const { asunto, alcance } = await conAsunto();
+  const versionPermiso = await permisoDePrueba(asunto.cuenta.id, "onedrive");
+  const origen = {
+    proveedor: "microsoft",
+    servicio: "onedrive",
+    idExterno: randomUUID(),
+    versionPermiso,
+    venceGraph: new Date(Date.now() + 60_000),
+  } as const;
+  const bytes = await imagenDePrueba();
+  const guardar = (venceGraph: Date) =>
+    local.guardar(asunto, { ...alcance, titulo: null }, bytes, { ...origen, venceGraph });
+  await expect(guardar(new Date(0))).rejects.toMatchObject({ estado: 409 });
+  await transaccion((c) =>
+    c.query("UPDATE conexiones SET vence=now()-interval '1 minute' WHERE cuenta_id=$1", [
+      asunto.cuenta.id,
+    ]),
+  );
+  expect((await guardar(origen.venceGraph)).nuevo).toBe(true);
 });

@@ -1,3 +1,4 @@
+import { comprobarPermisoEntrada } from "../integraciones/entrada";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
@@ -81,7 +82,8 @@ async function preparar(
   bytes: Buffer,
   origen?: ProcedenciaCorreo,
 ): Promise<Correo> {
-  const m = await interpretarCorreo(bytes);
+  const fuente = origen && procedenciaCorreo.parse(origen);
+  const m = await interpretarCorreo(bytes, "alta", fuente?.mensaje);
   const adjuntos: Archivo[] = [];
   for (const a of m.adjuntos) adjuntos.push(await prepararArchivo(a));
   return {
@@ -89,7 +91,7 @@ async function preparar(
     bytes,
     huella: huellaDe(bytes),
     adjuntos,
-    origen: origen && procedenciaCorreo.parse(origen),
+    origen: fuente,
   };
 }
 async function reservar(c: PoolClient, a: Asunto, m: Correo) {
@@ -136,6 +138,7 @@ async function guardarAdjuntos(c: PoolClient, a: Asunto, id: string, adjuntos: A
 }
 async function guardar(c: PoolClient, a: Asunto, m: Correo) {
   const { cuenta, expediente } = a;
+  if (m.origen) await comprobarPermisoEntrada(c, cuenta.id, m.origen.servicio, m.origen.versionPermiso);
   const { id, nuevo } = await reservar(c, a, m);
   const fuente = m.origen ?? { servicio: "local", idExterno: m.huella };
   await c.query(

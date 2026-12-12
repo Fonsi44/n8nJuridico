@@ -7,6 +7,7 @@ import {
   nombresCorreo,
   tituloCorreo,
   rutaCorreos,
+  type ServicioCorreo,
   type FichaCorreo,
   type ContenidoCorreo,
 } from "@/lib/correo/contrato";
@@ -130,14 +131,23 @@ function Fila({ correo, id }: { correo: FichaCorreo; id: string }) {
     </li>
   );
 }
-type Props = { expediente: Carpeta; correos: FichaCorreo[]; limite: number };
-export function Correos({ expediente, correos, limite }: Props) {
+type Props = { expediente: Carpeta; correos: FichaCorreo[]; limite: number; buzones: ServicioCorreo[] };
+export function Correos({ expediente, correos, limite, buzones }: Props) {
   return (
     <Seccion
       id="correos"
       titulo="Correo"
       icono={<Mail size={20} />}
-      accion={limite > 0 && <ImportarCorreo expediente={expediente} limite={Math.min(10, limite)} />}
+      accion={
+        limite > 0 && (
+          <ImportarCorreo
+            key={expediente.acceso}
+            buzones={buzones}
+            expediente={expediente}
+            limite={Math.min(10, limite)}
+          />
+        )
+      }
     >
       {correos.length ? (
         <ul className="lista-documentos">

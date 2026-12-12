@@ -1,3 +1,4 @@
+import { comprobarPermisoEntrada } from "../integraciones/entrada";
 import { randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
@@ -64,6 +65,14 @@ export async function registrarArchivo(
   { formato, paginas, huella, bytes }: Archivo,
   origen?: Procedencia,
 ) {
+  if (origen)
+    await comprobarPermisoEntrada(
+      c,
+      cuenta.id,
+      origen.servicio,
+      origen.versionPermiso,
+      origen.servicio === "onedrive" ? origen.venceGraph : undefined,
+    );
   const previo = await c.query(
     "SELECT " + campos + " FROM documentos WHERE expediente_id=$1 AND sha256=$2",
     [expediente, huella],

@@ -162,3 +162,7 @@ El recordatorio parte de la descarga local. Con las opciones de pruebas visibles
 ## Lectura de correo
 
 El índice del asunto muestra el título elegido o una referencia corta, el origen, el peso, la fecha de incorporación y el número de adjuntos. Al abrir el mensaje, una doble regla separa el título editorial de los datos declarados por el remitente. El texto y los adjuntos tienen secciones propias. El importador indica qué se compartirá y oculta el nombre del archivo elegido. Revisé ambos diálogos a 390, 1024 y 1440 píxeles en Chrome con un mensaje local, un PDF y una segunda importación del mismo original.
+
+## Origen del correo
+
+Al activar las opciones de prueba, el primer control ofrece el archivo .eml y los buzones configurados. La guía cambia con el proveedor y avisa del alcance real de la lectura. Cambiar el identificador o el buzón exige confirmar de nuevo el permiso. En la primera revisión a 390 píxeles el botón principal quedaba por debajo del área visible. Reduje el texto y agrupé las tres etiquetas en una fila a partir de 368 píxeles. En Chrome a 390 × 900 se ven el alcance, el consentimiento y «Incorporar al expediente». Revisé también ambos proveedores a 1024 y 1440 píxeles.

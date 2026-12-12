@@ -1,14 +1,84 @@
 "use client";
 import { useState, useRef, type FormEvent } from "react";
+import Link from "next/link";
+import { Destinos } from "../integraciones/Destinos";
 import { useRouter } from "next/navigation";
 import { FileCheck2, MailPlus, FileUp, LockKeyhole, Users } from "lucide-react";
 import { z } from "zod";
 import type { Carpeta } from "@/lib/expedientes/contrato";
 import { peso } from "@/lib/documentos/contrato";
-import { fichaCorreo, rutaCorreos } from "@/lib/correo/contrato";
+import {
+  fichaCorreo,
+  rutaCorreos,
+  identificadorMensaje,
+  servicioCorreo,
+  nombresCorreo,
+  type ServicioCorreo,
+} from "@/lib/correo/contrato";
 import { Dialogo, useDialogo } from "../Dialogo";
 
-type Datos = { expediente: Carpeta; limite: number };
+type Datos = { expediente: Carpeta; limite: number; buzones: ServicioCorreo[] };
+type Origen = "local" | ServicioCorreo;
+type Seleccion = File | { servicio: ServicioCorreo; mensaje: string };
+function ElegirMensaje({
+  origen,
+  valor,
+  cambiar,
+  pendiente,
+}: {
+  origen: ServicioCorreo;
+  valor: string;
+  cambiar: (m: string) => void;
+  pendiente: boolean;
+}) {
+  const ayuda =
+    origen === "gmail"
+      ? "En Gmail, abra «Mostrar original» desde el menú del mensaje."
+      : "En Outlook web, abra «Ver detalles del mensaje».";
+  return (
+    <>
+      <label className="cuenta-campo">
+        Identificador del mensaje
+        <input
+          value={valor}
+          onChange={(e) => cambiar(e.currentTarget.value)}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          inputMode="text"
+          spellCheck={false}
+          required
+          maxLength={512}
+          disabled={pendiente}
+          aria-describedby="ayuda-id-correo"
+        />
+      </label>
+      <p id="ayuda-id-correo" className="ayuda">
+        {ayuda} Copie el valor de <b>Message-ID</b>, incluidos los signos &lt; y &gt;.
+      </p>
+      {valor.trim() && !identificadorMensaje.safeParse(valor).success && (
+        <p className="error" role="status">
+          Revise el identificador o descargue el archivo .eml.
+        </p>
+      )}
+      <p className="ayuda aviso-motor">
+        <span>
+          Se importará un solo mensaje. El permiso permite leer todo el buzón. Revíselo en{" "}
+          <Link href="/integraciones">Conexiones</Link>.
+        </span>
+      </p>
+    </>
+  );
+}
+function elegirOrigen(
+  origen: Origen,
+  archivo: File | undefined,
+  entrada: string,
+): Seleccion | undefined {
+  if (origen === "local") return archivo;
+  const mensaje = identificadorMensaje.safeParse(entrada).data;
+  return mensaje ? { mensaje, servicio: origen } : undefined;
+}
 type Selector = { archivo?: File; limite: number; pendiente: boolean; elegir: (a?: File) => void };
 function ElegirArchivo({ archivo, limite, pendiente, elegir }: Selector) {
   const entrada = useRef<HTMLInputElement>(null);
@@ -40,8 +110,8 @@ function ElegirArchivo({ archivo, limite, pendiente, elegir }: Selector) {
     </div>
   );
 }
-async function enviar(e: Carpeta, archivo: File, titulo: string) {
-  const r = await fetch(rutaCorreos(e.id), {
+function local(e: Carpeta, archivo: File, titulo: string) {
+  return fetch(rutaCorreos(e.id), {
     method: "POST",
     headers: {
       "Content-Type": "message/rfc822",
@@ -53,6 +123,23 @@ async function enviar(e: Carpeta, archivo: File, titulo: string) {
     },
     body: archivo,
   });
+}
+async function enviar(e: Carpeta, seleccion: Seleccion, titulo: string) {
+  const r =
+    seleccion instanceof File
+      ? await local(e, seleccion, titulo)
+      : await fetch(rutaCorreos(e.id) + "/importar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...seleccion,
+            titulo: titulo || null,
+            accesoEsperado: e.acceso,
+            compartidoEsperado: e.compartido,
+            usoAutorizado: true,
+            sinTerceros: true,
+          }),
+        });
   const datos: unknown = await r.json();
   if (!r.ok) return { error: z.object({ message: z.string() }).parse(datos).message };
   fichaCorreo.parse(datos);
@@ -63,10 +150,71 @@ async function enviar(e: Carpeta, archivo: File, titulo: string) {
         : "El correo ya estaba en este expediente.",
   };
 }
-export function ImportarCorreo({ expediente, limite }: Datos) {
+type ElegirOrigen = Selector & {
+  origen: Origen;
+  buzones: ServicioCorreo[];
+  mensaje: string;
+  cambiarOrigen: (v: string) => void;
+  cambiarMensaje: (v: string) => void;
+};
+function Seleccionar({
+  origen,
+  buzones,
+  mensaje,
+  cambiarOrigen,
+  cambiarMensaje,
+  archivo,
+  pendiente,
+  limite,
+  elegir,
+}: ElegirOrigen) {
+  return (
+    <>
+      {" "}
+      {buzones.length > 0 && (
+        <Destinos
+          leyenda="Origen"
+          opciones={["local" as const, ...buzones].map((servicio) => ({
+            servicio,
+            nombre: servicio === "local" ? ".eml" : nombresCorreo[servicio],
+          }))}
+          valor={origen}
+          elegir={cambiarOrigen}
+          ocupada={pendiente}
+        />
+      )}
+      {origen === "local" ? (
+        <ElegirArchivo {...{ archivo, pendiente, limite, elegir }} />
+      ) : (
+        <ElegirMensaje origen={origen} valor={mensaje} cambiar={cambiarMensaje} pendiente={pendiente} />
+      )}
+      <p className="ayuda">
+        {origen === "local"
+          ? "Descargue un mensaje de Gmail u Outlook en formato .eml. "
+          : "Hasta " + limite + " MB. "}
+        Se guardarán el original y hasta diez adjuntos PDF, DOCX, JPEG o PNG. Si uno falla, no se
+        incorporará el correo.
+      </p>
+    </>
+  );
+}
+export function ImportarCorreo({ expediente, limite, buzones }: Datos) {
   const router = useRouter();
   const ventana = useDialogo();
   const [archivo, fijar] = useState<File>();
+  const [origen, cambiar] = useState<Origen>("local");
+  const [mensaje, anotar] = useState("");
+  const seleccion = elegirOrigen(origen, archivo, mensaje);
+  function cambiarOrigen(valor: string) {
+    elegir();
+    anotar("");
+    cambiar(servicioCorreo.safeParse(valor).data ?? "local");
+  }
+  function cambiarMensaje(valor: string) {
+    anotar(valor);
+    fallo("");
+    aceptar(false);
+  }
   const [acepta, aceptar] = useState(false);
   const [aviso, avisar] = useState("");
   const [error, fallo] = useState("");
@@ -81,12 +229,12 @@ export function ImportarCorreo({ expediente, limite }: Datos) {
   }
   async function guardar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!archivo || !acepta || pendiente) return;
+    if (!seleccion || !acepta || pendiente) return;
     const titulo = String(new FormData(e.currentTarget).get("titulo") ?? "").trim();
     esperar(true);
     fallo("");
     try {
-      const r = await enviar(expediente, archivo, titulo);
+      const r = await enviar(expediente, seleccion, titulo);
       if (r.error) {
         fallo(r.error);
         router.refresh();
@@ -108,7 +256,7 @@ export function ImportarCorreo({ expediente, limite }: Datos) {
         disabled={pendiente}
         onClick={() => {
           formulario.current?.reset();
-          elegir();
+          cambiarOrigen("local");
           avisar("");
           ventana.abrir();
         }}
@@ -120,12 +268,12 @@ export function ImportarCorreo({ expediente, limite }: Datos) {
         {aviso}
       </span>
       <Dialogo
-        clase="cuenta-dialogo subir-documento"
+        clase="cuenta-dialogo subir-documento importar-correo"
         referencia={ventana.referencia}
         titulo="Importar correo"
         alCerrar={() => {
           formulario.current?.reset();
-          elegir();
+          cambiarOrigen("local");
         }}
       >
         <form ref={formulario} className="cuenta-formulario" onSubmit={guardar}>
@@ -133,11 +281,19 @@ export function ImportarCorreo({ expediente, limite }: Datos) {
             <Icono size={17} />
             {expediente.compartido ? "Compartido con " + expediente.despacho : "Privado · Solo usted"}
           </p>
-          <ElegirArchivo {...{ archivo, pendiente, limite, elegir }} />
-          <p className="ayuda">
-            Descargue un mensaje de Gmail u Outlook en formato .eml. Se guardarán el original y hasta
-            diez adjuntos PDF, DOCX, JPEG o PNG. Si uno falla, no se incorporará el correo.
-          </p>
+          <Seleccionar
+            {...{
+              origen,
+              buzones,
+              mensaje,
+              cambiarOrigen,
+              cambiarMensaje,
+              archivo,
+              pendiente,
+              limite,
+              elegir,
+            }}
+          />
           <label className="cuenta-campo">
             Título del correo (opcional)
             <input name="titulo" maxLength={120} autoComplete="off" disabled={pendiente} />
@@ -148,12 +304,12 @@ export function ImportarCorreo({ expediente, limite }: Datos) {
               type="checkbox"
               required
               checked={acepta}
-              disabled={!archivo || pendiente}
+              disabled={!seleccion || pendiente}
               onChange={(e) => aceptar(e.currentTarget.checked)}
             />
             <span>
-              El mensaje y sus adjuntos son públicos o propios, sin datos de terceros. Tengo permiso para
-              incorporarlos.
+              Tengo permiso para incorporar el mensaje y los adjuntos. Son públicos o propios, sin datos
+              de terceros.
             </span>
           </label>
           {error && (
@@ -161,7 +317,7 @@ export function ImportarCorreo({ expediente, limite }: Datos) {
               {error}
             </p>
           )}
-          <button className="boton primario" disabled={!archivo || !acepta || pendiente}>
+          <button className="boton primario" disabled={!seleccion || !acepta || pendiente}>
             {pendiente ? "Guardando…" : "Incorporar al expediente"}
           </button>
         </form>

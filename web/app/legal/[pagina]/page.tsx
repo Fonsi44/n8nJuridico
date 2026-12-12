@@ -57,6 +57,10 @@ const textos = {
         "Al incorporar un archivo .eml se cifran el mensaje completo, incluidas las cabeceras y los nombres que contenga, y los adjuntos compatibles. Quienes tengan acceso al expediente podrán leer el remitente, el asunto y el texto y abrir los adjuntos. El listado muestra el título que elija o una referencia. Se conservan el origen, la huella SHA-256 y la fecha de incorporación. La aplicación no verifica la identidad del remitente.",
       ],
       [
+        "Lectura de Gmail y Outlook",
+        "Las opciones de lectura de Gmail y Outlook están desactivadas por defecto. El permiso de cada proveedor cubre todo el buzón. Si lo activa, se buscará el identificador que usted indique y se descargará únicamente el mensaje coincidente con sus adjuntos. Se guardarán el original cifrado, el identificador del proveedor, la fecha y el servicio. Al desconectar se conservan los mensajes ya incorporados. Puede usar un archivo .eml sin autorizar el acceso al buzón.",
+      ],
+      [
         "Agenda y calendarios",
         "El archivo de calendario se descarga en su dispositivo con el título revisado y el día que haya indicado. Google Calendar y Outlook están desactivados por defecto. Cuando estén disponibles, se le pedirá autorización para cada destino. El motor deberá comprobar su aprobación de los datos y de la versión final antes de enviarla o actualizarla. La web guardará una referencia por destino, la versión, la huella y la fecha de confirmación.",
       ],

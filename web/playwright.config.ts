@@ -46,6 +46,8 @@ export default defineConfig({
         WEB_ONEDRIVE: nubes,
         WEB_GOOGLE_CALENDAR: nubes,
         WEB_OUTLOOK_CALENDAR: nubes,
+        WEB_GMAIL: nubes,
+        WEB_OUTLOOK: nubes,
         WEB_PREGUNTAR_DOCUMENTO: "0",
         WEB_CUOTA_DIARIA: "2",
         CHAT_API_URL: "http://127.0.0.1:3199/api/chat",
