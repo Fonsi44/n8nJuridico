@@ -14,8 +14,9 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 - Leer los bloques de la respuesta por tipo (`text`), nunca por posición.
 
 ## Modelo del chat (D9, D12)
-- El chat usa solo `claude-haiku-5-5` por la API de Anthropic, en desarrollo y en producción. No hay modelo local.
-- Todo el gasto, también el del desarrollo, cuenta en `llm_spend` y en el tope de 5 € (D3).
+- El chat usa solo `claude-haiku-5-5` por la API de Anthropic, en desarrollo y en producción. Se permiten modelos locales para embeddings y reordenado
+  si una medición real demuestra que sirven (D12).
+- Todo el gasto, también el del desarrollo, cuenta en `llm_spend` y en el tope de gasto (D3).
 
 ## Advisor (D9): apagado por defecto
 - Solo se enciende con decisión expresa, con `ANTHROPIC_ADVISOR_MODEL` definido y `ANTHROPIC_ADVISOR_MAX_USES > 0` (por defecto 0), y con tope de usos y de gasto propios.
@@ -34,4 +35,4 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 - **Proveedor (T07)**: `src/llm/`. Reintentos del SDK desactivados (evitan contar dos veces un gasto); si no se puede
   anotar el gasto, no se hacen más llamadas; la caché se cobra con sus precios (lectura 0,1×, escritura 1,25× del de entrada).
 - **Clave**: en el Llavero (servicio `anthropic-api-key-n8njuridico`), copiada a `.env.local` (chmod 600, fuera de git).
-  Precios de Haiku con 1 $ = 1 € a propósito: sobreestiman el gasto y el tope de 5 € salta antes.
+  Precios de Haiku con 1 $ = 1 € a propósito: sobreestiman el gasto y el tope salta antes.

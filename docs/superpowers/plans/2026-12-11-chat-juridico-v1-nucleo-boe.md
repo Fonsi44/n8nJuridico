@@ -19,7 +19,7 @@
 - TypeScript con `"strict": true`. Prohibido `any` explícito, `@ts-ignore` y `as unknown as`.
 - ESLint sin excepciones: `eslint --max-warnings 0` y `linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' }`, así que ningún `eslint-disable` tiene efecto. La orden única es `pnpm verificar`, que ejecutan los ganchos pre-push y la CI vía `node herramientas/verificar.mjs`.
 - Los datos externos se validan con zod en la frontera (respuestas de BOE y de los LLM). Dentro del sistema se confía en los tipos.
-- El chat usa solo Claude Haiku 5.5 (`claude-haiku-5-5`) por la API de Anthropic, en desarrollo y en producción (D9, D12). Todo el gasto, también el del desarrollo, cuenta en un **tope de 5 €** (D3) que se hace cumplir en el código.
+- El chat usa solo Claude Haiku 5.5 (`claude-haiku-5-5`) por la API de Anthropic, en desarrollo y en producción (D9, D12). Todo el gasto, también el del desarrollo, cuenta en el **tope de gasto (D3)** que se hace cumplir en el código.
 - Configuración: `LLM_PROVIDER=anthropic` y `LLM_MODEL=claude-haiku-5-5`. Sonnet 5.5 como advisor está apagado por defecto (`ANTHROPIC_ADVISOR_MAX_USES=0`); solo se enciende con decisión expresa y con tope de usos y de gasto propios.
 - BOE: como máximo 1 petición por segundo por proceso, con el User-Agent `chat-juridico-local/0.1`. Prohibido reintentar un 403. Los textos de bloque se piden con `Accept: application/xml`; la búsqueda, con `Accept: application/json`.
 - La normalización para comparar citas (§5.3) **no** quita tildes, mayúsculas ni puntuación interna.

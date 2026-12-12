@@ -50,12 +50,13 @@ primer paso de ese motor. Lo que exige más adelante, sobre la misma base verifi
 - Citar una versión derogada o no vigente como si estuviera vigente.
 - Responder con seguridad sin fuente.
 - Saltar un 403, un CAPTCHA o robots.txt, o superar los límites de uso de una fuente.
-- Gasto en desarrollo por encima de lo autorizado. Todo el gasto con Haiku, también el del desarrollo, cuenta en un **tope de 5 €**. Ese tope se hace cumplir en código: un contador de tokens y coste, guardado en Postgres, que bloquea las llamadas a Anthropic al llegar al tope.
+- Gasto en desarrollo por encima de lo autorizado. Todo el gasto con Haiku, también el del desarrollo, cuenta en el **tope de gasto fijado por el propietario (D3)**. Ese tope se hace cumplir en código: un contador de tokens y coste, guardado en Postgres, que bloquea las llamadas a Anthropic al llegar al tope.
 
 ## 3. Restricciones
 
-- El desarrollo corre en el MacBook (M5 Pro, 24 GB) y llama a la API de Anthropic, dentro del tope de 5 € (D3, D12).
-- El LLM, en desarrollo y en producción, es Claude Haiku 5.5 (`claude-haiku-5-5`) por la API de pago de Anthropic, con una API key de la Console. No hay modelo local (D12).
+- El desarrollo corre en el MacBook (M5 Pro, 24 GB) y llama a la API de Anthropic, dentro del tope de gasto (D3).
+- El LLM, en desarrollo y en producción, es Claude Haiku 5.5 (`claude-haiku-5-5`) por la API de pago de Anthropic, con una API key de la Console. Se permiten modelos locales para embeddings, reordenado o un LLM local si una medición
+  real demuestra que sirven (D12).
 - **Licencia de las fuentes:** solo se usan fuentes reutilizables comercialmente. Las condiciones de reutilización del BOE se aceptan al usar su API.
 - **Postgres en desarrollo:** Docker está parado. La recomendación es arrancar Docker (Postgres en un contenedor, con `docker compose`), con Postgres nativo de Homebrew como alternativa. Lo decide quien construya.
 - Se trabaja en español, con TDD y commits pequeños. Antes de escribir código contra una API se verifica su documentación actual.
@@ -240,7 +241,7 @@ Al pulsar una cita se ve el texto literal de esa versión y el enlace a la fuent
 - 2 o 3 llamadas al LLM; todo lo demás, con código determinista.
 - Orquestación B: todo en TypeScript con Next.js.
 - La v1 se queda en local, sin desplegar.
-- Se autoriza gastar en Haiku para la evaluación, con un tope de 5 €.
+- Se autoriza gastar en Haiku para la evaluación, dentro del tope de gasto (D3).
 - La validación se hace con un «abogado determinista» que contrasta las respuestas con el texto de la fuente (§9).
 - EUR-Lex: servicio SOAP. El alta está enviada y pendiente de aprobación del administrador.
 - TDD, commits pequeños, verificar las APIs antes de usarlas, y respetar robots.txt y los límites de uso.
