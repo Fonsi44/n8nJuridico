@@ -48,12 +48,14 @@
 - **Clasificación por mecanismo** de los 10 casos que la búsqueda local no alcanza en ninguna réplica (diagnóstico
   gratuito, no decide). `collectCandidates` (`src/pipeline/run.ts:132-144`) recorre las candidatas en orden y se para al
   llenar las 8 plazas de evidencia, así que el primer puesto lo decide todo.
-  - **Orden sin relevancia** (4): `lit-et-forma`, `lit-et-jornada`, `pre-et-indefinido` y `lit-lsc-formulacion`. Hay una
-    sola candidata y es otra ley que comparte palabras del título. Con `search` solo por título, la norma esperada sale
-    **segunda**: para «Estatuto Trabajadores» gana la Ley 20/2007 (`BOE-A-2007-13409`), y para «Sociedades Capital», la
-    Ley 1/1999.
-  - **Frase estricta** (1): `lit-lsc-deposito`. «depósito de las cuentas anuales en el Registro Mercantil» da 0 normas con
-    `phraseto_tsquery` (exige las palabras seguidas), la consulta se relaja hasta otras leyes. El BOE sí la alcanzaba.
+  - **Orden sin relevancia, confirmado** (3): `lit-et-jornada` y `pre-et-indefinido` (Ley 20/2007, `BOE-A-2007-13409`,
+    en las tres réplicas) y `lit-et-forma` (la misma en r1 y r3; en r2, `BOE-…-24011`). Con `search` solo por título, la
+    norma esperada sale **segunda** para «Estatuto Trabajadores».
+  - **Orden, probable** (1): `lit-lsc-formulacion` (candidata `BOE-…-3422` en r1 y r2 y Ley 1/1999 en r3). Con
+    «Sociedades Capital» la esperada sale segunda, tras la Ley 1/1999.
+  - **Sin confirmar** (1): `lit-lsc-deposito`. El 0 de la frase «depósito de las cuentas anuales en el Registro
+    Mercantil» lo da una frase supuesta, no la de los `intentos`, y en r3 su candidata es la Ley 1/1999. *Corrección:* la
+    primera versión de esta nota lo daba como «frase estricta» y estaba mal, porque no estaba comprobado.
   - **Otra ley entre las candidatas, sin diagnosticar** (3): `temp-lau-a38-octubre-ocho`, `temp-lau-a38-octubre-uno` y
     `temp-rgpd-declaracion`.
   - **No es búsqueda** (2): `temp-lsc-capital-original` y `temp-lsc-formulacion-anterior` (`fecha_por_precisar`).
@@ -62,3 +64,27 @@
   (`BOE-A-2007-13409`), y sin orden por relevancia el desempate por identificador la pone antes que
   `BOE-A-2015-11430`. Es el P3 de la REVISION de T61 (orden por `doc_id` y `rankNormas`, sin relevancia).
 - Solo informativo (`bloques.py`): artículo esperado entre los bloques 54, 54 y 57.
+
+## Comprobación gratuita del candidato de orden (antes de escribir la enmienda)
+
+`docs/evidencia/2026-12-12-sonda-relevancia.ts` (consultas solo de título): posición de la norma esperada entre las 3 primeras con el
+orden actual (`rankNormas` sobre todas y corte a 3), con relevancia por raíces (`ts_rank_cd` sobre `titulo_tsv`,
+normalizado por longitud) y con relevancia por la palabra exacta del título (`simple` + `unaccent`, normalizado por
+longitud), cortando a 3 **antes** de `rankNormas`, como hacía el BOE (`client.ts:68-72` pide `limit` y ordena lo que
+vuelve):
+
+| Consulta | Hoy | Raíces | Palabra exacta, corte y `rankNormas` | BOE (caché del brazo T44B) |
+|---|---|---|---|---|
+| Estatuto Trabajadores (v1.1) | 2.ª | fuera | 1.ª | 1.ª |
+| Sociedades Capital (v1.1) | 2.ª | 1.ª | 1.ª | no la devolvía |
+| Arrendamientos Urbanos (v1.1) | 1.ª | 1.ª | 1.ª | 1.ª |
+| Código Penal (banco T61) | 1.ª | 1.ª | 1.ª | — |
+| Código Civil (banco T61) | fuera | fuera | 2.ª | — |
+| Enjuiciamiento Civil (banco T61) | 1.ª | 1.ª | 1.ª | 1.ª |
+| Propiedad Horizontal (banco T61) | 1.ª | 1.ª | 1.ª | 1.ª |
+| Protección Datos Personales (banco T61) | fuera | 3.ª | 1.ª | — |
+
+- Con raíces, «trabajadores» y «trabajo» empatan: la relevancia por raíces no separa el Estatuto de la Ley 20/2007.
+- `rangos` (`parse.ts:184-187`) no incluye «Ley Orgánica» (184 normas), que vale 0, por debajo de Orden; con el corte a 3
+  antes de `rankNormas` deja de pesar.
+- Se miraron 3 consultas de la v1.1 (las del diagnóstico) y 5 del banco de T61; no más casos de la batería.
