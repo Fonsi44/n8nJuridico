@@ -147,3 +147,22 @@ enmienda 1 (variante B de abajo) la sonda da Código Civil fuera de las 3 primer
 - Copia sincronizada (completa 0 normas, 0 fallidas) e índice recargado justo después: marca de la copia y del
   índice `2026-12-12 21:57:16.312+00`; 0 trozos a NULL y 0 con versión distinta. Registro al empezar: 4.992197 € / 7650 / max 7650; 0 reservas. Cola vacía; nada
   escucha en el puerto del chat del núcleo.
+
+## Remedición de la etapa (enmienda 1): resultado
+
+- Lanzada 22:03:50 UTC (esperó a que terminara un `web e2e` de Codex de escritorio en la cola), fin 22:16:42 UTC
+  (`rc=0`), desde `f0d32c1` (T65 y T66). Informes `eval/resultados/…be499327…-busqueda-r{1,2,3}.json`, comiteados en
+  `7c1dd9a` antes de calcular.
+- Configuración: `concurrencia` 1, `consultasBoe` vacío en las tres, `modeloRedactor` ausente, v1.1 `7f80f13d…`, Haiku,
+  verificador sí, implicación no; `fuente` `boe-vivo` (lo monta el ejecutor).
+- Validez: 0 técnicas y 0 respuestas en las tres; cortes previstos 0, 1 y 0. D3: 0,066080 € en 315 cargos (por id y por
+  hora desde las 22:03:50Z), igual a la suma de `costeEur`; 0 reservas.
+- **Alcance: 69, 72 y 71 de 80. Peor: 69 ≥ 61. El control se cumple** en el conjunto de desarrollo, con un candidato
+  diseñado tras ver el caso a caso (sesgo declarado en la enmienda 1). No afirma calidad: el juicio de fondo espera a la
+  batería ancha.
+- Caso a caso: siempre alcanzados 68 (antes 53; etapa T44 con el BOE, 59). Gana en sus tres réplicas los 4 casos que la
+  clasificación atribuía al orden (`lit-et-forma`, `lit-et-jornada`, `pre-et-indefinido`, `lit-lsc-formulacion`). Pierde
+  en las tres un caso que la medición anterior alcanzaba en las tres: `lit-rgpd-representacion`. Frente al BOE pierde
+  además `lit-lsc-deposito`. Nunca alcanzados (7): `lit-lsc-deposito`, `lit-rgpd-representacion`, `pre-lrjsp-amistad`,
+  `temp-lau-a38-octubre-uno`, `temp-lsc-capital-original`, `temp-lsc-formulacion-anterior` y `temp-rgpd-declaracion`.
+- Solo informativo (`bloques.py`): artículo esperado entre los bloques 61, 61 y 59 (antes 54, 54 y 57).
