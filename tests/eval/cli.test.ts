@@ -7,16 +7,17 @@ const dobles = vi.hoisted(() => ({
   crearConector: vi.fn(),
   montarPipeline: vi.fn(),
   ejecutar: vi.fn(),
+  pool: vi.fn(),
   end: vi.fn(),
   contar: vi.fn(),
   complete: vi.fn(() => { throw new Error('prohibido llamar al modelo'); }),
 }));
 
 vi.mock('node:child_process', () => ({
-  execFileSync: vi.fn().mockReturnValueOnce('a'.repeat(40)).mockReturnValueOnce(''),
+  execFileSync: vi.fn((_cmd, args) => args[0] === 'rev-parse' ? 'a'.repeat(40) : ''),
 }));
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { countTokens: dobles.contar }; } }));
-vi.mock('pg', () => ({ default: { Pool: class { end = dobles.end; } } }));
+vi.mock('pg', () => ({ default: { Pool: class { constructor(config: unknown) { dobles.pool(config); } end = dobles.end; } } }));
 vi.mock('../../src/llm/provider', async (importar) => ({
   ...(await importar<typeof import('../../src/llm/provider')>()),
   createProvider: () => ({ complete: dobles.complete }),
@@ -28,17 +29,20 @@ vi.mock('../../src/server/deps', async (importar) => ({
 vi.mock('../../src/pipeline/run', () => ({ createRunQuestion: dobles.montarPipeline }));
 vi.mock('../../eval/run', async (importar) => ({
   ...(await importar<typeof import('../../eval/run')>()),
-  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1, etapa: 'busqueda' }),
+  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1, concurrencia: 4, etapa: 'busqueda' }),
   ejecutarReplicas: dobles.ejecutar,
 }));
 
 afterEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
-test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de cada proveedor', async () => {
+test.each([[undefined, 20], ['7', 7]] as const)('la CLI conecta el BOE y cuenta por proveedor con PG_POOL_MAX=%s', async (limite, max) => {
   vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
+  vi.stubEnv('PG_POOL_MAX', limite);
   vi.stubEnv('IMPLICACION', 'on');
   vi.stubEnv('LLM_MODEL', 'claude-haiku-5-5');
   vi.stubEnv('LLM_REDACTOR_MODEL', 'claude-sonnet-5-5');
@@ -79,6 +83,8 @@ test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de
   const codigoPrevio = process.exitCode;
   try {
     await import('../../eval/cli');
+    expect(dobles.pool).toHaveBeenCalledWith(expect.objectContaining({ max }));
+    expect(dobles.ejecutar.mock.calls[0]![0].concurrencia).toBe(4);
     expect(dobles.crearConector).toHaveBeenCalledWith(expect.anything(), expect.any(Function));
     expect(dobles.montarPipeline).toHaveBeenCalledWith(expect.objectContaining({
       connectors: [dobles.conector], implicacion: true,
@@ -89,4 +95,11 @@ test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de
   } finally {
     process.exitCode = codigoPrevio;
   }
+});
+
+test.each(['0', '-1', '1.2', '1e2', '9007199254740992'])('rechaza PG_POOL_MAX=%s antes de abrir el pool', async limite => {
+  vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
+  vi.stubEnv('PG_POOL_MAX', limite);
+  await expect(import('../../eval/cli')).rejects.toThrow('PG_POOL_MAX');
+  expect(dobles.pool).not.toHaveBeenCalled();
 });

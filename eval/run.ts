@@ -1,4 +1,5 @@
 // NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -22,7 +23,7 @@ import { CaseSchema, type EvalCase } from './schema';
 
 const DIR_FIXTURES = join('tests', 'fixtures', 'boe');
 export const MAX_EVIDENCIA = 8;
-const JUEZ = 'juez-v2';
+const JUEZ = 'juez-v3';
 const VERSION_BATERIA = /^v\d+\.\d+$/u;
 const ESPERAS_REINTENTO_MS = [1000, 2000];
 const LIMITE_ENTRADA_TOKENS = 95_000;
@@ -36,10 +37,14 @@ type Etapa = 'busqueda';
 class FalloBoeTransitorio extends Error {}
 class LecturaBoeAusente extends Error {}
 
+// El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
+const intentoBoe = new AsyncLocalStorage<{ transitorio: boolean; caseId: string }>();
+
 interface BoeEvaluacion {
   connector: SourceConnector;
   consultas: readonly string[];
   bloqueo: () => number | undefined;
+  casoBloqueado?: () => string | undefined;
   falloTransitorio?: () => boolean;
   reiniciarFallo?: () => void;
 }
@@ -48,15 +53,20 @@ interface BoeEvaluacion {
 export function vigilarBoe(consultar: typeof fetch, ahora: () => Date) {
   const consultas: string[] = [];
   let bloqueo: number | undefined;
-  let transitorio = false;
+  let casoBloqueado: string | undefined;
+  const fueraDeCaso = { transitorio: false };
+  const estado = () => intentoBoe.getStore() ?? fueraDeCaso;
   const comprobarHttp = ({ status, ok }: Response) => {
     if (status === 403 || status === 429) {
-      bloqueo = status;
+      if (bloqueo === undefined) {
+        bloqueo = status;
+        casoBloqueado = intentoBoe.getStore()?.caseId;
+      }
       throw new Error(`BOE respondió HTTP ${status}`);
     }
     // El cliente reintenta respuestas 5xx. En eval el reintento corresponde al caso completo.
     if (status >= 500) {
-      transitorio = true;
+      estado().transitorio = true;
       throw new FalloBoeTransitorio(`BOE respondió HTTP ${status}`);
     }
     if (status === 404 || status === 410) throw new LecturaBoeAusente(`BOE respondió HTTP ${status}`);
@@ -70,15 +80,16 @@ export function vigilarBoe(consultar: typeof fetch, ahora: () => Date) {
       respuesta = await consultar(input, init);
     } catch (error) {
       if (init?.signal?.aborted) throw error;
-      transitorio = true;
+      estado().transitorio = true;
       throw new FalloBoeTransitorio('El BOE no responde');
     }
     comprobarHttp(respuesta);
     return respuesta;
   };
   return {
-    fetch, consultas, bloqueo: () => bloqueo, falloTransitorio: () => transitorio,
-    reiniciarFallo: () => { transitorio = false; },
+    fetch, consultas, bloqueo: () => bloqueo, casoBloqueado: () => casoBloqueado,
+    falloTransitorio: () => estado().transitorio,
+    reiniciarFallo: () => { estado().transitorio = false; },
   };
 }
 
@@ -170,6 +181,7 @@ interface Presupuesto {
 }
 
 interface Opciones {
+  concurrencia?: number;
   casosPath: string;
   prerregistroPath: string;
   crearRunQuestion: (hoy: IsoDate, fixtures: SourceConnector) => RunQuestion;
@@ -198,9 +210,14 @@ export function comprobarArbolEvaluacion(estadoPorcelana: string): void {
   }
 }
 
+function validarConcurrencia(n = 1) {
+  if (!Number.isSafeInteger(n) || n < 1) throw new Error('--concurrencia debe ser un entero positivo');
+  return n;
+}
+
 export function opcionesEval(args: string[]) {
   const { values } = parseArgs({ args, options: {
-    bateria: { type: 'string' }, replicas: { type: 'string' }, etapa: { type: 'string' },
+    concurrencia: { type: 'string' }, bateria: { type: 'string' }, replicas: { type: 'string' }, etapa: { type: 'string' },
   } });
   const bateria = values.bateria ?? 'v1.1';
   if (!VERSION_BATERIA.test(bateria)) throw new Error('--bateria debe tener el formato vN.N');
@@ -210,7 +227,9 @@ export function opcionesEval(args: string[]) {
   validarReplicas(replicas);
   const { etapa } = values;
   if (etapa !== undefined && etapa !== 'busqueda') throw new Error('--etapa debe ser busqueda');
-  return { bateria, replicas, ...(etapa && { etapa: 'busqueda' as const }) };
+  const n = values.concurrencia ?? '1';
+  const concurrencia = validarConcurrencia(/^\d+$/u.test(n) ? Number(n) : NaN);
+  return { bateria, replicas, concurrencia, ...(etapa && { etapa: 'busqueda' as const }) };
 }
 
 async function leerBateriaSellada(casosPath: string, prerregistroPath: string, version: string) {
@@ -307,8 +326,9 @@ function reintentar(opciones: Opciones, progreso: { reintentos: number }, repeti
     let resultado = await intentar();
     for (const espera of ESPERAS_REINTENTO_MS) {
       if (!repetir()) break;
-      progreso.reintentos++;
       await (opciones.esperar ?? esperarMs)(espera);
+      if (opciones.boe?.bloqueo() !== undefined) break;
+      progreso.reintentos++;
       resultado = await intentar();
     }
     return resultado;
@@ -510,50 +530,86 @@ type TrazaBusqueda = {
   bloquesPrevios: string[];
 };
 
-async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+type Tiempos = { reintentos: number; duracionMs: number };
+type ResultadoCaso = Tiempos & {
+  detalle?: ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & { veredictoVerificador: boolean | null };
+  veredicto?: Verdict;
+  error?: Incidencia & Tiempos;
+  corteBoe?: Incidencia & Tiempos;
+};
+
+async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceConnector): Promise<ResultadoCaso> {
   const { boe, etapa } = opciones;
-  const veredictos: Verdict[] = [];
-  const respuestas: (ReturnType<typeof describirRespuesta> & TrazaBusqueda & { veredictoVerificador: boolean | null })[] = [];
-  const erroresPipeline: Incidencia[] = [];
+  // El bloqueo frena la cola global, pero no invalida respuestas independientes ya en vuelo.
+  const bloqueoPropio = () => (boe?.casoBloqueado?.() ?? c.id) === c.id ? boe?.bloqueo() : undefined;
+  const inicio = performance.now();
   const progreso = { reintentos: 0 };
-  for (const c of validos) {
-    let repetir = false;
-    const ejecutar = reintentar(opciones, progreso, () => repetir);
-    try {
-      const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
-      const { respuesta, traza } = await ejecutar(async () => {
-        boe?.reiniciarFallo?.();
-        const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
-        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
-          if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
-          if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
-        });
-        const asistida = corregirFalloFuente(final, boe);
-        repetir = boe !== undefined && boe.bloqueo() === undefined
-          && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
-        return { respuesta: asistida, traza };
+  const tiempos = () => ({ ...progreso, duracionMs: Math.round(performance.now() - inicio) });
+  let repetir = false;
+  const ejecutar = reintentar(opciones, progreso, () => repetir);
+  try {
+    const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+    const { respuesta, traza } = await ejecutar(() => intentoBoe.run({ transitorio: false, caseId: c.id }, async () => {
+      boe?.reiniciarFallo?.();
+      const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
+      const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
+        if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
+        if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
       });
-      const detalle = {
-        ...describirRespuesta(c.id, respuesta),
-        ...traza,
-        veredictoVerificador: veredictoVerificador(respuesta, opciones),
-      };
-      if (etapa === 'busqueda') respuestas.push(detalle);
-      if (boe?.bloqueo() !== undefined) {
-        return { veredictos, respuestas, erroresPipeline, ...progreso,
-          corteBoe: { caseId: c.id, motivo: `BOE respondió HTTP ${boe.bloqueo()}` } };
-      }
-      if (etapa !== 'busqueda') {
-        veredictos.push(judge(c, respuesta));
-        respuestas.push(detalle);
-      }
-    } catch (error) {
-      const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };
-      if (boe?.bloqueo() !== undefined) return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: incidencia };
-      erroresPipeline.push(incidencia);
+      const asistida = corregirFalloFuente(final, boe);
+      repetir = boe !== undefined && boe.bloqueo() === undefined
+        && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+      return { respuesta: asistida, traza };
+    }));
+    const medicion = tiempos();
+    const detalle = {
+      ...describirRespuesta(c.id, respuesta), ...traza, ...medicion,
+      veredictoVerificador: veredictoVerificador(respuesta, opciones),
+    };
+    const bloqueo = bloqueoPropio();
+    if (bloqueo !== undefined) {
+      return { ...medicion, detalle: etapa ? detalle : undefined,
+        corteBoe: { ...medicion, caseId: c.id, motivo: `BOE respondió HTTP ${bloqueo}` } };
+    }
+    return { ...medicion, detalle, veredicto: etapa ? undefined : judge(c, respuesta) };
+  } catch (error) {
+    const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error), ...tiempos() };
+    if (bloqueoPropio() !== undefined) return { ...incidencia, corteBoe: incidencia };
+    return { ...incidencia, error: incidencia };
+  }
+}
+
+function resumirDuraciones(ms: number[]) {
+  ms.sort((a, b) => a - b);
+  const n = ms.length;
+  const duracionMedianaMs = n ? (ms[Math.floor((n - 1) / 2)]! + ms[Math.floor(n / 2)]!) / 2 : null;
+  return { duracionMedianaMs, duracionP95Ms: ms[Math.ceil(n * 0.95) - 1] ?? null };
+}
+
+async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+  const cola = validos.entries();
+  const casos: ResultadoCaso[] = [];
+  let corteBoe: Incidencia | undefined;
+  async function trabajar() {
+    // next() asigna cada índice una sola vez, antes de ceder el control al pipeline.
+    while (!corteBoe && opciones.boe?.bloqueo() === undefined) {
+      const siguiente = cola.next();
+      if (siguiente.done) return;
+      const [i, caso] = siguiente.value;
+      const resultado = await evaluarCaso(opciones, caso, connector);
+      casos[i] = resultado;
+      corteBoe ??= resultado.corteBoe;
     }
   }
-  return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: undefined };
+  await Promise.all(Array.from({ length: Math.min(opciones.concurrencia ?? 1, validos.length) }, trabajar));
+  return {
+    veredictos: casos.flatMap(c => c.veredicto ?? []),
+    respuestas: casos.flatMap(c => c.detalle ?? []),
+    erroresPipeline: casos.flatMap(c => c.error ?? []),
+    reintentos: casos.reduce((total, c) => total + c.reintentos, 0),
+    duraciones: resumirDuraciones(casos.map(c => c.duracionMs)),
+    corteBoe,
+  };
 }
 
 function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: string, modelo: string, sha256Fixtures?: string) {
@@ -567,6 +623,7 @@ function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: s
       ? { ...presupuesto.precios, redactor: presupuesto.preciosRedactor }
       : presupuesto?.precios,
     modeloRedactor: opciones.modeloRedactor,
+    ...(validarConcurrencia(opciones.concurrencia) > 1 && { concurrencia: opciones.concurrencia }),
   };
 }
 
@@ -629,6 +686,7 @@ function resumirReplica(
 
 export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   validarReplicas(replicas);
+  const concurrencia = validarConcurrencia(opciones.concurrencia);
   const { casosPath, prerregistroPath, salidaDir, ahora, presupuesto, boe } = opciones;
   const bateria = basename(casosPath, '.jsonl');
   const { casos, sha256Bateria } = await leerBateriaSellada(casosPath, prerregistroPath, bateria);
@@ -651,7 +709,8 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
     const corteBoe = validacion.corteBoe ?? resultados.corteBoe;
     const costeEur = presupuesto === undefined ? undefined
       : Math.round((presupuesto.gastoEvaluacionEur() - gastoInicial) * 1_000_000) / 1_000_000;
-    const veredictos = [...resultados.veredictos, ...validacion.tecnicos];
+    const porId = new Map([...resultados.veredictos, ...validacion.tecnicos].map(v => [v.caseId, v]));
+    const veredictos = casos.flatMap(c => porId.get(c.id) ?? []);
     const { resumen, mensaje } = resumirReplica(opciones.etapa, resultados, veredictos, casos, {
       enVivo: boe !== undefined, deriva: validacion.deriva.map(({ caseId }) => caseId),
       reintentos: resultados.reintentos + validacion.reintentos, bloqueada: corteBoe !== undefined,
@@ -659,8 +718,9 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
     const archivo = `${lote}${etapaArchivo}-r${replica}.json`;
     const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
     return {
-      ...config, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
-      ...resultados, veredictos, resumen, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
+      ...config, concurrencia, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
+      respuestas: resultados.respuestas, erroresPipeline: resultados.erroresPipeline, reintentos: resultados.reintentos,
+      veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
       duracionEstimadaSegundos, consultasBoe,
     };
   }

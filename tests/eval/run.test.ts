@@ -176,7 +176,7 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
     for (const informe of informes) {
       expect(informe.archivo).toMatch(/^2024-06-07T08-09-10\.000Z-.+-r1\.json$/u);
       expect(JSON.parse(await readFile(join(salidaDir, informe.archivo), 'utf8'))).toMatchObject({
-        juez: 'juez-v2', sha256Bateria: sha.toLowerCase(), sha256Fixtures: expect.stringMatching(/^[a-f0-9]{64}$/u),
+        juez: 'juez-v3', sha256Bateria: sha.toLowerCase(), sha256Fixtures: expect.stringMatching(/^[a-f0-9]{64}$/u),
         revisionGit: 'a'.repeat(40),
         sha256CambiosGit: expect.stringMatching(/^[a-f0-9]{64}$/u), replica: 1, umbral: informe.umbral,
         modelo: 'sin-modelo', esfuerzoRedactor: 'medium', verificador: true,
@@ -342,8 +342,8 @@ test('v1.2 ejecuta los canarios marcados igual que v1.1', async () => {
 });
 
 test('lee batería y réplicas del CLI y valida sus argumentos antes de evaluar', () => {
-  expect(opcionesEval([])).toEqual({ bateria: 'v1.1', replicas: 1 });
-  expect(opcionesEval(['--bateria', 'v1.2', '--replicas', '3'])).toEqual({ bateria: 'v1.2', replicas: 3 });
+  expect(opcionesEval([])).toEqual({ bateria: 'v1.1', replicas: 1, concurrencia: 1 });
+  expect(opcionesEval(['--bateria', 'v1.2', '--replicas', '3'])).toEqual({ bateria: 'v1.2', replicas: 3, concurrencia: 1 });
   for (const args of [['--replicas', '0'], ['--replicas', '1.5'], ['--bateria', '../v1.2'], ['--replicas'], ['--otro']]) {
     expect(() => opcionesEval(args)).toThrow();
   }
@@ -931,7 +931,7 @@ test('revisa el saldo al terminar el control en vivo y no inicia el pipeline si 
 });
 
 test('valida los límites completos de batería y réplicas y acepta un estado git vacío con espacios', () => {
-  expect(opcionesEval(['--bateria', 'v12.34', '--replicas', '20'])).toEqual({ bateria: 'v12.34', replicas: 20 });
+  expect(opcionesEval(['--bateria', 'v12.34', '--replicas', '20'])).toEqual({ bateria: 'v12.34', replicas: 20, concurrencia: 1 });
   expect(() => opcionesEval(['--bateria', 'v1.2ajena'])).toThrow('--bateria debe tener el formato vN.N');
   for (const replicas of ['1e2', 'x2', '2x']) {
     expect(() => opcionesEval(['--replicas', replicas])).toThrow('--replicas debe ser un entero positivo');
@@ -1187,7 +1187,7 @@ test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta
 });
 
 test('acepta la etapa de búsqueda y rechaza etapas desconocidas', () => {
-  expect(opcionesEval(['--etapa', 'busqueda'])).toEqual({ bateria: 'v1.1', replicas: 1, etapa: 'busqueda' });
+  expect(opcionesEval(['--etapa', 'busqueda'])).toEqual({ bateria: 'v1.1', replicas: 1, concurrencia: 1, etapa: 'busqueda' });
   expect(() => opcionesEval(['--etapa', 'redaccion'])).toThrow('--etapa debe ser busqueda');
 });
 
@@ -1216,7 +1216,7 @@ test('Sonnet aumenta solo la cota del redactor por caso y réplica y queda en la
     const [haiku] = general.informes;
     const [sonnet] = separado.informes;
     const diferencia = 0.13875;
-    expect(haiku.huellaConfiguracion).toBe('510f5dee146dc4e5a218cf41f7423c1a550bb2512c6f7f3a1d62b61fd800993f');
+    expect(haiku.huellaConfiguracion).toBe('7a2e921ca70cad1d56b3c52bcb4eb44ce94d2a7e6acbab11f7dc40af39809f05');
     expect(haiku.estimacion).toEqual({
       origen: 'maxTokens', limiteEntradaTokens: 95_000, costeEstimadoEur: 0.580988, saldoEur: 10, costePorCasoEur: 0.290494,
     });
@@ -1232,4 +1232,157 @@ test('Sonnet aumenta solo la cota del redactor por caso y réplica y queda en la
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('concurrencia solo acepta enteros positivos seguros', () => {
+  expect(opcionesEval(['--concurrencia', '4']).concurrencia).toBe(4);
+  for (const n of ['0', '1.2', '1e2', ' ', '9007199254740992']) {
+    expect(() => opcionesEval(['--concurrencia', n])).toThrow('--concurrencia');
+  }
+});
+
+function bateriaConcurrente(n: number) {
+  return Array.from({ length: n }, (_, i) =>
+    JSON.stringify({ ...casoMuestra(0), id: 'caso-' + i, pregunta: 'Pregunta ' + i })).join('\n');
+}
+
+test('cuatro en vuelo respetan orden, huella, duraciones y barrera entre réplicas', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(8));
+  try {
+    const base = await resultado;
+    const uno = await ejecutarEvaluacion({ ...opciones, concurrencia: 1 });
+    expect(uno.huellaConfiguracion).toBe(base.huellaConfiguracion);
+    let activos = 0, pico = 0, terminados = 0;
+    const inicios: number[] = [];
+    const lento: RunQuestion = async (entrada, emitir) => {
+      inicios.push(terminados);
+      pico = Math.max(pico, ++activos);
+      await new Promise(resolve => setTimeout(resolve, entrada.question.endsWith('0') ? 25 : 2));
+      activos--;
+      terminados++;
+      return runQuestion(entrada, emitir);
+    };
+    const lote = await ejecutarReplicas({ ...opciones, concurrencia: 4, crearRunQuestion: () => lento }, 2);
+    expect(pico).toBe(4);
+    expect(inicios[8]).toBe(8);
+    for (const r of lote.informes) {
+      expect(r.concurrencia).toBe(4);
+      expect(r.huellaConfiguracion).not.toBe(base.huellaConfiguracion);
+      expect(r.veredictos).toEqual(base.veredictos);
+      expect(r.estimacion).toEqual(base.estimacion);
+      const sinTiempo = (informe: typeof base) => informe.respuestas.map(x => ({ ...x, duracionMs: 0 }));
+      expect(sinTiempo(r)).toEqual(sinTiempo(base));
+      const ms = r.respuestas.map(x => x.duracionMs).sort((a, b) => a - b);
+      expect(ms[7]).toBeGreaterThan(0);
+      expect(r.resumen).toMatchObject({ duracionMedianaMs: (ms[3]! + ms[4]!) / 2, duracionP95Ms: ms[7] });
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('dos casos concurrentes aíslan el fallo BOE, la causa del modelo y los reintentos', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(2));
+  try {
+    await resultado;
+    const vigilancia = vigilarBoe(async () => new Response(null, { status: 503 }), opciones.ahora);
+    let intentos = 0;
+    const causaTecnica = { sitio: 'conexion', clase: 'Timeout', estadoHttp: null } as const;
+    const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
+      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
+      esperar: async () => {}, crearRunQuestion: () => async (entrada, emitir) => {
+        if (entrada.question.endsWith('0')) {
+          if (++intentos > 1) return runQuestion(entrada, emitir);
+          await vigilancia.fetch('https://www.boe.es/').catch(() => undefined);
+          await new Promise(resolve => setTimeout(resolve, 10));
+        } else await new Promise(resolve => setTimeout(resolve, 2));
+        return { ...abstencion('llm_no_disponible'), causaTecnica };
+      } });
+    expect(informe.respuestas).toMatchObject([
+      { kind: 'answer', reintentos: 1 },
+      { kind: 'abstention', reason: 'llm_no_disponible', causaTecnica, reintentos: 0 },
+    ]);
+    expect(informe.resumen.reintentos).toBe(1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('concurrencia comparte la reserva antes de llamar y deniega el segundo gasto', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(2));
+  try {
+    await resultado;
+    const eventos: string[] = [];
+    let reservado = 0;
+    const proveedor = createAnthropicProvider({
+      messages: { create: async () => {
+        eventos.push('llamada');
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return { content: [], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } };
+      } }, beta: { messages: { create: vi.fn() } },
+    }, {
+      totalEur: async () => 0, add: vi.fn(),
+      async reserve(importe, tope) {
+        if (reservado + importe > tope) { eventos.push('denegada'); return null; }
+        reservado += importe;
+        eventos.push('reserva');
+        return { release: vi.fn(), settle: async () => { reservado -= importe; } };
+      },
+    }, { model: 'claude-haiku-5-5', budget: 1,
+      prices: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } });
+    const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
+      crearRunQuestion: () => async (entrada, emitir) => {
+        await proveedor.complete({ system: 'x', messages: [], maxTokens: 600_000 });
+        return runQuestion(entrada, emitir);
+      } });
+    expect(eventos).toEqual(['reserva', 'denegada', 'llamada']);
+    expect(informe.erroresPipeline).toMatchObject([{ motivo: 'Presupuesto de evaluación agotado' }]);
+    expect(reservado).toBe(0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('un bloqueo concurrente cancela el reintento en espera y el resto de la cola', async () => {
+  const { dir, resultado, opciones } = await ejecutar(bateriaConcurrente(4));
+  try {
+    await resultado;
+    const espera = Promise.withResolvers<void>();
+    const bloqueado = Promise.withResolvers<void>();
+    const vigilancia = vigilarBoe(async () => new Response(null, { status: 429 }), opciones.ahora);
+    const ejecutarCaso = vi.fn<RunQuestion>(async ({ question }) => {
+      if (question.endsWith('1')) {
+        await espera.promise;
+        await vigilancia.fetch('https://www.boe.es/').catch(() => undefined);
+        bloqueado.resolve();
+      }
+      return abstencion('fuente_no_disponible');
+    });
+    const lote = await ejecutarReplicas({ ...opciones, concurrencia: 2,
+      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
+      esperar: () => { espera.resolve(); return bloqueado.promise; },
+      crearRunQuestion: () => ejecutarCaso }, 2);
+    expect(ejecutarCaso).toHaveBeenCalledTimes(2);
+    expect(lote.informes).toHaveLength(1);
+    expect(lote.informes[0].resumen).toMatchObject({ codigoSalida: 2, reintentos: 0 });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}, 2000);
+
+test('el corte HTTP se atribuye al caso que lo recibe aunque otro termine antes', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(3));
+  try {
+    await resultado;
+    const denegado = Promise.withResolvers<void>();
+    const vigilancia = vigilarBoe(async () => new Response(null, { status: 403 }), opciones.ahora);
+    const ejecutarCaso = vi.fn<RunQuestion>(async (entrada, emitir) => {
+      if (entrada.question.endsWith('1')) {
+        await vigilancia.fetch('https://www.boe.es/').catch(() => undefined);
+        denegado.resolve();
+        await new Promise(resolve => setTimeout(resolve, 10));
+        return abstencion('fuente_no_disponible');
+      }
+      await denegado.promise;
+      return runQuestion(entrada, emitir);
+    });
+    const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
+      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
+      crearRunQuestion: () => ejecutarCaso });
+    expect(informe.corteBoe).toMatchObject({ caseId: 'caso-1', motivo: 'BOE respondió HTTP 403', duracionMs: expect.any(Number) });
+    expect(informe.respuestas).toMatchObject([{ caseId: 'caso-0', kind: 'answer' }]);
+    expect(ejecutarCaso).toHaveBeenCalledTimes(2);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

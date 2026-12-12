@@ -20,7 +20,7 @@ function resolverRevisionGit(): string {
   return revision;
 }
 
-const { bateria, replicas, etapa } = opcionesEval(process.argv.slice(2));
+const { bateria, replicas, etapa, concurrencia } = opcionesEval(process.argv.slice(2));
 const revisionGit = (() => {
   try {
     return resolverRevisionGit();
@@ -33,7 +33,12 @@ const { databaseUrl, failedRatioThreshold } = leerConfig(process.env);
 const verificador = leerVerificador(process.env);
 const implicacion = leerImplicacion(process.env);
 const esfuerzoRedactor = leerEsfuerzoRedactor(process.env);
-const pool = new pg.Pool({ connectionString: databaseUrl });
+const limitePool = process.env.PG_POOL_MAX ?? '20';
+const max = Number(limitePool);
+if (!/^\d+$/u.test(limitePool) || !Number.isSafeInteger(max) || max < 1) {
+  throw new Error('PG_POOL_MAX debe ser un entero positivo');
+}
+const pool = new pg.Pool({ connectionString: databaseUrl, max });
 try {
   let gastoMicroEur = 0n;
   const spend = createPgSpendStore(pool, (micros) => { gastoMicroEur += micros; });
@@ -66,7 +71,7 @@ try {
       llm, llmRedactor, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
     }),
     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
-    revisionGit, modelo, modeloRedactor: redactor?.modelo, esfuerzoRedactor, verificador, implicacion, etapa,
+    revisionGit, modelo, modeloRedactor: redactor?.modelo, esfuerzoRedactor, verificador, implicacion, etapa, concurrencia,
     presupuesto: {
       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
       precios: {
