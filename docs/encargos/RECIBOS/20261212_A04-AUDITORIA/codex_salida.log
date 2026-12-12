@@ -74,3 +74,10 @@
 [codex] Command completed: /bin/zsh -lc "cat > tmp_codex/RESULTADO.md <<'EOF' Diagnóstico del guarda: CONFIRMADO **Dicta... (exit 0)
 [codex] Running command: /bin/zsh -lc "python3 - <<'PY' from pathlib import Path p = Path(\"tmp_codex/RESULTADO.md\") ...
 [codex] Command completed: /bin/zsh -lc "python3 - <<'PY' from pathlib import Path p = Path(\"tmp_codex/RESULTADO.md\") ... (exit 0)
+[codex] Assistant message captured: **Diagnóstico del guarda: CONFIRMADO para las 33 abstenciones técnicas del brazo base.** El r...
+[codex] Turn completed.
+**Diagnóstico del guarda: CONFIRMADO para las 33 abstenciones técnicas del brazo base.** El registro de Postgres cuadra con los 676 cargos que explican las tres réplicas. El evaluador cortó esas peticiones al superar 64 KiB, antes de llamar al verificador. La causa de las 12 abstenciones del piloto sigue sin determinarse.
+
+El dictamen registra cinco hallazgos P2 y dos P3. Antes de repetir el brazo de pago quedan pendientes la nueva cota, el registro de causas y la parada tras la primera réplica inválida. Las pruebas también reprodujeron dos bloqueos en el procedimiento de integración.
+
+[Dictamen A04 y pruebas reproducibles](/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a04/tmp_codex/RESULTADO.md)

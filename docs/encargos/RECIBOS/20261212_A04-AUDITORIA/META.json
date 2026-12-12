@@ -1,0 +1,16 @@
+{
+  "tarjeta": "A04-AUDITORIA",
+  "rama": "codex/auditoria-a04",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-auditoria-a04",
+  "base_oid": "6df996b00611cac75ccd7a6b0aedc93195afc543",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 414,
+  "lineas_diff": 0,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "47daa284a8f06982846641334ca18f5086e0b4ccb7f157c69d578aade3b60134",
+  "fin_utc": "2026-12-12T01:56:22.492Z"
+}

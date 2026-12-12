@@ -14,7 +14,8 @@ y superpowers:verification-before-completion.
    (corte del 85 %): cada mutante superviviente es un test que falta o un mutante equivalente que
    hay que justificar en REVISION.md. No mutes a mano (D27).
    Revisa el diff contra el plan, la spec y las Global Constraints.
-3. Lo aprendido va primero a su página de `docs/conocimiento/paginas/` o a DECISIONES, nunca solo al recibo.
+3. Anota lo aprendido (para escribirlo en el paso 7 en su página de `docs/conocimiento/paginas/` o en DECISIONES,
+   nunca solo al recibo): `integrar` exige main limpio, así que no edites páginas versionadas antes de integrar.
 4. `REVISION.md` lleva `integrar la rama: SÍ|NO`, los hallazgos P1/P2/P3 y la línea
    `Aprendido: [[página]] | Dnn | nada nuevo` (el lint la exige).
    Añade `## Commit` con el asunto `<TARJETA>: …` en la primera línea y el cuerpo (por qué, qué y pruebas).
@@ -25,7 +26,9 @@ y superpowers:verification-before-completion.
    añade los trailers, rebasa sobre la punta anterior y verifica una vez en modo push. Solo avanza main
    y cierra los worktrees si pasa la verificación y cada archivo puntuable alcanza el 85 %.
    Si hay un conflicto o falla una comprobación, revisa la salida y reduce el lote si hace falta.
-7. Si cambió el lockfile, ejecuta `pnpm install --frozen-lockfile` en main. Marca las casillas en el plan
-   y comitea los docs y recibos.
+   Si el producto ya estaba verificado (solo cambió `docs/`), no hay informe nuevo de Stryker: hasta que `integrar`
+   lo admita (T51), integra ese lote documental a mano.
+7. Si cambió el lockfile, ejecuta `pnpm install --frozen-lockfile` en main. Escribe lo aprendido del paso 3, marca
+   las casillas en el plan y comitea los docs y recibos.
 8. `git push` (el pre-push verifica) y vigila la CI: `gh run watch <id> --exit-status`.
 9. Registra en projectmem lo que importe: `pjm note`, `pjm decision`, `pjm fix`.

@@ -12,8 +12,9 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
 ## Réplica de prueba en vivo (inválida, cifras orientativas)
 
 - Cableado correcto (sin 403/429, deriva 0, gasto del informe igual a la diferencia del registro: 0,157 €); inválida por
-  12 abstenciones técnicas, que no eran cortes pasajeros de Anthropic (lo dije y estaba mal) sino el guarda
-  de tamaño del propio evaluador (ver «Brazo base»). Citas correctas 100 %,
+  12 abstenciones técnicas de causa **sin determinar**: dije que eran cortes pasajeros de Anthropic y no estaba
+  verificado; esta réplica es anterior a T43, cuando un corte de conexión tampoco dejaba causa, así que pudo ser el
+  guarda del evaluador (plausible, ver «Brazo base») o un corte (A04). Citas correctas 100 %,
   P0 2 (los dos citan la ley correcta, LAU y LPH), cobertura 41 %.
 - **Causa de la baja cobertura** (comprobada con la API real del BOE): el planificador pone el tema en el título de la
   búsqueda y el BOE devuelve 0 resultados; la relajación acaba buscando solo «Estatuto» o «procedimiento», y el BOE
@@ -53,9 +54,10 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
 
 - Abstenciones técnicas 12, 6 y 15 de 105 (límite 2 %); sin corte del BOE; D3 exacto (0,44507 € en informes y registro,
   676 cargos, 0 reservas). Métricas sin abrir: el brazo se repetirá.
-- **Causa** (deducida sin gastar): todas `llm_no_disponible` **sin causa técnica**, y el único lanzamiento del proveedor
-  la lleva siempre; así que las corta el envoltorio del evaluador (`eval/run.ts:93`, entrada estimada > 64 KiB), no
-  Anthropic: 12 casos se repiten entre réplicas (hasta 4 veces), todos con búsquedas hechas. **Confirmado** con el
+- **Causa** (deducida sin gastar y confirmada por A04): todas `llm_no_disponible` **sin causa técnica**, y desde T43 el
+  único lanzamiento del proveedor la lleva siempre; así que las corta el envoltorio del evaluador (`eval/run.ts:93`,
+  entrada estimada > 64 KiB), no Anthropic: 22 casos distintos en el brazo base, 8 repetidos (hasta 3 veces), todos con
+  búsquedas hechas. Lo apoya el
   registro de gasto: la sonda de los 12 casos (sin el guarda) facturó entradas de 31.495 a 70.156 tokens; con el guarda,
   ninguna llamada pasa de 23.387. Por eso «11 de 12 pasan» en la sonda: no pasaba por lo que los cortaba. El chat no tiene ese guarda: la medición salía de su camino. T43
   (reintentos) no tocaba la causa, y mi diagnóstico anterior («cortes pasajeros») no estaba verificado. Los mensajes de

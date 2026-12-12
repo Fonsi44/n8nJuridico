@@ -10,7 +10,7 @@ repetitivos o redundantes, y nos permitan avanzar más rápidos sin perder calid
 - Cada integración verifica la punta con `pnpm verificar`: **865 s, de ellos 14 min de Stryker global**. El pre-push
   vuelve a verificar la punta (`herramientas/verificar.mjs`, `verificarPush`), que suele ser otra porque entre medias se
   comitean recibos y documentos: **otra vez 14 min** para un cambio que solo toca `docs/`.
-- Cada encargo de Codex ejecuta `pnpm verificar` con el Stryker global en su worktree; nunca acaba en sus 285 s y
+- Los encargos de Codex cuyo encargo pedía `pnpm verificar` ejecutaban el Stryker global en su worktree; nunca acaba en sus 285 s y
   después el coordinador repite Stryker a mano (21 veces esta sesión).
 - 95 consultas al advisor y 11 órdenes denegadas por consulta caducada (D32): 4 justo después de consultar (la
   respuesta aún no cuenta), 3 caducadas por la salida de mis propias herramientas (un commit protegido, el arranque de
@@ -19,7 +19,8 @@ repetitivos o redundantes, y nos permitan avanzar más rápidos sin perder calid
   topes mal redactados); 5 por fallos lógicos de Codex que cazaron mis sondas; 5 por el entorno de verificación (tests
   que dependen del `.git`, una herramienta que importa TypeScript, un choque al integrar); 2 por cobertura o mutantes;
   2 de la auditoría A03, que se paró a los 120 s.
-- Mediciones de pago: 4 réplicas en vivo inválidas por un guarda del evaluador. La sonda que «descartó» la causa no pasó
+- Mediciones de pago: el brazo base (3 réplicas en vivo) inválido por un guarda del evaluador; la réplica de prueba,
+  también inválida, con causa sin determinar (anterior a T43). La sonda que «descartó» la causa no pasó
   por ese guarda: falló el diagnóstico, no la prueba de humo.
 
 ## Propuestas (orden: tiempo ganado)
