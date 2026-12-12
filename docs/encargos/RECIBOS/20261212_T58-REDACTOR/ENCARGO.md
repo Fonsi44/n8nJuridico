@@ -1,0 +1,56 @@
+# T58-REDACTOR · Modelo propio para el redactor (Sonnet 5.5), con su precio, sin tocar el resto del pipeline
+
+Complejidad: media (dinero real y cableado en chat y evaluación; sin cambio de comportamiento por defecto)
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+
+## Antecedentes
+
+- Decisión del propietario (2026-12-12): «sigue con Haiku y mide también Sonnet como redactor». El planificador, el
+  verificador y la implicación siguen en `LLM_MODEL` (Haiku 5.5); solo la llamada del redactor
+  (`src/pipeline/run.ts`, `deps.llm.complete({ system: WRITER_SYSTEM, … })`) puede ir a otro modelo.
+- `ANTHROPIC_MODELOS_PERMITIDOS` ya incluye `claude-sonnet-5-5` (`src/llm/provider.ts`).
+- Comprobado por el coordinador en la referencia oficial de la API (skill claude-api, 2026-12-12): Sonnet 5.5 cuesta
+  2 $/10 $ por M tokens **sin tramo largo**; omitir `thinking` funciona (adaptativo); `thinking: {type:"disabled"}` y el
+  `tool_choice` forzado devuelven 400 (el código no usa ninguno de los dos: no los añadas); `output_config.effort` y
+  `output_config.format` valen; puede responder `stop_reason: "refusal"` (ya se trata como `LlmRefusalError`). El
+  advisor de Sonnet 5.5 no se configura en este encargo: el redactor Sonnet va **sin advisor**.
+
+## Lo que hay que hacer
+
+1. `src/llm/provider.ts`: `createProvider` acepta un **papel** (`'general' | 'redactor'`). Para `redactor`, si
+   `LLM_REDACTOR_MODEL` falta o es igual a `LLM_MODEL`, devuelve el mismo proveedor general (comportamiento actual,
+   sin cambios). Si es `claude-sonnet-5-5`, crea otro proveedor con sus precios obligatorios
+   `ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK` y `…_OUT_…` (caché leída y escrita con los mismos defectos que el
+   general), **sin tarifa larga y sin advisor**, y el mismo registro de gasto y el mismo tope `ANTHROPIC_BUDGET_EUR`.
+   Cualquier otro valor: error de configuración.
+2. `src/pipeline/run.ts`: `RunDeps` gana `llmRedactor?: LlmProvider`; **solo** la llamada del redactor usa
+   `deps.llmRedactor ?? deps.llm`. Nada más cambia en ese archivo.
+3. `src/server/deps.ts` y `eval/cli.ts`: crean el proveedor del redactor y lo pasan. En `eval/cli.ts`, el redactor
+   pasa por `limitarModeloEval` con **su** modelo y su contador de tokens; el informe guarda `modeloRedactor`.
+
+## Comprobación previa
+
+Comprobado en `src/llm/anthropic.ts` (`buildRequest` no envía `thinking` ni `tool_choice`; `stop_reason === 'refusal'`
+se trata) y en la referencia oficial de modelos citada arriba.
+
+## Archivos que puedes tocar
+
+`src/llm/provider.ts`, `src/pipeline/run.ts`, `src/server/deps.ts`, `eval/cli.ts`, `eval/run.ts` (solo si hace falta
+para `modeloRedactor`), sus tests en `tests/`, `tmp_codex/RESULTADO.md`. **No** toques `.env.example` ni
+`package.json` (los toca otro encargo en paralelo): lista las variables nuevas en RESULTADO.md.
+
+## Tests
+
+- Primero en rojo: sin `LLM_REDACTOR_MODEL`, el redactor usa el proveedor general (mismo objeto); con Sonnet y sin sus
+  precios, error de configuración; con Sonnet, el redactor llama a Sonnet y el planificador y el verificador a Haiku
+  (con un cliente falso que anote el modelo de cada petición); el cargo del redactor se registra con su modelo y su
+  precio; un valor no permitido falla.
+- Órdenes, a 0 y pegadas: `pnpm typecheck`, `pnpm lint`, los tests del área con Postgres real y Stryker de
+  `src/llm/provider.ts` y `src/pipeline/run.ts` (≥ 85 % cada uno).
+
+## Aceptación
+
+- RESULTADO.md, con «## Skills usadas». Ninguna llamada real a la API: la prueba real la hace el coordinador.
+
+No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
+en tmp_codex/RESULTADO.md.
