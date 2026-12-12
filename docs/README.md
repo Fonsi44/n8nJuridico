@@ -47,6 +47,7 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
 | Entrada | Qué va |
 |---|---|
 | `app/` | Next.js App Router: página del chat y `app/api/chat/route.ts` (SSE). |
+| `web/` | Web pública y workspace: app Next independiente, con su `package.json`, su lockfile y su base `web` (`web/README.md`). |
 | `src/` | Código del producto. Subcarpetas fijadas en el plan: `domain`, `core`, `sources`, `cache`, `llm`, `pipeline`. |
 | `tests/` | Tests de Vitest, en espejo de `src/`. `tests/live/` va contra las API reales y `tests/fixtures/`, con respuestas guardadas. |
 | `eval/` | Abogado determinista: batería, juez, ejecutor y `PRERREGISTRO.md`. |
