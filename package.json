@@ -21,6 +21,7 @@
     "boe:copiar": "tsx --env-file=.env.local src/sources/boe/copia-cli.ts completa",
     "boe:sincronizar": "tsx --env-file=.env.local src/sources/boe/copia-cli.ts incremental",
     "indice:exportar": "tsx --env-file-if-exists=.env.local src/indice/exportar-cli.ts",
+    "indice:cargar": "tsx --env-file-if-exists=.env.local src/indice/cargar.ts",
     "db:migrate": "tsx src/cache/migrate.ts",
     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
     "duplicados": "jscpd",

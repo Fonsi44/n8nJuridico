@@ -1,0 +1,91 @@
+import { randomUUID } from 'node:crypto';
+import { expect, vi } from 'vitest';
+import { createPgBoeCopyRepo } from '../../src/cache/repo';
+import { parseIsoDate } from '../../src/domain/types';
+import { createFakeProvider } from '../../src/llm/fake';
+import { PLANNER_SYSTEM } from '../../src/pipeline/prompts';
+import { createRunQuestion } from '../../src/pipeline/run';
+import { crearConectorBoe } from '../../src/server/deps';
+import { rankNormas } from '../../src/sources/boe/parse';
+import { SourceUnavailableError } from '../../src/sources/types';
+import { blocks, cargar, fixture, lau, test } from '../indice/copia';
+
+const tituloWords = ['arrendamientos', 'urbanos'];
+const frase = 'arrendatario podra desistir del contrato';
+const consulta = { tituloWords, textoPhrases: [] };
+const espia = () => vi.fn(async () => new Response(fixture('busqueda-sin-resultados.json')));
+test.skipIf(!process.env.DATABASE_URL)('pregunta completa sin peticiones ni caché de búsquedas', async ({ pool }) => {
+  const fetch = espia();
+  const boe = crearConectorBoe(pool, fetch);
+  await cargar(pool);
+  await boe.search({ tituloWords: [randomUUID()], textoPhrases: [] }, 3);
+  expect(fetch).not.toHaveBeenCalled();
+  const question = '¿Cuál es el plazo mínimo de un alquiler de vivienda?';
+  const today = parseIsoDate('2026-12-11');
+  const plan = {
+    standaloneQuestion: question, ambito: 'civil', refDate: today, normasCandidatas: [],
+    searches: [{ source: 'boe', ...consulta }], keyTerms: ['plazo mínimo', 'arrendamiento', 'vivienda'],
+  };
+  const draft = 'Según el art. 9 de la LAU, «por las partes. Si esta fuera inferior a cinco años» [E1]';
+  const llm = createFakeProvider(({ system }) => system === PLANNER_SYSTEM ? JSON.stringify(plan) : draft);
+  const run = createRunQuestion({ llm, connectors: [boe], today: () => today, failedRatioThreshold: 0.3, maxEvidence: 8 });
+  expect(await run({ question, history: [] }, vi.fn())).toMatchObject({ kind: 'answer', text: draft });
+  await pool.query("UPDATE boe_trozos_marca SET started_at = '2000-01-01'");
+  await expect(boe.search(consulta, 3)).rejects.toBeInstanceOf(SourceUnavailableError);
+  expect(await run({ question, history: [] }, vi.fn())).toMatchObject({ kind: 'abstention', reason: 'fuente_no_disponible' });
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await pool.query('SELECT * FROM search_cache')).rows).toEqual([]);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('exige el título y cada frase en su orden y en un solo trozo', async ({ pool }) => {
+  const boe = crearConectorBoe(pool, espia());
+  await cargar(pool);
+  const search = (words: string[], ...textoPhrases: string[]) => boe.search({ tituloWords: words, textoPhrases }, 3);
+  expect(await search(tituloWords)).toEqual([lau]);
+  expect(await search(['ARRENDAMIENTOS', 'úrbanos'], frase)).toEqual([lau]);
+  expect(await search([], frase, 'inferior a cinco años')).toEqual([lau]);
+  expect(await search(['¿arrenda!mientos?', 'urbanos'], ' ¡! ', frase)).toEqual([lau]);
+  expect(await search([...tituloWords, 'inexistente'], frase)).toEqual([]);
+  expect(await search(tituloWords, frase, 'contrato desistir')).toEqual([]);
+  expect(await search([], 'desistir arrendatario')).toEqual([]);
+  expect(await search([])).toEqual([]);
+  await pool.query(`UPDATE boe_trozos SET texto = CASE block_id
+    WHEN 'a11' THEN 'término anterior' WHEN 'a12' THEN 'posterior inmediato' ELSE texto END`);
+  expect(await search([], 'término anterior', 'posterior inmediato')).toEqual([lau]);
+  expect(await search([], 'anterior posterior')).toEqual([]);
+  expect(await boe.getFullText(lau.id)).toEqual(blocks);
+  expect(await boe.getIndex(lau.id)).toEqual(blocks.map(({ blockId, titulo }) => ({ blockId, titulo })));
+  expect(await boe.getBlock(lau.id, 'a11')).toEqual(blocks.find(b => b.blockId === 'a11'));
+  expect(await boe.getMetadata(lau.id)).toEqual(lau);
+  await expect(boe.getBlock(lau.id, 'ausente')).rejects.toMatchObject({ status: 503, source: 'boe' });
+});
+
+test.skipIf(!process.env.DATABASE_URL)('ordena antes de limitar y descarta las copias incompletas', async ({ pool }) => {
+  const repo = createPgBoeCopyRepo(pool);
+  const otras = [
+    { ...lau, id: 'A', ambito: 'Autonómico' }, { ...lau, id: 'B', vigenciaAgotada: true },
+    { ...lau, id: 'C', rango: 'Orden' }, { ...lau, id: 'D', rango: 'Real Decreto' },
+  ];
+  for (const meta of otras) await repo.guardar(meta, []);
+  const boe = crearConectorBoe(pool, espia());
+  await cargar(pool);
+  const orden = rankNormas([...otras, lau]);
+  expect(await boe.search(consulta, 5)).toEqual(orden);
+  expect(await boe.search(consulta, 2)).toEqual(orden.slice(0, 2));
+  await pool.query("UPDATE source_docs SET copy_updated_at = 'vieja' WHERE doc_id = $1", [lau.id]);
+  expect(await boe.search(consulta, 5)).toEqual(orden.slice(1));
+  await expect(boe.getMetadata(lau.id)).rejects.toEqual(new SourceUnavailableError('boe', 503));
+  await expect(boe.getFullText('ausente')).rejects.toBeInstanceOf(SourceUnavailableError);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('sin marca o con el índice atrasado se abstiene incluso para lecturas directas', async ({ pool }) => {
+  const boe = crearConectorBoe(pool, espia());
+  await expect(boe.search(consulta, 1)).rejects.toMatchObject({ source: 'boe', status: 503 });
+  await cargar(pool);
+  await pool.query("UPDATE boe_trozos_marca SET started_at = started_at - interval '1 microsecond'");
+  await expect(boe.search(consulta, 1)).rejects.toMatchObject({ source: 'boe', status: 503 });
+  await expect(boe.getIndex(lau.id)).rejects.toBeInstanceOf(SourceUnavailableError);
+  await expect(boe.getBlock(lau.id, 'a9')).rejects.toBeInstanceOf(SourceUnavailableError);
+  await expect(boe.getMetadata(lau.id)).rejects.toBeInstanceOf(SourceUnavailableError);
+  await expect(boe.getFullText(lau.id)).rejects.toBeInstanceOf(SourceUnavailableError);
+});

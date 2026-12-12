@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import pg from 'pg';
 import { describe, expect, it, vi } from 'vitest';
-import * as cache from '../../src/cache/repo';
+import * as local from '../../src/sources/boe/local';
 import * as pipeline from '../../src/pipeline/run';
-import { crearChatHandler, crearConectorBoe, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
+import { crearChatHandler, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
 
 const env: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
@@ -20,7 +18,7 @@ const env: NodeJS.ProcessEnv = {
 
 describe('leerConfig', () => {
   it('lee la base de datos y el umbral de abstención', () => {
-    expect(leerConfig(env)).toEqual({ databaseUrl: 'postgres://chat:chat@127.0.0.1:5433/chat', failedRatioThreshold: 0.3 });
+    expect(leerConfig(env)).toEqual({ databaseUrl: 'postgres://chat:chat@127.0.0.1:5433/chat', failedRatioThreshold: 0.3, poolMax: 20 });
   });
   it('sin umbral usa 0.3', () => {
     expect(leerConfig({ ...env, ABSTENTION_FAILED_RATIO: undefined }).failedRatioThreshold).toBe(0.3);
@@ -40,36 +38,8 @@ describe('hoyEnMadrid', () => {
   });
 });
 
-describe('crearConectorBoe', () => {
-  it.each([
-    ['ficha', 'lau-metadatos.json', '2026-07-02T00:00:00Z'],
-    ['búsqueda', 'busqueda-lau.json', '2026-07-08T00:00:00Z'],
-  ])('reutiliza la %s hasta el instante de caducidad', async (tipo, archivo, vencimiento) => {
-    let ahora = new Date('2026-07-01T00:00:00Z');
-    const repo = cache.createMemoryCacheRepo(() => ahora);
-    using repositorio = vi.spyOn(cache, 'createPgCacheRepo').mockReturnValue(repo);
-    const contenido = readFileSync(new URL(`../fixtures/boe/${archivo}`, import.meta.url), 'utf8');
-    const fetchBoe = vi.fn(async () => new Response(contenido));
-    const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
-    try {
-      const conector = crearConectorBoe(pool, fetchBoe);
-      expect(repositorio).toHaveBeenCalledExactlyOnceWith(pool);
-      const consultar = tipo === 'ficha'
-        ? () => conector.getMetadata('BOE-A-1994-26003')
-        : () => conector.search({ tituloWords: ['arrendamientos'], textoPhrases: [] }, 10);
-
-      const inicial = await consultar();
-      expect(fetchBoe).toHaveBeenCalledTimes(1);
-      ahora = new Date(Date.parse(vencimiento) - 1);
-      expect(await consultar()).toEqual(inicial);
-      expect(fetchBoe).toHaveBeenCalledTimes(1);
-      ahora = new Date(vencimiento);
-      expect(await consultar()).toEqual(inicial);
-      expect(fetchBoe).toHaveBeenCalledTimes(2);
-    } finally {
-      await pool.end();
-    }
-  });
+it.each(['0', '-1', '1.2', 'abc', ''])('rechaza PG_POOL_MAX %j', valor => {
+  expect(() => leerConfig({ ...env, PG_POOL_MAX: valor })).toThrow(/PG_POOL_MAX/);
 });
 
 describe('leerVerificador', () => {
@@ -83,14 +53,15 @@ describe('leerVerificador', () => {
 });
 
 describe('crearChatHandler', () => {
-  it('monta el chat con la base configurada y el conector BOE', async () => {
-    using crearRepo = vi.spyOn(cache, 'createPgCacheRepo');
+  it.each([1, 50])('monta el chat con el conector local y un máximo de %i conexiones', async max => {
+    using crearRepo = vi.spyOn(local, 'createLocalBoeConnector');
     using crearOrquestador = vi.spyOn(pipeline, 'createRunQuestion');
     const fetchBoe = vi.fn(() => Promise.reject(new Error('sin red')));
-    const handler = crearChatHandler(env, { fetch: fetchBoe });
+    const handler = crearChatHandler({ ...env, PG_POOL_MAX: String(max) }, { fetch: fetchBoe });
     const pool = crearRepo.mock.calls[0]![0];
     try {
       expect(handler).toBeTypeOf('function');
+      expect(pool.options.max).toBe(max);
       expect(pool.options.connectionString).toBe(env.DATABASE_URL);
       expect(crearOrquestador.mock.calls[0]![0].connectors.map(conector => conector.source)).toEqual(['boe']);
       expect(fetchBoe).not.toHaveBeenCalled();
