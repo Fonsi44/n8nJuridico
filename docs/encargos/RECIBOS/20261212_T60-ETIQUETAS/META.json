@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T60-ETIQUETAS",
+  "rama": "codex/citas-etiquetas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-citas-etiquetas",
+  "base_oid": "157323402bb277463fefd5e191bbfdcef51917a5",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 239,
+  "lineas_diff": 34,
+  "resultado_md": true,
+  "broker_cerrado": false,
+  "encargo_sha256": "b4cccceaf7efa89f89464667b649db18051ba2c551d45a93a16871711e3bfb2f",
+  "fin_utc": "2026-12-12T10:39:20.664Z"
+}

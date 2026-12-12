@@ -1,0 +1,85 @@
+diff --git a/src/core/normalize.ts b/src/core/normalize.ts
+index 93b4e8d..beb07b2 100644
+--- a/src/core/normalize.ts
++++ b/src/core/normalize.ts
+@@ -1,8 +1,8 @@
+ // NUEVO-PORQUE: centraliza la normalización de texto y números de artículo para cotejar citas.
+-/** Quita etiquetas hasta que no quede ninguna: «<<>>» deja «< >», que vuelve a ser etiqueta (fast-check, H02). */
++/** Repite hasta que no queden etiquetas: al quitar «<br/>» de «<p<br/>>» aparece «<p >». */
+ export function sinEtiquetas(s: string): string {
+   for (let actual = s; ; ) {
+-    const siguiente = actual.replace(/<[^<>]*>/gu, ' ');
++    const siguiente = actual.replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/gu, ' ');
+     if (siguiente === actual) return actual;
+     actual = siguiente;
+   }
+diff --git a/tests/core/normalize.test.ts b/tests/core/normalize.test.ts
+index ec370ac..267a174 100644
+--- a/tests/core/normalize.test.ts
++++ b/tests/core/normalize.test.ts
+@@ -3,6 +3,14 @@ import { expect, test } from 'vitest';
+ import { normalizeArticleNumber, normalizeText } from '../../src/core/normalize';
+ 
+ test.each([
++  ['a < b > c', 'a < b > c'],
++  ['<5 y >3', '<5 y >3'],
++  ['<p>uno</p><br/>dos', 'uno dos'],
++  ['<p class="x">a</p>', 'a'],
++  ['<X-2>uno</X-2>', 'uno'],
++  ['<a=b>', '<a=b>'],
++  ['<p<br/>data-x="1">dos', 'dos'],
++  ['<<>>', '<<>>'],
+   ['«a» “b” „c" ‘d’', '"a" "b" "c" \'d\''],
+   ['a–b—c‐d‑e', 'a-b-c-d-e'],
+   [' \tLa\u00a0\u00a0duración\n mínima. ', 'La duración mínima.'],
+diff --git a/tests/core/propiedades.test.ts b/tests/core/propiedades.test.ts
+index e1d0aca..f985b8b 100644
+--- a/tests/core/propiedades.test.ts
++++ b/tests/core/propiedades.test.ts
+@@ -1,7 +1,7 @@
+ import { test, fc } from '@fast-check/vitest';
+ import { expect } from 'vitest';
+ import { auditDraft } from '../../src/core/audit';
+-import { normalizeArticleNumber, normalizeText } from '../../src/core/normalize';
++import { normalizeArticleNumber, normalizeText, sinEtiquetas } from '../../src/core/normalize';
+ import { verifyQuote } from '../../src/core/quotes';
+ import { resolveVigencia } from '../../src/core/vigencia';
+ import { parseIsoDate, type Block, type BlockVersion, type Evidence, type NormaMeta } from '../../src/domain/types';
+@@ -15,7 +15,14 @@ const textoConEtiquetas = fc.array(fc.oneof(
+   fc.stringMatching(/^[a-z]{0,8}$/).map((tag) => `<<${tag}>>`),
+ ), { maxLength: 12 }).map((partes) => partes.join(''));
+ 
+-// <<>> se convierte en < > y después en vacío.
++const textoConSignosSueltos = fc.array(
++  fc.oneof(fc.stringMatching(/^[a-zA-Z0-9 ]{1,10}$/), fc.constantFrom('<', '>', ' ')),
++).map((partes) => partes.join('')).filter((texto) => !/<[a-zA-Z]/u.test(texto));
++
++test.prop([textoConSignosSueltos], casos)('sinEtiquetas conserva los signos sueltos', (texto) => {
++  expect(sinEtiquetas(texto)).toBe(texto);
++});
++
+ test.prop([textoConEtiquetas], casos)('normalizeText es idempotente', (texto) => {
+   const normalizado = normalizeText(texto);
+   expect(normalizeText(normalizado)).toBe(normalizado);
+diff --git a/tests/core/quotes.test.ts b/tests/core/quotes.test.ts
+index 665a5dc..10964cc 100644
+--- a/tests/core/quotes.test.ts
++++ b/tests/core/quotes.test.ts
+@@ -2,6 +2,17 @@
+ import { expect, test } from 'vitest';
+ import { verifyQuote } from '../../src/core/quotes';
+ 
++const cuantia = 'La cuantía del contrato es < 500 euros y > 100 euros según el anexo.';
++
++test('rechaza la cita que omite los límites de la cuantía', () => {
++  expect(verifyQuote('La cuantía del contrato es 100 euros según el anexo', cuantia))
++    .toEqual({ ok: false, reason: 'not_found' });
++});
++
++test('acepta los límites literales de la cuantía', () => {
++  expect(verifyQuote('es < 500 euros y > 100 euros', cuantia)).toEqual({ ok: true });
++});
++
+ const articulo9Lau =
+   '\n        <p class="articulo">Artículo 9. Plazo mínimo.</p>\n        <p class="parrafo">1. La duración del arrendamiento será libremente pactada por las partes.</p>';
+ const cita = 'La duración del arrendamiento será libremente';
