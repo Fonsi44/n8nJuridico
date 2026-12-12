@@ -12,15 +12,18 @@ Plan: decisión del propietario (2026-12-12): «lanza todas las preguntas al mis
 
 ## Lo que hay que hacer
 
-1. Opción `--concurrencia N` (entero ≥ 1, por defecto 1) en `opcionesEval`. Con N = 1 el informe y la estimación son idénticos a los de
-   hoy salvo el campo `juez` (paso 4), y la opción no entra en la huella si vale 1.
-2. Con N > 1, los casos de cada réplica corren con un máximo de N en vuelo (cola propia, sin dependencias nuevas).
+1. Opción `--concurrencia N` (entero ≥ 1, por defecto 1) en `opcionesEval`. Con N = 1 el informe y la estimación son los de hoy salvo `juez`
+   (paso 5) y las duraciones nuevas (paso 4); la opción no entra en la huella si vale 1.
+2. Antes de paralelizar, haz y pega un inventario del estado por caso en `eval/run.ts` (reintentos, causa técnica,
+   peticiones grandes rechazadas, corte de la etapa, contadores de gasto y del BOE): cada uno debe ser local al caso
+   o acumularse sin carreras.
+3. Con N > 1, los casos de cada réplica corren con un máximo de N en vuelo (cola propia, sin dependencias nuevas).
    Las réplicas siguen siendo secuenciales. El informe conserva el orden de la batería en `respuestas` y `veredictos`.
    `concurrencia` se guarda en el informe y entra en la huella.
-3. Cada caso guarda su duración (ms) en el informe, y el resumen la mediana y el p95.
-4. Sube la constante `JUEZ` de `eval/run.ts:25` de `'juez-v2'` a `'juez-v3'` (declarado en `eval/PRERREGISTRO.md`:
+4. Cada caso guarda su duración (ms) en el informe, y el resumen la mediana y el p95.
+5. Sube la constante `JUEZ` de `eval/run.ts:25` de `'juez-v2'` a `'juez-v3'` (declarado en `eval/PRERREGISTRO.md`:
    T60 cambió `normalizeText`, que usa el juez). Ajusta los tests que fijan huellas con el juez v2.
-5. `eval/cli.ts` pasa `concurrencia` de `opcionesEval` a `ejecutarReplicas`, y su `pg.Pool` usa `PG_POOL_MAX`
+6. `eval/cli.ts` pasa `concurrencia` de `opcionesEval` a `ejecutarReplicas`, y su `pg.Pool` usa `PG_POOL_MAX`
    (entero ≥ 1, por defecto 20).
 
 ## Comprobación previa
@@ -35,9 +38,14 @@ Plan: decisión del propietario (2026-12-12): «lanza todas las preguntas al mis
 
 ## Tests
 
-- Primero en rojo: con N = 4 y un `runQuestion` falso con retardos distintos, nunca hay más de 4 casos en vuelo, el
+- `tests/eval/cli.test.ts` sustituye `crearConectorBoe` por un doble (`dobles.crearConector`): mantenlo así, porque
+  T61 cambia ese conector en paralelo y no puedes depender de él.
+- Primero en rojo: dos casos concurrentes con desenlaces distintos (una respuesta y una abstención técnica) conservan
+  cada uno su causa y sus reintentos; con N = 4 y un `runQuestion` falso con retardos distintos, nunca hay más de 4 casos en vuelo, el
   informe sale en el orden de la batería y coincide con el de N = 1 salvo `concurrencia` y duraciones; con N = 1 la
   huella es la misma que con el juez v3 sin la opción; el tope de gasto se respeta con casos concurrentes (reserva antes de cada llamada).
+- Genera un informe con fixtures y N = 4 y pasa por él `docs/evidencia/2026-12-12-validez.py`, `2026-12-12-alcance.py`
+  y `2026-12-12-bloques.py`: deben leerlo sin error (pega la salida).
 - Órdenes, a 0 y pegadas: `pnpm typecheck`, `pnpm lint`, `pnpm exec vitest run tests/eval`,
   `pnpm verificar --sin-mutantes` y Stryker focal de `eval/run.ts` (≥ 85 %).
 

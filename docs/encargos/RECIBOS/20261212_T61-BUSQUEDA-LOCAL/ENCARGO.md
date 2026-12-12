@@ -1,69 +1,88 @@
 # T61-BUSQUEDA-LOCAL · Búsqueda de normas en nuestra copia de Postgres; el BOE solo para sincronizar
 
-Complejidad: alta (migración con índice sobre 578.791 bloques, conector nuevo y cableado en el chat y el evaluador)
+Complejidad: alta (tabla e índice nuevos sobre la copia, conector nuevo con el mismo contrato que el BOE y cableado en el chat)
 Skills: superpowers:test-driven-development, superpowers:verification-before-completion
 Plan: decisión del propietario (2026-12-12): «todo a nuestra base de datos, el BOE solo para actualizaciones y sincronizar la copia»
 
 ## Antecedentes
 
-- Hoy la búsqueda del chat va a la API del BOE (`src/server/deps.ts:63-66`: `withCache(createBoeConnector({ fetch }), …)`,
-  y `search` en `src/sources/boe/client.ts:68-72`), con un limitador de una petición por segundo. Los textos ya salen
-  de la copia (`getCopiaNorma`, `src/cache/repo.ts:182-198`, usada en `src/cache/cached-connector.ts:74`).
-- Copia en Postgres: `source_docs` (12.504 normas BOE, `metadata` jsonb con `id`, `titulo`, `rango`, `ambito`,
-  `fechaVigencia`, `fechaDerogacion`, …) y `source_blocks` (578.791 bloques, `versions` jsonb con `text`,
-  `fechaVigencia`, `fechaPublicacion`). Las 8 normas esperadas de los 80 respondibles de la v1.1 están en la copia.
-- Extensiones disponibles en la imagen `postgres:17`: `unaccent` y `pg_trgm` (no `vector`). Búsqueda de texto con la
-  configuración `spanish`.
-- Interfaz: `SourceConnector` (`src/sources/types.ts:9-16`): `search(q: SearchQuery, limit): Promise<NormaMeta[]>`,
-  `getIndex`, `getBlock`, `getMetadata`, `getFullText`. `SearchQuery` lleva `tituloWords` y `textoPhrases`.
+- Hoy `crearConectorBoe` (`src/server/deps.ts:63-66`) devuelve `withCache(createBoeConnector({ fetch }), …)`: la
+  búsqueda va a la API del BOE (`src/sources/boe/client.ts:68-72`) con una caché de 7 días en `search_cache`, y los
+  textos salen de la copia si está al día (`src/cache/cached-connector.ts:73-75`, `getCopiaNorma` en
+  `src/cache/repo.ts:182-198`). El evaluador lo importa (`eval/cli.ts`), así que hereda el cambio.
+- Contrato de búsqueda del BOE que hay que reproducir (`src/sources/boe/parse.ts:177-195`): `buildQueryString` une con
+  `and` `titulo:<palabra>` por cada palabra de `tituloWords` y `texto:"<frase>"` por cada frase de `textoPhrases`
+  (todas deben cumplirse). `rankNormas` ordena: estatal primero, luego no agotadas, luego por rango (Ley, RDL y RDley 3;
+  RD 2; Orden 1). Si nada cumple todo, devuelve vacío, y entonces el orquestador relaja la consulta
+  (`relajaciones` en `src/pipeline/run.ts`): **no** caigas a la unión.
+- Copia: `source_docs` (12.504 normas BOE) y `source_blocks` (578.791 bloques; el texto más largo de una versión mide
+  5.020.127 caracteres). Postgres 17 (documentación oficial, «Text Search Limitations»): un `tsvector` debe medir menos
+  de 1 MB y las posiciones no pasan de 16.383. Por eso el índice **no** va sobre los bloques, sino sobre los trozos de
+  T56 (`src/indice/trozos.ts`, `crearTrozador(fecha)`, como máximo 8.000 bytes; los embeddings de T57 son de esos
+  mismos trozos).
+- Extensiones disponibles en la imagen `postgres:17`: `unaccent` y `pg_trgm` (no `vector`).
 
 ## Lo que hay que hacer
 
-1. Migración `db/migrations/004_busqueda_local.sql` (idempotente): `CREATE EXTENSION IF NOT EXISTS unaccent`, una
-   configuración de texto `es_unaccent` (spanish + unaccent), y columnas `tsvector` generadas o mantenidas para el
-   título de la norma (`source_docs`) y para el texto de la versión más reciente de cada bloque (`source_blocks`), con
-   índices GIN.
-2. `src/sources/boe/local.ts`: `createLocalBoeConnector(pool, repo)` que implementa `SourceConnector` solo con
-   Postgres. `search` ordena normas con `ts_rank`: las palabras de `tituloWords` contra el título (peso alto) y las
-   frases de `textoPhrases` con `phraseto_tsquery` contra los bloques. Si nada casa con todas, cae a la unión (`|`) en
-   lugar de devolver vacío. Excluye normas sin copia completa (`source_updated_at = copy_updated_at`) y devuelve
-   `NormaMeta` validado con el mismo esquema que el repositorio. `getIndex`, `getBlock`, `getMetadata` y `getFullText`
-   leen la copia; si la norma no está copiada, lanzan `SourceUnavailableError('boe', 404)`. Nunca llaman a `fetch`.
-3. Cableado: `crearConectorBoe` (`src/server/deps.ts`) devuelve el conector local; `eval/cli.ts` lo importa, así que el
-   evaluador lo hereda sin tocar ese archivo. El cliente remoto del BOE queda solo en `copia-cli.ts` (sincronización).
-   Añade `PG_POOL_MAX` (entero ≥ 1, por defecto 20) al `pg.Pool` del chat.
+1. Migración `db/migrations/004_busqueda_local.sql`, idempotente. `CREATE EXTENSION IF NOT EXISTS unaccent`; una
+   configuración de texto `es_unaccent` (spanish + unaccent, con su función inmutable para poder usarla en columnas
+   generadas); tabla `boe_trozos` (`id`, `norma_id`, `block_id`, `parte`, `texto`, `sha256`, y `tsv` **generada** desde
+   `texto`) con índice GIN; columna generada `titulo_tsv` sobre `source_docs.metadata->>'titulo'` con su GIN; y una
+   tabla de una fila `boe_trozos_marca` con la marca de la copia (`boe_copy_checkpoint.started_at`) con la que se
+   cargaron los trozos.
+2. `src/indice/cargar.ts` y su CLI `pnpm indice:cargar` (añade el script en `package.json`): genera los trozos de la
+   copia con `crearTrozador` a la fecha de hoy y los carga en `boe_trozos` en una transacción (borra y reinserta) que
+   también escribe `boe_trozos_marca`. Es idempotente.
+3. `src/sources/boe/local.ts`: `createLocalBoeConnector(pool)` implementa `SourceConnector` **solo con Postgres**.
+   - `search`: normas cuyo título casa con **todas** las palabras de `tituloWords` y que tienen, para **cada** frase de
+     `textoPhrases`, algún trozo con esa frase (`phraseto_tsquery`). Ordena con `rankNormas` y corta en `limit`. Sin
+     coincidencia completa, devuelve `[]`. Excluye las normas sin copia completa (`source_updated_at = copy_updated_at`).
+     Una frase no puede casar a caballo entre dos trozos: decláralo.
+   - `getIndex`, `getBlock`, `getMetadata` y `getFullText` leen la copia con los esquemas del repositorio.
+   - Si la norma no está copiada, o si `boe_trozos_marca` es anterior a la marca de la copia, lanza
+     `SourceUnavailableError('boe', 503)`: el orquestador se abstiene con `fuente_no_disponible`. Nunca llama a `fetch`.
+4. `crearConectorBoe(pool, fetch)` mantiene su firma (la usa `eval/cli.ts`) y devuelve el conector local, **sin**
+   `withCache` ni `search_cache`. Quita las constantes de TTL que queden sin uso y sus tests, y añade `PG_POOL_MAX`
+   (entero ≥ 1, por defecto 20) al `pg.Pool` del chat.
 
 ## Comprobación previa
 
-- Rojo observado en `main` con `tmp_codex/sonda-t61.ts` (pásala a tu `tmp_codex/`): `crearConectorBoe(pool, espía)` y
-  `search` con unas `tituloWords` nuevas (fuera de la caché de 7 días) registran **1 petición a `www.boe.es`**. Con
-  una búsqueda ya cacheada registran 0, así que el test debe usar términos nuevos o una caché vacía.
-- Ninguna llamada real: el espía responde `{"data":[]}` sin salir a la red.
+- Rojo observado en `main` con `tmp_codex/sonda-t61.ts` (ya está en tu `tmp_codex/`): `crearConectorBoe(pool, espía)` y
+  `search` con unas `tituloWords` nuevas registran **1 petición a `www.boe.es`**. Con una búsqueda ya cacheada registran
+  0, así que el test debe usar términos nuevos. El espía responde `{"data":[]}` sin salir a la red.
+- Las reglas de `lanzar` e `integrar` verifican contra la base del proyecto, que **no** tendrá la 004 hasta que el
+  coordinador la aplique, y la CI no tiene la copia. Por eso los tests deben ser autocontenidos.
 
 ## Archivos que puedes tocar
 
-`db/migrations/004_busqueda_local.sql`, `src/sources/boe/local.ts`, `src/server/deps.ts`, sus tests en
-`tests/`, `tmp_codex/RESULTADO.md`.
+`db/migrations/004_busqueda_local.sql`, `src/indice/cargar.ts`, `src/sources/boe/local.ts`, `src/server/deps.ts`,
+`package.json` (solo el script `indice:cargar`), tests nuevos en `tests/sources/`, `tests/indice/` y
+`tests/server/deps.test.ts`, `tmp_codex/RESULTADO.md`.
 
 ## Tests
 
+- Autocontenidos: cada test crea un esquema propio (`CREATE SCHEMA t61_<aleatorio>`, con `search_path`), aplica allí
+  las migraciones 001-004, carga los textos de `tests/fixtures/boe/` y borra el esquema al terminar.
 - Primero en rojo: con un `fetch` espía, una pregunta de punta a punta (proveedor falso) no hace ninguna petición al
-  BOE; `search` con Postgres real encuentra la LAU (`BOE-A-1994-26003`) para `tituloWords ['arrendamientos','urbanos']`
-  y para una frase de su artículo 11 sin título; sin coincidencias completas, cae a la unión; una norma sin copia
-  completa no sale; `getBlock` de una norma no copiada lanza `SourceUnavailableError`.
-- La migración se aplica dos veces sin error.
+  BOE; `search` encuentra la LAU (`BOE-A-1994-26003`) para `tituloWords ['arrendamientos','urbanos']` y para una frase
+  de su artículo 11 con su título; una palabra de título ausente da `[]` (sin unión); el orden es el de `rankNormas`;
+  una norma sin copia completa no sale; con `boe_trozos_marca` atrasada, `search` lanza `SourceUnavailableError`;
+  `indice:cargar` dos veces deja el mismo contenido.
 - **No apliques la migración a la base del proyecto** (`n8njuridico-db-1`, la de `.env.local`): la aplica el
-  coordinador después de auditarla. Para los tests y las mediciones, crea una base temporal en el mismo servidor
-  (`CREATE DATABASE t61_tmp`), aplica allí 001-004 y carga con `INSERT … SELECT` vía `dblink` o `pg_dump` solo las
-  tablas `source_docs` y `source_blocks`. Bórrala al terminar.
-- Órdenes, a 0 y pegadas: la migración en la base temporal (dos veces), `pnpm typecheck`, `pnpm lint`, `pnpm verificar --sin-mutantes` y
-  Stryker focal de `src/sources/boe/local.ts` (≥ 85 %). Mide y pega, en la base temporal con la copia completa, la latencia de 20 búsquedas típicas (mediana y p95) y el
-  tiempo de creación de los índices.
+  coordinador después de auditarla. Para medir con datos reales, crea una base temporal en el mismo servidor
+  (`CREATE DATABASE t61_tmp`), aplica allí 001-004, copia `source_docs`, `source_blocks` y `boe_copy_checkpoint`
+  (`pg_dump -t … | psql t61_tmp`), ejecuta `indice:cargar` y mide; bórrala al terminar. No toques `llm_spend`.
+- Mide y pega en `t61_tmp`: trozos cargados, tiempo de carga y de creación de los índices, y latencia de 20 búsquedas
+  típicas (mediana y p95), con 1 y con 50 búsquedas a la vez.
+- Órdenes, a 0 y pegadas: la migración en `t61_tmp` dos veces, `pnpm typecheck`, `pnpm lint`,
+  `pnpm verificar --sin-mutantes` y Stryker focal de `src/sources/boe/local.ts`, `src/indice/cargar.ts` y
+  `src/server/deps.ts` (≥ 85 % cada uno).
 
 ## Aceptación
 
 - Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
 - Solo cambian los archivos permitidos. Ninguna llamada al BOE ni a la API de Anthropic.
+- La base del proyecto queda igual: sin `004` en `schema_migrations`, sin tablas ni columnas nuevas, y sin `t61_tmp`.
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
