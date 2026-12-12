@@ -3569,3 +3569,17 @@ Running 114 tests using 1 worker
   114 passed (2.4m)
 [rc=0]
 ```
+
+## Cierre del tramo 6
+
+`eec5c22` incorporó las plantillas, el borrador por cuenta y las citas. `0041276` incorporó la descarga con notas en Word y PDF. `0b6768e` corrigió la portada a anchuras intermedias y `ef8edba` acotó el empaquetado. Pasaron typecheck, lint, 54 pruebas, la compilación sin avisos y 114 recorridos con controles de accesibilidad. En esta rama la última batería cubre el recorrido de aceptación con dos consultas grabadas, el folio, la abstención, el alta del expediente, la subida de un PDF, la redacción y la lectura de los dos archivos descargados. Los resultados completos están en los apartados anteriores.
+
+### Estado y relevo para Codex Escritorio
+
+El rediseño y la interfaz del expediente están entregados en esta rama. El último rebase solicitado tomó `c1acab9` como base. Revisé además los cambios de la versión 4 del diseño del motor en `b4f605a`. El motor y el envío de fragmentos desde el visor permanecen desactivados hasta que exista un proveedor y se aplique la aprobación exigida. El uso local sigue limitado a documentos públicos o propios sin datos de terceros. La demostración pública lee las grabaciones. La vista aislada escucha en [127.0.0.1:3100](http://127.0.0.1:3100/) sin URL de chat. El recorrido con el núcleo real queda para la aceptación del coordinador.
+
+Tras leer íntegramente `docs/web/INTEGRACIONES-codex.md` comprobé que Brave estaba instalado pero esta sesión carecía de un canal disponible de la extensión oficial de Codex. No accedí a cuentas ni registré aplicaciones. No hay respuestas de APIs de Google o Microsoft ni recorridos reales de esos servicios verificados en esta entrega. A petición del propietario dejé el [encargo para Codex Escritorio](./PROMPT-INTEGRACIONES-ESCRITORIO.md). El registro gratuito en las consolas y el desarrollo de las integraciones corresponden a esa sesión. La autorización del registro no sustituye la aprobación del contenido final ni levanta las restricciones sobre llamadas reales.
+
+Las comprobaciones de cierre dieron cinco migraciones registradas en la base propia y cero esquemas de prueba pendientes. Comprobé que los artefactos de prueba y la configuración local están ignorados. Los cambios de la rama se limitan a `web/`. No se hizo push ni integración en main.
+
+Verifiqué los siete documentos locales citados en el relevo y la presencia de la especificación en main. Comprobé que las dos URI de retorno coinciden con el encargo de integraciones. Las tres grabaciones del chat siguen idénticas a las de `002a873`.
