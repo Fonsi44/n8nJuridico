@@ -76,3 +76,27 @@ avanzar mas rapidos mejor».
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
+
+## Reapertura (propuesta 1 de la auditoría del procedimiento, aprobada por el propietario)
+
+Lo entregado está bien (exclusivos, cupo sobre núcleos libres, 30 % para compartidos, `--sin-mutantes`, turno anidado).
+Añade, en los mismos archivos:
+
+**Verificar una vez por árbol** (`docs/evidencia/2026-12-12-auditoria-procedimiento.md`, propuesta 1). Hoy cada
+integración verifica la punta (865 s, 14 min de Stryker global) y el pre-push vuelve a verificar otra punta que solo
+difiere en `docs/`. En `herramientas/verificar.mjs`:
+1. Huella del producto de un OID: sha256 de `git ls-tree -r <oid>` **sin** las entradas bajo `docs/`.
+2. **Solo en modo `push`** y solo si la verificación **completa** (con Stryker global; nunca con `--sin-mutantes`)
+   de la copia del OID termina bien, guarda la huella en `~/.local/state/n8njuridico/verificados/` (fuera de las rutas
+   que Codex puede escribir, que son `~/.cache/n8njuridico`): solo éxitos, un archivo por huella, con el OID y la fecha.
+3. En `push`, si la huella del OID ya está verificada, **no** ejecuta `pnpm verificar` (ni Stryker): sí
+   ejecuta las comprobaciones baratas del repositorio (documentación, gitleaks, actionlint, etc.). La salida dice
+   «producto ya verificado en <oid>».
+4. Nunca se reutiliza si cambió algo fuera de `docs/` (incluidos `package.json`, el lockfile o `herramientas/`).
+
+Archivos adicionales permitidos: `herramientas/verificar.mjs`, `herramientas/lib/verificar*.mjs`. Tests en rojo primero:
+dos OID que solo difieren en `docs/` comparten huella; uno que cambia `package.json` no; un fallo no se guarda; un
+éxito con `--sin-mutantes` no deja marca. Comprobado por el coordinador: `pnpm verificar` no lee `docs/` (las
+comprobaciones de documentación son del repositorio y se siguen ejecutando).
+**Postgres: solo el del proyecto** (docker, `127.0.0.1:5433`). Órdenes: `node --test herramientas/lib/*.test.mjs`
+(también con `GIT_DIR=/nonexistent`) y `node herramientas/saber.mjs lint`. No ejecutes Stryker ni `pnpm verificar`.

@@ -7,10 +7,10 @@
   "esfuerzo": "medium",
   "exit": 0,
   "vencido": false,
-  "segundos": 295,
-  "lineas_diff": 188,
+  "segundos": 259,
+  "lineas_diff": 345,
   "resultado_md": true,
   "broker_cerrado": true,
-  "encargo_sha256": "d614cfad94e946d3efd7a8c48819d71e985f1dd103b8caa72d905b1f8909760c",
-  "fin_utc": "2026-12-12T01:00:47.037Z"
+  "encargo_sha256": "0a872816c40bac7902ddfb386830e371ca443a9f1c19b8d6d1a872c2123def42",
+  "fin_utc": "2026-12-12T01:23:13.483Z"
 }

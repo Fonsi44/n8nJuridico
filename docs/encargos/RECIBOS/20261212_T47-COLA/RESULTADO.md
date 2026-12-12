@@ -1,57 +1,52 @@
-# T47-COLA · Cola de trabajos pesados
+# T47-COLA · Reapertura de la verificación por árbol
 
 ## Skills usadas
 
-- `superpowers:using-superpowers` para seleccionar las guías del encargo.
-- `superpowers:brainstorming` para acotar el cambio al contrato de cola y a los scripts ya aprobados en el encargo.
-- `superpowers:test-driven-development` para reproducir los cuatro fallos antes de cambiar producción.
-- `superpowers:systematic-debugging` para diagnosticar la falta de `fast-check` y la resolución relativa del cargador en las pruebas que cambian de directorio.
-- `superpowers:verification-before-completion` para ejecutar la suite de herramientas, el lint documental y comprobar el diff.
-- `cierre-de-sesion` para documentar la evidencia y entregar este resultado a coordinación.
+- `superpowers:using-superpowers` para seleccionar el flujo del encargo.
+- `superpowers:brainstorming` para acotar la persistencia al flujo de push aprobado por el propietario.
+- `superpowers:test-driven-development` para introducir y ejecutar primero las pruebas de huella, fallo, verificación parcial y reutilización.
+- `superpowers:systematic-debugging` para reproducir el rechazo del pathspec en `ls-tree`, corregir el alcance de `envGit` y resolver la dependencia ausente de las pruebas.
+- `superpowers:verification-before-completion` para repetir y comprobar las dos corridas completas y el lint.
+- `cierre-de-sesion` para cerrar por recibo, según los límites del encargo.
 
 ## Bloqueado
 
-- La suite de herramientas sin preparación del entorno salió a 1 porque el worktree carece de `node_modules/fast-check`. La repetición de la orden completa, con la versión 4.11.0 del repo principal (la fijada en el lockfile) resuelta mediante un cargador temporal, salió a 0. No se instaló nada.
-- Stryker, la suite de producto, Docker, el pre-push real y la CI semanal quedaron fuera de la ejecución. Se probaron con dobles las etapas que selecciona el script y se comprobó la ruta de hooks y CI por lectura.
-- La página histórica de la cola y el mensaje de la guarda aún describen el 15 % general. Sus archivos quedan fuera de la lista permitida.
+Las pruebas de persistencia usaron directorios temporales del worktree. El pre-push real con Stryker global y escritura en `~/.local/state/n8njuridico/verificados/` queda para el coordinador. En esta sesión no se ejecutaron Stryker, `pnpm verificar` real ni Postgres.
 
 ## Cambiado
 
-- `herramientas/lib/pesado.mjs` — identifica órdenes exclusivas, exige un 30 % de CPU libre para compartidos y limita el cupo a los núcleos libres medidos.
-- `herramientas/pesado.mjs` — aplica la exclusividad al ticket, transmite el cupo calculado e impide que una orden exclusiva anidada use el turno de un titular compartido.
-- `herramientas/lib/pesado.test.mjs` — comprueba el ticket que publica un Stryker sin bandera, el bloqueo de la cola, los comandos reconocidos y los umbrales.
-- `herramientas/lib/verificar.test.mjs` — sustituye pnpm por un doble para probar las etapas, la omisión de Stryker y el paso de argumentos.
-- `package.json` — fija el turno exclusivo de los scripts de suite y mutación y añade `--sin-mutantes` a `verificar`.
-- `docs/conocimiento/paginas/encargos-codex.md` — documenta mutación acotada, verificación sin mutantes y Postgres Docker del proyecto en `127.0.0.1:5433`.
-- `tmp_codex/RESULTADO.md` — recibo del encargo.
-- `tmp_codex/salidas/` — logs de las tandas, consultas de projectmem y cargador temporal de la dependencia de pruebas.
+- `herramientas/verificar.mjs` — consulta la huella en push tras las comprobaciones del repositorio y ejecuta la puerta completa si el producto todavía no está verificado.
+- `herramientas/lib/verificar.mjs` — calcula SHA-256 sin las entradas bajo `docs/` y publica de forma atómica la marca con OID y fecha tras un éxito completo.
+- `herramientas/lib/verificar-producto.test.mjs` — cubre cambios documentales, cambios de `package.json`, fallos, ejecuciones parciales y el OID que se anuncia al reutilizar.
+- `docs/conocimiento/paginas/encargos-codex.md` — explica la reutilización del pre-push y conserva la receta de mutación focal, `--sin-mutantes` y Postgres Docker en `127.0.0.1:5433`.
+- `tmp_codex/salidas/` — deja las salidas acotadas por orden y un resolvedor de pruebas para `fast-check`.
+- `tmp_codex/RESULTADO.md` — registra la reapertura, los límites y la verificación.
+
+El encargo inicial ya estaba preparado en el índice al comenzar. Sus cambios en `herramientas/lib/pesado.mjs`, `herramientas/lib/pesado.test.mjs`, `herramientas/lib/verificar.test.mjs`, `herramientas/pesado.mjs` y los scripts de `package.json` entraron en las corridas finales.
 
 ## Encontrado
 
-- El 30 % se aplica a la CPU de compartidos. Se conserva el umbral de memoria del 15 % y el de CPU del 15 % en exclusivos. Sin medición de CPU, un exclusivo admitido recibe un proceso.
-- El pre-push ya envolvía `node herramientas/verificar.mjs push` en la cola y ejecutaba `pnpm verificar` dentro del turno. Se clasifica como exclusivo desde su entrada para que la suite pueda reutilizar ese turno. Las mutaciones semanales siguen llamando a `pnpm mutar` sin selector de archivos.
-- Una envoltura compartida que lance una orden exclusiva anidada falla con un mensaje para relanzar la envoltura con `--exclusivo`. Esperar un segundo ticket mientras se conserva el compartido bloquearía ambos.
-- El fixture de Stryker publica un ticket real en una cola temporal con un exclusivo activo simulado. No existe un ejecutable Stryker en ese fixture.
-- Projectmem respondió desde el repo principal. La búsqueda de «cola Stryker pesado» devolvió «No matches».
+- La auditoría citada está en el repo principal. Se consultó allí en modo lectura.
+- El Git local rechaza el pathspec de exclusión en `ls-tree`. La huella filtra la salida de Git con rutas citadas de forma determinista. La prueba incluye un nombre de documento con tilde y un archivo `docs.txt` fuera del directorio excluido.
+- La marca exige un commit y el éxito de las comprobaciones del repositorio y del producto. Los OID de árbol usados como dobles por las pruebas existentes pasan por la verificación sin acceder al estado del usuario. Si la marca no puede leerse se verifica el producto, y si no puede guardarse la CLI avisa.
+- El worktree carece de `node_modules`. Las dos corridas finales cargaron mediante `NODE_OPTIONS` un resolvedor temporal que apunta solo `fast-check` a la instalación del repo principal. La resolución se hizo en lectura y sin instalar dependencias. El primer intento del resolvedor llamó a la resolución de módulos desde su propio hook y produjo recursión. Se corrigió resolviendo la ruta antes de registrar el hook.
 
 ## Órdenes ejecutadas
 
-Las tandas de pruebas fijaron `TMPDIR="$PWD/tmp_codex"`. Los logs citados están en `tmp_codex/salidas/`.
-
 | Orden | Código | Salida resumida |
 | --- | ---: | --- |
-| `git status --short` inicial | 0 | Worktree limpio. |
-| Lectura de `AGENTS.md`, `docs/README.md`, `docs/conocimiento/paginas/encargos-codex.md`, skills y código aplicable | 0 | Reglas, scripts y recorridos de pre-push y CI revisados. |
-| `pjm brief` y `pjm search 'cola Stryker pesado'` desde el repo principal | 0 / 0 | `pjm-brief.txt` y `pjm-cola.txt`. |
-| `node --test herramientas/lib/pesado.test.mjs herramientas/lib/verificar.test.mjs` (rojo inicial) | 1 | Cuatro fallos esperados. CPU al 20 % admitida, 15 procesos en vez de 6, Stryker con ticket compartido y `--sin-mutantes` reenviado a mutación. `t47-rojo.txt`. |
-| Misma orden focal tras el primer cambio | 0 | 12 pruebas aprobadas. |
-| `node --test herramientas/lib/pesado.test.mjs` (rojo adicional) | 1 | `pnpm -C . test` se clasificaba como compartido. `t47-rojo-pnpm-directorio.txt`. |
-| Orden focal final de `pesado` y `verificar` | 0 | `tests 14, pass 14, fail 0`. `t47-verde-focal.txt`. |
-| `timeout 280s node --test herramientas/lib/*.test.mjs` (entorno inicial) | 1 | `tests 159, pass 157, fail 2`. Faltaba `fast-check` en `ganchos.test.mjs` y `mutantes.test.mjs`. `t47-tests.txt`. |
-| Consulta de versión de `fast-check` en el repo principal y del lockfile | 0 | Ambas indicaron 4.11.0. |
-| Misma suite con `NODE_OPTIONS=--import=./tmp_codex/salidas/t47-dependencia.mjs` | 1 | `tests 179, pass 174, fail 5`. Procesos de prueba con otro cwd no resolvían el cargador relativo. `t47-tests-dependencia.txt`. |
-| `timeout 280s node --test herramientas/lib/*.test.mjs` con `NODE_OPTIONS=--import=$PWD/tmp_codex/salidas/t47-dependencia.mjs` | 0 | `tests 179, pass 179, fail 0, skipped 0`. `t47-tests-verde.txt`. |
-| `timeout 280s node herramientas/saber.mjs lint` | 0 | `ok: 17 páginas`. Avisos de tope en `CLAUDE.md` (40/40) y `docs/DECISIONES.md` (30/30). `t47-lint.txt`. |
-| `git diff --check` y `git status --short` | 0 / 0 | Diff sin errores de espacios. Los seis archivos versionados modificados están permitidos. |
+| `git status --short`, `git diff --stat`, `git diff --cached --stat` | 0 | Cambios del encargo inicial ya preparados. |
+| Lectura de `AGENTS.md`, `docs/README.md`, página del encargo y auditoría en el repo principal | 0 | Propuesta 1 y restricciones cotejadas. La búsqueda inicial de la auditoría en el worktree salió a 2 porque allí no existe. |
+| `pjm brief`, `pjm search 'verificación por árbol'`, `pjm precheck herramientas/verificar.mjs` (repo principal) | 0 | Sin coincidencias para el tema. Aviso de rotación alta en `verificar.mjs`. |
+| `node --test herramientas/lib/verificar-producto.test.mjs` antes de implementar | 1 | `tests 5 · pass 0 · fail 5`. Faltaban la huella y la puerta de persistencia. Registro `salidas/t47-producto-rojo.txt`. |
+| `node --test herramientas/lib/verificar-producto.test.mjs` con el primer borrador | 1 | Git rechazó el pathspec `exclude` de `ls-tree`. Registro `salidas/t47-producto-verde.txt`. |
+| `node --test herramientas/lib/*.test.mjs` y variante con `GIT_DIR=/nonexistent`, primeras corridas | 1 ambas | 161 de 164. `envGit` fuera de alcance en pre-push y dos archivos sin `fast-check`. Registros `salidas/t47-normal.txt` y `salidas/t47-sin-git.txt`. |
+| `node --test herramientas/lib/verificar*.test.mjs herramientas/lib/frontera.test.mjs` | 0 | `tests 16 · pass 16 · fail 0`. |
+| `node --test herramientas/lib/*.test.mjs` y variante con `GIT_DIR=/nonexistent`, primer resolvedor | 1 ambas | Dos archivos fallaron con `RangeError: Maximum call stack size exceeded`. |
+| `node --test herramientas/lib/ganchos.test.mjs herramientas/lib/mutantes.test.mjs`, resolvedor corregido | 0 | `tests 22 · pass 22 · fail 0`. |
+| `node --test herramientas/lib/*.test.mjs`, resolvedor corregido | 0 | `tests 184 · pass 184 · fail 0 · skipped 0`. Registro `salidas/t47-normal-final.txt`. |
+| `GIT_DIR=/nonexistent node --test herramientas/lib/*.test.mjs`, resolvedor corregido | 0 | `tests 184 · pass 184 · fail 0 · skipped 0`. Registro `salidas/t47-sin-git-final.txt`. |
+| `node herramientas/saber.mjs lint` | 0 | `ok: 17 páginas`. Avisos de tope en `CLAUDE.md` (40/40) y `docs/DECISIONES.md` (30/30). |
+| `git diff --check HEAD`, `git diff --cached --name-only`, `git diff --name-only`, `git ls-files --others --exclude-standard` | 0 | Solo rutas autorizadas. |
 
-Siguiente paso: auditar e integrar el encargo desde coordinación.
+Siguiente paso: auditar e integrar el encargo y comprobar la primera marca y su reutilización en el pre-push del coordinador.

@@ -1,8 +1,8 @@
 diff --git a/docs/conocimiento/paginas/encargos-codex.md b/docs/conocimiento/paginas/encargos-codex.md
-index 41c6853..b640ff5 100644
+index 41c6853..709a334 100644
 --- a/docs/conocimiento/paginas/encargos-codex.md
 +++ b/docs/conocimiento/paginas/encargos-codex.md
-@@ -1,15 +1,17 @@
+@@ -1,15 +1,19 @@
  ---
  titulo: Encargos a Codex (ciclo completo)
  fuentes: [AGENTS.md, herramientas/codex.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
@@ -18,7 +18,9 @@ index 41c6853..b640ff5 100644
 -  a mano de T02 dejaron pasar 17 mutantes que Stryker sí encontró.
 +- Codex ejecuta Stryker solo sobre los archivos del encargo, con `pnpm mutar --mutate <rutas>`, y verifica
 +  con `pnpm verificar --sin-mutantes`. Pasa ambas órdenes por la cola, que les reserva un turno exclusivo.
-+  El pre-push y la CI semanal siguen ejecutando Stryker global (ver [[calidad]]).
++  La CI semanal ejecuta Stryker global (ver [[calidad]]). El pre-push verifica el producto con Stryker global
++  por cada huella de árbol fuera de `docs/`. Cuando ya hay una verificación completa de esa huella,
++  indica el OID verificado y vuelve a ejecutar las comprobaciones del repositorio.
 +- En local, usa solo el Postgres Docker del proyecto en `127.0.0.1:5433`.
  
  1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
@@ -196,6 +198,161 @@ index 9e85a55..05b65cb 100644
    const cli = fileURLToPath(new URL("../pesado.mjs", import.meta.url));
    const resultado = spawnSync(process.execPath, [cli, "ejecutar", "--", process.execPath, "-e",
      "console.log(process.env.N8N_PESADO_PROCESOS, process.argv[1]); process.exitCode = 7;", "--", "--help"], {
+diff --git a/herramientas/lib/verificar-producto.test.mjs b/herramientas/lib/verificar-producto.test.mjs
+new file mode 100644
+index 0000000..0b69306
+--- /dev/null
++++ b/herramientas/lib/verificar-producto.test.mjs
+@@ -0,0 +1,82 @@
++import assert from "node:assert/strict";
++import { execFileSync } from "node:child_process";
++import { createHash } from "node:crypto";
++import fs from "node:fs";
++import path from "node:path";
++import { test } from "node:test";
++import { fileURLToPath } from "node:url";
++import * as verificar from "./verificar.mjs";
++
++function temporal(t) {
++  const salidas = fileURLToPath(new URL("../../tmp_codex/salidas/", import.meta.url));
++  fs.mkdirSync(salidas, { recursive: true });
++  const dir = fs.mkdtempSync(path.join(salidas, "verificar-producto-"));
++  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++test("la huella conserva todo el árbol salvo las entradas bajo docs/", (t) => {
++  const cwd = temporal(t);
++  const env = { ...process.env };
++  const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" });
++  for (const variable of git("rev-parse", "--local-env-vars").trim().split("\n")) delete env[variable];
++  git("init", "--quiet");
++  fs.mkdirSync(path.join(cwd, "docs"));
++  fs.writeFileSync(path.join(cwd, "package.json"), "{}");
++  fs.writeFileSync(path.join(cwd, "docs.txt"), "fuera de docs/");
++  fs.writeFileSync(path.join(cwd, "docs/recepción.md"), "primero");
++  const arbol = () => {
++    git("add", "--", "package.json", "docs.txt", "docs/recepción.md");
++    return git("write-tree").trim();
++  };
++  const inicial = arbol();
++  fs.writeFileSync(path.join(cwd, "docs/recepción.md"), "segundo");
++  const conRecibo = arbol();
++  fs.writeFileSync(path.join(cwd, "package.json"), '{"scripts":{}}');
++  const conPaquete = arbol();
++  assert.notEqual(inicial, conRecibo);
++  const listado = git("ls-tree", "-r", inicial, "--", "package.json", "docs.txt");
++  const esperada = createHash("sha256").update(listado).digest("hex");
++  assert.equal(verificar.huellaProducto(git, inicial), esperada);
++  assert.equal(verificar.huellaProducto(git, conRecibo), esperada);
++  assert.notEqual(verificar.huellaProducto(git, conPaquete), esperada);
++});
++
++for (const [nombre, fallo, argumentos] of [
++  ["un fallo", "falló Stryker", []],
++  ["un éxito sin mutantes", null, ["--sin-mutantes"]],
++  ["un éxito con mutación focal", null, ["--mutate", "src/a.ts"]],
++]) {
++  test(`${nombre} deja el producto pendiente de verificar`, (t) => {
++    const directorio = temporal(t);
++    const huella = "a".repeat(64);
++    const oid = "b".repeat(40);
++    const verificarOk = { directorio, huella, oid, comprobar: () => null };
++    assert.equal(verificar.verificarProductoPush({
++      ...verificarOk, argumentos, comprobar: () => fallo,
++    }), fallo);
++    assert.deepEqual(fs.readdirSync(directorio), []);
++    assert.equal(verificar.verificarProductoPush(verificarOk), null);
++    assert.deepEqual(fs.readdirSync(directorio), [huella]);
++  });
++}
++
++test("reutiliza un éxito completo e informa del OID que se verificó", (t) => {
++  const directorio = temporal(t);
++  const huella = "a".repeat(64);
++  const oid = "b".repeat(40);
++  const mensajes = [];
++  const opciones = { directorio, huella, oid, comprobar: () => null };
++  assert.equal(verificar.verificarProductoPush(opciones), null);
++  const marca = JSON.parse(fs.readFileSync(path.join(directorio, huella), "utf8"));
++  assert.equal(marca.oid, oid);
++  assert.equal(new Date(marca.fecha).toISOString(), marca.fecha);
++  assert.equal(verificar.verificarProductoPush({
++    ...opciones, oid: "c".repeat(40), comprobar: () => assert.fail("repitió el producto"),
++    anunciar: (mensaje) => mensajes.push(mensaje),
++  }), null);
++  assert.deepEqual(mensajes, [`producto ya verificado en ${oid}`]);
++  assert.equal(verificar.verificarProductoPush({
++    ...opciones, huella: "d".repeat(64), comprobar: () => "hay que verificar el nuevo árbol",
++  }), "hay que verificar el nuevo árbol");
++});
+diff --git a/herramientas/lib/verificar.mjs b/herramientas/lib/verificar.mjs
+index d43d695..1c6e103 100644
+--- a/herramientas/lib/verificar.mjs
++++ b/herramientas/lib/verificar.mjs
+@@ -1,4 +1,8 @@
+ // NUEVO-PORQUE: T30. El contrato de los grupos de CI se comprueba sin lanzar herramientas.
++import { createHash, randomUUID } from "node:crypto";
++import fs from "node:fs";
++import path from "node:path";
++
+ export const comprobacionesRepo = [
+   "herramientas", "saber", "gitleaks", "tamaño", "actionlint", "lychee", "osv",
+ ];
+@@ -13,3 +17,53 @@ export function seleccionarComprobaciones(grupo) {
+     default: throw new Error(`grupo de verificación desconocido: ${grupo}`);
+   }
+ }
++
++export function huellaProducto(git, oid) {
++  const entradas = git("-c", "core.quotePath=true", "ls-tree", "-r", oid);
++  // Git cita la ruta completa cuando contiene caracteres especiales.
++  const producto = entradas.split("\n").filter((entrada) => !/\t"?docs\//.test(entrada)).join("\n");
++  return createHash("sha256").update(producto).digest("hex");
++}
++
++function oidVerificado(archivo) {
++  try {
++    const { oid, fecha } = JSON.parse(fs.readFileSync(archivo, "utf8"));
++    if (typeof oid === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)
++      && typeof fecha === "string" && Number.isFinite(Date.parse(fecha))) {
++      return oid;
++    }
++  } catch {
++    // Si la marca falta o no se puede leer, se verifica el producto.
++  }
++}
++
++function guardarVerificacion(archivo, oid) {
++  const temporal = `${archivo}.${randomUUID()}.tmp`;
++  try {
++    fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
++    fs.writeFileSync(temporal, JSON.stringify({ oid, fecha: new Date().toISOString() }) + "\n",
++      { flag: "wx", mode: 0o600 });
++    fs.renameSync(temporal, archivo);
++  } catch (error) {
++    console.warn(`verificar: no se pudo guardar la huella del producto (${error.message})`);
++    try { fs.rmSync(temporal, { force: true }); } catch { /* La marca final no se publicó. */ }
++  }
++}
++
++export function verificarProductoPush({
++  directorio, huella, oid, argumentos = [], repoCorrecto = true, comprobar, anunciar = console.log,
++}) {
++  // Solo pnpm verificar sin argumentos ejecuta la puerta completa del push.
++  if (argumentos.length) return comprobar(argumentos);
++
++  const archivo = path.join(directorio, huella);
++  const anterior = oidVerificado(archivo);
++  if (anterior) {
++    anunciar(`producto ya verificado en ${anterior}`);
++    return null;
++  }
++
++  const fallo = comprobar(argumentos);
++  if (fallo === null && repoCorrecto) guardarVerificacion(archivo, oid);
++  return fallo;
++}
 diff --git a/herramientas/lib/verificar.test.mjs b/herramientas/lib/verificar.test.mjs
 index a72a810..c6da38e 100644
 --- a/herramientas/lib/verificar.test.mjs
@@ -302,6 +459,54 @@ index b5e00df..52af473 100644
  }
  
  try {
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index 2aaf31e..4f21310 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -8,12 +8,15 @@
+ //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
+ // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
+ import fs from "node:fs";
++import { homedir } from "node:os";
+ import path from "node:path";
+ import { execFileSync, spawnSync } from "node:child_process";
+ import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+-import { comprobacionesRepo, seleccionarComprobaciones } from "./lib/verificar.mjs";
++import {
++  comprobacionesRepo, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
++} from "./lib/verificar.mjs";
+ 
+ if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
+ 
+@@ -93,15 +96,23 @@ function tieneProducto(cwd) {
+ }
+ 
+ function verificarCopiaPreparada(contexto) {
+-  const { cwd, oid, staged } = contexto;
++  const { cwd, envGit, oid, staged } = contexto;
+   const nombres = [...comprobacionesRepo];
+   if (staged) nombres.splice(nombres.indexOf("actionlint"), 0, "documentacion");
+   const fallos = ejecutarComprobaciones(nombres, prepararComprobacionesRepo(contexto));
+   if (oid && tieneProducto(cwd)) {
+     const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
+-    const fallo = etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
++    const comprobar = (argumentos = []) => etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
+       ["install", "--frozen-lockfile"], cwd, env, "inherit"))
+-      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar"], cwd, env, "inherit"));
++      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar", ...argumentos],
++        cwd, env, "inherit"));
++    const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
++    // Las marcas identifican commits. Los árboles de prueba se comprueban sin persistir estado.
++    const fallo = gitCopia("cat-file", "-t", oid).trim() === "commit" ? verificarProductoPush({
++      directorio: path.join(homedir(), ".local/state/n8njuridico/verificados"),
++      huella: huellaProducto(gitCopia, oid),
++      oid, repoCorrecto: fallos.length === 0, comprobar,
++    }) : comprobar();
+     if (fallo) fallos.push(fallo);
+   }
+   return fallos;
 diff --git a/package.json b/package.json
 index a9087f8..7663bdd 100644
 --- a/package.json
