@@ -22,25 +22,36 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   PyMuPDF y `extract-msg`).
 - Cada métrica se sella en `eval/PRERREGISTRO.md` antes de medirla; peor de 3 réplicas.
 
-## Fase 0 · Preparación (sin código de producto; puede empezar ya)
+## Fase 0 · Verificaciones y reglas (sin código de producto; puede empezar ya)
 
-- **E0-DATOS** (propietario): reunir 5-10 expedientes reales (o ya anonimizados) y 50 páginas escaneadas; guardarlos
-  cifrados fuera del repositorio. Decide [P] el alcance del consentimiento.
-- **E0-VERIFICAR** (Claude, sin código): cerrar los [X] de la spec: compatibilidad citas/salida estructurada en la API de
-  Claude; licencias de los modelos spaCy `es` y BSC/PlanTL; ClamAV; LibreOffice; Haiku y Sonnet en los perfiles UE de Bedrock y sus precios; RDS 17 en
-  `eu-south-2`; embeddings de OpenAI con residencia UE. Resultado en `docs/conocimiento/paginas/expedientes.md`.
-- **E0-REGLAS** (Claude): sellar en `eval/PRERREGISTRO.md` las reglas de las baterías de OCR y de seudonimización.
+- **E0-VERIFICAR** (Claude): cerrar los [X] de la spec (Bedrock UE, licencias de modelos NER, ClamAV, LibreOffice,
+  **Ghostscript AGPL en OCRmyPDF**, art. 50 en EUR-Lex, reutilización de DGSJFP/DGT, embeddings de OpenAI en la UE).
+  Resultado en `docs/conocimiento/paginas/expedientes.md`.
+- **E0-LEGAL** (propietario + profesional): contrato de encargo, EIPD base, bases de licitud por tipo de dato y terceros,
+  opinión sobre el Reglamento de IA. **Sin esto no entra ningún dato real de un tercero.**
+- **E0-REGLAS** (Claude, **después** del último brazo de T44): sellar las baterías de la spec §13 con tamaños calculados
+  para el intervalo de confianza; separar desarrollo y evaluación final.
+
+## Fase G · Garantías (antes de cualquier expediente real; revisión P1-1)
+
+- **G-AISLAMIENTO**: esquemas `expediente` y `reid`, claves compuestas, RLS forzada con `SET LOCAL`, permisos por asunto;
+  pruebas de fuga entre despachos y entre asuntos.
+- **G-CLAVES**: cifrado de sobre con dos claves por expediente; Llavero en desarrollo; borrado verificable con prueba de
+  restauración tras borrado.
+- **G-SALIDA**: `src/salida/` con el tipo `ContenidoAprobado`, registro sin contenido, test de arquitectura y procesos
+  trabajadores sin red; el contador de tokens y los embeddings pasan por ella.
+- **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.
+- **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`run.ts:223-233`).
+- **G-COLA**: cola con lease, latido, cancelación, cuarentena e idempotencia con la clave compuesta de la spec §6.
+- Aceptación de fase: revisión de seguridad de Codex (D33) CONFORME y la prueba de fuga en verde.
 
 ## Fase 1 · Cimientos
 
-- **E1-ESQUEMA**: migraciones `db/migrations/0xx_expediente.sql` (esquemas `expediente` y `reid`, tablas de la spec §7,
-  RLS forzada, roles). Tests: aplicar dos veces sin error; prueba de fuga entre dos despachos (debe fallar el acceso).
-- **E1-ALMACEN**: `src/expediente/almacen.ts` (objetos por sha256, cifrado de sobre con clave por expediente; maestra en
-  el Llavero en desarrollo). Tests: ida y vuelta, borrado por crypto-shredding, sha256 inmutable.
-- **E1-COLA**: `src/expediente/cola.ts` (`trabajos` con `SKIP LOCKED`, reintentos acotados, idempotencia por huella).
-  Tests de concurrencia contra Postgres real.
-- **E1-TALLER**: `taller/` con `pyproject.toml`, `uv.lock`, un trabajador que toma trabajos de la cola por etapa, y un
-  test de humo. Fila nueva en «Estructura del repositorio» de `docs/README.md`.
+- **E1-ALMACEN**: objetos por sha256 con las claves de G-CLAVES; el motor es el único dueño de los documentos.
+- **E1-TALLER**: `taller/` con `pyproject.toml`, `uv.lock`, trabajadores sin red y test de humo; fila en
+  `docs/README.md`.
+- **E1-LIMITES**: topes de tamaño, píxeles, adjuntos, ZIP, CPU, memoria, tiempo y concurrencia por despacho; conversores
+  sin recursos remotos.
 
 ## Fase 2 · Lectura
 
@@ -49,6 +60,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   propietario), comparación con RapidOCR; se fija el motor por la regla sellada.
 - **E2-FORMATOS**: DOCX (LibreOffice → PDF, o `mammoth` sin páginas), imágenes, EML/MSG con adjuntos como hijos, ZIP con
   límites. Antimalware (ClamAV) y validación por contenido.
+- **E2-REPRESENTACION**: representación permitida (spec §6.2): cuerpo y OCR local; metadatos, EXIF, comentarios,
+  revisiones, capas ocultas y nombres de archivo excluidos; QR y firmas tratados en local; pasajes con id y mapa.
 - Aceptación de fase: un expediente real mixto del propietario se lee entero con procedencia por página.
 
 ## Fase 3 · Seudonimización
@@ -56,31 +69,43 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **E3-DETECTORES**: validadores deterministas (DNI/NIE, CIF, IBAN, NSS, teléfono, correo, matrícula, catastro) en
   TypeScript puro, con pruebas de propiedades (fast-check) y mutantes ≥ 85 %.
 - **E3-NER**: Presidio + GLiNER (+ NER español si la licencia lo permite) en el taller; fusión de detecciones.
-- **E3-MARCADORES**: sustitución coherente por expediente con resolución de variantes; tabla `reid` cifrada.
+- **E3-IDENTIDAD**: detección, identidad y correferencia separadas; ambiguas sin fusionar; confirmación humana de
+  fusiones dudosas; marcadores reservados y estables; cuasi-identificadores agrupados para generalizar.
 - **E3-REVISION**: API de revisión (`GET/POST …/revision`) y pantalla en la web (encargo aparte a Codex web).
 - **Medición**: batería de seudonimización sellada; no se pasa a la Fase 4 sin cumplir los umbrales.
 
 ## Fase 4 · Análisis
 
-- **E4-EXTRAER**: análisis por documento con citas nativas por página, salida validada con zod, verificación literal
-  local, retirada y recuento; tramos bajo 95.000 tokens; caché y lotes.
+- **E4-COTEJADOR**: cotejador documental que preserva operadores, unidades y tablas, con reglas de campos cortos.
+- **E4-EXTRAER**: análisis por documento con salida estructurada JSON y `pasaje_id` (sin citas nativas), por la puerta
+  de salida; cotejo local, retirada y recuento; tramos bajo 95.000 tokens; caché y lotes; reserva por expediente.
+- **E4-RELACION**: verificación de sujeto, polaridad, cuantía, condición y conclusión; grafo de dependencias que retira
+  conclusiones con premisas fallidas.
+- **E4-INDICE**: recuperación jurídica local (trozos de T56, léxico y vectores de T57) para el dictamen, sin búsquedas
+  externas con hechos del caso.
 - **E4-INYECCION**: batería de documentos con instrucciones incrustadas; 0 seguimientos.
 - **E4-CRUCE**: fusión, cronología, contradicciones deterministas y propuestas del modelo verificadas.
-- **E4-DICTAMEN**: cuestiones jurídicas → pipeline del chat con fecha de los hechos → redactor (Haiku o Sonnet, T58) →
-  auditoría de citas del expediente y de la ley → dictamen versionado con aviso.
+- **E4-DICTAMEN**: cuestiones con **fecha jurídica** propuesta y confirmada (abstención ante transitorias o fechas
+  dudosas) → recuperación local → redactor propio (Haiku o Sonnet, T58) → auditoría de ambas citas y de la relación →
+  dictamen versionado con aviso y marcado del art. 50.
 - **E4-API**: endpoints de la spec §10 con token de servicio y RLS; estimación y confirmación de coste.
 - **Medición**: baterías de extracción, contradicciones y dictamen (DGSJFP/DGT y expedientes del propietario).
 
 ## Fase 5 · Producción
 
-- **E5-SEGURIDAD**: P0 completos (spec §9), revisión ASVS nivel 2/3 por Codex (auditoría D33) y prueba de fuga.
+- **E5-SEGURIDAD**: revisión ASVS nivel 2/3 por Codex (auditoría D33), OAuth seguro de las integraciones, cadena de
+  suministro (huellas de binarios y pesos, licencias, SBOM).
 - **E5-LEGAL** (propietario + profesional): contrato de encargo, EIPD base, privacidad, opinión sobre el Reglamento de IA.
-- **E5-DESPLIEGUE**: según la decisión [P] de la spec §12 (Hetzner + Claude vía Bedrock UE recomendado, ~25-45 €/mes fijos): infraestructura como
-  código, copias con restauración probada, secretos en gestor, observabilidad sin contenido de expedientes.
+- **E5-DESPLIEGUE**: hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE,
+  ~25-45 €/mes fijos) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
+  gestor, observabilidad sin contenido.
 - **E5-BETA**: beta cerrada con despachos de confianza; métricas por lote publicadas en la página de transparencia.
 
 ## Dependencias y orden
 
-Fase 0 ya. Fase 1 después del último brazo de T44 (main congelado). Fases 2 y 3 en paralelo por archivos disjuntos
-(`taller/ocr*` frente a `taller/pii*` y `src/expediente/pii/*`). Fase 4 exige la medición de la Fase 3 superada. Fase 5
-exige las decisiones [P] y los P0.
+Fase 0 ya (E0-REGLAS tras el último brazo de T44). **Fase G antes de cualquier expediente real**; mientras tanto solo
+documentos públicos o del propietario sin terceros. Fase 1 tras el último brazo de T44 (main congelado). Fases 2 y 3 en
+paralelo por archivos disjuntos. Fase 4 exige la batería de seudonimización superada (0 identificadores críticos
+expuestos). Fase 5 exige E0-LEGAL y las decisiones [P].
+
+Revisión de gpt-6.3-astra (v1 NO APTO, 2026-12-12) incorporada: ver la tabla de la spec §17.

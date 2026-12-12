@@ -1,325 +1,313 @@
-# Motor de expedientes — Documento de diseño (v1)
+# Motor de expedientes — Documento de diseño (v2)
 
-Fecha: 2026-12-12. Autor: Claude (coordinador). Estado: **borrador para revisión** (gpt-6.3-astra como sustituto del
-advisor, después auditoría D33 de Codex). Depende de `docs/superpowers/specs/2026-12-11-chat-juridico-design.md` (el chat
-verificable sobre el BOE) y lo amplía hacia el **objetivo final** del propietario.
+Fecha: 2026-12-12. Autor: Claude (coordinador). **v2** tras la revisión de gpt-6.3-astra (sustituto del advisor,
+`xhigh`): v1 fue **NO APTO** con 12 P1 y 6 P2; esta versión los resuelve uno a uno (§17). Pendiente: segunda revisión y
+auditoría D33 de Codex. Depende de `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`.
 
-Marcas: **[V]** comprobado en fuente oficial o en el repositorio (con referencia); **[O]** opinión o diseño propio;
-**[P]** decisión pendiente del propietario; **[X]** por verificar antes de implementar.
+Marcas: **[V]** comprobado (fuente oficial o el repositorio, con referencia); **[O]** diseño u opinión; **[P]** decisión
+del propietario; **[X]** por verificar antes de implementar.
 
 ## 1. Intención
 
-El propietario, 2026-12-12: «que nuestro chat sea capaz de recibir un expediente completo sobre un caso y poder procesarlo
-todo, extraer los datos importantes, y cruzarlos para poder sacar un veredicto […] bajo aviso de que la IA puede cometer
-errores […] se comporte como un abogado»; «analizar un expediente completo con variedad de documentos […] leerlos todos,
-interpretarlos, extraer datos, anonimizar datos personales». Es la pieza que diferencia al producto: los competidores
-ofrecen «expedientes inteligentes» en sus planes altos (Maite, Iberley) [V, estudio de competencia 2026-12-12], pero
-ninguno publica una cadena de evidencia por afirmación con página de origen y ley vigente.
+El propietario, 2026-12-12: que el producto reciba «un expediente completo sobre un caso», lo procese entero, «extraiga
+los datos importantes», los cruce y «saque un veredicto», «bajo aviso de que la IA puede cometer errores», y que sepa
+«leerlos todos, interpretarlos, extraer datos, anonimizar datos personales». Es la pieza diferencial frente a la
+competencia (estudio del 2026-12-12).
 
-**Principio rector (heredado del chat):** nada se afirma sin una fuente comprobable por máquina. Cada dato extraído lleva
-documento, página y cita literal verificada; cada norma, su artículo y versión vigente del BOE verificados; lo que no se
-pueda verificar se retira y se dice.
+**Principio rector:** nada se afirma sin una fuente comprobable por máquina, y **ningún dato del expediente sale del
+equipo sin pasar por una sola puerta que solo deja pasar contenido aprobado**.
 
 ## 2. Objetivos, no objetivos y anti-objetivos
 
-**Objetivos (v1 del motor):**
-1. Ingerir un expediente de hasta **50 documentos y 2.000 páginas** en total, en PDF con texto, PDF escaneado, DOCX, imagen
-   (JPG/PNG/TIFF/HEIC) y correo (EML/MSG con adjuntos).
-2. Convertir cada documento en **páginas de texto con procedencia** (documento, página, posición) y marca de método
-   (texto nativo u OCR, con confianza).
-3. **Seudonimizar** datos personales **en local** antes de que cualquier texto salga hacia un modelo externo, con tabla de
-   equivalencias cifrada y revisión humana.
-4. **Extraer** hechos, partes, fechas, cuantías, plazos mencionados, pretensiones y documentos citados, cada uno con su
-   cita literal verificada.
-5. **Cruzar**: cronología única, mapa de partes y **contradicciones** entre documentos.
-6. **Dictamen**: conclusión razonada con premisas numeradas que citan el expediente (documento y página) y la ley (artículo
-   y versión del BOE, por el pipeline del chat), con el aviso permanente de que la IA puede equivocarse.
-7. **Medir antes de afirmar**: baterías selladas para seudonimización, extracción, contradicciones y dictamen.
+**Objetivos (v1 del motor):** ingerir expedientes de hasta 50 documentos y 2.000 páginas (PDF con texto o escaneado, DOCX,
+imagen, EML/MSG con adjuntos); convertirlos en pasajes con procedencia; seudonimizar en local con aprobación humana
+versionada; extraer hechos con cita literal verificada; cruzarlos (cronología, contradicciones) con verificación de
+relación lógica; proponer un dictamen con premisas y ley aplicable **a la fecha jurídica de cada cuestión**; medir todo con
+baterías selladas e independientes.
 
-**No objetivos de la v1:** cómputo vinculante de plazos procesales (días hábiles, agosto, festivos autonómicos y locales:
-se muestran las fechas y plazos **mencionados**, no se calculan vencimientos) [O]; jurisprudencia (CENDOJ exige acuerdo
-con el CGPJ [V, spec del chat §6]); redacción de escritos procesales; firma electrónica; presentación por LexNET.
+**No objetivos de la v1:** cómputo vinculante de plazos procesales (se muestran plazos y fechas mencionados, no
+vencimientos); jurisprudencia (CENDOJ exige acuerdo con el CGPJ [V]); redacción de escritos; firma; LexNET.
 
-**Anti-objetivos:** que el modelo «rellene» datos que no están en el expediente; enviar a un modelo externo un dato
-personal sin seudonimizar; ejecutar instrucciones contenidas en los documentos (inyección de prompts, OWASP LLM01 [V]);
-presentar el dictamen como asesoramiento definitivo.
+**Anti-objetivos:** que el modelo rellene datos ausentes; cualquier salida externa de contenido no aprobado (incluidos el
+contador de tokens, los embeddings y los buscadores); ejecutar instrucciones de los documentos (OWASP LLM01 [V]); presentar
+el dictamen como asesoramiento definitivo.
 
 ## 3. Restricciones
 
-- Reglas del repositorio: TDD, TypeScript estricto, zod en la frontera, mutantes ≥ 85 % por archivo, datos reales (nada
-  simulado), medir con 3 réplicas y regla sellada antes de afirmar (CLAUDE.md, `metodo-evaluacion.md`).
-- Gasto: tope de 50 € del registro `llm_spend` (D3) para desarrollo y medición; presupuesto mensual del propietario:
-  200 $ Claude, 100 $ OpenAI [V, DECISIONES D12].
-- Modelos: Haiku 5.5 por defecto; Sonnet 5.5 como redactor opcional (T58) [V]; modelos **locales** permitidos [V, D12].
-- Desarrollo en el MacBook del propietario (Apple Silicon, 18 núcleos) con Postgres 17 en colima [V].
-- `src/` de `main` congelado hasta el último brazo de la medición de T44 (enmienda 3) [V]: este diseño se implementa
-  después.
+- Reglas del repositorio: TDD, TypeScript estricto, zod en la frontera, mutantes ≥ 85 % por archivo, nada simulado,
+  medir con regla sellada y peor de 3 réplicas (CLAUDE.md).
+- Gasto: registro `llm_spend` con tope de 50 € (D3) más **reservas por expediente** (§8); presupuesto mensual del
+  propietario 200 $ Claude / 100 $ OpenAI [V, D12].
+- Despliegue actual: **opción D** (Mac del propietario con túnel, solo demos y expedientes propios o anonimizados) [V,
+  decisión del 2026-12-12].
+- `src/` de `main` congelado hasta el último brazo de T44; `eval/PRERREGISTRO.md` solo admite enmiendas anteriores a leer
+  cifras (enmienda 3) [V]: las reglas nuevas del motor se sellan **después** de esa medición.
 
 ## 4. Enfoques considerados
 
-| Enfoque | Pros | Contras | Decisión |
-|---|---|---|---|
-| A. Enviar los PDF enteros a Claude (bloques `document` con citas nativas por página) | Simple; citas `page_location` nativas [V, docs Claude] | Los datos personales salen sin seudonimizar; coste alto en expedientes largos; sin control del OCR | Descartado (RGPD y secreto profesional) |
-| B. Todo local (OCR, NER y un LLM local para razonar) | Nada sale del equipo | Calidad de razonamiento jurídico muy inferior; hardware | Descartado para el razonamiento; **sí** para OCR y detección |
-| **C. Híbrido: lectura y seudonimización locales; razonamiento externo sobre texto seudonimizado, con citas verificadas en local** | Datos personales protegidos; mejor razonamiento; verificación determinista | Más piezas; la seudonimización debe medirse | **Elegido** [O] |
+| Enfoque | Decisión |
+|---|---|
+| A. PDF enteros a Claude con citas nativas por página | Descartado: datos personales sin seudonimizar; y las citas nativas **no son compatibles** con la salida estructurada [V, `docs/conocimiento/paginas/plataforma-claude.md:31`, confirmado por la revisión] |
+| B. Todo local, también el razonamiento | Descartado para el razonamiento; sí para lectura, OCR, detección y **recuperación jurídica** |
+| **C. Híbrido con puerta de salida única** | **Elegido** [O] |
 
 ## 5. Arquitectura
 
 ```
-web/ (Next, cuentas, UI)  ──HTTPS + token de servicio──▶  API del motor (Next route handlers en la app núcleo)
-                                                              │ encola trabajos (Postgres)
-                                                              ▼
-                     ┌──────────── trabajadores (procesos separados, cola en Postgres) ────────────┐
-                     │ ingesta → extracción/OCR → seudonimización → [revisión humana] → análisis    │
-                     │   (Node)      (Python: Docling/OCRmyPDF)    (Python: Presidio/GLiNER + reglas)   (Node: LLM) │
-                     └──────────────────────────────────────────────────────────────────────────────┘
-        Postgres 17 (esquema `expediente`, RLS por despacho)      Almacén de objetos cifrado (sha256)
-        Tabla de equivalencias en esquema `reid` con clave propia  Registro de gasto `llm_spend` (existente)
+web/ (cuentas, UI) ──HTTPS + token de servicio──▶ API del motor (app núcleo, privada)
+                                                     │ (el motor es el ÚNICO dueño de documentos y expedientes)
+              ┌──────────────── trabajadores sin red (cola en Postgres) ────────────────┐
+              │ ingesta → lectura/OCR → representación permitida → detección → correferencia │
+              └──────────────────────────────────────────────────────────────────────────┘
+                                  │ contenido seudonimizado + aprobación versionada
+                                  ▼
+              PUERTA DE SALIDA (único proceso con red hacia Anthropic/Bedrock/OpenAI)
+              acepta solo `ContenidoAprobado`; registra huella, destino y coste; nunca el contenido
+              Recuperación jurídica LOCAL (índice propio de la copia del BOE: trozos T56 + léxico + vectores)
 ```
 
-- **Núcleo TypeScript** (`src/expediente/`): dominio puro (tipos, verificación de citas, fusión, contradicciones
-  deterministas) sin red ni base de datos, como `src/core/` del chat [V, spec del chat §5].
-- **Taller Python** (`taller/`, carpeta nueva de primer nivel, con su `pyproject.toml` y `uv`): solo lo que no existe en
-  Node con calidad suficiente: Docling, OCRmyPDF/Tesseract, Presidio y GLiNER. Se invoca como **trabajador** que lee de
-  la cola, nunca desde una petición web. Sin red saliente [O].
-- **Cola**: tabla `expediente.trabajos` con `FOR UPDATE SKIP LOCKED`, reintentos acotados, idempotencia por
-  `(documento_sha256, etapa, version_etapa)` [O]. Sin Redis: menos piezas.
-- **Almacén de objetos**: en desarrollo, carpeta local fuera del repositorio (`~/.local/state/n8njuridico/expedientes`);
-  en producción, S3 compatible. Nombre por sha256 del contenido; cifrado de sobre (§11).
-- **La web** (`web/`, rama `codex/web-workspace`) ya define el contrato `POST /api/expedientes/:id/analisis` tras la
-  bandera `WEB_ANALISIS_EXPEDIENTE` [V, `docs/web/PROMPT-codex-escritorio.md`]: el motor lo implementa (§10).
+- **Dominio puro** (`src/expediente/dominio/`): tipos, cotejador documental, fusión, contradicciones deterministas,
+  grafo de premisas; sin red ni base de datos. **Adaptadores** aparte (`src/expediente/adaptadores/`).
+- **Taller Python** (`taller/`, `uv`, dependencias fijadas): Docling, OCR, Presidio y GLiNER, como trabajadores **sin
+  red** (bloqueo de red a nivel de proceso o contenedor) [O].
+- **Cola** en Postgres (`SKIP LOCKED`) con **concesiones temporales** (lease), latido, recuperación tras caída,
+  cancelación, **cuarentena** de trabajos que fallan repetidamente e idempotencia de efectos externos [O; revisión P2-13].
+- **Dueño único**: el motor guarda documentos, páginas, hechos y dictámenes; la web solo guarda cuentas, despachos y
+  preferencias, y pide todo lo demás al motor (corrige la duplicación de autoridad detectada).
+- **Puerta de salida** (`src/salida/`): ver §6.4.
 
 ## 6. Pipeline de un expediente
 
-Cada etapa es idempotente, guarda su versión y puede repetirse sin duplicar. Estados visibles para el usuario:
-`recibido → leyendo → seudonimizando → pendiente_revision → analizando → listo | con_errores`.
+Estados: `recibido → leyendo → representado → detectado → pendiente_aprobacion → aprobado → analizando → listo |
+con_errores | cuarentena`. Idempotencia por `(despacho_id, expediente_id, documento_sha256, etapa, version_etapa,
+version_politica, version_diccionario)` [O; revisión P1-11].
 
 ### 6.1 Ingesta
-- Validación del tipo **por contenido** (bytes mágicos), no por extensión; lista cerrada de tipos; tope por archivo
-  (100 MB) y por expediente (configurable) [O].
-- **Antimalware** con ClamAV en el trabajador antes de abrir el archivo [O] [X licencia y actualización de firmas].
-- PDF cifrados o con JavaScript: se rechazan con mensaje claro. Archivos comprimidos (ZIP): se expanden con límites de
-  tamaño, número y profundidad (bomba ZIP) [O].
-- Correo: cada adjunto es un documento hijo con su procedencia (`correo → adjunto`).
-- Huella sha256 del original; el original se guarda cifrado e inmutable (cadena de custodia).
+- Tipo por contenido (bytes mágicos), lista cerrada; topes por archivo, por expediente, de **píxeles descomprimidos**, de
+  adjuntos recursivos y de profundidad de ZIP; topes de CPU, memoria, disco, tiempo y **concurrencia por despacho**
+  [O; revisión P2-14].
+- Antimalware (ClamAV) [X licencia y firmas]; PDF cifrados o con JavaScript, rechazados; conversores **sin recursos
+  remotos** (sin descarga de imágenes externas, fuentes o enlaces) para evitar SSRF [O].
+- Original cifrado e inmutable con sha256 (cadena de custodia); el **nombre del archivo** pasa a ser un id
+  (puede contener datos personales) [O; revisión P1-4].
 
-### 6.2 Lectura y OCR
-- **PDF con texto**: `unpdf`/`pdfjs-dist` (Apache-2.0) en Node, texto con posición por página [V licencia]. Se evita
-  PyMuPDF por la AGPL [V].
-- **Detección de página escaneada**: menos de N caracteres útiles por página o texto ilegible → OCR de esa página.
-- **OCR**: OCRmyPDF (MPL-2.0) + Tesseract `spa` como base [V licencias]; se compara con RapidOCR/PaddleOCR (Apache-2.0)
-  sobre un corpus propio de 50 páginas antes de fijar (§13) [O]. La salida conserva página y cajas.
-- **Estructura** (tablas, encabezados, orden de lectura en maquetas complejas): Docling (MIT) [V], que además lee DOCX,
-  imágenes, EML y MSG [V].
-- **DOCX**: conversión a PDF con LibreOffice sin interfaz para conservar páginas [O] [X versión y licencia MPL]; si falla,
-  `mammoth` (BSD-2) sin páginas, marcando «sin paginación».
-- **Correo**: `postal-mime` (MIT-0) y `@kenjiuno/msgreader` (Apache-2.0) [V]; cada parte es una «página» lógica.
-- Cada página guarda: texto, método (`nativo|ocr`), confianza media del OCR y una huella del texto.
+### 6.2 Lectura y representación permitida
+**Representación permitida** (lo único que puede seguir adelante; todo lo demás se excluye por defecto) [O; P1-4]:
+- Texto del cuerpo de cada página (nativo u OCR local), con posiciones.
+- Texto OCR **local** de imágenes, sellos y firmas escaneadas, tratado como texto más (pasa por la detección).
+- Cabeceras de correo **solo** remitente, destinatarios, fecha y asunto, que pasan por la detección; conversaciones
+  citadas, como texto del cuerpo.
 
-### 6.3 Seudonimización (local, antes de cualquier salida)
-**Base legal y criterio:** los datos seudonimizados siguen siendo personales y la información adicional debe guardarse
-aparte con medidas técnicas (RGPD art. 4.5; guía de anonimización de la AEPD) [V]. Por eso: tabla aparte, cifrada, con
-clave distinta y acceso mínimo.
+**Excluido siempre de cualquier salida:** metadatos de PDF/DOCX (autor, empresa, historial), EXIF, comentarios, control
+de cambios y revisiones, capas ocultas, texto invisible, adjuntos no revisados, imágenes en bruto, códigos QR (se
+decodifican en local y su contenido pasa por la detección o se excluye) y firmas digitales (se informa solo «firmado
+por certificado» y la validez, verificada en local) [O].
 
-1. **Detectores en capas** [O]:
-   - Deterministas con validación: DNI/NIE (letra de control módulo 23), CIF, IBAN (mod 97), NSS, teléfonos españoles,
-     correos, matrículas, números de cuenta, referencias catastrales, números de procedimiento si identifican.
-   - Presidio con `ES_NIF`/`ES_NIE` [V] como segunda opinión.
-   - Modelo local para nombres, direcciones y organizaciones: GLiNER multilingüe PII (Apache-2.0) [V] y un NER español
-     [X licencia de los modelos del BSC/PlanTL y de spaCy `es`].
-   - Diccionario del expediente: los nombres de las partes que el abogado indica al crear el expediente.
-2. **Sustitución coherente por expediente**: `[PERSONA_3]`, `[DNI_1]`, `[DIRECCION_2]`, `[EMPRESA_1]`… La misma entidad
-   recibe siempre el mismo marcador en todo el expediente (resolución de variantes: «Juan Pérez», «Sr. Pérez», «J. Pérez»).
-3. **Lo que no se seudonimiza** por defecto, porque el razonamiento lo necesita: fechas (plazos), cuantías, órganos
-   judiciales, normas citadas, profesiones relevantes. Configurable por expediente (p. ej. fechas de nacimiento sí) [O].
-4. **Revisión humana obligatoria por defecto** antes de la primera salida externa: la web muestra cada página con lo
-   detectado resaltado; el abogado añade o quita; las correcciones alimentan el diccionario del expediente [O].
-5. **Riesgo residual declarado**: hechos únicos pueden reidentificar sin la tabla [V, informe]; el contrato y el aviso lo
-   dicen.
-6. **Reidentificación**: solo al mostrar al usuario autorizado, en el servidor, nunca en lo que se envía a un modelo ni en
-   los registros.
+Herramientas: `unpdf`/`pdfjs-dist` (Apache-2.0) para texto nativo [V]; OCRmyPDF (MPL-2.0) + Tesseract `spa` como base
+[V], comparado con RapidOCR (Apache-2.0) [V] en un corpus propio; **[X] Ghostscript, que usa OCRmyPDF, es AGPL**:
+comprobar si se puede evitar (salida sin PDF/A) o sustituir. Docling (MIT) para estructura, DOCX, EML y MSG [V]. Se evitan
+PyMuPDF (AGPL) y `extract-msg` (GPL) [V].
 
-### 6.4 Análisis por documento (LLM, sobre texto seudonimizado)
-- Entrada: las páginas de **un** documento como bloques de contenido propio, una página por bloque, con **citas nativas**
-  activadas (`content_block_location` → documento y página) [V, docs Claude: el tipo de cita depende del tipo de
-  documento]. [X] Comprobar en la documentación si las citas son compatibles con la salida estructurada; si no, dos
-  llamadas: extracción con citas en texto y normalización a JSON sin modelo.
-- Salida: lista de **hechos** tipados (fecha, parte, cuantía, plazo mencionado, pretensión, hecho narrado, documento
-  citado, resolución), cada uno con cita literal y página.
-- **Verificación determinista** (como `src/core/audit.ts` del chat [V]): la cita debe aparecer literalmente en la página
-  seudonimizada indicada (misma normalización del chat, ≥ 25 caracteres y ≥ 4 palabras [V, Global Constraints del plan
-  1]); las cifras del hecho deben estar en la cita. Lo que no se verifica se retira y se cuenta.
-- Documentos largos: por tramos de páginas bajo el límite de 95.000 tokens contados de la evaluación [V, enmienda 3];
-  caché de prompts para el contexto común; API por lotes (50 %) para expedientes no urgentes [V, plataforma].
-- Defensa contra inyección: el texto del documento va solo como documento; instrucciones del sistema explícitas; sin
-  herramientas; salida validada con zod; una batería de documentos con instrucciones incrustadas (§13) [O; OWASP LLM01 V].
+**Pasajes**: cada página se divide en pasajes con id estable `doc/página/párrafo` y su mapa de posiciones al original.
 
-### 6.5 Cruce del expediente
-- **Fusión** de entidades y hechos entre documentos (mismo marcador, misma fecha, misma cuantía), con la lista de
-  documentos que respaldan cada hecho.
-- **Cronología**: hechos fechados ordenados; fechas inciertas marcadas.
-- **Contradicciones**: primero deterministas (misma magnitud con valores distintos: fechas, cuantías, identidades de
-  partes); después el modelo propone contradicciones narrativas, que solo se muestran si sus dos citas se verifican.
-- Cada contradicción: los dos hechos lado a lado con sus citas y páginas.
+### 6.3 Detección, identidad y correferencia (local)
+Tres pasos **separados** [O; revisión P1-6]:
+1. **Detección** de menciones: validadores deterministas (DNI/NIE con letra módulo 23, CIF, IBAN mod 97, NSS, teléfono,
+   correo, matrícula, catastro), Presidio `ES_NIF`/`ES_NIE` [V], GLiNER multilingüe PII (Apache-2.0) [V], NER español
+   [X licencias de spaCy `es` y BSC/PlanTL] y el diccionario del expediente (partes que indica el abogado).
+2. **Identidad**: a qué persona o entidad real corresponde cada mención. Las menciones **ambiguas** («Sr. Pérez» con dos
+   Pérez) quedan sin fusionar y se marcan; las fusiones dudosas exigen confirmación humana.
+3. **Correferencia**: marcadores inequívocos por expediente (`[PERSONA_3]`), reservados y estables entre versiones; mapa
+   reversible de posiciones originales.
 
-### 6.6 Dictamen
-1. El modelo formula las **cuestiones jurídicas** del caso a partir de los hechos verificados.
-2. Cada cuestión pasa por el **pipeline del chat** (planificador → búsqueda en la copia del BOE → evidencia vigente a la
-   fecha relevante → verificador) [V, spec del chat §5.1]. La fecha de referencia es la de los hechos, no la de hoy.
-3. El redactor (Haiku o Sonnet por T58 [V]) escribe: conclusión, premisas numeradas, y para cada premisa sus citas del
-   expediente (documento, página) y de la ley (norma, artículo, versión). **Auditoría** de ambas clases de cita con las
-   reglas del chat; si cae por debajo del umbral, abstención explicada.
-4. Aviso permanente: «La IA puede equivocarse: coteje siempre las fuentes antes de usarlo». Indica el modelo, la fecha y
-   la versión del motor (transparencia del art. 50 del Reglamento de IA [V, fuente secundaria] [X EUR-Lex]).
-5. El dictamen es una **versión**: se guarda con sus entradas (huellas) y puede regenerarse; nunca se sobrescribe.
+**Cuasi-identificadores** (combinaciones de fecha, cuantía, profesión, órgano y lugar que identifican sin nombre): la
+revisión los muestra agrupados y el abogado decide generalizarlos (p. ej. «juzgado de primera instancia de [CIUDAD_1]»)
+[O; P1-5]. Riesgo residual declarado en el contrato.
 
-## 7. Datos (Postgres, esquema `expediente`)
+Tabla de equivalencias en el esquema `reid`, cifrada con **clave distinta** de la del contenido (§11) [O; P1-12].
 
-| Tabla | Contenido principal |
-|---|---|
-| `despachos`, `miembros` | Inquilino y usuarios (vienen de `web`; el motor solo recibe el `despacho_id` autenticado) |
-| `expedientes` | Título, despacho, estado, configuración de seudonimización, fecha de referencia |
-| `documentos` | sha256, tipo real, tamaño, origen (subida, Drive, OneDrive, correo), padre (adjunto), estado |
-| `paginas` | documento, número, texto **seudonimizado**, método, confianza, huella |
-| `entidades` | expediente, tipo, marcador; **sin** el valor real |
-| `menciones` | entidad, página, posición (para resaltar en la revisión) |
-| `hechos` | tipo, valor normalizado, cita literal, documento, página, verificado, motivo de retirada |
-| `contradicciones` | par de hechos, tipo, origen (determinista/modelo), verificada |
-| `dictamenes` | versión, entradas (huellas), texto, premisas, citas, auditoría, modelo, coste |
-| `trabajos` | etapa, estado, intentos, error, tiempos (cola) |
-| `auditoria` | quién, qué, cuándo (sin contenido del expediente) |
+### 6.4 Aprobación versionada y puerta de salida
+- **Aprobación** humana obligatoria en v1 [O; P1-5]: el abogado revisa lo detectado por página y aprueba. La aprobación
+  queda **vinculada a huellas**: de cada pasaje seudonimizado, del diccionario, de la política, de la versión de los
+  detectores y del OCR. Cualquier cambio (documento nuevo, corrección, nuevo OCR, regeneración) **invalida** la
+  aprobación de lo afectado.
+- **Puerta de salida** (`src/salida/`) [O; P1-2]: el único módulo con credenciales y red hacia proveedores externos. Solo
+  acepta el tipo `ContenidoAprobado` (marca de tipo que solo crea el módulo de aprobación tras comprobar las huellas
+  vigentes). Por ella pasan **todas** las llamadas: modelos, **contador de tokens**, embeddings y reintentos. Registra
+  destino, huellas, tamaño y coste, **nunca** el contenido. Test de arquitectura (ninguna otra ruta importa el cliente de
+  Anthropic/OpenAI) + comprobación en tiempo de ejecución + **sin red** en los demás procesos.
+- El texto seleccionado en el visor de la web hacia el chat (`docs/web/PROMPT-codex-escritorio.md:99-101`) pasa por la
+  misma puerta y solo si está aprobado [V la ruta, O el cambio].
 
-Esquema aparte **`reid`**: `equivalencias(expediente, marcador, valor_cifrado, clave_id)`; rol propio; solo el servicio
-de reidentificación lo lee [O]. **RLS** con `FORCE ROW LEVEL SECURITY` en todas las tablas por `despacho_id`, y tests de
-fuga entre despachos [O; recomendación del informe de seguridad].
+### 6.5 Análisis por documento
+- Contrato con Claude [O; P1-10]: **salida estructurada JSON** (no citas nativas) donde cada hecho lleva `pasaje_id` y una
+  cita literal; el **cotejador documental** local comprueba la cita contra ese pasaje.
+- **Cotejador documental nuevo** (no la normalización del chat) [O; P1-7]: preserva operadores (`<`, `>`, `≤`, `%`,
+  signos), unidades, tablas (celda y fila) y el mapa al original; reglas propias para **campos cortos** (fechas,
+  cuantías, DNI-marcador) por coincidencia exacta del valor dentro del pasaje con contexto; las cifras del hecho deben
+  aparecer en la cita.
+- Inyección: documentos solo como datos, sin herramientas, salida validada con zod, batería de ataque (§13).
+- Tramos de pasajes bajo 95.000 tokens contados [V, enmienda 3]; caché de prompts; lotes para lo no urgente.
 
-## 8. Modelos, coste y gasto
+### 6.6 Cruce
+- Fusión por identidad confirmada (no por coincidencia de nombre, fecha o importe) [O; P1-6].
+- Cronología con fechas inciertas marcadas.
+- Contradicciones: deterministas (misma magnitud, valores distintos) y propuestas del modelo; **ambas** pasan la
+  verificación de relación (§6.7) antes de mostrarse.
 
-- Estimación **antes** de lanzar un análisis (tokens contados por la API gratuita de conteo [V, nota de plataforma]) y
-  tope por expediente configurable; el usuario ve la estimación y confirma.
-- Todo cargo pasa por `llm_spend` y su reserva [V, `src/llm/budget.ts`].
-- Orden de magnitud [O, por verificar con medición]: un expediente de 300 páginas (~150.000 tokens) con Haiku ≈ céntimos
-  en extracción; el dictamen con Sonnet ≈ decenas de céntimos.
-- Embeddings (si se usan para buscar dentro del expediente): modelo local o proyecto UE de OpenAI [V, residencia UE de
-  OpenAI existe por proyecto, con 10 % de sobrecoste] [X elegibilidad de embeddings].
+### 6.7 Verificación de relación (premisa → conclusión)
+La literalidad no basta: en la mitad de ajuste sellada de contradicciones, 69 de 82 conservan su cita y superan auditor y
+juez [V, reproducido por la revisión] [O; P1-8]. Por eso:
+- Cada premisa se comprueba en **sujeto, polaridad, cuantía, condición y conclusión** contra su pasaje (comprobaciones
+  deterministas donde se pueda; un verificador LLM de implicación donde no, activado por defecto en el motor).
+- **Grafo de dependencias**: una conclusión que depende de una premisa fallida se **retira**, aunque el porcentaje global
+  de frases fallidas quede bajo el umbral del 30 % del chat.
 
-## 9. Seguridad (controles, por prioridad)
+### 6.8 Ley aplicable y dictamen
+- **Fecha jurídica por cuestión** [O; P1-9]: el modelo propone, para cada cuestión, la fecha que determina la norma
+  (celebración del contrato, hecho causante, demanda, resolución) con su fundamento (pasaje); el abogado la confirma. Si
+  hay varias fechas posibles o una disposición transitoria en juego, **abstención explicada** para esa cuestión.
+- **Recuperación jurídica local** [O; P1-3]: índice propio sobre la copia del BOE (trozos de T56 [V], léxico y vectores
+  de T57 [V]); **ninguna búsqueda externa** con hechos del caso. La copia se actualiza aparte (sincronización diaria
+  sin datos del expediente).
+- Redacción separada de la del chat: conclusión, premisas numeradas con sus citas del expediente (pasaje) y de la ley
+  (norma, artículo, versión a la fecha jurídica); auditoría de ambas y verificación de relación (§6.7).
+- Aviso permanente de que la IA puede equivocarse, modelo, fecha y versión del motor; marcado de contenido generado por
+  IA (art. 50.2 del Reglamento de IA) [X EUR-Lex, revisión P2-17].
+- El dictamen es una versión con sus entradas (huellas); nunca se sobrescribe.
 
-Objetivo: OWASP ASVS nivel 2 en general y nivel 3 en autenticación, control de acceso y claves (hay datos de salud y de
-condenas) [O; ASVS V].
+## 7. Datos (Postgres)
 
-**P0, antes del primer expediente real:**
-1. RLS por despacho con pruebas automáticas de fuga; el motor nunca se conecta como superusuario.
-2. Cifrado: TLS 1.3 y HSTS; disco cifrado; **cifrado de sobre** de originales, páginas y tabla `reid` con clave de datos
-   por expediente, protegida por una clave maestra (KMS en producción; Llavero de macOS en desarrollo) [O].
-3. Seudonimización local con revisión humana antes de la primera salida externa (§6.3).
-4. MFA obligatoria en cuentas de despacho (TOTP o passkeys); Argon2id; sesiones `HttpOnly`/`Secure`/`SameSite` con
-   rotación [O].
-5. Archivos: tipo por contenido, antimalware, límites, extracción en un proceso aislado sin red [O].
-6. Inyección de prompts: documentos como datos, sin herramientas, salida validada, batería de ataque [O, OWASP LLM01 V].
-7. Proveedor de LLM: sin entrenamiento, retención mínima (ZDR si se concede), región UE en producción (§12) [V términos].
-8. Token de servicio entre `web` y el motor; el motor no es accesible desde Internet [O].
+Esquema `expediente` (contenido seudonimizado) y esquema `reid` (equivalencias), cada uno con su rol. Todas las tablas
+llevan `despacho_id` y `expediente_id` en clave compuesta y **RLS forzada** con contexto **transaccional**
+(`SET LOCAL app.despacho_id`), también para trabajadores, almacén, cachés y reidentificación [O; P1-11]. Permisos **por
+asunto** (miembros asignados), no solo por despacho; cada operación se autoriza.
 
-**P1:** OAuth con permisos mínimos y tokens cifrados (`docs/web/INTEGRACIONES-codex.md`); registro de auditoría inmutable
-sin contenido; retención y **borrado verificable** (destrucción de la clave del expediente: crypto-shredding); copias
-cifradas con restauración probada; SBOM, dependencias fijadas, escaneo y rotación de secretos [O].
+Tablas: `expedientes`, `documentos`, `paginas`, `pasajes`, `menciones`, `identidades`, `aprobaciones` (huellas y
+versiones), `hechos`, `premisas`, `relaciones`, `contradicciones`, `cuestiones` (con fecha jurídica), `dictamenes`,
+`trabajos` (lease, intentos, cuarentena), `salidas` (registro de la puerta, sin contenido), `reservas_expediente`,
+`auditoria`; en `reid`: `equivalencias`.
 
-**P2:** clave gestionada por el cliente (BYOK), prueba de penetración externa anual, programa de divulgación [O].
+## 8. Modelos y coste
 
-## 10. API del motor (contrato con la web)
+- Estimación antes de lanzar (por la puerta de salida, porque el contador recibe contenido [V, revisión P1-2]); tope y
+  **reserva por expediente** además de la global de `llm_spend` (hoy `budget.ts:51-85` solo tiene la global [V]) [O].
+- Haiku por defecto; Sonnet como redactor opcional (T58 [V]).
+- Embeddings para el índice jurídico: los de T57 (ya pagados, sobre texto público del BOE) [V]; embeddings de contenido
+  del expediente solo locales o por la puerta [O].
 
-- `POST /api/expedientes` (crear), `POST /api/expedientes/:id/documentos` (subida en partes, sha256), `GET …/estado`
-  (SSE de progreso por etapa), `GET …/revision` y `POST …/revision` (seudonimización), `POST …/analisis` (estimación →
-  confirmación → lanzamiento), `GET …/dictamenes/:version`, `DELETE /api/expedientes/:id` (borrado con crypto-shredding).
-- Autenticación: token de servicio + `despacho_id` y `usuario_id` firmados por la web; el motor aplica RLS con ellos.
-- Errores en español, con qué pasó y cómo seguir. Validación zod en la entrada.
+## 9. Seguridad
 
-## 11. Gestión de claves
+Objetivo ASVS nivel 2, y nivel 3 en autenticación, control de acceso y claves [O].
 
-- Jerarquía: clave maestra (KMS / Llavero) → clave de expediente (aleatoria, cifrada con la maestra) → datos.
-- Rotación de la maestra sin descifrar datos (re-cifrado de las claves de expediente).
-- Borrado de un expediente = borrado de su clave + borrado de objetos + entradas de auditoría del borrado.
+**Fase previa obligatoria (antes de cualquier expediente real; antes era P0 de la Fase 5) [O; P1-1]:** RLS por asunto con
+pruebas de fuga; cifrado de sobre con claves separadas; puerta de salida; aprobación versionada; trabajadores sin red;
+borrado verificable (§11); MFA; registros por lista permitida; contrato de encargo y EIPD base aprobados por el
+propietario. Hasta cumplirla, solo documentos públicos (resoluciones publicadas en el BOE) o documentos propios del
+propietario sin terceros.
+
+**Además:** OAuth con vinculación comprobada de cuentas, permisos incrementales, revocación y separación entre despachos
+**desde la primera integración** [O; P2-15]; **registros por lista permitida** (hoy `run.ts:223-233` registra mensajes y
+trazas de excepción [V, revisión]: se corrige en el motor y se anota para el chat); ninguna anotación de datos reales en
+Git; cadena de suministro: dependencias, binarios y pesos verificados por huella, licencias revisadas (Ghostscript),
+SBOM [O; P2-14].
+
+## 10. API del motor
+
+Crear expediente, subir documentos (en partes, sha256), estado (SSE), detección y aprobación, análisis (estimación →
+confirmación → lanzamiento), dictámenes por versión, cancelación, borrado. Token de servicio + `despacho_id`,
+`usuario_id` y `expediente_id` firmados por la web; el motor autoriza cada operación por asunto.
+
+## 11. Claves, retención y borrado
+
+- Clave maestra (Llavero en desarrollo; KMS o gestor de secretos en producción) → **dos claves por expediente**:
+  contenido y equivalencias [O; P1-12].
+- **Retención por categoría** (originales, pasajes, derivados, temporales, registros) configurable por el despacho.
+- **Borrado verificable**: claves del expediente, objetos, derivados y temporales; las **copias de seguridad** tienen una
+  ventana de retención declarada tras la cual el dato desaparece también de ellas; prueba periódica de que una
+  restauración posterior al borrado no devuelve el expediente [O; P1-12].
 
 ## 12. Despliegue
 
-**Desarrollo:** el MacBook (Postgres en colima, almacén local, taller Python con `uv`).
+- **Ahora: D** (decisión del propietario): Mac con túnel, solo demos y expedientes propios o anonimizados; la API directa
+  de Anthropic procesa en EE. UU. [V], así que ningún expediente real de un cliente.
+- **Para clientes: C** — Hetzner (UE) + Claude vía **Bedrock UE** pagado por uso (~25-45 €/mes fijos) [O]; antes de
+  elegirla, verificar regiones efectivas de inferencia, modelos disponibles, retención, subencargados, transferencias,
+  lotes, gestión de claves y si 16 GB bastan para OCR, y medir el coste operativo completo [X; revisión P2-16].
+- A (AWS completo) solo si un cliente exige ENS o proveedor único; el ENS del proveedor **no** acredita al producto [O].
 
-**Producción [P]** — dos opciones, con datos de la investigación del 2026-12-12:
+## 13. Pruebas y medición
 
-| | A. AWS Madrid (`eu-south-2`) + Bedrock UE | B. Hetzner (Alemania/Finlandia) + API directa de Anthropic |
-|---|---|---|
-| Inferencia de Claude | En la UE vía perfiles de inferencia UE de Bedrock (+10 %) [S] [X modelos disponibles] | En EE. UU. o «global»; la API directa no ofrece UE [V] |
-| Encargados | Un solo contrato (AWS) para hosting y modelo [V: en Bedrock el encargado es el proveedor cloud] | Hetzner (DPA, ISO 27001 [V]) + Anthropic (DPA con SCC [V]) |
-| Certificaciones | ENS Alta [V], ISO 27001 [O] | ISO 27001 [V] |
-| Postgres | RDS 17 [V global] [X en Madrid] | Autogestionado en VM (copias con pgBackRest/WAL-G) |
-| KMS | Sí (AWS KMS) | No: clave maestra en un gestor de secretos propio |
-| Coste orientativo | 180-300 €/mes [O] | 40-60 €/mes [O] |
+Las reglas se sellan **después** del último brazo de T44 (congelación del prerregistro) [V]. Conjuntos **separados**:
+desarrollo y evaluación final (nunca vistos al ajustar) [O; P2-18].
 
-**C. Hetzner + Claude vía Bedrock UE (recomendada; el propietario no puede asumir 180-300 €/mes, 2026-12-12) [O]:**
-Bedrock se paga **por uso, sin cuota fija** [O] [X precios y modelos en perfiles UE]: no hace falta alojar en AWS para
-usarlo. Hosting en Hetzner (VM de 4 vCPU/16 GB ~16 €/mes [S], objetos 6,49 €/mes con 1 TB [V], volumen y copias externas)
-≈ **25-45 €/mes** de coste fijo, más los tokens (+10 % por la región UE [S]). Inferencia y hosting en la UE; encargados:
-Hetzner (DPA, ISO 27001 [V]) y AWS para Bedrock (en Bedrock el encargado es el proveedor cloud [V]). Requiere abrir una
-cuenta de AWS (gratis; cuenta nueva: decisión del propietario [P]). Coste oculto: operar Postgres (copias con
-pgBackRest/WAL-G y restauración probada), que se automatiza en E5-DESPLIEGUE.
+| Batería | Métrica y umbral bloqueante (a sellar) |
+|---|---|
+| Seudonimización | **0 identificadores críticos expuestos** (con dígito de control) en todo el conjunto; recall de nombres por mención ≥ 97 %; fugas medidas **por expediente y por mención**, con intervalo de confianza: con 10 expedientes y 0 fugas, el límite superior unilateral al 95 % aún es 25,9 % [V, revisión], así que el tamaño se fija para que ese límite baje del umbral elegido |
+| OCR | Tasa de error de carácter y **errores críticos** (cifras, fechas, DNI) por motor |
+| Extracción | Precisión de hechos verificados ≥ 95 %; cobertura; retiradas; abstenciones; errores técnicos |
+| Contradicciones | Precisión y recall tras la verificación de relación |
+| Dictamen | Norma, artículo y versión correctos a la fecha jurídica; conclusión frente a la oficial; abstenciones indebidas. Fuentes: DGSJFP y DGT **si su reutilización se verifica** [V: hoy sin verificar, `reutilizacion-fuentes.md`] |
+| Inyección | 0 seguimientos de instrucciones incrustadas |
+| Fugas de salida | 0 peticiones externas con contenido no aprobado (registro de la puerta frente a huellas) |
 
-**Decisión del propietario (2026-12-12): D de momento** (el Mac del propietario con un túnel, 0 € fijos). Condiciones
-que se derivan [O]: solo demos y pruebas con expedientes propios o ya anonimizados, **ningún expediente real de un
-cliente** mientras la inferencia vaya por la API directa (EE. UU.); el túnel exige una cuenta gratuita del proveedor
-(Cloudflare Tunnel o similar: cuenta nueva, decisión del propietario) y la web sigue escuchando solo en 127.0.0.1 detrás
-del túnel; acceso con cuenta y MFA. El paso a C se decide cuando haya clientes.
+Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin datos reales.
 
-**Orden recomendado [O]:** D (Mac + túnel, 0 €) solo para demos; **C** para la beta y los primeros clientes; A solo si
-algún cliente exige ENS o un único proveedor. B no se usa con expedientes reales (la inferencia sale a EE. UU.). El cambio
-de la API directa a Bedrock se aísla en `src/llm/` (proveedor nuevo).
+## 14. Cumplimiento legal [O; texto legal por ratificar por un profesional]
 
-## 13. Pruebas y medición (se sellan antes de medir)
-
-| Batería | Datos | Métrica y umbral (a sellar en `eval/PRERREGISTRO.md`) |
-|---|---|---|
-| OCR | 50 páginas reales escaneadas de expedientes del propietario, transcritas a mano una vez | Tasa de error de carácter por motor; se elige el mejor |
-| Seudonimización | ≥ 30 documentos reales etiquetados (identificadores, nombres, direcciones) | Recall de identificadores con control ≥ 99 %, de nombres ≥ 97 %; falsos positivos informados [O, a sellar] |
-| Extracción | Expedientes reales con hechos anotados por el propietario | Precisión de hechos verificados ≥ 95 %; cobertura y retiradas informadas |
-| Contradicciones | Pares reales anotados | Recall y precisión, peor de 3 réplicas |
-| Dictamen | Resoluciones de la DGSJFP (hechos → «Vistos» y fallo) y consultas de la DGT [V, `reutilizacion-fuentes.md`] | Norma y artículo correctos, conclusión coincidente con la oficial, abstenciones indebidas |
-| Inyección | Documentos con instrucciones incrustadas | 0 acciones o salidas que sigan la instrucción |
-
-**Datos reales y privacidad:** los expedientes de prueba los aporta el propietario; nunca se comitean; viven cifrados
-fuera del repositorio; en el repositorio solo las anotaciones seudonimizadas y las huellas [O]. Nada simulado: si faltan
-datos reales, la métrica no se afirma.
-
-## 14. Cumplimiento legal
-
-- Roles: el despacho es **responsable**; el producto, **encargado** (RGPD art. 28): contrato de encargo con instrucciones,
-  confidencialidad, medidas del art. 32, **subencargados listados** (hosting, Anthropic/AWS, OpenAI si aplica, Google y
-  Microsoft para integraciones), asistencia y borrado al terminar [O; texto legal sin abrir en esta sesión].
-- **EIPD obligatoria** para este tratamiento (categorías especiales y condenas en la lista de la AEPD) [V]: el producto
-  aporta una EIPD base al despacho [O].
-- Registro de actividades propio como encargado; procedimiento de brechas con aviso al despacho en ≤ 24 h [O].
-- **Reglamento de IA**: con la finalidad declarada (asistir al abogado; no a una autoridad judicial ni a mediación o
-  arbitraje) probablemente **no es alto riesgo** por el Anexo III 8(a) [V texto] [O interpretación]; sí aplican la
-  transparencia del art. 50 y la alfabetización del art. 4 [V/S]. Opinión jurídica escrita antes del lanzamiento [P].
-- **ENS**: no obligatorio para vender a despachos; sí si se vende a la Administración [V]. Ruta: ISO 27001 → 27701 →
-  42001 [O].
-- **Circular 3/2026 del CGAE**: el abogado responde de lo que firma aunque falle la herramienta [V]; el aviso y la
-  verificación de cada cita son la respuesta del producto. La circular anuncia otra sobre confidencialidad [V], a vigilar.
+- El despacho es **responsable**; el producto, **encargado** (RGPD art. 28): contrato, instrucciones, confidencialidad,
+  art. 32, **subencargados listados**, asistencia, borrado.
+- Bases de licitud por tipo de dato: arts. 6, 9 (categorías especiales; p. ej. 9.2.f) y 10 RGPD, y art. 10 LOPDGDD para
+  condenas; **terceros afectados** (contraparte, testigos): el consentimiento del cliente no les cubre [O; P2-17].
+- **EIPD** obligatoria (lista de la AEPD: categorías especiales y condenas) [V]; el producto aporta una base.
+- Derechos de los interesados, transferencias (SCC si hay inferencia fuera de la UE), secreto profesional del abogado,
+  uso de datos para evaluación solo con base legal y sin datos reales en el repositorio.
+- **Reglamento de IA**: con la finalidad declarada (asistir al abogado) probablemente no es alto riesgo por el Anexo III
+  8(a) [V texto] [O]; transparencia y marcado del art. 50 y alfabetización del art. 4 [V/S] [X EUR-Lex]; opinión jurídica
+  escrita antes de abrir a clientes [P].
+- **ENS** no obligatorio para vender a despachos; sí a la Administración [V]. Circular 3/2026 del CGAE: el abogado responde
+  aunque falle la herramienta [V].
 
 ## 15. Decisiones pendientes del propietario [P]
 
-1. Plataforma de producción (A o B, §12) y cuándo.
-2. Aportar expedientes reales para las baterías (§13), con su consentimiento y el de sus clientes o ya anonimizados.
-3. Opinión jurídica sobre el Reglamento de IA y textos legales (contrato de encargo, EIPD base, privacidad).
-4. Revisión humana de la seudonimización: obligatoria siempre o desactivable por el despacho.
-5. Pedir ZDR a Anthropic (y a OpenAI) cuando haya clientes.
+1. Plataforma para clientes: **C** (recomendada) o A, y cuándo; abrir cuenta de AWS si C.
+2. Aportar expedientes y escaneados reales para las baterías, con la base legal adecuada (o propios sin terceros).
+3. Opinión jurídica (Reglamento de IA) y textos: contrato de encargo, EIPD base, privacidad.
+4. Pedir ZDR a Anthropic/AWS y OpenAI cuando haya clientes.
+5. Túnel de la opción D: proveedor y cuenta gratuita.
 
 ## 16. Riesgos
 
 | Riesgo | Mitigación |
 |---|---|
-| Un dato personal se escapa sin seudonimizar | Capas de detección, revisión humana, batería de recall sellada, registro de salidas por huella |
-| OCR malo en escaneados | Corpus propio, comparación de motores, confianza por página visible, página marcada «revisar» |
-| El modelo inventa hechos | Cita literal obligatoria verificada en local; retirada y recuento |
-| Inyección desde documentos | Sin herramientas; salida validada; batería de ataque |
-| Coste por expediente | Estimación previa, tope, lotes, caché |
-| Fuga entre despachos | RLS forzada, pruebas de fuga, sin superusuario |
-| Dependencia de un proveedor | Proveedor de LLM aislado en `src/llm/`; formatos abiertos |
+| Fuga de un dato personal | Representación permitida, detección en capas, aprobación por huellas, puerta de salida única, procesos sin red, batería con 0 críticos |
+| Atribución falsa por fusionar personas | Identidad y correferencia separadas; ambiguas sin fusionar; confirmación humana |
+| Cita literal que no prueba la conclusión | Verificación de relación y grafo de dependencias |
+| Ley aplicada a una fecha equivocada | Fecha jurídica por cuestión con fundamento; abstención ante transitorias |
+| Búsqueda que filtra hechos | Recuperación jurídica solo local |
+| Borrado que no borra | Claves separadas, retención de copias, prueba de restauración tras borrado |
+| Licencias copyleft en la pila (Ghostscript AGPL) | Verificación en E0; alternativa o aislamiento |
+| Coste por expediente | Reserva por expediente, estimación previa, lotes, caché |
+
+## 17. Respuesta a la revisión de gpt-6.3-astra (v1 → v2)
+
+| Hallazgo | Dónde se resuelve |
+|---|---|
+| P1-1 datos reales antes de garantías | §9 fase previa obligatoria; plan E0 |
+| P1-2 salidas fuera de control | §6.4 puerta de salida; §8 contador por la puerta |
+| P1-3 búsquedas al BOE con hechos | §6.8 recuperación local |
+| P1-4 superficies documentales | §6.1 nombre de archivo; §6.2 representación permitida |
+| P1-5 aprobación obsoleta | §6.4 aprobación por huellas; §6.3 cuasi-identificadores |
+| P1-6 variantes que alteran hechos | §6.3 detección/identidad/correferencia; §6.6 |
+| P1-7 normalización que cambia el sentido | §6.5 cotejador documental; incidencia 0007 para el chat |
+| P1-8 literalidad insuficiente | §6.7 verificación de relación y grafo |
+| P1-9 fecha de los hechos | §6.8 fecha jurídica por cuestión |
+| P1-10 citas nativas + salida estructurada | §4 y §6.5 JSON con `pasaje_id` |
+| P1-11 aislamiento | §5 dueño único; §6 idempotencia; §7 claves compuestas y RLS transaccional |
+| P1-12 borrado criptográfico | §11 |
+| P2-13 cola | §5 lease, cancelación, cuarentena |
+| P2-14 recursos y suministro | §6.1 topes y SSRF; §9 cadena de suministro; §8 reservas |
+| P2-15 OAuth y registros | §9 |
+| P2-16 despliegue | §12 verificaciones de C |
+| P2-17 cumplimiento | §14 |
+| P2-18 medición | §13 |
