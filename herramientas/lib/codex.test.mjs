@@ -110,7 +110,7 @@ test("la comprobación previa del coordinador es obligatoria", () => {
 });
 
 test("las normas fijas aíslan Git y Postgres y acotan la verificación", () => {
-  for (const regla of [/GIT_DIR=\/nonexistent/, /Node puro.*TypeScript/, /docker.*127\.0\.0\.1:5433.*esquema propio/i,
+  for (const regla of [/GIT_DIR=\/nonexistent/, /Node puro.*TypeScript/, /base temporal propia.*127\.0\.0\.1:5433.*base del proyecto no se toca/i,
     /Stryker.*85 %/, /pnpm verificar --sin-mutantes/, /prohibido.*API de Anthropic/i]) assert.match(REGLAS, regla);
 });
 

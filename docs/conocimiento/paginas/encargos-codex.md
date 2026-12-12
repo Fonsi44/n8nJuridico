@@ -20,7 +20,7 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
   de tres límites: el 85 % de los núcleos redondeado hacia abajo menos los procesos ya reservados, los núcleos
   que permite la CPU libre por encima del 15 % redondeados hacia abajo y los procesos que caben dejando
   un 15 % de la memoria total libre (1024 MB por proceso). Los hijos reutilizan el cupo publicado por el titular.
-- En local, usa solo el Postgres Docker del proyecto en `127.0.0.1:5433`.
+- En local, verifica en una base temporal propia del Postgres Docker en 127.0.0.1:5433. La base del proyecto no se toca.
 
 1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.

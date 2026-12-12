@@ -31,7 +31,7 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
     lo necesario con grep, head o tail. No vuelques salidas enteras.
 8d. Los tests no dependen del .git del repositorio. Compruébalos también con GIT_DIR=/nonexistent.
 8e. Las herramientas de herramientas/ son Node puro y no importan TypeScript del producto.
-8f. Postgres solo del proyecto (docker, 127.0.0.1:5433, esquema propio). Nunca uses otro servidor de la máquina.
+8f. En local, verifica en una base temporal propia del Postgres Docker en 127.0.0.1:5433. La base del proyecto no se toca. Nunca uses otro servidor de la máquina.
 8g. Stryker solo sobre los archivos del encargo, con umbral ≥ 85 %. Usa pnpm verificar --sin-mutantes y nunca el Stryker global.
 8h. Está prohibido llamar a la API de Anthropic.
 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
