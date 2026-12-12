@@ -36,19 +36,22 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
       criterio de la búsqueda local) con `node herramientas/codex.mjs auditar`.
 - Firecrawl apagado siempre que nadie lo use (propietario, 2026-12-12); arrancarlo solo para una búsqueda web concreta y apagarlo al terminar.
 
-**B. Medir lo que hay en main (búsqueda local, juez v3)**
-- [ ] Sellar en `eval/PRERREGISTRO.md` la regla de la búsqueda local (borrador `regla-local.md`) con escalones:
-      prueba de carga gratuita de búsquedas concurrentes; etapa de búsqueda (control de no inferioridad: peor ≥ 61 de
-      80, el peor de la etapa T44 con el BOE); prueba del sistema con concurrencia 10 → 25 → 50 → 100.
-- [ ] Etapa de búsqueda local (~0,07 €).
-- [ ] Prueba del sistema por escalones (~0,7 € por paso de 3 réplicas); latencias, técnicas, 429 y guardas.
+**B. Medir lo que hay en main (búsqueda local, juez v3)** — hecho (`docs/evidencia/2026-12-12-busqueda-local.md`)
+- [x] Regla sellada (3888a6b) y enmienda 1 (f903302).
+- [x] Paso 0, carga gratuita: 0 errores hasta 500 a la vez; regresión de T64 hallada y corregida (T65).
+- [x] Paso 1, etapa: 60 < 61 (no cumple) → candidato de orden (T66) → única remedición 69/72/71 (cumple, en desarrollo y
+      con sesgo declarado).
+- [x] Paso 2, prueba del sistema 10/25/50/100 a la vez: 12 réplicas válidas, citas 1 y vigencia falsa 0; 57 s el lote de
+      300 preguntas con 100 a la vez; 2,32 €.
 
 **C. Defectos conocidos del chat y del corpus**
-- [ ] #0009: el verificador da salida inválida siempre en `temp-lau-a38-octubre-ocho` y `der-lsc-nueva-empresa`; guardar
-      la salida inválida en el informe y corregir la causa.
+- [ ] #0009: el verificador da salidas inválidas (en `temp-lau-a38-octubre-ocho` y `der-lsc-nueva-empresa`, y en la prueba
+      del sistema en otros 4 casos); guardar la salida inválida en el informe y corregir la causa.
+- [ ] P0 persistente: `sin-lsc-firma` en 10 de 12 réplicas (juez v3) y respuestas en casos `der-*`; a la batería ancha.
+- [ ] #0014: `rangos` sin «Ley Orgánica» y `lit-rgpd-representacion` perdido tras T66.
 - [ ] Evidencias de más de 95.000 tokens: el evaluador las corta (`cota_entrada`), el chat no; decidir el límite del chat.
 - [ ] #0013: 68 normas aún no vigentes sin trozos (invisibles); indexar también la versión futura con su fecha.
-- [ ] P3 de T61: orden por relevancia en la búsqueda local (hoy `doc_id` + `rankNormas`, corte en 3).
+- [x] P3 de T61: orden por relevancia dentro de cada clase (T66, 315db18).
 - [ ] #0011: 239 esquemas huérfanos de tests en la base del proyecto.
 - [ ] Juez v4 (cuando toque): unidades en singular (`audit.ts:28`), derecho extranjero y cláusulas (`judge.ts:117-127`),
       desempate alfabético (`vigencia.ts:22`).
@@ -61,7 +64,7 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 - [ ] v1.2 sellada para la afirmación final: una sola medición con la configuración congelada.
 
 **E. Mejoras del chat, una palanca cada vez (embudo del brazo T44B: 106 abstenciones indebidas)**
-- [ ] Búsqueda de la norma (37 % de las pérdidas): orden por relevancia (C) y búsqueda híbrida con los embeddings de
+- [ ] Búsqueda de la norma (37 % de las pérdidas): orden por relevancia (hecho, T66) y búsqueda híbrida con los embeddings de
       T57 (528.210 vectores; coinciden al 100 % con `boe_trozos`; requiere pgvector en la imagen de Docker).
 - [ ] Retiradas de la auditoría (27 %): medir el redactor Sonnet 5.5 (T58, construido) frente a Haiku.
 - [ ] Artículo correcto (21 %): que la búsqueda devuelva artículos (el índice ya sabe qué trozo casa), no solo normas.
