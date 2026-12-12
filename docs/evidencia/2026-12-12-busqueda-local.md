@@ -202,6 +202,7 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
 |---|---|---|---|---|---|---|---|---|---|---|
 | 10 | `68040639` (`40347be`) | 3 min 40 s (22:43:55-22:47:35 UTC) | 0, 1, 0 (1 `verificador_invalido`) | 1, 1, 1 | 0, 0, 0 | 0, 2, 2 | 0,533; 0,573; 0,533 | 32, 25, 28 | 6,3/10,9; 6,2/12,0; 6,5/12,1 s | 0,604391 € en 797 cargos (por id y por hora), igual a la suma |
 | 25 | `1c6e3cf3` (`ade2e98`) | 1 min 45 s (22:50:51-22:52:36 UTC) | 2, 0, 0 (2 `verificador_invalido` en r1: justo en el 2 %) | 1, 1, 1 | 0, 0, 0 | 1, 1, 1 | 0,573; 0,653; 0,600 | 25, 21, 28 | 6,5/10,7; 6,5/11,7; 6,3/10,7 s | 0,557856 € en 786 cargos, igual a la suma |
+| 50 | `04ddd8bc` (`68d0ffb`) | 1 min 07 s (22:55:39-22:56:46 UTC) | 0, 0, 0 | 1, 1, 1 | 0, 0, 0 | 1, 4, 1 | 0,600; 0,533; 0,533 | 26, 28, 31 | 7,1/10,7; 7,0/11,9; 6,4/10,2 s | 0,579200 € en 793 cargos, igual a la suma |
 
 - N = 10: configuración con `juez-v3` (primera comprobación), batería v1.1 `7f80f13d…`, `consultasBoe` vacío;
   `codigoSalida` 1 en las tres; registro al empezar 5,127011 € / 8.280 cargos, 0 reservas. **Guardas cumplidas**: se pasa
@@ -209,3 +210,5 @@ Por escalón: lote de 3 réplicas con `--concurrencia N`, desde `main`, tras sin
 - N = 25: `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres; registro al empezar 5,731402 € / 9.077 cargos,
   0 reservas. Las 2 técnicas de r1 son el fallo conocido del verificador (pjm #0009), no de la concurrencia. **Guardas
   cumplidas**: se pasa a N = 50.
+- N = 50: `juez-v3`, `consultasBoe` vacío, `codigoSalida` 1 en las tres, 0 reintentos; registro al empezar 6,289258 € /
+  9.863 cargos, 0 reservas. **Guardas cumplidas**: se pasa a N = 100.
