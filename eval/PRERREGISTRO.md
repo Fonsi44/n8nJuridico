@@ -208,3 +208,35 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   medias; su exportación corre desde su worktree.
 - **Orden de T44**: no se integra hasta que termine el brazo base; su etapa y su brazo corren desde el commit de su rama,
   y sus informes se comitean en `eval/resultados/` de `main`.
+
+## Regla de adopción de T44B (verificador), fijada antes de lanzar su brazo (2026-12-12)
+
+- Motivo: el brazo T44 no se adopta (P0 4, 5 y 7; `docs/evidencia/2026-12-12-brazos.md`). Las 16 respuestas de T44 y
+  las 7 de la base en casos de abstención esperada pasaron todas por un verificador a favor. Los 8 casos distintos piden
+  decidir un caso concreto al que le falta un hecho. El propietario aprueba un segundo candidato y su brazo de pago
+  («todo si», 2026-12-12).
+- **Candidato**: un commit en la rama `codex/busqueda` que es `412e61e` más **solo** `src/pipeline/verificador.ts` y
+  `tests/pipeline/verificador.test.ts`. En `VERIFIER_SYSTEM` se añade, tras la línea de la premisa falsa y sin tocar
+  las demás, esta línea literal: «Marca responde como false si la pregunta pide decidir un caso concreto y la respuesta
+  depende de un hecho del caso que ni la pregunta ni la evidencia aportan: exponer la regla general no contesta esa
+  pregunta. Esta condición prevalece sobre la respuesta parcial.» El brazo corre desde ese commit. Antes de lanzarlo se
+  comprueba que `git diff --name-only 56e5a7c <commit>` solo da `docs/`, `eval/resultados/` y los archivos de T44 y
+  T44B, y su hash se anota en la evidencia. Así el juez es el de la base (juez v2, sin T60) y la comparación sigue
+  siendo el lote base `e5031d58`.
+- **Sin cambios respecto de la regla de T44**: la base (lote `e5031d58`), los scripts con sus huellas
+  (`2026-12-12-validez.py` `84b2a0e8…`, `2026-12-12-alcance.py` `99d427dd…`) y las guardas, cada una con el peor valor de
+  las 3 réplicas: alcance A ≥ 54 de 80, `tasaCitasCorrectas` ≥ 0,95, `vigenciaFalsa` 0, `p0` ≤ 3 y `cobertura` ≥
+  0,26667. También el protocolo: `boe:sincronizar` con su marca, `search_cache` vacía, registro de gasto, cargos, id
+  máximo y reservas antes y después, D3 sin redondear, fin antes de marca + 24 h e informes comiteados antes de calcular.
+  Cota previa: la del estimador (unos 10,9 €); se esperan ~0,7 €.
+- **Configuración comprobable**: en las tres réplicas, `revisionGit` es el commit de T44B, y `juez` (`juez-v2`),
+  `bateria` (`v1.1`), `sha256Bateria` (`7f80f13d…`), `fuente` (`boe-vivo`), `modelo` (`claude-haiku-5-5`), `umbral`
+  (0,3), `esfuerzoRedactor` (`medium`), `verificador` (verdadero), `implicacion` (falso) y `precios` son iguales a los
+  de los informes de T44 (`96f79f5a`). Si alguno difiere, el brazo no se compara.
+- **Sesgos declarados**: es el segundo candidato sobre el mismo conjunto de desarrollo (v1.1), y se diseñó después de
+  leer las respuestas del brazo T44. La línea nueva se escribió de una vez, como principio y sin palabras de los casos.
+  Esta comparación decide la adopción; no afirma calidad (eso lo hará la v1.2 sellada).
+- **Límites declarados**: el efecto de T44 y el de T44B no se separan. `main` ya incluye T59 y T60 (que cambia el juez)
+  y quizá T58, y el brazo no los lleva. Si se adopta, se integran T44 y T44B sobre `main`, y la siguiente medición usa
+  el juez v3.
+- **Si no se cumple**: T44B no se adopta, y no hay tercer candidato sin el propietario.
