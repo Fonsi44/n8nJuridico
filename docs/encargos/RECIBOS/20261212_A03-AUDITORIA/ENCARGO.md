@@ -190,3 +190,16 @@ los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órden
 
 Entrega el dictamen razonado y los hallazgos con sus pruebas en `tmp_codex/RESULTADO.md`.
 Indica qué se verificó y qué queda pendiente. No pares a preguntar.
+
+## Reapertura (verificar el arreglo de P1 y terminar el rango)
+
+El autor corrigió P1 en `a43f5f2` (enmienda 1 de `eval/PRERREGISTRO.md` y `docs/evidencia/2026-12-12-alcance.py`, nueva
+huella) y registró P2 como límite conocido. 1) Verifica el arreglo con tus mismas pruebas sintéticas (caso ausente,
+repetido, ajeno) y di si P2 queda bien descrito. 2) Después, audita el resto del rango, que quedó pendiente. Tu
+worktree ya está en `a43f5f2`. No leas los informes nuevos de `eval/resultados/` ni la salida de la línea base en curso.
+
+El rango termina ahora en `a43f5f2` (incluye la enmienda). **Primera línea de tu `tmp_codex/RESULTADO.md`**, escrita
+antes de empezar el resto del rango: `Enmienda 1: CONFORME` o `Enmienda 1: NO CONFORME`, con el motivo en la línea
+siguiente.
+Un `RESULTADO.md` sin hallazgos (o sin «sin hallazgos» explícito, por commit) para el resto del rango no se acepta: la
+primera ejecución se detuvo a los 120 s con el rango pendiente.

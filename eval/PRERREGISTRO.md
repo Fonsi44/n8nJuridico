@@ -144,6 +144,18 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **Límite conocido** (A03, P2): la métrica es compuesta. En una abstención cuenta la norma esperada entre las
   candidatas; en una respuesta, solo en la evidencia (que sale siempre de las candidatas, `src/pipeline/run.ts:125-134`),
   porque el informe no guarda las candidatas de las respuestas. Así el alcance nunca supera a la recuperación real y el
-  hueco solo está en las respuestas; como T44 debería convertir abstenciones en respuestas, el sesgo va **contra** la
-  adopción. No se instrumenta porque cambiaría `eval/run.ts` entre los brazos; el script informa, sin decidir con
+  hueco solo está en las respuestas; ~~como T44 debería convertir abstenciones en respuestas, el sesgo va **contra** la
+  adopción~~ (**estaba mal**: el signo del sesgo entre brazos no se conoce; ver la enmienda 2). No se instrumenta porque cambiaría `eval/run.ts` entre los brazos; el script informa, sin decidir con
   ello, cuántas respuestas no tienen la norma esperada en la evidencia.
+
+### Enmienda 2 de la regla de T44, antes de abrir ninguna cifra de la línea base (2026-12-12)
+
+- Motivo: auditoría A03 (reapertura), dos P2 nuevos. Del brazo base sigue sin verse nada más que su avance.
+- **Sesgo entre brazos**: la frase de la enmienda 1 sobre la dirección del sesgo era falsa (contraejemplo de A03). La
+  recuperación real de cada réplica está entre el **recuento de alcance** (A) y A + H, donde H son las «respuestas sin la
+  norma esperada en la evidencia» que ya imprime el script (huella sin cambios). **Guarda nueva**: el menor A de las 3
+  réplicas de T44 debe superar al mayor A + H de las 3 de la base. La decisión sigue siendo sobre el alcance compuesto
+  con esta guarda.
+- **403/429**: la condición «ningún 403 o 429» de la validez se refiere al **BOE** (el vigilante del ejecutor la
+  aplica). Para el modelo, un 429 recuperado por los reintentos de T43 no invalida; uno no recuperado es una abstención
+  técnica que cuenta en el límite del 2 %.

@@ -25,8 +25,8 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
 ## En marcha
 
 - **Línea base** (3 réplicas en vivo de `main`) y después **T44** (búsqueda), con la regla de adopción fijada antes en
-  `eval/PRERREGISTRO.md`. Las búsquedas de la réplica de prueba pueden servir desde la caché al brazo base; el brazo T44
-  no puede usarlas (el límite de candidatas está en la clave).
+  `eval/PRERREGISTRO.md`. Las búsquedas de la réplica de prueba pueden servir desde la caché al brazo base, y las del brazo base
+  al brazo T44 cuando la consulta sea idéntica (el límite sigue en 3). Lo dije al revés antes: **estaba mal** (A03, P3).
 - **T42** (copia propia del BOE) entregado; espera fuera de las mediciones porque toca la caché del chat. La descarga
   masiva irá después del último informe del brazo T44, probablemente por la mañana.
 
@@ -43,3 +43,7 @@ Trabajo autónomo (el propietario: «si decide entre tu y tu advisor, a mi dejar
 - El brazo base corre con la migración 003 de T42 aplicada en la base compartida (la aplicaron sus tests).
 - T44 deja el límite de candidatas en 3: con `MAX_NORMS = 5`, un límite de 5 llenaría las candidatas con la primera
   búsqueda.
+- A03 (reapertura): enmienda 1 CONFORME; dos P2 sobre la regla cerrados con la enmienda 2 (guarda de recuperación y
+  alcance de 403/429). Del brazo base solo se ha visto que avanza. T44 reabierto por dos huecos en `relajaciones` que
+  vio el advisor (con tres frases se saltaba la consulta de solo título; los planes solo por texto perdieron la
+  relajación).
