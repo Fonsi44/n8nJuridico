@@ -317,13 +317,16 @@ Indica qué se verificó y qué queda pendiente. No pares a preguntar.
 
 ## Prioridades del coordinador (léelas primero)
 
-Son muchos commits. Dictamina primero, por este orden, lo que decidió mediciones, adopciones o gasto, y después el resto
-por muestreo declarado.
+Son muchos commits porque `AUDITADO_HASTA` sigue en `cb034e5`. Lo que va hasta `a78b2dc` ya lo dictaminaron A03-A08
+(sus recibos): el muestreo empieza después de `a78b2dc`. Dictamina primero, por este orden, lo que decidió mediciones,
+adopciones o gasto, y después el resto por muestreo declarado.
 
-1. **Regla y adopción de T44B** (`eval/PRERREGISTRO.md`, «Regla de adopción de T44B» y su enmienda 1; evidencia
+1. **Brazo T44** (informes `…96f79f5a…`, cierre en `docs/evidencia/2026-12-12-brazos.md`, «Brazo T44 (cerrado)»), y
+   **regla y adopción de T44B** (`eval/PRERREGISTRO.md`, «Regla de adopción de T44B» y su enmienda 1; evidencia
    `docs/evidencia/2026-12-12-brazos.md`; informes `…823301d9…` y `…0b6691bb…`): ¿la invalidez del primer lote y la
-   repetición siguen la regla? ¿Cada cifra de la tabla de guardas sale de los informes y de los scripts sellados? ¿El
-   primer lote se abrió solo después de calcular la repetición?
+   repetición siguen la regla? ¿Cada cifra de la tabla de guardas sale de los informes y de los scripts sellados? El orden en
+   que se abrió el primer lote no consta en git: comprueba el orden de los commits y deja el resto como «declarado, no
+   verificable».
 2. **Integración de T44 + T44B** (`0c96eba`, etiquetas `medido/t44-412e61e` y `medido/t44b-3d3e3ed`): ¿`src/pipeline/` de
    `main` es idéntico a lo medido? ¿El `reset --soft` de la rama se refleja bien en el recibo?
 3. **Juez v3** (`8873db3`) y su cambio de `JUEZ` (T62): ¿la declaración describe bien el cambio de T60 en `normalizeText`?
@@ -332,10 +335,16 @@ por muestreo declarado.
 5. **Regla de la búsqueda local y su enmienda 1** (`3888a6b`, `f903302`) y la evidencia
    `docs/evidencia/2026-12-12-busqueda-local.md`: ¿el candidato (T66, `315db18`) es literalmente el sellado? ¿El
    diagnóstico por mecanismo sostiene el diseño? ¿La única remedición y los escalones del paso 2 siguen la regla? ¿D3,
-   validez y guardas salen de los informes?
+   validez y guardas salen de los informes? Incluye **T62** (`e6144dc`), que solo se había probado con dobles antes de
+   la etapa a 10 y de los cuatro escalones: ¿cada caso conserva su respuesta y su causa técnica con N > 1? Pista: las 4
+   `verificador_invalido` de la prueba del sistema cayeron en casos que nunca habían fallado en serie, y ninguna en los
+   dos de siempre (no es comparable por la búsqueda nueva, pero es lo que produciría un fallo de atribución como el del
+   403 que Codex corrigió). La comparación de T65 está en `docs/evidencia/2026-12-12-compara-t65.ts`.
 6. **Recibos de T61, T64, T65 y T66** y las correcciones del coordinador (la 004 aplicada por la verificación de
    `integrar`, pjm #0012; la regresión de T64 que el coordinador dejó pasar en su auditoría).
-7. **Commit del coordinador de un documento de Codex de escritorio** (`701f637`): ¿se comiteó sin cambios?
+7. **Commit del coordinador de un documento de Codex de escritorio** (`701f637`): comprueba que solo toca ese archivo; que
+   no se cambió el contenido es «declarado, no verificable».
 
 Prohibido: abrir `.env.local`, llamar al BOE, a Anthropic o a OpenAI, y escribir en Postgres (solo lectura del catálogo
-si hace falta). No ejecutes `pnpm verificar` ni `pnpm mutar` contra la base del proyecto (pjm #0012).
+si hace falta). No ejecutes `pnpm verificar`, `pnpm mutar` ni `vitest` contra la base del proyecto (pjm #0012); si necesitas
+Postgres, crea una base temporal propia (`CREATE DATABASE a09_tmp`) y bórrala al terminar.

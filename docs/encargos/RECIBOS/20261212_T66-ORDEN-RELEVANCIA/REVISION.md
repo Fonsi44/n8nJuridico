@@ -8,7 +8,8 @@ Auditado por Claude el 2026-12-12.
 - Solo cambian los dos archivos permitidos. La fórmula es la sellada en la enmienda 1 (`f903302`), copiada literal:
   con palabras de título, `ORDER BY ts_rank_cd(to_tsvector('simple', public.unaccent(título)), plainto_tsquery('simple',
   public.unaccent($1)), 1) DESC, d.doc_id`; sin ellas, `ORDER BY d.doc_id`. `rankNormas` y el corte a `limit` quedan igual.
-- **Comprobado por el coordinador sobre la copia completa** (`tmp_codex/audita-t66.ts`, solo lectura): las 20 consultas
+- **Comprobado por el coordinador sobre la copia completa** (`tmp_codex/audita-t66.ts`, solo lectura; ya no se puede
+  ejecutar, porque importaba el worktree de T66, cerrado al integrar): las 20 consultas
   del banco de T61 dan los mismos identificadores que la columna «candidato» de
   `docs/evidencia/2026-12-12-sonda-candidato.ts`, y las 118 frases sin título de la v1.1 dan los mismos identificadores
   y en el mismo orden que `main`.
