@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { identidadDePerfil, sinCookieDeSesion } from "../lib/cuenta/perfil";
+import { identidadDePerfil, regresoPropio, sinCookieDeSesion } from "../lib/cuenta/perfil";
 
 const CONSUMIDOR = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
@@ -53,4 +53,24 @@ test("la respuesta de Auth.js pierde su cookie de sesión y conserva el resto", 
   expect(restantes).toEqual(["authjs.state=; Path=/; Max-Age=0"]);
   expect(limpia.status).toBe(302);
   expect(limpia.headers.get("Location")).toBe("/mesa");
+});
+
+test("el regreso del proveedor se entrega como página propia para que la cookie Strict viaje en la navegación siguiente", async () => {
+  const cabeceras = new Headers({ Location: "http://localhost:3100/mesa" });
+  cabeceras.append("Set-Cookie", "__Host-cotejo=valor; Path=/; Secure; HttpOnly; SameSite=Strict");
+  const pagina = regresoPropio(new Response(null, { status: 302, headers: cabeceras }), "http://localhost:3100");
+  expect(pagina.status).toBe(200);
+  expect(pagina.headers.getSetCookie()).toEqual(["__Host-cotejo=valor; Path=/; Secure; HttpOnly; SameSite=Strict"]);
+  expect(pagina.headers.get("Location")).toBeNull();
+  expect(pagina.headers.get("Content-Type")).toContain("text/html");
+  expect(await pagina.text()).toContain('<meta http-equiv="refresh" content="0;url=/mesa">');
+});
+
+test("un destino de otro sitio no se convierte en página de regreso", () => {
+  const externa = new Response(null, { status: 302, headers: { Location: "https://otro.test/mesa" } });
+  expect(regresoPropio(externa, "http://localhost:3100").status).toBe(302);
+});
+
+test("una respuesta que no es redirección queda igual", () => {
+  expect(regresoPropio(new Response("{}", { status: 200 }), "http://localhost:3100").status).toBe(200);
 });

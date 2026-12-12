@@ -43,8 +43,10 @@ Codex que pedía el encargo.
 - El sujeto de Microsoft incluye el inquilino. Las cuentas de proveedor no tienen contraseña.
 - En Entra se añadió el reclamo opcional `xms_edov` al token de identidad de «Cotejo web local»; sin él, las cuentas de
   organización se rechazan.
-- Defecto conocido: tras volver de Google o de Microsoft, la primera vista de la mesa aún no muestra la sesión; aparece al
-  recargar. Pendiente de corregir. Tampoco hay aviso visible cuando se deniega el acceso (solo `?acceso=denegado`).
+- La cookie de sesión es `SameSite=Strict` y no viaja en una redirección que viene de Google o Microsoft. Por eso el retorno
+  se entrega como una página propia que navega después a la mesa (`regresoPropio`); así la primera vista ya muestra la
+  sesión. Comprobado en Brave con Google.
+- No hay aviso visible cuando se deniega el acceso (solo `?acceso=denegado`). Pendiente.
 
 ## Variables
 Nombres en `web/.env.example`; los valores solo en `web/.env.local`.

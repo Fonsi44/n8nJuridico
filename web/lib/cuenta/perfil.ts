@@ -42,3 +42,23 @@ export function sinCookieDeSesion(respuesta: Response) {
   for (const cookie of conservadas) cabeceras.append("Set-Cookie", cookie);
   return new Response(respuesta.body, { status: respuesta.status, headers: cabeceras });
 }
+
+// Una cookie SameSite=Strict no viaja en una redirección que empieza en otro sitio (Google, Microsoft).
+// Se entrega una página propia que navega después, ya como navegación del mismo sitio.
+export function regresoPropio(respuesta: Response, origen: string) {
+  const destino = respuesta.headers.get("Location");
+  if (respuesta.status < 300 || respuesta.status > 399 || !destino) return respuesta;
+  const propio = new URL(destino, origen);
+  if (propio.origin !== new URL(origen).origin) return respuesta;
+  const ruta = propio.pathname + propio.search;
+  const cabeceras = new Headers(respuesta.headers);
+  cabeceras.delete("Location");
+  cabeceras.set("Content-Type", "text/html; charset=utf-8");
+  cabeceras.set("Cache-Control", "private, no-store");
+  const enlace = ruta.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const html =
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Entrando en Cotejo</title>' +
+    '<meta http-equiv="refresh" content="0;url=' + enlace + '"></head>' +
+    '<body><p>Entrando en Cotejo… <a href="' + enlace + '">Continuar</a></p></body></html>';
+  return new Response(html, { status: 200, headers: cabeceras });
+}
