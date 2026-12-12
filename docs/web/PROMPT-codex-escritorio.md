@@ -41,7 +41,8 @@ donde choquen: aquí sí haces commits en tu rama, y tu informe es `web/ENTREGA.
 8. **Nada simulado:** si Postgres o el registro de npm no responden, para y escríbelo en `web/ENTREGA.md`; nunca una
    base de datos en memoria ni dependencias inventadas. Los tests que escriben en tu base usan un **esquema desechable**
    dentro de `web` (créalo con un nombre aleatorio y bórralo al terminar, como hace `tests/llm/reserva.test.ts`).
-9. **Puertos:** `web/` arranca siempre en el **3100** (`next dev -p 3100`, `next start -p 3100`); el servidor que sirve
+9. **Puertos:** `web/` arranca siempre en el **3100** y solo en la máquina local (`next dev -H 127.0.0.1 -p 3100`,
+   `next start -H 127.0.0.1 -p 3100`; sin `-H`, Next escucha en todas las interfaces: corregido tras A08); el servidor que sirve
    las respuestas grabadas en tus tests, en el **3199**. `CHAT_API_URL` es obligatoria y sin valor por defecto: si
    falta, el proxy responde 503 con un mensaje claro (el 3000 lo ocupa otra app de la máquina).
 10. Prohibido: `pnpm eval`, `pnpm boe:*`, `pnpm verificar`, `pnpm mutar` y `pnpm dev` de la raíz; `git push`,
