@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T66-ORDEN-RELEVANCIA",
+  "rama": "codex/orden-relevancia",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-orden-relevancia",
+  "base_oid": "af48e74d38fc28c60fc50f101a06fbeffe56fe7c",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1037,
+  "lineas_diff": 28,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "76f24e265807dd99d1b95415c04dac3536456085aa209fc1bb24e8b82f7f7b16",
+  "fin_utc": "2026-12-12T21:25:52.342Z"
+}

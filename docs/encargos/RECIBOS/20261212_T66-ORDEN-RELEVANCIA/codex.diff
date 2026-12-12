@@ -1,0 +1,56 @@
+diff --git a/src/sources/boe/local.ts b/src/sources/boe/local.ts
+index 3305a9a..08b363c 100644
+--- a/src/sources/boe/local.ts
++++ b/src/sources/boe/local.ts
+@@ -43,13 +43,17 @@ export function createLocalBoeConnector(pool: Pool): SourceConnector {
+           WHERE t.tsv @@ phraseto_tsquery('es_unaccent', $${n})
+         ))`);
+       }
++      // rankNormas es estable y conserva este orden dentro de cada clase.
++      const orden = titulo
++        ? `ts_rank_cd(to_tsvector('simple', public.unaccent(d.metadata->>'titulo')), plainto_tsquery('simple', public.unaccent($1)), 1) DESC, d.doc_id`
++        : 'd.doc_id';
+       // Una sola instantánea distingue cero resultados de un índice nunca cargado.
+       const { rows: [fila] } = await pool.query<{ normas: NormaMeta[] }>(`
+         SELECT ARRAY(
+           SELECT d.metadata FROM source_docs d
+           WHERE d.source = 'boe' AND d.copy_updated_at = d.source_updated_at
+             AND ${filtros.join(' AND ') || 'FALSE'}
+-          ORDER BY d.doc_id
++          ORDER BY ${orden}
+         ) AS normas FROM boe_trozos_marca
+       `, valores);
+       if (!fila) throw new SourceUnavailableError('boe', 503);
+diff --git a/tests/sources/local.db.test.ts b/tests/sources/local.db.test.ts
+index dc4cf5f..f551e48 100644
+--- a/tests/sources/local.db.test.ts
++++ b/tests/sources/local.db.test.ts
+@@ -60,6 +60,28 @@ test.skipIf(!process.env.DATABASE_URL)('exige el título y cada frase en su orde
+   await expect(boe.getBlock(lau.id, 'ausente')).rejects.toMatchObject({ status: 503, source: 'boe' });
+ });
+ 
++test.skipIf(!process.env.DATABASE_URL)('desempata por título exacto y después por identificador dentro de la clase', async ({ pool }) => {
++  const repo = createPgBoeCopyRepo(pool);
++  const raiz = { ...lau, id: 'A', titulo: 'Estatuto del trabajo' };
++  const exacta = { ...lau, id: 'B', titulo: 'Estatuto de los trabajadores' };
++  const empate = { ...exacta, id: 'C' };
++  const inferior = { ...exacta, id: 'D', ambito: 'Autonómico' };
++  for (const meta of [empate, inferior, raiz, exacta]) await repo.guardar(meta, []);
++  await cargar(pool);
++  const boe = crearConectorBoe(pool, espia());
++  const pregunta = { tituloWords: ['Estatuto', 'Trabajadores'], textoPhrases: [] };
++  expect(await boe.search(pregunta, 4)).toEqual([exacta, empate, raiz, inferior]);
++  expect(await boe.search(pregunta, 3)).toEqual([exacta, empate, raiz]);
++});
++
++test.skipIf(!process.env.DATABASE_URL)('solo frases conserva el orden por identificador aunque la frase figure en otro título', async ({ pool }) => {
++  const otra = { ...lau, id: 'Z', titulo: frase };
++  await createPgBoeCopyRepo(pool).guardar(otra, blocks.map(b => ({ ...b, normaId: otra.id })));
++  await cargar(pool);
++  const boe = crearConectorBoe(pool, espia());
++  expect(await boe.search({ tituloWords: [], textoPhrases: [frase] }, 2)).toEqual([lau, otra]);
++});
++
+ test.skipIf(!process.env.DATABASE_URL)('ordena antes de limitar y descarta las copias incompletas', async ({ pool }) => {
+   const repo = createPgBoeCopyRepo(pool);
+   const otras = [
