@@ -16,6 +16,7 @@ import { Escritorio } from "../Escritorio";
 import { Folios } from "../chat/Folios";
 import { Resultado } from "../chat/Resultado";
 import { usePrepararConsulta } from "../chat/borrador";
+import type { OpcionAgenda } from "@/lib/salidas/contrato";
 import { Tarea } from "./Tarea";
 import { Añadir, Compartir, Seccion } from "./Acciones";
 import { primerPasaje, type Folio } from "../../lib/chat/folios";
@@ -75,7 +76,7 @@ function Cabecera({ expediente }: Datos) {
     </header>
   );
 }
-function Seguimiento({ expediente }: Datos) {
+function Seguimiento({ expediente, calendarios }: Datos & { calendarios: OpcionAgenda[] }) {
   const { tareas, notas } = expediente;
   return (
     <>
@@ -93,7 +94,7 @@ function Seguimiento({ expediente }: Datos) {
         {tareas.length ? (
           <ul className="tareas">
             {tareas.map((t) => (
-              <Tarea key={t.id} tarea={t} ficha={expediente} />
+              <Tarea key={t.id} tarea={t} ficha={expediente} calendarios={calendarios} />
             ))}
           </ul>
         ) : (
@@ -175,9 +176,17 @@ export function Asunto({
   documentos,
   limite,
   motorActivo,
+  calendarios,
   drive,
   onedrive,
-}: Datos & ArchivoLocal & { perfil: Perfil; motorActivo: boolean; drive: boolean; onedrive: boolean }) {
+}: Datos &
+  ArchivoLocal & {
+    perfil: Perfil;
+    motorActivo: boolean;
+    calendarios: OpcionAgenda[];
+    drive: boolean;
+    onedrive: boolean;
+  }) {
   const preparar = usePrepararConsulta(perfil.correo);
   const [lectura, leer] = useState<Lectura | undefined>(() => primerFolio(expediente));
   function seleccionar(actual: Folio, folios: Folio[]) {
@@ -204,7 +213,7 @@ export function Asunto({
             </Link>
           )}
           <ListaDocumentos {...{ expediente, documentos, limite, drive, onedrive }} />
-          <Seguimiento expediente={expediente} />
+          <Seguimiento expediente={expediente} calendarios={calendarios} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>
             {expediente.guardados.map((g) => (
               <Resultado

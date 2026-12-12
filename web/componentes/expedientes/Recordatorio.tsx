@@ -2,6 +2,9 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, Download } from "lucide-react";
+import { Destinos } from "../integraciones/Destinos";
+import { RevisionSalida } from "../integraciones/RevisionSalida";
+import type { OpcionAgenda } from "@/lib/salidas/contrato";
 import { z } from "zod";
 import { fecha } from "@/lib/fecha";
 import { tituloAgenda } from "@/lib/agenda/contrato";
@@ -32,15 +35,18 @@ async function descargar({ tarea, ficha }: Datos, titulo: string) {
   return "";
 }
 
-export function Recordatorio({ tarea, ficha }: Datos) {
+export function Recordatorio({ tarea, ficha, calendarios }: Datos & { calendarios: OpcionAgenda[] }) {
   const dialogo = useDialogo();
   const router = useRouter();
   const [error, avisar] = useState("");
+  const [destino, elegir] = useState("archivo");
+  const [texto, cambiar] = useState("");
+  const remoto = calendarios.find((s) => s.servicio === destino);
   const [base, fijar] = useState<Datos>();
   const [pendiente, esperar] = useState(false);
   async function preparar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!base || pendiente) return;
+    if (!base || pendiente || destino !== "archivo") return;
     const titulo = String(new FormData(e.currentTarget).get("titulo"));
     esperar(true);
     avisar("");
@@ -63,6 +69,8 @@ export function Recordatorio({ tarea, ficha }: Datos) {
         disabled={pendiente}
         onClick={() => {
           fijar({ tarea, ficha });
+          elegir("archivo");
+          cambiar(tituloAgenda(tarea));
           avisar("");
           dialogo.abrir();
         }}
@@ -77,6 +85,17 @@ export function Recordatorio({ tarea, ficha }: Datos) {
       >
         {base && (
           <form onSubmit={preparar} className="nueva-aportacion">
+            {calendarios.length > 0 && (
+              <Destinos
+                opciones={[{ nombre: "Archivo .ics", servicio: "archivo" }, ...calendarios]}
+                valor={destino}
+                elegir={(v) => {
+                  elegir(v);
+                  avisar("");
+                }}
+                ocupada={pendiente}
+              />
+            )}
             <p className="fecha-recordatorio">
               <CalendarPlus size={20} />
               <span>
@@ -86,24 +105,56 @@ export function Recordatorio({ tarea, ficha }: Datos) {
             </p>
             <label>
               Título del recordatorio
-              <input name="titulo" maxLength={100} required defaultValue={tituloAgenda(base.tarea)} />
+              <input
+                name="titulo"
+                maxLength={100}
+                required
+                disabled={pendiente}
+                value={texto}
+                onChange={(e) => cambiar(e.target.value)}
+              />
             </label>
-            <p className="ayuda">
-              Incluya solo lo que deba verse en su calendario. El archivo lleva el título elegido y la
-              fecha. Se descarga en este dispositivo.
-            </p>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
+            {remoto ? (
+              <>
+                <p className="ayuda">
+                  Solo figurarán el título y la fecha elegidos. El recordatorio será privado, sin
+                  invitados. Si cambia, tendrá que revisar la actualización.
+                </p>
+                <RevisionSalida
+                  key={destino + ":" + texto}
+                  url={"/api/expedientes/" + base.ficha.id + "/agenda"}
+                  destino={remoto}
+                  datos={{
+                    id: base.tarea.id,
+                    version: base.tarea.version,
+                    titulo: texto,
+                    compartidoEsperado: base.ficha.compartido,
+                    accesoEsperado: base.ficha.acceso,
+                  }}
+                  ocupada={pendiente}
+                  ocupar={esperar}
+                />
+              </>
+            ) : (
+              <>
+                <p className="ayuda">
+                  Incluya solo lo que deba verse en su calendario. El archivo lleva el título elegido y
+                  la fecha. Se descarga en este dispositivo.
+                </p>
+                {error && (
+                  <p className="error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <button className="boton primario" disabled={pendiente}>
+                  <Download size={17} /> Descargar .ics
+                </button>
+                <p className="ayuda">
+                  Abra el archivo en su calendario. Si modifica la fecha en Cotejo, descargue el
+                  recordatorio nuevo y compruebe el anterior.
+                </p>
+              </>
             )}
-            <button className="boton primario" disabled={pendiente}>
-              <Download size={17} /> Descargar .ics
-            </button>
-            <p className="ayuda">
-              Abra el archivo en su calendario. Si modifica la fecha en Cotejo, descargue el recordatorio
-              nuevo y compruebe el anterior.
-            </p>
           </form>
         )}
       </Dialogo>

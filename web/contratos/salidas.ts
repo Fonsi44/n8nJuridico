@@ -1,0 +1,46 @@
+import { z } from "zod";
+import { contextoMotor, huella, huellasRevision, type ContextoMotor } from "./motor";
+import type { cargarAgenda } from "../lib/salidas/agenda";
+
+// Propuesta de contrato privado para los §§6.4, 7 y 10 de la especificación
+// del motor. La web nunca construye ContenidoAprobado. El adaptador firma el
+// contexto y el motor valida al revisar y justo antes de transmitir o reintentar.
+export type Preparacion = Awaited<ReturnType<typeof cargarAgenda>>;
+export type PropuestaSalida = {
+  contexto: ContextoMotor;
+  acceso: string;
+  entrada: string;
+  aprobacion_id: string;
+  huellas: z.infer<typeof huellasRevision>;
+  solicitud: Preparacion;
+};
+const base = z.strictObject({
+  contexto: contextoMotor,
+  referencia: z.uuid(),
+  huella_final: huella,
+  revision_id: z.uuid(),
+});
+export const revisionSalida = base.extend({ vence: z.iso.datetime({ offset: true }) });
+export const reciboSalida = base.extend({ recibo: z.uuid(), estado: z.literal("confirmada") });
+
+export const estadoSalida = z.discriminatedUnion("estado", [
+  reciboSalida,
+  base.extend({ estado: z.literal("pendiente") }),
+  base.extend({ estado: z.literal("descartada") }),
+]);
+export interface ServicioSalida {
+  // Consulta idempotente. Descartada es terminal. El motor deberá rechazar
+  // todo envío posterior de esa revisión aunque la petición llegue con retraso.
+  consultar(datos: z.infer<typeof base>, signal: AbortSignal): Promise<z.infer<typeof estadoSalida>>;
+  // Reservar una revisión no entrega nada al destinatario.
+  revisar(propuesta: PropuestaSalida): Promise<z.infer<typeof revisionSalida>>;
+  // Única vía de entrega. La puerta conserva el id remoto, ETag y la relación
+  // con referencia. Solo actualiza el evento propio sin invitados, con control
+  // de versión. Un conflicto exige revisar, nunca crear un segundo recurso.
+  confirmar(
+    propuesta: PropuestaSalida,
+    revision_id: string,
+    huella_final: string,
+    signal: AbortSignal,
+  ): Promise<z.infer<typeof reciboSalida>>;
+}

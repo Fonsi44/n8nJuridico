@@ -8,6 +8,7 @@ import { cuentaActual, sesionActual } from "@/lib/cuenta/sesion";
 import { transaccion } from "@/lib/bd/conexion";
 import { perfilDe } from "@/lib/mesa";
 import { estadoConexiones } from "@/lib/integraciones/boveda";
+import { integracionActiva } from "@/lib/integraciones/activas";
 import { disponible, servicios, type Servicio } from "@/lib/integraciones/servicios";
 import "./conexiones.css";
 
@@ -73,8 +74,11 @@ function estadoVisible(activa: boolean, conexion?: Estado) {
   return activa ? "Conectado" : "Acceso en pausa";
 }
 
+const mostrarServicio = (s: Servicio, conexion?: Estado) =>
+  !!conexion || s.uso === "documento" || integracionActiva(s.bandera);
 function Fila({ s, conexiones }: { s: Servicio; conexiones: Estado[] }) {
   const conexion = conexiones.find((c) => c.proveedor === s.proveedor && c.servicio === s.servicio);
+  if (!mostrarServicio(s, conexion)) return null;
   const activa = disponible(s);
   return (
     <li className="servicio-cuenta">

@@ -1,3 +1,5 @@
+import type { PoolClient } from "pg";
+import type { Carpeta } from "../expedientes/contrato";
 import { z } from "zod";
 import type { Cuenta } from "../cuenta/sesion";
 import { conExpediente, RecursoAusente } from "../expedientes/permisos";
@@ -62,15 +64,16 @@ const fila = z.object({
   version: z.uuid(),
 });
 export function fechaVigente(cuenta: Cuenta, expediente: string, p: SolicitudRecordatorio) {
-  return conExpediente(cuenta, expediente, async (c, ficha) => {
-    comprobarAlcance(ficha, p);
-    const r = await c.query(
-      "SELECT uid_calendario AS uid,secuencia,to_char(fecha,'YYYY-MM-DD') AS fecha,hecha,clase,version FROM tareas WHERE expediente_id=$1 AND id=$2 FOR SHARE",
-      [expediente, p.id],
-    );
-    if (!r.rowCount) throw new RecursoAusente();
-    const actual = fila.parse(r.rows[0]);
-    if (actual.version !== p.version) throw new TareaDesfasada();
-    return { ...actual, titulo: p.titulo };
-  });
+  return conExpediente(cuenta, expediente, (c, ficha) => fechaEnExpediente(c, ficha, p));
+}
+export async function fechaEnExpediente(c: PoolClient, ficha: Carpeta, p: SolicitudRecordatorio) {
+  comprobarAlcance(ficha, p);
+  const r = await c.query(
+    "SELECT uid_calendario AS uid,secuencia,to_char(fecha,'YYYY-MM-DD') AS fecha,hecha,clase,version FROM tareas WHERE expediente_id=$1 AND id=$2 FOR SHARE",
+    [ficha.id, p.id],
+  );
+  if (!r.rowCount) throw new RecursoAusente();
+  const actual = fila.parse(r.rows[0]);
+  if (actual.version !== p.version) throw new TareaDesfasada();
+  return { ...actual, titulo: p.titulo };
 }

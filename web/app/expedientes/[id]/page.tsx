@@ -1,3 +1,4 @@
+import { calendariosDe } from "@/lib/salidas/agenda";
 import { motorDisponible } from "@/config/motor";
 import { paginaPrivada } from "../../../lib/expedientes/api";
 import { leerExpediente } from "../../../lib/expedientes/lectura";
@@ -11,10 +12,11 @@ export const metadata = { title: "Expediente", robots: { index: false, follow: f
 export default async function Pagina({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return paginaPrivada(id, async (cuenta) => {
-    const [expediente, perfil, documentos] = await Promise.all([
+    const [expediente, perfil, documentos, calendarios] = await Promise.all([
       leerExpediente(cuenta, id),
       perfilDe(cuenta),
       repositorioDocumentos().listar({ cuenta, expediente: id }),
+      calendariosDe(cuenta, id),
     ]);
     const limite = process.env.WEB_ALMACEN_DIR ? limiteMB() : 0;
     return (
@@ -23,7 +25,7 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
         motorActivo={!!motorDisponible()}
         drive={integracionActiva("google_drive")}
         onedrive={integracionActiva("onedrive")}
-        {...{ expediente, perfil, documentos, limite }}
+        {...{ expediente, perfil, documentos, limite, calendarios }}
       />
     );
   });

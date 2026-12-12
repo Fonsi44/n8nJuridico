@@ -15,6 +15,8 @@ for (const variable of [
   process.env[variable] = "";
 process.env.WEB_GOOGLE_DRIVE = "0";
 process.env.WEB_ONEDRIVE = "0";
+process.env.WEB_GOOGLE_CALENDAR = "0";
+process.env.WEB_OUTLOOK_CALENDAR = "0";
 process.env.WEB_MOTOR = "0";
 process.env.WEB_PREGUNTAR_DOCUMENTO = "0";
 process.env.WEB_ALMACEN_DIR = "";

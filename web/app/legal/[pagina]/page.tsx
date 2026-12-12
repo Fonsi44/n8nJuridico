@@ -53,6 +53,10 @@ const textos = {
         "Cuando elige un archivo, el selector del proveedor recibe el origen de la aplicación y un permiso temporal. Google limita el permiso a archivos abiertos o creados con la aplicación. Microsoft pide lectura de todos los archivos personales, por lo que OneDrive está desactivado por defecto. Se conservan una copia cifrada en el expediente y el servicio, identificador y fecha de importación. Desconectar mantiene las copias ya incorporadas.",
       ],
       [
+        "Agenda y calendarios",
+        "El archivo de calendario se descarga en su dispositivo con el título revisado y el día que haya indicado. Google Calendar y Outlook están desactivados por defecto. Cuando estén disponibles, se le pedirá autorización para cada destino. El motor deberá comprobar su aprobación de los datos y de la versión final antes de enviarla o actualizarla. La web guardará una referencia por destino, la versión, la huella y la fecha de confirmación.",
+      ],
+      [
         "Preferencias y sesión",
         "La aplicación usa una cookie de sesión y cookies de preferencias para el tema de lectura y el atajo del teclado.",
       ],

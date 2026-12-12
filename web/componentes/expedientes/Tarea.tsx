@@ -6,6 +6,7 @@ import { fecha } from "@/lib/fecha";
 import type { Carpeta } from "@/lib/expedientes/contrato";
 import { CamposAgenda, type Anotacion } from "./CamposAgenda";
 import { useCambio } from "./Acciones";
+import type { OpcionAgenda } from "@/lib/salidas/contrato";
 import { Recordatorio } from "./Recordatorio";
 
 type Props = { tarea: Anotacion; ficha: Carpeta };
@@ -74,7 +75,7 @@ function Editar({ tarea, ficha }: Props) {
     </>
   );
 }
-export function Tarea({ tarea, ficha }: Props) {
+export function Tarea({ tarea, ficha, calendarios }: Props & { calendarios: OpcionAgenda[] }) {
   const { aplicar, pendiente, error } = useCambio(ficha.id);
   const [hecha, marcar] = useOptimistic(tarea.hecha);
   function actualizar(valor: boolean) {
@@ -110,8 +111,15 @@ export function Tarea({ tarea, ficha }: Props) {
       </label>
       <div className="linea herramientas-agenda">
         <Editar tarea={tarea} ficha={ficha} />
-        <Recordatorio tarea={tarea} ficha={ficha} />
+        <Recordatorio tarea={tarea} ficha={ficha} calendarios={calendarios} />
       </div>
+      {calendarios
+        .filter((s) => s.pendientes.includes(tarea.id))
+        .map((s) => (
+          <p key={s.servicio} className="ayuda">
+            Revise la actualización pendiente en {s.nombre} desde «Calendario».
+          </p>
+        ))}
       {error && (
         <p className="error" role="alert">
           {error}

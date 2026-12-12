@@ -154,3 +154,7 @@ Comprobé los temas a 26 anchuras entre 320 y 1440 px, la portada y la cabecera 
 ## Fecha y título del recordatorio
 
 Revisé el panel de conexiones y los diálogos de selección, retirada y agenda en Chrome. El panel mantiene la explicación de los permisos en los folios. En móvil se llega desde la barra superior. En la hoja del asunto, «Añadir tarea» y «Añadir plazo» están al mismo nivel y la fecha se coloca debajo de la descripción cuando falta ancho. En las capturas de 1440, 1024 y 390 píxeles el botón de calendario queda separado de la casilla de resolución. El cuadro muestra primero el día, seguido del título que se verá en el calendario. Ese título empieza vacío de datos del asunto. Los conflictos entre pestañas conservan el texto que estaba editando el usuario.
+
+## Destino de calendario
+
+El recordatorio parte de la descarga local. Con las opciones de pruebas visibles, cada destino externo conserva el título y el día a la vista e indica por qué necesita una aprobación. El botón permanece inactivo sin motor. En las primeras capturas el tercer destino quedaba solo en otra línea en móvil. Tras la revisión, las tres opciones ocupan filas de ancho completo en móvil y se disponen en horizontal en tableta y escritorio. Verificado en Chrome a 390, 1024 y 1440 píxeles.
