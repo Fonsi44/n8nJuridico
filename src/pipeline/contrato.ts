@@ -14,11 +14,15 @@ export interface Turno {
 export type ProgressEvent =
   | { type: 'planning' }
   | { type: 'searching'; source: SourceId; terms: string }
-  | { type: 'candidata'; normaId: string }
   | { type: 'fetching'; normaId: string; blockId: string }
-  | { type: 'evidencia'; normaId: string; blockId: string }
   | { type: 'drafting' }
   | { type: 'auditing'; sentences: number };
+
+export type EventoInstrumento =
+  | { type: 'candidata'; normaId: string }
+  | { type: 'evidencia'; normaId: string; blockId: string };
+
+export type EmitirEventoPipeline = (evento: ProgressEvent | EventoInstrumento) => void;
 
 /** Lo que se buscó, para explicar una abstención. */
 export interface Intento {
@@ -34,4 +38,4 @@ export type FinalAnswer =
   | { kind: 'abstention'; reason: MotivoAbstencion; message: string; tried: Intento[]; candidates: NormaMeta[]; notices: string[]; causaTecnica?: LlmFailureCause };
 
 /** runQuestion ya construido con sus dependencias (T9). La API y el evaluador lo reciben inyectado. */
-export type RunQuestion = (q: { question: string; history: Turno[] }, emit: (e: ProgressEvent) => void) => Promise<FinalAnswer>;
+export type RunQuestion = (q: { question: string; history: Turno[] }, emit: EmitirEventoPipeline) => Promise<FinalAnswer>;

@@ -5,7 +5,7 @@ import { resolveVigencia } from '../core/vigencia';
 import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
-import type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
+import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
 import { comprobarImplicacion } from './implicacion';
 import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
@@ -89,7 +89,7 @@ async function buscar(connector: SourceConnector, query: Consulta) {
 }
 
 async function findEvidence(
-  plan: SearchPlan, question: string, deps: RunDeps, state: SearchState, emit: (e: ProgressEvent) => void,
+  plan: SearchPlan, question: string, deps: RunDeps, state: SearchState, emit: EmitirEventoPipeline,
 ): Promise<boolean> {
   let available = false;
   for (const search of plan.searches) {
@@ -102,7 +102,7 @@ async function findEvidence(
 
 async function searchForEvidence(
   query: SearchPlan['searches'][number], connector: SourceConnector | undefined, plan: SearchPlan, question: string,
-  maxEvidence: number, state: SearchState, emit: (e: ProgressEvent) => void,
+  maxEvidence: number, state: SearchState, emit: EmitirEventoPipeline,
 ): Promise<boolean> {
   const { source, tituloWords, textoPhrases } = query;
   const steps = relajaciones(tituloWords, textoPhrases);
@@ -123,7 +123,7 @@ async function searchForEvidence(
 
 async function collectCandidates(
   candidates: NormaMeta[], connector: SourceConnector, plan: SearchPlan, question: string, maxEvidence: number,
-  state: SearchState, emit: (e: ProgressEvent) => void,
+  state: SearchState, emit: EmitirEventoPipeline,
 ): Promise<boolean> {
   for (const candidate of candidates) {
     if (reachedLimit(state, maxEvidence)) break;
@@ -147,7 +147,7 @@ async function readCandidate(connector: SourceConnector, id: string, state: Sear
 
 async function collectEvidence(
   connector: SourceConnector, id: string, plan: SearchPlan, question: string, state: SearchState,
-  maxEvidence: number, emit: (e: ProgressEvent) => void,
+  maxEvidence: number, emit: EmitirEventoPipeline,
 ): Promise<void> {
   if (maxEvidence <= 0) return;
   const { evidence } = state;
@@ -187,7 +187,7 @@ function abstainWithoutEvidence(state: SearchState, available: boolean): FinalAn
 }
 
 async function auditarRespuesta(
-  draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: (e: ProgressEvent) => void,
+  draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: EmitirEventoPipeline,
 ): Promise<AuditResult | { kind: 'salida_invalida' }> {
   const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
   emit({ type: 'auditing', sentences: audit.sentences.length });
@@ -234,7 +234,7 @@ function logDetail(error: unknown) {
 }
 
 export async function runQuestion(
-  q: { question: string; history: Turno[] }, deps: RunDeps, emit: (e: ProgressEvent) => void,
+  q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
 ): Promise<FinalAnswer> {
   const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
   try {

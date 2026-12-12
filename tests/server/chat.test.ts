@@ -59,6 +59,9 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
     expect(input).toEqual({ question, history: [] });
     expect(append).not.toHaveBeenCalled();
     emit({ type: 'planning' });
+    emit({ type: 'candidata', normaId: 'BOE-A-1994-26003' });
+    emit({ type: 'fetching', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
+    emit({ type: 'evidencia', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
     emit({ type: 'drafting' });
     return result;
   });
@@ -71,7 +74,9 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
   expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
   expect(res.headers.get('connection')).toBe('keep-alive');
   expect(stream).toBe(
-    'event: progress\ndata: {"type":"planning"}\n\nevent: progress\ndata: {"type":"drafting"}\n\n' +
+    'event: progress\ndata: {"type":"planning"}\n\n' +
+    'event: progress\ndata: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"a1"}\n\n' +
+    'event: progress\ndata: {"type":"drafting"}\n\n' +
     `event: final\ndata: ${JSON.stringify({ ...result, conversationId: id })}\n\n`,
   );
   expect(getHistory).toHaveBeenCalledExactlyOnceWith(id, 6);

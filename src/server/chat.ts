@@ -84,7 +84,10 @@ export function createChatHandler({ runQuestion, conversations, historyLimit = 6
         try {
           const id = conversationId ?? await conversations.createConversation();
           const history = await conversations.getHistory(id, historyLimit);
-          const answer = await runQuestion({ question, history }, (progress) => emit('progress', progress));
+          const answer = await runQuestion({ question, history }, (evento) => {
+            if (evento.type === 'candidata' || evento.type === 'evidencia') return;
+            emit('progress', evento);
+          });
           const content = answer.kind === 'answer' ? answer.text : answer.message;
           await conversations.appendExchange(id, question, content, answer);
           emit('final', { ...answer, conversationId: id });

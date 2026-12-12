@@ -11,7 +11,8 @@ import { createFakeProvider } from '../../src/llm/fake';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
 import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
-import { createRunQuestion, relajaciones, runQuestion, type ProgressEvent, type RunDeps, type Turno } from '../../src/pipeline/run';
+import type { EmitirEventoPipeline } from '../../src/pipeline/contrato';
+import { createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
 import { hoyEnMadrid } from '../../src/server/deps';
 import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
 import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
@@ -63,7 +64,7 @@ function setup(
   const llm = createFakeProvider(({ system }) => script(system));
   const complete = vi.spyOn(llm, 'complete');
   const deps: RunDeps = { llm, connectors: [connector], today: () => today, failedRatioThreshold: 0.3, maxEvidence: 8 };
-  const emit = vi.fn<(event: ProgressEvent) => void>();
+  const emit = vi.fn<EmitirEventoPipeline>();
   return { deps, emit, complete, connector };
 }
 
