@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Pool } from 'pg';
 import type { IsoDate } from '../domain/types';
-import { crearTrozos, type BloqueParaIndice } from './trozos';
+import { crearTrozador, type BloqueParaIndice } from './trozos';
 
 async function* leerCopia(pool: Pool): AsyncGenerator<BloqueParaIndice> {
   const client = await pool.connect();
@@ -44,8 +44,9 @@ export async function exportarCopia(pool: Pool, salida: string, fechaReferencia:
   let trozos = 0;
 
   async function* lineas() {
+    const trocear = crearTrozador(fechaReferencia);
     for await (const bloque of leerCopia(pool)) {
-      for (const trozo of crearTrozos(bloque, fechaReferencia)) {
+      for (const trozo of trocear(bloque)) {
         const linea = JSON.stringify(trozo) + '\n';
         hash.update(linea, 'utf8');
         trozos++;

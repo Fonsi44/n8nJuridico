@@ -54,6 +54,23 @@ test.skipIf(!urlProyecto)('exporta por fecha en orden estable desde un esquema p
   });
   const filas = [
     ['boe', 'B', 'pr', 1, [version('Preámbulo B')]],
+    ['boe', 'L', 'a9', 7, [version('Duración mínima')], 'Artículo 9'],
+    ['boe', 'L', 'tiii', 11, [version('TÍTULO III\nDe los arrendamientos para uso distinto')], 'TÍTULO III'],
+    ['boe', 'L', 'pr', 1, [version('Preámbulo de la LAU')], 'Preámbulo'],
+    ['boe', 'L', 'ti', 2, [version('TÍTULO I\nÁmbito de la ley')], 'TÍTULO I'],
+    ['boe', 'L', 'a1', 3, [version('Ámbito de aplicación')], 'Artículo 1'],
+    ['boe', 'L', 'tii', 4, [
+      version('TÍTULO II\nDe los arrendamientos de vivienda'),
+      version('TÍTULO II\nNueva redacción', '2027-01-01'),
+    ], 'TÍTULO II'],
+    ['boe', 'L', 'ci', 5, [version('CAPÍTULO I\nNormas generales')], 'CAPÍTULO I'],
+    ['boe', 'L', 'cii', 6, [version('CAPÍTULO II\nDe la duración del contrato')], 'CAPÍTULO II'],
+    ['boe', 'L', 'cf', 8, [version('CAPÍTULO III\nFuturo', '2027-01-01')], 'CAPÍTULO III'],
+    ['boe', 'L', 'a4', 9, [version('CAPÍTULO I\nReglas citadas en un artículo')], 'Artículo 4'],
+    ['boe', 'L', 'vacío', 10, [version(' \t\n')], 'Artículo vacío'],
+    ['boe', 'L', 'a29', 12, [version('Enajenación')], 'Artículo 29'],
+    ['boe', 'L', 'adicional', 13, [version('Régimen especial')], 'Disposición adicional primera'],
+    ['boe', 'M', 'pr', 1, [version('Otra ley')], 'Preámbulo'],
     ['boe', 'A', 'a', 2, [version('Futuro', '2027-01-01'), version('Actual', '2024-01-01'), version('Antiguo')]],
     ['boe', 'A', 'df', 3, [version('Solo futuro', '2027-01-01')]],
     ['boe', 'A', 'z', 1, [version('Disposición A')]],
@@ -72,16 +89,17 @@ test.skipIf(!urlProyecto)('exporta por fecha en orden estable desde un esquema p
     for (const [source, id, derogada, copia] of [
       ['boe', 'B', true, 'actual'], ['boe', 'A', undefined, 'actual'],
       ['boe', 'C', false, 'obsoleta'], ['otra', 'A', false, 'actual'],
+      ['boe', 'L', false, 'actual'], ['boe', 'M', false, 'actual'],
     ] as const) {
       await pool.query(
         'INSERT INTO source_docs (source, doc_id, metadata, source_updated_at, copy_updated_at) VALUES ($1, $2, $3, $4, $5)',
-        [source, id, { titulo: `Norma ${id}`, derogada }, 'actual', copia],
+        [source, id, { titulo: id === 'L' ? 'Ley de Arrendamientos Urbanos' : `Norma ${id}`, derogada }, 'actual', copia],
       );
     }
-    for (const [source, norma, bloque, posicion, versions] of filas) {
+    for (const [source, norma, bloque, posicion, versions, titulo = `Bloque ${bloque}`] of filas) {
       await pool.query(
         'INSERT INTO source_blocks (source, doc_id, block_id, titulo, copy_position, versions) VALUES ($1, $2, $3, $4, $5, $6)',
-        [source, norma, bloque, `Bloque ${bloque}`, posicion, JSON.stringify(versions)],
+        [source, norma, bloque, titulo, posicion, JSON.stringify(versions)],
       );
     }
     expect(await invocar(...args)).toMatchObject({ codigo: 0 });
@@ -91,10 +109,17 @@ test.skipIf(!urlProyecto)('exporta por fecha en orden estable desde un esquema p
       ['A#z#1', 'Norma A › Bloque z\nDisposición A', false, '2020-01-01'],
       ['A#a#1', 'Norma A › Bloque a\nActual', false, '2024-01-01'],
       ['B#pr#1', 'Norma B › Bloque pr\nPreámbulo B', true, '2020-01-01'],
+      ['L#pr#1', 'Ley de Arrendamientos Urbanos › Preámbulo\nPreámbulo de la LAU', false, '2020-01-01'],
+      ['L#a1#1', 'Ley de Arrendamientos Urbanos › TÍTULO I Ámbito de la ley › Artículo 1\nÁmbito de aplicación', false, '2020-01-01'],
+      ['L#a9#1', 'Ley de Arrendamientos Urbanos › TÍTULO II De los arrendamientos de vivienda › CAPÍTULO II De la duración del contrato › Artículo 9\nDuración mínima', false, '2020-01-01'],
+      ['L#a4#1', 'Ley de Arrendamientos Urbanos › TÍTULO II De los arrendamientos de vivienda › CAPÍTULO II De la duración del contrato › Artículo 4\nCAPÍTULO I\nReglas citadas en un artículo', false, '2020-01-01'],
+      ['L#a29#1', 'Ley de Arrendamientos Urbanos › TÍTULO III De los arrendamientos para uso distinto › Artículo 29\nEnajenación', false, '2020-01-01'],
+      ['L#adicional#1', 'Ley de Arrendamientos Urbanos › Disposición adicional primera\nRégimen especial', false, '2020-01-01'],
+      ['M#pr#1', 'Norma M › Preámbulo\nOtra ley', false, '2020-01-01'],
     ]);
     const recibo = await readFile(manifiesto);
     expect(JSON.parse(recibo.toString())).toEqual({
-      fechaReferencia: fecha, trozos: 3, sha256: createHash('sha256').update(fichero).digest('hex'),
+      fechaReferencia: fecha, trozos: 10, sha256: createHash('sha256').update(fichero).digest('hex'),
     });
     expect(await invocar(...args)).toMatchObject({ codigo: 0 });
     expect(await readFile(salida)).toEqual(fichero);
@@ -111,6 +136,13 @@ test.skipIf(!urlProyecto)('exporta por fecha en orden estable desde un esquema p
       'Norma A › Bloque a\nFuturo',
       'Norma A › Bloque df\nSolo futuro',
       'Norma B › Bloque pr\nPreámbulo B',
+      'Ley de Arrendamientos Urbanos › Preámbulo\nPreámbulo de la LAU',
+      'Ley de Arrendamientos Urbanos › TÍTULO I Ámbito de la ley › Artículo 1\nÁmbito de aplicación',
+      'Ley de Arrendamientos Urbanos › TÍTULO II Nueva redacción › CAPÍTULO II De la duración del contrato › Artículo 9\nDuración mínima',
+      'Ley de Arrendamientos Urbanos › TÍTULO II Nueva redacción › CAPÍTULO III Futuro › Artículo 4\nCAPÍTULO I\nReglas citadas en un artículo',
+      'Ley de Arrendamientos Urbanos › TÍTULO III De los arrendamientos para uso distinto › Artículo 29\nEnajenación',
+      'Ley de Arrendamientos Urbanos › Disposición adicional primera\nRégimen especial',
+      'Norma M › Preámbulo\nOtra ley',
     ]);
   } finally {
     await pool.end();
