@@ -9,7 +9,7 @@ import { verifyQuote } from '../src/core/quotes';
 import { resolveVigencia } from '../src/core/vigencia';
 import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
 import { eurCost } from '../src/llm/budget';
-import { LlmUnavailableError, type LlmProvider } from '../src/llm/provider';
+import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
 import type { FinalAnswer, RunQuestion } from '../src/pipeline/contrato';
 import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
@@ -25,11 +25,13 @@ export const MAX_EVIDENCIA = 8;
 const JUEZ = 'juez-v2';
 const VERSION_BATERIA = /^v\d+\.\d+$/u;
 const ESPERAS_REINTENTO_MS = [1000, 2000];
-const LIMITE_ENTRADA = 64 * 1024;
+const LIMITE_ENTRADA_TOKENS = 95_000;
 const MAX_TOKENS = {
   [PLANNER_SYSTEM]: 2000, [WRITER_SYSTEM]: 4000, [VERIFIER_SYSTEM]: 1000, [IMPLICACION_SYSTEM]: 2000,
 };
 type Peticion = Parameters<LlmProvider['complete']>[0];
+type ContarTokens = (peticion: Peticion) => Promise<number>;
+type Etapa = 'busqueda';
 
 class FalloBoeTransitorio extends Error {}
 class LecturaBoeAusente extends Error {}
@@ -85,13 +87,58 @@ function entradaEstimada(peticion: Peticion, modelo: string): number {
   return Buffer.byteLength(JSON.stringify(peticion)) + Buffer.byteLength(JSON.stringify(modelo)) + 1024;
 }
 
-export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider {
+type CausaEval = Omit<LlmFailureCause, 'sitio' | 'estadoHttp'> & {
+  sitio: 'cota_entrada' | 'cota_salida' | 'verificador_invalido' | 'implicacion_invalida' | 'contador_tokens' | 'etapa_busqueda';
+  entradaEstimada?: number;
+  tokensEntrada?: number;
+  limite?: number;
+  maxTokens?: number;
+  limiteMaxTokens?: number;
+};
+
+function falloModeloEval(mensaje: string, causa: CausaEval, estadoHttp: number | null = null): LlmUnavailableError {
+  // El pipeline conserva la causa íntegra al construir la abstención. Estos sitios son exclusivos del evaluador.
+  const causaTecnica = { ...causa, estadoHttp };
+  return new LlmUnavailableError(mensaje, causaTecnica as unknown as LlmFailureCause);
+}
+
+async function contarEntrada(peticion: Peticion, entrada: number, contarTokens: ContarTokens) {
+  try {
+    const tokens = await contarTokens(peticion);
+    if (!Number.isSafeInteger(tokens) || tokens < 0) throw new RangeError('Recuento de tokens inválido');
+    return tokens;
+  } catch (error) {
+    const estado = error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : null;
+    throw falloModeloEval('No se pudieron contar los tokens de entrada', {
+      sitio: 'contador_tokens', clase: error instanceof Error ? error.name : 'Error',
+      entradaEstimada: entrada, limite: LIMITE_ENTRADA_TOKENS,
+    }, estado);
+  }
+}
+
+async function limitarEntrada(peticion: Peticion, modelo: string, contarTokens: ContarTokens, etapa?: Etapa) {
+  if (peticion.system === PLANNER_SYSTEM) return;
+  const entrada = entradaEstimada(peticion, modelo);
+  const tokensEntrada = entrada > LIMITE_ENTRADA_TOKENS ? await contarEntrada(peticion, entrada, contarTokens) : undefined;
+  const detalle = { entradaEstimada: entrada, limite: LIMITE_ENTRADA_TOKENS, tokensEntrada };
+  if (etapa === 'busqueda') {
+    throw falloModeloEval('La etapa parcial termina tras la búsqueda', { ...detalle, sitio: 'etapa_busqueda', clase: 'etapa_parcial' });
+  }
+  if (tokensEntrada !== undefined && tokensEntrada > LIMITE_ENTRADA_TOKENS) {
+    throw falloModeloEval('La llamada excede la cota de evaluación', { ...detalle, sitio: 'cota_entrada', clase: 'tokens_contados' });
+  }
+}
+
+export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens: ContarTokens, etapa?: Etapa): LlmProvider {
   return { async complete(peticion) {
-    // Con BOE en vivo el tamaño de las versiones se conoce tras planificar. Aplica la cota antes de facturar.
-    if (peticion.advisor || peticion.maxTokens !== MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS]
-      || (peticion.system !== PLANNER_SYSTEM && entradaEstimada(peticion, modelo) > LIMITE_ENTRADA)) {
-      throw new LlmUnavailableError('La llamada excede la cota de evaluación');
+    const limiteMaxTokens = MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS];
+    const soloBusqueda = etapa === 'busqueda' && peticion.system !== PLANNER_SYSTEM;
+    if (!soloBusqueda && (peticion.advisor || peticion.maxTokens !== limiteMaxTokens)) {
+      throw falloModeloEval('La llamada excede la cota de evaluación', {
+        sitio: 'cota_salida', clase: peticion.advisor ? 'advisor' : 'maxTokens', maxTokens: peticion.maxTokens, limiteMaxTokens,
+      });
     }
+    await limitarEntrada(peticion, modelo, contarTokens, etapa);
     const salida = await llm.complete(peticion);
     return comprobarSalida(peticion, salida);
   } };
@@ -99,13 +146,15 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string): LlmProvider
 
 async function comprobarSalida(peticion: Peticion, salida: string): Promise<string> {
   if (peticion.system === VERIFIER_SYSTEM && parseVerificacion(salida) === null) {
-    throw new LlmUnavailableError('El verificador devolvió una salida inválida');
+    throw falloModeloEval('El verificador devolvió una salida inválida', { sitio: 'verificador_invalido', clase: 'salida_invalida' });
   }
   if (peticion.system === IMPLICACION_SYSTEM) {
     // Reutiliza el contrato de implicación sobre la respuesta ya pagada.
     const { pregunta, frases }: { pregunta: string; frases: { texto: string }[] } = JSON.parse(peticion.messages[0]!.content);
     const veredicto = await comprobarImplicacion({ complete: async () => salida }, pregunta, frases.map(({ texto }) => texto));
-    if (veredicto.kind === 'salida_invalida') throw new LlmUnavailableError('La implicación devolvió una salida inválida');
+    if (veredicto.kind === 'salida_invalida') {
+      throw falloModeloEval('La implicación devolvió una salida inválida', { sitio: 'implicacion_invalida', clase: 'salida_invalida' });
+    }
   }
   return salida;
 }
@@ -129,6 +178,7 @@ interface Opciones {
   esfuerzoRedactor?: 'medium' | 'high';
   verificador?: boolean;
   implicacion?: boolean;
+  etapa?: Etapa;
   boe?: BoeEvaluacion;
   esperar?: (ms: number) => Promise<void>;
   presupuesto?: Presupuesto;
@@ -145,14 +195,18 @@ export function comprobarArbolEvaluacion(estadoPorcelana: string): void {
 }
 
 export function opcionesEval(args: string[]) {
-  const { values } = parseArgs({ args, options: { bateria: { type: 'string' }, replicas: { type: 'string' } } });
+  const { values } = parseArgs({ args, options: {
+    bateria: { type: 'string' }, replicas: { type: 'string' }, etapa: { type: 'string' },
+  } });
   const bateria = values.bateria ?? 'v1.1';
   if (!VERSION_BATERIA.test(bateria)) throw new Error('--bateria debe tener el formato vN.N');
   const cantidad = values.replicas ?? '1';
   if (!/^\d+$/u.test(cantidad)) throw new Error('--replicas debe ser un entero positivo');
   const replicas = Number(cantidad);
   validarReplicas(replicas);
-  return { bateria, replicas };
+  const { etapa } = values;
+  if (etapa !== undefined && etapa !== 'busqueda') throw new Error('--etapa debe ser busqueda');
+  return { bateria, replicas, ...(etapa && { etapa: 'busqueda' as const }) };
 }
 
 async function leerBateriaSellada(casosPath: string, prerregistroPath: string, version: string) {
@@ -330,6 +384,8 @@ async function validarBateria(
     else rechazados.push(incidencia);
   };
   let corteBoe: Incidencia | undefined;
+  // La etapa parcial ejercita todo el banco sellado sin ejecutar sus controles de adjudicación.
+  if (opciones.etapa === 'busqueda') return { validos: casos, rechazados, deriva, tecnicos, ...progreso, corteBoe };
   for (const c of casos) {
     try {
       const evidencia = await evidenciaConReintento(c, opciones, progreso, leerNorma, bloquesControl);
@@ -393,10 +449,12 @@ function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, precios: Presupuesto[
   }, modelo);
   // Solo falla la fuente antes del verificador, redactor e implicación. Cada intento admite dos planes.
   const intentos = opciones.boe === undefined ? 1 : 1 + ESPERAS_REINTENTO_MS.length;
-  return intentos * 2 * cotaLlamada(entradaPlan, PLANNER_SYSTEM)
-    + cotaLlamada(LIMITE_ENTRADA, WRITER_SYSTEM)
-    + (opciones.verificador === false ? 0 : cotaLlamada(LIMITE_ENTRADA, VERIFIER_SYSTEM))
-    + (opciones.implicacion ? cotaLlamada(LIMITE_ENTRADA, IMPLICACION_SYSTEM) : 0);
+  const cotaPlan = intentos * 2 * cotaLlamada(entradaPlan, PLANNER_SYSTEM);
+  if (opciones.etapa === 'busqueda') return cotaPlan;
+  return cotaPlan
+    + cotaLlamada(LIMITE_ENTRADA_TOKENS, WRITER_SYSTEM)
+    + (opciones.verificador === false ? 0 : cotaLlamada(LIMITE_ENTRADA_TOKENS, VERIFIER_SYSTEM))
+    + (opciones.implicacion ? cotaLlamada(LIMITE_ENTRADA_TOKENS, IMPLICACION_SYSTEM) : 0);
 }
 
 async function estimarLote(opciones: Opciones, casos: EvalCase[], replicas: number, modelo: string) {
@@ -416,18 +474,24 @@ async function estimarLote(opciones: Opciones, casos: EvalCase[], replicas: numb
   if (!Number.isSafeInteger(costeMicroEur) || costeMicroEur > saldoMicroEur) {
     throw new Error(`La evaluación estima ${costeEstimadoEur.toFixed(4)} € y quedan ${saldoEur.toFixed(4)} €. Se requiere la aprobación del propietario antes de lanzarla.`);
   }
-  return { origen: 'maxTokens', costeEstimadoEur, saldoEur, costePorCasoEur: (Math.max(0, ...porCaso) / 1_000_000) };
+  return {
+    origen: 'maxTokens', limiteEntradaTokens: LIMITE_ENTRADA_TOKENS,
+    costeEstimadoEur, saldoEur, costePorCasoEur: Math.max(0, ...porCaso) / 1_000_000,
+  };
+}
+
+function esCorteDeBusqueda(sitio: string | undefined) {
+  return sitio === 'etapa_busqueda' || sitio === 'contador_tokens';
 }
 
 function corregirFalloFuente(final: FinalAnswer, boe?: BoeEvaluacion): FinalAnswer {
-  if (boe?.falloTransitorio?.() && final.kind === 'abstention' && final.reason === 'llm_no_disponible') {
-    return { ...final, reason: 'fuente_no_disponible' };
-  }
-  return final;
+  if (final.kind !== 'abstention' || final.reason !== 'llm_no_disponible') return final;
+  if (esCorteDeBusqueda(final.causaTecnica?.sitio)) return final;
+  return boe?.falloTransitorio?.() ? { ...final, reason: 'fuente_no_disponible' } : final;
 }
 
 async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
-  const { boe } = opciones;
+  const { boe, etapa } = opciones;
   const veredictos: Verdict[] = [];
   const respuestas: ReturnType<typeof describirRespuesta>[] = [];
   const erroresPipeline: Incidencia[] = [];
@@ -445,12 +509,15 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
         return asistida;
       });
+      if (etapa === 'busqueda') respuestas.push(describirRespuesta(c.id, respuesta));
       if (boe?.bloqueo() !== undefined) {
         return { veredictos, respuestas, erroresPipeline, ...progreso,
           corteBoe: { caseId: c.id, motivo: `BOE respondió HTTP ${boe.bloqueo()}` } };
       }
-      veredictos.push(judge(c, respuesta));
-      respuestas.push(describirRespuesta(c.id, respuesta));
+      if (etapa !== 'busqueda') {
+        veredictos.push(judge(c, respuesta));
+        respuestas.push(describirRespuesta(c.id, respuesta));
+      }
     } catch (error) {
       const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error) };
       if (boe?.bloqueo() !== undefined) return { veredictos, respuestas, erroresPipeline, ...progreso, corteBoe: incidencia };
@@ -463,7 +530,7 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
 function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: string, modelo: string, sha256Fixtures?: string) {
   const { umbral, presupuesto } = opciones;
   return {
-    juez: JUEZ, bateria, sha256Bateria, sha256Fixtures: sha256Fixtures, fuente: opciones.boe ? 'boe-vivo' : 'fixtures',
+    ...(opciones.etapa === 'busqueda' ? { etapa: opciones.etapa, etapaParcial: true } : { juez: JUEZ }), bateria, sha256Bateria, sha256Fixtures: sha256Fixtures, fuente: opciones.boe ? 'boe-vivo' : 'fixtures',
     revisionGit: opciones.revisionGit, umbral, modelo, sha256CambiosGit: createHash('sha256').update('').digest('hex'),
     esfuerzoRedactor: opciones.esfuerzoRedactor ?? 'medium', verificador: opciones.verificador ?? true,
     implicacion: opciones.implicacion ?? false, precios: presupuesto?.precios,
@@ -499,6 +566,34 @@ function etiquetaLote(bateria: string, replicas: number, aprobado: boolean) {
   return { v1Aprobada, aprobadoDesarrollo: aprobado && !v1Aprobada };
 }
 
+function resumirBusqueda(resultados: Awaited<ReturnType<typeof evaluarCasos>>, total: number) {
+  const fallos = resultados.respuestas.filter((respuesta) => respuesta.kind === 'abstention');
+  const peticionesGrandesRechazadas = fallos.filter(({ causaTecnica }) =>
+    causaTecnica !== undefined && esCorteDeBusqueda(causaTecnica.sitio)
+    && 'entradaEstimada' in causaTecnica && Number(causaTecnica.entradaEstimada) > LIMITE_ENTRADA_TOKENS,
+  ).length;
+  const tecnicas = fallos.filter(({ reason, causaTecnica }) =>
+    String(causaTecnica?.sitio) !== 'etapa_busqueda' && ['llm_no_disponible', 'fuente_no_disponible', 'presupuesto'].includes(reason),
+  ).length;
+  const erroresTecnicos = resultados.erroresPipeline.length + tecnicas;
+  return { total, tecnicas, erroresTecnicos, peticionesGrandesRechazadas, reintentos: resultados.reintentos };
+}
+
+function resumirReplica(
+  etapa: Etapa | undefined, resultados: Awaited<ReturnType<typeof evaluarCasos>>, veredictos: Verdict[],
+  casos: EvalCase[], opciones: NonNullable<Parameters<typeof summarize>[2]>, corteBoe?: Incidencia,
+) {
+  if (etapa === 'busqueda') {
+    const resumen = resumirBusqueda(resultados, casos.length);
+    return {
+      resumen: { ...resumen, codigoSalida: corteBoe || resumen.erroresTecnicos > casos.length * 0.02 ? 2 : 0 },
+      mensaje: corteBoe?.motivo,
+    };
+  }
+  const resumen = summarize(veredictos, casos, opciones);
+  return { resumen, mensaje: resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : corteBoe?.motivo };
+}
+
 export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   validarReplicas(replicas);
   const { casosPath, prerregistroPath, salidaDir, ahora, presupuesto, boe } = opciones;
@@ -515,6 +610,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   const lote = `${inicio.replaceAll(':', '-')}-${randomUUID()}`;
   await mkdir(salidaDir, { recursive: true });
 
+  const etapaArchivo = opciones.etapa === 'busqueda' ? '-busqueda' : '';
   async function ejecutarReplica(replica: number) {
     const gastoInicial = presupuesto?.gastoEvaluacionEur() ?? 0;
     const desde = boe?.consultas.length;
@@ -523,12 +619,11 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
     const costeEur = presupuesto === undefined ? undefined
       : Math.round((presupuesto.gastoEvaluacionEur() - gastoInicial) * 1_000_000) / 1_000_000;
     const veredictos = [...resultados.veredictos, ...validacion.tecnicos];
-    const resumen = summarize(veredictos, casos, {
+    const { resumen, mensaje } = resumirReplica(opciones.etapa, resultados, veredictos, casos, {
       enVivo: boe !== undefined, deriva: validacion.deriva.map(({ caseId }) => caseId),
       reintentos: resultados.reintentos + validacion.reintentos, bloqueada: corteBoe !== undefined,
-    });
-    const mensaje = resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : corteBoe?.motivo;
-    const archivo = `${lote}-r${replica}.json`;
+    }, corteBoe);
+    const archivo = `${lote}${etapaArchivo}-r${replica}.json`;
     const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
     return {
       ...config, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
@@ -540,17 +635,23 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   const informes: [Awaited<ReturnType<typeof ejecutarReplica>>, ...Awaited<ReturnType<typeof ejecutarReplica>>[]] = [
     await ejecutarReplica(1),
   ];
-  for (let replica = 2; replica <= replicas && !informes.at(-1)?.corteBoe; replica++) {
+  for (let replica = 2; replica <= replicas && informes.at(-1)?.resumen.codigoSalida !== 2; replica++) {
     informes.push(await ejecutarReplica(replica));
   }
   const codigoSalida = informes.reduce<number>((peor, informe) => Math.max(peor, informe.resumen.codigoSalida), 0);
-  const aprobado = codigoSalida === 0;
+  const aprobado = codigoSalida === 0 && opciones.etapa !== 'busqueda';
   const etiqueta = etiquetaLote(bateria, replicas, aprobado);
-  for (const informe of informes) {
-    Object.assign(informe.resumen, etiqueta);
+  const etiquetar = (informe: Awaited<ReturnType<typeof ejecutarReplica>>) => ({
+    ...informe, resumen: { ...informe.resumen, ...etiqueta },
+  });
+  const [primero, ...resto] = informes;
+  const publicados: [ReturnType<typeof etiquetar>, ...ReturnType<typeof etiquetar>[]] = [
+    etiquetar(primero), ...resto.map(etiquetar),
+  ];
+  for (const informe of publicados) {
     await guardarInforme(salidaDir, informe.archivo, JSON.stringify(informe, null, 2) + '\n');
   }
-  return { informes, aprobado, ...etiqueta, codigoSalida, duracionEstimadaSegundos };
+  return { informes: publicados, aprobado, ...etiqueta, codigoSalida, duracionEstimadaSegundos };
 }
 
 export async function ejecutarEvaluacion(opciones: Opciones) {

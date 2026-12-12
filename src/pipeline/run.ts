@@ -213,7 +213,9 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
 }
 
 function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
-  if (error instanceof BudgetExceededError) return abstain(state, 'presupuesto');
+  if (error instanceof BudgetExceededError) {
+    return abstain(state, 'presupuesto', undefined, { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null });
+  }
   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
   console.error('[runQuestion] error inesperado', logDetail(error));

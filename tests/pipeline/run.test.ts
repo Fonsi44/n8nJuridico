@@ -705,6 +705,15 @@ test.each([
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
+test('el presupuesto agotado conserva su causa técnica', async () => {
+  const { deps, emit, complete } = setup();
+  complete.mockRejectedValueOnce(new BudgetExceededError('fallo interno'));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    kind: 'abstention', reason: 'presupuesto',
+    causaTecnica: { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null },
+  });
+});
+
 test('la abstención del redactor conserva la causa técnica y el mensaje público', async () => {
   const { deps, emit, complete } = setup();
   const causa = { sitio: 'conexion', clase: 'InternalServerError', estadoHttp: 503 } as const;

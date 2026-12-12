@@ -1,6 +1,7 @@
 // NUEVO-PORQUE: pnpm eval. Monta runQuestion con Haiku real (mismo proveedor y control de gasto que el chat, D3/D9)
 // y el mismo conector del BOE con caché de Postgres.
 import { execFileSync } from 'node:child_process';
+import Anthropic from '@anthropic-ai/sdk';
 import pg from 'pg';
 import { createPgSpendStore } from '../src/llm/budget';
 import { createProvider } from '../src/llm/provider';
@@ -19,7 +20,7 @@ function resolverRevisionGit(): string {
   return revision;
 }
 
-const { bateria, replicas } = opcionesEval(process.argv.slice(2));
+const { bateria, replicas, etapa } = opcionesEval(process.argv.slice(2));
 const revisionGit = (() => {
   try {
     return resolverRevisionGit();
@@ -36,7 +37,21 @@ const pool = new pg.Pool({ connectionString: databaseUrl });
 try {
   let gastoMicroEur = 0n;
   const spend = createPgSpendStore(pool, (micros) => { gastoMicroEur += micros; });
-  const llm = limitarModeloEval(createProvider(process.env, { spend }), process.env.LLM_MODEL ?? '');
+  const provider = createProvider(process.env, { spend });
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
+  const modelo = process.env.LLM_MODEL ?? '';
+  const llm = limitarModeloEval(provider, modelo, async ({ system, messages, effort, jsonSchema }) => {
+    const { input_tokens } = await client.messages.countTokens({
+      model: modelo,
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+      messages,
+      output_config: {
+        effort: effort ?? 'medium',
+        ...(jsonSchema && { format: { type: 'json_schema', schema: jsonSchema } }),
+      },
+    });
+    return input_tokens;
+  }, etapa);
   const ahora = () => new Date();
   const vigilancia = vigilarBoe(fetch, ahora);
   const boe = { ...vigilancia, connector: crearConectorBoe(pool, vigilancia.fetch) };
@@ -47,7 +62,7 @@ try {
       llm, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
     }),
     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
-    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador, implicacion,
+    revisionGit, modelo: process.env.LLM_MODEL, esfuerzoRedactor, verificador, implicacion, etapa,
     presupuesto: {
       topeEur: Number(process.env.ANTHROPIC_BUDGET_EUR),
       precios: {
@@ -75,7 +90,9 @@ try {
     aprobadoDesarrollo: lote.aprobadoDesarrollo, duracionEstimadaSegundos: lote.duracionEstimadaSegundos,
     informes: lote.informes.map(({ archivo, replica, resumen, deriva, corteBoe }) => ({ archivo, replica, resumen, deriva, corteBoe })),
   };
-  console.log(JSON.stringify(resumen, null, 2));
+  console.log(JSON.stringify({
+    ...resumen, ...(etapa && { etapa, etapaParcial: true }), estimacion: primero.estimacion,
+  }, null, 2));
   process.exitCode = lote.codigoSalida;
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

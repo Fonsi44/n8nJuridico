@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { parseIsoDate } from '../../src/domain/types';
+import { WRITER_SYSTEM } from '../../src/pipeline/prompts';
 
 const dobles = vi.hoisted(() => ({
   conector: { source: 'boe' as const },
@@ -7,15 +8,18 @@ const dobles = vi.hoisted(() => ({
   montarPipeline: vi.fn(),
   ejecutar: vi.fn(),
   end: vi.fn(),
+  contar: vi.fn(),
+  complete: vi.fn(() => { throw new Error('prohibido llamar al modelo'); }),
 }));
 
 vi.mock('node:child_process', () => ({
   execFileSync: vi.fn().mockReturnValueOnce('a'.repeat(40)).mockReturnValueOnce(''),
 }));
+vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { countTokens: dobles.contar }; } }));
 vi.mock('pg', () => ({ default: { Pool: class { end = dobles.end; } } }));
 vi.mock('../../src/llm/provider', async (importar) => ({
   ...(await importar<typeof import('../../src/llm/provider')>()),
-  createProvider: () => ({ complete: vi.fn(() => { throw new Error('prohibido llamar al modelo'); }) }),
+  createProvider: () => ({ complete: dobles.complete }),
 }));
 vi.mock('../../src/server/deps', async (importar) => ({
   ...(await importar<typeof import('../../src/server/deps')>()),
@@ -24,7 +28,7 @@ vi.mock('../../src/server/deps', async (importar) => ({
 vi.mock('../../src/pipeline/run', () => ({ createRunQuestion: dobles.montarPipeline }));
 vi.mock('../../eval/run', async (importar) => ({
   ...(await importar<typeof import('../../eval/run')>()),
-  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1 }),
+  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1, etapa: 'busqueda' }),
   ejecutarReplicas: dobles.ejecutar,
 }));
 
@@ -33,14 +37,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('la CLI conecta el BOE compartido e IMPLICACION con el pipeline y el lote', async () => {
+test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema en la etapa de búsqueda', async () => {
   vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
   vi.stubEnv('IMPLICACION', 'on');
+  vi.stubEnv('LLM_MODEL', 'claude-haiku-5-5');
+  dobles.contar.mockResolvedValue({ input_tokens: 95_001 });
   dobles.crearConector.mockReturnValue(dobles.conector);
   dobles.ejecutar.mockImplementation(async (opciones, replicas) => {
     expect(replicas).toBe(1);
-    expect(opciones).toMatchObject({ implicacion: true, boe: { connector: dobles.conector } });
+    expect(opciones).toMatchObject({ etapa: 'busqueda', implicacion: true, boe: { connector: dobles.conector } });
     opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector);
+    const messages = [{ role: 'user', content: 'a'.repeat(100_000) }];
+    const schema = { type: 'object', additionalProperties: false };
+    const [{ llm }] = dobles.montarPipeline.mock.calls[0]!;
+    await expect(llm.complete({
+      system: WRITER_SYSTEM, messages, maxTokens: 4000, effort: 'high', jsonSchema: schema,
+    })).rejects.toMatchObject({ causa: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 } });
+    expect(dobles.contar).toHaveBeenCalledExactlyOnceWith({
+      model: 'claude-haiku-5-5',
+      system: [{ type: 'text', text: WRITER_SYSTEM, cache_control: { type: 'ephemeral' } }],
+      messages,
+      output_config: { effort: 'high', format: { type: 'json_schema', schema } },
+    });
+    expect(dobles.complete).not.toHaveBeenCalled();
     return { informes: [{ resumen: {}, archivo: 'fixture.json' }], codigoSalida: 0 };
   });
   const consola = vi.spyOn(console, 'log').mockImplementation(() => {});
