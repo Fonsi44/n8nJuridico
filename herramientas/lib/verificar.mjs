@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: T30. El contrato de los grupos de CI se comprueba sin lanzar herramientas.
 import { createHash, randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -16,6 +17,10 @@ export function seleccionarComprobaciones(grupo) {
     case "todo": return [...comprobacionesCi, ...seleccionarComprobaciones("mutaciones")];
     default: throw new Error(`grupo de verificación desconocido: ${grupo}`);
   }
+}
+
+export function directorioVerificados() {
+  return path.resolve(process.env.N8N_VERIFICADOS_DIR || path.join(homedir(), ".local/state/n8njuridico/verificados"));
 }
 
 export function huellaProducto(git, oid) {
@@ -51,13 +56,13 @@ function guardarVerificacion(archivo, oid) {
 }
 
 export function verificarProductoPush({
-  directorio, huella, oid, argumentos = [], repoCorrecto = true, comprobar, anunciar = console.log,
+  directorio, huella, oid, argumentos = [], repoCorrecto = true, forzar = false, comprobar, anunciar = console.log,
 }) {
   // Solo pnpm verificar sin argumentos ejecuta la puerta completa del push.
   if (argumentos.length) return comprobar(argumentos);
 
   const archivo = path.join(directorio, huella);
-  const anterior = oidVerificado(archivo);
+  const anterior = forzar ? undefined : oidVerificado(archivo);
   if (anterior) {
     anunciar(`producto ya verificado en ${anterior}`);
     return null;

@@ -11,9 +11,9 @@
 //   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
 import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
+import path, { matchesGlob } from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { comprobarEncargo, componerPrompt, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
   MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
@@ -360,7 +360,7 @@ function aplicarTarjeta(plan, punta) {
   return git(worktree, "rev-parse", "HEAD");
 }
 
-function verificarPunta(temporal, punta, main) {
+function verificarPunta(temporal, punta, main, forzar = false) {
   // verificar push destruye su copia del árbol al salir. Conserva el informe justo
   // después de la única llamada a pnpm verificar, en el mismo directorio que la produjo.
   const informe = path.join(temporal, "mutation.json");
@@ -372,50 +372,109 @@ if [ "$#" -eq 1 ] && [ "$1" = verificar ]; then
   cp reports/mutation/mutation.json "$N8N_INTEGRAR_INFORME"
 fi
 `, { mode: 0o700 });
-  const verificacion = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
-    cwd: RAIZ,
-    env: { ...process.env, PATH: `${temporal}${path.delimiter}${process.env.PATH}`,
-      N8N_INTEGRAR_PATH: process.env.PATH, N8N_INTEGRAR_INFORME: informe },
-    input: `refs/heads/main ${punta} refs/heads/main ${main}\n`,
-    stdio: ["pipe", "inherit", "inherit"],
-  });
+  const args = ["herramientas/verificar.mjs", "push"];
+  if (forzar) args.push("--forzar-producto");
+  const registro = fs.openSync(path.join(temporal, "verificar.log"), "w");
+  let verificacion;
+  try {
+    verificacion = spawnSync(process.execPath, args, {
+      cwd: RAIZ,
+      env: { ...process.env, PATH: `${temporal}${path.delimiter}${process.env.PATH}`,
+        N8N_INTEGRAR_PATH: process.env.PATH, N8N_INTEGRAR_INFORME: informe },
+      input: `refs/heads/main ${punta} refs/heads/main ${main}\n`,
+      stdio: ["pipe", registro, "inherit"],
+    });
+  } finally {
+    fs.closeSync(registro);
+  }
+  const salida = fs.readFileSync(path.join(temporal, "verificar.log"), "utf8");
+  process.stdout.write(salida);
   if (verificacion.status !== 0) {
     throw new Error(`falla verificar push (${verificacion.error?.message ?? verificacion.status}); revisa la comprobación indicada arriba`);
   }
-  if (!fs.existsSync(informe)) throw new Error("verificar push no produjo el informe JSON de Stryker");
-  return JSON.parse(fs.readFileSync(informe, "utf8"));
+  if (fs.existsSync(informe)) return JSON.parse(fs.readFileSync(informe, "utf8"));
+  if (!forzar && /^producto ya verificado en (?:[a-f0-9]{40}|[a-f0-9]{64})$/m.test(salida)) return null;
+  throw new Error("verificar push no produjo el informe JSON de Stryker");
 }
 
-function comprobarPuntuaciones(punta, tarjetas, informe) {
+function rutasPuntuables(punta, tarjetas) {
   const finales = new Set(git(RAIZ, "ls-tree", "-r", "--name-only", "-z", punta).split("\0"));
+  if (!finales.has("stryker.config.json")) return [];
+  const { mutate } = JSON.parse(git(RAIZ, "show", `${punta}:stryker.config.json`));
+  return tarjetas.flatMap(({ tarjeta, rutas }) => rutas.filter((ruta) =>
+    finales.has(ruta) && mutate.some((patron) => !patron.startsWith("!") && matchesGlob(ruta, patron))
+    && !mutate.some((patron) => patron.startsWith("!") && matchesGlob(ruta, patron.slice(1)))
+  ).map((ruta) => ({ tarjeta, ruta })));
+}
+
+function extraerPuntuaciones(informe) {
   const archivos = informe?.files;
   if (!archivos || typeof archivos !== "object" || Array.isArray(archivos)) throw new Error("informe Stryker sin objeto files");
+  const estados = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "CompileError", "RuntimeError"];
+  const puntuaciones = Object.create(null);
+  for (const [ruta, datos] of Object.entries(archivos)) {
+    const mutantes = datos?.mutants;
+    if (!Array.isArray(mutantes) || mutantes.some((m) => !estados.includes(m?.status))) continue;
+    const detectados = mutantes.filter(({ status }) => status === "Killed" || status === "Timeout").length;
+    const noDetectados = mutantes.filter(({ status }) => status === "Survived" || status === "NoCoverage").length;
+    const total = detectados + noDetectados;
+    puntuaciones[ruta] = total ? (100 * detectados) / total : null;
+  }
+  return puntuaciones;
+}
+
+const puntuacionValida = (valor) => valor === null || (typeof valor === "number" && valor >= 0 && valor <= 100);
+
+function comprobarPuntuaciones(rutas, puntuaciones) {
   const fallos = [];
-  for (const { tarjeta, rutas } of tarjetas) {
-    for (const ruta of rutas) {
-      const nombre = `${tarjeta} ${ruta}`;
-      if (!finales.has(ruta) || !/^(?:src|eval)\/.*\.ts$/.test(ruta) || ruta === "eval/cli.ts") {
-        console.log(`${nombre}: fuera del alcance del Stryker de la punta`);
-        continue;
-      }
-      const mutantes = archivos[ruta]?.mutants;
-      const estados = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "CompileError", "RuntimeError"];
-      if (!Array.isArray(mutantes) || mutantes.some((m) => !estados.includes(m?.status))) {
-        fallos.push(`${nombre}: sin datos válidos en el informe Stryker`);
-        continue;
-      }
-      const detectados = mutantes.filter(({ status }) => status === "Killed" || status === "Timeout").length;
-      const noDetectados = mutantes.filter(({ status }) => status === "Survived" || status === "NoCoverage").length;
-      const total = detectados + noDetectados;
-      const puntuacion = total ? (100 * detectados) / total : null;
-      console.log(`${nombre}: ${puntuacion === null ? "sin mutantes puntuables" : `${puntuacion.toFixed(2)} %`}`);
-      if (puntuacion !== null && puntuacion < 85) fallos.push(`${nombre}: por debajo del 85 %`);
+  for (const { tarjeta, ruta } of rutas) {
+    const nombre = `${tarjeta} ${ruta}`;
+    const puntuacion = puntuaciones[ruta];
+    if (!puntuacionValida(puntuacion)) {
+      fallos.push(`${nombre}: sin datos válidos en el informe Stryker`);
+      continue;
     }
+    console.log(`${nombre}: ${puntuacion === null ? "sin mutantes puntuables" : `${puntuacion.toFixed(2)} %`}`);
+    if (puntuacion !== null && puntuacion < 85) fallos.push(`${nombre}: por debajo del 85 %`);
   }
   if (fallos.length) throw new Error(fallos.join("\n"));
 }
 
-function integrar(args) {
+async function verificarPuntuaciones(temporal, punta, main, cambios) {
+  const { directorioVerificados, huellaProducto } = await import("./lib/verificar.mjs");
+  const rutas = rutasPuntuables(punta, cambios);
+  const huella = huellaProducto((...args) => execFileSync("git", args, {
+    cwd: RAIZ, encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
+  }), punta);
+  const archivo = path.join(directorioVerificados(), `${huella}.stryker.json`);
+  let informe = verificarPunta(temporal, punta, main);
+  if (informe === null) {
+    if (!rutas.length) return;
+    let guardadas;
+    try { guardadas = JSON.parse(fs.readFileSync(archivo, "utf8")); } catch { /* Se vuelve a verificar. */ }
+    if (guardadas && rutas.every(({ ruta }) => Object.hasOwn(guardadas, ruta) && puntuacionValida(guardadas[ruta]))) {
+      comprobarPuntuaciones(rutas, guardadas);
+      return;
+    }
+    informe = verificarPunta(temporal, punta, main, true);
+  }
+  const puntuaciones = extraerPuntuaciones(informe);
+  const provisional = `${archivo}.${randomUUID()}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(provisional, JSON.stringify(puntuaciones), { flag: "wx", mode: 0o600 });
+    fs.renameSync(provisional, archivo);
+  } catch (error) {
+    console.warn(`integrar: no se pudieron guardar las puntuaciones (${error.message})`);
+    try { fs.rmSync(provisional, { force: true }); } catch { /* No se publicó la caché. */ }
+  }
+  comprobarPuntuaciones(rutas, puntuaciones);
+}
+
+const cambiosVersionados = () => git(RAIZ, "status", "--porcelain", "--untracked-files=no", "--",
+  ".", ":(exclude)docs/encargos/RECIBOS/");
+
+async function integrar(args) {
   const opcionAutor = args.indexOf("--autor-claude");
   const tarjetas = opcionAutor < 0 ? args : args.slice(0, opcionAutor);
   const rutas = opcionAutor < 0 ? [] : args[opcionAutor + 1]?.split(",").map((ruta) => ruta.trim());
@@ -423,7 +482,7 @@ function integrar(args) {
       (opcionAutor >= 0 && (args.length !== opcionAutor + 2 || !rutas?.every((ruta) => ruta && !/[\r\n]/.test(ruta))))) {
     throw new Error("uso: node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]");
   }
-  if (git(RAIZ, "symbolic-ref", "--short", "HEAD") !== "main" || git(RAIZ, "status", "--porcelain", "--untracked-files=no")) {
+  if (git(RAIZ, "symbolic-ref", "--short", "HEAD") !== "main" || cambiosVersionados()) {
     throw new Error("integrar requiere main activo y limpio de cambios versionados");
   }
   const main = git(RAIZ, "rev-parse", "HEAD");
@@ -432,13 +491,13 @@ function integrar(args) {
   const candado = path.join(temporales, ".integrar.lock");
   fs.mkdirSync(candado);
   try {
-    integrarLote(tarjetas, main, rutas, candado);
+    await integrarLote(tarjetas, main, rutas, candado);
   } finally {
     fs.rmSync(candado, { recursive: true, force: true });
   }
 }
 
-function integrarLote(tarjetas, main, rutas, temporal) {
+async function integrarLote(tarjetas, main, rutas, temporal) {
   const planes = tarjetas.map((tarjeta, i) => prepararIntegracion(tarjeta, main, rutas, temporal, i));
   for (const ruta of rutas) {
     if (!planes.some(({ autoria }) => autoria.includes(ruta))) throw new Error(`ruta de Autor-claude sin cambios: ${ruta}`);
@@ -451,10 +510,9 @@ function integrarLote(tarjetas, main, rutas, temporal) {
     cambios.push({ tarjeta: plan.tarjeta, rutas: cambiosEn(RAIZ, punta, siguiente) });
     punta = siguiente;
   }
-  const informe = verificarPunta(temporal, punta, main);
-  comprobarPuntuaciones(punta, cambios, informe);
+  await verificarPuntuaciones(temporal, punta, main, cambios);
   if (git(RAIZ, "symbolic-ref", "HEAD") !== "refs/heads/main" || git(RAIZ, "rev-parse", "HEAD") !== main ||
-      git(RAIZ, "status", "--porcelain", "--untracked-files=no")) {
+      cambiosVersionados()) {
     throw new Error("main cambió durante la integración; vuelve a verificar el lote");
   }
   git(RAIZ, "merge", "--ff-only", punta);
@@ -473,7 +531,7 @@ switch (orden) {
   case "auditar":
   case "auditado":
     try {
-      if (orden === "integrar") integrar(args);
+      if (orden === "integrar") await integrar(args);
       else if (orden === "auditar") auditar();
       else auditado(args[0]);
     } catch (error) {

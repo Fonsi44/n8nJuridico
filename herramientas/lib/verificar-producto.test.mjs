@@ -80,3 +80,16 @@ test("reutiliza un éxito completo e informa del OID que se verificó", (t) => {
     ...opciones, huella: "d".repeat(64), comprobar: () => "hay que verificar el nuevo árbol",
   }), "hay que verificar el nuevo árbol");
 });
+
+test("forzar ignora una marca y conserva la anterior si falla la comprobación", (t) => {
+  const directorio = temporal(t);
+  const huella = "a".repeat(64);
+  const opciones = { directorio, huella, oid: "b".repeat(40), comprobar: () => null };
+  assert.equal(verificar.verificarProductoPush(opciones), null);
+  const archivo = path.join(directorio, huella);
+  const original = fs.readFileSync(archivo, "utf8");
+  assert.equal(verificar.verificarProductoPush({
+    ...opciones, forzar: true, comprobar: () => "falló Stryker",
+  }), "falló Stryker");
+  assert.equal(fs.readFileSync(archivo, "utf8"), original);
+});

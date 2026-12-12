@@ -13,6 +13,8 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
   La CI semanal ejecuta Stryker global (ver [[calidad]]). El pre-push verifica el producto con Stryker global
   por cada huella de árbol fuera de `docs/`. Cuando ya hay una verificación completa de esa huella,
   indica el OID verificado y vuelve a ejecutar las comprobaciones del repositorio.
+  `codex.mjs integrar` guarda las puntuaciones de Stryker por archivo con esa huella y las reutiliza; si faltan, verifica
+  con `--forzar-producto`. Su puerta de main limpio no cuenta los recibos de `docs/encargos/RECIBOS/`.
 - **Recursos de la cola.** Suite, Stryker y `verificar` comparten la cola por defecto. `--exclusivo` da un turno en solitario.
   Se admiten trabajos con al menos un 15 % libre de CPU y memoria y cupo para un proceso. Se asigna el menor
   de tres límites: el 85 % de los núcleos redondeado hacia abajo menos los procesos ya reservados, los núcleos

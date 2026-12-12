@@ -128,7 +128,7 @@ function repositorioTemporal(t) {
   fs.cpSync(path.join(raiz, "herramientas/lib"), path.join(repo, "herramientas/lib"), {
     recursive: true, filter: (ruta) => !ruta.endsWith(".test.mjs"),
   });
-  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: caja, TMPDIR: caja };
+  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: caja, TMPDIR: caja, N8N_VERIFICADOS_DIR: path.join(caja, "marcas") };
   for (const variable of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).trim().split("\n")) {
     delete env[variable];
   }
@@ -160,11 +160,14 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 const entrada = fs.readFileSync(0, 'utf8');
 fs.appendFileSync(path.join(process.env.HOME, 'verificaciones'), process.argv[2] + ' ' + entrada);
+if (process.argv.includes('--forzar-producto')) fs.appendFileSync(path.join(process.env.HOME, 'forzado'), 'sí');
+else if (process.env.PRUEBA_CACHE) { console.log('producto ya verificado en ' + 'a'.repeat(40)); process.exit(0); }
 if (process.env.PRUEBA_FALLO) { console.error('verificar: falla la comprobación de cobertura'); process.exit(1); }
 const copia = fs.mkdtempSync(path.join(process.env.HOME, 'copia-'));
 try { execFileSync('pnpm', ['verificar'], { cwd: copia }); }
 finally { fs.rmSync(copia, { recursive: true }); }
 `);
+  escribir("repo/stryker.config.json", JSON.stringify({ mutate: ["src/**/*.ts"] }));
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", "base");
   const base = git(repo, "rev-parse", "HEAD");
@@ -319,3 +322,48 @@ setInterval(() => {}, 1000);
     assert.equal(fs.existsSync(path.join(worktree, "tmp_codex/.lanzar.lock")), false);
   });
 }
+
+for (const caso of ["documental", "sin puntuaciones", "con puntuaciones", "recibo modificado"]) {
+  test(`integrar T51 — ${caso}`, (t) => {
+    const f = repositorioTemporal(t);
+    const una = f.tarjeta(1);
+    let ruta = "src/f1.ts";
+    if (caso === "documental") {
+      fs.unlinkSync(path.join(una.worktree, ruta));
+      ruta = "docs/nota.md";
+      f.escribir(`wt1/${ruta}`, "nota");
+    }
+    if (caso === "recibo modificado") {
+      const recibo = "docs/encargos/RECIBOS/en-curso.md";
+      f.escribir(`repo/${recibo}`, "antes");
+      f.git(f.repo, "add", recibo);
+      f.git(f.repo, "commit", "-qm", "recibo");
+      f.escribir(`repo/${recibo}`, "durante");
+    }
+    f.escribir("informe.json", informeDe());
+    const args = ["integrar", una.id, "--autor-claude", ruta];
+    if (caso === "con puntuaciones") {
+      const primera = f.ejecutar(args);
+      assert.equal(primera.status, 0, primera.stdout + primera.stderr);
+      f.git(f.repo, "reset", "--hard", f.base);
+      f.tarjeta(1);
+      fs.unlinkSync(path.join(f.caja, "informe.json"));
+    }
+    const r = f.ejecutar(args, { PRUEBA_CACHE: caso === "recibo modificado" ? "" : "1" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(fs.existsSync(path.join(f.caja, "forzado")), caso === "sin puntuaciones");
+  });
+}
+
+test("localiza nietos huérfanos dentro del worktree sin tomar un prefijo vecino", { skip: process.platform === "linux" }, (t) => {
+  const f = repositorioTemporal(t);
+  const cwd = fs.realpathSync(f.repo);
+  f.escribir("bin/lsof", `#!/bin/sh
+printf '%s\n' p900001 R1 'n${cwd}' p900002 R1 'n${cwd}/src' p900003 R1 'n${cwd}b/src'
+`, 0o755);
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e",
+    'import { localizarProcesos } from "./herramientas/lib/codex.mjs"; console.log(JSON.stringify(localizarProcesos([], process.cwd()).sort()));'],
+  { cwd, env: f.env, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [900001, 900002]);
+});

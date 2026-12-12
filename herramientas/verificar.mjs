@@ -3,19 +3,18 @@
 // Uso: node herramientas/verificar.mjs [todo]   todas las comprobaciones del checkout
 //      node herramientas/verificar.mjs ci       todas las comprobaciones salvo Stryker
 //      node herramientas/verificar.mjs mutaciones   solo Stryker con Postgres
-//      node herramientas/verificar.mjs push     pre-push: lee de stdin los OID enviados
+//      node herramientas/verificar.mjs push [--forzar-producto]   pre-push: lee de stdin los OID enviados
 //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
 //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
 // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
 import fs from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import {
-  comprobacionesRepo, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
+  comprobacionesRepo, directorioVerificados, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
 } from "./lib/verificar.mjs";
 
 if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
@@ -109,7 +108,8 @@ function verificarCopiaPreparada(contexto) {
     const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
     // Las marcas identifican commits. Los árboles de prueba se comprueban sin persistir estado.
     const fallo = gitCopia("cat-file", "-t", oid).trim() === "commit" ? verificarProductoPush({
-      directorio: path.join(homedir(), ".local/state/n8njuridico/verificados"),
+      directorio: directorioVerificados(),
+      forzar: contexto.forzar,
       huella: huellaProducto(gitCopia, oid),
       oid, repoCorrecto: fallos.length === 0, comprobar,
     }) : comprobar();
@@ -173,7 +173,7 @@ function materializarIndice(cwd, envGit) {
   return tamanos;
 }
 
-function verificarCopia(oid) {
+function verificarCopia(oid, forzar) {
   const temporales = path.join(RAIZ, "tmp_codex/salidas");
   fs.mkdirSync(temporales, { recursive: true });
   const dir = fs.mkdtempSync(path.join(temporales, "verificar-"));
@@ -193,13 +193,13 @@ function verificarCopia(oid) {
       fs.copyFileSync(indice, envGit.GIT_INDEX_FILE);
     }
     const bytesPreparados = materializarIndice(cwd, envGit);
-    return verificarCopiaPreparada({ cwd, envGit, staged: !oid, oid, bytesPreparados });
+    return verificarCopiaPreparada({ cwd, envGit, staged: !oid, oid, bytesPreparados, forzar });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function verificarPush(entrada) {
+function verificarPush(entrada, forzar) {
   const oids = new Set();
   for (const linea of entrada.trim().split("\n").filter(Boolean)) {
     const campos = linea.trim().split(/\s+/);
@@ -209,7 +209,7 @@ function verificarPush(entrada) {
     }
     if (!/^0+$/.test(oid)) oids.add(git("rev-parse", "--verify", `${oid}^{commit}`).trim());
   }
-  return [...oids].flatMap((oid) => verificarCopia(oid).map((fallo) => `${oid}: ${fallo}`));
+  return [...oids].flatMap((oid) => verificarCopia(oid, forzar).map((fallo) => `${oid}: ${fallo}`));
 }
 
 const [orden = "todo", ...args] = process.argv.slice(2);
@@ -226,7 +226,7 @@ try {
     if (resultado.error) throw resultado.error;
     process.exitCode = resultado.status ?? 1;
   } else {
-    const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"))
+    const fallos = orden === "push" ? verificarPush(fs.readFileSync(0, "utf8"), args.includes("--forzar-producto"))
       : orden === "commit" ? verificarCopia()
       : verificarCheckout(orden);
     for (const f of fallos) console.error(`verificar: ${f}`);

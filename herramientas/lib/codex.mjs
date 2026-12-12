@@ -1,6 +1,7 @@
 // NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { sep } from "node:path";
 import { setTimeout as pausa } from "node:timers/promises";
 
 export const SECCIONES_OBLIGATORIAS = [
@@ -161,7 +162,7 @@ export function localizarProcesos(raices, cwd) {
     coordinador.add(padre);
   }
   const ruta = cwd && realpathSync(cwd);
-  const pids = new Set([...raices, ...procesos.filter((p) => ruta && p.cwd === ruta).map((p) => p.pid)]
+  const pids = new Set([...raices, ...procesos.filter((p) => ruta && (p.cwd === ruta || p.cwd?.startsWith(ruta.endsWith(sep) ? ruta : ruta + sep))).map((p) => p.pid)]
     .filter((pid) => Number.isSafeInteger(pid) && pid > 1 && !coordinador.has(pid)));
   for (const pid of pids) {
     for (const hijo of procesos) {
