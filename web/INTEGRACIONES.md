@@ -11,6 +11,7 @@ Codex que pedía el encargo.
 - Cliente OAuth web «Cotejo web local». Orígenes `http://127.0.0.1:3100` y `http://localhost:3100`; redirecciones
   `…/api/auth/callback/google` en ambos. Se añadió `localhost` porque Auth.js construye el retorno con ese nombre.
 - APIs habilitadas: Drive, Calendar, Gmail, People y Tasks.
+- La web envía `Referrer-Policy: strict-origin` solo con Drive encendido (la clave está restringida por referente; con `no-referrer` Google la rechazaba).
 - Picker API habilitada. Clave de API de navegador «Cotejo Picker navegador», restringida a Google Picker API y a los
   referentes `http://localhost:3100/*` y `http://127.0.0.1:3100/*`; en `.env.local` como `WEB_GOOGLE_PICKER_KEY`.
 - Redirecciones del cliente para Drive: `…/api/integraciones/google/drive/retorno` en `localhost` y `127.0.0.1`.
@@ -32,7 +33,7 @@ Codex que pedía el encargo.
 |---|---|---|
 | Entrar con Google | Hecho | Recorrido real en Brave: identidad y sesión creadas; cierre de sesión probado |
 | Entrar con Microsoft | Hecho con cuenta de organización | Recorrido real: primero rechazado sin `xms_edov`; tras añadir el reclamo al token de identidad, identidad y sesión creadas. Cuenta personal de Microsoft: sin probar |
-| Google Picker (importar de Drive) | Código y conexión hechos; **Picker sin completar en Brave**; apagado por defecto (`WEB_GOOGLE_DRIVE`) | Conexión real con `drive.file` guardada cifrada; el Picker carga pero su marco pide iniciar sesión (cookies de terceros bloqueadas por Brave). Importación sin probar: sin grabación real |
+| Google Picker (importar de Drive) | Código y conexión hechos; **Picker abre y lista Drive tras corregir el referente**; apagado por defecto (`WEB_GOOGLE_DRIVE`) | Conexión real con `drive.file` guardada cifrada; el Picker abre y lista Drive (antes: marco sin sesión por las cookies de terceros de Brave y «clave de desarrollador no válida» por el referente vacío). Importación sin probar: no se eligió ningún archivo porque el Drive del propietario solo contiene documentos personales y de clientes |
 | OneDrive | No empezado | — |
 | Calendario, correo, Docs/Word, contactos, Tasks/To Do, Meet/Teams | No empezado | — |
 | Tokens cifrados (AES-256-GCM, contexto por cuenta y servicio) | Hecho, 11 pruebas | Sobre copiado a otra cuenta no se abre |

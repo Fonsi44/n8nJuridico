@@ -22,3 +22,8 @@ export function politicaSeguridad({ nonce, desarrollo, googleDrive }: Opciones) 
   }
   return directivas.join("; ");
 }
+
+// Las claves de API de navegador se restringen por referente: el Picker de Google necesita ver el origen
+// (nunca la ruta) para aceptarla. Sin esa integración no se envía referente alguno.
+export const politicaReferente = ({ googleDrive }: { googleDrive: boolean }) =>
+  googleDrive ? "strict-origin" : "no-referrer";

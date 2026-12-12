@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { politicaSeguridad } from "./lib/csp";
+import { politicaReferente, politicaSeguridad } from "./lib/csp";
 import { integracionActiva } from "./lib/integraciones/activas";
 
 export function proxy(peticion: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const googleDrive = integracionActiva("google_drive");
   const politica = politicaSeguridad({
     nonce,
     desarrollo: process.env.NODE_ENV === "development",
-    googleDrive: integracionActiva("google_drive"),
+    googleDrive,
   });
   const cabeceras = new Headers(peticion.headers);
   cabeceras.set("x-nonce", nonce);
@@ -15,7 +16,7 @@ export function proxy(peticion: NextRequest) {
   const respuesta = NextResponse.next({ request: { headers: cabeceras } });
   respuesta.headers.set("Content-Security-Policy", politica);
   respuesta.headers.set("X-Content-Type-Options", "nosniff");
-  respuesta.headers.set("Referrer-Policy", "no-referrer");
+  respuesta.headers.set("Referrer-Policy", politicaReferente({ googleDrive }));
   respuesta.headers.set("Cache-Control", "private, no-store");
   return respuesta;
 }

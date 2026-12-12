@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { politicaSeguridad } from "../lib/csp";
+import { politicaReferente, politicaSeguridad } from "../lib/csp";
 
 const directivas = (p: string) => Object.fromEntries(p.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)]));
 
@@ -29,4 +29,9 @@ test("el script lleva nonce y strict-dynamic, nunca unsafe-inline, y el modo des
   const dev = directivas(politicaSeguridad({ nonce: "abc", desarrollo: true, googleDrive: false }));
   expect(dev["script-src"]).toContain("'unsafe-eval'");
   expect(dev["script-src"]).not.toContain("'unsafe-inline'");
+});
+
+test("el referente solo se envía como origen cuando Google Drive necesita validar la clave del Picker", () => {
+  expect(politicaReferente({ googleDrive: false })).toBe("no-referrer");
+  expect(politicaReferente({ googleDrive: true })).toBe("strict-origin");
 });
