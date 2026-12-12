@@ -86,7 +86,7 @@ version_politica, version_diccionario)` [O; revisión P1-11].
 - Tipo por contenido (bytes mágicos), lista cerrada; topes por archivo, por expediente, de **píxeles descomprimidos**, de
   adjuntos recursivos y de profundidad de ZIP; topes de CPU, memoria, disco, tiempo y **concurrencia por despacho**
   [O; revisión P2-14].
-- Antimalware (ClamAV) [X licencia y firmas]; PDF cifrados o con JavaScript, rechazados; conversores **sin recursos
+- Antimalware (ClamAV, GPL-2.0, como programa aparte [V]); PDF cifrados o con JavaScript, rechazados; conversores **sin recursos
   remotos** (sin descarga de imágenes externas, fuentes o enlaces) para evitar SSRF [O].
 - Original cifrado e inmutable con sha256 (cadena de custodia); el **nombre del archivo** pasa a ser un id
   (puede contener datos personales) [O; revisión P1-4].
@@ -113,8 +113,8 @@ PyMuPDF (AGPL) y `extract-msg` (GPL) [V].
 ### 6.3 Detección, identidad y correferencia (local)
 Tres pasos **separados** [O; revisión P1-6]:
 1. **Detección** de menciones: validadores deterministas (DNI/NIE con letra módulo 23, CIF, IBAN mod 97, NSS, teléfono,
-   correo, matrícula, catastro), Presidio `ES_NIF`/`ES_NIE` [V], GLiNER multilingüe PII (Apache-2.0) [V], NER español
-   [X licencias de spaCy `es` y BSC/PlanTL] y el diccionario del expediente (partes que indica el abogado).
+   correo, matrícula, catastro), Presidio `ES_NIF`/`ES_NIE` [V], GLiNER multilingüe PII (Apache-2.0) [V], **sin** spaCy `es` (GPL-3.0 [V]) ni el NER CAPITEL
+   (inaccesible [V]); si hace falta un NER español, se ajusta `roberta-base-bne` (Apache-2.0 [V]) y el diccionario del expediente (partes que indica el abogado).
 2. **Identidad**: a qué persona o entidad real corresponde cada mención. Las menciones **ambiguas** («Sr. Pérez» con dos
    Pérez) quedan sin fusionar y se marcan; las fusiones dudosas exigen confirmación humana.
 3. **Correferencia**: marcadores inequívocos por expediente (`[PERSONA_3]`), reservados y estables entre versiones; mapa
@@ -192,7 +192,8 @@ versiones), `hechos`, `premisas`, `relaciones`, `contradicciones`, `cuestiones` 
 
 - Estimación antes de lanzar (por la puerta de salida, porque el contador recibe contenido [V, revisión P1-2]); tope y
   **reserva por expediente** además de la global de `llm_spend` (hoy `budget.ts:51-85` solo tiene la global [V]) [O].
-- Haiku por defecto; Sonnet como redactor opcional (T58 [V]).
+- Haiku por defecto; Sonnet como redactor opcional (T58 [V]). Haiku cuesta **5 veces más** por encima de 100.000
+  tokens de entrada [V]: los tramos bajo 95.000 tokens lo evitan; con Bedrock UE, +10 % [V].
 - Embeddings para el índice jurídico: los de T57 (ya pagados, sobre texto público del BOE) [V]; embeddings de contenido
   del expediente solo locales o por la puerta [O].
 
@@ -233,7 +234,9 @@ confirmación → lanzamiento), dictámenes por versión, cancelación, borrado.
   de Anthropic procesa en EE. UU. [V], así que ningún expediente real de un cliente.
 - **Para clientes: C** — Hetzner (UE) + Claude vía **Bedrock UE** pagado por uso (~25-45 €/mes fijos) [O]; antes de
   elegirla, verificar regiones efectivas de inferencia, modelos disponibles, retención, subencargados, transferencias,
-  lotes, gestión de claves y si 16 GB bastan para OCR, y medir el coste operativo completo [X; revisión P2-16].
+  lotes, gestión de claves y si 16 GB bastan para OCR, y medir el coste operativo completo [X; revisión P2-16]. Ya
+  comprobado: Haiku 5.5 y Sonnet 5.5 están en los perfiles UE de Bedrock (origen Frankfurt, destinos con España) [V];
+  Hetzner no tiene Postgres gestionado [S] (`docs/conocimiento/paginas/expedientes.md`).
 - A (AWS completo) solo si un cliente exige ENS o proveedor único; el ENS del proveedor **no** acredita al producto [O].
 
 ## 13. Pruebas y medición

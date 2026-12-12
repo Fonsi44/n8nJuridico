@@ -10,6 +10,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
 - [[encargos-codex]] — Encargos a Codex (ciclo completo)
 - [[eurlex]] — EUR-Lex (SOAP y CELLAR)
+- [[expedientes]] — Motor de expedientes: verificaciones de la fase 0
 - [[gancho-advisor]] — Gancho del advisor y contador de fallos (D32, T27, T35)
 - [[ganchos]] — Ganchos de git y de Claude Code
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
