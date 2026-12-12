@@ -14,11 +14,10 @@ import { promisify } from "node:util";
 import { textoAyuda } from "./lib/ayuda.mjs";
 import {
   decidirEstancado, esMiTurno, hayMargen, parsearMemoryPressure, parsearTop, parsearVmStat,
-  procesosOptimos, requiereExclusividad, siguienteTicket,
+  procesosOptimos, siguienteTicket,
 } from "./lib/pesado.mjs";
 
 const cola = process.env.N8N_PESADO_DIR ?? path.join(os.homedir(), ".cache", "n8njuridico", "pesado");
-const ultimoArranque = ".ultimo-arranque";
 const minuto = 60_000;
 const sondeo = 2000;
 const gracia = 10_000;
@@ -78,12 +77,20 @@ async function medir() {
     medirCpu(),
     mac ? memoriaMac() : linux ? sinArchivo(memoriaLinux, null) : null,
   ]);
+  return { cpuLibre, memLibre };
+}
+
+function cupoDisponible({ cpuLibre, memLibre }, tickets) {
+  const nucleos = os.availableParallelism();
   const totalMB = os.totalmem() / 1024 ** 2;
-  const procesos = procesosOptimos({
-    nucleos: os.availableParallelism(), cpuLibre, memLibreMB: totalMB * (memLibre ?? 0) / 100,
-    reservaMB: totalMB * 0.15,
+  const procesosAsignados = tickets.filter((ticket) => ticket.enCurso).reduce((suma, { procesos }) => {
+    // Un titular de una versión anterior no publicó su cupo.
+    return suma + (Number.isSafeInteger(procesos) && procesos > 0 ? procesos : nucleos);
+  }, 0);
+  return procesosOptimos({
+    nucleos, cpuLibre, memLibreMB: totalMB * (memLibre ?? 0) / 100,
+    reservaMB: totalMB * 0.15, procesosAsignados,
   });
-  return { cpuLibre, memLibre, procesos };
 }
 
 function sinArchivo(accion, alternativo) {
@@ -153,23 +160,25 @@ function tomarTicket(nombre, opciones) {
   return ticket;
 }
 
-function puedeArrancar(ticket) {
-  const turno = esMiTurno(ticket, ticketsVivos(), () => true);
-  return turno && Date.now() >= leer(ultimoArranque, 0) + gracia;
-}
-
 async function esperar(ms, interrupcion) {
   await pausa(ms, undefined, { signal: interrupcion }).catch((error) => {
     if (error.name !== "AbortError") throw error;
   });
 }
 
-async function admitir(ticket, interrupcion) {
+async function admitir(nombre, ticket, interrupcion) {
   while (!interrupcion.aborted) {
-    if (puedeArrancar(ticket)) {
+    if (esMiTurno(ticket, ticketsVivos(), () => true)) {
       const medidas = await medir();
       if (interrupcion.aborted) break;
-      if (hayMargen({ ...medidas, exclusivo: ticket.exclusivo }) && puedeArrancar(ticket)) return medidas.procesos;
+      const tickets = ticketsVivos();
+      if (hayMargen(medidas) && esMiTurno(ticket, tickets, () => true)) {
+        const procesos = cupoDisponible(medidas, tickets);
+        if (procesos > 0) {
+          publicar(nombre, { ...ticket, enCurso: true, procesos });
+          return procesos;
+        }
+      }
     }
     await esperar(sondeo, interrupcion);
   }
@@ -316,7 +325,7 @@ async function ejecutar(opciones) {
   let grupo, resultado, tope;
   try {
     const ticket = tomarTicket(nombre, opciones);
-    const procesos = await admitir(ticket, interrupcion);
+    const procesos = await admitir(nombre, ticket, interrupcion);
     if (procesos === null) return interrupcion.reason;
     const env = {
       ...process.env, N8N_PESADO_TITULAR: ticket.exclusivo ? "exclusivo" : "1",
@@ -326,8 +335,7 @@ async function ejecutar(opciones) {
     grupo = hijo.pid;
     const inicio = performance.now();
     tope = activarTope(inicio + opciones.maxMin * minuto);
-    publicar(ultimoArranque, Date.now());
-    publicar(nombre, { ...ticket, enCurso: true, grupo });
+    publicar(nombre, { ...ticket, enCurso: true, procesos, grupo });
     reenviar(hijo.stdout, process.stdout, estado);
     reenviar(hijo.stderr, process.stderr, estado);
     resultado = await vigilar(grupo, estado, opciones, AbortSignal.any([interrupcion, tope.signal]), inicio);
@@ -353,8 +361,9 @@ async function directo(orden) {
 async function estado() {
   const medidas = await medir();
   const tickets = ticketsVivos();
+  const procesos = cupoDisponible(medidas, tickets);
   const pct = (valor) => valor === null ? "sin medición" : `${valor.toFixed(2)} %`;
-  console.log(`CPU libre: ${pct(medidas.cpuLibre)} | memoria libre: ${pct(medidas.memLibre)} | procesos óptimos: ${medidas.procesos}`);
+  console.log(`CPU libre: ${pct(medidas.cpuLibre)} | memoria libre: ${pct(medidas.memLibre)} | procesos disponibles: ${procesos}`);
   for (const [enCurso, etiqueta] of [[true, "En curso"], [false, "En cola"]]) {
     const lista = tickets.filter((ticket) => ticket.enCurso === enCurso);
     console.log(`${etiqueta} (${lista.length}):`);
@@ -375,7 +384,7 @@ function leerMinutos(valor) {
 
 function leerOpciones(args, orden) {
   if (!orden[0]) throw new Error("falta la orden tras --");
-  const opciones = { exclusivo: requiereExclusividad(orden), estancadoMin: 20, maxMin: 90, orden };
+  const opciones = { exclusivo: false, estancadoMin: 20, maxMin: 90, orden };
   let sinEstancado = false;
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {

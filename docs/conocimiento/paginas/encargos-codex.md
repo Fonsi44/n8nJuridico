@@ -9,10 +9,15 @@ Skills del ciclo: `encargo-codex` e `integrar-encargo` (`.agents/skills/`). Code
 aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado en T02: ve las de
 `.agents/skills`, arranca sin MCP y `pjm brief` le funciona desde el sandbox apuntando al repo principal.
 - Codex ejecuta Stryker solo sobre los archivos del encargo, con `pnpm mutar --mutate <rutas>`, y verifica
-  con `pnpm verificar --sin-mutantes`. Pasa ambas órdenes por la cola, que les reserva un turno exclusivo.
+  con `pnpm verificar --sin-mutantes`. Ambas órdenes pasan por la cola de recursos.
   La CI semanal ejecuta Stryker global (ver [[calidad]]). El pre-push verifica el producto con Stryker global
   por cada huella de árbol fuera de `docs/`. Cuando ya hay una verificación completa de esa huella,
   indica el OID verificado y vuelve a ejecutar las comprobaciones del repositorio.
+- **Recursos de la cola.** Suite, Stryker y `verificar` comparten la cola por defecto. `--exclusivo` da un turno en solitario.
+  Se admiten trabajos con al menos un 15 % libre de CPU y memoria y cupo para un proceso. Se asigna el menor
+  de tres límites: el 85 % de los núcleos redondeado hacia abajo menos los procesos ya reservados, los núcleos
+  que permite la CPU libre por encima del 15 % redondeados hacia abajo y los procesos que caben dejando
+  un 15 % de la memoria total libre (1024 MB por proceso). Los hijos reutilizan el cupo publicado por el titular.
 - En local, usa solo el Postgres Docker del proyecto en `127.0.0.1:5433`.
 
 1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree

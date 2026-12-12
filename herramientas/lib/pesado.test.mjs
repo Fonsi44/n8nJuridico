@@ -7,7 +7,7 @@ import { setTimeout as pausa } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   decidirEstancado, esMiTurno, hayMargen, parsearMemoryPressure, parsearTop, parsearVmStat,
-  procesosOptimos, requiereExclusividad, siguienteTicket,
+  procesosOptimos, siguienteTicket,
 } from "./pesado.mjs";
 
 const cpu = (idle) => `CPU usage: 12.50% user, 11.79% sys, ${idle}% idle \n`;
@@ -40,82 +40,112 @@ test("vm_stat suma páginas libres y especulativas con el tamaño indicado", () 
   assert.equal(parsearVmStat("", total), null);
 });
 
-test("margen mínimo y degradación conservadora", () => {
+test("el margen mínimo es del 15 % para cualquier ticket y exige mediciones", () => {
   const margen = (cpuLibre, memLibre, exclusivo = false) => hayMargen({ cpuLibre, memLibre, exclusivo });
-  assert.equal(margen(14, 16, true), false);
-  assert.equal(margen(16, 14), false);
-  assert.equal(margen(20, 40), false);
-  assert.equal(margen(29, 40), false);
-  assert.equal(margen(30, 15), true);
-  assert.equal(margen(15, 15, true), true);
-  assert.equal(margen(null, 16), false);
-  assert.equal(margen(16, undefined, true), true);
-  assert.equal(margen(null, null, true), true);
-  assert.equal(margen(null, 14, true), false);
-  assert.equal(hayMargen({ cpuLibre: 40, memLibre: 15 }, 16), false);
+  assert.equal(margen(10, 90), false);
+  assert.equal(margen(40, 14), false);
+  assert.equal(margen(25, 90), true);
+  assert.equal(margen(15, 15), true);
+  assert.equal(margen(null, 90, true), false);
+  assert.equal(margen(90, null, true), false);
 });
 
-test("procesos limitados por CPU o memoria, con suelo de uno", () => {
-  const procesos = (memLibreMB, cpuLibre = 100) => procesosOptimos({ nucleos: 18, cpuLibre, memLibreMB, reservaMB: 3600 });
-  assert.equal(procesos(24_000, 40), 6);
-  assert.equal(procesos(24_000), 15);
-  assert.equal(procesos(6800), 3);
-  assert.equal(procesos(3500), 1);
-  assert.equal(procesos(24_000, null), 1);
-  assert.equal(procesosOptimos({ nucleos: 1, memLibreMB: 3000, reservaMB: 0, costeMB: 500 }), 1);
+test("el cupo deja el margen de CPU y descuenta los procesos de los tickets activos", () => {
+  const maquina = { nucleos: 18, memLibreMB: 24_000, reservaMB: 3600 };
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 90 }), 13);
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 40, procesosAsignados: 10 }), 4);
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 10 }), 0);
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 50, procesosAsignados: 8 }), 6);
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 90, procesosAsignados: 14 }), 1);
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 90, procesosAsignados: 15 }), 0);
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 90, memLibreMB: 6800 }), 3);
+  assert.equal(procesosOptimos({ ...maquina, cpuLibre: 90, memLibreMB: 4500 }), 0);
 });
 
-test("Stryker sin --exclusivo publica un ticket exclusivo y espera al exclusivo activo", async () => {
+test("dos Stryker comparten la cola y el segundo espera si el primero agota el cupo", async () => {
   const salidas = fileURLToPath(new URL("../../tmp_codex/salidas/", import.meta.url));
   await fs.mkdir(salidas, { recursive: true });
   const dir = await fs.mkdtemp(path.join(salidas, "cola-test-"));
   const cli = fileURLToPath(new URL("../pesado.mjs", import.meta.url));
-  const nombre = `ticket-${process.pid}-0000.json`;
-  const activo = ticket(1, process.pid, true, true);
-  let hijo, cierre;
-  try {
-    await fs.writeFile(path.join(dir, nombre), JSON.stringify(activo));
-    hijo = spawn(process.execPath, [cli, "ejecutar", "--", path.join(dir, "stryker"), "run"], {
+  const stryker = path.join(dir, "stryker");
+  const espera = "setInterval(() => {}, 1000)";
+  const supervisores = [];
+
+  function iniciar(cpuLibre) {
+    // Solo se simulan las mediciones. La cola, el supervisor y el hijo son reales.
+    const precarga = `
+      import os from "node:os";
+      import childProcess from "node:child_process";
+      import { syncBuiltinESMExports } from "node:module";
+      import { promisify } from "node:util";
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      os.availableParallelism = () => 18;
+      os.totalmem = () => ${total};
+      childProcess.execFile = () => {};
+      childProcess.execFile[promisify.custom] = async (orden) => ({
+        stdout: { top: ${JSON.stringify(cpu(0) + cpu(cpuLibre))},
+          memory_pressure: ${JSON.stringify(memoria)} }[orden] ?? "",
+      });
+      syncBuiltinESMExports();
+    `;
+    const hijo = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(precarga)}`,
+      cli, "ejecutar", "--max-min", "0.3", "--", stryker, "-e", espera], {
       env: { ...process.env, N8N_PESADO_DIR: dir, N8N_PESADO_TITULAR: "" },
-      stdio: "ignore",
+      stdio: ["ignore", "ignore", "inherit"],
     });
-    cierre = new Promise((resolver) => hijo.once("close", resolver));
+    const cierre = new Promise((resolver) => hijo.once("close", resolver));
+    supervisores.push({ hijo, cierre });
+    return hijo;
+  }
+
+  async function esperarTicket(hijo, condicion) {
     const plazo = Date.now() + 5000;
-    let pendiente;
     while (Date.now() < plazo) {
-      const entrada = (await fs.readdir(dir)).find((archivo) => archivo.startsWith(`ticket-${hijo.pid}-`));
-      if (entrada) {
-        pendiente = JSON.parse(await fs.readFile(path.join(dir, entrada), "utf8"));
-        if (pendiente.numero !== null) break;
+      const archivo = (await fs.readdir(dir)).find((nombre) => nombre.startsWith(`ticket-${hijo.pid}-`));
+      if (archivo) {
+        const actual = JSON.parse(await fs.readFile(path.join(dir, archivo), "utf8"));
+        if (actual.numero !== null && condicion(actual)) return actual;
       }
       await pausa(20);
     }
-    assert.equal(pendiente?.numero, 2);
+    assert.fail(`el ticket de ${hijo.pid} no alcanzó el estado esperado`);
+  }
+
+  try {
+    await fs.symlink(process.execPath, stryker);
+    const primero = iniciar(60);
+    const activo = await esperarTicket(primero, (actual) => actual.enCurso);
+    assert.equal(activo.exclusivo, false);
+    assert.equal(activo.procesos, 8);
+
+    const segundo = iniciar(50);
+    const concurrente = await esperarTicket(segundo, (actual) => actual.enCurso);
+    assert.equal(concurrente.exclusivo, false);
+    assert.equal(concurrente.procesos, 6);
+
+    const tercero = iniciar(97);
+    const restante = await esperarTicket(tercero, (actual) => actual.enCurso);
+    assert.equal(restante.procesos, 1);
+
+    const cuarto = iniciar(97);
+    const pendiente = await esperarTicket(cuarto, () => true);
     assert.equal(pendiente.enCurso, false);
-    assert.equal(pendiente.exclusivo, true);
-    assert.equal(esMiTurno(pendiente, [activo, pendiente], vivo), false);
-    assert.equal(esMiTurno(pendiente, [{ ...activo, exclusivo: false }, pendiente], vivo), false);
+    primero.kill();
+    await supervisores[0].cierre;
+    const admitido = await esperarTicket(cuarto, (actual) => actual.enCurso);
+    assert.equal(admitido.procesos, 8);
   } finally {
-    hijo?.kill();
-    await cierre;
+    for (const { hijo } of supervisores) hijo.kill();
+    await Promise.all(supervisores.map(({ cierre }) => cierre));
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
 
-test("reconoce las entradas de la suite completa, Stryker y el pre-push", () => {
-  for (const orden of [
-    ["pnpm", "mutar", "--mutate", "src/a.ts"],
-    ["pnpm", "test"],
-    ["pnpm", "run", "test:cobertura"],
-    ["pnpm", "-C", ".", "test"],
-    ["pnpm", "verificar", "--sin-mutantes"],
-    ["pnpm", "exec", "stryker", "run"],
-    ["sh", "-c", "exec stryker run"],
-    ["sh", "-c", "pnpm lint && pnpm -C . test"],
-    ["node", "herramientas/verificar.mjs", "push"],
-  ]) assert.equal(requiereExclusividad(orden), true, JSON.stringify(orden));
-  assert.equal(requiereExclusividad(["pnpm", "test:live"]), false);
-  assert.equal(requiereExclusividad(["node", "herramientas/verificar.mjs", "commit"]), false);
+test("los scripts de suite, verificación y mutación comparten la cola por defecto", async () => {
+  const { scripts } = JSON.parse(await fs.readFile(new URL("../../package.json", import.meta.url), "utf8"));
+  for (const nombre of ["test", "test:cobertura", "verificar", "mutar", "mutar:herramientas"]) {
+    assert.doesNotMatch(scripts[nombre], /\s--exclusivo\b/, nombre);
+  }
 });
 
 test("un trabajo compartido no presta su turno a una orden anidada exclusiva", () => {
@@ -165,9 +195,9 @@ test("el titular reutiliza su cupo, conserva los argumentos y devuelve el códig
   const cli = fileURLToPath(new URL("../pesado.mjs", import.meta.url));
   const resultado = spawnSync(process.execPath, [cli, "ejecutar", "--", process.execPath, "-e",
     "console.log(process.env.N8N_PESADO_PROCESOS, process.argv[1]); process.exitCode = 7;", "--", "--help"], {
-    env: { ...process.env, N8N_PESADO_TITULAR: "1", N8N_PESADO_PROCESOS: "4" },
+    env: { ...process.env, N8N_PESADO_TITULAR: "1", N8N_PESADO_PROCESOS: "13" },
     encoding: "utf8", timeout: 5000,
   });
   assert.equal(resultado.status, 7, resultado.stderr);
-  assert.equal(resultado.stdout.trim(), "4 --help");
+  assert.equal(resultado.stdout.trim(), "13 --help");
 });

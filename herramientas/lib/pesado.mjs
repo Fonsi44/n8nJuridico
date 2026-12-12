@@ -23,41 +23,17 @@ export function parsearVmStat(texto, memTotalBytes) {
   return pagina > 0 ? porcentaje(100 * (libres + extra) * pagina / memTotalBytes) : null;
 }
 
-export function requiereExclusividad([ejecutable, ...args]) {
-  const nombre = ejecutable.split("/").at(-1);
-  if (nombre === "stryker") return true;
-  if (nombre === "pnpm") {
-    const opcionesDirectorio = ["-C", "--dir", "-F", "--filter"];
-    let inicio = 0;
-    while (opcionesDirectorio.includes(args[inicio])) inicio += 2;
-    const [subcomando, argumento] = args.slice(inicio);
-    const script = subcomando === "run" ? argumento : subcomando;
-    return ["mutar", "mutar:herramientas", "test", "test:cobertura", "verificar"].includes(script)
-      || (["exec", "dlx"].includes(subcomando) && argumento?.split("/").at(-1) === "stryker");
-  }
-  if (nombre === "npx") return args[0] === "stryker";
-  if (nombre === "node" && args[0]?.split("/").at(-1) === "verificar.mjs") {
-    return ["todo", "push", "ci", "mutaciones"].includes(args[1] ?? "todo");
-  }
-  // En código de shell basta detectar los nombres aunque aparezcan dentro de un argumento.
-  if (!["sh", "bash", "zsh"].includes(nombre) || !/^-[a-z]*c[a-z]*$/.test(args[0])) return false;
-  const palabras = args[1]?.split(/[\s;&|()<>"']+/) ?? [];
-  return palabras.some((palabra, i) => {
-    const comando = palabra.split("/").at(-1);
-    return ["stryker", "pnpm", "npx"].includes(comando) && requiereExclusividad(palabras.slice(i));
-  });
+const margenMinimo = 15;
+
+export function hayMargen({ cpuLibre, memLibre }) {
+  return cpuLibre >= margenMinimo && memLibre >= margenMinimo;
 }
 
-export function hayMargen({ cpuLibre, memLibre, exclusivo }, minimo = 15) {
-  const minCpu = exclusivo ? minimo : Math.max(30, minimo);
-  if (Number.isFinite(cpuLibre) ? cpuLibre < minCpu : !exclusivo) return false;
-  return Number.isFinite(memLibre) ? memLibre >= minimo : Boolean(exclusivo);
-}
-
-export function procesosOptimos({ nucleos, cpuLibre, memLibreMB, costeMB = 1024, reservaMB }) {
-  const porCpu = Math.floor(nucleos * (cpuLibre ?? 0) / 100 * 0.85);
+export function procesosOptimos({ nucleos, cpuLibre, memLibreMB, costeMB = 1024, reservaMB, procesosAsignados = 0 }) {
+  const porCupo = Math.floor(nucleos * (100 - margenMinimo) / 100) - procesosAsignados;
+  const porCpu = Math.floor(nucleos * ((cpuLibre ?? 0) - margenMinimo) / 100);
   const porMemoria = Math.floor((memLibreMB - reservaMB) / costeMB);
-  return Math.max(1, Math.min(porCpu, porMemoria));
+  return Math.max(0, Math.min(porCupo, porCpu, porMemoria));
 }
 
 export function decidirEstancado({ ahora, inicio, ultimaActividad, estancadoMin, maxMin }) {
