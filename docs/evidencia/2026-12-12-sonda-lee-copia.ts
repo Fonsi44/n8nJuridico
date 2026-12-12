@@ -1,0 +1,16 @@
+import pg from 'pg';
+import { createPgSpendStore } from '../src/llm/budget';
+import { createProvider } from '../src/llm/provider';
+import { createRunQuestion } from '../src/pipeline/run';
+import { crearConectorBoe, leerConfig } from '../src/server/deps';
+const rutas: string[] = [];
+const fetchRegistrado: typeof fetch = async (input, init) => { rutas.push(new URL(String(input)).pathname + ' ?' + [...new URL(String(input)).searchParams.keys()].join(',')); return fetch(input, init); };
+const { databaseUrl, failedRatioThreshold } = leerConfig(process.env);
+const pool = new pg.Pool({ connectionString: databaseUrl });
+const llm = createProvider(process.env, { spend: createPgSpendStore(pool, () => {}) });
+const run = createRunQuestion({ llm, connectors: [crearConectorBoe(pool, fetchRegistrado)], today: () => '2026-12-12', failedRatioThreshold, maxEvidence: 8, verificador: true, implicacion: false } as never);
+const r = await run({ question: '¿Cuál es el plazo mínimo de duración de un contrato de alquiler de vivienda según la Ley de Arrendamientos Urbanos?', history: [] }, () => {});
+console.log('RESULTADO', r.kind, r.kind === 'answer' ? r.evidence.map(e => e.norma.id + '#' + e.block.blockId).join(',') : r.reason);
+console.log('RUTAS', JSON.stringify(rutas));
+console.log('PIDE /texto:', rutas.some(p => p.includes('/texto')));
+await pool.end();

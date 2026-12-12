@@ -66,4 +66,37 @@ se diseñó tras una réplica en vivo de esta misma batería: la cifra es optimi
   OpenAI (permitidos por la enmienda).
 - Después de T44 (no durante): las grabaciones para la web añadieron **8 cargos (0,00606 €)**, ids 4256-4263, de 07:23:03
   a 07:23:41 UTC. *Corrección:* la primera versión de esta nota decía 5 cargos (0,00302 €) y estaba mal: no contaba la
-  tercera grabación (ids 4261-4263). Con ella, el registro cuadra: 4.263 cargos y 2,17401 €, sin ningún cargo de tests.
+  tercera grabación (ids 4261-4263). Con ella, el registro cuadraba a las 07:23:41: 4.263 cargos y 2,17401 €, sin ningún cargo de tests. Después, las dos
+  ejecuciones de la sonda de §«Lectura de la copia» añadieron 6 cargos (ids 4264-4269, 08:01:37 a 08:02:06 UTC).
+
+## Cómo repetir las cifras de gasto (D3)
+
+Cada cifra sale de `llm_spend` con su ventana (el informe del ejecutor no guarda el registro; A08 lo pidió):
+
+```sql
+-- antes de cada etapa (total acumulado):       select round(sum(eur)::numeric,5), count(*) from llm_spend where at < '<inicio>';
+-- gasto de una etapa:                           select round(sum(eur)::numeric,5), count(*) from llm_spend where at >= '<inicio>' and at < '<inicio siguiente>';
+-- reservas abiertas:                            select count(*) from llm_spend_reservations;
+```
+
+Ventanas: base `[2026-12-12T06:22:06Z, 06:48:23Z)` → 0,06346 € / 315; T44 `[06:48:23Z, 07:23:00Z)` → 0,06958 € / 316.
+
+## Lectura de la copia: lo que se comprobó y lo que no (corrección tras A08)
+
+A08 (P2) señaló que la nota no enlazaba el comprobante que pide la enmienda («antes de la etapa base: una pregunta real
+con un `fetch` que registra las rutas no debe pedir ningún `/texto`»). Está mal que faltara. Lo que hay:
+
+1. **Antes de la etapa base** (05:58 UTC, `main` en `9154f20`): la sonda respondió con `BOE-A-1994-26003#a9` y su única
+   petición al BOE fue la búsqueda (nota de projectmem `evt_bfa56cc6`, 05:58:04Z). **La traza de rutas no se guardó en
+   un archivo.** Entre `9154f20` y `83e1bc4` no cambió `src/cache` ni `src/sources` (`git diff --stat 9154f20 83e1bc4 --
+   src/cache src/sources` vacío).
+2. **Repetición después de las dos etapas** (08:01:56 UTC, `main` en `c1b1b6e`, desde `tmp_codex/`): salida en
+   `2026-12-12-sonda-lee-copia.salida.txt` (respuesta `BOE-A-1994-26003#a9`; dos rutas, ambas la búsqueda
+   `/datosabiertos/api/legislacion-consolidada ?query,limit`; «PIDE /texto: false»). Una ejecución previa a las 08:01:35
+   imprimió rutas vacías porque la sonda recortaba el prefijo; se cambió para registrar la ruta completa
+   (`2026-12-12-sonda-lee-copia.ts`, copia de la que se ejecutó). Esto vale para los brazos de pago, no sustituye al
+   comprobante de la base.
+3. **Las etapas mismas:** los informes guardan solo los instantes de cada petición al BOE (`consultasBoe`), sin rutas. En
+   las seis réplicas hay menos peticiones que búsquedas registradas (base 376/462, 245/430, 235/456; T44 207/258,
+   172/261, 134/267; el resto salió de la caché de búsquedas). Es **compatible** con que solo se pidieran búsquedas, pero
+   **no lo prueba**: que las etapas no pidieran ningún `/texto` queda sin demostrar.
