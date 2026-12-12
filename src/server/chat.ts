@@ -84,10 +84,9 @@ export function createChatHandler({ runQuestion, conversations, historyLimit = 6
         try {
           const id = conversationId ?? await conversations.createConversation();
           const history = await conversations.getHistory(id, historyLimit);
-          await conversations.appendMessage(id, 'user', question);
           const answer = await runQuestion({ question, history }, (progress) => emit('progress', progress));
           const content = answer.kind === 'answer' ? answer.text : answer.message;
-          await conversations.appendMessage(id, 'assistant', content, answer);
+          await conversations.appendExchange(id, question, content, answer);
           emit('final', { ...answer, conversationId: id });
         } catch {
           emit('error', { message: 'No se pudo completar la consulta' });

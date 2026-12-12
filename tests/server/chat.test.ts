@@ -31,7 +31,7 @@ function request(body: string) {
 
 function setup(runQuestion: RunQuestion = async () => abstention, historyLimit?: number) {
   const conversations = createMemoryConversations();
-  const append = vi.spyOn(conversations, 'appendMessage');
+  const append = vi.spyOn(conversations, 'appendExchange');
   const getHistory = vi.spyOn(conversations, 'getHistory');
   const create = vi.spyOn(conversations, 'createConversation');
   const run = vi.fn(runQuestion);
@@ -57,7 +57,7 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
   const question = 'a'.repeat(4000);
   const { handle, create, getHistory, append } = setup(async (input, emit) => {
     expect(input).toEqual({ question, history: [] });
-    expect(append).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'user', question);
+    expect(append).not.toHaveBeenCalled();
     emit({ type: 'planning' });
     emit({ type: 'drafting' });
     return result;
@@ -75,7 +75,7 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
     `event: final\ndata: ${JSON.stringify({ ...result, conversationId: id })}\n\n`,
   );
   expect(getHistory).toHaveBeenCalledExactlyOnceWith(id, 6);
-  expect(append).toHaveBeenNthCalledWith(2, id, 'assistant', result.kind === 'answer' ? result.text : result.message, result);
+  expect(append).toHaveBeenCalledExactlyOnceWith(id, question, result.kind === 'answer' ? result.text : result.message, result);
 });
 
 test('entrega solo el historial reciente de esa conversación en orden cronológico', async () => {
@@ -93,21 +93,55 @@ test('entrega solo el historial reciente de esa conversación en orden cronológ
   expect(await conversations.getHistory(id, 0)).toEqual([]);
 });
 
+test('guarda consultas solapadas en pares y lee solo el historial disponible al empezar', async () => {
+  const first = Promise.withResolvers<FinalAnswer>();
+  const started = Promise.withResolvers<void>();
+  const { conversations, handle, run } = setup(async ({ question }) => {
+    if (question === 'p1') {
+      started.resolve();
+      return first.promise;
+    }
+    return abstention;
+  });
+  const conversationId = await conversations.createConversation();
+  const response1 = await handle({ conversationId, question: 'p1' });
+  await started.promise;
+  const response2 = await handle({ conversationId, question: 'p2' });
+  await response2.text();
+  first.resolve(answer);
+  await response1.text();
+
+  const history: Turno[] = [
+    { role: 'user', content: 'p2' },
+    { role: 'assistant', content: abstention.message },
+    { role: 'user', content: 'p1' },
+    { role: 'assistant', content: answer.text },
+  ];
+  expect(await conversations.getHistory(conversationId, 6)).toEqual(history);
+  expect(run.mock.calls.map(([input]) => input)).toEqual([
+    { question: 'p1', history: [] },
+    { question: 'p2', history: [] },
+  ]);
+  await (await handle({ conversationId, question: 'p3' })).text();
+  expect(run).toHaveBeenLastCalledWith({ question: 'p3', history }, expect.any(Function));
+});
+
 test('oculta las excepciones del pipeline y cierra con error después del progreso', async () => {
-  const { handle, append } = setup(async (_, emit) => {
+  const { handle, conversations } = setup(async (_, emit) => {
     emit({ type: 'planning' });
     throw new Error('Detalle interno');
   });
-  const res = await handle(request(JSON.stringify({ question: 'Hola' })));
+  const conversationId = await conversations.createConversation();
+  const res = await handle({ question: 'Hola', conversationId });
   expect(await new Response(res.body).text()).toBe(
     'event: progress\ndata: {"type":"planning"}\n\nevent: error\ndata: {"message":"No se pudo completar la consulta"}\n\n',
   );
-  expect(append).toHaveBeenCalledTimes(1);
+  expect(await conversations.getHistory(conversationId, 6)).toEqual([]);
 });
 
-test('cierra con error si falla la escritura del asistente', async () => {
+test('cierra con error si falla la escritura del intercambio', async () => {
   const { handle, append } = setup();
-  append.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Detalle de PostgreSQL'));
+  append.mockRejectedValueOnce(new Error('Detalle de PostgreSQL'));
   const res = await handle(request(JSON.stringify({ question: 'Hola' })));
   expect(await new Response(res.body).text()).toBe(
     'event: error\ndata: {"message":"No se pudo completar la consulta"}\n\n',
@@ -134,6 +168,13 @@ test('informa del fallo al añadir un mensaje a una conversación inexistente', 
   expect(run).not.toHaveBeenCalled();
 });
 
+test('el almacén en memoria rechaza escrituras en una conversación inexistente', async () => {
+  const conversations = createMemoryConversations();
+  const id = '4c4e7efb-7543-40c5-8744-cfa8a1b77c60';
+  await expect(conversations.appendMessage(id, 'user', 'Hola')).rejects.toThrow('No existe la conversación');
+  await expect(conversations.appendExchange(id, 'Hola', answer.text, answer)).rejects.toThrow('No existe la conversación');
+});
+
 test('la desconexión del lector permite terminar de guardar la respuesta', async () => {
   let finish: ((answer: FinalAnswer) => void) | undefined;
   const pending = new Promise<FinalAnswer>((resolve) => { finish = resolve; });
@@ -147,7 +188,7 @@ test('la desconexión del lector permite terminar de guardar la respuesta', asyn
   await reader?.cancel();
   finish?.(abstention);
   await vi.waitFor(() => {
-    expect(append).toHaveBeenNthCalledWith(2, expect.any(String), 'assistant', abstention.message, abstention);
+    expect(append).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'Hola', abstention.message, abstention);
   });
   expect(await reader?.read()).toEqual({ done: true, value: undefined });
 });
