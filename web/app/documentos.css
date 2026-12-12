@@ -421,3 +421,7 @@
 .comparar-copia .linea strong {
   flex: 1;
 }
+
+.revision-nube p + p {
+  margin-block-start: 0.4rem;
+}

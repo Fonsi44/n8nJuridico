@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, type FormEvent } from "react";
-import Link from "next/link";
+import { EnlaceConexion } from "../integraciones/EnlaceConexion";
 import { useRouter } from "next/navigation";
 import { LockKeyhole, Users, UserRoundPlus, Search } from "lucide-react";
 import { Dialogo, useDialogo } from "../Dialogo";
@@ -167,10 +167,7 @@ function Campos({ m }: { m: Modelo }) {
           <span>
             Buscaremos esta dirección exacta en {fuentes[m.origen]}. El permiso permite leer todos sus
             contactos. Revíselo en{" "}
-            <Link href="/integraciones" prefetch={false}>
-              Conexiones
-            </Link>
-            .
+            <EnlaceConexion servicio={m.origen} alAbrir={() => m.editar({ acepta: false })} />.
           </span>
         </p>
       )}

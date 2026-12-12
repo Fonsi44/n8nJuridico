@@ -16,6 +16,7 @@
   gap: 0.6rem;
   padding: 1.55rem 0;
   justify-items: start;
+  scroll-margin-block: 1.5rem;
 }
 .servicio-cuenta + .servicio-cuenta {
   border-top: 1px solid var(--regla);
@@ -123,4 +124,16 @@
 }
 .operaciones-locales p {
   max-width: 57ch;
+}
+
+/* El ancla puede llegar antes que la fila. El foco también identifica el destino.
+   Extender el fondo al margen mantiene el título en su columna al pulsar Tab. */
+.servicio-cuenta:is(:target, :focus-within) {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  background: var(--papel);
+  box-shadow: inset 3px 0 var(--tinta);
+}
+.servicio-cuenta:focus-visible {
+  outline-offset: -2px;
 }

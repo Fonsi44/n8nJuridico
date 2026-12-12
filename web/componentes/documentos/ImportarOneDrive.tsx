@@ -12,8 +12,8 @@ const orden = z.object({
 const acceso = z.object({ accessToken: z.string().min(1) });
 type Eleccion = { disco: string; elemento: string };
 
-async function pedirToken() {
-  const r = await fetch("/api/integraciones/microsoft/onedrive/token", { method: "POST" });
+async function pedirToken(signal: AbortSignal = AbortSignal.timeout(20000)) {
+  const r = await fetch("/api/integraciones/microsoft/onedrive/token", { method: "POST", signal });
   if (r.status === 409) return null;
   if (!r.ok) throw Error();
   return acceso.parse(await r.json()).accessToken;
@@ -111,14 +111,15 @@ function seleccionar(ventana: Window, token: string) {
   });
 }
 
-export async function elegirOneDrive() {
+export async function elegirOneDrive(signal: AbortSignal, mostrar: () => boolean) {
   // La ventana nace durante la pulsación para no depender de cuánto tarde la renovación.
   const ventana = window.open("", "_blank", "popup,width=840,height=660");
   if (!ventana) throw Error("ventana");
   try {
-    const token = await pedirToken();
+    const token = await pedirToken(signal);
+    signal.throwIfAborted();
     if (!token) return "conectar" as const;
-    if (ventana.closed) return null;
+    if (ventana.closed || !mostrar()) return null;
     return await seleccionar(ventana, token);
   } finally {
     ventana.close();

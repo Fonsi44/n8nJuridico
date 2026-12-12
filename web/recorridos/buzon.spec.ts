@@ -41,7 +41,7 @@ test("el buzón solo se consulta por identificador con autorización y permiso d
     await expect(modal).toContainText("todo el buzón");
     await expect(modal.getByRole("link", { name: /Conexiones/ })).toHaveAttribute(
       "href",
-      "/integraciones",
+      "/integraciones#servicio-" + servicio,
     );
     const campo = modal.getByLabel("Identificador del mensaje");
     await expect(campo).toHaveValue("");

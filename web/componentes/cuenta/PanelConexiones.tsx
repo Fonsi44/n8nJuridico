@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Administrar, type ControlServicio, type ResultadoRetirada } from "./Permiso";
+import { anclaServicio } from "../integraciones/EnlaceConexion";
 import { ConsentimientoMicrosoft } from "./ConsentimientoMicrosoft";
 
 export type FilaServicio = ControlServicio & { descripcion: ReactNode };
@@ -64,6 +65,15 @@ function Retirada({ resultado }: { resultado: ResultadoRetirada }) {
 
 export function PanelConexiones({ filas, aviso }: { filas: FilaServicio[]; aviso: string | null }) {
   const router = useRouter();
+  const lista = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // Con la respuesta progresiva de Next, el navegador puede buscar el ancla
+    // antes de que exista la fila. Solo enfocar un servicio de este panel.
+    const destino = document.getElementById(location.hash.slice(1));
+    if (!destino || destino.parentElement !== lista.current) return;
+    destino.focus({ preventScroll: true });
+    destino.scrollIntoView({ block: "center" });
+  }, []);
   const [filtro, elegir] = useState<Filtro>("todos");
   const [peticion, esperar] = useState(false);
   const [actualizando, actualizar] = useTransition();
@@ -97,10 +107,17 @@ export function PanelConexiones({ filas, aviso }: { filas: FilaServicio[]; aviso
           </p>
         </>
       )}
-      <ul className="lista-servicios" aria-label="Servicios de la cuenta" aria-busy={pendiente}>
+      <ul
+        ref={lista}
+        className="lista-servicios"
+        aria-label="Servicios de la cuenta"
+        aria-busy={pendiente}
+      >
         {visibles.map(({ descripcion, ...control }) => (
           <li
             className="servicio-cuenta"
+            id={anclaServicio(control.servicio.servicio)}
+            tabIndex={-1}
             key={control.servicio.proveedor + ":" + control.servicio.servicio}
           >
             {descripcion}

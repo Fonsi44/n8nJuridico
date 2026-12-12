@@ -283,3 +283,31 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
   await expect(encabezados).toHaveCount(14);
   await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
 });
+
+test("desde el enlace de un servicio llego a su acción con el teclado y puedo cambiar de proveedor", async ({
+  page,
+}) => {
+  await conCuenta(page);
+  await page.goto("/integraciones#servicio-drive");
+  const fila = page.getByRole("listitem").filter({
+    has: page.getByRole("heading", { name: "Google Drive", exact: true }),
+  });
+  await expect(fila).toBeFocused();
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect(fila.getByRole("heading")).toBeInViewport();
+    await accesible(page);
+    await captura(page, "fila-drive-" + width);
+  }
+  if (!activas) {
+    await expect(fila.getByRole("button")).toHaveCount(0);
+    return;
+  }
+  const posicionTitulo = (await fila.getByRole("heading").boundingBox())?.x;
+  await page.keyboard.press("Tab");
+  await expect(fila.getByRole("button", { name: "Conectar Google Drive" })).toBeFocused();
+  expect((await fila.getByRole("heading").boundingBox())?.x).toBe(posicionTitulo);
+  await page.getByRole("radio", { name: "Microsoft" }).check();
+  await expect(fila).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "OneDrive personal" })).toBeVisible();
+});

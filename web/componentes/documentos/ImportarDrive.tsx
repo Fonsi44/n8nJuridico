@@ -39,34 +39,48 @@ const TIPOS = [
   "image/jpeg",
 ].join(",");
 
-function cargarGapi() {
-  return new Promise<void>((resolver, rechazar) => {
-    if (window.google?.picker) return resolver();
-    const cargarPicker = () =>
-      window.gapi?.load("picker", {
-        callback: () => resolver(),
-        onerror: () => rechazar(Error()),
-        timeout: 15000,
-        ontimeout: () => rechazar(Error()),
-      });
-    if (window.gapi) return cargarPicker();
-    const s = document.createElement("script");
-    s.src = "https://apis.google.com/js/api.js";
-    s.onload = cargarPicker;
-    s.onerror = () => rechazar(new Error("No se pudo cargar el selector de Google."));
-    document.head.appendChild(s);
-  });
+async function cargarGapi(signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (window.google?.picker) return;
+  const oyentes = new AbortController();
+  const duranteCarga = { once: true, signal: oyentes.signal };
+  try {
+    await new Promise<void>((resolver, rechazar) => {
+      signal.addEventListener("abort", () => rechazar(signal.reason), duranteCarga);
+      const fallo = () => rechazar(new Error("No se pudo cargar el selector de Google."));
+      function cargarPicker() {
+        if (!window.gapi) return fallo();
+        window.gapi.load("picker", {
+          callback: () => resolver(),
+          onerror: fallo,
+          timeout: 15000,
+          ontimeout: fallo,
+        });
+      }
+      if (window.gapi) return cargarPicker();
+      const s = document.createElement("script");
+      s.src = "https://apis.google.com/js/api.js";
+      s.addEventListener("load", cargarPicker, duranteCarga);
+      s.addEventListener("error", fallo, duranteCarga);
+      signal.addEventListener("abort", () => s.remove(), duranteCarga);
+      document.head.appendChild(s);
+    });
+  } finally {
+    oyentes.abort();
+  }
 }
 
-export async function elegirDrive() {
-  const respuesta = await fetch("/api/integraciones/google/drive/token", { method: "POST" });
+export async function elegirDrive(signal: AbortSignal, presentar: () => boolean) {
+  const respuesta = await fetch("/api/integraciones/google/drive/token", { method: "POST", signal });
   if (respuesta.status === 409) return "conectar" as const;
   if (!respuesta.ok) throw Error();
   const t = token.parse(await respuesta.json());
   if (!t.clavePicker || !t.appId) throw Error();
-  await cargarGapi();
+  await cargarGapi(signal);
+  signal.throwIfAborted();
   const g = window.google?.picker;
   if (!g) throw Error();
+  if (!presentar()) return null;
   const vista = new g.DocsView();
   vista.setMimeTypes(TIPOS);
   const selector = new g.PickerBuilder()

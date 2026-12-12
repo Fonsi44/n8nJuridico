@@ -171,6 +171,10 @@ Use [localhost:3100](http://localhost:3100/) para Microsoft. Entre con el provee
 
 La llave AES-GCM protege el acceso y la renovación de cada autorización en Postgres. Si el acceso está a punto de vencer, se solicita uno nuevo al utilizar el servicio. Cada actualización comprueba la versión de la conexión, incluso tras renovar. No se reutiliza el permiso de renovación de un alta anterior. Los permisos antiguos sin sujeto vinculado requieren una autorización nueva. Los tests utilizan claves locales aleatorias y mantienen las solicitudes a proveedores bloqueadas.
 
+Desde «Importar de la nube», «Importar correo» y «Añadir cliente», el enlace a «Conexiones» abre otra pestaña con el foco en el servicio elegido. Revise el permiso y vuelva al formulario original. Los campos siguen ahí mientras la pestaña esté abierta. Confirme de nuevo que puede incorporar el contenido. Si falta el permiso del selector de archivos, Cotejo lo indica en el mismo formulario. Puede cerrar con Escape para cancelar la espera.
+
+Para revisar las seis entradas en la base desechable y sin iniciar sesión en los proveedores, tras compilar ejecute `PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e permisos-pendientes.spec.ts integraciones.spec.ts`.
+
 ### Retirada y baja de cuenta
 
 El servidor borra el acceso local en cuanto se solicita la desconexión. Aun con el servicio apagado, retire los permisos anteriores desde el panel. Google revoca el proyecto completo para esa identidad. Si el proveedor no lo confirma, el panel permite reintentarlo. Microsoft requiere eliminar el consentimiento desde su portal.

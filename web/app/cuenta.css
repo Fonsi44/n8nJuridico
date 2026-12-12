@@ -105,3 +105,18 @@
 .cuenta-externo .boton {
   text-align: center;
 }
+
+.enlace-permiso {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 0 0.18rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font-weight: 700;
+}
+.enlace-permiso span {
+  white-space: nowrap;
+  font-weight: 400;
+}

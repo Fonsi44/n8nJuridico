@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, type FormEvent } from "react";
-import Link from "next/link";
+import { EnlaceConexion } from "../integraciones/EnlaceConexion";
 import { Destinos } from "../integraciones/Destinos";
 import { useRouter } from "next/navigation";
 import { FileCheck2, MailPlus, FileUp, LockKeyhole, Users } from "lucide-react";
@@ -64,7 +64,7 @@ function ElegirMensaje({
       <p className="ayuda aviso-motor">
         <span>
           Se importará un solo mensaje. El permiso permite leer todo el buzón. Revíselo en{" "}
-          <Link href="/integraciones">Conexiones</Link>.
+          <EnlaceConexion servicio={origen} alAbrir={() => cambiar(valor)} />.
         </span>
       </p>
     </>

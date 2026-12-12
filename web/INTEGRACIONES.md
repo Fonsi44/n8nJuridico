@@ -178,6 +178,12 @@ En [Conexiones](http://localhost:3100/integraciones), el recuento de permisos gu
 
 La desconexión bloquea temporalmente las demás operaciones del listado y el cambio de proveedor. Al terminar, el resultado recibe el foco y queda fuera de las filas que pueden desaparecer. Con Microsoft incluye los enlaces oficiales al portal personal y al de trabajo para retirar el consentimiento. El aviso de esa operación se conserva durante la actualización de la lista. Si se recarga la página, los enlaces siguen disponibles en «Permisos». No hay seguimiento en Cotejo de la decisión que se tome en el portal de Microsoft.
 
+### Revisar un permiso sin perder lo escrito
+
+Los formularios de Google Drive y OneDrive, Gmail y Outlook, y ambas libretas de contactos enlazan a la fila del servicio en una pestaña aparte. El enlace contiene únicamente la ruta de Conexiones y un fragmento como `#servicio-drive`. Se abre sin referente y sin acceso a la ventana original. El foco pasa al servicio y, si está disponible, Tab lleva a su acción. Los datos del formulario permanecen en la pestaña del expediente. Hay que volver a marcar la confirmación de uso.
+
+Si falta el permiso de archivos, la respuesta local 409 mantiene abierto el diálogo y muestra cómo continuar. Iniciar una autorización requiere una acción expresa en Conexiones. Escape cancela la espera de la comprobación local. El diálogo cede el foco al selector del proveedor solo al disponer del permiso. La ventana provisional que necesita OneDrive se cierra si falta el permiso o se cancela la espera.
+
 ## Origen del acceso en la máquina local
 
 La comprobación de la vista compilada detectó que al abrir `127.0.0.1`, Next suministraba a Auth.js una URL normalizada a `localhost`. El origen del navegador se conserva ahora al entrar y al volver con Google. Tanto la identificación como la autorización de un servicio usan la misma lista de orígenes registrados.

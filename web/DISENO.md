@@ -220,3 +220,23 @@ La procedencia debe distinguir una subida, una importación y la posición de un
 Revisé en Chrome `documentos`, `cotejo-correo` y `cotejo-diferencia` a 1.440, 1.024 y 390 px. A 1.024 px los dos controles caben junto al título de la prueba. Para dar espacio al nombre en la columna central estrecha, el grupo de acciones pasa a otra línea a 390 px. En móvil la huella completa se lee en dos renglones y puede seleccionarse de una vez. Los estados de igualdad y diferencia tienen iconos y texto. El detalle se cierra al salir y el foco vuelve al control de la fila.
 
 Apliqué las referencias locales de Modern Web Guidance sobre diálogos y formularios, la lista de comprobación del MCP de shadcn y las guías de interfaz de Vercel. El diálogo común usa el botón de cierre del proyecto. La comparación solo empieza al elegir la copia. La lectura del original se cancela al cerrar mientras se espera la respuesta. Los recorridos usaron Chrome y axe. La prueba del navegador no cubre la lectura con un lector de pantalla físico.
+
+## Abrir el permiso desde un formulario
+
+El control «Conexiones» debe conservar la tarea en curso. El texto y el icono anuncian la pestaña nueva. El enlace apunta al servicio de la elección actual. En el panel, la fila actúa como destino de teclado y se distingue mediante un margen de tinta sobre el fondo papel, con los mismos tipos y tamaños del panel. Se deja espacio para leer la acción siguiente tanto en móvil como en la columna central de escritorio. En el expediente se conserva lo escrito y se vuelve a pedir la confirmación antes de usar esa conexión.
+
+```text
+Formulario en el expediente                 Conexiones en otra pestaña
+Servicio elegido                            Nombre y estado del servicio
+Datos escritos                              Alcance de lectura
+Revisar el permiso en Conexiones            Acción para esa cuenta
+Confirmación de la incorporación
+```
+
+El nuevo destino solo identifica el servicio. Se descarta enviar por URL el asunto, una dirección de correo, el título del archivo o el identificador de un mensaje.
+
+### Revisión del enlace de permisos
+
+En Chrome revisé `nube`, `pendiente-drive`, `fila-drive`, `gmail` y `buscar-people` a 1.440, 1.024 y 390 px, además del destino de Gmail abierto desde el formulario. A 390 px el icono del enlace quedaba separado del texto al cambiar de línea. Ahora el nombre, la flecha y el aviso forman un grupo. El título del archivo sigue visible al faltar el permiso, junto con la forma de continuar.
+
+El foco de la primera versión tocaba el dibujo del sobre. Extendí el fondo hacia el margen de la lista para separar el contorno del icono sin desplazar el contenido. Probé con teclado el paso desde el servicio hasta el botón y la vuelta a la pestaña del expediente. El diálogo de correo puede requerir desplazamiento vertical en pantallas bajas. Se mantiene la información sobre el alcance del permiso antes de la confirmación.
