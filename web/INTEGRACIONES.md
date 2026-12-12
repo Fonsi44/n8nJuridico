@@ -40,7 +40,7 @@ Codex no estaba disponible.
 | Google Docs y Word en OneDrive | Preparación desde el borrador privado. Salidas apagadas. | Verificados el DOCX, las notas, la huella y la invalidación al editar. Pendiente el motor y la conversión o carga real. |
 | Contactos de Google y Outlook | Alta manual disponible. Búsqueda individual tras bandera. | Comprobados los permisos, el aislamiento de fichas y la selección caducable. Pendiente la consulta a cada proveedor. |
 | Google Tasks y Microsoft To Do | Tareas con fecha y estado preparadas para el motor. Salidas apagadas. | Verificados el cambio de día, la reapertura, los permisos y la revisión. Pendientes las listas reales. |
-| Google Meet y Teams | Pendientes | — |
+| Google Meet y Microsoft Teams | Propuesta de evento y recuperación privada del enlace preparadas. Salidas apagadas. | Verificados en local el horario, la versión, el titular del enlace y la retirada del permiso. Pendientes el motor y los recibos de los proveedores. |
 | Tokens cifrados (AES-256-GCM, contexto por cuenta y servicio) | Hecho, 11 pruebas | Sobre copiado a otra cuenta no se abre |
 | Desconexión y revocación | Panel y retirada local incluso con el servicio apagado. Google tiene revocación por proyecto y Microsoft requiere retirada manual en el proveedor. | Sin recorrido remoto nuevo. |
 
@@ -150,3 +150,18 @@ En las tareas del expediente se puede preparar una creación o una actualizació
 Ambos permisos dan acceso de lectura y escritura a las listas y tareas del titular. El uso se restringe a la lista predeterminada privada y la tarea creada por esa conexión. El motor deberá resolver la identidad, comprobar la lista y conservar el identificador de la tarea y su versión. Si hay cambios en el proveedor o la recepción queda en duda, deberá conciliar antes de reintentar. No se presupone que una segunda creación sea idempotente.
 
 Las dos opciones permanecen apagadas. Se comprobaron la solicitud de permisos, la propuesta y la gestión local de cambios sin consentimientos ni envíos externos. Faltan la puerta de salida, la validación del destino real, la grabación autorizada y el recorrido en Brave.
+
+## Google Meet y Microsoft Teams
+
+«Reunión en línea» se aplica a una cita pendiente con hora de inicio y fin en Madrid. El usuario elige un único proveedor por operación, revisa el título y el horario y solicita una revisión al motor. La propuesta ocupa esa franja en el calendario, con visibilidad privada y sin invitados, descripción de la cita, referencias del asunto ni datos de los clientes. El acceso es independiente del de los recordatorios, aunque ambos permisos de calendario tienen un alcance mayor que un evento.
+
+- `WEB_GOOGLE_MEET` pide `https://www.googleapis.com/auth/calendar.events.owned`. [Google Calendar con Meet](https://developers.google.com/workspace/calendar/api/guides/create-events) debe admitir `hangoutsMeet` en el calendario principal. En la creación se proponen un identificador estable y un `conferenceData.createRequest` propio del evento, con `conferenceDataVersion=1`. La creación de la conferencia es asíncrona. Ante `pending`, la puerta debe consultar la misma referencia hasta conocer el resultado. Una actualización conserva la conferencia ya creada.
+- `WEB_MICROSOFT_TEAMS` pide `https://graph.microsoft.com/Calendars.ReadWrite`. El calendario predeterminado debe incluir `teamsForBusiness` entre sus [proveedores de reuniones admitidos](https://learn.microsoft.com/en-us/graph/outlook-calendar-online-meetings). Para el alta se proponen `transactionId`, `isOnlineMeeting` y `onlineMeetingProvider`. Graph mantiene el proveedor una vez habilitado. Una actualización preserva el bloque de información de la reunión. El motor deberá comprobar `onlineMeeting.joinUrl` antes de confirmar.
+
+Se aplican las comprobaciones de [versión y entrega](#calendarios-y-puerta-del-motor). El recibo de una reunión debe incluir el enlace del mismo proveedor. El contrato solo acepta HTTPS en `meet.google.com` con código en tres grupos o en `teams.microsoft.com/l/meetup-join/` con el contexto codificado de organización y organizador (`Tid` y `Oid`). Otras variantes, incluidos los enlaces personales y abreviados de Teams, quedan pendientes de muestras autorizadas. Una respuesta incierta exige conciliar el recibo antes de intentar otra entrega.
+
+La migración 020 conserva el enlace cifrado con una clave derivada para ese propósito. Su lectura queda vinculada al titular, expediente, cita, versión, servicio, referencia y recibo. La página recibe únicamente la disponibilidad del enlace para la cuenta actual. Al pulsar «Abrir reunión» se comprueban de nuevo la sesión, el acceso, la cita y el permiso antes de navegar sin referente. El enlace se excluye del archivo local, del índice compartido y del registro de actividad.
+
+Editar, cerrar o eliminar la cita, desconectar el servicio o volver a autorizarlo retira el enlace local. Una confirmación tardía conserva el recibo para evitar duplicados, sin restaurar el enlace de un permiso anterior. Los cambios locales no cancelan la reunión externa. La actualización exige otra revisión. Para cancelar un evento ya entregado hay que gestionarlo con su proveedor.
+
+No se ha solicitado ningún consentimiento nuevo, transmitido una cita ni abierto una reunión real. La puerta de salida del motor y los recibos de ambas cuentas siguen pendientes.

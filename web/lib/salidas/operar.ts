@@ -1,3 +1,4 @@
+import type { VinculoReunion } from "./vinculo";
 import { estadoSalida } from "../../contratos/salidas";
 import { iniciarIntento, leerIntento, cerrarIntento, type Intento } from "./intentos";
 import { EntregaRevisada } from "./errores";
@@ -69,9 +70,9 @@ type Caso = {
   motor: ProveedorMotor;
   cargar: Cargar;
 };
-function guardarRecibo(c: PoolClient, caso: Caso, i: Intento, recibo: string) {
+function guardarRecibo(c: PoolClient, caso: Caso, i: Intento, recibo: string, reunion?: VinculoReunion) {
   const r = { cuenta: caso.cuenta.id, expediente: caso.id, origen: caso.origen, version: i.version };
-  return confirmarEnlace(c, r, i, recibo, i.huella_final);
+  return confirmarEnlace(c, r, i, recibo, i.huella_final, reunion);
 }
 
 // No se reutiliza el intento incierto para nuevas entregas, incluso cuando
@@ -96,7 +97,7 @@ async function conciliar(caso: Caso, contexto: PropuestaSalida["contexto"], i: I
       throw new SinConfirmacion();
     await conExpediente(caso.cuenta, caso.id, async (c) => {
       await cerrarIntento(c, i);
-      if (r.estado === "confirmada") await guardarRecibo(c, caso, i, r.recibo);
+      if (r.estado === "confirmada") await guardarRecibo(c, caso, i, r.recibo, r.reunion);
     });
   } catch {
     throw new SinConfirmacion();
@@ -119,7 +120,7 @@ async function entregar(caso: Caso, i: Intento): Promise<ResultadoSalida> {
         await caso.puerta.confirmar(p, i.revision_id, i.huella_final, AbortSignal.timeout(8000)),
       );
       if (!coincide(p, r) || r.revision_id !== i.revision_id) throw new SinConfirmacion();
-      await guardarRecibo(c, caso, i, r.recibo);
+      await guardarRecibo(c, caso, i, r.recibo, r.reunion);
       return { estado: "confirmada" as const };
     });
   } catch {
@@ -150,6 +151,7 @@ async function ejecutar(
       referencia,
       version,
       anterior,
+      permiso: solicitud.permiso,
       revision_id: orden.revision_id,
       huella_final: orden.huella_final,
     };

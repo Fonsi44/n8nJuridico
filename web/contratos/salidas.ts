@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { vinculoReunion } from "../lib/salidas/vinculo";
 import { contextoMotor, huella, huellasRevision, type ContextoMotor } from "./motor";
 import type { cargarEscrito } from "../lib/salidas/escrito";
 import type { cargarAgenda } from "../lib/salidas/agenda";
@@ -22,7 +23,12 @@ const base = z.strictObject({
   revision_id: z.uuid(),
 });
 export const revisionSalida = base.extend({ vence: z.iso.datetime({ offset: true }) });
-export const reciboSalida = base.extend({ recibo: z.uuid(), estado: z.literal("confirmada") });
+// En Meet y Teams la confirmación requiere el enlace del propio evento.
+export const reciboSalida = base.extend({
+  recibo: z.uuid(),
+  estado: z.literal("confirmada"),
+  reunion: vinculoReunion.optional(),
+});
 
 export const estadoSalida = z.discriminatedUnion("estado", [
   reciboSalida,
@@ -39,6 +45,8 @@ export interface ServicioSalida {
   // con referencia. Para tareas resuelve la lista propia predeterminada sin
   // compartir. Actualiza solo la tarea propia o el evento sin invitados, con
   // control de versión. Un conflicto exige revisar, nunca duplicar el recurso.
+  // Solo confirmar una reunión cuando la conferencia esté creada y se haya
+  // verificado su enlace. No registrar el enlace ni el contenido del evento.
   confirmar(
     propuesta: PropuestaSalida,
     revision_id: string,

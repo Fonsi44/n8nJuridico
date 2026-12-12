@@ -220,3 +220,11 @@ La migración 019 y «Añadir cita» incorporan inicio y fin dentro de un mismo 
 «Calendario» descarga un .ics privado con los instantes en UTC y el título revisado, sin invitados ni enlaces. Una cita ocupa su franja horaria. Las tareas y los plazos siguen siendo de día completo. Un cambio de horario conserva la referencia y aumenta la secuencia del recordatorio. Guardar o editar en la agenda no envía invitaciones.
 
 Si cambian las asignaciones del asunto durante la edición de una nueva cita, tarea, nota o plazo, se conserva el borrador y se muestra el nuevo alcance. Cuando hay otros miembros asignados, confirme quién podrá leerlo. El titular ve las direcciones asignadas. Si no es titular, revise el alcance con él.
+
+### Reuniones en línea
+
+Tras aplicar la migración 020, `WEB_GOOGLE_MEET` y `WEB_MICROSOFT_TEAMS` controlan por separado las opciones de «Reunión en línea» en una cita pendiente. Ambas están apagadas por defecto. Sin la puerta de salida del motor, la aplicación impide solicitar el permiso y enviar la cita. La descarga local del calendario sigue disponible.
+
+La propuesta emplea el horario de la cita y sugiere «Reunión» como título. El enlace solo se podrá abrir con la cuenta que conectó el servicio, desde la versión vigente de la cita y tras la confirmación del motor. Cambiar o cerrar la cita y retirar el permiso elimina el enlace local. Esas acciones no cancelan el evento externo. Para actualizarlo, vuelva a revisar la cita. Consulte los [permisos y formatos admitidos](INTEGRACIONES.md#google-meet-y-microsoft-teams).
+
+Para ver ambos diálogos sin conectar una cuenta externa, ejecute `PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e reuniones.spec.ts`. Las capturas quedan en `web/test-results/vistas/`.

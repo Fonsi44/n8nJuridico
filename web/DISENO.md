@@ -184,3 +184,7 @@ Las tareas muestran «Lista de tareas» cuando hay destinos configurados. El cua
 ### Fecha, hora y personas con acceso
 
 La fila de agenda reúne las tres altas. En pantallas estrechas los botones llevan el nombre de la acción sin el signo redundante. La cita muestra el inicio, el fin y la zona de Madrid en una misma línea. La descarga vuelve a indicar la hora y propone un título sin la descripción privada. Se comprobaron «Añadir cita», la anotación y «Preparar recordatorio» a 1440, 1024 y 390 píxeles. La confirmación del nuevo alcance aplica al borrador conservado aunque se cierre el diálogo.
+
+### Reunión en línea
+
+En una cita pendiente, «Reunión en línea» separa la videollamada de la descarga de calendario. El diálogo presenta el proveedor elegido, la fecha y el horario de Madrid y un título editable. El texto explica quién podrá abrir el enlace. El aviso junto a la acción principal identifica qué falta para revisar y enviar. Se revisaron las capturas de Meet y Teams a 1440, 1024 y 390 píxeles. En móvil se apilan los dos destinos y se conserva la hora junto al día.

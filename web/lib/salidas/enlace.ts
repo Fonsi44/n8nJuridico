@@ -4,6 +4,8 @@ import type { Servicio } from "../integraciones/servicios";
 import { SinConexion, SinConfirmacion } from "./errores";
 import { destinoEscrito } from "./contrato";
 import { huella } from "../../contratos/motor";
+import type { VinculoReunion } from "./vinculo";
+import { registrarReunion } from "./reuniones";
 import { registrar } from "../expedientes/permisos";
 
 const concesion = z.object({ sujeto: z.string().min(1), version: z.uuid() });
@@ -42,12 +44,13 @@ export async function vincular(c: PoolClient, r: Recurso, s: Servicio) {
 export async function confirmarEnlace(
   c: PoolClient,
   r: Recurso,
-  v: Pick<Awaited<ReturnType<typeof vincular>>, "referencia" | "anterior">,
+  v: Pick<Awaited<ReturnType<typeof vincular>>, "referencia" | "anterior"> & { permiso: string | null },
   recibo: string,
   marca: string,
+  reunion?: VinculoReunion,
 ) {
   const n = await c.query<{ servicio: string }>(
-    `UPDATE enlaces_salida SET version_enviada=$4,recibo=$5,huella=$6,confirmado=now()
+    `UPDATE enlaces_salida SET version_enviada=$4,recibo=$5,huella=$6,confirmado=now(),reunion_cifrada=NULL
     WHERE referencia=$1 AND cuenta_id=$2 AND expediente_id=$3 AND origen=$7 AND recibo IS NOT DISTINCT FROM $8::uuid AND revision_pendiente IS NULL RETURNING servicio`,
     [
       v.referencia,
@@ -61,6 +64,11 @@ export async function confirmarEnlace(
     ],
   );
   if (n.rowCount !== 1) throw new SinConfirmacion();
+  await registrarReunion(
+    c,
+    { ...r, referencia: v.referencia, recibo, servicio: n.rows[0].servicio, permiso: v.permiso },
+    reunion,
+  );
   const actualizacion = v.anterior && !destinoEscrito.safeParse(n.rows[0].servicio).success;
   await registrar(
     c,

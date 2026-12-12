@@ -181,6 +181,7 @@ test("la preparación lee la última fecha con permiso activo y separa una tarea
   // Las operaciones pueden quedar pendientes, incluso si falla la transacción
   // que debía guardar el resultado. No hay respuestas remotas en esta prueba.
   const intento = {
+    permiso: a.permiso,
     referencia: a.referencia,
     revision_id: randomUUID(),
     huella_final: marca,

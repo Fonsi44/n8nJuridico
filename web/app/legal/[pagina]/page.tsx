@@ -81,6 +81,10 @@ const textos = {
         "El archivo de calendario se descarga en su dispositivo con el título revisado y el día que haya indicado. En las citas, el inicio y el fin se interpretan con la hora de Madrid. La descarga no incluye invitados ni enlaces. Google Calendar y Outlook están desactivados por defecto. Cuando estén disponibles, se le pedirá autorización para cada destino. El motor deberá comprobar su aprobación de los datos y de la versión final antes de enviarla o actualizarla. La web guardará una referencia por destino, la versión, la huella y la fecha de confirmación.",
       ],
       [
+        "Reuniones en la agenda",
+        "Google Meet y Microsoft Teams están desactivados por defecto. Necesitan permiso para modificar eventos. Al confirmar una reunión se enviarán el título revisado, la fecha y las horas a su calendario para obtener un enlace privado, sin invitados. Solo la persona que lo solicitó podrá consultarlo aquí mientras conserve acceso y autorización. La web cifra el enlace y retira su copia al editar o completar la cita, cambiar de identidad o desconectar el servicio. Esos cambios no cancelan la reunión en el proveedor. Revísela allí.",
+      ],
+      [
         "Preferencias y sesión",
         "La aplicación usa una cookie de sesión y cookies de preferencias para el tema de lectura y el atajo del teclado.",
       ],

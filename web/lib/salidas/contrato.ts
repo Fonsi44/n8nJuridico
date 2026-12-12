@@ -1,9 +1,14 @@
 import { z } from "zod";
+import { destinoReunion } from "./vinculo";
 import { solicitudRecordatorio } from "../agenda/contrato";
 import { huella } from "../../contratos/motor";
 export const destinoCalendario = z.enum(["calendar", "calendario"]);
 export const destinoLista = z.enum(["tasks", "todo"]);
-export const destinoAgenda = z.enum([...destinoCalendario.options, ...destinoLista.options]);
+export const destinoAgenda = z.enum([
+  ...destinoCalendario.options,
+  ...destinoLista.options,
+  ...destinoReunion.options,
+]);
 export type DestinoAgenda = z.infer<typeof destinoAgenda>;
 export const pasoSalida = z.discriminatedUnion("accion", [
   z.strictObject({ accion: z.literal("revisar") }),
@@ -22,6 +27,7 @@ export type OpcionAgenda = {
   activa: boolean;
   conectada: boolean;
   pendientes: string[];
+  enlaces: string[];
 };
 export const resultadoSalida = z.discriminatedUnion("estado", [
   z.strictObject({

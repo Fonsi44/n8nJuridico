@@ -135,6 +135,26 @@ export const servicios: readonly Servicio[] = [
     detalle:
       "Crear y actualizar tareas en su lista predeterminada. El permiso permite leer y modificar sus tareas y listas de Microsoft.",
   },
+  {
+    proveedor: "google",
+    servicio: "meet",
+    nombre: "Google Meet",
+    alcance: "https://www.googleapis.com/auth/calendar.events.owned",
+    bandera: "google_meet",
+    uso: "reunion",
+    detalle:
+      "Crear una cita privada con enlace de Meet en su calendario principal, sin invitados. El permiso permite modificar eventos en los calendarios de los que sea propietario.",
+  },
+  {
+    proveedor: "microsoft",
+    servicio: "teams",
+    nombre: "Microsoft Teams",
+    alcance: "https://graph.microsoft.com/Calendars.ReadWrite",
+    bandera: "microsoft_teams",
+    uso: "reunion",
+    detalle:
+      "Crear una cita privada con enlace de Teams en su calendario predeterminado, sin invitados. Requiere un calendario compatible y permite leer y modificar sus calendarios.",
+  },
 ];
 export function servicioDe(proveedor: string, servicio: string) {
   return servicios.find((s) => s.proveedor === proveedor && s.servicio === servicio);
