@@ -43,13 +43,17 @@ export function createLocalBoeConnector(pool: Pool): SourceConnector {
           WHERE t.tsv @@ phraseto_tsquery('es_unaccent', $${n})
         ))`);
       }
+      // rankNormas es estable y conserva este orden dentro de cada clase.
+      const orden = titulo
+        ? `ts_rank_cd(to_tsvector('simple', public.unaccent(d.metadata->>'titulo')), plainto_tsquery('simple', public.unaccent($1)), 1) DESC, d.doc_id`
+        : 'd.doc_id';
       // Una sola instantánea distingue cero resultados de un índice nunca cargado.
       const { rows: [fila] } = await pool.query<{ normas: NormaMeta[] }>(`
         SELECT ARRAY(
           SELECT d.metadata FROM source_docs d
           WHERE d.source = 'boe' AND d.copy_updated_at = d.source_updated_at
             AND ${filtros.join(' AND ') || 'FALSE'}
-          ORDER BY d.doc_id
+          ORDER BY ${orden}
         ) AS normas FROM boe_trozos_marca
       `, valores);
       if (!fila) throw new SourceUnavailableError('boe', 503);

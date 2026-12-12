@@ -60,6 +60,28 @@ test.skipIf(!process.env.DATABASE_URL)('exige el título y cada frase en su orde
   await expect(boe.getBlock(lau.id, 'ausente')).rejects.toMatchObject({ status: 503, source: 'boe' });
 });
 
+test.skipIf(!process.env.DATABASE_URL)('desempata por título exacto y después por identificador dentro de la clase', async ({ pool }) => {
+  const repo = createPgBoeCopyRepo(pool);
+  const raiz = { ...lau, id: 'A', titulo: 'Estatuto del trabajo' };
+  const exacta = { ...lau, id: 'B', titulo: 'Estatuto de los trabajadores' };
+  const empate = { ...exacta, id: 'C' };
+  const inferior = { ...exacta, id: 'D', ambito: 'Autonómico' };
+  for (const meta of [empate, inferior, raiz, exacta]) await repo.guardar(meta, []);
+  await cargar(pool);
+  const boe = crearConectorBoe(pool, espia());
+  const pregunta = { tituloWords: ['Estatuto', 'Trabajadores'], textoPhrases: [] };
+  expect(await boe.search(pregunta, 4)).toEqual([exacta, empate, raiz, inferior]);
+  expect(await boe.search(pregunta, 3)).toEqual([exacta, empate, raiz]);
+});
+
+test.skipIf(!process.env.DATABASE_URL)('solo frases conserva el orden por identificador aunque la frase figure en otro título', async ({ pool }) => {
+  const otra = { ...lau, id: 'Z', titulo: frase };
+  await createPgBoeCopyRepo(pool).guardar(otra, blocks.map(b => ({ ...b, normaId: otra.id })));
+  await cargar(pool);
+  const boe = crearConectorBoe(pool, espia());
+  expect(await boe.search({ tituloWords: [], textoPhrases: [frase] }, 2)).toEqual([lau, otra]);
+});
+
 test.skipIf(!process.env.DATABASE_URL)('ordena antes de limitar y descarta las copias incompletas', async ({ pool }) => {
   const repo = createPgBoeCopyRepo(pool);
   const otras = [
