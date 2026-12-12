@@ -1,0 +1,48 @@
+event: progress
+data: {"type":"planning"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"arrendamientos urbanos vivienda desistimiento del arrendatario preaviso de treinta días"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"arrendamientos urbanos vivienda desistimiento del arrendatario"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"arrendamientos urbanos vivienda"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"arrendamientos"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"daoctava"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"dtsegunda"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"dttercera"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"a11"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"a12"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"a22"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"dacuaa"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"daquinta"}
+
+event: progress
+data: {"type":"drafting"}
+
+event: progress
+data: {"type":"auditing","sentences":4}
+
+event: final
+data: {"kind":"abstention","reason":"auditoria","message":"La evidencia verificada no basta para respaldar la respuesta.","tried":[{"source":"boe","terms":"arrendamientos urbanos vivienda desistimiento del arrendatario preaviso de treinta días"},{"source":"boe","terms":"arrendamientos urbanos vivienda desistimiento del arrendatario"},{"source":"boe","terms":"arrendamientos urbanos vivienda"},{"source":"boe","terms":"arrendamientos"}],"candidates":[{"source":"boe","id":"BOE-A-1994-26003","titulo":"Ley 29/1994, de 24 de noviembre, de Arrendamientos Urbanos.","rango":"Ley","ambito":"Estatal","fechaVigencia":"1995-01-01","vigenciaAgotada":false,"fechaDerogacion":null,"anulada":false,"fechaActualizacion":"20261113T084105Z","url":"https://www.boe.es/buscar/act.php?id=BOE-A-1994-26003","urlEli":"https://www.boe.es/eli/es/l/1994/11/24/29"}],"notices":["La consolidación del BOE solo refleja modificaciones y derogaciones expresas y tarda de 1 a 3 días en aplicar una modificación publicada. Cada cita muestra la fecha de su última actualización consolidada.","El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.","La herramienta no sustituye el asesoramiento profesional."],"conversationId":"46daa004-3066-4975-896f-225e7743a236"}
+
