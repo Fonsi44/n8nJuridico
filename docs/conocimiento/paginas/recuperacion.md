@@ -38,12 +38,13 @@ fallos medidos (réplica de prueba en vivo). Fuentes leídas en su original el 2
    evidencia (lo que consume hoy), por tipo de pregunta. Base: la etapa de búsqueda de T48 sobre `main`.
 2. **Batería de preguntas complejas sellada** antes de medir, escrita por Codex con norma y artículo esperados, n y
    ruido declarados: la v1.1 es de desarrollo y sus literales se escribieron desde el texto del artículo.
-3. **Índice propio** desde la copia del BOE (T42) en su **propia base**, por artículo, con el prefijo de su jerarquía
+3. **Índice propio** desde la copia del BOE (T42; el chat lee el texto de la copia desde sus propias tablas, solo el
+   índice de recuperación va aparte), por artículo, con el prefijo de su jerarquía
    (norma › título › capítulo › artículo); qué versión se indexa se declara; la vigencia sigue siendo determinista.
 4. **Brazos**: léxico (FTS de Postgres), denso, fusión, reordenador local, reordenador Haiku, descomposición con Haiku
    + RRF + reordenador local (el brazo que falta en LX.RET1), anotaciones de LLM al indexar.
    Cada uno con su regla prerregistrada y guardas de segundos y coste por pregunta.
-5. **Decisiones del propietario pendientes**: D12 dice «sin modelo local» (pensado para el LLM); un modelo local de
-   embeddings o de reordenado necesita su OK y un runtime (D1 es todo TypeScript). Los créditos de OpenAI solo como
-   brazo de comparación o para redactar preguntas, con su OK y su clave: un índice de OpenAI exige OpenAI en cada
-   pregunta después del 17-12.
+5. **Decidido por el propietario** (2026-12-12): modelos locales permitidos (D12) y créditos de OpenAI a criterio de
+   Claude; un índice de OpenAI es un brazo más (presupuesto previsto: 100 $ al mes en OpenAI, 200 $ en Claude). Cada
+   trabajo de OpenAI, con estimación por tokens contados, tope y uso registrado; cada brazo se mide como conector de
+   `search` por el camino del chat, con guarda de latencia.
