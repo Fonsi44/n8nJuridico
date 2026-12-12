@@ -1,0 +1,60 @@
+diff --git a/src/sources/boe/local.ts b/src/sources/boe/local.ts
+index b5181ba..3305a9a 100644
+--- a/src/sources/boe/local.ts
++++ b/src/sources/boe/local.ts
+@@ -33,13 +33,15 @@ export function createLocalBoeConnector(pool: Pool): SourceConnector {
+         filtros.push("d.titulo_tsv @@ plainto_tsquery('es_unaccent', $1)");
+       }
+       // Cada frase puede aparecer en un trozo distinto, nunca a caballo entre dos trozos.
+-      // Calcula los pares de norma y versión una vez por frase. Un EXISTS correlacionado repetía el GIN por cada título.
++      // El array se calcula una vez por frase. El IN por pares repetía el GIN por cada título.
+       for (const frase of frases) {
+         const n = valores.push(frase);
+-        filtros.push(`(d.doc_id, d.copy_updated_at) IN (
+-          SELECT t.norma_id, t.norma_copy_updated_at FROM boe_trozos t
++        filtros.push(`d.doc_id = ANY(ARRAY(
++          SELECT DISTINCT t.norma_id FROM boe_trozos t
++          JOIN source_docs v ON v.source = 'boe' AND v.doc_id = t.norma_id
++            AND v.copy_updated_at = t.norma_copy_updated_at
+           WHERE t.tsv @@ phraseto_tsquery('es_unaccent', $${n})
+-        )`);
++        ))`);
+       }
+       // Una sola instantánea distingue cero resultados de un índice nunca cargado.
+       const { rows: [fila] } = await pool.query<{ normas: NormaMeta[] }>(`
+diff --git a/tests/sources/local.db.test.ts b/tests/sources/local.db.test.ts
+index f4f62f6..dc4cf5f 100644
+--- a/tests/sources/local.db.test.ts
++++ b/tests/sources/local.db.test.ts
+@@ -114,3 +114,31 @@ test.skipIf(!process.env.DATABASE_URL)('una reforma solo suspende las frases de
+   await cargar(pool);
+   expect(await buscar()).toContainEqual(nueva);
+ });
++
++test.skipIf(!process.env.DATABASE_URL)('calcula los trozos una vez por frase en un InitPlan', async ({ pool }) => {
++  await cargar(pool);
++  const query = vi.spyOn(pool, 'query');
++  await crearConectorBoe(pool, espia()).search({ tituloWords, textoPhrases: [frase] }, 3);
++  const [sql, valores] = query.mock.calls[0] as unknown as [string, string[]];
++  query.mockRestore();
++  const { rows } = await pool.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, valores);
++  type Nodo = {
++    'Parent Relationship'?: string;
++    'Actual Loops': number;
++    'Relation Name'?: string;
++    Plans?: Nodo[];
++  };
++  function comprobar(nodo: Nodo, dentroDeFrase = false): number {
++    const init = nodo['Parent Relationship'] === 'InitPlan';
++    if (init) expect(nodo['Actual Loops']).toBe(1);
++    if (nodo['Relation Name'] === 'boe_trozos') {
++      expect(dentroDeFrase).toBe(true);
++      expect(nodo['Actual Loops']).toBe(1);
++      return 1;
++    }
++    return (nodo.Plans ?? []).reduce((n, hijo) => n + comprobar(hijo, dentroDeFrase || init), 0);
++  }
++  // Excluir el InitPlan exterior que reúne las normas incluso con el filtro antiguo.
++  const normas: Nodo = rows[0]['QUERY PLAN'][0].Plan.Plans[0];
++  expect(normas.Plans?.map(hijo => comprobar(hijo))).toContain(1);
++});

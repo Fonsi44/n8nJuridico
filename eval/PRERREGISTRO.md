@@ -322,3 +322,31 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
     a la concurrencia.
   - **No se compara** con los brazos de juez v2 (base, T44 y T44B). No se afirma «funciona» ni «mejora».
   - Si una réplica de un escalón es inválida, se diagnostica y se repite ese escalón una sola vez.
+
+### Enmienda 1 de la regla de la búsqueda local (candidato de orden), antes de remedir (2026-12-12)
+
+- El paso 1 no se cumple (alcance 65, 60 y 62; peor 60 < 61; `docs/evidencia/2026-12-12-busqueda-local.md`). El paso 2
+  queda retenido.
+- **Candidato** (fijado antes de medir; principio sin nombres de normas ni de casos). En `search`, entre las normas que
+  cumplen el contrato, `rankNormas` sigue mandando (estatal, no agotada, rango), y **dentro de cada clase** el desempate
+  es por relevancia del título con la palabra tal como se escribe, en lugar de por `doc_id`:
+  `ts_rank_cd(to_tsvector('simple', public.unaccent(título)), plainto_tsquery('simple', public.unaccent(palabras del
+  título)), 1)`, de mayor a menor, y a igualdad, por `doc_id`. Después se corta a `limit`. Sin palabras de título, o con
+  relevancia empatada, el resultado es **idéntico** al de hoy. El contrato no cambia: todas las palabras del título y
+  cada frase, sin unión.
+- **Comprobado gratis antes de escribirla** (evidencia, «Comprobación gratuita del candidato de orden»): 3 consultas de
+  la v1.1 del diagnóstico y las 20 del banco de T61 (`docs/evidencia/2026-12-12-sonda-candidato.ts`). Se descartó una
+  variante que ponía la relevancia por encima de `rankNormas` porque sacaba de las 3 primeras leyes principales fuera de
+  la batería. No se ajusta mirando más casos de la batería.
+- Antes de la remedición se repite el paso 0 (informativo) tras T65 y tras el candidato, con el script corregido
+  (`docs/evidencia/2026-12-12-carga-busqueda.ts`, sha256 `860fe8fca3c69ad812cc5cc5f69a05650a44d9d6d6fbdc9cde179e7039b71191`: con menos búsquedas a la vez que consultas,
+  cada ronda las recorre todas; la versión anterior, con 1 a la vez, solo medía 3).
+- Se mide sobre `main` con T65 (rendimiento del filtro por frase, misma semántica) **y** el candidato; se declara. El
+  commit del candidato se anota en la evidencia antes de lanzar.
+- **Misma regla y condiciones que el paso 1**: etapa de búsqueda con concurrencia 1, 3 réplicas, umbral **≥ 61** (peor de
+  3), validez, D3 y configuración comprobable. **Una sola remedición.** Se informa el caso a caso frente al lote
+  `94e1d6d0`: reordenar puede perder casos que hoy se alcanzan.
+- **Sesgo declarado**: el candidato se diseñó tras leer el caso a caso de la v1.1 (conjunto de desarrollo). La
+  clasificación confirma 3 casos por orden (Estatuto); el resto no lo cubre este candidato.
+- **Si vuelve a fallar**, se para y el dato va al propietario. El juicio de fondo de la búsqueda local espera a la
+  batería ancha. No se vuelve al BOE.

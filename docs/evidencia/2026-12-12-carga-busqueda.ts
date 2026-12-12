@@ -40,9 +40,11 @@ console.log(`PG_POOL_MAX=${poolMax} consultas=${consultas.length}`);
 const mensajes = new Map<string, number>();
 async function escalon(nombre: string, lista: typeof consultas, n: number) {
   const tiempos: number[] = []; let errores = 0; let vacios = 0; let maxConexiones = 0;
+  // Con n menor que el número de consultas, cada ronda recorre todas en tandas de n a la vez (antes, con 1 a la vez solo
+  // se medían 3 consultas y no era comparable con la línea de T61).
   for (let ronda = 0; ronda < 3; ronda++) {
-    const lote = Array.from({ length: n }, (_, i) => lista[(i + ronda * 7) % lista.length]!);
-    await Promise.all(lote.map(async (q) => {
+    const lote = Array.from({ length: Math.max(n, lista.length) }, (_, i) => lista[(i + ronda * 7) % lista.length]!);
+    for (let desde = 0; desde < lote.length; desde += n) await Promise.all(lote.slice(desde, desde + n).map(async (q) => {
       const t = performance.now();
       try { if ((await boe.search({ source: 'boe', ...q } as never, 3)).length === 0) vacios++; }
       catch (e) { errores++; const m = String((e as Error).message).slice(0, 80); mensajes.set(m, (mensajes.get(m) ?? 0) + 1); }
