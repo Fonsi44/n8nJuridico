@@ -1,0 +1,60 @@
+# T64-FRESCURA-POR-NORMA · La búsqueda local comprueba la frescura por norma, no con la marca global
+
+Complejidad: media (migración aditiva, carga y conector; cambia cuándo el chat se abstiene)
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+Plan: P2 de la REVISION de T61 (`docs/encargos/RECIBOS/20261212_T61-BUSQUEDA-LOCAL/REVISION.md`)
+
+## Antecedentes
+
+- `src/sources/boe/local.ts:13-21,54` exige que `boe_trozos_marca.started_at` sea igual o posterior a
+  `boe_copy_checkpoint.started_at`. Cada `boe:sincronizar` mueve esa marca aunque no cambie ninguna norma (hoy:
+  12:03:17 → 12:04:36 → 12:48:38 con 0 normas). Hasta que `pnpm indice:cargar` termina (112 s en la base del
+  proyecto), `search` y todas las lecturas lanzan `SourceUnavailableError('boe', 503)` y el chat se abstiene en todo.
+  Si la carga falla, se queda así.
+- La sincronización diaria (12:00, launchd) encadena `boe:sincronizar` y `indice:cargar`, pero la ventana existe.
+- `src/indice/cargar.ts:28` solo carga normas con copia completa (`copy_updated_at = source_updated_at`).
+
+## Lo que hay que hacer
+
+1. Migración aditiva `db/migrations/005_frescura_por_norma.sql`, idempotente: columna `norma_copy_updated_at text`
+   en `boe_trozos`, con índice si lo necesita la consulta.
+2. `src/indice/cargar.ts`: al cargar, cada trozo guarda el `copy_updated_at` de su norma.
+3. `src/sources/boe/local.ts`:
+   - Quita la comprobación global de la marca.
+   - Una norma solo puede casar por frase si sus trozos son de su copia actual:
+     `t.norma_copy_updated_at = d.copy_updated_at`. Una norma reformada tras la última carga no casa por frase hasta
+     la siguiente carga, pero sí por título.
+   - Las lecturas (`getIndex`, `getBlock`, `getMetadata`, `getFullText`) salen de la copia, que siempre está al día:
+     ya no dependen del índice. Solo lanzan `SourceUnavailableError` si la norma no está copiada.
+   - Sin ninguna fila en `boe_trozos_marca` (índice nunca cargado), `search` lanza `SourceUnavailableError('boe', 503)`.
+4. `boe_trozos_marca` se mantiene como dato informativo.
+
+## Comprobación previa
+
+- Rojo esperado sobre `main` (`2a9e301`): con la marca de la copia posterior a la del índice y ninguna norma cambiada,
+  `search` lanza 503. Reprodúcelo en un test antes de cambiar nada.
+- Los tests siguen siendo autocontenidos (esquema propio con 001-005 y los fixtures de la LAU, como `tests/indice/copia.ts`).
+- **No apliques la migración a la base del proyecto**: la aplica el coordinador tras auditar.
+
+## Archivos que puedes tocar
+
+`db/migrations/005_frescura_por_norma.sql`, `src/indice/cargar.ts`, `src/sources/boe/local.ts`,
+`tests/indice/copia.ts`, `tests/indice/cargar.db.test.ts`, `tests/sources/local.db.test.ts`, `tmp_codex/RESULTADO.md`.
+
+## Tests
+
+- Primero en rojo: marca de la copia posterior y 0 normas cambiadas → `search` responde con los mismos resultados que
+  antes. Una norma con `copy_updated_at` nuevo tras la carga → no casa por frase y sí por título. Las lecturas de una
+  norma copiada funcionan aunque el índice esté atrasado. Índice nunca cargado → `search` lanza 503. La migración 005 se
+  aplica dos veces sin error sobre una base con 004.
+- Órdenes, a 0 y pegadas: `pnpm exec vitest run --maxWorkers=2 tests/indice tests/sources/local.db.test.ts`,
+  `pnpm typecheck`, `pnpm lint`, `GITHUB_ACTIONS=true pnpm verificar --sin-mutantes` y Stryker focal de
+  `src/sources/boe/local.ts` y `src/indice/cargar.ts` (≥ 85 % cada uno).
+
+## Aceptación
+
+- Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
+- Solo cambian los archivos permitidos. Ninguna llamada al BOE ni a la API de Anthropic.
+
+No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
+en tmp_codex/RESULTADO.md.
