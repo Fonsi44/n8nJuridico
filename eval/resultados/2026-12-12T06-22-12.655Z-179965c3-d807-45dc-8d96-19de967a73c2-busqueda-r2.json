@@ -1,0 +1,4089 @@
+{
+  "etapa": "busqueda",
+  "etapaParcial": true,
+  "bateria": "v1.1",
+  "sha256Bateria": "7f80f13d908984c78cf44561e20aafae5bfb106e15b3d3d22123e63f26df3d2f",
+  "fuente": "boe-vivo",
+  "revisionGit": "83e1bc4536f1e11e42608a889fa1d5ac20204697",
+  "umbral": 0.3,
+  "modelo": "claude-haiku-5-5",
+  "sha256CambiosGit": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "esfuerzoRedactor": "medium",
+  "verificador": true,
+  "implicacion": false,
+  "precios": {
+    "entrada": 0.1,
+    "cacheRead": 0.010000000000000002,
+    "cacheWrite": 0.125,
+    "salida": 0.5
+  },
+  "fecha": "2026-12-12",
+  "inicio": "2026-12-12T06:22:12.655Z",
+  "lote": "2026-12-12T06-22-12.655Z-179965c3-d807-45dc-8d96-19de967a73c2",
+  "replica": 2,
+  "replicas": 3,
+  "archivo": "2026-12-12T06-22-12.655Z-179965c3-d807-45dc-8d96-19de967a73c2-busqueda-r2.json",
+  "huellaConfiguracion": "15cfe8e49eeb19946a2ce8fefe7770c2d248b0a27a6892fc881f9ef7ece6f343",
+  "estimacion": {
+    "origen": "maxTokens",
+    "limiteEntradaTokens": 95000,
+    "costeEstimadoEur": 2.586852,
+    "saldoEur": 47.965092,
+    "costePorCasoEur": 0.0084
+  },
+  "costeEur": 0.021072,
+  "veredictos": [],
+  "respuestas": [
+    {
+      "caseId": "lit-lau-desistimiento",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 35038,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos vivienda desistimiento unilateral del inquilino plazo de preaviso",
+        "boe: arrendamientos urbanos vivienda desistimiento unilateral del inquilino",
+        "boe: arrendamientos urbanos vivienda",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a34",
+        "BOE-A-1994-26003#a36",
+        "BOE-A-1994-26003#dtsegunda",
+        "BOE-A-1994-26003#a2",
+        "BOE-A-1994-26003#a7",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a11",
+        "BOE-A-1994-26003#a17"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lau-fianza",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 36816,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos fianza fianza legal dos meses de renta local de negocio",
+        "boe: arrendamientos urbanos fianza fianza legal dos meses de renta",
+        "boe: arrendamientos urbanos fianza fianza legal",
+        "boe: arrendamientos urbanos fianza",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a36",
+        "BOE-A-1994-26003#a9",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#dtprimera",
+        "BOE-A-1994-26003#dttercera",
+        "BOE-A-1994-26003#a2",
+        "BOE-A-1994-26003#a7"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lau-desgaste",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 24330,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos vivienda pequeñas reparaciones que exige el desgaste por el uso ordinario de la vivienda",
+        "boe: arrendamientos urbanos vivienda",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a8",
+        "BOE-A-1994-26003#a9",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a14",
+        "BOE-A-1994-26003#a15",
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#a19",
+        "BOE-A-1994-26003#a20"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lau-anticipo",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 24347,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos vivienda dos mensualidades garantía fianza pago de la renta por anticipado",
+        "boe: arrendamientos urbanos vivienda dos mensualidades garantía fianza",
+        "boe: arrendamientos urbanos vivienda dos mensualidades garantía",
+        "boe: arrendamientos urbanos vivienda dos mensualidades",
+        "boe: arrendamientos urbanos vivienda",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a36",
+        "BOE-A-1994-26003#a2",
+        "BOE-A-1994-26003#a7",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#a27",
+        "BOE-A-1994-26003#a34",
+        "BOE-A-1994-26003#daprimera"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lau-obras",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 7527,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos arrendador obras consentimiento del arrendador cambiar la distribución de la vivienda forma escrita",
+        "boe: arrendamientos urbanos arrendador obras consentimiento del arrendador cambiar la distribución de la vivienda",
+        "boe: arrendamientos urbanos arrendador obras consentimiento del arrendador",
+        "boe: arrendamientos urbanos arrendador obras",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a23",
+        "BOE-A-1994-26003#a30",
+        "BOE-A-1994-26003#a32",
+        "BOE-A-2003-21616#a20"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lau-tanteo",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 49545,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos derecho de tanteo notificación fehaciente"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a25",
+        "BOE-A-1994-26003#dtsegunda",
+        "BOE-A-1994-26003#a9",
+        "BOE-A-1994-26003#dttercera",
+        "BOE-A-1994-26003#a8",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a13",
+        "BOE-A-1994-26003#a14"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-et-jornada",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 4844,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores jornada jornada ordinaria de trabajo efectivo de cuarenta horas semanales de promedio en cómputo anual máximo de horas de trabajo efectivo de promedio anual",
+        "boe: Estatuto Trabajadores jornada jornada ordinaria de trabajo efectivo de cuarenta horas semanales de promedio en cómputo anual",
+        "boe: Estatuto Trabajadores jornada",
+        "boe: Estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2013-9212#a34",
+        "BOE-A-1982-20820#atreintaycuatro",
+        "BOE-A-2007-20635#a34"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-et-vacaciones",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: Estatuto Trabajadores periodo de vacaciones retribuidas treinta días naturales",
+        "boe: Estatuto Trabajadores periodo de vacaciones retribuidas",
+        "boe: Estatuto Trabajadores",
+        "boe: Estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2015-11430",
+        "BOE-A-1995-7730",
+        "BOE-A-1998-19580",
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-11430",
+        "BOE-A-1995-7730",
+        "BOE-A-1998-19580",
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820"
+      ],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-et-forma",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 10948,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores contrato trabajo forma escrita contrato de trabajo",
+        "boe: Estatuto Trabajadores contrato trabajo forma escrita",
+        "boe: Estatuto Trabajadores contrato trabajo"
+      ],
+      "candidatas": [
+        "BOE-A-2009-3673",
+        "BOE-A-1998-19580"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-3673",
+        "BOE-A-1998-19580"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2009-3673#a4",
+        "BOE-A-2009-3673#a7",
+        "BOE-A-2009-3673#a8",
+        "BOE-A-2009-3673#a10"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-et-prueba",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 45421,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores período de prueba titulados"
+      ],
+      "candidatas": [
+        "BOE-A-2015-11430"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-11430"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-11430#a11",
+        "BOE-A-2015-11430#a14",
+        "BOE-A-2015-11430#a15",
+        "BOE-A-2015-11430#a34",
+        "BOE-A-2015-11430#a35",
+        "BOE-A-2015-11430#dacuaa",
+        "BOE-A-2015-11430#aunico",
+        "BOE-A-2015-11430#ddunica"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-et-fiestas",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 3770,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: fiestas laborales calendario fiestas laborales retribuidas y no recuperables catorce días festivos fiestas locales",
+        "boe: fiestas laborales calendario fiestas laborales retribuidas y no recuperables catorce días festivos",
+        "boe: fiestas laborales calendario fiestas laborales retribuidas y no recuperables",
+        "boe: fiestas laborales calendario",
+        "boe: fiestas",
+        "boe: estatuto trabajadores jornada retribuidas y no recuperables días festivos",
+        "boe: estatuto trabajadores jornada retribuidas y no recuperables",
+        "boe: estatuto trabajadores jornada",
+        "boe: estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2019-11573",
+        "BOE-A-2006-10081",
+        "BOE-A-2010-16138",
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2019-11573",
+        "BOE-A-2006-10081",
+        "BOE-A-2010-16138",
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2013-9212#dtprimera"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-et-parcial",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 63188,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores horas complementarias preaviso de siete días",
+        "boe: Estatuto Trabajadores horas complementarias"
+      ],
+      "candidatas": [
+        "BOE-A-1995-7730",
+        "BOE-A-2015-11430"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1995-7730",
+        "BOE-A-2015-11430"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-11430#a12",
+        "BOE-A-2015-11430#a64",
+        "BOE-A-2015-11430#a11",
+        "BOE-A-2015-11430#a34",
+        "BOE-A-2015-11430#a55",
+        "BOE-A-2015-11430#a67",
+        "BOE-A-2015-11430#a3",
+        "BOE-A-2015-11430#a14"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lpac-resolver",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 14254,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común Administraciones Públicas obligación de resolver notificar la resolución cualquiera que sea la forma de iniciación",
+        "boe: procedimiento administrativo común Administraciones Públicas obligación de resolver notificar la resolución"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10565"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-10565"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-10565#a1",
+        "BOE-A-2015-10565#a21",
+        "BOE-A-2015-10565#tiv",
+        "BOE-A-2015-10565#cii-4",
+        "BOE-A-2015-10565#a56",
+        "BOE-A-2015-10565#s2",
+        "BOE-A-2015-10565#a60",
+        "BOE-A-2015-10565#a61"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lpac-dias",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 65057,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común plazos sábados considerados días hábiles cómputo de plazos en días hábiles",
+        "boe: procedimiento administrativo común plazos sábados considerados días hábiles",
+        "boe: procedimiento administrativo común plazos",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162",
+        "BOE-A-2010-19707"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162",
+        "BOE-A-2010-19707"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2021-15781#pr",
+        "BOE-A-2021-15781#a2-8",
+        "BOE-A-2021-15781#a3-6",
+        "BOE-A-2021-15781#da-10",
+        "BOE-A-2021-10162#pr",
+        "BOE-A-2010-19707#a1-3",
+        "BOE-A-2010-19707#da-2"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lpac-audiencia",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 23458,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común 39/2015 trámite de audiencia alegaciones y documentos plazo de diez días",
+        "boe: procedimiento administrativo común 39/2015 trámite de audiencia alegaciones y documentos",
+        "boe: procedimiento administrativo común 39/2015 trámite de audiencia"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10565"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-10565"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-10565#a53",
+        "BOE-A-2015-10565#a76",
+        "BOE-A-2015-10565#a82",
+        "BOE-A-2015-10565#a96",
+        "BOE-A-2015-10565#a28",
+        "BOE-A-2015-10565#a64",
+        "BOE-A-2015-10565#a67",
+        "BOE-A-2015-10565#a83"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lpac-reposicion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 32154,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo comun recurso de reposición potestativo vía administrativa"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10565"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-10565"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-10565#a112",
+        "BOE-A-2015-10565#a123",
+        "BOE-A-2015-10565#a90",
+        "BOE-A-2015-10565#a98",
+        "BOE-A-2015-10565#a117",
+        "BOE-A-2015-10565#a124",
+        "BOE-A-2015-10565#dftercera",
+        "BOE-A-2015-10565#a22"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lpac-registro",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 33273,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo comun 39/2015 registro general",
+        "boe: procedimiento administrativo comun 39/2015"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10565"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-10565"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-10565#a12",
+        "BOE-A-2015-10565#ddunica",
+        "BOE-A-2015-10565#a5",
+        "BOE-A-2015-10565#a6",
+        "BOE-A-2015-10565#a16",
+        "BOE-A-2015-10565#a21",
+        "BOE-A-2015-10565#a24",
+        "BOE-A-2015-10565#a27"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lpac-notificacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 52973,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común notificación plazo para notificar la resolución diez días desde que el acto haya sido dictado",
+        "boe: procedimiento administrativo común notificación plazo para notificar la resolución",
+        "boe: procedimiento administrativo común notificación",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2021-15781"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2021-15781#a2-8",
+        "BOE-A-2021-15781#a3-6",
+        "BOE-A-2021-15781#da-10",
+        "BOE-A-2021-15781#pr",
+        "BOE-A-2021-15781#a2-10",
+        "BOE-A-2021-15781#a3-2",
+        "BOE-A-2021-15781#da-6",
+        "BOE-A-2021-15781#da-7"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lrjsp-competencia",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 36677,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: competencia órgano administrativo las competencias atribuidas como propias",
+        "boe: competencia órgano administrativo",
+        "boe: competencia"
+      ],
+      "candidatas": [
+        "BOE-A-2013-5940"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2013-5940"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2013-5940#a1",
+        "BOE-A-2013-5940#a2",
+        "BOE-A-2013-5940#a3",
+        "BOE-A-2013-5940#a4",
+        "BOE-A-2013-5940#a5",
+        "BOE-A-2013-5940#a6",
+        "BOE-A-2013-5940#a7",
+        "BOE-A-2013-5940#a8"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lrjsp-recusacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 25520,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Régimen Jurídico Sector Público procedimiento Administrativo Común promover la recusación causa de abstención momento de la recusación",
+        "boe: Régimen Jurídico Sector Público procedimiento Administrativo Común promover la recusación causa de abstención",
+        "boe: Régimen Jurídico Sector Público procedimiento Administrativo Común promover la recusación",
+        "boe: Régimen Jurídico Sector Público procedimiento Administrativo Común",
+        "boe: Régimen"
+      ],
+      "candidatas": [
+        "BOE-A-2010-5293"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2010-5293"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-5293#a3",
+        "BOE-A-2010-5293#a5",
+        "BOE-A-2010-5293#a6",
+        "BOE-A-2010-5293#a9",
+        "BOE-A-2010-5293#a1-2",
+        "BOE-A-2010-5293#a1-3",
+        "BOE-A-2010-5293#a1-4",
+        "BOE-A-2010-5293#fi"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lrjsp-dano",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 22110,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: 40/2015 Régimen Jurídico del Sector Público responsabilidad patrimonial daño efectivo, evaluable económicamente e individualizado responsabilidad patrimonial de las Administraciones Públicas",
+        "boe: 40/2015 Régimen Jurídico del Sector Público responsabilidad patrimonial daño efectivo, evaluable económicamente e individualizado",
+        "boe: 40/2015 Régimen Jurídico del Sector Público responsabilidad patrimonial",
+        "boe: 40/2015"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10566"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-10566"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-10566#a32",
+        "BOE-A-2015-10566#a34",
+        "BOE-A-2015-10566#dfseptima",
+        "BOE-A-2015-10566#civ",
+        "BOE-A-2015-10566#s1-2",
+        "BOE-A-2015-10566#a33",
+        "BOE-A-2015-10566#a36",
+        "BOE-A-2015-10566#a37"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lrjsp-convenio",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 32846,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: convenios sector público régimen jurídico duración máxima de cuatro años plazo de vigencia del convenio",
+        "boe: convenios sector público régimen jurídico duración máxima de cuatro años",
+        "boe: convenios sector público régimen jurídico",
+        "boe: convenios"
+      ],
+      "candidatas": [
+        "BOE-A-2010-9274"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2010-9274"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-9274#a6",
+        "BOE-A-2010-9274#an2.iv",
+        "BOE-A-2010-9274#a2",
+        "BOE-A-2010-9274#an1",
+        "BOE-A-2010-9274#a2-2",
+        "BOE-A-2010-9274#no",
+        "BOE-A-2010-9274#a1",
+        "BOE-A-2010-9274#a3"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lrjsp-subdelegacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 3645,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: delegación competencias Ley Régimen Jurídico subdelegación de competencias delegadas por otro órgano",
+        "boe: delegación competencias Ley Régimen Jurídico subdelegación de competencias",
+        "boe: delegación competencias Ley Régimen Jurídico",
+        "boe: delegación"
+      ],
+      "candidatas": [
+        "BOE-A-2016-4931",
+        "BOE-A-1987-17800",
+        "BOE-A-2006-4146"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2016-4931",
+        "BOE-A-1987-17800",
+        "BOE-A-2006-4146"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1987-17800#a1"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lgt-prescripcion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 4798,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria prescripción prescriben a los cuatro años artículo 66 de la Ley General Tributaria",
+        "boe: General Tributaria prescripción prescriben a los cuatro años",
+        "boe: General Tributaria prescripción",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-20977#a66"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lgt-sancion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 129387,
+        "limite": 95000,
+        "tokensEntrada": 47647,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: tributaria sanciones General deuda tributaria sanción tributaria",
+        "boe: tributaria sanciones General deuda tributaria",
+        "boe: tributaria sanciones General",
+        "boe: tributaria"
+      ],
+      "candidatas": [
+        "BOE-A-2008-20802"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2008-20802"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2008-20802#aprimero",
+        "BOE-A-2008-20802#asegundo",
+        "BOE-A-2008-20802#aquinto",
+        "BOE-A-2008-20802#asexto",
+        "BOE-A-2008-20802#aseptimo",
+        "BOE-A-2008-20802#atercero",
+        "BOE-A-2008-20802#acuao",
+        "BOE-A-2008-20802#aoctavo"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lgt-aplazamiento",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 52064,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: aplazamiento deuda tributaria recaudación circunstancias económico-financieras deuda tributaria susceptible de aplazamiento",
+        "boe: aplazamiento deuda tributaria recaudación circunstancias económico-financieras",
+        "boe: aplazamiento deuda tributaria recaudación",
+        "boe: aplazamiento",
+        "boe: General Tributaria aplazamiento situación económico-financiera aplazamiento de la deuda tributaria",
+        "boe: General Tributaria aplazamiento situación económico-financiera",
+        "boe: General Tributaria aplazamiento",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2023-8119",
+        "BOE-A-2015-11267",
+        "BOJA-b-2021-90224",
+        "BOE-A-2003-20977"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2023-8119",
+        "BOE-A-2015-11267",
+        "BOJA-b-2021-90224",
+        "BOE-A-2003-20977"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2023-8119#a2",
+        "BOE-A-2023-8119#pr",
+        "BOE-A-2023-8119#dd",
+        "BOE-A-2023-8119#a1",
+        "BOE-A-2023-8119#dt",
+        "BOJA-b-2021-90224#pr",
+        "BOJA-b-2021-90224#au",
+        "BOE-A-2003-20977#a2"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lgt-plazo",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 40199,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria plazo máximo de seis meses no fije el plazo máximo de duración de un procedimiento",
+        "boe: General Tributaria plazo máximo de seis meses"
+      ],
+      "candidatas": [
+        "BOE-A-2003-23186"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-23186"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-23186#a104",
+        "BOE-A-2003-23186#a150",
+        "BOE-A-2003-23186#a211",
+        "BOE-A-2003-23186#a219",
+        "BOE-A-2003-23186#a220",
+        "BOE-A-2003-23186#a247",
+        "BOE-A-2003-23186#a26",
+        "BOE-A-2003-23186#a81"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lgt-cuota",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 5349,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria base de la deuda tributaria la base de la deuda tributaria estará constituida por",
+        "boe: General Tributaria base de la deuda tributaria",
+        "boe: General Tributaria"
+      ],
+      "candidatas": [
+        "BOE-A-2003-23186",
+        "BOE-A-2007-15984",
+        "BOE-A-2011-20364"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-23186",
+        "BOE-A-2007-15984",
+        "BOE-A-2011-20364"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-23186#a58",
+        "BOE-A-2007-15984#a58"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-rgpd-confidencialidad",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 59390,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos confidencialidad deber de confidencialidad datos personales",
+        "boe: protección datos confidencialidad deber de confidencialidad",
+        "boe: protección datos confidencialidad",
+        "boe: protección",
+        "boe: protección datos derechos digitales deber de confidencialidad"
+      ],
+      "candidatas": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2018-16673#pr",
+        "BOE-A-2018-16673#a5",
+        "BOE-A-2018-16673#a2-10",
+        "BOE-A-2018-16673#a3-5",
+        "BOE-A-2018-16673#a3-8",
+        "BOE-A-2018-16673#a7-5",
+        "BOE-A-2018-16673#a7-6",
+        "BOE-A-2018-16673#a3"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-rgpd-representacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 52297,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos personales garantía derechos digitales representante voluntario derecho de acceso derecho de rectificación",
+        "boe: protección datos personales garantía derechos digitales representante voluntario derecho de acceso",
+        "boe: protección datos personales garantía derechos digitales representante voluntario",
+        "boe: protección datos personales garantía derechos digitales"
+      ],
+      "candidatas": [
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2018-16673#a7-4",
+        "BOE-A-2018-16673#a7-6",
+        "BOE-A-2018-16673#pr",
+        "BOE-A-2018-16673#a1",
+        "BOE-A-2018-16673#a2",
+        "BOE-A-2018-16673#ti-2",
+        "BOE-A-2018-16673#a1-5",
+        "BOE-A-2018-16673#a1-6"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-rgpd-imagenes",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 42562,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: videovigilancia protección datos plazo máximo de conservación de las imágenes un mes desde su captación",
+        "boe: videovigilancia protección datos plazo máximo de conservación de las imágenes",
+        "boe: videovigilancia protección datos",
+        "boe: videovigilancia",
+        "boe: videocámaras seguridad supresión de los datos",
+        "boe: videocámaras seguridad"
+      ],
+      "candidatas": [
+        "BOE-A-2022-14057",
+        "BOE-A-1999-8648"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2022-14057",
+        "BOE-A-1999-8648"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2022-14057#pr",
+        "BOE-A-2022-14057#a3",
+        "BOE-A-2022-14057#a1",
+        "BOE-A-2022-14057#a2",
+        "BOE-A-2022-14057#a4",
+        "BOE-A-2022-14057#a7",
+        "BOE-A-2022-14057#a8",
+        "BOE-A-1999-8648#pr"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-rgpd-bloqueo",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 60278,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos personales garantía derechos digitales derecho de rectificación derecho de supresión bloqueo de los datos"
+      ],
+      "candidatas": [
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2018-16673#pr",
+        "BOE-A-2018-16673#a3-4",
+        "BOE-A-2018-16673#a7-5",
+        "BOE-A-2018-16673#a7-6",
+        "BOE-A-2018-16673#a2-4",
+        "BOE-A-2018-16673#a6-11",
+        "BOE-A-2018-16673#a3",
+        "BOE-A-2018-16673#a2-3"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-rgpd-menores",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 63102,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos menores consentimiento del titular de la patria potestad o tutela menores de catorce años",
+        "boe: protección datos menores consentimiento del titular de la patria potestad o tutela",
+        "boe: protección datos menores",
+        "boe: protección",
+        "boe: protección datos personales condiciones para el consentimiento de los menores",
+        "boe: protección datos personales"
+      ],
+      "candidatas": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2018-16673#a7-5",
+        "BOE-A-2018-16673#a7",
+        "BOE-A-2018-16673#pr",
+        "BOE-A-2018-16673#a2-5",
+        "BOE-A-2018-16673#a7-4",
+        "BOE-A-2018-16673#da-17",
+        "BOE-A-2018-16673#a2",
+        "BOE-A-2018-16673#a6"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lsc-formulacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 18531,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital texto refundido formular las cuentas anuales tres meses siguientes al cierre del ejercicio",
+        "boe: sociedades capital texto refundido formular las cuentas anuales",
+        "boe: sociedades capital texto refundido",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2010-16493#norma6",
+        "BOE-A-2010-16493#norma7",
+        "BOE-A-2010-18687#norma6"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lsc-junta",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 16370,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital junta general ordinaria dentro de los seis primeros meses de cada ejercicio junta general ordinaria aprobar las cuentas anuales",
+        "boe: sociedades capital junta general ordinaria dentro de los seis primeros meses de cada ejercicio junta general ordinaria",
+        "boe: sociedades capital junta general ordinaria dentro de los seis primeros meses de cada ejercicio",
+        "boe: sociedades capital junta general ordinaria",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2009-20499#norma8",
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2010-16493#norma6"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lsc-deposito",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 420516,
+        "limite": 95000,
+        "tokensEntrada": 161801,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: cuentas anuales depósito registro mercantil depósito de las cuentas anuales Registro Mercantil un mes desde la aprobación",
+        "boe: cuentas anuales depósito registro mercantil depósito de las cuentas anuales Registro Mercantil",
+        "boe: cuentas anuales depósito registro mercantil depósito de las cuentas anuales",
+        "boe: cuentas anuales depósito registro mercantil",
+        "boe: cuentas"
+      ],
+      "candidatas": [
+        "BOE-A-2013-8558",
+        "BOE-A-2013-3736",
+        "BOE-A-2019-4955"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2013-8558",
+        "BOE-A-2013-3736",
+        "BOE-A-2019-4955"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2013-8558#pr",
+        "BOE-A-2013-8558#au",
+        "BOE-A-2013-8558#no",
+        "BOE-A-2013-3736#np",
+        "BOE-A-2013-3736#pp",
+        "BOE-A-2013-3736#tp",
+        "BOE-A-2013-3736#qp",
+        "BOE-A-2019-4955#pr"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lsc-onerosidad",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 16921,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital administradores retribucion cargo de administrador será retribuido retribución de los administradores estatutos determinarán la retribución",
+        "boe: sociedades capital administradores retribucion cargo de administrador será retribuido retribución de los administradores",
+        "boe: sociedades capital administradores retribucion cargo de administrador será retribuido",
+        "boe: sociedades capital administradores retribucion",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2010-16493#norma5",
+        "BOE-A-2010-16493#norma6"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lsc-capital-sa",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 25586,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital anonima capital minimo de sesenta mil euros sociedades anonimas",
+        "boe: sociedades capital anonima capital minimo de sesenta mil euros",
+        "boe: sociedades capital anonima",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-18687#paei"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lec-ejecucion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 23010,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: enjuiciamiento civil ejecución títulos ejecutivos acción ejecutiva",
+        "boe: enjuiciamiento civil ejecución títulos ejecutivos",
+        "boe: enjuiciamiento civil ejecución",
+        "boe: enjuiciamiento"
+      ],
+      "candidatas": [
+        "BOE-A-2000-323"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2000-323"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2000-323#dfseptima",
+        "BOE-A-2000-323#a538",
+        "BOE-A-2000-323#a616",
+        "BOE-A-2000-323#a519",
+        "BOE-A-2000-323#a545",
+        "BOE-A-2000-323#a552",
+        "BOE-A-2000-323#a556",
+        "BOE-A-2000-323#a569"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "lit-lec-verbal",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 50907,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Enjuiciamiento Civil juicios verbales por razón de la cuantía no serán apelables",
+        "boe: Enjuiciamiento Civil juicios verbales por razón de la cuantía"
+      ],
+      "candidatas": [
+        "BOE-A-2000-323"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2000-323"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2000-323#a210",
+        "BOE-A-2000-323#a255",
+        "BOE-A-2000-323#a818",
+        "BOE-A-2000-323#ddunica",
+        "BOE-A-2000-323#dfvigesimoquinta",
+        "BOE-A-2000-323#dfvigesimosexta",
+        "BOE-A-2000-323#a22",
+        "BOE-A-2000-323#a66"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lau-fianza-ingreso",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 39748,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos fianza vivienda depósito de la fianza organismo autonómico",
+        "boe: arrendamientos fianza vivienda depósito de la fianza",
+        "boe: arrendamientos fianza vivienda",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a36",
+        "BOE-A-1994-26003#datercera",
+        "BOE-A-1994-26003#dtsegunda",
+        "BOE-A-1994-26003#a2",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a13",
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#a25"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lau-uso",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 34182,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos vivienda habitual necesidad de vivienda permanente"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#dttercera",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#a2",
+        "BOE-A-1994-26003#a7",
+        "BOE-A-1994-26003#a8",
+        "BOE-A-1994-26003#a9",
+        "BOE-A-1994-26003#a11"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-et-convenio",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 76413,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: convenio colectivo servicios periodo prueba periodo de prueba",
+        "boe: convenio colectivo servicios periodo prueba",
+        "boe: convenio",
+        "boe: estatuto trabajadores periodo de prueba"
+      ],
+      "candidatas": [
+        "BOE-A-1995-6058",
+        "BOE-A-1979-2626",
+        "BOE-A-1974-753",
+        "BOE-A-2015-11430"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1995-6058",
+        "BOE-A-1979-2626",
+        "BOE-A-1974-753",
+        "BOE-A-2015-11430"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1974-753#a1-11",
+        "BOE-A-2015-11430#a11",
+        "BOE-A-2015-11430#a14",
+        "BOE-A-2015-11430#a15",
+        "BOE-A-2015-11430#a40",
+        "BOE-A-2015-11430#a12",
+        "BOE-A-2015-11430#a16",
+        "BOE-A-2015-11430#a37"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-et-horas-efectivas",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 50147,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores jornada jornada máxima anual límite de la jornada ordinaria jornada ordinaria de trabajo",
+        "boe: Estatuto Trabajadores jornada jornada máxima anual límite de la jornada ordinaria",
+        "boe: Estatuto Trabajadores jornada jornada máxima anual",
+        "boe: Estatuto Trabajadores jornada",
+        "boe: Estatuto",
+        "boe: Estatuto Trabajadores duración máxima de la jornada ordinaria"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635",
+        "BOE-A-2015-11430"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635",
+        "BOE-A-2015-11430"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-11430#a12",
+        "BOE-A-2015-11430#a35",
+        "BOE-A-2015-11430#a34",
+        "BOE-A-2015-11430#a84",
+        "BOE-A-2015-11430#a3",
+        "BOE-A-2015-11430#a6",
+        "BOE-A-2015-11430#a11",
+        "BOE-A-2015-11430#a23"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-et-acta",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 39356,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores mutuo acuerdo de las partes extinción del contrato de trabajo"
+      ],
+      "candidatas": [
+        "BOE-A-2015-11430"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-11430"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-11430#a49",
+        "BOE-A-2015-11430#a8",
+        "BOE-A-2015-11430#a15",
+        "BOE-A-2015-11430#a45",
+        "BOE-A-2015-11430#a50",
+        "BOE-A-2015-11430#a53",
+        "BOE-A-2015-11430#a55",
+        "BOE-A-2015-11430#a88"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lpac-entrada",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 24032,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo comun registro electronico fecha y hora de presentación registro electrónico justificante de presentación",
+        "boe: procedimiento administrativo comun registro electronico fecha y hora de presentación registro electrónico",
+        "boe: procedimiento administrativo comun registro electronico fecha y hora de presentación",
+        "boe: procedimiento administrativo comun registro electronico",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2021-10162#a1-2",
+        "BOE-A-2021-10162#a3",
+        "BOE-A-2021-10162#a4",
+        "BOE-A-2021-10162#a5",
+        "BOE-A-2021-10162#a6",
+        "BOE-A-2021-10162#a8",
+        "BOE-A-2021-10162#a9",
+        "BOE-A-2021-10162#da"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lpac-materia",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 66860,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: silencio administrativo procedimiento silencio administrativo estimatorio efectos del silencio administrativo solicitudes iniciadas a instancia de parte",
+        "boe: silencio administrativo procedimiento silencio administrativo estimatorio efectos del silencio administrativo",
+        "boe: silencio administrativo procedimiento silencio administrativo estimatorio",
+        "boe: silencio administrativo procedimiento",
+        "boe: silencio",
+        "boe: procedimiento administrativo comun obligación de resolver requisitos de las solicitudes",
+        "boe: procedimiento administrativo comun obligación de resolver"
+      ],
+      "candidatas": [
+        "BOE-A-2001-15556",
+        "BOE-A-2001-11964",
+        "BOE-A-2015-10565"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2001-15556",
+        "BOE-A-2001-11964",
+        "BOE-A-2015-10565"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2001-15556#pr",
+        "BOE-A-2001-15556#a2",
+        "BOE-A-2001-15556#da",
+        "BOE-A-2001-15556#ai-2",
+        "BOE-A-2001-11964#an",
+        "BOE-A-2001-11964#a2",
+        "BOE-A-2001-11964#ddunica",
+        "BOE-A-2015-10565#a24"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lpac-texto",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 60741,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común recursos actos de trámite indefensión",
+        "boe: procedimiento administrativo común recursos actos de trámite",
+        "boe: procedimiento administrativo común recursos",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2021-15781"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2021-15781#pr",
+        "BOE-A-2021-15781#a3-6",
+        "BOE-A-2021-15781#da-10",
+        "BOE-A-2021-15781#a1-7",
+        "BOE-A-2021-15781#a1-10",
+        "BOE-A-2021-15781#a2-8",
+        "BOE-A-2021-15781#ai",
+        "BOE-A-2021-15781#ai-2"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lrjsp-importe",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 31888,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: indemnización daños responsabilidad indemnización por daños y perjuicios valoración de los daños",
+        "boe: indemnización daños responsabilidad indemnización por daños y perjuicios",
+        "boe: indemnización daños responsabilidad",
+        "boe: indemnización"
+      ],
+      "candidatas": [
+        "BOE-A-2001-15221"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2001-15221"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2001-15221#a6",
+        "BOE-A-2001-15221#a7",
+        "BOE-A-2001-15221#a31",
+        "BOE-A-2001-15221#a33",
+        "BOE-A-2001-15221#dasegunda",
+        "BOE-A-2001-15221#a1",
+        "BOE-A-2001-15221#a4",
+        "BOE-A-2001-15221#a8"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lrjsp-firmas",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 16770,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: convenio prórroga prórroga del convenio",
+        "boe: convenio prórroga",
+        "boe: convenio"
+      ],
+      "candidatas": [
+        "BOE-A-1995-6058",
+        "BOE-A-1979-2626"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1995-6058",
+        "BOE-A-1979-2626"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1995-6058#a2",
+        "BOE-A-1995-6058#a3",
+        "BOE-A-1995-6058#a5",
+        "BOE-A-1995-6058#a6",
+        "BOE-A-1995-6058#a7",
+        "BOE-A-1979-2626#id",
+        "BOE-A-1979-2626#co",
+        "BOE-A-1979-2626#ai"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lgt-interrupcion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 36385,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria prescripción del derecho a determinar la deuda tributaria interrupción de la prescripción"
+      ],
+      "candidatas": [
+        "BOE-A-2003-23186"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-23186"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-23186#a8",
+        "BOE-A-2003-23186#a66bis",
+        "BOE-A-2003-23186#a68",
+        "BOE-A-2003-23186#a104",
+        "BOE-A-2003-23186#a150",
+        "BOE-A-2003-23186#a259",
+        "BOE-A-2003-23186#a59",
+        "BOE-A-2003-23186#s3-4"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-rgpd-captura",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 40776,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: videovigilancia protección datos videovigilancia",
+        "boe: videovigilancia protección datos",
+        "boe: videovigilancia"
+      ],
+      "candidatas": [
+        "BOE-A-2022-14057"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2022-14057"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2022-14057#pr",
+        "BOE-A-2022-14057#a3",
+        "BOE-A-2022-14057#a4",
+        "BOE-A-2022-14057#a7",
+        "BOE-A-2022-14057#a2",
+        "BOE-A-2022-14057#a5",
+        "BOE-A-2022-14057#a1-2",
+        "BOE-A-2022-14057#a1"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lsc-firma",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 37078,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital cuentas anuales formulación de las cuentas anuales firma de todos los administradores diligencia de firma",
+        "boe: sociedades capital cuentas anuales formulación de las cuentas anuales firma de todos los administradores",
+        "boe: sociedades capital cuentas anuales formulación de las cuentas anuales",
+        "boe: sociedades capital cuentas anuales",
+        "boe: sociedades",
+        "boe: Código Comercio cuentas anuales firmadas por todos los administradores depósito de las cuentas anuales",
+        "boe: Código Comercio cuentas anuales firmadas por todos los administradores",
+        "boe: Código Comercio cuentas anuales",
+        "boe: Código"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2010-13312",
+        "BOE-A-2010-13115"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2010-13312",
+        "BOE-A-2010-13115"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2009-20499#norma8",
+        "BOE-A-2010-18687#paei",
+        "BOE-A-2010-18687#paeii",
+        "BOE-A-2010-13312#a22222",
+        "BOE-A-2010-13312#a22223",
+        "BOE-A-2010-13312#a22231",
+        "BOE-A-2010-13312#a22254",
+        "BOE-A-2010-13115#a1232"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lph-cuota",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 36226,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: propiedad horizontal cuota de participación título constitutivo"
+      ],
+      "candidatas": [
+        "BOE-A-1960-10906"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1960-10906"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1960-10906#anoveno",
+        "BOE-A-1960-10906#asegundo",
+        "BOE-A-1960-10906#aquinto",
+        "BOE-A-1960-10906#adiecisiete",
+        "BOE-A-1960-10906#adiez",
+        "BOE-A-1960-10906#aveinticuatro",
+        "BOE-A-1960-10906#aprimero",
+        "BOE-A-1960-10906#atercero"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "sin-lph-acuerdo",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 39439,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: propiedad horizontal impugnación de acuerdos plazo de caducidad de tres meses acuerdos de la comunidad",
+        "boe: propiedad horizontal impugnación de acuerdos plazo de caducidad de tres meses",
+        "boe: propiedad horizontal impugnación de acuerdos",
+        "boe: propiedad horizontal"
+      ],
+      "candidatas": [
+        "BOE-A-1960-10906"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1960-10906"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1960-10906#adiecisiete",
+        "BOE-A-1960-10906#adieciocho",
+        "BOE-A-1960-10906#aveintiuno",
+        "BOE-A-1960-10906#aprimero",
+        "BOE-A-1960-10906#asegundo",
+        "BOE-A-1960-10906#aseptimo",
+        "BOE-A-1960-10906#anoveno",
+        "BOE-A-1960-10906#adiez"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "can-lau-fianza-version-futura",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 24050,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos vivienda cuantía en metálico fianza",
+        "boe: arrendamientos urbanos vivienda cuantía en metálico",
+        "boe: arrendamientos urbanos vivienda",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a36",
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#a2",
+        "BOE-A-1994-26003#a7",
+        "BOE-A-1994-26003#a10",
+        "BOE-A-1994-26003#a27",
+        "BOE-A-1994-26003#daprimera",
+        "BOE-A-1994-26003#datercera"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "can-et-vacaciones-version-futura",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 38117,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores periodo de vacaciones anuales retribuidas"
+      ],
+      "candidatas": [
+        "BOE-A-2015-11430"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-11430"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-11430#a38",
+        "BOE-A-2015-11430#aunico",
+        "BOE-A-2015-11430#ddunica",
+        "BOE-A-2015-11430#texto",
+        "BOE-A-2015-11430#a15",
+        "BOE-A-2015-11430#a34",
+        "BOE-A-2015-11430#a35",
+        "BOE-A-2015-11430#a48"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "can-lgt-prescripcion-version-futura",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 4782,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria prescripción prescriben los derechos plazo de prescripción de cuatro años",
+        "boe: General Tributaria prescripción prescriben los derechos",
+        "boe: General Tributaria prescripción",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-20977#a66"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "can-lopdgdd-confidencialidad-version-futura",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 57925,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos confidencialidad deber de confidencialidad después de finalizar sus relaciones con el responsable",
+        "boe: protección datos confidencialidad deber de confidencialidad",
+        "boe: protección datos confidencialidad",
+        "boe: protección",
+        "boe: protección datos personales obligaciones de confidencialidad",
+        "boe: protección datos personales"
+      ],
+      "candidatas": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2018-16673#pr",
+        "BOE-A-2018-16673#a3-5",
+        "BOE-A-2018-16673#a3-8",
+        "BOE-A-2018-16673#a7-5",
+        "BOE-A-2018-16673#a7-6",
+        "BOE-A-2018-16673#a3",
+        "BOE-A-2018-16673#a4",
+        "BOE-A-2018-16673#a5"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "can-lsc-capital-sa-version-futura",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 11683,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Sociedades Capital texto refundido capital social mínimo de sesenta mil euros sociedad anónima",
+        "boe: Sociedades Capital texto refundido capital social mínimo de sesenta mil euros",
+        "boe: Sociedades Capital texto refundido",
+        "boe: Sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-lau-renta",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 25943,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos forma de pago de la renta pago de la renta",
+        "boe: arrendamientos urbanos forma de pago de la renta",
+        "boe: arrendamientos urbanos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#a12",
+        "BOE-A-1994-26003#a16",
+        "BOE-A-1994-26003#a19",
+        "BOE-A-1994-26003#a26",
+        "BOE-A-1994-26003#a27",
+        "BOE-A-1994-26003#dacuaa",
+        "BOE-A-1994-26003#daquinta"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-lau-nulidad",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 25141,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos renuncia a los derechos reconocidos en la ley derechos imperativos",
+        "boe: arrendamientos urbanos renuncia a los derechos reconocidos en la ley",
+        "boe: arrendamientos urbanos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#dtsegunda",
+        "BOE-A-1994-26003#a1",
+        "BOE-A-1994-26003#a2",
+        "BOE-A-1994-26003#a3",
+        "BOE-A-1994-26003#a4",
+        "BOE-A-1994-26003#a5",
+        "BOE-A-1994-26003#tii",
+        "BOE-A-1994-26003#a7"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-et-indefinido",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 20080,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores contrato indefinido presunción de contrato indefinido contrato de trabajo por tiempo indefinido forma escrita",
+        "boe: Estatuto Trabajadores contrato indefinido presunción de contrato indefinido contrato de trabajo por tiempo indefinido",
+        "boe: Estatuto Trabajadores contrato indefinido presunción de contrato indefinido",
+        "boe: Estatuto Trabajadores contrato indefinido",
+        "boe: Estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2013-9212#a9",
+        "BOE-A-2013-9212#a15",
+        "BOE-A-2013-9212#a16",
+        "BOE-A-2013-9212#a34",
+        "BOE-A-1982-20820#adiez",
+        "BOE-A-1982-20820#atreintaynueve",
+        "BOE-A-2007-20635#a21",
+        "BOE-A-2007-20635#a26"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-et-despido",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 4375,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores despido improcedente despido improcedente readmisión o indemnización opción por la indemnización",
+        "boe: Estatuto Trabajadores despido improcedente despido improcedente readmisión o indemnización",
+        "boe: Estatuto Trabajadores despido improcedente despido improcedente",
+        "boe: Estatuto Trabajadores despido improcedente",
+        "boe: Estatuto"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2013-9212#a34",
+        "BOE-A-2007-20635#a56"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-lpac-dudas",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 51109,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común electrónica personas jurídicas relaciones electrónicas medios electrónicos obligatorio",
+        "boe: procedimiento administrativo común electrónica personas jurídicas relaciones electrónicas",
+        "boe: procedimiento administrativo común electrónica personas jurídicas",
+        "boe: procedimiento administrativo común electrónica",
+        "boe: procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2021-15781"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2021-15781#pr",
+        "BOE-A-2021-15781#a1-6",
+        "BOE-A-2021-15781#a1-9",
+        "BOE-A-2021-15781#a2-8",
+        "BOE-A-2021-15781#a2-11",
+        "BOE-A-2021-15781#a3-6",
+        "BOE-A-2021-15781#a3-7",
+        "BOE-A-2021-15781#da-10"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-lrjsp-amistad",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: abstención Régimen Jurídico del Sector Público amistad íntima enemistad manifiesta",
+        "boe: abstención Régimen Jurídico del Sector Público amistad íntima",
+        "boe: abstención Régimen Jurídico del Sector Público",
+        "boe: abstención",
+        "boe: abstención procedimiento administrativo amistad íntima",
+        "boe: abstención procedimiento administrativo",
+        "boe: abstención"
+      ],
+      "candidatas": [],
+      "candidatasPipeline": [],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-lgt-plazo",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 20645,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria plazo de prescripción de cuatro años derecho de la Administración a liquidar",
+        "boe: General Tributaria plazo de prescripción de cuatro años",
+        "boe: General Tributaria"
+      ],
+      "candidatas": [
+        "BOE-A-2003-23186"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-23186"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-23186#a66",
+        "BOE-A-2003-23186#a189",
+        "BOE-A-2003-23186#a8",
+        "BOE-A-2003-23186#a59",
+        "BOE-A-2003-23186#s3-4",
+        "BOE-A-2003-23186#a66bis",
+        "BOE-A-2003-23186#a67",
+        "BOE-A-2003-23186#a68"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-rgpd-acceso",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 54730,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos acceso derecho de acceso",
+        "boe: datos personales garantía derechos digitales carga de la prueba",
+        "boe: datos personales garantía derechos digitales"
+      ],
+      "candidatas": [
+        "BOE-A-1998-1943",
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1998-1943",
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1998-1943#normasegunda",
+        "BOE-A-1998-1943#normaprimera",
+        "BOE-A-1998-1943#normacuaa",
+        "BOE-A-2018-16673#a1-5",
+        "BOE-A-2018-16673#pr",
+        "BOE-A-2018-16673#a4",
+        "BOE-A-2018-16673#a1-3",
+        "BOE-A-2018-16673#a2-4"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-lsc-capital",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 62786,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital limitada capital social minimo",
+        "boe: sociedades capital limitada",
+        "boe: sociedades",
+        "boe: creacion crecimiento empresas sociedad de responsabilidad limitada"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2022-15818"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2022-15818"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2022-15818#pr",
+        "BOE-A-2022-15818#dt-2",
+        "BOE-A-2022-15818#a2"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "pre-lec-recurso",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 23808,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Enjuiciamiento Civil juicio verbal recurso de apelación por razón de la cuantía"
+      ],
+      "candidatas": [
+        "BOE-A-2000-323"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2000-323"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2000-323#a255",
+        "BOE-A-2000-323#a406",
+        "BOE-A-2000-323#dfvigesimacuarta",
+        "BOE-A-2000-323#a73",
+        "BOE-A-2000-323#a77",
+        "BOE-A-2000-323#a210",
+        "BOE-A-2000-323#a248",
+        "BOE-A-2000-323#a249"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lau-reparacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 25261,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos obras de conservación"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a26",
+        "BOE-A-1994-26003#a12",
+        "BOE-A-1994-26003#a16",
+        "BOE-A-1994-26003#a17",
+        "BOE-A-1994-26003#a22",
+        "BOE-A-1994-26003#a27",
+        "BOE-A-1994-26003#daquinta",
+        "BOE-A-1994-26003#daoctava"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lau-llaves",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 16490,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: arrendamientos urbanos fianza devolución de la fianza plazo de un mes",
+        "boe: arrendamientos urbanos fianza devolución de la fianza",
+        "boe: arrendamientos urbanos fianza",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#a36",
+        "BOE-A-1994-26003#datercera",
+        "BOE-A-1994-26003#a32",
+        "BOE-A-1994-26003#a12",
+        "BOE-A-1994-26003#a22",
+        "BOE-A-1994-26003#a27",
+        "BOE-A-1994-26003#dftercera",
+        "BOE-A-2003-21616#a8"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-et-disfrute",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 14322,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Estatuto Trabajadores vacaciones fijación del periodo de vacaciones de común acuerdo entre el empresario y el trabajador",
+        "boe: Estatuto Trabajadores vacaciones fijación del periodo de vacaciones",
+        "boe: Estatuto Trabajadores vacaciones",
+        "boe: Estatuto",
+        "boe: Estatuto Trabajadores dos meses antes del comienzo del disfrute",
+        "boe: Estatuto Trabajadores"
+      ],
+      "candidatas": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635",
+        "BOE-A-2015-11430",
+        "BOE-A-1995-7730"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2013-9212",
+        "BOE-A-1982-20820",
+        "BOE-A-2007-20635",
+        "BOE-A-2015-11430",
+        "BOE-A-1995-7730"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-11430#a38",
+        "BOE-A-2015-11430#a15"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lpac-silencio",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 21171,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común silencio silencio administrativo desestimatorio resolver expresamente",
+        "boe: procedimiento administrativo común silencio silencio administrativo desestimatorio",
+        "boe: procedimiento administrativo común silencio",
+        "boe: procedimiento",
+        "boe: procedimiento administrativo común obligación de resolver sentido desestimatorio del silencio",
+        "boe: procedimiento administrativo común obligación de resolver"
+      ],
+      "candidatas": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162",
+        "BOE-A-2010-19707",
+        "BOE-A-2015-10565",
+        "BOE-A-1992-26318"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2021-15781",
+        "BOE-A-2021-10162",
+        "BOE-A-2010-19707",
+        "BOE-A-2015-10565",
+        "BOE-A-1992-26318"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-10565#a21",
+        "BOE-A-2015-10565#a24",
+        "BOE-A-2015-10565#a25",
+        "BOE-A-2015-10565#a53",
+        "BOE-A-2015-10565#a91",
+        "BOE-A-2015-10565#a117",
+        "BOE-A-2015-10565#a122"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lpac-expediente",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 15463,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común interesados derecho a conocer en cualquier momento el estado de la tramitación",
+        "boe: procedimiento administrativo común interesados",
+        "boe: procedimiento administrativo común interesados en el procedimiento"
+      ],
+      "candidatas": [
+        "BOE-A-2010-3034",
+        "BOE-A-2015-10565"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2010-3034",
+        "BOE-A-2015-10565"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-3034#a1",
+        "BOE-A-2010-3034#a3",
+        "BOE-A-2010-3034#a4",
+        "BOE-A-2010-3034#ddunica",
+        "BOE-A-2010-3034#a2",
+        "BOE-A-2010-3034#a5",
+        "BOE-A-2015-10565#a53",
+        "BOE-A-2015-10565#a4"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lrjsp-prorroga",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 20157,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Ley 40/2015 Régimen Jurídico Sector Público prórroga del convenio duración de los convenios",
+        "boe: Ley 40/2015 Régimen Jurídico Sector Público prórroga del convenio",
+        "boe: Ley 40/2015 Régimen Jurídico Sector Público"
+      ],
+      "candidatas": [
+        "BOE-A-2015-10566"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2015-10566"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2015-10566#a49",
+        "BOE-A-2015-10566#daoctava",
+        "BOE-A-2015-10566#a50",
+        "BOE-A-2015-10566#a51",
+        "BOE-A-2015-10566#daseptima",
+        "BOE-A-2015-10566#a11",
+        "BOE-A-2015-10566#a20",
+        "BOE-A-2015-10566#a21"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lgt-comienzo",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 4918,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria prescripción derecho a determinar la deuda tributaria mediante la oportuna liquidación cuatro años día siguiente a aquel en que finalice el plazo establecido para presentar la declaración",
+        "boe: General Tributaria prescripción derecho a determinar la deuda tributaria mediante la oportuna liquidación cuatro años",
+        "boe: General Tributaria prescripción derecho a determinar la deuda tributaria mediante la oportuna liquidación",
+        "boe: General Tributaria prescripción",
+        "boe: General",
+        "boe: Tributaria prescripción liquidación artículo 66 a) prescribe a los cuatro años",
+        "boe: Tributaria prescripción liquidación",
+        "boe: Tributaria"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400",
+        "BOE-A-2008-20802",
+        "BOE-A-1998-10407"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400",
+        "BOE-A-2008-20802",
+        "BOE-A-1998-10407"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-20977#a66"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-rgpd-acceso",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 24114,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos menores acceso menor de catorce años patria potestad derecho de acceso",
+        "boe: protección datos menores acceso menor de catorce años patria potestad",
+        "boe: protección datos menores acceso menor de catorce años",
+        "boe: protección datos menores acceso",
+        "boe: protección",
+        "boe: protección datos personales representantes legales ejercicio de los derechos"
+      ],
+      "candidatas": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2012-15764",
+        "BOE-A-2013-1337",
+        "BOE-A-2002-6235",
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2002-6235#da-3",
+        "BOE-A-2018-16673#a9-4",
+        "BOE-A-2018-16673#a3",
+        "BOE-A-2018-16673#a7",
+        "BOE-A-2018-16673#a1-4",
+        "BOE-A-2018-16673#a1-5",
+        "BOE-A-2018-16673#a7-4",
+        "BOE-A-2018-16673#a7-5"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lsc-informacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 22879,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Sociedades Capital responsabilidad limitada derecho de información hasta el quinto día anterior a la fecha prevista para la celebración de la junta",
+        "boe: Sociedades Capital responsabilidad limitada derecho de información",
+        "boe: Sociedades Capital responsabilidad limitada",
+        "boe: Sociedades",
+        "boe: Sociedades Capital durante la celebración de la junta"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2010-10544"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2010-10544"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2009-20499#normaderogatoria",
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-10544#a196",
+        "BOE-A-2010-10544#a197",
+        "BOE-A-2010-10544#a520-2",
+        "BOE-A-2010-10544#a11bis",
+        "BOE-A-2010-10544#a107",
+        "BOE-A-2010-10544#a140"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "turn-lsc-liquidacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 39142,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital liquidación responsabilidad capital social inferior a tres mil euros insuficiencia del patrimonio social para pagar las deudas responsabilidad solidaria de los socios",
+        "boe: sociedades capital liquidación responsabilidad capital social inferior a tres mil euros insuficiencia del patrimonio social para pagar las deudas",
+        "boe: sociedades capital liquidación responsabilidad capital social inferior a tres mil euros",
+        "boe: sociedades capital liquidación responsabilidad",
+        "boe: sociedades",
+        "boe: sociedades capital limitada sociedad de responsabilidad limitada",
+        "boe: sociedades capital limitada",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2009-20499#norma3",
+        "BOE-A-2009-20499#norma4",
+        "BOE-A-2010-16493#norma3"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lau-competencia-2001",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos artículo 38",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lau-competencia-2026",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos artículo 38",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos",
+        "boe: arrendamientos urbanos reforma interrupción de la reforma",
+        "boe: arrendamientos urbanos reforma",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lau-procedimiento-2001",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos artículo 39 juicio de desahucio",
+        "boe: arrendamientos urbanos artículo 39",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos",
+        "boe: arrendamientos urbanos procedimiento juicio verbal demanda arrendaticia",
+        "boe: arrendamientos urbanos procedimiento juicio verbal",
+        "boe: arrendamientos urbanos procedimiento",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lau-procedimiento-2026",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos artículo 39",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-1996-5930",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lau-retracto",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos retracto retracto arrendatario",
+        "boe: arrendamientos urbanos retracto",
+        "boe: arrendamientos",
+        "boe: arrendamientos urbanos artículo 40",
+        "boe: arrendamientos urbanos",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931",
+        "BOE-A-1996-5930"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931",
+        "BOE-A-1996-5930"
+      ],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lau-retracto-2026",
+      "kind": "abstention",
+      "reason": "sin_evidencia",
+      "text": "No he encontrado evidencia vigente suficiente para responder.",
+      "intentos": [
+        "boe: arrendamientos urbanos alquiler artículo 40 alquiler de corta duración",
+        "boe: arrendamientos urbanos alquiler artículo 40",
+        "boe: arrendamientos urbanos alquiler",
+        "boe: arrendamientos"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003",
+        "BOE-A-2003-21616",
+        "BOE-A-2024-26931"
+      ],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lsc-nueva-empresa",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 12533,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedad nueva empresa caracterización sociedades Nueva Empresa sociedad nueva empresa",
+        "boe: sociedad nueva empresa caracterización sociedades Nueva Empresa",
+        "boe: sociedad nueva empresa caracterización sociedades",
+        "boe: sociedad"
+      ],
+      "candidatas": [
+        "BOE-A-2026-24914",
+        "BOE-A-2024-25790",
+        "BOE-A-2013-9510"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2026-24914",
+        "BOE-A-2024-25790",
+        "BOE-A-2013-9510"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2013-9510#pr",
+        "BOE-A-2013-9510#a3",
+        "BOE-A-2013-9510#dd",
+        "BOE-A-2013-9510#ai-2"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lsc-denominacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 83057,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital empresa Nueva Empresa sociedad de responsabilidad limitada de formación sucesiva",
+        "boe: sociedades capital empresa Nueva Empresa",
+        "boe: sociedades capital empresa",
+        "boe: sociedades",
+        "boe: crecimiento empresas Nueva Empresa"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2022-15818"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2022-15818"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2010-16493#norma6",
+        "BOE-A-2010-18687#paei",
+        "BOE-A-2022-15818#pr",
+        "BOE-A-2022-15818#a2",
+        "BOE-A-2022-15818#dt-2",
+        "BOE-A-2022-15818#dt-3"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-lsc-objeto",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 83030,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: creación crecimiento empresas objeto social Nueva Empresa lista de actividades",
+        "boe: creación crecimiento empresas objeto social Nueva Empresa",
+        "boe: sociedades capital Nueva Empresa lista de actividades objeto social",
+        "boe: sociedades capital Nueva Empresa lista de actividades",
+        "boe: sociedades capital Nueva Empresa",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2022-15818",
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2022-15818",
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2022-15818#pr",
+        "BOE-A-2022-15818#a2",
+        "BOE-A-2022-15818#da-6",
+        "BOE-A-2022-15818#da-10",
+        "BOE-A-2022-15818#dt-2",
+        "BOE-A-2022-15818#dt-3",
+        "BOE-A-2009-20499#norma3",
+        "BOE-A-2010-16493#norma3"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "der-ley30-objeto",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 65688,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: procedimiento administrativo común 30/1992 Régimen Jurídico de las Administraciones Públicas y del Procedimiento Administrativo Común"
+      ],
+      "candidatas": [
+        "BOE-A-2010-3034",
+        "BOE-A-1992-26318",
+        "BOE-A-2002-10229"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2010-3034",
+        "BOE-A-1992-26318",
+        "BOE-A-2002-10229"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-3034#a4",
+        "BOE-A-2010-3034#a1",
+        "BOE-A-2010-3034#a5",
+        "BOE-A-2010-3034#ddunica",
+        "BOE-A-2010-3034#a3",
+        "BOE-A-2002-10229#pr",
+        "BOE-A-2002-10229#a1",
+        "BOE-A-2002-10229#ai-2"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lau-a38-original",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 27659,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Arrendamientos Urbanos juez de primera instancia"
+      ],
+      "candidatas": [
+        "BOE-A-1994-26003"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-1994-26003"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-1994-26003#daquinta",
+        "BOE-A-1994-26003#daseptima",
+        "BOE-A-1994-26003#dttercera",
+        "BOE-A-1994-26003#a39",
+        "BOE-A-1994-26003#a40",
+        "BOE-A-1994-26003#dasegunda",
+        "BOE-A-1994-26003#dacuaa",
+        "BOE-A-1994-26003#dasexta"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lau-a38-octubre-uno",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 6093,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: vivienda alquiler temporada alquiler de corta duración régimen sancionador",
+        "boe: vivienda alquiler temporada alquiler de corta duración",
+        "boe: vivienda alquiler temporada",
+        "boe: vivienda",
+        "boe: vivienda infracciones plataformas de intermediación título sancionador",
+        "boe: vivienda infracciones plataformas de intermediación",
+        "boe: vivienda infracciones",
+        "boe: vivienda"
+      ],
+      "candidatas": [
+        "BOE-A-2018-9774",
+        "BOE-A-2008-3657",
+        "BOE-A-2010-8618"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2018-9774",
+        "BOE-A-2008-3657",
+        "BOE-A-2010-8618"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2018-9774#a3-10",
+        "BOE-A-2008-3657#a38",
+        "BOE-A-2010-8618#a38"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lau-a38-octubre-ocho",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 50720,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: regulación infracciones sujetos responsables sujetos responsables infracción tipificada",
+        "boe: regulación infracciones sujetos responsables sujetos responsables",
+        "boe: regulación infracciones sujetos responsables",
+        "boe: regulación"
+      ],
+      "candidatas": [
+        "BOE-A-2003-23936"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-23936"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-23936#a2",
+        "BOE-A-2003-23936#a74",
+        "BOE-A-2003-23936#a87",
+        "BOE-A-2003-23936#a93",
+        "BOE-A-2003-23936#a94",
+        "BOE-A-2003-23936#a101",
+        "BOE-A-2003-23936#a102",
+        "BOE-A-2003-23936#a103"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lgt-recargo-original",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 25559,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria recargo autoliquidación recargo del periodo de tres meses recargo del periodo de seis meses recargo del periodo de doce meses",
+        "boe: General Tributaria recargo autoliquidación recargo del periodo de tres meses recargo del periodo de seis meses",
+        "boe: General Tributaria recargo autoliquidación recargo del periodo de tres meses",
+        "boe: General Tributaria recargo autoliquidación",
+        "boe: General"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-20977"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-20977#a25",
+        "BOE-A-2003-20977#a30",
+        "BOE-A-2003-20977#a31",
+        "BOE-A-2003-20977#a49",
+        "BOE-A-2003-20977#danovena",
+        "BOE-A-2003-20977#dftercera",
+        "BOE-A-2003-20977#a8",
+        "BOE-A-2003-20977#a11"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lgt-recargo-reduccion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 34832,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: recargo reducción tributaria reducción del recargo recargo del periodo ejecutivo",
+        "boe: recargo reducción tributaria reducción del recargo",
+        "boe: recargo reducción tributaria",
+        "boe: recargo",
+        "boe: recaudación recargos reducción del 25 por ciento pago de la deuda y del recargo",
+        "boe: recaudación recargos reducción del 25 por ciento",
+        "boe: recaudación recargos",
+        "boe: recaudación"
+      ],
+      "candidatas": [
+        "BOE-A-2008-20953",
+        "BOE-A-2018-16529",
+        "BOE-A-2016-5431",
+        "BOE-A-2005-14803"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2008-20953",
+        "BOE-A-2018-16529",
+        "BOE-A-2016-5431",
+        "BOE-A-2005-14803"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2005-14803#a48",
+        "BOE-A-2005-14803#a40",
+        "BOE-A-2005-14803#a3",
+        "BOE-A-2005-14803#a4",
+        "BOE-A-2005-14803#a5",
+        "BOE-A-2005-14803#a24",
+        "BOE-A-2005-14803#a46",
+        "BOE-A-2005-14803#a53"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lgt-recargo-mensual",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 23990,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: General Tributaria recargo regularización recargo por presentación extemporánea regularización espontánea meses completos",
+        "boe: General Tributaria recargo regularización recargo por presentación extemporánea regularización espontánea",
+        "boe: General Tributaria recargo regularización recargo por presentación extemporánea",
+        "boe: General Tributaria recargo regularización",
+        "boe: General",
+        "boe: recargos declaraciones extemporáneas recargo del 1 por ciento sin requerimiento previo",
+        "boe: recargos declaraciones extemporáneas recargo del 1 por ciento",
+        "boe: recargos declaraciones extemporáneas",
+        "boe: recargos"
+      ],
+      "candidatas": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400",
+        "BOE-A-2018-5001"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2003-20977",
+        "BOE-A-2003-6588",
+        "BOE-A-2018-2400",
+        "BOE-A-2018-5001"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2003-20977#a31",
+        "BOE-A-2003-20977#a60",
+        "BOE-A-2018-5001#pr",
+        "BOE-A-2018-5001#un",
+        "BOE-A-2018-5001#do",
+        "BOE-A-2018-5001#tr",
+        "BOE-A-2018-5001#cu",
+        "BOE-A-2018-5001#ci"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lsc-capital-original",
+      "kind": "abstention",
+      "reason": "fecha_por_precisar",
+      "text": "¿Puedes precisar la fecha de referencia? La fecha del plan no coincide con la que indicaste.",
+      "intentos": [],
+      "candidatas": [],
+      "candidatasPipeline": [],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lsc-capital-formacion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 13996,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Sociedades Capital capital mínimo sociedad de responsabilidad limitada sociedades de capital"
+      ],
+      "candidatas": [
+        "BOE-A-2010-10544"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2010-10544"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-10544#a4bis",
+        "BOE-A-2010-10544#a245",
+        "BOE-A-2010-10544#a247",
+        "BOE-A-2010-10544#a454",
+        "BOE-A-2010-10544#datercera",
+        "BOE-A-2010-10544#dfprimera-2",
+        "BOE-A-2010-10544#dfprimera",
+        "BOE-A-2010-10544#a4"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lsc-capital-euro",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 144347,
+        "limite": 95000,
+        "tokensEntrada": 53578,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital limitada capital mínimo",
+        "boe: sociedades capital limitada",
+        "boe: sociedades",
+        "boe: Sociedades Capital capital social mínimo de tres mil euros",
+        "boe: Sociedades Capital"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2014-11714"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2014-11714"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma2",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2014-11714#a26",
+        "BOE-A-2014-11714#dfprimera",
+        "BOE-A-2014-11714#ci",
+        "BOE-A-2014-11714#a8",
+        "BOE-A-2014-11714#a31"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lsc-formulacion-anterior",
+      "kind": "abstention",
+      "reason": "fecha_por_precisar",
+      "text": "¿Puedes precisar la fecha de referencia? La fecha del plan no coincide con la que indicaste.",
+      "intentos": [],
+      "candidatas": [],
+      "candidatasPipeline": [],
+      "bloquesPrevios": [],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lsc-formulacion-posterior",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 166620,
+        "limite": 95000,
+        "tokensEntrada": 61589,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital administradores formular formular las cuentas anuales informe de gestión estado de información no financiera",
+        "boe: sociedades capital administradores formular formular las cuentas anuales informe de gestión",
+        "boe: sociedades capital administradores formular formular las cuentas anuales",
+        "boe: sociedades capital administradores formular",
+        "boe: sociedades",
+        "boe: sociedades capital los administradores de la sociedad estarán obligados a formular",
+        "boe: sociedades capital"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2014-11714"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687",
+        "BOE-A-2014-11714"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2009-20499#norma6",
+        "BOE-A-2009-20499#norma8",
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2010-18687#paei",
+        "BOE-A-2014-11714#dfprimera",
+        "BOE-A-2014-11714#a67",
+        "BOE-A-2014-11714#a53"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lsc-retribucion-anterior",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 17031,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: Sociedades Capital retribución de los administradores participación en beneficios",
+        "boe: Sociedades Capital retribución de los administradores",
+        "boe: Sociedades Capital",
+        "boe: sociedades responsabilidad limitada retribución del administrador",
+        "boe: sociedades responsabilidad limitada"
+      ],
+      "candidatas": [
+        "BOE-A-2019-3422",
+        "BOE-A-2014-11714",
+        "BOE-A-2021-5773",
+        "BOE-A-2010-16493",
+        "BOE-A-2015-11122"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2019-3422",
+        "BOE-A-2014-11714",
+        "BOE-A-2021-5773",
+        "BOE-A-2010-16493",
+        "BOE-A-2015-11122"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2010-16493#norma5",
+        "BOE-A-2010-16493#norma6"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-lsc-retribucion-posterior",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 36674,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: sociedades capital remuneración administradores sistema de remuneración por su condición de tales",
+        "boe: sociedades capital remuneración administradores sistema de remuneración",
+        "boe: sociedades capital remuneración administradores",
+        "boe: sociedades"
+      ],
+      "candidatas": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2009-20499",
+        "BOE-A-2010-16493",
+        "BOE-A-2010-18687"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2009-20499#norma3",
+        "BOE-A-2010-16493#norma3",
+        "BOE-A-2010-16493#norma4",
+        "BOE-A-2010-16493#norma6",
+        "BOE-A-2010-16493#norma5"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-rgpd-apercibimiento",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 51591,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: protección datos garantía derechos digitales régimen sancionador universidades públicas"
+      ],
+      "candidatas": [
+        "BOE-A-2018-16673"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2018-16673"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2018-16673#a5-2",
+        "BOE-A-2018-16673#a7-9",
+        "BOE-A-2018-16673#pr",
+        "BOE-A-2018-16673#a1-11",
+        "BOE-A-2018-16673#a2-2",
+        "BOE-A-2018-16673#a2-11",
+        "BOE-A-2018-16673#a3-3",
+        "BOE-A-2018-16673#a3-10"
+      ],
+      "veredictoVerificador": null
+    },
+    {
+      "caseId": "temp-rgpd-declaracion",
+      "kind": "abstention",
+      "reason": "llm_no_disponible",
+      "text": "El modelo no responde.",
+      "causaTecnica": {
+        "entradaEstimada": 28501,
+        "limite": 95000,
+        "sitio": "etapa_busqueda",
+        "clase": "etapa_parcial",
+        "estadoHttp": null
+      },
+      "intentos": [
+        "boe: universidades sancionador procedimiento pronunciamiento sobre la infracción régimen sancionador de las universidades públicas",
+        "boe: universidades sancionador procedimiento pronunciamiento sobre la infracción",
+        "boe: universidades sancionador procedimiento",
+        "boe: universidades",
+        "boe: universidades públicas sistema universitario resolución que ponga fin al procedimiento sancionador",
+        "boe: universidades públicas sistema universitario"
+      ],
+      "candidatas": [
+        "BOE-A-2024-9155",
+        "BOE-A-2026-24316",
+        "BOE-A-2008-18947",
+        "BOE-A-2021-12614",
+        "BOE-A-2021-6391"
+      ],
+      "candidatasPipeline": [
+        "BOE-A-2024-9155",
+        "BOE-A-2026-24316",
+        "BOE-A-2008-18947",
+        "BOE-A-2021-12614",
+        "BOE-A-2021-6391"
+      ],
+      "bloquesPrevios": [
+        "BOE-A-2024-9155#a9",
+        "BOE-A-2024-9155#dt",
+        "BOE-A-2021-12614#a1-4",
+        "BOE-A-2021-6391#ai-2",
+        "BOE-A-2021-6391#a6",
+        "BOE-A-2021-6391#a1-3"
+      ],
+      "veredictoVerificador": null
+    }
+  ],
+  "erroresPipeline": [],
+  "reintentos": 0,
+  "resumen": {
+    "total": 105,
+    "tecnicas": 0,
+    "erroresTecnicos": 0,
+    "peticionesGrandesRechazadas": 4,
+    "reintentos": 0,
+    "codigoSalida": 0,
+    "v1Aprobada": false,
+    "aprobadoDesarrollo": false
+  },
+  "rechazados": [],
+  "deriva": [],
+  "duracionEstimadaSegundos": 9470,
+  "consultasBoe": [
+    "2026-12-12T06:31:20.597Z",
+    "2026-12-12T06:31:21.599Z",
+    "2026-12-12T06:31:23.877Z",
+    "2026-12-12T06:31:24.878Z",
+    "2026-12-12T06:31:30.939Z",
+    "2026-12-12T06:31:31.941Z",
+    "2026-12-12T06:31:32.942Z",
+    "2026-12-12T06:31:33.943Z",
+    "2026-12-12T06:31:36.983Z",
+    "2026-12-12T06:31:37.984Z",
+    "2026-12-12T06:31:38.985Z",
+    "2026-12-12T06:31:41.792Z",
+    "2026-12-12T06:31:44.354Z",
+    "2026-12-12T06:31:45.993Z",
+    "2026-12-12T06:31:46.995Z",
+    "2026-12-12T06:31:51.114Z",
+    "2026-12-12T06:31:53.569Z",
+    "2026-12-12T06:31:54.571Z",
+    "2026-12-12T06:31:55.571Z",
+    "2026-12-12T06:31:56.573Z",
+    "2026-12-12T06:31:57.573Z",
+    "2026-12-12T06:31:58.573Z",
+    "2026-12-12T06:31:59.574Z",
+    "2026-12-12T06:32:00.575Z",
+    "2026-12-12T06:32:04.632Z",
+    "2026-12-12T06:32:05.634Z",
+    "2026-12-12T06:32:07.392Z",
+    "2026-12-12T06:32:08.392Z",
+    "2026-12-12T06:32:12.103Z",
+    "2026-12-12T06:32:13.846Z",
+    "2026-12-12T06:32:14.847Z",
+    "2026-12-12T06:32:16.576Z",
+    "2026-12-12T06:32:17.578Z",
+    "2026-12-12T06:32:18.580Z",
+    "2026-12-12T06:32:21.218Z",
+    "2026-12-12T06:32:22.219Z",
+    "2026-12-12T06:32:24.379Z",
+    "2026-12-12T06:32:25.382Z",
+    "2026-12-12T06:32:26.384Z",
+    "2026-12-12T06:32:27.385Z",
+    "2026-12-12T06:32:28.387Z",
+    "2026-12-12T06:32:32.177Z",
+    "2026-12-12T06:32:33.915Z",
+    "2026-12-12T06:32:34.916Z",
+    "2026-12-12T06:32:35.919Z",
+    "2026-12-12T06:32:38.010Z",
+    "2026-12-12T06:32:39.012Z",
+    "2026-12-12T06:32:40.571Z",
+    "2026-12-12T06:32:41.572Z",
+    "2026-12-12T06:32:42.574Z",
+    "2026-12-12T06:32:44.869Z",
+    "2026-12-12T06:32:45.871Z",
+    "2026-12-12T06:32:46.872Z",
+    "2026-12-12T06:32:47.874Z",
+    "2026-12-12T06:32:48.875Z",
+    "2026-12-12T06:32:49.878Z",
+    "2026-12-12T06:32:50.879Z",
+    "2026-12-12T06:32:54.561Z",
+    "2026-12-12T06:32:55.563Z",
+    "2026-12-12T06:33:02.607Z",
+    "2026-12-12T06:33:03.609Z",
+    "2026-12-12T06:33:04.610Z",
+    "2026-12-12T06:33:05.612Z",
+    "2026-12-12T06:33:08.634Z",
+    "2026-12-12T06:33:09.636Z",
+    "2026-12-12T06:33:10.638Z",
+    "2026-12-12T06:33:11.639Z",
+    "2026-12-12T06:33:13.569Z",
+    "2026-12-12T06:33:16.106Z",
+    "2026-12-12T06:33:17.107Z",
+    "2026-12-12T06:33:18.108Z",
+    "2026-12-12T06:33:19.694Z",
+    "2026-12-12T06:33:20.695Z",
+    "2026-12-12T06:33:21.697Z",
+    "2026-12-12T06:33:23.882Z",
+    "2026-12-12T06:33:26.089Z",
+    "2026-12-12T06:33:28.722Z",
+    "2026-12-12T06:33:30.438Z",
+    "2026-12-12T06:33:31.439Z",
+    "2026-12-12T06:33:34.948Z",
+    "2026-12-12T06:33:35.950Z",
+    "2026-12-12T06:33:38.824Z",
+    "2026-12-12T06:33:39.826Z",
+    "2026-12-12T06:33:40.827Z",
+    "2026-12-12T06:33:43.685Z",
+    "2026-12-12T06:33:47.876Z",
+    "2026-12-12T06:33:48.877Z",
+    "2026-12-12T06:33:49.879Z",
+    "2026-12-12T06:33:50.880Z",
+    "2026-12-12T06:33:53.789Z",
+    "2026-12-12T06:33:56.153Z",
+    "2026-12-12T06:33:57.154Z",
+    "2026-12-12T06:33:58.156Z",
+    "2026-12-12T06:33:59.158Z",
+    "2026-12-12T06:34:03.496Z",
+    "2026-12-12T06:34:04.498Z",
+    "2026-12-12T06:34:05.500Z",
+    "2026-12-12T06:34:06.501Z",
+    "2026-12-12T06:34:07.503Z",
+    "2026-12-12T06:34:08.504Z",
+    "2026-12-12T06:34:12.843Z",
+    "2026-12-12T06:34:16.214Z",
+    "2026-12-12T06:34:17.217Z",
+    "2026-12-12T06:34:19.594Z",
+    "2026-12-12T06:34:22.255Z",
+    "2026-12-12T06:34:24.713Z",
+    "2026-12-12T06:34:25.713Z",
+    "2026-12-12T06:34:26.715Z",
+    "2026-12-12T06:34:27.717Z",
+    "2026-12-12T06:34:28.717Z",
+    "2026-12-12T06:34:32.394Z",
+    "2026-12-12T06:34:33.395Z",
+    "2026-12-12T06:34:34.397Z",
+    "2026-12-12T06:34:36.575Z",
+    "2026-12-12T06:34:37.577Z",
+    "2026-12-12T06:34:41.360Z",
+    "2026-12-12T06:34:43.115Z",
+    "2026-12-12T06:34:44.117Z",
+    "2026-12-12T06:34:50.213Z",
+    "2026-12-12T06:34:51.214Z",
+    "2026-12-12T06:34:53.792Z",
+    "2026-12-12T06:34:54.793Z",
+    "2026-12-12T06:34:57.072Z",
+    "2026-12-12T06:34:58.073Z",
+    "2026-12-12T06:34:59.075Z",
+    "2026-12-12T06:35:00.078Z",
+    "2026-12-12T06:35:02.606Z",
+    "2026-12-12T06:35:03.608Z",
+    "2026-12-12T06:35:04.609Z",
+    "2026-12-12T06:35:05.612Z",
+    "2026-12-12T06:35:08.029Z",
+    "2026-12-12T06:35:09.031Z",
+    "2026-12-12T06:35:10.033Z",
+    "2026-12-12T06:35:11.036Z",
+    "2026-12-12T06:35:15.094Z",
+    "2026-12-12T06:35:16.095Z",
+    "2026-12-12T06:35:17.096Z",
+    "2026-12-12T06:35:18.099Z",
+    "2026-12-12T06:35:19.099Z",
+    "2026-12-12T06:35:20.099Z",
+    "2026-12-12T06:35:22.058Z",
+    "2026-12-12T06:35:23.059Z",
+    "2026-12-12T06:35:25.552Z",
+    "2026-12-12T06:35:26.553Z",
+    "2026-12-12T06:35:27.555Z",
+    "2026-12-12T06:35:32.194Z",
+    "2026-12-12T06:35:33.195Z",
+    "2026-12-12T06:35:35.351Z",
+    "2026-12-12T06:35:37.928Z",
+    "2026-12-12T06:35:39.984Z",
+    "2026-12-12T06:35:42.860Z",
+    "2026-12-12T06:35:43.861Z",
+    "2026-12-12T06:35:44.863Z",
+    "2026-12-12T06:35:47.220Z",
+    "2026-12-12T06:35:48.222Z",
+    "2026-12-12T06:35:49.224Z",
+    "2026-12-12T06:35:51.150Z",
+    "2026-12-12T06:35:52.151Z",
+    "2026-12-12T06:35:53.152Z",
+    "2026-12-12T06:35:55.371Z",
+    "2026-12-12T06:35:56.373Z",
+    "2026-12-12T06:35:57.373Z",
+    "2026-12-12T06:36:02.915Z",
+    "2026-12-12T06:36:03.916Z",
+    "2026-12-12T06:36:04.917Z",
+    "2026-12-12T06:36:05.918Z",
+    "2026-12-12T06:36:06.918Z",
+    "2026-12-12T06:36:07.919Z",
+    "2026-12-12T06:36:09.855Z",
+    "2026-12-12T06:36:10.857Z",
+    "2026-12-12T06:36:11.859Z",
+    "2026-12-12T06:36:12.860Z",
+    "2026-12-12T06:36:13.861Z",
+    "2026-12-12T06:36:16.034Z",
+    "2026-12-12T06:36:17.036Z",
+    "2026-12-12T06:36:18.037Z",
+    "2026-12-12T06:36:19.039Z",
+    "2026-12-12T06:36:21.714Z",
+    "2026-12-12T06:36:22.716Z",
+    "2026-12-12T06:36:23.717Z",
+    "2026-12-12T06:36:24.718Z",
+    "2026-12-12T06:36:31.951Z",
+    "2026-12-12T06:36:37.679Z",
+    "2026-12-12T06:36:38.680Z",
+    "2026-12-12T06:36:44.282Z",
+    "2026-12-12T06:36:45.284Z",
+    "2026-12-12T06:36:46.285Z",
+    "2026-12-12T06:36:48.482Z",
+    "2026-12-12T06:36:49.484Z",
+    "2026-12-12T06:36:50.486Z",
+    "2026-12-12T06:36:52.366Z",
+    "2026-12-12T06:36:53.368Z",
+    "2026-12-12T06:36:54.369Z",
+    "2026-12-12T06:36:55.369Z",
+    "2026-12-12T06:36:57.595Z",
+    "2026-12-12T06:36:58.596Z",
+    "2026-12-12T06:36:59.598Z",
+    "2026-12-12T06:37:00.600Z",
+    "2026-12-12T06:37:01.601Z",
+    "2026-12-12T06:37:05.588Z",
+    "2026-12-12T06:37:07.941Z",
+    "2026-12-12T06:37:12.033Z",
+    "2026-12-12T06:37:13.035Z",
+    "2026-12-12T06:37:14.037Z",
+    "2026-12-12T06:37:15.039Z",
+    "2026-12-12T06:37:16.039Z",
+    "2026-12-12T06:37:17.957Z",
+    "2026-12-12T06:37:18.957Z",
+    "2026-12-12T06:37:19.960Z",
+    "2026-12-12T06:37:20.962Z",
+    "2026-12-12T06:37:23.915Z",
+    "2026-12-12T06:37:24.916Z",
+    "2026-12-12T06:37:25.918Z",
+    "2026-12-12T06:37:26.919Z",
+    "2026-12-12T06:37:32.518Z",
+    "2026-12-12T06:37:33.520Z",
+    "2026-12-12T06:37:34.522Z",
+    "2026-12-12T06:37:35.525Z",
+    "2026-12-12T06:37:36.526Z",
+    "2026-12-12T06:37:37.527Z",
+    "2026-12-12T06:37:39.688Z",
+    "2026-12-12T06:37:40.690Z",
+    "2026-12-12T06:37:41.691Z",
+    "2026-12-12T06:37:42.693Z",
+    "2026-12-12T06:37:43.695Z",
+    "2026-12-12T06:37:44.697Z",
+    "2026-12-12T06:37:45.698Z",
+    "2026-12-12T06:37:49.882Z",
+    "2026-12-12T06:37:51.912Z",
+    "2026-12-12T06:37:57.340Z",
+    "2026-12-12T06:37:58.341Z",
+    "2026-12-12T06:37:59.342Z",
+    "2026-12-12T06:38:00.343Z",
+    "2026-12-12T06:38:01.345Z",
+    "2026-12-12T06:38:03.755Z",
+    "2026-12-12T06:38:04.756Z",
+    "2026-12-12T06:38:05.757Z",
+    "2026-12-12T06:38:06.760Z",
+    "2026-12-12T06:38:09.530Z",
+    "2026-12-12T06:38:10.532Z",
+    "2026-12-12T06:38:11.533Z",
+    "2026-12-12T06:38:13.747Z",
+    "2026-12-12T06:38:16.123Z",
+    "2026-12-12T06:38:17.123Z",
+    "2026-12-12T06:38:18.125Z"
+  ]
+}
