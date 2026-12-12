@@ -25,3 +25,26 @@
   (`(doc_id, copy_updated_at) IN (SELECT …)`) da **737,6 ms**: un recorrido del GIN de trozos por cada uno de los 297
   títulos candidatos (Nested Loop Semi Join). La forma de T61 (`= ANY(ARRAY(SELECT DISTINCT …))`) da **6,8 ms**. En mi
   auditoría de T64 la dejé como «rendimiento sin medir» (P3) y debí medirla antes de integrar. Arreglo: T65.
+
+## Paso 1 — etapa de búsqueda local (decide el control)
+
+- `main` en `08876c3`; copia sincronizada (0 normas, marca 17:46:44 UTC) e índice recargado justo después (misma marca,
+  0 NULL, 0 con versión distinta); registro al empezar 4,927231 € / 7.334 cargos, 0 reservas; nada más en marcha.
+  Lanzada 17:48:48 UTC, fin 18:01:02 UTC (`rc=0`). Informes `eval/resultados/…94e1d6d0…-busqueda-r{1,2,3}.json`,
+  comiteados en `4c5e700` antes de calcular.
+- Configuración: `concurrencia` 1, `consultasBoe` vacío en las tres, `modeloRedactor` ausente, batería v1.1
+  `7f80f13d…`, Haiku, verificador sí, implicación no. `fuente` dice `boe-vivo` (lo monta el ejecutor, no el conector).
+- Validez: 0 técnicas y 0 respuestas en las tres. D3: 0,064966 € en 316 cargos (por id y por hora), igual a la suma de
+  `costeEur`; 0 reservas.
+- **Alcance: 65, 60 y 62 de 80. Peor: 60 < 61. El control de no inferioridad NO se cumple** (por un caso). La etapa
+  T44 con el BOE dio 64, 66 y 61. Por la regla, no se lanza el paso 2.
+- Caso a caso (alcance por norma en candidatas o bloques): la búsqueda local pierde en sus tres réplicas cuatro casos
+  que el BOE alcanzaba en las tres (`lit-et-forma`, `lit-et-jornada`, `pre-et-indefinido`, `lit-lsc-deposito`) y gana
+  dos que el BOE no alcanzaba nunca (`can-lsc-capital-sa-version-futura`, `turn-lsc-liquidacion`). Siempre alcanzados:
+  53 (local) frente a 59 (BOE). Las cifras coinciden con las del brazo T44B (65, 60, 62) por casualidad: los conjuntos
+  de casos son distintos.
+- Causa de los tres del Estatuto (diagnóstico, no decide): tras relajar, la consulta queda en el título «Estatuto
+  Trabajadores»; con la raíz española casa también la Ley 20/2007 del Estatuto del Trabajo Autónomo
+  (`BOE-A-2007-13409`), y sin orden por relevancia el desempate por identificador la pone antes que
+  `BOE-A-2015-11430`. Es el P3 de la REVISION de T61 (orden por `doc_id` y `rankNormas`, sin relevancia).
+- Solo informativo (`bloques.py`): artículo esperado entre los bloques 54, 54 y 57.
