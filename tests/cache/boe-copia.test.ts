@@ -8,16 +8,33 @@ import { migrate } from '../../src/cache/migrate';
 import { resolveVigencia } from '../../src/core/vigencia';
 import { parseIsoDate } from '../../src/domain/types';
 import { parseMetadata } from '../../src/sources/boe/parse';
-import lau from '../fixtures/boe/lau-metadatos.json';
+import listado from '../fixtures/boe-real/listado-limit5-offset12000.json';
+import lau from '../fixtures/boe-real/metadatos-BOE-A-1994-26003.json';
 
 const raw = lau.data[0]!;
 const id = raw.identificador;
+const base = 'https://www.boe.es/datosabiertos/api/legislacion-consolidada';
 const ref = parseIsoDate('2026-12-12');
 const xml = (ids: string[]) => new Response(
   '<response><status><code>200</code></status><data><texto>' +
   ids.map(b => `<bloque id="${b}" titulo="Artículo"><version id_norma="${id}" fecha_publicacion="19941125" fecha_vigencia="19950101"><p>Texto.</p></version></bloque>`).join('') +
   '</texto></data></response>',
 );
+
+function fetchCopia(ficha: typeof lau, bloques: string[], desde?: string): typeof globalThis.fetch {
+  return async input => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.href === `${base}/id/${id}/metadatos`) return Response.json(ficha);
+    if (url.href === `${base}/id/${id}/texto`) return xml(bloques);
+    if (url.origin + url.pathname === base &&
+        url.searchParams.get('limit') === '1000' && url.searchParams.get('from') === (desde ?? null)) {
+      const offset = url.searchParams.get('offset');
+      if (offset === '0') return Response.json({ ...listado, data: ficha.data });
+      if (offset === '1') return Response.json({ ...listado, data: [] });
+    }
+    throw new Error(`URL inesperada en la copia: ${url.href}`);
+  };
+}
 
 test.skipIf(!process.env.DATABASE_URL)('Postgres sustituye la copia completa y la caché reconoce la derogación', async () => {
   const connectionString = process.env.DATABASE_URL;
@@ -26,7 +43,6 @@ test.skipIf(!process.env.DATABASE_URL)('Postgres sustituye la copia completa y l
   const pool = new pg.Pool({ connectionString, options: '-c search_path=' + schema });
   const repo = createPgBoeCopyRepo(pool);
   const cache = createPgCacheRepo(pool);
-  const fetch = vi.fn<typeof globalThis.fetch>();
   const sincronizada = new Date(Date.now() - 3_600_000);
   const fin = () => sincronizada;
   const ahora = () => new Date(fin().getTime() - 3_600_000);
@@ -39,10 +55,8 @@ test.skipIf(!process.env.DATABASE_URL)('Postgres sustituye la copia completa y l
     await admin.query(`CREATE SCHEMA "${schema}"`);
     await migrate(pool, 'db/migrations');
     await cache.putNorma(parseMetadata(lau));
-    fetch.mockResolvedValueOnce(Response.json({ ...lau, data: [raw] }))
-      .mockResolvedValueOnce(xml(['a2', 'a1'])).mockResolvedValueOnce(Response.json(lau));
-    expect(await ejecutarCopia('completa', { repo, fetch, ahora })).toMatchObject({
-      estado: 'completa', normas: 1, bloques: 2, peticiones: 3,
+    expect(await ejecutarCopia('completa', { repo, fetch: fetchCopia(lau, ['a2', 'a1']), ahora })).toMatchObject({
+      estado: 'completa', normas: 1, bloques: 2, peticiones: 4,
     });
     expect(await repo.bytesDisco()).toBeGreaterThan(0);
     const primera = await getNormaConTexto(chat, id);
@@ -51,10 +65,10 @@ test.skipIf(!process.env.DATABASE_URL)('Postgres sustituye la copia completa y l
 
     const derogada = { ...raw, estatus_derogacion: 'S', vigencia_agotada: 'S',
       fecha_derogacion: '20261211', fecha_actualizacion: '20261211T180000Z' };
-    fetch.mockResolvedValueOnce(Response.json({ ...lau, data: [derogada] }))
-      .mockResolvedValueOnce(xml(['a1'])).mockResolvedValueOnce(Response.json({ ...lau, data: [derogada] }));
-    expect(await ejecutarCopia('incremental', { repo, fetch, ahora: fin })).toMatchObject({
-      estado: 'completa', normas: 1, bloques: 1,
+    const desde = new Date(ahora().getTime() - 86_400_000).toISOString().slice(0, 10).replaceAll('-', '');
+    const fetchIncremental = fetchCopia({ ...lau, data: [derogada] }, ['a1'], desde);
+    expect(await ejecutarCopia('incremental', { repo, fetch: fetchIncremental, ahora: fin })).toMatchObject({
+      estado: 'completa', normas: 1, bloques: 1, peticiones: 4,
     });
     const pareja = await getNormaConTexto(chat, id);
     const guardada = pareja.norma;
