@@ -37,10 +37,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema en la etapa de búsqueda', async () => {
+test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema con el modelo de cada proveedor', async () => {
   vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
   vi.stubEnv('IMPLICACION', 'on');
   vi.stubEnv('LLM_MODEL', 'claude-haiku-5-5');
+  vi.stubEnv('LLM_REDACTOR_MODEL', 'claude-sonnet-5-5');
+  vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK', '2');
+  vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK', '10');
   dobles.contar.mockResolvedValue({ input_tokens: 95_001 });
   dobles.crearConector.mockReturnValue(dobles.conector);
   dobles.ejecutar.mockImplementation(async (opciones, replicas) => {
@@ -49,16 +52,26 @@ test('la CLI conecta el BOE y cuenta el mismo mensaje y esquema en la etapa de b
     opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector);
     const messages = [{ role: 'user', content: 'a'.repeat(100_000) }];
     const schema = { type: 'object', additionalProperties: false };
-    const [{ llm }] = dobles.montarPipeline.mock.calls[0]!;
-    await expect(llm.complete({
-      system: WRITER_SYSTEM, messages, maxTokens: 4000, effort: 'high', jsonSchema: schema,
-    })).rejects.toMatchObject({ causa: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 } });
-    expect(dobles.contar).toHaveBeenCalledExactlyOnceWith({
-      model: 'claude-haiku-5-5',
+    expect(opciones).toMatchObject({
+      modelo: 'claude-haiku-5-5', modeloRedactor: 'claude-sonnet-5-5',
+      presupuesto: { preciosRedactor: { entrada: 2, salida: 10, cacheRead: 0.1, cacheWrite: 2.5 } },
+    });
+    const [{ llm, llmRedactor }] = dobles.montarPipeline.mock.calls[0]!;
+    const peticion = { system: WRITER_SYSTEM, messages, maxTokens: 4000, effort: 'high' as const, jsonSchema: schema };
+    for (const proveedor of [llm, llmRedactor]) {
+      await expect(proveedor.complete(peticion)).rejects.toMatchObject({
+        causa: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 },
+      });
+    }
+    const solicitudConteo = {
       system: [{ type: 'text', text: WRITER_SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages,
       output_config: { effort: 'high', format: { type: 'json_schema', schema } },
-    });
+    };
+    expect(dobles.contar.mock.calls).toEqual([
+      [{ ...solicitudConteo, model: 'claude-haiku-5-5' }],
+      [{ ...solicitudConteo, model: 'claude-sonnet-5-5' }],
+    ]);
     expect(dobles.complete).not.toHaveBeenCalled();
     return { informes: [{ resumen: {}, archivo: 'fixture.json' }], codigoSalida: 0 };
   });

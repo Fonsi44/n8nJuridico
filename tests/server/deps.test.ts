@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { crearChatHandler, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
+import { readFileSync } from 'node:fs';
+import pg from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import * as cache from '../../src/cache/repo';
+import * as pipeline from '../../src/pipeline/run';
+import { crearChatHandler, crearConectorBoe, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
 
 const env: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
@@ -29,9 +33,42 @@ describe('leerConfig', () => {
 });
 
 describe('hoyEnMadrid', () => {
-  it('usa la fecha de Madrid, no la de UTC', () => {
+  it('cambia de fecha a medianoche de Madrid en invierno y verano', () => {
     expect(hoyEnMadrid(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
-    expect(hoyEnMadrid(new Date('2026-06-30T21:59:00Z'))).toBe('2026-06-30');
+    expect(hoyEnMadrid(new Date('2026-06-30T21:59:59.999Z'))).toBe('2026-06-30');
+    expect(hoyEnMadrid(new Date('2026-06-30T22:00:00Z'))).toBe('2026-07-01');
+  });
+});
+
+describe('crearConectorBoe', () => {
+  it.each([
+    ['ficha', 'lau-metadatos.json', '2026-07-02T00:00:00Z'],
+    ['búsqueda', 'busqueda-lau.json', '2026-07-08T00:00:00Z'],
+  ])('reutiliza la %s hasta el instante de caducidad', async (tipo, archivo, vencimiento) => {
+    let ahora = new Date('2026-07-01T00:00:00Z');
+    const repo = cache.createMemoryCacheRepo(() => ahora);
+    using repositorio = vi.spyOn(cache, 'createPgCacheRepo').mockReturnValue(repo);
+    const contenido = readFileSync(new URL(`../fixtures/boe/${archivo}`, import.meta.url), 'utf8');
+    const fetchBoe = vi.fn(async () => new Response(contenido));
+    const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
+    try {
+      const conector = crearConectorBoe(pool, fetchBoe);
+      expect(repositorio).toHaveBeenCalledExactlyOnceWith(pool);
+      const consultar = tipo === 'ficha'
+        ? () => conector.getMetadata('BOE-A-1994-26003')
+        : () => conector.search({ tituloWords: ['arrendamientos'], textoPhrases: [] }, 10);
+
+      const inicial = await consultar();
+      expect(fetchBoe).toHaveBeenCalledTimes(1);
+      ahora = new Date(Date.parse(vencimiento) - 1);
+      expect(await consultar()).toEqual(inicial);
+      expect(fetchBoe).toHaveBeenCalledTimes(1);
+      ahora = new Date(vencimiento);
+      expect(await consultar()).toEqual(inicial);
+      expect(fetchBoe).toHaveBeenCalledTimes(2);
+    } finally {
+      await pool.end();
+    }
   });
 });
 
@@ -46,8 +83,20 @@ describe('leerVerificador', () => {
 });
 
 describe('crearChatHandler', () => {
-  it('monta el handler con el entorno completo sin conectarse a nada', () => {
-    expect(typeof crearChatHandler(env, { fetch: () => Promise.reject(new Error('sin red')) })).toBe('function');
+  it('monta el chat con la base configurada y el conector BOE', async () => {
+    using crearRepo = vi.spyOn(cache, 'createPgCacheRepo');
+    using crearOrquestador = vi.spyOn(pipeline, 'createRunQuestion');
+    const fetchBoe = vi.fn(() => Promise.reject(new Error('sin red')));
+    const handler = crearChatHandler(env, { fetch: fetchBoe });
+    const pool = crearRepo.mock.calls[0]![0];
+    try {
+      expect(handler).toBeTypeOf('function');
+      expect(pool.options.connectionString).toBe(env.DATABASE_URL);
+      expect(crearOrquestador.mock.calls[0]![0].connectors.map(conector => conector.source)).toEqual(['boe']);
+      expect(fetchBoe).not.toHaveBeenCalled();
+    } finally {
+      await pool.end();
+    }
   });
   it('con una configuración del proveedor inválida falla al montar, no al responder', () => {
     expect(() => crearChatHandler({ ...env, LLM_MODEL: 'claude-opus-5-5' }, { fetch })).toThrow();
@@ -76,4 +125,23 @@ describe('leerEsfuerzoRedactor', () => {
     expect(leerEsfuerzoRedactor({ NODE_ENV: 'test', ESFUERZO_REDACTOR: 'medium' })).toBe('medium');
     expect(() => leerEsfuerzoRedactor({ NODE_ENV: 'test', ESFUERZO_REDACTOR: 'max' })).toThrow(/ESFUERZO_REDACTOR/);
   });
+});
+
+it('valida los precios del redactor Sonnet al montar el chat', () => {
+  const configuracion = { ...env, LLM_REDACTOR_MODEL: 'claude-sonnet-5-5' };
+  expect(() => crearChatHandler(configuracion, { fetch })).toThrow(/ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK/);
+  expect(crearChatHandler({
+    ...configuracion, ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2', ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
+  }, { fetch })).toBeTypeOf('function');
+});
+
+it.each([
+  ['x', 'ABSTENTION_FAILED_RATIO debe ser un número'],
+  ['-0.1', 'ABSTENTION_FAILED_RATIO debe estar entre 0 y 1'],
+  ['1.1', 'ABSTENTION_FAILED_RATIO debe estar entre 0 y 1'],
+])('identifica ambos errores de configuración para un umbral %s', (umbral, error) => {
+  expect(() => leerConfig({ ...env, DATABASE_URL: 'inválida', ABSTENTION_FAILED_RATIO: umbral })).toThrow(
+    new Error('Configuración inválida: DATABASE_URL: DATABASE_URL debe ser una URL de Postgres; ' +
+      `ABSTENTION_FAILED_RATIO: ${error}`),
+  );
 });

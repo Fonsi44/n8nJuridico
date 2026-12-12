@@ -9,8 +9,11 @@ import { withCache } from '../../src/cache/cached-connector';
 import { createMemoryCacheRepo } from '../../src/cache/repo';
 import { resolveVigencia } from '../../src/core/vigencia';
 import { parseIsoDate } from '../../src/domain/types';
+import type { AnthropicClient } from '../../src/llm/anthropic';
+import { createMemorySpendStore } from '../../src/llm/budget';
+
 import { createFakeProvider } from '../../src/llm/fake';
-import { BudgetExceededError, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
+import { BudgetExceededError, createProvider, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
 import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
 import type { EmitirEventoPipeline } from '../../src/pipeline/contrato';
@@ -947,4 +950,30 @@ test('el esfuerzo del redactor es configurable y medium por defecto', async () =
   const alto = setup();
   await createRunQuestion({ ...alto.deps, esfuerzoRedactor: 'high' })(q, alto.emit);
   expect(alto.complete).toHaveBeenLastCalledWith(expect.objectContaining({ system: WRITER_SYSTEM, effort: 'high' }));
+});
+
+test('el pipeline usa Sonnet solo para redactar y mantiene Haiku para planificar y verificar', async () => {
+  const { deps, emit } = setup();
+  const env = {
+    NODE_ENV: 'test' as const, LLM_PROVIDER: 'anthropic', LLM_MODEL: 'claude-haiku-5-5', LLM_REDACTOR_MODEL: 'claude-sonnet-5-5',
+    ANTHROPIC_PRICE_IN_EUR_PER_MTOK: '1', ANTHROPIC_PRICE_OUT_EUR_PER_MTOK: '5', ANTHROPIC_BUDGET_EUR: '10',
+    ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2', ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
+  };
+  const fragmento = 'por las partes. Si esta fuera inferior a cinco años';
+  const create = vi.fn<AnthropicClient['messages']['create']>().mockImplementation(async ({ system }) => {
+    const prompt = typeof system === 'string' ? system : system?.[0]?.text;
+    const text = prompt === PLANNER_SYSTEM ? JSON.stringify(plan) : prompt === WRITER_SYSTEM ? draft :
+      JSON.stringify({ responde: true, refs: ['E1'], motivo: 'Aporta el plazo', fragmento });
+    return { content: [{ type: 'text', text, citations: null }], stop_reason: 'end_turn', stop_details: null,
+      usage: { input_tokens: 1000, output_tokens: 500 } };
+  });
+  const client = { messages: { create }, beta: { messages: { create: vi.fn() } } };
+  const spend = createMemorySpendStore();
+  const llm = createProvider(env, { spend, client });
+  const llmRedactor = createProvider(env, { spend, client, general: llm }, 'redactor');
+  const result = await createRunQuestion({ ...deps, llm, llmRedactor, verificador: true })(q, emit);
+  expect(result.kind).toBe('answer');
+  expect(create.mock.calls.map(([request]) => request.model)).toEqual([
+    'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-sonnet-5-5',
+  ]);
 });

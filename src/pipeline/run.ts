@@ -16,6 +16,7 @@ export type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion
 
 export interface RunDeps {
   llm: LlmProvider;
+  llmRedactor?: LlmProvider;
   connectors: SourceConnector[];
   today: () => IsoDate;
   failedRatioThreshold: number;
@@ -240,6 +241,10 @@ function logDetail(error: unknown) {
   };
 }
 
+function proveedorRedactor(deps: RunDeps): LlmProvider {
+  return deps.llmRedactor ?? deps.llm;
+}
+
 export async function runQuestion(
   q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
 ): Promise<FinalAnswer> {
@@ -260,7 +265,7 @@ export async function runQuestion(
     }
 
     emit({ type: 'drafting' });
-    const draft = await deps.llm.complete({
+    const draft = await proveedorRedactor(deps).complete({
       system: WRITER_SYSTEM,
       messages: [{ role: 'user', content: writerUserMessage(plan.standaloneQuestion, evidence) }],
       maxTokens: 4000,

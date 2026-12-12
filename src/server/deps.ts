@@ -71,10 +71,12 @@ export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof f
   const verificador = leerVerificador(env);
   const implicacion = leerImplicacion(env);
   const pool = new pg.Pool({ connectionString: databaseUrl });   // no conecta hasta la primera consulta
-  const llm = createProvider(env, { spend: createPgSpendStore(pool) });
+  const spend = createPgSpendStore(pool);
+  const llm = createProvider(env, { spend });
+  const llmRedactor = createProvider(env, { spend, general: llm }, 'redactor');
   const boe = crearConectorBoe(pool, deps.fetch);
   const runQuestion = createRunQuestion({
-    llm, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,
+    llm, llmRedactor, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,
     verificador, implicacion, esfuerzoRedactor: leerEsfuerzoRedactor(env),
   });
   return createChatHandler({ runQuestion, conversations: createPgConversations(pool) });
