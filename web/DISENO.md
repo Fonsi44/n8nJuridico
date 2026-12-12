@@ -150,3 +150,7 @@ Al repetir la prueba con Chrome apareció una diferencia de tres niveles de colo
 - `app/portada.css:686` — el cuarto tema del alquiler se quedaba solo en otra fila. El grupo usa dos columnas al disponer de menos de 22 rem en la zona de respuesta. Así se conservan las cuatro acciones y su orden tanto al estrechar la pantalla como al repartir la hoja con el panel de folios.
 
 Comprobé los temas a 26 anchuras entre 320 y 1440 px, la portada y la cabecera con las dos disposiciones y las capturas habituales a 1440, 1024 y 390 px. En la portada oscura abrí las cuatro citas a 320, 821, 1024 y 1440 px. No hubo desbordamientos ni infracciones detectadas por axe en esas vistas.
+
+## Fecha y título del recordatorio
+
+Revisé el panel de conexiones y los diálogos de selección, retirada y agenda en Chrome. El panel mantiene la explicación de los permisos en los folios. En móvil se llega desde la barra superior. En la hoja del asunto, «Añadir tarea» y «Añadir plazo» están al mismo nivel y la fecha se coloca debajo de la descripción cuando falta ancho. En las capturas de 1440, 1024 y 390 píxeles el botón de calendario queda separado de la casilla de resolución. El cuadro muestra primero el día, seguido del título que se verá en el calendario. Ese título empieza vacío de datos del asunto. Los conflictos entre pestañas conservan el texto que estaba editando el usuario.

@@ -1,3 +1,4 @@
+import { dia, claseAgenda } from "../agenda/contrato";
 import { z } from "zod";
 import type { TurnoVisible } from "../chat/contrato";
 
@@ -27,11 +28,28 @@ export const cambio = z.discriminatedUnion("accion", [
   z.strictObject({
     accion: z.literal("tarea"),
     compartidoEsperado: z.boolean(),
-    accesoEsperado: identificador.optional(),
+    accesoEsperado: identificador,
     titulo: linea(200),
-    fecha: z.iso.date().refine((d) => d.slice(0, 4) !== "0000"),
+    fecha: dia,
+    clase: claseAgenda.optional(),
   }),
-  z.strictObject({ accion: z.literal("resolver"), id: identificador, hecha: z.boolean() }),
+  z.strictObject({
+    accion: z.literal("editar_tarea"),
+    id: identificador,
+    version: identificador,
+    titulo: linea(200),
+    fecha: dia,
+    compartidoEsperado: z.boolean(),
+    accesoEsperado: identificador,
+  }),
+  z.strictObject({
+    accion: z.literal("resolver"),
+    id: identificador,
+    hecha: z.boolean(),
+    version: identificador,
+    accesoEsperado: identificador,
+    compartidoEsperado: z.boolean(),
+  }),
   z.strictObject({
     accion: z.literal("compartir"),
     compartido: z.boolean(),
@@ -67,6 +85,8 @@ export const nota = z.object({
   creada: z.date().transform((d) => d.toISOString()),
 });
 export const tarea = z.object({
+  clase: claseAgenda,
+  version: identificador,
   id: identificador,
   autor: z.string(),
   titulo: z.string(),

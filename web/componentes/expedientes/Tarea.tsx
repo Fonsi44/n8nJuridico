@@ -1,0 +1,122 @@
+"use client";
+import { useState, useOptimistic, startTransition, type FormEvent } from "react";
+import { PencilLine, CalendarDays } from "lucide-react";
+import { Dialogo, useDialogo } from "../Dialogo";
+import { fecha } from "@/lib/fecha";
+import type { Carpeta } from "@/lib/expedientes/contrato";
+import { CamposAgenda, type Anotacion } from "./CamposAgenda";
+import { useCambio } from "./Acciones";
+import { Recordatorio } from "./Recordatorio";
+
+type Props = { tarea: Anotacion; ficha: Carpeta };
+function Editar({ tarea, ficha }: Props) {
+  const dialogo = useDialogo();
+  const { aplicar, error, pendiente, limpiar } = useCambio(ficha.id);
+  const [base, fijar] = useState<Props>();
+  const anterior = base && (base.tarea.version !== tarea.version || base.ficha.acceso !== ficha.acceso);
+  const titulo = "Editar " + tarea.clase;
+  function guardar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!base || anterior) return;
+    const datos = new FormData(e.currentTarget);
+    aplicar(
+      {
+        accion: "editar_tarea",
+        id: tarea.id,
+        version: base.tarea.version,
+        compartidoEsperado: base.ficha.compartido,
+        accesoEsperado: base.ficha.acceso,
+        titulo: String(datos.get("titulo")),
+        fecha: String(datos.get("fecha")),
+      },
+      dialogo.cerrar,
+    );
+  }
+  return (
+    <>
+      <button
+        className="accion"
+        onClick={() => {
+          fijar({ tarea, ficha });
+          dialogo.abrir();
+        }}
+      >
+        <PencilLine size={16} />
+        {titulo}
+      </button>
+      <Dialogo
+        referencia={dialogo.referencia}
+        titulo={titulo}
+        alCerrar={() => {
+          limpiar();
+          fijar(undefined);
+        }}
+      >
+        {base && (
+          <form className="nueva-aportacion" onSubmit={guardar}>
+            <p className="ayuda">
+              {ficha.nombre} · {ficha.compartido ? "Compartido" : "Privado"}
+            </p>
+            <CamposAgenda clase={tarea.clase} actual={base.tarea} />
+            <p className="ayuda">Los recordatorios que haya descargado conservan su fecha anterior.</p>
+            {(error || anterior) && (
+              <p role="alert" className="error">
+                {error ||
+                  "La anotación o su acceso ha cambiado. Cierre y vuelva a abrir para revisar los datos."}
+              </p>
+            )}
+            <button className="boton primario" disabled={pendiente || !!anterior}>
+              Guardar cambios
+            </button>
+          </form>
+        )}
+      </Dialogo>
+    </>
+  );
+}
+export function Tarea({ tarea, ficha }: Props) {
+  const { aplicar, pendiente, error } = useCambio(ficha.id);
+  const [hecha, marcar] = useOptimistic(tarea.hecha);
+  function actualizar(valor: boolean) {
+    startTransition(() => {
+      marcar(valor);
+      aplicar({
+        accion: "resolver",
+        id: tarea.id,
+        hecha: valor,
+        version: tarea.version,
+        compartidoEsperado: ficha.compartido,
+        accesoEsperado: ficha.acceso,
+      });
+    });
+  }
+  return (
+    <li className="anotacion-agenda">
+      <label className="tarea">
+        <input
+          type="checkbox"
+          checked={hecha}
+          disabled={pendiente}
+          onChange={(e) => actualizar(e.target.checked)}
+        />
+        <span>
+          <span className="nombre-tarea">{tarea.titulo}</span>
+          <span className="fecha-anotada">
+            <CalendarDays size={16} />
+            {tarea.clase === "plazo" ? "Plazo" : "Tarea"} ·{" "}
+            <time dateTime={tarea.fecha}>{fecha(tarea.fecha)}</time>
+          </span>
+        </span>
+      </label>
+      <div className="linea herramientas-agenda">
+        <Editar tarea={tarea} ficha={ficha} />
+        <Recordatorio tarea={tarea} ficha={ficha} />
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}

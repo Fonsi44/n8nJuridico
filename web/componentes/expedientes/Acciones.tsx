@@ -1,13 +1,5 @@
 "use client";
-import {
-  useState,
-  useRef,
-  useOptimistic,
-  useTransition,
-  startTransition,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useState, useRef, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { LockKeyhole, Plus, Users } from "lucide-react";
@@ -19,9 +11,9 @@ import {
   type Expediente,
   type Cambio,
 } from "../../lib/expedientes/contrato";
-import { fecha } from "../../lib/fecha";
+import { CamposAgenda } from "./CamposAgenda";
 
-function useCambio(id: string) {
+export function useCambio(id: string) {
   const [error, avisar] = useState("");
   const tarea = useRef(false);
   const [pendiente, procesar] = useTransition();
@@ -140,27 +132,7 @@ export function Compartir({ ficha }: { ficha: Expediente }) {
   );
 }
 
-function Campos({ nota }: { nota: boolean }) {
-  return nota ? (
-    <label>
-      Texto de la nota
-      <textarea name="texto" maxLength={4000} rows={6} required />
-    </label>
-  ) : (
-    <>
-      <label>
-        Descripción
-        <input name="titulo" maxLength={200} required />
-      </label>
-      <label>
-        Fecha de la tarea
-        <input name="fecha" type="date" min="0001-01-01" max="9999-12-31" required />
-      </label>
-    </>
-  );
-}
-
-export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tarea" }) {
+export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tarea" | "plazo" }) {
   const { referencia, abrir, cerrar } = useDialogo();
   const { aplicar, error, pendiente, limpiar } = useCambio(ficha.id);
   const titulo = "Añadir " + clase;
@@ -168,17 +140,18 @@ export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tar
     e.preventDefault();
     const formulario = e.currentTarget;
     const datos = new FormData(formulario);
-    const compartidoEsperado = ficha.compartido;
+    const alcance = { compartidoEsperado: ficha.compartido, accesoEsperado: ficha.acceso };
     const contenido: Cambio =
       clase === "nota"
-        ? { accion: "anotar", texto: String(datos.get("texto")), compartidoEsperado }
+        ? { accion: "anotar", texto: String(datos.get("texto")), ...alcance }
         : {
             accion: "tarea",
+            clase,
             titulo: String(datos.get("titulo")),
             fecha: String(datos.get("fecha")),
-            compartidoEsperado,
+            ...alcance,
           };
-    aplicar({ ...contenido, accesoEsperado: ficha.acceso }, () => {
+    aplicar(contenido, () => {
       formulario.reset();
       cerrar();
     });
@@ -193,7 +166,14 @@ export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tar
           <p className="ayuda">
             {ficha.nombre} · {ficha.compartido ? "Compartido con " + ficha.despacho : "Privado"}
           </p>
-          <Campos nota={clase === "nota"} />
+          {clase === "nota" ? (
+            <label>
+              Texto de la nota
+              <textarea name="texto" maxLength={4000} rows={6} required />
+            </label>
+          ) : (
+            <CamposAgenda clase={clase} />
+          )}
           {error && (
             <p role="alert" className="error">
               {error}
@@ -205,37 +185,6 @@ export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tar
         </form>
       </Dialogo>
     </>
-  );
-}
-export function Tarea({ tarea, id }: { tarea: Expediente["tareas"][number]; id: string }) {
-  const { aplicar, pendiente, error } = useCambio(id);
-  const [hecha, marcar] = useOptimistic(tarea.hecha);
-  function actualizar(valor: boolean) {
-    startTransition(() => {
-      marcar(valor);
-      aplicar({ accion: "resolver", id: tarea.id, hecha: valor });
-    });
-  }
-  return (
-    <li>
-      <label className="tarea">
-        <input
-          type="checkbox"
-          checked={hecha}
-          disabled={pendiente}
-          onChange={(e) => actualizar(e.target.checked)}
-        />
-        <span>
-          <span className="nombre-tarea">{tarea.titulo}</span>
-          <time dateTime={tarea.fecha}>{fecha(tarea.fecha)}</time>
-        </span>
-      </label>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </li>
   );
 }
 export function Seccion({

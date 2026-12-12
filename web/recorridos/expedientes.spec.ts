@@ -224,10 +224,12 @@ test("la actividad cuenta una sola vez la misma tarea confirmada desde dos pesta
   await conCuenta(page);
   const api = page.request;
   const nueva = await api.post("/api/expedientes", { data: { nombre: "Comprobar el plazo" } });
-  const ruta = "/api/expedientes/" + (await nueva.json()).id;
+  const { id, acceso } = await nueva.json();
+  const ruta = "/api/expedientes/" + id;
   const alta = await api.patch(ruta, {
     data: {
       accion: "tarea",
+      accesoEsperado: acceso,
       titulo: "Revisar el plazo",
       fecha: "2027-01-19",
       compartidoEsperado: false,
@@ -235,7 +237,14 @@ test("la actividad cuenta una sola vez la misma tarea confirmada desde dos pesta
   });
   expect(alta.status()).toBe(200);
   const { tareas } = await (await api.get(ruta)).json();
-  const datos = { accion: "resolver", id: tareas[0].id, hecha: true };
+  const datos = {
+    accion: "resolver",
+    id: tareas[0].id,
+    hecha: true,
+    compartidoEsperado: false,
+    accesoEsperado: acceso,
+    version: tareas[0].version,
+  };
   const peticiones = await Promise.all([
     api.patch(ruta, { data: datos }),
     api.patch(ruta, { data: datos }),

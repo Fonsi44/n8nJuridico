@@ -16,7 +16,8 @@ import { Escritorio } from "../Escritorio";
 import { Folios } from "../chat/Folios";
 import { Resultado } from "../chat/Resultado";
 import { usePrepararConsulta } from "../chat/borrador";
-import { Añadir, Compartir, Seccion, Tarea } from "./Acciones";
+import { Tarea } from "./Tarea";
+import { Añadir, Compartir, Seccion } from "./Acciones";
 import { primerPasaje, type Folio } from "../../lib/chat/folios";
 import type { Expediente } from "../../lib/expedientes/contrato";
 import type { Perfil } from "../../lib/mesa";
@@ -80,18 +81,23 @@ function Seguimiento({ expediente }: Datos) {
     <>
       <Seccion
         id="tareas"
-        titulo="Tareas"
+        titulo="Agenda"
         icono={<CalendarCheck2 size={20} />}
-        accion={<Añadir ficha={expediente} clase="tarea" />}
+        accion={
+          <div className="linea acciones-agenda">
+            <Añadir ficha={expediente} clase="tarea" />
+            <Añadir ficha={expediente} clase="plazo" />
+          </div>
+        }
       >
         {tareas.length ? (
           <ul className="tareas">
             {tareas.map((t) => (
-              <Tarea key={t.id} tarea={t} id={expediente.id} />
+              <Tarea key={t.id} tarea={t} ficha={expediente} />
             ))}
           </ul>
         ) : (
-          <p className="ayuda">Anote el siguiente paso y elija una fecha.</p>
+          <p className="ayuda">Anote una tarea o un plazo con la fecha que haya comprobado.</p>
         )}
       </Seccion>
       <Seccion
@@ -128,7 +134,7 @@ function primerFolio(expediente: Expediente) {
 function Indice({ expediente, total }: Datos & { total: number }) {
   const destinos = [
     ["documentos", "Documentos", total],
-    ["tareas", "Tareas pendientes", expediente.tareas.filter((t) => !t.hecha).length],
+    ["tareas", "Agenda pendiente", expediente.tareas.filter((t) => !t.hecha).length],
     ["notas", "Notas", expediente.notas.length],
     ["consultas", "Consultas", expediente.guardados.length],
     ["actividad", "Actividad", expediente.actividad.length],
