@@ -16,4 +16,8 @@ Auditado por Claude el 2026-12-12.
   donde había que abstenerse. Un T44B exige una versión nueva de la regla y otro brazo de pago, y lo decide el
   propietario.
 
+- Actualización (2026-12-12, 13:40 UTC): T44 **sola** sigue sin adoptarse, pero entra en `main` junto con T44B (una
+  línea en el verificador, `3d3e3ed`), que sí se adoptó por su regla (`docs/evidencia/2026-12-12-brazos.md`, «Brazo T44B,
+  repetición»). Se integra con el recibo de T44B; este «NO» vale para T44 sin T44B.
+
 Aprendido: [[recuperacion]]
