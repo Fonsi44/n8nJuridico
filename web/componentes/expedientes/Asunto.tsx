@@ -161,7 +161,8 @@ export function Asunto({
   perfil,
   documentos,
   limite,
-}: Datos & ArchivoLocal & { perfil: Perfil }) {
+  motorActivo,
+}: Datos & ArchivoLocal & { perfil: Perfil; motorActivo: boolean }) {
   const preparar = usePrepararConsulta(perfil.correo);
   const [lectura, leer] = useState<Lectura | undefined>(() => primerFolio(expediente));
   function seleccionar(actual: Folio, folios: Folio[]) {
@@ -177,6 +178,16 @@ export function Asunto({
       <div className="lectura">
         <div className="asunto">
           <Cabecera expediente={expediente} />
+          {motorActivo && (
+            <Link
+              className="linea enlace-consulta"
+              prefetch={false}
+              href={"/expedientes/" + expediente.id + "/motor"}
+            >
+              Revisión de datos y análisis del expediente
+              <ArrowUpRight size={17} />
+            </Link>
+          )}
           <ListaDocumentos {...{ expediente, documentos, limite }} />
           <Seguimiento expediente={expediente} />
           <Seccion id="consultas" titulo="Consultas guardadas" icono={<MessagesSquare size={20} />}>

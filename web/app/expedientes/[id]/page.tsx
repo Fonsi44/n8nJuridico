@@ -1,3 +1,4 @@
+import { motorDisponible } from "@/config/motor";
 import { paginaPrivada } from "../../../lib/expedientes/api";
 import { leerExpediente } from "../../../lib/expedientes/lectura";
 import { perfilDe } from "../../../lib/mesa";
@@ -15,6 +16,12 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
       repositorioDocumentos().listar({ cuenta, expediente: id }),
     ]);
     const limite = process.env.WEB_ALMACEN_DIR ? limiteMB() : 0;
-    return <Asunto key={id} {...{ expediente, perfil, documentos, limite }} />;
+    return (
+      <Asunto
+        key={id}
+        motorActivo={!!motorDisponible()}
+        {...{ expediente, perfil, documentos, limite }}
+      />
+    );
   });
 }

@@ -101,3 +101,13 @@ Revisé el documento y la selección en 1440, 1024 y 390 px. El PDF conserva la 
 ## Expediente. Personas asignadas
 
 En `componentes/expedientes/Acciones.tsx:62`, el diálogo presenta una lista de casillas asociadas a los correos del equipo, inicialmente vacías en un asunto privado. Revisé las capturas `asignar` a 1440, 1024 y 390 px con dos miembros y una sola asignación. El nombre del asunto y la explicación van antes de la lista. El área pulsable ocupa la fila completa. La primera iteración conservaba las marcas canceladas al cerrar. En `componentes/expedientes/Acciones.tsx:81` se recupera la lista guardada al reabrir. «Hacer privado» se mantiene separado de la modificación de lectores.
+
+## Expediente. Revisión por página
+
+Revisé el progreso, las páginas, las identidades y las combinaciones a 1440, 1024 y 390 px en los componentes de la aplicación montados por Playwright. La hoja blanca mantiene la tipografía de lectura. El subrayado y los nombres de tipo distinguen menciones sin prestar a la revisión el verde de las citas. Reservé la marca de carpetilla para la sección activa. En tableta la navegación pasa arriba para dejar espacio al papel y los controles. En móvil la hoja se lee antes de decidir y se puede escribir el intervalo si falla la selección táctil.
+
+- `componentes/motor/Menciones.tsx:209` — se puede añadir, corregir y quitar en la misma página. El selector compacto podía cortar el número detrás de un título largo. Ahora se lee la página al principio.
+- `componentes/motor/Identidades.tsx:9` — se mostraban identidades confirmadas sin distinguir las candidatas de esa mención. Se limita la lista y se conserva la opción explícita de mantener separada la mención.
+- `componentes/motor/Revision.tsx:24` — un botón desactivado sin explicación ocultaría el siguiente paso. La lista muestra lo que falta y el alcance de una anulación. La confirmación incluye el riesgo residual.
+- `componentes/motor/Panel.tsx:97` — el estado se anuncia en texto. Si el total se desconoce, la vista de progreso omite la barra. El detalle de cuarentena queda junto a su documento.
+- `app/motor.css` — en las combinaciones, la referencia podía dejar solo un número de página en la línea siguiente. Separé la procedencia debajo del fragmento y mantuve unidos la palabra «Página» y el número.
