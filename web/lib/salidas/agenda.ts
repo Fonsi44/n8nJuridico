@@ -29,7 +29,7 @@ export async function cargarAgenda(c: PoolClient, ficha: Carpeta, cuenta: Cuenta
   if (!s) throw new SinConexion();
   const actual = await fechaEnExpediente(c, ficha, p);
   const lista = destinoLista.safeParse(p.servicio).data;
-  if (lista && actual.clase !== "tarea") throw new RecursoAusente();
+  if (actual.clase === "cita" || (lista && actual.clase !== "tarea")) throw new RecursoAusente();
   const r = { cuenta: cuenta.id, expediente: ficha.id, origen: p.id, version: actual.version };
   const v = await vincular(c, r, s);
   const { titulo, fecha, hecha } = actual;

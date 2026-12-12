@@ -4,14 +4,14 @@ import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { LockKeyhole, Plus, Users } from "lucide-react";
 import { Dialogo, useDialogo } from "../Dialogo";
-import {
-  cambio,
-  rutaExpediente,
-  type Carpeta,
-  type Expediente,
-  type Cambio,
-} from "../../lib/expedientes/contrato";
-import { CamposAgenda } from "./CamposAgenda";
+import { cambio, rutaExpediente, type Expediente, type Cambio } from "../../lib/expedientes/contrato";
+import { CamposAgenda, datosAgenda, type Anotacion } from "./CamposAgenda";
+
+function avisoCampos(datos: Cambio) {
+  if ("horario" in datos && datos.horario && datos.horario.inicio >= datos.horario.fin)
+    return "La hora de fin debe ser posterior al inicio, en el mismo día.";
+  return "Revise los campos y vuelva a guardar.";
+}
 
 export function useCambio(id: string) {
   const [error, avisar] = useState("");
@@ -21,7 +21,7 @@ export function useCambio(id: string) {
   function aplicar(datos: Cambio, listo?: () => void) {
     if (tarea.current || pendiente) return;
     if (!cambio.safeParse(datos).success) {
-      avisar("Revise los campos y vuelva a guardar.");
+      avisar(avisoCampos(datos));
       return;
     }
     tarea.current = true;
@@ -132,12 +132,72 @@ export function Compartir({ ficha }: { ficha: Expediente }) {
   );
 }
 
-export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tarea" | "plazo" }) {
+function useVisibilidad(ficha: Expediente) {
+  const [apertura, registrar] = useState<string>();
+  const [visto, confirmar] = useState<string>();
+  const cambio = !!apertura && apertura !== ficha.acceso;
+  const asignados = ficha.participantes.filter((p) => p.asignado).map((p) => p.correo);
+  const revisar = cambio && ficha.compartido && (!ficha.propio || asignados.length > 0);
+  const aviso =
+    ficha.propio && asignados.length
+      ? "Personas asignadas al expediente · " + asignados.join(", ") + "."
+      : "Revise el acceso actual al expediente.";
+  return {
+    alAbrir: () => {
+      // Al reabrir el diálogo se mantiene cualquier borrador que no se guardó.
+      registrar((origen) => origen ?? ficha.acceso);
+      confirmar(undefined);
+    },
+    alGuardar: () => registrar(undefined),
+    bloquear: revisar && visto !== ficha.acceso,
+    cambio,
+    aviso,
+    revisar,
+    visto,
+    confirmar,
+  };
+}
+function RevisarVisibilidad({
+  estado,
+  acceso,
+  error,
+}: {
+  estado: ReturnType<typeof useVisibilidad>;
+  acceso: string;
+  error: string;
+}) {
+  if (!estado.cambio)
+    return error ? (
+      <p role="alert" className="error">
+        {error}
+      </p>
+    ) : null;
+  return (
+    <>
+      <p role="alert" className="error cambio-miembros">
+        {error || "Ha cambiado el acceso. No se ha guardado."} {estado.aviso}
+      </p>
+      {estado.revisar && (
+        <label className="confirmar-envio">
+          <input
+            type="checkbox"
+            checked={estado.visto === acceso}
+            onChange={(e) => estado.confirmar(e.target.checked ? acceso : undefined)}
+          />
+          He revisado quién podrá ver esta información.
+        </label>
+      )}
+    </>
+  );
+}
+export function Añadir({ ficha, clase }: { ficha: Expediente; clase: "nota" | Anotacion["clase"] }) {
   const { referencia, abrir, cerrar } = useDialogo();
   const { aplicar, error, pendiente, limpiar } = useCambio(ficha.id);
+  const visibilidad = useVisibilidad(ficha);
   const titulo = "Añadir " + clase;
   function guardar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (visibilidad.bloquear) return;
     const formulario = e.currentTarget;
     const datos = new FormData(formulario);
     const alcance = { compartidoEsperado: ficha.compartido, accesoEsperado: ficha.acceso };
@@ -147,22 +207,28 @@ export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tar
         : {
             accion: "tarea",
             clase,
-            titulo: String(datos.get("titulo")),
-            fecha: String(datos.get("fecha")),
+            ...datosAgenda(clase, datos),
             ...alcance,
           };
     aplicar(contenido, () => {
+      visibilidad.alGuardar();
       formulario.reset();
       cerrar();
     });
   }
   return (
     <>
-      <button className="accion" onClick={abrir}>
+      <button
+        className="accion"
+        onClick={() => {
+          visibilidad.alAbrir();
+          abrir();
+        }}
+      >
         <Plus size={16} /> {titulo}
       </button>
       <Dialogo referencia={referencia} titulo={titulo} alCerrar={limpiar}>
-        <form onSubmit={guardar} className="nueva-aportacion">
+        <form onSubmit={guardar} className="nueva-aportacion" onChange={limpiar}>
           <p className="ayuda">
             {ficha.nombre} · {ficha.compartido ? "Compartido con " + ficha.despacho : "Privado"}
           </p>
@@ -174,12 +240,8 @@ export function Añadir({ ficha, clase }: { ficha: Carpeta; clase: "nota" | "tar
           ) : (
             <CamposAgenda clase={clase} />
           )}
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          <button className="boton primario" disabled={pendiente}>
+          <RevisarVisibilidad estado={visibilidad} acceso={ficha.acceso} error={error} />
+          <button className="boton primario" disabled={pendiente || visibilidad.bloquear}>
             Guardar {clase}
           </button>
         </form>

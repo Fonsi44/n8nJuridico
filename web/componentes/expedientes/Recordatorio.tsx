@@ -10,7 +10,7 @@ import { fecha } from "@/lib/fecha";
 import { tituloAgenda } from "@/lib/agenda/contrato";
 import type { Carpeta } from "@/lib/expedientes/contrato";
 import { Dialogo, useDialogo } from "../Dialogo";
-import type { Anotacion } from "./CamposAgenda";
+import { horarioAnotado, type Anotacion } from "./CamposAgenda";
 
 type Datos = { tarea: Anotacion; ficha: Carpeta };
 async function descargar({ tarea, ficha }: Datos, titulo: string) {
@@ -100,7 +100,7 @@ export function Recordatorio({ tarea, ficha, calendarios }: Datos & { calendario
               <CalendarPlus size={20} />
               <span>
                 <strong>{fecha(base.tarea.fecha)}</strong>
-                <small>Todo el día</small>
+                <small>{horarioAnotado(base.tarea)}</small>
               </span>
             </p>
             <label>
@@ -140,7 +140,7 @@ export function Recordatorio({ tarea, ficha, calendarios }: Datos & { calendario
               <>
                 <p className="ayuda">
                   Incluya solo lo que deba verse en su calendario. El archivo lleva el título elegido y
-                  la fecha. Se descarga en este dispositivo.
+                  los datos de fecha que ve aquí. Se descarga en este dispositivo.
                 </p>
                 {error && (
                   <p className="error" role="alert">
@@ -151,7 +151,7 @@ export function Recordatorio({ tarea, ficha, calendarios }: Datos & { calendario
                   <Download size={17} /> Descargar .ics
                 </button>
                 <p className="ayuda">
-                  Abra el archivo en su calendario. Si modifica la fecha en Cotejo, descargue el
+                  Abra el archivo en su calendario. Si cambia la anotación en Cotejo, descargue el
                   recordatorio nuevo y compruebe el anterior.
                 </p>
               </>

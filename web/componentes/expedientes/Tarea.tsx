@@ -4,7 +4,7 @@ import { PencilLine, CalendarDays } from "lucide-react";
 import { Dialogo, useDialogo } from "../Dialogo";
 import { fecha } from "@/lib/fecha";
 import type { Carpeta } from "@/lib/expedientes/contrato";
-import { CamposAgenda, type Anotacion } from "./CamposAgenda";
+import { CamposAgenda, datosAgenda, etiquetas, horarioAnotado, type Anotacion } from "./CamposAgenda";
 import { useCambio } from "./Acciones";
 import { ListaTareas } from "./ListaTareas";
 import { destinoCalendario, destinoLista, type OpcionAgenda } from "@/lib/salidas/contrato";
@@ -28,8 +28,7 @@ function Editar({ tarea, ficha }: Props) {
         version: base.tarea.version,
         compartidoEsperado: base.ficha.compartido,
         accesoEsperado: base.ficha.acceso,
-        titulo: String(datos.get("titulo")),
-        fecha: String(datos.get("fecha")),
+        ...datosAgenda(base.tarea.clase, datos),
       },
       dialogo.cerrar,
     );
@@ -55,12 +54,12 @@ function Editar({ tarea, ficha }: Props) {
         }}
       >
         {base && (
-          <form className="nueva-aportacion" onSubmit={guardar}>
+          <form className="nueva-aportacion" onSubmit={guardar} onChange={limpiar}>
             <p className="ayuda">
               {ficha.nombre} · {ficha.compartido ? "Compartido" : "Privado"}
             </p>
             <CamposAgenda clase={tarea.clase} actual={base.tarea} />
-            <p className="ayuda">Los recordatorios que haya descargado conservan su fecha anterior.</p>
+            <p className="ayuda">Los recordatorios descargados conservan los datos anteriores.</p>
             {(error || anterior) && (
               <p role="alert" className="error">
                 {error ||
@@ -107,14 +106,18 @@ export function Tarea({ tarea, ficha, opcionesAgenda }: Props & { opcionesAgenda
           <span className="nombre-tarea">{tarea.titulo}</span>
           <span className="fecha-anotada">
             <CalendarDays size={16} />
-            {tarea.clase === "plazo" ? "Plazo" : "Tarea"} ·{" "}
-            <time dateTime={tarea.fecha}>{fecha(tarea.fecha)}</time>
+            {etiquetas[tarea.clase]} · <time dateTime={tarea.fecha}>{fecha(tarea.fecha)}</time>
+            {tarea.horario && <span className="horario-anotado">{horarioAnotado(tarea)}</span>}
           </span>
         </span>
       </label>
       <div className="linea herramientas-agenda">
         <Editar tarea={tarea} ficha={ficha} />
-        <Recordatorio tarea={tarea} ficha={ficha} calendarios={calendarios} />
+        <Recordatorio
+          tarea={tarea}
+          ficha={ficha}
+          calendarios={tarea.clase === "cita" ? [] : calendarios}
+        />
         <ListaTareas tarea={tarea} ficha={ficha} listas={listas} />
       </div>
       {opcionesAgenda

@@ -212,3 +212,11 @@ Las búsquedas de [Contactos de Google y Outlook](INTEGRACIONES.md#fichas-y-libr
 Las opciones `WEB_GOOGLE_TASKS` y `WEB_MICROSOFT_TODO` se aplican solo a las tareas, con las mismas condiciones que los calendarios. «Lista de tareas» propone el título neutro, la fecha guardada y el estado actual. La descripción interna queda en el expediente. Al editar, completar o reabrir una tarea entregada, revise la actualización desde ese mismo botón. El cambio no se propaga automáticamente.
 
 Las pruebas de interfaz sin proveedor se reproducen con `PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e listas.spec.ts calendario.spec.ts`. Más información sobre [permisos y listas](INTEGRACIONES.md#google-tasks-y-microsoft-to-do).
+
+### Citas con hora
+
+La migración 019 y «Añadir cita» incorporan inicio y fin dentro de un mismo día, en la zona `Europe/Madrid`. La aplicación rechaza la hora sin correspondencia en primavera y la hora repetida en otoño. El servidor utiliza `temporal-polyfill` para resolver los instantes. No depende de la zona del navegador. La agenda coloca las citas pendientes del día en orden horario.
+
+«Calendario» descarga un .ics privado con los instantes en UTC y el título revisado, sin invitados ni enlaces. Una cita ocupa su franja horaria. Las tareas y los plazos siguen siendo de día completo. Un cambio de horario conserva la referencia y aumenta la secuencia del recordatorio. Guardar o editar en la agenda no envía invitaciones.
+
+Si cambian las asignaciones del asunto durante la edición de una nueva cita, tarea, nota o plazo, se conserva el borrador y se muestra el nuevo alcance. Cuando hay otros miembros asignados, confirme quién podrá leerlo. El titular ve las direcciones asignadas. Si no es titular, revise el alcance con él.

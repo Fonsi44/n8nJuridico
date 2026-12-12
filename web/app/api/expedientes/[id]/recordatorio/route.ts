@@ -10,7 +10,7 @@ export function POST(peticion: Request, { params }: Ruta) {
     const datos = await cuerpo(peticion, solicitudRecordatorio, 4096);
     if (!expediente || !datos) return fallo("Revise el título y la fecha del recordatorio.");
     const actual = await fechaVigente(cuenta, expediente, datos);
-    if (actual.fecha === "9999-12-31")
+    if (!actual.horario && actual.fecha === "9999-12-31")
       return fallo("No se puede representar el día posterior a esta fecha.");
     return new Response(recordatorio(actual), {
       headers: {

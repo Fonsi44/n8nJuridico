@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { cuentaActual, type Cuenta } from "../cuenta/sesion";
 import { fallo, json, mismoOrigen } from "../http";
 import { RecursoAusente, SinPermiso } from "./permisos";
-import { TareaDesfasada } from "../agenda/contrato";
+import { TareaDesfasada, HorarioInvalido } from "../agenda/contrato";
 import { CambioDeAcceso } from "./escritura";
 import { identificador } from "./contrato";
 
@@ -14,6 +14,7 @@ export async function conCuenta(peticion: Request, ejecutar: (cuenta: Cuenta) =>
     if (!cuenta) return fallo("Inicie sesión para acceder a la mesa.", 401);
     return await ejecutar(cuenta);
   } catch (e) {
+    if (e instanceof HorarioInvalido) return fallo(e.message, 400);
     if (e instanceof TareaDesfasada) return fallo(e.message, 409);
     if (e instanceof CambioDeAcceso) return json({ message: e.message, actual: e.actual }, 409);
     if (e instanceof RecursoAusente)

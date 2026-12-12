@@ -469,3 +469,66 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.horas-cita {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.horas-cita legend {
+  padding: 0;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+.horas-cita > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+.horas-cita input {
+  min-width: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.horas-cita p {
+  margin-top: 0.7rem;
+}
+.horario-anotado {
+  flex-basis: 100%;
+  padding-inline-start: 1.36rem;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 32rem) {
+  #tareas > header {
+    flex-wrap: wrap;
+  }
+  .acciones-agenda {
+    width: 100%;
+    gap: 0.25rem;
+    justify-content: space-between;
+  }
+  .acciones-agenda .accion {
+    padding-inline: 0;
+    gap: 0.22rem;
+  }
+}
+@media (max-width: 28rem) {
+  .acciones-agenda .accion svg {
+    display: none;
+  }
+  .horas-cita > div {
+    gap: 0.6rem;
+  }
+  .horas-cita input {
+    padding-inline: 0.36rem;
+  }
+}
+@media (max-width: 22rem) {
+  .horas-cita > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cambio-miembros {
+  overflow-wrap: anywhere;
+}

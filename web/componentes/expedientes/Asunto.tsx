@@ -92,6 +92,7 @@ function Seguimiento({ expediente, opcionesAgenda }: Datos & { opcionesAgenda: O
           <div className="linea acciones-agenda">
             <Añadir ficha={expediente} clase="tarea" />
             <Añadir ficha={expediente} clase="plazo" />
+            <Añadir ficha={expediente} clase="cita" />
           </div>
         }
       >
@@ -102,7 +103,7 @@ function Seguimiento({ expediente, opcionesAgenda }: Datos & { opcionesAgenda: O
             ))}
           </ul>
         ) : (
-          <p className="ayuda">Anote una tarea o un plazo con la fecha que haya comprobado.</p>
+          <p className="ayuda">Anote una tarea, un plazo o una cita con la fecha que haya comprobado.</p>
         )}
       </Seccion>
       <Seccion

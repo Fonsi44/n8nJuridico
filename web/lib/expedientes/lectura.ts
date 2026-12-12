@@ -1,3 +1,4 @@
+import { columnasHorario } from "../agenda/horas";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import type { Cuenta } from "../cuenta/sesion";
@@ -37,8 +38,8 @@ export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente> 
       [id],
     );
     const tareas = await c.query(
-      `SELECT t.id,t.titulo,t.clase,t.version,to_char(t.fecha,'YYYY-MM-DD') AS fecha,t.hecha,a.correo AS autor
-      FROM tareas t JOIN cuentas a ON a.id=t.autor_id WHERE t.expediente_id=$1 ORDER BY t.hecha,t.fecha,t.id`,
+      `SELECT t.id,t.titulo,t.clase,t.version,${columnasHorario},to_char(t.fecha,'YYYY-MM-DD') AS fecha,t.hecha,a.correo AS autor
+      FROM tareas t JOIN cuentas a ON a.id=t.autor_id WHERE t.expediente_id=$1 ORDER BY t.hecha,t.fecha,t.hora_inicio NULLS FIRST,t.hora_fin,t.id`,
       [id],
     );
     const actividad = await c.query(

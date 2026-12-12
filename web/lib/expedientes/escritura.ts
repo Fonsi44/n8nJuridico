@@ -1,4 +1,5 @@
 import { TareaDesfasada } from "../agenda/contrato";
+import { horasDe } from "../agenda/horas";
 import type { PoolClient } from "pg";
 import { transaccion } from "../bd/conexion";
 import type { Cuenta } from "../cuenta/sesion";
@@ -103,6 +104,23 @@ async function compartir(
   return { ...ficha, compartido, acceso: rows[0].acceso };
 }
 
+function articulo(clase: string) {
+  return clase === "plazo" ? "el plazo" : clase === "cita" ? "la cita" : "la tarea";
+}
+async function anotarEnAgenda(
+  c: PoolClient,
+  id: string,
+  autor: string,
+  datos: Extract<Cambio, { accion: "tarea" }>,
+) {
+  const clase = datos.clase ?? "tarea";
+  const horas = horasDe(clase, datos);
+  await c.query(
+    "INSERT INTO tareas(expediente_id,autor_id,titulo,fecha,clase,hora_inicio,hora_fin) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    [id, autor, datos.titulo, datos.fecha, clase, ...horas],
+  );
+  await registrar(c, id, autor, "Añadió " + (clase === "plazo" ? "un plazo" : "una " + clase) + ".");
+}
 async function cambiarTarea(
   c: PoolClient,
   id: string,
@@ -115,14 +133,14 @@ async function cambiarTarea(
     [id, tarea],
   );
   if (!rows.length) throw new RecursoAusente();
-  const etiqueta = rows[0].clase === "plazo" ? "el plazo" : "la tarea";
+  const etiqueta = articulo(rows[0].clase);
   // Dos confirmaciones simultáneas del mismo estado solo producen una escritura.
   if (datos.accion === "resolver" && rows[0].hecha === datos.hecha) return;
   if (datos.version !== rows[0].version) throw new TareaDesfasada();
   if (datos.accion === "editar_tarea") {
     const r = await c.query(
-      "UPDATE tareas SET titulo=$3,fecha=$4 WHERE expediente_id=$1 AND id=$2 AND (titulo,fecha) IS DISTINCT FROM ($3::text,$4::date)",
-      [id, tarea, datos.titulo, datos.fecha],
+      "UPDATE tareas SET titulo=$3,fecha=$4,hora_inicio=$5,hora_fin=$6 WHERE expediente_id=$1 AND id=$2 AND (titulo,fecha,hora_inicio,hora_fin) IS DISTINCT FROM ($3::text,$4::date,$5::time,$6::time)",
+      [id, tarea, datos.titulo, datos.fecha, ...horasDe(rows[0].clase, datos)],
     );
     if (r.rowCount) await registrar(c, id, autor, "Modificó " + etiqueta + ".");
     return;
@@ -152,16 +170,7 @@ export function modificarExpediente(cuenta: Cuenta, id: string, datos: Cambio) {
         await registrar(c, id, autor, "Añadió una nota.");
         break;
       case "tarea":
-        await c.query(
-          "INSERT INTO tareas(expediente_id,autor_id,titulo,fecha,clase) VALUES ($1,$2,$3,$4,$5)",
-          [id, autor, datos.titulo, datos.fecha, datos.clase ?? "tarea"],
-        );
-        await registrar(
-          c,
-          id,
-          autor,
-          datos.clase === "plazo" ? "Añadió un plazo." : "Añadió una tarea.",
-        );
+        await anotarEnAgenda(c, id, autor, datos);
         break;
       case "editar_tarea":
       case "resolver":

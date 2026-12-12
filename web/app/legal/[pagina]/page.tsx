@@ -78,7 +78,7 @@ const textos = {
       ],
       [
         "Agenda y calendarios",
-        "El archivo de calendario se descarga en su dispositivo con el título revisado y el día que haya indicado. Google Calendar y Outlook están desactivados por defecto. Cuando estén disponibles, se le pedirá autorización para cada destino. El motor deberá comprobar su aprobación de los datos y de la versión final antes de enviarla o actualizarla. La web guardará una referencia por destino, la versión, la huella y la fecha de confirmación.",
+        "El archivo de calendario se descarga en su dispositivo con el título revisado y el día que haya indicado. En las citas, el inicio y el fin se interpretan con la hora de Madrid. La descarga no incluye invitados ni enlaces. Google Calendar y Outlook están desactivados por defecto. Cuando estén disponibles, se le pedirá autorización para cada destino. El motor deberá comprobar su aprobación de los datos y de la versión final antes de enviarla o actualizarla. La web guardará una referencia por destino, la versión, la huella y la fecha de confirmación.",
       ],
       [
         "Preferencias y sesión",

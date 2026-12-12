@@ -4,7 +4,16 @@ import { z } from "zod";
 import type { Cuenta } from "../cuenta/sesion";
 import { conExpediente, RecursoAusente } from "../expedientes/permisos";
 import { comprobarAlcance } from "../expedientes/escritura";
-import { dia, tituloBreve, TareaDesfasada, claseAgenda, type SolicitudRecordatorio } from "./contrato";
+import { columnasHorario, intervalo } from "./horas";
+import {
+  dia,
+  horarioCita,
+  type Horario,
+  tituloBreve,
+  TareaDesfasada,
+  claseAgenda,
+  type SolicitudRecordatorio,
+} from "./contrato";
 export { TareaDesfasada } from "./contrato";
 
 export function siguiente(fecha: string) {
@@ -29,11 +38,21 @@ const campos = z.object({
   uid: z.uuid(),
   secuencia: z.int().nonnegative(),
   fecha: dia,
+  horario: horarioCita.nullish(),
   titulo: tituloBreve,
 });
 const calendario = (d: string) => d.replaceAll("-", "");
+function fechas(fecha: string, horario?: Horario | null) {
+  if (!horario)
+    return [
+      "DTSTART;VALUE=DATE:" + calendario(fecha),
+      "DTEND;VALUE=DATE:" + calendario(siguiente(fecha)),
+    ];
+  const { inicio, fin } = intervalo(fecha, horario);
+  return ["DTSTART:" + inicio.replaceAll(/[-:]/g, ""), "DTEND:" + fin.replaceAll(/[-:]/g, "")];
+}
 export function recordatorio(datos: z.infer<typeof campos>) {
-  const { uid, secuencia, fecha, titulo } = campos.parse(datos);
+  const { uid, secuencia, fecha, titulo, horario } = campos.parse(datos);
   const sello = new Date().toISOString().replaceAll(/[-:]/g, "").slice(0, 15) + "Z";
   return [
     "BEGIN:VCALENDAR",
@@ -43,11 +62,10 @@ export function recordatorio(datos: z.infer<typeof campos>) {
     "UID:" + uid + "@cotejo.invalid",
     "SEQUENCE:" + secuencia,
     "DTSTAMP:" + sello,
-    "DTSTART;VALUE=DATE:" + calendario(fecha),
-    "DTEND;VALUE=DATE:" + calendario(siguiente(fecha)),
+    ...fechas(fecha, horario),
     "SUMMARY:" + titulo.replace(/[\\,;]/g, "\\$&"),
     "CLASS:PRIVATE",
-    "TRANSP:TRANSPARENT",
+    horario ? "TRANSP:OPAQUE" : "TRANSP:TRANSPARENT",
     "END:VEVENT",
     "END:VCALENDAR",
     "",
@@ -61,6 +79,7 @@ const fila = z.object({
   fecha: dia,
   hecha: z.boolean(),
   clase: claseAgenda,
+  horario: horarioCita.nullable(),
   version: z.uuid(),
 });
 export function fechaVigente(cuenta: Cuenta, expediente: string, p: SolicitudRecordatorio) {
@@ -69,7 +88,7 @@ export function fechaVigente(cuenta: Cuenta, expediente: string, p: SolicitudRec
 export async function fechaEnExpediente(c: PoolClient, ficha: Carpeta, p: SolicitudRecordatorio) {
   comprobarAlcance(ficha, p);
   const r = await c.query(
-    "SELECT uid_calendario AS uid,secuencia,to_char(fecha,'YYYY-MM-DD') AS fecha,hecha,clase,version FROM tareas WHERE expediente_id=$1 AND id=$2 FOR SHARE",
+    `SELECT uid_calendario AS uid,secuencia,to_char(fecha,'YYYY-MM-DD') AS fecha,hecha,clase,version,${columnasHorario} FROM tareas t WHERE expediente_id=$1 AND id=$2 FOR SHARE`,
     [ficha.id, p.id],
   );
   if (!r.rowCount) throw new RecursoAusente();

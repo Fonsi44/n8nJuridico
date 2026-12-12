@@ -90,3 +90,47 @@ test("el titular puede elegir los miembros del asunto y retirar la asignación s
     await otro.close();
   }
 });
+
+test("al cambiar los miembros se conserva la cita y se vuelve a confirmar quién podrá verla aunque se edite", async ({
+  page,
+  request,
+}) => {
+  const ruta = await asunto(page);
+  const invitado = await incorporar(page, request, "maria");
+  const dato = { accion: "compartir", compartido: true };
+  const alta = await page.request.patch(ruta, { data: { ...dato, miembros: [] } });
+  expect(alta.status()).toBe(200);
+  const { acceso } = await alta.json();
+  await page.goto(ruta.slice(4));
+  await page.getByRole("button", { name: "Añadir cita", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "Añadir cita" });
+  const texto = d.getByLabel("Descripción");
+  await texto.fill("Nota de trabajo");
+  await d.getByLabel("Fecha de la cita").fill("2028-05-01");
+  await d.getByLabel("Hora de inicio").fill("10:00");
+  await d.getByLabel("Hora de fin").fill("10:30");
+  const cambiar = await page.request.patch(ruta, {
+    data: { ...dato, miembros: [invitado.id], accesoEsperado: acceso },
+  });
+  expect(cambiar.status()).toBe(200);
+  const guardar = d.getByRole("button", { name: "Guardar cita" });
+  await guardar.click();
+  await expect(d.getByRole("alert")).toContainText("No se ha guardado");
+  await texto.fill("Cita revisada");
+  await expect(d.getByRole("alert")).toContainText(invitado.correo);
+  await expect(guardar).toBeDisabled();
+  expect((await (await request.get(ruta)).json()).tareas).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(d).not.toBeVisible();
+  await page.getByRole("button", { name: "Añadir cita", exact: true }).click();
+  await expect(texto).toHaveValue("Cita revisada");
+  await expect(guardar).toBeDisabled();
+  await expect(d.getByRole("alert")).toContainText(invitado.correo);
+  await d.getByRole("checkbox", { name: /He revisado/ }).check();
+  await accesible(page);
+  await guardar.click();
+  await expect(d).not.toBeVisible();
+  expect((await (await request.get(ruta)).json()).tareas).toMatchObject([
+    { titulo: "Cita revisada", horario: { inicio: "10:00", fin: "10:30" } },
+  ]);
+});

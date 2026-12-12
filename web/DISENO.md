@@ -180,3 +180,7 @@ Capturas de Playwright a 1440, 1024 y 390 píxeles en los recorridos de clientes
 ### Lista de tareas
 
 Las tareas muestran «Lista de tareas» cuando hay destinos configurados. El cuadro abre un resumen del estado y del día guardados, con la distinción entre día previsto y vencimiento. El título se propone sin copiar la descripción. La confirmación previa a la salida vuelve a mostrarlo completo, con ajuste de línea para textos largos. Se revisaron las capturas de Google Tasks y Microsoft To Do a 1440, 1024 y 390 píxeles. En móvil, cada destino ocupa una fila.
+
+### Fecha, hora y personas con acceso
+
+La fila de agenda reúne las tres altas. En pantallas estrechas los botones llevan el nombre de la acción sin el signo redundante. La cita muestra el inicio, el fin y la zona de Madrid en una misma línea. La descarga vuelve a indicar la hora y propone un título sin la descripción privada. Se comprobaron «Añadir cita», la anotación y «Preparar recordatorio» a 1440, 1024 y 390 píxeles. La confirmación del nuevo alcance aplica al borrador conservado aunque se cierre el diálogo.
