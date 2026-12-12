@@ -1,8 +1,12 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 
+const esquema = "web_prueba_" + randomBytes(12).toString("hex");
 const url = "http://[::1]:3100";
 export default defineConfig({
   testDir: "./recorridos",
+  metadata: { esquema },
+  globalSetup: "./recorridos/preparar.ts",
   workers: 1,
   reporter: "list",
   timeout: 35000,
@@ -22,9 +26,14 @@ export default defineConfig({
     },
     {
       command: "pnpm start --hostname ::1",
-      url: url + "/mesa",
+      url: url + "/",
       reuseExistingServer: false,
-      env: { CHAT_API_URL: "http://127.0.0.1:3199/api/chat", NEXT_TELEMETRY_DISABLED: "1" },
+      env: {
+        WEB_ESQUEMA_PRUEBA: esquema,
+        WEB_CUOTA_DIARIA: "2",
+        CHAT_API_URL: "http://127.0.0.1:3199/api/chat",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
     },
   ],
 });

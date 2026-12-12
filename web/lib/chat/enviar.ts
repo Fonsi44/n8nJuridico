@@ -34,5 +34,13 @@ export async function consultar(
       .safeParse(await respuesta.json().catch(() => null));
     throw new ErrorConsulta(problema.data?.message ?? "No se pudo consultar. Vuelva a intentarlo.");
   }
-  return recibir(respuesta.body, (p) => mostrar(describir(p)));
+  const resultado = await recibir(respuesta.body, (p) => mostrar(describir(p)));
+  const id = z.uuid().parse(respuesta.headers.get("x-turno"));
+  const conversacion = z.uuid().parse(respuesta.headers.get("x-conversacion"));
+  const disponibles = z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .parse(respuesta.headers.get("x-consultas-disponibles"));
+  return { turno: { id, conversacion, pregunta: entrada.question, resultado }, disponibles };
 }

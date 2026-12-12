@@ -295,3 +295,54 @@
     padding-block: 0.8rem;
   }
 }
+
+.historial {
+  margin: 0 1.1rem 1rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--regla);
+}
+.historial h2 {
+  font-size: 1.06rem;
+  margin-bottom: 0.75rem;
+}
+.consulta-abre {
+  display: block;
+  padding: 0.62rem 0.55rem;
+  text-decoration: none;
+  border-radius: 0.35rem;
+  min-height: 2.6rem;
+}
+.consulta-abre:hover,
+.consulta-abre[aria-current] {
+  background: var(--hoja);
+  text-decoration: underline;
+}
+.consulta-abre[aria-current] {
+  font-weight: 700;
+}
+.historial > .consulta-abre span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.3;
+}
+.estado-consulta {
+  flex-shrink: 0;
+  align-self: center;
+  text-align: center;
+  padding: 0.5rem 1rem 0;
+  max-width: 100%;
+}
+.estado-consulta button {
+  text-decoration: underline;
+  text-underline-offset: 0.16rem;
+  font-weight: 700;
+  min-height: 1.65rem;
+}
+@media (max-width: 760px) {
+  .estado-consulta {
+    font-size: 0.86rem;
+    padding-inline: 0.8rem;
+  }
+}

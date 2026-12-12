@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from "@playwright/test";
-import { accesible, captura } from "./utiles";
+import { accesible, captura, conCuenta } from "./utiles";
 
 async function lineaMasLarga(zona: Locator) {
   await zona.first().waitFor();
@@ -49,6 +49,8 @@ test("el artículo y la respuesta grabada se leen en líneas de menos de 75 cara
   await page.getByRole("button", { name: /8 de octubre de 2026.*referencia/ }).waitFor();
   expect.soft(await lineaMasLarga(page.locator("article .literal")), "artículo").toBeLessThan(75);
   await page.goto("/mesa");
+  await conCuenta(page);
+  await page.reload();
   await page.getByRole("button", { name: "Alquiler de vivienda" }).click();
   await page.getByRole("button", { name: "Enviar consulta" }).click();
   expect.soft(await lineaMasLarga(page.locator("article .frase p")), "respuesta").toBeLessThan(75);
@@ -59,6 +61,8 @@ test("una segunda respuesta al mismo artículo abre su texto aplicado y cierra l
   page,
 }) => {
   await page.goto("/mesa");
+  await conCuenta(page);
+  await page.reload();
   await page.getByRole("button", { name: "Alquiler de vivienda" }).click();
   await page.getByRole("button", { name: "Enviar consulta" }).click();
   const panel = page.getByRole("complementary", { name: "Folios" });
@@ -79,6 +83,8 @@ test("se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al t
   page,
 }) => {
   await page.goto("/mesa");
+  await conCuenta(page);
+  await page.reload();
   await page.getByRole("button", { name: "Alquiler de vivienda" }).click();
   await page.getByRole("button", { name: "Enviar consulta" }).click();
   const turno = page.getByRole("main").getByRole("article").first();
@@ -147,6 +153,8 @@ test("en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.goto("/mesa");
+  await conCuenta(page);
+  await page.reload();
   await page.getByRole("button", { name: "Alquiler de vivienda" }).click();
   await page.getByRole("button", { name: "Enviar consulta" }).click();
   await page

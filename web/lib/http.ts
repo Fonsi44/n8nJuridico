@@ -41,3 +41,19 @@ export async function cuerpo<T>(peticion: Request, esquema: z.ZodType<T>, limite
     return;
   }
 }
+
+// Las peticiones del navegador llevan origen. Sin él solo se admiten clientes sin contexto de sitio.
+export function mismoOrigen(peticion: Request) {
+  const sitio = peticion.headers.get("sec-fetch-site");
+  if (sitio && sitio !== "same-origin") return false;
+  const origen = peticion.headers.get("origin");
+  if (!origen) return sitio === null;
+  const url = z.url({ protocol: /^https?$/ }).safeParse(origen);
+  if (!url.success) return false;
+  const remitente = new URL(url.data);
+  const servicio = new URL(peticion.url);
+  return (
+    remitente.protocol === servicio.protocol &&
+    remitente.host === (peticion.headers.get("host") ?? servicio.host)
+  );
+}

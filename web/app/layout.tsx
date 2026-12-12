@@ -5,6 +5,7 @@ import { Preferencia } from "../componentes/Tema";
 import "./tokens.css";
 import "./base.css";
 import "./mesa.css";
+import "./cuenta.css";
 import "./chat.css";
 import "./normas.css";
 import "./publica.css";

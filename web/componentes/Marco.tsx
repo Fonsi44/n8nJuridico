@@ -56,6 +56,7 @@ interface Partes {
   folios?: ReactNode;
   carril?: ReactNode;
   cuenta?: ReactNode;
+  historial?: ReactNode;
   titulo?: string;
   ordenes?: Orden[];
   nueva?: () => void;
@@ -67,6 +68,7 @@ export function Marco({
   folios,
   carril,
   cuenta,
+  historial,
   titulo = "Consulta",
   ordenes = [],
   nueva,
@@ -117,6 +119,7 @@ export function Marco({
         </h2>
         {carril ?? <p className="ayuda">Los asuntos de su despacho se organizan aquí.</p>}
       </nav>
+      {historial}
       <div className="pie-carril">
         {cuenta}
         <Link className="accion" href="/metodo">

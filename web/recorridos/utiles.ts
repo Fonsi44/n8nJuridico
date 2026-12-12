@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
@@ -19,4 +20,11 @@ export async function captura(pagina: Page, nombre: string) {
     animations: "disabled",
   });
   expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+}
+
+export async function conCuenta(page: Page) {
+  const datos = { correo: randomUUID() + "@ejemplo.test", clave: randomUUID() };
+  const respuesta = await page.request.post("/api/cuenta", { data: datos });
+  expect(respuesta.status()).toBe(201);
+  return datos;
 }

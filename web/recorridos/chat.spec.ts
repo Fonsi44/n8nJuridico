@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { accesible, captura } from "./utiles";
+import { accesible, captura, conCuenta } from "./utiles";
+test.beforeEach(async ({ page }) => {
+  await conCuenta(page);
+});
 
 test("la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia", async ({
   page,

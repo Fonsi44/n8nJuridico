@@ -49,3 +49,23 @@ Desde `/#ejemplo` se alternan la respuesta de la LAU y la abstención de auditor
 Con la paleta abierta, escriba parte de la orden y pulse Intro o active el botón correspondiente. Intro sin filtro conserva el borrador. El atajo de la barra para enfocar el compositor se activa o desactiva desde la paleta. La cookie de preferencia se llama `atajo_barra`. El atajo no interviene en editores ni en diálogos.
 
 `WEB_BUSQUEDA_TEXTO=0` reserva el selector de ámbito. Mientras no haya proveedor del índice del núcleo, el adaptador tipado de `config/indice.ts` queda sin conexión y no se ofrece el selector. Una petición expresa de texto no se convierte en búsqueda por título.
+
+## Base propia, cuentas y conversación
+
+Tome `.env.example` como lista de nombres. Cargue la configuración local sin versionar secretos. Antes de iniciar la aplicación ejecute `pnpm -C web db:migrar`. Aplica en una transacción las migraciones numeradas de `migraciones/`, comprueba sus huellas y se detiene si se modifica una ya aplicada. La base y el rol tienen que llamarse `web`. Se utiliza el esquema público de esa base propia.
+
+| Variable | Uso |
+| --- | --- |
+| `WEB_DATABASE_URL` | Postgres de la web. Único destino de migraciones y escrituras. |
+| `WEB_BOE_DATABASE_URL` | Copia consultada únicamente con SELECT sobre `source_docs` y `source_blocks`. |
+| `CHAT_API_URL` | URL completa del POST del núcleo, solo en el servidor. Sin valor devuelve 503. Para una vista local aislada deje la variable vacía. |
+| `WEB_CUOTA_DIARIA` | Consultas por cuenta y día civil en Europe/Madrid. Valor normal 20. Cero o un valor inválido impiden el envío. |
+| `WEB_ESQUEMA_PRUEBA` | Reservada al entorno de pruebas. Déjela vacía fuera de las pruebas. |
+
+La cuenta se crea o se abre en el carril de la mesa. Las contraseñas de 12 a 128 caracteres se derivan con scrypt y sal aleatoria. La sesión dura siete días. La cookie de sesión es Secure, HttpOnly y SameSite Strict. Se necesita HTTPS fuera del bucle local. Solo se conserva en base la huella SHA-256 del identificador de sesión. El alta crea un despacho propio con su titular. El cliente no elige el rol.
+
+El proxy valida la sesión, la propiedad de la conversación y la cuota antes del envío. Una petición admitida consume una plaza aunque se interrumpa o falle después, ya que el núcleo podría haber comenzado a trabajar. El servidor transmite el SSE sin modificarlo y conserva la pregunta y el evento final validado en una transacción. Los errores sin resultado no crean un turno.
+
+Los encabezados de respuesta `X-Conversacion` y `X-Turno` identifican los registros locales. Al continuar se pasa la referencia local en `conversationId` y el servidor resuelve el identificador original del núcleo dentro de la cuenta. También acepta la referencia del núcleo si esa cuenta tiene exactamente una conversación con ella. Así se pueden reutilizar grabaciones con el mismo identificador sin mezclar historiales. Los datos de la cuenta y los folios privados se sirven con caché privada sin almacenamiento.
+
+Playwright crea un esquema aleatorio `web_prueba_…` antes de las pruebas y lo destruye en la limpieza. Vitest hace lo mismo en sus pruebas de escritura. Ambos usan las migraciones reales. En el esquema temporal no hay alternativa al esquema público si falta una tabla. La configuración de prueba solo admite el servicio de grabaciones de 3199.

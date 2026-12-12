@@ -679,3 +679,135 @@ Running 26 tests using 1 worker
   26 passed (30.1s)
 [rc=0]
 ```
+
+## Tramo 4a. Cuentas, sesiones, cuota e historial
+
+Se divide el tramo para separar los permisos de la cuenta de los del expediente. Antes de implementar, `e2e cuenta.spec.ts` sobre el servidor de grabaciones dio 200 en lugar de 401 sin sesión, no encontró «Crear cuenta» y devolvió 404 en el alta. Un cuarto rojo al reabrir una consulta tras pulsar «Nueva consulta» mostró un turno ausente. Se fuerza una lectura de documento al seleccionar el historial para revalidar el acceso y los turnos.
+
+Se comprobó la persistencia tras salir, iniciar de nuevo y recargar, las dos clases de resultado, la separación entre dos cuentas, el rechazo de un rol enviado por el cliente, la conservación del borrador móvil y las propiedades de la cookie. Con cuota de prueba dos, tres envíos simultáneos dieron 200, 200 y 429. Se cotejaron las huellas SHA-256 del SSE con los bytes de la respuesta grabada. La cuota de uso normal es veinte. La reserva se consume al admitir el envío, incluido un fallo posterior, como medida conservadora ante el gasto del núcleo.
+
+Se verificó la instalación sobre un esquema desechable y se aplicó para la vista local sobre la base propia `web`, inicialmente sin tablas en el esquema público. Las cuentas de los tests se crean exclusivamente en esquemas temporales. La vista local no configura destino de chat.
+
+```text
+$ pnpm -C web db:migrar
+$ node --env-file-if-exists=.env.local scripts/migrar.mts
+Migraciones aplicadas · 001_cuentas_y_consultas.sql
+[rc=0]
+$ pnpm -C web db:migrar
+$ node --env-file-if-exists=.env.local scripts/migrar.mts
+Sin migraciones pendientes.
+[rc=0]
+```
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  8 passed (8)
+      Tests  18 passed (18)
+   Start at  09:47:49
+   Duration  1.91s (tests 36%, import 30%, environment 29%, transform 4%, setup 1%, worker 1%)
+
+    Isolate  8 workers spawned · ~101ms startup each (spawn + environment, per file)
+             at least ~705ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 63ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 305ms
+  Running TypeScript ...
+  Finished TypeScript in 1032ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/11) ...
+  Generating static pages using 2 workers (2/11)
+  Generating static pages using 2 workers (5/11)
+  Generating static pages using 2 workers (8/11)
+✓ Generating static pages using 2 workers (11/11) in 70ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia
+├ ƒ /api/copia/[id]
+├ ƒ /api/cuenta
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /api/sesion
+├ ƒ /legal/[pagina]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+├ ƒ /normas/[id]
+└ ƒ /precios
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+[WebServer] $ next start -p 3100 --hostname ::1
+
+Running 33 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:7:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (2.0s)
+  ✓   2 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Doble Nacionalidad (1.4s)
+  ✓   3 recorridos/chat.spec.ts:54:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.4s)
+  ✓   4 recorridos/chat.spec.ts:74:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.4s)
+  ✓   5 recorridos/cuenta.spec.ts:9:1 › el chat exige sesión antes de aceptar una consulta (16ms)
+  ✓   6 recorridos/cuenta.spec.ts:16:1 › el alta abre una sesión y mis conversaciones se recuperan después de salir (3.1s)
+  ✓   7 recorridos/cuenta.spec.ts:59:1 › el límite diario se respeta con peticiones concurrentes y se conservan los bytes del SSE (602ms)
+  ✓   8 recorridos/cuenta.spec.ts:82:1 › la cuenta solo recibe su propio historial y puede recuperar también una abstención (1.1s)
+  ✓   9 recorridos/cuenta.spec.ts:113:1 › el alta solo admite el correo y la clave del titular, y el cierre termina la sesión (130ms)
+  ✓  10 recorridos/cuenta.spec.ts:130:1 › en móvil el acceso desde el compositor conserva la pregunta sin enviarla (858ms)
+  ✓  11 recorridos/cuenta.spec.ts:158:1 › desde nueva consulta se puede volver al hilo anterior sin duplicar la pregunta (1.4s)
+  ✓  12 recorridos/lectura.spec.ts:31:1 › la orden de ver folios deja el foco visible en el panel (375ms)
+  ✓  13 recorridos/lectura.spec.ts:45:1 › el artículo y la respuesta grabada se leen en líneas de menos de 75 caracteres (1.3s)
+  ✓  14 recorridos/lectura.spec.ts:60:1 › una segunda respuesta al mismo artículo abre su texto aplicado y cierra la comparación anterior (2.3s)
+  ✓  15 recorridos/lectura.spec.ts:82:1 › se vuelve a la cita al elegir de nuevo F1 y la fuente permanece junto al turno (2.5s)
+  ✓  16 recorridos/lectura.spec.ts:108:1 › la paleta sin selección protege el borrador y permite desactivar la barra (324ms)
+  ✓  17 recorridos/lectura.spec.ts:129:1 › la leyenda del atajo mantiene contraste al pasar el puntero (411ms)
+  ✓  18 recorridos/lectura.spec.ts:135:1 › la acción de buscar se lee sin partir la palabra (197ms)
+  ✓  19 recorridos/lectura.spec.ts:150:1 › en móvil la primera cita y la cabecera de F1 se ven juntas al terminar de cargar (1.3s)
+  ✓  20 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (411ms)
+  ✓  21 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (606ms)
+  ✓  22 recorridos/mesa.spec.ts:32:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (505ms)
+  ✓  23 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.2s)
+  ✓  24 recorridos/normas.spec.ts:32:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.7s)
+  ✓  25 recorridos/normas.spec.ts:47:1 › la candidata de la abstención abre el visor propio (1.2s)
+  ✓  26 recorridos/normas.spec.ts:58:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (513ms)
+  ✓  27 recorridos/normas.spec.ts:67:1 › pedir el texto sin índice no confunde el articulado con una coincidencia de título (155ms)
+  ✓  28 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (793ms)
+  ✓  29 recorridos/portada.spec.ts:16:1 › el ejemplo público permite seguir la cita hasta el artículo sin enviar una consulta (550ms)
+  ✓  30 recorridos/portada.spec.ts:39:1 › la portada conserva sus acciones y sus avisos en móvil y modo oscuro (753ms)
+  ✓  31 recorridos/portada.spec.ts:53:1 › desde el móvil puedo leer F1 y volver a la frase seleccionada sin perderme (319ms)
+  ✓  32 recorridos/portada.spec.ts:68:1 › se puede preparar una cita del ejemplo con el literal, la norma y las fechas (301ms)
+  ✓  33 recorridos/portada.spec.ts:92:1 › una segunda grabación explica una abstención y ofrece la candidata sin enviar datos (586ms)
+
+  33 passed (33.7s)
+[rc=0]
+```

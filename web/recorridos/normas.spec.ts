@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { accesible, captura } from "./utiles";
+import { accesible, captura, conCuenta } from "./utiles";
 
 test("del título al índice y del artículo al cambio de redacción", async ({ page }) => {
   await page.goto("/mesa");
@@ -30,6 +30,7 @@ test("del título al índice y del artículo al cambio de redacción", async ({ 
 });
 
 test("la regla del folio conserva cuál se aplicó al comparar con otra", async ({ page }) => {
+  await conCuenta(page);
   await page.goto("/mesa");
   await page.getByRole("button", { name: "Alquiler de vivienda" }).click();
   await page.getByRole("button", { name: "Enviar consulta" }).click();
@@ -44,6 +45,7 @@ test("la regla del folio conserva cuál se aplicó al comparar con otra", async 
 });
 
 test("la candidata de la abstención abre el visor propio", async ({ page }) => {
+  await conCuenta(page);
   await page.goto("/mesa");
   await page.getByRole("textbox", { name: "Consulta jurídica" }).fill("Desistimiento del arrendatario");
   await page.getByRole("button", { name: "Enviar consulta" }).click();

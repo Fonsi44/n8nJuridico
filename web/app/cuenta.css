@@ -1,0 +1,89 @@
+.cuenta-invitado,
+.cuenta-activa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.cuenta-invitado .boton {
+  margin: 0 0.35rem 0.35rem;
+  background: var(--hoja);
+}
+.cuenta-correo {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.94rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cuenta-correo svg {
+  margin-top: 0.08rem;
+}
+.cuenta-activa .error {
+  padding-inline: 0.8rem;
+  font-size: 0.94rem;
+}
+.cuenta-dialogo {
+  width: min(28rem, 94vw);
+  overscroll-behavior: contain;
+}
+.cuenta-dialogo .cuerpo-dialogo {
+  padding: clamp(1.15rem, 5vw, 2rem);
+}
+.cuenta-dialogo .cuerpo-dialogo > header {
+  border-bottom: 3px double var(--borde);
+  padding-bottom: 0.85rem;
+}
+.cuenta-dialogo h2 {
+  font: 550 clamp(1.6rem, 6vw, 2rem)/1.2 var(--legal);
+  letter-spacing: -0.035em;
+}
+.cuenta-formulario,
+.cuenta-campo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cuenta-formulario {
+  gap: 1.1rem;
+}
+.cuenta-formulario > p:first-child {
+  color: var(--grafito);
+}
+.cuenta-campo {
+  font-weight: 700;
+  gap: 0.3rem;
+}
+.cuenta-campo input,
+.cuenta-campo .ayuda {
+  font-weight: 400;
+}
+.cuenta-clave {
+  position: relative;
+}
+.cuenta-clave input {
+  padding-right: 3.2rem;
+}
+.cuenta-clave .icono {
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cuenta-alternativa {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 0.35rem;
+  border-top: 1px solid var(--regla);
+  margin-top: 1.35rem;
+  padding-top: 0.85rem;
+}
+.cuenta-alternativa button {
+  min-height: 2.75rem;
+  padding-inline: 0.25rem;
+  text-underline-offset: 0.22em;
+  text-decoration: underline;
+  font-weight: 700;
+}

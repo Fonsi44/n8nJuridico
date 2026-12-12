@@ -128,4 +128,11 @@ export type Abstencion = z.infer<typeof abstencion>;
 export type Final = z.infer<typeof final>;
 export type Solicitud = z.infer<typeof solicitud>;
 export type Progreso = z.infer<typeof progreso>;
-export type Turno = { pregunta: string; resultado: Final };
+export const turno = z.object({
+  id: z.uuid(),
+  conversacion: z.uuid(),
+  pregunta: solicitud.shape.question,
+  resultado: final,
+});
+export type Turno = z.infer<typeof turno>;
+export type Resumen = { id: string; titulo: string };
