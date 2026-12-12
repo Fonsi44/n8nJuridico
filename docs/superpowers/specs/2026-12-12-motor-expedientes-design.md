@@ -255,9 +255,17 @@ cifradas con restauración probada; SBOM, dependencias fijadas, escaneo y rotaci
 | KMS | Sí (AWS KMS) | No: clave maestra en un gestor de secretos propio |
 | Coste orientativo | 180-300 €/mes [O] | 40-60 €/mes [O] |
 
-**Recomendación [O]:** **A** para producción con clientes reales (secreto profesional, residencia UE, ENS como ventaja
-comercial, lo que exigen los despachos y ofrecen Harvey o vLex [V]); **B** solo para una beta cerrada con expedientes de
-prueba. El cambio de proveedor de Claude de la API directa a Bedrock se aísla en `src/llm/` (nuevo proveedor) [O].
+**C. Hetzner + Claude vía Bedrock UE (recomendada; el propietario no puede asumir 180-300 €/mes, 2026-12-12) [O]:**
+Bedrock se paga **por uso, sin cuota fija** [O] [X precios y modelos en perfiles UE]: no hace falta alojar en AWS para
+usarlo. Hosting en Hetzner (VM de 4 vCPU/16 GB ~16 €/mes [S], objetos 6,49 €/mes con 1 TB [V], volumen y copias externas)
+≈ **25-45 €/mes** de coste fijo, más los tokens (+10 % por la región UE [S]). Inferencia y hosting en la UE; encargados:
+Hetzner (DPA, ISO 27001 [V]) y AWS para Bedrock (en Bedrock el encargado es el proveedor cloud [V]). Requiere abrir una
+cuenta de AWS (gratis; cuenta nueva: decisión del propietario [P]). Coste oculto: operar Postgres (copias con
+pgBackRest/WAL-G y restauración probada), que se automatiza en E5-DESPLIEGUE.
+
+**Orden recomendado [O]:** D (Mac + túnel, 0 €) solo para demos; **C** para la beta y los primeros clientes; A solo si
+algún cliente exige ENS o un único proveedor. B no se usa con expedientes reales (la inferencia sale a EE. UU.). El cambio
+de la API directa a Bedrock se aísla en `src/llm/` (proveedor nuevo).
 
 ## 13. Pruebas y medición (se sellan antes de medir)
 

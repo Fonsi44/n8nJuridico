@@ -27,7 +27,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **E0-DATOS** (propietario): reunir 5-10 expedientes reales (o ya anonimizados) y 50 páginas escaneadas; guardarlos
   cifrados fuera del repositorio. Decide [P] el alcance del consentimiento.
 - **E0-VERIFICAR** (Claude, sin código): cerrar los [X] de la spec: compatibilidad citas/salida estructurada en la API de
-  Claude; licencias de los modelos spaCy `es` y BSC/PlanTL; ClamAV; LibreOffice; Haiku y Sonnet en Bedrock UE; RDS 17 en
+  Claude; licencias de los modelos spaCy `es` y BSC/PlanTL; ClamAV; LibreOffice; Haiku y Sonnet en los perfiles UE de Bedrock y sus precios; RDS 17 en
   `eu-south-2`; embeddings de OpenAI con residencia UE. Resultado en `docs/conocimiento/paginas/expedientes.md`.
 - **E0-REGLAS** (Claude): sellar en `eval/PRERREGISTRO.md` las reglas de las baterías de OCR y de seudonimización.
 
@@ -75,7 +75,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 
 - **E5-SEGURIDAD**: P0 completos (spec §9), revisión ASVS nivel 2/3 por Codex (auditoría D33) y prueba de fuga.
 - **E5-LEGAL** (propietario + profesional): contrato de encargo, EIPD base, privacidad, opinión sobre el Reglamento de IA.
-- **E5-DESPLIEGUE**: según la decisión [P] de la spec §12 (AWS Madrid + Bedrock UE recomendado): infraestructura como
+- **E5-DESPLIEGUE**: según la decisión [P] de la spec §12 (Hetzner + Claude vía Bedrock UE recomendado, ~25-45 €/mes fijos): infraestructura como
   código, copias con restauración probada, secretos en gestor, observabilidad sin contenido de expedientes.
 - **E5-BETA**: beta cerrada con despachos de confianza; métricas por lote publicadas en la página de transparencia.
 
