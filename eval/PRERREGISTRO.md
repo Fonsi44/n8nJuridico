@@ -165,7 +165,8 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **El brazo base anterior es inválido y no cuenta**: 33 abstenciones técnicas (12, 6 y 15 de 105) por el guarda de
   tamaño del evaluador (`eval/run.ts:93`, 64 KiB), que el chat no tiene (confirmado por A04). Sus métricas no se abren.
 - **Contenido de los brazos, por revisión**: la etapa base y el brazo base usan revisiones de `main` (las que consten en
-  sus informes, tras integrar T54 y T56) **que solo difieren en `docs/` y `eval/resultados/`** (los informes de la etapa
+  sus informes, tras integrar T54) **que solo difieren en `docs/`, `eval/resultados/` y, para enmiendas anteriores a
+  leer cifras, `eval/PRERREGISTRO.md`** (los informes de la etapa
   se comitean antes del brazo, porque el ejecutor se niega con `eval/` sucio; con la copia propia del BOE en uso: el chat lee el texto de la copia).
   La etapa y el brazo T44 usan esa revisión más **solo** los archivos de T44 (`src/pipeline/prompts.ts`,
   `src/pipeline/run.ts` en `relajaciones`, y sus tests).
@@ -194,7 +195,7 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 - **Antes de la etapa base**: una pregunta real con un `fetch` que registra las rutas no debe pedir ningún `/texto` (el
   chat lee la copia).
 - **Validez, con un solo script**: `docs/evidencia/2026-12-12-validez.py`, sha256
-  `890a7eedccff7aee3c874a7e5f53a0a914a3f6a4bc01327352cbf32c504ae743` (la validez es la del ejecutor, `resumen.codigoSalida == 2`, con el 2 % sobre
+  `84b2a0e8dac46677500675f341babdc12ff199c4b7fc5df5452cc3eb65b24ad1` (la validez es la del ejecutor, `resumen.codigoSalida == 2`, con el 2 % sobre
   la batería; además, en una etapa ninguna respuesta, y todo informe trae `costeEur`; más de 2 cortes previstos no
   invalida, detiene los brazos de pago;
   respuestas, que deben ser 0 en una etapa; cortes previstos; corte del BOE; coste). La forma del informe de etapa es la que

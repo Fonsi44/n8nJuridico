@@ -23,7 +23,7 @@ for ruta in sys.argv[1:]:
     corte_boe = r.get('corteBoe')
     coste += r.get('costeEur') or 0.0
     motivos = []
-    if r['resumen'].get('codigoSalida') == 2:
+    if r['resumen']['codigoSalida'] == 2:
         motivos.append('el ejecutor la marca inválida (codigoSalida 2)')
     if etapa and contestadas:
         motivos.append(f'{contestadas} respuestas en una etapa')
