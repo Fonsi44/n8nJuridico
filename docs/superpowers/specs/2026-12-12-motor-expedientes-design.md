@@ -263,6 +263,12 @@ Hetzner (DPA, ISO 27001 [V]) y AWS para Bedrock (en Bedrock el encargado es el p
 cuenta de AWS (gratis; cuenta nueva: decisión del propietario [P]). Coste oculto: operar Postgres (copias con
 pgBackRest/WAL-G y restauración probada), que se automatiza en E5-DESPLIEGUE.
 
+**Decisión del propietario (2026-12-12): D de momento** (el Mac del propietario con un túnel, 0 € fijos). Condiciones
+que se derivan [O]: solo demos y pruebas con expedientes propios o ya anonimizados, **ningún expediente real de un
+cliente** mientras la inferencia vaya por la API directa (EE. UU.); el túnel exige una cuenta gratuita del proveedor
+(Cloudflare Tunnel o similar: cuenta nueva, decisión del propietario) y la web sigue escuchando solo en 127.0.0.1 detrás
+del túnel; acceso con cuenta y MFA. El paso a C se decide cuando haya clientes.
+
 **Orden recomendado [O]:** D (Mac + túnel, 0 €) solo para demos; **C** para la beta y los primeros clientes; A solo si
 algún cliente exige ENS o un único proveedor. B no se usa con expedientes reales (la inferencia sale a EE. UU.). El cambio
 de la API directa a Bedrock se aísla en `src/llm/` (proveedor nuevo).
