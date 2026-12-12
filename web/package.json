@@ -15,6 +15,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@auth/core": "0.41.3",
     "@fontsource-variable/literata": "5.3.1",
     "@fontsource/atkinson-hyperlegible": "5.3.1",
     "@fontsource/literata": "5.3.1",

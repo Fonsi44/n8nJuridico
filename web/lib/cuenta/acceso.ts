@@ -33,13 +33,13 @@ async function alta({ correo, clave }: Credenciales) {
 
 async function iniciar({ correo, clave }: Credenciales) {
   const resultado = await transaccion((cliente) =>
-    cliente.query<Cuenta & { clave: string }>(
+    cliente.query<Cuenta & { clave: string | null }>(
       "SELECT id, correo, clave FROM cuentas WHERE correo = $1",
       [correo],
     ),
   );
   const cuenta = resultado.rows[0];
-  const coincide = await comprobarClave(clave, cuenta?.clave);
+  const coincide = await comprobarClave(clave, cuenta?.clave ?? undefined);
   if (!cuenta || !coincide) return null;
   return abrirSesion(async () => ({ id: cuenta.id, correo: cuenta.correo }));
 }

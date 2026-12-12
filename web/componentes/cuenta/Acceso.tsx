@@ -6,6 +6,7 @@ import { useId, useRef, useState, useSyncExternalStore, type RefObject } from "r
 import { createPortal, flushSync } from "react-dom";
 import { z } from "zod";
 import { Dialogo } from "../Dialogo";
+import { AccesoExterno } from "./AccesoExterno";
 
 type Propiedades = {
   correo?: string;
@@ -220,6 +221,7 @@ function Invitado({ solicitud }: Pick<Propiedades, "solicitud">) {
                 {pendiente ? "Un momento…" : modo}
               </button>
             </form>
+            <AccesoExterno />
             <p className="cuenta-alternativa">
               {alta ? "¿Ya tiene cuenta?" : "¿Aún no tiene cuenta?"}
               <button
