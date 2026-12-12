@@ -13,6 +13,7 @@ Adaptado del «segundo cerebro» de corpushonduras, en versión ligera (decisió
 | Error ya visto y su arreglo | `conocimiento/paginas/errores/<slug>.md` | Frontmatter `titulo`, `patron`, `causa`, `arreglo`, `actualizado`. |
 | Diseño aprobado | `superpowers/specs/` | Lo escribe el brainstorming; no se toca sin aprobación. |
 | Plan de implementación | `superpowers/plans/` | Tareas TDD. Las casillas se marcan al integrar. |
+| Plan de empresa y de producto | `empresa/plan-de-empresa.md` | Producto, mercado, integraciones, economía y hoja de ruta por puertas. Cada afirmación lleva su etiqueta (medido, construido, maqueta, no existe, hipótesis). |
 | Encargo a Codex y su recibo | `encargos/RECIBOS/<AAAAMMDD>_<TARJETA>/` | Solo `ENCARGO.md`, `INICIO.json`, `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff`, `META.json` y `REVISION.md`; nada de scripts. Ver [[encargos-codex]]. |
 | Ciclo de trabajo que se repite | `.agents/skills/<nombre>/SKILL.md` (≤ 60 líneas, `name` = carpeta) | Guía corta que remite a su página; `.claude/skills` es un enlace a esa carpeta. |
 | Algo que debe cumplirse siempre | Un test o una comprobación en `herramientas/` | No un texto: un texto se olvida. |
