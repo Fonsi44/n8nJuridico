@@ -85,8 +85,9 @@ vuelve):
 | Protección Datos Personales (banco T61) | fuera | 1.ª (corrección: decía «3.ª») | 1.ª | — |
 
 - Con raíces, «trabajadores» y «trabajo» empatan: la relevancia por raíces no separa el Estatuto de la Ley 20/2007.
-- `rangos` (`parse.ts:184-187`) no incluye «Ley Orgánica» (184 normas), que vale 0, por debajo de Orden; con el corte a 3
-  antes de `rankNormas` deja de pesar.
+- `rangos` (`parse.ts:184-187`) no incluye «Ley Orgánica» (184 normas), que vale 0, por debajo de Orden. *Corrección:* la
+  primera versión decía que con el corte antes de `rankNormas` «deja de pesar»; eso vale para el orden **descartado**. Con
+  el candidato sellado (`rankNormas` manda) la Ley Orgánica sigue en rango 0.
 - Con el corte antes de `rankNormas`, raíces y palabra exacta solo difieren en una fila, la del Estatuto, que es de la
   batería: esa consulta decide entre las dos.
 - Se miraron 3 consultas de la v1.1 (las del diagnóstico) y 5 del banco de T61. De esas 5, **dos tienen como esperada una
@@ -94,6 +95,10 @@ vuelve):
   tres (Código Penal, Código Civil y Propiedad Horizontal) están fuera de sus 8 normas.
 - Límite: el Código Civil queda 2.º tras `rankNormas` (es un Real Decreto y `rangos` lo pone por debajo de las leyes), y el
   primer puesto lo decide todo.
+
+**Atención:** esta tabla describe un orden **descartado** (corte antes de `rankNormas`). Con el candidato sellado en la
+enmienda 1 (variante B de abajo) la sonda da Código Civil fuera de las 3 primeras y Protección de Datos 3.ª, no 2.ª y
+1.ª. El candidato **no moverá** `temp-rgpd-declaracion` (Ley Orgánica, rango 0) ni el Código Civil (Real Decreto).
 
 ### Banco de T61 completo (20 consultas) frente al orden de hoy (`docs/evidencia/2026-12-12-sonda-candidato.ts`)
 

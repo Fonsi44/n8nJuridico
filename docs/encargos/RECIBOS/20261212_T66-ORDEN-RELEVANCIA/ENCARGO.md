@@ -25,8 +25,8 @@ Plan: `.projectmem/plan.md`, plan 2, bloques B y E; regla en `eval/PRERREGISTRO.
    plainto_tsquery('simple', public.unaccent($1)), 1)` cuando hay palabras de título, y sin relevancia (`ORDER BY d.doc_id`,
    como hoy) cuando no las hay. `rankNormas` (estable) y el corte a `limit` siguen igual y en el mismo orden. Así la
    relevancia solo decide dentro de cada clase de `rankNormas`.
-2. Copia literal de la fórmula sellada en la enmienda; si `public.unaccent` no resuelve en el esquema de los tests,
-   explícalo y usa la referencia que funcione en los dos (proyecto y tests), sin cambiar la fórmula.
+2. Copia literal de la fórmula sellada en la enmienda (`f903302`). Si no puedes copiarla literal (por ejemplo, si
+   `public.unaccent` no resuelve en el esquema de los tests), **para y dilo** en RESULTADO.md: no la cambies.
 3. Nada más cambia en `src/`.
 
 ## Comprobación previa
@@ -44,7 +44,9 @@ Plan: `.projectmem/plan.md`, plan 2, bloques B y E; regla en `eval/PRERREGISTRO.
 
 - Primero en rojo: dos normas de la misma clase (estatal, vigente, mismo rango) que casan con el título; la que contiene
   las palabras exactas del título sale primera aunque su `doc_id` sea mayor que el de la que solo comparte raíces.
-- Con solo frases (sin título), y con relevancia empatada, el resultado es idéntico al de antes del cambio.
+- Con solo frases (sin título), y con relevancia empatada, el resultado es idéntico al de antes del cambio. El test de
+  solo frases debe usar una frase cuyas palabras estén en el **título** de otra norma de la misma clase con `doc_id`
+  mayor, para que falle si alguien aplica la relevancia sin título.
 - `rankNormas` sigue mandando: una norma de clase mejor sale primera aunque su relevancia sea menor.
 - El corte a `limit` va después de `rankNormas`.
 - Órdenes, a 0 y pegadas: `pnpm exec vitest run --maxWorkers=2 tests/sources/local.db.test.ts tests/indice`,
