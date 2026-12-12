@@ -167,3 +167,96 @@ Running 8 tests using 1 worker
   8 passed (14.3s)
 [rc=0]
 ```
+
+## Tramo 3. Buscador, visor y regla de vigencia
+
+Se observó en rojo la ausencia del enlace «Buscar normas». Se verificó en la copia real la LAU con nueve redacciones del artículo 9, la distinción con el artículo 9 bis y el artículo 12 de la LOPDGDD (`a1-4`). Las consultas a `source_blocks` están acotadas por fuente e identificador de norma y no incluyen búsquedas de texto. Las candidatas de la abstención abren el visor. La comparación verifica que el diff reconstruye íntegramente ambos textos.
+
+La captura móvil reveló que el artículo abierto quedaba fuera del área visible del índice. Se reprodujo el fallo (`viewport ratio 0`) y se centró su entrada desplazando solo el índice. Se separó la presentación de las sustituciones contiguas del diff para facilitar la lectura.
+
+```text
+
+$ pnpm -C web typecheck
+$ tsc --noEmit
+[rc=0]
+
+$ pnpm -C web lint
+$ eslint . --max-warnings 0
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web test
+$ vitest run
+
+ RUN  v5.1.2 /Users/fonsi/Documents/n8nJuridico-wt-web/web
+
+
+ Test Files  6 passed (6)
+      Tests  15 passed (15)
+   Start at  09:04:12
+   Duration  1.50s (environment 40%, import 33%, tests 23%, transform 3%, setup 1%, worker 1%)
+
+    Isolate  6 workers spawned · ~127ms startup each (spawn + environment, per file)
+             at least ~637ms faster with isolate: false — reuses workers across files instead of one per file
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web build
+$ next build
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 15ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 189ms
+  Running TypeScript ...
+  Finished TypeScript in 894ms ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/7) ...
+  Generating static pages using 2 workers (1/7)
+  Generating static pages using 2 workers (3/7)
+  Generating static pages using 2 workers (5/7)
+✓ Generating static pages using 2 workers (7/7) in 62ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/copia/[id]
+├ ƒ /api/normas/[id]/bloques/[bloque]
+├ ƒ /mesa
+├ ƒ /metodo
+├ ƒ /normas
+└ ƒ /normas/[id]
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+[rc=0]
+
+$ node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e
+$ playwright test
+[WebServer] $ next start -p 3100 --hostname ::1
+
+Running 12 tests using 1 worker
+
+  ✓   1 recorridos/chat.spec.ts:4:1 › la consulta enseña progreso, citas comprobadas y un folio con versión y fecha de referencia (1.7s)
+  ✓   2 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Doble Nacionalidad (1.3s)
+  ✓   3 recorridos/chat.spec.ts:51:3 › abstención con opción de reformular por Arrendamientos Urbanos (1.3s)
+  ✓   4 recorridos/chat.spec.ts:71:1 › desde el móvil se llega a la cita sin enviar de nuevo la pregunta (1.4s)
+  ✓   5 recorridos/mesa.spec.ts:4:1 › la mesa permite recorrer expedientes, consulta y folios con el teclado (406ms)
+  ✓   6 recorridos/mesa.spec.ts:19:1 › la preferencia se aplica antes de hidratar y respeta el sistema (474ms)
+  ✓   7 recorridos/mesa.spec.ts:32:1 › en móvil ambos laterales se abren y cierran sin perder el contexto (557ms)
+  ✓   8 recorridos/normas.spec.ts:4:1 › del título al índice y del artículo al cambio de redacción (1.1s)
+  ✓   9 recorridos/normas.spec.ts:29:1 › la regla del folio conserva cuál se aplicó al comparar con otra (1.7s)
+  ✓  10 recorridos/normas.spec.ts:43:1 › la candidata de la abstención abre el visor propio (1.1s)
+  ✓  11 recorridos/normas.spec.ts:53:1 › el índice móvil permite saltar al artículo sin escribir el id de bloque (539ms)
+  ✓  12 recorridos/portada.spec.ts:4:1 › la portada lleva a los límites del método y a la mesa (619ms)
+
+  12 passed (13.6s)
+[rc=0]
+```

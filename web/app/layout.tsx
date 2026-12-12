@@ -6,6 +6,7 @@ import "./tokens.css";
 import "./base.css";
 import "./mesa.css";
 import "./chat.css";
+import "./normas.css";
 import "./publica.css";
 
 export const metadata: Metadata = {

@@ -3,6 +3,9 @@ import { ExternalLink } from "lucide-react";
 import { enlaceBOE, fecha } from "../../lib/fecha";
 import type { Folio } from "../../lib/chat/folios";
 import { FechaCopia } from "./FechaCopia";
+import Link from "next/link";
+import { rutaNorma } from "../../lib/boe/articulo";
+import { ReglaFolio } from "../normas/ReglaFolio";
 
 function Literal({ texto, cita }: { texto: string; cita?: string }) {
   const inicio = cita ? texto.indexOf(cita) : -1;
@@ -51,10 +54,15 @@ export function Hoja({ folio }: { folio: Folio }) {
           </div>
         </dl>
       </header>
-      <div className="texto-legal literal">
-        <Literal texto={version.text} cita={folio.cita} />
-      </div>
+      <ReglaFolio evidencia={folio.evidencia} key={folio.numero + "-" + (folio.cita ?? "")}>
+        <div className="texto-legal literal">
+          <Literal texto={version.text} cita={folio.cita} />
+        </div>
+      </ReglaFolio>
       <footer>
+        <Link className="linea" href={rutaNorma(norma.id, block.blockId)} prefetch={false}>
+          Ver el artículo en la norma
+        </Link>
         <a className="linea" target="_blank" rel="noreferrer" href={enlaceBOE(norma.id)}>
           Abrir la norma en el BOE
           <ExternalLink size={16} />

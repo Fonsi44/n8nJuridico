@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { BookOpen, Files, FolderOpen, Menu, SquarePen } from "lucide-react";
+import { BookOpen, Files, FolderOpen, Menu, SquarePen, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Marca } from "./Marca";
@@ -86,6 +86,7 @@ export function Marco({
   }
   const acciones = [
     { nombre: "Nueva consulta", ejecutar: iniciar },
+    { nombre: "Buscar normas", ejecutar: () => router.push("/normas") },
     { nombre: "Ver folios", ejecutar: abrirFolios },
     ...ordenes,
   ];
@@ -103,6 +104,10 @@ export function Marco({
           <SquarePen size={18} />
           Nueva consulta
         </button>
+        <Link className="accion" href="/normas">
+          <Search size={18} />
+          Buscar normas
+        </Link>
         {herramientas}
       </div>
       <nav aria-label="Expedientes" className="expedientes">

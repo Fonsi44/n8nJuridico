@@ -27,3 +27,11 @@ El navegador envía JSON al mismo origen, a `/api/chat`. `lib/chat/contrato.ts` 
 La copia se consulta con `WEB_BOE_DATABASE_URL` en modo de solo lectura. En páginas generales se indica la actualización más reciente de las normas de la copia. En los folios se utiliza la fila de la norma. Los avisos del núcleo se transcriben completos.
 
 Playwright controla el puerto 3199 durante las pruebas. `recorridos/grabaciones.mjs` sirve los bytes de las tres grabaciones de `fixtures/`. Los tests no necesitan servicios de IA.
+
+## Visor de normas
+
+En `/normas` la búsqueda contrasta las palabras con el título de `source_docs`. No busca en el articulado. La navegación a `/normas/BOE-A-1994-26003?articulo=9` distingue el artículo 9 del 9 bis. Se lee primero el índice ordenado por `copy_position` de esa norma, después el bloque seleccionado por identificador. En la vista independiente la referencia es la última redacción de la copia, sin inferir su aplicabilidad. El folio del chat conserva la aplicada en la respuesta.
+
+En la regla de vigencia las marcas corresponden a redacciones en orden cronológico. La distancia entre marcas no mide días. El rombo identifica la referencia. La comparación parte de la redacción elegida y llega a la de referencia. Se puede leer cualquiera completa. Si la copia no contiene la misma redacción que la cita, el folio mantiene el texto recibido y avisa sin atribuir otra versión.
+
+La consulta local y la prueba de navegador pueden coexistir. Para ello use `pnpm -C web start --hostname 127.0.0.1` con el puerto fijo 3100. Playwright usa exclusivamente el bucle local IPv6 `[::1]` en el mismo puerto y rechaza reutilizar un servidor ajeno.

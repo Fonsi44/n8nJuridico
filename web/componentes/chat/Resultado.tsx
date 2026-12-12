@@ -1,6 +1,7 @@
-import { ExternalLink, PencilLine } from "lucide-react";
+import { ArrowUpRight, PencilLine } from "lucide-react";
 import type { Abstencion, Turno } from "../../lib/chat/contrato";
-import { enlaceBOE } from "../../lib/fecha";
+import Link from "next/link";
+import { rutaNorma } from "../../lib/boe/articulo";
 import { foliar, type Folio } from "../../lib/chat/folios";
 import { Frases } from "./Frases";
 import { FechaCopia } from "./FechaCopia";
@@ -37,9 +38,9 @@ function Alternativas({ datos, reformular }: { datos: Abstencion; reformular: ()
           <h4>Normas candidatas</h4>
           {datos.candidates.map((n) => (
             <div key={n.id}>
-              <a href={enlaceBOE(n.id)} target="_blank" rel="noreferrer">
-                {n.titulo} <ExternalLink size={15} />
-              </a>
+              <Link href={rutaNorma(n.id)} prefetch={false}>
+                {n.titulo} <ArrowUpRight size={15} />
+              </Link>
               <FechaCopia id={n.id} />
             </div>
           ))}

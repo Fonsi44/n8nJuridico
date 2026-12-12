@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const url = "http://localhost:3100";
+const url = "http://[::1]:3100";
 export default defineConfig({
   testDir: "./recorridos",
   workers: 1,
@@ -21,7 +21,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "pnpm start",
+      command: "pnpm start --hostname ::1",
       url: url + "/mesa",
       reuseExistingServer: false,
       env: { CHAT_API_URL: "http://127.0.0.1:3199/api/chat", NEXT_TELEMETRY_DISABLED: "1" },
