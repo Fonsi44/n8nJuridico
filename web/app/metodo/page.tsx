@@ -1,10 +1,15 @@
 import { Publica } from "../../componentes/Publica";
+import { Lupa } from "../../componentes/arte/Lupa";
+import { Metricas } from "../../componentes/Metricas";
 export const metadata = { title: "Cómo verificamos" };
 export default function Metodo() {
   return (
     <Publica>
       <article className="articulo">
-        <h1>Cómo verificamos</h1>
+        <div className="entre cabecera-metodo">
+          <h1>Cómo verificamos</h1>
+          <Lupa />
+        </div>
         <p>
           El asistente busca en la legislación consolidada estatal del BOE. Puede abstenerse si no
           encuentra respaldo suficiente.
@@ -28,6 +33,7 @@ export default function Metodo() {
           El texto consolidado tiene carácter informativo. Para comprobar los efectos jurídicos, consulte
           la publicación oficial y sus modificaciones.
         </p>
+        <Metricas />
       </article>
     </Publica>
   );

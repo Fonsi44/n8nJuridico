@@ -73,7 +73,12 @@ function Diferencias({ elegida, base }: { elegida: Version; base: Version }) {
           </>
         )}
       </p>
-      <div className="texto-legal literal diferencias">
+      <div
+        className="texto-legal literal diferencias"
+        tabIndex={0}
+        role="region"
+        aria-label="Cambios en la redacción"
+      >
         {trozos.map((p, i) => {
           if (p.added) return <ins key={i}>{p.value}</ins>;
           if (p.removed) return <del key={i}>{p.value}</del>;
@@ -130,7 +135,9 @@ function Comparacion({
         </div>
       </div>
       {leer ? (
-        <div className="texto-legal literal">{elegida.text}</div>
+        <div className="texto-legal literal" tabIndex={0} role="region" aria-label="Redacción elegida">
+          {elegida.text}
+        </div>
       ) : (
         <Diferencias elegida={elegida} base={base} />
       )}

@@ -172,7 +172,8 @@ summary {
   margin: 1.15rem 0;
   font-size: 0.97rem;
 }
-.literal mark {
+.literal mark,
+.extracto mark {
   background: color-mix(in srgb, var(--cotejo) 16%, var(--hoja));
   color: var(--tinta);
   box-shadow: inset 0 -2px var(--cotejo);

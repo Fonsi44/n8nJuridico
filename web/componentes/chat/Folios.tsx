@@ -7,7 +7,7 @@ import Link from "next/link";
 import { rutaNorma } from "../../lib/boe/articulo";
 import { ReglaFolio } from "../normas/ReglaFolio";
 
-function Literal({ texto, cita }: { texto: string; cita?: string }) {
+export function Literal({ texto, cita }: { texto: string; cita?: string }) {
   const inicio = cita ? texto.indexOf(cita) : -1;
   if (!cita || inicio < 0) return texto;
   return (

@@ -5,6 +5,7 @@ import { Marca } from "./Marca";
 import { SelectorTema } from "./Tema";
 
 import { actualizacion } from "../lib/boe/copia";
+import { preciosVisibles } from "../config/planes";
 import { Fuente } from "./Fuente";
 export async function Publica({ children, sello: fechaNorma }: { children: ReactNode; sello?: string }) {
   const sello = fechaNorma ?? (await actualizacion().catch(() => null));
@@ -19,6 +20,11 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
           <Link href="/metodo" className="accion enlace-metodo">
             Cómo verificamos
           </Link>
+          {preciosVisibles() && (
+            <Link className="accion" href="/precios">
+              Precios
+            </Link>
+          )}
           <SelectorTema />
           <Link href="/mesa" className="boton primario">
             Abrir la mesa
@@ -31,7 +37,12 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
       </main>
       <footer className="pie-publico entre">
         <Fuente sello={sello} />
-        <Link href="/metodo">Cómo verificamos</Link>
+        <nav aria-label="Información legal" className="linea">
+          <Link href="/metodo">Cómo verificamos</Link>
+          <Link href="/legal/aviso">Aviso legal</Link>
+          <Link href="/legal/privacidad">Privacidad</Link>
+          <Link href="/legal/condiciones">Condiciones</Link>
+        </nav>
       </footer>
     </div>
   );

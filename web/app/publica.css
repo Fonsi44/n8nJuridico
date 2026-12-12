@@ -6,6 +6,7 @@
 .publica > main {
   flex: 1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 .cabecera-publica,
 .pie-publico {
@@ -17,7 +18,18 @@
   border-bottom: 1px solid var(--regla);
 }
 .cabecera-publica .linea {
-  gap: 1.55rem;
+  gap: 1.4rem;
+}
+.cabecera-publica .accion {
+  font-weight: 700;
+  padding-inline: 0.55rem;
+}
+.cabecera-publica .marca {
+  font-size: 1.85rem;
+}
+.cabecera-publica .marca svg {
+  width: 2.4rem;
+  height: 2.4rem;
 }
 .pie-publico {
   border-top: 1px solid var(--regla);
@@ -25,89 +37,209 @@
   font-size: 0.94rem;
   flex-wrap: wrap;
 }
+.pie-publico nav {
+  gap: 1.1rem;
+}
 .portada {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: 1fr 1.15fr;
   align-items: center;
-  gap: 7vw;
-  width: min(88%, 79rem);
-  padding-block: 5rem;
+  gap: 3vw;
+  width: min(89%, 90rem);
   margin: auto;
+  padding-block: clamp(4rem, 6.4vw, 8rem) clamp(5rem, 8vw, 10rem);
 }
 .portada h1 {
-  font-size: clamp(2.6rem, 4.95vw, 5.3rem);
-  line-height: 1.14;
-  letter-spacing: -0.05em;
+  font-size: clamp(3.2rem, 6.3vw, 6.7rem);
+  line-height: 1.03;
+  font-weight: 530;
+  letter-spacing: -0.06em;
+  text-wrap: unset;
 }
 .portada p {
-  margin: 1.65rem 0 2rem;
+  margin: 1.8rem 0 2rem;
   color: var(--grafito);
-  font-size: clamp(1.13rem, 1.45vw, 1.35rem);
-  max-width: 42ch;
+  font-size: clamp(1.16rem, 1.5vw, 1.4rem);
+  line-height: 1.48;
+  max-width: 40ch;
 }
 .portada .linea {
   gap: 1rem;
 }
-.legajo {
-  justify-self: center;
-  width: 86%;
-  max-width: 25rem;
+.portada .boton {
+  min-height: 3.24rem;
+  padding-inline: 1.4rem;
+  font-size: 1.04rem;
+}
+.portada .accion {
+  text-decoration: underline;
+  text-underline-offset: 0.36rem;
+  font-size: 1.03rem;
+}
+.ilustracion {
   position: relative;
+  isolation: isolate;
 }
-.legajo::before,
-.legajo::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  transform: rotate(-8deg) translate(-4%, 1%);
-  background: var(--lomo);
-  border: 1px solid var(--regla);
-  box-shadow: 0 1rem 2rem var(--sombra);
-}
-.legajo::after {
-  transform: rotate(-2deg);
-  background: var(--hoja);
-}
-.hoja-portada {
-  padding: 8%;
-  position: relative;
-  transform: rotate(5deg);
-  z-index: 1;
-  background: var(--hoja);
-  box-shadow: 0 1rem 3rem var(--sombra);
-  border: 1px solid var(--regla);
-  font-size: clamp(0.85rem, 1.07vw, 1rem);
-}
-.hoja-portada .entre:first-child {
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--borde);
-}
-.hoja-portada .entre:last-child {
-  padding-top: 1rem;
-  border-top: 1px solid var(--regla);
-  color: var(--grafito);
-}
-.hoja-portada strong {
+.grabado {
+  width: 100%;
+  height: auto;
   display: block;
-  font: 400 clamp(6rem, 10vw, 11rem)/1.5 var(--legal);
-  text-align: center;
-  margin-bottom: 1rem;
 }
-.renglones {
+.templo {
+  transition: transform 0.45s cubic-bezier(0.15, 0.83, 0.3, 1);
+}
+.ilustracion figcaption {
+  position: absolute;
+  bottom: -4%;
+  right: 6%;
+}
+.acuse {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--hoja);
+  color: var(--tinta);
+  text-decoration: none;
+  padding: 1rem 1.15rem;
+  box-shadow:
+    0 0.25rem 0.4rem var(--sombra),
+    0 1.1rem 2.8rem var(--sombra);
+  border: 1px solid var(--regla);
+  border-radius: 0.4rem;
+  transform: rotate(-3deg);
+  transition: transform 0.35s ease;
+}
+.acuse .numero-folio {
+  font-size: 1.22rem;
+  min-height: 2.7rem;
+}
+.acuse .firma {
+  gap: 0.4rem;
+  margin: 0.1rem 0 0;
+}
+@media (hover: hover) {
+  .ilustracion:has(a:hover) .templo {
+    transform: translateY(-0.55rem);
+  }
+  .acuse:hover {
+    transform: rotate(0) translateY(-0.38rem);
+  }
+}
+.ejemplo {
+  background: var(--hoja);
+  border-block: 1px solid var(--regla);
+  padding: clamp(3rem, 6vw, 7rem) 5%;
+}
+.pareja,
+.acceso-publico {
+  width: min(100%, 78rem);
+  margin: 0 auto;
   display: grid;
-  gap: 0.68rem;
-  padding: 1rem 0 2.4rem;
+  gap: clamp(2rem, 6vw, 6rem);
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  align-items: start;
 }
-.renglones i {
-  height: 3px;
-  background: var(--regla);
+.ejemplo h2,
+.acceso-publico h2 {
+  font: 550 clamp(2rem, 3.2vw, 3.6rem)/1.2 var(--legal);
+  letter-spacing: -0.046em;
 }
-.renglones i:last-child {
-  width: 60%;
+.grabacion {
+  color: var(--grafito);
+  font-size: 0.97rem;
+  margin-bottom: 1.2rem;
+}
+.ejemplo h2 + p,
+.acceso-publico h2 + p {
+  margin: 1.15rem 0 0;
+  font-size: 1.14rem;
+  color: var(--grafito);
+  max-width: 45ch;
+}
+.opciones-cita {
+  margin-top: 1.6rem;
+  border-top: 1px solid var(--regla);
+}
+.opciones-cita button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 1rem;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--regla);
+  padding: 1.1rem 0.75rem;
+  font: 400 1rem/1.6 var(--legal);
+}
+.opciones-cita .ref-folio {
+  font-family: var(--interfaz);
+  gap: 0.2rem;
+  min-width: 3.25rem;
+}
+.opciones-cita button[aria-pressed="true"] {
+  background: var(--papel);
+  box-shadow: inset 3px 0 var(--cotejo);
+}
+.opciones-cita button[aria-pressed="true"] .ref-folio {
+  background: var(--cotejo);
+  color: var(--hoja);
+}
+.prueba-papel {
+  border: 1px solid var(--regla);
+  padding: clamp(1.2rem, 2.4vw, 2.4rem);
+  box-shadow:
+    0.4rem 0.42rem 0 var(--papel),
+    0.45rem 0.47rem 0 var(--regla),
+    0 0.6rem 2.6rem var(--sombra);
+  scroll-margin-top: 1rem;
+}
+.prueba-papel h3 {
+  font: 550 1.32rem/1.25 var(--legal);
+}
+.prueba-papel > header {
+  margin-bottom: 0.4rem;
+}
+.prueba-papel .regla {
+  border-bottom: 1px solid var(--regla);
+  padding-bottom: 0.9rem;
+}
+.extracto,
+.prueba-papel .literal {
+  max-height: 18rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 0.75rem;
+  padding: 0 0.65rem 0 0;
+  scrollbar-width: thin;
+}
+.leer-norma {
+  margin: 1rem 0 0.65rem;
+  font-weight: 700;
+}
+.ejemplo > .avisos {
+  width: min(100%, 78rem);
+  display: grid;
+  margin: clamp(2.5rem, 4vw, 4rem) auto 0;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem 2.5rem;
+}
+.ejemplo > .avisos h4 {
+  grid-column: 1/-1;
+}
+.ejemplo > .avisos p {
+  margin: 0;
+}
+.acceso-publico {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  width: min(90%, 78rem);
+  padding-block: clamp(3.5rem, 6vw, 7rem);
+}
+.acceso-publico h2 {
+  font-size: clamp(1.85rem, 2.7vw, 2.75rem);
 }
 .articulo {
   margin: 0 auto;
-  padding: clamp(2.5rem, 6vw, 6rem) 1.3rem;
+  padding: clamp(2.5rem, 5vw, 5rem) 1.3rem;
   width: min(100%, 47rem);
 }
 .articulo h2 {
@@ -118,14 +250,52 @@
   margin-top: 1rem;
   font: 400 1.08rem/1.6 var(--legal);
 }
-@media (max-width: 820px) {
-  .portada {
-    grid-template-columns: 1fr;
-    padding-block: 3rem;
-    gap: 4rem;
+.cabecera-metodo svg {
+  width: min(35%, 13rem);
+  height: auto;
+}
+@media (max-width: 1050px) {
+  .cabecera-publica .linea {
+    gap: 0.55rem;
   }
-  .portada .legajo {
-    max-width: 19rem;
+  .cabecera-publica .marca {
+    font-size: 1.55rem;
+  }
+  .portada .linea {
+    gap: 0.7rem;
+  }
+  .portada .boton {
+    padding-inline: 0.95rem;
+  }
+  .acuse {
+    font-size: 0.9rem;
+    padding: 0.75rem 0.9rem;
+  }
+  .acuse .firma {
+    font-size: 0.85rem;
+    gap: 0.3rem;
+  }
+}
+@media (max-width: 820px) {
+  .portada,
+  .pareja,
+  .acceso-publico {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portada {
+    padding-block: 3rem 3.8rem;
+    gap: 1.6rem;
+    width: min(90%, 34rem);
+  }
+  .portada h1 {
+    font-size: clamp(3.1rem, 12.7vw, 4.9rem);
+  }
+  .portada p {
+    margin-block: 1.15rem 1.5rem;
+    font-size: 1.13rem;
+  }
+  .portada .accion {
+    padding-inline: 0.4rem;
   }
   .cabecera-publica .enlace-metodo {
     display: none;
@@ -142,5 +312,47 @@
   }
   .cabecera-publica .boton svg {
     display: none;
+  }
+  .cabecera-publica .marca {
+    font-size: 1.35rem;
+  }
+  .cabecera-publica .marca svg {
+    width: 1.65rem;
+    height: 1.65rem;
+  }
+  .ilustracion figcaption {
+    bottom: -5%;
+    right: 3%;
+  }
+  .acuse {
+    gap: 0.5rem;
+    font-size: 0.79rem;
+    padding: 0.5rem 0.65rem;
+  }
+  .acuse .numero-folio {
+    min-height: 2.2rem;
+    font-size: 0.95rem;
+  }
+  .acuse .firma {
+    font-size: 0.76rem;
+    gap: 0.22rem;
+  }
+  .ejemplo > .avisos {
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+  }
+  .opciones-cita button {
+    font-size: 0.94rem;
+  }
+  .acceso-publico .boton {
+    justify-self: start;
+  }
+}
+@media (max-width: 355px) {
+  .cabecera-publica {
+    padding-inline: 0.55rem;
+  }
+  .cabecera-publica .linea {
+    gap: 0;
   }
 }
