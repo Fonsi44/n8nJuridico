@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-IDEMPOTENCIA",
+  "rama": "codex/idempotencia",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-idempotencia",
+  "base_oid": "9535d1ae37b87adaf13771f53a182b5803730a23",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 416,
+  "lineas_diff": 212,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e5cbfb9f71b3ac2b94e7e45f6f6a5db1e97e5df4abc10cb397a63bee50702f07",
+  "fin_utc": "2026-12-13T20:45:33.929Z"
+}

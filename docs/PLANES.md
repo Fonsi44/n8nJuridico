@@ -147,7 +147,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | hecha |
 | G-CLAVES | 3 | B | 2 |  | hecha |
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | hecha |
-| G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | en-curso |
+| G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | hecha |
 | G-CLAVES-RETENCION | 3 | B | 2 | G-CLAVES | pendiente |
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | pendiente |
 | G-CONCILIACION | 3 | B | 2 | G-SALIDA | pendiente |

@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-MFA",
+  "rama": "codex/mfa",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-mfa",
+  "base_oid": "4eb5f151e78e334f7306dc7a85c1d1b7b4060e66",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1137,
+  "lineas_diff": 1399,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "2748aa9fa1a29f3cf0bb698d3aa5b4cdc87cd3069a8b6f2fa128955d5290adc4",
+  "fin_utc": "2026-12-13T20:48:40.543Z"
+}

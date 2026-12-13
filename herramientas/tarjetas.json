@@ -44,7 +44,7 @@
     {"id": "G-APROBACION-PERSISTIR", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-AISLAMIENTO", "G-APROBACION"], "estado": "hecha"},
     {"id": "G-CLAVES", "plan": "3", "carril": "B", "tanda": "2", "depende": [], "estado": "hecha"},
     {"id": "G-CLAVES-LLAVERO", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-CLAVES"], "estado": "hecha"},
-    {"id": "G-CLAVES-PERSISTIR", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-AISLAMIENTO", "G-APROBACION-PERSISTIR", "G-CLAVES"], "estado": "en-curso"},
+    {"id": "G-CLAVES-PERSISTIR", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-AISLAMIENTO", "G-APROBACION-PERSISTIR", "G-CLAVES"], "estado": "hecha"},
     {"id": "G-CLAVES-RETENCION", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-CLAVES"], "estado": "pendiente"},
     {"id": "G-COLA", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-AISLAMIENTO", "G-APROBACION-PERSISTIR", "G-IDEMPOTENCIA"], "estado": "pendiente"},
     {"id": "G-CONCILIACION", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-SALIDA"], "estado": "pendiente"},

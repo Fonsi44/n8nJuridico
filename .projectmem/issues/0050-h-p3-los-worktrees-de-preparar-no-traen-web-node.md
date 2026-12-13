@@ -1,0 +1,3 @@
+# #0050 H (P3): los worktrees de preparar no traen web/node_modules; Codex instala con pnpm desde la red en cada encargo web (D3-CONFLICTOS-REGLAS: 599 paquetes en .pnpm-store del worktree). preparar debería instalar con --offline desde el almacén local o enlazar. Dueño: coordinador (tarjeta de herramientas).
+
+- 2026-12-13T20:25:28Z `issue`: H (P3): los worktrees de preparar no traen web/node_modules; Codex instala con pnpm desde la red en cada encargo web (D3-CONFLICTOS-REGLAS: 599 paquetes en .pnpm-store del worktree). preparar debería instalar con --offline desde el almacén local o enlazar. Dueño: coordinador (tarjeta de herramientas). [herramientas/codex.mjs]
