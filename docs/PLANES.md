@@ -104,6 +104,127 @@ comprueba) y el dictamen autónomo.
 Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 
 <!-- tarjetas:inicio -->
+| id | plan | carril | tanda | depende | estado |
+| --- | --- | --- | --- | --- | --- |
+| H02 | herramientas | 0 | 0 |  | hecha |
+| H04-CARRILES | 8 | 0 | 0 |  | hecha |
+| H05-STRYKER-WEB | 8 | E | 0 |  | pendiente |
+| H07-CALIBRAR | 8 | coordinador | 0 |  | pendiente |
+| H08 | herramientas | 0 | 0 |  | hecha |
+| H09 | herramientas | 0 | 0 |  | en-curso |
+| H10 | herramientas | 0 | 0 |  | hecha |
+| H11 | herramientas | 0 | 0 |  | en-curso |
+| P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
+| P1-T67B | 8 | 0 | 0 |  | hecha |
+| D0-CONFLICTOS | 6 | coordinador | 1 |  | pendiente |
+| D0-FIRMA | 6 | coordinador | 1 |  | pendiente |
+| D0-INHABILES | 6 | coordinador | 1 |  | pendiente |
+| D0-LEXNET | 6 | coordinador | 1 |  | pendiente |
+| D0-VERIFACTU | 6 | coordinador | 1 |  | pendiente |
+| E0-LEGAL | 3 | coordinador | 1 | P4-LEGAL | pendiente |
+| E0-REGLAS | 3 | coordinador | 1 |  | pendiente |
+| E0-VERIFICAR | 3 | coordinador | 1 | F0-FUENTES | en-curso |
+| F0-BATERIAS | 5 | coordinador | 1 |  | pendiente |
+| F0-CONSOLIDACION | 5 | coordinador | 1 |  | pendiente |
+| F0-FUENTES | 5 | coordinador | 1 |  | en-curso |
+| I0-APPSOURCE | 7 | coordinador | 1 |  | pendiente |
+| I0-ENTRA | 7 | coordinador | 1 |  | pendiente |
+| I0-GOOGLE | 7 | coordinador | 1 |  | pendiente |
+| I0-TIENDAS | 7 | coordinador | 1 |  | pendiente |
+| P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
+| P4-LEGAL | 8 | coordinador | 1 |  | pendiente |
+| D1-ASUNTOS | 6 | C | 2 |  | pendiente |
+| F1-FUTURAS | 5 | A | 2 |  | pendiente |
+| F1-INDICE | 5 | A | 2 |  | pendiente |
+| F1-PROVEEDOR | 5 | A | 2 |  | pendiente |
+| G-AISLAMIENTO | 3 | B | 2 |  | pendiente |
+| G-APROBACION | 3 | B | 2 |  | pendiente |
+| G-CLAVES | 3 | B | 2 |  | pendiente |
+| G-COLA | 3 | B | 2 |  | pendiente |
+| G-MFA | 3 | E | 2 |  | pendiente |
+| G-PROXY | 3 | B | 2 |  | pendiente |
+| G-REGISTROS | 3 | A | 2 |  | pendiente |
+| G-SALIDA | 3 | B | 2 |  | pendiente |
+| H06-PUERTOS | 8 | E | 2 |  | pendiente |
+| I1-CALENDARIO | 7 | D | 2 |  | pendiente |
+| I1-NUBE | 7 | D | 2 | I0-ENTRA | pendiente |
+| P1-CUENTA | 8 | E | 2 |  | pendiente |
+| P2-CUOTAS | 8 | E | 2 |  | pendiente |
+| T57B | proyecto | A | 2 |  | pendiente |
+| D1-PLANTILLAS | 6 | C | 3 | F2-REFERENCIAS | pendiente |
+| D2-AGENDA | 6 | C | 3 | I1-CALENDARIO | pendiente |
+| D2-CALCULO | 6 | C | 3 | D0-INHABILES, D0-LEXNET | pendiente |
+| D2-LEXNET | 6 | C | 3 | D0-LEXNET, D2-CALCULO | pendiente |
+| E1-ALMACEN | 3 | B | 3 | G-CLAVES | pendiente |
+| E1-LIMITES | 3 | B | 3 |  | pendiente |
+| E1-TALLER | 3 | B | 3 |  | pendiente |
+| E2-FORMATOS | 3 | B | 3 |  | pendiente |
+| E2-OCR | 3 | B | 3 |  | pendiente |
+| E2-PDF | 3 | B | 3 |  | pendiente |
+| E2-REPRESENTACION | 3 | B | 3 |  | pendiente |
+| F2-COMPARADOR | 5 | A | 3 |  | pendiente |
+| F2-DIMENSIONES | 5 | A | 3 |  | pendiente |
+| F2-REFERENCIAS | 5 | A | 3 |  | pendiente |
+| F2-REVISION | 5 | A | 3 |  | pendiente |
+| F4-ALCANCE | 5 | A | 3 |  | pendiente |
+| F4-LIMITE | 5 | A | 3 |  | pendiente |
+| F4-PALANCAS | 5 | A | 3 | T57B | pendiente |
+| F4-RANGOS | 5 | A | 3 |  | pendiente |
+| F4-VERIFICADOR | 5 | A | 3 |  | pendiente |
+| G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN | pendiente |
+| I2-CORREO | 7 | D | 3 | I0-GOOGLE | pendiente |
+| I3-PWA | 7 | D | 3 |  | pendiente |
+| P1-CONTRATOS | 8 | 0 | 3 | F1-PROVEEDOR | pendiente |
+| P1-SSO | 8 | E | 3 | G-MFA | pendiente |
+| P3-CONFIANZA | 8 | E | 3 |  | pendiente |
+| P3-WEB | 8 | E | 3 |  | pendiente |
+| D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU | pendiente |
+| D3-FACTURAS | 6 | C | 4 | D0-VERIFACTU | pendiente |
+| D3-HORAS | 6 | C | 4 |  | pendiente |
+| D4-FIRMA | 6 | C | 4 | D0-FIRMA | pendiente |
+| D4-PORTAL | 6 | C | 4 |  | pendiente |
+| E3-DETECTORES | 3 | B | 4 |  | pendiente |
+| E3-IDENTIDAD | 3 | B | 4 |  | pendiente |
+| E3-NER | 3 | B | 4 |  | pendiente |
+| E3-REVISION | 3 | C | 4 |  | pendiente |
+| E4-API | 3 | B | 4 |  | pendiente |
+| E4-COTEJADOR | 3 | B | 4 |  | pendiente |
+| E4-CRUCE | 3 | B | 4 |  | pendiente |
+| E4-DICTAMEN | 3 | B | 4 |  | pendiente |
+| E4-EXTRAER | 3 | B | 4 |  | pendiente |
+| E4-INDICE | 3 | B | 4 | F1-INDICE | pendiente |
+| E4-INYECCION | 3 | B | 4 |  | pendiente |
+| E4-PREGUNTAS | 3 | B | 4 | G-SALIDA | pendiente |
+| E4-RELACION | 3 | B | 4 |  | pendiente |
+| E4-TABULAR | 3 | B | 4 | E4-EXTRAER | pendiente |
+| E5-LEGAL | 3 | B | 4 | E0-LEGAL | pendiente |
+| E5-SEGURIDAD | 3 | B | 4 |  | pendiente |
+| F3-AVISOS | 5 | A | 4 |  | pendiente |
+| F3-CAMBIOS | 5 | A | 4 |  | pendiente |
+| F3-SEGUNDA-LECTURA | 5 | A | 4 |  | pendiente |
+| F5-CONVENIOS | 5 | A | 4 | F0-FUENTES | pendiente |
+| F5-DOCTRINA | 5 | A | 4 | F0-FUENTES | pendiente |
+| F5-EURLEX | 5 | A | 4 | F0-FUENTES | pendiente |
+| I2-NUBE-ESCRITOS | 7 | D | 4 |  | pendiente |
+| I2-WORD | 7 | D | 4 |  | pendiente |
+| I3-API | 7 | D | 4 | E4-API, P1-CONTRATOS | pendiente |
+| I3-MCP | 7 | D | 4 | I3-API | pendiente |
+| P2-PLANES | 8 | E | 4 |  | pendiente |
+| P3-DEUDA-WEB | 8 | E | 4 |  | pendiente |
+| P6-PILOTOS | 8 | E | 4 |  | pendiente |
+| F6-PUBLICAR | 5 | A | 5 | F6-V12 | pendiente |
+| F6-V12 | 5 | A | 5 |  | pendiente |
+| P3-MEDICION | 8 | E | 5 | F6-PUBLICAR | pendiente |
+| P6-ENSAYO | 8 | E | 5 | P6-PILOTOS | pendiente |
+| E5-BETA | 3 | coordinador | R |  | pendiente |
+| E5-DESPLIEGUE | 3 | B | R | P5-DESPLIEGUE | pendiente |
+| I1-ENTRADA | 7 | D | R |  | pendiente |
+| I3-NATIVA | 7 | D | R | I0-TIENDAS | pendiente |
+| P2-PAGO | 8 | E | R |  | pendiente |
+| P4-INTRUSION | 8 | propietario | R | P5-DESPLIEGUE | pendiente |
+| P4-ISO | 8 | coordinador | R |  | pendiente |
+| P5-DESPLIEGUE | 8 | E | R | P4-LEGAL | pendiente |
+| P5-OPERACION | 8 | E | R |  | pendiente |
 <!-- tarjetas:fin -->
 
 ## Reglas
