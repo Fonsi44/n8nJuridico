@@ -64,7 +64,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   de G-SALIDA, que queda en el dominio).
 - **G-CLAVES-LLAVERO**: adaptador del Llavero de macOS para la clave maestra en desarrollo, probado con un llavero
   temporal propio (partida de G-CLAVES).
-- **G-CLAVES-PERSISTIR**: claves envueltas y registro de borrados en base de datos tras G-AISLAMIENTO, retención por
+- **G-CLAVES-PERSISTIR** (copias, propietario 13/12/2026: datos 35 días y claves 30): claves envueltas y registro de borrados en base de datos tras G-AISLAMIENTO, retención por
   categoría y ventana declarada de las copias (partida de G-CLAVES).
 - **G-APROBACION-PERSISTIR**: persistir aprobaciones e invalidaciones tras G-AISLAMIENTO (partida de G-APROBACION).
 - **G-SALIDA-MIGRAR**: mover a la puerta los llamadores de A que hoy importan el cliente (`src/llm/provider.ts`,
@@ -77,7 +77,12 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   forma de identificador; nunca el mensaje ni la traza de un error ni texto de pregunta, respuesta o evidencia.
 - **G-COLA**: cola con lease y número de generación, latido, cancelación, cuarentena, conciliación de llamadas externas
   inciertas e idempotencia por etapa (spec §6).
-- **G-MFA**: MFA obligatoria (TOTP o passkeys) en cuentas de despacho, con pruebas.
+- **G-MFA**: MFA obligatoria en cuentas de despacho, con pruebas. Propietario (13/12/2026): TOTP como único factor de la
+  beta (passkeys después); recuperación con 10 códigos de un solo uso guardados como huella y restablecimiento por el
+  titular, registrado en la actividad. Coordinador: si el miembro pertenece a otro despacho, el titular no puede
+  restablecerlo (403) y lo resuelve G-MFA-MULTI.
+- **G-MFA-UI**: pantallas del segundo factor (alta, códigos, verificación, recuperación y restablecimiento en el equipo).
+- **G-MFA-MULTI**: procedimiento de recuperación del segundo factor para quien pertenece a varios despachos.
 - **G-PROXY**: procesos trabajadores sin red a nivel del sistema y proxy de salida con lista permitida y registro
   independiente **por petición** (no por conexión), con la huella del cuerpo enviado, conciliado petición a petición con
   las autorizaciones de la puerta (spec §13).
