@@ -39,6 +39,11 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **H04-CARRILES** (carril 0): `codex.mjs` en modo web por carriles; `comprobar` rechaza un encargo fuera de su carril
   (D28); puerto de Playwright por carril; calibración de `costeMB` con muestreo de todo el árbol de procesos y el 25 % de
   margen; tabla por archivo de Stryker entre pasadas.
+- **H05-STRYKER-WEB** (decisión del propietario, 13/12/2026): Stryker en `web/` con el corte del 85 % por archivo, como el
+  núcleo (D27); antes de abrir los carriles C, D y E.
+- **H06-PUERTOS**: puertos de Playwright por carril (hoy 3100 y 3199 fijos en la configuración, los recorridos y la
+  comprobación de origen), con una pasada base de los recorridos antes; hasta entonces, un solo carril de la web con
+  Playwright a la vez.
 - **P1-CONTRATOS**: contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se define en
   la tanda 0; su consumo probado, tras F1-PROVEEDOR (tanda 2).
