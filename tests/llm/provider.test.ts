@@ -352,12 +352,14 @@ test.each([
   const f = fixture();
   f.create.mockRejectedValue(error);
   const causa = { sitio: 'conexion', clase, estadoHttp };
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   try {
     const result = f.start().complete(args);
     await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
     await expect(result).rejects.toMatchObject({ message: 'El modelo no responde', causa });
-    expect(log).toHaveBeenCalledExactlyOnceWith('[anthropic] modelo no disponible', causa);
+    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+      evento: 'modelo_no_disponible', ...causa, estadoHttp: estadoHttp ?? '[omitido]',
+    }) + '\n');
     expect(f.create).toHaveBeenCalledTimes(3);
     expect(f.reserve).toHaveBeenCalledTimes(3);
     expect(f.release).toHaveBeenCalledTimes(3);

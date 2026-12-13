@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
 import Anthropic from '@anthropic-ai/sdk';
+import { registrar } from '../core/registro';
 import { eurCost, type SpendStore } from './budget';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
 
@@ -62,7 +63,7 @@ async function request(
 }
 
 function unavailable(message: string, causa: LlmFailureCause): LlmUnavailableError {
-  console.error('[anthropic] modelo no disponible', causa);
+  registrar('modelo_no_disponible', causa);
   return new LlmUnavailableError(message, causa);
 }
 

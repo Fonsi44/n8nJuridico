@@ -1,6 +1,7 @@
 // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
 import { getNormaConTexto } from '../cache/cached-connector';
 import { auditDraft, type AuditResult } from '../core/audit';
+import { campoDeError, registrar } from '../core/registro';
 import { resolveVigencia } from '../core/vigencia';
 import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
@@ -228,17 +229,8 @@ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
   }
   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
-  console.error('[runQuestion] error inesperado', logDetail(error));
+  registrar('error_inesperado', { sitio: 'runQuestion', nombreError: campoDeError(error) });
   return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');
-}
-
-function logDetail(error: unknown) {
-  const { name, message, stack } = error instanceof Error ? error : { message: error, name: undefined, stack: undefined };
-  return {
-    name: typeof name === 'string' ? name : 'Error',
-    message: typeof message === 'string' ? message : 'Excepción sin mensaje de texto',
-    stack: typeof stack === 'string' ? stack : undefined,
-  };
 }
 
 function proveedorRedactor(deps: RunDeps): LlmProvider {

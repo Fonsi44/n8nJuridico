@@ -668,35 +668,35 @@ test('P2-8 sigue buscando si el artículo estricto tiene una redacción vacía',
   expect(connector.search).toHaveBeenCalledTimes(2);
 });
 
-test('P2-11 solo registra nombre, mensaje y pila de una excepción inesperada', async () => {
+test('P2-11 omite la pregunta del mensaje y la traza', async () => {
   const { deps, emit, connector } = setup();
-  const error = Object.assign(new TypeError('fallo del doble'), { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' });
+  const error = Object.assign(new TypeError(q.question), { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' });
   connector.search = vi.fn().mockRejectedValue(error);
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   try {
     expect(await runQuestion(q, deps, emit)).toMatchObject({
       kind: 'abstention', message: 'No he podido completar la consulta.',
     });
-    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
-      name: error.name, message: error.message, stack: error.stack,
-    });
+    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+      evento: 'error_inesperado', sitio: 'runQuestion', nombreError: 'TypeError',
+    }) + '\n');
   } finally {
     log.mockRestore();
   }
 });
 
 test.each([
-  ['fallo textual', 'fallo textual'],
-  [{ detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' }, 'Excepción sin mensaje de texto'],
-])('P2-11 admite valores lanzados sin un Error estándar', async (error, message) => {
+  'fallo textual',
+  { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' },
+])('P2-11 admite valores lanzados sin un Error estándar', async (error) => {
   const { deps, emit, complete } = setup();
   complete.mockRejectedValueOnce(error);
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   try {
     expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention' });
-    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
-      name: 'Error', message, stack: undefined,
-    });
+    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+      evento: 'error_inesperado', sitio: 'runQuestion', nombreError: '[omitido]',
+    }) + '\n');
   } finally {
     log.mockRestore();
   }
@@ -933,13 +933,13 @@ test('una búsqueda sin resultados se relaja hasta encontrar la norma', async ()
 test('un error inesperado se registra en el log del servidor', async () => {
   const connector = boe();
   connector.getFullText = vi.fn(async () => { throw new Error('XML roto'); });
-  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   const { deps, emit } = setup(undefined, connector);
   const result = await createRunQuestion(deps)(q, emit);
   expect(result.kind).toBe('abstention');
-  expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), {
-    name: 'Error', message: 'XML roto', stack: expect.stringContaining('XML roto'),
-  });
+  expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+    evento: 'error_inesperado', sitio: 'runQuestion', nombreError: 'Error',
+  }) + '\n');
   log.mockRestore();
 });
 
