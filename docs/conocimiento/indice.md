@@ -14,6 +14,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[gancho-advisor]] — Gancho del advisor y contador de fallos (D32, T27, T35)
 - [[ganchos]] — Ganchos de git y de Claude Code
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
+- [[integraciones-proveedores]] — Requisitos de Google, Microsoft, AppSource y las tiendas (I0)
 - [[metodo-evaluacion]] — Método para medir y afirmar resultados (D20, D30, D32)
 - [[mutantes]] — Convertir los mutantes supervivientes en encargos (D27)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)

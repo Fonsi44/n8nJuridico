@@ -130,10 +130,10 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F0-BATERIAS | 5 | coordinador | 1 |  | pendiente |
 | F0-CONSOLIDACION | 5 | coordinador | 1 |  | pendiente |
 | F0-FUENTES | 5 | coordinador | 1 |  | en-curso |
-| I0-APPSOURCE | 7 | coordinador | 1 |  | pendiente |
-| I0-ENTRA | 7 | coordinador | 1 |  | pendiente |
-| I0-GOOGLE | 7 | coordinador | 1 |  | pendiente |
-| I0-TIENDAS | 7 | coordinador | 1 |  | pendiente |
+| I0-APPSOURCE | 7 | coordinador | 1 |  | hecha |
+| I0-ENTRA | 7 | coordinador | 1 |  | hecha |
+| I0-GOOGLE | 7 | coordinador | 1 |  | hecha |
+| I0-TIENDAS | 7 | coordinador | 1 |  | hecha |
 | P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
 | D1-ASUNTOS | 6 | C | 2 | H13-STRYKER-WEB-PUERTA | en-curso |
 | F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | pendiente |

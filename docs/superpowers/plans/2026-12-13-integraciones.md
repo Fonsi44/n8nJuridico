@@ -47,7 +47,8 @@ por API o MCP, sin dar más permisos de los necesarios.
   plan de empresa §23). Sincronización por asunto con reglas y ámbitos restringidos de Gmail solo si los pilotos lo
   piden y el propietario aprueba la evaluación CASA (I0-GOOGLE). El código actual de la web pide `gmail.readonly`
   (`web/lib/integraciones/servicios.ts`, apagado por bandera): ese permiso se retira.
-- **I2-NUBE-ESCRITOS**: crear el borrador en Google Docs o Word en OneDrive; Tasks, To Do, Meet y Teams.
+- **I2-NUBE-ESCRITOS**: crear el borrador en Google Docs o Word en OneDrive; Tasks, To Do, Meet y Teams. `Files.ReadWrite.AppFolder` solo vale
+  para cuentas personales (I0, 13/12/2026): con cuentas de trabajo hace falta otro permiso de Graph.
 
 ## Fase 3 · API, MCP y móvil
 
