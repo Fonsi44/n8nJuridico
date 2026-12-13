@@ -381,7 +381,7 @@ El [plan técnico del motor](../superpowers/plans/2026-12-12-motor-expedientes.m
 
 ## 15. Secreto profesional y legitimación
 
-**Mapa de diligencia para un SaaS B2B en España.** Requiere revisión de asesoría española sobre la actividad, los contratos y la configuración finales. Diferenciar obligaciones legales, obligaciones asumidas por contrato y salvaguardas elegidas para el producto. El diseño no acredita cumplimiento.
+**Mapa de diligencia para un SaaS B2B en España.** Revisión propia (D35) sobre la actividad, los contratos y la configuración finales: fuentes oficiales y contraste con Codex y el advisor; no es dictamen. Diferenciar obligaciones legales, obligaciones asumidas por contrato y salvaguardas elegidas para el producto. El diseño no acredita cumplimiento.
 
 ### Quién decide y quién puede ver cada dato
 
@@ -433,7 +433,7 @@ Mantener matriz de permisos por fuente para extracción, almacenamiento, redistr
 
 ### Novedades comprobadas el 13/12/2026
 
-Detalle, artículos y fuentes oficiales en el [dossier legal](fuentes/2026-12-13-marco-legal.md). Requiere revisión de asesoría: no es dictamen.
+Detalle, artículos y fuentes oficiales en el [dossier legal](fuentes/2026-12-13-marco-legal.md). Revisión propia (D35): no es dictamen.
 
 - **Reglamento de IA y Ómnibus Digital.** El Reglamento (UE) 2026/1744 aplaza el alto riesgo del anexo III al 02/12/2027 y el del anexo I al 02/08/2028, y rebaja el art. 4 a «apoyar la alfabetización». Un asistente para abogados queda fuera del anexo III.8.a mientras no se venda a órganos judiciales ni de resolución alternativa. Documentar esa evaluación por escrito. El proyecto de ley orgánica de gobernanza de la IA (AESIA) está en el Congreso; su régimen sancionador final, sin confirmar.
 - **Transferencias.** El Marco de Privacidad UE-EE. UU. sigue vigente tras la sentencia del Tribunal General de 03/09/2025. El recurso C-703/25 P está pendiente. Plan B: ningún contenido de clientes por rutas de EE. UU.; Bedrock o Vertex en la UE (§23).
@@ -450,7 +450,7 @@ Detalle, artículos y fuentes oficiales en el [dossier legal](fuentes/2026-12-13
 - [LSSI, arts. 10, 20 a 22 y 27 a 28](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758). Identidad, NIF, domicilio, contacto, registro cuando corresponda, precios e impuestos. Política de privacidad por formulario. Empezar sin rastreadores comerciales. Si se usan cookies opcionales, consentimiento previo, rechazo igual de accesible y retirada. Evitar correo comercial no solicitado incluso B2B. Documentar autorización o excepción aplicable y oposición gratuita.
 - **Contrato.** Definir uso profesional, cobertura, deber de revisión, disponibilidad, soporte, propiedad de documentos, licencias, límites de responsabilidad legalmente válidos, renovación, cambios, suspensión, baja, ley y foro. Facilitar corrección de datos, condiciones descargables y confirmación. Si se admite consumo, revisar información, desistimiento, garantías y contratación digital antes de abrir. Evaluar [Ley 11/2023](https://www.boe.es/buscar/act.php?id=BOE-A-2023-11022), alcance B2C y exención para microempresas de servicios. Adoptar WCAG 2.2 AA como objetivo.
 - **Cobro propio.** Pasarela alojada sin datos del expediente y facturación mediante proveedor fiscal. Verificar IVA, Canarias, Ceuta, Melilla, regímenes forales y ventas UE según destinatario. Conservar facturas y rectificativas con calendario propio.
-- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. El [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701) aplaza la adaptación de los sistemas de facturación del RD 1007/2023 para hacerla coincidir con la factura electrónica obligatoria. Nuestra copia del RD 1007/2023 (actualizada el 25/11/2026) ya lo recoge en su disposición final cuarta, que remite al plazo de la disposición final cuarta del RD 238/2026. Revisar convalidación, exclusiones y cambios con asesoría. El cobro con Stripe no acredita Verifactu: elegir un emisor de facturas adaptado. La facturación de honorarios de la beta (§5) convierte a Cotejo en productor de software de facturación: sus obligaciones propias (RD 1007/2023, art. 3.2 y disposición final cuarta) se verifican en la fase 0 de su plan.
+- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. El [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701) aplaza la adaptación de los sistemas de facturación del RD 1007/2023 para hacerla coincidir con la factura electrónica obligatoria. Nuestra copia del RD 1007/2023 (actualizada el 25/11/2026) ya lo recoge en su disposición final cuarta, que remite al plazo de la disposición final cuarta del RD 238/2026. Revisar convalidación, exclusiones y cambios en la revisión propia (D35, D0-VERIFACTU). El cobro con Stripe no acredita Verifactu: elegir un emisor de facturas adaptado. La facturación de honorarios de la beta (§5) convierte a Cotejo en productor de software de facturación: sus obligaciones propias (RD 1007/2023, art. 3.2 y disposición final cuarta) se verifican en la fase 0 de su plan.
 
 ## 20. Seguridad exigible antes de admitir expedientes
 
@@ -556,7 +556,7 @@ Por delegación del propietario (13/12/2026: «decide por mí aquello que sea m�
 | Facturación de honorarios | Desarrollo propio conforme al RD 1007/2023, tras su verificación (Plan 6, D0-VERIFACTU); si no cabe, exportación | Declaración responsable como productor |
 | Cobro | Nada | Stripe, sin cuota fija |
 | Marca y dominio | Nada | OEPM electrónica, una clase (127,88 €), y dominio |
-| Asesoría y prueba de intrusión | Presupuestos pedidos, sin contratar | Contratadas antes del primer dato real de un tercero |
+| Revisión legal propia (D35) y prueba de intrusión externa | Revisión en curso; intrusión sin presupuesto | Revisión cerrada y prueba de intrusión contratada antes del primer dato real de un tercero |
 | ISO 27001 | Nada | Tras abrir la beta, con ingresos |
 
 ## 24. Arquitectura del piloto profesional
@@ -595,13 +595,13 @@ Lo que tiene precio publicado y lo que hay que pedir. Sin impuestos.
 | Cobro con tarjeta | 1,5 % + 0,25 € por cobro con tarjeta estándar del EEE | Tarifa publicada de Stripe |
 | Marca | 127,88 € una clase en la OEPM (electrónica) | Tasa oficial |
 | Dominio, correo y monitorización | Pocos euros al mes | Pedir oferta al elegir proveedor |
-| Asesoría legal y fiscal | Pedir presupuesto | Imprescindible antes de cobrar y de admitir expedientes |
+| Revisión legal y fiscal propia (D35) | Sin coste externo | Cerrada antes de cobrar y de admitir expedientes |
 | Prueba de intrusión externa | Pedir presupuesto | Antes de admitir expedientes |
 | ISO 27001 | Pedir presupuesto | Tras abrir la beta (§20) |
 | Evaluación CASA de Google | 500-4.500 USD al año según un tercero | Solo si se lee Gmail con ámbitos restringidos |
 | Firma electrónica | AutoFirma, sin coste; presupuesto del prestador cualificado solo si un piloto lo exige | Plan 6, D0-FIRMA |
 | Cuentas de desarrollador de Apple y Google | Precio oficial por verificar | Plan 7, I0-TIENDAS; solo si se aprueba la app nativa |
-| Verifactu como productor de software | Asesoría y, si procede, adaptación | Plan 6, D0-VERIFACTU |
+| Verifactu como productor de software | Revisión propia (D35) y, si procede, adaptación | Plan 6, D0-VERIFACTU |
 | Motor de expedientes (OCR y taller) | Incluido el servidor del taller en la opción C; el coste por página está por medir | Plan 3 |
 
 **Dimensionado.** Este presupuesto y el margen de §10 se calcularon para el cotejo. Con la beta completa, el coste
@@ -666,14 +666,14 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 
 | Etapa | Trabajo | Depende de | Condición de salida |
 |---|---|---|---|
-| 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de asesoría, prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Propietario e ingeniería | Decisiones registradas y verificaciones [X] resueltas |
+| 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Propietario e ingeniería | Decisiones registradas y verificaciones [X] resueltas |
 | 1 · Base común | Base de verificación aislada (T67), verificación por rutas (H02) y carriles (H04) | 0 en lo que toque | Verificación completa en su tiempo habitual |
 | 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios; contratos entre web y núcleo cerrados por el carril 0 en cuanto su productor (índice con versión) los define | 1 | Condiciones de §5 y §12; contratos con su consumo probado en la web |
 | 2 · Garantías | Fase G del motor: aislamiento, MFA, claves, salida única, registro y borrado | 1 | Revisión independiente conforme |
 | 3 · Expediente | Motor, fases 1 a 4: custodia, lectura, seudonimización, análisis, revisión tabular, cronología y borrador de dictamen | Garantías | Baterías del motor (§14) |
 | 3 · Despacho | Agenda y cómputo, LexNET, clientes y conflictos, horas, facturación, firma y portal | 1 y Garantías | Condiciones de §5 |
 | 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | 1 y Garantías | Condiciones de §5 y requisitos del proveedor (§26) |
-| 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro (incluido el saldo mensual por despacho) | 0 | Revisión de asesoría |
+| 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro (incluido el saldo mensual por despacho) | 0 | Revisión legal propia cerrada (D35) |
 | 4 · Ensayo general en local | Pilotos con material ficticio (§11), carga, restauración y baja completa en el Mac | 2 y 3 | Garantías de §29 que se pueden probar en local |
 | 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción; ensayo en destino (carga en el alojamiento, restauración) y prueba de intrusión | 4 y propietario | Visto bueno registrado y ensayo en destino superado |
 | 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | 4 bis (la ISO 27001 llega después y no es requisito previo) | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |
@@ -686,7 +686,7 @@ El chat general, el comprobador y el motor requieren validaciones distintas. Un 
 
 ## 29. Control de lanzamiento y trazabilidad
 
-**Quién firma la salida.** El propietario decide nombre, dominio, presupuesto, planes y proveedor. Asesoría valida marco jurídico y fiscal. Ingeniería aporta resultados reproducibles y administración de sistemas. Un revisor independiente comprueba las garantías y un jurista valida lo que exige criterio jurídico.
+**Quién firma la salida.** El propietario decide nombre, dominio, presupuesto, planes y proveedor. La revisión legal y fiscal es propia (D35): fuentes oficiales, contraste con Codex y el advisor, declarada como tal. Ingeniería aporta resultados reproducibles y administración de sistemas. Codex audita las garantías (D33) y la revisión propia (D35) cubre lo que exige criterio jurídico, declarada como tal.
 
 | Antes de | Evidencia mínima a conservar |
 |---|---|
@@ -699,13 +699,13 @@ El chat general, el comprobador y el motor requieren validaciones distintas. Un 
 
 Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pendiente.
 
-**Sin jurista externo hoy.** Avanza sin contratar a nadie: borradores de condiciones, privacidad y encargo a partir de las guías de la AEPD, registro de actividades, EIPD de referencia, evaluación «no alto riesgo», página de seguridad y pruebas internas. Exige decidir un gasto: la revisión de asesoría antes de cobrar o de admitir expedientes, la prueba de intrusión y la ISO 27001. Ninguna de esas tres puede sustituirse con trabajo propio.
+**Sin jurista externo hoy.** Avanza sin contratar a nadie: borradores de condiciones, privacidad y encargo a partir de las guías de la AEPD, registro de actividades, EIPD de referencia, evaluación «no alto riesgo», página de seguridad y pruebas internas. La revisión legal y fiscal también es propia por decisión del propietario (D35): se cierra antes de cobrar o de admitir expedientes y se declara como revisión propia, no como dictamen; el riesgo de no tener asesoría lo asume el propietario. Siguen exigiendo gasto la prueba de intrusión y la ISO 27001, que no pueden sustituirse con trabajo propio.
 
 | Área | Hecho | Falta para la beta profesional | Quién decide |
 |---|---|---|---|
 | Empresa y marca | Nombre provisional | Forma jurídica, alta fiscal, dominio, búsqueda de anterioridades y registro en la OEPM (§18), seguros | Propietario |
-| Legal y contratos | Mapa de diligencia (§15 a §19) | Condiciones solo para profesionales, encargo del art. 28, lista de subencargados, aviso legal, privacidad, cookies, evaluación «no alto riesgo» por escrito, lectura de la Circular 3/2026 | Propietario con asesoría |
-| Protección de datos | Diseño de roles y retención (§16 y §22) | Registro de actividades, EIPD de referencia, canal de derechos, ensayo de brecha en 72 h | Propietario con asesoría |
+| Legal y contratos | Mapa de diligencia (§15 a §19) | Condiciones solo para profesionales, encargo del art. 28, lista de subencargados, aviso legal, privacidad, cookies, evaluación «no alto riesgo» por escrito, lectura de la Circular 3/2026 | Propietario, revisión propia (D35) |
+| Protección de datos | Diseño de roles y retención (§16 y §22) | Registro de actividades, EIPD de referencia, canal de derechos, ensayo de brecha en 72 h | Propietario, revisión propia (D35) |
 | Seguridad | Aislamiento diseñado, tokens cifrados en la web | Controles de §20 probados, página de seguridad, prueba de intrusión externa, MFA obligatorio | Ingeniería y revisor independiente |
 | Infraestructura | Demo local | Opción C de §23 (decidida) contratada tras el visto bueno, copias y restauración ensayadas, monitorización y secretos | Propietario |
 | Corpus | 12.504 normas del BOE, sincronización diaria a las 12:00 | 68 normas futuras sin trozos (#0013), normas aún no consolidadas, EUR-Lex | Ingeniería |

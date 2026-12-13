@@ -28,7 +28,7 @@ seamos programando». Destino y catálogo: `docs/empresa/plan-de-empresa.md` §5
 todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique su idea** (no implementar).
 
 **Etapa 0 · Decisiones del propietario**
-- [ ] Segmento, marca y dominio; alojamiento: C decidido (§23), falta la autorización de gasto en la puerta remota; presupuestos de asesoría, prueba de intrusión e ISO;
+- [ ] Segmento, marca y dominio; alojamiento: C decidido (§23), falta la autorización de gasto en la puerta remota; presupuestos de prueba de intrusión e ISO (la revisión legal es propia, D35);
       cuentas de desarrollador de Apple y Google para la aplicación nativa.
 
 **Etapa 1 · Base común**

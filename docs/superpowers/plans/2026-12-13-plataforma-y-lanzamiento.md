@@ -21,13 +21,14 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - Las del Plan 1 (TDD, español, zod en la frontera, sin `any`, mutantes ≥ 85 % por archivo, nada simulado).
 - Ningún contenido de clientes por la API directa de Anthropic (sin inferencia en la UE): Bedrock UE o Vertex UE.
 - Gasto, cuentas nuevas y proveedores, solo con visto bueno del propietario (D3).
-- Sin jurista externo hoy: lo que requiera asesoría queda como decisión con coste, no como trabajo propio.
+- Sin jurista externo: la revisión legal y fiscal es propia (D35), con fuentes oficiales y contraste con Codex y el
+  advisor, declarada como tal; la prueba de intrusión sigue siendo externa.
 
 ## Fase 0 · Decisiones del propietario [P]
 
 - **P0-DECISIONES**: las económicas ya están tomadas por delegación del propietario (plan de empresa §23, «Decisiones
   tomadas»: alojamiento C, firma con AutoFirma, correo sin ámbitos restringidos, app web instalable); falta la
-  autorización de gasto en la puerta remota. Quedan segmento, nombre y dominio; presupuestos de asesoría, prueba de
+  autorización de gasto en la puerta remota. Quedan segmento, nombre y dominio; presupuestos de prueba de
   intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS). Además, las decisiones [P] de la spec del motor (§15: plataforma, expedientes
   propios para las baterías, opinión jurídica, ZDR y túnel), sellar sus umbrales (§13) y aprobar o no los cambios que
   la beta completa pide en esa spec: sus «no objetivos» de §2 (plazos, LexNET y firma pasan al Plan 6), la opción E de
@@ -91,7 +92,7 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 ## Fase 4 · Legal y seguridad (responsable y evidencia)
 
-- **P4-LEGAL** (propietario con asesoría): condiciones para profesionales, encargo del art. 28 y subencargados,
+- **P4-LEGAL** (Claude redacta y el propietario aprueba; revisión propia, D35): condiciones para profesionales, encargo del art. 28 y subencargados,
   privacidad, cookies, registro de actividades, EIPD de referencia, evaluación «no alto riesgo» del Reglamento de IA,
   lectura de la Circular 3/2026 del CGAE y registro de marca (§15 a §19).
 - **P4-INTRUSION** (proveedor externo): prueba de intrusión sobre el entorno de destino ya desplegado (etapa 4 bis del plan de empresa §28) y corrección de lo

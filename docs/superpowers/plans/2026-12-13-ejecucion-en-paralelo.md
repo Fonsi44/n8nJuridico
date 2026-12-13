@@ -101,7 +101,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 | 5 | A, E | A: fase 6 (v1.2 ciega y F6-PUBLICAR). E: P3-MEDICION (tras F6-PUBLICAR integrado) y P6-ENSAYO local | Ensayo general en local superado |
 | R | Puerta remota | Visto bueno del propietario → P5-DESPLIEGUE, E5-DESPLIEGUE, I1-ENTRADA e I1-NUBE en producción, publicación del complemento de Word en AppSource (I2-WORD), Stripe (P2-PAGO), P5-OPERACION, dominio, marca y ensayo en destino; después, P4-INTRUSION sobre el destino (corrección de lo crítico antes de la apertura) y E5-BETA con los pilotos; I3-NATIVA solo si se aprueban las cuentas de las tiendas | Beta abierta a los pilotos |
 
-P4-LEGAL y P4-ISO son del propietario con asesoría y quedan fuera de los carriles.
+P4-LEGAL (revisión propia, D35) y P4-ISO las lleva el coordinador con el propietario y quedan fuera de los carriles.
 
 **Antes de abrir los carriles C, D y E:** H05-STRYKER-WEB (Stryker en la web, decisión del propietario); P1-INSTRUCCIONES
 ya está hecha (`web/AGENTS.md` es el bloque que genera Next.js, no instrucciones de Codex). Hasta H06-PUERTOS, un solo carril de la web ejecuta Playwright a la vez.

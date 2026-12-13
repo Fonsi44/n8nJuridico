@@ -34,7 +34,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   **Ghostscript AGPL en OCRmyPDF**, art. 50 en EUR-Lex, embeddings de OpenAI en la UE). La reutilización de DGSJFP y
   DGT la verifica F0-FUENTES del Plan 5; aquí se consume.
   Resultado en `docs/conocimiento/paginas/expedientes.md`.
-- **E0-LEGAL** (puerta, no trabajo propio): comprobar que P4-LEGAL del Plan 8 cubre lo que el motor necesita: bases de
+- **E0-LEGAL** (puerta; revisión propia, D35): comprobar que P4-LEGAL del Plan 8 cubre lo que el motor necesita: bases de
   licitud por tipo de dato y terceros y, como criterio vinculante, el art. 50.2 (texto, excepción y forma del marcado;
   spec §14). **Sin esto no entra ningún dato real de un tercero.**
 - **E0-REGLAS** (Claude, **después** del último brazo de T44): sellar las baterías de la spec §13 con tamaños calculados
