@@ -55,6 +55,7 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 - **F2-REFERENCIAS**: detectar referencias explícitas y abreviaturas de legislación estatal en un texto; ambigüedad
   «art. 9» con elección; distinguir 9, 9 bis y 9.1.
+- **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras F2-DIMENSIONES.
 - **F2-DIMENSIONES**: identificación, literalidad, tiempo y alcance por referencia, con los estados de §6; nunca un
   vacío como aprobado.
 - **F2-REVISION**: revisión versionada con huella, hallazgos y decisión humana; informe DOCX/PDF y JSON (§6).

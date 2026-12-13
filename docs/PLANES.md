@@ -156,8 +156,9 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI, G-MFA-UI-RECUPERACION | pendiente |
 | G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | hecha |
 | G-MFA-RECUPERACIONB | 3 | E | 2 | G-MFA | hecha |
+| G-MFA-REINSCRIPCION | 3 | E | 2 | G-MFA-RECUPERACIONB | pendiente |
 | G-MFA-UI | 3 | E | 2 | G-MFA | hecha |
-| G-MFA-UI-RECUPERACION | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-UI | pendiente |
+| G-MFA-UI-RECUPERACION | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-REINSCRIPCION, G-MFA-UI, P1-INVITACION-UI | pendiente |
 | G-PROXY | 3 | B | 2 | G-CONCILIACION, G-PROXY-AUTORIZACION, G-PROXY-TRABAJADOR | en-curso |
 | G-PROXY-AUTORIZACION | 3 | B | 2 | G-CONCILIACION | hecha |
 | G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | hecha |
@@ -172,7 +173,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P1-CUENTA-UI | 8 | E | 2 | P1-CUENTA | pendiente |
 | P1-CUENTA-VERIFICACION | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
 | P1-INVITACION-RECORRIDOS | 8 | E | 2 | G-MFA, P1-CUENTA-VERIFICACION | hecha |
-| P1-INVITACION-UI | 8 | E | 2 | G-MFA-RECORRIDOS, G-MFA-UI, P1-CUENTA-VERIFICACION | pendiente |
+| P1-INVITACION-UI | 8 | E | 2 | G-MFA-UI, P1-CUENTA-VERIFICACION | en-curso |
 | P2-CUOTAS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA, P1-CUENTA | pendiente |
 | P3-MEDIR-WEB | 8 | coordinador | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | T57B | proyecto | A | 2 |  | hecha |
@@ -190,7 +191,8 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | E2-PDF | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
 | E2-REPRESENTACION | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
 | F2-COMPARADOR | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR, F2-MARCAS | en-curso |
-| F2-DIMENSIONES | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F2-DIMENSIONES | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | en-curso |
+| F2-LITERALIDAD | 5 | A | 3 | F2-DIMENSIONES | pendiente |
 | F2-MARCAS | 5 | A | 3 |  | hecha |
 | F2-REFERENCIAS | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
 | F2-REVISION | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
