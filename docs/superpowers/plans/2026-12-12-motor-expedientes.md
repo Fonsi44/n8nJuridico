@@ -90,6 +90,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **G-IDEMPOTENCIA**: claves de idempotencia por etapa (dominio puro), antes de G-COLA.
 - **G-CLAVES-RETENCION**: política de retención por categoría y ventanas de copias (35/30), separada de G-CLAVES-PERSISTIR.
 - **G-MFA-RECORRIDOS**: recorridos de Playwright y configuración del segundo factor, tras G-MFA-UI.
+- **G-PROXY-TRABAJADORB**: las pruebas reales de Darwin se omiten donde no se puede aplicar un perfil de sandbox.
+- **G-MFA-RECUPERACIONB**: reparación de G-MFA-RECUPERACION (sesión sin RESULTADO y prueba de invitaciones fuera de la lista).
 - **G-PROXY-AUTORIZACION**: registro de autorizaciones de un solo uso y contexto de la puerta (`vigentePorId`), antes de G-PROXY.
 - **G-PROXY-TRABAJADOR**: trabajadores sin red a nivel del sistema (`sandbox-exec` en macOS), separado de G-PROXY.
 - **G-PROXY**: procesos trabajadores sin red a nivel del sistema y proxy de salida con lista permitida y registro

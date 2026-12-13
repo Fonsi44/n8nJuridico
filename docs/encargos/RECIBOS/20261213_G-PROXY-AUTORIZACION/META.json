@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-PROXY-AUTORIZACION",
+  "rama": "codex/proxy-autorizacion",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-proxy-autorizacion",
+  "base_oid": "f65313dc6cc8f6092377c181d3dfdaad24849b73",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 818,
+  "lineas_diff": 421,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "6f748a5b675e16cede95e6720dcd8efd3588cef64c3b2fc89d321e1a284ce760",
+  "fin_utc": "2026-12-13T22:17:48.493Z"
+}

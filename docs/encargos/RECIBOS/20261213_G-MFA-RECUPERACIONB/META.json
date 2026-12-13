@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-MFA-RECUPERACIONB",
+  "rama": "codex/mfa-recuperacion-b",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-mfa-recuperacion-b",
+  "base_oid": "f65313dc6cc8f6092377c181d3dfdaad24849b73",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 584,
+  "lineas_diff": 856,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "6bf1f5e6723379f947e37de52431f95eedb9b89b2df980879ed6963ca94b082d",
+  "fin_utc": "2026-12-13T22:13:53.298Z"
+}

@@ -155,11 +155,13 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI, G-MFA-UI-RECUPERACION | pendiente |
 | G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | en-curso |
-| G-MFA-UI | 3 | E | 2 | G-MFA | en-curso |
+| G-MFA-RECUPERACIONB | 3 | E | 2 | G-MFA | en-curso |
+| G-MFA-UI | 3 | E | 2 | G-MFA | hecha |
 | G-MFA-UI-RECUPERACION | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-UI | pendiente |
 | G-PROXY | 3 | B | 2 | G-CONCILIACION, G-PROXY-AUTORIZACION, G-PROXY-TRABAJADOR | pendiente |
 | G-PROXY-AUTORIZACION | 3 | B | 2 | G-CONCILIACION | en-curso |
 | G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | hecha |
+| G-PROXY-TRABAJADORB | 3 | B | 2 | G-PROXY-TRABAJADOR | en-curso |
 | G-REGISTROS | 3 | A | 2 |  | hecha |
 | G-SALIDA | 3 | B | 2 |  | hecha |
 | G-SALIDA-RED | 3 | B | 2 | G-PROXY, G-SALIDA | pendiente |
@@ -212,7 +214,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-CONFLICTOS-REGLAS, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-CONFLICTOS-REGLAS | 6 | C | 4 | D0-CONFLICTOS, H13-STRYKER-WEB-PUERTA | hecha |
 | D3-FACTURAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
-| D3-HORAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | en-curso |
+| D3-HORAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | hecha |
 | D3-HORAS-UI | 6 | C | 4 | D3-HORAS | pendiente |
 | D4-FIRMA | 6 | C | 4 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |
 | D4-PORTAL | 6 | C | 4 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |
