@@ -1,4 +1,5 @@
 import { FichaAsunto } from "../../../componentes/expedientes/FichaAsunto";
+import { Conflictos } from "../../../componentes/clientes/Conflictos";
 import { contarClientes } from "@/lib/clientes/registro";
 import { fuentesVisibles } from "@/lib/clientes/contactos";
 import { servicioCorreo } from "@/lib/correo/contrato";
@@ -31,6 +32,7 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
     return (
       <>
         <FichaAsunto key={"ficha-" + id} id={id} />
+        <Conflictos key={"conflictos-" + id} expediente={expediente} />
         <Asunto
           key={id}
           motorActivo={!!motorDisponible()}
