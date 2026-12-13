@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T57B",
+  "rama": "codex/embeddings",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-embeddings",
+  "base_oid": "ee0561d26a888a6dad845d932fe95bfb5b3878e3",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 315,
+  "lineas_diff": 1468,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "0bbe2938ea0a0693dc08a936b2d7c2d7e1401ee1936d1f6bd8fa59cd75c6ea8b",
+  "fin_utc": "2026-12-13T17:10:06.122Z"
+}

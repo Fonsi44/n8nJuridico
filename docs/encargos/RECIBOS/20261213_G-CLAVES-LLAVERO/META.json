@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-CLAVES-LLAVERO",
+  "rama": "codex/llavero",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-llavero",
+  "base_oid": "50cf99088d3829940d940d9ff6da5bdda66e9869",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 323,
+  "lineas_diff": 161,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "46714efde542afa72bd68d0dd14298a40e94845521fd237faab2765b814f4188",
+  "fin_utc": "2026-12-13T17:10:14.716Z"
+}

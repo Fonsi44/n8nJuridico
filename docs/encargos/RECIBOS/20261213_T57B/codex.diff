@@ -1,0 +1,1596 @@
+diff --git a/.env.example b/.env.example
+index 959bb61..8a60919 100644
+--- a/.env.example
++++ b/.env.example
+@@ -21,3 +21,5 @@ DATABASE_URL=postgres://chat:chat@127.0.0.1:5433/chat
+ ABSTENTION_FAILED_RATIO=0.3
+ VERIFICADOR=on
+ IMPLICACION=off
++
++OPENAI_TOPE_USD=
+diff --git a/docs/conocimiento/paginas/recuperacion.md b/docs/conocimiento/paginas/recuperacion.md
+index 7638f76..d8da4a5 100644
+--- a/docs/conocimiento/paginas/recuperacion.md
++++ b/docs/conocimiento/paginas/recuperacion.md
+@@ -47,3 +47,4 @@ respondibles la norma esperada no estaba entre las candidatas.
+    va aparte). Brazos: léxico, denso, fusión, reordenador local, reordenador Haiku, descomposición con Haiku + RRF +
+    reordenador local, anotaciones al indexar. Modelos locales y créditos de OpenAI permitidos (D12; propietario).
+    Formato. `pnpm indice:exportar salida.jsonl --fecha AAAA-MM-DD` genera JSONL UTF-8 ordenado por norma y posición, con `id` (`norma#bloque#parte`, desde 1), `normaId`, `blockId`, `parte`, `fechaVigencia`, `derogada`, `texto` (prefijo de norma, anexo y niveles vigentes y título del bloque, ≤ 1.000 bytes, seguido del cuerpo hasta un total de 8.000 bytes) y `sha256` del texto, más `salida.jsonl.manifest.json` con `fechaReferencia`, `trozos` y `sha256` del fichero. Los encabezados de hasta 300 bytes aportan jerarquía, los capítulos con contenido se exportan y los cuerpos vacíos se excluyen.
++   Embeddings. `pnpm indice:embeber trozos.jsonl directorio` usa OpenAI Batch con `OPENAI_TOPE_USD` obligatorio y guarda `estado.json`, vectores float32 little-endian y huellas JSONL por lote e intento.
+diff --git a/package.json b/package.json
+index 9e25c61..9a2e639 100644
+--- a/package.json
++++ b/package.json
+@@ -22,6 +22,7 @@
+     "boe:sincronizar": "tsx --env-file=.env.local src/sources/boe/copia-cli.ts incremental",
+     "indice:exportar": "tsx --env-file-if-exists=.env.local src/indice/exportar-cli.ts",
+     "indice:cargar": "tsx --env-file-if-exists=.env.local src/indice/cargar.ts",
++    "indice:embeber": "tsx --env-file-if-exists=.env.local src/indice/embeber-cli.ts",
+     "db:migrate": "tsx src/cache/migrate.ts",
+     "test:cobertura": "node herramientas/pesado.mjs ejecutar -- sh -c 'exec vitest run --coverage ${N8N_PESADO_PROCESOS:+--maxWorkers=\"$N8N_PESADO_PROCESOS\"} \"$@\"' --",
+     "duplicados": "jscpd",
+diff --git a/src/indice/embeber-cli.ts b/src/indice/embeber-cli.ts
+new file mode 100644
+index 0000000..b7c9ad0
+--- /dev/null
++++ b/src/indice/embeber-cli.ts
+@@ -0,0 +1,37 @@
++import { parseArgs } from 'node:util';
++import { embeber } from './embeber';
++
++const control = new AbortController();
++const interrumpir = () => control.abort(new Error('Ejecución interrumpida'));
++process.on('SIGINT', interrumpir);
++process.on('SIGTERM', interrumpir);
++
++try {
++  const { values, positionals } = parseArgs({
++    options: { modelo: { type: 'string' }, limite: { type: 'string' } },
++    allowPositionals: true,
++  });
++  const [entrada, directorio] = positionals;
++  if (positionals.length !== 2 || !entrada || !directorio) {
++    throw new Error('Uso: pnpm indice:embeber <trozos.jsonl> <dir-salida> [--modelo text-embedding-3-large] [--limite N]');
++  }
++  await embeber({
++    signal: control.signal,
++    progreso(nombre, estado, tokens, coste) {
++      console.log(`${nombre}: ${estado}, ${tokens} tokens reales acumulados, ${coste} USD acumulados`);
++    },
++    entrada,
++    directorio,
++    modelo: values.modelo,
++    limite: values.limite === undefined ? undefined : Number(values.limite),
++    clave: process.env.OPENAI_API_KEY ?? '',
++    topeUsd: Number(process.env.OPENAI_TOPE_USD),
++  });
++  process.exitCode = 0;
++} catch (error) {
++  console.error(String(error));
++  process.exitCode = 1;
++} finally {
++  process.off('SIGINT', interrumpir);
++  process.off('SIGTERM', interrumpir);
++}
+diff --git a/src/indice/embeber.ts b/src/indice/embeber.ts
+new file mode 100644
+index 0000000..d38ee44
+--- /dev/null
++++ b/src/indice/embeber.ts
+@@ -0,0 +1,554 @@
++import { createHash, randomUUID } from 'node:crypto';
++import { createReadStream, openAsBlob } from 'node:fs';
++import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { createInterface } from 'node:readline';
++import { Readable } from 'node:stream';
++import { setTimeout as pausa } from 'node:timers/promises';
++
++const MODELO = 'text-embedding-3-large';
++const DIMENSIONES = 3072;
++const MAX_ENTRADAS = 50_000;
++const MAX_BYTES = 200_000_000;
++const PRECIO_NANODOLARES = 65;
++const TERMINALES = ['completed', 'expired', 'failed', 'cancelled'];
++const ACTIVOS = ['validating', 'in_progress', 'finalizing', 'cancelling'];
++
++interface Config {
++  entrada: string;
++  directorio: string;
++  clave: string;
++  topeUsd: number;
++  modelo?: string;
++  limite?: number;
++  fetch?: typeof fetch;
++  esperar?: () => Promise<void>;
++  signal?: AbortSignal;
++  progreso?: (nombre: string, estado: string, tokensReales: number, costeUsd: number) => void;
++}
++
++interface Peticion {
++  custom_id: string;
++  body: { input: string };
++}
++
++interface Intento {
++  nombre: string;
++  entrada?: string;
++  tokens: number;
++  fichero?: string;
++  lote?: string;
++  creacion?: string;
++  estado?: string;
++  tokensReales?: number;
++  tokensPendientes?: number;
++  rechazoCola?: boolean;
++}
++
++interface Lote {
++  base: string;
++  tokens: number;
++  intentos: Intento[];
++}
++
++interface Estado {
++  modelo: string;
++  huella: string;
++  lotes: Lote[];
++  error?: string;
++}
++
++interface RespuestaLote {
++  id: string;
++  status: string;
++  output_file_id?: string | null;
++  error_file_id?: string | null;
++  input_file_id: string;
++  errors?: unknown;
++}
++
++interface FilaSalida {
++  custom_id: string;
++  response?: {
++    status_code: number;
++    body?: {
++      data?: { embedding?: string }[];
++      usage?: { total_tokens: number };
++      error?: { code?: string };
++    };
++  } | null;
++  error?: { code?: string } | null;
++}
++
++function sha256(texto: string) {
++  return createHash('sha256').update(texto).digest('hex');
++}
++
++function estimar(texto: string) {
++  return Math.ceil(Buffer.byteLength(texto) / 3);
++}
++
++function json<T>(linea: string, origen: string): T {
++  try {
++    return JSON.parse(linea) as T;
++  } catch {
++    throw new Error(`JSON inválido en ${origen}`);
++  }
++}
++
++function costeUsd(tokens: number) {
++  return tokens * PRECIO_NANODOLARES / 1e9;
++}
++
++function comprobarTope(tokens: number, topeUsd: number) {
++  const coste = costeUsd(tokens);
++  if (coste > topeUsd) throw new Error(`Coste previsto ${coste} USD supera el tope de ${topeUsd} USD`);
++}
++
++function lineas(input: Readable) {
++  const lector = createInterface({ input, crlfDelay: Infinity });
++  lector.once('close', () => input.destroy());
++  return lector;
++}
++
++async function* seleccion(config: Config, identidad: ReturnType<typeof createHash>) {
++  let numero = 0;
++  for await (const linea of lineas(createReadStream(config.entrada))) {
++    config.signal?.throwIfAborted();
++    identidad.update(linea).update('\n');
++    yield { linea, numero: ++numero };
++    if (numero === config.limite) break;
++  }
++}
++
++function leerTrozo(linea: string, numero: number) {
++  const trozo = json<{ texto: string; sha256: string }>(linea, `trozo ${numero}`);
++  if (typeof trozo?.texto !== 'string' || trozo.texto.length === 0 || Buffer.byteLength(trozo.texto) > 8000 ||
++      trozo.sha256 !== sha256(trozo.texto)) {
++    throw new Error(`Texto o huella inválidos en trozo ${numero}`);
++  }
++  return trozo;
++}
++
++async function preparar(config: Config, modelo: string, previo?: Estado): Promise<Estado> {
++  const identidad = createHash('sha256');
++  const vistas = new Set<string>();
++  const lotes: Lote[] = [];
++  let bloque: string[] = [];
++  let bytes = 0;
++  let tokens = 0;
++
++  async function volcar() {
++    const base = `lote-${lotes.length + 1}`;
++    await writeFile(join(config.directorio, base + '.entrada.jsonl'), bloque.join(''));
++    lotes.push({ base, tokens, intentos: [] });
++    bloque = [];
++    bytes = 0;
++    tokens = 0;
++  }
++
++  for await (const { linea, numero } of seleccion(config, identidad)) {
++    if (previo) continue;
++    const trozo = leerTrozo(linea, numero);
++    if (vistas.has(trozo.sha256)) continue;
++    vistas.add(trozo.sha256);
++    const peticion = JSON.stringify({
++      custom_id: trozo.sha256, method: 'POST', url: '/v1/embeddings',
++      body: { model: modelo, input: trozo.texto, dimensions: DIMENSIONES, encoding_format: 'base64' },
++    }) + '\n';
++    const tamano = Buffer.byteLength(peticion);
++    if (bloque.length === MAX_ENTRADAS || bytes + tamano > MAX_BYTES) await volcar();
++    bloque.push(peticion);
++    bytes += tamano;
++    tokens += estimar(trozo.texto);
++  }
++
++  const huella = identidad.digest('hex');
++  if (previo) {
++    if (previo.huella !== huella || previo.modelo !== modelo) throw new Error('La selección o el modelo difieren del estado guardado');
++    return previo;
++  }
++  comprobarTope(tokens + lotes.reduce((total, lote) => total + lote.tokens, 0), config.topeUsd);
++  if (bloque.length) await volcar();
++  return { modelo, huella, lotes };
++}
++
++function colaLlena(datos: unknown) {
++  const texto = JSON.stringify(datos) ?? '';
++  return /(?:enqueued|queue).{0,80}(?:limit|full)|(?:limit|exceed).{0,80}(?:enqueued|queue)|(?:enqueued_token_limit|token_limit_exceeded)/i.test(texto);
++}
++
++class ErrorHttp extends Error {
++  constructor(operacion: string, readonly status: number, readonly cola: boolean) {
++    super(`${operacion}: HTTP ${status}`);
++  }
++}
++
++function apiPara(config: Config) {
++  return async (ruta: string, operacion: string, init?: RequestInit) => {
++    config.signal?.throwIfAborted();
++    let respuesta: Response;
++    try {
++      respuesta = await (config.fetch ?? fetch)(`https://api.openai.com/v1${ruta}`, {
++        signal: config.signal, ...init, headers: { authorization: `Bearer ${config.clave}`, ...init?.headers },
++      });
++    } catch {
++      throw new Error(`${operacion}: fallo de transporte`);
++    }
++    if (!respuesta.ok) {
++      const detalle = await respuesta.text();
++      throw new ErrorHttp(operacion, respuesta.status, [400, 429].includes(respuesta.status) && colaLlena(detalle));
++    }
++    return respuesta;
++  };
++}
++
++function idApi(id: string) {
++  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('Identificador de OpenAI inválido');
++  return id;
++}
++
++async function datosApi<T>(respuesta: Response): Promise<T> {
++  return json<T>(await respuesta.text(), 'respuesta de OpenAI');
++}
++
++type Api = ReturnType<typeof apiPara>;
++
++async function reconciliar(api: Api, intento: Intento) {
++  let consulta = '?limit=100';
++  for (;;) {
++    const pagina = await datosApi<{
++      data: (RespuestaLote & { metadata?: { n8njuridico?: string } })[];
++      has_more: boolean;
++      last_id: string;
++    }>(await api('/batches' + consulta, 'listar lotes'));
++    const lote = pagina.data.find(item => item.metadata?.n8njuridico === intento.creacion &&
++      item.input_file_id === intento.fichero);
++    if (lote) return idApi(lote.id);
++    if (!pagina.has_more) throw new Error('Creación indeterminada: no se encontró el lote por sus metadatos');
++    consulta = `?limit=100&after=${idApi(pagina.last_id)}`;
++  }
++}
++
++type Guardar = () => Promise<void>;
++
++async function enviar(api: Api, ruta: string, intento: Intento, guardar: Guardar) {
++  if (!intento.fichero) {
++    const form = new FormData();
++    form.set('purpose', 'batch');
++    form.set('file', await openAsBlob(ruta), intento.nombre + '.jsonl');
++    const fichero = await datosApi<{ id: string }>(await api('/files', 'subir fichero', { method: 'POST', body: form }));
++    intento.fichero = idApi(fichero.id);
++    await guardar();
++  }
++  intento.creacion = randomUUID();
++  await guardar();
++  try {
++    const lote = await datosApi<RespuestaLote>(await api('/batches', 'crear lote', {
++      method: 'POST',
++      headers: { 'content-type': 'application/json' },
++      body: JSON.stringify({
++        input_file_id: intento.fichero, endpoint: '/v1/embeddings', completion_window: '24h',
++        metadata: { n8njuridico: intento.creacion },
++      }),
++    }));
++    intento.lote = idApi(lote.id);
++    intento.estado = lote.status;
++    await guardar();
++    return true;
++  } catch (error) {
++    // Solo un rechazo explícito permite volver a emitir el POST.
++    if (error instanceof ErrorHttp && error.status < 500 && error.status !== 408) {
++      delete intento.creacion;
++      await guardar();
++      if (error.cola) return false;
++    }
++    throw error;
++  }
++}
++
++async function* filasApi(api: Api, lote: RespuestaLote): AsyncGenerator<FilaSalida> {
++  for (const id of [lote.output_file_id, lote.error_file_id]) {
++    if (!id) continue;
++    const respuesta = await api(`/files/${idApi(id)}/content`, 'descargar fichero');
++    if (!respuesta.body) throw new Error('Descarga sin cuerpo');
++    const flujo = Readable.from(respuesta.body);
++    for await (const linea of lineas(flujo)) yield json<FilaSalida>(linea, 'salida del lote');
++  }
++}
++
++function vectorFila(fila: FilaSalida) {
++  const { response, error } = fila;
++  if (error || response?.status_code !== 200) return undefined;
++  const base64 = response.body?.data?.[0]?.embedding;
++  if (typeof base64 !== 'string') throw new Error('Embedding ausente');
++  const vector = Buffer.from(base64, 'base64');
++  if (vector.length !== DIMENSIONES * 4 || vector.toString('base64') !== base64) {
++    throw new Error('Embedding base64 inválido');
++  }
++  return vector;
++}
++
++function usoFila(fila: FilaSalida, conVector: boolean) {
++  const uso = fila.response?.body?.usage?.total_tokens;
++  if (!conVector && uso === undefined) return 0;
++  if (typeof uso !== 'number' || !Number.isSafeInteger(uso) || uso < 0) throw new Error('Uso de tokens inválido');
++  return uso;
++}
++
++function errorFila(fila: FilaSalida) {
++  const codigo = fila.error?.code ?? fila.response?.body?.error?.code ?? null;
++  return { sha256: fila.custom_id, codigo, http: fila.response?.status_code ?? null };
++}
++
++function ficheroTemporal(ruta: string) {
++  const temporal = ruta + '.part';
++  const bloque: Buffer[] = [];
++  return {
++    iniciar: () => writeFile(temporal, ''),
++    agregar: (datos: Buffer) => bloque.push(datos),
++    async vaciar() {
++      await writeFile(temporal, Buffer.concat(bloque), { flag: 'a' });
++      bloque.length = 0;
++    },
++    publicar: () => rename(temporal, ruta),
++  };
++}
++
++async function huellasEsperadas(entrada: string) {
++  const esperadas = new Map<string, number>();
++  for await (const linea of lineas(createReadStream(entrada))) {
++    const peticion = json<Peticion>(linea, 'entrada del lote');
++    esperadas.set(peticion.custom_id, estimar(peticion.body.input));
++  }
++  return esperadas;
++}
++
++function rutaEntrada(dir: string, intento: Intento) {
++  return join(dir, (intento.entrada ?? intento.nombre) + '.entrada.jsonl');
++}
++
++async function recoger(api: Api, dir: string, intento: Intento, lote: RespuestaLote) {
++  const prefijo = join(dir, intento.nombre);
++  const esperadas = await huellasEsperadas(rutaEntrada(dir, intento));
++  const bin = ficheroTemporal(prefijo + '.f32');
++  const huellas = ficheroTemporal(prefijo + '.huellas.jsonl');
++  const errores = ficheroTemporal(prefijo + '.errores.jsonl');
++  const ficheros = [bin, huellas, errores];
++  let reales = 0;
++  let pendientes = intento.tokens;
++  let enMemoria = 0;
++  async function vaciar() {
++    for (const fichero of ficheros) await fichero.vaciar();
++    enMemoria = 0;
++  }
++  for (const fichero of ficheros) await fichero.iniciar();
++  for await (const fila of filasApi(api, lote)) {
++    const id = fila.custom_id;
++    const estimados = esperadas.get(id);
++    if (estimados === undefined) throw new Error('Huella desconocida o duplicada en la salida de OpenAI');
++    esperadas.delete(id);
++    const vector = vectorFila(fila);
++    reales += usoFila(fila, Boolean(vector));
++    if (vector) {
++      pendientes -= estimados;
++      bin.agregar(vector);
++      huellas.agregar(Buffer.from(JSON.stringify({ sha256: id }) + '\n'));
++    } else {
++      errores.agregar(Buffer.from(JSON.stringify(errorFila(fila)) + '\n'));
++    }
++    enMemoria++;
++    if (enMemoria === 128) await vaciar();
++  }
++  if (lote.status === 'completed' && esperadas.size !== 0) throw new Error('Salida incompleta para lote completado');
++  await vaciar();
++  for (const fichero of ficheros) await fichero.publicar();
++  intento.tokensReales = reales;
++  intento.tokensPendientes = lote.status === 'completed' ? 0 : pendientes;
++}
++
++async function nuevoIntento(dir: string, lote: Lote): Promise<Intento> {
++  const anterior = lote.intentos.at(-1);
++  if (!anterior) return { nombre: lote.base, tokens: lote.tokens };
++  const nombre = `${lote.base}-reintento-${lote.intentos.length}`;
++  if (anterior.rechazoCola && anterior.tokensReales === 0 && anterior.tokensPendientes === anterior.tokens) {
++    return { nombre, tokens: anterior.tokens, entrada: anterior.entrada ?? anterior.nombre, fichero: anterior.fichero };
++  }
++  const existentes = new Set<string>();
++  for await (const linea of lineas(createReadStream(join(dir, anterior.nombre + '.huellas.jsonl')))) {
++    existentes.add(json<{ sha256: string }>(linea, 'huellas guardadas').sha256);
++  }
++  const destino = await open(join(dir, nombre + '.entrada.jsonl'), 'w');
++  try {
++    for await (const linea of lineas(createReadStream(rutaEntrada(dir, anterior)))) {
++      if (!existentes.has(json<Peticion>(linea, 'entrada del lote').custom_id)) await destino.writeFile(linea + '\n');
++    }
++  } finally {
++    await destino.close();
++  }
++  return { nombre, tokens: anterior.tokensPendientes! };
++}
++
++function balance(estado: Estado) {
++  let reales = 0;
++  let pendientes = 0;
++  let estimados = 0;
++  for (const lote of estado.lotes) {
++    estimados += lote.tokens;
++    reales += lote.intentos.reduce((suma, intento) => suma + (intento.tokensReales ?? 0), 0);
++    const ultimo = lote.intentos.at(-1);
++    pendientes += ultimo?.tokensPendientes ?? ultimo?.tokens ?? lote.tokens;
++  }
++  return { reales, pendientes, estimados };
++}
++
++function controlLiquidacion(config: Config, estado: Estado) {
++  let avisados = 0;
++  return (nombre?: string, status?: string) => {
++    const { reales, estimados } = balance(estado);
++    const coste = costeUsd(reales);
++    if (nombre && status) config.progreso?.(nombre, status, reales, coste);
++    if (coste > config.topeUsd) {
++      throw new Error(`Coste real ${coste} USD supera el tope de ${config.topeUsd} USD (${reales} tokens reales, ${estimados} estimados)`);
++    }
++    if (reales > estimados && reales !== avisados) {
++      console.warn(`Aviso: ${reales} tokens reales superan los ${estimados} estimados`);
++      avisados = reales;
++    }
++  };
++}
++
++type Liquidar = ReturnType<typeof controlLiquidacion>;
++
++async function consultar(api: Api, dir: string, lote: Lote, guardar: Guardar, liquidar: Liquidar) {
++  const intento = lote.intentos.at(-1);
++  if (!intento?.lote || intento.tokensReales !== undefined) return;
++  const remoto = await datosApi<RespuestaLote>(await api(`/batches/${intento.lote}`, 'consultar lote'));
++  intento.estado = remoto.status;
++  if (TERMINALES.includes(remoto.status)) {
++    await recoger(api, dir, intento, remoto);
++    intento.rechazoCola = remoto.status === 'failed' && colaLlena(remoto.errors);
++    await guardar();
++    liquidar(intento.nombre, remoto.status);
++    return intento.rechazoCola ? 'cola' : undefined;
++  }
++  if (!ACTIVOS.includes(remoto.status)) throw new Error('Estado de lote desconocido');
++  await guardar();
++  return 'activo';
++}
++
++async function despachar(api: Api, config: Config, estado: Estado, lote: Lote, guardar: Guardar, reemplazos: Set<Lote>) {
++  let intento = lote.intentos.at(-1);
++  if (intento?.lote) {
++    if (intento.tokensReales === undefined || intento.tokensPendientes === 0) return;
++    if (reemplazos.has(lote)) throw new Error(`El reemplazo de ${lote.base} terminó con huellas pendientes`);
++    reemplazos.add(lote);
++    intento = undefined;
++  }
++  const { reales, pendientes } = balance(estado);
++  comprobarTope(reales + pendientes, config.topeUsd);
++  if (!intento) {
++    intento = await nuevoIntento(config.directorio, lote);
++    lote.intentos.push(intento);
++    await guardar();
++  }
++  return await enviar(api, rutaEntrada(config.directorio, intento), intento, guardar)
++    ? 'enviado' : 'cola';
++}
++
++async function reconciliarPendientes(api: Api, estado: Estado, guardar: Guardar) {
++  // Reconcilia todas las creaciones indeterminadas antes de iniciar nuevos trabajos.
++  for (const lote of estado.lotes) {
++    const intento = lote.intentos.at(-1);
++    if (intento?.creacion && !intento.lote) {
++      intento.lote = await reconciliar(api, intento);
++      await guardar();
++    }
++  }
++}
++
++async function consultarPendientes(api: Api, dir: string, estado: Estado, guardar: Guardar, reemplazos: Set<Lote>, liquidar: Liquidar) {
++  let activo = false;
++  let cola = false;
++  for (const lote of estado.lotes) {
++    const consulta = await consultar(api, dir, lote, guardar, liquidar);
++    activo ||= consulta === 'activo';
++    if (consulta === 'cola') {
++      reemplazos.delete(lote);
++      cola = true;
++    }
++  }
++  return { activo, cola };
++}
++
++async function despacharPendientes(api: Api, config: Config, estado: Estado, guardar: Guardar, reemplazos: Set<Lote>) {
++  let enviado = false;
++  for (const lote of estado.lotes) {
++    const envio = await despachar(api, config, estado, lote, guardar, reemplazos);
++    if (envio === 'cola') return 'cola';
++    enviado ||= envio === 'enviado';
++  }
++  return enviado ? 'enviado' : undefined;
++}
++
++async function ejecutar(config: Config, estado: Estado, guardar: Guardar) {
++  const api = apiPara(config);
++  const esperar = config.esperar ?? (() => pausa(30_000, undefined, { signal: config.signal }));
++  const reemplazos = new Set<Lote>();
++  const liquidar = controlLiquidacion(config, estado);
++  liquidar();
++  await reconciliarPendientes(api, estado, guardar);
++  for (;;) {
++    config.signal?.throwIfAborted();
++    const { activo, cola } = await consultarPendientes(api, config.directorio, estado, guardar, reemplazos, liquidar);
++    const envio = cola ? 'cola' : await despacharPendientes(api, config, estado, guardar, reemplazos);
++    if (envio === 'enviado') continue;
++    if (!activo && !envio) return liquidar();
++    await esperar();
++  }
++}
++
++function validarConfig(config: Config) {
++  const modelo = config.modelo ?? MODELO;
++  if (modelo !== MODELO) throw new Error('Modelo sin tarifa y dimensiones verificadas');
++  if (!config.clave.trim()) throw new Error('Falta OPENAI_API_KEY');
++  if (!Number.isFinite(config.topeUsd) || config.topeUsd <= 0) throw new Error('OPENAI_TOPE_USD debe ser un importe positivo');
++  if (config.limite !== undefined && (!Number.isSafeInteger(config.limite) || config.limite < 1)) {
++    throw new Error('--limite requiere un entero positivo');
++  }
++  return modelo;
++}
++
++export async function embeber(config: Config) {
++  const modelo = validarConfig(config);
++  await mkdir(config.directorio, { recursive: true, mode: 0o700 });
++  const ruta = join(config.directorio, 'estado.json');
++  const candado = join(config.directorio, 'ejecucion.lock');
++  const bloqueo = await open(candado, 'wx', 0o600).catch((error: NodeJS.ErrnoException) => {
++    if (error.code !== 'EEXIST') throw error;
++    throw new Error(`Hay un candado en ${candado}; comprueba el PID guardado antes de retirarlo`);
++  });
++  try {
++    await bloqueo.writeFile(String(process.pid));
++    const texto = await readFile(ruta, 'utf8').catch((error: NodeJS.ErrnoException) => {
++      if (error.code !== 'ENOENT') throw error;
++    });
++    const estado = await preparar(config, modelo, texto === undefined ? undefined : json<Estado>(texto, 'estado'));
++    async function guardar() {
++      await writeFile(ruta + '.part', JSON.stringify(estado, null, 2) + '\n');
++      await rename(ruta + '.part', ruta);
++    }
++    delete estado.error;
++    await guardar();
++    try {
++      await ejecutar(config, estado, guardar);
++    } catch (error) {
++      estado.error = String(error);
++      await guardar();
++      throw error;
++    }
++  } finally {
++    await bloqueo.close();
++    await rm(candado);
++  }
++}
+diff --git a/tests/fixtures/openai-real/embedding-sincrono.json b/tests/fixtures/openai-real/embedding-sincrono.json
+new file mode 100644
+index 0000000..9c643aa
+--- /dev/null
++++ b/tests/fixtures/openai-real/embedding-sincrono.json
+@@ -0,0 +1 @@
++{"object":"list","data":[{"object":"embedding","embedding":"ACCAvACA9DsAINU7AKBIvADgQLwAYAO9AODcvAAgEj0AwKO7ACCQOwAgyjsAoCQ8AKDLvADAo7sAoEk7ACBbPQBAGL0AoM68AMC3PAAAVL0AoBI9AKCCPAAgDj0AQCQ9AEDKOwBA4TwAoKi8ACBJPABgkzwAYBk9AAC1PABA/TwAINY7AGDvvABgkbsAIJu8AECTPADAP7wAANG8AIASOwBAy7sAgKc8AACevACAAD0AgMk8AGDZPAAgLD0AwAo9AGC5vABgqjwAwDg9AGCfuwBgDT0AIKy8AABougBAszwAgKU8AKAOPQBAebwAQK+9AMALvQBgirwAoBe6AKBPvQCgxrwAYAC9AODZuwCAPz0A4JE8AGCTvACgI7wA4N68AICpOwDAETwAgFe8AIDAOwBAEzwAIBu8AED1OwDg4LwAoDw9AAANvAAgFj0AYCI9AECaPAAAVT0AQM28AGBOvQCAdDwAoMu8AKAgOwDgWTkAYFk8ACCovADgBz0AoH08AKBRvADARLwAgD+7AOBduwCgMr0AICW9AIDJOgCgpLsAYMc8AIAjuwCAhbwAID08AKD8uwCAdj0AYKC8AMC4vABAJLsA4Ni6AKB7vQBA0LwAwP+7AMAoPQCg9rwAQBe8AODjPAAgkDwAQGm8AOByvABAF70AgJ05AOAZPQBA+7sA4J68AKCrvAAAy7wAIIs8AOAfvADAmjsAAAe9AACSvABAAb0AYFg8AMDoOwAg8zwAAG08AGB/PABAAD0A4Ay8AACbPABg/bwAQC87AADGugAgozwAwIe8AMCnvADgjboAQEw9AAABPABg7DwAYCy9AIA0uwAAET0AIBM9ACDgPABgbbwAwCA9AGD8vAAAuLwA4AA8AIBcvAAgx7sAACU9AEDhvADAGzwAYKq8AMDSPABAdL0AQBe7AKCDvACABr0AQE49AAAoPQBAnTsAYOa8AGCTvAAgVTwA4HM8AIAWvACAoTwAYLs8AGBGPQBAkzwAIBw7AECpOwAAJb0AwME8AGC1uwDg4rwAwI+8AMA7PQBAYLwAAM68AGAWvAAg1rwAQOY8AGDkuwCAtzwAYCc9AIAavQCAVj0A4Pg7AKDNuwAgD70A4Ie6AKAbPQBAqrwAwCI9AMAhPQCAljsAYDe6AACRPAAguLwAICu8ACAOvQAgpLsAwDG9AODfuwCgdzwAYK88ACAcvAAgvzoAgCI9ACAdvQAgSDwAYCk7AGDBOgCAGroAIMG8ACC1vAAAfT0AoMy8AMC2PACgfTsAgFm8AIDxvABABTwAYNW7ACBDPQDAkzwAgDw8AKD4OgDguz0AoA07ACDXugAAersAoMs8ACBqvAAgbLwAYIC7AABXPABgALwAYCe9AIAxOwAgprwAQIa8AODYPAAgKL0AALM8ACDXvABAOb0AAAk9AECVugBgZr0AoBe9AOAiPQBgwbwAwPW6AMCMPACgJLwAwKI8AOAbPQDAljwAIBI9AICyPABAZr0AACY8AEDfOgAAfbwAwBS9AKBgOgBg0jsA4Ay9AMAYPQDggDsAoHw7AICCPAAgd7wAYDK9AEDdPADg8rsA4GY8AAAlPAAg7rwAgKQ8ACBYPACgjjsAoAY9AEDRvACg/rwAoLQ8AMAZPABAOz0AoGK8AICIPADgtbwAYC27AOB8uQCgZL0AoBq8AABvPADgq7wAAFO7AICSPABgrToAgDW8AECYOgDger0AoMk8ACBxPABArr0A4Nw7AAAevADgtzoA4J+8AOCDvQCAc7sA4Be8AOAmPQAgRLwAoLk8AEDOugBAZTwAwIs8ACAzvQDA8bwAIJG8AGAKvQDg5TwAoPi7AMCCvQCAFj0AoGS8AIDaOwBgJLwAYLM5AACKPABg8rsAoDO7AKDmOwAgjTwAgDa8AOC1vADgmzsAgG08AOBwuwAA+zwAgDS8AECKvADAuToAgCI9AMCvPAAAkjwAIFY8AOBkvACAhrwAIPY8AEA3PADA1zwAgD69AKDnPACgT7wAIMS8AODwPABAEToAwKW7AICEvADAnrwAoKU8AOBzPQCA4TsAwOc7AOASvAAAEjsAoOa8AACPvABgQb0AoDw9AKAavQCA9bwA4JW8AKARPQAgJjwAIDM9ACCMOwCgBz0AoDC9AICpvACAQb0AYFs8AGB/ugBgqDwAAGe6AGCbPADgvTwAYNY7AMCHuwCg5bwAIIM8AKCFvADgh7wAgJy8AIBiPACgP70AQA87AOA/vAAgNT0AgN68AADrOwCAgzwAIF28AICnOwAAnTsAgIA7AABLvAAgHT0AgCI8AKAbPQCgBDwAYLg7AGATOwAAQD0AQFG8AICVOwDAXbwAAKo6AOD7PAAAjzwAoLi7AKBJvAAgGLoAQDo8AGBCPQDgejsAoGE8ACDgOwBgMbwAgJK8AKCgPABAXTwAwI08AOCTPABgUzwAwO08AOCsvAAADj0AgIK7ACBAPQBgkjkAgJo8AABAvADAnrwAQAq9AEBEOgCA1jcAYLS8AAC7PACAv7wAQIa8AGDoPADgNTwAQAO9AMBYvADgr7wA4Mg7AEAAvAAglbwAIPA8AKB9vACgZTwAQMO8AGA5PQDAx7sAwIq8ACB4uwDg9LsAoGq8AGAMPABgUzwAICe8AMBFOgCAwTwAAKq8AAAsPADA7LwA4EE7AEC1PACA17wAoEe8AGDNugDgAjwA4Iu8AMBquwCgjbwAACo9AAAIPQCgFD0AQJi8AIARPAAABz0AIAS8ACALvACgAjsAQKY8AMAMPABgfbwAgCm8AEBmugBAFDwAgJC8AIDMuwDgPjwAgPm8AICcPAAAlzwAoPs6AODZuwBAwbkAIN27AGA6vQAAmbwAYDq8AKApPADgKjwAIIS8AGBZugBA5zwAoDW8AAAbPQDgW7wAwNs8AOAGvABAh7sAIJK6ACDbuwAgx7wAYLY8ACCQPADAl7sA4Li8AKCbOwBgW70AgDw7AIAUvQDA1DwAIJw8AECJuwAATzwAoOw7AIBMPAAgHj0AwFk9AAAOPQBgGr0AAKi6AGDRvACgAbwAAGY7AIB5PACAALwAAAA9AGDOuwCAlzsAICy8AKDIOQBArjsAQE+8AIAVPQCgybwAgO+8AIDZOwDgrLwAgHs8AIA1vACgJDsAABy8AODDuwAAwbwAAKq6AECbugAgGbwAIJc7AIC4vAAALLwAINm7AEBeOwCgXrwAoP47AGDYOwBgazwAANi8AEAkPQBgp7wA4JM7AKAHPQDg2rwAAFc8AAAqvADgibsAAMC8AMAMvQAAgrwA4Fg8AEBHPAAgkrsAoGQ8AMDEvADgqTwAANc7AKBUvADg3bsAoI26AIA2PADA0DoAYJQ8AIAQvQCgDDwAgJs8AICTuwAAj7sAoCc9AICQuwDguzwA4GI7AMC1vACARTwAYBW7AACqOgCgRj0AQLK8AGDVvACgab0AwCs8AOCIOwDALboAgKu7AKAWvAAggzwAAMw8AODlPABAHbwAANi8AIA8vAAgFL0AYNM7AMDEPADg4ToAQDo8ACAXPAAA47sAwNA7AMCsPACAQLsA4Ig9AOD0PADAubwA4I07AOCjPADgCb0AQH+7AACRPAAg3jsA4JS8ACAOvACgjzwAwAC8AKD6vABAJz0AANW8AOC1OwAAOzsAwOu7AEDiPACAhLsAQLi7AKBeuwDgjbwAQCg8AOAnvACgZ7wAwC45AICpuwDAWzwAIMe6AODZvADAPLwAwF27AABNvAAASjsAoCG8AMCxvAAAzbsAIA88AKB4PACAHDwAwKc8AICRvABgLb0AoEs8AIAFPQAg8DwAIBe8AACqvAAAKbsAIBG9AMCivAAgCToAYEm8AEANvADAObwAAG28AIC9OgCAsjwAYLW8AGAhOgDgtjwAIMg8AKDmPABAtTsAQCq8AGCuPACANzwAwMC8AOABvACAs7wAYCY8AODkuwBA+zwAQIA7AAArvQBgObwAYOS8AEBDuwCABL0AgJA8AODfvABAIr0AAJE7AACkvAAA0jwAYOk8AIDXPADAibwAYGk7AEBkPABACL0AwJi7AODLuwCgfLwAIC47AOA9PQCgA7wA4Ks8ACDbPADAMD0AIKs8AODzOwBA9jwAIJo8AEDNvAAAmDwAAL+8AICPOwCAQTwAgPc8AGABvADA17sAQGS8AIBhuwBg0jwAgBO9ACAMPADgMTwAoFQ8AEAbOgAgAj0AwFC8ACBcOgDAwLwAYNc8AABFOgAgGzwAAJw8AGBGPABgUTwAwAM7ACCNuwDg+7wA4KM8ACB4OQDAgzwA4La8AICevADgy7sAwBo9AODxPADAOj0A4AI8AOCCvACgbLwA4Fq8AEDHvACAKbwAgDU9AADBPADgAbwAQKs8AODaPAAg7DsAwDq6ACCDvADARDwAwCG8AOBLuwDAgzwAABw8ACCmPACg4jsA4EK8AIDFPABg2DwAgJ88ACCyPADgurkAAFA8AKADvQDAWDwAoGy7AECbPADAqroA4KC8AADmOgAAHT0AoGe8AIA8PABA5jwAQOE7AMApPACgi7wAgCo8AOCZPABADL0AwD47AEBdOgBAiDsAoOO8AODLPADAHz0AgLw7AOAsvADgfLoAYJo8AADwvAAAEb0AoIk6AADHvAAgBDwAQOC7AGBNvACAXzwAANU8AACxuwBAuLwAwBc9ACCaugDAqrwAYDc8ACCDvAAgQb0AAIY9AICQPADgizoAoE48ACCyvAAgBL0AIFi8AIDePAAATLwAgL+8ACDTvADgjDsA4Lk8AOCqvABAGL0AIJW8AGApPACgrbsA4OA8AACbOwDA2rwAQK+6AMCMvABAFrwAQCO7AIAdvQAAHrwAgO87AKA6PAAA+7wAAGW7AIAgvQBAB70AQEA7AAAFPACAWbwAANI8AACzuwCg3joAgHg6AMCPvACALD0AIDi9ACCDOgCg1bwAgPO8ACCSPACAcbwAwFk7AKBRvACAtDwAgKg8AMA3PADA07wAgDW4AID7uwDgHjsAoJk8AEBIPQAAer0AoCS8ACAVPQAAHDwA4PM7AGAqvQAgMbwAwLc8AAAFvADg8joAgIO8AAC0OwBA6DsAwIC8AGBtPQBAyzwAQLA8AEA2vADgNzsAgAo8AEBlPABglDwAwMO8AMAJPAAgwDsAoKK8AEAUPQDglLsAYD07AECfOwCg+zwA4Ey8AICWOwCAFLwAABm7AKASvACACD0AYOY7AIAOvQCgkLsAwPG8ACDfPACAJbwAIIO8ACBKPACA4zwA4GA8AEBGugCgwTwAYP88AAA5vAAgRz0AgIW8AMDwPADA1zsAIBY9AOD3OwCgDzwAAOS8AOAZvABADD0AoD08AADPPACABrwAoAK9AAAxuwCAkbsAIJC7AMC+PAAgRD0AoGO8AODiuwBg5jsAIIi5AECBvAAAUTsAQIs8AOCIugDgmTwAYEM8AODYvACAlTsA4JA8AIAFPAAA0bwAwK+8AKDquwAgs7sAwDq7AOAHvABARTwAwJy8AKCQPADglzwAwK28ACDhvAAAsrwAgCy8AGBQvACgobwAIMW7ACClOgCA8rsAgDW7ACAPvQAg9bwAIO68AEAYvABAiDsAwJw7AKAlOwBAJLsAwGw8AMDnuwAAtroAIPY8AICsugBgwDoAYO88AABlPAAg2LwAAMk8AGBmPAAAqDwAwMY7AEDHPAAAo7wAQKI7ACCRPABAj7wAANM6AAASuwBA37oAgCQ8AADPuQBAjbsAYJ48AID0PABAs7kAIDA8AKDkugBALDsAAOO8AOAcPAAgcLsAoL88AOA5OgCAlbwAIBk8AGBvvAAgcbsAQJi7AGBSOwAAjbwAoJk8ACCZuwDA2DwA4HS8AIC/vACAm7wAYCw7AODBvAAAULoAgIs7ACANPAAARjwAAJA8AMDpPADAcjsAoGk8AICzvABgFjwAIBo8AICnugCgFzwA4N87AGCOOwCgsrwAQIa7AKABPAAAY7gAIEi8AKAwPQCgMDsAAH47AOD0OwDAFzwAoI28AMCEvACAe7sAwIg8AAAAuwCA3jsAIAM8ACCRvAAA0zsA4B69AKA9vABA4joAwNS8AIAQOwBgnTwAgD68AMCsPAAAy7wAwHO8AGCMuwDgtLwAwN28AICRvADA7bsAQMa7AICPOwAgkzkAgCe8AEAZvABAR7wAwMi8AECAvADgTLwAQEc8AMDaOACAsLwAAIc8AKADvQBgujwAIEa8AOCsuwAAyLwAwJ+8AMAjuwCgFrwAQHu8AICyuwDgFD0AYFe7AMAGuwAAuDwAgI68AED2OgBA3zkAYDe8AMAiOwCgGTsAoBI9AGBEPACAnrwAoCY8AIBcvACAkLwAAAc9AGCOvACg0TwAoAK9AKAavADAoTgAINs8AGDbPADAFz0AwMM8AIC1OwCgHDwAoCQ8AKATvAAgA7sAIEC8AOCYOwCAdTsA4Cu8AIDLOwAA8LwAADM9AEDkPABAZrwAYFi8AADWPADAgTwAwA88AGCpvAAgdjwAQLk8AKA3PACAKDoAgKg8AEAgPAAgMjwAII08AEAyPACA37wAoJg7AMAvPACgzroAAOq7AIBvOwCgB7wAYLG6AEC6OwDAoTwAgL+8AGCMvABA47wAoMi7ACAtPAAgJz0AQHw7AEBSvADAhLwAQPO7AEAAPQAA+zoAIDI6AMDQuwDgyTsAoMk8ACCDOwDgODwAIBI9ACBxPAAAmjwAAIa8AMCXPADAH7wAoMi7AOBgvACAQrwA4KC8AGDmugAA/TsAANI8AKCZOwCgGLwAABk7AGChPACgAr0AIDO8ACCAvADARrwAAO48ACADPQAgPbwAgGE8AGDAPACAprwAYNW7AGCIvABgajsAwGi7AICHvABAhjsAoJc7AEDQOwAAkLsAQNy7AAAIuwBABzwAADW8AMCsuwCAczwA4KC8AMD1uwCg+joAIDw8AKBKuwAgmbwAANM8ACBKvADAxbsAwIy8AIC4vADAGDwAIDQ8AOBmOwDAHbwA4DM8AKBDuwDgzrwA4HA8AOCtPACgyDsAwMQ7AKBsPAAgxrsAgNi6ACAcPQAABzwAoLW7ACC/vADgSLwAoAm7ACAkPACATLoAYAa8ACBbOwDgnzwAIDM7AICquwCAbTwAQMi5AGD/vADgdbkAQLs8AMBRvAAgCLwAIIa8ACAKvQDAK7wAQB29AKA7PABgQ7wAoJa8AGCYvADABLsAgB48AOCXvABARTwAwIK8AACXPAAgczsAIOG8AIAEPABgU7wAoK64AKBTvACgCTwAAJO8ACCQvACg1LwAYCK8AKCnuwDAhjsA4D67ACASvABAzLwAwME6ACBEPADAFz0AYFA7AACJPADA1LwAIPK8AOAsOwBg2bwAoOW8AACSOwCAe7wAQOG7AMC7vACADTwA4B26AAAVPQDAozwAIEI8AKBPvAAgKzwAoPq8AIATPAAANTsAoGU8AIAivABAgDwAANE6AACbPACAnjsAgAs6AACXugAgjDsAQIi8AOD1OwDgYbwAwFc8ACACPQBgcDsA4KO7AEB7vABAmLsA4EO8ACBIvQBACbsAgFa8AGA1vABgx7wAgLS8AMCKvADAkTsA4Ju8AIDcOwAgrLwAoMG8AEB3OwCgUzwAgBA8AABsPABgcTwAINq8AICSvABAirsAYB28AOAhPADgNb0AALw8AKCOOwCg5jwAoBs8AIDWOgCghjsAAGK6AADOuwCg1bsAQAw8AGDxOwCgmTwAoGM8AEAhPABgcjwAwJg8AAC3vAAgb7sAYDo8AGA1PQCgNT0AQOE7AAD9NwAgyLwAwLm8AOBPPAAAP7sAYBe9ACAVvABA97oA4GA8AACRvADA9LsA4Ag8AIArOgBAxrwAQKu7AGDovAAgl7sAYJu8AGC8vABglTwAIJS8AIBGPACAj7wAYKA8ACBsOwBgCb0AoLu6AADjPADgNrwAoAG9AMAbuwAgBLsA4CI9AKAlvQAgbzwAYCe8AKB7uwBgt7sAQLs8AGDUugCgGrsAwDo8AMBUOgAARzwAQL08AKACvQBACD0AIAY8AICrOwCA3TwAQM66AKDkvADg9boAIPO8AIAzOwCAJz0AgIk8ACBTvAAAjDsAQCA8AICQvADgh7oAQJe7AED+uwDgS7wAwGe7AEBpuwBghzoAoII8AECnOgCAcjsA4No8AGDvOwDgfDwAYL+8ACApvAAAfLwAAKS7AACtvACAHbsAgBA8AEDHuwDAMzsAQN46AGBauQDAirsAIJk8AMANPABgDrwAgJ+5AKA2PAAAx7sAYEE6AOAnPADgJzwAQAQ8AKAXvAAg7bsA4Ci6AGCKuwCgPDwAIDW8AGDouwBgKTwAQOm7AKBDPAAASLsAgBY7AGAcPADgCLwAQA48AECyOgBAEjwAwIg6AOBmPABgQrsAYKo8AGCCPACALD0AoKa6AADOuwBgCjwAICA8AEBkPAAA+jsAIFa7AAC0vACAjzwAwH+7AIDAOwBAybsAoE68AGATvADA1DoAoMO7AADSugDA8TwA4OS7AECBPADghDwAoKS6AGCDPAAAv7sAoII8AIBZuwBglDwAwNm7AECYvACAoDwAQFE6AICKugAAfzsAgGM8AACqPACgebwAgK88AOCOPABglbsAQMg7AGBxvADgezwAwLs8AADAvADAObsAgJ+7ACCEuQCgvLwAQLm8ACCJuwCgDbsAoNU7AIB3OwAgDToAYMO6AAC/PAAANjwAwFY7AEBhPADgTjwAYDg8AIC9vAAA6jwAQN48AAChPAAATrsAYIe6AKAVvACgLjwAIBo8AIDAuwDgRLsAYAQ8AMBZPABAtrsAACw7AABoPABAijwAIEY8AKCouwBgiToAgEM7AAAqugAgyTsAwBS8AMAiPQAAM7kAYNu7AKCyOwDAq7sAgKg8AGBHvADA7LwAICU8AAChOwDA6TsA4M67AECXugBgm7sAYLm7AEAIuwBABD0AYAe7AKB8vADALLwAoLu8AAAWvACAh7wA4LW7AOAAvQCAEjoAAI+8AED7vADAQTwAgAM9AGD8uwDgLDwAYLY8AEBlvABgPDsAwN28AKD3OgBgIr0AILK7AICbOwBgvbwA4Kq7ACCJvAAAZTwA4Ik8AGANOwCgjzsAYFQ8AGCaOwDA07oAYKC8AABMPAAgg7wA4Ce8AMDxvAAASzwAoP47AOCgugBgCDoAIDG8AKBkvACAHDwAAGO8AID2OwAA6bsAANM7AOCjuwAgyDsAIN26AGBVvACgl7wAgHA5AGBkPADA27sAQDo8AMDzOQDAJDsAIAE7AEAGuwDA1bwA4BO8AAAuuwCAmzwA4GI5AID6PADgBzwAoIe8AEC5PADAI7wAwJg7AAAJPACge7wAwIs8AECiOgAgj7kAgJI7AMBYPAAgkTsAYG88AOCNOwAgR7wAoM27AIAdvACAkLwAwMe7AOB4vABgnrwAAJa8ACCruwAAUbwAoAO6AAAMPADA3LsAAP+7AGBvPACg0TsAgJ+6AKALuwBgiLwAQAG8ACDTuwBgiLwAwLq6AKAXPAAA5bwAoLs8AACmvACAmroAoOS8AGDXuwBgoDsAoEC8AOAVvAAAoToAACq8AECTvAAAC7wAoAo5AEBjPABgGDwAoKa8AOCHPACACbwAoKk8AACjPAAAWDwAQKM7AICTvACgZzwAwAq8AOBduwAg8bsAwDm8AGDpvACAHL0AAJY7AAA/PAAAlrgA4Cw5AAD6OwDgYbkAAKK8ACCPOwAArrcAIEk8AIAfuwDA3DwAoB+8AKCyOQBggzwAYAS8AIA0vAAgnTsAQCK7AGAHPABgO7wAQBm5AIBZPAAgCrwA4Hu8AIAbPADA8rwA4Ck8ACCSuQDAMDoAQIs7ACAMvAAggTsAoA+9AIATOwCAxjsAoJw8ACCEOwAg8DsAQKK7AABvuwDg9TsAINa7AKB7vACgxLwAoCq8AADUOwAgj7sAgAQ7AIA4vABgkrwAQDK8AOAHPACgXjoAoIk8AGBlvACA8jsAAO67AECDvACgrLwAQJQ6AED0OgDgvLwAQN68AMAhPAAgDLwAoCe8AGDCPACgYzoA4Fs8AKBqugCAg7wAAAc7AIApPABgVjwA4IM8AAC9PABgAbwAYOa7AMBDugCgaTwA4HW8ACBzPABgBrwAYLW7AMAIvQAgcjwAwIa8AIChPADg27sA4Ma7AIAEOgBA9zwA4Ku8AGC9vAAAALwAQMY6ACDCOwDgAzwAILy7AOCGPACA7zwAoP85AOASPAAgK7wAYIc8ACAIvABApzsAoCQ8AECKOgAgFrwAYIw8AACoPADALTwAIJC8AABSOwDgyrsAQKK8AIDEOwBgvDwAQNK4AKCEvADg4jsAAKs6AACSOwDgTrwAoF48AEDfvACg/jsAAOQ8AOB3uwDAxrsAwFm7AOBDOgBgwzsAwAu8AOCWuwCgd7wAQKS8AKD/OwCgq7sAoCs7AICJuwAAIT0A4BO8AAB+vACAYTwA4Ii8AGD+uwBAQ7wAIMm6ACADvADAk7wAIKG8AECiPADAlTwAwKU6AEAYPAAgXjwAAHo8AIAFOwBARrwAYC48AMAiOgCgL7sAoGc8AMAyPABg0joA4JO7AECBPABgWDsAYBQ7AAABOwDA7DwAwLq8AOCQPACgf7wAgJS7AECUuwAAlroAYB08AOBMPABA9LoAgEQ8AMDavADg8TsAYIe8AIBMPAAgt7sAwDm7AIDevAAglbwAgMQ7AADrugDgproAINi7AMBuvAAgvTsAwIK5AOCrPACAhToAgCQ7AADFvABAYLsA4GE8AGBGPACgTDwAwIG7AKBKvAAgMroAgFy8AIDuPADAl7sAYGa8AEBFuwBgZ7wAYIA8AMAEPACA47wA4Ik8ACCAvAAgVTwAoJ27AOBevAAAkLwAYBQ8AMCevADAAzwAIKy8ACC7OwAgmrkA4Mo8AACqPACgsTwAAFe8AADsvADgz7sAIJu7AEC5PAAA77sAYOY7AIDaOgCAw7wAIPK6AGAOvABgpTsAwIe6AMByOwAgPDsAgEo8AOC1uwBgHLwA4Ey6AADqvACg+LoAoMa7AICnOgDgNLwAYBO7AGCjvADgerwAADu6AOAqvQCAijoAQJS8AMA6vABAkLwAgKi7ACC+OgBgmDwA4MO8AMA0PACAs7wAQDK8AMDauwCgqTgAgHi8AOCevABA4jsAAFa8AACKOwDArjwAQIY7AGBqPADgPzwAQDu8AIBcuwAAe7wAQLw7AOCsOwBAUjwAwOw7AABtOgDAWrwAICc6AAADPACA7rsAAGg8AEB0vABAvLwAIAI8AOCaPADAibsAwKE7AKC9uwDgC70AgIe8AEAlPAAASLwAYFA7ACBIPAAA0DwAoM67AODYuwAA5DoAACq8ACB3vADgCbwAQJg6ACC0PAAgsrwAYCM8AEBiPABgWroAII+6AOClPAAAELwAgNu8AKCbvAAgQjwAABq7AEC7PACAszwAYAe8AIAmPABgZ7wAYJU6ACDUvADAoDsAoH08AGBaPADA6LsAYM86AKCTuwAA5TsAILW7AKAkPADAkDwA4Fi8AAAIPQDgWDsAAOw8AADwvACAnLsAYFQ8AIC1OgAA+jwAoE+8AGDnOgBA+bsAYNs7AADjPAAgdTwAoF68AMDzOwCAmzwAYFK8AKBruwAgxLwAIDE7AODFuwCAO7sA4I88AKCNvAAghDwA4L27AMAlvABAFTwAYFa7ACBVvADgprwAgPE8AICBPACAJbwAIF68AMCVuwBAibwAYMC6AABjOgCADD0AgDO8AIAFuwDgCDsAAOs7AGCqOwDgAbwAQJO7AEBNOwBABr0AgKI8AEAHvAAAzToAwNg8AEDNvACgXroAgNa8ACAXPABgNDwAgEO9AOA4vACgyjwAIAG8AGCTvACgfzsAwJq8AGCSPAAAZrsAgK68AAAfuwAAPLkAQLA7AGDEOgBg0DsAIFW5AIA0OwAAk7sAQLi6AGDWuQBgsLwAoES8AGCHvACgZzsAoMi6AOBDOwAAbjoAIGy7AEA5OwCg6jsAAKk8AIAOvABA5DwAgAI8ACCeuwAAjLYAoGW8AOBmvACAOLwAAM47AODlOwDgYLsA4Im8AED2PACgebsAwIq7AIBcOQAAeboAYLs6AKCQuwAANLwAwDm8AAA2OgBAHDsAYBO8AOBCvADALb0AAD28AOBgPACAtbwAgDy8AGChuQDAWzwAQHM8AEDSPADgMLwAYP67AAAGOwBA5joAABS8AABvPACAkjsAAMm6AGDlvAAANToAYIy8AABBvAAAMLsAYKs8AGCJugBAhLwAQF28AMBRuwBgb7wAgN07AGDouwCgajsAIIA8AKCPOwCAAzsAwBO6AAA0vADA6TgAQMM8AEAtvACgJzwAQNG7AMAuvAAArDwAQN88AMBYOwDgJjsAoOQ7ACCFvABAhDwAgKs8AMBYuwDAjTwAIMG8AGA3PADgYbsA4MI8AOBCPADAcDsAAMA8AMALuwCgdzwAIKM8AIBwvAAAVzsAAHw8AEAYvACArbsAAOe7AMBBOwBgKLsAoN48AGBCvACARjsAIKO7AOCfPABg6zwAQHw8AGCZOgAgirwAQBk8AODevAAAvTwAYM07AEDkugAA0rsAoOc8AKCZPAAgd7wAoE68AOBAPACAxLwAIIK8AIC9PABACD0A4No6AAAWvABgWbwAIHO8AADWuwAgELoAwNw8AODhuwAgkjwAYBO7AECovAAA/jsAgIK8AAA1PABgoTwAIJs7AADOuwDgNzwAoPo8AOCVOwDAvDsA4Cq7ACCTvAAg7LwAoIU7AEAwPADgejwAILq7ACB0ugAAJbsAgAY8AGCsOwDA/zsAIIK8AAAkuwAAHLwAYLI8AGCkuwBgh7wA4No8AIARPAAgxTsAgCe5AKDQOwDA57gAwFo8AMB/vAAgGLsAgBM7AMCyOgAAzTwAIDI8AIDEOQAgnjsAwMk7AKCnuwCgwDkAoCK9ACB2PADAlLsA4IY8AIDyvABA9DwAoDS8AKC2PAAgJboAoNG7AOATvQDgqDwAAOK8AGCIuwAg7DoAYJU8AKB/vADghzwAoIA8AADEuwDA2DsAgDe8AMA6vADAFLwAYCS8AEATPQBgEzsAgIg8AOBjPQBgC7wAAB27AICWuwBgNzsAQBI8AODCvACAq7wAAIw6AOC0uwCg+bsAADS7AOAgOwBg1LwAABU8AGCXvABgCb0A4Ck8AAA8vAAAnrwAIGq8AAD7OwAgx7sAYCy8AMD+uwCAILwAgNo7AMBpvACAhTsA4K28AIBbvACgxzsAAEk7AGBkvABAvrwAIC28AOC3OwCAdzwAwAo7AAC4OgDgFrwAgC88AGDEvADge7wAYJU8AEBzPABgi7oAwNk8AACEPABggjsAoK08AOAoPACA9jwAwIM7AADQuwCggTwAYIO7AOBwPADg3TwAAFK8AMB+PABgcbwAAGq7AEC9PACAq7sAQC87AODlOwCgIjsA4E68AMASvACgAzwAwK08AODbOwAAUzwAYAk8ACCGPAAgJbwAAIe8AMAMPACAYTwAoLI7AKDNPACAF7wAAMs7AOBxuwCANDoAYFK8AKBBvACgmbsAAKS7AIBdvACgYLwA4M28AADuuQCgmjwAIDC8AKCOuwAAKjwAwBu6AIADOwCANbsA4EE8AOCsugBgvbsAQEI7ACA7uwAAPzwAYJA8ACDqOwAAZLsAwC08AOD3PADANrsAAFA8AIBCPACgrToAAE08AGBZvABgKjsAQKK8AKArOwCgmTwAwEq7ACD0OwCAHjwAINi6ACC4PAAgKbsAYNC7AICEvABAjboAoME8AIBjvACAKTwAYNs7AMDcPABguDsAwNE7AGBEuwCAizwAgEM7AOANuwDgTDsAICe7AGAUOwDASDwAIIQ8AICSPAAg8boAQJy7AECPPAAgLzsA4Ac8ACCIPABA6TsAIO27AEB2PAAgEjwAAJ28ACBsPAAAZTwAwMi8AGBPPACAzLsAIIo8AOB7uwCA87sAIDW8AADLvABATbwAYLg7AACqOwAAKrwAQPg7AMA4PACg/bsAYDE8AOAHvQBg8jwAQJc8ACAuPAAApDsAQE27AKA9vABgSrwAQJq7AMDrOwDADL0A4Mm8AKAXPADAWzsAgNa7AMDXPADgJrwAwNO7AACpPAAgQjwAADS7AADEuwCAADsAQDQ5AGAcOwAAC7wAAMC7AIAUPQAgl7wAAFM8AEB1OgDgzjsAYMG8AIAHOwAgMTwAoFI5AMD1PAAgsbsAwOu7AGAruwDggLwA4P06AMDpvACA4TwAAK48AEAiPABgajwAQGQ8AKCQOgAgqDsAIHI8AICmugDgFDwAwIE8AKAauwAg4TsA4JU8AGC3PAAgiTwAwAM9AAAVOQBguDsAADy8ACCNOgCgXjwAIJk8AOA0vAAgw7sAoE08AGAfvACgJbwA4Me7AGA3OgCgIzwAAPC7AMDQuwBADzwAAPw7AAClugAANLwAILE7AGAfPAAA/TsAwNQ8AKDquwAAzjwAwIA8AKAZPACgJbwAAFE8AOCSOwBgoTwAANe5AMB/OwBgq7wAwO+8ACBZuQCAV7wAQOA7AMDTOwBAMDwAAB+8AKAxvADAKrwAAKO8AKCBvACAETgAoJm7AOAFPADgnjwAoEw8AOAAPADAVbsAIKa7AOBIvACgZDwAQOO6AMDFuwDAVzwAQCw7AOCcPACgsLwA4MK8AEBfPADARjwAoLG7AEA5vABg17wAwJk7AADGuwAAk7sAoB68AKDePABgJLwA4EE8AGBvPAAg9rsAQF+7AGBIvABgvjwAwK+8AIDdPAAAtLwAQN48AOA5uwBg2zsAQEy8AKCSPACAErwAYCC8AIDfuwBgqrwAQC28AICRuwBAYTwAgCA8AOD1vACA97wA4K+8AGBPPAAA6rkAwOq8AMCAPACAELwAANK7AEC0OwBgajwAIGC8AMDWvADgcDwAgBW8AMANPACAYbwAYCg7AGBJPACAWTwAYKw7AICOOwCgwLsAwKI6AMCfPADgHrwAIMS4AEB6uwAAhLwAYJQ7AMCxvAAgPjwAoLq8AABjvAAgBjsAAJO8ACBBuwAAsLwAoLu8AMBZuwBAyzwAYFC8AEDOvADAGjwAACi8AMCmOwDg3TwAAAs8ACChOwBgZTsAQGM7AGAUvAAAkjwA4Ni8AABwvAAAebsAgBK9AECMugDAr7sAoOC7ACC1PACgDb0AQBa7AGDqPAAgj7sA4B+8AOCYPAAgjrwAIFe7AIAAPQBAwDwAAKQ8AGDHugDAP7sA4Ma8ACCxvAAgILwAQOU6AMDtOwBAgTsAwJy8AGCGPADAPzwAYIe7AGDFOgCgXjwAYFQ8AODaOwBAlzwAwIu8AIBxvABgTzwAoDS8AOCJOgBAmDsAwJY8AOCUOgBgtjsAoLE8AEBFPADA87wAQMC7AKBjPABgubsAIA68AABXOgCgiDwAQOa5AICeOwAg2LwAwLE7AOAvOwBABzwAADm8AKAmvABAlbwAgJi8AACguwAAI7wAYP48AACqOQCAsTsA4Ak9AOBluwAAfDwAIFO8AED3uwBg8DsAgCw8AMAEuwAgMbwAgFa8AOAMOwBAR7wAgDM7AGB+vAAAvzwA4Ku8AMB/PADAWjsAoAE7AECbPAAA+joAgFs8AIA7uwCA4zsA4Hi8AECbvACgG7kAgLE8AMBTOwCA+7sAwJs8AIBuvABA5joAIFk7AKAyPACAPjsAQP27AABMPABAL7wAoAQ9AKCxuwAAajwAAEo7AIC4twAg6zwAYCq8AIBBuwAA7zsAgGE7AGCqvADAaLwAgBw6AGAXvACAwjwA4OG7AECjOwCAw7wAAJS8AKDCOwDggLsAYCY5AOB4uwCAczwA4HE8AODAPACA9TsAAOI6AGANvQBgDrwAwNI7AMB+uwBAv7wAoD48AGBTPADAQjwAIPS6AKCwOwAAI7oAQMG6ACA6vABgHjwAoIs8AKDpOQAAlbwAoBo7AKDsuQAAZDwAAGk5AGByOwBgIDoAgBs8AOCxPAAA5DsAgLM8AGCSuwAgNzwAYNi8AEAvuwBgbjwA4Bg8ACArvABAUbwAYJu7AKCSOgAggbwAIFm8AMDQOwBACDwAQEc7AGATvAAADj0AIEa8AADWPADgkzsA4CY8AEDOuwBg07sAAEu8AGDbugDA6bwAQLM7AAC2uwAgPjwA4OS7AICROwBArzsAYNG7AKDkOwAgMrwAYJK8AOCovAAAQj0AgKy6AMDoOwCgRLsAIA68AEDiOwCA4DsAYOm8AGDtvADgNzwAAKs8AACzPADgrLwAYL47AED9OwAgAz0AQBs7AMAovAAgBTkAQJQ7","index":0}],"model":"text-embedding-3-large","usage":{"prompt_tokens":105,"total_tokens":105}}
+\ No newline at end of file
+diff --git a/tests/fixtures/openai-real/fichero-subido.json b/tests/fixtures/openai-real/fichero-subido.json
+new file mode 100644
+index 0000000..d827ccc
+--- /dev/null
++++ b/tests/fixtures/openai-real/fichero-subido.json
+@@ -0,0 +1,11 @@
++{
++  "object": "file",
++  "id": "file-2RREbUpgRnZ92rAyYh4TXk",
++  "purpose": "batch",
++  "filename": "lote-entrada.jsonl",
++  "bytes": 4062,
++  "created_at": 1797057514,
++  "expires_at": 1799649514,
++  "status": "processed",
++  "status_details": null
++}
+diff --git a/tests/fixtures/openai-real/lote-creado.json b/tests/fixtures/openai-real/lote-creado.json
+new file mode 100644
+index 0000000..7cd3700
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-creado.json
+@@ -0,0 +1,38 @@
++{
++  "id": "batch_6b1cebeb8fc48190aeaad48d586e3cc0",
++  "object": "batch",
++  "endpoint": "/v1/embeddings",
++  "model": null,
++  "errors": null,
++  "input_file_id": "file-2RREbUpgRnZ92rAyYh4TXk",
++  "completion_window": "24h",
++  "status": "validating",
++  "output_file_id": null,
++  "error_file_id": null,
++  "created_at": 1797057515,
++  "in_progress_at": null,
++  "expires_at": 1797143915,
++  "finalizing_at": null,
++  "completed_at": null,
++  "failed_at": null,
++  "expired_at": null,
++  "cancelling_at": null,
++  "cancelled_at": null,
++  "request_counts": {
++    "total": 0,
++    "completed": 0,
++    "failed": 0
++  },
++  "usage": {
++    "input_tokens": 0,
++    "output_tokens": 0,
++    "total_tokens": 0,
++    "input_tokens_details": {
++      "cached_tokens": 0
++    },
++    "output_tokens_details": {
++      "reasoning_tokens": 0
++    }
++  },
++  "metadata": null
++}
+\ No newline at end of file
+diff --git a/tests/fixtures/openai-real/lote-entrada.jsonl b/tests/fixtures/openai-real/lote-entrada.jsonl
+new file mode 100644
+index 0000000..9422696
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-entrada.jsonl
+@@ -0,0 +1,3 @@
++{"custom_id": "d14a429cc5c1a4f166373c3d10d361dc7abb23c2595ba3681a35f624e724bf65", "method": "POST", "url": "/v1/embeddings", "body": {"model": "text-embedding-3-large", "input": "Decreto Legislativo 1/1991, de 19 de febrero de la Diputaci\u00f3n General de Arag\u00f3n, por el que se aprueba el texto refundido de la Ley de Ordenaci\u00f3n de la Funci\u00f3n P\u00fablica de la Comunidad Aut\u00f3noma de Arag\u00f3n. \u203a \nIncluye las correcciones de errores publicadas en BOA n\u00fams. 44, de 15 de abril y 125, de 18 de octubre de 1991.\n", "encoding_format": "base64"}}
++{"custom_id": "1f065b814e98bfedd11df3c6d5426babe60120b6681894e0065ec03f8d392faf", "method": "POST", "url": "/v1/embeddings", "body": {"model": "text-embedding-3-large", "input": "Decreto Legislativo 1/1991, de 19 de febrero de la Diputaci\u00f3n General de Arag\u00f3n, por el que se aprueba el texto refundido de la Ley de Ordenaci\u00f3n de la Funci\u00f3n P\u00fablica de la Comunidad Aut\u00f3noma de Arag\u00f3n. \u203a [preambulo]\nPor Ley 2/1991, de 4 de enero, de las Cortes de Arag\u00f3n, se modifican numerosos preceptos de la Ley 1/1986, de 20 de febrero, de Medidas para la Ordenaci\u00f3n de la Funci\u00f3n P\u00fablica de la Comunidad Aut\u00f3noma de Arag\u00f3n, aprobando la nueva redacci\u00f3n de aqu\u00e9llos por los motivos que se expresan en el pre\u00e1mbulo de la citada Ley de Modificaci\u00f3n. La Disposici\u00f3n Final Segunda de \u00e9sta autoriz\u00f3, adem\u00e1s, al Consejo de Gobierno para que, al amparo de lo previsto en el art\u00edculo 15.2 del Estatuto de Autonom\u00eda de Arag\u00f3n y en los t\u00e9rminos del art\u00edculo 8 de la Ley 4/1983, de 28 de septiembre, dicte, en el plazo m\u00e1ximo de treinta d\u00edas, un Decreto Legislativo en que quede fijado el texto refundido de la Ley de Ordenaci\u00f3n de la Funci\u00f3n P\u00fablica de la Comunidad Aut\u00f3noma de Arag\u00f3n.\nDentro de los l\u00edmites de esa autorizaci\u00f3n legal, resulta necesario acomodar la numeraci\u00f3n del articulado a la nueva redacci\u00f3n, as\u00ed como reordenar con la debida precisi\u00f3n sistem\u00e1tica de bloque de las disposiciones adicionales, transitorias, derogatoria y finales. Asimismo, para mantener la homogeneizaci\u00f3n proclamada en los preceptos que se refunden, se modifica la fecha inicial para la adquisici\u00f3n del grado personal con el fin de adecuarla a la nueva fijada en el art\u00edculo 33 de la Ley de Presupuestos Generales del Estado para 1991, que ha sido promulgada con ligera posterioridad a la aprobaci\u00f3n por las Cortes de Arag\u00f3n de la Ley modificatoria.\nPor otra parte, y en aras de la misma convivencia metodolog\u00eda de unidad de cuerpo normativo que aconseja la refundici\u00f3n de texto legal, se procede a efectuar la agrupaci\u00f3n de las plazas de cada Escala seg\u00fan su clase de especialidad, tal como previene el art\u00edculo 16.2 de la Ley, aprobando \u2013o\u00edda al efecto la Comisi\u00f3n de Personal\u2013 las que figuran en el anexo, que, a diferencia del art\u00edculo \u00fanico del presente Decreto Legislativo, tiene meramente rango reglamentario.\nEn su virtud, a propuesta del Consejero de Presidencia y Relaciones Institucionales, previa deliberaci\u00f3n de Consejo de Gobierno en su reuni\u00f3n del d\u00eda 19 de febrero de 1991\nDISPONGO:", "encoding_format": "base64"}}
++{"custom_id": "e2c8afe70e37bda301348ccff8e4fe68987f3d2cb0b0a6e43ff6e77322cb796f", "method": "POST", "url": "/v1/embeddings", "body": {"model": "text-embedding-3-large", "input": "Decreto Legislativo 1/1991, de 19 de febrero de la Diputaci\u00f3n General de Arag\u00f3n, por el que se aprueba el texto refundido de la Ley de Ordenaci\u00f3n de la Funci\u00f3n P\u00fablica de la Comunidad Aut\u00f3noma de Arag\u00f3n. \u203a Art\u00edculo \u00fanico\nArt\u00edculo \u00fanico.\nQueda aprobado el texto refundido de la Ley de Ordenaci\u00f3n de la Funci\u00f3n P\u00fablica de la Comunidad Aut\u00f3noma de Arag\u00f3n que se inserta a continuaci\u00f3n.", "encoding_format": "base64"}}
+diff --git a/tests/fixtures/openai-real/lote-error-entrada.jsonl b/tests/fixtures/openai-real/lote-error-entrada.jsonl
+new file mode 100644
+index 0000000..9ec4727
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-error-entrada.jsonl
+@@ -0,0 +1,2 @@
++{"custom_id":"bueno","method":"POST","url":"/v1/embeddings","body":{"model":"text-embedding-3-large","input":"Artículo 1","encoding_format":"base64"}}
++{"custom_id":"vacio","method":"POST","url":"/v1/embeddings","body":{"model":"text-embedding-3-large","input":"","encoding_format":"base64"}}
+diff --git a/tests/fixtures/openai-real/lote-error-final.json b/tests/fixtures/openai-real/lote-error-final.json
+new file mode 100644
+index 0000000..7fe6e16
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-error-final.json
+@@ -0,0 +1,38 @@
++{
++  "id": "batch_6b1cee6d4488819091df923faf3f982e",
++  "object": "batch",
++  "endpoint": "/v1/embeddings",
++  "model": "text-embedding-3-large",
++  "errors": null,
++  "input_file_id": "file-Sv21x6DoMk4EwQ51PvDkgj",
++  "completion_window": "24h",
++  "status": "completed",
++  "output_file_id": "file-BKBZ8N8mYmWSHtryxYbZeY",
++  "error_file_id": null,
++  "created_at": 1797058157,
++  "in_progress_at": 1797058159,
++  "expires_at": 1797144557,
++  "finalizing_at": 1797058223,
++  "completed_at": 1797058224,
++  "failed_at": null,
++  "expired_at": null,
++  "cancelling_at": null,
++  "cancelled_at": null,
++  "request_counts": {
++    "total": 2,
++    "completed": 2,
++    "failed": 0
++  },
++  "usage": {
++    "input_tokens": 4,
++    "output_tokens": 0,
++    "total_tokens": 4,
++    "input_tokens_details": {
++      "cached_tokens": 0
++    },
++    "output_tokens_details": {
++      "reasoning_tokens": 0
++    }
++  },
++  "metadata": null
++}
+\ No newline at end of file
+diff --git a/tests/fixtures/openai-real/lote-error-output.jsonl b/tests/fixtures/openai-real/lote-error-output.jsonl
+new file mode 100644
+index 0000000..28802ee
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-error-output.jsonl
+@@ -0,0 +1,2 @@
++{"id": "batch_req_6b1ceeafb344819092fdb9d594e0db25", "custom_id": "bueno", "response": {"status_code": 200, "request_id": "e3474590-60e5-4f28-bcfd-2b9cd924d088", "body": {"object": "list", "data": [{"object": "embedding", "embedding": "AGCBOwCAzDoAQPG7ACB3uwCA2jwAAI08AICRvADgUT0AQAM9AGCavAAgebsAgA88AOCuvABAgb0AIPG8AAARugCgK70AoNC8AAA3PADAaLwAwBo9AECGPAAAR7wAgBU9AKBmvACguzsAoIi8ACCfPADgBbwAQFM8AOABPACgi7sAoP87AOC3vAAgXLsA4N88AKC5PADgarkA4FW7AKDouwDA5zsAYDi7AADBvACgaD0AgIg8AKBVPACg2LsAwPm7AOBUvABgHzwAQGg9AACRvADg4DwAgJ28AEB+vAAARLcAAMU8AOB0PQDgvTsAgJ+8AOClvACgdrwA4DE9AOAcvQCAfjoAQH29AIAGOwDANLwAYG88AECsuwDA5DsAgM68AMCzvABglLsAwB08AKCLPAAg/DwAIB08AAD4PACAhLoAoAU9ACA6PABArjsA4EU8AKChPACASjwA4B08AIB1vQBApLsAIN28AMAKugCAFzwAQBe9AGAyPQAgjjwAAFs6AMDovADAM7wAAJy8AABcOwDgt7wAQJO8AGAAvQAgFz0AIBC8AEDMPADAEzoAwEE9AABZuwDgXj0AoI67AADPuABgkLsAQN86AGBcvQDgQrwAQFm8AGCSPQBAxLwAoNE8AKD8vAAAi70AACQ9AKARvQDA2rwAYDK8AODpvABgwzsAgKK8AADkPABAH7wAoFq8AKC0uwDgN7sAwIi8AEC2OwCgX7wA4IQ6AEBWvACg2zwAoIa8AMCNPAAgDT0AwFE8AOC6OwBgnLwAII86AGAquwAgxrsAALA5AIAFvABgRrwAILU7AMCAvADgoLwAoFG8AGBtOwCAwDwA4CY8AAAPPQDAGrwAQL08AEDvvAAgrLwAQAm8AOCoOgCgwzwAADK7AGA3PABgFj0AQAG8AMASOwAA9rwAYD+9AICrPADAP7wAQCI9AEDhPAAgwzsAYLs8AMCQvAAAMz0AgNU8AGASPACgJ70AAJK7AGA5OwCAzjwAYPe8AKAavQAAzzwAQPI7ACAVPQDAtrwAQDe6AGBqPAAgOroAgHY5AIAUvACgDb0AAKc8AGAgvQAggzwAYDQ9AKA8vADAzjwA4Ak8AADaPADgwrsAIKc8AIBLuwBAfzwAwFM6AOCKPQAAfz0AQAy8AABEOwDgEDwAYH28AABVvABABz0AIEu9AIAcvQBAcboAANg7AACtOwCgazwAoIA7AAAavABgST0AILW8AABnPADgxbwAYMI8AGABvQBgCDwAIC49AEBoOwAgkrwAIKq8AOAKvQCAEz0AQI68AIC4PACgBbwAYCc8ACAaPACAXD0AwJE8AAAHPAAAIT0AID49AMDtPAAARrsAwOI7AMBsPACA+jwAIHq8AMAavADA6DsAwLi7AGDCPADgtTwAABs9AIA7vAAACr0AICw9AMAKvQDgzbwAoAS9AECoPQBg4TwAoLy7AEBTPACg7DsAYMG7ACAuPQBgrjoAAJM8AMD+PACA5zwAgE68AKBePACgjLwAwCq9AACsuwBgDrwAoPG7ACCxOwDAYzsAoKa8AEAmPQAgnrsA4Hc6AKAEPQAAIzwAIEM9AACovAAAPjsAwNK7AKCXvADgA7wAQNI8AIAxPADAnrsAgMA8ACA/vAAgrDsAwAO9AIAIPQDgsrsAYIm8AMCVPADgQ70AgCi9AKAdvACAOb0AIPg6AODiPACgBboAwIi8AKB1OwAASr0AIOy8AKARvQCAj7wAAPy4AADCugDg+TsA4IQ8AOBfvQDgSzwAQDM9AGCkPACAx7wAIIs8AKDLvACAQrsAYL87AKA5vQAgPzwAYPG8AGAcvQDA3DwAQG07AGCnvAAgQrwAIP07AAAJPQDA+TwA4IM5AMC5vACAh7sAIIg8AGBwPADgWDsA4L+7AIDBvAAgLD0AgDa8AKAJOwBAhbwAwMc8AKAMvQAg2zwA4Bc9AICIvACAtrsAYGQ8AGCGPABgXrwA4G08AECVPAAA3zwAoIC9AOBtPADAg7wAIEG8AMBCvQCgzjwAoOQ8AKAYOwDAVDwAgF08AIABugAANDsAoB49ACAXvABgMrwA4Fs6AOAbvQAgRL0AgI88AKBlvQBgZrsAIIK6AEDSPACAlrsAAJM8AAAaPABgnjwAICS9AED+vAAgvrwAwKM8AMAzvAAAHLwA4FK5AKCrOwAAzDwAICU7ACA8vADAHr0AgJ67AGCovAAgCLwAwLO7AIBFvACgNbwAIO28AAB/PABgg7oAIPe8AEB8vABghjwA4AQ8AGCyugDAsbsAIOg6AACWOwCg1bwAIGk8ACDsPAAghTwAQPQ8AECLuwCg+DwAAJ28AODHOwBAnDwAAJW7AODpvAAAsjwAgAI9ACCGvABgbTsA4P88AEALvACAr7wA4Hw8AEDSPAAAB7sAYI29ACBcuwBg0rsAYHU7AKC3uwDgSj0AgLo8ACCBvAAgGT0AQFU5AKAsPQAg4jwAQOA8AMC/PADgA7wAQI48AEAJPACAaDwAoBi9AMAePQBADz0A4Ay8AKCEPACAvrwAYC+9AGDAvAAACLsAYNo8AACsuwBA2rwAIGQ7ACAKvQBg9zsAwCU8AKBKPQDgmLwAoIq8AMDiugAA4zsA4H46AEDQOwAAET0AYGY7AADeOwAg9jwAgBK9AKCFPACAezwAgBQ9AAAePQCABr0AYNW7AEAiOwBAcbwA4By8AKA6PADAR7wAwIk9AEDBvACAdTwAoES8AOACvADAgjwAgCY8AOBEPAAgAL0AIG88AKD4OwCAxrsAgLu7AACgvACg8TwAQJM8AOCcPADg4LsA4Mu8ACCfPQBAkbwAoOW8AICPugDAszwAIHC8AOAHvQBAvTwAoAy9ACAvvACAvDwAYLy8AKD1uQCg9TsAIKA8AACmOwCgqzwAgBA9AICsPADgCrwA4Ic8AOCIPAAgxDsAQAI8AMC0OQAgjrwAICC8AMCmPADA5rwAYBK8AIBBvACAszwA4LM8AICBvABgZ7oAwLk8AKCGOgBgn7sA4GK8AECXvABANbwAgBW8AMB5vACAUb0AQP68AMB/PAAAFj0AIIU8AGCNPACgDzwAwJ+8AGDUvABgwLwAwIC8AIC0PABAibwA4LC8AIAxuwDgRbsAgPO5AIAMPABAPzwAwOs8AOCavADA1LsAwJ27AAB5OwAgTzwAgA+9AGCEPABg+zsAQHQ8AOB5vAAAhDwA4Ds6AMC9uwCglDoAwEs8AIBVPQBABrwAwJW6AKACuwBgL7sAAFm4AMDmvAAgXDwAQFa8AEBmPACgvjwAYB67AEC9uwBgAD0AQOI8AADmOwAACjsAwLY7AICSOQCg9jsAIG28AEDvvAAgK7wAoG08AMCnvABAETsAYIk8AKCSvAAgyTwAYJU7AOCBuwAg2zwAIIc7AOAevQCANjwAIAm8AAA+uQBgv7wAQJC8AMBsvACgIb0AoH88AODiuwDgczoAQI05ACCMvAAAr7sAQAI9AIAMOwCA5DsAgAK9AMDPvACA3bwA4P47AADQOgAAKjwAgHA8AAA9uwDAALwAANU6AIDfOwDAB7wA4GY7AGCIPADAYbwA4Ju8AAA5PACAirsAoCm8AEASPAAgar0AgJ08AOC3vAAgeDwAgM47AIBovAAgtTwAoJs8AMC5PACAA7wA4De8AGCXvACAhjwAgP86AGAovABghbwAAHs8AMBKPAAgljwA4H88AECLvADgEj0AgAs9AMCdPABgdDwAYHC7AIDQvADgkbwAYI08AMBeOgBgyjwAwB27AECPOwAg4TwAoGC8AAB1PABAGLwAwBU9ACAdPQDgLzwAoB+9AADIvAAAiLwA4KE5AGBPvABgbDwAgF28AACxvACANzsAoMs8AGAFPQAgET0AAI08AIC/OwDAyDsA4Bm9AEDgPABg0rsAwN88AMA0OwAAbbwAAGK8AEApvACghLwAwA09AMDcvAAAcDwAwIW6AAAEvQAAubwAIIU8AIAGvAAgy7wAgO66AKCVvABAGr0AwCm8AKBGvQBg17wAYL88AEA/vABAkDwAABC9ACBiuwDAwbwA4BK8AOAtvADggrwA4Kg8AEC1PABAhroAIAa8AGC2vABAmjwAIIc8AOARPACgqDwAQOE8ACCqvACgEDsAYHa7AKCgvABgkboAQIw8AKCEuwAg/zsAAGq8AMC7ugBAlDwAYO68AABPPAAAeDoAYO88AMDkPAAgrDwAwLs8AOCZOwDAjToA4KU8AKA2ugDghrwA4Ae7AAB1PAAAi7oAIF28ACCkvABAED0AwNM7AMDzPACAJrsAYOa8AOA/vACAb70AoN88ACCgOwAAbTwAgKW8AGBivACAAL0AoGC8AEAavACAkbwAQIo8AMBfPAAgjrwAAN47AKBGOwAgubwAgGO8AOCAOwAA4rsA4Ek7AMCBPAAAULwAIGe7AECUuwDAvLsAwJ67AIA7vADAhrwAQKO6ACAaPQCAaTwAoMI8ACBdvABgnDwAQEG9AGAKPADAAbwAoKm8AACrPADAlTwAwEm8AAA6PACAvDwAYI08AMANPQCAGz0AQAu8AGDfPADg+7wAwEY8AOBmvABg+rwAIOi7AGDXPAAg/zsAwKq8AIBvPADgELsAQGo8AGAivABgjbwAYOK7AKBovABAarsAINO8AEAKPQBgwTsAYOw8AEB5OwAgQbwAANc7AEDZOwAgGL0AwI08AACIvACAt7wAQOw7AMCqPABAwTwAIFI7AEDougBAUL0AYFE8AKBbPQCA9DsAQH28AKCIPAAANLcAgK28AAAkPABA4LsAACa6AOAUOwBgI7oAIKA8ACDKOwAgBjwAIJ88AEDMvABgO7wAwFG7ACCjuwBAmLwAQNk7ACCFvAAgg7wAYLw6AKBBvQDgxDwAoAY9AADZuwAASj0AIH07AGCNuwCAn7wAYAI6AKCKPADAijwAIOq8AAAzOwDAZTsAoGu7AAAvPABA1boAQJC8AMC2uwAADD0AgC88AKCqPACACTwAwIi8AMDxuwAA8bwAYN48AGCpPAAgCr0AwJg7AGAovQAAvTwAgKg8AOA5vQBgS7wAYNs7AAAsPADAY7wAQPI5AGAgPAAAAr0AgMs8AACkPADgWjwAANM8AIBoPABg6bwA4BM9AMAEvABAiDwAwBe9AKA7uwBgpDwAACG8AGAJPABAkLwAIEY7AOCCPACgJzwAACW8AID0OQBAqDwA4Da8AGCEuwAAAD0AQME8AOBgvACApTwAQAU8AIATuwAgbLsAwME7AAAQPABAvLoAYCQ7AGAtPQAgiDwAQPk8AMAbvQBAVTwAwLg6AICCOwDghzsAAPA8ACCrOQBACb0AQHC8AKAHPABA3ToAoJi8AGDFvADglTsAIMA6AICSvACACz0AoF87AAA5OwDABT0AgDK8AIDsOgCA6TwA4Pq8AIAcPACAkjwAIJC8ACDOOwCApjwAAPS8ACBgvQAgbDwAQCQ7AOAOPQAgGDwAQMs7ACBevADAqLwAoLI8AEB1vACgDrwAQDw8AEDovAAgRT0AYIK8AGAbvACAWrsA4Ac7AEBovABAzbsAgI+7AEAKOwAgSLwAQN87AMBSPACgrrwAIC+8ACASvADg2rsAIHw7AAB8vAAgJb0AoAM7AEDbuwDg4LwAIBY9AOCHOwAgITwAwL48AOAwPADAQToAoIQ8AOBnPACApDwAQAy8ACAMOwCADbsAADo8AADAtAAgPLwAgPS7AKD8vABAULoAQEA8AECePACAGbwAQBI8AIAaPQAAIDwAIB88AOC7PACA+rsAgFu8AKCmvAAADjwAYCU8AOCpvACABb0AQCQ9AICWOgDAo7wA4DG8AAC+OwDgI7sAAFy9AKAIOwDgibwAoFK8AGCjPAAArrwAwB48AODduwCA+7sAgHo8AKD9vABAvDwAwMU8AOCoOwAAODwAoIi8AGDROwCgoLsAgB+7AOCNuwDABrwA4L+8AKCNPACgCLwA4Py7AEB3vABgVDwAgAu9AABcPACAwTwAgHk8AGA3OgBAMD0AYG+7AGDhvAAgcDwAwL47AGC3PADAvTwAAAq9AKDMvACgBDwAoAe9ACBJvADAQrsAING7AKB0uwCAgLwAADm8AGCLOwDgpDwAQNC7AGCDPADADjwAwI68AEAZPAAAnzwAgPY8AGCiPACAAzwAIBu8AOCqvABgGLwAYMq8AKARuwCgWDwAwDC8AKASuwAglrwAgP88AEAqvQDAXrsAgAA8AKCsOwDAazsAAAO9AAAbugAA0LsAIDu6AOCGvACgm7sA4Nm6AABluwCgrLsAoAO9AAAzuwDgDb0A4Bi8AGAtOwDAYTsAgJI8AGAzuwDAwbwAAJY8AMCTvABA7jgAoAE9AEAfuwCA5zwAgA05AEAtOgDgkLwAgL08AKAAPQAg6jwAAOc7ACDjuwDgZDsAgKs8AOCOPADAS7wAoB48ACCCvACgsDoAoLW7AKA8vACA7bwAwD08AKDdPACAfroAIGq8AMD/OwCASDwAoO68AMBKvADAwjsAYKQ8ACAEPQBgfLsA4Le7AEDePABg6zwAoCI8AEB4OgCAjbwAQJE6AIDnuwAgjrwAgMc8AADHuwBgMroAoCu8AMDpPACAhLwAIHa7AOCVugBg8bwAQIu8AGBTvADAuLwAgNU8AMA4vACg+jwAIGI8AIAzOwBgIbwAYEY8AIDdOwAg4DoAoEM8AIC2PADg/DwA4Kg8AGBOPADg9boAIA+8AEBqOwBAxD0AAEm7AICwvAAgu7sAQMs7AGAPOwBgGrwAYE88AMC0vABA9DsAgAA9AMDGOwAg/7wAAIQ7ACAOPQBAJbwAYLM8AOAzPADALLoAwC86AECXuwBglbwA4CU9AEALvQBArbwAAD68AICfPADAIzwAwNK6ACCGvADgyrwAAJc7AKDXvADg3TwAAPc7AEALPABggLwAQCC7AECfvABAkDwAAI48AGC7uwAg7bwAQDK7AKBNvADAgjwAoNu8ACB+OwCgBrwAIEM8AKBvPADAobsAADo9AKAhvAAAJ7wAALY7AOAQPACA+DsAgD08AGBKvABAZ7wAYG46AOBFPQCgabsAQLo7AGDnuwAA7LwAYA68AEBmPACA5DsA4Bq8AKAHOgBgyroAQFi8AAA5vQDAtLkAIPw7AOCiugAA3LkAoMO6AKC8vACgNrwAAD+9AACwOwBg2jwAoM+8AICAPAAAUTgAgNE7AACLuwDAh7wAQOM7AICgvADgKrsAwJS8ACAFPQCgCjwAIBy9AIBfOwDgGb0AgBE8AOD3uwAgmjsA4Fi8AEBWuwBA5bsAgKK8AODVOwCASrsA4Ai7AGAGOwCAEzkAwAE7AAAYPADAkj0AIIu7AEC4PACAkDwAwIC7AOD6PACgDr0AwPi8AMCEPACgfrsAYEq8AAD3ugAgiroAIJ88AACrOwDAIDoAQL87AECWOgCgDDwAwHG7AKAnPADACTwAgMQ7AMCdvADgfzwAgDW8AGABOwAA0DsAgEi7AMCivACgHjwAwCG9AADPPADgNrwA4G+7AEAFPQDgNDwA4Hq8AGCovABgwjsAYOs7AGDkvQCAM7wA4Gm7AKAAOwCAqLwAIOu7AMDfugBATDwAYGe8AICLugBgM70AoFC8AICBOwAgijwA4OY8AOCSuwAgWDoAwJK7AMBzOwAAqLwA4Nm8AOBJPABgOr0AYOI8AOCwOABgyLwAwC48AIAcOwAgyjsAAFW8ACCnuwDA4zoAIDG7AACVuwDAEbwAYDE8AECNOgCgwbwAYL47AGApvAAA0zoAwGq8AIARPACgnTwAgMy7AOBQOwAAy7sA4PO8AIBmOwCgcbwAIBa8AMABuwBAXrwAgDI8ACArvABggrsAYC47AICkvADgp7wAoKm8AACRvADgQDsAAHk7AMCXugDgxzwAAH06AACtugCAiDsAQIi8AGCaOwDAAL0AYC46AICGPABggLwAIOW8AOAgPADAjbwAIMy7AECsOwAgSrwAoO28ACCpPADATbwAgHk8AKAdPABgdboAQIu8AKAlPABg8jsAgOm7AADVvABA4roAgKk8AKAjuwAA8TwAIJa6AMAjvAAgj7wAIFC8AEC7OwAgDLwAQA88AKANPABgk7sA4JM8AECsvAAgHrwAYGC8ACDLuwBgLLwAYMY7AGDzPACgVbwAoAE9ACCrOwCAgzsA4GY8ACB8vABgRjsAYAS8AABxvABAazwAYNk8AOBjvABAKjoA4HW8AOAMPADAkroAAG+7AICwuwBAr7oAIA88AECbPADAgTwAQKY7AGCTOQCAmLwAgKE8AGCWOwDgWzsA4Gk8AKB0uwCgDLwAoGE8AGA7vADgbzsAwMa7AKBcvADgAzwAwKo8AADhPABg/zoA4PY7AMDHPACACbwA4Bg7AKAevAAgxbwA4JU8AGDkuwDA5DsAwJm8AMAqvAAgSLwAYHu8AEA/OwDgEboAoJE8AGCCvACA1rcAoMe8AGChvAAAiLwAAA+8AOBaOwDAKTsAgDW8AECIPABgQLsAwKa7AKDIugCAgzwAwIs8AKCrPABAZTwAQIW7AGClPABAz7sAYBc8AED0OwBAPDwAYG87ACA4OQBgDzwA4AC8AKBavADgiDsAIBu7AGDlPADgJLsAYAm8AMDzuwBAMLsAQBm7AICXvADgwDsAICw7ACAPPACABDwAACS8AMC6OgBAmrsAQLG6AEBEPABggLsA4H28AID1uwDADTwAwJw5ACASPACgZzwAADM7AGB7PADAvLkAIPm7AOCOOwBAfDwAAEa8AOCPPAAg0TsAwPQ6AAAjuwAAHTwAIM48AGBTvADA/joAQJ06AGCKugDgtzoAgJG6AKCXvACgnDwAYN27AAAJvQBAp7oAQJi8AOBMvAAANLwAYF48AADsOgCgNLsAQI08AADMuwAgy7sAYO67ACDCOgDg8LwAYKo7AICGvACAIjwAoOe8AOA5PADAbrwAYDK8AOCMPABgqDwAwJq8AGB6vABggrsAAL47AMB1OwAAfrwAYHK8AKAEvADg8roAgN68AIBNvAAgCD0A4Oc8AGBtuwCgproAIAq7AMC8ugAAnjwAYLW8AMD2ugCg5rwAgIc7AKAavABgTLsAYIa8AICpuwAg4jsAwHE8AMCouwCgCzwAQES6ACDmOwAgpLoAQOC7AOBuvAAgCjwAAC48AIB3uQDAJ7wAoBG8AEDGvACARLwAQBK8AGBdPADg3zsAQBY8AGCCPABAkrwAYA69ACA1PABAETsAQFS8AMB+PAAAbLoAIHc8AKArvAAA1roAIAq8AODUPADA2zwAgIA8AAC9PABADbwAoOI7AKAFPQBg8TwAgLC8ACAiPQDAVTwAQJa8AGCiuwAAOLwAoL+8ACCJugCgjDwAoA09AMDauwDAzbsAAH48AECyOwCgYjwAgOK7AKCtPACAmjsAQAe8ACAwvACAALwAQJi8ACCJuwCAS7wAoL08AKDFOwAgGDoAAAm8AODPPACA3bwAgII8AKAuOwAgMLwAwN47AEAwvABAKjsAwPq8ACATPADg9LsAgEA8AKBHvABgML0AYHo7AEBROwBAbDwAYMO7AICpvACAU7sAgB69AECGvAAglzwAgFw7AIA5vAAANDwAwI+7AED9OwBAFzwAYCc8ACCZPAAgqLoAQFg7AGAGPACAyzwAQJW8AOAuvQBAfDwAYK68AAB4vADA57wAYBy8AEB9vADg7LsAgOi7AKA3OwAAHDsAIEE8AGDuOwDgPDwAQKk6AGA6PAAAD7gAYD07AED/OwDgSzwAYHo8AOAcuwAACDoAIO07AGCXOwCgV7wAoJ25AMCAOwBAnrsAgOm8AMBoOwDggbsAQAS9AOCQPACAvzoAgDC7AIDdPACAZbwAQHC8ACAAPACguDsA4Ca8AGBCPABASzwAQKS7AMCzOwCADzwAYLC8ACC4uwAASzwAoCS7AECZuwDgobwAgA+8AAB0OwAAmbwAYBq8AECWugBgpzoA4P07AKDmOwBgCjwAgJ48AOAaPABgl7sAgKc8AAAAvADAlzwA4I67ACB6OwBgpzsAQCo7AKBXOwCA4LsAwGi8AABDvACA67sAwDE8ACBTvACAEbwAYA48AOCSPACgCjwAgEW8AEACPABgyDwAoJS8AEC5vAAAtLkAYF+8AICaPAAAoLwAAGa8AEC1uwAA8DoAQO+7AIBYPACARDwAYLQ8AAChPABgVzsAAEs8AIBMOwAg07sAgKK6AKDuOwBgczsAYF28ACDAPADgpDsA4JY6AEDNuwBAdzsA4Ai8AGASuwAgPTwA4Kw8AMDsOgCAkTwAAIm6ACCqPADgl7kA4EA8AKAXPABAyjwAoFC8AECDuwCA1ToAICy8ACDFvAAA/jkA4IM8AMBQPACgW7wAQOK7AIC+OwBAibwAwLM8ACAYPACgKbwAIHm7AOBsuwDAcboAQG+7AKBGOwAAdrwAYJu8AMAIPQCgXzsAQHk7AIAYvAAgkrsAILM6AMAfPQAAuDsAwLW7AGDguADglrwAQL08AGA8vADA7bsAYEs5AMABOwBAzzwAYMg7AMC8PACghjwAoJA7AMAIvQCAnDwA4Fe7AKDxOwBA6LoAgNQ7AIBRPAAgHDsA4Di8AGB4OQDArLwAwIc8AOD4vAAAkTwA4DA7AIA+vABgKrwAwIo8AEDTOwCAAjwAwM88AGDCuwCgYzoA4KY7AMBaOwDANbwAIAm7AMBEPACAtjsAAE88AOCKvADAyroAIMk7ACCKuwAgAjwAoEi8AIDMvAAAHTwAoNq6AGAjvAAgfrsA4Hc8AEDiOwAg0LoAABa7ACBTPABAETwAgDq8AGDEvADgkLsAoLq8AEAPPQAgMzoAQPQ7AEBdvABgWjwA4I28AAA7PADAnLwAYKg8ACDiOgBgmbsA4I68AABaPACggLwAQHK8ACB9uwCg/LsA4KQ8AGDbvADALrsAYIg8ACAdPQDgzDsAgEe8ACCJOgDgqzsA4P88AIAmPACA37sAQEQ8AMDsuwBAiTwAQAG8AADWOwCAYbwAwBa7AADeOgAghrwAQPQ7AODEuwAgxbsAYFA8AAAfPACAhDwAIMo8ACB/uwAAcTsAYHg7AECQvADg8TkA4A26AKDPvADAvjoAwHe8AIAKvABAFLwAACu8AKARvAAgHz0AwF27AEChugCgdLwAYA+8ACCEPADgf7oAYJe7ACAKvACgAT0AwH48AEAZuwBAOLsA4CO6AMDTuwCAnrsAIIE7AEBFPADAqjoAIGm8AGCqvAAgxDwAQJE8AAAOvQCgbzoAINm7AICSugDAejsAIMK8AGCRvABgCr0AIOq6AADSPACArToA4OW7ACA+OgBAzjoAwKi7AODCPACgg7sAIKK8AIAQPADARDwAYDW6AEBZPACgF7wAQAM8AAC8PABAhTsA4Ai8AGC3PAAg/7sA4Bc8AMB0PADgRbwAAKo8AIDMPACArzsAQCq8AICuvAAg1LoA4CY7ACDQPABAvDsAwAk7AKBVvADgT7wAYJ27AKBHOwBAmjsAoIg8AGD6OwAAdbsAoPC6AIDbOwDgkjwAIPs6AOCDugDABjwAYAE8AKDtPACgCLwA4Bk8ACA7vACAOzoAAFo7AKCNPABAvjwAYA87AIA1PAAAmbwAoCk8AKDsugBA3zsAQMe8AMBPuwAgmLoAgLw6AECgOwAgSb0AAJg7AIAgPADgcTwA4L48AMBHPADAoDwAYP+6AGBCPADg8LsAoEO7AGDCvABg0roAoCE7AEBauwDgYzwAIOW8AKAZOwCgaLwAoKk8AICxuwDgFT0AgD67AEAbPADA7bwAgM47AECBPADg4LsAYBG8ACDfuQDATbwAIM47AGAGuwCABTwAYBu8AICXOwDA3DwAwMK7AMCCPABgeTsAgNG7AACRvADgrjwAYLG7AMBiOwBgtrwAwBy8AKDdPADgEbwAgPg7AIAPPACAabwAAIU6AKA+vABgMzwA4LG8AEAVvQCAgLgAwBm8AIAZvABAObwAwNo7AKAZvABAFLwAoPy7AGCCPAAANjwA4HM7AMDSvACgq7wAwMC8AIBPPAAgErsAIN87AMANOwAAtjYAAGS7AIDiuQDASjwAgKU8AECUOgBAJDsAYIW8AABXPAAA7boAAKg8AOCEPAAAgjwAYFG8ACDyOwCgQroAAE27AAAlPADgyTsA4Fa8AIAwvACAUbwAYOE7AKCcOwBA5bwAQOu6AMAKvADgyroAgIK8AECWPABggDwA4OG8AMBrOwCA8ToAoJI7AMAsPACgkTsAYDG8AKAyPQCARLwAID68AABlvABAnbsAQM67AICcPAAgBzwAgPu5AEAnugAAgroAwNO7AKC4PAAAP7wAQMg8AMBsPACgKTwAwH+8ACDLPAAAvrwAAIY8ACBzOwAg1zwAYE85AIC8OwBgyzkAIF48ACCbPACgF7sAIL+7AMCLOQDAb7wAAIi6AOAqOQBgIbwAgOu6AKBvOwDAfjoAQPY8AGBdvADApTwAYKI6ACCMvAAAYDwAYJc8AMC3vADAezsAICs8AMCTvAAgkbwAwCU7AAAYvADACLwAAF88AMCbvABgozsAoBO8AKDwPADAEzwAALk7AMA2vABgu7wAgP08AOCWOgBgOrwAYHa7AEAqvAAAmLkAYLU8AODtOwAAD7wA4Ba7AKADPQDgQLwAwAi8AOCKvACAXjsAIKG7ACCGPACAH70AgKi8AADQOgDA2DsAoH08ACDIuwBAdzwAgLa8AIABOwDgBjwAwI28AKBovABAdzwAYAc8AAAbOwDg17wAANQ8AIArOwBgVbsAgFw8AOCHPACAIbwAoAk8AACnugCArLoAQGw8AAA2PAAAbbwAwFo8AADkOgAgtLwAoJK8AACvvABg2LoAgA+8ACD3OwDAcTwA4IA8AOCdPAAgSDsAwFu8AGAIPQDgjbwAwLk8AOCUvADgKjwAYIg8AKByOwDAZDoAIEm8AOD9PABA+TsA4Ja8AIB3PABgLTsAAIG8ACBVOwAARzwAALU8AKDWOwBANjwAwEG7AEANPQCgvToAoGC8AMCqvAAAgTwAIMO8ACCDOwDgejwA4DA8ACBBPABAoTsAYJY8AKAivADAi7wAoOo7AICTOwCgurwAYPk7AOCkPAAgnjkAIAe6AGAJPQCg1bsAwFS8AIC7vABAzzsAwLg7AEC0OwAglDwAwEo8AMCavACgYDwA4K27AGAfvQAAwjsAoFO8AAAHOgDgq7sA4Js8AIB9OwCAs7sA4KM6AMBtOwAATb0A4Ag8AGCluwAAADwAoGe8AED7OwAAGz0AYGY8AOAAOgAgHrsA4CS8AGCkOwDAKjsAAD27AGBrPADg67sAwPy4AKDpOwAAnrsAIMg7AGA7vABg+bwAIBk8AAASPAAgZDsAoAo7AOAAPABgeTwAgBq8AIAduwBgSjwAANa6AABpuwDg4zwAoI+8AGCIPAAADToAgHe7AGBBOgCAtTsAYCK6AICkPACgojwA4K67AAA/PACgxDwAILW8AMDuOwAAXDsAQCE8ACDMPAAge7wAwHW6AKCdPABA7bsAAGa8AGDjOwCgJzwAQA28AIDqOwCgrbwAoIy8AMAPvAAAvbsAoGm8AAAJvAAAsDoAAFa8AKAXuwCgBLkAAA68AKDUOwAAErwAQJq8AGAfvADAOLwAIJK8AGBHvABAWjwAADG8AOBiPAAAoDwAgBk8AIAwuwAAHDwAAGc8AABzuwAAvrsAwMs7AIAivADgGzwAYHk8AGC1OwAA1bwAQCO8AODRugDgE70AoEK8AECiuwBg6jsAwOk7AGDHOwCAcbwAgMw7AEBQvAAgCrsAIDs5AECpuwDgjTsAIII8AGBcuwCAojsA4OC7AABkuwCgUDwAYIO7ACA9vACg5DsAIGO8AKCTPABARDwA4NW6AODPPACgnjsAYEK8AEAzOwCg8TsAwC08ACDSOwCglLkAIGg8AMBAOwCAY7wAgPE8ACCrPACAm7kAQBI8AIBFvACAKD0A4Ou8AOBCPACAf7wAAJI7AACTPAAgCDsAwBc6ACCcPABgGLwAwI08AGCuPACAFDwAQMa8AOCbvAAgzbsAoMQ8AECTvADgCTwAQAI8AMDcOwAgnjsAQOs7AMADPAAArDsAAEu9AOCBPACg27wAgGG8AABdvADAqTwA4C67AACLuwBAqzwAYIG8AKAGPQCAXjwAQMk8AMAEvQAAO7wAADu6AMCfOwAgErwAAM68AOClPADgkbwAgF+8AGCcOwBg+ToAgEe8ACBCOwAAnjwAYPu8AOBxPAAgQjwA4La8AACbvADgD7wAQDu5AOBPPACA5DsAYCi8AOAgPADAQDwAYKk8AGA5OwDgPTkAgDQ8AOCJPABAPbsAQL68AEAZPADgQDwAYMG8AMDDOwBgTLwA4Fg8AGDXuwBAezwAQAG8AED4uwCgTDwAQM87AADFOwDgyDoAANM7AKBxOwAAILwA4By7AKBOPADAGjwA4AO6AOBCuwAgK7sAILq7AECIvABgvjwAwJ48AMC3PADADjwAAMY8AIBluwAgxDwAYFc7AKDVugCAjTwAYAc6AGCGPADAljwAYIC8AABWPABAsDsA4P68ACARPQDgQLsA4KE7AKBaPACAZTsAIMq5AOAKvACgHLwAQD07AOCBvABAnrwA4OC7ACCIPADAQTwAIN66ACA4vACgxjwAAOq3ACCCOwDg6joAoOG8AOASOgAgQTsAoIy8AKCwugDg/bsAABW8AGBKPAAgtbwAgCE8AOCfugDg9LsAwOQ5AOAuuwBAyLsAIE28ACCZOgDgkboAwEW8AEA5vAAgajwAoP05ACAhvAAgFD0AQHY7AEB6OwCAaDwAgMU8AMApPQBg0LoAgGW8AECouwBggLwAgAe7AMADPABAaLsAwM45AGDWOwDAPDwAwDI8AABzuwCgZbwAQPq8AKCdOwDA0bwAQFK8AEBovACgKrwAAMK8AEDLugDg0rsAwMe7AKBRvAAgKjwAIDA8AODyugDgoLwAQCK8AGCDPAAAW7wA4B08ACCsPAAA2bwAgGQ7AOCeOwCgRjwAAAS8AECnuwBgVrsA4J87AKAUvACAWrsAIEM8AICjPADAvLsAwMu8AICkuwAA/LwAQLW7AKCrOwDAmDsAAAW9ACBiPABANjwAoHq8AKDtPAAAHjsAgDQ8AEC+PADAYbsAoL08AMCXvADgS7sAYMO6AOCPPABgsjwAwC07ACAmPAAAjrwAgEw8AKDHuwAAq7wAADm8AKAXOwAglbwAYPG7AMANPACgu7wAwPM7ACAoPQAgVTwAYFC8AIAPvAAAeTsAALe7AKApPADA4DsA4Nu7AIBHPQCAgbsAAL+7AODaOwDgPjwAYB08AEA8PABAILwAAJS8AAD7OwDgubkA4BM7AEABvACgMrwA4A68ACBavACAWrwAwM46AAB9vAAgrrsAoJM8AMBxvADgSzwAYNw5AIB7PAAAVDwAgJu6ACCZvAAgOzwA4IS7AMAbvAAgorwAYF47AABdvACAjzwAABS7AKD/OwAgEbsAYOq8AKDUuwAgGTsAAMs8AADovADg67sAwCI7AAAAuwDg5DwAYEG8AIBOuwDgkDsAQMs8AKANuQBg7bsA4LY6AMCdvABgNjwA4NQ4AEAwuwCAfzsAoAa7AIBKPACAYrwAQM47ACB/PADAQLoAQLQ8AECZOgBAPTsAYMe8AECJOwDgkbsAgMs6AMABPQBgxbsAwCi7AGCcPADACDwAYGc8AOADPAAAnrwAoL68AMAyPADAWzsA4CQ9AOBNOwBADjsAILG7AECBvAAADz0AoEu8ACBhPADAHTwAwGo8AICvuwCAwrsAAKA8ACBTPAAg7zsAwKO8AKCnuwCgDLwAwIY6ACABPAAAgzwAwL08AMAevAAA2LsAoLE8AGBMPADgujkAQDE8AAB7vAAAeTwAAKe7AIClOwDgJ7sAgHy8AIBKOwAgJTwAYNY7AKDTPAAAJ7wAQLy8AEDjPABAtroAoAA7AOAyvAAgubwAoLi8AAByPACAJTwAgOG7AGCAvQAgljsAwK+7AEA4PABAyrsAwNC6AKDdvABguzwAAG68AACTPABgdTsA4Hw7AGCAPAAAj7wAYOK7ACASvACgTzwAIPO8AMBauwAgMrsAIN67ACDtuwAghrwAgJ68ACCQPADAJroAIDa7AKDauwCgXzwAYAS7AOC0PACgCDwA4GW8AODxOQDglzwAoEA8AODUuwAgoDsAQNQ7AGC0vAAg2DwAYKe8AICuPAAgYj0A4L48AMACOwDAvzoAIBu9AODXuwAg4TkAgG45AGAGvACASjsAwFc8AAClPACgrLwAwBs8ACB/vADgJT0A4Ja8AIAAOQBgUDkAoGu8", "index": 0}], "model": "text-embedding-3-large", "usage": {"prompt_tokens": 4, "total_tokens": 4}}}, "error": null}
++{"id": "batch_req_6b1ceeafb970819083d51136ca6ceff3", "custom_id": "vacio", "response": {"status_code": 200, "request_id": "97c4df3f-df86-4115-9dc5-efd20d814ff1", "body": {"object": "list", "data": [{"object": "embedding", "embedding": "AIAougAAn7wAIAS9AABRPAAgJL0AoAW8AIAlPACApD0AIJk6AECAPADg7rwAgOk8AEDnvABgdTwAgPS6AMDjugAg/bwA4PI7AKABvQAgqDwAAKM8AABwvAAAj70AAA09ACBWPADAKb0AwF+8AMDcOwAAkbwAIM46AKDoPACAAT0AQPe6AEDwPABgi7wA4NQ7AKAuvAAgGL0AYLe7AIB2PABARLwA4B27ACCmvACAsTwAYMq6AADJPACgpDwAIKq6AED6OwBAETwA4Ku8AKAMvQDgDbwAIMi6AOCsvABAu7wAQGk8AIBlvQCgersAgMi8AMAbPABAYboAwFy8AKBDPABgMDwAoLs5AKAsOwDgkLwAgJs8AABfPQBAIDwAwDY8AKAzPABgFz0AYA48AIC4vABgkTwAgEU8AMDnuwCgCTwAQEY7AIAfvQCAiLwAwPc8AMBSvACAITsAwIC7ACAKvgBAajwAwFE8ACB4PABAwjsAQA49AOBPvABgsjwAQKu8AKCyvABARTsAgEC9ACASuwDADT0AoIm8AIDqPADgyTsAAIS8AEC5PACAc7wAAKI8AMAyvAAAjDsAoAC8AIA0vADgorwAQKi7AMD2vAAAkzsA4KS8AKD3vADAj7wAAEm8AMDEPABgJ70AwPy7AECOPADAXLsAgAO8AOAYvQAAlLwAQEC9AKCWPACAkbwAoMy7ACDbvADg0jwAoDO8AEDQvAAgtLwAYBE9AOBCvQCA9bwAoAy9AIATPADg2TsAoJk6AECOvADAtLwAQLM8AOBsuwDAvjsAIK68AGADPQDgvrsAgBY8AMAVvADAqTwAIBo8AOA8PABgCb0AoCc8ACAFPQBgBLwAwH07ACAdvQAgizwAgKm8AACDvAAARjwAAAm8AOBVPADgtDwAwMa8AEAdPQDA2DwAoKG7AMC1OwCgYT0AoDi7AOAHPAAACT0AQHW7AOBZPQAAczwAwG48AOCCOwDAxbsAIAu8AOCyuwBgCj0AAJ+8ACBjvQBg+rkAADW9AGCJuwDgT70AIBA9AIBKvABA97sAQJw7AEAmvAAgADwAwGI8AICCPACggTwAgIa9AADWPAAAy7wAQDG8AIAPPAAAkboAQAc9AEBgvABgSr0AII+8AOBjvAAAhLsAwIM9AAArvQBA2rsAQBY8AOCTOwAgE7oAoK27ACDkPAAgGj0AoO28AKDKvABgZDwA4BU9AKBwPABgGTwAIDK9AICHvABAkrwAYCM9ACDhvACgZrsA4Ls8AIAovACAJD0AIBA9AAA7vAAA5DsAgIq8AODnvAAA5TwAgLu8AADcvADg17wAYH67AGCPvACgiTwA4OU7AIBCPQBACTwAIL88AIBRPACgm7wAYGg8AKAMvAAg97sAoAk9AIAVPQCggjwAALI8AAAqPACg4TsAQOC8AGA3vQDAc7sAYOy8AEAQPQDgK7sAgBq8AAAfvAAAxTwAoGQ8AAA4vADgOzwAYMI7AODOugCgj7sAgKs7AOAePQDAdLwA4Ke8AEA8uwCgPL0AACG8AIC2vACgArsAYL68AAAVvABAxzwAABM9AGBHvABgpzwAIDw8AODTOQBA5rwAoJo7AIBAPQCABL0AwCw8AKAKvQBgIz0AgNU8AMBhPQAAQTwAIH27AAAnPQAA2zwAoBe9AAAUvABgSbwA4Pm8AICSvAAga7oAoH68AABNPACgiLwAwLA8AAC5vACgYr0AoFk8AIA7PQDATTwA4Di8AIBDvACgrDsAwKo7AKAEvQBA/rsAgJw7ACDFPAAg0TwAQGy9AKDfuwCA0zsAwLm7AGDSvAAgGL0AYLQ7AKCuPACAjLwA4MG8AGCkvABgNz0AoEe8AOAVvAAgY7oAQJo6AGArvQBAhrwAAI+8AEBRPQAgeLwAQN87AIAFvADgoTwAoP27AEAOvAAAPLcAoDY9ACAPPQDA7rwAwEC9AKC/vACANjwAAPG7AEBOPABgir0AQAc9AKCCuQDAo7sAAEG9ACDZvABACj0AwD28AGAcuwCAt7wAINq8AGDEPACgJDwAIG88AGAKPQBAi70AwGq6AMCyvACAhjwAAOC6AIAIvQDgibsAgDm8AIBrPACgKD0AYDW8AEAMvQAAn7sAYNW8AMBdPQAgGDwAACu9AMAwvAAAqrsAANU7ACAKvQCg7rsAYDY8ACCiPABgxjsAwPa8AMDUuwBgrzwAIOy8AIDIPACAeTwAYPk7AKAlPADAKz0A4L68AIADPQDga7wAAM+7AIASOwBA2bwAIII9AKCuPAAghLwAAKO8ACBFvACgML0AgEI8AKBJOwBAnrsAQK68AMDCvAAg4zsAwAy9AIBZuwCAUjwAoJu7AOCFuwDAzLsAIJA8AGAFvABg9TwA4J67AODevACgQjoAQGc8AMDZOgAgqbwA4Mu8AIB1vAAg6ToA4Jg8AAAKPQBAuj0AwKk7AECpuwDAoDwAgGU8AKAQPQBAdzsAAKw8AOAkuQDgtLwA4Ka7AMCdvACAn7sAoEA9ACBqvADAUrwAwBO7AECTvABAwrwAIKg8AKAfvACAbLoAQDm9ACAEvABgi7wAQIu8AEBWvADA8jwA4KA7AKCwPAAALjwAoFa8AMCRvAAADz0AoK28AODguwAAzzwAIIc8AOCcOgDg2LsAoCO5AAATPAAg7DwAoF07AABLPACgVD0AII68AMCnvABANr0A4Ng8AEAaPAAAq7wA4Cs9AADZPACgiLwAwHk8AGACPQAAzrwAIDm7AMB2PAAgkLwAQBW9AMCJugAALzsAoJE8AIDSOQDg2rsAgGI8AMBLPADg3DsAoHy8AABuuwBgsbwAwAw9AEAhPQBgO7wAYKA8AMBsvADglrsA4FQ8AADdPABgNjwAAPO7AGCpPABgDTwAAEM8ACDcvACg5DoA4E08AIBSvADg7TsAIME7AGDsuwCAxDwAYA28AECsvAAgvTsAwCA9AGALvACg0zwAIMA5AIBNPABAh7wAoF+6ACA7uwBABr0AgP88AMD5uwDgWbsAYAg7AECBPAAAAr0AoH48AMDxOwCAujwAwJg8AKDSOgAgQD0AQBU9AMD/uwCgFb0AwMk7AEACPQDghzsAwEe9AGBbPABAKTwAIO26AAC4OQCAprwAoHG7AKAuvAAAiLwAgI48AGCRPABAKD0AYJC8AGBFvAAgE70AgLU8AMBavADAkrwAwDe7AKBMOwCgpLsAgMY7AKB5ugCA8jsAwKG8AIAhOwDAMDwAQAI8AACvuwDARr0AIKg8AMBFPADACjwAwHW8AGAEuwDAtDwAgCo8ACBPvABg07wAwFq8AKAqvQBgbzwA4La7ACDDvABA1jsAgGU8ACCUOwDAvjwAQHu8AMDWvACAfrwAgNA5ACD1PACA2LwAACE9AODoOwCgw7wAwLW8AMCuPADgtjwAgPO6AGCePADgMj0AgBS8AKDUugBgHjwAYEK8AABRPAAggbwAYJW6ACDbvACAmjwAAHY8AGDaPAAgY7kAAAk9AIC3ugDgFrwAAOU6AGDVvABgsDsA4JU7AIClOwDglTwAQMu8AOANPACA6bwAAIe8AGDCOwCA+bsAYHy7AKBhvACgt7kAYPq8ACDsvAAgp7sAgBS7AABdPADATTwAQC+8AMA9PAAAeroA4NG6ACDnvAAgJbwAgDa9AMCuuwBAnDsAoEW8ACDkugAAwTwAoDy7AGDCvABAizoA4Aq9AOBHPQAArzsAoK28AMBUvADARbsAQM+8AODiuQAgnzwAAKU8AMA8ugAggDwAgBA9AEAjvABAkDwAgPM7AOBfPACgVbwAAOo8AIDgOwAAt7wAgC88AMDpvABAGTsAoDg8AGAqvABgiTwAgPO8AACUvABggjwAgNI6AGCwPABAaTwAYLU8AMAcuwDgkb0AQJm8AIAQPADgTTsA4DC8AAAEPQAAq7wAYLO7ACCTPAAghbsA4E89AID9uwDAJzwAYLU7ACCjugAAmDsAQCG8AACfPABAvLsAYF87ACCHvABAKz0AgOm7AGBfvQCACzsAYCs9AIDyPABg/TsAAKO6ACCLPACAR7wAIOG7AGCcvAAgjTsAwAo7AEAqvAAghbwAYIe6AIDRPABg4TwAgMM8AMAjPQBgAr0AwBQ9AEAAPABgdzsAQHc8AEAbvQDg3rwAwEk8AOAcvQAgkLwAYIG8AKCGOwCgVTsAQPs8AEBevADguDwAIAY9AGCAOwBg4rsAoEo8AMCWPADAmzwAQB07AOCavAAAFbwAoNO7AOBRuwCgRTsAQNc7ACCLvABgRrwAQMU8AKBYvABg1TsAIIY7AID1vADAt7wAYIk8AMAmPQAADLwAoAU9AEAAOwAg7jwAYI68AACNPAAAQLsAIG07AEDpuwAABb0AgJI8AOApPABglbsAgD88AEAaPQAg4rwAYCm7AGAWPQCAajsAQMu8AICDPAAguLoAACo8AKAgvABgIT0AQDe8ACDcuQBA/7sAYEY9AIA7PABgVrwAwKo8ACC7vAAg7zsAgIS8AIDPOgAggzoAgBI8AMB9vAAA7jwAAKW8AEBhuwCg6TkAYA67AGBSPADgU7wAgIK8AMDcOwBg0LwAwGg7AOAgvQBAADwAYLK8AEDaPADAjbwAQB49AECLvACgazwA4C68AAAnPACA97wAQJ88AKCZPABgLzwA4J08ACACvAAAhjsAgP87AEDpOgCgjroAANI8AMBAvACAc7sAQJ28AMABOwCg77sAgI28AICtuwCgJzwA4FU8AEDwOwBgFz0AIFC8AIDDPADgszwAwJu8AKClPABAXbwAwKy8AMAgOwBg87sAQOG7AEAcPADgSbwAAC28AEBnOwDAuDwAQAA9AMADPQBg2DwAYPy7AMC+OwAg+7wAAO+6AEAhvAAApLwAgPE8AIBOPQCATTwAIHw7AEChPABgCT0AANI8AKBcvABAHrwAgPC8AECTPADg1TsAoPw7AKBOPADgxjwAILM8AEAdOwBA7zsAwCs8AECuOwBAf7wAQOq7AKCqvABgq7sAwGM8AMAPPQDgq7sAAAU7AIA6vABg0rsAgPw6AKCfuwBAEzwAoOa7AKCnvABgMrwAQMU7AACYOwDgNLwAoAy9AIAUPQDg4bwAoOA7AAC6PAAAOrwAgBG8ACC/OgAAtzsAAN26AMCyuwBA4LkAIAc8AODSugAAc7wAQEI7AAD2PABAKD0A4LE7AEAcOwBgW7sAAJc7AEDAvADg3jwAwGo8AKBovACAlzwAgFk8AAByPAAAIjsAAKy8AEBiPADgBjkAIPs6AICCvABAQb0AQKU6ACCQvABAC70AgBE8AKCjvACgHLkAQDc7AGBuvQBg6rwAAJO8AEDDPADAtjwAQP87AGCWuwBgk7wAoCQ7AAD3uwCABL0A4Du8AOBsPAAATTsAYDS9AGAlPQCAyDwAwN47AECFOwAAWLsAwNM9AEBSPAAAmboAIAC8AKBmvABAKrwA4DE8AKA+vADABTwAwBa7AOABvQCgMjwAoFQ8AGC6OwCAUbwAwA88AOCevABgWDwAYM+8AKDWPADAejwAoLU7AODKvAAg3rwAoNY7AGCCOwCg9jwA4JU8AMAiOwAghTsAAD+8AMAWPAAAHbwAAJo8AKBuvABg2rwAQNm7AEAPvAAgIrwAoAI8AODkuwBAzbwAYMc8AICwOgAgBD0AACw6AECgPABgrLsAACU8AMAfPABAcrsAYNM7AGCeuwDgEj0AgOE8AGAxuwBgZjwAgB68AOA3vABgELsAIHy8ACAAOwDg3LsAwK08AOAwvACAq7wAoPm8AOADPQCgc7wAwIq6AKCnOwAAerwAgCo9AMABPABghDsAoDa7AEDSOwAgnzwAgKU9AABrPABAYrwAYOW8AODuvABAyrwA4KQ8ACCUOwAgSDwA4BC8AMBzPADAGD0AYAO8ACCrvABAcjsAIJe6ACBHPADAFD0AgEY8AMCIvAAAtDwAQJG8AOBjPADAbjwAYEy8AODEuwCggTwAgMS8AIDmuwBg77wAIJQ8AAAjOgBgc7wAQHy7ACAxPAAgrrwAwLg8AGCAvAAAUTwAQI88AEBJOwDAIzwAwA28AOAuvACAqDsA4P27AADyuwBAxrwAYEm8ACBsvADAkTwAAIa8AGCpvADA1LwAAJq8AEDtPADg5zwAQH08AOCMvABAGrsA4LK8AID+uwCgVjsAICe9ACDlOwAgMjwA4Cu7AOBnOgCgzbsAILW8AKCrOQDgl7wAYB49AMCuOwDAH7wAAOy8AIDDOwBgLz0AINe8AIAbvADAs7sAwJq8AECbvAAg1jwAIN87AEDPvABAubwA4F28AMChvACgiTsA4Hi7AAAKPAAgJLwAQIq8ACDWvACglDsAAGg8AGCPPAAgFTwAwOq6ACDeuAAARjwAwPM8ACCjuwAAmLoAoAG8AIA1vABgcbwAIJe7AICruwDgHbsAAAG8AOBkPADA7TsAID29AED3PAAAuzoAQJ08AKANvACgsLwAoHy5AEAwvABgPLwAIO25ACAFvACgwLoAAMQ4AKDdPACAaLsAoMY7AEA1vQDAxTwA4OU8AADGOwCA1bwA4Ow6AMA8OwCAAbwAAKM8AOA5PABAVzsAoM28AAAOPQCAiDwAYI68AIATvABg/LwA4L88AIAePAAgyTwAAEO8AID2OQDAuzsAAIG8AGCbOgBgu7wAIIE7AID0uwCAhDwAIEc7AEB8PABgcjwAIGe8ACCQOwBAi7wAQFk8AICFuwCgsD0AoHY6AED8OwDA2zsAYIs8AKCfOwAAsrYAAIY8AGCguwBABzwAABA9AGBiPADg+7sAILW7ACArPAAA97wAYOi7AMAWOwCAG70AIPc7AADWOwAAErwAAJw8AOAXvQBAfzsAgDK7AKCHuwDgKbsAwEu8AMBtPADgBL0AIMO6AMCmuwAACjwAgOA8AKDcuwBgtzsAQLq8AKAoPADgb7wAgIW8AKDYuwDAlzsAYKm7AODtOwBAwLwA4Ok8AIAQPAAgmzwA4Au8AEAAvADgf7wA4Ak9AMBHuwBAPjwAwAE9ACCKPADgr7wAwHw7AGDTuwCAtbsAYMA7AMCdvABgpDwAwGw7AGAAvAAAmjwAILG8ACAkuwAAEzwAQFW8ACDGPADAPjwAYCm8AGCkvABAZDwAYB87AKBJuwBgzzkAIAI8AMCQvAAAKTsAQBM6AGAeOwDgBTwAQBy8ACDbvADgGTwAgEO7AOBLPADgOrsAoI28AIBEvADg1bwAwJA8AAB8PACABz0AoKi8AOCkugBAUrwAAFq7AGCVOgBgRjwAgAC9ACDUOwAABTwAIKs8AOBUuwDguzsAQDu8AIDrvADg2LwAgJA8AOAOPQBAhb0AwDC7AABaPABApDsAAAY8AOCxOgDAPTwAgFY8AGDnOwBgr7sAgFE7AKBuOwDgbjwAwBQ9AAB8PACA2bsAgNI7AMAwPABA97sAwEs7ACAEuwBAHT0AAAe9AGDmuwCAELwAYPu8AGDIuwDgrzwAYDU8AOCiuwBglLwAYBm8AMAqPABg97wAADA7AIBSvACAUbsAgGY7AAAPvAAgOTwAwOy8AABOvABA7bwAIFg8AMA3vAAgmDkAwK28AKDQPAAAjbkAQJC8AGBivAAA9DsA4KM8AEBvvACAljwAYPA8AOAOvABAWzwAgKa8AACSvADAt7sAIFQ8AGCjvACgwLwAQDA8AIAivAAAt7oAgEo8AKDIuwCAqTsA4Lk8AKCAPACA9DoAoOa8AAC6vADAdLsAYPM8AMCiPABgELwAQIY7AOC5PAAgCbwAgP48AKBkOwCgijsAYCM7AGBBvABgeDwAIPC7ACCrvAAgvLwAYDA8AKBTOwBAGTwA4BI8AADaPAAgHTsAQI87AMBavAAAbrwA4Js5AACUuwDA6bsAoL28AIBOuABAVTwAgJU8AICduwCgwrwAQNs8AIAQvQBgPjwAADU7AMCUPADATLwAYJo8ACAAOgBgorsAwE08AODhPABg2zwAANa8AKBNPABAQ7wAAK+8ACDVvADgtLwAoNQ8AOCnvABAL7wA4Ci7AGA1vACAGjwAQNA7AMAuuwDAEjsA4Ik7AOBsvAAglbsAYDC6AMCMPAAgIrwAILE7AGBBOwCA/zoAoII7AMCsOgCghDwAALg7AEBEPACAFbsAIMm7ACAWvABgtjwAgDo8ACCYPAAAkbsAQLG7ACCWPAAAIzoAoDU6AMBeOwDgirsAANm8AOBcOwAgBLwAgGw6AOC5uwDAarsAIHs6ACDDOwAggjsAYCs8ACBHPABg+TwAIBq8AMCaOwBAxboAQFW8AACfOwBgcrwAwM08AID9OwBAIzoAgBs8AEC1OABAGLwAgOI8ACCIvAAgErsAwJ47AECxuwDAlTwAICI8AEARvACAILoAgFM7AOCOvADgiLsA4IY7AGAWPACAT7wAoDs8AGCNuwBgwj0A4AS8AEAkPACgEjwAQCO7ACAevACAbbwAAJm8AMDyuwAAB70A4II7AAA0PADg8DsAgOi8AEAZPQCAujwA4H28AOA+PADAwjwAoFQ8ACASvACgR7sAAIA2AMCjPACgEjwAgKY7AABuOwDgVLwAYBA9AMBbPAAgaTwAwOS8AGA8uwCgWDwAYLw7AADDOQDglbwAIIq7AICrOwCAkbsAYFW7ACBMugBgWjwAoEo8AIDrugBAiDwAoFu5AKC8OwAgNDsAIEs8ACAuPAAgSTwAwHa8AKCUPACADLwAoAa8AABUPACg/bwAgJk8AOBgvADggzsAIAw8ACAZPADAArwAAMM8ACCLPACgdjsAgJe7AGDBPAAgGjwAwB87AOB5uwCgvDsA4Fm8AEAlvAAgirwAIM46ACCyPACAbbwA4CG7ACA5vADgyDoAAPA7AOAzPAAgvLwAYFo8AGBtPADATTwAoHg8ACA6vADADLoA4KS7AAD0OwBAm7wAoFg8AMBCOwCAY7wAYOa5ACDaOwCATLwAoIy7AKA9PACgY7wAwNg7AABEuwAA5ToAQMk7ACB4OgDAX7sA4ES8AADRvADA4bwAgIE6ACDWPACAdzwA4I68AEBVvACApjwAgHI6ACA8PABgOjsAQJO7AABdvACgLzsAYEo8AGDhOwCgCbwAYFG8AKBIOwCAibsAAMK5AEBAPADAWrwAoHG7AODfOgDgyDsAYCO8AMCTuwDA5zwAgJu8AGCxPABg3zwAAEu8AECRuwCADDwAQA08ACCzvADAg7wAQIA8AICaPACALD0AIIo7AIBXvABAtzwA4AI8AOCTvAAAuzwAIFo7AIBxOwAAkLsAwDG8ACAmvAAgvbsA4N+8AEAUPACAiLwAQMk8AABLOwCA47wAIJK8AEBaOADggDwAAMU8AKBNuwBgkbwAgLA8AKAbOwBAlTwAQGU8AODOPACA2zsAIN+7AECLvABAD70AwKm8AMDhOgCgGLsAQNW7AECVOwAAgbwAYO27AEA1vADgHbwA4Bc8AEBMPADAATwAwN88AGCUvABgOjwAIN67AOClvACg67sAADa4AOAaOwDgE70AgEy8AIDbuwDgzrsAgAc8ACAUPADgSTwAAB27ACBGuwCArzsAAIK7AIBoPADALDwAgCA8AMDSOwAAnTsAgIs7AEC3OQBAnTwAoKW8AOBuuwDg6zwAADS7ACANOwBAR7wAYJi8AKDwOwAg7LwAgLU8ACDfOwCAXTwA4F48AOAFOwCAwrsAIIS7ACABPABgu7sA4AW9AMCtvADAz7sAgGw8AMCbOwBgfDwAgCg8ACCZuwCAaLgAoIW8AKCNOgAAfzwAALM8AEBPvABAczwAYIm8AECFOwDAibwA4Fc8AGDzuwDAArwAQEU8AMAqvACAlbwAIH08AMC+OwBA1zwAoBo7AGAJPQBAtbwAILS8AEBnugCg9zkAADe8AKBLPABAu7kAQJq6ACAJPAAAErwAAMA8AEDXuwAAOjwAoDq8AKAVuwCACz0A4I06ACCDuwBgg7wAINc8AGDKPACAfLsAAI87AACVOQDgM7sAwFM8AKBHvACApbwAIJS8AOD4OwCADzwA4M47AACRuwDAM7wA4KC8AICAvAAgYLsAAK+7AECQPADAZTsAAKq8AKDMugAAOTwA4OA8AKCivAAgZzsAoNK5ACAWvACgAr0AICk8AKBBPAAAn7sAwMW7ACAUPACA8LwAQNW7AACMvADglrwAwCO7AMBSOwCgPz0AYHi7AEBNPADAp7wAoCE7AIDiuwBgJDwAgJw7AKDhOwDAPbwAoD+8AOCePAAgj7wAwO87AOCHvACg4zsAgAI7AGCLuwBgKjwA4Bg8AABFPACgSzsAQHQ8AKCfOwDABzwAYA27AIAfvABgYbwAYKs6AACPPADgs7wAwOG8AGCjvACgCb0AgEY8ACAqvADA6bsAQAs8AGDlOwBAA70AYPc7AGDCOwCgPTsA4NI8ACCruwDgHLwA4G28AICrOwCAk7sA4Dg8AEDQuwCAKLwAwBu7AODpugDgoLsA4K47AIDcPABAqjwA4EY6AOBlvABAUbwAoIW8AMBYvAAAHb0AIIi8ACCQOwBAqrwA4Da8AIAlPABgUjwA4LY8AGCHPACAaLsA4Jo8AEBvvADgHbsAQDm7AKD/OgDA1rsAgDY8AID5OwBgGToAIJW8AABcvABgqboAYJc5AAAjPQCgD7wAgNE8AMCdOwCgBj0AQBk6AED2vABgvTwAYIu8ACDRugCAlLwA4Ay7ACDjvADAybwAICo8AOC2vABA3jsAgMq7AACnvABA8LsAIC68AMAzPABA5LoAoAc8AAAdPABg7rsAgJI8AGD4ugCgl7sAYGG8AICdOABgWjwAgOm6ACAtOwAA4ToAoOA7ACD9PABAUbwAwJY7ACBiuwAAezsAoJa6AECBvAAADLwAYNg6AEDVOwCAFrsAoIG7ACADvACAwrwAoIQ8AKDhvADA6bsAoA+8AGB8OwCAUDwAQLY7AGAjPQDA5bsAoMs8AOC7vACApzsAwB49ACAQPACgozsAQBI8AGC5vABg+rsAAJU8AEDJuwBAizwAIMW7AICQvAAA0TcAgJU7AMCbOwBgCTwAoJG8AMCwvACAGTsAAGo8AOA+vAAgNrwAIKM7AIBQuwAA5joAYJA6AEBAPQAgX7wAILa7AMBLvADAIjsA4PK6AGBTOwCgA7wAoCc8AEBbuwAAhTwAAJ83AGAbPAAgQDsAYOK7AEA6OwCAVjwA4A26AEDnugAgzDwA4Py7AACEPABAKjwA4J27AECRvABglTsAQEO7AMBFvABAMzwAoBU8AABwPADglrwAoIG8AAANvABggboAYLu8AIDTugBANjwA4Pq7AKBYuwCgO7wAQN86AABhvABg1zwAQNq7AOAXvABgizsAIKM8AOBjPACgY7sAQKU8AMCBPADAFzwAoOk7AMB/uwBgHzwAwMM7AMCfPADAeDsAoAG9AOBgPAAgAj0AwFi8AOBXuwCgPTwAgMq7ACApvADAXzwAgJa8AEDNvAAArrsAYNW7AOACvQBApDwAAN68ACBpPAAgG7sAQDU9AGD8vACAoLwAAMq7AMAYvACA/7sAICs7AKBguwDAhDsAIHw8AEB2PACgybwAQGS8AICEvACABDwAIPc7AACnOwDgHDsAoLE8AEBJOwAgVrsAQNU7AICKugBAsTwAYHw8AABWvQAAsLwAgKs6AIADuwAACDwAgNK5AGDCuwBgojsAYAK9AMCSvACgTbwAQHu7AKAVPAAgzzwAQBE9AAA7OwCghLwAoFw8AADyuwAAvjsAoMG8AEDWuwDgVrsAQCS7AKBLvAAA2DsAYLC7ACCWPACgt7wAoOO8AMCaPAAARDwAAJK4AOALuwBABzsAwO45AKDUOwDg7bwAIE+8AOAnuwAA3bsAgK28AIAovADATbsAQC08AECrvABA4DwAIKe8AGCHPAAgbbwAoEW7AGBtPAAAjbsAwAu9AAAXPQAAZTsAIIu7AID5OgCACTwAoHo8AGBMuwAgm7wA4Io7AAAfugBg5rwAIKI8ACBqOwCgf7sAQLA7AOBXuwCgsbsAoDM8AACyPADAUzwAoBa7AKDuOgDgLDsA4GO7AADAvACAkDcAIOI5AMCDvADAbLwAIJQ8AMDIuwDAsDsAAJO8AKCRvADg1rsA4I47AABhOwCgjbwAAM04ACBLvABABDwAQKQ8AODSPACAO7wAwHG8AOCXPAAApToAIKI7AMCqugDgijwAwOw8AGAmvADgbLwAYEk8AEDAPACAeDwAQMa5AAA+OwDgajwAYFA8AOCKvACgNzwAIIO7AAAEPABgebwAIMQ6AIAxPADglbsAYCA8AEB4PABgF7wA4Bm8AACnugDgsLoAYNu7AGDiuwDgQrwA4A67AKABPQAAXTwAAAU7AECTOABgXzsAICu8AIBuPABAbTsAYKK8AEBHPACAWzsAYI+8AODwuwDAITwAIEG8AADGugCg9jgAQC68AMAxPABg4jsAoIk8AIDMOwAg7DwAoDq8AOBJvADAfbwAwDM8AGCGOwCAvLwAICK8AMDaugBAZLwAgLY6AABrOgDAkLsAoMI8AGCfPAAAmrwAoDK8AEDEOwBgprwAYNg7AEBNOwDAhTwAYEi8AMADvACgXDwAADI7AKBCuwBgejsAIMQ8AEAZPADAwDwA4AW8ACAXPQDg0TsAAL68AIA1vADAWLsA4H88AIDTOwCAhbwAgIC8AOAwPABgwTsAgMO7ACCCPAAAOjwAYIY8AMATvABA77oAAAU9AAAoPACA27wAAPG8AOAGvABgYjsAoMU7AIA0PABApbwAAPO8AMCEPAAgxjsAoIY8AOBYvADg0TwAQBK9AGCCvADgMbwAoDE7AEDsOwCAaroAYA09AEC6uwCAqjsAoEg8AEAaOwDAmrsAQM+8AIApPACgYzwAIPu7AMAJPADAhzwAwJC7AEAovACA8LsAYIK8AOCCOwCgpDwA4B05AICKvACgw7wAwB08AEBkvACAsjoAANK7AMDSugCAdDsAQPs8AACnPAAg9rsAID88ACD2uwAgVrwAQHo8AIChvACAAzwAwPa7AIAVuwBAELwA4Dy8ACADPQCgITwAgDs8AOAROwAAILwAoIa8AKAoPACAvzoAoBq8AKB4OwDAFzwA4K67AKBJOQAgJjoAABS2ACDmPABAcrwAgI68ACAKOwBgwLsAIDO8AADwuwBA1rsAgMg7AMBhPABgbTwAgCi8AKAYPACAsLoAIAE9ACBcvACA0zwAAM+7AIDrOwDgq7wA4AA8AICOPADgPD0AQN+8AAClOwCg6bwA4Am7AOCOPABgFj0AYD+8AADWvABAo7wAYJe8ACAUvADgGroA4Km8ACArvAAAhrsAwLi8AGDCuQAAGTwA4M67AIA1PAAgs7wAwN48AGCGvAAgGD0AgBe6AOAIPABgb7wAgPy6AAAfvAAgXrsAIKa8AICxPADAATwAoBW8ACB4uwAAXzsAwO68AIAgvABAdroAYFc8AABePADg9zsAoA08AACcOwBA5ToAYHW8AECdvAAgGDwAoFY8AOAuvADgvLsAwHc8ACCFPADgQ7sAgP05AEAsvAAAXToAAAI9AMCIvAAgqjsA4H+8AABJOwDgyTwAILk8AMAUvAAgubwAwMW7AMDaOwBAHTwAwDK8AAA6vADABzwA4JW7AIATvABAyzsAQIo8AADROgBAxrwAINs6AED+ugDAjLkAYIa8AECjPABgrzwAoKo8AEAHvAAghjwAQGG8AIDhPABgbjwA4GE9AIBbvACgvbsAIKC6AOByPABgA7sAQEM8AIDzPABAFrwAoM28AKAyPADAPjsAwAU4AIDLuwDAUTwAYCo8AKAhPADA97oA4BY8AADrOwDAmrwAwMy7AABWPAAgOzwAYLM7AADTugBgqzsAYHO8AKCMOwBgsbwAICU8AEBQPAAAkbsAYOS7AMBdugDgaTsAoPC8AGC0uwDgRDwAoFQ8AIC2ugBAhLwA4Ji8AAAGOgBgIrsAAOQ8AGCAOwDgMTwAYB68AOAwvABA1DsAoLK7ACBevAAAfjsAYIa7AGDlOwDAh7wAwCK7AACcPADAeDsA4Hw8ACBiPABAR7wAIJq7AGBcPAAAtjsAANu8AMCoPAAAirwAIP88AOCbvACgc7wAAF48AADqPADAqrwAwPq7AAAivACA2jwAQA48AIBbPABgFbwAwL27AOAhPADgCLwAgA67AKAmPAAAo7oAwDG7AMD5ugCAl7gAQFS7AODrvACABD0A4JE7AMDYvACAoLoAoK65AGAMugBgaDwAII+7AMBRvABgr7sAQKa7AMDWugAAmLwAADi8AKBcuwBgizsAQGy4AGCpuwBgLDwAwHo8ACD8uwAAWLwA4FS8AGAnPAAAgrwAACU3AAB8vACgr7sAoBy8AAA7vABAXDsAwDS8ACDwOwDAhzsAQDo8AOBKvACAMDsAwLw8AGBSuwDAEDwAoHg8AECKPACgvLwAYH08AABgOwDg+rsAABi8AIAOvAAApDsAIKY7AOCKuwAglTwAYEe7AEDoPADArDwAQAa8AOAtOwCgtrsAQLO7AACyOwCAizwAQLs8AIAUPADA7bwAwLC7AEBsPACg87wAYK67AOCoPADgL7wAgEI8AMC1uwBgn7wA4B48ACBRuwAgErwAgMO7AEDsvABAo7sAwI08AGBTPAAgkjwAALQ8AEDiuQBgojwA4A67AMBXuwDAeroAYDc8AGC6PABA5bsAYDe8ACCdvAAgqrsAIGA8ACAxOwBgPbsAgAC7AIC2ugDgnbwAYBO8AKD6OgBAOToAIIC8AEApPACAFD0AYLo8AMAXPACAFLsAwLY7AIDFuwDgOTwAAGO8AGDNOwDAaTwAAPo8ACAtPADgHTsAIIq7AMAivACgS7sAoJk7AGCUuwBApjwAwLI5AKCXPACA5jwAYNs8AGA0ugBgibsAwEu8AAAJugBgFTwAAMQ8AGBTuwBAIzwAwHw8AMDAvAAgGrwA4DO8AAAdPABAMTsAQN67AKDIPADgLTsAwJO8AGAGugBAk7wAQIW8AKAlPADgjTsAQKu5AMAiPQBACLwAgGI8AMDOuwCAOrwAgL07AIDMPABAgDwAwDw5AMCCPADAs7oAQFE7ACC+uwAAdTsAgE06AKCuuwDA/boAwJK8AID3OgDguTwA4Kg6AIBhvACAobwAALe7AACfPACAjzsAgKE8ACCdOwBA/LsAIJm8ACCKugDA3zoAQIo7AKCQvADgr7wAAN08AGAOvABgM7sA4IK8ACCyPABgyDwAYCC8AOBhOwBgprsAgDK8AEB1PQCgibwAAHC6AMAzvAAAW7wAYHq8AICROwCA7DoAwKs6AKAmuwDg4bsAIMW7AAAyvABgIzwAIIi8AGBQPABgxzsAgFW8AKCBvAAAlLsAQDG7AODaOwDAubsAQCu8AGD2uwDgqzwAoNW7AEDSPABgvrsA4Ks7AIAwOwBgtDsAoJY8AAB/uwDgoLoAwGY7AACvvADAzDwA4Om7AACivAAACrsAwAe9AECrPAAAorwA4Mq8AKBGPACAj7sA4CC8AIA0PAAg0bwA4N27AMARvABgGLwAoDG8ACC6uwAAULsAAG88AMCpPAAA8zwAIBa7AKBLPACgVLwAwBy7AKB8vABA2jwAYLA8AAA7vADgibwAINW6ACCrOwCA3jsAAFq8AMDQvADgC7wAYKY8ACADPABgCzoAQBa8AAABuwDgPDwAIHc8AKC1ugCAirwAAFy8AODLOwDA9bsAQN+6AOACvQAgiLoAgFK8AMCHPAAgejwAoPI7AMCYOwDgVroAAKm8ACCoPABgHzsAABU8AGBWPABAoDoAgKk8AOCLvAAAWLwA4Hy8AOAKvACATjsAAK+6AAA3OgAgMrwAoKK8AECOuwDg/jsAQMy7ACCpvADg6jkAoNQ8AOAWOwBggjwAYIQ8AKC2vACAirsAYCu7AOCJvAAABLwAANu8AKAyPABAGzsAoF87AGC8OwDgvLkAgKI8AGA3OwBAi7sAoKS6AMDLPABArTwAIGQ8AMBWvAAg1DwAQAy8AGAbuwBgs7sAgBw7AADhvAAgEjwAgFI8AEBnPACg6DsAILu7AKBcuQDAlDwA4BI6AKCGvADgirwAYIE8AGCfvABgSrwAoI46AGALPACgXzsA4Ls7ACCvPACAKjwAIIq8AACdvAAgErwAgK27AMDQugCg6TsAAPk7AEDSOgDgQbwA4Mc6AGAzPADAd7oAAIe8AICSuQDgF7wAQO07AIA5PACgPjsAoEC7ACABPAAgVzwA4Oe7AIB4uwAAaLsAwJW6AGB1vADg47sA4E86AGByPACAErsAADu8AOAAPACAmzoAYIe8AGBSPADgBT0A4Em7AOCXvAAA5DsAQKC7", "index": 0}], "model": "text-embedding-3-large", "usage": {"prompt_tokens": 0, "total_tokens": 0}}}, "error": null}
+diff --git a/tests/fixtures/openai-real/lote-estado.json b/tests/fixtures/openai-real/lote-estado.json
+new file mode 100644
+index 0000000..a53dba3
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-estado.json
+@@ -0,0 +1,38 @@
++{
++  "id": "batch_6b1cebeb8fc48190aeaad48d586e3cc0",
++  "object": "batch",
++  "endpoint": "/v1/embeddings",
++  "model": "text-embedding-3-large",
++  "errors": null,
++  "input_file_id": "file-2RREbUpgRnZ92rAyYh4TXk",
++  "completion_window": "24h",
++  "status": "in_progress",
++  "output_file_id": null,
++  "error_file_id": null,
++  "created_at": 1797057515,
++  "in_progress_at": 1797057516,
++  "expires_at": 1797143915,
++  "finalizing_at": null,
++  "completed_at": null,
++  "failed_at": null,
++  "expired_at": null,
++  "cancelling_at": null,
++  "cancelled_at": null,
++  "request_counts": {
++    "total": 3,
++    "completed": 0,
++    "failed": 0
++  },
++  "usage": {
++    "input_tokens": 0,
++    "output_tokens": 0,
++    "total_tokens": 0,
++    "input_tokens_details": {
++      "cached_tokens": 0
++    },
++    "output_tokens_details": {
++      "reasoning_tokens": 0
++    }
++  },
++  "metadata": null
++}
+\ No newline at end of file
+diff --git a/tests/fixtures/openai-real/lote-final.json b/tests/fixtures/openai-real/lote-final.json
+new file mode 100644
+index 0000000..db8df4a
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-final.json
+@@ -0,0 +1,38 @@
++{
++  "id": "batch_6b1cebeb8fc48190aeaad48d586e3cc0",
++  "object": "batch",
++  "endpoint": "/v1/embeddings",
++  "model": "text-embedding-3-large",
++  "errors": null,
++  "input_file_id": "file-2RREbUpgRnZ92rAyYh4TXk",
++  "completion_window": "24h",
++  "status": "completed",
++  "output_file_id": "file-5Hy56BrnXAxD6djGcCe2JA",
++  "error_file_id": null,
++  "created_at": 1797057515,
++  "in_progress_at": 1797057516,
++  "expires_at": 1797143915,
++  "finalizing_at": 1797057523,
++  "completed_at": 1797057524,
++  "failed_at": null,
++  "expired_at": null,
++  "cancelling_at": null,
++  "cancelled_at": null,
++  "request_counts": {
++    "total": 3,
++    "completed": 3,
++    "failed": 0
++  },
++  "usage": {
++    "input_tokens": 868,
++    "output_tokens": 0,
++    "total_tokens": 868,
++    "input_tokens_details": {
++      "cached_tokens": 0
++    },
++    "output_tokens_details": {
++      "reasoning_tokens": 0
++    }
++  },
++  "metadata": null
++}
+\ No newline at end of file
+diff --git a/tests/fixtures/openai-real/lote-salida.jsonl b/tests/fixtures/openai-real/lote-salida.jsonl
+new file mode 100644
+index 0000000..c7adaeb
+--- /dev/null
++++ b/tests/fixtures/openai-real/lote-salida.jsonl
+@@ -0,0 +1,3 @@
++{"id": "batch_req_6b1cebf3e5a4819095ce4e2a2bd08a0d", "custom_id": "d14a429cc5c1a4f166373c3d10d361dc7abb23c2595ba3681a35f624e724bf65", "response": {"status_code": 200, "request_id": "fe872b76-316a-4af4-89e7-154fd4992967", "body": {"object": "list", "data": [{"object": "embedding", "embedding": "ACCAvACA9DsAINU7AKBIvADgQLwAYAO9AODcvAAgEj0AwKO7ACCQOwAgyjsAoCQ8AKDLvADAo7sAoEk7ACBbPQBAGL0AoM68AMC3PAAAVL0AoBI9AKCCPAAgDj0AQCQ9AEDKOwBA4TwAoKi8ACBJPABgkzwAYBk9AAC1PABA/TwAINY7AGDvvABgkbsAIJu8AECTPADAP7wAANG8AIASOwBAy7sAgKc8AACevACAAD0AgMk8AGDZPAAgLD0AwAo9AGC5vABgqjwAwDg9AGCfuwBgDT0AIKy8AABougBAszwAgKU8AKAOPQBAebwAQK+9AMALvQBgirwAoBe6AKBPvQCgxrwAYAC9AODZuwCAPz0A4JE8AGCTvACgI7wA4N68AICpOwDAETwAgFe8AIDAOwBAEzwAIBu8AED1OwDg4LwAoDw9AAANvAAgFj0AYCI9AECaPAAAVT0AQM28AGBOvQCAdDwAoMu8AKAgOwDgWTkAYFk8ACCovADgBz0AoH08AKBRvADARLwAgD+7AOBduwCgMr0AICW9AIDJOgCgpLsAYMc8AIAjuwCAhbwAID08AKD8uwCAdj0AYKC8AMC4vABAJLsA4Ni6AKB7vQBA0LwAwP+7AMAoPQCg9rwAQBe8AODjPAAgkDwAQGm8AOByvABAF70AgJ05AOAZPQBA+7sA4J68AKCrvAAAy7wAIIs8AOAfvADAmjsAAAe9AACSvABAAb0AYFg8AMDoOwAg8zwAAG08AGB/PABAAD0A4Ay8AACbPABg/bwAQC87AADGugAgozwAwIe8AMCnvADgjboAQEw9AAABPABg7DwAYCy9AIA0uwAAET0AIBM9ACDgPABgbbwAwCA9AGD8vAAAuLwA4AA8AIBcvAAgx7sAACU9AEDhvADAGzwAYKq8AMDSPABAdL0AQBe7AKCDvACABr0AQE49AAAoPQBAnTsAYOa8AGCTvAAgVTwA4HM8AIAWvACAoTwAYLs8AGBGPQBAkzwAIBw7AECpOwAAJb0AwME8AGC1uwDg4rwAwI+8AMA7PQBAYLwAAM68AGAWvAAg1rwAQOY8AGDkuwCAtzwAYCc9AIAavQCAVj0A4Pg7AKDNuwAgD70A4Ie6AKAbPQBAqrwAwCI9AMAhPQCAljsAYDe6AACRPAAguLwAICu8ACAOvQAgpLsAwDG9AODfuwCgdzwAYK88ACAcvAAgvzoAgCI9ACAdvQAgSDwAYCk7AGDBOgCAGroAIMG8ACC1vAAAfT0AoMy8AMC2PACgfTsAgFm8AIDxvABABTwAYNW7ACBDPQDAkzwAgDw8AKD4OgDguz0AoA07ACDXugAAersAoMs8ACBqvAAgbLwAYIC7AABXPABgALwAYCe9AIAxOwAgprwAQIa8AODYPAAgKL0AALM8ACDXvABAOb0AAAk9AECVugBgZr0AoBe9AOAiPQBgwbwAwPW6AMCMPACgJLwAwKI8AOAbPQDAljwAIBI9AICyPABAZr0AACY8AEDfOgAAfbwAwBS9AKBgOgBg0jsA4Ay9AMAYPQDggDsAoHw7AICCPAAgd7wAYDK9AEDdPADg8rsA4GY8AAAlPAAg7rwAgKQ8ACBYPACgjjsAoAY9AEDRvACg/rwAoLQ8AMAZPABAOz0AoGK8AICIPADgtbwAYC27AOB8uQCgZL0AoBq8AABvPADgq7wAAFO7AICSPABgrToAgDW8AECYOgDger0AoMk8ACBxPABArr0A4Nw7AAAevADgtzoA4J+8AOCDvQCAc7sA4Be8AOAmPQAgRLwAoLk8AEDOugBAZTwAwIs8ACAzvQDA8bwAIJG8AGAKvQDg5TwAoPi7AMCCvQCAFj0AoGS8AIDaOwBgJLwAYLM5AACKPABg8rsAoDO7AKDmOwAgjTwAgDa8AOC1vADgmzsAgG08AOBwuwAA+zwAgDS8AECKvADAuToAgCI9AMCvPAAAkjwAIFY8AOBkvACAhrwAIPY8AEA3PADA1zwAgD69AKDnPACgT7wAIMS8AODwPABAEToAwKW7AICEvADAnrwAoKU8AOBzPQCA4TsAwOc7AOASvAAAEjsAoOa8AACPvABgQb0AoDw9AKAavQCA9bwA4JW8AKARPQAgJjwAIDM9ACCMOwCgBz0AoDC9AICpvACAQb0AYFs8AGB/ugBgqDwAAGe6AGCbPADgvTwAYNY7AMCHuwCg5bwAIIM8AKCFvADgh7wAgJy8AIBiPACgP70AQA87AOA/vAAgNT0AgN68AADrOwCAgzwAIF28AICnOwAAnTsAgIA7AABLvAAgHT0AgCI8AKAbPQCgBDwAYLg7AGATOwAAQD0AQFG8AICVOwDAXbwAAKo6AOD7PAAAjzwAoLi7AKBJvAAgGLoAQDo8AGBCPQDgejsAoGE8ACDgOwBgMbwAgJK8AKCgPABAXTwAwI08AOCTPABgUzwAwO08AOCsvAAADj0AgIK7ACBAPQBgkjkAgJo8AABAvADAnrwAQAq9AEBEOgCA1jcAYLS8AAC7PACAv7wAQIa8AGDoPADgNTwAQAO9AMBYvADgr7wA4Mg7AEAAvAAglbwAIPA8AKB9vACgZTwAQMO8AGA5PQDAx7sAwIq8ACB4uwDg9LsAoGq8AGAMPABgUzwAICe8AMBFOgCAwTwAAKq8AAAsPADA7LwA4EE7AEC1PACA17wAoEe8AGDNugDgAjwA4Iu8AMBquwCgjbwAACo9AAAIPQCgFD0AQJi8AIARPAAABz0AIAS8ACALvACgAjsAQKY8AMAMPABgfbwAgCm8AEBmugBAFDwAgJC8AIDMuwDgPjwAgPm8AICcPAAAlzwAoPs6AODZuwBAwbkAIN27AGA6vQAAmbwAYDq8AKApPADgKjwAIIS8AGBZugBA5zwAoDW8AAAbPQDgW7wAwNs8AOAGvABAh7sAIJK6ACDbuwAgx7wAYLY8ACCQPADAl7sA4Li8AKCbOwBgW70AgDw7AIAUvQDA1DwAIJw8AECJuwAATzwAoOw7AIBMPAAgHj0AwFk9AAAOPQBgGr0AAKi6AGDRvACgAbwAAGY7AIB5PACAALwAAAA9AGDOuwCAlzsAICy8AKDIOQBArjsAQE+8AIAVPQCgybwAgO+8AIDZOwDgrLwAgHs8AIA1vACgJDsAABy8AODDuwAAwbwAAKq6AECbugAgGbwAIJc7AIC4vAAALLwAINm7AEBeOwCgXrwAoP47AGDYOwBgazwAANi8AEAkPQBgp7wA4JM7AKAHPQDg2rwAAFc8AAAqvADgibsAAMC8AMAMvQAAgrwA4Fg8AEBHPAAgkrsAoGQ8AMDEvADgqTwAANc7AKBUvADg3bsAoI26AIA2PADA0DoAYJQ8AIAQvQCgDDwAgJs8AICTuwAAj7sAoCc9AICQuwDguzwA4GI7AMC1vACARTwAYBW7AACqOgCgRj0AQLK8AGDVvACgab0AwCs8AOCIOwDALboAgKu7AKAWvAAggzwAAMw8AODlPABAHbwAANi8AIA8vAAgFL0AYNM7AMDEPADg4ToAQDo8ACAXPAAA47sAwNA7AMCsPACAQLsA4Ig9AOD0PADAubwA4I07AOCjPADgCb0AQH+7AACRPAAg3jsA4JS8ACAOvACgjzwAwAC8AKD6vABAJz0AANW8AOC1OwAAOzsAwOu7AEDiPACAhLsAQLi7AKBeuwDgjbwAQCg8AOAnvACgZ7wAwC45AICpuwDAWzwAIMe6AODZvADAPLwAwF27AABNvAAASjsAoCG8AMCxvAAAzbsAIA88AKB4PACAHDwAwKc8AICRvABgLb0AoEs8AIAFPQAg8DwAIBe8AACqvAAAKbsAIBG9AMCivAAgCToAYEm8AEANvADAObwAAG28AIC9OgCAsjwAYLW8AGAhOgDgtjwAIMg8AKDmPABAtTsAQCq8AGCuPACANzwAwMC8AOABvACAs7wAYCY8AODkuwBA+zwAQIA7AAArvQBgObwAYOS8AEBDuwCABL0AgJA8AODfvABAIr0AAJE7AACkvAAA0jwAYOk8AIDXPADAibwAYGk7AEBkPABACL0AwJi7AODLuwCgfLwAIC47AOA9PQCgA7wA4Ks8ACDbPADAMD0AIKs8AODzOwBA9jwAIJo8AEDNvAAAmDwAAL+8AICPOwCAQTwAgPc8AGABvADA17sAQGS8AIBhuwBg0jwAgBO9ACAMPADgMTwAoFQ8AEAbOgAgAj0AwFC8ACBcOgDAwLwAYNc8AABFOgAgGzwAAJw8AGBGPABgUTwAwAM7ACCNuwDg+7wA4KM8ACB4OQDAgzwA4La8AICevADgy7sAwBo9AODxPADAOj0A4AI8AOCCvACgbLwA4Fq8AEDHvACAKbwAgDU9AADBPADgAbwAQKs8AODaPAAg7DsAwDq6ACCDvADARDwAwCG8AOBLuwDAgzwAABw8ACCmPACg4jsA4EK8AIDFPABg2DwAgJ88ACCyPADgurkAAFA8AKADvQDAWDwAoGy7AECbPADAqroA4KC8AADmOgAAHT0AoGe8AIA8PABA5jwAQOE7AMApPACgi7wAgCo8AOCZPABADL0AwD47AEBdOgBAiDsAoOO8AODLPADAHz0AgLw7AOAsvADgfLoAYJo8AADwvAAAEb0AoIk6AADHvAAgBDwAQOC7AGBNvACAXzwAANU8AACxuwBAuLwAwBc9ACCaugDAqrwAYDc8ACCDvAAgQb0AAIY9AICQPADgizoAoE48ACCyvAAgBL0AIFi8AIDePAAATLwAgL+8ACDTvADgjDsA4Lk8AOCqvABAGL0AIJW8AGApPACgrbsA4OA8AACbOwDA2rwAQK+6AMCMvABAFrwAQCO7AIAdvQAAHrwAgO87AKA6PAAA+7wAAGW7AIAgvQBAB70AQEA7AAAFPACAWbwAANI8AACzuwCg3joAgHg6AMCPvACALD0AIDi9ACCDOgCg1bwAgPO8ACCSPACAcbwAwFk7AKBRvACAtDwAgKg8AMA3PADA07wAgDW4AID7uwDgHjsAoJk8AEBIPQAAer0AoCS8ACAVPQAAHDwA4PM7AGAqvQAgMbwAwLc8AAAFvADg8joAgIO8AAC0OwBA6DsAwIC8AGBtPQBAyzwAQLA8AEA2vADgNzsAgAo8AEBlPABglDwAwMO8AMAJPAAgwDsAoKK8AEAUPQDglLsAYD07AECfOwCg+zwA4Ey8AICWOwCAFLwAABm7AKASvACACD0AYOY7AIAOvQCgkLsAwPG8ACDfPACAJbwAIIO8ACBKPACA4zwA4GA8AEBGugCgwTwAYP88AAA5vAAgRz0AgIW8AMDwPADA1zsAIBY9AOD3OwCgDzwAAOS8AOAZvABADD0AoD08AADPPACABrwAoAK9AAAxuwCAkbsAIJC7AMC+PAAgRD0AoGO8AODiuwBg5jsAIIi5AECBvAAAUTsAQIs8AOCIugDgmTwAYEM8AODYvACAlTsA4JA8AIAFPAAA0bwAwK+8AKDquwAgs7sAwDq7AOAHvABARTwAwJy8AKCQPADglzwAwK28ACDhvAAAsrwAgCy8AGBQvACgobwAIMW7ACClOgCA8rsAgDW7ACAPvQAg9bwAIO68AEAYvABAiDsAwJw7AKAlOwBAJLsAwGw8AMDnuwAAtroAIPY8AICsugBgwDoAYO88AABlPAAg2LwAAMk8AGBmPAAAqDwAwMY7AEDHPAAAo7wAQKI7ACCRPABAj7wAANM6AAASuwBA37oAgCQ8AADPuQBAjbsAYJ48AID0PABAs7kAIDA8AKDkugBALDsAAOO8AOAcPAAgcLsAoL88AOA5OgCAlbwAIBk8AGBvvAAgcbsAQJi7AGBSOwAAjbwAoJk8ACCZuwDA2DwA4HS8AIC/vACAm7wAYCw7AODBvAAAULoAgIs7ACANPAAARjwAAJA8AMDpPADAcjsAoGk8AICzvABgFjwAIBo8AICnugCgFzwA4N87AGCOOwCgsrwAQIa7AKABPAAAY7gAIEi8AKAwPQCgMDsAAH47AOD0OwDAFzwAoI28AMCEvACAe7sAwIg8AAAAuwCA3jsAIAM8ACCRvAAA0zsA4B69AKA9vABA4joAwNS8AIAQOwBgnTwAgD68AMCsPAAAy7wAwHO8AGCMuwDgtLwAwN28AICRvADA7bsAQMa7AICPOwAgkzkAgCe8AEAZvABAR7wAwMi8AECAvADgTLwAQEc8AMDaOACAsLwAAIc8AKADvQBgujwAIEa8AOCsuwAAyLwAwJ+8AMAjuwCgFrwAQHu8AICyuwDgFD0AYFe7AMAGuwAAuDwAgI68AED2OgBA3zkAYDe8AMAiOwCgGTsAoBI9AGBEPACAnrwAoCY8AIBcvACAkLwAAAc9AGCOvACg0TwAoAK9AKAavADAoTgAINs8AGDbPADAFz0AwMM8AIC1OwCgHDwAoCQ8AKATvAAgA7sAIEC8AOCYOwCAdTsA4Cu8AIDLOwAA8LwAADM9AEDkPABAZrwAYFi8AADWPADAgTwAwA88AGCpvAAgdjwAQLk8AKA3PACAKDoAgKg8AEAgPAAgMjwAII08AEAyPACA37wAoJg7AMAvPACgzroAAOq7AIBvOwCgB7wAYLG6AEC6OwDAoTwAgL+8AGCMvABA47wAoMi7ACAtPAAgJz0AQHw7AEBSvADAhLwAQPO7AEAAPQAA+zoAIDI6AMDQuwDgyTsAoMk8ACCDOwDgODwAIBI9ACBxPAAAmjwAAIa8AMCXPADAH7wAoMi7AOBgvACAQrwA4KC8AGDmugAA/TsAANI8AKCZOwCgGLwAABk7AGChPACgAr0AIDO8ACCAvADARrwAAO48ACADPQAgPbwAgGE8AGDAPACAprwAYNW7AGCIvABgajsAwGi7AICHvABAhjsAoJc7AEDQOwAAkLsAQNy7AAAIuwBABzwAADW8AMCsuwCAczwA4KC8AMD1uwCg+joAIDw8AKBKuwAgmbwAANM8ACBKvADAxbsAwIy8AIC4vADAGDwAIDQ8AOBmOwDAHbwA4DM8AKBDuwDgzrwA4HA8AOCtPACgyDsAwMQ7AKBsPAAgxrsAgNi6ACAcPQAABzwAoLW7ACC/vADgSLwAoAm7ACAkPACATLoAYAa8ACBbOwDgnzwAIDM7AICquwCAbTwAQMi5AGD/vADgdbkAQLs8AMBRvAAgCLwAIIa8ACAKvQDAK7wAQB29AKA7PABgQ7wAoJa8AGCYvADABLsAgB48AOCXvABARTwAwIK8AACXPAAgczsAIOG8AIAEPABgU7wAoK64AKBTvACgCTwAAJO8ACCQvACg1LwAYCK8AKCnuwDAhjsA4D67ACASvABAzLwAwME6ACBEPADAFz0AYFA7AACJPADA1LwAIPK8AOAsOwBg2bwAoOW8AACSOwCAe7wAQOG7AMC7vACADTwA4B26AAAVPQDAozwAIEI8AKBPvAAgKzwAoPq8AIATPAAANTsAoGU8AIAivABAgDwAANE6AACbPACAnjsAgAs6AACXugAgjDsAQIi8AOD1OwDgYbwAwFc8ACACPQBgcDsA4KO7AEB7vABAmLsA4EO8ACBIvQBACbsAgFa8AGA1vABgx7wAgLS8AMCKvADAkTsA4Ju8AIDcOwAgrLwAoMG8AEB3OwCgUzwAgBA8AABsPABgcTwAINq8AICSvABAirsAYB28AOAhPADgNb0AALw8AKCOOwCg5jwAoBs8AIDWOgCghjsAAGK6AADOuwCg1bsAQAw8AGDxOwCgmTwAoGM8AEAhPABgcjwAwJg8AAC3vAAgb7sAYDo8AGA1PQCgNT0AQOE7AAD9NwAgyLwAwLm8AOBPPAAAP7sAYBe9ACAVvABA97oA4GA8AACRvADA9LsA4Ag8AIArOgBAxrwAQKu7AGDovAAgl7sAYJu8AGC8vABglTwAIJS8AIBGPACAj7wAYKA8ACBsOwBgCb0AoLu6AADjPADgNrwAoAG9AMAbuwAgBLsA4CI9AKAlvQAgbzwAYCe8AKB7uwBgt7sAQLs8AGDUugCgGrsAwDo8AMBUOgAARzwAQL08AKACvQBACD0AIAY8AICrOwCA3TwAQM66AKDkvADg9boAIPO8AIAzOwCAJz0AgIk8ACBTvAAAjDsAQCA8AICQvADgh7oAQJe7AED+uwDgS7wAwGe7AEBpuwBghzoAoII8AECnOgCAcjsA4No8AGDvOwDgfDwAYL+8ACApvAAAfLwAAKS7AACtvACAHbsAgBA8AEDHuwDAMzsAQN46AGBauQDAirsAIJk8AMANPABgDrwAgJ+5AKA2PAAAx7sAYEE6AOAnPADgJzwAQAQ8AKAXvAAg7bsA4Ci6AGCKuwCgPDwAIDW8AGDouwBgKTwAQOm7AKBDPAAASLsAgBY7AGAcPADgCLwAQA48AECyOgBAEjwAwIg6AOBmPABgQrsAYKo8AGCCPACALD0AoKa6AADOuwBgCjwAICA8AEBkPAAA+jsAIFa7AAC0vACAjzwAwH+7AIDAOwBAybsAoE68AGATvADA1DoAoMO7AADSugDA8TwA4OS7AECBPADghDwAoKS6AGCDPAAAv7sAoII8AIBZuwBglDwAwNm7AECYvACAoDwAQFE6AICKugAAfzsAgGM8AACqPACgebwAgK88AOCOPABglbsAQMg7AGBxvADgezwAwLs8AADAvADAObsAgJ+7ACCEuQCgvLwAQLm8ACCJuwCgDbsAoNU7AIB3OwAgDToAYMO6AAC/PAAANjwAwFY7AEBhPADgTjwAYDg8AIC9vAAA6jwAQN48AAChPAAATrsAYIe6AKAVvACgLjwAIBo8AIDAuwDgRLsAYAQ8AMBZPABAtrsAACw7AABoPABAijwAIEY8AKCouwBgiToAgEM7AAAqugAgyTsAwBS8AMAiPQAAM7kAYNu7AKCyOwDAq7sAgKg8AGBHvADA7LwAICU8AAChOwDA6TsA4M67AECXugBgm7sAYLm7AEAIuwBABD0AYAe7AKB8vADALLwAoLu8AAAWvACAh7wA4LW7AOAAvQCAEjoAAI+8AED7vADAQTwAgAM9AGD8uwDgLDwAYLY8AEBlvABgPDsAwN28AKD3OgBgIr0AILK7AICbOwBgvbwA4Kq7ACCJvAAAZTwA4Ik8AGANOwCgjzsAYFQ8AGCaOwDA07oAYKC8AABMPAAgg7wA4Ce8AMDxvAAASzwAoP47AOCgugBgCDoAIDG8AKBkvACAHDwAAGO8AID2OwAA6bsAANM7AOCjuwAgyDsAIN26AGBVvACgl7wAgHA5AGBkPADA27sAQDo8AMDzOQDAJDsAIAE7AEAGuwDA1bwA4BO8AAAuuwCAmzwA4GI5AID6PADgBzwAoIe8AEC5PADAI7wAwJg7AAAJPACge7wAwIs8AECiOgAgj7kAgJI7AMBYPAAgkTsAYG88AOCNOwAgR7wAoM27AIAdvACAkLwAwMe7AOB4vABgnrwAAJa8ACCruwAAUbwAoAO6AAAMPADA3LsAAP+7AGBvPACg0TsAgJ+6AKALuwBgiLwAQAG8ACDTuwBgiLwAwLq6AKAXPAAA5bwAoLs8AACmvACAmroAoOS8AGDXuwBgoDsAoEC8AOAVvAAAoToAACq8AECTvAAAC7wAoAo5AEBjPABgGDwAoKa8AOCHPACACbwAoKk8AACjPAAAWDwAQKM7AICTvACgZzwAwAq8AOBduwAg8bsAwDm8AGDpvACAHL0AAJY7AAA/PAAAlrgA4Cw5AAD6OwDgYbkAAKK8ACCPOwAArrcAIEk8AIAfuwDA3DwAoB+8AKCyOQBggzwAYAS8AIA0vAAgnTsAQCK7AGAHPABgO7wAQBm5AIBZPAAgCrwA4Hu8AIAbPADA8rwA4Ck8ACCSuQDAMDoAQIs7ACAMvAAggTsAoA+9AIATOwCAxjsAoJw8ACCEOwAg8DsAQKK7AABvuwDg9TsAINa7AKB7vACgxLwAoCq8AADUOwAgj7sAgAQ7AIA4vABgkrwAQDK8AOAHPACgXjoAoIk8AGBlvACA8jsAAO67AECDvACgrLwAQJQ6AED0OgDgvLwAQN68AMAhPAAgDLwAoCe8AGDCPACgYzoA4Fs8AKBqugCAg7wAAAc7AIApPABgVjwA4IM8AAC9PABgAbwAYOa7AMBDugCgaTwA4HW8ACBzPABgBrwAYLW7AMAIvQAgcjwAwIa8AIChPADg27sA4Ma7AIAEOgBA9zwA4Ku8AGC9vAAAALwAQMY6ACDCOwDgAzwAILy7AOCGPACA7zwAoP85AOASPAAgK7wAYIc8ACAIvABApzsAoCQ8AECKOgAgFrwAYIw8AACoPADALTwAIJC8AABSOwDgyrsAQKK8AIDEOwBgvDwAQNK4AKCEvADg4jsAAKs6AACSOwDgTrwAoF48AEDfvACg/jsAAOQ8AOB3uwDAxrsAwFm7AOBDOgBgwzsAwAu8AOCWuwCgd7wAQKS8AKD/OwCgq7sAoCs7AICJuwAAIT0A4BO8AAB+vACAYTwA4Ii8AGD+uwBAQ7wAIMm6ACADvADAk7wAIKG8AECiPADAlTwAwKU6AEAYPAAgXjwAAHo8AIAFOwBARrwAYC48AMAiOgCgL7sAoGc8AMAyPABg0joA4JO7AECBPABgWDsAYBQ7AAABOwDA7DwAwLq8AOCQPACgf7wAgJS7AECUuwAAlroAYB08AOBMPABA9LoAgEQ8AMDavADg8TsAYIe8AIBMPAAgt7sAwDm7AIDevAAglbwAgMQ7AADrugDgproAINi7AMBuvAAgvTsAwIK5AOCrPACAhToAgCQ7AADFvABAYLsA4GE8AGBGPACgTDwAwIG7AKBKvAAgMroAgFy8AIDuPADAl7sAYGa8AEBFuwBgZ7wAYIA8AMAEPACA47wA4Ik8ACCAvAAgVTwAoJ27AOBevAAAkLwAYBQ8AMCevADAAzwAIKy8ACC7OwAgmrkA4Mo8AACqPACgsTwAAFe8AADsvADgz7sAIJu7AEC5PAAA77sAYOY7AIDaOgCAw7wAIPK6AGAOvABgpTsAwIe6AMByOwAgPDsAgEo8AOC1uwBgHLwA4Ey6AADqvACg+LoAoMa7AICnOgDgNLwAYBO7AGCjvADgerwAADu6AOAqvQCAijoAQJS8AMA6vABAkLwAgKi7ACC+OgBgmDwA4MO8AMA0PACAs7wAQDK8AMDauwCgqTgAgHi8AOCevABA4jsAAFa8AACKOwDArjwAQIY7AGBqPADgPzwAQDu8AIBcuwAAe7wAQLw7AOCsOwBAUjwAwOw7AABtOgDAWrwAICc6AAADPACA7rsAAGg8AEB0vABAvLwAIAI8AOCaPADAibsAwKE7AKC9uwDgC70AgIe8AEAlPAAASLwAYFA7ACBIPAAA0DwAoM67AODYuwAA5DoAACq8ACB3vADgCbwAQJg6ACC0PAAgsrwAYCM8AEBiPABgWroAII+6AOClPAAAELwAgNu8AKCbvAAgQjwAABq7AEC7PACAszwAYAe8AIAmPABgZ7wAYJU6ACDUvADAoDsAoH08AGBaPADA6LsAYM86AKCTuwAA5TsAILW7AKAkPADAkDwA4Fi8AAAIPQDgWDsAAOw8AADwvACAnLsAYFQ8AIC1OgAA+jwAoE+8AGDnOgBA+bsAYNs7AADjPAAgdTwAoF68AMDzOwCAmzwAYFK8AKBruwAgxLwAIDE7AODFuwCAO7sA4I88AKCNvAAghDwA4L27AMAlvABAFTwAYFa7ACBVvADgprwAgPE8AICBPACAJbwAIF68AMCVuwBAibwAYMC6AABjOgCADD0AgDO8AIAFuwDgCDsAAOs7AGCqOwDgAbwAQJO7AEBNOwBABr0AgKI8AEAHvAAAzToAwNg8AEDNvACgXroAgNa8ACAXPABgNDwAgEO9AOA4vACgyjwAIAG8AGCTvACgfzsAwJq8AGCSPAAAZrsAgK68AAAfuwAAPLkAQLA7AGDEOgBg0DsAIFW5AIA0OwAAk7sAQLi6AGDWuQBgsLwAoES8AGCHvACgZzsAoMi6AOBDOwAAbjoAIGy7AEA5OwCg6jsAAKk8AIAOvABA5DwAgAI8ACCeuwAAjLYAoGW8AOBmvACAOLwAAM47AODlOwDgYLsA4Im8AED2PACgebsAwIq7AIBcOQAAeboAYLs6AKCQuwAANLwAwDm8AAA2OgBAHDsAYBO8AOBCvADALb0AAD28AOBgPACAtbwAgDy8AGChuQDAWzwAQHM8AEDSPADgMLwAYP67AAAGOwBA5joAABS8AABvPACAkjsAAMm6AGDlvAAANToAYIy8AABBvAAAMLsAYKs8AGCJugBAhLwAQF28AMBRuwBgb7wAgN07AGDouwCgajsAIIA8AKCPOwCAAzsAwBO6AAA0vADA6TgAQMM8AEAtvACgJzwAQNG7AMAuvAAArDwAQN88AMBYOwDgJjsAoOQ7ACCFvABAhDwAgKs8AMBYuwDAjTwAIMG8AGA3PADgYbsA4MI8AOBCPADAcDsAAMA8AMALuwCgdzwAIKM8AIBwvAAAVzsAAHw8AEAYvACArbsAAOe7AMBBOwBgKLsAoN48AGBCvACARjsAIKO7AOCfPABg6zwAQHw8AGCZOgAgirwAQBk8AODevAAAvTwAYM07AEDkugAA0rsAoOc8AKCZPAAgd7wAoE68AOBAPACAxLwAIIK8AIC9PABACD0A4No6AAAWvABgWbwAIHO8AADWuwAgELoAwNw8AODhuwAgkjwAYBO7AECovAAA/jsAgIK8AAA1PABgoTwAIJs7AADOuwDgNzwAoPo8AOCVOwDAvDsA4Cq7ACCTvAAg7LwAoIU7AEAwPADgejwAILq7ACB0ugAAJbsAgAY8AGCsOwDA/zsAIIK8AAAkuwAAHLwAYLI8AGCkuwBgh7wA4No8AIARPAAgxTsAgCe5AKDQOwDA57gAwFo8AMB/vAAgGLsAgBM7AMCyOgAAzTwAIDI8AIDEOQAgnjsAwMk7AKCnuwCgwDkAoCK9ACB2PADAlLsA4IY8AIDyvABA9DwAoDS8AKC2PAAgJboAoNG7AOATvQDgqDwAAOK8AGCIuwAg7DoAYJU8AKB/vADghzwAoIA8AADEuwDA2DsAgDe8AMA6vADAFLwAYCS8AEATPQBgEzsAgIg8AOBjPQBgC7wAAB27AICWuwBgNzsAQBI8AODCvACAq7wAAIw6AOC0uwCg+bsAADS7AOAgOwBg1LwAABU8AGCXvABgCb0A4Ck8AAA8vAAAnrwAIGq8AAD7OwAgx7sAYCy8AMD+uwCAILwAgNo7AMBpvACAhTsA4K28AIBbvACgxzsAAEk7AGBkvABAvrwAIC28AOC3OwCAdzwAwAo7AAC4OgDgFrwAgC88AGDEvADge7wAYJU8AEBzPABgi7oAwNk8AACEPABggjsAoK08AOAoPACA9jwAwIM7AADQuwCggTwAYIO7AOBwPADg3TwAAFK8AMB+PABgcbwAAGq7AEC9PACAq7sAQC87AODlOwCgIjsA4E68AMASvACgAzwAwK08AODbOwAAUzwAYAk8ACCGPAAgJbwAAIe8AMAMPACAYTwAoLI7AKDNPACAF7wAAMs7AOBxuwCANDoAYFK8AKBBvACgmbsAAKS7AIBdvACgYLwA4M28AADuuQCgmjwAIDC8AKCOuwAAKjwAwBu6AIADOwCANbsA4EE8AOCsugBgvbsAQEI7ACA7uwAAPzwAYJA8ACDqOwAAZLsAwC08AOD3PADANrsAAFA8AIBCPACgrToAAE08AGBZvABgKjsAQKK8AKArOwCgmTwAwEq7ACD0OwCAHjwAINi6ACC4PAAgKbsAYNC7AICEvABAjboAoME8AIBjvACAKTwAYNs7AMDcPABguDsAwNE7AGBEuwCAizwAgEM7AOANuwDgTDsAICe7AGAUOwDASDwAIIQ8AICSPAAg8boAQJy7AECPPAAgLzsA4Ac8ACCIPABA6TsAIO27AEB2PAAgEjwAAJ28ACBsPAAAZTwAwMi8AGBPPACAzLsAIIo8AOB7uwCA87sAIDW8AADLvABATbwAYLg7AACqOwAAKrwAQPg7AMA4PACg/bsAYDE8AOAHvQBg8jwAQJc8ACAuPAAApDsAQE27AKA9vABgSrwAQJq7AMDrOwDADL0A4Mm8AKAXPADAWzsAgNa7AMDXPADgJrwAwNO7AACpPAAgQjwAADS7AADEuwCAADsAQDQ5AGAcOwAAC7wAAMC7AIAUPQAgl7wAAFM8AEB1OgDgzjsAYMG8AIAHOwAgMTwAoFI5AMD1PAAgsbsAwOu7AGAruwDggLwA4P06AMDpvACA4TwAAK48AEAiPABgajwAQGQ8AKCQOgAgqDsAIHI8AICmugDgFDwAwIE8AKAauwAg4TsA4JU8AGC3PAAgiTwAwAM9AAAVOQBguDsAADy8ACCNOgCgXjwAIJk8AOA0vAAgw7sAoE08AGAfvACgJbwA4Me7AGA3OgCgIzwAAPC7AMDQuwBADzwAAPw7AAClugAANLwAILE7AGAfPAAA/TsAwNQ8AKDquwAAzjwAwIA8AKAZPACgJbwAAFE8AOCSOwBgoTwAANe5AMB/OwBgq7wAwO+8ACBZuQCAV7wAQOA7AMDTOwBAMDwAAB+8AKAxvADAKrwAAKO8AKCBvACAETgAoJm7AOAFPADgnjwAoEw8AOAAPADAVbsAIKa7AOBIvACgZDwAQOO6AMDFuwDAVzwAQCw7AOCcPACgsLwA4MK8AEBfPADARjwAoLG7AEA5vABg17wAwJk7AADGuwAAk7sAoB68AKDePABgJLwA4EE8AGBvPAAg9rsAQF+7AGBIvABgvjwAwK+8AIDdPAAAtLwAQN48AOA5uwBg2zsAQEy8AKCSPACAErwAYCC8AIDfuwBgqrwAQC28AICRuwBAYTwAgCA8AOD1vACA97wA4K+8AGBPPAAA6rkAwOq8AMCAPACAELwAANK7AEC0OwBgajwAIGC8AMDWvADgcDwAgBW8AMANPACAYbwAYCg7AGBJPACAWTwAYKw7AICOOwCgwLsAwKI6AMCfPADgHrwAIMS4AEB6uwAAhLwAYJQ7AMCxvAAgPjwAoLq8AABjvAAgBjsAAJO8ACBBuwAAsLwAoLu8AMBZuwBAyzwAYFC8AEDOvADAGjwAACi8AMCmOwDg3TwAAAs8ACChOwBgZTsAQGM7AGAUvAAAkjwA4Ni8AABwvAAAebsAgBK9AECMugDAr7sAoOC7ACC1PACgDb0AQBa7AGDqPAAgj7sA4B+8AOCYPAAgjrwAIFe7AIAAPQBAwDwAAKQ8AGDHugDAP7sA4Ma8ACCxvAAgILwAQOU6AMDtOwBAgTsAwJy8AGCGPADAPzwAYIe7AGDFOgCgXjwAYFQ8AODaOwBAlzwAwIu8AIBxvABgTzwAoDS8AOCJOgBAmDsAwJY8AOCUOgBgtjsAoLE8AEBFPADA87wAQMC7AKBjPABgubsAIA68AABXOgCgiDwAQOa5AICeOwAg2LwAwLE7AOAvOwBABzwAADm8AKAmvABAlbwAgJi8AACguwAAI7wAYP48AACqOQCAsTsA4Ak9AOBluwAAfDwAIFO8AED3uwBg8DsAgCw8AMAEuwAgMbwAgFa8AOAMOwBAR7wAgDM7AGB+vAAAvzwA4Ku8AMB/PADAWjsAoAE7AECbPAAA+joAgFs8AIA7uwCA4zsA4Hi8AECbvACgG7kAgLE8AMBTOwCA+7sAwJs8AIBuvABA5joAIFk7AKAyPACAPjsAQP27AABMPABAL7wAoAQ9AKCxuwAAajwAAEo7AIC4twAg6zwAYCq8AIBBuwAA7zsAgGE7AGCqvADAaLwAgBw6AGAXvACAwjwA4OG7AECjOwCAw7wAAJS8AKDCOwDggLsAYCY5AOB4uwCAczwA4HE8AODAPACA9TsAAOI6AGANvQBgDrwAwNI7AMB+uwBAv7wAoD48AGBTPADAQjwAIPS6AKCwOwAAI7oAQMG6ACA6vABgHjwAoIs8AKDpOQAAlbwAoBo7AKDsuQAAZDwAAGk5AGByOwBgIDoAgBs8AOCxPAAA5DsAgLM8AGCSuwAgNzwAYNi8AEAvuwBgbjwA4Bg8ACArvABAUbwAYJu7AKCSOgAggbwAIFm8AMDQOwBACDwAQEc7AGATvAAADj0AIEa8AADWPADgkzsA4CY8AEDOuwBg07sAAEu8AGDbugDA6bwAQLM7AAC2uwAgPjwA4OS7AICROwBArzsAYNG7AKDkOwAgMrwAYJK8AOCovAAAQj0AgKy6AMDoOwCgRLsAIA68AEDiOwCA4DsAYOm8AGDtvADgNzwAAKs8AACzPADgrLwAYL47AED9OwAgAz0AQBs7AMAovAAgBTkAQJQ7", "index": 0}], "model": "text-embedding-3-large", "usage": {"prompt_tokens": 105, "total_tokens": 105}}}, "error": null}
++{"id": "batch_req_6b1cebf3e6cc819096cb4d961434af69", "custom_id": "1f065b814e98bfedd11df3c6d5426babe60120b6681894e0065ec03f8d392faf", "response": {"status_code": 200, "request_id": "67cd4a70-3fc2-4683-897c-891e3b53f300", "body": {"object": "list", "data": [{"object": "embedding", "embedding": "AOAyvACgWrwAYAI8AADSvADAn7sAIDq9AGDQvADguTwAwIG8AKBdOwDgLTwA4KY8ACDmvABg0LsAQKE8AEBKPQAgT70AYCm8AOCCOgBgHr0AoGc9AGCoPAAAmDwAQPY8AMALuwCAlzwAoD07AIBlPADAiTwAQCA9AACGOwBABj0AwHe6AMDivADgR7wAIOG8AGCBPAAAZ7wAIKa8AKBXPACAsrwA4CM8AIC7uwDAJDwAABE9AADVPAAAET0AID48AGA5vACAuzwAQDg9AID1uwBgzzwAQMW7AKCPvACgFz0AYBA8AKAMOwCAObwAgGa9AKAHvQAgX7wAwAc7AEA9vQBg6LwAID69AGCuvABAcjwAYJ88AOChvADg7jsAQJi8AICpPAAAjbsAgIe8AMBAvAAACz0AwDM8AMAeOQDgc7wAgA89AGC1vABArTwA4GM9ACCSPAAgBz0AwB69AOBEvQBANT0AIMe8AIA7vAAADroA4Do8AMDTuwBACz0A4Ms8AECPvACgHrwAIKo7AGD8vABALb0AIIe8AIAzvABAqzsAQAM8AMApvACA87sAoG27AKBduwBAgD0AQK68AAAPvQBAOjsAgI+6AOBWvQBgG70AQLG8AMAJPQCgKrwAAOU5AEAJPQAAMDsAwLy8AKDWvACgEr0AwAA9AKCcPABAmrsA4DW8AOCivADA1LwAwL88AOCTvAAA0TsAoLe8ACDlvADg2rsAYAM9AEBVvADg2TwAYAw8ACBcPADAFD0AYHq8AIA/PABgLb0A4AE8AIBlPAAAuTwAAJu8AKAmvACAIjwAwC49AMA1PADAFz0AYBi9AEA1vABAEj0AAO88AGAEPQAgkrwAIP08AIAJvQBgn7wAYK07AMAGOwDgYrwAoIg8AABrOwBACzsAoK68AGCLOwCgQb0A4MW7AAAivADgE70A4FY9AMC1PAAAa7wAoNi8ACAKvADA/DsAwMw8AGAcOwAAAT0AIP08ACAdPQBgzzwAAK87AEDKOwCAzLwAADE9AEBBPAAg0rwA4GK8AEAXPQBgGLwAQG+8AGC2vAAAmrwAIHw8AEBvuwBACrsAwOk8AABAvQCgBj0AQDi8AMCVugDA0rwAwMm8AMD9PADg97wAYFI9AMABPQDgxzwAgNy7AIDlPABgCLwAwBc7AOA7vQAgyLsAQIW9AAAzuwAgGrsAwBU9AMCBuwAA6zoAYFI9AIDZvABgNLwAYBW9AMAWPAAAgDwA4Hc7AKDWuQCAFT0AIMu8AEDNPADAOTwAQDy8AGAjvQCgNTwAwIG4AEBMPQCguTwAQIA8AGAHvACAoz0AIEK8AKDcugDgnToAQFQ9AEBIvADAwLwAwHo8ACC5PADABrwAAD29AICXvABAOrwAQDu8AECWPABAibwAIMc8AODWvABgNL0AIGc9ACB9vABAA70AYEm9AGA3PQBgbrwAQC48ACCHPAAAD7wAgMQ8AOAJPQAg9zwAAC08AEC8PACgQr0AwB88AEDVOwCAYrwAwEm9AMCrugDgYzwAoDy9AGBVPQAgU7oA4Dq7ACAyPACgHbwAwB69ACA2PADglbsAAJc8ACD5OwDgtrwAIJQ7AIDEPAAguToAwCg9AKDTugCAmbwAYOY8AACEvABAJj0AwKa7AEAwPACg07wAYJG7AGBuPAAggL0AQLm5AOCWPAAgQ7wAwJe7ACDlPADAprsAIPu7AGAwOwAAVL0A4MI8AABmvACgrr0A4Dw8AMAKuwDArjwAQCy8AEB2vQAgNjkAYKg6AOCePACgzbwAYOo7AIAtugDAYjwAgPs8ACAlvQCAy7wA4JK8AIAEvQAADD0AAIq7AGA4vQBgAT0AoLQ7AABlPADgm7sAQNg5AGB5ugCgh7wAwFQ7ACAXvADAtTwAgGE7ACCXvACA4zwAAEU8AMB2OwCAXzwAoMC8AOC3OwAg0rsAACI9AMCjOwDgsTwAIN48AGAXPAAA2rsAQMI8AEDXPABgNDwAAC+9AAAMPQCAN7sAIJm7AADJPAAg/DsAINM7AEBHuwBgPDsAALQ8AIAxPQAg5jwAoBI8ACCrPAAgo7wAAOW8AMB6vABgB70AoIA9AAAvvQAAvbwAQG08AGAhPQCAm7oAoFE9AGCjOwAgEz0AwDK9AMArvQCA4bwAoB48AMDkOwDAID0AQBk8ACB2PAAgYDwAIK47AADuugDgAb0AoLA8AKB9vABAoLwAIOi8AEC0OQCAJr0AQNw7AEBeugAAVD0AoNi8AECzOwCgRbsAwL87AACQPAAgNTwAwPY7AKCdvAAg9DwAYGo8AGA6PQCA+zwAAIM8AMDgOwCAozwAAFm8AKAZPABg47sAAI08ACBiPACgljwAoNK5AGBmvACAhbsAgEA8AOAvPQAgNLwAYGs8AIBIuwBAlbwAgBC8ACD2PAAgsjwAIH48ACCrPACARTwA4M08AKCZvADALT0AIIc7AEBCPQAAiTwAIFw8AGBjvADA6rwA4Bu9ACDyOgDgMLsAoJ28AKAyPAAAqjoAAI68AIB5PAAA7DsAoLe8ACDhvABAgbwAwMs8AMCLvADgsrwA4Io8AEAHvQBgZzsAAFS8AIAMPQBA6rkAYGm7AKAdvACgrrsA4Ca8AMDiOgDAAD0A4ME6AACQPAAg8zwAAKa7AADNPAAAEbwAgE+8AEDUPACg0rwAgKk7AOADvACAlzwAwAG9AGAyOwDAC7wAoPI8AIDPPACgCT0AoNi7ACCHPACgKz0AYI+8AOCcugBgkjsAQAE8AKDCuwAAiLwAAFY6AKADvACAFLwAoOm7AMBQugDAhjwAgN+8AMAVPADAKTwAQBQ8AMC4uwCAETwA4Ai8AMAAvQAALLwAoDS8AIC0PABg5DwAIKs6AGA7PAAgET0AIAa8AEDyPADAZbwAwAs9AACDPABgrLwAQHM8AABEOwDgu7wAIBY8AGDBPABg/7wAQHa8AGDVOwAgXL0A4PG7AODgvABgGDwAABY8AGC+vABgLjwA4JU7ACA5uwAgGT0AoCg9AMA0PQDA/LwAAIg6AGCXvADgrbwAIJE7AIC1PAAgSLwAgM88AAAAOwBADbsAgGW8AIDhuwDgJDwAQBy8AKAGPQBgorwA4Bu9AKA/PACgE70AIB08AMC/vAAgYrsAoCW8AGC4OwDAmLwAwAu8AMD3ugBgnjsAYJc7AKAZuwAgibwAAFe7AIA4vABAX7oAwF48AKAavABgkrsAYEy8AAAXPQAAk7wA4Cm7AAAQPQAAsbwAQNY7AOD0uwCgqbsAwKq8AAALvQDgmDwAoFe7AKAlPQDgKLkAIAC8ACC8vABgAT0AwFm4AMBTvACgyrsAQBM8AEATPABgubsA4JI8AMBKvQBgD7wAwOk8AAASvADg2joAQN48AMAJvABAtjwA4KS7AICfvACAPzwAgGC7AIAeOwDg3jwAAMq8ACDkvABAOb0A4DY8AGD4uwDAxrsAgPW7AECovACAOjsAAMM8AGC4PACgnbwAAE69AEBgvACAc7wAILQ7AGC0PABgWDsAwOQ7AACFPAAgiLsAAPs8AMCNPAAAqzwAYGI9AECPPAAA27wAgHG7AKBbPACAlrwAgPm7AKD/PAAAs7sAoEe8AKDHuwBAwDwAoDy7AECCvADAyDwAwIq8AMCjOwAgjDsAwNS8AOAePQAAsroAgDC8ACD2OgCAsLwA4Lo8AGCpvACgZ7wAgFA7AGCqvABgqTwAYKc7AOCovAAg5rsAwH86AKDyvACAjLwAwLy7AGCxvABA87sAAOw7AEBZPADAEDwA4II8AADOuwAAFr0A4E08AOAgPQBAzTwAIJO8AIDivACA9jsAQIa8AKDAvAAgc7wAoIu8ACClvACAr7wAIAi8AACNOwCACD0AgF+8AEAGvAAA0zwAoLw7ACAfPQBAtjoAwAS8AKBwPADgwLkAIMq8AIBOvADACb0A4Bk8AMAQPABg5TwAIGM6AKAsvQCAh7sAoCq9AIDauwAg+LwAgN87AOAOvQAgNr0AINw6AACcvADguDwAgC09ACD6OgDAyrsAAEG8AGAAPQBg5LwAYMw7AKC7vACgPrsAQFW7AOBFPQBg5rsAYC48AAC0PACAMj0A4Pc8AADauwCglDwAgE48AACGvADAQDwA4Ay9ACA1OgDgcDwA4O48AMBfvAAgrDsAYDC8AKBTvABgjDwA4Ae9AEDAOwDAUzwAwB47AKD9OgDAqzwAQKs7ACAlvABgxrwAAPA8AECVOwDgkTwAQB48AKDwOgAgpbsAgJM6AEBHvACgB70AoAg9AICRugDAoLkAQIe8ACBRvABguLwAQPE8ACD6OwCgLD0AwHS8AEBFOwAgJ7wAwDq9AGD/vADgl7oAIPk8AIDDPAAAlLoAQBA8AOATPQBgiTwAAJS7AMDSvACgLTwAQKK7AKAHOwDgkjwAIIk8ACD9PACggroAACk7AECOPABAWDwA4I48AMDlPABgQLoAgMI8AEBMvQCA5jsAgKY6AABsPAAAQDsAgIW8ACA5OwDg7jwAgIW8AKBzPADAsTwAQMM7AKDyOgDg7DoA4GE8AODCPAAARb0A4J+7AABwOwDAqTsAQIG7AGDDPADAgTwAYGi8AGCluwCATTsAgHs8ACCSvAAAwLwA4HU7AIChOwAASDwAQEu7AMCevACAdTwAYP48AECOvADgILwAIAA9AICwPACAxbwAoCY7AID7uwCgQr0AoDI9AKDtOwAANTwAoHO6ACAIvACARr0AgHS6AEAFPQAgE7sAQJq8AMDPvACAgTkAYIY8AICoOACgu7wAIF46AKA/PACgnLwAAB09AKAxvABA3LwAID07AIDmuwCgiroAoF28AKDUvABA/7sAAE48AIAQPACgPL0AYB87ACANvQBgJ7wAIEo7AGBsvAAgUzsAoDA8AMCgOgBAy7wAoGi8AMATvABAID0AoMm8AKCUuwDgTbwAAJG8ACCIPADAqbwAwFC8ACCevADgHD0A4KI8AKC8uwAAA7wAANQ7AOCquAAAWDsAAIU8AEAmPQBAL70AQLi7ACAePACATTsAoKQ8AIBHvQBgtboAAGY8AGDQuwAgPLwAYG28AICvPAAgHDwA4LK7AOBJPQCABT0AIPk8ACCXugAABbwAAIw7AIBLOwDghDwAgHa8AGBqOwDgpDsAgFq7ACASPQDAn7wAwOu6AIAGPAAAkjwAYD+8AMCOPADgpbwAwEq8ACB1vADAKT0AYCy6AAAvvQBAizoAIL68AABxPABgy7wAQOy6AGBVPABAYDwAAG26AGClvADgDj0AgO88ACCwvABgYj0AwBS9AMATPQBAojwAYBM9AECgOwBg0roAwA+9AKBnvAAgiDwAYDc7AIC0PADgijwAgM28AGCGuwAgirwAYP46ACBkPABgLD0AAA+8AEArOwDAXjwAQO47AKAXvAAgyDgAIEM8AKBEuwCAjjwAYLc8ACB1vACAkjwAYG48AGAlPADA/rwA4Ni8AAADuwDgb7wAAMa7AIA3vACAOTwAIGC8AIDkPACAezwAwN68AMA5vABgI7wAwEm8AMCUvACgIrwAIB28AEBLPACg/DoAoFS8AMCXvABgHr0AALC8AEA0uwAgeroA4GI8AKCRPAAgQLsAYAo8AMDOvAAAQ7wAoP48AEB1vACgELwAYHk8AAAePAAAMbwAAMs8AOBaPAAA5TwAQNs7AAB7PACAoLwAwGE8ACBPPACApbwAYCQ6AKBauwDAh7wAgNw7AIC0PABAKzwAYAE8AOC5PAAgSbwAIE88AICeuwAgLrwAAO28ACC+OgDAL7wA4E08AOC4OwCgnbwAAFU8AEDVuQCgTbwAQJG7AMC2OwDAq7wAALQ7AMCaOgCA4TwAIHW8AIAwOwDAfLwAIGA8AOCpvABAlDoAYDy8AEC1PABgqzwAQHM8ACB5PAAAijsAQLw7ACCGvAAArzsAAC08ACArOwAgPrwAIDm8AACGOwAge7wAoG28AMDjPADAtrsAIAe8AEC5PAAgJDwAgNw6AICYPADAuzwAQEm8AMDOvACg27sAQCs7ACAkvADAVbsAAIS7AECovABgajwA4PC8AOBHvABAE7oAoNe8AIA7PAAgKjsAwDy7AOBYPABgs7oAwPq8AMAqvAAgobwAQB68ACDCvADANLwAQLY7AICDOwCgHrwAIEW8AKAVvAAAEDcA4CG8AOBhuwDAGboAIBo8AMCrOwBgfbwAgBY8AIDjvAAg0zwAwK+8AIAwOgAAJbwA4N28AGBmvABgkLwAoPK8AGAtvADgpzwAgBq7AIDhuwCgRzwAALG8AKDzOwDABzsAIJq8AKDUOwAgxrsAoCs9AACjuwDgtrwAwEo8ACCKuwCAr7wA4Nk8AMCVvAAgtDwAANu8AODwuwBg+bsAoH88AGBiPACALz0AgMY8AGBOPACgQDwA4DE8AABVuwAgmLkA4Ja8AKCHugBg0TkAAHy7AMBEPAAAEb0AoBE9AGCMPABAXbwAwKq8AMCQPAAgezwAgFA8AIBQvACAvzwAgF08AMC3PABgrLkAQFw7AAAIPQDgrDwAAIA7AICQPAAANr0AABw6AOC0PABADjsAoFU8AICGOgAg87sAgEM7AGACPABg2DwAwMS8AOCsvAAA7LwAAD27AGAKugAgcjwAQGs8AIBavACABroAoJ28AOC+PAAgIzsAgBs7AKDyuwDAZDwAoLI8AOAjOwCg3LoAoPE8AOA4PABgkTwAwCK8AOBwPAAggDwAoKg6AKBWuwAgmrwAgLS8AKAtOwBgeDwAwPQ8AADtuwDArDsAAK88AABEPABgRb0AoJe7AAAGOwDgo7wAgBs9ACAKPQAgzzsAYLo7AKDVPAAAb7wAQBW7ACCRuwCgvTsAYKA7AMADPACgSDwAIEg8AKDvOgCAZbwAYPy5AGBEOwCABD0AIAi8AABVvAAgXDwAAG+8AMCXuwAgvDkAIGk8AKBsvAAg0rwAwOM8AMCWvACgaLwAQBe8AKDbvACAkzwAwOY8AIDmOwCgVrwAQEs8AICLOgDgiLwAwEU8AIAkOwDA1TgAADs8AAAVOgAAEjsAgCc7ACAXPQDAGbsAIDW7AEDUvACg1LwAAAK8AOCBPABgEzwA4JI6ACArOgDAjzwAYIc7ACBpvACAhLoA4PY7AEDfvAAgU7kAgEQ8AKDXuwBgqLoAQLa8AGDrvACguTsA4AG9ACCYOwBgOLsAwHi7AKDnuwAgCDsAoAe7AGCbvABAprsAwCu8AODjPACAljsAQNq8AMD8OwAgorwAAKG7AIDxvACgDDwA4DW8AOCYuwAA2LwAQC47AACIOwBgnToAIAk8AOBxuQAgrbwAQPE6AADTuwDgMD0AgN66ACCePAAgBL0AABK9AEAUPAAgPbwAYFC8AMBeuwCApLwA4Au8AICOvADgbjwAYHq8ACAYPQAgoTwA4DY8ACB8vADgXDsAILO8AEB/PAAAN7sAYA88AABGOwCAoDwAAMY8AAADPABAszoAwNC4ACCmOwAAk7sAIJ28AOAKPADgmLsA4LM6AKAnPQBAPDsAIFG7AIANvACgcLwAIEC8AMARvQDgvbsAIKe8AMDNvACAurwAwMC8ACBIvAAgFTwA4Nm8AACDPAAAC7wAAIC8ACBnuwCgujwAwJ48AABlPACggDsAoGm8AOCyvABAzjsAwHa8AKAnPAAgP70AYNE8AMCqOwBAmzwAQDk6AACVPAAALrsAII+7AMDVuwCgZ7wAQLY7AGAMPABgDTwAAJE8ACByPACAEDwAwGU8AICxvACg6TsA4CK7AID1PACgpTwAAPo7AOAAvACAD70AoEu8ACCnOwDgorsAoBm9AOCWOgBAtDgAoDY8AECJvABAO7wAAIo8AIB5vAAg0rwAgJg7AEAfvQAgBLwAwJe8AEBwvACAjjwAgAa8AKBcOwBgmLwAoCA8ACCaOwAAAL0AIA27AGBCPAAgMrwAwPW8AGBouQDAjzsAQCc9AGAivQDA07oAgKW8AOBMugDg3rgAIN48AMACuwBAcrwAgIc8AOBEPACAeDgAAFA8ACA1vQAA7TwAQDE8ACA/PABgvjwAoAE8AIDwvADgwLsAYFS9AECyuwAArjwAoMc8AKAjvACACrwAIJg8AKC+vACATDsAIN27ACC7uwDAhbwAAC48AODduwCAOzsAwKc8AMB2OwDA0TsAYNQ8ACD1uACA9zsA4Am9AKACvABghrwAYGw7AGDAvABAVDwAoLM8AICruwDgcDwAwPe6AECIuwCgEbwAwDs8AACauwAg0boAQLo7AOAjPAAAybsAALo7AGBNPACgGboAIDU7AMCFvADgO7wAYA67AKAPPABgkTwAQF28AEAZPADAtDkAIEO8AKAOPACgcbwAADC7AODAPABgULwAYDy6AAAQPAAg5bkA4Nw5AADBPACgJbwAAK88AKAcPADgAT0AYBe8AMAMuwBACzwAoKo8ACDOPAAA2DoA4Fu8AOCBvADgmDwAwIC8AKCLOwCgkrsAYHe8AMCVvADglTsAYDG7AOApvAAAhDwAwE68AIAaPQCgSjkAIBk7AKC5PADg77sAoJQ7ACAzvACghDwAoLO7AEBwvACAMjsAwEM7AOCuuwCATTwAAEw8AOCXPACgaLwAwKg8AEC4PACAR7wA4C88AEDguQDAQDwA4Mk8AOChvADAxrgAQFi7AABFuwDgcrwAoEy8AIBmuwAAHDsAQN84AMCSuwDgqDsAgKO7AMDfPACgyTwA4Ai8AKAoPAAAIjwAALE8AOCgvAAACT0A4HA8AOCuPADAu7sAQKM7ACCcvABgjDwAYAI8AAA1vAAAVTsAILM6AGCCOwBgxDsAgK+7AIAPPABgozwAAIE8AGAevAAg07sA4Ne7AMD5OgDgzDsAQEq8AOCePADglLwAQIQ7AOAAOgDgjLsAgOE8AKBoOwAgwbwAIAU8AKCPOwAgJzwAQJW7AKAAOwCAOLsAQHC8ACDKuwAA2TwAoMg4AABbuwDAAToAADq8AEALvABAgbwAYMq8AACvvABgODsAIIe8AAD7vABgLzwAgBE9AACDvAAA/zsAIGA8AGCuvADAXzwAABG9AOCDuwCgJL0AQNm6AGDOPACguLwAYEu7AMA+vACgXDwAwHu7AAAbPADA9bsAoHI8AMBrOwBgYrwAQK+8AEDhOwBAW7sAILW7AACsvAAAmjwAAJu6AKABvADAYjsAQBW8AAAcPABgQzsAIOC7AMBSPAAg0zoA4IK7AKC4uwAAxLsA4Di7AKBtuwDg1rsAYDA5ACADPACAILwAgE88AGBFuwBgfTsAwCY8AACPOwAAbbwA4Be8AECluwDAezwAACu7ACAkPQDgqzsAwE68AIDPPAAg4rsAIJ46AIARPACABLsAQME8AGBBuwAAhrwAwCe7AIA0PAAgNjwAoA88AOCCOAAAjbsAwIa5AIBCuwDgg7wAAMm7AKAuvAAAD7wAQEO8AGCiOgCgo7wAIL67AADvOgBAuLwAIDq7AECdOwBgHjwA4BK8ACAjvABAMLwAIHs5AKBVuwAA7bwAYNE6ACDgOwCAr7wAwGk8AKA3vADAJjwAINC8AMB/vACAIDoAwKW8AEA/vADg1jsAgHI8AKCnvAAgnrsA4Hi8AKDcOwBgODwAgIO8AAC9PABgTLwAoOc7AMCUOwBgeDwA4CI8AEB0vAAAijwAQIO8ACC1ugCArLwAIOe8AEAOvQCgPb0A4IC6AAAvOwCgcrwAgJC7AAApPADgWjwAIGG8AEAnugAAtrcAoBo8AGC6OwCAtjwA4Ea8AGC9OgAADzwA4Is7AGD7ugDAkDsAwE27AOBtPACgPLwAoHG8AKCQOwBg0rsAwJ28AKDTugDA5LwAABO7AKCFuwBgI7sAoPw7AMApOwAgmroAoKS8AADDOwAAWDsAgNo8AEDruwBgBroA4PG6AIAevADgjTsA4J+7AADGvADA4bwAIAm8ACBAPACgBTwA4Jc6AEDguwDgl7sAIAG8AGCfOwDA3zoAwD66AMDIOgBABLsAQMo6AOCwvAAAmrwAwA48AIAIOwCgw7wAQOG8AGCXPACAlzsAQKC8AKBzPACAJTwAgEY8ACBcOQAgn7wAoBS7AIBMPAAgILsAYJM8AMCXPACAj7wAABq8AGCNuwCA2zsA4Ai8AGB3PABgTrwAwOU6AEBZvACAYDwAgIa8AIAuPACACrsAIF08ACDIOwDA+jwAAOa8AACSvABAHrwA4GG7AGBVPADAFzwAwGe8AGA9PADAYzwAoI07AGCePADAPrsAgGU7AMB7uwDgKTsAgHo8AAC4uwCAmroAwJ47AACxPABgZzwAANK7AACWPAAgp7sAYIi8AMAnOgCgwDwAIBu8ACCIvAAAUzoAgO+3AMCJPAAgcrsAYBE7AMAXvQBAcDwAQKs8AAAcOACgv7sAAM+7AOBJvADgTDwAICi8AOAHvACAzLwAgBm8AIBvPACA3zoAYMq7AACLOwDgvzwAICE7AOBhvACg7TwAgK+7AIDPvABgsrwAQMo8AEAqvACgN7wAgGO8AOC/PABg+TwAgBG8AMB0PADAJzwAIJc8AADFOwCgfbsAwA88AEAkvACAXDsA4CI8AGClPABA7rsAQO27AIDzPAAAxLsAQHO7AGDAvABgpDwAIGS8AEDDOwBgvbwAwLM6AKCPuwDAGbsAIJQ7AKCyugDAlrwAAAq5AMC2vABASjwAwL67AEBfPAAgzLsAIP27AAC1vACgnbwA4Ee7AKCROwBgUjsAIE67AEAvvABADLsAQFm8AMBQPADAiTsAYKs7AADBvACA4bsAwHg8AOCNPACAjDwAgAW8AGD/vADAPLsAAAS9AIC1PACA8TsAILK8AICWuwCg/rsAIHQ7AABFOACA0LwAICo8AMDLvAAgPTwAAAM7AKCguwCg77sAAOm6ACCRvAAgCroA4Fy8AEABOwDgrzkAAL08AKDAPACAczwAIDA6AGDXvACgaroAIEK8ACDcPABg4zsAoLU7AKAIPAAg0LwAIA68AIBfOwDgQDwA4CI7AKAdugAAzzsAoMw8AGASPABgZbwAwKA7ACDfvAAgFLwAwAG7AAAVPABAALwAoBG8AMDevABgg7wAACa7AGAavQBAPDwAQIq8AICpvADAa7wAIE87AAC4uwBgiDwAQMa8AKDbugCA2bsAwIe8AIAaOgDgijwAwIU5AMCTvABAsjwAABO8AOAHPACgaLsAQFg8AKBrOwDAzjsAIJC8AIB5uwCggbsA4OG7AOAVPABAPTwAoEg8AAB0twCgorsAwHo7AAC7OwAARLwAoLM8AMCevAAA27wA4HA6AIBKPACASLwA4CK8AAAKvADAIL0AwLO8AKBnPAAgaLwAoFM6AMA0PABg7DwAoBO8AGCAuQDghLsAgLm7AMAVvACAGLoAQAg7AECrPAAgg7wAAJI7AIBfPAAgCTsAQDS7AEAOPABgDLsAwKu8AMAVvQAgyTwAoFI7AGDWPABAgjwAgKu6AOAPPACgJbwAgJe7AKATvQDAFLwAANo7AAAMPQBALLsAYGg6AMBRvABg6LsAwN87AAAGPAAAWjwAwGG8AGBnPABAgDoAAO08AKCcvACA9LsA4Nc8AEBtPAAgozwAQGG7AIC8OADgHrwAIFA8AGC3PACAMzwAwB68AGCOPABg0jwAgLS7ACDlugCg2LwA4Pg7AKCHOwDgzDoAwMQ8AGC1vABgwDwAABe8ACCyvADAvrsAgAW8AKCvvACgWLwAALE8AEBFPABgK7sAYIe7AEDauwCAz7sAIIg7AOAMuQAgND0AgOa7AGCiOwDAejwAgA08AKAcPADAX7wAYBe8AICTPAAgFb0AgIU8AMB4vADAzjsAwNM8AECEvAAAwDsAoJm8ACCLOwAgeTwAgBK9AKCRvABgDjwAALw5AODfvACgArwAwMm8AICJPADgxroA4I28ACBmvACABDwAoO26ACAUPABgD7sAIEK8AIA1vACA8bgAQDM8AACUuwDgw7wAIHW7AKBYvADAvzsAoBe7AOA2PACgKboAQNc7AECkOwAABTwAQEg8AEA7vADg3jwAAJ08AIDKuwAAjLYAgHi8AOAFvAAgPbwAACA7AKCvOwDgp7sAwAO9AKDqPACABbwAwCs8AMDeOwCg2rsAgPe7AMAtuwAgELsAYPm7AMDgOwAAojoAQBS8AIAlvACgE70AoO68AACePAAgsLwAoEK8ACB8OQAARDsAgDE8AIC8PADgt7wAIGO8AMAGvAAgDzwAoI+8AICvPADAyDwAQHG8ACB7vAAAMrwAgKa8AKD+uwDA+zoAYHc8AMDSuwAgorwAAE28ACDoOgDAfbsAwLi7AABTOwBAQjwAoIQ8AGADPAAABjsAoA28AOALvABAq7sA4IE8AEDKuwAAZzsAIOS7AICmvADAKjwAQP88ACC+OwBAcTwAwI48AABSvABAWDwAALM8AEBAvAAApTwAgBq8AKC5PACgQrsA4Jk8AACOOwCAxrsAQPI7AEC8OwCgoTsAgIQ8AODDvAAArTsAAK08AMCivAAgxDoAQN28AICdOwAAhjoAgL08AGABvQAAMDwAIJ27AMAVPADA0jwAYNM8AKC0OwCglLwAIFA8AKCpvABAnzwAAAI8AGBlvACgD7wAwPQ8AIAtPAAgubwAAEC8ACC6PACgxLwAoIK7AECyPAAApjwAYNK5ACCHvABAlbwAgIy7AKDGuwDg+LsAYGo8AIDhuwBAOjwAQJi6AGDVvACgTrsAwCC7AECsPACAhbsAQJ87AMAHvAAgGjsAoAk9AMDiOwBg5zsAYPs7AACsvADgr7wAgDu7AIBfPACAZTwA4Fy8AOAMvADAq7sA4OM6ACCIOwDgHDsAILK8AAAGPABgLbwAwOc8ACDkOwCA37sAIDI9ACBSPAAA7jsAwPw7AID7OwCg7rsAwIA8ACAtvADAhToA4CE7ACDduwCgizwAYEU7AADrOwBAYDsAYEo7AADRuwCg7TsAYAG9AKA8PABAALsA4AU8AOB1vACAmDwAIMy7AOCePADgDLwAIMu7AAAGvQCguzwAgD+9AOBcugCgRDsAQNk7AKDVvACAxDwAoK88AKBuvABgI7sAYPe7AMCeuwAAoLsAgPK6ACBPPQDgvTwAoMg8AOA5PQDAj7sAgAe8AECgvABAvzsAQCc8AMCfvABgvrsAoLA7AGAIvACgOroAgEM7AEAVvACgrbwAYE47AKAtvADAJr0AYJ08AKCDvADgOrwAwA47AEBVuwDgsrwAQJu8AMCvOwBgOLsAoKs7ACBDvADAgDwAAIu7AODfuwAA7jsAwIo6AIB6uwAgHbwAoCK8AMA0OwAgjjwAwBU8AGA/vAAAL7sAIHc8AKDsvAAgSLwAQNs8AKCjPAAgFzwAoGg8AEC6PACAezwAwNM8AGBDPACAND0AgPg7AIA7PABAizwAQMU6AKCHOwBAuzwAYK68AKDDOwCAoLwAQFS8AMCfPAAAbbsAgHq7AOAMPACANLsAQNi8AIDLOgAgXjwAoJY8AGAiPAAgXjwA4ME7AKArPAAAIrwAQIG8AKCDuwCgqjwAYJu7AIAuPABAarwAQBY8AOCvOwDAVLsAwAq8AKCwOgCgfLwAQOu6AOC3uwCAcLwAgBW9AKBTugCAODsA4EC8ACDguQBgHTwAwMK7AGDOOgCg3ToAICM8ACAluQDAMTkAwM25AKAIvAAAgzsAwKE8AKATPADAizoA4OA8AIDgPABADLwA4AE8AMCpPADA1TsAgGY8AGBNvADAX7sAoK+8ACCuOwAAJTwAYHc7AEBCPABAkLsAYAc8ACAbPQCgRzsA4Jm7AADuuwDAALwAoNM8AAATvACAlTwAAAO7AECuPABgKjwAANk7AMDlOgBAiDwAIFC7AEBLOwDAKjwAYC25AIDQOgDgrTwAwKc8AIAiuwAAUbsA4CI8AID3PAAgoDsAQFg8AGDiOwCgaDwA4I87AKDwPACgVTwA4Ma8AEBYOwAAaTwAoKC8AMCvPACAcDsAwLY8ACD0OwCg6boAYAK8AKBBvABAb7wAQI47AEDcOwDgFrwAIE48AMAAPABgNbwAwEC7AIALvQBgFT0A4Fk7AADSOwBgEDwAwM+7AGAovAAAgLwAoNy7AMASPABAh7wAILC8ACB6OQDASzkAIIm7AACFPABgTrwAgHm8AIC2PAAAZjwAAIc7AKCXvAAgCjsAoAm8AMAuugAAlTsA4F45AGD4PABAdLwAYEU7AIC6OwAgiDwAIAa9ACAoPABA1LoAILy4AEAQPQAAQbwA4JS8AKBKvABA67sAYPw5AAC/vABA6zwAAEk8AMBGOwCAqDwAgLo8AMCqOwAgqbsA4JI7AIC0OACgFTwAoN07AECUugAA5zoAgMQ8ACCmPABggDwAgAY9AKAWOgDgYjwAAJC7AGAtOgCAGjwAgL47ACB0ugBgbLsA4JS7AKAkuwDgobwAYMO5AEBrugCAsrcAAI28AOAcPACgErsA4Jc8AMAWvABg+bsAQNU7AIDLOwDAEjwAoLI8AKCjuwDgqjwAgJw7AGCzPABg5LsAgDI8ACD9OgDgIT0AIDs7ACANvABACbwAoNi8AMA1PABAA7wAoCo8AKCxOwDgeDsAID+7AEACuwCASLwAwDm8ACAcOQCgNLoAgAq8AABROwAA5jwAYJc8AIBIPACAtTsAABe8AOCpuwCgfjwAIGO8AMDJvACgLTwA4AE8AMDhPAAg4LwAoG68AID0OwAAnzsA4OO7ACD7uwAAxrwAgAk8AGCzOwAgPrsAgM+8AMAUPAAAP7wAgEQ8AMBTPADgFrwAICm7AMCrvADAjToAYCK8AMAHPQBAErwAIPI8AOCHOwCADjwAIE+8AID3PABAD7wAQEi7ACAjvACABb0A4B+8AGBPOwDg+DsAYEg8AMDCvACAJb0AQAO8AOCjPAAgxjsAgN+8AABYPADgGbwAwIC7AMA1PADAqTwAAJi7AGBovACgMDwAILM7AKDtOwAAgLwA4B27AIAkPABAWjwAYGw7AEAKOgDAK7wAQNg7AECOPABAMbsA4A07AKB9uQDgeLwAYFM7AMDnvAAAWzwAQMC8AKCQvADglbwAIE68AMAaOwBAo7wAQMu8AMDQOgAgcjwAoGu8AGB/vABgGbsAAOe7AIC1uwDAwjwA4BY7AICWPABAFzwAwP87AECVvACAZDwAAK28AOCivABAyDsAgAe9AEDXuwBA17oAwLW7AGCfPAAA1bwAAGY6AEDfPAAgErwAoBK8ACB7PACA47wAYPy7AGDqPACg8DwAYA47AKBsvABgNbsAQPW8AIAQvACgN7wAwBO8AGB+PADA9zsAwI+8AOCXPADgWLsAgPq7AKD+OwDAUjwAAG88AKCCuADgITwAgJu8AABQvACAGTwAYBC8AGDBuACgILsAwOI8ACCKOwCgvTsAQMI8AAAaOgCg07wAQBS8AMABPQAA8LoAQNk6AMCrOwCAhTwAgB+8AACwOwBgz7wA4KM8AABqOwCAETwAAOa7AKBBvACgGbwAAMK8AICFuwCgf7sAwMU8AEC/OwDgFDoAoLI8AABGOwDgWjwAANG8AOBgvACgETwAoEs8AOBGOwCA3bsAoGu8ACAEOwDAijoAYDM7AMCOvACAljwAgJS8AACiPAAAW7sAgKy6AKDTPADASDwAwAU8AABTugAgzToAgGS8AOA3vABgf7sAwIE8AEDUugDgq7oAQOE7ACDKuwAgt7sAAOs6AEDAPACgETsA4Cq8AABUPADAtrsAIB09AEC5OgDAxDsAYCo8AKDSOwBAEz0AYCy8AKCzugCAdDwAoOk7AOAGvQDAebwAgL23ACAfvACA2jwAQJ+7ACBQOwDgmLwAAJu8AKDVOgAAoTsAoF08ACDguwBAgjwAwAI9AODYPADgKjsAwE87AADqvABA1rsAwFI8ACAWvADAiLwAgBk8AOAxOQDASzwAIEe8AMBhPABgtzsAIPK6AECkvABAvjsAALQ8AMAtvACgy7wAYLC7AABoPACAJjwAwPS7AEAkvACggTwAwLq6AMCyPADAZzsAoNs8AEAjvACAYDwAYNK8AKBVOwBAPjwAQL48AACvOgBg67sAgF68AGCGvAAgfbwAwLu8AMCeugCg2jsAgMA7AOCZuwDgmDwAwGu8AGCJPAAASDsA4C88ACB2vABglzoAwE47AEC8uwBgsbwAQN47AKDYuwBAizsAIHs6AOCFuwCgxTsAAJm7AAC7uQAgabwA4Li8AGDNuwDASj0AIHW6AIBjOwCAmrwAYMy7AIDjOwCAwDsAAP+8AEC7vADggTwAALA7AGB3PABAwLwAgIE8AAATPADgIT0AAJ07AICBvADgkjwAwJC6", "index": 0}], "model": "text-embedding-3-large", "usage": {"prompt_tokens": 651, "total_tokens": 651}}}, "error": null}
++{"id": "batch_req_6b1cebf40e8081909d226f497152e483", "custom_id": "e2c8afe70e37bda301348ccff8e4fe68987f3d2cb0b0a6e43ff6e77322cb796f", "response": {"status_code": 200, "request_id": "ab834cc1-6e26-487a-8b7b-81602f76e8a4", "body": {"object": "list", "data": [{"object": "embedding", "embedding": "AADAvACgX7wAIMg7AMCVvADgJDwAoK+8AEAnvABA3DwAIBm8AADBOwCgV7wA4KE8AGDpvACAobwAILQ7AGBUPQCgQr0AYKK8ACCoOwBAP70AoD49AEBxPAAgJD0A4O88AACIuwCg3DwAwOm7AKCNPABAzjsAAAw9AOCXPADg4jwAoEg7AMDYvACADjsAgLu6ACAUPADAizoAIOm8AOBIPADgNDsAgP48AECLvAAAGD0AQNQ8AOC8PADADD0AAPI8AMDQvABApDwAQIw9AKCxOwCAnjwAwIK8ACAHuwCAuzwAwG48AMC6PACgiLwAAJW9AIC1vADAOrwAgMI8ACBnvQAg+LwAwDW9AOCqvABAAj0AQMw8AOCYvADACLwAoFa8AMATPAAgvjsAwLi8AGDjOwBgvTwAwJQ7AAAZPADAsrwAoG49AIDNuwAAmTwAINU8AIBpPADgPT0AYMS8AOArvQAAwDwAoK28AKCuvADgt7sAAIo8AICQOwDgxDwAAOs8AEAIvABgO7wAwGe8AECKOwAAJ70AgBO9AECLvACgozsAYHI8AGAKOwAg7boAoI47AMAAvADg/DwAIBa9AICDvACADjsAoPC7AICDvQDgCL0AwOG7AABJPQCAAr0AIKA8AGA1PQCgirsAwAM8AMCcvAAgxbwA4Oc8AKC/PAAAqLsAICe8AMBJvACAH70AoLE8AOCaugDA97sA4P+8AOAevQDgAb0AgLQ8AKCKvACAlzwAwNg7AIDsPACgqzwAgEq8AOCsPADg/7wAwKY6AECEPABg0DwAgKw7AIDkuQCgnjwAINE8AKBcOwAggjwA4La8AACMuwDAHz0AgBc9AEDzPACgo7wAgCw9AKDLvACg1LwAoKA8AMDouwBg0roAwJ48AKAgvABAXToAQDu8AEChPADgZ70AQA08AIADvACAKb0AADU9ACAbPQCgGLwAIJO8AKC2vABAuDwAIJs8AAAyvABAETwAwDU9AGAPPQCAjzwAILw7AKAPPAAg57wAYBk9AIAwPABAmbwAAAK9AEDjPACApLwA4FO8AEC3vABAmToAgJk8AEAGvACAlDwAQA49AOBCvQCAPj0AgJU8AKCtvACgOL0A4FK8AMDSPADgtLoAwCQ8AKAjPQAgVTwAwLA7ACC1PABAVrwAoJ68AKADvQCAFbwAQCu9AMCCvADAujsAIDY9AEBXvABA/TsAIK88AMCivAAA5zsAoJi8AGAQPACALjwAAO+7ACD4uQAgUD0AYEa8ACC+PACA3roAAPq7ACCNvADgmjsAQIW8AMA8PQDAmzwAQCQ8AIA0ugBAiz0AYFQ7AKBOuwDgbLsA4Ps8AEAevAAgOLwAoOM7AODBPAAglLsAgCe9AACSOQDAFb0A4Hy8AOCWPADg0LwA4AE8AAC9vAAAPb0AoHE9AGB3uwDALL0AQCi9AMAFPQAgJ7wAYA+7AKDwPABAu7wA4JE8AOC8PADACD0AIC08AGD9PADAVb0AYGQ8AMCCOwAAvLwA4C+9AOCfOwCg8DoAANK8AOAjPQDgIDwAAJ42AABMPAAgQbwAIDq9AKDmPABAobwAAKY8AMCOPABA4rwAIGS6AKBdOwBAsjsAgJM8AMAGvACAx7wAABo9AMCGvAAANj0AAJe8AAC5OwAAhLwAIHs6AACLvADAWr0A4MS8AOCDOwCg17wAAKY6AAD9PACgh7sAwEE8AAAnuwAgVr0AQEM9AEDZuwCAo70AoD48AMBjvADAtjwAgNG8AABSvQBADrwA4N+7AEAHPQDABb0AILY8AECHOgCAVTwAwLw8AOAovQCgDr0AwIe8AGCpvAAA5DwA4Pg7AMBSvQCAlTwAoBC8AEDjOwAABbgA4I85AADGuwBAFzwAAL+7AOAAOwDAAj0AgM28AMC9vACgEDwAgIY8ACAdvABAzzwAgM28AEAjvACgvLwAoAs9AGCWPACA1jsAYCA8AGAMvABAzLwAoA09AICbPAAAhTwA4Ha9AOCxPAAA4DoAIKu8AMClPACgtTsAgCY7AEAJOwCg4rwAYJE8AGBXPQDAMzwAwIW5AMAYOgCAoLsAQBC9AMBVvABgRr0AQCg9AGA9vQCABb0AYMO8AKAaPQBgjjwAYDQ9AIBluwAACD0AoBS9AEDqvABAKb0A4Dc7AOClOwBgHD0AQO47AOAyPACAuDwAYMQ8AKAsvADgGr0AYAE8ACC3vACgvLwA4BW8AED9uwDgAb0AYDO7AIAXvABADT0AoNq8AMCWPACgjzoA4Fy8ACCcPABgursAgCS8AADbvACgzjwAgHk8AKALPQDAgzwAwC08AMB4PADg8zwAQIw7AMDnuQAAlLwAIKs8AGDnPADAdDwAoJi7AGA6vACAcDsAYJQ8AGDXPABAJbwAILQ8AEAUPABgBDwAQBK9AOAYPQCguzwAAI48AGBBPACAVTwAYOA8AIDFvAAgYT0AIF47AIBbPQAgHDwAYOE7AMDBOQAA9LsAYBa9AGCNPABAazwAoJG8ACBbPACghbwAAJq8AAC/PABg/TsAgCu9AMD9vACgsrwA4PY7AMCGvABA9LwAwA09AIAevQBgMDwAQKm8AOArPQDgMbwAwMe7AAAdOwBggrsAoIS8ACBoOgBAPDwAgKI6ACAouwAADz0AwAy8AMDXPADgsrwAIJY7AIDsPABg/rwAwF26ACAROwAA4zwA4Oq8AKCHPABgqLwAgB49AKALPQBg6TwAoIG8AGCJPAAAaz0AAE28AEAsvADgCDwA4Oe7AEABPADA0bwAoLO7AGACvAAADDwAgFy8AGCPuwDgK7wA4C29AACYPACgHjwAoF87AKAXuwAgprsAgPi7ACAmvQCgC70A4MW8AKDaOwAgjTwAoK+7AIBwugCAfjwAwCy8AADxPACgBrwAgPk8AICdPADgpbwAYLC7AABXOgDgG70AoFY8AMDuPACgkrsA4L+8AKAYPABAP70AoOY6AOAEvQBApjwAgAY8AIC9uwCAMbwAgLs7AIAxuwAgCT0AYBE9AGAPPQBA/bwAIJS7AAB4uwDgJLwAQI86AABSPAAgArwAIOw8ACAYPADAPTsAoD46AEAFPADgfjoAQCG8AKAPPQAArLwAwNe8AKB/OwBA6LwAAJI7AKDjvABAATwAgOK6AOAgvADA77wAYGk8AGDGOwBAsrsAYBw8AMBEvACgQrwAALK7AOCxvAAArrsAQP07AOCAvACA1bsAoKu8AEATPQDA0LsA4Ao8AECfPAAgubwAYFA8AOCeugDg0rsAoKi8AKCHvACgFDwAYC87AECvPADg0jkAYAO7AODLvACgozwA4GE8AKAPvABggLwAIKE7AOBnPABA3DsAQJQ8ACAivQDgjbsAwBM9AKABvAAgVbsAYAU9AOANvADgyjwAIN+7AEBqvADgdTwAYHE8AIBHPACgND0AwJW8AKCmvADgPL0AwBK7ACDLOgDA4LsAgJe8ACADvABApTwAoL48AODePABAo7sAoDW9AKCLvABA1rwAYAo8AMDrPACgiTsAQBc7AGAVPACAoLwA4Fs8AGB6PACggrwAoIE9ACCsPACA+bwAQNc7AMBaPACAzbwA4Nu7AICcPABgCLsA4Jy8AKBtuwCAwjwAYHS7AKC8vABAwjwAALC8AKAJuwBgErsAYKC8AODbPACgETwA4Iq7ACCVvADgKrwAIMg7AMBDvACghLwAAM62AOBcvADgSDwAwNA7AEDwvABgxLsAwKa7AIDEvAAACL0AIKw7ACD8vADgR7wAgKI8ACAdPABA5jwAIL08AGCFvACgKb0AYIs8AMADPQDAGD0AYO+5AODWvABg2LsAoMa8AKC3vAAAtzoA4IK8AECFvADgx7wAABe8AGB6OwDgzjwA4JS8AKCPuwCgXzwAAJA8AOAfPQDA57sAgMK8AMC7PAAgZzoAAHW8ACB+vADAHr0AQE48AED/OgDArTwAACE7AABNvQBA4LsA4Dy9AADvOQDAD70AINw8AEA4vQDATb0AoJ88AGALvAAAwTwAgBk9AABmPACAebwAwFu8AGAPPQAg8LwAYK47AACiuwCgjrsAQAo5AGAMPQAA1bsAoL88AGCYPABgQD0AAKw8AACzOwCgBz0AAAo9ACDcvAAAWDwAQJS8AOB5PACAXjoAILA8AEBDvABA7rsAYKm8AKCBvAAArTwAABy9AIDNPAAAZDoAALk8AEAmOwBA0zwA4B07AIB8OwBg27wAgD88AMAmOwBgtjwAYIQ8AGDkOwCAu7sA4Ds8AOAqvABgAb0AoP88AKAIPADgbzsAYMy8AACluwAggLwAoAU9AABJPAAAET0AYHu7ACA+uwAAkrwAAOe8AGCMvADgn7sAYPU8AKCpPACgSLsAwDc8ACArPQAAqjsAAB06ACBhvADgzTwAYBs8AIB4OwAALTwAQGo8AGDnPABALrwAAAu8AKC0PADAxjwAYM08AAD7PADgyDsAYAk8ACAkvQCggjsAQJu8AOBsPABAFTsAYFC8ACAyvACgCz0A4I68AABbPAAAxzwAwDo8AEA+PACgBLwAYBs8AKABPQAANr0AwNs7AKBquwCgQjwAYAq9ACClPACArTwA4Pm6AOAVvAAAJjwAIEc8AGCivADg3rwAwCk8AICqugBgQTwAQHY8AGCyvABApTwAgJA8AODtugDAzbwAACA9AMCmOwAAV7wAgFa7AOCLOgCgIr0AIE49AGBYPAAA9zsAYEG6AGA4vACAOb0AwA27AADhPAAAM7wAYFS8AECqvAAgjTkAoAQ9AADAugAAa7wAANo7AKBcPADgGrwAoBA9AGBQvADgBb0AoJk6ACCyvACgATwAwGi8AECXvAAAhbwAwE07AKBxPACgKb0AwNe7AGAcvQAAqrwAQEg7AICXOwDAlrgAYGk8AGCbuwDgA7wAgIO8AEBzvABAIT0AgL68AACBvABgCL0AYF28ACAaPQDA2rwAQG67AKC/uwAA5zwAQKs8AOBTOgDgq7wAgCY8AGDQuwBAobsA4PU8ACBwPQDAJr0AYHW8ACCGPADAmTsAICA8AAA5vQCA6bsAgPk7AKB/OwDgC7wAYHS8AMDROwCAbDsA4Oy7AOAZPQBAAT0AwKo8AOB7ugBAmjwAgBa8AEClPABA5jwAIAy8AABrPADAKTwAoIC8AOAgPQDAArwAwJG8AIB+PABg5DwAYAi8AMBQPABgbrsAINi7AGBEvACA6TwAQEu6AAAivQDAqrsAwGi8AKCZPAAAeLwAQP+8AEDOPADA6zwAYOe6AKACvAAAtjwAwNI8AOCOvADgJj0AgK28AMAIPQCgQzwAYPo8AIBiuwBAgzsAIPu8AIBKvAAgvjwAYJc7AAC8PAAgurgAwD28ACC7OwDAM7wAAJG6ACDePABANT0AgJo6AAAMPABgpjwA4Fs8AADkvACghroAgNI8AICmOwCAoDwAYIw8ACD4vADg7TsAgPA7AAAtPACgAb0AAJm7AAAzvAAge7wAAFW8AGDauwCAsTwAgI28ACDNPAAgnTwAgGG8AMASvAAAcrwAYHS8ACDsvAAAmbwAwJq7AKAlPACgXLkA4D68AIC8vAAAkbwAgN68ACCgugDgJLwAgAk8ACCIPACgkzsAQNk7AEAnOwBACrsAoGU8AMBmvAAgJrwAIME8AEASOwDAWrwAgNM8ACCEOwAA2zwAIJo8AMCSPACgJ7wAwD07AAB4PAAAsbwAALa5AMBUOwCA/7sAwN46AOA0PAAADzwA4IA8AGDmPADgu7gAQHk8AICBvADgrLsAwAG9AADbugDgADsAoJg8AAD9OwDAnLwAAKk8AOBEvADgNLwAwC28AMDeOwCAYrwAQFc8AEAKvADgkjwAgNy8AOBivABAUbwAgC48AACovAAgoLsAIMq6AABLOACAljwAwPQ7AADgPAAg/roAII88AICavACAALsAQBg7AOBNuwAAcbwAQKi7AIBBOwDgkLwAwMm7AEBaPADAsDgAYJi8AICgPACgUTwAoJ48AKBtOwDgjjwAYFW8AKDfvABAJjwAAMk7AAB1vADAWzwAQFE8AGCUvADAnzsAAPW8AGCVvADAqbsAIKG8AKCgPABgozsAgPK7ACCbPACAU7wAQAe9AAAnvACgsrwAAFu8AODKvAAAe7sAQKg7AEAHvABAn7sAYE28AECpuwCgX7wAQOa8AAAivAAgAjwAwDM8AADDOwAAKrsA4Lo8AKD2vADAYTwAYC68AAAEtwCA8zsAQM+8AABevABA1rsAwJq8AOAPugBA/DwAAO+7AEAyOwAgxzwAIL68ACCPuwCglDsAoFG8AEByuACgjLwAwB89AIDhOwCgvLwAoBw8AKC0uwDAXbwAYKM8ACCovADA6DwAQLK8AABKvACAgbsAwBU9AKDxPAAAIj0AYAs9AOArPACgjjwAYJo6AODVuwDgODsAgPW7AEBUuwDA4DsAIN47AICJPABAubwAoAg9AADDPAAATbwAIKu8AADhPACA3DsAgIk8AIBIvAAARDwAoGs8AIC2PADgvLsA4Ko7AADNPACAIDwAoKM8AGAjPACgGb0AQA68ACCoPACgSLsAQH27AKCOOwAAfrwAABE8AAAsOgAgBj0AYK28AEDJvABAJb0AIJa7AGDxuwCAaDwAgKM5AKCIvACgKLwA4Ce6AMCaPABg2LsAoKC6AAA+vAAABDwAQBk6AOD1uQAglzsAAE89AADvugAgFTsAYLW7AIC/PADgh7sAoOu7AECLvACg4LsAAFq8AMCEOgDgnToAoE88AADQuwAgCTwAgPI7AADNPACgNb0AAMq6AACwOgBge7wAAC89AEAXPQCAlTwAoMw7AGBjPABg2LwAAKe7ACC1vADgUDwAYDo8AABMPACAnzoAAGc8AOC1OwAAYLwAIJs6AICAuQAAejwAAIG7AGCTvADAQTsAQGu8AOCXvACAhLkAoKi6ACDeuwBgtrwAoKU8AGC0uwBACboAYGG8AOAQvQAAsTwAYHU8AGCePAAACLwAAIw8AODwOwAgpLsAwCI8AMDNOwAA1ToAIOE7AIBcuwBAozoAwOg5AIAkPQAgBTwA4DC8AMCGvADgxbwAIB28AKDaOwBAvDsAYMC7AEDzOQDAXTwAoDy8ACCTuwCg7jsAoIA8AODsvACAdrkAIJc8ACCBvADASjwAAFS8AEAIvQCgHrkAgCK9AGClPAAAUrwAAKG7AMBrvABAP7wAoHc8AKCSvADgELoAIMi8AODEPAAAJrwA4PK8AKCrOwDgSrwAIHW7AGCmvAAgWDwAgLO8AKB8vABAu7wAoLO4AOCNugCgCDwAQNG5AIBOuwCAX7wA4EW5AGDDPABABD0AYOG6ACD5PACgIr0AAA69AMDbOwAAYbwAgF+8AAB3OwDAhbwAgBo7AOCxvABAPjkA4NC7AIAqPQBgojwAoN87AICQvACgdLsAIMi8AAAFPABAVDwAQAo8AIC7OgAggDwAgIo7AACcPACAKDwAIDG7AGAtvAAgIzwAIJu8AID1OwCghLwAgAU7AMApPQAg5TsAAFW8AIB5vACA2bsAwDe8AMCfvAAghrwAIP67AGCsvABgk7wAYKy8AECNvACAXzwAgOq8AGBxPADgVrsAYAu9AIDtOgDgUzwAAAo9AKC/PACA8DsAwLq8AMC9uwDAibsAwOO7ACATPACgG70AoE48ACDcOwAA+DwAIPa7AEBIuAAArrsA4Go6AAD1ugBgGbwAwJk6AGA3OgAgXzwAwP47AMBJOwCAZzsAoKs8AMCNvADAY7wAYGw8AAApPQBAyTwAoPY7AOAaPABAybwAIMK8AMAJPAAAv7wAINW8AIDzuQAADLwAIAY8AEC9vACgKbwAAJI8AMDXvABgvbwA4MI5AEDlvABADzsAgJ25AID4uwAg3zwAwB+8AECXOgCAfrwAQMY8AICAOgDg37wAgPa7AEDzPACgKLwAYKi8ACC0uwAA4DsAIBg9AEAtvQAAaTwAoCi8AMCIuwAgkDoAgOc8ACANvAAAibsAAGQ7AEA1PABguDoAIG08AAAyvQDg1TwAIPw7AOBpPACA6jwAQJK7AGCivADAjDsAALO8AOCGvABAGT0AQPA8AGA2vADAb7wAYNA5AODyvADAabsAYGO8AMA2ugDADLwAgAm8AGCPvAAgGDsAoN88AOAsPACgfTsAAOk8AEDiOwDg0zoAAAa9AMAqugDAlbwAIGq7ACC8vADAMDwA4Gc8AIAwPAAA5jsAwEO7AIAouwBgnrsAAIU8AKBFOwCg5ToAIPi7AGCkPACAeLwA4Ha8AKBrPADgZDwAoFo8AEB8vAAAN7wAwCO8AAA2PADgIDwA4G28ACBquwDAvTsAQAe7AEBtOwDAnLkA4F87AGDjOwBAq7sAAPg7AOCgOgBg+LoAYCC5ACDePABAtrsAgM47AECiPACAEz0AYAG8AGA2vACApzsAAMQ8AOAQPAAAdboAQEK8AKARvACg5TsAACa8ACAiPACgKTsAQJW8AKAvuwDgcDwAoOu7AODeuwAgsjwAADW8AKCkPADANjsAAGe7AEC9PACgObsAYIE8AADYuwBggzwAYCy8AMA5vADA7jsAoBq8AGBjvABAATwAIEQ8AGCGPAAgNLwAYMo8AOCWPACASrsAoFw8AKCZuwBAdzoAYOY8AOCqvABAKLwAYCO7AECeOwDAV7wAwG+8AKCyOwDA/joAwGQ8AMBsuwDgRbwAQBO4AODSPADggDwAwCI8AEBqPADgQjwAgNI7AMBhvADA7DwAgFE8AICYPABgF7wAYHQ6AOCJvABAvDwAwOk6AMAivADgU7oAYC27AMAcPADAnzoAQNG6AMCpOwDAKTwAQGo8AGCBvAAAHLwAwEa8AGAFOwBg7zsAAHq6AOAoPQDgZLwAgDe7ACATuwBAsLsAQNw8ACB7uwCAB70AQDo8AOAOuwBAkzsAAAS7AOBKOwAASrwAQAG8AADVuQCApDwAgEU7AICkvACgk7wAYLW8ACBivABAirwAIFG8AEDTvADAAzoAIOq8AGAFvQAgRDwAwCA9AMBgvABA0TsA4J08AAAvtwBAlzsAILW8ACCxOgDAEr0A4MU6AGAcOgDghrwAgDQ7AECuuwBA0zsAYD08AKDUOwCAuLsAIEc8AEBMPADAN7wAgIm8AOCAOwAgq7sAgNs6AIA1vACgBTwAgMI7ACAavAAgJ7sAgJC8ACATvAAgPzsAwEy8AMCMOgBgOLwAgBc8ACD+uwAA47sAoOK7AEC1uwBgH7wA4Mu7AKDaOwDAe7wAYG47AKBzuwBAqzsAQHY8AAAYPADgbbwAoOY5AOAOvACArDwAQKQ7AKAoPQBgszsAoB28ACBcPADgsboAwEQ7AIBeOwDAsLkA4IU8AMC4uwCAtLwAAIE7AOCxPABAlzsAAKA8AOBkuwDAmbwAQK87AADduwAgXLwAoIO8AKD6uwAgGrwAAD28AGBDOwAgBLwAYCU8AIDQOwCgfbwAoCW6AIAHuwAADDwAIK+7ACDkvACAR7wAgNu7AEAjvADA27wAAPU6AKDauQAgs7wA4Hs8ACC6vABA1zsAAJW8AACEvACgBjwAYJi8AAARvAAgEzsAoAs7ACDluwAgFDsAwAW8AOCoOwCA7DsAQDK8AMDSPADgmLoAgJI8AIBkOwDgjzwAYJk7ACCtvADgmroAYMC8AGBeOwCglLwAAD+8AEDivAAAK70AAGw6AGD3OwAAZrwAgPM3AAATuwBAHjsAgHO8AMA4OwCAircAwD08ACCzOgBg3jwAgB27AKDTOQCgobkAgL06ACDnuwBgkjwAwKI7AKCVOwCAbLwAwAW8AEAIPAAgWbwAwEe8AGDyuQDAgLwAoD06AGBNuwBgcjsAoAo8AKBouwAgbDwAIJC8AIB4PADA+zoA4HU8AIDeOwBAJTwAIHC7AMBkvABAgTsAoE67AEDivABA3bwAYCK8AGDVOwAAZjsAQM87AOCWuwBgnrwAYDu8ACDwOwBADbsA4HA8AICkOwBgDjwAwP66AKDMvABgqbwAwIg7AOAGPADAtLwA4Fu8AECtOwBgSroAIBa8AECKPABg3bsAgMG7AKBDuwCAkrwAoKU6AGAbPADAfTwA4Ik8AIDyPABAU7wAICo6AMAsOwBAMTsAoFm8AOCkPADAmbsAYOw4AOBqvAAAgjwA4E68ACCDPABg0LoAwAw8AKCouwDA3jwAIBW8AACivADgO7wAINm7ACCYPAAgoDsAgBa8AMCfPACgpzwAQPE6AACQPABgDLsAIAE8AAB9OwDgljsAQIo8AOCEOwAAUjsAwGM6AGCQPAAAwDsAwLq7AAALPACAXzsAQNG8ACB/OgCA4TwAwNe7AAChvABgKToA4PI6AGDpOwDgBbsAIFs7AAAcvQDgSDwAIJM8AGAZuwAgm7sAIKS8ACDNugCA4rsAIIe6AECWuwBA5rwAQKC8AKDIPADgkrsAQBe6AEDMOwBAxjwAwBa8AGBpvACAHTsAwHW8AGCYvADAr7wAoDw8AOCJvADgfLwAwLi8AEDuPACAuTwAYEq8AEDqPABg6zsA4I08AOCXugBgKbsAwEQ8AGBSvAAgBbsAgI08ACCvPABAbbsAQAo8AAD3PAAAmDsAYPu7AOCivABAhzwAAHe8AMCbPAAg8rwAoIO7AABHOwBALrwA4Mu6AGB+uwBAPLwAYGQ7AKBPvABggjwAIGK8AMCfOwCArjoAIAw7AKDDvADgcrwAgCY8AIAluwBAjroAwIm8AMAgvADgF7sAoD27AEA8PAAgb7sAQH27AIAqvADAhbwAQIG6AECJPACggDwA4Ba7AECzvAAgbTwAoHS8AKAWPACgkbsA4H+8AKCKuQCAlrwA4Ow7AMAIPAAgE70A4Gk8AMBVvACgejwAwB28AIDtuwDgirsAYCq7AAA/vABg+zoA4Hm8AIBCOwAg2ToAoNc7AICXPABgOTwAIDs8AGDjvABA07sA4J27AMCdPADgVTsAAE88AMALPAAgzrwAAD47AGAfOQBAITwA4Bq7AIDQOwDAojoAwNQ8AEA0uAAg/LsA4FM8AAC2vAAgvLsAQBS7AACRPABAh7wAYAO7AMCWvABggbsA4IC7AAAWvQBAzLsAwBW8AGCLvAAgcrwAgLQ7AIDwugAggzwA4EW8AGARPADgwroAoCO8AECvOgBAXzsAQDW8AOCavABAZTwAIJy8AAA0PACAPboAACk7AADNOwCAPjwAgAO8AGAIPAAgjLwAwI45AECBOwBAUTwAAAU8AECkOgAAKbwA4JY6AKBMPADghrwAgCA8AEBrvAAA7LwAwMm6ACASPACAOLwA4Dy8AOCUuwDgDr0AIJC8AAC0OwBAXbwAgN87AKBJPABAvDwAIGe8AMBbuwCgM7sA4Dm8AGCYvACgorsAQF27ACDFPADgibwAYP47AEAYPABAZrsAAEe7ACCJPACAN7wAQJC8AABXvADAdzwAoCc7ACAAPQAAqTwAIDW8AEBTPAAAQToAIKQ7AIC3vAAg7DoAgCo8AIDBPAAgh7oAoCy6AGB3vAAALDsAQFc7AEDFOwDAYTwAwEC8AGACPQCAkroAQNw8AIAVvQDgeTsAwMQ7AMBVPADAFj0A4OW6AEAHPADAXbwAYE08AGCePADgNzwAAFC8AEDXOwBgUDwAIMi7AOCTugDg4rwAAAo8AOCJOQBg2rsAQK88ACADvADgsTwAoIA6AODyuwAg+TkAQMa7AMBVvAAAMrwA4PM8AAA5PACgEbsAAJq8AGCQOwCgaLwAIJo7AMAYOgAAEj0AAOs6AIAguwAgnLsAIMI7AKCdOwAAdTsAgFK8AACdOwBg8rwA4Gk8AKBPvACgkzsA4N48ACCivADguTsAoM68AMCiOwAgMTwAgDa9AKCbvAAAgjwA4Ja7AKCSvAAASbsAwLq8AACFPACgvToAwMe7AED8uwAg7TsAIA88AKCRPAAgPDwAIBM8AAA9vADg2boAAAM8AOAdvAAA6bwAQJE7AIB4vABARrsA4Ki7AEAYPACgmLsAwFQ8AAAGvADgGrsAYAY8AEBFOwCgIT0A4J08AMDYuwAA0rYAYLW7AECUuwCgi7wAIIs7AKB2OQAAH7wAAOe8AECZPABAPzsAwJw5AOA3OwDAabsAQAG8AOAkvACgJbwA4Eo7AKBJOgAgIDwAQLC7AGAgvACAJ70AwLq8ACCjOwDgBb0AQF27AMAUuwDgXDwAYG66AEACPQBgBrwAQIG8AIDqugBgPTwAADK8AICJPAAAjzsA4BA8AECcvAAA/bsAAKO8ACA+uwDgW7wAoGs8AOBluwDgo7wAID68AEBgOgDArLsAIDE7AECoOwCgcTsAAAM8AMDVOwBgq7sAIBe7AMA7vABAVDsAIDg8ACDkuwCgnrsAQJi7AMD1vABAnDwAYOA8AGCdOwDgkDsAYD48AGDJvADgrTwAwC08AMASugCAZDsAwK27AODEOwBAkrsAAKc8AAAtPACAnLsAoDo8AOD7OwBgazwAAHE8AMBVvAAAKzwAYCE8AEBfvABgOrwAoKu8AGCKuwCAmbsAQMY8AIDZvABAHjwAoIK7AOBVPABA0zwAQDE8AEB3OwDAg7wAQJ47ACDKvACgSTwAgOI7AAB6vABAtLsAoMw8AACePADgs7wAQO45AADrPADAtrwAYCm8AMCQPAAAHz0A4Mc7AIBzvAAgtLwAQKm8AOB7uwAgYroAII48AMAivACgkDwAYMQ7AMC7vADgiToAgA28AEAoOwBApToAYDk8AMCEOwDgrbsAIKU8AIAKPADgljsAoKY7AIDKvAAgvrwAIEu7AGCzPADghTwAAJO8ACC5uwDgJLwA4J47AMCjugCANDsA4Mq8ACB2PADAG7wAoPA8AOCiOwCgWbwAQB49AMADPACAjDwAAKi7AKCaPABgu7sAgIA8AEDGvAAAsDsA4EQ7AAAJvACgAT0A4Hk7AOC+OwCACLwAQCs8AIBLvAAAYTsAgC69AIDLPABAtjsAoC88AKCavAAALDwAYAi8AOAAPQCAgrsAQIm8AGBKvQCguTwAIMu8ACDpuwBgDzwAYG48AMB1vACA4TwA4KU8AEDjuwDAhLsAQBm8AACPuwAgALwAQCi8AMAPPQAAxDsAYKo8AIBcPQBAsrwAYDa8AIAVvAAggTkAIFm6AMCivACgbrwAwEk7AABAvAAg+bsAQJA7AGAevABgwbwAAOc6AKCsvACA9rwAoAg8AEB9vACgBbwAILS8AICvOwBA4rwAAMS8AEB6uwDgBzsAgCc8AOCNvAAgIzwAoDG8ACCKvADgW7sAIAM8AACLvADgObwAwGC8AGBsOwAAxjwAIIo7AAAJvADgfLsAoJQ8AIDnvACAS7wAYLU8AGCjPABA1DsAIKY8AOAdPAAgBboAAGM8AECCPABgCz0A4Eo8AMAVOwAAmTwAoC67AGAePABAlDwAYIm8AEAvPAAAorsAQEi8ACBqPAAglLsAgFg6AEDPugAgFDsAIBa8ACATOwBADbwAAJI8AGAqPABAODwA4Fs8ACByPACgxToAwBG8ACD4OgBgujwA4M27AOC6PABA6rwAAJ08AEAluwAgqrsA4JS8AIBEvADAk7wAoBE8AEDxugBASLwAQCW9AMAYOwBgJjwAYP27AADAugCgSzwAwMA5ACAAuwCA+DsAoHQ7AIBwuwCgArwAYIM7AMCiuwBABzwAoEM8ACCyPABA1LsAoK48AODQPADgkrsAQKA8AECXOwBAPLsAwGs8AEBZvAAgl7kAYBK9AOCNOwCA5TsAQFS8AEDDOwDgHjwAAHU8AMDuPAAgaDsAYAA7AOAmvAAggrsAoDg8AICuvADgRzwAwNg7AACcPACAu7sAYDu7AMCfugBgozwAIMK7AIAVuwDgEzwAwFs7AEB3OwBgoDwAYNg8AGAzugCg9rsAIOQ5AOCDPAAgRzwAYCY7AAB4OwCgzjkAwE+6ACCGPAAg8zsAIP68AKDLOwCgTjwAYLG8AKDTPADgvLsAAII8ACD+OwAAN7wAoFm8AIC+uwDgJrwA4JA7AIAFPACABLwAwME8AABHPADAYbsAADY8ACDBvACAHT0AoMM8AIAgPABghzwAoFY8AECyuQAgt7wAoBS8ACDIOwCA5LwAQPG8ACAVPADA6bsAgFK6AMCZPAAgPrwA4IC8AGCwPABghTwAYDK8AMCjvAAA2zkAQEa8AICpOwCAC7wAwKK4AED6PADgbbwAQCU8AOB4OQCgJjwA4OG8AOBsPAAgMTwAgGw7AMAAPQCAJrwAgLi6AGCivAAANrwAIDq7AGDhvADA5DwAgMc8ACBCuwDAkjwAoHc8ACAfOgDAujsAoMA8AMCDuwDgVjwAwF25AAAGvABggDwAYEE8ACCbPABgpDwAoMY8ACBIugDgNzwAQD+8AIAuuwCgC7wAgLU7AOAEOwBgwLsAoF88AAAjvABg+7sAwPE6ACAyPACAmTwAQOq7AGBAPACgSTsAACI8AICDvABgITkAYPs7AADpOgBA4zsAwIw8AADkugBAtTwAAGQ8AKChPAAAyrsAYIg8AEAoPAAgvTwAABE7AEBouwAg87sAAOm8ACATPADgu7sA4I08AOBzuwDgkDwAgCG8AOAKvACgqbwAgJC8AMAXvAAgWToAoLY6AIANuwDgjTwAoLs8AOCXPACg6jsAAJM6AKCEuwDAezwAwLK8AKD5OgBgjjwAgFA7AOCxPAAg77wAQOq8AEBGPADAEroAgDy7AEAauwBAGLwAYEA8AABmugCgpboA4LW8AADPPABAm7sAQMs8ACD5OwBgsbwA4PA5AGDHvADglzwAYEC8AIDhPAAgZ7wAIAA9AACQOgAgWTwAoBS7AKA4PABA9LsAQBm6AGCWuwCg87wAwDe8AKD9OgCgEjwAoPM7AACivADAI70AYGm8AGA6OwDAV7wAwBy9AOAuugBgRLwAwMm8AGAaugDgeTwAQCS8AMCwvAAghjwAAAG8AAAPPABAdrwAANg7AIDOOwCgHzwA4MQ5ACAkvABAPjsAIKI7AGDJPADgW7wA4Lo6AKCbugAAubwA4CA8AGDauwAgTTwAYKa8AGCZugDgMjkAQIS8AAA5PADAxLwAQI68AKDWuQBAkDwAgCa8AIBzvADAQDwAoAC8AAAaOwAAjDwAwHQ7AOCQPACgVjwAwLk7ACCLvABgsjwAwM28AEB2vACARzwAgM68AACkuwCgSLwAoK47AGCQPADA0rwAwGe6AMCsPADgp7sAgAY7AMBjPACg2bwAIPK7AEDMPABgBD0AQGY8ACBbvAAAD7wAIA29AACDvADgtLwAwGa7ACAyPADg8zsAIJy8AOAmPABgljkAYII5AMDuuwAgeDwAgEu7AECIPAAgoTwAoI+8AMBVvADAhzkAQIW8AGD3OwBgz7sAwBw9AODiOgCApzoAYAg9AMCfOwCgq7wAoMu7ACC6PADASjwAwFi8AICYOwCgFjwAIGU7AMAXOwCA8LwAoNM7AOAEvAAATTwAgBe8AKCJOgAgpLwAwK28AACdOwAAFLwAICU9AGBkOwAgsbsAIJo8AGBJvACghDsAwFG8AKCwuwCgeboAgHw8AKBMvABgqbsAwEC8AGBUuwBA5rsAgMU6AICxvABAmzwA4M68AECvPABAdrsA4Gm7AEDqPACgKDwAgDk8AIDHugDANDwAoK+8ACBFvABg17sAwHE8AMBAPAAg57sAoHA8AIAVvAAgZ7wAYD08AECqPACgHzwAoCS8AGBdPADAArsAgO08AMCyOwBAZTwA4G08AIASuwAA7jwAgPC7ACA+vADA0joA4FU8AKDjvADAWLwAoBg8AEC4uwBA6jwAoIu7AMAXPADgt7wAQI+8ACA0vABgm7sAIAm8AICUuwDA0TwA4Ms8AIDpPACA0rgA4LO7AODCvADgF7wAAIQ8ACDRuwCguLwAoJO7AMCsuwCg5TwAoG28AAB0PABASDwAIKe7ACCxvACADjwAoH88AGDxOwDAorwAAIu7AMDhOwCAJzwAYHc7AGDnOwAgczwAgJo7AEBUPACA1TsAQOY8AGDAuwAAkDwAgK28AGAFvAAAWDwAgC88AEA2uwCgB7wA4PO7ACAQvAAgLLwAwI28AGD3OwBg2zoAADE5AEAfvACAwTwAID68AKC8PACgIjwAoBE8AACmvACgo7sAoCu8AEAJvACAlrwAwGM6AMApvAAAQDsAABW8AIDZuwAAwzkAAJw6AEBGPABAVrwAAO+8ACBCvACgOj0AgK27AADXOwCg5rsA4Mq7AMC0OwCgwjsAgFi8AGAVvQDAVTwAQJM8AKAHPADgibwAYNU7AMCfPAAg8zwAAJW6ACDBvABAlDsA4G27", "index": 0}], "model": "text-embedding-3-large", "usage": {"prompt_tokens": 112, "total_tokens": 112}}}, "error": null}
+diff --git a/tests/fixtures/openai-real/trozos-3.jsonl b/tests/fixtures/openai-real/trozos-3.jsonl
+new file mode 100644
+index 0000000..36a68f8
+--- /dev/null
++++ b/tests/fixtures/openai-real/trozos-3.jsonl
+@@ -0,0 +1,3 @@
++{"id":"BOA-d-1991-90001#no#1","normaId":"BOA-d-1991-90001","blockId":"no","parte":1,"fechaVigencia":"1991-03-02","derogada":false,"texto":"Decreto Legislativo 1/1991, de 19 de febrero de la Diputación General de Aragón, por el que se aprueba el texto refundido de la Ley de Ordenación de la Función Pública de la Comunidad Autónoma de Aragón. › \nIncluye las correcciones de errores publicadas en BOA núms. 44, de 15 de abril y 125, de 18 de octubre de 1991.\n","sha256":"d14a429cc5c1a4f166373c3d10d361dc7abb23c2595ba3681a35f624e724bf65"}
++{"id":"BOA-d-1991-90001#pr#1","normaId":"BOA-d-1991-90001","blockId":"pr","parte":1,"fechaVigencia":"1991-03-02","derogada":false,"texto":"Decreto Legislativo 1/1991, de 19 de febrero de la Diputación General de Aragón, por el que se aprueba el texto refundido de la Ley de Ordenación de la Función Pública de la Comunidad Autónoma de Aragón. › [preambulo]\nPor Ley 2/1991, de 4 de enero, de las Cortes de Aragón, se modifican numerosos preceptos de la Ley 1/1986, de 20 de febrero, de Medidas para la Ordenación de la Función Pública de la Comunidad Autónoma de Aragón, aprobando la nueva redacción de aquéllos por los motivos que se expresan en el preámbulo de la citada Ley de Modificación. La Disposición Final Segunda de ésta autorizó, además, al Consejo de Gobierno para que, al amparo de lo previsto en el artículo 15.2 del Estatuto de Autonomía de Aragón y en los términos del artículo 8 de la Ley 4/1983, de 28 de septiembre, dicte, en el plazo máximo de treinta días, un Decreto Legislativo en que quede fijado el texto refundido de la Ley de Ordenación de la Función Pública de la Comunidad Autónoma de Aragón.\nDentro de los límites de esa autorización legal, resulta necesario acomodar la numeración del articulado a la nueva redacción, así como reordenar con la debida precisión sistemática de bloque de las disposiciones adicionales, transitorias, derogatoria y finales. Asimismo, para mantener la homogeneización proclamada en los preceptos que se refunden, se modifica la fecha inicial para la adquisición del grado personal con el fin de adecuarla a la nueva fijada en el artículo 33 de la Ley de Presupuestos Generales del Estado para 1991, que ha sido promulgada con ligera posterioridad a la aprobación por las Cortes de Aragón de la Ley modificatoria.\nPor otra parte, y en aras de la misma convivencia metodología de unidad de cuerpo normativo que aconseja la refundición de texto legal, se procede a efectuar la agrupación de las plazas de cada Escala según su clase de especialidad, tal como previene el artículo 16.2 de la Ley, aprobando –oída al efecto la Comisión de Personal– las que figuran en el anexo, que, a diferencia del artículo único del presente Decreto Legislativo, tiene meramente rango reglamentario.\nEn su virtud, a propuesta del Consejero de Presidencia y Relaciones Institucionales, previa deliberación de Consejo de Gobierno en su reunión del día 19 de febrero de 1991\nDISPONGO:","sha256":"1f065b814e98bfedd11df3c6d5426babe60120b6681894e0065ec03f8d392faf"}
++{"id":"BOA-d-1991-90001#au#1","normaId":"BOA-d-1991-90001","blockId":"au","parte":1,"fechaVigencia":"1991-03-02","derogada":false,"texto":"Decreto Legislativo 1/1991, de 19 de febrero de la Diputación General de Aragón, por el que se aprueba el texto refundido de la Ley de Ordenación de la Función Pública de la Comunidad Autónoma de Aragón. › Artículo único\nArtículo único.\nQueda aprobado el texto refundido de la Ley de Ordenación de la Función Pública de la Comunidad Autónoma de Aragón que se inserta a continuación.","sha256":"e2c8afe70e37bda301348ccff8e4fe68987f3d2cb0b0a6e43ff6e77322cb796f"}
+diff --git a/tests/indice/embeber-cli.test.ts b/tests/indice/embeber-cli.test.ts
+new file mode 100644
+index 0000000..2d25364
+--- /dev/null
++++ b/tests/indice/embeber-cli.test.ts
+@@ -0,0 +1,63 @@
++import { afterEach, expect, test, vi } from 'vitest';
++import { embeber } from '../../src/indice/embeber';
++
++vi.mock('../../src/indice/embeber', () => ({ embeber: vi.fn() }));
++
++const argv = process.argv;
++const codigo = process.exitCode;
++
++afterEach(() => {
++  process.argv = argv;
++  process.exitCode = codigo;
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++  vi.mocked(embeber).mockReset();
++});
++
++async function invocar(...args: string[]) {
++  vi.resetModules();
++  process.argv = ['node', 'embeber-cli.ts', ...args];
++  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
++  await import('../../src/indice/embeber-cli');
++  return { codigo: process.exitCode, error: error.mock.lastCall?.[0] };
++}
++
++test('la CLI lee el entorno y pasa las opciones explícitas a la lógica', async () => {
++  vi.stubEnv('OPENAI_API_KEY', 'sin-red');
++  vi.stubEnv('OPENAI_TOPE_USD', '24.5');
++  const oyentes = [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')];
++  expect(await invocar('trozos.jsonl', 'salida', '--modelo', 'text-embedding-3-large', '--limite', '100'))
++    .toEqual({ codigo: 0, error: undefined });
++  expect(embeber).toHaveBeenCalledWith({
++    entrada: 'trozos.jsonl', directorio: 'salida', modelo: 'text-embedding-3-large',
++    limite: 100, clave: 'sin-red', topeUsd: 24.5, signal: expect.any(AbortSignal), progreso: expect.any(Function),
++  });
++  expect([process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')]).toEqual(oyentes);
++});
++
++test('la CLI rechaza una invocación incompleta sin entrar en la lógica', async () => {
++  expect(await invocar('trozos.jsonl')).toMatchObject({ codigo: 1, error: expect.stringContaining('Uso:') });
++  expect(embeber).not.toHaveBeenCalled();
++});
++
++test('la señal interrumpe el trabajo y la CLI devuelve un código de error', async () => {
++  vi.stubEnv('OPENAI_API_KEY', undefined);
++  vi.stubEnv('OPENAI_TOPE_USD', undefined);
++  vi.mocked(embeber).mockImplementation(async ({ signal }) => {
++    process.emit('SIGTERM');
++    signal?.throwIfAborted();
++  });
++  expect(await invocar('trozos.jsonl', 'salida')).toMatchObject({ codigo: 1, error: expect.stringContaining('interrumpida') });
++  expect(embeber).toHaveBeenCalledWith(expect.objectContaining({ limite: undefined, clave: '', topeUsd: Number.NaN }));
++});
++
++test('imprime el progreso y devuelve 1 con el desglose del exceso real', async () => {
++  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++  const detalle = 'Coste real 0.000078 USD supera el tope de 0.00007 USD (1200 tokens reales, 1026 estimados)';
++  vi.mocked(embeber).mockImplementation(async ({ progreso }) => {
++    progreso?.('lote-2', 'completed', 1200, 0.000078);
++    throw new Error(detalle);
++  });
++  expect(await invocar('trozos.jsonl', 'salida')).toEqual({ codigo: 1, error: 'Error: ' + detalle });
++  expect(log.mock.calls).toEqual([['lote-2: completed, 1200 tokens reales acumulados, 0.000078 USD acumulados']]);
++});
+diff --git a/tests/indice/embeber-limites.test.ts b/tests/indice/embeber-limites.test.ts
+new file mode 100644
+index 0000000..871b5ea
+--- /dev/null
++++ b/tests/indice/embeber-limites.test.ts
+@@ -0,0 +1,49 @@
++import { createHash } from 'node:crypto';
++import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { expect, test } from 'vitest';
++import { embeber } from '../../src/indice/embeber';
++
++test('divide por los bytes del JSONL serializado aunque todas las peticiones quepan por número', { timeout: 35_000 }, async () => {
++  const dir = await mkdtemp(join(tmpdir(), 'embeber-bytes-'));
++  const entrada = join(dir, 'trozos.jsonl');
++  try {
++    const fichero = await open(entrada, 'w');
++    try {
++      const textoBase = String.fromCharCode(0).repeat(7990);
++      for (let i = 0; i < 4160; i += 32) {
++        const bloque = Array.from({ length: 32 }, (_, j) => {
++          const texto = textoBase + (i + j);
++          const sha256 = createHash('sha256').update(texto).digest('hex');
++          return JSON.stringify({ id: String(i + j), texto, sha256 }) + '\n';
++        });
++        await fichero.writeFile(bloque.join(''));
++      }
++    } finally {
++      await fichero.close();
++    }
++
++    const fixture = (nombre: string) => readFile(new URL('../fixtures/openai-real/' + nombre, import.meta.url), 'utf8');
++    const [subido, creado] = await Promise.all([fixture('fichero-subido.json'), fixture('lote-creado.json')]);
++    const tamanos: number[] = [];
++    const fetchFalso: typeof fetch = async (url, init) => {
++      if (String(url).endsWith('/v1/files')) {
++        const file = (init?.body as FormData).get('file') as File;
++        tamanos.push(file.size);
++        return new Response(subido);
++      }
++      expect(String(url)).toMatch(/\/v1\/batches$/);
++      return tamanos.length === 2 ? new Response('denegado', { status: 401 }) : new Response(creado);
++    };
++    await expect(embeber({
++      entrada, directorio: join(dir, 'salida'), topeUsd: 2, clave: 'sin-red', fetch: fetchFalso,
++    })).rejects.toThrow('HTTP 401');
++    expect(tamanos).toHaveLength(2);
++    expect(tamanos[0]).toBeGreaterThan(199_900_000);
++    expect(tamanos.every(bytes => bytes <= 200_000_000)).toBe(true);
++    expect(tamanos.reduce((total, bytes) => total + bytes, 0)).toBeGreaterThan(200_000_000);
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/tests/indice/embeber.test.ts b/tests/indice/embeber.test.ts
+new file mode 100644
+index 0000000..b8af229
+--- /dev/null
++++ b/tests/indice/embeber.test.ts
+@@ -0,0 +1,584 @@
++import { createHash } from 'node:crypto';
++import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { afterEach, expect, test, vi } from 'vitest';
++import { embeber } from '../../src/indice/embeber';
++
++const fixtures = new URL('../fixtures/openai-real/', import.meta.url);
++const fixture = (nombre: string) => readFile(new URL(nombre, fixtures), 'utf8');
++const json = async (nombre: string) => JSON.parse(await fixture(nombre));
++const lineas = (texto: string) => texto.trimEnd().split('\n').map(linea => JSON.parse(linea));
++const trozos = await fixture('trozos-3.jsonl');
++const salida = lineas(await fixture('lote-salida.jsonl'));
++const esperado = new Map(salida.map(fila => [fila.custom_id, fila.response.body.data[0].embedding]));
++const dirs: string[] = [];
++
++afterEach(async () => {
++  await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true })));
++});
++
++async function rutas(contenido = trozos) {
++  const dir = await mkdtemp(join(tmpdir(), 'embeber-'));
++  dirs.push(dir);
++  const entrada = join(dir, 'trozos.jsonl');
++  await writeFile(entrada, contenido);
++  return { entrada, directorio: join(dir, 'salida') };
++}
++
++type OpcionesApi = {
++  cola?: boolean;
++  consulta?: number;
++  crear?: number;
++  cortarCreacion?: boolean;
++  ocultarCreacion?: boolean;
++  cortarDescarga?: boolean;
++  finales?: (n: number) => object;
++  filas?: (n: number) => unknown[];
++};
++
++async function api(opciones: OpcionesApi = {}) {
++  const [subido, creado, estado, final, finalVacio] = await Promise.all([
++    json('fichero-subido.json'), json('lote-creado.json'), json('lote-estado.json'),
++    json('lote-final.json'), json('lote-error-final.json'),
++  ]);
++  const solicitudes: { custom_id: string; method: string; url: string; body: Record<string, unknown> }[][] = [];
++  const tamanos: number[] = [];
++  const lotes: { id: string; metadata: unknown }[] = [];
++  let consultas = 0;
++  let creaciones = 0;
++  let esperas = 0;
++  function crearLote(init?: RequestInit) {
++    const cuerpo = JSON.parse(String(init?.body));
++    expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
++    expect(cuerpo).toMatchObject({ endpoint: '/v1/embeddings', completion_window: '24h' });
++    creaciones++;
++    if (opciones.cola && creaciones === 1) {
++      return Response.json({ error: { code: 'token_limit_exceeded' } }, { status: 400 });
++    }
++    if (opciones.crear === creaciones) return new Response('denegado', { status: 401 });
++    const lote = { ...creado, id: `batch-${lotes.length + 1}`, metadata: cuerpo.metadata, input_file_id: cuerpo.input_file_id };
++    lotes.push(lote);
++    if (opciones.cortarCreacion && creaciones === 1) throw new Error('red simulada');
++    return Response.json(lote);
++  }
++  function consultarLote(ruta: URL) {
++    consultas++;
++    if (opciones.consulta === consultas) return new Response('denegado', { status: 401 });
++    const id = ruta.pathname.split('/').at(-1)!;
++    const n = Number(id.split('-').at(-1));
++    if (consultas === 1 && !opciones.finales && !opciones.filas) return Response.json({ ...estado, id });
++    return Response.json({
++      ...(opciones.filas ? finalVacio : final), id, output_file_id: `file-salida-${n}`,
++      ...opciones.finales?.(n),
++    });
++  }
++  function listarOCrear(init?: RequestInit) {
++    return init?.method === 'POST' ? crearLote(init) : Response.json({ data: opciones.ocultarCreacion ? [] : lotes, has_more: false });
++  }
++  const fetchFalso: typeof fetch = async (url, init) => {
++    const ruta = new URL(String(url));
++    expect(ruta.origin).toBe('https://api.openai.com');
++    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sin-red');
++    if (ruta.pathname === '/v1/files') {
++      const datos = init?.body as FormData;
++      expect(datos.get('purpose')).toBe('batch');
++      const archivo = datos.get('file') as File;
++      expect(archivo.name).toMatch(/^lote-\d+(?:-reintento-\d+)?\.jsonl$/);
++      tamanos.push(archivo.size);
++      solicitudes.push(lineas(await archivo.text()));
++      return Response.json({ ...subido, id: `file-${solicitudes.length}` });
++    }
++    if (ruta.pathname === '/v1/batches') return listarOCrear(init);
++    if (ruta.pathname.startsWith('/v1/batches/')) return consultarLote(ruta);
++    const nombre = ruta.pathname.split('/').at(-2);
++    const n = Number(nombre?.split('-').at(-1));
++    expect(ruta.pathname).toBe(`/v1/files/${nombre}/content`);
++    const filas = opciones.filas?.(n) ?? [...salida].reverse();
++    const cuerpo = new ReadableStream({
++      pull(control) {
++        const fila = filas.shift();
++        if (fila) control.enqueue(new TextEncoder().encode(JSON.stringify(fila) + '\n'));
++        else if (opciones.cortarDescarga) control.error(new Error('descarga cortada'));
++        else control.close();
++      },
++    });
++    return new Response(cuerpo);
++  };
++  return {
++    solicitudes, tamanos, lotes, creaciones: () => creaciones, esperas: () => esperas,
++    config: { fetch: fetchFalso, clave: 'sin-red', topeUsd: 1, esperar: async () => { esperas++; } },
++  };
++}
++
++async function artefactos(dir: string, sufijo: string) {
++  const nombres = (await readdir(dir)).filter(nombre => nombre.endsWith(sufijo)).sort();
++  return Promise.all(nombres.map(nombre => readFile(join(dir, nombre))));
++}
++
++test('120.000 entradas se envían en tres lotes antes de esperar su terminación', { timeout: 35_000 }, async () => {
++  const entrada = Array.from({ length: 120_000 }, (_, i) => {
++    const texto = String(i);
++    return JSON.stringify({ id: texto, texto, sha256: createHash('sha256').update(texto).digest('hex') });
++  }).join('\n');
++  const modelo = await api({ consulta: 1 });
++  const ruta = await rutas(entrada);
++  await expect(embeber({ ...ruta, ...modelo.config, topeUsd: 80_000 * 65 / 1e9 })).rejects.toThrow('tope');
++  expect(modelo.solicitudes).toHaveLength(0);
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('consultar lote: HTTP 401');
++  const estado = JSON.parse(await readFile(join(ruta.directorio, 'estado.json'), 'utf8'));
++  expect(estado.lotes.map((lote: { base: string }) => lote.base)).toEqual(['lote-1', 'lote-2', 'lote-3']);
++  expect(modelo.solicitudes.map(lote => lote.length)).toEqual([50_000, 50_000, 20_000]);
++  expect(modelo.lotes).toHaveLength(3);
++  expect(modelo.solicitudes[0]?.[0]).toMatchObject({
++    custom_id: createHash('sha256').update('0').digest('hex'), method: 'POST', url: '/v1/embeddings',
++    body: { input: '0', model: 'text-embedding-3-large', encoding_format: 'base64', dimensions: 3072 },
++  });
++});
++
++test('publica float32 y huellas en el orden de la salida, registra usage y reanuda sin duplicar', async () => {
++  const ruta = await rutas();
++  const modelo = await api();
++  await embeber({ ...ruta, ...modelo.config });
++  const [huellas] = await artefactos(ruta.directorio, '.huellas.jsonl');
++  const [vectores] = await artefactos(ruta.directorio, '.f32');
++  const ids = [...esperado.keys()].reverse();
++  expect(lineas(huellas!.toString())).toEqual(ids.map(sha256 => ({ sha256 })));
++  expect(vectores).toEqual(Buffer.concat(ids.map(id => Buffer.from(esperado.get(id), 'base64'))));
++  expect(vectores!.readFloatLE(0)).toBe(Buffer.from(esperado.get(ids[0]), 'base64').readFloatLE(0));
++  const estado = JSON.parse(await readFile(join(ruta.directorio, 'estado.json'), 'utf8'));
++  expect(estado.huella).toBe(createHash('sha256').update(trozos.trimEnd() + '\n').digest('hex'));
++  expect(estado.lotes[0].intentos[0]).toMatchObject({ estado: 'completed', tokensReales: 868, tokensPendientes: 0 });
++  await embeber({ ...ruta, ...modelo.config, topeUsd: 0.00006 });
++  expect(modelo.lotes).toHaveLength(1);
++  expect(modelo.solicitudes).toHaveLength(1);
++});
++
++test('rechaza un tope insuficiente antes de llamar a la API', async () => {
++  const modelo = await api();
++  await expect(embeber({ ...await rutas(), ...modelo.config, topeUsd: 0.000001 })).rejects.toThrow('tope');
++  expect(modelo.solicitudes).toHaveLength(0);
++});
++
++test('respeta el límite antes de deduplicar, reintenta cola llena y conserva un solo fichero', async () => {
++  const [primero, segundo] = trozos.trimEnd().split('\n');
++  const modelo = await api({ cola: true, filas: () => [salida.find(fila => fila.custom_id === JSON.parse(primero!).sha256)] });
++  await embeber({ ...await rutas([primero, primero, segundo].join('\n')), ...modelo.config, limite: 2 });
++  expect(modelo.solicitudes.map(lote => lote.length)).toEqual([1]);
++  expect(modelo.creaciones()).toBe(2);
++  expect(modelo.esperas()).toBe(1);
++});
++
++test('registra el error por entrada con la forma de la guía', async () => {
++  const id = salida[2].custom_id;
++  const modelo = await api({
++    finales: () => ({ error_file_id: 'file-errores-2' }),
++    filas: n => n === 2 ? [{ id: 'batch_req_123', custom_id: id, response: null, error: {
++      code: 'batch_expired', message: 'This request could not be executed before the completion window ended.',
++    } }] : salida.slice(0, 2),
++  });
++  const ruta = await rutas();
++  await embeber({ ...ruta, ...modelo.config });
++  const [errores] = await artefactos(ruta.directorio, '.errores.jsonl');
++  expect(lineas(errores!.toString())).toEqual([expect.objectContaining({ sha256: id, codigo: 'batch_expired' })]);
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test.each(['expired', 'failed', 'cancelled'])('reenvía solo huellas pendientes tras %s', async estado => {
++  const modelo = await api({
++    finales: n => n === 1 ? { status: estado } : {},
++    filas: n => n === 1 ? salida.slice(0, 1) : salida.slice(1),
++  });
++  const ruta = await rutas();
++  await embeber({ ...ruta, ...modelo.config });
++  expect(modelo.solicitudes[1]?.map(fila => fila.custom_id).sort()).toEqual(salida.slice(1).map(fila => fila.custom_id).sort());
++  expect((await artefactos(ruta.directorio, '.f32')).map(buf => buf.length).sort()).toEqual([12288, 24576]);
++});
++
++test('se niega a crear el reemplazo si el uso devuelto más lo pendiente supera el tope', async () => {
++  const fila = structuredClone(salida[0]);
++  fila.response.body.usage.total_tokens = 20_000;
++  const modelo = await api({ finales: () => ({ status: 'expired' }), filas: () => [fila] });
++  await expect(embeber({ ...await rutas(), ...modelo.config, topeUsd: 0.0002 })).rejects.toThrow('tope');
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('reconcilia una creación de respuesta perdida sin volver a crear el lote', async () => {
++  const modelo = await api({ cortarCreacion: true });
++  const ruta = await rutas();
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('crear');
++  await embeber({ ...ruta, ...modelo.config });
++  expect(modelo.creaciones()).toBe(1);
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('registra un error HTTP ajeno a la cola y reusa la subida en la siguiente ejecución', async () => {
++  const modelo = await api({ crear: 1 });
++  const ruta = await rutas();
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('HTTP 401');
++  expect(await readFile(join(ruta.directorio, 'estado.json'), 'utf8')).toContain('HTTP 401');
++  await embeber({ ...ruta, ...modelo.config });
++  expect(modelo.solicitudes).toHaveLength(1);
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('sigue esperando si el límite de cola se informa con lotes fallidos repetidos', async () => {
++  const modelo = await api({
++    finales: n => n <= 3 ? {
++      status: 'failed', output_file_id: null,
++      errors: { data: [{ code: 'enqueued_token_limit_exceeded' }] },
++    } : {},
++  });
++  await embeber({ ...await rutas(), ...modelo.config });
++  expect(modelo.lotes).toHaveLength(4);
++  expect(modelo.esperas()).toBe(3);
++  expect(modelo.solicitudes.map(lote => lote.length)).toEqual([3]);
++});
++
++test('comprueba la identidad de la entrada al reanudar y mantiene intacta la salida', async () => {
++  const modelo = await api();
++  const ruta = await rutas();
++  await embeber({ ...ruta, ...modelo.config });
++  await expect(embeber({ ...ruta, ...modelo.config, limite: 1 })).rejects.toThrow('selección');
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('un identificador ajeno detiene el lote y la reanudación rehace la descarga', async () => {
++  let corrupto = true;
++  const modelo = await api({
++    filas: () => corrupto ? [salida[0], { ...salida[1], custom_id: 'ajeno' }] : [...salida],
++  });
++  const ruta = await rutas();
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('desconocida');
++  expect(await artefactos(ruta.directorio, '.f32')).toEqual([]);
++  corrupto = false;
++  await embeber({ ...ruta, ...modelo.config });
++  expect(modelo.lotes).toHaveLength(1);
++  expect((await artefactos(ruta.directorio, '.f32'))[0]?.length).toBe(36864);
++});
++
++test('una interrupción libera el candado y reanuda el lote activo', async () => {
++  const modelo = await api();
++  const ruta = await rutas();
++  const control = new AbortController();
++  const config = {
++    ...ruta, ...modelo.config, signal: control.signal,
++    esperar: async () => { control.abort(new Error('interrupción simulada')); },
++  };
++  await expect(embeber(config)).rejects.toThrow('interrupción simulada');
++  await embeber({ ...ruta, ...modelo.config });
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test.each([
++  [{ modelo: 'otro' }, 'Modelo'],
++  [{ clave: ' ' }, 'OPENAI_API_KEY'],
++  [{ topeUsd: Number.NaN }, 'OPENAI_TOPE_USD'],
++  [{ topeUsd: 0 }, 'OPENAI_TOPE_USD'],
++  [{ limite: 0 }, '--limite'],
++  [{ limite: 1.5 }, '--limite'],
++])('valida %j antes de preparar ficheros', async (cambio, error) => {
++  const ruta = await rutas();
++  const modelo = await api();
++  await expect(embeber({ ...ruta, ...modelo.config, ...cambio })).rejects.toThrow(error);
++  await expect(readdir(ruta.directorio)).rejects.toMatchObject({ code: 'ENOENT' });
++});
++
++test.each([
++  ['{', 'JSON inválido'],
++  ['null', 'Texto o huella'],
++  [JSON.stringify({ texto: '', sha256: createHash('sha256').digest('hex') }), 'Texto o huella'],
++  [JSON.stringify({ texto: 'á'.repeat(4001), sha256: createHash('sha256').update('á'.repeat(4001)).digest('hex') }), 'Texto o huella'],
++  [JSON.stringify({ texto: 'otro', sha256: salida[0].custom_id }), 'Texto o huella'],
++])('rechaza la entrada inválida antes de subirla %#', async (contenido, error) => {
++  const modelo = await api();
++  await expect(embeber({ ...await rutas(contenido), ...modelo.config })).rejects.toThrow(error);
++  expect(modelo.solicitudes).toHaveLength(0);
++});
++
++test.each([
++  [{ data: [] }, 'Embedding ausente'],
++  [{ data: [{ embedding: 'AAAA' }] }, 'Embedding base64 inválido'],
++  [{ data: [{ embedding: salida[0].response.body.data[0].embedding + ' ' }] }, 'Embedding base64 inválido'],
++  [{ usage: {} }, 'Uso de tokens inválido'],
++  [{ usage: { total_tokens: -1 } }, 'Uso de tokens inválido'],
++  [{ usage: { total_tokens: 1.5 } }, 'Uso de tokens inválido'],
++])('rechaza una respuesta 200 inválida %#', async (cambio, error) => {
++  const fila = structuredClone(salida[0]);
++  Object.assign(fila.response.body, cambio);
++  const modelo = await api({ filas: () => [fila, ...salida.slice(1)] });
++  const ruta = await rutas();
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow(error);
++  expect(await artefactos(ruta.directorio, '.f32')).toEqual([]);
++});
++
++test('detiene un lote completado si falta una respuesta', async () => {
++  const modelo = await api({ filas: () => salida.slice(0, 2) });
++  await expect(embeber({ ...await rutas(), ...modelo.config })).rejects.toThrow('Salida incompleta');
++});
++
++test('una descarga cortada de un lote parcial no cierra el uso ni genera un reemplazo', async () => {
++  const modelo = await api({
++    cortarDescarga: true,
++    finales: () => ({ status: 'expired' }),
++    filas: () => [salida[0]],
++  });
++  const ruta = await rutas();
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('descarga cortada');
++  expect(modelo.lotes).toHaveLength(1);
++  expect(await artefactos(ruta.directorio, '.f32')).toEqual([]);
++});
++
++test('la creación indeterminada sin coincidencia se detiene sin repetir el POST', async () => {
++  const modelo = await api({ cortarCreacion: true, ocultarCreacion: true });
++  const ruta = await rutas();
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('crear');
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('Creación indeterminada');
++  expect(modelo.creaciones()).toBe(1);
++});
++
++test('detiene los reemplazos cuando vuelve a fallar un lote por un motivo ajeno a la cola', async () => {
++  const modelo = await api({ finales: () => ({ status: 'failed', output_file_id: null }) });
++  await expect(embeber({ ...await rutas(), ...modelo.config })).rejects.toThrow('terminó con huellas pendientes');
++  expect(modelo.lotes).toHaveLength(2);
++});
++
++test('un candado existente protege el estado de una ejecución concurrente', async () => {
++  const modelo = await api();
++  const ruta = await rutas();
++  await embeber({ ...ruta, ...modelo.config });
++  const candado = join(ruta.directorio, 'ejecucion.lock');
++  await writeFile(candado, '123');
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('Hay un candado');
++  expect(await readFile(candado, 'utf8')).toBe('123');
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('conserva la correspondencia huella-vector al cruzar el bloque interno de escritura', async () => {
++  const entrada = Array.from({ length: 130 }, (_, i) => {
++    const texto = String(i);
++    return { id: texto, texto, sha256: createHash('sha256').update(texto).digest('hex') };
++  });
++  const filas = entrada.map(({ sha256 }, i) => ({ ...salida[i % 3], custom_id: sha256 })).reverse();
++  const ruta = await rutas(entrada.map(fila => JSON.stringify(fila)).join('\n'));
++  const modelo = await api({ filas: () => [...filas] });
++  await embeber({ ...ruta, ...modelo.config });
++  const [huellas] = await artefactos(ruta.directorio, '.huellas.jsonl');
++  const [vectores] = await artefactos(ruta.directorio, '.f32');
++  expect(lineas(huellas!.toString())).toEqual(filas.map(fila => ({ sha256: fila.custom_id })));
++  expect(vectores).toEqual(Buffer.concat(filas.map(fila => Buffer.from(fila.response.body.data[0].embedding, 'base64'))));
++});
++
++test('admite un trozo de exactamente 8.000 bytes, con presupuesto exacto y uso cero', async () => {
++  const texto = 'ñ'.repeat(4000);
++  const sha256 = createHash('sha256').update(texto).digest('hex');
++  const fila = structuredClone(salida[0]);
++  fila.custom_id = sha256;
++  fila.response.body.usage.total_tokens = 0;
++  const modelo = await api({ filas: () => [fila] });
++  const ruta = await rutas(JSON.stringify({ id: 'tope', texto, sha256 }));
++  await embeber({ ...ruta, ...modelo.config, topeUsd: Math.ceil(8000 / 3) * 65 / 1e9 });
++  expect(modelo.solicitudes[0]?.[0]?.custom_id).toBe(sha256);
++});
++
++test('la suma del uso real y la reserva remanente puede superar por un token el presupuesto', async () => {
++  const fila = structuredClone(salida[0]);
++  fila.response.body.usage.total_tokens = 111;
++  const modelo = await api({ finales: () => ({ status: 'expired', errors: { data: [] } }), filas: () => [fila] });
++  await expect(embeber({ ...await rutas(), ...modelo.config, topeUsd: 1026 * 65 / 1e9 })).rejects.toThrow('tope');
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test.each([
++  'The queue reached its capacity limit for this model.',
++  'The token limit has been exceeded for requests enqueued with this model.',
++])('reconoce por mensaje un límite de cola sin código', async message => {
++  const modelo = await api({ filas: () => [...salida] });
++  let rechazado = false;
++  const fetchFalso: typeof fetch = (url, init) => {
++    if (!rechazado && String(url).endsWith('/v1/batches')) {
++      rechazado = true;
++      return Promise.resolve(Response.json({ error: { message } }, { status: 429 }));
++    }
++    return modelo.config.fetch(url, init);
++  };
++  await embeber({ ...await rutas(), ...modelo.config, fetch: fetchFalso });
++  expect(modelo.esperas()).toBe(1);
++  expect(modelo.solicitudes).toHaveLength(1);
++});
++
++test('un 429 ajeno a la cola detiene el envío', async () => {
++  const modelo = await api();
++  const fetchFalso: typeof fetch = (url, init) => String(url).endsWith('/v1/batches')
++    ? Promise.resolve(Response.json({ error: { code: 'rate_limit_exceeded' } }, { status: 429 }))
++    : modelo.config.fetch(url, init);
++  await expect(embeber({ ...await rutas(), ...modelo.config, fetch: fetchFalso })).rejects.toThrow('crear lote: HTTP 429');
++  expect(modelo.esperas()).toBe(0);
++});
++
++test.each([500, 408])('reconcilia HTTP %i de creación con resultado indeterminado', async status => {
++  const modelo = await api();
++  const ruta = await rutas();
++  const fetchFalso: typeof fetch = async (url, init) => {
++    const respuesta = await modelo.config.fetch(url, init);
++    if (init?.method === 'POST' && String(url).endsWith('/v1/batches')) return new Response('', { status });
++    return respuesta;
++  };
++  await expect(embeber({ ...ruta, ...modelo.config, fetch: fetchFalso })).rejects.toThrow(`crear lote: HTTP ${status}`);
++  await embeber({ ...ruta, ...modelo.config });
++  expect(modelo.creaciones()).toBe(1);
++});
++
++test('busca la creación perdida en otra página y descarta lotes con solo una coincidencia', async () => {
++  const modelo = await api({ cortarCreacion: true });
++  const ruta = await rutas();
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('crear lote: fallo de transporte');
++  const paginas: string[] = [];
++  const fetchFalso: typeof fetch = (url, init) => {
++    const { pathname, search } = new URL(String(url));
++    if (pathname !== '/v1/batches') return modelo.config.fetch(url, init);
++    paginas.push(search);
++    if (search === '?limit=100') {
++      return Promise.resolve(Response.json({
++        data: [
++          { ...modelo.lotes[0], id: 'otro-1', input_file_id: 'distinto' },
++          { id: 'otro-2', metadata: { n8njuridico: 'distinto' }, input_file_id: 'file-1' },
++        ],
++        has_more: true, last_id: 'otro-2',
++      }));
++    }
++    return modelo.config.fetch(url, init);
++  };
++  await embeber({ ...ruta, ...modelo.config, fetch: fetchFalso });
++  expect(paginas).toEqual(['?limit=100', '?limit=100&after=otro-2']);
++  expect(modelo.creaciones()).toBe(1);
++});
++
++test.each([{}, { id: '@file-1' }, { id: 'file-1/..' }])('rechaza identificadores de fichero inválidos %j', async respuesta => {
++  const modelo = await api();
++  const fetchFalso: typeof fetch = async () => Response.json(respuesta);
++  await expect(embeber({ ...await rutas(), ...modelo.config, fetch: fetchFalso })).rejects.toThrow('Identificador de OpenAI inválido');
++});
++
++test('un HTTP de descarga queda registrado para poder reanudarlo', async () => {
++  const modelo = await api({ filas: () => [...salida] });
++  const ruta = await rutas();
++  const fetchFalso: typeof fetch = (url, init) => String(url).endsWith('/content')
++    ? Promise.resolve(new Response('sin permisos', { status: 403 }))
++    : modelo.config.fetch(url, init);
++  await expect(embeber({ ...ruta, ...modelo.config, fetch: fetchFalso })).rejects.toThrow('descargar fichero: HTTP 403');
++  expect(await readFile(join(ruta.directorio, 'estado.json'), 'utf8')).toContain('descargar fichero: HTTP 403');
++  await embeber({ ...ruta, ...modelo.config });
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('registra el código y el HTTP de un error en body y contabiliza su uso', async () => {
++  const fila = structuredClone(salida[0]);
++  fila.response.status_code = 400;
++  fila.response.body = { error: { code: 'invalid_value' }, usage: { total_tokens: 7 } };
++  const modelo = await api({ filas: () => [fila, ...salida.slice(1)] });
++  const ruta = await rutas();
++  await embeber({ ...ruta, ...modelo.config });
++  const [errores] = await artefactos(ruta.directorio, '.errores.jsonl');
++  expect(errores!.toString()).toBe(JSON.stringify({ sha256: fila.custom_id, codigo: 'invalid_value', http: 400 }) + '\n');
++  expect(JSON.parse(await readFile(join(ruta.directorio, 'estado.json'), 'utf8')).lotes[0].intentos[0].tokensReales).toBe(770);
++});
++
++test('distingue estado ilegible de un estado ausente', async () => {
++  const modelo = await api();
++  const ruta = await rutas();
++  await mkdir(join(ruta.directorio, 'estado.json'), { recursive: true });
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toMatchObject({ code: 'EISDIR' });
++  expect(modelo.solicitudes).toHaveLength(0);
++});
++
++test('consulta cada estado transitorio y se detiene ante un estado desconocido', async () => {
++  const modelo = await api();
++  const estados = ['validating', 'in_progress', 'finalizing', 'cancelling', 'desconocido'];
++  const fetchFalso: typeof fetch = async (url, init) => {
++    const respuesta = await modelo.config.fetch(url, init);
++    if (!String(url).includes('/v1/batches/')) return respuesta;
++    return Response.json({ ...await respuesta.json(), status: estados.shift() });
++  };
++  await expect(embeber({ ...await rutas(), ...modelo.config, fetch: fetchFalso })).rejects.toThrow('Estado de lote desconocido');
++  expect(modelo.esperas()).toBe(4);
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('la descarga debe contener un cuerpo JSONL legible', async () => {
++  const modelo = await api({ filas: () => [...salida] });
++  const ruta = await rutas();
++  const fetchRespuesta = (cuerpo: string | null): typeof fetch => (url, init) => String(url).endsWith('/content')
++    ? Promise.resolve(new Response(cuerpo))
++    : modelo.config.fetch(url, init);
++  await expect(embeber({ ...ruta, ...modelo.config, fetch: fetchRespuesta(null) })).rejects.toThrow('Descarga sin cuerpo');
++  await expect(embeber({ ...ruta, ...modelo.config, fetch: fetchRespuesta('{\n') })).rejects.toThrow('JSON inválido en salida del lote');
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('un fichero subido con respuesta JSON inválida pone fin al envío', async () => {
++  const modelo = await api();
++  const fetchFalso: typeof fetch = async () => new Response('{');
++  await expect(embeber({ ...await rutas(), ...modelo.config, fetch: fetchFalso })).rejects.toThrow('JSON inválido en respuesta de OpenAI');
++});
++
++test('una respuesta de subida denegada no crea un lote', async () => {
++  const modelo = await api();
++  const fetchFalso: typeof fetch = (url, init) => String(url).endsWith('/v1/files')
++    ? Promise.resolve(new Response('', { status: 401 }))
++    : modelo.config.fetch(url, init);
++  await expect(embeber({ ...await rutas(), ...modelo.config, fetch: fetchFalso })).rejects.toThrow('subir fichero: HTTP 401');
++  expect(modelo.creaciones()).toBe(0);
++});
++
++test('rechaza un estado corrupto o de otro modelo antes de consultar', async () => {
++  const modelo = await api();
++  const ruta = await rutas();
++  await embeber({ ...ruta, ...modelo.config });
++  const fichero = join(ruta.directorio, 'estado.json');
++  const estado = JSON.parse(await readFile(fichero, 'utf8'));
++  await writeFile(fichero, JSON.stringify({ ...estado, modelo: 'otro' }));
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('el modelo difieren');
++  await writeFile(fichero, '{');
++  await expect(embeber({ ...ruta, ...modelo.config })).rejects.toThrow('JSON inválido en estado');
++  expect(modelo.lotes).toHaveLength(1);
++});
++
++test('liquida el exceso antes de volver a enviar y conserva el desglose al reanudar', async () => {
++  const filas = structuredClone(salida);
++  for (const fila of filas) fila.response.body.usage.total_tokens = 400;
++  const modelo = await api({ filas: () => filas });
++  const progreso = vi.fn();
++  const config = { ...await rutas(), ...modelo.config, progreso, topeUsd: 1199 * 65 / 1e9 };
++  const error = 'Coste real 0.000078 USD supera el tope de 0.000077935 USD (1200 tokens reales, 1026 estimados)';
++  await expect(embeber(config)).rejects.toThrow(error);
++  expect(progreso).toHaveBeenCalledWith('lote-1', 'completed', 1200, 0.000078);
++  await expect(embeber(config)).rejects.toThrow(error);
++  expect(modelo.creaciones()).toBe(1);
++  expect(progreso).toHaveBeenCalledTimes(1);
++});
++
++test.each([868, 1026, 1027, 1200])('avisa solo si el real acumulado excede la estimación con %i tokens', async total => {
++  const filas = structuredClone(salida);
++  filas[0].response.body.usage.total_tokens = 100;
++  filas[1].response.body.usage.total_tokens = total - 100;
++  filas[2].response.body.usage.total_tokens = 0;
++  const modelo = await api({
++    finales: n => n === 1 ? { status: 'expired' } : {},
++    filas: n => n === 1 ? filas.slice(0, 1) : filas.slice(1),
++  });
++  const progreso = vi.fn();
++  using aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
++  const config = { ...await rutas(), ...modelo.config, progreso, topeUsd: 0.000078 };
++  await embeber(config);
++  expect(progreso.mock.calls).toEqual([
++    ['lote-1', 'expired', 100, 0.0000065],
++    ['lote-1-reintento-1', 'completed', total, total * 65 / 1e9],
++  ]);
++  const avisos = total > 1026 ? [[`Aviso: ${total} tokens reales superan los 1026 estimados`]] : [];
++  expect(aviso.mock.calls).toEqual(avisos);
++  aviso.mockClear();
++  await embeber(config);
++  expect(aviso.mock.calls).toEqual(avisos);
++  expect(progreso).toHaveBeenCalledTimes(2);
++});
