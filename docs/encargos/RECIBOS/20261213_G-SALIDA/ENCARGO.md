@@ -22,8 +22,8 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
     persistirlo después de G-AISLAMIENTO) y sin red real (el envío es un puerto inyectable; los tests usan un doble).
   - El test de arquitectura nace con una **lista de excepciones transitoria y explícita** en
     `src/salida/excepciones-transitorias.ts`: `src/llm/provider.ts`, `src/llm/anthropic.ts` y `eval/cli.ts` (verificado
-    con `rg -l` sobre `src/` y `eval/` el 13/12) y `src/indice/embeber.ts` (rama abierta `codex/embeddings`, T57B), cada
-    una con «G-SALIDA-MIGRAR». Una ruta nueva fuera de la lista hace fallar el test. Vaciar la lista lo hace el
+    con `rg -l` sobre `src/` y `eval/` el 13/12), cada una con «G-SALIDA-MIGRAR». `src/indice/embeber.ts` (rama abierta
+    `codex/embeddings`) no entra: al integrar esa rama, el test fallará y obligará a decidir. Una ruta nueva fuera de la lista hace fallar el test. Vaciar la lista lo hace el
     coordinador al integrar G-SALIDA-MIGRAR (carril A), porque el archivo es de B.
   - **Solo la aprobación crea `ContenidoAprobado`**, por dos vías: en ejecución, un registro privado del módulo
     (`WeakSet`) con los valores emitidos, que la puerta consulta y que rechaza un cast o un objeto con la misma forma; y en
@@ -69,10 +69,11 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
   registra destino, huellas, tamaño y coste.
 - Aprobación (fast-check): cambiar un byte en cualquiera de las cinco huellas invalida; añadir un documento invalida el
   conjunto; una aprobación vigente produce `ContenidoAprobado` y una invalidada no.
+- Excepciones: cada entrada de la lista existe y sigue importando un cliente (si no, sobra y el test falla).
 - Arquitectura: recorre `src/` y `eval/`; falla si una ruta fuera de `src/salida/` y de la lista importa
   `@anthropic-ai/sdk` u `openai` o contiene `api.openai.com` o `api.anthropic.com`.
 - Órdenes, a 0 y pegadas: `pnpm test -- tests/salida tests/expediente`, `pnpm verificar --sin-mutantes` y
-  `pnpm mutar --mutate src/salida/puerta.ts,src/salida/registro.ts,src/salida/contenido-aprobado.ts,src/expediente/dominio/aprobacion.ts,src/expediente/dominio/huellas.ts`
+  `pnpm mutar --mutate src/salida/puerta.ts,src/salida/registro.ts,src/salida/contenido-aprobado.ts,src/salida/excepciones-transitorias.ts,src/expediente/dominio/aprobacion.ts,src/expediente/dominio/huellas.ts`
   con cada archivo ≥ 85 %.
 
 ## Aceptación

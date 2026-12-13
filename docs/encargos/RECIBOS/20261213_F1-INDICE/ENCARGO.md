@@ -25,9 +25,13 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
     por texto. La spec del motor (§6.8, `docs/superpowers/specs/2026-12-12-motor-expedientes-design.md:198`) fija el
     formato del id, no el de `version`.
   - Intervalo `[vigenteDesde, vigenteHasta)` según el orden de `esPosterior` (`src/core/vigencia.ts:17-23`):
-    `vigenteDesde` = `fechaVigencia` de la versión; `vigenteHasta` = `fechaVigencia` de la siguiente; para la última, la
-    `fechaDerogacion` de la norma si existe (`src/domain/types.ts:45`) o `null`. Dos versiones con la misma
+    `vigenteDesde` = `fechaVigencia` de la versión; `vigenteHasta` = `fechaVigencia` de la siguiente; para la última, `null`. El
+    exportador no tiene la fecha de derogación (solo el booleano `derogada`, `exportar.ts:18`, `trozos.ts:23,33`): una
+    norma derogada conserva `derogada: true` en cada trozo, y `vigenteHasta: null` no significa «vigente» si
+    `derogada` es verdadero (dilo en el comentario del tipo). Dos versiones con la misma
     `fechaVigencia`: la que pierde el desempate queda con intervalo vacío (`vigenteHasta = vigenteDesde`), explícito.
+  - Dos versiones del mismo bloque con la misma `fechaVigencia` y el mismo texto darían la misma `version`: se funden en
+    una (es el mismo texto) y los ids deben ser únicos por bloque.
   - La forma por defecto del exportador debe seguir produciendo lo que consume hoy la carga (o un modo nuevo explícito
     para todas las versiones): `cargar.ts` no puede romperse ni cambiar de resultado. `prefijoPara` y `partir` no
     cambian (los `sha256` de los trozos vigentes deben ser los mismos, por los embeddings de T57).
@@ -53,8 +57,9 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 ## Tests
 
 - `tests/indice/trozos.test.ts`: bloque con tres versiones → tres familias de trozos con su `version`, intervalos
-  encadenados y el último con `vigenteHasta: null` (o la fecha de derogación de la norma si la tiene); al añadir una
-  versión intermedia, las `version` de las demás no cambian; empate de `fechaVigencia` con intervalo vacío explícito; el modo por defecto da exactamente los mismos trozos y `sha256` que antes (regresión).
+  encadenados y el último con `vigenteHasta: null` (con `derogada` sin cambios); al añadir una
+  versión intermedia, las `version` de las demás no cambian; empate de `fechaVigencia` con intervalo vacío explícito; dos versiones idénticas se
+  funden; ids únicos por bloque (propiedad con fast-check); el modo por defecto da exactamente los mismos trozos y `sha256` que antes (regresión).
 - `tests/indice/exportar.db.test.ts`: la exportación del modo nuevo escribe una línea por versión y parte; la de por
   defecto, igual que antes.
 - Órdenes, a 0 y pegadas: `pnpm test -- tests/indice/trozos.test.ts`, `pnpm verificar --sin-mutantes` (base temporal

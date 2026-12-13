@@ -11,7 +11,10 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
   notas nuevas aunque tengan ubicación; las notas solo salen con `pjm search`. Ese día se repitieron tropiezos ya
   registrados.
 - Los eventos están en `.projectmem/events.jsonl` (329 líneas; tipos `note`, `decision`, `issue`, `fix`), con los campos
-  `id`, `type`, `summary`, `location` (ruta o `ruta:línea`), `issue_id` (en `fix`) y `timestamp`. **Nunca se escribe en
+  `id`, `type`, `summary`, `location` (ruta o `ruta:línea`), `issue_id` y `timestamp`. Estructura real (sin textos):
+  una incidencia es `{"type":"issue","issue_id":"0020","location":"herramientas/tarjetas.json","id":"evt_…",
+  "timestamp":"…","summary":"…","git_commit":"…"}` y su arreglo `{"type":"fix","issue_id":"0020","id":"evt_…",
+  "timestamp":"…","summary":"…"}` (sin `location`): se enlazan por `issue_id`, cadena de cuatro cifras. **Nunca se escribe en
   ese archivo** (CLAUDE.md, projectmem por CLI): solo se lee.
 - Ganchos actuales: `herramientas/gancho.mjs` (acciones `bash` y `herramienta`, PreToolUse; la de herramienta recibe
   todas, matcher `*` en `.claude/settings.json`), con su lógica en `herramientas/lib/ganchos.mjs` y
@@ -58,6 +61,8 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 ## Aceptación
 
 - Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
+- Aceptación del coordinador sobre los eventos reales: para `herramientas/tarjetas.json` no salen #0020 a #0022
+  (arregladas) y sí la nota de que hay que regenerar la tabla.
 - Ningún cambio en `.projectmem/`. El gancho no deniega nada nuevo. Solo cambian los archivos permitidos. Ninguna
   llamada a APIs.
 
