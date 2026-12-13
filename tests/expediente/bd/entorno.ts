@@ -46,15 +46,15 @@ async function barrer(admin: pg.Client) {
   }
 }
 
-async function crearRol(admin: pg.Client, url: URL, rol: string) {
+async function crearRol(admin: pg.Client, url: URL, rol: string, conexiones: number) {
   const { rows } = await admin.query<{ clave: string }>('SELECT pg_temp.rol_motor($1) AS clave', [rol]);
   const acceso = new URL(url);
   acceso.username = rol;
   acceso.password = rows[0]!.clave;
-  return new pg.Pool({ connectionString: acceso.href, max: 1, connectionTimeoutMillis: 750 });
+  return new pg.Pool({ connectionString: acceso.href, max: conexiones, connectionTimeoutMillis: 750 });
 }
 
-export async function crearEntorno() {
+export async function crearEntorno({ conexiones = 1 }: { conexiones?: number } = {}) {
   const url = mantenimiento();
   const admin = new pg.Client({ connectionString: url.href });
   await admin.connect();
@@ -67,7 +67,7 @@ export async function crearEntorno() {
   let creada = false;
 
   async function aplicacion(rol: string) {
-    const pool = await crearRol(admin, url, rol);
+    const pool = await crearRol(admin, url, rol, conexiones);
     pools.push(pool);
     pool.on('acquire', cliente => prestados.add(cliente));
     pool.on('release', (_, cliente) => prestados.delete(cliente));

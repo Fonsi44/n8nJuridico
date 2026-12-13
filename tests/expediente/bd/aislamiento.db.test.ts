@@ -70,12 +70,19 @@ describe.skipIf(!process.env.DATABASE_URL)('aislamiento del motor', () => {
     ['reid', 'reid.equivalencias', 'expediente.documentos'],
   ] as const;
 
-  test('las cuatro tablas tienen RLS habilitada y forzada', async () => {
+  test('por defecto cada pool reutiliza una sola conexión', () => {
+    for (const pool of [bd.dueno, bd.expediente, bd.reid]) expect(pool.options.max).toBe(1);
+  });
+
+  test('todas las tablas del motor tienen RLS habilitada y forzada', async () => {
     const { rows } = await bd.expediente.query(`
-      SELECT relname FROM pg_class WHERE relnamespace IN
-        (SELECT oid FROM pg_namespace WHERE nspname IN ('expediente','reid'))
-        AND relkind = 'r' AND relrowsecurity AND relforcerowsecurity ORDER BY relname`);
-    expect(rows.map(r => r.relname)).toEqual(['asuntos','documentos','equivalencias','miembros_asunto']);
+      SELECT nspname || '.' || relname AS tabla, relrowsecurity, relforcerowsecurity
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE nspname IN ('expediente','reid') AND relkind = 'r'`);
+    expect(rows.map(r => r.tabla)).toEqual(expect.arrayContaining([
+      'expediente.asuntos', 'expediente.documentos', 'expediente.miembros_asunto', 'reid.equivalencias',
+    ]));
+    for (const fila of rows) expect(fila).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
   });
 
   test('solo se ve el asunto y la asignación propia, sin recursión ni autoalta', async () => {
