@@ -76,7 +76,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F4-RANGOS**: «Ley Orgánica» en `rankNormas` y el caso perdido tras T66 (#0016, que reabre #0014).
 - **F4-PALANCAS**: una palanca cada vez con su regla sellada: búsqueda híbrida con los vectores de T57, búsqueda por
   artículo y redactor Sonnet 5.5 frente a Haiku.
-- **F4-ALCANCE**: alcance visible en cada respuesta (fuentes cubiertas y fecha de la copia).
+- **F4-ALCANCE**: alcance visible en cada respuesta (fuentes cubiertas y fecha de la copia); el recorrido móvil cuenta
+  las solicitudes a la ruta del chat al abrir y cerrar el folio.
 
 ## Fase 5 · Fuentes nuevas (Plan 2, bloque F)
 

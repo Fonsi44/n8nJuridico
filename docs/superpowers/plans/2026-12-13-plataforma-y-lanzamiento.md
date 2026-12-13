@@ -1,10 +1,10 @@
 # Plataforma y lanzamiento · Plan 8 — Plan de implementación
 
-> **Modo de ejecución (D7):** el código, por encargo a Codex (núcleo con `codex.mjs`; web, Codex de escritorio). Lo que
+> **Modo de ejecución (D7):** el código, por encargo a Codex (núcleo y web con `codex.mjs` por carriles; el Codex de escritorio está parado). Lo que
 > no es código lleva responsable y evidencia. El paso a paso TDD va en cada ENCARGO.
 
-> **Estado (13/12/2026): sin empezar como plan.** Hay web pública en la rama (demo, método, precios y legales en
-> borrador, apagados) y una cuota diaria por cuenta; nada de cobro, operación ni alojamiento contratado. Forma parte del
+> **Estado (13/12/2026): sin empezar como plan.** Hay web pública en `main` (demo, método, precios y legales en
+> borrador, apagados; fusionada en `daf9142`) y una cuota diaria por cuenta; nada de cobro, operación ni alojamiento contratado. Forma parte del
 > Plan 4. Mapa: `docs/PLANES.md`.
 
 **Goal:** unir web y núcleo en un producto desplegable en la UE, con cuenta, cobro, web pública, garantías legales y de
@@ -36,8 +36,12 @@ seguridad, operación y pilotos, para abrir la beta completa.
 ## Fase 1 · Base común
 
 - **P1-T67B**: hecho sin cambios: T67 integrado (`b1b84f0`); su lentitud no se reprodujo a solas.
+- **H04-CARRILES** (carril 0): `codex.mjs` en modo web por carriles; `comprobar` rechaza un encargo fuera de su carril
+  (D28); puerto de Playwright por carril; calibración de `costeMB` con muestreo de todo el árbol de procesos y el 25 % de
+  margen; tabla por archivo de Stryker entre pasadas.
 - **P1-CONTRATOS**: contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
-  chat, coste) y decidir integrar la rama web en `main` o mantenerla con su contrato.
+  chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se define en
+  la tanda 0; su consumo probado, tras F1-PROVEEDOR (tanda 2).
 - **P1-INSTRUCCIONES**: reescribir las instrucciones de Codex de escritorio (`docs/web/PROMPT-codex-escritorio.md` y el
   encargo de integraciones) para la beta completa, punto por punto de la [lectura de la rama](../../empresa/fuentes/2026-12-13-cobertura-web.md):
   fuentes más allá del BOE, verificación de Google, OneDrive empresarial y SharePoint, borrado de expedientes, cuota
@@ -47,12 +51,17 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **P1-CUENTA**: roles y permisos por asunto, MFA (G-MFA del Plan 3), SSO con SAML u OIDC y pruebas de revocación;
   exportación completa, baja y borrado con prueba de restauración (§22).
   Primero los hallazgos de la auditoría D7 de la web (`docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB/REVISION.md`):
-  verificar el correo en el alta y no enlazar proveedores ni incorporar a un despacho cuentas sin verificar (#0017,
-  #0018); respuesta del alta que no permita enumerar cuentas; límite de intentos y altas; revocación global de sesiones; roles y RLS en la base; topes por cuenta; prueba
-  propia de la validación del id_token; y los P2 de datos del barrido A10-AUDITORIA-WEB: historial del chat sin guardar
-  por defecto (opcional, 30 días, plan de empresa §22), borrado real de expedientes y correos (bytes, derivados y copias), plazos para actividad y consumo, test de
-  PDF que compare cada literal entero y recorrido móvil que cuente los reenvíos. Ninguno bloquea trabajar en local; todos
-  bloquean el primer dato real.
+  (1) #0017 y #0018: prueba que falla con el alta sin verificar y con «incorporar» sin
+  verificar, y pasa tras arreglarlo; (2) enumeración de cuentas: dos respuestas del alta idénticas en cuerpo y tiempo
+  para correo existente y nuevo; (3) límites de intentos y altas: test que supera el límite y recibe rechazo;
+  (4) revocación global de sesiones: test que revoca y comprueba que una sesión previa falla; (5) roles y RLS en la base:
+  test con el rol de la web sin acceso cruzado entre despachos; (6) topes por cuenta: test de tope; (7) id_token: prueba
+  propia con token manipulado; (8) historial del chat: sin guardar por defecto, opcional 30 días (plan de empresa §22),
+  con test de que no se escribe turno sin activarlo; (9) borrado de expedientes y correos: prueba de que bytes,
+  derivados y copias desaparecen y no reaparecen tras restaurar; (10) plazos de actividad y consumo: política por clase
+  (plan de empresa §22) y proceso que revisa y elimina cada clase. Cada punto se cierra con su prueba propia: la tarjeta
+  no se cierra sin la prueba de cada punto o una nota «pendiente» en su RESULTADO. Ninguno bloquea trabajar en local;
+  todos bloquean el primer dato real.
 
 ## Fase 2 · Cobro
 
@@ -64,15 +73,18 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 - **P3-WEB**: demo sin registro, herramienta «qué decía este artículo en esta fecha», precios con coste total,
   comparativa honesta y estado del servicio (§8).
-- **P3-MEDICION**: página de medición con los datos de F6-PUBLICAR (Plan 5).
+- **P3-MEDICION**: página de medición con los datos de F6-PUBLICAR (Plan 5), tras integrarse esa tarjeta.
 - **P3-CONFIANZA**: centro de confianza (§20) y textos legales revisados, accesibilidad WCAG 2.2 AA.
+- **P3-DEUDA-WEB**: test de tema inicial con valor no predeterminado; confirmar o retirar cuatro tipos exportados sin
+  consumidor; registrar las obligaciones de licencia (MPL-2.0, LGPL-3.0-or-later, OFL-1.1) del artefacto distribuido.
 
 ## Fase 4 · Legal y seguridad (responsable y evidencia)
 
 - **P4-LEGAL** (propietario con asesoría): condiciones para profesionales, encargo del art. 28 y subencargados,
   privacidad, cookies, registro de actividades, EIPD de referencia, evaluación «no alto riesgo» del Reglamento de IA,
   lectura de la Circular 3/2026 del CGAE y registro de marca (§15 a §19).
-- **P4-INTRUSION** (proveedor externo): prueba de intrusión y corrección de lo crítico antes de admitir expedientes.
+- **P4-INTRUSION** (proveedor externo): prueba de intrusión sobre el entorno de destino ya desplegado (etapa 4 bis del plan de empresa §28) y corrección de lo
+  crítico, antes de admitir expedientes y de abrir la fase 6.
 - **P4-ISO** (propietario): ISO 27001 tras abrir la beta, con entidad acreditada por ENAC.
 
 ## Fase 5 · Despliegue y operación (solo tras la puerta remota: visto bueno del propietario)
@@ -91,6 +103,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
 ## Dependencias y orden
 
 Fase 0 primero. Fase 1 y P2-CUOTAS (base común, plan de empresa §28, etapa 1) sin esperar a la 0, salvo lo que
-dependa de sus decisiones. El resto de las fases 2, 3 y 4, en paralelo tras la 0.
-Fase 5 tras P0, P4-LEGAL, P4-INTRUSION y la puerta remota. Fase 6: P6-PILOTOS en local con material ficticio, P6-ENSAYO en
+dependa de sus decisiones. El resto de las fases 2 y 3 y los textos de la fase 4 (P4-LEGAL), en paralelo tras la 0; P4-INTRUSION, tras P5-DESPLIEGUE.
+Fase 5 tras P0, P4-LEGAL y la puerta remota. P4-INTRUSION se hace después, sobre el entorno de destino (plan de empresa
+§28, etapa 4 bis), con corrección de lo crítico, y es requisito de la apertura (fase 6) y de cualquier dato real, no del
+despliegue. Fase 6: P6-PILOTOS en local con material ficticio, P6-ENSAYO en
 local y, tras la puerta remota, en destino; P4-ISO va después de abrir la beta y no es requisito de ninguna fase.

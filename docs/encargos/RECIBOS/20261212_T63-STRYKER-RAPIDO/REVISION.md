@@ -1,7 +1,7 @@
 # Revisión de T63-STRYKER-RAPIDO
 
 integrar la rama: SÍ
-verificado: SÍ (worktree `n8nJuridico-wt-stryker-rapido` sobre `main` en `aac72c2`)
+verificado: SÍ en tiempos y mutantes reutilizados (worktree `n8nJuridico-wt-stryker-rapido` sobre `main` en `aac72c2`); PENDIENTES la calibración de `costeMB` con el árbol completo y la tabla por archivo entre pasadas, en la tarjeta H04-CARRILES (aceptación declarada abajo)
 
 Auditado y medido por Claude el 2026-12-13.
 
@@ -21,17 +21,18 @@ Auditado y medido por Claude el 2026-12-13.
   875 MB por proceso. *Corrección (auditoría D33 A10):* decía que el `costeMB` de 1.024 MB «queda del lado seguro», y
   estaba mal: el encargo pedía un 25 % de margen (875 × 1,25 ≈ 1.094 MiB, solo Node y sin el árbol completo). La
   calibración de `costeMB` queda pendiente, con muestreo de todo el árbol de procesos, en la tarjeta de carriles de
-  `codex.mjs` (H03). Tampoco se comparó la tabla por archivo entre pasadas ni el control con cuatro procesos: aceptación
+  `codex.mjs` (H04-CARRILES). Tampoco se comparó la tabla por archivo entre pasadas ni el control con cuatro procesos: aceptación
   pendiente, declarada.
 - El sello se respeta: con sello de menos de 24 horas el push usa el incremental; caducado, ilegible o futuro, la
   pasada completa (tests de Codex con dobles).
 - `node --test herramientas/lib/*.test.mjs` 207/207 en el worktree.
 - *Cerrado el 13/12/2026:* push real de mediodía (`3964ea3`) 1.040 s, pasada completa y sello escrito en
   `~/.local/state/n8njuridico/stryker/`; la verificación de push siguiente, incremental, **126 s en total** (Stryker
-  94 s, 5.432 de 5.889 mutantes reutilizados, 88,67 %). Lo de debajo era el estado antes de probarlo.
+  94 s, 5.432 de 5.889 mutantes reutilizados, 88,67 %). Lo de debajo era el estado antes de probarlo. El recibo no conserva la tabla por archivo ni el log de las dos pasadas (1.040 s y 126 s): la cifra es del coordinador y queda sin respaldo reproducible hasta que se guarde (`~/.local/state/n8njuridico/stryker/` y el log del push). El 88,67 % no prueba por sí solo ausencia de regresión (la completa dio 88,70 %).
 - P2: el camino real del push con el `verificar.mjs` nuevo (copia temporal, OID, ruta del incremental y sello) solo lo
   probaron dobles, y la integración no lo ejercita (ver abajo). Se prueba antes de la tanda 2: dos pushes seguidos desde
-  `main` por `pesado.mjs`, el primero completo con sello y el segundo incremental.
+  `main` por `pesado.mjs`, el primero completo con sello y el segundo incremental (cerrado arriba con la medición del
+  13/12/2026, sin log en el recibo).
 - El incremental no ve todos los cambios: según la documentación de Stryker
   (https://stryker-mutator.io/docs/stryker-js/incremental/, «Limitations», consultada el 13/12/2026) solo detecta
   cambios en archivos mutados y en tests (con Vitest, con su ubicación), no en otros archivos, dependencias, variables de

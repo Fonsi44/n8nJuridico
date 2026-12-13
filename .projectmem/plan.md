@@ -28,7 +28,7 @@ seamos programando». Destino y catálogo: `docs/empresa/plan-de-empresa.md` §5
 todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique su idea** (no implementar).
 
 **Etapa 0 · Decisiones del propietario**
-- [ ] Segmento, marca y dominio; alojamiento C, A o E (§23; letras de la spec del motor, D es la demo local); presupuestos de asesoría, prueba de intrusión e ISO;
+- [ ] Segmento, marca y dominio; alojamiento: C decidido (§23), falta la autorización de gasto en la puerta remota; presupuestos de asesoría, prueba de intrusión e ISO;
       cuentas de desarrollador de Apple y Google para la aplicación nativa.
 
 **Etapa 1 · Base común**
@@ -48,10 +48,11 @@ todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique
 - [ ] Despacho: agenda y cómputo de plazos, LexNET, clientes y conflictos, horas, facturación con Verifactu, firma y
       portal (Plan 6).
 - [ ] Integraciones: Word, correo, nube, API y MCP, aplicación instalable y nativa (Plan 7).
-- [ ] Web pública, cobro, legal, seguridad, operación, despliegue y pilotos (Plan 8).
+- [ ] Web pública, cobro, legal, seguridad y operación en local (Plan 8); despliegue y pilotos remotos, tras la puerta remota.
 
-**Etapa 4 · Ensayo general** y **etapa 5 · Beta**: pilotos con material ficticio, carga, restauración, baja, prueba de
-intrusión y apertura de lo que cumpla su condición (§28 y §29).
+**Etapa 4 · Ensayo general en local** (pilotos con material ficticio, carga, restauración y baja), **etapa 4 bis · Puerta
+remota** (visto bueno, despliegue, ensayo en destino y prueba de intrusión) y **etapa 5 · Beta** (apertura de lo que cumpla
+su condición, §28 y §29).
 
 ### Plan 2 — Corpus y chat (propietario, 2026-12-12: visto bueno a todo; ahora al servicio del Plan 4)
 
@@ -61,7 +62,8 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 **A. Cerrar lo que está en marcha**
 - [x] T64 (frescura por norma): integrado (0b8c919), índice recargado (528.303 trozos, 0 NULL), sonda sin BOE.
 - [x] Push con las etiquetas `medido/*` y `previo/*` (main en GitHub hasta `d3f0cec`; verificación de 1.004 s).
-- [x] T63 (Stryker incremental) integrado (`989d510`): push incremental en 126 s frente a unos 1.000 s.
+- [x] T63 (Stryker incremental) integrado (`989d510`): push incremental en 126 s frente a unos 1.000 s (medición del coordinador).
+- [ ] Calibrar `costeMB` con el árbol completo y comparar la tabla por archivo entre pasadas (H04-CARRILES).
 - [x] #0012 cerrada: T67 integrado (`b1b84f0`); medido a solas verifica como `main`.
 - [x] D33: auditoría A09 (rango `cb034e5..46e4e20`), sin P1 y sin veredictos invertidos; correcciones en su sitio y dos
       reaperturas. Dictamen final NO CONFORME por un residuo ya corregido: la marca no avanza y la próxima auditoría
@@ -116,7 +118,7 @@ oficial; su copia, su sincronización y sus casos en la batería)**
 - [x] El propietario elige la beta completa, sin fechas (2026-12-13): plan de empresa v3.1 (§2, §5 y §28).
 - [ ] Alojamiento y gastos (§23 y §25): etapa 0 del Plan 4.
 - [ ] Auditoría D33 del plan v3 por Codex, cuando el propietario lo autorice.
-- Workspace web (rama `codex/web-workspace`) y motor de expedientes (spec v4): forman parte del Plan 4.
+- Workspace web (en `main` desde `daf9142`) y motor de expedientes (spec v4): forman parte del Plan 4.
 
 ## Next
 _Queued, but not started._

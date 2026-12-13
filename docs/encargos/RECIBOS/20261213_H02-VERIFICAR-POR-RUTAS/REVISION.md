@@ -23,7 +23,7 @@ Auditado y probado por Claude el 2026-12-13.
 | Test de la web roto | falla en `web test`, sin marca; repetido, vuelve a fallar | 32 s y 30 s |
 
 - Ningún log contiene `AUTH_` ni `WEB_TOKEN_KEY`.
-- P3: Playwright sigue fuera (puertos fijos); lo resuelve H03.
+- P3: Playwright sigue fuera (puertos fijos); lo resuelve H04-CARRILES.
 
 Aprendido: [[ganchos]]
 

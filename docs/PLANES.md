@@ -39,11 +39,11 @@ llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 | Plan 2 · Corpus y chat | [.projectmem/plan.md](../.projectmem/plan.md) | Claude | Casillas; sus tarjetas están en el Plan 5 |
 | Plan 3 · Motor de expedientes | [superpowers/plans/2026-12-12-motor-expedientes.md](superpowers/plans/2026-12-12-motor-expedientes.md) | Claude coordina, Codex implementa | Sin empezar |
 | Plan 5 · Fuentes, chat y comprobador | [superpowers/plans/2026-12-13-fuentes-y-comprobador.md](superpowers/plans/2026-12-13-fuentes-y-comprobador.md) | Claude coordina, Codex implementa | Sin empezar |
-| Plan 6 · Despacho y workspace | [superpowers/plans/2026-12-13-despacho.md](superpowers/plans/2026-12-13-despacho.md) | Claude coordina, Codex y Codex de escritorio | Parte construida en la rama web |
-| Plan 7 · Integraciones y acceso | [superpowers/plans/2026-12-13-integraciones.md](superpowers/plans/2026-12-13-integraciones.md) | Claude coordina, Codex de escritorio | Preparado y apagado en la rama web |
+| Plan 6 · Despacho y workspace | [superpowers/plans/2026-12-13-despacho.md](superpowers/plans/2026-12-13-despacho.md) | Claude coordina, Codex CLI por carriles | Parte construida en la web de `main` (`daf9142`) |
+| Plan 7 · Integraciones y acceso | [superpowers/plans/2026-12-13-integraciones.md](superpowers/plans/2026-12-13-integraciones.md) | Claude coordina, Codex CLI por carriles | Preparado y apagado en la web de `main` |
 | Plan 8 · Plataforma y lanzamiento | [superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md](superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md) | Claude coordina; lo no técnico, el propietario | Sin empezar |
 | Web (`web/`) | Fusionada en `main` (`daf9142`): `web/README.md`, `web/INTEGRACIONES.md`; encargos antiguos en [web/](web/) | Codex CLI por carriles (Codex de escritorio parado) | En `main`; instrucciones de los carriles por reescribir (Plan 8, P1-INSTRUCCIONES) |
-| Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 pendiente |
+| Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 en curso (T63, T67, web y H02 integrados; quedan la tarjeta de carriles H04-CARRILES, P1-CONTRATOS y P1-INSTRUCCIONES) |
 | Medición | [../eval/PRERREGISTRO.md](../eval/PRERREGISTRO.md) | Claude | Reglas selladas; v1.2 pendiente (Plan 5) |
 
 ## Trazabilidad: cada parte de la beta con su único dueño
@@ -75,14 +75,14 @@ y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 | F19 | Facturación con Verifactu | Plan 6 · D3-FACTURAS | Nada |
 | F20 | Firma electrónica | Plan 6 · D4-FIRMA | Nada |
 | F21 | Portal de cliente | Plan 6 · D4-PORTAL | Nada |
-| F22 | Roles, permisos, MFA y SSO | Plan 8 · P1-CUENTA (consume G-MFA del Plan 3 e I1-ENTRADA del Plan 7) | Rama: roles y permisos; sin MFA ni SSO |
+| F22 | Roles, permisos, MFA y SSO | Plan 8 · P1-CUENTA (consume G-MFA del Plan 3 e I1-ENTRADA en local del Plan 7) | Rama: roles y permisos; sin MFA ni SSO; #0017 y #0018 abiertos |
 | F23 | Complemento de Word | Plan 7 · I2-WORD | Nada |
 | F24 | Correo de Outlook y Gmail | Plan 7 · I2-CORREO | Rama: `.eml` y un mensaje, apagado |
 | F25 | Nube, Docs, Tasks, Meet y Teams | Plan 7 · I1-NUBE, I2-NUBE-ESCRITOS | Rama: preparado y apagado |
 | F26 | API y servidor MCP | Plan 7 · I3-API, I3-MCP | Nada |
 | F27 | Aplicación web instalable | Plan 7 · I3-PWA | Nada |
 | F28 | Aplicación nativa | Plan 7 · I3-NATIVA | Nada (decisión de gasto) |
-| F29 | Exportación, baja y borrado | Plan 8 · P1-CUENTA | Rama: retirada de permisos; sin exportación ni borrado |
+| F29 | Exportación, baja y borrado | Plan 8 · P1-CUENTA | Rama: retirada de permisos; sin exportación ni borrado; historial del chat guardado por defecto |
 | X01 | Web pública | Plan 8 · fase 3 | Rama: demo y método; precios y legales apagados |
 | X02 | Planes, cuotas y cobro | Plan 8 · fase 2 | Rama: cuota diaria por cuenta; sin cobro |
 | X03 | Diez pilotos y ensayo general | Plan 8 · P6-PILOTOS, P6-ENSAYO (el motor entra con E5-BETA y E5-LEGAL del Plan 3) | Nada |
@@ -91,8 +91,9 @@ y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 | X06 | Seguridad publicada e independiente | Plan 8 · P3-CONFIANZA, P4-INTRUSION, P4-ISO (consume la fase G y E5-SEGURIDAD del Plan 3) | Diseño; tokens cifrados en la rama |
 | X07 | Operación | Plan 8 · P5-OPERACION | Nada |
 | X08 | Retención y borrado | Plan 8 · P1-CUENTA y P4-LEGAL | Diseño en el plan de empresa §22 |
-| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B (hecho con T67), P1-CONTRATOS, P1-INSTRUCCIONES | T63 integrado; web en `main`; T67 integrado (`b1b84f0`); instrucciones de la rama anteriores a la beta |
+| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B (hecho con T67), H04-CARRILES, P1-CONTRATOS, P1-INSTRUCCIONES | T63 integrado (calibración de `costeMB` pendiente); web en `main`; T67 integrado (`b1b84f0`); instrucciones de los carriles anteriores a la beta |
 | X09 | Alojamiento | Plan 8 · P5-DESPLIEGUE (con E5-DESPLIEGUE del Plan 3) | Demo local (opción D) |
+| X11 | Deuda menor de la web | Plan 8 · P3-DEUDA-WEB | Tres P3 del barrido A10 sin cerrar: tema inicial, tipos sin consumidor y obligaciones de licencia |
 
 **Fuera de la beta (plan de empresa §5):** presentar escritos por LexNET sin vía oficial (Plan 6, D0-LEXNET lo
 comprueba) y el dictamen autónomo.

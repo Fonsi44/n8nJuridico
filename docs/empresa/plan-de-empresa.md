@@ -24,7 +24,7 @@
 |---|---|---|
 | BOE, Word y el gestor actual | Consultar versiones, copiar y documentar manualmente. El coste incremental de software puede ser cero. | Terminar antes, sin perder contexto al pasar de un documento a otro. |
 | [GenIA-L de Lefebvre](https://lefebvre.es/genia-l/faqs/) | Verificación de citas en documentos, vigencia e informe navegable. | Enseñar sin alta el recorrido histórico completo y la revisión por otra persona. |
-| [Prudencia](https://prudencia.ai/precios) | Pro 79 €/mes. Teams desde 138 € para dos, 59 € por usuario adicional hasta cinco. Sin IVA. Publicita Word, radar, expedientes y varias fuentes. | Que una alerta llegue al párrafo concreto del escrito y permita cerrar una tarea. |
+| [Prudencia](https://prudencia.ai/precios) | Pro 79 €/mes. Teams desde 138 € para dos, 59 € por usuario adicional hasta cinco. IVA sin verificar. Publicita Word, radar, expedientes y varias fuentes. | Que una alerta llegue al párrafo concreto del escrito y permita cerrar una tarea. |
 | [Maite Max](https://www.maite.ai/precios/) | La página muestra 125 €/mes de entrada sin IVA, con documentos, biblioteca y expedientes. | Justificar un complemento más acotado y de adopción sencilla. |
 | [Iberley IA](https://www.iberley.es/suscripcion-iberley) | Fondo documental, integración con Word y límites mensuales de capacidad según la consulta del 12/12. El 13/12 la web devolvió 403: sin verificar. | Explicar cuántos escritos se pueden revisar sin que el cliente tenga que calcular tokens. |
 
@@ -57,8 +57,8 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 | Verificación de citas y retirada de lo no fundado | Prudencia retira lo que no verifica. Tirant verifica citas. Lefebvre comprueba la vigencia de lo citado en documentos subidos | Construido: auditoría por frase, abstención motivada y verificador previo | **Igualamos** | Superar con el punto siguiente |
 | Medición pública y reproducible | No descrita en lo leído. Prudencia cita un índice de un tercero, Maite y LAIER sus resultados en exámenes y Harvey su banco de pruebas | Prerregistro, evaluador y lotes etiquetados, solo internos | **Superamos** al publicar la v1.2 ciega | Publicar denominadores, abstenciones, errores y fecha (§12) |
 | Segunda lectura por otro profesional | No descrita como función | Diseñada (§7) | **Superamos** si se construye | Versión, fecha y decisión reproducibles por quien firma |
-| Amplitud de fuentes | Editoriales, Prudencia y Maite: jurisprudencia, doctrina, autonómicas, convenios, DGT y TEAC | Solo legislación consolidada del BOE: 12.504 normas (8.875 estatales y 3.629 autonómicas por el campo `ambito` de `source_docs`, consulta del 13/12/2026) | **Nos falta** | EUR-Lex primero, después doctrina y convenios (§13). Jurisprudencia solo con licencia |
-| Expedientes con documentos y chat por asunto | 9 de 11 productos | Rama web: asuntos, archivos cifrados y versiones. Sin chat sobre documentos propios | **Nos falta** en parte | Motor E1 a E4 (§14) |
+| Amplitud de fuentes | Editoriales, Prudencia y Maite: jurisprudencia, doctrina, autonómicas, convenios, DGT y TEAC | Solo legislación consolidada del BOE: 12.504 normas (8.875 estatales y 3.629 autonómicas por el campo `ambito`: `select metadata->>'ambito', count(*) from source_docs where source='boe' group by 1`, 13/12/2026) | **Nos falta** | EUR-Lex primero, después doctrina y convenios (§13). Jurisprudencia solo con licencia |
+| Expedientes con documentos por asunto (el chat sobre ellos no se midió por separado) | 9 de 11 productos, dos solo por búsqueda | Web: asuntos, archivos cifrados y versiones. Sin chat sobre documentos propios | **Nos falta** en parte | Motor E1 a E4 (§14) |
 | Complemento de Word | Tirant, Harvey, Legora, Prudencia y CoCounsel | Descarga DOCX y PDF | **Nos falta** | En la beta (§5) |
 | Correo en el asunto (Outlook, Gmail) | Harvey, Legora y Kleos | Importación de .eml | **Nos falta** | Seleccionar un mensaje, sin leer todo el buzón (§26) |
 | Plazos, agenda y cómputo procesal | 6 de 11 con agenda. Cómputo procesal publicado por Prudencia; calculadoras en Aranzadi y Tirant | Agenda y plazos manuales | **Nos falta** | En la beta como ayuda revisable, nunca como decisión (§5) |
@@ -69,7 +69,7 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 | Seguridad publicada | Lefebvre: ISO 27001, ISO 42001 y ENS. Tirant: ISO 27001. Aranzadi: ENS alta. Harvey y Legora: ISO 27001, ISO 42001 y SOC 2. Los nativos españoles no publican certificaciones | Nada certificado | **Nos falta** | Centro de confianza desde el primer día e ISO 27001 (§20) |
 | Residencia en la UE y no entrenar con datos | Harvey, Legora, Prudencia, LAIER y Lefebvre | Para clientes: Bedrock UE. Hoy la API directa solo para demos (§23) | **Igualamos** al lanzar | Ninguna ruta de clientes fuera de la UE |
 | Precio público y prueba | vLex, Prudencia, LAIER, Maite y Sudespacho | Propuesto (§9) | **Igualamos** | Coste total por tamaño de despacho visible |
-| API o servidor MCP | Harvey, Legora, Sudespacho y LAIER | No | **Nos falta** | En la beta, con contratos estables (§27) |
+| API o servidor MCP | Harvey, Legora, Sudespacho y LAIER (como conector) | No | **Nos falta** | En la beta, con contratos estables (§27) |
 
 ### Decisión del propietario: beta completa
 
@@ -90,7 +90,7 @@ El 13/12/2026 el propietario eligió una beta lo más completa posible, sin deja
 
 ## 3. Qué se puede demostrar hoy
 
-Corte documental del 13/12/2026. Núcleo en `main` y aplicación en `codex/web-workspace` son entregas distintas. «Construido» describe código o pruebas locales. «Medido» identifica un ensayo concreto. Una maqueta conserva la intención de uso y carece del servicio completo.
+Corte documental del 13/12/2026. Núcleo y aplicación están en `main` (la web desde `daf9142`) como entregas distintas; la lectura de la web es de `f6871cc`. «Construido» describe código o pruebas locales. «Medido» identifica un ensayo concreto. Una maqueta conserva la intención de uso y carece del servicio completo.
 
 | Pieza | Evidencia y límite |
 |---|---|
@@ -98,8 +98,8 @@ Corte documental del 13/12/2026. Núcleo en `main` y aplicación en `codex/web-w
 | Calidad anterior | **Medido en desarrollo.** En T44B con juez v2, las citas emitidas puntuaron 1,00 y hubo cero errores de vigencia. Cobertura mínima del 42,67 % y dos afirmaciones sin fundamento entre las tres réplicas. Esta cifra de citas sería engañosa como titular comercial. |
 | Búsqueda local | **Medido en desarrollo.** El primer control dio 65, 60 y 62 de 80 (mínimo 61, no pasó). Tras el desempate por relevancia (T66), la única remedición dio 69, 72 y 71: pasa, con sesgo declarado porque la batería v1.1 es de desarrollo. |
 | Sistema bajo carga | **Medido en desarrollo.** 10, 25, 50 y 100 preguntas a la vez contra la copia local, tres réplicas por escalón: las 12 válidas, citas correctas 1 y vigencia falsa 0. Hubo 4 errores técnicos en 1.260 casos lanzados y 17 afirmaciones sin fundamento según el juez (10 de ellas en un mismo caso, que falla en 10 de las 12 réplicas). El lote de 315 casos con 100 a la vez tardó 57 s. Coste ≈ 0,0018 € por caso lanzado. Ninguna de estas cifras es todavía una afirmación comercial (§12). |
-| Web pública | **Construida en rama.** Demostración grabada de la LAU y de una abstención, método, navegación de normas por título y comparación de redacciones. Precios ocultos y textos legales en borrador. |
-| Mesa privada | **Construida en rama.** Cuentas, asuntos privados y compartidos, tareas, plazos manuales, contactos, correo .eml, visor, archivos cifrados, tres plantillas, versiones, Word y PDF. La comparación de huellas comprueba igualdad de archivos. |
+| Web pública | **Construida (en `main`, lectura de `f6871cc`).** Demostración grabada de la LAU y de una abstención, método, navegación de normas por título y comparación de redacciones. Precios ocultos y textos legales en borrador. |
+| Mesa privada | **Construida (en `main`, lectura de `f6871cc`).** Cuentas, asuntos privados y compartidos, tareas, plazos manuales, contactos, correo .eml, visor, archivos cifrados, tres plantillas, versiones, Word y PDF. La comparación de huellas comprueba igualdad de archivos. |
 | Sin servicio completo | **Maqueta o pendiente.** Búsqueda web dentro del articulado, comprobador jurídico, gasto por mensaje, análisis del expediente y salidas a terceros. Falta conectar la vigilancia. El motor está diseñado. |
 
 Pruebas de referencia en [T44B](../evidencia/2026-12-12-brazos.md), [búsqueda local](../evidencia/2026-12-12-busqueda-local.md) y [configuración del chat](../../src/server/deps.ts). Para la rama web, consultar `web/README.md`, `web/INTEGRACIONES.md` y `web/ESTUDIO.md` en la revisión indicada al final.
@@ -158,19 +158,19 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 | Asuntos | Revisión tabular: documentos en filas y preguntas en columnas, con pasaje, página y fecha por celda (Harvey, Legora, CoCounsel) | Motor, fase 4, y batería de extracción |
 | Asuntos | Cronología del expediente con prueba documental y contradicciones | Objetivos del motor (§14) |
 | Asuntos | Borrador de dictamen con dos evidencias por conclusión (hecho y norma), siempre revisado por el abogado | Batería jurídica propia y márgenes fijados antes de medir |
-| Asuntos | Biblioteca de citas, cláusulas y plantillas con fusión de campos (6/11) | Procedencia, autor y fecha en cada elemento |
+| Asuntos | Biblioteca de citas, cláusulas y plantillas con fusión de campos (redacción y plantillas con fusión de campos: 6/11; la biblioteca de citas no se midió) | Procedencia, autor y fecha en cada elemento |
 | Asuntos | Segunda lectura firmada por versión, reproducible por quien firma | Diseño de §7 construido y medido |
-| Agenda | Plazos con recordatorio y calendario de Google u Outlook (6/11) | Alta y cambio con vista previa y aprobación |
+| Agenda | Plazos con recordatorio y calendario de Google u Outlook (plazos y agenda con recordatorios: 6/11; la sincronización con calendarios externos no se midió) | Alta y cambio con vista previa y aprobación |
 | Agenda | Cómputo de plazos procesales con inhábiles nacionales, autonómicos y locales (Prudencia; calculadoras en Aranzadi y Tirant) | Batería de plazos con casos límite. Siempre confirmación humana antes de guardar |
 | Agenda | Importación de notificaciones de LexNET al asunto y propuesta de plazo (Lefebvre, Tirant, Aranzadi Fusión, Sudespacho) | Por fichero o correo, sin guardar credenciales del abogado |
 | Despacho | Clientes y contactos con comprobación de conflicto de intereses | Búsqueda por parte contraria y representante, con registro de la decisión |
 | Despacho | Horas, cronómetro y minuta por asunto (gestores, Lefebvre, Tirant) | Exportación al programa de facturación del despacho |
 | Despacho | Facturación de honorarios con Verifactu (Lefebvre, Tirant) | Cumplir el RD 1007/2023 como productor de software y la factura electrónica B2B (§19). Si no se cumple a tiempo, exportar al programa del despacho |
-| Despacho | Firma electrónica de documentos | Integración con un prestador cualificado de la lista de confianza; Cotejo no firma por sí mismo |
+| Despacho | Firma electrónica de documentos: preparar el PDF para que el abogado firme con su certificado en AutoFirma | Prueba de que el PDF preparado se firma y valida; integración con un prestador cualificado solo si un piloto lo exige y el propietario aprueba el gasto. Cotejo no firma por sí mismo |
 | Despacho | Portal de cliente para pedir y entregar documentos (3/11) | EIPD propia y acceso por asunto |
 | Despacho | Roles, permisos por asunto, MFA y SSO con SAML u OIDC (colaboración, roles y permisos: 5/11; SSO no publicado en dos de ellos) | Pruebas de revocación |
 | Integraciones | Complemento de Word para insertar y comprobar citas sin salir del documento (Tirant, Harvey, Legora, Prudencia) | Publicación en AppSource y su validación |
-| Integraciones | Correo de Outlook y Gmail: elegir mensajes o sincronizar por asunto con reglas (complemento de Outlook o correo en el asunto: 5/11) | Ámbitos mínimos y evaluación CASA si Google la exige |
+| Integraciones | Correo de Outlook y Gmail: `.eml` y Outlook por Graph; en Gmail, elegir mensajes sin ámbitos restringidos (complemento de Outlook o correo en el asunto: 5/11) | Ámbitos mínimos. La sincronización por asunto con reglas y los ámbitos restringidos de Gmail, solo si los pilotos lo piden y el propietario aprueba la evaluación CASA |
 | Integraciones | Drive, OneDrive y SharePoint; Docs y Word en la nube; Tasks, To Do, Meet y Teams (§26) | Permiso por archivo o por servicio, con desconexión visible |
 | Integraciones | API y servidor MCP para el gestor del despacho y otros asistentes (API o servidor MCP: 4/11) | Contratos estables y permisos por token |
 | Acceso | Aplicación web instalable en el móvil, con lectura, agenda y avisos | Pruebas en iOS y Android |
@@ -536,10 +536,10 @@ Si un cliente exige servicios gestionados en una sola nube, pediría también of
 | Opción | A favor | En contra |
 |---|---|---|
 | C · Hetzner (Alemania) + Bedrock UE | Lo más barato (132,46 €/mes de servidores en Núremberg; 113,46 en Helsinki, §25). Contenedores y Postgres estándar | Administración, parches, copias y guardia propias |
-| A · AWS en Madrid (RDS, objetos, Bedrock UE) | Un solo contrato, ENS alto anunciado para la región (comprobar el alcance de cada servicio en el certificado) y datos en España | Más caro: ≈ 350-450 USD/mes para el piloto sin modelo, estimación sin precio oficial de RDS en Madrid |
+| A · AWS en Madrid (RDS, objetos, Bedrock UE) | Menos proveedores que C (AWS para base, objetos y Bedrock), ENS alto anunciado para la región (comprobar el alcance de cada servicio en el certificado) y datos en España | Más caro: ≈ 350-450 USD/mes para el piloto sin modelo, estimación que incluye Vercel y Sentry y sin precio oficial de RDS en Madrid; falta valorar la alternativa solo con AWS |
 | E · Vercel (portada) + Neon Frankfurt | Menos operación | Vercel no tiene región en Madrid; dos proveedores más y latencia entre ellos |
 
-Las letras siguen la [spec del motor](../superpowers/specs/2026-12-12-motor-expedientes-design.md), donde D es la demo actual en el Mac. La elección es del propietario. Recomiendo C para el piloto si alguien asume la administración, y A si el primer cliente exige ENS o un solo proveedor.
+Las letras siguen la [spec del motor](../superpowers/specs/2026-12-12-motor-expedientes-design.md), donde D es la demo actual en el Mac. Decidido por delegación del propietario (13/12/2026): C. A solo si el primer cliente exige ENS o un solo proveedor (A completo, sin Vercel ni Sentry, aún sin presupuestar), con nueva decisión de gasto.
 
 ### Decisiones tomadas: lo más económico para empezar
 
@@ -599,7 +599,7 @@ Lo que tiene precio publicado y lo que hay que pedir. Sin impuestos.
 | Prueba de intrusión externa | Pedir presupuesto | Antes de admitir expedientes |
 | ISO 27001 | Pedir presupuesto | Tras abrir la beta (§20) |
 | Evaluación CASA de Google | 500-4.500 USD al año según un tercero | Solo si se lee Gmail con ámbitos restringidos |
-| Firma electrónica | Pedir presupuesto al prestador cualificado | Plan 6, D0-FIRMA |
+| Firma electrónica | AutoFirma, sin coste; presupuesto del prestador cualificado solo si un piloto lo exige | Plan 6, D0-FIRMA |
 | Cuentas de desarrollador de Apple y Google | Precio oficial por verificar | Plan 7, I0-TIENDAS; solo si se aprueba la app nativa |
 | Verifactu como productor de software | Asesoría y, si procede, adaptación | Plan 6, D0-VERIFACTU |
 | Motor de expedientes (OCR y taller) | Incluido el servidor del taller en la opción C; el coste por página está por medir | Plan 3 |
@@ -620,15 +620,15 @@ La beta incluye las integraciones de §5. La identidad de terceros, la importaci
 |---|---|---|
 | 1 | Word y PDF | Consolidar la descarga que ya existe, notas fijadas a versión, estilos del despacho y comparación al recibir cambios. Complemento de Word en la beta (§5). Lo publican Tirant, Harvey, Legora y Prudencia (§2). Su distribución pasa por AppSource y sus requisitos de validación; la certificación Microsoft 365 App Compliance, sin confirmar si es obligatoria. |
 | 2 | Acceso y documentos | Mantener acceso propio. Validar Google y Microsoft en producción tras marca, dominio, privacidad y revisiones. Drive ha listado archivos de prueba. Verificar importación completa y OneDrive con datos ficticios. SharePoint empresarial también en la beta (§5). |
-| 3 | Correo | Conservar .eml y adjuntos. Primero, elegir un mensaje en Gmail u Outlook; la sincronización por asunto con reglas también entra en la beta (§5), con los ámbitos mínimos que permita, la autorización del administrador y la evaluación CASA si se exige. |
+| 3 | Correo | Conservar .eml y adjuntos. Primero, `.eml` y Outlook por Graph; en Gmail, ningún ámbito restringido (así no hace falta CASA, §23). La sincronización por asunto con reglas entra solo si los pilotos la piden y el propietario aprueba la evaluación CASA (decisión de gasto). |
 | 4 | Agenda y tareas | Agenda local, recordatorios y exportación ICS con plazos manuales. Crear eventos externos tras vista previa y aprobación. Mostrar conflictos si se mueve un evento. Tasks, To Do, Meet y Teams también en la beta (§5). |
 | 5 | Otros sistemas | CSV con vista previa, deshacer importación y referencias al gestor. API documentada y servidor MCP en la beta (§5). Dataverse solo con patrocinio de un cliente y licencia comprobada. |
 
 ### Microsoft 365 y Google Workspace, servicio por servicio
 
-Estado en la rama web según `web/INTEGRACIONES.md` (revisión `f6871cc`). Todo con datos de prueba; nada en producción.
+Estado en la web según `web/INTEGRACIONES.md` (revisión `f6871cc`, ya en `main`). Todo con datos de prueba; nada en producción.
 
-| Servicio | Estado en la rama | Primero en la beta | Después, también en la beta | Requisito del proveedor |
+| Servicio | Estado en la web | Primero en la beta | Después, también en la beta | Requisito del proveedor |
 |---|---|---|---|---|
 | Entrar con Google o Microsoft | Identidad y sesión probadas en local | Sí, junto al acceso propio con MFA | SSO SAML u OIDC del despacho | Verificación de la app de Google y del editor en Microsoft Entra |
 | Drive y OneDrive | Selector oficial abre y lista; apagado por defecto | Importar un archivo al asunto | SharePoint empresarial | Ámbito `drive.file`, sin acceso general |
@@ -658,7 +658,7 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 
 **Criterio de entrega.** Empezar por una prueba que falle y aplicar el cambio mínimo. Validar entradas con esquemas, contrastar con Postgres real aislado y comprobar teclado, móvil, errores y permisos. Conservar código y configuración medidos, informes sin sobrescribir y una vía para volver a la versión anterior.
 
-**Referencias.** En la rama web, `web/config/indice.ts`, `web/lib/nucleo/contratos.ts` y `web/config/planes.ts`. En el núcleo, [literalidad](../../src/core/quotes.ts), [auditoría](../../src/core/audit.ts) y [evaluador](../../eval/judge.ts).
+**Referencias.** En la web, `web/config/indice.ts`, `web/lib/nucleo/contratos.ts` y `web/config/planes.ts`. En el núcleo, [literalidad](../../src/core/quotes.ts), [auditoría](../../src/core/audit.ts) y [evaluador](../../eval/judge.ts).
 
 ## 28. Orden de trabajo hasta la beta
 
@@ -706,12 +706,12 @@ Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pe
 | Empresa y marca | Nombre provisional | Forma jurídica, alta fiscal, dominio, búsqueda de anterioridades y registro en la OEPM (§18), seguros | Propietario |
 | Legal y contratos | Mapa de diligencia (§15 a §19) | Condiciones solo para profesionales, encargo del art. 28, lista de subencargados, aviso legal, privacidad, cookies, evaluación «no alto riesgo» por escrito, lectura de la Circular 3/2026 | Propietario con asesoría |
 | Protección de datos | Diseño de roles y retención (§16 y §22) | Registro de actividades, EIPD de referencia, canal de derechos, ensayo de brecha en 72 h | Propietario con asesoría |
-| Seguridad | Aislamiento diseñado, tokens cifrados en la rama web | Controles de §20 probados, página de seguridad, prueba de intrusión externa, MFA obligatorio | Ingeniería y revisor independiente |
-| Infraestructura | Demo local | Opción C o A de §23 contratada, copias y restauración ensayadas, monitorización y secretos | Propietario |
+| Seguridad | Aislamiento diseñado, tokens cifrados en la web | Controles de §20 probados, página de seguridad, prueba de intrusión externa, MFA obligatorio | Ingeniería y revisor independiente |
+| Infraestructura | Demo local | Opción C de §23 (decidida) contratada tras el visto bueno, copias y restauración ensayadas, monitorización y secretos | Propietario |
 | Corpus | 12.504 normas del BOE, sincronización diaria a las 12:00 | 68 normas futuras sin trozos (#0013), normas aún no consolidadas, EUR-Lex | Ingeniería |
 | Chat | Medido en desarrollo (§3) | v1.2 ciega sellada y superada, verificador sin salidas inválidas (#0009) | Ingeniería con el prerregistro |
 | Comprobador de escritos | Diseño (§6) | Batería de 100 escritos y 500 referencias, cero coincidencias falsas observadas | Ingeniería |
-| Workspace | Rama web con asuntos, archivos, versiones y Word | Beta de §5 conectada al núcleo (§27) | Producto |
+| Workspace | Web (en `main`) con asuntos, archivos, versiones y Word | Beta de §5 conectada al núcleo (§27) | Producto |
 | Integraciones | Google Drive listado con archivos de prueba, tokens cifrados | Validación de Google y Microsoft en producción; complemento de Word y el resto de §5 | Producto |
 | Web pública | Demo grabada, método, comparador | Medición pública, centro de confianza, precios, textos legales revisados, accesibilidad WCAG 2.2 AA | Propietario y producto |
 | Precios y cobro | Propuesta (§9) | Saldo mensual por despacho, Stripe, emisor de facturas adaptado, prueba de factura y abono | Propietario |
@@ -721,8 +721,8 @@ Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pe
 
 ### Trabajo técnico que sigue abierto
 
-Resolver #0009 sin registrar contenido privado y alinear límites de contexto de chat y evaluación. T63 (Stryker incremental) y T67 (base de verificación aislada, #0012) ya están integrados; queda limpiar los esquemas huérfanos (#0011), cerrar T57B antes de incorporar vectores y auditar decisiones según D33. Conservar ensayos prerregistrados, etiquetas y recibos. El [límite D3](../DECISIONES.md) de 50 € para la API de Claude no cambia con la previsión de 200 USD/mes para Claude y 100 USD/mes para OpenAI.
+Resolver #0009 sin registrar contenido privado y alinear límites de contexto de chat y evaluación. T63 (Stryker incremental, con la calibración de `costeMB` pendiente) y T67 (base de verificación aislada, #0012) ya están integrados; queda calibrar `costeMB`, limpiar los esquemas huérfanos (#0011), cerrar T57B antes de incorporar vectores y auditar decisiones según D33. Conservar ensayos prerregistrados, etiquetas y recibos. El [límite D3](../DECISIONES.md) de 50 € para la API de Claude no cambia con la previsión de 200 USD/mes para Claude y 100 USD/mes para OpenAI.
 
 ### Fuentes del plan único
 
-La relación entre todos los planes y su estado está en el [mapa de planes](../PLANES.md). Integra [plan operativo](../../.projectmem/plan.md), [núcleo BOE](../superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md), [motor de expedientes](../superpowers/plans/2026-12-12-motor-expedientes.md) y el plan de empresa de esta ruta, versión inicial `e17e590`. Los anexos técnicos conservan el detalle de tareas y pruebas. Corte revisado en `main` · `3fa4a36` y `codex/web-workspace` · `37a7e8e`. La versión 3 añade los dossieres de [competencia incumbente](fuentes/2026-12-13-competencia-incumbentes.md), [nativos y gestores](fuentes/2026-12-13-competencia-nativos.md), [marco legal](fuentes/2026-12-13-marco-legal.md) y [plataformas](fuentes/2026-12-13-plataformas.md), consultados el 13/12/2026 con corte en `main` · `d3f0cec`. Las fuentes externas de la versión 2 se consultaron el 12/12/2026. Volver a comprobar legislación, precios, regiones, permisos y términos antes de contratar o publicar.
+La relación entre todos los planes y su estado está en el [mapa de planes](../PLANES.md). Integra [plan operativo](../../.projectmem/plan.md), [núcleo BOE](../superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md), [motor de expedientes](../superpowers/plans/2026-12-12-motor-expedientes.md) y el plan de empresa de esta ruta, versión inicial `e17e590`. Los anexos técnicos conservan el detalle de tareas y pruebas. Corte revisado en `main` · `3fa4a36` y `codex/web-workspace` · `37a7e8e` (la rama se fusionó después, `daf9142`). La versión 3 añade los dossieres de [competencia incumbente](fuentes/2026-12-13-competencia-incumbentes.md), [nativos y gestores](fuentes/2026-12-13-competencia-nativos.md), [marco legal](fuentes/2026-12-13-marco-legal.md) y [plataformas](fuentes/2026-12-13-plataformas.md), consultados el 13/12/2026 con corte en `main` · `d3f0cec`. Las fuentes externas de la versión 2 se consultaron el 12/12/2026. Volver a comprobar legislación, precios, regiones, permisos y términos antes de contratar o publicar.

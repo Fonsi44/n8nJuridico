@@ -56,9 +56,9 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **G-PROXY**: procesos trabajadores sin red a nivel del sistema y proxy de salida con lista permitida y registro
   independiente **por petición** (no por conexión), con la huella del cuerpo enviado, conciliado petición a petición con
   las autorizaciones de la puerta (spec §13).
-- **G-WEB-MIGRACION**: la web deja de crear expedientes propios (`escritura.ts:39` en la rama de la web): migración de
-  los existentes al motor por el adaptador `RepositorioDocumentos` y retirada del almacén anterior; encargo aparte a
-  Codex web (spec §7).
+- **G-WEB-MIGRACION**: la web deja de crear expedientes propios (`web/lib/expedientes/escritura.ts`, ya en `main`): migración de
+  los existentes al motor por el adaptador `RepositorioDocumentos` y retirada del almacén anterior; encargo del carril C o E, por
+  `codex.mjs` (spec §7).
 - Aceptación de fase: revisión de seguridad de Codex (D33) CONFORME, pruebas de fuga en verde y **E0-LEGAL
   terminado**.
 
@@ -88,7 +88,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **E3-NER**: Presidio + GLiNER (+ NER español si la licencia lo permite) en el taller; fusión de detecciones.
 - **E3-IDENTIDAD**: detección, identidad y correferencia separadas; ambiguas sin fusionar; confirmación humana de
   fusiones dudosas; marcadores reservados y estables; cuasi-identificadores agrupados para generalizar.
-- **E3-REVISION**: API de revisión (`GET/POST …/revision`) y pantalla en la web (encargo aparte a Codex web).
+- **E3-REVISION**: API de revisión (`GET/POST …/revision`) y pantalla en la web (encargo del carril C o E, por `codex.mjs`).
 - **Medición**: batería de seudonimización sellada; no se pasa a la Fase 4 sin cumplir los umbrales.
 
 ## Fase 4 · Análisis
@@ -122,8 +122,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   integraciones de la web; las huellas de binarios y pesos, en su primer uso, E1.)
 - **E5-LEGAL**: comprobar que E0-LEGAL sigue vigente con el producto final (el trabajo legal general está en el plan de
   plataforma y lanzamiento, `2026-12-13-plataforma-y-lanzamiento.md`).
-- **E5-DESPLIEGUE** (consume P5-DESPLIEGUE del Plan 8, que es su dueño; aquí, el taller, el OCR y la puerta de salida): hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE),
-  A (AWS Madrid) o E (Vercel + Neon), con el coste actualizado del plan de empresa §25 (C ≈ 113-132 €/mes; la estimación
+- **E5-DESPLIEGUE** (consume P5-DESPLIEGUE del Plan 8, que es su dueño; aquí, el taller, el OCR y la puerta de salida): hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE), decidida (plan de empresa §23);
+  A (AWS Madrid) o E (Vercel + Neon) solo con nueva decisión del propietario, con el coste actualizado del plan de empresa §25 (C ≈ 113-132 €/mes; la estimación
   de 25-45 € de la spec no incluía servidores separados) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
   gestor, observabilidad sin contenido.
 - **E5-BETA**: el motor entra en la beta completa con los diez pilotos del plan de empresa §11; métricas por lote

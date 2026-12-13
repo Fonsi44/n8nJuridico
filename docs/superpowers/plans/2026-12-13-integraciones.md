@@ -3,7 +3,7 @@
 > **Modo de ejecución (D7):** tarjetas encargadas a Codex CLI por carriles desde `main` (la web está fusionada en
 > `daf9142`; instrucciones del Plan 8, P1-INSTRUCCIONES). El paso a paso TDD va en cada ENCARGO.
 
-> **Estado (13/12/2026): sin empezar como plan.** En la rama web hay entrada con Google y Microsoft probada en local,
+> **Estado (13/12/2026): sin empezar como plan.** En `main` (web fusionada en `daf9142`) hay entrada con Google y Microsoft probada en local,
 > selector de Drive que abre y lista, OneDrive, calendarios, correo, Docs, Tasks, Meet y Teams preparados y apagados, y
 > tokens cifrados con 11 pruebas (`web/INTEGRACIONES.md`, `f6871cc`). Forma parte del Plan 4. Mapa: `docs/PLANES.md`.
 
@@ -12,7 +12,7 @@ por API o MCP, sin dar más permisos de los necesarios.
 
 **Diseño:** plan de empresa §5 y §26 (servicio por servicio). Sin spec propia: **aprobado por el propietario el 13/12/2026** («sí, apruebo los diseños de los planes 5 a 8»).
 
-**Archivos:** en la rama web, `web/lib/integraciones/`, `web/lib/correo/` y `web/app/integraciones/`; nuevos
+**Archivos:** en la web, `web/lib/integraciones/`, `web/lib/correo/` y `web/app/integraciones/`; nuevos
 `complementos/word/` (complemento) y `web/app/api/v1/` (API y MCP).
 
 ## Global Constraints
@@ -44,7 +44,8 @@ por API o MCP, sin dar más permisos de los necesarios.
   comprobador del Plan 5); publicación en AppSource.
 - **I2-CORREO**: `.eml` y Outlook por Microsoft Graph; en Gmail, ningún ámbito restringido (así no hace falta CASA,
   plan de empresa §23). Sincronización por asunto con reglas y ámbitos restringidos de Gmail solo si los pilotos lo
-  piden y el propietario aprueba la evaluación CASA (I0-GOOGLE).
+  piden y el propietario aprueba la evaluación CASA (I0-GOOGLE). El código actual de la web pide `gmail.readonly`
+  (`web/lib/integraciones/servicios.ts`, apagado por bandera): ese permiso se retira.
 - **I2-NUBE-ESCRITOS**: crear el borrador en Google Docs o Word en OneDrive; Tasks, To Do, Meet y Teams.
 
 ## Fase 3 · API, MCP y móvil
@@ -57,5 +58,7 @@ por API o MCP, sin dar más permisos de los necesarios.
 
 ## Dependencias y orden
 
-Fase 0 ya. Fase 1 tras el dominio y la marca del Plan 8. Fase 2 tras el comprobador (Plan 5, fase 2) e I0. Fase 3 tras
+Fase 0 ya. Fase 1 en local (datos ficticios, origen local) ya; en producción, tras el dominio y la marca del Plan 8 y la puerta
+remota. Fase 2: I2-WORD e I2-NUBE-ESCRITOS tras el comprobador (Plan 5, fase 2) e I0; I2-CORREO solo tras I0-GOOGLE (no
+consume el comprobador). Fase 3 tras
 los contratos estables entre web y núcleo (Plan 8) y la fase G del Plan 3.

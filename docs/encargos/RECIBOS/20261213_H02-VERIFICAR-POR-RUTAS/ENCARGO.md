@@ -13,8 +13,8 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
   local. La web está en `main` desde `daf9142` y la raíz la excluye de su lint (`eslint.config.mjs`).
 - La verificación del núcleo ya reutiliza su resultado por huella (`verificarProductoPush`, `verificar.mjs:58-74`) y
   Stryker va en incremental con sello diario (T63, `herramientas/verificar.mjs:100-133`).
-- La web solo acepta la base y el rol `web` (`web/lib/bd/conexion.ts:38`) y aísla cada prueba en un esquema propio.
-  Sus tests pasaron 206/206 en 10 s el 13/12/2026; `build` tarda unos segundos.
+- La web solo acepta la base y el rol `web` (`web/lib/bd/conexion.ts:38`) y aísla cada **archivo** de pruebas en un esquema propio (los casos de un archivo lo comparten).
+  *Corrección (auditoría D33 A10, 13/12/2026):* decía «cada prueba», y estaba mal. Sus tests pasaron 206/206 en 10 s el 13/12/2026; `build` tarda unos segundos.
 
 ## Lo que hay que hacer
 
