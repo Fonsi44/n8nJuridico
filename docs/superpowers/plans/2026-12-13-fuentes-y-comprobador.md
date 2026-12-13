@@ -53,12 +53,13 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 2 · Comprobador de escritos y artículo a fecha
 
-- **F2-REFERENCIAS**: detectar referencias explícitas y abreviaturas de legislación estatal en un texto; ambigüedad
-  «art. 9» con elección; distinguir 9, 9 bis y 9.1.
+- **F2-REFERENCIAS**: detectar referencias explícitas y abreviaturas de legislación estatal en un texto.
+  «Art. 9» sin norma exige elección incluso con una candidata. Distinguir 9, 9 bis y 9.1 y conservar los rangos del original.
+- **F2-DIMENSIONES**: identificación, tiempo y alcance por referencia, con los estados de §6. Tras F2-COMPARADOR,
+  reutilizar su límite de vigencia. Mantener la literalidad sin comprobar hasta F2-LITERALIDAD. Ningún vacío se aprueba.
 - **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras F2-DIMENSIONES.
-- **F2-DIMENSIONES**: identificación, literalidad, tiempo y alcance por referencia, con los estados de §6; nunca un
-  vacío como aprobado.
-- **F2-REVISION**: revisión versionada con huella, hallazgos y decisión humana; informe DOCX/PDF y JSON (§6).
+- **F2-REVISION**: reunir la detección y las cuatro dimensiones en una revisión versionada con huella,
+  hallazgos y decisión humana. Informe DOCX/PDF y JSON (§6).
 - **F2-MARCAS**: marcas de cambios entre dos redacciones (Myers por tokens, sin dependencias), antes de F2-COMPARADOR.
 - **F2-COMPARADOR**: redacción a una fecha, comparación entre dos versiones con marcas accesibles y enlace oficial.
 - **Medición**: batería del comprobador sellada; 0 coincidencias falsas observadas y detección ≥ 95 % (§13).

@@ -82,15 +82,17 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   titular, registrado en la actividad. Coordinador: si el miembro pertenece a otro despacho, el titular no puede
   restablecerlo (403) y lo resuelve G-MFA-MULTI.
 - **G-MFA-RECUPERACION**: códigos de recuperación y restablecimiento por el titular (decisión del propietario de G-MFA).
-- **G-MFA-UI**: pantallas del segundo factor (alta, códigos, verificación, recuperación y restablecimiento en el equipo).
-- **G-MFA-REINSCRIPCION**: reinscribir el factor desde un reto abierto (código de recuperación o TOTP) y regenerar códigos con TOTP; cierra las demás sesiones.
-- **G-MFA-UI-RECUPERACION**: pantalla de los códigos de recuperación, enlace «usar un código» y botón «restablecer» del
-  equipo, tras G-MFA-RECUPERACION y G-MFA-UI.
+- **G-MFA-UI**: alta y verificación del segundo factor, incluida la entrada en frío por `/cuenta/mfa`.
+  La descripción anterior atribuía por error la recuperación y el restablecimiento a esta entrega (#0066).
+- **G-MFA-REINSCRIPCION**: reinscribir el factor desde un reto abierto con un código de recuperación o TOTP.
+  Cerrar las demás sesiones al confirmar el nuevo factor. Regenerar códigos con TOTP conserva el factor y las sesiones.
+- **G-MFA-UI-RECUPERACION**: mostrar los códigos de recuperación, ofrecer «usar un código» y el restablecimiento
+  por el titular. Tras G-MFA-UI, G-MFA-RECUPERACION, G-MFA-REINSCRIPCION y la reparación de invitaciones del equipo.
 - **G-MFA-MULTI**: procedimiento de recuperación del segundo factor para quien pertenece a varios despachos.
 - **G-CONCILIACION**: marcas de petición y conciliación por periodo (faltantes informados, sobrantes y distintas invalidan), antes de G-PROXY.
 - **G-IDEMPOTENCIA**: claves de idempotencia por etapa (dominio puro), antes de G-COLA.
 - **G-CLAVES-RETENCION**: política de retención por categoría y ventanas de copias (35/30), separada de G-CLAVES-PERSISTIR.
-- **G-MFA-RECORRIDOS**: recorridos de Playwright y configuración del segundo factor, tras G-MFA-UI.
+- **G-MFA-RECORRIDOS**: recorridos de Playwright y configuración del segundo factor, tras G-MFA-UI y G-MFA-UI-RECUPERACION.
 - **G-PROXY-TRABAJADORB**: las pruebas reales de Darwin se omiten donde no se puede aplicar un perfil de sandbox.
 - **G-MFA-RECUPERACIONB**: reparación de G-MFA-RECUPERACION (sesión sin RESULTADO y prueba de invitaciones fuera de la lista).
 - **G-PROXY-AUTORIZACION**: registro de autorizaciones de un solo uso y contexto de la puerta (`vigentePorId`), antes de G-PROXY.

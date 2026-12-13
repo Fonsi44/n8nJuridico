@@ -53,10 +53,13 @@ seguridad, operación y pilotos, para abrir la beta completa.
   comprobación de origen), con una pasada base de los recorridos antes; hasta entonces, un solo carril de la web con
   Playwright a la vez.
 - **P1-INVITACION-UI**: la pantalla de equipo muestra una vez el código de invitación que devuelve
-  `PATCH /api/despacho {accion: 'incorporar'}`, y la persona invitada lo canjea en `POST /api/cuenta/invitaciones`;
-  hoy anuncia «Miembro añadido al equipo» (REVISION de P1-CUENTA-VERIFICACION). Tras G-MFA-UI.
+  `PATCH /api/despacho {accion: 'incorporar'}` y la persona invitada lo canjea en `POST /api/cuenta/invitaciones`.
+  Tras G-MFA-UI. La primera entrega se detuvo al comprobar el segundo canje.
+- **P1-INVITACION-UIB**: reparar el selector de la alerta dentro del formulario y comprobar en ambas cuentas
+  el canje de un solo uso, la retirada y la pérdida de acceso. Cierre conjunto con las dos tarjetas de invitación.
 - **P1-INVITACION-RECORRIDOS**: los seis recorridos que incorporan miembros pasan por la invitación y su aceptación
-  (`invitarYAceptar` en `web/recorridos/utiles.ts`); solo pruebas (#0051).
+  (`invitarYAceptar` en `web/recorridos/utiles.ts`). Se dio por hecha con 5/6 por error (#0062).
+  Se exigen 6/6 y la suite completa en la reparación (#0051).
 - **P1-CUENTA-UI**: mensajes de 429 en el alta y el inicio y la acción «Cerrar todas las sesiones» de P1-CUENTA.
 - **P1-CONTRATOS** (no se fija un contrato antes de tener al productor, F1-PROVEEDOR del Plan 5): contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se cierra

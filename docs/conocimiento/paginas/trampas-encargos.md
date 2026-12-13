@@ -1,7 +1,7 @@
 ---
 titulo: Trampas comprobadas al integrar encargos de Codex
-fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md]
-actualizado: 2026-12-11
+fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs]
+actualizado: 2026-12-14
 ---
 
 ## Los tests no dependen del `.git` del repositorio
@@ -20,5 +20,24 @@ migración y no podía tocar `tests/cache/migrate.test.ts`).
 
 Sin `DATABASE_URL`, los tests de base de datos se saltan y su código queda sin cobertura. `pnpm verificar` levanta el
 contenedor `db` (D27); sin dobles.
+
+## La alerta de un formulario se busca dentro del formulario
+
+En P1-INVITACION-UI el selector global de `alert` encontró también el anunciador de ruta de Next.
+Playwright se detuvo antes de la retirada (5/6 y 145/146). Limita por el nombre accesible del formulario,
+exige el mensaje completo y comprueba la pérdida de acceso al final, sin seleccionar por posición.
+
+## Pruebas de herramientas con las notas locales
+
+En `ea1f9dc`, tres pruebas de `advisor.test.mjs` recibieron contexto de las lecciones de projectmem en el
+principal donde esperaban una respuesta vacía. `gancho.mjs` lee los eventos del directorio de la herramienta.
+En una copia íntegra del índice con las dependencias disponibles, `node --test herramientas/lib/*.test.mjs`
+dio 301/301 antes de `1f276de`. Anota ambos resultados. Conserva los eventos y los ganchos intactos.
+
+## La cola y la base temporal son pasos diferentes
+
+En el núcleo, `pnpm mutar` encola Stryker. Para que la mutación focal use una base temporal, ejecuta
+`node herramientas/verificar.mjs producto pnpm mutar --mutate <fuente>` y comprueba la limpieza de
+`verif_*`. En `pnpm test <ruta>` la ruta va después del nombre del script sin un separador `--` intermedio.
 
 Ver [[encargos-codex]].
