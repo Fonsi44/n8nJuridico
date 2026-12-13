@@ -51,7 +51,9 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   `motor_prueba_<hex>` y la borra al terminar, para que los esquemas fijos `expediente` y `reid` no choquen entre pruebas
   paralelas; un rol de aplicación sin superusuario ni `bypassrls` (`motor_app` en producción; `motor_app_<hex>` temporal
   en pruebas, creado y borrado con su base), porque un superusuario se salta la RLS aunque sea FORCE; políticas que leen
-  `app.despacho_id` y `app.asunto_id` fijados con `SET LOCAL` en cada transacción.
+  `app.despacho_id`, `app.usuario_id` y `app.asunto_id` con `set_config(…, true)` en cada transacción. Dos roles (`motor_expediente`
+  y `motor_reid`) con LOGIN; el pool de la aplicación se conecta como ellos, no con `SET ROLE`. Límite: la RLS protege de
+  un filtro olvidado, no de SQL arbitrario; por eso el código de la aplicación no recibe el cliente crudo.
 
 - **G-CLAVES**: cifrado de sobre con dos claves por expediente; Llavero en desarrollo; borrado verificable con prueba de
   restauración tras borrado.
