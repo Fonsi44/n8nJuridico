@@ -138,19 +138,19 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | I0-TIENDAS | 7 | coordinador | 1 |  | hecha |
 | P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
 | D1-ASUNTOS | 6 | C | 2 | H13-STRYKER-WEB-PUERTA | hecha |
-| F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | pendiente |
+| F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | en-curso |
 | F1-INDICE | 5 | A | 2 |  | hecha |
 | F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | hecha |
 | F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | hecha |
 | G-AISLAMIENTO | 3 | B | 2 |  | hecha |
 | G-APROBACION | 3 | B | 2 |  | hecha |
-| G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | pendiente |
+| G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | en-curso |
 | G-CLAVES | 3 | B | 2 |  | hecha |
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | hecha |
-| G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-CLAVES | pendiente |
-| G-COLA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
+| G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | pendiente |
+| G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR | pendiente |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
-| G-PROXY | 3 | B | 2 |  | pendiente |
+| G-PROXY | 3 | B | 2 |  | en-curso |
 | G-REGISTROS | 3 | A | 2 |  | hecha |
 | G-SALIDA | 3 | B | 2 |  | hecha |
 | G-SALIDA-RED | 3 | B | 2 | G-SALIDA | pendiente |
