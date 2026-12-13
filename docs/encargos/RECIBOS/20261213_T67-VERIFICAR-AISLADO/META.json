@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T67-VERIFICAR-AISLADO",
+  "rama": "codex/verificar-aislado",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-verificar-aislado",
+  "base_oid": "4e0835259b59e47adb42e3f412963bc018abb960",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 256,
+  "lineas_diff": 163,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "b2c1d1878fc9ce5cb39d76f77228881e2cc4ccae90d9f6cdce1bb9bd94e3d8eb",
+  "fin_utc": "2026-12-12T23:30:35.751Z"
+}
