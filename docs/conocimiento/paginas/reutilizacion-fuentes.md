@@ -17,13 +17,14 @@ Lectura documentada, no dictamen jurídico. Detalle en la spec, §6.4.
   general del aviso de Hacienda (`hacienda.gob.es/es-ES/Paginas/Avisolegal.aspx`: uso comercial permitido para documentos
   sujetos a sus condiciones) **es una inferencia** del RD 1495/2011, no algo que diga la ficha; la atribución «Origen de los datos: Ministerio de Hacienda» es un
   **ejemplo** del aviso, la fecha se exige cuando consta en origen, y no se puede desnaturalizar el sentido. Régimen
-  general del RD 1495/2011 (arts. 7-8 y anexo), con posibles condiciones específicas. Corregido tras A08 (P2). Solo buscador HTML; el texto completo pide sesión (un 401 no se
-  fuerza). `robots.txt` vacío. Comprobado el 2026-12-12.
+  general del RD 1495/2011 (arts. 7-8 y anexo), con posibles condiciones específicas. Corregido tras A08 (P2). Solo buscador HTML, sin inicio de sesión: el documento (`/consultas/do/document`) responde 200 con
+  las cabeceras que envía la propia página (`X-Requested-With` y `Referer`) y 401 sin ellas; *corrección del 13/12/2026:*
+  decía que el texto completo pedía sesión, y estaba mal (comprobado con V0001-24, sin cookies ni credenciales). `robots.txt` vacío. Comprobado el 2026-12-12.
   **Decisión del propietario (D35):** se reutilizan por el RD 1495/2011, arts. 2.1 y 8.1, con las condiciones del art. 7;
   sigue siendo una lectura propia, no un dictamen. La Ley 37/2007, art. 3.3.b, excluye lo «obtenido por la
   Administración Tributaria»; lo leemos como datos de contribuyentes, no como las contestaciones que difunde por la LGT,
-  art. 86.2. **Acceso:** sin API ni volcado (la DGT lo descartó el 03/06/2026) y con el texto completo tras sesión; F5
-  no puede ingerirlas sin una vía de acceso permitida.
+  art. 86.2. **Acceso:** sin API ni volcado (la DGT lo descartó el 03/06/2026, sin prohibirlo); el texto completo es
+  público por la propia página, así que F5 puede leerlo a ritmo prudente, consulta a consulta y respetando `robots.txt`.
 - **TEAC** (criterios DYCTEA): páginas HTML por identificador con Criterio y Referencias normativas separados; licencia,
   previsiblemente la de Hacienda (sin confirmar). Sin `robots.txt`.
 - **DGSJFP** (recursos registrales y notariales): en el BOE (sección III), por su API de sumarios
