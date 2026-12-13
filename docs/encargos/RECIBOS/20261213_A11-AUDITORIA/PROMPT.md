@@ -8,7 +8,7 @@
 6. Temporales en tmp_codex/ (TMPDIR="$PWD/tmp_codex"). Nada fuera de este worktree.
 7. Fuentes web: respeta robots.txt y los límites de uso; nunca saltes un 403 ni un CAPTCHA. No llames a APIs de pago.
 8. Secretos: nunca en el repositorio; solo en .env.local, que no se versiona.
-8b. Sin MCP (D22): todo por CLI. Memoria del proyecto, solo lectura y desde el repo principal (el worktree no
+8b. Sin MCP (D22): todo por CLI. Memoria del proyecto, únicamente para consulta y desde el repo principal (el worktree no
     tiene los eventos): `cd /Users/fonsi/Documents/n8nJuridico && pjm brief`, `... && pjm search "<tema>"`,
     `... && pjm precheck <archivo>`. Decisiones y fallos van a RESULTADO.md; el coordinador los registra.
 8c. Salidas de más de ~20 líneas (tests, logs, JSON): redirígelas a tmp_codex/salidas/<nombre>.txt y lee solo
@@ -408,3 +408,28 @@ los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órden
 
 Entrega el dictamen razonado y los hallazgos con sus pruebas en `tmp_codex/RESULTADO.md`.
 Indica qué se verificó y qué queda pendiente. No pares a preguntar.
+
+## Reapertura (única, por la regla de parada)
+
+Tu dictamen: `git show 9073e12:docs/encargos/RECIBOS/20261213_A11-AUDITORIA/RESULTADO.md` (entró en ese mismo commit;
+*corrección:* la versión anterior de esta sección decía «commit siguiente a `9073e12`», y estaba mal). Correcciones, todas
+posteriores a `01c249d` y fuera del avance de la marca:
+
+- Documentación (A11-1, 2, 5, 6, 7 y 8, y el reparto de A11-3): `9073e12`.
+- Herramienta (A11-3 y A11-4): H08 integrada en `e8a3db3` (recibos `20261213_H08-COMPROBAR-RUTAS` y `_H08B-…`).
+- Causa común de A09-A11 (orden, carril y estado repetidos en prosa): tabla única `herramientas/tarjetas.json` con su
+  validador (H09, `fe95440`; datos en `bdd89c6`, `271e0e5`, `9e549f0` y `2277f5c`; tarjetas partidas en `3b43668`) y
+  prosa que remite a ella (`5a8115c`). Desde `9e549f0` y `2277f5c` el orden de fases que quitó `5a8115c` está en
+  `depende` (la tanda solo agrupa). Órdenes del coordinador en `2277f5c`, para que las repitas:
+  `node herramientas/tarjetas.mjs comprobar` → sin salida, código 0;
+  `node herramientas/tarjetas.mjs siguientes` → H05-STRYKER-WEB, H07-CALIBRAR, las verificaciones de la tanda 1
+  (D0-*, E0-LEGAL, E0-REGLAS, F0-BATERIAS, F0-CONSOLIDACION, I0-*, P0-DECISIONES), F1-FUTURAS, F1-INDICE,
+  F1-PROVEEDOR, T57B y la fase G salvo G-MFA (carril E, tras H05). Las viñetas de los planes aún nombran carril, tanda o
+  estado en unas treinta líneas; el cotejo del coordinador no halló ninguna en desacuerdo con la tabla tras corregir
+  P1-CONTRATOS, I2-WORD (publicación en I2-WORD-PUBLICAR) y P4-ISO. Compruébalo con tu propio barrido.
+- Posteriores que tocan lo auditado: D35 y su barrido (`0454726`, `ee70bc9`, `4b803f7`), cierre de D33 (H10, `b75b66a`)
+  y gancho del advisor (H11, `af915fb`).
+
+Verifica cada uno de los 8 hallazgos de A11 y los 7 abiertos de A10: corregido, declarado o abierto, con su prueba.
+La marca solo podrá avanzar hasta `01c249d`; la regla de parada fijada antes sigue igual. Lo posterior a `01c249d` lo
+cubrirá la siguiente auditoría.
