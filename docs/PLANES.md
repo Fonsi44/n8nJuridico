@@ -116,6 +116,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | H11 | herramientas | 0 | 0 |  | hecha |
 | H13-STRYKER-WEB-PUERTA | 8 | 0 | 0 | H05-STRYKER-WEB | pendiente |
 | H15-LECCIONES | herramientas | 0 | 0 |  | hecha |
+| H16-GANCHOS | herramientas | 0 | 0 | H15-LECCIONES | en-curso |
 | P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
 | P1-T67B | 8 | 0 | 0 |  | hecha |
 | D0-CONFLICTOS | 6 | coordinador | 1 |  | pendiente |
@@ -142,7 +143,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-AISLAMIENTO | 3 | B | 2 |  | pendiente |
 | G-APROBACION | 3 | B | 2 |  | hecha |
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | pendiente |
-| G-CLAVES | 3 | B | 2 |  | en-curso |
+| G-CLAVES | 3 | B | 2 |  | hecha |
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | pendiente |
 | G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-CLAVES | pendiente |
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
