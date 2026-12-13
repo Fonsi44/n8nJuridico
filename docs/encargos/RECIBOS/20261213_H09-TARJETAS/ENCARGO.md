@@ -26,20 +26,19 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
     "8": "docs/superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md",
     "herramientas": null
   },
-  "tandas": [ { "id": "0", "etapa": "1" }, { "id": "1", "etapa": "0" }, { "id": "2", "etapa": "2" },
-              { "id": "3", "etapa": "3" }, { "id": "4", "etapa": "4" }, { "id": "R", "etapa": "4bis" } ],
+  "tandas": ["0", "1", "2", "3", "4", "R"],
   "tarjetas": [
     { "id": "H04-CARRILES", "plan": "8", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha" }
   ]
 }
 ```
 
-- Un solo orden por tarjeta: su `tanda`. El orden de las tandas es el del array `tandas`, y la etapa del plan de empresa
-  §28 sale de la tanda (`etapa`), nunca de la tarjeta. Una tarea que ocupa dos tandas se parte en dos tarjetas.
+- Un solo orden por tarjeta: su `tanda`, en el orden del array `tandas`. No hay campo de etapa: el plan de empresa §28
+  citará tandas. Una tarea que ocupa dos tandas se parte en dos tarjetas.
 - `id`: `^[A-Z][0-9]?-[A-Z0-9-]+$` o `^[A-Z][0-9]{2}[A-Z]?(-[A-Z0-9-]+)?$` (admite `T57B`), único.
 - `plan`: una clave de `planes`. Si su valor es una ruta, la tarjeta se coteja con ese archivo; si es `null` (tarjetas
   de herramientas o del plan del proyecto), queda exenta del cotejo. El mapa vive en el JSON, no en el código.
-- `carril`: una clave de `carriles.json` o `"coordinador"` o `"propietario"`. `tanda`: un `id` de `tandas`.
+- `carril`: una clave de `carriles.json` o `"coordinador"` o `"propietario"`. `tanda`: un valor de `tandas`.
   `estado`: `pendiente`, `en-curso`, `hecha` o `retirada`. `depende`: ids de la tabla. Ningún campo admite `null`.
 
 ## Lo que hay que hacer
@@ -53,7 +52,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
      comas antes de los dos puntos también se definen (`- **F5-EURLEX**, **F5-DOCTRINA**, **F5-CONVENIOS**: …`). Cada id
      definido en un plan debe estar en la tabla con ese `plan`, y cada id de la tabla con plan de ruta, definido en él.
    - `tablaMarkdown(datos)` → la tabla, ordenada por tanda (orden de `tandas`) e id, con columnas id | plan | carril | tanda |
-     etapa (de la tanda) | depende | estado.
+     depende | estado.
 2. `herramientas/tarjetas.mjs`, CLI sin dependencias, con `--help` (como las demás) y tres órdenes:
    `comprobar` (valida, coteja los planes y comprueba que el bloque de `docs/PLANES.md` entre
    `<!-- tarjetas:inicio -->` y `<!-- tarjetas:fin -->`, que ya existe vacío, coincide con `tablaMarkdown`; sale con 1
