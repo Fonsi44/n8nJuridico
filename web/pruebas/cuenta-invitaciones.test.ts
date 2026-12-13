@@ -56,7 +56,7 @@ async function crear(email: string, local = false): Promise<Cuenta> {
   const cuenta = await confirmar.json();
   expect(cuenta.correo).toBe(email);
   navegadores.set(cuenta.id, cookies);
-  return cuenta;
+  return { id: cuenta.id, correo: cuenta.correo };
 }
 
 beforeAll(async () => {

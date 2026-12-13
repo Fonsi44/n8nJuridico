@@ -5,16 +5,24 @@ import { z } from "zod";
 import { transaccion } from "../bd/conexion";
 import { fallo, json } from "../http";
 import { cifrar, descifrar } from "../integraciones/cifrado";
+import {
+  formatoCodigoRecuperacion,
+  generarCodigosRecuperacion,
+  usarCodigoRecuperacion,
+} from "./recuperacion";
 import type { Cuenta } from "./sesion";
 import { codificarBase32, decodificarBase32, verificarTotp } from "./totp";
 
-const confirmacion = z.strictObject({
-  accion: z.literal("confirmar"),
-  codigo: z.string().regex(/^[0-9]{6}$/),
-});
+const confirmacion = z.discriminatedUnion("accion", [
+  z.strictObject({ accion: z.literal("confirmar"), codigo: z.string().regex(/^[0-9]{6}$/) }),
+  z.strictObject({
+    accion: z.literal("recuperar"),
+    codigo: z.string().regex(formatoCodigoRecuperacion),
+  }),
+]);
 export const solicitudMfa = z.discriminatedUnion("accion", [
   z.strictObject({ accion: z.literal("preparar") }),
-  confirmacion,
+  ...confirmacion.options,
 ]);
 
 export const invalida = () => fallo("Revise los datos del segundo factor.");
@@ -168,7 +176,26 @@ export async function confirmarReto(
   const clave = claveMfa();
   const estado = await bloquear(c, reto);
   if (estado instanceof Response) return { respuesta: estado };
+  if (datos.data.accion === "recuperar") {
+    if (!estado.factor || !(await usarCodigoRecuperacion(c, estado.id, datos.data.codigo))) {
+      return { respuesta: await registrarFallo(c, estado.id) };
+    }
+    return completarReto(c, estado);
+  }
   return verificarFactor(c, reto, estado, clave, datos.data.codigo);
+}
+
+async function completarReto(
+  c: PoolClient,
+  { id, correo }: Estado,
+  codigosRecuperacion?: string[],
+): Promise<Resultado> {
+  await c.query("DELETE FROM retos_mfa WHERE cuenta_id=$1", [id]);
+  const cuenta = { id, correo };
+  return {
+    cuenta,
+    respuesta: json(codigosRecuperacion ? { ...cuenta, codigosRecuperacion } : cuenta),
+  };
 }
 
 async function verificarFactor(
@@ -178,7 +205,7 @@ async function verificarFactor(
   clave: Buffer,
   codigo: string,
 ): Promise<Resultado> {
-  const { id, correo, factor, alta, ultimo, ahora } = estado;
+  const { id, factor, alta, ultimo, ahora } = estado;
   const sobre = factor ?? alta;
   if (!sobre) return { respuesta: await registrarFallo(c, id) };
   const contexto = "mfa:factor:" + id;
@@ -195,8 +222,7 @@ async function verificarFactor(
     paso,
     id,
   ]);
-  if (!factor) await c.query("DELETE FROM sesiones WHERE cuenta_id=$1", [id]);
-  await c.query("DELETE FROM retos_mfa WHERE cuenta_id=$1", [id]);
-  const cuenta = { id, correo };
-  return { cuenta, respuesta: json(cuenta) };
+  if (factor) return completarReto(c, estado);
+  await c.query("DELETE FROM sesiones WHERE cuenta_id=$1", [id]);
+  return completarReto(c, estado, await generarCodigosRecuperacion(c, id));
 }

@@ -44,7 +44,7 @@ export async function completarAlta(
     if (confirmar.status() !== 200) throw Error();
     const cuenta = await confirmar.json();
     if (cuenta.correo !== correo || typeof cuenta.id !== "string" || !cuenta.id) throw Error();
-    return cuenta;
+    return { id: cuenta.id, correo: cuenta.correo };
   } catch {
     throw Error("No se pudo completar el segundo factor de la cuenta de prueba.");
   }

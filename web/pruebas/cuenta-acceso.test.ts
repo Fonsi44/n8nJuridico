@@ -68,7 +68,8 @@ test("#0017 el alta provisional tiene sesión pero la identidad verificada empie
   expect(alta.status).toBe(202);
   expect(await cuentaActual()).toBeNull();
   expect(await alta.json()).toEqual({ mfa: true });
-  const previa = await completarAlta();
+  const { codigosRecuperacion, ...previa } = await completarAlta();
+  expect(codigosRecuperacion.length).toBe(10);
   expect(previa).toEqual({ correo, id: expect.any(String) });
   expect(await cuentaActual()).toEqual(previa);
   const origen = await transaccion((c) =>
@@ -127,6 +128,7 @@ test("#0017 el alta provisional tiene sesión pero la identidad verificada empie
       "sesiones",
       "factores_mfa",
       "retos_mfa",
+      "codigos_recuperacion_mfa",
       "identidades",
       "conexiones",
       "miembros",
@@ -159,7 +161,12 @@ test("una contraseña inicia sesión solo con la clave correcta y el alta repeti
   const semilla = await preparar();
   const restante = 30000 - (Date.now() % 30000);
   if (restante < 500) await new Promise((resolver) => setTimeout(resolver, restante));
-  const primera = await completarAlta(semilla, new Date(Date.now() - 30000));
+  const { codigosRecuperacion, ...primera } = await completarAlta(
+    semilla,
+    new Date(Date.now() - 30000),
+  );
+  expect(codigosRecuperacion.length).toBe(10);
+  expect(primera).toStrictEqual({ correo, id: expect.any(String) });
   const repetida = await POST(peticion(correo, "una clave diferente"));
   expect(repetida.status).toBe(409);
   expect(await repetida.json()).toEqual({

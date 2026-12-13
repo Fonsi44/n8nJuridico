@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { POST as restablecer } from "../app/api/cuenta/mfa/restablecer/route";
 import { POST } from "../app/api/cuenta/mfa/route";
 import { POST as alta } from "../app/api/cuenta/route";
 import { PATCH as despacho } from "../app/api/despacho/route";
@@ -9,6 +10,8 @@ import { POST as inicio, DELETE as cerrar } from "../app/api/sesion/route";
 import { transaccion } from "../lib/bd/conexion";
 import { descifrar } from "../lib/integraciones/cifrado";
 import { configuracionAuth } from "../lib/cuenta/auth";
+import { iniciarReto } from "../lib/cuenta/mfa";
+import { usarCodigoRecuperacion } from "../lib/cuenta/recuperacion";
 import * as sesiones from "../lib/cuenta/sesion";
 import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
 import { aleatorio, prepararEsquema } from "./aislamiento";
@@ -138,7 +141,9 @@ test("el primer factor no publica sesión ni da acceso al despacho", async () =>
   await consultar("INSERT INTO sesiones VALUES ('anterior',$1,now()+interval '1 day')", id);
   const r = await confirmar(codigo(semilla));
   expect(r.status).toBe(200);
-  expect(await r.json()).toEqual({ id, correo: entrada.correo });
+  const { codigosRecuperacion, ...identidad } = await r.json();
+  expect(codigosRecuperacion.length).toBe(10);
+  expect(identidad).toStrictEqual({ id, correo: entrada.correo });
   expect(await sesiones.cuentaActual()).toEqual({ id, correo: entrada.correo });
   expect(principal.get(sesion)?.opciones).toEqual({ ...atributos, maxAge: 604800 });
   expect(principal.get(reto)).toEqual({
@@ -409,7 +414,10 @@ test.each(["google", "microsoft-entra-id"])(
     expect(await sesiones.cuentaActual()).toBeNull();
     const r = await confirmar(codigo(await semillaAlta()));
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ correo: email, id: expect.any(String) });
+    const { codigosRecuperacion, ...identidad } = await r.json();
+    expect(codigosRecuperacion.length).toBe(10);
+    expect(identidad).toStrictEqual({ correo: email, id: expect.any(String) });
+    expect(await sesiones.cuentaActual()).toStrictEqual(identidad);
     principal = navegador();
     expect(await signIn({ user: {}, account, profile })).toBe("/cuenta/mfa");
     expect(await sesiones.cuentaActual()).toBeNull();
@@ -544,4 +552,127 @@ test("iniciar otro reto descarta el vencido sin renovar su plazo", async () => {
   expect(
     await consultar("SELECT vence>now() AS vigente FROM retos_mfa WHERE cuenta_id=$1", id),
   ).toEqual([{ vigente: true }]);
+});
+
+async function confirmarConHoraDeBase(semilla: Buffer) {
+  const [{ ahora }] = await consultar("SELECT clock_timestamp() AS ahora");
+  return confirmar(codigoTotp(semilla, ahora));
+}
+
+test("la fila de contador sin semilla permite preparar el alta y luego solo verificar", async () => {
+  const { id, entrada } = await registrar();
+  expect(
+    await consultar("SELECT semilla_cifrada, ultimo FROM factores_mfa WHERE cuenta_id=$1", id),
+  ).toStrictEqual([{ semilla_cifrada: null, ultimo: null }]);
+  const semilla = await semillaAlta();
+  expect(await sesiones.cuentaActual()).toBeNull();
+  expect(principal.get(sesion)).toBeUndefined();
+  expect((await confirmarConHoraDeBase(semilla)).status).toBe(200);
+  expect((await inicio(peticion(entrada))).status).toBe(202);
+  expect(await (await preparar()).json()).toStrictEqual({ modo: "verificar" });
+});
+
+test("el contador solo no admite recuperación y el titular lo retira una sola vez", async () => {
+  const { id: actor } = await registrar();
+  const semilla = await semillaAlta();
+  expect((await confirmarConHoraDeBase(semilla)).status).toBe(200);
+  const [{ despacho_id }] = await consultar(
+    "SELECT despacho_id FROM miembros WHERE cuenta_id=$1",
+    actor,
+  );
+  const correo = datos().correo;
+  const [{ id }] = await consultar(
+    "INSERT INTO cuentas(correo,verificada) VALUES ($1,true) RETURNING id",
+    correo,
+  );
+  await consultar("INSERT INTO miembros VALUES ($1,$2,'miembro')", despacho_id, id);
+  const miembro = navegador();
+  await contexto.run(miembro, async () => {
+    expect(await iniciarReto(async () => ({ id, correo }))).toBe(true);
+    const contador = () =>
+      consultar("SELECT semilla_cifrada,fallos FROM factores_mfa WHERE cuenta_id=$1", id);
+    expect(await contador()).toEqual([{ semilla_cifrada: null, fallos: 0 }]);
+    const codigo = "0123456789abcdefabcd";
+    await consultar(
+      "INSERT INTO codigos_recuperacion_mfa(cuenta_id,huella) VALUES ($1,$2)",
+      id,
+      createHash("sha256").update(codigo).digest("hex"),
+    );
+    const uso = () =>
+      consultar("SELECT usado_en FROM codigos_recuperacion_mfa WHERE cuenta_id=$1", id);
+    expect(await transaccion((c) => usarCodigoRecuperacion(c, id, codigo))).toBe(false);
+    expect(await uso()).toEqual([{ usado_en: null }]);
+    expect((await mfa({ accion: "recuperar", codigo })).status).toBe(401);
+    expect(await contador()).toEqual([{ semilla_cifrada: null, fallos: 1 }]);
+    expect(await uso()).toEqual([{ usado_en: null }]);
+    expect(await consultar("SELECT 1 FROM sesiones WHERE cuenta_id=$1", id)).toEqual([]);
+    expect(await consultar("SELECT 1 FROM retos_mfa WHERE cuenta_id=$1", id)).toHaveLength(1);
+    expect(miembro.get(sesion)).toBeUndefined();
+  });
+
+  const ajeno = "https://otra.test";
+  expect((await contexto.run(miembro, () => restablecer(peticion({}, ajeno)))).status).toBe(401);
+  expect((await restablecer(peticion({}, ajeno))).status).toBe(403);
+  expect((await restablecer(peticion({}))).status).toBe(400);
+  const propio = await restablecer(peticion({ miembroId: actor }));
+  expect(propio.status).toBe(403);
+  expect(await propio.json()).toStrictEqual({
+    message: "No puede restablecer su propio segundo factor.",
+  });
+  const actividad = () =>
+    consultar(
+      "SELECT despacho_id,actor_id,detalle FROM actividad_despacho WHERE despacho_id=$1",
+      despacho_id,
+    );
+  expect(await actividad()).toEqual([]);
+  for (let i = 0; i < 2; i++) {
+    const respuesta = await restablecer(peticion({ miembroId: id }));
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toStrictEqual({ message: "Segundo factor restablecido." });
+    for (const tabla of ["factores_mfa", "codigos_recuperacion_mfa", "retos_mfa", "sesiones"]) {
+      expect(await consultar("SELECT 1 FROM " + tabla + " WHERE cuenta_id=$1", id)).toEqual([]);
+    }
+    expect(await actividad()).toStrictEqual([
+      {
+        despacho_id,
+        actor_id: actor,
+        detalle: "Segundo factor restablecido para " + correo,
+      },
+    ]);
+  }
+
+  await contexto.run(miembro, async () => {
+    await iniciarReto(async () => ({ id, correo }));
+    expect((await confirmarConHoraDeBase(await semillaAlta())).status).toBe(200);
+    const denegada = await restablecer(peticion({ miembroId: randomUUID() }));
+    expect(denegada.status).toBe(403);
+    expect(await denegada.json()).toStrictEqual({
+      message: "Solo el titular puede gestionar el despacho.",
+    });
+  });
+  const [otro] = await consultar("INSERT INTO despachos DEFAULT VALUES RETURNING id");
+  await consultar("INSERT INTO miembros VALUES ($1,$2,'titular')", otro.id, id);
+  const multiple = await restablecer(peticion({ miembroId: id }));
+  expect(multiple.status).toBe(403);
+  expect(await multiple.json()).toStrictEqual({
+    message: "No se puede restablecer desde aquí. Contacte con soporte.",
+  });
+  expect(await actividad()).toHaveLength(1);
+});
+
+test("completarAlta limita el resultado de los recorridos a la identidad", async () => {
+  const { completarAlta } = await import("../recorridos/utiles");
+  const { id, entrada } = await registrar();
+  const request = {
+    async post(_ruta: string, { data }: { data: unknown }) {
+      const r = await mfa(data);
+      return { status: () => r.status, json: () => r.json() };
+    },
+  };
+  const cuenta = await completarAlta(
+    request as unknown as import("@playwright/test").APIRequestContext,
+    entrada.correo,
+  );
+  expect(Object.keys(cuenta).sort()).toEqual(["correo", "id"]);
+  expect(cuenta).toStrictEqual({ id, correo: entrada.correo });
 });
