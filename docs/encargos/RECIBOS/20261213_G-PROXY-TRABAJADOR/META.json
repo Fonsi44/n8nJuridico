@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-PROXY-TRABAJADOR",
+  "rama": "codex/proxy-trabajador",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-proxy-trabajador",
+  "base_oid": "9f5a9dc16f2abc69c2ea1a10606154a78c881f10",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 509,
+  "lineas_diff": 352,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "4d932f5c1bd2f6d94d1b11f3b93729473ca7c90564df2e18db5d2ca291ee54c2",
+  "fin_utc": "2026-12-13T21:17:00.942Z"
+}

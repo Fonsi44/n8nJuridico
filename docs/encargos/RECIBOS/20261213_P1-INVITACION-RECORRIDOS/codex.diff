@@ -1,0 +1,163 @@
+diff --git a/web/recorridos/clientes.spec.ts b/web/recorridos/clientes.spec.ts
+index 2f642cf..ad22306 100644
+--- a/web/recorridos/clientes.spec.ts
++++ b/web/recorridos/clientes.spec.ts
+@@ -1,6 +1,6 @@
+ import { randomUUID } from "node:crypto";
+ import { expect, test } from "@playwright/test";
+-import { accesible, captura, conCuenta } from "./utiles";
++import { accesible, captura, conCuenta, invitarYAceptar } from "./utiles";
+ 
+ const visible = process.env.PRUEBA_CONEXIONES === "1";
+ test("incorporo una ficha propia, compruebo quién puede verla y puedo retirarla sin invitar al contacto", async ({
+@@ -129,7 +129,7 @@ test("las fichas siguen los permisos por asunto, incluidos el alta y la retirada
+   await conCuenta(page);
+   const correo = randomUUID() + "@ejemplo.test";
+   const miembro = await conCuenta({ request }, correo);
+-  await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
++  await invitarYAceptar(page.request, request, correo);
+   const { id, acceso } = await (
+     await page.request.post("/api/expedientes", { data: { nombre: "Asunto privado" } })
+   ).json();
+diff --git a/web/recorridos/correos.spec.ts b/web/recorridos/correos.spec.ts
+index cfbe859..4f7ce87 100644
+--- a/web/recorridos/correos.spec.ts
++++ b/web/recorridos/correos.spec.ts
+@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
+ import { randomUUID } from "node:crypto";
+ import { mensajePropio } from "../pruebas/mensaje";
+ import { pdfDePrueba } from "../pruebas/archivos";
+-import { conCuenta, accesible, captura } from "./utiles";
++import { conCuenta, accesible, captura, invitarYAceptar } from "./utiles";
+ 
+ test("incorporo un mensaje elegido con su PDF y solo veo el texto al abrirlo en el expediente", async ({
+   page,
+@@ -109,9 +109,7 @@ test("la asignación al expediente rige el correo y el adjunto también después
+   await conCuenta(page);
+   const correo = randomUUID() + "@ejemplo.test";
+   const miembro = await conCuenta({ request }, correo);
+-  expect(
+-    (await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } })).ok(),
+-  ).toBe(true);
++  await invitarYAceptar(page.request, request, correo);
+   const { id, acceso } = await (
+     await page.request.post("/api/expedientes", { data: { nombre: "Correspondencia propia" } })
+   ).json();
+diff --git a/web/recorridos/documentos.spec.ts b/web/recorridos/documentos.spec.ts
+index 0ad3f0e..573933e 100644
+--- a/web/recorridos/documentos.spec.ts
++++ b/web/recorridos/documentos.spec.ts
+@@ -1,6 +1,6 @@
+ import { randomUUID } from "node:crypto";
+ import { test, expect, type APIRequestContext } from "@playwright/test";
+-import { accesible, captura, conCuenta } from "./utiles";
++import { accesible, captura, conCuenta, invitarYAceptar } from "./utiles";
+ import { imagenDePrueba, pdfDePrueba, wordDePrueba } from "../pruebas/archivos";
+ 
+ const cabeceras = {
+@@ -70,7 +70,7 @@ test("el acceso al contenido depende del expediente, también tras retirar un mi
+   expect((await request.get(ruta)).status()).toBe(401);
+   const correo = randomUUID() + "@ejemplo.test";
+   const miembro = await conCuenta({ request }, correo);
+-  await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
++  await invitarYAceptar(page.request, request, correo);
+   const archivo = await wordDePrueba();
+   const enviar = { data: archivo, headers: cabeceras };
+   expect((await request.post(ruta, enviar)).status()).toBe(404);
+diff --git a/web/recorridos/expedientes.spec.ts b/web/recorridos/expedientes.spec.ts
+index 6f33949..8ebf676 100644
+--- a/web/recorridos/expedientes.spec.ts
++++ b/web/recorridos/expedientes.spec.ts
+@@ -1,6 +1,6 @@
+ import { randomUUID } from "node:crypto";
+ import { expect, test } from "@playwright/test";
+-import { accesible, captura, conCuenta } from "./utiles";
++import { accesible, captura, conCuenta, invitarYAceptar } from "./utiles";
+ 
+ test("puedo abrir un expediente privado, anotar, fechar una tarea y marcarla como hecha", async ({
+   page,
+@@ -56,7 +56,17 @@ test("el titular puede incorporar una cuenta al despacho y retirarla", async ({
+   await centro.getByRole("button", { name: "Guardar nombre" }).click();
+   await expect(centro.getByRole("heading", { name: "Estudio del Prado", exact: true })).toBeVisible();
+   await centro.getByLabel("Correo del miembro").fill(correo);
+-  await centro.getByRole("button", { name: "Añadir miembro" }).click();
++  await invitarYAceptar(page.request, request, correo, async () => {
++    const respuesta = page.waitForResponse(
++      (res) =>
++        res.request().method() === "PATCH" &&
++        new URL(res.url()).pathname === "/api/despacho" &&
++        res.request().postDataJSON()?.accion === "incorporar",
++    );
++    await centro.getByRole("button", { name: "Añadir miembro" }).click();
++    return respuesta;
++  });
++  await page.reload();
+   await expect(centro.getByText(correo, { exact: true })).toBeVisible();
+   await expect(centro.getByText("Miembro", { exact: true })).toBeVisible();
+   await captura(page, "despacho");
+@@ -79,8 +89,7 @@ test("se comprueba el permiso al compartir, al retirar el acceso y al guardar an
+   const ruta = "/api/expedientes/" + (await crear.json()).id;
+   expect((await request.get(ruta)).status()).toBe(404);
+   const equipo = "/api/despacho";
+-  const incorporar = await page.request.patch(equipo, { data: { accion: "incorporar", correo } });
+-  expect(incorporar.status()).toBe(200);
++  await invitarYAceptar(page.request, request, correo);
+   expect((await request.get(ruta)).status()).toBe(404);
+   const permiso = await page.request.patch(ruta, { data: { accion: "compartir", compartido: true } });
+   expect(permiso.status()).toBe(200);
+diff --git a/web/recorridos/redaccion.spec.ts b/web/recorridos/redaccion.spec.ts
+index 2a36373..ae07597 100644
+--- a/web/recorridos/redaccion.spec.ts
++++ b/web/recorridos/redaccion.spec.ts
+@@ -1,6 +1,6 @@
+ import { randomUUID } from "node:crypto";
+ import { expect, test, type Page } from "@playwright/test";
+-import { conCuenta, accesible, captura } from "./utiles";
++import { conCuenta, accesible, captura, invitarYAceptar } from "./utiles";
+ 
+ async function abrirDesdeConsulta(page: Page) {
+   await conCuenta(page);
+@@ -112,7 +112,7 @@ test("el borrador sigue privado al compartir y las citas de un expediente ajeno
+   const guardado = await page.request.put(ruta, { data: { escrito, version: null } });
+   expect(guardado.status()).toBe(200);
+   expect(guardado.headers()["cache-control"]).toContain("no-store");
+-  await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
++  await invitarYAceptar(page.request, request, correo);
+   await page.request.patch(base, { data: { accion: "compartir", compartido: true } });
+   const otro = await request.get(ruta);
+   expect(otro.status()).toBe(200);
+diff --git a/web/recorridos/utiles.ts b/web/recorridos/utiles.ts
+index 1b5ded2..3457b05 100644
+--- a/web/recorridos/utiles.ts
++++ b/web/recorridos/utiles.ts
+@@ -1,6 +1,6 @@
+ import { randomUUID } from "node:crypto";
+ import AxeBuilder from "@axe-core/playwright";
+-import { expect, type APIRequestContext, type Page } from "@playwright/test";
++import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
+ import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
+ 
+ export async function accesible(pagina: Page) {
+@@ -63,3 +63,22 @@ export async function conCuenta(page: Pick<Page, "request">, correo?: string) {
+   const cuenta = await completarAlta(page.request, datos.correo);
+   return correo ? cuenta : datos;
+ }
++
++export async function invitarYAceptar(
++  titular: APIRequestContext,
++  invitado: APIRequestContext,
++  correo: string,
++  invitarDesdePantalla?: () => Promise<Pick<APIResponse, "status" | "json">>,
++): Promise<void> {
++  const invitacion = invitarDesdePantalla
++    ? await invitarDesdePantalla()
++    : await titular.patch("/api/despacho", { data: { accion: "incorporar", correo } });
++  expect(invitacion.status(), "Estado de la invitación").toBe(200);
++  const datos = await invitacion.json().catch(() => null);
++  const message = datos?.message;
++  if (typeof message !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(message)) {
++    throw new Error("La respuesta de invitación carece de un código válido.");
++  }
++  const canje = await invitado.post("/api/cuenta/invitaciones", { data: { codigo: message } });
++  expect(canje.status(), "Estado del canje").toBe(200);
++}

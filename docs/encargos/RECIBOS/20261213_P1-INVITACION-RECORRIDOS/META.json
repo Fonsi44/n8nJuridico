@@ -1,0 +1,16 @@
+{
+  "tarjeta": "P1-INVITACION-RECORRIDOS",
+  "rama": "codex/invitacion-recorridos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-invitacion-recorridos",
+  "base_oid": "f05b9efeb827ad086a7c8d9550218feec12f6e9e",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 152,
+  "lineas_diff": 56,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7e2065cbe4f57b233bb04c6426360c0d48185c536e2e535629535b34ad89a320",
+  "fin_utc": "2026-12-13T21:17:41.412Z"
+}

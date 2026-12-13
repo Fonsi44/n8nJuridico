@@ -148,9 +148,9 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-CLAVES | 3 | B | 2 |  | hecha |
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | hecha |
 | G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | hecha |
-| G-CLAVES-RETENCION | 3 | B | 2 | G-CLAVES | en-curso |
+| G-CLAVES-RETENCION | 3 | B | 2 | G-CLAVES | hecha |
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | en-curso |
-| G-CONCILIACION | 3 | B | 2 | G-SALIDA | en-curso |
+| G-CONCILIACION | 3 | B | 2 | G-SALIDA | hecha |
 | G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | hecha |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI, G-MFA-UI-RECUPERACION | pendiente |
