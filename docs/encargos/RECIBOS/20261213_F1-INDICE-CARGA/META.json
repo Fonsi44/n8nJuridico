@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F1-INDICE-CARGA",
+  "rama": "codex/indice-carga",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-indice-carga",
+  "base_oid": "e85906faa7795e06ec249dd0e9ebb41d1808954f",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 272,
+  "lineas_diff": 162,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "fbe39f986c7507079f09f7a9f33a72c1f24338b3f7c5758249f56c3b1bbfb01a",
+  "fin_utc": "2026-12-13T16:31:39.855Z"
+}

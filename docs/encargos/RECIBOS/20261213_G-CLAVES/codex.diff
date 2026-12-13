@@ -1,0 +1,419 @@
+diff --git a/src/expediente/adaptadores/claves-memoria.ts b/src/expediente/adaptadores/claves-memoria.ts
+new file mode 100644
+index 0000000..c14e4b1
+--- /dev/null
++++ b/src/expediente/adaptadores/claves-memoria.ts
+@@ -0,0 +1,49 @@
++import type { AlmacenClaves, ParEnvuelto } from '../claves/almacen';
++import type { RegistroBorrados } from '../claves/borrado';
++import type { Envuelta, Expediente } from '../claves/sobre';
++
++function indice(ref: Expediente): string {
++  return JSON.stringify([ref.despacho, ref.expediente]);
++}
++
++function copiar(par: ParEnvuelto): ParEnvuelto {
++  const copia = (e: Envuelta) => ({ idMaestra: e.idMaestra, sobre: Buffer.from(e.sobre) });
++  return { contenido: copia(par.contenido), equivalencias: copia(par.equivalencias) };
++}
++
++export class AlmacenMemoria implements AlmacenClaves {
++  readonly #pares = new Map<string, ParEnvuelto>();
++
++  leer(ref: Expediente): ParEnvuelto | undefined {
++    const par = this.#pares.get(indice(ref));
++    return par && copiar(par);
++  }
++
++  insertar(ref: Expediente, par: ParEnvuelto): void {
++    const id = indice(ref);
++    if (this.#pares.has(id)) throw new Error('Ya existen claves');
++    this.#pares.set(id, copiar(par));
++  }
++
++  eliminar(ref: Expediente): void {
++    this.#pares.delete(indice(ref));
++  }
++
++  instantanea(): AlmacenMemoria {
++    const copia = new AlmacenMemoria();
++    for (const [id, par] of this.#pares) copia.#pares.set(id, copiar(par));
++    return copia;
++  }
++}
++
++export class RegistroMemoria implements RegistroBorrados {
++  readonly #borrados = new Map<string, Expediente>();
++
++  registrar(ref: Expediente): void {
++    this.#borrados.set(indice(ref), { despacho: ref.despacho, expediente: ref.expediente });
++  }
++
++  listar(): Expediente[] {
++    return Array.from(this.#borrados.values(), id => ({ ...id }));
++  }
++}
+diff --git a/src/expediente/claves/almacen.ts b/src/expediente/claves/almacen.ts
+new file mode 100644
+index 0000000..4dc4e52
+--- /dev/null
++++ b/src/expediente/claves/almacen.ts
+@@ -0,0 +1,52 @@
++import { randomBytes } from 'node:crypto';
++import { aplicarBorrados, borrarClaves, estaBorrado, type RegistroBorrados } from './borrado';
++import { desenvolver, envolver, type Envuelta, type Expediente, type Maestra, type TipoClave } from './sobre';
++
++export type ParEnvuelto = Readonly<Record<TipoClave, Envuelta>>;
++
++export interface AlmacenClaves {
++  leer(ref: Expediente): ParEnvuelto | undefined;
++  insertar(ref: Expediente, par: ParEnvuelto): void; // atómico, sin reemplazo
++  eliminar(ref: Expediente): void; // idempotente
++}
++
++export class ServicioClaves {
++  readonly #almacen: AlmacenClaves;
++  readonly #registro: RegistroBorrados;
++  readonly #maestra: Maestra;
++
++  constructor(almacen: AlmacenClaves, registro: RegistroBorrados, maestra: Maestra) {
++    aplicarBorrados(almacen, registro);
++    this.#almacen = almacen;
++    this.#registro = registro;
++    this.#maestra = maestra;
++  }
++
++  #exigirActivo(ref: Expediente): void {
++    if (estaBorrado(this.#registro, ref)) throw new Error('Borrado');
++  }
++
++  crear(ref: Expediente): void {
++    this.#exigirActivo(ref);
++    const nueva = (tipo: TipoClave) => {
++      const clave = randomBytes(32);
++      try {
++        return envolver(this.#maestra, { ...ref, tipo }, clave);
++      } finally {
++        clave.fill(0);
++      }
++    };
++    this.#almacen.insertar(ref, { contenido: nueva('contenido'), equivalencias: nueva('equivalencias') });
++  }
++
++  obtener(ref: Expediente, tipo: TipoClave): Buffer {
++    this.#exigirActivo(ref);
++    const par = this.#almacen.leer(ref);
++    if (!par) throw new Error('Sin claves');
++    return desenvolver(this.#maestra, { ...ref, tipo }, par[tipo]);
++  }
++
++  borrar(ref: Expediente): void {
++    borrarClaves(this.#almacen, this.#registro, ref);
++  }
++}
+diff --git a/src/expediente/claves/borrado.ts b/src/expediente/claves/borrado.ts
+new file mode 100644
+index 0000000..84b9706
+--- /dev/null
++++ b/src/expediente/claves/borrado.ts
+@@ -0,0 +1,28 @@
++import type { AlmacenClaves } from './almacen';
++import type { Expediente } from './sobre';
++
++// Independiente de la copia del almacén. Las lecturas deben ser completas o lanzar.
++export interface RegistroBorrados {
++  registrar(ref: Expediente): void;
++  listar(): readonly Expediente[];
++}
++
++export function estaBorrado(registro: RegistroBorrados, ref: Expediente): boolean {
++  return registro.listar().some(id => id.despacho === ref.despacho && id.expediente === ref.expediente);
++}
++
++function purgar(almacen: AlmacenClaves, ref: Expediente): void {
++  almacen.eliminar(ref);
++  if (almacen.leer(ref)) throw new Error('Persisten claves');
++}
++
++export function aplicarBorrados(almacen: AlmacenClaves, registro: RegistroBorrados): void {
++  for (const ref of registro.listar()) purgar(almacen, ref);
++}
++
++export function borrarClaves(almacen: AlmacenClaves, registro: RegistroBorrados, ref: Expediente): void {
++  // Si la purga falla, la marca ya impide el acceso y permite reintentar.
++  registro.registrar({ despacho: ref.despacho, expediente: ref.expediente });
++  if (!estaBorrado(registro, ref)) throw new Error('Borrado sin registrar');
++  purgar(almacen, ref);
++}
+diff --git a/src/expediente/claves/sobre.ts b/src/expediente/claves/sobre.ts
+new file mode 100644
+index 0000000..7a10e6e
+--- /dev/null
++++ b/src/expediente/claves/sobre.ts
+@@ -0,0 +1,52 @@
++import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
++
++export type Expediente = Readonly<{ despacho: string; expediente: string }>;
++export type TipoClave = 'contenido' | 'equivalencias';
++type Contexto = Expediente & { readonly tipo: TipoClave };
++type Objeto = Contexto & { readonly objeto: string };
++export type Maestra = Readonly<{ id: string; clave: Buffer }>;
++export type Envuelta = Readonly<{ idMaestra: string; sobre: Buffer }>;
++
++const VERSION = 1;
++const FIN_IV = 1 + 12;
++const INICIO_DATOS = FIN_IV + 16;
++
++// La tupla distingue los límites de los campos y separa objetos de envolturas.
++function aad(ctx: Contexto, uso: 'objeto' | 'clave', id: string): Buffer {
++  return Buffer.from(JSON.stringify([VERSION, ctx.despacho, ctx.expediente, ctx.tipo, uso, id]));
++}
++
++function sellar(clave: Buffer, asociado: Buffer, datos: Buffer): Buffer {
++  const iv = randomBytes(12);
++  const cifra = createCipheriv('aes-256-gcm', clave, iv);
++  cifra.setAAD(asociado);
++  const carga = cifra.update(datos);
++  const fin = cifra.final();
++  return Buffer.concat([Buffer.from([VERSION]), iv, cifra.getAuthTag(), carga, fin]);
++}
++
++function abrir(clave: Buffer, asociado: Buffer, sobre: Buffer): Buffer {
++  if (sobre.length < INICIO_DATOS || sobre[0] !== VERSION) throw new Error('Sobre inválido');
++  const lector = createDecipheriv('aes-256-gcm', clave, sobre.subarray(1, FIN_IV), { authTagLength: 16 });
++  lector.setAAD(asociado);
++  lector.setAuthTag(sobre.subarray(FIN_IV, INICIO_DATOS));
++  return Buffer.concat([lector.update(sobre.subarray(INICIO_DATOS)), lector.final()]);
++}
++
++export function cifrar(clave: Buffer, ctx: Objeto, datos: Buffer): Buffer {
++  return sellar(clave, aad(ctx, 'objeto', ctx.objeto), datos);
++}
++
++export function descifrar(clave: Buffer, ctx: Objeto, sobre: Buffer): Buffer {
++  return abrir(clave, aad(ctx, 'objeto', ctx.objeto), sobre);
++}
++
++export function envolver(maestra: Maestra, ctx: Contexto, clave: Buffer): Envuelta {
++  if (clave.length !== 32) throw new Error('Longitud de clave inválida');
++  return { idMaestra: maestra.id, sobre: sellar(maestra.clave, aad(ctx, 'clave', maestra.id), clave) };
++}
++
++export function desenvolver(maestra: Maestra, ctx: Contexto, envuelta: Envuelta): Buffer {
++  if (maestra.id !== envuelta.idMaestra) throw new Error('Maestra distinta');
++  return abrir(maestra.clave, aad(ctx, 'clave', maestra.id), envuelta.sobre);
++}
+diff --git a/tests/expediente/claves/almacen.test.ts b/tests/expediente/claves/almacen.test.ts
+new file mode 100644
+index 0000000..404bb29
+--- /dev/null
++++ b/tests/expediente/claves/almacen.test.ts
+@@ -0,0 +1,66 @@
++import { randomBytes } from 'node:crypto';
++import { expect, test, vi } from 'vitest';
++import * as sobre from '../../../src/expediente/claves/sobre';
++import { ServicioClaves } from '../../../src/expediente/claves/almacen';
++import { AlmacenMemoria, RegistroMemoria } from '../../../src/expediente/adaptadores/claves-memoria';
++
++const ref = { despacho: 'a', expediente: 'b:c' };
++const maestra = { id: 'm1', clave: randomBytes(32) };
++
++test('limpia ambas claves temporales aunque falle la segunda envoltura y no inserta medio par', () => {
++  const almacen = new AlmacenMemoria();
++  const servicio = new ServicioClaves(almacen, new RegistroMemoria(), maestra);
++  const temporales: Buffer[] = [];
++  const envolver = sobre.envolver;
++  const espia = vi.spyOn(sobre, 'envolver').mockImplementation((m, ctx, clave) => {
++    temporales.push(clave);
++    if (ctx.tipo === 'equivalencias') throw new Error('Fallo al envolver');
++    return envolver(m, ctx, clave);
++  });
++  try {
++    expect(() => servicio.crear(ref)).toThrow('Fallo al envolver');
++    expect(almacen.leer(ref)).toBeUndefined();
++    expect(temporales.length).toBe(2);
++    expect(temporales.every(c => c.equals(Buffer.alloc(32)))).toBe(true);
++  } finally {
++    espia.mockRestore();
++  }
++});
++
++test('dos claves aleatorias por expediente y despacho, sin sobrescribir ni compartir buffers', () => {
++  const almacen = new AlmacenMemoria();
++  const servicio = new ServicioClaves(almacen, new RegistroMemoria(), maestra);
++  const vistas: Buffer[] = [];
++  for (const id of [ref, { ...ref, expediente: 'b' }, { ...ref, despacho: 'd' },
++    { despacho: 'a:b', expediente: 'c' }]) {
++    expect(() => servicio.obtener(id, 'contenido')).toThrow('Sin claves');
++    servicio.crear(id);
++    for (const tipo of ['contenido', 'equivalencias'] as const) {
++      const clave = servicio.obtener(id, tipo);
++      expect(clave.length).toBe(32);
++      expect(vistas.some(v => v.equals(clave))).toBe(false);
++      vistas.push(clave);
++      expect(almacen.leer(id)![tipo].sobre.includes(clave)).toBe(false);
++    }
++  }
++  expect(() => servicio.crear(ref)).toThrow('Ya existen');
++  const copia = almacen.leer(ref)!;
++  copia.contenido.sobre.fill(0);
++  servicio.obtener(ref, 'contenido').fill(0);
++  expect(servicio.obtener(ref, 'contenido').equals(vistas[0]!)).toBe(true);
++});
++
++test('no abre con otra maestra ni al mover las dos envolturas a otro expediente', () => {
++  const almacen = new AlmacenMemoria();
++  const registro = new RegistroMemoria();
++  const servicio = new ServicioClaves(almacen, registro, maestra);
++  servicio.crear(ref);
++  const otro = new ServicioClaves(almacen, registro, { ...maestra, clave: randomBytes(32) });
++  expect(() => otro.obtener(ref, 'contenido')).toThrow();
++  const destino = { ...ref, expediente: 'otro' };
++  const par = almacen.leer(ref)!;
++  almacen.insertar(destino, par);
++  par.contenido.sobre.fill(0);
++  expect(almacen.leer(destino)!.contenido.sobre.equals(par.contenido.sobre)).toBe(false);
++  expect(() => servicio.obtener(destino, 'contenido')).toThrow();
++});
+diff --git a/tests/expediente/claves/borrado.test.ts b/tests/expediente/claves/borrado.test.ts
+new file mode 100644
+index 0000000..d915f18
+--- /dev/null
++++ b/tests/expediente/claves/borrado.test.ts
+@@ -0,0 +1,72 @@
++import { randomBytes } from 'node:crypto';
++import { expect, test, vi } from 'vitest';
++import { ServicioClaves } from '../../../src/expediente/claves/almacen';
++import { AlmacenMemoria, RegistroMemoria } from '../../../src/expediente/adaptadores/claves-memoria';
++import { cifrar, descifrar } from '../../../src/expediente/claves/sobre';
++
++const ref = { despacho: 'd', expediente: 'e' };
++const objeto = { ...ref, tipo: 'contenido', objeto: 'o' } as const;
++const maestra = { id: 'm', clave: randomBytes(32) };
++
++function preparar() {
++  const almacen = new AlmacenMemoria();
++  const registro = new RegistroMemoria();
++  const servicio = new ServicioClaves(almacen, registro, maestra);
++  servicio.crear(ref);
++  return { almacen, registro, servicio };
++}
++
++test('al restaurar purga antes de servir y protege otros expedientes y despachos', () => {
++  const { almacen, registro, servicio } = preparar();
++  const vecinos = [{ ...ref, despacho: 'otro' }, { ...ref, expediente: 'otro' }];
++  for (const id of vecinos) servicio.crear(id);
++  const datos = Buffer.from('documento');
++  const sobre = cifrar(servicio.obtener(ref, objeto.tipo), objeto, datos);
++  const abrir = (s: ServicioClaves) => descifrar(s.obtener(ref, objeto.tipo), objeto, sobre);
++  expect(abrir(servicio)).toEqual(datos);
++  const copia = almacen.instantanea();
++  servicio.borrar(objeto);
++  servicio.borrar(ref);
++  expect(registro.listar()).toEqual([ref]);
++  expect(almacen.leer(ref)).toBeUndefined();
++  expect(() => abrir(servicio)).toThrow('Borrado');
++  expect(copia.leer(ref)).toBeDefined();
++  const restaurado = new ServicioClaves(copia, registro, maestra);
++  expect(copia.leer(ref)).toBeUndefined();
++  expect(() => abrir(restaurado)).toThrow('Borrado');
++  expect(() => restaurado.obtener(ref, 'equivalencias')).toThrow('Borrado');
++  expect(() => restaurado.crear(ref)).toThrow('Borrado');
++  for (const id of vecinos) {
++    expect(restaurado.obtener(id, 'contenido').equals(servicio.obtener(id, 'contenido'))).toBe(true);
++  }
++});
++
++test('la indisponibilidad bloquea el arranque y el acceso incluso después de iniciar', () => {
++  const { almacen, registro, servicio } = preparar();
++  vi.spyOn(registro, 'listar').mockImplementation(() => { throw new Error('Sin registro'); });
++  const lectura = vi.spyOn(almacen, 'leer');
++  expect(() => new ServicioClaves(almacen, registro, maestra)).toThrow('Sin registro');
++  expect(() => servicio.obtener(ref, 'contenido')).toThrow('Sin registro');
++  expect(() => servicio.crear({ ...ref, expediente: 'nuevo' })).toThrow('Sin registro');
++  expect(lectura).not.toHaveBeenCalled();
++});
++
++test('no elimina sin registro confirmado y detecta si el almacén conserva las claves', () => {
++  const { almacen, registro, servicio } = preparar();
++  vi.spyOn(registro, 'registrar').mockImplementationOnce(() => {});
++  expect(() => servicio.borrar(ref)).toThrow('Borrado sin registrar');
++  expect(almacen.leer(ref)).toBeDefined();
++  vi.spyOn(almacen, 'eliminar').mockImplementation(() => {});
++  expect(() => servicio.borrar(ref)).toThrow('Persisten claves');
++  expect(() => servicio.obtener(ref, 'contenido')).toThrow('Borrado');
++  expect(() => new ServicioClaves(almacen, registro, maestra)).toThrow('Persisten claves');
++});
++
++test('un servicio ya abierto observa los borrados externos y el registro aísla sus datos', () => {
++  const { registro, servicio } = preparar();
++  const mutable = { ...ref };
++  registro.registrar(mutable);
++  mutable.despacho = 'otro';
++  Object.assign(registro.listar()[0]!, { expediente: 'otro' });
++  expect(() => servicio.obtener(ref, 'contenido')).toThrow('Borrado');
++});
+diff --git a/tests/expediente/claves/sobre.test.ts b/tests/expediente/claves/sobre.test.ts
+new file mode 100644
+index 0000000..3e85503
+--- /dev/null
++++ b/tests/expediente/claves/sobre.test.ts
+@@ -0,0 +1,58 @@
++import { createDecipheriv, randomBytes } from 'node:crypto';
++import { expect, test } from 'vitest';
++import { cifrar, descifrar, envolver, desenvolver } from '../../../src/expediente/claves/sobre';
++
++const contexto = { despacho: 'a', expediente: 'b:c', tipo: 'contenido' } as const;
++const objeto = { ...contexto, objeto: 'doc' };
++const clave = randomBytes(32);
++const datos = Buffer.from('contenido');
++
++test('v1 se puede leer con AES-256-GCM, IV de 12 bytes, etiqueta de 16 y AAD versionado', () => {
++  const sobre = cifrar(clave, objeto, datos);
++  expect(sobre[0]).toBe(1);
++  expect(sobre.length).toBe(29 + datos.length);
++  const lector = createDecipheriv('aes-256-gcm', clave, sobre.subarray(1, 13));
++  lector.setAuthTag(sobre.subarray(13, 29));
++  lector.setAAD(Buffer.from(JSON.stringify([1, 'a', 'b:c', 'contenido', 'objeto', 'doc'])));
++  expect(Buffer.concat([lector.update(sobre.subarray(29)), lector.final()])).toEqual(datos);
++  expect(sobre.subarray(1, 13).equals(cifrar(clave, objeto, datos).subarray(1, 13))).toBe(false);
++  for (const texto of [datos, Buffer.alloc(0), randomBytes(123)]) {
++    expect(descifrar(clave, objeto, cifrar(clave, objeto, texto))).toEqual(texto);
++  }
++});
++
++test('rechaza otra clave, AAD distinto y colisiones por concatenación', () => {
++  const sobre = cifrar(clave, objeto, datos);
++  expect(() => descifrar(randomBytes(32), objeto, sobre)).toThrow();
++  for (const cambio of [
++    { despacho: 'x' }, { expediente: 'x' }, { tipo: 'equivalencias' as const },
++    { objeto: 'x' }, { despacho: 'a:b', expediente: 'c' },
++  ]) {
++    expect(() => descifrar(clave, { ...objeto, ...cambio }, sobre)).toThrow();
++  }
++});
++
++test('rechaza truncamiento, otra versión y cambios de IV, etiqueta o carga', () => {
++  const sobre = cifrar(clave, objeto, datos);
++  for (const i of [0, 1, 13, 29]) {
++    const copia = Buffer.from(sobre);
++    copia[i] = copia.readUInt8(i) ^ 1;
++    expect(() => descifrar(clave, objeto, copia)).toThrow();
++  }
++  expect(() => descifrar(clave, objeto, sobre.subarray(0, 28))).toThrow('Sobre inválido');
++});
++
++test('autentica id de maestra y uso de la envoltura, incluso con el mismo material', () => {
++  const maestra = { id: 'm1', clave: randomBytes(32) };
++  const envuelta = envolver(maestra, contexto, clave);
++  expect(envuelta.idMaestra).toBe('m1');
++  expect(desenvolver(maestra, contexto, envuelta).equals(clave)).toBe(true);
++  const otra = { ...maestra, id: 'm2' };
++  expect(() => desenvolver(otra, contexto, envuelta)).toThrow('Maestra distinta');
++  expect(() => desenvolver(maestra, contexto, { ...envuelta, idMaestra: otra.id })).toThrow('Maestra distinta');
++  expect(() => desenvolver(otra, contexto, { ...envuelta, idMaestra: otra.id })).toThrow();
++  expect(() => desenvolver(maestra, { ...contexto, tipo: 'equivalencias' }, envuelta)).toThrow();
++  expect(() => descifrar(maestra.clave, { ...contexto, objeto: 'm1' }, envuelta.sobre)).toThrow();
++  expect(() => envolver(maestra, contexto, randomBytes(31))).toThrow('Longitud de clave inválida');
++  expect(() => cifrar(randomBytes(16), objeto, datos)).toThrow();
++});

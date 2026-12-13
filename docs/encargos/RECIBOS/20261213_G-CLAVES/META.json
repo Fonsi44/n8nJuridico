@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-CLAVES",
+  "rama": "codex/claves",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-claves",
+  "base_oid": "e85906faa7795e06ec249dd0e9ebb41d1808954f",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 401,
+  "lineas_diff": 377,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "fd2bde72fcf4130b929b789ccabb5c7e1e739d74c0974e1b117a472be058a412",
+  "fin_utc": "2026-12-13T16:33:49.805Z"
+}
