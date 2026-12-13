@@ -23,8 +23,10 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 1. `comprobarEncargo` rechaza toda entrada de «## Archivos que puedes tocar» que sea un directorio existente (o que
    termine en `/`), con el mensaje «es un directorio: lista archivos».
 2. Acepta un archivo **nuevo** (que no exista) bajo `db/migrations/` o `web/migraciones/` si su nombre es
-   `NNN_<carril>_<nombre>.sql`, con `<carril>` igual al `Carril:` del encargo, `NNN` de tres cifras y `<nombre>` en
-   minúsculas con guiones bajos. Las migraciones existentes siguen siendo compartidas.
+   `NNN_<carril>_<nombre>.sql`, con `<carril>` igual al `Carril:` del encargo **en minúscula**, `NNN` igual al siguiente
+   número libre de ese directorio (el migrador de la web exige `^\d{3}_[a-z0-9_]+\.sql$` y números seguidos,
+   `web/lib/bd/migraciones.ts:11`) y `<nombre>` en minúsculas con guiones bajos. Las migraciones existentes siguen siendo
+   compartidas; si dos carriles eligen el mismo número, el coordinador renumera al integrar.
 3. Actualizar `docs/conocimiento/paginas/encargos-codex.md` sin pasar de 60 líneas.
 
 ## Comprobación previa
@@ -39,7 +41,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 ## Tests
 
-- Primero en rojo: directorio existente rechazado; ruta con `/` final rechazada; migración nueva con el carril propio
+- Primero en rojo: directorio existente rechazado; ruta con `/` final rechazada; migración nueva con el carril propio en minúscula y el siguiente número
   aceptada en `db/migrations/` y en `web/migraciones/`; con otro carril, sin número de tres cifras o con mayúsculas,
   rechazada; migración existente rechazada (compartida). Los tests no dependen del `.git` (directorios de prueba en
   `tmp_codex/`).
