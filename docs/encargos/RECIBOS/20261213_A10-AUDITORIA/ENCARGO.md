@@ -369,3 +369,11 @@ los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órden
 
 Entrega el dictamen razonado y los hallazgos con sus pruebas en `tmp_codex/RESULTADO.md`.
 Indica qué se verificó y qué queda pendiente. No pares a preguntar.
+
+## Reapertura (única, por la regla de parada)
+
+Tu dictamen está en `git show b9df988:docs/encargos/RECIBOS/20261213_A10-AUDITORIA/RESULTADO.md`. El autor corrigió en su
+sitio los 8 P2 y los 3 P3 en `b9df988` (además, `fc3dc8d` registra la aprobación de los diseños de los planes 5 a 8).
+Verifica, de solo lectura y con las mismas prohibiciones, cada uno de los 11 hallazgos: corregido, declarado o abierto,
+con su prueba, y que ninguna corrección introduce una afirmación sin respaldo. El alcance sigue siendo hasta
+`8a86846` más las correcciones; di hasta qué commit cubre el dictamen. Dictamen final: CONFORME o los hallazgos que queden.
