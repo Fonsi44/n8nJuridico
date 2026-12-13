@@ -145,22 +145,41 @@ test("P2-13: pre-push comprueba el árbol enviado y pasa su OID a gitleaks con e
   // El doble de Git resuelve los OID de fixture sin crear commits.
   escribir("bin/git", `#!/bin/sh
 if [ "$3" = rev-parse ] && [ "$4" = --verify ]; then printf "%s\n" "$OID"; exit 0; fi
+if [ "$1" = cat-file ] && [ "$2" = -t ]; then echo commit; exit 0; fi
 exec "$GIT_REAL" "$@"
 `, 0o755);
-  for (const binario of ["node", "actionlint", "lychee", "osv-scanner", "pnpm"]) {
+  for (const binario of ["node", "actionlint", "lychee", "osv-scanner"]) {
     escribir(`bin/${binario}`, '#!/bin/sh\ntest "$(cat docs/README.md)" = "Documento del árbol"\n', 0o755);
   }
   escribir("bin/gitleaks", '#!/bin/sh\ntest "$2" = "--log-opts=$OID" && test "$(cat docs/README.md)" = "Documento del árbol"\n', 0o755);
+  escribir("bin/pnpm", `#!/bin/sh
+test "$(cat docs/README.md)" = "Documento del árbol" || exit 1
+if [ "$1" = verificar ]; then
+  echo "producto ejecutado"
+  test "$#" = 1 && test "$N8N_STRYKER_OID" = "$OID" && test "$N8N_STRYKER_INCREMENTAL" = "$RUTA"
+fi
+`, 0o755);
   const cero = "0".repeat(oid.length);
   assert.match(git("status", "--porcelain").toString(), /^AM docs\/README\.md$/m);
   assert.match(git("status", "--porcelain").toString(), /^\?\? bin\/$/m);
   const ejecutar = (punta) => spawnSync(process.execPath, ["herramientas/verificar.mjs", "push"], {
     cwd: dir, encoding: "utf8",
     input: `refs/heads/otra ${punta} refs/heads/otra ${cero}\n(delete) ${cero} refs/heads/borrada ${punta}\n`,
-    env: { ...env, PATH: `${dir}/bin:${env.PATH}`, GIT_REAL: gitReal, OID: punta },
+    env: { ...env, PATH: `${dir}/bin:${env.PATH}`, GIT_REAL: gitReal, OID: punta,
+      N8N_VERIFICADOS_DIR: path.join(dir, "marcas"),
+      N8N_STRYKER_INCREMENTAL: "tmp_codex/inc.json", RUTA: path.join(dir, "tmp_codex/inc.json") },
   });
   const salida = ejecutar(oid);
   assert.equal(salida.status, 0, salida.stderr);
+  assert.match(salida.stdout, /producto ejecutado/);
+  const conSello = (fecha) => {
+    escribir("tmp_codex/sello-completa.json", JSON.stringify({ oid, fecha }));
+    const r = ejecutar(oid);
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  assert.match(conSello(new Date().toISOString()), /producto ya verificado/);
+  assert.match(conSello(new Date(0).toISOString()), /producto ejecutado/);
   const fallo = ejecutar(oidInvalido);
   assert.equal(fallo.status, 1, fallo.stderr);
   assert.match(fallo.stderr, new RegExp(`verificar: ${oidInvalido}: lint de docs:`));

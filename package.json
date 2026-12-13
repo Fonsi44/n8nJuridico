@@ -14,7 +14,7 @@
     "test:live": "N8N_LIVE=1 vitest run tests/live",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0",
-    "verificar": "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c 'sin_mutantes=; for arg do shift; case \"$arg\" in --sin-mutantes) sin_mutantes=1;; *) set -- \"$@\" \"$arg\";; esac; done; pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados || exit $?; [ -n \"$sin_mutantes\" ] || exec pnpm mutar \"$@\"' --",
+    "verificar": "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs producto sh -c 'sin_mutantes=; for arg do shift; case \"$arg\" in --sin-mutantes) sin_mutantes=1;; *) set -- \"$@\" \"$arg\";; esac; done; pnpm typecheck && pnpm lint && pnpm test:cobertura && pnpm duplicados || exit $?; [ -n \"$sin_mutantes\" ] && exit 0; if [ -n \"$N8N_STRYKER_OID\" ]; then exec node herramientas/verificar.mjs mutaciones-push; fi; exec pnpm mutar \"$@\"' --",
     "eval": "tsx --env-file=.env.local eval/cli.ts",
     "contradicciones:medir": "tsx --env-file-if-exists=.env.local eval/medir-contradicciones.ts",
     "contradicciones:validar": "tsx eval/contradicciones.ts",

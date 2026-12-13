@@ -1,7 +1,7 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
-actualizado: 2026-12-11
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+actualizado: 2026-12-12
 ---
 
 ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
@@ -17,6 +17,11 @@ actualizado: 2026-12-11
 - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
 - **pre-push** → `verificar.mjs push`: admite cambios locales. Para cada OID de commit enviado, materializa y comprueba su árbol con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
   `pnpm verificar` incluye cobertura y Stryker. Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
+  Push e `integrar` usan Stryker incremental en `~/.local/state/n8njuridico/stryker/incremental.json`
+  (configurable con `N8N_STRYKER_INCREMENTAL`). `pnpm mutar` sigue sin incremental por defecto. El umbral es del 85 %.
+- **Pasada completa**. Si falta un sello válido o tiene más de 24 h, el siguiente push o integración comprueba el producto
+  aunque su huella esté guardada. Usa `--incremental --force` para cubrir cambios de configuración y datos de prueba.
+  Solo el éxito renueva `sello-completa.json` (fecha y commit). Orden manual con Docker: `node herramientas/verificar.mjs mutaciones-completas`.
 - **CI** (en cada push y PR, sin Stryker; Stryker semanal) → [[ci]].
 - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
 - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.

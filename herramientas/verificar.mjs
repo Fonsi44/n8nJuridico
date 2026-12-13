@@ -3,10 +3,13 @@
 // Uso: node herramientas/verificar.mjs [todo]   todas las comprobaciones del checkout
 //      node herramientas/verificar.mjs ci       todas las comprobaciones salvo Stryker
 //      node herramientas/verificar.mjs mutaciones   solo Stryker con Postgres
+//      node herramientas/verificar.mjs mutaciones-completas   regenera el incremental con Postgres
 //      node herramientas/verificar.mjs push [--forzar-producto]   pre-push: lee de stdin los OID enviados
 //      node herramientas/verificar.mjs commit   pre-commit: solo lo preparado (staged)
 //      node herramientas/verificar.mjs producto <comando…>   uso interno de pnpm verificar con Postgres
 // El formato del asunto lo comprueba commitlint en el gancho commit-msg (lefthook.yml).
+import { homedir } from "node:os";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -94,6 +97,41 @@ function tieneProducto(cwd) {
   return fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, "utf8")).scripts?.verificar;
 }
 
+const incremental = path.resolve(entorno.N8N_STRYKER_INCREMENTAL ||
+  path.join(homedir(), ".local/state/n8njuridico/stryker/incremental.json"));
+const sello = path.join(path.dirname(incremental), "sello-completa.json");
+
+function tocaCompleta() {
+  try {
+    const { fecha, oid } = JSON.parse(fs.readFileSync(sello, "utf8"));
+    const edad = Date.now() - Date.parse(fecha);
+    return !(typeof fecha === "string" && edad >= 0 && edad <= 86_400_000 &&
+      typeof oid === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid));
+  } catch {
+    return true;
+  }
+}
+
+function mutaciones(oid, completa, env) {
+  if (incremental === sello) throw new Error("El incremental y el sello deben ser archivos distintos");
+  fs.mkdirSync(path.dirname(incremental), { recursive: true, mode: 0o700 });
+  const args = ["mutar", "--incremental", "--incrementalFile", incremental];
+  if (completa) args.push("--force");
+  const resultado = spawnSync("pnpm", args, { cwd: RAIZ, env, stdio: "inherit" });
+  if (resultado.error) throw resultado.error;
+  if (resultado.status === 0 && completa) {
+    const temporal = `${sello}.${randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(temporal, JSON.stringify({ oid, fecha: new Date().toISOString() }) + "\n",
+        { flag: "wx", mode: 0o600 });
+      fs.renameSync(temporal, sello);
+    } finally {
+      fs.rmSync(temporal, { force: true });
+    }
+  }
+  return resultado.status ?? 1;
+}
+
 function verificarCopiaPreparada(contexto) {
   const { cwd, envGit, oid, staged } = contexto;
   const nombres = [...comprobacionesRepo];
@@ -104,12 +142,12 @@ function verificarCopiaPreparada(contexto) {
     const comprobar = (argumentos = []) => etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
       ["install", "--frozen-lockfile"], cwd, env, "inherit"))
       ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar", ...argumentos],
-        cwd, env, "inherit"));
+        cwd, { ...env, N8N_STRYKER_OID: oid, N8N_STRYKER_INCREMENTAL: incremental }, "inherit"));
     const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
     // Las marcas identifican commits. Los árboles de prueba se comprueban sin persistir estado.
     const fallo = gitCopia("cat-file", "-t", oid).trim() === "commit" ? verificarProductoPush({
       directorio: directorioVerificados(),
-      forzar: contexto.forzar,
+      forzar: contexto.forzar || tocaCompleta(),
       huella: huellaProducto(gitCopia, oid),
       oid, repoCorrecto: fallos.length === 0, comprobar,
     }) : comprobar();
@@ -213,12 +251,19 @@ function verificarPush(entrada, forzar) {
 }
 
 const [orden = "todo", ...args] = process.argv.slice(2);
-if (!["commit", "push", "todo", "ci", "mutaciones", "producto"].includes(orden)) {
-  console.error("uso: node herramientas/verificar.mjs [todo|ci|mutaciones|commit|push]");
+if (!["commit", "push", "todo", "ci", "mutaciones", "mutaciones-completas", "mutaciones-push", "producto"].includes(orden)) {
+  console.error("uso: node herramientas/verificar.mjs [todo|ci|mutaciones|mutaciones-completas|commit|push]");
   process.exit(2);
 }
 try {
-  if (orden === "producto") {
+  if (orden === "mutaciones-completas") {
+    const { entornoPostgres } = await import("./lib/postgres.mjs");
+    process.exitCode = mutaciones(git("rev-parse", "HEAD").trim(), true, entornoPostgres(RAIZ, entorno));
+  } else if (orden === "mutaciones-push") {
+    // La copia carece de .git. El proceso padre ya preparó Postgres y resolvió el OID.
+    if (!entorno.N8N_STRYKER_OID) throw new Error("Falta el commit del push");
+    process.exitCode = mutaciones(entorno.N8N_STRYKER_OID, tocaCompleta(), entorno);
+  } else if (orden === "producto") {
     const { entornoPostgres } = await import("./lib/postgres.mjs");
     const [comando, ...argumentos] = args;
     const env = entornoPostgres(RAIZ, entorno);
