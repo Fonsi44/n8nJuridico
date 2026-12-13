@@ -47,3 +47,5 @@ Aprobado por el propietario («sí, aplica las propuestas 1 a 6»; propuesta 6 d
 - Ningún encargo de arreglo ni brazo de pago sobre una causa **no reproducida por el mismo camino** que la medición: la
   sonda que descartó el guarda del evaluador no pasaba por él (cuatro réplicas en vivo inválidas).
 - La regla de decisión se audita (D33) **antes** de lanzar el brazo, no durante.
+- Al corregir una afirmación, barre todas sus repeticiones (evidencia, prerregistro y plan), no solo la línea citada,
+  y publica el programa de todo reparto o tasa con su denominador (A09: tres rondas por eso).
