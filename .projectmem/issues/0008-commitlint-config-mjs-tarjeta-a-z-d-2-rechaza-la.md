@@ -1,0 +1,4 @@
+# #0008 commitlint.config.mjs: TARJETA = /^[A-Z]\d{2}-/ rechaza las tarjetas de reencargo (T44B-BUSQUEDA: …), así que integrar de un reencargo fallaría en commitlint. Arreglo: /^[A-Z]\d{2}[A-Z]?-[A-Z0-9-]+: \S/ con su nota en docs. (El commit 07d9a20 cita «pjm #0008».)
+
+- 2026-12-12T11:33:17Z `issue`: commitlint.config.mjs: TARJETA = /^[A-Z]\d{2}-/ rechaza las tarjetas de reencargo (T44B-BUSQUEDA: …), así que integrar de un reencargo fallaría en commitlint. Arreglo: /^[A-Z]\d{2}[A-Z]?-[A-Z0-9-]+: \S/ con su nota en docs. (El commit 07d9a20 cita «pjm #0008».) [commitlint.config.mjs:2]
+- 2026-12-12T13:33:04Z `fix`: #0008 no era un defecto (estaba mal): la convención de reencargo pone la letra al final de la tarjeta (T01-ESQUELETOB, fijada en tests/herramientas/commitlint.test.ts); el coordinador nombró mal T44B-BUSQUEDA (debía ser T44-BUSQUEDAB). Sin cambios en commitlint.

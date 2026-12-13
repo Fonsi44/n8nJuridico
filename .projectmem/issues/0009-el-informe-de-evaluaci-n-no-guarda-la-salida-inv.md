@@ -1,0 +1,3 @@
+# #0009 El informe de evaluación no guarda la salida inválida del verificador (causaTecnica sitio verificador_invalido, eval/run.ts:148-149): no se puede diagnosticar por qué falla siempre en temp-lau-a38-octubre-ocho y der-lsc-nueva-empresa (base, T44 y T44B). Instrumentarlo solo tras los brazos (eval/ congelado para T44B).
+
+- 2026-12-12T12:48:00Z `issue`: El informe de evaluación no guarda la salida inválida del verificador (causaTecnica sitio verificador_invalido, eval/run.ts:148-149): no se puede diagnosticar por qué falla siempre en temp-lau-a38-octubre-ocho y der-lsc-nueva-empresa (base, T44 y T44B). Instrumentarlo solo tras los brazos (eval/ congelado para T44B). [eval/run.ts:148]

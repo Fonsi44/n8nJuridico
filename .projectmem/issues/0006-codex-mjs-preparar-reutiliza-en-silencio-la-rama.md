@@ -1,0 +1,4 @@
+# #0006 codex.mjs preparar reutiliza en silencio la rama y el worktree de OTRA tarjeta si el slug coincide (T58 tomó codex/redactor de T37, sucio y con base del 11-12). Debe negarse si el INICIO.json existente es de otra tarjeta o el worktree tiene cambios sin comitear. Aprendido: no recortar con tail -1 la salida de preparar (ocultó «reencargo: reutilizo»).
+
+- 2026-12-12T07:38:34Z `issue`: codex.mjs preparar reutiliza en silencio la rama y el worktree de OTRA tarjeta si el slug coincide (T58 tomó codex/redactor de T37, sucio y con base del 11-12). Debe negarse si el INICIO.json existente es de otra tarjeta o el worktree tiene cambios sin comitear. Aprendido: no recortar con tail -1 la salida de preparar (ocultó «reencargo: reutilizo»). [herramientas/codex.mjs:58]
+- 2026-12-12T11:31:18Z `fix`: #0006 cerrada: preparar se niega a reutilizar la rama de otra tarjeta o un worktree sucio (T59, 68868a3)

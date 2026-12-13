@@ -1,0 +1,4 @@
+# #0010 La base del proyecto acumula 239 esquemas huérfanos de tests (t20_*, t20_eval_*, chat_*, test_boe_*): algunos tests con esquema propio no lo borran al terminar (o mueren antes). Hay que localizar qué tests los dejan, hacer que limpien en un finally y borrar los huérfanos con un script que solo toque esos prefijos.
+
+- 2026-12-12T15:07:39Z `issue`: La base del proyecto acumula 239 esquemas huérfanos de tests (t20_*, t20_eval_*, chat_*, test_boe_*): algunos tests con esquema propio no lo borran al terminar (o mueren antes). Hay que localizar qué tests los dejan, hacer que limpien en un finally y borrar los huérfanos con un script que solo toque esos prefijos. [tests/ (tests con esquema propio en Postgres)]
+- 2026-12-12T16:24:10Z `fix`: T61 integrado (5e62c4c): búsqueda local en Postgres; 004 aplicada en la base del proyecto e índice cargado (528.303 trozos, 112 s); 0 peticiones al BOE en el camino de la pregunta
