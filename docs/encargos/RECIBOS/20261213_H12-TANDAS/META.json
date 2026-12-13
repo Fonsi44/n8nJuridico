@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H12-TANDAS",
+  "rama": "codex/tandas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-tandas",
+  "base_oid": "8ccaeb1d1b329240943fc0a35bbe920875f1811d",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 204,
+  "lineas_diff": 133,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "cae076a5afca8e52cd46e47322c014b0774ee955ca93decd3a9426b07a1565d5",
+  "fin_utc": "2026-12-13T14:02:28.750Z"
+}
