@@ -1,3 +1,5 @@
+import { parseEnv } from "node:util";
+import * as codex from "./codex.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,8 +13,8 @@ import {
 
 const encargoBueno = [
   "# T01-ESQUELETO · Esqueleto",
-  "Complejidad: media",
-  ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]),
+  "Complejidad: media", "Carril: A",
+  ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, s === "## Archivos que puedes tocar" ? "`src/core/x.ts`" : "texto"]),
   "No pares a preguntar: decide de forma conservadora y explícalo.",
 ].join("\n");
 
@@ -79,7 +81,7 @@ test("D24: el esfuerzo sale de la línea «Complejidad:» del encargo", () => {
 });
 
 test("un encargo sin «Complejidad:» válida no está listo", () => {
-  const sinComplejidad = SECCIONES_OBLIGATORIAS.map((seccion) => `${seccion}\ntexto`).join("\n\n") + "\nNo pares a preguntar";
+  const sinComplejidad = encargoBueno.replace("Complejidad: media\n", "");
   assert.ok(comprobarEncargo(sinComplejidad).some((p) => /Complejidad/.test(p)));
   assert.deepEqual(comprobarEncargo(`Complejidad: media\n${sinComplejidad}`), []);
 });
@@ -125,6 +127,8 @@ function repositorioTemporal(t) {
   fs.mkdirSync(path.join(repo, "herramientas"), { recursive: true });
   fs.mkdirSync(bin);
   fs.copyFileSync(path.join(raiz, "herramientas/codex.mjs"), path.join(repo, "herramientas/codex.mjs"));
+  const mapa = "herramientas/carriles.json";
+  fs.copyFileSync(path.join(raiz, mapa), path.join(repo, mapa));
   fs.cpSync(path.join(raiz, "herramientas/lib"), path.join(repo, "herramientas/lib"), {
     recursive: true, filter: (ruta) => !ruta.endsWith(".test.mjs"),
   });
@@ -163,6 +167,7 @@ fs.appendFileSync(path.join(process.env.HOME, 'verificaciones'), process.argv[2]
 if (process.argv.includes('--forzar-producto')) fs.appendFileSync(path.join(process.env.HOME, 'forzado'), 'sí');
 else if (process.env.PRUEBA_CACHE) { console.log('producto ya verificado en ' + 'a'.repeat(40)); process.exit(0); }
 if (process.env.PRUEBA_FALLO) { console.error('verificar: falla la comprobación de cobertura'); process.exit(1); }
+if (process.env.PRUEBA_SIN_INFORME) process.exit(0);
 const copia = fs.mkdtempSync(path.join(process.env.HOME, 'copia-'));
 try { execFileSync('pnpm', ['verificar'], { cwd: copia }); }
 finally { fs.rmSync(copia, { recursive: true }); }
@@ -402,4 +407,158 @@ test("rechaza cambios fuera de tmp_codex y muestra la ruta", () => {
 
 test("permite cambios limitados a tmp_codex", () => {
   assert.equal(motivoReutilizacion({ ...reencargo, sucio: "?? tmp_codex/RESULTADO.md" }), null);
+});
+
+const encargoDe = (carril, lista) => encargoBueno.replace("Carril: A", "Carril: " + carril)
+  .replace("`src/core/x.ts`", lista);
+
+for (const declaracion of ["", "Carril: X", "Carril: A\nCarril: B", "Carril: A extra"]) {
+  test("D28 exige un único carril válido " + JSON.stringify(declaracion), () => {
+    assert.match(comprobarEncargo(encargoBueno.replace("Carril: A", declaracion)).join(), /Carril/);
+  });
+}
+
+const propios = {
+  0: ["herramientas/lib/x.mjs", "tests/herramientas/x.ts", "stryker.web.json", ".github/workflows/x.yml",
+    "web/app/api/nucleo/x.ts", "web/lib/bd/x.ts", "web/config/indice.ts", "docs/web/x.md"],
+  A: ["tests/core/x.ts", "tests/ui/x.ts", "tests/live/x.ts", "src/avisos/x.ts", "web/lib/boe/x.ts", "app/x.ts"],
+  B: ["tests/reid/x.ts", "web/componentes/motor/x.ts", "web/config/motor.ts", "web/contratos/motor.ts"],
+  C: ["tests/plazos/x.ts", "web/lib/mesa.ts", "web/app/api/copia/x.ts", "web/lib/agenda/x.ts"],
+  D: ["web/contratos/salidas.ts", "web/app/api/v1/x.ts", "complementos/word/x.ts"],
+  E: ["web/README.md", "web/lib/csp.ts", "web/app/layout.tsx", "web/componentes/Inicio.tsx", "web/app/legal/x.ts"],
+};
+for (const [carril, rutas] of Object.entries(propios)) {
+  test("D28 los archivos del carril " + carril + " tienen un solo dueño", () => {
+    for (const ruta of rutas) {
+      assert.deepEqual(comprobarEncargo(encargoDe(carril, "- " + ruta)), [], ruta);
+      const otro = carril === "A" ? "E" : "A";
+      const lista = "`tmp_codex/RESULTADO.md`, `" + ruta + "`.";
+      assert.ok(comprobarEncargo(encargoDe(otro, lista)).join().includes(ruta), ruta);
+    }
+  });
+}
+
+test("D28 los compartidos prevalecen sobre los prefijos y archivos sueltos", () => {
+  for (const [carril, ruta] of [["0", "herramientas/carriles.json"], ["A", "eval/PRERREGISTRO.md"],
+    ["E", "web/package.json"], ["E", "web/.env.example"], ["B", "web/migraciones/01.sql"], ["A", "package.json"]]) {
+    assert.match(comprobarEncargo(encargoDe(carril, ruta)).join(), /compartido|coordinador/i, ruta);
+  }
+});
+
+test("D28 no se admiten rutas ambiguas ni listas vacías", () => {
+  for (const lista of ["", "src/core/../../package.json", "src/core/*.ts", "src/core/", "web/pruebas/",
+    "`src/core/x.ts` y src/plazos/x.ts", "src/core/x.ts, package.json", "sin-dueno.txt"]) {
+    assert.ok(comprobarEncargo(encargoDe("A", lista)).length, lista);
+  }
+});
+
+test("D33 exime solo al identificador de auditoría del recibo", () => {
+  const texto = encargoDe("A", "package.json").replace("Carril: A", "").replace("T01-ESQUELETO", "A12-AUDITORIA-B");
+  assert.deepEqual(comprobarEncargo(texto), []);
+  assert.ok(comprobarEncargo(texto, { tarjeta: "T01-ESQUELETO" }).length);
+});
+
+test("carriles identifica rutas por asignar sin consultar Git", () => {
+  assert.equal(typeof codex.comprobarCarriles, "function");
+  const rutas = [...Object.values(propios).flat(), "web/pruebas/x.ts", "docs/evidencia/x.md", "package.json"];
+  assert.deepEqual(codex.comprobarCarriles(rutas), []);
+  const sinCarrilEnElPlan = ["docs/encargos/RECIBOS/x/ENCARGO.md", "docs/superpowers/plans/x.md",
+    "docs/empresa/x.md", "AGENTS.md", ".agents/skills/x/SKILL.md", "web/public/fotos/x.jpg", "web/fixtures/x.sse"];
+  assert.deepEqual(codex.comprobarCarriles(sinCarrilEnElPlan), []);
+  for (const ruta of sinCarrilEnElPlan) assert.match(comprobarEncargo(encargoDe("E", ruta)).join(), /compartido/);
+  const fallos = codex.comprobarCarriles([...rutas, "src/sin-dueno/x.ts"]);
+  assert.equal(fallos.length, 1);
+  assert.match(fallos[0], /src\/sin-dueno\/x.ts/);
+});
+
+test("comprobar reserva planos solo mientras el otro worktree siga vivo", (t) => {
+  const f = repositorioTemporal(t);
+  const a = f.tarjeta(1);
+  const b = f.tarjeta(2);
+  const lista = ["web/pruebas/x.ts", "web/recorridos/y.ts", "docs/conocimiento/paginas/x.md", "docs/evidencia/z.md"]
+    .map((ruta) => "`" + ruta + "`").join(",\n");
+  f.escribir(a.recibo + "/ENCARGO.md", encargoDe("A", lista + ",\n`tmp_codex/RESULTADO.md`"));
+  f.escribir(b.recibo + "/ENCARGO.md", encargoDe("B", lista + ",\n`tmp_codex/RESULTADO.md`"));
+  const comprobar = () => f.ejecutar(["comprobar", a.id]);
+  const conflicto = comprobar();
+  assert.equal(conflicto.status, 1, conflicto.stdout);
+  for (const ruta of lista.replaceAll("`", "").split(",\n")) assert.ok(conflicto.stdout.includes(ruta), conflicto.stdout);
+  assert.match(conflicto.stdout, /T02-LOTE/);
+  assert.doesNotMatch(conflicto.stdout, /RESULTADO/);
+  f.escribir(b.recibo + "/ENCARGO.md", encargoDe("B", "web/pruebas/otro.ts, tmp_codex/RESULTADO.md"));
+  assert.equal(comprobar().status, 0);
+  f.escribir(b.recibo + "/ENCARGO.md", encargoDe("B", lista));
+  f.git(f.repo, "worktree", "remove", "--force", b.worktree);
+  const libre = comprobar();
+  assert.equal(libre.status, 0, libre.stdout + libre.stderr);
+});
+
+test("las tres reglas web reemplazan 8f y 8g solo si la lista incluye web/", () => {
+  assert.equal(componerPrompt(encargoBueno + "\nweb/README.md"), REGLAS + encargoBueno + "\nweb/README.md");
+  const prompt = componerPrompt(encargoDe("A", "`src/core/x.ts`, `web/lib/chat/y.ts`"));
+  for (const regla of [
+    "No abras ni imprimas `web/.env.local`: lo escribe el lanzador con tres variables.",
+    "No ejecutes `db:migrar`, `dev` ni `start`: la base `web` es compartida y tus tests usan su esquema aleatorio.",
+    "Pruebas: `pnpm -C web typecheck`, `pnpm -C web lint`, `node herramientas/pesado.mjs ejecutar -- pnpm -C web test` y `build` por la misma cola. Stryker de la web con su configuración cuando exista (H05-STRYKER-WEB).",
+  ]) assert.ok(prompt.includes(regla), regla);
+  assert.doesNotMatch(prompt, /127\.0\.0\.1:5433|--sin-mutantes/);
+  assert.match(prompt, /prohibido llamar a la API de Anthropic/);
+});
+
+test("lanzar prepara solo las tres variables web en el worktree sin revelarlas", (t) => {
+  const f = repositorioTemporal(t);
+  const a = f.tarjeta(1);
+  f.escribir(a.recibo + "/ENCARGO.md", encargoDe("A", "web/pruebas/x.test.ts"));
+  f.escribir("wt1/web/pruebas/x.test.ts", "");
+  f.escribir("origen", "WEB_DATABASE_URL=postgres://ejemplo/web\nWEB_BOE_DATABASE_URL=postgres://ejemplo/chat\nOTRA=ajena");
+  f.escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
+  const plugin = ".claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
+  f.escribir(plugin + "/lib/broker-lifecycle.mjs", "export const loadBrokerSession = () => null;");
+  f.escribir(plugin + "/codex-companion.mjs", `import fs from 'node:fs';
+    import { parseEnv } from 'node:util';
+    const datos = fs.readFileSync("web/.env.local", "utf8");
+    if (!fs.statSync(parseEnv(datos).WEB_ALMACEN_DIR).isDirectory()) process.exit(2);
+    fs.writeFileSync("tmp_codex/observado", datos);
+    if (process.env.WEB_DATABASE_URL || process.env.N8N_WEB_ENV) console.log("heredada");`);
+  const lanzar = () => f.ejecutar(["lanzar", a.id], { N8N_WEB_ENV: path.join(f.caja, "origen"), WEB_DATABASE_URL: "heredada" });
+  const r = lanzar();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const leer = (nombre) => fs.readFileSync(path.join(f.caja, a.recibo, nombre), "utf8");
+  assert.match(leer("PROMPT.md"), /No abras ni imprimas/);
+  assert.doesNotMatch(r.stdout + r.stderr + leer("PROMPT.md") + leer("codex.diff") + leer("codex_salida.log"), /postgres:|ajena|heredada/);
+  const datos = parseEnv(fs.readFileSync(path.join(a.worktree, "tmp_codex/observado"), "utf8"));
+  assert.deepEqual(datos, { WEB_DATABASE_URL: "postgres://ejemplo/web", WEB_BOE_DATABASE_URL: "postgres://ejemplo/chat",
+    WEB_ALMACEN_DIR: datos.WEB_ALMACEN_DIR });
+  assert.ok(datos.WEB_ALMACEN_DIR.startsWith(path.join(a.worktree, "tmp_codex/")));
+  assert.ok(!fs.existsSync(datos.WEB_ALMACEN_DIR));
+  assert.ok(!fs.existsSync(path.join(a.worktree, "web/.env.local")));
+  assert.equal(lanzar().status, 0);
+  f.escribir("wt1/web/.env.local", "existente");
+  assert.notEqual(lanzar().status, 0);
+  assert.equal(fs.readFileSync(path.join(a.worktree, "web/.env.local"), "utf8"), "existente");
+});
+
+for (const soloWeb of [true, false]) {
+  test("integrar sin mutation.json " + (soloWeb ? "acepta solo web" : "protege el núcleo"), (t) => {
+    const f = repositorioTemporal(t);
+    const a = f.tarjeta(1);
+    const ruta = "web/lib/chat/x.ts";
+    f.escribir("wt1/" + ruta, "export {};");
+    if (soloWeb) fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
+    const r = f.ejecutar(["integrar", a.id, "--autor-claude", ruta], { PRUEBA_SIN_INFORME: "1" });
+    assert.equal(r.status, soloWeb ? 0 : 1, r.stdout + r.stderr);
+    assert.ok(fs.existsSync(path.join(f.caja, "verificaciones")));
+    if (!soloWeb) assert.match(r.stderr, /informe/);
+  });
+}
+
+test("la CLI carriles avisa de rutas sin dueño en el índice", (t) => {
+  const f = repositorioTemporal(t);
+  const inicial = f.ejecutar(["carriles"]);
+  assert.equal(inicial.status, 0, inicial.stdout + inicial.stderr);
+  f.escribir("repo/desconocido/a b.ts", "");
+  f.git(f.repo, "add", "desconocido");
+  const r = f.ejecutar(["carriles"]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /desconocido\/a b.ts/);
 });

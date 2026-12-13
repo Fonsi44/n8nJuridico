@@ -15,10 +15,9 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { parseEnv } from "node:util";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import {
-  comprobacionesRepo, directorioVerificados, huellaProducto, huellaWeb, seleccionarComprobaciones, verificarProductoPush,
+  prepararEntornoWeb, entornoSinVariablesWeb, comprobacionesRepo, directorioVerificados, huellaProducto, huellaWeb, seleccionarComprobaciones, verificarProductoPush,
 } from "./lib/verificar.mjs";
 
 if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
@@ -135,37 +134,11 @@ function mutaciones(oid, completa, env) {
   return resultado.status ?? 1;
 }
 
-function prepararEntornoWeb(cwd) {
-  const origen = entorno.N8N_WEB_ENV || path.resolve(
-    git("rev-parse", "--path-format=absolute", "--git-common-dir").trim(), "../web/.env.local");
-  let variables;
-  try {
-    variables = parseEnv(fs.readFileSync(origen, "utf8"));
-  } catch {
-    return "web: no se pudo leer el origen de N8N_WEB_ENV (por defecto web/.env.local del repositorio principal)";
-  }
-  const lineas = [];
-  for (const clave of ["WEB_DATABASE_URL", "WEB_BOE_DATABASE_URL"]) {
-    const valor = variables[clave];
-    if (!valor?.trim() || /[\r\n"\\]/.test(valor)) return `web: falta ${clave} o es inválida en N8N_WEB_ENV`;
-    lineas.push(`${clave}="${valor}"`);
-  }
-  const almacen = fs.mkdtempSync(path.join(path.dirname(cwd), "almacen-"));
-  lineas.push(`WEB_ALMACEN_DIR="${almacen}"`);
-  const web = path.join(cwd, "web");
-  if (!fs.lstatSync(web).isDirectory()) return "web: se esperaba un directorio en la copia";
-  fs.writeFileSync(path.join(web, ".env.local"), lineas.join("\n") + "\n", { flag: "wx", mode: 0o600 });
-  return null;
-}
-
 function verificarWeb(cwd, env) {
   const fallo = prepararEntornoWeb(cwd);
   if (fallo) return fallo;
   // loadEnvFile respeta las variables heredadas. Las de la copia deben prevalecer.
-  const entornoWeb = { ...env };
-  for (const clave of Object.keys(entornoWeb)) {
-    if (/^(WEB_|AUTH_|N8N_WEB_ENV$)/.test(clave)) delete entornoWeb[clave];
-  }
+  const entornoWeb = entornoSinVariablesWeb(env);
   for (const orden of ["install", "typecheck", "lint", "test", "build"]) {
     const args = ["-C", "web", orden];
     if (orden === "install") args.push("--frozen-lockfile");

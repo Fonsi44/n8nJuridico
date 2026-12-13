@@ -1,8 +1,43 @@
 // NUEVO-PORQUE: T30. El contrato de los grupos de CI se comprueba sin lanzar herramientas.
 import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { parseEnv } from "node:util";
 import { homedir } from "node:os";
 import fs from "node:fs";
 import path from "node:path";
+
+export function entornoSinVariablesWeb(env) {
+  const entornoWeb = { ...env };
+  for (const clave of Object.keys(entornoWeb)) {
+    if (/^(WEB_|AUTH_|N8N_WEB_ENV$)/.test(clave)) delete entornoWeb[clave];
+  }
+  return entornoWeb;
+}
+
+export function prepararEntornoWeb(cwd, temporal = path.dirname(cwd)) {
+  const origen = process.env.N8N_WEB_ENV || path.resolve(
+    execFileSync("git", ["-C", path.resolve(import.meta.dirname, "../.."), "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+      encoding: "utf8",
+    }).trim(), "../web/.env.local");
+  let variables;
+  try {
+    variables = parseEnv(fs.readFileSync(origen, "utf8"));
+  } catch {
+    return "web: no se pudo leer el origen de N8N_WEB_ENV (por defecto web/.env.local del repositorio principal)";
+  }
+  const lineas = [];
+  for (const clave of ["WEB_DATABASE_URL", "WEB_BOE_DATABASE_URL"]) {
+    const valor = variables[clave];
+    if (!valor?.trim() || /[\r\n"\\]/.test(valor)) return `web: falta ${clave} o es inválida en N8N_WEB_ENV`;
+    lineas.push(`${clave}="${valor}"`);
+  }
+  const almacen = fs.mkdtempSync(path.join(temporal, "almacen-"));
+  lineas.push(`WEB_ALMACEN_DIR="${almacen}"`);
+  const web = path.join(cwd, "web");
+  if (!fs.lstatSync(web).isDirectory()) return "web: se esperaba un directorio en la copia";
+  fs.writeFileSync(path.join(web, ".env.local"), lineas.join("\n") + "\n", { flag: "wx", mode: 0o600 });
+  return null;
+}
 
 export const comprobacionesRepo = [
   "herramientas", "saber", "gitleaks", "tamaño", "actionlint", "lychee", "osv",

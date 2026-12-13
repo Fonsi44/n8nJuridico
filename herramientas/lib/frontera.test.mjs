@@ -197,11 +197,12 @@ test("P2-15: lanzar elimina el resultado anterior y acredita solo uno de la ejec
   const recibo = "docs/encargos/RECIBOS/20261211_T21-FIXTURE";
   const resultado = "tmp_codex/RESULTADO.md";
   escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
-  for (const nombre of ["ayuda", "auditoria", "codex"]) {
+  escribir("herramientas/carriles.json", leer("herramientas/carriles.json"));
+  for (const nombre of ["ayuda", "auditoria", "codex", "verificar"]) {
     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
   }
   escribir(`${recibo}/ENCARGO.md`, [
-    "Complejidad: media", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]), "No pares a preguntar",
+    "Complejidad: media", "Carril: 0", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "herramientas/x.mjs"]), "No pares a preguntar",
   ].join("\n"));
   escribir(`${recibo}/INICIO.json`, JSON.stringify({ worktree: dir }));
   escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
@@ -245,12 +246,13 @@ test("lanzar genera el diff contra main tras rebasar un encargo", (t) => {
   git("symbolic-ref", "HEAD", "refs/heads/main");
   escribir(".gitignore", "tmp_codex/\ndocs/encargos/RECIBOS/\n");
   escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
-  for (const nombre of ["ayuda", "auditoria", "codex"]) {
+  escribir("herramientas/carriles.json", leer("herramientas/carriles.json"));
+  for (const nombre of ["ayuda", "auditoria", "codex", "verificar"]) {
     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
   }
   const recibo = "docs/encargos/RECIBOS/20261211_T40-FIXTURE";
   escribir(`${recibo}/ENCARGO.md`, [
-    "Complejidad: media", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]), "No pares a preguntar",
+    "Complejidad: media", "Carril: 0", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "herramientas/x.mjs"]), "No pares a preguntar",
   ].join("\n"));
   git("add", ".");
   git("commit", "-m", "Inicial");

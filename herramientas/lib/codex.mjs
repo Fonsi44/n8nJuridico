@@ -1,7 +1,8 @@
 // NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
-import { sep } from "node:path";
+import mapa from "../carriles.json" with { type: "json" };
+import { matchesGlob, sep } from "node:path";
 import { setTimeout as pausa } from "node:timers/promises";
 
 export const SECCIONES_OBLIGATORIAS = [
@@ -14,7 +15,13 @@ export const SECCIONES_OBLIGATORIAS = [
 ];
 
 // Se antepone a cada encargo. Recoge los fallos de Codex ya vistos en corpushonduras (D42 allí).
-export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
+const NUCLEO = `8f. En local, verifica en una base temporal propia del Postgres Docker en 127.0.0.1:5433. La base del proyecto no se toca. Nunca uses otro servidor de la máquina.
+8g. Stryker solo sobre los archivos del encargo, con umbral ≥ 85 %. Usa pnpm verificar --sin-mutantes y nunca el Stryker global.`;
+const WEB = `8f. No abras ni imprimas \`web/.env.local\`: lo escribe el lanzador con tres variables.
+8g. No ejecutes \`db:migrar\`, \`dev\` ni \`start\`: la base \`web\` es compartida y tus tests usan su esquema aleatorio.
+    Pruebas: \`pnpm -C web typecheck\`, \`pnpm -C web lint\`, \`node herramientas/pesado.mjs ejecutar -- pnpm -C web test\` y \`build\` por la misma cola. Stryker de la web con su configuración cuando exista (H05-STRYKER-WEB).`;
+
+const reglas = (reglasProducto) => `# Reglas del coordinador (valen para todo encargo)
 
 1. Lee AGENTS.md, docs/README.md y las páginas de docs/conocimiento/ que cite el encargo antes de empezar.
 2. No hagas commit, push, merge, rebase ni cambios de rama: lo hace el coordinador tras auditar.
@@ -31,8 +38,7 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
     lo necesario con grep, head o tail. No vuelques salidas enteras.
 8d. Los tests no dependen del .git del repositorio. Compruébalos también con GIT_DIR=/nonexistent.
 8e. Las herramientas de herramientas/ son Node puro y no importan TypeScript del producto.
-8f. En local, verifica en una base temporal propia del Postgres Docker en 127.0.0.1:5433. La base del proyecto no se toca. Nunca uses otro servidor de la máquina.
-8g. Stryker solo sobre los archivos del encargo, con umbral ≥ 85 %. Usa pnpm verificar --sin-mutantes y nunca el Stryker global.
+${reglasProducto}
 8h. Está prohibido llamar a la API de Anthropic.
 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
 10. No pares a preguntar: decide de forma conservadora y explica la decisión.
@@ -50,6 +56,8 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
 
 `;
 
+export const REGLAS = reglas(NUCLEO);
+
 // D24: Codex trabaja siempre con este modelo; el esfuerzo depende de la complejidad del encargo.
 export const MODELO_CODEX = "gpt-6.3-astra";
 const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhigh" };
@@ -62,7 +70,88 @@ export function esfuerzoDe(texto) {
   return m ? ESFUERZOS[m[1]] : null;
 }
 
-export function comprobarEncargo(texto) {
+const areasWeb = ["web/lib/", "web/componentes/", "web/app/", "web/app/api/"];
+const carriles = Object.entries(mapa.carriles).map(([id, { rutas, web, resto = [] }]) => ({
+  id, resto,
+  propias: [
+    ...rutas,
+    ...rutas.filter((ruta) => ruta.startsWith("src/")).map((ruta) => "tests/" + ruta.slice(4)),
+    ...areasWeb.flatMap((base) => web.map((area) => base + area + "/")),
+  ],
+}));
+
+function coincide(ruta, patrones) {
+  return patrones.some((patron) => {
+    if (patron.endsWith("/")) return ruta.startsWith(patron);
+    if (patron.endsWith("/*")) return ruta.slice(0, ruta.lastIndexOf("/") + 1) === patron.slice(0, -1);
+    return patron.includes("*") ? matchesGlob(ruta, patron) : ruta === patron;
+  });
+}
+
+function destinos(ruta) {
+  if (coincide(ruta, mapa.compartidos)) return ["compartido"];
+  if (coincide(ruta, mapa.planos)) return ["plano"];
+  // El resto de tests y los archivos sueltos solo se asignan tras resolver las excepciones.
+  const propios = carriles.filter(({ propias }) => coincide(ruta, propias));
+  const duenos = propios.length ? propios : carriles.filter(({ resto }) => coincide(ruta, resto));
+  return duenos.map(({ id }) => id);
+}
+
+export function comprobarCarriles(rutas) {
+  const fallos = [];
+  for (const ruta of rutas) {
+    const ids = destinos(ruta);
+    if (ids.length !== 1) fallos.push(`${ruta}: ${ids.length ? "varios carriles " + ids.join(", ") : "sin dueño"}`);
+  }
+  return fallos;
+}
+
+// Una lista cerrada, con o sin comillas invertidas. Nunca ignorar una ruta sin comillas
+// al mezclar ambos formatos ni tomar ejemplos de las demás secciones.
+export function archivosDe(texto) {
+  const partes = texto.split(/^## Archivos que puedes tocar[ \t]*\r?$/m);
+  return partes.slice(1).flatMap((parte) => {
+    const lista = parte.split(/^##[ \t]/m, 1)[0];
+    const tokens = lista.match(/`[^`\r\n]+`|[^\s,;]+/g) ?? [];
+    return tokens.filter((token) => !/^(?:[-*+]|y|\.)$/.test(token))
+      .map((token) => token.startsWith("`") && token.endsWith("`") ? token.slice(1, -1) : token.replace(/\.$/, ""));
+  });
+}
+
+export function esWeb(texto) {
+  return archivosDe(texto).some((ruta) => ruta.startsWith("web/"));
+}
+
+export function esAuditoria(tarjeta) {
+  return /^A\d{2,}-AUDITORIA/.test(tarjeta);
+}
+
+function comprobarPropiedad(texto, ocupados) {
+  const declaraciones = texto.match(/^Carril:[^\r\n]*/gm) ?? [];
+  const id = declaraciones[0]?.slice("Carril:".length).trim();
+  if (declaraciones.length !== 1 || !Object.hasOwn(mapa.carriles, id)) {
+    return ["se exige una única línea «Carril: 0|A|B|C|D|E»"];
+  }
+  const archivos = archivosDe(texto);
+  const fallos = [];
+  if (!archivos.length) fallos.push("falta la lista de archivos permitidos");
+  for (const ruta of archivos) {
+    if (ruta === "tmp_codex/RESULTADO.md") continue;
+    if (/[\\*?`{}]/.test(ruta) || ruta.split("/").some((parte) => !parte || parte === "." || parte === "..")) {
+      fallos.push(`${ruta}: indica un archivo concreto relativo al worktree`);
+      continue;
+    }
+    const ids = destinos(ruta);
+    if (ids[0] === "plano") {
+      if (ocupados.has(ruta)) fallos.push(`${ruta}: ya lo lista ${ocupados.get(ruta)}`);
+    } else if (ids.length !== 1 || ids[0] !== id) {
+      fallos.push(`${ruta}: fuera del carril ${id} (${ids.join(", ") || "sin dueño"})`);
+    }
+  }
+  return fallos;
+}
+
+export function comprobarEncargo(texto, { tarjeta = /^# (\S+)/.exec(texto)?.[1], ocupados = new Map() } = {}) {
   const problemas = [];
   if (!esfuerzoDe(texto)) problemas.push("se exige una única línea «Complejidad: baja|media|alta|muy alta» (D24)");
   for (const s of SECCIONES_OBLIGATORIAS) {
@@ -75,11 +164,12 @@ export function comprobarEncargo(texto) {
   if (!/No pares a preguntar/.test(texto)) problemas.push("falta «No pares a preguntar»");
   const huecos = texto.match(/<<[^>]*>>/g) ?? [];
   if (huecos.length) problemas.push(`quedan ${huecos.length} hueco(s) <<…>> sin rellenar`);
+  if (!problemas.length && !esAuditoria(tarjeta)) problemas.push(...comprobarPropiedad(texto, ocupados));
   return problemas;
 }
 
 export function componerPrompt(encargo) {
-  return REGLAS + encargo;
+  return (esWeb(encargo) ? reglas(WEB) : REGLAS) + encargo;
 }
 
 export function nombreRecibo(fecha, tarjeta) {

@@ -2,7 +2,8 @@
 // NUEVO-PORQUE: ciclo de encargos a Codex por el plugin oficial, con recibo y broker apagado (D7).
 // Uso (desde la raíz del repo):
 //   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-wt-<slug> + recibo con ENCARGO.md
-//   node herramientas/codex.mjs comprobar <TARJETA>         secciones obligatorias y huecos
+//   node herramientas/codex.mjs comprobar <TARJETA>         secciones, huecos, carril y archivos permitidos
+//   node herramientas/codex.mjs carriles                   comprueba las rutas versionadas
 //   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.3-astra; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
 //   node herramientas/codex.mjs estado                      trabajos del plugin
 //   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
@@ -16,7 +17,8 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
-  MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
+  archivosDe, esAuditoria, esWeb, comprobarCarriles, MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
+import { prepararEntornoWeb, entornoSinVariablesWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
@@ -45,6 +47,14 @@ function reciboDe(tarjeta) {
   return { dir, inicio: JSON.parse(fs.readFileSync(path.join(dir, "INICIO.json"), "utf8")) };
 }
 
+function inicios() {
+  return (fs.existsSync(RECIBOS) ? fs.readdirSync(RECIBOS, { withFileTypes: true }) : [])
+    .filter((entrada) => entrada.isDirectory())
+    .map((entrada) => path.join(RECIBOS, entrada.name, "INICIO.json"))
+    .filter((archivo) => fs.existsSync(archivo))
+    .map((archivo) => ({ ...JSON.parse(fs.readFileSync(archivo, "utf8")), dir: path.dirname(archivo) }));
+}
+
 function preparar(tarjeta, slug, auditoria) {
   if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug ?? "")) fallar("slug no válido (minúsculas, dígitos y guiones)");
   const dir = path.join(RECIBOS, nombreRecibo(new Date(), tarjeta));
@@ -56,11 +66,7 @@ function preparar(tarjeta, slug, auditoria) {
   if (existe && auditoria) fallar(`la rama ${rama} ya existe; revisa el encargo de auditoría antes de repetirlo`);
   if (existe && !fs.existsSync(worktree)) fallar(`la rama ${rama} existe sin worktree; revísala a mano`);
   if (existe) {
-    const recibos = (fs.existsSync(RECIBOS) ? fs.readdirSync(RECIBOS, { withFileTypes: true }) : [])
-      .filter((entrada) => entrada.isDirectory())
-      .map((entrada) => path.join(RECIBOS, entrada.name, "INICIO.json"))
-      .filter((archivo) => fs.existsSync(archivo))
-      .map((archivo) => JSON.parse(fs.readFileSync(archivo, "utf8")));
+    const recibos = inicios();
     // Conserva los dos caracteres de estado que git() recortaría con trim().
     const sucio = execFileSync("git", ["-C", worktree, "status", "--porcelain"], { encoding: "utf8" });
     const motivo = motivoReutilizacion({ tarjeta, rama, recibos, sucio, worktree });
@@ -141,12 +147,44 @@ function auditado(destino) {
   console.log(`AUDITADO_HASTA: ${hash}`);
 }
 
+function carriles() {
+  const rutas = execFileSync("git", ["-C", RAIZ, "ls-files", "-z"], {
+    encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
+  }).split("\0").filter(Boolean);
+  const fallos = comprobarCarriles(rutas);
+  for (const fallo of fallos) console.log(fallo);
+  console.log(`${rutas.length} rutas, ${fallos.length} sin asignación única`);
+  if (fallos.length) process.exitCode = 1;
+}
+
+// Tras un reencargo solo el último recibo del worktree mantiene su reserva.
+function archivosOcupados(actual) {
+  const vivos = new Set(git(RAIZ, "worktree", "list", "--porcelain", "-z").split("\0")
+    .filter((dato) => dato.startsWith("worktree ")).map((dato) => dato.slice(9)));
+  vivos.delete(actual);
+  const ultimos = new Map();
+  for (const recibo of inicios()) {
+    const { worktree, creado_utc } = recibo;
+    if (!vivos.has(worktree) || !fs.existsSync(worktree)) continue;
+    if (!ultimos.has(worktree) || creado_utc > ultimos.get(worktree).creado_utc) ultimos.set(worktree, recibo);
+  }
+  const ocupados = new Map();
+  for (const { dir, tarjeta } of ultimos.values()) {
+    if (esAuditoria(tarjeta)) continue;
+    const texto = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
+    for (const ruta of archivosDe(texto)) ocupados.set(ruta, tarjeta);
+  }
+  return ocupados;
+}
+
 function comprobar(tarjeta) {
-  const { dir } = reciboDe(tarjeta);
-  const problemas = comprobarEncargo(fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8"));
+  const { dir, inicio } = reciboDe(tarjeta);
+  const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
+  const ocupados = esAuditoria(tarjeta) ? new Map() : archivosOcupados(inicio.worktree);
+  const problemas = comprobarEncargo(encargo, { tarjeta, ocupados });
   for (const p of problemas) console.log(`- ${p}`);
   console.log(problemas.length ? "encargo NO listo" : "encargo listo");
-  return problemas.length === 0;
+  return problemas.length ? null : { encargo, dir, inicio };
 }
 
 async function apagarProcesos(cwd, script, hijo) {
@@ -177,8 +215,8 @@ function opcion(args, nombre) {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-async function ejecutarCompanion(orden, { cwd, log, timeout, script }) {
-  const hijo = spawn(process.execPath, orden, { cwd, stdio: ["ignore", log, log] });
+async function ejecutarCompanion(orden, { cwd, log, timeout, script, env }) {
+  const hijo = spawn(process.execPath, orden, { cwd, env, stdio: ["ignore", log, log] });
   let vencido = false;
   let corte;
   let limpieza;
@@ -206,13 +244,13 @@ async function ejecutarCompanion(orden, { cwd, log, timeout, script }) {
 }
 
 async function lanzar(tarjeta, args) {
-  if (!comprobar(tarjeta)) fallar("corrige el ENCARGO antes de lanzar");
-  const { dir, inicio } = reciboDe(tarjeta);
+  const listo = comprobar(tarjeta);
+  if (!listo) fallar("corrige el ENCARGO antes de lanzar");
+  const { dir, inicio, encargo } = listo;
   const mcp = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { cwd: inicio.worktree, encoding: "utf8" }));
   const activos = mcpActivos(mcp);
   if (activos.length) fallar(`D22: el encargo debe ir sin MCP y hay activos (${activos.join(", ")}); revisa .codex/config.toml`);
   const script = companion();
-  const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
   const promptRuta = path.join(dir, "PROMPT.md");
   const modelo = MODELO_CODEX;              // D24: siempre el mismo modelo
   const esfuerzo = esfuerzoDe(encargo);     // D24: según «Complejidad:» del encargo
@@ -227,13 +265,25 @@ async function lanzar(tarjeta, args) {
   try {
     const base = git(inicio.worktree, "merge-base", "HEAD", "refs/heads/main");
     fs.writeFileSync(promptRuta, componerPrompt(encargo));
-    await ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
+    await ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal, bloqueo });
   } finally {
-    fs.rmdirSync(bloqueo);
+    fs.rmSync(bloqueo, { recursive: true, force: true });
   }
 }
 
-async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
+async function ejecutarConEntorno(orden, opciones, bloqueo, web) {
+  if (!web) return ejecutarCompanion(orden, opciones);
+  const error = prepararEntornoWeb(opciones.cwd, bloqueo);
+  if (error) throw new Error(error);
+  try {
+    return await ejecutarCompanion(orden, { ...opciones, env: entornoSinVariablesWeb(process.env) });
+  } finally {
+    // Retirar antes de git add, incluso si el encargo cambió .gitignore.
+    fs.rmSync(path.join(opciones.cwd, "web/.env.local"), { force: true });
+  }
+}
+
+async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal, bloqueo }) {
   const resultado = path.join(temporal, "RESULTADO.md");
   const entrega = path.join(dir, "RESULTADO.md");
   fs.rmSync(resultado, { force: true });
@@ -241,9 +291,9 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, mod
   fs.rmSync(path.join(dir, "META.json"), { force: true });
   const t0 = Date.now();
   const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
-  const { rc, vencido, brokerCerrado } = await ejecutarCompanion(orden, {
-    cwd: inicio.worktree, log, timeout, script,
-  }).finally(() => fs.closeSync(log));
+  const opciones = { cwd: inicio.worktree, log, timeout, script };
+  const { rc, vencido, brokerCerrado } = await ejecutarConEntorno(orden, opciones, bloqueo, esWeb(encargo))
+    .finally(() => fs.closeSync(log));
 
   const estado = fs.lstatSync(resultado, { throwIfNoEntry: false });
   const resultadoActual = Boolean(estado?.isFile() && estado.mtimeMs > t0);
@@ -370,7 +420,7 @@ function aplicarTarjeta(plan, punta) {
   return git(worktree, "rev-parse", "HEAD");
 }
 
-function verificarPunta(temporal, punta, main, forzar = false) {
+function verificarPunta(temporal, punta, main, { forzar = false, soloWeb = false } = {}) {
   // verificar push destruye su copia del árbol al salir. Conserva el informe justo
   // después de la única llamada a pnpm verificar, en el mismo directorio que la produjo.
   const informe = path.join(temporal, "mutation.json");
@@ -378,7 +428,7 @@ function verificarPunta(temporal, punta, main, forzar = false) {
 PATH="$N8N_INTEGRAR_PATH"
 export PATH
 pnpm "$@" || exit $?
-if [ "$#" -eq 1 ] && [ "$1" = verificar ]; then
+if [ "$#" -eq 1 ] && [ "$1" = verificar ] && [ -f reports/mutation/mutation.json ]; then
   cp reports/mutation/mutation.json "$N8N_INTEGRAR_INFORME"
 fi
 `, { mode: 0o700 });
@@ -403,6 +453,7 @@ fi
     throw new Error(`falla verificar push (${verificacion.error?.message ?? verificacion.status}); revisa la comprobación indicada arriba`);
   }
   if (fs.existsSync(informe)) return JSON.parse(fs.readFileSync(informe, "utf8"));
+  if (soloWeb) return null;
   if (!forzar && /^producto ya verificado en (?:[a-f0-9]{40}|[a-f0-9]{64})$/m.test(salida)) return null;
   throw new Error("verificar push no produjo el informe JSON de Stryker");
 }
@@ -457,7 +508,8 @@ async function verificarPuntuaciones(temporal, punta, main, cambios) {
     cwd: RAIZ, encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
   }), punta);
   const archivo = path.join(directorioVerificados(), `${huella}.stryker.json`);
-  let informe = verificarPunta(temporal, punta, main);
+  const soloWeb = cambios.every(({ rutas }) => rutas.every((ruta) => ruta.startsWith("web/")));
+  let informe = verificarPunta(temporal, punta, main, { soloWeb });
   if (informe === null) {
     if (!rutas.length) return;
     let guardadas;
@@ -466,7 +518,7 @@ async function verificarPuntuaciones(temporal, punta, main, cambios) {
       comprobarPuntuaciones(rutas, guardadas);
       return;
     }
-    informe = verificarPunta(temporal, punta, main, true);
+    informe = verificarPunta(temporal, punta, main, { forzar: true });
   }
   const puntuaciones = extraerPuntuaciones(informe);
   const provisional = `${archivo}.${randomUUID()}.tmp`;
@@ -532,6 +584,7 @@ async function integrarLote(tarjetas, main, rutas, temporal) {
 const [orden, ...args] = process.argv.slice(2);
 switch (orden) {
   case "preparar": preparar(args[0], args[1]); break;
+  case "carriles": carriles(); break;
   case "comprobar": process.exitCode = comprobar(args[0]) ? 0 : 1; break;
   // No ocupa la cola: el encargo casi todo el tiempo espera a la API; su pnpm verificar sí pasa por ella.
   case "lanzar": await lanzar(args[0], args.slice(1)); break;
@@ -548,5 +601,5 @@ switch (orden) {
       fallar(error.message);
     }
     break;
-  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|integrar|cerrar|auditar|auditado …", 2);
+  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|carriles|lanzar|estado|integrar|cerrar|auditar|auditado …", 2);
 }

@@ -1,0 +1,48 @@
+{
+  "carriles": {
+    "0": {
+      "rutas": [
+        "herramientas/", "tests/herramientas/", "lefthook.yml", ".github/",
+        "eslint.config.mjs", "tsconfig.json", "vitest.config.ts", "stryker*.json",
+        "next.config.ts", "knip.json", ".jscpd.json", "commitlint.config.mjs",
+        ".gitignore", ".graphifyignore", ".graphifyrc", "docker-compose.yml", "pnpm-workspace.yaml",
+        "web/config/nucleo.ts", "web/config/indice.ts", "web/scripts/", "docs/web/"
+      ],
+      "web": ["nucleo", "bd"]
+    },
+    "A": {
+      "rutas": [
+        "src/core/", "src/sources/", "src/indice/", "src/pipeline/", "src/llm/",
+        "src/server/", "src/cache/", "src/domain/", "src/comprobador/", "src/avisos/", "app/", "eval/"
+      ],
+      "web": ["boe", "chat", "normas", "comprobador", "avisos"],
+      "resto": ["tests/"]
+    },
+    "B": {
+      "rutas": ["src/expediente/", "src/salida/", "src/reid/", "taller/", "web/contratos/motor.ts", "web/config/motor.ts"],
+      "web": ["motor"]
+    },
+    "C": {
+      "rutas": ["src/plazos/", "web/lib/mesa.ts"],
+      "web": ["expedientes", "documentos", "agenda", "clientes", "redaccion", "despacho", "mesa", "visor", "copia"]
+    },
+    "D": {
+      "rutas": ["complementos/word/", "web/contratos/salidas.ts", "web/app/api/v1/"],
+      "web": ["integraciones", "correo", "salidas"]
+    },
+    "E": {
+      "rutas": ["infra/", "web/config/planes.ts"],
+      "web": ["cuenta", "auth", "sesion", "legal", "precios", "metodo", "creditos", "ui", "arte"],
+      "resto": ["web/*", "web/componentes/*", "web/app/*", "web/lib/*"]
+    }
+  },
+  "planos": ["web/pruebas/", "web/recorridos/", "docs/conocimiento/", "docs/evidencia/"],
+  "compartidos": [
+    "package.json", "pnpm-lock.yaml", "web/package.json", "web/pnpm-lock.yaml",
+    "db/migrations/", "web/migraciones/", ".env.example", "web/.env.example",
+    "docs/README.md", "docs/PLANES.md", "docs/DECISIONES.md", "CLAUDE.md",
+    "eval/PRERREGISTRO.md", ".projectmem/", "herramientas/carriles.json",
+    "AGENTS.md", ".agents/", ".claude/", ".codex/", "docs/GLOSARIO.md", "docs/PROMPT_inicio.md",
+    "docs/empresa/", "docs/encargos/", "docs/superpowers/", "web/fixtures/", "web/public/"
+  ]
+}
