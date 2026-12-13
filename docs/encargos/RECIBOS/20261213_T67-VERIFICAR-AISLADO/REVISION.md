@@ -1,7 +1,14 @@
 # Revisión de T67-VERIFICAR-AISLADO
 
-integrar la rama: NO
-verificado: NO (rama `codex/verificar-aislado`, base `f9b2869`)
+integrar la rama: SÍ
+verificado: SÍ (rama `codex/verificar-aislado` rebasada sobre `8a86846`)
+
+*Segunda corrección (13/12/2026, tarde):* la causa de la lentitud no era T67. Medido a solas por el mismo camino que
+falló (`verificar push --forzar-producto` desde su worktree, incremental vacío): **1.012 s**, Stryker completo en 16 min
+17 s, 88,67 %, y 0 bases `verif_*` al terminar; `main` tardó 1.040 s por el mismo camino. El corte de la mañana (19 % a
+los 90 minutos) coincidió con otra carga en la máquina, como con T58. La primera corrección (abajo) atribuyó la lentitud a
+T67 con una sola ejecución, y estaba mal.
+
 
 *Corrección del coordinador (13/12/2026):* la primera versión de esta revisión decía «integrar: SÍ» y «verificado: SÍ», y
 estaba mal. Al integrar, la verificación completa en modo push se cortó a los 5.449 s con Stryker al 19 % (2.279 de
