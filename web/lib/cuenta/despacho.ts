@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { transaccion } from "../bd/conexion";
@@ -67,11 +68,16 @@ export async function leerDespacho(cuenta: string) {
 export type DatosDespacho = NonNullable<Awaited<ReturnType<typeof leerDespacho>>>;
 
 type Resultado = { estado: number; mensaje: string };
+function huella(codigo: string) {
+  return createHash("sha256").update(codigo).digest("hex");
+}
+
 async function aplicar(
   cliente: PoolClient,
+  titular: string,
   despacho: Despacho,
   cambio: CambioDespacho,
-): Promise<Resultado> {
+): Promise<Resultado & { codigo?: string }> {
   switch (cambio.accion) {
     case "renombrar": {
       await cliente.query("UPDATE despachos SET nombre = $2 WHERE id = $1", [
@@ -81,19 +87,14 @@ async function aplicar(
       return { estado: 200, mensaje: `Cambió el nombre del despacho a «${cambio.nombre}».` };
     }
     case "incorporar": {
-      const { rowCount } = await cliente.query(
-        `INSERT INTO miembros (despacho_id, cuenta_id, rol)
-         SELECT $1, id, 'miembro' FROM cuentas WHERE correo = $2
-         ON CONFLICT (despacho_id, cuenta_id) DO NOTHING`,
-        [despacho.id, cambio.correo],
+      const codigo = randomBytes(32).toString("base64url");
+      await cliente.query(
+        `INSERT INTO invitaciones (despacho_id, titular_id, correo, huella) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (despacho_id, correo) DO UPDATE
+         SET huella=EXCLUDED.huella, vence=EXCLUDED.vence`,
+        [despacho.id, titular, cambio.correo, huella(codigo)],
       );
-      if (!rowCount) {
-        return {
-          estado: 409,
-          mensaje: "Compruebe que la cuenta esté registrada y que aún no forme parte del despacho.",
-        };
-      }
-      return { estado: 200, mensaje: `Incorporó a ${cambio.correo} al despacho.` };
+      return { estado: 200, mensaje: `Invitó a ${cambio.correo} al despacho.`, codigo };
     }
     case "retirar": {
       const { rows } = await cliente.query<{ correo: string }>(
@@ -103,6 +104,10 @@ async function aplicar(
         [despacho.id, cambio.miembro],
       );
       if (!rows.length) return { estado: 404, mensaje: "Revise la lista de miembros del despacho." };
+      await cliente.query("DELETE FROM invitaciones WHERE despacho_id=$1 AND correo=$2", [
+        despacho.id,
+        rows[0].correo,
+      ]);
       return { estado: 200, mensaje: `Retiró el acceso de ${rows[0].correo} al despacho.` };
     }
   }
@@ -118,13 +123,41 @@ export async function cambiarDespacho(cuenta: string, cambio: CambioDespacho): P
     if (cambio.accion === "renombrar" && cambio.nombre === despacho.nombre) {
       return { estado: 200, mensaje: "El despacho ya tiene ese nombre." };
     }
-    const resultado = await aplicar(cliente, despacho, cambio);
+    const resultado = await aplicar(cliente, cuenta, despacho, cambio);
     if (resultado.estado === 200) {
       await cliente.query(
         "INSERT INTO actividad_despacho (despacho_id, actor_id, detalle) VALUES ($1, $2, $3)",
         [despacho.id, cuenta, resultado.mensaje],
       );
     }
-    return resultado;
+    // PATCH solo devuelve message. El código nunca forma parte del detalle de actividad.
+    return { estado: resultado.estado, mensaje: resultado.codigo ?? resultado.mensaje };
+  });
+}
+
+export async function aceptarInvitacion(cuenta: string, codigo: string) {
+  return transaccion(async (cliente) => {
+    // Solo un DELETE puede entregar la invitación. El bloqueo de la cuenta
+    // serializa la incorporación con su posible retirada por el proveedor.
+    const { rows } = await cliente.query<{ despacho_id: string }>(
+      `WITH destinatario AS (
+         SELECT correo FROM cuentas WHERE id=$1 FOR SHARE
+       ), consumida AS (
+         DELETE FROM invitaciones i USING destinatario d
+         WHERE i.huella=$2 AND i.correo=d.correo AND i.vence>clock_timestamp()
+         RETURNING i.despacho_id
+       )
+       INSERT INTO miembros (despacho_id, cuenta_id, rol)
+       SELECT despacho_id, $1, 'miembro' FROM consumida
+       ON CONFLICT DO NOTHING RETURNING despacho_id`,
+      [cuenta, huella(codigo)],
+    );
+    if (!rows.length) return false;
+    await cliente.query(
+      `INSERT INTO actividad_despacho (despacho_id, actor_id, detalle)
+       VALUES ($1, $2, 'Aceptó la invitación al despacho.')`,
+      [rows[0].despacho_id, cuenta],
+    );
+    return true;
   });
 }

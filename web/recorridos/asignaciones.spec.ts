@@ -1,42 +1,78 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { accesible, captura, conCuenta } from "./utiles";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { accesible, captura } from "./utiles";
 
-async function incorporar(page: Page, otra: APIRequestContext, alias: string) {
+async function invitarYAceptar(titular: APIRequestContext, otra: APIRequestContext, correo: string) {
+  const invitacion = await titular.patch("/api/despacho", {
+    data: { accion: "incorporar", correo },
+  });
+  expect(invitacion.status()).toBe(200);
+  const { message: codigo } = await invitacion.json();
+  const aceptada = await otra.post("/api/cuenta/invitaciones", { data: { codigo } });
+  expect(aceptada.status()).toBe(200);
+}
+
+async function registrar(otra: APIRequestContext, alias: string) {
   const correo = alias + "." + randomUUID().slice(0, 8) + "@ejemplo.test";
   const alta = await otra.post("/api/cuenta", { data: { correo, clave: randomUUID() } });
+  expect(alta.status()).toBe(201);
   const miembro = await alta.json();
-  const datos = { accion: "incorporar", correo };
-  expect((await page.request.patch("/api/despacho", { data: datos })).status()).toBe(200);
   return { correo, id: miembro.id as string };
 }
-async function asunto(page: Page) {
-  await conCuenta(page);
-  const r = await page.request.post("/api/expedientes", { data: { nombre: "Comprobación de plazos" } });
+
+async function incorporar(titular: APIRequestContext, otra: APIRequestContext, alias: string) {
+  const miembro = await registrar(otra, alias);
+  await invitarYAceptar(titular, otra, miembro.correo);
+  return miembro;
+}
+
+async function asunto(titular: APIRequestContext) {
+  await registrar(titular, "titular");
+  const r = await titular.post("/api/expedientes", { data: { nombre: "Comprobación de plazos" } });
+  expect(r.status()).toBe(201);
   return "/api/expedientes/" + (await r.json()).id;
 }
+
 test("una incorporación posterior al despacho no da acceso a un asunto ya compartido", async ({
-  page,
   request,
+  playwright,
+  baseURL,
 }) => {
-  const ruta = await asunto(page);
-  const permisos = { accion: "compartir", compartido: true };
-  expect((await page.request.patch(ruta, { data: permisos })).status()).toBe(200);
-  await incorporar(page, request, "marta");
-  expect((await request.get(ruta)).status()).toBe(404);
-  expect((await request.get(ruta + "/documentos")).status()).toBe(404);
-  expect(await (await request.get("/api/expedientes")).json()).toEqual([]);
+  const titular = await playwright.request.newContext({ baseURL });
+  try {
+    const ruta = await asunto(titular);
+    const permisos = { accion: "compartir", compartido: true };
+    const compartido = await titular.patch(ruta, { data: permisos });
+    expect(compartido.status()).toBe(200);
+    const marta = await incorporar(titular, request, "marta");
+    expect((await request.get(ruta)).status()).toBe(404);
+    expect((await request.get(ruta + "/documentos")).status()).toBe(404);
+    expect(await (await request.get("/api/expedientes")).json()).toEqual([]);
+
+    const asignar = await titular.patch(ruta, {
+      data: { ...permisos, miembros: [marta.id], accesoEsperado: (await compartido.json()).acceso },
+    });
+    expect(asignar.status()).toBe(200);
+    expect((await request.get(ruta)).status()).toBe(200);
+    const baja = await titular.patch("/api/despacho", { data: { accion: "retirar", miembro: marta.id } });
+    expect(baja.status()).toBe(200);
+    await invitarYAceptar(titular, request, marta.correo);
+    expect((await request.get(ruta)).status()).toBe(404);
+  } finally {
+    await titular.dispose();
+  }
 });
+
 test("el titular puede elegir los miembros del asunto y retirar la asignación sin sacarlos del despacho", async ({
   page,
   request,
   browser,
 }) => {
-  const ruta = await asunto(page);
-  const primera = await incorporar(page, request, "elena");
+  const ruta = await asunto(page.request);
+  const primera = await incorporar(page.request, request, "elena");
   const otro = await browser.newContext();
   try {
-    const segunda = await incorporar(page, otro.request, "joaquin");
+    const segunda = await incorporar(page.request, otro.request, "joaquin");
     await page.goto(ruta.slice(4));
     await page.getByRole("button", { name: "Compartir", exact: true }).click();
     const dialogo = page.getByRole("dialog", { name: "Compartir", exact: true });
@@ -78,13 +114,7 @@ test("el titular puede elegir los miembros del asunto y retirar la asignación s
         await page.request.patch("/api/despacho", { data: { accion: "retirar", miembro: segunda.id } })
       ).status(),
     ).toBe(200);
-    expect(
-      (
-        await page.request.patch("/api/despacho", {
-          data: { accion: "incorporar", correo: segunda.correo },
-        })
-      ).status(),
-    ).toBe(200);
+    await invitarYAceptar(page.request, otro.request, segunda.correo);
     expect((await otro.request.get(ruta)).status()).toBe(404);
   } finally {
     await otro.close();
@@ -95,8 +125,8 @@ test("al cambiar los miembros se conserva la cita y se vuelve a confirmar quién
   page,
   request,
 }) => {
-  const ruta = await asunto(page);
-  const invitado = await incorporar(page, request, "maria");
+  const ruta = await asunto(page.request);
+  const invitado = await incorporar(page.request, request, "maria");
   const dato = { accion: "compartir", compartido: true };
   const alta = await page.request.patch(ruta, { data: { ...dato, miembros: [] } });
   expect(alta.status()).toBe(200);

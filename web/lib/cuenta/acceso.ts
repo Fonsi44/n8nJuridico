@@ -2,6 +2,7 @@ import { z } from "zod";
 import { transaccion } from "../bd/conexion";
 import { cuerpo, fallo, json, mismoOrigen } from "../http";
 import { comprobarClave, protegerClave } from "./clave";
+import { reservarCorreo } from "./identidad";
 import { abrirSesion, type Cuenta } from "./sesion";
 
 const credenciales = z.strictObject({
@@ -13,6 +14,7 @@ type Credenciales = z.infer<typeof credenciales>;
 async function alta({ correo, clave }: Credenciales) {
   const protegida = await protegerClave(clave);
   return abrirSesion(async (cliente) => {
+    await reservarCorreo(cliente, correo);
     const resultado = await cliente.query<Cuenta>(
       `INSERT INTO cuentas (correo, clave) VALUES ($1, $2)
        ON CONFLICT (correo) DO NOTHING RETURNING id, correo`,
@@ -41,7 +43,15 @@ async function iniciar({ correo, clave }: Credenciales) {
   const cuenta = resultado.rows[0];
   const coincide = await comprobarClave(clave, cuenta?.clave ?? undefined);
   if (!cuenta || !coincide) return null;
-  return abrirSesion(async () => ({ id: cuenta.id, correo: cuenta.correo }));
+  // La derivación se hace sin retener la conexión. Comprobar de nuevo bajo
+  // bloqueo impide crear otra sesión si la cuenta se retiró mientras tanto.
+  return abrirSesion(async (cliente) => {
+    const { rows } = await cliente.query<Cuenta>(
+      "SELECT id, correo FROM cuentas WHERE id=$1 AND correo=$2 AND clave=$3 FOR SHARE",
+      [cuenta.id, correo, cuenta.clave],
+    );
+    return rows[0] ?? null;
+  });
 }
 
 export async function acceder(peticion: Request, accion: "alta" | "inicio") {
