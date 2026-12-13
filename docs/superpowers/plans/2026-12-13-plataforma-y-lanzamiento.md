@@ -45,6 +45,10 @@ seguridad, operación y pilotos, para abrir la beta completa.
   terceros antes de la fase G, sin salidas sin la puerta del motor y sin pagos ni cuentas sin el propietario.
 - **P1-CUENTA**: roles y permisos por asunto, MFA (G-MFA del Plan 3), SSO con SAML u OIDC y pruebas de revocación;
   exportación completa, baja y borrado con prueba de restauración (§22).
+  Primero los hallazgos de la auditoría D7 de la web (`docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB/REVISION.md`):
+  verificar el correo en el alta y no enlazar proveedores ni incorporar a un despacho cuentas sin verificar (#0017,
+  #0018); límite de intentos y altas; revocación global de sesiones; roles y RLS en la base; topes por cuenta; prueba
+  propia de la validación del id_token. Ninguno bloquea trabajar en local; todos bloquean el primer dato real.
 
 ## Fase 2 · Cobro
 

@@ -1,0 +1,16 @@
+{
+  "tarjeta": "A10-AUDITORIA-WEB",
+  "rama": "codex/auditoria-web",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-auditoria-web",
+  "base_oid": "3964ea3a20ad5d56cc506f5f51c5779f7c33df45",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 502,
+  "lineas_diff": 0,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "8c7033d78f82217c967b56b75858de4ec5ae3977b4714f6fb56f3b063d0b2971",
+  "fin_utc": "2026-12-13T10:14:19.993Z"
+}
