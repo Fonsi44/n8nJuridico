@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
 import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
 
 export async function accesible(pagina: Page) {
@@ -62,4 +62,23 @@ export async function conCuenta(page: Pick<Page, "request">, correo?: string) {
   expect(await respuesta.json()).toEqual({ mfa: true });
   const cuenta = await completarAlta(page.request, datos.correo);
   return correo ? cuenta : datos;
+}
+
+export async function invitarYAceptar(
+  titular: APIRequestContext,
+  invitado: APIRequestContext,
+  correo: string,
+  invitarDesdePantalla?: () => Promise<Pick<APIResponse, "status" | "json">>,
+): Promise<void> {
+  const invitacion = invitarDesdePantalla
+    ? await invitarDesdePantalla()
+    : await titular.patch("/api/despacho", { data: { accion: "incorporar", correo } });
+  expect(invitacion.status(), "Estado de la invitación").toBe(200);
+  const datos = await invitacion.json().catch(() => null);
+  const message = datos?.message;
+  if (typeof message !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(message)) {
+    throw new Error("La respuesta de invitación carece de un código válido.");
+  }
+  const canje = await invitado.post("/api/cuenta/invitaciones", { data: { codigo: message } });
+  expect(canje.status(), "Estado del canje").toBe(200);
 }

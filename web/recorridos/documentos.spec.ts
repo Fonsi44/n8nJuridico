@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import { accesible, captura, conCuenta } from "./utiles";
+import { accesible, captura, conCuenta, invitarYAceptar } from "./utiles";
 import { imagenDePrueba, pdfDePrueba, wordDePrueba } from "../pruebas/archivos";
 
 const cabeceras = {
@@ -70,7 +70,7 @@ test("el acceso al contenido depende del expediente, también tras retirar un mi
   expect((await request.get(ruta)).status()).toBe(401);
   const correo = randomUUID() + "@ejemplo.test";
   const miembro = await conCuenta({ request }, correo);
-  await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
+  await invitarYAceptar(page.request, request, correo);
   const archivo = await wordDePrueba();
   const enviar = { data: archivo, headers: cabeceras };
   expect((await request.post(ruta, enviar)).status()).toBe(404);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { accesible, captura, conCuenta } from "./utiles";
+import { accesible, captura, conCuenta, invitarYAceptar } from "./utiles";
 
 const visible = process.env.PRUEBA_CONEXIONES === "1";
 test("incorporo una ficha propia, compruebo quién puede verla y puedo retirarla sin invitar al contacto", async ({
@@ -129,7 +129,7 @@ test("las fichas siguen los permisos por asunto, incluidos el alta y la retirada
   await conCuenta(page);
   const correo = randomUUID() + "@ejemplo.test";
   const miembro = await conCuenta({ request }, correo);
-  await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
+  await invitarYAceptar(page.request, request, correo);
   const { id, acceso } = await (
     await page.request.post("/api/expedientes", { data: { nombre: "Asunto privado" } })
   ).json();

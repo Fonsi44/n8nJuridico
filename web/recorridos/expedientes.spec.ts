@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { accesible, captura, conCuenta } from "./utiles";
+import { accesible, captura, conCuenta, invitarYAceptar } from "./utiles";
 
 test("puedo abrir un expediente privado, anotar, fechar una tarea y marcarla como hecha", async ({
   page,
@@ -56,7 +56,17 @@ test("el titular puede incorporar una cuenta al despacho y retirarla", async ({ 
   await centro.getByRole("button", { name: "Guardar nombre" }).click();
   await expect(centro.getByRole("heading", { name: "Estudio del Prado", exact: true })).toBeVisible();
   await centro.getByLabel("Correo del miembro").fill(correo);
-  await centro.getByRole("button", { name: "Añadir miembro" }).click();
+  await invitarYAceptar(page.request, request, correo, async () => {
+    const respuesta = page.waitForResponse(
+      (res) =>
+        res.request().method() === "PATCH" &&
+        new URL(res.url()).pathname === "/api/despacho" &&
+        res.request().postDataJSON()?.accion === "incorporar",
+    );
+    await centro.getByRole("button", { name: "Añadir miembro" }).click();
+    return respuesta;
+  });
+  await page.reload();
   await expect(centro.getByText(correo, { exact: true })).toBeVisible();
   await expect(centro.getByText("Miembro", { exact: true })).toBeVisible();
   await captura(page, "despacho");
@@ -79,8 +89,7 @@ test("se comprueba el permiso al compartir, al retirar el acceso y al guardar an
   const ruta = "/api/expedientes/" + (await crear.json()).id;
   expect((await request.get(ruta)).status()).toBe(404);
   const equipo = "/api/despacho";
-  const incorporar = await page.request.patch(equipo, { data: { accion: "incorporar", correo } });
-  expect(incorporar.status()).toBe(200);
+  await invitarYAceptar(page.request, request, correo);
   expect((await request.get(ruta)).status()).toBe(404);
   const permiso = await page.request.patch(ruta, { data: { accion: "compartir", compartido: true } });
   expect(permiso.status()).toBe(200);

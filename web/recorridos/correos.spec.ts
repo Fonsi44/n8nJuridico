@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mensajePropio } from "../pruebas/mensaje";
 import { pdfDePrueba } from "../pruebas/archivos";
-import { conCuenta, accesible, captura } from "./utiles";
+import { conCuenta, accesible, captura, invitarYAceptar } from "./utiles";
 
 test("incorporo un mensaje elegido con su PDF y solo veo el texto al abrirlo en el expediente", async ({
   page,
@@ -109,9 +109,7 @@ test("la asignación al expediente rige el correo y el adjunto también después
   await conCuenta(page);
   const correo = randomUUID() + "@ejemplo.test";
   const miembro = await conCuenta({ request }, correo);
-  expect(
-    (await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } })).ok(),
-  ).toBe(true);
+  await invitarYAceptar(page.request, request, correo);
   const { id, acceso } = await (
     await page.request.post("/api/expedientes", { data: { nombre: "Correspondencia propia" } })
   ).json();

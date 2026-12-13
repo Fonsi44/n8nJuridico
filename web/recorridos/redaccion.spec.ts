@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { conCuenta, accesible, captura } from "./utiles";
+import { conCuenta, accesible, captura, invitarYAceptar } from "./utiles";
 
 async function abrirDesdeConsulta(page: Page) {
   await conCuenta(page);
@@ -112,7 +112,7 @@ test("el borrador sigue privado al compartir y las citas de un expediente ajeno 
   const guardado = await page.request.put(ruta, { data: { escrito, version: null } });
   expect(guardado.status()).toBe(200);
   expect(guardado.headers()["cache-control"]).toContain("no-store");
-  await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
+  await invitarYAceptar(page.request, request, correo);
   await page.request.patch(base, { data: { accion: "compartir", compartido: true } });
   const otro = await request.get(ruta);
   expect(otro.status()).toBe(200);
