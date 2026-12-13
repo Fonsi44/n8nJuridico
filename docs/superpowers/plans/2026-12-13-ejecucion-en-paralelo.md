@@ -22,11 +22,11 @@ verlas en vivo, una terminal por carril con `tail -f docs/encargos/RECIBOS/<reci
 |---|---|---|
 | `main` | Planes comiteados; recibos de T57, T63 y T67 e incidencias de pjm sin versionar | Se versionan en la tanda 0 |
 | `codex/verificar-aislado` (T67) | 1 commit por delante y 5 por detrás; base temporal por verificación, pero la verificación completa se cortó a los 5.449 s frente a 1.004 s sin T67 | Tanda 0: T67B en su mismo worktree, rebasado sobre `main`; integrar solo si verifica en su tiempo habitual |
-| `n8nJuridico-wt-stryker-rapido` (T63) | Trabajo de Codex sin comitear en `herramientas/verificar.mjs`, `package.json`, `ganchos.md` y dos tests | Tanda 0: Claude lo mide con la cola sola (pasada completa, incremental sin cambios y tras tocar un archivo) e integra o descarta |
-| `codex/web-workspace` (rama web) | 47 commits por delante y 89 por detrás desde `c1acab9`; solo toca `web/` (394 archivos) y `main` no ha tocado `web/` desde entonces | Tanda 0: integrarla en `main` (sin conflictos previstos) para que todos los carriles partan de un solo tronco. Codex de escritorio deja de trabajar en ella; la sigue Codex CLI por carriles |
+| `n8nJuridico-wt-stryker-rapido` (T63) | **Integrado (`989d510`)**: push incremental en 126 s frente a unos 1.000 s | Hecho |
+| `codex/web-workspace` (rama web) | **Fusionada en `main` (`daf9142`)** tras el barrido A10, la auditoría D7 y las puertas de la web | Hecho; su worktree se retiró y la rama se conserva |
 | `codex/embeddings` (T57) | 1 commit por delante, sin integrar: embeddings por lotes en `src/indice/`, `package.json` y `.env.example` | Carril A, tanda 2: revisión T57B e integración antes de la búsqueda híbrida (Plan 5, F4-PALANCAS) |
 | `codex/t37-redactor-aparcado` | 1 commit aparcado; lo sustituyó T58, ya integrado | Se conserva la rama y se retira su worktree si lo hubiera; no entra en ningún carril |
-| Worktrees `auditoria-a04` a `auditoria-a09` | 0 commits por delante, sin cambios | Tanda 0: se cierran (sus recibos ya están en `main`) |
+| Worktrees `auditoria-a04` a `auditoria-a09` | **Cerrados** | Hecho |
 
 ## Carriles
 
@@ -60,8 +60,10 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 ## Reglas para no pisarse
 
 1. **Base de datos:** cada verificación del núcleo crea y borra su propia base temporal (T67B). Sin T67B integrado no
-   se lanza más de un carril, porque todas migrarían la base del proyecto (#0012). La web usa una base `web_<carril>`
-   por carril (P1-INSTRUCCIONES lo fija en su `.env.local` de worktree), nunca la base `web` compartida.
+   se lanza más de un carril, porque todas migrarían la base del proyecto (#0012). La web solo acepta la base y el rol
+   `web` (`web/lib/bd/conexion.ts:38`) y aísla cada prueba en un esquema propio que crea y borra (`WEB_ESQUEMA_PRUEBA`);
+   comprobado en la tanda 0: 206/206 tests y los mismos esquemas antes y después. Los recorridos de Playwright usan los
+   puertos fijos 3100 y 3199: un solo carril de la web los ejecuta a la vez hasta que H-CARRILES dé un puerto por carril.
 2. **Cola pesada:** Stryker y la verificación completa pasan por `herramientas/pesado.mjs`, una a la vez, con el 15 % de
    margen de CPU y memoria. Las sesiones de Codex solo ejecutan tests focales (≤ 5 minutos por orden).
 3. **Comprobar antes de lanzar:** cada tanda se prepara entera, `comprobar` da «encargo listo» en todos y se comitean
