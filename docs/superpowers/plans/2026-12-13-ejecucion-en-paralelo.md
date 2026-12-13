@@ -52,8 +52,9 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 - `package.json` y `pnpm-lock.yaml`: si una tarjeta necesita una dependencia, la pide en su RESULTADO y Claude la añade.
 - `web/package.json`, `web/pnpm-lock.yaml` y `web/migraciones/`: la web es una aplicación aparte con su lockfile y su
   base `web`; mismas reglas que en el núcleo.
-- `db/migrations/` y `web/migraciones/`: hasta que H08 lo permita en `comprobar`, un carril no las crea; deja el SQL de su
-  migración en su RESULTADO y el coordinador la añade como `NNN_<carril>_<nombre>.sql`; Claude le da
+- `db/migrations/` y `web/migraciones/`: un carril crea solo su migración nueva, `NNN_<carril>_<nombre>.sql` con `NNN`
+  el siguiente número libre (H08, `e8a3db3`); las existentes son del coordinador, que tras integrar migra las bases
+  `chat` y `web` del proyecto (las verificaciones usan bases temporales, T67); Claude le da
   el número definitivo al integrar, porque se aplican por orden de nombre (`src/cache/migrate.ts`).
 - `docs/DECISIONES.md`, `CLAUDE.md`, `eval/PRERREGISTRO.md` y `.projectmem/`: solo Claude.
 - Una página o un menú que cruce carriles se pide al carril E.
