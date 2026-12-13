@@ -20,3 +20,9 @@ actualizado: 2026-12-11
   El corte inicial es 70 % y la medición se ejecuta por separado de `pnpm verificar`.
 
 Ver [[calidad]].
+
+## Rutas de Next con corchetes en la web
+
+La puerta escapa `[id]` como `[[]id[]]` y Stryker 10.1.1 selecciona así exactamente el archivo (H18, 13/12/2026). Si la
+salida es «Stryker no produjo informe», lo habitual es que ninguna prueba importe el archivo: Vitest, con `related`, no
+ejecuta nada. Pasar `[id]` sin escapar a `--mutate` lo convierte en una clase de glob y omite la ruta.

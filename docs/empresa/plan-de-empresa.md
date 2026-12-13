@@ -62,7 +62,7 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 | Complemento de Word | Tirant, Harvey, Legora, Prudencia y CoCounsel | Descarga DOCX y PDF | **Nos falta** | En la beta (§5) |
 | Correo en el asunto (Outlook, Gmail) | Harvey, Legora y Kleos | Importación de .eml | **Nos falta** | Seleccionar un mensaje, sin leer todo el buzón (§26) |
 | Plazos, agenda y cómputo procesal | 6 de 11 con agenda. Cómputo procesal publicado por Prudencia; calculadoras en Aranzadi y Tirant | Agenda y plazos manuales | **Nos falta** | En la beta como ayuda revisable, nunca como decisión (§5) |
-| LexNET | Lefebvre, Tirant, Aranzadi Fusión y Sudespacho | No | **Nos falta** | Importar notificaciones en la beta. Presentar escritos, solo si hay vía oficial (§5) |
+| LexNET | Lefebvre, Tirant, Aranzadi Fusión y Sudespacho | No | **Nos falta** | Recepción de notificaciones en la beta por los servicios web homologados; presentación de escritos después (§5) |
 | Aviso de reforma ligado al escrito | Radar por áreas (Prudencia), monitores regulatorios (Legora y Harvey) | Diseñado: aviso por cita y versión (§7) | **Superamos** si llega al párrafo | Ensayar con cambios históricos conocidos |
 | Revisión tabular de documentos | Harvey, Legora y CoCounsel. vLex y Tirant mencionan tablas; ninguno español describe la revisión por celda | No | **Nos falta** | En la beta: celda con pasaje, página y fecha (§5) |
 | Facturación, horas, clientes y portal | Gestores, Lefebvre, Tirant y Sudespacho | No | **Nos falta** | En la beta (§5), con Verifactu y exportación al programa del despacho |
@@ -162,10 +162,10 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 | Asuntos | Segunda lectura firmada por versión, reproducible por quien firma | Diseño de §7 construido y medido |
 | Agenda | Plazos con recordatorio y calendario de Google u Outlook (plazos y agenda con recordatorios: 6/11; la sincronización con calendarios externos no se midió) | Alta y cambio con vista previa y aprobación |
 | Agenda | Cómputo de plazos procesales con inhábiles nacionales, autonómicos y locales (Prudencia; calculadoras en Aranzadi y Tirant) | Batería de plazos con casos límite. Siempre confirmación humana antes de guardar |
-| Agenda | Importación de notificaciones de LexNET al asunto y propuesta de plazo (Lefebvre, Tirant, Aranzadi Fusión, Sudespacho) | Por fichero o correo, sin guardar credenciales del abogado |
+| Agenda | Importación de notificaciones de LexNET al asunto y propuesta de plazo (Lefebvre, Tirant, Aranzadi Fusión, Sudespacho) | Por fichero o correo y, con la homologación del Ministerio, por los servicios web de LexNET |
 | Despacho | Clientes y contactos con comprobación de conflicto de intereses | Búsqueda por parte contraria y representante, con registro de la decisión |
 | Despacho | Horas, cronómetro y minuta por asunto (gestores, Lefebvre, Tirant) | Exportación al programa de facturación del despacho |
-| Despacho | Facturación de honorarios con Verifactu (Lefebvre, Tirant) | Cumplir el RD 1007/2023 como productor de software y la factura electrónica B2B (§19). Si no se cumple a tiempo, exportar al programa del despacho |
+| Despacho | Facturación de honorarios con Verifactu (Lefebvre, Tirant) | Cumplir el RD 1007/2023 como productor de software y la factura electrónica B2B (§19), antes de la beta (D34) |
 | Despacho | Firma electrónica de documentos: preparar el PDF para que el abogado firme con su certificado en AutoFirma | Prueba de que el PDF preparado se firma y valida; integración con un prestador cualificado solo si un piloto lo exige y el propietario aprueba el gasto. Cotejo no firma por sí mismo |
 | Despacho | Portal de cliente para pedir y entregar documentos (3/11) | EIPD propia y acceso por asunto |
 | Despacho | Roles, permisos por asunto, MFA y SSO con SAML u OIDC (colaboración, roles y permisos: 5/11; SSO no publicado en dos de ellos) | Pruebas de revocación |
@@ -179,7 +179,7 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 
 **Fuera de la beta, y por qué.**
 
-- **Presentar escritos por LexNET.** No se conoce una vía oficial para que un tercero presente en nombre del abogado. Comprobarlo con el Ministerio de Justicia; si existe, entra en la beta.
+- **Presentar escritos por LexNET.** Hay vía oficial: servicios web con homologación del Ministerio de Justicia, solo para una aplicación terminada (D0-LEXNET). Se empieza por la recepción y la presentación va después (D34); consulta al Ministerio en `docs/empresa/borrador-consulta-lexnet.md`.
 - **Dictamen o decisión autónoma.** Contradice el diseño: el producto propone con evidencias y el abogado decide. El Reglamento de IA y la deontología apuntan en el mismo sentido (§18).
 
 ## 6. Qué comprueba cada cita
@@ -553,7 +553,7 @@ Por delegación del propietario (13/12/2026: «decide por mí aquello que sea m�
 | Firma | Preparar el PDF y que el abogado firme con su certificado en AutoFirma (gratuito) | Prestador cualificado solo si un piloto lo exige |
 | Correo | `.eml` y Outlook por Microsoft Graph; ningún ámbito restringido de Gmail, así no hace falta la evaluación CASA | Igual; CASA solo si los pilotos lo piden y se aprueba el gasto |
 | Móvil | Aplicación web instalable | La nativa solo con cuentas de tiendas aprobadas |
-| Facturación de honorarios | Desarrollo propio conforme al RD 1007/2023, tras su verificación (Plan 6, D0-VERIFACTU); si no cabe, exportación | Declaración responsable como productor |
+| Facturación de honorarios | Desarrollo propio conforme al RD 1007/2023, como productor (Plan 6, D3-VERIFACTU) | Declaración responsable como productor |
 | Cobro | Nada | Stripe, sin cuota fija |
 | Marca y dominio | Nada | OEPM electrónica, una clase (127,88 €), y dominio |
 | Revisión legal propia (D35) y prueba de intrusión externa | Revisión propia sin empezar; prueba de intrusión sin contratar | Revisión cerrada y prueba de intrusión contratada antes del primer dato real de un tercero |
@@ -642,7 +642,7 @@ Los tokens van cifrados con AES-256-GCM por cuenta y servicio (11 pruebas). Micr
 
 **Contrato de uso.** Por servicio, mostrar cuenta, permisos, último éxito, conflictos y desconexión. Solicitar lo mínimo al usar cada función, proteger autorizaciones, gestionar caducidad y explicar qué datos permanecen al desconectar. Un cambio de destinatario o versión exige nueva aprobación. Conservar recibo del proveedor sin texto confidencial. Evitar reenvíos si se desconoce el resultado.
 
-**Fuera de la beta.** Solo la presentación por LexNET mientras no haya vía oficial y el dictamen autónomo (§5). Para firma, justicia digital o sector público, revisión específica de eIDAS, condiciones de conexión, ENS y contratación aplicable.
+**Fuera de la beta.** Solo el dictamen autónomo (§5); la presentación por LexNET llega después de la recepción homologada (D34). Para firma, justicia digital o sector público, revisión específica de eIDAS, condiciones de conexión, ENS y contratación aplicable.
 
 ## 27. Cómo conectar las piezas que ya existen
 

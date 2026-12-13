@@ -84,4 +84,7 @@ Complementa (no repite) `docs/conocimiento/paginas/reutilizacion-fuentes.md`, `e
 ## Recomendación operativa mínima (derivada, no dictamen)
 
 - Fuentes con cobertura documentada y licencia leída: BOE (incluye DGSJFP, convenios en BOE y probablemente dictámenes del Consejo de Estado) y EUR-Lex (consolidados CC BY 4.0; actos DOUE bajo Decisión 2011/833/UE). Atribuciones por defecto: «Basado en datos de la Agencia Estatal Boletín Oficial del Estado» con enlace a boe.es; «© Unión Europea, https://eur-lex.europa.eu/ - texto consolidado informativo, versión de AAAA-MM-DD; sin efecto jurídico» (la fórmula concreta es nuestra, ajustada a CC BY 4.0).
-- No ingerir aún Petete ni REGCON ni boletines autonómicos hasta cerrar los puntos 7 a 9.
+- No ingerir aún Petete ni REGCON ni boletines autonómicos hasta cerrar los puntos 7 a 9. *Nota del 13/12/2026:
+  recomendación previa, superada para Petete: no pide sesión (responde 200 con las cabeceras `X-Requested-With` y
+  `Referer`), es reutilizable (D35) y el propietario decidió leerlo a ritmo prudente
+  ([reutilizacion-fuentes](../../conocimiento/paginas/reutilizacion-fuentes.md)).*

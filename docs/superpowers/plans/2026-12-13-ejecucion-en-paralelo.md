@@ -105,7 +105,11 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`). Dentro de una tanda, una tarjeta empieza cuando sus
 dependencias están hechas; P4-LEGAL la lleva el coordinador y P4-ISO el propietario, fuera de los carriles.
 
-**Antes de abrir los carriles C, D y E:** H05-STRYKER-WEB (Stryker en la web, decisión del propietario); P1-INSTRUCCIONES
+**Regla de inicio de las verificaciones del coordinador:** una tarjeta del carril `coordinador` que solo consume el
+informe de otra (E0-VERIFICAR de F0-FUENTES) puede empezar con esa dependencia en curso, y se cierra después de ella.
+
+**Antes de abrir los carriles C, D y E:** H05-STRYKER-WEB (Stryker en la web, decisión del propietario; es del carril
+E, que la prepara en la tanda 0 antes de abrir su propio trabajo de la tanda 2); P1-INSTRUCCIONES
 ya está hecha (`web/AGENTS.md` es el bloque que genera Next.js, no instrucciones de Codex). Hasta H06-PUERTOS, un solo carril de la web ejecuta Playwright a la vez.
 
 El número de tarjetas por tanda se ajusta a lo que Codex termine; una tanda no espera a la siguiente si sus carriles

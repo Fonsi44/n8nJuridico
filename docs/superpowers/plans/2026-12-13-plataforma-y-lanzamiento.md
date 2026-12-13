@@ -98,7 +98,9 @@ seguridad, operación y pilotos, para abrir la beta completa.
   comparativa honesta y estado del servicio (§8).
 - **P3-MEDICION**: página de medición con los datos de F6-PUBLICAR (Plan 5), tras integrarse esa tarjeta.
 - **P3-CONFIANZA**: centro de confianza (§20) y textos legales revisados, accesibilidad WCAG 2.2 AA.
-- **P3-DEUDA-WEB**: test de tema inicial con valor no predeterminado; confirmar o retirar cuatro tipos exportados sin
+- **P3-MEDIR-WEB** (coordinador): una pasada completa de Stryker en `web/` (220 archivos mutables) con la tabla por
+  archivo; sin ella no se sabe cuántos quedan por debajo del 85 %.
+- **P3-DEUDA-WEB**: subir al 85 % los archivos que P3-MEDIR-WEB deje por debajo, partida por zonas sin dueño activo; test de tema inicial con valor no predeterminado; confirmar o retirar cuatro tipos exportados sin
   consumidor; registrar las obligaciones de licencia (MPL-2.0, LGPL-3.0-or-later, OFL-1.1) del artefacto distribuido.
 
 ## Fase 4 · Legal y seguridad (responsable y evidencia)

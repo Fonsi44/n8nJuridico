@@ -25,7 +25,7 @@ Aprendido: [[gancho-advisor]]
 H11-GANCHO-ADVISOR: D32 sin bloqueos falsos ni consultas repetidas, y ctx_execute bajo la misma regla
 
 Por qué: el propietario pidió optimizar el control del advisor; en la transcripción del 13/12 hubo dos bloqueos falsos
-por leer el JSONL antes de que constara la consulta, 19 avisos de tarea que la anularon y commits de rutas protegidas
+por leer el JSONL antes de que constara la consulta (sospecha, no causa probada: nota de la auditoría A12-8), 19 avisos de tarea que la anularon y commits de rutas protegidas
 por ctx_execute que el gancho no veía.
 Qué: relectura acotada solo cuando la orden exige consulta; los avisos de tareas sin datos nuevos y el resumen de
 compactación no anulan; lanzar vale con una consulta posterior al último commit de su ENCARGO; ctx_execute pasa por la
