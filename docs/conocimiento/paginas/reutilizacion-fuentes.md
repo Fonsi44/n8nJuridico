@@ -24,8 +24,8 @@ Lectura documentada, no dictamen jurídico. Detalle en la spec, §6.4.
   sigue siendo una lectura propia, no un dictamen. La Ley 37/2007, art. 3.3.b, excluye lo «obtenido por la
   Administración Tributaria»; lo leemos como datos de contribuyentes, no como las contestaciones que difunde por la LGT,
   art. 86.2. **Acceso:** sin API ni volcado (la DGT respondió «no viable» a la explotación automática el 03/06/2026);
-  el texto completo es técnicamente accesible desde la página pública. **Decisión pendiente del propietario** antes de F5:
-  leerlo de forma automatizada exige enviar las cabeceras que envía la página, y sin ellas el servidor responde 401.
+  el texto completo es accesible desde la página pública. **Decisión del propietario (13/12/2026: «vale lo hacemos»):**
+  F5 lo lee de forma automatizada con las cabeceras que envía la propia página (sin ellas, 401), a ritmo prudente.
 - **TEAC** (criterios DYCTEA): páginas HTML por identificador con Criterio y Referencias normativas separados; licencia,
   previsiblemente la de Hacienda (sin confirmar). Sin `robots.txt`.
 - **DGSJFP** (recursos registrales y notariales): en el BOE (sección III), por su API de sumarios
