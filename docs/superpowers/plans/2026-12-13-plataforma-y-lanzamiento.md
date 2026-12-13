@@ -29,8 +29,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **P0-DECISIONES**: las económicas ya están tomadas por delegación del propietario (plan de empresa §23, «Decisiones
   tomadas»: alojamiento C, firma con AutoFirma, correo sin ámbitos restringidos, app web instalable); falta la
   autorización de gasto en la puerta remota. Quedan segmento, nombre y dominio; presupuestos de prueba de
-  intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS). Además, las decisiones [P] de la spec del motor (§15: plataforma, expedientes
-  propios para las baterías, opinión jurídica, ZDR y túnel), sellar sus umbrales (§13) y aprobar o no los cambios que
+  intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS). Además, las decisiones [P] de la spec del motor (§15: plataforma, ZDR y túnel;
+  los expedientes de prueba y la opinión jurídica los resuelve D35), sellar sus umbrales (§13) y aprobar o no los cambios que
   la beta completa pide en esa spec: sus «no objetivos» de §2 (plazos, LexNET y firma pasan al Plan 6), la opción E de
   despliegue y el coste de C (132,46 €/mes en Núremberg, no 25-45 €).
 

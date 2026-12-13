@@ -556,7 +556,7 @@ Por delegación del propietario (13/12/2026: «decide por mí aquello que sea m�
 | Facturación de honorarios | Desarrollo propio conforme al RD 1007/2023, tras su verificación (Plan 6, D0-VERIFACTU); si no cabe, exportación | Declaración responsable como productor |
 | Cobro | Nada | Stripe, sin cuota fija |
 | Marca y dominio | Nada | OEPM electrónica, una clase (127,88 €), y dominio |
-| Revisión legal propia (D35) y prueba de intrusión externa | Revisión en curso; intrusión sin presupuesto | Revisión cerrada y prueba de intrusión contratada antes del primer dato real de un tercero |
+| Revisión legal propia (D35) y prueba de intrusión externa | Revisión propia sin empezar; prueba de intrusión sin contratar | Revisión cerrada y prueba de intrusión contratada antes del primer dato real de un tercero |
 | ISO 27001 | Nada | Tras abrir la beta, con ingresos |
 
 ## 24. Arquitectura del piloto profesional
@@ -686,7 +686,7 @@ El chat general, el comprobador y el motor requieren validaciones distintas. Un 
 
 ## 29. Control de lanzamiento y trazabilidad
 
-**Quién firma la salida.** El propietario decide nombre, dominio, presupuesto, planes y proveedor. La revisión legal y fiscal es propia (D35): fuentes oficiales, contraste con Codex y el advisor, declarada como tal. Ingeniería aporta resultados reproducibles y administración de sistemas. Codex audita las garantías (D33) y la revisión propia (D35) cubre lo que exige criterio jurídico, declarada como tal.
+**Quién firma la salida.** El propietario decide nombre, dominio, presupuesto, planes y proveedor. La revisión legal y fiscal es propia (D35): fuentes oficiales, contraste con Codex y el advisor, declarada como tal. Ingeniería aporta resultados reproducibles y administración de sistemas. Un revisor independiente comprueba las garantías, y la revisión propia (D35), declarada como tal, cubre lo que exige criterio jurídico.
 
 | Antes de | Evidencia mínima a conservar |
 |---|---|

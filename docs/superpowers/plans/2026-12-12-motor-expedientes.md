@@ -24,6 +24,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   Un test de arquitectura lo comprueba: el único camino hacia `src/llm/` desde `src/expediente/` pasa por el texto
   seudonimizado.
 - Los expedientes reales de prueba **nunca** se comitean; viven cifrados en `~/.local/state/n8njuridico/expedientes`.
+- Los expedientes sintéticos (D35) salen de un generador versionado con semilla fija, distinto del modelo medido; lo
+  generado (PDF, impresos y escaneados) vive fuera del repo, en `~/.local/state/n8njuridico/expedientes-sinteticos/`.
 - Taller Python: dependencias fijadas con `uv.lock`; sin red en los trabajadores; licencias permisivas (evitar AGPL/GPL:
   PyMuPDF y `extract-msg`).
 - Cada métrica se sella en `eval/PRERREGISTRO.md` antes de medirla; peor de 3 réplicas.

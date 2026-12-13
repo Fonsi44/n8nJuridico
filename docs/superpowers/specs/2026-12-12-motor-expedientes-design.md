@@ -315,7 +315,7 @@ Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin dato
   8(a) [V texto] [O]; transparencia y marcado del art. 50 y alfabetización del art. 4 [V/S] [X EUR-Lex]. Las
   obligaciones y **excepciones** del art. 50.2 son **criterio de aceptación vinculante** de E0-LEGAL: el texto aplicable
   (EUR-Lex), la decisión sobre si aplica alguna excepción y la forma del marcado quedan escritos y ratificados antes de
-  la Fase 5; sin eso no se abre a clientes [P; revisión P2-17]. Opinión jurídica escrita antes de abrir a clientes [P].
+  la Fase 5; sin eso no se abre a clientes [P; revisión P2-17]. Opinión jurídica escrita antes de abrir a clientes [P]; D35: revisión propia escrita y declarada como tal.
 - **ENS** no obligatorio para vender a despachos; sí a la Administración [V]. Circular 3/2026 del CGAE: el abogado responde
   aunque falle la herramienta [V].
 
@@ -323,7 +323,9 @@ Datos reales del propietario, nunca comiteados; en Git solo anotaciones sin dato
 
 1. Plataforma para clientes: **C** (recomendada) o A, y cuándo; abrir cuenta de AWS si C.
 2. Aportar expedientes y escaneados reales para las baterías, con la base legal adecuada (o propios sin terceros).
-3. Opinión jurídica (Reglamento de IA) y textos: contrato de encargo, EIPD base, privacidad.
+   **Resuelto (D35):** expedientes creados por nosotros, sin datos de personas reales; cifras «sobre expedientes sintéticos».
+3. Opinión jurídica (Reglamento de IA) y textos: contrato de encargo, EIPD base, privacidad. **Resuelto (D35):**
+   revisión propia con fuentes oficiales, declarada como tal.
 4. Pedir ZDR a Anthropic/AWS y OpenAI cuando haya clientes.
 5. Túnel de la opción D: proveedor y cuenta gratuita.
 

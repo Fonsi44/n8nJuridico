@@ -19,11 +19,16 @@ Lectura documentada, no dictamen jurídico. Detalle en la spec, §6.4.
   **ejemplo** del aviso, la fecha se exige cuando consta en origen, y no se puede desnaturalizar el sentido. Régimen
   general del RD 1495/2011 (arts. 7-8 y anexo), con posibles condiciones específicas. Corregido tras A08 (P2). Solo buscador HTML; el texto completo pide sesión (un 401 no se
   fuerza). `robots.txt` vacío. Comprobado el 2026-12-12.
+  **Decisión del propietario (D35):** se reutilizan por el RD 1495/2011, arts. 2.1 y 8.1, con las condiciones del art. 7;
+  sigue siendo una lectura propia, no un dictamen. La Ley 37/2007, art. 3.3.b, excluye lo «obtenido por la
+  Administración Tributaria»; lo leemos como datos de contribuyentes, no como las contestaciones que difunde por la LGT,
+  art. 86.2. **Acceso:** sin API ni volcado (la DGT lo descartó el 03/06/2026) y con el texto completo tras sesión; F5
+  no puede ingerirlas sin una vía de acceso permitida.
 - **TEAC** (criterios DYCTEA): páginas HTML por identificador con Criterio y Referencias normativas separados; licencia,
   previsiblemente la de Hacienda (sin confirmar). Sin `robots.txt`.
 - **DGSJFP** (recursos registrales y notariales): en el BOE (sección III), por su API de sumarios
-  (`/datosabiertos/api/boe/sumario/AAAAMMDD`) y `txt.php`; **licencia sin verificar**: la ficha de datos.gob.es solo enlaza en «Condiciones de uso» el
-  aviso primario de reutilización del BOE, que no se ha leído; no afirma permiso comercial. `robots.txt` prohíbe
+  (`/datosabiertos/api/boe/sumario/AAAAMMDD`) y `txt.php`; licencia del BOE: su aviso de reutilización (condición 1.ª)
+  se aplica a los documentos de su sede; leído en F0 el 13/12/2026 (antes figuraba sin verificar). `robots.txt` prohíbe
   `/diario_boe/xml.php?`. Hechos, «Vistos los artículos…» y fundamentos separables; unas 2.000 al año (estimado).
 - **Exámenes de acceso** a la abogacía y la procura: respuesta marcada solo en rojo en el PDF, sin artículos; reutilización
   sin confirmar. **TC**: licencia de su web sin aclarar.
@@ -38,12 +43,7 @@ Ver también [[boe-api]] y [[eurlex]].
 
 - EUR-Lex: reutilización comercial (Decisión 2011/833/UE, art. 6); consolidados CC BY 4.0, citando y señalando cambios.
   El SOAP busca pero no descarga y limita cada búsqueda a 10.000 resultados; `robots.txt` pide 10 s entre peticiones.
-- DGSJFP y convenios publicados en el BOE (Sección III): licencia del BOE.
+- Convenios publicados en el BOE (Sección III): licencia del BOE. DGSJFP y DGT: en sus viñetas de arriba.
 - Consejo de Estado: base propia en la sede del BOE (`CE-D-AAAA-N`); licencia del BOE por inferencia y sin enumeración
   automática (el buscador está vetado en `robots.txt`).
-- DGT (Petete): sin licencia publicada; reutilizable como información de la AGE por el RD 1495/2011, art. 8.1, con las
-  condiciones del art. 7 (no desnaturalizar, citar fuente y fecha, sin insinuar patrocinio, conservar metadatos).
-  Decisión del propietario (D35). El art. 2.1 del RD autoriza con carácter general. La Ley 37/2007, art. 3.3.b, excluye
-  lo «obtenido por la Administración Tributaria»: lo leemos como los datos de los contribuyentes, no las contestaciones
-  que el Ministerio difunde por mandato de la LGT, art. 86.2 (acceso gratuito, 86.4). Revisión propia, no dictamen.
 - REGCON y boletines autonómicos: licencia sin confirmar; no se ingieren todavía.
