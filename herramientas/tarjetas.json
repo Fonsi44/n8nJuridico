@@ -5,7 +5,7 @@
   "tarjetas": [
     {"id": "H02", "plan": "herramientas", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha"},
     {"id": "H04-CARRILES", "plan": "8", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha"},
-    {"id": "H05-STRYKER-WEB", "plan": "8", "carril": "E", "tanda": "0", "depende": [], "estado": "pendiente"},
+    {"id": "H05-STRYKER-WEB", "plan": "8", "carril": "E", "tanda": "0", "depende": [], "estado": "en-curso"},
     {"id": "H07-CALIBRAR", "plan": "8", "carril": "coordinador", "tanda": "0", "depende": [], "estado": "pendiente"},
     {"id": "H08", "plan": "herramientas", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha"},
     {"id": "H09", "plan": "herramientas", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha"},

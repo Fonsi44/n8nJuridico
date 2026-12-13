@@ -108,7 +108,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | --- | --- | --- | --- | --- | --- |
 | H02 | herramientas | 0 | 0 |  | hecha |
 | H04-CARRILES | 8 | 0 | 0 |  | hecha |
-| H05-STRYKER-WEB | 8 | E | 0 |  | pendiente |
+| H05-STRYKER-WEB | 8 | E | 0 |  | en-curso |
 | H07-CALIBRAR | 8 | coordinador | 0 |  | pendiente |
 | H08 | herramientas | 0 | 0 |  | hecha |
 | H09 | herramientas | 0 | 0 |  | hecha |
