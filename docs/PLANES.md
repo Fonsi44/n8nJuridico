@@ -25,8 +25,8 @@ puerta remota, D2)
 
 El plan de empresa fija el destino y el orden. La hoja de ruta lo baja a casillas. Los planes de implementación tienen
 las tarjetas que se encargan a Codex; el paso a paso TDD se escribe en el ENCARGO de cada tarjeta. Los diseños explican
-el porqué; los de los planes 5 a 8 son las secciones citadas del plan de empresa, **pendientes de aprobación** como
-diseño, igual que las tarjetas E4-PREGUNTAS y E4-TABULAR del Plan 3, que no están en su spec aprobada. Los planes 5 a 8
+el porqué; los de los planes 5 a 8 son las secciones citadas del plan de empresa, **aprobadas por el propietario el 13/12/2026**
+(D34). Siguen pendientes de diseño las tarjetas E4-PREGUNTAS y E4-TABULAR del Plan 3, que no están en su spec aprobada. Los planes 5 a 8
 llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 
 ## Planes

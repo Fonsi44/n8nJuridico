@@ -13,7 +13,7 @@ antes de afirmarlo.
 
 **Diseño:** plan de empresa §6 (qué comprueba cada cita), §7 (aviso de reforma y segunda lectura), §12 (medición) y §13
 (corpus), sobre el diseño aprobado del chat (`specs/2026-12-11-chat-juridico-design.md`, D5). El comprobador y el aviso
-no tienen spec propia: **pendientes de aprobación del propietario** como diseño antes de la fase 2.
+no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («sí, apruebo los diseños de los planes 5 a 8»).
 
 **Tech Stack:** el del chat (Node 24, pnpm, Next 16, TypeScript estricto, zod, Vitest, Stryker, Postgres 17).
 

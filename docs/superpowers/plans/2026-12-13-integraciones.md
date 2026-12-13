@@ -10,8 +10,7 @@
 **Goal:** que el abogado use Cotejo desde Word, su correo, su nube y su móvil, y que su gestor o su asistente se conecten
 por API o MCP, sin dar más permisos de los necesarios.
 
-**Diseño:** plan de empresa §5 y §26 (servicio por servicio). Sin spec propia: **pendiente de aprobación del
-propietario** antes de la fase 2.
+**Diseño:** plan de empresa §5 y §26 (servicio por servicio). Sin spec propia: **aprobado por el propietario el 13/12/2026** («sí, apruebo los diseños de los planes 5 a 8»).
 
 **Archivos:** en la rama web, `web/lib/integraciones/`, `web/lib/correo/` y `web/app/integraciones/`; nuevos
 `complementos/word/` (complemento) y `web/app/api/v1/` (API y MCP).

@@ -10,7 +10,7 @@
 **Goal:** unir web y núcleo en un producto desplegable en la UE, con cuenta, cobro, web pública, garantías legales y de
 seguridad, operación y pilotos, para abrir la beta completa.
 
-**Diseño:** plan de empresa §8, §9, §11 y §15 a §29. Las decisiones con coste son del propietario.
+**Diseño:** plan de empresa §8, §9, §11 y §15 a §29; **aprobado por el propietario el 13/12/2026** («sí, apruebo los diseños de los planes 5 a 8»). Las decisiones con coste son del propietario.
 
 **Archivos:** `herramientas/lib/postgres.mjs`, `web/lib/nucleo/` (contratos), `web/config/planes.ts`,
 `web/lib/cuenta/`, `web/app/` de la web pública (portada, `metodo`, `precios`, `legal`), `infra/` (nuevo: despliegue),
