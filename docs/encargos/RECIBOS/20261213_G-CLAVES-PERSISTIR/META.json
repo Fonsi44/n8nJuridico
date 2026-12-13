@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-CLAVES-PERSISTIR",
+  "rama": "codex/claves-persistir",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-claves-persistir",
+  "base_oid": "4eb5f151e78e334f7306dc7a85c1d1b7b4060e66",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 865,
+  "lineas_diff": 558,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "f47a6d6ca32ad324dba254024d9218131b63f08e88b924006969ce27f5aff77c",
+  "fin_utc": "2026-12-13T20:39:30.834Z"
+}
