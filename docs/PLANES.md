@@ -154,11 +154,11 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | hecha |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI, G-MFA-UI-RECUPERACION | pendiente |
-| G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | pendiente |
+| G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | en-curso |
 | G-MFA-UI | 3 | E | 2 | G-MFA | en-curso |
 | G-MFA-UI-RECUPERACION | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-UI | pendiente |
 | G-PROXY | 3 | B | 2 | G-CONCILIACION | pendiente |
-| G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | en-curso |
+| G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | hecha |
 | G-REGISTROS | 3 | A | 2 |  | hecha |
 | G-SALIDA | 3 | B | 2 |  | hecha |
 | G-SALIDA-RED | 3 | B | 2 | G-PROXY, G-SALIDA | pendiente |
@@ -168,7 +168,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P1-CUENTA | 8 | E | 2 | G-MFA, H06-PUERTOS, H13-STRYKER-WEB-PUERTA, P1-CUENTA-VERIFICACION | pendiente |
 | P1-CUENTA-UI | 8 | E | 2 | P1-CUENTA | pendiente |
 | P1-CUENTA-VERIFICACION | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
-| P1-INVITACION-RECORRIDOS | 8 | E | 2 | G-MFA, P1-CUENTA-VERIFICACION | en-curso |
+| P1-INVITACION-RECORRIDOS | 8 | E | 2 | G-MFA, P1-CUENTA-VERIFICACION | hecha |
 | P1-INVITACION-UI | 8 | E | 2 | G-MFA-RECORRIDOS, G-MFA-UI, P1-CUENTA-VERIFICACION | pendiente |
 | P2-CUOTAS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA, P1-CUENTA | pendiente |
 | P3-MEDIR-WEB | 8 | coordinador | 2 | H13-STRYKER-WEB-PUERTA | pendiente |

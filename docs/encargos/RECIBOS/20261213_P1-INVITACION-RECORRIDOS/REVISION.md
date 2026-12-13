@@ -29,3 +29,10 @@ Por qué: #0051; desde P1-CUENTA-VERIFICACION incorporar solo crea una invitaci�
 Qué: invitarYAceptar en utiles.ts (invita el titular y canjea el invitado con conCuenta) y su uso en clientes, correos,
 documentos, expedientes y redaccion.
 Prueba: suite de recorridos 142 de 146 en el worktree; los cuatro fallos, conocidos y explicados.
+
+## Nota del coordinador (13/12/2026, 22:45)
+
+- Causa exacta de `expedientes.spec.ts:48`: el servidor sí devuelve el código (`web/lib/cuenta/despacho.ts:134` lo pone
+  en `message` en las dos vías). El recorrido lee el cuerpo de la respuesta capturada con `waitForResponse` después de
+  que la pantalla recargue, y Playwright ya no lo conserva, así que `json()` da null. Es de la prueba, no del
+  producto. Lo cierra P1-INVITACION-UI leyendo el código en la pantalla.
