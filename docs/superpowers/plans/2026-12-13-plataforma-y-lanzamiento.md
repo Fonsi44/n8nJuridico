@@ -95,6 +95,11 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **P4-LEGAL** (Claude redacta y el propietario aprueba; revisión propia, D35): condiciones para profesionales, encargo del art. 28 y subencargados,
   privacidad, cookies, registro de actividades, EIPD de referencia, evaluación «no alto riesgo» del Reglamento de IA,
   lectura de la Circular 3/2026 del CGAE y registro de marca (§15 a §19).
+  Incluye (propietario, 13/12/2026) un descargo de responsabilidad para los clientes: herramienta de apoyo para
+  profesionales, no asesoramiento; el abogado verifica y responde (Circular 3/2026); contenido generado marcado (art. 50
+  RIA). Y una cláusula que limita la responsabilidad (tope y daños indirectos) sin excluir el dolo (CC art. 1102) ni
+  contradecir normas imperativas (LCGC art. 8.1). No cubre nuestras propias obligaciones (RGPD, RIA, Verifactu), y
+  ningún texto dirá «revisado por abogados».
 - **P4-INTRUSION** (proveedor externo): prueba de intrusión sobre el entorno de destino ya desplegado (etapa 4 bis del plan de empresa §28) y corrección de lo
   crítico, antes de admitir expedientes y de abrir la fase 6.
 - **P4-ISO** (propietario): ISO 27001 tras abrir la beta, con entidad acreditada por ENAC.
