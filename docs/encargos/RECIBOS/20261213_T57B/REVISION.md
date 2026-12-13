@@ -5,7 +5,8 @@ verificado: SÍ (rama `codex/embeddings` rebasada sobre `main`; worktree `n8nJur
 
 ## Pruebas repetidas por el coordinador
 
-- Rebase de la rama sobre `main` (`f8cd396`; solo chocaba `package.json`, con los scripts `indice:cargar` e
+- Un solo commit con T57-EMBEDDINGS y T57B: `integrar` no retoma un commit previo con otro mensaje, así que el coordinador
+  hizo `reset --soft` al punto de partida y el lote entra entero con este mensaje. Rebase de la rama sobre `main` (`f8cd396`; solo chocaba `package.json`, con los scripts `indice:cargar` e
   `indice:embeber`); el commit del gasto real queda etiquetado `medido/t57-embeddings-pagados` (`4c03d5c`).
 - Del RESULTADO: mutación 91,71 % en `embeber.ts` y 89,47 % en `embeber-cli.ts`; `pnpm verificar --sin-mutantes` con 1139
   pruebas y un único fallo, el previsto en `tests/salida/arquitectura.test.ts`.
@@ -22,7 +23,7 @@ Aprendido: nada nuevo
 
 ## Commit
 
-feat(indice): T57B, el tope de los embeddings comprueba la liquidación real y la CLI informa del progreso
+feat(indice): T57-EMBEDDINGS y T57B, embeddings por lotes con tope que comprueba la liquidación real
 
 Por qué: P2 de A08 (T57-EMBEDDINGS): el tope solo se comprobaba con la estimación; integrar los embeddings ya pagados abre
 la búsqueda híbrida (F4-PALANCAS).

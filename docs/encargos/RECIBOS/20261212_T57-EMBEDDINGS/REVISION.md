@@ -24,3 +24,8 @@ Auditado por Claude el 2026-12-12.
 - P3: el CLI no imprime progreso; el avance solo está en `estado.json`.
 
 Aprendido: [[recuperacion]]
+
+## Cierre (13/12/2026)
+
+Se integra dentro del lote de T57B (recibo `20261213_T57B`), con el arreglo del tope y la excepción de la puerta de
+salida; el último brazo de medición ya terminó. El commit del gasto real queda etiquetado `medido/t57-embeddings-pagados`.
