@@ -60,7 +60,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   independiente **por petición** (no por conexión), con la huella del cuerpo enviado, conciliado petición a petición con
   las autorizaciones de la puerta (spec §13).
 - **G-WEB-MIGRACION**: la web deja de crear expedientes propios (`web/lib/expedientes/escritura.ts`, ya en `main`): migración de
-  los existentes al motor por el adaptador `RepositorioDocumentos` y retirada del almacén anterior; la escribe el carril C (dueño de
+  los existentes al motor por el adaptador `RepositorioDocumentos`, retirada del almacén anterior y conexión de la ficha
+  del asunto (D1-ASUNTOS) al motor; la escribe el carril C (dueño de
   `web/lib/expedientes/` y de `web/lib/documentos/`, donde ya existe la interfaz `RepositorioDocumentos`,
   `web/lib/documentos/repositorio.ts`) cuando el carril B tenga el proveedor del motor en `web/config/motor.ts`; por
   `codex.mjs` (spec §7). *Corrección (13/12/2026):* decía que el contrato lo definía el carril B en G-AISLAMIENTO, y

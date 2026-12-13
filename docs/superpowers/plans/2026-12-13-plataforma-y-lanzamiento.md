@@ -60,8 +60,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
   mensual por despacho, cifras públicas con lote y denominador (hoy prohíbe porcentajes), contadores anónimos de los
   pilotos (hoy «sin rastreo»), cómputo de plazos y portal de cliente. Se mantienen hasta su condición: sin datos de
   terceros antes de la fase G, sin salidas sin la puerta del motor y sin pagos ni cuentas sin el propietario.
-- **P1-CUENTA**: roles y permisos por asunto, MFA (G-MFA del Plan 3), SSO con SAML u OIDC y pruebas de revocación;
-  exportación completa, baja y borrado con prueba de restauración (§22).
+- **P1-CUENTA**: roles y permisos por asunto y pruebas de revocación; exportación completa, baja y borrado con prueba
+  de restauración (§22).
   Primero los hallazgos de la auditoría D7 de la web (`docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB/REVISION.md`):
   (1) #0017 y #0018: prueba que falla con el alta sin verificar y con «incorporar» sin
   verificar, y pasa tras arreglarlo; (2) enumeración de cuentas: dos respuestas del alta idénticas en cuerpo y tiempo
@@ -74,6 +74,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
   (plan de empresa §22) y proceso que revisa y elimina cada clase. Cada punto se cierra con su prueba propia: la tarjeta
   no se cierra sin la prueba de cada punto o una nota «pendiente» en su RESULTADO. Ninguno bloquea trabajar en local;
   todos bloquean el primer dato real.
+- **P1-SSO**: MFA sobre G-MFA del Plan 3 y SSO con SAML u OIDC, con pruebas de revocación (partida de P1-CUENTA para que
+  cada tarjeta tenga una sola tanda).
 
 ## Fase 2 · Cobro
 
