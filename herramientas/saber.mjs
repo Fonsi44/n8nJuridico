@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // NUEVO-PORQUE: CLI del segundo cerebro: regenera el índice y comprueba las páginas (docs/README.md).
 // Uso: node herramientas/saber.mjs indice | lint
+import { comprobarTarjetas } from "./lib/tarjetas.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -114,6 +115,11 @@ function lint() {
   historial(fallos);
   skills(fallos);
   estructura(fallos);
+  try {
+    fallos.push(...comprobarTarjetas(leer));
+  } catch (error) {
+    fallos.push(error.message);
+  }
   const esperado = generarIndice(paginas);
   if (!fs.existsSync(INDICE) || fs.readFileSync(INDICE, "utf8") !== esperado) {
     fallos.push("docs/conocimiento/indice.md: INDICE_DESACTUALIZADO (node herramientas/saber.mjs indice)");

@@ -138,3 +138,43 @@ export function tablaMarkdown(datos) {
   }
   return filas.join("\n");
 }
+
+export const archivoPlanes = "docs/PLANES.md";
+
+function json(leer, ruta) {
+  try {
+    return JSON.parse(leer(ruta));
+  } catch (error) {
+    throw new Error(`${ruta}: ${error.message}`);
+  }
+}
+
+export function actualizarTabla(documento, tabla) {
+  const inicio = [...documento.matchAll(/^<!-- tarjetas:inicio -->\r?\n/gm)];
+  const fin = [...documento.matchAll(/^<!-- tarjetas:fin -->\r?$/gm)];
+  if (inicio.length !== 1 || fin.length !== 1 || inicio[0].index >= fin[0].index) {
+    throw new Error(`${archivoPlanes}: se necesita un único par ordenado de marcadores de tarjetas`);
+  }
+  const salto = inicio[0][0].endsWith("\r\n") ? "\r\n" : "\n";
+  return documento.slice(0, inicio[0].index + inicio[0][0].length)
+    + tabla.replaceAll("\n", salto) + salto + documento.slice(fin[0].index);
+}
+
+export function cargarTarjetas(leer) {
+  const datos = json(leer, "herramientas/tarjetas.json");
+  const errores = validarTarjetas(datos, json(leer, "herramientas/carriles.json"));
+  return { datos, errores };
+}
+
+export function comprobarTarjetas(leer) {
+  const { datos, errores } = cargarTarjetas(leer);
+  if (errores.length) return errores;
+  const documento = leer(archivoPlanes);
+  const generado = actualizarTabla(documento, tablaMarkdown(datos));
+  const textos = Object.create(null);
+  for (const ruta of Object.values(datos.planes)) {
+    if (ruta !== null) textos[ruta] = leer(ruta);
+  }
+  if (documento !== generado) errores.push(`${archivoPlanes}: tabla desactualizada (node herramientas/tarjetas.mjs tabla)`);
+  return errores.concat(cotejarPlanes(datos, textos));
+}

@@ -1,7 +1,7 @@
 // NUEVO-PORQUE: contrato de la fuente única de tarjetas y de su bloque generado.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -116,4 +116,45 @@ test("CLI en copia temporal: cadena de tres, bloque desactualizado y cotejo", (t
   assert.equal(ejecutar("comprobar").status, 1);
   guardar("docs/PLANES.md", inicio + inicio + fin);
   assert.equal(ejecutar("tabla").status, 1);
+});
+
+test("saber lint comprueba el bloque, los planes y las dependencias", t => {
+  const base = fileURLToPath(new URL("../../tmp_codex/", import.meta.url));
+  mkdirSync(base, { recursive: true });
+  const cwd = mkdtempSync(join(base, "lint-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const guardar = (ruta, texto) => writeFileSync(join(cwd, ruta), texto);
+  mkdirSync(join(cwd, "docs/conocimiento"), { recursive: true });
+  mkdirSync(join(cwd, "herramientas/lib"), { recursive: true });
+  for (const modulo of ["saber", "lib/saber", "lib/estructura", "lib/limites", "lib/ayuda", "lib/tarjetas"]) {
+    copyFileSync(new URL(`../${modulo}.mjs`, import.meta.url), join(cwd, "herramientas", modulo + ".mjs"));
+  }
+  const env = { ...process.env, GIT_DIR: join(cwd, ".git"), GIT_WORK_TREE: cwd };
+  assert.equal(spawnSync("git", ["init", "-q"], { cwd, env }).status, 0);
+  guardar(".gitignore", "*\n");
+  guardar("CLAUDE.md", "");
+  guardar("docs/README.md", "");
+  guardar("docs/DECISIONES.md", "");
+  const datos = ejemplo();
+  guardar("herramientas/carriles.json", JSON.stringify(mapa));
+  guardar("herramientas/tarjetas.json", JSON.stringify(datos));
+  const plan = "- **T57B**: texto\n- **F5-EURLEX**: texto\n";
+  guardar("plan.md", plan);
+  const ejecutar = orden => spawnSync(process.execPath, ["herramientas/saber.mjs", orden], { cwd, env, encoding: "utf8" });
+  const comprobar = (estado, mensaje) => {
+    const r = ejecutar("lint");
+    assert.equal(r.status, estado, r.stdout + r.stderr);
+    assert.match(r.stdout, mensaje);
+  };
+  assert.equal(ejecutar("indice").status, 0);
+  guardar("docs/PLANES.md", "<!-- tarjetas:inicio -->\n<!-- tarjetas:fin -->\n");
+  comprobar(1, /tabla desactualizada/);
+  guardar("docs/PLANES.md", `<!-- tarjetas:inicio -->\n${tablaMarkdown(datos)}\n<!-- tarjetas:fin -->\n`);
+  comprobar(0, /ok:/);
+  guardar("plan.md", plan + "- **T99**: texto\n");
+  comprobar(1, /T99 no figura en la tabla/);
+  guardar("plan.md", plan);
+  datos.tarjetas[0].depende.push("T99");
+  guardar("herramientas/tarjetas.json", JSON.stringify(datos));
+  comprobar(1, /dependencia inexistente T99/);
 });

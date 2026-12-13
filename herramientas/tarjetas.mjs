@@ -6,52 +6,24 @@
 //   siguientes  Lista los ids pendientes con todas sus dependencias hechas.
 import { readFileSync, writeFileSync } from "node:fs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { cotejarPlanes, siguientes, tablaMarkdown, validarTarjetas } from "./lib/tarjetas.mjs";
+import { actualizarTabla, archivoPlanes, cargarTarjetas, comprobarTarjetas, siguientes, tablaMarkdown } from "./lib/tarjetas.mjs";
 
 ayudaSiSePide(import.meta.url);
 
 const leer = ruta => readFileSync(ruta, "utf8");
-const archivo = "docs/PLANES.md";
-
-function json(ruta) {
-  try {
-    return JSON.parse(leer(ruta));
-  } catch (error) {
-    throw new Error(`${ruta}: ${error.message}`);
-  }
-}
-
-function actualizar(documento, tabla) {
-  const inicio = [...documento.matchAll(/^<!-- tarjetas:inicio -->\r?\n/gm)];
-  const fin = [...documento.matchAll(/^<!-- tarjetas:fin -->\r?$/gm)];
-  if (inicio.length !== 1 || fin.length !== 1 || inicio[0].index >= fin[0].index) {
-    throw new Error(`${archivo}: se necesita un único par ordenado de marcadores de tarjetas`);
-  }
-  const salto = inicio[0][0].endsWith("\r\n") ? "\r\n" : "\n";
-  return documento.slice(0, inicio[0].index + inicio[0][0].length)
-    + tabla.replaceAll("\n", salto) + salto + documento.slice(fin[0].index);
-}
 
 function ejecutar(orden) {
-  const datos = json("herramientas/tarjetas.json");
-  const errores = validarTarjetas(datos, json("herramientas/carriles.json"));
+  if (orden === "comprobar") return comprobarTarjetas(leer);
+  const { datos, errores } = cargarTarjetas(leer);
   if (errores.length) return errores;
   if (orden === "siguientes") {
     for (const t of siguientes(datos)) console.log(t.id);
     return [];
   }
-  const documento = leer(archivo);
-  const generado = actualizar(documento, tablaMarkdown(datos));
-  if (orden === "tabla") {
-    if (documento !== generado) writeFileSync(archivo, generado);
-    return [];
-  }
-  const textos = Object.create(null);
-  for (const ruta of Object.values(datos.planes)) {
-    if (ruta !== null) textos[ruta] = leer(ruta);
-  }
-  if (documento !== generado) errores.push(`${archivo}: tabla desactualizada (node herramientas/tarjetas.mjs tabla)`);
-  return errores.concat(cotejarPlanes(datos, textos));
+  const documento = leer(archivoPlanes);
+  const generado = actualizarTabla(documento, tablaMarkdown(datos));
+  if (documento !== generado) writeFileSync(archivoPlanes, generado);
+  return [];
 }
 
 const [orden, ...resto] = process.argv.slice(2);
