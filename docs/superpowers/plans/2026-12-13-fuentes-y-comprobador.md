@@ -50,6 +50,13 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F1-PROVEEDOR**: el proveedor de índice devuelve norma, bloque, pasaje, intervalo y marca de copia (plan de empresa
   §27); contrato zod versionado para la web.
 - **F1-FUTURAS**: indexar las versiones futuras con su fecha (#0013).
+- **F1-RECARGA** (coordinación, #0067): conectar `pnpm indice:cargar-versiones` a la sincronización diaria de las
+  12:00, solo tras una copia incremental completa y correcta. Una parada o fallo impide la recarga. Verificar
+  en copia aislada que la sustitución es atómica, que conserva el histórico anterior ante fallo y que el fallo
+  llega al aviso diario. Conservar el circuito de `boe_trozos` del chat. Para cerrar, registrar una pasada del
+  flujo diario con sus códigos de salida, marca de la copia en origen e índice, recuento y una búsqueda por fecha.
+  Contrastar las 68 normas de #0013 con la copia de referencia y explicar las diferencias. Sin datos de conexión.
+  La inspección del 14/12 encontró en `sincronizar.sh` la copia incremental y `indice:cargar`. Falta el índice histórico.
 
 ## Fase 2 · Comprobador de escritos y artículo a fecha
 

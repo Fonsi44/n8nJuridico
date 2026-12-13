@@ -1,3 +1,4 @@
 # #0064 A14-05 (P2): la división de tarjetas permite llegar a P6-ENSAYO y P6-APERTURA sin cinco entregas nuevas (las partes nuevas no están en sus dependencias). Dueño: coordinador.
 
 - 2026-12-13T23:11:53Z `issue`: A14-05 (P2): la división de tarjetas permite llegar a P6-ENSAYO y P6-APERTURA sin cinco entregas nuevas (las partes nuevas no están en sus dependencias). Dueño: coordinador. [herramientas/tarjetas.json]
+- 2026-12-13T23:53:01Z `fix`: Se añaden a P6-ENSAYO las cinco piezas de A14 y los recorridos MFA. Simulación en memoria de los antecesores de P6-ENSAYO y P6-APERTURA. Ambos destinos se ofrecen sin errores con el conjunto completo y quedan fuera al omitir por separado cualquiera de las cinco, G-MFA-RECORRIDOS, F2-LITERALIDAD, F1-RECARGA o D4-PORTAL-PREPARAR. La retención queda pendiente del propietario. [herramientas/tarjetas.json]

@@ -34,7 +34,8 @@ por API o MCP, sin dar más permisos de los necesarios.
 
 ## Fase 1 · Puesta en producción de lo construido
 
-- **I1-ENTRADA**: repetir el intercambio de Google y Microsoft con el origen definitivo; verificación de la app.
+- **I1-ENTRADA**: repetir el intercambio de Google y Microsoft con el origen definitivo tras el despliegue,
+  con marca, dominio y privacidad resueltos (#0039). La verificación de la aplicación requiere la decisión del propietario.
 - **I1-NUBE**: importación completa desde Drive y OneDrive con datos ficticios; SharePoint empresarial.
 - **I1-CALENDARIO**: activar altas y cambios con vista previa (lo usa D2-AGENDA del Plan 6).
 

@@ -1,3 +1,4 @@
 # #0067 A14-08 (P3): la recarga diaria de boe_trozos_versiones se remite a un plan que no la asigna (F1-FUTURAS). Dueño: coordinador.
 
 - 2026-12-13T23:11:53Z `issue`: A14-08 (P3): la recarga diaria de boe_trozos_versiones se remite a un plan que no la asigna (F1-FUTURAS). Dueño: coordinador. [docs/superpowers/plans/2026-12-13-fuentes-y-comprobador.md]
+- 2026-12-13T23:53:01Z `fix`: Asignada la recarga histórica a coordinación con F1-RECARGA, disparador, condiciones de error y evidencia, previa a F3. Inspección local de solo lectura el 14/12. El servicio de las 12:00 invoca sincronizar.sh, que ejecuta la copia incremental y el índice del chat. No consta la recarga histórica, sigue pendiente en la nueva tarjeta. Sin cambiar la tarea ni la base. [docs/superpowers/plans/2026-12-13-fuentes-y-comprobador.md:53]

@@ -133,9 +133,12 @@ seguridad, operación y pilotos, para abrir la beta completa.
 ## Fase 6 · Pilotos y apertura
 
 - **P6-PILOTOS**: diez pilotos con material ficticio, contadores anónimos y experimento cronometrado (§11).
-- **P6-ENSAYO**: ensayo general en local (carga, restauración, baja completa).
+- **P6-ENSAYO**: ensayo general en local (carga, restauración, baja completa). La lista anterior omitía cinco
+  entregas al separar tarjetas (#0064). Incluir las pantallas de cuenta, LexNET y horas, la recuperación
+  para miembros de varios despachos y los antecedentes del cotejo. El ensayo usa material ficticio y mantiene pendiente la aprobación
+  de la política de conservación hasta que decida el propietario.
 - **P6-APERTURA**: ensayo en destino y apertura de la beta con las funciones que cumplen su condición (§28 y §29), tras
-  la puerta remota y P4-INTRUSION.
+  la puerta remota y P4-INTRUSION. Para incluir la firma, comprobar antes D4-FIRMA-VALIDACION.
 
 ## Dependencias y orden
 
