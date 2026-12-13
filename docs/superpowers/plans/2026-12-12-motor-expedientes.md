@@ -58,8 +58,10 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   las autorizaciones de la puerta (spec §13).
 - **G-WEB-MIGRACION**: la web deja de crear expedientes propios (`web/lib/expedientes/escritura.ts`, ya en `main`): migración de
   los existentes al motor por el adaptador `RepositorioDocumentos` y retirada del almacén anterior; la escribe el carril C (dueño de
-  `web/lib/expedientes/`) sobre el contrato `RepositorioDocumentos` que define el carril B en G-AISLAMIENTO; por
-  `codex.mjs` (spec §7).
+  `web/lib/expedientes/` y de `web/lib/documentos/`, donde ya existe la interfaz `RepositorioDocumentos`,
+  `web/lib/documentos/repositorio.ts`) cuando el carril B tenga el proveedor del motor en `web/config/motor.ts`; por
+  `codex.mjs` (spec §7). *Corrección (13/12/2026):* decía que el contrato lo definía el carril B en G-AISLAMIENTO, y
+  estaba mal: la interfaz ya está en la web.
 - Aceptación de fase: revisión de seguridad de Codex (D33) CONFORME, pruebas de fuga en verde y **E0-LEGAL
   terminado**.
 

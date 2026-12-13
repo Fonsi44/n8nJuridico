@@ -14,8 +14,12 @@ Auditado por Claude el 2026-12-13.
   `node herramientas/codex.mjs carriles` sobre el repositorio real: «1497 rutas, 0 sin asignación única».
 - El propio H04 ya no pasaría `comprobar`, porque crea `herramientas/carriles.json`, que es compartido: es la tarjeta que
   fija la regla; desde ahora ese archivo solo lo toca el coordinador.
-- La prueba real con una tarjeta solo de la web por `comprobar`, `lanzar` e `integrar` se hace justo después de integrar
-  H04 (necesita su `codex.mjs` en `main`) y queda anotada en su propio recibo.
+- **Prueba real (después de integrar, con T68, carril C):** `comprobar` rechazó un archivo del carril A, `package.json`
+  (compartido) y una ruta sin dueño, y aceptó `web/lib/despacho/` por el área «despacho»; `lanzar` dio las reglas de la
+  web y escribió y borró el `.env.local` mínimo; `integrar` pasó solo las puertas de la web en 63 s. Recibo:
+  `20261213_T68-PLANTILLA-SIN-USO`.
+- Caso límite anotado: un lote de la web que también toque `docs/` no cuenta como «solo web» y fuerza la pasada del
+  núcleo.
 
 Aprendido: [[encargos-codex]]
 

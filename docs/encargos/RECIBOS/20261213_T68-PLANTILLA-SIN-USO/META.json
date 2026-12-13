@@ -1,0 +1,16 @@
+{
+  "tarjeta": "T68-PLANTILLA-SIN-USO",
+  "rama": "codex/plantilla-sin-uso",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-plantilla-sin-uso",
+  "base_oid": "19278da9f9bd8ccabbdd28f4adab38a057d5cfb0",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 100,
+  "lineas_diff": 1,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "8ccbb8b65251e0707eec1dd7e3baae60b7fb3e13d9bdcbdc049ac060df68d5b1",
+  "fin_utc": "2026-12-13T12:10:07.571Z"
+}
