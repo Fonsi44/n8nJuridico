@@ -44,7 +44,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **H06-PUERTOS**: puertos de Playwright por carril (hoy 3100 y 3199 fijos en la configuración, los recorridos y la
   comprobación de origen), con una pasada base de los recorridos antes; hasta entonces, un solo carril de la web con
   Playwright a la vez.
-- **P1-CONTRATOS**: contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
+- **P1-CONTRATOS** (después de F1-PROVEEDOR del Plan 5, que define el contrato del índice; 13/12/2026: no se fija un
+  contrato antes de tener al productor): contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se define en
   la tanda 0; su consumo probado, tras F1-PROVEEDOR (tanda 2).
 - **P1-INSTRUCCIONES** (hecha el 13/12/2026: las instrucciones de Codex de escritorio quedan marcadas como históricas y

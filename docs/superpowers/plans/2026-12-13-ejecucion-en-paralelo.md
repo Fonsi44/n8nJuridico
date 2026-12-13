@@ -106,8 +106,8 @@ P4-LEGAL y P4-ISO son del propietario con asesoría y quedan fuera de los carril
 (con `web/AGENTS.md`). Hasta H06-PUERTOS, un solo carril de la web ejecuta Playwright a la vez.
 
 **Orden dentro de la tanda 2** (plan de empresa §28: la base común antes que las garantías, y ambas antes que las
-integraciones): primero el carril 0 cierra, solo, el consumo probado de P1-CONTRATOS; después B (fase G), A y E en
-paralelo; C empieza cuando B tiene el proveedor del motor; D (parte local de I1) cuando G está integrada.
+integraciones): B (fase G), A y E en paralelo; cuando A integre F1-PROVEEDOR, que define el contrato del índice con
+versión, el carril 0 cierra P1-CONTRATOS con su consumo probado en la web; C empieza cuando B tiene el proveedor del motor; D (parte local de I1) cuando G está integrada.
 
 El número de tarjetas por tanda se ajusta a lo que Codex termine; una tanda no espera a la siguiente si sus carriles
 ya cumplieron su condición.
