@@ -334,7 +334,10 @@ Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
 ## Lo que hay que hacer
 
 **Contexto y prioridades.** A10 (`20261213_A10-AUDITORIA`) cubrió `cb034e5..8a86846` y cerró NO CONFORME sin avanzar la
-marca; lo que dejó abierto (H1, H2, H6, H7, H8, H9, H11) se corrigió en `0abe01e` y `25056f5`: verifícalo primero. Después,
+marca; lo que dejó abierto (H1, H2, H6, H7, H8, H9, H11) se corrigió en `0abe01e`, `25056f5`, `68f34d5` y `01c249d`, y en las
+correcciones previas a este encargo (commit siguiente a `01c249d`, fuera del rango; la marca solo podrá avanzar hasta
+`01c249d`): verifícalo primero. Dictámenes de A10: el primero en
+`git show b9df988:docs/encargos/RECIBOS/20261213_A10-AUDITORIA/RESULTADO.md` y el final en el recibo de `main`. Después,
 por riesgo:
 1. Herramientas integradas después de A10: T67 (`b1b84f0`), H02 (`8d476af`), H04 (`3840c3d`) y su prueba real con T68
    (`2620436`); pruebas en `docs/evidencia/2026-12-13-tanda-0.md` y en las REVISION.

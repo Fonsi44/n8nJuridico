@@ -67,7 +67,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
    comprobado en la tanda 0: 206/206 tests y los mismos esquemas antes y después (esto acredita que no quedan esquemas, no la independencia entre los casos de un mismo archivo, que comparten esquema). Los recorridos de Playwright usan los
    puertos fijos 3100 y 3199: un solo carril de la web los ejecuta a la vez hasta que H-CARRILES dé un puerto por carril.
 2. **Cola pesada:** Stryker y la verificación completa pasan por `herramientas/pesado.mjs`, una a la vez, con el 15 % de
-   margen de CPU y memoria (con `costeMB` = 1.024 MiB por proceso, sin calibrar con el árbol completo: ver H04-CARRILES). Las sesiones de Codex solo ejecutan tests focales (≤ 5 minutos por orden).
+   margen de CPU y memoria (con `costeMB` = 1.024 MiB por proceso, sin calibrar con el árbol completo: ver H07-CALIBRAR). Las sesiones de Codex solo ejecutan tests focales (≤ 5 minutos por orden).
 3. **Comprobar antes de lanzar:** cada tanda se prepara entera, `comprobar` da «encargo listo» en todos y se comitean
    los ENCARGO antes de lanzar ninguno (CLAUDE.md).
 4. **Integrar de uno en uno:** Claude audita cada recibo, escribe su REVISION e integra en orden; tras cada integración,
@@ -77,7 +77,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 5 bis. **El Mac no puede dormir durante una tanda:** con la tapa cerrada entra en reposo y congela las sesiones y las
    verificaciones (causa del corte de T67 el 13/12 a las 01:08, `pmset -g log`). Antes de cada tanda, `caffeinate -dims`
    mientras dure y la tapa abierta (o pantalla externa).
-6. **Máximo cinco carriles a la vez** (A a E); el carril 0 va solo. La tanda 2 empieza con dos carriles; se sube tras
+6. **Máximo cinco carriles a la vez** (A a E); en la tanda 0 el carril 0 va solo. La tanda 2 empieza con dos carriles; se sube tras
    medir memoria, cola y consumo de la suscripción por encargo.
 7. **Rapidez (propietario, 13/12/2026: «aplica las tres primeras»):** Stryker incremental con sello diario (T63),
    verificación según los archivos tocados (H-CARRILES) e integración por lotes.
@@ -92,7 +92,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 
 | Tanda | Carriles | Tarjetas | Condición para la siguiente |
 |---|---|---|---|
-| 0 | Solo el 0, en este orden | Hecho: recibos versionados, worktrees de auditoría cerrados, T63 integrado (`989d510`; queda su calibración de `costeMB` en H04-CARRILES), T67 integrado sin T67B (`b1b84f0`) y rama web fusionada en `main` (`daf9142`) tras la auditoría D7. H02-VERIFICAR-POR-RUTAS integrado (`8d476af`) y H04-CARRILES integrado (`3840c3d`, probado con T68: integración solo de la web en 63 s). Pendiente: H05-STRYKER-WEB, P1-CONTRATOS y P1-INSTRUCCIONES; ya hecho en H04: (`codex.mjs` en modo web, puerto de Playwright por carril, calibración de `costeMB` con el árbol completo, `comprobar` rechaza un encargo fuera de su carril (D28) y `verificar`/`integrar` verifican solo lo que tocan los archivos cambiados (`web/` → puertas de la web; núcleo → puertas y Stryker incremental del núcleo), después de T67 porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
+| 0 | Solo el 0, en este orden | Hecho: recibos versionados, worktrees de auditoría cerrados, T63 (`989d510`), web en `main` (`daf9142`), T67 (`b1b84f0`), H02 (`8d476af`), H04 (`3840c3d`, probado con T68) y P1-INSTRUCCIONES (nota de histórico). Pendiente: H05-STRYKER-WEB y H07-CALIBRAR (antes de subir de dos carriles); P1-CONTRATOS va tras F1-PROVEEDOR | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
 | 1 | Claude, sin código | Verificaciones de fase 0 de todos los planes (F0, D0, I0, E0) y decisiones [P] pendientes | Resultados en `docs/conocimiento/paginas/` |
 | 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR, F1-FUTURAS. B: fase G. C: G-WEB-MIGRACION (cuando B tenga el proveedor del motor en `web/config/motor.ts`; la interfaz `RepositorioDocumentos` ya existe en `web/lib/documentos/`), D1-ASUNTOS y D1-PLANTILLAS, en serie. D: I1-NUBE e I1-CALENDARIO en local (la entrada en producción va en R). E: P1-CUENTA (hallazgos de A10: verificación de correo, enumeración de cuentas, límites, revocación de sesiones, RLS, borrado e historial del chat), P2-CUOTAS. Carril 0: consumo probado de P1-CONTRATOS cuando F1-PROVEEDOR esté integrado (en la tanda 0 solo se define el contrato) | Cada tarjeta integrada |
 | 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I3-PWA (tras la fase G) e I2-CORREO en local (tras I0-GOOGLE). E: P3-WEB, P1-CUENTA en su parte de MFA y SSO (tras G-MFA integrado e I1-ENTRADA en local) y P3-CONFIANZA con lo ya medido (se actualiza tras E5-SEGURIDAD y antes de abrir la beta, plan de empresa §20) | Íd. |

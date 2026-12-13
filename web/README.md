@@ -1,5 +1,11 @@
 # Cotejo
 
+> **Nota (13/12/2026).** Algunos límites de este documento son de la fase de Codex de escritorio y quedan superados por la
+> beta completa del plan de empresa (§5): solo BOE, sin verificación de Google, sin OneDrive empresarial ni SharePoint, sin
+> borrado de expedientes y cuota diaria por cuenta. Mandan los planes 6 a 8 y el plan de ejecución en paralelo. Siguen
+> vigentes: sin datos de terceros antes de la fase G del motor, ninguna salida sin la puerta del motor y ningún pago ni
+> cuenta nueva sin el propietario.
+
 Aplicación autónoma en `web/`, sobre Next.js 16.5.1, React 19.3.1 y TypeScript 6.0.3. Utiliza Node 24 y pnpm 12.8.1. Desde el worktree, instale con `pnpm -C web install --frozen-lockfile`. Para desarrollo use `pnpm -C web dev`. Para servir la compilación, `pnpm -C web start`. Ambos escuchan únicamente en [127.0.0.1:3100](http://127.0.0.1:3100/).
 
 ## Rutas y diseño

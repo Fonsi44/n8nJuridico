@@ -36,8 +36,8 @@ todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique
 - [ ] Índice con versión (Plan 5, F1-INDICE y F1-PROVEEDOR) y contratos entre web y núcleo (Plan 8, P1-CONTRATOS).
 - [ ] Saldo mensual por despacho y registro de devoluciones (Plan 8, P2-CUOTAS).
 - [x] Rama `codex/web-workspace` fusionada en `main` (`daf9142`, tanda 0).
-- [ ] Contrato entre web y núcleo, y reescribir las instrucciones
-      de Codex de escritorio para la beta completa (Plan 8, P1-CONTRATOS y P1-INSTRUCCIONES).
+- [x] P1-INSTRUCCIONES: instrucciones de Codex de escritorio marcadas como históricas (`68f34d5`).
+- [ ] P1-CONTRATOS tras F1-PROVEEDOR (Plan 5).
 
 **Etapa 2 · Fuentes y garantías (en paralelo)**
 - [ ] Fuentes: v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios (Plan 5).
@@ -63,7 +63,8 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 - [x] T64 (frescura por norma): integrado (0b8c919), índice recargado (528.303 trozos, 0 NULL), sonda sin BOE.
 - [x] Push con las etiquetas `medido/*` y `previo/*` (main en GitHub hasta `d3f0cec`; verificación de 1.004 s).
 - [x] T63 (Stryker incremental) integrado (`989d510`): push incremental en 126 s frente a unos 1.000 s (medición del coordinador).
-- [ ] Calibrar `costeMB` con el árbol completo y comparar la tabla por archivo entre pasadas (H04-CARRILES).
+- [ ] Calibrar `costeMB` con el árbol completo, control con cuatro procesos y agotados (Plan 8, H07-CALIBRAR); la tabla
+      por archivo ya se comparó.
 - [x] #0012 cerrada: T67 integrado (`b1b84f0`); medido a solas verifica como `main`.
 - [x] D33: auditoría A09 (rango `cb034e5..46e4e20`), sin P1 y sin veredictos invertidos; correcciones en su sitio y dos
       reaperturas. Dictamen final NO CONFORME por un residuo ya corregido: la marca no avanza y la próxima auditoría

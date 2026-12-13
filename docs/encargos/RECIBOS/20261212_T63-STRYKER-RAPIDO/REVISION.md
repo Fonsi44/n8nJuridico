@@ -21,7 +21,7 @@ Auditado y medido por Claude el 2026-12-13.
   875 MB por proceso. *Corrección (auditoría D33 A10):* decía que el `costeMB` de 1.024 MB «queda del lado seguro», y
   estaba mal: el encargo pedía un 25 % de margen (875 × 1,25 ≈ 1.094 MiB, solo Node y sin el árbol completo). La
   calibración de `costeMB` queda pendiente, con muestreo de todo el árbol de procesos, en la tarjeta de carriles de
-  `codex.mjs` (H04-CARRILES). La tabla por archivo no se comparó al integrar; se comparó después desde los logs (las 37 filas, idénticas entre la
+  `codex.mjs`; hoy, tarjeta H07-CALIBRAR del Plan 8. La tabla por archivo no se comparó al integrar; se comparó después desde los logs (las 37 filas, idénticas entre la
   pasada 1 y la 2, `docs/evidencia/2026-12-13-tanda-0.md`). Siguen sin hacer el control con cuatro procesos y los
   agotados: aceptación
   pendiente, declarada.

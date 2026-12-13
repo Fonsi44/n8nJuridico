@@ -667,7 +667,7 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 | Etapa | Trabajo | Depende de | Condición de salida |
 |---|---|---|---|
 | 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de asesoría, prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Propietario e ingeniería | Decisiones registradas y verificaciones [X] resueltas |
-| 1 · Base común | Base de verificación aislada (T67), proveedor de índice con versión (§27), contratos entre web y núcleo, saldo mensual por despacho | 0 en lo que toque | Verificación completa en su tiempo habitual y contratos con pruebas |
+| 1 · Base común | Base de verificación aislada (T67), verificación por rutas (H02), carriles (H04) y saldo mensual por despacho; los contratos entre web y núcleo se cierran cuando su productor (índice con versión, Plan 5) los define | 0 en lo que toque | Verificación completa en su tiempo habitual; contratos con pruebas tras F1-PROVEEDOR |
 | 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios | 1 | Condiciones de §5 y §12 |
 | 2 · Garantías | Fase G del motor: aislamiento, MFA, claves, salida única, registro y borrado | 1 | Revisión independiente conforme |
 | 3 · Expediente | Motor, fases 1 a 4: custodia, lectura, seudonimización, análisis, revisión tabular, cronología y borrador de dictamen | Garantías | Baterías del motor (§14) |

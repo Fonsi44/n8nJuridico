@@ -42,7 +42,7 @@ llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 | Plan 6 · Despacho y workspace | [superpowers/plans/2026-12-13-despacho.md](superpowers/plans/2026-12-13-despacho.md) | Claude coordina, Codex CLI por carriles | Parte construida en la web de `main` (`daf9142`) |
 | Plan 7 · Integraciones y acceso | [superpowers/plans/2026-12-13-integraciones.md](superpowers/plans/2026-12-13-integraciones.md) | Claude coordina, Codex CLI por carriles | Preparado y apagado en la web de `main` |
 | Plan 8 · Plataforma y lanzamiento | [superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md](superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md) | Claude coordina; lo no técnico, el propietario | Sin empezar |
-| Web (`web/`) | Fusionada en `main` (`daf9142`): `web/README.md`, `web/INTEGRACIONES.md`; encargos antiguos en [web/](web/) | Codex CLI por carriles (Codex de escritorio parado) | En `main`; instrucciones de los carriles por reescribir (Plan 8, P1-INSTRUCCIONES) |
+| Web (`web/`) | Fusionada en `main` (`daf9142`): `web/README.md`, `web/INTEGRACIONES.md`; encargos antiguos en [web/](web/) | Codex CLI por carriles (Codex de escritorio parado) | En `main`; instrucciones de Codex de escritorio marcadas como históricas (P1-INSTRUCCIONES) |
 | Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 en curso (T63, T67, web, H02 y H04 integrados; quedan H05-STRYKER-WEB, P1-CONTRATOS y P1-INSTRUCCIONES) |
 | Medición | [../eval/PRERREGISTRO.md](../eval/PRERREGISTRO.md) | Claude | Reglas selladas; v1.2 pendiente (Plan 5) |
 
@@ -91,7 +91,7 @@ y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 | X06 | Seguridad publicada e independiente | Plan 8 · P3-CONFIANZA, P4-INTRUSION, P4-ISO (consume la fase G y E5-SEGURIDAD del Plan 3) | Diseño; tokens cifrados en la rama |
 | X07 | Operación | Plan 8 · P5-OPERACION | Nada |
 | X08 | Retención y borrado | Plan 8 · P1-CUENTA y P4-LEGAL | Diseño en el plan de empresa §22 |
-| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B (hecho con T67), H04-CARRILES (integrado), H05-STRYKER-WEB, H06-PUERTOS, P1-CONTRATOS, P1-INSTRUCCIONES | T63 integrado (calibración de `costeMB` pendiente); web en `main`; T67 integrado (`b1b84f0`); instrucciones de los carriles anteriores a la beta |
+| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B (hecho con T67), H04-CARRILES (integrado), H05-STRYKER-WEB, H06-PUERTOS, H07-CALIBRAR, P1-CONTRATOS (tras F1-PROVEEDOR), P1-INSTRUCCIONES (hecha) | T63 integrado (calibración de `costeMB` pendiente); web en `main`; T67 integrado (`b1b84f0`); instrucciones de los carriles anteriores a la beta |
 | X09 | Alojamiento | Plan 8 · P5-DESPLIEGUE (con E5-DESPLIEGUE del Plan 3) | Demo local (opción D) |
 | X11 | Deuda menor de la web | Plan 8 · P3-DEUDA-WEB | Tres P3 del barrido A10: tema inicial, tipos sin consumidor (uno retirado por T68) y obligaciones de licencia |
 

@@ -1,5 +1,11 @@
 # Integraciones con Google y Microsoft
 
+> **Nota (13/12/2026).** Algunos límites de este documento son de la fase de Codex de escritorio y quedan superados por la
+> beta completa del plan de empresa (§5): solo BOE, sin verificación de Google, sin OneDrive empresarial ni SharePoint, sin
+> borrado de expedientes y cuota diaria por cuenta. Mandan los planes 6 a 8 y el plan de ejecución en paralelo. Siguen
+> vigentes: sin datos de terceros antes de la fase G del motor, ninguna salida sin la puerta del motor y ningún pago ni
+> cuenta nueva sin el propietario.
+
 El [estado por integración](#estado-por-integración) distingue los recorridos con proveedores de las comprobaciones locales de Cotejo. El registro de las consolas y las primeras pruebas en Brave proceden de la entrega de Claude del 12 de diciembre de 2026. Se usó su extensión con las cuentas ya abiertas del propietario. En la continuación de Codex no hubo una extensión oficial conectada a Brave o Chrome. No se repitió el registro ni se modificaron los consentimientos desde esta sesión.
 
 ## Google Cloud
