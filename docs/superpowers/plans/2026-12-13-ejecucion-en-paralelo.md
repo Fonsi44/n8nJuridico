@@ -61,7 +61,8 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 
 1. **Base de datos:** cada verificación del núcleo crea y borra su propia base temporal (T67, integrado). Sin T67 integrado no
    se lanzaba más de un carril (ya lo está), porque todas migrarían la base del proyecto (#0012). La web solo acepta la base y el rol
-   `web` (`web/lib/bd/conexion.ts:38`) y aísla cada prueba en un esquema propio que crea y borra (`WEB_ESQUEMA_PRUEBA`);
+   `web` (`web/lib/bd/conexion.ts:38`) y aísla cada **archivo** de pruebas en un esquema propio que crea en `beforeAll` y borra en `afterAll`
+   (`WEB_ESQUEMA_PRUEBA`; las pruebas de un mismo archivo lo comparten, con un solo trabajador);
    comprobado en la tanda 0: 206/206 tests y los mismos esquemas antes y después. Los recorridos de Playwright usan los
    puertos fijos 3100 y 3199: un solo carril de la web los ejecuta a la vez hasta que H-CARRILES dé un puerto por carril.
 2. **Cola pesada:** Stryker y la verificación completa pasan por `herramientas/pesado.mjs`, una a la vez, con el 15 % de
@@ -89,13 +90,13 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 
 | Tanda | Carriles | Tarjetas | Condición para la siguiente |
 |---|---|---|---|
-| 0 | Solo el 0, en este orden | Versionar los recibos pendientes y cerrar los worktrees de auditoría; medir e integrar o descartar T63 (camino crítico: fija la nueva línea base de tiempo); reproducir la lentitud de T67 (no se reprodujo: T67 integrado sin T67B); ensayar la fusión de la rama web en un worktree aparte (verificación de la raíz, puertas de la web, búsqueda de secretos), auditarla (D7) e integrarla con Codex de escritorio parado; H-CARRILES: `codex.mjs` en modo web, `comprobar` rechaza un encargo fuera de su carril (D28) y `verificar`/`integrar` verifican solo lo que tocan los archivos cambiados (`web/` → puertas de la web; núcleo → puertas y Stryker incremental del núcleo), después de T67 porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
+| 0 | Solo el 0, en este orden | Versionar los recibos pendientes y cerrar los worktrees de auditoría; medir e integrar o descartar T63 (camino crítico: fija la nueva línea base de tiempo); reproducir la lentitud de T67 (no se reprodujo: T67 integrado sin T67B); ensayar la fusión de la rama web en un worktree aparte (verificación de la raíz, puertas de la web, búsqueda de secretos), auditarla (D7) e integrarla con Codex de escritorio parado; H-CARRILES en dos tarjetas en serie: H02 (`verificar` según lo tocado, núcleo y web por separado) y H03 (`codex.mjs` en modo web, puerto de Playwright por carril, calibración de `costeMB` con el árbol completo, `comprobar` rechaza un encargo fuera de su carril (D28) y `verificar`/`integrar` verifican solo lo que tocan los archivos cambiados (`web/` → puertas de la web; núcleo → puertas y Stryker incremental del núcleo), después de T67 porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
 | 1 | Claude, sin código | Verificaciones de fase 0 de todos los planes (F0, D0, I0, E0) y decisiones [P] pendientes | Resultados en `docs/conocimiento/paginas/` |
-| 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR. B: fase G. C: D1-ASUNTOS, D1-PLANTILLAS. D: I3-PWA y la parte local de I1. E: P1-CUENTA, P2-CUOTAS | Cada tarjeta integrada |
-| 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I2-WORD e I2-CORREO en local. E: P3-WEB y P3-CONFIANZA | Íd. |
-| 4 | A, B, C, D, E | A: fases 3 y 5. B: fases 3 y 4. C: fases 3 y 4. D: I2-NUBE-ESCRITOS, I3-API, I3-MCP. E: P2-PLANES y P6-PILOTOS con material ficticio | Íd. |
-| 5 | A, E | A: fase 6 (v1.2 ciega). E: P6-ENSAYO local | Ensayo general en local superado |
-| R | Puerta remota | Visto bueno del propietario → P5-DESPLIEGUE, E5-DESPLIEGUE, I1-ENTRADA e I1-NUBE en producción, Stripe, dominio y marca | Beta abierta a los pilotos |
+| 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR, F1-FUTURAS. B: fase G. C: D1-ASUNTOS, D1-PLANTILLAS. D: parte local de I1. E: P1-CUENTA, P2-CUOTAS. Carril 0: consumo probado de P1-CONTRATOS cuando F1-PROVEEDOR esté integrado (en la tanda 0 solo se define el contrato) | Cada tarjeta integrada |
+| 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I3-PWA (tras la fase G) e I2-CORREO en local. E: P3-WEB y P3-CONFIANZA | Íd. |
+| 4 | A, B, C, D, E | A: fases 3 y 5. B: fases 3 y 4. C: fases 3 y 4. D: I2-WORD (tras el comprobador de la tanda 3), I2-NUBE-ESCRITOS, I3-API, I3-MCP. E: P2-PLANES y P6-PILOTOS con material ficticio | Íd. |
+| 5 | A, E | A: fase 6 (v1.2 ciega y F6-PUBLICAR). E: P3-MEDICION y P6-ENSAYO local | Ensayo general en local superado |
+| R | Puerta remota | Visto bueno del propietario → P5-DESPLIEGUE, E5-DESPLIEGUE, I1-ENTRADA e I1-NUBE en producción, Stripe, dominio, marca y ensayo en destino; I3-NATIVA solo si se aprueban las cuentas de las tiendas | Beta abierta a los pilotos |
 
 El número de tarjetas por tanda se ajusta a lo que Codex termine; una tanda no espera a la siguiente si sus carriles
 ya cumplieron su condición.

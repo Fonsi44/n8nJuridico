@@ -57,7 +57,7 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 | Verificación de citas y retirada de lo no fundado | Prudencia retira lo que no verifica. Tirant verifica citas. Lefebvre comprueba la vigencia de lo citado en documentos subidos | Construido: auditoría por frase, abstención motivada y verificador previo | **Igualamos** | Superar con el punto siguiente |
 | Medición pública y reproducible | No descrita en lo leído. Prudencia cita un índice de un tercero, Maite y LAIER sus resultados en exámenes y Harvey su banco de pruebas | Prerregistro, evaluador y lotes etiquetados, solo internos | **Superamos** al publicar la v1.2 ciega | Publicar denominadores, abstenciones, errores y fecha (§12) |
 | Segunda lectura por otro profesional | No descrita como función | Diseñada (§7) | **Superamos** si se construye | Versión, fecha y decisión reproducibles por quien firma |
-| Amplitud de fuentes | Editoriales, Prudencia y Maite: jurisprudencia, doctrina, autonómicas, convenios, DGT y TEAC | Solo legislación consolidada del BOE: 12.504 normas (8.875 estatales y 3.629 autonómicas) | **Nos falta** | EUR-Lex primero, después doctrina y convenios (§13). Jurisprudencia solo con licencia |
+| Amplitud de fuentes | Editoriales, Prudencia y Maite: jurisprudencia, doctrina, autonómicas, convenios, DGT y TEAC | Solo legislación consolidada del BOE: 12.504 normas (8.875 estatales y 3.629 autonómicas por el campo `ambito` de `source_docs`, consulta del 13/12/2026) | **Nos falta** | EUR-Lex primero, después doctrina y convenios (§13). Jurisprudencia solo con licencia |
 | Expedientes con documentos y chat por asunto | 9 de 11 productos | Rama web: asuntos, archivos cifrados y versiones. Sin chat sobre documentos propios | **Nos falta** en parte | Motor E1 a E4 (§14) |
 | Complemento de Word | Tirant, Harvey, Legora, Prudencia y CoCounsel | Descarga DOCX y PDF | **Nos falta** | En la beta (§5) |
 | Correo en el asunto (Outlook, Gmail) | Harvey, Legora y Kleos | Importación de .eml | **Nos falta** | Seleccionar un mensaje, sin leer todo el buzón (§26) |
@@ -152,8 +152,8 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 | Fuentes | Chat con citas verificadas, abstención motivada y alcance visible | v1.2 ciega superada (§12) |
 | Fuentes | Aviso de reforma ligado a la cita y al párrafo del escrito (§7) | Cambios históricos reproducidos sin duplicados |
 | Fuentes | EUR-Lex, doctrina administrativa y convenios (editoriales, Prudencia) | Cada fuente con licencia, sincronización y casos propios (§13) |
-| Asuntos | Asuntos privados y compartidos, partes, cronología, notas y actividad (9/11) | Aislamiento entre despachos probado (§20) |
-| Asuntos | Documentos del asunto con lectura, búsqueda y preguntas sobre ellos (8/11) | Motor de expedientes, fases G, 1, 2 y 3, y preguntas por la puerta de salida (§14) |
+| Asuntos | Asuntos privados y compartidos, partes, cronología, notas y actividad (expedientes por asunto: 9/11, dos de ellos solo por búsqueda) | Aislamiento entre despachos probado (§20) |
+| Asuntos | Documentos del asunto con lectura, búsqueda y preguntas sobre ellos (biblioteca y búsqueda sobre documentos propios: 8/11) | Motor de expedientes, fases G, 1, 2 y 3, y preguntas por la puerta de salida (§14) |
 | Asuntos | Seudonimización local antes de cualquier envío a un modelo | Batería con cero identificadores críticos expuestos (§20) |
 | Asuntos | Revisión tabular: documentos en filas y preguntas en columnas, con pasaje, página y fecha por celda (Harvey, Legora, CoCounsel) | Motor, fase 4, y batería de extracción |
 | Asuntos | Cronología del expediente con prueba documental y contradicciones | Objetivos del motor (§14) |
@@ -168,11 +168,11 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 | Despacho | Facturación de honorarios con Verifactu (Lefebvre, Tirant) | Cumplir el RD 1007/2023 como productor de software y la factura electrónica B2B (§19). Si no se cumple a tiempo, exportar al programa del despacho |
 | Despacho | Firma electrónica de documentos | Integración con un prestador cualificado de la lista de confianza; Cotejo no firma por sí mismo |
 | Despacho | Portal de cliente para pedir y entregar documentos (3/11) | EIPD propia y acceso por asunto |
-| Despacho | Roles, permisos por asunto, MFA y SSO con SAML u OIDC (5/11) | Pruebas de revocación |
+| Despacho | Roles, permisos por asunto, MFA y SSO con SAML u OIDC (colaboración, roles y permisos: 5/11; SSO no publicado en dos de ellos) | Pruebas de revocación |
 | Integraciones | Complemento de Word para insertar y comprobar citas sin salir del documento (Tirant, Harvey, Legora, Prudencia) | Publicación en AppSource y su validación |
-| Integraciones | Correo de Outlook y Gmail: elegir mensajes o sincronizar por asunto con reglas (5/11) | Ámbitos mínimos y evaluación CASA si Google la exige |
+| Integraciones | Correo de Outlook y Gmail: elegir mensajes o sincronizar por asunto con reglas (complemento de Outlook o correo en el asunto: 5/11) | Ámbitos mínimos y evaluación CASA si Google la exige |
 | Integraciones | Drive, OneDrive y SharePoint; Docs y Word en la nube; Tasks, To Do, Meet y Teams (§26) | Permiso por archivo o por servicio, con desconexión visible |
-| Integraciones | API y servidor MCP para el gestor del despacho y otros asistentes (4/11) | Contratos estables y permisos por token |
+| Integraciones | API y servidor MCP para el gestor del despacho y otros asistentes (API o servidor MCP: 4/11) | Contratos estables y permisos por token |
 | Acceso | Aplicación web instalable en el móvil, con lectura, agenda y avisos | Pruebas en iOS y Android |
 | Acceso | Aplicación nativa en las tiendas | Decisión de gasto del propietario: cuentas de desarrollador de Apple y Google |
 | Cuenta | Exportación completa, baja y borrado | Ensayo de baja y restauración (§22) |
@@ -272,7 +272,7 @@ La competencia pide demo comercial (Harvey, Legora, Lefebvre, Aranzadi) o da una
 | Producto | Precio publicado | Qué incluye |
 |---|---|---|
 | LAIER | Pro 19,99 €/mes más IVA. Business 29,99 €/usuario | Chat, revisión de contratos, expedientes, archivo y portal |
-| Prudencia | Pro 79 €/mes. Teams 138 €/mes para 2-5 y 59 € por usuario extra | Citas verificadas, radar, expedientes, plazos y Word |
+| Prudencia | Pro 79 €/mes. Teams 138 €/mes para 2-5 y 59 € por usuario extra (IVA sin verificar) | Citas verificadas, radar, expedientes, plazos y Word |
 | Maite | Max desde 125 €/mes, sin IVA | Documentos, biblioteca y expedientes |
 | Sudespacho | 35,95, 49,96 y 89,95 €/mes sin IVA | Gestor completo; IA de terceros por MCP |
 | vLex | De 1.992 a 6.780 €/año | Base jurídica; 6.780 € con Vincent completo |
@@ -535,7 +535,7 @@ Si un cliente exige servicios gestionados en una sola nube, pediría también of
 
 | Opción | A favor | En contra |
 |---|---|---|
-| C · Hetzner (Alemania) + Bedrock UE | Lo más barato (≈ 113-132 €/mes de servidores, §25). Contenedores y Postgres estándar | Administración, parches, copias y guardia propias |
+| C · Hetzner (Alemania) + Bedrock UE | Lo más barato (132,46 €/mes de servidores en Núremberg; 113,46 en Helsinki, §25). Contenedores y Postgres estándar | Administración, parches, copias y guardia propias |
 | A · AWS en Madrid (RDS, objetos, Bedrock UE) | Un solo contrato, ENS alto anunciado para la región (comprobar el alcance de cada servicio en el certificado) y datos en España | Más caro: ≈ 350-450 USD/mes para el piloto sin modelo, estimación sin precio oficial de RDS en Madrid |
 | E · Vercel (portada) + Neon Frankfurt | Menos operación | Vercel no tiene región en Madrid; dos proveedores más y latencia entre ellos |
 
@@ -590,9 +590,9 @@ Lo que tiene precio publicado y lo que hay que pedir. Sin impuestos.
 
 | Concepto | Importe | Fuente o estado |
 |---|---|---|
-| Alojamiento del piloto | Opción C ≈ 113-132 €/mes. Opción A ≈ 350-450 USD/mes sin modelo | Tarifas de Hetzner (§25) y estimación del [dossier de plataformas](fuentes/2026-12-13-plataformas.md) |
+| Alojamiento del piloto | Opción C: 132,46 €/mes en Núremberg (113,46 en Helsinki). Opción A ≈ 350-450 USD/mes sin modelo, estimación que incluye Vercel y Sentry; falta valorarla solo con AWS | Tarifas de Hetzner (§25) y estimación del [dossier de plataformas](fuentes/2026-12-13-plataformas.md) |
 | Modelo | ≈ 0,0018 € por caso en la medición de desarrollo; con Bedrock UE, un 10 % más | Prueba del sistema (§3) y spec del motor. No es el coste de un expediente |
-| Cobro con tarjeta | 1,5 % + 0,25 € por cobro del EEE | Tarifa publicada de Stripe |
+| Cobro con tarjeta | 1,5 % + 0,25 € por cobro con tarjeta estándar del EEE | Tarifa publicada de Stripe |
 | Marca | 127,88 € una clase en la OEPM (electrónica) | Tasa oficial |
 | Dominio, correo y monitorización | Pocos euros al mes | Pedir oferta al elegir proveedor |
 | Asesoría legal y fiscal | Pedir presupuesto | Imprescindible antes de cobrar y de admitir expedientes |
@@ -674,9 +674,9 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 | 3 · Despacho | Agenda y cómputo, LexNET, clientes y conflictos, horas, facturación, firma y portal | 1 y Garantías | Condiciones de §5 |
 | 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | 1 y Garantías | Condiciones de §5 y requisitos del proveedor (§26) |
 | 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro | 0 | Revisión de asesoría |
-| 4 · Ensayo general | Pilotos con material ficticio (§11), carga en el alojamiento elegido, restauración, baja completa y prueba de intrusión | 2 y 3 | Garantías de §29 |
-| 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción | Propietario | Visto bueno registrado |
-| 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | 4 | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |
+| 4 · Ensayo general en local | Pilotos con material ficticio (§11), carga, restauración y baja completa en el Mac | 2 y 3 | Garantías de §29 que se pueden probar en local |
+| 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción; ensayo en destino (carga en el alojamiento, restauración) y prueba de intrusión | 4 y propietario | Visto bueno registrado y ensayo en destino superado |
+| 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | 4 bis (la ISO 27001 llega después y no es requisito previo) | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |
 
 Los pilotos ven cada parte en cuanto cumple su condición, sin esperar a la etapa 5, siempre con material ficticio hasta el ensayo general.
 
@@ -721,7 +721,7 @@ Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pe
 
 ### Trabajo técnico que sigue abierto
 
-Resolver #0009 sin registrar contenido privado y alinear límites de contexto de chat y evaluación. Integrar la base de verificación aislada (T67, #0012), cuya verificación completa se cortó por tiempo el 13/12/2026, y limpiar los esquemas huérfanos (#0011). Medir T63 antes de integrarlo, cerrar T57B antes de incorporar vectores y auditar decisiones según D33. Conservar ensayos prerregistrados, etiquetas y recibos. El [límite D3](../DECISIONES.md) de 50 € para la API de Claude no cambia con la previsión de 200 USD/mes para Claude y 100 USD/mes para OpenAI.
+Resolver #0009 sin registrar contenido privado y alinear límites de contexto de chat y evaluación. T63 (Stryker incremental) y T67 (base de verificación aislada, #0012) ya están integrados; queda limpiar los esquemas huérfanos (#0011), cerrar T57B antes de incorporar vectores y auditar decisiones según D33. Conservar ensayos prerregistrados, etiquetas y recibos. El [límite D3](../DECISIONES.md) de 50 € para la API de Claude no cambia con la previsión de 200 USD/mes para Claude y 100 USD/mes para OpenAI.
 
 ### Fuentes del plan único
 

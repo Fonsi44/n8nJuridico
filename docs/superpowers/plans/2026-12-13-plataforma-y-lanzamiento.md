@@ -26,7 +26,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
 ## Fase 0 · Decisiones del propietario [P]
 
 - **P0-DECISIONES**: las económicas ya están tomadas por delegación del propietario (plan de empresa §23, «Decisiones
-  tomadas»); quedan segmento, nombre y dominio; alojamiento C, A o E (§23); presupuestos de asesoría, prueba de
+  tomadas»: alojamiento C, firma con AutoFirma, correo sin ámbitos restringidos, app web instalable); falta la
+  autorización de gasto en la puerta remota. Quedan segmento, nombre y dominio; presupuestos de asesoría, prueba de
   intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS). Además, las decisiones [P] de la spec del motor (§15: plataforma, expedientes
   propios para las baterías, opinión jurídica, ZDR y túnel), sellar sus umbrales (§13) y aprobar o no los cambios que
   la beta completa pide en esa spec: sus «no objetivos» de §2 (plazos, LexNET y firma pasan al Plan 6), la opción E de
@@ -47,9 +48,9 @@ seguridad, operación y pilotos, para abrir la beta completa.
   exportación completa, baja y borrado con prueba de restauración (§22).
   Primero los hallazgos de la auditoría D7 de la web (`docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB/REVISION.md`):
   verificar el correo en el alta y no enlazar proveedores ni incorporar a un despacho cuentas sin verificar (#0017,
-  #0018); límite de intentos y altas; revocación global de sesiones; roles y RLS en la base; topes por cuenta; prueba
+  #0018); respuesta del alta que no permita enumerar cuentas; límite de intentos y altas; revocación global de sesiones; roles y RLS en la base; topes por cuenta; prueba
   propia de la validación del id_token; y los P2 de datos del barrido A10-AUDITORIA-WEB: historial del chat sin guardar
-  por defecto, borrado real de expedientes y correos (bytes, derivados y copias), plazos para actividad y consumo, test de
+  por defecto (opcional, 30 días, plan de empresa §22), borrado real de expedientes y correos (bytes, derivados y copias), plazos para actividad y consumo, test de
   PDF que compare cada literal entero y recorrido móvil que cuente los reenvíos. Ninguno bloquea trabajar en local; todos
   bloquean el primer dato real.
 
@@ -91,4 +92,5 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 Fase 0 primero. Fase 1 y P2-CUOTAS (base común, plan de empresa §28, etapa 1) sin esperar a la 0, salvo lo que
 dependa de sus decisiones. El resto de las fases 2, 3 y 4, en paralelo tras la 0.
-Fase 5 tras P0 y P4. Fase 6 al final, con los demás planes en su condición.
+Fase 5 tras P0, P4-LEGAL, P4-INTRUSION y la puerta remota. Fase 6: P6-PILOTOS en local con material ficticio, P6-ENSAYO en
+local y, tras la puerta remota, en destino; P4-ISO va después de abrir la beta y no es requisito de ninguna fase.

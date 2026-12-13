@@ -22,4 +22,7 @@ Auditado por Claude el 2026-12-13 sobre el ensayo de fusión (`main` + `codex/we
   (`web/**` fuera del lint de la raíz y trabajo «web» en la CI) y los P1 y P2 de seguridad y datos asignados al Plan 8
   (P1-CUENTA) y al Plan 6 antes de cualquier dato real (D2).
 
+- **Sin cubrir en la fusión:** los recorridos de Playwright no se pasaron (puertos fijos 3100 y 3199; los resuelve H03) y
+  osv solo miraba el lockfile de la raíz (lo amplía H02).
+
 Aprendido: [[encargos-codex]]

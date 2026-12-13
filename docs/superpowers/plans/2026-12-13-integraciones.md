@@ -1,7 +1,7 @@
 # Integraciones y acceso · Plan 7 — Plan de implementación
 
-> **Modo de ejecución (D7):** tarjetas encargadas a Codex de escritorio en la rama `codex/web-workspace` (instrucciones
-> del Plan 8, P1-INSTRUCCIONES) y a Codex con `codex.mjs` lo que toque al núcleo. El paso a paso TDD va en cada ENCARGO.
+> **Modo de ejecución (D7):** tarjetas encargadas a Codex CLI por carriles desde `main` (la web está fusionada en
+> `daf9142`; instrucciones del Plan 8, P1-INSTRUCCIONES). El paso a paso TDD va en cada ENCARGO.
 
 > **Estado (13/12/2026): sin empezar como plan.** En la rama web hay entrada con Google y Microsoft probada en local,
 > selector de Drive que abre y lista, OneDrive, calendarios, correo, Docs, Tasks, Meet y Teams preparados y apagados, y
@@ -42,8 +42,9 @@ por API o MCP, sin dar más permisos de los necesarios.
 
 - **I2-WORD**: complemento de Word para insertar una cita con su evidencia y comprobar el escrito abierto (consume el
   comprobador del Plan 5); publicación en AppSource.
-- **I2-CORREO**: elegir mensajes de Outlook o Gmail y sus adjuntos; sincronización por asunto con reglas, solo tras
-  I0-GOOGLE.
+- **I2-CORREO**: `.eml` y Outlook por Microsoft Graph; en Gmail, ningún ámbito restringido (así no hace falta CASA,
+  plan de empresa §23). Sincronización por asunto con reglas y ámbitos restringidos de Gmail solo si los pilotos lo
+  piden y el propietario aprueba la evaluación CASA (I0-GOOGLE).
 - **I2-NUBE-ESCRITOS**: crear el borrador en Google Docs o Word en OneDrive; Tasks, To Do, Meet y Teams.
 
 ## Fase 3 · API, MCP y móvil

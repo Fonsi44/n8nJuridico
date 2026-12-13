@@ -18,7 +18,11 @@ Auditado y medido por Claude el 2026-12-13.
 - Siempre se repiten unos 460 mutantes: Stryker ve 6 archivos de tests cambiados aunque no cambien. No afecta al
   resultado; queda como mejora posible.
 - Memoria: pico de 11,4 GB de Node en la pasada completa con 13 procesos (7 comprobadores y 6 ejecutores), unos
-  875 MB por proceso; el `costeMB` supuesto de 1.024 MB queda del lado seguro y no se cambia.
+  875 MB por proceso. *Corrección (auditoría D33 A10):* decía que el `costeMB` de 1.024 MB «queda del lado seguro», y
+  estaba mal: el encargo pedía un 25 % de margen (875 × 1,25 ≈ 1.094 MiB, solo Node y sin el árbol completo). La
+  calibración de `costeMB` queda pendiente, con muestreo de todo el árbol de procesos, en la tarjeta de carriles de
+  `codex.mjs` (H03). Tampoco se comparó la tabla por archivo entre pasadas ni el control con cuatro procesos: aceptación
+  pendiente, declarada.
 - El sello se respeta: con sello de menos de 24 horas el push usa el incremental; caducado, ilegible o futuro, la
   pasada completa (tests de Codex con dobles).
 - `node --test herramientas/lib/*.test.mjs` 207/207 en el worktree.

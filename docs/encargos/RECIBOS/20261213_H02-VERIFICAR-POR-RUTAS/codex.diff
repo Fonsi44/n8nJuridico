@@ -1,0 +1,550 @@
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 8c7fd20..3d05035 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -1,7 +1,7 @@
+ ---
+ titulo: Ganchos de git y de Claude Code
+-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+-actualizado: 2026-12-12
++fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
++actualizado: 2026-12-13
+ ---
+ 
+ ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
+@@ -12,21 +12,21 @@ actualizado: 2026-12-12
+   - tests de herramientas, `saber lint`, gitleaks y tope de 1 MiB sobre una copia del índice;
+   - documentación acoplada (D21): si el commit toca `herramientas/`, `lefthook.yml`, `commitlint.config.mjs`,
+     `.claude/`, `.codex/`, `.github/` o `.agents/` (salvo tests), tiene que tocar `docs/` o CLAUDE.md;
+-  - sobre lo preparado que les toca: actionlint (workflows), lychee `--offline` (enlaces de los `.md`) y
+-    osv-scanner (si cambia `pnpm-lock.yaml`).
++  - actionlint para workflows, lychee `--offline` para Markdown y osv-scanner para cada `pnpm-lock.yaml` preparado en la raíz o en `web/`.
+ - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
+-- **pre-push** → `verificar.mjs push`: admite cambios locales. Para cada OID de commit enviado, materializa y comprueba su árbol con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
+-  `pnpm verificar` incluye cobertura y Stryker. Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
+-  Push e `integrar` usan Stryker incremental en `~/.local/state/n8njuridico/stryker/incremental.json`
+-  (configurable con `N8N_STRYKER_INCREMENTAL`). `pnpm mutar` sigue sin incremental por defecto. El umbral es del 85 %.
+-- **Pasada completa**. Si falta un sello válido o tiene más de 24 h, el siguiente push o integración comprueba el producto
+-  aunque su huella esté guardada. Usa `--incremental --force` para cubrir cambios de configuración y datos de prueba.
+-  Solo el éxito renueva `sello-completa.json` (fecha y commit). Orden manual con Docker: `node herramientas/verificar.mjs mutaciones-completas`.
++- **pre-push** e `integrar` usan `verificar.mjs push` sobre copias de cada commit, con gitleaks hasta ese OID y osv-scanner en ambos lockfiles. Admiten cambios locales.
++  Sin huella o marca válida se verifica esa parte. `--forzar-producto` fuerza ambas.
++  - **Núcleo**. Todo salvo `docs/` y `web/`. Arranca Docker (`colima start`) para `pnpm verificar` con Postgres temporal, cobertura y Stryker al 85 %.
++    Incremental en `~/.local/state/n8njuridico/stryker/incremental.json` (`N8N_STRYKER_INCREMENTAL`). `pnpm mutar` sigue sin incremental por defecto.
++    Sin sello válido de las últimas 24 h se repite el núcleo con `--incremental --force`. Solo el éxito renueva `sello-completa.json` (fecha y commit).
++    Para forzarla, ejecuta `node herramientas/verificar.mjs mutaciones-completas`.
++  - **Web**. Cuentan `web/`, `db/migrations/`, `herramientas/verificar.mjs` y `herramientas/lib/verificar.mjs`. Instalación congelada, tipos, lint, test y build (estos dos por la cola). Sin Playwright.
++    De `N8N_WEB_ENV` (por defecto `web/.env.local` del repo principal) solo se copian `WEB_DATABASE_URL` y `WEB_BOE_DATABASE_URL`. Se añade un `WEB_ALMACEN_DIR` temporal propio.
++    La copia se borra al salir. Si se mata el proceso puede quedar en `tmp_codex/salidas/`. Al arrancar se borran las de más de un día.
+ - **CI** (en cada push y PR, sin Stryker; Stryker semanal) → [[ci]].
+ - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
+ - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
+-  Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
+-  ahora van en `lefthook.yml` y los `.old` se pueden borrar.
++  Los ganchos de `pjm init` en `.git/hooks` quedaron inactivos por `core.hooksPath`. Hoy rige `lefthook.yml` y los `.old` se pueden borrar.
+ 
+ ## Normas con su gancho (D28, `herramientas/lib/normas.mjs`)
+ | Norma | Dónde | Efecto |
+diff --git a/herramientas/lib/frontera.test.mjs b/herramientas/lib/frontera.test.mjs
+index 0d6f10e..c7fc90b 100644
+--- a/herramientas/lib/frontera.test.mjs
++++ b/herramientas/lib/frontera.test.mjs
+@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import path from "node:path";
+ import { test } from "node:test";
++import { parseEnv } from "node:util";
+ import { SECCIONES_OBLIGATORIAS } from "./codex.mjs";
+ import { evaluarBash } from "./normas.mjs";
+ 
+@@ -64,7 +65,10 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
+   escribir("herramientas/saber.mjs", 'import fs from "node:fs"; if (fs.readFileSync("docs/guia.md", "utf8") !== "índice\\n") process.exit(43);');
+   escribir("docs/guia.md", "índice\n");
+   escribir(".gitattributes", "docs/guia.md text eol=crlf\n");
+-  git("add", "--", ".gitattributes", "herramientas", "docs");
++  escribir("web/pnpm-lock.yaml", "web");
++  escribir("bin/osv-scanner", '#!/bin/sh\necho "$@" > "$REGISTRO"\n', 0o755);
++  env.REGISTRO = path.join(dir, "osv.log");
++  git("add", "--", ".gitattributes", "herramientas", "docs", "web");
+ 
+   escribir("herramientas/saber.mjs", "process.exit(42);");
+   escribir("docs/guia.md", "checkout");
+@@ -75,6 +79,7 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
+   });
+   const salida = ejecutar("commit");
+   assert.equal(salida.status, 0, salida.stderr);
++  assert.equal(fs.readFileSync(env.REGISTRO, "utf8").trim(), "scan --lockfile web/pnpm-lock.yaml");
+   assert.equal(git("show", ":docs/guia.md").toString(), "índice\n");
+   assert.equal(fs.readFileSync(path.join(dir, "docs/guia.md"), "utf8"), "checkout");
+   escribir("herramientas/lib/ganchos.mjs", 'throw new Error("reglas sin preparar");');
+@@ -92,13 +97,15 @@ test("T30: la CLI ejecuta y anuncia las etapas de cada grupo", (t) => {
+   escribir("docs/README.md", "Documento");
+   escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
+   escribir(".github/workflows/verificar.yml", "Workflow");
+-  git("add", "docs", ".github");
++  escribir("pnpm-lock.yaml", "raíz");
++  escribir("web/pnpm-lock.yaml", "web");
++  git("add", "docs", ".github", "pnpm-lock.yaml", "web");
+   for (const binario of ["node", "actionlint", "lychee", "osv-scanner", "gitleaks", "pnpm"]) {
+     escribir(`bin/${binario}`, `#!/bin/sh\necho 'ejecutado ${binario}' "$@" >> etapas.log\n`, 0o755);
+   }
+   const etapasCi = [
+     /^node --test/, /^node herramientas\/saber.mjs lint$/, /^gitleaks git/,
+-    /^actionlint /, /^lychee /, /^osv-scanner scan/, /^pnpm typecheck$/, /^pnpm lint$/,
++    /^actionlint /, /^lychee /, /^osv-scanner scan --lockfile pnpm-lock\.yaml --lockfile web\/pnpm-lock\.yaml$/, /^pnpm typecheck$/, /^pnpm lint$/,
+     /^node herramientas\/verificar.mjs producto pnpm test:cobertura$/, /^pnpm duplicados$/,
+   ];
+   const etapaMutaciones = /^node herramientas\/verificar.mjs producto pnpm mutar$/;
+@@ -281,3 +288,128 @@ test("lanzar genera el diff contra main tras rebasar un encargo", (t) => {
+   const meta = JSON.parse(fs.readFileSync(path.join(dir, recibo, "META.json"), "utf8"));
+   assert.equal(meta.base_oid, baseActual);
+ });
++
++function prepararPushWeb(t) {
++  const { dir, escribir, git, env } = fixture(t);
++  const marcas = path.join(dir, "marcas");
++  const registro = path.join(dir, "ordenes");
++  const origen = path.join(dir, "config/.env.local");
++  for (const ruta of ["verificar", "lib/ayuda", "lib/ganchos", "lib/verificar"]) {
++    const archivo = `herramientas/${ruta}.mjs`;
++    escribir(archivo, leer(archivo));
++  }
++  escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
++  escribir("web/package.json", "{}");
++  escribir("web/pnpm-lock.yaml", "web");
++  escribir("web/texto", "árbol");
++  git("add", "herramientas", "package.json", "web");
++  const oid = git("write-tree").toString().trim();
++  escribir("web/texto", "checkout");
++  escribir("config/.env.local", [
++    "WEB_DATABASE_URL='postgres://ejemplo/web'", 'WEB_BOE_DATABASE_URL="postgres://ejemplo/chat"',
++    "WEB_ALMACEN_DIR=/ajeno", "WEB_TOKEN=no-copiar", "OAUTH=no-copiar",
++  ].join("\n"));
++  escribir("bin/git", `#!/bin/sh
++if [ "$4" = --verify ]; then echo "$OID"; exit 0; fi
++if [ "$1 $2" = "cat-file -t" ]; then echo commit; exit 0; fi
++case "$*" in *ls-tree*) [ "$FALLO" != git ] || exit 1;; esac
++exec "$GIT_REAL" "$@"
++`, 0o755);
++  for (const cmd of ["osv-scanner", "gitleaks"]) escribir(`bin/${cmd}`, "#!/bin/sh\nexit 0\n", 0o755);
++  escribir("bin/node", `#!/bin/sh
++[ "$1" = herramientas/pesado.mjs ] || exit 0
++echo "$@" >> "$REGISTRO"
++shift 3
++exec "$@"
++`, 0o755);
++  escribir("bin/pnpm", `#!/bin/sh
++echo "$@" >> "$REGISTRO"
++if [ "$1" = -C ]; then
++  test "$(cat web/texto)" = árbol || exit 1
++  if [ "$3" = test ]; then
++    cp web/.env.local "$REGISTRO.env" || exit 1
++    test -d "$(sed -n 's/^WEB_ALMACEN_DIR=//p' web/.env.local | tr -d '"')" || exit 1
++  fi
++  if [ "$FALLO" = "$3" ]; then echo postgres://ejemplo/web >&2; exit 9; fi
++fi
++`, 0o755);
++  const sello = () => escribir("sello-completa.json", JSON.stringify({ oid, fecha: new Date().toISOString() }));
++  sello();
++  const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
++  function ejecutar({ fallo = "", forzar = false, punta = oid, fuente = origen, rc = 0 } = {}) {
++    escribir("ordenes", "");
++    const r = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push", ...(forzar ? ["--forzar-producto"] : [])], {
++      cwd: dir, encoding: "utf8", timeout: 10000,
++      input: `refs/heads/main ${punta} refs/heads/main ${"0".repeat(40)}\n`,
++      env: { ...env, PATH: `${dir}/bin:${env.PATH}`, GIT_REAL: gitReal, OID: punta, REGISTRO: registro,
++        N8N_VERIFICADOS_DIR: marcas, N8N_STRYKER_INCREMENTAL: path.join(dir, "inc.json"),
++        N8N_WEB_ENV: fuente, FALLO: fallo },
++    });
++    assert.doesNotMatch(r.stdout + r.stderr, /no-copiar|postgres:\/\/ejemplo/);
++    assert.equal(r.status, rc, r.stderr);
++    return { ordenes: fs.readFileSync(registro, "utf8").split("\n").filter(Boolean), error: r.stderr };
++  }
++  return { dir, marcas, registro, origen, ejecutar, escribir, git };
++}
++
++const nucleo = ["install --frozen-lockfile", "verificar"];
++const web = ["-C web install --frozen-lockfile", "-C web typecheck", "-C web lint",
++  "herramientas/pesado.mjs ejecutar -- pnpm -C web test", "-C web test",
++  "herramientas/pesado.mjs ejecutar -- pnpm -C web build", "-C web build"];
++
++test("push separa las marcas, el sello solo fuerza el núcleo y --forzar-producto fuerza ambos", (t) => {
++  const { dir, marcas, ejecutar, git, escribir } = prepararPushWeb(t);
++  assert.deepEqual(ejecutar().ordenes, [...nucleo, ...web]);
++  assert.equal(fs.readdirSync(marcas).length, 2);
++  assert.deepEqual(ejecutar({ fuente: "ausente" }).ordenes, []);
++  const marcaWeb = fs.readdirSync(marcas).find((f) => f.startsWith("web-"));
++  fs.writeFileSync(path.join(marcas, marcaWeb), "{");
++  assert.deepEqual(ejecutar().ordenes, web);
++  assert.deepEqual(ejecutar({ forzar: true }).ordenes, [...nucleo, ...web]);
++  assert.deepEqual(ejecutar({ fallo: "git" }).ordenes, [...nucleo, ...web]);
++  escribir("web/nuevo", "nueva huella");
++  git("add", "web/nuevo");
++  const punta = git("write-tree").toString().trim();
++  assert.deepEqual(ejecutar({ punta }).ordenes, web);
++  assert.deepEqual(ejecutar({ punta }).ordenes, []);
++  fs.rmSync(path.join(dir, "sello-completa.json"));
++  assert.deepEqual(ejecutar().ordenes, nucleo);
++});
++
++test("push escribe solo las dos URL y un almacén temporal y limpia copias antiguas", (t) => {
++  const { dir, registro, ejecutar, escribir, origen } = prepararPushWeb(t);
++  const base = "tmp_codex/salidas/";
++  for (const nombre of ["verificar-123456", "verificar-abcdef", "verificar-otro-test"]) {
++    escribir(base + nombre + "/arbol/web/.env.local", "antiguo");
++    if (nombre !== "verificar-abcdef") fs.utimesSync(path.join(dir, base, nombre), 1, 1);
++  }
++  escribir(base + "verificar-ajenos/notas", "otro proceso");
++  fs.utimesSync(path.join(dir, base, "verificar-ajenos"), 1, 1);
++  fs.copyFileSync(origen, path.join(dir, "web/.env.local"));
++  ejecutar({ fuente: "" });
++  const contenido = fs.readFileSync(registro + ".env", "utf8");
++  const valores = parseEnv(contenido);
++  const almacen = valores.WEB_ALMACEN_DIR;
++  assert.deepEqual(valores, { WEB_DATABASE_URL: "postgres://ejemplo/web",
++    WEB_BOE_DATABASE_URL: "postgres://ejemplo/chat", WEB_ALMACEN_DIR: almacen });
++  assert.ok(almacen.startsWith(path.join(dir, base)));
++  assert.equal(fs.existsSync(almacen), false);
++  assert.deepEqual(fs.readdirSync(path.join(dir, base)).sort(), ["verificar-abcdef", "verificar-ajenos", "verificar-otro-test"]);
++});
++
++test("sin origen o sin una URL el push falla con diagnóstico y sin marca web", (t) => {
++  const { origen, ejecutar } = prepararPushWeb(t);
++  fs.rmSync(origen);
++  assert.match(ejecutar({ rc: 1 }).error, /N8N_WEB_ENV/);
++  fs.writeFileSync(origen, "WEB_DATABASE_URL=postgres://ejemplo/web");
++  assert.match(ejecutar({ rc: 1 }).error, /WEB_BOE_DATABASE_URL/);
++});
++
++test("ninguna puerta web fallida guarda su marca ni ejecuta los pasos siguientes", (t) => {
++  const { ejecutar } = prepararPushWeb(t);
++  for (const fallo of ["install", "typecheck", "lint", "test", "build"]) {
++    const pasos = ejecutar({ fallo, rc: 1 }).ordenes;
++    assert.deepEqual(pasos.filter((p) => !nucleo.includes(p)), web.slice(0, web.findIndex((p) => p.startsWith("-C web " + fallo)) + 1));
++  }
++  assert.deepEqual(ejecutar().ordenes, web);
++});
+diff --git a/herramientas/lib/verificar-producto.test.mjs b/herramientas/lib/verificar-producto.test.mjs
+index 29d7260..4736dd8 100644
+--- a/herramientas/lib/verificar-producto.test.mjs
++++ b/herramientas/lib/verificar-producto.test.mjs
+@@ -15,12 +15,17 @@ function temporal(t) {
+   return dir;
+ }
+ 
+-test("la huella conserva todo el árbol salvo las entradas bajo docs/", (t) => {
++function repositorio(t) {
+   const cwd = temporal(t);
+   const env = { ...process.env };
+   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" });
+   for (const variable of git("rev-parse", "--local-env-vars").trim().split("\n")) delete env[variable];
+   git("init", "--quiet");
++  return { cwd, git };
++}
++
++test("la huella del núcleo conserva todo el árbol salvo docs/ y web/", (t) => {
++  const { cwd, git } = repositorio(t);
+   fs.mkdirSync(path.join(cwd, "docs"));
+   fs.writeFileSync(path.join(cwd, "package.json"), "{}");
+   fs.writeFileSync(path.join(cwd, "docs.txt"), "fuera de docs/");
+@@ -32,6 +37,10 @@ test("la huella conserva todo el árbol salvo las entradas bajo docs/", (t) => {
+   const inicial = arbol();
+   fs.writeFileSync(path.join(cwd, "docs/recepción.md"), "segundo");
+   const conRecibo = arbol();
++  fs.mkdirSync(path.join(cwd, "web"));
++  fs.writeFileSync(path.join(cwd, "web/índice.ts"), "web");
++  git("add", "web");
++  const conWeb = arbol();
+   fs.writeFileSync(path.join(cwd, "package.json"), '{"scripts":{}}');
+   const conPaquete = arbol();
+   assert.notEqual(inicial, conRecibo);
+@@ -39,9 +48,45 @@ test("la huella conserva todo el árbol salvo las entradas bajo docs/", (t) => {
+   const esperada = createHash("sha256").update(listado).digest("hex");
+   assert.equal(verificar.huellaProducto(git, inicial), esperada);
+   assert.equal(verificar.huellaProducto(git, conRecibo), esperada);
++  assert.equal(verificar.huellaProducto(git, conWeb), esperada);
+   assert.notEqual(verificar.huellaProducto(git, conPaquete), esperada);
+ });
+ 
++test("cada ruta invalida solo las huellas que le corresponden", (t) => {
++  const { cwd, git } = repositorio(t);
++  const huellas = () => {
++    const oid = git("write-tree").trim();
++    return [verificar.huellaProducto(git, oid), verificar.huellaWeb(git, oid)];
++  };
++  let antes = huellas();
++  for (const [ruta, nucleo, web] of [
++    ["web/niño.ts", false, true], ["docs/web/a.md", false, false],
++    ["herramientas/verificar.mjs", true, true], ["herramientas/lib/verificar.mjs", true, true],
++    ["db/migrations/á.sql", true, true], ["db/migrations.txt", true, false],
++    ["herramientas/lib/verificar.test.mjs", true, false], ["web.txt", true, false],
++    ["otra/web/a", true, false], ["nueva/ruta", true, false],
++  ]) {
++    fs.mkdirSync(path.dirname(path.join(cwd, ruta)), { recursive: true });
++    fs.writeFileSync(path.join(cwd, ruta), "contenido");
++    git("add", "--", ruta);
++    const despues = huellas();
++    assert.deepEqual(despues.map((h, i) => h !== antes[i]), [nucleo, web], ruta);
++    antes = despues;
++  }
++});
++
++test("la web rechaza una marca válida copiada de otra huella", (t) => {
++  const directorio = temporal(t);
++  const anterior = "a".repeat(64);
++  const huella = "b".repeat(64);
++  const opciones = { directorio, web: true, oid: "c".repeat(40) };
++  verificar.verificarProductoPush({ ...opciones, huella: anterior, comprobar: () => null });
++  fs.copyFileSync(path.join(directorio, `web-${anterior}`), path.join(directorio, `web-${huella}`));
++  assert.equal(verificar.verificarProductoPush({
++    ...opciones, huella, comprobar: () => "pendiente",
++  }), "pendiente");
++});
++
+ for (const [nombre, fallo, argumentos] of [
+   ["un fallo", "falló Stryker", []],
+   ["un éxito sin mutantes", null, ["--sin-mutantes"]],
+diff --git a/herramientas/lib/verificar.mjs b/herramientas/lib/verificar.mjs
+index 015b73d..0cd7f14 100644
+--- a/herramientas/lib/verificar.mjs
++++ b/herramientas/lib/verificar.mjs
+@@ -23,16 +23,32 @@ export function directorioVerificados() {
+   return path.resolve(process.env.N8N_VERIFICADOS_DIR || path.join(homedir(), ".local/state/n8njuridico/verificados"));
+ }
+ 
+-export function huellaProducto(git, oid) {
++function huellaArbol(git, oid, incluye) {
+   const entradas = git("-c", "core.quotePath=true", "ls-tree", "-r", oid);
+   // Git cita la ruta completa cuando contiene caracteres especiales.
+-  const producto = entradas.split("\n").filter((entrada) => !/\t"?docs\//.test(entrada)).join("\n");
+-  return createHash("sha256").update(producto).digest("hex");
++  const hash = createHash("sha256");
++  for (const entrada of entradas.split("\n")) {
++    if (!entrada) continue;
++    const ruta = entrada.split("\t")[1]?.replace(/^"/, "");
++    if (!ruta) throw new Error("entrada de ls-tree sin ruta");
++    if (incluye(ruta)) hash.update(entrada + "\n");
++  }
++  return hash.digest("hex");
++}
++
++export function huellaProducto(git, oid) {
++  return huellaArbol(git, oid, (ruta) => !ruta.startsWith("docs/") && !ruta.startsWith("web/"));
++}
++
++export function huellaWeb(git, oid) {
++  return huellaArbol(git, oid, (ruta) => ruta.startsWith("web/") || ruta.startsWith("db/migrations/")
++    || ruta === "herramientas/verificar.mjs" || ruta === "herramientas/lib/verificar.mjs");
+ }
+ 
+-function oidVerificado(archivo) {
++function oidVerificado(archivo, esperada) {
+   try {
+-    const { oid, fecha } = JSON.parse(fs.readFileSync(archivo, "utf8"));
++    const { oid, fecha, huella } = JSON.parse(fs.readFileSync(archivo, "utf8"));
++    if (esperada && huella !== esperada) return;
+     if (typeof oid === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)
+       && typeof fecha === "string" && Number.isFinite(Date.parse(fecha))) {
+       return oid;
+@@ -42,11 +58,11 @@ function oidVerificado(archivo) {
+   }
+ }
+ 
+-function guardarVerificacion(archivo, oid) {
++function guardarVerificacion(archivo, oid, huella) {
+   const temporal = `${archivo}.${randomUUID()}.tmp`;
+   try {
+     fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
+-    fs.writeFileSync(temporal, JSON.stringify({ oid, fecha: new Date().toISOString() }) + "\n",
++    fs.writeFileSync(temporal, JSON.stringify({ oid, fecha: new Date().toISOString(), huella }) + "\n",
+       { flag: "wx", mode: 0o600 });
+     fs.renameSync(temporal, archivo);
+   } catch (error) {
+@@ -57,18 +73,21 @@ function guardarVerificacion(archivo, oid) {
+ 
+ export function verificarProductoPush({
+   directorio, huella, oid, argumentos = [], repoCorrecto = true, forzar = false, comprobar, anunciar = console.log,
++  web = false,
+ }) {
+   // Solo pnpm verificar sin argumentos ejecuta la puerta completa del push.
+   if (argumentos.length) return comprobar(argumentos);
+ 
+-  const archivo = path.join(directorio, huella);
+-  const anterior = forzar ? undefined : oidVerificado(archivo);
++  const archivo = path.join(directorio, web ? `web-${huella}` : huella);
++  // El núcleo conserva el formato de sus marcas anteriores.
++  const huellaEnMarca = web ? huella : undefined;
++  const anterior = forzar ? undefined : oidVerificado(archivo, huellaEnMarca);
+   if (anterior) {
+-    anunciar(`producto ya verificado en ${anterior}`);
++    anunciar(`${web ? "web ya verificada" : "producto ya verificado"} en ${anterior}`);
+     return null;
+   }
+ 
+   const fallo = comprobar(argumentos);
+-  if (fallo === null && repoCorrecto) guardarVerificacion(archivo, oid);
++  if (fallo === null && repoCorrecto) guardarVerificacion(archivo, oid, huellaEnMarca);
+   return fallo;
+ }
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index 9099d55..c44cd32 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -15,9 +15,10 @@ import path from "node:path";
+ import { execFileSync, spawnSync } from "node:child_process";
+ import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
++import { parseEnv } from "node:util";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import {
+-  comprobacionesRepo, directorioVerificados, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
++  comprobacionesRepo, directorioVerificados, huellaProducto, huellaWeb, seleccionarComprobaciones, verificarProductoPush,
+ } from "./lib/verificar.mjs";
+ 
+ if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
+@@ -71,6 +72,8 @@ function prepararComprobacionesRepo({ cwd, envGit, staged, oid, bytesPreparados
+     .map((f) => path.join("herramientas/lib", f));
+   const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
+   const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
++  const locks = ["pnpm-lock.yaml", "web/pnpm-lock.yaml"].filter((ruta) =>
++    rutas.includes(ruta) || (!staged && ruta === "pnpm-lock.yaml"));
+   return {
+     herramientas: () => paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
+     saber: () => paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
+@@ -82,8 +85,8 @@ function prepararComprobacionesRepo({ cwd, envGit, staged, oid, bytesPreparados
+     actionlint: workflows.length ? () => paso("actionlint", "actionlint", workflows, cwd, env) : null,
+     lychee: md.length ? () => paso("lychee (enlaces)", "lychee",
+       ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
+-    osv: !staged || rutas.includes("pnpm-lock.yaml")
+-      ? () => paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
++    osv: locks.length ? () => paso("osv-scanner", "osv-scanner",
++      ["scan", ...locks.flatMap((ruta) => ["--lockfile", ruta])], cwd, env) : null,
+   };
+ }
+ 
+@@ -132,25 +135,88 @@ function mutaciones(oid, completa, env) {
+   return resultado.status ?? 1;
+ }
+ 
++function prepararEntornoWeb(cwd) {
++  const origen = entorno.N8N_WEB_ENV || path.resolve(
++    git("rev-parse", "--path-format=absolute", "--git-common-dir").trim(), "../web/.env.local");
++  let variables;
++  try {
++    variables = parseEnv(fs.readFileSync(origen, "utf8"));
++  } catch {
++    return "web: no se pudo leer el origen de N8N_WEB_ENV (por defecto web/.env.local del repositorio principal)";
++  }
++  const lineas = [];
++  for (const clave of ["WEB_DATABASE_URL", "WEB_BOE_DATABASE_URL"]) {
++    const valor = variables[clave];
++    if (!valor?.trim() || /[\r\n"\\]/.test(valor)) return `web: falta ${clave} o es inválida en N8N_WEB_ENV`;
++    lineas.push(`${clave}="${valor}"`);
++  }
++  const almacen = fs.mkdtempSync(path.join(path.dirname(cwd), "almacen-"));
++  lineas.push(`WEB_ALMACEN_DIR="${almacen}"`);
++  const web = path.join(cwd, "web");
++  if (!fs.lstatSync(web).isDirectory()) return "web: se esperaba un directorio en la copia";
++  fs.writeFileSync(path.join(web, ".env.local"), lineas.join("\n") + "\n", { flag: "wx", mode: 0o600 });
++  return null;
++}
++
++function verificarWeb(cwd, env) {
++  const fallo = prepararEntornoWeb(cwd);
++  if (fallo) return fallo;
++  // loadEnvFile respeta las variables heredadas. Las de la copia deben prevalecer.
++  const entornoWeb = { ...env };
++  for (const clave of Object.keys(entornoWeb)) {
++    if (/^(WEB_|AUTH_|N8N_WEB_ENV$)/.test(clave)) delete entornoWeb[clave];
++  }
++  for (const orden of ["install", "typecheck", "lint", "test", "build"]) {
++    const args = ["-C", "web", orden];
++    if (orden === "install") args.push("--frozen-lockfile");
++    const nombre = `web ${orden}`;
++    const pesada = orden === "test" || orden === "build";
++    // Los diagnósticos del proceso hijo pueden contener las URL.
++    const error = etapa(nombre, () => pesada
++      ? paso(nombre, "node", ["herramientas/pesado.mjs", "ejecutar", "--", "pnpm", ...args], cwd, entornoWeb, "ignore")
++      : paso(nombre, "pnpm", args, cwd, entornoWeb, "ignore"));
++    if (error) return error;
++  }
++  return null;
++}
++
+ function verificarCopiaPreparada(contexto) {
+   const { cwd, envGit, oid, staged } = contexto;
+   const nombres = [...comprobacionesRepo];
+   if (staged) nombres.splice(nombres.indexOf("actionlint"), 0, "documentacion");
+   const fallos = ejecutarComprobaciones(nombres, prepararComprobacionesRepo(contexto));
+-  if (oid && tieneProducto(cwd)) {
+-    const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
+-    const comprobar = (argumentos = []) => etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
+-      ["install", "--frozen-lockfile"], cwd, env, "inherit"))
+-      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar", ...argumentos],
+-        cwd, { ...env, N8N_STRYKER_OID: oid, N8N_STRYKER_INCREMENTAL: incremental }, "inherit"));
+-    const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
+-    // Las marcas identifican commits. Los árboles de prueba se comprueban sin persistir estado.
+-    const fallo = gitCopia("cat-file", "-t", oid).trim() === "commit" ? verificarProductoPush({
+-      directorio: directorioVerificados(),
+-      forzar: contexto.forzar || tocaCompleta(),
+-      huella: huellaProducto(gitCopia, oid),
+-      oid, repoCorrecto: fallos.length === 0, comprobar,
+-    }) : comprobar();
++  if (!oid) return fallos;
++
++  const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
++  const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
++  const repoCorrecto = fallos.length === 0;
++  const commit = gitCopia("cat-file", "-t", oid).trim() === "commit";
++
++  function verificarParte(web, comprobar) {
++    // Solo un commit con huella conocida puede reutilizar o publicar una marca.
++    if (!commit) return comprobar();
++    let huella;
++    try {
++      huella = web ? huellaWeb(gitCopia, oid) : huellaProducto(gitCopia, oid);
++    } catch {
++      console.warn("verificar: no se pudo calcular la huella, se comprueba sin marca");
++      return comprobar();
++    }
++    return verificarProductoPush({
++      directorio: directorioVerificados(), huella, oid, repoCorrecto, comprobar, web,
++      forzar: contexto.forzar || (!web && tocaCompleta()),
++    });
++  }
++
++  if (tieneProducto(cwd)) {
++    const fallo = verificarParte(false, () => etapa("dependencias del árbol", () => paso("dependencias del árbol",
++      "pnpm", ["install", "--frozen-lockfile"], cwd, env, "inherit"))
++      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar"],
++        cwd, { ...env, N8N_STRYKER_OID: oid, N8N_STRYKER_INCREMENTAL: incremental }, "inherit")));
++    if (fallo) fallos.push(fallo);
++  }
++  if (fs.existsSync(path.join(cwd, "web"))) {
++    const fallo = verificarParte(true, () => verificarWeb(cwd, env));
+     if (fallo) fallos.push(fallo);
+   }
+   return fallos;
+@@ -211,9 +277,22 @@ function materializarIndice(cwd, envGit) {
+   return tamanos;
+ }
+ 
++function limpiarCopiasAntiguas(temporales) {
++  for (const entrada of fs.readdirSync(temporales, { withFileTypes: true })) {
++    if (!entrada.isDirectory() || !/^verificar-[A-Za-z0-9]{6}$/.test(entrada.name)) continue;
++    const anterior = path.join(temporales, entrada.name);
++    const estado = fs.statSync(anterior, { throwIfNoEntry: false });
++    if (estado && Date.now() - estado.mtimeMs > 86_400_000
++      && fs.lstatSync(path.join(anterior, "arbol"), { throwIfNoEntry: false })?.isDirectory()) {
++      fs.rmSync(anterior, { recursive: true, force: true });
++    }
++  }
++}
++
+ function verificarCopia(oid, forzar) {
+   const temporales = path.join(RAIZ, "tmp_codex/salidas");
+   fs.mkdirSync(temporales, { recursive: true });
++  limpiarCopiasAntiguas(temporales);
+   const dir = fs.mkdtempSync(path.join(temporales, "verificar-"));
+   const cwd = path.join(dir, "arbol");
+   fs.mkdirSync(cwd);
