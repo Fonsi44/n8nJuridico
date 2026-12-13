@@ -1,0 +1,74 @@
+diff --git a/web/eslint.config.mjs b/web/eslint.config.mjs
+index 600e167..eb80d01 100644
+--- a/web/eslint.config.mjs
++++ b/web/eslint.config.mjs
+@@ -15,5 +15,13 @@ export default defineConfig([
+       "@typescript-eslint/no-explicit-any": "error",
+     },
+   },
+-  globalIgnores([".next/**", ".cache/**", "test-results/**", "playwright-report/**", "next-env.d.ts"]),
++  globalIgnores([
++    ".next/**",
++    ".cache/**",
++    ".stryker-tmp/**",
++    "reports/**",
++    "test-results/**",
++    "playwright-report/**",
++    "next-env.d.ts",
++  ]),
+ ]);
+diff --git a/web/stryker.config.json b/web/stryker.config.json
+new file mode 100644
+index 0000000..9ad441e
+--- /dev/null
++++ b/web/stryker.config.json
+@@ -0,0 +1,38 @@
++{
++  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
++  "plugins": [
++    "@stryker-mutator/vitest-runner",
++    "@stryker-mutator/typescript-checker"
++  ],
++  "testRunner": "vitest",
++  "vitest": {
++    "configFile": "vitest.config.mts",
++    "related": true
++  },
++  "checkers": ["typescript"],
++  "tsconfigFile": "tsconfig.json",
++  "mutate": [
++    "lib/**/*.ts",
++    "app/**/*.ts",
++    "componentes/**/*.{ts,tsx}",
++    "!**/*.test.*",
++    "!**/*.d.ts"
++  ],
++  "reporters": ["clear-text", "progress", "json"],
++  "incremental": false,
++  "cleanTempDir": "always",
++  "thresholds": {
++    "high": 95,
++    "low": 85,
++    "break": 85
++  },
++  "ignorePatterns": [
++    "/.next",
++    "/node_modules",
++    "/pruebas/recorridos",
++    "/test-results",
++    "/reports",
++    "/tmp_codex",
++    "/.stryker-tmp"
++  ]
++}
+diff --git a/web/tsconfig.json b/web/tsconfig.json
+index c0096f2..e67fce5 100644
+--- a/web/tsconfig.json
++++ b/web/tsconfig.json
+@@ -29,5 +29,5 @@
+     ".next/types/**/*.ts",
+     ".next/dev/types/**/*.ts"
+   ],
+-  "exclude": ["node_modules"]
++  "exclude": ["node_modules", ".stryker-tmp", "reports"]
+ }
