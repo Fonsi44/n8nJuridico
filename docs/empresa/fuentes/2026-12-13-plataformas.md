@@ -1,5 +1,8 @@
 # Plataformas UE para el SaaS jurídico — investigación (consulta 2026-12-13)
 
+> **Nota del coordinador (13/12/2026):** las fechas de Verifactu de este dossier (1-1-2027 y 1-7-2027) están superadas. El RDL 43/2026 aplazó la adaptación para hacerla coincidir con la factura electrónica obligatoria (RD 1007/2023, disposición final cuarta, en nuestra copia del BOE). Ver el plan, §19.
+
+
 Método y límites (honestos): WebFetch quedó bloqueado por un gancho del entorno (context-mode); las páginas se leyeron
 con `ctx_index` (descarga + búsqueda local) y WebSearch. Sin Firecrawl, como se pidió. No se leyó robots.txt de forma
 explícita. **Scaleway: 403 en www.scaleway.com/en/pricing/managed-databases/ (anotado, no sorteado)**; sus precios

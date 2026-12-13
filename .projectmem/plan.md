@@ -26,14 +26,16 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 
 **A. Cerrar lo que está en marcha**
 - [x] T64 (frescura por norma): integrado (0b8c919), índice recargado (528.303 trozos, 0 NULL), sonda sin BOE.
-- [ ] Push con las etiquetas `medido/*` y `previo/*`.
+- [x] Push con las etiquetas `medido/*` y `previo/*` (main en GitHub hasta `d3f0cec`; verificación de 1.004 s).
 - [ ] T63 (Stryker incremental): Codex no pudo medir (reglas de `lanzar`). El coordinador mide con la cola sola: pasada
       completa, incremental sin cambios e incremental tras tocar un archivo; misma tabla por archivo y mismos tiempos
       agotados. Calibrar `costeMB`. Integrar solo si cuadra.
-- [ ] #0012: la verificación en modo local migra la base del proyecto. Encargo (tras T63, toca `verificar.mjs`): base
-      propia para verificar, negativa a migrar la del proyecto y cambiar la regla «Postgres del proyecto» de `lanzar`.
-- [ ] D33: Codex audita lo decidido hoy por Claude (regla y adopción de T44B, juez v3, cambio en el test de T58,
-      criterio de la búsqueda local) con `node herramientas/codex.mjs auditar`.
+- [ ] #0012: T67 (base temporal propia por verificación) hecho por Codex y auditado, pero **sin integrar**: su
+      verificación completa se cortó a los 5.449 s con Stryker al 19 %, frente a 1.004 s sin T67. La lentitud la
+      introduce T67; T67B antes de integrar. **En pausa** por orden del propietario (2026-12-13: no implementar más).
+- [x] D33: auditoría A09 (rango `cb034e5..46e4e20`), sin P1 y sin veredictos invertidos; correcciones en su sitio y dos
+      reaperturas. Dictamen final NO CONFORME por un residuo ya corregido: la marca no avanza y la próxima auditoría
+      empieza en `cb034e5`.
 - Firecrawl apagado siempre que nadie lo use (propietario, 2026-12-12); arrancarlo solo para una búsqueda web concreta y apagarlo al terminar.
 
 **B. Medir lo que hay en main (búsqueda local, juez v3)** — hecho (`docs/evidencia/2026-12-12-busqueda-local.md`)
@@ -78,9 +80,12 @@ oficial; su copia, su sincronización y sus casos en la batería)**
 - [ ] Convenios colectivos.
 - [ ] Jurisprudencia (CENDOJ): solo si sus condiciones de reutilización lo permiten.
 
-**G. Fuera de foco por ahora**
-- Workspace web (Codex de escritorio, rama `codex/web-workspace`) y plan de empresa (Codex). El motor de expedientes
-  (spec v4) espera.
+**G. Plan de empresa (propietario, 2026-12-13: prioridad actual; no implementar nada más hasta que explique su idea)**
+- [x] `docs/empresa/plan-de-empresa.md` v3 (Claude): competencia y matriz, workspace por fases, web, precios,
+      seguridad, legal, alojamiento, presupuesto y lista de lanzamiento; dossieres en `docs/empresa/fuentes/`.
+- [ ] El propietario elige ruta A (complemento) o B (workspace completo), alojamiento y gastos (§2, §23, §25).
+- [ ] Auditoría D33 del plan v3 por Codex, cuando el propietario lo autorice.
+- Workspace web (rama `codex/web-workspace`) y motor de expedientes (spec v4): esperan a la decisión del propietario.
 
 ## Next
 _Queued, but not started._

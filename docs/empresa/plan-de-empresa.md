@@ -26,7 +26,7 @@
 | [GenIA-L de Lefebvre](https://lefebvre.es/genia-l/faqs/) | Verificación de citas en documentos, vigencia e informe navegable. | Enseñar sin alta el recorrido histórico completo y la revisión por otra persona. |
 | [Prudencia](https://prudencia.ai/precios) | Pro 79 €/mes. Teams desde 138 € para dos, 59 € por usuario adicional hasta cinco. Sin IVA. Publicita Word, radar, expedientes y varias fuentes. | Que una alerta llegue al párrafo concreto del escrito y permita cerrar una tarea. |
 | [Maite Max](https://www.maite.ai/precios/) | La página muestra 125 €/mes de entrada sin IVA, con documentos, biblioteca y expedientes. | Justificar un complemento más acotado y de adopción sencilla. |
-| [Iberley IA](https://www.iberley.es/suscripcion-iberley) | Fondo documental, integración con Word y límites mensuales de capacidad. La tarifa no se cargó en la consulta. | Explicar cuántos escritos se pueden revisar sin que el cliente tenga que calcular tokens. |
+| [Iberley IA](https://www.iberley.es/suscripcion-iberley) | Fondo documental, integración con Word y límites mensuales de capacidad según la consulta del 12/12. El 13/12 la web devolvió 403: sin verificar. | Explicar cuántos escritos se pueden revisar sin que el cliente tenga que calcular tokens. |
 
 Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, con alcances distintos. No se han probado sus cuentas privadas ni su precisión.
 
@@ -55,7 +55,7 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 |---|---|---|---|---|
 | Literal de la norma **a una fecha pasada** | Lefebvre muestra el consolidado vigente y cuatro estados (vigente, modificada, derogada, en recurso). Ninguno describe la redacción a una fecha anterior | Construido: copia del BOE con versiones e intervalos y selección por fecha | **Superamos** si se demuestra | Hacerlo visible en la demo pública y en cada cita |
 | Verificación de citas y retirada de lo no fundado | Prudencia retira lo que no verifica. Tirant verifica citas. Lefebvre comprueba la vigencia de lo citado en documentos subidos | Construido: auditoría por frase, abstención motivada y verificador previo | **Igualamos** | Superar con el punto siguiente |
-| Medición pública y reproducible | Nadie publica una propia reproducible. Prudencia cita un índice de un tercero, Maite y LAIER sus resultados en exámenes y Harvey su banco de pruebas | Prerregistro, evaluador y lotes etiquetados, solo internos | **Superamos** al publicar la v1.2 ciega | Publicar denominadores, abstenciones, errores y fecha (§12) |
+| Medición pública y reproducible | No descrita en lo leído. Prudencia cita un índice de un tercero, Maite y LAIER sus resultados en exámenes y Harvey su banco de pruebas | Prerregistro, evaluador y lotes etiquetados, solo internos | **Superamos** al publicar la v1.2 ciega | Publicar denominadores, abstenciones, errores y fecha (§12) |
 | Segunda lectura por otro profesional | No descrita como función | Diseñada (§7) | **Superamos** si se construye | Versión, fecha y decisión reproducibles por quien firma |
 | Amplitud de fuentes | Editoriales, Prudencia y Maite: jurisprudencia, doctrina, autonómicas, convenios, DGT y TEAC | Solo legislación consolidada del BOE: 12.504 normas (8.875 estatales y 3.629 autonómicas) | **Nos falta** | EUR-Lex primero, después doctrina y convenios (§13). Jurisprudencia solo con licencia |
 | Expedientes con documentos y chat por asunto | 9 de 11 productos | Rama web: asuntos, archivos cifrados y versiones. Sin chat sobre documentos propios | **Nos falta** en parte | Motor E1 a E4 (§14) |
@@ -64,12 +64,24 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 | Plazos, agenda y cómputo procesal | 6 de 11 con agenda. Cómputo procesal publicado por Prudencia; calculadoras en Aranzadi y Tirant | Agenda y plazos manuales | **Nos falta** | Cómputo como ayuda revisable, nunca como decisión |
 | LexNET | Lefebvre, Tirant, Aranzadi Fusión y Sudespacho | No | **Nos falta** | Importar notificaciones primero. Presentar escritos queda fuera |
 | Aviso de reforma ligado al escrito | Radar por áreas (Prudencia), monitores regulatorios (Legora y Harvey) | Diseñado: aviso por cita y versión (§7) | **Superamos** si llega al párrafo | Ensayar con cambios históricos conocidos |
-| Revisión tabular de documentos | Harvey, Legora y CoCounsel. Ningún español | No | **Nos falta** | Fase de superación: celda con pasaje, página y fecha |
+| Revisión tabular de documentos | Harvey, Legora y CoCounsel. vLex y Tirant mencionan tablas; ninguno español describe la revisión por celda | No | **Nos falta** | Fase de superación: celda con pasaje, página y fecha |
 | Facturación, horas, CRM y portal | Gestores, Lefebvre, Tirant y Sudespacho | No | Fuera de la oferta | Convivir con el gestor del despacho mediante exportación y API |
 | Seguridad publicada | Lefebvre: ISO 27001, ISO 42001 y ENS. Tirant: ISO 27001. Aranzadi: ENS alta. Harvey y Legora: ISO 27001, ISO 42001 y SOC 2. Los nativos españoles no publican certificaciones | Nada certificado | **Nos falta** | Centro de confianza desde el primer día e ISO 27001 (§20) |
 | Residencia en la UE y no entrenar con datos | Harvey, Legora, Prudencia, LAIER y Lefebvre | Para clientes: Bedrock UE. Hoy la API directa solo para demos (§23) | **Igualamos** al lanzar | Ninguna ruta de clientes fuera de la UE |
 | Precio público y prueba | vLex, Prudencia, LAIER, Maite y Sudespacho | Propuesto (§9) | **Igualamos** | Coste total por tamaño de despacho visible |
 | API o servidor MCP | Harvey, Legora, Sudespacho y LAIER | No | **Nos falta** | Fase de superación, tras estabilizar contratos (§27) |
+
+### Dos rutas para que decida el propietario
+
+| | Ruta A · Complemento de revisión | Ruta B · Workspace completo |
+|---|---|---|
+| Qué se vende primero | Fase de lanzamiento de §5: cotejo, artículo a fecha, asuntos, Word por descarga, avisos | Lanzamiento más la fase de paridad entera: Word integrado, documentos del asunto, plazos, LexNET, correo, SSO |
+| Con quién compite | Con el tiempo que el abogado pierde hoy; convive con su base y su gestor | Con Prudencia, Lefebvre, Tirant y los gestores, cara a cara |
+| Plazo hasta cobrar | El de §28 (beta en unos 90 días si pasan las garantías) | Unos 6 a 9 meses más de desarrollo, según el ritmo actual de encargos |
+| Coste adicional | El de §25 | §25 más la operación del motor de expedientes, la evaluación CASA si se lee Gmail, la publicación en AppSource y adelantar ISO 27001 |
+| Riesgo | Que no se repita el uso si falta paridad | Llegar tarde y sin la diferencia demostrada |
+
+**Recomendación:** la ruta A con el calendario de paridad de §28 ya comprometido. Así se cobra antes, se mide si el cotejo engancha y la paridad llega con los pilotos pidiéndola. La decisión es del propietario.
 
 ### Posición que propongo
 
@@ -88,7 +100,7 @@ Corte documental del 13/12/2026. Núcleo en `main` y aplicación en `codex/web-w
 | Chat y BOE | **Construido.** Copia en Postgres, búsqueda local, verificador previo, versión por fecha, auditoría por frase y respuesta por eventos. T64 cargó 528.303 trozos. El BOE se consulta para sincronizar. La comprobación de que una conclusión se deduce de su cita está apagada por defecto. |
 | Calidad anterior | **Medido en desarrollo.** En T44B con juez v2, las citas emitidas puntuaron 1,00 y hubo cero errores de vigencia. Cobertura mínima del 42,67 % y dos afirmaciones sin fundamento entre las tres réplicas. Esta cifra de citas sería engañosa como titular comercial. |
 | Búsqueda local | **Medido en desarrollo.** El primer control dio 65, 60 y 62 de 80 (mínimo 61, no pasó). Tras el desempate por relevancia (T66), la única remedición dio 69, 72 y 71: pasa, con sesgo declarado porque la batería v1.1 es de desarrollo. |
-| Sistema bajo carga | **Medido en desarrollo.** 10, 25, 50 y 100 preguntas a la vez contra la copia local, tres réplicas por escalón: las 12 válidas, citas correctas 1 y vigencia falsa 0. Hubo 4 errores técnicos en 1.260 casos lanzados y 17 afirmaciones sin fundamento según el juez (un caso, en 10 de 12 réplicas). El lote de 315 casos con 100 a la vez tardó 57 s. Coste ≈ 0,0018 € por caso lanzado. Ninguna de estas cifras es todavía una afirmación comercial (§12). |
+| Sistema bajo carga | **Medido en desarrollo.** 10, 25, 50 y 100 preguntas a la vez contra la copia local, tres réplicas por escalón: las 12 válidas, citas correctas 1 y vigencia falsa 0. Hubo 4 errores técnicos en 1.260 casos lanzados y 17 afirmaciones sin fundamento según el juez (10 de ellas en un mismo caso, que falla en 10 de las 12 réplicas). El lote de 315 casos con 100 a la vez tardó 57 s. Coste ≈ 0,0018 € por caso lanzado. Ninguna de estas cifras es todavía una afirmación comercial (§12). |
 | Web pública | **Construida en rama.** Demostración grabada de la LAU y de una abstención, método, navegación de normas por título y comparación de redacciones. Precios ocultos y textos legales en borrador. |
 | Mesa privada | **Construida en rama.** Cuentas, asuntos privados y compartidos, tareas, plazos manuales, contactos, correo .eml, visor, archivos cifrados, tres plantillas, versiones, Word y PDF. La comparación de huellas comprueba igualdad de archivos. |
 | Sin servicio completo | **Maqueta o pendiente.** Búsqueda web dentro del articulado, comprobador jurídico, gasto por mensaje, análisis del expediente y salidas a terceros. Falta conectar la vigilancia. El motor está diseñado. |
@@ -138,7 +150,7 @@ Se ofrecen «Abrir primera diferencia», «Añadir referencia omitida» y «Desc
 |---|---|---|
 | Lanzamiento | Revisar escrito: identificación, literalidad, tiempo y alcance de cada cita (§6) | Batería del comprobador sellada y superada |
 | Lanzamiento | Artículo a fecha, comparador de redacciones y enlace a la publicación oficial | Proveedor de índice con norma, bloque, versión e intervalo (§27) |
-| Lanzamiento | Asuntos privados y compartidos, tareas, biblioteca de citas y plantillas (6/11) | Aislamiento entre despachos probado (§20) |
+| Lanzamiento | Asuntos privados y compartidos, tareas, biblioteca de citas y plantillas (expedientes 9/11, plantillas 6/11) | Aislamiento entre despachos probado (§20) |
 | Lanzamiento | Exportar a Word y PDF con nota al pie y anexo de evidencias | Cita reproducible por un segundo profesional |
 | Lanzamiento | Aviso de reforma ligado a la cita y al párrafo (§7) | Cambios históricos reproducidos sin duplicados |
 | Lanzamiento | MFA, sesiones, exportación completa y borrado | Ensayo de baja y restauración (§22) |
@@ -146,10 +158,10 @@ Se ofrecen «Abrir primera diferencia», «Añadir referencia omitida» y «Desc
 | Paridad | Documentos del asunto con búsqueda y preguntas sobre ellos (8/11) | Motor E1 y E2 con custodia y lectura probadas (§14) |
 | Paridad | Plazos con recordatorio y calendario de Google u Outlook (6/11) | Alta y cambio con vista previa y aprobación |
 | Paridad | Cómputo de plazos procesales con inhábiles como ayuda revisable | Batería de plazos con casos límite. Siempre confirmación humana |
-| Paridad | Importación de notificaciones de LexNET al asunto (4/11 con LexNET) | Por fichero o correo, sin credenciales del abogado. Presentar escritos queda fuera |
+| Paridad | Importación de notificaciones de LexNET al asunto (Lefebvre, Tirant, Aranzadi Fusión y Sudespacho) | Por fichero o correo, sin credenciales del abogado. Presentar escritos queda fuera |
 | Paridad | Seleccionar un correo de Outlook o Gmail y llevarlo al asunto (5/11) | Ámbitos mínimos y, si se exige, evaluación CASA de Google |
 | Paridad | Roles y permisos por asunto, SSO para el plan Despacho (5/11) | Pruebas de revocación |
-| Superación | Revisión tabular: documentos en filas y preguntas en columnas, con pasaje, página y fecha por celda (3/11, ningún español) | Motor E4 y batería de extracción |
+| Superación | Revisión tabular: documentos en filas y preguntas en columnas, con pasaje, página y fecha por celda (Harvey, Legora y CoCounsel; vLex y Tirant mencionan tablas sin describir revisión por celda) | Motor E4 y batería de extracción |
 | Superación | Cronología del expediente con prueba documental y contradicciones | Objetivos del motor (§14) |
 | Superación | Informe de segunda lectura firmado por versión | Diseño de §7 construido y medido |
 | Superación | API y servidor MCP para el gestor del despacho (4/11) | Contratos estables y permisos por token |
@@ -217,7 +229,7 @@ En el pie incluiría identidad, contacto, aviso legal, privacidad, cookies, tér
 
 ### Qué enseña la competencia y qué haría mejor
 
-La competencia pide demo comercial (Harvey, Legora, Lefebvre, Aranzadi) o da una prueba con registro (vLex, Prudencia, LAIER, Maite). Enseña vídeos, calculadoras de impacto (Lefebvre), calculadoras jurídicas gratuitas (Prudencia), comparativas propias (LAIER), estudios sectoriales (Tirant) y resultados en exámenes o índices de terceros (Maite y Prudencia). Ninguna publica una medición reproducible con sus fallos.
+La competencia pide demo comercial (Harvey, Legora, Lefebvre, Aranzadi) o da una prueba con registro (vLex, Prudencia, LAIER, Maite). Enseña vídeos, calculadoras de impacto (Lefebvre), calculadoras jurídicas gratuitas (Prudencia), comparativas propias (LAIER), estudios sectoriales (Tirant) y resultados en exámenes o índices de terceros (Maite y Prudencia). En lo leído, ninguna publica una medición reproducible con sus fallos.
 
 | Elemento | Propuesta para Cotejo |
 |---|---|
@@ -425,7 +437,7 @@ Detalle, artículos y fuentes oficiales en el [dossier legal](fuentes/2026-12-13
 - [LSSI, arts. 10, 20 a 22 y 27 a 28](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758). Identidad, NIF, domicilio, contacto, registro cuando corresponda, precios e impuestos. Política de privacidad por formulario. Empezar sin rastreadores comerciales. Si se usan cookies opcionales, consentimiento previo, rechazo igual de accesible y retirada. Evitar correo comercial no solicitado incluso B2B. Documentar autorización o excepción aplicable y oposición gratuita.
 - **Contrato.** Definir uso profesional, cobertura, deber de revisión, disponibilidad, soporte, propiedad de documentos, licencias, límites de responsabilidad legalmente válidos, renovación, cambios, suspensión, baja, ley y foro. Facilitar corrección de datos, condiciones descargables y confirmación. Si se admite consumo, revisar información, desistimiento, garantías y contratación digital antes de abrir. Evaluar [Ley 11/2023](https://www.boe.es/buscar/act.php?id=BOE-A-2023-11022), alcance B2C y exención para microempresas de servicios. Adoptar WCAG 2.2 AA como objetivo.
 - **Cobro propio.** Pasarela alojada sin datos del expediente y facturación mediante proveedor fiscal. Verificar IVA, Canarias, Ceuta, Melilla, regímenes forales y ventas UE según destinatario. Conservar facturas y rectificativas con calendario propio.
-- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. El [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701) aplaza la adaptación de los sistemas de facturación del RD 1007/2023 para hacerla coincidir con la factura electrónica obligatoria (texto del BOE leído el 13/12/2026). Revisar convalidación, exclusiones y cambios con asesoría. El cobro con Stripe no acredita Verifactu: elegir un emisor de facturas adaptado. Crear software de facturación para terceros activaría obligaciones propias del productor. Aplazarlo.
+- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. El [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701) aplaza la adaptación de los sistemas de facturación del RD 1007/2023 para hacerla coincidir con la factura electrónica obligatoria. Nuestra copia del RD 1007/2023 (actualizada el 25/11/2026) ya lo recoge en su disposición final cuarta, que remite al plazo de la disposición final cuarta del RD 238/2026. Revisar convalidación, exclusiones y cambios con asesoría. El cobro con Stripe no acredita Verifactu: elegir un emisor de facturas adaptado. Crear software de facturación para terceros activaría obligaciones propias del productor. Aplazarlo.
 
 ## 20. Seguridad exigible antes de admitir expedientes
 
@@ -443,7 +455,7 @@ El mapa de reidentificación permanece separado. Una edición, cambio de permiso
 
 ### Centro de confianza y certificaciones
 
-**Lo que publican los demás.** Lefebvre enlaza certificados de ISO 27001, ISO 42001, ISO 9001 y ENS. Tirant declara ISO 27001 e ISO 9001 con servidores propios. Aranzadi publica ENS de categoría alta para Fusión. Harvey y Legora suman ISO 27001, ISO 42001, SOC 2 tipo II, SSO, retención configurable y cifrado con clave del cliente en sus planes mayores. Maite, Prudencia y LAIER declaran RGPD, cifrado y no entrenamiento, sin certificación publicada.
+**Lo que publican los demás.** Lefebvre enlaza certificados de ISO 27001, ISO 42001, ISO 9001 y ENS. Tirant declara ISO 27001 e ISO 9001 con servidores propios. Aranzadi publica ENS de categoría alta para Fusión. Harvey y Legora suman ISO 27001, ISO 42001, SOC 2 tipo II, SSO y retención configurable; Legora ofrece además clave del cliente en sus planes mayores. Maite, Prudencia y LAIER declaran RGPD, cifrado y no entrenamiento, sin certificación publicada.
 
 | Momento | Qué publicaría o certificaría | Por qué |
 |---|---|---|
@@ -506,7 +518,7 @@ Si un cliente exige servicios gestionados en una sola nube, pediría también of
 
 ### Dónde se ejecuta el modelo
 
-**Comprobado el 13/12/2026 en la documentación de Anthropic:** la API directa no ofrece inferencia en la UE (`inference_geo` admite `us` y `global`). Por eso la demo local con la API directa no puede recibir contenido de clientes. Para clientes, Claude vía **Bedrock** con perfil geográfico `eu.` (los destinos incluyen Madrid según modelo; falta confirmar el origen) o **Vertex AI** en la multirregión `eu`. Alternativa europea: Mistral con su punto de acceso en la UE. Detalle y precios en el [dossier de plataformas](fuentes/2026-12-13-plataformas.md).
+**Comprobado el 13/12/2026 en la documentación de Anthropic:** la API directa no ofrece inferencia en la UE (`inference_geo` admite `us` y `global`). Por eso la demo local con la API directa no puede recibir contenido de clientes. Para clientes, Claude vía **Bedrock** con perfil geográfico `eu.` (Haiku 5.5 y Sonnet 5.5 están en los perfiles UE con origen Fráncfort y destinos que incluyen España, según la [spec del motor](../superpowers/specs/2026-12-12-motor-expedientes-design.md)) o **Vertex AI** en la multirregión `eu`. Alternativa europea: Mistral con su punto de acceso en la UE. Detalle y precios en el [dossier de plataformas](fuentes/2026-12-13-plataformas.md).
 
 | Opción | A favor | En contra |
 |---|---|---|
@@ -541,6 +553,22 @@ La elección es del propietario. Recomiendo A para el piloto si alguien asume la
 
 Fuentes de tarifa · [Servidores](https://www.hetzner.com/cloud/regular-performance/) · [Objetos](https://www.hetzner.com/storage/object-storage/) · [Neon](https://neon.com/pricing) a 0,106 USD/CU·h × 730 h más 0,35 USD/GB·mes · [Vercel](https://vercel.com/pricing). [Dataverse por uso](https://learn.microsoft.com/en-us/power-platform/admin/pay-as-you-go-meters#dataverse-capacity-meter) publica ejemplos de 48 USD/GB·mes de base, 2,40 de archivo y 12 de registro sobre capacidad incluida. Licencia de acceso externo y tarifa española pendientes de oferta.
 
+### Presupuesto de lanzamiento
+
+Lo que tiene precio publicado y lo que hay que pedir. Sin impuestos.
+
+| Concepto | Importe | Fuente o estado |
+|---|---|---|
+| Alojamiento del piloto | Opción A ≈ 113-132 €/mes. Opción B ≈ 350-450 USD/mes sin modelo | Tarifas de Hetzner (§25) y estimación del [dossier de plataformas](fuentes/2026-12-13-plataformas.md) |
+| Modelo | ≈ 0,0018 € por caso en la medición de desarrollo; con Bedrock UE, un 10 % más | Prueba del sistema (§3) y spec del motor. No es el coste de un expediente |
+| Cobro con tarjeta | 1,5 % + 0,25 € por cobro del EEE | Tarifa publicada de Stripe |
+| Marca | 127,88 € una clase en la OEPM (electrónica) | Tasa oficial |
+| Dominio, correo y monitorización | Pocos euros al mes | Pedir oferta al elegir proveedor |
+| Asesoría legal y fiscal | Pedir presupuesto | Imprescindible antes de cobrar y de admitir expedientes |
+| Prueba de intrusión externa | Pedir presupuesto | Antes de admitir expedientes |
+| ISO 27001 | Pedir presupuesto | 12 a 18 meses (§20) |
+| Evaluación CASA de Google | 500-4.500 USD al año según un tercero | Solo si se lee Gmail con ámbitos restringidos |
+
 ### Prueba antes de dimensionar
 
 Los 528.210 vectores de T57 de 3.072 dimensiones requieren 6,49 GB solo en valores de 32 bits. [pgvector](https://neon.com/docs/extensions/pgvector) limita HNSW e IVFFlat a 2.000 dimensiones con `vector` y 4.000 con `halfvec`. Conservar originales, comparar candidatos en media precisión y reordenación completa contra búsqueda exacta. Medir RAM, índice, versiones, latencia, recuperación, tamaño de copia y tiempo de restauración. La estimación preliminar de 25–45 € no presupuestaba este despliegue separado.
@@ -556,6 +584,22 @@ La primera entrega debe funcionar con un archivo local y una descarga de Word. L
 | 3 | Correo | Conservar .eml y adjuntos. Priorizar seleccionar un mensaje en Gmail u Outlook. Revisar ámbitos efectivos, autorización del administrador y posible evaluación CASA. Evitar permiso general de lectura por comodidad. |
 | 4 | Agenda y tareas | Agenda local, recordatorios y exportación ICS con plazos manuales. Crear eventos externos tras vista previa y aprobación. Mostrar conflictos si se mueve un evento. Evaluar Tasks, To Do, Meet y Teams según frecuencia. |
 | 5 | Otros sistemas | CSV con vista previa, deshacer importación y referencias al gestor. API documentada y conectores elegidos por demanda. Dataverse solo con patrocinio de un cliente y licencia comprobada. |
+
+### Microsoft 365 y Google Workspace, servicio por servicio
+
+Estado en la rama web según `web/INTEGRACIONES.md` (revisión `37a7e8e`). Todo con datos de prueba; nada en producción.
+
+| Servicio | Estado en la rama | Lanzamiento | Paridad | Requisito del proveedor |
+|---|---|---|---|---|
+| Entrar con Google o Microsoft | Identidad y sesión probadas en local | Sí, junto al acceso propio con MFA | SSO SAML u OIDC del despacho | Verificación de la app de Google y del editor en Microsoft Entra |
+| Drive y OneDrive | Selector oficial abre y lista; apagado por defecto | Importar un archivo al asunto | SharePoint empresarial | Ámbito `drive.file`, sin acceso general |
+| Gmail y Outlook | `.eml` disponible; lectura de un mensaje tras bandera | `.eml` | Elegir un mensaje y sus adjuntos | Gmail con ámbitos restringidos exige evaluación CASA anual (500-4.500 USD según un tercero, sin fuente oficial) |
+| Calendario y Outlook | Agenda local; altas preparadas y apagadas | Exportación ICS | Alta y cambio con vista previa y aprobación | Ámbitos de calendario mínimos |
+| Word | Descarga DOCX con notas y huella | Descarga | Complemento de Word | Publicación en AppSource y su validación |
+| Google Docs y Word en OneDrive | Preparado, salidas apagadas | No | Crear el borrador en la cuenta del despacho | Permiso por archivo |
+| Tasks, To Do, Meet y Teams | Preparados, salidas apagadas | No | Según la demanda de los pilotos | Ámbitos por servicio |
+
+Los tokens van cifrados con AES-256-GCM por cuenta y servicio (11 pruebas). Microsoft exige retirar el permiso a mano en su portal; se explica en la pantalla de desconexión.
 
 **Contrato de uso.** Por servicio, mostrar cuenta, permisos, último éxito, conflictos y desconexión. Solicitar lo mínimo al usar cada función, proteger autorizaciones, gestionar caducidad y explicar qué datos permanecen al desconectar. Un cambio de destinatario o versión exige nueva aprobación. Conservar recibo del proveedor sin texto confidencial. Evitar reenvíos si se desconoce el resultado.
 
@@ -587,6 +631,7 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 | Días 16–30 · Producto y web | Fecha por cuestión, enlace a redacción concreta, selección de texto, estados del cotejo, informe de ejemplo y recorrido por teclado. | De una frase a una nota al pie reproducible. Revisar referencias omitidas y erróneas con la batería fijada. Sin promesa de calidad general del chat. |
 | Días 31–60 · Producto y asesoría | Diez pilotos de investigación con materiales ficticios, revisión entre compañeros, vigilancia por asunto y pruebas de cambios históricos. Preparar contratos, EIPD y condiciones de proveedores. | Ahorro, repetición y errores del apartado 11 registrados. Si falla la utilidad, corregir antes de añadir módulos. |
 | Días 61–90 · Operaciones y dirección | Prueba de carga en ubicación elegida con datos sintéticos, coste real, restauración, baja completa, revisión jurídica e independiente y rutina de soporte. | Si todas las garantías pasan, abrir beta profesional limitada a funciones validadas. Si faltan, mantener demostración. La venta exige además contratación, cobro y soporte listos. |
+| Meses 4–9 · Producto | Fase de paridad de §5, en este orden: complemento de Word, documentos del asunto, plazos y calendario, correo, LexNET y SSO | Cada función con su condición de §5 cumplida. Revisión del precio Despacho Plus con los pilotos |
 
 **Decisión al terminar.** Continuar si el trabajo se repite, tres despachos pagan cuando sea posible cobrar y el margen es defendible. Si la venta no puede abrirse, registrar intención de pago por separado. Si falta jurisprudencia en la mayoría de tareas, reconsiderar el segmento o priorizar licencias. Si predominan fallos de lectura, invertir en cobertura documental antes de probar nuevos modelos.
 
@@ -606,6 +651,8 @@ El chat general, el comprobador y el motor requieren validaciones distintas. Un 
 ### Lista de lanzamiento por áreas
 
 Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pendiente.
+
+**Sin jurista externo hoy.** Avanza sin contratar a nadie: borradores de condiciones, privacidad y encargo a partir de las guías de la AEPD, registro de actividades, EIPD de referencia, evaluación «no alto riesgo», página de seguridad y pruebas internas. Exige decidir un gasto: la revisión de asesoría antes de cobrar o de admitir expedientes, la prueba de intrusión y la ISO 27001. Ninguna de esas tres puede sustituirse con trabajo propio.
 
 | Área | Hecho | Falta para la beta profesional | Quién decide |
 |---|---|---|---|
