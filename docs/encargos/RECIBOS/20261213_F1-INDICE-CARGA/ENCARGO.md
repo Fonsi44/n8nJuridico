@@ -21,10 +21,12 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 1. `db/migrations/006_a_indice_versiones.sql`: tabla `boe_trozos_versiones` con `id` (clave primaria), `norma_id`,
    `block_id`, `version`, `parte`, `vigente_desde` (date), `vigente_hasta` (date, nula), `texto`, `sha256`, `derogada`,
-   `norma_copy_updated_at`, e índices por `(norma_id, block_id, vigente_desde)`. Idempotente (`IF NOT EXISTS`).
+   `norma_copy_updated_at` y `tsv` (`boe_vector(texto)`, la función de la 004), con índice GIN sobre `tsv` y otro por
+   `(norma_id, block_id, vigente_desde)`. Idempotente (`IF NOT EXISTS`). La spec del motor §6.8 pide un **índice léxico
+   sobre todas las versiones con su intervalo** (`docs/superpowers/specs/2026-12-12-motor-expedientes-design.md`, «6.8»):
+   la consulta del consumidor (F1-PROVEEDOR) será texto + fecha jurídica → versiones cuyo intervalo contiene esa fecha.
 2. `src/indice/cargar-versiones.ts`: carga completa de la tabla desde el modo de todas las versiones, en una
-   transacción, con la misma frescura por norma que `cargar.ts`; y `src/indice/cargar-versiones-cli.ts` si hace falta una
-   orden (dila en tmp_codex/RESULTADO.md).
+   transacción, con la misma frescura por norma que `cargar.ts`. Sin CLI en este encargo.
 3. Tests primero, en rojo.
 
 ## Comprobación previa
@@ -33,16 +35,18 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 ## Archivos que puedes tocar
 
-`db/migrations/006_a_indice_versiones.sql`, `src/indice/cargar-versiones.ts`, `src/indice/cargar-versiones-cli.ts`,
-`tests/indice/cargar-versiones.db.test.ts`, `tmp_codex/RESULTADO.md`.
+`db/migrations/006_a_indice_versiones.sql`, `src/indice/cargar-versiones.ts`, `tests/indice/cargar-versiones.db.test.ts`,
+`tmp_codex/RESULTADO.md`.
 
 ## Tests
 
 - `tests/indice/cargar-versiones.db.test.ts` (base temporal propia, esquema aleatorio como `tests/indice/copia.ts`): un
   bloque con tres versiones carga tres familias de filas con su intervalo; recargar deja el mismo contenido
-  (idempotente); la migración se aplica dos veces sin error; `boe_trozos` no cambia tras cargar las versiones.
+  (idempotente); la migración se aplica dos veces sin error; `boe_trozos` no cambia tras cargar las versiones; un
+  bloque con solo una versión futura tiene su fila; una consulta de ejemplo por `tsv` y fecha devuelve la versión cuyo
+  intervalo contiene esa fecha.
 - Órdenes, a 0 y pegadas: `pnpm test -- tests/indice/cargar-versiones.db.test.ts`, `pnpm verificar --sin-mutantes` (base
-  temporal propia) y `pnpm mutar --mutate src/indice/cargar-versiones.ts` (y la CLI si existe) con cada archivo ≥ 85 %.
+  temporal propia) y `pnpm mutar --mutate src/indice/cargar-versiones.ts` con el archivo ≥ 85 %.
 
 ## Aceptación
 
