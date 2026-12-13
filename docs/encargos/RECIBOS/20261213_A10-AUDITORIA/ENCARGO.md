@@ -324,9 +324,15 @@ Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
 2. Afirmaciones con cifras en `docs/empresa/plan-de-empresa.md` (v3 y v3.1), `docs/PLANES.md` y los planes 5 a 8:
    ¿hay alguna sin fuente o contradicha por los dossieres de `docs/empresa/fuentes/` o por el código?
 3. Decisiones D2 y D34 y su reflejo en los planes (beta completa, todo en local, decisiones económicas).
-4. Correcciones posteriores a A09 (`fd17440`, `54a69dd`, `d3f0cec`) y la REVISION de T67 corregida a NO.
+4. Correcciones posteriores a A09 (`fd17440`, `54a69dd`, `d3f0cec`).
+6. Contexto posterior al rango (no es alcance de esta auditoría; entra en la siguiente): T67 se integró en `b1b84f0`
+   tras atribuir su lentitud a un reposo del Mac (`pmset`); puedes leerlo para entender el estado de `main`.
 5. Auditoría D7 de la web (`docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB/REVISION.md`): ¿el dictamen «fusionable en
    local» se sostiene con los informes de seguridad?
+**Alcance:** los commits listados arriba, hasta `8a86846`. Para que `auditado` pueda avanzar la marca, el dictamen debe
+cubrir todos ellos (los de la web, remitiendo a A10-AUDITORIA-WEB). **Regla de parada:** una ronda de correcciones del
+autor con barrido y una sola reapertura.
+
 Los 47 commits de la web (`feat(web)`, `fix(web)`… entre `c1acab9` y `f6871cc`) los escribió Codex de escritorio, pero
 entran en el rango sin el trailer `Autor-codigo: codex`. Ya los barrió Codex en A10-AUDITORIA-WEB (recibo
 `20261213_A10-AUDITORIA-WEB`, otro encargo distinto de este) y los auditó Claude (su REVISION): cúbrelos verificando que

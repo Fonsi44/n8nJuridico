@@ -6,7 +6,9 @@ verificado: SÍ (rama `codex/verificar-aislado` rebasada sobre `8a86846`)
 *Segunda corrección (13/12/2026, tarde):* la causa de la lentitud no era T67. Medido a solas por el mismo camino que
 falló (`verificar push --forzar-producto` desde su worktree, incremental vacío): **1.012 s**, Stryker completo en 16 min
 17 s, 88,67 %, y 0 bases `verif_*` al terminar; `main` tardó 1.040 s por el mismo camino. El corte de la mañana (19 % a
-los 90 minutos) coincidió con otra carga en la máquina, como con T58. La primera corrección (abajo) atribuyó la lentitud a
+los 90 minutos) se debió a que el Mac entró en reposo con la tapa cerrada: `pmset -g log` registra «Entering Sleep
+state due to 'Clamshell Sleep'» a las 01:08 del 13/12 y despertares breves después, dentro de la ventana de la
+verificación. La primera corrección (abajo) atribuyó la lentitud a
 T67 con una sola ejecución, y estaba mal.
 
 

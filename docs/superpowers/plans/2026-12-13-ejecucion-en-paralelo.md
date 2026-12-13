@@ -72,6 +72,9 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
    los worktrees vivos se rebasan sobre `main`. Nunca se comitea en `main` mientras corre un `integrar`.
 5. **Todo en local:** ninguna tarjeta despliega, crea cuentas, paga ni envía datos fuera; la puerta remota es del
    propietario (abajo).
+5 bis. **El Mac no puede dormir durante una tanda:** con la tapa cerrada entra en reposo y congela las sesiones y las
+   verificaciones (causa del corte de T67 el 13/12 a las 01:08, `pmset -g log`). Antes de cada tanda, `caffeinate -dims`
+   mientras dure y la tapa abierta (o pantalla externa).
 6. **Máximo cinco carriles a la vez** (A a E); el carril 0 va solo. La tanda 2 empieza con dos carriles; se sube tras
    medir memoria, cola y consumo de la suscripción por encargo.
 7. **Rapidez (propietario, 13/12/2026: «aplica las tres primeras»):** Stryker incremental con sello diario (T63),
