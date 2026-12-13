@@ -74,7 +74,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
    medir memoria, cola y consumo de la suscripción por encargo.
 7. **Rapidez (propietario, 13/12/2026: «aplica las tres primeras»):** Stryker incremental con sello diario (T63),
    verificación según los archivos tocados (H-CARRILES) e integración por lotes.
-8. **Dos pushes al día como máximo** (propietario, 13/12/2026): a mediodía y al cerrar la jornada, con todo lo
+8. **Dos pushes al día como máximo** (regla del coordinador que el propietario aceptó, 13/12/2026): a mediodía y al cerrar la jornada, con todo lo
    integrado desde el anterior. Lo que entra en `main` ya pasó la verificación completa al integrar, así que el push
    pasaría; la CI de GitHub (unos 2,5 minutos, sin Stryker) se ejecuta dos veces al día. Antes, si el propietario lo pide.
 9. **Integración por lotes:** cada integración verifica una vez (unos 17 minutos); se integran lotes de tarjetas de

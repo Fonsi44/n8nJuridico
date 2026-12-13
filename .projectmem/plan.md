@@ -83,7 +83,7 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 - [ ] #0009: el verificador da salidas inválidas (en `temp-lau-a38-octubre-ocho` y `der-lsc-nueva-empresa`, y en la prueba
       del sistema en otros 4 casos); guardar la salida inválida en el informe y corregir la causa.
 - [ ] P0 persistente: `sin-lsc-firma` en 10 de 12 réplicas (juez v3) y respuestas en casos `der-*`; a la batería ancha.
-- [ ] #0014: `rangos` sin «Ley Orgánica» y `lit-rgpd-representacion` perdido tras T66.
+- [ ] #0016 (reabre #0014, cerrada por error): `rangos` sin «Ley Orgánica» y `lit-rgpd-representacion` perdido tras T66.
 - [ ] Evidencias de más de 95.000 tokens: el evaluador las corta (`cota_entrada`), el chat no; decidir el límite del chat.
 - [ ] #0013: 68 normas aún no vigentes sin trozos (invisibles); indexar también la versión futura con su fecha.
 - [x] P3 de T61: orden por relevancia dentro de cada clase (T66, 315db18).

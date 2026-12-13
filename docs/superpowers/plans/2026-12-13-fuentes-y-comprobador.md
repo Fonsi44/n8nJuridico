@@ -73,7 +73,7 @@ no tienen spec propia: **pendientes de aprobación del propietario** como diseñ
 
 - **F4-VERIFICADOR**: guardar la salida inválida y corregir su causa (#0009).
 - **F4-LIMITE**: límite de evidencia del chat alineado con el evaluador (95.000 tokens).
-- **F4-RANGOS**: «Ley Orgánica» en `rankNormas` y el caso perdido tras T66 (#0014).
+- **F4-RANGOS**: «Ley Orgánica» en `rankNormas` y el caso perdido tras T66 (#0016, que reabre #0014).
 - **F4-PALANCAS**: una palanca cada vez con su regla sellada: búsqueda híbrida con los vectores de T57, búsqueda por
   artículo y redactor Sonnet 5.5 frente a Haiku.
 - **F4-ALCANCE**: alcance visible en cada respuesta (fuentes cubiertas y fecha de la copia).

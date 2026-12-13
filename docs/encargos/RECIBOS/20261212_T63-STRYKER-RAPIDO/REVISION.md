@@ -22,8 +22,13 @@ Auditado y medido por Claude el 2026-12-13.
 - El sello se respeta: con sello de menos de 24 horas el push usa el incremental; caducado, ilegible o futuro, la
   pasada completa (tests de Codex con dobles).
 - `node --test herramientas/lib/*.test.mjs` 207/207 en el worktree.
-- P3: el camino real del push (copia temporal, OID y ruta del incremental) solo lo probaron dobles; lo prueba esta
-  integración, que verifica en modo push.
+- P2: el camino real del push con el `verificar.mjs` nuevo (copia temporal, OID, ruta del incremental y sello) solo lo
+  probaron dobles, y la integración no lo ejercita (ver abajo). Se prueba antes de la tanda 2: dos pushes seguidos desde
+  `main` por `pesado.mjs`, el primero completo con sello y el segundo incremental.
+- El incremental no ve todos los cambios: según la documentación de Stryker
+  (https://stryker-mutator.io/docs/stryker-js/incremental/, «Limitations», consultada el 13/12/2026) solo detecta
+  cambios en archivos mutados y en tests (con Vitest, con su ubicación), no en otros archivos, dependencias, variables de
+  entorno ni fixtures. El 85 % de una tarjeta es provisional hasta la siguiente pasada completa diaria.
 - La base de datos de las pasadas fue la del proyecto (`chat`), sin migraciones nuevas (árbol de `main`).
 
 - Integración (`989d510`): verificación en modo push 958 s, puntuación 88,70 %. La lanzó el `verificar.mjs` anterior de
