@@ -35,7 +35,7 @@
     {"id": "D1-ASUNTOS", "plan": "6", "carril": "C", "tanda": "2", "depende": ["H13-STRYKER-WEB-PUERTA"], "estado": "pendiente"},
     {"id": "F1-FUTURAS", "plan": "5", "carril": "A", "tanda": "2", "depende": ["F1-INDICE-CARGA"], "estado": "pendiente"},
     {"id": "F1-INDICE", "plan": "5", "carril": "A", "tanda": "2", "depende": [], "estado": "hecha"},
-    {"id": "F1-INDICE-CARGA", "plan": "5", "carril": "A", "tanda": "2", "depende": ["F1-INDICE"], "estado": "en-curso"},
+    {"id": "F1-INDICE-CARGA", "plan": "5", "carril": "A", "tanda": "2", "depende": ["F1-INDICE"], "estado": "hecha"},
     {"id": "F1-PROVEEDOR", "plan": "5", "carril": "A", "tanda": "2", "depende": ["F1-INDICE", "F1-INDICE-CARGA"], "estado": "pendiente"},
     {"id": "G-AISLAMIENTO", "plan": "3", "carril": "B", "tanda": "2", "depende": [], "estado": "pendiente"},
     {"id": "G-APROBACION", "plan": "3", "carril": "B", "tanda": "2", "depende": [], "estado": "hecha"},

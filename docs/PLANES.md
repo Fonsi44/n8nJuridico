@@ -138,7 +138,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | D1-ASUNTOS | 6 | C | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | pendiente |
 | F1-INDICE | 5 | A | 2 |  | hecha |
-| F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | en-curso |
+| F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | hecha |
 | F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | pendiente |
 | G-AISLAMIENTO | 3 | B | 2 |  | pendiente |
 | G-APROBACION | 3 | B | 2 |  | hecha |
