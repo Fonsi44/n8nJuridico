@@ -1,0 +1,168 @@
+diff --git a/docs/conocimiento/paginas/encargos-codex.md b/docs/conocimiento/paginas/encargos-codex.md
+index d35519e..a4ebc0e 100644
+--- a/docs/conocimiento/paginas/encargos-codex.md
++++ b/docs/conocimiento/paginas/encargos-codex.md
+@@ -16,17 +16,18 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra
+   Se deja libre el 15 % de CPU y memoria. El cupo es el menor entre el 85 % de núcleos menos reservas,
+   la CPU libre sobre el margen y la memoria disponible sobre el margen (1024 MB por proceso).
+ 
+-1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
++1. **Preparar** tras comitear en HEAD: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
+    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
+-   Comitea antes: el worktree parte de HEAD.
+ 2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
+    tests con órdenes exactas, aceptación. Preflight: criterios sin contradicciones, ninguna
+    orden de más de 5 min, datos de ejemplo de menos de 25 KB, rutas fuera del worktree absolutas.
+    Declara una línea `Carril: A` (0 o A a E) y enumera archivos concretos relativos al repo, uno por línea o separados por comas.
+ 3. **Comprobar** con `node herramientas/codex.mjs comprobar T01-ESQUELETO`. Las auditorías A<nn>-AUDITORIA quedan exentas del carril.
+    `node herramientas/codex.mjs carriles` detecta rutas de Git sin dueño o ambiguas según `herramientas/carriles.json`.
+-   Cada carril posee también los tests en espejo de sus módulos. Los compartidos quedan para el coordinador.
+-   El mapa reserva también para coordinación los recibos, planes, instrucciones y recursos sin carril explícito.
++   Se rechazan directorios y barras finales. Cada carril posee sus tests en espejo. Coordinación reserva los compartidos,
++   recibos, planes, instrucciones y recursos sin carril explícito.
++   En `db/migrations/` y `web/migraciones/` solo se admite crear `NNN_<carril>_<nombre>.sql` con el siguiente número
++   de la carpeta, carril propio y nombre en minúsculas (`006_a_nueva_tabla.sql`). El coordinador renumera si hay colisión.
+    En `web/pruebas/`, `web/recorridos/`, `docs/conocimiento/` y `docs/evidencia/` cuenta la ruta exacta.
+    Otro worktree vivo que ya la liste impide el lanzamiento. Cada encargo conserva su `tmp_codex/RESULTADO.md`.
+ 4. **Lanzar** en segundo plano (Bash `run_in_background`): `node herramientas/codex.mjs lanzar T01-ESQUELETO`.
+@@ -54,6 +55,5 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra
+    (nunca de la puerta por archivo), y también con el 85 % de cada archivo antes de `merge --ff-only` y `cerrar`.
+    Un lote solo web puede carecer de `mutation.json` del núcleo. Stryker web queda para H05.
+    La limpieza de main excluye los recibos. `.projectmem/summary.md` no se versiona.
+-
+ Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
+ Véanse [[codex-broker-vivo]], [[auditoria-cruzada]] (D33) y [[trampas-encargos]].
+diff --git a/herramientas/lib/codex.mjs b/herramientas/lib/codex.mjs
+index 17b9cd2..a76784c 100644
+--- a/herramientas/lib/codex.mjs
++++ b/herramientas/lib/codex.mjs
+@@ -1,8 +1,8 @@
+ // NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
+ import { execFileSync } from "node:child_process";
+-import { readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
++import { readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+ import mapa from "../carriles.json" with { type: "json" };
+-import { matchesGlob, sep } from "node:path";
++import { join, matchesGlob, sep } from "node:path";
+ import { setTimeout as pausa } from "node:timers/promises";
+ 
+ export const SECCIONES_OBLIGATORIAS = [
+@@ -126,21 +126,42 @@ export function esAuditoria(tarjeta) {
+   return /^A\d{2,}-AUDITORIA/.test(tarjeta);
+ }
+ 
+-function comprobarPropiedad(texto, ocupados) {
++function migracionNueva(raiz, ruta, id) {
++  const partes = /^(db\/migrations|web\/migraciones)\/(\d{3})_([a-e0])_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/.exec(ruta);
++  if (!partes || partes[3] !== id.toLowerCase()) return false;
++  const [, dir, numero] = partes;
++  const carpeta = join(raiz, dir);
++  if (!statSync(carpeta, { throwIfNoEntry: false })?.isDirectory()) return false;
++  const anteriores = readdirSync(carpeta).filter((n) => n.endsWith(".sql")).sort();
++  return Number(numero) === anteriores.length + 1 &&
++    anteriores.every((n, i) => /^\d{3}_[a-z0-9_]+\.sql$/.test(n) && Number(n.slice(0, 3)) === i + 1);
++}
++
++function comprobarPropiedad(texto, ocupados, raiz, auditoria) {
+   const declaraciones = texto.match(/^Carril:[^\r\n]*/gm) ?? [];
+   const id = declaraciones[0]?.slice("Carril:".length).trim();
+-  if (declaraciones.length !== 1 || !Object.hasOwn(mapa.carriles, id)) {
++  if (!auditoria && (declaraciones.length !== 1 || !Object.hasOwn(mapa.carriles, id))) {
+     return ["se exige una única línea «Carril: 0|A|B|C|D|E»"];
+   }
+-  const archivos = archivosDe(texto);
++  // El generador D33 menciona «docs» en el aviso de solo lectura que sigue a la lista.
++  const archivos = archivosDe(auditoria
++    ? texto.replace("Código, configuración, datos y docs son de solo lectura.", "")
++    : texto);
+   const fallos = [];
+-  if (!archivos.length) fallos.push("falta la lista de archivos permitidos");
++  if (!auditoria && !archivos.length) fallos.push("falta la lista de archivos permitidos");
+   for (const ruta of archivos) {
+-    if (ruta === "tmp_codex/RESULTADO.md") continue;
+-    if (/[\\*?`{}]/.test(ruta) || ruta.split("/").some((parte) => !parte || parte === "." || parte === "..")) {
++    const ambigua = /[\\*?`{}\0]/.test(ruta) || ruta.split("/").some((parte) => !parte || parte === "." || parte === "..");
++    const entrada = ambigua ? undefined : statSync(join(raiz, ruta), { throwIfNoEntry: false });
++    if (ruta.endsWith("/") || entrada?.isDirectory()) {
++      fallos.push(`${ruta}: es un directorio: lista archivos`);
++      continue;
++    }
++    if (auditoria || ruta === "tmp_codex/RESULTADO.md") continue;
++    if (ambigua) {
+       fallos.push(`${ruta}: indica un archivo concreto relativo al worktree`);
+       continue;
+     }
++    if (!entrada && migracionNueva(raiz, ruta, id)) continue;
+     const ids = destinos(ruta);
+     if (ids[0] === "plano") {
+       if (ocupados.has(ruta)) fallos.push(`${ruta}: ya lo lista ${ocupados.get(ruta)}`);
+@@ -151,7 +172,9 @@ function comprobarPropiedad(texto, ocupados) {
+   return fallos;
+ }
+ 
+-export function comprobarEncargo(texto, { tarjeta = /^# (\S+)/.exec(texto)?.[1], ocupados = new Map() } = {}) {
++export function comprobarEncargo(texto, {
++  tarjeta = /^# (\S+)/.exec(texto)?.[1], ocupados = new Map(), raiz = join(import.meta.dirname, "../.."),
++} = {}) {
+   const problemas = [];
+   if (!esfuerzoDe(texto)) problemas.push("se exige una única línea «Complejidad: baja|media|alta|muy alta» (D24)");
+   for (const s of SECCIONES_OBLIGATORIAS) {
+@@ -164,7 +187,7 @@ export function comprobarEncargo(texto, { tarjeta = /^# (\S+)/.exec(texto)?.[1],
+   if (!/No pares a preguntar/.test(texto)) problemas.push("falta «No pares a preguntar»");
+   const huecos = texto.match(/<<[^>]*>>/g) ?? [];
+   if (huecos.length) problemas.push(`quedan ${huecos.length} hueco(s) <<…>> sin rellenar`);
+-  if (!problemas.length && !esAuditoria(tarjeta)) problemas.push(...comprobarPropiedad(texto, ocupados));
++  if (!problemas.length) problemas.push(...comprobarPropiedad(texto, ocupados, raiz, esAuditoria(tarjeta)));
+   return problemas;
+ }
+ 
+diff --git a/herramientas/lib/codex.test.mjs b/herramientas/lib/codex.test.mjs
+index 9617fa3..b7d8d1f 100644
+--- a/herramientas/lib/codex.test.mjs
++++ b/herramientas/lib/codex.test.mjs
+@@ -438,6 +438,45 @@ for (const [carril, rutas] of Object.entries(propios)) {
+   });
+ }
+ 
++function raizH08(t) {
++  const tmp = path.resolve(import.meta.dirname, "../../tmp_codex");
++  fs.mkdirSync(tmp, { recursive: true });
++  const raiz = fs.mkdtempSync(path.join(tmp, "h08-"));
++  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
++  return raiz;
++}
++
++for (const ruta of ["web/migraciones", "web/lib/redaccion", "web/pruebas", "web/nueva/"]) {
++  test("H08 rechaza el directorio " + ruta, (t) => {
++    const raiz = raizH08(t);
++    if (!ruta.endsWith("/")) fs.mkdirSync(path.join(raiz, ruta), { recursive: true });
++    const error = [ruta + ": es un directorio: lista archivos"];
++    const texto = encargoDe("E", ruta);
++    assert.deepEqual(comprobarEncargo(texto, { raiz }), error);
++    assert.deepEqual(comprobarEncargo(texto, { raiz, tarjeta: "A11-AUDITORIA" }), error);
++  });
++}
++
++for (const dir of ["db/migrations", "web/migraciones"]) {
++  test("H08 solo admite la siguiente migración nueva del propio carril en " + dir, (t) => {
++    const raiz = raizH08(t);
++    fs.mkdirSync(path.join(raiz, dir), { recursive: true });
++    const comprobar = (nombre, id = "A") => comprobarEncargo(encargoDe(id, dir + "/" + nombre), { raiz });
++    assert.deepEqual(comprobar("001_a_inicial.sql"), []);
++    fs.writeFileSync(path.join(raiz, dir, "001_a_inicial.sql"), "");
++    fs.writeFileSync(path.join(raiz, dir, "README.md"), "");
++    assert.deepEqual(comprobar("002_a_tabla_2.sql"), []);
++    assert.deepEqual(comprobar("002_0_prueba.sql", "0"), []);
++    for (const nombre of ["001_a_inicial.sql", "001_a_otra.sql", "003_a_salto.sql", "02_a_x.sql",
++      "0002_a_x.sql", "002_b_x.sql", "002_A_x.sql", "002_a_X.sql", "002_a_.sql", "002_a_a-b.sql",
++      "otra/002_a_x.sql", "002_a_x.SQL"]) {
++      assert.match(comprobar(nombre).join(), /compartido/, nombre);
++    }
++    fs.writeFileSync(path.join(raiz, dir, "003_a_salto.sql"), "");
++    assert.match(comprobar("004_a_x.sql").join(), /compartido/);
++  });
++}
++
+ test("D28 los compartidos prevalecen sobre los prefijos y archivos sueltos", () => {
+   for (const [carril, ruta] of [["0", "herramientas/carriles.json"], ["A", "eval/PRERREGISTRO.md"],
+     ["E", "web/package.json"], ["E", "web/.env.example"], ["B", "web/migraciones/01.sql"], ["A", "package.json"]]) {
