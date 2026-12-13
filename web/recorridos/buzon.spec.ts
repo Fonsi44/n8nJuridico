@@ -25,18 +25,20 @@ test("el buzón solo se consulta por identificador con autorización y permiso d
   const modal = page.getByRole("dialog", { name: "Importar correo" });
   const aceptar = modal.getByRole("checkbox");
   const alta = modal.getByRole("button", { name: "Incorporar al expediente" });
-  for (const [servicio, nombre] of [
-    ["gmail", "Gmail"],
-    ["outlook", "Outlook"],
-  ]) {
-    const radio = modal.getByRole("radio", { name: nombre, exact: true });
-    const post = async (d: Record<string, unknown> = {}) =>
-      page.request.post(api, { data: { ...datos, servicio, ...d } });
-    if (!visible) {
-      await expect(radio).toHaveCount(0);
-      expect((await post()).status()).toBe(404);
-      continue;
-    }
+  await expect(modal.getByRole("radio", { name: "Gmail", exact: true })).toHaveCount(0);
+  const gmail = await page.request.post(api, { data: { ...datos, servicio: "gmail" } });
+  expect(gmail.status()).toBe(404);
+  expect(await gmail.json()).toEqual({ message: "No disponible." });
+  expect((await page.request.post("/api/integraciones/google/gmail")).status()).toBe(404);
+
+  const servicio = "outlook";
+  const radio = modal.getByRole("radio", { name: "Outlook", exact: true });
+  const post = (d: Record<string, unknown> = {}) =>
+    page.request.post(api, { data: { ...datos, servicio, ...d } });
+  if (!visible) {
+    await expect(radio).toHaveCount(0);
+    expect((await post()).status()).toBe(404);
+  } else {
     await radio.check();
     await expect(modal).toContainText("todo el buzón");
     await expect(modal.getByRole("link", { name: /Conexiones/ })).toHaveAttribute(
@@ -67,12 +69,16 @@ test("el buzón solo se consulta por identificador con autorización y permiso d
     expect((await post({ idExterno: "uno" })).status()).toBe(400);
     expect((await post({ accesoEsperado: randomUUID() })).status()).toBe(409);
     expect((await post()).status()).toBe(409);
+    const ajeno = "/api/expedientes/" + randomUUID() + "/correos/importar";
+    expect((await page.request.post(ajeno, { data: { ...datos, servicio } })).status()).toBe(404);
   }
   expect(await (await page.request.get("/api/expedientes/" + id + "/correos")).json()).toEqual([]);
   await page.keyboard.press("Escape");
   await page.goto("/integraciones");
-  for (const nombre of ["Gmail", "Correo de Outlook"]) {
-    await expect(page.getByRole("heading", { name: nombre, exact: true })).toHaveCount(visible ? 1 : 0);
-  }
+  await expect(page.getByRole("heading", { name: "Gmail", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Conectar Gmail", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Correo de Outlook", exact: true })).toHaveCount(
+    visible ? 1 : 0,
+  );
   await accesible(page);
 });

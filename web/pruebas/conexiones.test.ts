@@ -1,7 +1,18 @@
+import "next/dist/server/node-environment-baseline";
+import { NextRequest } from "next/server";
+import { createRequestStoreForAPI } from "next/dist/server/async-storage/request-store";
+import { createWorkStore } from "next/dist/server/async-storage/work-store";
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
+import { gestionar, volver } from "../lib/integraciones/oauth";
+import { firmarConexion } from "../lib/integraciones/google";
+import { accesoVigente } from "../lib/integraciones/credenciales";
+import { claveDeTokens } from "../lib/integraciones/cifrado";
+import { integracionActiva } from "../lib/integraciones/activas";
 import { avisarConexion, leerAviso } from "../lib/integraciones/avisos";
 import { intentarRetirada, procesarRetiradas, escucharBajas } from "../lib/integraciones/retirada";
 import { permitirProveedor } from "../lib/integraciones/red";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { transaccion } from "../lib/bd/conexion";
 import {
@@ -18,7 +29,13 @@ import {
   retirarPermiso,
 } from "../lib/integraciones/solicitud";
 import { origenPermitido } from "../lib/cuenta/retorno";
-import { servicioDe, configurarPermiso } from "../lib/integraciones/servicios";
+import {
+  disponible,
+  esSalida,
+  servicios,
+  servicioDe,
+  configurarPermiso,
+} from "../lib/integraciones/servicios";
 import { aleatorio, prepararEsquema } from "./aislamiento";
 import { conAsunto } from "./integraciones";
 
@@ -40,7 +57,8 @@ const tokenLocal = () => ({
 });
 async function preparar() {
   const { cuenta } = await conAsunto();
-  const huella = randomBytes(32).toString("hex");
+  const sesion = randomBytes(32).toString("base64url");
+  const huella = createHash("sha256").update(sesion).digest("hex");
   const sujeto = randomUUID();
   await transaccion(async (c) => {
     await c.query("INSERT INTO sesiones(huella,cuenta_id,vence) VALUES($1,$2,now()+interval '1 hour')", [
@@ -54,7 +72,7 @@ async function preparar() {
   });
   const estado = await crearSolicitud(cuenta.id, huella, servicio, origen);
   const tomar = () => consumirSolicitud(cuenta.id, estado, servicio.proveedor, origen);
-  return { cuenta, huella, sujeto, estado, tomar };
+  return { cuenta, sesion, huella, sujeto, estado, tomar };
 }
 test("la solicitud solo se puede usar una vez en la sesión, el proveedor y el origen correctos", async () => {
   const { cuenta, estado, tomar } = await preparar();
@@ -287,4 +305,188 @@ test("la baja notifica tras confirmar el borrado en el esquema correcto y activa
     clearTimeout(cancelar);
   }
   expect(resultado).toBeGreaterThanOrEqual(1);
+});
+
+test("Gmail no se reactiva con ninguna grafía ni siquiera con la bandera antigua", () => {
+  for (const nombre of ["gmail", "GMAIL", "gMaIl"]) {
+    expect(integracionActiva(nombre, {})).toBe(false);
+    expect(integracionActiva(nombre, { WEB_GMAIL: "1" })).toBe(false);
+  }
+  expect(integracionActiva("gmail_extra", { WEB_GMAIL_EXTRA: "1" })).toBe(true);
+});
+
+test("los demás servicios conservan sus banderas, sus ámbitos y el bloqueo de salidas", () => {
+  const entradas = ["drive", "onedrive", "outlook", "people", "contactos"];
+  expect(servicios).toHaveLength(14);
+  for (const s of servicios) {
+    expect(servicioDe(s.proveedor, s.servicio)).toBe(s);
+    expect(s.nombre).toBeTruthy();
+    expect(s.detalle).toBeTruthy();
+    expect(s.bandera).toBeTruthy();
+    expect(s.uso).toBeTruthy();
+    expect(disponible(s)).toBe(false);
+    if (s.servicio === "gmail") continue;
+    const bandera = "WEB_" + s.bandera.toUpperCase();
+    for (const valor of [undefined, "0", "true", "1 ", "1"]) {
+      for (const nombre of [s.bandera, s.bandera.toUpperCase()])
+        expect(integracionActiva(nombre, { [bandera]: valor })).toBe(valor === "1");
+    }
+    process.env[bandera] = "1";
+    try {
+      expect(disponible(s)).toBe(entradas.includes(s.servicio));
+      expect(esSalida(s)).toBe(!entradas.includes(s.servicio));
+      expect(s.alcance).toBeTruthy();
+      const url = new URL(configurarPermiso(s, origen, "cliente", randomUUID(), randomUUID()));
+      const permisos =
+        s.servicio === "onedrive"
+          ? ["OneDrive.ReadOnly", "https://graph.microsoft.com/Files.Read"]
+          : [s.alcance];
+      expect(url.searchParams.get("scope")?.split(" ")).toEqual([
+        "openid",
+        ...permisos,
+        ...(s.proveedor === "google" ? [] : ["offline_access"]),
+      ]);
+      if (s.proveedor === "microsoft")
+        expect(url.pathname.split("/")[1]).toBe(s.servicio === "onedrive" ? "consumers" : "common");
+    } finally {
+      process.env[bandera] = "0";
+    }
+  }
+});
+
+const gmail = servicioDe("google", "gmail")!;
+test("la ficha histórica de Gmail solo permite desconectar", () => {
+  expect(gmail).toMatchObject({
+    servicio: "gmail",
+    nombre: "Gmail",
+    proveedor: "google",
+    bandera: "gmail",
+    uso: "correo",
+    alcance: "",
+    detalle:
+      "La importación directa está retirada. Puede desconectar el permiso anterior e importar archivos .eml.",
+  });
+  expect(disponible({ ...gmail, bandera: "outlook" })).toBe(false);
+  expect(() => configurarPermiso(gmail, origen, "cliente", randomUUID(), randomUUID())).toThrow(
+    "No disponible.",
+  );
+});
+
+// Contexto de petición de Next para ejercer cookies y sesiones sin abrir un servidor.
+function enPeticion(req: NextRequest, ejecutar: () => Promise<Response>) {
+  const trabajo = createWorkStore({
+    page: req.nextUrl.pathname + "/route",
+    renderOpts: {
+      cacheLifeProfiles: { default: { stale: 0, revalidate: 0, expire: 60 } },
+      staticPageGenerationTimeout: 60,
+      cacheComponents: false,
+      validationLevel: "warning",
+      experimental: { authInterrupts: false, useCacheTimeout: 60, durableUseCacheEntries: false },
+      waitUntil: undefined,
+      onClose: () => {},
+      onAfterTaskError: undefined,
+    },
+    deploymentId: "",
+    buildId: "pruebas",
+    previouslyRevalidatedTags: [],
+  });
+  const peticion = createRequestStoreForAPI(
+    req,
+    req.nextUrl,
+    { tags: [], expirationsByCacheKind: new Map() },
+    undefined,
+    undefined,
+    undefined,
+  );
+  return workAsyncStorage.run(trabajo, () => workUnitAsyncStorage.run(peticion, ejecutar));
+}
+
+test("no hay POST ni canje de Gmail aunque quede una solicitud firmada y se active la bandera", async () => {
+  const { cuenta, huella } = await preparar();
+  const estado = await crearSolicitud(cuenta.id, huella, gmail, origen);
+  const firma = firmarConexion(
+    { cuenta: cuenta.id, estado, verificador: randomUUID() },
+    process.env.AUTH_SECRET!,
+  );
+  const retorno = new NextRequest(
+    origen + "/api/integraciones/google/drive/retorno?state=" + estado + "&code=local",
+    {
+      headers: { cookie: "__Host-cotejo-conexion-google=" + firma },
+    },
+  );
+  process.env.WEB_GMAIL = "1";
+  process.env.WEB_OUTLOOK = "1";
+  try {
+    expect.soft(disponible(gmail)).toBe(false);
+    expect.soft(disponible({ ...gmail, bandera: "outlook" })).toBe(false);
+    const post = new Request(origen + "/api/integraciones/google/gmail", { method: "POST" });
+    const respuesta = await gestionar(post, "google", "gmail");
+    expect.soft(respuesta.status).toBe(404);
+    expect.soft(await respuesta.json()).toEqual({ message: "No disponible." });
+    const vuelta = await enPeticion(retorno, () => volver(retorno, "google"));
+    expect(await vuelta.text()).toContain('href="/integraciones"');
+    expect(await consumirSolicitud(cuenta.id, estado, "google", origen)).toBeNull();
+    expect(await transaccion((c) => estadoConexiones(c, cuenta.id))).toEqual([]);
+  } finally {
+    process.env.WEB_GMAIL = "0";
+    process.env.WEB_OUTLOOK = "0";
+  }
+});
+
+test("DELETE de Gmail retira solo Google del mismo sujeto y cuenta, sin conceder lectura histórica", async () => {
+  const { cuenta, sujeto, sesion } = await preparar();
+  const otra = await preparar();
+  const llave = claveDeTokens();
+  const guardar = (
+    id: string,
+    servicio: string,
+    identidad: string,
+    proveedor: "google" | "microsoft" = "google",
+  ) =>
+    transaccion((c) =>
+      guardarConexion(c, llave, id, {
+        ...tokenLocal(),
+        proveedor,
+        servicio,
+        sujeto: identidad,
+        vence: new Date(Date.now() + 300_000),
+        alcances: ["historico", gmail.alcance],
+      }),
+    );
+  const otroSujeto = randomUUID();
+  await transaccion((c) =>
+    c.query(
+      "INSERT INTO identidades(proveedor,sujeto,cuenta_id) VALUES('google',$1,$3),('microsoft',$2,$3)",
+      [otroSujeto, sujeto, cuenta.id],
+    ),
+  );
+  await guardar(cuenta.id, "gmail", sujeto);
+  await guardar(cuenta.id, "drive", sujeto);
+  await guardar(cuenta.id, "calendar", otroSujeto);
+  await guardar(cuenta.id, "outlook", sujeto, "microsoft");
+  await guardar(otra.cuenta.id, "gmail", otra.sujeto);
+  const ruta = origen + "/api/integraciones/google/gmail";
+  const borrar = (cookie: string) => {
+    const req = new NextRequest(ruta, { method: "DELETE", headers: { cookie } });
+    return enPeticion(req, () => gestionar(req, "google", "gmail"));
+  };
+  process.env.WEB_GMAIL = "1";
+  try {
+    expect.soft((await accesoVigente(cuenta.id, "google", "gmail")) === null).toBe(true);
+    expect((await borrar("")).status).toBe(401);
+    const respuesta = await borrar("__Host-cotejo=" + sesion);
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({ conectada: false, revocada: false, manual: false });
+    const quedan = (id: string) =>
+      transaccion((c) =>
+        c.query("SELECT servicio FROM conexiones WHERE cuenta_id=$1 ORDER BY servicio", [id]),
+      ).then((r) => r.rows.map((fila) => fila.servicio));
+    expect(await quedan(cuenta.id)).toEqual(["calendar", "outlook"]);
+    expect(await quedan(otra.cuenta.id)).toEqual(["gmail"]);
+    expect(await transaccion((c) => estadoConexiones(c, cuenta.id))).toContainEqual(
+      expect.objectContaining({ servicio: "gmail", retirada: true }),
+    );
+  } finally {
+    process.env.WEB_GMAIL = "0";
+  }
 });

@@ -62,9 +62,9 @@ export const servicios: readonly Servicio[] = [
     nombre: "Gmail",
     uso: "correo",
     bandera: "gmail",
-    alcance: "https://www.googleapis.com/auth/gmail.readonly",
+    alcance: "",
     detalle:
-      "Importar un mensaje y sus adjuntos mediante su identificador. Google pide permiso de lectura de todo el buzón.",
+      "La importación directa está retirada. Puede desconectar el permiso anterior e importar archivos .eml.",
   },
   {
     proveedor: "microsoft",
@@ -162,7 +162,7 @@ export function servicioDe(proveedor: string, servicio: string) {
 }
 export const esSalida = (s: Servicio) => !["documento", "correo", "cliente"].includes(s.uso);
 export const disponible = (s: Servicio) =>
-  integracionActiva(s.bandera) && (!esSalida(s) || !!motorDisponible()?.salidas);
+  s.servicio !== "gmail" && integracionActiva(s.bandera) && (!esSalida(s) || !!motorDisponible()?.salidas);
 export const retorno = (s: Servicio, origen: string) =>
   origen + (s.proveedor === "google" ? "/api/integraciones/google/drive/retorno" : rutaMicrosoft);
 export const retoIdentidad = (verificador: string) =>
@@ -176,6 +176,7 @@ export function configurarPermiso(
   estado: string,
   verificador: string,
 ) {
+  if (s.servicio === "gmail") throw Error("No disponible.");
   const p = { clientId, redirectUri: retorno(s, origen), estado, desafio: desafioPkce(verificador) };
   const url = new URL(
     s.proveedor === "google"

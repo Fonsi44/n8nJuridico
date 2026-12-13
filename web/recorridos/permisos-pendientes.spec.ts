@@ -38,9 +38,9 @@ async function comprobarDestino(page: Page, dialogo: Locator, servicio: string, 
     return fila ? h.getBoundingClientRect().left - fila.getBoundingClientRect().left : 0;
   });
   expect(margen).toBeGreaterThanOrEqual(8);
-  if (servicio === "gmail") {
+  if (servicio === "outlook") {
     await accesible(panel);
-    await captura(panel, "permiso-gmail");
+    await captura(panel, "permiso-outlook");
   }
   await panel.close();
   await expect(dialogo).toBeVisible();
@@ -52,10 +52,7 @@ for (const [titulo, campo, valor, opciones] of [
     "Importar correo",
     "Identificador del mensaje",
     "<mensaje@ejemplo.test>",
-    [
-      ["Gmail", "gmail", "Gmail"],
-      ["Outlook", "outlook", "Correo de Outlook"],
-    ],
+    [["Outlook", "outlook", "Correo de Outlook"]],
   ],
   [
     "Añadir cliente",
@@ -76,7 +73,9 @@ for (const [titulo, campo, valor, opciones] of [
       return;
     }
     const origenes = d.getByRole("group", { name: "Origen" });
-    await expect(origenes.locator("label svg[aria-hidden=true]")).toHaveCount(3, { timeout: 2500 });
+    await expect(origenes.locator("label svg[aria-hidden=true]")).toHaveCount(opciones.length + 1, {
+      timeout: 2500,
+    });
     for (const [radio, servicio, nombre] of opciones) {
       await d.getByRole("radio", { name: radio, exact: true }).check();
       const origen = d.getByLabel(campo);

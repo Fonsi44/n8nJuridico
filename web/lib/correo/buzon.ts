@@ -7,115 +7,93 @@ import { jsonAcotado, permitirProveedor } from "../integraciones/red";
 import { identificadorMensaje, procedenciaCorreo, type ServicioCorreo } from "./contrato";
 import { limiteCorreo } from "./mime";
 
-const raiz = {
-  gmail: "https://gmail.googleapis.com/gmail/v1/users/me/messages",
-  outlook: "https://graph.microsoft.com/v1.0/me/messages",
-};
+const raiz = "https://graph.microsoft.com/v1.0/me/messages";
 const idExterno = procedenciaCorreo.shape.idExterno;
+
+function exigirOutlook(servicio: ServicioCorreo) {
+  if (servicio !== "outlook") throw new DocumentoInvalido("No disponible.", 404);
+}
+
 export function urlConsulta(servicio: ServicioCorreo, valor: string) {
+  exigirOutlook(servicio);
   const mensaje = identificadorMensaje.parse(valor);
-  const u = new URL(raiz[servicio]);
-  // Se piden como máximo dos referencias para rechazar una selección ambigua.
-  if (servicio === "gmail") {
-    u.searchParams.set("q", "rfc822msgid:" + mensaje);
-    u.searchParams.set("fields", "messages(id),nextPageToken");
-    u.searchParams.set("maxResults", "2");
-  } else {
-    u.searchParams.set("$filter", "internetMessageId eq '" + mensaje + "'");
-    u.searchParams.set("$select", "id,internetMessageId");
-    u.searchParams.set("$top", "2");
-  }
+  const u = new URL(raiz);
+  u.searchParams.set("$filter", "internetMessageId eq '" + mensaje + "'");
+  u.searchParams.set("$select", "id,internetMessageId");
+  u.searchParams.set("$top", "2");
   return u.toString();
 }
 export function urlOriginal(servicio: ServicioCorreo, id: string) {
-  const base = raiz[servicio] + "/" + encodeURIComponent(idExterno.parse(id));
-  return servicio === "gmail" ? base + "?format=raw&fields=id,raw" : base + "/$value";
+  exigirOutlook(servicio);
+  return raiz + "/" + encodeURIComponent(idExterno.parse(id)) + "/$value";
 }
-async function pedir(servicio: ServicioCorreo, url: string, acceso: string) {
-  permitirProveedor();
-  const headers = new Headers({ Authorization: "Bearer " + acceso });
-  if (servicio === "outlook") headers.set("Prefer", 'IdType="ImmutableId"');
-  const r = await fetch(url, {
-    headers,
+
+export function opcionesLectura(acceso: string): RequestInit {
+  return {
+    headers: { Authorization: "Bearer " + acceso, Prefer: 'IdType="ImmutableId"' },
     method: "GET",
     credentials: "omit",
     redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
-  });
-  if (r.status !== 200) {
-    await r.body?.cancel();
-    throw new DocumentoInvalido(
-      "No se pudo leer el mensaje. Revise el permiso y el identificador o use un archivo .eml.",
-      502,
-    );
-  }
-  return r;
+  };
 }
-const falloSeleccion = () =>
-  new DocumentoInvalido(
-    "El identificador debe corresponder a un único mensaje. Revíselo o use un archivo .eml.",
-    409,
+async function pedir(url: string, acceso: string) {
+  permitirProveedor();
+  return fetch(url, opcionesLectura(acceso));
+}
+
+function falloLectura(): never {
+  throw new DocumentoInvalido(
+    "No se pudo leer el mensaje. Revise el permiso y el identificador o use un archivo .eml.",
+    502,
   );
-function seleccion(servicio: ServicioCorreo, mensaje: string, datos: unknown) {
-  if (servicio === "gmail") {
-    const resultado = z
-      .object({
-        messages: z.array(z.object({ id: idExterno })).length(1),
-        nextPageToken: z.never().optional(),
-      })
-      .safeParse(datos);
-    if (!resultado.success) throw falloSeleccion();
-    return resultado.data.messages[0].id;
+}
+async function comprobarRespuesta(r: Response) {
+  if (r.status !== 200) {
+    await r.body?.cancel().catch(falloLectura);
+    falloLectura();
   }
+}
+
+export async function leerSeleccion(r: Response, mensaje: string) {
+  await comprobarRespuesta(r);
+  // Un SyntaxError de JSON.parse puede incluir fragmentos de la respuesta.
+  const datos = await jsonAcotado(r, 16384).catch(falloLectura);
   const resultado = z
     .object({
       value: z.array(z.object({ id: idExterno, internetMessageId: z.literal(mensaje) })).length(1),
       "@odata.nextLink": z.never().optional(),
     })
     .safeParse(datos);
-  if (!resultado.success) throw falloSeleccion();
+  if (!resultado.success)
+    throw new DocumentoInvalido(
+      "El identificador debe corresponder a un único mensaje. Revíselo o use un archivo .eml.",
+      409,
+    );
   return resultado.data.value[0].id;
 }
-const muyGrande = () =>
-  new DocumentoInvalido("El mensaje con sus adjuntos supera el tamaño admitido.", 413);
-async function originalGmail(r: Response, id: string, limite: number) {
-  const maximo = Math.ceil(limite / 3) * 4;
-  const cuerpo = await leerAcotado(r, maximo + 4096);
-  if (!cuerpo) throw muyGrande();
-  const { raw } = z
-    .object({
-      id: z.literal(id),
-      raw: z
-        .string()
-        .min(1)
-        .regex(/^[A-Za-z0-9_-]+={0,2}$/),
-    })
-    .parse(JSON.parse(cuerpo.toString("utf8")));
-  return decodificarMensaje(raw, limite);
-}
-export function decodificarMensaje(raw: string, limite: number) {
-  if (raw.length > Math.ceil(limite / 3) * 4) throw muyGrande();
-  const bytes = Buffer.from(raw, "base64url");
-  if (bytes.length > limite) throw muyGrande();
-  if (bytes.toString("base64url") !== raw.replace(/={1,2}$/, "")) throw falloSeleccion();
+
+export async function leerOriginal(r: Response, limite: number) {
+  await comprobarRespuesta(r);
+  const bytes = await leerAcotado(r, limite).catch(falloLectura);
+  if (!bytes) throw new DocumentoInvalido("El mensaje con sus adjuntos supera el tamaño admitido.", 413);
   return bytes;
 }
+
 export async function descargarMensaje(lectura: Lectura, servicio: ServicioCorreo, mensaje: string) {
-  const proveedor = servicio === "gmail" ? "google" : "microsoft";
-  const token = await accesoVigente(lectura.asunto.cuenta.id, proveedor, servicio).catch(() => null);
+  exigirOutlook(servicio);
+  const token = await accesoVigente(lectura.asunto.cuenta.id, "microsoft", servicio).catch(() => null);
   if (!token)
     throw new DocumentoInvalido(
       "Autorice la lectura en Conexiones con la cuenta del buzón o use un archivo .eml.",
       409,
     );
   await revalidarLectura(lectura, servicio, token.version);
-  const respuesta = await pedir(servicio, urlConsulta(servicio, mensaje), token.acceso);
-  const id = seleccion(servicio, mensaje, await jsonAcotado(respuesta, 16384));
+  const respuesta = await pedir(urlConsulta(servicio, mensaje), token.acceso);
+  const id = await leerSeleccion(respuesta, mensaje);
   await revalidarLectura(lectura, servicio, token.version);
-  const r = await pedir(servicio, urlOriginal(servicio, id), token.acceso);
-  const limite = limiteCorreo();
-  const bytes = servicio === "gmail" ? await originalGmail(r, id, limite) : await leerAcotado(r, limite);
-  if (!bytes) throw muyGrande();
+  const r = await pedir(urlOriginal(servicio, id), token.acceso);
+  const bytes = await leerOriginal(r, limiteCorreo());
   return { bytes, origen: { servicio, idExterno: id, mensaje, versionPermiso: token.version } };
 }

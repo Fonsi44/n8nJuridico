@@ -241,7 +241,7 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
   await page.goto("/integraciones");
   await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
   const lista = page.getByRole("list", { name: "Servicios de la cuenta" });
-  await expect(lista.getByRole("listitem")).toHaveCount(activas ? 14 : 2);
+  await expect(lista.getByRole("listitem")).toHaveCount(activas ? 13 : 2);
   const proveedores = page.getByRole("group", { name: "Filtrar por proveedor" });
   if (!activas) {
     await expect(proveedores).toHaveCount(0);
@@ -263,7 +263,6 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
   const google = [
     "Google Drive",
     "Google Calendar",
-    "Gmail",
     "Google Docs",
     "Contactos de Google",
     "Google Tasks",
@@ -284,7 +283,7 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
   await expect(filtrar("Google")).toBeChecked();
   await expect(encabezados).toHaveText(google);
   await expect(lista.getByText("Desactivado", { exact: true })).toHaveCount(4);
-  await expect(lista.getByRole("button", { name: /^Conectar/ })).toHaveCount(3);
+  await expect(lista.getByRole("button", { name: /^Conectar/ })).toHaveCount(2);
   await page.keyboard.press("ArrowRight");
   await expect(filtrar("Microsoft")).toBeChecked();
   await expect(encabezados).toHaveText(microsoft);
@@ -296,7 +295,7 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
     await captura(page, "permisos-microsoft-" + width);
   }
   await filtrar("Todos").check({ timeout: 2000 });
-  await expect(encabezados).toHaveCount(14);
+  await expect(encabezados).toHaveCount(13);
   await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
 });
 
@@ -307,7 +306,7 @@ test("cada servicio conserva su nombre y tiene un símbolo propio al recorrer la
   await page.goto("/integraciones");
   const lista = page.getByRole("list", { name: "Servicios de la cuenta" });
   const titulos = lista.getByRole("heading", { level: 2 });
-  await expect(titulos).toHaveCount(activas ? 14 : 2);
+  await expect(titulos).toHaveCount(activas ? 13 : 2);
   const vistos = new Set<string>();
   for (const titulo of await titulos.all()) {
     await expect(titulo).toHaveAccessibleName(await titulo.innerText());

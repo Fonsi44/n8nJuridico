@@ -142,22 +142,33 @@ test("cotejar tras importar el mismo mensaje de dos buzones distingue sus vías 
   const archivo = mensajePropio();
   const datos = { ...alcance, titulo: null, sinTerceros: true as const };
   const mensaje = /^Message-ID: (\S+)/m.exec(archivo.toString())![1];
-  process.env.WEB_GMAIL = "1";
+  const { ficha } = await repo.guardarCorreo(asunto, datos, archivo);
+  // Solo en el esquema desechable, reproducimos la procedencia de una copia ya cifrada.
+  await transaccion(async (c) => {
+    await c.query(
+      `INSERT INTO origenes_correo (despacho_id,expediente_id,correo_id,servicio,id_externo,importado)
+       SELECT despacho_id,expediente_id,id,'gmail',$2,creado FROM correos WHERE id=$1`,
+      [ficha.id, randomUUID()],
+    );
+    await c.query("DELETE FROM origenes_correo WHERE correo_id=$1 AND servicio='local'", [ficha.id]);
+  });
   process.env.WEB_OUTLOOK = "1";
   try {
-    for (const servicio of ["gmail", "outlook"] as const) {
-      await repo.guardarCorreo(asunto, datos, archivo, {
-        servicio,
-        mensaje,
-        idExterno: randomUUID(),
-        versionPermiso: await permisoDePrueba(cuenta.id, servicio),
-      });
-    }
+    const copia = await repo.guardarCorreo(asunto, datos, archivo, {
+      servicio: "outlook",
+      mensaje,
+      idExterno: randomUUID(),
+      versionPermiso: await permisoDePrueba(cuenta.id, "outlook"),
+    });
+    expect(copia.nuevo).toBe(false);
   } finally {
-    process.env.WEB_GMAIL = "0";
     process.env.WEB_OUTLOOK = "0";
   }
-  const [unico] = await repo.listarCorreos(asunto);
+  const fichas = await repo.listarCorreos(asunto);
+  expect(fichas).toEqual([{ ...ficha, origenes: ["gmail", "outlook"] }]);
+  const [unico] = fichas;
+  expect((await repo.abrirCorreo(asunto, unico.id)).texto).toContain("Revisar el anexo");
+  expect(JSON.stringify(fichas)).not.toContain(mensaje);
   const cotejo = await repo.cotejar(asunto, "correo", unico.id);
   expect(cotejo.origenes).toEqual([
     { servicio: "gmail", importado: unico.creado },
