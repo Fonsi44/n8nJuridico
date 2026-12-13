@@ -84,6 +84,10 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **G-MFA-RECUPERACION**: códigos de recuperación y restablecimiento por el titular (decisión del propietario de G-MFA).
 - **G-MFA-UI**: pantallas del segundo factor (alta, códigos, verificación, recuperación y restablecimiento en el equipo).
 - **G-MFA-MULTI**: procedimiento de recuperación del segundo factor para quien pertenece a varios despachos.
+- **G-CONCILIACION**: marcas de petición y conciliación por periodo (faltantes informados, sobrantes y distintas invalidan), antes de G-PROXY.
+- **G-IDEMPOTENCIA**: claves de idempotencia por etapa (dominio puro), antes de G-COLA.
+- **G-CLAVES-RETENCION**: política de retención por categoría y ventanas de copias (35/30), separada de G-CLAVES-PERSISTIR.
+- **G-MFA-RECORRIDOS**: recorridos de Playwright y configuración del segundo factor, tras G-MFA-UI.
 - **G-PROXY-TRABAJADOR**: trabajadores sin red a nivel del sistema (`sandbox-exec` en macOS), separado de G-PROXY.
 - **G-PROXY**: procesos trabajadores sin red a nivel del sistema y proxy de salida con lista permitida y registro
   independiente **por petición** (no por conexión), con la huella del cuerpo enviado, conciliado petición a petición con

@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-APROBACION-PERSISTIR",
+  "rama": "codex/aprobacion-persistir",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-aprobacion-persistir",
+  "base_oid": "d43498e4f81530ff06d8d19c434ded5d4120bee8",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1003,
+  "lineas_diff": 700,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "b2bf8b02ce1b5e026223f30c5f478f1b1acb15411d607163c94d0093ced7561c",
+  "fin_utc": "2026-12-13T20:00:03.454Z"
+}

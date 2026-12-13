@@ -138,7 +138,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | I0-TIENDAS | 7 | coordinador | 1 |  | hecha |
 | P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
 | D1-ASUNTOS | 6 | C | 2 | H13-STRYKER-WEB-PUERTA | hecha |
-| F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | en-curso |
+| F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | hecha |
 | F1-INDICE | 5 | A | 2 |  | hecha |
 | F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | hecha |
 | F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | hecha |
@@ -148,11 +148,15 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-CLAVES | 3 | B | 2 |  | hecha |
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | hecha |
 | G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | pendiente |
-| G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR | pendiente |
+| G-CLAVES-RETENCION | 3 | B | 2 | G-CLAVES | pendiente |
+| G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | pendiente |
+| G-CONCILIACION | 3 | B | 2 | G-SALIDA | pendiente |
+| G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
+| G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI | pendiente |
 | G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | pendiente |
 | G-MFA-UI | 3 | E | 2 | G-MFA, G-MFA-RECUPERACION | pendiente |
-| G-PROXY | 3 | B | 2 |  | en-curso |
+| G-PROXY | 3 | B | 2 | G-CONCILIACION | pendiente |
 | G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | pendiente |
 | G-REGISTROS | 3 | A | 2 |  | hecha |
 | G-SALIDA | 3 | B | 2 |  | hecha |
@@ -163,7 +167,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P1-CUENTA | 8 | E | 2 | G-MFA, H06-PUERTOS, H13-STRYKER-WEB-PUERTA, P1-CUENTA-VERIFICACION | pendiente |
 | P1-CUENTA-UI | 8 | E | 2 | P1-CUENTA | pendiente |
 | P1-CUENTA-VERIFICACION | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
-| P1-INVITACION-UI | 8 | E | 2 | G-MFA-UI, P1-CUENTA-VERIFICACION | pendiente |
+| P1-INVITACION-UI | 8 | E | 2 | G-MFA-RECORRIDOS, G-MFA-UI, P1-CUENTA-VERIFICACION | pendiente |
 | P2-CUOTAS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA, P1-CUENTA | pendiente |
 | P3-MEDIR-WEB | 8 | coordinador | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | T57B | proyecto | A | 2 |  | hecha |
@@ -191,7 +195,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-MFA-MULTI | 3 | E | 3 | G-MFA, G-MFA-RECUPERACION | pendiente |
 | G-SALIDA-MIGRAR | 3 | A | 3 | G-SALIDA, G-SALIDA-RED | pendiente |
 | G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN, H13-STRYKER-WEB-PUERTA | pendiente |
-| I2-CORREO | 7 | D | 3 | H13-STRYKER-WEB-PUERTA, I0-GOOGLE | pendiente |
+| I2-CORREO | 7 | D | 3 | H13-STRYKER-WEB-PUERTA, I0-GOOGLE | en-curso |
 | I3-PWA | 7 | D | 3 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, P1-CONTRATOS | pendiente |
 | P1-CONTRATOS | 8 | 0 | 3 | F1-INDICE, F1-PROVEEDOR | pendiente |
 | P1-SSO | 8 | E | 3 | G-MFA, H13-STRYKER-WEB-PUERTA | pendiente |
@@ -199,7 +203,9 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P3-WEB | 8 | E | 3 | H13-STRYKER-WEB-PUERTA | pendiente |
 | P4-LEGAL | 8 | coordinador | 3 | E0-LEGAL | pendiente |
 | D2-LEXNET-RECEPCION | 6 | C | 4 | D2-LEXNET, G-REGISTROS | pendiente |
-| D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
+| D3-ANTECEDENTES | 6 | C | 4 | D3-CLIENTES | pendiente |
+| D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-CONFLICTOS-REGLAS, H13-STRYKER-WEB-PUERTA | pendiente |
+| D3-CONFLICTOS-REGLAS | 6 | C | 4 | D0-CONFLICTOS, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-FACTURAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-HORAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D4-FIRMA | 6 | C | 4 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |
