@@ -12,7 +12,9 @@ Verificación I0 del Plan 7 (subagente, 13/12/2026, solo fuentes oficiales). Det
 - Restringidos (exigen CASA, anual, precio de cada evaluador): los de lectura de Gmail y `drive`, `drive.readonly`.
   Sensibles: `documents`, `gmail.send` y los de Meet. `drive.file` es no sensible y evita la revisión de ámbitos.
 - Plazos: marca 2-3 días hábiles, sensibles unos 10, restringidos unas 6 semanas; sin verificar, 100 usuarios nuevos
-  de por vida. Sin `gmail.readonly` no hay CASA (decisión del plan de empresa §23).
+  de por vida. Calendar, Tasks y Contacts no son restringidos (confirmado en I0; su clase concreta no consta), así que
+  sin ámbitos restringidos de Gmail ni de Drive no hay CASA (plan de empresa §23). Desde I2-CORREO la web no pide
+  `gmail.readonly`.
 
 ## Microsoft
 

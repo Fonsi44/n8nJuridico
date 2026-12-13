@@ -83,6 +83,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   restablecerlo (403) y lo resuelve G-MFA-MULTI.
 - **G-MFA-RECUPERACION**: códigos de recuperación y restablecimiento por el titular (decisión del propietario de G-MFA).
 - **G-MFA-UI**: pantallas del segundo factor (alta, códigos, verificación, recuperación y restablecimiento en el equipo).
+- **G-MFA-UI-RECUPERACION**: pantalla de los códigos de recuperación, enlace «usar un código» y botón «restablecer» del
+  equipo, tras G-MFA-RECUPERACION y G-MFA-UI.
 - **G-MFA-MULTI**: procedimiento de recuperación del segundo factor para quien pertenece a varios despachos.
 - **G-CONCILIACION**: marcas de petición y conciliación por periodo (faltantes informados, sobrantes y distintas invalidan), antes de G-PROXY.
 - **G-IDEMPOTENCIA**: claves de idempotencia por etapa (dominio puro), antes de G-COLA.

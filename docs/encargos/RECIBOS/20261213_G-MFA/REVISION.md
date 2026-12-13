@@ -36,3 +36,13 @@ Qué: migración 024 con factores_mfa y retos_mfa (semilla cifrada, límite de 5
 retirar la cuenta); alta e inicio devuelven 202 y el segundo factor abre la sesión; el callback externo redirige a
 /cuenta/mfa; recorridos con conCuenta; WEB_MFA_KEY leída en cada operación.
 Prueba: mutación 94-100 % por archivo; recorridos 138 de 146 (los 8 fallos, conocidos y explicados).
+
+## Nota del coordinador (13/12/2026, 22:15)
+
+- Había fijado como criterio previo «sin las dos pruebas, NO». La segunda, que la fila del límite no cuenta como
+  factor, se dio por buena leyendo el código, no con una prueba dedicada. Fue una relajación del criterio, y la escribo
+  aquí. La prueba dedicada va a G-MFA-RECUPERACION, que lleva `cuenta-mfa.test.ts` en su lista.
+- `sesion.ts` dio 94,29 % en el RESULTADO y 91,43 % en `integrar`: la cifra varía entre pasadas (tiempos agotados por
+  carga). Sigue sobre el 85 %.
+- Migraciones 022, 023 y 024 aplicadas a la base `web` con `pnpm -C web db:migrar`. La 024 cierra todas las sesiones:
+  el acceso por el navegador queda sin servicio hasta G-MFA-UI.

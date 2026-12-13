@@ -26,3 +26,8 @@ Por qué: Plan 7; leer Gmail exige la evaluación CASA y el propietario decidió
 Qué: se retira gmail.readonly y la lectura de Gmail; Outlook por Graph con una raíz única; las conexiones históricas de
 Gmail no dan acceso; errores sin bytes del mensaje ni identificadores.
 Prueba: mutación 100 % en activas.ts y servicios.ts y 97,22 % en buzon.ts; búsqueda de ámbitos sin coincidencias.
+
+## Nota del coordinador (13/12/2026, 22:15)
+
+- Los tres recorridos editados (`buzon`, `integraciones` y `permisos-pendientes`) pasaron en la línea base de `main`
+  (140 de 146 en `9535d1a`).
