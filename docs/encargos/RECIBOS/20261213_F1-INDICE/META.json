@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F1-INDICE",
+  "rama": "codex/indice-versiones",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-indice-versiones",
+  "base_oid": "2e326a8f4098868fda690801bbdb353fd690a696",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 418,
+  "lineas_diff": 193,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "ed63ad48db251e9f8a4a550183c044f5155d643f2cbc4caf19919101f1b86923",
+  "fin_utc": "2026-12-13T15:26:41.728Z"
+}

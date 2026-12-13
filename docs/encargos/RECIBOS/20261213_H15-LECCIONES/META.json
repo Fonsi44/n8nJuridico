@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H15-LECCIONES",
+  "rama": "codex/lecciones",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-lecciones",
+  "base_oid": "2e326a8f4098868fda690801bbdb353fd690a696",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 288,
+  "lineas_diff": 181,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "f347fb7e7f86ebbc198fc3203da9b3e5543d14b4be911835175930a2117219bd",
+  "fin_utc": "2026-12-13T15:24:33.790Z"
+}

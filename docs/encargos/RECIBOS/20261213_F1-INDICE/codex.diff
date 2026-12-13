@@ -1,0 +1,269 @@
+diff --git a/src/indice/exportar.ts b/src/indice/exportar.ts
+index 788df19..db8fcab 100644
+--- a/src/indice/exportar.ts
++++ b/src/indice/exportar.ts
+@@ -5,7 +5,7 @@ import { join } from 'node:path';
+ import { pipeline } from 'node:stream/promises';
+ import type { Pool } from 'pg';
+ import type { IsoDate } from '../domain/types';
+-import { crearTrozador, type BloqueParaIndice } from './trozos';
++import { crearTrozador, type BloqueParaIndice, type ModoIndice } from './trozos';
+ 
+ async function* leerCopia(pool: Pool): AsyncGenerator<BloqueParaIndice> {
+   const client = await pool.connect();
+@@ -34,7 +34,9 @@ async function* leerCopia(pool: Pool): AsyncGenerator<BloqueParaIndice> {
+   }
+ }
+ 
+-export async function exportarCopia(pool: Pool, salida: string, fechaReferencia: IsoDate): Promise<void> {
++export async function exportarCopia(
++  pool: Pool, salida: string, fechaReferencia: IsoDate, modo: ModoIndice = 'fecha',
++): Promise<void> {
+   const manifiesto = salida + '.manifest.json';
+   const temporal = salida + '.tmp';
+   await mkdir(temporal);
+@@ -44,7 +46,7 @@ export async function exportarCopia(pool: Pool, salida: string, fechaReferencia:
+   let trozos = 0;
+ 
+   async function* lineas() {
+-    const trocear = crearTrozador(fechaReferencia);
++    const trocear = crearTrozador(fechaReferencia, modo);
+     for await (const bloque of leerCopia(pool)) {
+       for (const trozo of trocear(bloque)) {
+         const linea = JSON.stringify(trozo) + '\n';
+diff --git a/src/indice/trozos.ts b/src/indice/trozos.ts
+index 24227d6..ccd7a98 100644
+--- a/src/indice/trozos.ts
++++ b/src/indice/trozos.ts
+@@ -118,47 +118,91 @@ function etiquetaDe(primera: string, segunda: string | undefined): string {
+   return recortarBytes(etiqueta, MAX_ROTULO_BYTES);
+ }
+ 
+-export function crearTrozador(fecha: IsoDate): (bloque: BloqueParaIndice) => Trozo[] {
++export interface TrozoVersionado extends Trozo {
++  version: string;
++  vigenteDesde: IsoDate;
++  /** Fin exclusivo. Si derogada es true, null no acredita vigencia. */
++  vigenteHasta: IsoDate | null;
++}
++
++type Contexto = { anexo: string; jerarquia: string[] };
++export type ModoIndice = 'fecha' | 'todas';
++
++function ordenarVersiones(versions: BlockVersion[]): BlockVersion[] {
++  // Primero la ganadora de cada empate, con el mismo orden que esPosterior.
++  const vistas = new Set<string>();
++  return [...versions].sort((a, b) => {
++    for (const campo of ['fechaVigencia', 'fechaPublicacion', 'idNorma', 'text'] as const) {
++      if (a[campo] !== b[campo]) return a[campo] > b[campo] ? -1 : 1;
++    }
++    return 0;
++  }).filter(v => {
++    const clave = v.fechaVigencia + v.text;
++    if (vistas.has(clave)) return false;
++    vistas.add(clave);
++    return true;
++  }).reverse();
++}
++
++export function crearTrozador(fecha: IsoDate, modo: 'todas'): (bloque: BloqueParaIndice) => TrozoVersionado[];
++export function crearTrozador(fecha: IsoDate, modo?: ModoIndice): (bloque: BloqueParaIndice) => Trozo[];
++export function crearTrozador(fecha: IsoDate, modo: ModoIndice = 'fecha') {
+   let normaActual: string | undefined;
+-  let anexo = '';
+-  const jerarquia: string[] = [];
++  let contexto: Contexto;
+ 
+-  return bloque => {
++  return (bloque: BloqueParaIndice) => {
+     if (bloque.normaId !== normaActual) {
+       normaActual = bloque.normaId;
+-      jerarquia.length = 0;
+-      anexo = '';
++      contexto = { anexo: '', jerarquia: [] };
+     }
+ 
+-    const version = versionEnFecha(bloque.versions, fecha);
+-    if (!version) return [];
+-    const texto = version.text.trim();
+-    const lineas = texto.split(/\r?\n/u, 2);
+-    const primera = lineas[0]!;
+-
+-    // El título del bloque distingue un encabezado del texto citado dentro de un artículo.
+-    const titulo = bloque.tituloBloque.trim();
+-    const rotulo = titulo || primera;
+-    const corte = tipoDeCorte(titulo, primera);
+-    if (corte) {
+-      jerarquia.length = 0;
+-      if (corte.startsWith('anexo')) {
+-        anexo = etiquetaDe(rotulo, undefined);
+-        return crearTrozos(bloque, version, rotulo, []);
+-      }
+-      return crearTrozos(bloque, version, rotulo, [anexo]);
++    const actual = versionEnFecha(bloque.versions, fecha);
++    if (modo === 'fecha') return actual ? procesar(bloque, actual, contexto) : [];
++
++    // Todas parten de los mismos padres. Solo la aplicable cambia los prefijos posteriores.
++    const padres = contexto;
++    const ordenadas = ordenarVersiones(bloque.versions);
++    return ordenadas.flatMap((v, i) => {
++      const copia = { anexo: padres.anexo, jerarquia: [...padres.jerarquia] };
++      const trozos = procesar(bloque, v, copia);
++      if (v === actual) contexto = copia;
++      const version = v.fechaVigencia + '~' + createHash('sha256').update(v.text).digest('hex').slice(0, 12);
++      return trozos.map(t => ({
++        ...t, id: `${t.normaId}#${t.blockId}#${version}#${t.parte}`, version,
++        vigenteDesde: v.fechaVigencia, vigenteHasta: ordenadas[i + 1]?.fechaVigencia ?? null,
++      }));
++    });
++  };
++}
++
++function procesar(bloque: BloqueParaIndice, version: BlockVersion, contexto: Contexto): Trozo[] {
++  const { anexo, jerarquia } = contexto;
++  const texto = version.text.trim();
++  const lineas = texto.split(/\r?\n/u, 2);
++  const primera = lineas[0]!;
++
++  // El título del bloque distingue un encabezado del texto citado dentro de un artículo.
++  const titulo = bloque.tituloBloque.trim();
++  const rotulo = titulo || primera;
++  const corte = tipoDeCorte(titulo, primera);
++  if (corte) {
++    jerarquia.length = 0;
++    if (corte.startsWith('anexo')) {
++      contexto.anexo = etiquetaDe(rotulo, undefined);
++      return crearTrozos(bloque, version, rotulo, []);
+     }
+-    if (!texto) return [];
++    return crearTrozos(bloque, version, rotulo, [anexo]);
++  }
++  if (!texto) return [];
+ 
+-    const nivel = nivelDe(rotulo);
+-    if (nivel < 0) return crearTrozos(bloque, version, bloque.tituloBloque, [anexo, ...jerarquia]);
++  const nivel = nivelDe(rotulo);
++  if (nivel < 0) return crearTrozos(bloque, version, bloque.tituloBloque, [anexo, ...jerarquia]);
+ 
+-    jerarquia.length = nivel;
+-    const padres = [anexo, ...jerarquia];
+-    const esEncabezado = Buffer.byteLength(version.text) <= MAX_ENCABEZADO_BYTES;
+-    jerarquia[nivel] = etiquetaDe(primera, esEncabezado ? lineas[1] : undefined);
+-    return esEncabezado ? [] : crearTrozos(bloque, version, rotulo, padres);
+-  };
++  jerarquia.length = nivel;
++  const padres = [anexo, ...jerarquia];
++  const esEncabezado = Buffer.byteLength(version.text) <= MAX_ENCABEZADO_BYTES;
++  jerarquia[nivel] = etiquetaDe(primera, esEncabezado ? lineas[1] : undefined);
++  return esEncabezado ? [] : crearTrozos(bloque, version, rotulo, padres);
+ }
+ 
+ function crearTrozos(bloque: BloqueParaIndice, version: BlockVersion, tituloBloque: string, jerarquia: string[]): Trozo[] {
+diff --git a/tests/indice/exportar.db.test.ts b/tests/indice/exportar.db.test.ts
+index 7bcfa06..204133a 100644
+--- a/tests/indice/exportar.db.test.ts
++++ b/tests/indice/exportar.db.test.ts
+@@ -6,6 +6,9 @@ import pg from 'pg';
+ import { afterEach, expect, test, vi } from 'vitest';
+ import { migrate } from '../../src/cache/migrate';
+ 
++import { parseIsoDate } from '../../src/domain/types';
++import { exportarCopia } from '../../src/indice/exportar';
++
+ const urlProyecto = process.env.DATABASE_URL;
+ const argv = process.argv;
+ const codigoPrevio = process.exitCode;
+@@ -144,6 +147,24 @@ test.skipIf(!urlProyecto)('exporta por fecha en orden estable desde un esquema p
+       'Ley de Arrendamientos Urbanos › Disposición adicional primera\nRégimen especial',
+       'Norma M › Preámbulo\nOtra ley',
+     ]);
++
++    const largo = 'x'.repeat(8001);
++    await pool.query("UPDATE source_blocks SET versions = $1 WHERE doc_id = 'A' AND block_id = 'a'",
++      [JSON.stringify([version('Futuro', '2027-01-01'), version(largo), version('Actual', '2024-01-01')])]);
++    await exportarCopia(pool, salida, parseIsoDate(fecha), 'todas');
++    const historico = await readFile(salida, 'utf8');
++    const lineas = historico.trimEnd().split('\n').map(linea => JSON.parse(linea));
++    expect(lineas).toHaveLength(14);
++    const clave = '2020-01-01~' + createHash('sha256').update(largo).digest('hex').slice(0, 12);
++    expect(lineas.slice(1, 5)).toMatchObject([
++      { id: `A#a#${clave}#1`, version: clave, vigenteHasta: '2024-01-01' },
++      { id: `A#a#${clave}#2`, version: clave, vigenteHasta: '2024-01-01' },
++      { vigenteDesde: '2024-01-01', vigenteHasta: '2027-01-01', sha256: partes[1].sha256 },
++      { vigenteDesde: '2027-01-01', vigenteHasta: null },
++    ]);
++    expect(JSON.parse(await readFile(manifiesto, 'utf8'))).toEqual({
++      fechaReferencia: fecha, trozos: 14, sha256: createHash('sha256').update(historico).digest('hex'),
++    });
+   } finally {
+     await pool.end();
+     try {
+diff --git a/tests/indice/trozos.test.ts b/tests/indice/trozos.test.ts
+index 13cc954..7a5937b 100644
+--- a/tests/indice/trozos.test.ts
++++ b/tests/indice/trozos.test.ts
+@@ -1,4 +1,5 @@
+ import { createHash } from 'node:crypto';
++import fc from 'fast-check';
+ import { expect, test } from 'vitest';
+ import { parseIsoDate, type IsoDate } from '../../src/domain/types';
+ import { crearTrozador, type BloqueParaIndice } from '../../src/indice/trozos';
+@@ -256,3 +257,58 @@ test('excluye bloques sin versión aplicable y elige una sola redacción según
+   expect(nuevo).toHaveLength(1);
+   expect(nuevo[0]).toMatchObject({ fechaVigencia: futura, texto: prefijo + 'Futura' });
+ });
++
++const todas = (versions: BloqueParaIndice['versions']) =>
++  crearTrozador(fecha, 'todas')({ ...bloque, derogada: true, versions });
++const huella = (texto: string) => createHash('sha256').update(texto).digest('hex');
++
++test('encadena redacciones, incluso futuras, sin renumerar al insertar una intermedia', () => {
++  const inicial = version(' Original ');
++  const final = version('Final', futura);
++  const antes = todas([final, inicial]);
++  const versiones = [final, inicial, version('Media', fecha)];
++  const despues = todas(versiones);
++  expect(despues).toHaveLength(3);
++  for (const [i, v] of [inicial, versiones[2]!, final].entries()) {
++    const clave = `${v.fechaVigencia}~${huella(v.text).slice(0, 12)}`;
++    expect(despues[i]).toMatchObject({
++      id: `${bloque.normaId}#pr#${clave}#1`, version: clave, vigenteDesde: v.fechaVigencia,
++      vigenteHasta: [fecha, futura, null][i], derogada: true, texto: prefijo + v.text,
++    });
++  }
++  expect(antes.map(t => t.id)).toEqual([despues[0]!.id, despues[2]!.id]);
++  expect(crearTrozos({ ...bloque, versions: versiones }, fecha)).toEqual([{
++    id: 'BOE-A-2020-1#pr#1', normaId: bloque.normaId, blockId: 'pr', parte: 1,
++    fechaVigencia: fecha, derogada: false, texto: prefijo + 'Media', sha256: huella(prefijo + 'Media'),
++  }]);
++});
++
++test('funde textos conservando la publicación ganadora y deja vacíos los intervalos perdedores', () => {
++  const ultima = version('B', anterior, fecha);
++  const versiones = [ultima, version('Z'), { ...ultima, idNorma: 'A', text: 'X' },
++    version('B'), version('A', anterior, fecha)];
++  for (const lista of [versiones, [...versiones].reverse()]) {
++    expect(todas(lista).map(t => [t.texto, t.vigenteHasta])).toEqual([
++      [prefijo + 'Z', anterior], [prefijo + 'X', anterior], [prefijo + 'A', anterior], [prefijo + 'B', null],
++    ]);
++  }
++});
++
++test('un encabezado futuro no altera los hashes del artículo vigente', () => {
++  const trocear = crearTrozador(fecha, 'todas');
++  const normal = crearTrozador(fecha);
++  const titulo = { ...bloque, tituloBloque: 'TÍTULO I',
++    versions: [version('TÍTULO I\nActual'), version('TÍTULO I\nNuevo', futura)] };
++  normal(titulo);
++  expect(trocear(titulo)).toEqual([]);
++  expect(trocear(articulo)[0]!.sha256).toBe(normal(articulo)[0]!.sha256);
++});
++
++test('ids únicos por bloque para cualquier combinación de fechas, textos y duplicados', () => {
++  fc.assert(fc.property(fc.array(fc.tuple(fc.constantFrom(anterior, fecha, futura),
++    fc.constantFrom('a', 'b', 'a'.repeat(8001)))), entradas => {
++    const trozos = todas(entradas.map(([dia, texto]) => version(texto, dia)));
++    expect(new Set(trozos.map(t => t.id)).size).toBe(trozos.length);
++    expect(new Set(trozos.map(t => t.version)).size).toBe(new Set(entradas.map(e => e.join())).size);
++  }));
++});

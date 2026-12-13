@@ -1,0 +1,489 @@
+diff --git a/src/expediente/dominio/aprobacion.ts b/src/expediente/dominio/aprobacion.ts
+new file mode 100644
+index 0000000..4e57bf3
+--- /dev/null
++++ b/src/expediente/dominio/aprobacion.ts
+@@ -0,0 +1,56 @@
++import { crearContenidoAprobado, type ContenidoAprobado } from '../../salida/contenido-aprobado';
++import { compuesta, copiarHuellas, sha256, type Huellas } from './huellas';
++
++type Pasajes = ReadonlyMap<string, Huellas>;
++
++// Una instancia por expediente. Actualizar con cada cambio, antes de tramitar envíos pendientes.
++export class Aprobaciones {
++  #documentos = new Set<string>();
++  #pasajes = new Map<string, Huellas>();
++  #aprobados = new Map<string, ContenidoAprobado>();
++
++  constructor(documentos: Iterable<string>, pasajes: Pasajes) {
++    this.actualizar(documentos, pasajes);
++  }
++
++  actualizar(documentos: Iterable<string>, pasajes: Pasajes): string[] {
++    const anteriores = this.#aprobados;
++    this.#aprobados = new Map();
++    this.#pasajes.clear();
++    const nuevos = new Set(documentos);
++    const conjuntoCambia = nuevos.size !== this.#documentos.size ||
++      [...nuevos].some(id => !this.#documentos.has(id));
++    // Si falla la validación, no queda ningún pasaje disponible para aprobar.
++    this.#pasajes = new Map(Array.from(pasajes, ([id, h]) => [id, copiarHuellas(h)]));
++    this.#documentos = nuevos;
++    const afectados: string[] = [];
++    for (const [id, contenido] of anteriores) {
++      const actual = this.#pasajes.get(id);
++      if (conjuntoCambia || !actual || compuesta(actual) !== compuesta(contenido.huellas)) {
++        afectados.push(id);
++      } else {
++        this.#aprobados.set(id, contenido);
++      }
++    }
++    return afectados;
++  }
++
++  // La revisión humana aporta la huella compuesta que se mostró al revisar el pasaje.
++  aprobar(id: string, texto: string, revisada: string): void {
++    const h = this.#pasajes.get(id);
++    if (!h || typeof texto !== 'string' || compuesta(h) !== revisada || sha256(texto) !== h.pasaje) {
++      throw new Error('Revisión inválida');
++    }
++    this.#aprobados.set(id, crearContenidoAprobado(id, texto, h));
++  }
++
++  emitir(id: string): ContenidoAprobado {
++    const contenido = this.#aprobados.get(id);
++    if (!contenido) throw new Error('Sin aprobación vigente');
++    return contenido;
++  }
++
++  // La identidad impide reutilizar una emisión anterior tras volver a aprobar el mismo texto.
++  readonly vigente = (contenido: ContenidoAprobado): boolean =>
++    this.#aprobados.get(contenido.id) === contenido;
++}
+diff --git a/src/expediente/dominio/huellas.ts b/src/expediente/dominio/huellas.ts
+new file mode 100644
+index 0000000..95938fc
+--- /dev/null
++++ b/src/expediente/dominio/huellas.ts
+@@ -0,0 +1,33 @@
++import { createHash } from 'node:crypto';
++
++export type Huellas = Readonly<{
++  pasaje: string;
++  diccionario: string;
++  politica: string;
++  detectores: string;
++  ocr: string;
++}>;
++
++export function sha256(texto: string): string {
++  return createHash('sha256').update(texto).digest('hex');
++}
++
++export function huella(valor: unknown): string {
++  if (typeof valor !== 'string' || !/^[a-f0-9]{64}$/.test(valor)) throw new Error('Huella inválida');
++  return valor;
++}
++
++// Copia solo las cinco claves permitidas. Su orden fija la tupla canónica.
++export function copiarHuellas(h: Huellas): Huellas {
++  return Object.freeze({
++    pasaje: huella(h.pasaje),
++    diccionario: huella(h.diccionario),
++    politica: huella(h.politica),
++    detectores: huella(h.detectores),
++    ocr: huella(h.ocr),
++  });
++}
++
++export function compuesta(h: Huellas): string {
++  return sha256(JSON.stringify(Object.values(copiarHuellas(h))));
++}
+diff --git a/src/salida/contenido-aprobado.ts b/src/salida/contenido-aprobado.ts
+new file mode 100644
+index 0000000..bfc2873
+--- /dev/null
++++ b/src/salida/contenido-aprobado.ts
+@@ -0,0 +1,22 @@
++import type { Huellas } from '../expediente/dominio/huellas';
++
++declare const marca: unique symbol;
++export type ContenidoAprobado = Readonly<{
++  [marca]: true;
++  id: string;
++  texto: string;
++  huellas: Huellas;
++}>;
++
++const emitidos = new WeakSet<ContenidoAprobado>();
++
++// Uso exclusivo de aprobacion.ts, comprobado por el test de arquitectura.
++export function crearContenidoAprobado(id: string, texto: string, huellas: Huellas): ContenidoAprobado {
++  const contenido = Object.freeze({ id, texto, huellas }) as ContenidoAprobado;
++  emitidos.add(contenido);
++  return contenido;
++}
++
++export function esEmitido(contenido: ContenidoAprobado): boolean {
++  return emitidos.has(contenido);
++}
+diff --git a/src/salida/excepciones-transitorias.ts b/src/salida/excepciones-transitorias.ts
+new file mode 100644
+index 0000000..aa170bc
+--- /dev/null
++++ b/src/salida/excepciones-transitorias.ts
+@@ -0,0 +1,6 @@
++// Cada excepción se retira al migrar la llamada correspondiente.
++export const excepciones: readonly string[] = [
++  'src/llm/provider.ts', // G-SALIDA-MIGRAR
++  'src/llm/anthropic.ts', // G-SALIDA-MIGRAR
++  'eval/cli.ts', // G-SALIDA-MIGRAR
++];
+diff --git a/src/salida/puerta.ts b/src/salida/puerta.ts
+new file mode 100644
+index 0000000..7b9aef6
+--- /dev/null
++++ b/src/salida/puerta.ts
+@@ -0,0 +1,17 @@
++import { esEmitido, type ContenidoAprobado } from './contenido-aprobado';
++import type { Destino, Registro } from './registro';
++
++// El puerto devuelve el coste de la llamada completada.
++type Enviar = (destino: Destino, texto: string) => Promise<number>;
++
++export function crearPuerta(enviar: Enviar, registro: Registro, vigente: (c: ContenidoAprobado) => boolean) {
++  return async (contenido: ContenidoAprobado, destino: Destino): Promise<void> => {
++    if (destino !== 'anthropic' && destino !== 'openai') throw new Error('Destino inválido');
++    if (!esEmitido(contenido) || vigente(contenido) !== true) throw new Error('Contenido no aprobado');
++    const coste = await enviar(destino, contenido.texto);
++    if (!Number.isFinite(coste) || coste < 0) throw new Error('Coste inválido');
++    await registro.registrar({
++      destino, huellas: contenido.huellas, bytes: Buffer.byteLength(contenido.texto), coste,
++    });
++  };
++}
+diff --git a/src/salida/registro.ts b/src/salida/registro.ts
+new file mode 100644
+index 0000000..3c99b22
+--- /dev/null
++++ b/src/salida/registro.ts
+@@ -0,0 +1,21 @@
++import { copiarHuellas, type Huellas } from '../expediente/dominio/huellas';
++
++export type Destino = 'anthropic' | 'openai';
++export type Salida = Readonly<{ destino: Destino; huellas: Huellas; bytes: number; coste: number }>;
++
++export interface Registro {
++  registrar(salida: Salida): void | Promise<void>;
++}
++
++export class RegistroEnMemoria implements Registro {
++  #entradas: Salida[] = [];
++
++  registrar(salida: Salida): void {
++    const { destino, huellas, bytes, coste } = salida;
++    this.#entradas.push(Object.freeze({ destino, huellas: copiarHuellas(huellas), bytes, coste }));
++  }
++
++  get entradas(): readonly Salida[] {
++    return Object.freeze([...this.#entradas]);
++  }
++}
+diff --git a/tests/expediente/dominio/aprobacion.test.ts b/tests/expediente/dominio/aprobacion.test.ts
+new file mode 100644
+index 0000000..c826a58
+--- /dev/null
++++ b/tests/expediente/dominio/aprobacion.test.ts
+@@ -0,0 +1,86 @@
++import fc from 'fast-check';
++import { expect, test } from 'vitest';
++import { Aprobaciones } from '../../../src/expediente/dominio/aprobacion';
++import { compuesta, sha256, type Huellas } from '../../../src/expediente/dominio/huellas';
++
++const h = { pasaje: sha256('uno'), diccionario: sha256('dic'), politica: sha256('pol'),
++  detectores: sha256('v1'), ocr: sha256('ocr') };
++const otro = { ...h, pasaje: sha256('dos') };
++function preparar() {
++  const a = new Aprobaciones(['a', 'b'], new Map([['1', h], ['2', otro]]));
++  a.aprobar('1', 'uno', compuesta(h));
++  a.aprobar('2', 'dos', compuesta(otro));
++  return a;
++}
++
++test.each(Object.keys(h) as (keyof Huellas)[])('cambiar un byte de %s revoca solo el pasaje afectado', clave => {
++  fc.assert(fc.property(fc.integer({ min: 0, max: 31 }), fc.integer({ min: 1, max: 255 }), (i, xor) => {
++    const a = preparar();
++    const anterior = a.emitir('1');
++    const intacto = a.emitir('2');
++    const bytes = Buffer.from(h[clave], 'hex');
++    bytes[i] = bytes[i]! ^ xor;
++    const cambio = { ...h, [clave]: bytes.toString('hex') };
++    expect(a.actualizar(['b', 'a'], new Map([['1', cambio], ['2', otro]]))).toEqual(['1']);
++    expect(a.vigente(anterior)).toBe(false);
++    expect(() => a.emitir('1')).toThrow('Sin aprobación vigente');
++    expect(a.vigente(intacto)).toBe(true);
++    expect(a.emitir('2')).toBe(intacto);
++  }));
++});
++
++test('añadir documentos obliga a revisar todos, incluso si se restaura el estado anterior', () => {
++  fc.assert(fc.property(fc.uuid(), nuevo => {
++    const a = preparar();
++    const viejo = a.emitir('1');
++    const pasajes = new Map([['1', h], ['2', otro]]);
++    expect(a.actualizar(['a', 'b', nuevo], pasajes)).toEqual(['1', '2']);
++    expect(() => a.emitir('2')).toThrow('Sin aprobación vigente');
++    a.actualizar(['a', 'b'], pasajes);
++    a.aprobar('1', 'uno', compuesta(h));
++    expect(a.vigente(viejo)).toBe(false);
++    expect(a.vigente(a.emitir('1'))).toBe(true);
++  }));
++});
++
++test('reemplazar o quitar un documento, o retirar un pasaje', () => {
++  for (const docs of [['a'], ['c', 'b']]) {
++    expect(preparar().actualizar(docs, new Map([['1', h], ['2', otro]]))).toEqual(['1', '2']);
++  }
++  expect(preparar().actualizar(['a', 'b'], new Map([['2', otro]]))).toEqual(['1']);
++});
++
++test('solo aprueba texto y huellas revisadas vigentes, con copias inmutables', () => {
++  const dato = { ...h };
++  const pasajes = new Map([['1', dato]]);
++  const docs = ['a'];
++  const a = new Aprobaciones(docs, pasajes);
++  dato.ocr = sha256('otro');
++  pasajes.clear();
++  docs.push('b');
++  expect(() => a.aprobar('2', 'uno', compuesta(h))).toThrow('Revisión inválida');
++  expect(() => a.aprobar('1', 'dos', compuesta(h))).toThrow('Revisión inválida');
++  expect(() => a.aprobar('1', 'uno', compuesta(dato))).toThrow('Revisión inválida');
++  expect(() => a.emitir('1')).toThrow('Sin aprobación vigente');
++  a.aprobar('1', 'uno', compuesta(h));
++  const c = a.emitir('1');
++  expect(c.huellas).toEqual(h);
++  expect(Object.isFrozen(c)).toBe(true);
++  expect(Object.isFrozen(c.huellas)).toBe(true);
++  expect(preparar().vigente(c)).toBe(false);
++  expect(a.actualizar(docs, new Map([['1', h]]))).toEqual(['1']);
++});
++
++test('una actualización inválida no deja autorizaciones antiguas disponibles', () => {
++  const a = preparar();
++  const c = a.emitir('1');
++  expect(() => a.actualizar(['a', 'b'], new Map([['1', { ...h, ocr: '?' }]]))).toThrow('Huella inválida');
++  expect(a.vigente(c)).toBe(false);
++  expect(() => a.aprobar('1', 'uno', compuesta(h))).toThrow('Revisión inválida');
++});
++
++test('un búfer mutable no puede sustituir el texto revisado mediante un cast', () => {
++  const a = preparar();
++  expect(() => a.aprobar('1', Buffer.from('uno') as unknown as string, compuesta(h)))
++    .toThrow('Revisión inválida');
++});
+diff --git a/tests/expediente/dominio/huellas.test.ts b/tests/expediente/dominio/huellas.test.ts
+new file mode 100644
+index 0000000..41aaa86
+--- /dev/null
++++ b/tests/expediente/dominio/huellas.test.ts
+@@ -0,0 +1,21 @@
++import { createHash } from 'node:crypto';
++import { expect, test } from 'vitest';
++import { compuesta, huella } from '../../../src/expediente/dominio/huellas';
++
++test('mismo formato SHA-256 que web/contratos/motor.ts, sin coerción', () => {
++  expect(huella('0123456789abcdef'.repeat(4))).toBe('0123456789abcdef'.repeat(4));
++  for (const valor of ['a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), 'g'.repeat(64),
++    '0'.repeat(64) + '\n', ' '.repeat(64), ['a'.repeat(64)]]) {
++    expect(() => huella(valor)).toThrow('Huella inválida');
++  }
++});
++
++test('serializa la tupla en orden fijo independientemente del orden de las claves', () => {
++  const partes = ['a', 'b', 'c', 'd', 'e'].map(c => c.repeat(64));
++  const h = { ocr: partes[4]!, politica: partes[2]!, pasaje: partes[0]!,
++    detectores: partes[3]!, diccionario: partes[1]! };
++  expect(compuesta(h)).toBe(createHash('sha256').update(JSON.stringify(partes)).digest('hex'));
++  for (const clave of Object.keys(h)) {
++    expect(() => compuesta({ ...h, [clave]: '' })).toThrow('Huella inválida');
++  }
++});
+diff --git a/tests/salida/arquitectura.test.ts b/tests/salida/arquitectura.test.ts
+new file mode 100644
+index 0000000..b21080f
+--- /dev/null
++++ b/tests/salida/arquitectura.test.ts
+@@ -0,0 +1,85 @@
++import { readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import ts from 'typescript';
++import { expect, test } from 'vitest';
++import { excepciones } from '../../src/salida/excepciones-transitorias';
++
++function esModulo(n: ts.StringLiteralLike) {
++  const padre = n.parent;
++  if (ts.isImportDeclaration(padre) || ts.isExportDeclaration(padre)) return padre.moduleSpecifier === n;
++  if (ts.isExternalModuleReference(padre)) return true;
++  if (!ts.isCallExpression(padre) || padre.arguments[0] !== n) return false;
++  return padre.expression.kind === ts.SyntaxKind.ImportKeyword || padre.expression.getText() === 'require';
++}
++
++// Solo las importaciones nombradas permiten descartar el acceso al constructor.
++function accesoAlConstructor(padre: ts.Node) {
++  if (!ts.isImportDeclaration(padre)) return true;
++  const nombres = padre.importClause?.namedBindings;
++  return !nombres || !ts.isNamedImports(nombres) || nombres.elements.some(
++    e => (e.propertyName ?? e.name).text === 'crearContenidoAprobado');
++}
++
++function analizar(ruta: string, codigo: string) {
++  const fuente = ts.createSourceFile(ruta, codigo, ts.ScriptTarget.Latest, true);
++  let cliente = false;
++  let constructor = false;
++  function visitar(n: ts.Node) {
++    if (ts.isStringLiteralLike(n) && esModulo(n)) {
++      if (/^(?:@anthropic-ai\/sdk|openai)(?:\/|$)/.test(n.text)) cliente = true;
++      if (/(?:^|\/)contenido-aprobado(?:\.[cm]?[jt]s)?$/.test(n.text) && accesoAlConstructor(n.parent)) {
++        constructor = true;
++      }
++    }
++    ts.forEachChild(n, visitar);
++  }
++  visitar(fuente);
++  return { cliente, constructor, api: /api\.(?:openai|anthropic)\.com/i.test(codigo) };
++}
++
++function revisar(archivos: Map<string, string>, permitidos: readonly string[]) {
++  const clientes = new Set<string>();
++  const fallos: string[] = [];
++  for (const [ruta, codigo] of archivos) {
++    const { cliente, constructor, api } = analizar(ruta, codigo);
++    if (cliente) clientes.add(ruta);
++    if ((cliente || api) && !ruta.startsWith('src/salida/') && !permitidos.includes(ruta)) fallos.push(ruta);
++    if (constructor && ruta !== 'src/expediente/dominio/aprobacion.ts') fallos.push(ruta);
++  }
++  return [...fallos, ...permitidos.filter(ruta => !clientes.has(ruta))];
++}
++
++const archivos = new Map(['src', 'eval'].flatMap(dir =>
++  readdirSync(dir, { recursive: true, encoding: 'utf8' })
++    .filter(f => /\.[cm]?[jt]sx?$/.test(f))
++    .map(f => join(dir, f))
++    .map(ruta => [ruta, readFileSync(ruta, 'utf8')] as const)));
++
++test('clientes, endpoints y constructor solo en las rutas autorizadas', () => {
++  expect(revisar(archivos, excepciones)).toEqual([]);
++});
++
++for (const ruta of excepciones) {
++  test(`la excepción ${ruta} existe, importa cliente y es necesaria`, () => {
++    expect(revisar(archivos, excepciones.filter(r => r !== ruta))).toContain(ruta);
++  });
++}
++
++test.each([
++  "import OpenAI from 'openai'", "require('@anthropic-ai/sdk')", "import('openai/client')",
++  "export * from '@anthropic-ai/sdk'", "'https://api.openai.com'", "'api.anthropic.com'",
++  "import { crearContenidoAprobado as crear } from '../salida/contenido-aprobado'",
++  "export * from './contenido-aprobado.js'", "import('./contenido-aprobado')",
++  "import * as salida from './contenido-aprobado'",
++])('detecta una ruta nueva con %s', codigo => {
++  const ruta = 'src/indice/embeber.ts';
++  expect(revisar(new Map([[ruta, codigo]]), [])).toEqual([ruta]);
++});
++
++test('un destino literal no cuenta como importación ni justifica una excepción', () => {
++  const ruta = 'src/llm/ejemplo.ts';
++  const ejemplo = new Map([[ruta, "enviar('openai');"]]);
++  expect(revisar(ejemplo, [])).toEqual([]);
++  expect(revisar(ejemplo, [ruta])).toEqual([ruta]);
++  expect(revisar(new Map(), [ruta])).toEqual([ruta]);
++});
+diff --git a/tests/salida/puerta.test.ts b/tests/salida/puerta.test.ts
+new file mode 100644
+index 0000000..cd23132
+--- /dev/null
++++ b/tests/salida/puerta.test.ts
+@@ -0,0 +1,82 @@
++import { expect, expectTypeOf, test, vi } from 'vitest';
++import { Aprobaciones } from '../../src/expediente/dominio/aprobacion';
++import { compuesta, sha256 } from '../../src/expediente/dominio/huellas';
++import type { ContenidoAprobado } from '../../src/salida/contenido-aprobado';
++import { crearPuerta } from '../../src/salida/puerta';
++import { RegistroEnMemoria } from '../../src/salida/registro';
++
++const texto = 'Seudónimo 📝';
++const huellas = { pasaje: sha256(texto), diccionario: sha256('d'), politica: sha256('p'),
++  detectores: sha256('v'), ocr: sha256('o') };
++function preparar() {
++  const a = new Aprobaciones(['doc'], new Map([['id', { ...huellas, texto }]]));
++  a.aprobar('id', texto, compuesta(huellas));
++  const registro = new RegistroEnMemoria();
++  const enviar = vi.fn(async () => 0.02);
++  const puerta = crearPuerta(enviar, registro, a.vigente);
++  return { a, registro, enviar, puerta, c: a.emitir('id') };
++}
++
++test('la marca exige identidad real aunque el comprobador diga que sí', async () => {
++  const { enviar, registro, c } = preparar();
++  const puerta = crearPuerta(enviar, registro, () => true);
++  expectTypeOf<string>().not.toMatchTypeOf<Parameters<typeof puerta>[0]>();
++  const { id, huellas, texto } = c;
++  expectTypeOf({ id, huellas, texto }).not.toMatchTypeOf<ContenidoAprobado>();
++  for (const falso of [texto, { ...c }, Object.create(c)]) {
++    await expect(puerta(falso as ContenidoAprobado, 'openai')).rejects.toThrow('Contenido no aprobado');
++  }
++  expect(enviar).not.toHaveBeenCalled();
++  expect(registro.entradas).toEqual([]);
++});
++
++test('comprueba la vigencia justo antes de llamar al puerto', async () => {
++  const { a, enviar, registro, c, puerta } = preparar();
++  a.actualizar(['doc', 'nuevo'], new Map([['id', huellas]]));
++  await expect(puerta(c, 'openai')).rejects.toThrow('Contenido no aprobado');
++  expect(enviar).not.toHaveBeenCalled();
++  expect(registro.entradas).toEqual([]);
++});
++
++test('solo registra metadatos, mide UTF-8 y conserva el historial', async () => {
++  const { c, puerta, enviar, registro } = preparar();
++  const destinos = ['anthropic', 'openai'] as const;
++  for (const destino of destinos) await puerta(c, destino);
++  expect(enviar.mock.calls).toEqual(destinos.map(destino => [destino, texto]));
++  expect(JSON.stringify(registro.entradas)).not.toContain(texto);
++  expect(registro.entradas).toEqual(destinos.map(destino => ({
++    destino, huellas, bytes: Buffer.byteLength(texto), coste: 0.02,
++  })));
++  expect(Object.isFrozen(registro.entradas[0])).toBe(true);
++  expect(Object.isFrozen(registro.entradas)).toBe(true);
++});
++
++test('rechaza destino libre y coste ajeno al contrato sin registrar texto', async () => {
++  const { c, puerta, enviar, registro } = preparar();
++  await expect(puerta(c, texto as 'openai')).rejects.toThrow('Destino inválido');
++  expect(enviar).not.toHaveBeenCalled();
++  for (const coste of [texto as unknown as number, NaN, Infinity, -1]) {
++    enviar.mockResolvedValueOnce(coste);
++    await expect(puerta(c, 'openai')).rejects.toThrow('Coste inválido');
++  }
++  enviar.mockResolvedValueOnce(0);
++  await puerta(c, 'openai');
++  expect(registro.entradas).toHaveLength(1);
++  expect(registro.entradas[0]?.coste).toBe(0);
++});
++
++test('un comprobador asíncrono inyectado por error no autoriza el envío', async () => {
++  const { c, enviar, registro } = preparar();
++  const puerta = crearPuerta(enviar, registro, (async () => false) as unknown as () => boolean);
++  await expect(puerta(c, 'openai')).rejects.toThrow('Contenido no aprobado');
++  expect(enviar).not.toHaveBeenCalled();
++});
++
++test('el registro en memoria descarta campos extra y no guarda referencias mutables', () => {
++  const registro = new RegistroEnMemoria();
++  const dato = { destino: 'openai' as const, coste: 1, bytes: 42, texto, huellas: { ...huellas, texto } };
++  registro.registrar(dato);
++  dato.huellas.ocr = sha256('otro OCR');
++  expect(JSON.stringify(registro.entradas)).not.toContain(texto);
++  expect(registro.entradas).toEqual([{ destino: 'openai', coste: 1, bytes: 42, huellas }]);
++});
