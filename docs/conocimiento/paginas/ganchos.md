@@ -1,12 +1,11 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
 actualizado: 2026-12-13
 ---
 
 ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
-- Instalar en cada clon: `pnpm exec lefthook install`. El postinstall de lefthook está denegado en
-  `pnpm-workspace.yaml` (`allowBuilds`) para que no toque los ganchos sin avisar.
+- En cada clon: `pnpm exec lefthook install`. `allowBuilds` en `pnpm-workspace.yaml` impide la instalación automática.
 - Los ganchos de verificación ejecutan `node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs <modo>` (ver [[cola-pesados]]).
 - **pre-commit** → `verificar.mjs commit`:
   - tests de herramientas, `saber lint`, gitleaks y tope de 1 MiB sobre una copia del índice;
@@ -26,7 +25,7 @@ actualizado: 2026-12-13
 - **CI** (en cada push y PR, sin Stryker; Stryker semanal) → [[ci]].
 - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
 - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
-  Los ganchos de `pjm init` en `.git/hooks` quedaron inactivos por `core.hooksPath`. Hoy rige `lefthook.yml` y los `.old` se pueden borrar.
+  `core.hooksPath` deja inactivos los ganchos de `pjm init`.
 
 ## Normas con su gancho (D28, `herramientas/lib/normas.mjs`)
 | Norma | Dónde | Efecto |
@@ -47,6 +46,7 @@ actualizado: 2026-12-13
   También tras una **compactación**: inyecta el estado del trabajo **calculado del repo**: encargos en curso
   (worktrees `codex/*`), terminados sin `REVISION.md`, últimos commits y planes activos de `.projectmem/plan.md`.
 - **herramienta** (PreToolUse, todas las herramientas) deriva Bash a **bash** y aplica la tabla también en modo bypass.
+  Al editar o usar `codex.mjs` o `git commit`, projectmem aporta hasta 5 notas e incidencias abiertas de esas rutas, una vez por sesión y sin bloquear.
   D32 (consultar al advisor antes de decidir) y el contador de fallos: [[gancho-advisor]].
 - **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.

@@ -16,6 +16,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { auditoriaAbierta, estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { estadoAdvisor, resolverAdvisor, tercerFallo } from "./lib/advisor.mjs";
+import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
 import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
@@ -190,12 +191,41 @@ async function comprobarAdvisor(d) {
   }
 }
 
+function avisoLecciones(d) {
+  try {
+    const rutas = rutasDeAccion({ cwd: RAIZ, ...d }, RAIZ);
+    if (!rutas.length) return;
+    const eventos = fs.readFileSync(path.join(RAIZ, ".projectmem/events.jsonl"), "utf8");
+    const archivo = d.session_id && `${archivoFallos(d.session_id)}.lecciones`;
+    // Dos PreToolUse simultáneos no deben anunciar los mismos ids.
+    if (archivo) {
+      fs.mkdirSync(path.dirname(archivo), { recursive: true });
+      fs.mkdirSync(archivo + ".lock");
+    }
+    try {
+      const vistas = archivo && fs.existsSync(archivo)
+        ? new Set(JSON.parse(fs.readFileSync(archivo, "utf8"))) : new Set();
+      const lecciones = leccionesPara(eventos, rutas, { vistas });
+      if (!lecciones.length) return;
+      if (archivo) {
+        for (const { id } of lecciones) vistas.add(id);
+        fs.writeFileSync(archivo, JSON.stringify([...vistas]), { mode: 0o600 });
+      }
+      const lista = lecciones.map(({ tipo, texto }) => `- [${tipo}] ${texto}`);
+      return [`Lecciones de projectmem para ${rutas.join(", ")}:`, ...lista].join("\n");
+    } finally {
+      if (archivo) fs.rmdirSync(archivo + ".lock");
+    }
+  } catch { /* La memoria es opcional y nunca bloquea una acción. */ }
+}
+
 async function bash(d) {
   const advisor = await comprobarAdvisor({ ...d, tool_name: "Bash" });
   if (advisor.motivo) return denegar(advisor.motivo);
   const r = evaluarBash(d.tool_input ?? {});
   if (r) return denegar(r.motivo);
-  if (advisor.aviso) contexto(advisor.aviso);
+  const avisos = [advisor.aviso, avisoLecciones({ ...d, tool_name: "Bash" })].filter(Boolean);
+  if (avisos.length) contexto(avisos.join("\n\n"));
 }
 
 // D28: Agent, escritura y web. Antes de editar, pjm precheck se ejecuta solo y su aviso llega al contexto.
@@ -205,7 +235,7 @@ async function herramienta(d) {
   if (advisor.motivo) return denegar(advisor.motivo);
   const r = evaluarHerramienta(d);
   if (r?.decision === "deny") return denegar(r.motivo);
-  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null].filter(Boolean);
+  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null, avisoLecciones(d)].filter(Boolean);
   const ruta = d.tool_input?.file_path;
   if (ruta && /^(Write|Edit|MultiEdit)$/.test(d.tool_name)) {
     const pre = spawnSync("pjm", ["precheck", "-q", ruta], { cwd: RAIZ, encoding: "utf8", timeout: 5000, env: { ...process.env, NO_COLOR: "1" } });
