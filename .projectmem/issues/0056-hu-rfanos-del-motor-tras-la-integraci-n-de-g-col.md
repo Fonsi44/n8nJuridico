@@ -1,0 +1,3 @@
+# #0056 Huérfanos del motor tras la integración de G-COLA (13/12 22:55): 1 base motor_prueba_* y 4 roles motor_expediente_/motor_reid_* sin pruebas en marcha; el barrido de G-AISLAMIENTO no cubre una pasada interrumpida (dos marcas de tiempo, la segunda solo con roles). Limpiados a mano. Dueño: carril B (limpieza al arrancar las pruebas del motor).
+
+- 2026-12-13T21:44:42Z `issue`: Huérfanos del motor tras la integración de G-COLA (13/12 22:55): 1 base motor_prueba_* y 4 roles motor_expediente_/motor_reid_* sin pruebas en marcha; el barrido de G-AISLAMIENTO no cubre una pasada interrumpida (dos marcas de tiempo, la segunda solo con roles). Limpiados a mano. Dueño: carril B (limpieza al arrancar las pruebas del motor). [tests/expediente/bd/entorno.ts]
