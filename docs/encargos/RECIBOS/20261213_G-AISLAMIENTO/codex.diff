@@ -1,0 +1,511 @@
+diff --git a/db/motor/001_esquemas.sql b/db/motor/001_esquemas.sql
+new file mode 100644
+index 0000000..0790632
+--- /dev/null
++++ b/db/motor/001_esquemas.sql
+@@ -0,0 +1,99 @@
++-- El dueño provisiona asuntos y asignaciones. Los logins de servicio solo gestionan su contenido.
++CREATE SCHEMA IF NOT EXISTS expediente;
++CREATE SCHEMA IF NOT EXISTS reid;
++REVOKE ALL ON SCHEMA expediente, reid FROM PUBLIC;
++
++CREATE TABLE IF NOT EXISTS expediente.asuntos (
++  despacho_id text CHECK (btrim(despacho_id) <> ''),
++  expediente_id text CHECK (btrim(expediente_id) <> ''),
++  PRIMARY KEY (despacho_id, expediente_id)
++);
++
++CREATE TABLE IF NOT EXISTS expediente.miembros_asunto (
++  despacho_id text,
++  expediente_id text,
++  usuario_id text CHECK (btrim(usuario_id) <> ''),
++  PRIMARY KEY (despacho_id, expediente_id, usuario_id),
++  FOREIGN KEY (despacho_id, expediente_id) REFERENCES expediente.asuntos
++);
++
++CREATE TABLE IF NOT EXISTS expediente.documentos (
++  despacho_id text,
++  expediente_id text,
++  id text,
++  contenido text NOT NULL,
++  PRIMARY KEY (despacho_id, expediente_id, id),
++  FOREIGN KEY (despacho_id, expediente_id) REFERENCES expediente.asuntos
++);
++
++CREATE TABLE IF NOT EXISTS reid.equivalencias (
++  despacho_id text,
++  expediente_id text,
++  id text,
++  contenido text NOT NULL,
++  PRIMARY KEY (despacho_id, expediente_id, id),
++  FOREIGN KEY (despacho_id, expediente_id) REFERENCES expediente.asuntos
++);
++
++ALTER TABLE expediente.miembros_asunto ENABLE ROW LEVEL SECURITY;
++ALTER TABLE expediente.miembros_asunto FORCE ROW LEVEL SECURITY;
++ALTER TABLE expediente.asuntos ENABLE ROW LEVEL SECURITY;
++ALTER TABLE expediente.asuntos FORCE ROW LEVEL SECURITY;
++ALTER TABLE expediente.documentos ENABLE ROW LEVEL SECURITY;
++ALTER TABLE expediente.documentos FORCE ROW LEVEL SECURITY;
++ALTER TABLE reid.equivalencias ENABLE ROW LEVEL SECURITY;
++ALTER TABLE reid.equivalencias FORCE ROW LEVEL SECURITY;
++
++-- La propia fila prueba la pertenencia. Nunca se consulta esta tabla desde su política.
++DROP POLICY IF EXISTS asignacion ON expediente.miembros_asunto;
++CREATE POLICY asignacion ON expediente.miembros_asunto FOR SELECT USING (
++  despacho_id = nullif(current_setting('app.despacho_id', true), '')
++  AND expediente_id = nullif(current_setting('app.asunto_id', true), '')
++  AND usuario_id = nullif(current_setting('app.usuario_id', true), '')
++);
++
++-- reid necesita comprobar pertenencia sin poder leer miembros. El dueño puede eludir
++-- RLS, por lo que aquí se verifican explícitamente las tres dimensiones.
++CREATE OR REPLACE FUNCTION expediente.autorizado(despacho text, asunto text)
++RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
++RETURN despacho = nullif(current_setting('app.despacho_id', true), '')
++  AND asunto = nullif(current_setting('app.asunto_id', true), '')
++  AND EXISTS (
++    SELECT 1 FROM expediente.miembros_asunto m
++    WHERE m.despacho_id = despacho AND m.expediente_id = asunto
++      AND m.usuario_id = nullif(current_setting('app.usuario_id', true), '')
++  );
++REVOKE ALL ON FUNCTION expediente.autorizado(text, text) FROM PUBLIC;
++
++DROP POLICY IF EXISTS por_asunto ON expediente.asuntos;
++CREATE POLICY por_asunto ON expediente.asuntos FOR SELECT
++  USING (expediente.autorizado(despacho_id, expediente_id));
++
++DROP POLICY IF EXISTS por_asunto ON expediente.documentos;
++CREATE POLICY por_asunto ON expediente.documentos
++  USING (expediente.autorizado(despacho_id, expediente_id))
++  WITH CHECK (expediente.autorizado(despacho_id, expediente_id));
++
++DROP POLICY IF EXISTS por_asunto ON reid.equivalencias;
++CREATE POLICY por_asunto ON reid.equivalencias
++  USING (expediente.autorizado(despacho_id, expediente_id))
++  WITH CHECK (expediente.autorizado(despacho_id, expediente_id));
++
++DO $permisos$
++DECLARE
++  exp text := current_setting('app.rol_expediente');
++  identificacion text := current_setting('app.rol_reid');
++BEGIN
++  IF (SELECT count(*) FROM pg_roles WHERE rolname::text IN (exp, identificacion)
++      AND rolcanlogin AND NOT rolsuper AND NOT rolbypassrls) <> 2 THEN
++    RAISE EXCEPTION 'Se requieren dos roles de aplicación distintos sin privilegios de RLS';
++  END IF;
++  EXECUTE format('GRANT USAGE ON SCHEMA expediente TO %I', exp);
++  EXECUTE format('GRANT SELECT ON expediente.asuntos, expediente.miembros_asunto TO %I', exp);
++  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON expediente.documentos TO %I', exp);
++  EXECUTE format('GRANT USAGE ON SCHEMA reid TO %I', identificacion);
++  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON reid.equivalencias TO %I', identificacion);
++  EXECUTE format('GRANT EXECUTE ON FUNCTION expediente.autorizado(text, text) TO %I, %I',
++                 exp, identificacion);
++END
++$permisos$;
+diff --git a/src/expediente/bd/conexion.ts b/src/expediente/bd/conexion.ts
+new file mode 100644
+index 0000000..92c9905
+--- /dev/null
++++ b/src/expediente/bd/conexion.ts
+@@ -0,0 +1,51 @@
++// NUEVO-PORQUE: limitar el contexto de autorización a una transacción del rol de aplicación.
++import type { Pool, QueryResultRow } from 'pg';
++
++export interface Contexto {
++  despachoId: string;
++  usuarioId: string;
++  asuntoId: string;
++}
++
++export type Consulta = <Fila extends QueryResultRow = QueryResultRow>(
++  text: string, values: unknown[],
++) => Promise<{ rows: Fila[]; rowCount: number | null }>;
++
++// El SQL es del producto. La RLS cubre filtros omitidos, no SQL arbitrario con set_config.
++export async function conContexto<T>(
++  pool: Pool, contexto: Contexto, fn: (consultar: Consulta) => Promise<T>,
++): Promise<T> {
++  const ids = [contexto?.despachoId, contexto?.usuarioId, contexto?.asuntoId];
++  if (!ids.every(id => typeof id === 'string' && id.trim())) throw new Error('Contexto incompleto');
++
++  const cliente = await pool.connect();
++  let descartar = true;
++  try {
++    await cliente.query('BEGIN');
++    await cliente.query(`SELECT set_config('app.despacho_id',$1,true),
++      set_config('app.usuario_id',$2,true), set_config('app.asunto_id',$3,true)`, ids);
++    let activa = true;
++    const consultar: Consulta = async <Fila extends QueryResultRow>(text: string, values: unknown[]) => {
++      if (!activa) throw new Error('Consulta fuera de la transacción');
++      // El protocolo extendido impide concatenar sentencias incluso sin parámetros.
++      const consulta = { text, values, queryMode: 'extended' };
++      const { rows, rowCount } = await cliente.query<Fila>(consulta);
++      return { rows, rowCount };
++    };
++    let resultado: T;
++    try {
++      resultado = await fn(consultar);
++    } finally {
++      activa = false;
++    }
++    await cliente.query('COMMIT');
++    descartar = false;
++    return resultado;
++  } catch (error) {
++    await cliente.query('ROLLBACK');
++    descartar = false;
++    throw error;
++  } finally {
++    cliente.release(descartar);
++  }
++}
+diff --git a/src/expediente/bd/migrar.ts b/src/expediente/bd/migrar.ts
+new file mode 100644
+index 0000000..3fa9e4e
+--- /dev/null
++++ b/src/expediente/bd/migrar.ts
+@@ -0,0 +1,16 @@
++// NUEVO-PORQUE: reutilizar el registro y bloqueo del núcleo en la base independiente del motor.
++import pg from 'pg';
++import { migrate } from '../../cache/migrate';
++
++export async function migrar(url: string, roles: { expediente: string; reid: string }): Promise<void> {
++  // Pool exclusivo del dueño. migrate abre varias transacciones en la misma sesión.
++  const dueno = new pg.Pool({
++    connectionString: url,
++    max: 1,
++    onConnect: async cliente => {
++      await cliente.query(`SELECT set_config('app.rol_expediente',$1,false),
++        set_config('app.rol_reid',$2,false)`, [roles.expediente, roles.reid]);
++    },
++  });
++  await migrate(dueno, 'db/motor').finally(dueno.end.bind(dueno));
++}
+diff --git a/tests/expediente/bd/aislamiento.db.test.ts b/tests/expediente/bd/aislamiento.db.test.ts
+new file mode 100644
+index 0000000..2a7c72a
+--- /dev/null
++++ b/tests/expediente/bd/aislamiento.db.test.ts
+@@ -0,0 +1,208 @@
++// NUEVO-PORQUE: comprobar la RLS con conexiones reales de los dos roles del motor.
++import { resolve } from 'node:path';
++import type { Pool } from 'pg';
++import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
++import { conContexto, type Consulta } from '../../../src/expediente/bd/conexion';
++import { migrar } from '../../../src/expediente/bd/migrar';
++import { crearEntorno } from './entorno';
++
++const a = { despachoId: 'A', usuarioId: 'ana', asuntoId: '1' };
++const otro = { ...a, asuntoId: '2' };
++const denegado = { code: '42501' };
++
++test.each([
++  undefined, null, {}, { ...a, despachoId: '' }, { ...a, usuarioId: ' ' },
++  { ...a, asuntoId: undefined }, { ...a, despachoId: 1 },
++])('rechaza contexto incompleto %j antes incluso de adquirir una conexión', async contexto => {
++  const connect = vi.fn();
++  const fn = vi.fn();
++  await expect(conContexto({ connect } as unknown as Pool, contexto as typeof a, fn))
++    .rejects.toThrow('Contexto incompleto');
++  expect(connect).not.toHaveBeenCalled();
++  expect(fn).not.toHaveBeenCalled();
++});
++
++test('descarta la conexión si falla también el rollback', async () => {
++  const release = vi.fn();
++  const query = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({})
++    .mockRejectedValue(new Error('fallo al revertir'));
++  const pool = { connect: async () => ({ release, query }) } as unknown as Pool;
++  await expect(conContexto(pool, a, async () => { throw new Error('cancelar'); }))
++    .rejects.toThrow('fallo al revertir');
++  expect(release).toHaveBeenCalledWith(true);
++});
++
++describe.skipIf(!process.env.DATABASE_URL)('aislamiento del motor', () => {
++  let bd: Awaited<ReturnType<typeof crearEntorno>>;
++  beforeAll(async () => {
++    // Si una mutación elimina la URL, pg no debe recurrir a otro Postgres ni iniciar autenticación.
++    vi.stubEnv('PGHOST', resolve('tmp_codex/sin-postgres'));
++    bd = await crearEntorno();
++    await expect(migrar(bd.url, { ...bd.roles, reid: bd.roles.expediente }))
++      .rejects.toThrow('Se requieren dos roles');
++    await migrar(bd.url, bd.roles);
++    await migrar(bd.url, bd.roles);
++    // Solo el dueño provisiona asuntos y asignaciones. Los datos se escriben como aplicación.
++    await bd.dueno.query(`
++      INSERT INTO expediente.asuntos VALUES ('A','1'),('A','2'),('B','1'),('B','2');
++      INSERT INTO expediente.miembros_asunto VALUES
++        ('A','1','ana'),('A','1','bea'),('A','2','bea'),('B','1','ana'),('B','2','bea');
++    `);
++    for (const despachoId of ['A', 'B']) {
++      for (const asuntoId of ['1', '2']) {
++        const contexto = { despachoId, asuntoId, usuarioId: asuntoId === '1' ? 'ana' : 'bea' };
++        for (const [rol, tabla] of tablas) {
++          await conContexto(bd[rol], contexto, q => q(
++            `INSERT INTO ${tabla} VALUES ($1,$2,$3,$4)`,
++            [despachoId, asuntoId, 'id', despachoId + asuntoId],
++          ));
++        }
++      }
++    }
++  });
++  afterAll(async () => {
++    vi.unstubAllEnvs();
++    await bd?.cerrar();
++  });
++
++  const tablas = [
++    ['expediente', 'expediente.documentos', 'reid.equivalencias'],
++    ['reid', 'reid.equivalencias', 'expediente.documentos'],
++  ] as const;
++
++  test('las cuatro tablas tienen RLS habilitada y forzada', async () => {
++    const { rows } = await bd.expediente.query(`
++      SELECT relname FROM pg_class WHERE relnamespace IN
++        (SELECT oid FROM pg_namespace WHERE nspname IN ('expediente','reid'))
++        AND relkind = 'r' AND relrowsecurity AND relforcerowsecurity ORDER BY relname`);
++    expect(rows.map(r => r.relname)).toEqual(['asuntos','documentos','equivalencias','miembros_asunto']);
++  });
++
++  test('solo se ve el asunto y la asignación propia, sin recursión ni autoalta', async () => {
++    const pool = bd.expediente;
++    await conContexto(pool, a, async q => {
++      expect((await q('SELECT * FROM expediente.asuntos', [])).rows)
++        .toEqual([{ despacho_id: 'A', expediente_id: '1' }]);
++      expect((await q('SELECT * FROM expediente.miembros_asunto', [])).rows)
++        .toEqual([{ despacho_id: 'A', expediente_id: '1', usuario_id: 'ana' }]);
++    });
++    await conContexto(pool, otro, async q => {
++      for (const tabla of ['asuntos', 'miembros_asunto']) {
++        expect((await q(`SELECT * FROM expediente.${tabla}`, [])).rows).toEqual([]);
++      }
++    });
++    await expect(conContexto(pool, otro, q => q(
++      'INSERT INTO expediente.miembros_asunto VALUES ($1,$2,$3)', ['A','2','ana'],
++    ))).rejects.toMatchObject(denegado);
++    await expect(conContexto(bd.reid, a, q => q('SELECT * FROM expediente.miembros_asunto', [])))
++      .rejects.toMatchObject(denegado);
++  });
++
++  for (const [rol, tabla, ajena] of tablas) {
++    const insertar = `INSERT INTO ${tabla} VALUES ($1,$2,'nuevo','dato')`;
++    const leer = `SELECT contenido FROM ${tabla}`;
++
++    test(`${rol} inicia sesión sin privilegios y no puede consultar el otro esquema`, async () => {
++      await conContexto(bd[rol], a, async q => {
++        const { rows } = await q(`SELECT current_user, session_user, rolsuper, rolbypassrls
++          FROM pg_roles WHERE rolname = current_user`, []);
++        expect(rows).toEqual([{ current_user: bd.roles[rol], session_user: bd.roles[rol],
++          rolsuper: false, rolbypassrls: false }]);
++      });
++      await expect(conContexto(bd[rol], a, q => q(`SELECT * FROM ${ajena}`, [])))
++        .rejects.toMatchObject(denegado);
++    });
++
++    test(`${rol} aísla despacho y asunto incluso con identificadores repetidos`, async () => {
++      const pool = bd[rol];
++      for (const [ctx, esperado] of [
++        [a, 'A1'], [{ ...a, despachoId: 'B' }, 'B1'], [{ ...otro, usuarioId: 'bea' }, 'A2'],
++      ] as const) {
++        expect((await conContexto(pool, ctx, q => q(leer, []))).rows).toEqual([{ contenido: esperado }]);
++      }
++      for (const destino of [['B','1'], ['A','2']]) {
++        const filtro = 'WHERE despacho_id=$1 AND expediente_id=$2';
++        await conContexto(pool, a, async q => {
++          expect((await q(`UPDATE ${tabla} SET contenido='x' ${filtro}`, destino)).rowCount).toBe(0);
++          expect((await q(`DELETE FROM ${tabla} ${filtro}`, destino)).rowCount).toBe(0);
++        });
++        await expect(conContexto(pool, a, q => q(insertar, destino))).rejects.toMatchObject(denegado);
++        await expect(conContexto(pool, a, q => q(
++          `UPDATE ${tabla} SET despacho_id=$1, expediente_id=$2, id='movido'`, destino,
++        ))).rejects.toMatchObject(denegado);
++      }
++    });
++
++    test(`${rol} exige pertenencia incluso al escribir en el asunto seleccionado`, async () => {
++      const pool = bd[rol];
++      await conContexto(pool, otro, async q => {
++        expect((await q(leer, [])).rows).toEqual([]);
++        expect((await q(`UPDATE ${tabla} SET contenido='x'`, [])).rowCount).toBe(0);
++        expect((await q(`DELETE FROM ${tabla}`, [])).rowCount).toBe(0);
++      });
++      await expect(conContexto(pool, otro, q => q(insertar, ['A','2']))).rejects.toMatchObject(denegado);
++    });
++
++    test(`${rol} sin contexto o con una dimensión ausente no hay acceso`, async () => {
++      const pool = bd[rol];
++      expect((await pool.query(leer)).rows).toEqual([]);
++      await expect(pool.query(insertar, ['A','1'])).rejects.toMatchObject(denegado);
++      const cliente = await pool.connect();
++      try {
++        const datos = [['despacho','A'], ['usuario','ana'], ['asunto','1']];
++        for (const ausente of datos) {
++          await cliente.query('BEGIN');
++          try {
++            for (const par of datos.filter(p => p !== ausente)) {
++              await cliente.query('SELECT set_config($1,$2,true)', [`app.${par[0]}_id`, par[1]]);
++            }
++            expect((await cliente.query(leer)).rows).toEqual([]);
++            await expect(cliente.query(insertar, ['A','1'])).rejects.toMatchObject(denegado);
++          } finally {
++            await cliente.query('ROLLBACK');
++          }
++        }
++      } finally {
++        cliente.release();
++      }
++    });
++
++    test(`${rol} la consulta parametrizada admite una sola sentencia`, async () => {
++      await expect(conContexto(bd[rol], a, q => q('SELECT 1; SELECT 2', [])))
++        .rejects.toMatchObject({ code: '42601' });
++    });
++
++    test(`${rol} confirma, revierte y caduca la consulta al devolver la conexión`, async () => {
++      const pool = bd[rol];
++      let retenida: Consulta;
++      const pid = `SELECT pg_backend_pid() AS pid,
++        nullif(current_setting('app.despacho_id', true),'') AS despacho,
++        nullif(current_setting('app.usuario_id', true),'') AS usuario,
++        nullif(current_setting('app.asunto_id', true),'') AS asunto`;
++      const inicio = await pool.query(pid);
++      expect(inicio.rows[0]).toMatchObject({ despacho: null, usuario: null, asunto: null });
++      await conContexto(pool, a, async q => {
++        expect(typeof q).toBe('function');
++        expect(q).not.toHaveProperty('query');
++        retenida = q;
++        expect((await q(pid, [])).rows).toEqual([
++          { pid: inicio.rows[0].pid, despacho: 'A', usuario: 'ana', asunto: '1' },
++        ]);
++        await q(insertar, ['A','1']);
++      });
++      expect((await pool.query(pid)).rows).toEqual(inicio.rows);
++      expect((await pool.query(leer)).rows).toEqual([]);
++      await conContexto(pool, a, async q => {
++        await expect(retenida(leer, [])).rejects.toThrow('Consulta fuera de la transacción');
++        expect((await q(`DELETE FROM ${tabla} WHERE id=$1`, ['nuevo'])).rowCount).toBe(1);
++      });
++      await expect(conContexto(pool, a, async q => {
++        await q(insertar, ['A','1']);
++        throw new Error('cancelar');
++      })).rejects.toThrow('cancelar');
++      expect((await pool.query(pid)).rows).toEqual(inicio.rows);
++      expect((await pool.query(leer)).rows).toEqual([]);
++      expect((await conContexto(pool, a, q => q(leer, []))).rows).toEqual([{ contenido: 'A1' }]);
++    });
++  }
++});
+diff --git a/tests/expediente/bd/entorno.ts b/tests/expediente/bd/entorno.ts
+new file mode 100644
+index 0000000..bbe575d
+--- /dev/null
++++ b/tests/expediente/bd/entorno.ts
+@@ -0,0 +1,107 @@
++// NUEVO-PORQUE: aislar esquemas fijos y roles de clúster por archivo, también bajo Stryker.
++import { randomBytes } from 'node:crypto';
++import pg from 'pg';
++
++function mantenimiento() {
++  const url = new URL(process.env.DATABASE_URL!);
++  if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.host !== '127.0.0.1:5433'
++    || url.search || url.hash) throw new Error('Se requiere el Postgres Docker de pruebas');
++  // La URL de CI puede nombrar chat. Nunca abrir esa base.
++  url.pathname = '/postgres';
++  return url;
++}
++
++function nombres(sufijo: string) {
++  return {
++    base: 'motor_prueba_' + sufijo,
++    expediente: 'motor_expediente_' + sufijo,
++    reid: 'motor_reid_' + sufijo,
++  };
++}
++
++async function borrar(admin: pg.Client, sufijo: string) {
++  // Únicos identificadores interpolados: prefijos fijos, milisegundos y 64 bits hexadecimales.
++  if (!/^\d{13}_[a-f0-9]{16}$/.test(sufijo)) throw new Error('Sufijo temporal inválido');
++  const { base, expediente, reid } = nombres(sufijo);
++  await admin.query(`DROP DATABASE IF EXISTS ${base}`);
++  await admin.query(`DROP ROLE IF EXISTS ${expediente}, ${reid}`);
++}
++
++async function barrer(admin: pg.Client) {
++  const { rows } = await admin.query<{ nombre: string }>(`
++    SELECT datname AS nombre FROM pg_database WHERE datname LIKE 'motor_prueba_%'
++    UNION ALL SELECT rolname FROM pg_roles WHERE rolname LIKE 'motor_%'
++  `);
++  const caducados = new Set<string>();
++  for (const { nombre } of rows) {
++    const m = /^motor_(?:prueba|expediente|reid)_(\d{13}_[a-f0-9]{16})$/.exec(nombre);
++    const sufijo = m?.[1];
++    if (sufijo && Date.now() - Number(sufijo.slice(0, 13)) > 3600000) caducados.add(sufijo);
++  }
++  for (const sufijo of caducados) {
++    const { base, expediente, reid } = nombres(sufijo);
++    const activos = await admin.query(`SELECT 1 FROM pg_stat_activity
++      WHERE datname=$1 OR usename IN ($2,$3)`, [base, expediente, reid]);
++    if (!activos.rowCount) await borrar(admin, sufijo);
++  }
++}
++
++async function crearRol(admin: pg.Client, url: URL, rol: string) {
++  const { rows } = await admin.query<{ clave: string }>('SELECT pg_temp.rol_motor($1) AS clave', [rol]);
++  const acceso = new URL(url);
++  acceso.username = rol;
++  acceso.password = rows[0]!.clave;
++  return new pg.Pool({ connectionString: acceso.href, max: 1, connectionTimeoutMillis: 750 });
++}
++
++export async function crearEntorno() {
++  const url = mantenimiento();
++  const admin = new pg.Client({ connectionString: url.href });
++  await admin.connect();
++  const sufijo = Date.now() + '_' + randomBytes(8).toString('hex');
++  const { base, ...roles } = nombres(sufijo);
++  url.pathname = '/' + base;
++  const dueno = new pg.Pool({ connectionString: url.href, max: 1 });
++  const pools = [dueno];
++  const prestados = new Set<pg.PoolClient>();
++  let creada = false;
++
++  async function aplicacion(rol: string) {
++    const pool = await crearRol(admin, url, rol);
++    pools.push(pool);
++    pool.on('acquire', cliente => prestados.add(cliente));
++    pool.on('release', (_, cliente) => prestados.delete(cliente));
++    return pool;
++  }
++
++  async function cerrar() {
++    try {
++      // Si falla la devolución, pool.end() esperaría indefinidamente y quedarían roles de clúster.
++      for (const cliente of prestados) cliente.release(true);
++      await Promise.all(pools.map(pool => pool.end()));
++      if (creada) await borrar(admin, sufijo);
++    } finally {
++      await admin.end();
++    }
++  }
++
++  try {
++    await barrer(admin);
++    await admin.query(`CREATE DATABASE ${base}`);
++    creada = true;
++    // La contraseña se genera en el servidor y no aparece en el texto ni en los parámetros SQL.
++    await admin.query(`
++      CREATE FUNCTION pg_temp.rol_motor(nombre text) RETURNS text LANGUAGE plpgsql AS $$
++      DECLARE clave text := gen_random_uuid()::text;
++      BEGIN
++        EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L', nombre, clave);
++        RETURN clave;
++      END $$`);
++    const expediente = await aplicacion(roles.expediente);
++    const reid = await aplicacion(roles.reid);
++    return { url: url.href, roles, dueno, expediente, reid, cerrar };
++  } catch (error) {
++    await cerrar();
++    throw error;
++  }
++}

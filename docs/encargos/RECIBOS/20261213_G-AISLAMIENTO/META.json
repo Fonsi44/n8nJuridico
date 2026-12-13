@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-AISLAMIENTO",
+  "rama": "codex/aislamiento",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-aislamiento",
+  "base_oid": "8540b686c7370fb374433241960426a869e52c0e",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 746,
+  "lineas_diff": 481,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "8a384021a40b673497961df24cfd8ed4c9f05c1e0ceaa62daf834ae7ef9e3fd5",
+  "fin_utc": "2026-12-13T17:55:33.330Z"
+}
