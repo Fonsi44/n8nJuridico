@@ -63,6 +63,9 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.
 - **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`src/pipeline/run.ts`,
   del carril A: lo encarga el carril A con la regla de B).
+  Regla (coordinador, 13/12/2026): un registro es `{ evento, ...campos }` con campos de una lista permitida (`sitio`,
+  `clase`, `estadoHttp`, `codigo`, `intento`, `duracionMs`, `modelo`, `version`, `nombreError`) y valores numéricos o con
+  forma de identificador; nunca el mensaje ni la traza de un error ni texto de pregunta, respuesta o evidencia.
 - **G-COLA**: cola con lease y número de generación, latido, cancelación, cuarentena, conciliación de llamadas externas
   inciertas e idempotencia por etapa (spec §6).
 - **G-MFA**: MFA obligatoria (TOTP o passkeys) en cuentas de despacho, con pruebas.

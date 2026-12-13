@@ -25,13 +25,20 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
    con los `mutate` de `web/stryker.config.json` en la punta (misma regla que `rutasPuntuables`, con rutas relativas a
    `web/`).
 2. Para esas rutas, una pasada focal de Stryker en la web sobre la punta del lote, por la cola pesada
-   (`herramientas/pesado.mjs`), con el mismo `.env.local` mínimo que la verificación de la web; se lee
-   `web/reports/mutation/mutation.json`, y `extraerPuntuaciones` y `comprobarPuntuaciones` exigen el 85 % a **cada**
-   archivo, sin excepción. Si alguno queda por debajo, `integrar` falla con la lista y no avanza `main`.
-3. Caché: la puntuación de cada archivo se guarda por la huella de su contenido y de la configuración de Stryker de la
-   web; un archivo con la misma huella ya puntuado no se vuelve a mutar.
-4. Lotes mixtos (núcleo y web): las dos puertas.
-5. Actualiza `docs/conocimiento/paginas/encargos-codex.md` (máximo 60 líneas; compacta si hace falta).
+   (`herramientas/pesado.mjs`), con el mismo `.env.local` mínimo que la verificación de la web; decide el informe
+   `web/reports/mutation/mutation.json`, **no** el código de salida (Stryker sale con 1 por debajo del corte): con
+   `extraerPuntuaciones` y `comprobarPuntuaciones`, el 85 % a **cada** archivo, sin excepción, y una ruta puntuable que
+   no aparece en el informe es un fallo. Si alguno queda por debajo, `integrar` falla con la lista y no avanza `main`.
+3. Caché: la puntuación se guarda por la huella de toda la web (como `huellaWeb` de `herramientas/lib/verificar.mjs`) y
+   de `web/stryker.config.json`; con la misma huella no se vuelve a mutar. Borrar o cambiar una prueba cambia la huella.
+4. La puerta se puede invocar sola sobre una lista de rutas (`node herramientas/codex.mjs puntuar-web <ruta>…`), para
+   probarla sin integrar.
+5. En el modo web de `lanzar`, una regla nueva en las instrucciones fijas (`herramientas/lib/codex.mjs`): mutar los
+   archivos de la web del encargo con `pnpm -C web mutar --mutate <rutas>` y umbral ≥ 85 %.
+6. Lotes mixtos (núcleo y web): las dos puertas.
+7. `stryker.config.json` y `web/stryker.config.json` son compartidos (el coordinador): un lote no puede sacarse un archivo
+   del cálculo.
+8. Actualiza `docs/conocimiento/paginas/encargos-codex.md` (máximo 60 líneas; compacta si hace falta).
 
 ## Comprobación previa
 
@@ -52,7 +59,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
   las dos puertas; lote sin web no ejecuta la de la web.
 - Órdenes, a 0 y pegadas: `node --test herramientas/lib/*.test.mjs`, `GIT_DIR=/nonexistent node --test
   herramientas/lib/*.test.mjs`, `node herramientas/saber.mjs lint` y `pnpm verificar --sin-mutantes`. La prueba real de
-  la puerta con un lote de la web la hace el coordinador al integrar (más de 5 minutos).
+  la puerta la hace el coordinador con `puntuar-web web/lib/redaccion/escrito.ts`: debe rechazarlo (69,57 %).
 
 ## Aceptación
 

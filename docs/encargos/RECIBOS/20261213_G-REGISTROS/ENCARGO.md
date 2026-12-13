@@ -22,6 +22,10 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 1. `src/core/registro.ts`: `registrar(evento, campos)` con la regla de arriba, que escribe una línea JSON en stderr; y
    `campoDeError(error)` que solo devuelve el `name` saneado.
 2. `src/pipeline/run.ts` y `src/llm/anthropic.ts`: sustituir sus `console.error` por `registrar`, sin mensaje ni traza.
+3. Permanencia: `tests/core/sin-consola.test.ts` falla si aparece `console.` en `src/` fuera de una lista explícita de
+   salidas de CLI (`src/sources/boe/copia-cli.ts`, `src/indice/cargar.ts` en su bloque de CLI, `src/indice/embeber.ts`
+   por el aviso de gasto de T57B, `src/indice/embeber-cli.ts`, `src/indice/exportar-cli.ts`), cada una con su motivo.
+   Distinto de `src/salida/registro.ts`, que es el registro de la puerta de salida.
 3. Tests primero, en rojo.
 
 ## Comprobación previa
@@ -32,7 +36,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 ## Archivos que puedes tocar
 
 `src/core/registro.ts`, `src/pipeline/run.ts`, `src/llm/anthropic.ts`, `tests/core/registro.test.ts`,
-`tests/pipeline/run.test.ts`, `tests/llm/provider.test.ts`, `tmp_codex/RESULTADO.md`.
+`tests/pipeline/run.test.ts`, `tests/llm/provider.test.ts`, `tests/core/sin-consola.test.ts`, `tmp_codex/RESULTADO.md`.
 
 ## Tests
 

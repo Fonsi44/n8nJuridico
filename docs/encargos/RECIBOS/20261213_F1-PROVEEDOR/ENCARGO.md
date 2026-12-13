@@ -21,12 +21,17 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 ## Lo que hay que hacer
 
 1. `src/indice/contrato.ts`: esquemas zod de la consulta (`texto`, `fecha` ISO, `limite` 1-50) y de la respuesta
-   (`version: 1`, lista de `{ normaId, blockId, version, parte, pasaje, vigenteDesde, vigenteHasta, derogada,
-   marcaCopia }`), con sus tipos.
+   (`version: 1`, lista de `{ normaId, blockId, version, parte, pasaje, vigenteDesde, vigenteHasta, copiaDerogada,
+   marcaCopia }`), con sus tipos. `copiaDerogada` es el estado de la norma en la copia, no a la fecha consultada (dilo en
+   el comentario del tipo); `marcaCopia` es `norma_copy_updated_at` (plan de empresa §27: «norma, bloque, pasaje,
+   intervalo y marca de copia»).
 2. `src/indice/proveedor.ts`: `buscarEnIndice(pool, consulta)` valida la consulta con el contrato, busca por `tsv`
    (`websearch_to_tsquery` o `plainto_tsquery` con `es_unaccent`, explica la elección) las filas cuyo intervalo contiene
-   la fecha (`vigente_desde <= fecha` y `vigente_hasta` nula o mayor), ordena por relevancia y desempata de forma estable,
-   y valida la respuesta con el contrato antes de devolverla.
+   la fecha (`vigente_desde <= fecha` y `vigente_hasta` nula o mayor), con la misma frescura que la búsqueda del chat
+   (`src/sources/boe/local.ts:40-57`: `source_docs.copy_updated_at = norma_copy_updated_at`); **agrupa por artículo**
+   (norma y bloque, spec §6.8: la unidad que se recupera es el artículo), con la parte de mejor rango como pasaje; el
+   límite cuenta artículos; ordena por relevancia y desempata de forma estable; distingue «índice nunca cargado» (error
+   de fuente no disponible) de «cero resultados»; y valida la respuesta con el contrato antes de devolverla.
 3. Tests primero, en rojo.
 
 ## Comprobación previa
@@ -43,7 +48,8 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 - `contrato.test.ts`: consulta y respuesta válidas pasan; fecha no ISO, límite fuera de rango, campos de más o versión
   distinta de 1 se rechazan.
 - `proveedor.db.test.ts` (base temporal propia, esquema aleatorio como `tests/indice/copia.ts`): un bloque con tres
-  versiones devuelve solo la vigente en cada fecha probada (antes de la primera, en cada intervalo, en un empate de fecha,
+  versiones devuelve solo la vigente en cada fecha probada; un artículo con varias partes sale una vez; una norma con la
+  copia desfasada no sale; con la tabla vacía, error de fuente no disponible; y (antes de la primera, en cada intervalo, en un empate de fecha,
   futura); una norma derogada sale con `derogada: true`; la consulta no toca `boe_trozos`; el orden es estable.
 - Órdenes, a 0 y pegadas: `pnpm test -- tests/indice/contrato.test.ts tests/indice/proveedor.db.test.ts`,
   `pnpm verificar --sin-mutantes` (base temporal propia) y `pnpm mutar --mutate src/indice/contrato.ts,src/indice/proveedor.ts`

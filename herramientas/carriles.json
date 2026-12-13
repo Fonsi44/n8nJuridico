@@ -41,7 +41,7 @@
     "package.json", "pnpm-lock.yaml", "web/package.json", "web/pnpm-lock.yaml",
     "db/migrations/", "web/migraciones/", ".env.example", "web/.env.example",
     "docs/README.md", "docs/PLANES.md", "docs/DECISIONES.md", "CLAUDE.md",
-    "eval/PRERREGISTRO.md", ".projectmem/", "herramientas/carriles.json", "herramientas/tarjetas.json", ".gitleaks.toml",
+    "eval/PRERREGISTRO.md", ".projectmem/", "herramientas/carriles.json", "herramientas/tarjetas.json", ".gitleaks.toml", "stryker.config.json", "web/stryker.config.json",
     "AGENTS.md", ".agents/", ".claude/", ".codex/", "docs/GLOSARIO.md", "docs/PROMPT_inicio.md",
     "docs/empresa/", "docs/encargos/", "docs/superpowers/", "web/fixtures/", "web/public/"
   ]
