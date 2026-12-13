@@ -377,8 +377,19 @@ Indica qué se verificó y qué queda pendiente. No pares a preguntar.
 
 ## Reapertura (única, por la regla de parada)
 
-Tu dictamen está en el recibo de `main` (commit siguiente a `9073e12`). Las correcciones de documentación están en
-`9073e12` (A11-1, 2, 5, 6, 7 y 8, y la parte de reparto de A11-3); la parte de herramienta de A11-3 y A11-4 la encarga
-el coordinador como H08-COMPROBAR-RUTAS (encargo en el mismo commit que esta reapertura; aún sin integrar: verifica que
-el encargo cubre los dos hallazgos). Verifica cada uno de los 8 hallazgos y los 7 abiertos de A10: corregido, declarado
-o abierto, con su prueba. La marca solo podrá avanzar hasta `01c249d`; la regla de parada fijada antes sigue igual.
+Tu dictamen: `git show 9073e12:docs/encargos/RECIBOS/20261213_A11-AUDITORIA/RESULTADO.md` (entró en ese mismo commit;
+*corrección:* la versión anterior de esta sección decía «commit siguiente a `9073e12`», y estaba mal). Correcciones, todas
+posteriores a `01c249d` y fuera del avance de la marca:
+
+- Documentación (A11-1, 2, 5, 6, 7 y 8, y el reparto de A11-3): `9073e12`.
+- Herramienta (A11-3 y A11-4): H08 integrada en `e8a3db3` (recibos `20261213_H08-COMPROBAR-RUTAS` y `_H08B-…`).
+- Causa común de A09-A11 (orden, carril y estado repetidos en prosa): tabla única `herramientas/tarjetas.json` con su
+  validador `node herramientas/tarjetas.mjs comprobar` (H09, `fe95440`; datos en `bdd89c6`; partición de tarjetas en
+  `3b43668`) y prosa que remite a ella (`5a8115c`). Comprueba que ningún documento repite orden, carril o estado de una
+  tarjeta y que `comprobar` sale a 0.
+- Posteriores que tocan lo auditado: D35 y su barrido (`0454726`, `ee70bc9`, `4b803f7`), cierre de D33 (H10, `b75b66a`)
+  y gancho del advisor (H11, `af915fb`).
+
+Verifica cada uno de los 8 hallazgos de A11 y los 7 abiertos de A10: corregido, declarado o abierto, con su prueba.
+La marca solo podrá avanzar hasta `01c249d`; la regla de parada fijada antes sigue igual. Lo posterior a `01c249d` lo
+cubrirá la siguiente auditoría.
