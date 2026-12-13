@@ -147,7 +147,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | hecha |
 | G-CLAVES | 3 | B | 2 |  | hecha |
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | hecha |
-| G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | pendiente |
+| G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | en-curso |
 | G-CLAVES-RETENCION | 3 | B | 2 | G-CLAVES | pendiente |
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | pendiente |
 | G-CONCILIACION | 3 | B | 2 | G-SALIDA | pendiente |
@@ -173,7 +173,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | T57B | proyecto | A | 2 |  | hecha |
 | D1-PLANTILLAS | 6 | C | 3 | F2-REFERENCIAS, H13-STRYKER-WEB-PUERTA | pendiente |
 | D2-AGENDA | 6 | C | 3 | D0-INHABILES, D0-LEXNET, H13-STRYKER-WEB-PUERTA, I1-CALENDARIO | pendiente |
-| D2-CALCULO | 6 | C | 3 | D0-INHABILES, D0-LEXNET, H13-STRYKER-WEB-PUERTA | en-curso |
+| D2-CALCULO | 6 | C | 3 | D0-INHABILES, D0-LEXNET, H13-STRYKER-WEB-PUERTA | hecha |
 | D2-LEXNET | 6 | C | 3 | D0-INHABILES, D0-LEXNET, D2-CALCULO, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-VERIFACTU | 6 | C | 3 | D0-VERIFACTU-ESPEC | pendiente |
 | E1-ALMACEN | 3 | B | 3 | G-AISLAMIENTO, G-APROBACION, G-APROBACION-PERSISTIR, G-CLAVES, G-CLAVES-LLAVERO, G-CLAVES-PERSISTIR, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, G-SALIDA-RED | pendiente |

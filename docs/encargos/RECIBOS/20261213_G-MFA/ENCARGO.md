@@ -21,6 +21,19 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 6. Actualiza las pruebas de acceso e invitaciones sin perder las aserciones de #0017 y #0018. Usa el flujo completo sin excepciones de producción para pruebas. No cambies la interfaz en este encargo.
 7. Compatibilidad mínima de recorridos por instrucción de coordinación del 13/12. En `web/playwright.config.ts:32-35` añade `WEB_MFA_KEY: randomBytes(32).toString('base64')` independiente junto a `WEB_TOKEN_KEY`, solo para el servidor web de pruebas (longitud de `web/lib/integraciones/cifrado.ts:7`). En `web/recorridos/utiles.ts:25-30` conserva `conCuenta(page: Page)` y su retorno de datos sintéticos. Tras POST de alta espera 202 con `{mfa:true}`. Con el mismo `page.request` haz POST a `/api/cuenta/mfa` con `{accion:'preparar'}`, exige 200 y modo alta. Usa `codigoTotp(decodificarBase32(semilla),new Date())` y confirma con POST a esa ruta y `{accion:'confirmar',codigo}`. Exige 200 e identidad de la cuenta antes de devolver los datos originales. No escribas la semilla, el código ni el cuerpo de confirmación en trazas, capturas o errores. Reserva la adaptación de altas directas de los `.spec.ts` y los recorridos de interfaz para G-MFA-RECORRIDOS.
 
+## Añadido por el coordinador
+
+- Los recorridos `asignaciones`, `clientes`, `correos`, `cuenta`, `documentos`, `expedientes`, `exportacion` y
+  `redaccion` (`web/recorridos/*.spec.ts`) crean cuentas con POST directo a `/api/cuenta` y fallarían con el 202.
+  Sustituye cada alta directa por el `conCuenta` de `utiles.ts`, que confirma el segundo factor. En `cuenta.spec.ts`,
+  que prueba el propio alta, espera el 202 y completa el reto. No cambies nada más de esos archivos.
+- `auth.ts` no tiene prueba propia: la puerta del 85 % puntúa el archivo entero. Cubre el callback nuevo (redirección
+  a `'/cuenta/mfa'` sin abrir sesión) en `web/pruebas/google-oauth.test.ts` y `web/pruebas/microsoft-oauth.test.ts`, y
+  añade `lib/cuenta/auth.ts` a la tanda de mutación.
+- Tras integrar G-MFA sola, el acceso por el navegador no funciona hasta G-MFA-UI (no hay página `/cuenta/mfa` ni
+  `Acceso.tsx` que trate el 202). Es una rotura planificada: el coordinador ejecuta los recorridos antes de integrar.
+  No toques `Acceso.tsx` ni crees la página.
+
 ## Comprobación previa
 
 - En `c7374f9`, `rg -ni '\b(mfa|totp|passkeys?)\b' web/{lib/cuenta,app/api/cuenta,componentes/cuenta,migraciones}` dio rc 1. `rg -n 'abrirSesion' web/lib/cuenta` localizó el uso directo tras el primer factor en `acceso.ts:16,48` y `auth.ts:62`. `web/pruebas/cuenta-acceso.test.ts:35-43` espera hoy 201 y cuenta activa. Comprobación estructural, sin abrir cuentas. La prueba funcional inicial debe exigir 202 y ausencia de sesión.
@@ -29,7 +42,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 ## Archivos que puedes tocar
 
-`web/migraciones/024_e_mfa.sql`, `web/lib/cuenta/totp.ts`, `web/lib/cuenta/mfa.ts`, `web/lib/cuenta/acceso.ts`, `web/lib/cuenta/auth.ts`, `web/lib/cuenta/sesion.ts`, `web/app/api/cuenta/mfa/route.ts`, `web/pruebas/cuenta-totp.test.ts`, `web/pruebas/cuenta-mfa.test.ts`, `web/pruebas/cuenta-acceso.test.ts`, `web/pruebas/cuenta-invitaciones.test.ts`, `web/recorridos/utiles.ts`, `web/playwright.config.ts`, `tmp_codex/RESULTADO.md`.
+`web/migraciones/024_e_mfa.sql`, `web/lib/cuenta/totp.ts`, `web/lib/cuenta/mfa.ts`, `web/lib/cuenta/acceso.ts`, `web/lib/cuenta/auth.ts`, `web/lib/cuenta/sesion.ts`, `web/app/api/cuenta/mfa/route.ts`, `web/pruebas/cuenta-totp.test.ts`, `web/pruebas/cuenta-mfa.test.ts`, `web/pruebas/cuenta-acceso.test.ts`, `web/pruebas/cuenta-invitaciones.test.ts`, `web/recorridos/utiles.ts`, `web/playwright.config.ts`, `web/recorridos/asignaciones.spec.ts`, `web/recorridos/clientes.spec.ts`, `web/recorridos/correos.spec.ts`, `web/recorridos/cuenta.spec.ts`, `web/recorridos/documentos.spec.ts`, `web/recorridos/expedientes.spec.ts`, `web/recorridos/exportacion.spec.ts`, `web/recorridos/redaccion.spec.ts`, `web/pruebas/google-oauth.test.ts`, `web/pruebas/microsoft-oauth.test.ts`, `tmp_codex/RESULTADO.md`.
 
 ## Tests
 
