@@ -31,14 +31,14 @@ todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique
 
 **Etapa 1 · Base común**
 - [ ] T67B: base de verificación aislada sin la lentitud de T67 (Plan 8, P1-T67B).
-- [ ] Proveedor de índice con norma, bloque, versión e intervalo, y contratos entre web y núcleo (plan de empresa §27).
-- [ ] Saldo mensual por despacho y registro de devoluciones (§27).
+- [ ] Índice con versión (Plan 5, F1-INDICE y F1-PROVEEDOR) y contratos entre web y núcleo (Plan 8, P1-CONTRATOS).
+- [ ] Saldo mensual por despacho y registro de devoluciones (Plan 8, P2-CUOTAS).
 - [ ] Integrar la rama `codex/web-workspace` en `main` o fijar su contrato con el núcleo, y reescribir las instrucciones
       de Codex de escritorio para la beta completa (Plan 8, P1-CONTRATOS y P1-INSTRUCCIONES).
 
 **Etapa 2 · Fuentes y garantías (en paralelo)**
 - [ ] Fuentes: v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios (Plan 5).
-- [ ] Garantías: fase G del motor (Plan 3).
+- [ ] Garantías: fase G del motor (Plan 3) y cuenta con MFA, SSO, exportación y borrado (Plan 8, P1-CUENTA).
 
 **Etapa 3 · Expediente, despacho, integraciones y web (en paralelo)**
 - [ ] Expediente: motor, fases 1 a 4 (Plan 3).

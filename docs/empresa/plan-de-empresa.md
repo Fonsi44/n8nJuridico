@@ -581,6 +581,14 @@ Lo que tiene precio publicado y lo que hay que pedir. Sin impuestos.
 | Prueba de intrusión externa | Pedir presupuesto | Antes de admitir expedientes |
 | ISO 27001 | Pedir presupuesto | Tras abrir la beta (§20) |
 | Evaluación CASA de Google | 500-4.500 USD al año según un tercero | Solo si se lee Gmail con ámbitos restringidos |
+| Firma electrónica | Pedir presupuesto al prestador cualificado | Plan 6, D0-FIRMA |
+| Cuentas de desarrollador de Apple y Google | Precio oficial por verificar | Plan 7, I0-TIENDAS; solo si se aprueba la app nativa |
+| Verifactu como productor de software | Asesoría y, si procede, adaptación | Plan 6, D0-VERIFACTU |
+| Motor de expedientes (OCR y taller) | Incluido el servidor del taller en la opción C; el coste por página está por medir | Plan 3 |
+
+**Dimensionado.** Este presupuesto y el margen de §10 se calcularon para el cotejo. Con la beta completa, el coste
+variable suma OCR, análisis del motor, firma y evaluaciones de proveedores: se recalculará cuando el Plan 3 y el Plan 6
+midan su coste por uso, antes de fijar los precios definitivos.
 
 ### Prueba antes de dimensionar
 
@@ -593,8 +601,8 @@ La beta incluye las integraciones de §5. La identidad de terceros, la importaci
 | Orden | Capacidad | Decisión de producto |
 |---|---|---|
 | 1 | Word y PDF | Consolidar la descarga que ya existe, notas fijadas a versión, estilos del despacho y comparación al recibir cambios. Complemento de Word en la beta (§5). Lo publican Tirant, Harvey, Legora y Prudencia (§2). Su distribución pasa por AppSource y sus requisitos de validación; la certificación Microsoft 365 App Compliance, sin confirmar si es obligatoria. |
-| 2 | Acceso y documentos | Mantener acceso propio. Validar Google y Microsoft en producción tras marca, dominio, privacidad y revisiones. Drive ha listado archivos de prueba. Verificar importación completa y OneDrive con datos ficticios. Separar SharePoint empresarial. |
-| 3 | Correo | Conservar .eml y adjuntos. Priorizar seleccionar un mensaje en Gmail u Outlook. Revisar ámbitos efectivos, autorización del administrador y posible evaluación CASA. Evitar permiso general de lectura por comodidad. |
+| 2 | Acceso y documentos | Mantener acceso propio. Validar Google y Microsoft en producción tras marca, dominio, privacidad y revisiones. Drive ha listado archivos de prueba. Verificar importación completa y OneDrive con datos ficticios. SharePoint empresarial también en la beta (§5). |
+| 3 | Correo | Conservar .eml y adjuntos. Primero, elegir un mensaje en Gmail u Outlook; la sincronización por asunto con reglas también entra en la beta (§5), con los ámbitos mínimos que permita, la autorización del administrador y la evaluación CASA si se exige. |
 | 4 | Agenda y tareas | Agenda local, recordatorios y exportación ICS con plazos manuales. Crear eventos externos tras vista previa y aprobación. Mostrar conflictos si se mueve un evento. Tasks, To Do, Meet y Teams también en la beta (§5). |
 | 5 | Otros sistemas | CSV con vista previa, deshacer importación y referencias al gestor. API documentada y servidor MCP en la beta (§5). Dataverse solo con patrocinio de un cliente y licencia comprobada. |
 

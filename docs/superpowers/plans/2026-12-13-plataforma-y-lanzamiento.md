@@ -12,6 +12,10 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 **Diseño:** plan de empresa §8, §9, §11 y §15 a §29. Las decisiones con coste son del propietario.
 
+**Archivos:** `herramientas/lib/postgres.mjs` (T67B), `web/lib/nucleo/` (contratos), `web/config/planes.ts`,
+`web/lib/cuenta/`, `web/app/` de la web pública (portada, `metodo`, `precios`, `legal`), `infra/` (nuevo: despliegue),
+`docs/web/` (instrucciones) y la documentación legal.
+
 ## Global Constraints
 
 - Las del Plan 1 (TDD, español, zod en la frontera, sin `any`, mutantes ≥ 85 % por archivo, nada simulado).
@@ -22,7 +26,10 @@ seguridad, operación y pilotos, para abrir la beta completa.
 ## Fase 0 · Decisiones del propietario [P]
 
 - **P0-DECISIONES**: segmento, nombre y dominio; alojamiento C, A o E (§23); presupuestos de asesoría, prueba de
-  intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS).
+  intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS). Además, las decisiones [P] de la spec del motor (§15: plataforma, expedientes
+  propios para las baterías, opinión jurídica, ZDR y túnel), sellar sus umbrales (§13) y aprobar o no los cambios que
+  la beta completa pide en esa spec: sus «no objetivos» de §2 (plazos, LexNET y firma pasan al Plan 6), la opción E de
+  despliegue y el coste de C (113-132 €/mes, no 25-45 €).
 
 ## Fase 1 · Base común
 
@@ -30,15 +37,18 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **P1-CONTRATOS**: contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste) y decidir integrar la rama web en `main` o mantenerla con su contrato.
 - **P1-INSTRUCCIONES**: reescribir las instrucciones de Codex de escritorio (`docs/web/PROMPT-codex-escritorio.md` y el
-  encargo de integraciones) para la beta completa: verificación de Google, SharePoint, borrado, cuota mensual por
-  despacho y fuentes nuevas, manteniendo el aislamiento hasta la fase G.
+  encargo de integraciones) para la beta completa, punto por punto de la [lectura de la rama](../../empresa/fuentes/2026-12-13-cobertura-web.md):
+  fuentes más allá del BOE, verificación de Google, OneDrive empresarial y SharePoint, borrado de expedientes, cuota
+  mensual por despacho, cifras públicas con lote y denominador (hoy prohíbe porcentajes), contadores anónimos de los
+  pilotos (hoy «sin rastreo»), cómputo de plazos y portal de cliente. Se mantienen hasta su condición: sin datos de
+  terceros antes de la fase G, sin salidas sin la puerta del motor y sin pagos ni cuentas sin el propietario.
 - **P1-CUENTA**: roles y permisos por asunto, MFA (G-MFA del Plan 3), SSO con SAML u OIDC y pruebas de revocación;
   exportación completa, baja y borrado con prueba de restauración (§22).
 
 ## Fase 2 · Cobro
 
 - **P2-CUOTAS**: saldo mensual por despacho, registro de devoluciones y avisos al 80 % y al 100 % (§9 y §27).
-- **P2-PLANES**: planes Profesional, Despacho y Despacho Plus; prueba de 14 días sin conversión automática.
+- **P2-PLANES**: planes Profesional y Despacho, y Despacho Plus si los pilotos lo validan (§9); prueba de 14 días sin conversión automática.
 - **P2-PAGO**: Stripe y emisor de facturas adaptado; prueba de factura y abono.
 
 ## Fase 3 · Web pública
@@ -71,5 +81,6 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 ## Dependencias y orden
 
-Fase 0 primero. Fase 1 sin esperar a la 0, salvo lo que dependa de sus decisiones. Fases 2, 3 y 4 en paralelo tras la 0.
+Fase 0 primero. Fase 1 y P2-CUOTAS (base común, plan de empresa §28, etapa 1) sin esperar a la 0, salvo lo que
+dependa de sus decisiones. El resto de las fases 2, 3 y 4, en paralelo tras la 0.
 Fase 5 tras P0 y P4. Fase 6 al final, con los demás planes en su condición.

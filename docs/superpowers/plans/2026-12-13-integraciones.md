@@ -13,6 +13,9 @@ por API o MCP, sin dar más permisos de los necesarios.
 **Diseño:** plan de empresa §5 y §26 (servicio por servicio). Sin spec propia: **pendiente de aprobación del
 propietario** antes de la fase 2.
 
+**Archivos:** en la rama web, `web/lib/integraciones/`, `web/lib/correo/` y `web/app/integraciones/`; nuevos
+`complementos/word/` (complemento) y `web/app/api/v1/` (API y MCP).
+
 ## Global Constraints
 
 - Las del Plan 1 (TDD, español, zod en la frontera, sin `any`, mutantes ≥ 85 % por archivo, nada simulado).
@@ -46,7 +49,8 @@ propietario** antes de la fase 2.
 
 ## Fase 3 · API, MCP y móvil
 
-- **I3-API**: API documentada con tokens por despacho y permisos por asunto.
+- **I3-API**: API documentada con tokens por despacho y permisos por asunto, compatible con el token de servicio que
+  firma la web hacia el motor (spec del motor §10).
 - **I3-MCP**: servidor MCP sobre la misma API, con las mismas reglas de salida.
 - **I3-PWA**: aplicación web instalable con lectura, agenda y avisos; pruebas en iOS y Android.
 - **I3-NATIVA**: app en las tiendas, solo tras la decisión de gasto de I0-TIENDAS.

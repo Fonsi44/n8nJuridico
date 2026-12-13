@@ -31,11 +31,12 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 ## Fase 0 · Verificaciones y reglas (sin código de producto; puede empezar ya)
 
 - **E0-VERIFICAR** (Claude): cerrar los [X] de la spec (Bedrock UE, licencias de modelos NER, ClamAV, LibreOffice,
-  **Ghostscript AGPL en OCRmyPDF**, art. 50 en EUR-Lex, reutilización de DGSJFP/DGT, embeddings de OpenAI en la UE).
+  **Ghostscript AGPL en OCRmyPDF**, art. 50 en EUR-Lex, embeddings de OpenAI en la UE). La reutilización de DGSJFP y
+  DGT la verifica F0-FUENTES del Plan 5; aquí se consume.
   Resultado en `docs/conocimiento/paginas/expedientes.md`.
-- **E0-LEGAL** (propietario + profesional): contrato de encargo, EIPD base, bases de licitud por tipo de dato y terceros,
-  opinión sobre el Reglamento de IA y, como criterio vinculante, el art. 50.2 (texto, excepción aplicable o no y forma
-  del marcado; spec §14). **Sin esto no entra ningún dato real de un tercero.**
+- **E0-LEGAL** (puerta, no trabajo propio): comprobar que P4-LEGAL del Plan 8 cubre lo que el motor necesita: bases de
+  licitud por tipo de dato y terceros y, como criterio vinculante, el art. 50.2 (texto, excepción y forma del marcado;
+  spec §14). **Sin esto no entra ningún dato real de un tercero.**
 - **E0-REGLAS** (Claude, **después** del último brazo de T44): sellar las baterías de la spec §13 con tamaños calculados
   para el intervalo de confianza; separar desarrollo y evaluación final.
 
@@ -97,14 +98,16 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   de salida; cotejo local, retirada y recuento; tramos bajo 95.000 tokens; caché y lotes; reserva por expediente.
 - **E4-RELACION**: verificación de sujeto, polaridad, cuantía, condición y conclusión; grafo de dependencias que retira
   conclusiones con premisas fallidas.
-- **E4-INDICE**: exportación de **todas las versiones** con intervalo de vigencia e id de trozo
+- **E4-INDICE** (consume F1-INDICE del Plan 5, que es su dueño; aquí solo se añade lo propio del motor): exportación de **todas las versiones** con intervalo de vigencia e id de trozo
   `norma#bloque#version#parte`, y cada huella vectorial con todas sus procedencias (amplía T56); índice léxico sobre ellas; vectores de T57 solo para localizar el artículo; texto citado siempre de la copia a la
   fecha jurídica; consultas vectoriales por la puerta o solo léxico.
 - **E4-INYECCION**: batería de documentos con instrucciones incrustadas; 0 seguimientos.
 - **E4-PREGUNTAS** (beta completa, plan de empresa §5): búsqueda léxica y preguntas sobre los documentos del asunto,
   con respuesta que cita pasaje y página; el texto sale solo seudonimizado y por la puerta de salida (exige E3 y G-SALIDA).
+  **Pendiente de diseño** (no está en la spec aprobada). Medición: batería de preguntas con pasaje esperado, sellada.
 - **E4-TABULAR** (beta completa, §5): revisión tabular, documentos en filas y preguntas en columnas; cada celda con
   pasaje, página y fecha, estado «sin respuesta» explícito y exportación a hoja de cálculo; reutiliza E4-EXTRAER.
+  **Pendiente de diseño.** Medición: celdas correctas y celdas «sin respuesta» justificadas, con su batería sellada.
 - **E4-CRUCE**: fusión, cronología, contradicciones deterministas y propuestas del modelo verificadas.
 - **E4-DICTAMEN**: cuestiones con **fecha jurídica** propuesta y confirmada (abstención ante transitorias o fechas
   dudosas) → recuperación local → redactor propio (Haiku o Sonnet, T58) → auditoría de ambas citas y de la relación →
@@ -119,7 +122,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   integraciones de la web; las huellas de binarios y pesos, en su primer uso, E1.)
 - **E5-LEGAL**: comprobar que E0-LEGAL sigue vigente con el producto final (el trabajo legal general está en el plan de
   plataforma y lanzamiento, `2026-12-13-plataforma-y-lanzamiento.md`).
-- **E5-DESPLIEGUE**: hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE),
+- **E5-DESPLIEGUE** (consume P5-DESPLIEGUE del Plan 8, que es su dueño; aquí, el taller, el OCR y la puerta de salida): hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE),
   A (AWS Madrid) o E (Vercel + Neon), con el coste actualizado del plan de empresa §25 (C ≈ 113-132 €/mes; la estimación
   de 25-45 € de la spec no incluía servidores separados) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
   gestor, observabilidad sin contenido.

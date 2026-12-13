@@ -17,6 +17,9 @@ no tienen spec propia: **pendientes de aprobación del propietario** como diseñ
 
 **Tech Stack:** el del chat (Node 24, pnpm, Next 16, TypeScript estricto, zod, Vitest, Stryker, Postgres 17).
 
+**Archivos:** `src/core/`, `src/sources/`, `src/indice/`, `src/pipeline/`, `src/comprobador/` (nuevo), `src/avisos/`
+(nuevo), `eval/`. Del lado de la web solo consume contratos (Plan 8, P1-CONTRATOS).
+
 ## Global Constraints
 
 - Las del Plan 1 (TDD, español, zod en la frontera, sin `any`, mutantes ≥ 85 % por archivo, nada simulado).
@@ -29,7 +32,7 @@ no tienen spec propia: **pendientes de aprobación del propietario** como diseñ
 
 ## Fase 0 · Verificaciones [X]
 
-- **F0-FUENTES** (Claude): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada),
+- **F0-FUENTES** (Claude; dueño también para el Plan 3): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada),
   DGSJFP y Consejo de Estado en el BOE, consultas de la DGT y convenios (REGCON); resultado en
   `docs/conocimiento/paginas/reutilizacion-fuentes.md`.
 - **F0-CONSOLIDACION** (Claude): cómo tratar las normas aún no consolidadas (pjm #0015, p. ej. RDL 43/2026) y las 68
@@ -39,8 +42,8 @@ no tienen spec propia: **pendientes de aprobación del propietario** como diseñ
 
 ## Fase 1 · Índice con versión (base de todo lo demás)
 
-- **F1-INDICE**: exportar todas las versiones con intervalo e id `norma#bloque#version#parte` (comparte trabajo con
-  E4-INDICE del Plan 3: una sola tarjeta, la del primero que llegue).
+- **F1-INDICE** (dueño; E4-INDICE del Plan 3 y P1-CONTRATOS del Plan 8 lo consumen): exportar todas las versiones con
+  intervalo e id `norma#bloque#version#parte`.
 - **F1-PROVEEDOR**: el proveedor de índice devuelve norma, bloque, pasaje, intervalo y marca de copia (plan de empresa
   §27); contrato zod versionado para la web.
 - **F1-FUTURAS**: indexar las versiones futuras con su fecha (#0013).
@@ -63,7 +66,8 @@ no tienen spec propia: **pendientes de aprobación del propietario** como diseñ
   «Mantener por fecha», «Preparar corrección», «Asignar» y «Posponer».
 - **F3-SEGUNDA-LECTURA**: informe firmado por versión que otro profesional reproduce (misma fecha, mismo pasaje).
 - **Medición**: cambios históricos conocidos (uno futuro y una rectificación): todos los vínculos, 0 duplicados, 0
-  avisos sin acceso.
+  avisos sin acceso. Segunda lectura: un segundo profesional reproduce el 100 % de una muestra de informes (misma
+  fecha, mismo pasaje, misma decisión registrada).
 
 ## Fase 4 · Calidad del chat (Plan 2, bloques C y E)
 

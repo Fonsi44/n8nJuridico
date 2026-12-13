@@ -23,7 +23,8 @@ Plan de empresa (qué se vende, a quién y con qué garantías) · D34
 El plan de empresa fija el destino y el orden. La hoja de ruta lo baja a casillas. Los planes de implementación tienen
 las tarjetas que se encargan a Codex; el paso a paso TDD se escribe en el ENCARGO de cada tarjeta. Los diseños explican
 el porqué; los de los planes 5 a 8 son las secciones citadas del plan de empresa, **pendientes de aprobación** como
-diseño.
+diseño, igual que las tarjetas E4-PREGUNTAS y E4-TABULAR del Plan 3, que no están en su spec aprobada. Los planes 5 a 8
+llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 
 ## Planes
 
@@ -44,21 +45,22 @@ diseño.
 ## Trazabilidad: cada parte de la beta con su único dueño
 
 Filas F: catálogo del plan de empresa §5. Filas X: el resto de compromisos del plan de empresa. «Rama» es el estado en
-`codex/web-workspace` (`f6871cc`), leído el 13/12/2026.
+`codex/web-workspace` (`f6871cc`), leído el 13/12/2026. Lecturas de respaldo: [Plan 3 por fila](empresa/fuentes/2026-12-13-cobertura-plan3.md)
+y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 
 | Id | Compromiso | Plan dueño y tarjeta | Estado hoy |
 |---|---|---|---|
 | F01 | Revisar escrito (comprobador de citas) | Plan 5 · fase 2 | Rama: contrato validado y apagado |
-| F02 | Artículo a fecha y comparador | Plan 5 · F1-PROVEEDOR, F2-COMPARADOR | Rama: construido con pruebas sobre la copia |
+| F02 | Artículo a fecha y comparador | Plan 5 · F1-INDICE, F1-PROVEEDOR, F1-FUTURAS, F2-COMPARADOR | Rama: construido con pruebas sobre la copia |
 | F03 | Chat con citas, abstención y alcance | Plan 5 · fases 4 y 6 | Núcleo: medido en desarrollo |
 | F04 | Aviso de reforma ligado a la cita | Plan 5 · fase 3 | Nada |
 | F05 | EUR-Lex, doctrina y convenios | Plan 5 · fase 5 | Nada (EUR-Lex con alta aceptada) |
 | F06 | Asuntos, partes, cronología, notas | Plan 6 · D1-ASUNTOS | Rama: construido |
-| F07 | Documentos del asunto y preguntas | Plan 3 · G, E1, E2, E3 y E4-PREGUNTAS | Rama: documentos en local; preguntas, nada |
+| F07 | Documentos del asunto y preguntas | Plan 3 · G-AISLAMIENTO, G-CLAVES, G-SALIDA, G-APROBACION, G-REGISTROS, G-COLA, G-PROXY, G-WEB-MIGRACION, E1-ALMACEN, E1-TALLER, E1-LIMITES, E2-PDF, E2-OCR, E2-FORMATOS, E2-REPRESENTACION, fase 3 y E4-PREGUNTAS | Rama: documentos en local; preguntas, nada |
 | F08 | Seudonimización local | Plan 3 · fase 3 | Rama: solo pantalla de revisión, apagada |
-| F09 | Revisión tabular | Plan 3 · E4-TABULAR | Nada |
+| F09 | Revisión tabular | Plan 3 · E4-EXTRAER, E4-COTEJADOR, E4-INDICE y E4-TABULAR | Nada |
 | F10 | Cronología y contradicciones | Plan 3 · E4-CRUCE | Rama: maqueta apagada |
-| F11 | Borrador de dictamen | Plan 3 · E4-DICTAMEN | Rama: maqueta apagada |
+| F11 | Borrador de dictamen | Plan 3 · E4-RELACION, E4-INYECCION, E4-API y E4-DICTAMEN | Rama: maqueta apagada |
 | F12 | Biblioteca de citas y plantillas | Plan 6 · D1-PLANTILLAS | Rama: tres plantillas y biblioteca |
 | F13 | Segunda lectura reproducible | Plan 5 · F3-SEGUNDA-LECTURA | Nada |
 | F14 | Plazos y calendario | Plan 6 · D2-AGENDA (conexión del Plan 7, I1-CALENDARIO) | Rama: agenda local; calendarios apagados |
@@ -69,7 +71,7 @@ Filas F: catálogo del plan de empresa §5. Filas X: el resto de compromisos del
 | F19 | Facturación con Verifactu | Plan 6 · D3-FACTURAS | Nada |
 | F20 | Firma electrónica | Plan 6 · D4-FIRMA | Nada |
 | F21 | Portal de cliente | Plan 6 · D4-PORTAL | Nada |
-| F22 | Roles, permisos, MFA y SSO | Plan 8 · P1-CUENTA (MFA de G-MFA, Plan 3) | Rama: roles y permisos; sin MFA ni SSO |
+| F22 | Roles, permisos, MFA y SSO | Plan 8 · P1-CUENTA (consume G-MFA del Plan 3 e I1-ENTRADA del Plan 7) | Rama: roles y permisos; sin MFA ni SSO |
 | F23 | Complemento de Word | Plan 7 · I2-WORD | Nada |
 | F24 | Correo de Outlook y Gmail | Plan 7 · I2-CORREO | Rama: `.eml` y un mensaje, apagado |
 | F25 | Nube, Docs, Tasks, Meet y Teams | Plan 7 · I1-NUBE, I2-NUBE-ESCRITOS | Rama: preparado y apagado |
@@ -79,12 +81,13 @@ Filas F: catálogo del plan de empresa §5. Filas X: el resto de compromisos del
 | F29 | Exportación, baja y borrado | Plan 8 · P1-CUENTA | Rama: retirada de permisos; sin exportación ni borrado |
 | X01 | Web pública | Plan 8 · fase 3 | Rama: demo y método; precios y legales apagados |
 | X02 | Planes, cuotas y cobro | Plan 8 · fase 2 | Rama: cuota diaria por cuenta; sin cobro |
-| X03 | Diez pilotos | Plan 8 · P6-PILOTOS | Nada |
+| X03 | Diez pilotos y ensayo general | Plan 8 · P6-PILOTOS, P6-ENSAYO (el motor entra con E5-BETA y E5-LEGAL del Plan 3) | Nada |
 | X04 | v1.2 ciega y medición pública | Plan 5 · fase 6 (página: Plan 8, P3-MEDICION) | Reglas selladas; v1.2 por diseñar |
 | X05 | Legal | Plan 8 · P4-LEGAL | Mapa de diligencia en el plan de empresa |
-| X06 | Seguridad publicada e independiente | Plan 8 · P3-CONFIANZA, P4-INTRUSION, P4-ISO (controles: Plan 3, fase G) | Diseño; tokens cifrados en la rama |
+| X06 | Seguridad publicada e independiente | Plan 8 · P3-CONFIANZA, P4-INTRUSION, P4-ISO (consume la fase G y E5-SEGURIDAD del Plan 3) | Diseño; tokens cifrados en la rama |
 | X07 | Operación | Plan 8 · P5-OPERACION | Nada |
 | X08 | Retención y borrado | Plan 8 · P1-CUENTA y P4-LEGAL | Diseño en el plan de empresa §22 |
+| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B, P1-CONTRATOS, P1-INSTRUCCIONES | T67 sin integrar (verificación lenta); instrucciones de la rama anteriores a la beta |
 | X09 | Alojamiento | Plan 8 · P5-DESPLIEGUE (con E5-DESPLIEGUE del Plan 3) | Demo local (opción D) |
 
 **Fuera de la beta (plan de empresa §5):** presentar escritos por LexNET sin vía oficial (Plan 6, D0-LEXNET lo
