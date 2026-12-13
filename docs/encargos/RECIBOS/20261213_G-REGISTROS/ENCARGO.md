@@ -1,0 +1,54 @@
+# G-REGISTROS · Registro por lista permitida; el chat deja de volcar mensajes y trazas
+
+Complejidad: media (registro del núcleo; afecta a los errores del chat y del cliente del modelo)
+Carril: A
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+
+## Antecedentes
+
+- Tarjeta G-REGISTROS del Plan 3 (`docs/superpowers/plans/2026-12-12-motor-expedientes.md`) y spec del motor §9:
+  «registros por lista permitida (hoy `run.ts:223-233` registra mensajes y trazas)». La hace el carril A con la regla de B.
+- Hoy: `src/pipeline/run.ts:231` registra `logDetail(error)` con `name`, `message` y `stack` (`run.ts:235-242`); el
+  mensaje de un error puede llevar texto de la pregunta o de la evidencia. `src/llm/anthropic.ts:65` registra la causa.
+- Regla del coordinador (la «regla de B», que no estaba escrita):
+  - Un registro es `{ evento, ...campos }` con `evento` de una lista cerrada y campos de una lista permitida: `sitio`,
+    `clase`, `estadoHttp`, `codigo`, `intento`, `duracionMs`, `modelo`, `version`, `nombreError`.
+  - Valores: números finitos o cadenas cortas con forma de identificador (`/^[a-z0-9_.:-]{1,64}$/i`); cualquier otro valor
+    se sustituye por `"[omitido]"`. Campos desconocidos se descartan.
+  - Nunca el mensaje de un error, su traza, el texto de la pregunta, de la respuesta ni de la evidencia.
+
+## Lo que hay que hacer
+
+1. `src/core/registro.ts`: `registrar(evento, campos)` con la regla de arriba, que escribe una línea JSON en stderr; y
+   `campoDeError(error)` que solo devuelve el `name` saneado.
+2. `src/pipeline/run.ts` y `src/llm/anthropic.ts`: sustituir sus `console.error` por `registrar`, sin mensaje ni traza.
+3. Tests primero, en rojo.
+
+## Comprobación previa
+
+- Rojo actual: un error cuyo mensaje contiene el texto de la pregunta llega a `console.error` con ese texto
+  (`run.ts:231`).
+
+## Archivos que puedes tocar
+
+`src/core/registro.ts`, `src/pipeline/run.ts`, `src/llm/anthropic.ts`, `tests/core/registro.test.ts`,
+`tests/pipeline/run.test.ts`, `tests/llm/provider.test.ts`, `tmp_codex/RESULTADO.md`.
+
+## Tests
+
+- `registro.test.ts` (fast-check): ningún campo desconocido ni valor de texto libre llega a la salida; números y
+  identificadores, sí; el nombre de un error sale saneado y su mensaje y su traza nunca.
+- `run.test.ts`: un error inesperado con el texto de la pregunta en su mensaje se registra sin ese texto y la respuesta
+  sigue siendo la abstención de hoy.
+- `provider.test.ts`: la indisponibilidad del modelo se registra con `sitio`, `clase` y `estadoHttp`, sin texto.
+- Órdenes, a 0 y pegadas: `pnpm test -- tests/core/registro.test.ts tests/pipeline/run.test.ts tests/llm/provider.test.ts`,
+  `pnpm verificar --sin-mutantes` y `pnpm mutar --mutate src/core/registro.ts,src/pipeline/run.ts,src/llm/anthropic.ts`
+  con cada archivo ≥ 85 %.
+
+## Aceptación
+
+- Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
+- El comportamiento del chat no cambia salvo lo registrado. Solo cambian los archivos permitidos. Ninguna llamada a APIs.
+
+No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
+en tmp_codex/RESULTADO.md.
