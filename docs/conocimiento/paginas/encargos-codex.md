@@ -16,17 +16,18 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
   Se deja libre el 15 % de CPU y memoria. El cupo es el menor entre el 85 % de núcleos menos reservas,
   la CPU libre sobre el margen y la memoria disponible sobre el margen (1024 MB por proceso).
 
-1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
+1. **Preparar** tras comitear en HEAD: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
-   Comitea antes: el worktree parte de HEAD.
 2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
    tests con órdenes exactas, aceptación. Preflight: criterios sin contradicciones, ninguna
    orden de más de 5 min, datos de ejemplo de menos de 25 KB, rutas fuera del worktree absolutas.
    Declara una línea `Carril: A` (0 o A a E) y enumera archivos concretos relativos al repo, uno por línea o separados por comas.
 3. **Comprobar** con `node herramientas/codex.mjs comprobar T01-ESQUELETO`. Las auditorías A<nn>-AUDITORIA quedan exentas del carril.
    `node herramientas/codex.mjs carriles` detecta rutas de Git sin dueño o ambiguas según `herramientas/carriles.json`.
-   Cada carril posee también los tests en espejo de sus módulos. Los compartidos quedan para el coordinador.
-   El mapa reserva también para coordinación los recibos, planes, instrucciones y recursos sin carril explícito.
+   Se rechazan directorios y barras finales. Cada carril posee sus tests en espejo. Coordinación reserva los compartidos,
+   recibos, planes, instrucciones y recursos sin carril explícito.
+   En `db/migrations/` y `web/migraciones/` solo se admite crear `NNN_<carril>_<nombre>.sql` con el siguiente número
+   de la carpeta, carril propio y nombre en minúsculas (`006_a_nueva_tabla.sql`). El coordinador renumera si hay colisión.
    En `web/pruebas/`, `web/recorridos/`, `docs/conocimiento/` y `docs/evidencia/` cuenta la ruta exacta.
    Otro worktree vivo que ya la liste impide el lanzamiento. Cada encargo conserva su `tmp_codex/RESULTADO.md`.
 4. **Lanzar** en segundo plano (Bash `run_in_background`): `node herramientas/codex.mjs lanzar T01-ESQUELETO`.
@@ -54,6 +55,5 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
    (nunca de la puerta por archivo), y también con el 85 % de cada archivo antes de `merge --ff-only` y `cerrar`.
    Un lote solo web puede carecer de `mutation.json` del núcleo. Stryker web queda para H05.
    La limpieza de main excluye los recibos. `.projectmem/summary.md` no se versiona.
-
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
 Véanse [[codex-broker-vivo]], [[auditoria-cruzada]] (D33) y [[trampas-encargos]].

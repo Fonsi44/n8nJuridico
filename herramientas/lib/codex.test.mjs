@@ -438,6 +438,51 @@ for (const [carril, rutas] of Object.entries(propios)) {
   });
 }
 
+function raizH08(t) {
+  const tmp = path.resolve(import.meta.dirname, "../../tmp_codex");
+  fs.mkdirSync(tmp, { recursive: true });
+  const raiz = fs.mkdtempSync(path.join(tmp, "h08-"));
+  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  return raiz;
+}
+
+test("H08B exime de carril a una auditoría que lista un directorio existente", (t) => {
+  const raiz = raizH08(t);
+  fs.mkdirSync(path.join(raiz, "web"));
+  const texto = encargoDe("E", "web").replace("Carril: E", "").replace("T01-ESQUELETO", "A99-AUDITORIA");
+  assert.deepEqual(comprobarEncargo(texto, { raiz }), []);
+});
+
+for (const ruta of ["web/migraciones", "web/lib/redaccion", "web/pruebas", "web/nueva/"]) {
+  test("H08 rechaza el directorio " + ruta, (t) => {
+    const raiz = raizH08(t);
+    if (!ruta.endsWith("/")) fs.mkdirSync(path.join(raiz, ruta), { recursive: true });
+    const error = [ruta + ": es un directorio: lista archivos"];
+    const texto = encargoDe("E", ruta);
+    assert.deepEqual(comprobarEncargo(texto, { raiz }), error);
+  });
+}
+
+for (const dir of ["db/migrations", "web/migraciones"]) {
+  test("H08 solo admite la siguiente migración nueva del propio carril en " + dir, (t) => {
+    const raiz = raizH08(t);
+    fs.mkdirSync(path.join(raiz, dir), { recursive: true });
+    const comprobar = (nombre, id = "A") => comprobarEncargo(encargoDe(id, dir + "/" + nombre), { raiz });
+    assert.deepEqual(comprobar("001_a_inicial.sql"), []);
+    fs.writeFileSync(path.join(raiz, dir, "001_a_inicial.sql"), "");
+    fs.writeFileSync(path.join(raiz, dir, "README.md"), "");
+    assert.deepEqual(comprobar("002_a_tabla_2.sql"), []);
+    assert.deepEqual(comprobar("002_0_prueba.sql", "0"), []);
+    for (const nombre of ["001_a_inicial.sql", "001_a_otra.sql", "003_a_salto.sql", "02_a_x.sql",
+      "0002_a_x.sql", "002_b_x.sql", "002_A_x.sql", "002_a_X.sql", "002_a_.sql", "002_a_a-b.sql",
+      "otra/002_a_x.sql", "002_a_x.SQL"]) {
+      assert.match(comprobar(nombre).join(), /compartido/, nombre);
+    }
+    fs.writeFileSync(path.join(raiz, dir, "003_a_salto.sql"), "");
+    assert.match(comprobar("004_a_x.sql").join(), /compartido/);
+  });
+}
+
 test("D28 los compartidos prevalecen sobre los prefijos y archivos sueltos", () => {
   for (const [carril, ruta] of [["0", "herramientas/carriles.json"], ["A", "eval/PRERREGISTRO.md"],
     ["E", "web/package.json"], ["E", "web/.env.example"], ["B", "web/migraciones/01.sql"], ["A", "package.json"]]) {

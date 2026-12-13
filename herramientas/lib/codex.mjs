@@ -1,8 +1,8 @@
 // NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import mapa from "../carriles.json" with { type: "json" };
-import { matchesGlob, sep } from "node:path";
+import { join, matchesGlob, sep } from "node:path";
 import { setTimeout as pausa } from "node:timers/promises";
 
 export const SECCIONES_OBLIGATORIAS = [
@@ -31,7 +31,7 @@ const reglas = (reglasProducto) => `# Reglas del coordinador (valen para todo en
 6. Temporales en tmp_codex/ (TMPDIR="$PWD/tmp_codex"). Nada fuera de este worktree.
 7. Fuentes web: respeta robots.txt y los límites de uso; nunca saltes un 403 ni un CAPTCHA. No llames a APIs de pago.
 8. Secretos: nunca en el repositorio; solo en .env.local, que no se versiona.
-8b. Sin MCP (D22): todo por CLI. Memoria del proyecto, solo lectura y desde el repo principal (el worktree no
+8b. Sin MCP (D22): todo por CLI. Memoria del proyecto, únicamente para consulta y desde el repo principal (el worktree no
     tiene los eventos): \`cd /Users/fonsi/Documents/n8nJuridico && pjm brief\`, \`... && pjm search "<tema>"\`,
     \`... && pjm precheck <archivo>\`. Decisiones y fallos van a RESULTADO.md; el coordinador los registra.
 8c. Salidas de más de ~20 líneas (tests, logs, JSON): redirígelas a tmp_codex/salidas/<nombre>.txt y lee solo
@@ -126,7 +126,18 @@ export function esAuditoria(tarjeta) {
   return /^A\d{2,}-AUDITORIA/.test(tarjeta);
 }
 
-function comprobarPropiedad(texto, ocupados) {
+function migracionNueva(raiz, ruta, id) {
+  const partes = /^(db\/migrations|web\/migraciones)\/(\d{3})_([a-e0])_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/.exec(ruta);
+  if (!partes || partes[3] !== id.toLowerCase()) return false;
+  const [, dir, numero] = partes;
+  const carpeta = join(raiz, dir);
+  if (!statSync(carpeta, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const anteriores = readdirSync(carpeta).filter((n) => n.endsWith(".sql")).sort();
+  return Number(numero) === anteriores.length + 1 &&
+    anteriores.every((n, i) => /^\d{3}_[a-z0-9_]+\.sql$/.test(n) && Number(n.slice(0, 3)) === i + 1);
+}
+
+function comprobarPropiedad(texto, ocupados, raiz) {
   const declaraciones = texto.match(/^Carril:[^\r\n]*/gm) ?? [];
   const id = declaraciones[0]?.slice("Carril:".length).trim();
   if (declaraciones.length !== 1 || !Object.hasOwn(mapa.carriles, id)) {
@@ -136,11 +147,18 @@ function comprobarPropiedad(texto, ocupados) {
   const fallos = [];
   if (!archivos.length) fallos.push("falta la lista de archivos permitidos");
   for (const ruta of archivos) {
+    const ambigua = /[\\*?`{}\0]/.test(ruta) || ruta.split("/").some((parte) => !parte || parte === "." || parte === "..");
+    const entrada = ambigua ? undefined : statSync(join(raiz, ruta), { throwIfNoEntry: false });
+    if (ruta.endsWith("/") || entrada?.isDirectory()) {
+      fallos.push(`${ruta}: es un directorio: lista archivos`);
+      continue;
+    }
     if (ruta === "tmp_codex/RESULTADO.md") continue;
-    if (/[\\*?`{}]/.test(ruta) || ruta.split("/").some((parte) => !parte || parte === "." || parte === "..")) {
+    if (ambigua) {
       fallos.push(`${ruta}: indica un archivo concreto relativo al worktree`);
       continue;
     }
+    if (!entrada && migracionNueva(raiz, ruta, id)) continue;
     const ids = destinos(ruta);
     if (ids[0] === "plano") {
       if (ocupados.has(ruta)) fallos.push(`${ruta}: ya lo lista ${ocupados.get(ruta)}`);
@@ -151,7 +169,9 @@ function comprobarPropiedad(texto, ocupados) {
   return fallos;
 }
 
-export function comprobarEncargo(texto, { tarjeta = /^# (\S+)/.exec(texto)?.[1], ocupados = new Map() } = {}) {
+export function comprobarEncargo(texto, {
+  tarjeta = /^# (\S+)/.exec(texto)?.[1], ocupados = new Map(), raiz = join(import.meta.dirname, "../.."),
+} = {}) {
   const problemas = [];
   if (!esfuerzoDe(texto)) problemas.push("se exige una única línea «Complejidad: baja|media|alta|muy alta» (D24)");
   for (const s of SECCIONES_OBLIGATORIAS) {
@@ -164,7 +184,7 @@ export function comprobarEncargo(texto, { tarjeta = /^# (\S+)/.exec(texto)?.[1],
   if (!/No pares a preguntar/.test(texto)) problemas.push("falta «No pares a preguntar»");
   const huecos = texto.match(/<<[^>]*>>/g) ?? [];
   if (huecos.length) problemas.push(`quedan ${huecos.length} hueco(s) <<…>> sin rellenar`);
-  if (!problemas.length && !esAuditoria(tarjeta)) problemas.push(...comprobarPropiedad(texto, ocupados));
+  if (!problemas.length && !esAuditoria(tarjeta)) problemas.push(...comprobarPropiedad(texto, ocupados, raiz));
   return problemas;
 }
 
