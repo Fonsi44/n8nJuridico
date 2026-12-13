@@ -114,7 +114,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | H09 | herramientas | 0 | 0 |  | hecha |
 | H10 | herramientas | 0 | 0 |  | hecha |
 | H11 | herramientas | 0 | 0 |  | hecha |
-| H13-STRYKER-WEB-PUERTA | 8 | 0 | 0 | H05-STRYKER-WEB | en-curso |
+| H13-STRYKER-WEB-PUERTA | 8 | 0 | 0 | H05-STRYKER-WEB | hecha |
 | H15-LECCIONES | herramientas | 0 | 0 |  | hecha |
 | H16-GANCHOS | herramientas | 0 | 0 | H15-LECCIONES | hecha |
 | P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
@@ -139,7 +139,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | pendiente |
 | F1-INDICE | 5 | A | 2 |  | hecha |
 | F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | hecha |
-| F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | en-curso |
+| F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | hecha |
 | G-AISLAMIENTO | 3 | B | 2 |  | en-curso |
 | G-APROBACION | 3 | B | 2 |  | hecha |
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | pendiente |
@@ -149,7 +149,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | G-PROXY | 3 | B | 2 |  | pendiente |
-| G-REGISTROS | 3 | A | 2 |  | en-curso |
+| G-REGISTROS | 3 | A | 2 |  | hecha |
 | G-SALIDA | 3 | B | 2 |  | hecha |
 | G-SALIDA-RED | 3 | B | 2 | G-SALIDA | pendiente |
 | H06-PUERTOS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
