@@ -15,7 +15,7 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
 - Suite, Stryker y `verificar` comparten la cola. `--exclusivo` da un turno en solitario. Los hijos heredan el cupo.
   Se deja libre el 15 % de CPU y memoria. El cupo es el menor entre el 85 % de núcleos menos reservas,
   la CPU libre sobre el margen y la memoria disponible sobre el margen (1024 MB por proceso).
-
+- Consulta las tarjetas con `node herramientas/tarjetas.mjs siguientes`, valida con `comprobar` y regenera con `tabla`.
 1. **Preparar** tras comitear en HEAD: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
 2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
