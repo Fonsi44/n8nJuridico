@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light;
+  --papel: light-dark(#eef1ee, #151e26);
+  --tinta: light-dark(#1c2733, #edf1ed);
+  --grafito: light-dark(#5b6670, #abb6be);
+  --cotejo: light-dark(#2e6b52, #8fd7b0);
+  --lacre: light-dark(#9c2a36, #ffa1ad);
+  --carpetilla: light-dark(#c9a44c, #e0b858);
+  --hoja: light-dark(#fff, #1d2934);
+  --lomo: light-dark(#e4e9e5, #111920);
+  --regla: color-mix(in srgb, var(--tinta) 16%, transparent);
+  --borde: color-mix(in srgb, var(--tinta) 56%, var(--hoja));
+  --transparente: transparent;
+  --seleccion-pdf: color-mix(in srgb, var(--tinta-foto) 28%, transparent);
+  --sombra: light-dark(#1c273315, #00000035);
+  --velo: #10192373;
+  --texto-foto: #ffffff;
+  --tinta-foto: #18212a;
+  --negativo: #10171d;
+  --foto-izquierda: linear-gradient(
+    90deg,
+    #0d141bf2 0%,
+    #11181ddf 26%,
+    #12191f85 47%,
+    #12191f11 67%,
+    transparent 100%
+  );
+  --foto-compacta: linear-gradient(90deg, #0d141bee, #0f14199f 85%, #0f141970);
+  --interfaz: var(--letra-controles, "Atkinson Hyperlegible"), sans-serif;
+  --legal: var(--letra-lectura, "Literata Variable"), serif;
+  /* Identificación de cuenta. Colores de los controles claros de ambos proveedores. */
+  --fondo-acceso: #ffffff;
+  --borde-google: #747775;
+  --texto-google: #1f1f1f;
+  --tipo-google: var(--letra-google, var(--interfaz));
+  --borde-microsoft: #8c8c8c;
+  --texto-microsoft: #5e5e5e;
+  --tipo-microsoft: "Segoe UI", system-ui, var(--interfaz);
+  --texto: 1rem;
+  --detalle: 0.875rem;
+  --titulo: 1.25rem;
+  --resalte: color-mix(in srgb, var(--cotejo) 13%, var(--hoja));
+  --suave: color-mix(in srgb, var(--tinta) 5%, var(--hoja));
+  --bisel: color-mix(in srgb, var(--tinta) 10%, transparent);
+  --canto: color-mix(in srgb, var(--tinta) 25%, var(--papel));
+  --radio: 0.52rem;
+  --pliego:
+    0 1.2rem 3.6rem -1.35rem color-mix(in srgb, var(--tinta) 22%, transparent),
+    0 0.2rem 0.7rem var(--sombra);
+  --ancho-web: min(91%, 84rem);
+  --lectura: 46ch;
+  --lectura-legal: 53ch;
+  --ancho-carril: clamp(13.5rem, 18vw, 17.5rem);
+  --ancho-folio: clamp(20rem, 28vw, 34rem);
+  --alto-barra: 3.65rem;
+  --margen: clamp(1.25rem, 3.2vw, 3.75rem);
+}
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-tema="sistema"] {
+    color-scheme: dark;
+  }
+}

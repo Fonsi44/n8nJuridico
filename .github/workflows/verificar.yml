@@ -71,3 +71,21 @@ jobs:
       - name: dependencias
         run: pnpm install --frozen-lockfile
       - run: node herramientas/verificar.mjs ci
+  # La web (web/) es una aplicación aparte con su lockfile: tipos y lint propios. Sus tests con Postgres se añaden con la
+  # tarjeta H-CARRILES del plan de ejecución; hasta entonces se pasan en local en cada integración que toque web/.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web typecheck
+      - run: pnpm -C web lint

@@ -1,0 +1,144 @@
+.vista-conexiones:focus-visible {
+  outline-offset: -3px;
+}
+.lista-servicios {
+  list-style: none;
+  padding: 0;
+  margin: 1.75rem 0;
+  border-block: 1px solid var(--borde);
+}
+.conexiones-cuenta h1 {
+  margin-bottom: 0.75rem;
+}
+.servicio-cuenta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 1.55rem 0;
+  justify-items: start;
+  scroll-margin-block: 1.5rem;
+}
+.servicio-cuenta .boton:disabled {
+  color: var(--grafito);
+  background: var(--suave);
+  opacity: 1;
+}
+.servicio-cuenta + .servicio-cuenta {
+  border-top: 1px solid var(--regla);
+}
+.servicio-cuenta > header {
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+}
+.servicio-cuenta h2 {
+  margin-bottom: 0;
+}
+.servicio-cuenta > header .ayuda {
+  font-weight: 700;
+}
+@container (width < 24rem) {
+  .servicio-cuenta > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+}
+.servicio-cuenta > p {
+  max-width: 57ch;
+}
+.aviso-conexion {
+  padding: 0.85rem 1rem;
+  background: var(--lomo);
+  border-left: 3px solid var(--tinta);
+  margin-top: 1.25rem;
+  scroll-margin-block: 1.5rem;
+}
+.permisos-despacho a,
+.conexiones-cuenta a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.resumen-permisos {
+  margin-bottom: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.resumen-permisos span {
+  color: var(--grafito);
+}
+.filtro-proveedores {
+  margin: 1.35rem 0 0;
+  border: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  gap: clamp(0.7rem, 3cqi, 1.75rem);
+}
+.filtro-proveedores ~ .lista-servicios {
+  margin-top: 0;
+}
+.filtro-proveedores label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.85rem;
+  padding-inline: 0.15rem;
+  font-weight: 700;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  color: var(--grafito);
+}
+.filtro-proveedores input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.filtro-proveedores:disabled input {
+  cursor: wait;
+}
+.filtro-proveedores label:has(:checked) {
+  color: var(--tinta);
+  border-color: currentColor;
+}
+.filtro-proveedores label:has(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 0.1rem;
+}
+.filtro-proveedores label:hover {
+  color: var(--tinta);
+}
+.filtro-proveedores label span {
+  font-size: var(--detalle);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.aviso-conexion p {
+  margin-top: 0.25rem;
+}
+.operaciones-locales {
+  margin-bottom: 1.25rem;
+}
+.operaciones-locales p {
+  max-width: 57ch;
+}
+
+/* El ancla puede llegar antes que la fila. El foco también identifica el destino.
+   Extender el fondo al margen mantiene el título en su columna al pulsar Tab. */
+.servicio-cuenta:is(:target, :focus-within) {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  background: var(--papel);
+  box-shadow: inset 3px 0 var(--tinta);
+}
+.servicio-cuenta:focus-visible {
+  outline-offset: -2px;
+}

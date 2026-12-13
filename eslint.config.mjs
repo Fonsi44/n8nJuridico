@@ -23,6 +23,8 @@ export default defineConfig([
     'build/**',
     'next-env.d.ts',
     'herramientas/**',
+    // La web tiene su propia instalación y su propio lint (web/eslint.config.mjs); la CI la comprueba en su trabajo «web».
+    'web/**',
     'docs/**',
     'graphify-out/**',
     'tmp_codex/**',

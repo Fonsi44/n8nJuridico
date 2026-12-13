@@ -1,0 +1,736 @@
+.presentacion {
+  --ancho-muestra: min(86%, 76rem);
+  --solape: 5.5rem;
+  --aire: clamp(1.7rem, 2.7vw, 2.7rem);
+  min-width: 0;
+}
+.apertura {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  color: var(--texto-foto);
+  background: var(--negativo);
+  padding-block: clamp(2.6rem, 4vw, 4.35rem) calc(var(--solape) + clamp(2.65rem, 4vw, 4.45rem));
+}
+.apertura picture,
+.apertura::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.apertura picture {
+  overflow: clip;
+}
+.imagen-apertura {
+  width: 126%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: left 65%;
+}
+.apertura::after {
+  content: "";
+  background: var(--foto-izquierda);
+}
+.titular {
+  width: var(--ancho-muestra);
+  margin: auto;
+}
+.titular h1 {
+  font: 435 clamp(3.1rem, 1.15rem + 4.35vw, 5.25rem)/1.07 var(--legal);
+  letter-spacing: normal;
+  max-width: 16ch;
+  text-wrap: balance;
+}
+.titular p {
+  font-size: clamp(1.06rem, 0.85rem + 0.44vw, 1.3rem);
+  max-width: min(43%, 38ch);
+  text-wrap: pretty;
+  margin-block: 1.15rem 1.6rem;
+  line-height: 1.5;
+}
+.titular .linea {
+  gap: 1.15rem;
+  font-size: var(--detalle);
+}
+.titular .boton {
+  color: var(--tinta-foto);
+  background: var(--texto-foto);
+  border-color: transparent;
+  gap: 1.25rem;
+}
+.titular .boton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--texto-foto) 90%, var(--tinta-foto));
+}
+.titular .boton:focus-visible {
+  outline-color: var(--texto-foto);
+}
+.titular .boton svg {
+  transition: transform 0.18s ease-out;
+}
+.titular .boton:hover svg {
+  transform: translateY(0.16rem);
+}
+.ejemplo,
+.sin-ejemplo,
+.continuar,
+.acceso-publico {
+  width: var(--ancho-muestra);
+  margin-inline: auto;
+}
+.sin-ejemplo {
+  margin-top: 2rem;
+}
+.ejemplo {
+  position: relative;
+  margin-top: calc(-1 * var(--solape));
+  scroll-margin-top: 1rem;
+}
+.grabacion {
+  background: var(--papel);
+  border-radius: 0.82rem 0.82rem 0 0;
+  padding: 0 calc(var(--aire) - 0.65rem) 0 var(--aire);
+  min-height: 3.38rem;
+  justify-content: start;
+  gap: 1rem;
+  box-shadow: 0 -0.4rem 1rem var(--sombra);
+}
+.pestana-ejemplo {
+  align-self: stretch;
+  position: relative;
+  font-size: 0.94rem;
+  font-weight: 700;
+  gap: 0.62rem;
+}
+.pestana-ejemplo::after {
+  position: absolute;
+  content: "";
+  height: 0.2rem;
+  bottom: 0;
+  inset-inline: 0;
+  background: var(--carpetilla);
+  border-radius: 0.12rem 0.12rem 0 0;
+}
+.sin-registro {
+  border-inline-start: 1px solid var(--regla);
+  padding-inline-start: 1rem;
+}
+.grabacion button {
+  margin-left: auto;
+}
+.pareja {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  position: relative;
+  border-radius: 0 0 0.82rem 0.82rem;
+  background: var(--hoja);
+  box-shadow: var(--pliego);
+}
+.prueba-respuesta,
+.prueba-papel {
+  min-width: 0;
+  padding: 1.85rem var(--aire);
+}
+.prueba-respuesta {
+  container: respuesta / inline-size;
+}
+.prueba-respuesta h2 {
+  font: 465 clamp(1.7rem, 0.95rem + 1.5vw, 2.5rem)/1.15 var(--legal);
+}
+.prueba-respuesta h2 + p,
+.ley-ejemplo {
+  color: var(--grafito);
+  font-size: 0.94rem;
+  margin-top: 0.5rem;
+}
+.opciones-cita {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.24rem;
+  border-radius: var(--radio);
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 1.3rem;
+  background: var(--suave);
+  scroll-margin-top: 1rem;
+}
+.opciones-cita button {
+  font-size: var(--detalle);
+  padding: 0.5rem clamp(0.35rem, 0.75vw, 0.85rem);
+  border-radius: 0.35rem;
+  white-space: nowrap;
+}
+.opciones-cita button[aria-pressed="true"] {
+  background: var(--hoja);
+  box-shadow:
+    0 1px 5px var(--sombra),
+    0 0 0 1px var(--bisel);
+  text-decoration: underline;
+  text-underline-offset: 0.28em;
+}
+.frase-elegida {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 1rem;
+  margin-top: 1.15rem;
+  font: 410 clamp(1.08rem, 0.93rem + 0.35vw, 1.28rem)/1.6 var(--legal);
+}
+button.frase-elegida:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+.frase-elegida .ref-folio {
+  min-width: 2.22rem;
+  min-height: 1.75rem;
+  background: var(--cotejo);
+  color: var(--hoja);
+  border: 0;
+  font: 700 var(--detalle)/1.25 var(--interfaz);
+}
+.pista {
+  margin-top: 1.3rem;
+  max-width: 46ch;
+}
+.pista p:first-child {
+  font-size: 0.97rem;
+  margin-bottom: 1.1rem;
+}
+.pista .ayuda {
+  max-width: 52ch;
+}
+.abrir-parrafo {
+  display: flex;
+  align-items: center;
+  min-height: 2.2rem;
+  font-size: var(--detalle);
+  gap: 0.3rem;
+}
+.abrir-parrafo[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.abrir-parrafo:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.correspondencia {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--cotejo);
+}
+.prueba-papel {
+  background: color-mix(in srgb, var(--papel) 26%, var(--hoja));
+  border-left: 1px solid var(--bisel);
+  border-radius: 0 0 0.82rem;
+  scroll-margin-top: 1rem;
+}
+.cabecera-prueba {
+  gap: 0.77rem;
+  flex-wrap: nowrap;
+}
+.cabecera-prueba .numero-folio {
+  min-height: 1.85rem;
+  min-width: 2.25rem;
+  padding: 0.25rem 0.5rem;
+}
+.prueba-papel h3 {
+  font: 525 var(--titulo)/1.35 var(--legal);
+}
+.ley-ejemplo {
+  max-width: 54ch;
+}
+.extracto {
+  animation: llegada 0.36s cubic-bezier(0.15, 0.83, 0.3, 1) both;
+  font-size: clamp(1.08rem, 0.93rem + 0.35vw, 1.28rem);
+  margin-block: 1rem 0.45rem;
+}
+.extracto mark {
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.acciones-cita {
+  flex-wrap: wrap;
+  gap: 0.2rem 0.55rem;
+}
+.acciones-cita .firma {
+  margin: 0;
+  gap: 0.4rem;
+}
+.acciones-cita .preparar-cita {
+  font-size: var(--detalle);
+  text-decoration: none;
+  min-height: 2.1rem;
+  padding-block: 0.3rem;
+}
+.prueba-papel .regla {
+  margin-block: 0.5rem;
+  padding-top: 0.6rem;
+}
+.prueba-papel .regla h4 {
+  font-size: 0.94rem;
+}
+.prueba-papel .literal,
+.texto-completo {
+  max-height: 17rem;
+  margin: 0.8rem 0;
+  padding: 0.35rem 0.7rem 0.35rem 0;
+  border: none;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.comparar-primera {
+  font-size: var(--detalle);
+  font-weight: 700;
+  margin-inline-start: -0.6rem;
+  padding-inline: 0.6rem;
+}
+.respuesta-integra {
+  border-top: 1px solid var(--regla);
+  margin-top: 1.6rem;
+  padding-top: 0.4rem;
+}
+.respuesta-integra p {
+  margin-block: 1rem;
+}
+.respuesta-integra .ref-folio {
+  font-family: var(--interfaz);
+}
+.pareja summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: fit-content;
+  font-size: var(--detalle);
+  min-height: 2.65rem;
+  list-style: none;
+}
+.pareja summary::-webkit-details-marker {
+  display: none;
+}
+.pareja summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+}
+.pareja details[open] summary svg {
+  rotate: 180deg;
+}
+.contexto-publico {
+  border-top: 1px solid var(--regla);
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+}
+.datos-copia {
+  margin-top: 0.4rem;
+}
+.enlaces-norma {
+  gap: 0.5rem 1.3rem;
+  margin: 0.75rem 0;
+  font-size: var(--detalle);
+}
+.enlaces-norma a {
+  gap: 0.32rem;
+  text-decoration: none;
+}
+.enlaces-norma a:first-child {
+  font-weight: 700;
+}
+.enlaces-norma a:hover {
+  text-decoration: underline;
+}
+.prueba-papel .fuente {
+  max-width: none;
+}
+.volver-frase {
+  display: none;
+}
+.limite .mensaje-limite {
+  margin: 1.5rem 0;
+  font-size: var(--titulo);
+}
+.limite h3 {
+  margin-bottom: 1rem;
+}
+.intentos-publicos {
+  margin: 0 0 1.7rem;
+  padding-left: 1.2rem;
+}
+.intentos-publicos li {
+  margin-bottom: 0.55rem;
+}
+.leer-norma {
+  margin: 1rem 0 0.6rem;
+}
+.ejemplo > .avisos {
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 4rem;
+  margin-top: 1.2rem;
+  padding-top: 1.3rem;
+}
+.ejemplo > .avisos h4 {
+  color: var(--tinta);
+  grid-column: 1/-1;
+}
+.ejemplo > .avisos p {
+  margin: 0;
+  max-width: 56ch;
+}
+.enlace-explicacion {
+  margin-top: 1.8rem;
+  justify-content: space-between;
+  align-items: center;
+}
+.enlace-explicacion a {
+  font-weight: 700;
+  text-decoration: none;
+  gap: 0.4rem;
+}
+.enlace-explicacion a:hover {
+  text-decoration: underline;
+}
+.continuar,
+.acceso-publico {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(2rem, 6vw, 6rem);
+  align-items: center;
+  padding-block: clamp(3.2rem, 5vw, 5rem);
+}
+.continuar {
+  margin-top: 3rem;
+  border-top: 1px solid var(--regla);
+}
+.continuar h2,
+.acceso-publico h2 {
+  max-width: 19ch;
+  font: 440 clamp(1.85rem, 1rem + 2.2vw, 3.15rem)/1.14 var(--legal);
+}
+.continuar p,
+.acceso-publico p {
+  max-width: 48ch;
+  color: var(--grafito);
+}
+.continuar .boton {
+  margin-top: 1.25rem;
+  width: fit-content;
+}
+.acceso-publico {
+  padding-top: 0;
+}
+.acceso-publico p {
+  margin-top: 1.1rem;
+}
+.acceso-publico img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.8;
+  object-fit: cover;
+  object-position: center 37%;
+  border-radius: 0.8rem;
+}
+.buscar-portada {
+  margin-top: 1.25rem;
+  display: flex;
+  gap: 0.6rem;
+  max-width: 35rem;
+}
+.buscar-portada button {
+  flex: none;
+}
+@media (min-width: 821px) and (min-height: 851px) and (max-height: 1000px) {
+  .cabecera-publica {
+    min-height: 4.5rem;
+    padding-block: 0.75rem;
+  }
+  .apertura {
+    padding-block: 2.1rem calc(var(--solape) + 2.2rem);
+  }
+  .titular h1 {
+    font-size: clamp(3.2rem, 1rem + 4vw, 4.35rem);
+  }
+  .titular p {
+    margin-block: 0.9rem 1.15rem;
+  }
+  .prueba-papel,
+  .prueba-respuesta {
+    padding-block: 1.55rem;
+  }
+}
+@media (min-width: 821px) and (max-height: 850px) {
+  .cabecera-publica {
+    min-height: 4rem;
+    padding-block: 0.65rem;
+  }
+  .apertura {
+    padding-block: 2rem calc(var(--solape) + 2.1rem);
+  }
+  .titular h1 {
+    max-width: 21ch;
+    font-size: clamp(3rem, 1.1rem + 3.8vw, 4.1rem);
+  }
+  .titular p {
+    margin-block: 0.85rem 1.15rem;
+  }
+  .prueba-papel,
+  .prueba-respuesta {
+    padding-block: 1.4rem;
+  }
+  .acciones-cita {
+    margin-top: 0.3rem;
+  }
+}
+@media (max-width: 1100px) {
+  .presentacion {
+    --ancho-muestra: 91%;
+    --aire: 1.6rem;
+  }
+  .titular p {
+    max-width: 49%;
+  }
+  .titular .linea {
+    gap: 0.65rem;
+  }
+  .grabacion {
+    gap: 0.6rem;
+  }
+  .opciones-cita button {
+    padding-inline: 0.42rem;
+    font-size: 0.84rem;
+  }
+}
+@media (max-width: 820px) {
+  .presentacion {
+    --ancho-muestra: min(92%, 40rem);
+    --aire: 1.1rem;
+    --solape: 2.55rem;
+  }
+  .apertura {
+    padding-block: 1.2rem calc(var(--solape) + 1.2rem);
+  }
+  .apertura::after {
+    background: var(--foto-compacta);
+  }
+  .titular h1 {
+    font-size: clamp(2.35rem, 1.36rem + 4.4vw, 3.4rem);
+    max-width: 16ch;
+  }
+  .titular p {
+    font-size: 1rem;
+    line-height: 1.45;
+    margin-block: 0.6rem 0.9rem;
+    max-width: min(98%, 38ch);
+  }
+  .titular .boton.grande {
+    font-size: 0.94rem;
+    gap: 0.75rem;
+    min-height: 2.65rem;
+    padding-inline: 0.85rem;
+  }
+  .grabacion {
+    gap: 0.2rem;
+    padding-inline: 0.9rem 0.65rem;
+    min-height: 2.9rem;
+  }
+  .grabacion button.compacto {
+    gap: 0.3rem;
+    padding: 0.45rem 0.15rem;
+    min-height: 2.7rem;
+  }
+  .pestana-ejemplo {
+    font-size: var(--detalle);
+    gap: 0.5rem;
+  }
+  .sin-registro,
+  .correspondencia {
+    display: none;
+  }
+  .pareja {
+    grid-template-columns: minmax(0, 1fr);
+    container: respuesta / inline-size;
+  }
+  .prueba-respuesta {
+    padding-block: 0.85rem 0.4rem;
+  }
+  .prueba-respuesta h2 {
+    font-size: 1.4rem;
+  }
+  .prueba-respuesta h2 + p {
+    font-size: var(--detalle);
+    margin-top: 0.3rem;
+  }
+  .opciones-cita {
+    margin-top: 0.45rem;
+    gap: 0.12rem;
+    padding: 0.17rem;
+    width: 100%;
+  }
+  .opciones-cita button {
+    flex-grow: 1;
+    text-align: center;
+    padding: 0.4rem 0.24rem;
+    font-size: 0.82rem;
+  }
+  .frase-elegida {
+    margin-top: 0.5rem;
+    font-size: 1rem;
+    gap: 0.48rem;
+  }
+  .pista {
+    order: 1;
+    margin: 0;
+    padding: 1.15rem var(--aire);
+    max-width: unset;
+  }
+  .pareja:not(.limite) .prueba-respuesta {
+    container: none;
+    display: contents;
+  }
+  .pareja:not(.limite) .prueba-respuesta > :not(.pista) {
+    margin-inline: var(--aire);
+    width: auto;
+  }
+  .pareja:not(.limite) h2 {
+    padding-top: 0.9rem;
+  }
+  .pareja .respuesta-integra summary {
+    min-height: 2.25rem;
+  }
+  .respuesta-integra {
+    margin-top: 0.14rem;
+    border: none;
+    padding: 0;
+  }
+  .prueba-papel {
+    border: 0;
+    border-top: 1px solid var(--regla);
+    border-radius: 0 0 0.82rem 0.82rem;
+    padding-block: 0.67rem 1.2rem;
+  }
+  .volver-frase {
+    display: flex;
+    gap: 0.42rem;
+    font-weight: 700;
+    padding-inline: 0;
+    font-size: var(--detalle);
+    min-height: 2.45rem;
+    margin: 0;
+    padding-block: 0.45rem;
+  }
+  .cabecera-prueba {
+    gap: 0.55rem;
+  }
+  .cabecera-prueba h3 {
+    font-size: 1.05rem;
+  }
+  .ley-ejemplo {
+    font-size: 0.84rem;
+    margin-top: 0.32rem;
+  }
+  .extracto {
+    font-size: 1rem;
+    margin-block: 0.5rem 0.15rem;
+  }
+  .abrir-parrafo {
+    min-height: 1.9rem;
+  }
+  .acciones-cita .preparar-cita,
+  .acciones-cita .firma {
+    font-size: 0.83rem;
+  }
+  .prueba-papel .regla {
+    margin-top: 0.42rem;
+    padding-top: 0.25rem;
+  }
+  .ejemplo > .avisos {
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+  }
+  .enlace-explicacion {
+    gap: 0.75rem;
+    font-size: 0.95rem;
+  }
+  .continuar,
+  .acceso-publico {
+    grid-template-columns: 1fr;
+    gap: 1.4rem;
+    padding-block: 2.35rem;
+  }
+  .acceso-publico {
+    padding-top: 0;
+  }
+  .acceso-publico h2,
+  .continuar h2 {
+    max-width: unset;
+  }
+  .buscar-portada {
+    flex-wrap: wrap;
+  }
+  .buscar-portada input {
+    flex: 1;
+    min-width: min(100%, 12rem);
+  }
+}
+@container respuesta (width < 22rem) {
+  .opciones-cita {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .opciones-cita button {
+    text-align: center;
+    min-height: 2.5rem;
+  }
+}
+@media (max-width: 370px) {
+  .grabacion svg {
+    display: none;
+  }
+  .prueba-papel .regla {
+    font-size: 0.88rem;
+  }
+}
+
+.prueba-papel .regla {
+  scroll-margin-top: 1rem;
+}
+.cabeza-regla select {
+  padding: 0.3rem 0.4rem;
+  border-radius: 0.32rem;
+  font-size: var(--detalle);
+  margin-left: auto;
+  min-width: 0;
+}
+@media (max-width: 820px) {
+  .prueba-papel .regla h4 {
+    font-size: 0.875rem;
+  }
+  .cabeza-regla select {
+    font-size: 0.83rem;
+    padding-inline: 0.2rem;
+  }
+}
+@media (max-width: 450px) {
+  .apertura {
+    padding-block: 1.1rem calc(var(--solape) + 1.05rem);
+  }
+  .titular h1 {
+    max-width: 100%;
+    font-size: clamp(1.8rem, 8.35vw, 2.4rem);
+  }
+  .titular p {
+    margin-block: 0.48rem 0.7rem;
+  }
+}

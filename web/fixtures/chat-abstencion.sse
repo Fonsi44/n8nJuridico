@@ -1,0 +1,36 @@
+event: progress
+data: {"type":"planning"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"Honduras décimo cuarto salario décimo cuarto mes plazo para reclamar"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"Honduras décimo cuarto salario décimo cuarto mes"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"Honduras décimo cuarto salario"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"Honduras"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1967-7305","blockId":"asegundo"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1967-7305","blockId":"aseptimo"}
+
+event: progress
+data: {"type":"fetching","normaId":"BOE-A-1967-7305","blockId":"aoctavo"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"Honduras trabajo décimo cuarto mes de salario"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"Honduras trabajo"}
+
+event: progress
+data: {"type":"searching","source":"boe","terms":"Honduras"}
+
+event: final
+data: {"kind":"abstention","reason":"sin_evidencia","message":"La evidencia encontrada no responde a la pregunta","tried":[{"source":"boe","terms":"Honduras décimo cuarto salario décimo cuarto mes plazo para reclamar"},{"source":"boe","terms":"Honduras décimo cuarto salario décimo cuarto mes"},{"source":"boe","terms":"Honduras décimo cuarto salario"},{"source":"boe","terms":"Honduras"},{"source":"boe","terms":"Honduras trabajo décimo cuarto mes de salario"},{"source":"boe","terms":"Honduras trabajo"},{"source":"boe","terms":"Honduras"}],"candidates":[{"source":"boe","id":"BOE-A-1967-7305","titulo":"Instrumento de ratificación del Tratado de Doble Nacionalidad entre el Estado Español y la República de Honduras.","rango":"Acuerdo Internacional","ambito":"Estatal","fechaVigencia":"1967-04-25","vigenciaAgotada":false,"fechaDerogacion":null,"anulada":false,"fechaActualizacion":"20251216T103643Z","url":"https://www.boe.es/buscar/act.php?id=BOE-A-1967-7305","urlEli":"https://www.boe.es/eli/es/ai/1966/06/15/(1)"}],"notices":["La consolidación del BOE solo refleja modificaciones y derogaciones expresas y tarda de 1 a 3 días en aplicar una modificación publicada. Cada cita muestra la fecha de su última actualización consolidada.","El texto consolidado es informativo. Para fines jurídicos vale el texto del diario oficial.","La herramienta no sustituye el asesoramiento profesional."],"conversationId":"993d7730-9529-4703-95f5-23ca5bd73c9e"}
+

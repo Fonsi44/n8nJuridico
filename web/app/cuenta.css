@@ -1,0 +1,201 @@
+.cuenta-invitado,
+.cuenta-activa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.cuenta-invitado .boton {
+  margin: 0 0.35rem 0.35rem;
+  background: var(--hoja);
+}
+.cuenta-correo {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.94rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cuenta-correo svg {
+  margin-top: 0.08rem;
+}
+.cuenta-activa .error {
+  padding-inline: 0.8rem;
+  font-size: 0.94rem;
+}
+.cuenta-dialogo {
+  width: min(28rem, 94vw);
+  overscroll-behavior: contain;
+}
+.cuenta-dialogo .cuerpo-dialogo {
+  padding: clamp(1.15rem, 5vw, 2rem);
+}
+.cuenta-dialogo .cuerpo-dialogo > header {
+  border-bottom: 3px double var(--borde);
+  padding-bottom: 0.85rem;
+}
+.cuenta-dialogo h2 {
+  font: 550 clamp(1.6rem, 6vw, 2rem)/1.2 var(--legal);
+  letter-spacing: normal;
+}
+.cuenta-formulario,
+.cuenta-campo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cuenta-formulario {
+  gap: 1.1rem;
+}
+.cuenta-formulario > p:first-child {
+  color: var(--grafito);
+}
+.cuenta-campo {
+  font-weight: 700;
+  gap: 0.3rem;
+}
+.cuenta-campo input,
+.cuenta-campo .ayuda {
+  font-weight: 400;
+}
+.cuenta-clave {
+  position: relative;
+}
+.cuenta-clave input {
+  padding-right: 3.2rem;
+}
+.cuenta-clave .icono {
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cuenta-alternativa {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 0.35rem;
+  border-top: 1px solid var(--regla);
+  margin-top: 1.35rem;
+  padding-top: 0.85rem;
+}
+.cuenta-alternativa button {
+  min-height: 2.75rem;
+  padding-inline: 0.25rem;
+  text-underline-offset: 0.22em;
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+.cuenta-externo,
+.entrar-localhost {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+}
+.cuenta-externo {
+  border-top: 1px solid var(--regla);
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+}
+.entrar-localhost {
+  gap: 0.35rem;
+}
+.entrar-localhost .ayuda {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+.entrar-localhost .ayuda svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 0.2rem;
+}
+.cuenta-externo .acceso-proveedor {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0.6875rem;
+  min-height: 2.5625rem;
+  font: 500 0.875rem/1.25rem var(--tipo-google);
+  color: var(--texto-google);
+  background: var(--fondo-acceso);
+  border: 1px solid var(--borde-google);
+  border-radius: 0.25rem;
+  text-align: start;
+  text-decoration: none;
+}
+.cuenta-externo .acceso-microsoft {
+  gap: 0.6875rem;
+  font: 600 0.9375rem/1.25rem var(--tipo-microsoft);
+  color: var(--texto-microsoft);
+  border-color: var(--borde-microsoft);
+  border-radius: 0;
+}
+.simbolo-proveedor {
+  display: flex;
+  flex: none;
+}
+.simbolo-proveedor img {
+  object-fit: contain;
+}
+.cuenta-externo .acceso-proveedor:hover:not(:disabled, :focus-visible) {
+  background: var(--fondo-acceso);
+  box-shadow: 0 0.12rem 0.45rem var(--sombra);
+  outline: 1px solid currentColor;
+  outline-offset: -2px;
+}
+.acceso-proveedor:disabled {
+  opacity: 1;
+  cursor: wait;
+}
+.acceso-proveedor:disabled span {
+  color: var(--texto-microsoft);
+}
+
+@media (max-width: 22rem) {
+  .cuenta-acceso {
+    max-width: calc(100vw - 1.5rem);
+  }
+  .cuenta-acceso .cuerpo-dialogo {
+    padding: 1rem;
+  }
+  .cuenta-alternativa {
+    font-size: 0.9375rem;
+    column-gap: 0.2rem;
+  }
+}
+@media (max-width: 32rem) and (max-height: 48rem) {
+  .cuenta-acceso .cuerpo-dialogo > header {
+    padding-bottom: 0.55rem;
+    margin-bottom: 0.65rem;
+  }
+  .cuenta-acceso .cuenta-formulario {
+    gap: 0.75rem;
+  }
+  .cuenta-externo {
+    margin-top: 0.85rem;
+    padding-top: 0.7rem;
+  }
+  .cuenta-alternativa {
+    margin-top: 0.75rem;
+    padding-top: 0.25rem;
+  }
+}
+
+.enlace-permiso {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 0 0.18rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font-weight: 700;
+}
+.enlace-permiso span {
+  white-space: nowrap;
+  font-weight: 400;
+}

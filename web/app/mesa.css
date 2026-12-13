@@ -1,0 +1,594 @@
+.mesa {
+  display: grid;
+  height: 100dvh;
+  grid-template-rows: var(--alto-barra) minmax(0, 1fr);
+  grid-template-columns: var(--ancho-carril) minmax(0, 1fr);
+}
+.barra {
+  display: flex;
+  align-items: center;
+  grid-column: 1/-1;
+  background: var(--hoja);
+  border-bottom: 1px solid var(--regla);
+}
+.identidad {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  width: var(--ancho-carril);
+  padding-inline: 1.13rem 0.6rem;
+}
+.identidad .marca {
+  font-size: 1.31rem;
+  gap: 0.43rem;
+}
+.identidad .marca svg {
+  width: 26px;
+  height: 26px;
+}
+.identidad .plegar-expedientes {
+  color: var(--grafito);
+  min-height: 2.1rem;
+  min-width: 2.1rem;
+  padding: 0.4rem;
+}
+.titulo-barra {
+  padding-inline: 0.74rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.separador-barra {
+  color: var(--grafito);
+}
+.controles {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-left: auto;
+  padding-inline: 1.25rem;
+}
+.boton-ordenes {
+  gap: 0.5rem;
+  font-size: 0.94rem;
+  min-height: 2.2rem;
+  padding: 0.36rem 0.6rem;
+}
+.boton-ordenes kbd {
+  background: var(--suave);
+  margin-left: 0.5rem;
+}
+.paleta .lista {
+  max-height: min(50dvh, 26rem);
+  overflow: auto;
+  padding: 0.65rem 0.2rem;
+}
+.paleta .lista button {
+  border: 0;
+  border-radius: var(--radio);
+  padding: 0.74rem;
+}
+.paleta .lista button:focus-visible {
+  background: var(--papel);
+  outline-offset: -2px;
+}
+.teclas-paleta {
+  border-top: 1px solid var(--regla);
+  padding-top: 0.9rem;
+  gap: 0.4rem;
+}
+.teclas-paleta kbd:nth-child(n + 3) {
+  margin-left: 0.3rem;
+}
+.abrir-menu,
+.abrir-folios,
+.carril[hidden] {
+  display: none;
+}
+.mesa[data-plegado="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mesa[data-plegado="true"] .identidad {
+  width: auto;
+  gap: 1.25rem;
+}
+.mesa[data-plegado="true"] .plegar-expedientes {
+  background: var(--papel);
+  color: var(--tinta);
+}
+.carril,
+.interior-lateral,
+.centro,
+.folios,
+.lectura,
+.atajos,
+.dialogo-consulta,
+.sin-folios {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.carril,
+.folios,
+.interior-lateral,
+.lectura,
+.centro,
+.en-blanco {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.carril,
+.izquierda {
+  background: var(--papel);
+}
+.carril {
+  border-right: 1px solid var(--regla);
+}
+.atajos {
+  gap: 0.26rem;
+  padding: 1rem 0.85rem;
+}
+.atajos .accion,
+.atajos .boton,
+.pie-carril .accion,
+.pie-carril .boton,
+.historial .accion,
+.expedientes .accion {
+  min-height: 2.38rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.94rem;
+  gap: 0.65rem;
+}
+.atajos .accion-nueva {
+  justify-content: start;
+  padding-inline: 0.86rem;
+  margin-bottom: 0.35rem;
+}
+.atajos .accion:hover,
+.pie-carril .accion:hover,
+.historial .accion:hover,
+.expedientes .accion:hover {
+  background: var(--hoja);
+}
+.expedientes,
+.historial {
+  margin: 0 0 0.95rem 1rem;
+  border-top: 1px solid var(--regla);
+}
+.expedientes h2,
+.cabecera-folios,
+.historial h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.96rem;
+  padding-block: 0.9rem 0.7rem;
+}
+.expedientes > .ayuda,
+.historial > .ayuda {
+  margin: 0 1.15rem 0.5rem 0.1rem;
+}
+.pie-carril {
+  margin-top: auto;
+  padding: 0.8rem;
+  border-top: 1px solid var(--regla);
+}
+.historial a {
+  margin-right: 0.65rem;
+}
+.consulta-abre {
+  display: block;
+  padding: 0.6rem;
+  text-decoration: none;
+  border-radius: 0.38rem;
+  min-height: 2.38rem;
+  font-size: 0.93rem;
+}
+.consulta-abre:hover,
+.consulta-abre[aria-current] {
+  background: var(--hoja);
+  text-decoration: underline;
+}
+.consulta-abre[aria-current] {
+  font-weight: 700;
+}
+.historial > .consulta-abre span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.3;
+}
+.paneles {
+  min-width: 0;
+  min-height: 0;
+}
+.paneles.iniciales {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(19.75rem, 1fr);
+}
+.zona-interna {
+  min-width: 0;
+  min-height: 0;
+}
+.centro,
+.folios {
+  height: 100%;
+  container-type: inline-size;
+}
+.centro {
+  background: var(--hoja);
+}
+.separador-ajustable {
+  position: relative;
+  display: grid;
+  align-items: center;
+  width: 5px;
+  cursor: col-resize;
+  background: var(--papel);
+  border-inline-start: 1px solid var(--regla);
+}
+.tirador {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 3.3rem;
+  width: 0.31rem;
+  background: var(--canto);
+  border-radius: 0.3rem;
+}
+.separador-ajustable:is(:hover, :focus-visible, [data-separator="active"]) .tirador {
+  background: var(--tinta);
+}
+.separador-ajustable:focus-visible {
+  outline-offset: -2px;
+}
+.lectura {
+  flex: 1;
+  padding: 1.65rem clamp(1.15rem, 6cqi, 3.8rem);
+}
+.dialogo-consulta {
+  flex: 1;
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
+.en-blanco {
+  padding-block: clamp(2rem, 8vh, 6rem) max(1.2rem, env(safe-area-inset-bottom));
+}
+.en-blanco .lectura,
+.propuestas {
+  flex: none;
+  overflow: visible;
+  width: min(100%, 43rem);
+  margin-inline: auto;
+  padding: 0 clamp(1.15rem, 5cqi, 2rem);
+}
+.en-blanco .lectura {
+  margin-top: auto;
+}
+.propuestas {
+  margin-block: clamp(1.5rem, 4vh, 3rem) auto;
+  padding-bottom: clamp(1.8rem, 9vh, 7rem);
+}
+.inicio h1 {
+  font-size: clamp(1.85rem, 5.25cqi, 2.7rem);
+  font-weight: 475;
+  line-height: 1.21;
+  letter-spacing: normal;
+}
+.inicio p {
+  margin-block: 0.78rem 1.48rem;
+  color: var(--grafito);
+  font-size: 1.04rem;
+  max-width: 54ch;
+}
+.propuestas h2 {
+  font-size: 0.94rem;
+  margin-bottom: 0.68rem;
+}
+.ejemplos {
+  display: grid;
+  border-top: 1px solid var(--regla);
+}
+.ejemplos button {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3rem;
+  padding: 0.65rem 0.3rem;
+  border-bottom: 1px solid var(--regla);
+  font-size: 0.96rem;
+}
+.ejemplos button svg {
+  color: var(--grafito);
+}
+.ejemplos button svg:last-child {
+  margin-left: auto;
+  transition: transform 150ms ease-out;
+}
+.ejemplos button:hover svg:last-child {
+  transform: translate(-0.15rem, -0.15rem);
+}
+.ejemplos button:hover:not(:disabled) {
+  background: var(--suave);
+}
+.compositor {
+  flex: none;
+  width: min(100%, 43rem);
+  margin-inline: auto;
+  padding: 0.9rem clamp(1.15rem, 5cqi, 2rem) 0;
+}
+.en-blanco .compositor {
+  padding-top: 0;
+}
+.campo-pregunta {
+  padding: 0.95rem 1.1rem 0.83rem;
+  border: 1px solid var(--borde);
+  background: var(--hoja);
+  box-shadow: 0 0.33rem 1.05rem var(--sombra);
+  border-radius: 0.92rem;
+}
+.campo-pregunta:focus-within {
+  outline: 2px solid var(--tinta);
+  outline-offset: 2px;
+}
+.campo-pregunta textarea {
+  display: block;
+  background: none;
+  font-size: 1.05rem;
+  resize: none;
+  field-sizing: content;
+  min-height: 3.2rem;
+  max-height: 23dvh;
+  border: 0;
+  padding: 0;
+  outline: none;
+}
+.en-blanco textarea {
+  min-height: 4.7rem;
+}
+.campo-pregunta .ambito {
+  gap: 0.45rem;
+}
+.campo-pregunta .salto {
+  margin-left: auto;
+}
+.campo-pregunta .boton {
+  flex: none;
+}
+.estado-consulta {
+  flex: none;
+  align-self: center;
+  text-align: center;
+  padding: 0.65rem 1rem 0;
+  max-width: 100%;
+}
+.estado-consulta button {
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+  font-weight: 700;
+  min-height: 1.65rem;
+}
+.folios {
+  background: var(--papel);
+}
+.cabecera-folios {
+  padding: 0.94rem 1.2rem;
+  border-bottom: 1px solid var(--regla);
+}
+.sin-folios {
+  margin-inline: auto;
+  width: min(100%, 31rem);
+  padding: 1.45rem clamp(1.05rem, 6cqi, 2rem);
+  gap: 1.75rem;
+}
+.sin-folios h3 {
+  font: 525 1.3rem/1.35 var(--legal);
+  margin-bottom: 0.7rem;
+}
+.sin-folios p {
+  color: var(--grafito);
+}
+.buscar-en-mesa {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 0.55rem;
+}
+.buscar-en-mesa input {
+  padding: 0.68rem 2.8rem 0.68rem 0.75rem;
+}
+.buscar-en-mesa button {
+  position: absolute;
+  right: 0.16rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--tinta);
+}
+.guia-folio img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+  aspect-ratio: 1.95;
+  object-position: center 55%;
+  border-radius: 0.48rem;
+  margin-bottom: 1.09rem;
+}
+.guia-folio p {
+  font-size: 0.96rem;
+  line-height: 1.52;
+}
+.guia-folio a {
+  font-size: 0.95rem;
+  font-weight: 700;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+.lateral {
+  margin: 0;
+  width: min(100%, 26rem);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: none;
+  border-radius: 0;
+}
+.derecha {
+  margin-left: auto;
+  background: var(--papel);
+}
+.lateral .cuerpo-dialogo {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  height: 100%;
+}
+.lateral .cuerpo-dialogo > header {
+  margin: 0;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--regla);
+}
+.interior-lateral {
+  flex: 1;
+  container-type: inline-size;
+}
+@container (width < 590px) {
+  .campo-pregunta .salto {
+    display: none;
+  }
+  .campo-pregunta textarea {
+    font-size: 1rem;
+  }
+  .campo-pregunta {
+    padding: 0.85rem;
+  }
+}
+@container (width < 380px) {
+  .campo-pregunta .ambito {
+    font-size: 0.8rem;
+  }
+  .compositor .campo-pregunta button {
+    padding-inline: 0.7rem;
+  }
+  .campo-pregunta .ambito svg {
+    display: none;
+  }
+  .propuestas h2 {
+    font-size: 0.9rem;
+  }
+}
+@media (max-width: 959px) {
+  .paneles.iniciales {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .folios {
+    display: none;
+  }
+  .abrir-folios {
+    display: flex;
+  }
+}
+@media (max-width: 760px) {
+  :root {
+    --alto-barra: 3.6rem;
+    --margen: 1.05rem;
+  }
+  .mesa {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .carril,
+  .titulo-barra,
+  .separador-barra,
+  .boton-ordenes span,
+  .boton-ordenes kbd,
+  .plegar-expedientes,
+  .barra .separador {
+    display: none;
+  }
+  .abrir-menu {
+    display: flex;
+    margin-left: 0.3rem;
+  }
+  .identidad {
+    padding-left: 0.2rem;
+    width: auto;
+  }
+  .marca {
+    font-size: 1.32rem;
+    gap: 0.3rem;
+  }
+  .marca svg {
+    width: 25px;
+  }
+  .controles {
+    gap: 0.12rem;
+    padding: 0 0.35rem;
+  }
+  .boton-ordenes {
+    padding: 0.6rem;
+  }
+  .tema {
+    position: relative;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+  }
+  .tema select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+  }
+  .tema:focus-within {
+    outline: 3px solid var(--tinta);
+  }
+  .lectura {
+    padding-block: 1.1rem;
+  }
+  .inicio p {
+    font-size: 1rem;
+  }
+  .compositor {
+    padding: 0.5rem 0.91rem 0;
+  }
+  .campo-pregunta textarea {
+    max-height: 17dvh;
+  }
+  .estado-consulta {
+    font-size: 0.85rem;
+    padding-inline: 0.8rem;
+  }
+  .en-blanco {
+    padding-top: clamp(1.6rem, 6.6vh, 4rem);
+  }
+  .propuestas {
+    margin-top: 1.85rem;
+  }
+}
+@media (max-width: 350px) {
+  .identidad {
+    padding: 0;
+  }
+  .identidad .marca {
+    font-size: 1.1rem;
+    gap: 0.26rem;
+  }
+  .identidad .marca svg {
+    width: 22px;
+  }
+  .controles {
+    padding: 0;
+    gap: 0;
+  }
+  .controles .icono,
+  .controles .accion {
+    min-width: 2.3rem;
+    padding-inline: 0.4rem;
+  }
+}

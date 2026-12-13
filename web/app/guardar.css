@@ -1,0 +1,72 @@
+.guardar-nuevo {
+  padding-right: 0.6rem;
+}
+.guardar-nuevo .accion {
+  width: 100%;
+  padding-inline: 0.4rem;
+  font-weight: 700;
+}
+.guardar-turno {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1rem;
+  padding-top: 1.4rem;
+}
+.guardar-turno .boton {
+  text-align: center;
+}
+.guardar-turno p {
+  font-size: 0.95rem;
+}
+.guardar-turno a {
+  font-weight: 700;
+}
+.guardar-dialogo {
+  overscroll-behavior: contain;
+}
+.guardar-dialogo .cuerpo-dialogo {
+  padding: clamp(1.1rem, 5vw, 1.8rem);
+}
+.guardar-dialogo .cuerpo-dialogo > header {
+  border-bottom: 3px double var(--borde);
+  padding-bottom: 0.85rem;
+}
+.guardar-dialogo h2 {
+  font: 550 clamp(1.4rem, 5vw, 1.8rem)/1.25 var(--legal);
+  letter-spacing: normal;
+}
+.guardar-formulario {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.15rem;
+}
+.guardar-formulario label {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+.guardar-formulario select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.guardar-alcance {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  border-left: 2px solid var(--borde);
+  padding: 0.85rem;
+  background: var(--papel);
+  font-size: 0.95rem;
+}
+.guardar-alcance svg {
+  margin-top: 0.12rem;
+}
+.guardar-alcance p + p {
+  margin-top: 0.45rem;
+}
+@media (max-width: 480px) {
+  .guardar-turno .boton {
+    width: 100%;
+  }
+}
