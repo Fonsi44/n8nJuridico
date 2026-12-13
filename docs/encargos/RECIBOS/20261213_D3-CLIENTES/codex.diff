@@ -1,0 +1,1362 @@
+diff --git a/web/app/api/expedientes/[id]/clientes/conflictos/route.ts b/web/app/api/expedientes/[id]/clientes/conflictos/route.ts
+new file mode 100644
+index 0000000..d1c3cb5
+--- /dev/null
++++ b/web/app/api/expedientes/[id]/clientes/conflictos/route.ts
+@@ -0,0 +1,28 @@
++import { z } from "zod";
++import { conClientes, type RutaCliente } from "../../../../../../lib/clientes/api";
++import {
++  comprobarConflictos,
++  consulta,
++  decision,
++  registrarDecision,
++} from "../../../../../../lib/clientes/revision";
++import { cuerpo, fallo, json } from "../../../../../../lib/http";
++
++const solicitud = z.discriminatedUnion("accion", [
++  consulta
++    .extend({ accion: z.literal("comprobar") })
++    .transform(({ accion, ...entrada }) => ({ accion, entrada })),
++  decision
++    .extend({ accion: z.literal("decidir") })
++    .transform(({ accion, ...entrada }) => ({ accion, entrada })),
++]);
++
++export function POST(req: Request, ruta: RutaCliente) {
++  return conClientes(req, ruta, async (a) => {
++    const datos = await cuerpo(req, solicitud);
++    if (!datos) return fallo("Revise los datos de la comprobación.");
++    return datos.accion === "comprobar"
++      ? json(await comprobarConflictos(a, datos.entrada))
++      : json(await registrarDecision(a, datos.entrada), 201);
++  });
++}
+diff --git a/web/app/expedientes/[id]/page.tsx b/web/app/expedientes/[id]/page.tsx
+index 90444d2..0598cc0 100644
+--- a/web/app/expedientes/[id]/page.tsx
++++ b/web/app/expedientes/[id]/page.tsx
+@@ -1,4 +1,5 @@
+ import { FichaAsunto } from "../../../componentes/expedientes/FichaAsunto";
++import { Conflictos } from "../../../componentes/clientes/Conflictos";
+ import { contarClientes } from "@/lib/clientes/registro";
+ import { fuentesVisibles } from "@/lib/clientes/contactos";
+ import { servicioCorreo } from "@/lib/correo/contrato";
+@@ -31,6 +32,7 @@ export default async function Pagina({ params }: { params: Promise<{ id: string
+     return (
+       <>
+         <FichaAsunto key={"ficha-" + id} id={id} />
++        <Conflictos key={"conflictos-" + id} expediente={expediente} />
+         <Asunto
+           key={id}
+           motorActivo={!!motorDisponible()}
+diff --git a/web/componentes/clientes/Conflictos.tsx b/web/componentes/clientes/Conflictos.tsx
+new file mode 100644
+index 0000000..5a2b783
+--- /dev/null
++++ b/web/componentes/clientes/Conflictos.tsx
+@@ -0,0 +1,225 @@
++"use client";
++
++import { useRef, useState, type FormEvent } from "react";
++import { interviniente } from "../../lib/clientes/conflictos";
++import type { Consulta, Vista } from "../../lib/clientes/revision";
++import type { Expediente } from "../../lib/expedientes/contrato";
++
++type Datos = { expediente: Pick<Expediente, "id" | "acceso" | "compartido"> };
++type Revision = Vista & { consulta: Consulta };
++
++function Campos() {
++  return (
++    <>
++      <div className="linea">
++        <label>
++          Papel
++          <select name="papel" defaultValue="contrario">
++            {interviniente.shape.papel.options.map((papel) => (
++              <option key={papel}>{papel}</option>
++            ))}
++          </select>
++        </label>
++        <label>
++          Nombre
++          <input name="nombre" required maxLength={120} />
++        </label>
++        <label>
++          Documento
++          <input name="documento" maxLength={120} />
++        </label>
++        <label>
++          Grupo
++          <input name="grupo" maxLength={120} />
++        </label>
++      </div>
++      <p className="ayuda">
++        Indique el grupo o el papel de representante si procede. El cotejo no los deduce.
++      </p>
++      <label>
++        <input type="checkbox" required /> Solo uso datos de prueba, sin datos reales de terceros
++      </label>
++    </>
++  );
++}
++
++function Resultado({ aviso }: Vista) {
++  return (
++    <>
++      <div role="status">
++        {aviso.estado === "posible_coincidencia" ? (
++          <>
++            <h3>Posible coincidencia</h3>
++            <p>Revise las coincidencias por {aviso.motivos.join(", ")}.</p>
++          </>
++        ) : (
++          <p>Revise también los antecedentes que no constan aquí.</p>
++        )}
++      </div>
++      <p>Este registro no acredita autorización escrita ni habilita para actuar o enviar.</p>
++      <div className="linea">
++        <label>
++          <input required type="radio" name="decision" value="aceptar" /> Aceptar
++        </label>
++        <label>
++          <input type="radio" name="decision" value="pedir_autorizacion" /> Pedir autorización
++        </label>
++        <label>
++          <input type="radio" name="decision" value="rechazar" /> Rechazar
++        </label>
++        <label>
++          Referencia escrita (opcional)
++          <input name="referencia" maxLength={120} />
++        </label>
++      </div>
++    </>
++  );
++}
++
++const opcional = (datos: FormData, campo: string) => String(datos.get(campo)).trim() || null;
++
++function Formulario({ expediente }: Datos) {
++  const [vista, mostrar] = useState<Revision | null>(null);
++  const [ocupado, esperar] = useState(false);
++  const [error, avisar] = useState("");
++  const [guardada, guardar] = useState(false);
++  const formulario = useRef<HTMLFormElement>(null);
++
++  function editar() {
++    mostrar(null);
++    avisar("");
++    guardar(false);
++  }
++
++  async function enviar(datos: object, consulta?: Consulta) {
++    esperar(true);
++    avisar("");
++    try {
++      const respuesta = await fetch("/api/expedientes/" + expediente.id + "/clientes/conflictos", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify(datos),
++      });
++      if (respuesta.status === 409) {
++        mostrar(null);
++        avisar("La revisión o el acceso ha cambiado. Vuelva a comprobar.");
++      } else if (consulta && respuesta.status === 200) {
++        const resultado: Vista = await respuesta.json();
++        mostrar({ ...resultado, consulta });
++      } else if (!consulta && respuesta.status === 201) {
++        mostrar(null);
++        formulario.current?.reset();
++        guardar(true);
++      } else {
++        throw Error();
++      }
++    } catch {
++      mostrar(null);
++      avisar(
++        consulta ? "No se pudo completar la comprobación." : "No se pudo registrar la decisión.",
++      );
++    } finally {
++      esperar(false);
++    }
++  }
++
++  function comprobar(e: FormEvent<HTMLFormElement>) {
++    e.preventDefault();
++    if (ocupado || !e.currentTarget.checkValidity()) return;
++    editar();
++    const datos = new FormData(e.currentTarget);
++    const persona = interviniente.safeParse({
++      papel: datos.get("papel"),
++      nombre: datos.get("nombre"),
++      documento: opcional(datos, "documento"),
++      grupo: opcional(datos, "grupo"),
++    });
++    if (!persona.success) return avisar("Revise el nombre, el documento y el grupo.");
++    const consulta: Consulta = {
++      interviniente: persona.data,
++      accesoEsperado: expediente.acceso,
++      compartidoEsperado: expediente.compartido,
++      sinTerceros: true,
++    };
++    void enviar({ accion: "comprobar", ...consulta }, consulta);
++  }
++
++  function decidir(e: FormEvent<HTMLFormElement>) {
++    e.preventDefault();
++    if (ocupado || !vista || !e.currentTarget.checkValidity()) return;
++    const datos = new FormData(e.currentTarget);
++    void enviar({
++      accion: "decidir",
++      ...vista.consulta,
++      revision: vista.revision,
++      decision: datos.get("decision"),
++      referenciaEscrita: opcional(datos, "referencia"),
++      confirmada: true,
++    });
++  }
++
++  return (
++    <>
++      <form ref={formulario} autoComplete="off" onSubmit={comprobar} onChange={editar}>
++        <fieldset disabled={ocupado}>
++          <legend>Interviniente de prueba</legend>
++          <Campos />
++          <button className="boton" disabled={ocupado}>
++            Comprobar conflicto
++          </button>
++        </fieldset>
++      </form>
++      {vista && (
++        <form autoComplete="off" onSubmit={decidir}>
++          <fieldset disabled={ocupado}>
++            <legend>Decisión tras la revisión</legend>
++            <Resultado {...vista} />
++            <button className="boton primario" disabled={ocupado}>
++              Registrar decisión
++            </button>
++          </fieldset>
++        </form>
++      )}
++      {error && <p role="alert">{error}</p>}
++      {guardada && <p role="status">Decisión registrada.</p>}
++    </>
++  );
++}
++
++// Desmontar el formulario aísla los resultados pendientes de la siguiente apertura.
++function Panel({ expediente }: Datos) {
++  const [abierto, abrir] = useState(false);
++  const boton = useRef<HTMLButtonElement>(null);
++  return (
++    <section
++      className="asunto"
++      aria-label="Conflictos de intereses"
++      onKeyDown={(e) => {
++        if (e.key === "Escape") {
++          abrir(false);
++          boton.current?.focus();
++        }
++      }}
++    >
++      <h2>Revisión interna necesaria</h2>
++      <p className="ayuda">
++        Solo se cotejan los asuntos a los que tiene acceso en este despacho. El historial puede
++        estar incompleto.
++      </p>
++      <p className="ayuda">El historial de clientes retirados no se conserva.</p>
++      <button className="boton" ref={boton} aria-expanded={abierto} onClick={() => abrir(!abierto)}>
++        {abierto ? "Cerrar comprobación" : "Comprobar conflicto"}
++      </button>
++      {abierto && <Formulario expediente={expediente} />}
++    </section>
++  );
++}
++
++export function Conflictos({ expediente }: Datos) {
++  return (
++    <Panel
++      key={[expediente.id, expediente.acceso, expediente.compartido].join(":")}
++      expediente={expediente}
++    />
++  );
++}
+diff --git a/web/lib/clientes/revision.ts b/web/lib/clientes/revision.ts
+new file mode 100644
+index 0000000..ed4b433
+--- /dev/null
++++ b/web/lib/clientes/revision.ts
+@@ -0,0 +1,191 @@
++import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
++import { DatabaseError, type PoolClient } from "pg";
++import { z } from "zod";
++import { claveDe } from "../documentos/registro";
++import type { Asunto } from "../documentos/repositorio";
++import { datosFicha, type Carpeta } from "../expedientes/contrato";
++import { comprobarAlcance } from "../expedientes/escritura";
++import { conExpediente, registrar, RecursoAusente } from "../expedientes/permisos";
++import { cifrar, descifrar } from "../integraciones/cifrado";
++import {
++  compararIntervinientes,
++  interviniente,
++  type Aviso,
++  type Interviniente,
++} from "./conflictos";
++import { datosCliente } from "./contrato";
++import { FichaInvalida } from "./errores";
++import { claveCliente } from "./seleccion";
++
++export const consulta = z.strictObject({
++  interviniente,
++  accesoEsperado: z.uuid(),
++  compartidoEsperado: z.boolean(),
++  sinTerceros: z.literal(true),
++});
++export const decision = consulta.extend({
++  revision: z.string().regex(/^[0-9a-f]{64}$/),
++  decision: z.enum(["aceptar", "pedir_autorizacion", "rechazar"]),
++  referenciaEscrita: datosCliente.shape.nombre.nullable(),
++  confirmada: z.literal(true),
++});
++export type Consulta = z.infer<typeof consulta>;
++export type Decision = z.infer<typeof decision>;
++export type Vista = { aviso: Aviso; revision: string };
++
++type Contexto = { despacho: string; expediente: string; actor: string };
++type Fuente = {
++  tipo: "cliente" | "asunto" | "decision";
++  expediente: string;
++  acceso: string;
++  version: string;
++  actor: string;
++  sobre: Buffer;
++  clave: Buffer | null;
++};
++
++const derivar = (clave: Buffer, uso: string) => createHmac("sha256", clave).update(uso).digest();
++const contexto = ({ despacho, expediente, actor }: Contexto, id: string) =>
++  [despacho, expediente, actor, id].join(":");
++const desfasada = () => new FichaInvalida("La revisión ha cambiado. Vuelva a comprobar.", 409);
++
++function identificar(f: Fuente, despacho: string): Interviniente[] {
++  const { tipo, expediente, version, actor, clave, sobre } = f;
++  if (!clave) throw Error("Falta la clave del antecedente.");
++  const contextoFicha = expediente + ":" + version;
++  if (tipo === "cliente") {
++    const texto = descifrar(sobre, claveCliente(clave, "ficha"), contextoFicha);
++    const { nombre } = datosCliente.parse(JSON.parse(texto));
++    return [{ papel: "cliente", nombre, documento: null, grupo: null }];
++  }
++  if (tipo === "asunto") {
++    const texto = descifrar(sobre, derivar(clave, "asuntos/v1/ficha"), contextoFicha);
++    const { partes } = datosFicha.parse(JSON.parse(texto));
++    return partes.map(({ nombre, papel }) => ({ nombre, papel, documento: null, grupo: null }));
++  }
++  const texto = descifrar(
++    sobre,
++    derivar(clave, "conflictos/v1/evidencia"),
++    contexto({ despacho, expediente, actor }, version),
++  );
++  return [consulta.parse(JSON.parse(texto).entrada).interviniente];
++}
++
++// Una instantánea del despacho. Las escrituras de fichas y permisos bloquean el
++// expediente. NOWAIT evita la espera circular entre revisiones de asuntos distintos.
++async function antecedentes(c: PoolClient, { despacho, actor }: Contexto) {
++  try {
++    const { rows } = await c.query<Fuente>(
++      `WITH visibles AS MATERIALIZED (
++        SELECT e.id, e.acceso FROM expedientes e
++        JOIN miembros m ON m.despacho_id=e.despacho_id AND m.cuenta_id=$2
++        WHERE e.despacho_id=$1 AND (e.creador_id=$2 OR (e.compartido AND EXISTS (
++          SELECT 1 FROM asignaciones a
++          WHERE a.despacho_id=$1 AND a.expediente_id=e.id AND a.cuenta_id=$2
++          FOR SHARE NOWAIT
++        )))
++        FOR SHARE OF e NOWAIT
++      )
++      SELECT v.id AS expediente,v.acceso,f.*,k.clave FROM visibles v
++      JOIN LATERAL (
++        SELECT 'cliente' AS tipo,id AS version,autor_id AS actor,ficha_cifrada AS sobre
++          FROM clientes WHERE despacho_id=$1 AND expediente_id=v.id
++        UNION ALL
++        SELECT 'asunto',version,NULL,ficha_cifrada FROM fichas_asunto WHERE expediente_id=v.id
++        UNION ALL
++        SELECT 'decision',id,actor_id,evidencia_cifrada FROM decisiones_conflicto
++          WHERE despacho_id=$1 AND expediente_id=v.id
++      ) f ON true
++      LEFT JOIN claves_documentos k ON k.expediente_id=v.id
++      ORDER BY v.id,f.tipo,f.version`,
++      [despacho, actor],
++    );
++    return rows;
++  } catch (error) {
++    if (error instanceof DatabaseError && error.code === "55P03") throw desfasada();
++    throw error;
++  }
++}
++
++async function revisar(c: PoolClient, carpeta: Carpeta, { cuenta }: Asunto, entrada: Consulta) {
++  comprobarAlcance(carpeta, entrada);
++  const {
++    rows: [ctx],
++  } = await c.query<Contexto>(
++    `SELECT e.despacho_id AS despacho,e.id AS expediente,u.id AS actor
++     FROM expedientes e JOIN cuentas u ON u.id=$2 AND u.correo=$3
++     WHERE e.id=$1 FOR SHARE OF u`,
++    [carpeta.id, cuenta.id, cuenta.correo],
++  );
++  if (!ctx) throw new RecursoAusente();
++  const fuentes = await antecedentes(c, ctx);
++  const lista = fuentes.flatMap((f) => identificar(f, ctx.despacho));
++  const aviso = compararIntervinientes(entrada.interviniente, lista);
++  const versiones = fuentes.map((f) => [
++    f.expediente,
++    f.acceso,
++    f.tipo,
++    f.version,
++    createHash("sha256").update(f.sobre).digest("hex"),
++  ]);
++  // Crear la clave del primer cotejo solo después de abrir todos los antecedentes.
++  const clave = await claveDe(c, ctx.expediente);
++  const revision = createHmac("sha256", derivar(clave, "conflictos/v1/revision"))
++    .update(
++      JSON.stringify([
++        "conflictos/v1",
++        ctx.despacho,
++        ctx.expediente,
++        ctx.actor,
++        entrada,
++        versiones,
++        aviso,
++        "Revisión interna necesaria",
++      ]),
++    )
++    .digest("hex");
++  return { ctx, clave, vista: { aviso, revision } };
++}
++
++export function comprobarConflictos(a: Asunto, entrada: Consulta): Promise<Vista> {
++  return conExpediente(a.cuenta, a.expediente, async (c, carpeta) => {
++    const { vista } = await revisar(c, carpeta, a, consulta.parse(entrada));
++    return vista;
++  });
++}
++
++export function registrarDecision(a: Asunto, entrada: Decision): Promise<{ id: string }> {
++  return conExpediente(a.cuenta, a.expediente, async (c, carpeta) => {
++    const {
++      revision,
++      decision: eleccion,
++      referenciaEscrita,
++      confirmada,
++      ...peticion
++    } = decision.parse(entrada);
++    const { ctx, clave, vista } = await revisar(c, carpeta, a, peticion);
++    if (!timingSafeEqual(Buffer.from(revision), Buffer.from(vista.revision))) throw desfasada();
++
++    // La propia decisión será un nuevo antecedente al liberar el bloqueo.
++    const id = randomUUID();
++    const evidencia = {
++      entrada: peticion,
++      ...vista,
++      decision: eleccion,
++      referenciaEscrita,
++      confirmada,
++    };
++    const sobre = cifrar(
++      JSON.stringify(evidencia),
++      derivar(clave, "conflictos/v1/evidencia"),
++      contexto(ctx, id),
++    );
++    await c.query(
++      `INSERT INTO decisiones_conflicto(id,despacho_id,expediente_id,actor_id,evidencia_cifrada)
++       VALUES($1,$2,$3,$4,$5)`,
++      [id, ctx.despacho, ctx.expediente, ctx.actor, sobre],
++    );
++    await registrar(c, ctx.expediente, ctx.actor, "Registró una decisión de conflicto");
++    return { id };
++  });
++}
+diff --git a/web/migraciones/027_c_conflictos.sql b/web/migraciones/027_c_conflictos.sql
+new file mode 100644
+index 0000000..313db0e
+--- /dev/null
++++ b/web/migraciones/027_c_conflictos.sql
+@@ -0,0 +1,11 @@
++CREATE TABLE decisiones_conflicto (
++  id uuid PRIMARY KEY,
++  despacho_id uuid NOT NULL,
++  expediente_id uuid NOT NULL,
++  actor_id uuid NOT NULL REFERENCES cuentas,
++  creada timestamptz NOT NULL DEFAULT now(),
++  evidencia_cifrada bytea NOT NULL,
++  FOREIGN KEY (despacho_id, expediente_id) REFERENCES expedientes(despacho_id, id)
++);
++
++CREATE INDEX conflictos_por_asunto ON decisiones_conflicto(despacho_id, expediente_id);
+diff --git a/web/pruebas/clientes-conflictos-ui.test.tsx b/web/pruebas/clientes-conflictos-ui.test.tsx
+new file mode 100644
+index 0000000..efe3c3b
+--- /dev/null
++++ b/web/pruebas/clientes-conflictos-ui.test.tsx
+@@ -0,0 +1,301 @@
++// @vitest-environment jsdom
++import { readFileSync } from "node:fs";
++import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, expect, test, vi } from "vitest";
++import { Conflictos } from "../componentes/clientes/Conflictos";
++import type { Vista } from "../lib/clientes/revision";
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++});
++const expediente = { id: crypto.randomUUID(), acceso: crypto.randomUUID(), compartido: false };
++const revision = "c".repeat(64);
++const sencilla: Vista = {
++  aviso: { estado: "revision_necesaria", revision_necesaria: true, motivos: [] },
++  revision,
++};
++const coincidencia: Vista = {
++  aviso: {
++    estado: "posible_coincidencia",
++    revision_necesaria: true,
++    motivos: ["documento", "nombre", "grupo", "representante"],
++  },
++  revision,
++};
++const campo = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
++const boton = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
++const editar = (label: string, value: string) =>
++  fireEvent.change(campo(label), { target: { value } });
++const comprobar = "Comprobar conflicto";
++const registrar = "Registrar decisión";
++const cerrar = "Cerrar comprobación";
++const prueba = "Solo uso datos de prueba, sin datos reales de terceros";
++const sinDecision = () => expect(screen.queryByRole("button", { name: registrar })).toBeNull();
++function montar() {
++  const pedir = vi.fn();
++  vi.stubGlobal("fetch", pedir);
++  const pagina = render(<Conflictos expediente={expediente} />);
++  return { pedir, ...pagina };
++}
++function abrir() {
++  fireEvent.click(boton(comprobar));
++  editar("Nombre", "Bosque Azul");
++  editar("Papel", "representante");
++  fireEvent.click(campo(prueba));
++}
++function avisos() {
++  expect(screen.getByText("Revisión interna necesaria")).toBeTruthy();
++  expect(screen.getByText(/El historial de clientes retirados no se conserva/)).toBeTruthy();
++  expect(screen.getByText(/Solo se cotejan los asuntos a los que tiene acceso/)).toBeTruthy();
++  expect(screen.queryByText(/sin conflicto|puede actuar/i)).toBeNull();
++}
++test("la página distingue las tres claves, muestra los límites y pide confirmación de datos sintéticos", () => {
++  const pagina = readFileSync("app/expedientes/[id]/page.tsx", "utf8");
++  expect(pagina).toContain('<FichaAsunto key={"ficha-" + id}');
++  expect(pagina).toContain('<Conflictos key={"conflictos-" + id} expediente={expediente} />');
++  expect(pagina).toMatch(/<Asunto\s+key=\{id\}/);
++  const { pedir } = montar();
++  avisos();
++  fireEvent.click(boton(comprobar));
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(screen.queryByText("Decisión registrada.")).toBeNull();
++  expect(campo("Nombre").form?.getAttribute("autocomplete")).toBe("off");
++  expect(campo("Nombre").required).toBe(true);
++  for (const etiqueta of ["Nombre", "Documento", "Grupo"])
++    expect(campo(etiqueta).maxLength).toBe(120);
++  expect([...screen.getAllByRole<HTMLOptionElement>("option")].map((o) => o.value)).toEqual([
++    "cliente",
++    "contrario",
++    "procurador",
++    "perito",
++    "otro",
++    "representante",
++  ]);
++  expect(campo(prueba).checked).toBe(false);
++  editar("Nombre", "Ejemplo");
++  fireEvent.click(boton(comprobar));
++  expect(pedir).not.toHaveBeenCalled();
++  sinDecision();
++  fireEvent.keyDown(campo("Nombre"), { key: "Tab" });
++  fireEvent.keyDown(campo("Nombre"), { key: "Escape" });
++  expect(screen.queryByLabelText("Nombre")).toBeNull();
++  expect(document.activeElement).toBe(boton(comprobar));
++});
++
++test("el envío por teclado muestra motivos y solo una elección expresa permite registrar", async () => {
++  const { pedir } = montar();
++  pedir
++    .mockResolvedValueOnce(Response.json(coincidencia))
++    .mockResolvedValueOnce(Response.json({ id: crypto.randomUUID() }, { status: 201 }));
++  abrir();
++  editar("Documento", "  FIC-32 ");
++  editar("Grupo", "  Prado Sol ");
++  const form = campo("Nombre").form!;
++  act(() => form.requestSubmit());
++  expect(await screen.findByText("Posible coincidencia")).toBeTruthy();
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(screen.queryByText("Decisión registrada.")).toBeNull();
++  avisos();
++  expect(
++    screen.getByText("Revise las coincidencias por documento, nombre, grupo, representante."),
++  ).toBeTruthy();
++  expect(
++    screen.getByText(/no acredita autorización escrita ni habilita para actuar o enviar/i),
++  ).toBeTruthy();
++  const url = "/api/expedientes/" + expediente.id + "/clientes/conflictos";
++  const consulta = {
++    interviniente: {
++      papel: "representante",
++      nombre: "Bosque Azul",
++      documento: "FIC-32",
++      grupo: "Prado Sol",
++    },
++    compartidoEsperado: false,
++    accesoEsperado: expediente.acceso,
++    sinTerceros: true,
++  };
++  expect(pedir).toHaveBeenCalledTimes(1);
++  expect(pedir.mock.calls[0][0]).toBe(url);
++  expect(pedir.mock.calls[0][1]).toMatchObject({
++    method: "POST",
++    headers: { "Content-Type": "application/json" },
++  });
++  expect(JSON.parse(pedir.mock.calls[0][1].body)).toEqual({ accion: "comprobar", ...consulta });
++  expect(screen.getAllByRole<HTMLInputElement>("radio").every((r) => !r.checked)).toBe(true);
++  expect(campo("Referencia escrita (opcional)").maxLength).toBe(120);
++  fireEvent.click(boton(registrar));
++  expect(pedir).toHaveBeenCalledTimes(1);
++  fireEvent.click(campo("Pedir autorización"));
++  editar("Referencia escrita (opcional)", "  Anexo ficticio ");
++  fireEvent.click(boton(registrar));
++  await screen.findByText("Decisión registrada.");
++  expect(pedir).toHaveBeenCalledTimes(2);
++  expect(pedir.mock.calls[1][0]).toBe(url);
++  expect(JSON.parse(pedir.mock.calls[1][1].body)).toEqual({
++    ...consulta,
++    accion: "decidir",
++    decision: "pedir_autorizacion",
++    confirmada: true,
++    revision,
++    referenciaEscrita: "Anexo ficticio",
++  });
++  sinDecision();
++  expect(screen.queryByDisplayValue("Bosque Azul")).toBeNull();
++});
++
++test("sin coincidencia también exige decisión y cada edición invalida la revisión", async () => {
++  const { pedir } = montar();
++  pedir.mockImplementation(async () => Response.json(sencilla));
++  abrir();
++  for (const [etiqueta, valor] of [
++    ["Papel", "perito"],
++    ["Documento", "XX"],
++    ["Grupo", "El Faro"],
++    ["Nombre", "Mar"],
++    [prueba, ""],
++  ]) {
++    fireEvent.click(boton(comprobar));
++    await screen.findByText("Revise también los antecedentes que no constan aquí.");
++    expect(screen.queryByText("Posible coincidencia")).toBeNull();
++    avisos();
++    expect(campo("Aceptar").checked).toBe(false);
++    fireEvent.click(campo("Aceptar"));
++    expect(pedir.mock.calls.at(-1)?.[0]).toBe(
++      "/api/expedientes/" + expediente.id + "/clientes/conflictos",
++    );
++    if (etiqueta === prueba) fireEvent.click(campo(prueba));
++    else editar(etiqueta, valor);
++    sinDecision();
++  }
++  expect(JSON.parse(pedir.mock.calls[0][1].body).interviniente).toEqual({
++    papel: "representante",
++    nombre: "Bosque Azul",
++    documento: null,
++    grupo: null,
++  });
++});
++
++test("409 borra la vista y las elecciones, un error interno o de red no expone detalles", async () => {
++  const { pedir } = montar();
++  const error = (status: number) => Response.json({ message: "Información privada" }, { status });
++  pedir
++    .mockResolvedValueOnce(Response.json(sencilla))
++    .mockResolvedValueOnce(error(409))
++    .mockResolvedValueOnce(error(503))
++    .mockRejectedValueOnce(Error("Información privada"))
++    .mockResolvedValueOnce(Response.json(sencilla))
++    .mockResolvedValueOnce(error(404));
++  abrir();
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Rechazar");
++  fireEvent.click(campo("Rechazar"));
++  fireEvent.click(boton(registrar));
++  await screen.findByText("La revisión o el acceso ha cambiado. Vuelva a comprobar.");
++  expect(JSON.parse(pedir.mock.calls[1][1].body)).toMatchObject({
++    decision: "rechazar",
++    referenciaEscrita: null,
++  });
++  sinDecision();
++  for (let i = 0; i < 2; i++) {
++    fireEvent.click(boton(comprobar));
++    await screen.findByText("No se pudo completar la comprobación.");
++    expect(screen.queryByText(/Información privada/)).toBeNull();
++  }
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Aceptar");
++  fireEvent.click(campo("Aceptar"));
++  fireEvent.click(boton(registrar));
++  await screen.findByText("No se pudo registrar la decisión.");
++  expect(JSON.parse(pedir.mock.calls.at(-1)![1].body).decision).toBe("aceptar");
++  expect(screen.queryByText(/Información privada/)).toBeNull();
++  sinDecision();
++});
++
++test("cerrar y cambiar de expediente descartan las respuestas tardías y los datos", async () => {
++  const { pedir, rerender } = montar();
++  const primera = Promise.withResolvers<Response>();
++  const segunda = Promise.withResolvers<Response>();
++  pedir
++    .mockReturnValueOnce(primera.promise)
++    .mockResolvedValueOnce(Response.json(sencilla))
++    .mockReturnValueOnce(segunda.promise);
++  abrir();
++  fireEvent.click(boton(comprobar));
++  expect(boton(comprobar).disabled).toBe(true);
++  fireEvent.click(boton(cerrar));
++  abrir();
++  await act(async () => primera.resolve(Response.json(coincidencia)));
++  sinDecision();
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Aceptar");
++  fireEvent.click(campo("Aceptar"));
++  fireEvent.click(boton(registrar));
++  expect(boton(registrar).disabled).toBe(true);
++  rerender(<Conflictos expediente={{ ...expediente, id: crypto.randomUUID() }} />);
++  await act(async () =>
++    segunda.resolve(Response.json({ id: crypto.randomUUID() }, { status: 201 })),
++  );
++  expect(screen.queryByText("Decisión registrada.")).toBeNull();
++  expect(screen.queryByLabelText("Nombre")).toBeNull();
++  avisos();
++});
++
++test("ni el envío directo del formulario ni los valores sin identidad confirman por el profesional", async () => {
++  const { pedir } = montar();
++  pedir.mockImplementation(async () => Response.json(sencilla));
++  fireEvent.click(boton(comprobar));
++  expect(campo("Papel").value).toBe("contrario");
++  editar("Nombre", "Ejemplo");
++  expect(fireEvent.submit(campo("Nombre").form!)).toBe(false);
++  expect(pedir).not.toHaveBeenCalled();
++  fireEvent.click(campo(prueba));
++  editar("Nombre", "SL");
++  fireEvent.click(boton(comprobar));
++  expect(screen.getByRole("alert").textContent).toBe("Revise el nombre, el documento y el grupo.");
++  expect(pedir).not.toHaveBeenCalled();
++  editar("Nombre", "El Nogal");
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Aceptar");
++  expect(fireEvent.submit(campo("Aceptar").form!)).toBe(false);
++  expect(pedir).toHaveBeenCalledTimes(1);
++});
++
++test("cualquier cambio del alcance descarta la comprobación y el formulario", async () => {
++  const { pedir, rerender } = montar();
++  pedir.mockImplementation(async () => Response.json(sencilla));
++  abrir();
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Rechazar");
++  const compartido = { ...expediente, compartido: true };
++  rerender(<Conflictos expediente={compartido} />);
++  sinDecision();
++  abrir();
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Rechazar");
++  expect(JSON.parse(pedir.mock.calls[1][1].body).compartidoEsperado).toBe(true);
++  rerender(<Conflictos expediente={{ ...compartido, acceso: crypto.randomUUID() }} />);
++  sinDecision();
++  expect(screen.queryByLabelText("Nombre")).toBeNull();
++});
++
++test("al repetir se ocultan el aviso anterior y cualquier error durante la nueva consulta", async () => {
++  const { pedir } = montar();
++  const pendiente = Promise.withResolvers<Response>();
++  pedir
++    .mockResolvedValueOnce(Response.json(coincidencia))
++    .mockReturnValueOnce(pendiente.promise)
++    .mockResolvedValueOnce(Response.json(sencilla));
++  abrir();
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Posible coincidencia");
++  fireEvent.click(boton(comprobar));
++  sinDecision();
++  expect(screen.queryByText("Posible coincidencia")).toBeNull();
++  expect(screen.queryByRole("alert")).toBeNull();
++  await act(async () => pendiente.resolve(Response.json({}, { status: 409 })));
++  expect(screen.getByRole("alert").textContent).toContain("Vuelva a comprobar");
++  fireEvent.click(boton(comprobar));
++  await screen.findByText("Aceptar");
++  expect(screen.queryByRole("alert")).toBeNull();
++});
+diff --git a/web/pruebas/clientes-revision.test.ts b/web/pruebas/clientes-revision.test.ts
+new file mode 100644
+index 0000000..1dec33d
+--- /dev/null
++++ b/web/pruebas/clientes-revision.test.ts
+@@ -0,0 +1,552 @@
++import { createHmac, randomUUID } from "node:crypto";
++import { afterAll, beforeAll, expect, test, vi } from "vitest";
++import { POST } from "../app/api/expedientes/[id]/clientes/conflictos/route";
++import { transaccion } from "../lib/bd/conexion";
++import type { Interviniente } from "../lib/clientes/conflictos";
++import { altaCliente, retirarCliente } from "../lib/clientes/registro";
++import {
++  comprobarConflictos,
++  registrarDecision,
++  type Consulta,
++  type Decision,
++} from "../lib/clientes/revision";
++import { cuentaActual, type Cuenta } from "../lib/cuenta/sesion";
++import type { Asunto } from "../lib/documentos/repositorio";
++import { crearExpediente, modificarExpediente } from "../lib/expedientes/escritura";
++import { guardarFicha } from "../lib/expedientes/ficha";
++import { RecursoAusente } from "../lib/expedientes/permisos";
++import { descifrar } from "../lib/integraciones/cifrado";
++import { aleatorio, prepararEsquema } from "./aislamiento";
++import { conAsunto } from "./integraciones";
++
++vi.mock("../lib/cuenta/sesion", () => ({ cuentaActual: vi.fn() }));
++const sql = (texto: string, valores: unknown[] = []) => transaccion((c) => c.query(texto, valores));
++let limpiar: () => Promise<void>;
++beforeAll(async () => {
++  limpiar = await prepararEsquema(aleatorio());
++  // El esquema de producto aún no modela el cierre. Marca solo en el esquema desechable.
++  await sql("ALTER TABLE expedientes ADD COLUMN cerrado boolean NOT NULL DEFAULT false");
++});
++afterAll(() => limpiar?.());
++
++const persona: Interviniente = {
++  papel: "representante",
++  nombre: "Luna Sintética",
++  documento: "FA-7812",
++  grupo: "Grupo Cobalto",
++};
++const referencia = "Archivo ficticio 827";
++const obligatorio = { estado: "revision_necesaria", revision_necesaria: true, motivos: [] };
++const posible = (...motivos: string[]) => ({
++  estado: "posible_coincidencia",
++  revision_necesaria: true,
++  motivos,
++});
++const huella = expect.stringMatching(/^[0-9a-f]{64}$/);
++const alcance = (carpeta: { acceso: string; compartido: boolean }) => ({
++  accesoEsperado: carpeta.acceso,
++  compartidoEsperado: carpeta.compartido,
++});
++const consulta = (carpeta: Parameters<typeof alcance>[0]): Consulta => ({
++  interviniente: persona,
++  ...alcance(carpeta),
++  sinTerceros: true,
++});
++function decidir(q: Consulta, revision: string): Decision {
++  return {
++    ...q,
++    revision,
++    decision: "pedir_autorizacion",
++    referenciaEscrita: referencia,
++    confirmada: true,
++  };
++}
++async function caso() {
++  const { cuenta, carpeta, asunto } = await conAsunto();
++  const id = carpeta.id;
++  const despacho: string = (await sql("SELECT despacho_id FROM expedientes WHERE id=$1", [id]))
++    .rows[0].despacho_id;
++  const q = consulta(carpeta);
++  return {
++    cuenta,
++    carpeta,
++    asunto,
++    id,
++    despacho,
++    q,
++    comprobar: () => comprobarConflictos(asunto, q),
++    filas: async () =>
++      (
++        await sql("SELECT * FROM decisiones_conflicto WHERE despacho_id=$1 AND expediente_id=$2", [
++          despacho,
++          id,
++        ])
++      ).rows,
++  };
++}
++async function miembro(despacho: string, cuenta: Cuenta) {
++  await sql("INSERT INTO miembros(despacho_id,cuenta_id,rol) VALUES($1,$2,'miembro')", [
++    despacho,
++    cuenta.id,
++  ]);
++}
++function post(cuenta: Cuenta | null, id: string, body: object, origin = "https://mesa.test") {
++  vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++  const req = new Request("https://mesa.test/api/expedientes/" + id + "/clientes/conflictos", {
++    method: "POST",
++    headers: { "Content-Type": "application/json", origin },
++    body: JSON.stringify(body),
++  });
++  return POST(req, { params: Promise.resolve({ id }) });
++}
++async function respuesta(res: Promise<Response>, estado: number) {
++  const r = await res;
++  expect(r.status).toBe(estado);
++  expect(r.headers.get("Cache-Control")).toBe("private, no-store");
++  return r.json();
++}
++function contacto(a: Asunto, q: Consulta) {
++  return altaCliente(
++    a,
++    {
++      modo: "manual",
++      nombre: persona.nombre,
++      correo: "luna@ejemplo.test",
++      usoAutorizado: true,
++      sinTerceros: true,
++      accesoEsperado: q.accesoEsperado,
++      compartidoEsperado: q.compartidoEsperado,
++    },
++    null,
++  );
++}
++function ficha(a: Asunto, q: Consulta, version: string | null = null, nombre = persona.nombre) {
++  return guardarFicha(a.cuenta, a.expediente, {
++    version,
++    accesoEsperado: q.accesoEsperado,
++    compartidoEsperado: q.compartidoEsperado,
++    datos: {
++      organo: "Órgano privado",
++      procedimiento: "",
++      cuantiaCentimos: null,
++      partes: [{ papel: "procurador", nombre, clienteId: null }],
++      cuestiones: [
++        { titulo: "Cuestión privada", fecha: "2026-03-16", fundamento: "Motivo privado" },
++      ],
++    },
++  });
++}
++
++test("migración sin columnas opcionales ni texto libre, con identidad única y FK compuesta", async () => {
++  const { id, despacho, cuenta } = await caso();
++  const otro = await caso();
++  const { rows } =
++    await sql(`SELECT column_name,data_type,is_nullable FROM information_schema.columns
++    WHERE table_schema=current_schema() AND table_name='decisiones_conflicto' ORDER BY column_name`);
++  expect(rows.map((r) => [r.column_name, r.data_type, r.is_nullable])).toEqual([
++    ["actor_id", "uuid", "NO"],
++    ["creada", "timestamp with time zone", "NO"],
++    ["despacho_id", "uuid", "NO"],
++    ["evidencia_cifrada", "bytea", "NO"],
++    ["expediente_id", "uuid", "NO"],
++    ["id", "uuid", "NO"],
++  ]);
++  const insertar = (d: string, actor: string) =>
++    sql(
++      `INSERT INTO decisiones_conflicto
++    (id,despacho_id,expediente_id,actor_id,evidencia_cifrada) VALUES ($1,$2,$3,$4,$5) RETURNING creada`,
++      [id, d, id, actor, Buffer.from("sobre")],
++    );
++  await expect(insertar(otro.despacho, cuenta.id)).rejects.toMatchObject({ code: "23503" });
++  await expect(insertar(despacho, randomUUID())).rejects.toMatchObject({ code: "23503" });
++  expect((await insertar(despacho, cuenta.id)).rows[0].creada).toBeInstanceOf(Date);
++  await expect(insertar(despacho, cuenta.id)).rejects.toMatchObject({ code: "23505" });
++});
++
++test("consulta privada sin alta y HMAC reproducible con versión, contexto y aviso genérico", async () => {
++  const { id, cuenta, despacho, q, comprobar, filas } = await caso();
++  const vista = await comprobar();
++  expect(vista).toEqual({ aviso: obligatorio, revision: huella });
++  expect(
++    await respuesta(post(cuenta, id.toUpperCase(), { accion: "comprobar", ...q }), 200),
++  ).toEqual(vista);
++  expect(await filas()).toEqual([]);
++  expect(
++    (await sql("SELECT detalle FROM actividad WHERE expediente_id=$1", [id])).rows,
++  ).toHaveLength(1);
++  const clave = (await sql("SELECT clave FROM claves_documentos WHERE expediente_id=$1", [id]))
++    .rows[0].clave;
++  const subclave = createHmac("sha256", clave).update("conflictos/v1/revision").digest();
++  const esperado = createHmac("sha256", subclave)
++    .update(
++      JSON.stringify([
++        "conflictos/v1",
++        despacho,
++        id,
++        cuenta.id,
++        q,
++        [],
++        obligatorio,
++        "Revisión interna necesaria",
++      ]),
++    )
++    .digest("hex");
++  expect(vista.revision).toBe(esperado);
++});
++
++test("decisión humana cifrada, referencia sin efecto, actividad neutra e historial aun tras retirada", async () => {
++  const { id, cuenta, asunto, despacho, q, filas, comprobar } = await caso();
++  const cliente = await contacto(asunto, q);
++  const vista = await comprobar();
++  expect(vista).toEqual({ aviso: posible("nombre", "representante"), revision: huella });
++  const d = decidir(q, vista.revision);
++  const alta = await respuesta(post(cuenta, id, { accion: "decidir", ...d }), 201);
++  expect(alta).toEqual({ id: expect.stringMatching(/^[a-f0-9-]{36}$/) });
++  const registros = await filas();
++  expect(registros).toHaveLength(1);
++  const [fila] = registros;
++  expect(fila).toMatchObject({
++    id: alta.id,
++    actor_id: cuenta.id,
++    despacho_id: despacho,
++    expediente_id: id,
++  });
++  const sobre: Buffer = fila.evidencia_cifrada;
++  const actividad = (
++    await sql("SELECT detalle FROM actividad WHERE expediente_id=$1 ORDER BY id DESC", [id])
++  ).rows;
++  expect(actividad[0]).toEqual({ detalle: "Registró una decisión de conflicto" });
++  for (const texto of [
++    persona.nombre,
++    persona.documento!,
++    persona.grupo!,
++    referencia,
++    d.decision,
++    d.revision,
++  ]) {
++    expect(sobre.includes(texto)).toBe(false);
++    expect(JSON.stringify([actividad, fila, alta])).not.toContain(texto);
++  }
++  const clave = (await sql("SELECT clave FROM claves_documentos WHERE expediente_id=$1", [id]))
++    .rows[0].clave;
++  const subclave = createHmac("sha256", clave).update("conflictos/v1/evidencia").digest();
++  expect(
++    JSON.parse(descifrar(sobre, subclave, [despacho, id, cuenta.id, alta.id].join(":"))),
++  ).toEqual({
++    entrada: q,
++    ...vista,
++    decision: d.decision,
++    referenciaEscrita: referencia,
++    confirmada: true,
++  });
++  await retirarCliente(asunto, {
++    cliente: cliente.id,
++    accesoEsperado: q.accesoEsperado,
++    compartidoEsperado: false,
++  });
++  expect((await comprobar()).aviso).toEqual(
++    posible("documento", "nombre", "grupo", "representante"),
++  );
++  const distinto = { ...persona, papel: "otro" as const, nombre: "Otra sociedad" };
++  expect((await comprobarConflictos(asunto, { ...q, interviniente: distinto })).aviso).toEqual(
++    posible("documento", "grupo"),
++  );
++  expect(
++    (
++      await comprobarConflictos(asunto, {
++        ...q,
++        interviniente: { ...distinto, grupo: null, documento: null },
++      })
++    ).aviso,
++  ).toEqual(obligatorio);
++});
++
++test("un miembro en dos despachos no ve ni incorpora antecedentes reservados o del otro despacho", async () => {
++  const t = await caso();
++  const m = await caso();
++  await miembro(t.despacho, m.cuenta);
++  const destino = await modificarExpediente(t.cuenta, t.id, {
++    accion: "compartir",
++    compartido: true,
++    miembros: [m.cuenta.id],
++  });
++  const q = consulta(destino);
++  const a = { cuenta: m.cuenta, expediente: t.id };
++  const ver = () => comprobarConflictos(a, q);
++  const inicial = await ver();
++  expect(inicial).toEqual({ aviso: obligatorio, revision: huella });
++  expect((await comprobarConflictos(t.asunto, q)).revision).not.toBe(inicial.revision);
++  await contacto(m.asunto, m.q);
++  await ficha(m.asunto, m.q);
++  await registrarDecision(m.asunto, decidir(m.q, (await m.comprobar()).revision));
++  expect(await ver()).toEqual(inicial);
++  const reservado = await crearExpediente(t.cuenta, { nombre: "Reservado sintético" });
++  const oculto = { cuenta: t.cuenta, expediente: reservado.id };
++  const pedido = consulta(reservado);
++  await contacto(oculto, pedido);
++  const primera = await ficha(oculto, pedido);
++  await registrarDecision(
++    oculto,
++    decidir(pedido, (await comprobarConflictos(oculto, pedido)).revision),
++  );
++  expect(await ver()).toEqual(inicial);
++  await ficha(oculto, pedido, primera.version, "Nombre sustituido");
++  await sql("UPDATE claves_documentos SET clave=$1 WHERE expediente_id=ANY($2)", [
++    Buffer.alloc(32),
++    [reservado.id, m.id],
++  ]);
++  expect(await ver()).toEqual(inicial);
++  await respuesta(post(m.cuenta, reservado.id, { accion: "comprobar", ...pedido }), 404);
++  await sql("UPDATE expedientes SET compartido=true WHERE id=$1", [reservado.id]);
++  expect(await ver()).toEqual(inicial);
++  await registrarDecision(a, decidir(q, inicial.revision));
++  expect(await t.filas()).toHaveLength(1);
++});
++
++test("antecedente autorizado antiguo y cerrado, cambios de versión y retirada de la asignación", async () => {
++  const t = await caso();
++  const m = await caso();
++  await miembro(t.despacho, m.cuenta);
++  const compartir = (id: string) =>
++    modificarExpediente(t.cuenta, id, { accion: "compartir", compartido: true });
++  const q = consulta(await compartir(t.id));
++  const a = { cuenta: m.cuenta, expediente: t.id };
++  const previa = await comprobarConflictos(a, q);
++  const otro = await crearExpediente(t.cuenta, { nombre: "Archivo" });
++  const pasado = { cuenta: t.cuenta, expediente: otro.id };
++  const peticion = consulta(await compartir(otro.id));
++  const anterior = await ficha(pasado, peticion);
++  await sql("UPDATE expedientes SET creado='1999-01-01', cerrado=true WHERE id=$1", [otro.id]);
++  const vista = await comprobarConflictos(a, q);
++  expect(vista).toEqual({ aviso: posible("nombre", "representante"), revision: huella });
++  expect(vista.revision).not.toBe(previa.revision);
++  await ficha(pasado, peticion, anterior.version);
++  const actual = await comprobarConflictos(a, q);
++  expect(actual.aviso).toEqual(vista.aviso);
++  expect(actual.revision).not.toBe(vista.revision);
++  await respuesta(post(m.cuenta, t.id, { accion: "decidir", ...decidir(q, vista.revision) }), 409);
++  await modificarExpediente(t.cuenta, otro.id, {
++    accion: "compartir",
++    compartido: true,
++    miembros: [],
++    accesoEsperado: peticion.accesoEsperado,
++  });
++  expect(await comprobarConflictos(a, q)).toEqual(previa);
++  await respuesta(post(m.cuenta, t.id, { accion: "decidir", ...decidir(q, actual.revision) }), 409);
++  await modificarExpediente(t.cuenta, t.id, { accion: "compartir", compartido: false });
++  await respuesta(post(m.cuenta, t.id, { accion: "decidir", ...decidir(q, previa.revision) }), 404);
++  expect(await t.filas()).toEqual([]);
++});
++
++test("rechaza datos extra, sesión u origen ajenos, alcance obsoleto y cambios en la consulta", async () => {
++  const { cuenta, id, asunto, q, filas, comprobar } = await caso();
++  const ajeno = await caso();
++  const d = decidir(q, (await comprobar()).revision);
++  const c = { accion: "comprobar", ...q };
++  const alta = { accion: "decidir", ...d };
++  await respuesta(post(null, id, c), 401);
++  await respuesta(post(cuenta, id, alta, "https://ajeno.test"), 403);
++  await respuesta(post(cuenta, randomUUID(), alta), 404);
++  await respuesta(post(ajeno.cuenta, id, alta), 404);
++  await respuesta(post(cuenta, ajeno.id, alta), 404);
++  await respuesta(post({ ...cuenta, correo: "distinto@ejemplo.test" }, id, alta), 404);
++  await expect(registrarDecision({ ...asunto, cuenta: ajeno.cuenta }, d)).rejects.toBeInstanceOf(
++    RecursoAusente,
++  );
++  for (const invalido of [
++    { ...c, accion: "consulta" },
++    { ...c, despacho_id: ajeno.despacho },
++    { ...c, revision: d.revision },
++    { ...c, sinTerceros: false },
++    { ...c, accesoEsperado: "x" },
++    { ...c, compartidoEsperado: 1 },
++    { ...c, interviniente: { ...persona, nombre: "SL" } },
++    { ...c, interviniente: { ...persona, direccion: "x" } },
++    { ...alta, confirmada: false },
++    { ...alta, confirmada: undefined },
++    { ...alta, decision: "otra" },
++    { ...alta, referenciaEscrita: "x".repeat(121) },
++    { ...alta, referenciaEscrita: "a\nb" },
++    { ...alta, referenciaEscrita: undefined },
++    { ...alta, actor: cuenta.id },
++    { ...alta, revision: "a".repeat(63) },
++    { ...alta, revision: "g".repeat(64) },
++    { ...alta, revision: "a".repeat(65) },
++    { ...alta, revision: "" },
++  ])
++    expect(await respuesta(post(cuenta, id, invalido), 400)).toEqual({
++      message: "Revise los datos de la comprobación.",
++    });
++  await expect(registrarDecision(asunto, { ...d, referenciaEscrita: " " })).rejects.toThrow();
++  for (const desfasada of [
++    { ...c, compartidoEsperado: true },
++    { ...alta, accesoEsperado: randomUUID() },
++    { ...alta, interviniente: { ...persona, nombre: "Nueva Identidad" } },
++    { ...alta, revision: "b".repeat(64) },
++  ])
++    await respuesta(post(cuenta, id, desfasada), 409);
++  expect(await filas()).toEqual([]);
++  expect(await ajeno.filas()).toEqual([]);
++});
++
++test("el bloqueo consume la vista una sola vez incluso con dos confirmaciones simultáneas", async () => {
++  const { cuenta, id, q, comprobar, filas } = await caso();
++  const d = decidir(q, (await comprobar()).revision);
++  const confirmar = (decision: string) =>
++    post(cuenta, id, { ...d, accion: "decidir", decision, referenciaEscrita: null });
++  const resultados = await Promise.all([confirmar("aceptar"), confirmar("rechazar")]);
++  expect(resultados.map((r) => r.status).sort()).toEqual([201, 409]);
++  expect(await filas()).toHaveLength(1);
++  expect(
++    (await sql("SELECT detalle FROM actividad WHERE expediente_id=$1", [id])).rows,
++  ).toHaveLength(2);
++  expect((await confirmar("aceptar")).status).toBe(409);
++});
++
++test("un sobre trasplantado y una clave ausente detienen ambas operaciones sin divulgar excepciones", async () => {
++  const { id, cuenta, asunto, q, comprobar, despacho, filas } = await caso();
++  const decision = await registrarDecision(asunto, decidir(q, (await comprobar()).revision));
++  const d = decidir(q, (await comprobar()).revision);
++  await sql("UPDATE decisiones_conflicto SET id=gen_random_uuid() WHERE despacho_id=$1 AND id=$2", [
++    despacho,
++    decision.id,
++  ]);
++  const fallo = await respuesta(post(cuenta, id, { accion: "comprobar", ...q }), 503);
++  expect(fallo).toEqual({ message: "No se ha podido abrir el expediente. Vuelva a intentarlo." });
++  expect(await respuesta(post(cuenta, id, { accion: "decidir", ...d }), 503)).toEqual(fallo);
++  expect(await filas()).toHaveLength(1);
++  await sql("DELETE FROM claves_documentos WHERE expediente_id=$1", [id]);
++  expect(await respuesta(post(cuenta, id, { accion: "comprobar", ...q }), 503)).toEqual(fallo);
++  expect((await sql("SELECT 1 FROM claves_documentos WHERE expediente_id=$1", [id])).rows).toEqual(
++    [],
++  );
++});
++
++test("la actividad y la decisión se revierten juntas", async () => {
++  const { id, cuenta, q, filas, comprobar } = await caso();
++  const vista = await comprobar();
++  await sql(`ALTER TABLE actividad ADD CONSTRAINT fallo_actividad
++    CHECK (detalle <> 'Registró una decisión de conflicto') NOT VALID`);
++  try {
++    await respuesta(post(cuenta, id, { accion: "decidir", ...decidir(q, vista.revision) }), 503);
++    expect(await filas()).toEqual([]);
++    expect(await comprobar()).toEqual(vista);
++  } finally {
++    await sql("ALTER TABLE actividad DROP CONSTRAINT fallo_actividad");
++  }
++});
++
++test("si se está cambiando otro asunto autorizado se pide revisar sin esperar al otro bloqueo", async () => {
++  const { cuenta, id, comprobar, q, filas } = await caso();
++  const otro = await crearExpediente(cuenta, { nombre: "En edición" });
++  const vista = await comprobar();
++  await transaccion(async (c) => {
++    await c.query("SELECT id FROM expedientes WHERE id=$1 FOR UPDATE", [otro.id]);
++    expect(
++      await respuesta(post(cuenta, id, { accion: "decidir", ...decidir(q, vista.revision) }), 409),
++    ).toEqual({ message: "La revisión ha cambiado. Vuelva a comprobar." });
++  });
++  expect(await filas()).toEqual([]);
++});
++
++test("incluso sin coincidencias la revisión vincula acceso, fuente y bytes de cada versión autorizada", async () => {
++  const { asunto, id, cuenta, despacho, q, comprobar } = await caso();
++  const f = await ficha(asunto, q, null, "Otro nombre");
++  const vista = await comprobar();
++  expect(vista.aviso).toEqual(obligatorio);
++  const fila = (
++    await sql(
++      `SELECT k.clave,encode(sha256(a.ficha_cifrada),'hex') AS resumen
++    FROM fichas_asunto a JOIN claves_documentos k USING(expediente_id) WHERE expediente_id=$1`,
++      [id],
++    )
++  ).rows[0];
++  const subclave = createHmac("sha256", fila.clave).update("conflictos/v1/revision").digest();
++  const versiones = [[id, q.accesoEsperado, "asunto", f.version, fila.resumen]];
++  expect(vista.revision).toBe(
++    createHmac("sha256", subclave)
++      .update(
++        JSON.stringify([
++          "conflictos/v1",
++          despacho,
++          id,
++          cuenta.id,
++          q,
++          versiones,
++          obligatorio,
++          "Revisión interna necesaria",
++        ]),
++      )
++      .digest("hex"),
++  );
++  await contacto(asunto, q);
++  await respuesta(post(cuenta, id, { accion: "decidir", ...decidir(q, vista.revision) }), 409);
++  await sql("UPDATE clientes SET ficha_cifrada=$1 WHERE despacho_id=$2 AND expediente_id=$3", [
++    Buffer.alloc(32),
++    despacho,
++    id,
++  ]);
++  await respuesta(post(cuenta, id, { accion: "comprobar", ...q }), 503);
++});
++
++test("los cinco papeles de D1 y decisiones de otro profesional cuentan solo mientras son accesibles", async () => {
++  const t = await caso();
++  const m = await caso();
++  await miembro(t.despacho, m.cuenta);
++  const destino = await modificarExpediente(t.cuenta, t.id, {
++    accion: "compartir",
++    compartido: true,
++  });
++  const a = { cuenta: m.cuenta, expediente: t.id };
++  const otro = await crearExpediente(t.cuenta, { nombre: "Consulta antigua" });
++  const anterior = { cuenta: t.cuenta, expediente: otro.id };
++  const papeles = ["cliente", "contrario", "procurador", "perito", "otro"] as const;
++  const partes = papeles.map((papel, i) => ({ papel, nombre: "Ejemplo " + i, clienteId: null }));
++  await guardarFicha(t.cuenta, otro.id, {
++    ...alcance(otro),
++    version: null,
++    datos: { organo: "", procedimiento: "", cuantiaCentimos: null, partes, cuestiones: [] },
++  });
++  const p = consulta(otro);
++  const { revision } = await comprobarConflictos(anterior, p);
++  await registrarDecision(anterior, {
++    ...decidir(p, revision),
++    decision: "rechazar",
++    referenciaEscrita: null,
++  });
++  const q = consulta(destino);
++  const sinAcceso = await comprobarConflictos(a, q);
++  expect(sinAcceso.aviso).toEqual(obligatorio);
++  await modificarExpediente(t.cuenta, otro.id, { accion: "compartir", compartido: true });
++  for (const { nombre } of partes) {
++    const interviniente: Interviniente = {
++      papel: "contrario",
++      nombre,
++      grupo: null,
++      documento: null,
++    };
++    expect((await comprobarConflictos(a, { ...q, interviniente })).aviso).toEqual(
++      posible("nombre"),
++    );
++  }
++  expect((await comprobarConflictos(a, q)).aviso).toEqual(
++    posible("documento", "nombre", "grupo", "representante"),
++  );
++  await sql("DELETE FROM claves_documentos WHERE expediente_id=$1", [otro.id]);
++  await expect(comprobarConflictos(a, q)).rejects.toThrow("Falta la clave del antecedente.");
++  await respuesta(post(m.cuenta, t.id, { accion: "comprobar", ...q }), 503);
++  await modificarExpediente(t.cuenta, otro.id, { accion: "compartir", compartido: false });
++  expect(await comprobarConflictos(a, q)).toEqual(sinAcceso);
++});
++
++test("un fallo SQL distinto de la contención da 503 y no se confunde con un cambio de acceso", async () => {
++  const { cuenta, id, q } = await caso();
++  await sql("ALTER TABLE decisiones_conflicto RENAME TO decisiones_en_prueba");
++  try {
++    expect(await respuesta(post(cuenta, id, { ...q, accion: "comprobar" }), 503)).toEqual({
++      message: "No se ha podido abrir el expediente. Vuelva a intentarlo.",
++    });
++  } finally {
++    await sql("ALTER TABLE decisiones_en_prueba RENAME TO decisiones_conflicto");
++  }
++});

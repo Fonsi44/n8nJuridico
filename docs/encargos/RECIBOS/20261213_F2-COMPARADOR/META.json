@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F2-COMPARADOR",
+  "rama": "codex/comparador",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-comparador",
+  "base_oid": "0ad5ca65a740a6488dae9e4de3861f7d2ca6ceb8",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 808,
+  "lineas_diff": 436,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "dc3727323516130b143b4531585d0665d9e775832f660005ee76164e5e4a7145",
+  "fin_utc": "2026-12-13T23:14:47.907Z"
+}

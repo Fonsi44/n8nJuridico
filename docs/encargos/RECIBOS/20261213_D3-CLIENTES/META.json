@@ -1,0 +1,16 @@
+{
+  "tarjeta": "D3-CLIENTES",
+  "rama": "codex/clientes",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-clientes",
+  "base_oid": "3a1720a3b01bfaeace9d9c2451c27d607254d8e1",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 892,
+  "lineas_diff": 1310,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "5b4c6a97ea8907a33a1d5d36c6229a8a2774d74736443d1cb8776ef234ee5fba",
+  "fin_utc": "2026-12-13T23:11:20.672Z"
+}

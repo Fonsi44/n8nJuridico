@@ -1,0 +1,454 @@
+diff --git a/src/comprobador/comparador.ts b/src/comprobador/comparador.ts
+new file mode 100644
+index 0000000..24e9af6
+--- /dev/null
++++ b/src/comprobador/comparador.ts
+@@ -0,0 +1,149 @@
++// NUEVO-PORQUE: consultar y comparar redacciones completas en una sola revisión local del BOE.
++import type { Pool } from 'pg';
++import { z } from 'zod';
++import { createPgCacheRepo } from '../cache/repo';
++import { resolveVigencia, versionEnFecha } from '../core/vigencia';
++import { parseIsoDate, type Block, type BlockVersion, type IsoDate, type NormaMeta } from '../domain/types';
++import { marcarCambios, type Marca } from './marcas';
++
++const normaId = z.string().max(200).regex(/^BOE-[A-Z]-\d{4}-\d+$/);
++const blockId = z.string().min(1).max(200).regex(/^[^\s/?#]+$/);
++const fecha = z.iso.date();
++const noVacio = z.string().regex(/\S/);
++const version = z.literal(1);
++
++// marcaCopia identifica la revisión de la fuente, no el instante de sincronización.
++export const consultaComparador = z.strictObject({
++  normaId, blockId, fecha, compararCon: fecha.optional(), marcaCopia: noVacio.optional(),
++});
++export type ConsultaComparador = z.infer<typeof consultaComparador>;
++
++const lado = z.discriminatedUnion('estado', [
++  z.strictObject({
++    fecha, estado: z.literal('vigente'), texto: noVacio, idNorma: noVacio, fechaPublicacion: fecha,
++    vigenteDesde: fecha, vigenteHasta: fecha.nullable(), publicacion: z.string().nullable(),
++    estaRedaccion: z.string().nullable(), ultimaDisponible: z.string().nullable(),
++  }),
++  z.strictObject({ fecha, estado: z.enum(['norma_derogada', 'articulo_derogado']), desde: fecha }),
++  z.strictObject({ fecha, estado: z.enum(['norma_anulada', 'norma_derogada_sin_fecha', 'no_vigente_en_fecha', 'sin_texto']) }),
++]);
++
++const texto = z.string().min(1);
++const marca: z.ZodType<Marca> = z.discriminatedUnion('tipo', [
++  z.strictObject({ tipo: z.literal('igual'), etiqueta: z.literal('Sin cambios'), texto }),
++  z.strictObject({ tipo: z.literal('suprimido'), etiqueta: z.literal('Texto suprimido'), texto }),
++  z.strictObject({ tipo: z.literal('añadido'), etiqueta: z.literal('Texto añadido'), texto }),
++]);
++
++export const respuestaComparador = z.discriminatedUnion('estado', [
++  z.strictObject({ version, estado: z.literal('copia_no_disponible') }),
++  z.strictObject({ version, estado: z.literal('bloque_no_localizado') }),
++  z.strictObject({
++    version, estado: z.literal('consulta'), normaId, blockId, marcaCopia: noVacio,
++    original: lado, comparada: lado.nullable(), marcas: z.array(marca).min(1).nullable(),
++  }).refine(r => (r.marcas !== null) === (r.original.estado === 'vigente' && r.comparada?.estado === 'vigente'))
++    .refine(r => [r.original, r.comparada].every(l => enlacesValidos(l, r.normaId, r.blockId))),
++]);
++export type RespuestaComparador = z.infer<typeof respuestaComparador>;
++
++/** Fin exclusivo: los empates de vigencia no acortan el intervalo. */
++export function vigenteHasta(versiones: readonly BlockVersion[], desde: IsoDate,
++  fechaDerogacion: IsoDate | null): IsoDate | null {
++  let fin = fechaDerogacion;
++  for (const { fechaVigencia } of versiones) {
++    if (fechaVigencia > desde && (fin === null || fechaVigencia < fin)) fin = fechaVigencia;
++  }
++  return fin;
++}
++
++export function enlacePublicacion(idNorma: string): string | null {
++  if (!/^BOE-[A-Z]-\d{4}-\d{1,6}$/.test(idNorma)) return null;
++  return 'https://www.boe.es/diario_boe/txt.php?id=' + encodeURIComponent(idNorma);
++}
++
++function rutaBloque(normaId: string, blockId: string) {
++  return '/normas/' + encodeURIComponent(normaId) + '?bloque=' + encodeURIComponent(blockId);
++}
++
++function rutaFijada(ruta: string, redaccion: string, fijada: string) {
++  return ruta + '&' + new URLSearchParams({ redaccion, fijada }).toString() + '#articulo';
++}
++
++export function enlaceRedaccion(normaId: string, blockId: string, version: BlockVersion,
++  versiones: readonly BlockVersion[]): string | null {
++  const { fechaVigencia: redaccion, idNorma: fijada } = version;
++  const candidatas = versiones.filter(v => v.fechaVigencia === redaccion && v.idNorma === fijada);
++  if (candidatas.length !== 1) return null;
++  return rutaFijada(rutaBloque(normaId, blockId), redaccion, fijada);
++}
++
++type Lado = z.infer<typeof lado>;
++
++function enlacesValidos(lado: Lado | null, normaId: string, blockId: string) {
++  if (lado?.estado !== 'vigente') return true;
++  const ruta = rutaBloque(normaId, blockId);
++  return lado.publicacion === enlacePublicacion(lado.idNorma)
++    && (lado.estaRedaccion === null || lado.estaRedaccion === rutaFijada(ruta, lado.vigenteDesde, lado.idNorma))
++    && (lado.ultimaDisponible === null || lado.ultimaDisponible === ruta + '#articulo');
++}
++
++function consultar(norma: NormaMeta, bloque: Block, fecha: IsoDate, ultima: BlockVersion | undefined): Lado {
++  const resultado = resolveVigencia(norma, bloque, fecha);
++  if (resultado.kind !== 'vigente') {
++    if ('desde' in resultado) return { fecha, estado: resultado.kind, desde: resultado.desde };
++    return { fecha, estado: resultado.kind };
++  }
++  const v = resultado.version;
++  if (!v.text.trim()) return { fecha, estado: 'sin_texto' };
++  return {
++    fecha, estado: 'vigente', texto: v.text, idNorma: v.idNorma,
++    fechaPublicacion: v.fechaPublicacion, vigenteDesde: v.fechaVigencia,
++    vigenteHasta: vigenteHasta(bloque.versions, v.fechaVigencia, norma.fechaDerogacion),
++    publicacion: enlacePublicacion(v.idNorma),
++    estaRedaccion: enlaceRedaccion(norma.id, bloque.blockId, v, bloque.versions),
++    ultimaDisponible: v === ultima ? rutaBloque(norma.id, bloque.blockId) + '#articulo' : null,
++  };
++}
++
++function comparar(norma: NormaMeta, bloque: Block, consulta: ConsultaComparador): RespuestaComparador {
++  const { versions } = bloque;
++  const maxima = versions.reduce<IsoDate | undefined>((max, v) =>
++    !max || v.fechaVigencia > max ? v.fechaVigencia : max, undefined);
++  const ultima = maxima && versionEnFecha(versions, maxima);
++  const original = consultar(norma, bloque, parseIsoDate(consulta.fecha), ultima);
++  const comparada = consulta.compararCon ? consultar(norma, bloque, parseIsoDate(consulta.compararCon), ultima) : null;
++  const marcas = original.estado === 'vigente' && comparada?.estado === 'vigente'
++    ? marcarCambios(original.texto, comparada.texto) : null;
++  return {
++    version: 1, estado: 'consulta', normaId: norma.id, blockId: bloque.blockId,
++    marcaCopia: norma.fechaActualizacion, original, comparada, marcas,
++  };
++}
++
++function bloqueUnico(blocks: Block[], normaId: string, blockId: string) {
++  const [bloque, repetido] = blocks.filter(b => b.blockId === blockId);
++  if (repetido || (bloque && (bloque.source !== 'boe' || bloque.normaId !== normaId))) throw new Error();
++  return bloque;
++}
++
++async function leer(pool: Pool, consulta: ConsultaComparador): Promise<RespuestaComparador> {
++  const { normaId, blockId, marcaCopia } = consulta;
++  const copia = await createPgCacheRepo(pool).getCopiaNorma!('boe', normaId, new Date(0));
++  const sinCopia = { version: 1, estado: 'copia_no_disponible' } as const;
++  if (!copia) return sinCopia;
++  const { norma, blocks } = copia;
++  if (norma.source !== 'boe' || norma.id !== normaId || !norma.fechaActualizacion.trim()) throw new Error();
++  if (marcaCopia !== undefined && marcaCopia !== norma.fechaActualizacion) return sinCopia;
++  const bloque = bloqueUnico(blocks, normaId, blockId);
++  if (!bloque) return { version: 1, estado: 'bloque_no_localizado' };
++  return comparar(norma, bloque, consulta);
++}
++
++export async function compararRedacciones(pool: Pool, entrada: unknown): Promise<RespuestaComparador> {
++  const consulta = consultaComparador.parse(entrada);
++  try {
++    return respuestaComparador.parse(await leer(pool, consulta));
++  } catch {
++    throw new Error('No se pudo consultar la copia del BOE');
++  }
++}
+diff --git a/tests/comprobador/comparador.db.test.ts b/tests/comprobador/comparador.db.test.ts
+new file mode 100644
+index 0000000..7e7f920
+--- /dev/null
++++ b/tests/comprobador/comparador.db.test.ts
+@@ -0,0 +1,177 @@
++import type { Pool } from 'pg';
++import { ZodError } from 'zod';
++import { expect } from 'vitest';
++import { compararRedacciones } from '../../src/comprobador/comparador';
++import { blocks, lau, test } from '../indice/copia';
++
++const conBase = test.skipIf(!process.env.DATABASE_URL);
++const consulta = { normaId: lau.id, blockId: 'a9', fecha: '2015-01-01' };
++const dosFechas = { ...consulta, compararCon: '2024-01-01' };
++const ruta = '/normas/BOE-A-1994-26003?bloque=a9';
++
++conBase('art. 9 LAU en 2015 y 2024: dos literales completos del XML de la misma revisión', async ({ pool }) => {
++  const versiones = blocks.find(b => b.blockId === 'a9')!.versions;
++  expect(versiones).toHaveLength(9);
++  const antes = versiones.find(v => v.idNorma === 'BOE-A-2013-5941')!.text;
++  const despues = versiones.find(v => v.idNorma === 'BOE-A-2019-3108')!.text;
++  expect([antes.length, despues.length]).toEqual([3273, 3292]);
++  const r = await compararRedacciones(pool, { ...dosFechas, marcaCopia: '20261113T084105Z' });
++  expect(r).toEqual({
++    version: 1, estado: 'consulta', normaId: 'BOE-A-1994-26003', blockId: 'a9', marcaCopia: '20261113T084105Z',
++    original: {
++      estado: 'vigente', fecha: consulta.fecha, texto: antes, idNorma: 'BOE-A-2013-5941',
++      vigenteDesde: '2013-06-06', fechaPublicacion: '2013-06-05', vigenteHasta: '2018-12-19',
++      publicacion: 'https://www.boe.es/diario_boe/txt.php?id=BOE-A-2013-5941',
++      estaRedaccion: ruta + '&redaccion=2013-06-06&fijada=BOE-A-2013-5941#articulo', ultimaDisponible: null,
++    },
++    comparada: {
++      estado: 'vigente', fecha: dosFechas.compararCon, texto: despues, idNorma: 'BOE-A-2019-3108',
++      vigenteDesde: '2019-03-06', fechaPublicacion: '2019-03-05', vigenteHasta: '2026-10-01',
++      publicacion: 'https://www.boe.es/diario_boe/txt.php?id=BOE-A-2019-3108',
++      estaRedaccion: ruta + '&redaccion=2019-03-06&fijada=BOE-A-2019-3108#articulo', ultimaDisponible: null,
++    },
++    marcas: expect.any(Array),
++  });
++  if (r.estado !== 'consulta' || !r.marcas) throw new Error('Faltan las marcas');
++  const etiquetas = { igual: 'Sin cambios', suprimido: 'Texto suprimido', añadido: 'Texto añadido' };
++  for (const m of r.marcas) {
++    expect(m.etiqueta).toBe(etiquetas[m.tipo]);
++    expect(m.texto).not.toBe('');
++  }
++  expect(r.marcas.filter(m => m.tipo !== 'añadido').map(m => m.texto).join('')).toBe(antes);
++  expect(r.marcas.filter(m => m.tipo !== 'suprimido').map(m => m.texto).join('')).toBe(despues);
++});
++
++async function resolver(pool: Pool, entrada: unknown) {
++  const r = await compararRedacciones(pool, entrada);
++  if (r.estado !== 'consulta') throw new Error(r.estado);
++  return r;
++}
++
++const primera = {
++  fechaVigencia: '2013-06-06', fechaPublicacion: '2013-06-05', idNorma: 'BOE-A-2013-5941', text: ' A \n',
++};
++const segunda = {
++  fechaVigencia: '2019-03-06', fechaPublicacion: '2019-03-05', idNorma: 'BOE-A-2019-3108', text: ' B \n',
++};
++
++async function versiones(pool: Pool, lista: unknown[]) {
++  await pool.query("UPDATE source_blocks SET versions = $1 WHERE block_id = 'a9'", [JSON.stringify(lista)]);
++}
++
++async function ficha(pool: Pool, cambios: Record<string, unknown>) {
++  await pool.query('UPDATE source_docs SET metadata = $1', [{ ...lau, ...cambios }]);
++}
++
++conBase('una fecha, misma redacción y vuelta atrás conservan el orden y los blancos', async ({ pool }) => {
++  await versiones(pool, [segunda, primera]);
++  const simple = await resolver(pool, consulta);
++  expect(simple).toMatchObject({ comparada: null, marcas: null, original: { texto: primera.text } });
++  const misma = await resolver(pool, { ...consulta, compararCon: '2016-01-01' });
++  expect(misma.marcas).toEqual([{ tipo: 'igual', etiqueta: 'Sin cambios', texto: primera.text }]);
++  const inversa = await resolver(pool, { ...consulta, fecha: dosFechas.compararCon, compararCon: consulta.fecha });
++  expect(inversa.original).toMatchObject({ fecha: '2024-01-01', texto: segunda.text });
++  expect(inversa.comparada).toEqual(simple.original);
++  expect(inversa.marcas).toContainEqual({ tipo: 'suprimido', etiqueta: 'Texto suprimido', texto: 'B' });
++  expect(inversa.marcas).toContainEqual({ tipo: 'añadido', etiqueta: 'Texto añadido', texto: 'A' });
++});
++
++conBase('límites exclusivos y última versión por vigencia, publicación, id y texto', async ({ pool }) => {
++  await versiones(pool, [segunda, { ...segunda, fechaPublicacion: '2018-01-01', idNorma: 'Z', text: 'X' },
++    { ...segunda, idNorma: 'BOE-A-2019-3107', text: 'Y' }, primera]);
++  const r = await resolver(pool, { ...consulta, fecha: primera.fechaVigencia, compararCon: segunda.fechaVigencia });
++  expect(r.original).toMatchObject({ texto: primera.text, vigenteHasta: segunda.fechaVigencia, ultimaDisponible: null });
++  expect(r.comparada).toMatchObject({ texto: segunda.text, vigenteHasta: null,
++    estaRedaccion: ruta + '&redaccion=2019-03-06&fijada=BOE-A-2019-3108#articulo',
++    ultimaDisponible: '/normas/BOE-A-1994-26003?bloque=a9#articulo' });
++
++  const futura = { ...segunda, fechaVigencia: '2099-12-01', idNorma: 'sin BOE', text: 'Futura' };
++  await versiones(pool, [primera, futura, segunda, { ...futura, text: 'Anterior' }]);
++  const futuraConsulta = await resolver(pool, { ...consulta, fecha: '2099-11-30', compararCon: '2100-01-01' });
++  expect(futuraConsulta.original).toMatchObject({ texto: segunda.text, vigenteHasta: '2099-12-01', ultimaDisponible: null });
++  expect(futuraConsulta.comparada).toMatchObject({ texto: 'Futura', estaRedaccion: null, publicacion: null,
++    ultimaDisponible: ruta + '#articulo' });
++  for (const lado of [futuraConsulta.original, futuraConsulta.comparada]) {
++    if (lado?.estado !== 'vigente') throw new Error('Falta el literal');
++    expect(JSON.stringify([lado.publicacion, lado.estaRedaccion, lado.ultimaDisponible])).not.toMatch(/2099-11-30|2100-01-01/);
++  }
++});
++
++conBase('sin bloque, marca antigua, revisión incompleta y ausencia de punto de avance', async ({ pool }) => {
++  const falta = { version: 1, estado: 'copia_no_disponible' };
++  expect(await compararRedacciones(pool, { ...consulta, blockId: 'no-existe' }))
++    .toEqual({ version: 1, estado: 'bloque_no_localizado' });
++  expect(await compararRedacciones(pool, { ...consulta, marcaCopia: 'antigua' })).toEqual(falta);
++  expect(await compararRedacciones(pool, { ...consulta, normaId: 'BOE-A-1000-1' })).toEqual(falta);
++  await pool.query("UPDATE source_docs SET copy_updated_at = 'otra'");
++  expect(await compararRedacciones(pool, consulta)).toEqual(falta);
++  await pool.query('UPDATE source_docs SET copy_updated_at = source_updated_at; DELETE FROM boe_copy_checkpoint');
++  expect(await compararRedacciones(pool, consulta)).toEqual(falta);
++});
++
++conBase('texto vacío, solo blancos o falta de versiones nunca generan marcas ni literales', async ({ pool }) => {
++  const vacio = { estado: 'sin_texto', fecha: consulta.fecha };
++  const vacio2 = { ...vacio, fecha: dosFechas.compararCon };
++  await versiones(pool, [{ ...primera, text: '' }, segunda]);
++  const a = await resolver(pool, dosFechas);
++  expect(a.original).toEqual(vacio);
++  expect(a.comparada).toMatchObject({ texto: segunda.text });
++  expect(a.marcas).toBeNull();
++  await versiones(pool, [primera, { ...segunda, text: ' \t\n' }]);
++  const b = await resolver(pool, dosFechas);
++  expect(b.comparada).toEqual(vacio2);
++  expect(b.marcas).toBeNull();
++  await versiones(pool, [{ ...primera, text: ' ' }]);
++  const c = await resolver(pool, dosFechas);
++  expect(c.original).toEqual(vacio);
++  expect(c.comparada).toEqual(vacio2);
++  expect(c.marcas).toBeNull();
++  await versiones(pool, []);
++  const d = await resolver(pool, consulta);
++  expect(d.original).toEqual({ estado: 'no_vigente_en_fecha', fecha: consulta.fecha });
++  expect(d.marcas).toBeNull();
++});
++
++conBase('anulación y derogaciones conservan el motivo, sin atribuirles texto aplicable', async ({ pool }) => {
++  const fecha = consulta.fecha;
++  await ficha(pool, { anulada: true });
++  expect((await resolver(pool, consulta)).original).toEqual({ estado: 'norma_anulada', fecha });
++  await ficha(pool, { derogada: true, fechaDerogacion: null });
++  expect((await resolver(pool, consulta)).original).toEqual({ estado: 'norma_derogada_sin_fecha', fecha });
++  const desde = '2016-04-04';
++  await ficha(pool, { derogada: true, fechaDerogacion: desde });
++  const r = await resolver(pool, { ...consulta, compararCon: desde });
++  expect(r.original).toMatchObject({ estado: 'vigente', vigenteHasta: desde });
++  expect(r.comparada).toEqual({ estado: 'norma_derogada', fecha: desde, desde });
++  expect(r.marcas).toBeNull();
++  await ficha(pool, {});
++  await versiones(pool, [{ ...segunda, text: 'Artículo 9. (Derogado)' }, primera]);
++  const articulo = await resolver(pool, dosFechas);
++  expect(articulo.comparada).toEqual({ estado: 'articulo_derogado', fecha: '2024-01-01', desde: '2019-03-06' });
++  expect(articulo.marcas).toBeNull();
++});
++
++conBase('error técnico uniforme ante contradicción, datos mal formados o fallo de lectura', async ({ pool }) => {
++  const fallo = new Error('No se pudo consultar la copia del BOE');
++  for (const cambios of [{ id: 'BOE-A-1900-1' }, { source: 'otra' }, { fechaActualizacion: '' }]) {
++    await ficha(pool, cambios);
++    await expect(compararRedacciones(pool, consulta)).rejects.toEqual(fallo);
++  }
++  await ficha(pool, { fechaActualizacion: '  ' });
++  await expect(compararRedacciones(pool, { ...consulta, marcaCopia: 'otra' })).rejects.toEqual(fallo);
++  await ficha(pool, {});
++  await versiones(pool, [{ ...primera, fechaVigencia: 'dato privado' }]);
++  await expect(compararRedacciones(pool, consulta)).rejects.toEqual(fallo);
++  await pool.query('DROP TABLE source_blocks');
++  await expect(compararRedacciones(pool, consulta)).rejects.toEqual(fallo);
++  await expect(compararRedacciones(pool, { ...consulta, fecha: '2015-02-30' })).rejects.toBeInstanceOf(ZodError);
++  await expect(compararRedacciones(pool, { ...consulta, texto: 'libre' })).rejects.toBeInstanceOf(ZodError);
++});
++
++conBase('una clave de bloque duplicada en una copia dañada impide seleccionar el primero', async ({ pool }) => {
++  await pool.query(`
++    ALTER TABLE source_blocks DROP CONSTRAINT source_blocks_pkey;
++    INSERT INTO source_blocks SELECT * FROM source_blocks WHERE block_id = 'a9';
++  `);
++  await expect(compararRedacciones(pool, consulta)).rejects.toThrow('No se pudo consultar la copia del BOE');
++});
+diff --git a/tests/comprobador/comparador.test.ts b/tests/comprobador/comparador.test.ts
+new file mode 100644
+index 0000000..a1671c9
+--- /dev/null
++++ b/tests/comprobador/comparador.test.ts
+@@ -0,0 +1,110 @@
++import { expect, test } from 'vitest';
++import { parseIsoDate } from '../../src/domain/types';
++import { consultaComparador, enlacePublicacion, enlaceRedaccion, vigenteHasta, respuestaComparador } from '../../src/comprobador/comparador';
++
++const normaId = 'BOE-A-1994-26003';
++const fecha = '2015-01-01';
++const consulta = { normaId, blockId: 'a9', fecha };
++const original = {
++  fecha, estado: 'vigente', texto: 'Ley', idNorma: 'BOE-A-2013-5941',
++  fechaPublicacion: '2013-06-05', vigenteDesde: '2013-06-06', vigenteHasta: null,
++  publicacion: 'https://www.boe.es/diario_boe/txt.php?id=BOE-A-2013-5941',
++  estaRedaccion: '/normas/BOE-A-1994-26003?bloque=a9&redaccion=2013-06-06&fijada=BOE-A-2013-5941#articulo',
++  ultimaDisponible: '/normas/BOE-A-1994-26003?bloque=a9#articulo',
++};
++const igual = { tipo: 'igual', etiqueta: 'Sin cambios', texto: 'Ley' };
++const respuesta = {
++  version: 1, estado: 'consulta', normaId, blockId: 'a9', marcaCopia: 'r1',
++  original, comparada: original, marcas: [igual],
++};
++
++test('consulta estricta, identificadores acotados, fechas de calendario y revisión opcional', () => {
++  expect(consultaComparador.parse(consulta)).toEqual(consulta);
++  expect(consultaComparador.safeParse({ ...consulta, compararCon: '2024-02-29', marcaCopia: 'r1' }).success).toBe(true);
++  for (const cambio of [
++    { texto: 'libre' }, { normaId: 'https://boe.es' }, { normaId: 'BOE-a-1994-1' },
++    { normaId: 'BOE-A-1994-' + '1'.repeat(190) }, { blockId: 'https://boe.es' }, { blockId: '' },
++    { blockId: 'a 9' }, { blockId: 'a?9' }, { blockId: 'a#9' }, { blockId: 'a'.repeat(201) },
++    { fecha: '2015-02-30' }, { compararCon: '2015-02-30' }, { marcaCopia: '' },
++  ]) expect(consultaComparador.safeParse({ ...consulta, ...cambio }).success).toBe(false);
++});
++
++test('la respuesta exige marcas accesibles solo con dos textos y objetos cerrados', () => {
++  expect(respuestaComparador.parse(respuesta)).toEqual(respuesta);
++  for (const cambio of [
++    { extra: 1 }, { version: 2 }, { marcaCopia: '' }, { original: { ...original, extra: 1 } },
++    { original: { ...original, texto: '  ' } }, { marcas: [] }, { marcas: null },
++    { comparada: null }, { original: { estado: 'sin_texto', fecha } },
++    { comparada: { estado: 'no_vigente_en_fecha', fecha } },
++    { marcas: [{ ...igual, etiqueta: 'Texto añadido' }] }, { marcas: [{ ...igual, extra: 1 }] },
++  ]) expect(respuestaComparador.safeParse({ ...respuesta, ...cambio }).success).toBe(false);
++  for (const marca of [igual, { tipo: 'añadido', etiqueta: 'Texto añadido' },
++    { tipo: 'suprimido', etiqueta: 'Texto suprimido' }]) {
++    expect(respuestaComparador.safeParse({ ...respuesta, marcas: [{ ...marca, texto: '' }] }).success).toBe(false);
++  }
++  for (const estado of ['copia_no_disponible', 'bloque_no_localizado']) {
++    expect(respuestaComparador.parse({ version: 1, estado })).toEqual({ version: 1, estado });
++    expect(respuestaComparador.safeParse({ version: 1, estado, marcas: null }).success).toBe(false);
++  }
++});
++
++test('solo disposiciones BOE con una a seis cifras tienen publicación oficial', () => {
++  expect(enlacePublicacion('BOE-A-2013-5941')).toBe('https://www.boe.es/diario_boe/txt.php?id=BOE-A-2013-5941');
++  expect(enlacePublicacion('BOE-A-2019-3108')).toBe('https://www.boe.es/diario_boe/txt.php?id=BOE-A-2019-3108');
++  for (const id of ['BOE-Z-0000-0', 'BOE-B-2024-123456']) {
++    expect(enlacePublicacion(id)).toBe('https://www.boe.es/diario_boe/txt.php?id=' + id);
++  }
++  for (const id of ['', 'https://boe.es', 'BOE-A-2000-1234567', 'BOE-a-2013-1', 'BOE-1-2013-1',
++    'BOE-A-2013-', 'BOE-AA-2013-1', 'BOE-A-201-1', 'BOE-A-20131-1', 'BOE-A-2013-1&x', 'xBOE-A-2013-1']) {
++    expect(enlacePublicacion(id)).toBeNull();
++  }
++});
++
++const desde = parseIsoDate('2013-06-06');
++const v = { fechaVigencia: desde, fechaPublicacion: parseIsoDate('2013-06-05'), idNorma: original.idNorma, text: 'Ley' };
++const otra = { ...v, fechaVigencia: parseIsoDate('2019-03-06') };
++
++test('el retorno fija la pareja y exige que exista una única vez', () => {
++  expect(enlaceRedaccion(normaId, 'a9', v, [otra, { ...v }, { ...v, idNorma: 'otra' }])).toBe(original.estaRedaccion);
++  expect(enlaceRedaccion(normaId, 'a9', v, [otra])).toBeNull();
++  expect(enlaceRedaccion(normaId, 'a9', v, [{ ...v, idNorma: 'otra' }])).toBeNull();
++  expect(enlaceRedaccion(normaId, 'a9', v, [v, { ...v, text: 'Otro' }])).toBeNull();
++  const especial = { ...v, idNorma: 'A &B#' };
++  expect(enlaceRedaccion('N /', 'a +&á', especial, [especial]))
++    .toBe('/normas/N%20%2F?bloque=a%20%2B%26%C3%A1&redaccion=2013-06-06&fijada=A+%26B%23#articulo');
++});
++
++test('fin exclusivo por la fecha superior más próxima, acotada por la derogación', () => {
++  const proxima = parseIsoDate('2015-01-01');
++  const anteriores = [{ ...v, fechaVigencia: parseIsoDate('2000-01-01') }, v, { ...v }];
++  const versiones = [otra, ...anteriores, { ...v, fechaVigencia: proxima }];
++  expect(vigenteHasta(versiones, desde, null)).toBe(proxima);
++  expect(vigenteHasta(versiones.toReversed(), desde, otra.fechaVigencia)).toBe(proxima);
++  expect(vigenteHasta(versiones, desde, parseIsoDate('2014-12-31'))).toBe('2014-12-31');
++  expect(vigenteHasta(anteriores, desde, null)).toBeNull();
++  expect(vigenteHasta([], desde, proxima)).toBe(proxima);
++});
++
++test('la respuesta no admite enlaces ajenos a la disposición y el bloque ni fechas privadas', () => {
++  for (const cambio of [
++    { publicacion: 'https://otro.example' },
++    { publicacion: 'https://www.boe.es/diario_boe/txt.php?id=BOE-A-2019-3108' },
++    { estaRedaccion: original.estaRedaccion.replace('2013-06-06', fecha) },
++    { ultimaDisponible: original.ultimaDisponible.replace('a9', 'a8') },
++  ]) {
++    const comparada = { ...original, ...cambio };
++    expect(respuestaComparador.safeParse({ ...respuesta, comparada }).success).toBe(false);
++  }
++  expect(respuestaComparador.safeParse({ ...respuesta, original: { ...original, publicacion: 'otra' } }).success).toBe(false);
++});
++
++test('fronteras admitidas de los identificadores y separadores rechazados', () => {
++  const larga = { ...consulta, normaId: 'BOE-A-1994-' + '1'.repeat(189), blockId: 'a'.repeat(200) };
++  expect(consultaComparador.parse(larga)).toEqual(larga);
++  for (const id of ['BOE-A-1994-', 'BOE-A-1994-2a', 'BOE-AA-1994-2', 'BOE-A-199-2', 'xBOE-A-1994-2']) {
++    expect(consultaComparador.safeParse({ ...consulta, normaId: id }).success).toBe(false);
++  }
++  for (const id of ['a/9', ' ', 'a9?', '#9']) {
++    expect(consultaComparador.safeParse({ ...consulta, blockId: id }).success).toBe(false);
++  }
++});
