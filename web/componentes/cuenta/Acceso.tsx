@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { Unplug, Eye, EyeOff, LogIn, LogOut, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { fragmentoAcceso } from "@/lib/cuenta/retorno";
+import { fragmentoAcceso } from "../../lib/cuenta/retorno";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { z } from "zod";
 import { Dialogo } from "../Dialogo";
+import { SegundoFactor } from "./SegundoFactor";
 import { AccesoExterno } from "./AccesoExterno";
 
 type Propiedades = {
@@ -18,35 +19,57 @@ type Modo = "Crear cuenta" | "Iniciar sesión";
 
 const mensaje = z.object({ message: z.string().trim().min(1) });
 
+const reto = z.strictObject({ mfa: z.literal(true) });
+
+function aceptada(metodo: string, estado: number, datos: unknown) {
+  if (metodo === "DELETE") return estado === 200 || estado === 204;
+  return estado === 202 && reto.safeParse(datos).success;
+}
+
 function usePeticion() {
-  const enCurso = useRef(false);
+  const enCurso = useRef<RequestInit | null>(null);
   const [pendiente, esperar] = useState(false);
   const [error, avisar] = useState("");
 
-  async function enviar(ruta: string, opciones: RequestInit, completar: () => void) {
+  function limpiar() {
+    enCurso.current = null;
+    esperar(false);
+    avisar("");
+  }
+
+  async function enviar(
+    ruta: string,
+    opciones: RequestInit & { method: "DELETE" | "POST" },
+    completar: () => void,
+  ) {
     if (enCurso.current) return;
-    enCurso.current = true;
+    enCurso.current = opciones;
     esperar(true);
     avisar("");
     try {
       const respuesta = await fetch(ruta, opciones);
-      const salida = opciones.method === "DELETE";
-      if (respuesta.status === 200 || respuesta.status === (salida ? 204 : 201)) {
+      const cuerpo = await respuesta.json().catch(() => null);
+      // El diálogo pudo cerrarse y abrirse de nuevo mientras llegaba la respuesta.
+      if (enCurso.current !== opciones) return;
+      limpiar();
+      if (aceptada(opciones.method, respuesta.status, cuerpo)) {
         completar();
         return;
       }
-      const datos = mensaje.safeParse(await respuesta.json().catch(() => null));
+      const datos = mensaje.safeParse(cuerpo);
       avisar(
-        datos.success ? datos.data.message : "No se pudo completar la solicitud. Inténtelo de nuevo.",
+        datos.success
+          ? datos.data.message
+          : "No se pudo completar la solicitud. Inténtelo de nuevo.",
       );
     } catch {
+      if (enCurso.current !== opciones) return;
+      limpiar();
       avisar("No se pudo conectar con Cotejo. Revise la conexión e inténtelo de nuevo.");
     }
-    enCurso.current = false;
-    esperar(false);
   }
 
-  return { enviar, pendiente, error, limpiar: () => avisar("") };
+  return { enviar, pendiente, error, limpiar };
 }
 
 function Sesion({ correo }: { correo: string }) {
@@ -122,6 +145,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
   const dialogo = solicitud ?? propia;
   const correo = useRef<HTMLInputElement>(null);
   const [modo, elegir] = useState<Modo>("Iniciar sesión");
+  const [segundo, verificar] = useState(false);
   const [version, reiniciar] = useState(0);
   const alta = modo === "Crear cuenta";
   const { pendiente, enviar, limpiar, error } = usePeticion();
@@ -141,6 +165,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
     // El lector de pantalla debe anunciar el título correcto al abrir el diálogo.
     flushSync(() => {
       limpiar();
+      verificar(false);
       elegir(titulo);
     });
     if (!dialogo.current?.open) dialogo.current?.showModal();
@@ -149,6 +174,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
   function cerrar() {
     // Descartar los campos y el estado de «Mostrar contraseña» también al cerrar con Esc.
     reiniciar((actual) => actual + 1);
+    verificar(false);
     elegir("Iniciar sesión");
     limpiar();
   }
@@ -159,14 +185,15 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
       clave: campos.get("clave"),
     };
     const opciones = {
-      method: "POST",
+      method: "POST" as const,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(datos),
     };
-    void enviar(alta ? "/api/cuenta" : "/api/sesion", opciones, () => {
-      dialogo.current?.close();
-      router.refresh();
-    });
+    void enviar(alta ? "/api/cuenta" : "/api/sesion", opciones, () => verificar(true));
+  }
+  function completar() {
+    dialogo.current?.close();
+    router.refresh();
   }
   if (cuentaActiva) return { cuenta: <Sesion correo={cuentaActiva} />, formulario: null };
   const cuenta = (
@@ -192,8 +219,8 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
       </button>
     </div>
   );
-  const formulario = (
-    <Dialogo titulo={modo} referencia={dialogo} clase="cuenta-dialogo cuenta-acceso" alCerrar={cerrar}>
+  const credenciales = (
+    <>
       <form
         key={version}
         className="cuenta-formulario"
@@ -244,6 +271,20 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
           {alta ? "Iniciar sesión" : "Crear cuenta"}
         </button>
       </p>
+    </>
+  );
+  const formulario = (
+    <Dialogo
+      titulo={segundo ? "Verificación en dos pasos" : modo}
+      referencia={dialogo}
+      clase="cuenta-dialogo cuenta-acceso"
+      alCerrar={cerrar}
+    >
+      {segundo ? (
+        <SegundoFactor alCompletar={completar} alCancelar={() => abrir("Iniciar sesión")} />
+      ) : (
+        credenciales
+      )}
     </Dialogo>
   );
   return { cuenta, formulario };

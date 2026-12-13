@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
 import { accesible, captura, completarAlta, conCuenta } from "./utiles";
 
 const correo = () => randomUUID() + "@ejemplo.test";
@@ -13,7 +14,57 @@ test("el chat exige sesión antes de aceptar una consulta", async ({ request }) 
   expect((await r.json()).message).toContain("sesión");
 });
 
-test("el alta abre una sesión y mis conversaciones se recuperan después de salir", async ({ page }) => {
+// Las opciones de captura son de worker. Solo estos dos casos manejan TOTP visible.
+const pruebaMfa = test.extend({
+  trace: "off",
+  video: "off",
+  screenshot: async ({}, usar) => {
+    // Incluso con screenshot off, Playwright vuelca el árbol accesible en error-context.md.
+    const anterior = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+    process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
+    try {
+      await usar("off");
+    } finally {
+      if (anterior === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+      else process.env.PLAYWRIGHT_NO_COPY_PROMPT = anterior;
+    }
+  },
+});
+
+type AltaTOTP = { semilla: Buffer; siguiente: number };
+
+async function segundoFactor(page: Page, alta?: AltaTOTP): Promise<AltaTOTP> {
+  const dialogo = page.getByRole("dialog", { name: "Verificación en dos pasos" });
+  const campo = dialogo.getByLabel("Código de verificación");
+  await campo.waitFor();
+  expect((await page.context().cookies()).some((c) => c.name === "__Host-cotejo")).toBe(false);
+  const manual = dialogo.getByLabel("Clave de configuración");
+  let semilla: Buffer;
+  if (alta) {
+    expect(await manual.count()).toBe(0);
+    semilla = alta.semilla;
+    const espera = alta.siguiente - Date.now();
+    if (espera > 0) await new Promise((resolver) => setTimeout(resolver, espera));
+  } else {
+    await manual.waitFor();
+    const texto = await manual.innerText();
+    if (!/^[A-Z2-7]{32}$/.test(texto)) throw Error("Clave de prueba no válida.");
+    semilla = decodificarBase32(texto);
+  }
+  const ahora = new Date();
+  try {
+    await campo.fill(codigoTotp(semilla, ahora));
+    if (alta) await campo.press("Enter");
+    else await dialogo.getByRole("button", { name: "Verificar" }).click();
+    await dialogo.waitFor({ state: "hidden" });
+  } catch {
+    throw Error("No se pudo verificar el código de la cuenta de prueba.");
+  }
+  return { semilla, siguiente: (Math.floor(ahora.getTime() / 30_000) + 1) * 30_000 };
+}
+
+pruebaMfa("el alta abre una sesión y mis conversaciones se recuperan después de salir", async ({ page }) => {
+  test.setTimeout(test.info().timeout + 30_000);
   const email = correo(),
     clave = randomUUID();
   await page.goto("/mesa");
@@ -24,6 +75,7 @@ test("el alta abre una sesión y mis conversaciones se recuperan después de sal
   await captura(page, "alta");
   await accesible(page);
   await ventana.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+  const factor = await segundoFactor(page);
   await expect(page.getByText(email, { exact: true })).toBeVisible();
   const sesion = (await page.context().cookies()).find((c) => c.name === "__Host-cotejo");
   expect(sesion?.httpOnly).toBe(true);
@@ -45,6 +97,7 @@ test("el alta abre una sesión y mis conversaciones se recuperan después de sal
   await acceso.getByLabel("Correo electrónico", { exact: true }).fill(email);
   await acceso.getByLabel("Contraseña", { exact: true }).fill(clave);
   await acceso.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
+  await segundoFactor(page, factor);
   await page.getByRole("link", { name: pregunta }).click();
   await expect(page).toHaveURL(ruta);
   await campo.fill("¿Y si el arrendador es persona jurídica?");
@@ -126,7 +179,7 @@ test("el alta solo admite el correo y la clave del titular, y el cierre termina 
   expect((await request.post("/api/chat", { data: { question: pregunta } })).status()).toBe(401);
 });
 
-test("en móvil el acceso desde el compositor conserva la pregunta sin enviarla", async ({ page }) => {
+pruebaMfa("en móvil el acceso desde el compositor conserva la pregunta sin enviarla", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/mesa");
@@ -147,6 +200,7 @@ test("en móvil el acceso desde el compositor conserva la pregunta sin enviarla"
   await alta.getByLabel("Correo electrónico", { exact: true }).fill(correo());
   await alta.getByLabel("Contraseña", { exact: true }).fill(randomUUID());
   await alta.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+  await segundoFactor(page);
   await expect(page.getByText("Consultas disponibles hoy · 2")).toBeVisible();
   await expect(campo).toHaveValue(pregunta);
   expect(peticiones).toEqual([]);
