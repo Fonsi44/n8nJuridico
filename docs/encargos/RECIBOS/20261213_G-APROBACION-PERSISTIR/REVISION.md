@@ -3,7 +3,7 @@
 integrar la rama: SÍ
 verificado: SÍ (worktree `n8nJuridico-wt-aprobacion-persistir`, RESULTADO y diff)
 
-## Pruebas repetidas por el coordinador
+## Comprobaciones del coordinador (las órdenes las repite `integrar`)
 
 - Diff: los cinco archivos permitidos. Son la migración `db/motor/002_aprobaciones.sql`, el repositorio
   `src/expediente/bd/aprobaciones.ts` y sus pruebas, con `aislamiento.db.test.ts` generalizado y `crearEntorno({ conexiones })`.

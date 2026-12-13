@@ -1,0 +1,16 @@
+{
+  "tarjeta": "D2-CALCULO",
+  "rama": "codex/calculo",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-calculo",
+  "base_oid": "f7eec03246ca57c8226170213b61cc7f32d03ea6",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1097,
+  "lineas_diff": 588,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7a00d774b4f6ac456639a66b0460b0e15652a652cb76f92b48f9ab43d016e0ed",
+  "fin_utc": "2026-12-13T20:08:13.120Z"
+}

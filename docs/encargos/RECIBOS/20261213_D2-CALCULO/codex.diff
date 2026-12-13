@@ -1,0 +1,612 @@
+diff --git a/src/plazos/calculo.ts b/src/plazos/calculo.ts
+new file mode 100644
+index 0000000..5afc579
+--- /dev/null
++++ b/src/plazos/calculo.ts
+@@ -0,0 +1,209 @@
++import { z } from 'zod';
++import { ambitos, calendario, identificador, type Calendario } from './calendario';
++
++// Identifica la batería sintética D0, sin atribuir vigencia oficial a la regla.
++const reglaVersion = 'LEC-D0-20261213';
++const dia = 86_400_000;
++const ultimo = Date.UTC(9999, 11, 31);
++
++const solicitud = z.strictObject({
++  jurisdiccion: z.enum(['civil', 'social', 'penal', 'contencioso', 'administrativa']),
++  comunicacionEfectiva: z.iso.date(),
++  unidad: z.enum(['dias', 'meses', 'anios']),
++  cantidad: z.int().positive(),
++  urgente: z.boolean(),
++  ccaa: identificador,
++  municipio: identificador,
++  sedeConfirmada: z.boolean(),
++  reglaVersion: identificador,
++  calendarios: calendario,
++});
++
++type Solicitud = z.infer<typeof solicitud>;
++type Anual = Calendario[number];
++type Ambito = typeof ambitos[number];
++type Fuente = Pick<Anual, 'anio' | 'ccaa' | 'municipio'> & {
++  ambito: Ambito;
++  fuente: string;
++  version: string;
++  versionCalendario: string;
++};
++type Paso = {
++  fecha: string;
++  decision: 'inicio' | 'conteo' | 'exclusion' | 'nominal' | 'ajuste' | 'vencimiento' | 'prorroga';
++  motivos: string[];
++  articulos: string[];
++};
++type Motivo = 'entrada_invalida' | 'regla_no_verificada' | 'sede_no_confirmada'
++  | 'calendario_incompleto' | 'fuera_de_rango';
++
++export type ResultadoPlazo =
++  | { estado: 'no_calculable'; motivo: Motivo }
++  | {
++    estado: 'propuesta';
++    requiereConfirmacion: true;
++    vencimiento: string;
++    desglose: Paso[];
++    fuentes: Fuente[];
++    reglaVersion: typeof reglaVersion;
++    presentacionSiguiente: { fecha: string | null; hora: '15:00'; articulo: 'LEC 135.5' };
++  };
++
++function abstenerse(motivo: Motivo): ResultadoPlazo {
++  return { estado: 'no_calculable', motivo };
++}
++
++function cobertura({ calendarios, ccaa, municipio }: Solicitud) {
++  const sede = calendarios.filter(c => c.ccaa === ccaa && c.municipio === municipio);
++  const porAnio = new Map(sede.map(c => [c.anio, c]));
++  const usados = new Map<number, Anual>();
++
++  function consultar(anio: number) {
++    const c = porAnio.get(anio);
++    if (!c || !ambitos.every(a => c[a].confirmado)) return;
++    usados.set(anio, c);
++    return c;
++  }
++
++  function fuentes(): Fuente[] {
++    return [...usados.values()].flatMap(c => ambitos.map(ambito => ({
++      anio: c.anio, ccaa, municipio, ambito, versionCalendario: c.version,
++      fuente: c[ambito].fuente, version: c[ambito].version,
++    })));
++  }
++
++  return { consultar, fuentes };
++}
++
++function iso(t: number) {
++  return new Date(t).toISOString().slice(0, 10);
++}
++
++// Primer día que se debe examinar. En meses/años los inhábiles interiores no se restan.
++function primeraFecha(origen: Date, { unidad, cantidad }: Solicitud, desglose: Paso[]) {
++  if (unidad === 'dias') {
++    if (cantidad > (ultimo - origen.getTime()) / dia) return null;
++    return origen.getTime() + dia;
++  }
++
++  const anio = origen.getUTCFullYear();
++  const mes = origen.getUTCMonth();
++  const factor = unidad === 'anios' ? 12 : 1;
++  if (cantidad > ((9999 - anio) * 12 + 11 - mes) / factor) return null;
++
++  const destino = mes + cantidad * factor;
++  const ordinal = origen.getUTCDate();
++  const fin = new Date(Date.UTC(anio, destino + 1, 0)).getUTCDate();
++  const t = Date.UTC(anio, destino, Math.min(ordinal, fin));
++  // Incluso sin ordinal equivalente, la fecha del paso debe ser una fecha ISO existente.
++  desglose.push({
++    fecha: iso(t), decision: 'nominal', motivos: [`de fecha a fecha, ordinal ${ordinal}`], articulos: ['LEC 133.3'],
++  });
++  if (ordinal > fin) {
++    desglose.push({
++      fecha: iso(t), decision: 'ajuste', motivos: ['último día del mes por falta de ordinal'], articulos: ['LEC 133.3'],
++    });
++  }
++  return t;
++}
++
++const fiesta = { nacional: 'festivo nacional', autonomico: 'festivo autonómico', local: 'festivo local' };
++
++function esNavidad(fecha: string) {
++  const mesDia = fecha.slice(5);
++  return mesDia >= '12-24' || mesDia <= '01-06';
++}
++
++function exclusiones(fecha: string, c: Anual, urgente: boolean) {
++  const motivos: string[] = [];
++  const semana = new Date(fecha).getUTCDay();
++  if (semana === 6) motivos.push('sábado');
++  if (semana === 0) motivos.push('domingo');
++  if (esNavidad(fecha)) motivos.push('Navidad');
++  if (!urgente && fecha.slice(5, 7) === '08') motivos.push('agosto');
++  for (const a of ambitos) {
++    if (c[a].fechas.includes(fecha)) motivos.push(fiesta[a]);
++  }
++  return motivos;
++}
++
++function registrarDia(desglose: Paso[], s: Solicitud, fecha: string, motivos: string[], contados: number, prorrogado: boolean) {
++  const diario = s.unidad === 'dias';
++  const articulos = [diario ? 'LEC 133.2' : 'LEC 133.4'];
++  if (s.urgente && fecha.slice(5, 7) === '08') articulos.push('LEC 131.3');
++  if (motivos.length) {
++    desglose.push({ fecha, decision: 'exclusion', motivos, articulos: ['LEC 130.2', ...articulos] });
++  } else if (diario) {
++    desglose.push({ fecha, decision: 'conteo', motivos: [`día ${contados} de ${s.cantidad}`], articulos });
++    if (contados === s.cantidad) {
++      desglose.push({ fecha, decision: 'vencimiento', motivos: ['último día contado'], articulos: ['LEC 133.1'] });
++    }
++  } else if (prorrogado) {
++    desglose.push({ fecha, decision: 'prorroga', motivos: ['primer hábil posterior'], articulos });
++  } else {
++    desglose.push({ fecha, decision: 'vencimiento', motivos: ['fecha nominal hábil'], articulos: ['LEC 133.3', ...articulos] });
++  }
++}
++
++// El mismo recorrido sirve para la prórroga, el conteo y el aviso independiente.
++function buscarHabil(s: Solicitud, calendario: ReturnType<typeof cobertura>, desde: number,
++  necesarios: number, desglose?: Paso[]): number | Motivo {
++  let contados = 0;
++  for (let t = desde; t <= ultimo; t += dia) {
++    const fecha = iso(t);
++    if (s.urgente && esNavidad(fecha)) return 'regla_no_verificada';
++    const c = calendario.consultar(new Date(t).getUTCFullYear());
++    if (!c) return 'calendario_incompleto';
++    const motivos = exclusiones(fecha, c, s.urgente);
++    if (!motivos.length) contados++;
++    if (desglose) registrarDia(desglose, s, fecha, motivos, contados, t > desde);
++    if (contados === necesarios) return t;
++  }
++  return 'fuera_de_rango';
++}
++
++// En meses y años también hay que verificar los años sin días desglosados.
++function cubreIntervalo(datos: ReturnType<typeof cobertura>, inicio: number, fin: number) {
++  for (let anio = inicio; anio <= fin; anio++) {
++    if (!datos.consultar(anio)) return false;
++  }
++  return true;
++}
++
++function resolver(s: Solicitud): ResultadoPlazo {
++  const origen = new Date(s.comunicacionEfectiva);
++  const desglose: Paso[] = [{
++    fecha: s.comunicacionEfectiva, decision: 'inicio',
++    motivos: ['comunicación efectiva, se inicia al día siguiente'], articulos: ['LEC 133.1'],
++  }];
++  const desde = primeraFecha(origen, s, desglose);
++  if (desde === null) return abstenerse('fuera_de_rango');
++  const anio = origen.getUTCFullYear();
++  // Una fecha nominal posterior a Navidad también atraviesa el intervalo sin verificar.
++  if (s.urgente && (esNavidad(s.comunicacionEfectiva) || desde >= Date.UTC(anio, 11, 24))) {
++    return abstenerse('regla_no_verificada');
++  }
++
++  const datos = cobertura(s);
++  if (!cubreIntervalo(datos, anio, new Date(desde).getUTCFullYear())) return abstenerse('calendario_incompleto');
++  const fin = buscarHabil(s, datos, desde, s.unidad === 'dias' ? s.cantidad : 1, desglose);
++  if (typeof fin !== 'number') return abstenerse(fin);
++  const aviso = buscarHabil(s, datos, fin + dia, 1);
++  if (aviso === 'regla_no_verificada') return abstenerse(aviso);
++  return {
++    estado: 'propuesta', requiereConfirmacion: true, vencimiento: iso(fin), desglose,
++    fuentes: datos.fuentes(), reglaVersion,
++    presentacionSiguiente: { fecha: typeof aviso === 'number' ? iso(aviso) : null, hora: '15:00', articulo: 'LEC 135.5' },
++  };
++}
++
++export function calcularPlazo(entrada: unknown): ResultadoPlazo {
++  const validada = solicitud.safeParse(entrada);
++  if (!validada.success) return abstenerse('entrada_invalida');
++  const s = validada.data;
++  if (s.jurisdiccion !== 'civil' || s.reglaVersion !== reglaVersion || s.comunicacionEfectiva <= '2022-12-23') {
++    return abstenerse('regla_no_verificada');
++  }
++  if (!s.sedeConfirmada) return abstenerse('sede_no_confirmada');
++  return resolver(s);
++}
+diff --git a/src/plazos/calendario.ts b/src/plazos/calendario.ts
+new file mode 100644
+index 0000000..76b5c02
+--- /dev/null
++++ b/src/plazos/calendario.ts
+@@ -0,0 +1,30 @@
++import { z } from 'zod';
++
++export const ambitos = ['nacional', 'autonomico', 'local'] as const;
++export const identificador = z.string().min(1).refine(valor => valor === valor.trim());
++
++const boletin = z.strictObject({
++  fuente: identificador,
++  version: identificador,
++  confirmado: z.boolean(),
++  fechas: z.array(z.iso.date()).refine(fechas => new Set(fechas).size === fechas.length),
++});
++
++const anual = z.strictObject({
++  anio: z.int().min(1).max(9999),
++  ccaa: identificador,
++  municipio: identificador,
++  version: identificador,
++  nacional: boletin,
++  autonomico: boletin,
++  local: boletin,
++}).refine(entrada => ambitos.every(ambito =>
++  entrada[ambito].fechas.every(fecha => Number(fecha.slice(0, 4)) === entrada.anio)
++));
++
++// La edición no desambigua dos calendarios de la misma sede y año.
++export const calendario = z.array(anual).refine(entradas => {
++  const claves = entradas.map(({ anio, ccaa, municipio }) => JSON.stringify([anio, ccaa, municipio]));
++  return new Set(claves).size === entradas.length;
++});
++export type Calendario = z.infer<typeof calendario>;
+diff --git a/tests/plazos/calculo.test.ts b/tests/plazos/calculo.test.ts
+new file mode 100644
+index 0000000..99ccd92
+--- /dev/null
++++ b/tests/plazos/calculo.test.ts
+@@ -0,0 +1,294 @@
++import { describe, expect, it } from 'vitest';
++import { calcularPlazo, type ResultadoPlazo } from '../../src/plazos/calculo';
++
++const sede = { ccaa: 'A', municipio: 'M' };
++const reglaVersion = 'LEC-D0-20261213';
++const ambitos = ['nacional', 'autonomico', 'local'] as const;
++
++function anual(anio: number, nacional: string[] = [], autonomico: string[] = [], local: string[] = []) {
++  const boletin = (id: string, fechas: string[]) => ({
++    fuente: `prueba-${id}-${anio}`, version: `v-${id}`, confirmado: true, fechas,
++  });
++  return {
++    ...sede, anio, version: `cal-${anio}`,
++    nacional: boletin('nacional', nacional), autonomico: boletin('autonomico', autonomico),
++    local: boletin('local', local),
++  };
++}
++
++const base = {
++  jurisdiccion: 'civil', comunicacionEfectiva: '2026-03-05', unidad: 'dias', cantidad: 1,
++  urgente: false, ...sede, sedeConfirmada: true, reglaVersion, calendarios: [anual(2026)],
++};
++
++function propuesta(cambios: Partial<typeof base> = {}) {
++  const resultado = calcularPlazo({ ...base, ...cambios });
++  if (resultado.estado !== 'propuesta') throw new Error(resultado.motivo);
++  return resultado;
++}
++
++type Motivo = Extract<ResultadoPlazo, { estado: 'no_calculable' }>['motivo'];
++
++function abstencion(cambios: Record<string, unknown>, motivo: Motivo) {
++  expect(calcularPlazo({ ...base, ...cambios })).toStrictEqual({ estado: 'no_calculable', motivo });
++}
++
++function fuentes(anio: number) {
++  return ambitos.map(ambito => ({
++    ...sede, anio, ambito, fuente: `prueba-${ambito}-${anio}`,
++    version: `v-${ambito}`, versionCalendario: `cal-${anio}`,
++  }));
++}
++
++const aviso = { hora: '15:00', articulo: 'LEC 135.5' };
++
++describe('frontera de la propuesta civil D0', () => {
++  it('civil muestra el comienzo, el último día contado y la referencia posterior independiente', () => {
++    expect(calcularPlazo(base)).toStrictEqual({
++      estado: 'propuesta', requiereConfirmacion: true, reglaVersion, vencimiento: '2026-03-06',
++      fuentes: fuentes(2026), presentacionSiguiente: { ...aviso, fecha: '2026-03-09' },
++      desglose: [
++        { fecha: '2026-03-05', decision: 'inicio', motivos: ['comunicación efectiva, se inicia al día siguiente'], articulos: ['LEC 133.1'] },
++        { fecha: '2026-03-06', decision: 'conteo', motivos: ['día 1 de 1'], articulos: ['LEC 133.2'] },
++        { fecha: '2026-03-06', decision: 'vencimiento', motivos: ['último día contado'], articulos: ['LEC 133.1'] },
++      ],
++    });
++  });
++
++  it.each(['social', 'penal', 'contencioso', 'administrativa'])('se abstiene para %s', jurisdiccion => {
++    abstencion({ jurisdiccion }, 'regla_no_verificada');
++  });
++
++  it('rechaza una jurisdicción desconocida', () => {
++    abstencion({ jurisdiccion: 'militar' }, 'entrada_invalida');
++  });
++
++  it.each([
++    { jurisdiccion: 'penal', cantidad: 0 }, { cantidad: -1 }, { cantidad: 0 }, { cantidad: 1.5 },
++    { cantidad: '1' }, { cantidad: Number.MAX_SAFE_INTEGER + 1 }, { cantidad: Infinity },
++    { unidad: 'horas' }, { comunicacionEfectiva: '2025-02-29' }, { comunicacionEfectiva: '2026-03-05T00:00Z' },
++    { sedeConfirmada: 1 }, { urgente: 'no' }, { ccaa: '' }, { municipio: ' ' }, { reglaVersion: '' },
++    { confirmado: true }, { fechaDescarga: '2026-03-04' }, { calendarios: [anual(2026), anual(2026)] },
++    { calendarios: [{ ...anual(2026), local: undefined }] },
++  ])('rechaza entradas inválidas o ambiguas %j', cambio => {
++    abstencion(cambio, 'entrada_invalida');
++  });
++
++  it('exige todos los campos aunque la comunicación o una sede pudieran inferirse', () => {
++    for (const campo of Object.keys(base)) abstencion({ [campo]: undefined }, 'entrada_invalida');
++    expect(calcularPlazo(null)).toStrictEqual({ estado: 'no_calculable', motivo: 'entrada_invalida' });
++  });
++
++  it('exige sede confirmada y la versión sintética exacta después del corte', () => {
++    abstencion({ sedeConfirmada: false }, 'sede_no_confirmada');
++    abstencion({ reglaVersion: 'LEC-D0-20261212' }, 'regla_no_verificada');
++    for (const comunicacionEfectiva of ['2022-12-22', '2022-12-23']) {
++      abstencion({ comunicacionEfectiva }, 'regla_no_verificada');
++    }
++    expect(propuesta({ comunicacionEfectiva: '2022-12-24', calendarios: [anual(2022), anual(2023)] }).vencimiento)
++      .toBe('2023-01-09');
++  });
++
++  it.each(['dias', 'meses', 'anios'])('detecta el desbordamiento de %s antes de buscar calendarios', unidad => {
++    abstencion({ unidad, cantidad: Number.MAX_SAFE_INTEGER, calendarios: [] }, 'fuera_de_rango');
++    abstencion({ unidad, comunicacionEfectiva: '9999-12-31' }, 'fuera_de_rango');
++  });
++
++  it('limita el recorrido incluso si el desbordamiento procede de días excluidos', () => {
++    const calendarios = [anual(9998), anual(9999)];
++    abstencion({ unidad: 'anios', comunicacionEfectiva: '9999-01-15', calendarios: [] }, 'fuera_de_rango');
++    abstencion({ comunicacionEfectiva: '9999-12-23', calendarios }, 'fuera_de_rango');
++    for (const [unidad, comunicacionEfectiva] of [
++      ['dias', '9999-12-22'], ['meses', '9999-11-23'], ['anios', '9998-12-23'],
++    ] as const) {
++      const r = propuesta({ unidad, comunicacionEfectiva, calendarios });
++      expect(r.vencimiento).toBe('9999-12-23');
++      expect(r.presentacionSiguiente.fecha).toBeNull();
++    }
++  });
++});
++
++describe('cobertura por sede y por año', () => {
++  it('no mezcla territorios ni años y comprueba también los intermedios', () => {
++    abstencion({ calendarios: [] }, 'calendario_incompleto');
++    abstencion({ calendarios: [anual(2025), { ...anual(2026), ccaa: 'B' }, { ...anual(2026), municipio: 'N' }] }, 'calendario_incompleto');
++    abstencion({ unidad: 'anios', cantidad: 2, calendarios: [anual(2026), anual(2028)] }, 'calendario_incompleto');
++    abstencion({ unidad: 'meses', cantidad: 12, calendarios: [anual(2027)] }, 'calendario_incompleto');
++    abstencion({ comunicacionEfectiva: '2026-12-23' }, 'calendario_incompleto');
++    abstencion({ comunicacionEfectiva: '2026-12-31', calendarios: [anual(2027)] }, 'calendario_incompleto');
++    abstencion({ comunicacionEfectiva: '2026-11-30', unidad: 'meses' }, 'calendario_incompleto');
++  });
++
++  it.each(ambitos)('exige la confirmación de %s incluso con lista no vacía', nombre => {
++    for (const fechas of [[], ['2026-01-15']]) {
++      const datos = anual(2026);
++      datos[nombre] = { ...datos[nombre], fechas, confirmado: false };
++      abstencion({ calendarios: [datos] }, 'calendario_incompleto');
++    }
++  });
++
++  it('atraviesa Navidad y los tres festivos, sin perder años, días ni procedencia', () => {
++    const enero = anual(2027, ['2027-01-07'], ['2027-01-08'], ['2027-01-11']);
++    const r = propuesta({
++      comunicacionEfectiva: '2026-12-23',
++      calendarios: [enero, { ...anual(2026), ccaa: 'B' }, anual(2026), anual(2028)],
++    });
++    expect(r.vencimiento).toBe('2027-01-12');
++    expect(r.presentacionSiguiente).toStrictEqual({ ...aviso, fecha: '2027-01-13' });
++    expect(r.fuentes).toStrictEqual([...fuentes(2026), ...fuentes(2027)]);
++    const dias = r.desglose.slice(1, -1);
++    expect(dias.map(d => d.fecha)).toEqual(Array.from({ length: 20 }, (_, i) =>
++      new Date(Date.UTC(2026, 11, 24 + i)).toISOString().slice(0, 10)));
++    for (const paso of dias.slice(0, 14)) expect(paso.motivos).toContain('Navidad');
++    for (const paso of dias.slice(0, -1)) {
++      expect(paso.decision).toBe('exclusion');
++      expect(paso.articulos).toEqual(['LEC 130.2', 'LEC 133.2']);
++    }
++    expect(dias.slice(14).map(d => d.motivos)).toEqual([
++      ['festivo nacional'], ['festivo autonómico'], ['sábado'], ['domingo'], ['festivo local'], ['día 1 de 1'],
++    ]);
++    expect(r.desglose.at(-1)).toMatchObject({ fecha: '2027-01-12', decision: 'vencimiento' });
++  });
++
++  it('cuenta una sola vez cada día y explica las coincidencias', () => {
++    const fiesta = ['2026-03-07'];
++    const r = propuesta({ cantidad: 2, calendarios: [anual(2026, fiesta, fiesta, fiesta)] });
++    expect(r.vencimiento).toBe('2026-03-09');
++    expect(r.desglose[2]).toMatchObject({
++      fecha: fiesta[0], motivos: ['sábado', 'festivo nacional', 'festivo autonómico', 'festivo local'],
++    });
++    expect(r.desglose.filter(d => d.decision === 'conteo').map(d => d.motivos))
++      .toEqual([['día 1 de 2'], ['día 2 de 2']]);
++    expect(r.fuentes).toEqual(fuentes(2026));
++  });
++});
++
++describe('cómputo diario, urgencia y presentación', () => {
++  it('salta agosto ordinario y conserva los fines de semana y festivos con urgencia', () => {
++    const julio = { comunicacionEfectiva: '2026-07-31' };
++    const normal = propuesta(julio);
++    expect(normal.vencimiento).toBe('2026-09-01');
++    expect(normal.desglose.slice(1, -2)).toHaveLength(31);
++    for (const d of normal.desglose.slice(1, -2)) {
++      expect(d.motivos).toContain('agosto');
++      expect(d.articulos).toEqual(['LEC 130.2', 'LEC 133.2']);
++    }
++    const urgente = propuesta({ ...julio, urgente: true });
++    expect(urgente.vencimiento).toBe('2026-08-03');
++    expect(urgente.presentacionSiguiente.fecha).toBe('2026-08-04');
++    expect(urgente.desglose[1]?.motivos).toEqual(['sábado']);
++    expect(urgente.desglose[2]?.motivos).toEqual(['domingo']);
++    expect(urgente.desglose[3]?.articulos).toContain('LEC 131.3');
++    const festivo = propuesta({ ...julio, urgente: true, calendarios: [anual(2026, ['2026-08-03'])] });
++    expect(festivo.vencimiento).toBe('2026-08-04');
++    expect(festivo.desglose[3]?.motivos).toEqual(['festivo nacional']);
++  });
++
++  it('salta fiestas y fines de semana también en el aviso de las 15 h', () => {
++    const calendarios = [anual(2026, ['2026-03-09'], ['2026-03-10'], ['2026-03-11'])];
++    expect(propuesta({ calendarios }).presentacionSiguiente).toEqual({ ...aviso, fecha: '2026-03-12' });
++    const julio = { comunicacionEfectiva: '2026-07-30' };
++    expect(propuesta(julio).presentacionSiguiente.fecha).toBe('2026-09-01');
++    expect(propuesta({ ...julio, urgente: true }).presentacionSiguiente.fecha).toBe('2026-08-03');
++  });
++
++  it('distingue la falta de cobertura posterior de la falta durante el plazo', () => {
++    const fin = { comunicacionEfectiva: '2026-12-22' };
++    const pendiente = anual(2027);
++    pendiente.local.confirmado = false;
++    for (const calendarios of [[anual(2026)], [anual(2026), pendiente]]) {
++      const r = propuesta({ ...fin, calendarios });
++      expect(r.vencimiento).toBe('2026-12-23');
++      expect(r.fuentes).toEqual(fuentes(2026));
++      expect(r.presentacionSiguiente).toStrictEqual({ ...aviso, fecha: null });
++    }
++    const calendarios = [anual(2026), anual(2027)];
++    const r = propuesta({ ...fin, calendarios });
++    expect(r.vencimiento).toBe('2026-12-23');
++    expect(r.fuentes).toEqual([...fuentes(2026), ...fuentes(2027)]);
++    expect(r.presentacionSiguiente.fecha).toBe('2027-01-07');
++    const siguiente = propuesta({ comunicacionEfectiva: r.vencimiento, calendarios });
++    expect(siguiente.vencimiento).toBe('2027-01-07');
++    expect(siguiente.presentacionSiguiente.fecha).toBe('2027-01-08');
++  });
++
++  it.each([
++    ['2026-12-23', 'dias'], ['2026-12-22', 'dias'], ['2027-01-06', 'dias'],
++    ['2026-11-24', 'meses'], ['2026-12-09', 'meses'], ['2026-02-02', 'anios'],
++  ])('se abstiene si alcanza Navidad con urgencia desde %s en %s', (comunicacionEfectiva, unidad) => {
++    abstencion({ urgente: true, unidad, comunicacionEfectiva, calendarios: [anual(2026), anual(2027)] },
++      'regla_no_verificada');
++  });
++
++  it('admite urgencia desde el 7 de enero y hasta antes de Navidad', () => {
++    const enero = propuesta({ urgente: true, comunicacionEfectiva: '2026-01-07' });
++    expect(enero.vencimiento).toBe('2026-01-08');
++    expect(enero.desglose[1]?.articulos).toEqual(['LEC 133.2']);
++    expect(propuesta({ urgente: true, comunicacionEfectiva: '2026-12-21' }).presentacionSiguiente.fecha)
++      .toBe('2026-12-23');
++  });
++});
++
++describe('de fecha a fecha', () => {
++  it('si el ordinal existe y es hábil, no añade ajuste ni prórroga aunque cierre el mes', () => {
++    const r = propuesta({ unidad: 'meses', comunicacionEfectiva: '2025-01-28', calendarios: [anual(2025)] });
++    expect(r.vencimiento).toBe('2025-02-28');
++    expect(r.desglose.slice(1)).toStrictEqual([
++      { fecha: '2025-02-28', decision: 'nominal', motivos: ['de fecha a fecha, ordinal 28'], articulos: ['LEC 133.3'] },
++      { fecha: '2025-02-28', decision: 'vencimiento', motivos: ['fecha nominal hábil'], articulos: ['LEC 133.3', 'LEC 133.4'] },
++    ]);
++  });
++
++  it('ajusta el ordinal en febrero y conserva la fecha de origen del cómputo anual', () => {
++    const calendarios = [anual(2024), anual(2025)];
++    const mes = propuesta({ unidad: 'meses', comunicacionEfectiva: '2024-01-31', calendarios });
++    expect(mes.vencimiento).toBe('2024-02-29');
++    expect(mes.desglose.map(d => d.decision)).toEqual(['inicio', 'nominal', 'ajuste', 'vencimiento']);
++    expect(mes.desglose[1]).toEqual({
++      fecha: '2024-02-29', decision: 'nominal', motivos: ['de fecha a fecha, ordinal 31'], articulos: ['LEC 133.3'],
++    });
++    expect(mes.desglose[2]).toEqual({
++      fecha: '2024-02-29', decision: 'ajuste', motivos: ['último día del mes por falta de ordinal'], articulos: ['LEC 133.3'],
++    });
++    const anio = propuesta({ unidad: 'anios', comunicacionEfectiva: mes.vencimiento, calendarios });
++    expect(anio.vencimiento).toBe('2025-02-28');
++    expect(anio.presentacionSiguiente.fecha).toBe('2025-03-03');
++    expect(anio.fuentes).toEqual([...fuentes(2024), ...fuentes(2025)]);
++  });
++
++  it('prorroga un fin de mes ajustado e inhábil hasta el primer hábil', () => {
++    const r = propuesta({ unidad: 'meses', comunicacionEfectiva: '2026-01-31',
++      calendarios: [anual(2026, [], [], ['2026-03-02'])] });
++    expect(r.vencimiento).toBe('2026-03-03');
++    expect(r.desglose.slice(3, -1)).toEqual([
++      { fecha: '2026-02-28', decision: 'exclusion', motivos: ['sábado'], articulos: ['LEC 130.2', 'LEC 133.4'] },
++      { fecha: '2026-03-01', decision: 'exclusion', motivos: ['domingo'], articulos: ['LEC 130.2', 'LEC 133.4'] },
++      { fecha: '2026-03-02', decision: 'exclusion', motivos: ['festivo local'], articulos: ['LEC 130.2', 'LEC 133.4'] },
++    ]);
++    expect(r.desglose.at(-1)).toEqual({
++      fecha: r.vencimiento, decision: 'prorroga', motivos: ['primer hábil posterior'], articulos: ['LEC 133.4'],
++    });
++  });
++
++  it('no descuenta inhábiles interiores y empieza cada mes desde el ordinal original', () => {
++    const r = propuesta({ unidad: 'meses', cantidad: 2, comunicacionEfectiva: '2026-07-31' });
++    expect(r.vencimiento).toBe('2026-09-30');
++    expect(r.desglose.map(d => d.fecha)).toEqual(['2026-07-31', '2026-09-30', '2026-09-30', '2026-09-30']);
++    const agosto = { unidad: 'meses', comunicacionEfectiva: '2026-07-03' };
++    expect(propuesta(agosto).vencimiento).toBe('2026-09-01');
++    const urgente = propuesta({ ...agosto, urgente: true });
++    expect(urgente.vencimiento).toBe('2026-08-03');
++    expect(urgente.desglose.at(-1)?.articulos).toContain('LEC 131.3');
++  });
++
++  it('cubre cada año en orden y prorroga sin recortar el intervalo al año natural', () => {
++    const calendarios = [anual(2027), anual(2028), anual(2026)];
++    const largo = propuesta({ unidad: 'anios', cantidad: 2, calendarios });
++    expect(largo.vencimiento).toBe('2028-03-06');
++    expect(largo.fuentes).toEqual([2026, 2027, 2028].flatMap(fuentes));
++    const r = propuesta({ comunicacionEfectiva: '2026-11-30', unidad: 'meses', calendarios });
++    expect(r.vencimiento).toBe('2027-01-07');
++    expect(r.desglose[1]?.fecha).toBe('2026-12-30');
++    expect(r.desglose.at(-1)?.decision).toBe('prorroga');
++  });
++});
+diff --git a/tests/plazos/calendario.test.ts b/tests/plazos/calendario.test.ts
+new file mode 100644
+index 0000000..2f7745a
+--- /dev/null
++++ b/tests/plazos/calendario.test.ts
+@@ -0,0 +1,55 @@
++import { describe, expect, it } from 'vitest';
++import { calendario, type Calendario } from '../../src/plazos/calendario';
++
++const ambito = { fuente: 'boletín sintético', version: 'v1', confirmado: true, fechas: ['2024-02-29'] };
++const anual = {
++  anio: 2024, ccaa: 'A', municipio: 'M', version: 'edición 1',
++  nacional: ambito, autonomico: { ...ambito, fuente: 'autonómica' },
++  local: { ...ambito, fuente: 'local', version: 'v2' },
++};
++
++describe('calendario civil sintético', () => {
++  it('conserva los tres orígenes de una fiesta coincidente y separa sedes y años', () => {
++    const vacio = { ...ambito, fechas: [] };
++    const entradas: Calendario = [
++      anual, { ...anual, ccaa: 'B' }, { ...anual, municipio: 'N' },
++      { ...anual, anio: 2025, nacional: vacio, autonomico: vacio, local: vacio },
++    ];
++    expect(calendario.parse(entradas)).toStrictEqual(entradas);
++  });
++
++  it('rechaza dos ediciones de la misma sede y año', () => {
++    expect(calendario.safeParse([anual, { ...anual, version: 'otra' }]).success).toBe(false);
++  });
++
++  it('admite datos pendientes sin dar por confirmado un ámbito vacío', () => {
++    const pendiente = [{ ...anual, local: { ...ambito, fechas: [], confirmado: false } }];
++    expect(calendario.parse(pendiente)).toStrictEqual(pendiente);
++  });
++
++  it.each([
++    { ccaa: '' }, { municipio: ' ' }, { version: '\t' }, { anio: '2024' },
++    { anio: 2024.5 }, { edicion: 'extra' }, { nacional: undefined },
++    { autonomico: undefined }, { local: undefined },
++  ])('rechaza entrada anual inválida %j', cambio => {
++    expect(calendario.safeParse([{ ...anual, ...cambio }]).success).toBe(false);
++  });
++
++  it.each([0, 10000])('exige un año representable y positivo incluso sin fiestas (%i)', anio => {
++    const vacio = { ...ambito, fechas: [] };
++    const entrada = { ...anual, anio, nacional: vacio, autonomico: vacio, local: vacio };
++    expect(calendario.safeParse([entrada]).success).toBe(false);
++  });
++
++  it.each([
++    { fuente: '' }, { version: '  ' }, { confirmado: 'sí' }, { confirmado: undefined },
++    { fecha: '2024-02-29' }, { fechas: undefined }, { fechas: ['2024-02-30'] },
++    { fechas: ['2024-02-29T00:00:00Z'] }, { fechas: ['2024-2-9'] },
++    { fechas: ['2024-01-01', '2024-01-01'] }, { fechas: ['2024-01-01', '2025-01-01'] },
++  ])('exige el contrato completo en cada ámbito %j', cambio => {
++    for (const nombre of ['nacional', 'autonomico', 'local']) {
++      const dato = { ...anual, [nombre]: { ...ambito, ...cambio } };
++      expect(calendario.safeParse([dato]).success).toBe(false);
++    }
++  });
++});

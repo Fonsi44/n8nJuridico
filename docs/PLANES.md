@@ -144,7 +144,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | hecha |
 | G-AISLAMIENTO | 3 | B | 2 |  | hecha |
 | G-APROBACION | 3 | B | 2 |  | hecha |
-| G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | en-curso |
+| G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | hecha |
 | G-CLAVES | 3 | B | 2 |  | hecha |
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | hecha |
 | G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | pendiente |
@@ -152,7 +152,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | pendiente |
 | G-CONCILIACION | 3 | B | 2 | G-SALIDA | pendiente |
 | G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
-| G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
+| G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | en-curso |
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI | pendiente |
 | G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | pendiente |
 | G-MFA-UI | 3 | E | 2 | G-MFA, G-MFA-RECUPERACION | pendiente |
@@ -205,7 +205,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | D2-LEXNET-RECEPCION | 6 | C | 4 | D2-LEXNET, G-REGISTROS | pendiente |
 | D3-ANTECEDENTES | 6 | C | 4 | D3-CLIENTES | pendiente |
 | D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-CONFLICTOS-REGLAS, H13-STRYKER-WEB-PUERTA | pendiente |
-| D3-CONFLICTOS-REGLAS | 6 | C | 4 | D0-CONFLICTOS, H13-STRYKER-WEB-PUERTA | pendiente |
+| D3-CONFLICTOS-REGLAS | 6 | C | 4 | D0-CONFLICTOS, H13-STRYKER-WEB-PUERTA | en-curso |
 | D3-FACTURAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-HORAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D4-FIRMA | 6 | C | 4 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |
