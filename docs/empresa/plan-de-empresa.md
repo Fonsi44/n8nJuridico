@@ -6,7 +6,7 @@
 
 **Empezaría por la última revisión de un escrito.** Un abogado selecciona la fecha que quiere contrastar, encuentra la frase exacta en el BOE, comprueba los cambios y lleva la cita a Word. Si se reforma el artículo, el despacho sabe qué escritos conviene volver a mirar y quién se encargará.
 
-**Primer cliente.** Civilistas de uno a diez profesionales que trabajan con alquileres de vivienda. Pueden conservar su gestor y su base jurídica. Empezaría con una demostración abierta y diez despachos piloto. Probaría 39 € al mes por profesional individual y 79 € por equipo de dos, más IVA cuando proceda.
+**Primer cliente.** Civilistas de uno a diez profesionales que trabajan con alquileres de vivienda. Pueden conservar su base jurídica y, con la beta completa, dejar su gestor si quieren (§5). Empezaría con una demostración abierta y diez despachos piloto. Probaría 39 € al mes por profesional individual y 79 € por equipo de dos, más IVA cuando proceda.
 
 **Decisión de inversión.** Primero, demostrar ahorro de tiempo y detectar las citas omitidas. En paralelo, cerrar la medición del buscador y las garantías para información confidencial. La lectura integral del expediente y los dictámenes requieren validaciones propias.
 
@@ -33,8 +33,8 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 ### Tres caminos
 
 - **Chat jurídico generalista.** Competiría desde el primer día por jurisprudencia, amplitud y doctrina editorial. Hoy faltan esas fuentes.
-- **Gestor integral.** Migrar asuntos, facturación y comunicaciones oficiales aumenta el coste de adopción y la responsabilidad operativa.
-- **Complemento de revisión, recomendado.** Se prueba con un solo escrito. La permanencia dependerá de que las citas guardadas, la segunda lectura y los cambios normativos ahorren trabajo repetido.
+- **Gestor integral.** Entra en la beta completa (§5). Migrar asuntos, facturación y comunicaciones oficiales aumenta el coste de adopción y la responsabilidad operativa: se mitiga con importación asistida y salida gratuita.
+- **Complemento de revisión, puerta de entrada.** Decisión del propietario (13/12/2026): la beta completa une este camino y el anterior (§2). Se prueba con un solo escrito. La permanencia dependerá de que las citas guardadas, la segunda lectura y los cambios normativos ahorren trabajo repetido.
 
 ## 2. Competencia en España y dónde ganar
 
@@ -122,7 +122,7 @@ Se ofrecen «Abrir primera diferencia», «Añadir referencia omitida» y «Desc
 
 ## 5. La mesa de trabajo
 
-**Diseño propuesto.** Una sola acción principal, «Revisar escrito». Al entrar por primera vez se ofrece el asunto ficticio. En visitas posteriores se retoma la última revisión con el párrafo, la fecha y el expediente a la vista. El abogado individual puede empezar sin configurar un equipo.
+**Diseño propuesto.** La acción principal sigue siendo «Revisar escrito», con agenda, clientes, horas y facturación a un clic. Al entrar por primera vez se ofrece el asunto ficticio. En visitas posteriores se retoma la última revisión con el párrafo, la fecha y el expediente a la vista. El abogado individual puede empezar sin configurar un equipo.
 
 | Destino | Qué necesita hacer el profesional |
 |---|---|
@@ -143,7 +143,7 @@ Se ofrecen «Abrir primera diferencia», «Añadir referencia omitida» y «Desc
 
 **Decisión del propietario (13/12/2026):** una beta lo más completa posible, sin dejar mejoras para más adelante. Todo lo que el despacho ha visto en otros productos y lo que nadie ofrece bien en España entra en la beta. Solo se queda fuera lo que no tiene vía oficial o lo que contradice el diseño. **Sin fechas:** el orden lo fijan las dependencias y el ritmo lo marca la programación (§28). Entre paréntesis, quién lo publica entre los productos estudiados ([nativos y gestores](fuentes/2026-12-13-competencia-nativos.md), [editoriales](fuentes/2026-12-13-competencia-incumbentes.md)).
 
-Cada función entra en la beta cuando cumple su condición. Una función que no la cumple se queda oculta, nunca a medias.
+Cada función entra en la beta cuando cumple su condición. Una función que no la cumple se queda oculta, nunca a medias. El plan de implementación dueño de cada fila está en el [mapa de planes](../PLANES.md).
 
 | Área | Función de la beta | Condición para abrirla |
 |---|---|---|
@@ -153,7 +153,7 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 | Fuentes | Aviso de reforma ligado a la cita y al párrafo del escrito (§7) | Cambios históricos reproducidos sin duplicados |
 | Fuentes | EUR-Lex, doctrina administrativa y convenios (editoriales, Prudencia) | Cada fuente con licencia, sincronización y casos propios (§13) |
 | Asuntos | Asuntos privados y compartidos, partes, cronología, notas y actividad (9/11) | Aislamiento entre despachos probado (§20) |
-| Asuntos | Documentos del asunto con lectura, búsqueda y preguntas sobre ellos (8/11) | Motor de expedientes, fases G, 1 y 2 (§14) |
+| Asuntos | Documentos del asunto con lectura, búsqueda y preguntas sobre ellos (8/11) | Motor de expedientes, fases G, 1, 2 y 3, y preguntas por la puerta de salida (§14) |
 | Asuntos | Seudonimización local antes de cualquier envío a un modelo | Batería con cero identificadores críticos expuestos (§20) |
 | Asuntos | Revisión tabular: documentos en filas y preguntas en columnas, con pasaje, página y fecha por celda (Harvey, Legora, CoCounsel) | Motor, fase 4, y batería de extracción |
 | Asuntos | Cronología del expediente con prueba documental y contradicciones | Objetivos del motor (§14) |
@@ -279,14 +279,14 @@ La competencia pide demo comercial (Harvey, Legora, Lefebvre, Aranzadi) o da una
 | Harvey | «Varios cientos de dólares por usuario y mes» | Plataforma completa, despacho grande |
 | Lefebvre, Aranzadi, Tirant, Legora | No publicado | Demo o clave de prueba |
 
-**Lectura.** Los 39 € del plan Profesional quedan por debajo de Prudencia y Maite y por encima de LAIER. Se justifican como complemento que no obliga a cambiar de base ni de gestor. Con la beta completa, el plan que incluye la gestión del despacho compite también con Sudespacho (de 35,95 a 89,95 €) y con Prudencia Teams. Probaría con los pilotos un tercer plan, **Despacho Plus**, de 49 €/usuario con documentos del asunto, agenda, LexNET, horas, facturación y SSO. Es una hipótesis que hay que validar con los pilotos, no un precio decidido.
+**Lectura.** Los 39 € del plan Profesional quedan por debajo de Prudencia y Maite y por encima de LAIER. Se justifican como puerta de entrada que no obliga a cambiar de base ni de gestor. Con la beta completa, el plan que incluye la gestión del despacho compite también con Sudespacho (de 35,95 a 89,95 €) y con Prudencia Teams. Probaría con los pilotos un tercer plan, **Despacho Plus**, de 49 €/usuario con documentos del asunto, agenda, LexNET, horas, facturación y SSO. Es una hipótesis que hay que validar con los pilotos, no un precio decidido.
 
 ### Reglas que publicaría junto al precio
 
 - Una revisión cubre una versión de hasta 50 páginas digitales y 20 MB. Reabrirla, descargarla o consultar una fuente no consume otra. Una versión modificada se confirma antes de procesarla. Un artículo repetido en varios asuntos cuenta una sola vez por despacho.
 - Una pregunta completada consume una consulta, incluida una abstención motivada. Un fallo técnico se devuelve. Aviso al 80 % y al 100 %. Al agotar la cuota se mantiene lectura y exportación. Sin cargos automáticos por exceso.
 - Renovación mensual explícita, prorrateo visible al añadir plazas y reducciones al renovar. Cancelación en ajustes. Segundo factor, cifrado, privacidad y salida de datos en ambos planes.
-- OCR masivo, dictámenes e integraciones de pago quedan fuera. No cobraría suplementos hasta disponer de coste por página, calidad y aceptación.
+- OCR masivo, borradores de dictamen e integraciones con coste propio (CASA, firma) están en la beta (§5). No cobraría suplementos hasta disponer de coste por página, calidad y aceptación.
 
 ## 10. Cuánto tendría que ahorrar y costar
 
@@ -327,7 +327,7 @@ Preguntar por la última cita que hubo que corregir, minutos empleados, coste de
 | Semana cuatro | Al menos 5 de los 10 iniciales terminan otra revisión sin asistencia. El piloto de investigación dura cuatro semanas, separado de la prueba comercial de catorce días. |
 | Contratación | Tras la habilitación legal y técnica, al menos 3 de 10 pagan la tarifa propuesta. Revisar renovación al segundo mes y coste de adquisición con horas comerciales incluidas. |
 
-Medir por despacho y por semana la secuencia ejemplo, inicio, cita abierta, revisión exportada y vuelta. Usar contadores sin nombres, textos ni identificadores de clientes. Si ahorra tiempo pero no se repite, probar el complemento de Word. Si se repite sin ventas, contrastar presupuesto y frecuencia antes de reducir precio. Diez pilotos orientan la decisión, sin representar el mercado español.
+Medir por despacho y por semana la secuencia ejemplo, inicio, cita abierta, revisión exportada y vuelta. Usar contadores sin nombres, textos ni identificadores de clientes. Si ahorra tiempo pero no se repite, mirar qué partes de la beta usan y cuáles no. Si se repite sin ventas, contrastar presupuesto y frecuencia antes de reducir precio. Diez pilotos orientan la decisión, sin representar el mercado español.
 
 ## 12. Qué tiene que demostrar el chat
 
@@ -450,7 +450,7 @@ Detalle, artículos y fuentes oficiales en el [dossier legal](fuentes/2026-12-13
 - [LSSI, arts. 10, 20 a 22 y 27 a 28](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758). Identidad, NIF, domicilio, contacto, registro cuando corresponda, precios e impuestos. Política de privacidad por formulario. Empezar sin rastreadores comerciales. Si se usan cookies opcionales, consentimiento previo, rechazo igual de accesible y retirada. Evitar correo comercial no solicitado incluso B2B. Documentar autorización o excepción aplicable y oposición gratuita.
 - **Contrato.** Definir uso profesional, cobertura, deber de revisión, disponibilidad, soporte, propiedad de documentos, licencias, límites de responsabilidad legalmente válidos, renovación, cambios, suspensión, baja, ley y foro. Facilitar corrección de datos, condiciones descargables y confirmación. Si se admite consumo, revisar información, desistimiento, garantías y contratación digital antes de abrir. Evaluar [Ley 11/2023](https://www.boe.es/buscar/act.php?id=BOE-A-2023-11022), alcance B2C y exención para microempresas de servicios. Adoptar WCAG 2.2 AA como objetivo.
 - **Cobro propio.** Pasarela alojada sin datos del expediente y facturación mediante proveedor fiscal. Verificar IVA, Canarias, Ceuta, Melilla, regímenes forales y ventas UE según destinatario. Conservar facturas y rectificativas con calendario propio.
-- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. El [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701) aplaza la adaptación de los sistemas de facturación del RD 1007/2023 para hacerla coincidir con la factura electrónica obligatoria. Nuestra copia del RD 1007/2023 (actualizada el 25/11/2026) ya lo recoge en su disposición final cuarta, que remite al plazo de la disposición final cuarta del RD 238/2026. Revisar convalidación, exclusiones y cambios con asesoría. El cobro con Stripe no acredita Verifactu: elegir un emisor de facturas adaptado. Crear software de facturación para terceros activaría obligaciones propias del productor. Aplazarlo.
+- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. El [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701) aplaza la adaptación de los sistemas de facturación del RD 1007/2023 para hacerla coincidir con la factura electrónica obligatoria. Nuestra copia del RD 1007/2023 (actualizada el 25/11/2026) ya lo recoge en su disposición final cuarta, que remite al plazo de la disposición final cuarta del RD 238/2026. Revisar convalidación, exclusiones y cambios con asesoría. El cobro con Stripe no acredita Verifactu: elegir un emisor de facturas adaptado. La facturación de honorarios de la beta (§5) convierte a Cotejo en productor de software de facturación: sus obligaciones propias (RD 1007/2023, art. 3.2 y disposición final cuarta) se verifican en la fase 0 de su plan.
 
 ## 20. Seguridad exigible antes de admitir expedientes
 
@@ -535,11 +535,11 @@ Si un cliente exige servicios gestionados en una sola nube, pediría también of
 
 | Opción | A favor | En contra |
 |---|---|---|
-| A · Hetzner (Alemania) + Bedrock UE | Lo más barato (≈ 113-132 €/mes de servidores, §25). Contenedores y Postgres estándar | Administración, parches, copias y guardia propias |
-| B · AWS en Madrid (RDS, objetos, Bedrock UE) | Un solo contrato, ENS alto anunciado para la región (comprobar el alcance de cada servicio en el certificado) y datos en España | Más caro: ≈ 350-450 USD/mes para el piloto sin modelo, estimación sin precio oficial de RDS en Madrid |
-| C · Vercel (portada) + Neon Frankfurt | Menos operación | Vercel no tiene región en Madrid; dos proveedores más y latencia entre ellos |
+| C · Hetzner (Alemania) + Bedrock UE | Lo más barato (≈ 113-132 €/mes de servidores, §25). Contenedores y Postgres estándar | Administración, parches, copias y guardia propias |
+| A · AWS en Madrid (RDS, objetos, Bedrock UE) | Un solo contrato, ENS alto anunciado para la región (comprobar el alcance de cada servicio en el certificado) y datos en España | Más caro: ≈ 350-450 USD/mes para el piloto sin modelo, estimación sin precio oficial de RDS en Madrid |
+| E · Vercel (portada) + Neon Frankfurt | Menos operación | Vercel no tiene región en Madrid; dos proveedores más y latencia entre ellos |
 
-La elección es del propietario. Recomiendo A para el piloto si alguien asume la administración, y B si el primer cliente exige ENS o un solo proveedor.
+Las letras siguen la [spec del motor](../superpowers/specs/2026-12-12-motor-expedientes-design.md), donde D es la demo actual en el Mac. La elección es del propietario. Recomiendo C para el piloto si alguien asume la administración, y A si el primer cliente exige ENS o un solo proveedor.
 
 ## 24. Arquitectura del piloto profesional
 
@@ -572,7 +572,7 @@ Lo que tiene precio publicado y lo que hay que pedir. Sin impuestos.
 
 | Concepto | Importe | Fuente o estado |
 |---|---|---|
-| Alojamiento del piloto | Opción A ≈ 113-132 €/mes. Opción B ≈ 350-450 USD/mes sin modelo | Tarifas de Hetzner (§25) y estimación del [dossier de plataformas](fuentes/2026-12-13-plataformas.md) |
+| Alojamiento del piloto | Opción C ≈ 113-132 €/mes. Opción A ≈ 350-450 USD/mes sin modelo | Tarifas de Hetzner (§25) y estimación del [dossier de plataformas](fuentes/2026-12-13-plataformas.md) |
 | Modelo | ≈ 0,0018 € por caso en la medición de desarrollo; con Bedrock UE, un 10 % más | Prueba del sistema (§3) y spec del motor. No es el coste de un expediente |
 | Cobro con tarjeta | 1,5 % + 0,25 € por cobro del EEE | Tarifa publicada de Stripe |
 | Marca | 127,88 € una clase en la OEPM (electrónica) | Tasa oficial |
@@ -595,12 +595,12 @@ La beta incluye las integraciones de §5. La identidad de terceros, la importaci
 | 1 | Word y PDF | Consolidar la descarga que ya existe, notas fijadas a versión, estilos del despacho y comparación al recibir cambios. Complemento de Word en la beta (§5). Lo publican Tirant, Harvey, Legora y Prudencia (§2). Su distribución pasa por AppSource y sus requisitos de validación; la certificación Microsoft 365 App Compliance, sin confirmar si es obligatoria. |
 | 2 | Acceso y documentos | Mantener acceso propio. Validar Google y Microsoft en producción tras marca, dominio, privacidad y revisiones. Drive ha listado archivos de prueba. Verificar importación completa y OneDrive con datos ficticios. Separar SharePoint empresarial. |
 | 3 | Correo | Conservar .eml y adjuntos. Priorizar seleccionar un mensaje en Gmail u Outlook. Revisar ámbitos efectivos, autorización del administrador y posible evaluación CASA. Evitar permiso general de lectura por comodidad. |
-| 4 | Agenda y tareas | Agenda local, recordatorios y exportación ICS con plazos manuales. Crear eventos externos tras vista previa y aprobación. Mostrar conflictos si se mueve un evento. Evaluar Tasks, To Do, Meet y Teams según frecuencia. |
-| 5 | Otros sistemas | CSV con vista previa, deshacer importación y referencias al gestor. API documentada y conectores elegidos por demanda. Dataverse solo con patrocinio de un cliente y licencia comprobada. |
+| 4 | Agenda y tareas | Agenda local, recordatorios y exportación ICS con plazos manuales. Crear eventos externos tras vista previa y aprobación. Mostrar conflictos si se mueve un evento. Tasks, To Do, Meet y Teams también en la beta (§5). |
+| 5 | Otros sistemas | CSV con vista previa, deshacer importación y referencias al gestor. API documentada y servidor MCP en la beta (§5). Dataverse solo con patrocinio de un cliente y licencia comprobada. |
 
 ### Microsoft 365 y Google Workspace, servicio por servicio
 
-Estado en la rama web según `web/INTEGRACIONES.md` (revisión `37a7e8e`). Todo con datos de prueba; nada en producción.
+Estado en la rama web según `web/INTEGRACIONES.md` (revisión `f6871cc`). Todo con datos de prueba; nada en producción.
 
 | Servicio | Estado en la rama | Primero en la beta | Después, también en la beta | Requisito del proveedor |
 |---|---|---|---|---|
@@ -640,7 +640,7 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 
 | Etapa | Trabajo | Depende de | Condición de salida |
 |---|---|---|---|
-| 0 · Decisiones | Segmento, marca y dominio; alojamiento (§23); presupuestos de asesoría, prueba de intrusión e ISO; cuentas de las tiendas | Propietario | Decisiones registradas |
+| 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de asesoría, prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Propietario e ingeniería | Decisiones registradas y verificaciones [X] resueltas |
 | 1 · Base común | Base de verificación aislada (T67), proveedor de índice con versión (§27), contratos entre web y núcleo, saldo mensual por despacho | 0 en lo que toque | Verificación completa en su tiempo habitual y contratos con pruebas |
 | 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios | 1 | Condiciones de §5 y §12 |
 | 2 · Garantías | Fase G del motor: aislamiento, MFA, claves, salida única, registro y borrado | 1 | Revisión independiente conforme |
@@ -649,7 +649,7 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 | 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | 1 y Garantías | Condiciones de §5 y requisitos del proveedor (§26) |
 | 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro | 0 | Revisión de asesoría |
 | 4 · Ensayo general | Pilotos con material ficticio (§11), carga en el alojamiento elegido, restauración, baja completa y prueba de intrusión | 2 y 3 | Garantías de §29 |
-| 5 · Beta | Abrir a los despachos piloto todas las funciones que cumplen su condición | 4 | Contratación, cobro y soporte listos |
+| 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | 4 | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |
 
 Los pilotos ven cada parte en cuanto cumple su condición, sin esperar a la etapa 5, siempre con material ficticio hasta el ensayo general.
 
@@ -680,7 +680,7 @@ Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pe
 | Legal y contratos | Mapa de diligencia (§15 a §19) | Condiciones solo para profesionales, encargo del art. 28, lista de subencargados, aviso legal, privacidad, cookies, evaluación «no alto riesgo» por escrito, lectura de la Circular 3/2026 | Propietario con asesoría |
 | Protección de datos | Diseño de roles y retención (§16 y §22) | Registro de actividades, EIPD de referencia, canal de derechos, ensayo de brecha en 72 h | Propietario con asesoría |
 | Seguridad | Aislamiento diseñado, tokens cifrados en la rama web | Controles de §20 probados, página de seguridad, prueba de intrusión externa, MFA obligatorio | Ingeniería y revisor independiente |
-| Infraestructura | Demo local | Opción A o B de §23 contratada, copias y restauración ensayadas, monitorización y secretos | Propietario |
+| Infraestructura | Demo local | Opción C o A de §23 contratada, copias y restauración ensayadas, monitorización y secretos | Propietario |
 | Corpus | 12.504 normas del BOE, sincronización diaria a las 12:00 | 68 normas futuras sin trozos (#0013), normas aún no consolidadas, EUR-Lex | Ingeniería |
 | Chat | Medido en desarrollo (§3) | v1.2 ciega sellada y superada, verificador sin salidas inválidas (#0009) | Ingeniería con el prerregistro |
 | Comprobador de escritos | Diseño (§6) | Batería de 100 escritos y 500 referencias, cero coincidencias falsas observadas | Ingeniería |

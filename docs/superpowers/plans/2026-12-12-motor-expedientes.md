@@ -1,7 +1,7 @@
 # Motor de expedientes · Plan 3 — Plan de implementación
 
 > **Modo de ejecución (D7):** cada tarea se encarga a Codex con `node herramientas/codex.mjs`; Claude coordina, audita
-> e integra. Ninguna tarea toca `src/` de `main` hasta que termine el último brazo de la medición de T44 (enmienda 3).
+> e integra. La condición de no tocar `src/` hasta el último brazo de T44 ya está cumplida (2026-12-12).
 
 > **Estado (13/12/2026): sin empezar.** Forma parte del Plan 4 (beta completa, `.projectmem/plan.md`) y cubre del
 > catálogo de la beta (plan de empresa §5) los documentos del asunto, la seudonimización, la revisión tabular, la
@@ -101,6 +101,10 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   `norma#bloque#version#parte`, y cada huella vectorial con todas sus procedencias (amplía T56); índice léxico sobre ellas; vectores de T57 solo para localizar el artículo; texto citado siempre de la copia a la
   fecha jurídica; consultas vectoriales por la puerta o solo léxico.
 - **E4-INYECCION**: batería de documentos con instrucciones incrustadas; 0 seguimientos.
+- **E4-PREGUNTAS** (beta completa, plan de empresa §5): búsqueda léxica y preguntas sobre los documentos del asunto,
+  con respuesta que cita pasaje y página; el texto sale solo seudonimizado y por la puerta de salida (exige E3 y G-SALIDA).
+- **E4-TABULAR** (beta completa, §5): revisión tabular, documentos en filas y preguntas en columnas; cada celda con
+  pasaje, página y fecha, estado «sin respuesta» explícito y exportación a hoja de cálculo; reutiliza E4-EXTRAER.
 - **E4-CRUCE**: fusión, cronología, contradicciones deterministas y propuestas del modelo verificadas.
 - **E4-DICTAMEN**: cuestiones con **fecha jurídica** propuesta y confirmada (abstención ante transitorias o fechas
   dudosas) → recuperación local → redactor propio (Haiku o Sonnet, T58) → auditoría de ambas citas y de la relación →
@@ -113,16 +117,19 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 
 - **E5-SEGURIDAD**: revisión ASVS nivel 2/3 por Codex (auditoría D33) y SBOM. (El OAuth seguro va en la propia tarea de
   integraciones de la web; las huellas de binarios y pesos, en su primer uso, E1.)
-- **E5-LEGAL** (propietario + profesional): contrato de encargo, EIPD base, privacidad, opinión sobre el Reglamento de IA.
-- **E5-DESPLIEGUE**: hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE,
-  ~25-45 €/mes fijos) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
+- **E5-LEGAL**: comprobar que E0-LEGAL sigue vigente con el producto final (el trabajo legal general está en el plan de
+  plataforma y lanzamiento, `2026-12-13-plataforma-y-lanzamiento.md`).
+- **E5-DESPLIEGUE**: hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE),
+  A (AWS Madrid) o E (Vercel + Neon), con el coste actualizado del plan de empresa §25 (C ≈ 113-132 €/mes; la estimación
+  de 25-45 € de la spec no incluía servidores separados) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
   gestor, observabilidad sin contenido.
-- **E5-BETA**: beta cerrada con despachos de confianza; métricas por lote publicadas en la página de transparencia.
+- **E5-BETA**: el motor entra en la beta completa con los diez pilotos del plan de empresa §11; métricas por lote
+  publicadas en la página de medición.
 
 ## Dependencias y orden
 
 Fase 0 ya (E0-REGLAS tras el último brazo de T44). **Fase G antes de cualquier expediente real**; mientras tanto solo
-documentos públicos o del propietario sin terceros. Fase 1 tras el último brazo de T44 (main congelado). Fases 2 y 3 en
+documentos públicos o del propietario sin terceros. Fase 1 cuando la fase G avance (T44 ya terminó). Fases 2 y 3 en
 paralelo por archivos disjuntos. Fase 4 exige la batería de seudonimización superada (0 identificadores críticos
 expuestos). Fase 5 exige E0-LEGAL y las decisiones [P].
 

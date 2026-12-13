@@ -1,0 +1,92 @@
+# Fuentes, chat y comprobador · Plan 5 — Plan de implementación
+
+> **Modo de ejecución (D7):** cada tarjeta se encarga a Codex con `node herramientas/codex.mjs`; Claude coordina, audita
+> e integra. El paso a paso TDD se escribe en el ENCARGO de cada tarjeta, con el código de ese momento.
+
+> **Estado (13/12/2026): sin empezar.** Forma parte del Plan 4 (beta completa, `.projectmem/plan.md`). Formaliza en
+> tarjetas los bloques C a F del Plan 2 y cubre del catálogo de la beta (plan de empresa §5) las filas de Fuentes y la
+> segunda lectura. Mapa de planes: `docs/PLANES.md`.
+
+**Goal:** que el abogado compruebe cada cita de su escrito contra la redacción del BOE a la fecha que importa, abra y
+compare versiones, reciba el aviso cuando cambia un artículo que citó y pregunte al chat con más fuentes, todo medido
+antes de afirmarlo.
+
+**Diseño:** plan de empresa §6 (qué comprueba cada cita), §7 (aviso de reforma y segunda lectura), §12 (medición) y §13
+(corpus), sobre el diseño aprobado del chat (`specs/2026-12-11-chat-juridico-design.md`, D5). El comprobador y el aviso
+no tienen spec propia: **pendientes de aprobación del propietario** como diseño antes de la fase 2.
+
+**Tech Stack:** el del chat (Node 24, pnpm, Next 16, TypeScript estricto, zod, Vitest, Stryker, Postgres 17).
+
+## Global Constraints
+
+- Las del Plan 1 (TDD, español, zod en la frontera, sin `any`, mutantes ≥ 85 % por archivo, nada simulado).
+- El literal citado procede siempre de la copia local a la fecha jurídica; el BOE solo para sincronizar (memoria
+  `escala-base-propia`).
+- Cada métrica se sella en `eval/PRERREGISTRO.md` antes de medirla; peor de 3 réplicas; precisión junto a cobertura,
+  abstenciones indebidas y errores técnicos.
+- Ninguna afirmación comercial sin la v1.2 ciega superada (plan de empresa §12).
+- Verificaciones en una base temporal propia, nunca en la base del proyecto (#0012).
+
+## Fase 0 · Verificaciones [X]
+
+- **F0-FUENTES** (Claude): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada),
+  DGSJFP y Consejo de Estado en el BOE, consultas de la DGT y convenios (REGCON); resultado en
+  `docs/conocimiento/paginas/reutilizacion-fuentes.md`.
+- **F0-CONSOLIDACION** (Claude): cómo tratar las normas aún no consolidadas (pjm #0015, p. ej. RDL 43/2026) y las 68
+  futuras sin trozos (#0013).
+- **F0-BATERIAS** (Claude, con el propietario): diseño de la batería ancha (Plan 2, bloque D) y de la batería del
+  comprobador (100 escritos, 500 referencias anotadas, plan de empresa §13); el propietario valida una muestra.
+
+## Fase 1 · Índice con versión (base de todo lo demás)
+
+- **F1-INDICE**: exportar todas las versiones con intervalo e id `norma#bloque#version#parte` (comparte trabajo con
+  E4-INDICE del Plan 3: una sola tarjeta, la del primero que llegue).
+- **F1-PROVEEDOR**: el proveedor de índice devuelve norma, bloque, pasaje, intervalo y marca de copia (plan de empresa
+  §27); contrato zod versionado para la web.
+- **F1-FUTURAS**: indexar las versiones futuras con su fecha (#0013).
+
+## Fase 2 · Comprobador de escritos y artículo a fecha
+
+- **F2-REFERENCIAS**: detectar referencias explícitas y abreviaturas de legislación estatal en un texto; ambigüedad
+  «art. 9» con elección; distinguir 9, 9 bis y 9.1.
+- **F2-DIMENSIONES**: identificación, literalidad, tiempo y alcance por referencia, con los estados de §6; nunca un
+  vacío como aprobado.
+- **F2-REVISION**: revisión versionada con huella, hallazgos y decisión humana; informe DOCX/PDF y JSON (§6).
+- **F2-COMPARADOR**: redacción a una fecha, comparación entre dos versiones con marcas accesibles y enlace oficial.
+- **Medición**: batería del comprobador sellada; 0 coincidencias falsas observadas y detección ≥ 95 % (§13).
+
+## Fase 3 · Aviso de reforma y segunda lectura
+
+- **F3-CAMBIOS**: tras una sincronización válida, cambios por artículo (versión, huella, fecha de efectos), separando
+  publicación, cambio editorial y entrada en vigor futura (§7).
+- **F3-AVISOS**: aviso único por asunto, artículo y versión; idempotente; solo a quien tiene acceso; decisiones
+  «Mantener por fecha», «Preparar corrección», «Asignar» y «Posponer».
+- **F3-SEGUNDA-LECTURA**: informe firmado por versión que otro profesional reproduce (misma fecha, mismo pasaje).
+- **Medición**: cambios históricos conocidos (uno futuro y una rectificación): todos los vínculos, 0 duplicados, 0
+  avisos sin acceso.
+
+## Fase 4 · Calidad del chat (Plan 2, bloques C y E)
+
+- **F4-VERIFICADOR**: guardar la salida inválida y corregir su causa (#0009).
+- **F4-LIMITE**: límite de evidencia del chat alineado con el evaluador (95.000 tokens).
+- **F4-RANGOS**: «Ley Orgánica» en `rankNormas` y el caso perdido tras T66 (#0014).
+- **F4-PALANCAS**: una palanca cada vez con su regla sellada: búsqueda híbrida con los vectores de T57, búsqueda por
+  artículo y redactor Sonnet 5.5 frente a Haiku.
+- **F4-ALCANCE**: alcance visible en cada respuesta (fuentes cubiertas y fecha de la copia).
+
+## Fase 5 · Fuentes nuevas (Plan 2, bloque F)
+
+- **F5-EURLEX**, **F5-DOCTRINA**, **F5-CONVENIOS**: una fuente cada vez, con su copia, sincronización, contrato de
+  versiones y casos propios en la batería; solo tras F0-FUENTES.
+
+## Fase 6 · Medición pública
+
+- **F6-V12**: batería v1.2 ciega sellada y una sola medición con la configuración congelada (D20).
+- **F6-PUBLICAR**: datos de la página pública de medición (lote, fecha, denominadores, abstenciones, errores); la
+  página la construye el Plan 8.
+
+## Dependencias y orden
+
+Fase 0 ya. Fase 1 antes que las fases 2 y 3. Fases 2, 4 y 5 en paralelo por archivos disjuntos. Fase 3 tras la 1 y la
+sincronización diaria estable. Fase 6 al final, con todo lo anterior congelado. La web consume los contratos de F1 y
+F2 (Plan 8, contratos entre web y núcleo).

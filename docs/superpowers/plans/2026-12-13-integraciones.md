@@ -1,0 +1,57 @@
+# Integraciones y acceso · Plan 7 — Plan de implementación
+
+> **Modo de ejecución (D7):** tarjetas encargadas a Codex de escritorio en la rama `codex/web-workspace` (instrucciones
+> del Plan 8, P1-INSTRUCCIONES) y a Codex con `codex.mjs` lo que toque al núcleo. El paso a paso TDD va en cada ENCARGO.
+
+> **Estado (13/12/2026): sin empezar como plan.** En la rama web hay entrada con Google y Microsoft probada en local,
+> selector de Drive que abre y lista, OneDrive, calendarios, correo, Docs, Tasks, Meet y Teams preparados y apagados, y
+> tokens cifrados con 11 pruebas (`web/INTEGRACIONES.md`, `f6871cc`). Forma parte del Plan 4. Mapa: `docs/PLANES.md`.
+
+**Goal:** que el abogado use Cotejo desde Word, su correo, su nube y su móvil, y que su gestor o su asistente se conecten
+por API o MCP, sin dar más permisos de los necesarios.
+
+**Diseño:** plan de empresa §5 y §26 (servicio por servicio). Sin spec propia: **pendiente de aprobación del
+propietario** antes de la fase 2.
+
+## Global Constraints
+
+- Las del Plan 1 (TDD, español, zod en la frontera, sin `any`, mutantes ≥ 85 % por archivo, nada simulado).
+- Ámbitos mínimos por función, con desconexión y revocación visibles; tokens cifrados por cuenta y servicio.
+- Ninguna salida a un servicio externo sin vista previa y aprobación; el contenido de expedientes solo por la puerta de
+  salida del Plan 3.
+- Cuentas nuevas, verificaciones de pago y tiendas: decisión de gasto del propietario (D3).
+
+## Fase 0 · Verificaciones [X]
+
+- **I0-APPSOURCE** (Claude): requisitos de publicación de un complemento de Word en AppSource y si Microsoft 365 App
+  Compliance es obligatoria.
+- **I0-GOOGLE** (Claude): verificación de la app OAuth, qué ámbitos de Gmail son restringidos y cuándo exige la
+  evaluación CASA; su coste oficial.
+- **I0-ENTRA** (Claude): verificación del editor, consentimiento del administrador y SharePoint empresarial.
+- **I0-TIENDAS** (Claude): requisitos y coste de las cuentas de desarrollador de Apple y Google para la app nativa.
+
+## Fase 1 · Puesta en producción de lo construido
+
+- **I1-ENTRADA**: repetir el intercambio de Google y Microsoft con el origen definitivo; verificación de la app.
+- **I1-NUBE**: importación completa desde Drive y OneDrive con datos ficticios; SharePoint empresarial.
+- **I1-CALENDARIO**: activar altas y cambios con vista previa (lo usa D2-AGENDA del Plan 6).
+
+## Fase 2 · Word y correo
+
+- **I2-WORD**: complemento de Word para insertar una cita con su evidencia y comprobar el escrito abierto (consume el
+  comprobador del Plan 5); publicación en AppSource.
+- **I2-CORREO**: elegir mensajes de Outlook o Gmail y sus adjuntos; sincronización por asunto con reglas, solo tras
+  I0-GOOGLE.
+- **I2-NUBE-ESCRITOS**: crear el borrador en Google Docs o Word en OneDrive; Tasks, To Do, Meet y Teams.
+
+## Fase 3 · API, MCP y móvil
+
+- **I3-API**: API documentada con tokens por despacho y permisos por asunto.
+- **I3-MCP**: servidor MCP sobre la misma API, con las mismas reglas de salida.
+- **I3-PWA**: aplicación web instalable con lectura, agenda y avisos; pruebas en iOS y Android.
+- **I3-NATIVA**: app en las tiendas, solo tras la decisión de gasto de I0-TIENDAS.
+
+## Dependencias y orden
+
+Fase 0 ya. Fase 1 tras el dominio y la marca del Plan 8. Fase 2 tras el comprobador (Plan 5, fase 2) e I0. Fase 3 tras
+los contratos estables entre web y núcleo (Plan 8) y la fase G del Plan 3.

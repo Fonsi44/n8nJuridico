@@ -26,26 +26,26 @@ seamos programando». Destino y catálogo: `docs/empresa/plan-de-empresa.md` §5
 todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique su idea** (no implementar).
 
 **Etapa 0 · Decisiones del propietario**
-- [ ] Segmento, marca y dominio; alojamiento A, B o C (§23); presupuestos de asesoría, prueba de intrusión e ISO;
+- [ ] Segmento, marca y dominio; alojamiento C, A o E (§23; letras de la spec del motor, D es la demo local); presupuestos de asesoría, prueba de intrusión e ISO;
       cuentas de desarrollador de Apple y Google para la aplicación nativa.
 
 **Etapa 1 · Base común**
-- [ ] T67B: base de verificación aislada sin la lentitud de T67 (Plan 2, bloque A).
+- [ ] T67B: base de verificación aislada sin la lentitud de T67 (Plan 8, P1-T67B).
 - [ ] Proveedor de índice con norma, bloque, versión e intervalo, y contratos entre web y núcleo (plan de empresa §27).
 - [ ] Saldo mensual por despacho y registro de devoluciones (§27).
-- [ ] Integrar la rama `codex/web-workspace` en `main` o fijar su contrato con el núcleo (Web y workspace).
+- [ ] Integrar la rama `codex/web-workspace` en `main` o fijar su contrato con el núcleo, y reescribir las instrucciones
+      de Codex de escritorio para la beta completa (Plan 8, P1-CONTRATOS y P1-INSTRUCCIONES).
 
 **Etapa 2 · Fuentes y garantías (en paralelo)**
-- [ ] Fuentes: v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios (Plan 2, bloques C-F).
+- [ ] Fuentes: v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios (Plan 5).
 - [ ] Garantías: fase G del motor (Plan 3).
 
 **Etapa 3 · Expediente, despacho, integraciones y web (en paralelo)**
 - [ ] Expediente: motor, fases 1 a 4 (Plan 3).
 - [ ] Despacho: agenda y cómputo de plazos, LexNET, clientes y conflictos, horas, facturación con Verifactu, firma y
-      portal (sin plan de implementación todavía: escribir su diseño y su plan).
-- [ ] Integraciones: Word, correo, nube, API y MCP, aplicación instalable (rama web; diseño y plan del complemento de
-      Word por escribir).
-- [ ] Web pública, textos legales, contratos, EIPD, centro de confianza y cobro (plan de empresa §8, §15-§22).
+      portal (Plan 6).
+- [ ] Integraciones: Word, correo, nube, API y MCP, aplicación instalable y nativa (Plan 7).
+- [ ] Web pública, cobro, legal, seguridad, operación, despliegue y pilotos (Plan 8).
 
 **Etapa 4 · Ensayo general** y **etapa 5 · Beta**: pilotos con material ficticio, carga, restauración, baja, prueba de
 intrusión y apertura de lo que cumpla su condición (§28 y §29).
