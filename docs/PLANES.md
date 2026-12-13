@@ -219,10 +219,11 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | E5-BETA | 3 | coordinador | R |  | pendiente |
 | E5-DESPLIEGUE | 3 | B | R | P5-DESPLIEGUE | pendiente |
 | I1-ENTRADA | 7 | D | R |  | pendiente |
+| I2-WORD-PUBLICAR | 7 | D | R | I0-APPSOURCE, I2-WORD | pendiente |
 | I3-NATIVA | 7 | D | R | I0-TIENDAS | pendiente |
 | P2-PAGO | 8 | E | R |  | pendiente |
 | P4-INTRUSION | 8 | propietario | R | P5-DESPLIEGUE | pendiente |
-| P4-ISO | 8 | coordinador | R |  | pendiente |
+| P4-ISO | 8 | propietario | R |  | pendiente |
 | P5-DESPLIEGUE | 8 | E | R | P4-LEGAL | pendiente |
 | P5-OPERACION | 8 | E | R |  | pendiente |
 <!-- tarjetas:fin -->

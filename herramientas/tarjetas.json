@@ -113,13 +113,14 @@
     {"id": "F6-V12", "plan": "5", "carril": "A", "tanda": "5", "depende": [], "estado": "pendiente"},
     {"id": "P3-MEDICION", "plan": "8", "carril": "E", "tanda": "5", "depende": ["F6-PUBLICAR"], "estado": "pendiente"},
     {"id": "P6-ENSAYO", "plan": "8", "carril": "E", "tanda": "5", "depende": ["P6-PILOTOS"], "estado": "pendiente"},
+    {"id": "I2-WORD-PUBLICAR", "plan": "7", "carril": "D", "tanda": "R", "depende": ["I0-APPSOURCE", "I2-WORD"], "estado": "pendiente"},
     {"id": "E5-BETA", "plan": "3", "carril": "coordinador", "tanda": "R", "depende": [], "estado": "pendiente"},
     {"id": "E5-DESPLIEGUE", "plan": "3", "carril": "B", "tanda": "R", "depende": ["P5-DESPLIEGUE"], "estado": "pendiente"},
     {"id": "I1-ENTRADA", "plan": "7", "carril": "D", "tanda": "R", "depende": [], "estado": "pendiente"},
     {"id": "I3-NATIVA", "plan": "7", "carril": "D", "tanda": "R", "depende": ["I0-TIENDAS"], "estado": "pendiente"},
     {"id": "P2-PAGO", "plan": "8", "carril": "E", "tanda": "R", "depende": [], "estado": "pendiente"},
     {"id": "P4-INTRUSION", "plan": "8", "carril": "propietario", "tanda": "R", "depende": ["P5-DESPLIEGUE"], "estado": "pendiente"},
-    {"id": "P4-ISO", "plan": "8", "carril": "coordinador", "tanda": "R", "depende": [], "estado": "pendiente"},
+    {"id": "P4-ISO", "plan": "8", "carril": "propietario", "tanda": "R", "depende": [], "estado": "pendiente"},
     {"id": "P5-DESPLIEGUE", "plan": "8", "carril": "E", "tanda": "R", "depende": ["P4-LEGAL"], "estado": "pendiente"},
     {"id": "P5-OPERACION", "plan": "8", "carril": "E", "tanda": "R", "depende": [], "estado": "pendiente"}
   ]

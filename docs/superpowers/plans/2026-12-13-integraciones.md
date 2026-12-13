@@ -41,7 +41,8 @@ por API o MCP, sin dar más permisos de los necesarios.
 ## Fase 2 · Word y correo
 
 - **I2-WORD**: complemento de Word para insertar una cita con su evidencia y comprobar el escrito abierto (consume el
-  comprobador del Plan 5), probado en local. La publicación en AppSource va tras la puerta remota (tanda R).
+  comprobador del Plan 5), probado en local. Su publicación es I2-WORD-PUBLICAR.
+- **I2-WORD-PUBLICAR**: publicación del complemento en AppSource y su validación, tras la puerta remota (D2).
 - **I2-CORREO**: `.eml` y Outlook por Microsoft Graph; en Gmail, ningún ámbito restringido (así no hace falta CASA,
   plan de empresa §23). Sincronización por asunto con reglas y ámbitos restringidos de Gmail solo si los pilotos lo
   piden y el propietario aprueba la evaluación CASA (I0-GOOGLE). El código actual de la web pide `gmail.readonly`
