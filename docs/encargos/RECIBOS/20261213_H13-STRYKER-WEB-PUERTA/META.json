@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H13-STRYKER-WEB-PUERTA",
+  "rama": "codex/stryker-web-puerta",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-stryker-web-puerta",
+  "base_oid": "27a22112be43142f066dec322840f6a00dd3949a",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 465,
+  "lineas_diff": 431,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "d928539861496e07fb4572641bb558b2a517323f4072ae6d0f5bb572e9a5cd9d",
+  "fin_utc": "2026-12-13T17:41:50.255Z"
+}
