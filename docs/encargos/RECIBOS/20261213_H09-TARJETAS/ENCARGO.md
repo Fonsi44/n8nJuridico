@@ -48,7 +48,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
      válido; plan y tanda existen; cada dependencia existe; sin ciclos; la dependencia no está en una tanda posterior
      a la tarjeta; una tarjeta `hecha` no depende de una que no lo esté; una `retirada` no es dependencia de una viva.
    - `cotejarPlanes(datos, textos)` → problemas. `textos` es un mapa ruta → contenido de los planes de `planes`. Una
-     tarjeta se define en una viñeta que empieza por `- **<ID>**`; en esa línea, los `**<ID>**` que siguen separados por
+     tarjeta se define en una viñeta que empieza por `- **<ID>**`, también sangrada (`^\s*- \*\*`); en esa línea, los `**<ID>**` que siguen separados por
      comas antes de los dos puntos también se definen (`- **F5-EURLEX**, **F5-DOCTRINA**, **F5-CONVENIOS**: …`). Cada id
      definido en un plan debe estar en la tabla con ese `plan`, y cada id de la tabla con plan de ruta, definido en él.
    - `tablaMarkdown(datos)` → la tabla, ordenada por tanda (orden de `tandas`) e id, con columnas id | plan | carril | tanda |

@@ -25,27 +25,33 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 ## Lo que hay que hacer
 
-1. **Lectura sin carrera.** En `gancho.mjs`, antes de decidir D32: si la entrada trae `tool_use_id`, espera (sondeo
-   cada 100 ms, tope 2.000 ms) a que la transcripción contenga ese id; sin `tool_use_id`, una sola relectura tras
-   300 ms si la primera da no vigente. Al agotar el tope decide con lo leído. Lógica de espera inyectable para los tests.
+1. **Lectura sin carrera (hipótesis: el gancho lee el JSONL antes de que se escriba el resultado del advisor).** Solo
+   si la orden exige advisor y la primera lectura da «no vigente»: si la entrada del gancho trae `tool_use_id`, relee
+   cada 100 ms hasta que la transcripción contenga ese id o pasen 2.000 ms; sin `tool_use_id`, relee hasta 3 veces cada
+   300 ms. Sale en cuanto la consulta conste. Nunca espera en una orden que no exige advisor. Espera inyectable.
 2. **Caducidad solo por el propietario o por datos nuevos.** En `estadoAdvisor`, un registro `user` de cadena anula la
-   consulta salvo que empiece por `<task-notification>` o por «This session is being continued from a previous
-   conversation», o tenga `isMeta: true`. Se mantiene la caducidad por resultados Bash de `bashProduceResultado` y el
-   tercer fallo.
+   consulta salvo: el resumen de compactación (empieza por «This session is being continued from a previous
+   conversation»), `isMeta: true`, o un `<task-notification>` cuyo `<tool-use-id>` es de un `tool_use` que **no** es un
+   Bash con `bashProduceResultado` (un subagente, un `ctx_execute`, un `lanzar` o `integrar`). El aviso de un Bash con
+   resultado (eval, verificar, tests) o con id que no se resuelve en la transcripción sigue anulando: trae datos nuevos.
+   Se mantienen la caducidad por resultados Bash de `bashProduceResultado` y el tercer fallo.
 3. **Vigencia por encargo para `lanzar`.** `node herramientas/codex.mjs lanzar <TARJETA>` pasa también si la última
    consulta válida (marca `timestamp` del registro del resultado del advisor) es posterior al último commit del
    `ENCARGO.md` de esa tarjeta (`git log -1 --format=%cI -- docs/encargos/RECIBOS/*_<TARJETA>/ENCARGO.md`), aunque
    después hayan llegado avisos o mensajes. Si el ENCARGO tiene cambios sin comitear, no vale esta vía.
 4. **Sin hueco por ctx_execute.** `requiereAdvisor` trata `ctx_execute` así: con `language: "shell"`, aplica al `code`
-   la misma comprobación que a Bash (lanzar, eval, escrituras y commits de rutas protegidas); con otro lenguaje, exige
-   consulta si el código nombra una ruta protegida (`docs/DECISIONES.md`, `eval/PRERREGISTRO.md`, `docs/evidencia/`)
-   o contiene `git commit`, `codex.mjs lanzar` o `pnpm eval`.
+   la misma comprobación que a Bash (lanzar, eval, escrituras y commits de rutas protegidas: un `git commit` cuenta
+   solo si el índice o los `git add` de la orden traen una ruta protegida); con otro lenguaje, exige consulta si el
+   código nombra una ruta protegida (`docs/DECISIONES.md`, `eval/PRERREGISTRO.md`, `docs/evidencia/`) **y** escribe
+   (`open(…, 'w'|'a')`, `writeFileSync`, `write_text`…), o contiene `codex.mjs lanzar` o `pnpm eval`. Es una guarda contra
+   descuidos, no contra evasión: dilo así en la página.
 5. Página `gancho-advisor.md` al día (máximo 60 líneas), con qué se relaja y qué se endurece.
 
 ## Comprobación previa
 
-- Rojo actual con datos reales: copia a `tmp_codex/` los registros de la transcripción que te dé el coordinador si los
-  hay; si no, construye en los tests registros con la forma real: `{"type":"assistant","message":{"content":[
+- Datos reales: `tmp_codex/extracto-transcripcion.jsonl` en tu worktree (estructura de cuatro lanzamientos: tipos, ids
+  y `timestamp`, sin texto; los casos 13885 y 14553 se bloquearon con la consulta justo antes; 13927 y 14596
+  pasaron). Copia a los tests los registros que necesites. Forma de los registros: `{"type":"assistant","message":{"content":[
   {"type":"server_tool_use","name":"advisor","id":"srvtoolu_x"}]}}`, luego
   `{"type":"assistant","message":{"content":[{"type":"advisor_tool_result","tool_use_id":"srvtoolu_x",
   "content":{"type":"advisor_redacted_result"}}]},"timestamp":"…"}` y `{"type":"user","message":{"content":
@@ -59,10 +65,10 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 ## Tests
 
-- `advisor.test.mjs`: aviso de tarea y resumen de compactación no anulan; mensaje del propietario sí; resultado de
+- `advisor.test.mjs`: aviso de un subagente o de `lanzar` y resumen de compactación no anulan; aviso de `pnpm verificar` sí; mensaje del propietario sí; resultado de
   `pnpm verificar` sí; espera hasta ver el `tool_use_id` (con el resultado del advisor escrito «tarde» por un doble de
   lectura) y decide al agotar el tope.
-- `normas.test.mjs`: `lanzar X` pasa con consulta posterior al commit del ENCARGO aunque haya avisos después y no pasa
+- `normas.test.mjs`: una orden que no exige advisor no espera; `lanzar X` pasa con consulta posterior al commit del ENCARGO aunque haya avisos después y no pasa
   con consulta anterior o ENCARGO sin comitear; `ctx_execute` shell con `git commit` de `docs/DECISIONES.md` exige
   consulta; `ctx_execute` python que escribe `docs/evidencia/x.md` exige consulta; `ctx_execute` con `rg` no.
 - Órdenes, a 0 y pegadas: `node --test herramientas/lib/*.test.mjs`, `GIT_DIR=/nonexistent node --test
