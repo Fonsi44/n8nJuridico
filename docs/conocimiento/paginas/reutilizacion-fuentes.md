@@ -1,7 +1,7 @@
 ---
 titulo: Reutilización comercial de las fuentes
 fuentes: [docs/superpowers/specs/2026-12-11-chat-juridico-design.md, https://petete.tributos.hacienda.gob.es/consultas/avisoLegal.vm, https://www.hacienda.gob.es/es-ES/Paginas/Avisolegal.aspx, https://datos.gob.es/es/catalogo/ea0040819-diario-oficial-boe]
-actualizado: 2026-12-12
+actualizado: 2026-12-13
 ---
 
 Lectura documentada, no dictamen jurídico. Detalle en la spec, §6.4.
@@ -33,3 +33,15 @@ Lectura documentada, no dictamen jurídico. Detalle en la spec, §6.4.
 - En todas: respetar robots.txt y los límites de uso; nunca saltar 403 ni CAPTCHA.
 
 Ver también [[boe-api]] y [[eurlex]].
+
+## Tanda 1 (13/12/2026, F0-FUENTES; detalle en `docs/empresa/fuentes/2026-12-13-tanda1-fuentes.md`)
+
+- EUR-Lex: reutilización comercial (Decisión 2011/833/UE, art. 6); consolidados CC BY 4.0, citando y señalando cambios.
+  El SOAP busca pero no descarga y limita cada búsqueda a 10.000 resultados; `robots.txt` pide 10 s entre peticiones.
+- DGSJFP y convenios publicados en el BOE (Sección III): licencia del BOE.
+- Consejo de Estado: base propia en la sede del BOE (`CE-D-AAAA-N`); licencia del BOE por inferencia y sin enumeración
+  automática (el buscador está vetado en `robots.txt`).
+- DGT (Petete): sin licencia publicada; reutilizable como información de la AGE por el RD 1495/2011, art. 8.1, con las
+  condiciones del art. 7 (no desnaturalizar, citar fuente y fecha, sin insinuar patrocinio, conservar metadatos).
+  Decisión del propietario (D12). Falta leer el ámbito y las exclusiones (arts. 1 a 3) antes de F5.
+- REGCON y boletines autonómicos: licencia sin confirmar; no se ingieren todavía.

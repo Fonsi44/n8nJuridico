@@ -1,7 +1,7 @@
 ---
 titulo: Motor de expedientes: verificaciones de la fase 0
 fuentes: [docs/superpowers/specs/2026-12-12-motor-expedientes-design.md, https://platform.claude.com/docs/en/build-with-claude/citations, https://platform.claude.com/docs/en/build-with-claude/structured-outputs, https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html, https://platform.claude.com/docs/en/about-claude/pricing, https://huggingface.co/spacy/es_core_news_lg, https://huggingface.co/urchade/gliner_multi_pii-v1, https://huggingface.co/PlanTL-GOB-ES/roberta-base-bne, https://github.com/Cisco-Talos/clamav, https://www.libreoffice.org/about-us/licenses/, https://docs.hetzner.com/cloud/billing/faq/, https://developers.cloudflare.com/tunnel/get-started/, https://developers.openai.com/api/docs/guides/data-residency]
-actualizado: 2026-12-12
+actualizado: 2026-12-13
 ---
 
 Comprobado por un subagente en fuentes oficiales el 2026-12-12 (E0-VERIFICAR del plan del motor). [S] = fuente
@@ -29,3 +29,13 @@ secundaria; sin marca = fuente oficial.
   residencia) y es elegible para retención cero con aprobación de la cuenta.
 - **Pendiente**: Ghostscript (AGPL) dentro de OCRmyPDF; art. 50 en EUR-Lex; reutilización de DGSJFP y DGT; límite de
   subida del túnel; prueba real de Bedrock.
+
+## Tanda 1 (13/12/2026; detalle en `docs/empresa/fuentes/2026-12-13-tanda1-motor.md`)
+
+- Bedrock UE: `eu.anthropic.claude-haiku-5-5` y `eu.anthropic.claude-sonnet-5-5`, origen Fráncfort, destinos con
+  España; registro de invocaciones apagado por defecto. Sin confirmar: retención `none` en los 5.5 y el +10 %.
+- NER: GLiNER y Presidio, Apache-2.0 y MIT; pesos `gliner_multi_pii-v1` Apache-2.0; evitar `nvidia/gliner-PII`.
+- OCRmyPDF sin Ghostscript (AGPL) desde la 17.0.0, con pypdfium2 y `--pdfa-backend internal` (D12); dato de un
+  subagente: confirmarlo en la documentación oficial antes de E2-OCR.
+- ClamAV (GPL-2.0) como proceso aparte; LibreOffice MPL-2.0; Docling MIT y Tesseract Apache-2.0, sin red.
+- Art. 50 RIA: el Reglamento 2026/1744 no cambia el 50.2; su transitorio venció el 02/12/2026.
