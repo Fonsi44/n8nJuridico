@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "plugins": [
+    "@stryker-mutator/vitest-runner",
+    "@stryker-mutator/typescript-checker"
+  ],
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.config.mts",
+    "related": true
+  },
+  "checkers": ["typescript"],
+  "tsconfigFile": "tsconfig.json",
+  "mutate": [
+    "lib/**/*.ts",
+    "app/**/*.ts",
+    "componentes/**/*.{ts,tsx}",
+    "!**/*.test.*",
+    "!**/*.d.ts"
+  ],
+  "reporters": ["clear-text", "progress", "json"],
+  "incremental": false,
+  "cleanTempDir": "always",
+  "thresholds": {
+    "high": 95,
+    "low": 85,
+    "break": 85
+  },
+  "ignorePatterns": [
+    "/.next",
+    "/node_modules",
+    "/pruebas/recorridos",
+    "/test-results",
+    "/reports",
+    "/tmp_codex",
+    "/.stryker-tmp"
+  ]
+}
