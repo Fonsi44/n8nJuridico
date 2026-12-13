@@ -5,3 +5,8 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - lucide-react@1.91.0
   - postcss@8.5.35
+
+# D27: versiones corregidas de dependencias indirectas de Stryker, las mismas que el núcleo (osv-scanner, 2026-12-13).
+overrides:
+  "@stryker-mutator/core>minimatch": 11.0.12
+  qs: 6.16.3
