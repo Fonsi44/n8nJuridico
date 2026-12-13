@@ -158,7 +158,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-MFA-RECUPERACIONB | 3 | E | 2 | G-MFA | hecha |
 | G-MFA-UI | 3 | E | 2 | G-MFA | hecha |
 | G-MFA-UI-RECUPERACION | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-UI | pendiente |
-| G-PROXY | 3 | B | 2 | G-CONCILIACION, G-PROXY-AUTORIZACION, G-PROXY-TRABAJADOR | pendiente |
+| G-PROXY | 3 | B | 2 | G-CONCILIACION, G-PROXY-AUTORIZACION, G-PROXY-TRABAJADOR | en-curso |
 | G-PROXY-AUTORIZACION | 3 | B | 2 | G-CONCILIACION | hecha |
 | G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | hecha |
 | G-PROXY-TRABAJADORB | 3 | B | 2 | G-PROXY-TRABAJADOR | hecha |
@@ -189,7 +189,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | E2-OCR | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
 | E2-PDF | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
 | E2-REPRESENTACION | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
-| F2-COMPARADOR | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR, F2-MARCAS | pendiente |
+| F2-COMPARADOR | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR, F2-MARCAS | en-curso |
 | F2-DIMENSIONES | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
 | F2-MARCAS | 5 | A | 3 |  | hecha |
 | F2-REFERENCIAS | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |

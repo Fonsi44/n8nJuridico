@@ -1,0 +1,3 @@
+# #0059 D7 (P2): integrar aceptó dos veces una REVISION sin versionar en HEAD (D3-CONFLICTOS-REGLAS e I2-CORREO; G-PROXY-TRABAJADORB): la lee del disco. Propuesta al propietario: que integrar se niegue si la REVISION no está comiteada. Mientras, el coordinador mira git status --short docs/encargos/RECIBOS/ tras cada integrar.
+
+- 2026-12-13T22:57:28Z `issue`: D7 (P2): integrar aceptó dos veces una REVISION sin versionar en HEAD (D3-CONFLICTOS-REGLAS e I2-CORREO; G-PROXY-TRABAJADORB): la lee del disco. Propuesta al propietario: que integrar se niegue si la REVISION no está comiteada. Mientras, el coordinador mira git status --short docs/encargos/RECIBOS/ tras cada integrar. [herramientas/codex.mjs]
