@@ -98,6 +98,14 @@ y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 **Fuera de la beta (plan de empresa §5):** presentar escritos por LexNET sin vía oficial (Plan 6, D0-LEXNET lo
 comprueba) y el dictamen autónomo.
 
+## Tarjetas: orden, carril y estado
+
+Única fuente: `herramientas/tarjetas.json` (la escribe el coordinador; `node herramientas/tarjetas.mjs comprobar`).
+Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
+
+<!-- tarjetas:inicio -->
+<!-- tarjetas:fin -->
+
 ## Reglas
 
 - Cada fila tiene un solo plan dueño. Una función nueva del plan de empresa entra aquí con su dueño en el mismo commit;
