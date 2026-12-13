@@ -50,6 +50,9 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   restauración tras borrado.
 - **G-SALIDA**: `src/salida/` con el tipo `ContenidoAprobado`, registro sin contenido, test de arquitectura y procesos
   trabajadores sin red; el contador de tokens y los embeddings pasan por ella.
+- **G-SALIDA-RED**: la puerta con red real, contador de tokens, embeddings y reintentos; procesos trabajadores sin red
+  (partida de G-SALIDA, que queda en el dominio).
+- **G-APROBACION-PERSISTIR**: persistir aprobaciones e invalidaciones tras G-AISLAMIENTO (partida de G-APROBACION).
 - **G-SALIDA-MIGRAR**: mover a la puerta los llamadores de A que hoy importan el cliente (`src/llm/provider.ts`,
   `src/llm/anthropic.ts`, `eval/cli.ts` y los embeddings) y vaciar la lista de excepciones del test de arquitectura.
 - **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.

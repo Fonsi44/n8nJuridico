@@ -44,6 +44,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 - **F1-INDICE** (dueño; E4-INDICE del Plan 3 y P1-CONTRATOS del Plan 8 lo consumen): exportar todas las versiones con
   intervalo e id `norma#bloque#version#parte`.
+- **F1-INDICE-CARGA**: cargar todas las versiones en la copia local (migración, `cargar.ts`) y que la búsqueda del chat
+  filtre por la versión vigente hoy, con la regresión de que devuelve lo mismo que antes (partida de F1-INDICE).
 - **F1-PROVEEDOR**: el proveedor de índice devuelve norma, bloque, pasaje, intervalo y marca de copia (plan de empresa
   §27); contrato zod versionado para la web.
 - **F1-FUTURAS**: indexar las versiones futuras con su fecha (#0013).

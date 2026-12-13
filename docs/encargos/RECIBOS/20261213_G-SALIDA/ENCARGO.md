@@ -20,9 +20,19 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
   - Van juntas porque el constructor de `ContenidoAprobado` vive en `src/salida/` y solo lo usa el módulo de aprobación.
   - **Dominio puro**: sin base de datos ni migración (el registro de salidas queda en memoria con un puerto para
     persistirlo después de G-AISLAMIENTO) y sin red real (el envío es un puerto inyectable; los tests usan un doble).
-  - El test de arquitectura nace con una **lista de excepciones transitoria y explícita**: `src/llm/provider.ts`,
-    `src/llm/anthropic.ts` y `eval/cli.ts`, cada una con el comentario «G-SALIDA-MIGRAR (carril A)». Una ruta nueva
-    fuera de la lista hace fallar el test.
+  - El test de arquitectura nace con una **lista de excepciones transitoria y explícita** en
+    `src/salida/excepciones-transitorias.ts`: `src/llm/provider.ts`, `src/llm/anthropic.ts` y `eval/cli.ts` (verificado
+    con `rg -l` sobre `src/` y `eval/` el 13/12) y `src/indice/embeber.ts` (rama abierta `codex/embeddings`, T57B), cada
+    una con «G-SALIDA-MIGRAR». Una ruta nueva fuera de la lista hace fallar el test. Vaciar la lista lo hace el
+    coordinador al integrar G-SALIDA-MIGRAR (carril A), porque el archivo es de B.
+  - **Solo la aprobación crea `ContenidoAprobado`**, por dos vías: en ejecución, un registro privado del módulo
+    (`WeakSet`) con los valores emitidos, que la puerta consulta y que rechaza un cast o un objeto con la misma forma; y en
+    el código, el test de arquitectura, que solo permite importar el constructor desde
+    `src/expediente/dominio/aprobacion.ts`.
+  - **Invalidación tardía:** la puerta vuelve a comprobar en el momento del envío que la aprobación sigue vigente
+    (comprobador inyectado); aprobar, emitir, invalidar y enviar falla.
+  - **Huellas:** el mismo formato que `huella` de `web/contratos/motor.ts:11` (`/^[a-f0-9]{64}$/`, SHA-256 en hex
+    minúscula), fijado con un test y sin importar el contrato de la web.
   - Huella compuesta: SHA-256 de la serialización canónica de las cinco huellas; la invalidación devuelve qué pasajes
     quedan afectados y, si cambia el conjunto de documentos, todos.
 
@@ -44,13 +54,17 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 ## Archivos que puedes tocar
 
 `src/salida/contenido-aprobado.ts`, `src/salida/puerta.ts`, `src/salida/registro.ts`,
+`src/salida/excepciones-transitorias.ts`,
 `src/expediente/dominio/huellas.ts`, `src/expediente/dominio/aprobacion.ts`, `tests/salida/puerta.test.ts`,
 `tests/salida/arquitectura.test.ts`, `tests/expediente/dominio/huellas.test.ts`,
 `tests/expediente/dominio/aprobacion.test.ts`, `tmp_codex/RESULTADO.md`.
 
 ## Tests
 
-- Tipo: pasar un `string` a la puerta no compila (`@ts-expect-error` o `expectTypeOf`).
+- Tipo: pasar un `string` a la puerta no compila (`@ts-expect-error` o `expectTypeOf`). En ejecución, un objeto con la
+  misma forma que `ContenidoAprobado` o un cast se rechaza.
+- Invalidación tardía: aprobar, emitir, invalidar y enviar falla sin llamar al puerto de envío.
+- Huellas: una huella que no cumple `/^[a-f0-9]{64}$/` se rechaza.
 - Puerta: el registro nunca contiene el texto enviado (comprobado buscando el texto en la serialización del registro);
   registra destino, huellas, tamaño y coste.
 - Aprobación (fast-check): cambiar un byte en cualquiera de las cinco huellas invalida; añadir un documento invalida el
