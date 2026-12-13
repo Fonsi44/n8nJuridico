@@ -1,0 +1,44 @@
+# Revisión de T63-STRYKER-RAPIDO
+
+integrar la rama: SÍ
+verificado: SÍ (worktree `n8nJuridico-wt-stryker-rapido` sobre `main` en `aac72c2`)
+
+Auditado y medido por Claude el 2026-12-13.
+
+- Codex no pudo medir (las reglas de `lanzar` prohíben el Stryker global y las órdenes de más de 5 minutos); lo midió el
+  coordinador con la cola sola sobre `main` actual, con un incremental temporal en el scratchpad:
+
+| Pasada | Tiempo | Mutantes reutilizados | Puntuación |
+|---|---|---|---|
+| Completa (`mutaciones-completas`) | 924 s (15 min 24 s) | 0 de 5.889 | 88,70 % |
+| Incremental sin cambios | 102 s | 5.432 de 5.889 | 88,70 % |
+| Incremental, cambio real en `vincularCitas` (`src/core/citas.ts`) | 103 s | 5.427 de 5.894 (1 archivo) | 88,64 % |
+| Incremental, cambio en un test | 94 s | 5.432 de 5.889 | 88,70 % |
+
+- Siempre se repiten unos 460 mutantes: Stryker ve 6 archivos de tests cambiados aunque no cambien. No afecta al
+  resultado; queda como mejora posible.
+- Memoria: pico de 11,4 GB de Node en la pasada completa con 13 procesos (7 comprobadores y 6 ejecutores), unos
+  875 MB por proceso; el `costeMB` supuesto de 1.024 MB queda del lado seguro y no se cambia.
+- El sello se respeta: con sello de menos de 24 horas el push usa el incremental; caducado, ilegible o futuro, la
+  pasada completa (tests de Codex con dobles).
+- `node --test herramientas/lib/*.test.mjs` 207/207 en el worktree.
+- P3: el camino real del push (copia temporal, OID y ruta del incremental) solo lo probaron dobles; lo prueba esta
+  integración, que verifica en modo push.
+- La base de datos de las pasadas fue la del proyecto (`chat`), sin migraciones nuevas (árbol de `main`).
+
+- Integración (`989d510`): verificación en modo push 958 s, puntuación 88,70 %. La lanzó el `verificar.mjs` anterior de
+  `main`, que no conoce el sello: hizo la pasada completa sin sello. El primer push con el nuevo hará la completa y dejará
+  el sello en `~/.local/state/n8njuridico/stryker/`; desde ahí, incremental.
+
+Aprendido: [[ganchos]]
+
+## Commit
+
+T63-STRYKER-RAPIDO: Stryker incremental con sello diario en el push
+
+Por qué: la verificación completa tardaba unos 17 minutos por integración y es el cuello de botella de los carriles
+paralelos (decisión del propietario, 13/12/2026).
+Qué: verificar.mjs ejecuta Stryker con --incremental y un sello de 24 horas; mutaciones-completas regenera el
+incremental y el sello; el push reutiliza los mutantes de lo que no cambió.
+Prueba: medición del coordinador sobre main (completa 924 s; incrementales 94-103 s reutilizando unos 5.430 de 5.889);
+node --test herramientas/lib/*.test.mjs 207/207.
