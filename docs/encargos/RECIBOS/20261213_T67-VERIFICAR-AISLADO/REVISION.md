@@ -32,6 +32,8 @@ Auditado por Claude el 2026-12-13.
 
 - La prueba de aceptación del encargo no incluía Stryker, que es donde aparece la lentitud.
 
+- Pruebas versionadas (tablas, logs resumidos y líneas de `pmset`): `docs/evidencia/2026-12-13-tanda-0.md`.
+
 Aprendido: [[encargos-codex]]
 
 ## Commit

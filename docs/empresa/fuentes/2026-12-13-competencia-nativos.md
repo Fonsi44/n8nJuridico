@@ -105,7 +105,7 @@ Fuente: wolterskluwer.com/es-es/solutions/kleos devuelve 403 de Cloudflare (anot
 ---
 
 ## Lista priorizada de 25 funcionalidades de workspace
-Criterio de orden: frecuencia entre los 11 competidores (con evidencia abierta arriba) y valor diferencial para un despacho de 1-10 abogados en España. Recuento = proveedores con la función verificada en su web, más los marcados «vía búsqueda» (resultado de búsqueda, porque su web devolvió 403 y no se sorteó); denominador 11.
+Criterio de orden: frecuencia entre los 11 competidores (con evidencia abierta arriba) y valor diferencial para un despacho de 1-10 abogados en España. Recuento = proveedores con la función verificada en su web, más los marcados «vía búsqueda» (resultado de búsqueda, porque su web devolvió 403 y no se sorteó); denominador 11. *Corrección del coordinador (13/12/2026, auditoría A10):* la primera versión decía que el recuento solo contaba funciones verificadas en la web del proveedor, y estaba mal: las filas marcadas «vía búsqueda» también cuentan.
 
 | # | Funcionalidad | Cuántos | Quién |
 |---|---|---|---|

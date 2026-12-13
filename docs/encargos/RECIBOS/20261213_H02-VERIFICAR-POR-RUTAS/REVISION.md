@@ -25,6 +25,8 @@ Auditado y probado por Claude el 2026-12-13.
 - Ningún log contiene `AUTH_` ni `WEB_TOKEN_KEY`.
 - P3: Playwright sigue fuera (puertos fijos); lo resuelve H04-CARRILES.
 
+- Pruebas versionadas (tablas, logs resumidos y líneas de `pmset`): `docs/evidencia/2026-12-13-tanda-0.md`.
+
 Aprendido: [[ganchos]]
 
 ## Commit

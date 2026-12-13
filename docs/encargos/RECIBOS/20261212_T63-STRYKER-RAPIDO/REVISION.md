@@ -43,6 +43,8 @@ Auditado y medido por Claude el 2026-12-13.
   `main`, que no conoce el sello: hizo la pasada completa sin sello. El primer push con el nuevo hará la completa y dejará
   el sello en `~/.local/state/n8njuridico/stryker/`; desde ahí, incremental.
 
+- Pruebas versionadas (tablas, logs resumidos y líneas de `pmset`): `docs/evidencia/2026-12-13-tanda-0.md`.
+
 Aprendido: [[ganchos]]
 
 ## Commit
