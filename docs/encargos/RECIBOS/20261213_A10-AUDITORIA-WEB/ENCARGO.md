@@ -1,4 +1,7 @@
-# A10-AUDITORIA-WEB · Auditoría de solo lectura de la rama web antes de fusionarla en main (D7)
+# A10-AUDITORIA-WEB · Barrido previo de solo lectura de la rama web antes de fusionarla en main
+
+Este barrido no sustituye a la auditoría de D7, que hace el coordinador: le sirve de primera lista. No es una
+auditoría D33 (no avanza `AUDITADO_HASTA`).
 
 Complejidad: alta (47 commits y 394 archivos de una aplicación Next con datos de despachos, OAuth y cifrado)
 Skills: superpowers:requesting-code-review, superpowers:verification-before-completion
