@@ -3,7 +3,8 @@ import { transaccion } from "../bd/conexion";
 import { cuerpo, fallo, json, mismoOrigen } from "../http";
 import { comprobarClave, protegerClave } from "./clave";
 import { reservarCorreo } from "./identidad";
-import { abrirSesion, type Cuenta } from "./sesion";
+import { iniciarReto } from "./mfa";
+import type { Cuenta } from "./sesion";
 
 const credenciales = z.strictObject({
   correo: z.string().trim().toLowerCase().max(254).pipe(z.email()),
@@ -13,7 +14,7 @@ type Credenciales = z.infer<typeof credenciales>;
 
 async function alta({ correo, clave }: Credenciales) {
   const protegida = await protegerClave(clave);
-  return abrirSesion(async (cliente) => {
+  return iniciarReto(async (cliente) => {
     await reservarCorreo(cliente, correo);
     const resultado = await cliente.query<Cuenta>(
       `INSERT INTO cuentas (correo, clave) VALUES ($1, $2)
@@ -44,10 +45,10 @@ async function iniciar({ correo, clave }: Credenciales) {
   const coincide = await comprobarClave(clave, cuenta?.clave ?? undefined);
   if (!cuenta || !coincide) return null;
   // La derivación se hace sin retener la conexión. Comprobar de nuevo bajo
-  // bloqueo impide crear otra sesión si la cuenta se retiró mientras tanto.
-  return abrirSesion(async (cliente) => {
+  // bloqueo impide crear otro reto si la cuenta se retiró mientras tanto.
+  return iniciarReto(async (cliente) => {
     const { rows } = await cliente.query<Cuenta>(
-      "SELECT id, correo FROM cuentas WHERE id=$1 AND correo=$2 AND clave=$3 FOR SHARE",
+      "SELECT id, correo FROM cuentas WHERE id=$1 AND correo=$2 AND clave=$3 FOR UPDATE",
       [cuenta.id, correo, cuenta.clave],
     );
     return rows[0] ?? null;
@@ -61,8 +62,8 @@ export async function acceder(peticion: Request, accion: "alta" | "inicio") {
     return fallo("Indique un correo válido y una contraseña de entre 12 y 128 caracteres.");
   }
   try {
-    const cuenta = accion === "alta" ? await alta(datos) : await iniciar(datos);
-    if (cuenta) return json({ id: cuenta.id, correo: cuenta.correo }, accion === "alta" ? 201 : 200);
+    const reto = accion === "alta" ? await alta(datos) : await iniciar(datos);
+    if (reto) return json({ mfa: true }, 202);
     if (accion === "alta") {
       return fallo("No se pudo crear la cuenta. Pruebe a iniciar sesión o use otro correo.", 409);
     }

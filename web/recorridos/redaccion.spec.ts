@@ -104,7 +104,7 @@ test("el borrador sigue privado al compartir y las citas de un expediente ajeno 
   const ruta = base + "/borrador";
   expect((await request.get(ruta)).status()).toBe(401);
   const correo = randomUUID() + "@ejemplo.test";
-  await request.post("/api/cuenta", { data: { correo, clave: randomUUID() } });
+  await conCuenta({ request }, correo);
   expect((await request.get(ruta)).status()).toBe(404);
   const { citas, escrito } = await (await page.request.get(ruta)).json();
   escrito.titulo = "Privado del titular";

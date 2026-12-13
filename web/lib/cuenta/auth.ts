@@ -3,7 +3,7 @@ import Google from "@auth/core/providers/google";
 import MicrosoftEntraID from "@auth/core/providers/microsoft-entra-id";
 import { resolverIdentidad } from "./identidad";
 import { identidadDePerfil } from "./perfil";
-import { abrirSesion } from "./sesion";
+import { iniciarReto } from "./mfa";
 
 const proveedores = { google: "google", "microsoft-entra-id": "microsoft" } as const;
 // Al entrar solo se pide la identidad básica; cada integración pide después su propio permiso.
@@ -59,8 +59,8 @@ export function configuracionAuth(): AuthConfig {
           : undefined;
         const identidad = proveedor && profile ? identidadDePerfil(proveedor, profile) : null;
         if (!identidad) return fallo;
-        const cuenta = await abrirSesion((cliente) => resolverIdentidad(cliente, identidad));
-        return cuenta ? true : fallo;
+        const creado = await iniciarReto((cliente) => resolverIdentidad(cliente, identidad));
+        return creado ? "/cuenta/mfa" : fallo;
       },
     },
   };

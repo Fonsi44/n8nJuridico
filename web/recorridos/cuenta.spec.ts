@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
-import { accesible, captura, conCuenta } from "./utiles";
+import { accesible, captura, completarAlta, conCuenta } from "./utiles";
 
 const correo = () => randomUUID() + "@ejemplo.test";
 const pregunta = "¿Qué duración mínima tiene un contrato de alquiler de vivienda?";
@@ -59,8 +59,7 @@ test("el alta abre una sesión y mis conversaciones se recuperan después de sal
 test("el límite diario se respeta con peticiones concurrentes y se conservan los bytes del SSE", async ({
   request,
 }) => {
-  const alta = await request.post("/api/cuenta", { data: { correo: correo(), clave: randomUUID() } });
-  expect(alta.status()).toBe(201);
+  await conCuenta({ request }, correo());
   const respuestas = await Promise.all(
     [1, 2, 3].map(() => request.post("/api/chat", { data: { question: pregunta } })),
   );
@@ -83,9 +82,7 @@ test("la cuenta solo recibe su propio historial y puede recuperar también una a
   page,
   request,
 }) => {
-  const clave = randomUUID();
-  const alta = await request.post("/api/cuenta", { data: { correo: correo(), clave } });
-  expect(alta.status()).toBe(201);
+  await conCuenta({ request }, correo());
   const asunto = "¿Cómo funciona el desistimiento del arrendatario?";
   const r = await request.post("/api/chat", { data: { question: asunto } });
   expect(r.status()).toBe(200);
@@ -119,8 +116,10 @@ test("el alta solo admite el correo y la clave del titular, y el cierre termina 
   const corta = await request.post("/api/cuenta", { data: { ...datos, clave: "corta" } });
   expect(corta.status()).toBe(400);
   const alta = await request.post("/api/cuenta", { data: datos });
-  expect(alta.status()).toBe(201);
-  expect(Object.keys(await alta.json()).sort()).toEqual(["correo", "id"]);
+  expect(alta.status()).toBe(202);
+  expect(await alta.json()).toEqual({ mfa: true });
+  const cuenta = await completarAlta(request, datos.correo);
+  expect(Object.keys(cuenta).sort()).toEqual(["correo", "id"]);
   expect(alta.headers()["cache-control"]).toBe("private, no-store");
   const salida = await request.delete("/api/sesion");
   expect(salida.status()).toBe(200);

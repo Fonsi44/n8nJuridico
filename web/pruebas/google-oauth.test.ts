@@ -1,4 +1,7 @@
-import { expect, test } from "vitest";
+import { randomBytes } from "node:crypto";
+import { expect, test, vi } from "vitest";
+import { configuracionAuth } from "../lib/cuenta/auth";
+import { aleatorio, prepararEsquema } from "./aislamiento";
 import {
   abrirConexion,
   desafioPkce,
@@ -144,7 +147,10 @@ test("las integraciones están apagadas salvo que la bandera valga exactamente 1
 });
 
 test("la cookie de conexión ata la cuenta al estado y se abre solo con la misma clave", () => {
-  const valor = firmarConexion({ cuenta: "c1", estado: "e1", verificador: "v1" }, "clave-de-prueba");
+  const valor = firmarConexion(
+    { cuenta: "c1", estado: "e1", verificador: "v1" },
+    "clave-de-prueba",
+  );
   expect(abrirConexion(valor, "clave-de-prueba")).toEqual({
     cuenta: "c1",
     estado: "e1",
@@ -159,4 +165,58 @@ test("una cookie de conexión alterada, truncada o vacía no se abre", () => {
   expect(abrirConexion(valor.slice(0, -3), "k")).toBeNull();
   expect(abrirConexion("", "k")).toBeNull();
   expect(abrirConexion("a.b.c", "k")).toBeNull();
+});
+const publicar = vi.fn();
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: publicar }) }));
+
+test("Google solo solicita identidad y redirige al reto sin publicar sesión", async () => {
+  const limpiar = await prepararEsquema(aleatorio());
+  try {
+    vi.stubEnv("WEB_MFA_KEY", randomBytes(32).toString("base64"));
+    vi.stubEnv("AUTH_GOOGLE_ID", "cliente");
+    expect(configuracionAuth().providers).toEqual([]);
+    vi.stubEnv("AUTH_GOOGLE_SECRET", "prueba");
+    vi.stubEnv("AUTH_GOOGLE_ID", "");
+    expect(configuracionAuth().providers).toEqual([]);
+    vi.stubEnv("AUTH_GOOGLE_ID", "cliente");
+    const config = configuracionAuth();
+    expect(config).toMatchObject({
+      basePath: "/api/auth",
+      trustHost: true,
+      pages: { error: "/mesa", signIn: "/mesa" },
+      session: { strategy: "jwt", maxAge: 60 },
+      providers: [
+        {
+          id: "google",
+          options: {
+            clientId: "cliente",
+            clientSecret: "prueba",
+            authorization: { params: { scope: "openid email profile" } },
+          },
+        },
+      ],
+    });
+    expect(config.secret === process.env.AUTH_SECRET).toBe(true);
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {});
+    config.logger!.error!(Error("detalle interno"));
+    expect(registro).toHaveBeenCalledWith("Falló la identificación externa.");
+    const callback = config.callbacks!.signIn!;
+    const account = { type: "oidc" as const, provider: "google", providerAccountId: "sujeto" };
+    const profile = { sub: "sujeto", email: "local@ejemplo.test", email_verified: true };
+    const fallo = "/mesa?acceso=denegado";
+    expect(await callback({ user: {}, account: null, profile })).toBe(fallo);
+    expect(await callback({ user: {}, account })).toBe(fallo);
+    expect(await callback({ user: {}, account: { ...account, provider: "otro" }, profile })).toBe(
+      fallo,
+    );
+    expect(
+      await callback({ user: {}, account, profile: { ...profile, email_verified: false } }),
+    ).toBe(fallo);
+    expect(publicar).not.toHaveBeenCalled();
+    expect(await callback({ user: {}, account, profile })).toBe("/cuenta/mfa");
+    expect(publicar.mock.calls.map(([nombre]) => nombre)).toEqual(["__Host-cotejo-mfa"]);
+  } finally {
+    vi.unstubAllEnvs();
+    await limpiar();
+  }
 });

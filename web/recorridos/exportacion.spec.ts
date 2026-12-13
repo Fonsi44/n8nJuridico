@@ -138,10 +138,7 @@ test("la descarga requiere permiso, texto y citas de consultas que pertenecen al
   expect((await page.request.post(ruta, { data })).status()).toBe(400);
   escrito.apartados[1][0].texto = "El texto de la consulta.";
   expect((await request.post(ruta, { data })).status()).toBe(401);
-  const otra = await request.post("/api/cuenta", {
-    data: { correo: crypto.randomUUID() + "@ejemplo.test", clave: crypto.randomUUID() },
-  });
-  expect(otra.status()).toBe(201);
+  await conCuenta({ request }, crypto.randomUUID() + "@ejemplo.test");
   expect((await request.post(ruta, { data })).status()).toBe(404);
   expect(
     (await page.request.post(ruta, { data, headers: { Origin: "https://ajeno.test" } })).status(),

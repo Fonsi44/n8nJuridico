@@ -1,4 +1,7 @@
-import { expect, test } from "vitest";
+import { randomBytes } from "node:crypto";
+import { expect, test, vi } from "vitest";
+import { configuracionAuth } from "../lib/cuenta/auth";
+import { aleatorio, prepararEsquema } from "./aislamiento";
 import {
   leerTokenMicrosoft,
   peticionIntercambioMicrosoft,
@@ -180,4 +183,59 @@ test("el permiso delegado a una integración excluye los permisos concedidos a l
     leerTokenMicrosoft({ ...base, access_token: "a", scope: "Files.Read Mail.Read" }, [FILES]),
   ).toBeNull();
   expect(leerTokenMicrosoft({ ...base, access_token: "a", scope: "Files.Read" }, [])).toBeNull();
+});
+const publicar = vi.fn();
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: publicar }) }));
+
+test("Microsoft pide solo identidad, sin foto ni sesión antes de MFA", async () => {
+  const limpiar = await prepararEsquema(aleatorio());
+  try {
+    vi.stubEnv("WEB_MFA_KEY", randomBytes(32).toString("base64"));
+    vi.stubEnv("AUTH_MICROSOFT_ENTRA_ID_ID", "cliente");
+    expect(configuracionAuth().providers).toEqual([]);
+    vi.stubEnv("AUTH_MICROSOFT_ENTRA_ID_SECRET", "prueba");
+    vi.stubEnv("AUTH_MICROSOFT_ENTRA_ID_ID", "");
+    expect(configuracionAuth().providers).toEqual([]);
+    vi.stubEnv("AUTH_MICROSOFT_ENTRA_ID_ID", "cliente");
+    vi.stubEnv("AUTH_MICROSOFT_ENTRA_ID_ISSUER", "https://local.test");
+    const config = configuracionAuth();
+    const provider = "microsoft-entra-id";
+    expect(config.providers).toMatchObject([
+      {
+        id: provider,
+        options: {
+          clientId: "cliente",
+          clientSecret: "prueba",
+          issuer: "https://local.test",
+          authorization: { params: { scope: "openid email profile" } },
+        },
+      },
+    ]);
+    const profile = {
+      sub: "externa",
+      email: "externa@ejemplo.test",
+      tid: "organizacion",
+      xms_edov: true,
+    };
+    const { options } = config.providers[0] as unknown as {
+      options: { profile: (p: typeof profile) => unknown };
+    };
+    expect(options.profile(profile)).toEqual({
+      id: profile.sub,
+      email: profile.email,
+      name: null,
+      image: null,
+    });
+    const callback = config.callbacks!.signIn!;
+    const account = { type: "oidc" as const, provider, providerAccountId: profile.sub };
+    expect(await callback({ user: {}, account, profile: { ...profile, xms_edov: false } })).toBe(
+      "/mesa?acceso=denegado",
+    );
+    expect(publicar).not.toHaveBeenCalled();
+    expect(await callback({ user: {}, account, profile })).toBe("/cuenta/mfa");
+    expect(publicar.mock.calls.map(([nombre]) => nombre)).toEqual(["__Host-cotejo-mfa"]);
+  } finally {
+    vi.unstubAllEnvs();
+    await limpiar();
+  }
 });

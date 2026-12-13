@@ -33,6 +33,7 @@ export default defineConfig({
       env: {
         WEB_ESQUEMA_PRUEBA: esquema,
         WEB_TOKEN_KEY: randomBytes(32).toString("base64"),
+        WEB_MFA_KEY: randomBytes(32).toString("base64"),
         AUTH_SECRET: randomBytes(40).toString("base64"),
         AUTH_GOOGLE_ID: "",
         AUTH_GOOGLE_SECRET: "",

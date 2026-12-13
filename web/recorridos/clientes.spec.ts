@@ -128,9 +128,7 @@ test("las fichas siguen los permisos por asunto, incluidos el alta y la retirada
 }) => {
   await conCuenta(page);
   const correo = randomUUID() + "@ejemplo.test";
-  const miembro = await (
-    await request.post("/api/cuenta", { data: { correo, clave: randomUUID() } })
-  ).json();
+  const miembro = await conCuenta({ request }, correo);
   await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
   const { id, acceso } = await (
     await page.request.post("/api/expedientes", { data: { nombre: "Asunto privado" } })

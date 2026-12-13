@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { accesible, captura } from "./utiles";
+import { accesible, captura, conCuenta } from "./utiles";
 
 async function invitarYAceptar(titular: APIRequestContext, otra: APIRequestContext, correo: string) {
   const invitacion = await titular.patch("/api/despacho", {
@@ -14,10 +14,7 @@ async function invitarYAceptar(titular: APIRequestContext, otra: APIRequestConte
 
 async function registrar(otra: APIRequestContext, alias: string) {
   const correo = alias + "." + randomUUID().slice(0, 8) + "@ejemplo.test";
-  const alta = await otra.post("/api/cuenta", { data: { correo, clave: randomUUID() } });
-  expect(alta.status()).toBe(201);
-  const miembro = await alta.json();
-  return { correo, id: miembro.id as string };
+  return conCuenta({ request: otra }, correo);
 }
 
 async function incorporar(titular: APIRequestContext, otra: APIRequestContext, alias: string) {

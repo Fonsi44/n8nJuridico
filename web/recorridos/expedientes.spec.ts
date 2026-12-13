@@ -48,9 +48,7 @@ test("puedo abrir un expediente privado, anotar, fechar una tarea y marcarla com
 test("el titular puede incorporar una cuenta al despacho y retirarla", async ({ page, request }) => {
   await conCuenta(page);
   const correo = randomUUID() + "@ejemplo.test";
-  expect((await request.post("/api/cuenta", { data: { correo, clave: randomUUID() } })).status()).toBe(
-    201,
-  );
+  await conCuenta({ request }, correo);
   await page.goto("/mesa");
   await page.getByRole("link", { name: "Mi despacho", exact: true }).click();
   const centro = page.getByRole("main");
@@ -75,8 +73,7 @@ test("se comprueba el permiso al compartir, al retirar el acceso y al guardar an
 }) => {
   await conCuenta(page);
   const correo = randomUUID() + "@ejemplo.test";
-  const alta = await request.post("/api/cuenta", { data: { correo, clave: randomUUID() } });
-  const miembro = await alta.json();
+  const miembro = await conCuenta({ request }, correo);
   const crear = await page.request.post("/api/expedientes", { data: { nombre: "Plazos procesales" } });
   expect(crear.status()).toBe(201);
   const ruta = "/api/expedientes/" + (await crear.json()).id;

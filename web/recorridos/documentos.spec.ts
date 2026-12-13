@@ -69,8 +69,7 @@ test("el acceso al contenido depende del expediente, también tras retirar un mi
   const ruta = exp + "/documentos";
   expect((await request.get(ruta)).status()).toBe(401);
   const correo = randomUUID() + "@ejemplo.test";
-  const alta = await request.post("/api/cuenta", { data: { correo, clave: randomUUID() } });
-  const miembro = await alta.json();
+  const miembro = await conCuenta({ request }, correo);
   await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } });
   const archivo = await wordDePrueba();
   const enviar = { data: archivo, headers: cabeceras };

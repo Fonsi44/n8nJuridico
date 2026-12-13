@@ -1,0 +1,547 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { POST } from "../app/api/cuenta/mfa/route";
+import { POST as alta } from "../app/api/cuenta/route";
+import { PATCH as despacho } from "../app/api/despacho/route";
+import { POST as inicio, DELETE as cerrar } from "../app/api/sesion/route";
+import { transaccion } from "../lib/bd/conexion";
+import { descifrar } from "../lib/integraciones/cifrado";
+import { configuracionAuth } from "../lib/cuenta/auth";
+import * as sesiones from "../lib/cuenta/sesion";
+import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
+import { aleatorio, prepararEsquema } from "./aislamiento";
+
+const sesion = "__Host-cotejo";
+const reto = "__Host-cotejo-mfa";
+const atributos = { path: "/", secure: true, httpOnly: true, sameSite: "strict" };
+function navegador() {
+  const valores = new Map<string, { value: string; opciones: object }>();
+  return {
+    get: (nombre: string) => valores.get(nombre),
+    set: (nombre: string, value: string, opciones = {}) => valores.set(nombre, { value, opciones }),
+  };
+}
+const contexto = new AsyncLocalStorage<ReturnType<typeof navegador>>();
+let principal: ReturnType<typeof navegador>;
+vi.mock("next/headers", () => ({ cookies: async () => contexto.getStore() ?? principal }));
+let limpiar: () => Promise<void>;
+beforeAll(async () => {
+  limpiar = await prepararEsquema(aleatorio());
+});
+beforeEach(() => {
+  principal = navegador();
+  vi.stubEnv("WEB_MFA_KEY", randomBytes(32).toString("base64"));
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await limpiar?.();
+});
+
+const origen = "https://mesa.test";
+const datos = () => ({ correo: randomUUID() + "@ejemplo.test", clave: randomUUID() });
+function peticion(body: unknown, origin = origen) {
+  return new Request(origen + "/api/cuenta/mfa", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function mfa(body: unknown, origin = origen) {
+  const r = await POST(peticion(body, origin));
+  expect(r.headers.get("cache-control")).toBe("private, no-store");
+  return r;
+}
+const preparar = () => mfa({ accion: "preparar" });
+const confirmar = (codigo: string) => mfa({ accion: "confirmar", codigo });
+async function semillaAlta() {
+  const r = await preparar();
+  expect(r.status).toBe(200);
+  const contenido = await r.json();
+  expect(Object.keys(contenido).sort()).toEqual(["modo", "semilla"]);
+  expect(contenido.modo).toBe("alta");
+  expect(/^[A-Z2-7]{32}$/.test(contenido.semilla)).toBe(true);
+  return decodificarBase32(contenido.semilla);
+}
+const codigo = (semilla: Buffer, paso = 0) =>
+  codigoTotp(semilla, new Date(Date.now() + paso * 30000));
+
+async function registrar() {
+  const entrada = datos();
+  const r = await alta(peticion(entrada));
+  expect(r.status).toBe(202);
+  expect(await r.json()).toEqual({ mfa: true });
+  expect(r.headers.get("cache-control")).toBe("private, no-store");
+  const { rows } = await transaccion((c) =>
+    c.query("SELECT id FROM cuentas WHERE correo=$1", [entrada.correo]),
+  );
+  return { entrada, id: rows[0].id as string };
+}
+
+async function consultar(sql: string, ...valores: string[]) {
+  return (await transaccion((c) => c.query(sql, valores))).rows;
+}
+
+test("la migración cierra las sesiones históricas sin borrar las cuentas", async () => {
+  const archivos = (await readdir("migraciones")).filter((n) => n.endsWith(".sql")).sort();
+  const indice = archivos.findIndex((n) => n.endsWith("_e_mfa.sql"));
+  expect(indice).toBeGreaterThan(0);
+  const esquema = aleatorio();
+  await transaccion(async (c) => {
+    await c.query("SAVEPOINT historico");
+    await c.query('CREATE SCHEMA "' + esquema + '"');
+    await c.query("SELECT set_config('search_path',$1,true)", [esquema]);
+    for (const archivo of archivos.slice(0, indice))
+      await c.query(await readFile("migraciones/" + archivo, "utf8"));
+    await c.query("INSERT INTO cuentas(correo,clave) VALUES('previa@ejemplo.test','x')");
+    await c.query("INSERT INTO sesiones SELECT 'previa',id,now()+interval '1 day' FROM cuentas");
+    await c.query(await readFile("migraciones/" + archivos[indice], "utf8"));
+    expect((await c.query("SELECT correo FROM cuentas")).rows).toEqual([
+      { correo: "previa@ejemplo.test" },
+    ]);
+    expect((await c.query("SELECT 1 FROM sesiones WHERE vence > now()")).rows).toEqual([]);
+    await c.query("ROLLBACK TO historico");
+  });
+});
+
+test("el primer factor no publica sesión ni da acceso al despacho", async () => {
+  expect("abrirSesion" in sesiones).toBe(false);
+  const { id, entrada } = await registrar();
+  const cookie = principal.get(reto)!;
+  expect(cookie.opciones).toEqual({ ...atributos, maxAge: 300 });
+  expect(/^[\w-]{43}$/.test(cookie.value)).toBe(true);
+  expect(principal.get(sesion)).toBeUndefined();
+  expect(await sesiones.cuentaActual()).toBeNull();
+  expect(await sesiones.sesionActual()).toBeNull();
+  expect((await despacho(peticion({}))).status).toBe(401);
+  expect(await consultar("SELECT 1 FROM sesiones WHERE cuenta_id=$1", id)).toEqual([]);
+  const huella = createHash("sha256").update(cookie.value).digest("hex");
+  expect(
+    await consultar(
+      `SELECT huella=$2 AS ligada, vence BETWEEN now()+interval '4 minutes' AND now()+interval '5 minutes' AS vigente
+     FROM retos_mfa WHERE cuenta_id=$1`,
+      id,
+      huella,
+    ),
+  ).toEqual([{ ligada: true, vigente: true }]);
+  expect(
+    await consultar(
+      "SELECT semilla_cifrada, ultimo, fallos, ventana_inicio FROM factores_mfa WHERE cuenta_id=$1",
+      id,
+    ),
+  ).toEqual([{ semilla_cifrada: null, ultimo: null, fallos: 0, ventana_inicio: null }]);
+  expect((await confirmar("000000")).status).toBe(401);
+  const [semilla, misma] = await Promise.all([semillaAlta(), semillaAlta()]);
+  expect(semilla.equals(misma)).toBe(true);
+  await consultar("INSERT INTO sesiones VALUES ('anterior',$1,now()+interval '1 day')", id);
+  const r = await confirmar(codigo(semilla));
+  expect(r.status).toBe(200);
+  expect(await r.json()).toEqual({ id, correo: entrada.correo });
+  expect(await sesiones.cuentaActual()).toEqual({ id, correo: entrada.correo });
+  expect(principal.get(sesion)?.opciones).toEqual({ ...atributos, maxAge: 604800 });
+  expect(principal.get(reto)).toEqual({
+    value: "",
+    opciones: { ...atributos, maxAge: 0, expires: new Date(0) },
+  });
+  expect(
+    await consultar("SELECT huella='anterior' AS antigua FROM sesiones WHERE cuenta_id=$1", id),
+  ).toEqual([{ antigua: false }]);
+  expect(await consultar("SELECT 1 FROM retos_mfa WHERE cuenta_id=$1", id)).toEqual([]);
+  principal.set(reto, cookie.value);
+  expect((await preparar()).status).toBe(401);
+});
+
+test("cuerpos estrictos y respuestas privadas incluso en errores", async () => {
+  const muestra = { accion: "confirmar", codigo: "123456" };
+  const ajeno = await mfa(muestra, "https://ajeno.test");
+  expect(ajeno.status).toBe(403);
+  expect(await ajeno.json()).toEqual({ message: "Abra la mesa y vuelva a intentarlo desde allí." });
+  for (const mal of [
+    null,
+    {},
+    { accion: "preparar", codigo: "123456" },
+    { ...muestra, id: randomUUID() },
+    { accion: "confirmar" },
+    { ...muestra, codigo: 123456 },
+    { ...muestra, codigo: "12345" },
+    { ...muestra, codigo: "1234567" },
+    { ...muestra, codigo: "x123456" },
+    { ...muestra, codigo: "123456x" },
+    { ...muestra, codigo: "abcdef" },
+    { accion: "otro", codigo: "123456" },
+  ]) {
+    const invalida = await mfa(mal);
+    expect(invalida.status).toBe(400);
+    expect(await invalida.json()).toEqual({ message: "Revise los datos del segundo factor." });
+  }
+  expect((await preparar()).status).toBe(401);
+  expect((await confirmar(muestra.codigo)).status).toBe(401);
+  principal.set(reto, "!");
+  expect((await preparar()).status).toBe(401);
+  expect((await confirmar(muestra.codigo)).status).toBe(401);
+  expect((await sesiones.confirmarSegundoFactor({ ...muestra, cuenta: "otra" })).status).toBe(400);
+});
+
+test("dos altas simultáneas solo inscriben una semilla y emiten una sesión", async () => {
+  const { entrada, id } = await registrar();
+  const otro = navegador();
+  expect((await contexto.run(otro, () => inicio(peticion(entrada)))).status).toBe(202);
+  const a = await semillaAlta();
+  const b = await contexto.run(otro, semillaAlta);
+  expect(a.equals(b)).toBe(false);
+  const resultados = await Promise.all([
+    confirmar(codigo(a)),
+    contexto.run(otro, () => confirmar(codigo(b))),
+  ]);
+  expect(resultados.map((r) => r.status).sort()).toEqual([200, 401]);
+  expect(await consultar("SELECT 1 AS n FROM sesiones WHERE cuenta_id=$1", id)).toEqual([{ n: 1 }]);
+  expect(await consultar("SELECT 1 FROM retos_mfa WHERE cuenta_id=$1", id)).toEqual([]);
+  expect([principal, otro].filter((n) => n.get(sesion)).length).toBe(1);
+});
+
+test("el intervalo usado se conserva y el factor inscrito nunca vuelve al cliente", async () => {
+  const { entrada, id } = await registrar();
+  const semilla = await semillaAlta();
+  // No generar el código anterior en los últimos milisegundos de su vigencia.
+  const restante = 30000 - (Date.now() % 30000);
+  if (restante < 500) await new Promise((resolver) => setTimeout(resolver, restante));
+  const anterior = codigo(semilla, -1);
+  expect((await confirmar(anterior)).status).toBe(200);
+  const primera = await sesiones.sesionActual();
+  const r = await inicio(peticion(entrada));
+  expect(r.status).toBe(202);
+  expect(await r.json()).toEqual({ mfa: true });
+  expect(await sesiones.cuentaActual()).toBeNull();
+  expect(principal.get(sesion)?.value).toBe("");
+  expect(await consultar("SELECT 1 FROM sesiones WHERE huella=$1", primera!)).toEqual([]);
+  expect(await (await preparar()).json()).toEqual({ modo: "verificar" });
+  const repetido = await confirmar(anterior);
+  expect(repetido.status).toBe(401);
+  await consultar("INSERT INTO sesiones VALUES ('otra',$1,now()+interval '1 day')", id);
+  const actual = codigo(semilla);
+  const dobles = await Promise.all([confirmar(actual), confirmar(actual)]);
+  expect(dobles.map((r) => r.status).sort()).toEqual([200, 401]);
+  expect(await consultar("SELECT cuenta_id FROM sesiones WHERE huella='otra'")).toEqual([
+    { cuenta_id: id },
+  ]);
+  expect(await dobles.find((r) => r.status === 401)!.json()).toEqual(await repetido.json());
+  expect(await sesiones.cuentaActual()).toEqual({ id, correo: entrada.correo });
+  expect(
+    await consultar("SELECT ultimo IS NOT NULL AS usado FROM factores_mfa WHERE cuenta_id=$1", id),
+  ).toEqual([{ usado: true }]);
+});
+
+function erroneo(semilla: Buffer) {
+  const posibles = [codigo(semilla, -1), codigo(semilla), codigo(semilla, 1)];
+  return ["000000", "111111", "222222", "333333"].find((n) => !posibles.includes(n))!;
+}
+
+test("el quinto fallo bloquea la cuenta entre retos hasta cinco minutos de base, también en alta", async () => {
+  const { entrada, id } = await registrar();
+  const mal = erroneo(await semillaAlta());
+  const contador = () =>
+    consultar("SELECT fallos,ventana_inicio FROM factores_mfa WHERE cuenta_id=$1", id);
+  const rechazo = await confirmar(mal);
+  expect(rechazo.status).toBe(401);
+  expect(await rechazo.json()).toEqual({ message: "No se pudo verificar el acceso." });
+  const [primero] = await contador();
+  expect(primero).toEqual({ fallos: 1, ventana_inicio: expect.any(Date) });
+  await inicio(peticion(entrada));
+  const semilla = await semillaAlta();
+  const resultados = await Promise.all(
+    Array.from({ length: 4 }, () => confirmar(erroneo(semilla))),
+  );
+  expect(resultados.map((r) => r.status).sort()).toEqual([401, 401, 401, 429]);
+  expect(await contador()).toEqual([{ ...primero, fallos: 5 }]);
+  const bloqueado = await confirmar(codigo(semilla));
+  expect(bloqueado.status).toBe(429);
+  expect(await bloqueado.json()).toEqual({ message: "Demasiados intentos. Espere unos minutos." });
+  expect((await inicio(peticion(entrada))).status).toBe(202);
+  expect((await preparar()).status).toBe(429);
+  expect((await confirmar("123456")).status).toBe(429);
+  expect(await contador()).toEqual([{ ...primero, fallos: 5 }]);
+  expect(await sesiones.cuentaActual()).toBeNull();
+  await consultar(
+    "UPDATE factores_mfa SET ventana_inicio=now()-interval '5 minutes' WHERE cuenta_id=$1",
+    id,
+  );
+  const nueva = await semillaAlta();
+  expect(await contador()).toEqual([{ fallos: 0, ventana_inicio: null }]);
+  expect((await confirmar(codigo(nueva))).status).toBe(200);
+  principal = navegador();
+  await inicio(peticion(entrada));
+  for (let i = 1; i <= 5; i++)
+    expect((await confirmar(erroneo(nueva))).status).toBe(i < 5 ? 401 : 429);
+  expect((await preparar()).status).toBe(429);
+  await consultar(
+    "UPDATE factores_mfa SET ventana_inicio=now()-interval '5 minutes' WHERE cuenta_id=$1",
+    id,
+  );
+  expect((await confirmar(erroneo(nueva))).status).toBe(401);
+  expect((await contador())[0].fallos).toBe(1);
+});
+
+test("el cierre cancela el reto y la sesión y vence ambas cookies", async () => {
+  const { entrada, id } = await registrar();
+  const semilla = await semillaAlta();
+  await confirmar(codigo(semilla));
+  const otro = navegador();
+  await contexto.run(otro, () => inicio(peticion(entrada)));
+  principal.set(reto, otro.get(reto)!.value);
+  expect((await cerrar(peticion({}))).status).toBe(200);
+  for (const nombre of [sesion, reto]) {
+    expect(principal.get(nombre)).toEqual({
+      value: "",
+      opciones: { ...atributos, expires: new Date(0), maxAge: 0 },
+    });
+  }
+  expect(await consultar("SELECT 1 FROM sesiones WHERE cuenta_id=$1", id)).toEqual([]);
+  expect((await contexto.run(otro, preparar)).status).toBe(401);
+  expect((await cerrar(peticion({}))).status).toBe(200);
+});
+
+test.each(["vencido", "sin miembros", "retirada", "borrado"])(
+  "denegación por %s",
+  async (causa) => {
+    const { id } = await registrar();
+    const semilla = await semillaAlta();
+    if (causa === "vencido")
+      await consultar("UPDATE retos_mfa SET vence=now() WHERE cuenta_id=$1", id);
+    if (causa === "sin miembros" || causa === "borrado")
+      await consultar("DELETE FROM miembros WHERE cuenta_id=$1", id);
+    if (causa === "retirada")
+      await consultar("UPDATE cuentas SET correo='retirada:' || id, clave=NULL WHERE id=$1", id);
+    if (causa === "borrado") await consultar("DELETE FROM cuentas WHERE id=$1", id);
+    if (causa === "retirada" || causa === "borrado") {
+      expect(await consultar("SELECT 1 FROM factores_mfa WHERE cuenta_id=$1", id)).toEqual([]);
+      expect(await consultar("SELECT 1 FROM retos_mfa WHERE cuenta_id=$1", id)).toEqual([]);
+    }
+    expect((await preparar()).status).toBe(401);
+    expect((await confirmar(codigo(semilla))).status).toBe(401);
+    expect(await sesiones.cuentaActual()).toBeNull();
+  },
+);
+
+test("clave independiente, válida y leída en cada operación, sin cambios parciales", async () => {
+  const valida = process.env.WEB_MFA_KEY!;
+  const entrada = datos();
+  for (const invalida of [
+    undefined,
+    "",
+    valida + "!",
+    randomBytes(31).toString("base64"),
+    randomBytes(33).toString("base64"),
+    process.env.WEB_TOKEN_KEY,
+  ]) {
+    vi.stubEnv("WEB_MFA_KEY", invalida);
+    expect((await alta(peticion(entrada))).status).toBe(503);
+  }
+  expect(principal.get(reto)).toBeUndefined();
+  expect(await consultar("SELECT 1 FROM cuentas WHERE correo=$1", entrada.correo)).toEqual([]);
+  vi.stubEnv("WEB_MFA_KEY", valida);
+  expect((await alta(peticion(entrada))).status).toBe(202);
+  const semilla = await semillaAlta();
+  vi.stubEnv("WEB_MFA_KEY", randomBytes(32).toString("base64"));
+  for (const r of [await preparar(), await confirmar(codigo(semilla))]) {
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ message: "No se pudo completar el acceso." });
+  }
+  expect(await sesiones.cuentaActual()).toBeNull();
+  vi.stubEnv("WEB_MFA_KEY", valida);
+  expect((await confirmar(codigo(semilla))).status).toBe(200);
+});
+
+test("el cifrado liga al reto, propósito y cuenta y el alta cambia el sobre", async () => {
+  const { id, entrada } = await registrar();
+  const semilla = await semillaAlta();
+  const [pendiente] = await consultar(
+    "SELECT huella, semilla_cifrada FROM retos_mfa WHERE cuenta_id=$1",
+    id,
+  );
+  expect(pendiente.semilla_cifrada.length).toBe(61);
+  const clave = Buffer.from(process.env.WEB_MFA_KEY!, "base64");
+  const original = descifrar(
+    pendiente.semilla_cifrada,
+    clave,
+    "mfa:alta:" + id + ":" + pendiente.huella,
+  );
+  expect(decodificarBase32(original).equals(semilla)).toBe(true);
+  const otro = navegador();
+  await contexto.run(otro, () => inicio(peticion(entrada)));
+  await consultar(
+    `UPDATE retos_mfa SET semilla_cifrada=(SELECT semilla_cifrada FROM retos_mfa
+    WHERE cuenta_id=$1 AND semilla_cifrada IS NOT NULL) WHERE cuenta_id=$1 AND semilla_cifrada IS NULL`,
+    id,
+  );
+  expect((await contexto.run(otro, preparar)).status).toBe(503);
+  expect((await confirmar(codigo(semilla))).status).toBe(200);
+  const [inscrito] = await consultar(
+    "SELECT semilla_cifrada FROM factores_mfa WHERE cuenta_id=$1",
+    id,
+  );
+  expect(inscrito.semilla_cifrada.length).toBe(61);
+  expect(descifrar(inscrito.semilla_cifrada, clave, "mfa:factor:" + id) === original).toBe(true);
+  expect(inscrito.semilla_cifrada.equals(pendiente.semilla_cifrada)).toBe(false);
+  const segunda = await registrar();
+  expect((await confirmar(codigo(await semillaAlta()))).status).toBe(200);
+  await inicio(peticion(entrada));
+  await consultar(
+    `UPDATE factores_mfa SET semilla_cifrada=(SELECT semilla_cifrada FROM factores_mfa WHERE cuenta_id=$2)
+    WHERE cuenta_id=$1`,
+    id,
+    segunda.id,
+  );
+  expect((await confirmar(codigo(semilla))).status).toBe(503);
+  expect(await sesiones.cuentaActual()).toBeNull();
+});
+
+test.each(["google", "microsoft-entra-id"])(
+  "el retorno de %s exige MFA desde el primer acceso",
+  async (provider) => {
+    const signIn = configuracionAuth().callbacks!.signIn!;
+    const email = datos().correo;
+    const sub = randomUUID();
+    const account = { type: "oidc" as const, provider, providerAccountId: sub };
+    const profile = { sub, email, email_verified: true, tid: "organizacion", xms_edov: true };
+    expect(await signIn({ user: {}, account, profile })).toBe("/cuenta/mfa");
+    expect(await sesiones.cuentaActual()).toBeNull();
+    const r = await confirmar(codigo(await semillaAlta()));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ correo: email, id: expect.any(String) });
+    principal = navegador();
+    expect(await signIn({ user: {}, account, profile })).toBe("/cuenta/mfa");
+    expect(await sesiones.cuentaActual()).toBeNull();
+    expect(await (await preparar()).json()).toEqual({ modo: "verificar" });
+  },
+);
+test("conCuenta completa el reto en el mismo contexto con la clave efímera del servidor", async () => {
+  const { default: config } = await import("../playwright.config");
+  const { conCuenta } = await import("../recorridos/utiles");
+  const servidores = config.webServer;
+  if (!Array.isArray(servidores)) throw Error("Falta el servidor de prueba");
+  const env = servidores[1].env!;
+  expect(Boolean(servidores[0].env?.WEB_MFA_KEY)).toBe(false);
+  expect(Buffer.from(env.WEB_MFA_KEY ?? "", "base64").length).toBe(32);
+  expect(env.WEB_MFA_KEY === env.WEB_TOKEN_KEY).toBe(false);
+  vi.stubEnv("WEB_MFA_KEY", env.WEB_MFA_KEY);
+  const pasos: string[] = [];
+  const page = {
+    request: {
+      async post(ruta: string, { data }: { data: { accion?: string } }) {
+        pasos.push(ruta + " " + (data.accion ?? "alta"));
+        const r = ruta === "/api/cuenta" ? await alta(peticion(data)) : await mfa(data);
+        return { status: () => r.status, json: () => r.json() };
+      },
+    },
+  };
+  const originales = await conCuenta(page as unknown as import("@playwright/test").Page);
+  expect(pasos).toEqual([
+    "/api/cuenta alta",
+    "/api/cuenta/mfa preparar",
+    "/api/cuenta/mfa confirmar",
+  ]);
+  expect(Object.keys(originales).sort()).toEqual(["clave", "correo"]);
+  expect(await sesiones.cuentaActual()).toEqual({
+    correo: originales.correo,
+    id: expect.any(String),
+  });
+});
+
+test("si se aborta el COMMIT, no se consumen el reto ni el intervalo ni se publica la sesión", async () => {
+  const { id } = await registrar();
+  const semilla = await semillaAlta();
+  await consultar(`CREATE FUNCTION interrumpir() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'fallo de prueba'; END; $$`);
+  await consultar(`CREATE CONSTRAINT TRIGGER interrumpir AFTER INSERT ON sesiones
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION interrumpir()`);
+  try {
+    const respuesta = await confirmar(codigo(semilla));
+    expect(respuesta.status).toBe(503);
+    expect(await respuesta.json()).toEqual({ message: "No se pudo completar el acceso." });
+    expect(principal.get(sesion)).toBeUndefined();
+    expect(await consultar("SELECT ultimo FROM factores_mfa WHERE cuenta_id=$1", id)).toEqual([
+      { ultimo: null },
+    ]);
+    expect(semilla.equals(await semillaAlta())).toBe(true);
+  } finally {
+    await consultar("DROP TRIGGER interrumpir ON sesiones");
+    await consultar("DROP FUNCTION interrumpir()");
+  }
+  expect((await confirmar(codigo(semilla))).status).toBe(200);
+});
+
+test("el cierre también funciona con solo un reto o solo una sesión", async () => {
+  const { entrada, id } = await registrar();
+  const valor = principal.get(reto)!.value;
+  expect((await cerrar(peticion({}))).status).toBe(200);
+  principal.set(reto, valor);
+  expect((await preparar()).status).toBe(401);
+  expect((await inicio(peticion(entrada))).status).toBe(202);
+  expect((await confirmar(codigo(await semillaAlta()))).status).toBe(200);
+  expect((await cerrar(peticion({}))).status).toBe(200);
+  expect(await consultar("SELECT 1 FROM sesiones WHERE cuenta_id=$1", id)).toEqual([]);
+});
+
+test("la apertura sustituye una sesión aparecida entre el primer y el segundo factor", async () => {
+  const { id } = await registrar();
+  const semilla = await semillaAlta();
+  const alternativo = navegador();
+  const otra = await contexto.run(alternativo, registrar);
+  await contexto.run(alternativo, async () => {
+    expect((await confirmar(codigo(await semillaAlta()))).status).toBe(200);
+  });
+  const anterior = alternativo.get(sesion)!.value;
+  principal.set(sesion, anterior);
+  expect((await confirmar(codigo(semilla))).status).toBe(200);
+  expect(await consultar("SELECT 1 FROM sesiones WHERE cuenta_id=$1", otra.id)).toEqual([]);
+  expect(await contexto.run(alternativo, sesiones.cuentaActual)).toBeNull();
+  const actual = principal.get(sesion)!.value;
+  expect(actual !== anterior && /^[\w-]{43}$/.test(actual)).toBe(true);
+  const huella = createHash("sha256").update(actual).digest("hex");
+  expect((await sesiones.sesionActual()) === huella).toBe(true);
+  expect(
+    await consultar(
+      `SELECT huella=$2 AS ligada, vence BETWEEN now()+interval '6 days 23 hours' AND now()+interval '7 days' AS vigente
+     FROM sesiones WHERE cuenta_id=$1`,
+      id,
+      huella,
+    ),
+  ).toEqual([{ ligada: true, vigente: true }]);
+  for (const mal of [
+    "!",
+    "a".repeat(42),
+    "a".repeat(44),
+    "!" + actual,
+    actual + "!",
+    "!".repeat(43),
+  ]) {
+    principal.set(sesion, mal);
+    expect(await sesiones.sesionActual()).toBeNull();
+  }
+  for (const caracter of "Aa0-_") {
+    const valor = caracter.repeat(43);
+    principal.set(sesion, valor);
+    expect(
+      (await sesiones.sesionActual()) === createHash("sha256").update(valor).digest("hex"),
+    ).toBe(true);
+  }
+});
+test("la consulta y el cierre sin cookies no dependen de la base de datos", async () => {
+  const consultas = vi.spyOn(await import("../lib/bd/conexion"), "transaccion");
+  expect(await sesiones.cuentaActual()).toBeNull();
+  expect((await cerrar(peticion({}))).status).toBe(200);
+  expect(consultas).not.toHaveBeenCalled();
+});
+
+test("iniciar otro reto descarta el vencido sin renovar su plazo", async () => {
+  const { id, entrada } = await registrar();
+  const anterior = principal.get(reto)!.value;
+  await consultar("UPDATE retos_mfa SET vence=now() WHERE cuenta_id=$1", id);
+  expect((await inicio(peticion(entrada))).status).toBe(202);
+  expect(principal.get(reto)!.value !== anterior).toBe(true);
+  expect(
+    await consultar("SELECT vence>now() AS vigente FROM retos_mfa WHERE cuenta_id=$1", id),
+  ).toEqual([{ vigente: true }]);
+});

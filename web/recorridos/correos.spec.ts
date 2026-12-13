@@ -108,9 +108,7 @@ test("la asignación al expediente rige el correo y el adjunto también después
 }) => {
   await conCuenta(page);
   const correo = randomUUID() + "@ejemplo.test";
-  const miembro = await (
-    await request.post("/api/cuenta", { data: { correo, clave: randomUUID() } })
-  ).json();
+  const miembro = await conCuenta({ request }, correo);
   expect(
     (await page.request.patch("/api/despacho", { data: { accion: "incorporar", correo } })).ok(),
   ).toBe(true);

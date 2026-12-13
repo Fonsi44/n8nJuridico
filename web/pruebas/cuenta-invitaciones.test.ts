@@ -1,20 +1,24 @@
 import { createHash, randomBytes } from "node:crypto";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { POST } from "../app/api/cuenta/invitaciones/route";
 import { PATCH } from "../app/api/despacho/route";
 import { transaccion } from "../lib/bd/conexion";
 import { leerDespacho } from "../lib/cuenta/despacho";
 import { resolverIdentidad } from "../lib/cuenta/identidad";
-import { abrirSesion, type Cuenta } from "../lib/cuenta/sesion";
+import { POST as alta } from "../app/api/cuenta/route";
+import { POST as mfa } from "../app/api/cuenta/mfa/route";
+import { configuracionAuth } from "../lib/cuenta/auth";
+import type { Cuenta } from "../lib/cuenta/sesion";
+import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
 import { aleatorio, prepararEsquema } from "./aislamiento";
 
-let cookie = "";
+// Cada participante conserva su propio navegador durante las pruebas.
+const navegadores = new Map<string, Map<string, string>>();
+let cookies = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: () => ({ value: cookie }),
-    set: (_nombre: string, valor: string) => {
-      cookie = valor;
-    },
+    get: (nombre: string) => ({ value: cookies.get(nombre) }),
+    set: (nombre: string, valor: string) => cookies.set(nombre, valor),
   }),
 }));
 
@@ -23,23 +27,48 @@ let titular: Cuenta;
 let invitada: Cuenta;
 const correo = "ana@ejemplo.test";
 async function entrar(cuenta: Cuenta) {
-  await abrirSesion(async () => cuenta);
+  cookies = navegadores.get(cuenta.id)!;
 }
-beforeAll(async () => {
-  limpiar = await prepararEsquema(aleatorio());
-  const crear = (correo: string) =>
-    transaccion((c) =>
-      resolverIdentidad(c, {
-        proveedor: "google",
-        sujeto: correo,
-        correo,
-        correoVerificado: true,
-      }),
+
+async function crear(email: string, local = false): Promise<Cuenta> {
+  cookies = new Map();
+  if (local) {
+    const respuesta = await alta(
+      solicitud({ correo: email, clave: randomBytes(24).toString("hex") }),
     );
-  titular = (await crear("titular@ejemplo.test"))!;
-  invitada = (await crear(correo))!;
+    expect(respuesta.status).toBe(202);
+  } else {
+    const signIn = configuracionAuth().callbacks!.signIn!;
+    expect(
+      await signIn({
+        user: {},
+        account: { provider: "google", providerAccountId: email, type: "oidc" },
+        profile: { sub: email, email, email_verified: true },
+      }),
+    ).toBe("/cuenta/mfa");
+  }
+  const preparar = await mfa(solicitud({ accion: "preparar" }));
+  expect(preparar.status).toBe(200);
+  const { semilla } = await preparar.json();
+  const codigo = codigoTotp(decodificarBase32(semilla), new Date());
+  const confirmar = await mfa(solicitud({ accion: "confirmar", codigo }));
+  expect(confirmar.status).toBe(200);
+  const cuenta = await confirmar.json();
+  expect(cuenta.correo).toBe(email);
+  navegadores.set(cuenta.id, cookies);
+  return cuenta;
+}
+
+beforeAll(async () => {
+  vi.stubEnv("WEB_MFA_KEY", randomBytes(32).toString("base64"));
+  limpiar = await prepararEsquema(aleatorio());
+});
+beforeEach(async () => {
+  titular ??= await crear("titular@ejemplo.test");
+  invitada ??= await crear(correo);
 });
 afterAll(async () => {
+  vi.unstubAllEnvs();
   await limpiar?.();
 });
 
@@ -131,15 +160,7 @@ test("reenviar sustituye el código y una invitación caducada no da acceso", as
 test("invitación previa al alta, con consentimiento por código y sin verificar el correo", async () => {
   const destino = "pendiente@ejemplo.test";
   const codigo = await invitar(destino);
-  const provisional = await abrirSesion(
-    async (c) =>
-      (
-        await c.query<Cuenta>(
-          "INSERT INTO cuentas(correo,clave) VALUES($1,'x') RETURNING id,correo",
-          [destino],
-        )
-      ).rows[0],
-  );
+  const provisional = await crear(destino, true);
   expect((await aceptar(codigo)).status).toBe(200);
   const { rows } = await transaccion((c) =>
     c.query("SELECT verificada FROM cuentas WHERE id=$1", [provisional?.id]),
@@ -152,7 +173,7 @@ test("se exigen origen propio, sesión y cuerpo estricto", async () => {
   const ajeno = await POST(solicitud({ codigo }, "https://ajeno.test"));
   expect(ajeno.status).toBe(403);
   expect(await ajeno.json()).toEqual({ message: "Abra la mesa y vuelva a intentarlo desde allí." });
-  cookie = "";
+  cookies = new Map();
   const anonima = await aceptar(codigo);
   expect(anonima.status).toBe(401);
   expect(await anonima.json()).toEqual({ message: "Inicie sesión para aceptar la invitación." });
@@ -182,19 +203,7 @@ test("se exigen origen propio, sesión y cuerpo estricto", async () => {
 
 test("la retirada del titular cancela los códigos que emitió antes de verificar", async () => {
   const correoTitular = "previa@ejemplo.test";
-  await abrirSesion(async (c) => {
-    const {
-      rows: [previa],
-    } = await c.query<Cuenta>(
-      "INSERT INTO cuentas(correo, clave) VALUES($1,'x') RETURNING id, correo",
-      [correoTitular],
-    );
-    const {
-      rows: [d],
-    } = await c.query("INSERT INTO despachos DEFAULT VALUES RETURNING id");
-    await c.query("INSERT INTO miembros VALUES($1,$2,'titular')", [d.id, previa.id]);
-    return previa;
-  });
+  await crear(correoTitular, true);
   const respuesta = await PATCH(solicitud({ accion: "incorporar", correo }, origen, "PATCH"));
   expect(respuesta.status).toBe(200);
   const { message: codigo } = await respuesta.json();

@@ -1,30 +1,26 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import type { PoolClient } from "pg";
-import { z } from "zod";
 import { transaccion } from "../bd/conexion";
+import {
+  atributos,
+  borrarCookie,
+  confirmarReto,
+  huella,
+  huellaActual,
+  nombreReto,
+  nombreSesion,
+} from "./mfa";
 
 export type Cuenta = { id: string; correo: string };
-const nombre = "__Host-cotejo";
 const duracion = 7 * 24 * 60 * 60;
-const atributos = { path: "/", httpOnly: true, secure: true, sameSite: "strict" } as const;
-const identificador = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-
-function huella(valor: string) {
-  return createHash("sha256").update(valor).digest("hex");
-}
-
-function huellaActual(almacen: Awaited<ReturnType<typeof cookies>>) {
-  const valor = identificador.safeParse(almacen.get(nombre)?.value).data;
-  return valor ? huella(valor) : null;
-}
 
 export async function sesionActual() {
-  return huellaActual(await cookies());
+  return huellaActual(await cookies(), nombreSesion);
 }
 
 export async function cuentaActual(): Promise<Cuenta | null> {
-  const actual = huellaActual(await cookies());
+  const actual = await sesionActual();
   if (!actual) return null;
   return transaccion(async (cliente) => {
     const consulta = await cliente.query<Cuenta>(
@@ -36,31 +32,44 @@ export async function cuentaActual(): Promise<Cuenta | null> {
   });
 }
 
-export async function abrirSesion(obtener: (cliente: PoolClient) => Promise<Cuenta | null>) {
-  const almacen = await cookies();
-  const anterior = huellaActual(almacen);
+async function abrirSesion(cliente: PoolClient, cuenta: Cuenta, anterior: string | null) {
   const valor = randomBytes(32).toString("base64url");
-  const cuenta = await transaccion(async (cliente) => {
-    const titular = await obtener(cliente);
-    if (!titular) return null;
-    if (anterior) await cliente.query("DELETE FROM sesiones WHERE huella = $1", [anterior]);
-    await cliente.query(
-      `INSERT INTO sesiones (huella, cuenta_id, vence)
-       VALUES ($1, $2, now() + $3::integer * interval '1 second')`,
-      [huella(valor), titular.id, duracion],
-    );
-    return titular;
+  if (anterior) await cliente.query("DELETE FROM sesiones WHERE huella = $1", [anterior]);
+  await cliente.query(
+    `INSERT INTO sesiones (huella, cuenta_id, vence)
+     VALUES ($1, $2, now() + $3::integer * interval '1 second')`,
+    [huella(valor), cuenta.id, duracion],
+  );
+  return valor;
+}
+
+export async function confirmarSegundoFactor(entrada: unknown) {
+  const almacen = await cookies();
+  const reto = huellaActual(almacen, nombreReto);
+  const anterior = huellaActual(almacen, nombreSesion);
+  const { respuesta, valor } = await transaccion(async (cliente) => {
+    const resultado = await confirmarReto(cliente, reto, entrada);
+    const valor = resultado.cuenta ? await abrirSesion(cliente, resultado.cuenta, anterior) : null;
+    return { respuesta: resultado.respuesta, valor };
   });
-  // La cookie solo sale tras confirmar la transacción completa del alta o del acceso.
-  if (cuenta) almacen.set(nombre, valor, { ...atributos, maxAge: duracion });
-  return cuenta;
+  // El consumo del reto y la apertura se confirman juntos antes de publicar cookies.
+  if (valor) {
+    borrarCookie(almacen, nombreReto);
+    almacen.set(nombreSesion, valor, { ...atributos, maxAge: duracion });
+  }
+  return respuesta;
 }
 
 export async function cerrarSesion() {
   const almacen = await cookies();
-  const actual = huellaActual(almacen);
-  if (actual) {
-    await transaccion((cliente) => cliente.query("DELETE FROM sesiones WHERE huella = $1", [actual]));
+  const actual = huellaActual(almacen, nombreSesion);
+  const reto = huellaActual(almacen, nombreReto);
+  if (actual || reto) {
+    await transaccion(async (cliente) => {
+      if (reto) await cliente.query("DELETE FROM retos_mfa WHERE huella=$1", [reto]);
+      if (actual) await cliente.query("DELETE FROM sesiones WHERE huella=$1", [actual]);
+    });
   }
-  almacen.set(nombre, "", { ...atributos, maxAge: 0, expires: new Date(0) });
+  borrarCookie(almacen, nombreSesion);
+  borrarCookie(almacen, nombreReto);
 }

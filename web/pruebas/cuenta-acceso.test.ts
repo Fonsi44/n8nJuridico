@@ -1,4 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { POST as mfa } from "../app/api/cuenta/mfa/route";
+import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
 import { POST } from "../app/api/cuenta/route";
 import { transaccion } from "../lib/bd/conexion";
 import { acceder } from "../lib/cuenta/acceso";
@@ -7,21 +10,23 @@ import { identidadDePerfil } from "../lib/cuenta/perfil";
 import { cuentaActual } from "../lib/cuenta/sesion";
 import { aleatorio, prepararEsquema } from "./aislamiento";
 
-let cookie = "";
+const cookies = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: () => ({ value: cookie }),
-    set: (_nombre: string, valor: string) => {
-      cookie = valor;
+    get: (nombre: string) => ({ value: cookies.get(nombre) }),
+    set: (nombre: string, valor: string) => {
+      cookies.set(nombre, valor);
     },
   }),
 }));
 
 let limpiar: () => Promise<void>;
 beforeAll(async () => {
+  vi.stubEnv("WEB_MFA_KEY", randomBytes(32).toString("base64"));
   limpiar = await prepararEsquema(aleatorio());
 });
 afterAll(async () => {
+  vi.unstubAllEnvs();
   await limpiar?.();
 });
 
@@ -34,11 +39,36 @@ function peticion(correo: string, secreto = clave, origin = "https://mesa.test")
   });
 }
 
+async function segundoFactor(datos: object) {
+  const respuesta = await mfa(
+    new Request("https://mesa.test/api/cuenta/mfa", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://mesa.test" },
+      body: JSON.stringify(datos),
+    }),
+  );
+  expect(respuesta.status).toBe(200);
+  return respuesta.json();
+}
+
+async function preparar() {
+  const alta = await segundoFactor({ accion: "preparar" });
+  expect(alta.modo).toBe("alta");
+  return decodificarBase32(alta.semilla);
+}
+
+async function completarAlta(semilla?: Buffer, ahora = new Date()) {
+  const codigo = codigoTotp(semilla ?? (await preparar()), ahora);
+  return segundoFactor({ accion: "confirmar", codigo });
+}
+
 test("#0017 el alta provisional tiene sesión pero la identidad verificada empieza limpia", async () => {
   const correo = "victima@ejemplo.test";
   const alta = await POST(peticion("  VICTIMA@ejemplo.test "));
-  expect(alta.status).toBe(201);
-  const previa = await alta.json();
+  expect(alta.status).toBe(202);
+  expect(await cuentaActual()).toBeNull();
+  expect(await alta.json()).toEqual({ mfa: true });
+  const previa = await completarAlta();
   expect(previa).toEqual({ correo, id: expect.any(String) });
   expect(await cuentaActual()).toEqual(previa);
   const origen = await transaccion((c) =>
@@ -95,6 +125,8 @@ test("#0017 el alta provisional tiene sesión pero la identidad verificada empie
     expect(anterior.correo).not.toContain("@");
     for (const tabla of [
       "sesiones",
+      "factores_mfa",
+      "retos_mfa",
       "identidades",
       "conexiones",
       "miembros",
@@ -123,13 +155,17 @@ test("#0017 el alta provisional tiene sesión pero la identidad verificada empie
 
 test("una contraseña inicia sesión solo con la clave correcta y el alta repetida no la cambia", async () => {
   const correo = "propia@ejemplo.test";
-  const primera = await (await POST(peticion(correo))).json();
+  expect((await POST(peticion(correo))).status).toBe(202);
+  const semilla = await preparar();
+  const restante = 30000 - (Date.now() % 30000);
+  if (restante < 500) await new Promise((resolver) => setTimeout(resolver, restante));
+  const primera = await completarAlta(semilla, new Date(Date.now() - 30000));
   const repetida = await POST(peticion(correo, "una clave diferente"));
   expect(repetida.status).toBe(409);
   expect(await repetida.json()).toEqual({
     message: "No se pudo crear la cuenta. Pruebe a iniciar sesión o use otro correo.",
   });
-  cookie = "";
+  cookies.clear();
   for (const direccion of [correo, "nadie@ejemplo.test"]) {
     const fallo = await acceder(peticion(direccion, "una clave diferente"), "inicio");
     expect(fallo.status).toBe(401);
@@ -139,8 +175,11 @@ test("una contraseña inicia sesión solo con la clave correcta y el alta repeti
     expect(await cuentaActual()).toBeNull();
   }
   const inicio = await acceder(peticion(correo), "inicio");
-  expect(inicio.status).toBe(200);
-  expect(await inicio.json()).toEqual(primera);
+  expect(inicio.status).toBe(202);
+  expect(await inicio.json()).toEqual({ mfa: true });
+  expect(await cuentaActual()).toBeNull();
+  expect(await segundoFactor({ accion: "preparar" })).toEqual({ modo: "verificar" });
+  expect(await completarAlta(semilla)).toEqual(primera);
   expect(await cuentaActual()).toEqual(primera);
 });
 
@@ -174,7 +213,8 @@ test("un fallo de infraestructura devuelve 503 sin detalles internos", async () 
 
 test("una validación de contraseña en curso no puede reabrir sesión después de la retirada", async () => {
   const correo = "simultanea@ejemplo.test";
-  const previa = await (await POST(peticion(correo))).json();
+  expect((await POST(peticion(correo))).status).toBe(202);
+  const previa = await completarAlta();
   const claves = await import("../lib/cuenta/clave");
   const comprobar = claves.comprobarClave;
   vi.spyOn(claves, "comprobarClave").mockImplementationOnce(async (clave, guardada) => {
