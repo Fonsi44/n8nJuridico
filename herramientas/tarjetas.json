@@ -14,6 +14,7 @@
     {"id": "H13-STRYKER-WEB-PUERTA", "plan": "8", "carril": "0", "tanda": "0", "depende": ["H05-STRYKER-WEB"], "estado": "hecha"},
     {"id": "H15-LECCIONES", "plan": "herramientas", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha"},
     {"id": "H16-GANCHOS", "plan": "herramientas", "carril": "0", "tanda": "0", "depende": ["H15-LECCIONES"], "estado": "hecha"},
+    {"id": "H18-RUTAS-DINAMICAS", "plan": "herramientas", "carril": "0", "tanda": "0", "depende": ["H13-STRYKER-WEB-PUERTA"], "estado": "en-curso"},
     {"id": "P1-INSTRUCCIONES", "plan": "8", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha"},
     {"id": "P1-T67B", "plan": "8", "carril": "0", "tanda": "0", "depende": [], "estado": "hecha"},
     {"id": "D0-CONFLICTOS", "plan": "6", "carril": "coordinador", "tanda": "1", "depende": [], "estado": "hecha"},
