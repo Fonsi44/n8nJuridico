@@ -668,11 +668,11 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 |---|---|---|
 | 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Decisiones registradas y verificaciones [X] resueltas |
 | 1 · Base común | Base de verificación aislada (T67), verificación por rutas (H02) y carriles (H04) | Verificación completa en su tiempo habitual |
-| 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios; contratos entre web y núcleo cerrados por el carril 0 en cuanto su productor (índice con versión) los define | Condiciones de §5 y §12; contratos con su consumo probado en la web |
+| 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios; contratos entre web y núcleo, en cuanto su productor (índice con versión) los define | Condiciones de §5 y §12; contratos con su consumo probado en la web |
 | 2 · Garantías | Fase G del motor: aislamiento, MFA, claves, salida única, registro y borrado | Revisión independiente conforme |
 | 3 · Expediente | Motor, fases 1 a 4: custodia, lectura, seudonimización, análisis, revisión tabular, cronología y borrador de dictamen | Baterías del motor (§14) |
 | 3 · Despacho | Agenda y cómputo, LexNET, clientes y conflictos, horas, facturación, firma y portal | Condiciones de §5 |
-| 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | Condiciones de §5 y requisitos del proveedor (§26) |
+| 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | Condiciones de §5 en local; los requisitos del proveedor (§26), como la publicación en AppSource, tras la puerta remota |
 | 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro (incluido el saldo mensual por despacho) | Revisión legal propia cerrada (D35) |
 | 4 · Ensayo general en local | Pilotos con material ficticio (§11), carga, restauración y baja completa en el Mac | Garantías de §29 que se pueden probar en local |
 | 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción; ensayo en destino (carga en el alojamiento, restauración) y prueba de intrusión | Visto bueno registrado y ensayo en destino superado |

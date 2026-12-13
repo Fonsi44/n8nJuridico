@@ -111,9 +111,9 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | H05-STRYKER-WEB | 8 | E | 0 |  | pendiente |
 | H07-CALIBRAR | 8 | coordinador | 0 |  | pendiente |
 | H08 | herramientas | 0 | 0 |  | hecha |
-| H09 | herramientas | 0 | 0 |  | en-curso |
+| H09 | herramientas | 0 | 0 |  | hecha |
 | H10 | herramientas | 0 | 0 |  | hecha |
-| H11 | herramientas | 0 | 0 |  | en-curso |
+| H11 | herramientas | 0 | 0 |  | hecha |
 | P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
 | P1-T67B | 8 | 0 | 0 |  | hecha |
 | D0-CONFLICTOS | 6 | coordinador | 1 |  | pendiente |
@@ -121,7 +121,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | D0-INHABILES | 6 | coordinador | 1 |  | pendiente |
 | D0-LEXNET | 6 | coordinador | 1 |  | pendiente |
 | D0-VERIFACTU | 6 | coordinador | 1 |  | pendiente |
-| E0-LEGAL | 3 | coordinador | 1 | P4-LEGAL | pendiente |
+| E0-LEGAL | 3 | coordinador | 1 |  | pendiente |
 | E0-REGLAS | 3 | coordinador | 1 |  | pendiente |
 | E0-VERIFICAR | 3 | coordinador | 1 | F0-FUENTES | en-curso |
 | F0-BATERIAS | 5 | coordinador | 1 |  | pendiente |
@@ -132,7 +132,6 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | I0-GOOGLE | 7 | coordinador | 1 |  | pendiente |
 | I0-TIENDAS | 7 | coordinador | 1 |  | pendiente |
 | P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
-| P4-LEGAL | 8 | coordinador | 1 |  | pendiente |
 | D1-ASUNTOS | 6 | C | 2 |  | pendiente |
 | F1-FUTURAS | 5 | A | 2 |  | pendiente |
 | F1-INDICE | 5 | A | 2 |  | pendiente |
@@ -146,8 +145,8 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-REGISTROS | 3 | A | 2 |  | pendiente |
 | G-SALIDA | 3 | B | 2 |  | pendiente |
 | H06-PUERTOS | 8 | E | 2 |  | pendiente |
-| I1-CALENDARIO | 7 | D | 2 |  | pendiente |
-| I1-NUBE | 7 | D | 2 | I0-ENTRA | pendiente |
+| I1-CALENDARIO | 7 | D | 2 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA | pendiente |
+| I1-NUBE | 7 | D | 2 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, I0-ENTRA | pendiente |
 | P1-CUENTA | 8 | E | 2 |  | pendiente |
 | P2-CUOTAS | 8 | E | 2 |  | pendiente |
 | T57B | proyecto | A | 2 |  | pendiente |
@@ -173,11 +172,12 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F4-VERIFICADOR | 5 | A | 3 |  | pendiente |
 | G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN | pendiente |
 | I2-CORREO | 7 | D | 3 | I0-GOOGLE | pendiente |
-| I3-PWA | 7 | D | 3 |  | pendiente |
+| I3-PWA | 7 | D | 3 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, P1-CONTRATOS | pendiente |
 | P1-CONTRATOS | 8 | 0 | 3 | F1-PROVEEDOR | pendiente |
 | P1-SSO | 8 | E | 3 | G-MFA | pendiente |
 | P3-CONFIANZA | 8 | E | 3 |  | pendiente |
 | P3-WEB | 8 | E | 3 |  | pendiente |
+| P4-LEGAL | 8 | coordinador | 3 | E0-LEGAL | pendiente |
 | D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU | pendiente |
 | D3-FACTURAS | 6 | C | 4 | D0-VERIFACTU | pendiente |
 | D3-HORAS | 6 | C | 4 |  | pendiente |
@@ -205,8 +205,8 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F5-CONVENIOS | 5 | A | 4 | F0-FUENTES | pendiente |
 | F5-DOCTRINA | 5 | A | 4 | F0-FUENTES | pendiente |
 | F5-EURLEX | 5 | A | 4 | F0-FUENTES | pendiente |
-| I2-NUBE-ESCRITOS | 7 | D | 4 |  | pendiente |
-| I2-WORD | 7 | D | 4 |  | pendiente |
+| I2-NUBE-ESCRITOS | 7 | D | 4 | F2-COMPARADOR, F2-DIMENSIONES, F2-REFERENCIAS, F2-REVISION, I0-ENTRA, I0-GOOGLE | pendiente |
+| I2-WORD | 7 | D | 4 | F2-COMPARADOR, F2-DIMENSIONES, F2-REFERENCIAS, F2-REVISION, I0-ENTRA | pendiente |
 | I3-API | 7 | D | 4 | E4-API, P1-CONTRATOS | pendiente |
 | I3-MCP | 7 | D | 4 | I3-API | pendiente |
 | P2-PLANES | 8 | E | 4 |  | pendiente |

@@ -103,7 +103,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 | R | Puerta remota | Beta abierta a los pilotos |
 
 Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`). Dentro de una tanda, una tarjeta empieza cuando sus
-dependencias están hechas; P4-LEGAL y P4-ISO las lleva el coordinador con el propietario, fuera de los carriles.
+dependencias están hechas; P4-LEGAL la lleva el coordinador y P4-ISO el propietario, fuera de los carriles.
 
 **Antes de abrir los carriles C, D y E:** H05-STRYKER-WEB (Stryker en la web, decisión del propietario); P1-INSTRUCCIONES
 ya está hecha (`web/AGENTS.md` es el bloque que genera Next.js, no instrucciones de Codex). Hasta H06-PUERTOS, un solo carril de la web ejecuta Playwright a la vez.

@@ -36,7 +36,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   **Ghostscript AGPL en OCRmyPDF**, art. 50 en EUR-Lex, embeddings de OpenAI en la UE). La reutilización de DGSJFP y
   DGT la verifica F0-FUENTES del Plan 5; aquí se consume.
   Resultado en `docs/conocimiento/paginas/expedientes.md`.
-- **E0-LEGAL** (puerta; revisión propia, D35): comprobar que P4-LEGAL del Plan 8 cubre lo que el motor necesita: bases de
+- **E0-LEGAL** (puerta; revisión propia, D35): fijar lo que el motor necesita y P4-LEGAL del Plan 8 incorpora: bases de
   licitud por tipo de dato y terceros y, como criterio vinculante, el art. 50.2 (texto, excepción y forma del marcado;
   spec §14). **Sin esto no entra ningún dato real de un tercero.**
 - **E0-REGLAS** (Claude, **después** del último brazo de T44): sellar las baterías de la spec §13 con tamaños calculados
@@ -95,7 +95,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **E3-NER**: Presidio + GLiNER (+ NER español si la licencia lo permite) en el taller; fusión de detecciones.
 - **E3-IDENTIDAD**: detección, identidad y correferencia separadas; ambiguas sin fusionar; confirmación humana de
   fusiones dudosas; marcadores reservados y estables; cuasi-identificadores agrupados para generalizar.
-- **E3-REVISION**: API de revisión (`GET/POST …/revision`) y pantalla en la web (encargo del carril C o E, por `codex.mjs`).
+- **E3-REVISION**: API de revisión (`GET/POST …/revision`) y pantalla en la web (encargo por `codex.mjs`).
 - **Medición**: batería de seudonimización sellada; no se pasa a la Fase 4 sin cumplir los umbrales.
 
 ## Fase 4 · Análisis
