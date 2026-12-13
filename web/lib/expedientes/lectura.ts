@@ -6,7 +6,12 @@ import { final, type Final, type TurnoVisible } from "../chat/contrato";
 import { conExpediente } from "./permisos";
 import { nota, tarea, evento, participante, type Expediente, type Guardado } from "./contrato";
 
-const entrada = z.object({ id: z.uuid(), pregunta: z.string(), resultado: final, autor: z.string() });
+const entrada = z.object({
+  id: z.uuid(),
+  pregunta: z.string(),
+  resultado: final,
+  autor: z.string(),
+});
 
 function visible(f: Final): TurnoVisible["resultado"] {
   const { kind, notices } = f;
@@ -28,7 +33,10 @@ export async function guardadosDe(c: PoolClient, id: string): Promise<Guardado[]
   return entrada
     .array()
     .parse(rows)
-    .map(({ resultado, ...datos }) => ({ ...datos, resultado: visible(resultado) }));
+    .map(({ resultado, ...datos }) => ({
+      ...datos,
+      resultado: visible(resultado),
+    }));
 }
 export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente> {
   return conExpediente(cuenta, id, async (c, ficha) => {
@@ -42,11 +50,7 @@ export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente> 
       FROM tareas t JOIN cuentas a ON a.id=t.autor_id WHERE t.expediente_id=$1 ORDER BY t.hecha,t.fecha,t.hora_inicio NULLS FIRST,t.hora_fin,t.id`,
       [id],
     );
-    const actividad = await c.query(
-      `SELECT x.id::text,x.detalle,x.fecha,a.correo AS autor FROM actividad x
-      JOIN cuentas a ON a.id=x.actor_id WHERE x.expediente_id=$1 ORDER BY x.id DESC`,
-      [id],
-    );
+    const actividad = await actividadDe(c, id);
     const guardados = await guardadosDe(c, id);
     const participantes = ficha.propio
       ? await c.query(
@@ -64,8 +68,17 @@ export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente> 
       participantes: participante.array().parse(participantes?.rows ?? []),
       notas: nota.array().parse(notas.rows),
       tareas: tarea.array().parse(tareas.rows),
-      actividad: evento.array().parse(actividad.rows),
+      actividad,
       guardados,
     };
   });
+}
+
+export async function actividadDe(c: PoolClient, id: string) {
+  const actividad = await c.query(
+    `SELECT x.id::text,x.detalle,x.fecha,a.correo AS autor FROM actividad x
+      JOIN cuentas a ON a.id=x.actor_id WHERE x.expediente_id=$1 ORDER BY x.id DESC`,
+    [id],
+  );
+  return evento.array().parse(actividad.rows);
 }

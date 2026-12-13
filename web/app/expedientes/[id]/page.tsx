@@ -1,3 +1,4 @@
+import { FichaAsunto } from "../../../componentes/expedientes/FichaAsunto";
 import { contarClientes } from "@/lib/clientes/registro";
 import { fuentesVisibles } from "@/lib/clientes/contactos";
 import { servicioCorreo } from "@/lib/correo/contrato";
@@ -11,7 +12,10 @@ import { limiteMB } from "@/lib/documentos/formatos";
 import { integracionActiva } from "@/lib/integraciones/activas";
 import { Asunto } from "../../../componentes/expedientes/Asunto";
 
-export const metadata = { title: "Expediente", robots: { index: false, follow: false } };
+export const metadata = {
+  title: "Expediente",
+  robots: { index: false, follow: false },
+};
 export default async function Pagina({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return paginaPrivada(id, async (cuenta) => {
@@ -25,16 +29,26 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
     ]);
     const limite = process.env.WEB_ALMACEN_DIR ? limiteMB() : 0;
     return (
-      <Asunto
-        key={id}
-        motorActivo={!!motorDisponible()}
-        buzones={servicioCorreo.options.filter((s) => integracionActiva(s))}
-        clientes={clientes}
-        libretas={fuentesVisibles()}
-        drive={integracionActiva("google_drive")}
-        onedrive={integracionActiva("onedrive")}
-        {...{ expediente, perfil, documentos, limite, opcionesAgenda, correos }}
-      />
+      <>
+        <FichaAsunto key={"ficha-" + id} id={id} />
+        <Asunto
+          key={id}
+          motorActivo={!!motorDisponible()}
+          buzones={servicioCorreo.options.filter((s) => integracionActiva(s))}
+          clientes={clientes}
+          libretas={fuentesVisibles()}
+          drive={integracionActiva("google_drive")}
+          onedrive={integracionActiva("onedrive")}
+          {...{
+            expediente,
+            perfil,
+            documentos,
+            limite,
+            opcionesAgenda,
+            correos,
+          }}
+        />
+      </>
     );
   });
 }
