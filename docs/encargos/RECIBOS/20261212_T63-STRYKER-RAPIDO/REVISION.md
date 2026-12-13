@@ -22,6 +22,9 @@ Auditado y medido por Claude el 2026-12-13.
 - El sello se respeta: con sello de menos de 24 horas el push usa el incremental; caducado, ilegible o futuro, la
   pasada completa (tests de Codex con dobles).
 - `node --test herramientas/lib/*.test.mjs` 207/207 en el worktree.
+- *Cerrado el 13/12/2026:* push real de mediodía (`3964ea3`) 1.040 s, pasada completa y sello escrito en
+  `~/.local/state/n8njuridico/stryker/`; la verificación de push siguiente, incremental, **126 s en total** (Stryker
+  94 s, 5.432 de 5.889 mutantes reutilizados, 88,67 %). Lo de debajo era el estado antes de probarlo.
 - P2: el camino real del push con el `verificar.mjs` nuevo (copia temporal, OID, ruta del incremental y sello) solo lo
   probaron dobles, y la integración no lo ejercita (ver abajo). Se prueba antes de la tanda 2: dos pushes seguidos desde
   `main` por `pesado.mjs`, el primero completo con sello y el segundo incremental.
