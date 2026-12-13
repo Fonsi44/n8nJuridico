@@ -6,7 +6,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 ## Reparación (G-MFA-RECUPERACION volvió bloqueada)
 
-- Empieza reaplicando el trabajo ya hecho: `git apply --index docs/encargos/RECIBOS/20261213_G-MFA-RECUPERACION/codex.diff`
+- Empieza reaplicando el trabajo ya hecho: `git apply docs/encargos/RECIBOS/20261213_G-MFA-RECUPERACION/codex.diff` desde la raíz del worktree (sin `--index`, como H08B)
   (ocho archivos). Revísalo contra este encargo antes de seguir; lo que esté bien, no lo rehagas.
 - Motivo del bloqueo: `web/pruebas/cuenta-invitaciones.test.ts` compara el alta completa y ahora llega también
   `codigosRecuperacion` (su línea 129). Ese archivo entra en la lista: adapta su ayudante para que compare solo

@@ -58,6 +58,7 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F2-DIMENSIONES**: identificación, literalidad, tiempo y alcance por referencia, con los estados de §6; nunca un
   vacío como aprobado.
 - **F2-REVISION**: revisión versionada con huella, hallazgos y decisión humana; informe DOCX/PDF y JSON (§6).
+- **F2-MARCAS**: marcas de cambios entre dos redacciones (Myers por tokens, sin dependencias), antes de F2-COMPARADOR.
 - **F2-COMPARADOR**: redacción a una fecha, comparación entre dos versiones con marcas accesibles y enlace oficial.
 - **Medición**: batería del comprobador sellada; 0 coincidencias falsas observadas y detección ≥ 95 % (§13).
 
