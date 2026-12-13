@@ -1,6 +1,7 @@
 # H11-GANCHO-ADVISOR · Revisión del coordinador (D7)
 
-integrar la rama: SÍ (visto bueno del propietario, 13/12/2026: «sí, intégrala y sigue con el plan»)
+integrar la rama: SÍ
+visto bueno del propietario: 13/12/2026, «sí, intégrala y sigue con el plan»
 verificado: SÍ (worktree `n8nJuridico-wt-gancho-advisor` sobre `main` en `0839c28`)
 
 ## Pruebas repetidas por el coordinador
