@@ -135,12 +135,12 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | I0-GOOGLE | 7 | coordinador | 1 |  | pendiente |
 | I0-TIENDAS | 7 | coordinador | 1 |  | pendiente |
 | P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
-| D1-ASUNTOS | 6 | C | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
+| D1-ASUNTOS | 6 | C | 2 | H13-STRYKER-WEB-PUERTA | en-curso |
 | F1-FUTURAS | 5 | A | 2 | F1-INDICE-CARGA | pendiente |
 | F1-INDICE | 5 | A | 2 |  | hecha |
 | F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | hecha |
 | F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | hecha |
-| G-AISLAMIENTO | 3 | B | 2 |  | en-curso |
+| G-AISLAMIENTO | 3 | B | 2 |  | hecha |
 | G-APROBACION | 3 | B | 2 |  | hecha |
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | pendiente |
 | G-CLAVES | 3 | B | 2 |  | hecha |
@@ -155,7 +155,8 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | H06-PUERTOS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | I1-CALENDARIO | 7 | D | 2 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |
 | I1-NUBE | 7 | D | 2 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, I0-ENTRA | pendiente |
-| P1-CUENTA | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
+| P1-CUENTA | 8 | E | 2 | H13-STRYKER-WEB-PUERTA, P1-CUENTA-VERIFICACION | pendiente |
+| P1-CUENTA-VERIFICACION | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | en-curso |
 | P2-CUOTAS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | T57B | proyecto | A | 2 |  | hecha |
 | D1-PLANTILLAS | 6 | C | 3 | F2-REFERENCIAS, H13-STRYKER-WEB-PUERTA | pendiente |
