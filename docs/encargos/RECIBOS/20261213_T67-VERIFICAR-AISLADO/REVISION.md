@@ -8,8 +8,8 @@ falló (`verificar push --forzar-producto` desde su worktree, incremental vacío
 17 s, 88,67 %, y 0 bases `verif_*` al terminar; `main` tardó 1.040 s por el mismo camino. El corte de la mañana (19 % a
 los 90 minutos) se debió a que el Mac entró en reposo con la tapa cerrada: `pmset -g log` registra «Entering Sleep
 state due to 'Clamshell Sleep'» a las 01:08 del 13/12 y despertares breves después, dentro de la ventana de la
-verificación. La primera corrección (abajo) atribuyó la lentitud a
-T67 con una sola ejecución, y estaba mal.
+verificación. La atribución de la lentitud a T67 se escribió en `.projectmem/plan.md` y en pjm
+(«la lentitud la introduce T67», con una sola ejecución), y estaba mal; este recibo decía «causa sin reproducir».
 
 
 *Corrección del coordinador (13/12/2026):* la primera versión de esta revisión decía «integrar: SÍ» y «verificado: SÍ», y

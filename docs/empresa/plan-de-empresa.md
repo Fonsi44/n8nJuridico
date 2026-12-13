@@ -24,7 +24,7 @@
 |---|---|---|
 | BOE, Word y el gestor actual | Consultar versiones, copiar y documentar manualmente. El coste incremental de software puede ser cero. | Terminar antes, sin perder contexto al pasar de un documento a otro. |
 | [GenIA-L de Lefebvre](https://lefebvre.es/genia-l/faqs/) | Verificación de citas en documentos, vigencia e informe navegable. | Enseñar sin alta el recorrido histórico completo y la revisión por otra persona. |
-| [Prudencia](https://prudencia.ai/precios) | Pro 79 €/mes. Teams desde 138 € para dos, 59 € por usuario adicional hasta cinco. IVA sin verificar. Publicita Word, radar, expedientes y varias fuentes. | Que una alerta llegue al párrafo concreto del escrito y permita cerrar una tarea. |
+| [Prudencia](https://prudencia.ai/precios) | Pro 79 €/mes. Teams 138 €/mes para 2-5 usuarios y 59 €/mes por usuario extra (a partir de qué plaza, sin verificar). IVA sin verificar. Publicita Word, radar, expedientes y varias fuentes. | Que una alerta llegue al párrafo concreto del escrito y permita cerrar una tarea. |
 | [Maite Max](https://www.maite.ai/precios/) | La página muestra 125 €/mes de entrada sin IVA, con documentos, biblioteca y expedientes. | Justificar un complemento más acotado y de adopción sencilla. |
 | [Iberley IA](https://www.iberley.es/suscripcion-iberley) | Fondo documental, integración con Word y límites mensuales de capacidad según la consulta del 12/12. El 13/12 la web devolvió 403: sin verificar. | Explicar cuántos escritos se pueden revisar sin que el cliente tenga que calcular tokens. |
 
@@ -158,7 +158,7 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 | Asuntos | Revisión tabular: documentos en filas y preguntas en columnas, con pasaje, página y fecha por celda (Harvey, Legora, CoCounsel) | Motor, fase 4, y batería de extracción |
 | Asuntos | Cronología del expediente con prueba documental y contradicciones | Objetivos del motor (§14) |
 | Asuntos | Borrador de dictamen con dos evidencias por conclusión (hecho y norma), siempre revisado por el abogado | Batería jurídica propia y márgenes fijados antes de medir |
-| Asuntos | Biblioteca de citas, cláusulas y plantillas con fusión de campos (redacción y plantillas con fusión de campos: 6/11; la biblioteca de citas no se midió) | Procedencia, autor y fecha en cada elemento |
+| Asuntos | Biblioteca de citas, cláusulas y plantillas con fusión de campos (categoría agrupada «redacción y plantillas»: 6/11; la fusión de campos solo consta expresamente en Sudespacho; la biblioteca de citas no se midió) | Procedencia, autor y fecha en cada elemento |
 | Asuntos | Segunda lectura firmada por versión, reproducible por quien firma | Diseño de §7 construido y medido |
 | Agenda | Plazos con recordatorio y calendario de Google u Outlook (plazos y agenda con recordatorios: 6/11; la sincronización con calendarios externos no se midió) | Alta y cambio con vista previa y aprobación |
 | Agenda | Cómputo de plazos procesales con inhábiles nacionales, autonómicos y locales (Prudencia; calculadoras en Aranzadi y Tirant) | Batería de plazos con casos límite. Siempre confirmación humana antes de guardar |

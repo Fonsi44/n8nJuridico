@@ -31,7 +31,7 @@ seguridad, operación y pilotos, para abrir la beta completa.
   intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS). Además, las decisiones [P] de la spec del motor (§15: plataforma, expedientes
   propios para las baterías, opinión jurídica, ZDR y túnel), sellar sus umbrales (§13) y aprobar o no los cambios que
   la beta completa pide en esa spec: sus «no objetivos» de §2 (plazos, LexNET y firma pasan al Plan 6), la opción E de
-  despliegue y el coste de C (113-132 €/mes, no 25-45 €).
+  despliegue y el coste de C (132,46 €/mes en Núremberg, no 25-45 €).
 
 ## Fase 1 · Base común
 

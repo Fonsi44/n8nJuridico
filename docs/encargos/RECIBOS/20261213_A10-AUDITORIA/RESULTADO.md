@@ -1,137 +1,111 @@
-# A10-AUDITORIA · D33 · Dictamen independiente
+# A10-AUDITORIA · D33 · Única reapertura
 
-**NO CONFORME. No avanzar la marca.** Cubro los **299 pendientes** de `cb034e5727a43e1a00bb53c079d1dc72e4861ec7` exclusivo a **`8a8684618a37fa6b80d4baf4c05a2ffc602c6379` inclusive**. Hay ocho P2 y tres P3. No encontré un P1 nuevo que invalide la fusión para trabajo local. Los dos P1 ya documentados en D7 siguen bloqueando la exposición fuera del Mac y los datos reales. El residuo de A09 queda **corregido**.
+**NO CONFORME. La marca debe quedarse en `cb034e5`.** Persisten dos P2 (H6 y H8) y cinco P3 (H1, H2, H7, H9 y H11). H3, H4 y H5 están corregidos en los documentos. H10 queda declarado con fecha y consulta. Ningún P1 nuevo. El autor corrige lo pendiente para la siguiente auditoría, sin otra reapertura de A10.
 
-El cambio de ESLint resuelve el fallo reproducido. El mecanismo incremental de T63 funciona en las pruebas con dobles. La evidencia disponible no acredita la aceptación integral de T63. El plan de empresa tiene cobertura formal, con contradicciones que afectarían al orden de ejecución, al gasto y al cierre de los requisitos de la web.
+**Corte de la marca.** Cubro los 299 pendientes de `cb034e5727a43e1a00bb53c079d1dc72e4861ec7` exclusivo a `8a8684618a37fa6b80d4baf4c05a2ffc602c6379` inclusive. **Corte de las correcciones.** Verificadas hasta `73a41594ec712f7c561b22300fb332f43e4c86a4` inclusive, también el barrido de `db13901`, las aprobaciones de `fc3dc8d` y la evidencia añadida en la última reapertura. Esto no extiende D33 al desarrollo posterior de T67 ni de H02.
 
 ## Skills usadas
 
-- `superpowers:using-superpowers` para delimitar el trabajo. Consulté `encargo-codex`, `integrar-encargo` y `cierre-de-sesion` para contrastar el ciclo D7 y el cierre mediante este recibo. La integración corresponde al coordinador.
-- `superpowers:requesting-code-review` para fijar la comparación y pedir dos revisiones independientes, una de cifras y otra de trazabilidad. Contrasté los hallazgos con los objetos Git.
-- `superpowers:verification-before-completion` para repetir las pruebas focales, comparar los recuentos con los informes y cotejar el inventario contra el clasificador D33. Auditoría de lectura, sin implementación ni TDD de producto.
+- `superpowers:using-superpowers` para seleccionar las instrucciones aplicables. Las tres skills del repositorio reservan al coordinador el encargo, la integración y el cierre de sesión.
+- `superpowers:requesting-code-review` para fijar ambos cortes y contrastar por separado los planes y las cifras. Reproduje las discrepancias en el árbol final.
+- `superpowers:verification-before-completion` para cotejar objetos, resultados, retornos y límites antes del dictamen.
 
 ## Bloqueado
 
-- La instalación web en copia limpia con pnpm 12.8.1, lock congelado, sin red y sin scripts terminó con rc 1. Faltan metadatos locales para la comprobación de políticas de suministro, en el último intento de `@next/eslint-plugin-next` (`ERR_PNPM_NO_OFFLINE_META`). No desactivé la comprobación. Esto no demuestra un fallo en GitHub. Quedan sin repetición propia el typecheck y lint de la web, sus 206 pruebas, build y recorridos. No ejecuté Actions.
-- No usé bases, servicios, red, secretos ni APIs. La web exige base y rol `web`. El verificador del núcleo de este corte todavía puede migrar la base del proyecto. No ejecuté `pnpm verificar`, Stryker global ni las pasadas de 924–1.040 s. No puedo certificar horas, RSS, efectos en el servidor ni tiempos por declaración. Los 207 tests de herramientas son del recibo anterior. Mis resultados son focales.
-- Para la web contrasté el dictamen con los informes entregados, la identidad del árbol y la configuración, sin repetir el barrido ni probar ataques. Para las cifras externas contrasté los dossieres locales, sin actualizar tarifas o legislación en Internet. No doy por verificado el contenido de cada URL ni la reproducción gráfica del PDF.
-- El checkout estaba en `5913e13`. Usé los objetos del corte incluso para las pruebas de herramientas. Comprobé igualdad de los informes de evaluación, evidencia, empresa, web y configuración de ESLint que se leyeron también desde disco. Quedan fuera T67 integrado en `b1b84f0` y todo cambio posterior al límite.
+- Ningún bloqueo para el dictamen documental. Por alcance quedaron fuera la BD del proyecto, servicios, APIs, secretos, pruebas de intrusión, Stryker global y el verificador completo. Sin TDD de implementación. Los tiempos, los 206 tests web, el muestreo de memoria y los eventos de reposo proceden de los recibos del coordinador. No hay aquí una repetición de esas mediciones.
+- No dispongo de los dos logs de Stryker con sus 37 filas ni de la instantánea completa del BOE del día 13. El inventario de 78 residuos se remite al scratchpad en el mensaje de `db13901`. Verifiqué el diff y las repeticiones en los documentos, sin certificar la cardinalidad de esa lista privada. Para precios y competencia usé los dossieres locales.
+- D7 solo sustenta continuar en local con material ficticio o propio sin terceros. Los dos P1 ya registrados como #0017 y #0018 siguen bloqueando la exposición y los datos reales. La asignación a tarjetas no acredita que estén resueltos.
 
 ## Cambiado
 
-- `tmp_codex/RESULTADO.md` — dictamen, delimitación, comprobaciones y correcciones que corresponden al autor.
-- `tmp_codex/salidas/ordenes.txt` — órdenes exactas de las tandas R00–R61, retornos y reintentos.
-- `tmp_codex/salidas/commits.txt` — un registro por objeto inspeccionado, con grupo, número de ficheros, tamaño del parche en caracteres, huella abreviada de la salida, asunto y restricciones de rutas.
-- `tmp_codex/salidas/post.txt` — motivos y ficheros del tramo nuevo por el primer padre.
-- `tmp_codex/salidas/eco-ordenes.txt` y `traza-ordenes.txt` — órdenes y retornos de las dos revisiones.
-- Resto de `tmp_codex/salidas/*.txt` — extractos y pruebas locales. Retiré las copias temporales de dependencias, herramientas y árboles de ensayo. Sin cambios en archivos versionados, ramas ni marca.
+- `tmp_codex/RESULTADO.md` — este dictamen.
+- `tmp_codex/salidas/` — lecturas y registros de reapertura (`previo.txt`, `base.txt`, `reglas.txt`, lecturas de skills, `a10r-*`, `re*`, `rplan*`, `rcif*`). Detalle de rutas y órdenes en los anexos ahí guardados. Se conservó el inventario de la primera ronda.
+- Ningún cambio versionado, de rama, de base de datos o de marca.
 
 ## Encontrado
 
-### Qué se cubrió
+### Alcance comprobado
 
-El clasificador de `herramientas/lib/auditoria.mjs` del propio corte devolvió 425 commits, 299 pendientes, 126 excluidos y cinco mixtos. La comparación estricta de hashes, orden y rutas con el ENCARGO pasó. R12 ejecutó `git show` para los 299, limitado en los mixtos a las rutas de `6597293`, `055053c`, `f8ee5c3`, `68868a3` y `15d7633`. También inspeccionó los 48 objetos adicionales del tramo nuevo como contexto. R06 y R56 separaron el cambio de la fusión frente al primer padre, que el diff combinado ocultaba.
+El dictamen de partida es `git show b9df988:docs/encargos/RECIBOS/20261213_A10-AUDITORIA/RESULTADO.md`. Repetí `git show` y cotejé la huella abreviada del mensaje y parche de los 347 objetos del inventario anterior. Coinciden 347/347. El rango tiene 425 commits, 299 pendientes y 126 excluidos. Respeté las rutas de los cinco mixtos (`6597293`, `055053c`, `f8ee5c3`, `68868a3`, `15d7633`). Conservo el grado de revisión anterior de los 270 pendientes hasta `46e4e20` por continuidad con A09 y el de los 29 posteriores, incluidos ocho de la rama web. La igualdad de huellas permite reutilizar esa revisión. La lectura nueva se centra en los once hallazgos.
 
-- Hasta `46e4e20`, 270 pendientes cubiertos por continuidad con los tres dictámenes A09 en `101d387`, `d4cfe26` y `d3f0cec`. Conservo el alcance de su muestreo, 193 por inventario y recibos anteriores y 77 de examen profundo. No repetí esas auditorías. De las correcciones solo reabrí la atribución residual del punto 3.
-- Después de `46e4e20`, 77 objetos. Son 30 del primer padre, de ellos 21 pendientes, y 47 de la rama web, de ellos ocho en la lista generada. Los 47 quedan cubiertos por remisión a A10-AUDITORIA-WEB y contraste D7. `git merge-base daf9142^1 daf9142^2` dio `c1acab9`, el segundo padre es `f6871cc` y `git diff --exit-code f6871cc 8a86846 -- web` dio 0. Coinciden los 394 archivos bajo el árbol `b133a8c7b62a586ce0be6cf3daa68558f05cfc02`.
-- `4e08352` documenta el contraste T65 y el alcance A09. `f9b2869` plantea el aislamiento que faltaba. `101d387`, `5963b1e`, `fd17440`, `54a69dd` y `d3f0cec` constituyen la secuencia de corrección. `8e9dbb3`, `275395e` y `472c13b` pasan de v3 y su calendario a la revisión 3.1 sin fechas. `bef785c`, `5566b59` y `2b4259c` asignan responsables, tandas y decisiones delegadas.
-- `4644a0f` y `2132256` distinguen el barrido previo de la auditoría de Claude. `577f376` separa la suscripción de las API del producto. `8c8ea1a` y `3964ea3` precisan la regla de pushes y la evidencia de T63. #0015 y #0016 existen y esta última reabre el cierre erróneo de #0014. `a874a4d`, `daf9142` y `8a86846` documentan D7, integran y modifican las instrucciones de aislamiento. Revisé también el cambio efectivo de T63 en `989d510` y sus recibos en `a79523e` y `c3af511`.
+- **A09.** `docs/evidencia/2026-12-12-brazos.md:98-99,150-156` mantiene la distinción entre el agregado del coordinador y la salida por réplica de `2026-12-12-validez.py:18`. Repetí el primer T44B. Salieron 0/100, 0/100 y 3/100, tercera réplica inválida, sin agregado sobre 300. Residuo cerrado.
+- **Web.** Los 47 commits quedan cubiertos por A10-AUDITORIA-WEB y su revisión D7. `git diff --exit-code f6871cc HEAD -- web` dio 0. La fusión frente al primer padre excluyó `web/**` del ESLint raíz y añadió instalación, tipos y lint en el trabajo web. Las pruebas web con Postgres siguen fuera de ese trabajo (`eslint.config.mjs:27`, `.github/workflows/verificar.yml:74-91`). Los informes de lectura de D7 y la configuración no cambiaron desde `8a86846`. No repetí el barrido.
+- **Correcciones.** `28238f2` actualiza la fusión y el reparto de tareas. `8169034`, `78af3b7` y `5913e13` cambian el diagnóstico de T67. `fc3dc8d` registra el visto bueno de los diseños 5–8, coherente con `docs/DECISIONES.md:37` y `docs/PLANES.md:26-30`. Es distinto del permiso remoto de D2, línea 9. `b9df988` y `db13901` corrigen el texto y sus repeticiones. `de1ad41` permite contrastar el estado de H02. `9f5fdb8`, `2c68913` y `73a4159` precisan la reapertura, añaden pruebas y completan tandas. La regla de parada se aplica a los dos cortes.
 
-En las pruebas siguientes `H=8a86846`, `T=docs/encargos/RECIBOS/20261212_T63-STRYKER-RAPIDO`, `W=docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB`, `E=docs/empresa/plan-de-empresa.md` y `P=docs/superpowers/plans/2026-12-13`. Las líneas corresponden a H. Cada orden de extracción se ejecuta desde la raíz con `git show "${H}:ruta" | nl -ba` y los filtros indicados. Rnn identifica la orden completa del anexo.
+### Referencias para reproducir
 
-### 1 · P2 · T63 se integró sin cumplir la calibración ni acreditar la comparación
+Las líneas corresponden a `73a4159` salvo indicación expresa. Desde la raíz, `E=docs/empresa/plan-de-empresa.md`, `N=docs/empresa/fuentes/2026-12-13-competencia-nativos.md`, `P=docs/superpowers/plans/2026-12-13`, `M=docs/superpowers/plans/2026-12-12-motor-expedientes.md`, `X=$P-ejecucion-en-paralelo.md`, `D=docs/evidencia/2026-12-13-tanda-0.md`, `R=docs/encargos/RECIBOS`, `T=$R/20261212_T63-STRYKER-RAPIDO`, `W=$R/20261213_A10-AUDITORIA-WEB`. El comando focal es `node --input-type=module < tmp_codex/salidas/re-focal2.txt`. Los números de línea permiten repetir cada extracción con `git show "73a4159:$archivo" | nl -ba | sed -n 'inicio,finp'` sustituyendo los límites.
 
-`T/ENCARGO.md:34-36,57-60,67-68`, `T/REVISION.md:11-27`, `herramientas/lib/pesado.mjs:26-36`, `herramientas/pesado.mjs:85-92`. La revisión mantiene 1.024 por proceso como seguro partiendo de 875. El margen nominal es 17,03 %, frente al 25 % pedido. Incluso interpretando 11,4 GB como decimales, 11,4 × 10⁹ / 2²⁰ / 13 × 1,25 da 1.045,37 MiB. El código calcula en MiB. La revisión habla de Node y no documenta el pico de todo el árbol ni el muestreo. El 15 % reservado para la máquina es otra condición.
+### H6 · P2 · Abierto por asignación y orden de la tanda 2
 
-**Prueba R19–21, R43 y R45.** `git show "${H}:$T/ENCARGO.md" | nl -ba | sed -n '34,36p;58,60p;67,68p'`. En la copia del módulo de H, `procesosOptimos({nucleos:16,cpuLibre:82,memLibreMB:24576*.36,reservaMB:24576*.15})` da **5**, y con `costeMB` de 1046 o 1094 da **4**. Ejemplo sintético con 5.160,96 MiB repartibles, repetido sin Git. No demuestra agotamiento real.
+**Prueba.** `rg -n 'G-WEB-MIGRACION|carril C o E|C · Despacho|B · Motor' "$M" "$X" "$P-despacho.md"` y `nl -ba "$E" | sed -n '665,675p'`. El ensayo focal devuelve «G-WEB-MIGRACION de B» y «encargo del carril C o E». `M:59-61` identifica `web/lib/expedientes/escritura.ts`. El fichero existe y `X:36-46` reserva ese directorio a C. `X:95` y `P-despacho.md:46-47` condicionan D1-ASUNTOS a esa migración. Con la separación prevista en H04 se puede esperar una entrega de B que su ámbito de archivos impide. El conflicto es documental, sin ejecución observada.
 
-`git show "${H}:$T/REVISION.md" | nl -ba | sed -n '11,27p'` da completa de 924 s e incremental sin cambios de 102 s, ambas 88,70 %, con 5.432/5.889 reutilizados. Faltan control del producto con cuatro procesos, agotados y tablas por archivo. `T/RESULTADO.md:28-37` solo compara 13 mutantes de una función. Los 1.040 s y 126 s posteriores respaldan la narración del camino real, sin la tabla ni el log en el recibo. El 88,67 % posterior tampoco prueba una regresión. El autor debe aportar la comparación y la calibración o declarar qué aceptación sigue pendiente.
+Además, `E:665,670,672,675` exige la base común antes de G y ambas antes de las integraciones. `X:33-34,79,95` reúne G e I1-NUBE con el proveedor, la prueba del contrato y las cuotas de esa base, sin imponer esa secuencia. El carril 0 debe ir solo. Hace falta identificar la pausa para su prueba y el responsable de la migración. Sí se separaron definición y consumo del contrato, PWA tras G, Word tras el comprobador y medición tras F6-PUBLICAR. F1-FUTURAS e I3-NATIVA ya tienen turno (`X:95-99`).
 
-### 2 · P2 · La unidad de aislamiento web está mal descrita
+### H8 · P2 · Abierto por el alcance del 6/11
 
-`docs/README.md:52`, `P-ejecucion-en-paralelo.md:62-66`, `web/pruebas/clientes.test.ts:20-23,40,149,212`, `web/pruebas/aislamiento.ts:8-21`. Se promete un esquema por prueba. Hay archivos con varios casos que comparten el mismo esquema. El saldo de esquemas antes y después no demuestra independencia entre casos.
+**Prueba.** `rg -ni 'fusión de campos|combinación de correspondencia|mail merge' docs/empresa/fuentes/2026-12-13-competencia-*.md` y `nl -ba "$E" | sed -n '161p'`. Solo salen `N:87,115`. La fila 115 agrupa «Redacción y plantillas (editor, fusión de campos)» para H, L, P, LA, SD y M. La corrección de `E:161` convierte la fusión en requisito de los seis. Solo la ficha de Sudespacho la menciona expresamente. Las fichas de los otros cinco no acreditan ese desglose. Mantener el 6/11 para la categoría agrupada o documentar cada caso. Esta prueba no permite inferir que los demás carezcan de esa función.
 
-**Prueba R13, R16 y R60.** `git show "${H}:web/pruebas/clientes.test.ts" | grep -nE '^(beforeAll|afterAll|beforeEach|afterEach|test\()|prepararEsquema\('` devuelve una preparación en beforeAll, limpieza en afterAll y seis tests. `web/vitest.config.mts:4-6` fija un trabajador. `web/lib/bd/conexion.ts:34-40,50-57` comprueba base, rol y esquema. Corregir la granularidad al planificar los carriles. No observé contaminación de datos.
+Sí quedan acotados los recuentos de expedientes, biblioteca, colaboración, correo y API o MCP (`E:61,155-156,171,173,175`, `N:108,112-113,119,122,126`). El criterio corregido incluye resultados de búsqueda. Dos de los nueve proyectos proceden solo de esa vía.
 
-### 3 · P2 · D7 da por asignados más cierres de los que figuran en las tarjetas
+### H1 · P3 residual · Abierto por contradicción en la prueba de T63
 
-`W/REVISION.md:8-23`, `W/RESULTADO.md:36-56`, `P-plataforma-y-lanzamiento.md:46-51`, `P-despacho.md:45-73`. P1-CUENTA sí recoge #0017 y #0018 y varios P2. El resumen de D7 incluye la enumeración de cuentas, pero la tarjeta no la nombra. El borrado remite a §22. No se localiza el paso específico del historial por defecto al opcional ni las dos pruebas pendientes de PDF y reenvío móvil en los planes a los que se atribuyen. La remisión genérica permite cerrar la tarjeta sin demostrar esos puntos.
+**Prueba.** `rg -n 'tabla por archivo|37 filas|archivo comparada|cuatro procesos' "$T/REVISION.md" "$D"` y prueba focal. `T/REVISION.md:4,24-25` mantiene pendiente la tabla y afirma «Tampoco se comparó». `D:8-18` afirma que se compararon las 37 filas de los dos logs y eran idénticas. Coinciden los cuatro resúmenes de duración, reutilización y puntuación, sin las filas para repetir el cotejo. El enlace nuevo en la línea 46 no explica si se compararon a posteriori. Distinguir la comparación histórica de la que falta tras recalibrar. El push de 1.040/126 s es otro par de ejecuciones (`D:19-21`).
 
-**Prueba R19, R22, R53–54.** `git grep -niE 'P1-CUENTA|enumeración|historial|retención|PDF|reenvío' "$H" -- "$P-despacho.md" "$P-plataforma-y-lanzamiento.md"` solo devuelve la cabecera de P1-CUENTA en la línea 46. Comparar `E:508-512`, que propone historial opcional de 30 días y plazos por clase. Acreditar un responsable y comprobación por punto o declarar lo pendiente.
+El riesgo original queda **declarado**. `T/ENCARGO.md:34-36,58-60,67-68` exige árbol completo, 25 %, control a cuatro procesos y tiempos agotados. `D:22-24` solo mide Node. `T/REVISION.md:20-25` retira el aval de 1.024 y `P-plataforma-y-lanzamiento.md:39-41` traslada trabajo a H04. La prueba sintética de `herramientas/lib/pesado.mjs:32-35` devuelve cupos 5, 4 y 4 con 1.024, 1.046 y 1.094. El margen sobre 875 es 17,03 %. No prueba agotamiento real. Mantener pendientes el control y los agotados.
 
-**Dictamen D7.** Se sostiene la fusión local con material ficticio o autorizado sin datos de terceros (`E:457`). Los informes `docs/empresa/fuentes/2026-12-13-seguridad-web-auth.md:3-18,33` y `-datos.md:3-16,23-34` son de lectura. El segundo limita su conclusión al ámbito inspeccionado. El primero clasifica dos P1 y D7 conserva la gravedad mayor. «Sin fugas» solo puede leerse como ausencia de hallazgos en esa revisión acotada. Los informes no acreditan una garantía general ni autorizan abrir el servicio.
+### H2 · P3 residual · Abierto por la descripción de los hooks
 
-### 4 · P2 · La secuencia de lanzamiento exige recursos antes del visto bueno y forma un ciclo
+**Prueba.** Prueba focal y `rg -n 'prepararEsquema|All|finally|limpiar|^test' web/pruebas/{clientes,almacen}.test.ts`. `docs/README.md:52` y `X:64-66` ya distinguen esquema por archivo de independencia por caso. En clientes hay seis casos y una preparación (`web/pruebas/clientes.test.ts:20-23,40-237`). `web/vitest.config.mts:6` fija un trabajador. De los 16 archivos que llaman al preparador, 15 siguen el patrón general. `web/pruebas/almacen.test.ts:9-10,23-24` lo hace dentro del único caso y limpia en `finally`. Contradice el «cada archivo» con `beforeAll` y `afterAll` de `X:64`. Acotar la afirmación para que no se presuponga ese ciclo al añadir casos. Ninguna contaminación observada.
 
-`docs/DECISIONES.md:9,37`, `E:546-560,665,677-679`, `P-plataforma-y-lanzamiento.md:71-85,89-91`, `P-ejecucion-en-paralelo.md:73-74,94-95`.
+### H7 · P3 residual · Abierto por H02 aún en la cola
 
-**Prueba R16–17.** `git show "${H}:$E" | nl -ba | sed -n '550p;559,560p;677,679p'` devuelve carga en el alojamiento elegido y prueba externa en 4, autorización remota en 4 bis y etapa 5 dependiente solo de 4. La tanda 5 es local y R pasa a apertura. En el Plan 8, `sed -n '72p;84,85p;91p'` exige P4 antes de fase 5, fase 6 al final y P4-ISO después de la apertura de fase 6. Separar ensayo local del de destino, exigir 4 bis para el segundo y excluir ISO posterior de los requisitos previos. No hay prueba aquí de que se haya desplegado o pagado.
+**Prueba.** `git merge-base --is-ancestor 8d476af 73a4159` da 0. `rg -n 'H02' docs/PLANES.md "$X"` devuelve «H02 integrados» en el mapa, línea 46, y «Pendiente… H02-VERIFICAR-POR-RUTAS» en `X:93`. `R/20261213_H02-VERIFICAR-POR-RUTAS/REVISION.md:3,15-23` y `D:41-49` coinciden en los cinco casos. La contradicción puede duplicar el encargo antes de H04. El problema original de web y T63 está corregido en el mapa, líneas 42-46 y 51-53, `P-integraciones.md:3-8`, `E:724` y `.projectmem/plan.md:38,65-67`. Tanto `daf9142` como `989d510` son ancestros.
 
-### 5 · P2 · Las decisiones económicas no llegan a los encargos de firma, correo y alojamiento
+### H9 · P3 · Abierto por plazas y ubicación
 
-`E:169,550,553-554,623,710`, `docs/PLANES.md:76,80`, `P-despacho.md:41,72`, `P-integraciones.md:46-47`, `P-plataforma-y-lanzamiento.md:28-30`, `.projectmem/plan.md:31`.
+**Prueba.** `rg -n '113-132|Teams (desde )?138|132,46|113,46' "$E" "$N" "$M" "$P-plataforma-y-lanzamiento.md"` y prueba focal. `E:27` implica 138 + 3 × 59 = 315 € para cinco usuarios. `E:46,275` y `N:43` dicen 138 € para 2–5 y recargo por extra sin fijar que empiece en la tercera plaza. Falta respaldo para ese umbral. El IVA ya consta sin verificar.
 
-**Prueba R16–17, R20, R53–54 y R59.** `git grep -ni AutoFirma "$H" -- docs/superpowers/plans/ .projectmem/plan.md docs/PLANES.md` da rc 1, sin coincidencias. D4-FIRMA y la condición de F20 requieren prestador, que §23 reserva a petición de un piloto. I2-CORREO menciona I0-GOOGLE, sin trasladar la petición de pilotos y aprobación de CASA. `git grep -n 'gmail.readonly' "$H" -- web/INTEGRACIONES.md web/lib/integraciones/servicios.ts` devuelve líneas 118 y 65. Consta apagado en la 121. P0 vuelve a abrir C, A o E cuando §23 ya elige C para empezar. Diferenciar la decisión tomada de la autorización que aún falta.
+`E:538,550,581,593` decide Alemania y distingue Núremberg (132,46 €) de Helsinki (113,46 €). `M:125-127` y `P-plataforma-y-lanzamiento.md:28-34` aún trasladan 113–132 € como coste de C sin identificar el extremo finlandés. Presupuestar ese mínimo para Alemania resta 19 €/mes. El desglose de AWS ya incluye Vercel y Sentry y la tarifa de Stripe se acota a tarjeta estándar del EEE (`E:539,593,595` y `docs/empresa/fuentes/2026-12-13-plataformas.md:62,74-75`).
 
-### 6 · P2 · Las tandas no respetan todas las dependencias de la beta
+### H11 · P3 residual · Abierto por una atribución histórica
 
-`P-ejecucion-en-paralelo.md:89-98`, `P-fuentes-y-comprobador.md:45-49,88-96`, `P-integraciones.md:44-47,55-61`, `P-plataforma-y-lanzamiento.md:38-39,63`, `docs/PLANES.md:58,89`.
+**Prueba.** `git show 8a86846:docs/encargos/RECIBOS/20261213_T67-VERIFICAR-AISLADO/REVISION.md | sed -n '6,8p'` devuelve «Causa sin reproducir». `git show 8a86846:.projectmem/plan.md | sed -n '66,68p'` devuelve «La lentitud la introduce T67». La segunda corrección de `R/20261213_T67-VERIFICAR-AISLADO/REVISION.md:11-12` atribuye esa conclusión a la primera corrección del recibo, que sigue diciendo «Causa sin reproducir» en 15-17. La afirmación provenía del plan. Corregir la referencia para que el historial permita distinguir la sospecha del diagnóstico.
 
-**Prueba R20, R22, R45 y R54.** `git show "${H}:$P-ejecucion-en-paralelo.md" | nl -ba | sed -n '89,95p'` pone P1-CONTRATOS en 0 aunque consume F1-INDICE de 2. I3-PWA coincide con G en 2 e I2-WORD con el comprobador en 3, pese al «tras» del Plan 7. `git grep -nE 'F1-FUTURAS|P3-MEDICION|I3-NATIVA' "$H" -- "$P-ejecucion-en-paralelo.md"` da rc 1. La nativa es condicional. F1-FUTURAS y la publicación de la medición sí tienen dueño, pero carecen de turno explícito. Distinguir definición previa del contrato de su consumo probado y fijar las dependencias dentro de cada tanda.
+La imputación actual a T67 sí se retiró. `git show -s --format='%h %ci' d3f0cec` da 01:06:34 +0100. `D:28-37` registra reposo a las 01:08:51, 137 s después, despertares de mantenimiento y 1.012 s a solas frente a 1.040 en main. El reposo es una explicación respaldada para el corte de 5.449 s. No medí el instante exacto de arranque ni puedo aislar todas las causas con el resumen.
 
-### 7 · P2 · El mapa sigue enviando trabajo a una rama ya fusionada
+### H3 · Corregido documentalmente
 
-`docs/PLANES.md:3-4,42-46`, `P-integraciones.md:3-4`, `P-plataforma-y-lanzamiento.md:38-39`, `.projectmem/plan.md:38,63-65`, `E:724`.
+`nl -ba "$W/REVISION.md" | sed -n '11,26p'` limita la conclusión a los dos informes. `P-plataforma-y-lanzamiento.md:51-64` asigna diez puntos a P1-CUENTA con prueba o pendiente explícito, incluidos enumeración, historial opcional y retención. `P-despacho.md:48-50` exige literal y nota completos en el PDF. `P-fuentes-y-comprobador.md:79-80` exige contar solicitudes móviles. Coincide con `W/RESULTADO.md:50,54`. Son condiciones futuras.
 
-**Prueba R06, R16, R22, R53.** `git merge-base --is-ancestor daf9142 "$H"` y la misma orden con `989d510` dan 0. `git show "${H}:$P-ejecucion-en-paralelo.md" | nl -ba | sed -n '23,26p'` marca T63 integrado y web fusionada. El mapa dice «Construido sin integrar», Plan 7 prescribe la rama de escritorio y el plan de empresa pide medir T63 antes de integrarlo. Se podría duplicar trabajo o preparar la siguiente tarjeta en la rama incorrecta. Separar integración realizada de aceptación pendiente.
+### H4 · Corregido
 
-### 8 · P2 · Los recuentos de competencia se atribuyen a funciones más amplias
+`nl -ba "$E" | sed -n '677,679p'` y `nl -ba "$P-plataforma-y-lanzamiento.md" | sed -n '103,110p'` separan 4 local, 4 bis con visto bueno y ensayo en destino, y 5 dependiente de 4 bis. P4-INTRUSION sigue al despliegue y precede a la apertura. ISO queda después. `X:98-101` separa 5 y R. Desaparece el ciclo señalado.
 
-`E:41,61,144,155-156,171,173,175` y `docs/empresa/fuentes/2026-12-13-competencia-nativos.md:42,63,89,94,108,112-113,119,122,126`.
+### H5 · Corregido
 
-**Prueba R17, R22 y R58.** `git show "${H}:docs/empresa/fuentes/2026-12-13-competencia-nativos.md" | nl -ba | sed -n '108p;112,113p;119p;122p;126p'` devuelve 9/11 para contexto y documentos, 8/11 para biblioteca y búsqueda, 5/11 para colaboración y permisos, 5/11 para Outlook o correo y 4/11 para API **o** MCP. El plan añade chat, preguntas, MFA y SSO, sincronización o la coexistencia de ambas interfaces. El dossier incluso dice SSO «no publicado» para dos de los cinco. Kleos y Clio entran por búsqueda en el 9/11, pese a la definición de comprobación directa de la línea 108. Conservar los numeradores solo con la característica medida y distinguir la procedencia. No infiero ausencia de funciones.
+`rg -n 'AutoFirma|CASA|gmail.readonly|alojamiento C' "$P"-{despacho,integraciones,plataforma-y-lanzamiento}.md` devuelve firma local y prestador condicionado (Plan 6, 72-80), correo inicial sin ámbitos restringidos y retirada prevista del permiso actual (Plan 7, 45-48), C decidida y gasto pendiente (Plan 8, 28-31). Concuerda con `E:546-555,710`. La retirada es una tarea futura. La discrepancia presupuestaria está en H9.
 
-### 9 · P3 · El presupuesto mezcla ubicaciones, proveedores y tarifas
+### H10 · Declarado con método reproducible
 
-`E:27,275,307,538-539,550,581,593-595`, `P-plataforma-y-lanzamiento.md:33`, `docs/empresa/fuentes/2026-12-13-plataformas.md:62,74-75` y `docs/empresa/fuentes/2026-12-13-competencia-nativos.md:43`.
-
-**Prueba R19–20, R49, R60.** `git show "${H}:$E" | nl -ba | sed -n '538,539p;550p;581p;593,595p'` atribuye a Alemania un intervalo que empieza en Helsinki. `19,99 + 69,99 + 35,99 + 6,49 = 132,46 €` en Núremberg, 19 € por encima de Helsinki. Los 350–450 USD de AWS «un solo contrato» incluyen Vercel y Sentry en el cálculo citado. Falta valorar su alternativa. La tarifa de Stripe está acotada a tarjetas estándar del EEE en 307 y pierde el calificativo en 595. Prudencia figura sin IVA en 27, con otra descripción de plazas en 275. El dossier deja el IVA sin verificar. La frase de 27 ya existía al arrancar este tramo.
-
-### 10 · P3 · El reparto territorial del BOE carece de respaldo reproducible localizado
-
-`E:60,711`, `docs/encargos/RECIBOS/20261212_T61-BUSQUEDA-LOCAL/RESULTADO.md:46,95`. El total de 12.504 fichas tiene recibo. Sumar 8.875 y 3.629 lo reproduce, sin demostrar la clasificación.
-
-**Prueba R48–49 y R59.** `git grep -nE '8[.]?875|3[.]?629' "$H" -- '*.md' | grep -wE '8[.]?875|3[.]?629'` solo devuelve la línea 60. `pjm search 8.875` y `pjm search 3.629` dieron «No matches». Falta enlazar recuento fechado con campo y criterio. No califico las dos cifras de falsas.
-
-### 11 · P3 · El plan atribuye una causa que el recibo deja abierta
-
-`.projectmem/plan.md:66-68` y `docs/encargos/RECIBOS/20261213_T67-VERIFICAR-AISLADO/REVISION.md:6-8`.
-
-**Prueba R27 y R58.** `git show "${H}:.projectmem/plan.md" | sed -n '66,68p'` afirma «La lentitud la introduce T67». La revisión en H registra corte a 5.449 s frente a 1.004 s y «Causa sin reproducir». La diferencia acredita el corte y justifica no integrar entonces. La causalidad era una sospecha en este rango. No usé el diagnóstico posterior para resolverla.
-
-### Comprobaciones favorables y límites de la conclusión
-
-- **T63.** R14 pasó 10/10 en ambos modos. El sello vencido obliga a verificar incluso con huella previa, un fallo no renueva el sello y se conserva la comprobación por archivo de 85 % en `herramientas/codex.mjs:448`. La completa se exige en el siguiente push o integración cuando toca, sin garantía de ejecución por reloj. Con huella ya verificada y sello vigente puede omitirse el producto. Las limitaciones del incremental constan en `T/REVISION.md:31-34`.
-- **Web.** R57 reprodujo en copia limpia el rc 2 anterior por `@next/eslint-plugin-next` y rc 0 posterior, también sin Git. R42 contó 109 archivos, ninguno bajo web, cero errores y avisos de lint. La sonda por API avisó aparte de detección de React. El CLI limpio no emitió avisos. `.github/workflows/verificar.yml:74-91` separa instalación, tipos y lint. `actionlint` pasó. La CI web aún omite las pruebas con Postgres que el barrido pidió en `W/RESULTADO.md:34` y D27 exige en CI. El propio workflow lo reconoce y las reserva a H-CARRILES. Es una deuda declarada, sin equivalencia entre CI y las pruebas locales.
-- **A09.** `docs/evidencia/2026-12-12-brazos.md:98-99,150-156` ya atribuye al coordinador el agregado mixto y al script la fracción por fichero. R15 reprodujo para el primer T44B 0/100, 0/100 y 3/100 con rc 1, sin salida agregada de 300. R43 contó técnicas totales y ordinarias en los cuatro brazos, en orden base, T44, T44B y repetición. Salieron 2/315 y 2/300, 2/315 y 2/300, 3/315 y 2/300, 2/315 y 1/300. Un canario explica cada diferencia. La validez sigue siendo por réplica de 105.
-- **Empresa.** Sobre los doce informes de carga, R43 dio 1.260 casos, 4 técnicas, 17 P0, diez de `sin-lsc-firma`, mínimo de citas 1, máximo de vigencia falsa 0 y 2,323236 € en total. Las doce salidas son 1, válidas para la medición, sin acreditar aprobación comercial. En la repetición T44B obtuve cobertura mínima 42,67 %, 2 P0 y 0,712625 €. Cuadran `E:98-100,305,594`. Los 528.303 trozos y 528.210 huellas únicas son compatibles con 93 repetidas según A08:167. El cálculo de almacenamiento da 6,49064448 GB. También cuadran los márgenes y umbrales de 103 y 51 cuentas de §10, Neon 105,38 USD y la tasa de marca de 127,88 € con el dossier legal, línea 123.
-- **D34.** La revisión cruzada contó 29 filas funcionales en §5 y 29 F más diez X en `docs/PLANES.md:57-95`. Encontró en los planes los 69 identificadores explícitos cotejados. Es cobertura documental. El desarrollo y la apertura siguen condicionados por los diseños, la evidencia y el visto bueno.
+`nl -ba "$E" | sed -n '60p'` incorpora el 13/12/2026 y `select metadata->>'ambito', count(*) from source_docs where source='boe' group by 1`. Compatibilidad comprobada en `db/migrations/001_init.sql:17-24`, `src/sources/boe/parse.ts:21` y `src/cache/repo.ts:24,101-104`. La prueba focal lee cinco valores Estatal en el listado real de ejemplo. 8.875 + 3.629 = 12.504 coincide con `R/20261212_T61-BUSQUEDA-LOCAL/RESULTADO.md:46,95`. Queda identificada la procedencia. El desglose es el comunicado por el autor, sin recuento independiente de la base.
 
 ## Órdenes ejecutadas
 
-Órdenes completas por tanda y códigos en `tmp_codex/salidas/ordenes.txt`, `eco-ordenes.txt` y `traza-ordenes.txt`. Los bloques R son los de esta auditoría. Los retornos no nulos interiores se distinguen del resultado de la shell. Las copias de ensayo y los logs se guardaron en salidas. Node creó automáticamente una caché de compilación en `tmp_codex/node-compile-cache`, fuera de salidas. La retiré al detectarla y desactivé la caché para el cierre. En todos los casos `TMPDIR="$PWD/tmp_codex"`.
+Anexos en `tmp_codex/salidas/`. `reordenes.txt` recoge las órdenes de las tandas con su retorno, `re-show.txt` cada SHA, rc, huellas y rutas, `rplan.log` y `rcif.log` las dos revisiones auxiliares. Las rutas abreviadas de arriba se leen desde la raíz. `TMPDIR=$PWD/tmp_codex`. Resumen de ejecución y excepciones.
 
-| Prueba | Orden o serie reproducible | rc y resultado |
+| Orden o tanda | rc | Salida resumida |
 |---|---|---|
-| R00–04 | `git rev-parse HEAD`, lecturas, `pjm brief`, `pjm search A10`, `pjm precheck docs/PLANES.md` desde el principal | 0 al repetir la redirección de precheck que falló con 1 |
-| R05–13, R56 | `git rev-list`, `git show --format=%B --no-ext-diff --no-color <sha> -- <rutas>`, `git show --first-parent daf9142`, clasificador del corte | 347 lecturas a 0 y cotejo 0, 299 pendientes exactos |
-| R14 | `git archive "$H" herramientas package.json lefthook.yml` a una copia. En ella `node --test --test-name-pattern='CI y mutaciones|script de verificar|push comparte|pre-push comprueba|huella conserva|reutiliza un éxito|forzar ignora|pendiente de verificar' herramientas/lib/{verificar,verificar-producto,frontera}.test.mjs` | 0 y 0 con `GIT_DIR=/nonexistent`, 10/10 en cada modo |
-| R15, R35, R43 | `python3 -I docs/evidencia/2026-12-12-validez.py eval/resultados/*<lote>*.json` con e5031d58, 96f79f5a, 823301d9, 0b6691bb. Recuento JSON independiente con y sin Git | 0, 0, 1 esperado, 0. Recuentos 0 y 0 |
-| R16–22, R25–28, R46–55, R58–60 | `git show`, `git grep -n`, `git diff`, `git merge-base`, `pjm search` y cálculos locales | Tandas a 0. Búsquedas sin coincidencia y errores de expansión subsanados en el anexo |
-| R23–24, R41–42, R44, R57 | `node node_modules/eslint/bin/eslint.js --max-warnings 0` en copia, módulos raíz ya instalados, sin módulos web, antes y después de la exclusión | CLI 2, 0, 0 aislado. Las sondas por API con carga explícita fallaron con 1 antes del ensayo correcto |
-| R29–40 | Inventario y copia local del almacén. `pnpm -C web install --offline --frozen-lockfile --ignore-scripts` con almacén, HOME y temporales de ensayo | 1 en los tres intentos, metadatos incompletos, última salida en `instala3.txt` |
-| R43, R45 | `node --input-type=module` con `procesosOptimos` de H y dos escenarios de memoria | 0 en ambos modos, 4/4 en el primero y 5/4/4 en el segundo |
-| R53 | `git show "${H}:.github/workflows/verificar.yml" \| actionlint -` y comparación de árboles | 0 y 0 |
-| R61 y cierre | Retirada de copias propias, `git status --short`, validación de estructura e inventario | 0, sin cambios versionados |
+| `pwd`, `git status --short`, `git log -10 --oneline`, `git rev-parse HEAD`, `ls tmp_codex`, `wc -l` y lecturas de AGENTS, mapa, página de encargos, D33, skills y recibo inicial | 0 | 73a4159, sin cambios versionados |
+| Búsqueda local de A10 en registro de memoria y segunda búsqueda por A09 | 1, 0 | Sin entrada específica de A10, antecedente A09 contrastado con Git |
+| Desde el principal, `pjm brief`, `pjm search A10`, `pjm precheck docs/PLANES.md` | 0, 0, 0 | Contexto de la tanda, cotejado con los objetos |
+| `git rev-list`, `git show --format=%B --no-ext-diff --no-color <sha> -- <rutas>`, comparación Python con `commits.txt` | 0 | 347/347, 5 mixtos |
+| `git show --format=fuller` para los once objetos de corrección y contexto enumerados arriba, `git show --first-parent daf9142`, `git diff --exit-code`, `git merge-base --is-ancestor` | 0 | Revisión de diffs, identidad y ascendencia |
+| Lecturas focales con `nl`, `rg`, `grep`, `sed`, `head`, `tail` y controles de diferencias del anexo | 0 por tanda | Una búsqueda auxiliar con glob `*stryker*` sin coincidencias en zsh (1), localizada la prueba en pesado.test.mjs |
+| Filtro de Node para cupo y margen en `herramientas/lib/pesado.test.mjs`, normal y con `GIT_DIR=/nonexistent` | 0, 0 | 2/2 en cada ejecución |
+| `node --input-type=module < tmp_codex/salidas/re-focal.txt` en ambos entornos | 1, 1 | El primer lector tomó «1 archivo» por otra métrica. Excluí ese campo auxiliar |
+| Mismo comando con `re-focal2.txt`, normal y sin Git, y `cmp` | 0, 0, 0 | Salidas idénticas en `re-con2.txt` y `re-sin2.txt` |
+| `python3 -IB docs/evidencia/2026-12-12-validez.py eval/resultados/*823301d9*.json` normal y sin Git, y `cmp` | 1, 1, 0 | Fallo esperado del lote inválido, misma salida |
+| `git diff --check` sobre planes, mapa, evidencia y recibos revisados, `git status --short` | 0 | Sin incidencias |
 
-Siguiente paso: el autor corrige en una ronda con barrido de las referencias afectadas y aporta la evidencia pendiente de T63, y el auditor verifica los once puntos en la única reapertura antes de avanzar D33.
+Siguiente paso: el autor corrige los siete residuos y los lleva a la siguiente auditoría D33 con la marca intacta, sin reabrir A10.
