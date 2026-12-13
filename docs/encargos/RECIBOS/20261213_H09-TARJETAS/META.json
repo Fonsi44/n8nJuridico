@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H09-TARJETAS",
+  "rama": "codex/tarjetas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-tarjetas",
+  "base_oid": "0839c287285247feed176eb450a9afddfc1ddeba",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 274,
+  "lineas_diff": 332,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "aa12a3f6fe3aa80855058adf360f0e3dd1a39da65cc5cb4db8c9e1bc713560cf",
+  "fin_utc": "2026-12-13T13:23:05.911Z"
+}

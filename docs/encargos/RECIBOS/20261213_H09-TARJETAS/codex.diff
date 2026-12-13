@@ -1,0 +1,361 @@
+diff --git a/docs/conocimiento/paginas/encargos-codex.md b/docs/conocimiento/paginas/encargos-codex.md
+index a4ebc0e..44bd30c 100644
+--- a/docs/conocimiento/paginas/encargos-codex.md
++++ b/docs/conocimiento/paginas/encargos-codex.md
+@@ -15,7 +15,7 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra
+ - Suite, Stryker y `verificar` comparten la cola. `--exclusivo` da un turno en solitario. Los hijos heredan el cupo.
+   Se deja libre el 15 % de CPU y memoria. El cupo es el menor entre el 85 % de núcleos menos reservas,
+   la CPU libre sobre el margen y la memoria disponible sobre el margen (1024 MB por proceso).
+-
++- Consulta las tarjetas con `node herramientas/tarjetas.mjs siguientes`, valida con `comprobar` y regenera con `tabla`.
+ 1. **Preparar** tras comitear en HEAD: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
+    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
+ 2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
+diff --git a/herramientas/lib/tarjetas.mjs b/herramientas/lib/tarjetas.mjs
+new file mode 100644
+index 0000000..dd87d44
+--- /dev/null
++++ b/herramientas/lib/tarjetas.mjs
+@@ -0,0 +1,140 @@
++// NUEVO-PORQUE: validar el orden, la propiedad y el estado de las tarjetas antes de publicar la tabla.
++const idValido = /^(?:[A-Z][0-9]?-[A-Z0-9-]+|[A-Z][0-9]{2}[A-Z]?(?:-[A-Z0-9-]+)?)$/;
++const estados = ["pendiente", "en-curso", "hecha", "retirada"];
++const objeto = x => x !== null && typeof x === "object" && !Array.isArray(x);
++const texto = x => typeof x === "string" && x.trim().length > 0;
++const esId = x => typeof x === "string" && idValido.test(x);
++
++function camposExtra(fila, permitidos, nombre, errores) {
++  for (const clave of Object.keys(fila)) {
++    if (!permitidos.includes(clave)) errores.push(`${nombre}: campo desconocido ${clave}`);
++  }
++}
++
++function validarFormato(datos) {
++  if (!objeto(datos)) return ["Se esperaba un objeto de tarjetas"];
++  const errores = [];
++  camposExtra(datos, ["version", "planes", "tandas", "tarjetas"], "tabla", errores);
++  if (datos.version !== 1) errores.push("version debe ser 1");
++  if (!objeto(datos.planes) || Object.entries(datos.planes).some(([k, v]) => !texto(k) || (v !== null && !texto(v)))) {
++    errores.push("planes debe asociar cada clave a una ruta o null");
++  }
++  const { tandas } = datos;
++  if (!Array.isArray(tandas) || !tandas.every(texto) || new Set(tandas).size !== tandas.length) {
++    errores.push("tandas debe ser una lista de nombres únicos");
++  }
++  if (!Array.isArray(datos.tarjetas)) errores.push("tarjetas debe ser una lista");
++  return errores;
++}
++
++function validarFila(fila, nombre, opciones, errores) {
++  camposExtra(fila, ["id", "plan", "carril", "tanda", "depende", "estado"], nombre, errores);
++  if (!esId(fila.id)) errores.push(`${nombre}: id inválido`);
++  for (const [campo, valores] of Object.entries(opciones)) {
++    if (!valores.has(fila[campo])) errores.push(`${nombre}: ${campo} desconocido (${JSON.stringify(fila[campo])})`);
++  }
++  if (!Array.isArray(fila.depende) || !fila.depende.every(esId)) {
++    errores.push(`${nombre}: depende debe ser una lista de ids`);
++  }
++}
++
++function comprobarDependencias(indice, tandas, errores) {
++  const pendientes = new Set();
++  const vistas = new Set();
++  function visitar(fila) {
++    if (vistas.has(fila)) return;
++    if (pendientes.has(fila)) {
++      errores.push(`ciclo de dependencias en ${fila.id}`);
++      return;
++    }
++    pendientes.add(fila);
++    for (const id of fila.depende) {
++      const dep = indice.get(id);
++      if (!dep) {
++        errores.push(`${fila.id}: dependencia inexistente ${id}`);
++        continue;
++      }
++      if (tandas.indexOf(dep.tanda) > tandas.indexOf(fila.tanda)) errores.push(`${fila.id}: ${id} está en una tanda posterior`);
++      if (fila.estado === "hecha" && dep.estado !== "hecha") errores.push(`${fila.id} hecha depende de ${id} sin hacer`);
++      if (fila.estado !== "retirada" && dep.estado === "retirada") errores.push(`${fila.id} depende de ${id} retirada`);
++      visitar(dep);
++    }
++    pendientes.delete(fila);
++    vistas.add(fila);
++  }
++  for (const fila of indice.values()) visitar(fila);
++}
++
++export function validarTarjetas(datos, { carriles }) {
++  const errores = validarFormato(datos);
++  if (errores.length) return errores;
++  const opciones = {
++    plan: new Set(Object.keys(datos.planes)),
++    carril: new Set([...Object.keys(carriles), "coordinador", "propietario"]),
++    tanda: new Set(datos.tandas),
++    estado: new Set(estados),
++  };
++  const indice = new Map();
++  datos.tarjetas.forEach((fila, i) => {
++    const nombre = `tarjetas[${i}]`;
++    if (!objeto(fila)) return errores.push(`${nombre}: se esperaba un objeto`);
++    validarFila(fila, esId(fila.id) ? fila.id : nombre, opciones, errores);
++    if (esId(fila.id) && indice.has(fila.id)) errores.push(`id repetido: ${fila.id}`);
++    indice.set(fila.id, fila);
++  });
++  if (!errores.length) comprobarDependencias(indice, datos.tandas, errores);
++  return errores;
++}
++
++function definiciones(contenido) {
++  const ids = new Set();
++  for (const linea of contenido.split("\n")) {
++    const inicio = linea.match(/^\s*- (\*\*[A-Z0-9-]+\*\*(?:,\s*\*\*[A-Z0-9-]+\*\*)*)/);
++    if (!inicio) continue;
++    for (const item of inicio[1].split(/,\s*/)) {
++      const id = item.slice(2, -2);
++      if (!esId(id)) break;
++      ids.add(id);
++    }
++  }
++  return ids;
++}
++
++export function cotejarPlanes(datos, textos) {
++  const errores = [];
++  const planes = new Map(datos.tarjetas.map(t => [t.id, t.plan]));
++  for (const [plan, ruta] of Object.entries(datos.planes)) {
++    if (ruta === null) continue;
++    if (typeof textos[ruta] !== "string") {
++      errores.push(`Falta el texto de ${ruta}`);
++      continue;
++    }
++    const ids = definiciones(textos[ruta]);
++    for (const id of ids) {
++      if (planes.get(id) !== plan) errores.push(`${ruta}: ${id} no figura en la tabla con plan ${plan}`);
++    }
++    for (const t of datos.tarjetas) {
++      if (t.plan === plan && !ids.has(t.id)) errores.push(`${ruta}: falta definir ${t.id}`);
++    }
++  }
++  return errores;
++}
++
++function ordenadas({ tarjetas, tandas }) {
++  return [...tarjetas].sort((a, b) => tandas.indexOf(a.tanda) - tandas.indexOf(b.tanda)
++    || a.id.localeCompare(b.id, "es"));
++}
++
++export function siguientes(datos) {
++  const hechas = new Set(datos.tarjetas.filter(t => t.estado === "hecha").map(t => t.id));
++  return ordenadas(datos).filter(t => t.estado === "pendiente" && t.depende.every(id => hechas.has(id)));
++}
++
++export function tablaMarkdown(datos) {
++  const filas = ["| id | plan | carril | tanda | depende | estado |", "| --- | --- | --- | --- | --- | --- |"];
++  for (const t of ordenadas(datos)) {
++    const celdas = [t.id, t.plan, t.carril, t.tanda, t.depende.join(", "), t.estado];
++    filas.push("| " + celdas.map(c => c.replaceAll("|", "\\|").replace(/[\r\n]/g, " ")).join(" | ") + " |");
++  }
++  return filas.join("\n");
++}
+diff --git a/herramientas/lib/tarjetas.test.mjs b/herramientas/lib/tarjetas.test.mjs
+new file mode 100644
+index 0000000..7cab900
+--- /dev/null
++++ b/herramientas/lib/tarjetas.test.mjs
+@@ -0,0 +1,119 @@
++// NUEVO-PORQUE: contrato de la fuente única de tarjetas y de su bloque generado.
++import assert from "node:assert/strict";
++import { spawnSync } from "node:child_process";
++import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import test from "node:test";
++import { fileURLToPath } from "node:url";
++import { cotejarPlanes, tablaMarkdown, validarTarjetas } from "./tarjetas.mjs";
++
++const mapa = { carriles: { A: {} } };
++function ejemplo() {
++  return {
++    version: 1, planes: { "3": "plan.md", herramientas: null }, tandas: ["R", "1"],
++    tarjetas: [
++      { id: "T57B", plan: "3", carril: "A", tanda: "R", depende: [], estado: "hecha" },
++      { id: "F5-EURLEX", plan: "3", carril: "propietario", tanda: "R", depende: ["T57B"], estado: "pendiente" },
++      { id: "H04-CARRILES", plan: "herramientas", carril: "coordinador", tanda: "1", depende: ["F5-EURLEX"], estado: "pendiente" },
++    ],
++  };
++}
++
++test("acepta el mapa de carriles y los dos dueños especiales", () => {
++  assert.deepEqual(validarTarjetas(ejemplo(), mapa), []);
++});
++
++for (const [motivo, cambio, patron] of [
++  ["id repetido", { id: "T57B" }, /repetid/i],
++  ["id mal formado", { id: "T123" }, /id/i],
++  ["carril desconocido", { carril: "constructor" }, /carril/],
++  ["plan desconocido", { plan: "4" }, /plan/],
++  ["tanda desconocida", { tanda: "2" }, /tanda/],
++  ["dependencia inexistente", { depende: ["T98"] }, /T98/],
++  ["dependencia posterior y ciclo de dos", { depende: ["H04-CARRILES"] }, /posterior/],
++  ["retirada bloquea a viva", { estado: "retirada" }, /retirada/],
++  ["estado desconocido", { estado: "lista" }, /estado/],
++  ["orden paralelo", { etapa: "0" }, /etapa/],
++]) {
++  test(motivo, () => {
++    const datos = ejemplo();
++    Object.assign(datos.tarjetas[1], cambio);
++    assert.match(validarTarjetas(datos, mapa).join("\n"), patron);
++  });
++}
++
++test("hecha depende de pendiente", () => {
++  const d = ejemplo();
++  d.tarjetas[2].estado = "hecha";
++  assert.match(validarTarjetas(d, mapa).join("\n"), /hecha/);
++});
++
++test("detecta ciclos dentro de la misma tanda", () => {
++  const d = ejemplo();
++  Object.assign(d.tarjetas[0], { depende: ["F5-EURLEX"], estado: "en-curso" });
++  assert.match(validarTarjetas(d, mapa).join("\n"), /ciclo/i);
++});
++
++test("rechaza nulos, tipos incorrectos y tandas ambiguas sin lanzar", () => {
++  for (const campo of Object.keys(ejemplo().tarjetas[0])) {
++    const d = ejemplo();
++    d.tarjetas[0][campo] = null;
++    assert.ok(validarTarjetas(d, mapa).length, campo);
++  }
++  for (const cambio of [{ version: 2 }, { planes: { x: 1 } }, { tandas: ["R", "R", "1"] },
++    { tarjetas: [null] }, { tarjetas: {} }, { planes: null }]) {
++    assert.ok(validarTarjetas({ ...ejemplo(), ...cambio }, mapa).length);
++  }
++});
++
++test("plan nulo exento, sangría y tres definiciones sin contar menciones", () => {
++  const d = ejemplo();
++  d.tarjetas.push({ ...d.tarjetas[0], id: "F5-DOCTRINA" });
++  const contenido = "  - **F5-EURLEX**, **F5-DOCTRINA**, **T57B**: ver **T01**\n- **Nota**: **T02**";
++  assert.deepEqual(cotejarPlanes(d, { "plan.md": contenido }), []);
++});
++
++test("informa de ausencias en ambas direcciones y plan incorrecto", () => {
++  const d = ejemplo();
++  d.planes[4] = "otro.md";
++  const errores = cotejarPlanes(d, { "plan.md": "- **T01**: falta", "otro.md": "- **T57B** (hecha): texto" });
++  for (const id of ["T01", "F5-EURLEX", "T57B"]) assert.ok(errores.some(e => e.includes(id)));
++  assert.ok(cotejarPlanes(d, {}).some(e => e.includes("otro.md")));
++});
++
++test("tabla por orden declarado y después por id, sin mutar", () => {
++  const d = ejemplo();
++  const filas = tablaMarkdown(d).split("\n");
++  assert.equal(filas[0], "| id | plan | carril | tanda | depende | estado |");
++  assert.deepEqual(filas.slice(2).map(f => f.split("|")[1].trim()), ["F5-EURLEX", "T57B", "H04-CARRILES"]);
++  assert.equal(filas[2], "| F5-EURLEX | 3 | propietario | R | T57B | pendiente |");
++  assert.deepEqual(d, ejemplo());
++});
++
++test("CLI en copia temporal: cadena de tres, bloque desactualizado y cotejo", (t) => {
++  const cwd = mkdtempSync(join(tmpdir(), "tarjetas-"));
++  t.after(() => rmSync(cwd, { recursive: true, force: true }));
++  mkdirSync(join(cwd, "herramientas"));
++  mkdirSync(join(cwd, "docs"));
++  const guardar = (ruta, texto) => writeFileSync(join(cwd, ruta), texto);
++  const ejecutar = orden => spawnSync(process.execPath, [fileURLToPath(new URL("../tarjetas.mjs", import.meta.url)), orden],
++    { cwd, encoding: "utf8" });
++  guardar("herramientas/carriles.json", JSON.stringify(mapa));
++  assert.equal(ejecutar("comprobar").status, 1);
++  assert.match(ejecutar("comprobar").stderr, /tarjetas.json/);
++  guardar("herramientas/tarjetas.json", JSON.stringify(ejemplo()));
++  guardar("plan.md", "- **T57B**: texto\n- **F5-EURLEX**: texto");
++  const inicio = "antes\n<!-- tarjetas:inicio -->\n";
++  const fin = "<!-- tarjetas:fin -->\ndespués\n";
++  guardar("docs/PLANES.md", inicio + fin);
++  assert.equal(ejecutar("siguientes").stdout.trim(), "F5-EURLEX");
++  assert.equal(ejecutar("comprobar").status, 1);
++  assert.equal(ejecutar("tabla").status, 0);
++  assert.equal(readFileSync(join(cwd, "docs/PLANES.md"), "utf8"), inicio + tablaMarkdown(ejemplo()) + "\n" + fin);
++  assert.equal(ejecutar("comprobar").status, 0);
++  guardar("plan.md", "");
++  assert.equal(ejecutar("comprobar").status, 1);
++  guardar("docs/PLANES.md", inicio + inicio + fin);
++  assert.equal(ejecutar("tabla").status, 1);
++});
+diff --git a/herramientas/tarjetas.mjs b/herramientas/tarjetas.mjs
+new file mode 100644
+index 0000000..ddb7c0d
+--- /dev/null
++++ b/herramientas/tarjetas.mjs
+@@ -0,0 +1,71 @@
++#!/usr/bin/env node
++// NUEVO-PORQUE: coteja la tabla única de tarjetas con sus planes.
++// Uso desde la raíz: node herramientas/tarjetas.mjs comprobar | tabla | siguientes
++//   comprobar   Valida herramientas/tarjetas.json, los planes y la tabla publicada.
++//   tabla       Regenera el bloque de tarjetas de docs/PLANES.md.
++//   siguientes  Lista los ids pendientes con todas sus dependencias hechas.
++import { readFileSync, writeFileSync } from "node:fs";
++import { ayudaSiSePide } from "./lib/ayuda.mjs";
++import { cotejarPlanes, siguientes, tablaMarkdown, validarTarjetas } from "./lib/tarjetas.mjs";
++
++ayudaSiSePide(import.meta.url);
++
++const leer = ruta => readFileSync(ruta, "utf8");
++const archivo = "docs/PLANES.md";
++
++function json(ruta) {
++  try {
++    return JSON.parse(leer(ruta));
++  } catch (error) {
++    throw new Error(`${ruta}: ${error.message}`);
++  }
++}
++
++function actualizar(documento, tabla) {
++  const inicio = [...documento.matchAll(/^<!-- tarjetas:inicio -->\r?\n/gm)];
++  const fin = [...documento.matchAll(/^<!-- tarjetas:fin -->\r?$/gm)];
++  if (inicio.length !== 1 || fin.length !== 1 || inicio[0].index >= fin[0].index) {
++    throw new Error(`${archivo}: se necesita un único par ordenado de marcadores de tarjetas`);
++  }
++  const salto = inicio[0][0].endsWith("\r\n") ? "\r\n" : "\n";
++  return documento.slice(0, inicio[0].index + inicio[0][0].length)
++    + tabla.replaceAll("\n", salto) + salto + documento.slice(fin[0].index);
++}
++
++function ejecutar(orden) {
++  const datos = json("herramientas/tarjetas.json");
++  const errores = validarTarjetas(datos, json("herramientas/carriles.json"));
++  if (errores.length) return errores;
++  if (orden === "siguientes") {
++    for (const t of siguientes(datos)) console.log(t.id);
++    return [];
++  }
++  const documento = leer(archivo);
++  const generado = actualizar(documento, tablaMarkdown(datos));
++  if (orden === "tabla") {
++    if (documento !== generado) writeFileSync(archivo, generado);
++    return [];
++  }
++  const textos = Object.create(null);
++  for (const ruta of Object.values(datos.planes)) {
++    if (ruta !== null) textos[ruta] = leer(ruta);
++  }
++  if (documento !== generado) errores.push(`${archivo}: tabla desactualizada (node herramientas/tarjetas.mjs tabla)`);
++  return errores.concat(cotejarPlanes(datos, textos));
++}
++
++const [orden, ...resto] = process.argv.slice(2);
++if (!["comprobar", "tabla", "siguientes"].includes(orden) || resto.length) {
++  console.error("Uso: node herramientas/tarjetas.mjs comprobar | tabla | siguientes");
++  process.exitCode = 2;
++} else {
++  try {
++    for (const error of ejecutar(orden)) {
++      console.error(error);
++      process.exitCode = 1;
++    }
++  } catch (error) {
++    console.error(error.message);
++    process.exitCode = 1;
++  }
++}
