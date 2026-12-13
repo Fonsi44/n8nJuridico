@@ -1,6 +1,8 @@
 # Cotejo · Plan de producto y empresa para España
 
-**Propuesta de decisión · 12 de diciembre de 2026 · Versión 2.** Cotejo es el nombre provisional del proyecto n8nJuridico.
+**Propuesta de decisión · 13 de diciembre de 2026 · Versión 3.** Cotejo es el nombre provisional del proyecto n8nJuridico.
+
+**Qué cambia en la versión 3.** Nueva sección 2 con la competencia en España y una matriz de lo que igualamos, superamos o nos falta. Catálogo del workspace por fases frente a esa matriz (§5), web y precios comparados (§8 y §9), centro de confianza y certificaciones (§20), novedades legales comprobadas el 13/12/2026 (§18 y §19), residencia de los modelos (§23) y una lista de lanzamiento por áreas (§29). Las cifras del chat son las corregidas tras la auditoría A09.
 
 **Empezaría por la última revisión de un escrito.** Un abogado selecciona la fecha que quiere contrastar, encuentra la frase exacta en el BOE, comprueba los cambios y lleva la cita a Word. Si se reforma el artículo, el despacho sabe qué escritos conviene volver a mirar y quién se encargará.
 
@@ -10,7 +12,9 @@
 
 > Mediría cuántos despachos vuelven cada semana para terminar una revisión que aprovechan en un escrito. La primera señal de utilidad es una cita que llega a Word y que otra persona puede comprobar.
 
-**Dónde alojarlo.** Hetzner en Alemania para el piloto, con Neon como alternativa para gestionar Postgres. Mantendría los documentos fuera de la web pública. Estas propuestas requieren validar costes, seguridad y contratos antes de admitir expedientes.
+**Frente a la competencia.** Las editoriales ganan en amplitud de fuentes y Harvey y Legora en plataforma. Cotejo puede ganar en la redacción exacta a una fecha pasada, la medición pública y la revisión reproducible por otra persona, siempre que antes alcance una paridad mínima: Word, documentos del asunto, plazos, residencia en la UE y seguridad publicada (§2).
+
+**Dónde alojarlo.** Hetzner en Alemania para el piloto, con Neon como alternativa para gestionar Postgres, o AWS en Madrid si se prefiere un solo proveedor con ENS (§23). Mantendría los documentos fuera de la web pública. Estas propuestas requieren validar costes, seguridad y contratos antes de admitir expedientes.
 
 ## 1. Por qué pagaría un despacho
 
@@ -32,22 +36,66 @@ Fuentes de los fabricantes consultadas el 12/12/2026. Son ofertas publicadas, co
 - **Gestor integral.** Migrar asuntos, facturación y comunicaciones oficiales aumenta el coste de adopción y la responsabilidad operativa.
 - **Complemento de revisión, recomendado.** Se prueba con un solo escrito. La permanencia dependerá de que las citas guardadas, la segunda lectura y los cambios normativos ahorren trabajo repetido.
 
-## 2. Qué se puede demostrar hoy
+## 2. Competencia en España y dónde ganar
 
-Corte documental del 12/12/2026. Núcleo en `main` y aplicación en `codex/web-workspace` son entregas distintas. «Construido» describe código o pruebas locales. «Medido» identifica un ensayo concreto. Una maqueta conserva la intención de uso y carece del servicio completo.
+**Consulta del 13/12/2026, solo en webs oficiales de cada proveedor.** Las páginas que devolvieron 403 o desafío antibots no se sortearon: vLex (precios y seguridad), Clio, Iberley y Wolters Kluwer. Esos datos proceden de resultados de búsqueda y van marcados en los dossieres. Cada dato lleva su URL en [incumbentes](fuentes/2026-12-13-competencia-incumbentes.md) y [nativos y gestores](fuentes/2026-12-13-competencia-nativos.md). Lo que una web no describe no prueba que el producto no lo tenga. Las cifras de clientes y precisión son autodeclaradas.
+
+| Grupo | Quién | Qué venden | Precio publicado |
+|---|---|---|---|
+| Editoriales con IA | vLex con Vincent (de Clio desde 2025), Lefebvre con GenIA-L y LexON, Aranzadi LA LEY con Allegra y Fusión (grupo Karnov), Tirant PRIME con Sofía y su gestión, Iberley IA | Base jurídica amplia (legislación, jurisprudencia y doctrina) más asistente y, cada vez más, gestión del despacho | Solo vLex: de 1.992 a 6.780 €/año según plan. Los demás piden demo o dan clave de prueba |
+| Nativos españoles de IA | Prudencia, Maite, LAIER | Asistente con citas, expedientes, documentos propios y alertas | Prudencia Pro 79 €/mes y Teams 138 € (2-5). Maite Max desde 125 €/mes. LAIER Pro 19,99 € y Business 29,99 €/usuario |
+| Internacionales con oficina en Madrid | Harvey, Legora | Plataforma completa: revisión tabular, Word, Outlook, agentes y flujos, DMS | «Varios cientos de dólares por usuario y mes» (Harvey). Legora no publica |
+| Gestores de despacho | Sudespacho, Kleos, Aranzadi Fusión, Clio Manage | Expedientes, agenda, horas, facturación, portal de cliente y LexNET | Sudespacho de 35,95 a 89,95 €/mes. Clio Manage desde 79 € en Irlanda. Resto sin precio |
+
+### Matriz frente a lo publicado
+
+«Superamos» exige demostrarlo con medición propia y publicable. Hasta entonces es una hipótesis de producto.
+
+| Capacidad | Mejor oferta publicada | Nosotros hoy | Veredicto | Qué hacer |
+|---|---|---|---|---|
+| Literal de la norma **a una fecha pasada** | Lefebvre muestra el consolidado vigente y cuatro estados (vigente, modificada, derogada, en recurso). Ninguno describe la redacción a una fecha anterior | Construido: copia del BOE con versiones e intervalos y selección por fecha | **Superamos** si se demuestra | Hacerlo visible en la demo pública y en cada cita |
+| Verificación de citas y retirada de lo no fundado | Prudencia retira lo que no verifica. Tirant verifica citas. Lefebvre comprueba la vigencia de lo citado en documentos subidos | Construido: auditoría por frase, abstención motivada y verificador previo | **Igualamos** | Superar con el punto siguiente |
+| Medición pública y reproducible | Nadie publica una propia reproducible. Prudencia cita un índice de un tercero, Maite y LAIER sus resultados en exámenes y Harvey su banco de pruebas | Prerregistro, evaluador y lotes etiquetados, solo internos | **Superamos** al publicar la v1.2 ciega | Publicar denominadores, abstenciones, errores y fecha (§12) |
+| Segunda lectura por otro profesional | No descrita como función | Diseñada (§7) | **Superamos** si se construye | Versión, fecha y decisión reproducibles por quien firma |
+| Amplitud de fuentes | Editoriales, Prudencia y Maite: jurisprudencia, doctrina, autonómicas, convenios, DGT y TEAC | Solo legislación consolidada del BOE: 12.504 normas (8.875 estatales y 3.629 autonómicas) | **Nos falta** | EUR-Lex primero, después doctrina y convenios (§13). Jurisprudencia solo con licencia |
+| Expedientes con documentos y chat por asunto | 9 de 11 productos | Rama web: asuntos, archivos cifrados y versiones. Sin chat sobre documentos propios | **Nos falta** en parte | Motor E1 a E4 (§14) |
+| Complemento de Word | Tirant, Harvey, Legora, Prudencia y CoCounsel | Descarga DOCX y PDF | **Nos falta** | Fase de paridad (§5) |
+| Correo en el asunto (Outlook, Gmail) | Harvey, Legora y Kleos | Importación de .eml | **Nos falta** | Seleccionar un mensaje, sin leer todo el buzón (§26) |
+| Plazos, agenda y cómputo procesal | 6 de 11 con agenda. Cómputo procesal publicado por Prudencia; calculadoras en Aranzadi y Tirant | Agenda y plazos manuales | **Nos falta** | Cómputo como ayuda revisable, nunca como decisión |
+| LexNET | Lefebvre, Tirant, Aranzadi Fusión y Sudespacho | No | **Nos falta** | Importar notificaciones primero. Presentar escritos queda fuera |
+| Aviso de reforma ligado al escrito | Radar por áreas (Prudencia), monitores regulatorios (Legora y Harvey) | Diseñado: aviso por cita y versión (§7) | **Superamos** si llega al párrafo | Ensayar con cambios históricos conocidos |
+| Revisión tabular de documentos | Harvey, Legora y CoCounsel. Ningún español | No | **Nos falta** | Fase de superación: celda con pasaje, página y fecha |
+| Facturación, horas, CRM y portal | Gestores, Lefebvre, Tirant y Sudespacho | No | Fuera de la oferta | Convivir con el gestor del despacho mediante exportación y API |
+| Seguridad publicada | Lefebvre: ISO 27001, ISO 42001 y ENS. Tirant: ISO 27001. Aranzadi: ENS alta. Harvey y Legora: ISO 27001, ISO 42001 y SOC 2. Los nativos españoles no publican certificaciones | Nada certificado | **Nos falta** | Centro de confianza desde el primer día e ISO 27001 (§20) |
+| Residencia en la UE y no entrenar con datos | Harvey, Legora, Prudencia, LAIER y Lefebvre | Para clientes: Bedrock UE. Hoy la API directa solo para demos (§23) | **Igualamos** al lanzar | Ninguna ruta de clientes fuera de la UE |
+| Precio público y prueba | vLex, Prudencia, LAIER, Maite y Sudespacho | Propuesto (§9) | **Igualamos** | Coste total por tamaño de despacho visible |
+| API o servidor MCP | Harvey, Legora, Sudespacho y LAIER | No | **Nos falta** | Fase de superación, tras estabilizar contratos (§27) |
+
+### Posición que propongo
+
+**No competir en amplitud.** Una editorial ofrece millones de documentos y doctrina propia. Cotejo gana donde ellas prometen y no enseñan: qué decía exactamente la norma en la fecha que importa, con la frase de la fuente, una medición pública con sus fallos y una revisión que otra persona puede reproducir. Convive con la base jurídica y el gestor que el despacho ya paga.
+
+**Paridad mínima para que lo tomen en serio.** Complemento de Word, documentos del asunto, plazos con recordatorio, residencia en la UE y una página de seguridad con controles verificables. Sin esas cinco piezas, la comparación con Prudencia o Lefebvre se pierde antes de probar el cotejo.
+
+**Rival más cercano: Prudencia.** A 79 €/mes ya ofrece citas verificadas, gestor, radar normativo y Word. La diferencia defendible es la redacción a una fecha pasada, la segunda lectura reproducible, la medición pública y la certificación. La amenaza de arriba son Harvey y Legora, con oficina en Madrid y la plataforma más completa, pero a un precio y una complejidad de despacho grande.
+
+## 3. Qué se puede demostrar hoy
+
+Corte documental del 13/12/2026. Núcleo en `main` y aplicación en `codex/web-workspace` son entregas distintas. «Construido» describe código o pruebas locales. «Medido» identifica un ensayo concreto. Una maqueta conserva la intención de uso y carece del servicio completo.
 
 | Pieza | Evidencia y límite |
 |---|---|
 | Chat y BOE | **Construido.** Copia en Postgres, búsqueda local, verificador previo, versión por fecha, auditoría por frase y respuesta por eventos. T64 cargó 528.303 trozos. El BOE se consulta para sincronizar. La comprobación de que una conclusión se deduce de su cita está apagada por defecto. |
 | Calidad anterior | **Medido en desarrollo.** En T44B con juez v2, las citas emitidas puntuaron 1,00 y hubo cero errores de vigencia. Cobertura mínima del 42,67 % y dos afirmaciones sin fundamento entre las tres réplicas. Esta cifra de citas sería engañosa como titular comercial. |
-| Búsqueda actual | **Medición parcial.** T64 incorporó frescura por norma. T65 mejoró la latencia. En el primer control local se alcanzaron 65, 60 y 62 de 80. El mínimo exigido era 61. La sección 11 detalla el ensayo pendiente. |
+| Búsqueda local | **Medido en desarrollo.** El primer control dio 65, 60 y 62 de 80 (mínimo 61, no pasó). Tras el desempate por relevancia (T66), la única remedición dio 69, 72 y 71: pasa, con sesgo declarado porque la batería v1.1 es de desarrollo. |
+| Sistema bajo carga | **Medido en desarrollo.** 10, 25, 50 y 100 preguntas a la vez contra la copia local, tres réplicas por escalón: las 12 válidas, citas correctas 1 y vigencia falsa 0. Hubo 4 errores técnicos en 1.260 casos lanzados y 17 afirmaciones sin fundamento según el juez (un caso, en 10 de 12 réplicas). El lote de 315 casos con 100 a la vez tardó 57 s. Coste ≈ 0,0018 € por caso lanzado. Ninguna de estas cifras es todavía una afirmación comercial (§12). |
 | Web pública | **Construida en rama.** Demostración grabada de la LAU y de una abstención, método, navegación de normas por título y comparación de redacciones. Precios ocultos y textos legales en borrador. |
 | Mesa privada | **Construida en rama.** Cuentas, asuntos privados y compartidos, tareas, plazos manuales, contactos, correo .eml, visor, archivos cifrados, tres plantillas, versiones, Word y PDF. La comparación de huellas comprueba igualdad de archivos. |
 | Sin servicio completo | **Maqueta o pendiente.** Búsqueda web dentro del articulado, comprobador jurídico, gasto por mensaje, análisis del expediente y salidas a terceros. Falta conectar la vigilancia. El motor está diseñado. |
 
 Pruebas de referencia en [T44B](../evidencia/2026-12-12-brazos.md), [búsqueda local](../evidencia/2026-12-12-busqueda-local.md) y [configuración del chat](../../src/server/deps.ts). Para la rama web, consultar `web/README.md`, `web/INTEGRACIONES.md` y `web/ESTUDIO.md` en la revisión indicada al final.
 
-## 3. La primera demostración
+## 4. La primera demostración
 
 **Asunto ficticio 024 · Alquiler de vivienda.** Una compañera recibe un borrador con la frase «El contrato dura siempre siete años». Tiene que decidir qué parte puede llevar al escrito. La demostración dura tres minutos y se puede repetir sin cuenta ni documentos privados.
 
@@ -63,7 +111,7 @@ Pruebas de referencia en [T44B](../evidencia/2026-12-12-brazos.md), [búsqueda l
 
 Se ofrecen «Abrir primera diferencia», «Añadir referencia omitida» y «Descargar informe con pendientes». Queda visible qué procede del BOE, qué ha escrito el profesional y qué propone la herramienta. El ejemplo es ilustrativo. La muestra pública actual cubre solo parte de este recorrido.
 
-## 4. La mesa de trabajo
+## 5. La mesa de trabajo
 
 **Diseño propuesto.** Una sola acción principal, «Revisar escrito». Al entrar por primera vez se ofrece el asunto ficticio. En visitas posteriores se retoma la última revisión con el párrafo, la fecha y el expediente a la vista. El abogado individual puede empezar sin configurar un equipo.
 
@@ -82,7 +130,34 @@ Se ofrecen «Abrir primera diferencia», «Añadir referencia omitida» y «Desc
 - Ajustes agrupa equipo, permisos, avisos, plantillas, integraciones, sesiones, uso, facturas, exportación y borrado. Cada panel explica a quién afecta el cambio.
 - Vistas y avisos personales, modo de lectura, zoom al 200 %, teclado completo y regreso del foco. El estado se puede comprender sin color. Empezaría por español y conservaría siempre el original de la norma.
 
-## 5. Qué comprueba cada cita
+### Catálogo por fases frente a la competencia
+
+**Tres fases.** *Lanzamiento*: lo que se vende en la beta. *Paridad*: lo que el despacho espera por haberlo visto en otros productos; objetivo, seis meses después de la beta. *Superación*: lo que nadie ofrece bien en España. Entre paréntesis, cuántos de los 11 productos estudiados lo publican ([detalle](fuentes/2026-12-13-competencia-nativos.md)).
+
+| Fase | Función | Condición para entregarla |
+|---|---|---|
+| Lanzamiento | Revisar escrito: identificación, literalidad, tiempo y alcance de cada cita (§6) | Batería del comprobador sellada y superada |
+| Lanzamiento | Artículo a fecha, comparador de redacciones y enlace a la publicación oficial | Proveedor de índice con norma, bloque, versión e intervalo (§27) |
+| Lanzamiento | Asuntos privados y compartidos, tareas, biblioteca de citas y plantillas (6/11) | Aislamiento entre despachos probado (§20) |
+| Lanzamiento | Exportar a Word y PDF con nota al pie y anexo de evidencias | Cita reproducible por un segundo profesional |
+| Lanzamiento | Aviso de reforma ligado a la cita y al párrafo (§7) | Cambios históricos reproducidos sin duplicados |
+| Lanzamiento | MFA, sesiones, exportación completa y borrado | Ensayo de baja y restauración (§22) |
+| Paridad | Complemento de Word para insertar y comprobar citas sin salir del documento (5/11) | Cinco pilotos que redacten en Word. Publicación en AppSource (§26) |
+| Paridad | Documentos del asunto con búsqueda y preguntas sobre ellos (8/11) | Motor E1 y E2 con custodia y lectura probadas (§14) |
+| Paridad | Plazos con recordatorio y calendario de Google u Outlook (6/11) | Alta y cambio con vista previa y aprobación |
+| Paridad | Cómputo de plazos procesales con inhábiles como ayuda revisable | Batería de plazos con casos límite. Siempre confirmación humana |
+| Paridad | Importación de notificaciones de LexNET al asunto (4/11 con LexNET) | Por fichero o correo, sin credenciales del abogado. Presentar escritos queda fuera |
+| Paridad | Seleccionar un correo de Outlook o Gmail y llevarlo al asunto (5/11) | Ámbitos mínimos y, si se exige, evaluación CASA de Google |
+| Paridad | Roles y permisos por asunto, SSO para el plan Despacho (5/11) | Pruebas de revocación |
+| Superación | Revisión tabular: documentos en filas y preguntas en columnas, con pasaje, página y fecha por celda (3/11, ningún español) | Motor E4 y batería de extracción |
+| Superación | Cronología del expediente con prueba documental y contradicciones | Objetivos del motor (§14) |
+| Superación | Informe de segunda lectura firmado por versión | Diseño de §7 construido y medido |
+| Superación | API y servidor MCP para el gestor del despacho (4/11) | Contratos estables y permisos por token |
+| Superación | Portal de cliente para pedir y entregar documentos (3/11) | Solo con demanda pagada y EIPD propia |
+
+**Fuera de la oferta.** Facturación, horas, CRM, firma cualificada y presentación telemática. Lo cubren los gestores (Sudespacho tiene API y MCP). Cotejo los complementa mediante exportación y API.
+
+## 6. Qué comprueba cada cita
 
 **Primera versión propuesta.** Empezar por una selección de texto y documentos digitales de prueba. Detectar referencias explícitas y abreviaturas frecuentes de legislación estatal. En textos escaneados, anunciar las páginas sin leer. Permitir correcciones manuales sin alterar el original.
 
@@ -100,7 +175,7 @@ Cada hallazgo vincula revisión y huella del escrito, página o párrafo, rango 
 
 Editar el borrador crea una revisión. Al volver de Word se cotejan las referencias afectadas, se invalida lo que haya cambiado y se conserva la lectura anterior. Si no se puede establecer correspondencia, solicitar revisión completa. La huella SHA-256 sirve para detectar diferencias de bytes. Por sí sola no acredita autoría, firma ni fecha fehaciente.
 
-## 6. El motivo para volver cada semana
+## 7. El motivo para volver cada semana
 
 **Funcionalidad prioritaria después del cotejo.** Seguir un artículo desde un escrito o una plantilla. Una modificación de la norma solo merece interrumpir al abogado cuando sabe qué parte de su trabajo puede verse afectada.
 
@@ -120,7 +195,7 @@ Una plantilla marcada para revisión avisa al crear un escrito. Se puede consult
 
 **Prueba de aceptación propuesta.** Reproducir cambios históricos conocidos, incluidos uno futuro y una rectificación. Comprobar todos los vínculos esperados, cero duplicados y cero avisos a personas sin acceso. Registrar cuánto tardan en resolverse y cuántos se descartan por irrelevantes.
 
-## 7. La web que enseñaría antes de vender
+## 8. La web que enseñaría antes de vender
 
 **Titular propuesto** · «Comprueba qué decía el artículo cuando se firmó el contrato».
 
@@ -140,7 +215,21 @@ Una plantilla marcada para revisión avisa al crear un escrito. Se puede consult
 
 En el pie incluiría identidad, contacto, aviso legal, privacidad, cookies, términos, accesibilidad y créditos. Evitaría cifras sin muestra, insignias de certificación sin respaldo y pantallas de funciones que aún no se puedan usar.
 
-## 8. Planes y precios que probaría
+### Qué enseña la competencia y qué haría mejor
+
+La competencia pide demo comercial (Harvey, Legora, Lefebvre, Aranzadi) o da una prueba con registro (vLex, Prudencia, LAIER, Maite). Enseña vídeos, calculadoras de impacto (Lefebvre), calculadoras jurídicas gratuitas (Prudencia), comparativas propias (LAIER), estudios sectoriales (Tirant) y resultados en exámenes o índices de terceros (Maite y Prudencia). Ninguna publica una medición reproducible con sus fallos.
+
+| Elemento | Propuesta para Cotejo |
+|---|---|
+| Demostración sin registro | El recorrido de §4 entero en la portada, con la respuesta grabada y sin coste de modelo |
+| Medición pública | Página con lote, fecha, denominadores, cobertura, abstenciones, errores graves y técnicos, y lo que falló. Se actualiza solo con un lote sellado |
+| Herramienta gratuita | «Qué decía este artículo en esta fecha»: una norma, una fecha y su redacción, con la atribución del BOE. Sin generar miles de páginas duplicadas |
+| Centro de confianza | Ubicación por función, subencargados, no entrenamiento, cifrado, retención, incidentes, certificaciones (cuando existan) y documento descargable para el comité del despacho |
+| Precio y coste total | Precio visible para 1, 2, 5 y 10 personas, comparado con la herramienta que el despacho ya paga, no con la competencia |
+| Comparativa honesta | «Cotejo y tu base jurídica»: qué cubre y qué no, sin descalificar a nadie |
+| Estado del servicio | Última sincronización del BOE, incidencias y su historial |
+
+## 9. Planes y precios que probaría
 
 **Oferta profesional propuesta para España.** Euros sin IVA u otros impuestos aplicables. Dos planes de pago. La prueba se abre cuando el tratamiento y la calidad estén validados. Hoy mantendría solo la demostración ficticia sin registro.
 
@@ -153,6 +242,20 @@ En el pie incluiría identidad, contacto, aviso legal, privacidad, cookies, tér
 
 **Ejemplos mensuales.** Tres personas pagan 108 €, cinco pagan 166 € y diez pagan 311 €. Solo tras comprobar renovaciones ofrecería el año por diez mensualidades, 390 € o 790 € más 290 € por plaza extra. Reservaría equipos mayores para evaluación individual.
 
+### Referencias publicadas el 13/12/2026
+
+| Producto | Precio publicado | Qué incluye |
+|---|---|---|
+| LAIER | Pro 19,99 €/mes más IVA. Business 29,99 €/usuario | Chat, revisión de contratos, expedientes, archivo y portal |
+| Prudencia | Pro 79 €/mes. Teams 138 €/mes para 2-5 y 59 € por usuario extra | Citas verificadas, radar, expedientes, plazos y Word |
+| Maite | Max desde 125 €/mes, sin IVA | Documentos, biblioteca y expedientes |
+| Sudespacho | 35,95, 49,96 y 89,95 €/mes sin IVA | Gestor completo; IA de terceros por MCP |
+| vLex | De 1.992 a 6.780 €/año | Base jurídica; 6.780 € con Vincent completo |
+| Harvey | «Varios cientos de dólares por usuario y mes» | Plataforma completa, despacho grande |
+| Lefebvre, Aranzadi, Tirant, Legora | No publicado | Demo o clave de prueba |
+
+**Lectura.** Los 39 € del plan Profesional quedan por debajo de Prudencia y Maite y por encima de LAIER. Se justifican como complemento que no obliga a cambiar de base ni de gestor. Cuando exista la fase de paridad de §5, probaría un plan **Despacho Plus** de 49 €/usuario con Word, documentos del asunto, plazos y SSO. Es una hipótesis que hay que validar con los pilotos, no un precio decidido.
+
 ### Reglas que publicaría junto al precio
 
 - Una revisión cubre una versión de hasta 50 páginas digitales y 20 MB. Reabrirla, descargarla o consultar una fuente no consume otra. Una versión modificada se confirma antes de procesarla. Un artículo repetido en varios asuntos cuenta una sola vez por despacho.
@@ -160,7 +263,7 @@ En el pie incluiría identidad, contacto, aviso legal, privacidad, cookies, tér
 - Renovación mensual explícita, prorrateo visible al añadir plazas y reducciones al renovar. Cancelación en ajustes. Segundo factor, cifrado, privacidad y salida de datos en ambos planes.
 - OCR masivo, dictámenes e integraciones de pago quedan fuera. No cobraría suplementos hasta disponer de coste por página, calidad y aceptación.
 
-## 9. Cuánto tendría que ahorrar y costar
+## 10. Cuánto tendría que ahorrar y costar
 
 **Valor para el abogado.** Con una hora de tiempo útil valorada en 60 €, el plan de 39 € se justifica al ahorrar 39 minutos al mes. Con seis escritos, 6,5 minutos por escrito. A 40 €/hora hacen falta 58,5 minutos al mes. Son hipótesis de tiempo recuperable. La entrevista debe comprobar si ese tiempo se aprovecha.
 
@@ -180,7 +283,7 @@ El [lote de desarrollo T44B](../evidencia/2026-12-12-brazos.md) costó 0,712625 
 
 **Umbral de rentabilidad ilustrativo.** Con 3.000 € mensuales de fijos completos y el margen objetivo hacen falta 103 cuentas individuales o 51 despachos de dos. Con pago anual individual el ingreso mensual baja a 32,50 € y el máximo variable a 8,125 €. Medir uso intensivo y soporte antes de descontar. En las plazas adicionales de 29 €, el coste variable objetivo baja a 7,25 €. No contar dos veces infraestructura, soporte ni impuestos.
 
-## 10. Cómo conseguir y evaluar diez pilotos
+## 11. Cómo conseguir y evaluar diez pilotos
 
 **Hipótesis de captación.** Buscar seis profesionales individuales y cuatro equipos de dos a diez, preferentemente con al menos seis revisiones al mes. El socio decide la compra, quien prepara el escrito prueba el flujo y un segundo profesional comprueba si puede reconstruir el resultado.
 
@@ -201,13 +304,15 @@ Preguntar por la última cita que hubo que corregir, minutos empleados, coste de
 
 Medir por despacho y por semana la secuencia ejemplo, inicio, cita abierta, revisión exportada y vuelta. Usar contadores sin nombres, textos ni identificadores de clientes. Si ahorra tiempo pero no se repite, probar el complemento de Word. Si se repite sin ventas, contrastar presupuesto y frecuencia antes de reducir precio. Diez pilotos orientan la decisión, sin representar el mercado español.
 
-## 11. Qué tiene que demostrar el chat
+## 12. Qué tiene que demostrar el chat
 
 **Base construida del Plan 1.** T1–T4 cubren tipos, normalización, vigencia y auditoría. T5–T7 aportan conector, Postgres y presupuesto. T8–T11 unen planificación, recuperación, respuesta, historial e interfaz. El evaluador incorpora controles, casos de prueba y reglas posteriores al diseño inicial.
 
 La pregunta se resuelve en la copia local. El verificador previo comprueba si hay evidencia suficiente. El redactor propone frases y la auditoría retira las que pierden respaldo, incluida una cifra que se haya recortado. La interfaz transmite progreso y muestra solo la respuesta auditada. Devuelve motivos diferentes para falta de evidencia, datos insuficientes, fallo técnico y límite de gasto.
 
 ### Secuencia vigente de medición
+
+**Estado a 13/12/2026.** Los pasos 1 a 3 están hechos y documentados en la [evidencia de la búsqueda local](../evidencia/2026-12-12-busqueda-local.md), con las correcciones de la auditoría A09. Queda el paso 4.
 
 1. **Desempate T66.** Mantener la clasificación de normas y usar relevancia del título dentro de cada clase. T65 ya pasó la repetición de carga informativa sin errores. Con 100 búsquedas simultáneas, el percentil 95 fue de 346 a 395 ms según el grupo de conexiones. Esto mide la búsqueda aislada.
 2. **Control de recuperación.** Repetir la carga tras el candidato y hacer una única remedición, concurrencia uno, tres réplicas. Si la peor queda por debajo de 61/80, parar y documentarlo. Sin ajustar más contra v1.1 ni recurrir al BOE en vivo para resolver consultas.
@@ -216,7 +321,7 @@ La pregunta se resuelve en la copia local. El verificador previo comprueba si ha
 
 Rigen el [prerregistro](../../eval/PRERREGISTRO.md) y [D20, D30 y D31](../DECISIONES.md). Los jueces v2 y v3 no son comparables. Un resultado negativo también se conserva.
 
-## 12. Corpus, búsqueda y calidad del comprobador
+## 13. Corpus, búsqueda y calidad del comprobador
 
 **Prioridad técnica compartida.** Crear un índice por artículo y por versión para buscador, chat, alertas y expedientes. T56 ya genera trozos con jerarquía, huella y manifiesto por fecha. Conservar todas las procedencias como `norma#bloque#version#parte`, con intervalos, derogación y fecha de actualización. Resolver las 68 normas futuras sin trozos de #0013 y mostrarlas como futuras.
 
@@ -231,7 +336,7 @@ Rigen el [prerregistro](../../eval/PRERREGISTRO.md) y [D20, D30 y D31](../DECISI
 
 Primero [EUR-Lex](../conocimiento/paginas/eurlex.md), con alta aceptada y prueba de versiones, aplicación, idioma y transposición. Después, escoger boletines autonómicos según los fallos de los pilotos. Evaluar DGSJFP, Consejo de Estado, DGT, TEAC, convenios y TC individualmente. Jurisprudencia de CENDOJ queda fuera hasta acreditar acceso y reutilización. Cada alta exige licencia, límites, identificación, sincronización y pruebas propias. Véanse [recuperación](../conocimiento/paginas/recuperacion.md) y [fuentes](../conocimiento/paginas/reutilizacion-fuentes.md).
 
-## 13. El motor de expedientes por etapas
+## 14. El motor de expedientes por etapas
 
 El [plan técnico del motor](../superpowers/plans/2026-12-12-motor-expedientes.md) y su [diseño con la revisión v4](../superpowers/specs/2026-12-12-motor-expedientes-design.md) permiten pasar del escrito aislado al expediente sin duplicar la custodia. La lectura integral sigue pendiente.
 
@@ -249,7 +354,7 @@ El [plan técnico del motor](../superpowers/plans/2026-12-12-motor-expedientes.m
 
 **Objetivos propuestos en el diseño.** OCR ≤2 % de error de caracteres y ≤0,5 % en campos críticos. Hechos ≥95 % de precisión y ≥80 % de cobertura. Contradicciones ≥90 % de precisión y ≥70 % de detección. El dictamen necesita una batería jurídica independiente y márgenes de confianza fijados antes del ensayo.
 
-## 14. Secreto profesional y legitimación
+## 15. Secreto profesional y legitimación
 
 **Mapa de diligencia para un SaaS B2B en España.** Requiere revisión de asesoría española sobre la actividad, los contratos y la configuración finales. Diferenciar obligaciones legales, obligaciones asumidas por contrato y salvaguardas elegidas para el producto. El diseño no acredita cumplimiento.
 
@@ -265,7 +370,7 @@ El [Estatuto de la Abogacía, arts. 21 a 23](https://www.boe.es/buscar/act.php?i
 
 **Medidas de producto.** Asuntos reservados, acceso del soporte excepcional, autorizado, temporal y registrado. No pedir originales por correo para resolver incidencias. Canal separado para requerimientos oficiales, validación de su alcance y aviso al despacho cuando sea lícito. Ninguna función firma, presenta escritos o crea una relación abogado-cliente con el visitante.
 
-## 15. Protección de datos en cada tratamiento
+## 16. Protección de datos en cada tratamiento
 
 Aplicar el [RGPD](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807) y la [LOPDGDD](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673#a10) desde el diseño. Elaborar diagramas de flujo y registros de actividades para responsable y encargado. El art. 30.5 exige el registro para el tratamiento habitual de expedientes, incluso por debajo de 250 empleados.
 
@@ -275,7 +380,7 @@ Aplicar el [RGPD](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807) y la [
 4. **Derechos.** Canal identificable, verificación proporcionada, registro y derivación inmediata al despacho cuando corresponda. Para fines propios, contestar en un mes salvo prórroga motivada conforme al art. 12. Proteger derechos de terceros al entregar copias.
 5. **Minimización.** Política de retención por clase de dato y asunto. Incluir cachés, índices, copias, pruebas, herramientas de soporte y trazas. Seudonimizar reduce exposición. La posibilidad de reidentificación mantiene las obligaciones.
 
-## 16. Contratos, transferencias y salida
+## 17. Contratos, transferencias y salida
 
 **Paquete de compra profesional.** Entregar antes del alta los términos del servicio, encargo, anexo técnico, lista de proveedores, niveles de soporte, condiciones de devolución y un ejemplo de exportación. Conservar aceptación, versión y fecha.
 
@@ -291,7 +396,7 @@ Analizar si Cotejo es servicio de tratamiento de datos del [Reglamento de Datos,
 
 Exportar originales y versiones, índices CSV/JSON, citas, eventos, notas y permisos en un ZIP cifrado con manifiesto y huellas. Probar reimportación y recuentos. Al finalizar, devolver o borrar según instrucciones y obligaciones legales, gestionar bloqueo si corresponde, caducidad de copias y constancia de eliminación. Distinguir cancelación del cobro, cierre de acceso y fin de la ventana de salida.
 
-## 17. Inteligencia artificial y fuentes jurídicas
+## 18. Inteligencia artificial y fuentes jurídicas
 
 **Antes de publicar una función de IA**, inventariar finalidad, modelo, versión, datos, límites, riesgos y papel de Cotejo como posible proveedor del sistema y del despacho como responsable del despliegue. Contratar un modelo externo no resuelve la clasificación del producto.
 
@@ -301,16 +406,28 @@ Exportar originales y versiones, índices CSV/JSON, citas, eventos, notas y perm
 
 Mantener matriz de permisos por fuente para extracción, almacenamiento, redistribución, vectores y explotación comercial. Revisar derechos sobre bases, obras de terceros y datos personales, incluyendo prohibiciones de reidentificación. No incorporar fondos editoriales por tener una suscripción. Revisar también licencias de componentes, plantillas, tipografías, fotografías, pesos y conjuntos de entrenamiento.
 
-## 18. Web, contratación y facturación en España
+### Novedades comprobadas el 13/12/2026
+
+Detalle, artículos y fuentes oficiales en el [dossier legal](fuentes/2026-12-13-marco-legal.md). Requiere revisión de asesoría: no es dictamen.
+
+- **Reglamento de IA y Ómnibus Digital.** El Reglamento (UE) 2026/1744 aplaza el alto riesgo del anexo III al 02/12/2027 y el del anexo I al 02/08/2028, y rebaja el art. 4 a «apoyar la alfabetización». Un asistente para abogados queda fuera del anexo III.8.a mientras no se venda a órganos judiciales ni de resolución alternativa. Documentar esa evaluación por escrito. El proyecto de ley orgánica de gobernanza de la IA (AESIA) está en el Congreso; su régimen sancionador final, sin confirmar.
+- **Transferencias.** El Marco de Privacidad UE-EE. UU. sigue vigente tras la sentencia del Tribunal General de 03/09/2025. El recurso C-703/25 P está pendiente. Plan B: ningún contenido de clientes por rutas de EE. UU.; Bedrock o Vertex en la UE (§23).
+- **Deontología.** La Circular interpretativa 3/2026 del CGAE sobre IA y deber de verificación existe, pero `abogacia.es` devolvió un desafío antibots: su contenido queda pendiente de lectura manual antes de redactar los textos de la web.
+- **Ciberresiliencia (CRA).** Notificación de vulnerabilidades desde el 11/09/2026 y aplicación completa el 11/12/2027. Su encaje en un SaaS puro, sin confirmar. NIS2: transposición española sin confirmar.
+- **Productos defectuosos.** La Directiva (UE) 2024/2853 trata el software como producto y su transposición vencía el 09/12/2026. No se ha encontrado la ley española. Revisar seguro de responsabilidad, registro de actualizaciones y trazabilidad.
+- **Reutilización.** La licencia del BOE permite uso comercial con la atribución de §18 y excluye la Biblioteca Jurídica Digital. Nada de descarga masiva del CENDOJ: su reutilización exige acuerdo.
+- **Marca.** OEPM, 127,88 € la primera clase en presentación electrónica y 82,84 € cada clase siguiente. EUIPO, 850 € una clase, 50 € la segunda y 150 € desde la tercera. Clases probables 9, 42 y 45. Buscar anterioridades antes de fijar el nombre.
+
+## 19. Web, contratación y facturación en España
 
 **Antes de captar interesados.** Definir titular, forma jurídica, alta fiscal y, si procede, mercantil y de Seguridad Social. Revisar marca en OEPM y EUIPO, dominio y cesiones de derechos de colaboradores. Estudiar seguros de responsabilidad tecnológica, profesional cuando corresponda y ciberriesgo.
 
 - [LSSI, arts. 10, 20 a 22 y 27 a 28](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758). Identidad, NIF, domicilio, contacto, registro cuando corresponda, precios e impuestos. Política de privacidad por formulario. Empezar sin rastreadores comerciales. Si se usan cookies opcionales, consentimiento previo, rechazo igual de accesible y retirada. Evitar correo comercial no solicitado incluso B2B. Documentar autorización o excepción aplicable y oposición gratuita.
 - **Contrato.** Definir uso profesional, cobertura, deber de revisión, disponibilidad, soporte, propiedad de documentos, licencias, límites de responsabilidad legalmente válidos, renovación, cambios, suspensión, baja, ley y foro. Facilitar corrección de datos, condiciones descargables y confirmación. Si se admite consumo, revisar información, desistimiento, garantías y contratación digital antes de abrir. Evaluar [Ley 11/2023](https://www.boe.es/buscar/act.php?id=BOE-A-2023-11022), alcance B2C y exención para microempresas de servicios. Adoptar WCAG 2.2 AA como objetivo.
 - **Cobro propio.** Pasarela alojada sin datos del expediente y facturación mediante proveedor fiscal. Verificar IVA, Canarias, Ceuta, Melilla, regímenes forales y ventas UE según destinatario. Conservar facturas y rectificativas con calendario propio.
-- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. Revisar [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701), convalidación, exclusiones y cambios con asesoría. Crear software de facturación para terceros activaría obligaciones propias del productor. Aplazarlo.
+- **Dos calendarios.** Para operaciones B2B sujetas, el [RD 238/2026](https://www.boe.es/buscar/act.php?id=BOE-A-2026-7295) y la [Orden HAC/1028/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-20587) sitúan la aplicación general el 06/10/2027 si se superan ocho millones de euros de operaciones el año anterior y el 06/10/2028 para el resto. Para sistemas informáticos de facturación de usuarios obligados, la [AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html) señala adaptación antes del 06/10/2028. El [RDL 43/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-24701) aplaza la adaptación de los sistemas de facturación del RD 1007/2023 para hacerla coincidir con la factura electrónica obligatoria (texto del BOE leído el 13/12/2026). Revisar convalidación, exclusiones y cambios con asesoría. El cobro con Stripe no acredita Verifactu: elegir un emisor de facturas adaptado. Crear software de facturación para terceros activaría obligaciones propias del productor. Aplazarlo.
 
-## 19. Seguridad exigible antes de admitir expedientes
+## 20. Seguridad exigible antes de admitir expedientes
 
 **Condición del proyecto.** En el entorno local solo demostraciones ficticias o material autorizado sin datos de terceros. Antes de recibir asuntos de clientes se exige evidencia de cada control, revisión independiente y resolución de los puntos legales. La aprobación de una pantalla no cubre el tratamiento completo.
 
@@ -324,7 +441,22 @@ Mantener matriz de permisos por fuente para extracción, almacenamiento, redistr
 
 El mapa de reidentificación permanece separado. Una edición, cambio de permisos, detectores, política, OCR o destinatario invalida la aprobación. Antes del análisis externo, exigir **cero identificadores críticos expuestos** en la batería y detección propuesta de nombres ≥97 % por mención. Informar riesgo por expediente con intervalo de confianza. Documentar que una aprobación de envío no crea por sí misma una base jurídica.
 
-## 20. Operación, incidentes y continuidad
+### Centro de confianza y certificaciones
+
+**Lo que publican los demás.** Lefebvre enlaza certificados de ISO 27001, ISO 42001, ISO 9001 y ENS. Tirant declara ISO 27001 e ISO 9001 con servidores propios. Aranzadi publica ENS de categoría alta para Fusión. Harvey y Legora suman ISO 27001, ISO 42001, SOC 2 tipo II, SSO, retención configurable y cifrado con clave del cliente en sus planes mayores. Maite, Prudencia y LAIER declaran RGPD, cifrado y no entrenamiento, sin certificación publicada.
+
+| Momento | Qué publicaría o certificaría | Por qué |
+|---|---|---|
+| Antes de la beta | Página de seguridad con ubicación por función, subencargados, no entrenamiento, cifrado en tránsito y en reposo, MFA, retención, incidentes y contacto. Documento descargable para el comité del despacho | Iguala a los nativos españoles. Lo pide cualquier despacho antes de subir un expediente |
+| Antes de la beta | Prueba de intrusión externa con informe resumido y corrección de lo crítico | Ninguna garantía de §20 vale sin una prueba independiente |
+| Al lanzar el plan Despacho | SSO con SAML u OIDC y registro de accesos consultable por el titular | Harvey y Legora lo ofrecen; lo exige un despacho con varias personas |
+| 12 a 18 meses | Certificación ISO 27001 con entidad acreditada por ENAC, sobre el alcance real del servicio | Iguala a Lefebvre y Tirant. Sin ella, se pierden despachos medianos |
+| Solo si se vende al sector público | ENS de la categoría que exija el contrato | Aranzadi y Lefebvre lo tienen. Encarece la operación |
+| Después | ISO 42001 (gestión de la IA) y SOC 2 si hay clientes internacionales | Diferencia con los nativos; no es requisito en España hoy |
+
+**Coste.** Auditoría, consultoría y mantenimiento de cada certificación: pedir al menos dos presupuestos. No hay cifra oficial publicada que sirva de referencia, y no la invento. Las certificaciones del proveedor de nube (AWS ENS alto en España, ISO 27001 de Hetzner, Neon o Vercel) no certifican Cotejo: solo cubren su parte.
+
+## 21. Operación, incidentes y continuidad
 
 **Responsable inicial propuesto.** El propietario designa un responsable de servicio y un sustituto antes de admitir clientes. Contratar administración si no hay guardia suficiente. Ofrecer soporte en horario laboral peninsular y una vía urgente para incidentes. Evitar garantías de disponibilidad sin medición y capacidad de respuesta.
 
@@ -341,7 +473,7 @@ Contener, preservar evidencias mínimas, identificar afectados, comunicar, recup
 
 Un error jurídico grave tiene su propio circuito. Retirar la versión afectada, localizar revisiones dependientes, avisar por canal privado y ofrecer nueva comprobación sin alterar el histórico.
 
-## 21. Qué se guarda y cuándo se elimina
+## 22. Qué se guarda y cuándo se elimina
 
 **Política inicial a negociar.** Los plazos de esta tabla son objetivos operativos para validar en la EIPD y el contrato. La instrucción del responsable, la finalidad, la obligación legal y las órdenes de conservación documentadas determinan cada plazo efectivo. Dar de baja a un usuario revoca su acceso sin llevarse el archivo común.
 
@@ -358,7 +490,7 @@ Un error jurídico grave tiene su propio circuito. Retirar la versión afectada,
 
 Si una obligación impide suprimir, aislar la parte afectada, registrar motivo, responsable y fecha de revisión. Facturación, prueba de contratación y conservación legal tienen calendario propio. Explicar al despacho las copias enviadas a sus servicios externos y quién puede eliminarlas.
 
-## 22. Dónde montaría cada parte
+## 23. Dónde montaría cada parte
 
 **Recomendación.** Mantener la demo local mientras se valida el flujo. Para el piloto profesional elegiría Hetzner en Alemania con aplicación y procesos documentales separados, Postgres y almacenamiento privado. Usaría Bedrock UE solo si supera la validación del modelo y del contrato. Si nadie asume la administración diaria de Postgres, probaría primero Neon Frankfurt y mediría los tiempos entre aplicación y base.
 
@@ -372,7 +504,19 @@ Si una obligación impide suprimir, aislar la parte afectada, registrar motivo, 
 
 Si un cliente exige servicios gestionados en una sola nube, pediría también oferta para contenedores, RDS PostgreSQL, S3, gestión de claves y Bedrock en AWS. No hay presupuesto cerrado para esa opción.
 
-## 23. Arquitectura del piloto profesional
+### Dónde se ejecuta el modelo
+
+**Comprobado el 13/12/2026 en la documentación de Anthropic:** la API directa no ofrece inferencia en la UE (`inference_geo` admite `us` y `global`). Por eso la demo local con la API directa no puede recibir contenido de clientes. Para clientes, Claude vía **Bedrock** con perfil geográfico `eu.` (los destinos incluyen Madrid según modelo; falta confirmar el origen) o **Vertex AI** en la multirregión `eu`. Alternativa europea: Mistral con su punto de acceso en la UE. Detalle y precios en el [dossier de plataformas](fuentes/2026-12-13-plataformas.md).
+
+| Opción | A favor | En contra |
+|---|---|---|
+| A · Hetzner (Alemania) + Bedrock UE | Lo más barato (≈ 113-132 €/mes de servidores, §25). Contenedores y Postgres estándar | Administración, parches, copias y guardia propias |
+| B · AWS en Madrid (RDS, objetos, Bedrock UE) | Un solo contrato, ENS alto anunciado para la región (comprobar el alcance de cada servicio en el certificado) y datos en España | Más caro: ≈ 350-450 USD/mes para el piloto sin modelo, estimación sin precio oficial de RDS en Madrid |
+| C · Vercel (portada) + Neon Frankfurt | Menos operación | Vercel no tiene región en Madrid; dos proveedores más y latencia entre ellos |
+
+La elección es del propietario. Recomiendo A para el piloto si alguien asume la administración, y B si el primer cliente exige ENS o un solo proveedor.
+
+## 24. Arquitectura del piloto profesional
 
 **Separación por tipo de dato.** Un solo dominio comercial y orígenes diferenciados para la web y la aplicación. La primera puede compartir proveedor con la segunda con aislamiento de despliegues. Un sitio estático en Vercel tendría sentido si aporta suficiente autonomía editorial para justificar otro proveedor.
 
@@ -384,7 +528,7 @@ Si un cliente exige servicios gestionados en una sola nube, pediría también of
 
 **Salida del proveedor.** Contenedores reproducibles, PostgreSQL estándar, adaptadores para objetos, identidad y modelos, migraciones aditivas y restauración probada en un entorno independiente. Si se aloja en Neon, medir la latencia entre proveedores y limitar conectividad. Revisar costes y transferencias antes de mover datos. «UE» describe una ubicación elegida. No implica procesamiento exclusivo en España.
 
-## 24. Presupuesto de infraestructura y capacidad
+## 25. Presupuesto de infraestructura y capacidad
 
 **Estimaciones de diseño a 12/12/2026.** Cada proveedor factura en su moneda. Importes sin impuestos, sin cambio de divisa y sin compromisos de disponibilidad. Confirmar disponibilidad y cotización por centro. La ficha de servidores incluye avisos de falta de disponibilidad.
 
@@ -401,13 +545,13 @@ Fuentes de tarifa · [Servidores](https://www.hetzner.com/cloud/regular-performa
 
 Los 528.210 vectores de T57 de 3.072 dimensiones requieren 6,49 GB solo en valores de 32 bits. [pgvector](https://neon.com/docs/extensions/pgvector) limita HNSW e IVFFlat a 2.000 dimensiones con `vector` y 4.000 con `halfvec`. Conservar originales, comparar candidatos en media precisión y reordenación completa contra búsqueda exacta. Medir RAM, índice, versiones, latencia, recuperación, tamaño de copia y tiempo de restauración. La estimación preliminar de 25–45 € no presupuestaba este despliegue separado.
 
-## 25. Qué integraría y qué quitaría del lanzamiento
+## 26. Qué integraría y qué quitaría del lanzamiento
 
 La primera entrega debe funcionar con un archivo local y una descarga de Word. La identidad de terceros, la importación y la escritura externa tienen permisos y riesgos diferentes. Ninguna integración es requisito comercial para probar el cotejo.
 
 | Orden | Capacidad | Decisión de producto |
 |---|---|---|
-| 1 | Word y PDF | Consolidar la descarga que ya existe, notas fijadas a versión, estilos del despacho y comparación al recibir cambios. Probar un complemento de Word si al menos cinco pilotos trabajan allí y pierden tiempo al cambiar de ventana. |
+| 1 | Word y PDF | Consolidar la descarga que ya existe, notas fijadas a versión, estilos del despacho y comparación al recibir cambios. Probar un complemento de Word si al menos cinco pilotos trabajan allí y pierden tiempo al cambiar de ventana. Lo publican Tirant, Harvey, Legora y Prudencia (§2). Su distribución pasa por AppSource y sus requisitos de validación; la certificación Microsoft 365 App Compliance, sin confirmar si es obligatoria. |
 | 2 | Acceso y documentos | Mantener acceso propio. Validar Google y Microsoft en producción tras marca, dominio, privacidad y revisiones. Drive ha listado archivos de prueba. Verificar importación completa y OneDrive con datos ficticios. Separar SharePoint empresarial. |
 | 3 | Correo | Conservar .eml y adjuntos. Priorizar seleccionar un mensaje en Gmail u Outlook. Revisar ámbitos efectivos, autorización del administrador y posible evaluación CASA. Evitar permiso general de lectura por comodidad. |
 | 4 | Agenda y tareas | Agenda local, recordatorios y exportación ICS con plazos manuales. Crear eventos externos tras vista previa y aprobación. Mostrar conflictos si se mueve un evento. Evaluar Tasks, To Do, Meet y Teams según frecuencia. |
@@ -415,9 +559,9 @@ La primera entrega debe funcionar con un archivo local y una descarga de Word. L
 
 **Contrato de uso.** Por servicio, mostrar cuenta, permisos, último éxito, conflictos y desconexión. Solicitar lo mínimo al usar cada función, proteger autorizaciones, gestionar caducidad y explicar qué datos permanecen al desconectar. Un cambio de destinatario o versión exige nueva aprobación. Conservar recibo del proveedor sin texto confidencial. Evitar reenvíos si se desconoce el resultado.
 
-**Dejar fuera.** LexNET y presentación telemática, cálculo procesal automático, firma cualificada, facturación para terceros, sincronización integral de buzones, portal de cliente, cronómetro, CRM completo, aplicación móvil nativa y dictamen autónomo. Reabrir cada módulo con demanda pagada, coste, responsabilidad y requisitos propios. Para firma, justicia digital o sector público exigir revisión específica de eIDAS, condiciones de conexión, ENS y contratación aplicable.
+**Dejar fuera del lanzamiento.** Presentación telemática, cálculo procesal automático sin revisión, firma cualificada, facturación para terceros, sincronización integral de buzones, cronómetro, CRM completo, aplicación móvil nativa y dictamen autónomo. La importación de notificaciones de LexNET y el cómputo de plazos como ayuda revisable pasan a la fase de paridad, y el portal de cliente a la de superación (§5). Reabrir cada módulo con demanda pagada, coste, responsabilidad y requisitos propios. Para firma, justicia digital o sector público exigir revisión específica de eIDAS, condiciones de conexión, ENS y contratación aplicable.
 
-## 26. Cómo conectar las piezas que ya existen
+## 27. Cómo conectar las piezas que ya existen
 
 La prioridad de ingeniería es que la web y el núcleo hablen de la misma versión. Acordar los campos de entrada y salida sin importar el código interno del núcleo en la web. Completar una tarea de principio a fin antes de activar otro menú.
 
@@ -426,43 +570,65 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 | Artículo a fecha | Ampliar el proveedor de índice para devolver norma, bloque, pasaje, intervalo y marca de copia. El selector de texto aparece solo si existe proveedor. En pruebas, el artículo histórico sobrevive al copiar el enlace público sin incluir fechas privadas. |
 | Cotejo reproducible | Ampliar el contrato de comprobación, hoy basado en documento y observaciones, con revisión, fecha, estados y motivo por hallazgo. Probar citas con elipsis, operadores y unidades. El núcleo exige al menos 25 caracteres y cuatro palabras por fragmento para acreditar literalidad. |
 | Respuesta y coste | Versionar los eventos del chat (SSE) antes de añadir EUR-Lex y mantener compatibilidad con los folios BOE. Separar causas de abstención. Un importe ausente se muestra como desconocido. Conciliar las reservas con los cargos y los errores con la cuota comercial. |
-| Suscripción | La configuración actual de la web limita consultas diarias por cuenta y puede descontar una petición interrumpida. Crear saldo mensual por despacho y un registro de devoluciones antes de prometer los límites del apartado 8. Mantener protección diaria independiente y explicarla. |
+| Suscripción | La configuración actual de la web limita consultas diarias por cuenta y puede descontar una petición interrumpida. Crear saldo mensual por despacho y un registro de devoluciones antes de prometer los límites del apartado 9. Mantener protección diaria independiente y explicarla. |
 | Documentos y avisos | Verificar migración al repositorio único, historial de permisos y alertas generadas solo tras una sincronización completa. Conciliar trabajos y envíos al reiniciar. |
 
 **Criterio de entrega.** Empezar por una prueba que falle y aplicar el cambio mínimo. Validar entradas con esquemas, contrastar con Postgres real aislado y comprobar teclado, móvil, errores y permisos. Conservar código y configuración medidos, informes sin sobrescribir y una vía para volver a la versión anterior.
 
 **Referencias.** En la rama web, `web/config/indice.ts`, `web/lib/nucleo/contratos.ts` y `web/config/planes.ts`. En el núcleo, [literalidad](../../src/core/quotes.ts), [auditoría](../../src/core/audit.ts) y [evaluador](../../eval/judge.ts).
 
-## 27. Noventa días con decisiones de continuidad
+## 28. Noventa días con decisiones de continuidad
 
 **Horizontes orientativos.** El calendario organiza trabajo en paralelo. Una fecha no autoriza el paso a datos reales. Con una sola persona disponible, respetaría el orden de las dependencias y reduciría alcance.
 
 | Horizonte y responsable | Trabajo prioritario | Condición de salida |
 |---|---|---|
-| Días 1–15 · Propietario y núcleo | Confirmar segmento y marca provisional, entrevistar, recoger tiempos de referencia y encargarse de T66. Preparar batería del comprobador. | Resultado del control documentado y cinco profesionales dispuestos a probar el ejemplo. Si falla la búsqueda, detener su ensayo y continuar únicamente con flujos independientes. |
+| Días 1–15 · Propietario y núcleo | Confirmar segmento y marca provisional, entrevistar y recoger tiempos de referencia. Preparar la batería del comprobador y la v1.2 ciega. Elegir la opción de alojamiento de §23. | Resultado del control documentado y cinco profesionales dispuestos a probar el ejemplo. Si falla la búsqueda, detener su ensayo y continuar únicamente con flujos independientes. |
 | Días 16–30 · Producto y web | Fecha por cuestión, enlace a redacción concreta, selección de texto, estados del cotejo, informe de ejemplo y recorrido por teclado. | De una frase a una nota al pie reproducible. Revisar referencias omitidas y erróneas con la batería fijada. Sin promesa de calidad general del chat. |
-| Días 31–60 · Producto y asesoría | Diez pilotos de investigación con materiales ficticios, revisión entre compañeros, vigilancia por asunto y pruebas de cambios históricos. Preparar contratos, EIPD y condiciones de proveedores. | Ahorro, repetición y errores del apartado 10 registrados. Si falla la utilidad, corregir antes de añadir módulos. |
+| Días 31–60 · Producto y asesoría | Diez pilotos de investigación con materiales ficticios, revisión entre compañeros, vigilancia por asunto y pruebas de cambios históricos. Preparar contratos, EIPD y condiciones de proveedores. | Ahorro, repetición y errores del apartado 11 registrados. Si falla la utilidad, corregir antes de añadir módulos. |
 | Días 61–90 · Operaciones y dirección | Prueba de carga en ubicación elegida con datos sintéticos, coste real, restauración, baja completa, revisión jurídica e independiente y rutina de soporte. | Si todas las garantías pasan, abrir beta profesional limitada a funciones validadas. Si faltan, mantener demostración. La venta exige además contratación, cobro y soporte listos. |
 
 **Decisión al terminar.** Continuar si el trabajo se repite, tres despachos pagan cuando sea posible cobrar y el margen es defendible. Si la venta no puede abrirse, registrar intención de pago por separado. Si falta jurisprudencia en la mayoría de tareas, reconsiderar el segmento o priorizar licencias. Si predominan fallos de lectura, invertir en cobertura documental antes de probar nuevos modelos.
 
 El chat general, el comprobador y el motor requieren validaciones distintas. Un módulo sin medir permanece oculto aunque otro se pueda vender.
 
-## 28. Control de lanzamiento y trazabilidad
+## 29. Control de lanzamiento y trazabilidad
 
 **Quién firma la salida.** El propietario decide nombre, dominio, presupuesto, planes y proveedor. Asesoría valida marco jurídico y fiscal. Ingeniería aporta resultados reproducibles y administración de sistemas. Un revisor independiente comprueba las garantías y un jurista valida lo que exige criterio jurídico.
 
 | Antes de | Evidencia mínima a conservar |
 |---|---|
 | Publicar | Identidad, derechos y atribuciones, textos legales revisados, accesibilidad, inventario de cookies, ejemplo reproducible y coberturas exactas. |
-| Admitir expedientes o conectar servicios reales del despacho | Contratos y subencargos, EIPD, clasificación de IA, ubicación y retención verificadas, controles de los apartados 19 a 21, salida autorizada, restauración, revocación y baja ensayadas. Revisión sectorial de ENS, NIS2 y otras obligaciones si cambia el cliente o la actividad. |
+| Admitir expedientes o conectar servicios reales del despacho | Contratos y subencargos, EIPD, clasificación de IA, ubicación y retención verificadas, controles de los apartados 20 a 22, salida autorizada, restauración, revocación y baja ensayadas. Revisión sectorial de ENS, NIS2 y otras obligaciones si cambia el cliente o la actividad. |
 | Cobrar | Oferta validada, sistema fiscal, prueba de factura y abono, cuotas comerciales, cancelación, soporte, seguros evaluados y coste por cuenta medido. |
 | Ampliar funciones | Medición propia, revisión de fuentes, cambio contractual si procede, responsable, criterio de retirada y comunicación de incidentes. |
 
+### Lista de lanzamiento por áreas
+
+Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pendiente.
+
+| Área | Hecho | Falta para la beta profesional | Quién decide |
+|---|---|---|---|
+| Empresa y marca | Nombre provisional | Forma jurídica, alta fiscal, dominio, búsqueda de anterioridades y registro en la OEPM (§18), seguros | Propietario |
+| Legal y contratos | Mapa de diligencia (§15 a §19) | Condiciones solo para profesionales, encargo del art. 28, lista de subencargados, aviso legal, privacidad, cookies, evaluación «no alto riesgo» por escrito, lectura de la Circular 3/2026 | Propietario con asesoría |
+| Protección de datos | Diseño de roles y retención (§16 y §22) | Registro de actividades, EIPD de referencia, canal de derechos, ensayo de brecha en 72 h | Propietario con asesoría |
+| Seguridad | Aislamiento diseñado, tokens cifrados en la rama web | Controles de §20 probados, página de seguridad, prueba de intrusión externa, MFA obligatorio | Ingeniería y revisor independiente |
+| Infraestructura | Demo local | Opción A o B de §23 contratada, copias y restauración ensayadas, monitorización y secretos | Propietario |
+| Corpus | 12.504 normas del BOE, sincronización diaria a las 12:00 | 68 normas futuras sin trozos (#0013), normas aún no consolidadas, EUR-Lex | Ingeniería |
+| Chat | Medido en desarrollo (§3) | v1.2 ciega sellada y superada, verificador sin salidas inválidas (#0009) | Ingeniería con el prerregistro |
+| Comprobador de escritos | Diseño (§6) | Batería de 100 escritos y 500 referencias, cero coincidencias falsas observadas | Ingeniería |
+| Workspace | Rama web con asuntos, archivos, versiones y Word | Fase de lanzamiento de §5 conectada al núcleo (§27) | Producto |
+| Integraciones | Google Drive listado con archivos de prueba, tokens cifrados | Validación de Google y Microsoft en producción; complemento de Word en la fase de paridad | Producto |
+| Web pública | Demo grabada, método, comparador | Medición pública, centro de confianza, precios, textos legales revisados, accesibilidad WCAG 2.2 AA | Propietario y producto |
+| Precios y cobro | Propuesta (§9) | Saldo mensual por despacho, Stripe, emisor de facturas adaptado, prueba de factura y abono | Propietario |
+| Soporte y operación | — | Responsable y sustituto, horario, vía urgente, circuito de error jurídico grave (§21) | Propietario |
+| Captación | Plan de diez pilotos (§11) | Cinco conversaciones agendadas, materiales ficticios, tres recursos útiles | Propietario |
+| Métricas | Prerregistro y evaluador | Contadores anónimos de §11 y tablero semanal sin contenido de clientes | Ingeniería |
+
 ### Trabajo técnico que sigue abierto
 
-Resolver #0009 sin registrar contenido privado y alinear límites de contexto de chat y evaluación. Separar la base de verificación (#0012) y revisar esquemas huérfanos (#0011). Medir T63 antes de integrarlo, cerrar T57B antes de incorporar vectores y auditar decisiones según D33. Conservar ensayos prerregistrados, etiquetas y recibos. El [límite D3](../DECISIONES.md) de 50 € para la API de Claude no cambia con la previsión de 200 USD/mes para Claude y 100 USD/mes para OpenAI.
+Resolver #0009 sin registrar contenido privado y alinear límites de contexto de chat y evaluación. Integrar la base de verificación aislada (T67, #0012), cuya verificación completa se cortó por tiempo el 13/12/2026, y limpiar los esquemas huérfanos (#0011). Medir T63 antes de integrarlo, cerrar T57B antes de incorporar vectores y auditar decisiones según D33. Conservar ensayos prerregistrados, etiquetas y recibos. El [límite D3](../DECISIONES.md) de 50 € para la API de Claude no cambia con la previsión de 200 USD/mes para Claude y 100 USD/mes para OpenAI.
 
 ### Fuentes del plan único
 
-Integra [plan operativo](../../.projectmem/plan.md), [núcleo BOE](../superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md), [motor de expedientes](../superpowers/plans/2026-12-12-motor-expedientes.md) y el plan de empresa de esta ruta, versión inicial `e17e590`. Los anexos técnicos conservan el detalle de tareas y pruebas. Corte revisado en `main` · `3fa4a36` y `codex/web-workspace` · `37a7e8e`. Las fuentes externas se consultaron el 12/12/2026. Volver a comprobar legislación, precios, regiones, permisos y términos antes de contratar o publicar.
+Integra [plan operativo](../../.projectmem/plan.md), [núcleo BOE](../superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md), [motor de expedientes](../superpowers/plans/2026-12-12-motor-expedientes.md) y el plan de empresa de esta ruta, versión inicial `e17e590`. Los anexos técnicos conservan el detalle de tareas y pruebas. Corte revisado en `main` · `3fa4a36` y `codex/web-workspace` · `37a7e8e`. La versión 3 añade los dossieres de [competencia incumbente](fuentes/2026-12-13-competencia-incumbentes.md), [nativos y gestores](fuentes/2026-12-13-competencia-nativos.md), [marco legal](fuentes/2026-12-13-marco-legal.md) y [plataformas](fuentes/2026-12-13-plataformas.md), consultados el 13/12/2026 con corte en `main` · `d3f0cec`. Las fuentes externas de la versión 2 se consultaron el 12/12/2026. Volver a comprobar legislación, precios, regiones, permisos y términos antes de contratar o publicar.
