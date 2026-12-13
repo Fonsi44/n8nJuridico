@@ -5,6 +5,9 @@ advisor, `xhigh`): v1 NO APTO (12 P1, 6 P2); v2 NO APTO (7 cerrados, 11 parciale
 responde a todo (§17 y §18). Pendiente: segunda revisión y
 auditoría D33 de Codex. Depende de `docs/superpowers/specs/2026-12-11-chat-juridico-design.md`.
 
+Relación (13/12/2026): diseño del Plan 3 (`superpowers/plans/2026-12-12-motor-expedientes.md`), dentro del Plan 4
+(beta completa). La versión vigente es la v4 (§19). Mapa de planes: `docs/PLANES.md`.
+
 Marcas: **[V]** comprobado (fuente oficial o el repositorio, con referencia); **[O]** diseño u opinión; **[P]** decisión
 del propietario; **[X]** por verificar antes de implementar.
 

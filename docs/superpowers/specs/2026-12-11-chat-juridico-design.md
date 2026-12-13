@@ -1,6 +1,8 @@
 # Chat jurídico español — Documento de diseño (v1)
 
-Fecha: 2026-12-11 · Estado: pendiente de aprobación del usuario
+Fecha: 2026-12-11 · Estado: aprobado e implementado por el Plan 1 (`superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md`).
+Nota del 13/12/2026, sin cambiar el diseño: la búsqueda pasó del BOE en directo a la copia local en Postgres; el BOE se
+usa solo para sincronizar. Lo continúan el Plan 2 y el Plan 4 (`docs/PLANES.md`).
 
 ## 1. Intención y porqué
 

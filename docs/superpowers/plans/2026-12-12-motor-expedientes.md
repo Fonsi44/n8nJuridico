@@ -3,6 +3,11 @@
 > **Modo de ejecución (D7):** cada tarea se encarga a Codex con `node herramientas/codex.mjs`; Claude coordina, audita
 > e integra. Ninguna tarea toca `src/` de `main` hasta que termine el último brazo de la medición de T44 (enmienda 3).
 
+> **Estado (13/12/2026): sin empezar.** Forma parte del Plan 4 (beta completa, `.projectmem/plan.md`) y cubre del
+> catálogo de la beta (plan de empresa §5) los documentos del asunto, la seudonimización, la revisión tabular, la
+> cronología, el borrador de dictamen y la fase G de garantías. El último brazo de T44 ya terminó (2026-12-12): la
+> condición de no tocar `src/` hasta entonces está cumplida. Mapa de planes: `docs/PLANES.md`.
+
 **Goal:** que el producto reciba un expediente completo, lo lea, seudonimice los datos personales en local, extraiga y
 cruce los hechos con citas verificadas y proponga un dictamen con la ley vigente, medido antes de afirmarlo.
 

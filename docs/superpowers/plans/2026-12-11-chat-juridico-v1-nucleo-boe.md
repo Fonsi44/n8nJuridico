@@ -1,5 +1,9 @@
 # Chat jurídico v1 · Plan 1: núcleo verificable con BOE — Plan de implementación
 
+> **Estado (13/12/2026): hecho.** T1-T12 integrados (T11 en `7e1368e`; T12 en `3d677b2`, `b331b81` y `839afde`). Lo
+> continúa el Plan 2 (corpus y chat) y lo recoge el Plan 4 (beta completa), ambos en `.projectmem/plan.md`. Mapa de
+> planes: `docs/PLANES.md`. La búsqueda ya no consulta el BOE en directo: usa la copia local en Postgres.
+
 > **Modo de ejecución (D7):** cada tarea se encarga a Codex con `node herramientas/codex.mjs` (ver `docs/conocimiento/paginas/encargos-codex.md`); el ENCARGO copia los pasos de la tarea. Claude audita cada entrega contra este plan y la spec antes de integrarla. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Construir de principio a fin un chat local que responde preguntas sobre legislación estatal española usando la API del BOE en directo. Cada cita está auditada (existe, es literal y es de la versión vigente) y el sistema se abstiene si no hay evidencia. Incluye la caché en Postgres y el «abogado determinista» que lo evalúa.
@@ -435,8 +439,8 @@ Flujo, que sigue la spec §5.1:
   - `Abstention` con `tried` de 2 elementos → muestra los 2 términos
   - el progreso `searching` muestra «Buscando en BOE: arrendamientos»
 - [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5:** Prueba manual: `docker compose up -d db`, `pnpm db:migrate`, `ANTHROPIC_API_KEY` y los precios en `.env.local`, y `pnpm dev`. Preguntar «¿Cuál es el plazo mínimo de un alquiler de vivienda?» → respuesta con una cita del art. 9 LAU, o abstención justificada. Guardar una captura en `docs/evidencia/2026-12-xx-primera-respuesta.png`.
-- [ ] **Step 6: Commit** `feat(ui): chat con progreso, fuentes y abstención`.
+- [x] **Step 5:** Prueba manual: `docker compose up -d db`, `pnpm db:migrate`, `ANTHROPIC_API_KEY` y los precios en `.env.local`, y `pnpm dev`. Preguntar «¿Cuál es el plazo mínimo de un alquiler de vivienda?» → respuesta con una cita del art. 9 LAU, o abstención justificada. Guardar una captura en `docs/evidencia/2026-12-xx-primera-respuesta.png`.
+- [x] **Step 6: Commit** `feat(ui): chat con progreso, fuentes y abstención`.
 
 ### Task 12: Abogado determinista (evaluador)
 
@@ -471,7 +475,7 @@ Reglas de `judge`, de la spec §9:
 
 `eval/run.ts`: lee la batería; **antes** de medir, comprueba que el sha256 de `v1.0.jsonl` coincide con el de `PRERREGISTRO.md`, y si no, aborta. Para cada caso, `validateCase` con `answerFromDraft(borrador_oro)` y `answerFromDraft(respuesta_corrupta)` sobre la evidencia de los fixtures (si falla, el caso se excluye y se informa). Luego ejecuta `runQuestion` con el proveedor de `LLM_PROVIDER` y **`createFixtureConnector`** (resultados reproducibles) y escribe `eval/resultados/<fecha>-<modelo>.json` con los veredictos y un resumen (aprobados, P0, abstenciones correctas, coste en € si es Anthropic).
 
-- [ ] **Step 1: tests que fallan:**
+- [x] **Step 1: tests que fallan:**
   - un caso LITERAL sobre el art. 9 LAU con la respuesta oro → `aprobado:true`
   - la misma con una cita `[E2]` a un art. 99 inexistente → `p0` contiene `cita_inventada`
   - un caso SIN_RESPUESTA y una respuesta que afirma → `p0` contiene `afirmo_sin_fundamento`
@@ -480,10 +484,10 @@ Reglas de `judge`, de la spec §9:
   - el sha256 no coincide con el prerregistro → `run` aborta antes de llamar a ningún LLM
   - `summarize`: 100 casos con 96/100 citas correctas y 0 `vigencia_falsa` → `v1Aprobada:true`; 94/100 → `false`; 99 casos → `false`; un `vigencia_falsa` → `false`
   - **Anti-fuga (B6):** `tests/eval/fuga.test.ts` lee cada `pregunta` (y cada turno de `historial`) de `eval/cases/*.jsonl`, la normaliza (minúsculas, espacios) y comprueba que no aparece en ningún archivo de `src/`, `app/` ni en los prompts de `src/pipeline/prompts.ts`. Se ve fallar copiando una pregunta en un comentario de `src/pipeline/prompts.ts`.
-- [ ] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
-- [ ] **Step 5:** Escribir `v1.0.jsonl` con **100 casos** (spec §9, B5) **a partir de los textos reales del BOE** (fixtures guardados): 40 LITERAL, 15 SIN_RESPUESTA, 10 PREMISA_FALSA, 10 VARIOS_TURNOS, 10 DEROGADO y 15 TEMPORAL, más 5 canarios que no cuentan. Los casos se reparten entre varias normas y no se ajustan después de medir. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado (≥ 95 % de citas correctas, 0 `vigencia_falsa`, ≥ 100 casos).
-- [ ] **Step 6:** `pnpm eval` con Haiku 5.5, con los precios rellenados y siempre dentro del tope de gasto (D3) → resultados guardados. `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`.
-- [ ] **Step 7: Commit** `feat(eval): abogado determinista con prerregistro y canarios`.
+- [x] **Step 2:** FAIL → **Step 3:** implementar → **Step 4:** PASS.
+- [x] **Step 5:** Escribir `v1.0.jsonl` con **100 casos** (spec §9, B5) **a partir de los textos reales del BOE** (fixtures guardados): 40 LITERAL, 15 SIN_RESPUESTA, 10 PREMISA_FALSA, 10 VARIOS_TURNOS, 10 DEROGADO y 15 TEMPORAL, más 5 canarios que no cuentan. Los casos se reparten entre varias normas y no se ajustan después de medir. Para los DEROGADO y TEMPORAL se usan artículos con varias versiones (por ejemplo, el art. 9 LAU en 2015 y en 2024). Calcular el sha256 y sellarlo en `PRERREGISTRO.md`, junto con los umbrales de aprobado (≥ 95 % de citas correctas, 0 `vigencia_falsa`, ≥ 100 casos).
+- [x] **Step 6:** `pnpm eval` con Haiku 5.5, con los precios rellenados y siempre dentro del tope de gasto (D3) → resultados guardados. `pnpm eval --lotes` usa la API de Batches (−50 %, hasta 24 h) en vez de llamadas sueltas; el gasto se registra igual en `llm_spend`.
+- [x] **Step 7: Commit** `feat(eval): abogado determinista con prerregistro y canarios`.
 
 ---
 

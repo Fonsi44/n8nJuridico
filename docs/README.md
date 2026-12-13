@@ -11,6 +11,7 @@ Adaptado del «segundo cerebro» de corpushonduras, en versión ligera (decisió
 | Término del dominio | [GLOSARIO.md](GLOSARIO.md) | Una línea por término. |
 | Algo aprendido y comprobado (API, fuente, herramienta) | `conocimiento/paginas/<slug>.md` | Frontmatter `titulo`, `fuentes`, `actualizado`. Máximo 60 líneas. Enlaces `[[slug]]`. |
 | Error ya visto y su arreglo | `conocimiento/paginas/errores/<slug>.md` | Frontmatter `titulo`, `patron`, `causa`, `arreglo`, `actualizado`. |
+| Mapa de todos los planes y su relación | [PLANES.md](PLANES.md) | Una fila por plan: archivo, dueño, estado y qué parte de la beta cubre. Se actualiza en el mismo commit que cambia un plan. |
 | Diseño aprobado | `superpowers/specs/` | Lo escribe el brainstorming; no se toca sin aprobación. |
 | Plan de implementación | `superpowers/plans/` | Tareas TDD. Las casillas se marcan al integrar. |
 | Plan de empresa y de producto | `empresa/plan-de-empresa.md` | Producto, mercado, integraciones, economía y hoja de ruta por puertas. Cada afirmación lleva su etiqueta (medido, construido, maqueta, no existe, hipótesis). |

@@ -7,19 +7,50 @@
 > and plans, check items off, move done work down to Shipped. Plans are
 > never logged as events.
 
-Dueños: este archivo es de Claude (coordinador). `docs/empresa/plan-de-empresa.md` es de Codex (propietario,
-2026-12-12). Modo automático: «sigue con el plan» = seguir solo y dar un estado corto.
+Dueños: este archivo y `docs/empresa/plan-de-empresa.md` son de Claude (coordinador; el plan de empresa, desde el
+2026-12-13 por decisión del propietario). Mapa de todos los planes y su relación: `docs/PLANES.md`. Modo automático: «sigue con el plan» = seguir solo y dar un estado corto.
 
 ## Ideas
 _Loose thoughts, not yet committed to._
 
 - Reordenador local (Qwen3) y anotaciones al indexar: brazos del plan de medición de `recuperacion.md:31-49`.
-- Asistente sobre los datos del despacho y complementos de Word, Outlook y Gmail (catálogo del plan de empresa; esperan).
+- Asistente sobre los datos del despacho y complementos de Word, Outlook y Gmail: ya en el catálogo de la beta (Plan 4).
 
 ## Active plans
 _What we're working toward now. Use `- [ ]` / `- [x]` checklists._
 
-### Plan 2 — Corpus y chat (propietario, 2026-12-12: visto bueno a todo)
+### Plan 4 — Beta completa (propietario, 2026-12-13)
+
+«Quiero una beta lo más completa posible, no dejar mejoras para más adelante»; «los plazos dependerán de lo rápido que
+seamos programando». Destino y catálogo: `docs/empresa/plan-de-empresa.md` §5; orden por dependencias: §28. Mapa de
+todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique su idea** (no implementar).
+
+**Etapa 0 · Decisiones del propietario**
+- [ ] Segmento, marca y dominio; alojamiento A, B o C (§23); presupuestos de asesoría, prueba de intrusión e ISO;
+      cuentas de desarrollador de Apple y Google para la aplicación nativa.
+
+**Etapa 1 · Base común**
+- [ ] T67B: base de verificación aislada sin la lentitud de T67 (Plan 2, bloque A).
+- [ ] Proveedor de índice con norma, bloque, versión e intervalo, y contratos entre web y núcleo (plan de empresa §27).
+- [ ] Saldo mensual por despacho y registro de devoluciones (§27).
+- [ ] Integrar la rama `codex/web-workspace` en `main` o fijar su contrato con el núcleo (Web y workspace).
+
+**Etapa 2 · Fuentes y garantías (en paralelo)**
+- [ ] Fuentes: v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios (Plan 2, bloques C-F).
+- [ ] Garantías: fase G del motor (Plan 3).
+
+**Etapa 3 · Expediente, despacho, integraciones y web (en paralelo)**
+- [ ] Expediente: motor, fases 1 a 4 (Plan 3).
+- [ ] Despacho: agenda y cómputo de plazos, LexNET, clientes y conflictos, horas, facturación con Verifactu, firma y
+      portal (sin plan de implementación todavía: escribir su diseño y su plan).
+- [ ] Integraciones: Word, correo, nube, API y MCP, aplicación instalable (rama web; diseño y plan del complemento de
+      Word por escribir).
+- [ ] Web pública, textos legales, contratos, EIPD, centro de confianza y cobro (plan de empresa §8, §15-§22).
+
+**Etapa 4 · Ensayo general** y **etapa 5 · Beta**: pilotos con material ficticio, carga, restauración, baja, prueba de
+intrusión y apertura de lo que cumpla su condición (§28 y §29).
+
+### Plan 2 — Corpus y chat (propietario, 2026-12-12: visto bueno a todo; ahora al servicio del Plan 4)
 
 «Olvídate del plan de empresa, céntrate en todo lo que tiene que ver con el corpus y el chat, para ir ampliándolo y
 mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) y se ataca una palanca cada vez.
@@ -83,9 +114,10 @@ oficial; su copia, su sincronización y sus casos en la batería)**
 **G. Plan de empresa (propietario, 2026-12-13: prioridad actual; no implementar nada más hasta que explique su idea)**
 - [x] `docs/empresa/plan-de-empresa.md` v3 (Claude): competencia y matriz, workspace por fases, web, precios,
       seguridad, legal, alojamiento, presupuesto y lista de lanzamiento; dossieres en `docs/empresa/fuentes/`.
-- [ ] El propietario elige ruta A (complemento) o B (workspace completo), alojamiento y gastos (§2, §23, §25).
+- [x] El propietario elige la beta completa, sin fechas (2026-12-13): plan de empresa v3.1 (§2, §5 y §28).
+- [ ] Alojamiento y gastos (§23 y §25): etapa 0 del Plan 4.
 - [ ] Auditoría D33 del plan v3 por Codex, cuando el propietario lo autorice.
-- Workspace web (rama `codex/web-workspace`) y motor de expedientes (spec v4): esperan a la decisión del propietario.
+- Workspace web (rama `codex/web-workspace`) y motor de expedientes (spec v4): forman parte del Plan 4.
 
 ## Next
 _Queued, but not started._
