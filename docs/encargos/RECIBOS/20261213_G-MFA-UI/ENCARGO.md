@@ -26,6 +26,9 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
   recorrido la cubre. Añade su prueba en `web/pruebas/cuenta-mfa-ui.test.tsx`: la página montada solo con el reto
   muestra el alta o la verificación según el estado, y sin reto válido envía a la entrada.
 
+- La validación del 200 de confirmación admite campos de más: G-MFA-RECUPERACION añade `codigosRecuperacion` en el
+  alta. Valida `{id, correo}` sin `.strict()` e ignora el resto (su pantalla es de G-MFA-UI-RECUPERACION).
+
 ## Comprobación previa
 
 - En `main` (`9f5a9dc`), `rg -n 'SegundoFactor|cuenta/mfa|202' web/componentes/cuenta/Acceso.tsx` dio rc 1. `node -e 'const fs=require("fs"); for (const f of ["web/app/cuenta/mfa/page.tsx","web/componentes/cuenta/SegundoFactor.tsx"]) console.log(f,fs.existsSync(f))'` devolvió false para ambos. La página de destino no existe y los dos flujos de navegador esperan la sesión antes de aportar TOTP. Los fallos de navegador proceden de `docs/encargos/RECIBOS/20261213_G-MFA/REVISION.md:13-16`.
