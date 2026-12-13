@@ -152,6 +152,7 @@ case "$*" in
   'exec commitlint --edit '*)
     head -n 1 "$4" | grep -Eq '^T[0-9]{2}-[A-Z]+: .+' || { echo 'commitlint: asunto inválido' >&2; exit 1; }
     ;;
+  '-C web install --frozen-lockfile') exit 0 ;;
   verificar)
     mkdir -p reports/mutation
     cp "$HOME/informe.json" reports/mutation/mutation.json
@@ -177,6 +178,21 @@ try { execFileSync('pnpm', ['verificar'], { cwd: copia }); }
 finally { fs.rmSync(copia, { recursive: true }); }
 `);
   escribir("repo/stryker.config.json", JSON.stringify({ mutate: ["src/**/*.ts"] }));
+  escribir("repo/web/stryker.config.json", JSON.stringify({ mutate: ["lib/**/*.ts"] }));
+  escribir("repo/herramientas/pesado.mjs", `import fs from 'node:fs';
+import assert from 'node:assert/strict';
+assert.deepEqual(process.argv.slice(2), ['ejecutar', '--', 'pnpm', '-C', 'web', 'mutar', '--mutate', 'lib/chat/x.ts']);
+assert.equal(fs.readFileSync('web/lib/chat/x.ts', 'utf8'), 'export {};');
+assert.equal(process.env.WEB_DATABASE_URL, undefined);
+assert.equal(process.env.N8N_WEB_ENV, undefined);
+assert.equal(fs.readFileSync('web/.env.local', 'utf8').trim().split('\\n').length, 3);
+fs.appendFileSync(process.env.HOME + '/pasadas', 'x');
+fs.mkdirSync('web/reports/mutation', { recursive: true });
+fs.copyFileSync(process.env.HOME + '/web.json', 'web/reports/mutation/mutation.json');
+process.exit(1);
+`);
+  env.N8N_WEB_ENV = path.join(caja, "origen");
+  escribir("origen", "WEB_DATABASE_URL=prueba\nWEB_BOE_DATABASE_URL=otra\nAUTH_EXTRA=omitida\n");
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", "base");
   const base = git(repo, "rev-parse", "HEAD");
@@ -490,7 +506,7 @@ for (const dir of ["db/migrations", "web/migraciones"]) {
 
 test("D28 los compartidos prevalecen sobre los prefijos y archivos sueltos", () => {
   for (const [carril, ruta] of [["0", "herramientas/carriles.json"], ["A", "eval/PRERREGISTRO.md"],
-    ["E", "web/package.json"], ["E", "web/.env.example"], ["B", "web/migraciones/01.sql"], ["A", "package.json"]]) {
+    ["0", "stryker.config.json"], ["E", "web/stryker.config.json"], ["E", "web/package.json"], ["E", "web/.env.example"], ["B", "web/migraciones/01.sql"], ["A", "package.json"]]) {
     assert.match(comprobarEncargo(encargoDe(carril, ruta)).join(), /compartido|coordinador/i, ruta);
   }
 });
@@ -543,13 +559,14 @@ test("comprobar reserva planos solo mientras el otro worktree siga vivo", (t) =>
   assert.equal(libre.status, 0, libre.stdout + libre.stderr);
 });
 
-test("las tres reglas web reemplazan 8f y 8g solo si la lista incluye web/", () => {
+test("las reglas web reemplazan 8f y 8g solo si la lista incluye web/", () => {
   assert.equal(componerPrompt(encargoBueno + "\nweb/README.md"), REGLAS + encargoBueno + "\nweb/README.md");
   const prompt = componerPrompt(encargoDe("A", "`src/core/x.ts`, `web/lib/chat/y.ts`"));
   for (const regla of [
     "No abras ni imprimas `web/.env.local`: lo escribe el lanzador con tres variables.",
     "No ejecutes `db:migrar`, `dev` ni `start`: la base `web` es compartida y tus tests usan su esquema aleatorio.",
-    "Pruebas: `pnpm -C web typecheck`, `pnpm -C web lint`, `node herramientas/pesado.mjs ejecutar -- pnpm -C web test` y `build` por la misma cola. Stryker de la web con su configuración cuando exista (H05-STRYKER-WEB).",
+    "Pruebas: `pnpm -C web typecheck`, `pnpm -C web lint`, `node herramientas/pesado.mjs ejecutar -- pnpm -C web test` y `build` por la misma cola.",
+    "`pnpm -C web mutar --mutate <rutas>`", "≥ 85 % por archivo",
   ]) assert.ok(prompt.includes(regla), regla);
   assert.doesNotMatch(prompt, /127\.0\.0\.1:5433|--sin-mutantes/);
   assert.match(prompt, /prohibido llamar a la API de Anthropic/);
@@ -594,6 +611,7 @@ for (const soloWeb of [true, false]) {
     const a = f.tarjeta(1);
     const ruta = "web/lib/chat/x.ts";
     f.escribir("wt1/" + ruta, "export {};");
+    f.escribir("web.json", JSON.stringify({ files: { "lib/chat/x.ts": { mutants: [] } } }));
     if (soloWeb) fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
     const r = f.ejecutar(["integrar", a.id, "--autor-claude", ruta], { PRUEBA_SIN_INFORME: "1" });
     assert.equal(r.status, soloWeb ? 0 : 1, r.stdout + r.stderr);
@@ -668,4 +686,61 @@ test("integrar libera el bloqueo también al salir por falta de recibo", (t) => 
   const r = f.ejecutar(["integrar", "T00"]);
   assert.match(r.stderr, /no hay recibo/);
   assert.equal(fs.existsSync(path.join(f.repo, ".git/n8n-integrando")), false);
+});
+
+for (const mixto of [false, true]) {
+  test(`integrar bloquea una web bajo el 85 % (mixto: ${mixto}) y puntuar-web reutiliza la punta`, (t) => {
+    const f = repositorioTemporal(t);
+    const a = f.tarjeta(1);
+    const ruta = "web/lib/chat/x.ts";
+    if (!mixto) fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
+    f.escribir("wt1/" + ruta, "export {};");
+    f.escribir("informe.json", informeDe());
+    f.escribir("web.json", JSON.stringify({ files: { "lib/chat/x.ts": { mutants: [{ status: "Survived" }] } } }));
+    const r = f.ejecutar(["integrar", a.id], { PRUEBA_SIN_INFORME: mixto ? "" : "1", WEB_DATABASE_URL: "ignorada" });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /T01-LOTE web\/lib\/chat\/x.ts: por debajo del 85 %/);
+    if (mixto) assert.match(r.stdout, /src\/f1.ts: 100.00 %/);
+    assert.equal(f.git(f.repo, "rev-parse", "main"), f.base);
+    const sola = spawnSync(process.execPath, ["herramientas/codex.mjs", "puntuar-web", ruta],
+      { cwd: a.worktree, env: f.env, encoding: "utf8" });
+    assert.equal(sola.status, 1);
+    assert.match(sola.stderr, /por debajo del 85 %/);
+    assert.equal(fs.readFileSync(path.join(f.caja, "pasadas"), "utf8"), "x");
+  });
+}
+
+for (const config of ["stryker.config.json", "web/stryker.config.json"]) {
+  test("integrar rechaza cambios reales a " + config, (t) => {
+    const f = repositorioTemporal(t);
+    const a = f.tarjeta(1);
+    f.escribir("wt1/" + config, '{"mutate":[]}');
+    f.escribir("informe.json", informeDe());
+    const r = f.ejecutar(["integrar", a.id]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /stryker.config.json.*coordinador/);
+    assert.equal(f.git(f.repo, "rev-parse", "main"), f.base);
+  });
+}
+
+test("puntuar-web distingue una ruta excluida de una ruta inexistente en HEAD", (t) => {
+  const f = repositorioTemporal(t);
+  const excluida = f.ejecutar(["puntuar-web", "web/stryker.config.json"]);
+  assert.equal(excluida.status, 0, excluida.stderr);
+  const ausente = f.ejecutar(["puntuar-web", "web/lib/ausente.ts"]);
+  assert.equal(ausente.status, 1);
+  assert.match(ausente.stderr, /web\/lib\/ausente.ts.*HEAD/);
+  assert.ok(!fs.existsSync(path.join(f.caja, "pasadas")));
+});
+
+test("sin informe nuevo la puerta web falla incluso si la punta trae un informe antiguo", (t) => {
+  const f = repositorioTemporal(t);
+  const a = f.tarjeta(1);
+  fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
+  f.escribir("wt1/web/lib/chat/x.ts", "export {};");
+  f.escribir("wt1/web/reports/mutation/mutation.json", '{"files":{"lib/chat/x.ts":{"mutants":[]}}}');
+  const r = f.ejecutar(["integrar", a.id], { PRUEBA_SIN_INFORME: "1" });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /web: Stryker no produjo informe/);
+  assert.equal(f.git(f.repo, "rev-parse", "main"), f.base);
 });

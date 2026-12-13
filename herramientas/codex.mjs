@@ -7,18 +7,19 @@
 //   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.3-astra; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
 //   node herramientas/codex.mjs estado                      trabajos del plugin
 //   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
+//   node herramientas/codex.mjs puntuar-web <web/ruta>…   exige el 85 % por archivo en HEAD
 //   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama (solo si ya está integrada)
 //   node herramientas/codex.mjs auditar                     prepara un encargo D33 de solo lectura y muestra cómo lanzarlo
 //   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
 import fs from "node:fs";
 import os from "node:os";
-import path, { matchesGlob } from "node:path";
+import path from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
   archivosDe, esAuditoria, esWeb, comprobarCarriles, MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
-import { prepararEntornoWeb, entornoSinVariablesWeb } from "./lib/verificar.mjs";
+import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
   bloqueoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
@@ -369,6 +370,9 @@ function prepararIntegracion(tarjeta, main, autorClaude, temporal, indice) {
     ...git(worktree, "diff", "--name-only", "--no-renames", "-z", "HEAD").split("\0"),
     ...git(worktree, "ls-files", "--others", "--exclude-standard", "-z").split("\0"),
   ]);
+  for (const config of ["stryker.config.json", "web/stryker.config.json"]) {
+    if (rutas.has(config)) throw new Error(`${tarjeta}: ${config} está reservado al coordinador`);
+  }
   const autoria = autorClaude.filter((ruta) => rutas.has(ruta) && ruta !== RESUMEN);
   const trailers = ["Autor-codigo: codex"];
   if (autoria.length) trailers.push(`Autor-claude: ${autoria.join(", ")}`);
@@ -448,69 +452,28 @@ fi
   throw new Error("verificar push no produjo el informe JSON de Stryker");
 }
 
-function rutasPuntuables(punta, tarjetas) {
-  const finales = new Set(git(RAIZ, "ls-tree", "-r", "--name-only", "-z", punta).split("\0"));
-  if (!finales.has("stryker.config.json")) return [];
-  const { mutate } = JSON.parse(git(RAIZ, "show", `${punta}:stryker.config.json`));
-  return tarjetas.flatMap(({ tarjeta, rutas }) => rutas.filter((ruta) =>
-    finales.has(ruta) && mutate.some((patron) => !patron.startsWith("!") && matchesGlob(ruta, patron))
-    && !mutate.some((patron) => patron.startsWith("!") && matchesGlob(ruta, patron.slice(1)))
-  ).map((ruta) => ({ tarjeta, ruta })));
-}
+const gitArbol = (...args) => execFileSync("git", args, {
+  cwd: RAIZ, encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
+});
 
-function extraerPuntuaciones(informe) {
-  const archivos = informe?.files;
-  if (!archivos || typeof archivos !== "object" || Array.isArray(archivos)) throw new Error("informe Stryker sin objeto files");
-  const estados = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "CompileError", "RuntimeError"];
-  const puntuaciones = Object.create(null);
-  for (const [ruta, datos] of Object.entries(archivos)) {
-    const mutantes = datos?.mutants;
-    if (!Array.isArray(mutantes) || mutantes.some((m) => !estados.includes(m?.status))) continue;
-    const detectados = mutantes.filter(({ status }) => status === "Killed" || status === "Timeout").length;
-    const noDetectados = mutantes.filter(({ status }) => status === "Survived" || status === "NoCoverage").length;
-    const total = detectados + noDetectados;
-    puntuaciones[ruta] = total ? (100 * detectados) / total : null;
-  }
-  return puntuaciones;
-}
-
-const puntuacionValida = (valor) => valor === null || (typeof valor === "number" && valor >= 0 && valor <= 100);
-
-function comprobarPuntuaciones(rutas, puntuaciones) {
-  const fallos = [];
-  for (const { tarjeta, ruta } of rutas) {
-    const nombre = `${tarjeta} ${ruta}`;
-    const puntuacion = puntuaciones[ruta];
-    if (!puntuacionValida(puntuacion)) {
-      fallos.push(`${nombre}: sin datos válidos en el informe Stryker`);
-      continue;
+function rutasDePunta(punta, cambios, prefijo = "", exigirPresentes = false) {
+  const finales = new Set(gitArbol("ls-tree", "-r", "--name-only", "-z", punta).split("\0"));
+  if (exigirPresentes) {
+    for (const { rutas } of cambios) {
+      for (const ruta of rutas) if (!finales.has(ruta)) throw new Error(`${ruta} no existe en HEAD`);
     }
-    console.log(`${nombre}: ${puntuacion === null ? "sin mutantes puntuables" : `${puntuacion.toFixed(2)} %`}`);
-    if (puntuacion !== null && puntuacion < 85) fallos.push(`${nombre}: por debajo del 85 %`);
   }
-  if (fallos.length) throw new Error(fallos.join("\n"));
+  const config = prefijo + "stryker.config.json";
+  if (!finales.has(config)) throw new Error(`falta ${config} en la punta`);
+  const { mutate } = JSON.parse(gitArbol("show", `${punta}:${config}`));
+  return mutacion.rutasPuntuables(cambios, finales, mutate, prefijo);
 }
 
-async function verificarPuntuaciones(temporal, punta, main, cambios) {
-  const { directorioVerificados, huellaProducto } = await import("./lib/verificar.mjs");
-  const rutas = rutasPuntuables(punta, cambios);
-  const huella = huellaProducto((...args) => execFileSync("git", args, {
-    cwd: RAIZ, encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
-  }), punta);
-  const archivo = path.join(directorioVerificados(), `${huella}.stryker.json`);
-  const soloWeb = cambios.every(({ rutas }) => rutas.every((ruta) => ruta.startsWith("web/")));
-  let informe = verificarPunta(temporal, punta, main, { soloWeb });
-  if (informe === null) {
-    if (!rutas.length) return;
-    let guardadas;
-    try { guardadas = JSON.parse(fs.readFileSync(archivo, "utf8")); } catch { /* Se vuelve a verificar. */ }
-    if (guardadas && rutas.every(({ ruta }) => Object.hasOwn(guardadas, ruta) && puntuacionValida(guardadas[ruta]))) {
-      comprobarPuntuaciones(rutas, guardadas);
-      return;
-    }
-    informe = verificarPunta(temporal, punta, main, { forzar: true });
-  }
-  const puntuaciones = extraerPuntuaciones(informe);
+function leerPuntuaciones(archivo) {
+  try { return JSON.parse(fs.readFileSync(archivo, "utf8")); } catch { /* Se vuelve a verificar. */ }
+}
+
+function guardarPuntuaciones(archivo, puntuaciones) {
   const provisional = `${archivo}.${randomUUID()}.tmp`;
   try {
     fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
@@ -520,7 +483,73 @@ async function verificarPuntuaciones(temporal, punta, main, cambios) {
     console.warn(`integrar: no se pudieron guardar las puntuaciones (${error.message})`);
     try { fs.rmSync(provisional, { force: true }); } catch { /* No se publicó la caché. */ }
   }
-  comprobarPuntuaciones(rutas, puntuaciones);
+}
+
+function verificarNucleo(temporal, punta, main, cambios, { soloWeb }) {
+  const rutas = rutasDePunta(punta, cambios);
+  const archivo = path.join(directorioVerificados(), `${huellaProducto(gitArbol, punta)}.stryker.json`);
+  let informe = verificarPunta(temporal, punta, main, { soloWeb });
+  if (informe === null) {
+    if (!rutas.length) return;
+    const guardadas = leerPuntuaciones(archivo);
+    if (guardadas && rutas.every(({ ruta }) => Object.hasOwn(guardadas, ruta) && mutacion.puntuacionValida(guardadas[ruta]))) {
+      mutacion.comprobarPuntuaciones(rutas, guardadas);
+      return;
+    }
+    informe = verificarPunta(temporal, punta, main, { forzar: true });
+  }
+  const puntuaciones = mutacion.extraerPuntuaciones(informe);
+  guardarPuntuaciones(archivo, puntuaciones);
+  mutacion.comprobarPuntuaciones(rutas, puntuaciones);
+}
+
+function mutarWeb(punta, patrones) {
+  const salidas = path.join(RAIZ, "tmp_codex/salidas");
+  fs.mkdirSync(salidas, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(salidas, "mutar-web-"));
+  const cwd = path.join(dir, "arbol");
+  try {
+    fs.mkdirSync(cwd);
+    const env = entornoSinVariablesWeb(process.env);
+    for (const variable of gitArbol("rev-parse", "--local-env-vars").trim().split("\n")) delete env[variable];
+    const indice = { cwd: RAIZ, env: { ...env, GIT_INDEX_FILE: path.join(dir, "index") } };
+    execFileSync("git", ["read-tree", punta], indice);
+    execFileSync("git", ["checkout-index", "--all", `--prefix=${cwd}/`], indice);
+    const fallo = prepararEntornoWeb(cwd, dir);
+    if (fallo) throw new Error(fallo);
+    // Como en verificarWeb, los diagnósticos de los hijos pueden incluir URL privadas.
+    const opciones = { cwd, env, stdio: "ignore" };
+    const instalar = spawnSync("pnpm", ["-C", "web", "install", "--frozen-lockfile"], opciones);
+    if (instalar.status !== 0) throw new Error("web: falla pnpm install --frozen-lockfile");
+    const informe = path.join(cwd, "web/reports/mutation/mutation.json");
+    fs.rmSync(informe, { force: true });
+    const paso = spawnSync(process.execPath, ["herramientas/pesado.mjs", "ejecutar", "--",
+      "pnpm", "-C", "web", "mutar", "--mutate", patrones.join(",")], opciones);
+    // Stryker puede salir con 1 por el umbral agregado. Solo decide el informe de esta pasada.
+    if (!fs.existsSync(informe)) throw new Error(`web: Stryker no produjo informe (${paso.error?.message ?? paso.signal ?? paso.status})`);
+    return JSON.parse(fs.readFileSync(informe, "utf8"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function verificarWeb(punta, cambios, { exigirPresentes = false } = {}) {
+  const rutas = rutasDePunta(punta, cambios, "web/", exigirPresentes);
+  if (!rutas.length) return;
+  const archivo = (huella) => path.join(directorioVerificados(), `web-${huella}.stryker.json`);
+  mutacion.puntuarWeb(rutas, huellaWeb(gitArbol, punta), {
+    leer: (huella) => leerPuntuaciones(archivo(huella)),
+    guardar: (huella, datos) => guardarPuntuaciones(archivo(huella), datos),
+    mutar: (patrones) => mutarWeb(punta, patrones),
+  });
+}
+
+function puntuarHead(rutas) {
+  if (!rutas.length || rutas.some((ruta) => !ruta.startsWith("web/"))) {
+    throw new Error("uso: node herramientas/codex.mjs puntuar-web <web/ruta>…");
+  }
+  const punta = git(RAIZ, "rev-parse", "HEAD");
+  verificarWeb(punta, [{ tarjeta: "HEAD", rutas }], { exigirPresentes: true });
 }
 
 const cambiosVersionados = () => git(RAIZ, "status", "--porcelain", "--untracked-files=no", "--",
@@ -576,7 +605,9 @@ async function integrarLote(tarjetas, main, rutas, temporal) {
     cambios.push({ tarjeta: plan.tarjeta, rutas: cambiosEn(RAIZ, punta, siguiente) });
     punta = siguiente;
   }
-  await verificarPuntuaciones(temporal, punta, main, cambios);
+  mutacion.verificarPuertas(cambios,
+    (opciones) => verificarNucleo(temporal, punta, main, cambios, opciones),
+    () => verificarWeb(punta, cambios));
   if (git(RAIZ, "symbolic-ref", "HEAD") !== "refs/heads/main" || git(RAIZ, "rev-parse", "HEAD") !== main ||
       cambiosVersionados()) {
     throw new Error("main cambió durante la integración; vuelve a verificar el lote");
@@ -586,6 +617,7 @@ async function integrarLote(tarjetas, main, rutas, temporal) {
 }
 
 const [orden, ...args] = process.argv.slice(2);
+const mutacion = ["integrar", "puntuar-web"].includes(orden) ? await import("./lib/mutacion-web.mjs") : null;
 switch (orden) {
   case "preparar": preparar(args[0], args[1]); break;
   case "carriles": carriles(); break;
@@ -594,16 +626,18 @@ switch (orden) {
   case "lanzar": await lanzar(args[0], args.slice(1)); break;
   case "estado": estado(); break;
   case "cerrar": cerrar(args[0]); break;
+  case "puntuar-web":
   case "integrar":
   case "auditar":
   case "auditado":
     try {
       if (orden === "integrar") await integrar(args);
+      else if (orden === "puntuar-web") puntuarHead(args);
       else if (orden === "auditar") auditar();
       else auditado(args[0]);
     } catch (error) {
       fallar(error.message);
     }
     break;
-  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|carriles|lanzar|estado|integrar|cerrar|auditar|auditado …", 2);
+  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|carriles|lanzar|estado|integrar|puntuar-web|cerrar|auditar|auditado …", 2);
 }

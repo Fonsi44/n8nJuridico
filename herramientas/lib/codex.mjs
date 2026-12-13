@@ -19,7 +19,8 @@ const NUCLEO = `8f. En local, verifica en una base temporal propia del Postgres 
 8g. Stryker solo sobre los archivos del encargo, con umbral ≥ 85 %. Usa pnpm verificar --sin-mutantes y nunca el Stryker global.`;
 const WEB = `8f. No abras ni imprimas \`web/.env.local\`: lo escribe el lanzador con tres variables.
 8g. No ejecutes \`db:migrar\`, \`dev\` ni \`start\`: la base \`web\` es compartida y tus tests usan su esquema aleatorio.
-    Pruebas: \`pnpm -C web typecheck\`, \`pnpm -C web lint\`, \`node herramientas/pesado.mjs ejecutar -- pnpm -C web test\` y \`build\` por la misma cola. Stryker de la web con su configuración cuando exista (H05-STRYKER-WEB).`;
+    Pruebas: \`pnpm -C web typecheck\`, \`pnpm -C web lint\`, \`node herramientas/pesado.mjs ejecutar -- pnpm -C web test\` y \`build\` por la misma cola.
+    Muta solo los archivos web del encargo por la cola con \`pnpm -C web mutar --mutate <rutas>\` (rutas relativas a web/ separadas por comas). Umbral ≥ 85 % por archivo.`;
 
 const reglas = (reglasProducto) => `# Reglas del coordinador (valen para todo encargo)
 
