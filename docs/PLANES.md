@@ -43,7 +43,7 @@ llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 | Plan 7 · Integraciones y acceso | [superpowers/plans/2026-12-13-integraciones.md](superpowers/plans/2026-12-13-integraciones.md) | Claude coordina, Codex CLI por carriles | Preparado y apagado en la web de `main` |
 | Plan 8 · Plataforma y lanzamiento | [superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md](superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md) | Claude coordina; lo no técnico, el propietario | Sin empezar |
 | Web (`web/`) | Fusionada en `main` (`daf9142`): `web/README.md`, `web/INTEGRACIONES.md`; encargos antiguos en [web/](web/) | Codex CLI por carriles (Codex de escritorio parado) | En `main`; instrucciones de Codex de escritorio marcadas como históricas (P1-INSTRUCCIONES) |
-| Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 en curso (T63, T67, web, H02 y H04 integrados; quedan H05-STRYKER-WEB, P1-CONTRATOS y P1-INSTRUCCIONES) |
+| Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 en curso (T63, T67, web, H02 y H04 integrados; P1-INSTRUCCIONES hecha; quedan H05-STRYKER-WEB y H07-CALIBRAR; P1-CONTRATOS tras F1-PROVEEDOR) |
 | Medición | [../eval/PRERREGISTRO.md](../eval/PRERREGISTRO.md) | Claude | Reglas selladas; v1.2 pendiente (Plan 5) |
 
 ## Trazabilidad: cada parte de la beta con su único dueño

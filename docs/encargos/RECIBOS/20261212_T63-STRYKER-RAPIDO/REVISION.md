@@ -1,7 +1,7 @@
 # Revisión de T63-STRYKER-RAPIDO
 
 integrar la rama: SÍ
-verificado: SÍ en tiempos y mutantes reutilizados (worktree `n8nJuridico-wt-stryker-rapido` sobre `main` en `aac72c2`); PENDIENTES la calibración de `costeMB` con el árbol completo y la tabla por archivo entre pasadas, en la tarjeta H04-CARRILES (aceptación declarada abajo)
+verificado: SÍ en tiempos y mutantes reutilizados (worktree `n8nJuridico-wt-stryker-rapido` sobre `main` en `aac72c2`); PENDIENTES la calibración de `costeMB` con el árbol completo, el control con cuatro procesos y los agotados, en la tarjeta H07-CALIBRAR; la tabla por archivo se comparó después desde los logs (aceptación declarada abajo)
 
 Auditado y medido por Claude el 2026-12-13.
 

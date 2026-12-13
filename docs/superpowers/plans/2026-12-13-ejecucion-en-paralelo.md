@@ -22,7 +22,7 @@ verlas en vivo, una terminal por carril con `tail -f docs/encargos/RECIBOS/<reci
 |---|---|---|
 | `main` | Planes y recibos de T57, T63 y T67 versionados; incidencias de pjm por comprobar | Hecho; el resto, en la tanda 0 |
 | `codex/verificar-aislado` (T67) | **Integrado (`b1b84f0`)**: a solas verifica como `main` (1.012 s frente a 1.040 s); la lentitud de la mañana se debió al reposo del Mac con la tapa cerrada (`pmset -g log`, 01:08 del 13/12; ver la regla 5 bis y la revisión de T67), no a carga ni a T67 | Hecho, sin T67B |
-| `n8nJuridico-wt-stryker-rapido` (T63) | **Integrado (`989d510`)**: push incremental en 126 s frente a unos 1.000 s (medición del coordinador, sin tabla en el recibo) | Hecho; pendiente la calibración de `costeMB` con el árbol completo y la comparación por archivo entre pasadas (H04-CARRILES) |
+| `n8nJuridico-wt-stryker-rapido` (T63) | **Integrado (`989d510`)**: push incremental en 126 s frente a unos 1.000 s (medición del coordinador, sin tabla en el recibo) | Hecho; pendiente la calibración de `costeMB` con el árbol completo, el control con cuatro procesos y los agotados (H07-CALIBRAR); la tabla por archivo ya se comparó |
 | `codex/web-workspace` (rama web) | **Fusionada en `main` (`daf9142`)** tras el barrido A10, la auditoría D7 y las puertas de la web | Hecho; su worktree se retiró y la rama se conserva |
 | `codex/embeddings` (T57) | 1 commit por delante, sin integrar: embeddings por lotes en `src/indice/`, `package.json` y `.env.example` | Carril A, tanda 2: revisión T57B e integración antes de la búsqueda híbrida (Plan 5, F4-PALANCAS) |
 | `codex/t37-redactor-aparcado` | 1 commit aparcado; lo sustituyó T58, ya integrado | Se conserva la rama y se retira su worktree si lo hubiera; no entra en ningún carril |
@@ -52,7 +52,8 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 - `package.json` y `pnpm-lock.yaml`: si una tarjeta necesita una dependencia, la pide en su RESULTADO y Claude la añade.
 - `web/package.json`, `web/pnpm-lock.yaml` y `web/migraciones/`: la web es una aplicación aparte con su lockfile y su
   base `web`; mismas reglas que en el núcleo.
-- `db/migrations/`: cada carril crea su migración como `NNN_<carril>_<nombre>.sql` con `NNN` provisional; Claude le da
+- `db/migrations/` y `web/migraciones/`: hasta que H08 lo permita en `comprobar`, un carril no las crea; deja el SQL de su
+  migración en su RESULTADO y el coordinador la añade como `NNN_<carril>_<nombre>.sql`; Claude le da
   el número definitivo al integrar, porque se aplican por orden de nombre (`src/cache/migrate.ts`).
 - `docs/DECISIONES.md`, `CLAUDE.md`, `eval/PRERREGISTRO.md` y `.projectmem/`: solo Claude.
 - Una página o un menú que cruce carriles se pide al carril E.
@@ -94,16 +95,16 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 |---|---|---|---|
 | 0 | Solo el 0, en este orden | Hecho: recibos versionados, worktrees de auditoría cerrados, T63 (`989d510`), web en `main` (`daf9142`), T67 (`b1b84f0`), H02 (`8d476af`), H04 (`3840c3d`, probado con T68) y P1-INSTRUCCIONES (nota de histórico). Pendiente: H05-STRYKER-WEB y H07-CALIBRAR (antes de subir de dos carriles); P1-CONTRATOS va tras F1-PROVEEDOR | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
 | 1 | Claude, sin código | Verificaciones de fase 0 de todos los planes (F0, D0, I0, E0) y decisiones [P] pendientes | Resultados en `docs/conocimiento/paginas/` |
-| 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR, F1-FUTURAS. B: fase G. C: G-WEB-MIGRACION (cuando B tenga el proveedor del motor en `web/config/motor.ts`; la interfaz `RepositorioDocumentos` ya existe en `web/lib/documentos/`), D1-ASUNTOS y D1-PLANTILLAS, en serie. D: I1-NUBE e I1-CALENDARIO en local (la entrada en producción va en R). E: P1-CUENTA (hallazgos de A10: verificación de correo, enumeración de cuentas, límites, revocación de sesiones, RLS, borrado e historial del chat), P2-CUOTAS. Carril 0: consumo probado de P1-CONTRATOS cuando F1-PROVEEDOR esté integrado (en la tanda 0 solo se define el contrato) | Cada tarjeta integrada |
+| 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR, F1-FUTURAS. B: fase G (G-REGISTROS lo hace A en `src/pipeline/`). C: G-WEB-MIGRACION (cuando B tenga el proveedor del motor en `web/config/motor.ts`; la interfaz `RepositorioDocumentos` ya existe en `web/lib/documentos/`), D1-ASUNTOS y D1-PLANTILLAS, en serie. D: I1-NUBE e I1-CALENDARIO en local (la entrada en producción va en R). E: P1-CUENTA (hallazgos de A10: verificación de correo, enumeración de cuentas, límites, revocación de sesiones, RLS, borrado e historial del chat), P2-CUOTAS. Carril 0: P1-CONTRATOS, definición y consumo probado, cuando F1-PROVEEDOR esté integrado | Cada tarjeta integrada |
 | 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I3-PWA (tras la fase G) e I2-CORREO en local (tras I0-GOOGLE). E: P3-WEB, P1-CUENTA en su parte de MFA y SSO (tras G-MFA integrado e I1-ENTRADA en local) y P3-CONFIANZA con lo ya medido (se actualiza tras E5-SEGURIDAD y antes de abrir la beta, plan de empresa §20) | Íd. |
 | 4 | A, B, C, D, E | A: fases 3 y 5. B: fase 3 (seudonimización); fase 4 cuando la batería de seudonimización esté superada e integrada (misma tanda solo en serie). C: fases 3 y 4. D: I2-WORD (tras el comprobador de la tanda 3), I2-NUBE-ESCRITOS, I3-API, I3-MCP. E: P3-DEUDA-WEB (solo sus archivos; lo de otros carriles lo pide a su dueño), P2-PLANES, E5-SEGURIDAD y E5-LEGAL (tras la fase 4 de B) y P6-PILOTOS con material ficticio | Íd. |
 | 5 | A, E | A: fase 6 (v1.2 ciega y F6-PUBLICAR). E: P3-MEDICION (tras F6-PUBLICAR integrado) y P6-ENSAYO local | Ensayo general en local superado |
-| R | Puerta remota | Visto bueno del propietario → P5-DESPLIEGUE, E5-DESPLIEGUE, I1-ENTRADA e I1-NUBE en producción, Stripe (P2-PAGO), P5-OPERACION, dominio, marca y ensayo en destino; después, P4-INTRUSION sobre el destino (corrección de lo crítico antes de la apertura) y E5-BETA con los pilotos; I3-NATIVA solo si se aprueban las cuentas de las tiendas | Beta abierta a los pilotos |
+| R | Puerta remota | Visto bueno del propietario → P5-DESPLIEGUE, E5-DESPLIEGUE, I1-ENTRADA e I1-NUBE en producción, publicación del complemento de Word en AppSource (I2-WORD), Stripe (P2-PAGO), P5-OPERACION, dominio, marca y ensayo en destino; después, P4-INTRUSION sobre el destino (corrección de lo crítico antes de la apertura) y E5-BETA con los pilotos; I3-NATIVA solo si se aprueban las cuentas de las tiendas | Beta abierta a los pilotos |
 
 P4-LEGAL y P4-ISO son del propietario con asesoría y quedan fuera de los carriles.
 
-**Antes de abrir los carriles C, D y E:** H05-STRYKER-WEB (Stryker en la web, decisión del propietario) y P1-INSTRUCCIONES
-(con `web/AGENTS.md`). Hasta H06-PUERTOS, un solo carril de la web ejecuta Playwright a la vez.
+**Antes de abrir los carriles C, D y E:** H05-STRYKER-WEB (Stryker en la web, decisión del propietario); P1-INSTRUCCIONES
+ya está hecha (`web/AGENTS.md` es el bloque que genera Next.js, no instrucciones de Codex). Hasta H06-PUERTOS, un solo carril de la web ejecuta Playwright a la vez.
 
 **Orden dentro de la tanda 2** (plan de empresa §28: la base común antes que las garantías, y ambas antes que las
 integraciones): B (fase G), A y E en paralelo; cuando A integre F1-PROVEEDOR, que define el contrato del índice con

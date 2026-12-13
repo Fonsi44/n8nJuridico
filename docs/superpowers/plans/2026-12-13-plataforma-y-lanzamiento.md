@@ -44,13 +44,13 @@ seguridad, operación y pilotos, para abrir la beta completa.
   completa de Stryker, más de 5 minutos. La tabla por archivo ya se comparó (`docs/evidencia/2026-12-13-tanda-0.md`).
 - **H05-STRYKER-WEB** (decisión del propietario, 13/12/2026): Stryker en `web/` con el corte del 85 % por archivo, como el
   núcleo (D27); antes de abrir los carriles C, D y E.
-- **H06-PUERTOS**: puertos de Playwright por carril (hoy 3100 y 3199 fijos en la configuración, los recorridos y la
+- **H06-PUERTOS** (carril E, dueño de `web/playwright.config.ts`): puertos de Playwright por carril (hoy 3100 y 3199 fijos en la configuración, los recorridos y la
   comprobación de origen), con una pasada base de los recorridos antes; hasta entonces, un solo carril de la web con
   Playwright a la vez.
 - **P1-CONTRATOS** (después de F1-PROVEEDOR del Plan 5, que define el contrato del índice; 13/12/2026: no se fija un
   contrato antes de tener al productor): contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
-  chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se define en
-  la tanda 0; su consumo probado, tras F1-PROVEEDOR (tanda 2).
+  chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Lo cierra
+  el carril 0, con su consumo probado en la web, después de F1-PROVEEDOR (tanda 2).
 - **P1-INSTRUCCIONES** (hecha el 13/12/2026 como nota de histórico, no como reescritura: las instrucciones de Codex de
   escritorio dejan de mandar; lo vigente está en las Global Constraints de los planes 6 y 7, en las reglas fijas de
   `codex.mjs` y en el plan de ejecución; la tarea original era): reescribir las instrucciones de Codex de escritorio (`docs/web/PROMPT-codex-escritorio.md` y el
@@ -113,7 +113,7 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 ## Dependencias y orden
 
-Fase 0 primero. Fase 1 y P2-CUOTAS (base común, plan de empresa §28, etapa 1) sin esperar a la 0, salvo lo que
+Fase 0 primero. Fase 1 sin esperar a la 0, salvo lo que
 dependa de sus decisiones. El resto de las fases 2 y 3 y los textos de la fase 4 (P4-LEGAL), en paralelo tras la 0; P4-INTRUSION, tras P5-DESPLIEGUE.
 Fase 5 tras P0, P4-LEGAL y la puerta remota. P4-INTRUSION se hace después, sobre el entorno de destino (plan de empresa
 §28, etapa 4 bis), con corrección de lo crítico, y es requisito de la apertura (fase 6) y de cualquier dato real, no del

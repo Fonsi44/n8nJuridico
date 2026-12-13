@@ -49,7 +49,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **G-SALIDA**: `src/salida/` con el tipo `ContenidoAprobado`, registro sin contenido, test de arquitectura y procesos
   trabajadores sin red; el contador de tokens y los embeddings pasan por ella.
 - **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.
-- **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`run.ts:223-233`).
+- **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`src/pipeline/run.ts`,
+  del carril A: lo encarga el carril A con la regla de B).
 - **G-COLA**: cola con lease y número de generación, latido, cancelación, cuarentena, conciliación de llamadas externas
   inciertas e idempotencia por etapa (spec §6).
 - **G-MFA**: MFA obligatoria (TOTP o passkeys) en cuentas de despacho, con pruebas.

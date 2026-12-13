@@ -169,7 +169,7 @@ Cada función entra en la beta cuando cumple su condición. Una función que no 
 | Despacho | Firma electrónica de documentos: preparar el PDF para que el abogado firme con su certificado en AutoFirma | Prueba de que el PDF preparado se firma y valida; integración con un prestador cualificado solo si un piloto lo exige y el propietario aprueba el gasto. Cotejo no firma por sí mismo |
 | Despacho | Portal de cliente para pedir y entregar documentos (3/11) | EIPD propia y acceso por asunto |
 | Despacho | Roles, permisos por asunto, MFA y SSO con SAML u OIDC (colaboración, roles y permisos: 5/11; SSO no publicado en dos de ellos) | Pruebas de revocación |
-| Integraciones | Complemento de Word para insertar y comprobar citas sin salir del documento (Tirant, Harvey, Legora, Prudencia) | Publicación en AppSource y su validación |
+| Integraciones | Complemento de Word para insertar y comprobar citas sin salir del documento (Tirant, Harvey, Legora, Prudencia) | Probado en local; publicación en AppSource y su validación |
 | Integraciones | Correo de Outlook y Gmail: `.eml` y Outlook por Graph; en Gmail, elegir mensajes sin ámbitos restringidos (complemento de Outlook o correo en el asunto: 5/11) | Ámbitos mínimos. La sincronización por asunto con reglas y los ámbitos restringidos de Gmail, solo si los pilotos lo piden y el propietario aprueba la evaluación CASA |
 | Integraciones | Drive, OneDrive y SharePoint; Docs y Word en la nube; Tasks, To Do, Meet y Teams (§26) | Permiso por archivo o por servicio, con desconexión visible |
 | Integraciones | API y servidor MCP para el gestor del despacho y otros asistentes (API o servidor MCP: 4/11) | Contratos estables y permisos por token |
@@ -667,13 +667,13 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 | Etapa | Trabajo | Depende de | Condición de salida |
 |---|---|---|---|
 | 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de asesoría, prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Propietario e ingeniería | Decisiones registradas y verificaciones [X] resueltas |
-| 1 · Base común | Base de verificación aislada (T67), verificación por rutas (H02), carriles (H04) y saldo mensual por despacho; los contratos entre web y núcleo se cierran cuando su productor (índice con versión, Plan 5) los define | 0 en lo que toque | Verificación completa en su tiempo habitual; contratos con pruebas tras F1-PROVEEDOR |
-| 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios | 1 | Condiciones de §5 y §12 |
+| 1 · Base común | Base de verificación aislada (T67), verificación por rutas (H02) y carriles (H04) | 0 en lo que toque | Verificación completa en su tiempo habitual |
+| 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios; contratos entre web y núcleo cerrados por el carril 0 en cuanto su productor (índice con versión) los define | 1 | Condiciones de §5 y §12; contratos con su consumo probado en la web |
 | 2 · Garantías | Fase G del motor: aislamiento, MFA, claves, salida única, registro y borrado | 1 | Revisión independiente conforme |
 | 3 · Expediente | Motor, fases 1 a 4: custodia, lectura, seudonimización, análisis, revisión tabular, cronología y borrador de dictamen | Garantías | Baterías del motor (§14) |
 | 3 · Despacho | Agenda y cómputo, LexNET, clientes y conflictos, horas, facturación, firma y portal | 1 y Garantías | Condiciones de §5 |
 | 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | 1 y Garantías | Condiciones de §5 y requisitos del proveedor (§26) |
-| 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro | 0 | Revisión de asesoría |
+| 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro (incluido el saldo mensual por despacho) | 0 | Revisión de asesoría |
 | 4 · Ensayo general en local | Pilotos con material ficticio (§11), carga, restauración y baja completa en el Mac | 2 y 3 | Garantías de §29 que se pueden probar en local |
 | 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción; ensayo en destino (carga en el alojamiento, restauración) y prueba de intrusión | 4 y propietario | Visto bueno registrado y ensayo en destino superado |
 | 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | 4 bis (la ISO 27001 llega después y no es requisito previo) | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |

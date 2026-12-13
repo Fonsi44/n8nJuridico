@@ -34,7 +34,7 @@ todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique
 **Etapa 1 · Base común**
 - [x] T67 integrado (`b1b84f0`): base de verificación aislada; sin T67B (la lentitud no era suya).
 - [ ] Índice con versión (Plan 5, F1-INDICE y F1-PROVEEDOR) y contratos entre web y núcleo (Plan 8, P1-CONTRATOS).
-- [ ] Saldo mensual por despacho y registro de devoluciones (Plan 8, P2-CUOTAS).
+- [ ] Saldo mensual por despacho y registro de devoluciones (Plan 8, P2-CUOTAS; etapa 3 del plan de empresa §28, no base común).
 - [x] Rama `codex/web-workspace` fusionada en `main` (`daf9142`, tanda 0).
 - [x] P1-INSTRUCCIONES: instrucciones de Codex de escritorio marcadas como históricas (`68f34d5`).
 - [ ] P1-CONTRATOS tras F1-PROVEEDOR (Plan 5).

@@ -18,8 +18,9 @@ Auditado por Claude el 2026-12-13.
   (compartido) y una ruta sin dueño, y aceptó `web/lib/despacho/` por el área «despacho»; `lanzar` dio las reglas de la
   web y escribió y borró el `.env.local` mínimo; `integrar` pasó solo las puertas de la web en 63 s. Recibo:
   `20261213_T68-PLANTILLA-SIN-USO`.
-- Caso límite anotado: un lote de la web que también toque `docs/` no cuenta como «solo web» y fuerza la pasada del
-  núcleo.
+- Caso límite: un lote de la web que también toque `docs/` pierde la excepción de «solo web», pero no fuerza la pasada
+  del núcleo: puede reutilizar su marca («producto ya verificado»), según la simulación de A11. *Corrección:* decía que
+  la forzaba, y estaba mal.
 
 Aprendido: [[encargos-codex]]
 
