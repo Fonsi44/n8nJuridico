@@ -1,0 +1,745 @@
+diff --git a/docs/conocimiento/paginas/gancho-advisor.md b/docs/conocimiento/paginas/gancho-advisor.md
+index e038b51..40fe384 100644
+--- a/docs/conocimiento/paginas/gancho-advisor.md
++++ b/docs/conocimiento/paginas/gancho-advisor.md
+@@ -18,9 +18,9 @@ Sale en cuanto acredita la consulta. Las demás acciones no esperan.
+ ## Cuándo se conserva la consulta
+ 
+ El texto del propietario la hace caducar. Se excluyen los mensajes `isMeta`, el resumen de
+-compactación y los avisos de tarea con id conocido de subagente, `ctx_execute` o Bash sin
++compactación y los avisos de tarea con id conocido de subagente, Bash o `ctx_execute` sin
+ resultados para D32 (por ejemplo, `lanzar` e `integrar`). Un aviso sin id resoluble sí la anula.
+-Tanto el resultado como el aviso de un Bash de `pnpm verificar`, `eval`, `test`, `mutar`
++En Bash y `ctx_execute` con `language: "shell"`, tanto el resultado como el aviso de `pnpm verificar`, `eval`, `test`, `mutar`
+ o `node herramientas/verificar.mjs` la hacen caducar.
+ 
+ Para `lanzar TARJETA` también sirve la última respuesta válida si su fecha es estrictamente
+@@ -32,9 +32,10 @@ en el encargo, se exige vigencia ordinaria. La excepción solo cubre ese lanzami
+ 
+ Con `language: "shell"` se aplican las reglas de Bash, incluida la comprobación del índice
+ y de lo que entraría en el commit. En otros lenguajes se exige consulta si el código contiene
+-`codex.mjs lanzar` o `pnpm eval`, o combina una ruta protegida con una operación de escritura
+-como `open` en modo de escritura, `writeFileSync` o `write_text`.
+-Es una guarda contra descuidos, no contra evasión.
++`codex.mjs lanzar` o `pnpm eval`, o si el destino de una escritura es una ruta protegida.
++Reconoce literales y asignaciones simples como `p=R+'docs/DECISIONES.md'; open(p,'w')`.
++Mencionar la ruta en el contenido de otro archivo no exige consulta. Las rutas calculadas
++pueden escapar al análisis. El gancho del commit sigue comprobando el índice.
+ 
+ ## Fallos repetidos
+ 
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 6c4d127..8a541e3 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -1,6 +1,6 @@
+ ---
+ titulo: Ganchos de git y de Claude Code
+-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
++fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/auditoria.mjs, herramientas/codex.mjs, herramientas/tarjetas.json, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+ actualizado: 2026-12-13
+ ---
+ 
+@@ -41,18 +41,17 @@ actualizado: 2026-12-13
+ | Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker`, `vitest` y `pnpm test` directos | deniega. Usa `node herramientas/pesado.mjs ejecutar -- pnpm test` en Bash. Los scripts `test`, `test:cobertura`, `mutar` y `verificar` también encolan por sí mismos |
+ 
+ ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
+-- **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])
+-  y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
+-  También tras una **compactación**: inyecta el estado del trabajo **calculado del repo**: encargos en curso
+-  (worktrees `codex/*`), terminados sin `REVISION.md`, últimos commits y planes activos de `.projectmem/plan.md`.
+-- **herramienta** (PreToolUse, todas las herramientas) deriva Bash a **bash** y aplica la tabla también en modo bypass.
+-  Al editar o usar `codex.mjs` o `git commit`, projectmem aporta hasta 5 notas e incidencias abiertas de esas rutas, una vez por sesión y sin bloquear.
+-  D32 (consultar al advisor antes de decidir) y el contador de fallos: [[gancho-advisor]].
++- **inicio** (SessionStart): comprueba context-mode (solo avisa de fallos, [[herramientas-contexto]]) e inyecta `pjm brief` (D22).
++  Tras compactar, reconstruye del repo los encargos `codex/*` activos, terminados sin revisión, commits y planes de `.projectmem/plan.md`.
++- **herramienta** (PreToolUse) deriva Bash a **bash** y aplica la tabla incluso en bypass. Ver [[gancho-advisor]] para D32 y fallos.
++  Al editar o usar `codex.mjs` o `git commit`, muestra hasta 5 notas e incidencias abiertas de las rutas, sin bloquear.
++  Cada id se muestra una vez por sesión y vuelve a aparecer tras un resumen de compactación.
+ - **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
+   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
+ - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
+-- **cierre** (Stop): bloquea una vez (`stop_hook_active`) si falta documentación acoplada o falla `saber lint`.
+-  Con pendientes D33 desde la marca o raíz, avisa de la última auditoría con `META.json` sin `REVISION.md`
+-  para revisarla o reabrirla. En su defecto, informa si hay encargos activos (`codex/*` sin revisión)
+-  o exige `node herramientas/codex.mjs auditar`. Ver [[encargos-codex]].
+-Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.
++- **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`.
++  Con pendientes D33 pide `node herramientas/codex.mjs auditar` solo si superan 50 o hay tandas cerradas sin cubrir.
++  `auditar` enumera en `Tandas:` del ENCARGO las cerradas (todas las tarjetas `hecha` o `retirada`) sin cubrir.
++  Solo las cubre esa auditoría con la línea exacta `verificado: SÍ` en REVISION.md. Ver [[encargos-codex]].
++  Mientras `integrar` mantiene su PID en `.git/n8n-integrando`, Stop omite la petición y `auditar` se niega.
++Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`.
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index 9564ad8..03816e3 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -21,6 +21,7 @@ import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, el
+ import { prepararEntornoWeb, entornoSinVariablesWeb } from "./lib/verificar.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
++  bloqueoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
+   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
+ 
+ ayudaSiSePide(import.meta.url);
+@@ -84,13 +85,8 @@ function preparar(tarjeta, slug, auditoria) {
+   console.log(`recibo: ${path.relative(RAIZ, dir)}/ENCARGO.md${instruccion}\nworktree: ${worktree} (rama ${rama})`);
+ }
+ 
+-function recibosAuditoria() {
+-  return fs.readdirSync(RECIBOS, { withFileTypes: true })
+-    .filter((entrada) => entrada.isDirectory() && RECIBO_AUDITORIA.test(entrada.name))
+-    .map((entrada) => entrada.name);
+-}
+-
+ function auditar() {
++  if (fs.existsSync(bloqueoIntegracion(RAIZ))) throw new Error("integrar en curso, espera a que termine antes de auditar");
+   const head = git(RAIZ, "rev-parse", "HEAD");
+   const marca = leerMarcaAuditoria(RAIZ, head, { inicializar: true });
+   const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
+@@ -98,11 +94,11 @@ function auditar() {
+     console.log("nada que auditar");
+     return;
+   }
+-  const ultimo = recibosAuditoria().reduce((maximo, dir) =>
++  const ultimo = recibosAuditoria(RAIZ).reduce((maximo, dir) =>
+     Math.max(maximo, Number(RECIBO_AUDITORIA.exec(dir)[2])), 0);
+   const numero = String(ultimo + 1).padStart(2, "0");
+   const tarjeta = `A${numero}-AUDITORIA`;
+-  const encargo = encargoAuditoria(tarjeta, marca, head, pendientes);
++  const encargo = encargoAuditoria(tarjeta, marca, head, pendientes, tandasPendientes(RAIZ));
+   const problemas = comprobarEncargo(encargo);
+   if (problemas.length) fallar(problemas.join("\n"));
+   preparar(tarjeta, `auditoria-a${numero}`, { head, encargo });
+@@ -117,13 +113,7 @@ function auditado(destino) {
+   if (!esAncestro(RAIZ, marca, hash) || !esAncestro(RAIZ, hash, head)) {
+     fallar("el destino debe estar entre AUDITADO_HASTA y HEAD");
+   }
+-  const recibos = recibosAuditoria().flatMap((nombre) => {
+-    const dir = path.join(RECIBOS, nombre);
+-    const revision = path.join(dir, "REVISION.md");
+-    const encargo = path.join(dir, "ENCARGO.md");
+-    if (!fs.existsSync(revision) || !fs.existsSync(encargo)) return [];
+-    return [{ revision: fs.readFileSync(revision, "utf8"), encargo: fs.readFileSync(encargo, "utf8") }];
+-  });
++  const recibos = leerAuditorias(RAIZ);
+   const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, hash));
+   exigirVerificacion(hash, pendientes.map((commit) => commit.hash), recibos,
+     (desde, hasta) => esAncestro(RAIZ, desde, hasta)
+@@ -537,6 +527,20 @@ const cambiosVersionados = () => git(RAIZ, "status", "--porcelain", "--untracked
+   ".", ":(exclude)docs/encargos/RECIBOS/");
+ 
+ async function integrar(args) {
++  const bloqueo = bloqueoIntegracion(RAIZ);
++  fs.writeFileSync(bloqueo, String(process.pid), { flag: "wx" });
++  // reciboDe puede terminar el proceso con fallar() sin pasar por finally.
++  const liberar = () => fs.rmSync(bloqueo, { force: true });
++  process.once("exit", liberar);
++  try {
++    await integrarTarjetas(args);
++  } finally {
++    process.off("exit", liberar);
++    liberar();
++  }
++}
++
++async function integrarTarjetas(args) {
+   const opcionAutor = args.indexOf("--autor-claude");
+   const tarjetas = opcionAutor < 0 ? args : args.slice(0, opcionAutor);
+   const rutas = opcionAutor < 0 ? [] : args[opcionAutor + 1]?.split(",").map((ruta) => ruta.trim());
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index 76bb3b3..54132f5 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -14,13 +14,13 @@ import path from "node:path";
+ import { execFile, execFileSync, spawnSync } from "node:child_process";
+ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+-import { auditoriaAbierta, estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+-import { estadoAdvisor, resolverAdvisor, tercerFallo } from "./lib/advisor.mjs";
++import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
++import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
+ import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
+ import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
+ import { avisosContextMode } from "./lib/salud.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+-import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
++import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
+ 
+ ayudaSiSePide(import.meta.url);
+ 
+@@ -203,13 +203,20 @@ function avisoLecciones(d) {
+       fs.mkdirSync(archivo + ".lock");
+     }
+     try {
+-      const vistas = archivo && fs.existsSync(archivo)
+-        ? new Set(JSON.parse(fs.readFileSync(archivo, "utf8"))) : new Set();
++      const guardado = archivo && fs.existsSync(archivo) ? JSON.parse(fs.readFileSync(archivo, "utf8")) : [];
++      // Compatibilidad con la lista de ids de H15. Sin transcripción conservamos lo visto.
++      const anterior = Array.isArray(guardado) ? { compactacion: null, ids: guardado } : guardado;
++      let compactacion = anterior.compactacion;
++      if (d.transcript_path) {
++        try { compactacion = ultimaCompactacion(transcripcion(d)) ?? compactacion; }
++        catch { /* La transcripción puede no estar disponible todavía. */ }
++      }
++      const vistas = new Set(compactacion === anterior.compactacion ? anterior.ids : []);
+       const lecciones = leccionesPara(eventos, rutas, { vistas });
+       if (!lecciones.length) return;
+       if (archivo) {
+         for (const { id } of lecciones) vistas.add(id);
+-        fs.writeFileSync(archivo, JSON.stringify([...vistas]), { mode: 0o600 });
++        fs.writeFileSync(archivo, JSON.stringify({ compactacion, ids: [...vistas] }), { mode: 0o600 });
+       }
+       const lista = lecciones.map(({ tipo, texto }) => `- [${tipo}] ${texto}`);
+       return [`Lecciones de projectmem para ${rutas.join(", ")}:`, ...lista].join("\n");
+@@ -255,21 +262,19 @@ function cierre(d) {
+   const estado = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: RAIZ, encoding: "utf8" }).stdout ?? "";
+   const rutas = estado.split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").at(-1));
+   const lintOk = spawnSync("node", ["herramientas/saber.mjs", "lint"], { cwd: RAIZ }).status === 0;
+-  let pendientes;
++  let pendientes, integrando;
++  let tandasSinCubrir = [];
+   try {
++    integrando = fs.existsSync(bloqueoIntegracion(RAIZ));
+     const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).trim();
+     const marca = leerMarcaAuditoria(RAIZ, head);
+     pendientes = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head)).pendientes.length;
++    if (pendientes && !integrando) tandasSinCubrir = tandasPendientes(RAIZ);
+   } catch (error) {
+     responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
+     return;
+   }
+-  const encargos = pendientes > 0 ? encargosDelRepo() : null;
+-  const respuesta = motivoCierre({
+-    rutas, lintOk, pendientes,
+-    encargosEnCurso: encargos ? ramasEnCurso(encargos).length : 0,
+-    auditoriaAbierta: encargos ? auditoriaAbierta(encargos.recibos) : null,
+-  });
++  const respuesta = motivoCierre({ rutas, lintOk, pendientes, tandasSinCubrir, integrando });
+   if (respuesta) responder(respuesta);
+ }
+ 
+diff --git a/herramientas/lib/advisor.mjs b/herramientas/lib/advisor.mjs
+index 29962b8..c9162a0 100644
+--- a/herramientas/lib/advisor.mjs
++++ b/herramientas/lib/advisor.mjs
+@@ -1,15 +1,31 @@
+ import { setTimeout as pausa } from "node:timers/promises";
+-import { bashProduceResultado, requiereAdvisor } from "./normas.mjs";
++import { bashProduceResultado, ordenShell, requiereAdvisor } from "./normas.mjs";
+ 
+ // D32: identifica llamadas al advisor y calcula los fallos desde la última consulta.
+-function* registros(lineasJsonl) {
++function* registros(lineasJsonl, filtro) {
+   for (const linea of typeof lineasJsonl === "string" ? lineasJsonl.split("\n") : lineasJsonl) {
++    if (filtro && !linea.includes(filtro)) continue;
+     try { yield JSON.parse(linea); } catch { /* Una línea dañada no invalida el registro entero. */ }
+   }
+ }
+ 
++const RESUMEN = "This session is being continued from a previous conversation";
++
++export function ultimaCompactacion(lineasJsonl) {
++  let clave = null;
++  let numero = 0;
++  for (const registro of registros(lineasJsonl, RESUMEN)) {
++    const texto = registro?.message?.content;
++    if (registro?.type === "user" && typeof texto === "string" && texto.startsWith(RESUMEN)) {
++      numero++;
++      clave = registro.uuid ?? registro.timestamp ?? numero;
++    }
++  }
++  return clave;
++}
++
+ function caducaPorTexto(texto, avisosInocuos) {
+-  if (texto.startsWith("This session is being continued from a previous conversation")) return false;
++  if (texto.startsWith(RESUMEN)) return false;
+   if (!texto.startsWith("<task-notification>")) return true;
+   const id = /<tool-use-id>\s*([^<\s]+)\s*<\/tool-use-id>/.exec(texto)?.[1];
+   return !avisosInocuos.has(id);
+@@ -39,8 +55,8 @@ export function estadoAdvisor(lineasJsonl, idOrden) {
+     for (const bloque of contenido) {
+       if (bloque?.type === "tool_use" && bloque.id) {
+         if (bloque.id === idOrden) ordenVista = true;
+-        if (bloque.name === "Bash" && typeof bloque.input?.command === "string"
+-          && bashProduceResultado(bloque.input.command)) {
++        const orden = ordenShell(bloque.name, bloque.input);
++        if (orden && bashProduceResultado(orden)) {
+           ordenesPendientes.add(bloque.id);
+         } else if (bloque.name && (bloque.name !== "Bash" || typeof bloque.input?.command === "string")) {
+           // Un aviso puede llegar después del tool_result de la misma tarea.
+diff --git a/herramientas/lib/advisor.test.mjs b/herramientas/lib/advisor.test.mjs
+index 87e9a74..f85bc57 100644
+--- a/herramientas/lib/advisor.test.mjs
++++ b/herramientas/lib/advisor.test.mjs
+@@ -496,3 +496,16 @@ test("un índice ilegible no oculta el tercer fallo", (t) => {
+   const r = s.gancho("herramienta", bash("git commit -m docs"), {}, { ...entornoGit, GIT_DIR: "/nonexistent" });
+   assert.match(r?.permissionDecisionReason ?? "", /D32: tercer fallo/);
+ });
++
++for (const name of ["ctx_execute", "mcp__context_mode__ctx_execute"]) {
++  test(`D32 caduca al recibir resultados de ${name} shell por id o aviso`, async () => {
++    const { advisorVigente } = await import("./advisor.mjs");
++    for (const code of ["pnpm test", "pnpm verificar", "pnpm eval", "rg ejemplo"]) {
++      const orden = mensajeAdvisor({ type: "tool_use", id: "ctx", name, input: { language: "shell", code } });
++      assert.ok(advisorVigente(jsonl(...consulta, orden)));
++      for (const fin of [salidaOrden("ctx"), aviso("ctx")]) {
++        assert.equal(advisorVigente(jsonl(...consulta, orden, fin)), code === "rg ejemplo", code);
++      }
++    }
++  });
++}
+diff --git a/herramientas/lib/auditoria.mjs b/herramientas/lib/auditoria.mjs
+index 0df2849..c3b498b 100644
+--- a/herramientas/lib/auditoria.mjs
++++ b/herramientas/lib/auditoria.mjs
+@@ -51,7 +51,50 @@ export function pendientesDeAuditar(commits) {
+   return { pendientes, excluidos };
+ }
+ 
+-export function encargoAuditoria(tarjeta, marca, head, pendientes) {
++export function recibosAuditoria(raiz) {
++  const dir = path.join(raiz, "docs/encargos/RECIBOS");
++  if (!fs.existsSync(dir)) return [];
++  return fs.readdirSync(dir, { withFileTypes: true })
++    .filter((entrada) => entrada.isDirectory() && RECIBO_AUDITORIA.test(entrada.name))
++    .map((entrada) => entrada.name);
++}
++
++export function leerAuditorias(raiz) {
++  return recibosAuditoria(raiz).flatMap((nombre) => {
++    const dir = path.join(raiz, "docs/encargos/RECIBOS", nombre);
++    const revision = path.join(dir, "REVISION.md");
++    const encargo = path.join(dir, "ENCARGO.md");
++    if (!fs.existsSync(revision) || !fs.existsSync(encargo)) return [];
++    return [{ revision: fs.readFileSync(revision, "utf8"), encargo: fs.readFileSync(encargo, "utf8") }];
++  });
++}
++
++export function tandasSinCubrir({ tandas, tarjetas }, recibos) {
++  const cubiertas = new Set();
++  for (const { encargo, revision } of recibos) {
++    const estados = revision.match(/^verificado:[^\r\n]*/gm) ?? [];
++    if (estados.length !== 1 || estados[0] !== "verificado: SÍ") continue;
++    const linea = /^Tandas:[ \t]*(.+)$/m.exec(encargo);
++    if (linea) for (const tanda of linea[1].split(",")) cubiertas.add(tanda.trim());
++  }
++  return tandas.filter((tanda) => {
++    const grupo = tarjetas.filter((tarjeta) => tarjeta.tanda === tanda);
++    return !cubiertas.has(tanda) && grupo.length > 0 &&
++      grupo.every(({ estado }) => estado === "hecha" || estado === "retirada");
++  });
++}
++
++export function tandasPendientes(raiz) {
++  const tabla = JSON.parse(fs.readFileSync(path.join(raiz, "herramientas/tarjetas.json"), "utf8"));
++  return tandasSinCubrir(tabla, leerAuditorias(raiz));
++}
++
++export function bloqueoIntegracion(raiz) {
++  const comun = git(raiz, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
++  return path.join(comun, "n8n-integrando");
++}
++
++export function encargoAuditoria(tarjeta, marca, head, pendientes, tandas = []) {
+   const lista = pendientes.map(({ hash, asunto, archivos, autorMixto }) => {
+     const rutas = autorMixto ? `\n  Rutas para auditar: ${JSON.stringify(archivos).replaceAll("<<", "«")}` : "";
+     return `- \`${hash}\` ${asunto.replaceAll("<<", "«")}${rutas}`;
+@@ -64,6 +107,7 @@ Skills: superpowers:requesting-code-review, superpowers:verification-before-comp
+ ## Antecedentes
+ 
+ Lee D33 en \`docs/DECISIONES.md\` y la página \`docs/conocimiento/paginas/encargos-codex.md\`.
++Tandas:${tandas.length ? ` ${tandas.join(", ")}` : ""}
+ Rango: \`${marca}..${head}\`
+ 
+ Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
+diff --git a/herramientas/lib/auditoria.test.mjs b/herramientas/lib/auditoria.test.mjs
+index f390d53..6a03eaf 100644
+--- a/herramientas/lib/auditoria.test.mjs
++++ b/herramientas/lib/auditoria.test.mjs
+@@ -72,3 +72,18 @@ test("A02 P2-3: un commit mixto conserva las rutas de Claude para la auditoría"
+   const rutaErronea = { ...mixto, cuerpo: mixto.cuerpo.replace("docs/tres.md", "docs/ausente.md") };
+   assert.deepEqual(auditoria.pendientesDeAuditar([rutaErronea]).pendientes[0].archivos, archivos);
+ });
++
++test("tandas cerradas solo se cubren con declaración y verificación exactas", () => {
++  const tabla = { tandas: ["0", "1", "2", "R"], tarjetas: [
++    { tanda: "0", estado: "hecha" }, { tanda: "1", estado: "retirada" },
++    { tanda: "2", estado: "hecha" }, { tanda: "2", estado: "en-curso" },
++    { tanda: "R", estado: "hecha" },
++  ] };
++  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, [], ["0", "1"]);
++  assert.match(encargo, /^Tandas: 0, 1$/m);
++  for (const revision of ["", "verificado: NO", "verificado: SÍ ", "verificado: SÍ\nverificado: NO"]) {
++    assert.deepEqual(auditoria.tandasSinCubrir(tabla, [{ encargo, revision }]), ["0", "1", "R"]);
++  }
++  const revision = "Dictamen\nverificado: SÍ\n";
++  assert.deepEqual(auditoria.tandasSinCubrir(tabla, [{ encargo, revision }, { encargo: "Sin declaración", revision }]), ["R"]);
++});
+diff --git a/herramientas/lib/codex.test.mjs b/herramientas/lib/codex.test.mjs
+index c002ab8..d4249ad 100644
+--- a/herramientas/lib/codex.test.mjs
++++ b/herramientas/lib/codex.test.mjs
+@@ -163,6 +163,10 @@ esac
+ import path from 'node:path';
+ import { execFileSync } from 'node:child_process';
+ const entrada = fs.readFileSync(0, 'utf8');
++if (process.env.PRUEBA_PID) {
++  const pid = fs.readFileSync(path.join(process.env.HOME, "repo/.git/n8n-integrando"), "utf8").trim();
++  if (Number(pid) !== process.ppid) throw new Error("pid incorrecto");
++}
+ fs.appendFileSync(path.join(process.env.HOME, 'verificaciones'), process.argv[2] + ' ' + entrada);
+ if (process.argv.includes('--forzar-producto')) fs.appendFileSync(path.join(process.env.HOME, 'forzado'), 'sí');
+ else if (process.env.PRUEBA_CACHE) { console.log('producto ya verificado en ' + 'a'.repeat(40)); process.exit(0); }
+@@ -213,7 +217,8 @@ for (const escenario of ["éxito", "falla verificar", "puntuación insuficiente"
+     if (escenario === "conflicto") f.escribir("wt2/src/f1.ts", "export const valor1 = 999;\n");
+     f.escribir("informe.json", informeDe(escenario === "puntuación insuficiente" ? "NoCoverage" : undefined));
+     const args = ["integrar", una.id, dos.id, "--autor-claude", "src/f1.ts,src/f2.ts"];
+-    const r = f.ejecutar(args, { PRUEBA_FALLO: escenario === "falla verificar" ? "1" : "" });
++    const r = f.ejecutar(args, { PRUEBA_PID: "1", PRUEBA_FALLO: escenario === "falla verificar" ? "1" : "" });
++    assert.equal(fs.existsSync(path.join(f.repo, ".git/n8n-integrando")), false);
+     const salida = r.stdout + r.stderr;
+     const llamadas = path.join(f.caja, "verificaciones");
+     if (escenario === "mensaje inválido" || escenario === "revisión ausente" || escenario === "conflicto") {
+@@ -607,3 +612,60 @@ test("la CLI carriles avisa de rutas sin dueño en el índice", (t) => {
+   assert.equal(r.status, 1);
+   assert.match(r.stdout + r.stderr, /desconocido\/a b.ts/);
+ });
++
++test("auditar respeta el bloqueo de integrar incluso antes de inicializar la marca", (t) => {
++  const f = repositorioTemporal(t);
++  f.escribir("repo/.git/n8n-integrando", "1234");
++  const r = f.ejecutar(["auditar"]);
++  assert.equal(r.status, 1);
++  assert.match(r.stderr, /integrar/);
++  assert.equal(fs.readFileSync(path.join(f.repo, ".git/n8n-integrando"), "utf8"), "1234");
++});
++
++test("auditar escribe las tandas cerradas aún sin cobertura", (t) => {
++  const f = repositorioTemporal(t);
++  const recibos = "repo/docs/encargos/RECIBOS";
++  f.escribir(recibos + "/20261212_A01-AUDITORIA/ENCARGO.md", "Tandas: 0\n");
++  f.escribir(recibos + "/20261212_A01-AUDITORIA/REVISION.md", "verificado: SÍ\n");
++  f.escribir("repo/herramientas/tarjetas.json", JSON.stringify({ tandas: ["0", "1", "2"], tarjetas: [
++    { tanda: "0", estado: "hecha" }, { tanda: "1", estado: "retirada" }, { tanda: "2", estado: "pendiente" },
++  ] }));
++  f.git(f.repo, "add", "herramientas/tarjetas.json");
++  f.git(f.repo, "commit", "-qm", "cierre");
++  const r = f.ejecutar(["auditar"]);
++  assert.equal(r.status, 0, r.stderr);
++  const ruta = r.stdout.match(/recibo: (.+ENCARGO.md)/)[1];
++  assert.match(fs.readFileSync(path.join(f.repo, ruta), "utf8"), /^Tandas: 1$/m);
++});
++
++test("Stop lee las tandas, el bloqueo y la revisión del recibo en disco", (t) => {
++  const f = repositorioTemporal(t);
++  fs.copyFileSync(path.join(import.meta.dirname, "../gancho.mjs"), path.join(f.repo, "herramientas/gancho.mjs"));
++  f.escribir("repo/herramientas/saber.mjs", "process.exitCode = 0;");
++  const tabla = (estado) => f.escribir("repo/herramientas/tarjetas.json",
++    JSON.stringify({ tandas: ["2"], tarjetas: [{ tanda: "2", estado }] }));
++  tabla("en-curso");
++  f.git(f.repo, "add", "herramientas");
++  f.git(f.repo, "commit", "-qm", "tanda 2");
++  function cierre() {
++    return execFileSync(process.execPath, ["herramientas/gancho.mjs", "cierre"],
++      { cwd: f.repo, env: f.env, input: "{}", encoding: "utf8" }).trim();
++  }
++  assert.equal(cierre(), "");
++  const dir = "repo/docs/encargos/RECIBOS/20261213_A13-AUDITORIA";
++  tabla("hecha");
++  f.escribir(dir + "/ENCARGO.md", "Tandas: 2");
++  assert.match(JSON.parse(cierre()).reason, /codex.mjs auditar/);
++  f.escribir("repo/.git/n8n-integrando", "1234");
++  assert.equal(cierre(), "");
++  fs.unlinkSync(path.join(f.repo, ".git/n8n-integrando"));
++  f.escribir(dir + "/REVISION.md", "verificado: SÍ\n");
++  assert.equal(cierre(), "");
++});
++
++test("integrar libera el bloqueo también al salir por falta de recibo", (t) => {
++  const f = repositorioTemporal(t);
++  const r = f.ejecutar(["integrar", "T00"]);
++  assert.match(r.stderr, /no hay recibo/);
++  assert.equal(fs.existsSync(path.join(f.repo, ".git/n8n-integrando")), false);
++});
+diff --git a/herramientas/lib/ganchos.mjs b/herramientas/lib/ganchos.mjs
+index 7061990..16603c6 100644
+--- a/herramientas/lib/ganchos.mjs
++++ b/herramientas/lib/ganchos.mjs
+@@ -34,30 +34,21 @@ export function faltaDocumentacion(rutas) {
+   return acoplado && !rutas.some((r) => r.startsWith("docs/") || r === "CLAUDE.md");
+ }
+ 
+-export function auditoriaAbierta(recibos) {
+-  return recibos
+-    .filter(({ nombre, meta, revision }) => meta && !revision && /_A\d{2,}-AUDITORIA$/.test(nombre))
+-    .map(({ nombre }) => nombre)
+-    .sort().at(-1) ?? null;
+-}
++const TECHO_PENDIENTES_D33 = 50;
+ 
+-/** Respuesta de Stop: bloqueo, aviso informativo o null. */
+-export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0, encargosEnCurso = 0, auditoriaAbierta = null }) {
++export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0, tandasSinCubrir = [], integrando = false }) {
+   if (yaBloqueado) return null;
+   const motivos = [];
+   if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
+   if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
+-  if (pendientes > 0 && encargosEnCurso === 0 && !auditoriaAbierta) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
++  if (!integrando && pendientes > 0 && (tandasSinCubrir.length || pendientes > TECHO_PENDIENTES_D33)) {
++    const causa = tandasSinCubrir.length ? `tandas cerradas sin cubrir: ${tandasSinCubrir.join(", ")}` : `superado el techo de ${TECHO_PENDIENTES_D33}`;
++    motivos.push(`D33 (${causa}), pendientes de Claude: ${pendientes}. Ejecuta node herramientas/codex.mjs auditar`);
++  }
+   if (motivos.length) return {
+     decision: "block",
+     reason: `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.`,
+   };
+-  if (pendientes > 0 && auditoriaAbierta) return {
+-    systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33); la auditoría ${auditoriaAbierta} tiene dictamen sin REVISION.md: revísala o reábrela antes de lanzar otra.`,
+-  };
+-  if (pendientes > 0 && encargosEnCurso > 0) return {
+-    systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
+-  };
+   return null;
+ }
+ 
+diff --git a/herramientas/lib/ganchos.test.mjs b/herramientas/lib/ganchos.test.mjs
+index 9c42809..ab4e7bf 100644
+--- a/herramientas/lib/ganchos.test.mjs
++++ b/herramientas/lib/ganchos.test.mjs
+@@ -1,7 +1,7 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import fc from "fast-check";
+-import { auditoriaAbierta, archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
++import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
+ 
+ test("señala los archivos de más de 1 MiB", () => {
+   const MiB = 1024 * 1024;
+@@ -85,23 +85,22 @@ test("sin encargos ni pendientes lo dice en una línea", () => {
+   assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): ninguno/);
+ });
+ 
+-test("Stop avisa de la auditoría D33 una sola vez", () => {
+-  const estado = { rutas: [], lintOk: true, pendientes: 2 };
+-  assert.match(motivoCierre({ ...estado, encargosEnCurso: 0 }).reason, /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
+-  assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
+-  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
++test("Stop guarda silencio en una tanda abierta hasta 50 pendientes, incluso sin encargos", () => {
++  const estado = { rutas: [], lintOk: true, tandasSinCubrir: [] };
++  for (const pendientes of [1, 50]) assert.equal(motivoCierre({ ...estado, pendientes }), null);
++  assert.match(motivoCierre({ ...estado, pendientes: 51 }).reason, /codex.mjs auditar/);
+ });
+ 
+-test("Stop informa de los commits pendientes si hay encargos y mantiene los otros bloqueos", () => {
+-  fc.assert(fc.property(fc.integer({ min: 1 }), fc.integer({ min: 1 }), (pendientes, encargosEnCurso) => {
+-    const estado = { rutas: [], lintOk: true, pendientes, encargosEnCurso };
+-    assert.deepEqual(motivoCierre(estado), {
+-      systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
+-    });
+-    assert.match(motivoCierre({ ...estado, lintOk: false }).reason, /saber\.mjs lint/);
+-    assert.match(motivoCierre({ ...estado, rutas: [".codex/config.toml"] }).reason, /documentación/);
+-    assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+-    assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
++test("D33 exige auditar al cerrar una tanda y respeta el bloqueo de integrar", () => {
++  const estado = { rutas: [], lintOk: true, pendientes: 2, tandasSinCubrir: ["2"] };
++  assert.match(motivoCierre(estado).reason, /codex.mjs auditar/);
++  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
++  assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
++  fc.assert(fc.property(fc.integer({ min: 1 }), (pendientes) => {
++    const integrando = { ...estado, pendientes, integrando: true };
++    assert.equal(motivoCierre(integrando), null);
++    assert.match(motivoCierre({ ...integrando, lintOk: false }).reason, /saber\.mjs lint/);
++    assert.match(motivoCierre({ ...integrando, rutas: [".codex/config.toml"] }).reason, /documentación/);
+   }));
+ });
+ 
+@@ -112,37 +111,13 @@ test("el estado cuenta la auditoría activa y excluye el worktree de T16 revisad
+     { nombre: "20261211_T16-AUDITORIA", rama: "codex/auditoria", meta: true, revision: true },
+     { nombre: "20261211_A01-AUDITORIA", rama: "codex/a01-auditoria", meta: false, revision: false },
+   ];
++  assert.deepEqual(ramasEnCurso({ worktrees, recibos }), ["codex/a01-auditoria", "codex/gancho"]);
+   assert.match(estadoTrabajo({ worktrees, recibos, commits: "", planActivo: "" }),
+     /^En curso: codex\/a01-auditoria, codex\/gancho$/m);
+ });
+ 
+-
+-test("Stop bloquea con auditoría pendiente si el encargo ya tiene META y espera revisión", () => {
+-  const encargosEnCurso = ramasEnCurso({
+-    worktrees: "branch refs/heads/codex/prueba\n",
+-    recibos: [{ rama: "codex/prueba", meta: true, revision: false }],
+-  }).length;
+-  assert.match(motivoCierre({ rutas: [], lintOk: true, pendientes: 1, encargosEnCurso }).reason ?? "",
+-    /sin auditar por Codex/);
+-});
+-
+-test("D33 avisa del dictamen abierto sin pedir otra auditoría y conserva los bloqueos", () => {
+-  const estado = { rutas: [], lintOk: true, pendientes: 3, encargosEnCurso: 0, auditoriaAbierta: "20261213_A11-AUDITORIA" };
+-  assert.deepEqual(motivoCierre(estado), {
+-    systemMessage: "Hay 3 commits de Claude sin auditar por Codex (D33); la auditoría 20261213_A11-AUDITORIA tiene dictamen sin REVISION.md: revísala o reábrela antes de lanzar otra.",
+-  });
+-  assert.equal(motivoCierre({ ...estado, auditoriaAbierta: null }).decision, "block");
+-  assert.match(motivoCierre({ ...estado, lintOk: false }).reason, /saber\.mjs lint/);
+-  assert.match(motivoCierre({ ...estado, rutas: [".codex/config.toml"] }).reason, /documentación/);
+-  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+-});
+-
+-test("auditoriaAbierta elige por nombre el último dictamen D33 sin revisión", () => {
+-  const a10 = { nombre: "20261212_A10-AUDITORIA", meta: true, revision: true };
+-  const a11 = { nombre: "20261213_A11-AUDITORIA", meta: true, revision: false };
+-  assert.equal(auditoriaAbierta([a10, a11]), a11.nombre);
+-  assert.equal(auditoriaAbierta([a11, { ...a10, revision: false }]), a11.nombre);
+-  assert.equal(auditoriaAbierta([{ ...a10, nombre: a10.nombre + "-WEB", revision: false }]), null);
+-  assert.equal(auditoriaAbierta([{ ...a11, meta: false }]), null);
+-  assert.equal(auditoriaAbierta([a10, { ...a11, revision: true }]), null);
++test("un dictamen sin revisar no cubre la tanda ni cambia el límite de pendientes", () => {
++  const estado = { rutas: [], lintOk: true, pendientes: 3, auditoriaAbierta: "20261213_A11-AUDITORIA" };
++  assert.equal(motivoCierre(estado), null);
++  assert.match(motivoCierre({ ...estado, tandasSinCubrir: ["1"] }).reason, /codex.mjs auditar/);
+ });
+diff --git a/herramientas/lib/lecciones.test.mjs b/herramientas/lib/lecciones.test.mjs
+index e6db4e2..8d4df73 100644
+--- a/herramientas/lib/lecciones.test.mjs
++++ b/herramientas/lib/lecciones.test.mjs
+@@ -20,10 +20,12 @@ test("el aviso se comparte entre bash y herramienta y se renueva en otra sesión
+   mkdirSync(cli);
+   cpSync(path.join(import.meta.dirname, "../gancho.mjs"), path.join(cli, "gancho.mjs"));
+   cpSync(import.meta.dirname, path.join(cli, "lib"), { recursive: true });
++  const transcript_path = path.join(dir, "sesion.jsonl");
++  writeFileSync(transcript_path, "");
+   function ejecutar(accion, session_id) {
+     const r = spawnSync(process.execPath, ["herramientas/gancho.mjs", accion], {
+       env: { ...process.env, HOME: dir }, cwd: dir, encoding: "utf8",
+-      input: JSON.stringify({ ...bash("node herramientas/codex.mjs integrar X"), session_id }),
++      input: JSON.stringify({ ...bash("node herramientas/codex.mjs integrar X"), session_id, transcript_path }),
+     });
+     assert.equal(r.status, 0, r.stderr);
+     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : "";
+@@ -34,6 +36,12 @@ test("el aviso se comparte entre bash y herramienta y se renueva en otra sesión
+   assert.match(ejecutar("bash", "a"), /Lecciones de projectmem para herramientas\/codex\.mjs.*:[\s\S]*Regenerar la tabla/);
+   assert.doesNotMatch(ejecutar("herramienta", "a"), /Regenerar/);
+   assert.match(ejecutar("herramienta", "b"), /Regenerar/);
++  const resumen = { type: "user", message: { content: "This session is being continued from a previous conversation…" } };
++  writeFileSync(transcript_path, JSON.stringify(resumen));
++  assert.match(ejecutar("herramienta", "a"), /Regenerar/);
++  assert.doesNotMatch(ejecutar("bash", "a"), /Regenerar/);
++  writeFileSync(transcript_path, [resumen, resumen].map(r => JSON.stringify(r)).join("\n"));
++  assert.match(ejecutar("bash", "a"), /Regenerar/);
+ });
+ 
+ import { leccionesPara, rutasDeAccion } from "./lecciones.mjs";
+diff --git a/herramientas/lib/normas.mjs b/herramientas/lib/normas.mjs
+index 9c38df3..f8750d1 100644
+--- a/herramientas/lib/normas.mjs
++++ b/herramientas/lib/normas.mjs
+@@ -278,23 +278,62 @@ export function protegeDesactivacion({ tool_name, tool_input = {} }, contexto) {
+     && escribeBash(tool_input.command, contexto, protegida, true);
+ }
+ 
+-function requierePorCodigo(code) {
++const CTX_EXECUTE = /(?:^|__)ctx_execute$/;
++
++export function ordenShell(nombre, input) {
++  if (nombre === "Bash" && typeof input?.command === "string") return input.command;
++  if (CTX_EXECUTE.test(nombre) && input?.language === "shell" && typeof input.code === "string") return input.code;
++  return null;
++}
++
++function requierePorCodigo(code, contexto) {
+   if (/\bcodex\.mjs\s+lanzar\b|\bpnpm\s+(?:run\s+)?eval\b/.test(code)) return true;
+-  const ruta = /\b(?:docs\/DECISIONES\.md\b|eval\/PRERREGISTRO\.md\b|docs\/evidencia\/)/;
+-  const escritura = /\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream|write_text|write_bytes)\s*\(/;
+-  const apertura = /\bopen\s*\(\s*(?:(?:[^;()]|\([^()]*\))*?,\s*)?(?:mode\s*=\s*)?['"](?:[wax][bt+]*|r(?:[bt]?\+|\+[bt]))['"]/;
+-  return ruta.test(code) && (escritura.test(code) || apertura.test(code));
++  // Separamos literales antes de buscar llamadas: un ejemplo dentro del texto no es código.
++  const literales = [];
++  const codigo = code.replace(/#.*|\/\/.*|(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1/g, (texto, comilla) => {
++    if (!comilla) return "";
++    literales.push(texto.slice(1, -1));
++    return "@" + (literales.length - 1);
++  });
++  const protegidas = new Set();
++  function destinoProtegido(expr) {
++    // Nombre simple, Path(...), o prefijo de raíz más un literal.
++    const destino = expr.trim().replace(/^Path\s*\((.*)\)$/s, "$1").trim();
++    if (protegidas.has(destino)) return true;
++    const literal = /^(?:(\w+)\s*[+/]\s*)?@(\d+)$/.exec(destino);
++    if (!literal) return false;
++    const ruta = literales[literal[2]];
++    if (literal[1]) return esRutaProtegida(path.normalize(ruta.replace(/^\/+/, "")));
++    return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
++  }
++  const escribe = (modo) => /^[wax]|^r[bt]?\+/.test(literales[modo]);
++  // Unimos argumentos repartidos en varias líneas. Evaluar antes de asignar permite p=open(p,'w').
++  for (const paso of codigo.replace(/([(,])\s+/g, "$1").split(/[;\n]/)) {
++    for (const [, ruta, modo] of paso.matchAll(/\bopen\s*\((?:file\s*=\s*)?([^,]+),(?:mode\s*=\s*)?@(\d+)/g)) {
++      if (escribe(modo) && destinoProtegido(ruta)) return true;
++    }
++    for (const [, ruta, modo] of paso.matchAll(/\b(Path\s*\([^()]*\)|\w+)\.(?:write_(?:text|bytes)\s*\(|open\s*\((?:mode\s*=\s*)?@(\d+))/g)) {
++      if ((!modo || escribe(modo)) && destinoProtegido(ruta)) return true;
++    }
++    for (const [, ruta] of paso.matchAll(/\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream)\s*\(([^,)]+)/g)) {
++      if (destinoProtegido(ruta)) return true;
++    }
++    const asignacion = /^\s*(?:(?:let|const|var)\s+)?(\w+)\s*=(?!=)(.*)$/.exec(paso);
++    if (asignacion) {
++      const [, variable, valor] = asignacion;
++      if (destinoProtegido(valor)) protegidas.add(variable);
++      else protegidas.delete(variable);
++    }
++  }
++  return false;
+ }
+ 
+ export function requiereAdvisor({ tool_name, tool_input = {} }, contexto, timestamp) {
+   const ruta = rutaEscritura(tool_name, tool_input);
+   if (ruta) return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
+-  let command = tool_input.command;
+-  if (/(?:^|__)ctx_execute$/.test(tool_name)) {
+-    if (typeof tool_input.code !== "string") return false;
+-    if (tool_input.language !== "shell") return requierePorCodigo(tool_input.code);
+-    command = tool_input.code;
+-  } else if (tool_name !== "Bash" || typeof command !== "string") return false;
++  const command = ordenShell(tool_name, tool_input);
++  if (command === null) return CTX_EXECUTE.test(tool_name) && typeof tool_input.code === "string"
++    && requierePorCodigo(tool_input.code, contexto);
+ 
+   for (const { nombre, args, cwd } of pasosBash(command, contexto)) {
+     const [subcomando, argumento, tarjeta] = args;
+diff --git a/herramientas/lib/normas.test.mjs b/herramientas/lib/normas.test.mjs
+index c245fd4..71dd5ee 100644
+--- a/herramientas/lib/normas.test.mjs
++++ b/herramientas/lib/normas.test.mjs
+@@ -173,3 +173,31 @@ test("ctx_execute con otros lenguajes protege rutas escritas y órdenes crítica
+     assert.equal(requiereAdvisor(ctx("python", code), contexto), false);
+   }
+ });
++
++test("ctx_execute distingue el texto del destino y sigue la variable de ruta", async () => {
++  const { requiereAdvisor } = await import("./normas.mjs");
++  const exige = (code) => requiereAdvisor(ctx("python", code), contexto);
++  assert.equal(exige("texto='ver docs/DECISIONES.md'; open(R+'otro','w').write(texto)"), false);
++  assert.equal(exige("p=R+'docs/DECISIONES.md'; open(p,'w')"), true);
++  assert.equal(exige("p=R+'docs/DECISIONES.md'; open(p,'r'); Path('otro').write_text(p)"), false);
++  assert.equal(exige("p='docs/DECISIONES.md'; p='otro'; open(p,'w')"), false);
++  assert.equal(requiereAdvisor(ctx("javascript", "fs.writeFileSync('otro', 'docs/DECISIONES.md')"), contexto), false);
++});
++
++test("ctx_execute distingue el receptor de Path.open del texto escrito", async () => {
++  const { requiereAdvisor } = await import("./normas.mjs");
++  const exige = (code) => requiereAdvisor(ctx("python", code), contexto);
++  assert.equal(exige("Path('docs/DECISIONES.md').open('w')"), true);
++  assert.equal(exige("p=Path('docs/DECISIONES.md'); p.open('r')"), false);
++  assert.equal(exige("p=Path('docs/DECISIONES.md'); p.open(mode='a')"), true);
++  assert.equal(exige("texto=\"open('docs/DECISIONES.md','w')\"; Path('otro').write_text(texto)"), false);
++  assert.equal(exige("p='docs/DECISIONES.md'; p=open(p,'w')"), true);
++});
++
++test("ctx_execute resuelve el destino dentro del worktree, sin confundir copias", async () => {
++  const { requiereAdvisor } = await import("./normas.mjs");
++  const exige = (ruta) => requiereAdvisor(ctx("python", `open('${ruta}', 'w')`), contexto);
++  assert.equal(exige("tmp_codex/docs/DECISIONES.md"), false);
++  assert.equal(exige("/repo/docs/DECISIONES.md"), true);
++  assert.equal(exige("docs/../docs/DECISIONES.md"), true);
++});

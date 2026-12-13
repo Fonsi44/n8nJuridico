@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H16-GANCHOS",
+  "rama": "codex/ganchos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-ganchos",
+  "base_oid": "138b71d67c512367cb120a92db3096a95122c753",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 595,
+  "lineas_diff": 450,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "291506ecba12de3313bb61a9814fb69c23ed4e6f66a42b4a687257efb4943bba",
+  "fin_utc": "2026-12-13T17:12:54.764Z"
+}
