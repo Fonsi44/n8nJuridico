@@ -1,0 +1,2 @@
+{"custom_id":"bueno","method":"POST","url":"/v1/embeddings","body":{"model":"text-embedding-3-large","input":"Artículo 1","encoding_format":"base64"}}
+{"custom_id":"vacio","method":"POST","url":"/v1/embeddings","body":{"model":"text-embedding-3-large","input":"","encoding_format":"base64"}}

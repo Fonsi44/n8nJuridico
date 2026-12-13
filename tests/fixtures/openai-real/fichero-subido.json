@@ -1,0 +1,11 @@
+{
+  "object": "file",
+  "id": "file-2RREbUpgRnZ92rAyYh4TXk",
+  "purpose": "batch",
+  "filename": "lote-entrada.jsonl",
+  "bytes": 4062,
+  "created_at": 1797057514,
+  "expires_at": 1799649514,
+  "status": "processed",
+  "status_details": null
+}

@@ -1,0 +1,38 @@
+{
+  "id": "batch_6b1cebeb8fc48190aeaad48d586e3cc0",
+  "object": "batch",
+  "endpoint": "/v1/embeddings",
+  "model": "text-embedding-3-large",
+  "errors": null,
+  "input_file_id": "file-2RREbUpgRnZ92rAyYh4TXk",
+  "completion_window": "24h",
+  "status": "completed",
+  "output_file_id": "file-5Hy56BrnXAxD6djGcCe2JA",
+  "error_file_id": null,
+  "created_at": 1797057515,
+  "in_progress_at": 1797057516,
+  "expires_at": 1797143915,
+  "finalizing_at": 1797057523,
+  "completed_at": 1797057524,
+  "failed_at": null,
+  "expired_at": null,
+  "cancelling_at": null,
+  "cancelled_at": null,
+  "request_counts": {
+    "total": 3,
+    "completed": 3,
+    "failed": 0
+  },
+  "usage": {
+    "input_tokens": 868,
+    "output_tokens": 0,
+    "total_tokens": 868,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  },
+  "metadata": null
+}

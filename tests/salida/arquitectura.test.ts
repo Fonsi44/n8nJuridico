@@ -42,7 +42,8 @@ function revisar(archivos: Map<string, string>, permitidos: readonly string[]) {
   const fallos: string[] = [];
   for (const [ruta, codigo] of archivos) {
     const { cliente, constructor, api } = analizar(ruta, codigo);
-    if (cliente) clientes.add(ruta);
+    // Una excepción sigue siendo necesaria si importa un cliente o llama directamente a la API.
+    if (cliente || api) clientes.add(ruta);
     if ((cliente || api) && !ruta.startsWith('src/salida/') && !permitidos.includes(ruta)) fallos.push(ruta);
     if (constructor && ruta !== 'src/expediente/dominio/aprobacion.ts') fallos.push(ruta);
   }
@@ -72,7 +73,7 @@ test.each([
   "export * from './contenido-aprobado.js'", "import('./contenido-aprobado')",
   "import * as salida from './contenido-aprobado'",
 ])('detecta una ruta nueva con %s', codigo => {
-  const ruta = 'src/indice/embeber.ts';
+  const ruta = 'src/indice/nueva-salida.ts';
   expect(revisar(new Map([[ruta, codigo]]), [])).toEqual([ruta]);
 });
 
