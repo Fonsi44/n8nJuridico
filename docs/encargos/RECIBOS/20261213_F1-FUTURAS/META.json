@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F1-FUTURAS",
+  "rama": "codex/futuras",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-futuras",
+  "base_oid": "90489feeadf09c93a2dbf99b10ddbcfc601287f0",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 359,
+  "lineas_diff": 118,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "9a0d8a9ec24b320f67dc644eadbd91d5bea4a8d03d571f1336fb72537911b4cf",
+  "fin_utc": "2026-12-13T19:44:28.974Z"
+}

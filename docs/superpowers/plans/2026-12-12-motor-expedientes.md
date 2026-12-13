@@ -81,8 +81,10 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   beta (passkeys después); recuperación con 10 códigos de un solo uso guardados como huella y restablecimiento por el
   titular, registrado en la actividad. Coordinador: si el miembro pertenece a otro despacho, el titular no puede
   restablecerlo (403) y lo resuelve G-MFA-MULTI.
+- **G-MFA-RECUPERACION**: códigos de recuperación y restablecimiento por el titular (decisión del propietario de G-MFA).
 - **G-MFA-UI**: pantallas del segundo factor (alta, códigos, verificación, recuperación y restablecimiento en el equipo).
 - **G-MFA-MULTI**: procedimiento de recuperación del segundo factor para quien pertenece a varios despachos.
+- **G-PROXY-TRABAJADOR**: trabajadores sin red a nivel del sistema (`sandbox-exec` en macOS), separado de G-PROXY.
 - **G-PROXY**: procesos trabajadores sin red a nivel del sistema y proxy de salida con lista permitida y registro
   independiente **por petición** (no por conexión), con la huella del cuerpo enviado, conciliado petición a petición con
   las autorizaciones de la puerta (spec §13).

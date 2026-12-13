@@ -1,0 +1,150 @@
+diff --git a/src/indice/cargar-versiones.ts b/src/indice/cargar-versiones.ts
+index 053a765..21a29c8 100644
+--- a/src/indice/cargar-versiones.ts
++++ b/src/indice/cargar-versiones.ts
+@@ -1,11 +1,13 @@
+ // NUEVO-PORQUE: reconstruir el índice histórico sin publicar tandas parciales ni alterar el chat.
+-import type { Pool } from 'pg';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import pg from 'pg';
+ import { hoyEnMadrid } from '../server/deps';
+ import { crearTrozador, type BloqueParaIndice } from './trozos';
+ 
+ type BloqueCopiado = BloqueParaIndice & { marca: string };
+ 
+-export async function cargarIndiceVersiones(pool: Pool): Promise<number> {
++export async function cargarIndiceVersiones(pool: pg.Pool): Promise<number> {
+   const trocear = crearTrozador(hoyEnMadrid(), 'todas');
+   const client = await pool.connect();
+   try {
+@@ -44,3 +46,19 @@ export async function cargarIndiceVersiones(pool: Pool): Promise<number> {
+     client.release(true);
+   }
+ }
++
++async function main(): Promise<void> {
++  const connectionString = process.env.DATABASE_URL;
++  if (!connectionString) throw new Error('Falta DATABASE_URL');
++  const pool = new pg.Pool({ connectionString });
++  try {
++    const total = await cargarIndiceVersiones(pool);
++    process.stdout.write(`Trozos históricos cargados: ${total}\n`);
++  } finally {
++    await pool.end();
++  }
++}
++
++if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  await main();
++}
+diff --git a/tests/indice/cargar-versiones.db.test.ts b/tests/indice/cargar-versiones.db.test.ts
+index 598426c..864caa4 100644
+--- a/tests/indice/cargar-versiones.db.test.ts
++++ b/tests/indice/cargar-versiones.db.test.ts
+@@ -1,6 +1,9 @@
+ import { createHash } from 'node:crypto';
+ import { readFileSync } from 'node:fs';
+-import { expect } from 'vitest';
++import pg from 'pg';
++import { expect, vi } from 'vitest';
++import { buscarEnIndice } from '../../src/indice/proveedor';
++import { SourceUnavailableError } from '../../src/sources/types';
+ import { cargar, lau, test } from './copia';
+ 
+ const conBase = test.skipIf(!process.env.DATABASE_URL);
+@@ -95,3 +98,94 @@ conBase('suma varias tandas con la marca y la derogación de cada norma', async
+   `);
+   expect(coincidencias.rowCount).toBe(150);
+ });
++
++conBase('la carga directa exige URL, repite el total y cierra el pool incluso al fallar', async ({ pool }) => {
++  const url = process.env.DATABASE_URL!;
++  const argv = process.argv;
++  const ejecutar = async (conexion?: string) => {
++    vi.stubEnv('DATABASE_URL', conexion);
++    vi.resetModules();
++    await import('../../src/indice/cargar-versiones');
++  };
++  using salida = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
++  using conectar = vi.spyOn(pg.Pool.prototype, 'connect');
++  using cerrar = vi.spyOn(pg.Pool.prototype, 'end');
++  try {
++    process.argv = ['node', 'otro.ts'];
++    await ejecutar(url);
++    process.argv = ['node'];
++    await ejecutar();
++    process.argv = ['node', 'src/indice/cargar-versiones.ts'];
++    await expect(ejecutar()).rejects.toThrow('Falta DATABASE_URL');
++    expect(conectar).not.toHaveBeenCalled();
++    expect(salida).not.toHaveBeenCalled();
++    const filas = async () => (await pool.query('SELECT id, sha256 FROM boe_trozos_versiones ORDER BY id')).rows;
++    await ejecutar(url);
++    const inicial = await filas();
++    expect(inicial.length).toBeGreaterThan(0);
++    await ejecutar(url);
++    expect(await filas()).toEqual(inicial);
++    expect(cerrar).toHaveBeenCalledTimes(2);
++    await pool.query('DROP TABLE boe_trozos_versiones');
++    await expect(ejecutar(url)).rejects.toMatchObject({ code: '42P01' });
++    expect(cerrar).toHaveBeenCalledTimes(3);
++    const linea = `Trozos históricos cargados: ${inicial.length}\n`;
++    expect(salida.mock.calls).toEqual([[linea], [linea]]);
++  } finally {
++    process.argv = argv;
++    vi.stubEnv('DATABASE_URL', url);
++    vi.resetModules();
++  }
++});
++
++conBase('una norma íntegramente futura solo aparece en el histórico desde cada vigencia', async ({ pool }) => {
++  const { cargarIndiceVersiones } = await import('../../src/indice/cargar-versiones');
++  // Redacciones y fechas sintéticas. Solo reutilizamos el documento fresco de la copia.
++  const version = (fechaVigencia: string, text: string) => ({
++    idNorma: lau.id, fechaPublicacion: '2026-01-01', fechaVigencia, text,
++  });
++  const inicial = version('2099-01-01', 'Garantía inicial');
++  const revisada = version('2100-01-01', 'Garantía revisada');
++  await pool.query('DELETE FROM source_blocks');
++  await pool.query(`
++    INSERT INTO source_blocks (source, doc_id, block_id, titulo, copy_position, versions)
++    VALUES ('boe', $1, 'a1', 'Artículo 1', 1, $2)
++  `, [lau.id, JSON.stringify([revisada, inicial])]);
++
++  const buscar = (fecha: string) => buscarEnIndice(pool, { texto: 'garantia', fecha, limite: 1 });
++  const vacio = buscar(inicial.fechaVigencia);
++  await expect(vacio).rejects.toThrow(SourceUnavailableError);
++  await expect(vacio).rejects.toMatchObject({ status: 503 });
++  await expect(cargar(pool)).resolves.toBe(0);
++  expect((await pool.query("SELECT count(*) FROM boe_trozos WHERE block_id='a1'")).rows).toEqual([{ count: '0' }]);
++  const actual = async () => (await pool.query('SELECT * FROM boe_trozos ORDER BY id')).rows;
++  const chat = await actual();
++  const historico = async () => (await pool.query(`
++    SELECT *, vigente_desde::text AS desde, vigente_hasta::text AS hasta
++    FROM boe_trozos_versiones ORDER BY vigente_desde
++  `)).rows;
++  expect(await cargarIndiceVersiones(pool)).toBe(2);
++  const filas = await historico();
++  expect(filas).toHaveLength(2);
++  expect(await actual()).toEqual(chat);
++  expect(await buscar('2098-12-31')).toEqual({ version: 1, resultados: [] });
++  for (const [i, v] of [inicial, revisada].entries()) {
++    const hasta = i === 0 ? revisada.fechaVigencia : null;
++    const clave = v.fechaVigencia + '~' + createHash('sha256').update(v.text).digest('hex').slice(0, 12);
++    const pasaje = `${lau.titulo} › Artículo 1\n${v.text}`;
++    expect(filas[i]).toMatchObject({
++      id: `${lau.id}#a1#${clave}#1`, norma_id: lau.id, block_id: 'a1', parte: 1, version: clave,
++      desde: v.fechaVigencia, hasta, norma_copy_updated_at: lau.fechaActualizacion,
++      texto: pasaje, sha256: createHash('sha256').update(pasaje).digest('hex'),
++    });
++    for (const fecha of i === 0 ? [v.fechaVigencia, '2099-12-31'] : [v.fechaVigencia]) {
++      expect(await buscar(fecha)).toEqual({ version: 1, resultados: [{
++        normaId: lau.id, blockId: 'a1', version: clave, parte: 1, pasaje,
++        vigenteDesde: v.fechaVigencia, vigenteHasta: hasta, copiaDerogada: false, marcaCopia: lau.fechaActualizacion,
++      }] });
++    }
++  }
++  expect(await cargarIndiceVersiones(pool)).toBe(2);
++  expect(await historico()).toEqual(filas);
++  expect(await actual()).toEqual(chat);
++});
