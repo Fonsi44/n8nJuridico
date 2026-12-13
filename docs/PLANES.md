@@ -91,7 +91,7 @@ y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 | X06 | Seguridad publicada e independiente | Plan 8 · P3-CONFIANZA, P4-INTRUSION, P4-ISO (consume la fase G y E5-SEGURIDAD del Plan 3) | Diseño; tokens cifrados en la rama |
 | X07 | Operación | Plan 8 · P5-OPERACION | Nada |
 | X08 | Retención y borrado | Plan 8 · P1-CUENTA y P4-LEGAL | Diseño en el plan de empresa §22 |
-| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B (hecho con T67), H04-CARRILES (integrado), H05-STRYKER-WEB, H06-PUERTOS, H07-CALIBRAR, P1-CONTRATOS (tras F1-PROVEEDOR), P1-INSTRUCCIONES (hecha) | T63 integrado (calibración de `costeMB` pendiente); web en `main`; T67 integrado (`b1b84f0`); instrucciones de los carriles anteriores a la beta |
+| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B, H04-CARRILES, H05-STRYKER-WEB, H06-PUERTOS, H07-CALIBRAR, P1-CONTRATOS, P1-INSTRUCCIONES | T63 integrado (calibración de `costeMB` pendiente); web en `main`; T67 integrado (`b1b84f0`); instrucciones de los carriles anteriores a la beta |
 | X09 | Alojamiento | Plan 8 · P5-DESPLIEGUE (con E5-DESPLIEGUE del Plan 3) | Demo local (opción D) |
 | X11 | Deuda menor de la web | Plan 8 · P3-DEUDA-WEB | Tres P3 del barrido A10: tema inicial, tipos sin consumidor (uno retirado por T68) y obligaciones de licencia |
 
@@ -132,7 +132,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | I0-GOOGLE | 7 | coordinador | 1 |  | pendiente |
 | I0-TIENDAS | 7 | coordinador | 1 |  | pendiente |
 | P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
-| D1-ASUNTOS | 6 | C | 2 |  | pendiente |
+| D1-ASUNTOS | 6 | C | 2 | H05-STRYKER-WEB | pendiente |
 | F1-FUTURAS | 5 | A | 2 |  | pendiente |
 | F1-INDICE | 5 | A | 2 |  | pendiente |
 | F1-PROVEEDOR | 5 | A | 2 |  | pendiente |
@@ -140,92 +140,92 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-APROBACION | 3 | B | 2 |  | pendiente |
 | G-CLAVES | 3 | B | 2 |  | pendiente |
 | G-COLA | 3 | B | 2 |  | pendiente |
-| G-MFA | 3 | E | 2 |  | pendiente |
+| G-MFA | 3 | E | 2 | H05-STRYKER-WEB | pendiente |
 | G-PROXY | 3 | B | 2 |  | pendiente |
 | G-REGISTROS | 3 | A | 2 |  | pendiente |
 | G-SALIDA | 3 | B | 2 |  | pendiente |
-| H06-PUERTOS | 8 | E | 2 |  | pendiente |
-| I1-CALENDARIO | 7 | D | 2 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA | pendiente |
-| I1-NUBE | 7 | D | 2 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, I0-ENTRA | pendiente |
-| P1-CUENTA | 8 | E | 2 |  | pendiente |
-| P2-CUOTAS | 8 | E | 2 |  | pendiente |
+| H06-PUERTOS | 8 | E | 2 | H05-STRYKER-WEB | pendiente |
+| I1-CALENDARIO | 7 | D | 2 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H05-STRYKER-WEB | pendiente |
+| I1-NUBE | 7 | D | 2 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H05-STRYKER-WEB, I0-ENTRA | pendiente |
+| P1-CUENTA | 8 | E | 2 | H05-STRYKER-WEB | pendiente |
+| P2-CUOTAS | 8 | E | 2 | H05-STRYKER-WEB | pendiente |
 | T57B | proyecto | A | 2 |  | pendiente |
-| D1-PLANTILLAS | 6 | C | 3 | F2-REFERENCIAS | pendiente |
-| D2-AGENDA | 6 | C | 3 | I1-CALENDARIO | pendiente |
-| D2-CALCULO | 6 | C | 3 | D0-INHABILES, D0-LEXNET | pendiente |
-| D2-LEXNET | 6 | C | 3 | D0-LEXNET, D2-CALCULO | pendiente |
-| E1-ALMACEN | 3 | B | 3 | G-CLAVES | pendiente |
-| E1-LIMITES | 3 | B | 3 |  | pendiente |
-| E1-TALLER | 3 | B | 3 |  | pendiente |
-| E2-FORMATOS | 3 | B | 3 |  | pendiente |
-| E2-OCR | 3 | B | 3 |  | pendiente |
-| E2-PDF | 3 | B | 3 |  | pendiente |
-| E2-REPRESENTACION | 3 | B | 3 |  | pendiente |
-| F2-COMPARADOR | 5 | A | 3 |  | pendiente |
-| F2-DIMENSIONES | 5 | A | 3 |  | pendiente |
-| F2-REFERENCIAS | 5 | A | 3 |  | pendiente |
-| F2-REVISION | 5 | A | 3 |  | pendiente |
-| F4-ALCANCE | 5 | A | 3 |  | pendiente |
-| F4-LIMITE | 5 | A | 3 |  | pendiente |
-| F4-PALANCAS | 5 | A | 3 | T57B | pendiente |
-| F4-RANGOS | 5 | A | 3 |  | pendiente |
-| F4-VERIFICADOR | 5 | A | 3 |  | pendiente |
-| G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN | pendiente |
-| I2-CORREO | 7 | D | 3 | I0-GOOGLE | pendiente |
-| I3-PWA | 7 | D | 3 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, P1-CONTRATOS | pendiente |
+| D1-PLANTILLAS | 6 | C | 3 | F2-REFERENCIAS, H05-STRYKER-WEB | pendiente |
+| D2-AGENDA | 6 | C | 3 | D0-INHABILES, D0-LEXNET, H05-STRYKER-WEB, I1-CALENDARIO | pendiente |
+| D2-CALCULO | 6 | C | 3 | D0-INHABILES, D0-LEXNET, H05-STRYKER-WEB | pendiente |
+| D2-LEXNET | 6 | C | 3 | D0-INHABILES, D0-LEXNET, D2-CALCULO, H05-STRYKER-WEB | pendiente |
+| E1-ALMACEN | 3 | B | 3 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA | pendiente |
+| E1-LIMITES | 3 | B | 3 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA | pendiente |
+| E1-TALLER | 3 | B | 3 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA | pendiente |
+| E2-FORMATOS | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
+| E2-OCR | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
+| E2-PDF | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
+| E2-REPRESENTACION | 3 | B | 3 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
+| F2-COMPARADOR | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F2-DIMENSIONES | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F2-REFERENCIAS | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F2-REVISION | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F4-ALCANCE | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F4-LIMITE | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F4-PALANCAS | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR, T57B | pendiente |
+| F4-RANGOS | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F4-VERIFICADOR | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN, H05-STRYKER-WEB | pendiente |
+| I2-CORREO | 7 | D | 3 | H05-STRYKER-WEB, I0-GOOGLE | pendiente |
+| I3-PWA | 7 | D | 3 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H05-STRYKER-WEB, P1-CONTRATOS | pendiente |
 | P1-CONTRATOS | 8 | 0 | 3 | F1-PROVEEDOR | pendiente |
-| P1-SSO | 8 | E | 3 | G-MFA | pendiente |
-| P3-CONFIANZA | 8 | E | 3 |  | pendiente |
-| P3-WEB | 8 | E | 3 |  | pendiente |
+| P1-SSO | 8 | E | 3 | G-MFA, H05-STRYKER-WEB | pendiente |
+| P3-CONFIANZA | 8 | E | 3 | H05-STRYKER-WEB | pendiente |
+| P3-WEB | 8 | E | 3 | H05-STRYKER-WEB | pendiente |
 | P4-LEGAL | 8 | coordinador | 3 | E0-LEGAL | pendiente |
-| D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU | pendiente |
-| D3-FACTURAS | 6 | C | 4 | D0-VERIFACTU | pendiente |
-| D3-HORAS | 6 | C | 4 |  | pendiente |
-| D4-FIRMA | 6 | C | 4 | D0-FIRMA | pendiente |
-| D4-PORTAL | 6 | C | 4 |  | pendiente |
-| E3-DETECTORES | 3 | B | 4 |  | pendiente |
-| E3-IDENTIDAD | 3 | B | 4 |  | pendiente |
-| E3-NER | 3 | B | 4 |  | pendiente |
-| E3-REVISION | 3 | C | 4 |  | pendiente |
-| E4-API | 3 | B | 4 |  | pendiente |
-| E4-COTEJADOR | 3 | B | 4 |  | pendiente |
-| E4-CRUCE | 3 | B | 4 |  | pendiente |
-| E4-DICTAMEN | 3 | B | 4 |  | pendiente |
-| E4-EXTRAER | 3 | B | 4 |  | pendiente |
-| E4-INDICE | 3 | B | 4 | F1-INDICE | pendiente |
-| E4-INYECCION | 3 | B | 4 |  | pendiente |
-| E4-PREGUNTAS | 3 | B | 4 | G-SALIDA | pendiente |
-| E4-RELACION | 3 | B | 4 |  | pendiente |
-| E4-TABULAR | 3 | B | 4 | E4-EXTRAER | pendiente |
-| E5-LEGAL | 3 | B | 4 | E0-LEGAL | pendiente |
-| E5-SEGURIDAD | 3 | B | 4 |  | pendiente |
-| F3-AVISOS | 5 | A | 4 |  | pendiente |
-| F3-CAMBIOS | 5 | A | 4 |  | pendiente |
-| F3-SEGUNDA-LECTURA | 5 | A | 4 |  | pendiente |
+| D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H05-STRYKER-WEB | pendiente |
+| D3-FACTURAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H05-STRYKER-WEB | pendiente |
+| D3-HORAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H05-STRYKER-WEB | pendiente |
+| D4-FIRMA | 6 | C | 4 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H05-STRYKER-WEB | pendiente |
+| D4-PORTAL | 6 | C | 4 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H05-STRYKER-WEB | pendiente |
+| E3-DETECTORES | 3 | B | 4 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
+| E3-IDENTIDAD | 3 | B | 4 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
+| E3-NER | 3 | B | 4 | E1-ALMACEN, E1-LIMITES, E1-TALLER | pendiente |
+| E3-REVISION | 3 | C | 4 | E1-ALMACEN, E1-LIMITES, E1-TALLER, H05-STRYKER-WEB | pendiente |
+| E4-API | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION | pendiente |
+| E4-COTEJADOR | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION | pendiente |
+| E4-CRUCE | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION | pendiente |
+| E4-DICTAMEN | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION | pendiente |
+| E4-EXTRAER | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION | pendiente |
+| E4-INDICE | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION, F1-INDICE | pendiente |
+| E4-INYECCION | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION | pendiente |
+| E4-PREGUNTAS | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION, G-SALIDA | pendiente |
+| E4-RELACION | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION | pendiente |
+| E4-TABULAR | 3 | B | 4 | E3-DETECTORES, E3-IDENTIDAD, E3-NER, E3-REVISION, E4-EXTRAER | pendiente |
+| E5-LEGAL | 3 | B | 4 | E0-LEGAL, E4-API, E4-COTEJADOR, E4-CRUCE, E4-DICTAMEN, E4-EXTRAER, E4-INDICE, E4-INYECCION, E4-PREGUNTAS, E4-RELACION, E4-TABULAR | pendiente |
+| E5-SEGURIDAD | 3 | B | 4 | E4-API, E4-COTEJADOR, E4-CRUCE, E4-DICTAMEN, E4-EXTRAER, E4-INDICE, E4-INYECCION, E4-PREGUNTAS, E4-RELACION, E4-TABULAR | pendiente |
+| F3-AVISOS | 5 | A | 4 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F3-CAMBIOS | 5 | A | 4 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| F3-SEGUNDA-LECTURA | 5 | A | 4 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
 | F5-CONVENIOS | 5 | A | 4 | F0-FUENTES | pendiente |
 | F5-DOCTRINA | 5 | A | 4 | F0-FUENTES | pendiente |
 | F5-EURLEX | 5 | A | 4 | F0-FUENTES | pendiente |
-| I2-NUBE-ESCRITOS | 7 | D | 4 | F2-COMPARADOR, F2-DIMENSIONES, F2-REFERENCIAS, F2-REVISION, I0-ENTRA, I0-GOOGLE | pendiente |
-| I2-WORD | 7 | D | 4 | F2-COMPARADOR, F2-DIMENSIONES, F2-REFERENCIAS, F2-REVISION, I0-ENTRA | pendiente |
-| I3-API | 7 | D | 4 | E4-API, P1-CONTRATOS | pendiente |
-| I3-MCP | 7 | D | 4 | I3-API | pendiente |
-| P2-PLANES | 8 | E | 4 |  | pendiente |
-| P3-DEUDA-WEB | 8 | E | 4 |  | pendiente |
-| P6-PILOTOS | 8 | E | 4 |  | pendiente |
+| I2-NUBE-ESCRITOS | 7 | D | 4 | F2-COMPARADOR, F2-DIMENSIONES, F2-REFERENCIAS, F2-REVISION, H05-STRYKER-WEB, I0-ENTRA, I0-GOOGLE | pendiente |
+| I2-WORD | 7 | D | 4 | F2-COMPARADOR, F2-DIMENSIONES, F2-REFERENCIAS, F2-REVISION, H05-STRYKER-WEB, I0-ENTRA | pendiente |
+| I3-API | 7 | D | 4 | E4-API, H05-STRYKER-WEB, P1-CONTRATOS | pendiente |
+| I3-MCP | 7 | D | 4 | H05-STRYKER-WEB, I3-API | pendiente |
+| P2-PLANES | 8 | E | 4 | H05-STRYKER-WEB | pendiente |
+| P3-DEUDA-WEB | 8 | E | 4 | H05-STRYKER-WEB | pendiente |
+| P6-PILOTOS | 8 | E | 4 | H05-STRYKER-WEB | pendiente |
 | F6-PUBLICAR | 5 | A | 5 | F6-V12 | pendiente |
-| F6-V12 | 5 | A | 5 |  | pendiente |
-| P3-MEDICION | 8 | E | 5 | F6-PUBLICAR | pendiente |
-| P6-ENSAYO | 8 | E | 5 | P6-PILOTOS | pendiente |
-| E5-BETA | 3 | coordinador | R |  | pendiente |
+| F6-V12 | 5 | A | 5 | F2-COMPARADOR, F2-DIMENSIONES, F2-REFERENCIAS, F2-REVISION, F3-AVISOS, F3-CAMBIOS, F3-SEGUNDA-LECTURA, F4-ALCANCE, F4-LIMITE, F4-PALANCAS, F4-RANGOS, F4-VERIFICADOR, F5-CONVENIOS, F5-DOCTRINA, F5-EURLEX | pendiente |
+| P3-MEDICION | 8 | E | 5 | F6-PUBLICAR, H05-STRYKER-WEB | pendiente |
+| P6-ENSAYO | 8 | E | 5 | H05-STRYKER-WEB, P6-PILOTOS | pendiente |
+| E5-BETA | 3 | coordinador | R | E5-DESPLIEGUE, P4-INTRUSION, P5-DESPLIEGUE | pendiente |
 | E5-DESPLIEGUE | 3 | B | R | P5-DESPLIEGUE | pendiente |
-| I1-ENTRADA | 7 | D | R |  | pendiente |
-| I2-WORD-PUBLICAR | 7 | D | R | I0-APPSOURCE, I2-WORD | pendiente |
-| I3-NATIVA | 7 | D | R | I0-TIENDAS | pendiente |
-| P2-PAGO | 8 | E | R |  | pendiente |
+| I1-ENTRADA | 7 | D | R | H05-STRYKER-WEB | pendiente |
+| I2-WORD-PUBLICAR | 7 | D | R | H05-STRYKER-WEB, I0-APPSOURCE, I2-WORD | pendiente |
+| I3-NATIVA | 7 | D | R | H05-STRYKER-WEB, I0-TIENDAS | pendiente |
+| P2-PAGO | 8 | E | R | H05-STRYKER-WEB | pendiente |
 | P4-INTRUSION | 8 | propietario | R | P5-DESPLIEGUE | pendiente |
-| P4-ISO | 8 | propietario | R |  | pendiente |
-| P5-DESPLIEGUE | 8 | E | R | P4-LEGAL | pendiente |
-| P5-OPERACION | 8 | E | R |  | pendiente |
+| P4-ISO | 8 | propietario | R | E5-BETA | pendiente |
+| P5-DESPLIEGUE | 8 | E | R | H05-STRYKER-WEB, P0-DECISIONES, P4-LEGAL | pendiente |
+| P5-OPERACION | 8 | E | R | H05-STRYKER-WEB, P0-DECISIONES, P4-LEGAL | pendiente |
 <!-- tarjetas:fin -->
 
 ## Reglas

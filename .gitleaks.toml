@@ -1,0 +1,7 @@
+# Reglas por defecto de gitleaks, con una sola exención de ruta.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Tabla de tarjetas: solo ids con formato fijo que valida herramientas/tarjetas.mjs; sin secretos posibles"
+paths = ['''^herramientas/tarjetas\.json$''']

@@ -66,6 +66,7 @@ en `.gitignore` (`node_modules/`, `.next/`, `graphify-out/`, `.env.local`…) no
 | `stryker.herramientas.json` | Mutaciones de `herramientas/lib` con el command runner (`pnpm mutar:herramientas`; corte del 70 %, fuera de `pnpm verificar`). |
 | `.jscpd.json` | Código duplicado con jscpd (`pnpm duplicados`). |
 | `knip.json` | Código y dependencias sin usar con knip (`pnpm sin-usar`, bajo demanda). |
+| `.gitleaks.toml` | Reglas por defecto de gitleaks con una exención de ruta (`herramientas/tarjetas.json`, solo ids). |
 | `.env.example` | Variables de entorno sin secretos (los reales, solo en `.env.local`). |
 | `.gitignore` | Lo que no se versiona. |
 | `docs/` | Segundo cerebro: este mapa, decisiones, glosario, conocimiento, spec, plan, recibos y el encargo inicial. |
