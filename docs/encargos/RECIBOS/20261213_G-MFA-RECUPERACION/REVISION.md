@@ -14,3 +14,10 @@ verificado: SÍ (worktree `n8nJuridico-wt-mfa-recuperacion`, `codex_salida.log` 
 - Fallo del encargo, del coordinador: la lista no incluyó las pruebas que consumen la respuesta del alta.
 
 Aprendido: nada nuevo
+
+## Nota del coordinador (13/12/2026, 23:00)
+
+- Corrección del diagnóstico: el registro termina con «Turn completion inferred», el único entre los de G-COLA y G-MFA
+  con ese cierre, y la última orden (`mutacion2.txt`) quedó sin «Command completed». El turno se dio por acabado antes
+  de escribir RESULTADO; el archivo `cuenta-invitaciones.test.ts` era un problema real, pero no la causa de que parase.
+  La B escribe RESULTADO desde el principio. Incidencia #0057: `lanzar` acaba con exit 0 aunque falte RESULTADO.

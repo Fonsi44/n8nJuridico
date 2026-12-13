@@ -1,0 +1,3 @@
+# #0057 lanzar (codex.mjs) termina con exit 0 y resultado_md:false cuando la sesión de Codex acaba sin escribir tmp_codex/RESULTADO.md (G-MFA-RECUPERACION, 13/12: «Turn completion inferred» a los 547 s, en mitad de la mutación). Debería fallar o avisar. Dueño: coordinador (tarjeta de herramientas).
+
+- 2026-12-13T21:55:42Z `issue`: lanzar (codex.mjs) termina con exit 0 y resultado_md:false cuando la sesión de Codex acaba sin escribir tmp_codex/RESULTADO.md (G-MFA-RECUPERACION, 13/12: «Turn completion inferred» a los 547 s, en mitad de la mutación). Debería fallar o avisar. Dueño: coordinador (tarjeta de herramientas). [herramientas/codex.mjs]

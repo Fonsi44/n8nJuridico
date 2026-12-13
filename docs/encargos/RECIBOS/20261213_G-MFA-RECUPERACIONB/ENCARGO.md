@@ -14,6 +14,12 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 - Termina la mutación de `recuperacion.ts`, `mfa.ts` y la ruta de restablecer, y escribe `tmp_codex/RESULTADO.md`
   completo, con la tabla por archivo y los eliminados sin contar los tiempos agotados.
 
+## Forma de trabajo (la primera sesión terminó sin RESULTADO)
+
+- Escribe `tmp_codex/RESULTADO.md` al empezar, con sus apartados vacíos, y actualízalo después de cada orden.
+- Nada en segundo plano. La mutación, un archivo por orden: `recuperacion.ts`, `mfa.ts` y la ruta de restablecer.
+- No des el trabajo por terminado hasta que RESULTADO tenga la tabla de mutación por archivo.
+
 ## Antecedentes
 
 - Plan 3 `docs/superpowers/plans/2026-12-12-motor-expedientes.md:80-88,92`, spec `docs/superpowers/specs/2026-12-12-motor-expedientes-design.md:240-245`, `docs/empresa/plan-de-empresa.md:462`, D7, D33 y D35 en `docs/DECISIONES.md`. Lee `docs/conocimiento/paginas/trampas-encargos.md`. `rg -ni 'G-MFA|recuperación' docs/superpowers/plans/2026-12-12-motor-expedientes.md` y `pjm search "MFA"` confirman el plan y la integración del núcleo. Interfaz y recorridos completos corresponden a G-MFA-UI-RECUPERACION y G-MFA-RECORRIDOS.
