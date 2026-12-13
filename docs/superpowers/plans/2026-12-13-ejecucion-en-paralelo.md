@@ -79,7 +79,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 5 bis. **El Mac no puede dormir durante una tanda:** con la tapa cerrada entra en reposo y congela las sesiones y las
    verificaciones (causa del corte de T67 el 13/12 a las 01:08, `pmset -g log`). Antes de cada tanda, `caffeinate -dims`
    mientras dure y la tapa abierta (o pantalla externa).
-6. **Máximo cinco carriles a la vez** (A a E); en la tanda 0 el carril 0 va solo. La tanda 2 empieza con dos carriles; se sube tras
+6. **Máximo cinco carriles a la vez** (A a E); en la tanda 0, un solo encargo de herramientas a la vez. La tanda 2 empieza con dos carriles; se sube tras
    medir memoria, cola y consumo de la suscripción por encargo.
 7. **Rapidez (propietario, 13/12/2026: «aplica las tres primeras»):** Stryker incremental con sello diario (T63),
    verificación según los archivos tocados (H-CARRILES) e integración por lotes.
@@ -92,15 +92,15 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 
 ## Tandas
 
-| Tanda | Carriles | Condición para la siguiente |
-|---|---|---|
-| 0 | Solo el 0, en este orden | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
-| 1 | Claude, sin código | Resultados en `docs/conocimiento/paginas/` |
-| 2 | A, B, C, D, E | Cada tarjeta integrada |
-| 3 | A, B, C, D, E | Íd. |
-| 4 | A, B, C, D, E | Íd. |
-| 5 | A, E | Ensayo general en local superado |
-| R | Puerta remota | Beta abierta a los pilotos |
+| Tanda | Condición para la siguiente |
+|---|---|
+| 0 | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
+| 1 | Resultados en `docs/conocimiento/paginas/` |
+| 2 | Cada tarjeta integrada |
+| 3 | Íd. |
+| 4 | Íd. |
+| 5 | Ensayo general en local superado |
+| R | Beta abierta a los pilotos |
 
 Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`). Dentro de una tanda, una tarjeta empieza cuando sus
 dependencias están hechas; P4-LEGAL la lleva el coordinador y P4-ISO el propietario, fuera de los carriles.
