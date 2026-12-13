@@ -374,3 +374,11 @@ los archivos permitidos. Usa fixtures, sin APIs ni secretos. Registra las órden
 
 Entrega el dictamen razonado y los hallazgos con sus pruebas en `tmp_codex/RESULTADO.md`.
 Indica qué se verificó y qué queda pendiente. No pares a preguntar.
+
+## Reapertura (única, por la regla de parada)
+
+Tu dictamen está en el recibo de `main` (commit siguiente a `9073e12`). Las correcciones de documentación están en
+`9073e12` (A11-1, 2, 5, 6, 7 y 8, y la parte de reparto de A11-3); la parte de herramienta de A11-3 y A11-4 la encarga
+el coordinador como H08-COMPROBAR-RUTAS (encargo en el mismo commit que esta reapertura; aún sin integrar: verifica que
+el encargo cubre los dos hallazgos). Verifica cada uno de los 8 hallazgos y los 7 abiertos de A10: corregido, declarado
+o abierto, con su prueba. La marca solo podrá avanzar hasta `01c249d`; la regla de parada fijada antes sigue igual.
