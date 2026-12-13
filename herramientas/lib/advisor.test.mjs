@@ -64,7 +64,7 @@ function sesion(t) {
 
 test("una invocación del advisor sin respuesta no acredita la consulta", async () => {
   const { estadoAdvisor } = await import("./advisor.mjs");
-  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion())), { vigente: false, ultimaConsulta: null });
+  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion())), { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: null });
 });
 
 test("el resultado de error del advisor no acredita la consulta ni reinicia el contador", async () => {
@@ -73,12 +73,12 @@ test("el resultado de error del advisor no acredita la consulta ni reinicia el c
     type: "advisor_tool_result_error", error_code: "unavailable",
   });
   assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion("srvtoolu_fallo"), error)),
-    { vigente: false, ultimaConsulta: null });
+    { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: null });
   assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion(), respuestaAdvisor("srvtoolu_ajeno"))),
-    { vigente: false, ultimaConsulta: null });
+    { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: null });
   assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta, turno, invocacion("srvtoolu_fallo"), error)),
-    { vigente: false, ultimaConsulta: "srvtoolu_prueba" });
-  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta)), { vigente: true, ultimaConsulta: "srvtoolu_prueba" });
+    { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: "srvtoolu_prueba" });
+  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta)), { vigente: true, timestamp: null, ordenVista: false, ultimaConsulta: "srvtoolu_prueba" });
 });
 
 test("la consulta caduca tras texto o notificación y se renueva tras el resultado", async () => {
@@ -396,4 +396,103 @@ test("A02 P2-4: la lectura de DECISIONES y la escritura a un temporal se permite
   }
   assert.equal(s.gancho("bash", bash("python3 -c \"open('docs/DECISIONES.md', mode='r+')\""))?.permissionDecision, "deny");
   assert.equal(s.gancho("bash", bash("sed -i '' -f tmp_codex/script.sed docs/DECISIONES.md"))?.permissionDecision, "deny");
+});
+
+const aviso = (id) => usuario(`<task-notification>\n<tool-use-id>${id}</tool-use-id>\n</task-notification>`);
+test("D32 distingue los avisos por su herramienta aunque ya haya llegado el tool_result", async () => {
+  const { advisorVigente } = await import("./advisor.mjs");
+  for (const [nombre, command, conserva] of [
+    ["Agent", "", true], ["ctx_execute", "", true],
+    ["Bash", "node herramientas/codex.mjs lanzar X", true],
+    ["Bash", "node herramientas/codex.mjs integrar X", true],
+    ["Bash", "pnpm verificar", false],
+  ]) {
+    const previa = [orden(command, "origen", nombre), salidaOrden("origen"), ...consulta];
+    assert.equal(advisorVigente(jsonl(...previa, aviso("origen"))), conserva, nombre + command);
+    assert.equal(advisorVigente(jsonl(...previa, aviso("otro"))), false);
+  }
+});
+
+test("D32 conserva la consulta tras compactación y mensajes internos", async () => {
+  const { advisorVigente } = await import("./advisor.mjs");
+  assert.ok(advisorVigente(jsonl(...consulta, usuario("This session is being continued from a previous conversation…"))));
+  assert.ok(advisorVigente(jsonl(...consulta, { ...turno, isMeta: true })));
+});
+
+test("D32 lee la respuesta tardía del caso 13885 antes de decidir", async () => {
+  const { resolverAdvisor } = await import("./advisor.mjs");
+  const id = "srvtoolu_01EKUpUEaZTNZV3mkAdn982J";
+  const tool_use_id = "toolu_01PPiNXSzRjjCg2YX3mfZser";
+  const inicio = { ...invocacion(id), timestamp: "2026-12-13T12:42:04.486Z" };
+  const fin = { ...respuestaAdvisor(id), timestamp: "2026-12-13T12:44:27.677Z" };
+  const entrada = { ...bash("node herramientas/codex.mjs lanzar X"), tool_use_id };
+  for (const conOrden of [true, false]) {
+    const pausas = [];
+    const lecturas = [jsonl(inicio), jsonl(inicio, fin, ...(conOrden ? [orden(entrada.tool_input.command, tool_use_id)] : []))];
+    const estado = await resolverAdvisor(entrada, {}, {
+      leer: () => lecturas.shift(), esperar: (ms) => pausas.push(ms),
+    });
+    assert.equal(estado.requiereConsulta, false);
+    assert.equal(estado.ultimaConsulta, id);
+    assert.deepEqual(pausas, [100]);
+  }
+});
+
+test("D32 termina al ver la orden pedida o al alcanzar el límite con y sin id", async () => {
+  const { resolverAdvisor } = await import("./advisor.mjs");
+  for (const [tool_use_id, aparece, veces, ms] of [
+    ["actual", 0, 0, 100], ["actual", 2, 2, 100], ["actual", 21, 20, 100], [undefined, 4, 3, 300],
+  ]) {
+    const pausas = [];
+    const estado = await resolverAdvisor({ ...bash("pnpm eval"), tool_use_id }, {}, {
+      leer: () => jsonl(orden("pnpm eval", pausas.length === aparece ? "actual" : "otro"), salidaOrden("actual")),
+      esperar: (ms) => pausas.push(ms), ahora: () => pausas.length * ms,
+    });
+    assert.equal(estado.requiereConsulta, true);
+    assert.deepEqual(pausas, Array(veces).fill(ms));
+  }
+});
+
+test("PreToolUse aplica D32 también a ctx_execute", (t) => {
+  const s = sesion(t);
+  const tool_name = "mcp__plugin_context-mode_context-mode__ctx_execute";
+  const entrada = { tool_name, tool_use_id: "ctx", tool_input: { language: "python", code: "open('docs/evidencia/x.md', 'w')" } };
+  s.transcripcion(turno, orden("", "ctx", tool_name));
+  assert.match(s.gancho("herramienta", entrada)?.permissionDecisionReason ?? "", /D32: consulta antes/);
+  s.transcripcion(...consulta);
+  assert.equal(s.gancho("herramienta", entrada), undefined);
+});
+
+test("PreToolUse comprueba el recibo de lanzar en el directorio de la orden", (t) => {
+  const s = sesion(t);
+  const ruta = "docs/encargos/RECIBOS/20261213_X/ENCARGO.md";
+  mkdirSync(path.dirname(path.join(s.dir, ruta)), { recursive: true });
+  writeFileSync(path.join(s.dir, ruta), "encargo");
+  // Doble local de Git, sin crear commits ni depender del repositorio del proyecto.
+  writeFileSync(path.join(s.dir, "git"), `#!/bin/sh
+[ "$PWD" = "$HOME" ] || exit 1
+case "$*" in
+  *"status "*" -- ${ruta}") printf '%s' "$CAMBIOS" ;;
+  *"log -1 --format=%cI -- ${ruta}") echo "$FECHA" ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o700 });
+  const entrada = bash("node herramientas/codex.mjs lanzar X");
+  s.transcripcion(invocacion(), { ...respuestaAdvisor(), timestamp: "2026-12-13T12:44:27.677Z" }, turno,
+    orden(entrada.tool_input.command, "lanzar"));
+  const ejecutar = (CAMBIOS, FECHA = "2026-12-13T12:44:26Z") => s.gancho("herramienta", entrada,
+    { cwd: s.dir, tool_use_id: "lanzar" }, { ...entornoGit, PATH: s.dir + path.delimiter + entornoGit.PATH, CAMBIOS, FECHA });
+  assert.equal(ejecutar(""), undefined);
+  for (const marca of [" M", "M ", "??"]) assert.equal(ejecutar(marca + " " + ruta)?.permissionDecision, "deny");
+  assert.equal(ejecutar("", "2026-12-13T12:44:28Z")?.permissionDecision, "deny");
+  rmSync(path.join(s.dir, ruta));
+  assert.equal(ejecutar("")?.permissionDecision, "deny");
+});
+
+test("un índice ilegible no oculta el tercer fallo", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  for (let i = 0; i < 3; i++) s.gancho("fallo", bash("pnpm verificar"));
+  const r = s.gancho("herramienta", bash("git commit -m docs"), {}, { ...entornoGit, GIT_DIR: "/nonexistent" });
+  assert.match(r?.permissionDecisionReason ?? "", /D32: tercer fallo/);
 });

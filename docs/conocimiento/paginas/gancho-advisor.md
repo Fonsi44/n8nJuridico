@@ -1,7 +1,7 @@
 ---
 titulo: Gancho del advisor y contador de fallos (D32, T27, T35)
 fuentes: [herramientas/lib/advisor.mjs, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .claude/settings.json]
-actualizado: 2026-12-11
+actualizado: 2026-12-13
 ---
 
 ## Consulta vigente
@@ -9,9 +9,32 @@ actualizado: 2026-12-11
 D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**` y `eval/PRERREGISTRO.md`.
 Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
 En Bash detecta destinos de escritura con redirecciones, `tee`, `sed -i` y rutas literales en `open` de Python.
-Ejecuta la orden protegida en una llamada posterior a la consulta. Espera a que la respuesta del advisor
-quede registrada en la transcripción antes de emitir la llamada Bash o de edición.
-Solo cuenta una consulta con respuesta del advisor sin error. Caduca con texto del usuario, notificaciones de tareas o resultados Bash de `pnpm verificar`, `eval`, `test`, `mutar` y `node herramientas/verificar.mjs`, vinculados por `tool_use_id`. El feedback interno de Stop conserva la vigencia.
+Emite la orden protegida en una llamada posterior a la consulta, tras recibir la respuesta del advisor.
+Solo cuenta una respuesta válida enlazada a su invocación por id en la transcripción.
+Si falta y la acción exige consulta, el gancho relee la transcripción cada 100 ms hasta ver
+el `tool_use_id` de la acción o llegar a 2 s. Sin id hace hasta tres relecturas cada 300 ms.
+Sale en cuanto acredita la consulta. Las demás acciones no esperan.
+
+## Cuándo se conserva la consulta
+
+El texto del propietario la hace caducar. Se excluyen los mensajes `isMeta`, el resumen de
+compactación y los avisos de tarea con id conocido de subagente, `ctx_execute` o Bash sin
+resultados para D32 (por ejemplo, `lanzar` e `integrar`). Un aviso sin id resoluble sí la anula.
+Tanto el resultado como el aviso de un Bash de `pnpm verificar`, `eval`, `test`, `mutar`
+o `node herramientas/verificar.mjs` la hacen caducar.
+
+Para `lanzar TARJETA` también sirve la última respuesta válida si su fecha es estrictamente
+posterior al último commit del `ENCARGO.md` del recibo más reciente de esa tarjeta, aunque
+haya mensajes o avisos posteriores. Si falta la fecha, falla Git o hay cambios pendientes
+en el encargo, se exige vigencia ordinaria. La excepción solo cubre ese lanzamiento.
+
+## Control de ctx_execute
+
+Con `language: "shell"` se aplican las reglas de Bash, incluida la comprobación del índice
+y de lo que entraría en el commit. En otros lenguajes se exige consulta si el código contiene
+`codex.mjs lanzar` o `pnpm eval`, o combina una ruta protegida con una operación de escritura
+como `open` en modo de escritura, `writeFileSync` o `write_text`.
+Es una guarda contra descuidos, no contra evasión.
 
 ## Fallos repetidos
 

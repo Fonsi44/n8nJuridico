@@ -107,3 +107,69 @@ test("A02 P3-6: el contador distingue patrones de test en opciones largas, corta
   assert.notEqual(clave("-t fixture-a"), clave("--test-name-pattern fixture-a"));
   assert.notEqual(clave("--test-skip-pattern fixture-a"), clave("--test-name-pattern fixture-a"));
 });
+
+const ctx = (language, code) => ({
+  tool_name: "mcp__plugin_context-mode_context-mode__ctx_execute", tool_input: { language, code },
+});
+const contexto = {
+  cwd: "/repo", home: "/home", rutaRelativa: (ruta) => ruta.slice(6),
+  rutasEnIndice: () => [], rutasCambiadas: ({ rutas }) => rutas,
+};
+
+test("una lectura sin consulta vigente nunca espera", async () => {
+  const { resolverAdvisor } = await import("./advisor.mjs");
+  const estado = await resolverAdvisor(ctx("shell", "rg D32 docs/DECISIONES.md"), contexto, {
+    leer: () => "", esperar: () => assert.fail("espera innecesaria"),
+  });
+  assert.equal(estado.requiereConsulta, false);
+});
+
+test("D32 vincula lanzar a la fecha del resultado y al ENCARGO limpio de cada tarjeta", async () => {
+  const { resolverAdvisor } = await import("./advisor.mjs");
+  const lanzar = "node herramientas/codex.mjs lanzar X";
+  const entrada = { tool_name: "Bash", tool_input: { command: lanzar } };
+  const fecha = "2026-12-13T12:44:27.677Z";
+  const leer = () => [
+    { type: "assistant", message: { content: [{ type: "server_tool_use", name: "advisor", id: "srv" }] } },
+    { type: "assistant", timestamp: fecha, message: { content: [
+      { type: "advisor_tool_result", tool_use_id: "srv", content: { type: "advisor_redacted_result" } },
+    ] } },
+    { type: "user", message: { content: "<task-notification>sin id</task-notification>" } },
+    { type: "user", message: { content: "otro mensaje" } },
+  ].map((r) => JSON.stringify(r)).join("\n");
+  const anterior = "2026-12-13T13:44:26+01:00";
+  for (const [commit, requiere] of [[anterior, false], [fecha, true], ["2026-12-13T12:44:28Z", true], [null, true]]) {
+    const datos = { ...contexto, commitEncargoLimpio: (dir, tarjeta) => dir === "/repo" && tarjeta === "X" ? commit : null };
+    const resolver = (d) => resolverAdvisor(d, datos, { leer, esperar: () => {} });
+    assert.equal((await resolver(entrada)).requiereConsulta, requiere);
+    assert.equal((await resolver(ctx("shell", lanzar))).requiereConsulta, requiere);
+    for (const extra of ["pnpm eval", lanzar + "2", "echo a > docs/DECISIONES.md"]) {
+      assert.equal((await resolver(ctx("shell", lanzar + " && " + extra))).requiereConsulta, true);
+    }
+  }
+});
+
+test("ctx_execute shell comparte el control del índice, add, eval y escrituras de Bash", async () => {
+  const { requiereAdvisor } = await import("./normas.mjs");
+  const commit = "git commit -m docs";
+  assert.ok(requiereAdvisor(ctx("shell", commit), { ...contexto, rutasEnIndice: () => ["docs/DECISIONES.md"] }));
+  for (const code of ["git add docs/DECISIONES.md && " + commit, "pnpm eval", "echo x >> eval/PRERREGISTRO.md"]) {
+    assert.ok(requiereAdvisor(ctx("shell", code), contexto), code);
+  }
+  for (const code of [commit, "git add otro && " + commit, "rg x docs/DECISIONES.md"]) {
+    assert.equal(requiereAdvisor(ctx("shell", code), contexto), false);
+  }
+});
+
+test("ctx_execute con otros lenguajes protege rutas escritas y órdenes críticas", async () => {
+  const { requiereAdvisor } = await import("./normas.mjs");
+  for (const code of ["open(Path('docs/evidencia/x.md'), 'w')",
+    "open('docs/evidencia/x.md', 'a')", "open(\n'docs/evidencia/x.md',\n'w')", "Path('docs/DECISIONES.md').write_text(x)",
+    "p='docs/evidencia/x.md'; open(p, mode='w')", "run('pnpm eval')", "run('node herramientas/codex.mjs lanzar X')"]) {
+    assert.ok(requiereAdvisor(ctx("python", code), contexto), code);
+  }
+  assert.ok(requiereAdvisor(ctx("javascript", "fs.writeFileSync('eval/PRERREGISTRO.md', x)"), contexto));
+  for (const code of ["open('docs/evidencia/x.md', 'r')", "open('otro', 'w')", "run('rg x docs/DECISIONES.md')"]) {
+    assert.equal(requiereAdvisor(ctx("python", code), contexto), false);
+  }
+});

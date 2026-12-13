@@ -15,8 +15,8 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { auditoriaAbierta, estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
-import { estadoAdvisor, tercerFallo } from "./lib/advisor.mjs";
-import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion, requiereAdvisor } from "./lib/normas.mjs";
+import { estadoAdvisor, resolverAdvisor, tercerFallo } from "./lib/advisor.mjs";
+import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
@@ -83,8 +83,8 @@ async function inicio() {
 const denegar = (motivo) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: motivo } });
 const contexto = (texto) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: texto } });
 
-function leerAdvisor(d) {
-  return estadoAdvisor(fs.readFileSync(d.transcript_path, "utf8"));
+function transcripcion(d) {
+  return fs.readFileSync(d.transcript_path, "utf8");
 }
 
 function archivoFallos(sessionId) {
@@ -97,7 +97,7 @@ function fallo(d) {
   try {
     const clave = claveOrden(d.tool_input?.command, d.error);
     if (!clave) return;
-    const { ultimaConsulta } = leerAdvisor(d);
+    const { ultimaConsulta } = estadoAdvisor(transcripcion(d));
     const archivo = archivoFallos(d.session_id);
     fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
     const registro = { clave, ultimaConsulta, id: d.tool_use_id };
@@ -113,11 +113,29 @@ function gitAdvisor(cwd, args) {
 
 const ACCIONES_TRAS_TERCER_FALLO = new Set(["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent"]);
 
+function commitEncargoLimpio(dir, tarjeta) {
+  if (!/^[A-Za-z0-9._-]+$/.test(tarjeta)) return null;
+  try {
+    // Mismo recibo que reciboDe en codex.mjs, también si se reutilizó la tarjeta.
+    const raiz = "docs/encargos/RECIBOS";
+    const recibo = fs.readdirSync(path.join(dir, raiz)).filter((d) => d.endsWith(`_${tarjeta}`)).sort().at(-1);
+    if (!recibo) return null;
+    const ruta = `${raiz}/${recibo}/ENCARGO.md`;
+    if (!fs.statSync(path.join(dir, ruta)).isFile()) return null;
+    const cambios = gitAdvisor(dir, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored", "--", ruta]);
+    if (cambios) return null;
+    return gitAdvisor(dir, ["log", "-1", "--format=%cI", "--", ruta]).trim();
+  } catch {
+    return null; // Sin prueba de un encargo limpio no se concede la excepción.
+  }
+}
+
 function contextoAdvisor(cwd, home) {
   let worktrees;
   return {
     cwd,
     home,
+    commitEncargoLimpio,
     rutaRelativa: (ruta) => {
       if (ruta.startsWith(RAIZ + path.sep)) return path.relative(RAIZ, ruta);
       worktrees ??= gitAdvisor(RAIZ, ["worktree", "list", "--porcelain", "-z"]).split("\0")
@@ -136,7 +154,7 @@ function contextoAdvisor(cwd, home) {
   };
 }
 
-function comprobarAdvisor(d) {
+async function comprobarAdvisor(d) {
   const home = os.homedir();
   const contexto = contextoAdvisor(d.cwd || RAIZ, home);
   if (protegeDesactivacion(d, contexto)) {
@@ -150,7 +168,7 @@ function comprobarAdvisor(d) {
   }
   let estado;
   try {
-    estado = leerAdvisor(d);
+    estado = await resolverAdvisor(d, contexto, { leer: () => transcripcion(d) });
   } catch {
     return { aviso: "D32: transcripción ausente o ilegible. Se permite continuar." };
   }
@@ -164,15 +182,16 @@ function comprobarAdvisor(d) {
       const clave = tercerFallo(historial, estado.ultimaConsulta);
       if (clave) return { motivo: `D32: tercer fallo de ${clave}; consulta al advisor` };
     }
-    if (!estado.vigente && requiereAdvisor(d, contexto)) return { motivo: "D32: consulta antes al advisor" };
+    if (estado.errorIndice) throw estado.errorIndice;
+    if (estado.requiereConsulta) return { motivo: "D32: consulta antes al advisor" };
     return {};
   } catch {
     return { aviso: "D32: no se pudo comprobar el estado de los fallos o del índice. Se permite continuar." };
   }
 }
 
-function bash(d) {
-  const advisor = comprobarAdvisor({ ...d, tool_name: "Bash" });
+async function bash(d) {
+  const advisor = await comprobarAdvisor({ ...d, tool_name: "Bash" });
   if (advisor.motivo) return denegar(advisor.motivo);
   const r = evaluarBash(d.tool_input ?? {});
   if (r) return denegar(r.motivo);
@@ -180,9 +199,9 @@ function bash(d) {
 }
 
 // D28: Agent, escritura y web. Antes de editar, pjm precheck se ejecuta solo y su aviso llega al contexto.
-function herramienta(d) {
+async function herramienta(d) {
   if (d.tool_name === "Bash") return bash(d);
-  const advisor = comprobarAdvisor(d);
+  const advisor = await comprobarAdvisor(d);
   if (advisor.motivo) return denegar(advisor.motivo);
   const r = evaluarHerramienta(d);
   if (r?.decision === "deny") return denegar(r.motivo);

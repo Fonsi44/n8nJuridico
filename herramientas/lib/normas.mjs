@@ -278,15 +278,34 @@ export function protegeDesactivacion({ tool_name, tool_input = {} }, contexto) {
     && escribeBash(tool_input.command, contexto, protegida, true);
 }
 
-export function requiereAdvisor({ tool_name, tool_input = {} }, contexto) {
+function requierePorCodigo(code) {
+  if (/\bcodex\.mjs\s+lanzar\b|\bpnpm\s+(?:run\s+)?eval\b/.test(code)) return true;
+  const ruta = /\b(?:docs\/DECISIONES\.md\b|eval\/PRERREGISTRO\.md\b|docs\/evidencia\/)/;
+  const escritura = /\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream|write_text|write_bytes)\s*\(/;
+  const apertura = /\bopen\s*\(\s*(?:(?:[^;()]|\([^()]*\))*?,\s*)?(?:mode\s*=\s*)?['"](?:[wax][bt+]*|r(?:[bt]?\+|\+[bt]))['"]/;
+  return ruta.test(code) && (escritura.test(code) || apertura.test(code));
+}
+
+export function requiereAdvisor({ tool_name, tool_input = {} }, contexto, timestamp) {
   const ruta = rutaEscritura(tool_name, tool_input);
   if (ruta) return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
-  if (tool_name !== "Bash" || typeof tool_input.command !== "string") return false;
-  const { command } = tool_input;
-  return ordenesBash(command).some(([ejecutable, subcomando, argumento]) => {
-    const nombre = ejecutable?.split("/").at(-1);
-    if (nombre === "pnpm") return subcomando === "eval" || (subcomando === "run" && argumento === "eval");
-    return nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/codex.mjs" && argumento === "lanzar";
-  }) || escribeBash(command, contexto, (ruta) => esRutaProtegida(contexto.rutaRelativa(ruta)))
+  let command = tool_input.command;
+  if (/(?:^|__)ctx_execute$/.test(tool_name)) {
+    if (typeof tool_input.code !== "string") return false;
+    if (tool_input.language !== "shell") return requierePorCodigo(tool_input.code);
+    command = tool_input.code;
+  } else if (tool_name !== "Bash" || typeof command !== "string") return false;
+
+  for (const { nombre, args, cwd } of pasosBash(command, contexto)) {
+    const [subcomando, argumento, tarjeta] = args;
+    if (nombre === "pnpm" && (subcomando === "eval" || (subcomando === "run" && argumento === "eval"))) return true;
+    if (nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/codex.mjs" && argumento === "lanzar") {
+      const consulta = Date.parse(timestamp);
+      if (!Number.isFinite(consulta) || !tarjeta) return true;
+      const commit = contexto.commitEncargoLimpio(cwd, tarjeta);
+      if (!(consulta > Date.parse(commit))) return true;
+    }
+  }
+  return escribeBash(command, contexto, (destino) => esRutaProtegida(contexto.rutaRelativa(destino)))
     || afectaCommit(command, contexto);
 }
