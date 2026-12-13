@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F1-PROVEEDOR",
+  "rama": "codex/proveedor",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-proveedor",
+  "base_oid": "27a22112be43142f066dec322840f6a00dd3949a",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 316,
+  "lineas_diff": 196,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7a85b60ccd7ac6216926d7de3076557f2eeab649c0b7b6bb6e4a811d25fb1084",
+  "fin_utc": "2026-12-13T17:39:21.391Z"
+}

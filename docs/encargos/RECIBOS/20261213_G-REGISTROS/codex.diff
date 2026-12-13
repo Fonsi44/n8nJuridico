@@ -1,0 +1,288 @@
+diff --git a/src/core/registro.ts b/src/core/registro.ts
+new file mode 100644
+index 0000000..1476294
+--- /dev/null
++++ b/src/core/registro.ts
+@@ -0,0 +1,25 @@
++// NUEVO-PORQUE: centraliza los eventos del servidor y limita los datos que pueden salir por stderr.
++const eventos = ['error_inesperado', 'modelo_no_disponible'] as const;
++type Evento = typeof eventos[number];
++const permitidos = new Set([
++  'sitio', 'clase', 'estadoHttp', 'codigo', 'intento', 'duracionMs', 'modelo', 'version', 'nombreError',
++]);
++
++function identificador(valor: unknown): string {
++  return typeof valor === 'string' && /^[a-z0-9_.:-]{1,64}$/i.test(valor) ? valor : '[omitido]';
++}
++
++export function campoDeError(error: unknown): string {
++  return identificador(error instanceof Error ? error.name : undefined);
++}
++
++export function registrar(evento: Evento, campos: object): void {
++  if (!eventos.includes(evento)) return;
++  const registro: Record<string, string | number> = { evento };
++  for (const clave of Object.keys(campos)) {
++    if (!permitidos.has(clave)) continue;
++    const valor = (campos as Record<string, unknown>)[clave];
++    registro[clave] = typeof valor === 'number' && Number.isFinite(valor) ? valor : identificador(valor);
++  }
++  process.stderr.write(JSON.stringify(registro) + '\n');
++}
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index b2e3a79..8ac3195 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -1,5 +1,6 @@
+ // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
+ import Anthropic from '@anthropic-ai/sdk';
++import { registrar } from '../core/registro';
+ import { eurCost, type SpendStore } from './budget';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
+ 
+@@ -62,7 +63,7 @@ async function request(
+ }
+ 
+ function unavailable(message: string, causa: LlmFailureCause): LlmUnavailableError {
+-  console.error('[anthropic] modelo no disponible', causa);
++  registrar('modelo_no_disponible', causa);
+   return new LlmUnavailableError(message, causa);
+ }
+ 
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index 11a4843..3e0368d 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -1,6 +1,7 @@
+ // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
+ import { getNormaConTexto } from '../cache/cached-connector';
+ import { auditDraft, type AuditResult } from '../core/audit';
++import { campoDeError, registrar } from '../core/registro';
+ import { resolveVigencia } from '../core/vigencia';
+ import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
+@@ -228,19 +229,10 @@ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
+   }
+   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
+   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
+-  console.error('[runQuestion] error inesperado', logDetail(error));
++  registrar('error_inesperado', { sitio: 'runQuestion', nombreError: campoDeError(error) });
+   return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');
+ }
+ 
+-function logDetail(error: unknown) {
+-  const { name, message, stack } = error instanceof Error ? error : { message: error, name: undefined, stack: undefined };
+-  return {
+-    name: typeof name === 'string' ? name : 'Error',
+-    message: typeof message === 'string' ? message : 'Excepción sin mensaje de texto',
+-    stack: typeof stack === 'string' ? stack : undefined,
+-  };
+-}
+-
+ function proveedorRedactor(deps: RunDeps): LlmProvider {
+   return deps.llmRedactor ?? deps.llm;
+ }
+diff --git a/tests/core/registro.test.ts b/tests/core/registro.test.ts
+new file mode 100644
+index 0000000..cead1ea
+--- /dev/null
++++ b/tests/core/registro.test.ts
+@@ -0,0 +1,65 @@
++// NUEVO-PORQUE: comprueba la línea que recibe stderr, incluidos valores ajenos al contrato.
++import { fc, test } from '@fast-check/vitest';
++import { expect, vi } from 'vitest';
++import { campoDeError, registrar } from '../../src/core/registro';
++
++function comprobar(campos: object, esperado: Record<string, unknown>) {
++  const salida = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
++  try {
++    registrar('error_inesperado', campos);
++    expect(salida).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ evento: 'error_inesperado', ...esperado }) + '\n');
++  } finally {
++    salida.mockRestore();
++  }
++}
++
++const casos = { seed: 20261213 };
++test.prop([fc.string(), fc.string()], casos)('descarta campos desconocidos y texto libre', (clave, texto) => {
++  comprobar({ ['extra' + clave]: 'privado', evento: 'otro', sitio: texto + ' ', codigo: '/' + texto },
++    { sitio: '[omitido]', codigo: '[omitido]' });
++});
++
++test.prop([fc.double({ noNaN: true, noDefaultInfinity: true }), fc.stringMatching(/^[a-zA-Z0-9_.:-]{1,64}$/)], casos)(
++  'conserva números finitos e identificadores', (duracionMs, modelo) => {
++    comprobar({ duracionMs, modelo }, { duracionMs, modelo });
++  },
++);
++
++test('admite los nueve campos y los límites del identificador', () => {
++  const campos = {
++    sitio: 'Z', clase: 'a0_.:-', estadoHttp: 503, codigo: '0', intento: 1, duracionMs: 0,
++    modelo: 'M'.repeat(64), version: 'v1', nombreError: 'Error',
++  };
++  comprobar(campos, campos);
++});
++
++test.each(['', 'x'.repeat(65), 'a b', 'a\n', 'ñ', NaN, Infinity, -Infinity, null, undefined, true, {}, ['a']])(
++  'omite el valor inválido %j', valor => comprobar({ clase: valor }, { clase: '[omitido]' }),
++);
++
++test('solo extrae el nombre saneado, aunque mensaje y traza parezcan identificadores', () => {
++  const error = Object.assign(new TypeError('privado'), { stack: 'secreto' });
++  comprobar({ nombreError: campoDeError(error), ...error }, { nombreError: 'TypeError' });
++  for (const name of ['texto libre', 123, null]) {
++    expect(campoDeError(Object.assign(error, { name }))).toBe('[omitido]');
++  }
++  expect(campoDeError({ name: 'privado' })).toBe('[omitido]');
++});
++
++test('descarta eventos desconocidos incluso en ejecución', () => {
++  const salida = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
++  try {
++    registrar('otro' as never, {});
++    expect(salida).not.toHaveBeenCalled();
++  } finally {
++    salida.mockRestore();
++  }
++});
++
++test('no lee campos descartados ni el mensaje o la traza de un error', () => {
++  const error = new Error();
++  const privado = { enumerable: true, get() { throw new Error('lectura indebida'); } };
++  Object.defineProperties(error, { message: privado, stack: privado });
++  comprobar(error, {});
++  expect(campoDeError(error)).toBe('Error');
++});
+diff --git a/tests/core/sin-consola.test.ts b/tests/core/sin-consola.test.ts
+new file mode 100644
+index 0000000..813c30b
+--- /dev/null
++++ b/tests/core/sin-consola.test.ts
+@@ -0,0 +1,35 @@
++// NUEVO-PORQUE: impide que el producto vuelva a registrar texto libre por consola.
++import { readdirSync, readFileSync } from 'node:fs';
++import { expect, test } from 'vitest';
++
++const cli = new Set([
++  'sources/boe/copia-cli.ts', // Progreso, informe y errores de la copia.
++  'indice/embeber-cli.ts', // Progreso, coste y errores de la indexación.
++  'indice/exportar-cli.ts', // Errores de la exportación.
++]);
++
++function autorizada(archivo: string, texto: string, posicion: number, linea: string) {
++  // T57B exige avisar si el gasto real supera la estimación.
++  if (archivo === 'indice/embeber.ts') {
++    return linea === 'console.warn(`Aviso: ${reales} tokens reales superan los ${estimados} estimados`);';
++  }
++  // Solo el recuento final dentro del bloque de ejecución directa.
++  if (archivo !== 'indice/cargar.ts') return false;
++  const inicio = texto.indexOf('if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {');
++  return inicio >= 0 && posicion > inicio && posicion < texto.indexOf('\n}', inicio) &&
++    linea === "console.log('Trozos cargados:', await cargarIndice(pool));";
++}
++
++test('src solo usa console en las salidas autorizadas', () => {
++  const infracciones: string[] = [];
++  for (const archivo of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
++    if (!/\.[cm]?[jt]sx?$/.test(archivo) || cli.has(archivo)) continue;
++    const texto = readFileSync('src/' + archivo, 'utf8');
++    for (const uso of texto.matchAll(/\bconsole\s*\./g)) {
++      const numero = texto.slice(0, uso.index).split('\n').length;
++      const linea = texto.split('\n')[numero - 1]!.trim();
++      if (!autorizada(archivo, texto, uso.index, linea)) infracciones.push(`${archivo}:${numero}`);
++    }
++  }
++  expect(infracciones).toEqual([]);
++});
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index a77d8aa..321fddc 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -352,12 +352,14 @@ test.each([
+   const f = fixture();
+   f.create.mockRejectedValue(error);
+   const causa = { sitio: 'conexion', clase, estadoHttp };
+-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+   try {
+     const result = f.start().complete(args);
+     await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
+     await expect(result).rejects.toMatchObject({ message: 'El modelo no responde', causa });
+-    expect(log).toHaveBeenCalledExactlyOnceWith('[anthropic] modelo no disponible', causa);
++    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
++      evento: 'modelo_no_disponible', ...causa, estadoHttp: estadoHttp ?? '[omitido]',
++    }) + '\n');
+     expect(f.create).toHaveBeenCalledTimes(3);
+     expect(f.reserve).toHaveBeenCalledTimes(3);
+     expect(f.release).toHaveBeenCalledTimes(3);
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index 4b8a89b..9814f0e 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -668,35 +668,35 @@ test('P2-8 sigue buscando si el artículo estricto tiene una redacción vacía',
+   expect(connector.search).toHaveBeenCalledTimes(2);
+ });
+ 
+-test('P2-11 solo registra nombre, mensaje y pila de una excepción inesperada', async () => {
++test('P2-11 omite la pregunta del mensaje y la traza', async () => {
+   const { deps, emit, connector } = setup();
+-  const error = Object.assign(new TypeError('fallo del doble'), { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' });
++  const error = Object.assign(new TypeError(q.question), { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' });
+   connector.search = vi.fn().mockRejectedValue(error);
+-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+   try {
+     expect(await runQuestion(q, deps, emit)).toMatchObject({
+       kind: 'abstention', message: 'No he podido completar la consulta.',
+     });
+-    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
+-      name: error.name, message: error.message, stack: error.stack,
+-    });
++    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
++      evento: 'error_inesperado', sitio: 'runQuestion', nombreError: 'TypeError',
++    }) + '\n');
+   } finally {
+     log.mockRestore();
+   }
+ });
+ 
+ test.each([
+-  ['fallo textual', 'fallo textual'],
+-  [{ detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' }, 'Excepción sin mensaje de texto'],
+-])('P2-11 admite valores lanzados sin un Error estándar', async (error, message) => {
++  'fallo textual',
++  { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' },
++])('P2-11 admite valores lanzados sin un Error estándar', async (error) => {
+   const { deps, emit, complete } = setup();
+   complete.mockRejectedValueOnce(error);
+-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+   try {
+     expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention' });
+-    expect(log).toHaveBeenCalledExactlyOnceWith('[runQuestion] error inesperado', {
+-      name: 'Error', message, stack: undefined,
+-    });
++    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
++      evento: 'error_inesperado', sitio: 'runQuestion', nombreError: '[omitido]',
++    }) + '\n');
+   } finally {
+     log.mockRestore();
+   }
+@@ -933,13 +933,13 @@ test('una búsqueda sin resultados se relaja hasta encontrar la norma', async ()
+ test('un error inesperado se registra en el log del servidor', async () => {
+   const connector = boe();
+   connector.getFullText = vi.fn(async () => { throw new Error('XML roto'); });
+-  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
++  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+   const { deps, emit } = setup(undefined, connector);
+   const result = await createRunQuestion(deps)(q, emit);
+   expect(result.kind).toBe('abstention');
+-  expect(log).toHaveBeenCalledWith(expect.stringContaining('runQuestion'), {
+-    name: 'Error', message: 'XML roto', stack: expect.stringContaining('XML roto'),
+-  });
++  expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
++    evento: 'error_inesperado', sitio: 'runQuestion', nombreError: 'Error',
++  }) + '\n');
+   log.mockRestore();
+ });
+ 

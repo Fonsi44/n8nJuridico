@@ -1,0 +1,220 @@
+diff --git a/src/indice/contrato.ts b/src/indice/contrato.ts
+new file mode 100644
+index 0000000..ff180b3
+--- /dev/null
++++ b/src/indice/contrato.ts
+@@ -0,0 +1,32 @@
++// NUEVO-PORQUE: compartir con la web el contrato versionado de búsqueda por fecha jurídica.
++import { z } from 'zod';
++
++export const consultaIndice = z.strictObject({
++  texto: z.string().trim().min(1),
++  fecha: z.iso.date(),
++  limite: z.int().min(1).max(50),
++});
++
++const campo = z.string().min(1);
++const articuloIndice = z.strictObject({
++  normaId: campo,
++  blockId: campo,
++  version: campo,
++  parte: z.int().positive(),
++  pasaje: campo,
++  vigenteDesde: z.iso.date(),
++  vigenteHasta: z.iso.date().nullable(),
++  copiaDerogada: z.boolean(),
++  marcaCopia: campo,
++});
++
++export const respuestaIndice = z.strictObject({
++  version: z.literal(1),
++  resultados: z.array(articuloIndice),
++});
++
++export type ConsultaIndice = z.infer<typeof consultaIndice>;
++/** copiaDerogada refleja la norma en la copia, no a la fecha consultada.
++ * marcaCopia corresponde a norma_copy_updated_at. El pasaje solo sirve para localizar el artículo. */
++export type ArticuloIndice = z.infer<typeof articuloIndice>;
++export type RespuestaIndice = z.infer<typeof respuestaIndice>;
+diff --git a/src/indice/proveedor.ts b/src/indice/proveedor.ts
+new file mode 100644
+index 0000000..990da4c
+--- /dev/null
++++ b/src/indice/proveedor.ts
+@@ -0,0 +1,37 @@
++// NUEVO-PORQUE: localizar artículos por su redacción a fecha jurídica sin consultar el índice del chat.
++import type { Pool } from 'pg';
++import { SourceUnavailableError } from '../sources/types';
++import { consultaIndice, respuestaIndice, type ConsultaIndice, type RespuestaIndice } from './contrato';
++
++/** Para citar hay que recuperar el texto de la copia a la fecha jurídica. */
++export async function buscarEnIndice(pool: Pool, consulta: ConsultaIndice): Promise<RespuestaIndice> {
++  const { texto, fecha, limite } = consultaIndice.parse(consulta);
++  // plainto_tsquery exige los términos significativos sin interpretar operadores del usuario.
++  // EXISTS y ARRAY comparten instantánea: sin carga no hay fila, sin coincidencias hay lista vacía.
++  const { rows: [fila] } = await pool.query<{ resultados: unknown[] }>(`
++    WITH busqueda AS (SELECT plainto_tsquery('es_unaccent', $1) AS q),
++    articulos AS (
++      SELECT DISTINCT ON (t.norma_id, t.block_id)
++        t.norma_id AS "normaId", t.block_id AS "blockId", t.version, t.parte,
++        t.texto AS pasaje, t.vigente_desde AS "vigenteDesde", t.vigente_hasta AS "vigenteHasta",
++        t.derogada AS "copiaDerogada", t.norma_copy_updated_at AS "marcaCopia",
++        ts_rank_cd(t.tsv, q) AS rango
++      FROM boe_trozos_versiones t
++      JOIN source_docs d ON d.source = 'boe' AND d.doc_id = t.norma_id
++        AND d.copy_updated_at = t.norma_copy_updated_at
++        AND d.copy_updated_at = d.source_updated_at
++      CROSS JOIN busqueda
++      WHERE t.tsv @@ q AND t.vigente_desde <= $2::date
++        AND (t.vigente_hasta IS NULL OR t.vigente_hasta > $2::date)
++      ORDER BY t.norma_id, t.block_id, rango DESC, t.parte, t.id
++    )
++    SELECT ARRAY(
++      SELECT to_jsonb(a) - 'rango' FROM articulos a
++      ORDER BY rango DESC, "normaId", "blockId"
++      LIMIT $3
++    ) AS resultados
++    WHERE EXISTS (SELECT FROM boe_trozos_versiones)
++  `, [texto, fecha, limite]);
++  if (!fila) throw new SourceUnavailableError('boe', 503);
++  return respuestaIndice.parse({ version: 1, resultados: fila.resultados });
++}
+diff --git a/tests/indice/contrato.test.ts b/tests/indice/contrato.test.ts
+new file mode 100644
+index 0000000..f911ed8
+--- /dev/null
++++ b/tests/indice/contrato.test.ts
+@@ -0,0 +1,35 @@
++import { expect, test } from 'vitest';
++import { consultaIndice, respuestaIndice } from '../../src/indice/contrato';
++
++const consulta = { texto: 'renta', fecha: '2024-02-29', limite: 1 };
++const articulo = {
++  normaId: 'BOE-A-1994-26003', blockId: 'a1', version: '2020-01-01~abc', parte: 1,
++  pasaje: 'La renta', vigenteDesde: '2020-01-01', vigenteHasta: null,
++  copiaDerogada: false, marcaCopia: '20241201',
++};
++const respuesta = { version: 1, resultados: [articulo] };
++
++test('admite fechas civiles, ambos límites y la respuesta v1', () => {
++  expect(consultaIndice.parse(consulta)).toEqual(consulta);
++  expect(consultaIndice.parse({ ...consulta, limite: 50 }).limite).toBe(50);
++  expect(respuestaIndice.parse(respuesta)).toEqual(respuesta);
++});
++
++test.each([
++  { fecha: '29/02/2024' }, { fecha: '2023-02-29' }, { texto: '   ' },
++  { limite: 0 }, { limite: 51 }, { limite: 1.5 }, { otro: true },
++])('rechaza la consulta con %j', cambio => {
++  expect(consultaIndice.safeParse({ ...consulta, ...cambio }).success).toBe(false);
++});
++
++test('exige versión 1 y objetos cerrados, también dentro de la lista', () => {
++  for (const cambio of [{ version: 2 }, { extra: 1 }]) {
++    expect(respuestaIndice.safeParse({ ...respuesta, ...cambio }).success).toBe(false);
++  }
++  for (const cambio of [
++    { extra: 1 }, { parte: 0 }, { parte: 1.5 }, { vigenteDesde: 'ayer' }, { vigenteHasta: 'mañana' },
++    { normaId: '' }, { blockId: '' }, { version: '' }, { pasaje: '' }, { marcaCopia: '' },
++  ]) {
++    expect(respuestaIndice.safeParse({ version: 1, resultados: [{ ...articulo, ...cambio }] }).success).toBe(false);
++  }
++});
+diff --git a/tests/indice/proveedor.db.test.ts b/tests/indice/proveedor.db.test.ts
+new file mode 100644
+index 0000000..70adc57
+--- /dev/null
++++ b/tests/indice/proveedor.db.test.ts
+@@ -0,0 +1,92 @@
++import type { Pool } from 'pg';
++import { expect } from 'vitest';
++import { ZodError } from 'zod';
++import { buscarEnIndice } from '../../src/indice/proveedor';
++import { SourceUnavailableError } from '../../src/sources/types';
++import { test } from './copia';
++
++const conBase = test.skipIf(!process.env.DATABASE_URL);
++const consulta = { texto: 'pension', fecha: '2024-01-01', limite: 10 };
++
++async function preparar(pool: Pool) {
++  await pool.query(`
++    INSERT INTO source_docs (source, doc_id, metadata, source_updated_at, copy_updated_at)
++    VALUES ('boe', 'A', '{}', 'm1', 'm1'), ('boe', 'B', '{}', 'm1', 'm1'),
++           ('boe', 'C', '{}', 'm2', 'm2');
++    DROP TABLE boe_trozos;
++  `);
++}
++
++async function insertar(pool: Pool, norma: string, bloque: string, version: string,
++  desde: string, hasta: string | null, parte = 1, texto = 'pensión') {
++  await pool.query(`
++    INSERT INTO boe_trozos_versiones
++      (id, norma_id, block_id, version, parte, vigente_desde, vigente_hasta,
++       texto, sha256, derogada, norma_copy_updated_at)
++    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'huella', true, 'm1')
++  `, [[norma, bloque, version, parte].join('#'), norma, bloque, version, parte, desde, hasta, texto]);
++}
++
++conBase('una tabla vacía da 503 y la consulta inválida se rechaza antes de buscar', async ({ pool }) => {
++  await expect(buscarEnIndice(pool, { ...consulta, limite: 0 })).rejects.toThrow(ZodError);
++  const fallo = buscarEnIndice(pool, consulta);
++  await expect(fallo).rejects.toThrow(SourceUnavailableError);
++  await expect(fallo).rejects.toMatchObject({ source: 'boe', status: 503 });
++});
++
++conBase('recupera solo la redacción del intervalo [desde, hasta), incluso derogada en la copia', async ({ pool }) => {
++  await preparar(pool);
++  await insertar(pool, 'A', 'a1', 'v1', '2020-01-01', '2021-01-01');
++  await insertar(pool, 'A', 'a1', 'v2', '2021-01-01', '2022-01-01');
++  await insertar(pool, 'A', 'a1', 'v3', '2022-01-01', null);
++  const buscar = (fecha: string) => buscarEnIndice(pool, { ...consulta, fecha });
++  expect(await buscar('2019-12-31')).toEqual({ version: 1, resultados: [] });
++  for (const [fecha, version, vigenteDesde, vigenteHasta] of [
++    ['2020-12-31', 'v1', '2020-01-01', '2021-01-01'],
++    ['2021-01-01', 'v2', '2021-01-01', '2022-01-01'],
++    ['2022-01-01', 'v3', '2022-01-01', null],
++    ['2099-12-31', 'v3', '2022-01-01', null],
++  ] as const) {
++    expect(await buscar(fecha)).toEqual({ version: 1, resultados: [{
++      normaId: 'A', blockId: 'a1', version, parte: 1, pasaje: 'pensión',
++      vigenteDesde, vigenteHasta, copiaDerogada: true, marcaCopia: 'm1',
++    }] });
++  }
++  expect((await buscarEnIndice(pool, { ...consulta, texto: 'alquiler' })).resultados).toEqual([]);
++});
++
++conBase('desempata fechas por el intervalo del cargador y descarta la marca antigua', async ({ pool }) => {
++  await preparar(pool);
++  await insertar(pool, 'A', 'a1', 'v1', consulta.fecha, consulta.fecha);
++  await insertar(pool, 'A', 'a1', 'v2', consulta.fecha, null);
++  await insertar(pool, 'C', 'a1', 'v3', consulta.fecha, null);
++  expect((await buscarEnIndice(pool, consulta)).resultados).toMatchObject([{ version: 'v2' }]);
++});
++
++conBase('elige la mejor parte, limita artículos y ordena empates por norma, bloque y parte', async ({ pool }) => {
++  await preparar(pool);
++  await insertar(pool, 'B', 'a1', 'v', consulta.fecha, null, 3, 'pensión pensión');
++  await insertar(pool, 'B', 'a1', 'v', consulta.fecha, null, 2, 'pensión pensión');
++  await insertar(pool, 'B', 'a1', 'v', consulta.fecha, null);
++  await insertar(pool, 'A', 'a2', 'v', consulta.fecha, null);
++  await insertar(pool, 'A', 'a1', 'v', consulta.fecha, null);
++  const orden = [
++    { normaId: 'B', blockId: 'a1', parte: 2, pasaje: 'pensión pensión' },
++    { normaId: 'A', blockId: 'a1' }, { normaId: 'A', blockId: 'a2' },
++  ];
++  expect((await buscarEnIndice(pool, consulta)).resultados).toMatchObject(orden);
++  expect((await buscarEnIndice(pool, { ...consulta, limite: 2 })).resultados).toMatchObject(orden.slice(0, 2));
++});
++
++conBase('valida también el resultado de Postgres', async ({ pool }) => {
++  await preparar(pool);
++  await insertar(pool, 'A', 'a1', 'v', consulta.fecha, null, 0);
++  await expect(buscarEnIndice(pool, consulta)).rejects.toThrow(ZodError);
++});
++
++conBase('una actualización de la fuente pendiente de copiar invalida incluso una marca coincidente', async ({ pool }) => {
++  await preparar(pool);
++  await insertar(pool, 'A', 'a1', 'v', consulta.fecha, null);
++  await pool.query("UPDATE source_docs SET source_updated_at = 'm2' WHERE doc_id = 'A'");
++  expect(await buscarEnIndice(pool, consulta)).toEqual({ version: 1, resultados: [] });
++});
