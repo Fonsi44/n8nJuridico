@@ -46,6 +46,13 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 
 - **G-AISLAMIENTO**: esquemas `expediente` y `reid`, claves compuestas, RLS forzada con `SET LOCAL`, permisos por asunto;
   pruebas de fuga entre despachos y entre asuntos.
+  Diseño (coordinador, 13/12/2026): base propia del motor, `motor`, con sus migraciones en `db/motor/` (carril B) y el
+  migrador del núcleo (`src/cache/migrate.ts`) apuntado a ese directorio; cada archivo de prueba crea su base temporal
+  `motor_prueba_<hex>` y la borra al terminar, para que los esquemas fijos `expediente` y `reid` no choquen entre pruebas
+  paralelas; un rol de aplicación sin superusuario ni `bypassrls` (`motor_app` en producción; `motor_app_<hex>` temporal
+  en pruebas, creado y borrado con su base), porque un superusuario se salta la RLS aunque sea FORCE; políticas que leen
+  `app.despacho_id` y `app.asunto_id` fijados con `SET LOCAL` en cada transacción.
+
 - **G-CLAVES**: cifrado de sobre con dos claves por expediente; Llavero en desarrollo; borrado verificable con prueba de
   restauración tras borrado.
 - **G-SALIDA**: `src/salida/` con el tipo `ContenidoAprobado`, registro sin contenido, test de arquitectura y procesos

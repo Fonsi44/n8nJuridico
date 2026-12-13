@@ -19,7 +19,7 @@
       "resto": ["tests/"]
     },
     "B": {
-      "rutas": ["src/expediente/", "src/salida/", "src/reid/", "taller/", "web/contratos/motor.ts", "web/config/motor.ts"],
+      "rutas": ["src/expediente/", "src/salida/", "src/reid/", "taller/", "db/motor/", "web/contratos/motor.ts", "web/config/motor.ts"],
       "web": ["motor"]
     },
     "C": {

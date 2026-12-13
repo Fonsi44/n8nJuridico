@@ -140,7 +140,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F1-INDICE | 5 | A | 2 |  | hecha |
 | F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | hecha |
 | F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | en-curso |
-| G-AISLAMIENTO | 3 | B | 2 |  | pendiente |
+| G-AISLAMIENTO | 3 | B | 2 |  | en-curso |
 | G-APROBACION | 3 | B | 2 |  | hecha |
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | pendiente |
 | G-CLAVES | 3 | B | 2 |  | hecha |

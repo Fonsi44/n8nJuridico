@@ -37,7 +37,7 @@
     {"id": "F1-INDICE", "plan": "5", "carril": "A", "tanda": "2", "depende": [], "estado": "hecha"},
     {"id": "F1-INDICE-CARGA", "plan": "5", "carril": "A", "tanda": "2", "depende": ["F1-INDICE"], "estado": "hecha"},
     {"id": "F1-PROVEEDOR", "plan": "5", "carril": "A", "tanda": "2", "depende": ["F1-INDICE", "F1-INDICE-CARGA"], "estado": "en-curso"},
-    {"id": "G-AISLAMIENTO", "plan": "3", "carril": "B", "tanda": "2", "depende": [], "estado": "pendiente"},
+    {"id": "G-AISLAMIENTO", "plan": "3", "carril": "B", "tanda": "2", "depende": [], "estado": "en-curso"},
     {"id": "G-APROBACION", "plan": "3", "carril": "B", "tanda": "2", "depende": [], "estado": "hecha"},
     {"id": "G-APROBACION-PERSISTIR", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-AISLAMIENTO", "G-APROBACION"], "estado": "pendiente"},
     {"id": "G-CLAVES", "plan": "3", "carril": "B", "tanda": "2", "depende": [], "estado": "hecha"},
