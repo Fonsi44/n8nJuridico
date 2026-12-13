@@ -1,0 +1,16 @@
+{
+  "tarjeta": "P1-CUENTA-VERIFICACION",
+  "rama": "codex/cuenta-verificacion",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-cuenta-verificacion",
+  "base_oid": "85b3aa5ba29f4d99aa27eb094911f4410be451b6",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1016,
+  "lineas_diff": 954,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "ec54b48077a2fa8c6374660693b92bc0bf91f9c9f125c6f9b610ff1c1af0075c",
+  "fin_utc": "2026-12-13T18:25:47.294Z"
+}
