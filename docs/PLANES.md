@@ -149,7 +149,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | hecha |
 | G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-CLAVES | hecha |
 | G-CLAVES-RETENCION | 3 | B | 2 | G-CLAVES | en-curso |
-| G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | pendiente |
+| G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | en-curso |
 | G-CONCILIACION | 3 | B | 2 | G-SALIDA | en-curso |
 | G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | hecha |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
@@ -168,7 +168,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P1-CUENTA | 8 | E | 2 | G-MFA, H06-PUERTOS, H13-STRYKER-WEB-PUERTA, P1-CUENTA-VERIFICACION | pendiente |
 | P1-CUENTA-UI | 8 | E | 2 | P1-CUENTA | pendiente |
 | P1-CUENTA-VERIFICACION | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
-| P1-INVITACION-RECORRIDOS | 8 | E | 2 | G-MFA, P1-CUENTA-VERIFICACION | pendiente |
+| P1-INVITACION-RECORRIDOS | 8 | E | 2 | G-MFA, P1-CUENTA-VERIFICACION | en-curso |
 | P1-INVITACION-UI | 8 | E | 2 | G-MFA-RECORRIDOS, G-MFA-UI, P1-CUENTA-VERIFICACION | pendiente |
 | P2-CUOTAS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA, P1-CUENTA | pendiente |
 | P3-MEDIR-WEB | 8 | coordinador | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
