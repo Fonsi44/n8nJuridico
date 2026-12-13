@@ -48,7 +48,10 @@ seguridad, operación y pilotos, para abrir la beta completa.
   Primero los hallazgos de la auditoría D7 de la web (`docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB/REVISION.md`):
   verificar el correo en el alta y no enlazar proveedores ni incorporar a un despacho cuentas sin verificar (#0017,
   #0018); límite de intentos y altas; revocación global de sesiones; roles y RLS en la base; topes por cuenta; prueba
-  propia de la validación del id_token. Ninguno bloquea trabajar en local; todos bloquean el primer dato real.
+  propia de la validación del id_token; y los P2 de datos del barrido A10-AUDITORIA-WEB: historial del chat sin guardar
+  por defecto, borrado real de expedientes y correos (bytes, derivados y copias), plazos para actividad y consumo, test de
+  PDF que compare cada literal entero y recorrido móvil que cuente los reenvíos. Ninguno bloquea trabajar en local; todos
+  bloquean el primer dato real.
 
 ## Fase 2 · Cobro
 

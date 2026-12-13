@@ -1,4 +1,4 @@
-# A10-AUDITORIA · Auditoría cruzada de las decisiones y cambios de Claude (D33)
+# A10-AUDITORIA (D33; no confundir con A10-AUDITORIA-WEB, el barrido de la web) · Auditoría cruzada de las decisiones y cambios de Claude (D33)
 
 Complejidad: alta (auditoría independiente del alcance indicado)
 Skills: superpowers:requesting-code-review, superpowers:verification-before-completion
@@ -327,7 +327,15 @@ Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
 4. Correcciones posteriores a A09 (`fd17440`, `54a69dd`, `d3f0cec`) y la REVISION de T67 corregida a NO.
 5. Auditoría D7 de la web (`docs/encargos/RECIBOS/20261213_A10-AUDITORIA-WEB/REVISION.md`): ¿el dictamen «fusionable en
    local» se sostiene con los informes de seguridad?
-Los 47 commits de la web son de Codex de escritorio, no de Claude: quedan fuera salvo el commit de fusión.
+Los 47 commits de la web (`feat(web)`, `fix(web)`… entre `c1acab9` y `f6871cc`) los escribió Codex de escritorio, pero
+entran en el rango sin el trailer `Autor-codigo: codex`. Ya los barrió Codex en A10-AUDITORIA-WEB (recibo
+`20261213_A10-AUDITORIA-WEB`, otro encargo distinto de este) y los auditó Claude (su REVISION): cúbrelos verificando que
+ese dictamen y la auditoría D7 se sostienen, sin repetir el barrido.
+
+El rango empieza otra vez en `cb034e5` porque A09 cerró sin avanzar la marca. Sus tres dictámenes están en
+`git show 101d387:docs/encargos/RECIBOS/20261213_A09-AUDITORIA/RESULTADO.md`, `git show d4cfe26:…` y en `d3f0cec` (el
+último): verifica solo el residuo del punto 3 corregido en `d3f0cec` y audita a fondo `46e4e20..8a86846`. Di hasta qué
+commit cubre tu dictamen.
 
 Auditoría de solo lectura. ¿Se sostienen las decisiones de Claude con el código, la
 configuración y la evidencia disponible? Examina el diff y la motivación de cada commit pendiente.

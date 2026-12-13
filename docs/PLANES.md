@@ -42,14 +42,14 @@ llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 | Plan 6 · Despacho y workspace | [superpowers/plans/2026-12-13-despacho.md](superpowers/plans/2026-12-13-despacho.md) | Claude coordina, Codex y Codex de escritorio | Parte construida en la rama web |
 | Plan 7 · Integraciones y acceso | [superpowers/plans/2026-12-13-integraciones.md](superpowers/plans/2026-12-13-integraciones.md) | Claude coordina, Codex de escritorio | Preparado y apagado en la rama web |
 | Plan 8 · Plataforma y lanzamiento | [superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md](superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md) | Claude coordina; lo no técnico, el propietario | Sin empezar |
-| Rama web | `codex/web-workspace` (`f6871cc`): `web/README.md`, `web/INTEGRACIONES.md`; encargos en [web/](web/) | Codex de escritorio | Construido sin integrar; instrucciones anteriores a la beta completa (Plan 8, P1-INSTRUCCIONES) |
+| Web (`web/`) | Fusionada en `main` (`daf9142`): `web/README.md`, `web/INTEGRACIONES.md`; encargos antiguos en [web/](web/) | Codex CLI por carriles (Codex de escritorio parado) | En `main`; instrucciones de los carriles por reescribir (Plan 8, P1-INSTRUCCIONES) |
 | Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 pendiente |
 | Medición | [../eval/PRERREGISTRO.md](../eval/PRERREGISTRO.md) | Claude | Reglas selladas; v1.2 pendiente (Plan 5) |
 
 ## Trazabilidad: cada parte de la beta con su único dueño
 
 Filas F: catálogo del plan de empresa §5. Filas X: el resto de compromisos del plan de empresa. «Rama» es el estado en
-`codex/web-workspace` (`f6871cc`), leído el 13/12/2026. Lecturas de respaldo: [Plan 3 por fila](empresa/fuentes/2026-12-13-cobertura-plan3.md)
+`codex/web-workspace` (`f6871cc`, hoy en `main` con `daf9142`), leído el 13/12/2026. Lecturas de respaldo: [Plan 3 por fila](empresa/fuentes/2026-12-13-cobertura-plan3.md)
 y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 
 | Id | Compromiso | Plan dueño y tarjeta | Estado hoy |
@@ -91,7 +91,7 @@ y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 | X06 | Seguridad publicada e independiente | Plan 8 · P3-CONFIANZA, P4-INTRUSION, P4-ISO (consume la fase G y E5-SEGURIDAD del Plan 3) | Diseño; tokens cifrados en la rama |
 | X07 | Operación | Plan 8 · P5-OPERACION | Nada |
 | X08 | Retención y borrado | Plan 8 · P1-CUENTA y P4-LEGAL | Diseño en el plan de empresa §22 |
-| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B, P1-CONTRATOS, P1-INSTRUCCIONES | T67 sin integrar (verificación lenta); instrucciones de la rama anteriores a la beta |
+| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B, P1-CONTRATOS, P1-INSTRUCCIONES | T63 integrado; web en `main`; T67 sin integrar (verificación lenta por confirmar); instrucciones de la rama anteriores a la beta |
 | X09 | Alojamiento | Plan 8 · P5-DESPLIEGUE (con E5-DESPLIEGUE del Plan 3) | Demo local (opción D) |
 
 **Fuera de la beta (plan de empresa §5):** presentar escritos por LexNET sin vía oficial (Plan 6, D0-LEXNET lo

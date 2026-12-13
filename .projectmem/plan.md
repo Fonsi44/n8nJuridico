@@ -35,7 +35,8 @@ todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique
 - [ ] T67B: base de verificación aislada sin la lentitud de T67 (Plan 8, P1-T67B).
 - [ ] Índice con versión (Plan 5, F1-INDICE y F1-PROVEEDOR) y contratos entre web y núcleo (Plan 8, P1-CONTRATOS).
 - [ ] Saldo mensual por despacho y registro de devoluciones (Plan 8, P2-CUOTAS).
-- [ ] Integrar la rama `codex/web-workspace` en `main` o fijar su contrato con el núcleo, y reescribir las instrucciones
+- [x] Rama `codex/web-workspace` fusionada en `main` (`daf9142`, tanda 0).
+- [ ] Contrato entre web y núcleo, y reescribir las instrucciones
       de Codex de escritorio para la beta completa (Plan 8, P1-CONTRATOS y P1-INSTRUCCIONES).
 
 **Etapa 2 · Fuentes y garantías (en paralelo)**
@@ -60,9 +61,7 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 **A. Cerrar lo que está en marcha**
 - [x] T64 (frescura por norma): integrado (0b8c919), índice recargado (528.303 trozos, 0 NULL), sonda sin BOE.
 - [x] Push con las etiquetas `medido/*` y `previo/*` (main en GitHub hasta `d3f0cec`; verificación de 1.004 s).
-- [ ] T63 (Stryker incremental): Codex no pudo medir (reglas de `lanzar`). El coordinador mide con la cola sola: pasada
-      completa, incremental sin cambios e incremental tras tocar un archivo; misma tabla por archivo y mismos tiempos
-      agotados. Calibrar `costeMB`. Integrar solo si cuadra.
+- [x] T63 (Stryker incremental) integrado (`989d510`): push incremental en 126 s frente a unos 1.000 s.
 - [ ] #0012: T67 (base temporal propia por verificación) hecho por Codex y auditado, pero **sin integrar**: su
       verificación completa se cortó a los 5.449 s con Stryker al 19 %, frente a 1.004 s sin T67. La lentitud la
       introduce T67; T67B antes de integrar. **En pausa** por orden del propietario (2026-12-13: no implementar más).
