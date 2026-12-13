@@ -1,0 +1,16 @@
+{
+  "tarjeta": "I2-CORREO",
+  "rama": "codex/correo",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-correo",
+  "base_oid": "8653566cf57d69816ffa808494bc0498b9e88fff",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 860,
+  "lineas_diff": 630,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "5be04e58d6841d25909141646918f46fea2819753754db9bc3f5a60433f3c991",
+  "fin_utc": "2026-12-13T20:25:06.125Z"
+}

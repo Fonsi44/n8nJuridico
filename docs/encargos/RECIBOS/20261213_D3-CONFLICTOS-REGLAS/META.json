@@ -1,0 +1,16 @@
+{
+  "tarjeta": "D3-CONFLICTOS-REGLAS",
+  "rama": "codex/conflictos-reglas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-conflictos-reglas",
+  "base_oid": "49c2250efad6257b9ac745aeecad7ecfd68d3bc8",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 355,
+  "lineas_diff": 197,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "eefe11fff1129396c42fa332371587df9a07ee174aa23ab57e2f707ba6278183",
+  "fin_utc": "2026-12-13T20:24:59.609Z"
+}

@@ -151,7 +151,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-CLAVES-RETENCION | 3 | B | 2 | G-CLAVES | pendiente |
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION-PERSISTIR, G-IDEMPOTENCIA | pendiente |
 | G-CONCILIACION | 3 | B | 2 | G-SALIDA | pendiente |
-| G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
+| G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | en-curso |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | en-curso |
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI | pendiente |
 | G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | pendiente |
@@ -195,7 +195,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-MFA-MULTI | 3 | E | 3 | G-MFA, G-MFA-RECUPERACION | pendiente |
 | G-SALIDA-MIGRAR | 3 | A | 3 | G-SALIDA, G-SALIDA-RED | pendiente |
 | G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN, H13-STRYKER-WEB-PUERTA | pendiente |
-| I2-CORREO | 7 | D | 3 | H13-STRYKER-WEB-PUERTA, I0-GOOGLE | en-curso |
+| I2-CORREO | 7 | D | 3 | H13-STRYKER-WEB-PUERTA, I0-GOOGLE | hecha |
 | I3-PWA | 7 | D | 3 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, P1-CONTRATOS | pendiente |
 | P1-CONTRATOS | 8 | 0 | 3 | F1-INDICE, F1-PROVEEDOR | pendiente |
 | P1-SSO | 8 | E | 3 | G-MFA, H13-STRYKER-WEB-PUERTA | pendiente |
@@ -205,7 +205,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | D2-LEXNET-RECEPCION | 6 | C | 4 | D2-LEXNET, G-REGISTROS | pendiente |
 | D3-ANTECEDENTES | 6 | C | 4 | D3-CLIENTES | pendiente |
 | D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-CONFLICTOS-REGLAS, H13-STRYKER-WEB-PUERTA | pendiente |
-| D3-CONFLICTOS-REGLAS | 6 | C | 4 | D0-CONFLICTOS, H13-STRYKER-WEB-PUERTA | en-curso |
+| D3-CONFLICTOS-REGLAS | 6 | C | 4 | D0-CONFLICTOS, H13-STRYKER-WEB-PUERTA | hecha |
 | D3-FACTURAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-HORAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D4-FIRMA | 6 | C | 4 | G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |

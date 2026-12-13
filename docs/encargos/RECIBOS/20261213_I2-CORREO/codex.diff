@@ -1,0 +1,897 @@
+diff --git a/web/lib/correo/buzon.ts b/web/lib/correo/buzon.ts
+index acc12b1..cef7996 100644
+--- a/web/lib/correo/buzon.ts
++++ b/web/lib/correo/buzon.ts
+@@ -7,115 +7,93 @@ import { jsonAcotado, permitirProveedor } from "../integraciones/red";
+ import { identificadorMensaje, procedenciaCorreo, type ServicioCorreo } from "./contrato";
+ import { limiteCorreo } from "./mime";
+ 
+-const raiz = {
+-  gmail: "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+-  outlook: "https://graph.microsoft.com/v1.0/me/messages",
+-};
++const raiz = "https://graph.microsoft.com/v1.0/me/messages";
+ const idExterno = procedenciaCorreo.shape.idExterno;
++
++function exigirOutlook(servicio: ServicioCorreo) {
++  if (servicio !== "outlook") throw new DocumentoInvalido("No disponible.", 404);
++}
++
+ export function urlConsulta(servicio: ServicioCorreo, valor: string) {
++  exigirOutlook(servicio);
+   const mensaje = identificadorMensaje.parse(valor);
+-  const u = new URL(raiz[servicio]);
+-  // Se piden como máximo dos referencias para rechazar una selección ambigua.
+-  if (servicio === "gmail") {
+-    u.searchParams.set("q", "rfc822msgid:" + mensaje);
+-    u.searchParams.set("fields", "messages(id),nextPageToken");
+-    u.searchParams.set("maxResults", "2");
+-  } else {
+-    u.searchParams.set("$filter", "internetMessageId eq '" + mensaje + "'");
+-    u.searchParams.set("$select", "id,internetMessageId");
+-    u.searchParams.set("$top", "2");
+-  }
++  const u = new URL(raiz);
++  u.searchParams.set("$filter", "internetMessageId eq '" + mensaje + "'");
++  u.searchParams.set("$select", "id,internetMessageId");
++  u.searchParams.set("$top", "2");
+   return u.toString();
+ }
+ export function urlOriginal(servicio: ServicioCorreo, id: string) {
+-  const base = raiz[servicio] + "/" + encodeURIComponent(idExterno.parse(id));
+-  return servicio === "gmail" ? base + "?format=raw&fields=id,raw" : base + "/$value";
++  exigirOutlook(servicio);
++  return raiz + "/" + encodeURIComponent(idExterno.parse(id)) + "/$value";
+ }
+-async function pedir(servicio: ServicioCorreo, url: string, acceso: string) {
+-  permitirProveedor();
+-  const headers = new Headers({ Authorization: "Bearer " + acceso });
+-  if (servicio === "outlook") headers.set("Prefer", 'IdType="ImmutableId"');
+-  const r = await fetch(url, {
+-    headers,
++
++export function opcionesLectura(acceso: string): RequestInit {
++  return {
++    headers: { Authorization: "Bearer " + acceso, Prefer: 'IdType="ImmutableId"' },
+     method: "GET",
+     credentials: "omit",
+     redirect: "error",
+     cache: "no-store",
+     signal: AbortSignal.timeout(15000),
+-  });
+-  if (r.status !== 200) {
+-    await r.body?.cancel();
+-    throw new DocumentoInvalido(
+-      "No se pudo leer el mensaje. Revise el permiso y el identificador o use un archivo .eml.",
+-      502,
+-    );
+-  }
+-  return r;
++  };
+ }
+-const falloSeleccion = () =>
+-  new DocumentoInvalido(
+-    "El identificador debe corresponder a un único mensaje. Revíselo o use un archivo .eml.",
+-    409,
++async function pedir(url: string, acceso: string) {
++  permitirProveedor();
++  return fetch(url, opcionesLectura(acceso));
++}
++
++function falloLectura(): never {
++  throw new DocumentoInvalido(
++    "No se pudo leer el mensaje. Revise el permiso y el identificador o use un archivo .eml.",
++    502,
+   );
+-function seleccion(servicio: ServicioCorreo, mensaje: string, datos: unknown) {
+-  if (servicio === "gmail") {
+-    const resultado = z
+-      .object({
+-        messages: z.array(z.object({ id: idExterno })).length(1),
+-        nextPageToken: z.never().optional(),
+-      })
+-      .safeParse(datos);
+-    if (!resultado.success) throw falloSeleccion();
+-    return resultado.data.messages[0].id;
++}
++async function comprobarRespuesta(r: Response) {
++  if (r.status !== 200) {
++    await r.body?.cancel().catch(falloLectura);
++    falloLectura();
+   }
++}
++
++export async function leerSeleccion(r: Response, mensaje: string) {
++  await comprobarRespuesta(r);
++  // Un SyntaxError de JSON.parse puede incluir fragmentos de la respuesta.
++  const datos = await jsonAcotado(r, 16384).catch(falloLectura);
+   const resultado = z
+     .object({
+       value: z.array(z.object({ id: idExterno, internetMessageId: z.literal(mensaje) })).length(1),
+       "@odata.nextLink": z.never().optional(),
+     })
+     .safeParse(datos);
+-  if (!resultado.success) throw falloSeleccion();
++  if (!resultado.success)
++    throw new DocumentoInvalido(
++      "El identificador debe corresponder a un único mensaje. Revíselo o use un archivo .eml.",
++      409,
++    );
+   return resultado.data.value[0].id;
+ }
+-const muyGrande = () =>
+-  new DocumentoInvalido("El mensaje con sus adjuntos supera el tamaño admitido.", 413);
+-async function originalGmail(r: Response, id: string, limite: number) {
+-  const maximo = Math.ceil(limite / 3) * 4;
+-  const cuerpo = await leerAcotado(r, maximo + 4096);
+-  if (!cuerpo) throw muyGrande();
+-  const { raw } = z
+-    .object({
+-      id: z.literal(id),
+-      raw: z
+-        .string()
+-        .min(1)
+-        .regex(/^[A-Za-z0-9_-]+={0,2}$/),
+-    })
+-    .parse(JSON.parse(cuerpo.toString("utf8")));
+-  return decodificarMensaje(raw, limite);
+-}
+-export function decodificarMensaje(raw: string, limite: number) {
+-  if (raw.length > Math.ceil(limite / 3) * 4) throw muyGrande();
+-  const bytes = Buffer.from(raw, "base64url");
+-  if (bytes.length > limite) throw muyGrande();
+-  if (bytes.toString("base64url") !== raw.replace(/={1,2}$/, "")) throw falloSeleccion();
++
++export async function leerOriginal(r: Response, limite: number) {
++  await comprobarRespuesta(r);
++  const bytes = await leerAcotado(r, limite).catch(falloLectura);
++  if (!bytes) throw new DocumentoInvalido("El mensaje con sus adjuntos supera el tamaño admitido.", 413);
+   return bytes;
+ }
++
+ export async function descargarMensaje(lectura: Lectura, servicio: ServicioCorreo, mensaje: string) {
+-  const proveedor = servicio === "gmail" ? "google" : "microsoft";
+-  const token = await accesoVigente(lectura.asunto.cuenta.id, proveedor, servicio).catch(() => null);
++  exigirOutlook(servicio);
++  const token = await accesoVigente(lectura.asunto.cuenta.id, "microsoft", servicio).catch(() => null);
+   if (!token)
+     throw new DocumentoInvalido(
+       "Autorice la lectura en Conexiones con la cuenta del buzón o use un archivo .eml.",
+       409,
+     );
+   await revalidarLectura(lectura, servicio, token.version);
+-  const respuesta = await pedir(servicio, urlConsulta(servicio, mensaje), token.acceso);
+-  const id = seleccion(servicio, mensaje, await jsonAcotado(respuesta, 16384));
++  const respuesta = await pedir(urlConsulta(servicio, mensaje), token.acceso);
++  const id = await leerSeleccion(respuesta, mensaje);
+   await revalidarLectura(lectura, servicio, token.version);
+-  const r = await pedir(servicio, urlOriginal(servicio, id), token.acceso);
+-  const limite = limiteCorreo();
+-  const bytes = servicio === "gmail" ? await originalGmail(r, id, limite) : await leerAcotado(r, limite);
+-  if (!bytes) throw muyGrande();
++  const r = await pedir(urlOriginal(servicio, id), token.acceso);
++  const bytes = await leerOriginal(r, limiteCorreo());
+   return { bytes, origen: { servicio, idExterno: id, mensaje, versionPermiso: token.version } };
+ }
+diff --git a/web/lib/integraciones/activas.ts b/web/lib/integraciones/activas.ts
+index 92b5480..777767d 100644
+--- a/web/lib/integraciones/activas.ts
++++ b/web/lib/integraciones/activas.ts
+@@ -1,4 +1,5 @@
+ // Cada integración nace apagada. Solo la bandera exacta WEB_<NOMBRE>=1 la enciende.
+ export function integracionActiva(nombre: string, entorno: Record<string, string | undefined> = process.env) {
+-  return entorno["WEB_" + nombre.toUpperCase()] === "1";
++  const clave = nombre.toUpperCase();
++  return clave !== "GMAIL" && entorno["WEB_" + clave] === "1";
+ }
+diff --git a/web/lib/integraciones/servicios.ts b/web/lib/integraciones/servicios.ts
+index ec75e31..ca48d43 100644
+--- a/web/lib/integraciones/servicios.ts
++++ b/web/lib/integraciones/servicios.ts
+@@ -62,9 +62,9 @@ export const servicios: readonly Servicio[] = [
+     nombre: "Gmail",
+     uso: "correo",
+     bandera: "gmail",
+-    alcance: "https://www.googleapis.com/auth/gmail.readonly",
++    alcance: "",
+     detalle:
+-      "Importar un mensaje y sus adjuntos mediante su identificador. Google pide permiso de lectura de todo el buzón.",
++      "La importación directa está retirada. Puede desconectar el permiso anterior e importar archivos .eml.",
+   },
+   {
+     proveedor: "microsoft",
+@@ -162,7 +162,7 @@ export function servicioDe(proveedor: string, servicio: string) {
+ }
+ export const esSalida = (s: Servicio) => !["documento", "correo", "cliente"].includes(s.uso);
+ export const disponible = (s: Servicio) =>
+-  integracionActiva(s.bandera) && (!esSalida(s) || !!motorDisponible()?.salidas);
++  s.servicio !== "gmail" && integracionActiva(s.bandera) && (!esSalida(s) || !!motorDisponible()?.salidas);
+ export const retorno = (s: Servicio, origen: string) =>
+   origen + (s.proveedor === "google" ? "/api/integraciones/google/drive/retorno" : rutaMicrosoft);
+ export const retoIdentidad = (verificador: string) =>
+@@ -176,6 +176,7 @@ export function configurarPermiso(
+   estado: string,
+   verificador: string,
+ ) {
++  if (s.servicio === "gmail") throw Error("No disponible.");
+   const p = { clientId, redirectUri: retorno(s, origen), estado, desafio: desafioPkce(verificador) };
+   const url = new URL(
+     s.proveedor === "google"
+diff --git a/web/pruebas/buzon.test.ts b/web/pruebas/buzon.test.ts
+index bfe91b8..7b00660 100644
+--- a/web/pruebas/buzon.test.ts
++++ b/web/pruebas/buzon.test.ts
+@@ -4,7 +4,16 @@ import { transaccion } from "../lib/bd/conexion";
+ import { servicioDe, configurarPermiso } from "../lib/integraciones/servicios";
+ import { seleccionMensaje, identificadorMensaje } from "../lib/correo/contrato";
+ import { revalidarLectura } from "../lib/integraciones/entrada";
+-import { decodificarMensaje, urlConsulta, urlOriginal, descargarMensaje } from "../lib/correo/buzon";
++import { DocumentoInvalido } from "../lib/documentos/repositorio";
++import { RecursoAusente } from "../lib/expedientes/permisos";
++import {
++  opcionesLectura,
++  leerSeleccion,
++  leerOriginal,
++  urlConsulta,
++  urlOriginal,
++  descargarMensaje,
++} from "../lib/correo/buzon";
+ import { repositorioDocumentos } from "../lib/documentos";
+ import { mensajePropio } from "./mensaje";
+ import { conAsunto, permisoDePrueba } from "./integraciones";
+@@ -48,57 +57,141 @@ test("solo selecciona el identificador de un mensaje, sin filtros adicionales ni
+   ])
+     expect(seleccionMensaje.safeParse({ ...p, ...cambio }).success).toBe(false);
+ });
+-test("el permiso y las dos consultas de cada buzón piden solo leer un mensaje y su original", () => {
+-  const id = randomUUID();
+-  for (const [proveedor, servicio, alcance] of [
+-    ["google", "gmail", "https://www.googleapis.com/auth/gmail.readonly"],
+-    ["microsoft", "outlook", "https://graph.microsoft.com/Mail.Read"],
+-  ] as const) {
+-    const s = servicioDe(proveedor, servicio)!;
+-    expect(s.uso).toBe("correo");
+-    const autorizar = new URL(
+-      configurarPermiso(s, "http://localhost:3100", randomUUID(), randomUUID(), randomUUID()),
+-    );
+-    expect(autorizar.searchParams.get("scope")?.split(" ")).toEqual(
+-      proveedor === "google" ? ["openid", alcance] : ["openid", alcance, "offline_access"],
+-    );
+-    const q = new URL(urlConsulta(servicio, msg));
+-    const r = new URL(urlOriginal(servicio, id));
+-    expect(r.origin).toBe(q.origin);
+-    expect(r.searchParams.has("access_token")).toBe(false);
+-    if (servicio === "gmail") {
+-      expect(q.origin + q.pathname).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+-      expect(q.searchParams.get("q")).toBe("rfc822msgid:" + msg);
+-      expect(q.searchParams.get("maxResults")).toBe("2");
+-      expect(q.searchParams.get("fields")).toBe("messages(id),nextPageToken");
+-      expect(r.pathname).toBe(q.pathname + "/" + id);
+-      expect(r.searchParams.get("format")).toBe("raw");
+-      expect(r.searchParams.get("fields")).toBe("id,raw");
+-    } else {
+-      expect(q.origin + q.pathname).toBe("https://graph.microsoft.com/v1.0/me/messages");
+-      expect(q.searchParams.get("$filter")).toBe("internetMessageId eq '" + msg + "'");
+-      expect(q.searchParams.get("$select")).toBe("id,internetMessageId");
+-      expect(q.searchParams.get("$top")).toBe("2");
+-      expect(r.pathname).toBe(q.pathname + "/" + id + "/$value");
+-    }
+-    expect(() => urlConsulta(servicio, "from:otro")).toThrow();
+-    expect(() => urlOriginal(servicio, "otro?destino")).toThrow();
++const bytesPrivados = mensajePropio();
++const privado = bytesPrivados.toString();
++const buscado = /^Message-ID: (\S+)/m.exec(privado)![1];
++
++async function rechazo(accion: () => unknown, estado: number) {
++  const error = await Promise.resolve()
++    .then(accion)
++    .catch((e: unknown) => e);
++  expect(error).toBeInstanceOf(DocumentoInvalido);
++  expect(error).toMatchObject({ estado });
++  if (!(error instanceof DocumentoInvalido)) throw Error("Falta el error de documento.");
++  expect(error.message).not.toBe("");
++  expect(error.message).not.toContain(buscado);
++  expect(error.message).not.toMatch(/ejemplo\.test|Revisar el anexo|Message-ID|Prueba local/);
++  expect(JSON.stringify(error)).not.toContain(buscado);
++  return error;
++}
++
++test("Gmail falla antes de validar parámetros, resolver el permiso o llamar a la red", async () => {
++  const { asunto, alcance: permiso } = await conAsunto();
++  for (const accion of [
++    () => urlConsulta("gmail", buscado),
++    () => urlConsulta("gmail", privado),
++    () => urlOriginal("gmail", randomUUID()),
++    () => urlOriginal("gmail", privado),
++    () => descargarMensaje({ asunto, permiso }, "gmail", buscado),
++  ])
++    expect((await rechazo(accion, 404)).message).toBe("No disponible.");
++});
++
++test("Outlook solo pide lectura delegada, dos referencias y el original por id inmutable", () => {
++  const s = servicioDe("microsoft", "outlook")!;
++  expect(s.uso).toBe("correo");
++  const autorizar = new URL(
++    configurarPermiso(s, "http://localhost:3100", randomUUID(), randomUUID(), randomUUID()),
++  );
++  expect(autorizar.searchParams.get("scope")?.split(" ")).toEqual([
++    "openid",
++    "https://graph.microsoft.com/Mail.Read",
++    "offline_access",
++  ]);
++  const raiz = "https://graph.microsoft.com/v1.0/me/messages";
++  const consulta = new URL(urlConsulta("outlook", msg));
++  expect(consulta.origin + consulta.pathname).toBe(raiz);
++  expect(Object.fromEntries(consulta.searchParams)).toEqual({
++    $filter: "internetMessageId eq '" + msg + "'",
++    $select: "id,internetMessageId",
++    $top: "2",
++  });
++  expect(urlOriginal("outlook", "a/b+=")).toBe(raiz + "/a%2Fb%2B%3D/$value");
++  expect(() => urlConsulta("outlook", "from:otro")).toThrow();
++  expect(() => urlOriginal("outlook", "otro?destino")).toThrow();
++  const opciones = opcionesLectura("local");
++  expect(opciones).toMatchObject({
++    method: "GET",
++    credentials: "omit",
++    redirect: "error",
++    cache: "no-store",
++  });
++  expect(new Headers(opciones.headers).get("Prefer")).toBe('IdType="ImmutableId"');
++  expect(new Headers(opciones.headers).get("Authorization")).toBe("Bearer local");
++  expect(opciones.signal).toBeInstanceOf(AbortSignal);
++});
++
++test("Graph exige exactamente una referencia literal sin página siguiente y acota el JSON", async () => {
++  const ref = { id: "uno/+", internetMessageId: buscado };
++  const correcto = JSON.stringify({ value: [ref] });
++  expect(await leerSeleccion(new Response(correcto.padEnd(16384)), buscado)).toBe(ref.id);
++  for (const datos of [
++    { value: [] },
++    { value: [ref, ref] },
++    { value: [ref], "@odata.nextLink": "pagina" },
++    { value: [{ ...ref, internetMessageId: buscado.toUpperCase() }] },
++    { value: [{ ...ref, id: privado }] },
++    { value: [{ id: ref.id }] },
++    { messages: [ref] },
++  ])
++    await rechazo(() => leerSeleccion(Response.json(datos), buscado), 409);
++  for (const cuerpo of [correcto.padEnd(16385), privado])
++    await rechazo(() => leerSeleccion(new Response(cuerpo), buscado), 502);
++});
++
++test("el original de Outlook se limita en bytes y los errores no contienen el mensaje", async () => {
++  const limite = bytesPrivados.length;
++  expect(await leerOriginal(new Response(privado), limite)).toEqual(bytesPrivados);
++  await rechazo(() => leerOriginal(new Response(privado), limite - 1), 413);
++  await rechazo(
++    () =>
++      leerOriginal(
++        new Response(privado, {
++          headers: { "Content-Length": String(limite + 1) },
++        }),
++        limite,
++      ),
++    413,
++  );
++  await rechazo(() => leerOriginal(new Response(null, { status: 404 }), limite), 502);
++  for (const status of [206, 302, 404]) {
++    await rechazo(() => leerOriginal(new Response(privado, { status }), limite), 502);
++    await rechazo(() => leerSeleccion(new Response(privado, { status }), buscado), 502);
+   }
+ });
++
++test("un fallo del flujo al descartar o leer la respuesta tampoco expone el original", async () => {
++  for (const status of [200, 502]) {
++    const flujo = new ReadableStream<Uint8Array>({
++      start(control) {
++        control.error(Error(privado));
++      },
++    });
++    await rechazo(() => leerOriginal(new Response(flujo, { status }), bytesPrivados.length), 502);
++  }
++});
++
++test("sin permiso de Outlook no hay lectura ni se revela el identificador", async () => {
++  const { asunto, alcance: permiso } = await conAsunto();
++  const error = await rechazo(() => descargarMensaje({ asunto, permiso }, "outlook", buscado), 409);
++  expect(error.message).toContain("Conexiones");
++});
++
+ test("un mensaje distinto, un permiso retirado y una nueva concesión invalidan una incorporación en curso", async () => {
+   const { asunto, alcance, cuenta } = await conAsunto();
+   const repo = repositorioDocumentos();
+   const bytes = mensajePropio();
+   const mensaje = /^Message-ID: (\S+)/m.exec(bytes.toString())![1];
+   const permiso = { ...alcance, titulo: null, sinTerceros: true as const };
+-  const servicio = "gmail" as const;
++  const servicio = "outlook" as const;
+   const origen = {
+     servicio,
+     idExterno: randomUUID(),
+     mensaje,
+     versionPermiso: await permisoDePrueba(cuenta.id, servicio),
+   };
+-  process.env.WEB_GMAIL = "1";
++  await rechazo(() => descargarMensaje({ asunto, permiso }, servicio, mensaje), 409);
++  process.env.WEB_OUTLOOK = "1";
+   try {
+     await expect(descargarMensaje({ asunto, permiso }, servicio, mensaje)).rejects.toThrow(
+       "no admite llamadas",
+@@ -106,6 +199,10 @@ test("un mensaje distinto, un permiso retirado y una nueva concesión invalidan
+     await expect(
+       repo.guardarCorreo(asunto, permiso, bytes, { ...origen, mensaje: msg }),
+     ).rejects.toMatchObject({ estado: 409 });
++    const ajeno = (await conAsunto()).asunto.expediente;
++    await expect(
++      descargarMensaje({ asunto: { ...asunto, expediente: ajeno }, permiso }, servicio, mensaje),
++    ).rejects.toBeInstanceOf(RecursoAusente);
+     const duplicado = Buffer.from(
+       bytes.toString().replace("Message-ID: ", "Message-ID: " + msg + "\r\nMessage-ID: "),
+     );
+@@ -128,7 +225,7 @@ test("un mensaje distinto, un permiso retirado y una nueva concesión invalidan
+     expect(await repo.listarCorreos(asunto)).toEqual([]);
+     const guardado = await repo.guardarCorreo(asunto, permiso, bytes, { ...origen, versionPermiso });
+     await retirar();
+-    expect(guardado.ficha.origenes).toEqual(["gmail"]);
++    expect(guardado.ficha.origenes).toEqual(["outlook"]);
+     expect((await repo.abrirCorreo(asunto, guardado.ficha.id)).texto).toContain("Revisar el anexo");
+     const { rows } = await transaccion((c) =>
+       c.query("SELECT * FROM origenes_correo WHERE correo_id=$1", [guardado.ficha.id]),
+@@ -140,16 +237,6 @@ test("un mensaje distinto, un permiso retirado y una nueva concesión invalidan
+     });
+     expect(JSON.stringify(rows)).not.toContain(mensaje);
+   } finally {
+-    process.env.WEB_GMAIL = "0";
+-  }
+-});
+-
+-test("el límite de Gmail se aplica al mensaje decodificado incluso si el exceso cabe en el margen del JSON", () => {
+-  const bytes = mensajePropio();
+-  expect(decodificarMensaje(bytes.toString("base64url"), bytes.length)).toEqual(bytes);
+-  for (const margen of [1, 4, 50]) {
+-    expect(() => decodificarMensaje(bytes.toString("base64url"), bytes.length - margen)).toThrow(
+-      expect.objectContaining({ estado: 413 }),
+-    );
++    process.env.WEB_OUTLOOK = "0";
+   }
+ });
+diff --git a/web/pruebas/conexiones.test.ts b/web/pruebas/conexiones.test.ts
+index f01a5b8..8724351 100644
+--- a/web/pruebas/conexiones.test.ts
++++ b/web/pruebas/conexiones.test.ts
+@@ -1,7 +1,18 @@
++import "next/dist/server/node-environment-baseline";
++import { NextRequest } from "next/server";
++import { createRequestStoreForAPI } from "next/dist/server/async-storage/request-store";
++import { createWorkStore } from "next/dist/server/async-storage/work-store";
++import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
++import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
++import { gestionar, volver } from "../lib/integraciones/oauth";
++import { firmarConexion } from "../lib/integraciones/google";
++import { accesoVigente } from "../lib/integraciones/credenciales";
++import { claveDeTokens } from "../lib/integraciones/cifrado";
++import { integracionActiva } from "../lib/integraciones/activas";
+ import { avisarConexion, leerAviso } from "../lib/integraciones/avisos";
+ import { intentarRetirada, procesarRetiradas, escucharBajas } from "../lib/integraciones/retirada";
+ import { permitirProveedor } from "../lib/integraciones/red";
+-import { randomBytes, randomUUID } from "node:crypto";
++import { createHash, randomBytes, randomUUID } from "node:crypto";
+ import { afterAll, beforeAll, expect, test } from "vitest";
+ import { transaccion } from "../lib/bd/conexion";
+ import {
+@@ -18,7 +29,13 @@ import {
+   retirarPermiso,
+ } from "../lib/integraciones/solicitud";
+ import { origenPermitido } from "../lib/cuenta/retorno";
+-import { servicioDe, configurarPermiso } from "../lib/integraciones/servicios";
++import {
++  disponible,
++  esSalida,
++  servicios,
++  servicioDe,
++  configurarPermiso,
++} from "../lib/integraciones/servicios";
+ import { aleatorio, prepararEsquema } from "./aislamiento";
+ import { conAsunto } from "./integraciones";
+ 
+@@ -40,7 +57,8 @@ const tokenLocal = () => ({
+ });
+ async function preparar() {
+   const { cuenta } = await conAsunto();
+-  const huella = randomBytes(32).toString("hex");
++  const sesion = randomBytes(32).toString("base64url");
++  const huella = createHash("sha256").update(sesion).digest("hex");
+   const sujeto = randomUUID();
+   await transaccion(async (c) => {
+     await c.query("INSERT INTO sesiones(huella,cuenta_id,vence) VALUES($1,$2,now()+interval '1 hour')", [
+@@ -54,7 +72,7 @@ async function preparar() {
+   });
+   const estado = await crearSolicitud(cuenta.id, huella, servicio, origen);
+   const tomar = () => consumirSolicitud(cuenta.id, estado, servicio.proveedor, origen);
+-  return { cuenta, huella, sujeto, estado, tomar };
++  return { cuenta, sesion, huella, sujeto, estado, tomar };
+ }
+ test("la solicitud solo se puede usar una vez en la sesión, el proveedor y el origen correctos", async () => {
+   const { cuenta, estado, tomar } = await preparar();
+@@ -288,3 +306,187 @@ test("la baja notifica tras confirmar el borrado en el esquema correcto y activa
+   }
+   expect(resultado).toBeGreaterThanOrEqual(1);
+ });
++
++test("Gmail no se reactiva con ninguna grafía ni siquiera con la bandera antigua", () => {
++  for (const nombre of ["gmail", "GMAIL", "gMaIl"]) {
++    expect(integracionActiva(nombre, {})).toBe(false);
++    expect(integracionActiva(nombre, { WEB_GMAIL: "1" })).toBe(false);
++  }
++  expect(integracionActiva("gmail_extra", { WEB_GMAIL_EXTRA: "1" })).toBe(true);
++});
++
++test("los demás servicios conservan sus banderas, sus ámbitos y el bloqueo de salidas", () => {
++  const entradas = ["drive", "onedrive", "outlook", "people", "contactos"];
++  expect(servicios).toHaveLength(14);
++  for (const s of servicios) {
++    expect(servicioDe(s.proveedor, s.servicio)).toBe(s);
++    expect(s.nombre).toBeTruthy();
++    expect(s.detalle).toBeTruthy();
++    expect(s.bandera).toBeTruthy();
++    expect(s.uso).toBeTruthy();
++    expect(disponible(s)).toBe(false);
++    if (s.servicio === "gmail") continue;
++    const bandera = "WEB_" + s.bandera.toUpperCase();
++    for (const valor of [undefined, "0", "true", "1 ", "1"]) {
++      for (const nombre of [s.bandera, s.bandera.toUpperCase()])
++        expect(integracionActiva(nombre, { [bandera]: valor })).toBe(valor === "1");
++    }
++    process.env[bandera] = "1";
++    try {
++      expect(disponible(s)).toBe(entradas.includes(s.servicio));
++      expect(esSalida(s)).toBe(!entradas.includes(s.servicio));
++      expect(s.alcance).toBeTruthy();
++      const url = new URL(configurarPermiso(s, origen, "cliente", randomUUID(), randomUUID()));
++      const permisos =
++        s.servicio === "onedrive"
++          ? ["OneDrive.ReadOnly", "https://graph.microsoft.com/Files.Read"]
++          : [s.alcance];
++      expect(url.searchParams.get("scope")?.split(" ")).toEqual([
++        "openid",
++        ...permisos,
++        ...(s.proveedor === "google" ? [] : ["offline_access"]),
++      ]);
++      if (s.proveedor === "microsoft")
++        expect(url.pathname.split("/")[1]).toBe(s.servicio === "onedrive" ? "consumers" : "common");
++    } finally {
++      process.env[bandera] = "0";
++    }
++  }
++});
++
++const gmail = servicioDe("google", "gmail")!;
++test("la ficha histórica de Gmail solo permite desconectar", () => {
++  expect(gmail).toMatchObject({
++    servicio: "gmail",
++    nombre: "Gmail",
++    proveedor: "google",
++    bandera: "gmail",
++    uso: "correo",
++    alcance: "",
++    detalle:
++      "La importación directa está retirada. Puede desconectar el permiso anterior e importar archivos .eml.",
++  });
++  expect(disponible({ ...gmail, bandera: "outlook" })).toBe(false);
++  expect(() => configurarPermiso(gmail, origen, "cliente", randomUUID(), randomUUID())).toThrow(
++    "No disponible.",
++  );
++});
++
++// Contexto de petición de Next para ejercer cookies y sesiones sin abrir un servidor.
++function enPeticion(req: NextRequest, ejecutar: () => Promise<Response>) {
++  const trabajo = createWorkStore({
++    page: req.nextUrl.pathname + "/route",
++    renderOpts: {
++      cacheLifeProfiles: { default: { stale: 0, revalidate: 0, expire: 60 } },
++      staticPageGenerationTimeout: 60,
++      cacheComponents: false,
++      validationLevel: "warning",
++      experimental: { authInterrupts: false, useCacheTimeout: 60, durableUseCacheEntries: false },
++      waitUntil: undefined,
++      onClose: () => {},
++      onAfterTaskError: undefined,
++    },
++    deploymentId: "",
++    buildId: "pruebas",
++    previouslyRevalidatedTags: [],
++  });
++  const peticion = createRequestStoreForAPI(
++    req,
++    req.nextUrl,
++    { tags: [], expirationsByCacheKind: new Map() },
++    undefined,
++    undefined,
++    undefined,
++  );
++  return workAsyncStorage.run(trabajo, () => workUnitAsyncStorage.run(peticion, ejecutar));
++}
++
++test("no hay POST ni canje de Gmail aunque quede una solicitud firmada y se active la bandera", async () => {
++  const { cuenta, huella } = await preparar();
++  const estado = await crearSolicitud(cuenta.id, huella, gmail, origen);
++  const firma = firmarConexion(
++    { cuenta: cuenta.id, estado, verificador: randomUUID() },
++    process.env.AUTH_SECRET!,
++  );
++  const retorno = new NextRequest(
++    origen + "/api/integraciones/google/drive/retorno?state=" + estado + "&code=local",
++    {
++      headers: { cookie: "__Host-cotejo-conexion-google=" + firma },
++    },
++  );
++  process.env.WEB_GMAIL = "1";
++  process.env.WEB_OUTLOOK = "1";
++  try {
++    expect.soft(disponible(gmail)).toBe(false);
++    expect.soft(disponible({ ...gmail, bandera: "outlook" })).toBe(false);
++    const post = new Request(origen + "/api/integraciones/google/gmail", { method: "POST" });
++    const respuesta = await gestionar(post, "google", "gmail");
++    expect.soft(respuesta.status).toBe(404);
++    expect.soft(await respuesta.json()).toEqual({ message: "No disponible." });
++    const vuelta = await enPeticion(retorno, () => volver(retorno, "google"));
++    expect(await vuelta.text()).toContain('href="/integraciones"');
++    expect(await consumirSolicitud(cuenta.id, estado, "google", origen)).toBeNull();
++    expect(await transaccion((c) => estadoConexiones(c, cuenta.id))).toEqual([]);
++  } finally {
++    process.env.WEB_GMAIL = "0";
++    process.env.WEB_OUTLOOK = "0";
++  }
++});
++
++test("DELETE de Gmail retira solo Google del mismo sujeto y cuenta, sin conceder lectura histórica", async () => {
++  const { cuenta, sujeto, sesion } = await preparar();
++  const otra = await preparar();
++  const llave = claveDeTokens();
++  const guardar = (
++    id: string,
++    servicio: string,
++    identidad: string,
++    proveedor: "google" | "microsoft" = "google",
++  ) =>
++    transaccion((c) =>
++      guardarConexion(c, llave, id, {
++        ...tokenLocal(),
++        proveedor,
++        servicio,
++        sujeto: identidad,
++        vence: new Date(Date.now() + 300_000),
++        alcances: ["historico", gmail.alcance],
++      }),
++    );
++  const otroSujeto = randomUUID();
++  await transaccion((c) =>
++    c.query(
++      "INSERT INTO identidades(proveedor,sujeto,cuenta_id) VALUES('google',$1,$3),('microsoft',$2,$3)",
++      [otroSujeto, sujeto, cuenta.id],
++    ),
++  );
++  await guardar(cuenta.id, "gmail", sujeto);
++  await guardar(cuenta.id, "drive", sujeto);
++  await guardar(cuenta.id, "calendar", otroSujeto);
++  await guardar(cuenta.id, "outlook", sujeto, "microsoft");
++  await guardar(otra.cuenta.id, "gmail", otra.sujeto);
++  const ruta = origen + "/api/integraciones/google/gmail";
++  const borrar = (cookie: string) => {
++    const req = new NextRequest(ruta, { method: "DELETE", headers: { cookie } });
++    return enPeticion(req, () => gestionar(req, "google", "gmail"));
++  };
++  process.env.WEB_GMAIL = "1";
++  try {
++    expect.soft((await accesoVigente(cuenta.id, "google", "gmail")) === null).toBe(true);
++    expect((await borrar("")).status).toBe(401);
++    const respuesta = await borrar("__Host-cotejo=" + sesion);
++    expect(respuesta.status).toBe(200);
++    expect(await respuesta.json()).toEqual({ conectada: false, revocada: false, manual: false });
++    const quedan = (id: string) =>
++      transaccion((c) =>
++        c.query("SELECT servicio FROM conexiones WHERE cuenta_id=$1 ORDER BY servicio", [id]),
++      ).then((r) => r.rows.map((fila) => fila.servicio));
++    expect(await quedan(cuenta.id)).toEqual(["calendar", "outlook"]);
++    expect(await quedan(otra.cuenta.id)).toEqual(["gmail"]);
++    expect(await transaccion((c) => estadoConexiones(c, cuenta.id))).toContainEqual(
++      expect.objectContaining({ servicio: "gmail", retirada: true }),
++    );
++  } finally {
++    process.env.WEB_GMAIL = "0";
++  }
++});
+diff --git a/web/pruebas/cotejo.test.ts b/web/pruebas/cotejo.test.ts
+index f4c2554..e2a5e44 100644
+--- a/web/pruebas/cotejo.test.ts
++++ b/web/pruebas/cotejo.test.ts
+@@ -142,22 +142,33 @@ test("cotejar tras importar el mismo mensaje de dos buzones distingue sus vías
+   const archivo = mensajePropio();
+   const datos = { ...alcance, titulo: null, sinTerceros: true as const };
+   const mensaje = /^Message-ID: (\S+)/m.exec(archivo.toString())![1];
+-  process.env.WEB_GMAIL = "1";
++  const { ficha } = await repo.guardarCorreo(asunto, datos, archivo);
++  // Solo en el esquema desechable, reproducimos la procedencia de una copia ya cifrada.
++  await transaccion(async (c) => {
++    await c.query(
++      `INSERT INTO origenes_correo (despacho_id,expediente_id,correo_id,servicio,id_externo,importado)
++       SELECT despacho_id,expediente_id,id,'gmail',$2,creado FROM correos WHERE id=$1`,
++      [ficha.id, randomUUID()],
++    );
++    await c.query("DELETE FROM origenes_correo WHERE correo_id=$1 AND servicio='local'", [ficha.id]);
++  });
+   process.env.WEB_OUTLOOK = "1";
+   try {
+-    for (const servicio of ["gmail", "outlook"] as const) {
+-      await repo.guardarCorreo(asunto, datos, archivo, {
+-        servicio,
+-        mensaje,
+-        idExterno: randomUUID(),
+-        versionPermiso: await permisoDePrueba(cuenta.id, servicio),
+-      });
+-    }
++    const copia = await repo.guardarCorreo(asunto, datos, archivo, {
++      servicio: "outlook",
++      mensaje,
++      idExterno: randomUUID(),
++      versionPermiso: await permisoDePrueba(cuenta.id, "outlook"),
++    });
++    expect(copia.nuevo).toBe(false);
+   } finally {
+-    process.env.WEB_GMAIL = "0";
+     process.env.WEB_OUTLOOK = "0";
+   }
+-  const [unico] = await repo.listarCorreos(asunto);
++  const fichas = await repo.listarCorreos(asunto);
++  expect(fichas).toEqual([{ ...ficha, origenes: ["gmail", "outlook"] }]);
++  const [unico] = fichas;
++  expect((await repo.abrirCorreo(asunto, unico.id)).texto).toContain("Revisar el anexo");
++  expect(JSON.stringify(fichas)).not.toContain(mensaje);
+   const cotejo = await repo.cotejar(asunto, "correo", unico.id);
+   expect(cotejo.origenes).toEqual([
+     { servicio: "gmail", importado: unico.creado },
+diff --git a/web/recorridos/buzon.spec.ts b/web/recorridos/buzon.spec.ts
+index 26cea84..90602de 100644
+--- a/web/recorridos/buzon.spec.ts
++++ b/web/recorridos/buzon.spec.ts
+@@ -25,18 +25,20 @@ test("el buzón solo se consulta por identificador con autorización y permiso d
+   const modal = page.getByRole("dialog", { name: "Importar correo" });
+   const aceptar = modal.getByRole("checkbox");
+   const alta = modal.getByRole("button", { name: "Incorporar al expediente" });
+-  for (const [servicio, nombre] of [
+-    ["gmail", "Gmail"],
+-    ["outlook", "Outlook"],
+-  ]) {
+-    const radio = modal.getByRole("radio", { name: nombre, exact: true });
+-    const post = async (d: Record<string, unknown> = {}) =>
+-      page.request.post(api, { data: { ...datos, servicio, ...d } });
+-    if (!visible) {
+-      await expect(radio).toHaveCount(0);
+-      expect((await post()).status()).toBe(404);
+-      continue;
+-    }
++  await expect(modal.getByRole("radio", { name: "Gmail", exact: true })).toHaveCount(0);
++  const gmail = await page.request.post(api, { data: { ...datos, servicio: "gmail" } });
++  expect(gmail.status()).toBe(404);
++  expect(await gmail.json()).toEqual({ message: "No disponible." });
++  expect((await page.request.post("/api/integraciones/google/gmail")).status()).toBe(404);
++
++  const servicio = "outlook";
++  const radio = modal.getByRole("radio", { name: "Outlook", exact: true });
++  const post = (d: Record<string, unknown> = {}) =>
++    page.request.post(api, { data: { ...datos, servicio, ...d } });
++  if (!visible) {
++    await expect(radio).toHaveCount(0);
++    expect((await post()).status()).toBe(404);
++  } else {
+     await radio.check();
+     await expect(modal).toContainText("todo el buzón");
+     await expect(modal.getByRole("link", { name: /Conexiones/ })).toHaveAttribute(
+@@ -67,12 +69,16 @@ test("el buzón solo se consulta por identificador con autorización y permiso d
+     expect((await post({ idExterno: "uno" })).status()).toBe(400);
+     expect((await post({ accesoEsperado: randomUUID() })).status()).toBe(409);
+     expect((await post()).status()).toBe(409);
++    const ajeno = "/api/expedientes/" + randomUUID() + "/correos/importar";
++    expect((await page.request.post(ajeno, { data: { ...datos, servicio } })).status()).toBe(404);
+   }
+   expect(await (await page.request.get("/api/expedientes/" + id + "/correos")).json()).toEqual([]);
+   await page.keyboard.press("Escape");
+   await page.goto("/integraciones");
+-  for (const nombre of ["Gmail", "Correo de Outlook"]) {
+-    await expect(page.getByRole("heading", { name: nombre, exact: true })).toHaveCount(visible ? 1 : 0);
+-  }
++  await expect(page.getByRole("heading", { name: "Gmail", exact: true })).toHaveCount(0);
++  await expect(page.getByRole("button", { name: "Conectar Gmail", exact: true })).toHaveCount(0);
++  await expect(page.getByRole("heading", { name: "Correo de Outlook", exact: true })).toHaveCount(
++    visible ? 1 : 0,
++  );
+   await accesible(page);
+ });
+diff --git a/web/recorridos/integraciones.spec.ts b/web/recorridos/integraciones.spec.ts
+index da03d1b..48781ed 100644
+--- a/web/recorridos/integraciones.spec.ts
++++ b/web/recorridos/integraciones.spec.ts
+@@ -241,7 +241,7 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
+   await page.goto("/integraciones");
+   await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
+   const lista = page.getByRole("list", { name: "Servicios de la cuenta" });
+-  await expect(lista.getByRole("listitem")).toHaveCount(activas ? 14 : 2);
++  await expect(lista.getByRole("listitem")).toHaveCount(activas ? 13 : 2);
+   const proveedores = page.getByRole("group", { name: "Filtrar por proveedor" });
+   if (!activas) {
+     await expect(proveedores).toHaveCount(0);
+@@ -263,7 +263,6 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
+   const google = [
+     "Google Drive",
+     "Google Calendar",
+-    "Gmail",
+     "Google Docs",
+     "Contactos de Google",
+     "Google Tasks",
+@@ -284,7 +283,7 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
+   await expect(filtrar("Google")).toBeChecked();
+   await expect(encabezados).toHaveText(google);
+   await expect(lista.getByText("Desactivado", { exact: true })).toHaveCount(4);
+-  await expect(lista.getByRole("button", { name: /^Conectar/ })).toHaveCount(3);
++  await expect(lista.getByRole("button", { name: /^Conectar/ })).toHaveCount(2);
+   await page.keyboard.press("ArrowRight");
+   await expect(filtrar("Microsoft")).toBeChecked();
+   await expect(encabezados).toHaveText(microsoft);
+@@ -296,7 +295,7 @@ test("puedo distinguir mis permisos y recorrer solo las conexiones de un proveed
+     await captura(page, "permisos-microsoft-" + width);
+   }
+   await filtrar("Todos").check({ timeout: 2000 });
+-  await expect(encabezados).toHaveCount(14);
++  await expect(encabezados).toHaveCount(13);
+   await expect(page.getByText("Ningún permiso guardado", { exact: true })).toBeVisible();
+ });
+ 
+@@ -307,7 +306,7 @@ test("cada servicio conserva su nombre y tiene un símbolo propio al recorrer la
+   await page.goto("/integraciones");
+   const lista = page.getByRole("list", { name: "Servicios de la cuenta" });
+   const titulos = lista.getByRole("heading", { level: 2 });
+-  await expect(titulos).toHaveCount(activas ? 14 : 2);
++  await expect(titulos).toHaveCount(activas ? 13 : 2);
+   const vistos = new Set<string>();
+   for (const titulo of await titulos.all()) {
+     await expect(titulo).toHaveAccessibleName(await titulo.innerText());
+diff --git a/web/recorridos/permisos-pendientes.spec.ts b/web/recorridos/permisos-pendientes.spec.ts
+index e238969..e2314ce 100644
+--- a/web/recorridos/permisos-pendientes.spec.ts
++++ b/web/recorridos/permisos-pendientes.spec.ts
+@@ -38,9 +38,9 @@ async function comprobarDestino(page: Page, dialogo: Locator, servicio: string,
+     return fila ? h.getBoundingClientRect().left - fila.getBoundingClientRect().left : 0;
+   });
+   expect(margen).toBeGreaterThanOrEqual(8);
+-  if (servicio === "gmail") {
++  if (servicio === "outlook") {
+     await accesible(panel);
+-    await captura(panel, "permiso-gmail");
++    await captura(panel, "permiso-outlook");
+   }
+   await panel.close();
+   await expect(dialogo).toBeVisible();
+@@ -52,10 +52,7 @@ for (const [titulo, campo, valor, opciones] of [
+     "Importar correo",
+     "Identificador del mensaje",
+     "<mensaje@ejemplo.test>",
+-    [
+-      ["Gmail", "gmail", "Gmail"],
+-      ["Outlook", "outlook", "Correo de Outlook"],
+-    ],
++    [["Outlook", "outlook", "Correo de Outlook"]],
+   ],
+   [
+     "Añadir cliente",
+@@ -76,7 +73,9 @@ for (const [titulo, campo, valor, opciones] of [
+       return;
+     }
+     const origenes = d.getByRole("group", { name: "Origen" });
+-    await expect(origenes.locator("label svg[aria-hidden=true]")).toHaveCount(3, { timeout: 2500 });
++    await expect(origenes.locator("label svg[aria-hidden=true]")).toHaveCount(opciones.length + 1, {
++      timeout: 2500,
++    });
+     for (const [radio, servicio, nombre] of opciones) {
+       await d.getByRole("radio", { name: radio, exact: true }).check();
+       const origen = d.getByLabel(campo);
