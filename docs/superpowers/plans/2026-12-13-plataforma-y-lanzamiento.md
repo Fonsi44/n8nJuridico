@@ -25,7 +25,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 ## Fase 0 · Decisiones del propietario [P]
 
-- **P0-DECISIONES**: segmento, nombre y dominio; alojamiento C, A o E (§23); presupuestos de asesoría, prueba de
+- **P0-DECISIONES**: las económicas ya están tomadas por delegación del propietario (plan de empresa §23, «Decisiones
+  tomadas»); quedan segmento, nombre y dominio; alojamiento C, A o E (§23); presupuestos de asesoría, prueba de
   intrusión e ISO 27001; Stripe y emisor de facturas; cuentas de tiendas (Plan 7, I0-TIENDAS). Además, las decisiones [P] de la spec del motor (§15: plataforma, expedientes
   propios para las baterías, opinión jurídica, ZDR y túnel), sellar sus umbrales (§13) y aprobar o no los cambios que
   la beta completa pide en esa spec: sus «no objetivos» de §2 (plazos, LexNET y firma pasan al Plan 6), la opción E de
@@ -66,7 +67,7 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **P4-INTRUSION** (proveedor externo): prueba de intrusión y corrección de lo crítico antes de admitir expedientes.
 - **P4-ISO** (propietario): ISO 27001 tras abrir la beta, con entidad acreditada por ENAC.
 
-## Fase 5 · Despliegue y operación
+## Fase 5 · Despliegue y operación (solo tras la puerta remota: visto bueno del propietario)
 
 - **P5-DESPLIEGUE**: entorno de la opción elegida con Bedrock UE, copias, restauración ensayada, secretos y
   monitorización sin contenido (§23 a §25); coordinado con E5-DESPLIEGUE del Plan 3.

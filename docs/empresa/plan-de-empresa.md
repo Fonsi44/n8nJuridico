@@ -14,7 +14,7 @@
 
 **Frente a la competencia.** Las editoriales ganan en amplitud de fuentes y Harvey y Legora en plataforma. Cotejo puede ganar en la redacción exacta a una fecha pasada, la medición pública y la revisión reproducible por otra persona, con una beta completa que además iguala lo que el despacho ya conoce: Word, documentos del asunto, plazos, LexNET, facturación, residencia en la UE y seguridad publicada (§2 y §5).
 
-**Dónde alojarlo.** Hetzner en Alemania para el piloto, con Neon como alternativa para gestionar Postgres, o AWS en Madrid si se prefiere un solo proveedor con ENS (§23). Mantendría los documentos fuera de la web pública. Estas propuestas requieren validar costes, seguridad y contratos antes de admitir expedientes.
+**Dónde alojarlo.** Primero todo en local, en el Mac del propietario. Con su visto bueno, Hetzner en Alemania con Bedrock UE, la opción más económica (§23). Lo implementa Codex con `gpt-6.3-astra` en carriles paralelos ([ejecución en paralelo](../superpowers/plans/2026-12-13-ejecucion-en-paralelo.md)). Mantendría los documentos fuera de la web pública. Estas propuestas requieren validar costes, seguridad y contratos antes de admitir expedientes.
 
 ## 1. Por qué pagaría un despacho
 
@@ -541,6 +541,24 @@ Si un cliente exige servicios gestionados en una sola nube, pediría también of
 
 Las letras siguen la [spec del motor](../superpowers/specs/2026-12-12-motor-expedientes-design.md), donde D es la demo actual en el Mac. La elección es del propietario. Recomiendo C para el piloto si alguien asume la administración, y A si el primer cliente exige ENS o un solo proveedor.
 
+### Decisiones tomadas: lo más económico para empezar
+
+Por delegación del propietario (13/12/2026: «decide por mí aquello que sea más económico para empezar»). **Primero todo en local; el paso a remoto, con su visto bueno, en las plataformas que aquí se eligen.**
+
+| Asunto | Mientras todo es local | Al pasar a remoto (con visto bueno) |
+|---|---|---|
+| Alojamiento | Mac del propietario (opción D), sin coste | Opción C: Hetzner en Alemania con Bedrock UE de pago por uso |
+| Modelo | Haiku 5.5 por la API actual, solo con material ficticio o propio | Bedrock UE; la API directa nunca con datos de clientes |
+| Vectores y reordenado | Modelos locales (D12) | Los mismos, en el servidor del taller |
+| Firma | Preparar el PDF y que el abogado firme con su certificado en AutoFirma (gratuito) | Prestador cualificado solo si un piloto lo exige |
+| Correo | `.eml` y Outlook por Microsoft Graph; ningún ámbito restringido de Gmail, así no hace falta la evaluación CASA | Igual; CASA solo si los pilotos lo piden y se aprueba el gasto |
+| Móvil | Aplicación web instalable | La nativa solo con cuentas de tiendas aprobadas |
+| Facturación de honorarios | Desarrollo propio conforme al RD 1007/2023, tras su verificación (Plan 6, D0-VERIFACTU); si no cabe, exportación | Declaración responsable como productor |
+| Cobro | Nada | Stripe, sin cuota fija |
+| Marca y dominio | Nada | OEPM electrónica, una clase (127,88 €), y dominio |
+| Asesoría y prueba de intrusión | Presupuestos pedidos, sin contratar | Contratadas antes del primer dato real de un tercero |
+| ISO 27001 | Nada | Tras abrir la beta, con ingresos |
+
 ## 24. Arquitectura del piloto profesional
 
 **Separación por tipo de dato.** Un solo dominio comercial y orígenes diferenciados para la web y la aplicación. La primera puede compartir proveedor con la segunda con aislamiento de despliegues. Un sitio estático en Vercel tendría sentido si aporta suficiente autonomía editorial para justificar otro proveedor.
@@ -644,7 +662,7 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 
 ## 28. Orden de trabajo hasta la beta
 
-**Sin fechas.** El ritmo lo marca la programación. El orden lo fijan las dependencias: nada empieza antes de que la pieza de la que depende pase su condición. Los bloques sin dependencia mutua van en paralelo, con encargos de archivos disjuntos. Una fecha nunca autoriza el paso a datos reales.
+**Sin fechas, y todo en local hasta la puerta remota.** El ritmo lo marca la programación. El orden lo fijan las dependencias: nada empieza antes de que la pieza de la que depende pase su condición. Los bloques sin dependencia mutua van en paralelo, con encargos de archivos disjuntos. Una fecha nunca autoriza el paso a datos reales.
 
 | Etapa | Trabajo | Depende de | Condición de salida |
 |---|---|---|---|
@@ -657,6 +675,7 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 | 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | 1 y Garantías | Condiciones de §5 y requisitos del proveedor (§26) |
 | 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro | 0 | Revisión de asesoría |
 | 4 · Ensayo general | Pilotos con material ficticio (§11), carga en el alojamiento elegido, restauración, baja completa y prueba de intrusión | 2 y 3 | Garantías de §29 |
+| 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción | Propietario | Visto bueno registrado |
 | 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | 4 | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |
 
 Los pilotos ven cada parte en cuanto cumple su condición, sin esperar a la etapa 5, siempre con material ficticio hasta el ensayo general.

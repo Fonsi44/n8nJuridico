@@ -18,6 +18,9 @@ Plan de empresa (qué se vende, a quién y con qué garantías) · D34
     ├── Plan 6 · Despacho y workspace
     ├── Plan 7 · Integraciones y acceso
     └── Plan 8 · Plataforma y lanzamiento (incluye la web pública, el cobro, lo legal y la operación)
+
+Ejecución: superpowers/plans/2026-12-13-ejecucion-en-paralelo.md (carriles de Codex CLI, todo en local hasta la
+puerta remota, D2)
 ```
 
 El plan de empresa fija el destino y el orden. La hoja de ruta lo baja a casillas. Los planes de implementación tienen
@@ -40,6 +43,7 @@ llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 | Plan 7 · Integraciones y acceso | [superpowers/plans/2026-12-13-integraciones.md](superpowers/plans/2026-12-13-integraciones.md) | Claude coordina, Codex de escritorio | Preparado y apagado en la rama web |
 | Plan 8 · Plataforma y lanzamiento | [superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md](superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md) | Claude coordina; lo no técnico, el propietario | Sin empezar |
 | Rama web | `codex/web-workspace` (`f6871cc`): `web/README.md`, `web/INTEGRACIONES.md`; encargos en [web/](web/) | Codex de escritorio | Construido sin integrar; instrucciones anteriores a la beta completa (Plan 8, P1-INSTRUCCIONES) |
+| Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 pendiente |
 | Medición | [../eval/PRERREGISTRO.md](../eval/PRERREGISTRO.md) | Claude | Reglas selladas; v1.2 pendiente (Plan 5) |
 
 ## Trazabilidad: cada parte de la beta con su único dueño

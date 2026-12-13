@@ -1,0 +1,96 @@
+# Ejecución en paralelo con Codex CLI · Plan de ejecución de los planes 3 y 5 a 8
+
+> **Decisiones del propietario (13/12/2026):** «primero todo en local, y cuando dé mi visto bueno pasamos a remoto»
+> (D2); «astra 6.3 se encarga de implementarlo todo» (D7, D24); «varios chats de CLI Codex para ejecutarlo todo
+> paralelamente sin pisarse». Mapa de planes: `docs/PLANES.md`.
+
+**Goal:** implementar la beta completa con varias sesiones de Codex CLI (`gpt-6.3-astra`) a la vez, cada una en su
+carril, sin que dos sesiones toquen el mismo archivo ni la misma base de datos, y con Claude preparando, auditando e
+integrando.
+
+## Cómo funciona una sesión
+
+Cada tarjeta de un plan es un encargo. `node herramientas/codex.mjs preparar <TARJETA> <slug>` crea un worktree propio
+(`../n8nJuridico-wt-<slug>`) y una rama `codex/<slug>`; `lanzar` abre en él una sesión de Codex CLI con `gpt-6.3-astra`
+y el esfuerzo según la complejidad. Cada sesión es un «chat» de Codex: varias a la vez son varios chats en paralelo. Para
+verlas en vivo, una terminal por carril con `tail -f docs/encargos/RECIBOS/<recibo>/codex_salida.log`; para el estado,
+`node herramientas/codex.mjs estado`.
+
+## Punto de partida (13/12/2026, `main` en `5566b59`)
+
+| Rama o worktree | Estado | Qué se hace con ella |
+|---|---|---|
+| `main` | Planes comiteados; recibos de T57, T63 y T67 e incidencias de pjm sin versionar | Se versionan en la tanda 0 |
+| `codex/verificar-aislado` (T67) | 1 commit por delante y 5 por detrás; base temporal por verificación, pero la verificación completa se cortó a los 5.449 s frente a 1.004 s sin T67 | Tanda 0: T67B en su mismo worktree, rebasado sobre `main`; integrar solo si verifica en su tiempo habitual |
+| `n8nJuridico-wt-stryker-rapido` (T63) | Trabajo de Codex sin comitear en `herramientas/verificar.mjs`, `package.json`, `ganchos.md` y dos tests | Tanda 0: Claude lo mide con la cola sola (pasada completa, incremental sin cambios y tras tocar un archivo) e integra o descarta |
+| `codex/web-workspace` (rama web) | 47 commits por delante y 89 por detrás desde `c1acab9`; solo toca `web/` (394 archivos) y `main` no ha tocado `web/` desde entonces | Tanda 0: integrarla en `main` (sin conflictos previstos) para que todos los carriles partan de un solo tronco. Codex de escritorio deja de trabajar en ella; la sigue Codex CLI por carriles |
+| `codex/embeddings` (T57) | 1 commit por delante, sin integrar: embeddings por lotes en `src/indice/`, `package.json` y `.env.example` | Carril A, tanda 2: revisión T57B e integración antes de la búsqueda híbrida (Plan 5, F4-PALANCAS) |
+| `codex/t37-redactor-aparcado` | 1 commit aparcado; lo sustituyó T58, ya integrado | Se conserva la rama y se retira su worktree si lo hubiera; no entra en ningún carril |
+| Worktrees `auditoria-a04` a `auditoria-a09` | 0 commits por delante, sin cambios | Tanda 0: se cierran (sus recibos ya están en `main`) |
+
+## Carriles
+
+Un carril es una línea de trabajo con sus directorios propios. Dentro de un carril las tarjetas van en serie; los
+carriles van en paralelo.
+
+Dueños sacados del árbol real (`git ls-tree` de `main` y de `codex/web-workspace`, 13/12/2026). En la web, «X/» abarca
+`web/lib/X/`, `web/componentes/X/`, `web/app/X/` y `web/app/api/X/` cuando existen.
+
+| Carril | Plan | Directorios propios (nadie más los toca) | Puerto local |
+|---|---|---|---|
+| 0 · Base | Plan 8, fase 1 | `herramientas/`, `lefthook.yml`, `.github/`, `tests/herramientas/`; en la web `nucleo/`, `bd/`, `web/config/nucleo.ts` e `indice.ts`, `web/scripts/` y `docs/web/` | — |
+| A · Fuentes | Plan 5 | `src/core/`, `src/sources/`, `src/indice/`, `src/pipeline/`, `src/llm/`, `src/server/`, `src/cache/`, `src/domain/`, `src/comprobador/` y `src/avisos/` (nuevos), `app/` del núcleo, `eval/`, el resto de `tests/`; en la web `boe/`, `chat/`, `normas/`, `comprobador/` y `avisos/` (nuevos) | 3101 |
+| B · Motor | Plan 3 | `src/expediente/`, `src/salida/`, `src/reid/`, `taller/`; en la web `motor/`, `web/contratos/motor.ts`, `web/config/motor.ts` (pantallas de revisión tabular y preguntas incluidas) | 3102 |
+| C · Despacho | Plan 6 | `src/plazos/`; en la web `expedientes/`, `documentos/`, `agenda/`, `clientes/`, `redaccion/`, `despacho/`, `mesa/`, `visor/`, `copia/` y `web/lib/mesa.ts` | 3103 |
+| D · Integraciones | Plan 7 | `complementos/word/`; en la web `integraciones/`, `correo/`, `salidas/`, `web/contratos/salidas.ts` y `web/app/api/v1/` (nuevo) | 3104 |
+| E · Plataforma | Plan 8, fases 2 a 6 | `infra/`; en la web `cuenta/`, `auth/`, `sesion/`, `legal/`, `precios/`, `metodo/`, `creditos/`, `ui/`, `arte/`, los componentes y archivos sueltos de la raíz de `web/componentes/`, `web/app/` y `web/lib/` (portada, `layout.tsx`, estilos, `csp.ts`, `http.ts`, `tema.ts`, `fecha.ts`, `ejemplo.ts`) y `web/config/planes.ts` | 3105 |
+
+**Pruebas.** `web/pruebas/` y `web/recorridos/` son planos: cada carril crea archivos nuevos con el nombre de su área y
+solo edita los de los módulos que posee. Lo mismo en `tests/`.
+
+**Archivos compartidos.** Solo los toca el coordinador, en el commit de integración:
+- `package.json` y `pnpm-lock.yaml`: si una tarjeta necesita una dependencia, la pide en su RESULTADO y Claude la añade.
+- `web/package.json`, `web/pnpm-lock.yaml` y `web/migraciones/`: la web es una aplicación aparte con su lockfile y su
+  base `web`; mismas reglas que en el núcleo.
+- `db/migrations/`: cada carril crea su migración como `NNN_<carril>_<nombre>.sql` con `NNN` provisional; Claude le da
+  el número definitivo al integrar, porque se aplican por orden de nombre (`src/cache/migrate.ts`).
+- `docs/DECISIONES.md`, `CLAUDE.md`, `eval/PRERREGISTRO.md` y `.projectmem/`: solo Claude.
+- Una página o un menú que cruce carriles se pide al carril E.
+
+## Reglas para no pisarse
+
+1. **Base de datos:** cada verificación del núcleo crea y borra su propia base temporal (T67B). Sin T67B integrado no
+   se lanza más de un carril, porque todas migrarían la base del proyecto (#0012). La web usa una base `web_<carril>`
+   por carril (P1-INSTRUCCIONES lo fija en su `.env.local` de worktree), nunca la base `web` compartida.
+2. **Cola pesada:** Stryker y la verificación completa pasan por `herramientas/pesado.mjs`, una a la vez, con el 15 % de
+   margen de CPU y memoria. Las sesiones de Codex solo ejecutan tests focales (≤ 5 minutos por orden).
+3. **Comprobar antes de lanzar:** cada tanda se prepara entera, `comprobar` da «encargo listo» en todos y se comitean
+   los ENCARGO antes de lanzar ninguno (CLAUDE.md).
+4. **Integrar de uno en uno:** Claude audita cada recibo, escribe su REVISION e integra en orden; tras cada integración,
+   los worktrees vivos se rebasan sobre `main`. Nunca se comitea en `main` mientras corre un `integrar`.
+5. **Todo en local:** ninguna tarjeta despliega, crea cuentas, paga ni envía datos fuera; la puerta remota es del
+   propietario (abajo).
+6. **Máximo cinco carriles a la vez** (A a E); el carril 0 va solo. La tanda 2 empieza con dos carriles; se sube tras
+   medir memoria, cola y gasto de Codex por encargo.
+7. **Integración por lotes:** cada integración verifica una vez (unos 17 minutos); se integran lotes de tarjetas de
+   carriles distintos cuando sus verificaciones focales ya pasaron.
+
+## Tandas
+
+| Tanda | Carriles | Tarjetas | Condición para la siguiente |
+|---|---|---|---|
+| 0 | Solo el 0, en este orden | Versionar los recibos pendientes y cerrar los worktrees de auditoría; medir e integrar o descartar T63 (camino crítico: fija la nueva línea base de tiempo); reproducir la lentitud de T67 con un Stryker focal y encargar T67B; ensayar la fusión de la rama web en un worktree aparte (verificación de la raíz, puertas de la web, búsqueda de secretos), auditarla (D7) e integrarla con Codex de escritorio parado; H-CARRILES: `codex.mjs` en modo web y `comprobar` rechaza un encargo fuera de su carril (D28), después de T67B porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
+| 1 | Claude, sin código | Verificaciones de fase 0 de todos los planes (F0, D0, I0, E0) y decisiones [P] pendientes | Resultados en `docs/conocimiento/paginas/` |
+| 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR. B: fase G. C: D1-ASUNTOS, D1-PLANTILLAS. D: I3-PWA y la parte local de I1. E: P1-CUENTA, P2-CUOTAS | Cada tarjeta integrada |
+| 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I2-WORD e I2-CORREO en local. E: P3-WEB y P3-CONFIANZA | Íd. |
+| 4 | A, B, C, D, E | A: fases 3 y 5. B: fases 3 y 4. C: fases 3 y 4. D: I2-NUBE-ESCRITOS, I3-API, I3-MCP. E: P2-PLANES y P6-PILOTOS con material ficticio | Íd. |
+| 5 | A, E | A: fase 6 (v1.2 ciega). E: P6-ENSAYO local | Ensayo general en local superado |
+| R | Puerta remota | Visto bueno del propietario → P5-DESPLIEGUE, E5-DESPLIEGUE, I1-ENTRADA e I1-NUBE en producción, Stripe, dominio y marca | Beta abierta a los pilotos |
+
+El número de tarjetas por tanda se ajusta a lo que Codex termine; una tanda no espera a la siguiente si sus carriles
+ya cumplieron su condición.
+
+## Gasto
+
+Codex usa la cuenta de OpenAI con el tope de D3 (100 USD/mes). Antes de cada tanda, Claude estima su coste por el de
+las tandas anteriores y, si no cabe, pregunta al propietario.

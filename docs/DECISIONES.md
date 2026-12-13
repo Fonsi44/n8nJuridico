@@ -6,7 +6,7 @@ commit; git guarda lo anterior. Las citas del propietario se mantienen: son la a
 | Id | Fecha | Quién | Regla |
 |---|---|---|---|
 | D1 | 2026-12-11 | Propietario | Orquestación todo en TypeScript + Next.js, sin n8n: «B: todo en código». |
-| D2 | 2026-12-11 | Propietario | La v1 se queda en local: «1 en local». |
+| D2 | 2026-12-13 | Propietario | Todo en local hasta su visto bueno; después, remoto en las plataformas elegidas (las más económicas para empezar: plan de empresa §23): «primero todo en local, y cuando dé mi visto bueno pasamos a remoto». Codex con `gpt-6.3-astra` lo implementa todo, en carriles paralelos ([ejecución en paralelo](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md)). |
 | D3 | 2026-12-11 | Propietario | Gasto en la API de Claude con tope fijado por el propietario (50 € desde el 2026-12-11 por la noche, antes 5 €), aplicado en código con **reserva antes de cada llamada**: si no cabe, no se llama. El tope solo se sube con el OK del propietario, previa pregunta («solo me lo tienes que preguntar»). Una ejecución nunca queda a medias: antes de empezar se estima su coste y, si no cabe, se pregunta antes de lanzarla. Límite conocido (A02): el exceso posible sobre el tope es la suma de las desviaciones de las llamadas simultáneas, y solo si el proveedor factura por encima de la cota reservada. |
 | D4 | 2026-12-11 | Propietario | Las respuestas las valida un «abogado determinista» contra el texto de las fuentes: «creamos un abogado determinista que valide las respuestas en funcion del texto». |
 | D5 | 2026-12-11 | Propietario | Diseño aprobado: [spec](superpowers/specs/2026-12-11-chat-juridico-design.md). «Aprobado». El Plan 1 cubre solo el BOE de punta a punta; EUR-Lex, DGT y TC van después: «Sí, solo BOE». |

@@ -21,7 +21,9 @@ _What we're working toward now. Use `- [ ]` / `- [x]` checklists._
 
 ### Plan 4 — Beta completa (propietario, 2026-12-13)
 
-«Quiero una beta lo más completa posible, no dejar mejoras para más adelante»; «los plazos dependerán de lo rápido que
+«Quiero una beta lo más completa posible, no dejar mejoras para más adelante»; «primero todo en local» hasta su visto
+bueno (D2); lo implementa Codex con `gpt-6.3-astra` en carriles paralelos
+(`docs/superpowers/plans/2026-12-13-ejecucion-en-paralelo.md`); «los plazos dependerán de lo rápido que
 seamos programando». Destino y catálogo: `docs/empresa/plan-de-empresa.md` §5; orden por dependencias: §28. Mapa de
 todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique su idea** (no implementar).
 
