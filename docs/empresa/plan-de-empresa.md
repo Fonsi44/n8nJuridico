@@ -662,21 +662,21 @@ La prioridad de ingeniería es que la web y el núcleo hablen de la misma versi�
 
 ## 28. Orden de trabajo hasta la beta
 
-**Sin fechas, y todo en local hasta la puerta remota.** El ritmo lo marca la programación. El orden lo fijan las dependencias: nada empieza antes de que la pieza de la que depende pase su condición. Los bloques sin dependencia mutua van en paralelo, con encargos de archivos disjuntos. Una fecha nunca autoriza el paso a datos reales.
+**Sin fechas, y todo en local hasta la puerta remota.** El ritmo lo marca la programación. El orden lo fijan las dependencias: nada empieza antes de que la pieza de la que depende pase su condición. El orden, el carril y el estado de cada tarjeta están solo en la [tabla de tarjetas](../PLANES.md#tarjetas-orden-carril-y-estado); esta tabla agrupa el trabajo por etapas y fija sus condiciones de salida. Los bloques sin dependencia mutua van en paralelo, con encargos de archivos disjuntos. Una fecha nunca autoriza el paso a datos reales.
 
-| Etapa | Trabajo | Depende de | Condición de salida |
-|---|---|---|---|
-| 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Propietario e ingeniería | Decisiones registradas y verificaciones [X] resueltas |
-| 1 · Base común | Base de verificación aislada (T67), verificación por rutas (H02) y carriles (H04) | 0 en lo que toque | Verificación completa en su tiempo habitual |
-| 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios; contratos entre web y núcleo cerrados por el carril 0 en cuanto su productor (índice con versión) los define | 1 | Condiciones de §5 y §12; contratos con su consumo probado en la web |
-| 2 · Garantías | Fase G del motor: aislamiento, MFA, claves, salida única, registro y borrado | 1 | Revisión independiente conforme |
-| 3 · Expediente | Motor, fases 1 a 4: custodia, lectura, seudonimización, análisis, revisión tabular, cronología y borrador de dictamen | Garantías | Baterías del motor (§14) |
-| 3 · Despacho | Agenda y cómputo, LexNET, clientes y conflictos, horas, facturación, firma y portal | 1 y Garantías | Condiciones de §5 |
-| 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | 1 y Garantías | Condiciones de §5 y requisitos del proveedor (§26) |
-| 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro (incluido el saldo mensual por despacho) | 0 | Revisión legal propia cerrada (D35) |
-| 4 · Ensayo general en local | Pilotos con material ficticio (§11), carga, restauración y baja completa en el Mac | 2 y 3 | Garantías de §29 que se pueden probar en local |
-| 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción; ensayo en destino (carga en el alojamiento, restauración) y prueba de intrusión | 4 y propietario | Visto bueno registrado y ensayo en destino superado |
-| 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | 4 bis (la ISO 27001 llega después y no es requisito previo) | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |
+| Etapa | Trabajo | Condición de salida |
+|---|---|---|
+| 0 · Decisiones y verificaciones | Segmento, marca y dominio; alojamiento (§23); presupuestos de prueba de intrusión e ISO; cuentas de las tiendas. Fase 0 del motor y de cada plan nuevo: licencias, proveedores, costes y requisitos externos | Decisiones registradas y verificaciones [X] resueltas |
+| 1 · Base común | Base de verificación aislada (T67), verificación por rutas (H02) y carriles (H04) | Verificación completa en su tiempo habitual |
+| 2 · Fuentes | v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios; contratos entre web y núcleo cerrados por el carril 0 en cuanto su productor (índice con versión) los define | Condiciones de §5 y §12; contratos con su consumo probado en la web |
+| 2 · Garantías | Fase G del motor: aislamiento, MFA, claves, salida única, registro y borrado | Revisión independiente conforme |
+| 3 · Expediente | Motor, fases 1 a 4: custodia, lectura, seudonimización, análisis, revisión tabular, cronología y borrador de dictamen | Baterías del motor (§14) |
+| 3 · Despacho | Agenda y cómputo, LexNET, clientes y conflictos, horas, facturación, firma y portal | Condiciones de §5 |
+| 3 · Integraciones | Word, correo, nube, API y MCP, aplicación instalable | Condiciones de §5 y requisitos del proveedor (§26) |
+| 3 · Web y empresa | Web pública (§8), textos legales, contratos, EIPD, centro de confianza y cobro (incluido el saldo mensual por despacho) | Revisión legal propia cerrada (D35) |
+| 4 · Ensayo general en local | Pilotos con material ficticio (§11), carga, restauración y baja completa en el Mac | Garantías de §29 que se pueden probar en local |
+| 4 bis · Puerta remota | Visto bueno del propietario para pasar de local a remoto: despliegue en la opción C, dominio, marca, cobro y entrada de Google y Microsoft en producción; ensayo en destino (carga en el alojamiento, restauración) y prueba de intrusión | Visto bueno registrado y ensayo en destino superado |
+| 5 · Beta | Fase 5 del motor (entorno europeo, acuerdos, restauración) y apertura a los despachos piloto de todas las funciones que cumplen su condición | Contratación, cobro y soporte listos. Sin fase 5, ningún expediente real |
 
 Los pilotos ven cada parte en cuanto cumple su condición, sin esperar a la etapa 5, siempre con material ficticio hasta el ensayo general.
 

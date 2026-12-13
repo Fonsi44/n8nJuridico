@@ -34,16 +34,16 @@ llegan a fases y tarjetas; el paso a paso TDD se escribe al encargar cada una.
 | Plan | Archivo | Dueño | Estado |
 |---|---|---|---|
 | Plan de empresa | [empresa/plan-de-empresa.md](empresa/plan-de-empresa.md) | Claude (D34) | v3.1: beta completa, sin fechas |
-| Hoja de ruta | [.projectmem/plan.md](../.projectmem/plan.md) | Claude | Plan 4 en pausa hasta la idea del propietario |
+| Hoja de ruta | [.projectmem/plan.md](../.projectmem/plan.md) | Claude | Plan 4 activo; estado por tarjeta en § Tarjetas |
 | Plan 1 · Núcleo BOE | [superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md](superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md) | Claude coordina, Codex implementa | Hecho (T1-T12) |
 | Plan 2 · Corpus y chat | [.projectmem/plan.md](../.projectmem/plan.md) | Claude | Casillas; sus tarjetas están en el Plan 5 |
-| Plan 3 · Motor de expedientes | [superpowers/plans/2026-12-12-motor-expedientes.md](superpowers/plans/2026-12-12-motor-expedientes.md) | Claude coordina, Codex implementa | Sin empezar |
-| Plan 5 · Fuentes, chat y comprobador | [superpowers/plans/2026-12-13-fuentes-y-comprobador.md](superpowers/plans/2026-12-13-fuentes-y-comprobador.md) | Claude coordina, Codex implementa | Sin empezar |
+| Plan 3 · Motor de expedientes | [superpowers/plans/2026-12-12-motor-expedientes.md](superpowers/plans/2026-12-12-motor-expedientes.md) | Claude coordina, Codex implementa | Estado por tarjeta en § Tarjetas |
+| Plan 5 · Fuentes, chat y comprobador | [superpowers/plans/2026-12-13-fuentes-y-comprobador.md](superpowers/plans/2026-12-13-fuentes-y-comprobador.md) | Claude coordina, Codex implementa | Estado por tarjeta en § Tarjetas |
 | Plan 6 · Despacho y workspace | [superpowers/plans/2026-12-13-despacho.md](superpowers/plans/2026-12-13-despacho.md) | Claude coordina, Codex CLI por carriles | Parte construida en la web de `main` (`daf9142`) |
 | Plan 7 · Integraciones y acceso | [superpowers/plans/2026-12-13-integraciones.md](superpowers/plans/2026-12-13-integraciones.md) | Claude coordina, Codex CLI por carriles | Preparado y apagado en la web de `main` |
-| Plan 8 · Plataforma y lanzamiento | [superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md](superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md) | Claude coordina; lo no técnico, el propietario | Sin empezar |
+| Plan 8 · Plataforma y lanzamiento | [superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md](superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md) | Claude coordina; lo no técnico, el propietario | Estado por tarjeta en § Tarjetas |
 | Web (`web/`) | Fusionada en `main` (`daf9142`): `web/README.md`, `web/INTEGRACIONES.md`; encargos antiguos en [web/](web/) | Codex CLI por carriles (Codex de escritorio parado) | En `main`; instrucciones de Codex de escritorio marcadas como históricas (P1-INSTRUCCIONES) |
-| Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; tanda 0 en curso (T63, T67, web, H02 y H04 integrados; P1-INSTRUCCIONES hecha; quedan H05-STRYKER-WEB y H07-CALIBRAR; P1-CONTRATOS tras F1-PROVEEDOR) |
+| Ejecución en paralelo | [superpowers/plans/2026-12-13-ejecucion-en-paralelo.md](superpowers/plans/2026-12-13-ejecucion-en-paralelo.md) | Claude | Carriles y tandas definidos; estado por tarjeta en § Tarjetas |
 | Medición | [../eval/PRERREGISTRO.md](../eval/PRERREGISTRO.md) | Claude | Reglas selladas; v1.2 pendiente (Plan 5) |
 
 ## Trazabilidad: cada parte de la beta con su único dueño

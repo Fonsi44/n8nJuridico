@@ -36,14 +36,14 @@ carriles van en paralelo.
 Dueños sacados del árbol real (`git ls-tree` de `main` y de `codex/web-workspace`, 13/12/2026). En la web, «X/» abarca
 `web/lib/X/`, `web/componentes/X/`, `web/app/X/` y `web/app/api/X/` cuando existen.
 
-| Carril | Plan | Directorios propios (nadie más los toca) | Puerto local |
+| Carril | Plan principal (cada tarjeta lleva su carril en la tabla) | Directorios propios (nadie más los toca) | Puerto local |
 |---|---|---|---|
-| 0 · Base | Plan 8, fase 1 salvo P1-CUENTA (carril E) | `herramientas/`, `lefthook.yml`, `.github/`, `tests/herramientas/`; en la web `nucleo/`, `bd/`, `web/config/nucleo.ts` e `indice.ts`, `web/scripts/` y `docs/web/` | — |
+| 0 · Base | Herramientas y base común | `herramientas/`, `lefthook.yml`, `.github/`, `tests/herramientas/`; en la web `nucleo/`, `bd/`, `web/config/nucleo.ts` e `indice.ts`, `web/scripts/` y `docs/web/` | — |
 | A · Fuentes | Plan 5 | `src/core/`, `src/sources/`, `src/indice/`, `src/pipeline/`, `src/llm/`, `src/server/`, `src/cache/`, `src/domain/`, `src/comprobador/` y `src/avisos/` (nuevos), `app/` del núcleo, `eval/`, el resto de `tests/`; en la web `boe/`, `chat/`, `normas/`, `comprobador/` y `avisos/` (nuevos) | 3101 |
 | B · Motor | Plan 3 | `src/expediente/`, `src/salida/`, `src/reid/`, `taller/`; en la web `motor/`, `web/contratos/motor.ts`, `web/config/motor.ts` (pantallas de revisión tabular y preguntas incluidas) | 3102 |
 | C · Despacho | Plan 6 | `src/plazos/`; en la web `expedientes/`, `documentos/`, `agenda/`, `clientes/`, `redaccion/`, `despacho/`, `mesa/`, `visor/`, `copia/` y `web/lib/mesa.ts` | 3103 |
 | D · Integraciones | Plan 7 | `complementos/word/`; en la web `integraciones/`, `correo/`, `salidas/`, `web/contratos/salidas.ts` y `web/app/api/v1/` (nuevo) | 3104 |
-| E · Plataforma | Plan 8, fases 2 a 6 y P1-CUENTA | `infra/`; en la web `cuenta/`, `auth/`, `sesion/`, `legal/`, `precios/`, `metodo/`, `creditos/`, `ui/`, `arte/`, los componentes y archivos sueltos de la raíz de `web/componentes/`, `web/app/` y `web/lib/` (portada, `layout.tsx`, estilos, `csp.ts`, `http.ts`, `tema.ts`, `fecha.ts`, `ejemplo.ts`) y `web/config/planes.ts` | 3105 |
+| E · Plataforma | Plan 8 | `infra/`; en la web `cuenta/`, `auth/`, `sesion/`, `legal/`, `precios/`, `metodo/`, `creditos/`, `ui/`, `arte/`, los componentes y archivos sueltos de la raíz de `web/componentes/`, `web/app/` y `web/lib/` (portada, `layout.tsx`, estilos, `csp.ts`, `http.ts`, `tema.ts`, `fecha.ts`, `ejemplo.ts`) y `web/config/planes.ts` | 3105 |
 
 **Pruebas.** `web/pruebas/` y `web/recorridos/` son planos: cada carril crea archivos nuevos con el nombre de su área y
 solo edita los de los módulos que posee. Lo mismo en `tests/`.
@@ -92,24 +92,21 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 
 ## Tandas
 
-| Tanda | Carriles | Tarjetas | Condición para la siguiente |
-|---|---|---|---|
-| 0 | Solo el 0, en este orden | Hecho: recibos versionados, worktrees de auditoría cerrados, T63 (`989d510`), web en `main` (`daf9142`), T67 (`b1b84f0`), H02 (`8d476af`), H04 (`3840c3d`, probado con T68) y P1-INSTRUCCIONES (nota de histórico). Pendiente: H05-STRYKER-WEB y H07-CALIBRAR (antes de subir de dos carriles); P1-CONTRATOS va tras F1-PROVEEDOR | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
-| 1 | Claude, sin código | Verificaciones de fase 0 de todos los planes (F0, D0, I0, E0) y decisiones [P] pendientes | Resultados en `docs/conocimiento/paginas/` |
-| 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR, F1-FUTURAS. B: fase G (G-REGISTROS lo hace A en `src/pipeline/`). C: G-WEB-MIGRACION (cuando B tenga el proveedor del motor en `web/config/motor.ts`; la interfaz `RepositorioDocumentos` ya existe en `web/lib/documentos/`), D1-ASUNTOS y D1-PLANTILLAS, en serie. D: I1-NUBE e I1-CALENDARIO en local (la entrada en producción va en R). E: P1-CUENTA (hallazgos de A10: verificación de correo, enumeración de cuentas, límites, revocación de sesiones, RLS, borrado e historial del chat), P2-CUOTAS. Carril 0: P1-CONTRATOS, definición y consumo probado, cuando F1-PROVEEDOR esté integrado | Cada tarjeta integrada |
-| 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I3-PWA (tras la fase G) e I2-CORREO en local (tras I0-GOOGLE). E: P3-WEB, P1-CUENTA en su parte de MFA y SSO (tras G-MFA integrado e I1-ENTRADA en local) y P3-CONFIANZA con lo ya medido (se actualiza tras E5-SEGURIDAD y antes de abrir la beta, plan de empresa §20) | Íd. |
-| 4 | A, B, C, D, E | A: fases 3 y 5. B: fase 3 (seudonimización); fase 4 cuando la batería de seudonimización esté superada e integrada (misma tanda solo en serie). C: fases 3 y 4. D: I2-WORD (tras el comprobador de la tanda 3), I2-NUBE-ESCRITOS, I3-API, I3-MCP. E: P3-DEUDA-WEB (solo sus archivos; lo de otros carriles lo pide a su dueño), P2-PLANES, E5-SEGURIDAD y E5-LEGAL (tras la fase 4 de B) y P6-PILOTOS con material ficticio | Íd. |
-| 5 | A, E | A: fase 6 (v1.2 ciega y F6-PUBLICAR). E: P3-MEDICION (tras F6-PUBLICAR integrado) y P6-ENSAYO local | Ensayo general en local superado |
-| R | Puerta remota | Visto bueno del propietario → P5-DESPLIEGUE, E5-DESPLIEGUE, I1-ENTRADA e I1-NUBE en producción, publicación del complemento de Word en AppSource (I2-WORD), Stripe (P2-PAGO), P5-OPERACION, dominio, marca y ensayo en destino; después, P4-INTRUSION sobre el destino (corrección de lo crítico antes de la apertura) y E5-BETA con los pilotos; I3-NATIVA solo si se aprueban las cuentas de las tiendas | Beta abierta a los pilotos |
+| Tanda | Carriles | Condición para la siguiente |
+|---|---|---|
+| 0 | Solo el 0, en este orden | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
+| 1 | Claude, sin código | Resultados en `docs/conocimiento/paginas/` |
+| 2 | A, B, C, D, E | Cada tarjeta integrada |
+| 3 | A, B, C, D, E | Íd. |
+| 4 | A, B, C, D, E | Íd. |
+| 5 | A, E | Ensayo general en local superado |
+| R | Puerta remota | Beta abierta a los pilotos |
 
-P4-LEGAL (revisión propia, D35) y P4-ISO las lleva el coordinador con el propietario y quedan fuera de los carriles.
+Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`). Dentro de una tanda, una tarjeta empieza cuando sus
+dependencias están hechas; P4-LEGAL y P4-ISO las lleva el coordinador con el propietario, fuera de los carriles.
 
 **Antes de abrir los carriles C, D y E:** H05-STRYKER-WEB (Stryker en la web, decisión del propietario); P1-INSTRUCCIONES
 ya está hecha (`web/AGENTS.md` es el bloque que genera Next.js, no instrucciones de Codex). Hasta H06-PUERTOS, un solo carril de la web ejecuta Playwright a la vez.
-
-**Orden dentro de la tanda 2** (plan de empresa §28: la base común antes que las garantías, y ambas antes que las
-integraciones): B (fase G), A y E en paralelo; cuando A integre F1-PROVEEDOR, que define el contrato del índice con
-versión, el carril 0 cierra P1-CONTRATOS con su consumo probado en la web; C empieza cuando B tiene el proveedor del motor; D (parte local de I1) cuando G está integrada.
 
 El número de tarjetas por tanda se ajusta a lo que Codex termine; una tanda no espera a la siguiente si sus carriles
 ya cumplieron su condición.

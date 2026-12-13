@@ -121,9 +121,6 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 ## Dependencias y orden
 
-Fase 0 primero. Fase 1 sin esperar a la 0, salvo lo que
-dependa de sus decisiones. El resto de las fases 2 y 3 y los textos de la fase 4 (P4-LEGAL), en paralelo tras la 0; P4-INTRUSION, tras P5-DESPLIEGUE.
-Fase 5 tras P0, P4-LEGAL y la puerta remota. P4-INTRUSION se hace después, sobre el entorno de destino (plan de empresa
-§28, etapa 4 bis), con corrección de lo crítico, y es requisito de la apertura (fase 6) y de cualquier dato real, no del
-despliegue. Fase 6: P6-PILOTOS en local con material ficticio, P6-ENSAYO en
-local y, tras la puerta remota, en destino; P4-ISO va después de abrir la beta y no es requisito de ninguna fase.
+Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`).
+Condiciones que no son orden: P4-INTRUSION se hace sobre el entorno de destino, con corrección de lo crítico, y es
+requisito de la apertura y de cualquier dato real, no del despliegue; P4-ISO no es requisito de ninguna fase.

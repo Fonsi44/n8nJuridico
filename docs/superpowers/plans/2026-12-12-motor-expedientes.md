@@ -138,10 +138,10 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 
 ## Dependencias y orden
 
-Fase 0 ya (E0-REGLAS tras el último brazo de T44). **Fase G antes de cualquier expediente real**; mientras tanto solo
-documentos públicos o del propietario sin terceros. Fase 1 cuando la fase G avance (T44 ya terminó). Fases 2 y 3 en
-paralelo por archivos disjuntos. Fase 4 exige la batería de seudonimización superada (0 identificadores críticos
-expuestos). Fase 5 exige E0-LEGAL y las decisiones [P].
+Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`).
+Condiciones que no son orden: fase G antes de cualquier expediente real (mientras, solo documentos públicos o del
+propietario sin terceros); la fase 4 exige la batería de seudonimización superada (0 identificadores críticos
+expuestos); la fase 5 exige E0-LEGAL y las decisiones [P].
 
 Revisiones de gpt-6.3-astra incorporadas: v1 NO APTO (spec §17), v2 NO APTO (§18), v3 APTO CON CAMBIOS, aplicados en
 la v4 (§19). Los umbrales de la spec §13 son una propuesta del coordinador, por sellar con el propietario.

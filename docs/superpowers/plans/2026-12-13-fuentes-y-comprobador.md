@@ -92,6 +92,6 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Dependencias y orden
 
-Fase 0 ya. Fase 1 antes que las fases 2 y 3. Fases 2, 4 y 5 en paralelo por archivos disjuntos. Fase 3 tras la 1 y la
-sincronización diaria estable. Fase 6 al final, con todo lo anterior congelado. La web consume los contratos de F1 y
-F2 (Plan 8, contratos entre web y núcleo).
+Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`).
+Condiciones que no son orden: la fase 3 exige la sincronización diaria estable; la fase 6 se hace con todo lo
+anterior congelado.

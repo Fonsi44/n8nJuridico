@@ -25,34 +25,14 @@ _What we're working toward now. Use `- [ ]` / `- [x]` checklists._
 bueno (D2); lo implementa Codex con `gpt-6.3-astra` en carriles paralelos
 (`docs/superpowers/plans/2026-12-13-ejecucion-en-paralelo.md`); «los plazos dependerán de lo rápido que
 seamos programando». Destino y catálogo: `docs/empresa/plan-de-empresa.md` §5; orden por dependencias: §28. Mapa de
-todos los planes: `docs/PLANES.md`. **En pausa hasta que el propietario explique su idea** (no implementar).
+todos los planes: `docs/PLANES.md`. Activo (propietario, 13/12: «sigue con el plan»).
 
 **Etapa 0 · Decisiones del propietario**
 - [ ] Segmento, marca y dominio; alojamiento: C decidido (§23), falta la autorización de gasto en la puerta remota; presupuestos de prueba de intrusión e ISO (la revisión legal es propia, D35);
       cuentas de desarrollador de Apple y Google para la aplicación nativa.
 
-**Etapa 1 · Base común**
-- [x] T67 integrado (`b1b84f0`): base de verificación aislada; sin T67B (la lentitud no era suya).
-- [ ] Índice con versión (Plan 5, F1-INDICE y F1-PROVEEDOR) y contratos entre web y núcleo (Plan 8, P1-CONTRATOS).
-- [ ] Saldo mensual por despacho y registro de devoluciones (Plan 8, P2-CUOTAS; etapa 3 del plan de empresa §28, no base común).
-- [x] Rama `codex/web-workspace` fusionada en `main` (`daf9142`, tanda 0).
-- [x] P1-INSTRUCCIONES: instrucciones de Codex de escritorio marcadas como históricas (`68f34d5`).
-- [ ] P1-CONTRATOS tras F1-PROVEEDOR (Plan 5).
-
-**Etapa 2 · Fuentes y garantías (en paralelo)**
-- [ ] Fuentes: v1.2 ciega, comprobador de escritos, aviso de reforma, EUR-Lex, doctrina y convenios (Plan 5).
-- [ ] Garantías: fase G del motor (Plan 3) y cuenta con MFA, SSO, exportación y borrado (Plan 8, P1-CUENTA).
-
-**Etapa 3 · Expediente, despacho, integraciones y web (en paralelo)**
-- [ ] Expediente: motor, fases 1 a 4 (Plan 3).
-- [ ] Despacho: agenda y cómputo de plazos, LexNET, clientes y conflictos, horas, facturación con Verifactu, firma y
-      portal (Plan 6).
-- [ ] Integraciones: Word, correo, nube, API y MCP, aplicación instalable y nativa (Plan 7).
-- [ ] Web pública, cobro, legal, seguridad y operación en local (Plan 8); despliegue y pilotos remotos, tras la puerta remota.
-
-**Etapa 4 · Ensayo general en local** (pilotos con material ficticio, carga, restauración y baja), **etapa 4 bis · Puerta
-remota** (visto bueno, despliegue, ensayo en destino y prueba de intrusión) y **etapa 5 · Beta** (apertura de lo que cumpla
-su condición, §28 y §29).
+**Tarjetas:** orden, carril, dependencias y estado solo en `herramientas/tarjetas.json` (tabla en `docs/PLANES.md`;
+`node herramientas/tarjetas.mjs siguientes`).
 
 ### Plan 2 — Corpus y chat (propietario, 2026-12-12: visto bueno a todo; ahora al servicio del Plan 4)
 

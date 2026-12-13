@@ -58,7 +58,6 @@ por API o MCP, sin dar más permisos de los necesarios.
 
 ## Dependencias y orden
 
-Fase 0 ya. Fase 1 en local (datos ficticios, origen local) ya; en producción, tras el dominio y la marca del Plan 8 y la puerta
-remota. Fase 2: I2-WORD e I2-NUBE-ESCRITOS tras el comprobador (Plan 5, fase 2) e I0; I2-CORREO solo tras I0-GOOGLE (no
-consume el comprobador). Fase 3 tras
-los contratos estables entre web y núcleo (Plan 8) y la fase G del Plan 3.
+Orden, carril, dependencias y estado de cada tarjeta: solo en `herramientas/tarjetas.json` (tabla generada en [docs/PLANES.md](../../PLANES.md#tarjetas-orden-carril-y-estado); `node herramientas/tarjetas.mjs siguientes`).
+Condiciones que no son orden: en producción, tras el dominio y la marca del Plan 8 y la puerta remota; I2-CORREO no
+consume el comprobador.
