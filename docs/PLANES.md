@@ -135,16 +135,16 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P0-DECISIONES | 8 | propietario | 1 |  | pendiente |
 | D1-ASUNTOS | 6 | C | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | F1-FUTURAS | 5 | A | 2 |  | pendiente |
-| F1-INDICE | 5 | A | 2 |  | pendiente |
-| F1-PROVEEDOR | 5 | A | 2 |  | pendiente |
+| F1-INDICE | 5 | A | 2 |  | en-curso |
+| F1-PROVEEDOR | 5 | A | 2 | F1-INDICE | pendiente |
 | G-AISLAMIENTO | 3 | B | 2 |  | pendiente |
-| G-APROBACION | 3 | B | 2 |  | pendiente |
+| G-APROBACION | 3 | B | 2 |  | en-curso |
 | G-CLAVES | 3 | B | 2 |  | pendiente |
-| G-COLA | 3 | B | 2 |  | pendiente |
+| G-COLA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | G-PROXY | 3 | B | 2 |  | pendiente |
 | G-REGISTROS | 3 | A | 2 |  | pendiente |
-| G-SALIDA | 3 | B | 2 |  | pendiente |
+| G-SALIDA | 3 | B | 2 |  | en-curso |
 | H06-PUERTOS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | I1-CALENDARIO | 7 | D | 2 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |
 | I1-NUBE | 7 | D | 2 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, I0-ENTRA | pendiente |
@@ -171,6 +171,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F4-PALANCAS | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR, T57B | pendiente |
 | F4-RANGOS | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
 | F4-VERIFICADOR | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR | pendiente |
+| G-SALIDA-MIGRAR | 3 | A | 3 | G-SALIDA | pendiente |
 | G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN, H13-STRYKER-WEB-PUERTA | pendiente |
 | I2-CORREO | 7 | D | 3 | H13-STRYKER-WEB-PUERTA, I0-GOOGLE | pendiente |
 | I3-PWA | 7 | D | 3 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, P1-CONTRATOS | pendiente |

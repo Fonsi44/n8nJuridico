@@ -50,6 +50,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   restauración tras borrado.
 - **G-SALIDA**: `src/salida/` con el tipo `ContenidoAprobado`, registro sin contenido, test de arquitectura y procesos
   trabajadores sin red; el contador de tokens y los embeddings pasan por ella.
+- **G-SALIDA-MIGRAR**: mover a la puerta los llamadores de A que hoy importan el cliente (`src/llm/provider.ts`,
+  `src/llm/anthropic.ts`, `eval/cli.ts` y los embeddings) y vaciar la lista de excepciones del test de arquitectura.
 - **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.
 - **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`src/pipeline/run.ts`,
   del carril A: lo encarga el carril A con la regla de B).
