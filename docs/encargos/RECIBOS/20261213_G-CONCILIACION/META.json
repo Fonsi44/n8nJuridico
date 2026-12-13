@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-CONCILIACION",
+  "rama": "codex/conciliacion",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-conciliacion",
+  "base_oid": "9f5a9dc16f2abc69c2ea1a10606154a78c881f10",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 375,
+  "lineas_diff": 261,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7238e19e32820482d8ee517842195f2035c41663bf78961822b7b4ac120f3cda",
+  "fin_utc": "2026-12-13T21:14:44.864Z"
+}

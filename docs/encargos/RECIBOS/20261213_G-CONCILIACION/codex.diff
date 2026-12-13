@@ -1,0 +1,273 @@
+diff --git a/src/salida/conciliacion.ts b/src/salida/conciliacion.ts
+new file mode 100644
+index 0000000..3edbe3b
+--- /dev/null
++++ b/src/salida/conciliacion.ts
+@@ -0,0 +1,91 @@
++// NUEVO-PORQUE: cotejar por intento las dos instantáneas de un periodo cerrado.
++import { z } from 'zod';
++import type { Destino } from './registro';
++
++export type MarcaPeticion = Readonly<{
++  id: string;
++  destino: Destino;
++  sha256: string;
++  bytes: number;
++}>;
++export type AutorizacionPeriodo = Readonly<{ marca: MarcaPeticion; consumida: boolean }>;
++export type Dictamen = {
++  conforme: boolean;
++  faltantes: string[];
++  sobrantes: string[];
++  duplicadas: string[];
++  distintas: string[];
++};
++
++const marca = z.strictObject({
++  id: z.uuid().lowercase(),
++  destino: z.enum(['anthropic', 'openai']),
++  sha256: z.hash('sha256').lowercase(),
++  bytes: z.int().nonnegative(),
++});
++const permisos = z.array(z.strictObject({ marca, consumida: z.boolean() }));
++const vistas = z.array(marca);
++
++function cotejarMarcas(
++  id: string, autorizadas: readonly AutorizacionPeriodo[], observadas: readonly MarcaPeticion[], resultado: Dictamen,
++) {
++  if (autorizadas.length > 1 || observadas.length > 1) {
++    resultado.duplicadas.push(id);
++    return;
++  }
++  const a = autorizadas[0]?.marca;
++  const b = observadas[0];
++  if (a && b && (a.destino !== b.destino || a.bytes !== b.bytes || a.sha256 !== b.sha256)) {
++    resultado.distintas.push(id);
++  }
++}
++
++function comparar(autorizaciones: AutorizacionPeriodo[], observaciones: MarcaPeticion[]): Dictamen {
++  const porPermiso = Map.groupBy(autorizaciones, a => a.marca.id);
++  const porPeticion = Map.groupBy(observaciones, o => o.id);
++  const ids = new Set([...porPermiso.keys(), ...porPeticion.keys()]);
++  const resultado: Dictamen = {
++    conforme: true, faltantes: [], sobrantes: [], duplicadas: [], distintas: [],
++  };
++
++  for (const id of [...ids].sort()) {
++    const autorizadas = porPermiso.get(id) ?? [];
++    const observadas = porPeticion.get(id) ?? [];
++    cotejarMarcas(id, autorizadas, observadas, resultado);
++    const consumida = autorizadas.some(a => a.consumida);
++    if (!observadas.length) {
++      resultado.faltantes.push(id);
++      if (consumida) resultado.conforme = false;
++    } else if (!consumida) {
++      resultado.sobrantes.push(id);
++    }
++  }
++  if (resultado.sobrantes.length || resultado.duplicadas.length || resultado.distintas.length) {
++    resultado.conforme = false;
++  }
++  return resultado;
++}
++
++export function conciliar(
++  autorizaciones: readonly AutorizacionPeriodo[],
++  observaciones: readonly MarcaPeticion[],
++): Dictamen {
++  try {
++    return comparar(permisos.parse(autorizaciones), vistas.parse(observaciones));
++  } catch {
++    throw new Error('No se pudo conciliar el periodo');
++  }
++}
++
++export async function conciliarPeriodo(
++  autorizaciones: () => Promise<readonly AutorizacionPeriodo[]>,
++  observaciones: () => Promise<readonly MarcaPeticion[]>,
++): Promise<Dictamen> {
++  try {
++    // Zod copia también cada marca antes de que la segunda fuente pueda modificarla.
++    const copia = vistas.parse(await observaciones());
++    return conciliar(await autorizaciones(), copia);
++  } catch {
++    throw new Error('No se pudo conciliar el periodo');
++  }
++}
+diff --git a/tests/salida/conciliacion.test.ts b/tests/salida/conciliacion.test.ts
+new file mode 100644
+index 0000000..287ee72
+--- /dev/null
++++ b/tests/salida/conciliacion.test.ts
+@@ -0,0 +1,170 @@
++import { createHash } from 'node:crypto';
++import { expect, test, vi } from 'vitest';
++import {
++  conciliar, conciliarPeriodo, type AutorizacionPeriodo, type Dictamen, type MarcaPeticion,
++} from '../../src/salida/conciliacion';
++
++function marca(n: number, bytes = Uint8Array.of(0xff, 0x80)): MarcaPeticion {
++  return {
++    id: `abcdef01-0000-4000-8000-${String(n).padStart(12, '0')}`,
++    destino: 'openai',
++    sha256: createHash('sha256').update(bytes).digest('hex'),
++    bytes: bytes.byteLength,
++  };
++}
++
++function autorizar(marca: MarcaPeticion, consumida = true): AutorizacionPeriodo {
++  return { marca, consumida };
++}
++
++const limpio: Dictamen = {
++  conforme: true, faltantes: [], sobrantes: [], duplicadas: [], distintas: [],
++};
++const fallo = { ...limpio, conforme: false };
++const a = marca(1);
++const b = marca(2);
++const c = marca(3);
++
++test('un periodo vacío es conforme también cuando se lee de las dos fuentes', async () => {
++  expect(conciliar([], [])).toStrictEqual(limpio);
++  await expect(conciliarPeriodo(async () => [], async () => [])).resolves.toStrictEqual(limpio);
++});
++
++test('dos intentos con los mismos bytes requieren autorizaciones independientes', () => {
++  const permisos = [autorizar(a), autorizar(b)];
++  expect(conciliar(permisos, [b, a])).toStrictEqual(limpio);
++  expect(conciliar(permisos, [b, c, a])).toStrictEqual({ ...fallo, sobrantes: [c.id] });
++  expect(conciliar([autorizar(a, false)], [b])).toStrictEqual({
++    ...fallo, faltantes: [a.id], sobrantes: [b.id],
++  });
++});
++
++test('una autorización faltante solo invalida el periodo si se consumió', () => {
++  const sinUsar = autorizar(b, false);
++  expect(conciliar([sinUsar], [])).toStrictEqual({ ...limpio, faltantes: [b.id] });
++  expect(conciliar([autorizar(a), sinUsar], [])).toStrictEqual({
++    ...fallo, faltantes: [a.id, b.id],
++  });
++});
++
++test('una observación sin consumo sobra, incluso cuando coincide toda la marca', () => {
++  expect(conciliar([autorizar(a, false)], [a])).toStrictEqual({ ...fallo, sobrantes: [a.id] });
++  expect(conciliar([autorizar(a, false)], [{ ...a, bytes: 0 }])).toStrictEqual({
++    ...fallo, sobrantes: [a.id], distintas: [a.id],
++  });
++});
++
++test.each([
++  ['destino', { ...a, destino: 'anthropic' } as const],
++  ['longitud', { ...a, bytes: Number.MAX_SAFE_INTEGER }],
++  ['huella de otros bytes tampoco decodificables', marca(1, Uint8Array.of(0xff, 0x81))],
++] as const)('detecta el cambio de %s por separado', (_, observada) => {
++  expect(conciliar([autorizar(a)], [observada])).toStrictEqual({ ...fallo, distintas: [a.id] });
++});
++
++test('admite los dos destinos y una petición vacía', () => {
++  const vacia = { ...marca(4, Uint8Array.of()), destino: 'anthropic' } as const;
++  expect(conciliar([autorizar(vacia)], [vacia])).toStrictEqual(limpio);
++});
++
++test('los duplicados de cualquier lado invalidan sin elegir una marca para comparar', () => {
++  const otra = { ...a, bytes: 7 };
++  const permiso = autorizar(otra);
++  const repetida = { ...fallo, duplicadas: [a.id] };
++  expect(conciliar([permiso, permiso], [a])).toStrictEqual(repetida);
++  expect(conciliar([permiso], [a, a])).toStrictEqual(repetida);
++  expect(conciliar([permiso, permiso], [a, a, a])).toStrictEqual(repetida);
++  expect(conciliar([autorizar(a, false)], [a, a])).toStrictEqual({ ...repetida, sobrantes: [a.id] });
++  expect(conciliar([autorizar(a, false), autorizar(a, false)], [a])).toStrictEqual({
++    ...repetida, sobrantes: [a.id],
++  });
++  expect(conciliar([autorizar(a, false), permiso], [a])).toStrictEqual(repetida);
++});
++
++test('ordena y deduplica cada categoría sin modificar entradas ni ocultar ausencias', () => {
++  const d = marca(4);
++  const e = marca(5);
++  const f = marca(6);
++  const permisos = [f, e, c, b, b].map(m => Object.freeze(autorizar(Object.freeze(m))));
++  const vistas = [d, d, { ...f, bytes: 9 }, a, { ...c, bytes: 0 }, a].map(m => Object.freeze(m));
++  expect(conciliar(Object.freeze(permisos), Object.freeze(vistas))).toStrictEqual({
++    conforme: false, faltantes: [b.id, e.id], sobrantes: [a.id, d.id],
++    duplicadas: [a.id, b.id, d.id], distintas: [c.id, f.id],
++  });
++});
++
++const error = new Error('No se pudo conciliar el periodo');
++const privado = 'CUERPO-SINTETICO-RESERVADO';
++const invalidas = [
++  { id: a.id.toUpperCase() }, { id: a.id.slice(1) }, { id: a.id.replace('-8000', '-0000') },
++  { destino: privado }, { sha256: a.sha256.toUpperCase() }, { sha256: a.sha256.slice(1) },
++  { sha256: a.sha256 + '0' }, { sha256: 'g'.repeat(64) }, { sha256: '0'.repeat(64) + '\n' },
++  { bytes: -1 }, { bytes: 1.5 }, { bytes: Number.MAX_SAFE_INTEGER + 1 },
++  { bytes: '2' }, { bytes: NaN }, { bytes: Infinity }, { bytes: undefined }, { [privado]: true },
++].map(cambio => ({ ...a, ...cambio } as MarcaPeticion));
++
++test.each(invalidas)('valida también la última marca en ambos lados (%#)', mala => {
++  expect(() => conciliar([autorizar(a), autorizar(mala)], [a])).toThrow(error);
++  expect(() => conciliar([autorizar(a)], [a, mala])).toThrow(error);
++});
++
++test('rechaza registros incompletos, consumos no booleanos y campos extra', () => {
++  for (const valor of [{}, { marca: a }, { consumida: true }, { marca: a, consumida: 1 },
++    { marca: a, consumida: 'false' }, { ...autorizar(a), [privado]: true }]) {
++    expect(() => conciliar([valor as AutorizacionPeriodo], [])).toThrow(error);
++  }
++  expect(() => conciliar([], [{ id: a.id } as MarcaPeticion])).toThrow(error);
++});
++
++test('rechaza listas inválidas y huecos sin interpretarlos como ausencia', () => {
++  for (const lista of [null, undefined, {}, privado, [null], Array(1)]) {
++    expect(() => conciliar(lista as AutorizacionPeriodo[], [])).toThrow(error);
++    expect(() => conciliar([], lista as MarcaPeticion[])).toThrow(error);
++  }
++});
++
++test('espera al proxy y copia su lista y marcas antes de pedir el estado de consumo', async () => {
++  const proxy = Promise.withResolvers<MarcaPeticion[]>();
++  const puerta = Promise.withResolvers<AutorizacionPeriodo[]>();
++  const inicio = Promise.withResolvers<void>();
++  const original = { ...a };
++  const vistas = [original];
++  const leer = vi.fn(() => {
++    original.bytes++;
++    vistas.push(b);
++    inicio.resolve();
++    return puerta.promise;
++  });
++  const dictamen = conciliarPeriodo(leer, () => proxy.promise);
++  await Promise.resolve();
++  expect(leer).not.toHaveBeenCalled();
++  proxy.resolve(vistas);
++  await inicio.promise;
++  puerta.resolve([autorizar(a), autorizar(c, false)]);
++  await expect(dictamen).resolves.toStrictEqual({ ...limpio, faltantes: [c.id] });
++  expect(leer).toHaveBeenCalledTimes(1);
++});
++
++function falla(): never {
++  throw new Error(privado);
++}
++
++test.each([
++  falla, async () => falla(), async () => [{ ...a, [privado]: true }],
++])('si falla el proxy no lee autorizaciones ni revela la causa (%#)', async fuente => {
++  const leer = vi.fn(async () => []);
++  const proxy = vi.fn(fuente);
++  await expect(conciliarPeriodo(leer, proxy)).rejects.toStrictEqual(error);
++  expect(leer).not.toHaveBeenCalled();
++  expect(proxy).toHaveBeenCalledTimes(1);
++});
++
++test.each([
++  falla, async () => falla(), async () => [{ ...autorizar(a), [privado]: true }],
++])('si falla la puerta no reintenta ni revela la causa (%#)', async fuente => {
++  const leer = vi.fn(fuente);
++  const proxy = vi.fn(async () => [a]);
++  await expect(conciliarPeriodo(leer, proxy)).rejects.toStrictEqual(error);
++  expect(leer).toHaveBeenCalledTimes(1);
++  expect(proxy).toHaveBeenCalledTimes(1);
++});

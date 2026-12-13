@@ -155,7 +155,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI, G-MFA-UI-RECUPERACION | pendiente |
 | G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | pendiente |
-| G-MFA-UI | 3 | E | 2 | G-MFA | pendiente |
+| G-MFA-UI | 3 | E | 2 | G-MFA | en-curso |
 | G-MFA-UI-RECUPERACION | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-UI | pendiente |
 | G-PROXY | 3 | B | 2 | G-CONCILIACION | pendiente |
 | G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | en-curso |

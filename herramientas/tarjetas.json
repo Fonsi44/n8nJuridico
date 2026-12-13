@@ -52,7 +52,7 @@
     {"id": "G-MFA", "plan": "3", "carril": "E", "tanda": "2", "depende": ["H13-STRYKER-WEB-PUERTA"], "estado": "hecha"},
     {"id": "G-MFA-RECORRIDOS", "plan": "3", "carril": "E", "tanda": "2", "depende": ["G-MFA-UI", "G-MFA-UI-RECUPERACION"], "estado": "pendiente"},
     {"id": "G-MFA-RECUPERACION", "plan": "3", "carril": "E", "tanda": "2", "depende": ["G-MFA"], "estado": "pendiente"},
-    {"id": "G-MFA-UI", "plan": "3", "carril": "E", "tanda": "2", "depende": ["G-MFA"], "estado": "pendiente"},
+    {"id": "G-MFA-UI", "plan": "3", "carril": "E", "tanda": "2", "depende": ["G-MFA"], "estado": "en-curso"},
     {"id": "G-MFA-UI-RECUPERACION", "plan": "3", "carril": "E", "tanda": "2", "depende": ["G-MFA-RECUPERACION", "G-MFA-UI"], "estado": "pendiente"},
     {"id": "G-PROXY", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-CONCILIACION"], "estado": "pendiente"},
     {"id": "G-PROXY-TRABAJADOR", "plan": "3", "carril": "B", "tanda": "2", "depende": ["G-SALIDA"], "estado": "en-curso"},
