@@ -41,6 +41,17 @@ Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:
 
 ## Lo que hay que hacer
 
+**Regla D33 vigente (propietario, 13/12/2026, «Sin P1, avanza»):** la marca avanza si el dictamen no tiene ningún P1;
+cada P2 y P3 pasa a una incidencia con dueño y la siguiente auditoría verifica su arreglo. Clasifica cada hallazgo como
+P1, P2 o P3 y da el recuento en la primera línea del dictamen.
+**Primero:** verifica el arreglo de las incidencias de A11, #0020 a #0024 (`.projectmem/issues/0020-…` a `0024-…`;
+dictamen en `docs/encargos/RECIBOS/20261213_A11-AUDITORIA/RESULTADO.md`, apartados R1 a R4 y «Observaciones»), con el
+script de requisitos transitivos de ese dictamen y `node herramientas/tarjetas.mjs comprobar`.
+**Después, por riesgo, lo del coordinador** (H08 a H12 son de Codex, ya revisados por D7; sus trailers los excluyen del
+rango): el diseño de H11 en su ENCARGO y REVISION (relaja el control D32 sobre el coordinador); la tabla
+`herramientas/tarjetas.json` y la prosa que remite a ella; `herramientas/carriles.json`; `.gitleaks.toml`; las filas D33 y
+D35 de DECISIONES; la decisión de leer Petete de forma automatizada (`docs/conocimiento/paginas/reutilizacion-fuentes.md`).
+
 Auditoría de solo lectura. ¿Se sostienen las decisiones de Claude con el código, la
 configuración y la evidencia disponible? Examina el diff y la motivación de cada commit pendiente.
 Si el commit indica rutas para auditar, ciñe la revisión a esas rutas.
