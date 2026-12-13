@@ -51,9 +51,8 @@ actualizado: 2026-12-13
 - **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
-- **cierre** (Stop): bloquea por falta de documentación acoplada o si falla `saber lint`. Para D33 cuenta
-  los commits pendientes desde la marca (o el commit raíz) y pide `node herramientas/codex.mjs auditar`.
-  Con encargos activos solo informa de ambas cuentas para D33. Cuenta los worktrees `codex/*`, incluida una
-  auditoría `A<nn>-AUDITORIA`, y excluye las ramas cuyo último recibo tiene `REVISION.md`, como T16.
-  Bloquea una sola vez (`stop_hook_active`). Ver [[encargos-codex]].
+- **cierre** (Stop): bloquea una vez (`stop_hook_active`) si falta documentación acoplada o falla `saber lint`.
+  Con pendientes D33 desde la marca o raíz, avisa de la última auditoría con `META.json` sin `REVISION.md`
+  para revisarla o reabrirla. En su defecto, informa si hay encargos activos (`codex/*` sin revisión)
+  o exige `node herramientas/codex.mjs auditar`. Ver [[encargos-codex]].
 Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.

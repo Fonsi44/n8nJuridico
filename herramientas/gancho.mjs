@@ -14,7 +14,7 @@ import path from "node:path";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+import { auditoriaAbierta, estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { estadoAdvisor, tercerFallo } from "./lib/advisor.mjs";
 import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion, requiereAdvisor } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
@@ -215,8 +215,12 @@ function cierre(d) {
     responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
     return;
   }
-  const encargosEnCurso = pendientes > 0 ? ramasEnCurso(encargosDelRepo()).length : 0;
-  const respuesta = motivoCierre({ rutas, lintOk, pendientes, encargosEnCurso });
+  const encargos = pendientes > 0 ? encargosDelRepo() : null;
+  const respuesta = motivoCierre({
+    rutas, lintOk, pendientes,
+    encargosEnCurso: encargos ? ramasEnCurso(encargos).length : 0,
+    auditoriaAbierta: encargos ? auditoriaAbierta(encargos.recibos) : null,
+  });
   if (respuesta) responder(respuesta);
 }
 

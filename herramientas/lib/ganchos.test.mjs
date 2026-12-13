@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
-import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
+import { auditoriaAbierta, archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
 
 test("señala los archivos de más de 1 MiB", () => {
   const MiB = 1024 * 1024;
@@ -124,4 +124,25 @@ test("Stop bloquea con auditoría pendiente si el encargo ya tiene META y espera
   }).length;
   assert.match(motivoCierre({ rutas: [], lintOk: true, pendientes: 1, encargosEnCurso }).reason ?? "",
     /sin auditar por Codex/);
+});
+
+test("D33 avisa del dictamen abierto sin pedir otra auditoría y conserva los bloqueos", () => {
+  const estado = { rutas: [], lintOk: true, pendientes: 3, encargosEnCurso: 0, auditoriaAbierta: "20261213_A11-AUDITORIA" };
+  assert.deepEqual(motivoCierre(estado), {
+    systemMessage: "Hay 3 commits de Claude sin auditar por Codex (D33); la auditoría 20261213_A11-AUDITORIA tiene dictamen sin REVISION.md: revísala o reábrela antes de lanzar otra.",
+  });
+  assert.equal(motivoCierre({ ...estado, auditoriaAbierta: null }).decision, "block");
+  assert.match(motivoCierre({ ...estado, lintOk: false }).reason, /saber\.mjs lint/);
+  assert.match(motivoCierre({ ...estado, rutas: [".codex/config.toml"] }).reason, /documentación/);
+  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+});
+
+test("auditoriaAbierta elige por nombre el último dictamen D33 sin revisión", () => {
+  const a10 = { nombre: "20261212_A10-AUDITORIA", meta: true, revision: true };
+  const a11 = { nombre: "20261213_A11-AUDITORIA", meta: true, revision: false };
+  assert.equal(auditoriaAbierta([a10, a11]), a11.nombre);
+  assert.equal(auditoriaAbierta([a11, { ...a10, revision: false }]), a11.nombre);
+  assert.equal(auditoriaAbierta([{ ...a10, nombre: a10.nombre + "-WEB", revision: false }]), null);
+  assert.equal(auditoriaAbierta([{ ...a11, meta: false }]), null);
+  assert.equal(auditoriaAbierta([a10, { ...a11, revision: true }]), null);
 });

@@ -34,16 +34,26 @@ export function faltaDocumentacion(rutas) {
   return acoplado && !rutas.some((r) => r.startsWith("docs/") || r === "CLAUDE.md");
 }
 
+export function auditoriaAbierta(recibos) {
+  return recibos
+    .filter(({ nombre, meta, revision }) => meta && !revision && /_A\d{2,}-AUDITORIA$/.test(nombre))
+    .map(({ nombre }) => nombre)
+    .sort().at(-1) ?? null;
+}
+
 /** Respuesta de Stop: bloqueo, aviso informativo o null. */
-export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0, encargosEnCurso = 0 }) {
+export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0, encargosEnCurso = 0, auditoriaAbierta = null }) {
   if (yaBloqueado) return null;
   const motivos = [];
   if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
   if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
-  if (pendientes > 0 && encargosEnCurso === 0) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
+  if (pendientes > 0 && encargosEnCurso === 0 && !auditoriaAbierta) motivos.push(`hay ${pendientes} commits de Claude sin auditar por Codex (D33): node herramientas/codex.mjs auditar`);
   if (motivos.length) return {
     decision: "block",
     reason: `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.`,
+  };
+  if (pendientes > 0 && auditoriaAbierta) return {
+    systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33); la auditoría ${auditoriaAbierta} tiene dictamen sin REVISION.md: revísala o reábrela antes de lanzar otra.`,
   };
   if (pendientes > 0 && encargosEnCurso > 0) return {
     systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
