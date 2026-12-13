@@ -163,6 +163,10 @@ esac
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 const entrada = fs.readFileSync(0, 'utf8');
+if (process.env.PRUEBA_PID) {
+  const pid = fs.readFileSync(path.join(process.env.HOME, "repo/.git/n8n-integrando"), "utf8").trim();
+  if (Number(pid) !== process.ppid) throw new Error("pid incorrecto");
+}
 fs.appendFileSync(path.join(process.env.HOME, 'verificaciones'), process.argv[2] + ' ' + entrada);
 if (process.argv.includes('--forzar-producto')) fs.appendFileSync(path.join(process.env.HOME, 'forzado'), 'sí');
 else if (process.env.PRUEBA_CACHE) { console.log('producto ya verificado en ' + 'a'.repeat(40)); process.exit(0); }
@@ -213,7 +217,8 @@ for (const escenario of ["éxito", "falla verificar", "puntuación insuficiente"
     if (escenario === "conflicto") f.escribir("wt2/src/f1.ts", "export const valor1 = 999;\n");
     f.escribir("informe.json", informeDe(escenario === "puntuación insuficiente" ? "NoCoverage" : undefined));
     const args = ["integrar", una.id, dos.id, "--autor-claude", "src/f1.ts,src/f2.ts"];
-    const r = f.ejecutar(args, { PRUEBA_FALLO: escenario === "falla verificar" ? "1" : "" });
+    const r = f.ejecutar(args, { PRUEBA_PID: "1", PRUEBA_FALLO: escenario === "falla verificar" ? "1" : "" });
+    assert.equal(fs.existsSync(path.join(f.repo, ".git/n8n-integrando")), false);
     const salida = r.stdout + r.stderr;
     const llamadas = path.join(f.caja, "verificaciones");
     if (escenario === "mensaje inválido" || escenario === "revisión ausente" || escenario === "conflicto") {
@@ -606,4 +611,61 @@ test("la CLI carriles avisa de rutas sin dueño en el índice", (t) => {
   const r = f.ejecutar(["carriles"]);
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /desconocido\/a b.ts/);
+});
+
+test("auditar respeta el bloqueo de integrar incluso antes de inicializar la marca", (t) => {
+  const f = repositorioTemporal(t);
+  f.escribir("repo/.git/n8n-integrando", "1234");
+  const r = f.ejecutar(["auditar"]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /integrar/);
+  assert.equal(fs.readFileSync(path.join(f.repo, ".git/n8n-integrando"), "utf8"), "1234");
+});
+
+test("auditar escribe las tandas cerradas aún sin cobertura", (t) => {
+  const f = repositorioTemporal(t);
+  const recibos = "repo/docs/encargos/RECIBOS";
+  f.escribir(recibos + "/20261212_A01-AUDITORIA/ENCARGO.md", "Tandas: 0\n");
+  f.escribir(recibos + "/20261212_A01-AUDITORIA/REVISION.md", "verificado: SÍ\n");
+  f.escribir("repo/herramientas/tarjetas.json", JSON.stringify({ tandas: ["0", "1", "2"], tarjetas: [
+    { tanda: "0", estado: "hecha" }, { tanda: "1", estado: "retirada" }, { tanda: "2", estado: "pendiente" },
+  ] }));
+  f.git(f.repo, "add", "herramientas/tarjetas.json");
+  f.git(f.repo, "commit", "-qm", "cierre");
+  const r = f.ejecutar(["auditar"]);
+  assert.equal(r.status, 0, r.stderr);
+  const ruta = r.stdout.match(/recibo: (.+ENCARGO.md)/)[1];
+  assert.match(fs.readFileSync(path.join(f.repo, ruta), "utf8"), /^Tandas: 1$/m);
+});
+
+test("Stop lee las tandas, el bloqueo y la revisión del recibo en disco", (t) => {
+  const f = repositorioTemporal(t);
+  fs.copyFileSync(path.join(import.meta.dirname, "../gancho.mjs"), path.join(f.repo, "herramientas/gancho.mjs"));
+  f.escribir("repo/herramientas/saber.mjs", "process.exitCode = 0;");
+  const tabla = (estado) => f.escribir("repo/herramientas/tarjetas.json",
+    JSON.stringify({ tandas: ["2"], tarjetas: [{ tanda: "2", estado }] }));
+  tabla("en-curso");
+  f.git(f.repo, "add", "herramientas");
+  f.git(f.repo, "commit", "-qm", "tanda 2");
+  function cierre() {
+    return execFileSync(process.execPath, ["herramientas/gancho.mjs", "cierre"],
+      { cwd: f.repo, env: f.env, input: "{}", encoding: "utf8" }).trim();
+  }
+  assert.equal(cierre(), "");
+  const dir = "repo/docs/encargos/RECIBOS/20261213_A13-AUDITORIA";
+  tabla("hecha");
+  f.escribir(dir + "/ENCARGO.md", "Tandas: 2");
+  assert.match(JSON.parse(cierre()).reason, /codex.mjs auditar/);
+  f.escribir("repo/.git/n8n-integrando", "1234");
+  assert.equal(cierre(), "");
+  fs.unlinkSync(path.join(f.repo, ".git/n8n-integrando"));
+  f.escribir(dir + "/REVISION.md", "verificado: SÍ\n");
+  assert.equal(cierre(), "");
+});
+
+test("integrar libera el bloqueo también al salir por falta de recibo", (t) => {
+  const f = repositorioTemporal(t);
+  const r = f.ejecutar(["integrar", "T00"]);
+  assert.match(r.stderr, /no hay recibo/);
+  assert.equal(fs.existsSync(path.join(f.repo, ".git/n8n-integrando")), false);
 });

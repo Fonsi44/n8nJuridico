@@ -173,3 +173,31 @@ test("ctx_execute con otros lenguajes protege rutas escritas y órdenes crítica
     assert.equal(requiereAdvisor(ctx("python", code), contexto), false);
   }
 });
+
+test("ctx_execute distingue el texto del destino y sigue la variable de ruta", async () => {
+  const { requiereAdvisor } = await import("./normas.mjs");
+  const exige = (code) => requiereAdvisor(ctx("python", code), contexto);
+  assert.equal(exige("texto='ver docs/DECISIONES.md'; open(R+'otro','w').write(texto)"), false);
+  assert.equal(exige("p=R+'docs/DECISIONES.md'; open(p,'w')"), true);
+  assert.equal(exige("p=R+'docs/DECISIONES.md'; open(p,'r'); Path('otro').write_text(p)"), false);
+  assert.equal(exige("p='docs/DECISIONES.md'; p='otro'; open(p,'w')"), false);
+  assert.equal(requiereAdvisor(ctx("javascript", "fs.writeFileSync('otro', 'docs/DECISIONES.md')"), contexto), false);
+});
+
+test("ctx_execute distingue el receptor de Path.open del texto escrito", async () => {
+  const { requiereAdvisor } = await import("./normas.mjs");
+  const exige = (code) => requiereAdvisor(ctx("python", code), contexto);
+  assert.equal(exige("Path('docs/DECISIONES.md').open('w')"), true);
+  assert.equal(exige("p=Path('docs/DECISIONES.md'); p.open('r')"), false);
+  assert.equal(exige("p=Path('docs/DECISIONES.md'); p.open(mode='a')"), true);
+  assert.equal(exige("texto=\"open('docs/DECISIONES.md','w')\"; Path('otro').write_text(texto)"), false);
+  assert.equal(exige("p='docs/DECISIONES.md'; p=open(p,'w')"), true);
+});
+
+test("ctx_execute resuelve el destino dentro del worktree, sin confundir copias", async () => {
+  const { requiereAdvisor } = await import("./normas.mjs");
+  const exige = (ruta) => requiereAdvisor(ctx("python", `open('${ruta}', 'w')`), contexto);
+  assert.equal(exige("tmp_codex/docs/DECISIONES.md"), false);
+  assert.equal(exige("/repo/docs/DECISIONES.md"), true);
+  assert.equal(exige("docs/../docs/DECISIONES.md"), true);
+});

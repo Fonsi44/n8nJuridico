@@ -18,9 +18,9 @@ Sale en cuanto acredita la consulta. Las demás acciones no esperan.
 ## Cuándo se conserva la consulta
 
 El texto del propietario la hace caducar. Se excluyen los mensajes `isMeta`, el resumen de
-compactación y los avisos de tarea con id conocido de subagente, `ctx_execute` o Bash sin
+compactación y los avisos de tarea con id conocido de subagente, Bash o `ctx_execute` sin
 resultados para D32 (por ejemplo, `lanzar` e `integrar`). Un aviso sin id resoluble sí la anula.
-Tanto el resultado como el aviso de un Bash de `pnpm verificar`, `eval`, `test`, `mutar`
+En Bash y `ctx_execute` con `language: "shell"`, tanto el resultado como el aviso de `pnpm verificar`, `eval`, `test`, `mutar`
 o `node herramientas/verificar.mjs` la hacen caducar.
 
 Para `lanzar TARJETA` también sirve la última respuesta válida si su fecha es estrictamente
@@ -32,9 +32,10 @@ en el encargo, se exige vigencia ordinaria. La excepción solo cubre ese lanzami
 
 Con `language: "shell"` se aplican las reglas de Bash, incluida la comprobación del índice
 y de lo que entraría en el commit. En otros lenguajes se exige consulta si el código contiene
-`codex.mjs lanzar` o `pnpm eval`, o combina una ruta protegida con una operación de escritura
-como `open` en modo de escritura, `writeFileSync` o `write_text`.
-Es una guarda contra descuidos, no contra evasión.
+`codex.mjs lanzar` o `pnpm eval`, o si el destino de una escritura es una ruta protegida.
+Reconoce literales y asignaciones simples como `p=R+'docs/DECISIONES.md'; open(p,'w')`.
+Mencionar la ruta en el contenido de otro archivo no exige consulta. Las rutas calculadas
+pueden escapar al análisis. El gancho del commit sigue comprobando el índice.
 
 ## Fallos repetidos
 

@@ -1,15 +1,31 @@
 import { setTimeout as pausa } from "node:timers/promises";
-import { bashProduceResultado, requiereAdvisor } from "./normas.mjs";
+import { bashProduceResultado, ordenShell, requiereAdvisor } from "./normas.mjs";
 
 // D32: identifica llamadas al advisor y calcula los fallos desde la última consulta.
-function* registros(lineasJsonl) {
+function* registros(lineasJsonl, filtro) {
   for (const linea of typeof lineasJsonl === "string" ? lineasJsonl.split("\n") : lineasJsonl) {
+    if (filtro && !linea.includes(filtro)) continue;
     try { yield JSON.parse(linea); } catch { /* Una línea dañada no invalida el registro entero. */ }
   }
 }
 
+const RESUMEN = "This session is being continued from a previous conversation";
+
+export function ultimaCompactacion(lineasJsonl) {
+  let clave = null;
+  let numero = 0;
+  for (const registro of registros(lineasJsonl, RESUMEN)) {
+    const texto = registro?.message?.content;
+    if (registro?.type === "user" && typeof texto === "string" && texto.startsWith(RESUMEN)) {
+      numero++;
+      clave = registro.uuid ?? registro.timestamp ?? numero;
+    }
+  }
+  return clave;
+}
+
 function caducaPorTexto(texto, avisosInocuos) {
-  if (texto.startsWith("This session is being continued from a previous conversation")) return false;
+  if (texto.startsWith(RESUMEN)) return false;
   if (!texto.startsWith("<task-notification>")) return true;
   const id = /<tool-use-id>\s*([^<\s]+)\s*<\/tool-use-id>/.exec(texto)?.[1];
   return !avisosInocuos.has(id);
@@ -39,8 +55,8 @@ export function estadoAdvisor(lineasJsonl, idOrden) {
     for (const bloque of contenido) {
       if (bloque?.type === "tool_use" && bloque.id) {
         if (bloque.id === idOrden) ordenVista = true;
-        if (bloque.name === "Bash" && typeof bloque.input?.command === "string"
-          && bashProduceResultado(bloque.input.command)) {
+        const orden = ordenShell(bloque.name, bloque.input);
+        if (orden && bashProduceResultado(orden)) {
           ordenesPendientes.add(bloque.id);
         } else if (bloque.name && (bloque.name !== "Bash" || typeof bloque.input?.command === "string")) {
           // Un aviso puede llegar después del tool_result de la misma tarea.

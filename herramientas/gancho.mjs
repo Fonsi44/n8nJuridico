@@ -14,13 +14,13 @@ import path from "node:path";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { auditoriaAbierta, estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
-import { estadoAdvisor, resolverAdvisor, tercerFallo } from "./lib/advisor.mjs";
+import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
 import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
 import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
+import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -203,13 +203,20 @@ function avisoLecciones(d) {
       fs.mkdirSync(archivo + ".lock");
     }
     try {
-      const vistas = archivo && fs.existsSync(archivo)
-        ? new Set(JSON.parse(fs.readFileSync(archivo, "utf8"))) : new Set();
+      const guardado = archivo && fs.existsSync(archivo) ? JSON.parse(fs.readFileSync(archivo, "utf8")) : [];
+      // Compatibilidad con la lista de ids de H15. Sin transcripción conservamos lo visto.
+      const anterior = Array.isArray(guardado) ? { compactacion: null, ids: guardado } : guardado;
+      let compactacion = anterior.compactacion;
+      if (d.transcript_path) {
+        try { compactacion = ultimaCompactacion(transcripcion(d)) ?? compactacion; }
+        catch { /* La transcripción puede no estar disponible todavía. */ }
+      }
+      const vistas = new Set(compactacion === anterior.compactacion ? anterior.ids : []);
       const lecciones = leccionesPara(eventos, rutas, { vistas });
       if (!lecciones.length) return;
       if (archivo) {
         for (const { id } of lecciones) vistas.add(id);
-        fs.writeFileSync(archivo, JSON.stringify([...vistas]), { mode: 0o600 });
+        fs.writeFileSync(archivo, JSON.stringify({ compactacion, ids: [...vistas] }), { mode: 0o600 });
       }
       const lista = lecciones.map(({ tipo, texto }) => `- [${tipo}] ${texto}`);
       return [`Lecciones de projectmem para ${rutas.join(", ")}:`, ...lista].join("\n");
@@ -255,21 +262,19 @@ function cierre(d) {
   const estado = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: RAIZ, encoding: "utf8" }).stdout ?? "";
   const rutas = estado.split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").at(-1));
   const lintOk = spawnSync("node", ["herramientas/saber.mjs", "lint"], { cwd: RAIZ }).status === 0;
-  let pendientes;
+  let pendientes, integrando;
+  let tandasSinCubrir = [];
   try {
+    integrando = fs.existsSync(bloqueoIntegracion(RAIZ));
     const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).trim();
     const marca = leerMarcaAuditoria(RAIZ, head);
     pendientes = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head)).pendientes.length;
+    if (pendientes && !integrando) tandasSinCubrir = tandasPendientes(RAIZ);
   } catch (error) {
     responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
     return;
   }
-  const encargos = pendientes > 0 ? encargosDelRepo() : null;
-  const respuesta = motivoCierre({
-    rutas, lintOk, pendientes,
-    encargosEnCurso: encargos ? ramasEnCurso(encargos).length : 0,
-    auditoriaAbierta: encargos ? auditoriaAbierta(encargos.recibos) : null,
-  });
+  const respuesta = motivoCierre({ rutas, lintOk, pendientes, tandasSinCubrir, integrando });
   if (respuesta) responder(respuesta);
 }
 

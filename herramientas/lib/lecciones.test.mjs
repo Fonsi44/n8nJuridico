@@ -20,10 +20,12 @@ test("el aviso se comparte entre bash y herramienta y se renueva en otra sesión
   mkdirSync(cli);
   cpSync(path.join(import.meta.dirname, "../gancho.mjs"), path.join(cli, "gancho.mjs"));
   cpSync(import.meta.dirname, path.join(cli, "lib"), { recursive: true });
+  const transcript_path = path.join(dir, "sesion.jsonl");
+  writeFileSync(transcript_path, "");
   function ejecutar(accion, session_id) {
     const r = spawnSync(process.execPath, ["herramientas/gancho.mjs", accion], {
       env: { ...process.env, HOME: dir }, cwd: dir, encoding: "utf8",
-      input: JSON.stringify({ ...bash("node herramientas/codex.mjs integrar X"), session_id }),
+      input: JSON.stringify({ ...bash("node herramientas/codex.mjs integrar X"), session_id, transcript_path }),
     });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : "";
@@ -34,6 +36,12 @@ test("el aviso se comparte entre bash y herramienta y se renueva en otra sesión
   assert.match(ejecutar("bash", "a"), /Lecciones de projectmem para herramientas\/codex\.mjs.*:[\s\S]*Regenerar la tabla/);
   assert.doesNotMatch(ejecutar("herramienta", "a"), /Regenerar/);
   assert.match(ejecutar("herramienta", "b"), /Regenerar/);
+  const resumen = { type: "user", message: { content: "This session is being continued from a previous conversation…" } };
+  writeFileSync(transcript_path, JSON.stringify(resumen));
+  assert.match(ejecutar("herramienta", "a"), /Regenerar/);
+  assert.doesNotMatch(ejecutar("bash", "a"), /Regenerar/);
+  writeFileSync(transcript_path, [resumen, resumen].map(r => JSON.stringify(r)).join("\n"));
+  assert.match(ejecutar("bash", "a"), /Regenerar/);
 });
 
 import { leccionesPara, rutasDeAccion } from "./lecciones.mjs";

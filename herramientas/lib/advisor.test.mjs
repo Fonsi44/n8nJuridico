@@ -496,3 +496,16 @@ test("un índice ilegible no oculta el tercer fallo", (t) => {
   const r = s.gancho("herramienta", bash("git commit -m docs"), {}, { ...entornoGit, GIT_DIR: "/nonexistent" });
   assert.match(r?.permissionDecisionReason ?? "", /D32: tercer fallo/);
 });
+
+for (const name of ["ctx_execute", "mcp__context_mode__ctx_execute"]) {
+  test(`D32 caduca al recibir resultados de ${name} shell por id o aviso`, async () => {
+    const { advisorVigente } = await import("./advisor.mjs");
+    for (const code of ["pnpm test", "pnpm verificar", "pnpm eval", "rg ejemplo"]) {
+      const orden = mensajeAdvisor({ type: "tool_use", id: "ctx", name, input: { language: "shell", code } });
+      assert.ok(advisorVigente(jsonl(...consulta, orden)));
+      for (const fin of [salidaOrden("ctx"), aviso("ctx")]) {
+        assert.equal(advisorVigente(jsonl(...consulta, orden, fin)), code === "rg ejemplo", code);
+      }
+    }
+  });
+}

@@ -21,6 +21,7 @@ import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, el
 import { prepararEntornoWeb, entornoSinVariablesWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
+  bloqueoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
@@ -84,13 +85,8 @@ function preparar(tarjeta, slug, auditoria) {
   console.log(`recibo: ${path.relative(RAIZ, dir)}/ENCARGO.md${instruccion}\nworktree: ${worktree} (rama ${rama})`);
 }
 
-function recibosAuditoria() {
-  return fs.readdirSync(RECIBOS, { withFileTypes: true })
-    .filter((entrada) => entrada.isDirectory() && RECIBO_AUDITORIA.test(entrada.name))
-    .map((entrada) => entrada.name);
-}
-
 function auditar() {
+  if (fs.existsSync(bloqueoIntegracion(RAIZ))) throw new Error("integrar en curso, espera a que termine antes de auditar");
   const head = git(RAIZ, "rev-parse", "HEAD");
   const marca = leerMarcaAuditoria(RAIZ, head, { inicializar: true });
   const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
@@ -98,11 +94,11 @@ function auditar() {
     console.log("nada que auditar");
     return;
   }
-  const ultimo = recibosAuditoria().reduce((maximo, dir) =>
+  const ultimo = recibosAuditoria(RAIZ).reduce((maximo, dir) =>
     Math.max(maximo, Number(RECIBO_AUDITORIA.exec(dir)[2])), 0);
   const numero = String(ultimo + 1).padStart(2, "0");
   const tarjeta = `A${numero}-AUDITORIA`;
-  const encargo = encargoAuditoria(tarjeta, marca, head, pendientes);
+  const encargo = encargoAuditoria(tarjeta, marca, head, pendientes, tandasPendientes(RAIZ));
   const problemas = comprobarEncargo(encargo);
   if (problemas.length) fallar(problemas.join("\n"));
   preparar(tarjeta, `auditoria-a${numero}`, { head, encargo });
@@ -117,13 +113,7 @@ function auditado(destino) {
   if (!esAncestro(RAIZ, marca, hash) || !esAncestro(RAIZ, hash, head)) {
     fallar("el destino debe estar entre AUDITADO_HASTA y HEAD");
   }
-  const recibos = recibosAuditoria().flatMap((nombre) => {
-    const dir = path.join(RECIBOS, nombre);
-    const revision = path.join(dir, "REVISION.md");
-    const encargo = path.join(dir, "ENCARGO.md");
-    if (!fs.existsSync(revision) || !fs.existsSync(encargo)) return [];
-    return [{ revision: fs.readFileSync(revision, "utf8"), encargo: fs.readFileSync(encargo, "utf8") }];
-  });
+  const recibos = leerAuditorias(RAIZ);
   const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, hash));
   exigirVerificacion(hash, pendientes.map((commit) => commit.hash), recibos,
     (desde, hasta) => esAncestro(RAIZ, desde, hasta)
@@ -537,6 +527,20 @@ const cambiosVersionados = () => git(RAIZ, "status", "--porcelain", "--untracked
   ".", ":(exclude)docs/encargos/RECIBOS/");
 
 async function integrar(args) {
+  const bloqueo = bloqueoIntegracion(RAIZ);
+  fs.writeFileSync(bloqueo, String(process.pid), { flag: "wx" });
+  // reciboDe puede terminar el proceso con fallar() sin pasar por finally.
+  const liberar = () => fs.rmSync(bloqueo, { force: true });
+  process.once("exit", liberar);
+  try {
+    await integrarTarjetas(args);
+  } finally {
+    process.off("exit", liberar);
+    liberar();
+  }
+}
+
+async function integrarTarjetas(args) {
   const opcionAutor = args.indexOf("--autor-claude");
   const tarjetas = opcionAutor < 0 ? args : args.slice(0, opcionAutor);
   const rutas = opcionAutor < 0 ? [] : args[opcionAutor + 1]?.split(",").map((ruta) => ruta.trim());

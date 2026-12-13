@@ -278,23 +278,62 @@ export function protegeDesactivacion({ tool_name, tool_input = {} }, contexto) {
     && escribeBash(tool_input.command, contexto, protegida, true);
 }
 
-function requierePorCodigo(code) {
+const CTX_EXECUTE = /(?:^|__)ctx_execute$/;
+
+export function ordenShell(nombre, input) {
+  if (nombre === "Bash" && typeof input?.command === "string") return input.command;
+  if (CTX_EXECUTE.test(nombre) && input?.language === "shell" && typeof input.code === "string") return input.code;
+  return null;
+}
+
+function requierePorCodigo(code, contexto) {
   if (/\bcodex\.mjs\s+lanzar\b|\bpnpm\s+(?:run\s+)?eval\b/.test(code)) return true;
-  const ruta = /\b(?:docs\/DECISIONES\.md\b|eval\/PRERREGISTRO\.md\b|docs\/evidencia\/)/;
-  const escritura = /\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream|write_text|write_bytes)\s*\(/;
-  const apertura = /\bopen\s*\(\s*(?:(?:[^;()]|\([^()]*\))*?,\s*)?(?:mode\s*=\s*)?['"](?:[wax][bt+]*|r(?:[bt]?\+|\+[bt]))['"]/;
-  return ruta.test(code) && (escritura.test(code) || apertura.test(code));
+  // Separamos literales antes de buscar llamadas: un ejemplo dentro del texto no es código.
+  const literales = [];
+  const codigo = code.replace(/#.*|\/\/.*|(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1/g, (texto, comilla) => {
+    if (!comilla) return "";
+    literales.push(texto.slice(1, -1));
+    return "@" + (literales.length - 1);
+  });
+  const protegidas = new Set();
+  function destinoProtegido(expr) {
+    // Nombre simple, Path(...), o prefijo de raíz más un literal.
+    const destino = expr.trim().replace(/^Path\s*\((.*)\)$/s, "$1").trim();
+    if (protegidas.has(destino)) return true;
+    const literal = /^(?:(\w+)\s*[+/]\s*)?@(\d+)$/.exec(destino);
+    if (!literal) return false;
+    const ruta = literales[literal[2]];
+    if (literal[1]) return esRutaProtegida(path.normalize(ruta.replace(/^\/+/, "")));
+    return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
+  }
+  const escribe = (modo) => /^[wax]|^r[bt]?\+/.test(literales[modo]);
+  // Unimos argumentos repartidos en varias líneas. Evaluar antes de asignar permite p=open(p,'w').
+  for (const paso of codigo.replace(/([(,])\s+/g, "$1").split(/[;\n]/)) {
+    for (const [, ruta, modo] of paso.matchAll(/\bopen\s*\((?:file\s*=\s*)?([^,]+),(?:mode\s*=\s*)?@(\d+)/g)) {
+      if (escribe(modo) && destinoProtegido(ruta)) return true;
+    }
+    for (const [, ruta, modo] of paso.matchAll(/\b(Path\s*\([^()]*\)|\w+)\.(?:write_(?:text|bytes)\s*\(|open\s*\((?:mode\s*=\s*)?@(\d+))/g)) {
+      if ((!modo || escribe(modo)) && destinoProtegido(ruta)) return true;
+    }
+    for (const [, ruta] of paso.matchAll(/\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream)\s*\(([^,)]+)/g)) {
+      if (destinoProtegido(ruta)) return true;
+    }
+    const asignacion = /^\s*(?:(?:let|const|var)\s+)?(\w+)\s*=(?!=)(.*)$/.exec(paso);
+    if (asignacion) {
+      const [, variable, valor] = asignacion;
+      if (destinoProtegido(valor)) protegidas.add(variable);
+      else protegidas.delete(variable);
+    }
+  }
+  return false;
 }
 
 export function requiereAdvisor({ tool_name, tool_input = {} }, contexto, timestamp) {
   const ruta = rutaEscritura(tool_name, tool_input);
   if (ruta) return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
-  let command = tool_input.command;
-  if (/(?:^|__)ctx_execute$/.test(tool_name)) {
-    if (typeof tool_input.code !== "string") return false;
-    if (tool_input.language !== "shell") return requierePorCodigo(tool_input.code);
-    command = tool_input.code;
-  } else if (tool_name !== "Bash" || typeof command !== "string") return false;
+  const command = ordenShell(tool_name, tool_input);
+  if (command === null) return CTX_EXECUTE.test(tool_name) && typeof tool_input.code === "string"
+    && requierePorCodigo(tool_input.code, contexto);
 
   for (const { nombre, args, cwd } of pasosBash(command, contexto)) {
     const [subcomando, argumento, tarjeta] = args;

@@ -51,7 +51,50 @@ export function pendientesDeAuditar(commits) {
   return { pendientes, excluidos };
 }
 
-export function encargoAuditoria(tarjeta, marca, head, pendientes) {
+export function recibosAuditoria(raiz) {
+  const dir = path.join(raiz, "docs/encargos/RECIBOS");
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((entrada) => entrada.isDirectory() && RECIBO_AUDITORIA.test(entrada.name))
+    .map((entrada) => entrada.name);
+}
+
+export function leerAuditorias(raiz) {
+  return recibosAuditoria(raiz).flatMap((nombre) => {
+    const dir = path.join(raiz, "docs/encargos/RECIBOS", nombre);
+    const revision = path.join(dir, "REVISION.md");
+    const encargo = path.join(dir, "ENCARGO.md");
+    if (!fs.existsSync(revision) || !fs.existsSync(encargo)) return [];
+    return [{ revision: fs.readFileSync(revision, "utf8"), encargo: fs.readFileSync(encargo, "utf8") }];
+  });
+}
+
+export function tandasSinCubrir({ tandas, tarjetas }, recibos) {
+  const cubiertas = new Set();
+  for (const { encargo, revision } of recibos) {
+    const estados = revision.match(/^verificado:[^\r\n]*/gm) ?? [];
+    if (estados.length !== 1 || estados[0] !== "verificado: SÍ") continue;
+    const linea = /^Tandas:[ \t]*(.+)$/m.exec(encargo);
+    if (linea) for (const tanda of linea[1].split(",")) cubiertas.add(tanda.trim());
+  }
+  return tandas.filter((tanda) => {
+    const grupo = tarjetas.filter((tarjeta) => tarjeta.tanda === tanda);
+    return !cubiertas.has(tanda) && grupo.length > 0 &&
+      grupo.every(({ estado }) => estado === "hecha" || estado === "retirada");
+  });
+}
+
+export function tandasPendientes(raiz) {
+  const tabla = JSON.parse(fs.readFileSync(path.join(raiz, "herramientas/tarjetas.json"), "utf8"));
+  return tandasSinCubrir(tabla, leerAuditorias(raiz));
+}
+
+export function bloqueoIntegracion(raiz) {
+  const comun = git(raiz, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
+  return path.join(comun, "n8n-integrando");
+}
+
+export function encargoAuditoria(tarjeta, marca, head, pendientes, tandas = []) {
   const lista = pendientes.map(({ hash, asunto, archivos, autorMixto }) => {
     const rutas = autorMixto ? `\n  Rutas para auditar: ${JSON.stringify(archivos).replaceAll("<<", "«")}` : "";
     return `- \`${hash}\` ${asunto.replaceAll("<<", "«")}${rutas}`;
@@ -64,6 +107,7 @@ Skills: superpowers:requesting-code-review, superpowers:verification-before-comp
 ## Antecedentes
 
 Lee D33 en \`docs/DECISIONES.md\` y la página \`docs/conocimiento/paginas/encargos-codex.md\`.
+Tandas:${tandas.length ? ` ${tandas.join(", ")}` : ""}
 Rango: \`${marca}..${head}\`
 
 Commits pendientes dentro del rango, con HEAD fijado al preparar el encargo:

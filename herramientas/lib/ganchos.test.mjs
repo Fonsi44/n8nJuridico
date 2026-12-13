@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
-import { auditoriaAbierta, archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
+import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
 
 test("señala los archivos de más de 1 MiB", () => {
   const MiB = 1024 * 1024;
@@ -85,23 +85,22 @@ test("sin encargos ni pendientes lo dice en una línea", () => {
   assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): ninguno/);
 });
 
-test("Stop avisa de la auditoría D33 una sola vez", () => {
-  const estado = { rutas: [], lintOk: true, pendientes: 2 };
-  assert.match(motivoCierre({ ...estado, encargosEnCurso: 0 }).reason, /hay 2 commits de Claude sin auditar por Codex \(D33\): node herramientas\/codex.mjs auditar/);
-  assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
-  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+test("Stop guarda silencio en una tanda abierta hasta 50 pendientes, incluso sin encargos", () => {
+  const estado = { rutas: [], lintOk: true, tandasSinCubrir: [] };
+  for (const pendientes of [1, 50]) assert.equal(motivoCierre({ ...estado, pendientes }), null);
+  assert.match(motivoCierre({ ...estado, pendientes: 51 }).reason, /codex.mjs auditar/);
 });
 
-test("Stop informa de los commits pendientes si hay encargos y mantiene los otros bloqueos", () => {
-  fc.assert(fc.property(fc.integer({ min: 1 }), fc.integer({ min: 1 }), (pendientes, encargosEnCurso) => {
-    const estado = { rutas: [], lintOk: true, pendientes, encargosEnCurso };
-    assert.deepEqual(motivoCierre(estado), {
-      systemMessage: `Hay ${pendientes} commits de Claude sin auditar por Codex (D33) y ${encargosEnCurso} encargos en curso.`,
-    });
-    assert.match(motivoCierre({ ...estado, lintOk: false }).reason, /saber\.mjs lint/);
-    assert.match(motivoCierre({ ...estado, rutas: [".codex/config.toml"] }).reason, /documentación/);
-    assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
-    assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
+test("D33 exige auditar al cerrar una tanda y respeta el bloqueo de integrar", () => {
+  const estado = { rutas: [], lintOk: true, pendientes: 2, tandasSinCubrir: ["2"] };
+  assert.match(motivoCierre(estado).reason, /codex.mjs auditar/);
+  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
+  assert.equal(motivoCierre({ ...estado, yaBloqueado: true }), null);
+  fc.assert(fc.property(fc.integer({ min: 1 }), (pendientes) => {
+    const integrando = { ...estado, pendientes, integrando: true };
+    assert.equal(motivoCierre(integrando), null);
+    assert.match(motivoCierre({ ...integrando, lintOk: false }).reason, /saber\.mjs lint/);
+    assert.match(motivoCierre({ ...integrando, rutas: [".codex/config.toml"] }).reason, /documentación/);
   }));
 });
 
@@ -112,37 +111,13 @@ test("el estado cuenta la auditoría activa y excluye el worktree de T16 revisad
     { nombre: "20261211_T16-AUDITORIA", rama: "codex/auditoria", meta: true, revision: true },
     { nombre: "20261211_A01-AUDITORIA", rama: "codex/a01-auditoria", meta: false, revision: false },
   ];
+  assert.deepEqual(ramasEnCurso({ worktrees, recibos }), ["codex/a01-auditoria", "codex/gancho"]);
   assert.match(estadoTrabajo({ worktrees, recibos, commits: "", planActivo: "" }),
     /^En curso: codex\/a01-auditoria, codex\/gancho$/m);
 });
 
-
-test("Stop bloquea con auditoría pendiente si el encargo ya tiene META y espera revisión", () => {
-  const encargosEnCurso = ramasEnCurso({
-    worktrees: "branch refs/heads/codex/prueba\n",
-    recibos: [{ rama: "codex/prueba", meta: true, revision: false }],
-  }).length;
-  assert.match(motivoCierre({ rutas: [], lintOk: true, pendientes: 1, encargosEnCurso }).reason ?? "",
-    /sin auditar por Codex/);
-});
-
-test("D33 avisa del dictamen abierto sin pedir otra auditoría y conserva los bloqueos", () => {
-  const estado = { rutas: [], lintOk: true, pendientes: 3, encargosEnCurso: 0, auditoriaAbierta: "20261213_A11-AUDITORIA" };
-  assert.deepEqual(motivoCierre(estado), {
-    systemMessage: "Hay 3 commits de Claude sin auditar por Codex (D33); la auditoría 20261213_A11-AUDITORIA tiene dictamen sin REVISION.md: revísala o reábrela antes de lanzar otra.",
-  });
-  assert.equal(motivoCierre({ ...estado, auditoriaAbierta: null }).decision, "block");
-  assert.match(motivoCierre({ ...estado, lintOk: false }).reason, /saber\.mjs lint/);
-  assert.match(motivoCierre({ ...estado, rutas: [".codex/config.toml"] }).reason, /documentación/);
-  assert.equal(motivoCierre({ ...estado, pendientes: 0 }), null);
-});
-
-test("auditoriaAbierta elige por nombre el último dictamen D33 sin revisión", () => {
-  const a10 = { nombre: "20261212_A10-AUDITORIA", meta: true, revision: true };
-  const a11 = { nombre: "20261213_A11-AUDITORIA", meta: true, revision: false };
-  assert.equal(auditoriaAbierta([a10, a11]), a11.nombre);
-  assert.equal(auditoriaAbierta([a11, { ...a10, revision: false }]), a11.nombre);
-  assert.equal(auditoriaAbierta([{ ...a10, nombre: a10.nombre + "-WEB", revision: false }]), null);
-  assert.equal(auditoriaAbierta([{ ...a11, meta: false }]), null);
-  assert.equal(auditoriaAbierta([a10, { ...a11, revision: true }]), null);
+test("un dictamen sin revisar no cubre la tanda ni cambia el límite de pendientes", () => {
+  const estado = { rutas: [], lintOk: true, pendientes: 3, auditoriaAbierta: "20261213_A11-AUDITORIA" };
+  assert.equal(motivoCierre(estado), null);
+  assert.match(motivoCierre({ ...estado, tandasSinCubrir: ["1"] }).reason, /codex.mjs auditar/);
 });

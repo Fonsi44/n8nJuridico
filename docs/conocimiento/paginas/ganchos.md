@@ -1,6 +1,6 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/auditoria.mjs, herramientas/codex.mjs, herramientas/tarjetas.json, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
 actualizado: 2026-12-13
 ---
 
@@ -41,18 +41,17 @@ actualizado: 2026-12-13
 | Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker`, `vitest` y `pnpm test` directos | deniega. Usa `node herramientas/pesado.mjs ejecutar -- pnpm test` en Bash. Los scripts `test`, `test:cobertura`, `mutar` y `verificar` también encolan por sí mismos |
 
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
-- **inicio** (SessionStart): salud y versión de context-mode (solo habla si algo falla; ver [[herramientas-contexto]])
-  y `pjm brief` al contexto, en lugar de `start_session` del MCP (D22).
-  También tras una **compactación**: inyecta el estado del trabajo **calculado del repo**: encargos en curso
-  (worktrees `codex/*`), terminados sin `REVISION.md`, últimos commits y planes activos de `.projectmem/plan.md`.
-- **herramienta** (PreToolUse, todas las herramientas) deriva Bash a **bash** y aplica la tabla también en modo bypass.
-  Al editar o usar `codex.mjs` o `git commit`, projectmem aporta hasta 5 notas e incidencias abiertas de esas rutas, una vez por sesión y sin bloquear.
-  D32 (consultar al advisor antes de decidir) y el contador de fallos: [[gancho-advisor]].
+- **inicio** (SessionStart): comprueba context-mode (solo avisa de fallos, [[herramientas-contexto]]) e inyecta `pjm brief` (D22).
+  Tras compactar, reconstruye del repo los encargos `codex/*` activos, terminados sin revisión, commits y planes de `.projectmem/plan.md`.
+- **herramienta** (PreToolUse) deriva Bash a **bash** y aplica la tabla incluso en bypass. Ver [[gancho-advisor]] para D32 y fallos.
+  Al editar o usar `codex.mjs` o `git commit`, muestra hasta 5 notas e incidencias abiertas de las rutas, sin bloquear.
+  Cada id se muestra una vez por sesión y vuelve a aparecer tras un resumen de compactación.
 - **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
-- **cierre** (Stop): bloquea una vez (`stop_hook_active`) si falta documentación acoplada o falla `saber lint`.
-  Con pendientes D33 desde la marca o raíz, avisa de la última auditoría con `META.json` sin `REVISION.md`
-  para revisarla o reabrirla. En su defecto, informa si hay encargos activos (`codex/*` sin revisión)
-  o exige `node herramientas/codex.mjs auditar`. Ver [[encargos-codex]].
-Probar un gancho: `echo '<json>' | node herramientas/gancho.mjs <evento>`; después, un intento real.
+- **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`.
+  Con pendientes D33 pide `node herramientas/codex.mjs auditar` solo si superan 50 o hay tandas cerradas sin cubrir.
+  `auditar` enumera en `Tandas:` del ENCARGO las cerradas (todas las tarjetas `hecha` o `retirada`) sin cubrir.
+  Solo las cubre esa auditoría con la línea exacta `verificado: SÍ` en REVISION.md. Ver [[encargos-codex]].
+  Mientras `integrar` mantiene su PID en `.git/n8n-integrando`, Stop omite la petición y `auditar` se niega.
+Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`.

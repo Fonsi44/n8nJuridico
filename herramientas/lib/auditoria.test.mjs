@@ -72,3 +72,18 @@ test("A02 P2-3: un commit mixto conserva las rutas de Claude para la auditoría"
   const rutaErronea = { ...mixto, cuerpo: mixto.cuerpo.replace("docs/tres.md", "docs/ausente.md") };
   assert.deepEqual(auditoria.pendientesDeAuditar([rutaErronea]).pendientes[0].archivos, archivos);
 });
+
+test("tandas cerradas solo se cubren con declaración y verificación exactas", () => {
+  const tabla = { tandas: ["0", "1", "2", "R"], tarjetas: [
+    { tanda: "0", estado: "hecha" }, { tanda: "1", estado: "retirada" },
+    { tanda: "2", estado: "hecha" }, { tanda: "2", estado: "en-curso" },
+    { tanda: "R", estado: "hecha" },
+  ] };
+  const encargo = auditoria.encargoAuditoria("A01-AUDITORIA", marca, head, [], ["0", "1"]);
+  assert.match(encargo, /^Tandas: 0, 1$/m);
+  for (const revision of ["", "verificado: NO", "verificado: SÍ ", "verificado: SÍ\nverificado: NO"]) {
+    assert.deepEqual(auditoria.tandasSinCubrir(tabla, [{ encargo, revision }]), ["0", "1", "R"]);
+  }
+  const revision = "Dictamen\nverificado: SÍ\n";
+  assert.deepEqual(auditoria.tandasSinCubrir(tabla, [{ encargo, revision }, { encargo: "Sin declaración", revision }]), ["R"]);
+});
