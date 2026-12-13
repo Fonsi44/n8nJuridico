@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H10-CIERRE-AUDITORIA",
+  "rama": "codex/cierre-auditoria",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-cierre-auditoria",
+  "base_oid": "73886cffe0e397bdbaa76aa1e1c010e2183f6c39",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 166,
+  "lineas_diff": 56,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "08d99e973d186f8c6f69cba5545232f9c08bec8608b2745f8c2c690b6c2359ba",
+  "fin_utc": "2026-12-13T13:08:00.258Z"
+}
