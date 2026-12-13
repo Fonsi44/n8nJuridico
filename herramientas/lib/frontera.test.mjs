@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { parseEnv } from "node:util";
 import { SECCIONES_OBLIGATORIAS } from "./codex.mjs";
 import { evaluarBash } from "./normas.mjs";
 
@@ -64,7 +65,10 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
   escribir("herramientas/saber.mjs", 'import fs from "node:fs"; if (fs.readFileSync("docs/guia.md", "utf8") !== "índice\\n") process.exit(43);');
   escribir("docs/guia.md", "índice\n");
   escribir(".gitattributes", "docs/guia.md text eol=crlf\n");
-  git("add", "--", ".gitattributes", "herramientas", "docs");
+  escribir("web/pnpm-lock.yaml", "web");
+  escribir("bin/osv-scanner", '#!/bin/sh\necho "$@" > "$REGISTRO"\n', 0o755);
+  env.REGISTRO = path.join(dir, "osv.log");
+  git("add", "--", ".gitattributes", "herramientas", "docs", "web");
 
   escribir("herramientas/saber.mjs", "process.exit(42);");
   escribir("docs/guia.md", "checkout");
@@ -75,6 +79,7 @@ test("P2-13: pre-commit ejecuta tanto el lint preparado como su documento prepar
   });
   const salida = ejecutar("commit");
   assert.equal(salida.status, 0, salida.stderr);
+  assert.equal(fs.readFileSync(env.REGISTRO, "utf8").trim(), "scan --lockfile web/pnpm-lock.yaml");
   assert.equal(git("show", ":docs/guia.md").toString(), "índice\n");
   assert.equal(fs.readFileSync(path.join(dir, "docs/guia.md"), "utf8"), "checkout");
   escribir("herramientas/lib/ganchos.mjs", 'throw new Error("reglas sin preparar");');
@@ -92,13 +97,15 @@ test("T30: la CLI ejecuta y anuncia las etapas de cada grupo", (t) => {
   escribir("docs/README.md", "Documento");
   escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
   escribir(".github/workflows/verificar.yml", "Workflow");
-  git("add", "docs", ".github");
+  escribir("pnpm-lock.yaml", "raíz");
+  escribir("web/pnpm-lock.yaml", "web");
+  git("add", "docs", ".github", "pnpm-lock.yaml", "web");
   for (const binario of ["node", "actionlint", "lychee", "osv-scanner", "gitleaks", "pnpm"]) {
     escribir(`bin/${binario}`, `#!/bin/sh\necho 'ejecutado ${binario}' "$@" >> etapas.log\n`, 0o755);
   }
   const etapasCi = [
     /^node --test/, /^node herramientas\/saber.mjs lint$/, /^gitleaks git/,
-    /^actionlint /, /^lychee /, /^osv-scanner scan/, /^pnpm typecheck$/, /^pnpm lint$/,
+    /^actionlint /, /^lychee /, /^osv-scanner scan --lockfile pnpm-lock\.yaml --lockfile web\/pnpm-lock\.yaml$/, /^pnpm typecheck$/, /^pnpm lint$/,
     /^node herramientas\/verificar.mjs producto pnpm test:cobertura$/, /^pnpm duplicados$/,
   ];
   const etapaMutaciones = /^node herramientas\/verificar.mjs producto pnpm mutar$/;
@@ -280,4 +287,129 @@ test("lanzar genera el diff contra main tras rebasar un encargo", (t) => {
   assert.match(diff, /\+Edición actual/);
   const meta = JSON.parse(fs.readFileSync(path.join(dir, recibo, "META.json"), "utf8"));
   assert.equal(meta.base_oid, baseActual);
+});
+
+function prepararPushWeb(t) {
+  const { dir, escribir, git, env } = fixture(t);
+  const marcas = path.join(dir, "marcas");
+  const registro = path.join(dir, "ordenes");
+  const origen = path.join(dir, "config/.env.local");
+  for (const ruta of ["verificar", "lib/ayuda", "lib/ganchos", "lib/verificar"]) {
+    const archivo = `herramientas/${ruta}.mjs`;
+    escribir(archivo, leer(archivo));
+  }
+  escribir("package.json", '{"scripts":{"verificar":"fixture"}}');
+  escribir("web/package.json", "{}");
+  escribir("web/pnpm-lock.yaml", "web");
+  escribir("web/texto", "árbol");
+  git("add", "herramientas", "package.json", "web");
+  const oid = git("write-tree").toString().trim();
+  escribir("web/texto", "checkout");
+  escribir("config/.env.local", [
+    "WEB_DATABASE_URL='postgres://ejemplo/web'", 'WEB_BOE_DATABASE_URL="postgres://ejemplo/chat"',
+    "WEB_ALMACEN_DIR=/ajeno", "WEB_TOKEN=no-copiar", "OAUTH=no-copiar",
+  ].join("\n"));
+  escribir("bin/git", `#!/bin/sh
+if [ "$4" = --verify ]; then echo "$OID"; exit 0; fi
+if [ "$1 $2" = "cat-file -t" ]; then echo commit; exit 0; fi
+case "$*" in *ls-tree*) [ "$FALLO" != git ] || exit 1;; esac
+exec "$GIT_REAL" "$@"
+`, 0o755);
+  for (const cmd of ["osv-scanner", "gitleaks"]) escribir(`bin/${cmd}`, "#!/bin/sh\nexit 0\n", 0o755);
+  escribir("bin/node", `#!/bin/sh
+[ "$1" = herramientas/pesado.mjs ] || exit 0
+echo "$@" >> "$REGISTRO"
+shift 3
+exec "$@"
+`, 0o755);
+  escribir("bin/pnpm", `#!/bin/sh
+echo "$@" >> "$REGISTRO"
+if [ "$1" = -C ]; then
+  test "$(cat web/texto)" = árbol || exit 1
+  if [ "$3" = test ]; then
+    cp web/.env.local "$REGISTRO.env" || exit 1
+    test -d "$(sed -n 's/^WEB_ALMACEN_DIR=//p' web/.env.local | tr -d '"')" || exit 1
+  fi
+  if [ "$FALLO" = "$3" ]; then echo postgres://ejemplo/web >&2; exit 9; fi
+fi
+`, 0o755);
+  const sello = () => escribir("sello-completa.json", JSON.stringify({ oid, fecha: new Date().toISOString() }));
+  sello();
+  const gitReal = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+  function ejecutar({ fallo = "", forzar = false, punta = oid, fuente = origen, rc = 0 } = {}) {
+    escribir("ordenes", "");
+    const r = spawnSync(process.execPath, ["herramientas/verificar.mjs", "push", ...(forzar ? ["--forzar-producto"] : [])], {
+      cwd: dir, encoding: "utf8", timeout: 10000,
+      input: `refs/heads/main ${punta} refs/heads/main ${"0".repeat(40)}\n`,
+      env: { ...env, PATH: `${dir}/bin:${env.PATH}`, GIT_REAL: gitReal, OID: punta, REGISTRO: registro,
+        N8N_VERIFICADOS_DIR: marcas, N8N_STRYKER_INCREMENTAL: path.join(dir, "inc.json"),
+        N8N_WEB_ENV: fuente, FALLO: fallo },
+    });
+    assert.doesNotMatch(r.stdout + r.stderr, /no-copiar|postgres:\/\/ejemplo/);
+    assert.equal(r.status, rc, r.stderr);
+    return { ordenes: fs.readFileSync(registro, "utf8").split("\n").filter(Boolean), error: r.stderr };
+  }
+  return { dir, marcas, registro, origen, ejecutar, escribir, git };
+}
+
+const nucleo = ["install --frozen-lockfile", "verificar"];
+const web = ["-C web install --frozen-lockfile", "-C web typecheck", "-C web lint",
+  "herramientas/pesado.mjs ejecutar -- pnpm -C web test", "-C web test",
+  "herramientas/pesado.mjs ejecutar -- pnpm -C web build", "-C web build"];
+
+test("push separa las marcas, el sello solo fuerza el núcleo y --forzar-producto fuerza ambos", (t) => {
+  const { dir, marcas, ejecutar, git, escribir } = prepararPushWeb(t);
+  assert.deepEqual(ejecutar().ordenes, [...nucleo, ...web]);
+  assert.equal(fs.readdirSync(marcas).length, 2);
+  assert.deepEqual(ejecutar({ fuente: "ausente" }).ordenes, []);
+  const marcaWeb = fs.readdirSync(marcas).find((f) => f.startsWith("web-"));
+  fs.writeFileSync(path.join(marcas, marcaWeb), "{");
+  assert.deepEqual(ejecutar().ordenes, web);
+  assert.deepEqual(ejecutar({ forzar: true }).ordenes, [...nucleo, ...web]);
+  assert.deepEqual(ejecutar({ fallo: "git" }).ordenes, [...nucleo, ...web]);
+  escribir("web/nuevo", "nueva huella");
+  git("add", "web/nuevo");
+  const punta = git("write-tree").toString().trim();
+  assert.deepEqual(ejecutar({ punta }).ordenes, web);
+  assert.deepEqual(ejecutar({ punta }).ordenes, []);
+  fs.rmSync(path.join(dir, "sello-completa.json"));
+  assert.deepEqual(ejecutar().ordenes, nucleo);
+});
+
+test("push escribe solo las dos URL y un almacén temporal y limpia copias antiguas", (t) => {
+  const { dir, registro, ejecutar, escribir, origen } = prepararPushWeb(t);
+  const base = "tmp_codex/salidas/";
+  for (const nombre of ["verificar-123456", "verificar-abcdef", "verificar-otro-test"]) {
+    escribir(base + nombre + "/arbol/web/.env.local", "antiguo");
+    if (nombre !== "verificar-abcdef") fs.utimesSync(path.join(dir, base, nombre), 1, 1);
+  }
+  escribir(base + "verificar-ajenos/notas", "otro proceso");
+  fs.utimesSync(path.join(dir, base, "verificar-ajenos"), 1, 1);
+  fs.copyFileSync(origen, path.join(dir, "web/.env.local"));
+  ejecutar({ fuente: "" });
+  const contenido = fs.readFileSync(registro + ".env", "utf8");
+  const valores = parseEnv(contenido);
+  const almacen = valores.WEB_ALMACEN_DIR;
+  assert.deepEqual(valores, { WEB_DATABASE_URL: "postgres://ejemplo/web",
+    WEB_BOE_DATABASE_URL: "postgres://ejemplo/chat", WEB_ALMACEN_DIR: almacen });
+  assert.ok(almacen.startsWith(path.join(dir, base)));
+  assert.equal(fs.existsSync(almacen), false);
+  assert.deepEqual(fs.readdirSync(path.join(dir, base)).sort(), ["verificar-abcdef", "verificar-ajenos", "verificar-otro-test"]);
+});
+
+test("sin origen o sin una URL el push falla con diagnóstico y sin marca web", (t) => {
+  const { origen, ejecutar } = prepararPushWeb(t);
+  fs.rmSync(origen);
+  assert.match(ejecutar({ rc: 1 }).error, /N8N_WEB_ENV/);
+  fs.writeFileSync(origen, "WEB_DATABASE_URL=postgres://ejemplo/web");
+  assert.match(ejecutar({ rc: 1 }).error, /WEB_BOE_DATABASE_URL/);
+});
+
+test("ninguna puerta web fallida guarda su marca ni ejecuta los pasos siguientes", (t) => {
+  const { ejecutar } = prepararPushWeb(t);
+  for (const fallo of ["install", "typecheck", "lint", "test", "build"]) {
+    const pasos = ejecutar({ fallo, rc: 1 }).ordenes;
+    assert.deepEqual(pasos.filter((p) => !nucleo.includes(p)), web.slice(0, web.findIndex((p) => p.startsWith("-C web " + fallo)) + 1));
+  }
+  assert.deepEqual(ejecutar().ordenes, web);
 });

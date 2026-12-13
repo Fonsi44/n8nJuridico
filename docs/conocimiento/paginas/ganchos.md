@@ -1,7 +1,7 @@
 ---
 titulo: Ganchos de git y de Claude Code
-fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
-actualizado: 2026-12-12
+fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+actualizado: 2026-12-13
 ---
 
 ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
@@ -12,21 +12,21 @@ actualizado: 2026-12-12
   - tests de herramientas, `saber lint`, gitleaks y tope de 1 MiB sobre una copia del índice;
   - documentación acoplada (D21): si el commit toca `herramientas/`, `lefthook.yml`, `commitlint.config.mjs`,
     `.claude/`, `.codex/`, `.github/` o `.agents/` (salvo tests), tiene que tocar `docs/` o CLAUDE.md;
-  - sobre lo preparado que les toca: actionlint (workflows), lychee `--offline` (enlaces de los `.md`) y
-    osv-scanner (si cambia `pnpm-lock.yaml`).
+  - actionlint para workflows, lychee `--offline` para Markdown y osv-scanner para cada `pnpm-lock.yaml` preparado en la raíz o en `web/`.
 - **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
-- **pre-push** → `verificar.mjs push`: admite cambios locales. Para cada OID de commit enviado, materializa y comprueba su árbol con las dependencias del lockfile, gitleaks hasta ese commit y `pnpm verificar`.
-  `pnpm verificar` incluye cobertura y Stryker. Para hacer push, arranca Docker (`colima start`). La verificación espera a Postgres con `docker-compose`.
-  Push e `integrar` usan Stryker incremental en `~/.local/state/n8njuridico/stryker/incremental.json`
-  (configurable con `N8N_STRYKER_INCREMENTAL`). `pnpm mutar` sigue sin incremental por defecto. El umbral es del 85 %.
-- **Pasada completa**. Si falta un sello válido o tiene más de 24 h, el siguiente push o integración comprueba el producto
-  aunque su huella esté guardada. Usa `--incremental --force` para cubrir cambios de configuración y datos de prueba.
-  Solo el éxito renueva `sello-completa.json` (fecha y commit). Orden manual con Docker: `node herramientas/verificar.mjs mutaciones-completas`.
+- **pre-push** e `integrar` usan `verificar.mjs push` sobre copias de cada commit, con gitleaks hasta ese OID y osv-scanner en ambos lockfiles. Admiten cambios locales.
+  Sin huella o marca válida se verifica esa parte. `--forzar-producto` fuerza ambas.
+  - **Núcleo**. Todo salvo `docs/` y `web/`. Arranca Docker (`colima start`) para `pnpm verificar` con Postgres temporal, cobertura y Stryker al 85 %.
+    Incremental en `~/.local/state/n8njuridico/stryker/incremental.json` (`N8N_STRYKER_INCREMENTAL`). `pnpm mutar` sigue sin incremental por defecto.
+    Sin sello válido de las últimas 24 h se repite el núcleo con `--incremental --force`. Solo el éxito renueva `sello-completa.json` (fecha y commit).
+    Para forzarla, ejecuta `node herramientas/verificar.mjs mutaciones-completas`.
+  - **Web**. Cuentan `web/`, `db/migrations/`, `herramientas/verificar.mjs` y `herramientas/lib/verificar.mjs`. Instalación congelada, tipos, lint, test y build (estos dos por la cola). Sin Playwright.
+    De `N8N_WEB_ENV` (por defecto `web/.env.local` del repo principal) solo se copian `WEB_DATABASE_URL` y `WEB_BOE_DATABASE_URL`. Se añade un `WEB_ALMACEN_DIR` temporal propio.
+    La copia se borra al salir. Si se mata el proceso puede quedar en `tmp_codex/salidas/`. Al arrancar se borran las de más de un día.
 - **CI** (en cada push y PR, sin Stryker; Stryker semanal) → [[ci]].
 - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
 - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
-  Los ganchos que instaló `pjm init` en `.git/hooks` nunca llegaron a ejecutarse (había `core.hooksPath`);
-  ahora van en `lefthook.yml` y los `.old` se pueden borrar.
+  Los ganchos de `pjm init` en `.git/hooks` quedaron inactivos por `core.hooksPath`. Hoy rige `lefthook.yml` y los `.old` se pueden borrar.
 
 ## Normas con su gancho (D28, `herramientas/lib/normas.mjs`)
 | Norma | Dónde | Efecto |

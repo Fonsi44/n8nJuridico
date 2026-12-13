@@ -15,9 +15,10 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import {
-  comprobacionesRepo, directorioVerificados, huellaProducto, seleccionarComprobaciones, verificarProductoPush,
+  comprobacionesRepo, directorioVerificados, huellaProducto, huellaWeb, seleccionarComprobaciones, verificarProductoPush,
 } from "./lib/verificar.mjs";
 
 if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
@@ -71,6 +72,8 @@ function prepararComprobacionesRepo({ cwd, envGit, staged, oid, bytesPreparados 
     .map((f) => path.join("herramientas/lib", f));
   const workflows = rutas.filter((r) => /^\.github\/workflows\/.+\.ya?ml$/.test(r));
   const md = rutas.filter((r) => r.endsWith(".md") && !r.startsWith("docs/encargos/RECIBOS/"));
+  const locks = ["pnpm-lock.yaml", "web/pnpm-lock.yaml"].filter((ruta) =>
+    rutas.includes(ruta) || (!staged && ruta === "pnpm-lock.yaml"));
   return {
     herramientas: () => paso("tests de herramientas", "node", ["--test", ...tests], cwd, env),
     saber: () => paso("lint de docs", "node", ["herramientas/saber.mjs", "lint"], cwd, envGit),
@@ -82,8 +85,8 @@ function prepararComprobacionesRepo({ cwd, envGit, staged, oid, bytesPreparados 
     actionlint: workflows.length ? () => paso("actionlint", "actionlint", workflows, cwd, env) : null,
     lychee: md.length ? () => paso("lychee (enlaces)", "lychee",
       ["--offline", "--no-progress", "--format", "compact", ...md], cwd, env) : null,
-    osv: !staged || rutas.includes("pnpm-lock.yaml")
-      ? () => paso("osv-scanner", "osv-scanner", ["scan", "--lockfile", "pnpm-lock.yaml"], cwd, env) : null,
+    osv: locks.length ? () => paso("osv-scanner", "osv-scanner",
+      ["scan", ...locks.flatMap((ruta) => ["--lockfile", ruta])], cwd, env) : null,
   };
 }
 
@@ -132,25 +135,88 @@ function mutaciones(oid, completa, env) {
   return resultado.status ?? 1;
 }
 
+function prepararEntornoWeb(cwd) {
+  const origen = entorno.N8N_WEB_ENV || path.resolve(
+    git("rev-parse", "--path-format=absolute", "--git-common-dir").trim(), "../web/.env.local");
+  let variables;
+  try {
+    variables = parseEnv(fs.readFileSync(origen, "utf8"));
+  } catch {
+    return "web: no se pudo leer el origen de N8N_WEB_ENV (por defecto web/.env.local del repositorio principal)";
+  }
+  const lineas = [];
+  for (const clave of ["WEB_DATABASE_URL", "WEB_BOE_DATABASE_URL"]) {
+    const valor = variables[clave];
+    if (!valor?.trim() || /[\r\n"\\]/.test(valor)) return `web: falta ${clave} o es inválida en N8N_WEB_ENV`;
+    lineas.push(`${clave}="${valor}"`);
+  }
+  const almacen = fs.mkdtempSync(path.join(path.dirname(cwd), "almacen-"));
+  lineas.push(`WEB_ALMACEN_DIR="${almacen}"`);
+  const web = path.join(cwd, "web");
+  if (!fs.lstatSync(web).isDirectory()) return "web: se esperaba un directorio en la copia";
+  fs.writeFileSync(path.join(web, ".env.local"), lineas.join("\n") + "\n", { flag: "wx", mode: 0o600 });
+  return null;
+}
+
+function verificarWeb(cwd, env) {
+  const fallo = prepararEntornoWeb(cwd);
+  if (fallo) return fallo;
+  // loadEnvFile respeta las variables heredadas. Las de la copia deben prevalecer.
+  const entornoWeb = { ...env };
+  for (const clave of Object.keys(entornoWeb)) {
+    if (/^(WEB_|AUTH_|N8N_WEB_ENV$)/.test(clave)) delete entornoWeb[clave];
+  }
+  for (const orden of ["install", "typecheck", "lint", "test", "build"]) {
+    const args = ["-C", "web", orden];
+    if (orden === "install") args.push("--frozen-lockfile");
+    const nombre = `web ${orden}`;
+    const pesada = orden === "test" || orden === "build";
+    // Los diagnósticos del proceso hijo pueden contener las URL.
+    const error = etapa(nombre, () => pesada
+      ? paso(nombre, "node", ["herramientas/pesado.mjs", "ejecutar", "--", "pnpm", ...args], cwd, entornoWeb, "ignore")
+      : paso(nombre, "pnpm", args, cwd, entornoWeb, "ignore"));
+    if (error) return error;
+  }
+  return null;
+}
+
 function verificarCopiaPreparada(contexto) {
   const { cwd, envGit, oid, staged } = contexto;
   const nombres = [...comprobacionesRepo];
   if (staged) nombres.splice(nombres.indexOf("actionlint"), 0, "documentacion");
   const fallos = ejecutarComprobaciones(nombres, prepararComprobacionesRepo(contexto));
-  if (oid && tieneProducto(cwd)) {
-    const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
-    const comprobar = (argumentos = []) => etapa("dependencias del árbol", () => paso("dependencias del árbol", "pnpm",
-      ["install", "--frozen-lockfile"], cwd, env, "inherit"))
-      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar", ...argumentos],
-        cwd, { ...env, N8N_STRYKER_OID: oid, N8N_STRYKER_INCREMENTAL: incremental }, "inherit"));
-    const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
-    // Las marcas identifican commits. Los árboles de prueba se comprueban sin persistir estado.
-    const fallo = gitCopia("cat-file", "-t", oid).trim() === "commit" ? verificarProductoPush({
-      directorio: directorioVerificados(),
-      forzar: contexto.forzar || tocaCompleta(),
-      huella: huellaProducto(gitCopia, oid),
-      oid, repoCorrecto: fallos.length === 0, comprobar,
-    }) : comprobar();
+  if (!oid) return fallos;
+
+  const env = { ...entorno, GIT_CEILING_DIRECTORIES: path.dirname(cwd) };
+  const gitCopia = (...args) => comprobarGit(cwd, envGit, ...args);
+  const repoCorrecto = fallos.length === 0;
+  const commit = gitCopia("cat-file", "-t", oid).trim() === "commit";
+
+  function verificarParte(web, comprobar) {
+    // Solo un commit con huella conocida puede reutilizar o publicar una marca.
+    if (!commit) return comprobar();
+    let huella;
+    try {
+      huella = web ? huellaWeb(gitCopia, oid) : huellaProducto(gitCopia, oid);
+    } catch {
+      console.warn("verificar: no se pudo calcular la huella, se comprueba sin marca");
+      return comprobar();
+    }
+    return verificarProductoPush({
+      directorio: directorioVerificados(), huella, oid, repoCorrecto, comprobar, web,
+      forzar: contexto.forzar || (!web && tocaCompleta()),
+    });
+  }
+
+  if (tieneProducto(cwd)) {
+    const fallo = verificarParte(false, () => etapa("dependencias del árbol", () => paso("dependencias del árbol",
+      "pnpm", ["install", "--frozen-lockfile"], cwd, env, "inherit"))
+      ?? etapa("pnpm verificar", () => paso("pnpm verificar", "pnpm", ["verificar"],
+        cwd, { ...env, N8N_STRYKER_OID: oid, N8N_STRYKER_INCREMENTAL: incremental }, "inherit")));
+    if (fallo) fallos.push(fallo);
+  }
+  if (fs.existsSync(path.join(cwd, "web"))) {
+    const fallo = verificarParte(true, () => verificarWeb(cwd, env));
     if (fallo) fallos.push(fallo);
   }
   return fallos;
@@ -211,9 +277,22 @@ function materializarIndice(cwd, envGit) {
   return tamanos;
 }
 
+function limpiarCopiasAntiguas(temporales) {
+  for (const entrada of fs.readdirSync(temporales, { withFileTypes: true })) {
+    if (!entrada.isDirectory() || !/^verificar-[A-Za-z0-9]{6}$/.test(entrada.name)) continue;
+    const anterior = path.join(temporales, entrada.name);
+    const estado = fs.statSync(anterior, { throwIfNoEntry: false });
+    if (estado && Date.now() - estado.mtimeMs > 86_400_000
+      && fs.lstatSync(path.join(anterior, "arbol"), { throwIfNoEntry: false })?.isDirectory()) {
+      fs.rmSync(anterior, { recursive: true, force: true });
+    }
+  }
+}
+
 function verificarCopia(oid, forzar) {
   const temporales = path.join(RAIZ, "tmp_codex/salidas");
   fs.mkdirSync(temporales, { recursive: true });
+  limpiarCopiasAntiguas(temporales);
   const dir = fs.mkdtempSync(path.join(temporales, "verificar-"));
   const cwd = path.join(dir, "arbol");
   fs.mkdirSync(cwd);

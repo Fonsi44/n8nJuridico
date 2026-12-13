@@ -15,12 +15,17 @@ function temporal(t) {
   return dir;
 }
 
-test("la huella conserva todo el árbol salvo las entradas bajo docs/", (t) => {
+function repositorio(t) {
   const cwd = temporal(t);
   const env = { ...process.env };
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" });
   for (const variable of git("rev-parse", "--local-env-vars").trim().split("\n")) delete env[variable];
   git("init", "--quiet");
+  return { cwd, git };
+}
+
+test("la huella del núcleo conserva todo el árbol salvo docs/ y web/", (t) => {
+  const { cwd, git } = repositorio(t);
   fs.mkdirSync(path.join(cwd, "docs"));
   fs.writeFileSync(path.join(cwd, "package.json"), "{}");
   fs.writeFileSync(path.join(cwd, "docs.txt"), "fuera de docs/");
@@ -32,6 +37,10 @@ test("la huella conserva todo el árbol salvo las entradas bajo docs/", (t) => {
   const inicial = arbol();
   fs.writeFileSync(path.join(cwd, "docs/recepción.md"), "segundo");
   const conRecibo = arbol();
+  fs.mkdirSync(path.join(cwd, "web"));
+  fs.writeFileSync(path.join(cwd, "web/índice.ts"), "web");
+  git("add", "web");
+  const conWeb = arbol();
   fs.writeFileSync(path.join(cwd, "package.json"), '{"scripts":{}}');
   const conPaquete = arbol();
   assert.notEqual(inicial, conRecibo);
@@ -39,7 +48,43 @@ test("la huella conserva todo el árbol salvo las entradas bajo docs/", (t) => {
   const esperada = createHash("sha256").update(listado).digest("hex");
   assert.equal(verificar.huellaProducto(git, inicial), esperada);
   assert.equal(verificar.huellaProducto(git, conRecibo), esperada);
+  assert.equal(verificar.huellaProducto(git, conWeb), esperada);
   assert.notEqual(verificar.huellaProducto(git, conPaquete), esperada);
+});
+
+test("cada ruta invalida solo las huellas que le corresponden", (t) => {
+  const { cwd, git } = repositorio(t);
+  const huellas = () => {
+    const oid = git("write-tree").trim();
+    return [verificar.huellaProducto(git, oid), verificar.huellaWeb(git, oid)];
+  };
+  let antes = huellas();
+  for (const [ruta, nucleo, web] of [
+    ["web/niño.ts", false, true], ["docs/web/a.md", false, false],
+    ["herramientas/verificar.mjs", true, true], ["herramientas/lib/verificar.mjs", true, true],
+    ["db/migrations/á.sql", true, true], ["db/migrations.txt", true, false],
+    ["herramientas/lib/verificar.test.mjs", true, false], ["web.txt", true, false],
+    ["otra/web/a", true, false], ["nueva/ruta", true, false],
+  ]) {
+    fs.mkdirSync(path.dirname(path.join(cwd, ruta)), { recursive: true });
+    fs.writeFileSync(path.join(cwd, ruta), "contenido");
+    git("add", "--", ruta);
+    const despues = huellas();
+    assert.deepEqual(despues.map((h, i) => h !== antes[i]), [nucleo, web], ruta);
+    antes = despues;
+  }
+});
+
+test("la web rechaza una marca válida copiada de otra huella", (t) => {
+  const directorio = temporal(t);
+  const anterior = "a".repeat(64);
+  const huella = "b".repeat(64);
+  const opciones = { directorio, web: true, oid: "c".repeat(40) };
+  verificar.verificarProductoPush({ ...opciones, huella: anterior, comprobar: () => null });
+  fs.copyFileSync(path.join(directorio, `web-${anterior}`), path.join(directorio, `web-${huella}`));
+  assert.equal(verificar.verificarProductoPush({
+    ...opciones, huella, comprobar: () => "pendiente",
+  }), "pendiente");
 });
 
 for (const [nombre, fallo, argumentos] of [
