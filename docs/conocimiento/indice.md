@@ -8,6 +8,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[ci]] — Integración continua en GitHub Actions (T30)
 - [[cola-pesados]] — Cola FIFO de trabajos pesados con margen del 15 %
 - [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
+- [[despacho-normas]] — Plazos, LexNET, Verifactu, conflictos y firma (D0)
 - [[encargos-codex]] — Encargos a Codex (ciclo completo)
 - [[eurlex]] — EUR-Lex (SOAP y CELLAR)
 - [[expedientes]] — Motor de expedientes: verificaciones de la fase 0

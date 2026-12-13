@@ -119,11 +119,11 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | H16-GANCHOS | herramientas | 0 | 0 | H15-LECCIONES | hecha |
 | P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
 | P1-T67B | 8 | 0 | 0 |  | hecha |
-| D0-CONFLICTOS | 6 | coordinador | 1 |  | pendiente |
-| D0-FIRMA | 6 | coordinador | 1 |  | pendiente |
-| D0-INHABILES | 6 | coordinador | 1 |  | pendiente |
-| D0-LEXNET | 6 | coordinador | 1 |  | pendiente |
-| D0-VERIFACTU | 6 | coordinador | 1 |  | pendiente |
+| D0-CONFLICTOS | 6 | coordinador | 1 |  | hecha |
+| D0-FIRMA | 6 | coordinador | 1 |  | hecha |
+| D0-INHABILES | 6 | coordinador | 1 |  | hecha |
+| D0-LEXNET | 6 | coordinador | 1 |  | hecha |
+| D0-VERIFACTU | 6 | coordinador | 1 |  | hecha |
 | E0-LEGAL | 3 | coordinador | 1 |  | pendiente |
 | E0-REGLAS | 3 | coordinador | 1 |  | pendiente |
 | E0-VERIFICAR | 3 | coordinador | 1 | F0-FUENTES | en-curso |
@@ -188,6 +188,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P3-CONFIANZA | 8 | E | 3 | H13-STRYKER-WEB-PUERTA | pendiente |
 | P3-WEB | 8 | E | 3 | H13-STRYKER-WEB-PUERTA | pendiente |
 | P4-LEGAL | 8 | coordinador | 3 | E0-LEGAL | pendiente |
+| D2-LEXNET-RECEPCION | 6 | C | 4 | D2-LEXNET, G-REGISTROS | pendiente |
 | D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-FACTURAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
 | D3-HORAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
