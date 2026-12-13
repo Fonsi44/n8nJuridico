@@ -23,7 +23,9 @@ test.skipIf(!process.env.DATABASE_URL)('carga atómica, repetible y con los índ
     SELECT c.relname FROM pg_class c JOIN pg_am a ON a.oid = c.relam
     WHERE c.relnamespace = current_schema()::regnamespace AND a.amname = 'gin'
     ORDER BY c.relname`);
-  expect(indices.rows).toEqual([{ relname: 'boe_trozos_tsv_gin' }, { relname: 'source_docs_titulo_gin' }]);
+  expect(indices.rows).toEqual([
+    { relname: 'boe_trozos_tsv_gin' }, { relname: 'boe_trozos_versiones_tsv_gin' }, { relname: 'source_docs_titulo_gin' },
+  ]);
   await pool.query("INSERT INTO boe_trozos (id,norma_id,block_id,parte,texto,sha256) SELECT 'sobra', norma_id, block_id, parte, texto, sha256 FROM boe_trozos LIMIT 1");
   await cargar(pool);
   expect(await snapshot()).toEqual(rows);
