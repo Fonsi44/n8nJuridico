@@ -108,13 +108,14 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | --- | --- | --- | --- | --- | --- |
 | H02 | herramientas | 0 | 0 |  | hecha |
 | H04-CARRILES | 8 | 0 | 0 |  | hecha |
-| H05-STRYKER-WEB | 8 | E | 0 |  | en-curso |
+| H05-STRYKER-WEB | 8 | E | 0 |  | hecha |
 | H07-CALIBRAR | 8 | coordinador | 0 |  | pendiente |
 | H08 | herramientas | 0 | 0 |  | hecha |
 | H09 | herramientas | 0 | 0 |  | hecha |
 | H10 | herramientas | 0 | 0 |  | hecha |
 | H11 | herramientas | 0 | 0 |  | hecha |
 | H13-STRYKER-WEB-PUERTA | 8 | 0 | 0 | H05-STRYKER-WEB | pendiente |
+| H15-LECCIONES | herramientas | 0 | 0 |  | en-curso |
 | P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
 | P1-T67B | 8 | 0 | 0 |  | hecha |
 | D0-CONFLICTOS | 6 | coordinador | 1 |  | pendiente |
