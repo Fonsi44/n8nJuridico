@@ -43,5 +43,7 @@ Ver también [[boe-api]] y [[eurlex]].
   automática (el buscador está vetado en `robots.txt`).
 - DGT (Petete): sin licencia publicada; reutilizable como información de la AGE por el RD 1495/2011, art. 8.1, con las
   condiciones del art. 7 (no desnaturalizar, citar fuente y fecha, sin insinuar patrocinio, conservar metadatos).
-  Decisión del propietario (D12). Falta leer el ámbito y las exclusiones (arts. 1 a 3) antes de F5.
+  Decisión del propietario (D35). El art. 2.1 del RD autoriza con carácter general. La Ley 37/2007, art. 3.3.b, excluye
+  lo «obtenido por la Administración Tributaria»: lo leemos como los datos de los contribuyentes, no las contestaciones
+  que el Ministerio difunde por mandato de la LGT, art. 86.2 (acceso gratuito, 86.4). Revisión propia, no dictamen.
 - REGCON y boletines autonómicos: licencia sin confirmar; no se ingieren todavía.
