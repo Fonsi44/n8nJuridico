@@ -36,7 +36,7 @@ fuentes locales y enlaces. Para buscar: `rg -i "<tema>" docs/`.
   el lint solo comprueba las del repo) y la fecha de la comprobación.
 - Lo que no está verificado se dice («sin verificar»), no se omite.
 - Esta documentación es **memoria del desarrollo**. El chat nunca responde desde aquí: responde
-  solo con evidencia oficial recuperada y verificada en el momento (ver D10).
+  solo con evidencia oficial recuperada y verificada en el momento (ver D4).
 - projectmem (`.projectmem/`) es el registro de eventos de sesión. Las decisiones se anotan en
   los dos sitios: `add_decision` y una fila en DECISIONES.md.
 
