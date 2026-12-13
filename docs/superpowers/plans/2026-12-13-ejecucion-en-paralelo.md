@@ -72,14 +72,19 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
    propietario (abajo).
 6. **Máximo cinco carriles a la vez** (A a E); el carril 0 va solo. La tanda 2 empieza con dos carriles; se sube tras
    medir memoria, cola y consumo de la suscripción por encargo.
-7. **Integración por lotes:** cada integración verifica una vez (unos 17 minutos); se integran lotes de tarjetas de
+7. **Rapidez (propietario, 13/12/2026: «aplica las tres primeras»):** Stryker incremental con sello diario (T63),
+   verificación según los archivos tocados (H-CARRILES) e integración por lotes.
+8. **Dos pushes al día como máximo** (propietario, 13/12/2026): a mediodía y al cerrar la jornada, con todo lo
+   integrado desde el anterior. Lo que entra en `main` ya pasó la verificación completa al integrar, así que el push
+   pasaría; la CI de GitHub (unos 2,5 minutos, sin Stryker) se ejecuta dos veces al día. Antes, si el propietario lo pide.
+9. **Integración por lotes:** cada integración verifica una vez (unos 17 minutos); se integran lotes de tarjetas de
    carriles distintos cuando sus verificaciones focales ya pasaron.
 
 ## Tandas
 
 | Tanda | Carriles | Tarjetas | Condición para la siguiente |
 |---|---|---|---|
-| 0 | Solo el 0, en este orden | Versionar los recibos pendientes y cerrar los worktrees de auditoría; medir e integrar o descartar T63 (camino crítico: fija la nueva línea base de tiempo); reproducir la lentitud de T67 con un Stryker focal y encargar T67B; ensayar la fusión de la rama web en un worktree aparte (verificación de la raíz, puertas de la web, búsqueda de secretos), auditarla (D7) e integrarla con Codex de escritorio parado; H-CARRILES: `codex.mjs` en modo web y `comprobar` rechaza un encargo fuera de su carril (D28), después de T67B porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
+| 0 | Solo el 0, en este orden | Versionar los recibos pendientes y cerrar los worktrees de auditoría; medir e integrar o descartar T63 (camino crítico: fija la nueva línea base de tiempo); reproducir la lentitud de T67 con un Stryker focal y encargar T67B; ensayar la fusión de la rama web en un worktree aparte (verificación de la raíz, puertas de la web, búsqueda de secretos), auditarla (D7) e integrarla con Codex de escritorio parado; H-CARRILES: `codex.mjs` en modo web, `comprobar` rechaza un encargo fuera de su carril (D28) y `verificar`/`integrar` verifican solo lo que tocan los archivos cambiados (`web/` → puertas de la web; núcleo → puertas y Stryker incremental del núcleo), después de T67B porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
 | 1 | Claude, sin código | Verificaciones de fase 0 de todos los planes (F0, D0, I0, E0) y decisiones [P] pendientes | Resultados en `docs/conocimiento/paginas/` |
 | 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR. B: fase G. C: D1-ASUNTOS, D1-PLANTILLAS. D: I3-PWA y la parte local de I1. E: P1-CUENTA, P2-CUOTAS | Cada tarjeta integrada |
 | 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I2-WORD e I2-CORREO en local. E: P3-WEB y P3-CONFIANZA | Íd. |
