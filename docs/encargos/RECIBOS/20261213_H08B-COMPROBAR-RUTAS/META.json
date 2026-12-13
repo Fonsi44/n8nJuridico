@@ -1,0 +1,16 @@
+{
+  "tarjeta": "H08B-COMPROBAR-RUTAS",
+  "rama": "codex/comprobar-rutas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-comprobar-rutas",
+  "base_oid": "380557c2aa618f6771f3fbc08e1d63f9b4aa1189",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 125,
+  "lineas_diff": 89,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "239e52b78ee1cbeabf460e802416550a316097a6ae90f5c0a1902b558d82e117",
+  "fin_utc": "2026-12-13T12:50:27.465Z"
+}
