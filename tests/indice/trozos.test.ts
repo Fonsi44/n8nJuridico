@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { parseIsoDate, type IsoDate } from '../../src/domain/types';
 import { crearTrozador, type BloqueParaIndice } from '../../src/indice/trozos';
@@ -255,4 +256,59 @@ test('excluye bloques sin versión aplicable y elige una sola redacción según 
   const nuevo = crearTrozos({ ...bloque, versions }, futura);
   expect(nuevo).toHaveLength(1);
   expect(nuevo[0]).toMatchObject({ fechaVigencia: futura, texto: prefijo + 'Futura' });
+});
+
+const todas = (versions: BloqueParaIndice['versions']) =>
+  crearTrozador(fecha, 'todas')({ ...bloque, derogada: true, versions });
+const huella = (texto: string) => createHash('sha256').update(texto).digest('hex');
+
+test('encadena redacciones, incluso futuras, sin renumerar al insertar una intermedia', () => {
+  const inicial = version(' Original ');
+  const final = version('Final', futura);
+  const antes = todas([final, inicial]);
+  const versiones = [final, inicial, version('Media', fecha)];
+  const despues = todas(versiones);
+  expect(despues).toHaveLength(3);
+  for (const [i, v] of [inicial, versiones[2]!, final].entries()) {
+    const clave = `${v.fechaVigencia}~${huella(v.text).slice(0, 12)}`;
+    expect(despues[i]).toMatchObject({
+      id: `${bloque.normaId}#pr#${clave}#1`, version: clave, vigenteDesde: v.fechaVigencia,
+      vigenteHasta: [fecha, futura, null][i], derogada: true, texto: prefijo + v.text,
+    });
+  }
+  expect(antes.map(t => t.id)).toEqual([despues[0]!.id, despues[2]!.id]);
+  expect(crearTrozos({ ...bloque, versions: versiones }, fecha)).toEqual([{
+    id: 'BOE-A-2020-1#pr#1', normaId: bloque.normaId, blockId: 'pr', parte: 1,
+    fechaVigencia: fecha, derogada: false, texto: prefijo + 'Media', sha256: huella(prefijo + 'Media'),
+  }]);
+});
+
+test('funde textos conservando la publicación ganadora y deja vacíos los intervalos perdedores', () => {
+  const ultima = version('B', anterior, fecha);
+  const versiones = [ultima, version('Z'), { ...ultima, idNorma: 'A', text: 'X' },
+    version('B'), version('A', anterior, fecha)];
+  for (const lista of [versiones, [...versiones].reverse()]) {
+    expect(todas(lista).map(t => [t.texto, t.vigenteHasta])).toEqual([
+      [prefijo + 'Z', anterior], [prefijo + 'X', anterior], [prefijo + 'A', anterior], [prefijo + 'B', null],
+    ]);
+  }
+});
+
+test('un encabezado futuro no altera los hashes del artículo vigente', () => {
+  const trocear = crearTrozador(fecha, 'todas');
+  const normal = crearTrozador(fecha);
+  const titulo = { ...bloque, tituloBloque: 'TÍTULO I',
+    versions: [version('TÍTULO I\nActual'), version('TÍTULO I\nNuevo', futura)] };
+  normal(titulo);
+  expect(trocear(titulo)).toEqual([]);
+  expect(trocear(articulo)[0]!.sha256).toBe(normal(articulo)[0]!.sha256);
+});
+
+test('ids únicos por bloque para cualquier combinación de fechas, textos y duplicados', () => {
+  fc.assert(fc.property(fc.array(fc.tuple(fc.constantFrom(anterior, fecha, futura),
+    fc.constantFrom('a', 'b', 'a'.repeat(8001)))), entradas => {
+    const trozos = todas(entradas.map(([dia, texto]) => version(texto, dia)));
+    expect(new Set(trozos.map(t => t.id)).size).toBe(trozos.length);
+    expect(new Set(trozos.map(t => t.version)).size).toBe(new Set(entradas.map(e => e.join())).size);
+  }));
 });

@@ -6,6 +6,9 @@ import pg from 'pg';
 import { afterEach, expect, test, vi } from 'vitest';
 import { migrate } from '../../src/cache/migrate';
 
+import { parseIsoDate } from '../../src/domain/types';
+import { exportarCopia } from '../../src/indice/exportar';
+
 const urlProyecto = process.env.DATABASE_URL;
 const argv = process.argv;
 const codigoPrevio = process.exitCode;
@@ -144,6 +147,24 @@ test.skipIf(!urlProyecto)('exporta por fecha en orden estable desde un esquema p
       'Ley de Arrendamientos Urbanos › Disposición adicional primera\nRégimen especial',
       'Norma M › Preámbulo\nOtra ley',
     ]);
+
+    const largo = 'x'.repeat(8001);
+    await pool.query("UPDATE source_blocks SET versions = $1 WHERE doc_id = 'A' AND block_id = 'a'",
+      [JSON.stringify([version('Futuro', '2027-01-01'), version(largo), version('Actual', '2024-01-01')])]);
+    await exportarCopia(pool, salida, parseIsoDate(fecha), 'todas');
+    const historico = await readFile(salida, 'utf8');
+    const lineas = historico.trimEnd().split('\n').map(linea => JSON.parse(linea));
+    expect(lineas).toHaveLength(14);
+    const clave = '2020-01-01~' + createHash('sha256').update(largo).digest('hex').slice(0, 12);
+    expect(lineas.slice(1, 5)).toMatchObject([
+      { id: `A#a#${clave}#1`, version: clave, vigenteHasta: '2024-01-01' },
+      { id: `A#a#${clave}#2`, version: clave, vigenteHasta: '2024-01-01' },
+      { vigenteDesde: '2024-01-01', vigenteHasta: '2027-01-01', sha256: partes[1].sha256 },
+      { vigenteDesde: '2027-01-01', vigenteHasta: null },
+    ]);
+    expect(JSON.parse(await readFile(manifiesto, 'utf8'))).toEqual({
+      fechaReferencia: fecha, trozos: 14, sha256: createHash('sha256').update(historico).digest('hex'),
+    });
   } finally {
     await pool.end();
     try {

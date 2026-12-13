@@ -118,47 +118,91 @@ function etiquetaDe(primera: string, segunda: string | undefined): string {
   return recortarBytes(etiqueta, MAX_ROTULO_BYTES);
 }
 
-export function crearTrozador(fecha: IsoDate): (bloque: BloqueParaIndice) => Trozo[] {
-  let normaActual: string | undefined;
-  let anexo = '';
-  const jerarquia: string[] = [];
+export interface TrozoVersionado extends Trozo {
+  version: string;
+  vigenteDesde: IsoDate;
+  /** Fin exclusivo. Si derogada es true, null no acredita vigencia. */
+  vigenteHasta: IsoDate | null;
+}
 
-  return bloque => {
+type Contexto = { anexo: string; jerarquia: string[] };
+export type ModoIndice = 'fecha' | 'todas';
+
+function ordenarVersiones(versions: BlockVersion[]): BlockVersion[] {
+  // Primero la ganadora de cada empate, con el mismo orden que esPosterior.
+  const vistas = new Set<string>();
+  return [...versions].sort((a, b) => {
+    for (const campo of ['fechaVigencia', 'fechaPublicacion', 'idNorma', 'text'] as const) {
+      if (a[campo] !== b[campo]) return a[campo] > b[campo] ? -1 : 1;
+    }
+    return 0;
+  }).filter(v => {
+    const clave = v.fechaVigencia + v.text;
+    if (vistas.has(clave)) return false;
+    vistas.add(clave);
+    return true;
+  }).reverse();
+}
+
+export function crearTrozador(fecha: IsoDate, modo: 'todas'): (bloque: BloqueParaIndice) => TrozoVersionado[];
+export function crearTrozador(fecha: IsoDate, modo?: ModoIndice): (bloque: BloqueParaIndice) => Trozo[];
+export function crearTrozador(fecha: IsoDate, modo: ModoIndice = 'fecha') {
+  let normaActual: string | undefined;
+  let contexto: Contexto;
+
+  return (bloque: BloqueParaIndice) => {
     if (bloque.normaId !== normaActual) {
       normaActual = bloque.normaId;
-      jerarquia.length = 0;
-      anexo = '';
+      contexto = { anexo: '', jerarquia: [] };
     }
 
-    const version = versionEnFecha(bloque.versions, fecha);
-    if (!version) return [];
-    const texto = version.text.trim();
-    const lineas = texto.split(/\r?\n/u, 2);
-    const primera = lineas[0]!;
+    const actual = versionEnFecha(bloque.versions, fecha);
+    if (modo === 'fecha') return actual ? procesar(bloque, actual, contexto) : [];
 
-    // El título del bloque distingue un encabezado del texto citado dentro de un artículo.
-    const titulo = bloque.tituloBloque.trim();
-    const rotulo = titulo || primera;
-    const corte = tipoDeCorte(titulo, primera);
-    if (corte) {
-      jerarquia.length = 0;
-      if (corte.startsWith('anexo')) {
-        anexo = etiquetaDe(rotulo, undefined);
-        return crearTrozos(bloque, version, rotulo, []);
-      }
-      return crearTrozos(bloque, version, rotulo, [anexo]);
-    }
-    if (!texto) return [];
-
-    const nivel = nivelDe(rotulo);
-    if (nivel < 0) return crearTrozos(bloque, version, bloque.tituloBloque, [anexo, ...jerarquia]);
-
-    jerarquia.length = nivel;
-    const padres = [anexo, ...jerarquia];
-    const esEncabezado = Buffer.byteLength(version.text) <= MAX_ENCABEZADO_BYTES;
-    jerarquia[nivel] = etiquetaDe(primera, esEncabezado ? lineas[1] : undefined);
-    return esEncabezado ? [] : crearTrozos(bloque, version, rotulo, padres);
+    // Todas parten de los mismos padres. Solo la aplicable cambia los prefijos posteriores.
+    const padres = contexto;
+    const ordenadas = ordenarVersiones(bloque.versions);
+    return ordenadas.flatMap((v, i) => {
+      const copia = { anexo: padres.anexo, jerarquia: [...padres.jerarquia] };
+      const trozos = procesar(bloque, v, copia);
+      if (v === actual) contexto = copia;
+      const version = v.fechaVigencia + '~' + createHash('sha256').update(v.text).digest('hex').slice(0, 12);
+      return trozos.map(t => ({
+        ...t, id: `${t.normaId}#${t.blockId}#${version}#${t.parte}`, version,
+        vigenteDesde: v.fechaVigencia, vigenteHasta: ordenadas[i + 1]?.fechaVigencia ?? null,
+      }));
+    });
   };
+}
+
+function procesar(bloque: BloqueParaIndice, version: BlockVersion, contexto: Contexto): Trozo[] {
+  const { anexo, jerarquia } = contexto;
+  const texto = version.text.trim();
+  const lineas = texto.split(/\r?\n/u, 2);
+  const primera = lineas[0]!;
+
+  // El título del bloque distingue un encabezado del texto citado dentro de un artículo.
+  const titulo = bloque.tituloBloque.trim();
+  const rotulo = titulo || primera;
+  const corte = tipoDeCorte(titulo, primera);
+  if (corte) {
+    jerarquia.length = 0;
+    if (corte.startsWith('anexo')) {
+      contexto.anexo = etiquetaDe(rotulo, undefined);
+      return crearTrozos(bloque, version, rotulo, []);
+    }
+    return crearTrozos(bloque, version, rotulo, [anexo]);
+  }
+  if (!texto) return [];
+
+  const nivel = nivelDe(rotulo);
+  if (nivel < 0) return crearTrozos(bloque, version, bloque.tituloBloque, [anexo, ...jerarquia]);
+
+  jerarquia.length = nivel;
+  const padres = [anexo, ...jerarquia];
+  const esEncabezado = Buffer.byteLength(version.text) <= MAX_ENCABEZADO_BYTES;
+  jerarquia[nivel] = etiquetaDe(primera, esEncabezado ? lineas[1] : undefined);
+  return esEncabezado ? [] : crearTrozos(bloque, version, rotulo, padres);
 }
 
 function crearTrozos(bloque: BloqueParaIndice, version: BlockVersion, tituloBloque: string, jerarquia: string[]): Trozo[] {
