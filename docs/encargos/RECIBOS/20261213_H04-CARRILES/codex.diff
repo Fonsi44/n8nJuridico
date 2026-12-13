@@ -1,0 +1,863 @@
+diff --git a/docs/conocimiento/paginas/encargos-codex.md b/docs/conocimiento/paginas/encargos-codex.md
+index 3805839..d35519e 100644
+--- a/docs/conocimiento/paginas/encargos-codex.md
++++ b/docs/conocimiento/paginas/encargos-codex.md
+@@ -1,26 +1,20 @@
+ ---
+ titulo: Encargos a Codex (ciclo completo)
+-fuentes: [AGENTS.md, herramientas/codex.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
+-actualizado: 2026-12-12
++fuentes: [AGENTS.md, herramientas/codex.mjs, herramientas/lib/codex.mjs, herramientas/carriles.json, herramientas/lib/verificar.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
++actualizado: 2026-12-13
+ ---
+ 
+-Codex implementa; Claude prepara, audita e integra (D7). Codex no consulta a Claude (D11).
+-Skills del ciclo: `encargo-codex` e `integrar-encargo` (`.agents/skills/`). Codex usa las skills
+-aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado en T02: ve las de
+-`.agents/skills`, arranca sin MCP y `pjm brief` le funciona desde el sandbox apuntando al repo principal.
+-- Codex ejecuta Stryker solo sobre los archivos del encargo, con `pnpm mutar --mutate <rutas>`, y verifica
+-  con `pnpm verificar --sin-mutantes`. Ambas órdenes pasan por la cola de recursos.
+-  La CI semanal ejecuta Stryker global (ver [[calidad]]). El pre-push verifica el producto con Stryker global
+-  por cada huella de árbol fuera de `docs/`. Cuando ya hay una verificación completa de esa huella,
+-  indica el OID verificado y vuelve a ejecutar las comprobaciones del repositorio.
+-  `codex.mjs integrar` guarda las puntuaciones de Stryker por archivo con esa huella y las reutiliza; si faltan, verifica
+-  con `--forzar-producto`. Su puerta de main limpio no cuenta los recibos de `docs/encargos/RECIBOS/`.
+-- **Recursos de la cola.** Suite, Stryker y `verificar` comparten la cola por defecto. `--exclusivo` da un turno en solitario.
+-  Se admiten trabajos con al menos un 15 % libre de CPU y memoria y cupo para un proceso. Se asigna el menor
+-  de tres límites: el 85 % de los núcleos redondeado hacia abajo menos los procesos ya reservados, los núcleos
+-  que permite la CPU libre por encima del 15 % redondeados hacia abajo y los procesos que caben dejando
+-  un 15 % de la memoria total libre (1024 MB por proceso). Los hijos reutilizan el cupo publicado por el titular.
+-- En local, verifica en una base temporal propia del Postgres Docker en 127.0.0.1:5433. La base del proyecto no se toca.
++Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra (D7) con las skills
++`encargo-codex` e `integrar-encargo`. Codex enumera las que aplica en «## Skills usadas» de RESULTADO.md (D23).
++
++- El núcleo usa una base temporal propia en Postgres Docker (127.0.0.1:5433). Por la cola pasan
++  `pnpm mutar --mutate <rutas>` solo para archivos del encargo y `pnpm verificar --sin-mutantes`.
++  La CI semanal ejecuta Stryker global (ver [[calidad]]). El pre-push separa las huellas del núcleo y de la web.
++  Al reutilizar una huella indica el OID y repite las comprobaciones del repositorio. Si faltan puntuaciones
++  del núcleo para archivos sujetos a mutación, `integrar` verifica con `--forzar-producto`.
++- Suite, Stryker y `verificar` comparten la cola. `--exclusivo` da un turno en solitario. Los hijos heredan el cupo.
++  Se deja libre el 15 % de CPU y memoria. El cupo es el menor entre el 85 % de núcleos menos reservas,
++  la CPU libre sobre el margen y la memoria disponible sobre el margen (1024 MB por proceso).
+ 
+ 1. **Preparar**: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
+    `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
+@@ -28,9 +22,18 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
+ 2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
+    tests con órdenes exactas, aceptación. Preflight: criterios sin contradicciones, ninguna
+    orden de más de 5 min, datos de ejemplo de menos de 25 KB, rutas fuera del worktree absolutas.
+-3. **Comprobar**: `node herramientas/codex.mjs comprobar T01-ESQUELETO`.
++   Declara una línea `Carril: A` (0 o A a E) y enumera archivos concretos relativos al repo, uno por línea o separados por comas.
++3. **Comprobar** con `node herramientas/codex.mjs comprobar T01-ESQUELETO`. Las auditorías A<nn>-AUDITORIA quedan exentas del carril.
++   `node herramientas/codex.mjs carriles` detecta rutas de Git sin dueño o ambiguas según `herramientas/carriles.json`.
++   Cada carril posee también los tests en espejo de sus módulos. Los compartidos quedan para el coordinador.
++   El mapa reserva también para coordinación los recibos, planes, instrucciones y recursos sin carril explícito.
++   En `web/pruebas/`, `web/recorridos/`, `docs/conocimiento/` y `docs/evidencia/` cuenta la ruta exacta.
++   Otro worktree vivo que ya la liste impide el lanzamiento. Cada encargo conserva su `tmp_codex/RESULTADO.md`.
+ 4. **Lanzar** en segundo plano (Bash `run_in_background`): `node herramientas/codex.mjs lanzar T01-ESQUELETO`.
+-   Antepone las reglas (`REGLAS` en `herramientas/lib/codex.mjs`), usa el plugin oficial
++   Si la lista incluye `web/`, el lanzador cambia las reglas 8f y 8g y crea `web/.env.local` durante la ejecución.
++   Copia solo las dos URL de `N8N_WEB_ENV` (por defecto, el fichero del repo principal) y asigna un almacén temporal.
++   Cada archivo de pruebas usa un esquema aleatorio. No migres ni arranques servidores. Pasa test y build por la cola.
++   El lanzador antepone las reglas y usa el plugin oficial
+    (`codex-companion.mjs task --write --cwd <worktree> --prompt-file PROMPT.md`), apaga el broker
+    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
+    Antes de lanzar borra el resultado anterior. El recibo solo copia y acredita un archivo escrito desde el inicio de la ejecución.
+@@ -47,13 +50,10 @@ aplicables y las lista en «## Skills usadas» de RESULTADO.md (D23). Comprobado
+    El lint rechaza un recibo con otros archivos (scripts incluidos) o sin esa línea.
+    Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama (se niega si son de otra tarjeta o hay cambios fuera de `tmp_codex/`, T59); el ENCARGO lleva los hallazgos.
+ 6. **Integrar**: `node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <rutas>]` comitea cada tarjeta con
+-   su trailer, rebasa en cadena, verifica una vez la punta, exige el 85 % por archivo, avanza `main` y cierra. A mano solo tras un fallo de git o de D21
++   su trailer, rebasa en cadena, verifica una vez la punta, exige el 85 % por archivo puntuable, avanza `main` y cierra. A mano solo tras un fallo de git o de D21
+    (nunca de la puerta por archivo), y también con el 85 % de cada archivo antes de `merge --ff-only` y `cerrar`.
+-   `.projectmem/summary.md` no se versiona: projectmem lo reescribe tras cada commit y no bloquea rebases ni cierres.
++   Un lote solo web puede carecer de `mutation.json` del núcleo. Stryker web queda para H05.
++   La limpieza de main excluye los recibos. `.projectmem/summary.md` no se versiona.
+ 
+ Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
+-Error conocido: [[codex-broker-vivo]].
+-
+-Auditoría cruzada (D33): [[auditoria-cruzada]].
+-
+-Trampas comprobadas al integrar: [[trampas-encargos]].
++Véanse [[codex-broker-vivo]], [[auditoria-cruzada]] (D33) y [[trampas-encargos]].
+diff --git a/herramientas/carriles.json b/herramientas/carriles.json
+new file mode 100644
+index 0000000..90ca16f
+--- /dev/null
++++ b/herramientas/carriles.json
+@@ -0,0 +1,48 @@
++{
++  "carriles": {
++    "0": {
++      "rutas": [
++        "herramientas/", "tests/herramientas/", "lefthook.yml", ".github/",
++        "eslint.config.mjs", "tsconfig.json", "vitest.config.ts", "stryker*.json",
++        "next.config.ts", "knip.json", ".jscpd.json", "commitlint.config.mjs",
++        ".gitignore", ".graphifyignore", ".graphifyrc", "docker-compose.yml", "pnpm-workspace.yaml",
++        "web/config/nucleo.ts", "web/config/indice.ts", "web/scripts/", "docs/web/"
++      ],
++      "web": ["nucleo", "bd"]
++    },
++    "A": {
++      "rutas": [
++        "src/core/", "src/sources/", "src/indice/", "src/pipeline/", "src/llm/",
++        "src/server/", "src/cache/", "src/domain/", "src/comprobador/", "src/avisos/", "app/", "eval/"
++      ],
++      "web": ["boe", "chat", "normas", "comprobador", "avisos"],
++      "resto": ["tests/"]
++    },
++    "B": {
++      "rutas": ["src/expediente/", "src/salida/", "src/reid/", "taller/", "web/contratos/motor.ts", "web/config/motor.ts"],
++      "web": ["motor"]
++    },
++    "C": {
++      "rutas": ["src/plazos/", "web/lib/mesa.ts"],
++      "web": ["expedientes", "documentos", "agenda", "clientes", "redaccion", "despacho", "mesa", "visor", "copia"]
++    },
++    "D": {
++      "rutas": ["complementos/word/", "web/contratos/salidas.ts", "web/app/api/v1/"],
++      "web": ["integraciones", "correo", "salidas"]
++    },
++    "E": {
++      "rutas": ["infra/", "web/config/planes.ts"],
++      "web": ["cuenta", "auth", "sesion", "legal", "precios", "metodo", "creditos", "ui", "arte"],
++      "resto": ["web/*", "web/componentes/*", "web/app/*", "web/lib/*"]
++    }
++  },
++  "planos": ["web/pruebas/", "web/recorridos/", "docs/conocimiento/", "docs/evidencia/"],
++  "compartidos": [
++    "package.json", "pnpm-lock.yaml", "web/package.json", "web/pnpm-lock.yaml",
++    "db/migrations/", "web/migraciones/", ".env.example", "web/.env.example",
++    "docs/README.md", "docs/PLANES.md", "docs/DECISIONES.md", "CLAUDE.md",
++    "eval/PRERREGISTRO.md", ".projectmem/", "herramientas/carriles.json",
++    "AGENTS.md", ".agents/", ".claude/", ".codex/", "docs/GLOSARIO.md", "docs/PROMPT_inicio.md",
++    "docs/empresa/", "docs/encargos/", "docs/superpowers/", "web/fixtures/", "web/public/"
++  ]
++}
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index 78862a8..9564ad8 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -2,7 +2,8 @@
+ // NUEVO-PORQUE: ciclo de encargos a Codex por el plugin oficial, con recibo y broker apagado (D7).
+ // Uso (desde la raíz del repo):
+ //   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-wt-<slug> + recibo con ENCARGO.md
+-//   node herramientas/codex.mjs comprobar <TARJETA>         secciones obligatorias y huecos
++//   node herramientas/codex.mjs comprobar <TARJETA>         secciones, huecos, carril y archivos permitidos
++//   node herramientas/codex.mjs carriles                   comprueba las rutas versionadas
+ //   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.3-astra; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
+ //   node herramientas/codex.mjs estado                      trabajos del plugin
+ //   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
+@@ -16,7 +17,8 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
+ import { createHash, randomUUID } from "node:crypto";
+ import { fileURLToPath, pathToFileURL } from "node:url";
+ import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
+-  MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
++  archivosDe, esAuditoria, esWeb, comprobarCarriles, MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
++import { prepararEntornoWeb, entornoSinVariablesWeb } from "./lib/verificar.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
+   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
+@@ -45,6 +47,14 @@ function reciboDe(tarjeta) {
+   return { dir, inicio: JSON.parse(fs.readFileSync(path.join(dir, "INICIO.json"), "utf8")) };
+ }
+ 
++function inicios() {
++  return (fs.existsSync(RECIBOS) ? fs.readdirSync(RECIBOS, { withFileTypes: true }) : [])
++    .filter((entrada) => entrada.isDirectory())
++    .map((entrada) => path.join(RECIBOS, entrada.name, "INICIO.json"))
++    .filter((archivo) => fs.existsSync(archivo))
++    .map((archivo) => ({ ...JSON.parse(fs.readFileSync(archivo, "utf8")), dir: path.dirname(archivo) }));
++}
++
+ function preparar(tarjeta, slug, auditoria) {
+   if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug ?? "")) fallar("slug no válido (minúsculas, dígitos y guiones)");
+   const dir = path.join(RECIBOS, nombreRecibo(new Date(), tarjeta));
+@@ -56,11 +66,7 @@ function preparar(tarjeta, slug, auditoria) {
+   if (existe && auditoria) fallar(`la rama ${rama} ya existe; revisa el encargo de auditoría antes de repetirlo`);
+   if (existe && !fs.existsSync(worktree)) fallar(`la rama ${rama} existe sin worktree; revísala a mano`);
+   if (existe) {
+-    const recibos = (fs.existsSync(RECIBOS) ? fs.readdirSync(RECIBOS, { withFileTypes: true }) : [])
+-      .filter((entrada) => entrada.isDirectory())
+-      .map((entrada) => path.join(RECIBOS, entrada.name, "INICIO.json"))
+-      .filter((archivo) => fs.existsSync(archivo))
+-      .map((archivo) => JSON.parse(fs.readFileSync(archivo, "utf8")));
++    const recibos = inicios();
+     // Conserva los dos caracteres de estado que git() recortaría con trim().
+     const sucio = execFileSync("git", ["-C", worktree, "status", "--porcelain"], { encoding: "utf8" });
+     const motivo = motivoReutilizacion({ tarjeta, rama, recibos, sucio, worktree });
+@@ -141,12 +147,44 @@ function auditado(destino) {
+   console.log(`AUDITADO_HASTA: ${hash}`);
+ }
+ 
++function carriles() {
++  const rutas = execFileSync("git", ["-C", RAIZ, "ls-files", "-z"], {
++    encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
++  }).split("\0").filter(Boolean);
++  const fallos = comprobarCarriles(rutas);
++  for (const fallo of fallos) console.log(fallo);
++  console.log(`${rutas.length} rutas, ${fallos.length} sin asignación única`);
++  if (fallos.length) process.exitCode = 1;
++}
++
++// Tras un reencargo solo el último recibo del worktree mantiene su reserva.
++function archivosOcupados(actual) {
++  const vivos = new Set(git(RAIZ, "worktree", "list", "--porcelain", "-z").split("\0")
++    .filter((dato) => dato.startsWith("worktree ")).map((dato) => dato.slice(9)));
++  vivos.delete(actual);
++  const ultimos = new Map();
++  for (const recibo of inicios()) {
++    const { worktree, creado_utc } = recibo;
++    if (!vivos.has(worktree) || !fs.existsSync(worktree)) continue;
++    if (!ultimos.has(worktree) || creado_utc > ultimos.get(worktree).creado_utc) ultimos.set(worktree, recibo);
++  }
++  const ocupados = new Map();
++  for (const { dir, tarjeta } of ultimos.values()) {
++    if (esAuditoria(tarjeta)) continue;
++    const texto = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
++    for (const ruta of archivosDe(texto)) ocupados.set(ruta, tarjeta);
++  }
++  return ocupados;
++}
++
+ function comprobar(tarjeta) {
+-  const { dir } = reciboDe(tarjeta);
+-  const problemas = comprobarEncargo(fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8"));
++  const { dir, inicio } = reciboDe(tarjeta);
++  const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
++  const ocupados = esAuditoria(tarjeta) ? new Map() : archivosOcupados(inicio.worktree);
++  const problemas = comprobarEncargo(encargo, { tarjeta, ocupados });
+   for (const p of problemas) console.log(`- ${p}`);
+   console.log(problemas.length ? "encargo NO listo" : "encargo listo");
+-  return problemas.length === 0;
++  return problemas.length ? null : { encargo, dir, inicio };
+ }
+ 
+ async function apagarProcesos(cwd, script, hijo) {
+@@ -177,8 +215,8 @@ function opcion(args, nombre) {
+   return i >= 0 ? args[i + 1] : undefined;
+ }
+ 
+-async function ejecutarCompanion(orden, { cwd, log, timeout, script }) {
+-  const hijo = spawn(process.execPath, orden, { cwd, stdio: ["ignore", log, log] });
++async function ejecutarCompanion(orden, { cwd, log, timeout, script, env }) {
++  const hijo = spawn(process.execPath, orden, { cwd, env, stdio: ["ignore", log, log] });
+   let vencido = false;
+   let corte;
+   let limpieza;
+@@ -206,13 +244,13 @@ async function ejecutarCompanion(orden, { cwd, log, timeout, script }) {
+ }
+ 
+ async function lanzar(tarjeta, args) {
+-  if (!comprobar(tarjeta)) fallar("corrige el ENCARGO antes de lanzar");
+-  const { dir, inicio } = reciboDe(tarjeta);
++  const listo = comprobar(tarjeta);
++  if (!listo) fallar("corrige el ENCARGO antes de lanzar");
++  const { dir, inicio, encargo } = listo;
+   const mcp = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { cwd: inicio.worktree, encoding: "utf8" }));
+   const activos = mcpActivos(mcp);
+   if (activos.length) fallar(`D22: el encargo debe ir sin MCP y hay activos (${activos.join(", ")}); revisa .codex/config.toml`);
+   const script = companion();
+-  const encargo = fs.readFileSync(path.join(dir, "ENCARGO.md"), "utf8");
+   const promptRuta = path.join(dir, "PROMPT.md");
+   const modelo = MODELO_CODEX;              // D24: siempre el mismo modelo
+   const esfuerzo = esfuerzoDe(encargo);     // D24: según «Complejidad:» del encargo
+@@ -227,13 +265,25 @@ async function lanzar(tarjeta, args) {
+   try {
+     const base = git(inicio.worktree, "merge-base", "HEAD", "refs/heads/main");
+     fs.writeFileSync(promptRuta, componerPrompt(encargo));
+-    await ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal });
++    await ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal, bloqueo });
++  } finally {
++    fs.rmSync(bloqueo, { recursive: true, force: true });
++  }
++}
++
++async function ejecutarConEntorno(orden, opciones, bloqueo, web) {
++  if (!web) return ejecutarCompanion(orden, opciones);
++  const error = prepararEntornoWeb(opciones.cwd, bloqueo);
++  if (error) throw new Error(error);
++  try {
++    return await ejecutarCompanion(orden, { ...opciones, env: entornoSinVariablesWeb(process.env) });
+   } finally {
+-    fs.rmdirSync(bloqueo);
++    // Retirar antes de git add, incluso si el encargo cambió .gitignore.
++    fs.rmSync(path.join(opciones.cwd, "web/.env.local"), { force: true });
+   }
+ }
+ 
+-async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal }) {
++async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, modelo, esfuerzo, timeout, script, temporal, bloqueo }) {
+   const resultado = path.join(temporal, "RESULTADO.md");
+   const entrega = path.join(dir, "RESULTADO.md");
+   fs.rmSync(resultado, { force: true });
+@@ -241,9 +291,9 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, mod
+   fs.rmSync(path.join(dir, "META.json"), { force: true });
+   const t0 = Date.now();
+   const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
+-  const { rc, vencido, brokerCerrado } = await ejecutarCompanion(orden, {
+-    cwd: inicio.worktree, log, timeout, script,
+-  }).finally(() => fs.closeSync(log));
++  const opciones = { cwd: inicio.worktree, log, timeout, script };
++  const { rc, vencido, brokerCerrado } = await ejecutarConEntorno(orden, opciones, bloqueo, esWeb(encargo))
++    .finally(() => fs.closeSync(log));
+ 
+   const estado = fs.lstatSync(resultado, { throwIfNoEntry: false });
+   const resultadoActual = Boolean(estado?.isFile() && estado.mtimeMs > t0);
+@@ -370,7 +420,7 @@ function aplicarTarjeta(plan, punta) {
+   return git(worktree, "rev-parse", "HEAD");
+ }
+ 
+-function verificarPunta(temporal, punta, main, forzar = false) {
++function verificarPunta(temporal, punta, main, { forzar = false, soloWeb = false } = {}) {
+   // verificar push destruye su copia del árbol al salir. Conserva el informe justo
+   // después de la única llamada a pnpm verificar, en el mismo directorio que la produjo.
+   const informe = path.join(temporal, "mutation.json");
+@@ -378,7 +428,7 @@ function verificarPunta(temporal, punta, main, forzar = false) {
+ PATH="$N8N_INTEGRAR_PATH"
+ export PATH
+ pnpm "$@" || exit $?
+-if [ "$#" -eq 1 ] && [ "$1" = verificar ]; then
++if [ "$#" -eq 1 ] && [ "$1" = verificar ] && [ -f reports/mutation/mutation.json ]; then
+   cp reports/mutation/mutation.json "$N8N_INTEGRAR_INFORME"
+ fi
+ `, { mode: 0o700 });
+@@ -403,6 +453,7 @@ fi
+     throw new Error(`falla verificar push (${verificacion.error?.message ?? verificacion.status}); revisa la comprobación indicada arriba`);
+   }
+   if (fs.existsSync(informe)) return JSON.parse(fs.readFileSync(informe, "utf8"));
++  if (soloWeb) return null;
+   if (!forzar && /^producto ya verificado en (?:[a-f0-9]{40}|[a-f0-9]{64})$/m.test(salida)) return null;
+   throw new Error("verificar push no produjo el informe JSON de Stryker");
+ }
+@@ -457,7 +508,8 @@ async function verificarPuntuaciones(temporal, punta, main, cambios) {
+     cwd: RAIZ, encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
+   }), punta);
+   const archivo = path.join(directorioVerificados(), `${huella}.stryker.json`);
+-  let informe = verificarPunta(temporal, punta, main);
++  const soloWeb = cambios.every(({ rutas }) => rutas.every((ruta) => ruta.startsWith("web/")));
++  let informe = verificarPunta(temporal, punta, main, { soloWeb });
+   if (informe === null) {
+     if (!rutas.length) return;
+     let guardadas;
+@@ -466,7 +518,7 @@ async function verificarPuntuaciones(temporal, punta, main, cambios) {
+       comprobarPuntuaciones(rutas, guardadas);
+       return;
+     }
+-    informe = verificarPunta(temporal, punta, main, true);
++    informe = verificarPunta(temporal, punta, main, { forzar: true });
+   }
+   const puntuaciones = extraerPuntuaciones(informe);
+   const provisional = `${archivo}.${randomUUID()}.tmp`;
+@@ -532,6 +584,7 @@ async function integrarLote(tarjetas, main, rutas, temporal) {
+ const [orden, ...args] = process.argv.slice(2);
+ switch (orden) {
+   case "preparar": preparar(args[0], args[1]); break;
++  case "carriles": carriles(); break;
+   case "comprobar": process.exitCode = comprobar(args[0]) ? 0 : 1; break;
+   // No ocupa la cola: el encargo casi todo el tiempo espera a la API; su pnpm verificar sí pasa por ella.
+   case "lanzar": await lanzar(args[0], args.slice(1)); break;
+@@ -548,5 +601,5 @@ switch (orden) {
+       fallar(error.message);
+     }
+     break;
+-  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|lanzar|estado|integrar|cerrar|auditar|auditado …", 2);
++  default: fallar("uso: node herramientas/codex.mjs preparar|comprobar|carriles|lanzar|estado|integrar|cerrar|auditar|auditado …", 2);
+ }
+diff --git a/herramientas/lib/codex.mjs b/herramientas/lib/codex.mjs
+index caabe1d..17b9cd2 100644
+--- a/herramientas/lib/codex.mjs
++++ b/herramientas/lib/codex.mjs
+@@ -1,7 +1,8 @@
+ // NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
+ import { execFileSync } from "node:child_process";
+ import { readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+-import { sep } from "node:path";
++import mapa from "../carriles.json" with { type: "json" };
++import { matchesGlob, sep } from "node:path";
+ import { setTimeout as pausa } from "node:timers/promises";
+ 
+ export const SECCIONES_OBLIGATORIAS = [
+@@ -14,7 +15,13 @@ export const SECCIONES_OBLIGATORIAS = [
+ ];
+ 
+ // Se antepone a cada encargo. Recoge los fallos de Codex ya vistos en corpushonduras (D42 allí).
+-export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
++const NUCLEO = `8f. En local, verifica en una base temporal propia del Postgres Docker en 127.0.0.1:5433. La base del proyecto no se toca. Nunca uses otro servidor de la máquina.
++8g. Stryker solo sobre los archivos del encargo, con umbral ≥ 85 %. Usa pnpm verificar --sin-mutantes y nunca el Stryker global.`;
++const WEB = `8f. No abras ni imprimas \`web/.env.local\`: lo escribe el lanzador con tres variables.
++8g. No ejecutes \`db:migrar\`, \`dev\` ni \`start\`: la base \`web\` es compartida y tus tests usan su esquema aleatorio.
++    Pruebas: \`pnpm -C web typecheck\`, \`pnpm -C web lint\`, \`node herramientas/pesado.mjs ejecutar -- pnpm -C web test\` y \`build\` por la misma cola. Stryker de la web con su configuración cuando exista (H05-STRYKER-WEB).`;
++
++const reglas = (reglasProducto) => `# Reglas del coordinador (valen para todo encargo)
+ 
+ 1. Lee AGENTS.md, docs/README.md y las páginas de docs/conocimiento/ que cite el encargo antes de empezar.
+ 2. No hagas commit, push, merge, rebase ni cambios de rama: lo hace el coordinador tras auditar.
+@@ -31,8 +38,7 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
+     lo necesario con grep, head o tail. No vuelques salidas enteras.
+ 8d. Los tests no dependen del .git del repositorio. Compruébalos también con GIT_DIR=/nonexistent.
+ 8e. Las herramientas de herramientas/ son Node puro y no importan TypeScript del producto.
+-8f. En local, verifica en una base temporal propia del Postgres Docker en 127.0.0.1:5433. La base del proyecto no se toca. Nunca uses otro servidor de la máquina.
+-8g. Stryker solo sobre los archivos del encargo, con umbral ≥ 85 %. Usa pnpm verificar --sin-mutantes y nunca el Stryker global.
++${reglasProducto}
+ 8h. Está prohibido llamar a la API de Anthropic.
+ 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.
+ 10. No pares a preguntar: decide de forma conservadora y explica la decisión.
+@@ -50,6 +56,8 @@ export const REGLAS = `# Reglas del coordinador (valen para todo encargo)
+ 
+ `;
+ 
++export const REGLAS = reglas(NUCLEO);
++
+ // D24: Codex trabaja siempre con este modelo; el esfuerzo depende de la complejidad del encargo.
+ export const MODELO_CODEX = "gpt-6.3-astra";
+ const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhigh" };
+@@ -62,7 +70,88 @@ export function esfuerzoDe(texto) {
+   return m ? ESFUERZOS[m[1]] : null;
+ }
+ 
+-export function comprobarEncargo(texto) {
++const areasWeb = ["web/lib/", "web/componentes/", "web/app/", "web/app/api/"];
++const carriles = Object.entries(mapa.carriles).map(([id, { rutas, web, resto = [] }]) => ({
++  id, resto,
++  propias: [
++    ...rutas,
++    ...rutas.filter((ruta) => ruta.startsWith("src/")).map((ruta) => "tests/" + ruta.slice(4)),
++    ...areasWeb.flatMap((base) => web.map((area) => base + area + "/")),
++  ],
++}));
++
++function coincide(ruta, patrones) {
++  return patrones.some((patron) => {
++    if (patron.endsWith("/")) return ruta.startsWith(patron);
++    if (patron.endsWith("/*")) return ruta.slice(0, ruta.lastIndexOf("/") + 1) === patron.slice(0, -1);
++    return patron.includes("*") ? matchesGlob(ruta, patron) : ruta === patron;
++  });
++}
++
++function destinos(ruta) {
++  if (coincide(ruta, mapa.compartidos)) return ["compartido"];
++  if (coincide(ruta, mapa.planos)) return ["plano"];
++  // El resto de tests y los archivos sueltos solo se asignan tras resolver las excepciones.
++  const propios = carriles.filter(({ propias }) => coincide(ruta, propias));
++  const duenos = propios.length ? propios : carriles.filter(({ resto }) => coincide(ruta, resto));
++  return duenos.map(({ id }) => id);
++}
++
++export function comprobarCarriles(rutas) {
++  const fallos = [];
++  for (const ruta of rutas) {
++    const ids = destinos(ruta);
++    if (ids.length !== 1) fallos.push(`${ruta}: ${ids.length ? "varios carriles " + ids.join(", ") : "sin dueño"}`);
++  }
++  return fallos;
++}
++
++// Una lista cerrada, con o sin comillas invertidas. Nunca ignorar una ruta sin comillas
++// al mezclar ambos formatos ni tomar ejemplos de las demás secciones.
++export function archivosDe(texto) {
++  const partes = texto.split(/^## Archivos que puedes tocar[ \t]*\r?$/m);
++  return partes.slice(1).flatMap((parte) => {
++    const lista = parte.split(/^##[ \t]/m, 1)[0];
++    const tokens = lista.match(/`[^`\r\n]+`|[^\s,;]+/g) ?? [];
++    return tokens.filter((token) => !/^(?:[-*+]|y|\.)$/.test(token))
++      .map((token) => token.startsWith("`") && token.endsWith("`") ? token.slice(1, -1) : token.replace(/\.$/, ""));
++  });
++}
++
++export function esWeb(texto) {
++  return archivosDe(texto).some((ruta) => ruta.startsWith("web/"));
++}
++
++export function esAuditoria(tarjeta) {
++  return /^A\d{2,}-AUDITORIA/.test(tarjeta);
++}
++
++function comprobarPropiedad(texto, ocupados) {
++  const declaraciones = texto.match(/^Carril:[^\r\n]*/gm) ?? [];
++  const id = declaraciones[0]?.slice("Carril:".length).trim();
++  if (declaraciones.length !== 1 || !Object.hasOwn(mapa.carriles, id)) {
++    return ["se exige una única línea «Carril: 0|A|B|C|D|E»"];
++  }
++  const archivos = archivosDe(texto);
++  const fallos = [];
++  if (!archivos.length) fallos.push("falta la lista de archivos permitidos");
++  for (const ruta of archivos) {
++    if (ruta === "tmp_codex/RESULTADO.md") continue;
++    if (/[\\*?`{}]/.test(ruta) || ruta.split("/").some((parte) => !parte || parte === "." || parte === "..")) {
++      fallos.push(`${ruta}: indica un archivo concreto relativo al worktree`);
++      continue;
++    }
++    const ids = destinos(ruta);
++    if (ids[0] === "plano") {
++      if (ocupados.has(ruta)) fallos.push(`${ruta}: ya lo lista ${ocupados.get(ruta)}`);
++    } else if (ids.length !== 1 || ids[0] !== id) {
++      fallos.push(`${ruta}: fuera del carril ${id} (${ids.join(", ") || "sin dueño"})`);
++    }
++  }
++  return fallos;
++}
++
++export function comprobarEncargo(texto, { tarjeta = /^# (\S+)/.exec(texto)?.[1], ocupados = new Map() } = {}) {
+   const problemas = [];
+   if (!esfuerzoDe(texto)) problemas.push("se exige una única línea «Complejidad: baja|media|alta|muy alta» (D24)");
+   for (const s of SECCIONES_OBLIGATORIAS) {
+@@ -75,11 +164,12 @@ export function comprobarEncargo(texto) {
+   if (!/No pares a preguntar/.test(texto)) problemas.push("falta «No pares a preguntar»");
+   const huecos = texto.match(/<<[^>]*>>/g) ?? [];
+   if (huecos.length) problemas.push(`quedan ${huecos.length} hueco(s) <<…>> sin rellenar`);
++  if (!problemas.length && !esAuditoria(tarjeta)) problemas.push(...comprobarPropiedad(texto, ocupados));
+   return problemas;
+ }
+ 
+ export function componerPrompt(encargo) {
+-  return REGLAS + encargo;
++  return (esWeb(encargo) ? reglas(WEB) : REGLAS) + encargo;
+ }
+ 
+ export function nombreRecibo(fecha, tarjeta) {
+diff --git a/herramientas/lib/codex.test.mjs b/herramientas/lib/codex.test.mjs
+index b5fc37b..9617fa3 100644
+--- a/herramientas/lib/codex.test.mjs
++++ b/herramientas/lib/codex.test.mjs
+@@ -1,3 +1,5 @@
++import { parseEnv } from "node:util";
++import * as codex from "./codex.mjs";
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import fs from "node:fs";
+@@ -11,8 +13,8 @@ import {
+ 
+ const encargoBueno = [
+   "# T01-ESQUELETO · Esqueleto",
+-  "Complejidad: media",
+-  ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]),
++  "Complejidad: media", "Carril: A",
++  ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, s === "## Archivos que puedes tocar" ? "`src/core/x.ts`" : "texto"]),
+   "No pares a preguntar: decide de forma conservadora y explícalo.",
+ ].join("\n");
+ 
+@@ -79,7 +81,7 @@ test("D24: el esfuerzo sale de la línea «Complejidad:» del encargo", () => {
+ });
+ 
+ test("un encargo sin «Complejidad:» válida no está listo", () => {
+-  const sinComplejidad = SECCIONES_OBLIGATORIAS.map((seccion) => `${seccion}\ntexto`).join("\n\n") + "\nNo pares a preguntar";
++  const sinComplejidad = encargoBueno.replace("Complejidad: media\n", "");
+   assert.ok(comprobarEncargo(sinComplejidad).some((p) => /Complejidad/.test(p)));
+   assert.deepEqual(comprobarEncargo(`Complejidad: media\n${sinComplejidad}`), []);
+ });
+@@ -125,6 +127,8 @@ function repositorioTemporal(t) {
+   fs.mkdirSync(path.join(repo, "herramientas"), { recursive: true });
+   fs.mkdirSync(bin);
+   fs.copyFileSync(path.join(raiz, "herramientas/codex.mjs"), path.join(repo, "herramientas/codex.mjs"));
++  const mapa = "herramientas/carriles.json";
++  fs.copyFileSync(path.join(raiz, mapa), path.join(repo, mapa));
+   fs.cpSync(path.join(raiz, "herramientas/lib"), path.join(repo, "herramientas/lib"), {
+     recursive: true, filter: (ruta) => !ruta.endsWith(".test.mjs"),
+   });
+@@ -163,6 +167,7 @@ fs.appendFileSync(path.join(process.env.HOME, 'verificaciones'), process.argv[2]
+ if (process.argv.includes('--forzar-producto')) fs.appendFileSync(path.join(process.env.HOME, 'forzado'), 'sí');
+ else if (process.env.PRUEBA_CACHE) { console.log('producto ya verificado en ' + 'a'.repeat(40)); process.exit(0); }
+ if (process.env.PRUEBA_FALLO) { console.error('verificar: falla la comprobación de cobertura'); process.exit(1); }
++if (process.env.PRUEBA_SIN_INFORME) process.exit(0);
+ const copia = fs.mkdtempSync(path.join(process.env.HOME, 'copia-'));
+ try { execFileSync('pnpm', ['verificar'], { cwd: copia }); }
+ finally { fs.rmSync(copia, { recursive: true }); }
+@@ -403,3 +408,157 @@ test("rechaza cambios fuera de tmp_codex y muestra la ruta", () => {
+ test("permite cambios limitados a tmp_codex", () => {
+   assert.equal(motivoReutilizacion({ ...reencargo, sucio: "?? tmp_codex/RESULTADO.md" }), null);
+ });
++
++const encargoDe = (carril, lista) => encargoBueno.replace("Carril: A", "Carril: " + carril)
++  .replace("`src/core/x.ts`", lista);
++
++for (const declaracion of ["", "Carril: X", "Carril: A\nCarril: B", "Carril: A extra"]) {
++  test("D28 exige un único carril válido " + JSON.stringify(declaracion), () => {
++    assert.match(comprobarEncargo(encargoBueno.replace("Carril: A", declaracion)).join(), /Carril/);
++  });
++}
++
++const propios = {
++  0: ["herramientas/lib/x.mjs", "tests/herramientas/x.ts", "stryker.web.json", ".github/workflows/x.yml",
++    "web/app/api/nucleo/x.ts", "web/lib/bd/x.ts", "web/config/indice.ts", "docs/web/x.md"],
++  A: ["tests/core/x.ts", "tests/ui/x.ts", "tests/live/x.ts", "src/avisos/x.ts", "web/lib/boe/x.ts", "app/x.ts"],
++  B: ["tests/reid/x.ts", "web/componentes/motor/x.ts", "web/config/motor.ts", "web/contratos/motor.ts"],
++  C: ["tests/plazos/x.ts", "web/lib/mesa.ts", "web/app/api/copia/x.ts", "web/lib/agenda/x.ts"],
++  D: ["web/contratos/salidas.ts", "web/app/api/v1/x.ts", "complementos/word/x.ts"],
++  E: ["web/README.md", "web/lib/csp.ts", "web/app/layout.tsx", "web/componentes/Inicio.tsx", "web/app/legal/x.ts"],
++};
++for (const [carril, rutas] of Object.entries(propios)) {
++  test("D28 los archivos del carril " + carril + " tienen un solo dueño", () => {
++    for (const ruta of rutas) {
++      assert.deepEqual(comprobarEncargo(encargoDe(carril, "- " + ruta)), [], ruta);
++      const otro = carril === "A" ? "E" : "A";
++      const lista = "`tmp_codex/RESULTADO.md`, `" + ruta + "`.";
++      assert.ok(comprobarEncargo(encargoDe(otro, lista)).join().includes(ruta), ruta);
++    }
++  });
++}
++
++test("D28 los compartidos prevalecen sobre los prefijos y archivos sueltos", () => {
++  for (const [carril, ruta] of [["0", "herramientas/carriles.json"], ["A", "eval/PRERREGISTRO.md"],
++    ["E", "web/package.json"], ["E", "web/.env.example"], ["B", "web/migraciones/01.sql"], ["A", "package.json"]]) {
++    assert.match(comprobarEncargo(encargoDe(carril, ruta)).join(), /compartido|coordinador/i, ruta);
++  }
++});
++
++test("D28 no se admiten rutas ambiguas ni listas vacías", () => {
++  for (const lista of ["", "src/core/../../package.json", "src/core/*.ts", "src/core/", "web/pruebas/",
++    "`src/core/x.ts` y src/plazos/x.ts", "src/core/x.ts, package.json", "sin-dueno.txt"]) {
++    assert.ok(comprobarEncargo(encargoDe("A", lista)).length, lista);
++  }
++});
++
++test("D33 exime solo al identificador de auditoría del recibo", () => {
++  const texto = encargoDe("A", "package.json").replace("Carril: A", "").replace("T01-ESQUELETO", "A12-AUDITORIA-B");
++  assert.deepEqual(comprobarEncargo(texto), []);
++  assert.ok(comprobarEncargo(texto, { tarjeta: "T01-ESQUELETO" }).length);
++});
++
++test("carriles identifica rutas por asignar sin consultar Git", () => {
++  assert.equal(typeof codex.comprobarCarriles, "function");
++  const rutas = [...Object.values(propios).flat(), "web/pruebas/x.ts", "docs/evidencia/x.md", "package.json"];
++  assert.deepEqual(codex.comprobarCarriles(rutas), []);
++  const sinCarrilEnElPlan = ["docs/encargos/RECIBOS/x/ENCARGO.md", "docs/superpowers/plans/x.md",
++    "docs/empresa/x.md", "AGENTS.md", ".agents/skills/x/SKILL.md", "web/public/fotos/x.jpg", "web/fixtures/x.sse"];
++  assert.deepEqual(codex.comprobarCarriles(sinCarrilEnElPlan), []);
++  for (const ruta of sinCarrilEnElPlan) assert.match(comprobarEncargo(encargoDe("E", ruta)).join(), /compartido/);
++  const fallos = codex.comprobarCarriles([...rutas, "src/sin-dueno/x.ts"]);
++  assert.equal(fallos.length, 1);
++  assert.match(fallos[0], /src\/sin-dueno\/x.ts/);
++});
++
++test("comprobar reserva planos solo mientras el otro worktree siga vivo", (t) => {
++  const f = repositorioTemporal(t);
++  const a = f.tarjeta(1);
++  const b = f.tarjeta(2);
++  const lista = ["web/pruebas/x.ts", "web/recorridos/y.ts", "docs/conocimiento/paginas/x.md", "docs/evidencia/z.md"]
++    .map((ruta) => "`" + ruta + "`").join(",\n");
++  f.escribir(a.recibo + "/ENCARGO.md", encargoDe("A", lista + ",\n`tmp_codex/RESULTADO.md`"));
++  f.escribir(b.recibo + "/ENCARGO.md", encargoDe("B", lista + ",\n`tmp_codex/RESULTADO.md`"));
++  const comprobar = () => f.ejecutar(["comprobar", a.id]);
++  const conflicto = comprobar();
++  assert.equal(conflicto.status, 1, conflicto.stdout);
++  for (const ruta of lista.replaceAll("`", "").split(",\n")) assert.ok(conflicto.stdout.includes(ruta), conflicto.stdout);
++  assert.match(conflicto.stdout, /T02-LOTE/);
++  assert.doesNotMatch(conflicto.stdout, /RESULTADO/);
++  f.escribir(b.recibo + "/ENCARGO.md", encargoDe("B", "web/pruebas/otro.ts, tmp_codex/RESULTADO.md"));
++  assert.equal(comprobar().status, 0);
++  f.escribir(b.recibo + "/ENCARGO.md", encargoDe("B", lista));
++  f.git(f.repo, "worktree", "remove", "--force", b.worktree);
++  const libre = comprobar();
++  assert.equal(libre.status, 0, libre.stdout + libre.stderr);
++});
++
++test("las tres reglas web reemplazan 8f y 8g solo si la lista incluye web/", () => {
++  assert.equal(componerPrompt(encargoBueno + "\nweb/README.md"), REGLAS + encargoBueno + "\nweb/README.md");
++  const prompt = componerPrompt(encargoDe("A", "`src/core/x.ts`, `web/lib/chat/y.ts`"));
++  for (const regla of [
++    "No abras ni imprimas `web/.env.local`: lo escribe el lanzador con tres variables.",
++    "No ejecutes `db:migrar`, `dev` ni `start`: la base `web` es compartida y tus tests usan su esquema aleatorio.",
++    "Pruebas: `pnpm -C web typecheck`, `pnpm -C web lint`, `node herramientas/pesado.mjs ejecutar -- pnpm -C web test` y `build` por la misma cola. Stryker de la web con su configuración cuando exista (H05-STRYKER-WEB).",
++  ]) assert.ok(prompt.includes(regla), regla);
++  assert.doesNotMatch(prompt, /127\.0\.0\.1:5433|--sin-mutantes/);
++  assert.match(prompt, /prohibido llamar a la API de Anthropic/);
++});
++
++test("lanzar prepara solo las tres variables web en el worktree sin revelarlas", (t) => {
++  const f = repositorioTemporal(t);
++  const a = f.tarjeta(1);
++  f.escribir(a.recibo + "/ENCARGO.md", encargoDe("A", "web/pruebas/x.test.ts"));
++  f.escribir("wt1/web/pruebas/x.test.ts", "");
++  f.escribir("origen", "WEB_DATABASE_URL=postgres://ejemplo/web\nWEB_BOE_DATABASE_URL=postgres://ejemplo/chat\nOTRA=ajena");
++  f.escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
++  const plugin = ".claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
++  f.escribir(plugin + "/lib/broker-lifecycle.mjs", "export const loadBrokerSession = () => null;");
++  f.escribir(plugin + "/codex-companion.mjs", `import fs from 'node:fs';
++    import { parseEnv } from 'node:util';
++    const datos = fs.readFileSync("web/.env.local", "utf8");
++    if (!fs.statSync(parseEnv(datos).WEB_ALMACEN_DIR).isDirectory()) process.exit(2);
++    fs.writeFileSync("tmp_codex/observado", datos);
++    if (process.env.WEB_DATABASE_URL || process.env.N8N_WEB_ENV) console.log("heredada");`);
++  const lanzar = () => f.ejecutar(["lanzar", a.id], { N8N_WEB_ENV: path.join(f.caja, "origen"), WEB_DATABASE_URL: "heredada" });
++  const r = lanzar();
++  assert.equal(r.status, 0, r.stdout + r.stderr);
++  const leer = (nombre) => fs.readFileSync(path.join(f.caja, a.recibo, nombre), "utf8");
++  assert.match(leer("PROMPT.md"), /No abras ni imprimas/);
++  assert.doesNotMatch(r.stdout + r.stderr + leer("PROMPT.md") + leer("codex.diff") + leer("codex_salida.log"), /postgres:|ajena|heredada/);
++  const datos = parseEnv(fs.readFileSync(path.join(a.worktree, "tmp_codex/observado"), "utf8"));
++  assert.deepEqual(datos, { WEB_DATABASE_URL: "postgres://ejemplo/web", WEB_BOE_DATABASE_URL: "postgres://ejemplo/chat",
++    WEB_ALMACEN_DIR: datos.WEB_ALMACEN_DIR });
++  assert.ok(datos.WEB_ALMACEN_DIR.startsWith(path.join(a.worktree, "tmp_codex/")));
++  assert.ok(!fs.existsSync(datos.WEB_ALMACEN_DIR));
++  assert.ok(!fs.existsSync(path.join(a.worktree, "web/.env.local")));
++  assert.equal(lanzar().status, 0);
++  f.escribir("wt1/web/.env.local", "existente");
++  assert.notEqual(lanzar().status, 0);
++  assert.equal(fs.readFileSync(path.join(a.worktree, "web/.env.local"), "utf8"), "existente");
++});
++
++for (const soloWeb of [true, false]) {
++  test("integrar sin mutation.json " + (soloWeb ? "acepta solo web" : "protege el núcleo"), (t) => {
++    const f = repositorioTemporal(t);
++    const a = f.tarjeta(1);
++    const ruta = "web/lib/chat/x.ts";
++    f.escribir("wt1/" + ruta, "export {};");
++    if (soloWeb) fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
++    const r = f.ejecutar(["integrar", a.id, "--autor-claude", ruta], { PRUEBA_SIN_INFORME: "1" });
++    assert.equal(r.status, soloWeb ? 0 : 1, r.stdout + r.stderr);
++    assert.ok(fs.existsSync(path.join(f.caja, "verificaciones")));
++    if (!soloWeb) assert.match(r.stderr, /informe/);
++  });
++}
++
++test("la CLI carriles avisa de rutas sin dueño en el índice", (t) => {
++  const f = repositorioTemporal(t);
++  const inicial = f.ejecutar(["carriles"]);
++  assert.equal(inicial.status, 0, inicial.stdout + inicial.stderr);
++  f.escribir("repo/desconocido/a b.ts", "");
++  f.git(f.repo, "add", "desconocido");
++  const r = f.ejecutar(["carriles"]);
++  assert.equal(r.status, 1);
++  assert.match(r.stdout + r.stderr, /desconocido\/a b.ts/);
++});
+diff --git a/herramientas/lib/frontera.test.mjs b/herramientas/lib/frontera.test.mjs
+index c7fc90b..8136159 100644
+--- a/herramientas/lib/frontera.test.mjs
++++ b/herramientas/lib/frontera.test.mjs
+@@ -197,11 +197,12 @@ test("P2-15: lanzar elimina el resultado anterior y acredita solo uno de la ejec
+   const recibo = "docs/encargos/RECIBOS/20261211_T21-FIXTURE";
+   const resultado = "tmp_codex/RESULTADO.md";
+   escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
+-  for (const nombre of ["ayuda", "auditoria", "codex"]) {
++  escribir("herramientas/carriles.json", leer("herramientas/carriles.json"));
++  for (const nombre of ["ayuda", "auditoria", "codex", "verificar"]) {
+     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
+   }
+   escribir(`${recibo}/ENCARGO.md`, [
+-    "Complejidad: media", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]), "No pares a preguntar",
++    "Complejidad: media", "Carril: 0", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "herramientas/x.mjs"]), "No pares a preguntar",
+   ].join("\n"));
+   escribir(`${recibo}/INICIO.json`, JSON.stringify({ worktree: dir }));
+   escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
+@@ -245,12 +246,13 @@ test("lanzar genera el diff contra main tras rebasar un encargo", (t) => {
+   git("symbolic-ref", "HEAD", "refs/heads/main");
+   escribir(".gitignore", "tmp_codex/\ndocs/encargos/RECIBOS/\n");
+   escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
+-  for (const nombre of ["ayuda", "auditoria", "codex"]) {
++  escribir("herramientas/carriles.json", leer("herramientas/carriles.json"));
++  for (const nombre of ["ayuda", "auditoria", "codex", "verificar"]) {
+     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
+   }
+   const recibo = "docs/encargos/RECIBOS/20261211_T40-FIXTURE";
+   escribir(`${recibo}/ENCARGO.md`, [
+-    "Complejidad: media", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "texto"]), "No pares a preguntar",
++    "Complejidad: media", "Carril: 0", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "herramientas/x.mjs"]), "No pares a preguntar",
+   ].join("\n"));
+   git("add", ".");
+   git("commit", "-m", "Inicial");
+diff --git a/herramientas/lib/verificar.mjs b/herramientas/lib/verificar.mjs
+index 0cd7f14..46b0d13 100644
+--- a/herramientas/lib/verificar.mjs
++++ b/herramientas/lib/verificar.mjs
+@@ -1,9 +1,44 @@
+ // NUEVO-PORQUE: T30. El contrato de los grupos de CI se comprueba sin lanzar herramientas.
+ import { createHash, randomUUID } from "node:crypto";
++import { execFileSync } from "node:child_process";
++import { parseEnv } from "node:util";
+ import { homedir } from "node:os";
+ import fs from "node:fs";
+ import path from "node:path";
+ 
++export function entornoSinVariablesWeb(env) {
++  const entornoWeb = { ...env };
++  for (const clave of Object.keys(entornoWeb)) {
++    if (/^(WEB_|AUTH_|N8N_WEB_ENV$)/.test(clave)) delete entornoWeb[clave];
++  }
++  return entornoWeb;
++}
++
++export function prepararEntornoWeb(cwd, temporal = path.dirname(cwd)) {
++  const origen = process.env.N8N_WEB_ENV || path.resolve(
++    execFileSync("git", ["-C", path.resolve(import.meta.dirname, "../.."), "rev-parse", "--path-format=absolute", "--git-common-dir"], {
++      encoding: "utf8",
++    }).trim(), "../web/.env.local");
++  let variables;
++  try {
++    variables = parseEnv(fs.readFileSync(origen, "utf8"));
++  } catch {
++    return "web: no se pudo leer el origen de N8N_WEB_ENV (por defecto web/.env.local del repositorio principal)";
++  }
++  const lineas = [];
++  for (const clave of ["WEB_DATABASE_URL", "WEB_BOE_DATABASE_URL"]) {
++    const valor = variables[clave];
++    if (!valor?.trim() || /[\r\n"\\]/.test(valor)) return `web: falta ${clave} o es inválida en N8N_WEB_ENV`;
++    lineas.push(`${clave}="${valor}"`);
++  }
++  const almacen = fs.mkdtempSync(path.join(temporal, "almacen-"));
++  lineas.push(`WEB_ALMACEN_DIR="${almacen}"`);
++  const web = path.join(cwd, "web");
++  if (!fs.lstatSync(web).isDirectory()) return "web: se esperaba un directorio en la copia";
++  fs.writeFileSync(path.join(web, ".env.local"), lineas.join("\n") + "\n", { flag: "wx", mode: 0o600 });
++  return null;
++}
++
+ export const comprobacionesRepo = [
+   "herramientas", "saber", "gitleaks", "tamaño", "actionlint", "lychee", "osv",
+ ];
+diff --git a/herramientas/verificar.mjs b/herramientas/verificar.mjs
+index c44cd32..034c3b3 100644
+--- a/herramientas/verificar.mjs
++++ b/herramientas/verificar.mjs
+@@ -15,10 +15,9 @@ import path from "node:path";
+ import { execFileSync, spawnSync } from "node:child_process";
+ import { createRequire } from "node:module";
+ import { fileURLToPath } from "node:url";
+-import { parseEnv } from "node:util";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import {
+-  comprobacionesRepo, directorioVerificados, huellaProducto, huellaWeb, seleccionarComprobaciones, verificarProductoPush,
++  prepararEntornoWeb, entornoSinVariablesWeb, comprobacionesRepo, directorioVerificados, huellaProducto, huellaWeb, seleccionarComprobaciones, verificarProductoPush,
+ } from "./lib/verificar.mjs";
+ 
+ if (process.argv[2] !== "producto") ayudaSiSePide(import.meta.url);
+@@ -135,37 +134,11 @@ function mutaciones(oid, completa, env) {
+   return resultado.status ?? 1;
+ }
+ 
+-function prepararEntornoWeb(cwd) {
+-  const origen = entorno.N8N_WEB_ENV || path.resolve(
+-    git("rev-parse", "--path-format=absolute", "--git-common-dir").trim(), "../web/.env.local");
+-  let variables;
+-  try {
+-    variables = parseEnv(fs.readFileSync(origen, "utf8"));
+-  } catch {
+-    return "web: no se pudo leer el origen de N8N_WEB_ENV (por defecto web/.env.local del repositorio principal)";
+-  }
+-  const lineas = [];
+-  for (const clave of ["WEB_DATABASE_URL", "WEB_BOE_DATABASE_URL"]) {
+-    const valor = variables[clave];
+-    if (!valor?.trim() || /[\r\n"\\]/.test(valor)) return `web: falta ${clave} o es inválida en N8N_WEB_ENV`;
+-    lineas.push(`${clave}="${valor}"`);
+-  }
+-  const almacen = fs.mkdtempSync(path.join(path.dirname(cwd), "almacen-"));
+-  lineas.push(`WEB_ALMACEN_DIR="${almacen}"`);
+-  const web = path.join(cwd, "web");
+-  if (!fs.lstatSync(web).isDirectory()) return "web: se esperaba un directorio en la copia";
+-  fs.writeFileSync(path.join(web, ".env.local"), lineas.join("\n") + "\n", { flag: "wx", mode: 0o600 });
+-  return null;
+-}
+-
+ function verificarWeb(cwd, env) {
+   const fallo = prepararEntornoWeb(cwd);
+   if (fallo) return fallo;
+   // loadEnvFile respeta las variables heredadas. Las de la copia deben prevalecer.
+-  const entornoWeb = { ...env };
+-  for (const clave of Object.keys(entornoWeb)) {
+-    if (/^(WEB_|AUTH_|N8N_WEB_ENV$)/.test(clave)) delete entornoWeb[clave];
+-  }
++  const entornoWeb = entornoSinVariablesWeb(env);
+   for (const orden of ["install", "typecheck", "lint", "test", "build"]) {
+     const args = ["-C", "web", orden];
+     if (orden === "install") args.push("--frozen-lockfile");
