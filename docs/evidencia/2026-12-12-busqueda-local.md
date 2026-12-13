@@ -244,8 +244,8 @@ la base del proyecto: ids 8281-9077 → 797 cargos, 0,604391 €; 9078-9863 → 
   más amplio (se anota en la incidencia). No se atribuye a la concurrencia ni se descarta.
 - **Reintentos y 429**: `resumen.reintentos` 0 en las 12 réplicas, `erroresPipeline` vacío y ninguna causa técnica con
   `estadoHttp` 429. 0 consultas al BOE. *Corrección A09:* eso prueba cero 429 **finales**; nuestro proveedor
-  reintenta los 429 y ciertos 5xx (500, 502, 503 y 529; no 501 ni 504) (`retryRequest`, `src/llm/anthropic.ts:28,77-96,184`; el cliente del SDK va con `maxRetries:
-  0`) y un 429 recuperado no queda en el informe. Que lo hubiera es una
+  reintenta los 429 y ciertos 5xx (500, 502, 503 y 529; no 501 ni 504) (`retryRequest`, `src/llm/anthropic.ts:28,77-96,184`; el cliente del SDK va con `maxRetries: 0`,
+  `src/llm/provider.ts:80`) y un 429 recuperado no queda en el informe. Que lo hubiera es una
   sospecha sin prueba; la regla solo penaliza el no recuperado.
 - **Abstenciones por `reason`** (12 réplicas): `sin_evidencia` 34-47, `auditoria` 5-15, `fecha_por_precisar` 2,
   `llm_no_disponible` 0-2 (las técnicas); **ninguna** `presupuesto` ni `fuente_no_disponible`.
