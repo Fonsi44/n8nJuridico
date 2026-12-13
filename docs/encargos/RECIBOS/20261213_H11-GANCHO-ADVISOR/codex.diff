@@ -1,0 +1,518 @@
+diff --git a/docs/conocimiento/paginas/gancho-advisor.md b/docs/conocimiento/paginas/gancho-advisor.md
+index 4b36d83..e038b51 100644
+--- a/docs/conocimiento/paginas/gancho-advisor.md
++++ b/docs/conocimiento/paginas/gancho-advisor.md
+@@ -1,7 +1,7 @@
+ ---
+ titulo: Gancho del advisor y contador de fallos (D32, T27, T35)
+ fuentes: [herramientas/lib/advisor.mjs, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .claude/settings.json]
+-actualizado: 2026-12-11
++actualizado: 2026-12-13
+ ---
+ 
+ ## Consulta vigente
+@@ -9,9 +9,32 @@ actualizado: 2026-12-11
+ D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**` y `eval/PRERREGISTRO.md`.
+ Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
+ En Bash detecta destinos de escritura con redirecciones, `tee`, `sed -i` y rutas literales en `open` de Python.
+-Ejecuta la orden protegida en una llamada posterior a la consulta. Espera a que la respuesta del advisor
+-quede registrada en la transcripción antes de emitir la llamada Bash o de edición.
+-Solo cuenta una consulta con respuesta del advisor sin error. Caduca con texto del usuario, notificaciones de tareas o resultados Bash de `pnpm verificar`, `eval`, `test`, `mutar` y `node herramientas/verificar.mjs`, vinculados por `tool_use_id`. El feedback interno de Stop conserva la vigencia.
++Emite la orden protegida en una llamada posterior a la consulta, tras recibir la respuesta del advisor.
++Solo cuenta una respuesta válida enlazada a su invocación por id en la transcripción.
++Si falta y la acción exige consulta, el gancho relee la transcripción cada 100 ms hasta ver
++el `tool_use_id` de la acción o llegar a 2 s. Sin id hace hasta tres relecturas cada 300 ms.
++Sale en cuanto acredita la consulta. Las demás acciones no esperan.
++
++## Cuándo se conserva la consulta
++
++El texto del propietario la hace caducar. Se excluyen los mensajes `isMeta`, el resumen de
++compactación y los avisos de tarea con id conocido de subagente, `ctx_execute` o Bash sin
++resultados para D32 (por ejemplo, `lanzar` e `integrar`). Un aviso sin id resoluble sí la anula.
++Tanto el resultado como el aviso de un Bash de `pnpm verificar`, `eval`, `test`, `mutar`
++o `node herramientas/verificar.mjs` la hacen caducar.
++
++Para `lanzar TARJETA` también sirve la última respuesta válida si su fecha es estrictamente
++posterior al último commit del `ENCARGO.md` del recibo más reciente de esa tarjeta, aunque
++haya mensajes o avisos posteriores. Si falta la fecha, falla Git o hay cambios pendientes
++en el encargo, se exige vigencia ordinaria. La excepción solo cubre ese lanzamiento.
++
++## Control de ctx_execute
++
++Con `language: "shell"` se aplican las reglas de Bash, incluida la comprobación del índice
++y de lo que entraría en el commit. En otros lenguajes se exige consulta si el código contiene
++`codex.mjs lanzar` o `pnpm eval`, o combina una ruta protegida con una operación de escritura
++como `open` en modo de escritura, `writeFileSync` o `write_text`.
++Es una guarda contra descuidos, no contra evasión.
+ 
+ ## Fallos repetidos
+ 
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index 25860ed..51a55c6 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -15,8 +15,8 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
+ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+ import { auditoriaAbierta, estadoTrabajo, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+-import { estadoAdvisor, tercerFallo } from "./lib/advisor.mjs";
+-import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion, requiereAdvisor } from "./lib/normas.mjs";
++import { estadoAdvisor, resolverAdvisor, tercerFallo } from "./lib/advisor.mjs";
++import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
+ import { avisosContextMode } from "./lib/salud.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import { leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
+@@ -83,8 +83,8 @@ async function inicio() {
+ const denegar = (motivo) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: motivo } });
+ const contexto = (texto) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: texto } });
+ 
+-function leerAdvisor(d) {
+-  return estadoAdvisor(fs.readFileSync(d.transcript_path, "utf8"));
++function transcripcion(d) {
++  return fs.readFileSync(d.transcript_path, "utf8");
+ }
+ 
+ function archivoFallos(sessionId) {
+@@ -97,7 +97,7 @@ function fallo(d) {
+   try {
+     const clave = claveOrden(d.tool_input?.command, d.error);
+     if (!clave) return;
+-    const { ultimaConsulta } = leerAdvisor(d);
++    const { ultimaConsulta } = estadoAdvisor(transcripcion(d));
+     const archivo = archivoFallos(d.session_id);
+     fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
+     const registro = { clave, ultimaConsulta, id: d.tool_use_id };
+@@ -113,11 +113,29 @@ function gitAdvisor(cwd, args) {
+ 
+ const ACCIONES_TRAS_TERCER_FALLO = new Set(["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent"]);
+ 
++function commitEncargoLimpio(dir, tarjeta) {
++  if (!/^[A-Za-z0-9._-]+$/.test(tarjeta)) return null;
++  try {
++    // Mismo recibo que reciboDe en codex.mjs, también si se reutilizó la tarjeta.
++    const raiz = "docs/encargos/RECIBOS";
++    const recibo = fs.readdirSync(path.join(dir, raiz)).filter((d) => d.endsWith(`_${tarjeta}`)).sort().at(-1);
++    if (!recibo) return null;
++    const ruta = `${raiz}/${recibo}/ENCARGO.md`;
++    if (!fs.statSync(path.join(dir, ruta)).isFile()) return null;
++    const cambios = gitAdvisor(dir, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored", "--", ruta]);
++    if (cambios) return null;
++    return gitAdvisor(dir, ["log", "-1", "--format=%cI", "--", ruta]).trim();
++  } catch {
++    return null; // Sin prueba de un encargo limpio no se concede la excepción.
++  }
++}
++
+ function contextoAdvisor(cwd, home) {
+   let worktrees;
+   return {
+     cwd,
+     home,
++    commitEncargoLimpio,
+     rutaRelativa: (ruta) => {
+       if (ruta.startsWith(RAIZ + path.sep)) return path.relative(RAIZ, ruta);
+       worktrees ??= gitAdvisor(RAIZ, ["worktree", "list", "--porcelain", "-z"]).split("\0")
+@@ -136,7 +154,7 @@ function contextoAdvisor(cwd, home) {
+   };
+ }
+ 
+-function comprobarAdvisor(d) {
++async function comprobarAdvisor(d) {
+   const home = os.homedir();
+   const contexto = contextoAdvisor(d.cwd || RAIZ, home);
+   if (protegeDesactivacion(d, contexto)) {
+@@ -150,7 +168,7 @@ function comprobarAdvisor(d) {
+   }
+   let estado;
+   try {
+-    estado = leerAdvisor(d);
++    estado = await resolverAdvisor(d, contexto, { leer: () => transcripcion(d) });
+   } catch {
+     return { aviso: "D32: transcripción ausente o ilegible. Se permite continuar." };
+   }
+@@ -164,15 +182,16 @@ function comprobarAdvisor(d) {
+       const clave = tercerFallo(historial, estado.ultimaConsulta);
+       if (clave) return { motivo: `D32: tercer fallo de ${clave}; consulta al advisor` };
+     }
+-    if (!estado.vigente && requiereAdvisor(d, contexto)) return { motivo: "D32: consulta antes al advisor" };
++    if (estado.errorIndice) throw estado.errorIndice;
++    if (estado.requiereConsulta) return { motivo: "D32: consulta antes al advisor" };
+     return {};
+   } catch {
+     return { aviso: "D32: no se pudo comprobar el estado de los fallos o del índice. Se permite continuar." };
+   }
+ }
+ 
+-function bash(d) {
+-  const advisor = comprobarAdvisor({ ...d, tool_name: "Bash" });
++async function bash(d) {
++  const advisor = await comprobarAdvisor({ ...d, tool_name: "Bash" });
+   if (advisor.motivo) return denegar(advisor.motivo);
+   const r = evaluarBash(d.tool_input ?? {});
+   if (r) return denegar(r.motivo);
+@@ -180,9 +199,9 @@ function bash(d) {
+ }
+ 
+ // D28: Agent, escritura y web. Antes de editar, pjm precheck se ejecuta solo y su aviso llega al contexto.
+-function herramienta(d) {
++async function herramienta(d) {
+   if (d.tool_name === "Bash") return bash(d);
+-  const advisor = comprobarAdvisor(d);
++  const advisor = await comprobarAdvisor(d);
+   if (advisor.motivo) return denegar(advisor.motivo);
+   const r = evaluarHerramienta(d);
+   if (r?.decision === "deny") return denegar(r.motivo);
+diff --git a/herramientas/lib/advisor.mjs b/herramientas/lib/advisor.mjs
+index 36821cd..29962b8 100644
+--- a/herramientas/lib/advisor.mjs
++++ b/herramientas/lib/advisor.mjs
+@@ -1,4 +1,5 @@
+-import { bashProduceResultado } from "./normas.mjs";
++import { setTimeout as pausa } from "node:timers/promises";
++import { bashProduceResultado, requiereAdvisor } from "./normas.mjs";
+ 
+ // D32: identifica llamadas al advisor y calcula los fallos desde la última consulta.
+ function* registros(lineasJsonl) {
+@@ -7,7 +8,17 @@ function* registros(lineasJsonl) {
+   }
+ }
+ 
+-export function estadoAdvisor(lineasJsonl) {
++function caducaPorTexto(texto, avisosInocuos) {
++  if (texto.startsWith("This session is being continued from a previous conversation")) return false;
++  if (!texto.startsWith("<task-notification>")) return true;
++  const id = /<tool-use-id>\s*([^<\s]+)\s*<\/tool-use-id>/.exec(texto)?.[1];
++  return !avisosInocuos.has(id);
++}
++
++export function estadoAdvisor(lineasJsonl, idOrden) {
++  let timestamp = null;
++  let ordenVista = false;
++  const avisosInocuos = new Set();
+   let ultimaConsulta = null;
+   let vigente = false;
+   const consultasPendientes = new Set();
+@@ -15,7 +26,7 @@ export function estadoAdvisor(lineasJsonl) {
+   for (const registro of registros(lineasJsonl)) {
+     const contenido = registro?.message?.content;
+     if (registro?.type === "user") {
+-      if (typeof contenido === "string" && !(registro.isMeta === true && contenido.startsWith("Stop hook feedback:"))) {
++      if (typeof contenido === "string" && registro.isMeta !== true && caducaPorTexto(contenido, avisosInocuos)) {
+         vigente = false;
+       }
+       if (Array.isArray(contenido)) {
+@@ -26,9 +37,15 @@ export function estadoAdvisor(lineasJsonl) {
+     }
+     if (registro?.type !== "assistant" || !Array.isArray(contenido)) continue;
+     for (const bloque of contenido) {
+-      if (bloque?.type === "tool_use" && bloque.name === "Bash" && bloque.id
+-        && typeof bloque.input?.command === "string" && bashProduceResultado(bloque.input.command)) {
+-        ordenesPendientes.add(bloque.id);
++      if (bloque?.type === "tool_use" && bloque.id) {
++        if (bloque.id === idOrden) ordenVista = true;
++        if (bloque.name === "Bash" && typeof bloque.input?.command === "string"
++          && bashProduceResultado(bloque.input.command)) {
++          ordenesPendientes.add(bloque.id);
++        } else if (bloque.name && (bloque.name !== "Bash" || typeof bloque.input?.command === "string")) {
++          // Un aviso puede llegar después del tool_result de la misma tarea.
++          avisosInocuos.add(bloque.id);
++        }
+       }
+       if (bloque?.type === "server_tool_use" && bloque.name === "advisor" && bloque.id) {
+         consultasPendientes.add(bloque.id);
+@@ -36,11 +53,40 @@ export function estadoAdvisor(lineasJsonl) {
+       if (bloque?.type === "advisor_tool_result" && consultasPendientes.delete(bloque.tool_use_id)
+         && bloque.content?.type === "advisor_redacted_result") {
+         ultimaConsulta = bloque.tool_use_id;
++        timestamp = registro.timestamp ?? null;
+         vigente = true;
+       }
+     }
+   }
+-  return { vigente, ultimaConsulta };
++  return { vigente, ultimaConsulta, timestamp, ordenVista };
++}
++
++export async function resolverAdvisor(d, contexto, { leer, esperar = pausa, ahora = Date.now }) {
++  const id = d.tool_use_id;
++  const leerEstado = () => estadoAdvisor(leer(), id);
++  let estado = leerEstado();
++  let errorIndice;
++  function exige() {
++    try {
++      return !estado.vigente && requiereAdvisor(d, contexto, estado.timestamp);
++    } catch (error) {
++      // El gancho todavía debe comprobar el tercer fallo con la última consulta.
++      errorIndice = error;
++      return false;
++    }
++  }
++  let requiereConsulta = exige();
++  const limite = ahora() + 2000;
++  for (let i = 0; requiereConsulta && !estado.ordenVista && i < (id ? 20 : 3); i++) {
++    const ms = id ? Math.min(100, limite - ahora()) : 300;
++    if (ms <= 0) break;
++    await esperar(ms);
++    const anterior = estado;
++    estado = leerEstado();
++    // No repetir las consultas a Git si sigue siendo la misma respuesta.
++    if (estado.vigente || estado.timestamp !== anterior.timestamp) requiereConsulta = exige();
++  }
++  return { ultimaConsulta: estado.ultimaConsulta, requiereConsulta, errorIndice };
+ }
+ 
+ export function advisorVigente(lineasJsonl) {
+diff --git a/herramientas/lib/advisor.test.mjs b/herramientas/lib/advisor.test.mjs
+index a7a787e..87e9a74 100644
+--- a/herramientas/lib/advisor.test.mjs
++++ b/herramientas/lib/advisor.test.mjs
+@@ -64,7 +64,7 @@ function sesion(t) {
+ 
+ test("una invocación del advisor sin respuesta no acredita la consulta", async () => {
+   const { estadoAdvisor } = await import("./advisor.mjs");
+-  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion())), { vigente: false, ultimaConsulta: null });
++  assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion())), { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: null });
+ });
+ 
+ test("el resultado de error del advisor no acredita la consulta ni reinicia el contador", async () => {
+@@ -73,12 +73,12 @@ test("el resultado de error del advisor no acredita la consulta ni reinicia el c
+     type: "advisor_tool_result_error", error_code: "unavailable",
+   });
+   assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion("srvtoolu_fallo"), error)),
+-    { vigente: false, ultimaConsulta: null });
++    { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: null });
+   assert.deepEqual(estadoAdvisor(jsonl(turno, invocacion(), respuestaAdvisor("srvtoolu_ajeno"))),
+-    { vigente: false, ultimaConsulta: null });
++    { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: null });
+   assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta, turno, invocacion("srvtoolu_fallo"), error)),
+-    { vigente: false, ultimaConsulta: "srvtoolu_prueba" });
+-  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta)), { vigente: true, ultimaConsulta: "srvtoolu_prueba" });
++    { vigente: false, timestamp: null, ordenVista: false, ultimaConsulta: "srvtoolu_prueba" });
++  assert.deepEqual(estadoAdvisor(jsonl(turno, ...consulta)), { vigente: true, timestamp: null, ordenVista: false, ultimaConsulta: "srvtoolu_prueba" });
+ });
+ 
+ test("la consulta caduca tras texto o notificación y se renueva tras el resultado", async () => {
+@@ -397,3 +397,102 @@ test("A02 P2-4: la lectura de DECISIONES y la escritura a un temporal se permite
+   assert.equal(s.gancho("bash", bash("python3 -c \"open('docs/DECISIONES.md', mode='r+')\""))?.permissionDecision, "deny");
+   assert.equal(s.gancho("bash", bash("sed -i '' -f tmp_codex/script.sed docs/DECISIONES.md"))?.permissionDecision, "deny");
+ });
++
++const aviso = (id) => usuario(`<task-notification>\n<tool-use-id>${id}</tool-use-id>\n</task-notification>`);
++test("D32 distingue los avisos por su herramienta aunque ya haya llegado el tool_result", async () => {
++  const { advisorVigente } = await import("./advisor.mjs");
++  for (const [nombre, command, conserva] of [
++    ["Agent", "", true], ["ctx_execute", "", true],
++    ["Bash", "node herramientas/codex.mjs lanzar X", true],
++    ["Bash", "node herramientas/codex.mjs integrar X", true],
++    ["Bash", "pnpm verificar", false],
++  ]) {
++    const previa = [orden(command, "origen", nombre), salidaOrden("origen"), ...consulta];
++    assert.equal(advisorVigente(jsonl(...previa, aviso("origen"))), conserva, nombre + command);
++    assert.equal(advisorVigente(jsonl(...previa, aviso("otro"))), false);
++  }
++});
++
++test("D32 conserva la consulta tras compactación y mensajes internos", async () => {
++  const { advisorVigente } = await import("./advisor.mjs");
++  assert.ok(advisorVigente(jsonl(...consulta, usuario("This session is being continued from a previous conversation…"))));
++  assert.ok(advisorVigente(jsonl(...consulta, { ...turno, isMeta: true })));
++});
++
++test("D32 lee la respuesta tardía del caso 13885 antes de decidir", async () => {
++  const { resolverAdvisor } = await import("./advisor.mjs");
++  const id = "srvtoolu_01EKUpUEaZTNZV3mkAdn982J";
++  const tool_use_id = "toolu_01PPiNXSzRjjCg2YX3mfZser";
++  const inicio = { ...invocacion(id), timestamp: "2026-12-13T12:42:04.486Z" };
++  const fin = { ...respuestaAdvisor(id), timestamp: "2026-12-13T12:44:27.677Z" };
++  const entrada = { ...bash("node herramientas/codex.mjs lanzar X"), tool_use_id };
++  for (const conOrden of [true, false]) {
++    const pausas = [];
++    const lecturas = [jsonl(inicio), jsonl(inicio, fin, ...(conOrden ? [orden(entrada.tool_input.command, tool_use_id)] : []))];
++    const estado = await resolverAdvisor(entrada, {}, {
++      leer: () => lecturas.shift(), esperar: (ms) => pausas.push(ms),
++    });
++    assert.equal(estado.requiereConsulta, false);
++    assert.equal(estado.ultimaConsulta, id);
++    assert.deepEqual(pausas, [100]);
++  }
++});
++
++test("D32 termina al ver la orden pedida o al alcanzar el límite con y sin id", async () => {
++  const { resolverAdvisor } = await import("./advisor.mjs");
++  for (const [tool_use_id, aparece, veces, ms] of [
++    ["actual", 0, 0, 100], ["actual", 2, 2, 100], ["actual", 21, 20, 100], [undefined, 4, 3, 300],
++  ]) {
++    const pausas = [];
++    const estado = await resolverAdvisor({ ...bash("pnpm eval"), tool_use_id }, {}, {
++      leer: () => jsonl(orden("pnpm eval", pausas.length === aparece ? "actual" : "otro"), salidaOrden("actual")),
++      esperar: (ms) => pausas.push(ms), ahora: () => pausas.length * ms,
++    });
++    assert.equal(estado.requiereConsulta, true);
++    assert.deepEqual(pausas, Array(veces).fill(ms));
++  }
++});
++
++test("PreToolUse aplica D32 también a ctx_execute", (t) => {
++  const s = sesion(t);
++  const tool_name = "mcp__plugin_context-mode_context-mode__ctx_execute";
++  const entrada = { tool_name, tool_use_id: "ctx", tool_input: { language: "python", code: "open('docs/evidencia/x.md', 'w')" } };
++  s.transcripcion(turno, orden("", "ctx", tool_name));
++  assert.match(s.gancho("herramienta", entrada)?.permissionDecisionReason ?? "", /D32: consulta antes/);
++  s.transcripcion(...consulta);
++  assert.equal(s.gancho("herramienta", entrada), undefined);
++});
++
++test("PreToolUse comprueba el recibo de lanzar en el directorio de la orden", (t) => {
++  const s = sesion(t);
++  const ruta = "docs/encargos/RECIBOS/20261213_X/ENCARGO.md";
++  mkdirSync(path.dirname(path.join(s.dir, ruta)), { recursive: true });
++  writeFileSync(path.join(s.dir, ruta), "encargo");
++  // Doble local de Git, sin crear commits ni depender del repositorio del proyecto.
++  writeFileSync(path.join(s.dir, "git"), `#!/bin/sh
++[ "$PWD" = "$HOME" ] || exit 1
++case "$*" in
++  *"status "*" -- ${ruta}") printf '%s' "$CAMBIOS" ;;
++  *"log -1 --format=%cI -- ${ruta}") echo "$FECHA" ;;
++  *) exit 1 ;;
++esac
++`, { mode: 0o700 });
++  const entrada = bash("node herramientas/codex.mjs lanzar X");
++  s.transcripcion(invocacion(), { ...respuestaAdvisor(), timestamp: "2026-12-13T12:44:27.677Z" }, turno,
++    orden(entrada.tool_input.command, "lanzar"));
++  const ejecutar = (CAMBIOS, FECHA = "2026-12-13T12:44:26Z") => s.gancho("herramienta", entrada,
++    { cwd: s.dir, tool_use_id: "lanzar" }, { ...entornoGit, PATH: s.dir + path.delimiter + entornoGit.PATH, CAMBIOS, FECHA });
++  assert.equal(ejecutar(""), undefined);
++  for (const marca of [" M", "M ", "??"]) assert.equal(ejecutar(marca + " " + ruta)?.permissionDecision, "deny");
++  assert.equal(ejecutar("", "2026-12-13T12:44:28Z")?.permissionDecision, "deny");
++  rmSync(path.join(s.dir, ruta));
++  assert.equal(ejecutar("")?.permissionDecision, "deny");
++});
++
++test("un índice ilegible no oculta el tercer fallo", (t) => {
++  const s = sesion(t);
++  s.transcripcion(turno);
++  for (let i = 0; i < 3; i++) s.gancho("fallo", bash("pnpm verificar"));
++  const r = s.gancho("herramienta", bash("git commit -m docs"), {}, { ...entornoGit, GIT_DIR: "/nonexistent" });
++  assert.match(r?.permissionDecisionReason ?? "", /D32: tercer fallo/);
++});
+diff --git a/herramientas/lib/normas.mjs b/herramientas/lib/normas.mjs
+index cc4796d..9c38df3 100644
+--- a/herramientas/lib/normas.mjs
++++ b/herramientas/lib/normas.mjs
+@@ -278,15 +278,34 @@ export function protegeDesactivacion({ tool_name, tool_input = {} }, contexto) {
+     && escribeBash(tool_input.command, contexto, protegida, true);
+ }
+ 
+-export function requiereAdvisor({ tool_name, tool_input = {} }, contexto) {
++function requierePorCodigo(code) {
++  if (/\bcodex\.mjs\s+lanzar\b|\bpnpm\s+(?:run\s+)?eval\b/.test(code)) return true;
++  const ruta = /\b(?:docs\/DECISIONES\.md\b|eval\/PRERREGISTRO\.md\b|docs\/evidencia\/)/;
++  const escritura = /\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream|write_text|write_bytes)\s*\(/;
++  const apertura = /\bopen\s*\(\s*(?:(?:[^;()]|\([^()]*\))*?,\s*)?(?:mode\s*=\s*)?['"](?:[wax][bt+]*|r(?:[bt]?\+|\+[bt]))['"]/;
++  return ruta.test(code) && (escritura.test(code) || apertura.test(code));
++}
++
++export function requiereAdvisor({ tool_name, tool_input = {} }, contexto, timestamp) {
+   const ruta = rutaEscritura(tool_name, tool_input);
+   if (ruta) return esRutaProtegida(contexto.rutaRelativa(resolverRuta(contexto.cwd, ruta, contexto.home)));
+-  if (tool_name !== "Bash" || typeof tool_input.command !== "string") return false;
+-  const { command } = tool_input;
+-  return ordenesBash(command).some(([ejecutable, subcomando, argumento]) => {
+-    const nombre = ejecutable?.split("/").at(-1);
+-    if (nombre === "pnpm") return subcomando === "eval" || (subcomando === "run" && argumento === "eval");
+-    return nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/codex.mjs" && argumento === "lanzar";
+-  }) || escribeBash(command, contexto, (ruta) => esRutaProtegida(contexto.rutaRelativa(ruta)))
++  let command = tool_input.command;
++  if (/(?:^|__)ctx_execute$/.test(tool_name)) {
++    if (typeof tool_input.code !== "string") return false;
++    if (tool_input.language !== "shell") return requierePorCodigo(tool_input.code);
++    command = tool_input.code;
++  } else if (tool_name !== "Bash" || typeof command !== "string") return false;
++
++  for (const { nombre, args, cwd } of pasosBash(command, contexto)) {
++    const [subcomando, argumento, tarjeta] = args;
++    if (nombre === "pnpm" && (subcomando === "eval" || (subcomando === "run" && argumento === "eval"))) return true;
++    if (nombre === "node" && subcomando?.replace(/^\.\//, "") === "herramientas/codex.mjs" && argumento === "lanzar") {
++      const consulta = Date.parse(timestamp);
++      if (!Number.isFinite(consulta) || !tarjeta) return true;
++      const commit = contexto.commitEncargoLimpio(cwd, tarjeta);
++      if (!(consulta > Date.parse(commit))) return true;
++    }
++  }
++  return escribeBash(command, contexto, (destino) => esRutaProtegida(contexto.rutaRelativa(destino)))
+     || afectaCommit(command, contexto);
+ }
+diff --git a/herramientas/lib/normas.test.mjs b/herramientas/lib/normas.test.mjs
+index 6439d61..c245fd4 100644
+--- a/herramientas/lib/normas.test.mjs
++++ b/herramientas/lib/normas.test.mjs
+@@ -107,3 +107,69 @@ test("A02 P3-6: el contador distingue patrones de test en opciones largas, corta
+   assert.notEqual(clave("-t fixture-a"), clave("--test-name-pattern fixture-a"));
+   assert.notEqual(clave("--test-skip-pattern fixture-a"), clave("--test-name-pattern fixture-a"));
+ });
++
++const ctx = (language, code) => ({
++  tool_name: "mcp__plugin_context-mode_context-mode__ctx_execute", tool_input: { language, code },
++});
++const contexto = {
++  cwd: "/repo", home: "/home", rutaRelativa: (ruta) => ruta.slice(6),
++  rutasEnIndice: () => [], rutasCambiadas: ({ rutas }) => rutas,
++};
++
++test("una lectura sin consulta vigente nunca espera", async () => {
++  const { resolverAdvisor } = await import("./advisor.mjs");
++  const estado = await resolverAdvisor(ctx("shell", "rg D32 docs/DECISIONES.md"), contexto, {
++    leer: () => "", esperar: () => assert.fail("espera innecesaria"),
++  });
++  assert.equal(estado.requiereConsulta, false);
++});
++
++test("D32 vincula lanzar a la fecha del resultado y al ENCARGO limpio de cada tarjeta", async () => {
++  const { resolverAdvisor } = await import("./advisor.mjs");
++  const lanzar = "node herramientas/codex.mjs lanzar X";
++  const entrada = { tool_name: "Bash", tool_input: { command: lanzar } };
++  const fecha = "2026-12-13T12:44:27.677Z";
++  const leer = () => [
++    { type: "assistant", message: { content: [{ type: "server_tool_use", name: "advisor", id: "srv" }] } },
++    { type: "assistant", timestamp: fecha, message: { content: [
++      { type: "advisor_tool_result", tool_use_id: "srv", content: { type: "advisor_redacted_result" } },
++    ] } },
++    { type: "user", message: { content: "<task-notification>sin id</task-notification>" } },
++    { type: "user", message: { content: "otro mensaje" } },
++  ].map((r) => JSON.stringify(r)).join("\n");
++  const anterior = "2026-12-13T13:44:26+01:00";
++  for (const [commit, requiere] of [[anterior, false], [fecha, true], ["2026-12-13T12:44:28Z", true], [null, true]]) {
++    const datos = { ...contexto, commitEncargoLimpio: (dir, tarjeta) => dir === "/repo" && tarjeta === "X" ? commit : null };
++    const resolver = (d) => resolverAdvisor(d, datos, { leer, esperar: () => {} });
++    assert.equal((await resolver(entrada)).requiereConsulta, requiere);
++    assert.equal((await resolver(ctx("shell", lanzar))).requiereConsulta, requiere);
++    for (const extra of ["pnpm eval", lanzar + "2", "echo a > docs/DECISIONES.md"]) {
++      assert.equal((await resolver(ctx("shell", lanzar + " && " + extra))).requiereConsulta, true);
++    }
++  }
++});
++
++test("ctx_execute shell comparte el control del índice, add, eval y escrituras de Bash", async () => {
++  const { requiereAdvisor } = await import("./normas.mjs");
++  const commit = "git commit -m docs";
++  assert.ok(requiereAdvisor(ctx("shell", commit), { ...contexto, rutasEnIndice: () => ["docs/DECISIONES.md"] }));
++  for (const code of ["git add docs/DECISIONES.md && " + commit, "pnpm eval", "echo x >> eval/PRERREGISTRO.md"]) {
++    assert.ok(requiereAdvisor(ctx("shell", code), contexto), code);
++  }
++  for (const code of [commit, "git add otro && " + commit, "rg x docs/DECISIONES.md"]) {
++    assert.equal(requiereAdvisor(ctx("shell", code), contexto), false);
++  }
++});
++
++test("ctx_execute con otros lenguajes protege rutas escritas y órdenes críticas", async () => {
++  const { requiereAdvisor } = await import("./normas.mjs");
++  for (const code of ["open(Path('docs/evidencia/x.md'), 'w')",
++    "open('docs/evidencia/x.md', 'a')", "open(\n'docs/evidencia/x.md',\n'w')", "Path('docs/DECISIONES.md').write_text(x)",
++    "p='docs/evidencia/x.md'; open(p, mode='w')", "run('pnpm eval')", "run('node herramientas/codex.mjs lanzar X')"]) {
++    assert.ok(requiereAdvisor(ctx("python", code), contexto), code);
++  }
++  assert.ok(requiereAdvisor(ctx("javascript", "fs.writeFileSync('eval/PRERREGISTRO.md', x)"), contexto));
++  for (const code of ["open('docs/evidencia/x.md', 'r')", "open('otro', 'w')", "run('rg x docs/DECISIONES.md')"]) {
++    assert.equal(requiereAdvisor(ctx("python", code), contexto), false);
++  }
++});
