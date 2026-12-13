@@ -27,3 +27,10 @@ Por qué: Plan 5; el comprobador enseña qué texto se suprimió y cuál se aña
 Qué: tokenización por espacios, Myers con desempate fijo (se prefiere suprimir) y tope de 1800 ediciones (si se supera,
 el texto entero suprimido y el otro añadido); marcas con etiqueta; sin dependencias nuevas.
 Prueba: mutación 91,67 %; 17 pruebas con fast-check.
+
+## Nota del coordinador (13/12/2026, 23:55)
+
+- Al integrar, el coordinador cambió `tests/comprobador/marcas.test.ts` con `--autor-claude`: `vi.setConfig({ testTimeout:
+  60_000 })` para todo el archivo. Con la cobertura perTest del dry run de Stryker, dos pruebas de tope pasaban de los
+  5 s por defecto y tumbaban la integración; sin Stryker el archivo tarda medio segundo. Puntuación en la integración:
+  91,67 %.

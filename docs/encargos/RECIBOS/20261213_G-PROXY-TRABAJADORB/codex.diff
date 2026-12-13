@@ -1,0 +1,37 @@
+diff --git a/tests/expediente/adaptadores/trabajador-aislado.test.ts b/tests/expediente/adaptadores/trabajador-aislado.test.ts
+index 66448f2..7afc268 100644
+--- a/tests/expediente/adaptadores/trabajador-aislado.test.ts
++++ b/tests/expediente/adaptadores/trabajador-aislado.test.ts
+@@ -1,4 +1,4 @@
+-import { execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
++import { execFile, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+ import { EventEmitter, once } from 'node:events';
+ import { createServer } from 'node:net';
+ import { PassThrough } from 'node:stream';
+@@ -8,6 +8,8 @@ import {
+   crearEjecutor, ejecutarAislado, lanzadorPara,
+ } from '../../../src/expediente/adaptadores/trabajador-aislado';
+ 
++const sandboxAplicable = process.platform === 'darwin' &&
++  spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true']).status === 0;
+ const perfil = '(version 1)(allow default)(deny network*)';
+ const bin = '/opt/trabajador';
+ 
+@@ -218,7 +220,7 @@ test.each([[1, null], [null, 'SIGTERM'], [0, 'SIGTERM'], [null, null]] as const)
+ 
+ const real = { timeoutMs: 3000, maxBytes: 64 };
+ 
+-test.skipIf(process.platform !== 'darwin')('Darwin real transforma bytes sin heredar la centinela', async () => {
++test.skipIf(!sandboxAplicable)('Darwin real transforma bytes sin heredar la centinela', async () => {
+   vi.stubEnv('CENTINELA_TRABAJADOR', 'presente');
+   const programa = `
+     if ('CENTINELA_TRABAJADOR' in process.env) process.exit(1);
+@@ -228,7 +230,7 @@ test.skipIf(process.platform !== 'darwin')('Darwin real transforma bytes sin her
+   expect([...salida]).toEqual([255, 128, 0]);
+ });
+ 
+-test.skipIf(process.platform !== 'darwin')('Darwin real permite el control y deniega con EPERM al aislado', async () => {
++test.skipIf(!sandboxAplicable)('Darwin real permite el control y deniega con EPERM al aislado', async () => {
+   let conexiones = 0;
+   const servidor = createServer((socket) => {
+     conexiones++;

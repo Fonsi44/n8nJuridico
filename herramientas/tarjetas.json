@@ -108,7 +108,7 @@
     {"id": "P4-LEGAL", "plan": "8", "carril": "coordinador", "tanda": "3", "depende": ["E0-LEGAL"], "estado": "pendiente"},
     {"id": "D2-LEXNET-RECEPCION", "plan": "6", "carril": "C", "tanda": "4", "depende": ["D2-LEXNET", "G-REGISTROS"], "estado": "pendiente"},
     {"id": "D3-ANTECEDENTES", "plan": "6", "carril": "C", "tanda": "4", "depende": ["D3-CLIENTES"], "estado": "pendiente"},
-    {"id": "D3-CLIENTES", "plan": "6", "carril": "C", "tanda": "4", "depende": ["D0-CONFLICTOS", "D0-VERIFACTU", "D3-CONFLICTOS-REGLAS", "H13-STRYKER-WEB-PUERTA"], "estado": "pendiente"},
+    {"id": "D3-CLIENTES", "plan": "6", "carril": "C", "tanda": "4", "depende": ["D0-CONFLICTOS", "D0-VERIFACTU", "D3-CONFLICTOS-REGLAS", "H13-STRYKER-WEB-PUERTA"], "estado": "en-curso"},
     {"id": "D3-CONFLICTOS-REGLAS", "plan": "6", "carril": "C", "tanda": "4", "depende": ["D0-CONFLICTOS", "H13-STRYKER-WEB-PUERTA"], "estado": "hecha"},
     {"id": "D3-FACTURAS", "plan": "6", "carril": "C", "tanda": "4", "depende": ["D0-CONFLICTOS", "D0-VERIFACTU", "D3-VERIFACTU", "H13-STRYKER-WEB-PUERTA"], "estado": "pendiente"},
     {"id": "D3-HORAS", "plan": "6", "carril": "C", "tanda": "4", "depende": ["D0-CONFLICTOS", "D0-VERIFACTU", "H13-STRYKER-WEB-PUERTA"], "estado": "hecha"},

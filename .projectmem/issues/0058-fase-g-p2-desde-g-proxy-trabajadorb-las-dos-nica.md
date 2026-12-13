@@ -1,0 +1,3 @@
+# #0058 Fase G (P2): desde G-PROXY-TRABAJADORB, las dos únicas pruebas del aislamiento real de sandbox-exec (trabajador-aislado.test.ts) se omiten si no se puede aplicar un perfil; nada falla si se omiten en todas partes. La revisión de seguridad de la fase G debe exigir verlas ejecutadas (✓, no ↓) en el Mac del coordinador.
+
+- 2026-12-13T22:25:33Z `issue`: Fase G (P2): desde G-PROXY-TRABAJADORB, las dos únicas pruebas del aislamiento real de sandbox-exec (trabajador-aislado.test.ts) se omiten si no se puede aplicar un perfil; nada falla si se omiten en todas partes. La revisión de seguridad de la fase G debe exigir verlas ejecutadas (✓, no ↓) en el Mac del coordinador. [tests/expediente/adaptadores/trabajador-aislado.test.ts]
