@@ -384,11 +384,15 @@ posteriores a `01c249d` y fuera del avance de la marca:
 - Documentación (A11-1, 2, 5, 6, 7 y 8, y el reparto de A11-3): `9073e12`.
 - Herramienta (A11-3 y A11-4): H08 integrada en `e8a3db3` (recibos `20261213_H08-COMPROBAR-RUTAS` y `_H08B-…`).
 - Causa común de A09-A11 (orden, carril y estado repetidos en prosa): tabla única `herramientas/tarjetas.json` con su
-  validador `node herramientas/tarjetas.mjs comprobar` (H09, `fe95440`; datos en `bdd89c6`; partición de tarjetas en
-  `3b43668`) y prosa que remite a ella (`5a8115c`). Cotejo del coordinador en el commit de esta sección: las viñetas de
-  los planes aún mencionan carril, tanda o estado en 33 sitios; tras corregir P1-CONTRATOS («tanda 2»), I2-WORD (la
-  publicación pasa a I2-WORD-PUBLICAR, tanda R) y P4-ISO (propietario), las 33 coinciden con la tabla, y
-  `node herramientas/tarjetas.mjs comprobar` sale a 0. Compruébalo tú.
+  validador (H09, `fe95440`; datos en `bdd89c6`, `271e0e5`, `9e549f0` y `2277f5c`; tarjetas partidas en `3b43668`) y
+  prosa que remite a ella (`5a8115c`). Desde `9e549f0` y `2277f5c` el orden de fases que quitó `5a8115c` está en
+  `depende` (la tanda solo agrupa). Órdenes del coordinador en `2277f5c`, para que las repitas:
+  `node herramientas/tarjetas.mjs comprobar` → sin salida, código 0;
+  `node herramientas/tarjetas.mjs siguientes` → H05-STRYKER-WEB, H07-CALIBRAR, las verificaciones de la tanda 1
+  (D0-*, E0-LEGAL, E0-REGLAS, F0-BATERIAS, F0-CONSOLIDACION, I0-*, P0-DECISIONES), F1-FUTURAS, F1-INDICE,
+  F1-PROVEEDOR, T57B y la fase G salvo G-MFA (carril E, tras H05). Las viñetas de los planes aún nombran carril, tanda o
+  estado en unas treinta líneas; el cotejo del coordinador no halló ninguna en desacuerdo con la tabla tras corregir
+  P1-CONTRATOS, I2-WORD (publicación en I2-WORD-PUBLICAR) y P4-ISO. Compruébalo con tu propio barrido.
 - Posteriores que tocan lo auditado: D35 y su barrido (`0454726`, `ee70bc9`, `4b803f7`), cierre de D33 (H10, `b75b66a`)
   y gancho del advisor (H11, `af915fb`).
 
