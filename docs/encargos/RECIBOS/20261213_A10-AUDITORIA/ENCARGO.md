@@ -373,7 +373,11 @@ Indica qué se verificó y qué queda pendiente. No pares a preguntar.
 ## Reapertura (única, por la regla de parada)
 
 Tu dictamen está en `git show b9df988:docs/encargos/RECIBOS/20261213_A10-AUDITORIA/RESULTADO.md`. El autor corrigió en su
-sitio los 8 P2 y los 3 P3 en `b9df988` (además, `fc3dc8d` registra la aprobación de los diseños de los planes 5 a 8).
+sitio los 8 P2 y los 3 P3: parte en `28238f2` y `78af3b7` (H7, H11 y parte de H3), el resto en `b9df988`, y barrió
+todas sus repeticiones en `db13901` (inventario de 78 residuos). Además, `fc3dc8d` registra la aprobación de los diseños
+de los planes 5 a 8. H10: el reparto se reproduce con
+`select metadata->>'ambito', count(*) from source_docs where source='boe' group by 1` (8.875 Estatal, 3.629 Autonómico).
+Cubre hasta `db13901`.
 Verifica, de solo lectura y con las mismas prohibiciones, cada uno de los 11 hallazgos: corregido, declarado o abierto,
 con su prueba, y que ninguna corrección introduce una afirmación sin respaldo. El alcance sigue siendo hasta
 `8a86846` más las correcciones; di hasta qué commit cubre el dictamen. Dictamen final: CONFORME o los hallazgos que queden.
