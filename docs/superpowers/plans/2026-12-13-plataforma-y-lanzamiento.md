@@ -78,8 +78,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
   no se cierra sin la prueba de cada punto o una nota «pendiente» en su RESULTADO. Ninguno bloquea trabajar en local;
   todos bloquean el primer dato real.
 - **P1-CUENTA-VERIFICACION**: los P1 de la auditoría D7 de la web, #0017 (pre-secuestro: una identidad verificada nunca se
-  enlaza a una cuenta sin verificar; la toma, anula su contraseña y revoca sus sesiones) y #0018 (incorporar solo cuentas
-  verificadas; si no, invitación de un solo uso), sin correo saliente (partida de P1-CUENTA).
+  enlaza a una cuenta sin verificar ni la hereda; se retira esa cuenta y se crea una nueva y limpia) y #0018 (incorporar
+  siempre por invitación de un solo uso que el invitado acepta con su sesión), sin correo saliente (partida de P1-CUENTA).
 - **P1-SSO**: MFA sobre G-MFA del Plan 3 y SSO con SAML u OIDC, con pruebas de revocación (partida de P1-CUENTA para que
   cada tarjeta tenga una sola tanda).
 

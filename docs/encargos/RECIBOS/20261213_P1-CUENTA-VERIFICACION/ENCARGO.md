@@ -16,15 +16,25 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 - La tabla `cuentas` (`web/migraciones/001`) no tiene columna de verificación; identidades en la `006`. No hay correo
   saliente en el proyecto (sin librería ni proveedor): la verificación no puede depender de un correo.
 - Decisiones del coordinador:
-  - Una cuenta queda **verificada** solo por una identidad de Google o Microsoft con `email_verified` (ya se lee:
-    `web/pruebas/perfil.test.ts`). El alta con contraseña crea una cuenta **sin verificar**, con sesión (el `POST
+  - Una cuenta queda **verificada** solo por una identidad que `identidadDePerfil` da por verificada
+    (`web/lib/cuenta/perfil.ts:18-34`: Google con `email_verified`; Microsoft solo con el inquilino personal o la prueba
+    de dominio `xms_edov`, nunca el `email` de cualquier inquilino). El alta con contraseña crea una cuenta **sin verificar**, con sesión (el `POST
     /api/cuenta` sigue devolviendo 201: los 26 recorridos con `conCuenta`, `web/recorridos/utiles.ts:25-30`, no cambian).
-  - Una identidad verificada **nunca** se enlaza a una cuenta sin verificar con su correo: la toma, la marca verificada,
-    anula su contraseña y **revoca todas sus sesiones**, y el registro de la toma queda en la actividad. Una cuenta
-    verificada sí se enlaza como hoy.
-  - «Incorporar» solo añade directamente una cuenta verificada; si no lo está (o no existe), crea una **invitación de un
-    solo uso** con caducidad, que el invitado acepta con su sesión iniciada; el código no se registra ni se devuelve en
-    claro más de una vez.
+  - Una identidad verificada **nunca** se enlaza a una cuenta sin verificar con su correo, ni la hereda: nada creado
+    mientras esa cuenta no estaba verificada (despachos, membresías, conexiones de integraciones, autorizaciones,
+    borradores, asuntos compartidos) puede llegar a la víctima. Se **retira** la cuenta sin verificar (su correo pasa a
+    un marcador no entregable, se revocan sus sesiones, identidades y conexiones, y sale de todos los despachos) y se
+    crea una cuenta **nueva y limpia**, verificada, con ese correo. Las tablas que cuelgan de `cuentas` están en
+    `web/migraciones/001, 002, 003, 005, 006, 007, 010, 011, 012, 016 y 018` (`rg -n "REFERENCES cuentas" web/migraciones/`).
+    Una cuenta ya verificada se enlaza como hoy.
+  - «Incorporar» va **siempre por invitación**, exista o no la cuenta y esté o no verificada: un solo camino, que no
+    revela si la cuenta existe y pide el consentimiento del invitado. Invitación de un solo uso con caducidad, código
+    guardado solo como huella y nunca registrado ni devuelto en claro más de una vez; el invitado la acepta con su sesión
+    iniciada en una ruta nueva del carril E, `web/app/api/cuenta/invitaciones/route.ts`. La acción `incorporar` sigue
+    entrando por `PATCH /api/despacho` (`web/app/api/despacho/route.ts`, del carril C, **no se toca**): el cambio vive en
+    `web/lib/cuenta/despacho.ts`.
+  - El recorrido `web/recorridos/asignaciones.spec.ts` incorpora miembros y espera el alta directa: adáptalo al flujo de
+    invitación y ejecútalo (Playwright, un solo carril de la web a la vez: el carril C no usa Playwright ahora).
 - Regla del propietario: todo archivo de la web tocado sale al 85 % de mutación, sin excepción (H13 lo exige al
   integrar). `acceso.ts` y `despacho.ts` no tienen pruebas: este encargo escribe su batería completa, con el doble de
   `next/headers` que haga falta.
@@ -46,18 +56,22 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 ## Archivos que puedes tocar
 
 `web/migraciones/022_e_cuentas_verificadas.sql`, `web/lib/cuenta/acceso.ts`, `web/lib/cuenta/identidad.ts`,
-`web/lib/cuenta/despacho.ts`, `web/lib/cuenta/sesion.ts`, `web/pruebas/cuenta-acceso.test.ts`,
-`web/pruebas/cuenta-despacho.test.ts`, `web/pruebas/identidades.test.ts`, `tmp_codex/RESULTADO.md`.
+`web/lib/cuenta/despacho.ts`, `web/lib/cuenta/sesion.ts`, `web/app/api/cuenta/invitaciones/route.ts`,
+`web/pruebas/cuenta-acceso.test.ts`, `web/pruebas/cuenta-despacho.test.ts`, `web/pruebas/cuenta-invitaciones.test.ts`,
+`web/pruebas/identidades.test.ts`, `web/recorridos/asignaciones.spec.ts`, `tmp_codex/RESULTADO.md`.
 
 ## Tests
 
-- #0017: el escenario del rojo deja a la víctima en una cuenta verificada **sin** las sesiones ni la contraseña del
-  tercero (la sesión del tercero deja de valer); una cuenta ya verificada se enlaza como hoy; el alta sigue dando 201
-  con sesión.
-- #0018: incorporar una cuenta verificada la añade; una sin verificar o inexistente solo crea invitación; aceptar con
-  otra cuenta, dos veces o caducada falla; el código no aparece en registros ni en respuestas posteriores.
+- #0017: el tercero da de alta el correo de la víctima, crea un despacho, se hace miembro, conecta una integración y
+  comparte un asunto; al entrar la víctima con su identidad verificada, está en una cuenta nueva y nada de lo anterior
+  le es alcanzable; la sesión del tercero deja de valer; una cuenta ya verificada se enlaza como hoy; el alta sigue
+  dando 201 con sesión; un `email` de Microsoft sin inquilino personal ni `xms_edov` no verifica.
+- #0018: incorporar crea siempre una invitación y responde igual exista o no la cuenta; aceptar con la sesión de la
+  cuenta invitada la añade; con otra cuenta, dos veces o caducada falla; el código no aparece en registros ni en
+  respuestas posteriores; el recorrido `asignaciones.spec.ts` pasa con el flujo nuevo.
 - Órdenes, a 0 y pegadas: `node herramientas/pesado.mjs ejecutar -- pnpm -C web test`, `pnpm -C web typecheck`,
-  `pnpm -C web lint` y `pnpm -C web mutar --mutate lib/cuenta/acceso.ts,lib/cuenta/identidad.ts,lib/cuenta/despacho.ts`
+  `pnpm -C web lint`, el recorrido `asignaciones.spec.ts` con Playwright y
+  `pnpm -C web mutar --mutate lib/cuenta/acceso.ts,lib/cuenta/identidad.ts,lib/cuenta/despacho.ts,app/api/cuenta/invitaciones/route.ts`
   (más `lib/cuenta/sesion.ts` si lo tocas) con cada archivo ≥ 85 %.
 
 ## Aceptación
