@@ -1,0 +1,16 @@
+{
+  "tarjeta": "D1-ASUNTOS",
+  "rama": "codex/asuntos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-asuntos",
+  "base_oid": "85b3aa5ba29f4d99aa27eb094911f4410be451b6",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 949,
+  "lineas_diff": 1080,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "d678067c4c0b5f3aaee9d4a0ae56ef3c9695a0f5e0231390e89cce7ed27e1deb",
+  "fin_utc": "2026-12-13T18:24:41.511Z"
+}

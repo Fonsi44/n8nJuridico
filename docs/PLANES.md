@@ -117,7 +117,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | H13-STRYKER-WEB-PUERTA | 8 | 0 | 0 | H05-STRYKER-WEB | hecha |
 | H15-LECCIONES | herramientas | 0 | 0 |  | hecha |
 | H16-GANCHOS | herramientas | 0 | 0 | H15-LECCIONES | hecha |
-| H18-RUTAS-DINAMICAS | herramientas | 0 | 0 | H13-STRYKER-WEB-PUERTA | en-curso |
+| H18-RUTAS-DINAMICAS | herramientas | 0 | 0 | H13-STRYKER-WEB-PUERTA | hecha |
 | P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
 | P1-T67B | 8 | 0 | 0 |  | hecha |
 | D0-CONFLICTOS | 6 | coordinador | 1 |  | hecha |
@@ -157,7 +157,8 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | I1-CALENDARIO | 7 | D | 2 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA | pendiente |
 | I1-NUBE | 7 | D | 2 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, I0-ENTRA | pendiente |
 | P1-CUENTA | 8 | E | 2 | H13-STRYKER-WEB-PUERTA, P1-CUENTA-VERIFICACION | pendiente |
-| P1-CUENTA-VERIFICACION | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | en-curso |
+| P1-CUENTA-VERIFICACION | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
+| P1-INVITACION-UI | 8 | E | 2 | P1-CUENTA-VERIFICACION | pendiente |
 | P2-CUOTAS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | T57B | proyecto | A | 2 |  | hecha |
 | D1-PLANTILLAS | 6 | C | 3 | F2-REFERENCIAS, H13-STRYKER-WEB-PUERTA | pendiente |

@@ -1,3 +1,4 @@
 # #0017 Web P1: pre-secuestro de cuenta. El alta con contraseña no verifica el correo (web/lib/cuenta/acceso.ts:13-31) y resolverIdentidad enlaza una identidad de Google/Microsoft con correo verificado a la cuenta existente con ese correo (identidad.ts:32-37): el atacante que registró antes el correo conserva contraseña y sesiones
 
 - 2026-12-13T10:18:07Z `issue`: Web P1: pre-secuestro de cuenta. El alta con contraseña no verifica el correo (web/lib/cuenta/acceso.ts:13-31) y resolverIdentidad enlaza una identidad de Google/Microsoft con correo verificado a la cuenta existente con ese correo (identidad.ts:32-37): el atacante que registró antes el correo conserva contraseña y sesiones [web/lib/cuenta/identidad.ts:32]
+- 2026-12-13T18:42:52Z `fix`: P1-CUENTA-VERIFICACION (5539eab): cuentas verificadas solo por identidad verificada, sin herencia de la cuenta sin verificar; recorrido Playwright 3/3 en main

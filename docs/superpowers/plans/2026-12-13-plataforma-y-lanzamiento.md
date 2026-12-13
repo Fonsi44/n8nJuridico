@@ -52,6 +52,9 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **H06-PUERTOS** (carril E, dueño de `web/playwright.config.ts`): puertos de Playwright por carril (hoy 3100 y 3199 fijos en la configuración, los recorridos y la
   comprobación de origen), con una pasada base de los recorridos antes; hasta entonces, un solo carril de la web con
   Playwright a la vez.
+- **P1-INVITACION-UI**: la pantalla de equipo muestra una vez el código de invitación que devuelve
+  `/api/cuenta/invitaciones` y ofrece su canje; hoy anuncia «Miembro añadido al equipo» (REVISION de
+  P1-CUENTA-VERIFICACION).
 - **P1-CONTRATOS** (no se fija un contrato antes de tener al productor, F1-PROVEEDOR del Plan 5): contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se cierra
   con su consumo probado en la web.

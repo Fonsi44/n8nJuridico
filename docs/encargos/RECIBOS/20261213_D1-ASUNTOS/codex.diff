@@ -1,0 +1,1186 @@
+diff --git a/web/app/api/expedientes/[id]/ficha/route.ts b/web/app/api/expedientes/[id]/ficha/route.ts
+new file mode 100644
+index 0000000..083875c
+--- /dev/null
++++ b/web/app/api/expedientes/[id]/ficha/route.ts
+@@ -0,0 +1,29 @@
++import { conCuenta } from "../../../../../lib/expedientes/api";
++import { escrituraFicha, identificador } from "../../../../../lib/expedientes/contrato";
++import { FichaDesfasada, guardarFicha, leerFicha } from "../../../../../lib/expedientes/ficha";
++import { cuerpo, fallo, json } from "../../../../../lib/http";
++
++type Ruta = { params: Promise<{ id: string }> };
++const invalida = () => fallo("Revise el identificador y los campos de la ficha.");
++
++export function GET(peticion: Request, { params }: Ruta) {
++  return conCuenta(peticion, async (cuenta) => {
++    const id = identificador.safeParse((await params).id);
++    if (!id.success) return invalida();
++    return json(await leerFicha(cuenta, id.data));
++  });
++}
++export function PUT(peticion: Request, { params }: Ruta) {
++  return conCuenta(peticion, async (cuenta) => {
++    const id = identificador.safeParse((await params).id);
++    const entrada = await cuerpo(peticion, escrituraFicha, 262144);
++    if (!id.success || !entrada) return invalida();
++    try {
++      return json(await guardarFicha(cuenta, id.data, entrada));
++    } catch (error) {
++      if (error instanceof FichaDesfasada)
++        return fallo("La ficha ha cambiado. Vuelva a abrirla antes de guardar.", 409);
++      throw error;
++    }
++  });
++}
+diff --git a/web/app/expedientes/[id]/page.tsx b/web/app/expedientes/[id]/page.tsx
+index 3bd3257..90444d2 100644
+--- a/web/app/expedientes/[id]/page.tsx
++++ b/web/app/expedientes/[id]/page.tsx
+@@ -1,3 +1,4 @@
++import { FichaAsunto } from "../../../componentes/expedientes/FichaAsunto";
+ import { contarClientes } from "@/lib/clientes/registro";
+ import { fuentesVisibles } from "@/lib/clientes/contactos";
+ import { servicioCorreo } from "@/lib/correo/contrato";
+@@ -11,7 +12,10 @@ import { limiteMB } from "@/lib/documentos/formatos";
+ import { integracionActiva } from "@/lib/integraciones/activas";
+ import { Asunto } from "../../../componentes/expedientes/Asunto";
+ 
+-export const metadata = { title: "Expediente", robots: { index: false, follow: false } };
++export const metadata = {
++  title: "Expediente",
++  robots: { index: false, follow: false },
++};
+ export default async function Pagina({ params }: { params: Promise<{ id: string }> }) {
+   const { id } = await params;
+   return paginaPrivada(id, async (cuenta) => {
+@@ -25,16 +29,26 @@ export default async function Pagina({ params }: { params: Promise<{ id: string
+     ]);
+     const limite = process.env.WEB_ALMACEN_DIR ? limiteMB() : 0;
+     return (
+-      <Asunto
+-        key={id}
+-        motorActivo={!!motorDisponible()}
+-        buzones={servicioCorreo.options.filter((s) => integracionActiva(s))}
+-        clientes={clientes}
+-        libretas={fuentesVisibles()}
+-        drive={integracionActiva("google_drive")}
+-        onedrive={integracionActiva("onedrive")}
+-        {...{ expediente, perfil, documentos, limite, opcionesAgenda, correos }}
+-      />
++      <>
++        <FichaAsunto key={"ficha-" + id} id={id} />
++        <Asunto
++          key={id}
++          motorActivo={!!motorDisponible()}
++          buzones={servicioCorreo.options.filter((s) => integracionActiva(s))}
++          clientes={clientes}
++          libretas={fuentesVisibles()}
++          drive={integracionActiva("google_drive")}
++          onedrive={integracionActiva("onedrive")}
++          {...{
++            expediente,
++            perfil,
++            documentos,
++            limite,
++            opcionesAgenda,
++            correos,
++          }}
++        />
++      </>
+     );
+   });
+ }
+diff --git a/web/componentes/expedientes/FichaAsunto.tsx b/web/componentes/expedientes/FichaAsunto.tsx
+new file mode 100644
+index 0000000..bda5ac6
+--- /dev/null
++++ b/web/componentes/expedientes/FichaAsunto.tsx
+@@ -0,0 +1,295 @@
++"use client";
++import { useState } from "react";
++import { papel, type Ficha } from "../../lib/expedientes/contrato";
++
++import { fecha } from "../../lib/fecha";
++const momento = new Intl.DateTimeFormat("es-ES", {
++  dateStyle: "medium",
++  timeStyle: "short",
++  timeZone: "Europe/Madrid",
++});
++
++type Datos = Ficha["datos"];
++type Parte = Datos["partes"][number];
++type Editor = { datos: Datos; cambiar: (datos: Datos) => void };
++
++function Partes({ datos, cambiar, clientes }: Editor & { clientes: Ficha["clientes"] }) {
++  const { partes } = datos;
++  function editar(i: number, cambio: Partial<Parte>) {
++    cambiar({ ...datos, partes: partes.with(i, { ...partes[i], ...cambio }) });
++  }
++  return (
++    <>
++      <h3>Partes</h3>
++      {partes.map((p, i) => (
++        <div className="linea" key={i}>
++          <label>
++            Papel {i + 1}
++            <select
++              value={p.papel}
++              onChange={(e) =>
++                editar(i, {
++                  papel: papel.parse(e.target.value),
++                  clienteId: null,
++                })
++              }
++            >
++              {papel.options.map((valor) => (
++                <option key={valor}>{valor}</option>
++              ))}
++            </select>
++          </label>
++          {p.papel === "cliente" && (
++            <label>
++              Cliente {i + 1}
++              <select
++                value={p.clienteId ?? ""}
++                onChange={(e) => {
++                  const cliente = clientes.find((c) => c.id === e.target.value);
++                  editar(i, {
++                    clienteId: cliente?.id ?? null,
++                    nombre: cliente?.nombre ?? p.nombre,
++                  });
++                }}
++              >
++                <option value="">Sin enlace</option>
++                {clientes.map((c) => (
++                  <option value={c.id} key={c.id}>
++                    {c.nombre}
++                  </option>
++                ))}
++              </select>
++            </label>
++          )}
++          <label>
++            Nombre {i + 1}
++            <input
++              required
++              maxLength={120}
++              disabled={p.clienteId !== null}
++              value={p.nombre}
++              onChange={(e) => editar(i, { nombre: e.target.value })}
++            />
++          </label>
++          <button
++            type="button"
++            onClick={() => cambiar({ ...datos, partes: partes.filter((_, j) => j !== i) })}
++          >
++            Quitar parte {i + 1}
++          </button>
++        </div>
++      ))}
++      <button
++        type="button"
++        onClick={() =>
++          cambiar({
++            ...datos,
++            partes: [...partes, { papel: "otro", nombre: "", clienteId: null }],
++          })
++        }
++      >
++        Añadir parte
++      </button>
++    </>
++  );
++}
++
++function Cuestiones({ datos, cambiar }: Editor) {
++  const { cuestiones } = datos;
++  return (
++    <>
++      <h3>Cuestiones</h3>
++      <p>Indique la fecha que determina la norma aplicable y por qué.</p>
++      {cuestiones.map((q, i) => (
++        <div className="linea" key={i}>
++          {(["titulo", "fecha", "fundamento"] as const).map((campo, j) => (
++            <label key={campo}>
++              {["Cuestión", "Fecha jurídica", "Fundamento"][j]} {i + 1}
++              <input
++                required
++                type={campo === "fecha" ? "date" : "text"}
++                maxLength={campo === "fundamento" ? 400 : 200}
++                value={q[campo]}
++                onChange={(e) =>
++                  cambiar({
++                    ...datos,
++                    cuestiones: cuestiones.with(i, {
++                      ...q,
++                      [campo]: e.target.value,
++                    }),
++                  })
++                }
++              />
++            </label>
++          ))}
++          <button
++            type="button"
++            onClick={() =>
++              cambiar({
++                ...datos,
++                cuestiones: cuestiones.filter((_, j) => j !== i),
++              })
++            }
++          >
++            Quitar cuestión {i + 1}
++          </button>
++        </div>
++      ))}
++      <button
++        type="button"
++        onClick={() =>
++          cambiar({
++            ...datos,
++            cuestiones: [...cuestiones, { titulo: "", fecha: "", fundamento: "" }],
++          })
++        }
++      >
++        Añadir cuestión
++      </button>
++    </>
++  );
++}
++
++function Campos({ datos, cambiar, clientes }: Editor & { clientes: Ficha["clientes"] }) {
++  return (
++    <>
++      <div className="linea">
++        <label>
++          Órgano
++          <input
++            maxLength={120}
++            value={datos.organo}
++            onChange={(e) => cambiar({ ...datos, organo: e.target.value })}
++          />
++        </label>
++        <label>
++          Procedimiento
++          <input
++            maxLength={120}
++            value={datos.procedimiento}
++            onChange={(e) => cambiar({ ...datos, procedimiento: e.target.value })}
++          />
++        </label>
++        <label>
++          Cuantía en céntimos
++          <input
++            type="number"
++            min={0}
++            step={1}
++            value={datos.cuantiaCentimos ?? ""}
++            onChange={(e) =>
++              cambiar({
++                ...datos,
++                cuantiaCentimos: e.target.value === "" ? null : e.target.valueAsNumber,
++              })
++            }
++          />
++        </label>
++      </div>
++      <Partes {...{ datos, cambiar, clientes }} />
++      <Cuestiones {...{ datos, cambiar }} />
++    </>
++  );
++}
++
++export function FichaAsunto({ id }: { id: string }) {
++  const [ficha, mostrar] = useState<Ficha>();
++  const [error, avisar] = useState("");
++  const [guardada, confirmar] = useState(false);
++  const [ocupado, esperar] = useState(false);
++  const url = "/api/expedientes/" + id + "/ficha";
++  async function consultar() {
++    esperar(true);
++    avisar("");
++    confirmar(false);
++    try {
++      const respuesta = ficha
++        ? await fetch(url, {
++            method: "PUT",
++            headers: { "Content-Type": "application/json" },
++            body: JSON.stringify({
++              accesoEsperado: ficha.accesoEsperado,
++              compartidoEsperado: ficha.compartidoEsperado,
++              version: ficha.version,
++              datos: ficha.datos,
++            }),
++          })
++        : await fetch(url);
++      const resultado = await respuesta.json();
++      if (!respuesta.ok) {
++        avisar(resultado.message);
++        return;
++      }
++      mostrar(resultado);
++      confirmar(!!ficha);
++    } catch {
++      avisar("No se pudo consultar o guardar la ficha. Inténtelo de nuevo.");
++    } finally {
++      esperar(false);
++    }
++  }
++  return (
++    <section className="asunto" aria-label="Ficha del asunto">
++      {ficha ? (
++        <form
++          onSubmit={(e) => {
++            e.preventDefault();
++            void consultar();
++          }}
++        >
++          <fieldset disabled={ocupado}>
++            <legend>Ficha del asunto</legend>
++            <p className="ayuda">
++              {ficha.compartidoEsperado
++                ? "Visible para los miembros asignados."
++                : "Asunto privado."}
++            </p>
++            <Campos
++              datos={ficha.datos}
++              clientes={ficha.clientes}
++              cambiar={(datos) => {
++                mostrar({ ...ficha, datos });
++                confirmar(false);
++                avisar("");
++              }}
++            />
++            <div className="entre">
++              <button className="boton primario">Guardar ficha</button>
++              <button
++                type="button"
++                onClick={() => {
++                  mostrar(undefined);
++                  avisar("");
++                  confirmar(false);
++                }}
++              >
++                Cerrar ficha
++              </button>
++            </div>
++          </fieldset>
++        </form>
++      ) : (
++        <button className="boton" disabled={ocupado} onClick={consultar}>
++          Ficha del asunto
++        </button>
++      )}
++      {error && <p role="alert">{error}</p>}
++      {guardada && <p role="status">Ficha guardada.</p>}
++      {ficha && (
++        <>
++          <h3>Cronología guardada</h3>
++          <ol className="movimientos">
++            {ficha.cronologia.map((e, i) => (
++              <li key={i}>
++                <time dateTime={e.fecha}>
++                  {"detalle" in e ? momento.format(new Date(e.fecha)) : fecha(e.fecha)}
++                </time>{" "}
++                · {"detalle" in e ? e.detalle + " · " + e.autor : e.titulo + " · " + e.fundamento}
++              </li>
++            ))}
++          </ol>
++        </>
++      )}
++    </section>
++  );
++}
+diff --git a/web/lib/expedientes/contrato.ts b/web/lib/expedientes/contrato.ts
+index c23fcf4..42362b3 100644
+--- a/web/lib/expedientes/contrato.ts
++++ b/web/lib/expedientes/contrato.ts
+@@ -11,7 +11,10 @@ const linea = (limite: number) =>
+     .max(limite)
+     .regex(/^[^\0\n\r]+$/);
+ const nombre = linea(120);
+-export const nuevaCarpeta = z.strictObject({ nombre, turno: identificador.optional() });
++export const nuevaCarpeta = z.strictObject({
++  nombre,
++  turno: identificador.optional(),
++});
+ export type NuevaCarpeta = z.infer<typeof nuevaCarpeta>;
+ export const cambio = z.discriminatedUnion("accion", [
+   z.strictObject({
+@@ -113,3 +116,36 @@ export type Expediente = Carpeta & {
+   actividad: z.infer<typeof evento>[];
+ };
+ export const rutaExpediente = (id: string) => "/expedientes/" + encodeURIComponent(id);
++
++export const papel = z.enum(["cliente", "contrario", "procurador", "perito", "otro"]);
++const parte = z
++  .strictObject({
++    papel,
++    nombre,
++    clienteId: identificador.nullable(),
++  })
++  .refine((p) => p.clienteId === null || p.papel === "cliente");
++const cuestion = z.strictObject({
++  titulo: linea(200),
++  fecha: dia,
++  fundamento: linea(400),
++});
++const campoBreve = z.union([nombre, z.literal("")]);
++export const datosFicha = z.strictObject({
++  organo: campoBreve,
++  procedimiento: campoBreve,
++  cuantiaCentimos: z.int().nonnegative().nullable(),
++  partes: parte.array().max(100),
++  cuestiones: cuestion.array().max(100),
++});
++export const escrituraFicha = z.strictObject({
++  accesoEsperado: identificador,
++  compartidoEsperado: z.boolean(),
++  version: identificador.nullable(),
++  datos: datosFicha,
++});
++export type EscrituraFicha = z.infer<typeof escrituraFicha>;
++export type Ficha = EscrituraFicha & {
++  clientes: { id: string; nombre: string }[];
++  cronologia: (z.infer<typeof evento> | z.infer<typeof cuestion>)[];
++};
+diff --git a/web/lib/expedientes/ficha.ts b/web/lib/expedientes/ficha.ts
+new file mode 100644
+index 0000000..8fce9e7
+--- /dev/null
++++ b/web/lib/expedientes/ficha.ts
+@@ -0,0 +1,124 @@
++import { Temporal } from "temporal-polyfill";
++import { zonaCita } from "../agenda/horas";
++import { createHmac, randomUUID } from "node:crypto";
++import type { PoolClient } from "pg";
++import type { Cuenta } from "../cuenta/sesion";
++import { datosCliente } from "../clientes/contrato";
++import { claveCliente } from "../clientes/seleccion";
++import { claveDe } from "../documentos/registro";
++import { cifrar, descifrar } from "../integraciones/cifrado";
++import {
++  datosFicha,
++  escrituraFicha,
++  type Carpeta,
++  type EscrituraFicha,
++  type Ficha,
++} from "./contrato";
++import { comprobarAlcance } from "./escritura";
++import { actividadDe } from "./lectura";
++import { conExpediente, registrar, RecursoAusente } from "./permisos";
++
++export class FichaDesfasada extends Error {}
++const claveFicha = (clave: Buffer) =>
++  createHmac("sha256", clave).update("asuntos/v1/ficha").digest();
++
++// Mismo bloqueo que la ficha. Solo salen el identificador y el nombre del cliente.
++async function opciones(c: PoolClient, id: string) {
++  const { rows } = await c.query<{
++    id: string;
++    ficha_cifrada: Buffer;
++    clave: Buffer;
++  }>(
++    `SELECT f.id,f.ficha_cifrada,k.clave FROM clientes f JOIN claves_documentos k USING(expediente_id)
++   WHERE f.expediente_id=$1 ORDER BY f.creado DESC,f.id`,
++    [id],
++  );
++  return rows.map((f) => {
++    const texto = descifrar(f.ficha_cifrada, claveCliente(f.clave, "ficha"), id + ":" + f.id);
++    return { id: f.id, nombre: datosCliente.parse(JSON.parse(texto)).nombre };
++  });
++}
++
++async function cargar(c: PoolClient, carpeta: Carpeta) {
++  const { id, acceso, compartido } = carpeta;
++  const {
++    rows: [fila],
++  } = await c.query<{ version: string; ficha_cifrada: Buffer; clave: Buffer }>(
++    `SELECT f.version,f.ficha_cifrada,k.clave FROM fichas_asunto f LEFT JOIN claves_documentos k USING(expediente_id)
++   WHERE f.expediente_id=$1`,
++    [id],
++  );
++  const datos: EscrituraFicha["datos"] = fila
++    ? datosFicha.parse(
++        JSON.parse(descifrar(fila.ficha_cifrada, claveFicha(fila.clave), id + ":" + fila.version)),
++      )
++    : {
++        organo: "",
++        procedimiento: "",
++        cuantiaCentimos: null,
++        partes: [],
++        cuestiones: [],
++      };
++  const clientes = await opciones(c, id);
++  // Retirar un cliente rompe el enlace, pero conserva la parte histórica.
++  for (const p of datos.partes) {
++    if (!clientes.some((cliente) => cliente.id === p.clienteId)) p.clienteId = null;
++  }
++  return {
++    datos,
++    clientes,
++    version: fila?.version ?? null,
++    accesoEsperado: acceso,
++    compartidoEsperado: compartido,
++  };
++}
++
++// La fecha jurídica es un día civil. Solo para ordenar se usa el inicio del día en Madrid.
++async function conCronologia(
++  c: PoolClient,
++  id: string,
++  ficha: Omit<Ficha, "cronologia">,
++): Promise<Ficha> {
++  const actividad = await actividadDe(c, id);
++  const cronologia = [
++    ...actividad.map((evento) => ({ evento, instante: Date.parse(evento.fecha) })),
++    ...ficha.datos.cuestiones.map((evento) => ({
++      evento,
++      instante: Temporal.PlainDate.from(evento.fecha).toZonedDateTime(zonaCita).epochMilliseconds,
++    })),
++  ]
++    .sort((a, b) => b.instante - a.instante)
++    .map((fila) => fila.evento);
++  return { ...ficha, cronologia };
++}
++
++export function leerFicha(cuenta: Cuenta, id: string) {
++  return conExpediente(cuenta, id, async (c, carpeta) =>
++    conCronologia(c, carpeta.id, await cargar(c, carpeta)),
++  );
++}
++export function guardarFicha(cuenta: Cuenta, id: string, entrada: EscrituraFicha) {
++  return conExpediente(cuenta, id, async (c, carpeta) => {
++    const solicitud = escrituraFicha.parse(entrada);
++    comprobarAlcance(carpeta, solicitud);
++    const actual = await cargar(c, carpeta);
++    if (actual.version !== solicitud.version) throw new FichaDesfasada();
++    for (const p of solicitud.datos.partes) {
++      if (
++        p.clienteId &&
++        !actual.clientes.some((f) => f.id === p.clienteId && f.nombre === p.nombre)
++      )
++        throw new RecursoAusente();
++    }
++    const version = randomUUID();
++    const clave = claveFicha(await claveDe(c, carpeta.id));
++    const sobre = cifrar(JSON.stringify(solicitud.datos), clave, carpeta.id + ":" + version);
++    await c.query(
++      `INSERT INTO fichas_asunto(expediente_id,version,ficha_cifrada) VALUES($1,$2,$3)
++    ON CONFLICT(expediente_id) DO UPDATE SET version=excluded.version,ficha_cifrada=excluded.ficha_cifrada`,
++      [carpeta.id, version, sobre],
++    );
++    await registrar(c, carpeta.id, cuenta.id, "Actualizó la ficha del asunto.");
++    return conCronologia(c, carpeta.id, { ...solicitud, version, clientes: actual.clientes });
++  });
++}
+diff --git a/web/lib/expedientes/lectura.ts b/web/lib/expedientes/lectura.ts
+index e6ebcf4..b65f61c 100644
+--- a/web/lib/expedientes/lectura.ts
++++ b/web/lib/expedientes/lectura.ts
+@@ -6,7 +6,12 @@ import { final, type Final, type TurnoVisible } from "../chat/contrato";
+ import { conExpediente } from "./permisos";
+ import { nota, tarea, evento, participante, type Expediente, type Guardado } from "./contrato";
+ 
+-const entrada = z.object({ id: z.uuid(), pregunta: z.string(), resultado: final, autor: z.string() });
++const entrada = z.object({
++  id: z.uuid(),
++  pregunta: z.string(),
++  resultado: final,
++  autor: z.string(),
++});
+ 
+ function visible(f: Final): TurnoVisible["resultado"] {
+   const { kind, notices } = f;
+@@ -28,7 +33,10 @@ export async function guardadosDe(c: PoolClient, id: string): Promise<Guardado[]
+   return entrada
+     .array()
+     .parse(rows)
+-    .map(({ resultado, ...datos }) => ({ ...datos, resultado: visible(resultado) }));
++    .map(({ resultado, ...datos }) => ({
++      ...datos,
++      resultado: visible(resultado),
++    }));
+ }
+ export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente> {
+   return conExpediente(cuenta, id, async (c, ficha) => {
+@@ -42,11 +50,7 @@ export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente>
+       FROM tareas t JOIN cuentas a ON a.id=t.autor_id WHERE t.expediente_id=$1 ORDER BY t.hecha,t.fecha,t.hora_inicio NULLS FIRST,t.hora_fin,t.id`,
+       [id],
+     );
+-    const actividad = await c.query(
+-      `SELECT x.id::text,x.detalle,x.fecha,a.correo AS autor FROM actividad x
+-      JOIN cuentas a ON a.id=x.actor_id WHERE x.expediente_id=$1 ORDER BY x.id DESC`,
+-      [id],
+-    );
++    const actividad = await actividadDe(c, id);
+     const guardados = await guardadosDe(c, id);
+     const participantes = ficha.propio
+       ? await c.query(
+@@ -64,8 +68,17 @@ export function leerExpediente(cuenta: Cuenta, id: string): Promise<Expediente>
+       participantes: participante.array().parse(participantes?.rows ?? []),
+       notas: nota.array().parse(notas.rows),
+       tareas: tarea.array().parse(tareas.rows),
+-      actividad: evento.array().parse(actividad.rows),
++      actividad,
+       guardados,
+     };
+   });
+ }
++
++export async function actividadDe(c: PoolClient, id: string) {
++  const actividad = await c.query(
++    `SELECT x.id::text,x.detalle,x.fecha,a.correo AS autor FROM actividad x
++      JOIN cuentas a ON a.id=x.actor_id WHERE x.expediente_id=$1 ORDER BY x.id DESC`,
++    [id],
++  );
++  return evento.array().parse(actividad.rows);
++}
+diff --git a/web/migraciones/022_c_ficha_asunto.sql b/web/migraciones/022_c_ficha_asunto.sql
+new file mode 100644
+index 0000000..577885b
+--- /dev/null
++++ b/web/migraciones/022_c_ficha_asunto.sql
+@@ -0,0 +1,7 @@
++-- El sobre incluye partes, enlaces a clientes, datos procesales y cuestiones.
++-- La versión cambia al sustituir la ficha completa bajo el bloqueo del asunto.
++CREATE TABLE fichas_asunto (
++  expediente_id uuid PRIMARY KEY REFERENCES expedientes ON DELETE CASCADE,
++  version uuid NOT NULL,
++  ficha_cifrada bytea NOT NULL
++);
+diff --git a/web/pruebas/expedientes-ficha.test.ts b/web/pruebas/expedientes-ficha.test.ts
+new file mode 100644
+index 0000000..57d937c
+--- /dev/null
++++ b/web/pruebas/expedientes-ficha.test.ts
+@@ -0,0 +1,341 @@
++import { randomUUID } from "node:crypto";
++import { afterAll, beforeAll, expect, test, vi } from "vitest";
++import { aleatorio, prepararEsquema } from "./aislamiento";
++import { conAsunto } from "./integraciones";
++import { transaccion } from "../lib/bd/conexion";
++import { altaCliente, retirarCliente } from "../lib/clientes/registro";
++import { guardarFicha, leerFicha } from "../lib/expedientes/ficha";
++import { cambio, escrituraFicha, nuevaCarpeta, rutaExpediente } from "../lib/expedientes/contrato";
++import { leerExpediente } from "../lib/expedientes/lectura";
++import { readFileSync } from "node:fs";
++import { decodificar } from "../lib/chat/flujo";
++import { modificarExpediente, CambioDeAcceso } from "../lib/expedientes/escritura";
++import { RecursoAusente } from "../lib/expedientes/permisos";
++import { cuentaActual } from "../lib/cuenta/sesion";
++import { GET, PUT } from "../app/api/expedientes/[id]/ficha/route";
++
++vi.mock("../lib/cuenta/sesion", () => ({ cuentaActual: vi.fn() }));
++let fin: () => Promise<void>;
++beforeAll(async () => {
++  fin = await prepararEsquema(aleatorio());
++});
++afterAll(() => fin?.());
++
++const datos = {
++  organo: "Juzgado 1",
++  procedimiento: "Ordinario",
++  cuantiaCentimos: 324512,
++  partes: [{ papel: "perito" as const, nombre: "Perito privado", clienteId: null }],
++  cuestiones: [
++    { titulo: "Prescripción", fecha: "2099-12-01", fundamento: "Demanda" },
++    { titulo: "Ley aplicable", fecha: "2000-02-29", fundamento: "Celebración" },
++  ],
++};
++const entrada = {
++  datos,
++  accesoEsperado: randomUUID(),
++  compartidoEsperado: false,
++  version: null,
++};
++async function ejemplo() {
++  const { cuenta, asunto, carpeta, alcance } = await conAsunto();
++  const id = carpeta.id;
++  const permiso = { accesoEsperado: carpeta.acceso, compartidoEsperado: false };
++  const alta = await altaCliente(
++    asunto,
++    {
++      ...alcance,
++      modo: "manual",
++      sinTerceros: true,
++      nombre: "Ada Ficticia",
++      correo: "ada@ejemplo.test",
++    },
++    null,
++  );
++  const cliente = { id: alta.id, nombre: "Ada Ficticia" };
++  const partes = [
++    ...datos.partes,
++    {
++      papel: "cliente" as const,
++      nombre: cliente.nombre,
++      clienteId: cliente.id,
++    },
++  ];
++  return {
++    cuenta,
++    id,
++    cliente,
++    asunto,
++    permiso,
++    envio: { ...permiso, version: null, datos: { ...datos, partes } },
++  };
++}
++test("ficha cifrada, actividad sin nombres, fechas jurídicas y sustitución con versión", async () => {
++  const { cuenta, id, cliente, envio, permiso } = await ejemplo();
++  const inicial = await leerFicha(cuenta, id);
++  expect(inicial).toMatchObject({
++    ...permiso,
++    version: null,
++    datos: {
++      organo: "",
++      procedimiento: "",
++      cuantiaCentimos: null,
++      partes: [],
++      cuestiones: [],
++    },
++    clientes: [cliente],
++  });
++  const ficha = await guardarFicha(cuenta, id, envio);
++  expect(ficha.version).toMatch(/^[a-f0-9-]{36}$/);
++  expect(ficha.datos).toEqual(envio.datos);
++  expect(await leerFicha(cuenta, id.toUpperCase())).toEqual(ficha);
++  const { actividad } = await leerExpediente(cuenta, id);
++  expect(actividad[0]).toMatchObject({
++    detalle: "Actualizó la ficha del asunto.",
++    autor: cuenta.correo,
++  });
++  expect(ficha.cronologia).toEqual([datos.cuestiones[0], ...actividad, datos.cuestiones[1]]);
++  const { rows } = await transaccion((c) =>
++    c.query("SELECT * FROM fichas_asunto WHERE expediente_id=$1", [id]),
++  );
++  expect(rows).toHaveLength(1);
++  const sobre = rows[0].ficha_cifrada;
++  expect(Buffer.isBuffer(sobre)).toBe(true);
++  for (const p of envio.datos.partes) {
++    expect(sobre.includes(p.nombre)).toBe(false);
++    expect(JSON.stringify([rows, actividad])).not.toContain(p.nombre);
++  }
++  await expect(guardarFicha(cuenta, id, envio)).rejects.toThrow();
++  const nueva = await guardarFicha(cuenta, id, {
++    ...envio,
++    version: ficha.version,
++    datos: inicial.datos,
++  });
++  expect(nueva.version).not.toBe(ficha.version);
++  expect((await leerFicha(cuenta, id)).datos).toEqual(inicial.datos);
++  expect(nueva.cronologia).toHaveLength(4);
++});
++test("sin acceso, acceso cambiado y enlaces ajenos no alteran la ficha", async () => {
++  const { cuenta, id, envio, asunto, permiso, cliente } = await ejemplo();
++  const otra = await ejemplo();
++  await expect(leerFicha(otra.cuenta, id)).rejects.toBeInstanceOf(RecursoAusente);
++  await expect(guardarFicha(otra.cuenta, id, envio)).rejects.toBeInstanceOf(RecursoAusente);
++  await expect(
++    guardarFicha(cuenta, id, { ...envio, accesoEsperado: randomUUID() }),
++  ).rejects.toBeInstanceOf(CambioDeAcceso);
++  await expect(
++    guardarFicha(cuenta, id, { ...envio, datos: otra.envio.datos }),
++  ).rejects.toBeInstanceOf(RecursoAusente);
++  expect((await leerFicha(cuenta, id)).version).toBeNull();
++  await guardarFicha(cuenta, id, envio);
++  await retirarCliente(asunto, { ...permiso, cliente: cliente.id });
++  expect((await leerFicha(cuenta, id)).datos.partes[1]).toEqual({
++    papel: "cliente",
++    nombre: cliente.nombre,
++    clienteId: null,
++  });
++});
++test("límites, fechas civiles y papeles de la ficha", () => {
++  const valida = (cambios: object) =>
++    escrituraFicha.safeParse({ ...entrada, datos: { ...datos, ...cambios } }).success;
++  for (const cuantiaCentimos of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, "3"])
++    expect(valida({ cuantiaCentimos })).toBe(false);
++  for (const cuantiaCentimos of [0, null, Number.MAX_SAFE_INTEGER])
++    expect(valida({ cuantiaCentimos })).toBe(true);
++  for (const campo of ["organo", "procedimiento"]) {
++    for (const valor of ["a\nb", "a\rb", "a\0b", "a".repeat(121)])
++      expect(valida({ [campo]: valor })).toBe(false);
++    expect(valida({ [campo]: "a".repeat(120) })).toBe(true);
++  }
++  const parte = datos.partes[0],
++    cuestion = datos.cuestiones[0];
++  for (const papel of ["cliente", "contrario", "procurador", "perito", "otro", "testigo"]) {
++    expect(valida({ partes: [{ ...parte, papel }] })).toBe(papel !== "testigo");
++  }
++  for (const cambio of [{ clienteId: randomUUID() }, { nombre: " " }, { nombre: "n".repeat(121) }])
++    expect(valida({ partes: [{ ...parte, ...cambio }] })).toBe(false);
++  for (const cambio of [
++    { fecha: "2025-02-29" },
++    { fecha: "0000-01-01" },
++    { fecha: "01/01/2026" },
++    { titulo: "" },
++    { fundamento: " " },
++    { titulo: "x".repeat(201) },
++    { fundamento: "x".repeat(401) },
++  ])
++    expect(valida({ cuestiones: [{ ...cuestion, ...cambio }] })).toBe(false);
++  expect(
++    valida({
++      partes: Array(100).fill(parte),
++      cuestiones: Array(100).fill(cuestion),
++    }),
++  ).toBe(true);
++  expect(valida({ partes: Array(101).fill(parte) })).toBe(false);
++  expect(valida({ cuestiones: Array(101).fill(cuestion) })).toBe(false);
++});
++test("contrato común de carpetas, notas, miembros y tareas", () => {
++  expect(rutaExpediente("a/b")).toBe("/expedientes/a%2Fb");
++  expect(nuevaCarpeta.parse({ nombre: "  Test " })).toEqual({ nombre: "Test" });
++  for (const nombre of ["", "  ", "a\nb", "a\rb", "a\0b", "x".repeat(121)])
++    expect(nuevaCarpeta.safeParse({ nombre }).success).toBe(false);
++  const nota = { accion: "anotar", compartidoEsperado: false };
++  expect(cambio.parse({ ...nota, texto: "  a\nb  " })).toEqual({
++    ...nota,
++    texto: "a\nb",
++  });
++  for (const texto of [" ", "a\0b", "x".repeat(4001)])
++    expect(cambio.safeParse({ ...nota, texto }).success).toBe(false);
++  const compartir = { accion: "compartir", compartido: true };
++  for (const n of [500, 501])
++    expect(cambio.safeParse({ ...compartir, miembros: Array(n).fill(randomUUID()) }).success).toBe(
++      n === 500,
++    );
++  const tarea = {
++    accion: "tarea",
++    titulo: "Revisar",
++    fecha: "2026-03-01",
++    accesoEsperado: randomUUID(),
++    compartidoEsperado: false,
++  };
++  const horario = { inicio: "10:00", fin: "11:00" };
++  expect(cambio.safeParse(tarea).success).toBe(true);
++  expect(cambio.safeParse({ ...tarea, clase: "cita", horario }).success).toBe(true);
++  for (const extra of [{ clase: "cita" }, { horario }, { titulo: "t".repeat(201) }])
++    expect(cambio.safeParse({ ...tarea, ...extra }).success).toBe(false);
++});
++test("GET y PUT privados, validación, permisos y conflicto de versión", async () => {
++  const { cuenta, id, envio } = await ejemplo();
++  const ruta = (valor: string) => ({ params: Promise.resolve({ id: valor }) });
++  const url = "https://ejemplo.test/api/expedientes/" + id + "/ficha";
++  const get = (valor = id) => GET(new Request(url), ruta(valor));
++  const put = (body: unknown, valor = id) =>
++    PUT(
++      new Request(url, {
++        method: "PUT",
++        headers: { "content-type": "application/json" },
++        body: JSON.stringify(body),
++      }),
++      ruta(valor),
++    );
++  vi.mocked(cuentaActual).mockResolvedValue(null);
++  expect((await get()).status).toBe(401);
++  vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++  for (const respuesta of [
++    await get("x"),
++    await put(envio, "x"),
++    await put({}),
++    await put({ ...envio, datos: { ...datos, cuantiaCentimos: -1 } }),
++  ]) {
++    expect(respuesta.status).toBe(400);
++    expect(await respuesta.json()).toEqual({
++      message: "Revise el identificador y los campos de la ficha.",
++    });
++  }
++  const guardada = await put(envio);
++  expect(guardada.status).toBe(200);
++  const ficha = await guardada.json();
++  expect(ficha.datos).toEqual(envio.datos);
++  const lectura = await get();
++  expect(lectura.headers.get("cache-control")).toBe("private, no-store");
++  expect(await lectura.json()).toEqual(ficha);
++  const conflicto = await put(envio);
++  expect(conflicto.status).toBe(409);
++  expect(await conflicto.json()).toEqual({
++    message: "La ficha ha cambiado. Vuelva a abrirla antes de guardar.",
++  });
++  vi.mocked(cuentaActual).mockResolvedValue((await conAsunto()).cuenta);
++  expect((await get()).status).toBe(404);
++  expect((await put(envio)).status).toBe(404);
++});
++test("solo miembros asignados y mientras conserven el acceso", async () => {
++  const { cuenta, id, envio } = await ejemplo();
++  const { cuenta: miembro } = await conAsunto();
++  await transaccion((c) =>
++    c.query(
++      "INSERT INTO miembros(despacho_id,cuenta_id,rol) SELECT despacho_id,$2,'miembro' FROM expedientes WHERE id=$1",
++      [id, miembro.id],
++    ),
++  );
++  await expect(leerFicha(miembro, id)).rejects.toBeInstanceOf(RecursoAusente);
++  await modificarExpediente(cuenta, id, {
++    accion: "compartir",
++    compartido: true,
++    miembros: [miembro.id],
++  });
++  const exp = await leerExpediente(cuenta, id);
++  expect(exp.participantes).toEqual([{ ...miembro, asignado: true }]);
++  expect((await leerExpediente(miembro, id)).participantes).toEqual([]);
++  const ficha = await leerFicha(miembro, id);
++  expect(ficha.compartidoEsperado).toBe(true);
++  expect(ficha.accesoEsperado).toBe(exp.acceso);
++  const cambios = { ...envio, compartidoEsperado: true, accesoEsperado: exp.acceso };
++  const guardada = await guardarFicha(miembro, id, cambios);
++  expect((await leerFicha(cuenta, id)).datos).toEqual(envio.datos);
++  await modificarExpediente(cuenta, id, {
++    accion: "compartir",
++    compartido: true,
++    miembros: [],
++    accesoEsperado: exp.acceso,
++  });
++  await expect(
++    guardarFicha(miembro, id, { ...cambios, version: guardada.version }),
++  ).rejects.toBeInstanceOf(RecursoAusente);
++});
++test("la lectura conserva notas, respuestas y abstenciones sin datos internos", async () => {
++  const { cuenta, id, permiso } = await ejemplo();
++  await modificarExpediente(cuenta, id, { ...permiso, accion: "anotar", texto: "Nota interna" });
++  const esperados = [];
++  for (const nombre of ["respuesta", "abstencion"]) {
++    const final = decodificar()(readFileSync("fixtures/chat-" + nombre + ".sse"));
++    if (!final) throw Error();
++    const conversacion = randomUUID(),
++      turno = randomUUID();
++    await transaccion(async (c) => {
++      await c.query("INSERT INTO conversaciones(id,cuenta_id,remota,titulo) VALUES ($1,$2,$3,$4)", [
++        conversacion,
++        cuenta.id,
++        final.conversationId,
++        nombre,
++      ]);
++      await c.query(
++        "INSERT INTO turnos(id,conversacion_id,pregunta,respuesta) VALUES($1,$2,$3,$4)",
++        [turno, conversacion, nombre, final],
++      );
++    });
++    await modificarExpediente(cuenta, id, { ...permiso, accion: "guardar", turno });
++    const resultado = Object.fromEntries(
++      Object.entries(final).filter(([k]) => !["conversationId", "causaTecnica"].includes(k)),
++    );
++    esperados.push({ id: turno, pregunta: nombre, autor: cuenta.correo, resultado });
++  }
++  const exp = await leerExpediente(cuenta, id);
++  expect(exp.guardados).toEqual(esperados);
++  expect(exp.notas).toEqual([
++    {
++      id: expect.any(String),
++      autor: cuenta.correo,
++      texto: "Nota interna",
++      creada: expect.stringMatching(/^\d{4}-.*Z$/),
++    },
++  ]);
++});
++test("el día jurídico empieza en Madrid y la actividad conserva la hora real", async () => {
++  const { cuenta, id, envio } = await ejemplo();
++  await transaccion((c) =>
++    c.query("UPDATE actividad SET fecha='2000-02-28T23:30:00Z' WHERE expediente_id=$1", [id]),
++  );
++  const ficha = await guardarFicha(cuenta, id, envio);
++  expect(ficha.cronologia.at(-1)).toEqual(datos.cuestiones[1]);
++});
++test("el nombre enlazado corresponde al cliente y el sobre autentica la versión", async () => {
++  const { cuenta, id, envio } = await ejemplo();
++  const partes = [{ ...envio.datos.partes[1], nombre: "Otro nombre" }];
++  await expect(
++    guardarFicha(cuenta, id, { ...envio, datos: { ...datos, partes } }),
++  ).rejects.toBeInstanceOf(RecursoAusente);
++  await guardarFicha(cuenta, id, envio);
++  await transaccion((c) =>
++    c.query("UPDATE fichas_asunto SET version=gen_random_uuid() WHERE expediente_id=$1", [id]),
++  );
++  await expect(leerFicha(cuenta, id)).rejects.toThrow();
++});
+diff --git a/web/pruebas/expedientes-ficha.test.tsx b/web/pruebas/expedientes-ficha.test.tsx
+new file mode 100644
+index 0000000..efe6577
+--- /dev/null
++++ b/web/pruebas/expedientes-ficha.test.tsx
+@@ -0,0 +1,181 @@
++// @vitest-environment jsdom
++import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { afterEach, expect, test, vi } from "vitest";
++import { FichaAsunto } from "../componentes/expedientes/FichaAsunto";
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++});
++const cliente = { id: crypto.randomUUID(), nombre: "Ada Ficticia" };
++const datos = {
++  organo: "Juzgado 1",
++  procedimiento: "Ordinario",
++  cuantiaCentimos: 100,
++  partes: [{ nombre: "Eva", papel: "otro", clienteId: null }],
++  cuestiones: [{ titulo: "Plazo", fecha: "2021-02-01", fundamento: "Demanda" }],
++};
++const permiso = {
++  accesoEsperado: crypto.randomUUID(),
++  compartidoEsperado: false,
++  version: crypto.randomUUID(),
++};
++const ficha = {
++  ...permiso,
++  datos,
++  clientes: [cliente],
++  cronologia: [
++    {
++      autor: "a@test",
++      fecha: "2026-03-01T10:00:00.000Z",
++      detalle: "Creó el expediente.",
++    },
++    datos.cuestiones[0],
++  ],
++};
++const url = "/api/expedientes/abc/ficha";
++const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
++const campo = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
++const editar = (label: string, value: string) =>
++  fireEvent.change(campo(label), { target: { value } });
++function montar() {
++  const pedir = vi.fn();
++  vi.stubGlobal("fetch", pedir);
++  render(<FichaAsunto id="abc" />);
++  return pedir;
++}
++test("muestra la ficha, enlaza un cliente y guarda cuestiones conservando la versión", async () => {
++  const pedir = montar().mockResolvedValueOnce(Response.json(ficha));
++  pulsar("Ficha del asunto");
++  await screen.findByDisplayValue("Juzgado 1");
++  expect(pedir).toHaveBeenCalledWith(url);
++  expect(screen.getByText("Asunto privado.")).toBeTruthy();
++  expect(screen.getByText("Partes")).toBeTruthy();
++  expect(screen.getByText("Cuestiones")).toBeTruthy();
++  expect(screen.getByText("Cronología guardada")).toBeTruthy();
++  expect(
++    screen.getByText("Indique la fecha que determina la norma aplicable y por qué."),
++  ).toBeTruthy();
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(campo("Procedimiento").value).toBe("Ordinario");
++  expect(campo("Cuantía en céntimos").value).toBe("100");
++  expect(campo("Nombre 1").value).toBe("Eva");
++  expect(campo("Papel 1").value).toBe("otro");
++  expect(campo("Fecha jurídica 1").value).toBe("2021-02-01");
++  expect(campo("Cuestión 1").value).toBe("Plazo");
++  expect(campo("Fundamento 1").value).toBe("Demanda");
++  expect(screen.getByRole("list").textContent).toBe(
++    "1 mar 2026, 11:00 · Creó el expediente. · a@test1 de febrero de 2021 · Plazo · Demanda",
++  );
++  editar("Órgano", "Sala 2");
++  editar("Procedimiento", "Verbal");
++  editar("Cuantía en céntimos", "0");
++  editar("Papel 1", "contrario");
++  editar("Nombre 1", "Mar");
++  pulsar("Añadir parte");
++  expect(campo("Nombre 2").value).toBe("");
++  expect(campo("Papel 2").value).toBe("otro");
++  editar("Papel 2", "cliente");
++  editar("Cliente 2", cliente.id);
++  expect(campo("Nombre 2").disabled).toBe(true);
++  expect(campo("Nombre 2").value).toBe(cliente.nombre);
++  pulsar("Añadir cuestión");
++  editar("Cuestión 2", "Contrato");
++  editar("Fecha jurídica 2", "2020-05-01");
++  editar("Fundamento 2", "Firma");
++  pulsar("Quitar cuestión 1");
++  const salida = {
++    organo: "Sala 2",
++    procedimiento: "Verbal",
++    cuantiaCentimos: 0,
++    partes: [
++      { papel: "contrario", nombre: "Mar", clienteId: null },
++      { papel: "cliente", nombre: cliente.nombre, clienteId: cliente.id },
++    ],
++    cuestiones: [{ titulo: "Contrato", fecha: "2020-05-01", fundamento: "Firma" }],
++  };
++  const version = crypto.randomUUID();
++  pedir.mockResolvedValueOnce(Response.json({ ...ficha, datos: salida, version, cronologia: [] }));
++  pulsar("Guardar ficha");
++  await screen.findByText("Ficha guardada.");
++  expect(pedir).toHaveBeenLastCalledWith(url, {
++    method: "PUT",
++    headers: { "Content-Type": "application/json" },
++    body: expect.any(String),
++  });
++
++  expect(JSON.parse(pedir.mock.calls[1][1].body)).toEqual({
++    ...permiso,
++    datos: salida,
++  });
++  expect(screen.queryByText(/Creó el expediente/)).toBeNull();
++  editar("Cliente 2", "");
++  expect(campo("Nombre 2").disabled).toBe(false);
++  pulsar("Quitar parte 2");
++  editar("Cuantía en céntimos", "");
++  pedir.mockResolvedValueOnce(Response.json({ message: "Conflicto" }, { status: 409 }));
++  pulsar("Guardar ficha");
++  await screen.findByText("Conflicto");
++  expect(JSON.parse(pedir.mock.calls[2][1].body)).toEqual({
++    ...permiso,
++    version,
++    datos: {
++      ...salida,
++      cuantiaCentimos: null,
++      partes: salida.partes.slice(0, 1),
++    },
++  });
++  expect(campo("Nombre 1").value).toBe("Mar");
++  pulsar("Cerrar ficha");
++  expect(screen.queryByLabelText("Nombre 1")).toBeNull();
++});
++test("fallos de carga y guardado permiten reintentar sin perder el borrador", async () => {
++  montar()
++    .mockRejectedValueOnce(Error())
++    .mockResolvedValueOnce(Response.json({ message: "Sin acceso" }, { status: 404 }))
++    .mockResolvedValueOnce(Response.json({ ...ficha, datos: { ...datos, cuantiaCentimos: null } }))
++    .mockRejectedValueOnce(Error());
++  pulsar("Ficha del asunto");
++  await screen.findByText("No se pudo consultar o guardar la ficha. Inténtelo de nuevo.");
++  pulsar("Ficha del asunto");
++  await screen.findByText("Sin acceso");
++  pulsar("Ficha del asunto");
++  await screen.findByLabelText("Órgano");
++  expect(campo("Cuantía en céntimos").value).toBe("");
++  editar("Nombre 1", "Borrador");
++  pulsar("Guardar ficha");
++  await waitFor(() =>
++    expect(screen.getByRole("alert").textContent).toBe(
++      "No se pudo consultar o guardar la ficha. Inténtelo de nuevo.",
++    ),
++  );
++  expect(campo("Nombre 1").value).toBe("Borrador");
++});
++test("indica el alcance, los límites del formulario y el estado de guardado", async () => {
++  const pendiente = Promise.withResolvers<Response>();
++  const pedir = montar()
++    .mockResolvedValueOnce(Response.json({ ...ficha, compartidoEsperado: true }))
++    .mockReturnValueOnce(pendiente.promise);
++  pulsar("Ficha del asunto");
++  await screen.findByText("Visible para los miembros asignados.");
++  expect(screen.queryByRole("status")).toBeNull();
++  for (const campoBreve of ["Órgano", "Procedimiento", "Nombre 1"])
++    expect(campo(campoBreve).maxLength).toBe(120);
++  expect(campo("Cuantía en céntimos").min).toBe("0");
++  expect(campo("Cuantía en céntimos").step).toBe("1");
++  expect(campo("Cuestión 1").maxLength).toBe(200);
++  expect(campo("Fecha jurídica 1").type).toBe("date");
++  expect(campo("Fundamento 1").maxLength).toBe(400);
++  pulsar("Añadir cuestión");
++  expect(campo("Cuestión 2").value).toBe("");
++  expect(campo("Fecha jurídica 2").value).toBe("");
++  expect(campo("Fundamento 2").value).toBe("");
++  pulsar("Quitar cuestión 2");
++  pulsar("Guardar ficha");
++  expect(campo("Órgano").matches(":disabled")).toBe(true);
++  expect(pedir).toHaveBeenCalledTimes(2);
++  pendiente.resolve(Response.json({ ...ficha, compartidoEsperado: true }));
++  await screen.findByText("Ficha guardada.");
++  editar("Órgano", "Audiencia");
++  expect(screen.queryByRole("status")).toBeNull();
++});

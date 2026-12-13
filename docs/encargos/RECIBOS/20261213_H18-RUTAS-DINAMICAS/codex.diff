@@ -1,0 +1,39 @@
+diff --git a/herramientas/lib/mutacion-web.mjs b/herramientas/lib/mutacion-web.mjs
+index 517d8ca..0972334 100644
+--- a/herramientas/lib/mutacion-web.mjs
++++ b/herramientas/lib/mutacion-web.mjs
+@@ -46,7 +46,7 @@ export function comprobarPuntuaciones(rutas, puntuaciones) {
+ // --mutate separa por comas e interpreta globs. [id] en Next es un directorio literal.
+ function patronLiteral(ruta) {
+   if (ruta.includes(",")) throw new Error(`Stryker no admite comas en --mutate: ${ruta}`);
+-  return ruta.replace(/[\[\]*?{}()]/g, (c) => `[${c}]`);
++  return ruta.replace(/[\[*?{}()]/g, (c) => `[${c}]`);
+ }
+ 
+ export function puntuarWeb(rutas, huella, { leer, guardar, mutar }) {
+diff --git a/herramientas/lib/mutacion-web.test.mjs b/herramientas/lib/mutacion-web.test.mjs
+index 8600d34..988f897 100644
+--- a/herramientas/lib/mutacion-web.test.mjs
++++ b/herramientas/lib/mutacion-web.test.mjs
+@@ -39,7 +39,20 @@ test("85 % y sin mutantes puntuables pasan, las rutas dinámicas se mutan litera
+   datos.files["app/[id]/route.ts"] = { mutants: [{ status: "Ignored" }, { status: "CompileError" }] };
+   const d = dobles(datos);
+   puntuarWeb([...rutas, ...rutas, { tarjeta: "T02", ruta: "web/app/[id]/route.ts" }], "a", d);
+-  assert.deepEqual(d.pasadas, [["lib/a.ts", "app/[[]id[]]/route.ts"]]);
++  assert.deepEqual(d.pasadas, [["lib/a.ts", "app/[[]id]/route.ts"]]);
++});
++
++test("escapa el segmento de captura total y ambos segmentos dinámicos", () => {
++  const rutas = ["app/[...auth]/route.ts", "app/[id]/docs/[doc]/route.ts"];
++  const d = dobles({ files: Object.fromEntries(rutas.map((ruta) => [ruta, { mutants: [] }])) });
++  puntuarWeb(rutas.map((ruta) => ({ tarjeta: "T01", ruta: "web/" + ruta })), "a", d);
++  assert.deepEqual(d.pasadas, [["app/[[]...auth]/route.ts", "app/[[]id]/docs/[[]doc]/route.ts"]]);
++});
++
++test("rechaza comas antes de llamar a Stryker", () => {
++  const d = dobles({});
++  assert.throws(() => puntuarWeb([{ tarjeta: "T01", ruta: "web/app/a,b.ts" }], "a", d), /no admite comas/);
++  assert.deepEqual(d.pasadas, []);
+ });
+ 
+ test("la caché conserva rechazos y cambia al editar o borrar pruebas o cambiar la configuración", () => {
