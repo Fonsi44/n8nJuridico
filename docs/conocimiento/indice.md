@@ -21,6 +21,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[mutantes]] — Convertir los mutantes supervivientes en encargos (D27)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
 - [[recuperacion]] — Recuperación de normas y artículos (evidencia y plan de medición)
+- [[redactar-encargos]] — Cómo redacta Codex un encargo en la mesa
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes
 - [[trampas-encargos]] — Trampas comprobadas al integrar encargos de Codex
 
