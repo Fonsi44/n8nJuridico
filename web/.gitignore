@@ -10,3 +10,7 @@ test-results/
 playwright-report/
 coverage/
 *.log
+
+# Stryker (H05-STRYKER-WEB)
+.stryker-tmp/
+reports/

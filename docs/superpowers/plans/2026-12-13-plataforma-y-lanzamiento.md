@@ -44,7 +44,10 @@ seguridad, operación y pilotos, para abrir la beta completa.
   árbol de procesos y el 25 % de margen, y el control de T63 con cuatro procesos y sus agotados; necesita una pasada
   completa de Stryker, más de 5 minutos. La tabla por archivo ya se comparó (`docs/evidencia/2026-12-13-tanda-0.md`).
 - **H05-STRYKER-WEB** (decisión del propietario, 13/12/2026): Stryker en `web/` con el corte del 85 % por archivo, como el
-  núcleo (D27); antes de abrir los carriles C, D y E.
+  núcleo (D27): la configuración de Stryker en `web/`, probada en un archivo.
+- **H13-STRYKER-WEB-PUERTA**: la puerta del 85 % por archivo tocado en las integraciones de la web (`integrar` y la
+  verificación), incremental como T63; antes de abrir los carriles C, D y E. Qué hacer con los archivos que ya estén por
+  debajo lo decide el propietario.
 - **H06-PUERTOS** (carril E, dueño de `web/playwright.config.ts`): puertos de Playwright por carril (hoy 3100 y 3199 fijos en la configuración, los recorridos y la
   comprobación de origen), con una pasada base de los recorridos antes; hasta entonces, un solo carril de la web con
   Playwright a la vez.

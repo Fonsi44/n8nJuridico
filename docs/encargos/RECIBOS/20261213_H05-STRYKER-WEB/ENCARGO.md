@@ -21,24 +21,30 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 1. `web/stryker.config.json` con el esquema del núcleo: `testRunner: vitest`, checker `typescript` con
    `web/tsconfig.json`, `mutate` = `lib/**/*.ts`, `app/**/*.ts` y `componentes/**/*.ts(x)` salvo pruebas y tipos
    (`!**/*.test.*`, `!**/*.d.ts`), umbrales 95/85/85, `ignorePatterns` (`.next`, `node_modules`, `pruebas/recorridos`,
-   `test-results`, `reports`, `tmp_codex`, `.stryker-tmp`), reporters `clear-text`, `progress` y `json`, e
-   `incremental: false`. `vitest.configFile` apuntando a `vitest.config.mts`.
-2. Que funcione en sandbox: comprueba que `.env.local` llega al sandbox (o ajusta la configuración para ello) y que la
-   concurrencia de Stryker no comparte esquemas (cada archivo crea el suyo).
-3. Una línea en `docs/conocimiento/paginas/encargos-codex.md` (máximo 60 líneas) con la orden.
+   `test-results`, `reports`, `tmp_codex`, `.stryker-tmp`), reporters `clear-text`, `progress` y `json`,
+   `incremental: false`, `cleanTempDir: "always"` y `vitest.configFile` apuntando a `vitest.config.mts`. Opciones
+   comprobadas por el coordinador en la documentación de Stryker 10.1.1 (Context7): `vitest.configFile`,
+   `vitest.related`, `cleanTempDir` (`boolean | 'always'`) y rangos de líneas en `mutate` (`"lib/x.ts:1-11"`). Decide
+   `vitest.related` según si las pruebas importan el código directamente y explícalo.
+2. Que funcione en sandbox: comprueba que `.env.local` llega al sandbox **sin abrirlo ni imprimirlo** (regla 8f) y que
+   la concurrencia de Stryker no comparte esquemas (cada archivo crea el suyo). `web/.stryker-tmp/` y `web/reports/`
+   ya están en `web/.gitignore`; añádelos a `globalIgnores` de `web/eslint.config.mjs` y a `exclude` de
+   `web/tsconfig.json` para que el lint y `tsc` no los barran.
 
 ## Comprobación previa
 
-- Rojo actual: `pnpm -C web mutar --mutate lib/redaccion/escrito.ts` falla por falta de configuración.
+- Configuración nueva, sin rojo previo observado (no se ejecuta Stryker sin configuración).
 
 ## Archivos que puedes tocar
 
-`web/stryker.config.json`, `docs/conocimiento/paginas/encargos-codex.md`, `tmp_codex/RESULTADO.md`.
+`web/stryker.config.json`, `web/eslint.config.mjs`, `web/tsconfig.json`, `tmp_codex/RESULTADO.md`.
 
 ## Tests
 
-- Prueba focal, menos de 5 minutos: `pnpm -C web mutar --mutate lib/redaccion/escrito.ts --concurrency 2` sale a 0 o
-  con la puntuación por debajo del corte, pero sin errores de sandbox, de base de datos ni de checker; pega la tabla.
+- Prueba focal, menos de 5 minutos: `pnpm -C web mutar --mutate lib/redaccion/escrito.ts --concurrency 2` (si no cabe,
+  un rango de líneas, `lib/redaccion/escrito.ts:1-60`) sale a 0 o con la puntuación por debajo del corte, pero sin
+  errores de sandbox, de base de datos ni de checker; pega la tabla y los segundos por mutante.
+- Recuento de esquemas `web_prueba_%` en la base `web` antes y después de la prueba focal: el mismo (pega ambos).
 - Órdenes, a 0 y pegadas: `pnpm -C web typecheck`, `pnpm -C web lint`, `pnpm -C web test` y `node herramientas/saber.mjs
   lint`. La pasada completa de la web (más de 5 minutos) la hace el coordinador.
 
@@ -46,6 +52,7 @@ Skills: superpowers:test-driven-development, superpowers:verification-before-com
 
 - Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md, con la puntuación focal.
 - Solo cambian los archivos permitidos. Ninguna llamada a APIs. No cambias el código ni las pruebas de la web.
+- `web/.stryker-tmp/` no queda en disco al terminar.
 
 No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
 en tmp_codex/RESULTADO.md.
