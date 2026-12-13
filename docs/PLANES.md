@@ -144,7 +144,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-APROBACION | 3 | B | 2 |  | hecha |
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | pendiente |
 | G-CLAVES | 3 | B | 2 |  | hecha |
-| G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | pendiente |
+| G-CLAVES-LLAVERO | 3 | B | 2 | G-CLAVES | en-curso |
 | G-CLAVES-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-CLAVES | pendiente |
 | G-COLA | 3 | B | 2 | G-AISLAMIENTO | pendiente |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
@@ -157,7 +157,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | I1-NUBE | 7 | D | 2 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, I0-ENTRA | pendiente |
 | P1-CUENTA | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
 | P2-CUOTAS | 8 | E | 2 | H13-STRYKER-WEB-PUERTA | pendiente |
-| T57B | proyecto | A | 2 |  | pendiente |
+| T57B | proyecto | A | 2 |  | en-curso |
 | D1-PLANTILLAS | 6 | C | 3 | F2-REFERENCIAS, H13-STRYKER-WEB-PUERTA | pendiente |
 | D2-AGENDA | 6 | C | 3 | D0-INHABILES, D0-LEXNET, H13-STRYKER-WEB-PUERTA, I1-CALENDARIO | pendiente |
 | D2-CALCULO | 6 | C | 3 | D0-INHABILES, D0-LEXNET, H13-STRYKER-WEB-PUERTA | pendiente |
