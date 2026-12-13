@@ -1,5 +1,14 @@
 # Prompt para Codex escritorio: web y workspace de n8nJuridico
 
+> **Histórico (13/12/2026).** Instrucciones para Codex de escritorio, que dejó de trabajar en la web cuando esta se
+> fusionó en `main` (`daf9142`). **Ya no mandan:** la web la implementan los carriles de Codex CLI con las reglas del modo
+> web de `herramientas/lib/codex.mjs` y el plan `docs/superpowers/plans/2026-12-13-ejecucion-en-paralelo.md`. Se conserva
+> como registro de decisiones. Siguen vigentes porque también están en esas reglas o en los planes: sin datos de terceros
+> antes de la fase G del motor, ninguna salida sin la puerta del motor y ningún pago ni cuenta nueva sin el propietario.
+> Quedan superadas por la beta completa: «solo BOE», no enviar la app a verificación de Google, OneDrive empresarial y
+> SharePoint fuera, sin borrado de expedientes, cuota diaria por cuenta, prohibición de cifras públicas (la medición
+> pública las publica con lote y denominador) y «sin rastreo» frente a los contadores anónimos de los pilotos.
+
 Instrucciones para el propietario: abre Codex escritorio **en la carpeta `/Users/fonsi/Documents/n8nJuridico-wt-web`**
 (no en `n8nJuridico`) y pega desde «## Encargo» hasta el final. Claude ya dejó preparados en esa carpeta la rama
 `codex/web-workspace`, `web/.env.local` (base de datos propia, chmod 600, ignorado por git) y tres respuestas reales del

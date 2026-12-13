@@ -1,5 +1,14 @@
 # Codex Escritorio · Integraciones de Cotejo
 
+> **Histórico (13/12/2026).** Instrucciones para Codex de escritorio, que dejó de trabajar en la web cuando esta se
+> fusionó en `main` (`daf9142`). **Ya no mandan:** la web la implementan los carriles de Codex CLI con las reglas del modo
+> web de `herramientas/lib/codex.mjs` y el plan `docs/superpowers/plans/2026-12-13-ejecucion-en-paralelo.md`. Se conserva
+> como registro de decisiones. Siguen vigentes porque también están en esas reglas o en los planes: sin datos de terceros
+> antes de la fase G del motor, ninguna salida sin la puerta del motor y ningún pago ni cuenta nueva sin el propietario.
+> Quedan superadas por la beta completa: «solo BOE», no enviar la app a verificación de Google, OneDrive empresarial y
+> SharePoint fuera, sin borrado de expedientes, cuota diaria por cuenta, prohibición de cifras públicas (la medición
+> pública las publica con lote y denominador) y «sin rastreo» frente a los contadores anónimos de los pilotos.
+
 ## Encargo
 
 Hazte cargo de las integraciones de Google y Microsoft descritas en `docs/web/INTEGRACIONES-codex.md`. Trabaja en español, de principio a fin y sin detenerte a preguntar por decisiones ordinarias. El propietario ha autorizado el registro gratuito de las apps de prueba con sus cuentas ya abiertas en Brave mediante la extensión oficial de Codex. Los dos registros ya constan en `web/INTEGRACIONES.md`. Reutilízalos. Antes de intervenir, comprueba el estado actual y el apartado «Lo que falta para la aceptación» de ese archivo. No dupliques aplicaciones ni reemplaces secretos al retomar el trabajo.

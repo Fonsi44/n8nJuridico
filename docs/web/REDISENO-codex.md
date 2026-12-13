@@ -1,5 +1,14 @@
 # Rediseño de la web: crítica y encargo para Codex escritorio
 
+> **Histórico (13/12/2026).** Instrucciones para Codex de escritorio, que dejó de trabajar en la web cuando esta se
+> fusionó en `main` (`daf9142`). **Ya no mandan:** la web la implementan los carriles de Codex CLI con las reglas del modo
+> web de `herramientas/lib/codex.mjs` y el plan `docs/superpowers/plans/2026-12-13-ejecucion-en-paralelo.md`. Se conserva
+> como registro de decisiones. Siguen vigentes porque también están en esas reglas o en los planes: sin datos de terceros
+> antes de la fase G del motor, ninguna salida sin la puerta del motor y ningún pago ni cuenta nueva sin el propietario.
+> Quedan superadas por la beta completa: «solo BOE», no enviar la app a verificación de Google, OneDrive empresarial y
+> SharePoint fuera, sin borrado de expedientes, cuota diaria por cuenta, prohibición de cifras públicas (la medición
+> pública las publica con lote y denominador) y «sin rastreo» frente a los contadores anónimos de los pilotos.
+
 Escrito por Claude el 2026-12-12 tras ver `http://127.0.0.1:3100/` (rama `codex/web-workspace`, commit `4ec3528`). Se
 pega en Codex escritorio abierto en `/Users/fonsi/Documents/n8nJuridico-wt-web`, **después de reiniciarlo** (las skills y
 el MCP nuevos se cargan al arrancar). Las reglas de aislamiento de `docs/web/PROMPT-codex-escritorio.md` siguen mandando.

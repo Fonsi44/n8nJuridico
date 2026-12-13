@@ -47,7 +47,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **P1-CONTRATOS**: contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se define en
   la tanda 0; su consumo probado, tras F1-PROVEEDOR (tanda 2).
-- **P1-INSTRUCCIONES**: reescribir las instrucciones de Codex de escritorio (`docs/web/PROMPT-codex-escritorio.md` y el
+- **P1-INSTRUCCIONES** (hecha el 13/12/2026: las instrucciones de Codex de escritorio quedan marcadas como históricas y
+  lo vigente pasa a las reglas del modo web de `codex.mjs`): reescribir las instrucciones de Codex de escritorio (`docs/web/PROMPT-codex-escritorio.md` y el
   encargo de integraciones) para la beta completa, punto por punto de la [lectura de la rama](../../empresa/fuentes/2026-12-13-cobertura-web.md):
   fuentes más allá del BOE, verificación de Google, OneDrive empresarial y SharePoint, borrado de expedientes, cuota
   mensual por despacho, cifras públicas con lote y denominador (hoy prohíbe porcentajes), contadores anónimos de los
