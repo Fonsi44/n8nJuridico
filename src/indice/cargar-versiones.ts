@@ -1,11 +1,13 @@
 // NUEVO-PORQUE: reconstruir el índice histórico sin publicar tandas parciales ni alterar el chat.
-import type { Pool } from 'pg';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 import { hoyEnMadrid } from '../server/deps';
 import { crearTrozador, type BloqueParaIndice } from './trozos';
 
 type BloqueCopiado = BloqueParaIndice & { marca: string };
 
-export async function cargarIndiceVersiones(pool: Pool): Promise<number> {
+export async function cargarIndiceVersiones(pool: pg.Pool): Promise<number> {
   const trocear = crearTrozador(hoyEnMadrid(), 'todas');
   const client = await pool.connect();
   try {
@@ -43,4 +45,20 @@ export async function cargarIndiceVersiones(pool: Pool): Promise<number> {
     // Descartar la conexión revierte la sustitución si no se alcanzó el COMMIT.
     client.release(true);
   }
+}
+
+async function main(): Promise<void> {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error('Falta DATABASE_URL');
+  const pool = new pg.Pool({ connectionString });
+  try {
+    const total = await cargarIndiceVersiones(pool);
+    process.stdout.write(`Trozos históricos cargados: ${total}\n`);
+  } finally {
+    await pool.end();
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
 }
