@@ -1,0 +1,16 @@
+{
+  "tarjeta": "D3-HORAS",
+  "rama": "codex/horas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-horas",
+  "base_oid": "4ae69bcafcc441554657d2acb7ffff7c75996261",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 970,
+  "lineas_diff": 1071,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "cd6134b6d09d5050fbf0779f01a38bf0e38f3c07aaa12709e20bf0fe0146668c",
+  "fin_utc": "2026-12-13T22:04:54.006Z"
+}

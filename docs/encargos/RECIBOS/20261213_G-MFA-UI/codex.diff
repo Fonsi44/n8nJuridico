@@ -1,0 +1,1027 @@
+diff --git a/web/app/cuenta/mfa/page.tsx b/web/app/cuenta/mfa/page.tsx
+new file mode 100644
+index 0000000..2925ff2
+--- /dev/null
++++ b/web/app/cuenta/mfa/page.tsx
+@@ -0,0 +1,13 @@
++import { SegundoFactor } from "../../../componentes/cuenta/SegundoFactor";
++
++const titulo = "Verificación en dos pasos";
++export const metadata = { title: titulo, robots: { index: false, follow: false } };
++
++export default function PaginaMfa() {
++  return (
++    <main id="contenido" className="articulo cuenta-formulario">
++      <h1>{titulo}</h1>
++      <SegundoFactor />
++    </main>
++  );
++}
+diff --git a/web/componentes/cuenta/Acceso.tsx b/web/componentes/cuenta/Acceso.tsx
+index a71282d..1e0be6c 100644
+--- a/web/componentes/cuenta/Acceso.tsx
++++ b/web/componentes/cuenta/Acceso.tsx
+@@ -3,11 +3,12 @@
+ import Link from "next/link";
+ import { Unplug, Eye, EyeOff, LogIn, LogOut, UserRound } from "lucide-react";
+ import { useRouter } from "next/navigation";
+-import { fragmentoAcceso } from "@/lib/cuenta/retorno";
++import { fragmentoAcceso } from "../../lib/cuenta/retorno";
+ import { useEffect, useId, useRef, useState, type RefObject } from "react";
+ import { flushSync } from "react-dom";
+ import { z } from "zod";
+ import { Dialogo } from "../Dialogo";
++import { SegundoFactor } from "./SegundoFactor";
+ import { AccesoExterno } from "./AccesoExterno";
+ 
+ type Propiedades = {
+@@ -18,35 +19,57 @@ type Modo = "Crear cuenta" | "Iniciar sesión";
+ 
+ const mensaje = z.object({ message: z.string().trim().min(1) });
+ 
++const reto = z.strictObject({ mfa: z.literal(true) });
++
++function aceptada(metodo: string, estado: number, datos: unknown) {
++  if (metodo === "DELETE") return estado === 200 || estado === 204;
++  return estado === 202 && reto.safeParse(datos).success;
++}
++
+ function usePeticion() {
+-  const enCurso = useRef(false);
++  const enCurso = useRef<RequestInit | null>(null);
+   const [pendiente, esperar] = useState(false);
+   const [error, avisar] = useState("");
+ 
+-  async function enviar(ruta: string, opciones: RequestInit, completar: () => void) {
++  function limpiar() {
++    enCurso.current = null;
++    esperar(false);
++    avisar("");
++  }
++
++  async function enviar(
++    ruta: string,
++    opciones: RequestInit & { method: "DELETE" | "POST" },
++    completar: () => void,
++  ) {
+     if (enCurso.current) return;
+-    enCurso.current = true;
++    enCurso.current = opciones;
+     esperar(true);
+     avisar("");
+     try {
+       const respuesta = await fetch(ruta, opciones);
+-      const salida = opciones.method === "DELETE";
+-      if (respuesta.status === 200 || respuesta.status === (salida ? 204 : 201)) {
++      const cuerpo = await respuesta.json().catch(() => null);
++      // El diálogo pudo cerrarse y abrirse de nuevo mientras llegaba la respuesta.
++      if (enCurso.current !== opciones) return;
++      limpiar();
++      if (aceptada(opciones.method, respuesta.status, cuerpo)) {
+         completar();
+         return;
+       }
+-      const datos = mensaje.safeParse(await respuesta.json().catch(() => null));
++      const datos = mensaje.safeParse(cuerpo);
+       avisar(
+-        datos.success ? datos.data.message : "No se pudo completar la solicitud. Inténtelo de nuevo.",
++        datos.success
++          ? datos.data.message
++          : "No se pudo completar la solicitud. Inténtelo de nuevo.",
+       );
+     } catch {
++      if (enCurso.current !== opciones) return;
++      limpiar();
+       avisar("No se pudo conectar con Cotejo. Revise la conexión e inténtelo de nuevo.");
+     }
+-    enCurso.current = false;
+-    esperar(false);
+   }
+ 
+-  return { enviar, pendiente, error, limpiar: () => avisar("") };
++  return { enviar, pendiente, error, limpiar };
+ }
+ 
+ function Sesion({ correo }: { correo: string }) {
+@@ -122,6 +145,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
+   const dialogo = solicitud ?? propia;
+   const correo = useRef<HTMLInputElement>(null);
+   const [modo, elegir] = useState<Modo>("Iniciar sesión");
++  const [segundo, verificar] = useState(false);
+   const [version, reiniciar] = useState(0);
+   const alta = modo === "Crear cuenta";
+   const { pendiente, enviar, limpiar, error } = usePeticion();
+@@ -141,6 +165,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
+     // El lector de pantalla debe anunciar el título correcto al abrir el diálogo.
+     flushSync(() => {
+       limpiar();
++      verificar(false);
+       elegir(titulo);
+     });
+     if (!dialogo.current?.open) dialogo.current?.showModal();
+@@ -149,6 +174,7 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
+   function cerrar() {
+     // Descartar los campos y el estado de «Mostrar contraseña» también al cerrar con Esc.
+     reiniciar((actual) => actual + 1);
++    verificar(false);
+     elegir("Iniciar sesión");
+     limpiar();
+   }
+@@ -159,14 +185,15 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
+       clave: campos.get("clave"),
+     };
+     const opciones = {
+-      method: "POST",
++      method: "POST" as const,
+       headers: { "Content-Type": "application/json" },
+       body: JSON.stringify(datos),
+     };
+-    void enviar(alta ? "/api/cuenta" : "/api/sesion", opciones, () => {
+-      dialogo.current?.close();
+-      router.refresh();
+-    });
++    void enviar(alta ? "/api/cuenta" : "/api/sesion", opciones, () => verificar(true));
++  }
++  function completar() {
++    dialogo.current?.close();
++    router.refresh();
+   }
+   if (cuentaActiva) return { cuenta: <Sesion correo={cuentaActiva} />, formulario: null };
+   const cuenta = (
+@@ -192,8 +219,8 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
+       </button>
+     </div>
+   );
+-  const formulario = (
+-    <Dialogo titulo={modo} referencia={dialogo} clase="cuenta-dialogo cuenta-acceso" alCerrar={cerrar}>
++  const credenciales = (
++    <>
+       <form
+         key={version}
+         className="cuenta-formulario"
+@@ -244,6 +271,20 @@ export function useAcceso({ correo: cuentaActiva, solicitud }: Propiedades) {
+           {alta ? "Iniciar sesión" : "Crear cuenta"}
+         </button>
+       </p>
++    </>
++  );
++  const formulario = (
++    <Dialogo
++      titulo={segundo ? "Verificación en dos pasos" : modo}
++      referencia={dialogo}
++      clase="cuenta-dialogo cuenta-acceso"
++      alCerrar={cerrar}
++    >
++      {segundo ? (
++        <SegundoFactor alCompletar={completar} alCancelar={() => abrir("Iniciar sesión")} />
++      ) : (
++        credenciales
++      )}
+     </Dialogo>
+   );
+   return { cuenta, formulario };
+diff --git a/web/componentes/cuenta/SegundoFactor.tsx b/web/componentes/cuenta/SegundoFactor.tsx
+new file mode 100644
+index 0000000..cd917ee
+--- /dev/null
++++ b/web/componentes/cuenta/SegundoFactor.tsx
+@@ -0,0 +1,199 @@
++"use client";
++
++import { useRouter } from "next/navigation";
++import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
++import { z } from "zod";
++import { fragmentoAcceso } from "../../lib/cuenta/retorno";
++
++const preparacion = z.discriminatedUnion("modo", [
++  z.strictObject({ modo: z.literal("alta"), semilla: z.string().regex(/^[A-Z2-7]{32}$/) }),
++  z.strictObject({ modo: z.literal("verificar") }),
++]);
++const identidad = z.object({ id: z.uuid(), correo: z.email() });
++type Paso = z.infer<typeof preparacion>;
++type Solicitud =
++  { accion: "preparar" } | { accion: "confirmar"; codigo: string } | { accion: "cancelar" };
++type Propiedades = { alCompletar?: () => void; alCancelar?: () => void };
++
++function solicitar(datos: Solicitud, signal: AbortSignal) {
++  if (datos.accion === "cancelar") return fetch("/api/sesion", { method: "DELETE", signal });
++  return fetch("/api/cuenta/mfa", {
++    method: "POST",
++    headers: { "Content-Type": "application/json" },
++    cache: "no-store",
++    body: JSON.stringify(datos),
++    signal,
++  });
++}
++
++function mensaje(estado: number) {
++  if (estado === 429)
++    return "Demasiados intentos. Espere unos minutos antes de volver a intentarlo.";
++  if (estado === 401)
++    return "No se pudo verificar el acceso. Revise el código o pulse Cancelar para volver a empezar si ha caducado.";
++  return "No se pudo completar la verificación. Inténtelo de nuevo.";
++}
++
++function Instrucciones({ paso, id }: { paso: Paso; id: string }) {
++  if (paso.modo === "verificar")
++    return <p id={id}>Escriba el código de 6 cifras que muestra su aplicación autenticadora.</p>;
++  return (
++    <>
++      <p id={id}>
++        En su aplicación autenticadora, añada una cuenta con clave manual y elija un código basado
++        en el tiempo. Introduzca esta clave y escriba aquí el código de 6 cifras.
++      </p>
++      <dl className="cuenta-campo" style={{ margin: 0 }}>
++        <dt id={id + "-clave"}>Clave de configuración</dt>
++        <dd aria-labelledby={id + "-clave"} style={{ margin: 0 }}>
++          <code style={{ overflowWrap: "anywhere", userSelect: "all" }}>{paso.semilla}</code>
++        </dd>
++      </dl>
++    </>
++  );
++}
++
++export function SegundoFactor({ alCompletar, alCancelar }: Propiedades) {
++  const router = useRouter();
++  const instrucciones = useId();
++  const campo = useRef<HTMLInputElement>(null);
++  const enCurso = useRef<AbortController | null>(null);
++  const [paso, mostrar] = useState<Paso | null>(null);
++  const [pendiente, esperar] = useState(true);
++  const [error, avisar] = useState("");
++
++  function fallo(texto: string) {
++    enCurso.current = null;
++    esperar(false);
++    avisar(texto);
++    campo.current?.focus();
++  }
++
++  function completar(datos: Solicitud, cuerpo: unknown) {
++    if (datos.accion === "preparar") {
++      const resultado = preparacion.safeParse(cuerpo);
++      if (!resultado.success) return fallo(mensaje(200));
++      enCurso.current = null;
++      esperar(false);
++      mostrar(resultado.data);
++      return;
++    }
++    if (datos.accion === "confirmar" && !identidad.safeParse(cuerpo).success)
++      return fallo(mensaje(200));
++    // Mantener el bloqueo hasta salir, incluso si la navegación tarda.
++    mostrar(null);
++    const volver = datos.accion === "cancelar" ? alCancelar : alCompletar;
++    if (volver) volver();
++    else router.replace("/mesa");
++  }
++
++  async function enviar(datos: Solicitud) {
++    if (enCurso.current) return;
++    const controlador = new AbortController();
++    enCurso.current = controlador;
++    esperar(true);
++    avisar("");
++    try {
++      const respuesta = await solicitar(datos, controlador.signal);
++      const cuerpo = await respuesta.json().catch(() => null);
++      if (controlador.signal.aborted) return;
++      if (datos.accion === "preparar" && respuesta.status === 401 && !alCancelar) {
++        router.replace("/mesa" + fragmentoAcceso);
++        return;
++      }
++      if (respuesta.status !== 200) return fallo(mensaje(respuesta.status));
++      completar(datos, cuerpo);
++    } catch {
++      if (!controlador.signal.aborted)
++        fallo("No se pudo conectar con Cotejo. Revise la conexión e inténtelo de nuevo.");
++    }
++  }
++
++  const iniciar = useEffectEvent(() => enviar({ accion: "preparar" }));
++  useEffect(() => {
++    // Solo el montaje que sigue vigente tras la comprobación de StrictMode inicia el reto.
++    let vigente = true;
++    queueMicrotask(() => {
++      if (vigente) void iniciar();
++    });
++    return () => {
++      vigente = false;
++      enCurso.current?.abort();
++    };
++  }, []);
++
++  useEffect(() => {
++    if (paso) campo.current?.focus();
++  }, [paso]);
++
++  function confirmar() {
++    if (!campo.current || pendiente) return;
++    const codigo = campo.current.value;
++    campo.current.value = "";
++    if (!/^[0-9]{6}$/.test(codigo)) return fallo("Escriba un código de 6 cifras.");
++    void enviar({ accion: "confirmar", codigo });
++  }
++
++  return (
++    <form
++      className="cuenta-formulario"
++      aria-busy={pendiente}
++      noValidate
++      onSubmit={(evento) => {
++        evento.preventDefault();
++        confirmar();
++      }}
++    >
++      {paso && (
++        <>
++          <Instrucciones paso={paso} id={instrucciones} />
++          <label className="cuenta-campo">
++            Código de verificación
++            <input
++              ref={campo}
++              type="text"
++              inputMode="numeric"
++              autoComplete="one-time-code"
++              aria-describedby={instrucciones}
++              pattern="[0-9]{6}"
++              required
++              readOnly={pendiente}
++            />
++          </label>
++        </>
++      )}
++      {pendiente && <p role="status">Un momento…</p>}
++      {error && (
++        <p className="error" role="alert">
++          {error}
++        </p>
++      )}
++      {paso ? (
++        <button type="submit" className="boton primario" disabled={pendiente}>
++          Verificar
++        </button>
++      ) : (
++        error && (
++          <button
++            type="button"
++            className="boton primario"
++            onClick={() => void enviar({ accion: "preparar" })}
++          >
++            Reintentar
++          </button>
++        )
++      )}
++      <button
++        type="button"
++        className="boton"
++        disabled={pendiente}
++        onClick={() => {
++          if (campo.current) campo.current.value = "";
++          void enviar({ accion: "cancelar" });
++        }}
++      >
++        Cancelar
++      </button>
++    </form>
++  );
++}
+diff --git a/web/pruebas/cuenta-mfa-ui.test.tsx b/web/pruebas/cuenta-mfa-ui.test.tsx
+new file mode 100644
+index 0000000..184c641
+--- /dev/null
++++ b/web/pruebas/cuenta-mfa-ui.test.tsx
+@@ -0,0 +1,529 @@
++// @vitest-environment jsdom
++import { StrictMode, useRef } from "react";
++import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
++import { afterEach, beforeEach, expect, test, vi } from "vitest";
++import PaginaMfa from "../app/cuenta/mfa/page";
++import { useAcceso } from "../componentes/cuenta/Acceso";
++
++const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
++vi.mock("next/navigation", () => ({ useRouter: () => router }));
++vi.mock("../componentes/cuenta/AccesoExterno", () => ({
++  AccesoExterno: () => <button>Continuar con Google</button>,
++}));
++
++const titulo = "Verificación en dos pasos";
++const etiqueta = "Código de verificación";
++const correo = "prueba@ejemplo.test";
++const clave = "solo-para-pruebas";
++const identidad = { id: "01234567-89ab-4cde-89ab-0123456789ab", correo };
++const alta = { modo: "alta", semilla: "AZ27".repeat(8) };
++const verificar = { modo: "verificar" };
++const reto = { mfa: true };
++const pedir = vi.fn<typeof fetch>();
++function respuesta(datos: unknown, status = 200) {
++  pedir.mockResolvedValueOnce(Response.json(datos, { status }));
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  pedir.mockReset();
++  vi.stubGlobal("fetch", pedir);
++  // jsdom no implementa el ciclo modal nativo.
++  HTMLDialogElement.prototype.showModal = function () {
++    this.open = true;
++  };
++  HTMLDialogElement.prototype.close = function () {
++    this.open = false;
++    this.dispatchEvent(new Event("close"));
++  };
++});
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++});
++
++function Mesa({ activa, externa }: { activa?: boolean; externa?: boolean }) {
++  const solicitud = useRef<HTMLDialogElement>(null);
++  const { cuenta, formulario } = useAcceso({
++    correo: activa ? correo : undefined,
++    solicitud: externa ? solicitud : undefined,
++  });
++  return (
++    <main>
++      <textarea aria-label="Consulta jurídica" defaultValue="Pregunta pendiente" />
++      {cuenta}
++      {formulario}
++    </main>
++  );
++}
++
++function abrir(modo = "Iniciar sesión") {
++  fireEvent.click(screen.getByRole("button", { name: modo }));
++  return screen.getByRole("dialog", { name: modo });
++}
++
++function credenciales(modo = "Iniciar sesión") {
++  const dialogo = abrir(modo);
++  const vista = within(dialogo);
++  const email = vista.getByLabelText("Correo electrónico");
++  expect(document.activeElement).toBe(email);
++  expect(vista.queryByRole("alert")).toBeNull();
++  fireEvent.change(email, { target: { value: correo } });
++  fireEvent.change(vista.getByLabelText("Contraseña"), { target: { value: clave } });
++  fireEvent.click(vista.getByRole("button", { name: modo }));
++  return dialogo;
++}
++
++const mfa = "/api/cuenta/mfa";
++const post = (body: object) => ({
++  method: "POST",
++  headers: { "Content-Type": "application/json" },
++  body: JSON.stringify(body),
++});
++const preparar = { ...post({ accion: "preparar" }), cache: "no-store" };
++const boton = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
++const campo = () => screen.getByRole("textbox", { name: etiqueta }) as HTMLInputElement;
++
++function escribir(value: string) {
++  fireEvent.change(campo(), { target: { value } });
++}
++
++async function enviar(codigo = "012345") {
++  escribir(codigo);
++  await act(async () => {
++    fireEvent.click(boton("Verificar"));
++  });
++}
++
++async function pagina(modo = verificar) {
++  respuesta(modo);
++  const vista = render(
++    <StrictMode>
++      <PaginaMfa />
++    </StrictMode>,
++  );
++  await act(async () => {});
++  return vista;
++}
++
++test.each([
++  ["Crear cuenta", "/api/cuenta", alta],
++  ["Iniciar sesión", "/api/sesion", verificar],
++] as const)("%s acepta el reto 202 sin abrir sesión", async (modo, ruta, paso) => {
++  respuesta(reto, 202);
++  respuesta(paso);
++  render(<Mesa />);
++  const dialogo = credenciales(modo);
++  await act(async () => {});
++  expect(screen.getByRole("dialog", { name: titulo })).toBe(dialogo);
++  expect(screen.queryByLabelText("Correo electrónico")).toBeNull();
++  expect(screen.queryByLabelText("Contraseña")).toBeNull();
++  expect(screen.queryByText("Continuar con Google")).toBeNull();
++  expect(campo()).toBe(document.activeElement);
++  expect(router.refresh).not.toHaveBeenCalled();
++  respuesta({ ...identidad, codigosRecuperacion: ["reservado"] });
++  await enviar();
++  expect(pedir.mock.calls).toEqual([
++    [ruta, post({ correo, clave })],
++    [mfa, expect.objectContaining(preparar)],
++    [
++      mfa,
++      expect.objectContaining({
++        ...post({ accion: "confirmar", codigo: "012345" }),
++        cache: "no-store",
++      }),
++    ],
++  ]);
++  expect(router.refresh).toHaveBeenCalledTimes(1);
++  expect(router.replace).not.toHaveBeenCalled();
++  expect(screen.queryByRole("dialog")).toBeNull();
++  expect(screen.getByDisplayValue("Pregunta pendiente")).toBeTruthy();
++  expect(screen.queryByText("reservado")).toBeNull();
++  const nuevo = within(abrir());
++  expect((nuevo.getByLabelText("Contraseña") as HTMLInputElement).value).toBe("");
++  expect((nuevo.getByLabelText("Correo electrónico") as HTMLInputElement).value).toBe("");
++});
++
++test.each([
++  [200, reto],
++  [201, reto],
++  [204, null],
++  [202, { mfa: false }],
++  [202, { mfa: true, extra: 1 }],
++  [202, {}],
++  [202, "html"],
++  [401, reto],
++] as const)("rechaza el primer factor imprevisto %i %#", async (status, body) => {
++  pedir.mockResolvedValueOnce(
++    typeof body === "string" || body === null
++      ? new Response(body, { status })
++      : Response.json(body, { status }),
++  );
++  render(<Mesa />);
++  credenciales();
++  expect((await screen.findByRole("alert")).textContent).toBe(
++    "No se pudo completar la solicitud. Inténtelo de nuevo.",
++  );
++  expect(pedir).toHaveBeenCalledTimes(1);
++  expect(router.refresh).not.toHaveBeenCalled();
++  expect(screen.getByLabelText("Contraseña")).toBeTruthy();
++});
++
++test("avisa del fallo, bloquea el doble envío y permite cambiar de modo", async () => {
++  const pendiente = Promise.withResolvers<Response>();
++  pedir.mockReturnValueOnce(pendiente.promise);
++  render(<Mesa />);
++  const dialogo = credenciales();
++  const vista = within(dialogo);
++  expect(boton("Un momento…").disabled).toBe(true);
++  expect(screen.queryByRole("alert")).toBeNull();
++  for (const nombre of ["Correo electrónico", "Contraseña"]) {
++    expect((vista.getByLabelText(nombre) as HTMLInputElement).readOnly).toBe(true);
++  }
++  expect(fireEvent.submit(dialogo.querySelector("form")!)).toBe(false);
++  expect(pedir).toHaveBeenCalledTimes(1);
++  await act(async () =>
++    pendiente.resolve(Response.json({ message: "  Revise sus datos  " }, { status: 401 })),
++  );
++  expect(screen.getByRole("alert").textContent).toBe("Revise sus datos");
++  fireEvent.click(vista.getByRole("button", { name: "Crear cuenta" }));
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(vista.getByText("Continuar con Google")).toBeTruthy();
++  expect(vista.getByLabelText("Contraseña").getAttribute("autocomplete")).toBe("new-password");
++  fireEvent.change(vista.getByLabelText("Contraseña"), { target: { value: clave } });
++  pedir.mockRejectedValueOnce(Error());
++  fireEvent.click(vista.getByRole("button", { name: "Crear cuenta" }));
++  expect((await screen.findByRole("alert")).textContent).toMatch(/conectar con Cotejo/);
++  expect(vista.getByRole("button", { name: "Crear cuenta" }).hasAttribute("disabled")).toBe(false);
++});
++
++test("el retorno de localhost abre una sola vez y limpia la clave visible al cerrar", () => {
++  history.replaceState(null, "", "/mesa?x=1#iniciar-sesion");
++  render(<Mesa externa />);
++  expect(location.hash).toBe("");
++  expect(location.search).toBe("?x=1");
++  const dialogo = screen.getByRole("dialog", { name: "Iniciar sesión" });
++  expect(document.activeElement).toBe(screen.getByLabelText("Correo electrónico"));
++  const entrada = screen.getByLabelText("Contraseña") as HTMLInputElement;
++  expect(entrada.autocomplete).toBe("current-password");
++  expect(entrada.getAttribute("spellcheck")).toBe("false");
++  expect(screen.getByLabelText("Correo electrónico").getAttribute("spellcheck")).toBe("false");
++  expect(entrada.getAttribute("aria-describedby")).toBe(
++    screen.getByText("De 12 a 128 caracteres.").id,
++  );
++  expect(entrada.minLength).toBe(12);
++  expect(entrada.maxLength).toBe(128);
++  expect(entrada.required).toBe(true);
++  expect(
++    screen.getByRole("textbox", { name: "Correo electrónico" }).getAttribute("autocomplete"),
++  ).toBe("username");
++  expect(entrada.type).toBe("password");
++  fireEvent.change(entrada, { target: { value: clave } });
++  fireEvent.click(boton("Mostrar contraseña"));
++  expect(entrada.getAttribute("type")).toBe("text");
++  expect(boton("Ocultar contraseña")).toBeTruthy();
++  fireEvent.click(within(dialogo).getByLabelText("Cerrar"));
++  const nueva = within(abrir()).getByLabelText("Contraseña") as HTMLInputElement;
++  expect(nueva.value).toBe("");
++  expect(nueva.type).toBe("password");
++  history.replaceState(null, "", "/");
++});
++
++test("cerrar y reabrir descarta un primer factor tardío", async () => {
++  const t = Promise.withResolvers<Response>();
++  pedir.mockReturnValueOnce(t.promise);
++  render(<Mesa />);
++  credenciales();
++  fireEvent.click(boton("Cerrar"));
++  abrir();
++  await act(async () => t.resolve(Response.json(reto, { status: 202 })));
++  expect(pedir).toHaveBeenCalledTimes(1);
++  expect(screen.getByLabelText("Correo electrónico")).toBe(document.activeElement);
++});
++
++test("cierre de sesión conserva DELETE, errores y estados de éxito", async () => {
++  render(<Mesa activa />);
++  expect(screen.getByText(correo)).toBeTruthy();
++  expect(screen.getByRole("link", { name: "Conexiones" }).getAttribute("href")).toBe(
++    "/integraciones",
++  );
++  respuesta({ message: "Fallo al salir" }, 503);
++  fireEvent.click(boton("Cerrar sesión"));
++  expect(boton("Cerrando sesión…").disabled).toBe(true);
++  expect((await screen.findByRole("alert")).textContent).toBe("Fallo al salir");
++  const replace = vi.fn();
++  vi.stubGlobal("window", Object.create(window, { location: { value: { replace } } }));
++  for (const status of [200, 204]) {
++    pedir.mockResolvedValueOnce(new Response(null, { status }));
++    await act(async () => {
++      fireEvent.click(boton("Cerrar sesión"));
++    });
++    expect(pedir).toHaveBeenLastCalledWith("/api/sesion", { method: "DELETE" });
++    expect(replace).toHaveBeenLastCalledWith("/mesa");
++    replace.mockClear();
++  }
++});
++
++test.each([alta, verificar])(
++  "retorno externo en frío con $modo y envío por teclado",
++  async (modo) => {
++    await pagina(modo);
++    expect(screen.getByRole("heading", { name: titulo, level: 1 })).toBeTruthy();
++    const entrada = campo();
++    expect(entrada).toBe(document.activeElement);
++    expect(entrada.type).toBe("text");
++    expect(entrada.inputMode).toBe("numeric");
++    expect(entrada.autocomplete).toBe("one-time-code");
++    expect(entrada.required).toBe(true);
++    expect(entrada.pattern).toBe("[0-9]{6}");
++    expect(
++      screen.getByRole("textbox", { name: etiqueta, description: /aplicación autenticadora/ }),
++    ).toBe(entrada);
++    expect(boton("Verificar").type).toBe("submit");
++    expect(boton("Cancelar").type).toBe("button");
++    expect(pedir.mock.calls).toEqual([[mfa, expect.objectContaining(preparar)]]);
++    const configuracion = screen.queryByLabelText("Clave de configuración");
++    if (modo === alta) {
++      expect(screen.queryByRole("definition", { name: "Clave de configuración" })).toBe(
++        configuracion,
++      );
++      expect(configuracion?.textContent === alta.semilla).toBe(true);
++      expect(screen.getByText(/aplicación autenticadora/i)).toBeTruthy();
++    } else {
++      expect(configuracion).toBeNull();
++      expect(screen.queryByText(/Clave de configuración/)).toBeNull();
++    }
++    respuesta(identidad);
++    escribir("000001");
++    // Enter activa el submit nativo del formulario.
++    await act(async () => {
++      fireEvent.submit(entrada.form!);
++    });
++    expect(pedir).toHaveBeenLastCalledWith(
++      mfa,
++      expect.objectContaining(post({ accion: "confirmar", codigo: "000001" })),
++    );
++    expect(router.replace.mock.calls).toEqual([["/mesa"]]);
++    expect(router.refresh).not.toHaveBeenCalled();
++    expect(screen.queryByLabelText("Clave de configuración")).toBeNull();
++    expect(screen.queryByLabelText(etiqueta)).toBeNull();
++  },
++);
++
++test("sin reto en frío vuelve directamente a la entrada", async () => {
++  respuesta({ message: "privado" }, 401);
++  render(<PaginaMfa />);
++  await act(async () => {});
++  expect(router.replace.mock.calls).toEqual([["/mesa#iniciar-sesion"]]);
++  expect(screen.queryByRole("textbox")).toBeNull();
++  expect(pedir).toHaveBeenCalledTimes(1);
++});
++
++test.each([
++  [201, verificar],
++  [200, { modo: "otro" }],
++  [200, { ...verificar, semilla: alta.semilla }],
++  [200, { ...alta, extra: true }],
++  [200, { modo: "alta" }],
++  ...["A".repeat(31), "A".repeat(33), "a".repeat(32), "A".repeat(31) + "8", "1".repeat(32)].map(
++    (semilla) => [200, { ...alta, semilla }] as const,
++  ),
++  [403, alta],
++  [503, verificar],
++  [429, verificar],
++  [200, "html"],
++  [0, null],
++] as const)(
++  "preparación inválida %i %#, sin filtraciones y con reintento",
++  async (status, datos) => {
++    simular(status, datos);
++    respuesta(verificar);
++    render(<PaginaMfa />);
++    const aviso = await screen.findByRole("alert");
++    expect(aviso.textContent).toMatch(status === 429 ? /Espere/ : /No se pudo/);
++    expect(screen.queryByLabelText("Clave de configuración")).toBeNull();
++    expect(screen.queryByRole("textbox")).toBeNull();
++    await act(async () => {
++      fireEvent.click(boton("Reintentar"));
++    });
++    expect(campo()).toBe(document.activeElement);
++    expect(pedir).toHaveBeenCalledTimes(2);
++    expect(router.replace).not.toHaveBeenCalled();
++  },
++);
++
++function simular(status: number, datos: unknown) {
++  if (!status) pedir.mockRejectedValueOnce(Error("detalle interno"));
++  else if (datos === "html") pedir.mockResolvedValueOnce(new Response("html", { status }));
++  else respuesta(datos, status);
++}
++
++test.each(["", "12345", "1234567", "12345a", "１２３４５６", " 12345", "123456 "])(
++  "formato inválido %#",
++  async (valor) => {
++    await pagina();
++    await enviar(valor);
++    expect(screen.getByRole("alert").textContent).toMatch(/6 cifras/);
++    expect(campo().value).toBe("");
++    expect(document.activeElement).toBe(campo());
++    expect(pedir).toHaveBeenCalledTimes(1);
++  },
++);
++
++test.each([
++  [200, { ...identidad, id: "x" }],
++  [200, { ...identidad, correo: "x" }],
++  [200, { correo }],
++  [200, { id: identidad.id }],
++  [200, "html"],
++  [201, identidad],
++  [401, identidad],
++  [403, identidad],
++  [429, identidad],
++  [503, { message: "detalle interno" }],
++  [0, null],
++] as const)("confirmación rechazada %i %#, limpia y permite reintentar", async (status, datos) => {
++  await pagina();
++  simular(status, datos);
++  await enviar();
++  const aviso = screen.getByRole("alert").textContent;
++  expect(aviso).not.toMatch(/detalle interno/);
++  if (status !== 401) expect(aviso).not.toMatch(/caducado/);
++  expect(aviso).toMatch(status === 429 ? /Espere/ : status === 401 ? /caducado/ : /No se pudo/);
++  expect(campo().value).toBe("");
++  expect(document.activeElement).toBe(campo());
++  expect(router.replace).not.toHaveBeenCalled();
++  respuesta(identidad);
++  await enviar();
++  expect(router.replace.mock.calls).toEqual([["/mesa"]]);
++});
++
++test("cancelar en la página requiere un 200 y solo entonces vuelve a la mesa", async () => {
++  await pagina(alta);
++  escribir("000001");
++  pedir.mockResolvedValueOnce(new Response(null, { status: 204 }));
++  await act(async () => {
++    fireEvent.click(boton("Cancelar"));
++  });
++  expect(screen.getByRole("alert")).toBeTruthy();
++  expect(campo().value).toBe("");
++  expect(router.replace).not.toHaveBeenCalled();
++  respuesta({});
++  await act(async () => {
++    fireEvent.click(boton("Cancelar"));
++  });
++  expect(pedir).toHaveBeenLastCalledWith(
++    "/api/sesion",
++    expect.objectContaining({ method: "DELETE" }),
++  );
++  expect(router.replace.mock.calls).toEqual([["/mesa"]]);
++});
++
++test("cancelar en el diálogo restituye el acceso local sin refrescar", async () => {
++  respuesta(reto, 202);
++  respuesta(alta);
++  render(<Mesa />);
++  const dialogo = credenciales("Crear cuenta");
++  await act(async () => {});
++  const t = Promise.withResolvers<Response>();
++  pedir.mockReturnValueOnce(t.promise);
++  fireEvent.click(boton("Cancelar"));
++  expect(boton("Cancelar").disabled).toBe(true);
++  fireEvent.click(boton("Cancelar"));
++  expect(pedir).toHaveBeenCalledTimes(3);
++  await act(async () => t.resolve(Response.json({})));
++  expect(screen.getByRole("dialog", { name: "Iniciar sesión" })).toBe(dialogo);
++  expect(document.activeElement).toBe(screen.getByLabelText("Correo electrónico"));
++  expect(screen.queryByLabelText("Clave de configuración")).toBeNull();
++  expect(screen.getByDisplayValue("Pregunta pendiente")).toBeTruthy();
++  expect(router.replace).not.toHaveBeenCalled();
++  expect(router.refresh).not.toHaveBeenCalled();
++});
++
++test("un submit en curso impide duplicar y cancelar, Escape descarta los datos y la respuesta tardía", async () => {
++  respuesta(reto, 202);
++  respuesta(alta);
++  render(<Mesa />);
++  const dialogo = credenciales() as HTMLDialogElement;
++  await act(async () => {});
++  const t = Promise.withResolvers<Response>();
++  pedir.mockReturnValueOnce(t.promise);
++  escribir("012345");
++  const form = campo().form!;
++  expect(fireEvent.submit(form)).toBe(false);
++  fireEvent.submit(form);
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(boton("Verificar").disabled).toBe(true);
++  expect(boton("Cancelar").disabled).toBe(true);
++  expect(campo().readOnly).toBe(true);
++  fireEvent.click(boton("Cancelar"));
++  // Escape produce cancel y, salvo preventDefault, close en un dialog nativo.
++  fireEvent.keyDown(dialogo, { key: "Escape" });
++  if (fireEvent(dialogo, new Event("cancel", { cancelable: true }))) act(() => dialogo.close());
++  await act(async () => t.resolve(Response.json(identidad)));
++  expect(pedir).toHaveBeenCalledTimes(3);
++  expect(router.refresh).not.toHaveBeenCalled();
++  abrir();
++  expect(screen.queryByLabelText(etiqueta)).toBeNull();
++  expect(screen.queryByLabelText("Clave de configuración")).toBeNull();
++});
++
++test("desmontar durante la preparación ignora un rechazo tardío sin DELETE", async () => {
++  const t = Promise.withResolvers<Response>();
++  pedir.mockReturnValueOnce(t.promise);
++  const vista = render(<PaginaMfa />);
++  await act(async () => {});
++  expect(screen.getByRole("status")).toBeTruthy();
++  expect(boton("Cancelar").disabled).toBe(true);
++  vista.unmount();
++  await act(async () => t.resolve(new Response(null, { status: 401 })));
++  expect(router.replace).not.toHaveBeenCalled();
++  expect(pedir).toHaveBeenCalledTimes(1);
++});
++
++test("si caduca en el diálogo permite empezar de nuevo sin redirigir", async () => {
++  respuesta(reto, 202);
++  respuesta({}, 401);
++  render(<Mesa />);
++  credenciales();
++  expect((await screen.findByRole("alert")).textContent).toMatch(/caducado/);
++  respuesta({});
++  await act(async () => {
++    fireEvent.click(boton("Cancelar"));
++  });
++  expect(router.replace).not.toHaveBeenCalled();
++  expect(screen.getByLabelText("Correo electrónico")).toBe(document.activeElement);
++});
++
++test("el acceso sin fragmento no se abre y una sesión iniciada tampoco lo reabre", () => {
++  history.replaceState(null, "", "/mesa#otra");
++  const vista = render(<Mesa externa />);
++  expect(screen.queryByRole("dialog")).toBeNull();
++  expect(location.hash).toBe("#otra");
++  history.replaceState(null, "", "/mesa#iniciar-sesion");
++  vista.rerender(<Mesa externa activa />);
++  expect(screen.queryByRole("dialog")).toBeNull();
++  expect(location.hash).toBe("");
++  history.replaceState(null, "", "/");
++});
++
++test("las instrucciones de alta y entrada y los límites se corresponden con cada formulario", () => {
++  render(<Mesa />);
++  const dialogo = within(abrir("Crear cuenta"));
++  expect(dialogo.getByText(/Guarde sus consultas/)).toBeTruthy();
++  expect(dialogo.getByText(/Ya tiene cuenta/)).toBeTruthy();
++  const email = dialogo.getByLabelText("Correo electrónico") as HTMLInputElement;
++  expect(email.type).toBe("email");
++  expect(email.required).toBe(true);
++  expect(email.maxLength).toBe(254);
++  fireEvent.click(dialogo.getByRole("button", { name: "Iniciar sesión" }));
++  expect(dialogo.getByText(/Retome sus consultas/)).toBeTruthy();
++  expect(dialogo.getByText(/Aún no tiene cuenta/)).toBeTruthy();
++});
++
++test("el retorno permite saltar al contenido y respeta la CSP sin estilos en línea en el HTML inicial", () => {
++  const vista = render(<PaginaMfa />);
++  expect(screen.getByRole("main").id).toBe("contenido");
++  expect(vista.container.querySelector("[style]")).toBeNull();
++  vista.unmount();
++});
+diff --git a/web/recorridos/cuenta.spec.ts b/web/recorridos/cuenta.spec.ts
+index aadeae0..07565b8 100644
+--- a/web/recorridos/cuenta.spec.ts
++++ b/web/recorridos/cuenta.spec.ts
+@@ -1,6 +1,7 @@
+ import { randomUUID, createHash } from "node:crypto";
+ import { readFileSync } from "node:fs";
+-import { test, expect } from "@playwright/test";
++import { test, expect, type Page } from "@playwright/test";
++import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
+ import { accesible, captura, completarAlta, conCuenta } from "./utiles";
+ 
+ const correo = () => randomUUID() + "@ejemplo.test";
+@@ -13,7 +14,57 @@ test("el chat exige sesión antes de aceptar una consulta", async ({ request })
+   expect((await r.json()).message).toContain("sesión");
+ });
+ 
+-test("el alta abre una sesión y mis conversaciones se recuperan después de salir", async ({ page }) => {
++// Las opciones de captura son de worker. Solo estos dos casos manejan TOTP visible.
++const pruebaMfa = test.extend({
++  trace: "off",
++  video: "off",
++  screenshot: async ({}, usar) => {
++    // Incluso con screenshot off, Playwright vuelca el árbol accesible en error-context.md.
++    const anterior = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
++    process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
++    try {
++      await usar("off");
++    } finally {
++      if (anterior === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
++      else process.env.PLAYWRIGHT_NO_COPY_PROMPT = anterior;
++    }
++  },
++});
++
++type AltaTOTP = { semilla: Buffer; siguiente: number };
++
++async function segundoFactor(page: Page, alta?: AltaTOTP): Promise<AltaTOTP> {
++  const dialogo = page.getByRole("dialog", { name: "Verificación en dos pasos" });
++  const campo = dialogo.getByLabel("Código de verificación");
++  await campo.waitFor();
++  expect((await page.context().cookies()).some((c) => c.name === "__Host-cotejo")).toBe(false);
++  const manual = dialogo.getByLabel("Clave de configuración");
++  let semilla: Buffer;
++  if (alta) {
++    expect(await manual.count()).toBe(0);
++    semilla = alta.semilla;
++    const espera = alta.siguiente - Date.now();
++    if (espera > 0) await new Promise((resolver) => setTimeout(resolver, espera));
++  } else {
++    await manual.waitFor();
++    const texto = await manual.innerText();
++    if (!/^[A-Z2-7]{32}$/.test(texto)) throw Error("Clave de prueba no válida.");
++    semilla = decodificarBase32(texto);
++  }
++  const ahora = new Date();
++  try {
++    await campo.fill(codigoTotp(semilla, ahora));
++    if (alta) await campo.press("Enter");
++    else await dialogo.getByRole("button", { name: "Verificar" }).click();
++    await dialogo.waitFor({ state: "hidden" });
++  } catch {
++    throw Error("No se pudo verificar el código de la cuenta de prueba.");
++  }
++  return { semilla, siguiente: (Math.floor(ahora.getTime() / 30_000) + 1) * 30_000 };
++}
++
++pruebaMfa("el alta abre una sesión y mis conversaciones se recuperan después de salir", async ({ page }) => {
++  test.setTimeout(test.info().timeout + 30_000);
+   const email = correo(),
+     clave = randomUUID();
+   await page.goto("/mesa");
+@@ -24,6 +75,7 @@ test("el alta abre una sesión y mis conversaciones se recuperan después de sal
+   await captura(page, "alta");
+   await accesible(page);
+   await ventana.getByRole("button", { name: "Crear cuenta", exact: true }).click();
++  const factor = await segundoFactor(page);
+   await expect(page.getByText(email, { exact: true })).toBeVisible();
+   const sesion = (await page.context().cookies()).find((c) => c.name === "__Host-cotejo");
+   expect(sesion?.httpOnly).toBe(true);
+@@ -45,6 +97,7 @@ test("el alta abre una sesión y mis conversaciones se recuperan después de sal
+   await acceso.getByLabel("Correo electrónico", { exact: true }).fill(email);
+   await acceso.getByLabel("Contraseña", { exact: true }).fill(clave);
+   await acceso.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
++  await segundoFactor(page, factor);
+   await page.getByRole("link", { name: pregunta }).click();
+   await expect(page).toHaveURL(ruta);
+   await campo.fill("¿Y si el arrendador es persona jurídica?");
+@@ -126,7 +179,7 @@ test("el alta solo admite el correo y la clave del titular, y el cierre termina
+   expect((await request.post("/api/chat", { data: { question: pregunta } })).status()).toBe(401);
+ });
+ 
+-test("en móvil el acceso desde el compositor conserva la pregunta sin enviarla", async ({ page }) => {
++pruebaMfa("en móvil el acceso desde el compositor conserva la pregunta sin enviarla", async ({ page }) => {
+   await page.setViewportSize({ width: 360, height: 800 });
+   await page.emulateMedia({ colorScheme: "dark" });
+   await page.goto("/mesa");
+@@ -147,6 +200,7 @@ test("en móvil el acceso desde el compositor conserva la pregunta sin enviarla"
+   await alta.getByLabel("Correo electrónico", { exact: true }).fill(correo());
+   await alta.getByLabel("Contraseña", { exact: true }).fill(randomUUID());
+   await alta.getByRole("button", { name: "Crear cuenta", exact: true }).click();
++  await segundoFactor(page);
+   await expect(page.getByText("Consultas disponibles hoy · 2")).toBeVisible();
+   await expect(campo).toHaveValue(pregunta);
+   expect(peticiones).toEqual([]);

@@ -1,0 +1,1107 @@
+diff --git a/web/app/api/expedientes/[id]/horas/route.ts b/web/app/api/expedientes/[id]/horas/route.ts
+new file mode 100644
+index 0000000..36a0328
+--- /dev/null
++++ b/web/app/api/expedientes/[id]/horas/route.ts
+@@ -0,0 +1,47 @@
++import {
++  accionHoras,
++  ConflictoHoras,
++  DuracionExcesiva,
++  leerHoras,
++  operarHoras,
++} from "../../../../../lib/despacho/horas";
++import { ImporteExcesivo } from "../../../../../lib/despacho/minuta";
++import { conCuenta } from "../../../../../lib/expedientes/api";
++import { identificador } from "../../../../../lib/expedientes/contrato";
++import { cuerpo, fallo, json, privado } from "../../../../../lib/http";
++
++type Ruta = { params: Promise<{ id: string }> };
++const invalida = () => fallo("Revise el expediente y los datos del parte.");
++
++export function GET(req: Request, { params }: Ruta) {
++  return conCuenta(req, async (cuenta) => {
++    const id = identificador.safeParse((await params).id);
++    if (!id.success) return invalida();
++    return json(await leerHoras({ cuenta, expediente: id.data }));
++  });
++}
++
++export function POST(req: Request, { params }: Ruta) {
++  return conCuenta(req, async (cuenta) => {
++    const id = identificador.safeParse((await params).id);
++    const entrada = await cuerpo(req, accionHoras);
++    if (!id.success || !entrada) return invalida();
++    try {
++      const resultado = await operarHoras({ cuenta, expediente: id.data }, entrada);
++      if (!("csv" in resultado)) return json(resultado);
++      return new Response(resultado.csv, {
++        headers: {
++          ...privado,
++          "Content-Type": "text/csv; charset=utf-8",
++          "Content-Disposition": 'attachment; filename="minuta.csv"',
++          "X-Content-Type-Options": "nosniff",
++        },
++      });
++    } catch (e) {
++      if (e instanceof ConflictoHoras)
++        return fallo("Revise el estado de los partes y vuelva a intentarlo.", 409);
++      if (e instanceof ImporteExcesivo || e instanceof DuracionExcesiva) return invalida();
++      throw e;
++    }
++  });
++}
+diff --git a/web/lib/despacho/horas.ts b/web/lib/despacho/horas.ts
+new file mode 100644
+index 0000000..dbe34b4
+--- /dev/null
++++ b/web/lib/despacho/horas.ts
+@@ -0,0 +1,269 @@
++import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
++import { DatabaseError, type PoolClient } from "pg";
++import { Temporal } from "temporal-polyfill";
++import { z } from "zod";
++import { dia } from "../agenda/contrato";
++import { zonaCita } from "../agenda/horas";
++import { claveDe } from "../documentos/registro";
++import type { Asunto } from "../documentos/repositorio";
++import { comprobarAlcance } from "../expedientes/escritura";
++import { conExpediente, RecursoAusente } from "../expedientes/permisos";
++import { cifrar, descifrar } from "../integraciones/cifrado";
++import {
++  centimos,
++  concepto,
++  csvMinuta,
++  importeCentimos,
++  minuta,
++  segundos,
++  tarifa,
++  tarifaCentimos,
++} from "./minuta";
++
++export class ConflictoHoras extends Error {}
++export class DuracionExcesiva extends Error {}
++
++const uuid = z.uuid().toLowerCase();
++const alcance = { accesoEsperado: uuid, compartidoEsperado: z.boolean() };
++const alta = { ...alcance, operacionId: uuid, concepto, tarifa };
++const seleccion = {
++  ...alcance,
++  ids: z
++    .array(uuid)
++    .nonempty()
++    .refine((ids) => new Set(ids).size === ids.length),
++};
++export const accionHoras = z.discriminatedUnion("accion", [
++  z.strictObject({ accion: z.literal("iniciar"), ...alta }),
++  z.strictObject({ accion: z.literal("manual"), ...alta, fecha: dia, segundos }),
++  z.strictObject({ accion: z.literal("detener"), ...alcance, id: uuid, version: uuid }),
++  z.strictObject({ accion: z.literal("previsualizar"), ...seleccion }),
++  z.strictObject({
++    accion: z.literal("exportar"),
++    ...seleccion,
++    revision: z.hex().length(64),
++    confirmada: z.literal(true),
++  }),
++]);
++type Accion = z.infer<typeof accionHoras>;
++type Alta = Extract<Accion, { accion: "manual" | "iniciar" }>;
++
++const detalle = z.strictObject({
++  concepto,
++  fecha: dia,
++  tarifaCentimosHora: centimos,
++  modalidad: z.enum(["manual", "cronometro"]),
++});
++type Detalle = z.infer<typeof detalle>;
++type Fila = {
++  id: string;
++  version: string;
++  inicio: Date;
++  fin: Date | null;
++  segundos: string | null;
++  detalle_cifrado: Buffer;
++};
++
++const campos = `id,version,inicio,fin,detalle_cifrado,
++  floor(extract(epoch FROM fin-inicio))::bigint AS segundos`;
++const propio = "despacho_id=$1 AND expediente_id=$2 AND autor_id=$3";
++
++async function contexto(c: PoolClient, expediente: string, autor: string) {
++  const {
++    rows: [fila],
++  } = await c.query<{ despacho_id: string; clave: Buffer | null }>(
++    `SELECT e.despacho_id,k.clave FROM expedientes e
++     LEFT JOIN claves_documentos k ON k.expediente_id=e.id WHERE e.id=$1`,
++    [expediente],
++  );
++  return { c, ids: [fila.despacho_id, expediente, autor.toLowerCase()], clave: fila.clave };
++}
++type Contexto = Awaited<ReturnType<typeof contexto>>;
++
++function subclave(ctx: Contexto, etiqueta: string) {
++  if (!ctx.clave) throw Error();
++  return createHmac("sha256", ctx.clave).update(etiqueta).digest();
++}
++
++function sobre(ctx: Contexto, id: string, version: string, datos: Detalle) {
++  return cifrar(
++    JSON.stringify(datos),
++    subclave(ctx, "horas/v1"),
++    [...ctx.ids, id, version].join(":"),
++  );
++}
++function abrir(ctx: Contexto, fila: Fila) {
++  const texto = descifrar(
++    fila.detalle_cifrado,
++    subclave(ctx, "horas/v1"),
++    [...ctx.ids, fila.id, fila.version].join(":"),
++  );
++  return detalle.parse(JSON.parse(texto));
++}
++
++function parte(fila: Fila, datos: Detalle) {
++  return {
++    id: fila.id,
++    version: fila.version,
++    ...datos,
++    inicio: datos.modalidad === "manual" ? null : fila.inicio.toISOString(),
++    fin: datos.modalidad === "manual" ? null : (fila.fin?.toISOString() ?? null),
++    segundos: fila.segundos === null ? null : Number(fila.segundos),
++  };
++}
++
++export function leerHoras(a: Asunto) {
++  return conExpediente(a.cuenta, a.expediente, async (c, ficha) => {
++    const ctx = await contexto(c, ficha.id, a.cuenta.id);
++    const { rows } = await c.query<Fila>(
++      `SELECT ${campos} FROM partes_horas WHERE ${propio} ORDER BY inicio DESC,id`,
++      ctx.ids,
++    );
++    return {
++      accesoEsperado: ficha.acceso,
++      compartidoEsperado: ficha.compartido,
++      partes: rows.map((fila) => parte(fila, abrir(ctx, fila))),
++    };
++  });
++}
++
++// El bloqueo de conExpediente serializa los cambios. Un conflicto de unicidad
++// puede ser un reintento de la misma alta o un cronómetro distinto ya en marcha.
++async function reintento(ctx: Contexto, datos: Alta, precio: number) {
++  const {
++    rows: [fila],
++  } = await ctx.c.query<Fila>(
++    `SELECT ${campos} FROM partes_horas WHERE ${propio} AND operacion_id=$4`,
++    [...ctx.ids, datos.operacionId],
++  );
++  if (!fila) throw new ConflictoHoras();
++  const anterior = parte(fila, abrir(ctx, fila));
++  const coincide =
++    datos.accion === "manual"
++      ? anterior.modalidad === "manual" &&
++        anterior.fecha === datos.fecha &&
++        anterior.segundos === datos.segundos
++      : anterior.modalidad === "cronometro";
++  if (!coincide || anterior.concepto !== datos.concepto || anterior.tarifaCentimosHora !== precio)
++    throw new ConflictoHoras();
++  return anterior;
++}
++
++async function crear(ctx: Contexto, datos: Alta) {
++  const id = randomUUID();
++  const version = randomUUID();
++  const precio = tarifaCentimos(datos.tarifa);
++  const manual = datos.accion === "manual";
++  if (manual) importeCentimos(datos.segundos, precio);
++  const {
++    rows: [fila],
++  } = await ctx.c
++    .query<Fila>(
++      `INSERT INTO partes_horas(despacho_id,expediente_id,autor_id,id,version,operacion_id,inicio,fin,detalle_cifrado)
++     SELECT $1,$2,$3,$4,$5,$6,coalesce(medianoche,clock_timestamp()),medianoche + $8::interval,NULL
++     FROM (SELECT $7::date::timestamp AT TIME ZONE $9 AS medianoche) t
++     ON CONFLICT DO NOTHING RETURNING ${campos}`,
++      [
++        ...ctx.ids,
++        id,
++        version,
++        datos.operacionId,
++        manual ? datos.fecha : null,
++        manual ? datos.segundos + " seconds" : null,
++        zonaCita,
++      ],
++    )
++    .catch((error: unknown) => {
++      // El intervalo o el instante final pueden exceder el rango de Postgres
++      // incluso con segundos seguros y tarifa cero.
++      if (error instanceof DatabaseError && (error.code === "22015" || error.code === "22008"))
++        throw new DuracionExcesiva();
++      throw error;
++    });
++  if (!fila) return reintento(ctx, datos, precio);
++  const fecha = manual
++    ? datos.fecha
++    : Temporal.Instant.fromEpochMilliseconds(fila.inicio.getTime())
++        .toZonedDateTimeISO(zonaCita)
++        .toPlainDate()
++        .toString();
++  const contenido: Detalle = {
++    fecha,
++    concepto: datos.concepto,
++    tarifaCentimosHora: precio,
++    modalidad: manual ? "manual" : "cronometro",
++  };
++  ctx.clave = await claveDe(ctx.c, ctx.ids[1]);
++  const cambio = await ctx.c.query(
++    `UPDATE partes_horas SET detalle_cifrado=$5 WHERE ${propio} AND id=$4`,
++    [...ctx.ids, id, sobre(ctx, id, version, contenido)],
++  );
++  if (cambio.rowCount !== 1) throw Error("No se guardó el detalle del parte.");
++  return parte(fila, contenido);
++}
++
++async function detener(ctx: Contexto, datos: Extract<Accion, { accion: "detener" }>) {
++  const {
++    rows: [fila],
++  } = await ctx.c.query<Fila>(`SELECT ${campos} FROM partes_horas WHERE ${propio} AND id=$4`, [
++    ...ctx.ids,
++    datos.id,
++  ]);
++  if (!fila) throw new RecursoAusente();
++  if (fila.fin || fila.version !== datos.version) throw new ConflictoHoras();
++  const contenido = abrir(ctx, fila);
++  const version = randomUUID();
++  const {
++    rows: [cerrada],
++  } = await ctx.c.query<Fila>(
++    `WITH reloj AS (SELECT clock_timestamp() AS instante)
++     UPDATE partes_horas SET fin=instante,version=$5,detalle_cifrado=$6 FROM reloj
++     WHERE ${propio} AND id=$4 AND instante-inicio >= interval '1 second'
++     RETURNING ${campos}`,
++    [...ctx.ids, fila.id, version, sobre(ctx, fila.id, version, contenido)],
++  );
++  if (!cerrada) throw new ConflictoHoras();
++  return parte(cerrada, contenido);
++}
++
++async function revisar(
++  ctx: Contexto,
++  datos: Extract<Accion, { accion: "previsualizar" | "exportar" }>,
++) {
++  const { rows } = await ctx.c.query<Fila>(
++    `SELECT ${campos} FROM partes_horas WHERE ${propio} AND id=ANY($4::uuid[]) AND fin IS NOT NULL ORDER BY id`,
++    [...ctx.ids, datos.ids],
++  );
++  if (rows.length !== datos.ids.length) throw new RecursoAusente();
++  const lineas = rows.map((fila) => {
++    const { fecha, concepto, tarifaCentimosHora } = abrir(ctx, fila);
++    return { id: fila.id, fecha, concepto, tarifaCentimosHora, segundos: Number(fila.segundos) };
++  });
++  // La ordenación estable conserva el orden por UUID del SELECT en los empates.
++  const vista = minuta(lineas.sort((a, b) => a.fecha.localeCompare(b.fecha)));
++  const versiones = rows.map((fila) => [fila.id, fila.version]);
++  const firma = createHmac("sha256", subclave(ctx, "horas/v1/revision"))
++    .update(JSON.stringify([ctx.ids, versiones, vista]))
++    .digest();
++  if (datos.accion === "previsualizar") return { ...vista, revision: firma.toString("hex") };
++  if (!timingSafeEqual(firma, Buffer.from(datos.revision, "hex"))) throw new ConflictoHoras();
++  return { csv: csvMinuta(vista) };
++}
++
++export function operarHoras(a: Asunto, entrada: unknown) {
++  return conExpediente(a.cuenta, a.expediente, async (c, ficha) => {
++    const datos = accionHoras.parse(entrada);
++    comprobarAlcance(ficha, datos);
++    const ctx = await contexto(c, ficha.id, a.cuenta.id);
++    switch (datos.accion) {
++      case "manual":
++      case "iniciar":
++        return { parte: await crear(ctx, datos) };
++      case "detener":
++        return { parte: await detener(ctx, datos) };
++      case "previsualizar":
++      case "exportar":
++        return revisar(ctx, datos);
++    }
++  });
++}
+diff --git a/web/lib/despacho/minuta.ts b/web/lib/despacho/minuta.ts
+new file mode 100644
+index 0000000..1f9121a
+--- /dev/null
++++ b/web/lib/despacho/minuta.ts
+@@ -0,0 +1,68 @@
++import { z } from "zod";
++import { dia } from "../agenda/contrato";
++
++// No recortar el original: el prefijo también determina cómo proteger el CSV.
++export const concepto = z
++  .string()
++  .max(120)
++  .regex(/^[\t\r]?[^\p{Cc}\p{Cf}\p{Cs}]+$/u)
++  .refine((texto) => texto.trim().length > 0);
++export const segundos = z.int().positive();
++export const tarifa = z.string().regex(/^\d{1,7}(,\d{1,2})?$/);
++export const centimos = z.int().nonnegative();
++
++export function tarifaCentimos(valor: string): number {
++  const [euros, fraccion = ""] = tarifa.parse(valor).split(",");
++  return Number(euros) * 100 + Number(fraccion.padEnd(2, "0"));
++}
++
++const linea = z.strictObject({
++  id: z.uuid(),
++  fecha: dia,
++  concepto,
++  segundos,
++  tarifaCentimosHora: centimos,
++});
++export type Linea = z.infer<typeof linea>;
++export type LineaValorada = Linea & { importeCentimos: number };
++
++export class ImporteExcesivo extends Error {}
++
++function importeSeguro(valor: bigint) {
++  if (valor > BigInt(Number.MAX_SAFE_INTEGER)) throw new ImporteExcesivo();
++  return Number(valor);
++}
++
++export function importeCentimos(duracion: number, tarifaCentimosHora: number): number {
++  const producto = BigInt(segundos.parse(duracion)) * BigInt(centimos.parse(tarifaCentimosHora));
++  return importeSeguro((producto + 1800n) / 3600n);
++}
++
++export function minuta(lineas: readonly Linea[]): {
++  lineas: LineaValorada[];
++  totalCentimos: number;
++} {
++  let total = 0n;
++  const valoradas = linea
++    .array()
++    .parse(lineas)
++    .map((l) => {
++      const importe = importeCentimos(l.segundos, l.tarifaCentimosHora);
++      total += BigInt(importe);
++      return { ...l, importeCentimos: importe };
++    });
++  return { lineas: valoradas, totalCentimos: importeSeguro(total) };
++}
++
++function celda(texto: string) {
++  const prefijo = /^[=+@\t\r-]/.test(texto) ? "'" : "";
++  return '"' + prefijo + texto.replaceAll('"', '""') + '"';
++}
++
++export function csvMinuta({ lineas }: ReturnType<typeof minuta>): string {
++  const cabecera = "fecha,concepto,segundos,tarifa_centimos_hora,importe_centimos";
++  const filas = lineas.map((l) =>
++    [l.fecha, celda(l.concepto), l.segundos, l.tarifaCentimosHora, l.importeCentimos].join(","),
++  );
++  return [cabecera, ...filas, ""].join("\r\n");
++}
+diff --git a/web/migraciones/025_c_horas.sql b/web/migraciones/025_c_horas.sql
+new file mode 100644
+index 0000000..9e3b6fd
+--- /dev/null
++++ b/web/migraciones/025_c_horas.sql
+@@ -0,0 +1,32 @@
++CREATE TABLE partes_horas (
++  id uuid PRIMARY KEY,
++  despacho_id uuid NOT NULL,
++  expediente_id uuid NOT NULL,
++  autor_id uuid NOT NULL REFERENCES cuentas,
++  operacion_id uuid NOT NULL,
++  inicio timestamptz NOT NULL,
++  fin timestamptz,
++  version uuid NOT NULL,
++  detalle_cifrado bytea,
++  FOREIGN KEY (despacho_id, expediente_id) REFERENCES expedientes(despacho_id, id) ON DELETE CASCADE,
++  UNIQUE (despacho_id, expediente_id, autor_id, operacion_id),
++  CHECK (fin IS NULL OR fin > inicio)
++);
++
++CREATE UNIQUE INDEX cronometro_activo ON partes_horas(despacho_id, expediente_id, autor_id)
++  WHERE fin IS NULL;
++
++-- El INSERT necesita conocer el instante devuelto por el servidor antes de cifrar la fecha.
++-- Se comprueba el estado final de la fila, no la imagen provisional del INSERT.
++CREATE FUNCTION exigir_detalle_horas() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
++BEGIN
++  IF EXISTS (SELECT 1 FROM partes_horas WHERE id = NEW.id AND detalle_cifrado IS NULL) THEN
++    RAISE EXCEPTION 'Falta el detalle del parte' USING ERRCODE = '23514';
++  END IF;
++  RETURN NULL;
++END;
++$$;
++
++CREATE CONSTRAINT TRIGGER detalle_horas_completo AFTER INSERT OR UPDATE ON partes_horas
++  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.detalle_cifrado IS NULL)
++  EXECUTE FUNCTION exigir_detalle_horas();
+diff --git a/web/pruebas/despacho-horas.test.ts b/web/pruebas/despacho-horas.test.ts
+new file mode 100644
+index 0000000..dbb477a
+--- /dev/null
++++ b/web/pruebas/despacho-horas.test.ts
+@@ -0,0 +1,538 @@
++import { createHmac, randomUUID } from "node:crypto";
++import { afterAll, beforeAll, expect, test, vi } from "vitest";
++import { leerHoras, operarHoras } from "../lib/despacho/horas";
++import { cifrar, descifrar } from "../lib/integraciones/cifrado";
++import { crearExpediente, modificarExpediente } from "../lib/expedientes/escritura";
++import { cuentaActual, type Cuenta } from "../lib/cuenta/sesion";
++import { GET, POST } from "../app/api/expedientes/[id]/horas/route";
++
++import { aleatorio, prepararEsquema } from "./aislamiento";
++import { conAsunto } from "./integraciones";
++import { transaccion } from "../lib/bd/conexion";
++
++vi.mock("../lib/cuenta/sesion", () => ({ cuentaActual: vi.fn() }));
++let limpiar: () => Promise<void>;
++beforeAll(async () => {
++  limpiar = await prepararEsquema(aleatorio());
++});
++afterAll(() => limpiar?.());
++
++const sql = (texto: string, valores: unknown[] = []) => transaccion((c) => c.query(texto, valores));
++
++test("partes_horas restringe nulos, operación, cronómetro, duración y despacho del asunto", async () => {
++  const { asunto, cuenta } = await conAsunto();
++  const otra = await conAsunto();
++  const columnas = await sql(`SELECT column_name FROM information_schema.columns
++    WHERE table_schema=current_schema() AND table_name='partes_horas' AND is_nullable='YES'
++    ORDER BY column_name`);
++  expect(columnas.rows.map((r) => r.column_name)).toEqual(["detalle_cifrado", "fin"]);
++  const insertar = (
++    op: string,
++    fin: string | null,
++    detalle: Buffer | null,
++    origen = asunto.expediente,
++  ) =>
++    sql(
++      `INSERT INTO partes_horas(id,despacho_id,expediente_id,autor_id,operacion_id,inicio,fin,version,detalle_cifrado)
++      SELECT gen_random_uuid(),despacho_id,$1,$2,$3,'2026-03-01T00:00Z',$4,gen_random_uuid(),$5
++      FROM expedientes WHERE id=$6`,
++      [asunto.expediente, cuenta.id, op, fin, detalle, origen],
++    );
++  const sobre = Buffer.from("prueba");
++  const op = randomUUID();
++  await expect(insertar(op, null, null)).rejects.toMatchObject({ code: "23514" });
++  await insertar(op, null, sobre);
++  await expect(insertar(randomUUID(), null, sobre)).rejects.toMatchObject({ code: "23505" });
++  await expect(insertar(op, "2026-03-02", sobre)).rejects.toMatchObject({ code: "23505" });
++  await expect(insertar(randomUUID(), "2026-03-01T00:00Z", sobre)).rejects.toMatchObject({
++    code: "23514",
++  });
++  await expect(
++    insertar(randomUUID(), "2026-03-02", sobre, otra.asunto.expediente),
++  ).rejects.toMatchObject({ code: "23503" });
++});
++
++const concepto = 'Análisis, "acción"';
++const iniciar = () => ({
++  accion: "iniciar",
++  operacionId: randomUUID(),
++  concepto,
++  tarifa: "123,45",
++});
++const manual = () => ({ ...iniciar(), accion: "manual", fecha: "2026-03-29", segundos: 1800 });
++type Identidad = { id: string; version: string };
++const detener = ({ id, version }: Identidad) => ({ accion: "detener", id, version });
++const vista = (...ids: string[]) => ({ accion: "previsualizar", ids });
++const exportar = (revision: string, ...ids: string[]) => ({
++  accion: "exportar",
++  ids,
++  revision,
++  confirmada: true,
++});
++
++function api(cuenta: Cuenta | null, id: string) {
++  const params = Promise.resolve({ id });
++  const url = "https://ejemplo.test/api/expedientes/" + id + "/horas";
++  return {
++    get() {
++      vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++      return GET(new Request(url), { params });
++    },
++    post(datos: unknown, origin = "https://ejemplo.test") {
++      vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++      return POST(
++        new Request(url, {
++          method: "POST",
++          headers: { origin, "content-type": "application/json" },
++          body: JSON.stringify(datos),
++        }),
++        { params },
++      );
++    },
++  };
++}
++
++async function caso() {
++  const { asunto, cuenta, carpeta } = await conAsunto();
++  const alcance = { compartidoEsperado: false, accesoEsperado: carpeta.acceso };
++  const { get, post } = api(cuenta, carpeta.id);
++  const enviar = (datos: object) => post({ ...alcance, ...datos });
++  return { cuenta, asunto, id: carpeta.id, alcance, get, post, enviar };
++}
++
++async function exito(respuesta: Promise<Response>) {
++  const r = await respuesta;
++  expect(r.status).toBe(200);
++  expect(r.headers.get("cache-control")).toBe("private, no-store");
++  expect(r.headers.has("content-disposition")).toBe(false);
++  expect(r.headers.get("content-type")).toContain("application/json");
++  return r.json();
++}
++
++async function fallo(respuesta: Promise<Response>, estado: number) {
++  const r = await respuesta;
++  expect(r.status).toBe(estado);
++  expect(r.headers.get("cache-control")).toBe("private, no-store");
++  expect(r.headers.has("content-disposition")).toBe(false);
++  const datos = await r.json();
++  expect(datos.message).toBeTruthy();
++  expect(JSON.stringify(datos)).not.toContain("Análisis");
++  return datos;
++}
++
++test("sin sesión, origen ajeno, identificador y contratos inválidos no escriben", async () => {
++  const { cuenta, asunto, id, alcance, get, post, enviar } = await caso();
++  await fallo(api(null, id).get(), 401);
++  await fallo(api(null, id).post({}), 401);
++  await fallo(post({ ...alcance, ...iniciar() }, "https://otro.test"), 403);
++  await fallo(api(cuenta, "x").get(), 400);
++  await fallo(api(cuenta, "x").post({ ...alcance, ...manual() }), 400);
++  await fallo(api(cuenta, randomUUID()).get(), 404);
++  await fallo(post(null), 400);
++  await fallo(
++    enviar({ ...manual(), segundos: Number.MAX_SAFE_INTEGER, tarifa: "9999999,99" }),
++    400,
++  );
++  await fallo(enviar({ ...manual(), segundos: Number.MAX_SAFE_INTEGER, tarifa: "0" }), 400);
++  await fallo(
++    enviar({ ...manual(), fecha: "9999-12-31", segundos: 9_100_000_000_000, tarifa: "0" }),
++    400,
++  );
++  const valido = { ...alcance, ...manual() };
++  for (const cambio of [
++    { accesoEsperado: undefined },
++    { compartidoEsperado: undefined },
++    { accesoEsperado: "x" },
++    { compartidoEsperado: 1 },
++    { operacionId: "x" },
++    { autorId: cuenta.id },
++    { despachoId: id },
++    { accion: "iniciar" },
++    { accion: "borrar" },
++    { segundos: 0 },
++    { segundos: 1.5 },
++    { segundos: -1 },
++    { fecha: "2026-02-29" },
++    { tarifa: 1 },
++    { tarifa: "0.2" },
++    { concepto: "a\nb" },
++  ])
++    await fallo(post({ ...valido, ...cambio }), 400);
++  for (const cambio of [
++    { ...iniciar(), inicio: "2026-01-01" },
++    { ...iniciar(), tarifa: "" },
++    { accion: "detener", id },
++    { accion: "detener", id, version: "x" },
++    { ...detener({ id, version: id }), segundos: 30 },
++    vista(),
++    vista("x"),
++    vista(id, id.toUpperCase()),
++    { ...vista(id), confirmada: true },
++    { ...exportar("0".repeat(64), id), confirmada: false },
++    { ...exportar("0".repeat(64), id), confirmada: undefined },
++    { ...exportar("0".repeat(64), id), revision: undefined },
++    { ...exportar("0".repeat(64), id), ids: [] },
++    { ...exportar("0".repeat(64), id), importe: 1 },
++  ])
++    await fallo(enviar(cambio), 400);
++  await fallo(enviar({ ...manual(), accesoEsperado: randomUUID() }), 409);
++  await fallo(enviar({ ...iniciar(), compartidoEsperado: true }), 409);
++  await fallo(enviar({ accion: "detener", id, version: randomUUID() }), 404);
++  await expect(operarHoras(asunto, { ...valido, actor: id })).rejects.toThrow();
++  expect(await exito(get())).toEqual({ ...alcance, partes: [] });
++});
++
++test("alta manual idempotente, medianoche en Madrid, duración real, sin aparentar un horario observado", async () => {
++  const { asunto, alcance, enviar } = await caso();
++  const alta = manual();
++  const [a, b] = await Promise.all([exito(enviar(alta)), exito(enviar(alta))]);
++  expect(a).toEqual(b);
++  expect(a.parte).toEqual({
++    id: expect.any(String),
++    version: expect.any(String),
++    modalidad: "manual",
++    fecha: alta.fecha,
++    concepto,
++    segundos: 1800,
++    tarifaCentimosHora: 12345,
++    inicio: null,
++    fin: null,
++  });
++  for (const cambio of [
++    { tarifa: "0" },
++    { concepto: "Otro" },
++    { fecha: "2025-01-01" },
++    { segundos: 4 },
++    { accion: "iniciar", fecha: undefined, segundos: undefined },
++  ])
++    await fallo(enviar({ ...alta, ...cambio }), 409);
++  expect(await leerHoras({ ...asunto, expediente: asunto.expediente.toUpperCase() })).toEqual({
++    ...alcance,
++    partes: [a.parte],
++  });
++  for (const [fecha, utc] of [
++    ["2026-03-29", "2026-03-28T23:00:00.000Z"],
++    ["2026-10-25", "2026-10-24T22:00:00.000Z"],
++  ]) {
++    const { parte } = await exito(enviar({ ...manual(), fecha, segundos: 14400, tarifa: "0" }));
++    expect(parte).toMatchObject({ fecha, segundos: 14400, tarifaCentimosHora: 0 });
++    const {
++      rows: [fila],
++    } = await sql("SELECT inicio,fin FROM partes_horas WHERE id=$1", [parte.id]);
++    expect(fila.inicio.toISOString()).toBe(utc);
++    expect(fila.fin.getTime() - fila.inicio.getTime()).toBe(14400000);
++    await fallo(enviar(detener(parte)), 409);
++  }
++  expect(
++    (await sql("SELECT detalle FROM actividad WHERE expediente_id=$1", [asunto.expediente])).rows,
++  ).toHaveLength(1);
++});
++
++test("inicios y paradas concurrentes, reintento incluso tras cierre y recarga del cronómetro", async () => {
++  const { get, enviar, asunto } = await caso();
++  const altas = [iniciar(), iniciar()];
++  const resultados = await Promise.all(altas.map(enviar));
++  expect(resultados.map((r) => r.status).sort()).toEqual([200, 409]);
++  const i = resultados.findIndex((r) => r.ok);
++  const { parte } = await resultados[i].json();
++  expect(parte).toMatchObject({
++    modalidad: "cronometro",
++    segundos: null,
++    inicio: expect.any(String),
++    fin: null,
++    concepto,
++  });
++  expect((await exito(get())).partes).toEqual([parte]);
++  expect(await exito(enviar(altas[i]))).toEqual({ parte });
++  await fallo(enviar({ ...altas[i], concepto: "Cambio" }), 409);
++  await sql("UPDATE partes_horas SET inicio=clock_timestamp() WHERE id=$1", [parte.id]);
++  await fallo(enviar(detener(parte)), 409);
++  expect((await leerHoras(asunto)).partes[0]).toMatchObject({
++    version: parte.version,
++    segundos: null,
++  });
++  await sql(
++    "UPDATE partes_horas SET inicio=clock_timestamp()-interval '61.8 seconds' WHERE id=$1",
++    [parte.id],
++  );
++  await fallo(enviar({ ...detener(parte), version: randomUUID() }), 409);
++  const cierres = await Promise.all([enviar(detener(parte)), enviar(detener(parte))]);
++  expect(cierres.map((r) => r.status).sort()).toEqual([200, 409]);
++  const { parte: cerrado } = await cierres.find((r) => r.ok)!.json();
++  expect(cerrado.version).not.toBe(parte.version);
++  expect(cerrado.segundos).toBeGreaterThanOrEqual(61);
++  const {
++    rows: [fila],
++  } = await sql(
++    "SELECT floor(extract(epoch from fin-inicio))::int AS s FROM partes_horas WHERE id=$1",
++    [parte.id],
++  );
++  expect(cerrado.segundos).toBe(fila.s);
++  expect(cerrado.fin).toBeTruthy();
++  expect((await exito(get())).partes).toEqual([cerrado]);
++  expect(await exito(enviar(altas[i]))).toEqual({ parte: cerrado });
++  await fallo(
++    enviar({ ...altas[i], accion: "manual", fecha: cerrado.fecha, segundos: cerrado.segundos }),
++    409,
++  );
++  await fallo(enviar(detener(cerrado)), 409);
++  await exito(enviar(altas[1 - i]));
++});
++
++async function datosGuardados(id: string) {
++  const {
++    rows: [fila],
++  } = await sql(
++    `SELECT p.*, k.clave FROM partes_horas p JOIN claves_documentos k USING(expediente_id) WHERE p.id=$1`,
++    [id],
++  );
++  const clave = createHmac("sha256", fila.clave).update("horas/v1").digest();
++  const contexto = (version: string) =>
++    [fila.despacho_id, fila.expediente_id, fila.autor_id, id, version].join(":");
++  const texto = descifrar(fila.detalle_cifrado, clave, contexto(fila.version));
++  return {
++    fila,
++    texto,
++    sellar: (version: string, contenido = texto) => cifrar(contenido, clave, contexto(version)),
++  };
++}
++
++test("el inicio devuelto por INSERT rige la fecha cifrada incluso en medianoche y ambos saltos de hora", async () => {
++  await sql(`CREATE TABLE reloj_horas(inicio timestamptz, fin timestamptz);
++    CREATE FUNCTION fijar_instante() RETURNS trigger LANGUAGE plpgsql AS $$
++    BEGIN
++      IF TG_OP='INSERT' THEN
++        IF NEW.detalle_cifrado IS NOT NULL OR NEW.fin IS NOT NULL OR
++            abs(extract(epoch from NEW.inicio-clock_timestamp())) > 2 THEN RAISE EXCEPTION 'alta incorrecta'; END IF;
++        SELECT inicio INTO NEW.inicio FROM reloj_horas;
++      ELSIF NEW.fin IS NOT NULL THEN
++        SELECT fin INTO NEW.fin FROM reloj_horas;
++      END IF;
++      RETURN NEW;
++    END $$;
++    CREATE TRIGGER fijar BEFORE INSERT OR UPDATE ON partes_horas FOR EACH ROW EXECUTE FUNCTION fijar_instante()`);
++  try {
++    const { enviar, get } = await caso();
++    for (const [inicio, fin, fecha] of [
++      ["2025-12-31T22:59:59.999Z", "2025-12-31T23:59:59.999Z", "2025-12-31"],
++      ["2025-12-31T23:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-01-01"],
++      ["2026-03-29T00:30:00.000Z", "2026-03-29T01:30:00.999Z", "2026-03-29"],
++      ["2026-07-14T22:00:00.000Z", "2026-07-14T23:00:00.001Z", "2026-07-15"],
++      ["2026-10-25T00:30:00.000Z", "2026-10-25T01:30:00.000Z", "2026-10-25"],
++    ]) {
++      await sql("DELETE FROM reloj_horas");
++      await sql("INSERT INTO reloj_horas VALUES($1,$2)", [inicio, fin]);
++      const { parte } = await exito(enviar(iniciar()));
++      expect(parte).toMatchObject({ inicio, fecha, modalidad: "cronometro", segundos: null });
++      const { fila, texto } = await datosGuardados(parte.id);
++      expect(fila.detalle_cifrado.includes(concepto)).toBe(false);
++      expect(JSON.parse(texto)).toEqual({
++        concepto,
++        fecha,
++        modalidad: "cronometro",
++        tarifaCentimosHora: 12345,
++      });
++      const { parte: cierre } = await exito(enviar(detener(parte)));
++      expect(cierre).toMatchObject({ inicio, fin, fecha, segundos: 3600 });
++      const nuevo = await datosGuardados(parte.id);
++      expect(JSON.parse(nuevo.texto)).toEqual(JSON.parse(texto));
++      expect(nuevo.fila.detalle_cifrado).not.toEqual(fila.detalle_cifrado);
++      expect((await exito(get())).partes).toContainEqual(cierre);
++    }
++  } finally {
++    await sql(
++      "DROP TRIGGER fijar ON partes_horas; DROP FUNCTION fijar_instante(); DROP TABLE reloj_horas",
++    );
++  }
++});
++
++test("un fallo interno del INSERT no se confunde con un intervalo fuera de rango", async () => {
++  const { enviar } = await caso();
++  await sql("ALTER TABLE partes_horas ADD CONSTRAINT impedir_alta CHECK (false) NOT VALID");
++  try {
++    const error = await fallo(enviar(manual()), 503);
++    expect(error.message).not.toContain("impedir_alta");
++  } finally {
++    await sql("ALTER TABLE partes_horas DROP CONSTRAINT impedir_alta");
++  }
++});
++
++test("si se omite el UPDATE tras el INSERT se revierte toda el alta", async () => {
++  const { id, enviar, asunto, alcance } = await caso();
++  const alta = iniciar();
++  await sql(`CREATE FUNCTION omitir_detalle() RETURNS trigger LANGUAGE plpgsql AS $$
++    BEGIN RETURN NULL; END $$;
++    CREATE TRIGGER omitir BEFORE UPDATE ON partes_horas FOR EACH ROW EXECUTE FUNCTION omitir_detalle()`);
++  try {
++    // El módulo detecta el UPDATE omitido incluso antes de la restricción diferida de la BD.
++    await expect(operarHoras(asunto, { ...alcance, ...alta })).rejects.toThrow(
++      "No se guardó el detalle del parte.",
++    );
++    await fallo(enviar(alta), 503);
++    expect((await sql("SELECT * FROM partes_horas WHERE expediente_id=$1", [id])).rowCount).toBe(0);
++  } finally {
++    await sql("DROP TRIGGER omitir ON partes_horas; DROP FUNCTION omitir_detalle()");
++  }
++  await exito(enviar(alta));
++});
++
++test("la descarga requiere confirmación de los mismos valores, selección y versiones ordenadas", async () => {
++  const { enviar } = await caso();
++  const { parte: a } = await exito(enviar(manual()));
++  const { parte: b } = await exito(
++    enviar({ ...manual(), fecha: "2026-03-28", concepto: "=2", tarifa: "0,01", segundos: 3600 }),
++  );
++  const { parte: c } = await exito(
++    enviar({ ...manual(), fecha: "2026-03-28", concepto: "=2", tarifa: "0,01", segundos: 3600 }),
++  );
++  const ids = [a.id, b.id, c.id];
++  const previa = await exito(enviar(vista(...ids)));
++  const iguales = [b.id, c.id].sort().map((id) => ({
++    id,
++    fecha: "2026-03-28",
++    concepto: "=2",
++    segundos: 3600,
++    tarifaCentimosHora: 1,
++    importeCentimos: 1,
++  }));
++  expect(previa).toEqual({
++    lineas: [
++      ...iguales,
++      {
++        id: a.id,
++        fecha: a.fecha,
++        concepto,
++        segundos: 1800,
++        tarifaCentimosHora: 12345,
++        importeCentimos: 6173,
++      },
++    ],
++    totalCentimos: 6175,
++    revision: expect.stringMatching(/^[0-9a-f]{64}$/),
++  });
++  expect(await exito(enviar(vista(c.id, b.id, a.id.toUpperCase())))).toEqual(previa);
++  const { fila: origen } = await datosGuardados(a.id);
++  const claveRevision = createHmac("sha256", origen.clave).update("horas/v1/revision").digest();
++  const versiones = [a, b, c].map((p) => [p.id, p.version]).sort();
++  const canonica = JSON.stringify([
++    [origen.despacho_id, origen.expediente_id, origen.autor_id],
++    versiones,
++    { lineas: previa.lineas, totalCentimos: previa.totalCentimos },
++  ]);
++  expect(previa.revision).toBe(createHmac("sha256", claveRevision).update(canonica).digest("hex"));
++  const solicitud = exportar(previa.revision, c.id, a.id, b.id);
++  await fallo(enviar({ ...solicitud, confirmada: false }), 400);
++  await fallo(enviar({ ...solicitud, revision: "f".repeat(64) }), 409);
++  await fallo(enviar(exportar(previa.revision, a.id, b.id)), 409);
++  const archivo = await enviar(solicitud);
++  expect(archivo.status).toBe(200);
++  expect(archivo.headers.get("content-disposition")).toBe('attachment; filename="minuta.csv"');
++  expect(archivo.headers.get("cache-control")).toBe("private, no-store");
++  expect(archivo.headers.get("content-type")).toBe("text/csv; charset=utf-8");
++  expect(archivo.headers.get("x-content-type-options")).toBe("nosniff");
++  expect(await archivo.text()).toBe(
++    "fecha,concepto,segundos,tarifa_centimos_hora,importe_centimos\r\n" +
++      '2026-03-28,"\'=2",3600,1,1\r\n'.repeat(2) +
++      '2026-03-29,"Análisis, ""acción""",1800,12345,6173\r\n',
++  );
++  await sql("UPDATE partes_horas SET fin=fin+interval '1 second' WHERE id=$1", [a.id]);
++  await fallo(enviar(solicitud), 409);
++  await sql("UPDATE partes_horas SET fin=fin-interval '1 second' WHERE id=$1", [a.id]);
++  const { sellar, texto } = await datosGuardados(a.id);
++  const version = randomUUID();
++  await sql("UPDATE partes_horas SET version=$2,detalle_cifrado=$3 WHERE id=$1", [
++    a.id,
++    version,
++    sellar(version),
++  ]);
++  await fallo(enviar(solicitud), 409);
++  const nueva = await exito(enviar(vista(...ids)));
++  expect(nueva.lineas).toEqual(previa.lineas);
++  expect(nueva.revision).not.toBe(previa.revision);
++  // La fecha de a pasa de última a primera con los mismos UUID. Esto fuerza
++  // una reordenación aunque los UUID aleatorios ya coincidiesen con el orden inicial.
++  const corregido = JSON.stringify({ ...JSON.parse(texto), fecha: "2026-03-27" });
++  await sql("UPDATE partes_horas SET detalle_cifrado=$2 WHERE id=$1", [
++    a.id,
++    sellar(version, corregido),
++  ]);
++  await fallo(enviar(exportar(nueva.revision, ...ids)), 409);
++  const corregida = await exito(enviar(vista(...ids)));
++  expect(corregida.lineas).toEqual([{ ...previa.lineas[2], fecha: "2026-03-27" }, ...iguales]);
++});
++
++test("asignación, partes propios y 404 indistinguible para cada mezcla no exportable", async () => {
++  const { cuenta, id, asunto, get, post, alcance } = await caso();
++  const otro = await caso();
++  const { cuenta: miembro } = otro;
++  const invitado = api(miembro, id);
++  await fallo(invitado.get(), 404);
++  await fallo(invitado.post({ ...alcance, ...manual() }), 404);
++  await sql(
++    "INSERT INTO miembros(despacho_id,cuenta_id,rol) SELECT despacho_id,$2,'miembro' FROM expedientes WHERE id=$1",
++    [id, miembro.id],
++  );
++  await fallo(invitado.get(), 404);
++  const ficha = await modificarExpediente(cuenta, id, {
++    accion: "compartir",
++    compartido: true,
++    miembros: [miembro.id],
++  });
++  const alcanceActual = { accesoEsperado: ficha.acceso, compartidoEsperado: true };
++  const autor = (datos: object) => post({ ...alcanceActual, ...datos });
++  const colega = (datos: object) => invitado.post({ ...alcanceActual, ...datos });
++  const alta = manual();
++  const { parte: valido } = await exito(autor(alta));
++  const { parte: ajeno } = await exito(colega({ ...alta, concepto: "Solo colega", tarifa: "0" }));
++  const { parte: abierto } = await exito(autor(iniciar()));
++  const { parte: activoAjeno } = await exito(colega(iniciar()));
++  const { parte: externo } = await exito(otro.enviar(manual()));
++  await fallo(autor(detener(activoAjeno)), 404);
++  const mismo = await crearExpediente(cuenta, { nombre: "Segundo asunto" });
++  const { parte: distinto } = await exito(
++    api(cuenta, mismo.id).post({
++      ...alta,
++      accesoEsperado: mismo.acceso,
++      compartidoEsperado: false,
++    }),
++  );
++  expect((await exito(get())).partes).toHaveLength(2);
++  expect((await exito(get())).partes).toEqual(expect.arrayContaining([valido, abierto]));
++  expect((await exito(invitado.get())).partes).toEqual(
++    expect.arrayContaining([ajeno, activoAjeno]),
++  );
++  const { revision } = await exito(autor(vista(valido.id)));
++  const ausente = await fallo(autor(vista(randomUUID())), 404);
++  expect(Object.keys(ausente)).toEqual(["message"]);
++  for (const invalido of [abierto.id, ajeno.id, distinto.id, externo.id, randomUUID()]) {
++    const ids = [valido.id, invalido];
++    expect(await fallo(autor(vista(...ids)), 404)).toEqual(ausente);
++    expect(await fallo(autor(exportar(revision, ...ids)), 404)).toEqual(ausente);
++  }
++  await fallo(autor({ ...vista(valido.id), accesoEsperado: randomUUID() }), 409);
++  await fallo(autor({ ...exportar(revision, valido.id), compartidoEsperado: false }), 409);
++  const previa = await exito(colega(vista(ajeno.id)));
++  expect(previa.totalCentimos).toBe(0);
++  await modificarExpediente(cuenta, id, {
++    accion: "compartir",
++    compartido: true,
++    miembros: [],
++    accesoEsperado: ficha.acceso,
++  });
++  await fallo(colega(exportar(previa.revision, ajeno.id)), 404);
++  await fallo(invitado.get(), 404);
++  await expect(leerHoras({ ...asunto, cuenta: miembro })).rejects.toThrow();
++});
++
++test("sobre trasplantado y versión alterada fallan sin filtrar datos", async () => {
++  const { enviar, get } = await caso();
++  const { parte: a } = await exito(enviar(manual()));
++  const { parte: b } = await exito(enviar({ ...manual(), concepto: "Otra línea" }));
++  const { fila } = await datosGuardados(b.id);
++  await sql("UPDATE partes_horas SET detalle_cifrado=$2 WHERE id=$1", [a.id, fila.detalle_cifrado]);
++  const error = await fallo(get(), 503);
++  expect(await fallo(enviar(vista(a.id)), 503)).toEqual(error);
++  await exito(enviar(vista(b.id)));
++  await sql("UPDATE partes_horas SET version=gen_random_uuid() WHERE id=$1", [b.id]);
++  expect(await fallo(enviar(vista(b.id)), 503)).toEqual(error);
++});
+diff --git a/web/pruebas/despacho-minuta.test.ts b/web/pruebas/despacho-minuta.test.ts
+new file mode 100644
+index 0000000..cf4896f
+--- /dev/null
++++ b/web/pruebas/despacho-minuta.test.ts
+@@ -0,0 +1,117 @@
++import { randomUUID } from "node:crypto";
++import { expect, test } from "vitest";
++import { csvMinuta, importeCentimos, minuta, tarifaCentimos } from "../lib/despacho/minuta";
++
++const max = Number.MAX_SAFE_INTEGER;
++const linea = {
++  id: randomUUID(),
++  fecha: "2024-02-29",
++  concepto: "Revisión",
++  segundos: 1,
++  tarifaCentimosHora: 1800,
++};
++
++test.each([
++  [3600, 12345, 12345],
++  [1800, 12345, 6173],
++  [1, 1800, 1],
++  [1, 1799, 0],
++  [1, 0, 0],
++  [3600, max, max],
++  [max, 3600, max],
++  [max, 1, 2501999792984],
++])("%i segundos a %i céntimos dan %i", (segundos, tarifa, importe) => {
++  expect(importeCentimos(segundos, tarifa)).toBe(importe);
++});
++test("suma tras redondear cada línea y nunca entrega un importe inseguro", () => {
++  const dos = [linea, { ...linea, id: randomUUID() }];
++  expect(minuta(dos)).toEqual({
++    lineas: dos.map((l) => ({ ...l, importeCentimos: 1 })),
++    totalCentimos: 2,
++  });
++  const limite = { ...linea, segundos: max, tarifaCentimosHora: 3600 };
++  expect(minuta([limite]).totalCentimos).toBe(max);
++  expect(() => minuta([limite, linea])).toThrow();
++  expect(() => importeCentimos(max, 3601)).toThrow();
++  expect(() => minuta([{ ...limite, tarifaCentimosHora: 3601 }])).toThrow();
++  expect(minuta([])).toEqual({ lineas: [], totalCentimos: 0 });
++});
++test("segundos y céntimos son enteros seguros con sus respectivos mínimos", () => {
++  for (const n of [-1, 0, 1.4, max + 1, NaN, Infinity]) {
++    expect(() => importeCentimos(n, 1)).toThrow();
++    expect(() => minuta([{ ...linea, segundos: n }])).toThrow();
++    if (n !== 0) {
++      expect(() => importeCentimos(1, n)).toThrow();
++      expect(() => minuta([{ ...linea, tarifaCentimosHora: n }])).toThrow();
++    }
++  }
++});
++test("línea estricta con fecha civil y concepto de hasta 120 sin controles internos", () => {
++  for (const cambio of [
++    { id: "x" },
++    { fecha: "2023-02-29" },
++    { fecha: "0000-01-01" },
++    { fecha: "2026-03-02Z" },
++    { extra: true },
++    ...[
++      "",
++      " ",
++      "\t",
++      "\r",
++      "a".repeat(121),
++      "a\tb",
++      "a\rb",
++      "a\n",
++      "a\0",
++      "\u200ba",
++      "\x7f",
++      "a\u0085",
++      "a\ud800",
++      "\udc00b",
++      "\t\rtexto",
++    ].map((concepto) => ({ concepto })),
++  ])
++    expect(() => minuta([{ ...linea, ...cambio }])).toThrow();
++  const concepto = "a".repeat(120);
++  expect(minuta([{ ...linea, concepto }]).lineas[0].concepto).toBe(concepto);
++  expect(csvMinuta(minuta([{ ...linea, concepto: "📄 Informe" }]))).toContain('"📄 Informe"');
++});
++test("tarifa decimal en texto, sin redondeo ni flotantes", () => {
++  expect(["0", "00000", "0,01", "12", "12,3", "12,34", "9999999,99"].map(tarifaCentimos)).toEqual([
++    0, 0, 1, 1200, 1230, 1234, 999999999,
++  ]);
++  for (const v of [
++    "",
++    "12.34",
++    "12,345",
++    "10000000",
++    "12,",
++    ",1",
++    "-1",
++    "+1",
++    "1e2",
++    " 12",
++    "12 ",
++    "12\n",
++    "1,2,3",
++  ])
++    expect(() => tarifaCentimos(v)).toThrow();
++});
++test("CSV con CRLF, protección literal, tildes, comillas y únicamente datos revisados", () => {
++  const textos = ['Estudio, "acción"', "=1+1", "+2", "-3", "@x", "\ttab", "\rretorno", "A+B"];
++  const valorada = minuta(textos.map((concepto) => ({ ...linea, id: randomUUID(), concepto })));
++  const celdas = [
++    '"Estudio, ""acción"""',
++    '"\'=1+1"',
++    '"\'+2"',
++    '"\'-3"',
++    '"\'@x"',
++    '"\'\ttab"',
++    '"\'\rretorno"',
++    '"A+B"',
++  ];
++  expect(csvMinuta(valorada)).toBe(
++    "fecha,concepto,segundos,tarifa_centimos_hora,importe_centimos\r\n" +
++      celdas.map((celda) => "2024-02-29," + celda + ",1,1800,1\r\n").join(""),
++  );
++});
