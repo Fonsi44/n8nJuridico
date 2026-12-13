@@ -21,7 +21,7 @@ verlas en vivo, una terminal por carril con `tail -f docs/encargos/RECIBOS/<reci
 | Rama o worktree | Estado | Qué se hace con ella |
 |---|---|---|
 | `main` | Planes comiteados; recibos de T57, T63 y T67 e incidencias de pjm sin versionar | Se versionan en la tanda 0 |
-| `codex/verificar-aislado` (T67) | 1 commit por delante y 5 por detrás; base temporal por verificación, pero la verificación completa se cortó a los 5.449 s frente a 1.004 s sin T67 | Tanda 0: T67B en su mismo worktree, rebasado sobre `main`; integrar solo si verifica en su tiempo habitual |
+| `codex/verificar-aislado` (T67) | **Integrado (`b1b84f0`)**: a solas verifica como `main` (1.012 s frente a 1.040 s); la lentitud de la mañana fue carga de la máquina | Hecho, sin T67B |
 | `n8nJuridico-wt-stryker-rapido` (T63) | **Integrado (`989d510`)**: push incremental en 126 s frente a unos 1.000 s | Hecho |
 | `codex/web-workspace` (rama web) | **Fusionada en `main` (`daf9142`)** tras el barrido A10, la auditoría D7 y las puertas de la web | Hecho; su worktree se retiró y la rama se conserva |
 | `codex/embeddings` (T57) | 1 commit por delante, sin integrar: embeddings por lotes en `src/indice/`, `package.json` y `.env.example` | Carril A, tanda 2: revisión T57B e integración antes de la búsqueda híbrida (Plan 5, F4-PALANCAS) |
@@ -59,8 +59,8 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 
 ## Reglas para no pisarse
 
-1. **Base de datos:** cada verificación del núcleo crea y borra su propia base temporal (T67B). Sin T67B integrado no
-   se lanza más de un carril, porque todas migrarían la base del proyecto (#0012). La web solo acepta la base y el rol
+1. **Base de datos:** cada verificación del núcleo crea y borra su propia base temporal (T67, integrado). Sin T67 integrado no
+   se lanzaba más de un carril (ya lo está), porque todas migrarían la base del proyecto (#0012). La web solo acepta la base y el rol
    `web` (`web/lib/bd/conexion.ts:38`) y aísla cada prueba en un esquema propio que crea y borra (`WEB_ESQUEMA_PRUEBA`);
    comprobado en la tanda 0: 206/206 tests y los mismos esquemas antes y después. Los recorridos de Playwright usan los
    puertos fijos 3100 y 3199: un solo carril de la web los ejecuta a la vez hasta que H-CARRILES dé un puerto por carril.
@@ -86,7 +86,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 
 | Tanda | Carriles | Tarjetas | Condición para la siguiente |
 |---|---|---|---|
-| 0 | Solo el 0, en este orden | Versionar los recibos pendientes y cerrar los worktrees de auditoría; medir e integrar o descartar T63 (camino crítico: fija la nueva línea base de tiempo); reproducir la lentitud de T67 con un Stryker focal y encargar T67B; ensayar la fusión de la rama web en un worktree aparte (verificación de la raíz, puertas de la web, búsqueda de secretos), auditarla (D7) e integrarla con Codex de escritorio parado; H-CARRILES: `codex.mjs` en modo web, `comprobar` rechaza un encargo fuera de su carril (D28) y `verificar`/`integrar` verifican solo lo que tocan los archivos cambiados (`web/` → puertas de la web; núcleo → puertas y Stryker incremental del núcleo), después de T67B porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
+| 0 | Solo el 0, en este orden | Versionar los recibos pendientes y cerrar los worktrees de auditoría; medir e integrar o descartar T63 (camino crítico: fija la nueva línea base de tiempo); reproducir la lentitud de T67 (no se reprodujo: T67 integrado sin T67B); ensayar la fusión de la rama web en un worktree aparte (verificación de la raíz, puertas de la web, búsqueda de secretos), auditarla (D7) e integrarla con Codex de escritorio parado; H-CARRILES: `codex.mjs` en modo web, `comprobar` rechaza un encargo fuera de su carril (D28) y `verificar`/`integrar` verifican solo lo que tocan los archivos cambiados (`web/` → puertas de la web; núcleo → puertas y Stryker incremental del núcleo), después de T67 porque toca el mismo archivo; P1-CONTRATOS; P1-INSTRUCCIONES | Verificación completa en su tiempo habitual, web en `main` y un único tronco |
 | 1 | Claude, sin código | Verificaciones de fase 0 de todos los planes (F0, D0, I0, E0) y decisiones [P] pendientes | Resultados en `docs/conocimiento/paginas/` |
 | 2 | A, B, C, D, E | A: T57B (embeddings), F1-INDICE, F1-PROVEEDOR. B: fase G. C: D1-ASUNTOS, D1-PLANTILLAS. D: I3-PWA y la parte local de I1. E: P1-CUENTA, P2-CUOTAS | Cada tarjeta integrada |
 | 3 | A, B, C, D, E | A: fase 2 (comprobador) y fase 4. B: fases 1 y 2. C: fase 2 (agenda, cómputo, LexNET). D: I2-WORD e I2-CORREO en local. E: P3-WEB y P3-CONFIANZA | Íd. |

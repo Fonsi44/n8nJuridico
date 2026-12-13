@@ -91,7 +91,7 @@ y [rama web por fila](empresa/fuentes/2026-12-13-cobertura-web.md).
 | X06 | Seguridad publicada e independiente | Plan 8 · P3-CONFIANZA, P4-INTRUSION, P4-ISO (consume la fase G y E5-SEGURIDAD del Plan 3) | Diseño; tokens cifrados en la rama |
 | X07 | Operación | Plan 8 · P5-OPERACION | Nada |
 | X08 | Retención y borrado | Plan 8 · P1-CUENTA y P4-LEGAL | Diseño en el plan de empresa §22 |
-| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B, P1-CONTRATOS, P1-INSTRUCCIONES | T63 integrado; web en `main`; T67 sin integrar (verificación lenta por confirmar); instrucciones de la rama anteriores a la beta |
+| X10 | Base común y decisiones del propietario | Plan 8 · P0-DECISIONES, P1-T67B (hecho con T67), P1-CONTRATOS, P1-INSTRUCCIONES | T63 integrado; web en `main`; T67 integrado (`b1b84f0`); instrucciones de la rama anteriores a la beta |
 | X09 | Alojamiento | Plan 8 · P5-DESPLIEGUE (con E5-DESPLIEGUE del Plan 3) | Demo local (opción D) |
 
 **Fuera de la beta (plan de empresa §5):** presentar escritos por LexNET sin vía oficial (Plan 6, D0-LEXNET lo

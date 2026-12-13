@@ -12,7 +12,7 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 **Diseño:** plan de empresa §8, §9, §11 y §15 a §29. Las decisiones con coste son del propietario.
 
-**Archivos:** `herramientas/lib/postgres.mjs` (T67B), `web/lib/nucleo/` (contratos), `web/config/planes.ts`,
+**Archivos:** `herramientas/lib/postgres.mjs`, `web/lib/nucleo/` (contratos), `web/config/planes.ts`,
 `web/lib/cuenta/`, `web/app/` de la web pública (portada, `metodo`, `precios`, `legal`), `infra/` (nuevo: despliegue),
 `docs/web/` (instrucciones) y la documentación legal.
 
@@ -34,7 +34,7 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 ## Fase 1 · Base común
 
-- **P1-T67B**: base de verificación aislada sin la lentitud de T67 (verificación completa en su tiempo habitual).
+- **P1-T67B**: hecho sin cambios: T67 integrado (`b1b84f0`); su lentitud no se reprodujo a solas.
 - **P1-CONTRATOS**: contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste) y decidir integrar la rama web en `main` o mantenerla con su contrato.
 - **P1-INSTRUCCIONES**: reescribir las instrucciones de Codex de escritorio (`docs/web/PROMPT-codex-escritorio.md` y el
