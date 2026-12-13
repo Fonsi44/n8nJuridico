@@ -71,7 +71,7 @@ solo edita los de los módulos que posee. Lo mismo en `tests/`.
 5. **Todo en local:** ninguna tarjeta despliega, crea cuentas, paga ni envía datos fuera; la puerta remota es del
    propietario (abajo).
 6. **Máximo cinco carriles a la vez** (A a E); el carril 0 va solo. La tanda 2 empieza con dos carriles; se sube tras
-   medir memoria, cola y gasto de Codex por encargo.
+   medir memoria, cola y consumo de la suscripción por encargo.
 7. **Integración por lotes:** cada integración verifica una vez (unos 17 minutos); se integran lotes de tarjetas de
    carriles distintos cuando sus verificaciones focales ya pasaron.
 
@@ -92,5 +92,9 @@ ya cumplieron su condición.
 
 ## Gasto
 
-Codex usa la cuenta de OpenAI con el tope de D3 (100 USD/mes). Antes de cada tanda, Claude estima su coste por el de
-las tandas anteriores y, si no cabe, pregunta al propietario.
+Codex CLI está autenticado con la suscripción de ChatGPT del propietario (`codex login status`: «Logged in using
+ChatGPT»), no con una API key: las sesiones no se pagan por token, pero consumen los límites de uso del plan (por ventana
+de horas y semanales). Las API keys de `.env.local` son del producto: Anthropic para el chat (tope D3) y OpenAI para los
+embeddings (tope propio en el código). La primera versión de esta sección decía que Codex gastaba el tope de OpenAI, y
+estaba mal. Antes de subir de carriles, Claude mide cuánto de la ventana consume cada tarjeta; si se alcanza el límite,
+la sesión se corta y la tarjeta se relanza con nota de reanudación en la siguiente ventana.
