@@ -9,6 +9,10 @@ tool_output_token_limit = 2500
 # Coste por llamada ≈ contexto reenviado. El 14/12 la media fue de 121.000 tokens por llamada en el coordinador
 # (71 % del consumo). Compactar antes baja la media; la compactación en segundo plano evita la espera.
 model_auto_compact_token_limit = 130000
+# La memoria propia de Codex (~/.codex/memories) mezcla varios proyectos y añadía 16.600 caracteres a cada llamada;
+# aquí la memoria es projectmem (pjm) y docs/ (propietario, 14/12: «solo aquello que les sea útil»).
+[features]
+memories = false
 [features.async_compaction]
 enabled = true
 model_async_compact_threshold_percent = 35

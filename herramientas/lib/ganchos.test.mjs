@@ -135,3 +135,22 @@ test("un dictamen sin revisar no cubre la tanda ni cambia el límite de pendient
   assert.equal(motivoCierre(estado), null);
   assert.match(motivoCierre({ ...estado, tandasSinCubrir: ["1"] }).reason, /codex.mjs auditar/);
 });
+
+test("Codex recibe del brief solo avisos activos, incidencias abiertas y decisiones recientes (14/12)", async () => {
+  const { briefCodex } = await import("./ganchos.mjs");
+  const brief = [
+    "projectmem brief — n8nJuridico", "────",
+    "⚠ Active warnings", "   none — no failed attempts in 30 days",
+    "⏳ Possibly stale", "   decision [evt_1] vieja", "   confirm, or retire",
+    "📋 Open issues", "   #0121 A17-09 P3. Algo", "   #0122 P2. Otra",
+    "🕑 Recent decisions", "   Propietario (14/12): una",
+    "💡 Stack gotchas", "   openai:",
+    "📈 Score  A (80/100)", "────",
+  ].join("\n");
+  const r = briefCodex(brief);
+  assert.match(r, /#0121/);
+  assert.match(r, /Propietario \(14\/12\): una/);
+  assert.doesNotMatch(r, /Possibly stale|evt_1|Stack gotchas|Score|none — no failed/);
+  assert.match(briefCodex(brief.replace("   none — no failed attempts in 30 days", "   fallo repetido en x")), /fallo repetido/);
+  assert.equal(briefCodex(""), "");
+});

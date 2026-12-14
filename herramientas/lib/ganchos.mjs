@@ -82,6 +82,27 @@ export function regeneraIndice(ruta, raiz) {
 }
 
 /** D21/D22: respuesta de SessionStart. El brief va al contexto; al usuario solo se le enseñan los avisos. */
+const SECCIONES_CODEX = ["Active warnings", "Open issues", "Recent decisions"];
+
+/**
+ * Brief de projectmem para Codex (propietario, 14/12: «que reciban solo aquello que les sea útil»): avisos activos,
+ * incidencias abiertas y decisiones recientes. Fuera memorias antiguas, consejos de librerías y puntuación.
+ */
+export function briefCodex(brief) {
+  const salida = [];
+  let dentro = false;
+  for (const linea of String(brief ?? "").split("\n")) {
+    if (/^\S/.test(linea)) {
+      dentro = SECCIONES_CODEX.some((s) => linea.includes(s));
+      if (dentro) salida.push(linea.replace(/^\W+\s*/, "").trim());
+      continue;
+    }
+    if (dentro && linea.trim() && !/^\s*none —/.test(linea)) salida.push(linea);
+  }
+  return salida.filter((l, i, a) => !(SECCIONES_CODEX.includes(l) && (i === a.length - 1 || SECCIONES_CODEX.includes(a[i + 1]))))
+    .join("\n");
+}
+
 export function respuestaInicio({ avisos, brief, estado = "" }) {
   const memoria = brief?.trim() || "pjm brief no respondió: ejecútalo a mano antes de trabajar.";
   const contexto = [...avisos, memoria, estado].filter(Boolean).join("\n\n");

@@ -16,7 +16,7 @@ import path from "node:path";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+import { briefCodex, estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
 import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
 import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
@@ -63,7 +63,8 @@ function encargosDelRepo() {
 }
 
 // También tras una compactación (SessionStart con source compact): el hilo se recupera del repo.
-function estadoDelRepo() {
+function estadoDelRepo({ conPlan = true } = {}) {
+  if (!conPlan) return estadoTrabajo({ ...encargosDelRepo(), commits: git("log", "--oneline", "-3"), planActivo: "" });
   const plan = fs.existsSync(path.join(RAIZ, ".projectmem/plan.md")) ? fs.readFileSync(path.join(RAIZ, ".projectmem/plan.md"), "utf8") : "";
   const activo = /## Active plans\n([\s\S]*?)(?=\n## )/.exec(plan)?.[1].replace(/^_.*_$/m, "").trim() ?? "";
   return estadoTrabajo({ ...encargosDelRepo(), commits: git("log", "--oneline", "-5"), planActivo: activo });
@@ -303,7 +304,8 @@ function cierre(d) {
 async function codexInicio() {
   const brief = await run("pjm", ["brief"], { cwd: RAIZ, timeout: 10000, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } })
     .then((r) => r.stdout.replace(/\x1b\[[0-9;]*m/g, ""), () => null);
-  responder(respuestaInicio({ avisos: [], brief, estado: estadoDelRepo() }));
+  // Codex (14/12): solo lo útil. Las prioridades están en la mesa; los planes enteros, en .projectmem/plan.md.
+  responder(respuestaInicio({ avisos: [], brief: brief && briefCodex(brief), estado: estadoDelRepo({ conPlan: false }) }));
 }
 
 function codex(d) {

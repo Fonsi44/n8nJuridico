@@ -10,7 +10,10 @@ Codex lee `.codex/hooks.json` de cada capa de configuración, y la del proyecto 
 como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` con motivo, como Claude. Fuente: Context7,
 `/openai/codex`, consultado el 14/12/2026.
 
-- **SessionStart** → `gancho.mjs codex-inicio`: inyecta `pjm brief` y el estado del repo. No comprueba context-mode.
+- **SessionStart** → `gancho.mjs codex-inicio`: inyecta solo lo útil (propietario, 14/12): del `pjm brief`, avisos
+  activos, incidencias abiertas y decisiones recientes (`briefCodex`), y el estado del repo sin los planes, con 3
+  commits. Pasó de 10.600 a 1.300 caracteres por sesión. La memoria propia de Codex (`~/.codex/memories`, 16.600
+  caracteres de varios proyectos) va desactivada en `.codex/config.toml`: aquí la memoria es projectmem y `docs/`.
 - **PreToolUse Bash, ctx_execute y ctx_batch** → `gancho.mjs codex`: saca la orden con `ordenDeHerramientaCodex`
   (en `ctx_execute` de otro lenguaje, también sus literales) y aplica `evaluarBashCodex` (`herramientas/lib/normas.mjs`). Deniega git
   destructivo o sin ganchos (`--no-verify`, `LEFTHOOK=0`, `reset --hard` y push forzado; D18) y deniega escribir en el
