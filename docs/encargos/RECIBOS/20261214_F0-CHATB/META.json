@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-CHATB",
+  "rama": "codex/f0-chat",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-chat",
+  "base_oid": "46299794e4059565971c57d57daeba7e264ea6c9",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 707,
+  "segundos_despierto": 707,
+  "lineas_diff": 217,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "20e32bdf9cbc9e36f3b90dd35caebf7c57b5084a3a2da9d01e40a11de4eb151d",
+  "fin_utc": "2026-12-14T22:05:25.745Z"
+}
