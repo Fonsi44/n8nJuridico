@@ -12,6 +12,7 @@ import { repositorioDocumentos } from "@/lib/documentos";
 import { limiteMB } from "@/lib/documentos/formatos";
 import { integracionActiva } from "@/lib/integraciones/activas";
 import { Asunto } from "../../../componentes/expedientes/Asunto";
+import { HorasAsunto } from "../../../componentes/despacho/HorasAsunto";
 
 export const metadata = {
   title: "Expediente",
@@ -50,6 +51,7 @@ export default async function Pagina({ params }: { params: Promise<{ id: string 
             correos,
           }}
         />
+        <HorasAsunto key={"horas-" + id} expediente={expediente} />
       </>
     );
   });
