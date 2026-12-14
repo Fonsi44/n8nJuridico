@@ -160,12 +160,12 @@ test("Claude recibe al arrancar los planes resumidos: título, prioridad y tarea
   const plan = [
     "### Plan 4 — Beta completa (propietario)", "", "«Quiero una beta…» texto largo", "- [ ] Segmento y marca",
     "- [x] hecha", "### Plan 2 — Corpus y chat", "**Prioridad única (propietario, 14/12):** demostrar el chat",
-    "- [ ] #0009", "- [ ] P0 persistente", "**A. Cerrar**",
+    "- [ ] #0009", "- [ ] P0 persistente", "**A. Cerrar**", "**G. Plan de empresa (en pausa por la prioridad única)**",
   ].join("\n");
   const r = planResumido(plan);
   assert.match(r, /Plan 4 — Beta completa.*1 pendiente/);
   assert.match(r, /Plan 2 — Corpus y chat.*2 pendientes/);
   assert.match(r, /Prioridad única \(propietario, 14\/12\)/);
-  assert.doesNotMatch(r, /Quiero una beta|#0009|Cerrar/);
+  assert.doesNotMatch(r, /Quiero una beta|#0009|Cerrar|Plan de empresa/);
   assert.equal(planResumido(""), "");
 });

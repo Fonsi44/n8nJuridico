@@ -92,7 +92,7 @@ export function planResumido(plan) {
     if (linea.startsWith("### ")) planes.push({ titulo: linea.slice(4).trim(), prioridad: [], pendientes: 0 });
     else if (!planes.length) continue;
     else if (/^\s*- \[ \]/.test(linea)) planes.at(-1).pendientes++;
-    else if (/prioridad/i.test(linea) && linea.startsWith("**")) planes.at(-1).prioridad.push(linea.trim());
+    else if (/^\*\*Prioridad/i.test(linea)) planes.at(-1).prioridad.push(linea.trim());
   }
   return planes.map((p) => [`- ${p.titulo}: ${p.pendientes} ${p.pendientes === 1 ? "pendiente" : "pendientes"}`,
     ...p.prioridad.map((l) => "  " + l)].join("\n")).join("\n");
