@@ -142,6 +142,14 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F4-PALANCAS**: una palanca cada vez con su regla sellada: búsqueda híbrida con los vectores de T57, búsqueda por
   artículo y redactor Sonnet 5.5 frente a Haiku. La primera entrega conserva la procedencia y la huella de cada
   redacción previa al verificador. La tarjeta queda abierta hasta los tres ensayos independientes y sellados.
+  El [embudo tras T66](../../evidencia/2026-12-14-embudo-t66.md) fija el orden de trabajo del 14/12.
+  Primero se ensaya el orden de artículos. Para Sonnet rige el tope de 35 €. Solo las preguntas públicas de la
+  batería de desarrollo se pueden enviar al dominio global de OpenAI en la medición híbrida. Véanse D12 y E5-DESPLIEGUE.
+  Reparación independiente pendiente de alta en la tabla de tarjetas. F4-FECHAS (A, después de F4-PALANCASC, #0089)
+  distingue la fecha de consulta de los años de aprobación
+  de un texto o cierre de un ejercicio. Reproducir primero las dos abstenciones con reloj real y de evaluación.
+  Conservar la petición de precisión cuando haya conflicto, también en el historial. Mantener sellados casos y juez.
+  Fijar una misma revisión para cada par de la medición, sin atribuir al orden de artículos el efecto de esta reparación.
 - **F4-ALCANCE**: alcance visible en cada respuesta (fuentes cubiertas y fecha de la copia); el recorrido móvil cuenta
   las solicitudes a la ruta del chat al abrir y cerrar el folio.
 

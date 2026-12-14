@@ -177,6 +177,9 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   A (AWS Madrid) o E (Vercel + Neon) solo con nueva decisión del propietario, con el coste actualizado del plan de empresa §25 (C: 132,46 €/mes en Núremberg; 113,46 € es Helsinki/mes; la estimación
   de 25-45 € de la spec no incluía servidores separados) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
   gestor, observabilidad sin contenido.
+  Antes de la fase G, el propietario crea el proyecto de OpenAI en Europa y Claude acredita su residencia y
+  el uso de `eu.api.openai.com` para la consulta híbrida de T57. El dominio global solo se permite al medir
+  con preguntas públicas de la batería de desarrollo. Nunca se envían preguntas reales por esa vía (D12).
 - **E5-BETA**: el motor entra en la beta completa con los diez pilotos del plan de empresa §11; métricas por lote
   publicadas en la página de medición.
 
