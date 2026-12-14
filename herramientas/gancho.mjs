@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { briefCodex, estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
 import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
-import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
+import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
 import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
@@ -260,6 +260,12 @@ async function bash(d) {
 // D28: Agent, escritura y web. Antes de editar, pjm precheck se ejecuta solo y su aviso llega al contexto.
 async function herramienta(d) {
   if (d.tool_name === "Bash") return bash(d);
+  // context-mode es una segunda shell (14/12): D18 y el interruptor de D32 también valen para ctx_execute y ctx_batch.
+  if (/__ctx_(execute|batch)$/.test(d.tool_name)) {
+    const command = ordenDeHerramienta(d.tool_name, d.tool_input ?? {});
+    const r = command && evaluarBashCodex({ command }, { cwd: d.cwd || RAIZ, home: os.homedir() });
+    if (r) return denegar(r.motivo);
+  }
   const advisor = await comprobarAdvisor(d);
   if (advisor.motivo) return denegar(advisor.motivo);
   const r = evaluarHerramienta(d);

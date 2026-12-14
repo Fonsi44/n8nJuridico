@@ -15,7 +15,7 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
   commits. Pasó de 10.600 a 1.300 caracteres por sesión. La memoria propia de Codex (`~/.codex/memories`, 16.600
   caracteres de varios proyectos) va desactivada en `.codex/config.toml`: aquí la memoria es projectmem y `docs/`.
 - **PreToolUse Bash, ctx_execute y ctx_batch** → `gancho.mjs codex`: saca la orden con `ordenDeHerramientaCodex`
-  (en `ctx_execute` de otro lenguaje, también sus literales) y aplica `evaluarBashCodex` (`herramientas/lib/normas.mjs`). Deniega git
+  (en `ctx_execute` de otro lenguaje, también sus literales; en `ctx_batch`, los textos de `commands`, que el primer arreglo leía como objetos y dejaba pasar) y aplica `evaluarBashCodex` (`herramientas/lib/normas.mjs`). Deniega git
   destructivo o sin ganchos (`--no-verify`, `LEFTHOOK=0`, `reset --hard` y push forzado; D18) y deniega escribir en el
   interruptor de D32. Reconoce git aunque lo precedan asignaciones (`LANG=C`), `env` con sus opciones, envoltorios
   (`command`, `exec`, `nohup`, `time`, `nice`), una ruta (`/usr/bin/git`) o una subcapa. Antes las asignaciones se

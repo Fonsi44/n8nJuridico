@@ -230,6 +230,8 @@ test("Codex: context-mode no es una puerta trasera de D18 (ctx_execute y ctx_bat
     code: "require('child_process').execSync('git commit --no-verify -m x')" }), "deny");
   assert.equal(evalua("mcp__context_mode__ctx_batch", { commands: [{ label: "a", command: "git log" },
     { label: "b", command: "LEFTHOOK=0 git commit -m x" }], queries: ["x"] }), "deny");
+  // context-mode 2.2.20: `commands` es una lista de textos (el arreglo del 14/12 solo leía objetos y lo dejaba pasar).
+  assert.equal(evalua("mcp__context_mode__ctx_batch", { commands: ["git log", "git push --force"], queries: ["x"] }), "deny");
   assert.equal(evalua("mcp__context_mode__ctx_execute", { language: "shell", code: "git log --oneline | head" }), "permite");
   assert.equal(evalua("mcp__context_mode__ctx_search", { queries: ["git push --force"] }), null);
   assert.equal(evalua("apply_patch", { input: "x" }), null);

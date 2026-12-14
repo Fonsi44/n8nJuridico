@@ -63,18 +63,22 @@ const LITERAL = /(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
  * Orden de shell que lleva una herramienta de Codex, o null si no ejecuta nada (D18 con context-mode obligatorio,
  * propietario, 14/12). ctx_execute en otro lenguaje se revisa por sus literales de texto, donde iría la orden.
  */
-export function ordenDeHerramientaCodex(tool_name, tool_input = {}) {
+export function ordenDeHerramienta(tool_name, tool_input = {}) {
   if (tool_name === "Bash") return String(tool_input.command ?? "");
-  if (tool_name === "mcp__context_mode__ctx_execute") {
+  if (/(?:^|__)ctx_execute$/.test(tool_name)) {
     const code = String(tool_input.code ?? "");
     if (["shell", "bash", "sh", "zsh"].includes(String(tool_input.language ?? "shell"))) return code;
     return [code, ...[...code.matchAll(LITERAL)].map((m) => m[2])].join("\n");
   }
-  if (tool_name === "mcp__context_mode__ctx_batch") {
-    return (tool_input.commands ?? []).map((c) => String(c?.command ?? "")).join("\n");
+  // context-mode 2.2.20: `commands` es una lista de textos; se aceptan también objetos {command} de versiones previas.
+  if (/(?:^|__)ctx_batch$/.test(tool_name)) {
+    return (tool_input.commands ?? []).map((c) => (typeof c === "string" ? c : String(c?.command ?? ""))).join("\n");
   }
   return null;
 }
+
+/** Mismo criterio para los nombres de Codex (`mcp__context_mode__…`) y de Claude (`mcp__plugin_context-mode_…`). */
+export const ordenDeHerramientaCodex = ordenDeHerramienta;
 
 export function evaluarBashCodex({ command = "" }, contexto) {
   const git = motivoGitPeligroso(sinHeredocs(command));
@@ -319,6 +323,7 @@ const CTX_EXECUTE = /(?:^|__)ctx_execute$/;
 export function ordenShell(nombre, input) {
   if (nombre === "Bash" && typeof input?.command === "string") return input.command;
   if (CTX_EXECUTE.test(nombre) && input?.language === "shell" && typeof input.code === "string") return input.code;
+  if (/(?:^|__)ctx_batch$/.test(nombre) && Array.isArray(input?.commands)) return ordenDeHerramienta(nombre, input);
   return null;
 }
 

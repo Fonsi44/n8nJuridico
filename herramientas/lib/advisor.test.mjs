@@ -516,3 +516,20 @@ for (const name of ["ctx_execute", "mcp__context_mode__ctx_execute"]) {
     }
   });
 }
+
+test("context-mode de Claude no salta D18 ni D32: ctx_execute y ctx_batch (14/12)", (t) => {
+  const s = sesion(t);
+  s.transcripcion(turno);
+  const ctx = (nombre, tool_input) => s.gancho("herramienta", {
+    tool_name: `mcp__plugin_context-mode_context-mode__${nombre}`, tool_input });
+  const motivo = (r) => r?.permissionDecisionReason ?? "";
+  assert.match(motivo(ctx("ctx_execute", { language: "shell", code: "git push --force" })), /D18/);
+  assert.match(motivo(ctx("ctx_batch", { commands: ["git log -1", "git commit --no-verify -m x"], queries: ["x"] })), /D18|D19/);
+  assert.match(motivo(ctx("ctx_batch", { commands: ["cat >> herramientas/lib/x.mjs <<EOF\nx\nEOF"], queries: ["x"] })),
+    /D32: consulta antes al advisor/);
+  assert.match(motivo(ctx("ctx_execute", { language: "python", code: "open('herramientas/a.mjs','w').write('x')" })),
+    /D32: consulta antes al advisor/);
+  assert.equal(ctx("ctx_batch", { commands: ["cat herramientas/tarjetas.json | head -3"], queries: ["x"] })
+    ?.permissionDecision, undefined);
+  assert.equal(ctx("ctx_execute", { language: "shell", code: "git log --oneline | head -3" })?.permissionDecision, undefined);
+});

@@ -6,7 +6,7 @@ actualizado: 2026-12-13
 
 ## Consulta vigente
 
-D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**`, `eval/PRERREGISTRO.md`, `herramientas/**` y `.codex/**` (los dos últimos desde el 14/12: «amplía», tras pasar Claude varias decisiones de herramientas sin consultarlo).
+D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**`, `eval/PRERREGISTRO.md`, `herramientas/**` y `.codex/**` (los dos últimos desde el 14/12: «amplía», tras pasar Claude varias decisiones de herramientas sin consultarlo). Desde el 14/12, `ctx_execute` y `ctx_batch` de context-mode cuentan como Bash para D18 y D32: eran una segunda shell sin control.
 Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
 En Bash detecta destinos de escritura con redirecciones, `tee`, `sed -i` y rutas literales en `open` de Python.
 Emite la orden protegida en una llamada posterior a la consulta, tras recibir la respuesta del advisor.
