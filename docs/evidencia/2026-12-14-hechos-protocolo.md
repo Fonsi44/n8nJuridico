@@ -2,13 +2,16 @@
 
 Propuesta de diagnóstico sintético pareado del 14/12/2026. Pendiente de auditoría, aprobación de gasto y congelación de la implementación. No se ha medido el modelo. El resultado solo puede justificar pasar a una evaluación más amplia. La aceptación del chat sigue en [el prerregistro](../../eval/PRERREGISTRO.md).
 
+La variante propuesta corresponde al acumulado de F4-OBSERVADOR en su recibo de 14/12. Su `eval/diagnostico-hechos.ts` tiene SHA-256 `abdd3e68c740c4577e78e683a537a8e48652dca3f256c7f347a555b719bc5377`. La revisión independiente detectó que se podía alterar la URL compartida sin que el diagnóstico lo advirtiera (#0147). Se requiere corregir el observador, renovar las huellas y repetir la revisión antes de medir. La incorporación del transporte queda condicionada al contraste pareado de abstenciones indebidas.
+
 ## Hipótesis y brazos
 
 Si una reformulación añade el hecho decisivo que el usuario no aportó, el verificador puede confundirlo con una premisa válida. Se contrasta el cambio conjunto de procedencia, formato e instrucciones. Este diseño no permite atribuir el efecto a uno de esos tres componentes.
 
 - Control de 97191e6. V recibe la reformulación y los pasajes en el formato original. SHA-256 de `src/pipeline/verificador.ts` igual a `e84bccf334f220eb1972658dc5e6fba08289ec96d0aae909a0e3810dca984594`.
 - Variante del acumulado de HECHOSC. V recibe la pregunta original, el historial de usuario vacío en estas filas y los mismos pasajes en XML. SHA-256 del archivo igual a `4dc4dfe34596f8e7105cac533c9558a703c064d4a4bf399250394fd143787f42`.
-- Fijar P (planificador) y fuente mediante dobles. Suministrar idénticas reformulación, evidencia, referencia, vigencia y fecha por fila en ambos brazos. R (redactor), cuando se autorice, sigue recibiendo la reformulación y la evidencia aceptada por V. Sin comprobador de implicación. No hay historial real, búsquedas ni conexiones al BOE.
+- Huellas SHA-256 de `src/pipeline/run.ts` en el control `dc543cc4118b3b60f72e419a0a9753b347ed56015185d69c0a58b618d446a8c7` y en la variante `dbe767fc45bcdef19e0c18f3f42b74edd5a183b0b018b9b8f60097aa2606e081`.
+- Fijar P (planificador) y fuente mediante dobles. Suministrar idénticas reformulación, evidencia, referencia, vigencia y fecha por fila en ambos brazos. R (redactor), cuando se autorice, sigue recibiendo la reformulación y la evidencia aceptada por V. Fijar `implicacion: false` en ambos brazos y en ambos alcances. El comprobador de implicación queda desactivado incluso al registrar el resultado final. No hay historial real, búsquedas ni conexiones al BOE.
 
 ## Panel cerrado
 
