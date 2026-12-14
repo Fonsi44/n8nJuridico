@@ -142,3 +142,13 @@ select i,string_agg(tipo||' '||concat_ws('/',normas,articulos,tope,mayor,porcent
  count(*) filter(where unica and cifras>1 and fechas>=2)) from b where b.i=r.i and baja is null)
 from r group by 1 order by 1;
 ```
+
+## Alcance del piloto tras la revisión de la regla
+
+D30 fija la separación por norma. Solo sigue en estudio el límite de concentración. La [consulta del piloto](2026-12-14-piloto-penal.sql) incluye las normas cuyo título señala otra materia, varias materias o ninguna. Las compara con el grupo inicial del filtro de título. No suma automáticamente las señales de artículo al filtro de título.
+
+El primer barrido local se ejecutó después de fijar la regla en bb3f1fe y antes de recibir las condiciones de la auditoría y de versionar el SQL. Ya se conocían los recuentos al precisar este protocolo. Tanto ese barrido como su repetición son **solo descriptivos**. No acreditan una mejora, no seleccionan casos y no validan cuotas. La condición de una norma adicional solo indica si se encontró un ejemplo fuera del grupo original.
+
+Codex y Claude revisan por separado el mismo universo. Los controles de remisión y de objeto propio necesitan juicio humano. El campo sintético propia del SQL expresa el dictamen previsto, no lo infiere el patrón. Las condiciones sintácticas por sí solas no bastan.
+
+Para cada filtro, el denominador fijo incluye todos sus positivos automáticos, también los dudosos. Un descarte confirmado requiere acuerdo en la exclusión por materia ajena, mezcla, falta de regulación propia u otra exclusión explícita. Si falta contexto para resolverlo o hay discrepancia, el artículo queda dudoso y fuera de los admitidos. Solo se admite al recuento temático la coincidencia positiva de ambos revisores. Informar el intervalo desde descartes confirmados hasta descartes más dudosos sobre el mismo denominador. Separar las revisiones aún incompletas. La falta de señal nueva en el grupo inicial no equivale por sí misma a un falso positivo del título.
