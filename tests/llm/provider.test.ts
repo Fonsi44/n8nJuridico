@@ -8,6 +8,7 @@ import { limitarEntradaChat } from '../../src/server/limite-entrada';
 import {
   ANTHROPIC_MODELOS_PERMITIDOS,
   BudgetExceededError,
+  crearContadorEntrada,
   createProvider,
   LlmRefusalError,
   LlmUnavailableError,
@@ -184,6 +185,47 @@ test('reserva el tramo largo para el ejecutor si el advisor puede ampliar el pro
 test.each([undefined, '   '])('el proveedor real requiere una clave configurada (%s)', apiKey => {
   expect(() => createProvider({ ...env, ANTHROPIC_API_KEY: apiKey }, { spend: createMemorySpendStore() }))
     .toThrow('ANTHROPIC_API_KEY es obligatoria');
+});
+
+test.each([
+  { modelo: 'claude-haiku-5-5', effort: undefined, jsonSchema: undefined },
+  { modelo: 'claude-sonnet-5-5', effort: 'high' as const, jsonSchema: { type: 'object', properties: {} } },
+])('cuenta la petición de $modelo con el transporte del SDK', async ({ modelo, effort, jsonSchema }) => {
+  const peticiones: Request[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    peticiones.push(new Request(url, init));
+    return Response.json({ input_tokens: 123 });
+  });
+  try {
+    const contar = crearContadorEntrada('clave-sintetica');
+    expect(await contar(modelo, { ...args, effort, jsonSchema })).toBe(123);
+    expect(peticiones).toHaveLength(1);
+    const solicitud = peticiones[0]!;
+    expect(solicitud.method).toBe('POST');
+    expect(new URL(solicitud.url).pathname).toBe('/v1/messages/count_tokens');
+    expect(solicitud.headers.get('authorization')).toBe('Bearer clave-sintetica');
+    expect(await solicitud.json()).toStrictEqual({
+      model: modelo,
+      system: [{ type: 'text', text: args.system, cache_control: { type: 'ephemeral' } }],
+      messages: args.messages,
+      output_config: jsonSchema
+        ? { effort: 'high', format: { type: 'json_schema', schema: jsonSchema } }
+        : { effort: 'medium' },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('el contador propaga un 500 sin reintentar', async () => {
+  const transporte = vi.fn(async () => Response.json({ error: 'fallo' }, { status: 500 }));
+  vi.stubGlobal('fetch', transporte);
+  try {
+    await expect(crearContadorEntrada('clave-sintetica')(env.LLM_MODEL, args)).rejects.toMatchObject({ status: 500 });
+    expect(transporte).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test('la instancia del SDK desactiva los reintentos automáticos', async () => {

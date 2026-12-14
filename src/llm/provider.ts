@@ -78,9 +78,25 @@ function configurarTarifaLarga(env: NodeJS.ProcessEnv) {
   return { threshold, prices: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 } };
 }
 
-function crearCliente(apiKey: string | undefined): AnthropicClient {
+function crearCliente(apiKey: string | undefined): Anthropic {
   if (!apiKey?.trim()) throw configuracion('ANTHROPIC_API_KEY', 'es obligatoria');
   return new Anthropic({ apiKey, maxRetries: 0 });
+}
+
+export function crearContadorEntrada(apiKey: string | undefined) {
+  const client = crearCliente(apiKey);
+  return async (modelo: string, { system, messages, effort, jsonSchema }: Parameters<LlmProvider['complete']>[0]) => {
+    const { input_tokens } = await client.messages.countTokens({
+      model: modelo,
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+      messages,
+      output_config: {
+        effort: effort ?? 'medium',
+        ...(jsonSchema && { format: { type: 'json_schema', schema: jsonSchema } }),
+      },
+    });
+    return input_tokens;
+  };
 }
 
 export function leerPreciosRedactor(env: NodeJS.ProcessEnv) {
