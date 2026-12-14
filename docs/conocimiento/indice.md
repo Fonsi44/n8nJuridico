@@ -8,6 +8,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[calidad]] — Calidad del código con herramientas probadas (D27)
 - [[ci]] — Integración continua en GitHub Actions (T30)
 - [[cola-pesados]] — Cola FIFO de trabajos pesados con margen del 15 %
+- [[conservacion-y-recuperacion]] — Conservación de antecedentes de clientes y pérdida total del segundo factor
 - [[dependencias-js]] — Dependencias JS del producto (pnpm 12, TypeScript, ESLint)
 - [[despacho-normas]] — Plazos, LexNET, Verifactu, conflictos y firma (D0)
 - [[encargos-codex]] — Encargos a Codex (ciclo completo)
