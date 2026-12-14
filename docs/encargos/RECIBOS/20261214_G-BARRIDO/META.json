@@ -1,0 +1,17 @@
+{
+  "tarjeta": "G-BARRIDO",
+  "rama": "codex/barrido-motor",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-barrido-motor",
+  "base_oid": "4704391149705c1efee0d65a02cc6f15a40d2946",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 214,
+  "segundos_despierto": 214,
+  "lineas_diff": 100,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "1546d3b8e0d0b30abe63a200c49a421833664588b027faca19ff1bd589d4004e",
+  "fin_utc": "2026-12-14T06:06:29.798Z"
+}
