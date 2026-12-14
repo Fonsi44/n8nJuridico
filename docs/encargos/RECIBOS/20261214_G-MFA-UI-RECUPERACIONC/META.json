@@ -1,0 +1,17 @@
+{
+  "tarjeta": "G-MFA-UI-RECUPERACIONC",
+  "rama": "codex/mfa-ui-recuperacion-c",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/mfa-ui-recuperacion-c",
+  "base_oid": "a0cca13f18995dc9abd400bfb1fe5dc7c417417a",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 2300,
+  "segundos_despierto": 2300,
+  "lineas_diff": 3215,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "90e9d937ea5f574caf5bf529de04121cb44f73f5999d66c285b0aea538fe70cb",
+  "fin_utc": "2026-12-14T16:41:48.470Z"
+}

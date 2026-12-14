@@ -1,0 +1,3 @@
+# #0130 G-MFA-UI-RECUPERACIONC P1. En pausa de React sin invalidar, recibir trata 400/401/403/429 directos de confirmación como inciertos. Desaparece el formulario y el reintento. Reproduje 401 con rc2-pausas.sh y D32 amplió a Activity y Suspense. Conservar 503 incierto.
+
+- 2026-12-14T16:49:01Z `issue`: G-MFA-UI-RECUPERACIONC P1. En pausa de React sin invalidar, recibir trata 400/401/403/429 directos de confirmación como inciertos. Desaparece el formulario y el reintento. Reproduje 401 con rc2-pausas.sh y D32 amplió a Activity y Suspense. Conservar 503 incierto. [web/componentes/cuenta/SegundoFactor.tsx:503]
