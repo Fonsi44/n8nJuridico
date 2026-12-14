@@ -54,4 +54,4 @@ actualizado: 2026-12-13
   `auditar` enumera en `Tandas:` del ENCARGO las cerradas (todas las tarjetas `hecha` o `retirada`) sin cubrir.
   Solo las cubre esa auditoría con la línea exacta `verificado: SÍ` en REVISION.md. Ver [[encargos-codex]].
   Mientras `integrar` mantiene su PID en `.git/n8n-integrando`, Stop omite la petición y `auditar` se niega.
-Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`.
+Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`. Codex: [[ganchos-codex]].

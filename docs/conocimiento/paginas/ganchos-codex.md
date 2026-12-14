@@ -1,0 +1,32 @@
+---
+titulo: Ganchos del proyecto para las sesiones de Codex (D18)
+fuentes: [.codex/hooks.json, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .codex/config.toml]
+actualizado: 2026-12-14
+---
+
+## Qué se conecta y por qué solo eso
+
+Codex lee `.codex/hooks.json` de cada capa de configuración, y la del proyecto es una de ellas. Presenta `exec_command`
+como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` con motivo, como Claude. Fuente: Context7,
+`/openai/codex`, consultado el 14/12/2026.
+
+- **SessionStart** → `gancho.mjs codex-inicio`: inyecta `pjm brief` y el estado del repo. No comprueba context-mode.
+- **PreToolUse Bash** → `gancho.mjs codex`: aplica `evaluarBashCodex` (`herramientas/lib/normas.mjs`). Deniega git
+  destructivo o sin ganchos (`--no-verify`, `LEFTHOOK=0`, `reset --hard` y push forzado; D18) y deniega escribir en el
+  interruptor de D32.
+- **Lo que no se aplica a Codex.** context-mode, la cola por gancho y `run_in_background` para `lanzar` no existen en
+  Codex: con ellas el coordinador no podría lanzar. D32 tampoco, porque Codex no tiene advisor. Tampoco el Stop de D33.
+  La cola, el 85 % y la verificación siguen en `codex.mjs` y en lefthook, que valen para cualquiera.
+
+## Límites comprobados y pendientes
+
+- **Confianza.** Codex lista los ganchos sin confianza pero no los ejecuta. El propietario los aprueba una vez en Codex.
+  Cualquier cambio de `.codex/hooks.json` cambia su huella y los apaga hasta aprobarlos de nuevo.
+- **Rutas absolutas al checkout principal.** El gancho no depende del cwd. Si resolviera la raíz desde el cwd, un
+  worktree anterior a este cambio ejecutaría un `gancho.mjs` sin la acción `codex`, que sale con 2.
+- **Ensayo.** Las 624 órdenes de 75 sesiones del 14/12 no producen ninguna denegación. Se extrajeron de las llamadas
+  `exec` (JavaScript que invoca `tools.exec_command`) y no incluyen las órdenes compuestas en variables.
+- **Pendiente.** Hay que comprobar en una sesión real que la llamada anidada en `exec` dispara el gancho. También si lo
+  cargan los worktrees de `lanzar` y si `apply_patch` llega al gancho y con qué forma.
+
+Prueba manual: `echo '<json>' | node herramientas/gancho.mjs codex`. Ver [[ganchos]] y [[mesa-redactor]].

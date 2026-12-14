@@ -52,6 +52,20 @@ export function evaluarBash({ command = "", run_in_background = false }) {
   return null;
 }
 
+/**
+ * D18 (Codex): subconjunto para las sesiones de Codex (`.codex/hooks.json`). Solo las normas que no dependen de Claude:
+ * git destructivo o sin ganchos (D18) y la desactivación de D32. Sin context-mode, cola ni `run_in_background`,
+ * que Codex no tiene. null si se permite.
+ */
+export function evaluarBashCodex({ command = "" }, contexto) {
+  const git = motivoGitPeligroso(sinHeredocs(command));
+  if (git) return deniega(`Bloqueado: ${git}.`);
+  if (protegeDesactivacion({ tool_name: "Bash", tool_input: { command } }, contexto)) {
+    return deniega("D32: el interruptor de emergencia del advisor solo lo gestiona el propietario a mano.");
+  }
+  return null;
+}
+
 const SECRETO = /sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}/;
 const ESCRITURA = /^(Write|Edit|MultiEdit)$/;
 const WEB = /^(WebSearch|WebFetch|mcp__firecrawl_local__.*)$/;

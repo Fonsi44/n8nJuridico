@@ -7,6 +7,8 @@
 //   node herramientas/gancho.mjs fallo     PostToolUseFailure Bash: fallos repetidos (D32)
 //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
 //   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
+//   node herramientas/gancho.mjs codex-inicio  SessionStart de Codex (.codex/hooks.json): `pjm brief` y estado (D18)
+//   node herramientas/gancho.mjs codex     PreToolUse Bash de Codex: solo D18 y la desactivación de D32 (D18)
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -17,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
 import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
-import { claveOrden, evaluarBash, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
+import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
@@ -278,7 +280,20 @@ function cierre(d) {
   if (respuesta) responder(respuesta);
 }
 
-const acciones = { inicio, bash, herramienta, fallo, edicion, cierre };
+// D18 (Codex): Codex solo recibe las normas neutrales. Lo que no es Bash pasa sin respuesta.
+async function codexInicio() {
+  const brief = await run("pjm", ["brief"], { cwd: RAIZ, timeout: 10000, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } })
+    .then((r) => r.stdout.replace(/\x1b\[[0-9;]*m/g, ""), () => null);
+  responder(respuestaInicio({ avisos: [], brief, estado: estadoDelRepo() }));
+}
+
+function codex(d) {
+  if (d.tool_name !== "Bash") return;
+  const r = evaluarBashCodex(d.tool_input ?? {}, { cwd: d.cwd || RAIZ, home: os.homedir() });
+  if (r) denegar(r.motivo);
+}
+
+const acciones = { inicio, bash, herramienta, fallo, edicion, cierre, "codex-inicio": codexInicio, codex };
 const accion = acciones[process.argv[2]];
 if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|fallo|edicion|cierre"); process.exit(2); }
 await accion(await entrada());

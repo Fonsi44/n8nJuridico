@@ -201,3 +201,17 @@ test("ctx_execute resuelve el destino dentro del worktree, sin confundir copias"
   assert.equal(exige("/repo/docs/DECISIONES.md"), true);
   assert.equal(exige("docs/../docs/DECISIONES.md"), true);
 });
+
+test("Codex: solo las normas neutrales (D18 y la desactivación de D32), no las de Claude", async () => {
+  const { evaluarBashCodex } = await import("./normas.mjs");
+  const contexto = { cwd: "/repo", home: "/home/x" };
+  for (const command of ["git commit --no-verify -m x", "LEFTHOOK=0 git commit -m x", "git push --force", "git reset --hard HEAD~1",
+    "touch /home/x/.config/n8njuridico/advisor-off"]) {
+    assert.equal(evaluarBashCodex({ command }, contexto)?.decision, "deny", command);
+  }
+  // Lo propio de Claude no se aplica: lanzar sin run_in_background, vitest directo, salidas sin acotar.
+  for (const command of ["node herramientas/codex.mjs lanzar F4-X", "pnpm -C web exec vitest run pruebas/a.test.ts",
+    "git log", "cat package.json", "git commit -m 'feat: x'"]) {
+    assert.equal(evaluarBashCodex({ command }, contexto), null, command);
+  }
+});

@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /Users/fonsi/Documents/n8nJuridico/herramientas/gancho.mjs codex-inicio",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /Users/fonsi/Documents/n8nJuridico/herramientas/gancho.mjs codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

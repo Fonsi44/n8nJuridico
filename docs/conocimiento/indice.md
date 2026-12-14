@@ -14,6 +14,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[expedientes]] — Motor de expedientes: verificaciones de la fase 0
 - [[gancho-advisor]] — Gancho del advisor y contador de fallos (D32, T27, T35)
 - [[ganchos]] — Ganchos de git y de Claude Code
+- [[ganchos-codex]] — Ganchos del proyecto para las sesiones de Codex (D18)
 - [[herramientas-contexto]] — Ahorro de contexto: context-mode y graphify
 - [[integraciones-proveedores]] — Requisitos de Google, Microsoft, AppSource y las tiendas (I0)
 - [[mesa-redactor]] — Mesa del redactor (Codex redacta, Claude audita)
