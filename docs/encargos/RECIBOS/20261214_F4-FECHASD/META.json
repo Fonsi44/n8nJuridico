@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-FECHASD",
+  "rama": "codex/fechas-consulta",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/fechas-consulta",
+  "base_oid": "e46a692947063bddaa5a5a98d211242260ed69e9",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1801,
+  "segundos_despierto": 1801,
+  "lineas_diff": 1016,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "6fcdea260278dadbda751b37fdddf0b9bb41a6e893cf0f31bf3f042b74110a1e",
+  "fin_utc": "2026-12-14T15:13:04.193Z"
+}

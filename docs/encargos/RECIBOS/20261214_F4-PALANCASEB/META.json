@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PALANCASEB",
+  "rama": "codex/gasto-replicas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/gasto-replicas",
+  "base_oid": "942700bb3e3dc655efef20dd0f47198949fb875c",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1801,
+  "segundos_despierto": 1801,
+  "lineas_diff": 1635,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "c716e7e9535742b44ea4cdc3fb2b994916b14d70ab013c209bb384cdfcc2ce72",
+  "fin_utc": "2026-12-14T15:04:44.296Z"
+}
