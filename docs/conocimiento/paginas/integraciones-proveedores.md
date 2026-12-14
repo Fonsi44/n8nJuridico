@@ -1,11 +1,19 @@
 ---
 titulo: Requisitos de Google, Microsoft, AppSource y las tiendas (I0)
-fuentes: [docs/empresa/fuentes/2026-12-13-verificacion-i0.md, https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification, https://developer.apple.com/programs/enroll/]
-actualizado: 2026-12-13
+fuentes: [docs/evidencia/2026-12-14-integraciones-locales.md, docs/empresa/fuentes/2026-12-13-verificacion-i0.md, https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification, https://developer.apple.com/programs/enroll/]
+actualizado: 2026-12-14
 ---
 
 Verificación I0 del Plan 7 (subagente, 13/12/2026, solo fuentes oficiales). Detalle y citas en el informe de
 `docs/empresa/fuentes/2026-12-13-verificacion-i0.md`; lo que no consta allí va marcado «[no consta]».
+
+## Configuración local comprobada el 14/12
+
+La [consulta a Google y Microsoft](../../evidencia/2026-12-14-integraciones-locales.md)
+confirmó los seis servicios previstos en el proyecto de pruebas de Google. En Entra constan
+dos retornos web locales y el permiso delegado `User.Read`. El editor sigue sin verificar.
+Estas consultas no prueban el consentimiento ni el intercambio de OAuth. Cualquier cambio
+de aplicación, credenciales o permisos queda en manos del propietario.
 
 ## Google
 

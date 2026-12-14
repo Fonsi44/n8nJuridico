@@ -130,7 +130,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | E0-REGLAS | 3 | coordinador | 1 |  | pendiente |
 | E0-VERIFICAR | 3 | coordinador | 1 | F0-FUENTES | en-curso |
 | F0-BATERIAS | 5 | coordinador | 1 |  | pendiente |
-| F0-CONSOLIDACION | 5 | coordinador | 1 |  | pendiente |
+| F0-CONSOLIDACION | 5 | coordinador | 1 |  | hecha |
 | F0-FUENTES | 5 | coordinador | 1 |  | en-curso |
 | I0-APPSOURCE | 7 | coordinador | 1 |  | hecha |
 | I0-ENTRA | 7 | coordinador | 1 |  | hecha |
@@ -142,7 +142,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F1-INDICE | 5 | A | 2 |  | hecha |
 | F1-INDICE-CARGA | 5 | A | 2 | F1-INDICE | hecha |
 | F1-PROVEEDOR | 5 | A | 2 | F1-INDICE, F1-INDICE-CARGA | hecha |
-| F1-RECARGA | 5 | coordinador | 2 | F1-FUTURAS, F1-PROVEEDOR | pendiente |
+| F1-RECARGA | 5 | coordinador | 2 | F1-FUTURAS, F1-PROVEEDOR | en-curso |
 | G-AISLAMIENTO | 3 | B | 2 |  | hecha |
 | G-APROBACION | 3 | B | 2 |  | hecha |
 | G-APROBACION-PERSISTIR | 3 | B | 2 | G-AISLAMIENTO, G-APROBACION | hecha |

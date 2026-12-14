@@ -26,10 +26,13 @@ El [estado por integración](#estado-por-integración) distingue los recorridos 
 
 ## Microsoft Entra (inquilino del propietario)
 - Registro «Cotejo web local»; cuentas de cualquier inquilino de Entra ID y personales. Sin editor verificado.
-- Redirección web `http://localhost:3100/api/auth/callback/microsoft-entra-id`. **Desvío del encargo:** Entra rechaza
-  `127.0.0.1`. Hay que abrir la web en `localhost:3100` para entrar con Microsoft.
+- Para entrar con Microsoft, la aplicación utiliza `http://localhost:3100/api/auth/callback/microsoft-entra-id`.
+  La mención anterior a un solo retorno registrado estaba desactualizada. El 14/12 se comprobaron dos retornos
+  web locales en Entra, entre ellos el que usa este inicio de sesión.
 - Secreto «Cotejo local pruebas» (caduca 10/6/2027): en el Llavero (`cotejo-microsoft-client-secret`) y en `.env.local`.
-- Permisos de Graph: ninguno añadido; cada integración los pedirá al activarse.
+- La indicación de que no había permisos declarados estaba desactualizada. El 14/12 figura `User.Read`
+  delegado. Los permisos declarados y los consentimientos concedidos son comprobaciones distintas.
+  Véase [el informe de consultas](../docs/evidencia/2026-12-14-integraciones-locales.md).
 - Había otras apps en el inquilino; no se tocaron.
 
 ## Estado por integración
@@ -194,7 +197,7 @@ Si falta el permiso de archivos, la respuesta local 409 mantiene abierto el diá
 
 La comprobación de la vista compilada detectó que al abrir `127.0.0.1`, Next suministraba a Auth.js una URL normalizada a `localhost`. El origen del navegador se conserva ahora al entrar y al volver con Google. Tanto la identificación como la autorización de un servicio usan la misma lista de orígenes registrados.
 
-Para Microsoft se mantiene el único retorno del registro de Entra. Desde la IP se abre la [mesa de localhost](http://localhost:3100/mesa#iniciar-sesion) en otra pestaña. El fragmento solo abre el diálogo local de acceso y se retira de la barra de direcciones. El usuario elige si continúa con Microsoft. No se transfieren consultas, datos del formulario ni cookies entre los dos orígenes. Puede abrir directamente `localhost:3100` para trabajar con ambos proveedores en la misma sesión.
+Para iniciar sesión con Microsoft, la aplicación utiliza el retorno de `localhost`. Desde la IP se abre la [mesa de localhost](http://localhost:3100/mesa#iniciar-sesion) en otra pestaña. El fragmento solo abre el diálogo local de acceso y se retira de la barra de direcciones. El usuario elige si continúa con Microsoft. No se transfieren consultas, datos del formulario ni cookies entre los dos orígenes. Puede abrir directamente `localhost:3100` para trabajar con ambos proveedores en la misma sesión.
 
 Las [pruebas locales de acceso](README.md#acceso-por-las-dos-direcciones-locales) examinan el catálogo y los botones. Para comprobar un error y una cancelación se pulsa «Continuar con Google» con la primera solicitud bloqueada en el navegador. Ninguna petición de identificación llega al servidor ni al proveedor. Los resultados anteriores en Brave corresponden a la versión que se probó en aquel momento. Falta repetir esos recorridos tras los cambios de origen.
 

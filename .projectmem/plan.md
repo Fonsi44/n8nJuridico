@@ -65,7 +65,9 @@ mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) 
 - [ ] P0 persistente: `sin-lsc-firma` en 10 de 12 réplicas (juez v3) y respuestas en casos `der-*`; a la batería ancha.
 - [ ] #0016 (reabre #0014, cerrada por error): `rangos` sin «Ley Orgánica» y `lit-rgpd-representacion` perdido tras T66.
 - [ ] Evidencias de más de 95.000 tokens: el evaluador las corta (`cota_entrada`), el chat no; decidir el límite del chat.
-- [ ] #0013: 68 normas aún no vigentes sin trozos (invisibles); indexar también la versión futura con su fecha.
+- [ ] #0013: fue un error dar por futuras e invisibles las 68 fichas sin trozos del chat. Al 14/12 hay 28 con
+      histórico solo futuro y 40 sin versiones guardadas. El título puede localizarse en la copia. Pendientes
+      la recarga diaria y el tratamiento por fecha y cobertura. Ver `docs/evidencia/2026-12-14-boe-cobertura.md`.
 - [x] P3 de T61: orden por relevancia dentro de cada clase (T66, 315db18).
 - [ ] #0011: 239 esquemas huérfanos de tests en la base del proyecto.
 - [ ] Juez v4 (cuando toque): unidades en singular (`audit.ts:28`), derecho extranjero y cláusulas (`judge.ts:117-127`),

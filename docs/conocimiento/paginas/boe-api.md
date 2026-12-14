@@ -1,7 +1,7 @@
 ---
 titulo: API de legislación consolidada del BOE
-fuentes: [tests/fixtures/boe/lau-texto.xml, docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md, https://www.boe.es/datosabiertos/api/legislacion-consolidada]
-actualizado: 2026-12-12
+fuentes: [docs/evidencia/2026-12-14-boe-cobertura.md, src/server/deps.ts, src/sources/boe/local.ts, tests/fixtures/boe/lau-texto.xml, docs/superpowers/plans/2026-12-11-chat-juridico-v1-nucleo-boe.md, https://www.boe.es/datosabiertos/api/legislacion-consolidada]
+actualizado: 2026-12-14
 ---
 
 Las secciones Búsqueda y Texto y metadatos se comprobaron con llamadas reales el 2026-12-11.
@@ -54,6 +54,6 @@ El conector de consulta usa 1 petición por segundo, sin reintento en 403 y con 
 - Estas dos órdenes paran ante 403/429, SIGINT o SIGTERM (salida 2), reintentan timeout/5xx
   hasta tres veces y devuelven un informe JSON por stdout. Por stderr imprimen los fallos
   al producirse y las métricas cada 100 normas procesadas. Una ejecución incompleta devuelve 1.
-- La recuperación de evidencia utiliza ficha y texto locales mientras la última copia
-  correcta está dentro del TTL de la ficha. La selección de candidatas mantiene la búsqueda del BOE.
+- El chat busca títulos en `source_docs` y frases en `boe_trozos`. La mención al BOE remoto era errónea.
+  De [68 fichas sin trozos](../../evidencia/2026-12-14-boe-cobertura.md), 28 solo tienen texto futuro y 40 carecen de versiones.
 - Las respuestas reales grabadas del 2026-12-12 están en `tests/fixtures/boe-real/`.

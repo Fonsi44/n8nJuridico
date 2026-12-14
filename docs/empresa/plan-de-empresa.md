@@ -348,7 +348,7 @@ Rigen el [prerregistro](../../eval/PRERREGISTRO.md) y [D20, D30 y D31](../DECISI
 
 ## 13. Corpus, búsqueda y calidad del comprobador
 
-**Prioridad técnica compartida.** Crear un índice por artículo y por versión para buscador, chat, alertas y expedientes. T56 ya genera trozos con jerarquía, huella y manifiesto por fecha. Conservar todas las procedencias como `norma#bloque#version#parte`, con intervalos, derogación y fecha de actualización. Resolver las 68 normas futuras sin trozos de #0013 y mostrarlas como futuras.
+**Prioridad técnica compartida.** Crear un índice por artículo y por versión para buscador, chat, alertas y expedientes. T56 ya genera trozos con jerarquía, huella y manifiesto por fecha. Conservar todas las procedencias como `norma#bloque#version#parte`, con intervalos, derogación y fecha de actualización. Fue un error dar por futuras las 68 fichas sin fragmentos del chat (#0013). En el [corte del 14/12](../evidencia/2026-12-14-boe-cobertura.md), 28 solo tienen fragmentos históricos futuros y 40 carecen de versiones guardadas. Indicar la fecha del pasaje cuando conste y señalar las lagunas de cobertura.
 
 ### Qué medir por separado
 
@@ -708,7 +708,7 @@ Estado a 13/12/2026. «Hecho» solo con evidencia citada; el resto es trabajo pe
 | Protección de datos | Diseño de roles y retención (§16 y §22) | Registro de actividades, EIPD de referencia, canal de derechos, ensayo de brecha en 72 h | Propietario, revisión propia (D35) |
 | Seguridad | Aislamiento diseñado, tokens cifrados en la web | Controles de §20 probados, página de seguridad, prueba de intrusión externa, MFA obligatorio | Ingeniería y revisor independiente |
 | Infraestructura | Demo local | Opción C de §23 (decidida) contratada tras el visto bueno, copias y restauración ensayadas, monitorización y secretos | Propietario |
-| Corpus | 12.504 normas del BOE, sincronización diaria a las 12:00 | 68 normas futuras sin trozos (#0013), normas aún no consolidadas, EUR-Lex | Ingeniería |
+| Corpus | 12.504 normas del BOE, sincronización diaria a las 12:00 | Recarga histórica, 28 fichas solo con texto futuro y 40 sin versiones en la copia (#0013), disposiciones ausentes (#0015), EUR-Lex | Ingeniería |
 | Chat | Medido en desarrollo (§3) | v1.2 ciega sellada y superada, verificador sin salidas inválidas (#0009) | Ingeniería con el prerregistro |
 | Comprobador de escritos | Diseño (§6) | Batería de 100 escritos y 500 referencias, cero coincidencias falsas observadas | Ingeniería |
 | Workspace | Web (en `main`) con asuntos, archivos, versiones y Word | Beta de §5 conectada al núcleo (§27) | Producto |

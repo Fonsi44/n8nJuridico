@@ -35,8 +35,10 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F0-FUENTES** (Claude; dueño también para el Plan 3): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada),
   DGSJFP y Consejo de Estado en el BOE, consultas de la DGT y convenios (REGCON); resultado en
   `docs/conocimiento/paginas/reutilizacion-fuentes.md`.
-- **F0-CONSOLIDACION** (Claude): cómo tratar las normas aún no consolidadas (pjm #0015, p. ej. RDL 43/2026) y las 68
-  futuras sin trozos (#0013).
+- **F0-CONSOLIDACION** (coordinación, hecha el 14/12): [contraste y criterios de cita](../../evidencia/2026-12-14-boe-cobertura.md).
+  Se atribuyeron por error las 68 ausencias de #0013 a normas futuras. En este corte son 28 con fragmentos
+  posteriores a la fecha y 40 sin versiones guardadas. Si falta la disposición (#0015, p. ej. RDL 43/2026),
+  no citarla a partir de una norma modificada. La recarga y el tratamiento en producto siguen pendientes.
 - **F0-BATERIAS** (Claude, con el propietario): diseño de la batería ancha (Plan 2, bloque D) y de la batería del
   comprobador (100 escritos, 500 referencias anotadas, plan de empresa §13); el propietario valida una muestra.
 
