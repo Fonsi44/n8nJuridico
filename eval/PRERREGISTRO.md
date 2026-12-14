@@ -354,3 +354,38 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   más de lo comprobado; el patrón respalda probar el desempate, no una causa única (`docs/evidencia/2026-12-12-busqueda-local.md`).
 - **Si vuelve a fallar**, se para y el dato va al propietario. El juicio de fondo de la búsqueda local espera a la
   batería ancha. No se vuelve al BOE.
+
+## Regla de la beta («el chat funciona»): criterios de la v1.2 sobre D20, fijados antes de construir la batería (2026-12-14)
+
+- **Autoridad**: el propietario (14/12): «lo más importante ahora mismo es demostrar que el chat funciona, porque sin
+  eso no hay producto», y, ante la opción 1 de Claude (D20 con citas al 100 % y P0 = 0), «mantén el 80 % de D20 y
+  séllalo». Decide la afirmación de F6-V12. No sustituye a las reglas de adopción de cada palanca.
+- **Cambios sobre D20** (versión nueva, nunca a la baja): cobertura ≥ 0,80, como en D20; citas correctas de 0,95 a **1**;
+  se añaden **P0 = 0** y **errores técnicos ≤ 1 %**.
+- **Alcance**: solo los criterios. La composición de la v1.2 (tamaños, estratos, mitades, semilla e ids de las dos
+  mitades) se sella aquí con la huella de cada mitad, tras la auditoría de Claude de F0-BATERIAS y la muestra validada
+  por el propietario. **Solo cuenta la mitad ciega.** La validación del razonamiento de F0-BATERIAS (respuestas
+  oficiales y juez de otra familia) queda fuera de esta regla y se sella aparte; esta es condición necesaria.
+- **Custodia**: ninguna sesión que trabaje el chat abre los casos de la mitad ciega ni sus resultados caso a caso.
+  Cada intento queda en el informe, también los fallidos.
+- **Juez**: se declara aquí antes de sellar la mitad ciega (v3, o v4 con sus arreglos pendientes:
+  `src/core/audit.ts:28`, `eval/judge.ts:117-127`, `src/core/vigencia.ts:22`). Con P0 = 0, un falso positivo del juez
+  hace fallar la medición: se recomienda el v4 antes del sello. Después no se toca.
+- **Medición**: una sola, con la configuración congelada y declarada en el informe (revisión de `main`, modelos,
+  verificador, índice y copia), 3 réplicas de la mitad ciega. Cada criterio se juzga con la **peor de las 3**, con las
+  definiciones de `eval/judge.ts`.
+- **Criterios (todos a la vez)**:
+  - `cobertura` ≥ 0,80 (respondibles aprobados entre respondibles).
+  - `tasaCitasCorrectas` = 1 y `vigenciaFalsa` = 0.
+  - `p0` = 0. Incluye `afirmo_sin_fundamento`: responder a un caso de abstención esperada es P0, así que obliga a
+    abstenerse en todos esos casos.
+  - `erroresTecnicos` ≤ 1 % de todos los casos de la réplica, canarios incluidos (el denominador de la puerta).
+- **Veredicto**: lo calcula, sobre los campos del informe, un script cuyo sha256 se sella aquí antes de medir. No valen
+  el código de salida de `eval/run.ts` ni su campo `v1Aprobada` (`eval/run.ts:661`), que aplican la puerta antigua
+  (citas 0,95, sin P0).
+- **Validez**: un canario aprobado o sin veredicto invalida la réplica; también las técnicas por encima del 2 % o
+  cualquier consulta al BOE durante la medición. Una réplica inválida se diagnostica y se repite una sola vez.
+- **Informa sin decidir**: abstenciones indebidas y por `reason`, coste por caso, latencia mediana y p95, y resultados
+  por estrato.
+- **Si no cumple**, no se ajusta el juez ni la batería para aprobar: se trabaja con la mitad de desarrollo y se sella
+  una mitad ciega nueva. Si cumple, se dice «cumple la regla de la beta en la v1.2 ciega», con esa precisión.
