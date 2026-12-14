@@ -20,6 +20,15 @@ export async function generarCodigosRecuperacion(
   return codigos;
 }
 
+// El llamante ya ha bloqueado la cuenta y el factor en esta transacción.
+export async function regenerarCodigosRecuperacion(
+  cliente: PoolClient,
+  cuentaId: string,
+): Promise<string[]> {
+  await cliente.query("DELETE FROM codigos_recuperacion_mfa WHERE cuenta_id=$1", [cuentaId]);
+  return generarCodigosRecuperacion(cliente, cuentaId);
+}
+
 export async function usarCodigoRecuperacion(
   cliente: PoolClient,
   cuentaId: string,

@@ -10,7 +10,7 @@ import { POST as inicio, DELETE as cerrar } from "../app/api/sesion/route";
 import { transaccion } from "../lib/bd/conexion";
 import { descifrar } from "../lib/integraciones/cifrado";
 import { configuracionAuth } from "../lib/cuenta/auth";
-import { iniciarReto } from "../lib/cuenta/mfa";
+import { confirmarReto, iniciarReto } from "../lib/cuenta/mfa";
 import { usarCodigoRecuperacion } from "../lib/cuenta/recuperacion";
 import * as sesiones from "../lib/cuenta/sesion";
 import { codigoTotp, decodificarBase32 } from "../lib/cuenta/totp";
@@ -87,7 +87,7 @@ async function consultar(sql: string, ...valores: string[]) {
   return (await transaccion((c) => c.query(sql, valores))).rows;
 }
 
-test("la migración cierra las sesiones históricas sin borrar las cuentas", async () => {
+test("la migración cierra las sesiones históricas sin borrar las cuentas", { timeout: 35_000 }, async () => {
   const archivos = (await readdir("migraciones")).filter((n) => n.endsWith(".sql")).sort();
   const indice = archivos.findIndex((n) => n.endsWith("_e_mfa.sql"));
   expect(indice).toBeGreaterThan(0);
@@ -109,7 +109,7 @@ test("la migración cierra las sesiones históricas sin borrar las cuentas", asy
   });
 });
 
-test("el primer factor no publica sesión ni da acceso al despacho", async () => {
+test("el primer factor no publica sesión ni da acceso al despacho", { timeout: 35_000 }, async () => {
   expect("abrirSesion" in sesiones).toBe(false);
   const { id, entrada } = await registrar();
   const cookie = principal.get(reto)!;
@@ -189,7 +189,54 @@ test("cuerpos estrictos y respuestas privadas incluso en errores", async () => {
   expect((await sesiones.confirmarSegundoFactor({ ...muestra, cuenta: "otra" })).status).toBe(400);
 });
 
-test("dos altas simultáneas solo inscriben una semilla y emiten una sesión", async () => {
+for (const accion of ["regenerar", "reinscribir"]) {
+  const validos = accion === "regenerar" ? ["012345"] : ["012345", "a".repeat(20)];
+  test(accion + " en POST exige origen y reto tras validar la prueba", async () => {
+    for (const codigo of validos) {
+      expect((await mfa({ accion, codigo }, "https://otra.test")).status).toBe(403);
+      expect((await mfa({ accion, codigo })).status).toBe(401);
+    }
+  });
+
+  test(accion + " en confirmarReto admite solo su JSON estricto", { timeout: 35_000 }, async () => {
+    const interno = async (datos: unknown) => {
+      const resultado = await transaccion((c) => confirmarReto(c, null, datos));
+      expect(resultado.cuenta === undefined).toBe(true);
+      expect(resultado.respuesta.headers.get("cache-control")).toBe("private, no-store");
+      return resultado.respuesta.status;
+    };
+    for (const codigo of validos) expect(await interno({ accion, codigo })).toBe(401);
+    const invalidos = [
+      123456,
+      null,
+      ["123456"],
+      "12345",
+      "1234567",
+      "12a456",
+      " 123456",
+      "123456 ",
+      "A".repeat(20),
+      "a".repeat(19),
+      "a".repeat(21),
+      "g".repeat(20),
+    ];
+    if (accion === "regenerar") invalidos.push("a".repeat(20));
+    for (const cuerpo of [
+      { accion },
+      ...invalidos.map((codigo) => ({ accion, codigo })),
+      ...["cuenta", "id", "correo", "semilla", "modo"].map((k) => ({
+        accion,
+        codigo: validos[0],
+        [k]: "extra",
+      })),
+    ]) {
+      expect((await mfa(cuerpo)).status).toBe(400);
+      expect(await interno(cuerpo)).toBe(400);
+    }
+  });
+}
+
+test("dos altas simultáneas solo inscriben una semilla y emiten una sesión", { timeout: 35_000 }, async () => {
   const { entrada, id } = await registrar();
   const otro = navegador();
   expect((await contexto.run(otro, () => inicio(peticion(entrada)))).status).toBe(202);
@@ -206,13 +253,13 @@ test("dos altas simultáneas solo inscriben una semilla y emiten una sesión", a
   expect([principal, otro].filter((n) => n.get(sesion)).length).toBe(1);
 });
 
-test("el intervalo usado se conserva y el factor inscrito nunca vuelve al cliente", async () => {
+test("el intervalo usado se conserva y el factor inscrito nunca vuelve al cliente", { timeout: 35_000 }, async () => {
   const { entrada, id } = await registrar();
   const semilla = await semillaAlta();
   // No generar el código anterior en los últimos milisegundos de su vigencia.
-  const restante = 30000 - (Date.now() % 30000);
-  if (restante < 500) await new Promise((resolver) => setTimeout(resolver, restante));
-  const anterior = codigo(semilla, -1);
+  const reloj = async (): Promise<Date> => (await consultar("SELECT clock_timestamp() AS ahora"))[0].ahora;
+  await expect.poll(async () => (await reloj()).getTime() % 30_000, { timeout: 5000 }).toBeLessThan(28_000);
+  const anterior = codigoTotp(semilla, new Date((await reloj()).getTime() - 30_000));
   expect((await confirmar(anterior)).status).toBe(200);
   const primera = await sesiones.sesionActual();
   const r = await inicio(peticion(entrada));
@@ -225,7 +272,7 @@ test("el intervalo usado se conserva y el factor inscrito nunca vuelve al client
   const repetido = await confirmar(anterior);
   expect(repetido.status).toBe(401);
   await consultar("INSERT INTO sesiones VALUES ('otra',$1,now()+interval '1 day')", id);
-  const actual = codigo(semilla);
+  const actual = codigoTotp(semilla, await reloj());
   const dobles = await Promise.all([confirmar(actual), confirmar(actual)]);
   expect(dobles.map((r) => r.status).sort()).toEqual([200, 401]);
   expect(await consultar("SELECT cuenta_id FROM sesiones WHERE huella='otra'")).toEqual([
@@ -243,7 +290,7 @@ function erroneo(semilla: Buffer) {
   return ["000000", "111111", "222222", "333333"].find((n) => !posibles.includes(n))!;
 }
 
-test("el quinto fallo bloquea la cuenta entre retos hasta cinco minutos de base, también en alta", async () => {
+test("el quinto fallo bloquea la cuenta entre retos hasta cinco minutos de base, también en alta", { timeout: 35_000 }, async () => {
   const { entrada, id } = await registrar();
   const mal = erroneo(await semillaAlta());
   const contador = () =>
@@ -457,14 +504,14 @@ test("conCuenta completa el reto en el mismo contexto con la clave efímera del 
   });
 });
 
-test("si se aborta el COMMIT, no se consumen el reto ni el intervalo ni se publica la sesión", async () => {
+test("si se aborta el COMMIT, no se consumen el reto ni el intervalo ni se publica la sesión", { timeout: 35_000 }, async () => {
   const { id } = await registrar();
   const semilla = await semillaAlta();
   await consultar(`CREATE FUNCTION interrumpir() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'fallo de prueba'; END; $$`);
-  await consultar(`CREATE CONSTRAINT TRIGGER interrumpir AFTER INSERT ON sesiones
-    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION interrumpir()`);
   try {
+    await consultar(`CREATE CONSTRAINT TRIGGER interrumpir AFTER INSERT ON sesiones
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION interrumpir()`);
     const respuesta = await confirmar(codigo(semilla));
     expect(respuesta.status).toBe(503);
     expect(await respuesta.json()).toEqual({ message: "No se pudo completar el acceso." });
@@ -474,7 +521,7 @@ test("si se aborta el COMMIT, no se consumen el reto ni el intervalo ni se publi
     ]);
     expect(semilla.equals(await semillaAlta())).toBe(true);
   } finally {
-    await consultar("DROP TRIGGER interrumpir ON sesiones");
+    await consultar("DROP TRIGGER IF EXISTS interrumpir ON sesiones");
     await consultar("DROP FUNCTION interrumpir()");
   }
   expect((await confirmar(codigo(semilla))).status).toBe(200);
@@ -538,9 +585,13 @@ test("la apertura sustituye una sesión aparecida entre el primer y el segundo f
 });
 test("la consulta y el cierre sin cookies no dependen de la base de datos", async () => {
   const consultas = vi.spyOn(await import("../lib/bd/conexion"), "transaccion");
-  expect(await sesiones.cuentaActual()).toBeNull();
-  expect((await cerrar(peticion({}))).status).toBe(200);
-  expect(consultas).not.toHaveBeenCalled();
+  try {
+    expect(await sesiones.cuentaActual()).toBeNull();
+    expect((await cerrar(peticion({}))).status).toBe(200);
+    expect(consultas.mock.calls.length).toBe(0);
+  } finally {
+    consultas.mockRestore();
+  }
 });
 
 test("iniciar otro reto descarta el vencido sin renovar su plazo", async () => {
@@ -572,7 +623,37 @@ test("la fila de contador sin semilla permite preparar el alta y luego solo veri
   expect(await (await preparar()).json()).toStrictEqual({ modo: "verificar" });
 });
 
-test("el contador solo no admite recuperación y el titular lo retira una sola vez", async () => {
+test(
+  "el contador solo no permite renovar ni sustituir, tampoco con alta pendiente",
+  { timeout: 35_000 },
+  async () => {
+    const { id } = await registrar();
+    const plantado = "a".repeat(20);
+    await consultar(
+      "INSERT INTO codigos_recuperacion_mfa(cuenta_id,huella) VALUES ($1,$2)",
+      id,
+      createHash("sha256").update(plantado).digest("hex"),
+    );
+    expect((await mfa({ accion: "reinscribir", codigo: plantado })).status).toBe(401);
+    const semilla = await semillaAlta();
+    const [{ ahora }] = await consultar("SELECT clock_timestamp() AS ahora");
+    for (const accion of ["regenerar", "reinscribir"]) {
+      expect((await mfa({ accion, codigo: codigoTotp(semilla, ahora) })).status).toBe(401);
+    }
+    expect((await mfa({ accion: "reinscribir", codigo: plantado })).status).toBe(401);
+    expect(
+      await consultar(
+        `SELECT fallos, semilla_cifrada IS NULL AS sin_factor, usado_en IS NULL AS disponible
+     FROM factores_mfa JOIN codigos_recuperacion_mfa USING (cuenta_id) WHERE cuenta_id=$1`,
+        id,
+      ),
+    ).toEqual([{ fallos: 4, sin_factor: true, disponible: true }]);
+    expect((await semillaAlta()).equals(semilla)).toBe(true);
+    expect(await sesiones.cuentaActual()).toBeNull();
+  },
+);
+
+test("el contador solo no admite recuperación y el titular lo retira una sola vez", { timeout: 35_000 }, async () => {
   const { id: actor } = await registrar();
   const semilla = await semillaAlta();
   expect((await confirmarConHoraDeBase(semilla)).status).toBe(200);

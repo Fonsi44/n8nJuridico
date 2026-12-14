@@ -8,16 +8,21 @@ import { cifrar, descifrar } from "../integraciones/cifrado";
 import {
   formatoCodigoRecuperacion,
   generarCodigosRecuperacion,
+  regenerarCodigosRecuperacion,
   usarCodigoRecuperacion,
 } from "./recuperacion";
 import type { Cuenta } from "./sesion";
 import { codificarBase32, decodificarBase32, verificarTotp } from "./totp";
 
+const totp = z.string().regex(/^[0-9]{6}$/);
+const recuperacion = z.string().regex(formatoCodigoRecuperacion);
 const confirmacion = z.discriminatedUnion("accion", [
-  z.strictObject({ accion: z.literal("confirmar"), codigo: z.string().regex(/^[0-9]{6}$/) }),
+  z.strictObject({ accion: z.literal("confirmar"), codigo: totp }),
+  z.strictObject({ accion: z.literal("recuperar"), codigo: recuperacion }),
+  z.strictObject({ accion: z.literal("regenerar"), codigo: totp }),
   z.strictObject({
-    accion: z.literal("recuperar"),
-    codigo: z.string().regex(formatoCodigoRecuperacion),
+    accion: z.literal("reinscribir"),
+    codigo: z.union([totp, recuperacion]),
   }),
 ]);
 export const solicitudMfa = z.discriminatedUnion("accion", [
@@ -129,8 +134,20 @@ async function bloquear(c: PoolClient, reto: string) {
   return actual;
 }
 
-function contextoAlta(id: string, reto: string) {
-  return "mfa:alta:" + id + ":" + reto;
+function contextoAlta({ id, factor }: Estado, reto: string) {
+  return (factor ? "mfa:reinscripcion:" : "mfa:alta:") + id + ":" + reto;
+}
+
+async function altaPendiente(c: PoolClient, reto: string, estado: Estado, clave: Buffer) {
+  const modo = estado.factor ? "reinscribir" : "alta";
+  const contexto = contextoAlta(estado, reto);
+  if (estado.alta) return json({ modo, semilla: descifrar(estado.alta, clave, contexto) });
+  const semilla = codificarBase32(randomBytes(20));
+  await c.query("UPDATE retos_mfa SET semilla_cifrada=$1 WHERE huella=$2", [
+    cifrar(semilla, clave, contexto),
+    reto,
+  ]);
+  return json({ modo, semilla });
 }
 
 export async function prepararAlta() {
@@ -140,16 +157,8 @@ export async function prepararAlta() {
   return transaccion(async (c) => {
     const estado = await bloquear(c, reto);
     if (estado instanceof Response) return estado;
-    if (estado.factor) return json({ modo: "verificar" });
-    const contexto = contextoAlta(estado.id, reto);
-    if (estado.alta)
-      return json({ modo: "alta", semilla: descifrar(estado.alta, clave, contexto) });
-    const semilla = codificarBase32(randomBytes(20));
-    await c.query("UPDATE retos_mfa SET semilla_cifrada=$1 WHERE huella=$2", [
-      cifrar(semilla, clave, contexto),
-      reto,
-    ]);
-    return json({ modo: "alta", semilla });
+    if (estado.factor && !estado.alta) return json({ modo: "verificar" });
+    return altaPendiente(c, reto, estado, clave);
   });
 }
 
@@ -176,13 +185,21 @@ export async function confirmarReto(
   const clave = claveMfa();
   const estado = await bloquear(c, reto);
   if (estado instanceof Response) return { respuesta: estado };
-  if (datos.data.accion === "recuperar") {
-    if (!estado.factor || !(await usarCodigoRecuperacion(c, estado.id, datos.data.codigo))) {
-      return { respuesta: await registrarFallo(c, estado.id) };
-    }
-    return completarReto(c, estado);
+  const { id, factor } = estado;
+  if (!factor || estado.alta) return confirmarAlta(c, reto, estado, clave, datos.data);
+
+  const { accion, codigo } = datos.data;
+  const valida = formatoCodigoRecuperacion.test(codigo)
+    ? await usarCodigoRecuperacion(c, id, codigo)
+    : await verificarFactor(c, estado, factor, clave, codigo);
+  if (!valida) return { respuesta: await registrarFallo(c, id) };
+  if (accion === "reinscribir") {
+    // Esta transacción consume la prueba incluso si el reto se abandona después.
+    await c.query("DELETE FROM retos_mfa WHERE cuenta_id=$1 AND huella<>$2", [id, reto]);
+    return { respuesta: await altaPendiente(c, reto, estado, clave) };
   }
-  return verificarFactor(c, reto, estado, clave, datos.data.codigo);
+  const codigos = accion === "regenerar" ? await regenerarCodigosRecuperacion(c, id) : undefined;
+  return completarReto(c, estado, codigos);
 }
 
 async function completarReto(
@@ -200,29 +217,47 @@ async function completarReto(
 
 async function verificarFactor(
   c: PoolClient,
-  reto: string,
-  estado: Estado,
+  { id, ultimo, ahora }: Estado,
+  factor: Buffer,
   clave: Buffer,
   codigo: string,
-): Promise<Resultado> {
-  const { id, factor, alta, ultimo, ahora } = estado;
-  const sobre = factor ?? alta;
-  if (!sobre) return { respuesta: await registrarFallo(c, id) };
-  const contexto = "mfa:factor:" + id;
-  const semilla = descifrar(sobre, clave, factor ? contexto : contextoAlta(id, reto));
+) {
+  const semilla = descifrar(factor, clave, "mfa:factor:" + id);
   const paso = verificarTotp(
     decodificarBase32(semilla),
     codigo,
     ahora,
     ultimo === null ? null : BigInt(ultimo),
   );
+  if (paso === null) return false;
+  await c.query("UPDATE factores_mfa SET ultimo=$1 WHERE cuenta_id=$2", [paso, id]);
+  return true;
+}
+
+async function confirmarAlta(
+  c: PoolClient,
+  reto: string,
+  estado: Estado,
+  clave: Buffer,
+  { accion, codigo }: z.infer<typeof confirmacion>,
+): Promise<Resultado> {
+  const { id, alta, ahora } = estado;
+  // Durante la sustitución no se contrasta ni se consume otra prueba del factor viejo.
+  if (!alta || accion !== "confirmar") {
+    return { respuesta: estado.factor ? rechazo() : await registrarFallo(c, id) };
+  }
+  const semilla = descifrar(alta, clave, contextoAlta(estado, reto));
+  // El intervalo del factor anterior no pertenece a esta semilla.
+  const paso = verificarTotp(decodificarBase32(semilla), codigo, ahora, null);
   if (paso === null) return { respuesta: await registrarFallo(c, id) };
   await c.query("UPDATE factores_mfa SET semilla_cifrada=$1, ultimo=$2 WHERE cuenta_id=$3", [
-    factor ?? cifrar(semilla, clave, contexto),
+    cifrar(semilla, clave, "mfa:factor:" + id),
     paso,
     id,
   ]);
-  if (factor) return completarReto(c, estado);
   await c.query("DELETE FROM sesiones WHERE cuenta_id=$1", [id]);
-  return completarReto(c, estado, await generarCodigosRecuperacion(c, id));
+  const codigos = estado.factor
+    ? await regenerarCodigosRecuperacion(c, id)
+    : await generarCodigosRecuperacion(c, id);
+  return completarReto(c, estado, codigos);
 }
