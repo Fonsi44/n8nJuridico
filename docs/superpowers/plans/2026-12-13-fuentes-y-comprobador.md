@@ -96,11 +96,16 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 4 · Calidad del chat (Plan 2, bloques C y E)
 
-- **F4-VERIFICADOR**: guardar la salida inválida y corregir su causa (#0009).
+- **F4-VERIFICADOR**: guardar la salida inválida y corregir su causa (#0009) tras F4-LIMITEB, que también
+  toca el verificador.
 - **F4-LIMITE**: límite de evidencia del chat alineado con el evaluador (95.000 tokens).
+- **F4-LIMITEB**: conservar el valor de la petición completa al estimar y contar. Rechazar antes de generar
+  los datos que cambien al copiarlos. Solo queda exento el planificador reconocido por su instrucción exacta.
+  El contador de producción depende de la puerta autorizada en G-SALIDA-MIGRAR.
 - **F4-RANGOS**: «Ley Orgánica» en `rankNormas` y el caso perdido tras T66 (#0016, que reabre #0014).
 - **F4-PALANCAS**: una palanca cada vez con su regla sellada: búsqueda híbrida con los vectores de T57, búsqueda por
-  artículo y redactor Sonnet 5.5 frente a Haiku.
+  artículo y redactor Sonnet 5.5 frente a Haiku. La primera entrega conserva la procedencia y la huella de cada
+  redacción previa al verificador. La tarjeta queda abierta hasta los tres ensayos independientes y sellados.
 - **F4-ALCANCE**: alcance visible en cada respuesta (fuentes cubiertas y fecha de la copia); el recorrido móvil cuenta
   las solicitudes a la ruta del chat al abrir y cerrar el folio.
 

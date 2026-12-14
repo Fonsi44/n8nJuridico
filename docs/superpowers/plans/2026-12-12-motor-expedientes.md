@@ -69,7 +69,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **G-APROBACION-PERSISTIR**: persistir aprobaciones e invalidaciones tras G-AISLAMIENTO (partida de G-APROBACION).
 - **G-SALIDA-MIGRAR**: mover a la puerta los llamadores de A que hoy importan el cliente (`src/llm/provider.ts`,
   `src/llm/anthropic.ts`, `eval/cli.ts` y los embeddings) y vaciar la lista de excepciones del test de arquitectura.
-  Tras G-SALIDA-RED y F4-LIMITE, inyectar en el chat el contador de entrada a través de la puerta autorizada.
+  Tras G-SALIDA-RED, F4-LIMITE y su reparación F4-LIMITEB, inyectar en el chat el contador de entrada a través de la puerta autorizada.
   Hasta entonces el chat se abstendrá si la estimación exige un recuento y falta el contador.
 - **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.
 - **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`src/pipeline/run.ts`,
