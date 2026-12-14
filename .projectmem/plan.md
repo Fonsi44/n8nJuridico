@@ -98,7 +98,7 @@ oficial; su copia, su sincronización y sus casos en la batería)**
 - [ ] Convenios colectivos.
 - [ ] Jurisprudencia (CENDOJ): solo si sus condiciones de reutilización lo permiten.
 
-**G. Plan de empresa (propietario, 2026-12-13: prioridad actual; no implementar nada más hasta que explique su idea)**
+**G. Plan de empresa (propietario, 2026-12-13; en pausa desde el 14/12 por la prioridad única del chat)**
 - [x] `docs/empresa/plan-de-empresa.md` v3 (Claude): competencia y matriz, workspace por fases, web, precios,
       seguridad, legal, alojamiento, presupuesto y lista de lanzamiento; dossieres en `docs/empresa/fuentes/`.
 - [x] El propietario elige la beta completa, sin fechas (2026-12-13): plan de empresa v3.1 (§2, §5 y §28).
