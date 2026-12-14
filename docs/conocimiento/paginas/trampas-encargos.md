@@ -1,6 +1,6 @@
 ---
 titulo: Trampas comprobadas al integrar encargos de Codex
-fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md]
+fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md, docs/encargos/RECIBOS/20261214_D3-HORAS-UI/REVISION.md, docs/encargos/RECIBOS/20261214_F2-DIMENSIONESB/REVISION.md, docs/encargos/RECIBOS/20261214_F2-REFERENCIASB/REVISION.md]
 actualizado: 2026-12-14
 ---
 
@@ -50,5 +50,10 @@ En P1-INVITACION-UIB, localizar el aviso en su formulario permitió probar hasta
 En D4-FIRMA, Chrome quitó `open` al cerrar y entregó `close` tras reabrir el diálogo. Simula ese
 orden con `fetch` y `blob()` pendientes. El cambio de clave de React también reinició el nombre de
 copia en Word. Repite el recorrido con `PRUEBA_CONEXIONES=1` en el entorno sintético.
+
+D3-HORAS-UI perdió el foco en Chrome durante el guardado. Comprueba el foco antes, durante y
+después del refresco y contrasta la misma minuta en vista previa y exportación. En F2 un entero
+puede ser el prefijo de un sufijo, un intervalo o el número de una ley. Cambia espacios, ordinales,
+acentos y guiones. Intenta elegir el artículo erróneo incluso si la aplicación no lo elige sola.
 
 Ver [[encargos-codex]].

@@ -69,7 +69,9 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   reutilizar su límite de vigencia. Mantener la literalidad sin comprobar hasta F2-LITERALIDAD. Ningún vacío se aprueba.
 - **F2-DIMENSIONESB**: reparar la identificación de rúbricas con sufijos y ordinales. Rechazar textos incompatibles
   para una misma versión de un bloque y validar el intervalo semiabierto de la redacción encontrada.
-- **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras la reparación F2-DIMENSIONESB.
+- **F2-DIMENSIONESC**: distinguir la designación completa de la rúbrica sin atribuir continuaciones dudosas
+  al entero. Validar que el fin de vigencia de una derogación no sea posterior a la fecha consultada.
+- **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras la reparación F2-DIMENSIONESC.
 - **F2-REVISION**: reunir la detección y las cuatro dimensiones en una revisión versionada con huella,
   hallazgos y decisión humana. Informe DOCX/PDF y JSON (§6).
 - **F2-MARCAS**: marcas de cambios entre dos redacciones (Myers por tokens, sin dependencias), antes de F2-COMPARADOR.
