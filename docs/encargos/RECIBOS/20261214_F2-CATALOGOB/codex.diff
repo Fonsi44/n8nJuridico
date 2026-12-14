@@ -1,0 +1,1492 @@
+diff --git a/src/comprobador/catalogo-cli.ts b/src/comprobador/catalogo-cli.ts
+new file mode 100644
+index 0000000..a7ecb05
+--- /dev/null
++++ b/src/comprobador/catalogo-cli.ts
+@@ -0,0 +1,95 @@
++// NUEVO-PORQUE: separar la lectura de la copia de la incorporación editorial sin BD.
++import { readFile } from 'node:fs/promises';
++import type { Writable } from 'node:stream';
++import { parseArgs } from 'node:util';
++import pg from 'pg';
++import { z } from 'zod';
++import { parseIsoDate } from '../domain/types';
++import { crearCatalogo, esquemaRecuento } from './catalogo';
++import { contarCitas } from './contar-citas';
++
++// Validar la ruta original antes de que URL elimine segmentos como /../.
++// La consulta solo transporta el esquema aislado, nunca campos de conexión.
++const destino = /^postgres(?:ql)?:\/\/[^@/?#]+@[^@/?#]+:[0-9]+\/([^/?#]+)(?:\?options=[^&#]+)?$/u;
++const campo = z.string().regex(/^[^\s\p{Cc}]*$/u);
++const parametros = z.strictObject({
++  user: campo.min(1),
++  password: campo,
++  host: z.string().regex(/^[^%]+$/u),
++  port: z.int().min(1).max(65535),
++  database: campo.regex(/^[^/\\]+$/u).refine(s => s !== '.' && s !== '..'),
++  options: z.string().regex(/^-c search_path=t61_[a-f0-9]{32}$/u).optional(),
++});
++
++function conexionExplicita(): pg.PoolConfig {
++  const conexion = process.env.DATABASE_URL;
++  if (!conexion?.trim()) throw new Error('Falta conexión');
++  const invalida = new Error('Conexión inválida');
++  const m = destino.exec(conexion);
++  if (!m || /[\s\p{Cc}]/u.test(conexion)) throw invalida;
++  try {
++    const url = new URL(conexion);
++    const { password, ...datos } = parametros.parse({
++      user: decodeURIComponent(url.username),
++      password: decodeURIComponent(url.password),
++      host: url.hostname.replace(/^\[|\]$/gu, ''),
++      port: Number(url.port),
++      database: decodeURIComponent(m[1]!),
++      options: url.searchParams.get('options') ?? undefined,
++    });
++    // pg consulta PGOPTIONS si la opción es vacía. Fallar antes de construir el Pool.
++    if (!datos.options && process.env.PGOPTIONS) throw invalida;
++    // Una función impide tanto el fallback a PGPASSWORD como la lectura de .pgpass.
++    return { ...datos, password: () => password };
++  } catch {
++    throw invalida;
++  }
++}
++
++async function recuento(fecha: string) {
++  const corte = parseIsoDate(fecha);
++  const pool = new pg.Pool({ ...conexionExplicita(), connectionTimeoutMillis: 10_000 });
++  try {
++    return await contarCitas(pool, corte);
++  } finally {
++    await pool.end();
++  }
++}
++
++async function leer(ruta: string): Promise<unknown> {
++  return JSON.parse(await readFile(ruta, 'utf8'));
++}
++
++async function generar(args: string[]) {
++  const opcion = { type: 'string', multiple: true } as const;
++  const { values, tokens } = parseArgs({
++    args, tokens: true, options: { fecha: opcion, recuento: opcion, propuestas: opcion },
++  });
++  if (tokens.some(t => t.kind !== 'option') || Object.values(values).some(v => v.length !== 1)) {
++    throw new Error('Opciones incorrectas');
++  }
++  const { fecha, recuento: entrada, propuestas } = values;
++  if (fecha && !entrada && !propuestas) return recuento(fecha[0]!);
++  if (!fecha && entrada && propuestas) {
++    return crearCatalogo(esquemaRecuento.parse(await leer(entrada[0]!)), await leer(propuestas[0]!));
++  }
++  throw new Error('Modo incorrecto');
++}
++
++export async function ejecutarCatalogo(args: string[]): Promise<string> {
++  return JSON.stringify(await generar(args), null, 2) + '\n';
++}
++
++export async function publicarCatalogo(args: string[], salida: Writable, errores: Writable) {
++  try {
++    salida.write(await ejecutarCatalogo(args));
++    return 0;
++  } catch {
++    errores.write('No se pudo generar el catálogo.\n');
++    return 1;
++  }
++}
++
++if (import.meta.main) {
++  process.exitCode = await publicarCatalogo(process.argv.slice(2), process.stdout, process.stderr);
++}
+diff --git a/src/comprobador/catalogo.ts b/src/comprobador/catalogo.ts
+new file mode 100644
+index 0000000..c760182
+--- /dev/null
++++ b/src/comprobador/catalogo.ts
+@@ -0,0 +1,196 @@
++// NUEVO-PORQUE: contrato común del recuento y del catálogo provisional del comprobador.
++import { readFileSync } from 'node:fs';
++import { z } from 'zod';
++import { parseIsoDate } from '../domain/types';
++
++const obligatorias = new Map([
++  ['BOE-A-1889-4763', ['Real Decreto', 'Real Decreto de 24 de julio de 1889 por el que se publica el Código Civil']],
++  ['BOE-A-1885-6627', ['Real Decreto', 'Real Decreto de 22 de agosto de 1885 por el que se publica el Código de Comercio']],
++  ['BOE-A-1978-31229', ['Constitución', 'Constitución Española']],
++  ['BOE-A-1995-25444', ['Ley Orgánica', 'Ley Orgánica 10/1995, de 23 de noviembre, del Código Penal']],
++]);
++
++export function obligatoria(id: string) {
++  return obligatorias.has(id);
++}
++
++// Decreto-ley consume el intervalo aunque no sea elegible. El guion léxico no se elimina.
++const rangos = ['Real Decreto Legislativo', 'Real Decreto-ley', 'Ley Orgánica', 'Real Decreto', 'Decreto-ley', 'Ley'];
++const horizontal = String.raw`[\t\p{Zs}]`;
++const salto = String.raw`\r?\n` + horizontal + '*';
++const corte = '-' + salto;
++const cortes = new RegExp(corte, 'gu');
++function patronRango(rango: string) {
++  const palabra = (s: string) => [...s].join('(?:' + corte + ')?');
++  return rango.split(' ').map(s => s.split('-').map(palabra).join('(?:' + corte + '|-)')).join('\\s+');
++}
++const borde = String.raw`[\p{L}\p{M}\p{N}\p{Pc}/-]`;
++const patron = new RegExp(
++  '(?<!' + borde + ')(?<!' + corte + ')(' + rangos.map(patronRango).join('|') +
++  String.raw`)\s+([1-9][0-9]*)\s*/\s*([0-9]{4})(?!` + borde + ')(?!\\s*/)', 'giu',
++);
++
++function canonica(fragmento: string, numero: string, anio: string) {
++  const rango = fragmento.replace(cortes, '').replace(/\s+/gu, ' ').toUpperCase();
++  // El salto tras el guion léxico deja DECRETOLEY. Solo puede venir del patrón fijo.
++  return rango.replace('DECRETOLEY', 'DECRETO-LEY') + ' ' + numero + '/' + anio;
++}
++
++export function* designaciones(texto: string) {
++  for (const m of texto.normalize().matchAll(patron)) {
++    const forma = canonica(m[1]!, m[2]!, m[3]!);
++    if (!forma.startsWith('DECRETO-LEY ')) yield forma;
++  }
++}
++
++export function clave(forma: string) {
++  // Limitar el cambio de caja evita convertir letras ajenas (p. ej. ß) en siglas válidas.
++  return forma.normalize().replace(patron, (_, rango, n, anio) => canonica(rango, n, anio))
++    .trim().replace(/\s+/gu, ' ').replace(/[a-záéíóúüñ]+/gu, s => s.toUpperCase());
++}
++
++const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
++function larga(titulo: string, anio: string) {
++  const m = /^([^,]+,\s+de\s+([0-9]{1,2})\s+de\s+(\p{L}+))(?=,|\.$)/iu.exec(titulo);
++  if (!m) return null;
++  const mes = meses.indexOf(m[3]!.toLowerCase()) + 1;
++  const fecha = [anio, String(mes).padStart(2, '0'), m[2]!.padStart(2, '0')].join('-');
++  return z.iso.date().safeParse(fecha).success ? m[1]! : null;
++}
++
++// También se utiliza para contrastar la unicidad fuera de las 200 seleccionadas.
++export function identificar(normaId: string, rango: string, titulo: string) {
++  const fija = obligatorias.get(normaId);
++  if (fija) {
++    if (rango !== fija[0] || titulo.replace(/\.$/u, '') !== fija[1]) throw new Error('Ficha obligatoria contradictoria');
++    if (rango !== 'Ley Orgánica') return { designacion: fija[1]!, formaOficialLarga: null };
++  }
++  const inicio = titulo.split(/,|\.$/u, 1)[0]!;
++  const prefijo = inicio.normalize();
++  const m = prefijo.matchAll(patron).next().value;
++  if (!m || m[0] !== prefijo) return null;
++  const designacion = rango + ' ' + m[2] + '/' + m[3];
++  if (!rangos.includes(rango) || rango === 'Decreto-ley' || designacion.toUpperCase() !== clave(inicio)) return null;
++  return { designacion, formaOficialLarga: larga(titulo, m[3]!) };
++}
++
++const texto = z.string().regex(/\S/u);
++const id = z.string().regex(/^BOE-A-[0-9]{4}-[0-9]+$/);
++const contador = z.int().nonnegative();
++const cabecera = {
++  version: z.literal(1), fecha: z.string().transform(parseIsoDate),
++  huella: z.string().regex(/^[0-9a-f]{64}$/), leidos: contador, sinRedaccion: contador,
++  sinDestino: contador, ambiguas: contador,
++};
++const datos = {
++  normaId: id, ambito: z.literal('Estatal'), rango: texto, tituloOficial: texto,
++  designacion: texto, formaOficialLarga: texto.nullable(), marcaCopia: texto,
++  frecuencia: contador, homonimaFueraDeAmbito: z.boolean(),
++};
++const norma = z.strictObject(datos);
++type Norma = z.infer<typeof norma>;
++
++function binario(a: string, b: string) {
++  return Buffer.compare(Buffer.from(a), Buffer.from(b));
++}
++
++export function ordenar(a: Norma, b: Norma) {
++  return b.frecuencia - a.frecuencia || binario(a.normaId, b.normaId);
++}
++
++function coherente(n: Norma) {
++  const forma = identificar(n.normaId, n.rango, n.tituloOficial);
++  return forma?.designacion === n.designacion &&
++    (n.formaOficialLarga === null || n.formaOficialLarga === forma.formaOficialLarga) &&
++    (n.frecuencia > 0 || obligatoria(n.normaId));
++}
++
++function consistente(r: { leidos: number; sinRedaccion: number; normas: Norma[] }) {
++  const ids = new Set(r.normas.map(n => n.normaId));
++  return r.sinRedaccion <= r.leidos && ids.size === r.normas.length &&
++    [...obligatorias.keys()].every(id => ids.has(id)) &&
++    r.normas.every((n, i) => coherente(n) && (!i || ordenar(r.normas[i - 1]!, n) < 0));
++}
++
++export const esquemaRecuento = z.strictObject({
++  ...cabecera, normas: z.array(norma).min(100).max(200),
++}).refine(consistente);
++export type Recuento = z.infer<typeof esquemaRecuento>;
++
++const editorial = { tituloCorto: texto, siglas: z.array(texto), variantes: z.array(texto) };
++const propuestasValidas = z.array(z.strictObject({
++  normaId: id, ...editorial, formaOficialLarga: datos.formaOficialLarga,
++}));
++const entrada = z.strictObject({ ...datos, ...editorial });
++type Entrada = z.infer<typeof entrada>;
++
++function formas(n: Entrada) {
++  return [n.tituloCorto, ...n.siglas, ...n.variantes];
++}
++
++function ordenada(lista: string[]) {
++  return lista.every((s, i) => !i || binario(lista[i - 1]!, s) <= 0);
++}
++
++const nombres = new Set([
++  'CÓDIGO CIVIL', 'CÓDIGO PENAL', 'CÓDIGO DE COMERCIO', 'CONSTITUCIÓN ESPAÑOLA',
++  'LEY DE ENJUICIAMIENTO CIVIL', 'LEY DE ARRENDAMIENTOS URBANOS',
++]);
++const palabra = /^[A-ZÁÉÍÓÚÜÑ]+$/u;
++const iniciales = /^[A-ZÁÉÍÓÚÜÑ](?:(?:\. ?| )[A-ZÁÉÍÓÚÜÑ])+\.?$/u;
++
++// Solo las fichas ya contrastadas autorizan formas con número o fecha.
++// La pertenencia a otra entrada se resuelve como ambigüedad, sin asignar prioridad.
++function comprobarFormas(c: { normas: Entrada[] }) {
++  const oficiales = new Set<string>();
++  for (const n of c.normas) {
++    oficiales.add(clave(n.designacion));
++    if (n.formaOficialLarga) oficiales.add(clave(n.formaOficialLarga));
++  }
++  return c.normas.every(n => ordenada(n.siglas) && ordenada(n.variantes) &&
++    formas(n).every(s => {
++      const k = clave(s);
++      return oficiales.has(k) || nombres.has(k) || palabra.test(k) || iniciales.test(k);
++    }));
++}
++
++const esquemaCatalogo = z.strictObject({
++  ...cabecera, estado: z.literal('provisional'), normas: z.array(entrada).min(100).max(200),
++}).refine(c => consistente(c) && comprobarFormas(c));
++export type Catalogo = z.infer<typeof esquemaCatalogo>;
++
++export function crearCatalogo(recuento: Recuento, propuestas: unknown): Catalogo {
++  const r = esquemaRecuento.parse(recuento);
++  const lista = propuestasValidas.parse(propuestas);
++  const porId = new Map(lista.map(p => [p.normaId, p]));
++  if (lista.length !== r.normas.length) throw new Error('Número incorrecto de propuestas');
++  const normas = r.normas.map(n => {
++    const p = porId.get(n.normaId);
++    if (p?.formaOficialLarga !== n.formaOficialLarga) throw new Error('Propuesta ausente o discordante');
++    return { ...n, tituloCorto: p.tituloCorto, siglas: p.siglas.sort(binario), variantes: p.variantes.sort(binario) };
++  });
++  return esquemaCatalogo.parse({ ...r, estado: 'provisional', normas });
++}
++
++export function cargarCatalogo(ruta: URL = new URL('./catalogo.json', import.meta.url)): Catalogo {
++  return esquemaCatalogo.parse(JSON.parse(readFileSync(ruta, 'utf8')));
++}
++
++export function resolverForma(catalogo: Catalogo, forma: string):
++  | { estado: 'unica'; normaId: string }
++  | { estado: 'ambigua'; candidatas: string[] }
++  | { estado: 'no_reconocida' } {
++  const buscada = clave(forma);
++  const candidatas = new Set<string>();
++  let vetada = false;
++  for (const n of catalogo.normas) {
++    const claves = [n.designacion, ...formas(n)];
++    if (n.formaOficialLarga) claves.push(n.formaOficialLarga);
++    if (claves.some(s => clave(s) === buscada)) candidatas.add(n.normaId);
++    if (n.homonimaFueraDeAmbito && clave(n.designacion) === buscada && /\d\/\d/u.test(buscada)) vetada = true;
++  }
++  const ids = [...candidatas].sort(binario);
++  if (ids.length > 1) return { estado: 'ambigua', candidatas: ids };
++  if (ids.length === 1 && !vetada) return { estado: 'unica', normaId: ids[0]! };
++  return { estado: 'no_reconocida' };
++}
+diff --git a/src/comprobador/contar-citas.ts b/src/comprobador/contar-citas.ts
+new file mode 100644
+index 0000000..c777c17
+--- /dev/null
++++ b/src/comprobador/contar-citas.ts
+@@ -0,0 +1,134 @@
++// NUEVO-PORQUE: señal de selección reproducible sobre una sola vista de la copia BOE.
++import { createHash } from 'node:crypto';
++import type { Pool, PoolClient } from 'pg';
++import { z } from 'zod';
++import { versionEnFecha } from '../core/vigencia';
++import { parseIsoDate, type IsoDate } from '../domain/types';
++import {
++  clave, designaciones, esquemaRecuento, identificar, obligatoria, ordenar, type Recuento,
++} from './catalogo';
++
++const texto = z.string().regex(/\S/u);
++const fechaIso = z.string().transform(parseIsoDate);
++const ficha = z.object({
++  doc_id: z.string().regex(/^BOE-A-[0-9]{4}-[0-9]+$/), copy_updated_at: texto,
++  metadata: z.object({ source: z.literal('boe'), id: texto, titulo: texto, rango: texto, ambito: texto }),
++}).refine(f => f.doc_id === f.metadata.id);
++
++const bloque = z.object({
++  doc_id: texto, block_id: texto, copy_position: z.int().nonnegative(), copy_updated_at: texto,
++  versions: z.array(z.strictObject({
++    idNorma: texto, fechaPublicacion: fechaIso, fechaVigencia: fechaIso, text: z.string(),
++  })),
++});
++
++type Norma = Recuento['normas'][number];
++type Anotar = (...campos: (string | number | null | string[])[]) => void;
++
++// v1: cada llamada añade una matriz JSON UTF-8 y LF. Campos de izquierda a derecha.
++// Las frecuencias son apariciones de formas, incluso con homónimos externos.
++// Solo un destino estatal recibe la señal. Ni la frecuencia ni la fecha acreditan vigencia.
++async function leerFichas(cliente: PoolClient, anotar: Anotar) {
++  const { rows } = await cliente.query(`
++    SELECT doc_id, metadata, copy_updated_at FROM source_docs
++    WHERE source = 'boe' AND copy_updated_at = source_updated_at ORDER BY doc_id COLLATE "C"`);
++  const destinos = new Map<string, Set<Norma>>();
++  const externas = new Set<string>();
++  const largas = new Map<string, number>();
++  for (const fila of rows) {
++    const { doc_id: normaId, metadata, copy_updated_at: marcaCopia } = ficha.parse(fila);
++    const { ambito, rango, titulo: tituloOficial } = metadata;
++    anotar('ficha', normaId, ambito, rango, tituloOficial, marcaCopia);
++    const forma = identificar(normaId, rango, tituloOficial);
++    if (!forma) continue;
++    if (forma.formaOficialLarga) {
++      const k = clave(forma.formaOficialLarga);
++      largas.set(k, (largas.get(k) ?? 0) + 1);
++    }
++    const nombre = clave(forma.designacion);
++    if (ambito !== 'Estatal') {
++      externas.add(nombre);
++      continue;
++    }
++    const conjunto = destinos.get(nombre) ?? new Set<Norma>();
++    conjunto.add({ normaId, ambito, rango, tituloOficial, ...forma, marcaCopia,
++      frecuencia: 0, homonimaFueraDeAmbito: false });
++    destinos.set(nombre, conjunto);
++  }
++  contrastar(destinos, externas, largas);
++  return destinos;
++}
++
++function contrastar(destinos: Map<string, Set<Norma>>, externas: Set<string>, largas: Map<string, number>) {
++  for (const [nombre, grupo] of destinos) {
++    for (const n of grupo) {
++      n.homonimaFueraDeAmbito = externas.has(nombre);
++      if (n.formaOficialLarga && largas.get(clave(n.formaOficialLarga)) !== 1) n.formaOficialLarga = null;
++    }
++  }
++}
++
++async function* leerBloques(cliente: PoolClient) {
++  await cliente.query(`
++    DECLARE bloques_catalogo NO SCROLL CURSOR FOR
++    SELECT d.doc_id, d.copy_updated_at, b.block_id, b.copy_position, b.versions
++    FROM source_docs d JOIN source_blocks b ON b.source = d.source AND b.doc_id = d.doc_id
++    WHERE d.source = 'boe' AND d.copy_updated_at = d.source_updated_at AND b.copy_position IS NOT NULL
++    ORDER BY d.doc_id COLLATE "C", b.copy_position, b.block_id COLLATE "C"`);
++  for (;;) {
++    const { rows } = await cliente.query('FETCH FORWARD 128 FROM bloques_catalogo');
++    if (rows.length === 0) return;
++    for (const fila of rows) yield bloque.parse(fila);
++  }
++}
++
++function seleccionar(destinos: Map<string, Set<Norma>>) {
++  const todas = Array.from(destinos.values()).flatMap(grupo => [...grupo]);
++  const fijas = todas.filter(n => obligatoria(n.normaId));
++  const resto = todas.filter(n => !obligatoria(n.normaId) && n.frecuencia > 0);
++  return fijas.concat(resto.sort(ordenar).slice(0, 200 - fijas.length)).sort(ordenar);
++}
++
++async function recorrer(cliente: PoolClient, fecha: IsoDate) {
++  const hash = createHash('sha256');
++  const anotar: Anotar = (...campos) => hash.update(JSON.stringify(campos) + '\n', 'utf8');
++  anotar('politica', 1, fecha, 'BOE fresco, una redacción por bloque, forma con destino estatal único');
++  const destinos = await leerFichas(cliente, anotar);
++  let leidos = 0, sinRedaccion = 0, sinDestino = 0, ambiguas = 0;
++  for await (const b of leerBloques(cliente)) {
++    leidos++;
++    const v = versionEnFecha(b.versions, fecha);
++    anotar('bloque', b.doc_id, b.copy_position, b.block_id, b.copy_updated_at,
++      v ? [v.idNorma, v.fechaPublicacion, v.fechaVigencia, v.text] : null);
++    if (!v) {
++      sinRedaccion++;
++      continue;
++    }
++    for (const nombre of designaciones(v.text)) {
++      const grupo = destinos.get(nombre);
++      if (!grupo) sinDestino++;
++      else if (grupo.size > 1) ambiguas++;
++      else for (const n of grupo) n.frecuencia++;
++    }
++  }
++  return esquemaRecuento.parse({
++    version: 1, fecha, huella: hash.digest('hex'), leidos, sinRedaccion, sinDestino, ambiguas,
++    normas: seleccionar(destinos),
++  });
++}
++
++export async function contarCitas(pool: Pool, fecha: IsoDate): Promise<Recuento> {
++  const corte = parseIsoDate(fecha);
++  const cliente = await pool.connect();
++  try {
++    await cliente.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
++    return await recorrer(cliente, corte);
++  } finally {
++    try {
++      // ROLLBACK cierra también el cursor sin HOLD, incluso con la transacción abortada.
++      await cliente.query('ROLLBACK');
++    } finally {
++      cliente.release(true);
++    }
++  }
++}
+diff --git a/tests/comprobador/catalogo-cli.test.ts b/tests/comprobador/catalogo-cli.test.ts
+new file mode 100644
+index 0000000..9c7471d
+--- /dev/null
++++ b/tests/comprobador/catalogo-cli.test.ts
+@@ -0,0 +1,320 @@
++// NUEVO-PORQUE: contrato de publicación de ambos modos y aislamiento del hijo real.
++import { spawnSync } from 'node:child_process';
++import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
++import { PassThrough } from 'node:stream';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import pg, { type Pool } from 'pg';
++import { afterEach, expect, vi } from 'vitest';
++import { ejecutarCatalogo, publicarCatalogo } from '../../src/comprobador/catalogo-cli';
++import { crearCatalogo, type Recuento } from '../../src/comprobador/catalogo';
++import { contarCitas } from '../../src/comprobador/contar-citas';
++import { parseIsoDate } from '../../src/domain/types';
++import { test } from '../indice/copia';
++
++// En colección, antes del CREATE SCHEMA de copia.ts. No delegar el destino a pg.
++function destino() {
++  const conexion = process.env.DATABASE_URL;
++  if (!conexion && process.env.N8N_VERIFICAR !== '1') return;
++  const local = /^postgres(?:ql)?:\/\/(?:[^@/?#\s]+@)?127\.0\.0\.1:5433\/(verif_[1-9]\d{0,8}_\d{13}[a-f0-9]{16})$/.exec(conexion ?? '');
++  const servicio = process.env.GITHUB_ACTIONS === 'true' && conexion === 'postgres://chat:chat@127.0.0.1:5433/chat';
++  if (process.env.N8N_VERIFICAR !== '1' || !(local || servicio)) throw new Error('Destino de prueba rechazado');
++  return local?.[1] ?? 'chat';
++}
++const base = destino();
++
++async function comprobarAislamiento(pool: Pool) {
++  const url = new URL(process.env.DATABASE_URL!);
++  const esquema = /^-c search_path=(t61_[a-f0-9]{32})$/.exec(url.searchParams.get('options') ?? '')?.[1];
++  const { rows } = await pool.query('SELECT current_database() AS bd, current_schema() AS esquema');
++  if (!esquema || rows[0].bd !== base || rows[0].esquema !== esquema) throw new Error('Falta aislamiento');
++  return url.href;
++}
++
++const lec = 'BOE-A-2000-323';
++const lauId = 'BOE-A-1994-26003';
++const penal = 'BOE-A-1995-25444';
++const civil = 'BOE-A-1889-4763';
++const comercio = 'BOE-A-1885-6627';
++const constitucion = 'BOE-A-1978-31229';
++const larga = 'Ley 1/2000, de 7 de enero';
++const obligatorias = [
++  [comercio, 'Real Decreto', 'Real Decreto de 22 de agosto de 1885 por el que se publica el Código de Comercio.'],
++  [civil, 'Real Decreto', 'Real Decreto de 24 de julio de 1889 por el que se publica el Código Civil.'],
++  [constitucion, 'Constitución', 'Constitución Española.'],
++  [penal, 'Ley Orgánica', 'Ley Orgánica 10/1995, de 23 de noviembre, del Código Penal.'],
++] as const;
++const fecha = parseIsoDate('2026-12-14');
++const corte = ['--fecha', fecha];
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++function hijo(args: string[], conexion?: string) {
++  const env: NodeJS.ProcessEnv = { NODE_ENV: 'test', TMPDIR: tmpdir(), TSX_DISABLE_CACHE: '1', GIT_DIR: '/nonexistent',
++    ...(conexion ? { DATABASE_URL: conexion } : {}) };
++  const { status, stdout, stderr } = spawnSync(process.execPath, ['--import', 'tsx',
++    'src/comprobador/catalogo-cli.ts', ...args], { encoding: 'utf8', env, timeout: 12_000 });
++  return { status, stdout, stderr };
++}
++
++async function publicar(args: string[]) {
++  const salida = new PassThrough();
++  const errores = new PassThrough();
++  const status = await publicarCatalogo(args, salida, errores);
++  return { status, stdout: salida.read()?.toString() ?? '', stderr: errores.read()?.toString() ?? '' };
++}
++
++// Guarda de seguridad también durante mutación. Un intento de abrir pg es un fallo
++// de la prueba pura y nunca debe llegar a la red, ni siquiera con código mutado.
++function prohibirPool() {
++  return vi.spyOn(pg, 'Pool').mockImplementation(function (): never {
++    throw new Error('Pool prohibido en prueba pura');
++  });
++}
++
++const fallo = { status: 1, stdout: '', stderr: 'No se pudo generar el catálogo.\n' };
++function exito(stdout: string) {
++  return { status: 0, stdout, stderr: '' };
++}
++
++test('rechaza argumentos dudosos antes de abrir un pool', async () => {
++  const pool = prohibirPool();
++  const ficheros = ['--recuento', 'r', '--propuestas', 'p'];
++  // Verificar el motivo evita dar por buena una lectura fallida de una ruta inexistente.
++  await expect(ejecutarCatalogo(['--recuento', 'r'])).rejects.toThrow('Modo incorrecto');
++  await expect(ejecutarCatalogo([...ficheros, '--propuestas', 'p'])).rejects.toThrow('Opciones incorrectas');
++  for (const args of [
++    [], ['posicional'], ['--foo'], ['--fecha'], ['--fecha', '2026-02-29'], ['--fecha', ''],
++    [...corte, ...corte], [...corte, 'extra'], [...corte, '--recuento', 'r'], [...corte, '--propuestas', 'p'],
++    [...corte, ...ficheros], ['--recuento', 'r'], ['--propuestas', 'p'], [...ficheros, '--recuento', 'r'],
++    [...ficheros, '--propuestas', 'p'], [...ficheros, '--otra'], ['--fecha', fecha, '--'],
++  ]) await expect(ejecutarCatalogo(args)).rejects.toThrow();
++  expect(pool).not.toHaveBeenCalled();
++});
++
++test('la URL es obligatoria y explícita, sin recurrir a pg ni a .env', async () => {
++  const pool = prohibirPool();
++  for (const valor of [undefined, '', '  ']) {
++    vi.stubEnv('DATABASE_URL', valor);
++    await expect(ejecutarCatalogo(corte)).rejects.toThrow('Falta conexión');
++  }
++  vi.stubEnv('DATABASE_URL', 'invalida');
++  await expect(ejecutarCatalogo(corte)).rejects.toThrow();
++  for (const valor of ['file:///tmp/x', 'postgres:///db',
++    'postgres://127.0.0.1:5433', 'postgres://127.0.0.1:5433/', 'postgres://127.0.0.1:5433/%20',
++    'postgres://127.0.0.1:5433/a/b', 'postgres://127.0.0.1:5433/db#frag']) {
++    vi.stubEnv('DATABASE_URL', valor);
++    await expect(ejecutarCatalogo(corte)).rejects.toThrow('Conexión inválida');
++  }
++  expect(pool).not.toHaveBeenCalled();
++});
++
++const opciones = '-c search_path=t61_' + 'ab09'.repeat(8);
++const consulta = 'options=' + encodeURIComponent(opciones);
++const destinoSintetico = 'postgres://yo@127.0.0.1:5433/db';
++
++function entornoSintetico() {
++  vi.stubEnv('PGUSER', 'usuarioEntorno');
++  vi.stubEnv('PGHOST', 'entorno.invalid');
++  vi.stubEnv('PGPORT', '1234');
++  vi.stubEnv('PGDATABASE', 'otra');
++  vi.stubEnv('PGPASSWORD', 'claveEntorno');
++  vi.stubEnv('PGOPTIONS', undefined);
++}
++
++test('descarta destinos incompletos, ambiguos o reescritos antes del constructor', async () => {
++  entornoSintetico();
++  const pool = prohibirPool();
++  const invalidas = [
++    'postgres://127.0.0.1/db', 'postgres://127.0.0.1:5433/db', 'postgres://@host:5433/db',
++    'postgres://:clave@host:5433/db', 'postgres://yo@:5433/db', 'postgres://yo@host/db',
++    'postgres://yo@host:/db', 'postgres://yo@host:5433', 'postgres://yo@host:5433/',
++    'http://yo@host:5433/db', 'postgres://yo@host:0/db', 'postgres://yo@host:65536/db',
++    'postgres://yo@host:1e2/db', 'postgres://yo@host:+1/db', 'postgres://yo@host:1.2/db',
++    'postgres://yo@otro@host:1/db', 'postgres://u%09@host:1/db', 'postgres://x@%2Ftmp:1/db',
++    'postgres://x@hos%20t:1/db', 'postgres://x@host:1/./db', 'postgres://x@host:1/a/../db',
++    'postgres://x@host:1/%2e%2e/db', 'postgres://x@host:1/%2e', 'postgres://x@host:1/..',
++    'postgres://x@host:1//db', 'postgres://x%zz@host:1/db', 'postgres://x:%ZZ@host:1/db',
++    'postgres://x@host:1/a/b', 'postgres://x@host:1/db%2Fotra', 'postgres://x@host:1/db%5cotra',
++    'postgres://x@host:1/db%00', 'postgres://x@host:1/db%20x', 'postgres://x@host:1/db%ff',
++    ...['?port=incorrecto', '?database=otra', '?port=5433', '?user=yo', '?host=127.0.0.1',
++      '?database=db&database=db', '?%70ort=5433', '?%6fptions=' + encodeURIComponent(opciones),
++      '?' + consulta + '&' + consulta, '?' + consulta + '&', '?', '?ssl=true', '?options=otro',
++      '?options=' + encodeURIComponent(opciones.toUpperCase()), '?' + consulta.slice(0, -1),
++      '?' + consulta + '0', '?' + consulta + '%0A', '?options=%ZZ', '?options=-c+search_path%3Dpublic',
++      '#', '#señuelo', '/otra', '\n', ' ', 'a\tb', '%', '%2f', '%7F'].map(fin => destinoSintetico + fin),
++  ];
++  for (const [i, valor] of invalidas.entries()) {
++    vi.stubEnv('DATABASE_URL', valor);
++    await expect.soft(ejecutarCatalogo(corte), String(i)).rejects.toThrow('Conexión inválida');
++    expect.soft(pool.mock.calls.length, String(i)).toBe(0);
++    pool.mockClear();
++  }
++  vi.stubEnv('PGOPTIONS', '-c search_path=otro');
++  vi.stubEnv('DATABASE_URL', destinoSintetico);
++  expect(await publicar(corte)).toEqual(fallo);
++  expect(pool.mock.calls.length).toBe(0);
++});
++
++test('pg recibe el destino explícito y nunca necesita buscar credenciales u opciones', async () => {
++  entornoSintetico();
++  let efectivo: unknown;
++  let esperaClave: string;
++  const pool = vi.spyOn(pg, 'Pool').mockImplementation(function (config?: pg.PoolConfig): never {
++    const cliente = new pg.Client(config);
++    const parametros = Reflect.get(cliente, 'connectionParameters') as pg.ClientConfig;
++    efectivo = {
++      usuario: cliente.user, host: cliente.host, puerto: cliente.port, base: cliente.database,
++      opciones: parametros.options ?? null, espera: config?.connectionTimeoutMillis,
++      claveCorrecta: typeof parametros.password === 'function' && parametros.password() === esperaClave,
++    };
++    throw new Error('interceptado');
++  });
++  for (const [protocolo, puerto, clave, sufijo, host] of [
++    ['postgres', 1, '', '', 'host.invalid'], ['postgresql', 65535, ':prueba%3A%40', '?' + consulta, 'host.invalid'],
++    ['postgres', 5433, '', '?' + consulta.replace('%20', '+'), '[::1]'],
++  ] as const) {
++    esperaClave = clave ? 'prueba:@' : '';
++    vi.stubEnv('PGOPTIONS', sufijo ? '-c search_path=otro' : undefined);
++    vi.stubEnv('DATABASE_URL', protocolo + '://usu%40ario' + clave + '@' + host + ':' + puerto + '/pr%75eba' + sufijo);
++    await expect(ejecutarCatalogo(corte)).rejects.toThrow('interceptado');
++    expect(efectivo).toEqual({ usuario: 'usu@ario', host: host === '[::1]' ? '::1' : host, puerto, base: 'prueba',
++      opciones: sufijo ? opciones : null, espera: 10_000, claveCorrecta: true });
++    expect(pool.mock.calls.length).toBe(1);
++    pool.mockClear();
++  }
++});
++
++test('la CLI no imprime argumentos ni datos del entorno al fallar', { timeout: 35_000 }, () => {
++  expect(hijo(corte)).toEqual(fallo);
++  expect(hijo(['--privado', 'texto'])).toEqual(fallo);
++  expect(hijo(corte, 'invalida')).toEqual(fallo);
++});
++
++function muestra(total = 100, incluirLec = true): Recuento {
++  const base = { ambito: 'Estatal' as const, marcaCopia: 'copia', homonimaFueraDeAmbito: false };
++  const normas: Recuento['normas'] = obligatorias.map(([normaId, rango, tituloOficial]) => ({
++    ...base, normaId, rango, tituloOficial, frecuencia: 0,
++    designacion: normaId === penal ? 'Ley Orgánica 10/1995' : tituloOficial.slice(0, -1),
++    formaOficialLarga: normaId === penal ? 'Ley Orgánica 10/1995, de 23 de noviembre' : null,
++  }));
++  normas.unshift({
++    ...base, normaId: lauId, rango: 'Ley', tituloOficial: 'Ley 29/1994, de 24 de noviembre, de Arrendamientos Urbanos.',
++    frecuencia: 1, designacion: 'Ley 29/1994', formaOficialLarga: 'Ley 29/1994, de 24 de noviembre',
++  });
++  if (incluirLec) normas.unshift({
++    ...base, normaId: lec, rango: 'Ley', tituloOficial: larga + ', de Enjuiciamiento Civil.',
++    frecuencia: 2, designacion: 'Ley 1/2000', formaOficialLarga: larga, homonimaFueraDeAmbito: true,
++  });
++  while (normas.length < total) {
++    const n = normas.length;
++    const designacion = 'Ley ' + n + '/2001';
++    normas.unshift({
++      ...base, normaId: 'BOE-A-2001-' + n, rango: 'Ley', tituloOficial: designacion + '.',
++      frecuencia: n, designacion, formaOficialLarga: null,
++    });
++  }
++  return { version: 1, fecha: parseIsoDate('2026-12-14'), leidos: 128, sinRedaccion: 1,
++    sinDestino: 2, ambiguas: 3, huella: '9a'.repeat(32), normas };
++}
++
++function proponer(r: Recuento) {
++  return r.normas.map(({ normaId, designacion, formaOficialLarga }) => ({
++    normaId, formaOficialLarga, tituloCorto: normaId === lec ? 'Ley de Enjuiciamiento Civil' : designacion,
++    siglas: normaId === lec ? ['LEC', 'L.E.C.'] : [], variantes: normaId === lec ? ['Única', 'LEC'] : [],
++  }));
++}
++
++test('genera bytes repetibles sin pool y nunca publica JSON parcial', { timeout: 35_000 }, async () => {
++  const dir = mkdtempSync(join(tmpdir(), 'propuestas-'));
++  const r = muestra();
++  const p = proponer(r);
++  const recuento = join(dir, 'recuento.json');
++  const propuestas = join(dir, 'propuestas.json');
++  const args = ['--recuento', recuento, '--propuestas', propuestas];
++  const pool = prohibirPool();
++  vi.stubEnv('DATABASE_URL', undefined);
++  try {
++    await expect(ejecutarCatalogo(args)).rejects.toThrow();
++    expect(hijo(args)).toEqual(fallo);
++    expect(await publicar(args)).toEqual(fallo);
++    writeFileSync(recuento, JSON.stringify(r));
++    writeFileSync(propuestas, JSON.stringify(p));
++    const esperado = JSON.stringify(crearCatalogo(r, p), null, 2) + '\n';
++    expect(await ejecutarCatalogo(args)).toBe(esperado);
++    expect(hijo(args)).toEqual(exito(esperado));
++    expect(await publicar(args)).toEqual(exito(esperado));
++    await expect(ejecutarCatalogo([...args, '--recuento', recuento])).rejects.toThrow();
++    await expect(ejecutarCatalogo([...args, '--propuestas', propuestas])).rejects.toThrow();
++    writeFileSync(propuestas, JSON.stringify(p.reverse()));
++    expect(await ejecutarCatalogo(args)).toBe(esperado);
++    expect(hijo(args)).toEqual(exito(esperado));
++    for (const [a, b] of [[{ ...r, leidos: -1 }, p], [r, p.slice(1)]]) {
++      writeFileSync(recuento, JSON.stringify(a));
++      writeFileSync(propuestas, JSON.stringify(b));
++      await expect(ejecutarCatalogo(args)).rejects.toThrow();
++      expect(hijo(args)).toEqual(fallo);
++    }
++    p[0]!.siglas = ['señuelo 2000'];
++    writeFileSync(propuestas, JSON.stringify(p));
++    expect(await publicar(args)).toEqual(fallo);
++    expect(hijo(args)).toEqual(fallo);
++    writeFileSync(propuestas, '{');
++    await expect(ejecutarCatalogo(args)).rejects.toThrow();
++    expect(pool).not.toHaveBeenCalled();
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++// Incluso un mutante que vacíe la configuración debe fallar antes de abrir un socket.
++function vigilarDestino(conexion: string) {
++  const Real = pg.Pool;
++  const url = new URL(conexion);
++  vi.spyOn(pg, 'Pool').mockImplementation(function (config?: pg.PoolConfig) {
++    if (config?.host !== '127.0.0.1' || config.port !== 5433 || config.database !== base ||
++        config.user !== decodeURIComponent(url.username) || config.connectionString !== undefined ||
++        config.options !== url.searchParams.get('options') || typeof config.password !== 'function') {
++      throw new Error('Destino de prueba rechazado');
++    }
++    return new Real(config);
++  });
++}
++
++test.skipIf(!process.env.DATABASE_URL)('el hijo solo ve el esquema de control y cierra también ante fallo',
++  { timeout: 35_000 }, async ({ pool }) => {
++    const conexion = await comprobarAislamiento(pool);
++    const cerrar = vi.spyOn(pg.Pool.prototype, 'end');
++    vigilarDestino(conexion);
++    await expect(ejecutarCatalogo(corte)).rejects.toThrow();
++    expect(cerrar).toHaveBeenCalledOnce();
++    expect(await comprobarAislamiento(pool)).toBe(conexion);
++    expect(hijo(corte, conexion)).toEqual(fallo);
++    const datos = muestra().normas.filter(n => n.normaId !== lauId);
++    await pool.query(`INSERT INTO source_docs(source,doc_id,metadata,source_updated_at,copy_updated_at)
++      SELECT 'boe', n->>'normaId', jsonb_build_object('id',n->>'normaId','source','boe','ambito','Estatal',
++        'rango',n->>'rango','titulo',n->>'tituloOficial'), 'control', 'control'
++      FROM jsonb_array_elements($1::jsonb) n`, [JSON.stringify(datos)]);
++    const texto = datos.map(x => x.designacion).join(', ') + ', Ley 29/1994';
++    await pool.query(`INSERT INTO source_blocks(source,doc_id,block_id,titulo,versions,copy_position)
++      VALUES ('boe',$1,'control','',$2,0)`, [civil, JSON.stringify([
++      { idNorma: civil, fechaVigencia: fecha, fechaPublicacion: fecha, text: texto },
++    ])]);
++    const r = await contarCitas(pool, fecha);
++    expect(r.normas.find(n => n.normaId === civil)?.marcaCopia).toBe('control');
++    expect(r.leidos).toBe(91);
++    const bytes = JSON.stringify(r, null, 2) + '\n';
++    expect(await ejecutarCatalogo(corte)).toBe(bytes);
++    expect(cerrar).toHaveBeenCalledTimes(2);
++    // Mismo destino verificado con la otra grafía del protocolo PostgreSQL.
++    const alternativa = new URL(conexion);
++    alternativa.protocol = alternativa.protocol === 'postgres:' ? 'postgresql:' : 'postgres:';
++    vi.stubEnv('DATABASE_URL', alternativa.href);
++    expect(await ejecutarCatalogo(corte)).toBe(bytes);
++    expect(cerrar).toHaveBeenCalledTimes(3);
++    vi.stubEnv('DATABASE_URL', conexion);
++    expect(await comprobarAislamiento(pool)).toBe(conexion);
++    expect(hijo(corte, conexion)).toEqual(exito(bytes));
++  });
+diff --git a/tests/comprobador/catalogo.test.ts b/tests/comprobador/catalogo.test.ts
+new file mode 100644
+index 0000000..6e79386
+--- /dev/null
++++ b/tests/comprobador/catalogo.test.ts
+@@ -0,0 +1,382 @@
++// NUEVO-PORQUE: contrato de los dos JSON y resolución cerrada de formas de la lista.
++import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { afterAll, expect, test } from 'vitest';
++import { cargarCatalogo, clave, crearCatalogo, designaciones, identificar, resolverForma, type Recuento } from '../../src/comprobador/catalogo';
++import { parseIsoDate } from '../../src/domain/types';
++
++const lec = 'BOE-A-2000-323';
++const lauId = 'BOE-A-1994-26003';
++const penal = 'BOE-A-1995-25444';
++const civil = 'BOE-A-1889-4763';
++const comercio = 'BOE-A-1885-6627';
++const constitucion = 'BOE-A-1978-31229';
++const larga = 'Ley 1/2000, de 7 de enero';
++const obligatorias = [
++  [comercio, 'Real Decreto', 'Real Decreto de 22 de agosto de 1885 por el que se publica el Código de Comercio.'],
++  [civil, 'Real Decreto', 'Real Decreto de 24 de julio de 1889 por el que se publica el Código Civil.'],
++  [constitucion, 'Constitución', 'Constitución Española.'],
++  [penal, 'Ley Orgánica', 'Ley Orgánica 10/1995, de 23 de noviembre, del Código Penal.'],
++] as const;
++
++function muestra(total = 100, incluirLec = true): Recuento {
++  const base = { ambito: 'Estatal' as const, marcaCopia: 'copia', homonimaFueraDeAmbito: false };
++  const normas: Recuento['normas'] = obligatorias.map(([normaId, rango, tituloOficial]) => ({
++    ...base, normaId, rango, tituloOficial, frecuencia: 0,
++    designacion: normaId === penal ? 'Ley Orgánica 10/1995' : tituloOficial.slice(0, -1),
++    formaOficialLarga: normaId === penal ? 'Ley Orgánica 10/1995, de 23 de noviembre' : null,
++  }));
++  normas.unshift({
++    ...base, normaId: lauId, rango: 'Ley', tituloOficial: 'Ley 29/1994, de 24 de noviembre, de Arrendamientos Urbanos.',
++    frecuencia: 1, designacion: 'Ley 29/1994', formaOficialLarga: 'Ley 29/1994, de 24 de noviembre',
++  });
++  if (incluirLec) normas.unshift({
++    ...base, normaId: lec, rango: 'Ley', tituloOficial: larga + ', de Enjuiciamiento Civil.',
++    frecuencia: 2, designacion: 'Ley 1/2000', formaOficialLarga: larga, homonimaFueraDeAmbito: true,
++  });
++  while (normas.length < total) {
++    const n = normas.length;
++    const designacion = 'Ley ' + n + '/2001';
++    normas.unshift({
++      ...base, normaId: 'BOE-A-2001-' + n, rango: 'Ley', tituloOficial: designacion + '.',
++      frecuencia: n, designacion, formaOficialLarga: null,
++    });
++  }
++  return { version: 1, fecha: parseIsoDate('2026-12-14'), leidos: 128, sinRedaccion: 1,
++    sinDestino: 2, ambiguas: 3, huella: '9a'.repeat(32), normas };
++}
++
++function proponer(r: Recuento) {
++  return r.normas.map(({ normaId, designacion, formaOficialLarga }) => ({
++    normaId, formaOficialLarga, tituloCorto: normaId === lec ? 'Ley de Enjuiciamiento Civil' : designacion,
++    siglas: normaId === lec ? ['LEC', 'L.E.C.'] : [], variantes: normaId === lec ? ['Única', 'LEC'] : [],
++  }));
++}
++
++const dir = mkdtempSync(join(tmpdir(), 'catalogo-'));
++afterAll(() => rmSync(dir, { recursive: true, force: true }));
++const archivo = pathToFileURL(join(dir, 'catalogo.json'));
++function cargar(dato: unknown) {
++  writeFileSync(archivo, JSON.stringify(dato));
++  return cargarCatalogo(archivo);
++}
++
++test('archivo ausente o JSON roto falla al cargar, no al importar', () => {
++  expect(() => cargarCatalogo(pathToFileURL(join(dir, 'ausente')))).toThrow();
++  writeFileSync(archivo, '{');
++  expect(() => cargarCatalogo(archivo)).toThrow();
++});
++
++test.each([100, 200])('acepta %i y conserva orden, campos y huella, con propuestas permutadas', n => {
++  const r = muestra(n);
++  const p = proponer(r);
++  const c = crearCatalogo(r, p);
++  expect(c).toEqual({ ...r, estado: 'provisional', normas: r.normas.map((x, i) => ({
++    ...x, ...p[i], siglas: p[i]!.siglas.toSorted(), variantes: p[i]!.variantes.toSorted(),
++  })) });
++  expect(JSON.stringify(crearCatalogo(r, p.reverse()))).toBe(JSON.stringify(c));
++  expect(cargar(c)).toEqual(c);
++  expect(() => cargar({ ...c, estado: 'revisado' })).toThrow();
++});
++
++test.each([99, 201])('rechaza %i aunque las propuestas correspondan', n => {
++  const r = muestra(n);
++  const p = proponer(r);
++  expect(() => crearCatalogo(r, p)).toThrow();
++  expect(() => cargar({ ...r, estado: 'provisional', normas: r.normas.map((x, i) => ({ ...x, ...p[i] })) })).toThrow();
++});
++
++test('la misma validación local protege el recuento y la carga', () => {
++  const r = muestra();
++  const p = proponer(r);
++  const c = crearCatalogo(r, p);
++  for (const cambios of [
++    { version: 2 }, { fecha: '2026-02-29' }, { huella: 'A'.repeat(64) }, { huella: 'a'.repeat(63) },
++    { huella: 'b'.repeat(65) }, { huella: 'g'.repeat(64) }, { leidos: 0 }, { sinRedaccion: -1 },
++    { ambiguas: 1.1 }, { sinDestino: Number.MAX_SAFE_INTEGER + 1 }, { otra: null },
++  ]) {
++    expect(() => crearCatalogo(Object.assign({}, r, cambios), p)).toThrow();
++    expect(() => cargar({ ...c, ...cambios })).toThrow();
++  }
++  for (const cambio of [
++    { normaId: r.normas[1]!.normaId }, { normaId: 'BOE-X-2001-99' }, { normaId: 'BOE-A-2001-99X' },
++    { tituloOficial: 'Ley 98/2001' }, { tituloOficial: 'Ley 99/20010' }, { tituloOficial: 'Ley 99/2001X' },
++    { rango: 'Real Decreto' }, { designacion: 'Ley 50/2001' }, { ambito: 'Autonómico' },
++    { marcaCopia: ' \n' }, { frecuencia: 0 }, { frecuencia: -1 }, { frecuencia: 1.5 },
++    { frecuencia: 97 }, { formaOficialLarga: 'Ley 99/2001, de 3 de enero' }, { otra: 'x' },
++  ]) {
++    const b = structuredClone(r);
++    const d = structuredClone(c);
++    Object.assign(b.normas[0]!, cambio);
++    Object.assign(d.normas[0]!, cambio);
++    expect(() => crearCatalogo(b, p), JSON.stringify(cambio)).toThrow();
++    expect(() => cargar(d), JSON.stringify(cambio)).toThrow();
++  }
++});
++
++test('incluye cada obligatoria con título y rango exactos, incluso empatadas a cero', () => {
++  for (const [id] of obligatorias) {
++    for (const cambio of [{ tituloOficial: 'Otra' }, { rango: 'Otro' }, { normaId: 'BOE-A-2005-5' }]) {
++      const r = muestra();
++      Object.assign(r.normas.find(x => x.normaId === id)!, cambio);
++      expect(() => crearCatalogo(r, proponer(r))).toThrow();
++    }
++  }
++  const r = muestra();
++  r.normas.splice(-2, 2, ...r.normas.slice(-2).reverse());
++  expect(() => crearCatalogo(r, proponer(r))).toThrow();
++  const s = muestra();
++  s.normas[1]!.frecuencia = 99;
++  expect(() => crearCatalogo(s, proponer(s))).toThrow();
++  s.normas[0]!.normaId = 'BOE-A-2001-100';
++  expect(crearCatalogo(s, proponer(s)).normas[0]?.frecuencia).toBe(99);
++});
++
++test('exige una propuesta estricta por norma y listas de formas ordenadas en disco', () => {
++  const r = muestra();
++  const p = proponer(r);
++  for (const dato of [null, p.slice(1), [...p, p[0]], [p[1], ...p.slice(1)]]) {
++    expect(() => crearCatalogo(r, dato)).toThrow();
++  }
++  for (const cambio of [
++    { tituloCorto: ' \t' }, { variantes: [' '] }, { siglas: [''] }, { extra: 'x' },
++    { normaId: 'BOE-A-1999-9' }, { formaOficialLarga: undefined }, { formaOficialLarga: larga },
++  ]) {
++    expect(() => crearCatalogo(r, [{ ...p[0], ...cambio }, ...p.slice(1)])).toThrow();
++  }
++  const c = crearCatalogo(r, p);
++  c.normas[0]!.siglas = ['Z', 'A'];
++  expect(() => cargar(c)).toThrow();
++});
++
++test('resuelve solo formas completas y explícitas, conserva tildes y puntuación', () => {
++  const r = muestra();
++  const c = cargar(crearCatalogo(r, proponer(r)));
++  for (const texto of ['lec', ' L.E.C. ', 'ÚNICA'.normalize('NFD'), 'ley de\nEnjuiciamiento civil', larga, 'Le-\ny 1 / 2000, DE 7 DE ENERO']) {
++    expect(resolverForma(c, texto)).toEqual({ estado: 'unica', normaId: lec });
++  }
++  for (const texto of ['L.E.C', 'L E C', 'UNICA', 'LEC.', 'según la LEC', 'LEC y LAU', 'LC', larga + ' de 2000',
++    'Ley 1/2000, de 8 de enero', 'Ley 29/1994, de 8 de enero', 'Le- y 29/1994', 'Ley 2-\n9/1994']) {
++    expect(resolverForma(c, texto)).toEqual({ estado: 'no_reconocida' });
++  }
++  expect(resolverForma(c, 'Ley 29/ 1994')).toEqual({ estado: 'unica', normaId: lauId });
++  expect(resolverForma(c, 'LEY ORGÁ-\nNICA 10/1995'.normalize('NFD'))).toEqual({ estado: 'unica', normaId: penal });
++});
++
++const grafias = ['Ley 1/2000', 'LEY 1/ 2000', 'LEY 1 / 2000', 'Le-\ny 1/\n2000'];
++test('un homónimo externo veta solo la forma desnuda única, incluso repetida en todos los campos', () => {
++  const r = muestra();
++  const p = proponer(r);
++  const x = p.find(n => n.normaId === lec)!;
++  x.tituloCorto = grafias[2]!;
++  x.siglas.push(grafias[1]!);
++  x.variantes.push(grafias[3]!);
++  const c = crearCatalogo(r, p);
++  for (const forma of grafias) expect(resolverForma(c, forma)).toEqual({ estado: 'no_reconocida' });
++  p.find(n => n.normaId === penal)!.siglas.push('lec', grafias[2]!);
++  p.find(n => n.normaId === civil)!.variantes.push('LEC', grafias[0]!);
++  const d = cargar(crearCatalogo(r, p));
++  for (const forma of [...grafias, 'LEC']) {
++    expect(resolverForma(d, forma)).toEqual({ estado: 'ambigua', candidatas: [civil, penal, lec] });
++  }
++});
++
++test.each(['tituloCorto', 'siglas', 'variantes'] as const)('sin LEC, rechaza su designación en %s', campo => {
++  const r = muestra(100, false);
++  const p = proponer(r);
++  const c = crearCatalogo(r, p);
++  for (const forma of grafias) {
++    expect(resolverForma(c, forma)).toEqual({ estado: 'no_reconocida' });
++    const cambio = { [campo]: campo === 'tituloCorto' ? forma : [forma] };
++    Object.assign(p.find(n => n.normaId === lauId)!, cambio);
++    const alterado = structuredClone(c);
++    Object.assign(alterado.normas.find(n => n.normaId === lauId)!, cambio);
++    expect(() => crearCatalogo(r, p)).toThrow();
++    expect(() => cargar(alterado)).toThrow();
++  }
++});
++
++test('una fecha editorial no acredita la forma larga, tampoco cuando la oficial es nula', () => {
++  for (const verificada of [larga, null]) {
++    const r = muestra();
++    r.normas.find(n => n.normaId === lec)!.formaOficialLarga = verificada;
++    const p = proponer(r);
++    const x = p.find(n => n.normaId === lec)!;
++    const c = crearCatalogo(r, p);
++    const falsa = verificada ? 'Ley 1/2000, de 8 de enero' : larga;
++    const y = c.normas.find(n => n.normaId === lec)!;
++    x.variantes = y.variantes = [falsa];
++    expect(() => crearCatalogo(r, p)).toThrow();
++    expect(() => cargar(c)).toThrow();
++    x.variantes = [];
++    x.formaOficialLarga = verificada ? null : larga;
++    expect(() => crearCatalogo(r, p)).toThrow();
++  }
++});
++
++test('la frontera rechaza restos y barras sucesivas incluso con espacios de PDF', () => {
++  for (const texto of ['Ley 1/2000 /2', 'Ley 1/2000 / 2001', 'Ley 2/2000/2001', 'Ley 2/20000',
++    'pre-\n Ley 2/2000', 'Decreto-le-\n y 1/2000', '«Decreto-ley 1/2000»', 'Ley 1/20', 'Ley 01/2000']) {
++    expect([...designaciones(texto)], texto).toEqual([]);
++  }
++  expect([...designaciones('Ley 10/2010, Real Decreto-ley 1/ 1999. Real\nDecreto Legis-\n lativo 23/2010')])
++    .toEqual(['LEY 10/2010', 'REAL DECRETO-LEY 1/1999', 'REAL DECRETO LEGISLATIVO 23/2010']);
++});
++
++test('la designación de la ficha empieza en cero, exige rango y separador y no toma el año del id', () => {
++  for (const titulo of [' Ley 29/1994', 'Título Ley 29/1994', 'Ley 29/1994.', 'Ley 29/1994']) {
++    const forma = identificar(lauId, 'Ley', titulo);
++    expect(forma?.designacion ?? null).toBe(titulo.startsWith('Ley') ? 'Ley 29/1994' : null);
++  }
++  for (const titulo of ['Ley 29/1994. Otro', 'Ley 29/1994 ', 'Ley 29/1994:', 'Ley 29/1994X', 'Ley']) {
++    expect(identificar(lauId, 'Ley', titulo)).toBeNull();
++  }
++  expect(identificar(lauId, 'Decreto-ley', 'Decreto-ley 1/2000')).toBeNull();
++  expect(identificar(lauId, 'Ley', 'Ley Orgánica 1/2000')).toBeNull();
++  expect(identificar(lauId, 'Real Decreto-ley', 'Real Decreto-ley 1/2000, de 1 de mayo, de prueba'))
++    .toEqual({ designacion: 'Real Decreto-ley 1/2000', formaOficialLarga: 'Real Decreto-ley 1/2000, de 1 de mayo' });
++});
++
++test('rechaza fechas inventadas sobre siglas y formas numéricas ajenas incluso con otro rango', () => {
++  const r = muestra();
++  for (const intento of ['LEC, de 8 de enero', 'Decreto 98/2004', 'Ley 1/2000/2', 'Ley 1/2000, de 8 de enero']) {
++    const p = proponer(r);
++    p.find(n => n.normaId === lec)!.variantes = [intento];
++    expect(() => crearCatalogo(r, p), intento).toThrow();
++  }
++});
++
++test('un cero no obligatorio falla incluso si respeta el orden, con propuestas completas', () => {
++  const r = muestra();
++  r.sinRedaccion = r.leidos;
++  const ultima = r.normas.at(-5)!;
++  ultima.normaId = 'BOE-A-1800-1';
++  const p = proponer(r);
++  const c = crearCatalogo(r, p);
++  ultima.frecuencia = c.normas.at(-5)!.frecuencia = 0;
++  expect(() => crearCatalogo(r, p)).toThrow();
++  expect(() => cargar(c)).toThrow();
++});
++
++test('la fecha conserva sus espacios literales y la consulta usa espacios uniformes', () => {
++  const r = muestra();
++  const n = r.normas.find(n => n.normaId === lec)!;
++  n.formaOficialLarga = 'Ley 1/2000, de 7 de   enero';
++  n.tituloOficial = n.formaOficialLarga + ', de Enjuiciamiento Civil.';
++  const c = crearCatalogo(r, proponer(r));
++  expect(c.normas.find(n => n.normaId === lec)?.formaOficialLarga).toBe(n.formaOficialLarga);
++  expect(resolverForma(c, 'Ley 1/ 2000, de 7 de enero')).toEqual({ estado: 'unica', normaId: lec });
++  expect(resolverForma(c, 'ley  de   Enjuiciamiento\n Civil')).toEqual({ estado: 'unica', normaId: lec });
++  expect(resolverForma(c, 'Ley   Orgánica 10/1995')).toEqual({ estado: 'unica', normaId: penal });
++});
++
++test('un id con prefijo ajeno no pasa aunque coincida con su propuesta', () => {
++  const r = muestra();
++  r.normas[0]!.normaId = 'XBOE-A-2001-99';
++  expect(() => crearCatalogo(r, proponer(r))).toThrow();
++});
++
++const campos = ['tituloCorto', 'siglas', 'variantes'] as const;
++test.each(campos)('rechaza por entero las formas sin autoridad en %s al crear y al cargar', campo => {
++  const r = muestra();
++  const p = proponer(r);
++  const c = cargar(crearCatalogo(r, p));
++  expect(resolverForma(c, 'LEC')).toEqual({ estado: 'unica', normaId: lec });
++  expect(resolverForma(c, larga)).toEqual({ estado: 'unica', normaId: lec });
++  for (const falsa of [
++    'LEC, de 08-01-2000', 'LEC, de 8 enero de 2000', 'LEC (08.01.2000)', 'LEC, de 2000-01-08',
++    'LEC, de 8 de enero', 'LEC, de ８ de enero', 'LEC, de ocho de enero de dos mil',
++    'LEC ocho de enero', 'LEC٢٠٠٠', 'LEC2000', 'Código Civil de ocho de enero',
++    'Código Penal (08.01.2000)', 'BOE-A-2000-323', 'Ley de Enjuiciamiento', 'LE.C.', 'L..E.C',
++    'LEC.', '.L.E.C', 'L..', 'L E C..', 'L-E-C', 'LEC!', 'LEÇ', 'ß', 'LEC de Enero',
++  ]) {
++    expect(resolverForma(c, falsa)).toEqual({ estado: 'no_reconocida' });
++    const cambio = { [campo]: campo === 'tituloCorto' ? falsa : [falsa] };
++    const alterado = structuredClone(c);
++    Object.assign(alterado.normas.find(n => n.normaId === lec)!, cambio);
++    Object.assign(p.find(n => n.normaId === lec)!, cambio);
++    expect.soft(() => crearCatalogo(r, p), falsa).toThrow();
++    expect.soft(() => cargar(alterado), falsa).toThrow();
++  }
++});
++
++test.each(campos)('solo una forma larga presente y verificada puede colisionar en %s', campo => {
++  const cambio = { [campo]: campo === 'tituloCorto' ? larga : [larga] };
++  for (const estado of ['ausente', 'nula', 'verificada']) {
++    const r = muestra(100, estado !== 'ausente');
++    if (estado === 'nula') r.normas.find(n => n.normaId === lec)!.formaOficialLarga = null;
++    const p = proponer(r);
++    const c = cargar(crearCatalogo(r, p));
++    Object.assign(p.find(n => n.normaId === civil)!, cambio);
++    Object.assign(c.normas.find(n => n.normaId === civil)!, cambio);
++    if (estado === 'verificada') {
++      expect(cargar(crearCatalogo(r, p))).toEqual(c);
++      expect(resolverForma(c, larga)).toEqual({ estado: 'ambigua', candidatas: [civil, lec] });
++    } else {
++      expect(() => crearCatalogo(r, p)).toThrow();
++      expect(() => cargar(c)).toThrow();
++    }
++  }
++});
++
++test('solo incorpora las grafías declaradas del repertorio español', () => {
++  const r = muestra();
++  const p = proponer(r);
++  const formas = ['Código Civil', 'Código Penal', 'Código de Comercio', 'Constitución Española',
++    'Ley de Arrendamientos Urbanos', 'L. E. C.', 'L E C', 'L.E.C', 'ñáéíóúü'.normalize('NFD'), 'Ñ. Ü'];
++  const original = crearCatalogo(r, p);
++  for (const forma of formas.slice(0, 5)) expect(resolverForma(original, forma).estado).toBe(
++    forma === 'Constitución Española' ? 'unica' : 'no_reconocida');
++  p.find(n => n.normaId === lauId)!.variantes = formas.filter(s => s !== 'Constitución Española');
++  const c = cargar(crearCatalogo(r, p));
++  for (const forma of p.find(n => n.normaId === lauId)!.variantes) {
++    expect(resolverForma(c, forma.normalize())).toEqual({ estado: 'unica', normaId: lauId });
++  }
++  expect(resolverForma(c, 'L.E. C')).toEqual({ estado: 'no_reconocida' });
++});
++
++test('no convalida una fecha imposible copiada también en la propuesta', () => {
++  const r = muestra();
++  const n = r.normas[0]!;
++  n.formaOficialLarga = n.designacion + ', de 29 de febrero';
++  n.tituloOficial = n.formaOficialLarga + '.';
++  const p = proponer(r);
++  expect(() => crearCatalogo(r, p)).toThrow();
++  expect(() => cargar({ ...r, estado: 'provisional', normas: r.normas.map((x, i) => ({ ...x, ...p[i] })) })).toThrow();
++});
++
++const sangrias = [' ', '\t', '\u00a0', '\u202f', '\u2003', '\u00a0 '];
++test.each(sangrias)('comparte cortes entre ficha, bloque y consulta con sangría %j', sangria => {
++  const r = muestra();
++  const real = r.normas[0]!;
++  Object.assign(real, { rango: 'Real Decreto-ley', designacion: 'Real Decreto-ley 1/2000',
++    tituloOficial: 'Real Decreto-ley 1/2000.' });
++  r.normas.find(n => n.normaId === lec)!.homonimaFueraDeAmbito = false;
++  const c = crearCatalogo(r, proponer(r));
++  for (const fin of ['\n', '\r\n']) {
++    const corte = '-' + fin + sangria;
++    for (const [texto, rango, designacion, id] of [
++      ['Real Decreto' + corte + 'ley 1/2000', 'Real Decreto-ley', real.designacion, real.normaId],
++      ['Le' + corte + 'y 1/2000', 'Ley', 'Ley 1/2000', lec],
++      ['Le' + corte + 'y Orga\u0301nica 10/1995', 'Ley Orgánica', 'Ley Orgánica 10/1995', penal],
++      ['Re' + corte + 'al Decre' + corte + 'to-le' + corte + 'y 1 / 2000', 'Real Decreto-ley', real.designacion, real.normaId],
++    ] as const) {
++      expect.soft([...designaciones(texto)]).toEqual([designacion.toUpperCase()]);
++      expect.soft(identificar(lauId, rango, texto + '.')?.designacion).toBe(designacion);
++      expect(identificar(lauId, rango === 'Ley' ? 'Ley Orgánica' : 'Ley', texto)).toBeNull();
++      expect.soft(clave(texto)).toBe(designacion.toUpperCase());
++      expect.soft(resolverForma(c, texto)).toEqual({ estado: 'unica', normaId: id });
++    }
++    for (const texto of ['Decreto' + corte + 'ley 1/2000', 'anti' + corte + 'Ley 1/2000',
++      'Ley 1/20' + corte + '00', 'Ley 2' + corte + '9/1994', 'Ley 1/2000X', 'Ley 1/2000 /2',
++      'Ley 1/2000-2', '/Ley 1/2000', 'Real DecretoLey 1/2000', 'anti-Ley 1/2000']) {
++      expect.soft([...designaciones(texto)]).toEqual([]);
++      expect(identificar(lauId, 'Ley', texto)).toBeNull();
++      expect(identificar(lauId, 'Decreto-ley', texto)).toBeNull();
++      expect(clave(texto)).not.toBe('LEY 1/2000');
++      expect(resolverForma(c, texto)).toEqual({ estado: 'no_reconocida' });
++    }
++  }
++});
+diff --git a/tests/comprobador/contar-citas.db.test.ts b/tests/comprobador/contar-citas.db.test.ts
+new file mode 100644
+index 0000000..260a4cc
+--- /dev/null
++++ b/tests/comprobador/contar-citas.db.test.ts
+@@ -0,0 +1,329 @@
++// NUEVO-PORQUE: lectura real de la copia en el esquema efímero y pruebas del corte.
++import { createHash } from 'node:crypto';
++import type { Pool } from 'pg';
++import { expect } from 'vitest';
++import { crearCatalogo, resolverForma } from '../../src/comprobador/catalogo';
++import { contarCitas } from '../../src/comprobador/contar-citas';
++import { parseIsoDate, type IsoDate } from '../../src/domain/types';
++import { test } from '../indice/copia';
++
++// En colección, antes del CREATE SCHEMA de copia.ts. No delegar el destino a pg.
++function destino() {
++  const conexion = process.env.DATABASE_URL;
++  if (!conexion && process.env.N8N_VERIFICAR !== '1') return;
++  const local = /^postgres(?:ql)?:\/\/(?:[^@/?#\s]+@)?127\.0\.0\.1:5433\/(verif_[1-9]\d{0,8}_\d{13}[a-f0-9]{16})$/.exec(conexion ?? '');
++  const servicio = process.env.GITHUB_ACTIONS === 'true' && conexion === 'postgres://chat:chat@127.0.0.1:5433/chat';
++  if (process.env.N8N_VERIFICAR !== '1' || !(local || servicio)) throw new Error('Destino de prueba rechazado');
++  return local?.[1] ?? 'chat';
++}
++const base = destino();
++
++async function comprobarAislamiento(pool: Pool) {
++  const url = new URL(process.env.DATABASE_URL!);
++  const esquema = /^-c search_path=(t61_[a-f0-9]{32})$/.exec(url.searchParams.get('options') ?? '')?.[1];
++  const { rows } = await pool.query('SELECT current_database() AS bd, current_schema() AS esquema');
++  if (!esquema || rows[0].bd !== base || rows[0].esquema !== esquema) throw new Error('Falta aislamiento');
++  return url.href;
++}
++
++const lec = 'BOE-A-2000-323';
++const penal = 'BOE-A-1995-25444';
++const civil = 'BOE-A-1889-4763';
++const comercio = 'BOE-A-1885-6627';
++const constitucion = 'BOE-A-1978-31229';
++const larga = 'Ley 1/2000, de 7 de enero';
++const obligatorias = [
++  [comercio, 'Real Decreto', 'Real Decreto de 22 de agosto de 1885 por el que se publica el Código de Comercio.'],
++  [civil, 'Real Decreto', 'Real Decreto de 24 de julio de 1889 por el que se publica el Código Civil.'],
++  [constitucion, 'Constitución', 'Constitución Española.'],
++  [penal, 'Ley Orgánica', 'Ley Orgánica 10/1995, de 23 de noviembre, del Código Penal.'],
++] as const;
++
++const fecha = parseIsoDate('2026-12-14');
++const marca = '20261130T134005Z';
++function ficha(id: string, rango: string, titulo: string, ambito = 'Estatal') {
++  return { source: 'boe', id, rango, titulo, ambito };
++}
++
++function version(text: string, fechaVigencia = '2000-01-01', idNorma = penal) {
++  return { text, fechaPublicacion: '1999-12-31', fechaVigencia, idNorma };
++}
++
++async function fichas(pool: Pool, datos: ReturnType<typeof ficha>[]) {
++  await pool.query(`INSERT INTO source_docs(source,doc_id,metadata,source_updated_at,copy_updated_at)
++    SELECT 'boe', m->>'id', m, $2, $2 FROM jsonb_array_elements($1::jsonb) m`, [JSON.stringify(datos), marca]);
++}
++
++async function bloque(pool: Pool, versiones: unknown, id = 'bloque', doc = civil, posicion: number | null = 0) {
++  await pool.query(`INSERT INTO source_blocks(source,doc_id,block_id,titulo,versions,copy_position)
++    VALUES ('boe',$1,$2,'Ley 80/2000',$3,$4)`, [doc, id, JSON.stringify(versiones), posicion]);
++}
++
++async function sembrar(pool: Pool, cantidad = 96, invertir = false) {
++  await comprobarAislamiento(pool);
++  await pool.query('DELETE FROM source_blocks; DELETE FROM source_docs');
++  const leyes = Array.from({ length: cantidad }, (_, i) =>
++    ficha('BOE-A-2002-' + (1000 + i), 'Ley', 'Ley ' + (i + 1) + '/2002'));
++  const todas = [...obligatorias.map(([id, rango, titulo]) => ficha(id, rango, titulo)), ...leyes];
++  await fichas(pool, invertir ? todas.reverse() : todas);
++  await bloque(pool, [version(leyes.map(x => x.titulo).join(', '))], 'siembra');
++}
++
++const conBD = test.skipIf(!process.env.DATABASE_URL);
++const enunciado = ficha(lec, 'Ley', larga + ', de Enjuiciamiento Civil.');
++
++conBD('cuenta solo designaciones completas y elige una redacción por bloque, también autonómico', async ({ pool }) => {
++  await sembrar(pool);
++  await fichas(pool, [
++    enunciado, ficha('BOE-A-2000-4', 'Ley', 'Ley 1/2000, de 5 de marzo.', 'Autonómico'),
++    ficha('BOE-A-2000-5', 'Real Decreto Legislativo', 'Real Decreto Legislativo 2/2000.'),
++    ficha('BOE-A-2000-6', 'Real Decreto', 'Real Decreto 2/2000'),
++    ficha('BOE-A-2000-7', 'Ley', 'Ley 3/2000'), ficha('BOE-A-2000-8', 'Ley', 'Ley 3/2000, de prueba'),
++    ficha('BOE-A-2000-9', 'Ley', 'Ley 4/2000', 'Autonómico'),
++    ficha('BOE-A-2000-10', 'Ley', 'Ley 5/2000 otra'),
++    ficha('BOE-A-2000-11', 'Real Decreto', 'Ley 6/2000'),
++    ficha('BOE-A-2000-12', 'Ley', 'Ley 7/2000. otra'),
++  ]);
++  const texto = [
++    '«Ley 1/2000» (LeY 1/ 2000) LE-\nY 1 /\n2000 Ley 1/2000.',
++    'LEY ORGÁNICA 10/1995'.normalize('NFD'), 'LeY OrGá-\r\nnica 10/1995',
++    'Real Decreto 2/2000 Real Decre-\nto Legis-\nlativo 2/2000',
++    'Ley 3/2000 Ley 3/2000 Ley 4/2000 Ley 5/2000 Ley 6/2000 Ley 7/2000',
++    'subLey 1/2000 ÑLey 1/2000 7Ley 1/2000 _Ley 1/2000 anti-\nLey 1/2000',
++    'Ley 1/200 Ley 1/20000 Ley 1/2000Z Ley 1/2000/1 Ley 1/2000ñ Ley 1/2000_ Ley 1/2000\u0301',
++    'Ley 0/2000 Ley 01/2000 Ley -1/2000 Le-y 1/2000 Ley 1/20-\n00',
++  ].join('; ');
++  await bloque(pool, [
++    version('Ley 8/2000'), version('Ley 9/2000', fecha, civil),
++    version(texto, fecha, penal), version('Ley 10/2000', '2026-12-15'),
++  ], 'cita', 'BOE-A-2000-4');
++  await bloque(pool, [version('Ley 1/2000', '2027-01-01')], 'futuro');
++  await bloque(pool, [], 'vacío');
++  await bloque(pool, [version('Ley 1/')], 'primero');
++  await bloque(pool, [version('2000')], 'segundo');
++  await bloque(pool, [version('Ley 1/2000')], 'parcial', civil, null);
++  await bloque(pool, [version('Ley 1/2000')], 'atrasado', 'BOE-A-2000-12');
++  await pool.query("UPDATE source_docs SET copy_updated_at = 'vieja' WHERE doc_id = 'BOE-A-2000-12'");
++  await pool.query(`INSERT INTO source_docs SELECT 'otra', doc_id, metadata, fetched_at, source_updated_at, copy_updated_at FROM source_docs;
++    INSERT INTO source_blocks SELECT 'otra', doc_id, block_id, titulo, versions, fetched_at, copy_position FROM source_blocks`);
++  const antes = await pool.query('SELECT * FROM source_blocks ORDER BY source,doc_id,block_id');
++  const r = await contarCitas(pool, fecha);
++  expect((await pool.query('SELECT * FROM source_blocks ORDER BY source,doc_id,block_id')).rows).toEqual(antes.rows);
++  expect(r).toMatchObject({ version: 1, fecha, leidos: 6, sinRedaccion: 2, sinDestino: 4, ambiguas: 2 });
++  expect(r.normas).toHaveLength(103);
++  expect(r.normas[0]).toEqual({ normaId: lec, ambito: 'Estatal', rango: 'Ley', tituloOficial: enunciado.titulo,
++    marcaCopia: marca, designacion: 'Ley 1/2000', formaOficialLarga: larga, frecuencia: 4, homonimaFueraDeAmbito: true });
++  expect(r.normas[1]).toMatchObject({ normaId: penal, frecuencia: 2, homonimaFueraDeAmbito: false });
++  expect(r.normas.slice(2, 4).map(n => n.designacion)).toEqual(['Real Decreto Legislativo 2/2000', 'Real Decreto 2/2000']);
++  expect(JSON.stringify(r)).not.toContain('subLey');
++});
++
++conBD('reserva Decreto-ley entero incluso con corte, sin sumar la cola a Ley', async ({ pool }) => {
++  await sembrar(pool);
++  await fichas(pool, [enunciado, ficha('BOE-A-2000-1', 'Real Decreto-ley', 'Real Decreto-ley 1/2000')]);
++  for (const [texto, decreto, ley] of [
++    ['Decreto-ley 1/2000', 0, 0], ['Decre-\nto-ley 1/2000', 0, 0],
++    ['Real Decreto-ley 1/2000', 1, 0], ['Ley 1/ 2000', 0, 1],
++    ['Real Decre-\nto-ley 1/2000', 1, 0], ['Decreto-\nley 1/2000', 0, 0],
++    ['Real Decreto-\nley 1/2000', 1, 0], ['Decreto-le-\ny 1/2000', 0, 0],
++  ] as const) {
++    await bloque(pool, [version(texto)]);
++    const r = await contarCitas(pool, fecha);
++    const veces = (id: string) => r.normas.find(n => n.normaId === id)?.frecuencia ?? 0;
++    expect([veces('BOE-A-2000-1'), veces(lec), r.sinDestino, r.ambiguas], texto).toEqual([decreto, ley, 0, 0]);
++    await pool.query("DELETE FROM source_blocks WHERE block_id = 'bloque'");
++  }
++});
++
++conBD('aísla cada aparición tras guion, LF o CRLF y sangría Unicode', { timeout: 30_000 }, async ({ pool }) => {
++  await sembrar(pool);
++  const real = 'BOE-A-2000-1';
++  await fichas(pool, [enunciado, ficha(real, 'Real Decreto-ley', 'Real Decreto-ley 1/2000.')]);
++  for (const fin of ['\n', '\r\n']) {
++    for (const sangria of [' ', '\t', '\u00a0', '\u202f', '\u2003', '\u00a0 ']) {
++      const corte = '-' + fin + sangria;
++      for (const [texto, decreto, ley, organica] of [
++        ['Decreto' + corte + 'ley 1/2000', 0, 0, 0],
++        ['Real Decreto' + corte + 'ley 1/2000', 1, 0, 0],
++        ['anti' + corte + 'Ley 1/2000', 0, 0, 0],
++        ['Le' + corte + 'y 1/2000', 0, 1, 0],
++        ['Le' + corte + 'y Orga\u0301nica 10/1995', 0, 0, 1],
++      ] as const) {
++        await bloque(pool, [version(texto)]);
++        const r = await contarCitas(pool, fecha);
++        const veces = (id: string) => r.normas.find(n => n.normaId === id)?.frecuencia ?? 0;
++        expect.soft([veces(real), veces(lec), veces(penal), r.sinDestino, r.ambiguas], JSON.stringify(texto))
++          .toEqual([decreto, ley, organica, 0, 0]);
++        await pool.query("DELETE FROM source_blocks WHERE block_id = 'bloque'");
++      }
++    }
++  }
++});
++
++conBD('la ficha cortada conserva la grafía en la huella y comparte la clave con la consulta', async ({ pool }) => {
++  await sembrar(pool);
++  const real = 'BOE-A-2000-1';
++  const decreto = 'Real Decre-\n\u2003to-\r\n\u202fley 1/2000';
++  const ley = 'Le-\n\u00a0 y 1/2000';
++  await fichas(pool, [ficha(real, 'Real Decreto-ley', decreto), ficha(lec, 'Ley', ley)]);
++  await bloque(pool, [version('Real Decreto-ley 1/2000, Ley 1/2000')]);
++  const r = await contarCitas(pool, fecha);
++  expect([r.ambiguas, r.sinDestino]).toEqual([0, 0]);
++  const c = crearCatalogo(r, r.normas.map(({ normaId, designacion, formaOficialLarga }) =>
++    ({ normaId, tituloCorto: designacion, formaOficialLarga, siglas: [], variantes: [] })));
++  expect(resolverForma(c, decreto)).toEqual({ estado: 'unica', normaId: real });
++  expect(resolverForma(c, ley)).toEqual({ estado: 'unica', normaId: lec });
++  await pool.query("UPDATE source_docs SET metadata = metadata || $1::jsonb WHERE doc_id = $2",
++    [JSON.stringify({ titulo: 'Ley 1/2000' }), lec]);
++  const otra = await contarCitas(pool, fecha);
++  expect(otra.huella).not.toBe(r.huella);
++  expect(otra.normas.map(n => n.frecuencia)).toEqual(r.normas.map(n => n.frecuencia));
++});
++
++conBD('contrasta prefijos y calendario en todas las fichas antes de recortar', async ({ pool }) => {
++  await sembrar(pool);
++  const titulos = [
++    'Ley 2/2000, de 29 de febrero.', 'Ley 3/2001, de 29 de febrero, de prueba',
++    'Ley 4/2000, de 31 de abril, de prueba', 'Ley 5/2000, de 4 de enero de 2000, de prueba',
++    'Ley 6/2000, de 25 de marxo, de prueba', 'Ley 7/2000, de 1 de marzo, de prueba',
++    'Ley 8/2000, de 10 de diciembre, de prueba', 'Ley 9/2000, de 1 de julio, de prueba',
++  ];
++  await fichas(pool, [enunciado, ficha('BOE-A-2000-42', 'Ley', larga.toUpperCase() + ', otra', 'Autonómico'),
++    ...titulos.map((t, i) => ficha('BOE-A-2000-' + i, 'Ley', t))]);
++  await bloque(pool, [version([enunciado.titulo, ...titulos].join(' '))]);
++  const r = await contarCitas(pool, fecha);
++  expect(r.normas.filter(x => x.normaId.startsWith('BOE-A-2000-')).map(x => x.formaOficialLarga)).toEqual([
++    'Ley 2/2000, de 29 de febrero', null, null, null, null, null, 'Ley 7/2000, de 1 de marzo',
++    'Ley 8/2000, de 10 de diciembre', 'Ley 9/2000, de 1 de julio',
++  ]);
++});
++
++conBD('reserva las cuatro incluso al límite y corta empates por id en orden binario', async ({ pool }) => {
++  await sembrar(pool, 205);
++  const r = await contarCitas(pool, fecha);
++  expect(r.normas).toHaveLength(200);
++  expect(r.normas[195]!.normaId).toBe('BOE-A-2002-1195');
++  expect(r.normas.slice(-4).map(x => x.normaId)).toEqual(obligatorias.map(x => x[0]));
++  await bloque(pool, [version('Ley Orgánica 10/1995 Ley Orgánica 10/1995')]);
++  const s = await contarCitas(pool, fecha);
++  expect(s.normas).toHaveLength(200);
++  expect(s.normas[0]!.normaId).toBe(penal);
++  expect(s.normas[196]!.normaId).toBe('BOE-A-2002-1195');
++  await bloque(pool, [version('Ley 205/2002 Ley 205/2002')], 'última');
++  const t = await contarCitas(pool, fecha);
++  expect(t.normas[0]).toMatchObject({ normaId: 'BOE-A-2002-1204', frecuencia: 3 });
++  expect(t.normas.some(n => n.normaId === 'BOE-A-2002-1195')).toBe(false);
++  await sembrar(pool, 95);
++  await expect(contarCitas(pool, fecha)).rejects.toThrow();
++  for (const [id] of obligatorias) {
++    await sembrar(pool, 100);
++    await pool.query('UPDATE source_docs SET copy_updated_at = NULL WHERE doc_id=$1', [id]);
++    await expect(contarCitas(pool, fecha)).rejects.toThrow();
++  }
++});
++
++conBD('huella repetible por tandas, con marca, ficha, bloque, fecha y versión elegida', async ({ pool }) => {
++  async function preparar(invertir: boolean) {
++    await sembrar(pool, 96, invertir);
++    await pool.query(`INSERT INTO source_blocks(source,doc_id,block_id,titulo,versions,copy_position)
++      SELECT 'boe',$1,i::text,'', $2, i%3 FROM generate_series(1,270) i ORDER BY i ${invertir ? 'DESC' : 'ASC'}`,
++    [penal, JSON.stringify([version('contenido')])]);
++    return contarCitas(pool, fecha);
++  }
++  const r = await preparar(false);
++  expect(r.leidos).toBe(271);
++  expect(r.normas).toHaveLength(100);
++  expect(r.huella).toMatch(/^[a-f0-9]{64}$/);
++  expect(await preparar(true)).toEqual(r);
++  expect(await contarCitas(pool, fecha)).not.toEqual({ ...r, huella: '0'.repeat(64) });
++  expect((await contarCitas(pool, parseIsoDate('2026-12-13'))).huella).not.toBe(r.huella);
++  let anterior = r.huella;
++  for (const sql of [
++    "UPDATE source_blocks SET versions=jsonb_set(versions,'{0,text}','\"distinto\"') WHERE block_id='99'",
++    "UPDATE source_blocks SET copy_position=55 WHERE block_id='99'",
++    "UPDATE source_docs SET source_updated_at='otra',copy_updated_at='otra' WHERE doc_id='BOE-A-1995-25444'",
++    "UPDATE source_docs SET metadata=jsonb_set(metadata,'{ambito}','\"Otro\"') WHERE doc_id='BOE-A-2002-1000'",
++  ]) {
++    await pool.query(sql);
++    if (sql.includes('ambito')) await fichas(pool, [ficha('BOE-A-2002-2000', 'Ley', 'Ley 1/2002')]);
++    const siguiente = await contarCitas(pool, fecha);
++    expect(siguiente.huella).not.toBe(anterior);
++    anterior = siguiente.huella;
++  }
++});
++
++conBD('una fila inválida aborta incluso si es futura y libera el cliente', async ({ pool }) => {
++  await sembrar(pool);
++  await expect(contarCitas(pool, '2026-02-29' as IsoDate)).rejects.toThrow();
++  for (const id of ['X' + lec, lec + 'X']) {
++    await fichas(pool, [{ ...enunciado, id }]);
++    await expect(contarCitas(pool, fecha)).rejects.toThrow();
++    await pool.query('DELETE FROM source_docs WHERE doc_id=$1', [id]);
++  }
++  const buena = version('texto', '2027-01-01');
++  for (const dato of [null, {}, [null], [{ ...buena, text: 1 }], [{ ...buena, idNorma: '' }],
++    [{ ...buena, fechaVigencia: '2027-02-29' }], [{ ...buena, fechaPublicacion: '2020-04-31' }]]) {
++    await bloque(pool, dato);
++    await expect(contarCitas(pool, fecha)).rejects.toThrow();
++    expect(pool.totalCount).toBe(pool.idleCount);
++    await pool.query("DELETE FROM source_blocks WHERE block_id='bloque'");
++  }
++  await fichas(pool, [enunciado]);
++  for (const dato of [
++    { ...enunciado, source: 'otro' }, { ...enunciado, id: penal }, { ...enunciado, titulo: ' ' },
++    { ...enunciado, rango: '' }, { ...enunciado, ambito: '' }, { ...enunciado, id: 'otro' },
++  ]) {
++    await pool.query('UPDATE source_docs SET metadata=$1 WHERE doc_id=$2', [dato, lec]);
++    await expect(contarCitas(pool, fecha)).rejects.toThrow();
++  }
++  await pool.query('UPDATE source_docs SET metadata=$1 WHERE doc_id=$2', [enunciado, lec]);
++  await pool.query("UPDATE source_docs SET source_updated_at='',copy_updated_at='' WHERE doc_id=$1", [lec]);
++  await expect(contarCitas(pool, fecha)).rejects.toThrow();
++  await pool.query('DELETE FROM source_docs WHERE doc_id=$1', [lec]);
++  await pool.query("UPDATE source_docs SET metadata=jsonb_set(metadata,'{titulo}','\"Otro\"') WHERE doc_id=$1", [civil]);
++  await expect(contarCitas(pool, fecha)).rejects.toThrow();
++  expect(pool.totalCount).toBe(pool.idleCount);
++});
++
++conBD('muestra sintética de hasta cien páginas', { timeout: 35_000 }, async ({ pool }) => {
++  await sembrar(pool);
++  const pagina = 'Según la Ley 1/2002 y la Ley Orgánica 10/1995, en el supuesto descrito.\n'.repeat(40);
++  for (const paginas of [1, 10, 25, 50, 100]) {
++    const texto = pagina.repeat(paginas);
++    await bloque(pool, [version(texto)]);
++    const inicio = performance.now();
++    const r = await contarCitas(pool, fecha);
++    const ms = performance.now() - inicio;
++    expect(r.normas.find(x => x.normaId === penal)?.frecuencia).toBe(paginas * 40);
++    console.log(JSON.stringify({ paginas, bytes: Buffer.byteLength(texto), ms }));
++    await pool.query("DELETE FROM source_blocks WHERE block_id='bloque'");
++  }
++});
++
++conBD('la huella documentada se puede reproducir sin la implementación y sin todo el historial', async ({ pool }) => {
++  await sembrar(pool);
++  await bloque(pool, [version('histórico'), version('texto á', fecha)], 'a', civil, 1);
++  await bloque(pool, [], 'b', civil, 2);
++  const leyes = Array.from({ length: 96 }, (_, i) => ['BOE-A-2002-' + (1000 + i), 'Ley', 'Ley ' + (i + 1) + '/2002']);
++  const registros = [
++    ['politica', 1, fecha, 'BOE fresco, una redacción por bloque, forma con destino estatal único'],
++    ...[...obligatorias, ...leyes].map(([id, rango, titulo]) => ['ficha', id, 'Estatal', rango, titulo, marca]),
++    ['bloque', civil, 0, 'siembra', marca, [penal, '1999-12-31', '2000-01-01', leyes.map(x => x[2]).join(', ')]],
++    ['bloque', civil, 1, 'a', marca, [penal, '1999-12-31', fecha, 'texto á']],
++    ['bloque', civil, 2, 'b', marca, null],
++  ];
++  const esperado = createHash('sha256').update(registros.map(x => JSON.stringify(x)).join('\n') + '\n').digest('hex');
++  expect((await contarCitas(pool, fecha)).huella).toBe(esperado);
++  await pool.query("UPDATE source_blocks SET versions=versions-0 WHERE block_id='a'");
++  expect((await contarCitas(pool, fecha)).huella).toBe(esperado);
++});
++
++conBD('la misma fecha con espacios duros en otra ficha también invalida la forma larga', async ({ pool }) => {
++  await sembrar(pool);
++  await fichas(pool, [enunciado, ficha('BOE-A-2000-42', 'Ley', 'Ley 1/ 2000, de 7 de enero, otra.', 'Autonómico')]);
++  await bloque(pool, [version('Ley 1/2000')]);
++  const r = await contarCitas(pool, fecha);
++  expect(r.normas.find(x => x.normaId === lec)).toMatchObject({
++    frecuencia: 1, homonimaFueraDeAmbito: true, formaOficialLarga: null,
++  });
++});

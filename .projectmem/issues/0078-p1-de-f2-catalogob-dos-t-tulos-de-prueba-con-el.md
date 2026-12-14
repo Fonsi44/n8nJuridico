@@ -1,0 +1,3 @@
+# #0078 P1 de F2-CATALOGOB. Dos títulos de prueba con el mismo prefijo fechado y un campo null permiten atribuir a la LEC la forma larga como única. Seis reproducciones en creación y carga. Contrastar la unicidad entre títulos antes de validar las propuestas. Trabajo retenido en catalogo-boe para F2-CATALOGOC.
+
+- 2026-12-14T08:56:52Z `issue`: P1 de F2-CATALOGOB. Dos títulos de prueba con el mismo prefijo fechado y un campo null permiten atribuir a la LEC la forma larga como única. Seis reproducciones en creación y carga. Contrastar la unicidad entre títulos antes de validar las propuestas. Trabajo retenido en catalogo-boe para F2-CATALOGOC. [src/comprobador/catalogo.ts:101]

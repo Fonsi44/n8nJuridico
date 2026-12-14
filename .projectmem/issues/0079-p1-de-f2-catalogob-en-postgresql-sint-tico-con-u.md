@@ -1,0 +1,3 @@
+# #0079 P1 de F2-CATALOGOB. En PostgreSQL sintético con un segundo destino estatal del número del Penal, la selección retuvo solo la obligatoria por frecuencia cero. La aparición ambigua se volvió única. En 12.504 fichas frescas locales solo una concordante. Bloquear la selección contradictoria. Trabajo retenido en catalogo-boe para F2-CATALOGOC.
+
+- 2026-12-14T08:56:52Z `issue`: P1 de F2-CATALOGOB. En PostgreSQL sintético con un segundo destino estatal del número del Penal, la selección retuvo solo la obligatoria por frecuencia cero. La aparición ambigua se volvió única. En 12.504 fichas frescas locales solo una concordante. Bloquear la selección contradictoria. Trabajo retenido en catalogo-boe para F2-CATALOGOC. [src/comprobador/contar-citas.ts:85]
