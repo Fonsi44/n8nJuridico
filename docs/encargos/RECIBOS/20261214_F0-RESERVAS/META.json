@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-RESERVAS",
+  "rama": "codex/f0-reservas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-reservas",
+  "base_oid": "46299794e4059565971c57d57daeba7e264ea6c9",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 528,
+  "segundos_despierto": 528,
+  "lineas_diff": 199,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7a7790eadae74d9e0b62dbeb2ca0e80bb65db89f3b8cf583e5fd4bb82817e05e",
+  "fin_utc": "2026-12-14T21:41:17.778Z"
+}
