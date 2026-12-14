@@ -8,8 +8,8 @@ actualizado: 2026-12-14
 
 El pre-commit y el pre-push verifican una **copia del commit sin `.git`**. Un test que llama a git en el directorio del
 repo pasa en el worktree y falla al comitear o subir (T29, T27). Si un test necesita git, crea su propio repositorio
-temporal o recibe la salida inyectada. Comprobación rápida: `GIT_DIR=/nonexistent` delante de los tests. Todo encargo
-que toque tests lo exige, y el coordinador integra verificando con `verificar.mjs push`.
+temporal o recibe la salida inyectada. Prueba con `GIT_DIR=/nonexistent pnpm test <ruta>`. Con Postgres usa
+`node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm test <ruta>`. El verificador retira las variables Git antes de lanzar el hijo (líneas 30–32 y 318–322). La integración verifica con `verificar.mjs push`.
 
 ## La lista de archivos incluye los tests que el cambio rompe
 
