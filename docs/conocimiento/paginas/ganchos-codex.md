@@ -26,7 +26,10 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
   worktree anterior a este cambio ejecutaría un `gancho.mjs` sin la acción `codex`, que sale con 2.
 - **Ensayo.** Las 624 órdenes de 75 sesiones del 14/12 no producen ninguna denegación. Se extrajeron de las llamadas
   `exec` (JavaScript que invoca `tools.exec_command`) y no incluyen las órdenes compuestas en variables.
-- **Pendiente.** Hay que comprobar en una sesión real que la llamada anidada en `exec` dispara el gancho. También si lo
-  cargan los worktrees de `lanzar` y si `apply_patch` llega al gancho y con qué forma.
+- **Comprobado en vivo (14/12).** Desde una sesión nueva en el checkout principal, con los ganchos aprobados, la llamada
+  anidada en `exec` dispara el gancho y `git -C /no-existe commit --no-verify` queda bloqueada. La aprobación se guarda
+  por ruta (`[hooks.state."<ruta>/.codex/hooks.json:…"]` en `~/.codex/config.toml`): vale para el checkout principal,
+  no para los worktrees de `lanzar`, que no ejecutan estos ganchos.
+- **Pendiente.** Comprobar si `apply_patch` llega al gancho y con qué forma.
 
 Prueba manual: `echo '<json>' | node herramientas/gancho.mjs codex`. Ver [[ganchos]] y [[mesa-redactor]].
