@@ -32,11 +32,11 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 0 · Verificaciones [X]
 
-- **F0-FUENTES** (hecha el 14/12 por coordinación Codex, común al Plan 3, pendiente de auditoría de Claude).
+- **F0-FUENTES** (hecha el 14/12 por coordinación Codex, común al Plan 3; auditada por Claude el 14/12: conforme).
   [Condiciones por fuente](../../conocimiento/paginas/reutilizacion-fuentes.md) y
   [evidencia y restricciones](../../empresa/fuentes/2026-12-14-reutilizacion.md). Cerradas las doce preguntas de la
-  [primera tanda](../../empresa/fuentes/2026-12-13-tanda1-fuentes.md). Las tres F5 y F0-BATERIAS se abren cuando
-  Claude la audite. Hasta entonces sigue `en-curso` en `tarjetas.json` (A16-07). Cada F5 queda dentro de los
+  [primera tanda](../../empresa/fuentes/2026-12-13-tanda1-fuentes.md). Auditoría de Claude (14/12): se cotejaron con
+  la web oficial la licencia y el robots del BOE y el aviso del CENDOJ. DGT, solo lectura manual a ritmo prudente. Cada F5 queda dentro de los
   límites de su canal. Siguen reservados al propietario las altas, los convenios, el gasto y las autorizaciones.
   Se revisaron la reutilización comercial, los límites, los formatos y robots de EUR-Lex, DGSJFP, Consejo de
   Estado, DGT, convenios y CENDOJ. Para F0-BATERIAS se revisaron también TEAC, exámenes oficiales con plantilla
@@ -55,8 +55,12 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   - muestra pequeña revisada por el propietario.
   [Borrador de coordinación](../specs/2026-12-14-baterias-razonamiento-design.md) entregado el 14/12,
   con [protocolo](../../evidencia/2026-12-14-baterias-protocolo.md) y
-  [controles sintéticos](../../evidencia/2026-12-14-baterias-controles.md). Quedan pendientes la auditoría de
-  Claude y la muestra del propietario. El prerregistro sigue sin cambios. La parte del comprobador es F2-BATERIA.
+  [controles sintéticos](../../evidencia/2026-12-14-baterias-controles.md). La parte del comprobador es F2-BATERIA.
+  **Auditoría de Claude (14/12): se devuelve y se parte en dos.** F0-BATERIAS queda como la batería del chat sobre
+  el BOE para F6-CHAT (600 casos ciegos con conclusión calculada desde la copia, enmienda 2 de la regla de la beta).
+  Las respuestas oficiales, el juez de otra familia, los pares sin oráculo y los lectores pasan a F0-RAZONAMIENTO.
+- **F0-RAZONAMIENTO**: la validación del razonamiento jurídico de F0-BATERIAS (DGT y DGSJFP como referencia, juez
+  de otra familia calibrado, pares sin oráculo y lectores independientes), para F6-V12. Sella su propia regla.
 
 ## Fase 1 · Índice con versión (base de todo lo demás)
 

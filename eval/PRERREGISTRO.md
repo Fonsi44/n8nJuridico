@@ -406,3 +406,22 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   esperando a la v1.2 ciega de F6-V12 (plan de empresa §12).
 - F6-V12 completa (comprobador, avisos, fuentes nuevas y validación del razonamiento) se mide después, con su
   propia regla o una versión nueva de esta, sellada antes de su batería.
+
+### Enmienda 2 de la regla de la beta (tolerancias, tamaño y gasto), antes de construir la batería (2026-12-14)
+
+- **Corrección de Claude.** «Errores técnicos ≤ 1 %» **estaba mal**: aflojaba el método vigente, que exige cero errores
+  técnicos para que una ejecución sea válida (`docs/conocimiento/paginas/metodo-evaluacion.md`). Rige el método: una
+  réplica con un error técnico es inválida y se repite una sola vez.
+- **Tolerancias** (el propietario, tras ver que con ceros en todo y 1.800 respuestas habría que fallar menos de 1 vez
+  de cada 1.000, y que hoy se falla en ~1,4 de cada 100, eligió «ceros donde duele»), peor de 3 réplicas:
+  - cero casos con P0 `cita_inventada`, `vigencia_falsa` o `jurisdiccion_ajena`;
+  - P0 `afirmo_sin_fundamento` (responder cuando tocaba abstenerse o frases sin respaldo) en ≤ 0,5 % de los casos
+    ordinarios;
+  - `tasaCitasCorrectas` ≥ 0,99 (sustituye a «= 1»);
+  - `cobertura` ≥ 0,80, sin cambios.
+- **Tamaño de la mitad ciega de F6-CHAT**: 600 casos ordinarios (480 respondibles y 120 con abstención esperada) y
+  12 canarios, en 6 materias × 6 tipos. Se generan desde la copia del BOE con la conclusión correcta calculada por
+  programa (el oro estructurado que coteja F6-JUEZ4). Las preguntas reformuladas por un modelo forman un estrato
+  declarado. La composición exacta, la semilla y la huella se sellan aquí antes de la medición.
+- **Gasto**: el propietario autoriza hasta 60 € para F6-CHAT (generación y medición), aparte del tope de F4-PALANCAS,
+  con reserva antes de cada llamada (D3).
