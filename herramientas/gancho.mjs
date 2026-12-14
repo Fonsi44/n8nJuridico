@@ -13,14 +13,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
 import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
 import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
-import { avisosContextMode } from "./lib/salud.mjs";
+import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
 
@@ -69,6 +69,21 @@ function estadoDelRepo() {
   return estadoTrabajo({ ...encargosDelRepo(), commits: git("log", "--oneline", "-5"), planActivo: activo });
 }
 
+/** D21: lanza las actualizaciones en un proceso separado, una sola vez cada 30 min; true si las lanzó. */
+function actualizarContextMode(ordenes) {
+  if (!ordenes.length) return false;
+  const dir = path.join(os.homedir(), ".cache", "n8njuridico");
+  const cerrojo = path.join(dir, "ctx-actualizar.lock");
+  try { if (Date.now() - fs.statSync(cerrojo).mtimeMs < 30 * 60_000) return false; } catch { /* sin cerrojo */ }
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(cerrojo, String(process.pid));
+  const registro = fs.openSync(path.join(dir, "ctx-actualizar.log"), "a");
+  const programa = "const {spawnSync}=require('node:child_process');for(const [c,a] of JSON.parse(process.argv[1])){" +
+    "console.log(new Date().toISOString(),c,a.join(' '));const r=spawnSync(c,a,{stdio:'inherit'});if(r.status!==0)process.exit(1)}";
+  spawn(process.execPath, ["-e", programa, JSON.stringify(ordenes)], { detached: true, stdio: ["ignore", registro, registro] }).unref();
+  return true;
+}
+
 async function inicio() {
   const [doctor, cli, npm, brief] = await Promise.all([
     salida("context-mode", ["doctor", "--agents", "claude-code", "--no-input", "-q", "--json"], 10000),
@@ -79,7 +94,11 @@ async function inicio() {
   ]);
   let checks = null;
   try { checks = JSON.parse(doctor).agents[0].checks; } catch { /* sin doctor: avisosContextMode lo dice */ }
-  const avisos = avisosContextMode({ checks, plugin: versionPlugin(), cli: cli?.trim() || null, npm: npm?.trim() || null });
+  const versiones = { plugin: versionPlugin(), cli: cli?.trim() || null, npm: npm?.trim() || null };
+  const avisos = avisosContextMode({ checks, ...versiones });
+  if (actualizarContextMode(actualizacionesContextMode(versiones))) {
+    avisos.push("context-mode: actualizando en segundo plano (registro en ~/.cache/n8njuridico/ctx-actualizar.log); el plugin se aplica al reiniciar");
+  }
   responder(respuestaInicio({ avisos, brief, estado: estadoDelRepo() }));
 }
 

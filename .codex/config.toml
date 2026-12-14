@@ -6,6 +6,12 @@ model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
 # Tope por salida de orden: lo que pase de aquí va por ctx_execute (regla 8c de los encargos).
 tool_output_token_limit = 2500
+# Coste por llamada ≈ contexto reenviado. El 14/12 la media fue de 121.000 tokens por llamada en el coordinador
+# (71 % del consumo). Compactar antes baja la media; la compactación en segundo plano evita la espera.
+model_auto_compact_token_limit = 130000
+[features.async_compaction]
+enabled = true
+model_async_compact_threshold_percent = 35
 
 # codex.mjs lanzar se niega si `codex mcp list` muestra algún servidor activo.
 

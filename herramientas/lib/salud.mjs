@@ -17,3 +17,20 @@ export function avisosContextMode({ checks, plugin, cli, npm }) {
   if (npm && cli && menor(cli, npm)) avisos.push(`context-mode: CLI ${cli} < ${npm}; npm install -g context-mode@${npm}`);
   return avisos;
 }
+
+const VERSION = /^\d+\.\d+\.\d+$/;
+
+/**
+ * D21 (propietario, 14/12: que se actualice solo): órdenes para poner al día lo que va por detrás de npm.
+ * Solo con una versión npm bien formada, que se instala exacta. El plugin se aplica al reiniciar la sesión.
+ */
+export function actualizacionesContextMode({ plugin, cli, npm }) {
+  if (!npm || !VERSION.test(npm)) return [];
+  const ordenes = [];
+  if (cli && menor(cli, npm)) ordenes.push(["npm", ["install", "-g", `context-mode@${npm}`]]);
+  if (plugin && menor(plugin, npm)) {
+    ordenes.push(["claude", ["plugin", "marketplace", "update", "context-mode"]],
+      ["claude", ["plugin", "update", "context-mode@context-mode"]]);
+  }
+  return ordenes;
+}
