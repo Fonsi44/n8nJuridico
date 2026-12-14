@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P1-CONTRATOS",
+  "rama": "codex/contrato-indice",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-contrato-indice",
+  "base_oid": "f224bb5bdbdc9be9f4006a722347dfe766b68d7f",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 448,
+  "segundos_despierto": 448,
+  "lineas_diff": 344,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "d3b1df322291ecbcb72f8f832c4d4096f0fdb7f3d75e6b97e8538863e3a21c76",
+  "fin_utc": "2026-12-14T07:25:34.887Z"
+}

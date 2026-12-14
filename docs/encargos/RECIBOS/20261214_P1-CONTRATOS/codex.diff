@@ -1,0 +1,375 @@
+diff --git a/tests/herramientas/indice-nucleo.db.test.ts b/tests/herramientas/indice-nucleo.db.test.ts
+new file mode 100644
+index 0000000..be0392f
+--- /dev/null
++++ b/tests/herramientas/indice-nucleo.db.test.ts
+@@ -0,0 +1,118 @@
++// NUEVO-PORQUE: comprobar la misma frontera en las dos instalaciones independientes de Zod.
++import type { Pool } from 'pg';
++import { expect, vi } from 'vitest';
++import * as nucleo from '../../src/indice/contrato';
++import { buscarEnIndice } from '../../src/indice/proveedor';
++import * as web from '../../web/lib/nucleo/contrato-indice';
++import { test } from '../indice/copia';
++
++const conBase = test.skipIf(!process.env.DATABASE_URL);
++// La configuración incluye tipos de la pantalla Ficha, que compila el tsconfig propio de web.
++// Cargarla en ejecución mantiene aquí solo el contrato de intercambio entre ambas raíces.
++type Proveedor = (entrada: web.ConsultaIndice) => Promise<unknown>;
++type Consumidor = (entrada: unknown) => Promise<web.RespuestaIndice>;
++const rutaConfiguracion = '../../web/config/indice';
++const { indicePorFecha }: {
++  indicePorFecha: (proveedor: Proveedor) => Consumidor | undefined;
++} = await import(rutaConfiguracion);
++const consulta = { texto: '  pension ', fecha: '2024-02-29', limite: 1 };
++const articulo = {
++  normaId: 'A', blockId: 'a1', version: 'v1', parte: 1, pasaje: 'pensión',
++  vigenteDesde: '2020-01-01', vigenteHasta: null, copiaDerogada: true, marcaCopia: 'm1',
++};
++const respuesta = { version: 1, resultados: [articulo] };
++
++type Esquema = { safeParse: (dato: unknown) => { success: boolean; data?: unknown } };
++function cotejar(origen: Esquema, copia: Esquema, datos: unknown[]) {
++  for (const dato of datos) {
++    const a = origen.safeParse(dato);
++    const b = copia.safeParse(dato);
++    expect(b.success).toBe(a.success);
++    if (a.success) expect(b.data).toStrictEqual(a.data);
++  }
++}
++
++test('ambos contratos deciden igual y entregan los mismos valores analizados', () => {
++  cotejar(nucleo.consultaIndice, web.consultaIndice, [
++    consulta, { ...consulta, texto: ' ' }, { ...consulta, pagina: 1 },
++    { ...consulta, fecha: '2023-02-29' }, { ...consulta, fecha: '29/02/2024' },
++    ...[0, 1, 1.5, '1', 50, 51].map(limite => ({ ...consulta, limite })),
++  ]);
++  const { copiaDerogada, ...resto } = articulo;
++  cotejar(nucleo.respuestaIndice, web.respuestaIndice, [
++    respuesta, { version: 1, resultados: [] }, { resultados: [] },
++    { ...respuesta, version: '1' }, { ...respuesta, version: 2 }, { ...respuesta, extra: true },
++    { version: 1, resultados: [{ ...resto, derogada: copiaDerogada }] },
++    ...[{ version: 1 }, { extra: true }, { vigenteDesde: 'ayer' }, { vigenteHasta: '2023-02-29' },
++      { vigenteHasta: '2024-02-29' }, { parte: 0 }, { marcaCopia: '' }]
++      .map(cambio => ({ version: 1, resultados: [{ ...articulo, ...cambio }] })),
++  ]);
++});
++
++function consumidor(pool: Pool) {
++  vi.stubEnv('WEB_BUSQUEDA_TEXTO', '1');
++  const buscar = indicePorFecha(async entrada => {
++    const recibida: nucleo.ConsultaIndice = JSON.parse(JSON.stringify(entrada));
++    const salida = await buscarEnIndice(pool, recibida);
++    return JSON.parse(JSON.stringify(salida));
++  });
++  if (!buscar) throw Error('Falta el consumidor de índice v1');
++  return buscar;
++}
++
++async function preparar(pool: Pool) {
++  await pool.query(`
++    INSERT INTO source_docs (source, doc_id, metadata, source_updated_at, copy_updated_at)
++    VALUES ('boe', 'A', '{}', 'm1', 'm1'), ('boe', 'B', '{}', 'm1', 'm1'),
++           ('boe', 'C', '{}', 'm2', 'm2');
++    DROP TABLE boe_trozos;
++  `);
++}
++
++async function insertar(pool: Pool, fila: nucleo.ArticuloIndice) {
++  const { normaId, blockId, version, parte, vigenteDesde, vigenteHasta, pasaje } = fila;
++  await pool.query(`
++    INSERT INTO boe_trozos_versiones
++      (id, norma_id, block_id, version, parte, vigente_desde, vigente_hasta,
++       texto, sha256, derogada, norma_copy_updated_at)
++    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'huella', true, 'm1')
++  `, [[normaId, blockId, version, parte].join('#'), normaId, blockId, version, parte,
++    vigenteDesde, vigenteHasta, pasaje]);
++}
++
++conBase('distingue la tabla sin cargar de una búsqueda sin coincidencias', { timeout: 35_000 }, async ({ pool }) => {
++  const buscar = consumidor(pool);
++  await expect(buscar(consulta)).rejects.toEqual(Error('Índice no disponible.'));
++  await preparar(pool);
++  await insertar(pool, articulo);
++  expect(await buscar({ ...consulta, texto: 'alquiler' })).toStrictEqual({ version: 1, resultados: [] });
++});
++
++conBase('cambia de versión el día exacto y excluye copias desactualizadas', { timeout: 35_000 }, async ({ pool }) => {
++  await preparar(pool);
++  const anterior = { ...articulo, vigenteHasta: consulta.fecha };
++  const siguiente = { ...articulo, version: 'v2', vigenteDesde: consulta.fecha };
++  await insertar(pool, anterior);
++  await insertar(pool, siguiente);
++  await insertar(pool, { ...articulo, normaId: 'C' });
++  const buscar = consumidor(pool);
++  const entrada = { ...consulta, limite: 10 };
++  expect(await buscar({ ...entrada, fecha: '2024-02-28' })).toStrictEqual({ version: 1, resultados: [anterior] });
++  expect(await buscar(entrada)).toStrictEqual({ version: 1, resultados: [siguiente] });
++  await pool.query("UPDATE source_docs SET source_updated_at = 'm2' WHERE doc_id = 'A'");
++  expect(await buscar(entrada)).toStrictEqual({ version: 1, resultados: [] });
++});
++
++conBase('ordena y limita por artículo tras elegir la mejor parte', { timeout: 35_000 }, async ({ pool }) => {
++  await preparar(pool);
++  const mejor = { ...articulo, normaId: 'B', parte: 2, pasaje: 'pensión pensión' };
++  const otro = { ...articulo, blockId: 'a2' };
++  await insertar(pool, { ...mejor, parte: 3 });
++  await insertar(pool, mejor);
++  await insertar(pool, { ...articulo, normaId: 'B' });
++  await insertar(pool, otro);
++  await insertar(pool, articulo);
++  const buscar = consumidor(pool);
++  expect(await buscar({ ...consulta, limite: 3 })).toStrictEqual({ version: 1, resultados: [mejor, articulo, otro] });
++  expect(await buscar({ ...consulta, limite: 2 })).toStrictEqual({ version: 1, resultados: [mejor, articulo] });
++});
+diff --git a/web/config/indice.ts b/web/config/indice.ts
+index 8b368c6..68a22a5 100644
+--- a/web/config/indice.ts
++++ b/web/config/indice.ts
+@@ -1,8 +1,62 @@
+ import { z } from "zod";
+ import type { Ficha } from "../lib/boe/articulo";
++import {
++  consultaIndice,
++  respuestaIndice,
++  type ConsultaIndice,
++  type RespuestaIndice,
++} from "../lib/nucleo/contrato-indice";
+ 
+ // El proveedor entregará hasta 21 coincidencias por página. No se conecta a source_blocks.
+ export type IndiceDelNucleo = (consulta: string, pagina: number) => Promise<Ficha[]>;
+ export function indiceDeTexto(proveedor?: IndiceDelNucleo) {
+   return z.literal("1").safeParse(process.env.WEB_BUSQUEDA_TEXTO).success ? proveedor : undefined;
+ }
++
++export type ProveedorIndiceV1 = (consulta: ConsultaIndice) => Promise<unknown>;
++
++function leerConsulta(entrada: unknown): ConsultaIndice {
++  try {
++    const consulta = consultaIndice.safeParse(entrada);
++    if (consulta.success) return consulta.data;
++  } catch {
++    // Un accesor puede lanzar incluso dentro de safeParse.
++  }
++  throw Error("Consulta de índice no válida.");
++}
++
++function leerRespuesta(salida: unknown, fecha: string, limite: number): RespuestaIndice {
++  try {
++    const respuesta = respuestaIndice.safeParse(salida);
++    if (respuesta.success && respuesta.data.resultados.length <= limite) {
++      const vistos = new Set<string>();
++      const coherente = respuesta.data.resultados.every(({ normaId, blockId, vigenteDesde, vigenteHasta }) => {
++        const clave = JSON.stringify([normaId, blockId]);
++        if (vistos.has(clave)) return false;
++        vistos.add(clave);
++        return vigenteDesde <= fecha && (vigenteHasta === null || fecha < vigenteHasta);
++      });
++      if (coherente) return respuesta.data;
++    }
++  } catch {
++    // Las excepciones de lectura también invalidan la respuesta completa.
++  }
++  throw Error("Respuesta de índice no válida.");
++}
++
++export function indicePorFecha(
++  proveedor?: ProveedorIndiceV1,
++): ((entrada: unknown) => Promise<RespuestaIndice>) | undefined {
++  if (process.env.WEB_BUSQUEDA_TEXTO !== "1" || typeof proveedor !== "function") return undefined;
++  return async (entrada) => {
++    const consulta = leerConsulta(entrada);
++    const { fecha, limite } = consulta;
++    let salida: unknown;
++    try {
++      salida = await proveedor(consulta);
++    } catch {
++      throw Error("Índice no disponible.");
++    }
++    return leerRespuesta(salida, fecha, limite);
++  };
++}
+diff --git a/web/lib/nucleo/contrato-indice.ts b/web/lib/nucleo/contrato-indice.ts
+new file mode 100644
+index 0000000..ff180b3
+--- /dev/null
++++ b/web/lib/nucleo/contrato-indice.ts
+@@ -0,0 +1,32 @@
++// NUEVO-PORQUE: compartir con la web el contrato versionado de búsqueda por fecha jurídica.
++import { z } from 'zod';
++
++export const consultaIndice = z.strictObject({
++  texto: z.string().trim().min(1),
++  fecha: z.iso.date(),
++  limite: z.int().min(1).max(50),
++});
++
++const campo = z.string().min(1);
++const articuloIndice = z.strictObject({
++  normaId: campo,
++  blockId: campo,
++  version: campo,
++  parte: z.int().positive(),
++  pasaje: campo,
++  vigenteDesde: z.iso.date(),
++  vigenteHasta: z.iso.date().nullable(),
++  copiaDerogada: z.boolean(),
++  marcaCopia: campo,
++});
++
++export const respuestaIndice = z.strictObject({
++  version: z.literal(1),
++  resultados: z.array(articuloIndice),
++});
++
++export type ConsultaIndice = z.infer<typeof consultaIndice>;
++/** copiaDerogada refleja la norma en la copia, no a la fecha consultada.
++ * marcaCopia corresponde a norma_copy_updated_at. El pasaje solo sirve para localizar el artículo. */
++export type ArticuloIndice = z.infer<typeof articuloIndice>;
++export type RespuestaIndice = z.infer<typeof respuestaIndice>;
+diff --git a/web/pruebas/indice-nucleo.test.ts b/web/pruebas/indice-nucleo.test.ts
+new file mode 100644
+index 0000000..a055b47
+--- /dev/null
++++ b/web/pruebas/indice-nucleo.test.ts
+@@ -0,0 +1,140 @@
++import { afterEach, expect, test, vi } from "vitest";
++import { indiceDeTexto, indicePorFecha, type ProveedorIndiceV1 } from "../config/indice";
++import type { ArticuloIndice, ConsultaIndice } from "../lib/nucleo/contrato-indice";
++
++const consulta = Object.freeze({ texto: "  renta  ", fecha: "2024-02-29", limite: 1 });
++const articulo: ArticuloIndice = Object.freeze({
++  normaId: "B", blockId: "a1", version: "2020-01-01~abc", parte: 2, pasaje: "  La renta  ",
++  vigenteDesde: consulta.fecha, vigenteHasta: null, copiaDerogada: true, marcaCopia: "m1:opaca",
++});
++const vacia = { version: 1, resultados: [] };
++const respuesta = { version: 1, resultados: [articulo] };
++const errorConsulta = "Consulta de índice no válida.";
++const errorRespuesta = "Respuesta de índice no válida.";
++const noDisponible = "Índice no disponible.";
++
++afterEach(() => {
++  vi.unstubAllEnvs();
++});
++
++function activar(proveedor: ProveedorIndiceV1) {
++  vi.stubEnv("WEB_BUSQUEDA_TEXTO", "1");
++  return indicePorFecha(proveedor)!;
++}
++
++test.each([undefined, "0", "true", "1"])("proveedores explícitos con bandera %s", (bandera) => {
++  vi.stubEnv("WEB_BUSQUEDA_TEXTO", bandera);
++  const antiguo = vi.fn(async () => []);
++  const nuevo = vi.fn(async () => vacia);
++  expect(indiceDeTexto()).toBeUndefined();
++  expect(indiceDeTexto(antiguo)).toBe(bandera === "1" ? antiguo : undefined);
++  expect(indicePorFecha()).toBeUndefined();
++  expect(indicePorFecha({} as ProveedorIndiceV1)).toBeUndefined();
++  expect(typeof indicePorFecha(nuevo)).toBe(bandera === "1" ? "function" : "undefined");
++  expect(antiguo).not.toHaveBeenCalled();
++  expect(nuevo).not.toHaveBeenCalled();
++});
++
++test.each([1, 50])("lee la bandera al construir y entrega una consulta recortada con límite %i", async (limite) => {
++  const proveedor = vi.fn(async () => vacia);
++  const buscar = activar(proveedor);
++  vi.stubEnv("WEB_BUSQUEDA_TEXTO", "0");
++  const entrada = Object.freeze({ ...consulta, limite });
++  expect(await buscar(entrada)).toStrictEqual(vacia);
++  expect(proveedor.mock.calls).toStrictEqual([[{ texto: "renta", fecha: consulta.fecha, limite }]]);
++});
++
++test.each([
++  { texto: "" }, { texto: "   " }, { texto: 1 }, { limite: 0 }, { limite: 1.5 },
++  { limite: 51 }, { limite: "1" }, { fecha: "2023-02-29" }, { fecha: "29/02/2024" }, { pagina: 2 },
++])("rechaza la consulta inválida antes de llamar (#%#)", async (cambio) => {
++  const proveedor = vi.fn(async () => vacia);
++  await expect(activar(proveedor)({ ...consulta, ...cambio })).rejects.toEqual(Error(errorConsulta));
++  expect(proveedor).not.toHaveBeenCalled();
++});
++
++async function comprobarFallo(
++  entrada: unknown, proveedor: ProveedorIndiceV1, mensaje: string, secreto: string, llamadas: number,
++) {
++  const registros = (["log", "warn", "error", "info", "debug", "trace"] as const)
++    .map((metodo) => vi.spyOn(console, metodo).mockImplementation(() => {}));
++  const observado = vi.fn(proveedor);
++  const fallo = await activar(observado)(entrada).catch((error: unknown) => error);
++  expect(observado).toHaveBeenCalledTimes(llamadas);
++  expect(fallo).toBeInstanceOf(Error);
++  if (!(fallo instanceof Error)) throw Error("Faltó el rechazo");
++  expect(fallo.message).toBe(mensaje);
++  expect(fallo).not.toHaveProperty("cause");
++  expect(fallo.stack).not.toContain(secreto);
++  expect(Reflect.ownKeys(fallo).sort()).toEqual(["message", "stack"]);
++  for (const registro of registros) expect(registro).not.toHaveBeenCalled();
++}
++
++test("una excepción al leer texto se queda en la validación de la consulta", async () => {
++  const secreto = "Marca de prueba de entrada que debe quedar fuera del error.";
++  const entrada = { ...consulta, get texto(): string { throw Error(secreto); } };
++  await comprobarFallo(entrada, async () => vacia, errorConsulta, secreto, 0);
++});
++
++test("una excepción al leer resultados tras resolver es un fallo de respuesta", async () => {
++  const secreto = "Marca de prueba de respuesta que debe quedar fuera del error.";
++  const salida = { version: 1, get resultados(): never { throw Error(secreto); } };
++  await comprobarFallo(consulta, async () => salida, errorRespuesta, secreto, 1);
++});
++
++test.each([true, false])("aísla el fallo del proveedor sin reintentar (síncrono %s)", async (sincrono) => {
++  const secreto = "Marca de prueba de proveedor que debe quedar fuera del error.";
++  await comprobarFallo({ ...consulta, texto: secreto }, () => {
++    if (sincrono) throw Error(secreto);
++    return Promise.reject(Error(secreto));
++  }, noDisponible, secreto, 1);
++});
++
++const { copiaDerogada, ...sinBandera } = articulo;
++test.each([
++  { resultados: [] }, { ...respuesta, version: "1" }, { ...respuesta, version: 2 },
++  { ...respuesta, extra: true }, { version: 1, resultados: {} },
++  { version: 1, resultados: [{ ...sinBandera, derogada: copiaDerogada }] },
++])("rechaza el sobre o la bandera incorrectos (#%#)", async (salida) => {
++  await expect(activar(async () => salida)(consulta)).rejects.toEqual(Error(errorRespuesta));
++});
++
++test.each([
++  { extra: 1 }, { parte: 0 }, { parte: -1 }, { parte: 1.5 }, { parte: "1" },
++  { normaId: "" }, { blockId: "" }, { version: "" }, { pasaje: "" }, { marcaCopia: "" },
++  { normaId: 1 }, { blockId: 1 }, { version: 1 }, { pasaje: 1 }, { marcaCopia: 1 },
++  { copiaDerogada: "true" }, { vigenteDesde: "ayer" }, { vigenteHasta: "2023-02-29" },
++  { vigenteDesde: "2024-03-01" }, { vigenteHasta: consulta.fecha }, { vigenteHasta: "2024-02-28" },
++])("un artículo inválido invalida la lista entera (#%#)", async (cambio) => {
++  const malo = { ...articulo, normaId: "A", vigenteDesde: "2020-01-01", ...cambio };
++  const buscar = activar(async () => ({ version: 1, resultados: [articulo, malo] }));
++  await expect(buscar({ ...consulta, limite: 2 })).rejects.toEqual(Error(errorRespuesta));
++});
++
++test.each([{ parte: 3 }, { version: "otra" }])("la identidad se repite aunque cambie la parte o versión (#%#)", async (cambio) => {
++  const buscar = activar(async () => ({ version: 1, resultados: [articulo, { ...articulo, ...cambio }] }));
++  await expect(buscar({ ...consulta, limite: 2 })).rejects.toEqual(Error(errorRespuesta));
++});
++
++test("conserva valores, orden y parejas distintas al límite, y devuelve la copia analizada", async () => {
++  const primero = Object.freeze({ ...articulo, normaId: "A#B", blockId: "C" });
++  const segundo = Object.freeze({ ...articulo, normaId: "A", blockId: "B#C", vigenteHasta: "2024-03-01" });
++  const salida = Object.freeze({ version: 1, resultados: Object.freeze([primero, segundo, articulo]) });
++  const buscar = activar(async () => salida);
++  const recibida = await buscar({ ...consulta, limite: 3 });
++  expect(recibida).toStrictEqual(salida);
++  expect(recibida.resultados[0]).not.toBe(primero);
++  await expect(buscar({ ...consulta, limite: 2 })).rejects.toEqual(Error(errorRespuesta));
++});
++
++test.each(["fecha", "limite"])("el proveedor no puede ampliar %s al modificar la consulta", async (campo) => {
++  const buscar = activar(async (entrada: ConsultaIndice) => {
++    entrada.fecha = "2024-03-01";
++    entrada.limite = 2;
++    const resultados = campo === "fecha"
++      ? [{ ...articulo, vigenteDesde: entrada.fecha }]
++      : [articulo, { ...articulo, blockId: "a2" }];
++    return { version: 1, resultados };
++  });
++  await expect(buscar(consulta)).rejects.toEqual(Error(errorRespuesta));
++});

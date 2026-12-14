@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F2-CATALOGO",
+  "rama": "codex/catalogo-boe",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-catalogo-boe",
+  "base_oid": "584f68289894eff206d3992751cca279f51f7009",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 2053,
+  "segundos_despierto": 2053,
+  "lineas_diff": 1171,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "01bc74180fc323d24a12acc552f81924ee225c994189ee37d77d4188b70b8300",
+  "fin_utc": "2026-12-14T07:26:58.815Z"
+}
