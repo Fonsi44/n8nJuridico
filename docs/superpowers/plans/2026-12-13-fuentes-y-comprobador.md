@@ -59,6 +59,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   **Auditoría de Claude (14/12): se devuelve y se parte en dos.** F0-BATERIAS queda como la batería del chat sobre
   el BOE para F6-CHAT (600 casos ciegos con conclusión calculada desde la copia, enmienda 2 de la regla de la beta).
   Las respuestas oficiales, el juez de otra familia, los pares sin oráculo y los lectores pasan a F0-RAZONAMIENTO.
+  Segunda auditoría (14/12, sobre c807b5d): criterios conformes; se devuelve por la custodia (temporal, con semilla
+  del propietario), el generador en el repo, la viabilidad por cruce y los errores técnicos frente a #0009.
 - **F0-RAZONAMIENTO**: la validación del razonamiento jurídico de F0-BATERIAS (DGT y DGSJFP como referencia, juez
   de otra familia calibrado, pares sin oráculo y lectores independientes), para F6-V12. Sella su propia regla.
 
