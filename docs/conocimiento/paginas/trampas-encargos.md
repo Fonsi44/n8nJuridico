@@ -1,6 +1,6 @@
 ---
 titulo: Trampas comprobadas al integrar encargos de Codex
-fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs]
+fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md]
 actualizado: 2026-12-14
 ---
 
@@ -39,5 +39,16 @@ dio 301/301 antes de `1f276de`. Anota ambos resultados. Conserva los eventos y l
 En el núcleo, `pnpm mutar` encola Stryker. Para que la mutación focal use una base temporal, ejecuta
 `node herramientas/verificar.mjs producto pnpm mutar --mutate <fuente>` y comprueba la limpieza de
 `verif_*`. En `pnpm test <ruta>` la ruta va después del nombre del script sin un separador `--` intermedio.
+
+## Repetición de pruebas
+
+En G-MFA-REINSCRIPCION, cinco mutantes que agotaron el tiempo sobrevivieron al repetir. Compara
+los identificadores, las líneas y el código de los dos informes. Excluye del cálculo las esperas
+agotadas. Compara los nombres de los esquemas temporales antes y después de las pruebas de web.
+En P1-INVITACION-UIB, localizar el aviso en su formulario permitió probar hasta la retirada (6/6).
+
+En D4-FIRMA, Chrome quitó `open` al cerrar y entregó `close` tras reabrir el diálogo. Simula ese
+orden con `fetch` y `blob()` pendientes. El cambio de clave de React también reinició el nombre de
+copia en Word. Repite el recorrido con `PRUEBA_CONEXIONES=1` en el entorno sintético.
 
 Ver [[encargos-codex]].

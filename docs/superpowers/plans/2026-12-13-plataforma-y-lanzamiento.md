@@ -59,7 +59,9 @@ seguridad, operación y pilotos, para abrir la beta completa.
   el canje de un solo uso, la retirada y la pérdida de acceso. Cierre conjunto con las dos tarjetas de invitación.
 - **P1-INVITACION-RECORRIDOS**: los seis recorridos que incorporan miembros pasan por la invitación y su aceptación
   (`invitarYAceptar` en `web/recorridos/utiles.ts`). Se dio por hecha con 5/6 por error (#0062).
-  Se exigen 6/6 y la suite completa en la reparación (#0051).
+  Cierre conjunto el 14/12 tras P1-INVITACION-UIB (#0051 y #0062). En su árbol se comprobaron los seis casos
+  y la suite completa (146/146). El sexto lee el código visible, comprueba el rechazo del segundo canje y
+  la pérdida de acceso tras la retirada. Véase [la revisión](../../encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md).
 - **P1-CUENTA-UI**: mensajes de 429 en el alta y el inicio y la acción «Cerrar todas las sesiones» de P1-CUENTA.
 - **P1-CONTRATOS** (no se fija un contrato antes de tener al productor, F1-PROVEEDOR del Plan 5): contratos versionados entre web y núcleo (índice con versión del Plan 5, comprobador, eventos del
   chat, coste); la web ya está en `main` (`daf9142`), así que el contrato se versiona dentro del mismo árbol. Se cierra

@@ -69,6 +69,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **G-APROBACION-PERSISTIR**: persistir aprobaciones e invalidaciones tras G-AISLAMIENTO (partida de G-APROBACION).
 - **G-SALIDA-MIGRAR**: mover a la puerta los llamadores de A que hoy importan el cliente (`src/llm/provider.ts`,
   `src/llm/anthropic.ts`, `eval/cli.ts` y los embeddings) y vaciar la lista de excepciones del test de arquitectura.
+  Tras G-SALIDA-RED y F4-LIMITE, inyectar en el chat el contador de entrada a través de la puerta autorizada.
+  Hasta entonces el chat se abstendrá si la estimación exige un recuento y falta el contador.
 - **G-APROBACION**: aprobación vinculada a huellas (pasajes, diccionario, política, detectores, OCR) e invalidación.
 - **G-REGISTROS**: registro por lista permitida; corregir que el chat registre mensajes y trazas (`src/pipeline/run.ts`,
   del carril A: lo encarga el carril A con la regla de B).
@@ -86,6 +88,7 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   La descripción anterior atribuía por error la recuperación y el restablecimiento a esta entrega (#0066).
 - **G-MFA-REINSCRIPCION**: reinscribir el factor desde un reto abierto con un código de recuperación o TOTP.
   Cerrar las demás sesiones al confirmar el nuevo factor. Regenerar códigos con TOTP conserva el factor y las sesiones.
+  Integrado el servidor el 14/12. La pantalla y la recuperación con varias membresías se comprueban por separado.
 - **G-MFA-UI-RECUPERACION**: mostrar los códigos de recuperación, ofrecer «usar un código» y el restablecimiento
   por el titular. Tras G-MFA-UI, G-MFA-RECUPERACION, G-MFA-REINSCRIPCION y la reparación de invitaciones del equipo.
 - **G-MFA-MULTI**: procedimiento de recuperación del segundo factor para quien pertenece a varios despachos.

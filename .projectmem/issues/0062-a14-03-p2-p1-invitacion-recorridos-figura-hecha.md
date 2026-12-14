@@ -1,3 +1,4 @@
 # #0062 A14-03 (P2): P1-INVITACION-RECORRIDOS figura hecha con cinco de los seis casos exigidos; el sexto (expedientes.spec.ts:48) pasa a P1-INVITACION-UI. Dueño: coordinador (estado de la tarjeta o nota en el plan).
 
 - 2026-12-13T23:11:52Z `issue`: A14-03 (P2): P1-INVITACION-RECORRIDOS figura hecha con cinco de los seis casos exigidos; el sexto (expedientes.spec.ts:48) pasa a P1-INVITACION-UI. Dueño: coordinador (estado de la tarjeta o nota en el plan). [herramientas/tarjetas.json]
+- 2026-12-14T00:43:31Z `fix`: A14-03 corregida tras devolver a en-curso P1-INVITACION-RECORRIDOS y verificar los seis casos junto a P1-INVITACION-UI y UIB en c4bd997. RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md documenta las negativas de permisos y la suite de 146. Se cierra ahora el conjunto. [docs/superpowers/plans/2026-12-13-plataforma-y-lanzamiento.md]
