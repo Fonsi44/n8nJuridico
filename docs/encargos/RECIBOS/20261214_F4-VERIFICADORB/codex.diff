@@ -1,0 +1,694 @@
+diff --git a/eval/diagnostico-verificador.ts b/eval/diagnostico-verificador.ts
+new file mode 100644
+index 0000000..8ced632
+--- /dev/null
++++ b/eval/diagnostico-verificador.ts
+@@ -0,0 +1,199 @@
++// NUEVO-PORQUE: reproduce localmente las dos pérdidas de información sin ampliar el informe ordinario.
++import { isDeepStrictEqual } from 'node:util';
++import { parseIsoDate } from '../src/domain/types';
++import { createAnthropicProvider, type AnthropicClient } from '../src/llm/anthropic';
++import { createMemorySpendStore } from '../src/llm/budget';
++import type { LlmProvider } from '../src/llm/provider';
++import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
++import { createRunQuestion } from '../src/pipeline/run';
++import { parseVerificacion, VerificacionSchema, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
++import type { SourceConnector } from '../src/sources/types';
++import { describirRespuesta, limitarModeloEval } from './run';
++
++type Parada = 'end_turn' | 'max_tokens';
++type Resultado = 'sin_evidencia' | 'answer';
++type Caso = { escenario: string; texto: string; fin?: Parada; control?: Resultado };
++type Invalida = {
++  escenario: string;
++  salida: string;
++  motivoParada: Parada;
++  categoria: 'json_invalido' | 'esquema_invalido';
++  bytes: number;
++};
++type Control = { escenario: string; resultado: Resultado };
++interface InformePrivado {
++  version: 1;
++  sintetico: true;
++  invalidas: Invalida[];
++  controles: Control[];
++}
++
++const pregunta = '¿Qué exige la norma ficticia para los depósitos?';
++const texto = 'Los depósitos de la sala requieren un justificante de entrega.';
++const fecha = '2026-03-01';
++
++function escenarios(): Caso[] {
++  const no = { responde: false, refs: [], motivo: 'Prueba', fragmento: '' };
++  const si = { ...no, responde: true, refs: ['E1'], fragmento: texto };
++  return [
++    { escenario: 'vacia', texto: '' },
++    { escenario: 'tope', texto: '{"responde":', fin: 'max_tokens' },
++    { escenario: 'sintaxis', texto: '{"responde":' },
++    { escenario: 'incompleta', texto: JSON.stringify({ responde: false }) },
++    { escenario: 'tipo', texto: JSON.stringify({ ...no, responde: 'false' }) },
++    { escenario: 'extra', texto: '  ' + JSON.stringify({ ...no, otra: 'Señal ñ, 漢' }) + '\r\n' },
++    { escenario: 'negativa', texto: JSON.stringify(no), control: 'sin_evidencia' },
++    { escenario: 'no_literal', texto: JSON.stringify({ ...si, fragmento: 'Falta' }), control: 'sin_evidencia' },
++    { escenario: 'positiva', texto: JSON.stringify(si), control: 'answer' },
++  ];
++}
++
++function fuente(): SourceConnector {
++  const base = parseIsoDate('2021-01-01');
++  const id = 'NORMA-FICTICIA';
++  const norma = {
++    source: 'boe' as const, id, titulo: 'Régimen ficticio de depósitos', rango: 'Ley', ambito: 'Estatal',
++    fechaVigencia: base, vigenciaAgotada: false, fechaDerogacion: null, anulada: false,
++    fechaActualizacion: base, url: 'https://example.invalid/ficticia', urlEli: null,
++  };
++  const bloque = {
++    source: 'boe' as const, normaId: id, blockId: 'a1', titulo: 'Artículo 1. Depósitos.',
++    versions: [{ idNorma: id, fechaVigencia: base, fechaPublicacion: base, text: texto }],
++  };
++  return {
++    source: 'boe', search: async () => [norma], getMetadata: async () => norma,
++    getIndex: async () => [bloque], getBlock: async () => bloque, getFullText: async () => [bloque],
++  };
++}
++
++function simular(sistema: string, caso: Caso) {
++  if (sistema === PLANNER_SYSTEM) return JSON.stringify({
++    standaloneQuestion: pregunta, ambito: 'civil', refDate: fecha, normasCandidatas: [],
++    searches: [{ source: 'boe', tituloWords: ['depósitos'], textoPhrases: [] }], keyTerms: ['depósitos'],
++  });
++  if (sistema === WRITER_SYSTEM) return '«' + texto + '» [E1]';
++  if (sistema === VERIFIER_SYSTEM) return caso.texto;
++  throw new Error();
++}
++
++type Crear = AnthropicClient['messages']['create'];
++function clienteSintetico(caso: Caso, etapas: string[]): AnthropicClient {
++  return {
++    beta: { messages: { async create() { throw new Error(); } } },
++    messages: { async create(p) {
++      const sistema = Array.isArray(p.system) ? p.system[0]!.text : '';
++      etapas.push(sistema);
++      const bruto = simular(sistema, caso);
++      const fin = sistema === VERIFIER_SYSTEM && caso.fin ? caso.fin : 'end_turn';
++      return {
++        content: [bruto.slice(0, 4), bruto.slice(4)].map(text => ({ type: 'text', text, citations: null })),
++        stop_reason: fin, usage: { input_tokens: 10, output_tokens: fin === 'max_tokens' ? 1000 : 10 },
++      };
++    } },
++  };
++}
++
++function instrumentar(caso: Caso) {
++  const etapas: string[] = [];
++  const cliente = clienteSintetico(caso, etapas);
++  const proveedor = createAnthropicProvider(cliente, createMemorySpendStore(), {
++    model: 'fixture', budget: 1, prices: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 },
++  });
++
++  let incompleto = false;
++  function frontera<P, R, T>(sistema: (p: P) => string, delegar: (p: P) => Promise<R>, observar: (r: R) => T) {
++    const entradas: string[] = [];
++    let devolucion: T | undefined;
++    return {
++      async llamar(p: P) {
++        try {
++          const etapa = sistema(p);
++          // Reservar V antes del await impide que dos llamadas en vuelo compartan la observación.
++          if (etapa === VERIFIER_SYSTEM && entradas.includes(etapa)) throw new Error();
++          entradas.push(etapa);
++          const respuesta = await delegar(p);
++          if (etapa === VERIFIER_SYSTEM) devolucion = observar(respuesta);
++          return respuesta;
++        } catch {
++          incompleto = true;
++          throw new Error('Diagnóstico sintético incompleto');
++        }
++      },
++      leer(ruta: string[]) {
++        if (!isDeepStrictEqual(entradas, ruta)) throw new Error();
++        return devolucion;
++      },
++    };
++  }
++
++  const mensajes = frontera(
++    (p: Parameters<Crear>[0]) => Array.isArray(p.system) ? p.system[0]!.text : '',
++    cliente.messages.create, mensaje => mensaje.stop_reason,
++  );
++  cliente.messages.create = mensajes.llamar;
++  const solicitudes = frontera(
++    (p: Parameters<LlmProvider['complete']>[0]) => p.system,
++    p => proveedor.complete(p), valor => valor,
++  );
++  const observador: LlmProvider = { complete: solicitudes.llamar };
++  return {
++    llm: limitarModeloEval(observador, 'fixture', async () => 1),
++    leer() {
++      const ruta = [PLANNER_SYSTEM, VERIFIER_SYSTEM];
++      if (caso.control === 'answer') ruta.push(WRITER_SYSTEM);
++      if (incompleto || !isDeepStrictEqual(etapas, ruta)) throw new Error();
++      const parada = mensajes.leer(ruta);
++      const salida = solicitudes.leer(ruta);
++      if (typeof salida !== 'string' || (parada !== 'max_tokens' && parada !== 'end_turn')) throw new Error();
++      return { salida, motivoParada: parada };
++    },
++  };
++}
++
++function clasificar(salida: string): Invalida['categoria'] {
++  let valor: unknown;
++  try {
++    valor = JSON.parse(salida);
++  } catch (error) {
++    if (error instanceof SyntaxError) return 'json_invalido';
++    throw error;
++  }
++  if (VerificacionSchema.safeParse(valor).success) throw new Error();
++  return 'esquema_invalido';
++}
++
++async function ensayar(caso: Caso): Promise<Invalida | Control> {
++  const { llm, leer } = instrumentar(caso);
++  const ejecutar = createRunQuestion({
++    llm, connectors: [fuente()], today: () => parseIsoDate(fecha),
++    maxEvidence: 8, failedRatioThreshold: 0.3, verificador: true,
++  });
++  const { escenario } = caso;
++  const respuesta = await ejecutar({ question: pregunta, history: [] }, () => {});
++  const detalle = describirRespuesta(escenario, respuesta);
++  const { salida, motivoParada } = leer();
++  if (parseVerificacion(salida) !== null) {
++    const resultado = detalle.kind === 'answer' ? detalle.kind : detalle.reason;
++    if (resultado !== caso.control) throw new Error();
++    return { escenario, resultado };
++  }
++  const causa = { sitio: 'verificador_invalido', clase: 'salida_invalida', estadoHttp: null };
++  if (caso.control || detalle.kind !== 'abstention' || detalle.reason !== 'llm_no_disponible' || !isDeepStrictEqual(detalle.causaTecnica, causa)) {
++    throw new Error();
++  }
++  return { escenario, salida, motivoParada, categoria: clasificar(salida), bytes: Buffer.byteLength(salida, 'utf8') };
++}
++
++export async function diagnosticarVerificadorSintetico(): Promise<InformePrivado> {
++  try {
++    const filas = await Promise.all(escenarios().map(ensayar));
++    const informe: InformePrivado = { version: 1, sintetico: true, invalidas: [], controles: [] };
++    for (const fila of filas) {
++      if ('salida' in fila) informe.invalidas.push(fila);
++      else informe.controles.push(fila);
++    }
++    return informe;
++  } catch {
++    throw new Error('Diagnóstico sintético incompleto');
++  }
++}
+diff --git a/tests/eval/diagnostico-verificador.test.ts b/tests/eval/diagnostico-verificador.test.ts
+new file mode 100644
+index 0000000..b3ead5e
+--- /dev/null
++++ b/tests/eval/diagnostico-verificador.test.ts
+@@ -0,0 +1,483 @@
++// NUEVO-PORQUE: contrasta las dos devoluciones reales sin mostrar el contenido privado en los fallos.
++import { globSync, readFileSync } from 'node:fs';
++import { inspect, isDeepStrictEqual } from 'node:util';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { diagnosticarVerificadorSintetico as diagnosticar } from '../../eval/diagnostico-verificador';
++import * as evaluacion from '../../eval/run';
++import * as registro from '../../src/core/registro';
++import * as adaptador from '../../src/llm/anthropic';
++import type { LlmProvider } from '../../src/llm/provider';
++import * as verificador from '../../src/pipeline/verificador';
++import * as pipeline from '../../src/pipeline/run';
++import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
++import { VERIFIER_SYSTEM, VERIFICACION_JSON_SCHEMA } from '../../src/pipeline/verificador';
++
++type Crear = adaptador.AnthropicClient['messages']['create'];
++type Mensaje = Awaited<ReturnType<Crear>>;
++type Informe = Awaited<ReturnType<typeof diagnosticar>>;
++const proveedor = adaptador.createAnthropicProvider;
++const ejecutar = pipeline.createRunQuestion;
++const limitar = evaluacion.limitarModeloEval;
++const describir = evaluacion.describirRespuesta;
++const causa = { sitio: 'verificador_invalido', clase: 'salida_invalida', estadoHttp: null };
++const fallo = 'Diagnóstico sintético incompleto';
++
++function oraculo() {
++  const filas = [
++    ['', 'vacia'], ['{"responde":', 'tope'], ['{"responde":', 'sintaxis'],
++    ['{"responde":false}', 'incompleta'],
++    ['{"responde":"false","refs":[],"motivo":"Prueba","fragmento":""}', 'tipo'],
++    ['  {"responde":false,"refs":[],"motivo":"Prueba","fragmento":"","otra":"Señal ñ, 漢"}\r\n', 'extra'],
++  ] as const;
++  const invalidas = filas.map(([salida, escenario], i) => ({
++    escenario, salida: String(salida), bytes: new TextEncoder().encode(salida).length,
++    motivoParada: i === 1 ? 'max_tokens' : 'end_turn',
++    categoria: i < 3 ? 'json_invalido' : 'esquema_invalido',
++  }));
++  const controles = ['negativa', 'no_literal', 'positiva'].map((escenario, i) => ({
++    escenario, resultado: i === 2 ? 'answer' : 'sin_evidencia',
++  }));
++  return { version: 1, sintetico: true, invalidas, controles };
++}
++
++function cotejar(real: Informe, esperado = oraculo()) {
++  expect(isDeepStrictEqual(real.controles, esperado.controles)).toBe(true);
++  expect(real.invalidas.length).toBe(6);
++  esperado.invalidas.forEach((fila, i) => {
++    expect(isDeepStrictEqual(real.invalidas[i], fila), fila.escenario).toBe(true);
++  });
++  expect(isDeepStrictEqual(real, esperado)).toBe(true);
++}
++
++beforeEach(() => {
++  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Sin red'); }));
++  for (const metodo of ['log', 'info', 'warn', 'error', 'debug', 'dir', 'trace'] as const) {
++    vi.spyOn(console, metodo).mockImplementation(() => {});
++  }
++  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
++  vi.spyOn(registro, 'registrar');
++});
++afterEach(() => {
++  try {
++    expect(vi.mocked(fetch).mock.calls.length).toBe(0);
++  } finally {
++    vi.restoreAllMocks();
++    vi.unstubAllGlobals();
++  }
++});
++
++type Cambios = {
++  crear?: (real: Crear, instancia: number) => Crear;
++  mensaje?: (m: Mensaje, sistema: string, instancia: number) => Promise<Mensaje> | Mensaje;
++  completar?: (p: LlmProvider, sistema: string, instancia: number) => LlmProvider;
++  limitarCon?: (llm: LlmProvider, instancia: number) => LlmProvider;
++};
++
++function observar({ mensaje, completar, crear: adaptar, limitarCon }: Cambios = {}) {
++  const publicos: unknown[] = [];
++  const entradas: number[] = [];
++  const interceptados: unknown[] = [];
++  function interceptar(e: unknown): never {
++    interceptados.push(e);
++    publicos.push(e);
++    throw e;
++  }
++  const mensajes: Mensaje[][] = [];
++  const rutas: string[][] = [];
++  const bloques: boolean[] = [];
++  const peticiones: boolean[] = [];
++  vi.spyOn(adaptador, 'createAnthropicProvider').mockImplementation((cliente, gasto, config) => {
++    const etapas: string[] = [];
++    const recibidos: Mensaje[] = [];
++    mensajes.push(recibidos);
++    const instancia = rutas.push(etapas);
++    const crear = cliente.messages.create;
++    cliente.messages.create = async p => {
++      const sistema = Array.isArray(p.system) ? p.system[0]!.text : '';
++      etapas.push(sistema);
++      const m = await crear(p);
++      recibidos.push(m);
++      const textos = m.content.flatMap(b => b.type === 'text' ? [b.text] : []);
++      bloques.push(textos.length === 2 && textos[0] === textos.join('').slice(0, 4));
++      return mensaje ? mensaje(m, sistema, instancia) : m;
++    };
++    if (adaptar) cliente.messages.create = adaptar(cliente.messages.create, instancia);
++    const real = proveedor(cliente, gasto, config);
++    let instalado = false;
++    return { complete(p) {
++      // Al entrar al proveedor, el diagnóstico ya ha instalado la barrera del cliente.
++      if (!instalado) {
++        instalado = true;
++        const efectivo = cliente.messages.create;
++        cliente.messages.create = async args => {
++          if (Array.isArray(args.system) && args.system[0]!.text === VERIFIER_SYSTEM) entradas.push(instancia);
++          try { return await efectivo(args); } catch (e) { return interceptar(e); }
++        };
++      }
++      if (p.system === VERIFIER_SYSTEM) {
++        peticiones.push(p.maxTokens === 1000 && isDeepStrictEqual(p.jsonSchema, VERIFICACION_JSON_SCHEMA));
++      }
++      return (completar ? completar(real, p.system, instancia) : real).complete(p);
++    } };
++  });
++  vi.spyOn(evaluacion, 'limitarModeloEval').mockImplementation((llm, ...args) => {
++    const observado: LlmProvider = { async complete(p) {
++      try { return await llm.complete(p); } catch (e) { return interceptar(e); }
++    } };
++    const real = limitar(limitarCon ? limitarCon(observado, rutas.length) : observado, ...args);
++    return { async complete(p) {
++      try { return await real.complete(p); }
++      catch (e) { publicos.push(e); throw e; }
++    } };
++  });
++  const eventos: string[] = [];
++  vi.spyOn(pipeline, 'createRunQuestion').mockImplementation(deps => {
++    const real = ejecutar(deps);
++    return async (q, emit) => {
++      const r = await real(q, evento => {
++        publicos.push(evento);
++        eventos.push(evento.type);
++        emit(evento);
++      });
++      publicos.push(r);
++      return r;
++    };
++  });
++  const detalles = vi.spyOn(evaluacion, 'describirRespuesta').mockImplementation((...args) => {
++    const detalle = describir(...args);
++    publicos.push(detalle);
++    return detalle;
++  });
++  return { mensajes, rutas, bloques, peticiones, eventos, detalles, publicos, entradas, interceptados };
++}
++
++function sinFugas(publicos: unknown[], marca: string) {
++  const canales = [vi.mocked(process.stderr.write).mock.calls, vi.mocked(registro.registrar).mock.calls, ...(['log', 'info', 'warn', 'error', 'debug', 'dir', 'trace'] as const)
++    .map(nombre => vi.mocked(console[nombre]).mock.calls)];
++  const contenido = inspect([publicos, canales], { showHidden: true, depth: null, maxStringLength: null, maxArrayLength: null });
++  expect(contenido.includes(marca), 'fuga por un canal observable').toBe(false);
++}
++
++it('mantiene las seis abstenciones y solo audita la positiva literal', async () => {
++  const { rutas, bloques, peticiones, eventos, detalles, publicos } = observar();
++  const informe = await diagnosticar();
++  const pv = [PLANNER_SYSTEM, VERIFIER_SYSTEM];
++  expect(isDeepStrictEqual(rutas, [...Array(8).fill(pv), [...pv, WRITER_SYSTEM]])).toBe(true);
++  expect(bloques.length === 19 && bloques.every(Boolean)).toBe(true);
++  expect(peticiones.length === 9 && peticiones.every(Boolean)).toBe(true);
++  expect(eventos.filter(e => e === 'fetching').length).toBe(9);
++  expect(eventos.filter(e => e === 'auditing').length).toBe(1);
++  contrastarProyecciones(detalles.mock.results.flatMap(r => r.type === 'return' ? [r.value] : []));
++  sinFugas(publicos, 'Señal');
++  cotejar(informe);
++});
++
++function contrastarProyecciones(filas: ReturnType<typeof describir>[]) {
++  expect(filas.length).toBe(9);
++  const esperado = oraculo();
++  for (const { escenario } of esperado.invalidas) {
++    const d = filas.find(f => f.caseId === escenario);
++    expect(d?.kind === 'abstention' && d.reason === 'llm_no_disponible' && isDeepStrictEqual(d.causaTecnica, causa), escenario).toBe(true);
++  }
++  for (const { escenario, resultado } of esperado.controles) {
++    const d = filas.find(f => f.caseId === escenario);
++    expect((d?.kind === 'abstention' ? d.reason : d?.kind) === resultado, escenario).toBe(true);
++  }
++}
++
++function reemplazo(salida: string, stop_reason: Mensaje['stop_reason']): NonNullable<Cambios['mensaje']> {
++  return (m, sistema) => {
++    const bloque = (text: string) => ({ type: 'text' as const, text, citations: null });
++    if (sistema !== VERIFIER_SYSTEM) {
++      return { ...m, stop_reason: 'stop_sequence', content: [...m.content, { type: 'thinking', thinking: 'señuelo', signature: '' }] };
++    }
++    return { ...m, stop_reason, content: [bloque(salida.slice(0, 4)),
++      { type: 'thinking', thinking: 'señuelo', signature: '' }, bloque(salida.slice(4))] };
++  };
++}
++
++function cambiar(mensaje: NonNullable<Cambios['mensaje']>): NonNullable<Cambios['mensaje']> {
++  return (m, sistema, i) => sistema === VERIFIER_SYSTEM && i !== 1 ? m : mensaje(m, sistema, i);
++}
++
++it('lee la parada del mensaje sustituido y concatena solo texto', async () => {
++  const salida = 'privado-cliente ñ{';
++  const { publicos } = observar({ mensaje: cambiar(reemplazo(salida, 'max_tokens')) });
++  const esperado = oraculo();
++  Object.assign(esperado.invalidas[0]!, { salida, bytes: Buffer.byteLength(salida), motivoParada: 'max_tokens' });
++  cotejar(await diagnosticar(), esperado);
++  sinFugas(publicos, 'privado-cliente');
++});
++
++it('clasifica la devolución de complete incluso si difiere del cliente', async () => {
++  const salida = '  ["privado-proveedor"]\r\n';
++  const { publicos } = observar({ completar: (real, sistema) => ({ async complete(p) {
++    const texto = await real.complete(p);
++    return sistema === VERIFIER_SYSTEM && texto === '' ? salida : texto;
++  } }) });
++  const esperado = oraculo();
++  Object.assign(esperado.invalidas[0]!, { salida, bytes: Buffer.byteLength(salida), categoria: 'esquema_invalido' });
++  cotejar(await diagnosticar(), esperado);
++  sinFugas(publicos, 'privado-proveedor');
++});
++
++it('separa invocaciones y escenarios aunque terminen en orden inverso', async () => {
++  let soltar!: () => void;
++  const espera = new Promise<void>(resolve => { soltar = resolve; });
++  observar({ mensaje: async (m, sistema, i) => {
++    if (sistema !== VERIFIER_SYSTEM || ![1, 10].includes(i)) return m;
++    if (i === 1) await espera;
++    return reemplazo('privado-' + i, i === 1 ? 'max_tokens' : 'end_turn')(m, sistema, i);
++  } });
++  const primera = diagnosticar();
++  const segunda = await diagnosticar().finally(soltar);
++  const inicial = await primera;
++  const esperado = oraculo();
++  Object.assign(esperado.invalidas[0]!, { salida: 'privado-1', bytes: 9, motivoParada: 'max_tokens' });
++  cotejar(inicial, esperado);
++  inicial.invalidas[2]!.salida = '';
++  inicial.controles.pop();
++  Object.assign(esperado.invalidas[0]!, { salida: 'privado-10', bytes: 10, motivoParada: 'end_turn' });
++  cotejar(segunda, esperado);
++});
++
++const marcas = ['FalloSinteticoV', 'privado-fallo', 'causa-reservada-v'];
++function privado() {
++  return Object.assign(new Error(marcas[1], { cause: marcas[2] }), { name: marcas[0] });
++}
++
++function fijo(e: unknown) {
++  return e instanceof Error && e.name === 'Error' && e.message === fallo && !('cause' in e)
++    && Reflect.ownKeys(e).every(k => k === 'message' || k === 'stack');
++}
++
++async function incompleto(publicos: unknown[] = []) {
++  const error: unknown = await diagnosticar().then(() => null, (e: unknown) => e);
++  expect(fijo(error), 'rechazo exterior sin informe').toBe(true);
++  for (const marca of marcas) sinFugas([error, publicos], marca);
++}
++
++it.each(['refusal', 'tool_use', null] as const)('descarta una parada no admitida (%s)', async parada => {
++  observar({ mensaje: cambiar((m, sistema) => sistema === VERIFIER_SYSTEM
++    ? { ...m, stop_reason: parada, content: [] } : m) });
++  await incompleto();
++});
++
++it('aísla una excepción privada sin adjuntarla al error', async () => {
++  const { publicos } = observar({ mensaje: () => { throw privado(); } });
++  await incompleto(publicos);
++});
++
++it.each(['proveedor', 'cliente', 'lectura'] as const)('aísla el fallo de V en %s', async modo => {
++  const { publicos, interceptados } = observar({
++    completar: (real, sistema, i) => modo === 'proveedor' && i === 1 && sistema === VERIFIER_SYSTEM
++      ? { complete() { throw privado(); } } : real,
++    mensaje: async (m, sistema, i) => {
++      if (sistema !== VERIFIER_SYSTEM || i !== 1) return m;
++      if (modo === 'cliente') throw privado();
++      return { ...m, get stop_reason(): never { throw privado(); } };
++    },
++  });
++  await incompleto(publicos);
++  expect(interceptados.length === (modo === 'proveedor' ? 1 : 2) && interceptados.every(fijo), modo).toBe(true);
++  expect(new Set(interceptados).size === interceptados.length, 'errores independientes').toBe(true);
++  expect(vi.mocked(process.stderr.write).mock.calls.length > 0, 'registro ordinario').toBe(true);
++});
++
++it.each(['propaga', 'oculta', 'concurrente', 'recupera'] as const)('impide mezclar texto y parada cuando el proveedor %s', async modo => {
++  let anterior: Promise<Mensaje> | undefined;
++  const { entradas, publicos, interceptados } = observar({
++    crear: (real, i) => async p => {
++      if (i !== 1 || !Array.isArray(p.system) || p.system[0]!.text !== VERIFIER_SYSTEM) return real(p);
++      if (anterior) return { ...await anterior, stop_reason: 'max_tokens' };
++      anterior = real(p);
++      if (modo === 'recupera') throw privado();
++      return anterior;
++    },
++    completar: (real, sistema, i) => i !== 1 || sistema !== VERIFIER_SYSTEM ? real : { async complete(p) {
++      if (modo === 'concurrente') {
++        const [primera] = await Promise.allSettled([real.complete(p), real.complete(p)]);
++        return primera.status === 'fulfilled' ? primera.value : '';
++      }
++      if (modo === 'recupera') {
++        await real.complete(p).catch(() => undefined);
++        return real.complete(p).catch(() => '');
++      }
++      const texto = await real.complete(p);
++      if (modo === 'propaga') await real.complete(p);
++      else await real.complete(p).catch(() => undefined);
++      return texto;
++    } },
++  });
++  await incompleto(publicos);
++  expect(entradas.filter(i => i === 1).length === 2, modo).toBe(true);
++  expect(interceptados.length > 0 && interceptados.every(fijo), modo).toBe(true);
++  cotejar(await diagnosticar());
++});
++
++it.each(['simultáneas', 'tras fallo'] as const)('bloquea dos entradas de complete %s antes de delegar', async modo => {
++  let intentos = 0;
++  let delegadas = 0;
++  const { publicos, interceptados } = observar({
++    completar: (real, sistema, i) => {
++      if (i === 1 && sistema === VERIFIER_SYSTEM && ++delegadas === 1 && modo === 'tras fallo') throw privado();
++      return real;
++    },
++    limitarCon: (llm, i) => ({ async complete(p) {
++      if (i !== 1 || p.system !== VERIFIER_SYSTEM) return llm.complete(p);
++      const intentar = () => {
++        intentos++;
++        return llm.complete(p).catch(() => '');
++      };
++      if (modo === 'simultáneas') return (await Promise.all([intentar(), intentar()]))[0];
++      await intentar();
++      return intentar();
++    } }),
++  });
++  await incompleto(publicos);
++  expect(intentos === 2 && delegadas === 1, modo).toBe(true);
++  expect(interceptados.length === (modo === 'tras fallo' ? 2 : 1) && interceptados.every(fijo), modo).toBe(true);
++});
++
++it.each(['omitida', 'repetida', 'ajena', 'válida'] as const)('rechaza verificación %s', async modo => {
++  observar({ completar: (real, sistema) => {
++    if (sistema !== VERIFIER_SYSTEM) return real;
++    return { async complete(p) {
++      if (modo === 'omitida') return '';
++      if (modo === 'ajena') return real.complete({ ...p, system: PLANNER_SYSTEM });
++      if (modo === 'repetida') await real.complete(p);
++      const original = await real.complete(p);
++      return modo === 'válida' && original === '' ? '{"responde":false,"refs":[],"motivo":"","fragmento":""}' : original;
++    } };
++  } });
++  await incompleto();
++});
++
++it('usa la fuente local, fecha fija y presupuesto en memoria para cada recorrido', async () => {
++  const { mensajes } = observar();
++  await diagnosticar();
++  const llamadas = vi.mocked(pipeline.createRunQuestion).mock.calls;
++  expect(llamadas.length).toBe(9);
++  const [deps] = llamadas[0]!;
++  expect(deps.today() === '2026-03-01' && deps.failedRatioThreshold === 0.3 && deps.maxEvidence === 8).toBe(true);
++  const [fuente] = deps.connectors;
++  const id = 'NORMA-FICTICIA';
++  const base = '2021-01-01';
++  const norma = {
++    source: 'boe', id, titulo: 'Régimen ficticio de depósitos', rango: 'Ley', ambito: 'Estatal',
++    fechaVigencia: base, vigenciaAgotada: false, fechaDerogacion: null, anulada: false,
++    fechaActualizacion: base, url: 'https://example.invalid/ficticia', urlEli: null,
++  };
++  const texto = 'Los depósitos de la sala requieren un justificante de entrega.';
++  const bloque = {
++    source: 'boe', normaId: id, blockId: 'a1', titulo: 'Artículo 1. Depósitos.',
++    versions: [{ idNorma: id, fechaVigencia: base, fechaPublicacion: base, text: texto }],
++  };
++  expect(isDeepStrictEqual(await fuente!.getMetadata(id), norma)).toBe(true);
++  expect(isDeepStrictEqual(await fuente!.getIndex(id), [bloque])).toBe(true);
++  expect(isDeepStrictEqual(await fuente!.getBlock(id, 'a1'), bloque)).toBe(true);
++  expect(isDeepStrictEqual(await fuente!.getFullText(id), [bloque])).toBe(true);
++  const clientes = vi.mocked(adaptador.createAnthropicProvider).mock.calls;
++  expect(new Set(clientes.map(([, gasto]) => gasto)).size).toBe(9);
++  const [cliente, , config] = clientes[0]!;
++  expect(isDeepStrictEqual(config, {
++    model: 'fixture', budget: 1, prices: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 },
++  })).toBe(true);
++  const beta = cliente.beta.messages.create({ model: 'fixture', max_tokens: 1, messages: [] });
++  expect(await beta.then(() => false, () => true)).toBe(true);
++  const pregunta = '¿Qué exige la norma ficticia para los depósitos?';
++  const plan = {
++    standaloneQuestion: pregunta, ambito: 'civil', refDate: '2026-03-01', normasCandidatas: [],
++    searches: [{ source: 'boe', tituloWords: ['depósitos'], textoPhrases: [] }], keyTerms: ['depósitos'],
++  };
++  const negativo = { responde: false, refs: [], motivo: 'Prueba', fragmento: '' };
++  const positivo = { ...negativo, responde: true, refs: ['E1'], fragmento: texto };
++  const entradas = [...oraculo().invalidas.map(f => f.salida), JSON.stringify(negativo),
++    JSON.stringify({ ...positivo, fragmento: 'Falta' }), JSON.stringify(positivo)];
++  for (const [i, entrada] of entradas.entries()) {
++    const textos = [JSON.stringify(plan), entrada];
++    if (i === 8) textos.push('«' + texto + '» [E1]');
++    const esperados = textos.map((cadena, j) => {
++      const tope = i === 1 && j === 1;
++      return {
++        content: [cadena.slice(0, 4), cadena.slice(4)].map(text => ({ type: 'text', text, citations: null })),
++        stop_reason: tope ? 'max_tokens' : 'end_turn', usage: { input_tokens: 10, output_tokens: tope ? 1000 : 10 },
++      };
++    });
++    expect(isDeepStrictEqual(mensajes[i], esperados)).toBe(true);
++  }
++});
++
++it('rechaza una segunda observación aunque el limitador reciba una sola salida', async () => {
++  vi.spyOn(evaluacion, 'limitarModeloEval').mockImplementation((llm, ...args) =>
++    limitar({ async complete(p) {
++      if (p.system === VERIFIER_SYSTEM) await llm.complete(p);
++      return llm.complete(p);
++    } }, ...args));
++  await incompleto();
++});
++
++it('rechaza una causa que contiene campos adicionales', async () => {
++  vi.spyOn(evaluacion, 'describirRespuesta').mockImplementation((...args) => {
++    const detalle = describir(...args);
++    if (detalle.kind === 'abstention' && detalle.causaTecnica) Object.assign(detalle.causaTecnica, { adicional: true });
++    return detalle;
++  });
++  await incompleto();
++});
++
++it('rechaza una abstención distinta aunque mantenga la causa', async () => {
++  vi.spyOn(pipeline, 'createRunQuestion').mockImplementation(deps => async (...args) => {
++    const respuesta = await ejecutar(deps)(...args);
++    if (respuesta.kind === 'abstention' && respuesta.causaTecnica) respuesta.reason = 'sin_evidencia';
++    return respuesta;
++  });
++  await incompleto();
++});
++
++it('no reclasifica un control como inválido ni acepta un control sin su desenlace', async () => {
++  observar({ mensaje: (m, sistema, i) => sistema === VERIFIER_SYSTEM && i === 7
++    ? { ...m, content: [] } : m });
++  await incompleto();
++});
++
++it('no instrumenta los módulos de producción ni el punto de entrada de evaluación', () => {
++  const archivos = [...globSync('src/**/*.ts'), 'eval/cli.ts'];
++  expect(archivos.some(f => readFileSync(f, 'utf8').includes('diagnostico-verificador'))).toBe(false);
++});
++
++it('distingue la ausencia de devolución del texto vacío', async () => {
++  observar({ completar: (real, sistema) => sistema === VERIFIER_SYSTEM
++    ? { async complete(p) { await real.complete(p); throw new Error('privado-fallo'); } }
++    : real });
++  await incompleto();
++});
++
++it('rechaza una etapa desconocida', async () => {
++  observar({ completar: (real, sistema) => sistema === VERIFIER_SYSTEM
++    ? { complete: p => real.complete({ ...p, system: 'ajeno' }) } : real });
++  await incompleto();
++});
++
++it('falla si el analizador rechaza una salida admitida por el esquema', async () => {
++  observar({ completar: (real, sistema) => ({ async complete(p) {
++    const valor = await real.complete(p);
++    return sistema === VERIFIER_SYSTEM && valor === ''
++      ? '{"responde":false,"refs":[],"motivo":"","fragmento":""}' : valor;
++  } }) });
++  const analizar = verificador.parseVerificacion;
++  vi.spyOn(verificador, 'parseVerificacion').mockImplementation(s => {
++    const valor = analizar(s);
++    return valor?.motivo === '' ? null : valor;
++  });
++  await incompleto();
++});
++
++it('no convierte un fallo inesperado del analizador JSON en una clasificación', async () => {
++  const leer = JSON.parse;
++  vi.spyOn(JSON, 'parse').mockImplementation((cadena, reviver) => {
++    if (cadena === '{"responde":') throw new Error('privado-fallo');
++    return leer(cadena, reviver);
++  });
++  await incompleto();
++});

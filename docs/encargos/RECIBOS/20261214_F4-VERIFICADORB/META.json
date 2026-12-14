@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-VERIFICADORB",
+  "rama": "codex/diagnostico-verificador-b",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/diagnostico-verificador-b",
+  "base_oid": "bf754133c346b381f4312bade9895c1aed225a59",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 300,
+  "segundos_despierto": 300,
+  "lineas_diff": 682,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "4f7fb32be32fc136cefabdfde9028f123d6e6ae97d091cf3cbad830f4c64ede2",
+  "fin_utc": "2026-12-14T17:55:48.759Z"
+}

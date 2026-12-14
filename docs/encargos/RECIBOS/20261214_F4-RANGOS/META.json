@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-RANGOS",
+  "rama": "codex/orden-ley-organica",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/orden-ley-organica",
+  "base_oid": "b598ee5d6e0287d3130e99051126f9c78dba7476",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 322,
+  "segundos_despierto": 322,
+  "lineas_diff": 64,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "f9b62105ed0d2fbd02115236df3f8795f8bf68e3699c52a646afb4a0d533ddd4",
+  "fin_utc": "2026-12-14T17:57:31.038Z"
+}
