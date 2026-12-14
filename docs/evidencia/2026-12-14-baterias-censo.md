@@ -22,6 +22,8 @@ La fecha de derogación del documento tampoco identifica por sí sola el acto de
 El primer filtro descartaba toda vigencia agotada y perdía las 2009 normas con fecha de
 derogación y vigencia agotada. La consulta siguiente corrige ese sesgo.
 
+El [segundo censo](2026-12-14-baterias-capacidad.md) compara normas y artículos, cuantifica la concentración y comprueba la capacidad de derivar referencias sin generar casos.
+
 ## Decisión previa a cualquier caso
 
 No aprobar las cuotas aún. Bajo la hipótesis conservadora de un caso por familia, penal y
