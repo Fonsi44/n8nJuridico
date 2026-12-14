@@ -1,0 +1,17 @@
+{
+  "tarjeta": "A16-AUDITORIA",
+  "rama": "codex/auditoria-a16",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/auditoria-a16",
+  "base_oid": "8eb6fd2fd8d0335d78837afcff308cc4c380d545",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 728,
+  "segundos_despierto": 727,
+  "lineas_diff": 0,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "15a2149a3d1a25bbcb3c193a6b0a69b406c4bdbf0ee1b48241b3e34b3465801b",
+  "fin_utc": "2026-12-14T10:59:52.054Z"
+}
