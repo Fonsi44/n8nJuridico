@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P6-PILOTOS",
+  "rama": "codex/protocolo-pilotos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/protocolo-pilotos",
+  "base_oid": "eefa3a853c04312356c98522fe91f8438854fd0b",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 337,
+  "segundos_despierto": 337,
+  "lineas_diff": 330,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "8997149808c678c97672773dc6ea24cbfd027e5a26e4321f0f2a5643d3808e57",
+  "fin_utc": "2026-12-14T12:44:03.656Z"
+}

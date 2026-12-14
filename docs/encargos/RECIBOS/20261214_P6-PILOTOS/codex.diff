@@ -1,0 +1,342 @@
+diff --git a/web/lib/pilotos.ts b/web/lib/pilotos.ts
+new file mode 100644
+index 0000000..4ac4362
+--- /dev/null
++++ b/web/lib/pilotos.ts
+@@ -0,0 +1,141 @@
++// NUEVO-PORQUE: el ejemplo público revela la corrección y las horas del despacho requieren datos reales.
++import { z } from "zod";
++
++type Herramienta = "habitual" | "cotejo";
++type Tarea = "A" | "B";
++type Turno = { turno: 1 | 2; herramienta: Herramienta; tarea: Tarea };
++
++export type HojaPiloto = Turno & {
++  aviso: string;
++  fuente: [string, string];
++  afirmaciones: [string, string];
++  instruccion: string;
++};
++
++const criterios = {
++  plazasIniciales: 10,
++  semanasPiloto: 4,
++  exportacionesSinAyudaMinimas: 8,
++  limiteExclusivoMs: 300000,
++  medianaAhorroMinimaPct: 30,
++  aumentoMaximoOmisiones: 0,
++  aumentoMaximoFalsosPositivos: 0,
++  repeticionesSinAyudaMinimas: 5,
++  pagosTrasHabilitacionMinimos: 3,
++} as const;
++
++type Fila = {
++  plaza: number;
++  ejemplo: null;
++  inicio: null;
++  citaAbierta: null;
++  revisionExportada: null;
++  vuelta: null;
++  otraRevisionSinAyuda: null;
++};
++
++export type ProtocoloPilotos = {
++  version: 1;
++  estado: "ensayo_sintetico";
++  plazas: { plaza: number; turnos: [Turno, Turno] }[];
++  instrucciones: readonly string[];
++  criterios: typeof criterios;
++  semanas: { semana: number; filas: Fila[] }[];
++};
++
++function turnos(plaza: number): [Turno, Turno] {
++  const habitualPrimero = plaza % 2 === 1;
++  const aPrimero = (plaza - 1) % 4 < 2;
++  return [
++    { turno: 1, herramienta: habitualPrimero ? "habitual" : "cotejo", tarea: aPrimero ? "A" : "B" },
++    { turno: 2, herramienta: habitualPrimero ? "cotejo" : "habitual", tarea: aPrimero ? "B" : "A" },
++  ];
++}
++
++export function protocoloPilotos(): ProtocoloPilotos {
++  const plazas = Array.from({ length: criterios.plazasIniciales }, (_, i) => ({
++    plaza: i + 1,
++    turnos: turnos(i + 1),
++  }));
++  return {
++    version: 1,
++    estado: "ensayo_sintetico",
++    plazas,
++    instrucciones: [
++      "Antes del piloto, realiza los dos ejercicios cronometrados en el orden previsto. Cada herramienta empieza cinco veces y se usa cinco veces por tarea. Por el ciclo de cuatro plazas, A empieza seis veces y B cuatro.",
++      "Muestra una sola hoja al empezar cada turno. Oculta las correcciones hasta terminar ambos turnos.",
++      "Inicia el cronómetro al presentar la hoja y detenlo al entregar la revisión o abandonar. Registra los milisegundos por separado para cada turno.",
++      "Aplica el mismo criterio para ambas herramientas. Hay omisión si no se señala una discrepancia real y falso positivo si se objeta una afirmación respaldada. Un segundo profesional debe poder reconstruir la revisión desde el apartado y el fragmento.",
++      "Distingue resultado, ayuda, abandono y falta de observación. Registra el abandono sin reemplazar la plaza. No implica ni éxito ni tiempo cero.",
++      "En la primera sesión del piloto, al menos 8 de 10 deben abrir y exportar una cita sin ayuda en menos de cinco minutos. Los 300.000 ms quedan fuera.",
++      "Calcula el ahorro por plaza del ejercicio previo como 100 × (msHabitual − msCotejo) / msHabitual. Sin diez parejas completas con tiempos positivos y comparables, deja la señal pendiente.",
++      "Conserva los ahorros negativos y ordena los diez porcentajes de menor a mayor. La mediana es la media del quinto y el sexto. Se exige al menos un 30 %, sin aumentar omisiones ni falsos positivos frente a la herramienta habitual y sin compensar unos con otros.",
++      "Cada semana distingue por plaza ejemplo, inicio, cita abierta, revisión exportada y vuelta. Anota por separado otra revisión terminada sin ayuda. Nulo significa sin observar y cero exige observación.",
++      "En la semana cuatro una vuelta no basta porque no acredita la finalización. Al menos 5 de los 10 iniciales deben terminar otra revisión sin asistencia. Cuenta una vez por plaza.",
++      "La investigación dura cuatro semanas. La prueba comercial de catorce días no sirve para activar, cerrar o valorar el piloto.",
++      "Solo tras la habilitación técnica y legal se podrá comprobar si al menos 3 de 10 pagan la tarifa propuesta. Entonces habrá que revisar la renovación al segundo mes y el coste de adquisición con horas comerciales incluidas.",
++      "Diez pilotos no representan el mercado español. El propietario debe validar el material y su equivalencia, la captación, el protocolo de participación, la privacidad y las condiciones de apertura.",
++    ],
++    criterios: { ...criterios },
++    semanas: Array.from({ length: criterios.semanasPiloto }, (_, i) => ({
++      semana: i + 1,
++      filas: plazas.map(({ plaza }) => ({
++        plaza, ejemplo: null, inicio: null, citaAbierta: null,
++        revisionExportada: null, vuelta: null, otraRevisionSinAyuda: null,
++      })),
++    })),
++  };
++}
++
++const seleccion = z.strictObject({
++  plaza: z.int().min(1).max(criterios.plazasIniciales),
++  turno: z.union([z.literal(1), z.literal(2)]),
++});
++
++function ordinal(entrada: object, clave: string) {
++  const campo = Object.getOwnPropertyDescriptor(entrada, clave);
++  if (!campo?.enumerable || !Object.hasOwn(campo, "value")) return null;
++  return typeof campo.value === "number" ? campo.value : null;
++}
++
++function validar(entrada: unknown) {
++  if (typeof entrada !== "object" || entrada === null || Array.isArray(entrada)) return null;
++  const prototipo = Object.getPrototypeOf(entrada);
++  if (prototipo !== Object.prototype && prototipo !== null) return null;
++  if (Reflect.ownKeys(entrada).length !== 2) return null;
++  const resultado = seleccion.safeParse({
++    plaza: ordinal(entrada, "plaza"),
++    turno: ordinal(entrada, "turno"),
++  });
++  return resultado.success ? resultado.data : null;
++}
++
++const banco = {
++  A: {
++    fuente: ["1. La reserva ordinaria dura seis días.", "2. La ampliación exige una petición escrita."],
++    afirmaciones: ["La reserva ordinaria dura ocho días [1].", "La ampliación exige una petición escrita [2]."],
++  },
++  B: {
++    fuente: ["1. La consulta ordinaria dura siete días.", "2. La prórroga exige una solicitud escrita."],
++    afirmaciones: ["La prórroga exige una solicitud escrita [2].", "La consulta ordinaria dura nueve días [1]."],
++  },
++} as const;
++
++export function hojaPiloto(entrada: unknown): HojaPiloto | null {
++  let datos;
++  try {
++    datos = validar(entrada);
++  } catch {
++    return null;
++  }
++  if (!datos) return null;
++  const turno = turnos(datos.plaza)[datos.turno - 1];
++  const ejercicio = banco[turno.tarea];
++  return {
++    aviso: "Ejercicio ficticio de cotejo. Sin valor jurídico",
++    ...turno,
++    fuente: [...ejercicio.fuente],
++    afirmaciones: [...ejercicio.afirmaciones],
++    instruccion: "Contrasta cada afirmación con el apartado indicado, señala las discrepancias, abre la cita correspondiente y prepara una revisión con el fragmento exacto y el número de apartado.",
++  };
++}
+diff --git a/web/pruebas/pilotos.test.ts b/web/pruebas/pilotos.test.ts
+new file mode 100644
+index 0000000..39404e4
+--- /dev/null
++++ b/web/pruebas/pilotos.test.ts
+@@ -0,0 +1,189 @@
++import { expect, test, vi } from "vitest";
++import * as api from "../lib/pilotos";
++import { hojaPiloto, protocoloPilotos } from "../lib/pilotos";
++
++const orden = [
++  ["hA", "cB"], ["cA", "hB"], ["hB", "cA"], ["cB", "hA"],
++  ["hA", "cB"], ["cA", "hB"], ["hB", "cA"], ["cB", "hA"],
++  ["hA", "cB"], ["cA", "hB"],
++];
++const banco = {
++  A: {
++    fuente: ["1. La reserva ordinaria dura seis días.", "2. La ampliación exige una petición escrita."],
++    afirmaciones: ["La reserva ordinaria dura ocho días [1].", "La ampliación exige una petición escrita [2]."],
++  },
++  B: {
++    fuente: ["1. La consulta ordinaria dura siete días.", "2. La prórroga exige una solicitud escrita."],
++    afirmaciones: ["La prórroga exige una solicitud escrita [2].", "La consulta ordinaria dura nueve días [1]."],
++  },
++};
++
++function comprobarDatos(valor: unknown, modelo: unknown) {
++  expect(valor).toStrictEqual(modelo);
++  if (!modelo || typeof modelo !== "object") return;
++  expect(Object.getPrototypeOf(valor)).toBe(Object.getPrototypeOf(modelo));
++  const claves = Reflect.ownKeys(modelo);
++  expect(Reflect.ownKeys(valor as object)).toHaveLength(claves.length);
++  for (const clave of claves) {
++    const descriptor = Object.getOwnPropertyDescriptor(valor, clave);
++    expect(descriptor).toHaveProperty("value");
++    expect(descriptor?.enumerable).toBe(Object.prototype.propertyIsEnumerable.call(modelo, clave));
++    comprobarDatos(descriptor?.value, Reflect.get(modelo, clave));
++  }
++}
++
++test("veinte turnos ciegos con el reparto prerregistrado", () => {
++  expect(Object.keys(api).sort()).toEqual(["hojaPiloto", "protocoloPilotos"]);
++  const { plazas } = protocoloPilotos();
++  expect(plazas).toHaveLength(10);
++  orden.forEach((par, i) => {
++    const plaza = i + 1;
++    const turnos = par.map((codigo, j) => {
++      const tarea = codigo[1] === "A" ? "A" : "B";
++      const herramienta = codigo[0] === "h" ? "habitual" : "cotejo";
++      const turno = j + 1;
++      comprobarDatos(hojaPiloto({ plaza, turno }), {
++        aviso: "Ejercicio ficticio de cotejo. Sin valor jurídico",
++        turno, herramienta, tarea, ...banco[tarea],
++        instruccion: "Contrasta cada afirmación con el apartado indicado, señala las discrepancias, abre la cita correspondiente y prepara una revisión con el fragmento exacto y el número de apartado.",
++      });
++      return { turno, herramienta, tarea };
++    });
++    expect(plazas[i]).toStrictEqual({ plaza, turnos });
++    expect(plazas[i].turnos.map(t => t.tarea).sort()).toEqual(["A", "B"]);
++    expect(plazas[i].turnos.map(t => t.herramienta).sort()).toEqual(["cotejo", "habitual"]);
++  });
++  for (const h of ["habitual", "cotejo"]) {
++    expect(plazas.filter(p => p.turnos[0].herramienta === h)).toHaveLength(5);
++    for (const tarea of ["A", "B"]) {
++      expect(plazas.flatMap(p => p.turnos).filter(t => t.herramienta === h && t.tarea === tarea)).toHaveLength(5);
++    }
++  }
++  expect(plazas.filter(p => p.turnos[0].tarea === "A")).toHaveLength(6);
++  expect(plazas.filter(p => p.turnos[0].tarea === "B")).toHaveLength(4);
++});
++
++test("el mismo cotejo literal localiza la diferencia numérica en posiciones distintas", () => {
++  for (const turno of [1, 2]) {
++    const hoja = hojaPiloto({ plaza: 1, turno })!;
++    const respaldo = hoja.afirmaciones.map(frase => {
++      const [, texto, apartado] = /^(.+) \[([12])\]\.$/.exec(frase)!;
++      const fuente = hoja.fuente[Number(apartado) - 1];
++      expect(fuente.startsWith(apartado + ". ")).toBe(true);
++      const propuesta = apartado + ". " + texto + ".";
++      expect(propuesta.replace("ocho", "seis").replace("nueve", "siete")).toBe(fuente);
++      return propuesta === fuente;
++    });
++    expect(respaldo).toEqual(turno === 1 ? [false, true] : [true, false]);
++  }
++});
++
++test("cuatro semanas sin observaciones ni señales calculadas", () => {
++  const p = protocoloPilotos();
++  comprobarDatos(p, {
++    version: 1, estado: "ensayo_sintetico", plazas: p.plazas, instrucciones: p.instrucciones,
++    criterios: {
++      plazasIniciales: 10, semanasPiloto: 4, exportacionesSinAyudaMinimas: 8,
++      limiteExclusivoMs: 300000, medianaAhorroMinimaPct: 30, aumentoMaximoOmisiones: 0,
++      aumentoMaximoFalsosPositivos: 0, repeticionesSinAyudaMinimas: 5, pagosTrasHabilitacionMinimos: 3,
++    },
++    semanas: Array.from({ length: 4 }, (_, i) => ({
++      semana: i + 1,
++      filas: orden.map((_, j) => ({
++        plaza: j + 1, ejemplo: null, inicio: null, citaAbierta: null,
++        revisionExportada: null, vuelta: null, otraRevisionSinAyuda: null,
++      })),
++    })),
++  });
++  const guion = p.instrucciones.join(" ");
++  for (const paso of [
++    "Antes del piloto", "A empieza seis veces y B cuatro", "una sola hoja al empezar cada turno",
++    "Oculta las correcciones hasta terminar ambos", "Inicia el cronómetro al presentar la hoja",
++    "detenlo al entregar la revisión o abandonar", "milisegundos por separado",
++    "mismo criterio para ambas herramientas", "omisión si no se señala una discrepancia real",
++    "falso positivo si se objeta una afirmación respaldada", "segundo profesional",
++    "reconstruir la revisión desde el apartado y el fragmento", "resultado, ayuda, abandono y falta de observación",
++    "ni éxito ni tiempo cero", "sin reemplazar la plaza", "primera sesión", "8 de 10",
++    "abrir y exportar una cita sin ayuda", "menos de cinco minutos", "300.000 ms quedan fuera",
++    "diez parejas completas con tiempos positivos", "pendiente", "100 × (msHabitual − msCotejo) / msHabitual",
++    "Conserva los ahorros negativos", "ordena los diez", "media del quinto y el sexto", "al menos un 30 %",
++    "sin aumentar omisiones ni falsos positivos", "sin compensar", "ejemplo, inicio, cita abierta, revisión exportada y vuelta",
++    "Nulo significa sin observar", "cero exige observación", "semana cuatro", "una vuelta no basta",
++    "5 de los 10 iniciales", "otra revisión sin asistencia", "una vez por plaza",
++    "cuatro semanas", "catorce días", "activar, cerrar o valorar", "habilitación técnica y legal",
++    "3 de 10", "renovación al segundo mes", "coste de adquisición con horas comerciales",
++    "no representan el mercado español",
++  ]) expect(guion).toContain(paso);
++});
++
++test("contraejemplos sintéticos del límite inclusivo y el ahorro agrupado", () => {
++  const { limiteExclusivoMs, medianaAhorroMinimaPct } = protocoloPilotos().criterios;
++  expect([299999, 300000].map(ms => ms < limiteExclusivoMs)).toEqual([true, false]);
++  const pares = orden.map((_, i) => i < 8 ? [10000, 6000] : [1000000, 1200000]);
++  const ahorros = pares.map(([h, c]) => 100 * (h - c) / h).sort((a, b) => a - b);
++  const total = (i: number) => pares.reduce((suma, par) => suma + par[i], 0);
++  expect(ahorros[0]).toBe(-20);
++  expect((ahorros[4] + ahorros[5]) / 2).toBe(40);
++  expect(ahorros[4]).toBeGreaterThan(medianaAhorroMinimaPct);
++  expect(100 * (total(0) - total(1)) / total(0)).toBeCloseTo(-17.69);
++});
++
++test("solo ordinales propios, enumerables y de datos, sin ecos ni lecturas", () => {
++  const par = { plaza: 1, turno: 1 };
++  let lecturas = 0;
++  const fallo = () => { throw Error("señuelo"); };
++  const invalidas: unknown[] = [
++    null, undefined, true, 1, "1", [], [1, 1], {}, { plaza: 1 }, { turno: 1 },
++    { ...par, plaza: 11 }, { ...par, turno: 3 }, { ...par, [Symbol()]: 0 },
++    Object.create(par), Object.assign(Object.create({ extra: 1 }), par),
++    new class { plaza = 1; turno = 1; }(),
++    new Proxy(par, { ownKeys: fallo }), new Proxy(par, { getPrototypeOf: fallo }),
++    new Proxy(par, { getOwnPropertyDescriptor: fallo }),
++  ];
++  for (const clave of ["plaza", "turno"]) {
++    for (const v of [0, -1, 1.5, NaN, Infinity, -Infinity, "1", true, false, null, undefined, [1], {}, 1n, Symbol(), { valueOf: fallo }]) {
++      invalidas.push({ ...par, [clave]: v });
++    }
++    invalidas.push(Object.defineProperty({ ...par }, clave, { enumerable: false }),
++      Object.defineProperty({ ...par }, clave, { get() { lecturas++; return 1; } }));
++  }
++  for (const clave of ["texto", "solución", "duración", "nombre", "correo", "__proto__"]) {
++    invalidas.push({ ...par, [clave]: "señuelo" }, Object.defineProperty({ ...par }, clave, { value: "señuelo" }));
++  }
++  const registros = (["log", "info", "warn", "error", "debug"] as const).map(k => vi.spyOn(console, k).mockImplementation(() => {}));
++  try {
++    for (const entrada of invalidas) expect(hojaPiloto(entrada)).toBeNull();
++    expect(lecturas).toBe(0);
++    for (const espia of registros) expect(espia).not.toHaveBeenCalled();
++  } finally {
++    for (const espia of registros) espia.mockRestore();
++  }
++  expect(hojaPiloto(Object.assign(Object.create(null), par))).toStrictEqual(hojaPiloto(par));
++});
++
++test("ninguna llamada comparte objetos mutables", () => {
++  const vistos = new Set<object>();
++  function visitar(valor: unknown) {
++    if (typeof valor !== "object" || !valor) return;
++    expect(vistos.has(valor)).toBe(false);
++    vistos.add(valor);
++    Object.values(valor).forEach(visitar);
++  }
++  const p = protocoloPilotos();
++  visitar(p);
++  visitar(protocoloPilotos());
++  const par = { plaza: 1, turno: 1 };
++  const hoja = hojaPiloto(par)!;
++  visitar(hoja);
++  const copia = structuredClone(hoja);
++  Reflect.set(hoja.fuente, 0, "");
++  Reflect.set(hoja.afirmaciones, 1, "");
++  for (const { plaza, turnos } of p.plazas) {
++    for (const { turno, tarea } of turnos) {
++      const otra = hojaPiloto({ plaza, turno });
++      visitar(otra);
++      expect(otra).toMatchObject(banco[tarea]);
++    }
++  }
++  expect(hojaPiloto(par)).toStrictEqual(copia);
++});
