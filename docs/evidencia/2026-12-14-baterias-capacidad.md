@@ -2,13 +2,13 @@
 
 Censo de desarrollo del 14/12/2026, solo lectura. Complementa el [censo preliminar](2026-12-14-baterias-censo.md). No se generaron casos ni se seleccionó ninguna mitad. Los límites de cuatro casos por norma y uno por artículo son hipótesis para medir sensibilidad. No se han sellado.
 
-## Decisión pendiente
+## Separación por norma y concentración pendiente
 
-Si el propietario fijara un máximo de cuatro casos por norma y separación por norma, el filtro actual no permitiría obtener los 16 DEROGADO propuestos por materia y mitad. La conclusión depende de ambas hipótesis pendientes. En penal y procesal hay tres normas derogadas con 28, 16 y 2 artículos candidatos. Suman 46, pero si cada norma queda entera en una mitad, el reparto más equilibrado con el tope de cuatro ofrece 4 y 6. El total bruto de diez tampoco se puede dividir en dos grupos de cinco.
+Con la separación de [D30](../DECISIONES.md) y un máximo hipotético de cuatro casos por norma, el filtro actual no permitiría obtener los 16 DEROGADO propuestos por materia y mitad. La conclusión depende de ese máximo, aún pendiente. En penal y procesal hay tres normas derogadas con 28, 16 y 2 artículos candidatos. Suman 46, pero si cada norma queda entera en una mitad, el reparto más equilibrado con el tope de cuatro ofrece 4 y 6. El total bruto de diez tampoco se puede dividir en dos grupos de cinco.
 
 Para llegar a 16 por mitad con esas normas habría que permitir al menos 16 casos de una misma norma. Una mitad contendría casos de una sola norma en ese cruce. Incluso con ese límite faltaría verificar el acto derogatorio, el efecto y que existan 16 cuestiones independientes. Varias preguntas sobre la misma fecha de derogación no lo demuestran. Separar artículos de una misma norma entre mitades mediría generalización a artículos de normas ya vistas y exigiría cambiar la definición de familia.
 
-Recomiendo conservar la separación por norma y ampliar primero la clasificación por disposición, con reglas revisadas. Si persiste el déficit, decidir antes de generar si se reducen las cuotas de ese cruce y se redistribuyen dentro de materia, o se modifica el límite de concentración. La enmienda 2 conserva los 600 ordinarios, 480 respondibles y 120 abstenciones, en seis materias y seis tipos. Ninguna decisión de cuotas está aplicada.
+Por D30, el siguiente paso es ampliar la clasificación por disposición con reglas revisadas. Si persiste el déficit, decidir antes de generar si se reducen las cuotas de ese cruce y se redistribuyen dentro de materia, o se modifica el límite de concentración. La enmienda 2 conserva los 600 ordinarios, 480 respondibles y 120 abstenciones, en seis materias y seis tipos. Ninguna decisión de cuotas está aplicada.
 
 ## Universo y método
 
