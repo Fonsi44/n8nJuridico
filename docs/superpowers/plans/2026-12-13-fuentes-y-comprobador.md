@@ -52,7 +52,10 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   - pruebas sin oráculo: coherencia entre reformulaciones, contradicciones, premisas falsas y abstención calibrada;
   - juez de IA de otra familia, solo tras medir su acuerdo con las respuestas oficiales;
   - muestra pequeña revisada por el propietario.
-  La parte del comprobador es F2-BATERIA.
+  [Borrador de coordinación](../specs/2026-12-14-baterias-razonamiento-design.md) entregado el 14/12,
+  con [protocolo](../../evidencia/2026-12-14-baterias-protocolo.md) y
+  [controles sintéticos](../../evidencia/2026-12-14-baterias-controles.md). Quedan pendientes la auditoría de
+  Claude y la muestra del propietario. El prerregistro sigue sin cambios. La parte del comprobador es F2-BATERIA.
 
 ## Fase 1 · Índice con versión (base de todo lo demás)
 
