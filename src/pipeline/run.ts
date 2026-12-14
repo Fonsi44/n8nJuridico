@@ -1,10 +1,11 @@
 // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
 import { createHash } from 'node:crypto';
+import { z } from 'zod';
 import { getNormaConTexto } from '../cache/cached-connector';
 import { auditDraft, type AuditResult } from '../core/audit';
 import { campoDeError, registrar } from '../core/registro';
-import { resolveVigencia } from '../core/vigencia';
-import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
+import { resolveVigencia, versionEnFecha } from '../core/vigencia';
+import type { Block, Evidence, IsoDate, NormaMeta } from '../domain/types';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
 import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
@@ -16,7 +17,27 @@ import { verificarEvidencia } from './verificador';
 
 export type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno };
 
+export interface EntradaOrden {
+  normaId: string;
+  refDate: IsoDate;
+  marcaFicha: string;
+  copiaDerogada: boolean;
+  anulada: boolean;
+  fechaDerogacion: IsoDate | null;
+  huellaFicha: string;
+  keyTerms: string[];
+  bolsa: { blockId: string; huellaRubrica: string; elegible: boolean; version: ReturnType<typeof identidadEnFecha> }[];
+}
+
+export class ErrorOrdenArticulo extends Error {
+  constructor() { super('Intento de orden de artículos inválido'); }
+}
+
 export interface RunDeps {
+  // Instrumentación interna de evaluación. Nunca se activa desde el chat.
+  ordenArticulosEval?: (entrada: EntradaOrden) => Promise<readonly string[]>;
+  observarFalloBusquedaEval?: () => void | Promise<void>;
+  observarPlanEval?: (huella: string | null) => void | Promise<void>;
   llm: LlmProvider;
   llmRedactor?: LlmProvider;
   connectors: SourceConnector[];
@@ -47,6 +68,8 @@ const NORMS_PER_SEARCH = 3;
 const MAX_NORMS = 5;
 
 interface SearchState {
+  observarFallo?: RunDeps['observarFalloBusquedaEval'];
+  ordenar?: RunDeps['ordenArticulosEval'];
   tried: Intento[];
   candidates: Map<string, NormaMeta>;
   evidence: Evidence[];
@@ -58,7 +81,9 @@ function reachedLimit(state: SearchState, maxEvidence: number): boolean {
   return state.candidates.size >= MAX_NORMS || (state.evidence.length > 0 && state.evidence.length >= maxEvidence);
 }
 
-async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate): Promise<SearchPlan | null> {
+async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate,
+  observar?: RunDeps['observarPlanEval'],
+): Promise<SearchPlan | null> {
   const history = q.history.slice(-6);
   const messages: ChatMsg[] = history.map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
   messages.push({ role: 'user', content: `Hoy es ${today}.\n${q.question}` });
@@ -68,7 +93,9 @@ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvi
     ?? parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
   const previous = history.filter(turn => turn.role === 'user').map(turn => turn.content).reverse();
   const refDate = validarFechaDelPlan(plan.refDate, today, [q.question, ...previous]);
-  return refDate === null ? null : { ...plan, refDate };
+  const efectivo = refDate === null ? null : { ...plan, refDate };
+  if (observar) await enEnsayo(() => observar(huellaPlan(efectivo)));
+  return efectivo;
 }
 
 type Consulta = { tituloWords: string[]; textoPhrases: string[] };
@@ -88,10 +115,11 @@ export function relajaciones(tituloWords: string[], textoPhrases: string[]): Con
   return pasos;
 }
 
-async function buscar(connector: SourceConnector, query: Consulta) {
+async function buscar(connector: SourceConnector, query: Consulta, observar: RunDeps['observarFalloBusquedaEval']) {
   try {
     return await connector.search(query, NORMS_PER_SEARCH);
   } catch (error) {
+    if (observar) await enEnsayo(observar);
     if (!(error instanceof SourceUnavailableError)) throw error;
     return null;
   }
@@ -122,7 +150,7 @@ async function searchForEvidence(
     emit({ type: 'searching', source, terms });
     if (!connector) return false;
     if (terms === '') return true;
-    const results = await buscar(connector, step);
+    const results = await buscar(connector, step, state.observarFallo);
     if (!results) return false;
     conResultados ||= results.length > 0;
     const usable = await collectCandidates(results.slice(0, NORMS_PER_SEARCH), connector, plan, question, maxEvidence, state, emit);
@@ -155,6 +183,76 @@ async function readCandidate(connector: SourceConnector, id: string, state: Sear
   }
 }
 
+function identidadEnFecha({ versions }: Block, fecha: IsoDate) {
+  const v = versionEnFecha(versions, fecha);
+  if (!v) return null;
+  const { idNorma, fechaPublicacion, fechaVigencia, text } = v;
+  let hasta: IsoDate | null = null;
+  for (const otra of versions) {
+    const inicio = otra.fechaVigencia;
+    if (inicio > fechaVigencia && (hasta === null || inicio < hasta)) hasta = inicio;
+  }
+  return { idNorma, fechaPublicacion, fechaVigencia, hasta,
+    huellaPasaje: createHash('sha256').update(text, 'utf8').digest('hex') };
+}
+
+async function enEnsayo<T>(operacion: () => T | Promise<T>): Promise<T> {
+  try {
+    return await operacion();
+  } catch {
+    throw new ErrorOrdenArticulo();
+  }
+}
+
+type Resolucion = ReturnType<typeof resolveVigencia>;
+
+function aportaEvidencia(v: Resolucion): v is Extract<Resolucion, { kind: 'vigente' }> {
+  return v.kind === 'vigente' && v.version.text.trim().length > 0;
+}
+
+const ficha = z.tuple([
+  z.literal('boe'), z.string().regex(/\S/), z.string(), z.string(), z.string(), z.iso.date().nullable(),
+  z.boolean(), z.iso.date().nullable(), z.boolean(), z.string().regex(/\S/), z.string(), z.string().nullable(), z.boolean(),
+]);
+const rubrica = z.tuple([z.literal('boe'), z.string(), z.string(), z.string()]);
+
+function huellaProyeccion(campos: unknown[]) {
+  return createHash('sha256').update(JSON.stringify(campos), 'utf8').digest('hex');
+}
+
+async function permutar(
+  ordenar: NonNullable<RunDeps['ordenArticulosEval']>, base: Block[], normaId: string,
+  norma: NormaMeta & { derogada?: boolean }, { refDate, keyTerms }: SearchPlan,
+) {
+  const restantes = new Map(base.map(b => [b.blockId, b]));
+  if (norma.id !== normaId || restantes.size !== base.length ||
+      base.some(b => b.normaId !== normaId || !b.blockId.trim())) throw new ErrorOrdenArticulo();
+  const copiaDerogada = z.boolean().optional().parse(norma.derogada) === true;
+  const huellaFicha = huellaProyeccion(ficha.parse([
+    norma.source, norma.id, norma.titulo, norma.rango, norma.ambito, norma.fechaVigencia, norma.vigenciaAgotada,
+    norma.fechaDerogacion, norma.anulada, norma.fechaActualizacion, norma.url, norma.urlEli, copiaDerogada,
+  ]));
+  const resoluciones = new Map<Block, Resolucion>();
+  const bolsa = base.map(b => {
+    const huellaRubrica = huellaProyeccion(rubrica.parse([b.source, b.normaId, b.blockId, b.titulo]));
+    const v = resolveVigencia(norma, b, refDate);
+    resoluciones.set(b, v);
+    // El índice puede localizar una redacción incluso cuando no aporta evidencia.
+    return { blockId: b.blockId, huellaRubrica, elegible: aportaEvidencia(v), version: identidadEnFecha(b, refDate) };
+  });
+  const ids = z.array(z.string().min(1)).parse(await ordenar({
+    normaId, refDate, marcaFicha: norma.fechaActualizacion, copiaDerogada, huellaFicha,
+    anulada: norma.anulada, fechaDerogacion: norma.fechaDerogacion, keyTerms: [...keyTerms], bolsa,
+  }));
+  const primeros = ids.map(id => {
+    const bloque = restantes.get(id);
+    if (!bloque) throw new ErrorOrdenArticulo();
+    restantes.delete(id);
+    return bloque;
+  });
+  return { orden: [...primeros, ...restantes.values()], resoluciones };
+}
+
 async function collectEvidence(
   connector: SourceConnector, id: string, plan: SearchPlan, question: string, state: SearchState,
   maxEvidence: number, emit: EmitirEventoPipeline,
@@ -165,14 +263,19 @@ async function collectEvidence(
   if (!pair) return;
   const { norma, blocks } = pair;
   const { refDate } = plan;
-  for (const block of selectBlocks(blocks, plan, question, refDate, blocks.length)) {
+  const base = selectBlocks(blocks, plan, question, refDate, blocks.length);
+  const { ordenar } = state;
+  const { orden, resoluciones } = ordenar
+    ? await enEnsayo(() => permutar(ordenar, base, id, norma, plan))
+    : { orden: base, resoluciones: undefined };
+  for (const block of orden) {
     emit({ type: 'fetching', normaId: norma.id, blockId: block.blockId });
-    const vigencia = resolveVigencia(norma, block, refDate);
+    const vigencia = resoluciones ? resoluciones.get(block)! : resolveVigencia(norma, block, refDate);
     if (vigencia.kind === 'norma_derogada_sin_fecha') {
       state.undatedRepeal = true;
       break;
     }
-    if (vigencia.kind !== 'vigente' || !vigencia.version.text.trim()) continue;
+    if (!aportaEvidencia(vigencia)) continue;
     evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
     emit({
       type: 'evidencia', normaId: norma.id, blockId: block.blockId, idNorma: vigencia.version.idNorma,
@@ -230,6 +333,7 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
 }
 
 function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
+  if (error instanceof ErrorOrdenArticulo) throw error;
   if (error instanceof BudgetExceededError) {
     return abstain(state, 'presupuesto', undefined, { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null });
   }
@@ -243,13 +347,19 @@ function proveedorRedactor(deps: RunDeps): LlmProvider {
   return deps.llmRedactor ?? deps.llm;
 }
 
+function huellaPlan(plan: SearchPlan | null) {
+  return plan === null ? null : createHash('sha256').update(JSON.stringify(plan), 'utf8').digest('hex');
+}
+
 export async function runQuestion(
   q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
 ): Promise<FinalAnswer> {
   const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
   try {
     emit({ type: 'planning' });
-    const plan = await makePlan(q, deps.llm, deps.today());
+    const plan = await makePlan(q, deps.llm, deps.today(), deps.observarPlanEval);
+    state.ordenar = deps.ordenArticulosEval;
+    state.observarFallo = deps.observarFalloBusquedaEval;
     if (plan === null) return abstain(state, 'fecha_por_precisar');
     const available = await findEvidence(plan, q.question, deps, state, emit);
     let { evidence } = state;
