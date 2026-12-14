@@ -379,11 +379,11 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   - `tasaCitasCorrectas` = 1 y `vigenciaFalsa` = 0.
   - `p0` = 0. Incluye `afirmo_sin_fundamento`: responder a un caso de abstención esperada es P0, así que obliga a
     abstenerse en todos esos casos.
-  - `erroresTecnicos` ≤ 1 % de todos los casos de la réplica, canarios incluidos (el denominador de la puerta).
+  - `erroresTecnicos` = 0 en toda la réplica, canarios incluidos (enmienda 2).
 - **Veredicto**: lo calcula, sobre los campos del informe, un script cuyo sha256 se sella aquí antes de medir. No valen
   el código de salida de `eval/run.ts` ni su campo `v1Aprobada` (`eval/run.ts:661`), que aplican la puerta antigua
   (citas 0,95, sin P0).
-- **Validez**: un canario aprobado o sin veredicto invalida la réplica; también las técnicas por encima del 2 % o
+- **Validez**: invalidan la réplica un canario aprobado o sin veredicto, cualquier error técnico o
   cualquier consulta al BOE durante la medición. Una réplica inválida se diagnostica y se repite una sola vez.
 - **Informa sin decidir**: abstenciones indebidas y por `reason`, coste por caso, latencia mediana y p95, y resultados
   por estrato.
