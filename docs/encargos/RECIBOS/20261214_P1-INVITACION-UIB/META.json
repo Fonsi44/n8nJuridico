@@ -1,0 +1,16 @@
+{
+  "tarjeta": "P1-INVITACION-UIB",
+  "rama": "codex/invitacion-ui",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-invitacion-ui",
+  "base_oid": "76d9e67d65c9c16332dd8da6f4d5708dadb21e3f",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 228,
+  "lineas_diff": 883,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "fe99670c63e2357102957c70d33cfeba96569b860b77e37cf4f01c544d834062",
+  "fin_utc": "2026-12-13T23:48:18.049Z"
+}

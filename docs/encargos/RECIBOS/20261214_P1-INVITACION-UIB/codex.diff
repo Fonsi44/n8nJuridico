@@ -1,0 +1,995 @@
+diff --git a/web/componentes/cuenta/Equipo.tsx b/web/componentes/cuenta/Equipo.tsx
+index bd77bad..8732a60 100644
+--- a/web/componentes/cuenta/Equipo.tsx
++++ b/web/componentes/cuenta/Equipo.tsx
+@@ -6,17 +6,34 @@ import { UserRound, UserRoundPlus } from "lucide-react";
+ import { z } from "zod";
+ import type { CambioDespacho, DatosDespacho } from "../../lib/cuenta/despacho";
+ import { Dialogo, useDialogo } from "../Dialogo";
++import { CanjearInvitacion, formatoCodigo, InvitacionCreada, usePeticion } from "./Invitaciones";
+ 
+ type Props = Pick<DatosDespacho, "nombre" | "integrantes">;
+ type Integrante = Props["integrantes"][number];
+ const mensaje = z.object({ message: z.string() });
+ 
+-async function solicitar(cambio: CambioDespacho) {
+-  const respuesta = await fetch("/api/despacho", {
++const invitacion = z.strictObject({ message: z.string().regex(formatoCodigo) });
++const falloInvitacion = "No se pudo crear la invitación. Inténtelo más tarde.";
++type CambioDirecto = Exclude<CambioDespacho, { accion: "incorporar" }>;
++
++function solicitar(cambio: CambioDespacho, signal?: AbortSignal) {
++  return fetch("/api/despacho", {
+     method: "PATCH",
+     headers: { "Content-Type": "application/json" },
+     body: JSON.stringify(cambio),
++    signal,
+   });
++}
++
++async function invitar(correo: string, signal: AbortSignal) {
++  const respuesta = await solicitar({ accion: "incorporar", correo }, signal);
++  if (respuesta.status !== 200) return null;
++  const datos = invitacion.safeParse(await respuesta.json());
++  return datos.success ? datos.data.message : null;
++}
++
++async function cambiar(cambio: CambioDirecto) {
++  const respuesta = await solicitar(cambio);
+   if (respuesta.ok) return "";
+   const datos = mensaje.safeParse(await respuesta.json().catch(() => null));
+   return datos.success ? datos.data.message : "No se pudo guardar el cambio. Inténtelo de nuevo.";
+@@ -26,11 +43,11 @@ function useCambio() {
+   const router = useRouter();
+   const [pendiente, iniciar] = useTransition();
+   const [error, avisar] = useState("");
+-  function enviar(cambio: CambioDespacho, completar: () => void) {
++  function enviar(cambio: CambioDirecto, completar: () => void) {
+     avisar("");
+     iniciar(async () => {
+       try {
+-        const fallo = await solicitar(cambio);
++        const fallo = await cambiar(cambio);
+         if (fallo) return avisar(fallo);
+         completar();
+         router.refresh();
+@@ -42,48 +59,38 @@ function useCambio() {
+   return { pendiente, enviar, error, limpiar: () => avisar("") };
+ }
+ 
+-function Campo({ nombre, anunciar }: { nombre?: string; anunciar: (s: string) => void }) {
++type Anuncio = { anunciar: (s: string) => void };
++
++function Nombre({ nombre, anunciar }: Anuncio & { nombre: string }) {
+   const { pendiente, enviar, error } = useCambio();
+-  const alta = nombre === undefined;
+-  const etiqueta = alta ? "Correo del miembro" : "Nombre del despacho";
+   function guardar(evento: FormEvent<HTMLFormElement>) {
+     evento.preventDefault();
+-    const formulario = evento.currentTarget;
+-    const valor = String(new FormData(formulario).get("dato")).trim();
++    const valor = String(new FormData(evento.currentTarget).get("dato")).trim();
+     anunciar("");
+-    if (alta) {
+-      enviar({ accion: "incorporar", correo: valor }, () => {
+-        formulario.reset();
+-        anunciar("Miembro añadido al equipo.");
+-      });
+-    } else {
+-      enviar({ accion: "renombrar", nombre: valor }, () => anunciar("Nombre guardado."));
+-    }
++    enviar({ accion: "renombrar", nombre: valor }, () => anunciar("Nombre guardado."));
+   }
+   return (
+     <form
+       className="campo-despacho"
+       method="post"
+       onSubmit={guardar}
+-      aria-label={alta ? "Incorporar una cuenta" : "Identidad del despacho"}
++      aria-label="Identidad del despacho"
+     >
+       <label>
+-        {etiqueta}
++        Nombre del despacho
+         <input
+           name="dato"
+           key={nombre}
+           defaultValue={nombre}
+-          type={alta ? "email" : "text"}
+           autoComplete="off"
+           spellCheck={false}
+-          maxLength={alta ? 254 : 100}
++          maxLength={100}
+           readOnly={pendiente}
+           required
+         />
+       </label>
+-      <button className={alta ? "boton primario" : "boton"} disabled={pendiente}>
+-        {alta && <UserRoundPlus size={18} aria-hidden="true" />}
+-        {alta ? "Añadir miembro" : "Guardar nombre"}
++      <button className="boton" disabled={pendiente}>
++        Guardar nombre
+       </button>
+       {error && (
+         <p className="error" role="alert">
+@@ -94,6 +101,65 @@ function Campo({ nombre, anunciar }: { nombre?: string; anunciar: (s: string) =>
+   );
+ }
+ 
++function CrearInvitacion({ anunciar }: Anuncio) {
++  const [codigo, mostrar] = useState<string | null>(null);
++  const [error, avisar] = useState("");
++  const boton = useRef<HTMLButtonElement>(null);
++  const { pendiente, enviar } = usePeticion(() => mostrar(null));
++
++  function crear(evento: FormEvent<HTMLFormElement>) {
++    evento.preventDefault();
++    const formulario = evento.currentTarget;
++    const correo = String(new FormData(formulario).get("correo")).trim();
++    mostrar(null);
++    anunciar("");
++    avisar("");
++    void enviar(
++      (signal) => invitar(correo, signal),
++      (valor) => {
++        if (!valor) return avisar(falloInvitacion);
++        formulario.reset();
++        mostrar(valor);
++      },
++      () => avisar(falloInvitacion),
++    );
++  }
++
++  function cerrar() {
++    mostrar(null);
++    boton.current?.focus();
++  }
++
++  return (
++    <>
++      <form className="campo-despacho" method="post" onSubmit={crear} aria-label="Crear invitación">
++        <label>
++          Correo del miembro
++          <input
++            name="correo"
++            type="email"
++            autoComplete="off"
++            spellCheck={false}
++            maxLength={254}
++            readOnly={pendiente}
++            required
++          />
++        </label>
++        <button ref={boton} className="boton primario" aria-haspopup="dialog" disabled={pendiente}>
++          <UserRoundPlus size={18} aria-hidden="true" />
++          Crear invitación
++        </button>
++        {error && (
++          <p className="error" role="alert">
++            {error}
++          </p>
++        )}
++      </form>
++      {codigo && <InvitacionCreada codigo={codigo} alCerrar={cerrar} />}
++    </>
++  );
++}
++
+ export function Equipo({ nombre, integrantes }: Props) {
+   const [seleccion, elegir] = useState<Integrante | null>(null);
+   const [aviso, anunciar] = useState("");
+@@ -118,16 +184,17 @@ export function Equipo({ nombre, integrantes }: Props) {
+     <>
+       <header>
+         <h1>{nombre}</h1>
+-        <Campo nombre={nombre} anunciar={anunciar} />
++        <Nombre nombre={nombre} anunciar={anunciar} />
+       </header>
+       <section>
+         <h2 ref={lista} tabIndex={-1}>
+           Equipo
+         </h2>
+         <p className="ayuda">
+-          Use el correo de una cuenta registrada en Cotejo. El acceso se activa al añadirla.
++          Se genera un código de un solo uso para que la persona lo acepte con su cuenta
+         </p>
+-        <Campo anunciar={anunciar} />
++        <CrearInvitacion anunciar={anunciar} />
++        <CanjearInvitacion />
+         <ul className="miembros-despacho">
+           {integrantes.map((persona) => (
+             <li key={persona.id}>
+@@ -158,7 +225,8 @@ export function Equipo({ nombre, integrantes }: Props) {
+         >
+           <p>¿Quiere retirar a {seleccion?.correo} del despacho?</p>
+           <p>
+-            Perderá el acceso a los expedientes compartidos. Las notas que haya escrito se conservarán.
++            Perderá el acceso a los expedientes compartidos. Las notas que haya escrito se
++            conservarán.
+           </p>
+           {error && (
+             <p role="alert" className="error">
+diff --git a/web/componentes/cuenta/Invitaciones.tsx b/web/componentes/cuenta/Invitaciones.tsx
+new file mode 100644
+index 0000000..f2536a3
+--- /dev/null
++++ b/web/componentes/cuenta/Invitaciones.tsx
+@@ -0,0 +1,191 @@
++"use client";
++
++import { useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from "react";
++import { useRouter } from "next/navigation";
++import { z } from "zod";
++import { Dialogo } from "../Dialogo";
++
++export const formatoCodigo = /^[A-Za-z0-9_-]{43}$/;
++const aceptada = "Se ha incorporado al despacho.";
++const confirmacion = z.strictObject({ message: z.literal(aceptada) });
++const invalida = "La invitación no es válida o ha caducado.";
++const fallo = "No se pudo aceptar la invitación. Inténtelo más tarde.";
++
++// Cancelar o desmontar invalida también una respuesta que ya empezó a leerse.
++export function usePeticion(alSalir: () => void) {
++  const actual = useRef<AbortController | null>(null);
++  const [pendiente, marcar] = useState(false);
++
++  function cancelar() {
++    actual.current?.abort();
++    actual.current = null;
++    marcar(false);
++  }
++
++  // Volver atrás puede recuperar la página sin haber desmontado React.
++  const salir = useEffectEvent(() => {
++    cancelar();
++    alSalir();
++  });
++  useLayoutEffect(() => {
++    window.addEventListener("pagehide", salir);
++    return () => {
++      window.removeEventListener("pagehide", salir);
++      actual.current?.abort();
++    };
++  }, []);
++
++  async function enviar<T>(
++    pedir: (signal: AbortSignal) => Promise<T>,
++    completar: (resultado: T) => void,
++    alFallar: () => void,
++  ) {
++    if (actual.current) return;
++    const peticion = new AbortController();
++    actual.current = peticion;
++    marcar(true);
++    try {
++      const resultado = await pedir(peticion.signal);
++      if (!peticion.signal.aborted) completar(resultado);
++    } catch {
++      if (!peticion.signal.aborted) alFallar();
++    } finally {
++      if (!peticion.signal.aborted) {
++        actual.current = null;
++        marcar(false);
++      }
++    }
++  }
++  return { pendiente, enviar, cancelar };
++}
++
++type Creada = { codigo: string; alCerrar: () => void };
++
++export function InvitacionCreada({ codigo, alCerrar }: Creada) {
++  const dialogo = useRef<HTMLDialogElement>(null);
++  const campo = useRef<HTMLInputElement>(null);
++  const [aviso, avisar] = useState("");
++
++  useLayoutEffect(() => {
++    const anterior = document.activeElement;
++    const modal = dialogo.current!;
++    const entrada = campo.current!;
++    entrada.value = codigo;
++    modal.showModal();
++    entrada.focus();
++    function teclado(evento: KeyboardEvent) {
++      if (evento.key === "Escape") {
++        evento.preventDefault();
++        modal.close();
++      }
++    }
++    modal.addEventListener("keydown", teclado);
++    return () => {
++      entrada.value = "";
++      modal.removeEventListener("keydown", teclado);
++      if (anterior instanceof HTMLElement) anterior.focus();
++    };
++  }, [codigo]);
++
++  async function copiar() {
++    try {
++      await navigator.clipboard.writeText(codigo);
++      avisar("Código copiado.");
++    } catch {
++      campo.current?.select();
++      avisar("No se pudo copiar. Seleccione el código y cópielo manualmente.");
++    }
++  }
++
++  return (
++    <Dialogo titulo="Invitación creada" referencia={dialogo} alCerrar={alCerrar}>
++      <p>
++        Comparta el código con la persona invitada. Caduca en 24 horas. Crear otra invitación para
++        el mismo correo anula la anterior
++      </p>
++      <div className="campo-despacho">
++        <label>
++          Código para compartir
++          <input ref={campo} readOnly autoComplete="off" spellCheck={false} />
++        </label>
++        <button className="boton primario" onClick={copiar}>
++          Copiar código
++        </button>
++      </div>
++      <p role="status">{aviso}</p>
++    </Dialogo>
++  );
++}
++
++async function canjear(codigo: string, signal: AbortSignal) {
++  const respuesta = await fetch("/api/cuenta/invitaciones", {
++    method: "POST",
++    headers: { "Content-Type": "application/json" },
++    body: JSON.stringify({ codigo }),
++    signal,
++  });
++  if (respuesta.status === 400) return invalida;
++  if (respuesta.status !== 200) return fallo;
++  return confirmacion.safeParse(await respuesta.json()).success ? aceptada : fallo;
++}
++
++export function CanjearInvitacion() {
++  const router = useRouter();
++  const campo = useRef<HTMLInputElement>(null);
++  const { pendiente, enviar, cancelar } = usePeticion(() => {
++    campo.current!.value = "";
++  });
++  const [aviso, avisar] = useState("");
++
++  function terminar(mensaje: string) {
++    campo.current!.value = "";
++    avisar(mensaje);
++    if (mensaje === aceptada) router.refresh();
++  }
++
++  function aceptar(evento: FormEvent<HTMLFormElement>) {
++    evento.preventDefault();
++    const codigo = campo.current!.value.trim();
++    if (!formatoCodigo.test(codigo)) return terminar(invalida);
++    avisar("");
++    void enviar(
++      (signal) => canjear(codigo, signal),
++      terminar,
++      () => terminar(fallo),
++    );
++  }
++
++  function descartar() {
++    cancelar();
++    terminar("");
++    campo.current!.focus();
++  }
++
++  return (
++    <form
++      className="campo-despacho"
++      method="post"
++      aria-label="Aceptar invitación"
++      onSubmit={aceptar}
++    >
++      <label>
++        Código de invitación
++        <input ref={campo} autoComplete="off" spellCheck={false} readOnly={pendiente} />
++      </label>
++      <button className="boton" disabled={pendiente}>
++        Aceptar invitación
++      </button>
++      {pendiente && (
++        <button className="accion" type="button" onClick={descartar}>
++          Cancelar
++        </button>
++      )}
++      {aviso === aceptada && <p role="status">{aviso}</p>}
++      {aviso && aviso !== aceptada && (
++        <p className="error" role="alert">
++          {aviso}
++        </p>
++      )}
++    </form>
++  );
++}
+diff --git a/web/pruebas/cuenta-invitaciones-ui.test.tsx b/web/pruebas/cuenta-invitaciones-ui.test.tsx
+new file mode 100644
+index 0000000..60a966d
+--- /dev/null
++++ b/web/pruebas/cuenta-invitaciones-ui.test.tsx
+@@ -0,0 +1,451 @@
++// @vitest-environment jsdom
++import { StrictMode } from "react";
++import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
++import { afterEach, beforeEach, expect, test, vi } from "vitest";
++import { Equipo } from "../componentes/cuenta/Equipo";
++
++const router = vi.hoisted(() => ({ refresh: vi.fn() }));
++vi.mock("next/navigation", () => ({ useRouter: () => router }));
++const pedir = vi.fn<typeof fetch>();
++const correo = "pendiente@ejemplo.test";
++const codigo = "aB0_-" + "X".repeat(38);
++const marcador = "ERROR_INTERNO";
++const aceptada = "Se ha incorporado al despacho.";
++const invalida = "La invitación no es válida o ha caducado.";
++const fallo = "No se pudo aceptar la invitación. Inténtelo más tarde.";
++const titular = { id: "1", correo: "titular@ejemplo.test", rol: "titular" } as const;
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  pedir.mockReset();
++  vi.stubGlobal("fetch", pedir);
++  HTMLDialogElement.prototype.showModal = function () {
++    this.open = true;
++  };
++  HTMLDialogElement.prototype.close = function () {
++    this.open = false;
++    this.dispatchEvent(new Event("close"));
++  };
++});
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++});
++
++function montar() {
++  return render(
++    <StrictMode>
++      <Equipo nombre="Estudio" integrantes={[titular]} />
++    </StrictMode>,
++  );
++}
++
++function boton(name: string) {
++  return screen.getByRole("button", { name });
++}
++
++function emitir() {
++  const campo = screen.getByLabelText<HTMLInputElement>("Correo del miembro");
++  fireEvent.change(campo, { target: { value: correo } });
++  fireEvent.click(boton("Crear invitación"));
++  return campo;
++}
++
++function canjear(valor = codigo) {
++  const campo = screen.getByLabelText<HTMLInputElement>("Código de invitación");
++  fireEvent.change(campo, { target: { value: valor } });
++  fireEvent.click(boton("Aceptar invitación"));
++  return campo;
++}
++
++function aplazar() {
++  let entregar!: (respuesta: Response) => void;
++  pedir.mockReturnValueOnce(new Promise<Response>((resolver) => (entregar = resolver)));
++  return async (message: string) => {
++    await act(async () => entregar(Response.json({ message })));
++  };
++}
++
++test("el titular crea una invitación sin dar acceso y solo borra el correo al recibir el código", async () => {
++  montar();
++  const resolver = aplazar();
++  const campo = emitir();
++  expect(screen.getByRole("status").textContent).toBe("");
++  expect(fireEvent.submit(campo.form!)).toBe(false);
++  expect(pedir).toHaveBeenCalledTimes(1);
++  expect(pedir).toHaveBeenCalledWith(
++    "/api/despacho",
++    expect.objectContaining({
++      method: "PATCH",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ accion: "incorporar", correo }),
++    }),
++  );
++  expect(campo.getAttribute("spellcheck")).toBe("false");
++  expect(campo.value).toBe(correo);
++  expect(campo.readOnly).toBe(true);
++  expect(boton("Crear invitación").hasAttribute("disabled")).toBe(true);
++  await resolver(codigo);
++  expect(campo.value).toBe("");
++  expect(
++    screen.getByText(
++      "Se genera un código de un solo uso para que la persona lo acepte con su cuenta",
++    ),
++  ).toBeTruthy();
++  expect(
++    screen.queryByText(/Miembro añadido|El acceso se activa al añadirla|cuenta registrada/),
++  ).toBeNull();
++  expect(screen.getAllByRole("listitem")).toHaveLength(1);
++  expect(screen.getByText(titular.correo)).toBeTruthy();
++  expect(screen.queryByText(correo)).toBeNull();
++  expect(router.refresh).not.toHaveBeenCalled();
++  const dialogo = screen.getByRole("dialog", { name: "Invitación creada" });
++  expect(
++    within(dialogo).getByText(
++      "Comparta el código con la persona invitada. Caduca en 24 horas. Crear otra invitación para el mismo correo anula la anterior",
++    ),
++  ).toBeTruthy();
++  const compartir = within(dialogo).getByLabelText<HTMLInputElement>("Código para compartir");
++  expect(document.activeElement).toBe(compartir);
++  expect(compartir.getAttribute("spellcheck")).toBe("false");
++  expect(within(dialogo).getByRole("status").textContent).toBe("");
++  expect(compartir.readOnly).toBe(true);
++  expect(compartir.autocomplete).toBe("off");
++  expect(compartir.value === codigo).toBe(true);
++  expect(document.body.textContent?.includes(codigo)).toBe(false);
++  expect(screen.queryByRole("button", { name: codigo })).toBeNull();
++  const cierre = vi.fn();
++  dialogo.addEventListener("close", cierre);
++  fireEvent.keyDown(compartir, { key: "Tab" });
++  expect(cierre).not.toHaveBeenCalled();
++  expect(fireEvent.keyDown(compartir, { key: "Escape" })).toBe(false);
++  expect(cierre).toHaveBeenCalledOnce();
++  expect(compartir.value.length).toBe(0);
++  expect(screen.queryByLabelText("Código para compartir")).toBeNull();
++  expect(document.activeElement).toBe(boton("Crear invitación"));
++  expect(location.href.includes(codigo)).toBe(false);
++  expect(localStorage.length + sessionStorage.length).toBe(0);
++});
++
++test.each([
++  [201, { message: codigo }],
++  [403, { message: marcador }],
++  [200, {}],
++  [200, { message: codigo, extra: marcador }],
++  [200, { message: marcador }],
++  [200, { message: codigo.slice(1) }],
++  [200, { message: codigo + "x" }],
++  [200, { message: "!" + codigo.slice(1) }],
++  [200, { message: codigo.slice(1) + "/" }],
++] as const)("la emisión rechaza el resultado incorrecto #%#", async (status, datos) => {
++  montar();
++  pedir.mockResolvedValueOnce(Response.json(datos, { status }));
++  const campo = emitir();
++  expect((await screen.findByRole("alert")).textContent).toBe(
++    "No se pudo crear la invitación. Inténtelo más tarde.",
++  );
++  expect(document.body.textContent).not.toContain(marcador);
++  expect(screen.queryByRole("dialog")).toBeNull();
++  expect(campo.value).toBe(correo);
++  expect(router.refresh).not.toHaveBeenCalled();
++});
++
++test("si se corta la conexión conserva el correo y permite repetir", async () => {
++  montar();
++  pedir.mockRejectedValueOnce(Error(marcador));
++  const campo = emitir();
++  expect((await screen.findByRole("alert")).textContent).toBe(
++    "No se pudo crear la invitación. Inténtelo más tarde.",
++  );
++  expect(campo.value).toBe(correo);
++  pedir.mockResolvedValueOnce(Response.json({ message: codigo }));
++  fireEvent.click(boton("Crear invitación"));
++  await screen.findByRole("dialog");
++  expect(screen.queryByRole("alert")).toBeNull();
++});
++
++test("copia explícita, selección manual si se rechaza y cierre sin conservar el código", async () => {
++  const copiar = vi.fn().mockRejectedValueOnce(Error(marcador)).mockResolvedValueOnce(undefined);
++  vi.stubGlobal("navigator", { clipboard: { writeText: copiar } });
++  montar();
++  pedir.mockResolvedValueOnce(Response.json({ message: codigo }));
++  emitir();
++  const dialogo = await screen.findByRole("dialog");
++  expect(copiar).not.toHaveBeenCalled();
++  fireEvent.click(boton("Copiar código"));
++  await within(dialogo).findByText(
++    "No se pudo copiar. Seleccione el código y cópielo manualmente.",
++  );
++  expect(copiar).toHaveBeenCalledWith(codigo);
++  const campo = within(dialogo).getByLabelText<HTMLInputElement>("Código para compartir");
++  expect(campo.selectionStart).toBe(0);
++  expect(campo.selectionEnd).toBe(43);
++  fireEvent.click(boton("Copiar código"));
++  await within(dialogo).findByText("Código copiado.");
++  fireEvent.click(boton("Cerrar"));
++  expect(screen.queryByLabelText("Código para compartir")).toBeNull();
++  expect(document.activeElement).toBe(boton("Crear invitación"));
++});
++
++test("otra emisión descarta inmediatamente la anterior y desmontar olvida el diálogo", async () => {
++  const vista = montar();
++  pedir.mockResolvedValueOnce(Response.json({ message: codigo }));
++  emitir();
++  await screen.findByRole("dialog");
++  const resolver = aplazar();
++  emitir();
++  expect(screen.queryByLabelText("Código para compartir")).toBeNull();
++  const nuevo = "Z".repeat(43);
++  await resolver(nuevo);
++  expect(screen.getByLabelText<HTMLInputElement>("Código para compartir").value === nuevo).toBe(
++    true,
++  );
++  vista.unmount();
++  montar();
++  expect(screen.queryByRole("dialog")).toBeNull();
++});
++
++test("al reintentar el canje desaparece el aviso mientras llega la respuesta", { timeout: 35_000 }, async () => {
++  montar();
++  const formulario = within(screen.getByRole("form", { name: "Aceptar invitación" }));
++  canjear("inválido");
++  expect(formulario.getByRole("alert").textContent).toBe(invalida);
++
++  const resolver = aplazar();
++  const campo = canjear();
++  try {
++    expect(pedir).toHaveBeenCalledOnce();
++    expect(formulario.queryByRole("alert")).toBeNull();
++    expect(formulario.queryByRole("status")).toBeNull();
++    expect(formulario.queryByText(aceptada)).toBeNull();
++    expect(boton("Aceptar invitación").hasAttribute("disabled")).toBe(true);
++    expect(router.refresh).not.toHaveBeenCalled();
++  } finally {
++    await resolver(aceptada);
++  }
++  expect(formulario.getByRole("status").textContent).toBe(aceptada);
++  expect(formulario.queryByRole("alert")).toBeNull();
++  expect(campo.value).toBe("");
++  expect(boton("Aceptar invitación").hasAttribute("disabled")).toBe(false);
++  expect(router.refresh).toHaveBeenCalledOnce();
++});
++
++test("canje único, recortado y con confirmación estricta antes de refrescar", async () => {
++  montar();
++  const resolver = aplazar();
++  const campo = canjear("  " + codigo + " ");
++  expect(campo.autocomplete).toBe("off");
++  expect(campo.getAttribute("spellcheck")).toBe("false");
++  expect(campo.form?.getAttribute("aria-label")).toBe("Aceptar invitación");
++  expect(campo.readOnly).toBe(true);
++  expect(boton("Aceptar invitación").hasAttribute("disabled")).toBe(true);
++  expect(fireEvent.submit(campo.form!)).toBe(false);
++  expect(pedir).toHaveBeenCalledTimes(1);
++  expect(pedir).toHaveBeenCalledWith(
++    "/api/cuenta/invitaciones",
++    expect.objectContaining({
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ codigo }),
++    }),
++  );
++  expect(router.refresh).not.toHaveBeenCalled();
++  await resolver(aceptada);
++  expect(campo.value).toBe("");
++  expect(screen.getByText(aceptada).getAttribute("role")).toBe("status");
++  expect(router.refresh).toHaveBeenCalledOnce();
++  pedir.mockResolvedValueOnce(Response.json({ message: marcador }, { status: 400 }));
++  canjear();
++  expect((await screen.findByRole("alert")).textContent).toBe(invalida);
++  expect(screen.queryByText(aceptada)).toBeNull();
++  expect(router.refresh).toHaveBeenCalledOnce();
++});
++
++test.each([
++  "",
++  "  ",
++  codigo.slice(1),
++  codigo + "a",
++  "/" + codigo.slice(1),
++  codigo.slice(1) + "!",
++  " ".repeat(5) + ".".repeat(43),
++])("rechaza localmente el formato #%#", (valor) => {
++  montar();
++  const campo = canjear(valor);
++  expect(screen.getByRole("alert").textContent).toBe(invalida);
++  expect(campo.value).toBe("");
++  expect(pedir).not.toHaveBeenCalled();
++});
++
++test.each([
++  [400, { message: marcador }],
++  [401, { message: marcador }],
++  [403, { message: marcador }],
++  [503, { message: marcador }],
++  [201, { message: aceptada }],
++  [200, { message: marcador }],
++  [200, { message: aceptada, extra: marcador }],
++  [200, {}],
++] as const)("el canje no muestra datos libres del servidor #%#", async (status, datos) => {
++  montar();
++  pedir.mockResolvedValueOnce(Response.json(datos, { status }));
++  const campo = canjear();
++  expect((await screen.findByRole("alert")).textContent).toBe(status === 400 ? invalida : fallo);
++  expect(campo.value).toBe("");
++  expect(document.body.textContent).not.toContain(marcador);
++  expect(screen.queryByText(aceptada)).toBeNull();
++  expect(router.refresh).not.toHaveBeenCalled();
++});
++
++test("fallos de red y JSON en el canje", async () => {
++  montar();
++  pedir.mockRejectedValueOnce(Error(marcador));
++  const campo = canjear();
++  expect((await screen.findByRole("alert")).textContent).toBe(fallo);
++  expect(campo.value).toBe("");
++  pedir.mockResolvedValueOnce(new Response(marcador));
++  canjear();
++  expect((await screen.findByRole("alert")).textContent).toBe(fallo);
++  expect(campo.value).toBe("");
++  expect(router.refresh).not.toHaveBeenCalled();
++});
++
++test("cancelar vacía el campo y una respuesta tardía no interfiere con el siguiente intento", async () => {
++  montar();
++  const resolver = aplazar();
++  const campo = canjear();
++  fireEvent.click(boton("Cancelar"));
++  expect(campo.value).toBe("");
++  expect(document.activeElement).toBe(campo);
++  expect(screen.queryByRole("alert")).toBeNull();
++  const segundo = aplazar();
++  canjear();
++  await resolver(aceptada);
++  expect(router.refresh).not.toHaveBeenCalled();
++  expect(campo.readOnly).toBe(true);
++  await segundo(aceptada);
++  expect(router.refresh).toHaveBeenCalledOnce();
++});
++
++test("desmontar invalida las respuestas de ambas operaciones", async () => {
++  const vista = montar();
++  const crear = aplazar();
++  emitir();
++  const aceptar = aplazar();
++  canjear();
++  vista.unmount();
++  await crear(codigo);
++  await aceptar(aceptada);
++  expect(router.refresh).not.toHaveBeenCalled();
++});
++
++test("cada integrante muestra su rol y solo el miembro permite retirada", { timeout: 35_000 }, () => {
++  const { container } = render(
++    <Equipo nombre="Estudio" integrantes={[titular, { id: "2", correo, rol: "miembro" }]} />,
++  );
++  const lista = within(container.querySelector<HTMLElement>(".miembros-despacho")!);
++  const propietario = within(lista.getByText(titular.correo).closest("li")!);
++  const miembro = within(lista.getByText(correo).closest("li")!);
++  expect(propietario.getByText("Titular")).toBeTruthy();
++  expect(propietario.queryByText("Miembro")).toBeNull();
++  expect(propietario.queryByRole("button")).toBeNull();
++  expect(miembro.getByText("Miembro")).toBeTruthy();
++  expect(miembro.queryByText("Titular")).toBeNull();
++  expect(miembro.getByRole("button", { name: "Retirar a " + correo })).toBeTruthy();
++});
++
++test("renombrar y retirar conservan sus peticiones, diálogos, anuncios y refrescos", async () => {
++  render(<Equipo nombre="Estudio" integrantes={[titular, { id: "2", correo, rol: "miembro" }]} />);
++  const nombre = screen.getByLabelText<HTMLInputElement>("Nombre del despacho");
++  expect(nombre.value).toBe("Estudio");
++  expect(nombre.getAttribute("spellcheck")).toBe("false");
++  expect(screen.getByRole("status").textContent).toBe("");
++  expect(screen.getByText("Equipo").tabIndex).toBe(-1);
++  fireEvent.change(nombre, { target: { value: "  Prado  " } });
++  const guardar = aplazar();
++  expect(fireEvent.submit(nombre.form!)).toBe(false);
++  expect(screen.getByRole("status").textContent).toBe("");
++  expect(screen.queryByRole("alert")).toBeNull();
++  await guardar("Guardado");
++  await screen.findByText("Nombre guardado.");
++  expect(pedir.mock.calls[0][1]?.body).toBe(
++    JSON.stringify({ accion: "renombrar", nombre: "Prado" }),
++  );
++  expect(router.refresh).toHaveBeenCalledOnce();
++  expect(screen.getByText("Titular")).toBeTruthy();
++  expect(screen.getByText("Miembro")).toBeTruthy();
++  expect(screen.queryByRole("button", { name: "Retirar a " + titular.correo })).toBeNull();
++  fireEvent.click(boton("Retirar a " + correo));
++  expect(screen.getByText("¿Quiere retirar a " + correo + " del despacho?")).toBeTruthy();
++  fireEvent.click(boton("Cancelar"));
++  expect(screen.queryByRole("dialog")).toBeNull();
++  fireEvent.click(boton("Retirar a " + correo));
++  pedir.mockResolvedValueOnce(Response.json({ message: "Sin acceso" }, { status: 400 }));
++  fireEvent.click(boton("Retirar acceso"));
++  expect((await screen.findByRole("alert")).textContent).toBe("Sin acceso");
++  expect(screen.getByRole("status").textContent).toBe("");
++  fireEvent.click(boton("Cancelar"));
++  expect(screen.queryByText("¿Quiere retirar a " + correo + " del despacho?")).toBeNull();
++  fireEvent.click(boton("Retirar a " + correo));
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(router.refresh).toHaveBeenCalledOnce();
++  pedir.mockResolvedValueOnce(Response.json({}));
++  fireEvent.click(boton("Retirar acceso"));
++  await screen.findByText("Acceso retirado.");
++  expect(pedir.mock.calls[2][1]?.body).toBe(JSON.stringify({ accion: "retirar", miembro: "2" }));
++  expect(router.refresh).toHaveBeenCalledTimes(2);
++  expect(screen.queryByRole("dialog")).toBeNull();
++  expect(document.activeElement).toBe(screen.getByText("Equipo"));
++});
++
++test("renombrar informa de errores sin refrescar", async () => {
++  montar();
++  pedir.mockResolvedValueOnce(new Response("sin json", { status: 500 }));
++  fireEvent.click(boton("Guardar nombre"));
++  await screen.findByText("No se pudo guardar el cambio. Inténtelo de nuevo.");
++  pedir.mockRejectedValueOnce(Error());
++  fireEvent.click(boton("Guardar nombre"));
++  await screen.findByText(
++    "No se pudo conectar con Cotejo. Revise la conexión e inténtelo de nuevo.",
++  );
++  expect(router.refresh).not.toHaveBeenCalled();
++});
++
++test("al salir de la página se descartan el diálogo y el código escrito antes de volver atrás", async () => {
++  montar();
++  pedir.mockResolvedValueOnce(Response.json({ message: codigo }));
++  emitir();
++  await screen.findByRole("dialog");
++  fireEvent(window, new Event("pagehide"));
++  expect(screen.queryByLabelText("Código para compartir")).toBeNull();
++  const campo = screen.getByLabelText<HTMLInputElement>("Código de invitación");
++  fireEvent.change(campo, { target: { value: codigo } });
++  fireEvent(window, new Event("pagehide"));
++  expect(campo.value.length).toBe(0);
++});
++
++test("salir durante la emisión o el canje impide que una respuesta tardía restaure datos", async () => {
++  montar();
++  const crear = aplazar();
++  emitir();
++  const aceptar = aplazar();
++  const campo = canjear();
++  fireEvent(window, new Event("pagehide"));
++  await crear(codigo);
++  await aceptar(aceptada);
++  expect(screen.queryByRole("dialog")).toBeNull();
++  expect(campo.value.length).toBe(0);
++  expect(router.refresh).not.toHaveBeenCalled();
++});
++
++test("un fallo de red tras cancelar no publica el error ni vacía el siguiente código", async () => {
++  montar();
++  let rechazar!: () => void;
++  pedir.mockReturnValueOnce(new Promise<Response>((_, rechazo) => (rechazar = rechazo)));
++  const campo = canjear();
++  fireEvent.click(boton("Cancelar"));
++  fireEvent.change(campo, { target: { value: codigo } });
++  await act(async () => rechazar());
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(campo.value.length).toBe(43);
++});
+diff --git a/web/recorridos/expedientes.spec.ts b/web/recorridos/expedientes.spec.ts
+index 8ebf676..727dc08 100644
+--- a/web/recorridos/expedientes.spec.ts
++++ b/web/recorridos/expedientes.spec.ts
+@@ -45,38 +45,95 @@ test("puedo abrir un expediente privado, anotar, fechar una tarea y marcarla com
+   await accesible(page);
+ });
+ 
+-test("el titular puede incorporar una cuenta al despacho y retirarla", async ({ page, request }) => {
+-  await conCuenta(page);
+-  const correo = randomUUID() + "@ejemplo.test";
+-  await conCuenta({ request }, correo);
+-  await page.goto("/mesa");
+-  await page.getByRole("link", { name: "Mi despacho", exact: true }).click();
+-  const centro = page.getByRole("main");
+-  await centro.getByLabel("Nombre del despacho").fill("Estudio del Prado");
+-  await centro.getByRole("button", { name: "Guardar nombre" }).click();
+-  await expect(centro.getByRole("heading", { name: "Estudio del Prado", exact: true })).toBeVisible();
+-  await centro.getByLabel("Correo del miembro").fill(correo);
+-  await invitarYAceptar(page.request, request, correo, async () => {
+-    const respuesta = page.waitForResponse(
+-      (res) =>
+-        res.request().method() === "PATCH" &&
+-        new URL(res.url()).pathname === "/api/despacho" &&
+-        res.request().postDataJSON()?.accion === "incorporar",
+-    );
+-    await centro.getByRole("button", { name: "Añadir miembro" }).click();
+-    return respuesta;
+-  });
+-  await page.reload();
+-  await expect(centro.getByText(correo, { exact: true })).toBeVisible();
+-  await expect(centro.getByText("Miembro", { exact: true })).toBeVisible();
+-  await captura(page, "despacho");
+-  await accesible(page);
+-  await centro.getByRole("button", { name: "Retirar a " + correo }).click();
+-  await page.getByRole("dialog").getByRole("button", { name: "Retirar acceso" }).click();
+-  await expect(centro.getByText(correo, { exact: true })).toHaveCount(0);
+-  await expect(centro.getByText(/Retiró el acceso/)).toBeVisible();
++// Este caso muestra un código de un solo uso, incluso si falla a mitad del canje.
++const pruebaInvitacion = test.extend({
++  trace: "off",
++  video: "off",
++  screenshot: async ({}, usar) => {
++    const anterior = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
++    process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
++    try {
++      await usar("off");
++    } finally {
++      if (anterior === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
++      else process.env.PLAYWRIGHT_NO_COPY_PROMPT = anterior;
++    }
++  },
+ });
+ 
++pruebaInvitacion(
++  "el titular puede incorporar una cuenta al despacho y retirarla",
++  async ({ page, browser, baseURL }) => {
++    await conCuenta(page);
++    const correo = randomUUID() + "@ejemplo.test";
++    const contexto = await browser.newContext({ baseURL });
++    try {
++      const otra = await contexto.newPage();
++      await conCuenta(otra, correo);
++      for (const sesion of [page, otra]) {
++        await sesion.goto("/mesa");
++        await sesion.getByRole("link", { name: "Mi despacho", exact: true }).click();
++        await sesion.getByLabel("Nombre del despacho").waitFor();
++      }
++      const centro = page.getByRole("main");
++      const miembros = centro.locator(".miembros-despacho");
++      const colaboracion = otra
++        .locator(".colaboraciones-despacho")
++        .getByText("Estudio del Prado", { exact: true });
++      await centro.getByLabel("Nombre del despacho").fill("Estudio del Prado");
++      await centro.getByRole("button", { name: "Guardar nombre" }).click();
++      await expect(
++        centro.getByRole("heading", { name: "Estudio del Prado", exact: true }),
++      ).toBeVisible();
++      await centro.getByLabel("Correo del miembro").fill(correo);
++      await centro.getByRole("button", { name: "Crear invitación" }).click();
++      const dialogo = page.getByRole("dialog", { name: "Invitación creada" });
++      const compartir = dialogo.getByLabel("Código para compartir");
++      await compartir.waitFor();
++      const codigo = await compartir.inputValue();
++      expect(/^[A-Za-z0-9_-]{43}$/.test(codigo)).toBe(true);
++      await dialogo.getByRole("button", { name: "Cerrar" }).click();
++      await dialogo.waitFor({ state: "detached" });
++      await page.reload();
++      await expect(miembros).toBeVisible();
++      await expect(miembros.getByText(correo, { exact: true })).toHaveCount(0);
++
++      const formulario = otra.getByRole("form", { name: "Aceptar invitación" });
++      await expect(formulario).toBeVisible();
++      const campo = formulario.getByLabel("Código de invitación");
++      async function aceptar() {
++        try {
++          await campo.fill(codigo);
++          await formulario.getByRole("button", { name: "Aceptar invitación" }).click();
++        } catch {
++          throw Error("No se pudo completar el formulario de invitación.");
++        }
++      }
++      await aceptar();
++      await expect(colaboracion).toBeVisible();
++      await aceptar();
++      await expect(formulario.getByRole("alert")).toHaveText("La invitación no es válida o ha caducado.");
++      expect((await campo.inputValue()).length === 0).toBe(true);
++
++      await page.reload();
++      await expect(miembros.getByText(correo, { exact: true })).toBeVisible();
++      await expect(miembros.getByText("Miembro", { exact: true })).toBeVisible();
++      await captura(page, "despacho");
++      await accesible(page);
++      await centro.getByRole("button", { name: "Retirar a " + correo }).click();
++      await page.getByRole("dialog").getByRole("button", { name: "Retirar acceso" }).click();
++      await expect(centro.getByText(correo, { exact: true })).toHaveCount(0);
++      await expect(centro.getByText(/Retiró el acceso/)).toBeVisible();
++      await expect(miembros.getByText(correo, { exact: true })).toHaveCount(0);
++      await otra.reload();
++      await expect(otra.getByLabel("Código de invitación")).toBeVisible();
++      await expect(colaboracion).toHaveCount(0);
++    } finally {
++      await contexto.close();
++    }
++  },
++);
++
+ test("se comprueba el permiso al compartir, al retirar el acceso y al guardar anotaciones", async ({
+   page,
+   request,
