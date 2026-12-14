@@ -3,7 +3,7 @@
 > **Modo de ejecución (D7):** cada tarjeta se encarga a Codex con `node herramientas/codex.mjs`; Claude coordina, audita
 > e integra. El paso a paso TDD se escribe en el ENCARGO de cada tarjeta, con el código de ese momento.
 
-> **Estado (13/12/2026): sin empezar.** Forma parte del Plan 4 (beta completa, `.projectmem/plan.md`). Formaliza en
+> **Estado (14/12/2026) en curso.** Forma parte del Plan 4 (beta completa, `.projectmem/plan.md`). Formaliza en
 > tarjetas los bloques C a F del Plan 2 y cubre del catálogo de la beta (plan de empresa §5) las filas de Fuentes y la
 > segunda lectura. Mapa de planes: `docs/PLANES.md`.
 
@@ -32,13 +32,14 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 0 · Verificaciones [X]
 
-- **F0-FUENTES** (coordinador Codex desde el 14/12, por decisión del propietario; Claude audita; dueño también para el
-  Plan 3): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada), DGSJFP y Consejo de
-  Estado en el BOE, consultas de la DGT, convenios (REGCON) y jurisprudencia del CENDOJ (si sus condiciones permiten
-  el uso comercial y cómo; el 12/12 constaba que exige acuerdo). Además, las fuentes de referencia del razonamiento de
-  F0-BATERIAS: resoluciones del TEAC (DYCTEA), exámenes oficiales con plantilla de respuestas (acceso a la abogacía y
-  oposiciones) y sentencias del Tribunal Constitucional. Parte de la tanda 1 (`docs/empresa/fuentes/2026-12-13-tanda1-fuentes.md`) y cierra su
-  «Sin confirmar»; resultado en `docs/conocimiento/paginas/reutilizacion-fuentes.md`.
+- **F0-FUENTES** (hecha el 14/12 por coordinación Codex, común al Plan 3, pendiente de auditoría de Claude).
+  [Condiciones por fuente](../../conocimiento/paginas/reutilizacion-fuentes.md) y
+  [evidencia y restricciones](../../empresa/fuentes/2026-12-14-reutilizacion.md). Cerradas las doce preguntas de la
+  [primera tanda](../../empresa/fuentes/2026-12-13-tanda1-fuentes.md). Se abren las tres F5 dentro de los límites
+  de cada canal. Siguen reservados al propietario las altas, los convenios, el gasto y las autorizaciones.
+  Se revisaron la reutilización comercial, los límites, los formatos y robots de EUR-Lex, DGSJFP, Consejo de
+  Estado, DGT, convenios y CENDOJ. Para F0-BATERIAS se revisaron también TEAC, exámenes oficiales con plantilla
+  y Tribunal Constitucional. Solo se usarán las fuentes admitidas para cada fin.
 - **F0-CONSOLIDACION** (coordinación, hecha el 14/12): [contraste y criterios de cita](../../evidencia/2026-12-14-boe-cobertura.md).
   Se atribuyeron por error las 68 ausencias de #0013 a normas futuras. En este corte son 28 con fragmentos
   posteriores a la fecha y 40 sin versiones guardadas. Si falta la disposición (#0015, p. ej. RDL 43/2026),
