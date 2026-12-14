@@ -1,0 +1,164 @@
+[codex] Starting Codex task thread.
+[codex] Thread ready (01a27697-41c0-7253-ac5c-462ef1ce4337).
+[codex] Turn started (01a27697-4320-7dc2-b155-f729fdb9bc0f).
+[codex] Assistant message captured: Usaré las skills de TDD y verificación antes de completar para reproducir el fallo sobre el a...
+[codex] Calling context-mode/ctx_resume.
+[codex] Tool context-mode/ctx_resume completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute failed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Assistant message captured: **F0-JUEZB completado, sin bloqueos.** La publicación registra cada enlace propio antes de li...
+[codex] Turn completed.
+**F0-JUEZB completado, sin bloqueos.**
+
+La publicación registra cada enlace propio antes de limpiar su temporal. Si falla, intenta retirar todos los definitivos propios, conserva los pendientes y comunica los errores con sus rutas.
+
+- Pruebas específicas: 128 aprobadas.
+- Verificación general: 2024 aprobadas, 3 omitidas.
+- Postgres: omisión selectiva y ejecución con el envoltorio verificadas.
+- Mutación estricta: `judge.ts` **86,19 %** y `run.ts` **88,76 %**.
+
+Stryker se ejecutó por tramos tras alcanzar el límite de tiempo. El cotejo confirmó la cobertura íntegra de los mutantes.
+
+Ambas comprobaciones de Git pasaron. Sin commits y con el índice previo intacto.
+
+[Recibo completo](tmp_codex/RESULTADO.md)
