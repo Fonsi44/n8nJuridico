@@ -31,6 +31,7 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
         <Fuente sello={sello} />
         <nav aria-label="Información legal" className="linea">
           <Link href="/metodo">Cómo verificamos</Link>
+          <a href="/metodo/confianza">Centro de confianza</a>
           <Link href="/legal/aviso">Aviso legal</Link>
           <Link href="/legal/privacidad">Privacidad</Link>
           <Link href="/legal/condiciones">Condiciones</Link>

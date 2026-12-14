@@ -9,13 +9,13 @@ import "./metodo.css";
 export const metadata = {
   title: "Cómo verificamos",
   description:
-    "Qué contrasta Cotejo con la legislación estatal del BOE, cuándo se abstiene y qué exige revisión profesional.",
+    "Qué contrasta Cotejo con la legislación consolidada del BOE disponible en la copia local, cuándo se abstiene y qué exige revisión profesional.",
 };
 
 const pasos = [
   [
     "La pregunta y su fecha",
-    "El asistente busca artículos relacionados con la pregunta en la legislación consolidada estatal del BOE. La fecha de referencia determina qué redacción se consulta. Si falta una fecha necesaria, puede pedir que la precise.",
+    "El asistente busca artículos relacionados con la pregunta en la legislación consolidada del BOE disponible en la copia local. La fecha del caso determina qué redacción se consulta. Si falta una fecha necesaria, puede pedir que la precise.",
   ],
   [
     "La cita en su contexto",
@@ -65,8 +65,12 @@ export default function Metodo() {
           <h2>Qué queda fuera</h2>
           <div>
             <p>
-              La coincidencia literal no acredita que la interpretación sea correcta. La búsqueda se
-              limita a la legislación estatal y excluye la jurisprudencia.
+              Legislación consolidada del BOE disponible en la copia local. No incluye jurisprudencia.
+              La marca más reciente de la copia no demuestra que todas las normas estén actualizadas.
+            </p>
+            <p>
+              La coincidencia literal no acredita que la interpretación sea correcta. Aplicar la norma
+              al caso exige revisión profesional.
             </p>
             <p>
               El texto consolidado es informativo. Para comprobar los efectos jurídicos, consulte la
