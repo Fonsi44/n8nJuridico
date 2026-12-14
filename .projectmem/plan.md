@@ -37,7 +37,11 @@ todos los planes: `docs/PLANES.md`. Activo (propietario, 13/12: «sigue con el p
 ### Plan 2 — Corpus y chat (propietario, 2026-12-12: visto bueno a todo; ahora al servicio del Plan 4)
 
 **Prioridad única (propietario, 14/12):** demostrar que el chat funciona antes que nada; el resto de planes, en pausa
-hasta que Claude lo dé por demostrado (sección «PRIORIDAD ÚNICA» de `tmp_codex/mesa/COORDINADOR.md`).
+hasta que cumpla la «Regla de la beta» de `eval/PRERREGISTRO.md`. Fases (14/12 noche; detalle en «FASES DEL CHAT» de
+`tmp_codex/mesa/COORDINADOR.md`): 0 medir bien (#0155, #0156, #0166, #0167, #0168, #0172, contador de entrada);
+1 F0-BATERIAS con artículos ≥ 1000, importes y fechas, y línea base de main; 2 una palanca cada vez (artículo e
+híbrida, redactor, verificador); 3 F6-CHAT en la mitad ciega y, solo si cumple, EUR-Lex y después la DGT.
+F4-FECHAS aparcada. A la segunda devolución de una tarjeta, parar y rediseñar.
 
 «Olvídate del plan de empresa, céntrate en todo lo que tiene que ver con el corpus y el chat, para ir ampliándolo y
 mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) y se ataca una palanca cada vez.
