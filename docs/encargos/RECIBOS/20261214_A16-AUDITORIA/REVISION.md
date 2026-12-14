@@ -80,6 +80,15 @@ a la raíz de la auditoría original.
 | A15-AUDITORIA | 304 | `546572630f02a133bd2898aeb19b4b749c2ad42d5c865bc2dab05c2f511f0d65` |
 | A16-AUDITORIA | 775 | `ec35007d3359262c09ceb4ca52a357e10e567080b7b826d78ee4568119c1a003` |
 
+El 14/12, con el recibo ya registrado en `9eb6ad2`, ejecuté la orden solicitada
+`node herramientas/codex.mjs auditado 2a619d9`. Dio rc 1 por falta de un recibo que
+cubra ese destino. La marca seguía en `8f1bbab`. Tras volver a comprobar ambos árboles
+y sus copias, `node herramientas/codex.mjs auditado 8eb6fd2` dio 0. La marca pasó a
+`8eb6fd2fd8d0335d78837afcff308cc4c380d545`. Se cerraron solo A15 y A16 con sus
+ramas, sin bloqueo residual. La consulta de pendientes en `9eb6ad2` devolvió
+`193e8dc`, `46339cb`, `133fced` y `c9c7941`, sin tandas pendientes.
+El commit del encargo quedó excluido automáticamente por tipo de recibo.
+
 Aprendido: nada nuevo
 
 ## Commit
