@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PGVECTOR",
+  "rama": "codex/imagen-pgvector",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/imagen-pgvector",
+  "base_oid": "2a619d92f4ddf8aa796a4cf62ce92a7613939f2f",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 107,
+  "segundos_despierto": 106,
+  "lineas_diff": 10,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "41c77cf1f49446d74f30df8ee0c1b7dd0a268fe950da69908a31fa2ac1c4a2ae",
+  "fin_utc": "2026-12-14T10:52:13.057Z"
+}

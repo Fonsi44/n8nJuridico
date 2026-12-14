@@ -1,0 +1,1125 @@
+diff --git a/web/app/layout.tsx b/web/app/layout.tsx
+index 071cc2d..14aa409 100644
+--- a/web/app/layout.tsx
++++ b/web/app/layout.tsx
+@@ -19,7 +19,7 @@ import "./portada.css";
+ 
+ export const metadata: Metadata = {
+   title: { default: "Cotejo · Consulta jurídica", template: "%s · Cotejo" },
+-  description: "Consulta legislación estatal consolidada y coteja las citas con su redacción en el BOE.",
++  description: "Consulte la legislación consolidada disponible en la copia del BOE y compare redacciones de un artículo",
+ };
+ 
+ export default async function Raiz({ children }: { children: React.ReactNode }) {
+diff --git a/web/app/page.tsx b/web/app/page.tsx
+index 12da670..42986ee 100644
+--- a/web/app/page.tsx
++++ b/web/app/page.tsx
+@@ -2,6 +2,8 @@ import Link from "next/link";
+ import { Fotografia } from "../componentes/Fotografia";
+ import { ArrowDown, ArrowUpRight, Search } from "lucide-react";
+ import { Publica } from "../componentes/Publica";
++import { AvanceAlquiler, InformeAlquiler } from "../componentes/CasoAlquiler";
++import { casoAlquiler } from "../lib/caso-alquiler";
+ import { Ejemplo } from "../componentes/Ejemplo";
+ import { Button } from "../componentes/ui/button";
+ import { leerEjemplo } from "../lib/ejemplo";
+@@ -9,7 +11,7 @@ import { leerEjemplo } from "../lib/ejemplo";
+ export const metadata = {
+   title: "Cotejo · Asistente jurídico con citas del BOE",
+   description:
+-    "Consulte legislación estatal con IA. Lea la cita literal en su artículo y compare redacciones de la ley en el BOE.",
++    "Consulte la legislación consolidada disponible en la copia del BOE y compare redacciones de un artículo",
+ };
+ 
+ function Busqueda() {
+@@ -25,8 +27,8 @@ function Busqueda() {
+       <div>
+         <h2>¿Qué norma necesita?</h2>
+         <p>
+-          Consulte la legislación estatal consolidada del BOE por título, número o año. Elija un artículo
+-          y compare su redacción en dos fechas.
++          La copia incluye normas estatales y autonómicas. Su cobertura es parcial. Busque por título,
++          número o año.
+         </p>
+         <form role="search" action="/normas" method="get" className="buscar-portada">
+           <input
+@@ -48,10 +50,36 @@ function Busqueda() {
+     </section>
+   );
+ }
++
++const presentacion = "Consulte una norma y compare sus redacciones en la copia del BOE";
++
++function BaseJuridica() {
++  return (
++    <section className="continuar base-juridica">
++      <h2>Cotejo y su base jurídica</h2>
++      <div>
++        <p>
++          Aquí puede leer un pasaje y comparar redacciones. La cobertura de la copia es parcial.
++          Contraste la interpretación con otras fuentes, incluida la jurisprudencia.
++        </p>
++        <div className="linea">
++          <Link href="/metodo" prefetch={false}>
++            Límites de la demostración
++          </Link>
++          <Link href="/legal/privacidad" prefetch={false}>
++            Leer el borrador de privacidad
++          </Link>
++        </div>
++      </div>
++    </section>
++  );
++}
++
+ export default async function Portada() {
+   const datos = await leerEjemplo().catch(() => undefined);
++  const caso = datos && casoAlquiler(datos);
+   return (
+-    <Publica sello={datos?.sello ?? undefined}>
++    <Publica sello={datos ? (datos.sello ?? "") : undefined}>
+       <div className="presentacion">
+         <header className="apertura">
+           <Fotografia
+@@ -65,7 +93,7 @@ export default async function Portada() {
+           />
+           <div className="titular">
+             <h1>¿Dónde lo dice la ley?</h1>
+-            <p>Consulte la legislación estatal con IA y coteje la respuesta con el BOE.</p>
++            {caso ? <AvanceAlquiler caso={caso} /> : <p>{presentacion}</p>}
+             <div className="linea">
+               <Button asChild size="lg">
+                 {datos ? (
+@@ -81,12 +109,22 @@ export default async function Portada() {
+           </div>
+         </header>
+         {datos ? (
+-          <Ejemplo datos={datos} />
++          <>
++            <Ejemplo datos={datos} />
++            {caso ? (
++              <InformeAlquiler caso={caso} />
++            ) : (
++              <p className="sin-ejemplo" role="status">
++                El informe de muestra no está disponible.
++              </p>
++            )}
++          </>
+         ) : (
+           <p className="sin-ejemplo" role="status">
+             No se pudo cargar el ejemplo. Puede buscar una norma o volver a intentarlo en unos instantes.
+           </p>
+         )}
++        <BaseJuridica />
+         <section className="continuar" id="expedientes">
+           <h2>De la consulta al expediente.</h2>
+           <div>
+diff --git a/web/app/portada.css b/web/app/portada.css
+index 40083e7..0d361a7 100644
+--- a/web/app/portada.css
++++ b/web/app/portada.css
+@@ -734,3 +734,142 @@ button.frase-elegida:hover:not(:disabled) {
+     margin-block: 0.48rem 0.7rem;
+   }
+ }
++
++/* El avance pertenece a la grabación, incluso al cambiar la frase del visor. */
++.apertura:has(.avance-alquiler)::after {
++  background: var(--foto-compacta), var(--velo);
++}
++.avance-alquiler {
++  font-size: var(--detalle);
++  line-height: 1.35;
++  overflow-wrap: anywhere;
++}
++.avance-alquiler figcaption {
++  font-weight: 700;
++}
++.avance-alquiler blockquote {
++  font: 430 clamp(1.15rem, 1rem + 0.6vw, 1.6rem)/1.35 var(--legal);
++  text-wrap: balance;
++  margin-block: 0.5rem;
++}
++.avance-alquiler > div {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 0.15rem 1rem;
++}
++@media (min-width: 821px) {
++  .titular:has(.avance-alquiler) {
++    display: grid;
++    grid-template-columns: repeat(2, minmax(0, 1fr));
++    gap: 1.25rem 5%;
++  }
++  .avance-alquiler {
++    grid-area: 1 / 2 / 3;
++    align-self: center;
++    border-inline-start: 0.16rem solid var(--carpetilla);
++    padding-inline-start: var(--aire);
++    font-size: clamp(0.94rem, 1.13vw, 1.08rem);
++  }
++}
++@media (max-width: 820px) {
++  .avance-alquiler {
++    margin-block: 0.5rem 0.75rem;
++  }
++}
++@media (max-width: 450px) {
++  .apertura:has(.avance-alquiler) {
++    padding-block: 0.7rem calc(var(--solape) + 0.65rem);
++  }
++  .avance-alquiler {
++    margin-block: 0.38rem 0.52rem;
++    line-height: 1.2;
++  }
++  .avance-alquiler blockquote {
++    font-size: 1rem;
++    margin-block: 0.2rem;
++  }
++  .presentacion:has(.avance-alquiler) .frase-elegida {
++    line-height: 1.4;
++  }
++  .presentacion:has(.avance-alquiler) .extracto {
++    line-height: 1.45;
++    margin-top: 0.35rem;
++  }
++}
++
++.informe-alquiler {
++  width: var(--ancho-muestra);
++  margin: clamp(2rem, 4vw, 4rem) auto 0;
++  padding: var(--aire);
++  border-top: 0.25rem solid var(--carpetilla);
++  background: var(--hoja);
++  box-shadow: var(--pliego);
++  overflow-wrap: anywhere;
++}
++.informe-alquiler h2 {
++  font: 460 clamp(1.65rem, 1.1rem + 1.5vw, 2.45rem)/1.2 var(--legal);
++}
++.informe-alquiler h3 {
++  color: var(--cotejo);
++  margin-bottom: 0.6rem;
++}
++.contraste-alquiler,
++.detalle-alquiler {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: var(--aire);
++  margin-block: var(--aire);
++}
++.contraste-alquiler p,
++.contraste-alquiler blockquote {
++  font: 415 clamp(1.1rem, 1rem + 0.4vw, 1.4rem)/1.5 var(--legal);
++}
++.limite-alquiler {
++  max-width: none;
++  padding: 0.9rem 1.1rem;
++  background: var(--suave);
++  border-inline-start: 0.2rem solid var(--lacre);
++  font-weight: 700;
++}
++.detalle-alquiler ul {
++  padding-inline-start: 1.25rem;
++}
++.detalle-alquiler li + li,
++.detalle-alquiler p + p {
++  margin-top: 0.55rem;
++}
++.detalle-alquiler a,
++.base-juridica a {
++  display: inline-block;
++  padding-block: 0.25rem;
++  text-decoration: underline;
++  text-underline-offset: 0.2em;
++}
++.descarga-alquiler {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 1rem var(--aire);
++  padding-top: var(--aire);
++  border-top: 1px solid var(--regla);
++}
++.descarga-alquiler .boton {
++  text-align: center;
++}
++.descarga-alquiler p {
++  color: var(--grafito);
++  flex: 1 1 26rem;
++}
++.base-juridica .linea {
++  margin-top: 0.85rem;
++  column-gap: 1.4rem;
++}
++.base-juridica + .continuar {
++  margin-top: 0;
++}
++@media (max-width: 820px) {
++  .contraste-alquiler,
++  .detalle-alquiler {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
+diff --git a/web/componentes/CasoAlquiler.tsx b/web/componentes/CasoAlquiler.tsx
+new file mode 100644
+index 0000000..07e64d7
+--- /dev/null
++++ b/web/componentes/CasoAlquiler.tsx
+@@ -0,0 +1,99 @@
++import {
++  advertencia,
++  credito,
++  fechasInforme,
++  sinRuta,
++  sinSello,
++  textoInforme,
++  type CasoAlquiler,
++} from "../lib/caso-alquiler";
++import { fecha } from "../lib/fecha";
++
++type Propiedades = { caso: CasoAlquiler };
++
++export function AvanceAlquiler({ caso }: Propiedades) {
++  return (
++    <figure className="avance-alquiler">
++      <figcaption>Alquiler de vivienda · Respuesta grabada</figcaption>
++      <blockquote>«{caso.cita}»</blockquote>
++      <div>
++        <span>{caso.fuente}</span>{" "}
++        <span>
++          Referencia del <time dateTime={caso.referencia}>{fecha(caso.referencia)}</time>
++        </span>
++      </div>
++    </figure>
++  );
++}
++
++export function InformeAlquiler({ caso }: Propiedades) {
++  return (
++    <section className="informe-alquiler" aria-labelledby="asunto-024">
++      <h2 id="asunto-024">{caso.titulo}</h2>
++      <div className="contraste-alquiler">
++        <div>
++          <h3>Borrador</h3>
++          <p>«{caso.borrador}»</p>
++        </div>
++        <div>
++          <h3>Cita literal</h3>
++          <blockquote>«{caso.cita}»</blockquote>
++        </div>
++      </div>
++      <p className="limite-alquiler">{caso.limite}</p>
++      <div className="detalle-alquiler">
++        <div>
++          <h3>Procedencia y fechas</h3>
++          <p>{caso.fuente}</p>
++          <p>Disposición de la redacción · {caso.disposicion}</p>
++          {fechasInforme(caso).map(([rotulo, iso]) => (
++            <p key={rotulo}>
++              {iso ? (
++                <>
++                  {rotulo} · <time dateTime={iso}>{fecha(iso)}</time>
++                </>
++              ) : (
++                sinSello
++              )}
++            </p>
++          ))}
++          <p>{credito}</p>
++          <p>
++            <a href={caso.enlaceBOE}>Consultar el artículo en el BOE</a>
++          </p>
++          {caso.rutaFijada ? (
++            <>
++              <p>
++                <a href={caso.rutaFijada}>Abrir esta redacción en la copia</a>
++              </p>
++              <p className="ayuda">{advertencia}</p>
++            </>
++          ) : (
++            <p>{sinRuta}</p>
++          )}
++        </div>
++        <div>
++          <h3>Preguntas pendientes</h3>
++          <ul>
++            {caso.pendientes.map((pregunta) => (
++              <li key={pregunta}>{pregunta}</li>
++            ))}
++          </ul>
++        </div>
++      </div>
++      <div className="descarga-alquiler">
++        <a
++          className="boton primario"
++          download="asunto-024-alquiler.txt"
++          href={"data:text/plain;charset=utf-8," + encodeURIComponent(textoInforme(caso))}
++        >
++          Descargar informe de muestra (TXT)
++        </a>
++        <p>
++          Ejemplo fijo de la grabación. El informe se mantiene al explorar otras frases, versiones o la
++          abstención.
++        </p>
++      </div>
++    </section>
++  );
++}
+diff --git a/web/lib/caso-alquiler.ts b/web/lib/caso-alquiler.ts
+new file mode 100644
+index 0000000..264d7b7
+--- /dev/null
++++ b/web/lib/caso-alquiler.ts
+@@ -0,0 +1,115 @@
++import { indiceVersion, referenciaVersion, rutaRedaccion } from "./boe/articulo";
++import { enlaceBOE, fecha } from "./fecha";
++import type { EjemploReal } from "./ejemplo";
++
++export type CasoAlquiler = Readonly<{
++  titulo: string;
++  borrador: string;
++  cita: string;
++  referencia: string;
++  publicacion: string;
++  vigencia: string;
++  disposicion: string;
++  consolidacion: string;
++  sello: string | null;
++  fuente: string;
++  enlaceBOE: string;
++  rutaFijada?: string;
++  limite: string;
++  pendientes: readonly string[];
++}>;
++
++const pendientes = Object.freeze([
++  "¿Cuándo se firmó el contrato y cuándo se puso la vivienda a disposición del arrendatario?",
++  "¿De qué fechas son la notificación y el escrito?",
++  "¿Qué fecha debe tomarse como referencia y por qué?",
++  "¿Es el arrendador una persona física o jurídica?",
++  "¿Se cumplen las condiciones de la prórroga?",
++  "¿Hay alguna regla transitoria aplicable?",
++]);
++
++function citaGrabada({ id, bloque, refDate, version, frases }: EjemploReal) {
++  if (
++    id !== "BOE-A-1994-26003" ||
++    bloque !== "a9" ||
++    refDate !== "2026-12-12" ||
++    version.idNorma !== "BOE-A-2026-20823" ||
++    version.fechaPublicacion !== "2026-10-07" ||
++    version.fechaVigencia !== "2026-10-08"
++  )
++    return;
++  const candidatas = frases.filter((f) => f.tema === "Persona jurídica");
++  if (candidatas.length !== 1) return;
++  const { cita } = candidatas[0];
++  if (cita !== "o de siete años si el arrendador fuese persona jurídica") return;
++  if (version.text.split(cita).length === 2) return cita;
++}
++
++export function casoAlquiler(datos: EjemploReal): CasoAlquiler | undefined {
++  const cita = citaGrabada(datos);
++  if (!cita) return;
++  const { version, id, bloque } = datos;
++  const clave = { redaccion: version.fechaVigencia, fijada: version.idNorma };
++  const candidata = referenciaVersion(datos.versiones, clave);
++  const coincide = candidata && indiceVersion([candidata], version) === 0;
++  return Object.freeze({
++    titulo: "Asunto ficticio 024 · Alquiler de vivienda",
++    borrador: "El contrato dura siempre siete años",
++    cita,
++    referencia: datos.refDate,
++    publicacion: version.fechaPublicacion,
++    vigencia: version.fechaVigencia,
++    disposicion: version.idNorma,
++    consolidacion: datos.consolidacion,
++    sello: datos.sello,
++    fuente: "Artículo 9 de la Ley 29/1994 · BOE",
++    enlaceBOE: enlaceBOE(id) + "#a9",
++    ...(coincide ? { rutaFijada: rutaRedaccion(id, bloque, clave) } : {}),
++    limite: "La cita no respalda la palabra “siempre”. Queda por revisar qué régimen corresponde.",
++    pendientes,
++  });
++}
++
++export const credito = "Fuente: Agencia Estatal Boletín Oficial del Estado";
++export const sinSello = "Fecha de la copia no disponible";
++export const sinRuta = "No se pudo identificar esta redacción en la copia";
++export const advertencia =
++  "La coincidencia se comprobó al cargar la portada. El enlace no garantiza que se conserve el texto.";
++
++export function fechasInforme(caso: CasoAlquiler) {
++  return [
++    ["Publicación", caso.publicacion],
++    ["Inicio de vigencia de la redacción", caso.vigencia],
++    ["Referencia de la grabación", caso.referencia],
++    ["Consolidación grabada", caso.consolidacion],
++    ["Actualización de la copia de la norma", caso.sello],
++  ] as const;
++}
++
++export function textoInforme(caso: CasoAlquiler): string {
++  return [
++    caso.titulo,
++    "",
++    "Borrador",
++    `«${caso.borrador}»`,
++    "",
++    "Cita literal",
++    `«${caso.cita}»`,
++    "",
++    caso.limite,
++    "",
++    "Procedencia y fechas",
++    caso.fuente,
++    "Disposición de la redacción · " + caso.disposicion,
++    ...fechasInforme(caso).map(([rotulo, iso]) => (iso ? rotulo + " · " + fecha(iso) : sinSello)),
++    credito,
++    "Consultar el artículo en el BOE · " + caso.enlaceBOE,
++    ...(caso.rutaFijada
++      ? ["Abrir esta redacción en la copia (ruta relativa) · " + caso.rutaFijada, advertencia]
++      : [sinRuta]),
++    "",
++    "Preguntas pendientes",
++    ...caso.pendientes.map((pregunta) => "- " + pregunta),
++    "",
++  ].join("\n");
++}
+diff --git a/web/pruebas/caso-alquiler.test.ts b/web/pruebas/caso-alquiler.test.ts
+new file mode 100644
+index 0000000..34c31de
+--- /dev/null
++++ b/web/pruebas/caso-alquiler.test.ts
+@@ -0,0 +1,152 @@
++import { beforeAll, expect, test, vi } from "vitest";
++import { leerEjemplo, type EjemploReal } from "../lib/ejemplo";
++import { casoAlquiler, textoInforme } from "../lib/caso-alquiler";
++
++vi.mock("../lib/boe/normas", () => ({ leerBloque: async () => ({ versiones: [] }) }));
++vi.mock("../lib/boe/copia", async (original) => ({
++  ...(await original<typeof import("../lib/boe/copia")>()),
++  actualizacion: async () => "2026-12-14",
++}));
++
++let datos: EjemploReal;
++beforeAll(async () => {
++  const grabacion = await leerEjemplo();
++  if (!grabacion?.abstencion) throw Error("Faltan las grabaciones");
++  datos = { ...grabacion, versiones: [grabacion.version] };
++});
++
++const cita = "o de siete años si el arrendador fuese persona jurídica";
++const ruta = "/normas/BOE-A-1994-26003?bloque=a9&redaccion=2026-10-08&fijada=BOE-A-2026-20823#articulo";
++const esperado = `Asunto ficticio 024 · Alquiler de vivienda
++
++Borrador
++«El contrato dura siempre siete años»
++
++Cita literal
++«o de siete años si el arrendador fuese persona jurídica»
++
++La cita no respalda la palabra “siempre”. Queda por revisar qué régimen corresponde.
++
++Procedencia y fechas
++Artículo 9 de la Ley 29/1994 · BOE
++Disposición de la redacción · BOE-A-2026-20823
++Publicación · 7 de octubre de 2026
++Inicio de vigencia de la redacción · 8 de octubre de 2026
++Referencia de la grabación · 12 de diciembre de 2026
++Consolidación grabada · 13 de noviembre de 2026
++Actualización de la copia de la norma · 14 de diciembre de 2026
++Fuente: Agencia Estatal Boletín Oficial del Estado
++Consultar el artículo en el BOE · https://www.boe.es/buscar/act.php?id=BOE-A-1994-26003#a9
++Abrir esta redacción en la copia (ruta relativa) · /normas/BOE-A-1994-26003?bloque=a9&redaccion=2026-10-08&fijada=BOE-A-2026-20823#articulo
++La coincidencia se comprobó al cargar la portada. El enlace no garantiza que se conserve el texto.
++
++Preguntas pendientes
++- ¿Cuándo se firmó el contrato y cuándo se puso la vivienda a disposición del arrendatario?
++- ¿De qué fechas son la notificación y el escrito?
++- ¿Qué fecha debe tomarse como referencia y por qué?
++- ¿Es el arrendador una persona física o jurídica?
++- ¿Se cumplen las condiciones de la prórroga?
++- ¿Hay alguna regla transitoria aplicable?
++`;
++
++test("proyecta solo la ficha fija y entrega sus bytes UTF-8 con un LF final", () => {
++  const caso = casoAlquiler({ ...datos, frases: datos.frases.toReversed() });
++  if (!caso) throw Error("Falta la muestra");
++  expect(Object.keys(caso).sort()).toEqual([
++    "borrador",
++    "cita",
++    "consolidacion",
++    "disposicion",
++    "enlaceBOE",
++    "fuente",
++    "limite",
++    "pendientes",
++    "publicacion",
++    "referencia",
++    "rutaFijada",
++    "sello",
++    "titulo",
++    "vigencia",
++  ]);
++  expect(Object.isFrozen(caso)).toBe(true);
++  expect(Object.isFrozen(caso.pendientes)).toBe(true);
++  expect(caso.rutaFijada).toBe(ruta);
++  expect(Buffer.from(textoInforme(caso))).toEqual(Buffer.from(esperado));
++});
++
++test.each([
++  ["id", "BOE-A-1994-26004"],
++  ["bloque", "a10"],
++  ["refDate", "2026-12-11"],
++])("se retira si cambia %s", (campo, valor) => {
++  expect(casoAlquiler({ ...datos, [campo]: valor })).toBeUndefined();
++});
++
++test.each([
++  ["idNorma", "BOE-A-2026-20824"],
++  ["fechaPublicacion", "2026-10-06"],
++  ["fechaVigencia", "2026-10-09"],
++  ["text", "Falta el pasaje"],
++  ["text", cita + cita],
++])("se retira si la grabación cambia %s a %s", (campo, valor) => {
++  const version = { ...datos.version, [campo]: valor };
++  expect(casoAlquiler({ ...datos, version, versiones: [version] })).toBeUndefined();
++});
++
++test("exige un único tema y su literal exacto aunque otro pasaje también sea único", () => {
++  const [otra, , elegida] = datos.frases;
++  expect(elegida.cita).toBe(cita);
++  for (const frases of [
++    [],
++    datos.frases.filter((f) => f !== elegida),
++    [{ ...elegida, tema: otra.tema }],
++    [elegida, elegida],
++    [elegida, { ...elegida, cita: "" }],
++    [{ ...elegida, cita: "" }],
++    [{ ...elegida, cita: otra.cita }],
++  ])
++    expect(casoAlquiler({ ...datos, frases })).toBeUndefined();
++});
++
++test("la clave única funciona en cualquier orden, aunque haya una versión posterior", () => {
++  const v = datos.version;
++  const posterior = { ...v, fechaVigencia: "2026-12-13" };
++  const otra = { ...v, idNorma: "BOE-A-2026-20825" };
++  for (const versiones of [
++    [otra, v, posterior],
++    [posterior, otra, v],
++    [v, posterior],
++  ]) {
++    expect(casoAlquiler({ ...datos, versiones })?.rutaFijada).toBe(ruta);
++  }
++});
++
++test("una copia ausente, ambigua o diferente solo retira el enlace", () => {
++  const v = datos.version;
++  const distinto = { ...v, text: v.text + " Otra frase." };
++  for (const versiones of [
++    [],
++    [v, { ...v }],
++    [distinto, v],
++    [distinto],
++    [{ ...v, fechaPublicacion: "2026-10-06" }],
++    [{ ...v, fechaVigencia: "2026-12-13" }],
++  ]) {
++    const caso = casoAlquiler({ ...datos, versiones, sello: null });
++    if (!caso) throw Error("Se perdió la grabación");
++    expect(caso).not.toHaveProperty("rutaFijada");
++    expect(caso.sello).toBeNull();
++    expect(caso.cita).toBe(cita);
++    expect(textoInforme(caso)).toBe(
++      esperado
++        .replace(
++          "Actualización de la copia de la norma · 14 de diciembre de 2026",
++          "Fecha de la copia no disponible",
++        )
++        .replace(
++          /Abrir esta redacción.*\nLa coincidencia.*/,
++          "No se pudo identificar esta redacción en la copia",
++        ),
++    );
++  }
++});
+diff --git a/web/pruebas/portada-publica.test.tsx b/web/pruebas/portada-publica.test.tsx
+new file mode 100644
+index 0000000..cea924b
+--- /dev/null
++++ b/web/pruebas/portada-publica.test.tsx
+@@ -0,0 +1,327 @@
++// @vitest-environment jsdom
++import { renderToStaticMarkup } from "react-dom/server";
++import { readFileSync } from "node:fs";
++import { within } from "@testing-library/react";
++import { beforeEach, expect, test, vi } from "vitest";
++import Raiz, { metadata as general } from "../app/layout";
++import Portada, { metadata } from "../app/page";
++import { Publica } from "../componentes/Publica";
++import { SelectorTema } from "../componentes/Tema";
++import { leerBloque } from "../lib/boe/normas";
++import { actualizacion } from "../lib/boe/copia";
++import * as ejemplo from "../lib/ejemplo";
++import { decodificar } from "../lib/chat/flujo";
++import { foliar } from "../lib/chat/folios";
++
++const entorno = vi.hoisted(() => ({ tema: undefined as string | undefined }));
++vi.mock("next/headers", () => ({
++  cookies: async () => ({
++    get: (clave: string) => (clave === "tema" && entorno.tema ? { value: entorno.tema } : undefined),
++  }),
++}));
++vi.mock("../app/fuentes", () => ({
++  interfaz: { variable: "controles" },
++  lectura: { variable: "texto" },
++  accesoGoogle: { variable: "acceso" },
++}));
++// El HTML final no expone si Next va a anticipar una petición al enfocar el enlace.
++const enlaces = vi.hoisted(() => vi.fn());
++vi.mock("next/link", async (original) => {
++  const { default: Link } = await original<typeof import("next/link")>();
++  return {
++    default: (props: React.ComponentProps<typeof Link>) => {
++      enlaces(props.children, props.href, props.prefetch);
++      return <Link {...props} />;
++    },
++  };
++});
++vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
++vi.mock("../lib/boe/normas", () => ({ leerBloque: vi.fn() }));
++vi.mock("../lib/boe/copia", async (original) => ({
++  ...(await original<typeof import("../lib/boe/copia")>()),
++  actualizacion: vi.fn(),
++}));
++
++const respuesta = decodificar()(readFileSync("fixtures/chat-respuesta.sse"));
++if (respuesta?.kind !== "answer") throw Error("Falta la grabación");
++const { version } = foliar(respuesta)[0].evidencia;
++const bloque = { id: "a9", titulo: "Artículo 9", versiones: [version] };
++const titulo = "Asunto ficticio 024 · Alquiler de vivienda";
++const cita = "«o de siete años si el arrendador fuese persona jurídica»";
++const fuente = "Artículo 9 de la Ley 29/1994 · BOE";
++const ruta = "/normas/BOE-A-1994-26003?bloque=a9&redaccion=2026-10-08&fijada=BOE-A-2026-20823#articulo";
++const boe = "https://www.boe.es/buscar/act.php?id=BOE-A-1994-26003#a9";
++const limite = "La cita no respalda la palabra “siempre”. Queda por revisar qué régimen corresponde.";
++const pendientes = [
++  "¿Cuándo se firmó el contrato y cuándo se puso la vivienda a disposición del arrendatario?",
++  "¿De qué fechas son la notificación y el escrito?",
++  "¿Qué fecha debe tomarse como referencia y por qué?",
++  "¿Es el arrendador una persona física o jurídica?",
++  "¿Se cumplen las condiciones de la prórroga?",
++  "¿Hay alguna regla transitoria aplicable?",
++];
++const fechas = [
++  ["Publicación", "2026-10-07", "7 de octubre de 2026"],
++  ["Inicio de vigencia de la redacción", "2026-10-08", "8 de octubre de 2026"],
++  ["Referencia de la grabación", "2026-12-12", "12 de diciembre de 2026"],
++  ["Consolidación grabada", "2026-11-13", "13 de noviembre de 2026"],
++  ["Actualización de la copia de la norma", "2026-12-14", "14 de diciembre de 2026"],
++];
++const credito = "Fuente: Agencia Estatal Boletín Oficial del Estado";
++const advertencia =
++  "La coincidencia se comprobó al cargar la portada. El enlace no garantiza que se conserve el texto.";
++const descarga = "Descargar informe de muestra (TXT)";
++const sinRuta = "No se pudo identificar esta redacción en la copia";
++
++beforeEach(() => {
++  entorno.tema = undefined;
++  vi.resetAllMocks();
++  vi.mocked(leerBloque).mockResolvedValue(bloque);
++  vi.mocked(actualizacion).mockImplementation(async (id) => (id ? "2026-12-14" : "2026-12-31"));
++});
++
++test("los dos metadatos describen la copia disponible y conservan sus títulos", () => {
++  const description =
++    "Consulte la legislación consolidada disponible en la copia del BOE y compare redacciones de un artículo";
++  expect(metadata).toEqual({ title: "Cotejo · Asistente jurídico con citas del BOE", description });
++  expect(general).toEqual({
++    title: { default: "Cotejo · Consulta jurídica", template: "%s · Cotejo" },
++    description,
++  });
++});
++
++async function documento(children: React.ReactNode) {
++  const html = renderToStaticMarkup(await Raiz({ children }));
++  return new DOMParser().parseFromString(html, "text/html");
++}
++
++test.each([
++  [undefined, "claro"],
++  ["inexistente", "claro"],
++  ["oscuro", "oscuro"],
++  ["sistema", "sistema"],
++])("raíz, salto y preferencia con cookie %s", async (valor, tema) => {
++  entorno.tema = valor;
++  const doc = await documento(
++    <>
++      <SelectorTema />
++      <main id="contenido">Contenido hijo</main>
++    </>,
++  );
++  expect(doc.documentElement.lang).toBe("es");
++  expect(doc.documentElement.dataset.tema).toBe(tema);
++  expect(doc.documentElement.className).toBe("controles texto acceso");
++  const salto = doc.body.firstElementChild;
++  expect(salto?.outerHTML).toBe('<a class="saltar" href="#contenido">Saltar al contenido</a>');
++  expect(doc.querySelector("select")?.value).toBe(tema);
++  expect(doc.getElementById("contenido")?.textContent).toBe("Contenido hijo");
++});
++
++async function abrir(sello: string | undefined = "2026-12-14") {
++  const lectura = vi.spyOn(ejemplo, "leerEjemplo");
++  const pagina = await Portada();
++  expect(lectura).toHaveBeenCalledTimes(1);
++  expect(pagina.type).toBe(Publica);
++  expect(pagina.props.sello).toBe(sello === "global" ? undefined : sello);
++  const doc = await documento(await Publica(pagina.props));
++  document.body.replaceChildren(...Array.from(doc.body.childNodes));
++  const body = within(document.body);
++  const main = body.getByRole("main");
++  const vista = within(main);
++  const formulario = vista.getByRole("search");
++  expect(formulario.getAttribute("action")).toBe("/normas");
++  expect(formulario.getAttribute("method")).toBe("get");
++  expect(formulario.parentElement?.textContent).toMatch(
++    /normas estatales y autonómicas.*cobertura es parcial.*título, número o año/i,
++  );
++  const q = vista.getByRole("searchbox", { name: "Título de la norma" });
++  expect(["name", "minlength", "maxlength", "autocomplete"].map((k) => q.getAttribute(k))).toEqual([
++    "q",
++    "2",
++    "170",
++    "off",
++  ]);
++  expect(q.hasAttribute("required")).toBe(true);
++  expect(within(formulario).getByRole("button", { name: "Buscar" }).getAttribute("type")).toBe(
++    "submit",
++  );
++  expect(vista.getByRole("link", { name: "Abrir la mesa" }).getAttribute("href")).toBe("/mesa");
++  return { main, vista, pie: body.getByRole("contentinfo") };
++}
++
++test("un avance seleccionable precede al visor, la ficha y los límites", async () => {
++  const { main, vista, pie } = await abrir();
++  expect(leerBloque).toHaveBeenCalledExactlyOnceWith("BOE-A-1994-26003", "a9");
++  expect(pie.querySelector("time")?.dateTime).toBe("2026-12-14");
++  const apertura = main.querySelector("header")!;
++  const avance = within(apertura);
++  expect(avance.getByRole("heading", { level: 1 }).textContent).toBe("¿Dónde lo dice la ley?");
++  expect(avance.getByText("Alquiler de vivienda · Respuesta grabada")).toBeDefined();
++  expect(avance.getByText(cita)).toBeDefined();
++  // Al copiar la procedencia junto con la fecha no deben pegarse las dos palabras.
++  expect(avance.getByText(fuente).parentElement?.textContent).toBe(
++    "Artículo 9 de la Ley 29/1994 · BOE Referencia del 12 de diciembre de 2026",
++  );
++  expect(avance.getByText("12 de diciembre de 2026").getAttribute("datetime")).toBe("2026-12-12");
++  expect(avance.getByText("Sin registro")).toBeDefined();
++  expect(avance.getByRole("link", { name: "Ver un cotejo real" }).getAttribute("href")).toBe(
++    "#ejemplo",
++  );
++  const visor = vista.getByRole("region", { name: "Ejemplo de cotejo" });
++  expect(visor.id).toBe("ejemplo");
++  expect(within(visor).getByRole("button", { name: "Ver una abstención" })).toBeDefined();
++  expect(main.querySelectorAll("mark")).toHaveLength(1);
++  expect(vista.getByText("Fecha de referencia · 12 de diciembre de 2026")).toBeDefined();
++  const informe = vista.getByRole("region", { name: titulo });
++  const base = vista.getByRole("heading", { name: "Cotejo y su base jurídica" });
++  for (const [a, b] of [
++    [apertura, visor],
++    [visor, informe],
++    [informe, base],
++  ]) {
++    expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
++  }
++  expect(base.parentElement?.textContent).toMatch(
++    /leer un pasaje.*comparar redacciones.*cobertura.*parcial.*interpretación.*jurisprudencia/i,
++  );
++  expect(enlaces).toHaveBeenCalledWith("Límites de la demostración", "/metodo", false);
++  expect(enlaces).toHaveBeenCalledWith("Leer el borrador de privacidad", "/legal/privacidad", false);
++  expect(vista.getByRole("link", { name: "Límites de la demostración" }).getAttribute("href")).toBe(
++    "/metodo",
++  );
++  expect(vista.getByRole("link", { name: "Leer el borrador de privacidad" }).getAttribute("href")).toBe(
++    "/legal/privacidad",
++  );
++});
++
++function contenido(enlace: HTMLElement) {
++  const prefijo = "data:text/plain;charset=utf-8,";
++  const href = enlace.getAttribute("href")!;
++  expect(enlace.getAttribute("download")).toBe("asunto-024-alquiler.txt");
++  expect(href.startsWith(prefijo)).toBe(true);
++  const texto = decodeURIComponent(href.slice(prefijo.length));
++  expect(href).toBe(prefijo + encodeURIComponent(texto));
++  return texto;
++}
++
++test("la sección y el TXT conservan el borrador, los límites, la procedencia y todas las dudas", async () => {
++  const { vista } = await abrir();
++  const region = vista.getByRole("region", { name: titulo });
++  const ficha = within(region);
++  const borrador = "«El contrato dura siempre siete años»";
++  const disposicion = "Disposición de la redacción · BOE-A-2026-20823";
++  const oficial = "Consultar el artículo en el BOE";
++  const copia = "Abrir esta redacción en la copia";
++  for (const texto of [
++    titulo,
++    "Borrador",
++    borrador,
++    "Cita literal",
++    cita,
++    limite,
++    "Procedencia y fechas",
++    fuente,
++    disposicion,
++    credito,
++    advertencia,
++    "Preguntas pendientes",
++  ]) {
++    expect(ficha.getByText(texto)).toBeDefined();
++  }
++  expect(ficha.getAllByRole("listitem").map((n) => n.textContent)).toEqual(pendientes);
++  expect(Array.from(region.querySelectorAll("time"), (t) => [t.dateTime, t.textContent])).toEqual(
++    fechas.map(([, iso, visible]) => [iso, visible]),
++  );
++  for (const [rotulo, , visible] of fechas) {
++    expect(ficha.getByText(visible).parentElement?.textContent).toContain(rotulo);
++  }
++  expect(ficha.getByRole("link", { name: oficial }).getAttribute("href")).toBe(boe);
++  expect(ficha.getByRole("link", { name: copia }).getAttribute("href")).toBe(ruta);
++  expect(region.textContent).toContain(
++    "Ejemplo fijo de la grabación. El informe se mantiene al explorar otras frases, versiones o la abstención.",
++  );
++  const texto = contenido(ficha.getByRole("link", { name: descarga }));
++  const esperado = [
++    titulo,
++    "",
++    "Borrador",
++    borrador,
++    "",
++    "Cita literal",
++    cita,
++    "",
++    limite,
++    "",
++    "Procedencia y fechas",
++    fuente,
++    disposicion,
++    ...fechas.map(([rotulo, , visible]) => rotulo + " · " + visible),
++    credito,
++    oficial + " · " + boe,
++    copia + " (ruta relativa) · " + ruta,
++    advertencia,
++    "",
++    "Preguntas pendientes",
++    ...pendientes.map((p) => "- " + p),
++    "",
++  ].join("\n");
++  expect(Buffer.from(texto)).toEqual(Buffer.from(esperado));
++});
++
++test("sello nulo en la norma, con máximo global disponible", async () => {
++  vi.mocked(actualizacion).mockImplementation(async (id) => (id ? null : "2026-12-31"));
++  const { vista, pie } = await abrir("");
++  expect(actualizacion).not.toHaveBeenCalledWith();
++  expect(pie.textContent).toContain("Fecha de la copia no disponible");
++  const informe = vista.getByRole("region", { name: titulo });
++  expect(informe.textContent).toContain("Fecha de la copia no disponible");
++  expect(informe.querySelectorAll("time")).toHaveLength(4);
++  expect(contenido(vista.getByRole("link", { name: descarga }))).toContain(
++    "Fecha de la copia no disponible",
++  );
++});
++
++test("otra publicación impide fijar la ruta, pero se conserva la cita y su enlace oficial", async () => {
++  vi.mocked(leerBloque).mockResolvedValue({
++    ...bloque,
++    versiones: [{ ...version, fechaPublicacion: "2026-10-06" }],
++  });
++  const { vista } = await abrir();
++  const ficha = within(vista.getByRole("region", { name: titulo }));
++  expect(ficha.getByText(sinRuta)).toBeDefined();
++  expect(ficha.getByText(cita)).toBeDefined();
++  expect(ficha.queryByRole("link", { name: /Abrir esta redacción/ })).toBeNull();
++  expect(ficha.getByRole("link", { name: /Consultar el artículo/ }).getAttribute("href")).toBe(boe);
++  expect(contenido(ficha.getByRole("link", { name: descarga }))).toContain(sinRuta);
++});
++
++test.each(["ausente", "rechazo", "inválida"])("alternativa con grabación %s", async (modo) => {
++  if (modo === "rechazo") vi.mocked(leerBloque).mockRejectedValue(Error("Fallo de lectura"));
++  if (modo === "ausente") vi.mocked(leerBloque).mockResolvedValue(undefined);
++  if (modo === "inválida") {
++    const real = await ejemplo.leerEjemplo();
++    if (!real) throw Error();
++    vi.spyOn(ejemplo, "leerEjemplo").mockResolvedValueOnce({ ...real, refDate: "2026-12-11" });
++  }
++  const { main, vista } = await abrir(modo === "inválida" ? "2026-12-14" : "global");
++  expect(
++    vista.getByText("Consulte una norma y compare sus redacciones en la copia del BOE"),
++  ).toBeDefined();
++  expect(main.querySelector("a[download]")).toBeNull();
++  expect(vista.queryByText(cita)).toBeNull();
++  expect(vista.queryByRole("region", { name: titulo })).toBeNull();
++  expect(
++    vista.queryByRole("link", { name: /Consultar el artículo en el BOE|Abrir esta redacción/ }),
++  ).toBeNull();
++  if (modo === "inválida") {
++    expect(vista.getByText("El informe de muestra no está disponible.")).toBeDefined();
++    expect(vista.getByRole("region", { name: "Ejemplo de cotejo" })).toBeDefined();
++    expect(vista.getByRole("link", { name: "Ver un cotejo real" })).toBeDefined();
++  } else {
++    expect(vista.getByRole("link", { name: "Buscar normas" }).getAttribute("href")).toBe("/normas");
++    expect(vista.getByRole("status").textContent).toBe(
++      "No se pudo cargar el ejemplo. Puede buscar una norma o volver a intentarlo en unos instantes.",
++    );
++    expect(main.querySelector("#ejemplo")).toBeNull();
++  }
++});
+diff --git a/web/recorridos/portada-alquiler.spec.ts b/web/recorridos/portada-alquiler.spec.ts
+new file mode 100644
+index 0000000..5748f9a
+--- /dev/null
++++ b/web/recorridos/portada-alquiler.spec.ts
+@@ -0,0 +1,138 @@
++import { readFile } from "node:fs/promises";
++import { test, expect, type Page } from "@playwright/test";
++import { accesible, captura } from "./utiles";
++
++const literal = "«o de siete años si el arrendador fuese persona jurídica»";
++const titulo = "Asunto ficticio 024 · Alquiler de vivienda";
++const nombre = "Descargar informe de muestra (TXT)";
++const enlace = (page: Page) => page.getByRole("link", { name: nombre });
++
++const incidencias = new WeakMap<Page, string[]>();
++
++test.afterEach(({ page }) => {
++  expect(incidencias.get(page)).toEqual([]);
++});
++
++test.beforeEach(async ({ page, baseURL }) => {
++  const ajenas: string[] = [];
++  incidencias.set(page, ajenas);
++  await page.context().route("**/*", (ruta) => {
++    const solicitud = ruta.request();
++    const url = new URL(solicitud.url());
++    if (
++      url.origin !== new URL(baseURL!).origin ||
++      solicitud.method() !== "GET" ||
++      url.pathname.startsWith("/api/chat")
++    ) {
++      ajenas.push(solicitud.method() + " " + url.pathname);
++      return ruta.abort();
++    }
++    return ruta.continue();
++  });
++  page.on("popup", () => ajenas.push("ventana"));
++  await page.goto("/");
++});
++
++async function primeraPantalla(page: Page) {
++  await page.evaluate(() => document.fonts.ready.then(() => true));
++  const apertura = page.locator("main header.apertura");
++  const cita = apertura.getByText(literal, { exact: true });
++  const fecha = apertura.locator('time[datetime="2026-12-12"]');
++  await expect(fecha).toHaveText("12 de diciembre de 2026");
++  for (const elemento of [
++    cita,
++    fecha,
++    apertura.getByText("Artículo 9 de la Ley 29/1994 · BOE"),
++    apertura.getByText("Alquiler de vivienda · Respuesta grabada"),
++    apertura.getByText("Sin registro"),
++    apertura.getByRole("link", { name: "Ver un cotejo real" }),
++  ]) {
++    await expect(elemento).toBeVisible();
++    await expect(elemento).toBeInViewport({ ratio: 1 });
++  }
++  expect(await page.evaluate(() => scrollY)).toBe(0);
++  expect(await cita.evaluate((n) => getComputedStyle(n).userSelect)).not.toBe("none");
++  await cita.selectText();
++  expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe(literal);
++}
++
++async function muestra(page: Page) {
++  const ficha = page.getByRole("region", { name: titulo });
++  await expect(ficha.getByText(literal, { exact: true })).toBeVisible();
++  await expect(ficha.getByText("«El contrato dura siempre siete años»")).toBeVisible();
++  await expect(ficha.getByRole("link", { name: "Consultar el artículo en el BOE" })).toHaveAttribute(
++    "href",
++    "https://www.boe.es/buscar/act.php?id=BOE-A-1994-26003#a9",
++  );
++  await expect(ficha.getByRole("link", { name: "Abrir esta redacción en la copia" })).toHaveAttribute(
++    "href",
++    "/normas/BOE-A-1994-26003?bloque=a9&redaccion=2026-10-08&fijada=BOE-A-2026-20823#articulo",
++  );
++  const href = await enlace(page).getAttribute("href");
++  const prefijo = "data:text/plain;charset=utf-8,";
++  expect(href?.startsWith(prefijo)).toBe(true);
++  const texto = decodeURIComponent(href!.slice(prefijo.length));
++  expect(texto).toContain(
++    titulo + "\n\nBorrador\n«El contrato dura siempre siete años»\n\nCita literal\n" + literal,
++  );
++  expect(texto).toContain("Referencia de la grabación · 12 de diciembre de 2026");
++  expect(texto.endsWith("- ¿Hay alguna regla transitoria aplicable?\n")).toBe(true);
++  return Buffer.from(texto);
++}
++
++async function descargar(page: Page, bytes: Buffer) {
++  const recibo = page.waitForEvent("download");
++  await enlace(page).press("Enter");
++  const fichero = await recibo;
++  expect(fichero.suggestedFilename()).toBe("asunto-024-alquiler.txt");
++  expect(await readFile(await fichero.path())).toEqual(bytes);
++}
++
++for (const movil of [false, true]) {
++  const vista = movil ? "móvil" : "escritorio";
++  test.describe(vista, () => {
++    test.use({
++      viewport: movil ? { width: 360, height: 800 } : { width: 1440, height: 800 },
++      reducedMotion: "reduce",
++      colorScheme: movil ? "dark" : "light",
++    });
++    test("el avance y la descarga se mantienen al explorar el visor", async ({ page }) => {
++      if (movil) await page.getByLabel("Tema de la interfaz").selectOption("sistema");
++      await expect(page.locator("html")).toHaveCSS("color-scheme", movil ? "dark" : "light");
++      await primeraPantalla(page);
++      await captura(page, "alquiler-" + vista);
++      await accesible(page);
++      const bytes = await muestra(page);
++      const accion = page.getByRole("link", { name: "Ver un cotejo real" });
++      await accion.focus();
++      await page.keyboard.press("Enter");
++      const visor = page.getByRole("region", { name: "Ejemplo de cotejo" });
++      await expect(visor).toBeFocused();
++      await visor.getByRole("button", { name: /^Preaviso/ }).click();
++      await expect(visor.locator("mark")).toContainText("treinta días");
++      await descargar(page, bytes);
++      await visor.getByRole("button", { name: /1 de enero de 1995/ }).click();
++      await expect(visor.locator("ins").first()).toBeVisible();
++      await descargar(page, bytes);
++      await visor.getByRole("button", { name: "Ver una abstención" }).click();
++      await expect(visor).toContainText("Abstención grabada");
++      await page.getByRole("link", { name: "Abrir esta redacción en la copia" }).focus();
++      await page.keyboard.press("Tab");
++      await expect(enlace(page)).toBeFocused();
++      await expect(enlace(page)).not.toHaveCSS("outline-style", "none");
++      await descargar(page, bytes);
++      await captura(page, "informe-" + vista);
++      await accesible(page);
++    });
++  });
++}
++
++test.describe("sin JavaScript", () => {
++  test.use({ javaScriptEnabled: false, viewport: { width: 360, height: 800 } });
++  test("basta el HTML para leer y descargar la ficha", async ({ page }) => {
++    await primeraPantalla(page);
++    const bytes = await muestra(page);
++    await descargar(page, bytes);
++    await captura(page, "alquiler-sin-js");
++  });
++});

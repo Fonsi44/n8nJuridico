@@ -145,4 +145,24 @@ Se verificaron de nuevo los bytes de la propuesta, el modo 0700, el respaldo y l
 del plist frente a la tabla. El servicio seguía inactivo con dos ejecuciones y último código
 0. Ese código antecede a la instalación. No se recargó el servicio ni se cambió su horario.
 
-Pendiente de observar la ejecución ordinaria de las 12:00 de Madrid.
+El 14/12 observé la primera ejecución ordinaria tras el cambio. Antes de las 12:00
+de Madrid figuraban dos ejecuciones y el servicio estaba inactivo. Durante la
+tercera, `launchctl print` mostró `state = running` y `runs = 3`. Tras su fin,
+`state = not running`, `runs = 3` y `last exit code = 0`. Se conservaron las tres
+huellas de la tabla y los permisos 0700 del script instalado. No lancé una segunda
+pasada manual ni cambié el servicio.
+
+El registro de la tercera ejecución en `2026-12-14.log` va de 11:00:04 a 11:05:54
+UTC, 350 s en total. La sincronización declaró 38 normas, 3.264 bloques, cero
+omitidas y cero fallidas. Registró `sincronizar rc=0`, `indice:cargar rc=0` con
+528.315 trozos e `indice:cargar-versiones rc=0` con 673.234. El SHA-256 del
+registro completo al terminar fue
+`56b90042d196d751d7afb9e4276ed16cbefb7a9daee74fc4906ae9b76ee116ab`.
+
+Dos consultas repetibles de solo lectura a las 11:06:19 y 11:07:31 UTC dieron
+la misma marca de las 11:00:04,705 UTC, las 12.505 fichas del BOE con fechas de
+origen y copia coincidentes y ambos recuentos del registro. Se comprobaron los
+identificadores y las huellas SHA-256 del texto de todas las filas, sin desfase
+de marca en los dos índices. Se sumaron 12 filas al índice del chat y 13 al
+histórico. El cambio de contenido se contrasta por separado para F4-PALANCAS.
+La marca acredita la actualización de la copia, sin pronunciarse sobre vigencia.

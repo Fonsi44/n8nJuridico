@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P3-WEB",
+  "rama": "codex/portada-alquiler",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/portada-alquiler",
+  "base_oid": "48b0b9140967d116de51fe6c21faa2061749c73a",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1074,
+  "segundos_despierto": 1074,
+  "lineas_diff": 1022,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "041cb31cbed8566a4830fc207b6a19cfe090cbeb586f64b9ee7ff2ead28c8d6d",
+  "fin_utc": "2026-12-14T10:47:10.966Z"
+}
