@@ -15,6 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { setImmediate } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, problemaMcp, sincronizarConfigCodex, restaurarConfigCodex, esfuerzoDe,
@@ -23,7 +24,7 @@ import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huel
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { crearRelojDespierto, vigilarPlazo } from "./lib/reloj.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
-  bloqueoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
+  bloqueoIntegracion, integracionActiva, tomarCerrojoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
@@ -89,7 +90,7 @@ function preparar(tarjeta, slug, auditoria) {
 }
 
 function auditar() {
-  if (fs.existsSync(bloqueoIntegracion(RAIZ))) throw new Error("integrar en curso, espera a que termine antes de auditar");
+  if (integracionActiva(RAIZ)) throw new Error("integrar en curso, espera a que termine antes de auditar");
   const head = git(RAIZ, "rev-parse", "HEAD");
   const marca = leerMarcaAuditoria(RAIZ, head, { inicializar: true });
   const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
@@ -597,20 +598,18 @@ const cambiosVersionados = () => git(RAIZ, "status", "--porcelain", "--untracked
   ".", ":(exclude)docs/encargos/RECIBOS/");
 
 async function integrar(args) {
-  const bloqueo = bloqueoIntegracion(RAIZ);
-  fs.writeFileSync(bloqueo, String(process.pid), { flag: "wx" });
-  // reciboDe puede terminar el proceso con fallar() sin pasar por finally.
-  const liberar = () => fs.rmSync(bloqueo, { force: true });
-  process.once("exit", liberar);
+  const candado = path.join(RAIZ, "tmp_codex/salidas/.integrar.lock");
+  const liberar = tomarCerrojoIntegracion(bloqueoIntegracion(RAIZ), candado);
   try {
-    await integrarTarjetas(args);
+    await integrarTarjetas(args, candado);
   } finally {
-    process.off("exit", liberar);
+    // Los hijos síncronos pueden haber diferido la entrega de una señal.
+    await setImmediate();
     liberar();
   }
 }
 
-async function integrarTarjetas(args) {
+async function integrarTarjetas(args, candado) {
   const opcionAutor = args.indexOf("--autor-claude");
   const tarjetas = opcionAutor < 0 ? args : args.slice(0, opcionAutor);
   const rutas = opcionAutor < 0 ? [] : args[opcionAutor + 1]?.split(",").map((ruta) => ruta.trim());
@@ -622,15 +621,16 @@ async function integrarTarjetas(args) {
     throw new Error("integrar requiere main activo y limpio de cambios versionados");
   }
   const main = git(RAIZ, "rev-parse", "HEAD");
-  const temporales = path.join(RAIZ, "tmp_codex/salidas");
-  fs.mkdirSync(temporales, { recursive: true });
-  const candado = path.join(temporales, ".integrar.lock");
-  fs.mkdirSync(candado);
+  fs.mkdirSync(path.dirname(candado), { recursive: true });
   try {
-    await integrarLote(tarjetas, main, rutas, candado);
-  } finally {
+    fs.mkdirSync(candado);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
     fs.rmSync(candado, { recursive: true, force: true });
+    console.error(`directorio huérfano de integrar (${candado}) retirado`);
+    fs.mkdirSync(candado);
   }
+  await integrarLote(tarjetas, main, rutas, candado);
 }
 
 async function integrarLote(tarjetas, main, rutas, temporal) {
@@ -649,6 +649,7 @@ async function integrarLote(tarjetas, main, rutas, temporal) {
   mutacion.verificarPuertas(cambios,
     (opciones) => verificarNucleo(temporal, punta, main, cambios, opciones),
     () => verificarWeb(punta, cambios));
+  await setImmediate();
   if (git(RAIZ, "symbolic-ref", "HEAD") !== "refs/heads/main" || git(RAIZ, "rev-parse", "HEAD") !== main ||
       cambiosVersionados()) {
     throw new Error("main cambió durante la integración; vuelve a verificar el lote");

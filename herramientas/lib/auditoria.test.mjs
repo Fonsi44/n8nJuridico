@@ -1,7 +1,87 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
 import * as auditoria from "./auditoria.mjs";
 import { comprobarEncargo } from "./codex.mjs";
+
+test("clasifica el cerrojo según el texto y la vida del PID", () => {
+  const { estadoCerrojo } = auditoria;
+  assert.equal(estadoCerrojo(null, () => assert.fail("sin PID")), "libre");
+  assert.equal(estadoCerrojo("123\n", (pid) => pid === 123), "activo");
+  assert.equal(estadoCerrojo("123", () => false), "huerfano");
+  for (const texto of ["", "abc", "-4", "0", "1.5", "1e2", "99999999999999999"]) {
+    assert.equal(estadoCerrojo(texto, () => assert.fail("PID inválido")), "huerfano");
+  }
+});
+
+function cajaCerrojo(t) {
+  const temporales = fileURLToPath(new URL("../../tmp_codex/", import.meta.url));
+  fs.mkdirSync(temporales, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(temporales, "cerrojo-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("solo una integración con PID vivo cuenta en un repo temporal", async (t) => {
+  const raiz = cajaCerrojo(t);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([clave]) => !clave.startsWith("GIT_")));
+  execFileSync("git", ["init", "-q"], { cwd: raiz, env });
+  const prueba = `import assert from "node:assert/strict";
+    import fs from "node:fs";
+    import { spawn } from "node:child_process";
+    import { once } from "node:events";
+    import { integracionActiva, bloqueoIntegracion } from ${JSON.stringify(new URL("./auditoria.mjs", import.meta.url).href)};
+    const raiz = process.cwd();
+    const bloqueo = bloqueoIntegracion(raiz);
+    assert.equal(integracionActiva(raiz), false);
+    fs.writeFileSync(bloqueo, String(process.pid));
+    assert.equal(integracionActiva(raiz), true);
+    const hijo = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+    assert.deepEqual(await once(hijo, "exit"), [0, null]);
+    fs.writeFileSync(bloqueo, String(hijo.pid));
+    assert.equal(integracionActiva(raiz), false);`;
+  execFileSync(process.execPath, ["--input-type=module", "-e", prueba], { cwd: raiz, env, timeout: 5000 });
+});
+
+for (const [senal, codigo] of [["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129]]) {
+  test(`libera los dos cerrojos al recibir ${senal}`, { timeout: 5000 }, async (t) => {
+    const dir = cajaCerrojo(t);
+    const bloqueo = path.join(dir, "n8n-integrando");
+    const candado = path.join(dir, ".integrar.lock");
+    fs.writeFileSync(bloqueo, "basura");
+    fs.mkdirSync(candado);
+    const prueba = `import { tomarCerrojoIntegracion } from ${JSON.stringify(new URL("./auditoria.mjs", import.meta.url).href)};
+      tomarCerrojoIntegracion(...process.argv.slice(1));
+      console.log("listo");
+      setInterval(() => {}, 1000);`;
+    const hijo = spawn(process.execPath, ["--input-type=module", "-e", prueba, bloqueo, candado]);
+    const salida = once(hijo, "close");
+    t.after(() => {
+      if (hijo.exitCode === null && hijo.signalCode === null) hijo.kill("SIGKILL");
+    });
+    let aviso = "";
+    hijo.stderr.setEncoding("utf8").on("data", (datos) => { aviso += datos; });
+    let listo = "";
+    hijo.stdout.setEncoding("utf8");
+    for await (const datos of hijo.stdout.iterator({ destroyOnReturn: false })) {
+      listo += datos;
+      if (listo.includes("\n")) break;
+    }
+    assert.equal(listo.trim(), "listo");
+    assert.equal(fs.readFileSync(bloqueo, "utf8"), String(hijo.pid));
+    assert.throws(() => auditoria.tomarCerrojoIntegracion(bloqueo, candado), { code: "EEXIST" });
+    assert.equal(fs.readFileSync(bloqueo, "utf8"), String(hijo.pid));
+    hijo.kill(senal);
+    assert.deepEqual(await salida, [codigo, null]);
+    assert.match(aviso, /cerrojo huérfano de integrar \(PID basura\) retirado/);
+    assert.equal(fs.existsSync(bloqueo), false);
+    assert.equal(fs.existsSync(candado), false);
+  });
+}
 
 const marca = "a".repeat(40);
 const head = "b".repeat(40);

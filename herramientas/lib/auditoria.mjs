@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 
 export const MARCA_AUDITORIA = "docs/encargos/AUDITADO_HASTA";
 export const RECIBO_AUDITORIA = /^\d{8}_(A(\d{2,})-AUDITORIA)$/;
@@ -92,6 +93,86 @@ export function tandasPendientes(raiz) {
 export function bloqueoIntegracion(raiz) {
   const comun = git(raiz, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
   return path.join(comun, "n8n-integrando");
+}
+export function estadoCerrojo(contenido, vivo) {
+  if (contenido === null) return "libre";
+  const texto = contenido.trim();
+  const pid = Number(texto);
+  return /^\d+$/.test(texto) && Number.isSafeInteger(pid) && pid > 0 && vivo(pid) === true
+    ? "activo" : "huerfano";
+}
+export function pidVivo(pid) {
+  if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === "EPERM") return true;
+    if (error.code === "ESRCH") return false;
+    throw error;
+  }
+}
+function leerCerrojo(ruta) {
+  try {
+    return fs.readFileSync(ruta, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+export function integracionActiva(raiz, vivo = pidVivo) {
+  return estadoCerrojo(leerCerrojo(bloqueoIntegracion(raiz)), vivo) === "activo";
+}
+export function tomarCerrojoIntegracion(ruta, temporal) {
+  const pid = String(process.pid);
+  const dir = path.dirname(ruta);
+  const prefijo = `${path.basename(ruta)}.toma-`;
+  const nombre = `${prefijo}${pid}-${randomUUID()}`;
+  const intento = path.join(dir, nombre);
+  const ocupado = () => Object.assign(new Error(`EEXIST: integrar en curso, '${ruta}'`), { code: "EEXIST" });
+  const senales = Object.entries({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 })
+    .map(([senal, codigo]) => [senal, () => process.exit(codigo)]);
+  let publicado = false;
+  const liberar = () => {
+    for (const [senal, salir] of senales) process.off(senal, salir);
+    process.off("exit", liberar);
+    if (!publicado || leerCerrojo(ruta) !== pid) return;
+    publicado = false;
+    fs.rmSync(temporal, { recursive: true, force: true });
+    fs.unlinkSync(ruta);
+  };
+  // fallar() puede terminar el proceso antes de ejecutar el finally del llamador.
+  process.once("exit", liberar);
+  for (const [senal, salir] of senales) process.once(senal, salir);
+  try {
+    fs.writeFileSync(intento, pid, { flag: "wx" });
+    // Toda toma se anuncia antes de comprobar el PID anterior. Dos intentos
+    // simultáneos pueden desistir a la vez, pero nunca retirar el mismo cerrojo.
+    for (const otro of fs.readdirSync(dir)) {
+      if (otro === nombre || !otro.startsWith(prefijo)) continue;
+      const dueño = /^(\d+)-[0-9a-f-]{36}$/.exec(otro.slice(prefijo.length));
+      if (!dueño) continue;
+      if (pidVivo(Number(dueño[1]))) throw ocupado();
+      fs.rmSync(path.join(dir, otro), { force: true });
+    }
+    const anterior = leerCerrojo(ruta);
+    const estado = estadoCerrojo(anterior, pidVivo);
+    if (estado === "activo") throw ocupado();
+    if (estado === "huerfano") {
+      fs.unlinkSync(ruta);
+      console.error(`cerrojo huérfano de integrar (PID ${anterior.trim() || "vacío"}) retirado`);
+    }
+    // Como wx, linkSync falla si el destino existe, y publica el PID completo.
+    fs.linkSync(intento, ruta);
+    publicado = true;
+    if (leerCerrojo(ruta) !== pid) throw ocupado();
+  } catch (error) {
+    liberar();
+    throw error;
+  } finally {
+    fs.rmSync(intento, { force: true });
+  }
+  return liberar;
 }
 
 export function encargoAuditoria(tarjeta, marca, head, pendientes, tandas = []) {

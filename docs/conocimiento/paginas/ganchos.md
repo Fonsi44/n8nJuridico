@@ -50,8 +50,9 @@ actualizado: 2026-12-13
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
 - **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`.
-  Con pendientes D33 pide `node herramientas/codex.mjs auditar` solo si superan 50 o hay tandas cerradas sin cubrir.
-  `auditar` enumera en `Tandas:` del ENCARGO las cerradas (todas las tarjetas `hecha` o `retirada`) sin cubrir.
-  Solo las cubre esa auditoría con la línea exacta `verificado: SÍ` en REVISION.md. Ver [[encargos-codex]].
-  Mientras `integrar` mantiene su PID en `.git/n8n-integrando`, Stop omite la petición y `auditar` se niega.
+  Pide `node herramientas/codex.mjs auditar` si D33 supera 50 pendientes o quedan tandas cerradas sin cubrir.
+  `auditar` enumera en `Tandas:` del ENCARGO las tandas sin cubrir con todas las tarjetas `hecha` o `retirada`.
+  Las cubre la línea exacta `verificado: SÍ` en REVISION.md ([[encargos-codex]]).
+  Con PID vivo en `.git/n8n-integrando`, Stop omite D33 y `auditar` se niega.
+  `integrar` avisa al retirar huérfanos. Las señales liberan ambos cerrojos.
 Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`. Codex: [[ganchos-codex]].

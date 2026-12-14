@@ -656,11 +656,11 @@ test("la CLI carriles avisa de rutas sin dueño en el índice", (t) => {
 
 test("auditar respeta el bloqueo de integrar incluso antes de inicializar la marca", (t) => {
   const f = repositorioTemporal(t);
-  f.escribir("repo/.git/n8n-integrando", "1234");
+  f.escribir("repo/.git/n8n-integrando", String(process.pid));
   const r = f.ejecutar(["auditar"]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /integrar/);
-  assert.equal(fs.readFileSync(path.join(f.repo, ".git/n8n-integrando"), "utf8"), "1234");
+  assert.equal(fs.readFileSync(path.join(f.repo, ".git/n8n-integrando"), "utf8"), String(process.pid));
 });
 
 test("auditar escribe las tandas cerradas aún sin cobertura", (t) => {
@@ -697,7 +697,7 @@ test("Stop lee las tandas, el bloqueo y la revisión del recibo en disco", (t) =
   tabla("hecha");
   f.escribir(dir + "/ENCARGO.md", "Tandas: 2");
   assert.match(JSON.parse(cierre()).reason, /codex.mjs auditar/);
-  f.escribir("repo/.git/n8n-integrando", "1234");
+  f.escribir("repo/.git/n8n-integrando", String(process.pid));
   assert.equal(cierre(), "");
   fs.unlinkSync(path.join(f.repo, ".git/n8n-integrando"));
   f.escribir(dir + "/REVISION.md", "verificado: SÍ\n");

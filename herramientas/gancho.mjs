@@ -22,7 +22,7 @@ import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
 import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
 import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
+import { integracionActiva, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -293,7 +293,7 @@ function cierre(d) {
   let pendientes, integrando;
   let tandasSinCubrir = [];
   try {
-    integrando = fs.existsSync(bloqueoIntegracion(RAIZ));
+    integrando = integracionActiva(RAIZ);
     const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).trim();
     const marca = leerMarcaAuditoria(RAIZ, head);
     pendientes = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head)).pendientes.length;
