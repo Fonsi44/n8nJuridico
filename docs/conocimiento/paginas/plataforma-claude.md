@@ -15,7 +15,8 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 
 ## Modelo del chat (D9, D12)
 - El chat usa solo `claude-haiku-5-5` por la API de Anthropic, en desarrollo y en producción. Se permiten modelos locales para embeddings y reordenado
-  si una medición real demuestra que sirven (D12).
+  si una medición real demuestra que sirven (D12). Excepción del 14/12: la consulta de la búsqueda híbrida se embebe con
+  OpenAI en la UE, el modelo de T57, y el redactor Sonnet 5.5 solo se mide, con un tope de 35 € (F4-PALANCAS).
 - Todo el gasto, también el del desarrollo, cuenta en `llm_spend` y en el tope de gasto (D3).
 
 ## Advisor (D9): apagado por defecto
