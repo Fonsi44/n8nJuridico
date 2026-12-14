@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-JUEZ",
+  "rama": "codex/f0-juez",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-juez",
+  "base_oid": "46299794e4059565971c57d57daeba7e264ea6c9",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1801,
+  "segundos_despierto": 1801,
+  "lineas_diff": 282,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "93c63e347d455a001b339b969948786786789a90c0d657298599ba29f103e997",
+  "fin_utc": "2026-12-14T21:54:10.305Z"
+}
