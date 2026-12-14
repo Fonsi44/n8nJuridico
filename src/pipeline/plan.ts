@@ -48,28 +48,37 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
   }
 }
 
-const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(?<anio>\d{4}))(?![\p{L}\p{N}/-])/gu;
-const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|arts?\.\s*)(?:\d+(?:\s*,\s*|\s+[ye]\s+))*$/u;
-const sufijoImporte = /^\s*(?:euros?(?![\p{L}\p{N}])|[€%])/u;
+const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4})(?:(\s+[ou]\s+(?:\d{1,3}(?:[. \u2009\u00a0\u202f]\d{3})+|\d+))?(,\d{1,2})?\s*(%|(?:eur(?:os?)?|€)(\s*\/\s*(?:días?|semanas?|mes(?:es)?|años?))?))?)(?![\p{L}\p{N}/-])/gu;
+const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|(?:arts?\.|artº)\s*)(?:\d+(?:\s*,\s*|\s+[yeaou]\s+))*$/u;
+const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|año|ejercicio|desde|durante|para)\s+$/u;
+// «de» o «del» solo indican cantidad si los rige una magnitud.
+const cuantitativo = /(?<![\p{L}\p{N}])(?:(?:multa|recargo|smi|alquiler|importe|salario|cuantía|precio|tipo)\s+del?|hasta|al\s+menos|como\s+máximo|como\s+mínimo)\s+$/u;
 const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
 const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
 
-function fechasExplicitas(texto: string): string[] {
+function cantidadAmbigua(antes: string, alternativa: boolean, conDecimalOPeriodo: boolean): boolean {
+  // La unidad compartida no basta para descartar el primer año de «2018 o 2019 euros».
+  if (alternativa) return !cuantitativo.test(antes);
+  return !conDecimalOPeriodo && posibleAnio.test(antes);
+}
+
+function fechasExplicitas(texto: string): (string | null)[] {
   const normalizado = texto.normalize('NFC').toLowerCase();
-  const coincidencias = Array.from(normalizado.matchAll(temporal)).filter(({ 0: fragmento, groups, index }) =>
-    groups?.anio === undefined || (!prefijoArticulo.test(normalizado.slice(0, index))
-      && !sufijoImporte.test(normalizado.slice(index + fragmento.length))));
-  return coincidencias.map(
-    ([, iso, diaNumerico = '', mesNumerico = '', anioNumerico, diaLiteral = '', mesLiteral = '', anioLiteral, anio = '']) => {
-      if (iso) return iso;
-      if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico)}-${dosDigitos(diaNumerico)}`;
-      if (anioLiteral) {
-        const mes = meses.indexOf(mesLiteral.replace('setiembre', 'septiembre')) + 1;
-        const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
-        return diaLiteral ? `${anioMes}-${dosDigitos(diaLiteral)}` : anioMes;
-      }
-      return anio;
-    });
+  return Array.from(normalizado.matchAll(temporal)).flatMap<string | null>(coincidencia => {
+    const [, iso, diaNumerico, mesNumerico, anioNumerico, diaLiteral, mesLiteral,
+      anioLiteral, anio, alternativa, decimal, unidad, periodo] = coincidencia;
+    if (iso) return iso;
+    if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico!)}-${dosDigitos(diaNumerico!)}`;
+    if (anioLiteral) {
+      const mes = meses.indexOf(mesLiteral!.replace('setiembre', 'septiembre')) + 1;
+      const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
+      return diaLiteral ? `${anioMes}-${dosDigitos(diaLiteral)}` : anioMes;
+    }
+    const antes = normalizado.slice(0, coincidencia.index);
+    if (prefijoArticulo.test(antes) || /€\s*$/u.test(antes)) return [];
+    if (!unidad) return anio!;
+    return cantidadAmbigua(antes, Boolean(alternativa), Boolean(decimal || periodo)) ? null : [];
+  });
 }
 
 export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: readonly string[]): IsoDate | null {
@@ -77,7 +86,7 @@ export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUs
   if (fechas.size > 1) return null;
   const [fecha] = fechas;
   if (fecha === undefined) return hoy;
-  return propuesta.startsWith(fecha) ? propuesta : null;
+  return fecha !== null && propuesta.startsWith(fecha) ? propuesta : null;
 }
 
 const stopwords = new Set([

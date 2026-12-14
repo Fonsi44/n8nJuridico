@@ -50,11 +50,238 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
     expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBe(esperado);
   });
 
+  it.each([
+    ['SMI 2019 euros', '2019-01-01'],
+    ['¿sMi  2019EUR?', '2019-01-01'],
+    ['IVA 2012 %', '2012-06-30'],
+    ['iva\t2012%', '2012-06-30'],
+    ['en 2019 euros', '2019-01-01'],
+    ['AÑO   2012 %', '2012-01-01'],
+    ['desde 2015 €', '2015-01-01'],
+    ['1902 o 1903', '1902-01-01'],
+    ['1902 a 1910', '1910-01-01'],
+  ])('pide precisión incluso si la propuesta coincide con una lectura de %s', (texto, propuesta) => {
+    expect(validarFechaDelPlan(hoy, hoy, [texto])).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBeNull();
+    expect(validarFechaDelPlan(today, hoy, [texto, 'en 2026'])).toBeNull();
+  });
+
+  it.each([
+    'artº 1902', 'ARTº1902', 'artículos 1902 a 1910', 'artículos 1902 o 1903',
+    'arts. 9, 1902 a 1910 o 1920', '3000,50 euros', '3000 eur', '€3000',
+    'multa de 2019 euros', 'recargo del 2012 %', 'SMI de 2019 euros', 'en 2019,50 euros',
+    'en €2019', 'bien 2019 euros', 'contraIVA 2012 %',
+  ])('descarta %s sin ocultar una fecha independiente', texto => {
+    const fecha = parseIsoDate('2015-07-12');
+    expect(validarFechaDelPlan(fecha, hoy, [texto])).toBe(hoy);
+    expect(validarFechaDelPlan(fecha, hoy, [`${texto} en 2015`])).toBe(fecha);
+    expect(validarFechaDelPlan(hoy, hoy, [`En 2015, ${texto}`])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, [texto, '12/7/2015'])).toBe(fecha);
+    expect(validarFechaDelPlan(fecha, hoy, ['2015', texto, '2016'])).toBeNull();
+  });
+
+  it('mantiene los límites entre turnos y respeta las fechas completas', () => {
+    expect(validarFechaDelPlan(hoy, hoy, ['artº', '1902'])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, ['artículos 1902', 'o 1903'])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, ['€', '3000'])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, ['SMI', '2019 euros'])).toBe(hoy);
+    expect(validarFechaDelPlan(today, hoy, ['IVA 2026-12-11 %'])).toBe(today);
+    expect(validarFechaDelPlan(today, hoy, ['en 2026 euros', '2026-12-11'])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, ['3000,50'])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, ['3000 europeos'])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, ['contraartº 1902'])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, ['en 2015,3000 euros'])).toBeNull();
+    expect(validarFechaDelPlan(today, hoy, ['en 2026,3000 euros'])).toBe(today);
+    expect(validarFechaDelPlan(today, hoy, ['2026,2015'])).toBeNull();
+  });
+
+  const cifra = fc.integer({ min: 1000, max: 9999 });
+  const espacio = fc.constantFrom(' ', '  ', '\t', '\u00a0');
+  const separacion = fc.oneof(fc.constant(''), espacio);
+  const unidad = fc.constantFrom('euros', 'EURO', 'eur', '€', '%');
+
+  const moneda = fc.constantFrom('euros', 'EURO', 'eur', '€');
+  const distintos = fc.tuple(cifra, cifra).filter(([a, b]) => a !== b);
+  const propuesta = (anio: number) => parseIsoDate(`${anio}-07-12`);
+
+  function comprobarCantidad(texto: string, anio = 2015, otro = 2016) {
+    const fecha = propuesta(anio);
+    expect(validarFechaDelPlan(fecha, hoy, [texto])).toBe(hoy);
+    expect(validarFechaDelPlan(fecha, hoy, [`${texto} en ${anio}`])).toBe(fecha);
+    expect(validarFechaDelPlan(propuesta(otro), hoy, [`${texto} en ${anio}`])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, [texto, `12/7/${anio}`])).toBe(fecha);
+  }
+
+  it.each(['2018-01-01', '2019-01-01'])('no elige %s entre dos lecturas del SMI', fecha => {
+    expect(validarFechaDelPlan(parseIsoDate(fecha), hoy, ['SMI 2018 o 2019 euros'])).toBeNull();
+  });
+
+  it.each([
+    'SMI a partir de 2018 o 900 euros',
+    'SMI 2018 o 900 euros', 'SMI del ejercicio de 2018 o 2019 euros',
+    'año del 2018 u 8 €', 'ejercicio del 2018 o 1234567,25 €/mes', 'año de 2018 o 90 %',
+  ])('mantiene la ambigüedad de %s', texto => {
+    expect(validarFechaDelPlan(parseIsoDate('2018-01-01'), hoy, [texto])).toBeNull();
+    expect(validarFechaDelPlan(propuesta(2015), hoy, [`${texto} en 2015`])).toBeNull();
+  });
+
+  it.each([
+    ['multa de 2018 o 1.500 euros', '2018-01-01', hoy],
+    ['multa de 2018 o 1.500 euros en 2015', '2018-01-01', null],
+    ['multa de 2018 o 1.500 euros en 2015', '2015-07-12', '2015-07-12'],
+    ['multa de 2018 o 900 euros', '2018-01-01', hoy],
+    ['multa de 2018 o 900 euros en 2015', '2018-01-01', null],
+    ['multa de 2018 o 900 euros en 2015', '2015-07-12', '2015-07-12'],
+  ] as const)('consume los dos importes de %s con propuesta %s', (texto, fecha, esperado) => {
+    expect(validarFechaDelPlan(parseIsoDate(fecha), hoy, [texto])).toBe(esperado);
+  });
+
+  it.each([
+    'Alquiler de 3000 €/mes', '3000€/año', '3000 euros/mes', '3000,50 €/mes',
+    'en 3000 €/mes', '3000,5 EUR / DÍAS', '3000 euro/semanas', '3000 €/años', '3000 €/meses',
+    'multa de hasta 3000 euros', 'multa de 2018 o 2019 euros', 'SMI de 2018 u 2019 €',
+    'artículos 2018 u 2019', 'multa de hasta 2018 o 2019 euros',
+    'SMI 2018000 euros', 'multa de 2018 o 201912345678,50 EUR/mes', 'arts. 2018 u 900 euros',
+  ])('mantiene el año independiente de %s', texto => comprobarCantidad(texto));
+
+  it('no extiende la unidad a períodos parciales, fechas o turnos distintos', () => {
+    const fecha = propuesta(2015);
+    for (const texto of ['3000 €/mensual', '3000 €/meseta', '3000 euros/día2', '3000 %/mes']) {
+      expect(validarFechaDelPlan(fecha, hoy, [texto])).toBeNull();
+    }
+    expect(validarFechaDelPlan(fecha, hoy, ['hasta 2015'])).toBe(fecha);
+    expect(validarFechaDelPlan(propuesta(2016), hoy, ['hasta 2015'])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, ['multa de hasta 12/7/2015 euros'])).toBe(fecha);
+    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015 o 12/7/2016 euros'])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015', 'o 2016 euros'])).toBe(fecha);
+    expect(validarFechaDelPlan(fecha, hoy, ['2015 o 2016 euros'])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015 o 2016 €/mes'])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015 o 2016,50 euros'])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, ['en 2015 euros'])).toBeNull();
+  });
+
+  it('respeta el mes y el día aunque el año coincida con la propuesta', () => {
+    const fecha = parseIsoDate('2015-10-12');
+    for (const texto of ['3000 €/mes el 12/10/2015', 'multa de hasta 3000 euros el 12  de  octubre  del  2015']) {
+      expect(validarFechaDelPlan(fecha, hoy, [texto])).toBe(fecha);
+      expect(validarFechaDelPlan(parseIsoDate('2015-10-13'), hoy, [texto])).toBeNull();
+    }
+    const historial = ['arts. 9 , 1902 u 1903', 'en setiembre de 2015'];
+    expect(validarFechaDelPlan(fecha, hoy, historial)).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate('2015-09-10'), hoy, historial)).toBe('2015-09-10');
+  });
+
+  it('distingue años alternativos, importes coordinados y artículos', () => {
+    fc.assert(fc.property(distintos, fc.constantFrom('o', 'u', 'O', 'U'), espacio, espacio, unidad,
+      fc.constantFrom('SMI', 'sMi', 'en', 'IVA'), ([a, b], nexo, s, t, u, contexto) => {
+        const par = `${a}${s}${nexo}${t}${b}`;
+        for (const fecha of [propuesta(a), propuesta(b)]) {
+          expect(validarFechaDelPlan(fecha, hoy, [`${contexto}${t}${par}${s}${u}`])).toBeNull();
+          expect(validarFechaDelPlan(fecha, hoy, [par])).toBeNull();
+        }
+        comprobarCantidad(`multa de ${par}${s}${u}`, b, a);
+        comprobarCantidad(`arts. ${par}`, b, a);
+      }), { seed: 20261214 });
+  });
+
+  const periodo = fc.constantFrom('día', 'DÍAS', 'semana', 'semanas', 'mes', 'meses', 'año', 'años');
+  const decimal = fc.oneof(fc.constant(''), fc.integer({ min: 0, max: 99 }).map(n => `,${n}`));
+
+  it('clasifica el grupo por su contexto para cualquier longitud del segundo importe', () => {
+    const importe = fc.integer({ min: 1, max: 7 }).chain(n =>
+      fc.integer({ min: 10 ** (n - 1), max: 10 ** n - 1 }));
+    const tarifa = fc.tuple(moneda, separacion, separacion, periodo).map(([m, s, t, p]) => `${m}${s}/${t}${p}`);
+    const ambiguo = fc.constantFrom('SMI', 'SMI del ejercicio de', 'año de', 'AÑO  DEL', 'ejercicio del');
+    const cantidad = fc.constantFrom('multa de', 'SMI de', 'multa de hasta', 'recargo del');
+    fc.assert(fc.property(distintos, importe, fc.constantFrom('o', 'u', 'O', 'U'), espacio, espacio,
+      decimal, separacion, fc.oneof(unidad, tarifa), ambiguo, cantidad,
+      ([a, independiente], b, nexo, s, t, dec, sep, u, temporal, cuantitativo) => {
+        const grupo = `${s}${a}${t}${nexo}${s}${b}${dec}${sep}${u}`;
+        const fecha = propuesta(independiente);
+        for (const p of [propuesta(a), fecha]) {
+          expect(validarFechaDelPlan(p, hoy, [temporal + grupo])).toBeNull();
+          expect(validarFechaDelPlan(p, hoy, [`${temporal}${grupo} en ${independiente}`])).toBeNull();
+          expect(validarFechaDelPlan(p, hoy, [cuantitativo + grupo])).toBe(hoy);
+          expect(validarFechaDelPlan(p, hoy, [`${cuantitativo}${grupo} en ${independiente}`]))
+            .toBe(p === fecha ? fecha : null);
+        }
+      }), { seed: 20261214 });
+  });
+
+  it('exige un indicio cuantitativo con o sin agrupación de millares', () => {
+    const magnitud = fc.constantFrom('multa', 'recargo', 'SMI', 'alquiler', 'importe', 'salario', 'cuantía', 'precio', 'tipo');
+    const limite = fc.constantFrom('hasta', 'al menos', 'como máximo', 'como mínimo');
+    const desconocido = fc.constantFrom('', 'texto ', 'subtipo ', '2020smi ', 'antes ', 'al cierre ');
+    const grupos = fc.array(fc.integer({ min: 0, max: 999 }).map(n => String(n).padStart(3, '0')),
+      { minLength: 1, maxLength: 3 });
+    fc.assert(fc.property(distintos, magnitud, limite, desconocido, fc.constantFrom('de', 'del'), espacio,
+      fc.integer({ min: 1, max: 999 }), grupos, fc.constantFrom('o', 'u'), decimal, moneda, periodo,
+      ([a, b], nombre, tope, contexto, prep, s, inicio, miles, nexo, dec, m, per) => {
+        const fecha = propuesta(b);
+        for (const sep of ['', '.', ' ', '\u2009', '\u00a0', '\u202f']) {
+          const importe = [inicio, ...miles].join(sep);
+          const grupo = `${s}${a} ${nexo} ${importe}${dec} ${m}/${per}`;
+          const ambiguo = contexto + prep + grupo;
+          expect(validarFechaDelPlan(propuesta(a), hoy, [ambiguo])).toBeNull();
+          expect(validarFechaDelPlan(fecha, hoy, [ambiguo + ' en ' + b])).toBeNull();
+          for (const prefijo of [nombre + s + prep, tope, 'arts.']) {
+            const texto = prefijo + grupo;
+            expect(validarFechaDelPlan(propuesta(a), hoy, [texto])).toBe(hoy);
+            expect(validarFechaDelPlan(fecha, hoy, [texto + ' en ' + b])).toBe(fecha);
+          }
+        }
+      }), { seed: 20261214 });
+  });
+
+  it.each(['1.50', '1.5000', '1234.567', '1 23 456', '1.234.56'])(
+    'no consume %s como importe con grupos de millares', importe => {
+      expect(validarFechaDelPlan(propuesta(2015), hoy, [`multa de 2018 o ${importe} euros en 2015`])).toBeNull();
+    });
+
+  it.each(['12.07.2015', '12/7/2015', '12-7-2015', '2015-07-12'])(
+    'conserva la fecha completa %s tras la alternativa', fecha => {
+      expect(validarFechaDelPlan(propuesta(2018), hoy, ['multa de 2018 o ' + fecha + ' euros'])).toBeNull();
+      expect(validarFechaDelPlan(propuesta(2015), hoy, ['arts. 2018 o ' + fecha + ' euros'])).toBe(propuesta(2015));
+    });
+
+  it('consume la tarifa completa con sus espacios y decimales', () => {
+    fc.assert(fc.property(cifra, decimal, separacion, moneda, separacion, separacion, periodo, distintos,
+      (n, dec, s, u, t, v, p, [anio, otro]) => {
+        comprobarCantidad(`${n}${dec}${s}${u}${t}/${v}${p}`, anio, otro);
+      }), { seed: 20261214 });
+  });
+
+  it('conserva la fecha independiente de un límite cuantitativo', () => {
+    const limite = fc.constantFrom('hasta', 'al menos', 'como máximo', 'como mínimo', 'AL  MENOS', 'COMO  MÁXIMO', 'COMO  MÍNIMO');
+    fc.assert(fc.property(cifra, limite, espacio, separacion, unidad, distintos,
+      (n, l, s, sep, u, [anio, otro]) => {
+        comprobarCantidad(`multa de ${l}${s}${n}${sep}${u}`, anio, otro);
+        comprobarCantidad(`multa de ${l}${s}${n} o ${otro}${sep}${u}`, anio, otro);
+      }), { seed: 20261214 });
+  });
+
   it('descarta cualquier número de cuatro cifras usado como artículo o importe', () => {
-    const marcador = fc.constantFrom('artículo', 'artículos', 'art.', 'arts.', 'art', 'articulo', 'articulos');
-    fc.assert(fc.property(fc.integer({ min: 1000, max: 9999 }), marcador, (numero, articulo) => {
-      expect(validarFechaDelPlan(hoy, hoy, [`¿Qué dice el ${articulo} ${numero} del Código Civil?`])).toBe(hoy);
-      expect(validarFechaDelPlan(hoy, hoy, [`multa de ${numero} euros`])).toBe(hoy);
+    const marcador = fc.constantFrom('artículo', 'artículos', 'art.', 'arts.', 'art', 'articulo', 'articulos', 'artº');
+    const enlace = fc.constantFrom('y', 'e', 'a', 'o');
+    const signo = fc.constantFrom('', '+', '-');
+    fc.assert(fc.property(cifra, cifra, marcador, enlace, espacio, separacion, signo, unidad,
+      (n, m, prefijo, nexo, s, sep, signo, u) => {
+        const referencia = `${prefijo}${s}${n}${s}${nexo}${s}${m}`;
+        const importe = `multa de ${signo}${n}${sep}${u}`;
+        for (const texto of [referencia, importe, `€${sep}${n}`, `${n},50${sep}${u}`]) {
+          expect(validarFechaDelPlan(today, hoy, [texto])).toBe(hoy);
+          expect(validarFechaDelPlan(today, hoy, [`${texto} en 2026`])).toBe(today);
+          expect(validarFechaDelPlan(hoy, hoy, [texto, 'en 2015'])).toBeNull();
+        }
+      }), { numRuns: 1000, seed: 20261214 });
+  });
+
+  it('no resuelve un año ambiguo por el valor de la cifra ni por la propuesta', () => {
+    const contexto = fc.constantFrom('SMI', 'iva', 'en', 'año', 'durante');
+    fc.assert(fc.property(cifra, contexto, espacio, separacion, unidad, (n, prefijo, s, sep, u) => {
+      const texto = `${prefijo}${s}${n}${sep}${u}`;
+      expect(validarFechaDelPlan(parseIsoDate(`${n}-01-01`), hoy, [texto])).toBeNull();
+      expect(validarFechaDelPlan(hoy, hoy, ['consulta', texto])).toBeNull();
     }), { numRuns: 1000, seed: 20261214 });
   });
 });
