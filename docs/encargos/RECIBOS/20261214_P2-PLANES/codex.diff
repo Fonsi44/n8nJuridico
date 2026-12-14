@@ -1,0 +1,202 @@
+diff --git a/web/lib/cuenta/planes.ts b/web/lib/cuenta/planes.ts
+new file mode 100644
+index 0000000..8b1e37f
+--- /dev/null
++++ b/web/lib/cuenta/planes.ts
+@@ -0,0 +1,77 @@
++// NUEVO-PORQUE: calcular la propuesta interna de §9 sin publicar ofertas ni conceder saldo.
++import { Temporal } from "temporal-polyfill";
++import { z } from "zod";
++
++const fechaCivil = z.iso.date();
++const solicitud = z.discriminatedUnion("plan", [
++  z.strictObject({ plan: z.literal("profesional"), plazas: z.literal(1) }),
++  z.strictObject({ plan: z.literal("despacho"), plazas: z.int().min(2).max(10) }),
++  z.strictObject({
++    plan: z.literal("prueba"), plazas: z.literal(1), inicio: fechaCivil, fecha: fechaCivil,
++  }),
++]);
++
++type Capacidad = {
++  consultas: number;
++  revisiones: number;
++  articulosVigilados: number;
++  almacenamientoGB: number;
++};
++
++type ResultadoMensual = Exclude<z.infer<typeof solicitud>, { plan: "prueba" }> & {
++  centimosMesSinImpuestos: number;
++  capacidad: Capacidad;
++  renovacion: "explicita";
++};
++
++type ResultadoPrueba = {
++  plan: "prueba";
++  plazas: 1;
++  inicio: string;
++  finExclusivo: string;
++  centimosMesSinImpuestos: null;
++  requiereTarjeta: false;
++  conversionAutomatica: false;
++} & (
++  | { estado: "pendiente" | "finalizada"; capacidad: null }
++  | { estado: "vigente"; capacidad: Omit<Capacidad, "almacenamientoGB"> & { almacenamientoGB: null } }
++);
++
++type ResultadoPlan = ResultadoMensual | ResultadoPrueba;
++
++export function calcularPlan(entrada: unknown): ResultadoPlan | null {
++  const datos = solicitud.safeParse(entrada).data;
++  if (!datos) return null;
++
++  if (datos.plan === "prueba") {
++    const { plan, plazas, inicio, fecha } = datos;
++    const finExclusivo = Temporal.PlainDate.from(inicio).add({ days: 14 }).toString();
++    if (!fechaCivil.safeParse(finExclusivo).success) return null;
++
++    const prueba = {
++      plan, plazas, inicio, finExclusivo, centimosMesSinImpuestos: null,
++      requiereTarjeta: false, conversionAutomatica: false,
++    } as const;
++    // Las fechas ISO de ancho fijo se ordenan cronológicamente como cadenas.
++    if (fecha < inicio) return { ...prueba, estado: "pendiente", capacidad: null };
++    if (fecha >= finExclusivo) return { ...prueba, estado: "finalizada", capacidad: null };
++    return {
++      ...prueba,
++      estado: "vigente",
++      capacidad: { consultas: 20, revisiones: 3, articulosVigilados: 5, almacenamientoGB: null },
++    };
++  }
++
++  const { plazas } = datos;
++  return {
++    ...datos,
++    centimosMesSinImpuestos: datos.plan === "profesional" ? 3900 : 7900 + 2900 * (plazas - 2),
++    capacidad: {
++      consultas: 300 * plazas,
++      revisiones: 30 * plazas,
++      articulosVigilados: 100 * plazas,
++      almacenamientoGB: 5 * plazas,
++    },
++    renovacion: "explicita",
++  };
++}
+diff --git a/web/pruebas/cuenta-planes.test.ts b/web/pruebas/cuenta-planes.test.ts
+new file mode 100644
+index 0000000..6be333e
+--- /dev/null
++++ b/web/pruebas/cuenta-planes.test.ts
+@@ -0,0 +1,113 @@
++// NUEVO-PORQUE: contrastar la propuesta de §9 sin habilitar su publicación.
++import { expect, test, vi } from "vitest";
++import { planes, preciosVisibles } from "../config/planes";
++import { calcularPlan } from "../lib/cuenta/planes";
++
++const profesional = { plan: "profesional", plazas: 1 };
++const despacho = { plan: "despacho", plazas: 2 };
++const prueba = { plan: "prueba", plazas: 1, inicio: "2028-02-20", fecha: "2028-02-20" };
++
++test("precio mensual neto y capacidad de Profesional", () => {
++  expect(calcularPlan(profesional)).toStrictEqual({
++    ...profesional, centimosMesSinImpuestos: 3900, renovacion: "explicita",
++    capacidad: { consultas: 300, revisiones: 30, articulosVigilados: 100, almacenamientoGB: 5 },
++  });
++});
++
++test.each([
++  [2, 7900, 600, 60, 200, 10],
++  [3, 10800, 900, 90, 300, 15],
++  [4, 13700, 1200, 120, 400, 20],
++  [5, 16600, 1500, 150, 500, 25],
++  [6, 19500, 1800, 180, 600, 30],
++  [7, 22400, 2100, 210, 700, 35],
++  [8, 25300, 2400, 240, 800, 40],
++  [9, 28200, 2700, 270, 900, 45],
++  [10, 31100, 3000, 300, 1000, 50],
++])("capacidad compartida y total de Despacho con %i plazas",
++  (plazas, centimosMesSinImpuestos, consultas, revisiones, articulosVigilados, almacenamientoGB) => {
++    expect(calcularPlan({ plan: "despacho", plazas })).toStrictEqual({
++      plan: "despacho", plazas, centimosMesSinImpuestos, renovacion: "explicita",
++      capacidad: { consultas, revisiones, articulosVigilados, almacenamientoGB },
++    });
++  },
++);
++
++test.each([profesional, despacho, prueba])("capacidad independiente de $plan", (entrada) => {
++  const primera = calcularPlan(entrada)?.capacidad;
++  const copia = structuredClone(primera);
++  calcularPlan({ plan: "despacho", plazas: 10 });
++  expect(primera).toStrictEqual(copia);
++  expect(calcularPlan(entrada)?.capacidad).not.toBe(primera);
++});
++
++const limitePrueba = { consultas: 20, revisiones: 3, articulosVigilados: 5, almacenamientoGB: null };
++
++test.each([
++  ["2028-02-20", "2028-02-19", "2028-03-05", "pendiente", null],
++  ["2028-02-20", "2028-02-20", "2028-03-05", "vigente", limitePrueba],
++  ["2028-02-20", "2028-02-29", "2028-03-05", "vigente", limitePrueba],
++  ["2028-02-20", "2028-03-04", "2028-03-05", "vigente", limitePrueba],
++  ["2028-02-20", "2028-03-05", "2028-03-05", "finalizada", null],
++  ["2028-02-20", "2028-03-06", "2028-03-05", "finalizada", null],
++  ["2027-03-20", "2027-04-02", "2027-04-03", "vigente", limitePrueba],
++  ["2027-10-25", "2027-11-07", "2027-11-08", "vigente", limitePrueba],
++  ["2026-12-24", "2027-01-07", "2027-01-07", "finalizada", null],
++  ["9999-12-17", "9999-12-30", "9999-12-31", "vigente", limitePrueba],
++])("periodo de prueba desde %s a fecha %s", (inicio, fecha, finExclusivo, estado, capacidad) => {
++  expect(calcularPlan({ ...prueba, inicio, fecha })).toStrictEqual({
++    plan: "prueba", plazas: 1, inicio, finExclusivo, estado, capacidad,
++    centimosMesSinImpuestos: null, requiereTarjeta: false, conversionAutomatica: false,
++  });
++});
++
++test("rechaza un fin de cinco cifras", () => {
++  expect(calcularPlan({ ...prueba, inicio: "9999-12-18" })).toBeNull();
++});
++
++test.each([profesional, despacho, prueba])("exige exactamente los campos de $plan", (entrada) => {
++  for (const campo of Object.keys(entrada)) {
++    const incompleta = Object.fromEntries(Object.entries(entrada).filter(([clave]) => clave !== campo));
++    expect(calcularPlan(incompleta)).toBeNull();
++  }
++  for (const extra of [
++    { centimosMesSinImpuestos: 0 }, { conversionAutomatica: true }, { capacidad: {} },
++    { id: "usuario" }, { finExclusivo: "2028-03-07" }, { cobrar: true }, { renovacion: "explicita" },
++  ]) expect(calcularPlan({ ...entrada, ...extra })).toBeNull();
++  for (const plazas of [0, -1, 2.5, NaN, Infinity, String(entrada.plazas), true, [2], null]) {
++    expect(calcularPlan({ ...entrada, plazas })).toBeNull();
++  }
++});
++
++test("rechaza planes ajenos, plazas fuera de rango y fechas en planes de pago", () => {
++  for (const entrada of [
++    null, undefined, [], [profesional], false, 1, "profesional", {}, { plazas: 1 },
++    { ...profesional, plazas: 2 }, { ...prueba, plazas: 2 },
++    { ...despacho, plazas: 1 }, { ...despacho, plazas: 11 },
++    { ...despacho, plan: "despacho_plus" }, { ...despacho, plan: "despacho_anual" },
++    { ...profesional, plan: "profesional_anual" }, { ...profesional, plan: "demo" },
++    { ...profesional, plan: "otro" }, { ...profesional, inicio: prueba.inicio },
++    { ...despacho, fecha: prueba.fecha },
++  ]) expect(calcularPlan(entrada)).toBeNull();
++});
++
++test("ambas fechas deben ser civiles, completas y reales", () => {
++  for (const valor of ["2027-02-29", "2028-04-31", "2028-02-20T00:00:00Z", "2028-2-20",
++    "2028-02", "2028-02-20Z", " 2028-02-20", null, 20280220]) {
++    expect(calcularPlan({ ...prueba, inicio: valor })).toBeNull();
++    expect(calcularPlan({ ...prueba, fecha: valor })).toBeNull();
++  }
++});
++
++test.each([undefined, "0", "1"])("el catálogo sigue cerrado con WEB_PRECIOS=%s", (valor) => {
++  try {
++    vi.stubEnv("WEB_PRECIOS", valor);
++    expect(planes).toStrictEqual([]);
++    expect(preciosVisibles()).toBe(false);
++    for (const entrada of [profesional, despacho, prueba]) calcularPlan(entrada);
++    expect(planes).toStrictEqual([]);
++    expect(preciosVisibles()).toBe(false);
++  } finally {
++    vi.unstubAllEnvs();
++  }
++});

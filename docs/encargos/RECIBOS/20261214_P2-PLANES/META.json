@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P2-PLANES",
+  "rama": "codex/calculo-planes",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/calculo-planes",
+  "base_oid": "3a73ca5c54dcba1215f1fb11467eec6ed9cc94d2",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 247,
+  "segundos_despierto": 247,
+  "lineas_diff": 190,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7be457330d692d58e7720efd7832520f76459ce2ade356361a1276516329cb12",
+  "fin_utc": "2026-12-14T12:12:17.285Z"
+}
