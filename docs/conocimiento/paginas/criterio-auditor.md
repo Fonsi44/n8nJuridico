@@ -17,7 +17,8 @@ de nuevo antes de apoyarse en ellas.
   que cita la petición y los deja como `anexos/<ref>.patch` en el directorio aislado, hasta 10 de 400 KB cada uno. Cada
   anexo de commit empieza con los archivos que difieren entre ese commit y HEAD. Se le nombran las ramas citadas que no
   existen y las referencias que no caben en los 10 anexos. Claude lee la versión citada sin tener Bash. No puede recalcular huellas sha256.
-- **Advisor.** Siempre Fable 5.2. La instrucción exige consultarlo antes de responder. Solo se acredita si
+- **Advisor.** Audita Opus 5.5; Fable 5.2 solo actúa como su advisor (`--advisor`), nunca como auditor ni solo
+  (propietario, 14/12). La instrucción exige consultarlo antes de responder. Solo se acredita si
   `modelUsage` del JSON de salida trae `claude-opus-5-5` y `claude-fable-5-2`, ambos con `outputTokens` > 0
   (forma real comprobada el 14/12); si no, la respuesta es inválida.
 - **Respuesta.** La primera línea es `aceptado`, `aceptado con condiciones`, `corregir` o `pregunta`, y la última

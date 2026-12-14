@@ -1,3 +1,4 @@
 # #0161 AUD-14/12 P1. Cerrojo de integrar huérfano: codex.mjs:600-609 solo lo libera en process.once('exit'); con SIGINT/SIGTERM/SIGKILL quedan .git/n8n-integrando y .integrar.lock, gancho.mjs:296 y lib/ganchos.mjs:68 dejan de exigir D33 y el siguiente integrar falla con EEXIST. Reproducido por subagente con el mismo patrón; código leído por Claude.
 
 - 2026-12-14T19:40:07Z `issue`: AUD-14/12 P1. Cerrojo de integrar huérfano: codex.mjs:600-609 solo lo libera en process.once('exit'); con SIGINT/SIGTERM/SIGKILL quedan .git/n8n-integrando y .integrar.lock, gancho.mjs:296 y lib/ganchos.mjs:68 dejan de exigir D33 y el siguiente integrar falla con EEXIST. Reproducido por subagente con el mismo patrón; código leído por Claude. [herramientas/codex.mjs:600]
+- 2026-12-14T20:44:13Z `fix`: H16-GANCHOSB integrado en fc5096d: cerrojo por PID vivo en Stop y auditar, huérfano retirado con aviso, señales liberan los dos cerrojos; herramientas 357/357.

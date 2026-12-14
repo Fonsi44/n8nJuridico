@@ -1,0 +1,320 @@
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index bc6a3a5..943c417 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -50,8 +50,9 @@ actualizado: 2026-12-13
+   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
+ - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
+ - **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`.
+-  Con pendientes D33 pide `node herramientas/codex.mjs auditar` solo si superan 50 o hay tandas cerradas sin cubrir.
+-  `auditar` enumera en `Tandas:` del ENCARGO las cerradas (todas las tarjetas `hecha` o `retirada`) sin cubrir.
+-  Solo las cubre esa auditoría con la línea exacta `verificado: SÍ` en REVISION.md. Ver [[encargos-codex]].
+-  Mientras `integrar` mantiene su PID en `.git/n8n-integrando`, Stop omite la petición y `auditar` se niega.
++  Pide `node herramientas/codex.mjs auditar` si D33 supera 50 pendientes o quedan tandas cerradas sin cubrir.
++  `auditar` enumera en `Tandas:` del ENCARGO las tandas sin cubrir con todas las tarjetas `hecha` o `retirada`.
++  Las cubre la línea exacta `verificado: SÍ` en REVISION.md ([[encargos-codex]]).
++  Con PID vivo en `.git/n8n-integrando`, Stop omite D33 y `auditar` se niega.
++  `integrar` avisa al retirar huérfanos. Las señales liberan ambos cerrojos.
+ Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`. Codex: [[ganchos-codex]].
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index 6d9d0dc..1810eac 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -15,6 +15,7 @@ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+ import { execFileSync, spawn, spawnSync } from "node:child_process";
++import { setImmediate } from "node:timers/promises";
+ import { createHash, randomUUID } from "node:crypto";
+ import { fileURLToPath, pathToFileURL } from "node:url";
+ import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, problemaMcp, sincronizarConfigCodex, restaurarConfigCodex, esfuerzoDe,
+@@ -23,7 +24,7 @@ import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huel
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+ import { crearRelojDespierto, vigilarPlazo } from "./lib/reloj.mjs";
+ import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
+-  bloqueoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
++  bloqueoIntegracion, integracionActiva, tomarCerrojoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
+   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
+ 
+ ayudaSiSePide(import.meta.url);
+@@ -89,7 +90,7 @@ function preparar(tarjeta, slug, auditoria) {
+ }
+ 
+ function auditar() {
+-  if (fs.existsSync(bloqueoIntegracion(RAIZ))) throw new Error("integrar en curso, espera a que termine antes de auditar");
++  if (integracionActiva(RAIZ)) throw new Error("integrar en curso, espera a que termine antes de auditar");
+   const head = git(RAIZ, "rev-parse", "HEAD");
+   const marca = leerMarcaAuditoria(RAIZ, head, { inicializar: true });
+   const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
+@@ -597,20 +598,18 @@ const cambiosVersionados = () => git(RAIZ, "status", "--porcelain", "--untracked
+   ".", ":(exclude)docs/encargos/RECIBOS/");
+ 
+ async function integrar(args) {
+-  const bloqueo = bloqueoIntegracion(RAIZ);
+-  fs.writeFileSync(bloqueo, String(process.pid), { flag: "wx" });
+-  // reciboDe puede terminar el proceso con fallar() sin pasar por finally.
+-  const liberar = () => fs.rmSync(bloqueo, { force: true });
+-  process.once("exit", liberar);
++  const candado = path.join(RAIZ, "tmp_codex/salidas/.integrar.lock");
++  const liberar = tomarCerrojoIntegracion(bloqueoIntegracion(RAIZ), candado);
+   try {
+-    await integrarTarjetas(args);
++    await integrarTarjetas(args, candado);
+   } finally {
+-    process.off("exit", liberar);
++    // Los hijos síncronos pueden haber diferido la entrega de una señal.
++    await setImmediate();
+     liberar();
+   }
+ }
+ 
+-async function integrarTarjetas(args) {
++async function integrarTarjetas(args, candado) {
+   const opcionAutor = args.indexOf("--autor-claude");
+   const tarjetas = opcionAutor < 0 ? args : args.slice(0, opcionAutor);
+   const rutas = opcionAutor < 0 ? [] : args[opcionAutor + 1]?.split(",").map((ruta) => ruta.trim());
+@@ -622,15 +621,16 @@ async function integrarTarjetas(args) {
+     throw new Error("integrar requiere main activo y limpio de cambios versionados");
+   }
+   const main = git(RAIZ, "rev-parse", "HEAD");
+-  const temporales = path.join(RAIZ, "tmp_codex/salidas");
+-  fs.mkdirSync(temporales, { recursive: true });
+-  const candado = path.join(temporales, ".integrar.lock");
+-  fs.mkdirSync(candado);
++  fs.mkdirSync(path.dirname(candado), { recursive: true });
+   try {
+-    await integrarLote(tarjetas, main, rutas, candado);
+-  } finally {
++    fs.mkdirSync(candado);
++  } catch (error) {
++    if (error.code !== "EEXIST") throw error;
+     fs.rmSync(candado, { recursive: true, force: true });
++    console.error(`directorio huérfano de integrar (${candado}) retirado`);
++    fs.mkdirSync(candado);
+   }
++  await integrarLote(tarjetas, main, rutas, candado);
+ }
+ 
+ async function integrarLote(tarjetas, main, rutas, temporal) {
+@@ -649,6 +649,7 @@ async function integrarLote(tarjetas, main, rutas, temporal) {
+   mutacion.verificarPuertas(cambios,
+     (opciones) => verificarNucleo(temporal, punta, main, cambios, opciones),
+     () => verificarWeb(punta, cambios));
++  await setImmediate();
+   if (git(RAIZ, "symbolic-ref", "HEAD") !== "refs/heads/main" || git(RAIZ, "rev-parse", "HEAD") !== main ||
+       cambiosVersionados()) {
+     throw new Error("main cambió durante la integración; vuelve a verificar el lote");
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index bfd424b..7541622 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -22,7 +22,7 @@ import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
+ import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
+ import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
+ import { ayudaSiSePide } from "./lib/ayuda.mjs";
+-import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
++import { integracionActiva, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
+ 
+ ayudaSiSePide(import.meta.url);
+ 
+@@ -293,7 +293,7 @@ function cierre(d) {
+   let pendientes, integrando;
+   let tandasSinCubrir = [];
+   try {
+-    integrando = fs.existsSync(bloqueoIntegracion(RAIZ));
++    integrando = integracionActiva(RAIZ);
+     const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).trim();
+     const marca = leerMarcaAuditoria(RAIZ, head);
+     pendientes = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head)).pendientes.length;
+diff --git a/herramientas/lib/auditoria.mjs b/herramientas/lib/auditoria.mjs
+index c3b498b..c0c778e 100644
+--- a/herramientas/lib/auditoria.mjs
++++ b/herramientas/lib/auditoria.mjs
+@@ -2,6 +2,7 @@
+ import fs from "node:fs";
+ import path from "node:path";
+ import { execFileSync, spawnSync } from "node:child_process";
++import { randomUUID } from "node:crypto";
+ 
+ export const MARCA_AUDITORIA = "docs/encargos/AUDITADO_HASTA";
+ export const RECIBO_AUDITORIA = /^\d{8}_(A(\d{2,})-AUDITORIA)$/;
+@@ -93,6 +94,86 @@ export function bloqueoIntegracion(raiz) {
+   const comun = git(raiz, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
+   return path.join(comun, "n8n-integrando");
+ }
++export function estadoCerrojo(contenido, vivo) {
++  if (contenido === null) return "libre";
++  const texto = contenido.trim();
++  const pid = Number(texto);
++  return /^\d+$/.test(texto) && Number.isSafeInteger(pid) && pid > 0 && vivo(pid) === true
++    ? "activo" : "huerfano";
++}
++export function pidVivo(pid) {
++  if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
++  try {
++    process.kill(pid, 0);
++    return true;
++  } catch (error) {
++    if (error.code === "EPERM") return true;
++    if (error.code === "ESRCH") return false;
++    throw error;
++  }
++}
++function leerCerrojo(ruta) {
++  try {
++    return fs.readFileSync(ruta, "utf8");
++  } catch (error) {
++    if (error.code === "ENOENT") return null;
++    throw error;
++  }
++}
++export function integracionActiva(raiz, vivo = pidVivo) {
++  return estadoCerrojo(leerCerrojo(bloqueoIntegracion(raiz)), vivo) === "activo";
++}
++export function tomarCerrojoIntegracion(ruta, temporal) {
++  const pid = String(process.pid);
++  const dir = path.dirname(ruta);
++  const prefijo = `${path.basename(ruta)}.toma-`;
++  const nombre = `${prefijo}${pid}-${randomUUID()}`;
++  const intento = path.join(dir, nombre);
++  const ocupado = () => Object.assign(new Error(`EEXIST: integrar en curso, '${ruta}'`), { code: "EEXIST" });
++  const senales = Object.entries({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 })
++    .map(([senal, codigo]) => [senal, () => process.exit(codigo)]);
++  let publicado = false;
++  const liberar = () => {
++    for (const [senal, salir] of senales) process.off(senal, salir);
++    process.off("exit", liberar);
++    if (!publicado || leerCerrojo(ruta) !== pid) return;
++    publicado = false;
++    fs.rmSync(temporal, { recursive: true, force: true });
++    fs.unlinkSync(ruta);
++  };
++  // fallar() puede terminar el proceso antes de ejecutar el finally del llamador.
++  process.once("exit", liberar);
++  for (const [senal, salir] of senales) process.once(senal, salir);
++  try {
++    fs.writeFileSync(intento, pid, { flag: "wx" });
++    // Toda toma se anuncia antes de comprobar el PID anterior. Dos intentos
++    // simultáneos pueden desistir a la vez, pero nunca retirar el mismo cerrojo.
++    for (const otro of fs.readdirSync(dir)) {
++      if (otro === nombre || !otro.startsWith(prefijo)) continue;
++      const dueño = /^(\d+)-[0-9a-f-]{36}$/.exec(otro.slice(prefijo.length));
++      if (!dueño) continue;
++      if (pidVivo(Number(dueño[1]))) throw ocupado();
++      fs.rmSync(path.join(dir, otro), { force: true });
++    }
++    const anterior = leerCerrojo(ruta);
++    const estado = estadoCerrojo(anterior, pidVivo);
++    if (estado === "activo") throw ocupado();
++    if (estado === "huerfano") {
++      fs.unlinkSync(ruta);
++      console.error(`cerrojo huérfano de integrar (PID ${anterior.trim() || "vacío"}) retirado`);
++    }
++    // Como wx, linkSync falla si el destino existe, y publica el PID completo.
++    fs.linkSync(intento, ruta);
++    publicado = true;
++    if (leerCerrojo(ruta) !== pid) throw ocupado();
++  } catch (error) {
++    liberar();
++    throw error;
++  } finally {
++    fs.rmSync(intento, { force: true });
++  }
++  return liberar;
++}
+ 
+ export function encargoAuditoria(tarjeta, marca, head, pendientes, tandas = []) {
+   const lista = pendientes.map(({ hash, asunto, archivos, autorMixto }) => {
+diff --git a/herramientas/lib/auditoria.test.mjs b/herramientas/lib/auditoria.test.mjs
+index 6a03eaf..d6e90b1 100644
+--- a/herramientas/lib/auditoria.test.mjs
++++ b/herramientas/lib/auditoria.test.mjs
+@@ -1,8 +1,88 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
++import fs from "node:fs";
++import path from "node:path";
++import { execFileSync, spawn } from "node:child_process";
++import { once } from "node:events";
++import { fileURLToPath } from "node:url";
+ import * as auditoria from "./auditoria.mjs";
+ import { comprobarEncargo } from "./codex.mjs";
+ 
++test("clasifica el cerrojo según el texto y la vida del PID", () => {
++  const { estadoCerrojo } = auditoria;
++  assert.equal(estadoCerrojo(null, () => assert.fail("sin PID")), "libre");
++  assert.equal(estadoCerrojo("123\n", (pid) => pid === 123), "activo");
++  assert.equal(estadoCerrojo("123", () => false), "huerfano");
++  for (const texto of ["", "abc", "-4", "0", "1.5", "1e2", "99999999999999999"]) {
++    assert.equal(estadoCerrojo(texto, () => assert.fail("PID inválido")), "huerfano");
++  }
++});
++
++function cajaCerrojo(t) {
++  const temporales = fileURLToPath(new URL("../../tmp_codex/", import.meta.url));
++  fs.mkdirSync(temporales, { recursive: true });
++  const dir = fs.mkdtempSync(path.join(temporales, "cerrojo-"));
++  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++test("solo una integración con PID vivo cuenta en un repo temporal", async (t) => {
++  const raiz = cajaCerrojo(t);
++  const env = Object.fromEntries(Object.entries(process.env).filter(([clave]) => !clave.startsWith("GIT_")));
++  execFileSync("git", ["init", "-q"], { cwd: raiz, env });
++  const prueba = `import assert from "node:assert/strict";
++    import fs from "node:fs";
++    import { spawn } from "node:child_process";
++    import { once } from "node:events";
++    import { integracionActiva, bloqueoIntegracion } from ${JSON.stringify(new URL("./auditoria.mjs", import.meta.url).href)};
++    const raiz = process.cwd();
++    const bloqueo = bloqueoIntegracion(raiz);
++    assert.equal(integracionActiva(raiz), false);
++    fs.writeFileSync(bloqueo, String(process.pid));
++    assert.equal(integracionActiva(raiz), true);
++    const hijo = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
++    assert.deepEqual(await once(hijo, "exit"), [0, null]);
++    fs.writeFileSync(bloqueo, String(hijo.pid));
++    assert.equal(integracionActiva(raiz), false);`;
++  execFileSync(process.execPath, ["--input-type=module", "-e", prueba], { cwd: raiz, env, timeout: 5000 });
++});
++
++for (const [senal, codigo] of [["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129]]) {
++  test(`libera los dos cerrojos al recibir ${senal}`, { timeout: 5000 }, async (t) => {
++    const dir = cajaCerrojo(t);
++    const bloqueo = path.join(dir, "n8n-integrando");
++    const candado = path.join(dir, ".integrar.lock");
++    fs.writeFileSync(bloqueo, "basura");
++    fs.mkdirSync(candado);
++    const prueba = `import { tomarCerrojoIntegracion } from ${JSON.stringify(new URL("./auditoria.mjs", import.meta.url).href)};
++      tomarCerrojoIntegracion(...process.argv.slice(1));
++      console.log("listo");
++      setInterval(() => {}, 1000);`;
++    const hijo = spawn(process.execPath, ["--input-type=module", "-e", prueba, bloqueo, candado]);
++    const salida = once(hijo, "close");
++    t.after(() => {
++      if (hijo.exitCode === null && hijo.signalCode === null) hijo.kill("SIGKILL");
++    });
++    let aviso = "";
++    hijo.stderr.setEncoding("utf8").on("data", (datos) => { aviso += datos; });
++    let listo = "";
++    hijo.stdout.setEncoding("utf8");
++    for await (const datos of hijo.stdout.iterator({ destroyOnReturn: false })) {
++      listo += datos;
++      if (listo.includes("\n")) break;
++    }
++    assert.equal(listo.trim(), "listo");
++    assert.equal(fs.readFileSync(bloqueo, "utf8"), String(hijo.pid));
++    assert.throws(() => auditoria.tomarCerrojoIntegracion(bloqueo, candado), { code: "EEXIST" });
++    assert.equal(fs.readFileSync(bloqueo, "utf8"), String(hijo.pid));
++    hijo.kill(senal);
++    assert.deepEqual(await salida, [codigo, null]);
++    assert.match(aviso, /cerrojo huérfano de integrar \(PID basura\) retirado/);
++    assert.equal(fs.existsSync(bloqueo), false);
++    assert.equal(fs.existsSync(candado), false);
++  });
++}
++
+ const marca = "a".repeat(40);
+ const head = "b".repeat(40);
+ const intermedio = "c".repeat(40);
