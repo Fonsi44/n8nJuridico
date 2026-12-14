@@ -321,3 +321,23 @@ export function motivoReutilizacion({ tarjeta, rama, recibos, sucio, worktree })
   }
   return null;
 }
+
+/** Carpeta de un worktree nuevo: todas juntas en <repo>-trabajo/<slug>, junto al repo (propietario, 14/12/2026). */
+export function rutaWorktree(raiz, slug) {
+  const base = raiz.replace(/\/+$/, "");
+  return `${base.slice(0, base.lastIndexOf("/"))}/${base.slice(base.lastIndexOf("/") + 1)}-trabajo/${slug}`;
+}
+
+/** Carpeta del worktree de una rama según `git worktree list --porcelain`, o null si no tiene. */
+export function worktreeDeRama(porcelana, rama) {
+  for (const bloque of porcelana.split(/\n\s*\n/)) {
+    const ruta = /^worktree (.+)$/m.exec(bloque)?.[1];
+    if (ruta && new RegExp(`^branch refs/heads/${rama.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m").test(bloque)) return ruta;
+  }
+  return null;
+}
+
+/** Auditorías con REVISION.md y worktree aún abierto: `auditado` las cierra (se acumulaban, 14/12/2026). */
+export function auditoriasPorCerrar(recibos) {
+  return recibos.filter((r) => r.revision && r.worktree).map((r) => r.tarjeta);
+}

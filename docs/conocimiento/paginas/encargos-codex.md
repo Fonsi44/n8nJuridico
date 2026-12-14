@@ -15,7 +15,7 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
   mínimo entre 85 % de núcleos menos reservas, CPU libre y memoria libre (1024 MB/proceso), con margen del 15 %.
 - La tanda agrupa, `depende` ordena y el lint comprueba la tabla (`node herramientas/tarjetas.mjs siguientes|comprobar|tabla`).
 1. **Preparar** tras comitear en HEAD: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
-   `../n8nJuridico-wt-esqueleto` (rama `codex/esqueleto`) y el recibo con `ENCARGO.md` desde la plantilla.
+   `../n8nJuridico-trabajo/esqueleto` (rama `codex/esqueleto`; los anteriores al 14/12 siguen en `../n8nJuridico-wt-<slug>`) y el recibo con `ENCARGO.md` desde la plantilla.
 2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
    tests con órdenes exactas, aceptación. Preflight: criterios sin contradicciones, ninguna
    orden de más de 5 min, datos de ejemplo de menos de 25 KB, rutas fuera del worktree absolutas.

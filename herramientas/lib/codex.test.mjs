@@ -744,3 +744,29 @@ test("sin informe nuevo la puerta web falla incluso si la punta trae un informe 
   assert.match(r.stderr, /web: Stryker no produjo informe/);
   assert.equal(f.git(f.repo, "rev-parse", "main"), f.base);
 });
+
+test("los worktrees nuevos van agrupados en <repo>-trabajo/<slug>", async () => {
+  const { rutaWorktree } = await import("./codex.mjs");
+  assert.equal(rutaWorktree("/u/Documents/n8nJuridico", "firma-pdf"), "/u/Documents/n8nJuridico-trabajo/firma-pdf");
+});
+
+test("una rama que ya tiene worktree conserva su carpeta, esté donde esté", async () => {
+  const { worktreeDeRama } = await import("./codex.mjs");
+  const lista = "worktree /u/r\nHEAD 1\nbranch refs/heads/main\n\nworktree /u/r-wt-firma\nHEAD 2\nbranch refs/heads/codex/firma\n\n"
+    + "worktree /u/r-trabajo/sso\nHEAD 3\nbranch refs/heads/codex/sso\n";
+  assert.equal(worktreeDeRama(lista, "codex/firma"), "/u/r-wt-firma");
+  assert.equal(worktreeDeRama(lista, "codex/sso"), "/u/r-trabajo/sso");
+  assert.equal(worktreeDeRama(lista, "codex/otra"), null);
+  // «codex/firm» no debe casar con «codex/firma»
+  assert.equal(worktreeDeRama(lista, "codex/firm"), null);
+});
+
+test("auditado cierra solo las auditorías terminadas cuyo worktree sigue abierto", async () => {
+  const { auditoriasPorCerrar } = await import("./codex.mjs");
+  const recibos = [
+    { tarjeta: "A14-AUDITORIA", revision: true, worktree: true },
+    { tarjeta: "A15-AUDITORIA", revision: false, worktree: true },
+    { tarjeta: "A13-AUDITORIA", revision: true, worktree: false },
+  ];
+  assert.deepEqual(auditoriasPorCerrar(recibos), ["A14-AUDITORIA"]);
+});

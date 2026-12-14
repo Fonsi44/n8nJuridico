@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // NUEVO-PORQUE: ciclo de encargos a Codex por el plugin oficial, con recibo y broker apagado (D7).
 // Uso (desde la raíz del repo):
-//   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-wt-<slug> + recibo con ENCARGO.md
+//   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-trabajo/<slug> + recibo con ENCARGO.md
 //   node herramientas/codex.mjs comprobar <TARJETA>         secciones, huecos, carril y archivos permitidos
 //   node herramientas/codex.mjs carriles                   comprueba las rutas versionadas
 //   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.3-astra; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
@@ -17,7 +17,7 @@ import path from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
+import { auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
   archivosDe, esAuditoria, esWeb, comprobarCarriles, MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
@@ -63,8 +63,9 @@ function preparar(tarjeta, slug, auditoria) {
   const dir = path.join(RECIBOS, nombreRecibo(new Date(), tarjeta));
   if (fs.existsSync(dir)) fallar(`ya existe ${path.relative(RAIZ, dir)}`);
   if (git(RAIZ, "status", "--porcelain")) console.warn("aviso: hay cambios sin comitear; el worktree parte de HEAD y no los verá");
-  const worktree = path.resolve(RAIZ, "..", `${path.basename(RAIZ)}-wt-${slug}`);
   const rama = `codex/${slug}`;
+  // Una rama viva conserva su carpeta (las anteriores al 14/12 siguen en ../n8nJuridico-wt-<slug>).
+  const worktree = worktreeDeRama(git(RAIZ, "worktree", "list", "--porcelain"), rama) ?? rutaWorktree(RAIZ, slug);
   const existe = git(RAIZ, "branch", "--list", rama) !== "";
   if (existe && auditoria) fallar(`la rama ${rama} ya existe; revisa el encargo de auditoría antes de repetirlo`);
   if (existe && !fs.existsSync(worktree)) fallar(`la rama ${rama} existe sin worktree; revísala a mano`);
@@ -137,6 +138,17 @@ function auditado(destino) {
     throw error;
   }
   console.log(`AUDITADO_HASTA: ${hash}`);
+  const auditorias = recibosAuditoria(RAIZ).map((nombre) => {
+    const dir = path.join(RECIBOS, nombre);
+    const inicio = JSON.parse(fs.readFileSync(path.join(dir, "INICIO.json"), "utf8"));
+    return { tarjeta: RECIBO_AUDITORIA.exec(nombre)[1], revision: fs.existsSync(path.join(dir, "REVISION.md")),
+      // cerrar() termina el proceso si la rama no está integrada: esas se dejan fuera antes.
+      worktree: fs.existsSync(inicio.worktree) && git(RAIZ, "branch", "--merged", "main", "--list", inicio.rama) !== "" };
+  });
+  for (const tarjeta of auditoriasPorCerrar(auditorias)) {
+    // Un worktree con cambios no se borra: git se niega y queda el aviso.
+    try { cerrar(tarjeta); } catch (error) { console.warn(`no cierro ${tarjeta}: ${error.message}`); }
+  }
 }
 
 function carriles() {
