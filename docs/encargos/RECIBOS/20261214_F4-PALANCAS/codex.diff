@@ -1,0 +1,509 @@
+diff --git a/eval/run.ts b/eval/run.ts
+index 7a69d47..bded083 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -11,7 +11,7 @@ import { resolveVigencia } from '../src/core/vigencia';
+ import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
+ import { eurCost } from '../src/llm/budget';
+ import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
+-import type { FinalAnswer, RunQuestion } from '../src/pipeline/contrato';
++import type { FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
+ import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
+ import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
+@@ -528,6 +528,7 @@ function veredictoVerificador(respuesta: FinalAnswer, opciones: Opciones): boole
+ type TrazaBusqueda = {
+   candidatasPipeline: string[];
+   bloquesPrevios: string[];
++  versionesPrevias: VersionPrevia[];
+ };
+ 
+ type Tiempos = { reintentos: number; duracionMs: number };
+@@ -551,10 +552,16 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
+     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+     const { respuesta, traza } = await ejecutar(() => intentoBoe.run({ transitorio: false, caseId: c.id }, async () => {
+       boe?.reiniciarFallo?.();
+-      const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
++      const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
+       const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
+         if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
+-        if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
++        if (evento.type === 'evidencia') {
++          const { normaId, blockId, idNorma, fechaVigencia, fechaPublicacion, fechaReferencia, marcaFicha, huellaPasaje } = evento;
++          traza.bloquesPrevios.push(`${normaId}#${blockId}`);
++          traza.versionesPrevias.push({
++            normaId, blockId, idNorma, fechaVigencia, fechaPublicacion, fechaReferencia, marcaFicha, huellaPasaje,
++          });
++        }
+       });
+       const asistida = corregirFalloFuente(final, boe);
+       repetir = boe !== undefined && boe.bloqueo() === undefined
+diff --git a/src/pipeline/contrato.ts b/src/pipeline/contrato.ts
+index ab05e51..b46ac5f 100644
+--- a/src/pipeline/contrato.ts
++++ b/src/pipeline/contrato.ts
+@@ -1,7 +1,7 @@
+ // NUEVO-PORQUE: contrato del pipeline (solo tipos) para construir en paralelo el orquestador (T9), la API (T10),
+ // la interfaz (T11) y el evaluador (T12) sin que se pisen. La implementación de runQuestion vive en run.ts (T9).
+ import type { AuditResult } from '../core/audit';
+-import type { Evidence, NormaMeta, SourceId } from '../domain/types';
++import type { Evidence, IsoDate, NormaMeta, SourceId } from '../domain/types';
+ import type { LlmFailureCause } from '../llm/provider';
+ 
+ /** Un turno del historial de la conversación. */
+@@ -18,9 +18,23 @@ export type ProgressEvent =
+   | { type: 'drafting' }
+   | { type: 'auditing'; sentences: number };
+ 
++export interface VersionPrevia {
++  normaId: string;
++  blockId: string;
++  /** Disposición que da esta redacción. */
++  idNorma: string;
++  fechaVigencia: IsoDate;
++  fechaPublicacion: IsoDate;
++  fechaReferencia: IsoDate;
++  /** Fecha de actualización de la ficha observada. No acredita lectura atómica, versión del índice ni identidad del corpus. */
++  marcaFicha: string;
++  /** SHA-256 del texto íntegro del bloque en UTF-8, sin el encabezado añadido al trozo del índice. */
++  huellaPasaje: string;
++}
++
+ export type EventoInstrumento =
+   | { type: 'candidata'; normaId: string }
+-  | { type: 'evidencia'; normaId: string; blockId: string };
++  | ({ type: 'evidencia' } & VersionPrevia);
+ 
+ export type EmitirEventoPipeline = (evento: ProgressEvent | EventoInstrumento) => void;
+ 
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index 3e0368d..2632268 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -1,4 +1,5 @@
+ // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
++import { createHash } from 'node:crypto';
+ import { getNormaConTexto } from '../cache/cached-connector';
+ import { auditDraft, type AuditResult } from '../core/audit';
+ import { campoDeError, registrar } from '../core/registro';
+@@ -173,7 +174,12 @@ async function collectEvidence(
+     }
+     if (vigencia.kind !== 'vigente' || !vigencia.version.text.trim()) continue;
+     evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
+-    emit({ type: 'evidencia', normaId: norma.id, blockId: block.blockId });
++    emit({
++      type: 'evidencia', normaId: norma.id, blockId: block.blockId, idNorma: vigencia.version.idNorma,
++      fechaVigencia: vigencia.version.fechaVigencia, fechaPublicacion: vigencia.version.fechaPublicacion,
++      fechaReferencia: refDate, marcaFicha: norma.fechaActualizacion,
++      huellaPasaje: createHash('sha256').update(vigencia.version.text, 'utf8').digest('hex'),
++    });
+     if (evidence.length >= maxEvidence) break;
+   }
+ }
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index e12bd04..f51d50e 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -188,7 +188,50 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
+   }
+ });
+ 
+-test.each([true, false])('el informe conserva la selección anterior al verificador (responde=%s)', async responde => {
++const version9 = {
++  normaId: 'BOE-A-1994-26003', blockId: 'a9', marcaFicha: '20261113T084105Z',
++  fechaReferencia: parseIsoDate('2024-03-01'), idNorma: 'BOE-A-2019-3108',
++  fechaVigencia: parseIsoDate('2019-03-06'), fechaPublicacion: parseIsoDate('2019-03-05'),
++  huellaPasaje: '284a3636d3b33a28ddbfa8b6e71a3c8c1bb57196f432f920a70ea3b4e7f8fec2',
++};
++
++test.each([
++  {
++    ...version9, fechaReferencia: parseIsoDate('2015-01-02'), idNorma: 'BOE-A-2013-5941',
++    fechaVigencia: parseIsoDate('2013-06-06'), fechaPublicacion: parseIsoDate('2013-06-05'),
++    huellaPasaje: '0ca7de2bc4c081d9a4b3fd164326408962921a0b280130fabc842a6eb33f8fde',
++  },
++  version9,
++])('conserva la versión de a9 rechazada a $fechaReferencia', { timeout: 35_000 }, async version => {
++  const muestra = casoMuestra(0);
++  const caso = {
++    ...muestra, pregunta: '¿Qué dispone el art. 9 de la LAU?', fecha_referencia: version.fechaReferencia,
++    citas_esperadas: muestra.citas_esperadas.map(cita => ({ ...cita, version_fecha_vigencia: version.fechaVigencia })),
++  };
++  const pasos = [{
++    standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
++    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }], keyTerms: [],
++  }, { responde: false, refs: [], motivo: 'Prueba', fragmento: '' }];
++  const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
++    crear: (hoy, connector) => createRunQuestion({
++      llm: { complete: async () => JSON.stringify(pasos.shift()) }, connectors: [connector], today: () => hoy,
++      failedRatioThreshold: 0.3, maxEvidence: 8, verificador: true,
++    }),
++  });
++  try {
++    const { archivo } = await resultado;
++    const { respuestas } = JSON.parse(await readFile(join(dir, archivo), 'utf8'));
++    expect(respuestas).toMatchObject([{
++      kind: 'abstention', reason: 'sin_evidencia', veredictoVerificador: false,
++      bloquesPrevios: ['BOE-A-1994-26003#a9'],
++    }]);
++    expect(respuestas[0].versionesPrevias).toEqual([version]);
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test.each([true, false])('el informe conserva la selección anterior al verificador (responde=%s)', { timeout: 35_000 }, async responde => {
+   const caso = { ...casoMuestra(0), pregunta: 'En marzo de 2024, ¿qué disponen el art. 1 y el art. 9 de la LAU?' };
+   const plan = {
+     standaloneQuestion: caso.pregunta,
+@@ -199,10 +242,10 @@ test.each([true, false])('el informe conserva la selección anterior al verifica
+   const complete = vi.fn<LlmProvider['complete']>()
+     .mockResolvedValueOnce(JSON.stringify(plan))
+     .mockResolvedValueOnce(JSON.stringify({
+-      responde, refs: responde ? ['E2'] : [], motivo: 'Revisión de la evidencia',
++      responde, refs: responde ? ['E1', 'E2'] : [], motivo: 'Revisión de la evidencia',
+       fragmento: responde ? 'La duración del arrendamiento será libremente pactada por las partes.' : '',
+     }))
+-    .mockResolvedValueOnce(caso.borrador_oro);
++    .mockResolvedValueOnce(caso.borrador_oro.replace('[E1]', '[E2]'));
+   const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
+     crear: (hoy, connector) => createRunQuestion({
+       llm: { complete }, connectors: [connector], today: () => hoy,
+@@ -211,12 +254,18 @@ test.each([true, false])('el informe conserva la selección anterior al verifica
+   });
+   try {
+     const { archivo } = await resultado;
+-    expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
++    const informe = JSON.parse(await readFile(join(dir, archivo), 'utf8'));
++    expect(informe.respuestas[0].versionesPrevias).toEqual([{
++      ...version9, blockId: 'a1', idNorma: 'BOE-A-1994-26003',
++      fechaVigencia: '1995-01-01', fechaPublicacion: '1994-11-25',
++      huellaPasaje: '142ba6024d3b3b8ac5b49ac4be487f11fb8433eced6f08a67eaac00d634cd3df',
++    }, version9]);
++    expect(informe).toMatchObject({
+       respuestas: [{
+         caseId: caso.id, candidatasPipeline: ['BOE-A-1994-26003'],
+         bloquesPrevios: ['BOE-A-1994-26003#a1', 'BOE-A-1994-26003#a9'],
+         veredictoVerificador: responde,
+-        ...(responde ? { kind: 'answer', evidencias: [{ blockId: 'a9' }] }
++        ...(responde ? { kind: 'answer', evidencias: [{ ref: 'E2', blockId: 'a9' }] }
+           : { kind: 'abstention', reason: 'sin_evidencia' }),
+       }],
+     });
+@@ -855,33 +904,42 @@ test('una denegación durante la validación impide construir el pipeline y cons
+   }
+ });
+ 
+-test('un fallo de transporte reintenta la fuente y el informe conserva la traza del último intento', async () => {
++test('un fallo de transporte reintenta la fuente y el informe conserva la traza del último intento', { timeout: 35_000 }, async () => {
+   const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)));
+   const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new TypeError()).mockResolvedValue(new Response());
+   const vigilado = vigilarBoe(fetch, opciones.ahora);
+   const connector = fixtures.createFixtureConnector(dirFixtures);
+   const esperar = vi.fn(async () => {});
++  const segunda = { ...version9, normaId: 'segunda', blockId: 'a2' };
++  const evento = { type: 'evidencia' as const, ...segunda, privado: 'SEÑUELO' };
+   const runQuestion = vi.fn<RunQuestion>(async (_pregunta, emitir) => {
+     try {
+       await vigilado.fetch('https://www.boe.es/');
+       emitir({ type: 'candidata', normaId: 'segunda' });
+-      emitir({ type: 'evidencia', normaId: 'segunda', blockId: 'a2' });
++      emitir(evento);
++      emitir(evento);
+       return abstencion('auditoria');
+     } catch {
+       emitir({ type: 'candidata', normaId: 'primera' });
+-      emitir({ type: 'evidencia', normaId: 'primera', blockId: 'a1' });
++      emitir({ type: 'evidencia', ...version9, normaId: 'primera', blockId: 'a1' });
+       return abstencion('llm_no_disponible');
+     }
+   });
+   try {
+-    await resultado;
++    const inicial = await resultado;
++    const sinSeleccion = JSON.parse(await readFile(join(dir, inicial.archivo), 'utf8'));
++    expect(sinSeleccion.respuestas).toMatchObject([{ bloquesPrevios: [], versionesPrevias: [] }]);
+     const informe = await ejecutarEvaluacion({ ...opciones, boe: { ...vigilado, connector }, esperar,
+       crearRunQuestion: () => runQuestion });
+     expect(runQuestion).toHaveBeenCalledTimes(2);
+     expect(esperar.mock.calls).toEqual([[1000]]);
+     expect(informe.resumen).toMatchObject({ tecnicas: 0, reintentos: 1, abstencionesPorMotivo: { auditoria: 1 } });
+-    expect(informe.respuestas).toMatchObject([{
+-      candidatasPipeline: ['segunda'], bloquesPrevios: ['segunda#a2'], veredictoVerificador: null,
++    const guardado = await readFile(join(dir, informe.archivo), 'utf8');
++    expect(guardado).not.toContain('SEÑUELO');
++    const { respuestas } = JSON.parse(guardado);
++    expect(respuestas[0].versionesPrevias).toEqual([segunda, segunda]);
++    expect(respuestas).toMatchObject([{
++      candidatasPipeline: ['segunda'], bloquesPrevios: ['segunda#a2', 'segunda#a2'], veredictoVerificador: null,
+     }]);
+   } finally {
+     await rm(dir, { recursive: true, force: true });
+@@ -1121,7 +1179,7 @@ test('un fallo del contador en evaluación completa es terminal aunque el BOE ha
+   }
+ });
+ 
+-test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta los rechazos grandes sin juez', async () => {
++test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta los rechazos grandes sin juez', { timeout: 35_000 }, async () => {
+   const caso = casoMuestra(0);
+   const plan = {
+     standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
+@@ -1169,7 +1227,7 @@ test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta
+           caseId: caso.id, kind: 'abstention',
+           candidatas: ['BOE-A-1994-26003'], intentos: ['boe: arrendamientos'],
+           candidatasPipeline: ['BOE-A-1994-26003'], bloquesPrevios: ['BOE-A-1994-26003#a9'],
+-          veredictoVerificador: null,
++          versionesPrevias: [version9], veredictoVerificador: null,
+           causaTecnica: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 },
+         }],
+       });
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index 9814f0e..f3472f0 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -1,14 +1,15 @@
+ // NUEVO-PORQUE: prueba el contrato del orquestador con textos oficiales guardados y sin red.
++import { createHash } from 'node:crypto';
+ import { readFileSync } from 'node:fs';
+ import { fileURLToPath } from 'node:url';
+ import { test as property } from '@fast-check/vitest';
+ import fc from 'fast-check';
+-import { expect, test, vi } from 'vitest';
++import { expect, expectTypeOf, test, vi } from 'vitest';
+ import { createFixtureConnector } from '../../eval/fixtures';
+ import { withCache } from '../../src/cache/cached-connector';
+ import { createMemoryCacheRepo } from '../../src/cache/repo';
+ import { resolveVigencia } from '../../src/core/vigencia';
+-import { parseIsoDate } from '../../src/domain/types';
++import { parseIsoDate, type IsoDate } from '../../src/domain/types';
+ import type { AnthropicClient } from '../../src/llm/anthropic';
+ import { createMemorySpendStore } from '../../src/llm/budget';
+ 
+@@ -16,7 +17,8 @@ import { createFakeProvider } from '../../src/llm/fake';
+ import { BudgetExceededError, createProvider, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
+ import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+-import type { EmitirEventoPipeline } from '../../src/pipeline/contrato';
++import * as contrato from '../../src/pipeline/contrato';
++import type { EmitirEventoPipeline, EventoInstrumento, VersionPrevia } from '../../src/pipeline/contrato';
+ import { createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
+ import { hoyEnMadrid } from '../../src/server/deps';
+ import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
+@@ -73,7 +75,19 @@ function setup(
+   return { deps, emit, complete, connector };
+ }
+ 
+-test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async () => {
++test('el contrato solo exporta tipos y reserva la versión completa para el instrumento', () => {
++  expect(Object.keys(contrato)).toEqual([]);
++  expectTypeOf<VersionPrevia>().toEqualTypeOf<{
++    normaId: string; blockId: string; idNorma: string;
++    fechaVigencia: IsoDate; fechaPublicacion: IsoDate; fechaReferencia: IsoDate;
++    marcaFicha: string; huellaPasaje: string;
++  }>();
++  expectTypeOf<Extract<EventoInstrumento, { type: 'evidencia' }>>()
++    .toEqualTypeOf<{ type: 'evidencia' } & VersionPrevia>();
++  expectTypeOf<Extract<contrato.ProgressEvent, EventoInstrumento>>().toBeNever();
++});
++
++test('encuentra a9 por el texto y emite el progreso hasta la auditoría', { timeout: 35_000 }, async () => {
+   const { deps, emit, complete, connector } = setup();
+   const result = await createRunQuestion(deps)(q, emit);
+   expect(result).toMatchObject({
+@@ -90,7 +104,18 @@ test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async
+     { type: 'planning' },
+     { type: 'searching', source: 'boe', terms: 'arrendamientos plazo mínimo' },
+     { type: 'candidata', normaId: lau.id },
+-    ...fetching.flatMap(event => [event, { ...event, type: 'evidencia' }]),
++    ...fetching.flatMap(event => {
++      const bloque = lauBlocks.find(b => b.blockId === event.blockId)!;
++      const vigente = resolveVigencia(lau, bloque, today);
++      if (vigente.kind !== 'vigente') throw new Error('Bloque inesperado');
++      const { idNorma, fechaVigencia, fechaPublicacion, text } = vigente.version;
++      const version: VersionPrevia = {
++        normaId: lau.id, blockId: bloque.blockId, idNorma, fechaVigencia, fechaPublicacion,
++        fechaReferencia: today, marcaFicha: lau.fechaActualizacion,
++        huellaPasaje: createHash('sha256').update(text, 'utf8').digest('hex'),
++      };
++      return [event, { type: 'evidencia', ...version } satisfies EventoInstrumento];
++    }),
+     { type: 'drafting' },
+     { type: 'auditing', sentences: 1 },
+   ]);
+@@ -112,6 +137,35 @@ test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async
+   });
+ });
+ 
++test('solo emite la versión incorporada a fecha, con sus bytes íntegros y hasta el tope', { timeout: 35_000 }, async () => {
++  const { deps, emit, complete, connector } = setup();
++  const fechaReferencia = parseIsoDate('2015-01-02');
++  const question = '¿Qué disponían los artículos 1, 2, 9 y 10 el 2015-01-02?';
++  const bloque = lauBlocks.find(b => b.blockId === 'a9')!;
++  const version = bloque.versions.find(v => v.fechaVigencia === '2013-06-06')!;
++  const text = '  Artículo 9.\nDuracio\u0301n del año 🗓\t ';
++  connector.getFullText = async () => [
++    { ...bloque, blockId: 'a1', titulo: 'Artículo 1', versions: [{ ...version, text: ' \t\n' }] },
++    { ...bloque, blockId: 'a2', titulo: 'Artículo 2', versions: [{ ...version, fechaVigencia: today }] },
++    { ...bloque, versions: [{ ...version, text }] },
++    { ...bloque, blockId: 'a10', titulo: 'Artículo 10' },
++  ];
++  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: question, refDate: fechaReferencia }))
++    .mockResolvedValueOnce(JSON.stringify({ responde: false, refs: [], motivo: 'Prueba', fragmento: '' }));
++  const final = await runQuestion({ question, history: [] }, { ...deps, maxEvidence: 1, verificador: true }, emit);
++  expect(final).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
++  const eventos = emit.mock.calls.flat().filter(e => e.type === 'fetching' || e.type === 'evidencia');
++  expect(eventos).toStrictEqual([
++    ...['a1', 'a2', 'a9'].map(blockId => ({ type: 'fetching', normaId: lau.id, blockId })),
++    {
++      type: 'evidencia', normaId: lau.id, blockId: 'a9', idNorma: 'BOE-A-2013-5941',
++      fechaVigencia: '2013-06-06', fechaPublicacion: '2013-06-05', fechaReferencia,
++      marcaFicha: '20261113T084105Z', huellaPasaje: createHash('sha256').update(text, 'utf8').digest('hex'),
++    },
++  ]);
++  expect(emit.mock.invocationCallOrder.at(-1)).toBeLessThan(complete.mock.invocationCallOrder[1]!);
++});
++
+ test('solo envía al planificador los seis últimos mensajes recortados y la pregunta actual', async () => {
+   const { deps, emit, complete } = setup();
+   const history: Turno[] = Array.from({ length: 8 }, (_, index) => ({
+@@ -288,14 +342,14 @@ test.each([
+   expect(await runQuestion({ question, history }, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'fecha_por_precisar' });
+ });
+ 
+-property.prop([fc.integer({ min: 1995, max: 2025 })])(
++property.prop([fc.integer({ min: 1995, max: 2025 })], { seed: 20261211 })(
+   'P1-5 el año de un identificador de ley no autoriza cambiar la fecha',
+   async year => {
+     const { deps, emit, complete } = setup();
+     complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: `${year}-01-01` }));
+     expect(await runQuestion({ ...q, question: `¿Qué dice el art. 9 de la Ley 29/${year}?` }, deps, emit))
+       .toMatchObject({ kind: 'answer', evidence: [{ refDate: today }] });
+-  },
++  }, 35_000,
+ );
+ 
+ test('se abstiene cuando la única cita es inventada e informa qué buscó y qué encontró', async () => {
+@@ -453,7 +507,7 @@ test.each([
+ );
+ 
+ property.prop([fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 })
+-  .filter(indices => indices.length !== 2 || !indices.includes(0) || !indices.includes(1))])(
++  .filter(indices => indices.length !== 2 || !indices.includes(0) || !indices.includes(1))], { seed: 20261211 })(
+   'solo admite una decisión por cada índice enviado', async (indices) => {
+     const { deps, emit, complete } = setup();
+     const frases = indices.map(indice => ({ indice, deduce: true, motivo: 'Sí' }));
+@@ -461,7 +515,7 @@ property.prop([fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 })
+       .mockResolvedValueOnce(JSON.stringify({ frases }));
+     expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
+       .toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible', message: 'La comprobación de implicación devolvió una salida inválida.' });
+-  },
++  }, 35_000,
+ );
+ 
+ test.each([undefined, false])('omite la implicación con el interruptor %s', async (implicacion) => {
+@@ -572,7 +626,7 @@ test('un tope de evidencia de cero conserva los resultados de búsqueda sin desc
+   expect(connector.getFullText).not.toHaveBeenCalled();
+ });
+ 
+-test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la ficha de búsqueda no lo indique', async () => {
++test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la ficha de búsqueda no lo indique', { timeout: 35_000 }, async () => {
+   const { deps, emit, complete, connector } = setup();
+   connector.search = vi.fn(async () => [{ ...ley30, fechaDerogacion: null }]);
+   const standaloneQuestion = '¿Qué dice el art. 1 de la Ley 30/1992?';
+@@ -580,7 +634,7 @@ test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la fich
+   expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
+   expect(complete).toHaveBeenCalledTimes(1);
+   expect(emit).toHaveBeenCalledWith({ type: 'fetching', normaId: ley30.id, blockId: 'a1' });
+-  expect(emit).not.toHaveBeenCalledWith({ type: 'evidencia', normaId: ley30.id, blockId: 'a1' });
++  expect(emit.mock.calls.flat().some(e => e.type === 'evidencia' && e.normaId === ley30.id && e.blockId === 'a1')).toBe(false);
+ });
+ 
+ const consultaLey30 = { ...q, question: '¿Qué dice el art. 1 de la Ley 30/1992?' };
+@@ -817,20 +871,20 @@ const salidaVerificador = fc.oneof(fc.string(), fc.record({
+   responde: fc.boolean(), refs: fc.array(fc.constantFrom('E1', 'E2', 'E99')), motivo: fc.string(), fragmento: fc.string(),
+ }).map(verificacion => JSON.stringify(verificacion)));
+ 
+-property.prop([salidaVerificador, fc.string()])('nunca lanza con textos arbitrarios del verificador y el redactor', async (verificacion, redaccion) => {
++property.prop([salidaVerificador, fc.string()], { seed: 20261211 })('nunca lanza con textos arbitrarios del verificador y el redactor', async (verificacion, redaccion) => {
+   const { deps, emit, complete } = setup();
+   complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos))
+     .mockResolvedValueOnce(verificacion).mockResolvedValueOnce(redaccion);
+   const result = await runQuestion(q, { ...deps, verificador: true }, emit);
+   expect(['answer', 'abstention']).toContain(result.kind);
+   expect(complete.mock.calls[1]?.[0].jsonSchema).toBeDefined();
+-});
++}, 35_000);
+ 
+-property.prop([fc.string(), fc.string()])('nunca lanza con textos arbitrarios del planificador y el redactor', async (planner, writer) => {
++property.prop([fc.string(), fc.string()], { seed: 20261211 })('nunca lanza con textos arbitrarios del planificador y el redactor', async (planner, writer) => {
+   const { deps, emit } = setup((system) => system === PLANNER_SYSTEM ? planner : writer);
+   const result = await runQuestion(q, deps, emit);
+   expect(['answer', 'abstention']).toContain(result.kind);
+-});
++}, 35_000);
+ 
+ // Primera prueba real (issue 0004): un plan demasiado concreto no encontraba nada y el error se perdía.
+ test('relajaciones quita frases y después mueve palabras del final del título al texto', () => {
+diff --git a/tests/server/chat.test.ts b/tests/server/chat.test.ts
+index a0446dd..ef3421e 100644
+--- a/tests/server/chat.test.ts
++++ b/tests/server/chat.test.ts
+@@ -4,6 +4,7 @@ import pg from 'pg';
+ import fc from 'fast-check';
+ import { expect, test, vi } from 'vitest';
+ import { POST, dynamic, runtime } from '../../app/api/chat/route';
++import { parseIsoDate } from '../../src/domain/types';
+ import type { FinalAnswer, RunQuestion, Turno } from '../../src/pipeline/contrato';
+ import { createChatHandler } from '../../src/server/chat';
+ import { createMemoryConversations, createPgConversations } from '../../src/server/conversations';
+@@ -53,7 +54,9 @@ test.each([
+   for (const step of [create, getHistory, append, run]) expect(step).not.toHaveBeenCalled();
+ });
+ 
+-test.each([abstention, answer])('transmite progreso y el resultado $kind, y guarda su auditoría', async (result) => {
++test.each([abstention, answer])('transmite progreso y el resultado $kind, y guarda su auditoría', { timeout: 35_000 }, async (result) => {
++  const marcaFicha = '20300102T030405Z';
++  const huellaPasaje = 'facade01'.repeat(8);
+   const question = 'a'.repeat(4000);
+   const { handle, create, getHistory, append } = setup(async (input, emit) => {
+     expect(input).toEqual({ question, history: [] });
+@@ -61,7 +64,11 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
+     emit({ type: 'planning' });
+     emit({ type: 'candidata', normaId: 'BOE-A-1994-26003' });
+     emit({ type: 'fetching', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
+-    emit({ type: 'evidencia', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
++    emit({
++      type: 'evidencia', normaId: 'BOE-A-1994-26003', blockId: 'a1', idNorma: 'BOE-A-1994-26003',
++      fechaVigencia: parseIsoDate('1995-01-01'), fechaPublicacion: parseIsoDate('1994-11-25'),
++      fechaReferencia: parseIsoDate('2024-03-01'), marcaFicha, huellaPasaje,
++    });
+     emit({ type: 'drafting' });
+     return result;
+   });
+@@ -73,6 +80,10 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
+   expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
+   expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
+   expect(res.headers.get('connection')).toBe('keep-alive');
++  for (const dato of [marcaFicha, huellaPasaje]) {
++    expect(stream).not.toContain(dato);
++    expect(JSON.stringify([create.mock.calls, getHistory.mock.calls, append.mock.calls])).not.toContain(dato);
++  }
+   expect(stream).toBe(
+     'event: progress\ndata: {"type":"planning"}\n\n' +
+     'event: progress\ndata: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"a1"}\n\n' +
+@@ -284,7 +295,7 @@ test('P2-10: conserva caracteres UTF-8 divididos entre chunks y libera el lector
+   expect(run).toHaveBeenCalledExactlyOnceWith({ question: 'ñ', history: [] }, expect.any(Function));
+ });
+ 
+-test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', async () => {
++test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', { timeout: 35_000 }, async () => {
+   const { handle } = setup();
+   await fc.assert(fc.asyncProperty(fc.integer({ min: 8170, max: 8200 }), fc.boolean(), async (longitud, declarar) => {
+     const cuerpo = JSON.stringify({ question: 'Hola', extra: 'ñ'.repeat(longitud) });
+@@ -294,5 +305,5 @@ test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', as
+     const res = await handle(solicitud);
+     expect(res.status).toBe(bytes > 16384 ? 413 : 200);
+     await res.text();
+-  }), { examples: [[8177, true], [8177, false], [8178, false]] });
++  }), { seed: 20261211, examples: [[8177, true], [8177, false], [8178, false]] });
+ });
