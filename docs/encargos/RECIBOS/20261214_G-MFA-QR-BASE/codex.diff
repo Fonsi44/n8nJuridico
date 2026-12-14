@@ -1,0 +1,763 @@
+diff --git a/web/componentes/cuenta/ClaveTotp.tsx b/web/componentes/cuenta/ClaveTotp.tsx
+new file mode 100644
+index 0000000..a2c9300
+--- /dev/null
++++ b/web/componentes/cuenta/ClaveTotp.tsx
+@@ -0,0 +1,118 @@
++"use client";
++
++// NUEVO-PORQUE: aislar el dibujo y la retirada del DOM del constructor puro y de la pantalla de alta.
++import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
++import { encode } from "uqr";
++import { esSemillaTotp, uriTotp } from "../../lib/cuenta/uri-totp";
++
++type Datos = { correo: string; semilla: string };
++
++function dibujar(correo: string, semilla: string) {
++  const uri = uriTotp(correo, semilla);
++  if (!uri) return null;
++  try {
++    const { size, data } = encode(uri, { ecc: "M", border: 4 });
++    let d = "";
++    data.forEach((fila, y) =>
++      fila.forEach((negro, x) => {
++        if (negro) d += `M${x} ${y}h1v1h-1z`;
++      }),
++    );
++    return { size, d };
++  } catch {
++    return null;
++  }
++}
++
++export function ClaveTotp({ correo, semilla }: Datos) {
++  const id = useId();
++  // El nodo confirmado activa el trabajo una sola vez, incluso con el montaje doble.
++  const codigo = useRef<HTMLElement>(null);
++  const [montada, marcarMontaje] = useState(false);
++  const asociarClave = useCallback((nodo: HTMLElement | null) => {
++    codigo.current = nodo;
++    marcarMontaje(nodo !== null);
++  }, []);
++  const trazo = useRef<SVGPathElement>(null);
++  const dibujo = useRef<ReturnType<typeof dibujar>>(null);
++  const [lado, cambiarLado] = useState<number | null>(null);
++  const [retirada, retirar] = useState(false);
++  const valida = esSemillaTotp(semilla);
++
++  useLayoutEffect(() => {
++    if (retirada) return;
++    const clave = codigo.current;
++    function limpiar() {
++      if (clave) clave.textContent = "";
++      dibujo.current = null;
++    }
++    function salir() {
++      limpiar();
++      trazo.current?.removeAttribute("d");
++      retirar(true);
++    }
++    window.addEventListener("pagehide", salir);
++    if (clave && montada) {
++      clave.textContent = semilla;
++      const qr = dibujar(correo, semilla);
++      dibujo.current = qr;
++      cambiarLado(qr?.size ?? 0);
++    }
++    return () => {
++      window.removeEventListener("pagehide", salir);
++      limpiar();
++    };
++  }, [montada, correo, semilla, retirada]);
++
++  // El cambio de tamaño puede montar un path nuevo antes de pintar.
++  useLayoutEffect(() => {
++    const nodo = trazo.current;
++    if (nodo && dibujo.current) nodo.setAttribute("d", dibujo.current.d);
++    return () => nodo?.removeAttribute("d");
++  });
++
++  if (retirada) return null;
++  if (!valida) return <p role="alert">Configuración inválida</p>;
++  return (
++    <>
++      {lado === 0 && (
++        <p role="alert">
++          No se pudo generar el código QR. Introduzca la clave manualmente
++        </p>
++      )}
++      {lado ? (
++        <>
++          <p>Escanee el código QR para añadir esta cuenta</p>
++          <svg
++            role="img"
++            aria-label="Código QR para configurar el segundo factor"
++            focusable="false"
++            viewBox={`0 0 ${lado} ${lado}`}
++            width={lado * 4}
++            shapeRendering="crispEdges"
++            style={{
++              display: "block",
++              marginInline: "auto",
++              maxWidth: "100%",
++              height: "auto",
++            }}
++          >
++            {/* Fondo de acceso con respaldo autónomo. El relleno inicial de SVG es negro. */}
++            <rect width="100%" height="100%" fill="var(--fondo-acceso, #fff)" />
++            <path ref={trazo} fill="initial" stroke="none" />
++          </svg>
++          <p>¿No puede escanear? Introduzca esta clave</p>
++        </>
++      ) : null}
++      <dl className="cuenta-campo" style={{ margin: 0 }}>
++        <dt id={id}>Clave de configuración</dt>
++        <dd aria-labelledby={id} style={{ margin: 0 }}>
++          <code
++            ref={asociarClave}
++            style={{ overflowWrap: "anywhere", userSelect: "all" }}
++          />
++        </dd>
++      </dl>
++    </>
++  );
++}
+diff --git a/web/lib/cuenta/uri-totp.ts b/web/lib/cuenta/uri-totp.ts
+new file mode 100644
+index 0000000..1edf91e
+--- /dev/null
++++ b/web/lib/cuenta/uri-totp.ts
+@@ -0,0 +1,22 @@
++// NUEVO-PORQUE: validar y construir la URI sin React ni la criptografía de Node del servidor.
++import { z } from "zod";
++
++const emisor = "Cotejo";
++const cuenta = z.string().max(254).pipe(z.email());
++
++export function esSemillaTotp(valor: unknown): valor is string {
++  return typeof valor === "string" && /^[A-Z2-7]{32}$/.test(valor);
++}
++
++function componente(valor: string) {
++  return encodeURIComponent(valor).replace(
++    /[!'()*]/g,
++    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
++  );
++}
++
++export function uriTotp(correo: string, semilla: string): string | null {
++  if (!esSemillaTotp(semilla) || !cuenta.safeParse(correo).success) return null;
++  const marca = componente(emisor);
++  return `otpauth://totp/${marca}:${componente(correo)}?secret=${semilla}&issuer=${marca}&algorithm=SHA1&digits=6&period=30`;
++}
+diff --git a/web/pruebas/cuenta-clave-totp.test.tsx b/web/pruebas/cuenta-clave-totp.test.tsx
+new file mode 100644
+index 0000000..653566c
+--- /dev/null
++++ b/web/pruebas/cuenta-clave-totp.test.tsx
+@@ -0,0 +1,483 @@
++// @vitest-environment jsdom
++import { readFileSync } from "node:fs";
++import { StrictMode } from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import {
++  act,
++  cleanup,
++  configure,
++  getConfig,
++  render,
++  screen,
++} from "@testing-library/react";
++import { afterEach, beforeEach, expect, test, vi } from "vitest";
++import { encode } from "uqr";
++import { ClaveTotp } from "../componentes/cuenta/ClaveTotp";
++
++// El espía delega en el paquete real salvo durante la prueba de excepción.
++vi.mock("uqr", { spy: true });
++// Stryker incorpora el fuente de las pruebas al informe. Construir los datos en ejecución.
++const dominio = ["example", "invalid"].join(".");
++const correo = "ana+uno@" + dominio;
++const otra = "l'ana@" + dominio;
++const largo =
++  "a".repeat(64) +
++  "@" +
++  "b".repeat(62) +
++  "." +
++  "c".repeat(62) +
++  "." +
++  "d".repeat(58) +
++  ".test";
++const cuentaEscapada = ["ana", "uno"].join("%2B") + "%40" + dominio;
++const semilla = "AZ27".repeat(8);
++const segunda = "BZ73".repeat(8);
++const nombre = "Código QR para configurar el segundo factor";
++const etiqueta = "Clave de configuración";
++const escaneo = "Escanee el código QR para añadir esta cuenta";
++const manual = "¿No puede escanear? Introduzca esta clave";
++const aviso =
++  "No se pudo generar el código QR. Introduzca la clave manualmente";
++const marca = ["excepción interna", "de prueba"].join(" ");
++const original = getConfig().getElementError;
++const ubicacion = location.href;
++const prohibido = vi.fn();
++const portapapeles = Object.getOwnPropertyDescriptor(navigator, "clipboard");
++const baliza = Object.getOwnPropertyDescriptor(navigator, "sendBeacon");
++const comando = Object.getOwnPropertyDescriptor(document, "execCommand");
++const foco = document.createElement("button");
++
++beforeEach(() => {
++  configure({ getElementError: () => Error("Estructura inesperada") });
++  document.body.append(foco);
++  foco.focus();
++  prohibido.mockClear();
++  vi.mocked(encode).mockClear();
++  vi.stubGlobal("fetch", prohibido);
++  vi.stubGlobal("WebSocket", prohibido);
++  vi.stubGlobal("open", prohibido);
++  vi.stubGlobal("EventSource", prohibido);
++  Object.defineProperty(navigator, "sendBeacon", {
++    configurable: true,
++    value: prohibido,
++  });
++  Object.defineProperty(document, "execCommand", {
++    configurable: true,
++    value: prohibido,
++  });
++  vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(prohibido);
++  vi.spyOn(Storage.prototype, "setItem").mockImplementation(prohibido);
++  vi.spyOn(history, "pushState").mockImplementation(prohibido);
++  vi.spyOn(history, "replaceState").mockImplementation(prohibido);
++  for (const metodo of [
++    "log",
++    "warn",
++    "info",
++    "error",
++    "debug",
++    "trace",
++  ] as const) {
++    vi.spyOn(console, metodo).mockImplementation(prohibido);
++  }
++  Object.defineProperty(navigator, "clipboard", {
++    configurable: true,
++    value: { write: prohibido, writeText: prohibido },
++  });
++});
++
++afterEach(() => {
++  try {
++    cleanup();
++    expect(prohibido.mock.calls.length === 0).toBe(true);
++    expect(location.href === ubicacion && document.activeElement === foco).toBe(
++      true,
++    );
++    expect(localStorage.length + sessionStorage.length === 0).toBe(true);
++  } finally {
++    foco.remove();
++    localStorage.clear();
++    sessionStorage.clear();
++    if (baliza) Object.defineProperty(navigator, "sendBeacon", baliza);
++    else Reflect.deleteProperty(navigator, "sendBeacon");
++    if (comando) Object.defineProperty(document, "execCommand", comando);
++    else Reflect.deleteProperty(document, "execCommand");
++    if (portapapeles)
++      Object.defineProperty(navigator, "clipboard", portapapeles);
++    else Reflect.deleteProperty(navigator, "clipboard");
++    configure({ getElementError: original });
++    vi.mocked(encode).mockReset();
++    vi.restoreAllMocks();
++    vi.unstubAllGlobals();
++  }
++});
++
++function vista(c = correo, s = semilla) {
++  return (
++    <StrictMode>
++      <ClaveTotp correo={c} semilla={s} />
++    </StrictMode>
++  );
++}
++
++function esperada(c: string, s: string) {
++  const cuenta =
++    c === correo
++      ? cuentaEscapada
++      : c === otra
++        ? ["l", "ana"].join("%27") + "%40" + dominio
++        : largo.replace("@", "%40");
++  return (
++    "otpauth://totp/Cotejo:" +
++    cuenta +
++    "?secret=" +
++    s +
++    "&issuer=Cotejo&algorithm=SHA1&digits=6&period=30"
++  );
++}
++
++function sinFiltraciones(html: string) {
++  for (const dato of [
++    correo,
++    otra,
++    largo,
++    dominio,
++    "ana%2B",
++    "l%27",
++    semilla,
++    segunda,
++    "otpauth",
++    "secret=",
++    marca,
++    "h1v1h-1z",
++    "data:",
++    "https:",
++    "http:",
++  ]) {
++    expect(html.includes(dato)).toBe(false);
++  }
++}
++
++function comprobarDom() {
++  const copia = document.body.cloneNode(true) as HTMLElement;
++  copia.querySelectorAll("code").forEach((n) => {
++    n.textContent = "";
++  });
++  copia.querySelectorAll("svg path").forEach((n) => n.removeAttribute("d"));
++  sinFiltraciones(copia.innerHTML);
++  expect(
++    document.querySelector(
++      "a, input, img, title, canvas, [tabindex], [autofocus]",
++    ) === null,
++  ).toBe(true);
++  expect(
++    document.querySelectorAll("button").length === 1 &&
++      document.activeElement === foco,
++  ).toBe(true);
++}
++
++function reconstruir(d: string, lado: number) {
++  const matriz = Array.from({ length: lado }, () =>
++    Array<boolean>(lado).fill(false),
++  );
++  const piezas = [...d.matchAll(/M(\d+) (\d+)h1v1h-1z/g)];
++  expect(piezas.map(([pieza]) => pieza).join("") === d).toBe(true);
++  let previa = -1;
++  for (const [pieza, columna, fila] of piezas) {
++    const x = Number(columna),
++      y = Number(fila);
++    if (
++      x >= lado ||
++      y >= lado ||
++      matriz[y][x] ||
++      y * lado + x <= previa ||
++      pieza !== `M${x} ${y}h1v1h-1z`
++    )
++      throw Error("Coordenadas inesperadas");
++    matriz[y][x] = true;
++    previa = y * lado + x;
++  }
++  return matriz;
++}
++
++function comprobarSvg(lado: number) {
++  const svg = screen.getByRole("img", {
++    name: nombre,
++  }) as unknown as SVGSVGElement;
++  expect(
++    svg.localName === "svg" && svg.getAttribute("focusable") === "false",
++  ).toBe(true);
++  expect(svg.getAttribute("aria-label") === nombre).toBe(true);
++  expect(svg.getAttribute("viewBox") === `0 0 ${lado} ${lado}`).toBe(true);
++  expect(svg.getAttribute("width") === String(4 * lado)).toBe(true);
++  expect(svg.style.maxWidth === "100%" && svg.style.height === "auto").toBe(
++    true,
++  );
++  expect(
++    svg.style.display === "block" && svg.style.marginInline === "auto",
++  ).toBe(true);
++  expect(svg.getAttribute("shape-rendering") === "crispEdges").toBe(true);
++  expect([...svg.children].map((n) => n.localName).join() === "rect,path").toBe(
++    true,
++  );
++  const [fondo, trazo] = svg.children;
++  expect(
++    fondo.getAttribute("width") === "100%" &&
++      fondo.getAttribute("height") === "100%",
++  ).toBe(true);
++  expect(
++    fondo.getAttribute("fill") === "var(--fondo-acceso, #fff)" &&
++      trazo.getAttribute("fill") === "initial",
++  ).toBe(true);
++  expect(trazo.getAttribute("stroke") === "none").toBe(true);
++  expect(
++    svg.querySelector(
++      "[transform], [opacity], [filter], [mask], [clip-path]",
++    ) === null,
++  ).toBe(true);
++  return trazo.getAttribute("d") ?? "";
++}
++
++function comprobarMatriz(c: string, s: string) {
++  const uri = esperada(c, s);
++  const { size, data } = encode(uri, { ecc: "M", border: 4 });
++  const sin = encode(uri, { ecc: "M", border: 0 });
++  const mapa = reconstruir(comprobarSvg(size), size);
++  expect(size === sin.size + 8).toBe(true);
++  expect(
++    mapa.every((fila, y) =>
++      fila.every((v, x) => v === (sin.data[y - 4]?.[x - 4] ?? false)),
++    ),
++  ).toBe(true);
++  const coincide = (control: boolean[][]) =>
++    JSON.stringify(mapa) === JSON.stringify(control);
++  expect(coincide(data)).toBe(true);
++  expect(coincide(encode(uri).data)).toBe(false);
++  expect(coincide(encode(uri, { ecc: "L", border: 4 }).data)).toBe(false);
++  expect(
++    coincide(
++      encode(esperada(c, s === semilla ? segunda : semilla), {
++        ecc: "M",
++        border: 4,
++      }).data,
++    ),
++  ).toBe(false);
++  comprobarClave(s);
++}
++
++function comprobarClave(s: string) {
++  const dd = screen.getByRole("definition", { name: etiqueta });
++  expect(
++    dd.style.margin === "0px" && dd.parentElement?.style.margin === "0px",
++  ).toBe(true);
++  expect(screen.getByLabelText(etiqueta) === dd && dd.textContent === s).toBe(
++    true,
++  );
++  const codigo = dd.querySelector("code");
++  expect(
++    document.querySelectorAll("code").length === 1 && codigo?.textContent === s,
++  ).toBe(true);
++  expect(
++    codigo?.style.userSelect === "all" &&
++      codigo.style.overflowWrap === "anywhere",
++  ).toBe(true);
++  comprobarDom();
++}
++
++test("el mapa completo cambia con la cuenta y con la clave y conserva su margen", () => {
++  const { rerender } = render(vista());
++  comprobarMatriz(correo, semilla);
++  rerender(vista(otra));
++  comprobarMatriz(otra, semilla);
++  rerender(vista(otra, segunda));
++  comprobarMatriz(otra, segunda);
++  rerender(vista(largo));
++  comprobarMatriz(largo, semilla);
++});
++
++test("cada instancia conserva su orden de lectura, su nombre y su definición", () => {
++  render(
++    <StrictMode>
++      {vista()}
++      {vista(otra, segunda)}
++    </StrictMode>,
++  );
++  const dibujos = screen.getAllByRole("img", { name: nombre });
++  const definiciones = screen.getAllByRole("definition", { name: etiqueta });
++  const terminos = screen.getAllByText(etiqueta);
++  expect(terminos.length === 2 && terminos[0].id !== terminos[1].id).toBe(true);
++  expect(dibujos.length === 2 && definiciones.length === 2).toBe(true);
++  const orden = [...document.querySelectorAll("p, svg, dt, dd")];
++  const instrucciones = screen.getAllByText(escaneo);
++  const alternativas = screen.getAllByText(manual);
++  for (const [i, valor] of [semilla, segunda].entries()) {
++    const dt = terminos[i],
++      dd = definiciones[i];
++    expect(dt.id !== "" && dt.localName === "dt" && dd.localName === "dd").toBe(
++      true,
++    );
++    expect(
++      dt.parentElement?.matches("dl.cuenta-campo") &&
++        dt.parentElement === dd.parentElement,
++    ).toBe(true);
++    expect(
++      dd.getAttribute("aria-labelledby") === dt.id && dd.textContent === valor,
++    ).toBe(true);
++    expect(screen.getAllByLabelText(etiqueta)[i] === dd).toBe(true);
++    const grupo = [instrucciones[i], dibujos[i], alternativas[i], dt, dd];
++    expect(grupo.every((elemento, j) => orden[5 * i + j] === elemento)).toBe(
++      true,
++    );
++  }
++  expect(screen.queryByText(/aplicación autenticadora/i) === null).toBe(true);
++  comprobarDom();
++});
++
++function sinDibujo() {
++  expect(document.querySelector("svg, path, [role=img]") === null).toBe(true);
++  expect(
++    screen.queryByText(escaneo) === null && screen.queryByText(manual) === null,
++  ).toBe(true);
++  comprobarDom();
++}
++
++test("los datos inválidos no llegan al codificador y la base admite otro reto válido", () => {
++  const { rerender } = render(vista());
++  const anterior = document.querySelector("path")!;
++  vi.mocked(encode).mockClear();
++  for (const c of ["", "incorrecto", correo + "\n"]) {
++    rerender(vista(c, segunda));
++    sinDibujo();
++    expect(
++      !anterior.hasAttribute("d") &&
++        screen.getByRole("alert").textContent === aviso,
++    ).toBe(true);
++    comprobarClave(segunda);
++  }
++  const clave = document.querySelector("code")!;
++  rerender(vista(correo, semilla + "="));
++  sinDibujo();
++  expect(
++    clave.textContent === "" && document.querySelector("code, dl") === null,
++  ).toBe(true);
++  expect(
++    screen.getByRole("alert").textContent === "Configuración inválida",
++  ).toBe(true);
++  expect(vi.mocked(encode).mock.calls.length === 0).toBe(true);
++  rerender(vista());
++  comprobarMatriz(correo, semilla);
++  expect(screen.queryByRole("alert") === null).toBe(true);
++});
++
++test("un fallo local retira el dibujo anterior y permite solo la entrada manual", () => {
++  const { rerender } = render(vista());
++  const anterior = document.querySelector("path")!;
++  const codificar = vi.mocked(encode);
++  codificar.mockClear();
++  codificar.mockImplementation(() => {
++    throw Error(marca);
++  });
++  rerender(vista(otra, segunda));
++  sinDibujo();
++  expect(codificar.mock.calls.length === 1).toBe(true);
++  expect(
++    !anterior.hasAttribute("d") &&
++      screen.getByRole("alert").textContent === aviso,
++  ).toBe(true);
++  comprobarClave(segunda);
++  codificar.mockReset();
++  rerender(vista());
++  comprobarMatriz(correo, semilla);
++});
++
++test("el servidor no genera credenciales ni trazado", () => {
++  const html = renderToStaticMarkup(vista());
++  sinFiltraciones(html);
++  expect(
++    !html.includes(" d=") && vi.mocked(encode).mock.calls.length === 0,
++  ).toBe(true);
++});
++
++function referencias() {
++  const trazo = document.querySelector("path")!;
++  const codigo = document.querySelector("code")!;
++  expect(trazo.hasAttribute("d") && codigo.textContent === semilla).toBe(true);
++  return () => {
++    expect(!trazo.hasAttribute("d") && codigo.textContent === "").toBe(true);
++  };
++}
++
++test("al salir vacía incluso los nodos retirados y equilibra las escuchas en modo estricto", () => {
++  const altas = vi.spyOn(window, "addEventListener");
++  const bajas = vi.spyOn(window, "removeEventListener");
++  const { rerender, unmount } = render(vista());
++  const vacios = referencias();
++  act(() => {
++    window.dispatchEvent(new Event("pagehide"));
++    vacios();
++  });
++  const cambios = (llamadas: [string, ...unknown[]][]) =>
++    llamadas.filter(([tipo]) => tipo === "pagehide").length;
++  expect(cambios(altas.mock.calls) === cambios(bajas.mock.calls)).toBe(true);
++  vacios();
++  act(() => {
++    window.dispatchEvent(new Event("pageshow"));
++  });
++  rerender(vista());
++  vacios();
++  sinDibujo();
++  expect(document.querySelector("code") === null).toBe(true);
++  unmount();
++  const nueva = render(vista());
++  const retirados = referencias();
++  nueva.unmount();
++  retirados();
++  const instaladas = altas.mock.calls.filter(([tipo]) => tipo === "pagehide");
++  const eliminadas = bajas.mock.calls.filter(([tipo]) => tipo === "pagehide");
++  expect(instaladas.length > 0 && instaladas.length === eliminadas.length).toBe(
++    true,
++  );
++  expect(instaladas.every(([, fn], i) => eliminadas[i][1] === fn)).toBe(true);
++});
++
++test("el montaje doble no reintenta un fallo inicial ni reactiva el reto descartado", () => {
++  const codificar = vi.mocked(encode);
++  codificar.mockImplementationOnce(() => {
++    throw Error(marca);
++  });
++  const { rerender } = render(vista());
++  rerender(vista());
++  expect(codificar.mock.calls.length === 1).toBe(true);
++  sinDibujo();
++  expect(screen.getByRole("alert").textContent === aviso).toBe(true);
++  comprobarClave(semilla);
++  const clave = document.querySelector("code")!;
++  act(() => {
++    window.dispatchEvent(new Event("pagehide"));
++    expect(clave.textContent === "").toBe(true);
++  });
++  act(() => {
++    window.dispatchEvent(new Event("pageshow"));
++  });
++  rerender(vista());
++  expect(document.querySelector("code, svg, [role=alert]") === null).toBe(true);
++  expect(codificar.mock.calls.length === 1).toBe(true);
++});
++
++test("el fondo de acceso sigue siendo blanco en ambos temas", () => {
++  const tokens = readFileSync("app/tokens.css", "utf8");
++  expect(/--fondo-acceso:\s*#ffffff;/.test(tokens)).toBe(true);
++});
++
++test("sustituir el reto por una clave inválida limpia los dos nodos ya retirados", () => {
++  const { rerender } = render(vista());
++  const vacios = referencias();
++  rerender(vista(correo, ""));
++  vacios();
++  sinDibujo();
++  expect(document.querySelector("code") === null).toBe(true);
++  const codificar = vi.mocked(encode);
++  codificar.mockClear();
++  rerender(vista(otra, segunda));
++  expect(codificar.mock.calls.length === 1).toBe(true);
++  comprobarMatriz(otra, segunda);
++});
+diff --git a/web/pruebas/cuenta-uri-totp.test.ts b/web/pruebas/cuenta-uri-totp.test.ts
+new file mode 100644
+index 0000000..4596e38
+--- /dev/null
++++ b/web/pruebas/cuenta-uri-totp.test.ts
+@@ -0,0 +1,116 @@
++import { expect, test } from "vitest";
++import { esSemillaTotp, uriTotp } from "../lib/cuenta/uri-totp";
++
++// Stryker incorpora el fuente de las pruebas al informe. Construir los datos en ejecución.
++const dominio = ["example", "invalid"].join(".");
++const correo = "ana+uno@" + dominio;
++const cuentaEscapada = ["ana", "uno"].join("%2B") + "%40" + dominio;
++const semilla = "AZ27".repeat(8);
++const base = "otpauth://totp/Cotejo:";
++const parametros =
++  "?secret=" + semilla + "&issuer=Cotejo&algorithm=SHA1&digits=6&period=30";
++
++test("la etiqueta y los cinco parámetros son exactos, únicos y ordenados", () => {
++  const uri = uriTotp(correo, semilla);
++  expect(uri === base + cuentaEscapada + parametros).toBe(true);
++  if (!uri) return;
++  const url = new URL(uri);
++  expect(url.protocol === "otpauth:" && url.host === "totp").toBe(true);
++  const partes = url.pathname.split(":");
++  expect(partes.length === 2 && partes[0] === "/Cotejo").toBe(true);
++  expect(partes[1] === cuentaEscapada).toBe(true);
++  const pares = [...url.searchParams];
++  expect(pares.length === 5).toBe(true);
++  expect(new Set(url.searchParams.keys()).size === 5).toBe(true);
++  expect(
++    pares.map(([k]) => k).join() === "secret,issuer,algorithm,digits,period",
++  ).toBe(true);
++  expect(pares.map(([, v]) => v).join() === semilla + ",Cotejo,SHA1,6,30").toBe(
++    true,
++  );
++});
++
++test("conserva caja y puntos y escapa los reservados una sola vez", () => {
++  const dominioMixto = ["Example", "invalid"].join(".");
++  const resultado = uriTotp("L'Ana.p_2-3+Uno@" + dominioMixto, semilla);
++  expect(
++    resultado === base + "L%27Ana.p_2-3%2BUno%40" + dominioMixto + parametros,
++  ).toBe(true);
++});
++
++test("aplica el límite inclusivo al correo sin codificar", () => {
++  const largo =
++    "a".repeat(64) +
++    "@" +
++    "b".repeat(62) +
++    "." +
++    "c".repeat(62) +
++    "." +
++    "d".repeat(58) +
++    ".test";
++  expect(largo.length === 254).toBe(true);
++  expect(
++    uriTotp(largo, semilla) === base + largo.replace("@", "%40") + parametros,
++  ).toBe(true);
++  expect(uriTotp(largo + "s", semilla) === null).toBe(true);
++});
++
++test("rechaza identidades ausentes, dañadas o ya escapadas sin repararlas", () => {
++  for (const entrada of [
++    undefined,
++    null,
++    "",
++    " ",
++    " " + correo,
++    correo + " ",
++    correo + "\n",
++    correo + "\r",
++    ...[
++      "a\tb",
++      "a\0b",
++      "a:b",
++      "a/b",
++      "a#b",
++      "a?b=c",
++      "a@b",
++      "a%2Bb",
++      "a..b",
++    ].map((prefijo) => prefijo + "@" + dominio),
++  ]) {
++    expect(uriTotp(entrada as string, semilla) === null).toBe(true);
++  }
++  expect(uriTotp(correo + "&issuer=otro", semilla) === null).toBe(true);
++});
++
++test("exige exactamente treinta y dos símbolos Base32 sin relleno", () => {
++  for (const valor of [
++    semilla,
++    "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
++    "2".repeat(32),
++    "7".repeat(32),
++  ]) {
++    expect(esSemillaTotp(valor)).toBe(true);
++    expect(
++      uriTotp(correo, valor)?.includes("?secret=" + valor + "&") === true,
++    ).toBe(true);
++  }
++  const corta = semilla.slice(1);
++  for (const valor of [
++    null,
++    undefined,
++    32,
++    [semilla],
++    {},
++    "",
++    corta,
++    "A" + semilla,
++    semilla + " ",
++    semilla + "\n",
++    ...["0", "1", "8", "a", " ", "\n", "=", "@", "[", "/"].map(
++      (c) => corta + c,
++    ),
++  ]) {
++    expect(esSemillaTotp(valor) === false).toBe(true);
++    expect(uriTotp(correo, valor as string) === null).toBe(true);
++  }
++});

@@ -1,0 +1,3 @@
+# #0112 G-MFA-QR-BASE P2. En 8ff58f8f se desconectan Text de la clave y Attr de d con sus valores anteriores en sustitución, invalidación, pagehide y desmontaje. En tres casos un observador childList sin valores antiguos recupera el texto retirado. Vaciar los nodos hoja antes de retirarlos y probarlos en el componente sin prometer borrado de copias JS.
+
+- 2026-12-14T14:50:23Z `issue`: G-MFA-QR-BASE P2. En 8ff58f8f se desconectan Text de la clave y Attr de d con sus valores anteriores en sustitución, invalidación, pagehide y desmontaje. En tres casos un observador childList sin valores antiguos recupera el texto retirado. Vaciar los nodos hoja antes de retirarlos y probarlos en el componente sin prometer borrado de copias JS. [web/componentes/cuenta/ClaveTotp.tsx:45-71]

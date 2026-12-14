@@ -1,0 +1,17 @@
+{
+  "tarjeta": "G-MFA-QR-BASE",
+  "rama": "codex/qr-mfa-base",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/qr-mfa-base",
+  "base_oid": "f636e8e8a322027c4436717e66b5afa78f7cd7ad",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1338,
+  "segundos_despierto": 1338,
+  "lineas_diff": 739,
+  "resultado_md": true,
+  "broker_cerrado": false,
+  "encargo_sha256": "4d02a1b4cc08818d545541bc79f81041ab4daa49fb5bd741c568b456cd4b5f03",
+  "fin_utc": "2026-12-14T14:42:41.877Z"
+}

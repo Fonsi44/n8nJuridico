@@ -1,0 +1,3 @@
+# #0111 G-MFA-QR-BASE P2. En 8ff58f8f la retirada de la escucha de pagehide al ocultar el componente permite volver a mostrar el reto anterior. En StrictMode con Activity o Suspense, ocultar, pagehide, pageshow y reanudar repinta la clave y la matriz. Visible sin pausa sí las descarta. Reproducido sobre el componente aislado aún sin conectar.
+
+- 2026-12-14T14:50:23Z `issue`: G-MFA-QR-BASE P2. En 8ff58f8f la retirada de la escucha de pagehide al ocultar el componente permite volver a mostrar el reto anterior. En StrictMode con Activity o Suspense, ocultar, pagehide, pageshow y reanudar repinta la clave y la matriz. Visible sin pausa sí las descarta. Reproducido sobre el componente aislado aún sin conectar. [web/componentes/cuenta/ClaveTotp.tsx:42-65]
