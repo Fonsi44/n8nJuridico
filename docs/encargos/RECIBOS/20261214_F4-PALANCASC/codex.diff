@@ -1,0 +1,1336 @@
+diff --git a/eval/articulo.ts b/eval/articulo.ts
+new file mode 100644
+index 0000000..945a688
+--- /dev/null
++++ b/eval/articulo.ts
+@@ -0,0 +1,98 @@
++// NUEVO-PORQUE: aislar el orden experimental del chat y cotejar la redacción a fecha.
++import { createHash } from 'node:crypto';
++import type { Pool } from 'pg';
++import { z } from 'zod';
++import { consultaIndice, respuestaIndice, type ArticuloIndice, type ConsultaIndice } from '../src/indice/contrato';
++import { buscarEnIndice } from '../src/indice/proveedor';
++import { ErrorOrdenArticulo, type RunDeps } from '../src/pipeline/run';
++
++export const huella = z.string().regex(/^[a-f0-9]{64}$/);
++export const id = z.string().regex(/\S/);
++const fecha = z.iso.date();
++const version = z.strictObject({
++  idNorma: id, fechaPublicacion: fecha, fechaVigencia: fecha, hasta: fecha.nullable(), huellaPasaje: huella,
++});
++export const bolsaBase = z.strictObject({
++  normaId: id, refDate: fecha, marcaFicha: id, copiaDerogada: z.boolean(),
++  bolsa: z.array(z.strictObject({ blockId: id, version: version.nullable() })),
++});
++const entradaOrden = bolsaBase.extend({ keyTerms: z.array(z.string()) });
++type Bolsa = z.infer<typeof bolsaBase>;
++export const posicion = respuestaIndice.shape.resultados.element.omit({ pasaje: true }).extend({
++  puesto: z.int().min(1).max(50), huellaParte: huella,
++});
++type Posicion = z.infer<typeof posicion>;
++
++export function exigir(condicion: unknown): asserts condicion {
++  if (!condicion) throw new ErrorOrdenArticulo();
++}
++
++export function huellaJson(valor: unknown) {
++  return createHash('sha256').update(JSON.stringify(valor), 'utf8').digest('hex');
++}
++
++export function textoConsulta(terms: string[]) {
++  return [...new Set(terms.map(t => t.trim().toLowerCase()).filter(Boolean))].join(' ');
++}
++
++export function comprobarBolsa(b: Bolsa) {
++  const ids = new Set<string>();
++  for (const { blockId, version: v } of b.bolsa) {
++    exigir(!ids.has(blockId));
++    ids.add(blockId);
++    if (v) exigir(v.fechaVigencia <= b.refDate && (v.hasta === null || b.refDate < v.hasta));
++  }
++  return ids;
++}
++
++// La clave corta solo localiza. No prueba igualdad de textos ni congelación de la copia.
++export function comprobarPosicion(b: Bolsa, p: Posicion) {
++  const v = b.bolsa.find(x => x.blockId === p.blockId)?.version;
++  exigir(v && p.normaId === b.normaId && p.marcaCopia === b.marcaFicha && p.copiaDerogada === b.copiaDerogada);
++  exigir(p.vigenteDesde === v.fechaVigencia && p.vigenteHasta === v.hasta);
++  exigir(p.version === v.fechaVigencia + '~' + v.huellaPasaje.slice(0, 12));
++}
++
++function proyectar(f: ArticuloIndice, indice: number): Posicion {
++  const { normaId, blockId, parte, version, vigenteDesde, vigenteHasta, copiaDerogada, marcaCopia } = f;
++  exigir(/^\d{4}-\d{2}-\d{2}~[0-9a-f]{12}$/.test(version) && version.startsWith(vigenteDesde));
++  return { normaId, blockId, parte, version, vigenteDesde, vigenteHasta, copiaDerogada, marcaCopia,
++    puesto: indice + 1, huellaParte: createHash('sha256').update(f.pasaje, 'utf8').digest('hex') };
++}
++
++async function localizar(pool: Pool, consulta: ConsultaIndice) {
++  const { resultados } = respuestaIndice.parse(await buscarEnIndice(pool, consulta));
++  exigir(resultados.length <= consulta.limite);
++  const pares = new Set(resultados.map(f => JSON.stringify([f.normaId, f.blockId])));
++  exigir(pares.size === resultados.length);
++  return resultados.map(proyectar);
++}
++
++type Registrar = (huella: string, total: number, usadas: Posicion[]) => void | Promise<void>;
++
++// Una instancia por intento. plainto_tsquery exige todos los términos significativos.
++// El máximo global de 50 puede dejar artículos sin posición. Conservan su orden base.
++export function crearOrdenArticulo(pool: Pool, registrar?: Registrar): NonNullable<RunDeps['ordenArticulosEval']> {
++  let clave: string | undefined;
++  let pendientes: Promise<Posicion[]> | undefined;
++  return async entrada => {
++    try {
++      const b = entradaOrden.parse(entrada);
++      const ids = comprobarBolsa(b);
++      const texto = textoConsulta(b.keyTerms);
++      const consulta = { texto, fecha: b.refDate, limite: 50 };
++      const actual = huellaJson(consulta);
++      clave ??= actual;
++      exigir(actual === clave);
++      if (!texto || !ids.size) return [];
++      pendientes ??= localizar(pool, consultaIndice.parse(consulta));
++      const filas = await pendientes;
++      const usadas = filas.filter(p => p.normaId === b.normaId && ids.has(p.blockId));
++      for (const p of usadas) comprobarPosicion(b, p);
++      await registrar?.(actual, filas.length, usadas);
++      return usadas.map(p => p.blockId);
++    } catch {
++      throw new ErrorOrdenArticulo();
++    }
++  };
++}
+diff --git a/eval/par-articulo.ts b/eval/par-articulo.ts
+new file mode 100644
+index 0000000..27cc702
+--- /dev/null
++++ b/eval/par-articulo.ts
+@@ -0,0 +1,174 @@
++// NUEVO-PORQUE: comparar los intentos de artículo fuera del informe ordinario.
++import { isDeepStrictEqual } from 'node:util';
++import type { Pool } from 'pg';
++import { z } from 'zod';
++import { ErrorOrdenArticulo, runQuestion, type FinalAnswer, type RunDeps, type RunQuestion } from '../src/pipeline/run';
++import type { SourceConnector } from '../src/sources/types';
++import {
++  bolsaBase, comprobarBolsa, comprobarPosicion, crearOrdenArticulo, exigir, huella, huellaJson, id, posicion, textoConsulta,
++} from './articulo';
++
++const brazos = z.enum(['control', 'articulo']);
++const etapas = z.enum(['busqueda', 'completa']);
++const consulta = z.strictObject({
++  huella, total: z.int().min(0).max(50), posiciones: z.array(posicion).max(50),
++});
++const comun = z.strictObject({
++  etapa: etapas, huellaEntrada: huella, huellaPlan: z.union([huella, z.literal('pendiente'), z.null()]),
++  maxEvidence: z.int().positive(), busquedas: z.array(huella), candidatas: z.array(id).max(5),
++  bolsas: z.array(bolsaBase).max(5), conTerminos: z.boolean(),
++});
++const traza = comun.extend({
++  brazo: brazos, fin: z.enum(['normal', 'busqueda', 'invalida']),
++  desenlace: z.enum(['fecha', 'respuesta', 'abstencion', 'corte', 'fallo']),
++  seleccionadas: z.int().nonnegative(),
++  preferencias: z.array(z.strictObject({ normaId: id, ids: z.array(id) })).max(5),
++  consulta: consulta.nullable(),
++});
++
++export type TrazaArticulo = z.infer<typeof traza>;
++type Etapa = TrazaArticulo['etapa'];
++type Brazo = TrazaArticulo['brazo'];
++type Deps = Omit<RunDeps, 'ordenArticulosEval' | 'observarPlanEval'>;
++
++function desenlace(r: FinalAnswer): TrazaArticulo['desenlace'] {
++  if (r.kind === 'answer') return 'respuesta';
++  if (r.reason === 'fecha_por_precisar') return 'fecha';
++  if (r.reason === 'llm_no_disponible' && String(r.causaTecnica?.sitio) === 'etapa_busqueda') return 'corte';
++  if (r.reason === 'sin_evidencia') return 'abstencion';
++  if (r.reason === 'auditoria' && r.message !== 'El modelo rechazó redactar la respuesta.') return 'abstencion';
++  return 'fallo';
++}
++
++function estado(t: TrazaArticulo): TrazaArticulo['fin'] {
++  if (t.desenlace === 'fallo' || t.huellaPlan === 'pendiente') return 'invalida';
++  if (t.candidatas.length !== t.bolsas.length) return 'invalida';
++  if (t.desenlace === 'corte') return t.etapa === 'busqueda' && t.seleccionadas > 0 ? 'busqueda' : 'invalida';
++  if (t.etapa === 'busqueda' && (t.desenlace === 'respuesta' || t.seleccionadas > 0)) return 'invalida';
++  return 'normal';
++}
++
++// La búsqueda puede fallar sin que se abstenga el pipeline. Se delega en el mismo
++// conector local y se relanza la excepción original para conservar sus reintentos.
++function observarBusqueda(c: SourceConnector, fallo: () => void): SourceConnector {
++  return {
++    ...c,
++    async search(query, limit) {
++      try {
++        return await c.search(query, limit);
++      } catch (error) {
++        fallo();
++        throw error;
++      }
++    },
++  };
++}
++
++function ordenDelIntento(pool: Pool, t: TrazaArticulo): NonNullable<RunDeps['ordenArticulosEval']> {
++  const ordenar = t.brazo === 'articulo' ? crearOrdenArticulo(pool, (huella, total, usadas) => {
++    t.consulta ??= { huella, total, posiciones: [] };
++    t.consulta.posiciones.push(...usadas);
++  }) : null;
++  return async entrada => {
++    const { normaId, refDate, marcaFicha, copiaDerogada, bolsa, keyTerms } = entrada;
++    // Los esquemas estrictos reconstruyen cada nivel sin referencias al llamante.
++    const base = bolsaBase.parse({ normaId, refDate, marcaFicha, copiaDerogada, bolsa });
++    comprobarBolsa(base);
++    t.bolsas.push(base);
++    t.conTerminos = Boolean(textoConsulta(keyTerms));
++    if (!ordenar) return [];
++    const ids = await ordenar(entrada);
++    t.preferencias.push({ normaId, ids: [...ids] });
++    return ids;
++  };
++}
++
++export function crearBrazoArticulo(
++  pool: Pool, deps: Deps, brazo: Brazo, guardar: (traza: TrazaArticulo) => void | Promise<void>, etapa: Etapa,
++): RunQuestion {
++  return async ({ question, history }, emitir) => {
++    try {
++      const t: TrazaArticulo = {
++        brazo: brazos.parse(brazo), etapa: etapas.parse(etapa), maxEvidence: comun.shape.maxEvidence.parse(deps.maxEvidence),
++        huellaEntrada: huellaJson({ question, history: history.map(({ role, content }) => ({ role, content })) }),
++        huellaPlan: 'pendiente', busquedas: [], candidatas: [], bolsas: [], conTerminos: false,
++        preferencias: [], consulta: null, fin: 'invalida', desenlace: 'fallo', seleccionadas: 0,
++      };
++      let falloBusqueda = false;
++      const respuesta = await runQuestion({ question, history }, {
++        ...deps, connectors: deps.connectors.map(c => observarBusqueda(c, () => { falloBusqueda = true; })),
++        observarPlanEval: valor => { t.huellaPlan = valor; },
++        ordenArticulosEval: ordenDelIntento(pool, t),
++      }, evento => {
++        if (evento.type === 'searching') t.busquedas.push(huellaJson({ source: evento.source, terms: evento.terms }));
++        if (evento.type === 'candidata') t.candidatas.push(evento.normaId);
++        if (evento.type === 'evidencia') t.seleccionadas++;
++        emitir(evento);
++      });
++      t.desenlace = falloBusqueda ? 'fallo' : desenlace(respuesta);
++      t.fin = estado(t);
++      t.consulta?.posiciones.sort((a,b) => a.puesto - b.puesto);
++      const copia = traza.parse(t);
++      try {
++        await guardar(copia);
++      } catch {
++        copia.fin = 'invalida';
++        throw new ErrorOrdenArticulo();
++      }
++      return respuesta;
++    } catch {
++      throw new ErrorOrdenArticulo();
++    }
++  };
++}
++
++function validarBase(t: TrazaArticulo) {
++  exigir(t.fin !== 'invalida' && t.fin === estado(t));
++  exigir((t.desenlace === 'fecha') === (t.huellaPlan === null));
++  if (t.huellaPlan === null) exigir(!t.busquedas.length && !t.candidatas.length);
++  else exigir(t.busquedas.length > 0);
++  if (!t.bolsas.length) exigir(!t.conTerminos);
++  exigir(new Set(t.candidatas).size === t.candidatas.length);
++  exigir(isDeepStrictEqual(t.candidatas, t.bolsas.map(b => b.normaId)));
++  exigir(new Set(t.bolsas.map(b => b.refDate)).size <= 1);
++  for (const b of t.bolsas) comprobarBolsa(b);
++  exigir(t.seleccionadas <= t.maxEvidence);
++  exigir(t.seleccionadas <= t.bolsas.reduce((s,b) => s + b.bolsa.filter(x => x.version).length, 0));
++  if (t.desenlace === 'respuesta') exigir(t.seleccionadas > 0);
++}
++
++function validarVariante(t: TrazaArticulo) {
++  const necesaria = t.conTerminos && t.bolsas.some(b => b.bolsa.length > 0);
++  exigir(necesaria === (t.consulta !== null));
++  const esperadas = t.bolsas.map(({ normaId }) => ({ normaId, ids: [] as string[] }));
++  let anterior = 0;
++  if (t.consulta) {
++    for (const p of t.consulta.posiciones) {
++      exigir(p.puesto > anterior && p.puesto <= t.consulta.total);
++      anterior = p.puesto;
++      const i = t.candidatas.indexOf(p.normaId);
++      exigir(i >= 0);
++      comprobarPosicion(t.bolsas[i]!, p);
++      const { ids } = esperadas[i]!;
++      exigir(!ids.includes(p.blockId));
++      ids.push(p.blockId);
++    }
++  }
++  exigir(isDeepStrictEqual(t.preferencias, esperadas));
++}
++
++export function comprobarParArticulo(control: TrazaArticulo, variante: TrazaArticulo): void {
++  try {
++    const a = traza.parse(control);
++    const b = traza.parse(variante);
++    exigir(a.brazo === 'control' && b.brazo === 'articulo');
++    exigir(a.consulta === null && a.preferencias.length === 0);
++    validarBase(a);
++    validarBase(b);
++    const base = comun.strip();
++    exigir(isDeepStrictEqual(base.parse(a), base.parse(b)));
++    validarVariante(b);
++  } catch {
++    throw new ErrorOrdenArticulo();
++  }
++}
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index 2632268..4db9401 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -1,10 +1,11 @@
+ // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
+ import { createHash } from 'node:crypto';
++import { z } from 'zod';
+ import { getNormaConTexto } from '../cache/cached-connector';
+ import { auditDraft, type AuditResult } from '../core/audit';
+ import { campoDeError, registrar } from '../core/registro';
+-import { resolveVigencia } from '../core/vigencia';
+-import type { Evidence, IsoDate, NormaMeta } from '../domain/types';
++import { resolveVigencia, versionEnFecha } from '../core/vigencia';
++import type { Block, Evidence, IsoDate, NormaMeta } from '../domain/types';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
+ import { SourceUnavailableError, type SourceConnector } from '../sources/types';
+ import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
+@@ -16,7 +17,23 @@ import { verificarEvidencia } from './verificador';
+ 
+ export type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno };
+ 
++export interface EntradaOrden {
++  normaId: string;
++  refDate: IsoDate;
++  marcaFicha: string;
++  copiaDerogada: boolean;
++  keyTerms: string[];
++  bolsa: { blockId: string; version: ReturnType<typeof identidadEnFecha> }[];
++}
++
++export class ErrorOrdenArticulo extends Error {
++  constructor() { super('Intento de orden de artículos inválido'); }
++}
++
+ export interface RunDeps {
++  // Instrumentación interna de evaluación. Nunca se activa desde el chat.
++  ordenArticulosEval?: (entrada: EntradaOrden) => Promise<readonly string[]>;
++  observarPlanEval?: (huella: string | null) => void | Promise<void>;
+   llm: LlmProvider;
+   llmRedactor?: LlmProvider;
+   connectors: SourceConnector[];
+@@ -47,6 +64,7 @@ const NORMS_PER_SEARCH = 3;
+ const MAX_NORMS = 5;
+ 
+ interface SearchState {
++  ordenar?: RunDeps['ordenArticulosEval'];
+   tried: Intento[];
+   candidates: Map<string, NormaMeta>;
+   evidence: Evidence[];
+@@ -58,7 +76,9 @@ function reachedLimit(state: SearchState, maxEvidence: number): boolean {
+   return state.candidates.size >= MAX_NORMS || (state.evidence.length > 0 && state.evidence.length >= maxEvidence);
+ }
+ 
+-async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate): Promise<SearchPlan | null> {
++async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate,
++  observar?: RunDeps['observarPlanEval'],
++): Promise<SearchPlan | null> {
+   const history = q.history.slice(-6);
+   const messages: ChatMsg[] = history.map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+   messages.push({ role: 'user', content: `Hoy es ${today}.\n${q.question}` });
+@@ -68,7 +88,9 @@ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvi
+     ?? parsePlan(await llm.complete(request), today) ?? defaultPlan(q.question, today);
+   const previous = history.filter(turn => turn.role === 'user').map(turn => turn.content).reverse();
+   const refDate = validarFechaDelPlan(plan.refDate, today, [q.question, ...previous]);
+-  return refDate === null ? null : { ...plan, refDate };
++  const efectivo = refDate === null ? null : { ...plan, refDate };
++  if (observar) await enEnsayo(() => observar(huellaPlan(efectivo)));
++  return efectivo;
+ }
+ 
+ type Consulta = { tituloWords: string[]; textoPhrases: string[] };
+@@ -155,6 +177,47 @@ async function readCandidate(connector: SourceConnector, id: string, state: Sear
+   }
+ }
+ 
++function identidadEnFecha({ versions }: Block, fecha: IsoDate) {
++  const v = versionEnFecha(versions, fecha);
++  if (!v) return null;
++  const { idNorma, fechaPublicacion, fechaVigencia, text } = v;
++  let hasta: IsoDate | null = null;
++  for (const otra of versions) {
++    const inicio = otra.fechaVigencia;
++    if (inicio > fechaVigencia && (hasta === null || inicio < hasta)) hasta = inicio;
++  }
++  return { idNorma, fechaPublicacion, fechaVigencia, hasta,
++    huellaPasaje: createHash('sha256').update(text, 'utf8').digest('hex') };
++}
++
++async function enEnsayo<T>(operacion: () => T | Promise<T>): Promise<T> {
++  try {
++    return await operacion();
++  } catch {
++    throw new ErrorOrdenArticulo();
++  }
++}
++
++async function permutar(
++  ordenar: NonNullable<RunDeps['ordenArticulosEval']>, base: Block[], normaId: string,
++  norma: NormaMeta & { derogada?: boolean }, { refDate, keyTerms }: SearchPlan,
++) {
++  const restantes = new Map(base.map(b => [b.blockId, b]));
++  if (norma.id !== normaId || restantes.size !== base.length ||
++      base.some(b => b.normaId !== normaId || !b.blockId.trim())) throw new ErrorOrdenArticulo();
++  const ids = z.array(z.string().min(1)).parse(await ordenar({
++    normaId, refDate, marcaFicha: norma.fechaActualizacion, copiaDerogada: norma.derogada === true,
++    keyTerms: [...keyTerms], bolsa: base.map(b => ({ blockId: b.blockId, version: identidadEnFecha(b, refDate) })),
++  }));
++  const primeros = ids.map(id => {
++    const bloque = restantes.get(id);
++    if (!bloque) throw new ErrorOrdenArticulo();
++    restantes.delete(id);
++    return bloque;
++  });
++  return [...primeros, ...restantes.values()];
++}
++
+ async function collectEvidence(
+   connector: SourceConnector, id: string, plan: SearchPlan, question: string, state: SearchState,
+   maxEvidence: number, emit: EmitirEventoPipeline,
+@@ -165,7 +228,10 @@ async function collectEvidence(
+   if (!pair) return;
+   const { norma, blocks } = pair;
+   const { refDate } = plan;
+-  for (const block of selectBlocks(blocks, plan, question, refDate, blocks.length)) {
++  const base = selectBlocks(blocks, plan, question, refDate, blocks.length);
++  const { ordenar } = state;
++  const orden = ordenar ? await enEnsayo(() => permutar(ordenar, base, id, norma, plan)) : base;
++  for (const block of orden) {
+     emit({ type: 'fetching', normaId: norma.id, blockId: block.blockId });
+     const vigencia = resolveVigencia(norma, block, refDate);
+     if (vigencia.kind === 'norma_derogada_sin_fecha') {
+@@ -230,6 +296,7 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
+ }
+ 
+ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
++  if (error instanceof ErrorOrdenArticulo) throw error;
+   if (error instanceof BudgetExceededError) {
+     return abstain(state, 'presupuesto', undefined, { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null });
+   }
+@@ -243,13 +310,18 @@ function proveedorRedactor(deps: RunDeps): LlmProvider {
+   return deps.llmRedactor ?? deps.llm;
+ }
+ 
++function huellaPlan(plan: SearchPlan | null) {
++  return plan === null ? null : createHash('sha256').update(JSON.stringify(plan), 'utf8').digest('hex');
++}
++
+ export async function runQuestion(
+   q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
+ ): Promise<FinalAnswer> {
+   const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
+   try {
+     emit({ type: 'planning' });
+-    const plan = await makePlan(q, deps.llm, deps.today());
++    const plan = await makePlan(q, deps.llm, deps.today(), deps.observarPlanEval);
++    state.ordenar = deps.ordenArticulosEval;
+     if (plan === null) return abstain(state, 'fecha_por_precisar');
+     const available = await findEvidence(plan, q.question, deps, state, emit);
+     let { evidence } = state;
+diff --git a/tests/eval/articulo.db.test.ts b/tests/eval/articulo.db.test.ts
+new file mode 100644
+index 0000000..9d2c130
+--- /dev/null
++++ b/tests/eval/articulo.db.test.ts
+@@ -0,0 +1,147 @@
++// NUEVO-PORQUE: demostrar el corte del pipeline con proximidad real y copia local aislada.
++import { createHash } from 'node:crypto';
++import pg from 'pg';
++import { afterAll, expect, vi } from 'vitest';
++import { crearOrdenArticulo } from '../../eval/articulo';
++import { createPgBoeCopyRepo } from '../../src/cache/repo';
++import { parseIsoDate, type Block, type IsoDate } from '../../src/domain/types';
++import { cargarIndiceVersiones } from '../../src/indice/cargar-versiones';
++import { buscarEnIndice } from '../../src/indice/proveedor';
++import { PLANNER_SYSTEM } from '../../src/pipeline/prompts';
++import { runQuestion, type RunDeps } from '../../src/pipeline/run';
++import { selectBlocks } from '../../src/pipeline/select';
++import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
++import { crearConectorBoe } from '../../src/server/deps';
++import { cargar, lau, test } from '../indice/copia';
++
++function servicioGitHub(base: string) {
++  return process.env.GITHUB_ACTIONS === 'true' && process.env.CI === 'true' && base === 'chat';
++}
++
++function destino(valor: string) {
++  const url = URL.parse(valor);
++  if (!url || !['postgres:', 'postgresql:'].includes(url.protocol) || url.host !== '127.0.0.1:5433'
++    || url.search || url.hash || process.env.N8N_VERIFICAR !== '1') throw Error('Destino de prueba no permitido');
++  const base = url.pathname.slice(1);
++  if (!servicioGitHub(base) && !/^verif_[1-9]\d{0,8}_\d{13}[a-f0-9]{16}$/.test(base)) throw Error('Base ajena al verificador');
++  return base;
++}
++
++// La guarda corre al registrar, antes del CREATE SCHEMA del fixture.
++const connectionString = process.env.DATABASE_URL;
++const base = connectionString ? destino(connectionString) : undefined;
++const conBase = test.skipIf(!base);
++const esquemas: string[] = [];
++afterAll(async () => {
++  if (!esquemas.length) return;
++  const pool = new pg.Pool({ connectionString });
++  try {
++    expect((await pool.query('SELECT nspname FROM pg_namespace WHERE nspname = ANY($1)', [esquemas])).rows).toEqual([]);
++  } finally {
++    await pool.end();
++  }
++});
++
++const inicio = parseIsoDate('2010-03-01');
++const cambio = parseIsoDate('2020-03-01');
++const otra = 'BOE-A-2000-2';
++const norma = { ...lau, id: 'BOE-A-2000-1', titulo: 'Ley de muestra sintética' };
++const question = '¿Qué plazo hay para vivienda?';
++const consulta = { fecha: cambio, texto: 'plazo vivienda', limite: 50 };
++const sha = (s: string) => createHash('sha256').update(s).digest('hex');
++const v = (text: string, fechaVigencia = inicio) => ({ text, fechaVigencia, fechaPublicacion: fechaVigencia, idNorma: norma.id });
++const lejano = v('Plazo de formalización de la entrega de vivienda.');
++const vigente = v('  ' + 'ejemplo '.repeat(1300) + '\nPlazo vivienda. Texto íntegro.\n ', cambio);
++const anterior = v('Plazo vivienda en la versión anterior.');
++const bloques: Block[] = [
++  { source: 'boe', normaId: norma.id, blockId: 'primero', titulo: 'Artículo 1', versions: [lejano] },
++  { source: 'boe', normaId: norma.id, blockId: 'a1-2', titulo: 'Artículo 15 ter',
++    versions: [vigente, anterior, { ...v('Plazo vivienda descartado.', cambio), fechaPublicacion: inicio }] },
++];
++
++async function sembrar(pool: pg.Pool) {
++  const { rows: [destino] } = await pool.query('SELECT current_database() AS bd, current_schema() AS esquema');
++  expect(destino.bd).toBe(base);
++  expect(destino.esquema).toMatch(/^t61_[a-f0-9]{32}$/);
++  expect(new URL(process.env.DATABASE_URL!).searchParams.get('options')).toBe('-c search_path=' + destino.esquema);
++  esquemas.push(destino.esquema);
++  await pool.query('DELETE FROM source_blocks WHERE doc_id = $1', [lau.id]);
++  const repo = createPgBoeCopyRepo(pool);
++  await repo.guardar(norma, bloques);
++  await repo.guardar({ ...norma, id: otra, titulo: 'Ley de contraste' }, [
++    { ...bloques[1]!, normaId: otra, versions: [anterior] },
++  ]);
++  await cargar(pool);
++  await cargarIndiceVersiones(pool);
++}
++
++const plan = {
++  refDate: cambio, standaloneQuestion: question, keyTerms: ['plazo','vivienda'], ambito: 'España', normasCandidatas: [],
++  searches: [{ source: 'boe' as const, tituloWords: ['sintética'], textoPhrases: [] }],
++};
++
++async function ejecutar(pool: pg.Pool, variante: boolean, refDate: IsoDate = cambio) {
++  const http = vi.fn<typeof fetch>();
++  const verificar = vi.fn<(s: string) => void>();
++  const deps: RunDeps = {
++    connectors: [crearConectorBoe(pool, http)], today: () => refDate, maxEvidence: 1, verificador: true, failedRatioThreshold: 0.3,
++    llm: { async complete({ system, messages }) {
++      if (system === PLANNER_SYSTEM) return JSON.stringify({ ...plan, refDate });
++      if (system !== VERIFIER_SYSTEM) throw Error('Modelo inesperado');
++      verificar(messages[0]!.content);
++      return JSON.stringify({ responde: false, refs: [], motivo: 'prueba', fragmento: '' });
++    } },
++    ordenArticulosEval: variante ? crearOrdenArticulo(pool) : undefined,
++  };
++  const emit = vi.fn<Parameters<typeof runQuestion>[2]>();
++  try {
++    const final = await runQuestion({ question, history: [] }, deps, emit);
++    expect(final).toMatchObject({ reason: 'sin_evidencia' });
++    expect(verificar).toHaveBeenCalledTimes(1);
++    const eventos = emit.mock.calls.flat();
++    expect(eventos.filter(e => e.type === 'candidata')).toEqual([{ type: 'candidata', normaId: norma.id }]);
++    return { texto: verificar.mock.calls[0]![0], previas: eventos.filter(e => e.type === 'evidencia') };
++  } finally {
++    expect(http).not.toHaveBeenCalled();
++  }
++}
++
++conBase('invierte un empate por proximidad, reduce partes y entrega la redacción íntegra al verificador', { timeout: 35_000 }, async ({ pool }) => {
++  await sembrar(pool);
++  const seleccionar = (bs: Block[]) => selectBlocks(bs, plan, question, cambio, bs.length);
++  expect(seleccionar(bloques)).toEqual(bloques);
++  expect(seleccionar([...bloques].reverse())).toEqual([...bloques].reverse());
++  const { resultados } = await buscarEnIndice(pool, consulta);
++  expect(resultados).toMatchObject([
++    { normaId: norma.id, blockId: 'a1-2', parte: 2, version: cambio + '~' + sha(vigente.text).slice(0,12) },
++    { normaId: otra, blockId: 'a1-2', parte: 1 }, { normaId: norma.id, blockId: 'primero' },
++  ]);
++  expect(resultados[0]!.pasaje).not.toContain(vigente.text);
++  const ayer = parseIsoDate('2020-02-29');
++  const previas = await buscarEnIndice(pool, { ...consulta, fecha: ayer });
++  expect(previas.resultados[0]).toMatchObject({ normaId: norma.id, blockId: 'a1-2', vigenteDesde: inicio, vigenteHasta: cambio });
++  for (const [variante, fecha, bloque, version] of [
++    [false, cambio, 'primero', lejano], [true, cambio, 'a1-2', vigente], [true, ayer, 'a1-2', anterior],
++  ] as const) {
++    const paso = await ejecutar(pool, variante, fecha);
++    expect(paso.texto).toContain('«' + version.text + '»');
++    expect(paso.previas).toMatchObject([{ normaId: norma.id, blockId: bloque, huellaPasaje: sha(version.text),
++      fechaReferencia: fecha, fechaVigencia: version.fechaVigencia, marcaFicha: norma.fechaActualizacion }]);
++  }
++});
++
++conBase('distingue la ficha divergente, el JOIN sin filas y el proveedor ausente', { timeout: 35_000 }, async ({ pool }) => {
++  await sembrar(pool);
++  const error = 'Intento de orden de artículos inválido';
++  await pool.query("UPDATE source_docs SET metadata = metadata || '{\"fechaActualizacion\":\"discordante\"}'::jsonb WHERE doc_id = $1", [norma.id]);
++  expect((await buscarEnIndice(pool, consulta)).resultados[0]).toMatchObject({ normaId: norma.id, marcaCopia: norma.fechaActualizacion });
++  await expect(ejecutar(pool, true)).rejects.toThrow(error);
++  await pool.query("UPDATE boe_trozos_versiones SET norma_copy_updated_at = 'atrasada'");
++  expect((await buscarEnIndice(pool, consulta)).resultados).toEqual([]);
++  expect((await ejecutar(pool, true)).previas).toMatchObject([{ blockId: 'primero' }]);
++  await pool.query('DELETE FROM boe_trozos_versiones');
++  await expect(ejecutar(pool, true)).rejects.toThrow(error);
++  await pool.query('DROP TABLE boe_trozos_versiones');
++  await expect(ejecutar(pool, true)).rejects.toThrow(error);
++  expect((await ejecutar(pool, false)).previas).toMatchObject([{ blockId: 'primero' }]);
++});
+diff --git a/tests/eval/articulo.test.ts b/tests/eval/articulo.test.ts
+new file mode 100644
+index 0000000..5ed13ed
+--- /dev/null
++++ b/tests/eval/articulo.test.ts
+@@ -0,0 +1,129 @@
++// NUEVO-PORQUE: comprobar la consulta única y el cruce estricto de redacciones.
++import { createHash } from 'node:crypto';
++import pg from 'pg';
++import { beforeEach, expect, test, vi } from 'vitest';
++import { crearOrdenArticulo } from '../../eval/articulo';
++import { parseIsoDate } from '../../src/domain/types';
++import type { ArticuloIndice, RespuestaIndice } from '../../src/indice/contrato';
++import { buscarEnIndice } from '../../src/indice/proveedor';
++import type { EntradaOrden } from '../../src/pipeline/run';
++
++vi.mock('../../src/indice/proveedor', () => ({ buscarEnIndice: vi.fn() }));
++const buscar = vi.mocked(buscarEnIndice);
++beforeEach(() => { buscar.mockReset(); });
++const pool = new pg.Pool();
++const refDate = parseIsoDate('2014-05-01');
++const hasta = parseIsoDate('2020-04-04');
++const texto = ' \n Vivienda y PLAZO\t con tíldes. ';
++const sha = (s: string) => createHash('sha256').update(s).digest('hex');
++const version = { idNorma: 'reforma', fechaPublicacion: refDate, fechaVigencia: refDate, hasta, huellaPasaje: sha(texto) };
++const entrada: EntradaOrden = {
++  normaId: 'A', marcaFicha: 'm', copiaDerogada: true, refDate, keyTerms: [' ViviEnda ', '  ', 'PLAZO', 'vivienda', 'plazo '],
++  bolsa: ['a','b','c'].map(blockId => ({ blockId, version })),
++};
++const fila = (blockId: string, normaId = 'A'): ArticuloIndice => ({
++  blockId, normaId, marcaCopia: 'm', copiaDerogada: true, parte: 2, pasaje: 'localizador',
++  vigenteDesde: refDate, vigenteHasta: hasta, version: refDate + '~' + version.huellaPasaje.slice(0,12),
++});
++const ok = (...resultados: ArticuloIndice[]) => buscar.mockResolvedValue({ version: 1, resultados });
++
++test('una consulta global por intento, cruza ambos ids, conserva posiciones, partes y huecos', async () => {
++  ok(fila('a','B'), fila('c'), fila('fuera'), fila('a'), fila('b','B'));
++  const orden = crearOrdenArticulo(pool);
++  const otra = { ...entrada, normaId: 'B', keyTerms: ['vivienda', 'plazo'] };
++  expect(await Promise.all([orden(entrada), orden(otra)])).toStrictEqual([['c','a'],['a','b']]);
++  expect(buscar).toHaveBeenCalledExactlyOnceWith(pool, { texto: 'vivienda plazo', fecha: refDate, limite: 50 });
++  expect(await crearOrdenArticulo(pool)(entrada)).toEqual(['c','a']);
++  expect(buscar).toHaveBeenCalledTimes(2);
++});
++
++test('la bolsa vacía o sin términos no consulta, el resultado vacío sí', async () => {
++  ok();
++  const ordenar = crearOrdenArticulo(pool);
++  expect(await ordenar({ ...entrada, bolsa: [] })).toEqual([]);
++  expect(await crearOrdenArticulo(pool)({ ...entrada, keyTerms: [' ', '\t'] })).toEqual([]);
++  expect(buscar).not.toHaveBeenCalled();
++  expect(await ordenar(entrada)).toEqual([]);
++  expect(buscar).toHaveBeenCalledTimes(1);
++});
++
++test('exige consulta estable incluso con respuesta vacía', async () => {
++  ok();
++  for (const cambio of [{ refDate: hasta }, { keyTerms: ['plazo','vivienda'] }, { keyTerms: [] }]) {
++    const ordenar = crearOrdenArticulo(pool);
++    await ordenar(entrada);
++    await expect(ordenar({ ...entrada, ...cambio })).rejects.toThrow();
++  }
++  expect(buscar).toHaveBeenCalledTimes(3);
++});
++
++test('acepta final abierto e inicio inclusivo, incluso en la posición 50', async () => {
++  ok(...Array.from({ length: 49 }, (_, i) => fila(String(i))), { ...fila('a'), vigenteHasta: null });
++  const e = { ...entrada, bolsa: [{ blockId: 'a', version: { ...version, hasta: null } }] };
++  expect(await crearOrdenArticulo(pool)(e)).toEqual(['a']);
++  expect(await crearOrdenArticulo(pool)({ ...e, refDate: hasta })).toEqual(['a']);
++});
++
++test('el proveedor caído nunca equivale a cero resultados', async () => {
++  buscar.mockRejectedValue(new Error('secreto'));
++  await expect(crearOrdenArticulo(pool)(entrada)).rejects.toThrow('Intento de orden de artículos inválido');
++});
++
++test.each([
++  { marcaCopia: 'otra' }, { copiaDerogada: false }, { version: 'mal' }, { vigenteHasta: null },
++  { vigenteHasta: '2021-01-01' }, { vigenteDesde: '2013-01-01' }, { parte: 0 }, { pasaje: '' },
++  ...[texto.trim(), texto.replace('\n',''), texto.normalize('NFD')].map(t => ({ version: refDate + '~' + sha(t).slice(0,12) })),
++])('invalida la contradicción %j', async cambio => {
++  ok({ ...fila('a'), ...cambio });
++  await expect(crearOrdenArticulo(pool)(entrada)).rejects.toThrow();
++});
++
++test.each([parseIsoDate('2000-01-01'), hasta, parseIsoDate('2021-01-01')])('fuera del intervalo en %s', async fecha => {
++  ok(fila('a'));
++  await expect(crearOrdenArticulo(pool)({ ...entrada, refDate: fecha })).rejects.toThrow();
++});
++
++test('rechaza versión ausente, huella truncada, identidad duplicada o campos extra', async () => {
++  ok(fila('a'));
++  for (const v of [null, { ...version, huellaPasaje: version.huellaPasaje.slice(0,12) }, { ...version, texto }]) {
++    await expect(crearOrdenArticulo(pool)({ ...entrada, bolsa: [{ blockId: 'a', version: v }] })).rejects.toThrow();
++  }
++  await expect(crearOrdenArticulo(pool)({ ...entrada, bolsa: entrada.bolsa.concat(entrada.bolsa) })).rejects.toThrow();
++});
++
++test('rechaza respuestas no v1, largas y duplicadas incluso fuera de la bolsa', async () => {
++  for (const respuesta of [
++    { version: 2, resultados: [] }, { version: 1, resultados: [], extra: true }, {},
++    { version: 1, resultados: Array.from({ length: 51 }, (_, i) => fila(String(i))) },
++    { version: 1, resultados: [fila('b'), { ...fila('b'), parte: 3 }] },
++    { version: 1, resultados: [fila('x','B'), fila('x','B')] },
++  ]) {
++    buscar.mockResolvedValueOnce(respuesta as RespuestaIndice);
++    await expect(crearOrdenArticulo(pool)(entrada)).rejects.toThrow();
++  }
++});
++
++test('no confunde pares con separadores', async () => {
++  ok(fila('a#b'), fila('b','A#a'));
++  expect(await crearOrdenArticulo(pool)(entrada)).toEqual([]);
++});
++
++test('una clave rota fuera de bolsa tampoco certifica una consulta vacía', async () => {
++  ok({ ...fila('otro'), version: 'sin clave' });
++  await expect(crearOrdenArticulo(pool)(entrada)).rejects.toThrow();
++});
++
++test('exige huella íntegra y clave completa, sin aceptar prefijos o sufijos sobrantes', async () => {
++  const valida = fila('a');
++  for (const extra of ['0',' ']) {
++    for (const huellaPasaje of [version.huellaPasaje + extra, extra + version.huellaPasaje]) {
++      ok(valida);
++      const bolsa = [{ blockId: 'a', version: { ...version, huellaPasaje } }];
++      await expect(crearOrdenArticulo(pool)({ ...entrada, bolsa })).rejects.toThrow();
++    }
++    for (const clave of [valida.version + extra, refDate + extra + valida.version, '2000-01-01~123456789abc']) {
++      ok({ ...valida, version: clave, blockId: 'fuera' });
++      await expect(crearOrdenArticulo(pool)(entrada)).rejects.toThrow();
++    }
++  }
++});
+diff --git a/tests/eval/par-articulo.test.ts b/tests/eval/par-articulo.test.ts
+new file mode 100644
+index 0000000..64dd980
+--- /dev/null
++++ b/tests/eval/par-articulo.test.ts
+@@ -0,0 +1,420 @@
++// NUEVO-PORQUE: recorrer el evaluador y rechazar pares que no aíslan el orden de artículos.
++import { createHash } from 'node:crypto';
++import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import pg from 'pg';
++import { beforeEach, expect, test, vi } from 'vitest';
++import { comprobarParArticulo, crearBrazoArticulo, type TrazaArticulo } from '../../eval/par-articulo';
++import { ejecutarEvaluacion, limitarModeloEval } from '../../eval/run';
++import type { Block } from '../../src/domain/types';
++import { buscarEnIndice } from '../../src/indice/proveedor';
++import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmProvider } from '../../src/llm/provider';
++import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
++import { createRunQuestion, type RunDeps, type RunQuestion } from '../../src/pipeline/run';
++import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
++import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
++import { casoMuestra, evidencia } from './datos';
++
++vi.mock('../../src/indice/proveedor', () => ({ buscarEnIndice: vi.fn() }));
++const buscar = vi.mocked(buscarEnIndice);
++const pool = new pg.Pool();
++const { norma, version, refDate } = evidencia('E1');
++const q = { question: 'Pregunta privada', history: [{ role: 'user' as const, content: 'historial privado' }] };
++const plan = {
++  standaloneQuestion: 'pregunta autónoma', ambito: 'civil', refDate, normasCandidatas: [],
++  searches: [{ source: 'boe', tituloWords: ['privado'], textoPhrases: [] }], keyTerms: ['duración'],
++};
++const sha = (s: string) => createHash('sha256').update(s).digest('hex');
++const hash = (x: unknown) => sha(JSON.stringify(x));
++const error = 'Intento de orden de artículos inválido';
++const fragmento = 'La duración del arrendamiento será libremente pactada por las partes.';
++const bloques = (normaId: string): Block[] => ['uno','dos'].map(blockId => ({
++  source: 'boe', normaId, blockId, titulo: 'Artículo 9', versions: [{ ...version, text: fragmento + ' ' + blockId }],
++}));
++const fila = (blockId: string, normaId = norma.id) => ({
++  blockId, normaId, parte: 3, pasaje: 'pasaje privado', vigenteDesde: version.fechaVigencia, vigenteHasta: null,
++  marcaCopia: norma.fechaActualizacion, copiaDerogada: false, version: version.fechaVigencia + '~' + sha(fragmento + ' ' + blockId).slice(0,12),
++});
++const resultados = [fila('firma'), fila('dos'), fila('uno','otra'), fila('uno')];
++beforeEach(() => {
++  buscar.mockReset().mockResolvedValue({ version: 1, resultados });
++});
++
++type Etapa = 'busqueda' | 'completa';
++type Brazo = 'control' | 'articulo';
++function entorno(etapa: Etapa = 'completa', rechazar = false) {
++  const connector: SourceConnector = {
++    source: 'boe', search: vi.fn(async () => [norma]), getMetadata: async id => ({ ...norma, id }),
++    getFullText: async id => bloques(id), getBlock: vi.fn(), getIndex: vi.fn(),
++  };
++  const complete = vi.fn<LlmProvider['complete']>(async ({ system }) => {
++    if (system === PLANNER_SYSTEM) return JSON.stringify(plan);
++    if (system === VERIFIER_SYSTEM) return JSON.stringify({
++      responde: !rechazar, refs: rechazar ? [] : ['E1','E2'], fragmento: rechazar ? '' : fragmento, motivo: 'prueba',
++    });
++    if (system === WRITER_SYSTEM) return '«' + fragmento + '» [E2]';
++    throw Error('Modelo inesperado');
++  });
++  const contador = vi.fn(async () => 10);
++  const llm = limitarModeloEval({ complete }, 'claude-haiku-5-5', contador, etapa === 'completa' ? undefined : etapa);
++  const deps: RunDeps = { connectors: [connector], llm, today: () => refDate, verificador: true, failedRatioThreshold: 0.3, maxEvidence: 2 };
++  const trazas: TrazaArticulo[] = [];
++  const guardar = vi.fn((t: TrazaArticulo) => { trazas.push(t); });
++  const brazo = (nombre: Brazo, fase = etapa) => crearBrazoArticulo(pool, deps, nombre, guardar, fase);
++  return { deps, connector, complete, contador, trazas, guardar, brazo };
++}
++
++async function evaluar(run: RunQuestion, etapa: Etapa, reintento?: SourceConnector) {
++  await mkdir('tmp_codex/salidas', { recursive: true });
++  const dir = await mkdtemp('tmp_codex/salidas/par-');
++  try {
++    const contenido = JSON.stringify({ ...casoMuestra(0), pregunta: q.question, historial: q.history });
++    const casosPath = join(dir, 'casos.jsonl');
++    const prerregistroPath = join(dir, 'PRERREGISTRO.md');
++    await writeFile(casosPath, contenido);
++    await writeFile(prerregistroPath, '# Sello\n\nsha256: ' + sha(contenido) + '\n');
++    return await ejecutarEvaluacion({
++      casosPath, prerregistroPath, salidaDir: dir, umbral: 0.3, revisionGit: 'a'.repeat(40),
++      ahora: () => new Date('2024-06-07T08:09:10Z'), crearRunQuestion: () => run,
++      etapa: etapa === 'completa' ? undefined : etapa, esperar: async () => {},
++      boe: reintento && { connector: reintento, consultas: [], bloqueo: () => undefined },
++    });
++  } finally {
++    await rm(dir, { recursive: true, force: true });
++  }
++}
++
++test.each([['busqueda', false], ['completa', false], ['completa', true]] as const)(
++  'el informe conserva ambas previas en %s con rechazo %s y solo cita E2 si responde', { timeout: 35_000 }, async (etapa, rechazo) => {
++    const e = entorno(etapa, rechazo);
++    const sin = await evaluar(createRunQuestion(e.deps), etapa);
++    const control = await evaluar(e.brazo('control'), etapa);
++    expect(buscar).not.toHaveBeenCalled();
++    const variante = await evaluar(e.brazo('articulo'), etapa);
++    expect(buscar).toHaveBeenCalledExactlyOnceWith(pool, { texto: 'duración', fecha: refDate, limite: 50 });
++    expect(e.contador).not.toHaveBeenCalled();
++    expect(control.respuestas[0]).toStrictEqual({ ...sin.respuestas[0], duracionMs: control.respuestas[0]!.duracionMs });
++    const [a,b] = e.trazas as [TrazaArticulo,TrazaArticulo];
++    comprobarParArticulo(a,b);
++    expect(a).toMatchObject({ brazo: 'control', consulta: null, preferencias: [], huellaPlan: hash(plan), huellaEntrada: hash(q),
++      busquedas: [hash({ source: 'boe', terms: 'privado' })], maxEvidence: 2, etapa, fin: etapa === 'completa' ? 'normal' : 'busqueda' });
++    expect(b).toMatchObject({ preferencias: [{ normaId: norma.id, ids: ['dos','uno'] }],
++      consulta: { total: 4, huella: hash({ texto: 'duración', fecha: refDate, limite: 50 }),
++        posiciones: [{ puesto: 2, parte: 3, blockId: 'dos', huellaParte: sha('pasaje privado') }, { puesto: 4, blockId: 'uno' }] } });
++    for (const [informe,t,ids] of [[control,a,['uno','dos']], [variante,b,['dos','uno']]] as const) {
++      expect(informe.erroresPipeline).toEqual([]);
++      expect(JSON.stringify(informe)).not.toMatch(/huellaEntrada|preferencias|huellaPlan|bolsas/);
++      expect(JSON.stringify(t)).not.toMatch(/privad|duración|autónoma|pasaje|keyTerms|arrendamiento/);
++      const detalle = informe.respuestas[0]!;
++      expect(detalle.candidatasPipeline).toEqual(t.candidatas);
++      expect(detalle.bloquesPrevios).toEqual(ids.map(id => norma.id + '#' + id));
++      expect(detalle.versionesPrevias).toEqual(ids.map(blockId => ({
++        normaId: norma.id, blockId, idNorma: version.idNorma, fechaVigencia: version.fechaVigencia,
++        fechaPublicacion: version.fechaPublicacion, fechaReferencia: refDate, marcaFicha: norma.fechaActualizacion,
++        huellaPasaje: t.bolsas[0]!.bolsa.find(x => x.blockId === blockId)!.version!.huellaPasaje,
++      })));
++      if (etapa === 'busqueda') expect(detalle).toMatchObject({ causaTecnica: { sitio: 'etapa_busqueda' } });
++      else if (rechazo) expect(detalle).toMatchObject({ veredictoVerificador: false, reason: 'sin_evidencia' });
++      else expect(detalle).toMatchObject({ kind: 'answer', evidencias: [{ ref: 'E2', blockId: ids[1] }] });
++    }
++    const llamadas = e.complete.mock.calls.map(([p]) => p);
++    const porCaso = etapa === 'busqueda' ? 1 : rechazo ? 2 : 3;
++    expect(llamadas.length).toBe(3 * porCaso);
++    const parametros = llamadas.map(({ messages, ...resto }) => ({ ...resto, plan: resto.system === PLANNER_SYSTEM ? messages : null }));
++    expect(parametros.slice(porCaso)).toEqual([...parametros.slice(0,porCaso), ...parametros.slice(0,porCaso)]);
++  });
++
++async function par(e = entorno(), pregunta = q) {
++  await e.brazo('control')(pregunta, vi.fn());
++  await e.brazo('articulo')(pregunta, vi.fn());
++  return e.trazas as [TrazaArticulo,TrazaArticulo];
++}
++
++test('reenvía cada evento intacto y no comparte copias ni objetos de respuesta', async () => {
++  const e = entorno();
++  const antes = vi.fn();
++  const despues = vi.fn();
++  const normal = await createRunQuestion(e.deps)(q, antes);
++  const final = await e.brazo('control')(q, despues);
++  expect(final).toEqual(normal);
++  expect(despues.mock.calls).toEqual(antes.mock.calls);
++  e.trazas[0]!.bolsas[0]!.bolsa[0]!.version!.idNorma = 'modificado';
++  expect(final).toEqual(normal);
++  await e.brazo('control')(q, vi.fn());
++  expect(e.trazas[1]!.bolsas[0]!.bolsa[0]!.version!.idNorma).toBe(version.idNorma);
++});
++
++test('plan nulo comunicado y sin selección frente a plan pendiente', async () => {
++  const [a,b] = await par(entorno(), { ...q, question: 'Fecha 2001-01-01' });
++  comprobarParArticulo(a,b);
++  expect(b).toMatchObject({ huellaPlan: null, fin: 'normal', candidatas: [], busquedas: [], bolsas: [], consulta: null });
++  expect(buscar).not.toHaveBeenCalled();
++  for (const cambio of [{ huellaPlan: 'pendiente' }, { huellaPlan: undefined }, { busquedas: [hash(1)] }, { huellaPlan: hash(2) }]) {
++    expect(() => comprobarParArticulo(Object.assign({},a,cambio), Object.assign({},b,cambio))).toThrow(error);
++  }
++});
++
++test.each(['busqueda','completa'] as const)('sin resultados o sin términos en %s, distingue las dos etapas', async etapa => {
++  const e = entorno(etapa);
++  e.connector.search = async () => [];
++  const [a,b] = await par(e);
++  expect(b.fin).toBe('normal');
++  comprobarParArticulo(a,b);
++  expect(() => comprobarParArticulo(a,{ ...b, etapa: etapa === 'completa' ? 'busqueda' : 'completa' })).toThrow(error);
++  const vacio = entorno(etapa);
++  vacio.connector.getFullText = async () => [];
++  const sin = await par(vacio);
++  comprobarParArticulo(...sin);
++  expect(sin[1].bolsas[0]!.bolsa).toEqual([]);
++  expect(buscar).not.toHaveBeenCalled();
++  buscar.mockResolvedValue({ version: 1, resultados: [] });
++  const cero = await par(entorno(etapa));
++  comprobarParArticulo(...cero);
++  expect(cero[1].consulta).toMatchObject({ total: 0, posiciones: [] });
++  expect(() => comprobarParArticulo(cero[0], { ...cero[1], consulta: null })).toThrow(error);
++});
++
++test('sin términos mantiene la bolsa numérica y no consulta', async () => {
++  const e = entorno();
++  e.complete.mockResolvedValueOnce(JSON.stringify({ ...plan, keyTerms: [] }));
++  await e.brazo('articulo')({ ...q, question: 'Artículo 9' }, vi.fn());
++  expect(e.trazas[0]).toMatchObject({ consulta: null, preferencias: [{ normaId: norma.id, ids: [] }] });
++  expect(buscar).not.toHaveBeenCalled();
++});
++
++test('rechaza brazos, trazas truncadas, ilegibles y diferencias independientes del par', async () => {
++  const e = entorno();
++  e.deps.maxEvidence = 4;
++  e.connector.search = async () => [norma, { ...norma, id: 'otra' }];
++  const [a,b] = await par(e);
++  comprobarParArticulo(a,b);
++  expect(b.consulta!.posiciones.map(p => p.puesto)).toEqual([2,3,4]);
++  expect(() => comprobarParArticulo(b,a)).toThrow(error);
++  expect(() => comprobarParArticulo(a,a)).toThrow(error);
++  expect(() => comprobarParArticulo(b,b)).toThrow(error);
++  expect(() => comprobarParArticulo({ ...a, preferencias: b.preferencias },b)).toThrow(error);
++  expect(() => comprobarParArticulo({ ...a, consulta: b.consulta },b)).toThrow(error);
++  for (const cambio of [
++    { huellaEntrada: hash('otra') }, { huellaPlan: hash('otro') }, { huellaPlan: null }, { etapa: 'busqueda' },
++    { busquedas: [hash('otra')] }, { maxEvidence: 5 }, { fin: 'invalida' }, { fin: 'busqueda' },
++    { candidatas: ['otra',norma.id] }, { candidatas: [] }, { bolsas: [] }, { preferencias: [] }, { consulta: null },
++    { extra: 'dato' }, { huellaEntrada: 'a' }, { busquedas: [] }, { brazo: 'otro' },
++  ]) expect(() => comprobarParArticulo(a,Object.assign({},b,cambio))).toThrow(error);
++  const alterar = (c: TrazaArticulo) => c.bolsas[0]!;
++  const cambios: ((c: TrazaArticulo) => void)[] = [
++    c => { c.bolsas.reverse(); c.candidatas.reverse(); c.preferencias.reverse(); },
++    c => { alterar(c).bolsa.reverse(); }, c => { alterar(c).bolsa.pop(); },
++    c => { alterar(c).marcaFicha = 'otra'; }, c => { alterar(c).copiaDerogada = true; },
++    c => { alterar(c).refDate = '2024-01-01'; },
++    c => { alterar(c).bolsa[0]!.version!.idNorma = 'otra'; },
++    c => { alterar(c).bolsa[0]!.version!.fechaPublicacion = '1999-01-01'; },
++    c => { alterar(c).bolsa[0]!.version!.huellaPasaje = hash('otra'); },
++    c => { c.preferencias[0]!.ids.reverse(); }, c => { c.preferencias[0]!.ids.push('uno'); },
++    c => { c.preferencias[0]!.normaId = 'otra'; }, c => { c.preferencias.reverse(); },
++    c => { c.consulta!.posiciones.reverse(); }, c => { c.consulta!.posiciones.pop(); },
++    c => { c.consulta!.posiciones[0]!.puesto = 3; }, c => { c.consulta!.total = 3; },
++    c => { c.consulta!.posiciones[0]!.normaId = 'otra'; }, c => { c.consulta!.posiciones[0]!.marcaCopia = 'otra'; },
++    c => { c.consulta!.posiciones[0]!.blockId = 'uno'; c.preferencias[0]!.ids[0] = 'uno'; },
++    c => { c.consulta!.posiciones[0]!.version = 'otra'; }, c => { c.consulta!.posiciones[0]!.parte = 0; },
++    c => { c.consulta!.total = 51; }, c => { c.consulta!.huella = ''; },
++    c => { Object.assign(c.consulta!.posiciones[0]!, { pasaje: 'texto' }); },
++    c => { Object.assign(alterar(c).bolsa[0]!.version!, { text: 'texto' }); },
++  ];
++  for (const cambiar of cambios) {
++    const copia = structuredClone(b);
++    cambiar(copia);
++    expect(() => comprobarParArticulo(a,copia), String(cambiar)).toThrow(error);
++  }
++  for (const t of [a,b]) {
++    t.candidatas[1] = norma.id;
++    t.bolsas[1] = t.bolsas[0]!;
++  }
++  expect(() => comprobarParArticulo(a,b)).toThrow(error);
++});
++
++test.each(['search','lectura'])('no oculta un fallo parcial de %s con éxito posterior', async origen => {
++  const e = entorno();
++  const fallo = new SourceUnavailableError('boe',503);
++  if (origen === 'search') {
++    e.complete.mockResolvedValueOnce(JSON.stringify({ ...plan, searches: [...plan.searches, ...plan.searches] }));
++    vi.mocked(e.connector.search).mockRejectedValueOnce(fallo);
++  } else {
++    e.connector.search = async () => [{ ...norma, id: 'fallida' }, norma];
++    e.connector.getMetadata = async id => { if (id !== norma.id) throw fallo; return norma; };
++  }
++  const resultado = await e.brazo('articulo')(q, vi.fn());
++  expect(resultado.kind).toBe('answer');
++  expect(e.trazas[0]).toMatchObject({ fin: 'invalida', candidatas: origen === 'search' ? [norma.id] : ['fallida',norma.id] });
++  expect(e.trazas[0]!.bolsas).toHaveLength(1);
++  expect(() => comprobarParArticulo({ ...e.trazas[0]!, brazo: 'control', preferencias: [], consulta: null }, e.trazas[0]!)).toThrow(error);
++});
++
++test('un fallo del índice o de guardar se convierte en incidencia sin repetir llamadas ni filtrar datos', async () => {
++  for (const origen of ['índice','síncrono','promesa']) {
++    const e = entorno();
++    buscar.mockClear();
++    const fallo = () => { throw Error('texto privado'); };
++    if (origen === 'índice') buscar.mockRejectedValueOnce(Error('texto privado'));
++    else e.guardar.mockImplementationOnce(origen === 'promesa' ? async () => fallo() : fallo);
++    const informe = await evaluar(e.brazo('articulo'), 'completa');
++    expect(informe.erroresPipeline).toMatchObject([{ motivo: error }]);
++    expect(informe.respuestas).toEqual([]);
++    expect(informe.reintentos).toBe(0);
++    expect(e.complete).toHaveBeenCalledTimes(origen === 'índice' ? 1 : 3);
++    expect(buscar).toHaveBeenCalledTimes(1);
++    expect(e.guardar).toHaveBeenCalledTimes(origen === 'índice' ? 0 : 1);
++  }
++});
++
++test('conserva la causa técnica y el plan pendiente, rechaza ambas fases cruzadas', async () => {
++  for (const fallo of [new BudgetExceededError(), new LlmUnavailableError('privado',{ sitio: 'conexion', clase: 'HTTP', estadoHttp: 429 }),
++    new LlmRefusalError()]) {
++    const e = entorno();
++    e.complete.mockRejectedValueOnce(fallo);
++    const salida = await e.brazo('control')(q, vi.fn());
++    expect(salida).toMatchObject({ reason: fallo instanceof BudgetExceededError ? 'presupuesto'
++      : fallo instanceof LlmRefusalError ? 'auditoria' : 'llm_no_disponible' });
++    expect(e.trazas[0]).toMatchObject({ huellaPlan: 'pendiente', fin: 'invalida' });
++  }
++  for (const etapa of ['busqueda','completa'] as const) {
++    const e = entorno(etapa);
++    await e.brazo('control', etapa === 'busqueda' ? 'completa' : 'busqueda')(q, vi.fn());
++    expect(e.trazas[0]!.fin).toBe('invalida');
++  }
++  const e = entorno();
++  e.connector.getFullText = async id => bloques(id).map(b => ({ ...b, versions: [{ ...version, text: fragmento.repeat(3000) }] }));
++  e.contador.mockResolvedValue(999999);
++  expect(await e.brazo('control')(q, vi.fn())).toMatchObject({ causaTecnica: { sitio: 'cota_entrada' } });
++  expect(e.trazas[0]!.fin).toBe('invalida');
++});
++
++test('el reintento real parte de cero y el control no usa el índice', async () => {
++  const e = entorno('busqueda');
++  vi.mocked(e.connector.search).mockRejectedValueOnce(new SourceUnavailableError('boe',503));
++  const informe = await evaluar(e.brazo('articulo'), 'busqueda', e.connector);
++  expect(informe.reintentos).toBe(1);
++  expect(e.trazas.map(t => t.fin)).toEqual(['invalida','busqueda']);
++  expect(e.trazas[0]!.bolsas).toEqual([]);
++  expect(informe.respuestas[0]!.candidatasPipeline).toEqual(e.trazas[1]!.candidatas);
++  expect(buscar).toHaveBeenCalledTimes(1);
++});
++
++test('la misma función no comparte consultas ni trazas entre llamadas concurrentes o sucesivas', async () => {
++  const e = entorno();
++  const run = e.brazo('articulo');
++  const espera = Promise.withResolvers<void>();
++  buscar.mockImplementationOnce(async () => { await espera.promise; return { version: 1, resultados: [] }; });
++  const primero = run(q, vi.fn());
++  await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(1));
++  const otra = { ...q, question: 'Otra' };
++  e.complete.mockResolvedValueOnce(JSON.stringify({ ...plan, keyTerms: ['pactada'] }));
++  await run(otra, vi.fn());
++  espera.resolve();
++  await primero;
++  await run(q, vi.fn());
++  expect(buscar.mock.calls.map(([,c]) => c.texto)).toEqual(['duración','pactada','duración']);
++  expect(e.trazas.map(t => t.huellaEntrada)).toEqual([hash(otra),hash(q),hash(q)]);
++  expect(e.trazas.map(t => t.consulta!.total)).toEqual([4,0,4]);
++  expect(e.trazas[1]!.huellaPlan).toEqual(e.trazas[2]!.huellaPlan);
++  expect(e.trazas[0]!.huellaPlan).not.toEqual(e.trazas[2]!.huellaPlan);
++});
++
++test('si guardar rechaza queda inválida incluso la copia retenida y no se repite el intento', async () => {
++  const e = entorno();
++  const guardar = vi.fn(async (t: TrazaArticulo) => {
++    e.trazas.push(t);
++    await Promise.resolve();
++    throw Error('contenido privado');
++  });
++  const run = crearBrazoArticulo(pool, e.deps, 'articulo', guardar, 'completa');
++  await expect(run(q, vi.fn())).rejects.toThrow(error);
++  expect(e.trazas.map(t => t.fin)).toEqual(['invalida']);
++  expect(guardar).toHaveBeenCalledTimes(1);
++  expect(buscar).toHaveBeenCalledTimes(1);
++});
++
++test('descarta inconsistencias internas aunque se repitan en los dos brazos', async () => {
++  const [a,b] = await par();
++  const cambios: ((t: TrazaArticulo) => void)[] = [
++    t => { t.bolsas[0]!.bolsa.push(t.bolsas[0]!.bolsa[0]!); },
++    t => { t.bolsas[0]!.normaId = 'cambiada'; }, t => { t.busquedas = []; },
++    t => { t.seleccionadas = 3; }, t => { t.seleccionadas = 0; },
++    t => { t.candidatas = []; }, t => { t.huellaPlan = null; },
++    t => { t.desenlace = 'fecha'; }, t => { t.desenlace = 'fallo'; },
++    t => { t.huellaPlan = 'pendiente'; }, t => { t.maxEvidence = 0; },
++    t => { t.etapa = 'busqueda'; }, t => { t.desenlace = 'corte'; t.fin = 'busqueda'; },
++  ];
++  for (const cambiar of cambios) {
++    const copia = structuredClone([a,b] as const);
++    copia.forEach(cambiar);
++    expect(() => comprobarParArticulo(...copia), String(cambiar)).toThrow(error);
++  }
++  const sin = await par(entorno(), { ...q, question: 'Fecha 2001-01-01' });
++  sin.forEach(t => { t.conTerminos = true; });
++  expect(() => comprobarParArticulo(...sin)).toThrow(error);
++});
++
++test('no convierte el rechazo del modelo tras planificar en abstención ordinaria', async () => {
++  const e = entorno();
++  e.complete.mockResolvedValueOnce(JSON.stringify(plan)).mockRejectedValueOnce(new LlmRefusalError());
++  expect(await e.brazo('control')(q, vi.fn())).toMatchObject({ reason: 'auditoria' });
++  expect(e.trazas[0]).toMatchObject({ fin: 'invalida', huellaPlan: hash(plan) });
++});
++
++test('exige brazo y etapa válidos antes de planificar', async () => {
++  const e = entorno();
++  for (const [brazo,etapa] of [['control',undefined],['otro','completa']]) {
++    const run = crearBrazoArticulo(pool,e.deps,brazo as Brazo,e.guardar,etapa as Etapa);
++    await expect(run(q,vi.fn())).rejects.toThrow(error);
++  }
++  expect(e.complete).not.toHaveBeenCalled();
++});
++
++// El contraste comprueba cada brazo aunque su pareja sea estructuralmente válida.
++test('no acepta renombrar un brazo, truncar la selección o certificar un corte sin evidencia', async () => {
++  const [a,b] = await par();
++  for (const [primero,segundo] of [
++    [{ ...a, brazo: 'articulo' }, b], [a,{ ...b, brazo: 'control' }],
++    [{ ...a, fin: 'invalida' },b], [{ ...a, seleccionadas: 0 },b],
++    [{ ...a, maxEvidence: 1 }, { ...b, maxEvidence: 1 }],
++    [{ ...a, maxEvidence: 3, seleccionadas: 3 }, { ...b, maxEvidence: 3 }],
++  ] as const) {
++    expect(() => comprobarParArticulo(primero,segundo)).toThrow(error);
++  }
++  const [c,d] = await par(entorno('busqueda'));
++  expect(() => comprobarParArticulo(c,{ ...d, seleccionadas: 0 })).toThrow(error);
++  expect(() => comprobarParArticulo(c,{ ...d, desenlace: 'abstencion', fin: 'normal' })).toThrow(error);
++});
++
++test('exige fecha única, identidad distinta y bolsa para la candidata sin bloques', async () => {
++  const e = entorno();
++  e.connector.search = async () => [{ ...norma, id: 'sin' }, norma];
++  e.connector.getFullText = async id => id === 'sin' ? [] : bloques(id);
++  const [a,b] = await par(e);
++  comprobarParArticulo(a,b);
++  expect(b.preferencias[0]).toEqual({ normaId: 'sin', ids: [] });
++  expect(b.consulta!.posiciones).toHaveLength(2);
++  for (const t of [a,b]) t.bolsas[0]!.refDate = '2000-01-01';
++  expect(() => comprobarParArticulo(a,b)).toThrow(error);
++  for (const t of [a,b]) {
++    t.bolsas[0]!.refDate = refDate;
++    t.bolsas[0]!.normaId = norma.id;
++    t.candidatas[0] = norma.id;
++  }
++  b.preferencias[0]!.normaId = norma.id;
++  expect(() => comprobarParArticulo(a,b)).toThrow(error);
++});
++
++test('auditoría ordinaria, corte y error técnico conservan desenlaces distintos', async () => {
++  const e = entorno();
++  e.complete.mockResolvedValueOnce(JSON.stringify(plan))
++    .mockResolvedValueOnce(JSON.stringify({ responde: true, refs: ['E1'], fragmento, motivo: 'sí' }))
++    .mockResolvedValueOnce('Una respuesta sin referencias.');
++  expect(await e.brazo('control')(q,vi.fn())).toMatchObject({ reason: 'auditoria' });
++  expect(e.trazas[0]).toMatchObject({ fin: 'normal', desenlace: 'abstencion' });
++  const f = entorno('busqueda');
++  f.complete.mockRejectedValueOnce(new LlmUnavailableError('privado'));
++  await f.brazo('control')(q, vi.fn());
++  expect(f.trazas[0]).toMatchObject({ fin: 'invalida', desenlace: 'fallo' });
++});
++
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index e11d766..84dbbdb 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -1031,3 +1031,173 @@ test('el pipeline usa Sonnet solo para redactar y mantiene Haiku para planificar
+     'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-sonnet-5-5',
+   ]);
+ });
++
++const invalido = 'Intento de orden de artículos inválido';
++const sha = (s: string) => createHash('sha256').update(s).digest('hex');
++const historica = parseIsoDate('2015-01-02');
++const redaccion = (text: string, fechaVigencia = historica) => ({
++  idNorma: 'reforma', fechaVigencia, fechaPublicacion: historica, text,
++});
++const muestra = (blockId: string, titulo = 'Artículo 1', text = 'La vivienda en régimen de alquiler.') => ({
++  source: 'boe' as const, normaId: lau.id, blockId, titulo, versions: [redaccion(text)],
++});
++
++function ensayo() {
++  const { deps, emit, complete, connector } = setup();
++  const bloques = [muestra('primero'), muestra('a1-2', 'Artículo 15 ter'), muestra('firma')];
++  connector.getFullText = async () => bloques;
++  deps.maxEvidence = 1;
++  return { deps, emit, complete, connector, bloques };
++}
++
++test('la preferencia decide el empate antes del corte, sin cambiar el control ni los objetos originales', async () => {
++  const ejecutar = async (preferencias?: string[]) => {
++    const { deps, emit, complete, connector, bloques } = ensayo();
++    const antes = structuredClone(bloques);
++    const ordenar = vi.fn(async () => preferencias ?? []);
++    if (preferencias) deps.ordenArticulosEval = ordenar;
++    const final = await runQuestion(q, deps, emit);
++    expect(bloques).toStrictEqual(antes);
++    expect(ordenar).toHaveBeenCalledTimes(preferencias ? 1 : 0);
++    const eventos = emit.mock.calls.flat();
++    return { final, eventos, peticiones: JSON.stringify(complete.mock.calls).replace(/id=\\"[a-f0-9]{8}/g, "id"), consultas: vi.mocked(connector.search).mock.calls };
++  };
++  const control = await ejecutar();
++  expect(await ejecutar([])).toStrictEqual(control);
++  const ids = (e: typeof control) => e.eventos.filter(v => v.type === 'evidencia').map(v => v.blockId);
++  expect(ids(control)).toEqual(['primero']);
++  expect(ids(await ejecutar(['a1-2']))).toEqual(['a1-2']);
++});
++
++test('proyecta el empate a fecha y el menor final posterior, sin compartir plan, bolsa ni redacción', async () => {
++  const { deps, emit, complete, bloques } = ensayo();
++  const text = '  Más\n vivienda con acento á y a\u0301. ';
++  const elegida = redaccion(text);
++  const hasta = parseIsoDate('2017-01-01');
++  bloques[0]!.versions = [redaccion('futuro', today), { ...elegida, idNorma: 'a', text: 'z' }, elegida,
++    redaccion('otra', hasta), redaccion('anterior', fechaA01)];
++  const efectivo = { ...plan, refDate: historica };
++  complete.mockResolvedValueOnce(JSON.stringify(efectivo));
++  const observar = vi.fn(async () => {});
++  deps.observarPlanEval = observar;
++  deps.ordenArticulosEval = async entrada => {
++    expect(observar).toHaveBeenCalledExactlyOnceWith(sha(JSON.stringify(efectivo)));
++    expect(entrada).toStrictEqual({
++      normaId: lau.id, refDate: historica, marcaFicha: lau.fechaActualizacion, copiaDerogada: false,
++      keyTerms: plan.keyTerms, bolsa: [
++        { blockId: 'primero', version: { idNorma: 'reforma', fechaVigencia: historica, fechaPublicacion: historica, hasta, huellaPasaje: sha(text) } },
++        { blockId: 'a1-2', version: { idNorma: 'reforma', fechaVigencia: historica, fechaPublicacion: historica, hasta: null, huellaPasaje: sha(bloques[1]!.versions[0]!.text) } },
++      ],
++    });
++    entrada.keyTerms.length = 0;
++    entrada.bolsa[0]!.version!.idNorma = 'alteración';
++    entrada.bolsa.reverse()[0]!.blockId = 'otro';
++    return [];
++  };
++  await runQuestion({ ...q, question: 'Vivienda el 2015-01-02' }, deps, emit);
++  expect(emit.mock.calls.flat()).toContainEqual(expect.objectContaining({
++    type: 'evidencia', blockId: 'primero', idNorma: 'reforma', huellaPasaje: sha(text),
++  }));
++  expect(complete.mock.calls[1]![0].messages[0]!.content).toContain(text.trim());
++});
++
++test('respeta número explícito, sufijo y pregunta autónoma incluso con términos vacíos', async () => {
++  for (const [question, ids] of [['Artículo 1', ['primero']], ['Otra', ['a1-2']], ['Artículo 8', []]] as const) {
++    const { deps, complete, emit } = ensayo();
++    complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: 'Artículo 15 ter', keyTerms: [] }));
++    const ordenar = vi.fn<NonNullable<RunDeps['ordenArticulosEval']>>(async () => []);
++    await runQuestion({ ...q, question }, { ...deps, ordenArticulosEval: ordenar }, emit);
++    expect(ordenar).toHaveBeenCalledTimes(1);
++    expect(ordenar.mock.calls[0]![0].bolsa.map(b => b.blockId)).toEqual(ids);
++  }
++});
++
++test('omite futuro, blanco y suprimido, conserva el resto y comparte el tope entre normas homónimas', async () => {
++  const { deps, connector, emit, bloques } = ensayo();
++  const futura = muestra('futura');
++  futura.versions = [redaccion('no', parseIsoDate('2099-01-01'))];
++  const base = [futura, muestra('blanco', undefined, '   '), muestra('baja', undefined, 'Artículo 1 (Suprimido)'), ...bloques];
++  connector.search = async () => [lau, ley30];
++  connector.getMetadata = async id => ({ ...lau, id });
++  connector.getFullText = async id => id === lau.id ? base : bloques.map(b => ({ ...b, normaId: id }));
++  const ordenar = vi.fn<NonNullable<RunDeps['ordenArticulosEval']>>(async entrada => {
++    expect(entrada.keyTerms).toEqual(plan.keyTerms);
++    entrada.keyTerms.pop();
++    if (entrada.normaId === ley30.id) return ['a1-2'];
++    expect(entrada.bolsa[0]!.version).toBeNull();
++    return ['baja', 'futura'];
++  });
++  await runQuestion({ ...q, question: 'Artículos 1 y 15 ter' }, { ...deps, ordenArticulosEval: ordenar, maxEvidence: 3 }, emit);
++  expect(ordenar).toHaveBeenCalledTimes(2);
++  expect(ordenar.mock.calls[1]![0].bolsa).toHaveLength(2);
++  const eventos = emit.mock.calls.flat();
++  expect(eventos.filter(e => e.type === 'fetching').map(e => e.blockId)).toEqual(['baja','futura','blanco','primero','a1-2','a1-2']);
++  expect(eventos.filter(e => e.type === 'evidencia').map(e => [e.normaId,e.blockId])).toEqual([
++    [lau.id,'primero'], [lau.id,'a1-2'], [ley30.id,'a1-2'],
++  ]);
++});
++
++test.each([true, false])('aplica las guardas de anulación y derogación sin fecha, anulada=%s', async anulada => {
++  const { deps, connector, emit } = ensayo();
++  connector.getMetadata = async () => ({ ...lau, anulada, derogada: true });
++  const ordenar = vi.fn<NonNullable<RunDeps['ordenArticulosEval']>>(async () => ['primero']);
++  const final = await runQuestion(q, { ...deps, ordenArticulosEval: ordenar }, emit);
++  expect(ordenar.mock.calls[0]![0].copiaDerogada).toBe(true);
++  expect(final).toMatchObject({ reason: 'sin_evidencia', message: anulada
++    ? 'No he encontrado evidencia vigente suficiente para responder.' : 'El BOE señala una norma derogada sin fecha de derogación.' });
++});
++
++test.each([['otro'], ['firma'], ['primero','primero'], [''], [' '], [1], [null], [], ['primero', 'otro']].map(ids => ({ ids })))(
++  'rechaza antes de recorrer preferencias mal formadas $ids', async ({ ids }) => {
++    const { deps, emit, complete } = ensayo();
++    deps.ordenArticulosEval = async () => (ids.length ? ids : 'primero') as string[];
++    await expect(runQuestion(q, deps, emit)).rejects.toThrow(invalido);
++    expect(complete).toHaveBeenCalledTimes(1);
++    expect(emit.mock.calls.flat().some(e => e.type === 'fetching')).toBe(false);
++  });
++
++test.each(['duplicado','ajeno','ficha'])('rechaza la base inválida por %s antes de ordenar', async tipo => {
++  const { deps, bloques, emit, connector } = ensayo();
++  if (tipo === 'duplicado') bloques.push(bloques[0]!);
++  if (tipo === 'ajeno') bloques[0]!.normaId = ley30.id;
++  if (tipo === 'ficha') connector.getMetadata = async () => ley30;
++  const ordenar = vi.fn(async () => []);
++  await expect(runQuestion(q, { ...deps, ordenArticulosEval: ordenar }, emit)).rejects.toThrow(invalido);
++  expect(ordenar).not.toHaveBeenCalled();
++});
++
++test('comunica null solo al no precisar fecha y no ordena', async () => {
++  const { deps, emit } = ensayo();
++  const observarPlanEval = vi.fn();
++  const ordenArticulosEval = vi.fn();
++  expect(await runQuestion(consultaA01, { ...deps, observarPlanEval, ordenArticulosEval }, emit)).toMatchObject({ reason: 'fecha_por_precisar' });
++  expect(observarPlanEval).toHaveBeenCalledExactlyOnceWith(null);
++  expect(ordenArticulosEval).not.toHaveBeenCalled();
++});
++
++test.each(['ordenArticulosEval','observarPlanEval'] as const)('aísla fallos síncronos y asíncronos de %s', async nombre => {
++  const fallo = () => { throw new BudgetExceededError('privado'); };
++  for (const callback of [fallo, async () => fallo()]) {
++    const { deps, emit, complete, connector } = ensayo();
++    deps[nombre] = callback;
++    await expect(runQuestion(q, deps, emit)).rejects.toThrow(new Error(invalido));
++    expect(complete).toHaveBeenCalledTimes(1);
++    expect(connector.search).toHaveBeenCalledTimes(Number(nombre === 'ordenArticulosEval'));
++  }
++});
++
++test('rechaza un identificador en blanco incluso si nadie lo prefiere', async () => {
++  const { deps, bloques, emit } = ensayo();
++  bloques[0]!.blockId = '  ';
++  await expect(runQuestion(q, { ...deps, ordenArticulosEval: async () => [] }, emit)).rejects.toThrow(invalido);
++});
++
++test('la siguiente vigencia es la mínima aunque el conector entregue los cambios en orden creciente', async () => {
++  const { deps, bloques, emit, complete } = ensayo();
++  const hasta = parseIsoDate('2017-01-01');
++  bloques[0]!.versions.push(redaccion('segunda', hasta), redaccion('tercera', today));
++  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: historica }));
++  const ordenar = vi.fn<NonNullable<RunDeps['ordenArticulosEval']>>(async () => []);
++  await runQuestion({ ...q, question: 'Vivienda el 2015-01-02' }, { ...deps, ordenArticulosEval: ordenar }, emit);
++  expect(ordenar.mock.calls[0]![0].bolsa[0]!.version!.hasta).toBe(hasta);
++});
