@@ -29,7 +29,7 @@ export function elegirCommits(log, explicito) {
 
 /** Primer candidato fuera del repo; así Claude no carga los ganchos del proyecto (A16-06). */
 export function directorioFueraDe(raiz, candidatos) {
-  const dentro = (dir) => { const r = path.relative(raiz, dir); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
+  const dentro = (dir) => { const r = path.relative(raiz, dir); return !path.isAbsolute(r) && r !== ".." && !r.startsWith(`..${path.sep}`); };
   const fuera = candidatos.find((dir) => !dentro(dir));
   if (!fuera) throw new Error(`todos los directorios temporales están dentro del repo: ${candidatos.join(", ")}`);
   return fuera;

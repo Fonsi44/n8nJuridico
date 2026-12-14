@@ -58,4 +58,6 @@ test("el directorio aislado del revisor nunca queda dentro del repo (A16-06)", a
   assert.equal(directorioFueraDe("/repo", ["/tmp"]), "/tmp");
   assert.equal(directorioFueraDe("/repo", ["/repo-otro"]), "/repo-otro"); // mismo prefijo, otro directorio
   assert.throws(() => directorioFueraDe("/repo", ["/repo", "/repo/a"]), /dentro del repo/);
+  // un nombre que empieza por «..» sigue dentro (verificación del coordinador de 2afe42f)
+  assert.equal(directorioFueraDe("/simulacion", ["/simulacion/..datos", "/tmp/salida"]), "/tmp/salida");
 });
