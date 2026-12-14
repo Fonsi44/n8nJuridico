@@ -51,9 +51,9 @@ En D4-FIRMA, Chrome quitó `open` y entregó `close` tras reabrir. Prueba con `f
 La clave de React reinició el nombre de copia en Word. Repite con `PRUEBA_CONEXIONES=1`.
 En MFA un 503 puede llegar tras confirmar. Comprueba el DOM al continuar y al reabrir antes de `close`.
 
-D3-HORAS-UI perdió el foco en Chrome durante el guardado. Comprueba el foco antes, durante y
-después del refresco y contrasta la misma minuta en vista previa y exportación. En F2 un entero
+D3-HORAS-UI perdió el foco en Chrome al guardar. Comprueba el foco antes, durante y después del refresco y contrasta la misma minuta en vista previa y exportación. En F2 un entero
 puede ser el prefijo de un sufijo, un intervalo o el número de una ley. Cambia espacios, ordinales,
-acentos y guiones. Intenta elegir el artículo erróneo incluso si la aplicación no lo elige sola. En F2-CATALOGOB, contrasta cada prefijo también con las fichas que lo omiten. Comprueba qué ambigüedades se pierden al recortar la lista y qué opciones hereda pg al construir el cliente.
+acentos y guiones. Intenta elegir el artículo erróneo incluso si la aplicación no lo elige sola. En F2-CATALOGO contrasta cada prefijo con títulos completos incluso sin punto y con las fichas que lo omiten. Comprueba qué ambigüedades se pierden al recortar la lista y qué opciones hereda pg al construir el cliente.
+La copia del BOE incluye ids autonómicos como `BOA-d-2006-90022`. Prueba sus bloques y homónimos aunque solo se elijan destinos estatales.
 
 D4-FIRMAB perdió una revisión al permutar claves de un objeto idéntico. Contrasta el constructor y el analizador. En F4-LIMITE, `structuredClone` convirtió Buffer en Uint8Array. Verifica los bytes a ambos lados de la copia. Ver [[encargos-codex]].
