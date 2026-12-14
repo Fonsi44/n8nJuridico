@@ -1,0 +1,105 @@
+modo=completo filas=528210 total_B=25769803776 libre_pct=72 limite_MiB=5120 vm_B=8306143232
+inicio 2026-12-14T11:50:28Z nombre=t57pd274e0fa7c5cc95533
+none 0 true volume:/var/lib/postgresql/data
+Filesystem     1K-blocks     Used Available Use% Mounted on
+/dev/vdb1      102624184 51406912  45958112  53% /var/lib/postgresql/data
+shm              4456448     1052   4455396   1% /dev/shm
+MemTotal:        8111468 kB
+MemAvailable:    7252584 kB
+fila 1 0a153fffc5da7fc98122645f3c6362ec5848d1260dacc920e3100a070c9216c0 adf2a1f7d0f11a3a514bc5fdd221a0626aff5d4eac92ec98fbad5c281bf72e09
+filas 50000 rssMáximoKiB 156080
+filas 100000 rssMáximoKiB 182896
+filas 150000 rssMáximoKiB 193120
+filas 200000 rssMáximoKiB 207344
+filas 250000 rssMáximoKiB 216256
+fila 264105 76247a65962794360a49132a8c2fdf5d7fbe9d113ab95103496073ceb337b595 b79a022653d2f6f9f8fb9f0b35e2f95a3560b8b9c9c4ae2fa0dfb22fb5254080
+filas 300000 rssMáximoKiB 227184
+filas 350000 rssMáximoKiB 229840
+filas 400000 rssMáximoKiB 239184
+filas 450000 rssMáximoKiB 241184
+filas 500000 rssMáximoKiB 250624
+fila 528210 3a2062fc2e857f82c878c7c010ece7f8a215c7b215eb550620f50b3b576afada fa44fab15c59fd9344c8c5b4b1fcfa6e9acd4bb785d7731d0a1cc04c413016e2
+filas 528210 rssMáximoKiB 250624
+total 528210 bytes 3273845601 sha256 33ae4523e325017f85bd42c7fb8f91dbff61327e3be32f697bd4797db6a5a5b3
+carga 2026-12-14T11:50:45Z
+Time: 0.079 ms
+Time: 0.045 ms
+Time: 0.037 ms
+Time: 0.025 ms
+Time: 0.042 ms
+motor|17.12 (Debian 17.12-1.pgdg13+1)|1.0.0|160MB|4GB|2
+Time: 2.492 ms
+control|528210|528210|528210|1|528210|3072|3072|6148|6148|0
+Time: 3472.526 ms (00:03.473)
+fila|1|0a153fffc5da7fc98122645f3c6362ec5848d1260dacc920e3100a070c9216c0|adf2a1f7d0f11a3a514bc5fdd221a0626aff5d4eac92ec98fbad5c281bf72e09
+fila|264105|76247a65962794360a49132a8c2fdf5d7fbe9d113ab95103496073ceb337b595|b79a022653d2f6f9f8fb9f0b35e2f95a3560b8b9c9c4ae2fa0dfb22fb5254080
+fila|528210|3a2062fc2e857f82c878c7c010ece7f8a215c7b215eb550620f50b3b576afada|fa44fab15c59fd9344c8c5b4b1fcfa6e9acd4bb785d7731d0a1cc04c413016e2
+Time: 12.308 ms
+antes|4420714496|4420714496
+Time: 0.405 ms
+Time: 20.912 ms
+Time: 153819.812 ms (02:33.820)
+Time: 32.733 ms
+despues|4420804608|4327120896|8747925504|4327104512|t|t|0|0|16384
+Time: 1.922 ms
+Time: 13.096 ms
+Time: 0.066 ms
+Time: 0.046 ms
+Time: 10009.802 ms (00:10.010)
+control-exacto|1|1|10
+control-exacto|132053|132053|10
+control-exacto|264105|264105|10
+control-exacto|396157|396157|10
+control-exacto|528210|528210|10
+Time: 0.314 ms
+Time: 0.070 ms
+Time: 0.079 ms
+Time: 0.063 ms
+Time: 0.058 ms
+Limit (actual rows=40 loops=1)
+  Buffers: shared hit=206 read=665 written=4, local hit=83
+  InitPlan 1
+    ->  Seq Scan on consultas (actual rows=1 loops=1)
+          Filter: (origen = 1)
+          Rows Removed by Filter: 4
+          Buffers: local hit=1
+  ->  Index Scan using vecinos on t57 (actual rows=40 loops=1)
+        Order By: (v <=> (InitPlan 1).col1)
+        Buffers: shared hit=206 read=665 written=4, local hit=83
+Planning:
+  Buffers: shared read=1
+Planning Time: 0.051 ms
+Execution Time: 30.397 ms
+Time: 30.597 ms
+Time: 73.085 ms
+Time: 0.066 ms
+Time: 91.029 ms
+Time: 0.065 ms
+Time: 0.051 ms
+vecinos|40|1|40|40|0|1|1|10|10|t|t
+vecinos|40|132053|40|40|0|132053|132053|10|10|t|t
+vecinos|40|264105|40|40|1|264105|264105|10|10|t|t
+vecinos|40|396157|40|40|1|396157|396157|10|10|t|t
+vecinos|40|528210|40|40|0|528210|528210|10|10|t|t
+vecinos|100|1|100|100|5|1|1|10|10|t|t
+vecinos|100|132053|100|100|5|132053|132053|10|10|t|t
+vecinos|100|264105|100|100|6|264105|264105|10|10|t|t
+vecinos|100|396157|100|100|7|396157|396157|10|10|t|t
+vecinos|100|528210|100|100|7|528210|528210|10|10|t|t
+Time: 54.350 ms
+fin-contraste 2026-12-14T11:53:33Z
+low 0
+high 0
+max 56907
+oom 0
+oom_kill 0
+oom_group_kill 0
+5368713216
+anon 6959104
+file 5253398528
+kernel 51945472
+shmem 182001664
+intervalo_max_s 4
+muestras 62 libre_min_pct 72 pico_B 5368713216 vm_min_KiB 2746532 disco_min_KiB 37414584
+Principal idéntico. Retirados el contenedor y su único volumen.
+fin 2026-12-14T11:53:34Z rc=0
