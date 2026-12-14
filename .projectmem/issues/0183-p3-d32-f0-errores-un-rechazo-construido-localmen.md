@@ -1,0 +1,3 @@
+# #0183 P3 D32 F0-ERRORES. Un rechazo construido localmente como Proxy con getPrototypeOf que lanza puede interrumpir instanceof antes del saneamiento. El mensaje de esa segunda excepción puede acabar en eval/run.ts:582. Caso previo de código ejecutable local, no JSON. Proteger clasificación y probar el rechazo sin perder las ramas conocidas.
+
+- 2026-12-14T21:33:56Z `issue`: P3 D32 F0-ERRORES. Un rechazo construido localmente como Proxy con getPrototypeOf que lanza puede interrumpir instanceof antes del saneamiento. El mensaje de esa segunda excepción puede acabar en eval/run.ts:582. Caso previo de código ejecutable local, no JSON. Proteger clasificación y probar el rechazo sin perder las ramas conocidas. [src/pipeline/run.ts:336]
