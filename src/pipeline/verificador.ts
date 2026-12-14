@@ -43,7 +43,7 @@ export async function verificarEvidencia(
     messages: [{ role: 'user', content: writerUserMessage(question, evidence) }],
     effort: 'low',
     maxTokens: 1000,
-    jsonSchema: VERIFICACION_JSON_SCHEMA,
+    jsonSchema: { ...VERIFICACION_JSON_SCHEMA },
   }));
   if (verificacion === null) return { kind: 'salida_invalida' };
   if (!verificacion.responde) return { responde: false, evidencia: [] };

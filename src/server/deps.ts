@@ -9,6 +9,7 @@ import { createRunQuestion } from '../pipeline/run';
 import { createLocalBoeConnector } from '../sources/boe/local';
 import { createChatHandler } from './chat';
 import { createPgConversations } from './conversations';
+import { limitarEntradaChat, type ContarEntradaChat } from './limite-entrada';
 
 const MAX_EVIDENCIA = 8;
 
@@ -61,14 +62,17 @@ export function crearConectorBoe(pool: pg.Pool, fetch: typeof globalThis.fetch) 
 }
 
 /** Monta el handler del chat. Falla al montar (no al responder) si la configuración es inválida. */
-export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof fetch }) {
+export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof fetch, contarEntrada?: ContarEntradaChat }) {
   const { databaseUrl, poolMax, failedRatioThreshold } = leerConfig(env);
   const verificador = leerVerificador(env);
   const implicacion = leerImplicacion(env);
   const pool = new pg.Pool({ connectionString: databaseUrl, max: poolMax });   // no conecta hasta la primera consulta
   const spend = createPgSpendStore(pool);
-  const llm = createProvider(env, { spend });
-  const llmRedactor = createProvider(env, { spend, general: llm }, 'redactor');
+  const general = createProvider(env, { spend });
+  const redactor = createProvider(env, { spend, general }, 'redactor');
+  // createProvider ya validó el modelo general y, si hay otro proveedor, el de redacción.
+  const llm = limitarEntradaChat(general, env.LLM_MODEL!, deps.contarEntrada);
+  const llmRedactor = redactor === general ? llm : limitarEntradaChat(redactor, env.LLM_REDACTOR_MODEL!, deps.contarEntrada);
   const boe = crearConectorBoe(pool, deps.fetch);
   const runQuestion = createRunQuestion({
     llm, llmRedactor, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,

@@ -49,7 +49,7 @@ export async function comprobarImplicacion(
     messages: [{ role: 'user', content: JSON.stringify({ pregunta, frases: entradas }) }],
     effort: 'low',
     maxTokens: 2000,
-    jsonSchema: IMPLICACION_JSON_SCHEMA,
+    jsonSchema: { ...IMPLICACION_JSON_SCHEMA },
   }));
   if (salida === null || salida.frases.length !== entradas.length) return { kind: 'salida_invalida' };
   const decisiones = new Map(salida.frases.map(({ indice, deduce }) => [indice, deduce]));

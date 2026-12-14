@@ -17,9 +17,12 @@ export interface LlmProvider {
 }
 
 export interface LlmFailureCause {
-  sitio: 'conexion' | 'gasto' | 'limite_salida';
+  sitio: 'conexion' | 'gasto' | 'limite_salida' | 'cota_entrada' | 'contador_tokens';
   clase: string;
   estadoHttp: number | null;
+  entradaEstimada?: number;
+  limite?: number;
+  tokensEntrada?: number;
 }
 
 export class LlmUnavailableError extends Error {

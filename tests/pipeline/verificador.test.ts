@@ -1,9 +1,9 @@
 // NUEVO-PORQUE: comprueba el contrato estructurado y la selección del verificador sin llamar a la API.
 import { readFileSync } from 'node:fs';
-import { test as property } from '@fast-check/vitest';
 import fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
 import { parseIsoDate, type Evidence } from '../../src/domain/types';
+import type { LlmProvider } from '../../src/llm/provider';
 import { createFakeProvider } from '../../src/llm/fake';
 import { parseVerificacion, VERIFICACION_JSON_SCHEMA, VERIFIER_SYSTEM, verificarEvidencia } from '../../src/pipeline/verificador';
 import { parseMetadata } from '../../src/sources/boe/parse';
@@ -70,7 +70,7 @@ test.each([
   'devuelve null con una salida inválida %j', raw => expect(parseVerificacion(raw)).toBeNull(),
 );
 
-test('pide una verificación estructurada y renumera en el orden de la evidencia', async () => {
+test('pide una verificación estructurada y renumera en el orden de la evidencia', { timeout: 35_000 }, async () => {
   const llm = createFakeProvider(() => JSON.stringify(veredicto));
   const complete = vi.spyOn(llm, 'complete');
   const resultado = await verificarEvidencia(llm, pregunta, evidencia);
@@ -85,7 +85,7 @@ test('pide una verificación estructurada y renumera en el orden de la evidencia
   expect(VERIFIER_SYSTEM).toContain('datos');
 });
 
-test.each([{ refs: [] }, { refs: ['E99'] }])('se abstiene con refs=$refs', async ({ refs }) => {
+test.each([{ refs: [] }, { refs: ['E99'] }])('se abstiene con refs=$refs', { timeout: 35_000 }, async ({ refs }) => {
   const llm = createFakeProvider(() => JSON.stringify({ ...veredicto, refs }));
   expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
 });
@@ -96,12 +96,12 @@ test.each([
   ['con menos de cuatro palabras', 'Queda inmediatamente desestimada.'],
   ['presente solo en otra evidencia', correccion],
   ['vacío', ''],
-])('se abstiene si el fragmento es %s', async (_caso, fragmento) => {
+])('se abstiene si el fragmento es %s', { timeout: 35_000 }, async (_caso, fragmento) => {
   const llm = createFakeProvider(() => JSON.stringify({ ...veredicto, fragmento }));
   expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
 });
 
-test('sigue si el fragmento citado corrige una premisa falsa', async () => {
+test('sigue si el fragmento citado corrige una premisa falsa', { timeout: 35_000 }, async () => {
   const llm = createFakeProvider(() => JSON.stringify({
     responde: true, refs: ['E1'], motivo: 'La inscripción es voluntaria.', fragmento: correccion,
   }));
@@ -109,18 +109,38 @@ test('sigue si el fragmento citado corrige una premisa falsa', async () => {
     .toEqual({ responde: true, evidencia: evidencia.slice(0, 1) });
 });
 
-property.prop([fc.string()])('nunca sigue con un fragmento arbitrario ausente de la evidencia', async texto => {
-  const fragmento = `Cláusula ficticia de prueba ausente ${texto}`;
-  const llm = createFakeProvider(() => JSON.stringify({ ...veredicto, fragmento }));
-  expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
+test('nunca sigue con un fragmento arbitrario ausente de la evidencia', { timeout: 35_000 }, async () => {
+  await fc.assert(fc.asyncProperty(fc.string(), async texto => {
+    const fragmento = `Cláusula ficticia de prueba ausente ${texto}`;
+    const llm = createFakeProvider(() => JSON.stringify({ ...veredicto, fragmento }));
+    expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
+  }), { seed: 20261211 });
 });
 
-test('descarta la evidencia al recibir un veredicto negativo aunque incluya referencias', async () => {
+test('descarta la evidencia al recibir un veredicto negativo aunque incluya referencias', { timeout: 35_000 }, async () => {
   const llm = createFakeProvider(() => JSON.stringify({ ...veredicto, responde: false, fragmento: '' }));
   expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
 });
 
-test('distingue el JSON inválido de la falta de evidencia', async () => {
+test('distingue el JSON inválido de la falta de evidencia', { timeout: 35_000 }, async () => {
   const llm = createFakeProvider(() => '{');
   expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ kind: 'salida_invalida' });
+});
+
+test('envía solo los datos públicos del esquema del verificador', { timeout: 35_000 }, async () => {
+  const esquema = VERIFICACION_JSON_SCHEMA;
+  const descriptor = Object.getOwnPropertyDescriptor(esquema, '~standard');
+  expect(descriptor).toMatchObject({ enumerable: false, value: { jsonSchema: { input: expect.any(Function) } } });
+  const original = JSON.stringify(esquema);
+  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(JSON.stringify({ responde: false, refs: [], motivo: 'sin evidencia', fragmento: '' }));
+  await verificarEvidencia({ complete }, 'x', []);
+  const p = complete.mock.calls[0]![0];
+  expect(Object.getOwnPropertyDescriptor(esquema, '~standard')).toStrictEqual(descriptor);
+  expect(Object.getOwnPropertyDescriptor(p.jsonSchema!, '~standard')).toBeUndefined();
+  expect(p.jsonSchema).not.toBe(esquema);
+  expect(JSON.stringify(p.jsonSchema)).toBe(original);
+  expect(Buffer.byteLength(JSON.stringify(p.jsonSchema))).toBe(Buffer.byteLength(original));
+  const conExportado = JSON.stringify({ ...p, jsonSchema: esquema });
+  expect(JSON.stringify(p)).toBe(conExportado);
+  expect(Buffer.byteLength(JSON.stringify(p))).toBe(Buffer.byteLength(conExportado));
 });

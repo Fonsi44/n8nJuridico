@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 import type { AnthropicClient } from '../../src/llm/anthropic';
 import { createMemorySpendStore, type SpendReservation } from '../../src/llm/budget';
 import { createFakeProvider } from '../../src/llm/fake';
+import { limitarEntradaChat } from '../../src/server/limite-entrada';
 import {
   ANTHROPIC_MODELOS_PERMITIDOS,
   BudgetExceededError,
@@ -558,3 +559,32 @@ test('Sonnet comparte el saldo consumido por Haiku', async () => {
   await expect(redactor.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
   expect(f.create).toHaveBeenCalledTimes(1);
 });
+
+test.each(['exceso', 'fallo', 'ausencia', 'inválido', 'circular', 'función'])(
+  'el corte por %s no reserva ni consume y mantiene el gasto anterior', { timeout: 35_000 }, async caso => {
+    const f = fixture();
+    const general = f.start();
+    await general.complete(args);
+    const anterior = await f.spend.totalEur();
+    expect(anterior).toBeGreaterThan(0);
+    f.reserve.mockClear();
+    f.create.mockClear();
+    f.settle.mockClear();
+    const p = { ...args, messages: [{ ...args.messages[0]!, content: 'a'.repeat(100_000) }] };
+    if (caso === 'circular') p.jsonSchema = { circular: p };
+    if (caso === 'función') p.jsonSchema = { valor: () => 'privado' };
+    const contar = vi.fn(async () => {
+      if (caso === 'fallo') throw new Error('privado');
+      return caso === 'inválido' ? -1 : 95_001;
+    });
+    const chat = limitarEntradaChat(general, env.LLM_MODEL, caso === 'ausencia' ? undefined : contar);
+    await expect(chat.complete(p)).rejects.toBeInstanceOf(LlmUnavailableError);
+    expect(contar).toHaveBeenCalledTimes(['exceso', 'fallo', 'inválido'].includes(caso) ? 1 : 0);
+    expect(f.reserve).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.createBeta).not.toHaveBeenCalled();
+    expect(f.settle).not.toHaveBeenCalled();
+    expect(f.release).not.toHaveBeenCalled();
+    expect(await f.spend.totalEur()).toBe(anterior);
+  },
+);
