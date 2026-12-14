@@ -25,6 +25,10 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
   `ctx-aislado.sb` de `sandbox-exec`. Sin él, `ctx_execute` salía a internet: la sonda dio HTTP 200, cuando el aislamiento
   de Codex corta la red. Con él no hay red exterior y solo se escribe en el trabajo, en una carpeta de datos propia por
   directorio (`~/.cache/n8njuridico/ctx/`) y en temporales. Sí llega a Postgres local. `lanzar` exige ese único MCP aislado.
+  En los worktrees de `lanzar` los ganchos del proyecto no se ejecutan (la aprobación es por ruta), así que allí a
+  `ctx_execute` solo lo contiene el perfil; en el checkout principal se comprobó en vivo que D18 lo bloquea (14/12).
+  `lanzar` copia la configuración de main al worktree con `skip-worktree` (`sincronizarConfigCodex`) e `integrar` la
+  devuelve a la versión comiteada antes de rebasar (`restaurarConfigCodex`): sin eso, el rebase fallaba.
 - **Lo que no se aplica a Codex.** La cola por gancho y `run_in_background` para `lanzar` no existen en Codex: con
   ellas el coordinador no podría lanzar. D32 tampoco, porque Codex no tiene advisor. Tampoco el Stop de D33.
   La cola, el 85 % y la verificación siguen en `codex.mjs` y en lefthook, que valen para cualquiera.

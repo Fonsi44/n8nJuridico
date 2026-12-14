@@ -17,7 +17,7 @@ import path from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, problemaMcp, esfuerzoDe,
+import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, problemaMcp, sincronizarConfigCodex, restaurarConfigCodex, esfuerzoDe,
   archivosDe, esAuditoria, esWeb, comprobarCarriles, modeloDe, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
@@ -282,6 +282,7 @@ async function lanzar(tarjeta, args) {
   const listo = comprobar(tarjeta);
   if (!listo) fallar("corrige el ENCARGO antes de lanzar");
   const { dir, inicio, encargo } = listo;
+  sincronizarConfigCodex(git, inicio.worktree, RAIZ); // D22: context-mode aislado también en worktrees antiguos
   const mcp = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { cwd: inicio.worktree, encoding: "utf8" }));
   const problema = problemaMcp(mcp);
   if (problema) fallar(`${problema}; revisa .codex/config.toml`);
@@ -425,6 +426,7 @@ function prepararIntegracion(tarjeta, main, autorClaude, temporal, indice) {
 
 function aplicarTarjeta(plan, punta) {
   const { tarjeta, worktree, base, anterior, archivo, texto } = plan;
+  restaurarConfigCodex(git, worktree); // la copia de lanzar no entra en el commit ni bloquea el rebase
   // En las ramas actuales summary.md está ignorado. Solo restaura si la rama lo versiona.
   if (git(worktree, "ls-tree", "--name-only", "HEAD", "--", RESUMEN)) {
     git(worktree, "restore", "--source=HEAD", "--staged", "--worktree", "--", RESUMEN);

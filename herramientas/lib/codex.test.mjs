@@ -811,3 +811,29 @@ test("leerTimeout acepta segundos positivos y rechaza vacío, sin valor, NaN, ce
     assert.throws(() => codex.leerTimeout(["A1", ...malo]), RangeError, malo.join(" "));
   }
 });
+
+test("la configuración de Codex copiada al worktree no impide rebasar (skip-worktree, 14/12)", async () => {
+  const { sincronizarConfigCodex, restaurarConfigCodex } = await import("./codex.mjs");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-codex-"));
+  const g = (cwd, ...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, encoding: "utf8" }).trim();
+  const principal = path.join(dir, "main"); fs.mkdirSync(path.join(principal, ".codex"), { recursive: true });
+  g(dir, "init", "-q", "-b", "main", principal);
+  fs.writeFileSync(path.join(principal, ".codex/config.toml"), "v1\n"); fs.writeFileSync(path.join(principal, ".codex/hooks.json"), "{}\n");
+  g(principal, "add", "-A"); g(principal, "commit", "-q", "-m", "base");
+  const base = g(principal, "rev-parse", "HEAD");
+  const wt = path.join(dir, "wt"); g(principal, "worktree", "add", "-q", "-b", "codex/x", wt, base);
+  fs.writeFileSync(path.join(principal, ".codex/config.toml"), "v2\n"); g(principal, "commit", "-q", "-am", "config nueva");
+  const git = (cwd, ...a) => g(cwd, ...a);
+  sincronizarConfigCodex(git, wt, principal);
+  assert.equal(fs.readFileSync(path.join(wt, ".codex/config.toml"), "utf8"), "v2\n");
+  assert.equal(g(wt, "status", "--short"), "");
+  fs.writeFileSync(path.join(wt, "a.txt"), "a\n"); g(wt, "add", "a.txt"); g(wt, "commit", "-q", "-m", "encargo");
+  restaurarConfigCodex(git, wt);
+  g(wt, "rebase", "--onto", "main", base);
+  assert.equal(fs.readFileSync(path.join(wt, ".codex/config.toml"), "utf8"), "v2\n");
+  assert.equal(g(wt, "ls-files", "-v", ".codex/config.toml").slice(0, 1), "H");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

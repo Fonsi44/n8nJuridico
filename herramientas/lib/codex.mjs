@@ -1,6 +1,6 @@
 // NUEVO-PORQUE: lógica compartida de los encargos a Codex (comprobación, prompt, recibo); la CLI está en ../codex.mjs.
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import mapa from "../carriles.json" with { type: "json" };
 import { join, matchesGlob, sep } from "node:path";
 import { setTimeout as pausa } from "node:timers/promises";
@@ -389,4 +389,28 @@ export function leerTimeout(args, porDefecto = 1800) {
     throw new RangeError(`--timeout requiere segundos positivos y finitos (recibido: ${crudo ?? "nada"})`);
   }
   return segundos;
+}
+
+const CONFIG_CODEX = [".codex/config.toml", ".codex/hooks.json"];
+
+/**
+ * Copia al worktree la configuración de Codex de main si difiere y la marca skip-worktree, para que la sesión del
+ * encargo cargue context-mode aislado (D22) sin que cuente como cambio del encargo. `git(cwd, ...args)` → stdout.
+ */
+export function sincronizarConfigCodex(git, worktree, raiz) {
+  for (const f of CONFIG_CODEX) {
+    const origen = join(raiz, f), destino = join(worktree, f);
+    if (!existsSync(origen) || (existsSync(destino) && readFileSync(origen).equals(readFileSync(destino)))) continue;
+    git(worktree, "update-index", "--skip-worktree", f);
+    copyFileSync(origen, destino);
+  }
+}
+
+/** Antes de rebasar: quita skip-worktree y devuelve la configuración a la versión comiteada (el rebase trae la de main). */
+export function restaurarConfigCodex(git, worktree) {
+  for (const f of CONFIG_CODEX) {
+    if (!git(worktree, "ls-files", "-v", "--", f).startsWith("S")) continue;
+    git(worktree, "update-index", "--no-skip-worktree", f);
+    git(worktree, "checkout", "--", f);
+  }
 }
