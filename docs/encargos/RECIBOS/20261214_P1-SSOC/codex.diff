@@ -1,0 +1,2303 @@
+diff --git a/web/lib/cuenta/oidc.ts b/web/lib/cuenta/oidc.ts
+new file mode 100644
+index 0000000..764ec52
+--- /dev/null
++++ b/web/lib/cuenta/oidc.ts
+@@ -0,0 +1,166 @@
++import { createHmac } from "node:crypto";
++import { types } from "node:util";
++import { calculateJwkThumbprint, exportJWK, jwtVerify } from "jose";
++import { z } from "zod";
++
++export type ConfianzaOidc = Readonly<{
++  despachoId: string;
++  emisor: string;
++  clienteId: string;
++  kid: string;
++  clavePublica: CryptoKey;
++  claveIndice: Buffer;
++}>;
++
++function verificaRs256(clave: CryptoKey) {
++  const algoritmo = clave.algorithm as RsaHashedKeyAlgorithm;
++  return (
++    clave.type === "public" &&
++    clave.usages.includes("verify") &&
++    algoritmo.name === "RSASSA-PKCS1-v1_5" &&
++    algoritmo.hash.name === "SHA-256" &&
++    algoritmo.modulusLength >= 2048 &&
++    clave.extractable
++  );
++}
++const texto = z.string().regex(/\S/);
++const sujetoValido = texto.max(200);
++const configuracion = z.strictObject({
++  despachoId: z.uuid(),
++  emisor: z
++    .string()
++    .regex(/^https:\/\/[^/@?#\s\\]+(?:\/[^?#\s\\]*)?$/i)
++    .refine(URL.canParse),
++  clienteId: texto,
++  kid: texto,
++  clavePublica: z.custom<CryptoKey>(types.isCryptoKey).refine(verificaRs256),
++  claveIndice: z
++    .custom<Buffer>(Buffer.isBuffer)
++    .refine((b) => b.length === 32)
++    .transform((b) => Buffer.from(b)),
++});
++
++// Zod construye un contenedor nuevo. Solo se comparte la clave pública local.
++export function capturarConfianza(c: ConfianzaOidc): ConfianzaOidc | null {
++  try {
++    return configuracion.parse(c);
++  } catch {
++    return null;
++  }
++}
++
++async function calcular(c: ConfianzaOidc, sujeto: string) {
++  const huella = await calculateJwkThumbprint(await exportJWK(c.clavePublica));
++  return createHmac("sha256", c.claveIndice)
++    .update(
++      JSON.stringify([
++        "sso/v1",
++        c.despachoId,
++        c.emisor,
++        c.clienteId,
++        c.kid,
++        huella,
++        sujeto,
++      ]),
++    )
++    .digest("hex");
++}
++
++export async function indiceSso(
++  confianza: ConfianzaOidc,
++  sujeto: string,
++): Promise<string> {
++  try {
++    const c = capturarConfianza(confianza);
++    if (c) return await calcular(c, sujetoValido.parse(sujeto));
++  } catch {
++    // No propagar errores de validación o criptografía con datos de entrada.
++  }
++  throw new Error("Identidad no válida.");
++}
++
++// jose comprueba la firma sobre bytes. Exigimos además que cada segmento
++// del JWS use su representación base64url canónica sin relleno.
++const compacto = z
++  .string()
++  .min(1)
++  .max(16_384)
++  .pipe(
++    z
++      .string()
++      .refine((token) =>
++        token
++          .split(".")
++          .every(
++            (parte) =>
++              Buffer.from(parte, "base64url").toString("base64url") === parte,
++          ),
++      ),
++  );
++const cabecera = z.strictObject({
++  alg: z.literal("RS256"),
++  kid: texto,
++  typ: z.string().optional(),
++});
++const tiempos = z.object({
++  iat: z.int(),
++  exp: z.int(),
++  nbf: z.int().optional(),
++});
++
++function plazo(datos: unknown, fecha: Date) {
++  const { iat, exp, nbf } = tiempos.parse(datos);
++  const desde = Math.max(iat, nbf ?? iat);
++  const hasta = Math.min(exp, iat + 300);
++  const instante = fecha.getTime() / 1000;
++  if (instante < desde || instante >= hasta) return null;
++  return { desde, hasta };
++}
++
++// El consumo necesita volver a contrastar el plazo con Postgres tras la firma.
++export async function verificarConPlazo(
++  confianza: ConfianzaOidc,
++  entrada: unknown,
++  nonce: string,
++  ahora: Date,
++) {
++  try {
++    const fecha = new Date(Date.prototype.getTime.call(ahora));
++    const c = capturarConfianza(confianza);
++    if (!c || !Number.isFinite(fecha.getTime())) return null;
++    const { payload, protectedHeader } = await jwtVerify(
++      compacto.parse(entrada),
++      c.clavePublica,
++      {
++        algorithms: ["RS256"],
++        issuer: c.emisor,
++        audience: c.clienteId,
++        currentDate: fecha,
++        requiredClaims: ["iss", "aud", "sub", "exp", "iat", "nonce"],
++      },
++    );
++    if (
++      cabecera.parse(protectedHeader).kid !== c.kid ||
++      payload.aud !== c.clienteId ||
++      (payload.azp !== undefined && payload.azp !== c.clienteId) ||
++      payload.nonce !== texto.parse(nonce)
++    )
++      return null;
++    const ventana = plazo(payload, fecha);
++    if (!ventana) return null;
++    const indice = await calcular(c, sujetoValido.parse(payload.sub));
++    return { indice, ...ventana };
++  } catch {
++    return null;
++  }
++}
++
++export async function verificarOidc(
++  confianza: ConfianzaOidc,
++  entrada: unknown,
++  nonce: string,
++  ahora: Date,
++): Promise<string | null> {
++  const prueba = await verificarConPlazo(confianza, entrada, nonce, ahora);
++  return prueba?.indice ?? null;
++}
+diff --git a/web/lib/cuenta/sso.ts b/web/lib/cuenta/sso.ts
+new file mode 100644
+index 0000000..a48ceaf
+--- /dev/null
++++ b/web/lib/cuenta/sso.ts
+@@ -0,0 +1,251 @@
++import { createHash, randomBytes } from "node:crypto";
++import type { PoolClient } from "pg";
++import { z } from "zod";
++import { transaccion } from "../bd/conexion";
++import {
++  capturarConfianza,
++  verificarConPlazo,
++  type ConfianzaOidc,
++} from "./oidc";
++import { sesionActual } from "./sesion";
++
++const identificador = z.uuid();
++const huella = (nonce: string) =>
++  createHash("sha256").update(nonce).digest("hex");
++const fallo = () =>
++  new Error("No se pudo completar la operación de identidad.");
++
++type Destino = { id: string; despacho_id: string; cuenta_id: string };
++
++// La localización solo propone las claves. Administración y recuperación toman
++// primero el despacho. Entre operaciones SSO se comparte esa fila y se excluyen
++// cambios en cuentas, sesión y miembros sin impedir las referencias por clave ajena.
++async function bloquearDespacho(
++  c: PoolClient,
++  despachoId: string,
++): Promise<boolean> {
++  const fila = await c.query("SELECT id FROM despachos WHERE id=$1 FOR SHARE", [
++    despachoId,
++  ]);
++  return fila.rowCount === 1;
++}
++
++async function bloquear(c: PoolClient, v: Destino) {
++  const { id, despacho_id, cuenta_id } = v;
++  if (!(await bloquearDespacho(c, despacho_id))) return null;
++  const cuenta = await c.query(
++    "SELECT id FROM cuentas WHERE id=$1 AND verificada FOR NO KEY UPDATE",
++    [cuenta_id],
++  );
++  if (!cuenta.rowCount) return null;
++  const miembro = await c.query(
++    "SELECT cuenta_id FROM miembros WHERE despacho_id=$1 AND cuenta_id=$2 FOR NO KEY UPDATE",
++    [despacho_id, cuenta_id],
++  );
++  if (!miembro.rowCount) return null;
++  const { rows } = await c.query<{ indice: string }>(
++    "SELECT indice FROM vinculos_sso WHERE id=$1 AND despacho_id=$2 AND cuenta_id=$3 FOR UPDATE",
++    [id, despacho_id, cuenta_id],
++  );
++  return rows[0];
++}
++
++export async function crearIntentoSso(
++  confianza: ConfianzaOidc,
++  vinculoId: string,
++): Promise<string | null> {
++  const local = capturarConfianza(confianza);
++  if (!local || !identificador.safeParse(vinculoId).success) return null;
++  try {
++    return await transaccion(async (c) => {
++      const {
++        rows: [v],
++      } = await c.query<Destino>(
++        "SELECT id,despacho_id,cuenta_id FROM vinculos_sso WHERE id=$1 AND despacho_id=$2",
++        [vinculoId, local.despachoId],
++      );
++      if (!v || !(await bloquear(c, v))) return null;
++      await c.query(
++        `DELETE FROM intentos_sso WHERE huella IN (
++        SELECT huella FROM intentos_sso WHERE vinculo_id=$1 AND vence<=clock_timestamp()
++        ORDER BY huella FOR UPDATE)`,
++        [v.id],
++      );
++      const nonce = randomBytes(32).toString("base64url");
++      const creado = await c.query(
++        `INSERT INTO intentos_sso(huella,vinculo_id,vence)
++        VALUES ($1,$2,clock_timestamp()+interval '5 minutes')`,
++        [huella(nonce), v.id],
++      );
++      if (creado.rowCount !== 1) throw fallo();
++      return nonce;
++    });
++  } catch {
++    throw fallo();
++  }
++}
++
++const canonico = z
++  .string()
++  .regex(/^[A-Za-z0-9_-]{43}$/)
++  .refine((valor) => {
++    const bytes = Buffer.from(valor, "base64url");
++    return bytes.length === 32 && bytes.toString("base64url") === valor;
++  });
++
++async function hora(c: PoolClient) {
++  const {
++    rows: [fila],
++  } = await c.query<{ ahora: Date }>("SELECT clock_timestamp() AS ahora");
++  return fila.ahora.getTime();
++}
++
++async function consumir(
++  c: PoolClient,
++  local: ConfianzaOidc,
++  nonce: string,
++  entrada: unknown,
++) {
++  const hash = huella(nonce);
++  const {
++    rows: [v],
++  } = await c.query<Destino>(
++    `SELECT v.id,v.despacho_id,v.cuenta_id FROM vinculos_sso v JOIN intentos_sso i ON i.vinculo_id=v.id
++     WHERE i.huella=$1 AND v.despacho_id=$2`,
++    [hash, local.despachoId],
++  );
++  if (!v) return false;
++  const vinculo = await bloquear(c, v);
++  if (!vinculo) return false;
++  const intento = await c.query(
++    "SELECT huella FROM intentos_sso WHERE huella=$1 AND vinculo_id=$2 FOR UPDATE",
++    [hash, v.id],
++  );
++  if (!intento.rowCount) return false;
++
++  // Una prueba local rechazada también agota el intento. Solo un fallo
++  // transaccional deshace el borrado. La hora se relee tras verificar y borrar.
++  const prueba = await verificarConPlazo(
++    local,
++    entrada,
++    nonce,
++    new Date(await hora(c)),
++  );
++  const {
++    rows: [borrado],
++  } = await c.query<{ vence: Date }>(
++    `DELETE FROM intentos_sso i USING vinculos_sso v
++     WHERE i.huella=$1 AND i.vinculo_id=$2 AND v.id=i.vinculo_id AND v.despacho_id=$3
++     RETURNING i.vence`,
++    [hash, v.id, local.despachoId],
++  );
++  if (!borrado) throw fallo();
++  if (!prueba || prueba.indice !== vinculo.indice) return false;
++  const vence = borrado.vence.getTime();
++  const fin = await hora(c);
++  return fin < vence && fin / 1000 >= prueba.desde && fin / 1000 < prueba.hasta;
++}
++
++export async function comprobarIntentoSso(
++  confianza: ConfianzaOidc,
++  nonce: string,
++  entrada: unknown,
++): Promise<boolean> {
++  const local = capturarConfianza(confianza);
++  if (!local || !canonico.safeParse(nonce).success) return false;
++  try {
++    return await transaccion((c) => consumir(c, local, nonce, entrada));
++  } catch {
++    throw fallo();
++  }
++}
++
++// La sesión y la titularidad pertenecen al actor, que puede ser distinto
++// de la cuenta vinculada. Ninguna de las dos identidades procede del cliente.
++async function administrable(c: PoolClient, actor: string, v: Destino) {
++  const { id, despacho_id, cuenta_id } = v;
++  const miembros = await c.query<{ cuenta_id: string; rol: string }>(
++    `SELECT cuenta_id,rol FROM miembros WHERE despacho_id=$1 AND cuenta_id IN ($2,$3)
++     ORDER BY cuenta_id FOR NO KEY UPDATE`,
++    [despacho_id, actor, cuenta_id],
++  );
++  if (!miembros.rows.some((m) => m.cuenta_id === actor && m.rol === "titular"))
++    return false;
++  if (!miembros.rows.some((m) => m.cuenta_id === cuenta_id)) return false;
++  const vinculo = await c.query(
++    "SELECT id FROM vinculos_sso WHERE id=$1 AND despacho_id=$2 AND cuenta_id=$3 FOR UPDATE",
++    [id, despacho_id, cuenta_id],
++  );
++  if (!vinculo.rowCount) return false;
++  // La cascada no debe esperar por un intento una vez decidida la autorización.
++  await c.query(
++    "SELECT huella FROM intentos_sso WHERE vinculo_id=$1 ORDER BY huella FOR UPDATE",
++    [id],
++  );
++  return true;
++}
++
++async function revocar(
++  c: PoolClient,
++  sesion: string,
++  id: string | null,
++): Promise<204 | 401 | 404> {
++  const {
++    rows: [s],
++  } = await c.query<{ actor: string }>(
++    "SELECT cuenta_id AS actor FROM sesiones WHERE huella=$1 AND vence>clock_timestamp()",
++    [sesion],
++  );
++  if (!s) return 401;
++  const {
++    rows: [v],
++  } = await c.query<Destino>(
++    "SELECT id,despacho_id,cuenta_id FROM vinculos_sso WHERE id=$1",
++    [id],
++  );
++  // Incluso sin destino hay que volver a comprobar la sesión tras las esperas.
++  const disponible = v && (await bloquearDespacho(c, v.despacho_id));
++  await c.query(
++    "SELECT id FROM cuentas WHERE id IN ($1,$2) ORDER BY id FOR NO KEY UPDATE",
++    [s.actor, v?.cuenta_id],
++  );
++  const bloqueada = await c.query(
++    "SELECT huella FROM sesiones WHERE huella=$1 AND cuenta_id=$2 FOR NO KEY UPDATE",
++    [sesion, s.actor],
++  );
++  if (!bloqueada.rowCount) return 401;
++  const permitido = disponible && (await administrable(c, s.actor, v));
++  if (permitido) {
++    const borrado = await c.query(
++      `DELETE FROM vinculos_sso v USING sesiones s
++     WHERE v.id=$1 AND v.despacho_id=$2 AND v.cuenta_id=$3
++       AND s.huella=$4 AND s.cuenta_id=$5 AND s.vence>clock_timestamp() RETURNING v.id`,
++      [v.id, v.despacho_id, v.cuenta_id, sesion, s.actor],
++    );
++    if (borrado.rowCount === 1) return 204;
++  }
++  const vigente = await c.query(
++    "SELECT huella FROM sesiones WHERE huella=$1 AND cuenta_id=$2 AND vence>clock_timestamp()",
++    [sesion, s.actor],
++  );
++  if (!vigente.rowCount) return 401;
++  if (!permitido) return 404;
++  // Con la sesión vigente y el vínculo autorizado aún bloqueado,
++  // un borrado sin fila implica que la BD no realizó la operación.
++  throw fallo();
++}
++
++export async function revocarVinculoSso(
++  vinculoId: string,
++): Promise<204 | 401 | 404> {
++  try {
++    const sesion = await sesionActual();
++    if (!sesion) return 401;
++    const id = identificador.safeParse(vinculoId);
++    return await transaccion((c) =>
++      revocar(c, sesion, id.success ? id.data : null),
++    );
++  } catch {
++    throw fallo();
++  }
++}
+diff --git a/web/migraciones/029_e_sso.sql b/web/migraciones/029_e_sso.sql
+new file mode 100644
+index 0000000..a57c755
+--- /dev/null
++++ b/web/migraciones/029_e_sso.sql
+@@ -0,0 +1,15 @@
++CREATE TABLE vinculos_sso (
++  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++  despacho_id uuid NOT NULL,
++  cuenta_id uuid NOT NULL,
++  indice text NOT NULL CHECK (indice ~ '^[0-9a-f]{64}$'),
++  UNIQUE (despacho_id, indice),
++  FOREIGN KEY (despacho_id, cuenta_id) REFERENCES miembros(despacho_id, cuenta_id) ON DELETE CASCADE
++);
++
++CREATE TABLE intentos_sso (
++  huella text PRIMARY KEY CHECK (huella ~ '^[0-9a-f]{64}$'),
++  vinculo_id uuid NOT NULL REFERENCES vinculos_sso(id) ON DELETE CASCADE,
++  vence timestamptz NOT NULL
++);
++CREATE INDEX intentos_sso_vinculo ON intentos_sso (vinculo_id);
+diff --git a/web/pruebas/cuenta-oidc.test.ts b/web/pruebas/cuenta-oidc.test.ts
+new file mode 100644
+index 0000000..26d73a3
+--- /dev/null
++++ b/web/pruebas/cuenta-oidc.test.ts
+@@ -0,0 +1,394 @@
++import { createHmac, randomBytes, randomUUID } from "node:crypto";
++import {
++  calculateJwkThumbprint,
++  exportJWK,
++  generateKeyPair,
++  SignJWT,
++  type JWTPayload,
++} from "jose";
++import { beforeAll, expect, test, vi } from "vitest";
++import {
++  indiceSso,
++  verificarOidc,
++  type ConfianzaOidc,
++} from "../lib/cuenta/oidc";
++
++const ahora = new Date("2026-01-02T03:04:05.000Z");
++const segundos = ahora.getTime() / 1000;
++const nonce = randomBytes(32).toString("base64url");
++const sujeto = " Profesional-ñ ";
++let confianza: ConfianzaOidc;
++let privada: CryptoKey;
++let segunda: Awaited<ReturnType<typeof generateKeyPair>>;
++beforeAll(async () => {
++  const [par, otro] = await Promise.all([
++    generateKeyPair("RS256"),
++    generateKeyPair("RS256"),
++  ]);
++  privada = par.privateKey;
++  segunda = otro;
++  confianza = {
++    despachoId: randomUUID(),
++    emisor: "https://id.example.test/ruta/",
++    clienteId: "cliente",
++    kid: "local1",
++    clavePublica: par.publicKey,
++    claveIndice: randomBytes(32),
++  };
++});
++
++async function esperado(c: ConfianzaOidc, sub = sujeto) {
++  const huella = await calculateJwkThumbprint(await exportJWK(c.clavePublica));
++  return createHmac("sha256", c.claveIndice)
++    .update(
++      JSON.stringify([
++        "sso/v1",
++        c.despachoId,
++        c.emisor,
++        c.clienteId,
++        c.kid,
++        huella,
++        sub,
++      ]),
++    )
++    .digest("hex");
++}
++function firmar(datos: JWTPayload = {}, cabecera = {}, clave = privada) {
++  return new SignJWT({
++    iss: confianza.emisor,
++    aud: confianza.clienteId,
++    sub: sujeto,
++    nonce,
++    iat: segundos,
++    exp: segundos + 600,
++    ...datos,
++  })
++    .setProtectedHeader({ alg: "RS256", kid: confianza.kid, ...cabecera })
++    .sign(clave);
++}
++
++test("un sujeto sin correo solo acredita el índice institucional exacto", async () => {
++  const indice = await esperado(confianza);
++  expect(
++    (await verificarOidc(confianza, await firmar(), nonce, ahora)) === indice,
++  ).toBe(true);
++  expect((await indiceSso(confianza, sujeto)) === indice).toBe(true);
++});
++
++test("la huella separa los contextos, conserva espacios y caja e ignora el correo", async () => {
++  const indice = await esperado(confianza);
++  const variantes = [
++    { despachoId: randomUUID() },
++    { emisor: "https://id.example.test" },
++    { emisor: confianza.emisor.slice(0, -1) },
++    { clienteId: "otro" },
++    { kid: "otro" },
++    { clavePublica: segunda.publicKey },
++    { claveIndice: randomBytes(32) },
++  ];
++  for (const cambio of variantes) {
++    const c = { ...confianza, ...cambio };
++    const valor = await indiceSso(c, sujeto);
++    expect(valor === (await esperado(c)) && valor !== indice).toBe(true);
++  }
++  for (const sub of [sujeto.trim(), sujeto.toLowerCase(), "ß".repeat(200)]) {
++    const valor = await indiceSso(confianza, sub);
++    expect(valor === (await esperado(confianza, sub)) && valor !== indice).toBe(
++      true,
++    );
++    expect(
++      (await verificarOidc(confianza, await firmar({ sub }), nonce, ahora)) ===
++        valor,
++    ).toBe(true);
++  }
++  for (const email of ["a@example.test", "b@example.test"]) {
++    const token = await firmar(
++      { email, azp: confianza.clienteId, nbf: segundos },
++      { typ: "JWT" },
++    );
++    expect(
++      (await verificarOidc(confianza, token, nonce, ahora)) === indice,
++    ).toBe(true);
++  }
++});
++
++async function invalido(c: ConfianzaOidc, sub: string) {
++  const error = await indiceSso(c, sub).catch((e: unknown) => e);
++  expect(
++    error instanceof Error &&
++      error.message === "Identidad no válida." &&
++      !("cause" in error),
++  ).toBe(true);
++  expect(
++    (await verificarOidc(c, await firmar({ sub }), nonce, ahora)) === null,
++  ).toBe(true);
++}
++
++test("la configuración es estricta, local y exclusiva de RS256", async () => {
++  const ec = await generateKeyPair("ES256");
++  const distinta = await generateKeyPair("RS384");
++  const corta = await crypto.subtle.generateKey(
++    {
++      name: "RSASSA-PKCS1-v1_5",
++      hash: "SHA-256",
++      modulusLength: 1024,
++      publicExponent: new Uint8Array([1, 0, 1]),
++    },
++    false,
++    ["sign", "verify"],
++  );
++  const der = await crypto.subtle.exportKey("spki", confianza.clavePublica);
++  const pss = await crypto.subtle.importKey(
++    "spki",
++    der,
++    { name: "RSA-PSS", hash: "SHA-256" },
++    true,
++    ["verify"],
++  );
++  const sinUso = await crypto.subtle.importKey(
++    "spki",
++    der,
++    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
++    true,
++    [],
++  );
++  for (const cambio of [
++    { extra: true },
++    { despachoId: "no" },
++    { kid: "" },
++    { kid: "  " },
++    { clienteId: " " },
++    { clienteId: 3 },
++    { claveIndice: randomBytes(31) },
++    { claveIndice: randomBytes(33) },
++    { claveIndice: new Uint8Array(32) },
++    { clavePublica: privada },
++    { clavePublica: corta.publicKey },
++    { clavePublica: pss },
++    { clavePublica: sinUso },
++    { clavePublica: ec.publicKey },
++    { clavePublica: distinta.publicKey },
++    {
++      clavePublica: {
++        type: "public",
++        usages: ["verify"],
++        algorithm: confianza.clavePublica.algorithm,
++      },
++    },
++    ...[
++      "http://example.test",
++      "https:example.test",
++      "https:///",
++      "relativo",
++      "https://u@example.test",
++      "https://:p@example.test",
++      "https://@example.test",
++      "https://id.test?",
++      "https://id.test#",
++      "https://id.test/?q",
++      "https://id.test/#ancla",
++      " https://id.test",
++      "https://id.test\n",
++    ].map((emisor) => ({ emisor })),
++  ])
++    await invalido({ ...confianza, ...cambio } as ConfianzaOidc, sujeto);
++  for (const sub of ["", " \t", "a".repeat(201), null, {}, 1])
++    await invalido(confianza, sub as string);
++});
++
++test("ni el contenedor ni sus bytes se vuelven a consultar o se modifican", async () => {
++  const copia = {
++    ...confianza,
++    claveIndice: Buffer.from(confianza.claveIndice),
++  };
++  const original = await esperado(copia);
++  let sub = sujeto;
++  const token = await firmar();
++  const a = indiceSso(copia, sub);
++  const b = verificarOidc(copia, token, nonce, ahora);
++  expect(
++    copia.claveIndice.equals(confianza.claveIndice) &&
++      copia.clavePublica === confianza.clavePublica,
++  ).toBe(true);
++  copia.claveIndice.fill(0);
++  Object.assign(copia, {
++    ...confianza,
++    despachoId: randomUUID(),
++    clienteId: "otro",
++    kid: "nuevo",
++    emisor: "https://otro.test",
++    clavePublica: segunda.publicKey,
++    claveIndice: randomBytes(32),
++  });
++  sub = "distinto";
++  expect(
++    (await a) === original && (await b) === original && sub !== sujeto,
++  ).toBe(true);
++  expect(
++    copia.clavePublica === segunda.publicKey && copia.kid === "nuevo",
++  ).toBe(true);
++});
++
++test("se fija el instante inicial incluso si el llamador mueve el reloj", async () => {
++  const token = await firmar();
++  for (const [inicio, final, valido] of [
++    [0, 301, true],
++    [301, 0, false],
++    [-1, 0, false],
++    [0, -1, true],
++    [NaN, 0, false],
++  ] as const) {
++    const fecha = new Date(ahora.getTime() + inicio * 1000);
++    const resultado = verificarOidc(confianza, token, nonce, fecha);
++    fecha.setTime(ahora.getTime() + final * 1000);
++    expect(((await resultado) !== null) === valido).toBe(true);
++    expect(fecha.getTime() === ahora.getTime() + final * 1000).toBe(true);
++  }
++});
++
++test("emisor, destinatario, nonce y tiempos estrictos en segundos", async () => {
++  for (const clave of ["iss", "aud", "iat", "exp", "sub", "nonce"]) {
++    for (const valor of [undefined, null, {}, false]) {
++      const t = await firmar({ [clave]: valor });
++      expect((await verificarOidc(confianza, t, nonce, ahora)) === null).toBe(
++        true,
++      );
++    }
++  }
++  for (const cambio of [
++    { iss: confianza.emisor.slice(0, -1) },
++    { iss: confianza.emisor.toUpperCase() },
++    { aud: "otro" },
++    { aud: [confianza.clienteId] },
++    { aud: [confianza.clienteId, "otro"], azp: confianza.clienteId },
++    { azp: "otro" },
++    { azp: null },
++    { nonce: "otro" },
++    { iat: segundos + 1 },
++    { iat: segundos + 1, nbf: segundos - 1 },
++    { iat: segundos - 300 },
++    { iat: segundos - 0.1 },
++    { exp: segundos + 0.5 },
++    { exp: segundos },
++    { exp: 2 ** 53 },
++    { nbf: segundos + 1 },
++    { nbf: segundos - 0.5 },
++    { nbf: "ayer" },
++  ])
++    expect(
++      (await verificarOidc(
++        confianza,
++        await firmar(cambio as JWTPayload),
++        nonce,
++        ahora,
++      )) === null,
++    ).toBe(true);
++  const limite = await firmar({ iat: segundos - 299, exp: segundos + 1 });
++  expect(
++    (await verificarOidc(
++      confianza,
++      limite,
++      nonce,
++      new Date(ahora.getTime() + 999),
++    )) !== null,
++  ).toBe(true);
++  for (const n of ["", "  ", 3])
++    expect(
++      (await verificarOidc(
++        confianza,
++        await firmar({ nonce: n }),
++        n as string,
++        ahora,
++      )) === null,
++    ).toBe(true);
++});
++
++test("firma y cabecera fijadas sin resolución por red", async () => {
++  const red = vi.spyOn(globalThis, "fetch").mockRejectedValue(Error());
++  const jwk = await exportJWK(confianza.clavePublica);
++  const url = "https://id.example.test/claves";
++  for (const cabecera of [
++    { kid: "otro" },
++    { kid: undefined },
++    { jku: url },
++    { x5u: url },
++    { jwk },
++    { x5c: ["x"] },
++    { x5t: "x" },
++    { "x5t#S256": "x" },
++  ]) {
++    expect(
++      (await verificarOidc(
++        confianza,
++        await firmar({}, cabecera),
++        nonce,
++        ahora,
++      )) === null,
++    ).toBe(true);
++  }
++  const ajeno = await firmar({}, {}, segunda.privateKey);
++  const otra = { ...confianza, clavePublica: segunda.publicKey };
++  expect((await verificarOidc(confianza, ajeno, nonce, ahora)) === null).toBe(
++    true,
++  );
++  expect(
++    (await verificarOidc(otra, ajeno, nonce, ahora)) === (await esperado(otra)),
++  ).toBe(true);
++  const hmac = await new SignJWT({
++    iss: confianza.emisor,
++    aud: confianza.clienteId,
++    sub: sujeto,
++    nonce,
++    iat: segundos,
++    exp: segundos + 10,
++  })
++    .setProtectedHeader({ alg: "HS256", kid: confianza.kid })
++    .sign(randomBytes(32));
++  for (const entrada of [
++    hmac,
++    null,
++    [],
++    1,
++    "",
++    "a.b.c",
++    { id_token: await firmar() },
++    (await firmar()) + " ",
++  ]) {
++    expect(
++      (await verificarOidc(confianza, entrada, nonce, ahora)) === null,
++    ).toBe(true);
++  }
++  expect(red.mock.calls.length).toBe(0);
++});
++
++test("el límite se aplica a la cadena compacta firmada completa", async () => {
++  const base = (await firmar({ relleno: "" })).length;
++  const cerca = Math.floor(((16384 - base) * 3) / 4);
++  const longitudes = new Set<number>();
++  for (let n = cerca - 4; n <= cerca + 4; n++) {
++    const t = await firmar({ relleno: "a".repeat(n) });
++    longitudes.add(t.length);
++    expect(
++      ((await verificarOidc(confianza, t, nonce, ahora)) !== null) ===
++        t.length <= 16384,
++    ).toBe(true);
++  }
++  expect(longitudes.has(16384)).toBe(true);
++});
++
++test("una firma con representación base64url no canónica no acredita identidad", async () => {
++  const token = await firmar();
++  const alfabeto =
++    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++  const alias =
++    token.slice(0, -1) + alfabeto[alfabeto.indexOf(token.slice(-1)) + 1];
++  expect(
++    token !== alias &&
++      Buffer.from(token.split(".")[2], "base64url").equals(
++        Buffer.from(alias.split(".")[2], "base64url"),
++      ),
++  ).toBe(true);
++  expect((await verificarOidc(confianza, alias, nonce, ahora)) === null).toBe(
++    true,
++  );
++});
+diff --git a/web/pruebas/cuenta-sso.test.ts b/web/pruebas/cuenta-sso.test.ts
+new file mode 100644
+index 0000000..a1d734d
+--- /dev/null
++++ b/web/pruebas/cuenta-sso.test.ts
+@@ -0,0 +1,1447 @@
++import { isDeepStrictEqual } from "node:util";
++import {
++  crearExpediente,
++  modificarExpediente,
++} from "../lib/expedientes/escritura";
++import { conExpediente } from "../lib/expedientes/permisos";
++import { migrar } from "../lib/bd/migraciones";
++import { cuentaActual } from "../lib/cuenta/sesion";
++import { cambiarDespacho } from "../lib/cuenta/despacho";
++import { createHash, randomBytes, randomUUID } from "node:crypto";
++import { AsyncLocalStorage } from "node:async_hooks";
++import { generateKeyPair, SignJWT } from "jose";
++import { afterAll, beforeAll, expect, test, vi } from "vitest";
++import { aleatorio, prepararEsquema } from "./aislamiento";
++import { transaccion } from "../lib/bd/conexion";
++import { nombreSesion } from "../lib/cuenta/mfa";
++import {
++  indiceSso,
++  verificarOidc,
++  type ConfianzaOidc,
++} from "../lib/cuenta/oidc";
++import {
++  comprobarIntentoSso,
++  crearIntentoSso,
++  revocarVinculoSso,
++} from "../lib/cuenta/sso";
++
++const navegador = new AsyncLocalStorage<string>();
++vi.mock("next/headers", () => ({
++  cookies: async () => ({
++    get: (nombre: string) =>
++      nombre === nombreSesion ? { value: navegador.getStore() } : undefined,
++  }),
++}));
++const digest = (s: string) => createHash("sha256").update(s).digest("hex");
++const aleatoria = () => randomBytes(32).toString("base64url");
++const esquema = aleatorio();
++let limpiar: () => Promise<void>;
++let par: Awaited<ReturnType<typeof generateKeyPair>>;
++beforeAll(async () => {
++  par = await generateKeyPair("RS256");
++  limpiar = await prepararEsquema(esquema);
++});
++afterAll(async () => {
++  await limpiar?.();
++});
++
++async function sql(texto: string, valores: unknown[] = []) {
++  return (await transaccion((c) => c.query(texto, valores))).rows;
++}
++function configurar(): ConfianzaOidc {
++  return {
++    despachoId: randomUUID(),
++    emisor: "https://id.example.test/",
++    clienteId: randomUUID(),
++    kid: "uno",
++    clavePublica: par.publicKey,
++    claveIndice: randomBytes(32),
++  };
++}
++async function cuenta() {
++  const id = randomUUID(),
++    cookie = aleatoria(),
++    correo = id + "@example.test";
++  await sql("INSERT INTO cuentas(id,correo,verificada) VALUES ($1,$2,true)", [
++    id,
++    correo,
++  ]);
++  await sql(
++    "INSERT INTO sesiones VALUES ($1,$2,clock_timestamp()+interval '1 day')",
++    [digest(cookie), id],
++  );
++  return { id, cookie, correo };
++}
++async function vincular(
++  c: ConfianzaOidc,
++  persona: Awaited<ReturnType<typeof cuenta>>,
++  rol = "miembro",
++) {
++  const id = randomUUID(),
++    sujeto = randomUUID();
++  await sql(
++    "INSERT INTO miembros(despacho_id,cuenta_id,rol) VALUES ($1,$2,$3)",
++    [c.despachoId, persona.id, rol],
++  );
++  const indice = await indiceSso(c, sujeto);
++  await sql("INSERT INTO vinculos_sso VALUES ($1,$2,$3,$4)", [
++    id,
++    c.despachoId,
++    persona.id,
++    indice,
++  ]);
++  return { id, sujeto, c, persona, indice };
++}
++type Vinculo = Awaited<ReturnType<typeof vincular>>;
++async function datos(independientes = false) {
++  const a = configurar(),
++    b = configurar();
++  await sql("INSERT INTO despachos(id) VALUES ($1),($2)", [
++    a.despachoId,
++    b.despachoId,
++  ]);
++  // En las bajas y asignaciones se debe alcanzar primero al miembro por UUID.
++  const personas = [await cuenta(), await cuenta()];
++  if (independientes) personas.sort((x, y) => (x.id < y.id ? -1 : 1));
++  const [comun, responsable] = personas;
++  const titular = await vincular(a, responsable, "titular");
++  const otro = await vincular(b, await cuenta(), "titular");
++  const miembro = await vincular(a, comun);
++  const segundo = await vincular(b, independientes ? await cuenta() : comun);
++  return { titular, otro, miembro, segundo, ajeno: await cuenta() };
++}
++async function emitir(v: Vinculo) {
++  const nonce = await crearIntentoSso(v.c, v.id);
++  if (!nonce) throw Error("Falta el intento.");
++  return nonce;
++}
++function firmar(
++  v: Vinculo,
++  nonce: string,
++  cambios = {},
++  clave = par.privateKey,
++  vence: number | string = "5m",
++) {
++  return new SignJWT({
++    iss: v.c.emisor,
++    aud: v.c.clienteId,
++    sub: v.sujeto,
++    nonce,
++    ...cambios,
++  })
++    .setProtectedHeader({ alg: "RS256", kid: v.c.kid })
++    .setIssuedAt()
++    .setExpirationTime(vence)
++    .sign(clave);
++}
++const retirar = (actor: Vinculo, id: string) =>
++  navegador.run(actor.persona.cookie, () => revocarVinculoSso(id));
++const intentos = async (v: Vinculo) =>
++  (await sql("SELECT * FROM intentos_sso WHERE vinculo_id=$1", [v.id])).length;
++
++test("el titular revoca el vínculo y una prueba firmada pendiente ya no sirve", async () => {
++  const { titular, miembro: v } = await datos();
++  const nonce = await emitir(v),
++    token = await firmar(v, nonce);
++  expect(await retirar(titular, v.id)).toBe(204);
++  expect(await intentos(v)).toBe(0);
++  expect(await comprobarIntentoSso(v.c, nonce, token)).toBe(false);
++});
++
++async function existe(v: Vinculo) {
++  const filas = await sql("SELECT * FROM vinculos_sso WHERE id=$1", [v.id]);
++  return (
++    filas.length === 1 &&
++    filas[0].indice === v.indice &&
++    filas[0].despacho_id === v.c.despachoId &&
++    filas[0].cuenta_id === v.persona.id
++  );
++}
++
++test("migración reaplicable, formatos exactos, unicidad y referencias obligatorias", async () => {
++  const { miembro: v, ajeno } = await datos();
++  expect((await migrar()).length).toBe(0);
++  expect(
++    (await sql("SELECT current_schema() AS nombre"))[0].nombre === esquema,
++  ).toBe(true);
++  const vinculo =
++    "INSERT INTO vinculos_sso(despacho_id,cuenta_id,indice) VALUES ($1,$2,$3)";
++  const intento = "INSERT INTO intentos_sso VALUES ($1,$2,clock_timestamp())";
++  const valido = digest(aleatoria());
++  async function rechaza(texto: string, valores: unknown[], codigo: string) {
++    const resultado = await sql(texto, valores).then(
++      () => false,
++      (e: unknown) => e instanceof Error && "code" in e && e.code === codigo,
++    );
++    expect(resultado).toBe(true);
++  }
++  await rechaza(vinculo, [v.c.despachoId, ajeno.id, valido], "23503");
++  await rechaza(vinculo, [v.c.despachoId, v.persona.id, v.indice], "23505");
++  await rechaza(intento, [valido, randomUUID()], "23503");
++  for (const mal of [
++    "a".repeat(63),
++    "a".repeat(65),
++    "A".repeat(64),
++    "z".repeat(64),
++    valido + "\n",
++  ]) {
++    await rechaza(vinculo, [v.c.despachoId, v.persona.id, mal], "23514");
++    await rechaza(intento, [mal, v.id], "23514");
++  }
++  await sql(intento, [valido, v.id]);
++  await rechaza(intento, [valido, v.id], "23505");
++  const columnas =
++    await sql(`SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema()
++    AND table_name IN ('vinculos_sso','intentos_sso') ORDER BY table_name,ordinal_position`);
++  expect(columnas.map((x) => x.column_name).join(",")).toBe(
++    "huella,vinculo_id,vence,id,despacho_id,cuenta_id,indice",
++  );
++});
++
++async function estado() {
++  const tablas = [
++    "cuentas",
++    "sesiones",
++    "miembros",
++    "identidades",
++    "despachos",
++    "actividad",
++    "actividad_despacho",
++    "retos_mfa",
++    "factores_mfa",
++  ];
++  return Promise.all(
++    tablas.map(
++      async (tabla) =>
++        (
++          await sql(
++            "SELECT md5(coalesce(string_agg(t::text,',' ORDER BY t::text),'')) AS h FROM " +
++              tabla +
++              " t",
++          )
++        )[0].h,
++    ),
++  );
++}
++
++test("una sola comprobación, solo huellas y ninguna concesión o modificación personal", async () => {
++  const { miembro: v, titular } = await datos();
++  await sql("INSERT INTO factores_mfa(cuenta_id) VALUES ($1)", [v.persona.id]);
++  await sql(
++    "INSERT INTO retos_mfa VALUES ($1,$2,clock_timestamp()+interval '1 day')",
++    [digest(aleatoria()), v.persona.id],
++  );
++  const previo = await estado();
++  const nonce = await emitir(v);
++  expect(
++    /^[\w-]{43}$/.test(nonce) && Buffer.from(nonce, "base64url").length === 32,
++  ).toBe(true);
++  const filas = await sql(
++    "SELECT *,extract(epoch FROM vence-clock_timestamp()) AS vida FROM intentos_sso WHERE vinculo_id=$1",
++    [v.id],
++  );
++  expect(
++    filas.length === 1 &&
++      filas[0].huella === digest(nonce) &&
++      filas[0].vida > 295 &&
++      filas[0].vida <= 300,
++  ).toBe(true);
++  const token = await firmar(v, nonce);
++  expect(await comprobarIntentoSso(v.c, nonce, token)).toBe(true);
++  expect(await intentos(v)).toBe(0);
++  expect(await comprobarIntentoSso(v.c, nonce, token)).toBe(false);
++  await emitir(v);
++  expect(await retirar(titular, v.id)).toBe(204);
++  expect(await existe(v)).toBe(false);
++  expect(isDeepStrictEqual(previo, await estado())).toBe(true);
++});
++
++test("nonce canónico o ningún consumo, ni siquiera con los mismos bytes", async () => {
++  const { miembro: v, segundo } = await datos();
++  const n = await emitir(v),
++    token = await firmar(v, n);
++  const alfabeto =
++    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++  const alias = n.slice(0, -1) + alfabeto[alfabeto.indexOf(n.slice(-1)) + 1];
++  expect(
++    alias !== n &&
++      Buffer.from(alias, "base64url").equals(Buffer.from(n, "base64url")),
++  ).toBe(true);
++  for (const mal of [
++    alias,
++    n + "=",
++    n + " ",
++    " " + n,
++    n.slice(1),
++    n + "a",
++    "+" + n.slice(1),
++    "/" + n.slice(1),
++    null,
++    {},
++    42,
++  ]) {
++    expect(await comprobarIntentoSso(v.c, mal as string, token)).toBe(false);
++    expect(await intentos(v)).toBe(1);
++  }
++  // Una huella distinta ya bastaría para que el alias no encontrase la fila.
++  // Incluso con una fila sintética para el alias debe rechazarse sin tocarla.
++  await sql(
++    "INSERT INTO intentos_sso VALUES ($1,$2,clock_timestamp()+interval '5 minutes')",
++    [digest(alias), v.id],
++  );
++  expect(await comprobarIntentoSso(v.c, alias, await firmar(v, alias))).toBe(
++    false,
++  );
++  expect(await intentos(v)).toBe(2);
++  await sql("DELETE FROM intentos_sso WHERE huella=$1", [digest(alias)]);
++  expect(await comprobarIntentoSso(segundo.c, n, token)).toBe(false);
++  expect(await intentos(v)).toBe(1);
++  expect(await comprobarIntentoSso(v.c, n, token)).toBe(true);
++  const b = await emitir(segundo),
++    prueba = await firmar(segundo, b);
++  expect(await comprobarIntentoSso(v.c, b, prueba)).toBe(false);
++  expect(await intentos(segundo)).toBe(1);
++  expect(await comprobarIntentoSso(segundo.c, b, prueba)).toBe(true);
++});
++
++test("solo una cuenta verificada con la pertenencia exacta y confianza válida", async () => {
++  const { miembro: v, segundo } = await datos();
++  for (const id of ["no", randomUUID(), segundo.id])
++    expect((await crearIntentoSso(v.c, id)) === null).toBe(true);
++  const n = await emitir(v),
++    token = await firmar(v, n);
++  for (const c of [
++    { ...v.c, kid: "" },
++    { ...v.c, claveIndice: randomBytes(31) },
++    { ...v.c, extra: "x" },
++  ]) {
++    expect((await crearIntentoSso(c, v.id)) === null).toBe(true);
++    expect(await comprobarIntentoSso(c, n, token)).toBe(false);
++  }
++  expect(await intentos(v)).toBe(1);
++  await sql("UPDATE cuentas SET verificada=false WHERE id=$1", [v.persona.id]);
++  expect((await crearIntentoSso(v.c, v.id)) === null).toBe(true);
++  expect(await comprobarIntentoSso(v.c, n, token)).toBe(false);
++  expect(await intentos(v)).toBe(1);
++});
++
++test("caducidad y limpieza limitadas al vínculo", async () => {
++  const { miembro: v, segundo } = await datos();
++  const n = await emitir(v);
++  await emitir(segundo);
++  await sql(
++    "UPDATE intentos_sso SET vence=clock_timestamp() WHERE vinculo_id IN ($1,$2)",
++    [v.id, segundo.id],
++  );
++  expect(await comprobarIntentoSso(v.c, n, await firmar(v, n))).toBe(false);
++  expect(await intentos(v)).toBe(0);
++  await emitir(v);
++  await sql(
++    "UPDATE intentos_sso SET vence=clock_timestamp() WHERE vinculo_id=$1",
++    [v.id],
++  );
++  const vigente = await emitir(v);
++  await emitir(v);
++  expect(await intentos(v)).toBe(2);
++  expect(await intentos(segundo)).toBe(1);
++  expect(
++    await comprobarIntentoSso(v.c, vigente, await firmar(v, vigente)),
++  ).toBe(true);
++});
++
++test(
++  "la prueba local inválida se consume, sin enlazar por correo ni rotar por su cuenta",
++  { timeout: 35_000 },
++  async () => {
++    const { miembro: v } = await datos();
++    const nueva = await generateKeyPair("RS256");
++    for (const cambio of [
++      { clavePublica: nueva.publicKey },
++      { kid: "dos" },
++      { claveIndice: randomBytes(32) },
++    ]) {
++      const c = { ...v.c, ...cambio };
++      const n = await emitir(v);
++      const token = await firmar(
++        { ...v, c },
++        n,
++        { email: v.persona.correo },
++        cambio.clavePublica ? nueva.privateKey : par.privateKey,
++      );
++      const indice = await verificarOidc(c, token, n, new Date());
++      expect(indice !== null && indice !== v.indice).toBe(true);
++      if (!cambio.claveIndice)
++        expect((await verificarOidc(v.c, token, n, new Date())) === null).toBe(
++          true,
++        );
++      expect(await comprobarIntentoSso(c, n, token)).toBe(false);
++      expect(await intentos(v)).toBe(0);
++      expect(await existe(v)).toBe(true);
++    }
++    for (const caso of ["firma", "sujeto", "nonce", "formato"]) {
++      const n = await emitir(v);
++      const token =
++        caso === "firma"
++          ? await firmar(v, n, {}, nueva.privateKey)
++          : caso === "sujeto"
++            ? await firmar(v, n, {
++                sub: randomUUID(),
++                email: v.persona.correo,
++                email_verified: true,
++              })
++            : caso === "nonce"
++              ? await firmar(v, aleatoria())
++              : null;
++      expect(await comprobarIntentoSso(v.c, n, token)).toBe(false);
++      expect(await intentos(v)).toBe(0);
++      expect(await comprobarIntentoSso(v.c, n, await firmar(v, n))).toBe(false);
++      expect(await existe(v)).toBe(true);
++    }
++  },
++);
++
++test("401 sin sesión, 404 indistinguible sin titularidad y 204 solo en el ámbito propio", async () => {
++  const { titular, miembro: v, otro, segundo, ajeno } = await datos();
++  const n = await emitir(v),
++    b = await emitir(segundo),
++    a = await emitir(titular);
++  expect(await revocarVinculoSso(v.id)).toBe(401);
++  expect(await navegador.run(aleatoria(), () => revocarVinculoSso(v.id))).toBe(
++    401,
++  );
++  expect(await navegador.run(ajeno.cookie, () => revocarVinculoSso(v.id))).toBe(
++    404,
++  );
++  expect(await retirar(otro, v.id)).toBe(404);
++  expect(await retirar(v, v.id)).toBe(404);
++  expect(await retirar(v, titular.id)).toBe(404);
++  expect(await retirar(titular, randomUUID())).toBe(404);
++  expect(await retirar(titular, "mal")).toBe(404);
++  await sql("UPDATE sesiones SET vence=clock_timestamp() WHERE huella=$1", [
++    digest(otro.persona.cookie),
++  ]);
++  expect(await retirar(otro, segundo.id)).toBe(401);
++  expect(await intentos(v)).toBe(1);
++  expect(await retirar(titular, v.id)).toBe(204);
++  expect(await retirar(titular, v.id)).toBe(404);
++  expect((await crearIntentoSso(v.c, v.id)) === null).toBe(true);
++  expect(
++    await comprobarIntentoSso(
++      v.c,
++      n,
++      await firmar(v, n, { email: v.persona.correo }),
++    ),
++  ).toBe(false);
++  expect(
++    await comprobarIntentoSso(segundo.c, b, await firmar(segundo, b)),
++  ).toBe(true);
++  expect(
++    await comprobarIntentoSso(titular.c, a, await firmar(titular, a)),
++  ).toBe(true);
++  for (const actor of [titular, v]) {
++    expect(
++      (await navegador.run(actor.persona.cookie, cuentaActual))?.id ===
++        actor.persona.id,
++    ).toBe(true);
++  }
++});
++
++test("retirar y readmitir al miembro no recupera la identidad institucional", async () => {
++  const { titular, miembro: v, segundo } = await datos();
++  const n = await emitir(v),
++    b = await emitir(segundo),
++    a = await emitir(titular);
++  expect(
++    (
++      await cambiarDespacho(titular.persona.id, {
++        accion: "retirar",
++        miembro: v.persona.id,
++      })
++    ).estado,
++  ).toBe(200);
++  expect(await existe(v)).toBe(false);
++  expect(await intentos(v)).toBe(0);
++  await sql("INSERT INTO miembros VALUES ($1,$2,'miembro')", [
++    v.c.despachoId,
++    v.persona.id,
++  ]);
++  expect((await crearIntentoSso(v.c, v.id)) === null).toBe(true);
++  expect(
++    await comprobarIntentoSso(
++      v.c,
++      n,
++      await firmar(v, n, { email: v.persona.correo }),
++    ),
++  ).toBe(false);
++  expect(
++    await comprobarIntentoSso(segundo.c, b, await firmar(segundo, b)),
++  ).toBe(true);
++  expect(
++    await comprobarIntentoSso(titular.c, a, await firmar(titular, a)),
++  ).toBe(true);
++  expect(
++    (await navegador.run(v.persona.cookie, cuentaActual))?.id === v.persona.id,
++  ).toBe(true);
++  expect(
++    (
++      await sql("SELECT id FROM actividad_despacho WHERE despacho_id=$1", [
++        v.c.despachoId,
++      ])
++    ).length,
++  ).toBe(1);
++});
++
++async function fallo(
++  tabla: string,
++  evento: string,
++  accion: () => Promise<unknown>,
++) {
++  await sql(`CREATE FUNCTION interrumpir() RETURNS trigger LANGUAGE plpgsql AS $$
++    BEGIN RAISE EXCEPTION 'fallo sintético'; END; $$`);
++  try {
++    await sql(`CREATE CONSTRAINT TRIGGER interrumpir AFTER ${evento} ON ${tabla}
++      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION interrumpir()`);
++    await errorTecnico(accion());
++  } finally {
++    await sql("DROP TRIGGER IF EXISTS interrumpir ON " + tabla);
++    await sql("DROP FUNCTION interrumpir()");
++  }
++}
++test(
++  "fallar COMMIT revierte creación, consumo tras borrar y retirada en cascada",
++  { timeout: 35_000 },
++  async () => {
++    const { titular, miembro: v } = await datos();
++    await fallo("intentos_sso", "INSERT", () => crearIntentoSso(v.c, v.id));
++    expect(await intentos(v)).toBe(0);
++    const n = await emitir(v),
++      t = await firmar(v, n);
++    await fallo("vinculos_sso", "DELETE", () => retirar(titular, v.id));
++    expect(await existe(v)).toBe(true);
++    expect(await intentos(v)).toBe(1);
++    await fallo("intentos_sso", "DELETE", () => comprobarIntentoSso(v.c, n, t));
++    expect(await intentos(v)).toBe(1);
++    expect(await comprobarIntentoSso(v.c, n, t)).toBe(true);
++  },
++);
++
++type Conexion = import("pg").PoolClient;
++// De pg_stat_activity solo sale la clase de consulta, nunca el texto.
++async function espera(c: Conexion, patrones: string[], bloqueador?: number) {
++  type Espera = { pid: number; clase: number; cuentas: boolean };
++  let observada!: Espera;
++  await expect
++    .poll(
++      async () => {
++        await c.query("SELECT pg_stat_clear_snapshot()");
++        const { rows } = await c.query<Espera>(
++          `SELECT a.pid, p.clase::int, EXISTS (
++             SELECT 1 FROM pg_locks l WHERE l.pid=a.pid AND l.granted
++             AND l.relation='cuentas'::regclass AND l.mode='RowShareLock'
++           ) AS cuentas
++           FROM pg_stat_activity a
++           JOIN unnest($2::text[]) WITH ORDINALITY p(patron,clase)
++             ON a.query ILIKE p.patron
++           WHERE coalesce($1::int,pg_backend_pid())=ANY(pg_blocking_pids(a.pid))`,
++          [bloqueador, patrones],
++        );
++        observada = rows[0];
++        return rows.length === 1;
++      },
++      { timeout: 5000, interval: 15 },
++    )
++    .toBe(true);
++  return observada;
++}
++
++async function bloqueo(
++  c: Conexion,
++  tabla: string,
++  bloqueador?: number,
++  operacion = "FOR UPDATE",
++) {
++  const modo = ["cuentas", "miembros", "sesiones"].includes(tabla)
++    ? "FOR NO KEY UPDATE"
++    : operacion;
++  const patron =
++    modo === "DELETE" ? `DELETE FROM ${tabla}%` : `%FROM ${tabla}%${modo}%`;
++  return (await espera(c, [patron], bloqueador)).pid;
++}
++
++// La transacción inspectora libera la fila tanto en COMMIT como en ROLLBACK.
++// Se observan también los rechazos tempranos para no dejar promesas sueltas.
++async function intercalar<R>(
++  prueba: (c: Conexion, lanzar: <T>(p: Promise<T>) => Promise<T>) => Promise<R>,
++) {
++  const pendientes: Promise<unknown>[] = [];
++  function lanzar<T>(p: Promise<T>) {
++    pendientes.push(p);
++    void p.catch(() => undefined);
++    return p;
++  }
++  try {
++    return await transaccion((c) => prueba(c, lanzar));
++  } finally {
++    await Promise.allSettled(pendientes);
++  }
++}
++const pesado = { timeout: 35_000 };
++const bloquearVinculo = (c: Conexion, v: Vinculo) =>
++  c.query("SELECT id FROM vinculos_sso WHERE id=$1 FOR UPDATE", [v.id]);
++test("dos consumos concurrentes solo acreditan una vez", pesado, async () => {
++  const { miembro: v } = await datos();
++  const n = await emitir(v),
++    t = await firmar(v, n);
++  const comprobar = () => comprobarIntentoSso(v.c, n, t);
++  const resultados = await Promise.allSettled([comprobar(), comprobar()]);
++  expect(
++    resultados.filter((r) => r.status === "fulfilled" && r.value).length,
++  ).toBe(1);
++  expect(
++    resultados.filter((r) => r.status === "fulfilled" && !r.value).length,
++  ).toBe(1);
++  expect(await intentos(v)).toBe(0);
++});
++
++for (const revocaAntes of [true, false]) {
++  test(
++    revocaAntes
++      ? "revocación bloqueada primero impide el consumo"
++      : "consumo bloqueado primero termina antes de revocar",
++    pesado,
++    async () => {
++      const { titular, miembro: v } = await datos();
++      const n = await emitir(v),
++        t = await firmar(v, n);
++      let consumo!: Promise<boolean>, baja!: Promise<number>;
++      await intercalar(async (c, lanzar) => {
++        if (revocaAntes) {
++          await bloquearVinculo(c, v);
++          baja = lanzar(retirar(titular, v.id));
++          const pid = await bloqueo(c, "vinculos_sso");
++          consumo = lanzar(comprobarIntentoSso(v.c, n, t));
++          await bloqueo(c, "cuentas", pid);
++        } else {
++          await c.query(
++            "SELECT huella FROM intentos_sso WHERE huella=$1 FOR UPDATE",
++            [digest(n)],
++          );
++          consumo = lanzar(comprobarIntentoSso(v.c, n, t));
++          const pid = await bloqueo(c, "intentos_sso");
++          baja = lanzar(retirar(titular, v.id));
++          await bloqueo(c, "cuentas", pid);
++        }
++      });
++      try {
++        expect(await consumo).toBe(!revocaAntes);
++        expect(await baja).toBe(204);
++        expect(await existe(v)).toBe(false);
++        expect(await intentos(v)).toBe(0);
++        expect(await comprobarIntentoSso(v.c, n, t)).toBe(false);
++      } finally {
++        await Promise.allSettled([baja, consumo]);
++      }
++    },
++  );
++}
++
++test(
++  "crear y consumir fijan el despacho, la clave, los bytes y el sujeto antes de esperar",
++  pesado,
++  async () => {
++    const { miembro: v, segundo } = await datos();
++    const copia = () => ({ ...v.c, claveIndice: Buffer.from(v.c.claveIndice) });
++    const otra = await generateKeyPair("RS256");
++    function alterar(c: ReturnType<typeof copia>) {
++      c.claveIndice.fill(0);
++      Object.assign(c, segundo.c, { clavePublica: otra.publicKey });
++    }
++    let creacion!: Promise<string | null>;
++    await intercalar(async (c, lanzar) => {
++      await bloquearVinculo(c, v);
++      const local = copia();
++      creacion = lanzar(crearIntentoSso(local, v.id));
++      alterar(local);
++      await bloqueo(c, "vinculos_sso");
++    });
++    const n = await creacion;
++    if (!n) throw Error("Falta intento previo.");
++    expect(await intentos(v)).toBe(1);
++    expect(await intentos(segundo)).toBe(0);
++    let consumo!: Promise<boolean>;
++    let t = await firmar(v, n);
++    await intercalar(async (c, lanzar) => {
++      await bloquearVinculo(c, v);
++      const local = copia();
++      consumo = lanzar(comprobarIntentoSso(local, n, t));
++      alterar(local);
++      t = await firmar(segundo, n);
++      await bloqueo(c, "vinculos_sso");
++    });
++    expect(await consumo).toBe(true);
++    expect(await intentos(v)).toBe(0);
++    expect(await existe(v)).toBe(true);
++  },
++);
++
++test(
++  "el intento vence durante el bloqueo aunque la transacción comenzara a tiempo",
++  pesado,
++  async () => {
++    const { miembro: v } = await datos();
++    const n = await emitir(v),
++      t = await firmar(v, n);
++    let consumo!: Promise<boolean>;
++    await intercalar(async (c, lanzar) => {
++      await c.query(
++        "UPDATE intentos_sso SET vence=clock_timestamp()+interval '500 milliseconds' WHERE huella=$1",
++        [digest(n)],
++      );
++      consumo = lanzar(comprobarIntentoSso(v.c, n, t));
++      await bloqueo(c, "intentos_sso");
++      const caducado = async () =>
++        (
++          await c.query(
++            "SELECT vence<=clock_timestamp() AS fin FROM intentos_sso WHERE huella=$1",
++            [digest(n)],
++          )
++        ).rows[0].fin;
++      expect(await caducado()).toBe(false);
++      await expect.poll(caducado, { interval: 20, timeout: 3000 }).toBe(true);
++    });
++    expect(await consumo).toBe(false);
++    expect(await intentos(v)).toBe(0);
++  },
++);
++
++test(
++  "perder la titularidad mientras se espera impide revocar",
++  pesado,
++  async () => {
++    const { titular, miembro: v } = await datos();
++    await emitir(v);
++    let baja!: Promise<number>;
++    await intercalar(async (c, lanzar) => {
++      await c.query("UPDATE miembros SET rol='miembro' WHERE cuenta_id=$1", [
++        titular.persona.id,
++      ]);
++      baja = lanzar(retirar(titular, v.id));
++      await bloqueo(c, "miembros");
++    });
++    expect(await baja).toBe(404);
++    expect(await existe(v)).toBe(true);
++    expect(await intentos(v)).toBe(1);
++  },
++);
++
++test(
++  "la sesión del titular caduca esperando el último bloqueo",
++  pesado,
++  async () => {
++    const { titular, miembro: v, segundo } = await datos();
++    await emitir(v);
++    await emitir(segundo);
++    const h = digest(titular.persona.cookie);
++    await sql(
++      "UPDATE sesiones SET vence=clock_timestamp()+interval '800 milliseconds' WHERE huella=$1",
++      [h],
++    );
++    const previo = await estado();
++    let baja!: Promise<number>;
++    await intercalar(async (c, lanzar) => {
++      await c.query(
++        "SELECT huella FROM intentos_sso WHERE vinculo_id=$1 FOR UPDATE",
++        [v.id],
++      );
++      baja = lanzar(retirar(titular, v.id));
++      await bloqueo(c, "intentos_sso");
++      const caducada = async () =>
++        (
++          await c.query(
++            "SELECT vence<=clock_timestamp() AS fin FROM sesiones WHERE huella=$1",
++            [h],
++          )
++        ).rows[0].fin;
++      expect(await caducada()).toBe(false);
++      await expect.poll(caducada, { interval: 20, timeout: 3000 }).toBe(true);
++    });
++    expect(await baja).toBe(401);
++    expect((await existe(v)) && (await existe(segundo))).toBe(true);
++    expect(await intentos(v)).toBe(1);
++    expect(await intentos(segundo)).toBe(1);
++    expect(isDeepStrictEqual(previo, await estado())).toBe(true);
++  },
++);
++
++test(
++  "la prueba que vence después de verificar la firma y durante el borrado se consume sin éxito",
++  pesado,
++  async () => {
++    const { miembro: v } = await datos();
++    const n = await emitir(v);
++    await sql("CREATE TABLE pausa_sso (id int PRIMARY KEY)");
++    try {
++      await sql("INSERT INTO pausa_sso VALUES (1)");
++      await sql(`CREATE FUNCTION esperar_pausa() RETURNS trigger LANGUAGE plpgsql AS $$
++      BEGIN
++        PERFORM id FROM pausa_sso WHERE id=1 FOR UPDATE;
++        RETURN OLD;
++      END; $$`);
++      await sql(
++        "CREATE TRIGGER pausa_borrado BEFORE DELETE ON intentos_sso FOR EACH ROW EXECUTE FUNCTION esperar_pausa()",
++      );
++      let consumo!: Promise<boolean>;
++      await intercalar(async (c, lanzar) => {
++        await c.query("SELECT id FROM pausa_sso WHERE id=1 FOR UPDATE");
++        const reloj = async () =>
++          Number(
++            (
++              await c.query(
++                "SELECT extract(epoch FROM clock_timestamp()) AS ahora",
++              )
++            ).rows[0].ahora,
++          );
++        const exp = Math.floor(await reloj()) + 2;
++        const t = await firmar(v, n, {}, par.privateKey, exp);
++        consumo = lanzar(comprobarIntentoSso(v.c, n, t));
++        await bloqueo(c, "intentos_sso", undefined, "DELETE");
++        expect((await reloj()) < exp).toBe(true);
++        await expect
++          .poll(reloj, { interval: 20, timeout: 4000 })
++          .toBeGreaterThanOrEqual(exp);
++      });
++      expect(await consumo).toBe(false);
++      expect(await intentos(v)).toBe(0);
++    } finally {
++      await sql("DROP TRIGGER IF EXISTS pausa_borrado ON intentos_sso");
++      await sql("DROP FUNCTION IF EXISTS esperar_pausa()");
++      await sql("DROP TABLE pausa_sso");
++    }
++  },
++);
++
++test(
++  "una sesión retirada tras localizar al actor ya no permite revocar",
++  pesado,
++  async () => {
++    const { titular, miembro: v } = await datos();
++    await emitir(v);
++    let baja!: Promise<number>;
++    await intercalar(async (c, lanzar) => {
++      await c.query("DELETE FROM sesiones WHERE huella=$1", [
++        digest(titular.persona.cookie),
++      ]);
++      baja = lanzar(retirar(titular, v.id));
++      await bloqueo(c, "sesiones");
++    });
++    expect(await baja).toBe(401);
++    expect(await existe(v)).toBe(true);
++    expect(await intentos(v)).toBe(1);
++  },
++);
++
++test(
++  "si se pierde la pertenencia durante la espera no se crea un intento",
++  pesado,
++  async () => {
++    const { miembro: v } = await datos();
++    let creacion!: Promise<string | null>;
++    await intercalar(async (c, lanzar) => {
++      await c.query(
++        "DELETE FROM miembros WHERE despacho_id=$1 AND cuenta_id=$2",
++        [v.c.despachoId, v.persona.id],
++      );
++      creacion = lanzar(crearIntentoSso(v.c, v.id));
++      await bloqueo(c, "miembros");
++    });
++    expect((await creacion) === null).toBe(true);
++    expect(await existe(v)).toBe(false);
++    expect(await intentos(v)).toBe(0);
++  },
++);
++
++async function omitir(
++  tabla: "vinculos_sso" | "intentos_sso",
++  operacion: "INSERT" | "DELETE",
++  accion: () => Promise<void>,
++) {
++  const consumo = tabla === "intentos_sso" && operacion === "DELETE";
++  if (consumo)
++    await sql("CREATE TABLE marcas_consumo (marca boolean NOT NULL)");
++  try {
++    const marcar = consumo ? "INSERT INTO marcas_consumo VALUES (true);" : "";
++    await sql(
++      `CREATE FUNCTION omitir() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${marcar} RETURN NULL; END; $$`,
++    );
++    await sql(
++      `CREATE TRIGGER omitir BEFORE ${operacion} ON ${tabla} FOR EACH ROW EXECUTE FUNCTION omitir()`,
++    );
++    await accion();
++  } finally {
++    await sql("DROP TRIGGER IF EXISTS omitir ON " + tabla);
++    await sql("DROP FUNCTION IF EXISTS omitir()");
++    if (consumo) await sql("DROP TABLE marcas_consumo");
++  }
++}
++
++async function errorTecnico(accion: Promise<unknown>) {
++  const rechazado = await accion.then(
++    () => false,
++    (error: unknown) =>
++      error instanceof Error &&
++      error.message === "No se pudo completar la operación de identidad." &&
++      !("cause" in error),
++  );
++  expect.soft(rechazado).toBe(true);
++}
++
++test.each([true, false])(
++  "si se omite el borrado del intento bloqueado se revierte la escritura (prueba válida: %s)",
++  pesado,
++  async (valida) => {
++    const { miembro: v } = await datos();
++    const n = await emitir(v),
++      t = await firmar(v, n);
++    await omitir("intentos_sso", "DELETE", async () => {
++      const marcas = async () =>
++        (await sql("SELECT 1 FROM marcas_consumo")).length;
++      // Cada sql confirma por separado. El disparador conserva el intento incluso al confirmar.
++      await sql("DELETE FROM intentos_sso WHERE huella=$1 AND vinculo_id=$2", [
++        digest(n),
++        v.id,
++      ]);
++      expect(await marcas()).toBe(1);
++      expect(await intentos(v)).toBe(1);
++      await sql("DELETE FROM marcas_consumo");
++      expect(await marcas()).toBe(0);
++
++      await errorTecnico(comprobarIntentoSso(v.c, n, valida ? t : null));
++      expect(await marcas()).toBe(0);
++      expect(await intentos(v)).toBe(1);
++    });
++    expect(await comprobarIntentoSso(v.c, n, t)).toBe(true);
++    expect(await intentos(v)).toBe(0);
++    expect(await comprobarIntentoSso(v.c, n, t)).toBe(false);
++    expect(await intentos(v)).toBe(0);
++  },
++);
++
++test(
++  "una entrada nula consume el intento aunque la firma posterior sea válida",
++  pesado,
++  async () => {
++    const { miembro: v } = await datos();
++    const n = await emitir(v),
++      t = await firmar(v, n);
++    expect(await comprobarIntentoSso(v.c, n, null)).toBe(false);
++    expect(await intentos(v)).toBe(0);
++    expect(await comprobarIntentoSso(v.c, n, t)).toBe(false);
++    expect(await intentos(v)).toBe(0);
++  },
++);
++
++test(
++  "una inserción omitida por la base no entrega un nonce sin persistir",
++  pesado,
++  async () => {
++    const { miembro: v } = await datos();
++    await omitir("intentos_sso", "INSERT", () =>
++      errorTecnico(crearIntentoSso(v.c, v.id)),
++    );
++    expect(await intentos(v)).toBe(0);
++  },
++);
++
++test(
++  "un borrado omitido por la base no equivale a sesión ausente ni a revocación",
++  pesado,
++  async () => {
++    const { miembro: v, titular } = await datos();
++    await emitir(v);
++    await omitir("vinculos_sso", "DELETE", () =>
++      errorTecnico(retirar(titular, v.id)),
++    );
++    expect(await existe(v)).toBe(true);
++    expect(await intentos(v)).toBe(1);
++  },
++);
++
++test(
++  "si otra retirada gana al bloquear el vínculo el titular recibe 404",
++  pesado,
++  async () => {
++    const { titular, miembro: v } = await datos();
++    await emitir(v);
++    let baja!: Promise<number>;
++    await intercalar(async (c, lanzar) => {
++      await c.query("DELETE FROM vinculos_sso WHERE id=$1", [v.id]);
++      baja = lanzar(retirar(titular, v.id));
++      await bloqueo(c, "vinculos_sso");
++    });
++    expect(await baja).toBe(404);
++    expect(await intentos(v)).toBe(0);
++  },
++);
++
++test(
++  "si desaparece el intento localizado se rechaza sin consumir otro",
++  pesado,
++  async () => {
++    const { miembro: v } = await datos();
++    const n = await emitir(v),
++      t = await firmar(v, n);
++    await emitir(v);
++    let consumo!: Promise<boolean>;
++    await intercalar(async (c, lanzar) => {
++      await c.query("DELETE FROM intentos_sso WHERE huella=$1", [digest(n)]);
++      consumo = lanzar(comprobarIntentoSso(v.c, n, t));
++      await bloqueo(c, "intentos_sso");
++    });
++    expect(await consumo).toBe(false);
++    expect(await intentos(v)).toBe(1);
++  },
++);
++
++const renombrar = { accion: "renombrar", nombre: "Nombre sintético" } as const;
++const carpeta = { nombre: "Carpeta sintética" };
++
++async function escenario() {
++  const { titular, miembro, otro, segundo } = await datos(true);
++  await emitir(segundo);
++  const ajeno = otro.c.despachoId;
++  // Comparación privada de las filas completas, incluidas las dos pertenencias.
++  const instantanea = () =>
++    sql(
++      `SELECT d.nombre,
++        (SELECT jsonb_agg(m ORDER BY cuenta_id) FROM miembros m WHERE despacho_id=d.id) miembros,
++        (SELECT jsonb_agg(v ORDER BY id) FROM vinculos_sso v WHERE despacho_id=d.id) vinculos,
++        (SELECT jsonb_agg(i ORDER BY huella) FROM intentos_sso i
++          JOIN vinculos_sso v ON i.vinculo_id=v.id WHERE v.despacho_id=d.id) intentos,
++        (SELECT jsonb_agg(a ORDER BY id) FROM actividad_despacho a WHERE despacho_id=d.id) actividad,
++        (SELECT count(*) FROM expedientes WHERE despacho_id=d.id) carpetas
++       FROM despachos d WHERE d.id=$1`,
++      [ajeno],
++    );
++  const antes = await instantanea();
++  const intacto = async () => isDeepStrictEqual(antes, await instantanea());
++  return { titular, miembro, ajeno, intacto };
++}
++
++async function editable(id: string) {
++  return transaccion(async (c) => {
++    const fila = await c.query(
++      "SELECT id FROM despachos WHERE id=$1 FOR UPDATE NOWAIT",
++      [id],
++    );
++    return fila.rowCount === 1;
++  }).catch((e: unknown) => {
++    if (e instanceof Error && "code" in e && e.code === "55P03") return false;
++    throw e;
++  });
++}
++
++async function situacion(titular: Vinculo, miembro: Vinculo) {
++  const [fila] = await sql(
++    `SELECT d.nombre,
++       (SELECT count(*)::int FROM actividad_despacho WHERE despacho_id=d.id) actividades,
++       EXISTS (SELECT 1 FROM actividad_despacho WHERE despacho_id=d.id AND actor_id=$2) actor,
++       EXISTS (SELECT 1 FROM miembros WHERE despacho_id=d.id AND cuenta_id=$2 AND rol='titular') titular,
++       EXISTS (SELECT 1 FROM miembros WHERE despacho_id=d.id AND cuenta_id=$3 AND rol='miembro') miembro,
++       EXISTS (SELECT 1 FROM sesiones WHERE cuenta_id=$2 AND huella=$4 AND vence>clock_timestamp()) vigente
++     FROM despachos d WHERE d.id=$1`,
++    [
++      titular.c.despachoId,
++      titular.persona.id,
++      miembro.persona.id,
++      digest(titular.persona.cookie),
++    ],
++  );
++  return {
++    ...fila,
++    vinculoTitular: await existe(titular),
++    vinculoMiembro: await existe(miembro),
++    intentosTitular: await intentos(titular),
++    intentosMiembro: await intentos(miembro),
++  };
++}
++
++type Operacion = "crear" | "consumir" | "revocar";
++async function preparar(
++  operacion: Operacion,
++  titular: Vinculo,
++  miembro: Vinculo,
++) {
++  if (operacion === "revocar") {
++    await emitir(miembro);
++    return { ejecutar: () => retirar(titular, miembro.id) };
++  }
++  if (operacion === "crear") {
++    return { ejecutar: () => crearIntentoSso(titular.c, titular.id) };
++  }
++  const n = await emitir(titular);
++  const firma = await firmar(titular, n);
++  const ejecutar = () => comprobarIntentoSso(titular.c, n, firma);
++  return { ejecutar, repetir: ejecutar };
++}
++
++async function resultadoSso(
++  resultado: PromiseSettledResult<unknown>,
++  titular: Vinculo,
++) {
++  if (resultado.status === "rejected") return "rechazo";
++  const valor = resultado.value;
++  if (typeof valor !== "string") return valor;
++  const bytes = Buffer.from(valor, "base64url");
++  const filas = await sql(
++    "SELECT 1 FROM intentos_sso WHERE vinculo_id=$1 AND huella=$2",
++    [titular.id, digest(valor)],
++  );
++  return bytes.length === 32 &&
++    bytes.toString("base64url") === valor &&
++    filas.length === 1
++    ? "canónico"
++    : "incorrecto";
++}
++
++const esperado = { crear: "canónico", consumir: true, revocar: 204 };
++const base = {
++  titular: true,
++  miembro: true,
++  vigente: true,
++  vinculoTitular: true,
++  vinculoMiembro: false,
++  intentosTitular: 0,
++  intentosMiembro: 0,
++};
++const editado = {
++  ...base,
++  nombre: renombrar.nombre,
++  actividades: 1,
++  actor: true,
++};
++
++for (const [accion, operacion] of [
++  ["renombrar", "revocar"],
++  ["retirar", "revocar"],
++  ["renombrar", "consumir"],
++  ["renombrar", "crear"],
++] as const) {
++  test(`#0075: ${accion} antes de ${operacion}`, pesado, async () => {
++    const { titular, miembro, ajeno, intacto } = await escenario();
++    const baja = accion === "retirar";
++    const cambio = baja ? { accion, miembro: miembro.persona.id } : renombrar;
++    const sso = await preparar(operacion, titular, miembro);
++    const cruce = await intercalar(async (c, lanzar) => {
++      await c.query(
++        baja
++          ? "LOCK TABLE miembros IN SHARE MODE"
++          : "LOCK TABLE actividad_despacho IN SHARE MODE",
++      );
++      const primera = lanzar(cambiarDespacho(titular.persona.id, cambio));
++      const edicion = await espera(c, [
++        baja ? "%DELETE FROM miembros%" : "%INSERT INTO actividad_despacho%",
++      ]);
++      const segunda = lanzar<unknown>(sso.ejecutar());
++      const orden = await espera(
++        c,
++        ["%FROM miembros%FOR UPDATE%", "%FROM despachos%FOR SHARE%"],
++        edicion.pid,
++      );
++      return { primera, segunda, orden, libre: await editable(ajeno) };
++    });
++    const [edicion, identidad] = await Promise.allSettled([
++      cruce.primera,
++      cruce.segunda,
++    ]);
++    expect({
++      edicion:
++        edicion.status === "fulfilled" ? edicion.value.estado : "rechazo",
++      sso: await resultadoSso(identidad, titular),
++      estado: await situacion(titular, miembro),
++      ajeno: await intacto(),
++      libre: cruce.libre,
++      despachoPrimero: cruce.orden.clase === 2 && !cruce.orden.cuentas,
++    }).toEqual({
++      edicion: 200,
++      sso: baja ? 404 : esperado[operacion],
++      estado: {
++        ...editado,
++        nombre: baja ? "Mi despacho" : renombrar.nombre,
++        miembro: !baja,
++        vinculoMiembro: operacion !== "revocar",
++        intentosTitular: Number(operacion === "crear"),
++      },
++      ajeno: true,
++      libre: true,
++      despachoPrimero: true,
++    });
++    if (sso.repetir) expect(await sso.repetir()).toBe(false);
++  });
++}
++
++test(
++  "#0075: revocar antes de renombrar retiene solo el despacho propio",
++  pesado,
++  async () => {
++    const { titular, miembro, ajeno, intacto } = await escenario();
++    const n = await emitir(miembro);
++    const cruce = await intercalar(async (c, lanzar) => {
++      await c.query(
++        "SELECT huella FROM intentos_sso WHERE huella=$1 FOR UPDATE",
++        [digest(n)],
++      );
++      const primera = lanzar(retirar(titular, miembro.id));
++      const pid = await bloqueo(c, "intentos_sso");
++      expect(await editable(titular.c.despachoId)).toBe(false);
++      expect(await editable(ajeno)).toBe(true);
++      const segunda = lanzar(cambiarDespacho(titular.persona.id, renombrar));
++      await bloqueo(c, "despachos", pid, "FOR UPDATE OF d, m");
++      return { primera, segunda, libre: await editable(ajeno) };
++    });
++    const [baja, edicion] = await Promise.allSettled([
++      cruce.primera,
++      cruce.segunda,
++    ]);
++    expect(baja.status === "fulfilled" && baja.value).toBe(204);
++    expect(edicion.status === "fulfilled" && edicion.value.estado).toBe(200);
++    expect(cruce.libre && (await intacto())).toBe(true);
++    expect(await situacion(titular, miembro)).toEqual(editado);
++  },
++);
++
++const barreras = {
++  alta: ["LOCK TABLE expedientes IN SHARE MODE", "%INSERT INTO expedientes%"],
++  asignacion: [
++    "LOCK TABLE asignaciones IN SHARE MODE",
++    "%DELETE FROM asignaciones%",
++  ],
++  seleccion: [
++    "LOCK TABLE selecciones_cliente IN SHARE MODE",
++    "%INSERT INTO selecciones_cliente%",
++  ],
++};
++
++async function cruzarCarpeta<T>(
++  via: keyof typeof barreras,
++  escribir: () => Promise<T>,
++  identidad: () => Promise<unknown>,
++) {
++  const [barrera, sentencia] = barreras[via];
++  const cruce = await intercalar(async (c, lanzar) => {
++    await c.query(barrera);
++    const primera = lanzar(escribir());
++    const escritura = await espera(c, [sentencia]);
++    const segunda = lanzar(identidad());
++    const orden = await espera(
++      c,
++      ["%FROM miembros%FOR UPDATE%", "%FROM miembros%FOR NO KEY UPDATE%"],
++      escritura.pid,
++    );
++    return { primera, segunda, orden };
++  });
++  const [escritura, sso] = await Promise.allSettled([
++    cruce.primera,
++    cruce.segunda,
++  ]);
++  return { escritura, sso, compatible: cruce.orden.clase === 2 };
++}
++
++const sinEdicion = {
++  ...base,
++  nombre: "Mi despacho",
++  actividades: 0,
++  actor: false,
++};
++for (const operacion of ["crear", "consumir", "revocar"] as const) {
++  test(`#0076: crear expediente antes de ${operacion}`, pesado, async () => {
++    const { titular, miembro, intacto } = await escenario();
++    const sso = await preparar(operacion, titular, miembro);
++    const cruce = await cruzarCarpeta(
++      "alta",
++      () => crearExpediente(titular.persona, carpeta),
++      sso.ejecutar,
++    );
++    const alta = cruce.escritura;
++    const filas = await sql(
++      "SELECT id,creador_id,nombre,compartido FROM expedientes WHERE despacho_id=$1",
++      [titular.c.despachoId],
++    );
++    expect({
++      alta: alta.status,
++      carpetas: filas.length,
++      corresponde:
++        alta.status === "fulfilled" &&
++        filas[0]?.id === alta.value.id &&
++        filas[0].creador_id === titular.persona.id &&
++        filas[0].nombre === carpeta.nombre &&
++        !filas[0].compartido,
++      sso: await resultadoSso(cruce.sso, titular),
++      estado: await situacion(titular, miembro),
++      ajeno: await intacto(),
++      compatible: cruce.compatible,
++    }).toEqual({
++      alta: "fulfilled",
++      carpetas: 1,
++      corresponde: true,
++      sso: esperado[operacion],
++      estado: {
++        ...sinEdicion,
++        vinculoMiembro: operacion !== "revocar",
++        intentosTitular: Number(operacion === "crear"),
++      },
++      ajeno: true,
++      compatible: true,
++    });
++    if (sso.repetir) expect(await sso.repetir()).toBe(false);
++  });
++}
++
++test("#0077: asignar al miembro antes de revocar", pesado, async () => {
++  const { titular, miembro, intacto } = await escenario();
++  const { id } = await crearExpediente(titular.persona, carpeta);
++  await emitir(miembro);
++  const cruce = await cruzarCarpeta(
++    "asignacion",
++    () =>
++      modificarExpediente(titular.persona, id, {
++        accion: "compartir",
++        compartido: true,
++        miembros: [miembro.persona.id],
++      }),
++    () => retirar(titular, miembro.id),
++  );
++  const filas = await sql(
++    `SELECT e.compartido,a.cuenta_id=$2 AS asignado FROM expedientes e
++     LEFT JOIN asignaciones a ON a.expediente_id=e.id WHERE e.id=$1 AND e.despacho_id=$3`,
++    [id, miembro.persona.id, titular.c.despachoId],
++  );
++  expect({
++    compartido:
++      cruce.escritura.status === "fulfilled" &&
++      cruce.escritura.value.compartido,
++    filas,
++    sso: await resultadoSso(cruce.sso, titular),
++    estado: await situacion(titular, miembro),
++    ajeno: await intacto(),
++    compatible: cruce.compatible,
++  }).toEqual({
++    compartido: true,
++    filas: [{ compartido: true, asignado: true }],
++    sso: 204,
++    estado: sinEdicion,
++    ajeno: true,
++    compatible: true,
++  });
++});
++
++test(
++  "#0077: seleccionar en la sesión del titular antes de revocar",
++  pesado,
++  async () => {
++    const { titular, miembro, intacto } = await escenario();
++    const { id } = await crearExpediente(titular.persona, carpeta);
++    await emitir(miembro);
++    const valores = [
++      id,
++      titular.persona.id,
++      digest(titular.persona.cookie),
++      digest(aleatoria()),
++    ];
++    const cruce = await cruzarCarpeta(
++      "seleccion",
++      () =>
++        conExpediente(titular.persona, id, async (c) => {
++          const alta = await c.query(
++            `INSERT INTO selecciones_cliente(despacho_id,expediente_id,cuenta_id,sesion,huella)
++         SELECT e.despacho_id,e.id,$2,s.huella,$4 FROM expedientes e JOIN sesiones s ON s.cuenta_id=$2
++         WHERE e.id=$1 AND s.huella=$3 AND s.vence>now()
++         ON CONFLICT(despacho_id,expediente_id,cuenta_id,sesion)
++         DO UPDATE SET huella=EXCLUDED.huella,vence=EXCLUDED.vence`,
++            valores,
++          );
++          return alta.rowCount;
++        }),
++      () => retirar(titular, miembro.id),
++    );
++    const filas = await sql(
++      `SELECT expediente_id=$1 AND cuenta_id=$2 AND sesion=$3 AND huella=$4 AS correcta
++     FROM selecciones_cliente WHERE despacho_id=$5`,
++      [...valores, titular.c.despachoId],
++    );
++    expect({
++      altas: cruce.escritura.status === "fulfilled" && cruce.escritura.value,
++      filas,
++      sso: await resultadoSso(cruce.sso, titular),
++      estado: await situacion(titular, miembro),
++      ajeno: await intacto(),
++      compatible: cruce.compatible,
++    }).toEqual({
++      altas: 1,
++      filas: [{ correcta: true }],
++      sso: 204,
++      estado: sinEdicion,
++      ajeno: true,
++      compatible: true,
++    });
++  },
++);
++
++for (const [operacion, sinSesion, esperado] of [
++  ["crear", false, null],
++  ["consumir", false, false],
++  ["revocar", false, 404],
++  ["revocar", true, 401],
++] as const) {
++  test(
++    `${operacion} al desaparecer el despacho ${sinSesion ? "y la sesión" : "con sesión vigente"}`,
++    pesado,
++    async () => {
++      const { titular, miembro, intacto } = await escenario();
++      const id = titular.c.despachoId;
++      const sso = await preparar(operacion, titular, miembro);
++      const { pendiente } = await intercalar(async (c, lanzar) => {
++        await c.query("SELECT id FROM despachos WHERE id=$1 FOR UPDATE", [id]);
++        const pendiente = lanzar<unknown>(sso.ejecutar());
++        await bloqueo(c, "despachos", undefined, "FOR SHARE");
++        if (sinSesion) {
++          await c.query("DELETE FROM sesiones WHERE huella=$1", [
++            digest(titular.persona.cookie),
++          ]);
++        }
++        await c.query("DELETE FROM miembros WHERE despacho_id=$1", [id]);
++        const baja = await c.query("DELETE FROM despachos WHERE id=$1", [id]);
++        expect(baja.rowCount).toBe(1);
++        return { pendiente };
++      });
++      expect((await pendiente) === esperado).toBe(true);
++      expect(await existe(titular)).toBe(false);
++      expect(await existe(miembro)).toBe(false);
++      expect((await intentos(titular)) + (await intentos(miembro))).toBe(0);
++      expect(await intacto()).toBe(true);
++    },
++  );
++}
++
++test(
++  "sin destino se revalida la sesión al terminar la espera",
++  pesado,
++  async () => {
++    const { titular, miembro, intacto } = await escenario();
++    await emitir(miembro);
++    const { pendiente } = await intercalar(async (c, lanzar) => {
++      await c.query("SELECT id FROM cuentas WHERE id=$1 FOR UPDATE", [
++        titular.persona.id,
++      ]);
++      const pendiente = lanzar(retirar(titular, randomUUID()));
++      await bloqueo(c, "cuentas");
++      await c.query("DELETE FROM sesiones WHERE huella=$1", [
++        digest(titular.persona.cookie),
++      ]);
++      return { pendiente };
++    });
++    expect(await pendiente).toBe(401);
++    expect(await existe(miembro)).toBe(true);
++    expect(await intentos(miembro)).toBe(1);
++    expect(await intacto()).toBe(true);
++  },
++);
