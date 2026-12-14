@@ -12,8 +12,9 @@ import { setTimeout as pausa } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { textoAyuda } from "./lib/ayuda.mjs";
+import { crearRelojDespierto } from "./lib/reloj.mjs";
 import {
-  decidirEstancado, esMiTurno, hayMargen, parsearMemoryPressure, parsearTop, parsearVmStat,
+  decidirEstancado, esMiTurno, hayMargen, hayPlaza, parsearMemoryPressure, parsearTop, parsearVmStat,
   procesosOptimos, siguienteTicket,
 } from "./lib/pesado.mjs";
 
@@ -22,6 +23,7 @@ const minuto = 60_000;
 const sondeo = 2000;
 const gracia = 10_000;
 const muestra = 5000;
+const maxActivos = Number(process.env.N8N_PESADO_MAX_ACTIVOS) || 2;
 const entornoC = { ...process.env, LC_ALL: "C" };
 const ejecutarMedicion = promisify(execFile);
 
@@ -172,7 +174,8 @@ async function admitir(nombre, ticket, interrupcion) {
       const medidas = await medir();
       if (interrupcion.aborted) break;
       const tickets = ticketsVivos();
-      if (hayMargen(medidas) && esMiTurno(ticket, tickets, () => true)) {
+      // Varios compartidos a la vez agotaban la CPU y los tests vencían sus plazos de 5 y 10 s (14/12/2026).
+      if (hayMargen(medidas) && esMiTurno(ticket, tickets, () => true) && hayPlaza(ticket, tickets, maxActivos)) {
         const procesos = cupoDisponible(medidas, tickets);
         if (procesos > 0) {
           publicar(nombre, { ...ticket, enCurso: true, procesos });
@@ -256,24 +259,25 @@ function msHastaLimite(opciones, inicio, ultimaActividad, ahora) {
   return Math.max(0, Math.min(muestra, tope, inactividad));
 }
 
-function activarTope(fin) {
+// El tope y la inactividad cuentan solo tiempo despierto (lib/reloj.mjs): se lee al menos cada `muestra` ms.
+function activarTope(fin, despierto) {
   const control = new AbortController();
   let reloj;
   function programar() {
-    const restante = fin - performance.now();
-    if (restante > 0) reloj = setTimeout(programar, Math.min(restante, 2 ** 31 - 1));
+    const restante = fin - despierto();
+    if (restante > 0) reloj = setTimeout(programar, Math.min(restante, muestra));
     else control.abort(124);
   }
   programar();
   return { signal: control.signal, cancelar: () => clearTimeout(reloj) };
 }
 
-async function vigilar(grupo, estado, opciones, interrupcion, inicio) {
+async function vigilar(grupo, estado, opciones, interrupcion, inicio, despierto) {
   let ultimaActividad = inicio, anterior = new Map(), bytes = 0;
   while (!interrupcion.aborted) {
     const actual = await medirGrupo(grupo, estado, interrupcion);
     if (interrupcion.aborted) break;
-    const ahora = performance.now();
+    const ahora = despierto();
     if (estado.cerrado && grupoVacio(grupo, actual)) return { codigo: estado.codigo, forzado: false };
     if (actividadObservada(anterior, actual, estado.bytes - bytes)) ultimaActividad = ahora;
     anterior = actual ?? anterior;
@@ -333,12 +337,13 @@ async function ejecutar(opciones) {
     };
     const { hijo, estado } = lanzar(opciones.orden, { detached: true, env, stdio: ["inherit", "pipe", "pipe"] });
     grupo = hijo.pid;
-    const inicio = performance.now();
-    tope = activarTope(inicio + opciones.maxMin * minuto);
+    const despierto = crearRelojDespierto();
+    const inicio = despierto();
+    tope = activarTope(inicio + opciones.maxMin * minuto, despierto);
     publicar(nombre, { ...ticket, enCurso: true, procesos, grupo });
     reenviar(hijo.stdout, process.stdout, estado);
     reenviar(hijo.stderr, process.stderr, estado);
-    resultado = await vigilar(grupo, estado, opciones, AbortSignal.any([interrupcion, tope.signal]), inicio);
+    resultado = await vigilar(grupo, estado, opciones, AbortSignal.any([interrupcion, tope.signal]), inicio, despierto);
   } finally {
     tope?.cancelar();
     try {

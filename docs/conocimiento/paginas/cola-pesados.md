@@ -1,7 +1,7 @@
 ---
 titulo: Cola FIFO de trabajos pesados con margen del 15 %
-fuentes: [herramientas/pesado.mjs, herramientas/lib/pesado.mjs, herramientas/lib/pesado.test.mjs, package.json, lefthook.yml, herramientas/codex.mjs]
-actualizado: 2026-12-11
+fuentes: [herramientas/pesado.mjs, herramientas/lib/pesado.mjs, herramientas/lib/reloj.mjs, herramientas/lib/pesado.test.mjs, package.json, lefthook.yml, herramientas/codex.mjs]
+actualizado: 2026-12-14
 ---
 
 - Lanza un trabajo con `node herramientas/pesado.mjs ejecutar -- <orden…>`. Usa `--exclusivo` antes de
@@ -18,6 +18,8 @@ actualizado: 2026-12-11
   Cuando `top` no está disponible, se muestrean los contadores de tiempo inactivo de la CPU.
   En Linux se usan esos contadores y `MemAvailable`. Las órdenes de medición usan `LC_ALL=C`,
   5 s de plazo para `top` y 2 s para las demás.
+- Como mucho 2 trabajos compartidos en curso a la vez (`N8N_PESADO_MAX_ACTIVOS`). Con tres o más, la CPU se agotaba
+  y los tests vencían sus plazos de 5 y 10 s (14/12/2026).
 - Si una medición conocida baja del 15 %, el trabajo espera. Con una medición ausente, solo puede
   arrancar un exclusivo. El cupo es el menor entre el 85 % de los núcleos lógicos disponibles
   y los procesos de 1 GiB que caben dejando libre el 15 % de la memoria total, con un mínimo de uno.
@@ -29,6 +31,9 @@ actualizado: 2026-12-11
   envía SIGTERM y, si el grupo sigue vivo tras 10 s, SIGKILL. La salida por límite es 124.
   Ctrl-C finaliza el grupo y libera el ticket. Cuando falla `ps`, sigue vigente el tope de tiempo
   y se comprueba la existencia del grupo antes de liberar su ticket.
+- El tope y la inactividad cuentan solo tiempo despierto (`lib/reloj.mjs`): en macOS los relojes de Node siguen
+  contando con el Mac suspendido, y al despertar cortaban trabajos sanos. `codex.mjs lanzar` hace lo mismo con
+  `--timeout` y anota `segundos_despierto` en META.json junto a `segundos`, que es tiempo de reloj.
 - Usa `--estancado-min N`, `--sin-estancado` y `--max-min N` antes de `--` para ajustar los límites.
   `codex.mjs lanzar` usa `--sin-estancado --max-min 60` por la espera de la API.
 - Vitest en `test:cobertura` usa `--maxWorkers` y Stryker en `mutar` usa `--concurrency`.

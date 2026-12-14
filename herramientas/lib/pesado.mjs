@@ -55,6 +55,11 @@ function bloqueaTurno(miTicket, ticket) {
   return ticket.numero < miTicket.numero || (ticket.numero === miTicket.numero && ticket.pid < miTicket.pid);
 }
 
+/** true si los trabajos compartidos en curso de otros (vivos) no llenan las `maximo` plazas. */
+export function hayPlaza(miTicket, tickets, maximo) {
+  return tickets.filter((ticket) => ticket.pid !== miTicket.pid && ticket.enCurso).length < maximo;
+}
+
 export function esMiTurno(miTicket, tickets, pidVivo) {
   return !tickets.some((ticket) => ticket.pid !== miTicket.pid && pidVivo(ticket.pid) && bloqueaTurno(miTicket, ticket));
 }

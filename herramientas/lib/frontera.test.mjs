@@ -198,7 +198,7 @@ test("P2-15: lanzar elimina el resultado anterior y acredita solo uno de la ejec
   const resultado = "tmp_codex/RESULTADO.md";
   escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
   escribir("herramientas/carriles.json", leer("herramientas/carriles.json"));
-  for (const nombre of ["ayuda", "auditoria", "codex", "verificar"]) {
+  for (const nombre of ["ayuda", "auditoria", "codex", "reloj", "verificar"]) {
     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
   }
   escribir(`${recibo}/ENCARGO.md`, [
@@ -247,7 +247,7 @@ test("lanzar genera el diff contra main tras rebasar un encargo", (t) => {
   escribir(".gitignore", "tmp_codex/\ndocs/encargos/RECIBOS/\n");
   escribir("herramientas/codex.mjs", leer("herramientas/codex.mjs"));
   escribir("herramientas/carriles.json", leer("herramientas/carriles.json"));
-  for (const nombre of ["ayuda", "auditoria", "codex", "verificar"]) {
+  for (const nombre of ["ayuda", "auditoria", "codex", "reloj", "verificar"]) {
     escribir(`herramientas/lib/${nombre}.mjs`, leer(`herramientas/lib/${nombre}.mjs`));
   }
   const recibo = "docs/encargos/RECIBOS/20261211_T40-FIXTURE";

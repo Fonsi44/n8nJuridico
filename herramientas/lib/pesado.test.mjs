@@ -90,7 +90,8 @@ test("dos Stryker comparten la cola y el segundo espera si el primero agota el c
     `;
     const hijo = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(precarga)}`,
       cli, "ejecutar", "--max-min", "0.3", "--", stryker, "-e", espera], {
-      env: { ...process.env, N8N_PESADO_DIR: dir, N8N_PESADO_TITULAR: "" },
+      // Este test mide el reparto del cupo de CPU; el límite de plazas tiene su propio test (hayPlaza).
+      env: { ...process.env, N8N_PESADO_DIR: dir, N8N_PESADO_TITULAR: "", N8N_PESADO_MAX_ACTIVOS: "10" },
       stdio: ["ignore", "ignore", "inherit"],
     });
     const cierre = new Promise((resolver) => hijo.once("close", resolver));
@@ -200,4 +201,14 @@ test("el titular reutiliza su cupo, conserva los argumentos y devuelve el códig
   });
   assert.equal(resultado.status, 7, resultado.stderr);
   assert.equal(resultado.stdout.trim(), "13 --help");
+});
+
+test("hayPlaza limita los trabajos compartidos en curso a la vez", async () => {
+  const { hayPlaza } = await import("./pesado.mjs");
+  const yo = { pid: 1 };
+  const enCurso = (pid) => ({ pid, enCurso: true, numero: pid });
+  assert.equal(hayPlaza(yo, [yo, enCurso(2)], 2), true);
+  assert.equal(hayPlaza(yo, [yo, enCurso(2), enCurso(3)], 2), false);
+  // los que esperan no ocupan plaza, y mi propio ticket no cuenta
+  assert.equal(hayPlaza(yo, [{ ...yo, enCurso: true }, enCurso(2), { pid: 3, enCurso: false, numero: 3 }], 2), true);
 });

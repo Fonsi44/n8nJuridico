@@ -21,6 +21,7 @@ import { comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, el
   archivosDe, esAuditoria, esWeb, comprobarCarriles, MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
+import { crearRelojDespierto } from "./lib/reloj.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
   bloqueoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
@@ -218,18 +219,22 @@ async function ejecutarCompanion(orden, { cwd, log, timeout, script, env }) {
   };
   const senales = ["SIGINT", "SIGTERM", "SIGHUP"];
   for (const senal of senales) process.on(senal, terminar);
-  const reloj = setTimeout(() => { vencido = true; terminar(); }, timeout * 1000);
+  // El plazo cuenta solo tiempo despierto: con el Mac suspendido Node sigue contando (lib/reloj.mjs).
+  const despierto = crearRelojDespierto();
+  const reloj = setInterval(() => {
+    if (despierto() >= timeout * 1000 && !vencido) { vencido = true; terminar(); }
+  }, 5000);
   try {
     const fin = new Promise((resolver, rechazar) => {
       hijo.once("error", rechazar);
       hijo.once("close", (codigo, senal) => resolver(codigo ?? (128 + os.constants.signals[senal])));
     });
     const rc = await Promise.race([fin, falloDeCorte]);
-    clearTimeout(reloj);
+    clearInterval(reloj);
     const brokerCerrado = await (limpieza ??= apagarProcesos(cwd, script));
-    return { rc: rc || (corte ? 1 : 0), vencido, brokerCerrado };
+    return { rc: rc || (corte ? 1 : 0), vencido, brokerCerrado, segundosDespierto: Math.round(despierto() / 1000) };
   } finally {
-    clearTimeout(reloj);
+    clearInterval(reloj);
     for (const senal of senales) process.off(senal, terminar);
   }
 }
@@ -283,7 +288,7 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, mod
   const t0 = Date.now();
   const log = fs.openSync(path.join(dir, "codex_salida.log"), "w");
   const opciones = { cwd: inicio.worktree, log, timeout, script };
-  const { rc, vencido, brokerCerrado } = await ejecutarConEntorno(orden, opciones, bloqueo, esWeb(encargo))
+  const { rc, vencido, brokerCerrado, segundosDespierto } = await ejecutarConEntorno(orden, opciones, bloqueo, esWeb(encargo))
     .finally(() => fs.closeSync(log));
 
   const estado = fs.lstatSync(resultado, { throwIfNoEntry: false });
@@ -296,7 +301,7 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, mod
   const meta = {
     tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: base,
     modelo, esfuerzo,
-    exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), lineas_diff: lineasDiff(diff),
+    exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), segundos_despierto: segundosDespierto, lineas_diff: lineasDiff(diff),
     resultado_md: resultadoActual, broker_cerrado: brokerCerrado,
     encargo_sha256: createHash("sha256").update(encargo).digest("hex"), fin_utc: ahora(),
   };
