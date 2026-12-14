@@ -1,6 +1,6 @@
 ---
 titulo: Trampas comprobadas al integrar encargos de Codex
-fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md, docs/encargos/RECIBOS/20261214_D3-HORAS-UI/REVISION.md, docs/encargos/RECIBOS/20261214_F2-DIMENSIONESB/REVISION.md, docs/encargos/RECIBOS/20261214_F2-REFERENCIASB/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAB/REVISION.md, docs/encargos/RECIBOS/20261214_F4-LIMITE/REVISION.md]
+fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md, docs/encargos/RECIBOS/20261214_D3-HORAS-UI/REVISION.md, docs/encargos/RECIBOS/20261214_F2-DIMENSIONESB/REVISION.md, docs/encargos/RECIBOS/20261214_F2-REFERENCIASB/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAB/REVISION.md, docs/encargos/RECIBOS/20261214_F4-LIMITE/REVISION.md, docs/encargos/RECIBOS/20261214_G-BARRIDO/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAC/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-UI-RECUPERACION/REVISION.md]
 actualizado: 2026-12-14
 ---
 
@@ -18,14 +18,14 @@ migración y no podía tocar `tests/cache/migrate.test.ts`).
 
 ## El código de base de datos se prueba contra Postgres real
 
-Sin `DATABASE_URL`, los tests de base de datos se saltan y su código queda sin cobertura. `pnpm verificar` levanta el
-contenedor `db` (D27); sin dobles.
+Sin `DATABASE_URL` se omiten los tests de BD. `pnpm verificar` levanta el contenedor `db` (D27).
+Los roles son del clúster. G-BARRIDO protege la enumeración y los borrados en la misma sesión de
+`postgres`. Siembra roles caducados y observa dos arranques esperando el candado antes de liberarlo.
 
 ## La alerta de un formulario se busca dentro del formulario
 
-En P1-INVITACION-UI el selector global de `alert` encontró también el anunciador de ruta de Next.
-Playwright se detuvo antes de la retirada (5/6 y 145/146). Limita por el nombre accesible del formulario,
-exige el mensaje completo y comprueba la pérdida de acceso al final, sin seleccionar por posición.
+En P1-INVITACION-UI, `alert` encontró el anunciador de Next y detuvo Playwright (5/6 y 145/146).
+Busca por nombre de formulario y mensaje completo. Comprueba la pérdida de acceso tras la retirada.
 
 ## Pruebas de herramientas con las notas locales
 
@@ -47,9 +47,9 @@ los identificadores, las líneas y el código de los dos informes. Excluye del c
 agotadas. Compara los nombres de los esquemas temporales antes y después de las pruebas de web.
 En P1-INVITACION-UIB, localizar el aviso en su formulario permitió probar hasta la retirada (6/6).
 
-En D4-FIRMA, Chrome quitó `open` al cerrar y entregó `close` tras reabrir el diálogo. Simula ese
-orden con `fetch` y `blob()` pendientes. El cambio de clave de React también reinició el nombre de
-copia en Word. Repite el recorrido con `PRUEBA_CONEXIONES=1` en el entorno sintético.
+En D4-FIRMA, Chrome quitó `open` y entregó `close` tras reabrir. Prueba con `fetch` y `blob()` pendientes.
+La clave de React reinició el nombre de copia en Word. Repite con `PRUEBA_CONEXIONES=1`.
+En MFA un 503 puede llegar tras confirmar. Comprueba el DOM al continuar y al reabrir antes de `close`.
 
 D3-HORAS-UI perdió el foco en Chrome durante el guardado. Comprueba el foco antes, durante y
 después del refresco y contrasta la misma minuta en vista previa y exportación. En F2 un entero
