@@ -20,6 +20,26 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+// El doble de next/headers siempre lee el mismo Map. Cada navegador conserva
+// incluso los valores vacíos que publica el servidor para borrar cookies.
+function navegador() {
+  const guardadas = new Map<string, string>();
+  function copiar(origen: typeof cookies, destino: typeof cookies) {
+    destino.clear();
+    for (const [nombre, valor] of origen) destino.set(nombre, valor);
+  }
+  return async function desde<T>(operacion: () => Promise<T>) {
+    const anterior = new Map(cookies);
+    copiar(guardadas, cookies);
+    try {
+      return await operacion();
+    } finally {
+      copiar(cookies, guardadas);
+      copiar(anterior, cookies);
+    }
+  };
+}
+
 let limpiar: () => Promise<void>;
 beforeAll(async () => {
   vi.stubEnv("WEB_MFA_KEY", randomBytes(32).toString("base64"));
@@ -33,8 +53,8 @@ afterAll(async () => {
 
 const origen = "https://mesa.test";
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-function peticion(datos: unknown, origin = origen) {
-  return new Request(origen + "/api/cuenta/mfa", {
+function peticion(datos: unknown, origin = origen, ruta = "/api/cuenta/mfa") {
+  return new Request(origen + ruta, {
     method: "POST",
     headers: { origin, "content-type": "application/json" },
     body: JSON.stringify(datos),
@@ -81,7 +101,7 @@ async function preparar(cuenta: Cuenta) {
   expect(r.status).toBe(200);
   const datos = await r.json();
   expect(Object.keys(datos).sort()).toEqual(["modo", "semilla"]);
-  expect(datos.modo).toBe("alta");
+  expect(datos.modo === "alta").toBe(true);
   return decodificarBase32(datos.semilla);
 }
 
@@ -105,7 +125,7 @@ async function codigos(r: Response, cuenta: Cuenta): Promise<string[]> {
 async function inscribir(cuenta: Cuenta) {
   const semilla = await preparar(cuenta);
   const lote = await codigos(await enviar(await confirmar(semilla)), cuenta);
-  expect(await cuentaActual()).toStrictEqual(cuenta);
+  expect(isDeepStrictEqual(await cuentaActual(), cuenta)).toBe(true);
   return { semilla, lote };
 }
 
@@ -128,7 +148,7 @@ test("el alta entrega diez códigos una vez y solo persiste sus huellas", { time
     cuenta.id,
   );
   expect(Object.keys(filas[0]).sort()).toEqual(["cuenta_id", "huella", "usado_en"]);
-  expect(filas.map((f) => f.huella).sort()).toEqual(lote.map(hash).sort());
+  expect(isDeepStrictEqual(filas.map((f) => f.huella).sort(), lote.map(hash).sort())).toBe(true);
   expect(filas.every((f) => f.usado_en === null)).toBe(true);
   expect(await cuentaActual()).toStrictEqual(cuenta);
   cookies.set(nombreReto, reto);
@@ -211,7 +231,7 @@ test("el consumo único cierra todos los retos y conserva el factor, el interval
   expect(respuestas.map((r) => r.status).sort()).toEqual([200, 401]);
   expect(await respuestas.find((r) => r.status === 200)!.json()).toStrictEqual(cuenta);
   expect(await cuentaActual()).toStrictEqual(cuenta);
-  expect(await factor()).toEqual(anterior);
+  expect(isDeepStrictEqual(await factor(), anterior)).toBe(true);
   expect(await estado(cuenta.id)).toEqual({
     factores: 1,
     retos: 0,
@@ -349,7 +369,7 @@ test("la retirada lógica elimina factor, retos y códigos tanto usados como dis
 });
 
 async function restablecer(datos: unknown, origin = origen) {
-  const r = await restablecerMfa(peticion(datos, origin));
+  const r = await restablecerMfa(peticion(datos, origin, "/api/cuenta/mfa/restablecer"));
   expect(r.headers.get("cache-control")).toBe("private, no-store");
   return { estado: r.status, cuerpo: await r.json() };
 }
@@ -494,11 +514,11 @@ test("el restablecimiento relee la membresía tras esperar el alta en otro despa
       await c.query("SELECT id FROM cuentas WHERE id=$1 FOR SHARE", [miembro.id]);
       await c.query("INSERT INTO miembros VALUES ($1,$2,'miembro')", [otro, miembro.id]);
       pendiente = retirar();
-      await esperarBloqueo(c);
+      await esperarBloqueo(c, "destino");
     });
-    expect(await pendiente).toStrictEqual(multiple);
+    expect(isDeepStrictEqual(await pendiente, multiple)).toBe(true);
   } finally {
-    await pendiente;
+    await Promise.allSettled([pendiente]);
   }
   expect(await estado(miembro.id)).toEqual(previo);
   expect(await actividad()).toEqual([]);
@@ -558,13 +578,18 @@ async function instantanea(id: string) {
   return fila;
 }
 
-async function comprobarLote(cuenta: Cuenta, antiguos: string[], nuevos: string[]) {
+async function comprobarHuellas(cuenta: Cuenta, antiguos: string[], nuevos: string[]) {
   const filas = await consulta(
     "SELECT huella, usado_en FROM codigos_recuperacion_mfa WHERE cuenta_id=$1",
     cuenta.id,
   );
   expect(filas.every((f) => f.usado_en === null)).toBe(true);
   expect(isDeepStrictEqual(filas.map((f) => f.huella).sort(), nuevos.map(hash).sort())).toBe(true);
+  expect(nuevos.some((codigo) => antiguos.includes(codigo))).toBe(false);
+}
+
+async function comprobarLote(cuenta: Cuenta, antiguos: string[], nuevos: string[]) {
+  await comprobarHuellas(cuenta, antiguos, nuevos);
   await transaccion(async (c) => {
     for (const codigo of antiguos) {
       expect(await usarCodigoRecuperacion(c, cuenta.id, codigo)).toBe(false);
@@ -942,21 +967,33 @@ test.each(["sesiones", "codigos_recuperacion_mfa"] as const)(
   },
 );
 
-async function esperarBloqueo(c: PoolClient) {
+async function esperarBloqueo(c: PoolClient, consulta: "destino" | "reto", cantidad = 1) {
+  const sentencia =
+    consulta === "destino"
+      ? "SELECT c.correo, c.id=$3 AS propio FROM cuentas c JOIN miembros m%WHERE c.id=$1 AND m.despacho_id=$2 FOR UPDATE OF c"
+      : "SELECT c.id, c.correo FROM cuentas c JOIN retos_mfa r%WHERE r.huella=$1 FOR UPDATE OF c";
   await expect
     .poll(
       async () => {
         // Los clientes que acaban de conectarse pueden faltar en la instantánea anterior.
         await c.query("SELECT pg_stat_clear_snapshot()");
+        // El segundo SELECT puede estar detrás del primero en la cola de la misma fila.
         const { rows } = await c.query(
-          `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-       WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS esperando`,
+          `WITH esperas AS (
+             SELECT pid, pg_blocking_pids(pid) AS bloqueadores FROM pg_stat_activity
+             WHERE state='active' AND wait_event_type='Lock' AND query LIKE $1
+           )
+           SELECT count(*)::int AS esperando FROM esperas e
+           WHERE pg_backend_pid() = ANY(e.bloqueadores)
+              OR EXISTS (SELECT 1 FROM esperas p WHERE p.pid = ANY(e.bloqueadores)
+                         AND pg_backend_pid() = ANY(p.bloqueadores))`,
+          [sentencia],
         );
         return rows[0].esperando;
       },
       { timeout: 5000 },
     )
-    .toBe(true);
+    .toBe(cantidad);
 }
 
 test(
@@ -969,7 +1006,7 @@ test(
       await transaccion(async (c) => {
         await c.query("SELECT id FROM cuentas WHERE id=$1 FOR UPDATE", [cuenta.id]);
         intentos.push(reinscribir(lote[0]), reinscribir(lote[0]));
-        await esperarBloqueo(c);
+        await esperarBloqueo(c, "reto", 2);
       });
       const respuestas = await Promise.all(intentos);
       expect(respuestas.map((r) => r.status).sort()).toEqual([200, 401]);
@@ -997,7 +1034,7 @@ test(
       await transaccion(async (c) => {
         await c.query("SELECT id FROM cuentas WHERE id=$1 FOR UPDATE", [miembro.id]);
         intento = enviar(datos);
-        await esperarBloqueo(c);
+        await esperarBloqueo(c, "reto");
         expect(await restablecerSegundoFactor(c, titular.id, miembro.id)).toStrictEqual({
           estado: exito.estado,
           message: exito.cuerpo.message,
@@ -1010,5 +1047,448 @@ test(
     } finally {
       await intento;
     }
+  },
+);
+
+const rolesB = ["miembro", "titular"] as const;
+type RolB = (typeof rolesB)[number];
+
+async function conTitular() {
+  const cuenta = await crear();
+  const desde = navegador();
+  await desde(() => inscribir(cuenta));
+  // También ha de sobrevivir un reto ajeno en otro navegador.
+  const alternativo = navegador();
+  await alternativo(() => primerFactor(cuenta));
+  const [fila] = await consulta("SELECT despacho_id FROM miembros WHERE cuenta_id=$1", cuenta.id);
+  return { cuenta, desde, despachoId: fila.despacho_id as string };
+}
+
+async function variosDespachos(rolB: RolB) {
+  const a = await conTitular();
+  const b = rolB === "miembro" ? await conTitular() : undefined;
+  const titulares = b ? [a, b] : [a];
+  const idB = b?.despachoId ?? (await despacho());
+  const cuenta = await crear(a.despachoId);
+  await consulta("INSERT INTO miembros VALUES ($1,$2,$3)", idB, cuenta.id, rolB);
+  const persona = navegador();
+  const otro = navegador();
+  const { semilla, lote } = await otro(() => inscribir(cuenta));
+  // Como en conFactor, el intervalo de alta ya pasó.
+  await consulta("UPDATE factores_mfa SET ultimo=0 WHERE cuenta_id=$1", cuenta.id);
+  const reto = await persona(() => primerFactor(cuenta));
+
+  // Filas testigo para detectar también borrados y cambios en el historial.
+  await consulta(
+    `INSERT INTO actividad_despacho (despacho_id, actor_id, detalle)
+     SELECT despacho_id, cuenta_id, 'Actividad previa' FROM miembros
+     WHERE despacho_id IN ($1,$2) AND rol='titular'`,
+    a.despachoId,
+    idB,
+  );
+  async function entorno() {
+    const miembros = await consulta(
+      `SELECT * FROM miembros WHERE despacho_id IN ($1,$2) ORDER BY despacho_id, cuenta_id`,
+      a.despachoId,
+      idB,
+    );
+    const actividad = await consulta(
+      "SELECT * FROM actividad_despacho WHERE despacho_id IN ($1,$2) ORDER BY id",
+      a.despachoId,
+      idB,
+    );
+    const ajenas = [];
+    for (const titular of titulares) ajenas.push(await instantanea(titular.cuenta.id));
+    return { miembros, actividad, ajenas };
+  }
+  const previo = await entorno();
+  expect(previo.actividad.length).toBe(2);
+  expect(previo.miembros.filter((m) => m.cuenta_id === cuenta.id).length).toBe(2);
+  const comprobarEntorno = async () => {
+    expect(isDeepStrictEqual(await entorno(), previo)).toBe(true);
+  };
+  async function denegarTitulares() {
+    const inicial = await instantanea(cuenta.id);
+    const guardadas = await persona(async () => new Map(cookies));
+    for (const titular of titulares) {
+      expect(isDeepStrictEqual(await titular.desde(cuentaActual), titular.cuenta)).toBe(true);
+      const resultado = await titular.desde(() => restablecer({ miembroId: cuenta.id }));
+      expect(isDeepStrictEqual(resultado, multiple)).toBe(true);
+      expect(isDeepStrictEqual(await instantanea(cuenta.id), inicial)).toBe(true);
+      expect(await persona(async () => isDeepStrictEqual(cookies, guardadas))).toBe(true);
+      await comprobarEntorno();
+    }
+  }
+  return {
+    a,
+    b,
+    cuenta,
+    persona,
+    otro,
+    semilla,
+    lote,
+    reto,
+    denegarTitulares,
+    entorno,
+    previo,
+    comprobarEntorno,
+  };
+}
+
+type Caso = Awaited<ReturnType<typeof variosDespachos>>;
+
+async function rechazo(respuesta: Response) {
+  expect(respuesta.status).toBe(401);
+  expect(
+    isDeepStrictEqual(await respuesta.json(), { message: "No se pudo verificar el acceso." }),
+  ).toBe(true);
+}
+
+async function dejarUltimo({ cuenta, lote }: Caso) {
+  await transaccion(async (c) => {
+    for (const codigo of lote.slice(0, 9)) {
+      expect(await usarCodigoRecuperacion(c, cuenta.id, codigo)).toBe(true);
+    }
+  });
+  const filas = await consulta(
+    "SELECT huella FROM codigos_recuperacion_mfa WHERE cuenta_id=$1 AND usado_en IS NULL",
+    cuenta.id,
+  );
+  expect((await estado(cuenta.id)).codigos).toBe(10);
+  expect(isDeepStrictEqual(filas, [{ huella: hash(lote[9]) }])).toBe(true);
+  return lote[9];
+}
+
+type FilaCodigo = { huella: string; usado_en: string | null };
+function comprobarConsumo(antes: FilaCodigo[], despues: FilaCodigo[], codigo: string) {
+  const objetivo = hash(codigo);
+  const usada = despues.find((f) => f.huella === objetivo);
+  expect(antes.some((f) => f.huella === objetivo && f.usado_en === null)).toBe(true);
+  expect(typeof usada?.usado_en === "string").toBe(true);
+  const esperado = antes.map((f) =>
+    f.huella === objetivo ? { ...f, usado_en: usada?.usado_en } : f,
+  );
+  expect(isDeepStrictEqual(despues, esperado)).toBe(true);
+}
+
+async function comprobarDosSesiones({ cuenta, otro }: Caso, anterior: { huella: string }) {
+  const filas = await consulta(
+    "SELECT to_jsonb(s) AS sesion, vence>now() AS vigente FROM sesiones s WHERE cuenta_id=$1",
+    cuenta.id,
+  );
+  expect(filas.length).toBe(2);
+  expect(filas.every((f) => f.vigente)).toBe(true);
+  expect(filas.some((f) => isDeepStrictEqual(f.sesion, anterior))).toBe(true);
+  expect(isDeepStrictEqual(await otro(cuentaActual), cuenta)).toBe(true);
+}
+
+test.each(rolesB)(
+  "varios despachos, %s en B, ni sesión sola ni primer factor autorizan el cambio",
+  { timeout: 35_000 },
+  async (rol) => {
+    const { cuenta, persona, otro, lote, denegarTitulares, comprobarEntorno } =
+      await variosDespachos(rol);
+    const previo = await instantanea(cuenta.id);
+    await rechazo(await otro(() => reinscribir(lote[0])));
+    const preparar = await persona(() => enviar({ accion: "preparar" }));
+    expect(preparar.status).toBe(200);
+    expect(isDeepStrictEqual(await preparar.json(), { modo: "verificar" })).toBe(true);
+    const extra = await persona(() =>
+      enviar({ accion: "reinscribir", codigo: lote[0], id: cuenta.id }),
+    );
+    expect(extra.status).toBe(400);
+    expect(isDeepStrictEqual(await instantanea(cuenta.id), previo)).toBe(true);
+    await denegarTitulares();
+    expect(isDeepStrictEqual(await otro(cuentaActual), cuenta)).toBe(true);
+    await comprobarEntorno();
+  },
+);
+
+test.each(rolesB)(
+  "varios despachos, %s en B, recuperar consume solo un código y regenerar conserva el factor",
+  { timeout: 35_000 },
+  async (rol) => {
+    const caso = await variosDespachos(rol);
+    const { cuenta, persona, lote, semilla, denegarTitulares, comprobarEntorno } = caso;
+    await denegarTitulares();
+    const antes = await instantanea(cuenta.id);
+    const acceso = await persona(() => recuperar(lote[0]));
+    expect(acceso.status).toBe(200);
+    expect(isDeepStrictEqual(await acceso.json(), cuenta)).toBe(true);
+    expect(isDeepStrictEqual(await persona(cuentaActual), cuenta)).toBe(true);
+    const entrada = await instantanea(cuenta.id);
+    comprobarConsumo(antes.lote, entrada.lote, lote[0]);
+    expect(isDeepStrictEqual(entrada.factor, antes.factor)).toBe(true);
+    expect(entrada.retos === null).toBe(true);
+    await comprobarDosSesiones(caso, antes.sesiones[0]);
+
+    await persona(() => primerFactor(cuenta));
+    await rechazo(await persona(() => recuperar(lote[0])));
+    await denegarTitulares();
+    const previo = await instantanea(cuenta.id);
+    const { codigo, paso } = await pruebaActual(semilla);
+    const nuevos = await codigos(await persona(() => regenerar(codigo)), cuenta);
+    const fin = await instantanea(cuenta.id);
+    expect(isDeepStrictEqual(fin.factor, { ...previo.factor, ultimo: Number(paso) })).toBe(true);
+    expect(fin.retos === null).toBe(true);
+    expect(isDeepStrictEqual(await persona(cuentaActual), cuenta)).toBe(true);
+    await comprobarDosSesiones(caso, antes.sesiones[0]);
+    await comprobarHuellas(cuenta, lote, nuevos);
+    await comprobarEntorno();
+  },
+);
+
+test.each(rolesB)(
+  "varios despachos, %s en B, recuperar con el último código deja una sesión sin prueba para reinscribir",
+  { timeout: 35_000 },
+  async (rol) => {
+    const caso = await variosDespachos(rol);
+    const { cuenta, persona, denegarTitulares, comprobarEntorno } = caso;
+    const codigo = await dejarUltimo(caso);
+    await denegarTitulares();
+    const antes = await instantanea(cuenta.id);
+    const acceso = await persona(() => recuperar(codigo));
+    expect(acceso.status).toBe(200);
+    expect(isDeepStrictEqual(await acceso.json(), cuenta)).toBe(true);
+    expect(isDeepStrictEqual(await persona(cuentaActual), cuenta)).toBe(true);
+    const entrada = await instantanea(cuenta.id);
+    comprobarConsumo(antes.lote, entrada.lote, codigo);
+    expect((await estado(cuenta.id)).usados).toBe(10);
+    expect(isDeepStrictEqual(entrada.factor, antes.factor)).toBe(true);
+    expect(entrada.retos === null).toBe(true);
+    await rechazo(await persona(() => reinscribir(codigo)));
+    expect(isDeepStrictEqual(await instantanea(cuenta.id), entrada)).toBe(true);
+    await persona(() => primerFactor(cuenta));
+    const previo = await instantanea(cuenta.id);
+    expect(previo.retos.length).toBe(1);
+    expect(previo.retos[0].semilla_cifrada === null).toBe(true);
+    await rechazo(await persona(() => reinscribir(codigo)));
+    const fin = await instantanea(cuenta.id);
+    expect(typeof fin.factor.ventana_inicio === "string").toBe(true);
+    const factor = { ...entrada.factor, fallos: 1, ventana_inicio: fin.factor.ventana_inicio };
+    expect(
+      isDeepStrictEqual(fin, { ...previo, factor, lote: entrada.lote, sesiones: antes.sesiones }),
+    ).toBe(true);
+    await denegarTitulares();
+    await comprobarEntorno();
+  },
+);
+
+async function iniciarCambio(caso: Caso, via: "TOTP" | "código" | "último código") {
+  const { cuenta, persona, otro, lote, semilla, reto, denegarTitulares } = caso;
+  const descartado = navegador();
+  await descartado(() => primerFactor(cuenta));
+  const codigo = via === "último código" ? await dejarUltimo(caso) : lote[0];
+  await denegarTitulares();
+  const antes = await instantanea(cuenta.id);
+  expect(antes.retos.length).toBe(2);
+  const original = antes.retos.find((r: { huella: string }) => r.huella === hash(reto));
+  expect(original?.semilla_cifrada === null).toBe(true);
+  const prueba = via === "TOTP" ? await pruebaActual(semilla) : { codigo, paso: null };
+  const nueva = await pendiente(await persona(() => reinscribir(prueba.codigo)));
+  expect(nueva.equals(semilla)).toBe(false);
+  const inicio = await instantanea(cuenta.id);
+  const factor =
+    prueba.paso === null ? antes.factor : { ...antes.factor, ultimo: Number(prueba.paso) };
+  expect(isDeepStrictEqual(inicio.factor, factor)).toBe(true);
+  if (via === "TOTP") {
+    expect(isDeepStrictEqual(inicio.lote, antes.lote)).toBe(true);
+  } else {
+    comprobarConsumo(antes.lote, inicio.lote, codigo);
+    expect((await estado(cuenta.id)).usados).toBe(via === "último código" ? 10 : 1);
+  }
+  expect(isDeepStrictEqual(inicio.sesiones, antes.sesiones)).toBe(true);
+  expect(isDeepStrictEqual(await otro(cuentaActual), cuenta)).toBe(true);
+  expect(inicio.retos.length).toBe(1);
+  const [vigente] = inicio.retos;
+  expect(vigente.semilla_cifrada !== null).toBe(true);
+  expect(isDeepStrictEqual({ ...vigente, semilla_cifrada: null }, original)).toBe(true);
+  expect(
+    await persona(async () => cookies.get(nombreReto) === reto && !cookies.get(nombreSesion)),
+  ).toBe(true);
+  await rechazo(await descartado(() => enviar({ accion: "preparar" })));
+  await denegarTitulares();
+  const reabierta = await pendiente(await persona(() => enviar({ accion: "preparar" })));
+  expect(reabierta.equals(nueva)).toBe(true);
+  expect(isDeepStrictEqual(await instantanea(cuenta.id), inicio)).toBe(true);
+  return { nueva, prueba: prueba.codigo, inicio };
+}
+
+for (const rol of rolesB) {
+  test.each(["TOTP", "código", "último código"] as const)(
+    "varios despachos, " + rol + " en B, reinscribir con %s y confirmar en el reto original",
+    { timeout: 35_000 },
+    async (via) => {
+      const caso = await variosDespachos(rol);
+      const { cuenta, persona, otro, lote, comprobarEntorno } = caso;
+      const { nueva, inicio } = await iniciarCambio(caso, via);
+      // Este reto es posterior a la autorización. Debe desaparecer al confirmar.
+      const posterior = navegador();
+      await posterior(() => primerFactor(cuenta));
+      expect((await estado(cuenta.id)).retos).toBe(2);
+      const datos = await confirmar(nueva);
+      const nuevos = await codigos(await persona(() => enviar(datos)), cuenta);
+      const fin = await instantanea(cuenta.id);
+      expect(fin.retos === null).toBe(true);
+      expect(fin.sesiones.length).toBe(1);
+      expect(fin.sesiones[0].huella !== inicio.sesiones[0].huella).toBe(true);
+      expect(isDeepStrictEqual(await persona(cuentaActual), cuenta)).toBe(true);
+      expect((await otro(cuentaActual)) === null).toBe(true);
+      await rechazo(await posterior(() => enviar({ accion: "preparar" })));
+      const [fila] = await consulta(
+        "SELECT semilla_cifrada FROM factores_mfa WHERE cuenta_id=$1",
+        cuenta.id,
+      );
+      const guardada = descifrar(fila.semilla_cifrada, claveDePrueba(), "mfa:factor:" + cuenta.id);
+      expect(isDeepStrictEqual(guardada, codificarBase32(nueva))).toBe(true);
+      await posterior(() => comprobarLote(cuenta, lote, nuevos));
+      await comprobarEntorno();
+    },
+  );
+
+  test.each(["TOTP", "código"] as const)(
+    "varios despachos, " + rol + " en B, abandonar reinscripción por %s mantiene el consumo",
+    { timeout: 35_000 },
+    async (via) => {
+      const caso = await variosDespachos(rol);
+      const { persona, otro, cuenta, comprobarEntorno } = caso;
+      const { prueba, inicio } = await iniciarCambio(caso, via);
+      await persona(cerrarSesion);
+      expect(isDeepStrictEqual(await instantanea(cuenta.id), { ...inicio, retos: null })).toBe(
+        true,
+      );
+      await persona(() => primerFactor(cuenta));
+      await rechazo(await persona(() => reinscribir(prueba)));
+      const fin = await instantanea(cuenta.id);
+      expect(fin.retos[0].semilla_cifrada === null).toBe(true);
+      expect(fin.factor.semilla_cifrada === inicio.factor.semilla_cifrada).toBe(true);
+      expect(isDeepStrictEqual(fin.lote, inicio.lote)).toBe(true);
+      expect(isDeepStrictEqual(fin.sesiones, inicio.sesiones)).toBe(true);
+      expect(isDeepStrictEqual(await otro(cuentaActual), cuenta)).toBe(true);
+      await comprobarEntorno();
+    },
+  );
+}
+
+test.each(rolesB)(
+  "varios despachos, %s en B, dos regeneraciones bloqueadas solo emiten un lote y una sesión",
+  { timeout: 35_000 },
+  async (rol) => {
+    const caso = await variosDespachos(rol);
+    const { cuenta, persona, otro, semilla, lote, reto, denegarTitulares, comprobarEntorno } = caso;
+    await denegarTitulares();
+    const { codigo, paso } = await pruebaActual(semilla);
+    await consulta(
+      "UPDATE factores_mfa SET ultimo=$2 WHERE cuenta_id=$1",
+      cuenta.id,
+      String(Number(paso) - 1),
+    );
+    const antes = await instantanea(cuenta.id);
+    expect(antes.factor.ultimo).toBe(Number(paso) - 1);
+    expect(antes.retos.length).toBe(1);
+    expect(antes.retos[0].huella === hash(reto)).toBe(true);
+    expect(antes.sesiones.length).toBe(1);
+    expect(isDeepStrictEqual(await otro(cuentaActual), cuenta)).toBe(true);
+    expect((await persona(cuentaActual)) === null).toBe(true);
+    const respuestas = await persona(async () => {
+      const intentos: Promise<Response>[] = [];
+      try {
+        await transaccion(async (c) => {
+          await c.query("SELECT id FROM cuentas WHERE id=$1 FOR UPDATE", [cuenta.id]);
+          intentos.push(regenerar(codigo), regenerar(codigo));
+          await esperarBloqueo(c, "reto", 2);
+        });
+        return await Promise.all(intentos);
+      } finally {
+        await Promise.allSettled(intentos);
+      }
+    });
+    expect(respuestas.map((r) => r.status).sort()).toEqual([200, 401]);
+    await rechazo(respuestas.find((r) => r.status === 401)!);
+    const nuevos = await codigos(
+      respuestas.find((r) => r.status === 200)!,
+      cuenta,
+    );
+    await comprobarHuellas(cuenta, lote, nuevos);
+    const fin = await instantanea(cuenta.id);
+    expect(fin.retos === null).toBe(true);
+    expect(isDeepStrictEqual(fin.factor, { ...antes.factor, ultimo: Number(paso) })).toBe(true);
+    await comprobarDosSesiones(caso, antes.sesiones[0]);
+    await comprobarEntorno();
+  },
+);
+
+const sinMiembro = {
+  estado: 404,
+  cuerpo: { message: "Revise la lista de miembros del despacho." },
+};
+
+test(
+  "un destino ya ajeno evita la relectura que sí se hace para un miembro de A y B",
+  { timeout: 35_000 },
+  async () => {
+    const { a, b, cuenta, comprobarEntorno } = await variosDespachos("miembro");
+    const antes = await instantanea(cuenta.id);
+    async function observar(id: string) {
+      return transaccion(async (c) => {
+        const espia = vi.spyOn(c, "query");
+        try {
+          const resultado = await restablecerSegundoFactor(c, a.cuenta.id, id);
+          const lecturas = [];
+          for (const [sql] of espia.mock.calls) {
+            if (typeof sql !== "string") continue;
+            if (/FROM cuentas c JOIN miembros m/i.test(sql)) lecturas.push("destino");
+            if (/FROM miembros\b/i.test(sql)) lecturas.push("pertenencias");
+          }
+          return { resultado, lecturas };
+        } finally {
+          espia.mockClear();
+          espia.mockRestore();
+        }
+      });
+    }
+    for (const id of [b!.cuenta.id, randomUUID()]) {
+      const { lecturas, resultado } = await observar(id);
+      expect(lecturas).toEqual(["destino"]);
+      expect(isDeepStrictEqual(resultado, { estado: 404, ...sinMiembro.cuerpo })).toBe(true);
+      const respuesta = await a.desde(() => restablecer({ miembroId: id }));
+      expect(isDeepStrictEqual(respuesta, sinMiembro)).toBe(true);
+    }
+    const { lecturas, resultado } = await observar(cuenta.id);
+    expect(lecturas).toEqual(["destino", "pertenencias"]);
+    expect(isDeepStrictEqual(resultado, { estado: 403, ...multiple.cuerpo })).toBe(true);
+    expect(isDeepStrictEqual(await instantanea(cuenta.id), antes)).toBe(true);
+    await comprobarEntorno();
+  },
+);
+
+test.each(rolesB)(
+  "si pierde A durante la espera del destino, queda solo B como %s y se responde 404",
+  { timeout: 35_000 },
+  async (rol) => {
+    const { a, cuenta, entorno, previo } = await variosDespachos(rol);
+    const antes = await instantanea(cuenta.id);
+    const intentos: ReturnType<typeof restablecer>[] = [];
+    try {
+      await transaccion(async (c) => {
+        await c.query("SELECT id FROM cuentas WHERE id=$1 FOR UPDATE", [cuenta.id]);
+        intentos.push(a.desde(() => restablecer({ miembroId: cuenta.id })));
+        await esperarBloqueo(c, "destino");
+        // Intercalación de prueba. El PATCH real también bloquearía el despacho.
+        const baja = await c.query("DELETE FROM miembros WHERE despacho_id=$1 AND cuenta_id=$2", [
+          a.despachoId,
+          cuenta.id,
+        ]);
+        expect(baja.rowCount).toBe(1);
+      });
+      expect(isDeepStrictEqual(await intentos[0], sinMiembro)).toBe(true);
+    } finally {
+      await Promise.allSettled(intentos);
+    }
+    const miembros = previo.miembros.filter(
+      (m) => m.despacho_id !== a.despachoId || m.cuenta_id !== cuenta.id,
+    );
+    expect(isDeepStrictEqual(await entorno(), { ...previo, miembros })).toBe(true);
+    expect(isDeepStrictEqual(await instantanea(cuenta.id), antes)).toBe(true);
   },
 );

@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import type { PoolClient } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { POST as restablecer } from "../app/api/cuenta/mfa/restablecer/route";
 import { POST } from "../app/api/cuenta/mfa/route";
@@ -64,7 +66,7 @@ async function semillaAlta() {
   expect(r.status).toBe(200);
   const contenido = await r.json();
   expect(Object.keys(contenido).sort()).toEqual(["modo", "semilla"]);
-  expect(contenido.modo).toBe("alta");
+  expect(contenido.modo === "alta").toBe(true);
   expect(/^[A-Z2-7]{32}$/.test(contenido.semilla)).toBe(true);
   return decodificarBase32(contenido.semilla);
 }
@@ -115,9 +117,9 @@ test("el primer factor no publica sesión ni da acceso al despacho", { timeout: 
   const cookie = principal.get(reto)!;
   expect(cookie.opciones).toEqual({ ...atributos, maxAge: 300 });
   expect(/^[\w-]{43}$/.test(cookie.value)).toBe(true);
-  expect(principal.get(sesion)).toBeUndefined();
+  expect(principal.get(sesion) === undefined).toBe(true);
   expect(await sesiones.cuentaActual()).toBeNull();
-  expect(await sesiones.sesionActual()).toBeNull();
+  expect((await sesiones.sesionActual()) === null).toBe(true);
   expect((await despacho(peticion({}))).status).toBe(401);
   expect(await consultar("SELECT 1 FROM sesiones WHERE cuenta_id=$1", id)).toEqual([]);
   const huella = createHash("sha256").update(cookie.value).digest("hex");
@@ -129,12 +131,13 @@ test("el primer factor no publica sesión ni da acceso al despacho", { timeout: 
       huella,
     ),
   ).toEqual([{ ligada: true, vigente: true }]);
-  expect(
+  expect(isDeepStrictEqual(
     await consultar(
       "SELECT semilla_cifrada, ultimo, fallos, ventana_inicio FROM factores_mfa WHERE cuenta_id=$1",
       id,
     ),
-  ).toEqual([{ semilla_cifrada: null, ultimo: null, fallos: 0, ventana_inicio: null }]);
+    [{ semilla_cifrada: null, ultimo: null, fallos: 0, ventana_inicio: null }],
+  )).toBe(true);
   expect((await confirmar("000000")).status).toBe(401);
   const [semilla, misma] = await Promise.all([semillaAlta(), semillaAlta()]);
   expect(semilla.equals(misma)).toBe(true);
@@ -146,10 +149,10 @@ test("el primer factor no publica sesión ni da acceso al despacho", { timeout: 
   expect(identidad).toStrictEqual({ id, correo: entrada.correo });
   expect(await sesiones.cuentaActual()).toEqual({ id, correo: entrada.correo });
   expect(principal.get(sesion)?.opciones).toEqual({ ...atributos, maxAge: 604800 });
-  expect(principal.get(reto)).toEqual({
+  expect(isDeepStrictEqual(principal.get(reto), {
     value: "",
     opciones: { ...atributos, maxAge: 0, expires: new Date(0) },
-  });
+  })).toBe(true);
   expect(
     await consultar("SELECT huella='anterior' AS antigua FROM sesiones WHERE cuenta_id=$1", id),
   ).toEqual([{ antigua: false }]);
@@ -266,7 +269,7 @@ test("el intervalo usado se conserva y el factor inscrito nunca vuelve al client
   expect(r.status).toBe(202);
   expect(await r.json()).toEqual({ mfa: true });
   expect(await sesiones.cuentaActual()).toBeNull();
-  expect(principal.get(sesion)?.value).toBe("");
+  expect(principal.get(sesion)?.value === "").toBe(true);
   expect(await consultar("SELECT 1 FROM sesiones WHERE huella=$1", primera!)).toEqual([]);
   expect(await (await preparar()).json()).toEqual({ modo: "verificar" });
   const repetido = await confirmar(anterior);
@@ -390,7 +393,7 @@ test("clave independiente, válida y leída en cada operación, sin cambios parc
     vi.stubEnv("WEB_MFA_KEY", invalida);
     expect((await alta(peticion(entrada))).status).toBe(503);
   }
-  expect(principal.get(reto)).toBeUndefined();
+  expect(principal.get(reto) === undefined).toBe(true);
   expect(await consultar("SELECT 1 FROM cuentas WHERE correo=$1", entrada.correo)).toEqual([]);
   vi.stubEnv("WEB_MFA_KEY", valida);
   expect((await alta(peticion(entrada))).status).toBe(202);
@@ -515,7 +518,7 @@ test("si se aborta el COMMIT, no se consumen el reto ni el intervalo ni se publi
     const respuesta = await confirmar(codigo(semilla));
     expect(respuesta.status).toBe(503);
     expect(await respuesta.json()).toEqual({ message: "No se pudo completar el acceso." });
-    expect(principal.get(sesion)).toBeUndefined();
+    expect(principal.get(sesion) === undefined).toBe(true);
     expect(await consultar("SELECT ultimo FROM factores_mfa WHERE cuenta_id=$1", id)).toEqual([
       { ultimo: null },
     ]);
@@ -573,7 +576,7 @@ test("la apertura sustituye una sesión aparecida entre el primer y el segundo f
     "!".repeat(43),
   ]) {
     principal.set(sesion, mal);
-    expect(await sesiones.sesionActual()).toBeNull();
+    expect((await sesiones.sesionActual()) === null).toBe(true);
   }
   for (const caracter of "Aa0-_") {
     const valor = caracter.repeat(43);
@@ -590,6 +593,7 @@ test("la consulta y el cierre sin cookies no dependen de la base de datos", asyn
     expect((await cerrar(peticion({}))).status).toBe(200);
     expect(consultas.mock.calls.length).toBe(0);
   } finally {
+    consultas.mockClear();
     consultas.mockRestore();
   }
 });
@@ -610,14 +614,122 @@ async function confirmarConHoraDeBase(semilla: Buffer) {
   return confirmar(codigoTotp(semilla, ahora));
 }
 
+test(
+  "preparar espera por el factor confirmado aun sin ventana ni alta pendiente",
+  { timeout: 35_000 },
+  async () => {
+    const { id, entrada } = await registrar();
+    expect((await confirmarConHoraDeBase(await semillaAlta())).status).toBe(200);
+    expect((await inicio(peticion(entrada))).status).toBe(202);
+    const pendientes: Promise<Response>[] = [];
+    try {
+      await transaccion(async (c) => {
+        const { rowCount } = await c.query(
+          `SELECT cuenta_id FROM factores_mfa WHERE cuenta_id=$1
+         AND semilla_cifrada IS NOT NULL AND ventana_inicio IS NULL FOR UPDATE`,
+          [id],
+        );
+        expect(rowCount).toBe(1);
+        const retoVigente = await c.query(
+          `SELECT 1 FROM retos_mfa WHERE cuenta_id=$1 AND semilla_cifrada IS NULL
+         AND vence>clock_timestamp() AND huella=$2`,
+          [id, createHash("sha256").update(principal.get(reto)!.value).digest("hex")],
+        );
+        expect(retoVigente.rowCount).toBe(1);
+        pendientes.push(preparar());
+        await expect
+          .poll(
+            async () => {
+              await c.query("SELECT pg_stat_clear_snapshot()");
+              const espera = await c.query(
+                `SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+           AND query = 'SELECT cuenta_id FROM factores_mfa WHERE cuenta_id=$1 FOR UPDATE'`,
+              );
+              return espera.rowCount;
+            },
+            { timeout: 5000 },
+          )
+          .toBe(1);
+      });
+      const respuesta = await pendientes[0];
+      expect(respuesta.status).toBe(200);
+      expect(isDeepStrictEqual(await respuesta.json(), { modo: "verificar" })).toBe(true);
+    } finally {
+      await Promise.allSettled(pendientes);
+    }
+  },
+);
+
+function observarSesiones(c: PoolClient) {
+  const espia = vi.spyOn(c, "query");
+  return {
+    borrados() {
+      let total = 0;
+      for (const [sql] of espia.mock.calls) {
+        if (typeof sql === "string" && /^DELETE FROM sesiones\b/i.test(sql)) total++;
+      }
+      return total;
+    },
+    limpiar() {
+      espia.mockClear();
+      espia.mockRestore();
+    },
+  };
+}
+
+test(
+  "iniciarReto solo solicita borrar una sesión si este navegador la tiene",
+  { timeout: 35_000 },
+  async () => {
+    const { id, entrada } = await registrar();
+    const alta = await confirmarConHoraDeBase(await semillaAlta());
+    expect(alta.status).toBe(200);
+    const { codigosRecuperacion } = await alta.json();
+    const cuenta = { id, correo: entrada.correo };
+    const otra = await sesiones.sesionActual();
+    const vigentes = async () =>
+      (await consultar("SELECT huella FROM sesiones WHERE cuenta_id=$1 AND vence>now()", id))
+        .map((s) => s.huella)
+        .sort();
+
+    async function observarInicio(esperados: number) {
+      let consultas: ReturnType<typeof observarSesiones> | undefined;
+      try {
+        const creado = await iniciarReto(async (c) => {
+          consultas = observarSesiones(c);
+          return cuenta;
+        });
+        expect(creado).toBe(true);
+        expect(consultas?.borrados()).toBe(esperados);
+      } finally {
+        consultas?.limpiar();
+      }
+    }
+
+    await contexto.run(navegador(), async () => {
+      expect((await sesiones.sesionActual()) === null).toBe(true);
+      await observarInicio(0);
+      expect(isDeepStrictEqual(await vigentes(), [otra])).toBe(true);
+      expect((await mfa({ accion: "recuperar", codigo: codigosRecuperacion[0] })).status).toBe(200);
+      const actual = await sesiones.sesionActual();
+      expect(isDeepStrictEqual(await vigentes(), [actual, otra].sort())).toBe(true);
+      await observarInicio(1);
+      expect((await sesiones.sesionActual()) === null).toBe(true);
+      expect(isDeepStrictEqual(await vigentes(), [otra])).toBe(true);
+    });
+    expect(isDeepStrictEqual(await sesiones.cuentaActual(), cuenta)).toBe(true);
+  },
+);
+
 test("la fila de contador sin semilla permite preparar el alta y luego solo verificar", async () => {
   const { id, entrada } = await registrar();
-  expect(
+  expect(isDeepStrictEqual(
     await consultar("SELECT semilla_cifrada, ultimo FROM factores_mfa WHERE cuenta_id=$1", id),
-  ).toStrictEqual([{ semilla_cifrada: null, ultimo: null }]);
+    [{ semilla_cifrada: null, ultimo: null }],
+  )).toBe(true);
   const semilla = await semillaAlta();
   expect(await sesiones.cuentaActual()).toBeNull();
-  expect(principal.get(sesion)).toBeUndefined();
+  expect(principal.get(sesion) === undefined).toBe(true);
   expect((await confirmarConHoraDeBase(semilla)).status).toBe(200);
   expect((await inicio(peticion(entrada))).status).toBe(202);
   expect(await (await preparar()).json()).toStrictEqual({ modo: "verificar" });
@@ -672,7 +784,7 @@ test("el contador solo no admite recuperación y el titular lo retira una sola v
     expect(await iniciarReto(async () => ({ id, correo }))).toBe(true);
     const contador = () =>
       consultar("SELECT semilla_cifrada,fallos FROM factores_mfa WHERE cuenta_id=$1", id);
-    expect(await contador()).toEqual([{ semilla_cifrada: null, fallos: 0 }]);
+    expect(isDeepStrictEqual(await contador(), [{ semilla_cifrada: null, fallos: 0 }])).toBe(true);
     const codigo = "0123456789abcdefabcd";
     await consultar(
       "INSERT INTO codigos_recuperacion_mfa(cuenta_id,huella) VALUES ($1,$2)",
@@ -684,11 +796,11 @@ test("el contador solo no admite recuperación y el titular lo retira una sola v
     expect(await transaccion((c) => usarCodigoRecuperacion(c, id, codigo))).toBe(false);
     expect(await uso()).toEqual([{ usado_en: null }]);
     expect((await mfa({ accion: "recuperar", codigo })).status).toBe(401);
-    expect(await contador()).toEqual([{ semilla_cifrada: null, fallos: 1 }]);
+    expect(isDeepStrictEqual(await contador(), [{ semilla_cifrada: null, fallos: 1 }])).toBe(true);
     expect(await uso()).toEqual([{ usado_en: null }]);
     expect(await consultar("SELECT 1 FROM sesiones WHERE cuenta_id=$1", id)).toEqual([]);
     expect(await consultar("SELECT 1 FROM retos_mfa WHERE cuenta_id=$1", id)).toHaveLength(1);
-    expect(miembro.get(sesion)).toBeUndefined();
+    expect(miembro.get(sesion) === undefined).toBe(true);
   });
 
   const ajeno = "https://otra.test";
