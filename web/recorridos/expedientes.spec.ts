@@ -45,37 +45,94 @@ test("puedo abrir un expediente privado, anotar, fechar una tarea y marcarla com
   await accesible(page);
 });
 
-test("el titular puede incorporar una cuenta al despacho y retirarla", async ({ page, request }) => {
-  await conCuenta(page);
-  const correo = randomUUID() + "@ejemplo.test";
-  await conCuenta({ request }, correo);
-  await page.goto("/mesa");
-  await page.getByRole("link", { name: "Mi despacho", exact: true }).click();
-  const centro = page.getByRole("main");
-  await centro.getByLabel("Nombre del despacho").fill("Estudio del Prado");
-  await centro.getByRole("button", { name: "Guardar nombre" }).click();
-  await expect(centro.getByRole("heading", { name: "Estudio del Prado", exact: true })).toBeVisible();
-  await centro.getByLabel("Correo del miembro").fill(correo);
-  await invitarYAceptar(page.request, request, correo, async () => {
-    const respuesta = page.waitForResponse(
-      (res) =>
-        res.request().method() === "PATCH" &&
-        new URL(res.url()).pathname === "/api/despacho" &&
-        res.request().postDataJSON()?.accion === "incorporar",
-    );
-    await centro.getByRole("button", { name: "Añadir miembro" }).click();
-    return respuesta;
-  });
-  await page.reload();
-  await expect(centro.getByText(correo, { exact: true })).toBeVisible();
-  await expect(centro.getByText("Miembro", { exact: true })).toBeVisible();
-  await captura(page, "despacho");
-  await accesible(page);
-  await centro.getByRole("button", { name: "Retirar a " + correo }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Retirar acceso" }).click();
-  await expect(centro.getByText(correo, { exact: true })).toHaveCount(0);
-  await expect(centro.getByText(/Retiró el acceso/)).toBeVisible();
+// Este caso muestra un código de un solo uso, incluso si falla a mitad del canje.
+const pruebaInvitacion = test.extend({
+  trace: "off",
+  video: "off",
+  screenshot: async ({}, usar) => {
+    const anterior = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+    process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
+    try {
+      await usar("off");
+    } finally {
+      if (anterior === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+      else process.env.PLAYWRIGHT_NO_COPY_PROMPT = anterior;
+    }
+  },
 });
+
+pruebaInvitacion(
+  "el titular puede incorporar una cuenta al despacho y retirarla",
+  async ({ page, browser, baseURL }) => {
+    await conCuenta(page);
+    const correo = randomUUID() + "@ejemplo.test";
+    const contexto = await browser.newContext({ baseURL });
+    try {
+      const otra = await contexto.newPage();
+      await conCuenta(otra, correo);
+      for (const sesion of [page, otra]) {
+        await sesion.goto("/mesa");
+        await sesion.getByRole("link", { name: "Mi despacho", exact: true }).click();
+        await sesion.getByLabel("Nombre del despacho").waitFor();
+      }
+      const centro = page.getByRole("main");
+      const miembros = centro.locator(".miembros-despacho");
+      const colaboracion = otra
+        .locator(".colaboraciones-despacho")
+        .getByText("Estudio del Prado", { exact: true });
+      await centro.getByLabel("Nombre del despacho").fill("Estudio del Prado");
+      await centro.getByRole("button", { name: "Guardar nombre" }).click();
+      await expect(
+        centro.getByRole("heading", { name: "Estudio del Prado", exact: true }),
+      ).toBeVisible();
+      await centro.getByLabel("Correo del miembro").fill(correo);
+      await centro.getByRole("button", { name: "Crear invitación" }).click();
+      const dialogo = page.getByRole("dialog", { name: "Invitación creada" });
+      const compartir = dialogo.getByLabel("Código para compartir");
+      await compartir.waitFor();
+      const codigo = await compartir.inputValue();
+      expect(/^[A-Za-z0-9_-]{43}$/.test(codigo)).toBe(true);
+      await dialogo.getByRole("button", { name: "Cerrar" }).click();
+      await dialogo.waitFor({ state: "detached" });
+      await page.reload();
+      await expect(miembros).toBeVisible();
+      await expect(miembros.getByText(correo, { exact: true })).toHaveCount(0);
+
+      const formulario = otra.getByRole("form", { name: "Aceptar invitación" });
+      await expect(formulario).toBeVisible();
+      const campo = formulario.getByLabel("Código de invitación");
+      async function aceptar() {
+        try {
+          await campo.fill(codigo);
+          await formulario.getByRole("button", { name: "Aceptar invitación" }).click();
+        } catch {
+          throw Error("No se pudo completar el formulario de invitación.");
+        }
+      }
+      await aceptar();
+      await expect(colaboracion).toBeVisible();
+      await aceptar();
+      await expect(formulario.getByRole("alert")).toHaveText("La invitación no es válida o ha caducado.");
+      expect((await campo.inputValue()).length === 0).toBe(true);
+
+      await page.reload();
+      await expect(miembros.getByText(correo, { exact: true })).toBeVisible();
+      await expect(miembros.getByText("Miembro", { exact: true })).toBeVisible();
+      await captura(page, "despacho");
+      await accesible(page);
+      await centro.getByRole("button", { name: "Retirar a " + correo }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Retirar acceso" }).click();
+      await expect(centro.getByText(correo, { exact: true })).toHaveCount(0);
+      await expect(centro.getByText(/Retiró el acceso/)).toBeVisible();
+      await expect(miembros.getByText(correo, { exact: true })).toHaveCount(0);
+      await otra.reload();
+      await expect(otra.getByLabel("Código de invitación")).toBeVisible();
+      await expect(colaboracion).toHaveCount(0);
+    } finally {
+      await contexto.close();
+    }
+  },
+);
 
 test("se comprueba el permiso al compartir, al retirar el acceso y al guardar anotaciones", async ({
   page,
