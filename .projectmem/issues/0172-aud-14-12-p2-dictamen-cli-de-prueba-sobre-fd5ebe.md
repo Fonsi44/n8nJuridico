@@ -1,3 +1,4 @@
 # #0172 AUD-14/12 P2 (dictamen CLI de prueba sobre fd5ebe2). F4-NUMEROS descarta también un año real seguido de importe: «SMI 2019 euros» o «IVA 2012 %» dan hoy en vez de la fecha o null. P3: siguen tomándose por año «artículos 1902 a 1910», «1902 o 1903», «3000,50 euros», «3000 eur», «€3000», «artº 1902».
 
 - 2026-12-14T19:57:08Z `issue`: AUD-14/12 P2 (dictamen CLI de prueba sobre fd5ebe2). F4-NUMEROS descarta también un año real seguido de importe: «SMI 2019 euros» o «IVA 2012 %» dan hoy en vez de la fecha o null. P3: siguen tomándose por año «artículos 1902 a 1910», «1902 o 1903», «3000,50 euros», «3000 eur», «€3000», «artº 1902». [src/pipeline/plan.ts:53]
+- 2026-12-14T23:42:55Z `fix`: 15d7174 distingue años, artículos e importes. Pasan 2408 controles de la regla. #0186 recoge el período inválido.

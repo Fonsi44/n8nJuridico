@@ -381,7 +381,7 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
     abstenerse en todos esos casos.
   - `erroresTecnicos` = 0 en toda la réplica, canarios incluidos (enmienda 2).
 - **Veredicto**: lo calcula, sobre los campos del informe, un script cuyo sha256 se sella aquí antes de medir. No valen
-  el código de salida de `eval/run.ts` ni su campo `v1Aprobada` (`eval/run.ts:661`), que aplican la puerta antigua
+  el código de salida de `eval/run.ts` ni su campo `v1Aprobada` (`etiquetaLote` en `eval/run.ts`), que aplican la puerta antigua
   (citas 0,95, sin P0).
 - **Validez**: invalidan la réplica un canario aprobado o sin veredicto, cualquier error técnico o
   cualquier consulta al BOE durante la medición. Una réplica inválida se diagnostica y se repite una sola vez.
@@ -425,3 +425,12 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   declarado. La composición exacta, la semilla y la huella se sellan aquí antes de la medición.
 - **Gasto**: el propietario autoriza hasta 60 € para F6-CHAT (generación y medición), aparte del tope de F4-PALANCAS,
   con reserva antes de cada llamada (D3).
+
+### Versión del ejecutor para mediciones desde el 15 de diciembre de 2026
+
+Desde el cambio 7357ab8 se exige **cero errores técnicos** en cada réplica, incluidos los canarios,
+tanto en búsqueda como en respuesta.
+Las referencias al 2 % de T44, T44B y las pruebas de búsqueda local y concurrencia describen el
+instrumento anterior. Se conservan para interpretar sus informes. Una ejecución nueva con el
+instrumento actual se identifica por revisión y no se mezcla con aquellas series. Esta nota no
+cambia la regla de la beta, su enmienda 2 ni el requisito de sellar el script de veredicto.
