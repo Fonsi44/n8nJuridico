@@ -24,6 +24,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[metodo-evaluacion]] — Método para medir y afirmar resultados (D20, D30, D32)
 - [[mutantes]] — Convertir los mutantes supervivientes en encargos (D27)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
+- [[rag-ajenos]] — RAG jurídicos ajenos sobre el BOE y diarios oficiales (lecciones para la fase 2)
 - [[recuperacion]] — Recuperación de normas y artículos (evidencia y plan de medición)
 - [[redactar-encargos]] — Cómo redacta Codex un encargo en la mesa
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes
