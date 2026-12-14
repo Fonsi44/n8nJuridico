@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PALANCASFC",
+  "rama": "codex/oro-articulo-fc",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/oro-articulo-fc",
+  "base_oid": "94feb7ad7df6817372d137023df99fcb29f0cfdf",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1643,
+  "segundos_despierto": 1643,
+  "lineas_diff": 1137,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "dc22d0827cb8a87540b480a778fd10c5db53c4ba72d6b0a43d209759fc52e052",
+  "fin_utc": "2026-12-14T17:42:36.542Z"
+}
