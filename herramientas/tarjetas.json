@@ -26,7 +26,7 @@
     {"id": "E0-LEGAL", "plan": "3", "carril": "coordinador", "tanda": "1", "depende": [], "estado": "pendiente"},
     {"id": "E0-REGLAS", "plan": "3", "carril": "coordinador", "tanda": "1", "depende": [], "estado": "pendiente"},
     {"id": "E0-VERIFICAR", "plan": "3", "carril": "coordinador", "tanda": "1", "depende": ["F0-FUENTES"], "estado": "en-curso"},
-    {"id": "F0-BATERIAS", "plan": "5", "carril": "coordinador", "tanda": "1", "depende": [], "estado": "pendiente"},
+    {"id": "F0-BATERIAS", "plan": "5", "carril": "coordinador", "tanda": "1", "depende": ["F0-FUENTES"], "estado": "pendiente"},
     {"id": "F0-CONSOLIDACION", "plan": "5", "carril": "coordinador", "tanda": "1", "depende": [], "estado": "hecha"},
     {"id": "F0-FUENTES", "plan": "5", "carril": "coordinador", "tanda": "1", "depende": [], "estado": "en-curso"},
     {"id": "I0-APPSOURCE", "plan": "7", "carril": "coordinador", "tanda": "1", "depende": [], "estado": "hecha"},

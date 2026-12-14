@@ -35,14 +35,23 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F0-FUENTES** (coordinador Codex desde el 14/12, por decisión del propietario; Claude audita; dueño también para el
   Plan 3): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada), DGSJFP y Consejo de
   Estado en el BOE, consultas de la DGT, convenios (REGCON) y jurisprudencia del CENDOJ (si sus condiciones permiten
-  el uso comercial y cómo). Parte de la tanda 1 (`docs/empresa/fuentes/2026-12-13-tanda1-fuentes.md`) y cierra su
+  el uso comercial y cómo; el 12/12 constaba que exige acuerdo). Además, las fuentes de referencia del razonamiento de
+  F0-BATERIAS: resoluciones del TEAC (DYCTEA), exámenes oficiales con plantilla de respuestas (acceso a la abogacía y
+  oposiciones) y sentencias del Tribunal Constitucional. Parte de la tanda 1 (`docs/empresa/fuentes/2026-12-13-tanda1-fuentes.md`) y cierra su
   «Sin confirmar»; resultado en `docs/conocimiento/paginas/reutilizacion-fuentes.md`.
 - **F0-CONSOLIDACION** (coordinación, hecha el 14/12): [contraste y criterios de cita](../../evidencia/2026-12-14-boe-cobertura.md).
   Se atribuyeron por error las 68 ausencias de #0013 a normas futuras. En este corte son 28 con fragmentos
   posteriores a la fecha y 40 sin versiones guardadas. Si falta la disposición (#0015, p. ej. RDL 43/2026),
   no citarla a partir de una norma modificada. La recarga y el tratamiento en producto siguen pendientes.
-- **F0-BATERIAS** (Claude, con el propietario): diseño de la batería ancha (Plan 2, bloque D) y de la batería del
-  comprobador (100 escritos, 500 referencias anotadas, plan de empresa §13); el propietario valida una muestra.
+- **F0-BATERIAS** (borrador del coordinador Codex desde el 14/12; Claude lo audita antes de sellar y el propietario
+  valida una muestra): batería ancha del chat (Plan 2, bloque D) y validación del razonamiento jurídico sin abogado
+  externo, según la decisión del propietario del 12/12. Cuatro piezas:
+  - respuestas oficiales como referencia: consultas vinculantes de la DGT, TEAC, DGSJFP y exámenes oficiales con
+    plantilla (TC más adelante), solo de las fuentes que F0-FUENTES dé por reutilizables;
+  - pruebas sin oráculo: coherencia entre reformulaciones, contradicciones, premisas falsas y abstención calibrada;
+  - juez de IA de otra familia, solo tras medir su acuerdo con las respuestas oficiales;
+  - muestra pequeña revisada por el propietario.
+  La parte del comprobador es F2-BATERIA.
 
 ## Fase 1 · Índice con versión (base de todo lo demás)
 
@@ -139,7 +148,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 6 · Medición pública
 
-- **F6-V12**: batería v1.2 ciega sellada y una sola medición con la configuración congelada (D20).
+- **F6-V12**: batería v1.2 ciega sellada y una sola medición con la configuración congelada (D20). Incluye la
+  validación del razonamiento de F0-BATERIAS, con el juez de otra familia ya calibrado.
 - **F6-PUBLICAR**: datos de la página pública de medición (lote, fecha, denominadores, abstenciones, errores); la
   página la construye el Plan 8.
 

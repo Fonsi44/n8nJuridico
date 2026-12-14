@@ -129,7 +129,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | E0-LEGAL | 3 | coordinador | 1 |  | pendiente |
 | E0-REGLAS | 3 | coordinador | 1 |  | pendiente |
 | E0-VERIFICAR | 3 | coordinador | 1 | F0-FUENTES | en-curso |
-| F0-BATERIAS | 5 | coordinador | 1 |  | pendiente |
+| F0-BATERIAS | 5 | coordinador | 1 | F0-FUENTES | pendiente |
 | F0-CONSOLIDACION | 5 | coordinador | 1 |  | hecha |
 | F0-FUENTES | 5 | coordinador | 1 |  | en-curso |
 | I0-APPSOURCE | 7 | coordinador | 1 |  | hecha |
