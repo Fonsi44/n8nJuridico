@@ -15,7 +15,7 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 
 ## Modelo del chat (D9, D12)
 - El chat usa solo `claude-haiku-5-5` por la API de Anthropic, en desarrollo y en producción. Se permiten modelos locales para embeddings y reordenado
-  si una medición real demuestra que sirven (D12). El redactor Sonnet 5.5 solo se mide y tiene un tope de 35 € (F4-PALANCAS).
+  si una medición real demuestra que sirven (D12). El redactor Sonnet 5.5 solo se mide; F4-PALANCAS entera tiene un tope de 200 USD (170 €).
 - Para la híbrida se usa `text-embedding-3-large` con 3.072 dimensiones como en T57 y dominio configurable.
   Solo las preguntas públicas de la batería de desarrollo pueden ir al dominio global de OpenAI. Las consultas
   reales requieren residencia europea acreditada. El propietario y Claude la comprueban antes de la fase G (D12).
