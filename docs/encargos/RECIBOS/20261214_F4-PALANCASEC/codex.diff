@@ -1,0 +1,2483 @@
+diff --git a/eval/cli.ts b/eval/cli.ts
+index 2c0bb0c..3bae27b 100644
+--- a/eval/cli.ts
++++ b/eval/cli.ts
+@@ -7,6 +7,7 @@ import { createPgSpendStore } from '../src/llm/budget';
+ import { createProvider, leerPreciosRedactor, type LlmProvider } from '../src/llm/provider';
+ import { createRunQuestion } from '../src/pipeline/run';
+ import { crearConectorBoe, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../src/server/deps';
++import { crearObservacionGasto } from './gasto';
+ import { comprobarArbolEvaluacion, ejecutarReplicas, limitarModeloEval, MAX_EVIDENCIA, opcionesEval, vigilarBoe } from './run';
+ 
+ function resolverRevisionGit(): string {
+@@ -41,14 +42,21 @@ if (!/^\d+$/u.test(limitePool) || !Number.isSafeInteger(max) || max < 1) {
+ const pool = new pg.Pool({ connectionString: databaseUrl, max });
+ try {
+   let gastoMicroEur = 0n;
+-  const spend = createPgSpendStore(pool, (micros) => { gastoMicroEur += micros; });
+-  const provider = createProvider(process.env, { spend });
+-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
++  const observacionGasto = crearObservacionGasto();
++  const spend = observacionGasto.libro(createPgSpendStore(pool, micros => {
++    gastoMicroEur += micros;
++    observacionGasto.registrarCobro(micros);
++  }));
++  const apiKey = process.env.ANTHROPIC_API_KEY;
++  if (!apiKey?.trim()) throw new Error('Configuración inválida: ANTHROPIC_API_KEY es obligatoria');
++  const sdk = new Anthropic({ apiKey, maxRetries: 0 });
++  const client = observacionGasto.cliente(sdk);
++  const provider = createProvider(process.env, { spend, client });
+   const modelo = process.env.LLM_MODEL ?? '';
+   const providerRedactor = createProvider(process.env, { spend, client, general: provider }, 'redactor');
+   const redactor = leerPreciosRedactor(process.env);
+   const limitar = (proveedor: LlmProvider, nombreModelo: string) => limitarModeloEval(proveedor, nombreModelo, async ({ system, messages, effort, jsonSchema }) => {
+-    const { input_tokens } = await client.messages.countTokens({
++    const { input_tokens } = await sdk.messages.countTokens({
+       model: nombreModelo,
+       system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+       messages,
+@@ -58,7 +66,7 @@ try {
+       },
+     });
+     return input_tokens;
+-  }, etapa);
++  }, etapa, observacionGasto);
+   const llm = limitar(provider, modelo);
+   const llmRedactor = redactor ? limitar(providerRedactor, redactor.modelo) : llm;
+   const ahora = () => new Date();
+@@ -66,6 +74,7 @@ try {
+   const boe = { ...vigilancia, connector: crearConectorBoe(pool, vigilancia.fetch) };
+   const entrada = Number(process.env.ANTHROPIC_PRICE_IN_EUR_PER_MTOK);
+   const lote = await ejecutarReplicas({
++    observacionGasto,
+     casosPath: `eval/cases/${bateria}.jsonl`, prerregistroPath: 'eval/PRERREGISTRO.md',
+     crearRunQuestion: (hoy, connector) => createRunQuestion({
+       llm, llmRedactor, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
+@@ -91,6 +100,7 @@ try {
+         `);
+         return Number(rows[0]?.gasto);
+       },
++      gastoEvaluacionMicroEur: () => gastoMicroEur,
+       gastoEvaluacionEur: () => Number(gastoMicroEur) / 1_000_000,
+     },
+   }, replicas);
+diff --git a/eval/gasto.ts b/eval/gasto.ts
+new file mode 100644
+index 0000000..6120373
+--- /dev/null
++++ b/eval/gasto.ts
+@@ -0,0 +1,413 @@
++// NUEVO-PORQUE: relacionar el uso de cada petición con su liquidación sin modificar el libro del chat.
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { types } from 'node:util';
++import { IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
++import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
++import { VERIFIER_SYSTEM } from '../src/pipeline/verificador';
++import { currentSpendAttempt, observeAnthropicSpend, type SpendSignal, type AnthropicClient } from '../src/llm/anthropic';
++import type { SpendReservation, SpendStore } from '../src/llm/budget';
++import { ANTHROPIC_MODELOS_PERMITIDOS } from '../src/llm/provider';
++
++const etapas = ['plan', 'verificador', 'redactor', 'implicacion'] as const;
++export type EtapaGasto = typeof etapas[number];
++type Modelo = typeof ANTHROPIC_MODELOS_PERMITIDOS[number];
++type Estado = 'denegada' | 'liberada' | 'liquidada' | 'fallida' | 'pendiente';
++type Clave = [number, number, number, number];
++const contadores = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'] as const;
++type Uso = Record<typeof contadores[number], number | null>;
++type Incidencia = 'contexto' | 'modelo' | 'etapa' | 'uso' | 'fila' | 'importe' | 'notificacion' | 'doble_cierre'
++  | 'reserva' | 'liberacion' | 'liquidacion' | 'pendiente' | 'delta' | 'coste' | 'replica_invalida' | 'observacion';
++
++interface Identidad { clave: Clave; modelo: Modelo; etapa: EtapaGasto }
++interface Intento extends Identidad { estado: Estado; http429: boolean | null }
++type Cargo = Identidad & Uso & { microEur: string };
++interface Registro {
++  intento: Intento;
++  solicitud: 'sin_emitir' | 'en_vuelo' | 'finalizada';
++  cierre: boolean;
++  proveedor: boolean;
++  coincide?: boolean;
++  esperado?: bigint;
++  pago: Pago;
++  uso?: Uso;
++  cargo?: Cargo;
++}
++interface Replica {
++  replica: number;
++  registros: Registro[];
++  incidencias: Set<Incidencia>;
++  total: bigint;
++}
++interface Caso { origen: Replica; caso: number; intentoCaso: number; llamadas: number }
++interface Llamada {
++  etapa: EtapaGasto;
++  modelo: Modelo;
++  ordinal: number;
++  reservas: number;
++  abiertas: Set<Registro>;
++}
++interface Pago { origen: Replica; abierto: boolean; abonos: bigint[] }
++
++function identidad({ clave, modelo, etapa }: Identidad): Identidad {
++  return { clave: [...clave], modelo, etapa };
++}
++
++function observar<T>(origen: Replica, leer: () => T) {
++  try { return leer(); } catch { origen.incidencias.add('observacion'); }
++}
++
++const etapasGasto = new Map<string, EtapaGasto>([
++  [PLANNER_SYSTEM, 'plan'], [VERIFIER_SYSTEM, 'verificador'], [WRITER_SYSTEM, 'redactor'], [IMPLICACION_SYSTEM, 'implicacion'],
++]);
++
++export function etapaDeSistema(sistema: unknown): EtapaGasto | undefined {
++  return typeof sistema === 'string' ? etapasGasto.get(sistema) : undefined;
++}
++
++// Solo datos propios. Un accesor o un proxy podría ejecutar código o cambiar el envío al leerlo.
++function dato(objeto: unknown, campo: string): unknown {
++  if (typeof objeto !== 'object' || objeto === null) return;
++  if (types.isProxy(objeto)) throw new TypeError();
++  const descriptor = Object.getOwnPropertyDescriptor(objeto, campo);
++  if (descriptor && !Object.hasOwn(descriptor, 'value')) throw new TypeError();
++  return descriptor?.value;
++}
++
++function etapaEmitida(parametros: unknown) {
++  const sistema = dato(parametros, 'system');
++  if (types.isProxy(sistema)) throw new TypeError();
++  if (!Array.isArray(sistema)) return etapaDeSistema(sistema);
++  if (dato(sistema, 'length') !== 1) return;
++  const bloque = dato(sistema, '0');
++  if (types.isProxy(bloque)) throw new TypeError();
++  if (Array.isArray(bloque)) return;
++  if (dato(bloque, 'type') === 'text') return etapaDeSistema(dato(bloque, 'text'));
++}
++
++function comprobarEmision(origen: Replica, intento: Intento, parametros: unknown) {
++  const key = currentSpendAttempt('request');
++  const modelo = observar(origen, () => dato(parametros, 'model')) === intento.modelo
++    && (!key || key.matches(intento.modelo));
++  const etapa = observar(origen, () => etapaEmitida(parametros)) === intento.etapa;
++  if (!modelo) origen.incidencias.add('modelo');
++  if (!etapa) origen.incidencias.add('etapa');
++  return modelo && etapa;
++}
++
++// Mismo redondeo por fila hacia arriba que micros(amount, true) en src/llm/budget.ts.
++function importe(eur: number) {
++  if (!Number.isFinite(eur) || eur < 0) return;
++  if (eur >= 1e21) return BigInt(eur) * 1_000_000n;
++  const fijo = eur.toFixed(6);
++  return BigInt(fijo.replace('.', '')) + BigInt(Number(fijo) < eur);
++}
++
++function conciliar(registro: Registro, esperado: bigint | undefined, { origen, abonos }: Pago) {
++  const [abono] = abonos;
++  if (abonos.length !== 1 || !abono) {
++    // Incluso un RETURNING vacío notifica cero.
++    origen.incidencias.add('notificacion');
++    return;
++  }
++  if (esperado === undefined) return;
++  if (abono !== esperado) {
++    origen.incidencias.add('importe');
++  } else {
++    registro.cargo = { ...identidad(registro.intento), ...registro.uso!, microEur: String(abono) };
++  }
++}
++
++function contador() {
++  return { suma: 0 as number | string, positivos: 0, ceros: 0, desconocidos: 0 };
++}
++function grupo({ etapa, modelo }: Intento) {
++  return { modelo, etapa, cargos: 0, microEur: '0', http429: 0, fallosTransporte: 0,
++    input_tokens: contador(), output_tokens: contador(), cache_read_input_tokens: contador(),
++    cache_creation_input_tokens: contador() };
++}
++function acumular(g: ReturnType<typeof grupo>, cargo: Cargo) {
++  g.cargos++;
++  g.microEur = String(BigInt(g.microEur) + BigInt(cargo.microEur));
++  for (const campo of contadores) {
++    const n = cargo[campo], c = g[campo];
++    if (n === null) { c.desconocidos++; continue; }
++    const suma = BigInt(c.suma) + BigInt(n);
++    c.suma = suma > Number.MAX_SAFE_INTEGER ? String(suma) : Number(suma);
++    if (n === 0) c.ceros++;
++    else c.positivos++;
++  }
++}
++
++function ordenar(a: Registro, b: Registro) {
++  const x = a.intento.clave, y = b.intento.clave;
++  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3];
++}
++
++function lectura(completo: boolean, cargos: Cargo[]) {
++  if (!completo) return 'indeterminada';
++  const redactor = cargos.filter(c => c.modelo === 'claude-sonnet-5-5' && c.etapa === 'redactor');
++  if (!redactor.length) return 'sin_cargos';
++  return redactor.some(c => c.cache_read_input_tokens! > 0) ? 'positiva' : 'cero';
++}
++
++function registrosOrdenados(origen: Replica, fallos: Set<Incidencia>) {
++  const registros = origen.registros.toSorted(ordenar);
++  if (registros.some((r, i) => i > 0 && ordenar(registros[i - 1]!, r) === 0)) fallos.add('contexto');
++  return registros;
++}
++
++function informe(origen: Replica, delta: bigint | undefined) {
++  const fallos = new Set(origen.incidencias);
++  const intentos: Intento[] = [], cargos: Cargo[] = [];
++  const porModeloEtapa: ReturnType<typeof grupo>[] = [];
++  let asignado = 0n;
++  for (const { intento, solicitud, cargo } of registrosOrdenados(origen, fallos)) {
++    intentos.push({ ...intento, ...identidad(intento) });
++    if (intento.estado === 'pendiente') fallos.add('pendiente');
++    let g = porModeloEtapa.find(x => x.modelo === intento.modelo && x.etapa === intento.etapa);
++    if (!g) porModeloEtapa.push(g = grupo(intento));
++    if (intento.http429) g.http429++;
++    if (solicitud === 'finalizada' && intento.http429 === null) g.fallosTransporte++;
++    if (cargo) {
++      cargos.push({ ...cargo, ...identidad(cargo) });
++      acumular(g, cargo);
++      asignado += BigInt(cargo.microEur);
++    }
++  }
++  if (delta !== origen.total) fallos.add('delta');
++  const completo = !fallos.size && origen.total === asignado;
++  return { replica: origen.replica, intentos, cargos, porModeloEtapa, totalMicroEur: String(origen.total),
++    desfaseMicroEur: String(origen.total - asignado), completo, incidencias: [...fallos].sort(),
++    lecturaRedactorSonnet: lectura(completo, cargos) };
++}
++
++function registrarResultado(registro: Registro, señal: Extract<SpendSignal, { kind: 'failure' | 'response' }>) {
++  const { intento, pago } = registro;
++  const { incidencias } = pago.origen;
++  if (registro.solicitud !== 'en_vuelo') {
++    registro.coincide = false;
++    incidencias.add('contexto');
++  }
++  registro.solicitud = 'finalizada';
++  intento.http429 = señal.kind === 'failure' ? señal.http429 : false;
++  if (señal.kind === 'response' && !señal.matches) {
++    registro.coincide = false;
++    incidencias.add('modelo');
++  }
++}
++
++function proyectar(registro: Registro, señal: Extract<SpendSignal, { kind: 'charge' }>) {
++  const { pago } = registro;
++  const { incidencias } = pago.origen;
++  if (pago.abierto || registro.solicitud !== 'finalizada') {
++    registro.coincide = false;
++    registro.esperado = undefined;
++    incidencias.add('observacion');
++  }
++  pago.abierto = true;
++  if (!registro.coincide || !señal.matches) return incidencias.add('fila');
++  registro.uso = { ...señal.usage };
++  if (contadores.some(c => señal.usage[c] === null)) incidencias.add('uso');
++  registro.esperado = importe(señal.eur);
++  if (registro.esperado === undefined) incidencias.add('importe');
++}
++
++function recibir(registro: Registro, llamada: Llamada, señal: SpendSignal) {
++  const { incidencias } = registro.pago.origen;
++  if (registro.cierre) return incidencias.add('doble_cierre');
++  switch (señal.kind) {
++    case 'unsafe': return incidencias.add('observacion');
++    case 'failure':
++    case 'response': return registrarResultado(registro, señal);
++    case 'charge': return proyectar(registro, señal);
++  }
++  cerrarRegistro(registro, llamada, señal);
++}
++
++function cerrarRegistro(registro: Registro, llamada: Llamada,
++  señal: Exclude<SpendSignal, { kind: 'response' | 'failure' | 'charge' }>) {
++  const { intento, pago } = registro;
++  const { incidencias } = pago.origen;
++  registro.cierre = true;
++  llamada.abiertas.delete(registro);
++  pago.abierto = false;
++  switch (señal.kind) {
++    case 'denied': intento.estado = 'denegada'; break;
++    case 'released':
++      if (registro.solicitud !== 'finalizada') incidencias.add('observacion');
++      intento.estado = 'liberada';
++      break;
++    case 'settled':
++      intento.estado = 'liquidada';
++      if (!registro.uso) incidencias.add('fila');
++      conciliar(registro, registro.esperado, pago);
++      if (registro.cargo && !señal.matches) {
++        delete registro.cargo;
++        incidencias.add('fila');
++      }
++      break;
++    default:
++      intento.estado = 'fallida';
++      incidencias.add(señal.kind === 'reserveError' ? 'reserva' : señal.kind === 'releaseError' ? 'liberacion' : 'liquidacion');
++  }
++}
++
++function ordinal(n: number) {
++  return Number.isSafeInteger(n) && n > 0;
++}
++
++function nueva(replica: number): Replica {
++  return { replica, registros: [], incidencias: new Set(), total: 0n };
++}
++
++// Compatibilidad con el uso manual del libro fuera del proveedor. No hay testigo de charge.
++async function directa(directos: AsyncLocalStorage<Pago>,
++  promesa: ReturnType<SpendStore['reserve']>, registro: Registro, l: Llamada): ReturnType<SpendStore['reserve']> {
++  const { pago, intento } = registro;
++  const { incidencias } = pago.origen;
++  let reserva: SpendReservation | null;
++  try { reserva = await promesa; } catch (error) {
++    recibir(registro, l, { kind: 'reserveError' });
++    throw error;
++  }
++  if (!reserva) {
++    recibir(registro, l, { kind: 'denied' });
++    return null;
++  }
++  async function cerrar(filas?: Parameters<SpendReservation['settle']>[0]) {
++    if (registro.cierre) {
++      incidencias.add('doble_cierre');
++      return filas ? reserva!.settle(filas) : reserva!.release();
++    }
++    registro.cierre = true;
++    l.abiertas.delete(registro);
++    try {
++      if (filas) {
++        incidencias.add('fila');
++        pago.abierto = true;
++        await directos.run(pago, () => reserva!.settle(filas));
++        intento.estado = 'liquidada';
++      } else {
++        await reserva!.release();
++        intento.estado = 'liberada';
++        if (registro.solicitud === 'en_vuelo') incidencias.add('observacion');
++      }
++    } catch (error) {
++      intento.estado = 'fallida';
++      incidencias.add(filas ? 'liquidacion' : 'liberacion');
++      throw error;
++    } finally { pago.abierto = false; }
++  }
++  return { release: () => cerrar(), settle: filas => cerrar(filas) };
++}
++
++export function crearObservacionGasto() {
++  const casos = new AsyncLocalStorage<Caso>();
++  const llamadas = new AsyncLocalStorage<Llamada>();
++  const directos = new AsyncLocalStorage<Pago>();
++  const operaciones = new WeakMap<object, { registro: Registro; llamada: Llamada }>();
++  let actual = nueva(0);
++
++  function intento<T>(caso: number, intentoCaso: number, ejecutar: () => Promise<T>) {
++    if (!ordinal(caso) || !ordinal(intentoCaso)) {
++      actual.incidencias.add('contexto');
++      return ejecutar();
++    }
++    return casos.run({ origen: actual, caso, intentoCaso, llamadas: 0 }, ejecutar);
++  }
++
++  function llamada<T>(etapa: EtapaGasto, modelo: string, ejecutar: () => Promise<T>) {
++    const caso = casos.getStore();
++    const permitido = ANTHROPIC_MODELOS_PERMITIDOS.find(m => m === modelo);
++    if (!caso || !permitido) {
++      (caso?.origen ?? actual).incidencias.add(caso ? 'modelo' : 'contexto');
++      return ejecutar();
++    }
++    if (!etapas.includes(etapa)) {
++      caso.origen.incidencias.add('etapa');
++      return ejecutar();
++    }
++    const l: Llamada = { etapa, modelo: permitido, ordinal: ++caso.llamadas, reservas: 0, abiertas: new Set() };
++    try { return llamadas.run(l, ejecutar); }
++    finally { if (!l.reservas) caso.origen.incidencias.add('reserva'); }
++  }
++
++  function libro(original: SpendStore): SpendStore {
++    const adaptado: SpendStore = {
++      totalEur: () => original.totalEur(),
++      add: fila => original.add(fila),
++      reserve(...args) {
++        const c = casos.getStore(), l = llamadas.getStore();
++        if (!c || !l) {
++          (c?.origen ?? actual).incidencias.add('contexto');
++          return original.reserve(...args);
++        }
++        const clave: Clave = [c.caso, c.intentoCaso, l.ordinal, ++l.reservas];
++        const intento: Intento = { clave, etapa: l.etapa, modelo: l.modelo, estado: 'pendiente', http429: null };
++        const pago: Pago = { origen: c.origen, abierto: false, abonos: [] };
++        const key = currentSpendAttempt('reserve');
++        const registro: Registro = { intento, solicitud: 'sin_emitir', cierre: false, pago, proveedor: !!key };
++        c.origen.registros.push(registro);
++        l.abiertas.add(registro);
++        if (!key) return directa(directos, original.reserve(...args), registro, l);
++        operaciones.set(key, { registro, llamada: l });
++        return original.reserve(...args);
++      },
++    };
++    observeAnthropicSpend(adaptado, (key, señal) => {
++      const op = operaciones.get(key);
++      if (op) observar(op.registro.pago.origen, () => recibir(op.registro, op.llamada, señal));
++    });
++    return adaptado;
++  }
++
++  function unicaAbierta() {
++    const abiertas = llamadas.getStore()?.abiertas;
++    return abiertas?.size === 1 ? abiertas.values().next().value : undefined;
++  }
++
++  function cliente(original: AnthropicClient): AnthropicClient {
++    return { get beta() { return original.beta; }, messages: { create(...args) {
++      const origen = casos.getStore()?.origen ?? actual;
++      const registro = unicaAbierta();
++      const key = currentSpendAttempt('request');
++      if (!registro || registro.solicitud !== 'sin_emitir' || (key ? operaciones.get(key)?.registro !== registro : registro.proveedor)) {
++        origen.incidencias.add('contexto');
++      } else {
++        registro.coincide = comprobarEmision(origen, registro.intento, args[0]);
++        registro.solicitud = 'en_vuelo';
++      }
++      return original.messages.create(...args);
++    } } };
++  }
++
++  function registrarCobro(microEur: bigint) {
++    const key = currentSpendAttempt('settle');
++    const pago = key ? operaciones.get(key)?.registro.pago : directos.getStore();
++    const origen = pago?.origen ?? casos.getStore()?.origen ?? actual;
++    if (typeof microEur !== 'bigint') { origen.incidencias.add('importe'); return; }
++    origen.total += microEur;
++    if (pago?.abierto) pago.abonos.push(microEur);
++    else origen.incidencias.add('notificacion');
++  }
++
++  return {
++    intento, llamada, cliente, libro, registrarCobro,
++    incidencia(codigo: 'etapa' | 'coste' | 'replica_invalida') {
++      const permitido = codigo === 'etapa' || codigo === 'coste' || codigo === 'replica_invalida';
++      (casos.getStore()?.origen ?? actual).incidencias.add(permitido ? codigo : 'observacion');
++    },
++    iniciarReplica(replica: number) {
++      actual = nueva(ordinal(replica) ? replica : 0);
++      if (!actual.replica) actual.incidencias.add('contexto');
++    },
++    consultarReplica(delta: bigint | undefined) { return informe(actual, delta); },
++    cerrarReplica(delta: bigint | undefined) {
++      const terminada = actual;
++      actual = nueva(0);
++      return informe(terminada, delta);
++    },
++  };
++}
++
++export type ObservacionGasto = ReturnType<typeof crearObservacionGasto>;
+diff --git a/eval/run.ts b/eval/run.ts
+index 39ebe7a..a365cb8 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -20,6 +20,7 @@ import { parseVerificacion, VERIFIER_SYSTEM } from '../src/pipeline/verificador'
+ import { SourceUnavailableError, type SourceConnector } from '../src/sources/types';
+ import { createFixtureConnector, leerBloquesDeControl, leerFixtures } from './fixtures';
+ import { answerFromDraft, coincideArticulo, judge, summarize, validateCase, type Verdict } from './judge';
++import { etapaDeSistema, type ObservacionGasto } from './gasto';
+ import { CaseSchema, type EvalCase } from './schema';
+ 
+ const DIR_FIXTURES = join('tests', 'fixtures', 'boe');
+@@ -141,9 +142,19 @@ async function limitarEntrada(peticion: Peticion, modelo: string, contarTokens:
+   }
+ }
+ 
+-export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens: ContarTokens, etapa?: Etapa): LlmProvider {
++function clasificarEtapa(obs: ObservacionGasto, sistema: string) {
++  const etapa = etapaDeSistema(sistema);
++  if (!etapa) obs.incidencia('etapa');
++  return etapa;
++}
++
++export function limitarModeloEval(
++  llm: LlmProvider, modelo: string, contarTokens: ContarTokens, etapa?: Etapa, observacionGasto?: ObservacionGasto,
++): LlmProvider {
+   return { async complete(peticion) {
+-    const limiteMaxTokens = MAX_TOKENS[peticion.system as keyof typeof MAX_TOKENS];
++    const sistema = peticion.system;
++    const limiteMaxTokens = MAX_TOKENS[sistema as keyof typeof MAX_TOKENS];
++    const funcion = observacionGasto && clasificarEtapa(observacionGasto, sistema);
+     const soloBusqueda = etapa === 'busqueda' && peticion.system !== PLANNER_SYSTEM;
+     if (!soloBusqueda && (peticion.advisor || peticion.maxTokens !== limiteMaxTokens)) {
+       throw falloModeloEval('La llamada excede la cota de evaluación', {
+@@ -151,7 +162,9 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens
+       });
+     }
+     await limitarEntrada(peticion, modelo, contarTokens, etapa);
+-    const salida = await llm.complete(peticion);
++    const salida = await (observacionGasto && funcion
++      ? observacionGasto.llamada(funcion, modelo, () => llm.complete(peticion))
++      : llm.complete(peticion));
+     return comprobarSalida(peticion, salida);
+   } };
+ }
+@@ -179,9 +192,11 @@ interface Presupuesto {
+   preciosRedactor?: PreciosEval;
+   gastoAcumuladoEur: () => Promise<number>;
+   gastoEvaluacionEur: () => number;
++  gastoEvaluacionMicroEur?: () => bigint;
+ }
+ 
+ interface Opciones {
++  observacionGasto?: ObservacionGasto;
+   concurrencia?: number;
+   casosPath: string;
+   prerregistroPath: string;
+@@ -540,7 +555,7 @@ type ResultadoCaso = Tiempos & {
+   corteBoe?: Incidencia & Tiempos;
+ };
+ 
+-async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceConnector): Promise<ResultadoCaso> {
++async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceConnector, ordinal: number): Promise<ResultadoCaso> {
+   const { boe, etapa } = opciones;
+   // El bloqueo frena la cola global, pero no invalida respuestas independientes ya en vuelo.
+   const bloqueoPropio = () => (boe?.casoBloqueado?.() ?? c.id) === c.id ? boe?.bloqueo() : undefined;
+@@ -551,7 +566,7 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
+   const ejecutar = reintentar(opciones, progreso, () => repetir);
+   try {
+     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+-    const { respuesta, traza } = await ejecutar(() => intentoBoe.run({ transitorio: false, caseId: c.id }, async () => {
++    const realizar = () => intentoBoe.run({ transitorio: false, caseId: c.id }, async () => {
+       boe?.reiniciarFallo?.();
+       const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
+       const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
+@@ -566,7 +581,9 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
+       repetir = boe !== undefined && boe.bloqueo() === undefined
+         && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+       return { respuesta: asistida, traza };
+-    }));
++    });
++    const { respuesta, traza } = await ejecutar(() => opciones.observacionGasto
++      ? opciones.observacionGasto.intento(ordinal, progreso.reintentos + 1, realizar) : realizar());
+     const medicion = tiempos();
+     const detalle = {
+       ...describirRespuesta(c.id, respuesta), ...traza, ...medicion,
+@@ -602,12 +619,17 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector:
+       const siguiente = cola.next();
+       if (siguiente.done) return;
+       const [i, caso] = siguiente.value;
+-      const resultado = await evaluarCaso(opciones, caso, connector);
++      const resultado = await evaluarCaso(opciones, caso, connector, i + 1);
+       casos[i] = resultado;
+       corteBoe ??= resultado.corteBoe;
+     }
+   }
+-  await Promise.all(Array.from({ length: Math.min(opciones.concurrencia ?? 1, validos.length) }, trabajar));
++  const trabajos = Array.from({ length: Math.min(opciones.concurrencia ?? 1, validos.length) }, trabajar);
++  try { await Promise.all(trabajos); }
++  catch (error) {
++    if (opciones.observacionGasto) await Promise.allSettled(trabajos);
++    throw error;
++  }
+   return {
+     veredictos: casos.flatMap(c => c.veredicto ?? []),
+     respuestas: casos.flatMap(c => c.detalle ?? []),
+@@ -690,6 +712,26 @@ function resumirReplica(
+   return { resumen, mensaje: resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : corteBoe?.motivo };
+ }
+ 
++function contadorExacto(presupuesto?: Presupuesto) {
++  try {
++    const valor = presupuesto?.gastoEvaluacionMicroEur?.();
++    if (typeof valor === 'bigint' && valor >= 0n) return valor;
++  } catch { /* La ausencia de delta deja la observación incompleta. */ }
++}
++
++function abrirGasto({ observacionGasto: obs, presupuesto }: Opciones, replica: number) {
++  if (!obs) return;
++  const inicial = contadorExacto(presupuesto);
++  obs.iniciarReplica(replica);
++  return (coste: number | undefined, codigo: number) => {
++    const final = contadorExacto(presupuesto);
++    const delta = inicial === undefined || final === undefined ? undefined : final - inicial;
++    if (codigo === 2) obs.incidencia('replica_invalida');
++    if (coste === undefined || coste.toFixed(6).replace('.', '') !== String(delta).padStart(7, '0')) obs.incidencia('coste');
++    return { gastoModelo: obs.cerrarReplica(delta) };
++  };
++}
++
+ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+   validarReplicas(replicas);
+   const concurrencia = validarConcurrencia(opciones.concurrencia);
+@@ -711,7 +753,11 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+   async function ejecutarReplica(replica: number) {
+     const gastoInicial = presupuesto?.gastoEvaluacionEur() ?? 0;
+     const desde = boe?.consultas.length;
+-    const resultados = await evaluarCasos(opciones, validacion.corteBoe ? [] : validacion.validos, connector);
++    const cerrar = abrirGasto(opciones, replica);
++    const resultados = await evaluarCasos(opciones, validacion.corteBoe ? [] : validacion.validos, connector).catch(error => {
++      opciones.observacionGasto?.cerrarReplica(undefined);
++      throw error;
++    });
+     const corteBoe = validacion.corteBoe ?? resultados.corteBoe;
+     const costeEur = presupuesto === undefined ? undefined
+       : Math.round((presupuesto.gastoEvaluacionEur() - gastoInicial) * 1_000_000) / 1_000_000;
+@@ -727,7 +773,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+       ...config, concurrencia, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
+       respuestas: resultados.respuestas, erroresPipeline: resultados.erroresPipeline, reintentos: resultados.reintentos,
+       veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
+-      duracionEstimadaSegundos, consultasBoe,
++      duracionEstimadaSegundos, consultasBoe, ...cerrar?.(costeEur, resumen.codigoSalida),
+     };
+   }
+ 
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index 8ac3195..40a5d2d 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -1,4 +1,6 @@
+ // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { types } from 'node:util';
+ import Anthropic from '@anthropic-ai/sdk';
+ import { registrar } from '../core/registro';
+ import { eurCost, type SpendStore } from './budget';
+@@ -31,6 +33,80 @@ const MAX_TIMER_DELAY = 2 ** 31 - 1;
+ // Cota de contexto conservadora para el contenido interno de la beta, que el cliente no puede estimar.
+ const TOOL_CONTEXT_TOKENS = 1_000_000;
+ 
++type Count = number | null;
++type Consumption = {
++  input_tokens: Count; output_tokens: Count; cache_read_input_tokens: Count; cache_creation_input_tokens: Count;
++};
++export type SpendSignal =
++  | { kind: 'denied' | 'reserveError' | 'released' | 'releaseError' | 'settleError' | 'unsafe' }
++  | { kind: 'settled'; matches: boolean }
++  | { kind: 'failure'; http429: boolean | null }
++  | { kind: 'response'; matches: boolean }
++  | { kind: 'charge'; usage: Consumption; matches: boolean; eur: number };
++
++type Listener = (key: object, signal: SpendSignal) => void;
++const listeners = new WeakMap<SpendStore, Listener>();
++type Phase = 'reserve' | 'request' | 'settle';
++type AttemptKey = { readonly matches: (expected: string) => boolean };
++const active = new AsyncLocalStorage<{ key: AttemptKey; phase: Phase }>();
++
++// La clave es opaca y local al intento. Solo el proveedor puede emitir señales.
++export function observeAnthropicSpend(store: SpendStore, listener: Listener) {
++  if (!listeners.has(store)) listeners.set(store, listener);
++}
++
++export function currentSpendAttempt(phase: Phase) {
++  const scope = active.getStore();
++  return scope?.phase === phase ? scope.key : undefined;
++}
++
++function observation(listener: Listener, model: string) {
++  const key = Object.freeze({ matches: (expected: string) => model === expected });
++  const rows = new WeakMap<object, { usage: Consumption; eur: number }>();
++  function send(signal: SpendSignal) {
++    try { listener(key, signal); } catch { /* Una sonda nunca decide el resultado. */ }
++  }
++  function inspect<T>(read: () => T) {
++    try { return read(); } catch { send({ kind: 'unsafe' }); }
++  }
++  return { key, rows, model, send, inspect };
++}
++type Observation = ReturnType<typeof observation>;
++
++function descriptor(value: object, field: string) {
++  if (types.isProxy(value)) throw new TypeError();
++  const property = Object.getOwnPropertyDescriptor(value, field);
++  if (property && !Object.hasOwn(property, 'value')) throw new TypeError();
++  return property;
++}
++
++function optional(value: object, field: string) {
++  const own = descriptor(value, field);
++  if (own) return own;
++  for (let proto = Object.getPrototypeOf(value); proto; proto = Object.getPrototypeOf(proto)) {
++    if (descriptor(proto, field)) throw new TypeError();
++  }
++}
++
++function isStatus(code: unknown) {
++  return typeof code === 'number' && Number.isInteger(code) && code >= 100 && code <= 599;
++}
++
++function reportFailure(obs: Observation, error: unknown) {
++  obs.inspect(() => {
++    const status = error !== null && (typeof error === 'object' || typeof error === 'function')
++      ? optional(error, 'status') : undefined;
++    const code: unknown = status?.value;
++    const valid = isStatus(code);
++    if (status && !valid) obs.send({ kind: 'unsafe' });
++    obs.send({ kind: 'failure', http429: valid ? code === 429 : null });
++  });
++}
++
++function count(value: unknown): Count {
++  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
++}
++
+ function buildRequest(args: CompleteArgs, model: string): Anthropic.MessageCreateParamsNonStreaming {
+   const output_config: Anthropic.OutputConfig = { effort: args.effort ?? 'medium' };
+   if (args.jsonSchema) {
+@@ -49,8 +125,24 @@ async function request(
+   client: AnthropicClient,
+   params: Anthropic.MessageCreateParamsNonStreaming,
+   advisor: Advisor | undefined,
++  obs?: Observation,
+ ) {
+-  if (!advisor) return { response: await client.messages.create(params) };
++  if (!advisor) {
++    try {
++      const response = await client.messages.create(params);
++      if (obs) {
++        const matches = obs.inspect(() => {
++          const model = optional(response, 'model');
++          return !model || model.value === obs.model;
++        });
++        obs.send({ kind: 'response', matches: matches === true });
++      }
++      return { response };
++    } catch (error) {
++      if (obs) reportFailure(obs, error);
++      throw error;
++    }
++  }
+   const response = await client.beta.messages.create({
+     ...params,
+     betas: ['advisor-tool-2026-03-01'],
+@@ -101,16 +193,28 @@ function pricesForPrompt(input: number, prices: Prices, longPricing?: LongPricin
+   return longPricing && input > longPricing.threshold ? longPricing.prices : prices;
+ }
+ 
+-function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: LongPricing) {
++function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: LongPricing, obs?: Observation) {
++  // Se comprueba la forma justo antes de cada lectura, incluso si un getter se sustituye a sí mismo.
++  const input = obs?.inspect(() => !!descriptor(usage, 'input_tokens'));
+   const inTok = usage.input_tokens;
++  const output = obs?.inspect(() => !!descriptor(usage, 'output_tokens'));
+   const outTok = usage.output_tokens;
+-  const cacheRead = usage.cache_read_input_tokens ?? 0;
+-  const cacheWrite = usage.cache_creation_input_tokens ?? 0;
++  const read = obs?.inspect(() => !!descriptor(usage, 'cache_read_input_tokens'));
++  const rawRead = usage.cache_read_input_tokens;
++  const cacheRead = rawRead ?? 0;
++  const write = obs?.inspect(() => !!descriptor(usage, 'cache_creation_input_tokens'));
++  const rawWrite = usage.cache_creation_input_tokens;
++  const cacheWrite = rawWrite ?? 0;
+   const prices = pricesForPrompt(inTok + cacheRead + cacheWrite, basePrices, longPricing);
+   const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
+     cacheRead, cacheWrite, prices.cacheRead, prices.cacheWrite,
+   );
+-  return { provider: 'anthropic', model, inTok, outTok, eur };
++  const row = { provider: 'anthropic', model, inTok, outTok, eur };
++  obs?.inspect(() => obs.rows.set(row, { eur, usage: {
++    input_tokens: input ? count(inTok) : null, output_tokens: output ? count(outTok) : null,
++    cache_read_input_tokens: read ? count(rawRead) : null, cache_creation_input_tokens: write ? count(rawWrite) : null,
++  } }));
++  return row;
+ }
+ 
+ function maxInputPrice(prices: Prices): number {
+@@ -135,16 +239,57 @@ function estimate(params: Anthropic.MessageCreateParamsNonStreaming, config: Con
+   return primary + extraTurns * (advisorTurn + 0.000001);
+ }
+ 
+-function chargesFor(result: Awaited<ReturnType<typeof request>>, config: Config, advisor: Advisor | undefined) {
+-  const charges = [charge(config.model, result.response.usage, config.prices, config.longPricing)];
++function chargesFor(result: Awaited<ReturnType<typeof request>>, config: Config, advisor: Advisor | undefined, obs?: Observation) {
++  const model = config.model;
++  const own = obs?.inspect(() => !!descriptor(result.response, 'usage'));
++  const row = charge(model, result.response.usage, config.prices, config.longPricing, obs);
++  const charges = [row];
+   if (advisor) {
+     for (const iteration of result.iterations ?? []) {
+       if (iteration.type === 'advisor_message') charges.push(charge(iteration.model, iteration, advisor.prices));
+     }
+   }
++  obs?.inspect(() => {
++    const usage = obs.rows.get(row)?.usage;
++    if (!own || !usage || charges.length !== 1) return obs.send({ kind: 'unsafe' });
++    obs.send({ kind: 'charge', usage: { ...usage }, eur: row.eur,
++      matches: row.model === obs.model && row.inTok === usage.input_tokens && row.outTok === usage.output_tokens });
++  });
+   return charges;
+ }
+ 
++// El libro ha recibido el array original. Comprueba su identidad sin ejecutar
++// accesores que el propio libro pudiera haber instalado durante la liquidación.
++function fieldValue(row: object, key: string): unknown {
++  return descriptor(row, key)?.value;
++}
++
++function sameRow(obs: Observation, rows: ReturnType<typeof chargesFor>) {
++  const row = descriptor(rows, '0')?.value as object | undefined;
++  if (!row || rows.length !== 1) return false;
++  const entry = obs.rows.get(row);
++  return !!entry && fieldValue(row, 'provider') === 'anthropic'
++    && fieldValue(row, 'model') === obs.model && fieldValue(row, 'eur') === entry.eur
++    && fieldValue(row, 'inTok') === entry.usage.input_tokens
++    && fieldValue(row, 'outTok') === entry.usage.output_tokens;
++}
++
++function confirmSettlement(obs: Observation | undefined, rows: ReturnType<typeof chargesFor>) {
++  if (!obs) return;
++  const matches = obs.inspect(() => sameRow(obs, rows));
++  obs.send({ kind: 'settled', matches: matches === true });
++}
++
++function within<T>(obs: Observation | undefined, phase: Phase, execute: () => T) {
++  return obs ? active.run({ key: obs.key, phase }, execute) : execute();
++}
++
++function beginObservation(spend: SpendStore, model: string) {
++  const listener = listeners.get(spend);
++  const obs = listener && observation(listener, model);
++  return { obs, send: obs?.send ?? (() => {}) };
++}
++
+ function getText(response: Response | BetaResponse): string {
+   if (response.stop_reason === 'refusal') {
+     const category = response.stop_details?.category;
+@@ -157,7 +302,8 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
+   return {
+     async complete(args) {
+       const advisor = args.advisor ? config.advisor : undefined;
+-      const params = buildRequest(args, config.model);
++      const model = config.model;
++      const params = buildRequest(args, model);
+       if (!Number.isSafeInteger(params.max_tokens) || params.max_tokens < 0) {
+         throw unavailable('El límite de tokens de salida no es válido', {
+           sitio: 'limite_salida', clase: 'RangeError', estadoHttp: null,
+@@ -167,18 +313,26 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
+ 
+       for (let attempt = 0; ; attempt++) {
+         if (blocked.has(spend)) throw spendFailure('RegistroGastoBloqueado');
+-        const reservation = await spend.reserve(maximumCost, config.budget).catch(error => {
++        const { obs, send } = beginObservation(spend, model);
++        const reserve = () => spend.reserve(maximumCost, config.budget);
++        const reservation = await within(obs, 'reserve', reserve).catch(error => {
++          send({ kind: 'reserveError' });
+           throw spendFailure(errorClass(error));
+         });
+-        if (!reservation) throw new BudgetExceededError('Presupuesto de evaluación agotado');
++        if (!reservation) {
++          send({ kind: 'denied' });
++          throw new BudgetExceededError('Presupuesto de evaluación agotado');
++        }
+ 
+         let result: Awaited<ReturnType<typeof request>>;
+         try {
+-          result = await request(client, params, advisor);
++          result = await within(obs, 'request', () => request(client, params, advisor, obs));
+         } catch (error) {
+           try {
+             await reservation.release();
++            send({ kind: 'released' });
+           } catch (releaseError) {
++            send({ kind: 'releaseError' });
+             blocked.add(spend);
+             throw spendFailure(errorClass(releaseError));
+           }
+@@ -187,8 +341,12 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
+         }
+ 
+         try {
+-          await reservation.settle(chargesFor(result, config, advisor));
++          const settle = reservation.settle;
++          const rows = chargesFor(result, config, advisor, obs);
++          await within(obs, 'settle', () => Reflect.apply(settle, reservation, [rows]));
++          confirmSettlement(obs, rows);
+         } catch (error) {
++          send({ kind: 'settleError' });
+           blocked.add(spend);
+           throw spendFailure(errorClass(error));
+         }
+diff --git a/tests/eval/cli.test.ts b/tests/eval/cli.test.ts
+index 10fd7d3..0c9ad7b 100644
+--- a/tests/eval/cli.test.ts
++++ b/tests/eval/cli.test.ts
+@@ -1,6 +1,7 @@
+-import { afterEach, expect, test, vi } from 'vitest';
++import { execFileSync } from 'node:child_process';
++import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+ import { parseIsoDate } from '../../src/domain/types';
+-import { WRITER_SYSTEM } from '../../src/pipeline/prompts';
++import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+ 
+ const dobles = vi.hoisted(() => ({
+   conector: { source: 'boe' as const },
+@@ -10,18 +11,23 @@ const dobles = vi.hoisted(() => ({
+   pool: vi.fn(),
+   end: vi.fn(),
+   contar: vi.fn(),
+-  complete: vi.fn(() => { throw new Error('prohibido llamar al modelo'); }),
++  sdk: vi.fn(), create: vi.fn(), query: vi.fn(), connect: vi.fn(), opciones: vi.fn(),
++
+ }));
+ 
+ vi.mock('node:child_process', () => ({
+   execFileSync: vi.fn((_cmd, args) => args[0] === 'rev-parse' ? 'a'.repeat(40) : ''),
+ }));
+-vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { countTokens: dobles.contar }; } }));
+-vi.mock('pg', () => ({ default: { Pool: class { constructor(config: unknown) { dobles.pool(config); } end = dobles.end; } } }));
+-vi.mock('../../src/llm/provider', async (importar) => ({
+-  ...(await importar<typeof import('../../src/llm/provider')>()),
+-  createProvider: () => ({ complete: dobles.complete }),
+-}));
++vi.mock('@anthropic-ai/sdk', () => ({ default: class {
++  constructor(config: unknown) { dobles.sdk(config); }
++  messages = { countTokens: dobles.contar, create: dobles.create };
++} }));
++vi.mock('pg', () => ({ default: { Pool: class {
++  constructor(config: unknown) { dobles.pool(config); }
++  end = dobles.end;
++  query = dobles.query;
++  connect = dobles.connect;
++} } }));
+ vi.mock('../../src/server/deps', async (importar) => ({
+   ...(await importar<typeof import('../../src/server/deps')>()),
+   crearConectorBoe: dobles.crearConector,
+@@ -29,11 +35,29 @@ vi.mock('../../src/server/deps', async (importar) => ({
+ vi.mock('../../src/pipeline/run', () => ({ createRunQuestion: dobles.montarPipeline }));
+ vi.mock('../../eval/run', async (importar) => ({
+   ...(await importar<typeof import('../../eval/run')>()),
+-  opcionesEval: () => ({ bateria: 'v1.1', replicas: 1, concurrencia: 4, etapa: 'busqueda' }),
++  opcionesEval: dobles.opciones,
+   ejecutarReplicas: dobles.ejecutar,
+ }));
+ 
++const haiku = 'claude-haiku-5-5';
++const sonnet = 'claude-sonnet-5-5';
++const codigo = process.exitCode;
++beforeEach(() => {
++  for (const key of Object.keys(process.env)) {
++    if (/^(ANTHROPIC_|LLM_|IMPLICACION|VERIFICADOR|PG_POOL_MAX|ABSTENTION_FAILED_RATIO)/u.test(key)) vi.stubEnv(key, undefined);
++  }
++  vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
++  vi.stubEnv('ANTHROPIC_API_KEY', 'SEÑUELO');
++  vi.stubEnv('LLM_PROVIDER', 'anthropic');
++  vi.stubEnv('LLM_MODEL', haiku);
++  vi.stubEnv('ANTHROPIC_BUDGET_EUR', '17');
++  vi.stubEnv('ANTHROPIC_PRICE_IN_EUR_PER_MTOK', '1');
++  vi.stubEnv('ANTHROPIC_PRICE_OUT_EUR_PER_MTOK', '3');
++  dobles.opciones.mockReturnValue({ bateria: 'v1.1', replicas: 1, concurrencia: 4, etapa: 'busqueda' });
++  dobles.crearConector.mockReturnValue(dobles.conector);
++});
+ afterEach(() => {
++  process.exitCode = codigo;
+   vi.resetModules();
+   vi.clearAllMocks();
+   vi.unstubAllEnvs();
+@@ -76,7 +100,7 @@ test.each([[undefined, 20], ['7', 7]] as const)('la CLI conecta el BOE y cuenta
+       [{ ...solicitudConteo, model: 'claude-haiku-5-5' }],
+       [{ ...solicitudConteo, model: 'claude-sonnet-5-5' }],
+     ]);
+-    expect(dobles.complete).not.toHaveBeenCalled();
++    expect(dobles.create).not.toHaveBeenCalled();
+     return { informes: [{ resumen: {}, archivo: 'fixture.json' }], codigoSalida: 0 };
+   });
+   const consola = vi.spyOn(console, 'log').mockImplementation(() => {});
+@@ -103,3 +127,109 @@ test.each(['0', '-1', '1.2', '1e2', '9007199254740992'])('rechaza PG_POOL_MAX=%s
+   await expect(import('../../eval/cli')).rejects.toThrow('PG_POOL_MAX');
+   expect(dobles.pool).not.toHaveBeenCalled();
+ });
++
++test.each([undefined, '   '])('clave ausente o blanca antes del SDK (%s)', async clave => {
++  vi.stubEnv('ANTHROPIC_API_KEY', clave);
++  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
++  await import('../../eval/cli');
++  expect(error).toHaveBeenCalledExactlyOnceWith('Configuración inválida: ANTHROPIC_API_KEY es obligatoria');
++  expect(process.exitCode).toBe(2);
++  expect(dobles.sdk).not.toHaveBeenCalled();
++  expect(dobles.ejecutar).not.toHaveBeenCalled();
++  expect(dobles.end).toHaveBeenCalledOnce();
++});
++
++test.each([undefined, sonnet])('del SDK al contador exacto con redactor %s', async redactor => {
++  vi.stubEnv('LLM_REDACTOR_MODEL', redactor);
++  vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK', '2');
++  vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK', '10');
++  vi.stubEnv('ANTHROPIC_PRICE_CACHE_READ_EUR_PER_MTOK', ' 0.2 ');
++  vi.stubEnv('ANTHROPIC_PRICE_CACHE_WRITE_EUR_PER_MTOK', ' ');
++  const replicas = redactor ? 2 : 1;
++  dobles.opciones.mockReturnValue({ bateria: 'v1.1', replicas, concurrencia: 3 });
++  dobles.contar.mockResolvedValue({ input_tokens: 4 });
++  dobles.create.mockImplementation(async ({ model }) => ({
++    model, content: [{ type: 'text', text: 'SEÑUELO' }], stop_reason: 'end_turn',
++    usage: { input_tokens: 2, output_tokens: 1, cache_read_input_tokens: 1, cache_creation_input_tokens: 0 },
++  }));
++  const query = vi.fn(async () => ({ rows: [{ id: '1' }] }));
++  dobles.connect.mockResolvedValue({ query, release: vi.fn() });
++  dobles.query.mockImplementation(async (sql, args) => {
++    if (args) return { rows: JSON.parse(args[1]) };
++    expect(sql).toContain('llm_spend_reservations');
++    expect(sql).toContain('SUM(eur)');
++    return { rows: [{ gasto: '0.25' }] };
++  });
++  const consola = vi.spyOn(console, 'log').mockImplementation(() => {});
++  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
++  dobles.ejecutar.mockImplementation(async (opciones, n) => {
++    expect(n).toBe(replicas);
++    expect(opciones).toMatchObject({
++      casosPath: 'eval/cases/v1.1.jsonl', prerregistroPath: 'eval/PRERREGISTRO.md', salidaDir: 'eval/resultados',
++      revisionGit: 'a'.repeat(40), modelo: haiku, concurrencia: 3, boe: { connector: dobles.conector },
++      presupuesto: { topeEur: 17, precios: { entrada: 1, salida: 3, cacheRead: 0.2, cacheWrite: 1.25 } },
++    });
++    expect(opciones.ahora()).toBeInstanceOf(Date);
++    const { presupuesto, observacionGasto: obs, boe } = opciones;
++    expect(await presupuesto.gastoAcumuladoEur()).toBe(0.25);
++    expect(presupuesto.gastoEvaluacionMicroEur()).toBe(0n);
++    obs.iniciarReplica(1);
++    const hoy = parseIsoDate('2026-12-10');
++    opciones.crearRunQuestion(hoy, boe.connector);
++    const [{ llm, llmRedactor, today, connectors }] = dobles.montarPipeline.mock.calls[0]!;
++    expect(connectors[0]).toBe(dobles.conector);
++    expect(today()).toBe(hoy);
++    expect(llm === llmRedactor).toBe(!redactor);
++    const messages = [{ role: 'user', content: 'a'.repeat(100_000) }];
++    await obs.intento(1, 1, async () => {
++      expect(await llm.complete({ system: PLANNER_SYSTEM, messages: [], maxTokens: 2000 })).toBe('SEÑUELO');
++      expect(await llmRedactor.complete({ system: WRITER_SYSTEM, messages, maxTokens: 4000 })).toBe('SEÑUELO');
++    });
++    const sistema = (text: string) => [{ type: 'text', text, cache_control: { type: 'ephemeral' } }];
++    const output_config = { effort: 'medium' };
++    const escritura = { system: sistema(WRITER_SYSTEM), messages, output_config, model: redactor ?? haiku };
++    expect(dobles.contar.mock.calls).toEqual([[escritura]]);
++    expect(dobles.create.mock.calls).toEqual([
++      [{ system: sistema(PLANNER_SYSTEM), messages: [], max_tokens: 2000, output_config, model: haiku }],
++      [{ ...escritura, max_tokens: 4000 }],
++    ]);
++    const total = redactor ? 21n : 12n;
++    expect(presupuesto.gastoEvaluacionMicroEur()).toBe(total);
++    expect(presupuesto.gastoEvaluacionEur()).toBe(Number(total) / 1e6);
++    const consulta = obs.consultarReplica(total);
++    expect(obs.cerrarReplica(total)).toEqual(consulta);
++    expect(consulta).toMatchObject({ completo: true, totalMicroEur: String(total),
++      lecturaRedactorSonnet: redactor ? 'positiva' : 'sin_cargos', cargos: [
++        { modelo: haiku, etapa: 'plan', microEur: '6' },
++        { modelo: redactor ?? haiku, etapa: 'redactor', microEur: redactor ? '15' : '6' },
++      ] });
++    return { informes: [{ resumen: { total: 1 }, archivo: 'uno', replica: 1, estimacion: 7 }],
++      codigoSalida: 1, aprobado: false, duracionEstimadaSegundos: 9 };
++  });
++  await import('../../eval/cli');
++  expect(error.mock.calls).toEqual([]);
++  expect(dobles.sdk).toHaveBeenCalledExactlyOnceWith({ apiKey: 'SEÑUELO', maxRetries: 0 });
++  expect(dobles.pool).toHaveBeenCalledExactlyOnceWith({ connectionString: 'postgres://fixture@localhost/fixture', max: 20 });
++  expect(dobles.connect).toHaveBeenCalledTimes(2);
++  expect(dobles.end).toHaveBeenCalledOnce();
++  expect(execFileSync).toHaveBeenCalledWith('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000 });
++  expect(execFileSync).toHaveBeenCalledWith('git', [
++    '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal', '--', 'src/', 'eval/', 'tests/fixtures/',
++  ], { encoding: 'utf8', timeout: 5000 });
++  expect(process.exitCode).toBe(1);
++  const resumen = { total: 1 };
++  const salida = redactor ? { aprobado: false, codigoSalida: 1, duracionEstimadaSegundos: 9,
++    informes: [{ archivo: 'uno', replica: 1, resumen }], estimacion: 7 }
++    : { total: 1, archivo: 'uno', duracionEstimadaSegundos: 9, estimacion: 7 };
++  expect(consola).toHaveBeenCalledExactlyOnceWith(JSON.stringify(salida, null, 2));
++});
++
++test('un árbol modificado corta la CLI antes de crear clientes', async () => {
++  vi.mocked(execFileSync).mockReturnValueOnce('a'.repeat(40)).mockReturnValueOnce(' M eval/run.ts');
++  vi.spyOn(process, 'exit').mockImplementation(() => { throw Error('fin simulado'); });
++  const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
++  await expect(import('../../eval/cli')).rejects.toThrow('fin simulado');
++  expect(process.exit).toHaveBeenCalledExactlyOnceWith(2);
++  expect(consola).toHaveBeenCalledWith(expect.stringMatching(/cambios sin comitear/u));
++  expect(dobles.pool).not.toHaveBeenCalled();
++});
+diff --git a/tests/eval/gasto.test.ts b/tests/eval/gasto.test.ts
+new file mode 100644
+index 0000000..3e6cfa5
+--- /dev/null
++++ b/tests/eval/gasto.test.ts
+@@ -0,0 +1,886 @@
++// NUEVO-PORQUE: el libro por sí solo no distingue la etapa, la caché ni los reintentos.
++import { APIPromise } from '@anthropic-ai/sdk/core/api-promise';
++import Anthropic from '@anthropic-ai/sdk';
++import { afterEach, assert, expect, test, vi } from 'vitest';
++import { crearObservacionGasto } from '../../eval/gasto';
++import { createAnthropicProvider, type AnthropicClient } from '../../src/llm/anthropic';
++import type { SpendReservation, SpendStore } from '../../src/llm/budget';
++import { IMPLICACION_SYSTEM } from '../../src/pipeline/implicacion';
++import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
++import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
++import { limitarModeloEval } from '../../eval/run';
++
++const haiku = 'claude-haiku-5-5';
++const sonnet = 'claude-sonnet-5-5';
++const prices = { input: 1, output: 1, cacheRead: 0.1, cacheWrite: 1.25 };
++const peticion = { system: WRITER_SYSTEM, messages: [{ role: 'user' as const, content: 'SEÑUELO' }], maxTokens: 4000 };
++const fila = { provider: 'anthropic', model: sonnet, inTok: 2, outTok: 1, eur: 0.000004 };
++const beta = { messages: { create: vi.fn() } };
++function respuesta(lectura: number | null = 1, escritura: number | null = 0) {
++  return { content: [], stop_reason: 'end_turn' as const, usage: {
++    input_tokens: 2, output_tokens: 1, cache_read_input_tokens: lectura, cache_creation_input_tokens: escritura,
++  } };
++}
++
++function entorno() {
++  const obs = crearObservacionGasto();
++  obs.iniciarReplica(1);
++  const settle = vi.fn<SpendReservation['settle']>(async () => obs.registrarCobro(4n));
++  const release = vi.fn(async () => {});
++  const reserve = vi.fn<SpendStore['reserve']>(async () => ({ settle, release }));
++  const libro = obs.libro({ reserve, totalEur: vi.fn(), add: vi.fn() });
++  const create = vi.fn<AnthropicClient['messages']['create']>().mockResolvedValue(respuesta());
++  const cliente = obs.cliente({ messages: { create }, beta });
++  function modelo(model = sonnet, tarifas = prices) {
++    const proveedor = createAnthropicProvider(cliente, libro, { model, prices: tarifas, budget: 10 });
++    return limitarModeloEval(proveedor, model, async () => 0, undefined, obs);
++  }
++  const ejecutar = (caso = 1, model = sonnet) => obs.intento(caso, 1, () => modelo(model).complete(peticion));
++  return { obs, libro, cliente, reserve, settle, release, create, modelo, ejecutar };
++}
++
++afterEach(() => vi.useRealTimers());
++
++test('cinco usos, dos proyecciones y 119 microeuros', async () => {
++  const { obs, modelo, create, settle } = entorno();
++  const llm = modelo(haiku);
++  const importes = [55n, 55n, 3n, 3n, 3n];
++  const ausente = { ...respuesta(), usage: { input_tokens: 2, output_tokens: 1 } };
++  const usos = [respuesta(512), respuesta(0, 41), respuesta(0), ausente, respuesta(null, null)];
++  for (const [i, uso] of usos.entries()) {
++    create.mockResolvedValueOnce(uso);
++    settle.mockImplementationOnce(async () => obs.registrarCobro(importes[i]!));
++    await obs.intento(i + 1, 1, () => llm.complete(i ? peticion : { ...peticion, system: PLANNER_SYSTEM, maxTokens: 2000 }));
++  }
++  const vista = obs.cerrarReplica(119n);
++  expect(vista).toMatchObject({ totalMicroEur: '119', desfaseMicroEur: '0', completo: false,
++    lecturaRedactorSonnet: 'indeterminada' });
++  expect(vista.cargos.map(c => [c.etapa, c.cache_read_input_tokens, c.cache_creation_input_tokens, c.microEur])).toEqual([
++    ['plan', 512, 0, '55'], ['redactor', 0, 41, '55'], ['redactor', 0, 0, '3'],
++    ['redactor', null, null, '3'], ['redactor', null, null, '3'],
++  ]);
++  expect(vista.porModeloEtapa).toEqual([
++    expect.objectContaining({ modelo: haiku, etapa: 'plan', cargos: 1, microEur: '55' }),
++    { modelo: haiku, etapa: 'redactor', cargos: 4, microEur: '64', http429: 0, fallosTransporte: 0,
++      input_tokens: { suma: 8, positivos: 4, ceros: 0, desconocidos: 0 },
++      output_tokens: { suma: 4, positivos: 4, ceros: 0, desconocidos: 0 },
++      cache_read_input_tokens: { suma: 0, positivos: 0, ceros: 2, desconocidos: 2 },
++      cache_creation_input_tokens: { suma: 41, positivos: 1, ceros: 1, desconocidos: 2 } },
++  ]);
++});
++
++test('dos ejecuciones y casos de igual coste, respuestas y liquidaciones cruzadas', async () => {
++  const a = entorno(), b = entorno();
++  const uno = Promise.withResolvers<ReturnType<typeof respuesta>>();
++  const dos = Promise.withResolvers<void>();
++  const dentro = Promise.withResolvers<void>();
++  a.create.mockReturnValueOnce(uno.promise).mockResolvedValueOnce(respuesta(2));
++  a.settle.mockImplementationOnce(async () => { dentro.resolve(); await dos.promise; a.obs.registrarCobro(4n); });
++  b.create.mockResolvedValueOnce(respuesta(3));
++  const primero = a.ejecutar(), segundo = a.ejecutar(2);
++  await dentro.promise;
++  await b.ejecutar();
++  expect(b.obs.cerrarReplica(4n).cargos).toMatchObject([{ clave: [1, 1, 1, 1], cache_read_input_tokens: 3 }]);
++  uno.resolve(respuesta());
++  await primero;
++  const parcial = a.obs.consultarReplica(4n);
++  expect(parcial).toMatchObject({ completo: false, incidencias: ['pendiente'], intentos: [
++    { estado: 'liquidada' }, { estado: 'pendiente' },
++  ] });
++  dos.resolve();
++  await segundo;
++  expect(a.obs.cerrarReplica(8n)).toMatchObject({ completo: true, lecturaRedactorSonnet: 'positiva', cargos: [
++    { clave: [1, 1, 1, 1], cache_read_input_tokens: 1 }, { clave: [2, 1, 1, 1], cache_read_input_tokens: 2 },
++  ] });
++});
++
++test('consultas independientes, sin efecto en el segundo caso ni en el cierre', async () => {
++  const { obs, ejecutar } = entorno();
++  await ejecutar();
++  const vista = obs.consultarReplica(4n);
++  const copia = structuredClone(vista);
++  vista.cargos[0]!.clave[0] = 9;
++  vista.intentos.pop();
++  vista.porModeloEtapa[0]!.input_tokens.suma = 0;
++  vista.incidencias.length = 99;
++  expect(obs.consultarReplica(4n)).toEqual(copia);
++  for (const delta of [undefined, 3n, 5n]) {
++    expect(obs.consultarReplica(delta)).toMatchObject({ completo: false, lecturaRedactorSonnet: 'indeterminada' });
++  }
++  await ejecutar(2);
++  const final = obs.consultarReplica(8n);
++  expect(final).toMatchObject({ completo: true, incidencias: [], totalMicroEur: '8', lecturaRedactorSonnet: 'positiva' });
++  expect(obs.cerrarReplica(8n)).toEqual(final);
++});
++
++test('receptor, argumentos, resultado y error originales incluso sin contexto', async () => {
++  const { obs } = entorno();
++  const error = Error('SEÑUELO');
++  const salida = respuesta();
++  const args = { model: sonnet, max_tokens: 1, messages: [] };
++  class Mensajes {
++    #salida = salida;
++    async create(p: typeof args) { expect(p).toBe(args); return this.#salida; }
++  }
++  class Reserva {
++    #error = error;
++    async release() { throw this.#error; }
++    async settle() { throw this.#error; }
++  }
++  class Libro {
++    #total = 33;
++    async totalEur() { return this.#total; }
++    async add(c: typeof fila) { expect(c).toBe(fila); this.#total++; }
++    async reserve(eur: number, presupuesto: number) {
++      expect([eur, presupuesto, this.#total]).toEqual([1, 5, 34]);
++      return new Reserva();
++    }
++  }
++  const cliente = obs.cliente({ messages: new Mensajes(), beta });
++  expect(await cliente.messages.create(args)).toBe(salida);
++  expect(cliente.beta).toBe(beta);
++  const libro = obs.libro(new Libro());
++  expect(await libro.totalEur()).toBe(33);
++  await libro.add(fila);
++  const r = await libro.reserve(1, 5);
++  assert(r);
++  await expect(r.release()).rejects.toBe(error);
++  await expect(r.settle([fila])).rejects.toBe(error);
++  obs.registrarCobro(1n);
++  expect(obs.cerrarReplica(1n)).toMatchObject({ completo: false, totalMicroEur: '1', desfaseMicroEur: '1', intentos: [] });
++});
++
++test.each([
++  ['ausente', [], '0'], ['duplicado', [4n, 4n], '8'], ['sin fila', [0n], '0'], ['importe', [3n], '3'],
++] as const)('callback %s', async (_, abonos, total) => {
++  const { obs, ejecutar, settle } = entorno();
++  settle.mockImplementation(async () => { for (const x of abonos) obs.registrarCobro(x); });
++  await ejecutar();
++  expect(obs.cerrarReplica(BigInt(total))).toMatchObject({ completo: false, lecturaRedactorSonnet: 'indeterminada',
++    totalMicroEur: total, desfaseMicroEur: total, cargos: [], intentos: [{ estado: 'liquidada' }] });
++});
++
++test('no compensa importes permutados ni borra incidencias al consultar', async () => {
++  const { obs, ejecutar, settle, create } = entorno();
++  settle.mockImplementationOnce(async () => obs.registrarCobro(3n));
++  await ejecutar();
++  expect(obs.consultarReplica(3n).completo).toBe(false);
++  create.mockResolvedValueOnce(respuesta(0));
++  await ejecutar(2);
++  expect(obs.cerrarReplica(7n)).toMatchObject({ completo: false, cargos: [], totalMicroEur: '7', desfaseMicroEur: '7' });
++});
++
++test('un callback fuera de plazo sigue ligado a su réplica de origen', async () => {
++  const { obs, ejecutar, settle } = entorno();
++  const paso = Promise.withResolvers<void>();
++  let tarde: Promise<void> | undefined;
++  settle.mockImplementationOnce(async () => { tarde = paso.promise.then(() => obs.registrarCobro(4n)); });
++  await ejecutar();
++  const anterior = obs.cerrarReplica(0n);
++  obs.iniciarReplica(2);
++  paso.resolve();
++  await tarde;
++  expect(anterior).toMatchObject({ completo: false, totalMicroEur: '0' });
++  expect(obs.cerrarReplica(0n)).toMatchObject({ replica: 2, completo: true, totalMicroEur: '0', cargos: [] });
++});
++
++test.each([
++  [], [fila, fila], [{ ...fila, provider: 'SEÑUELO' }], [{ ...fila, model: haiku }],
++  [{ ...fila, inTok: 3 }], [{ ...fila, outTok: 0 }], [{ ...fila, eur: NaN }], [{ ...fila, eur: -1 }],
++].map(filas => ({ filas })))('liquidación no acreditable $filas', async ({ filas }) => {
++  const { obs, ejecutar, settle, create } = entorno();
++  create.mockResolvedValueOnce(respuesta(10));
++  settle.mockImplementationOnce(async reales => {
++    expect(reales).toEqual([fila]);
++    if (filas.length === 1) Object.assign(reales[0]!, filas[0]);
++    else Reflect.set(reales, 'length', 0);
++    if (filas.length > 1) Object.assign(reales, filas);
++    obs.registrarCobro(4n);
++  });
++  await ejecutar();
++  expect(settle).toHaveBeenCalledExactlyOnceWith(filas);
++  const vista = obs.cerrarReplica(4n);
++  expect(vista).toMatchObject({ completo: false, cargos: [], desfaseMicroEur: '4', lecturaRedactorSonnet: 'indeterminada' });
++  expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++});
++
++test('una reserva con doble cierre nunca se compensa ni se cobra dos veces por iniciativa propia', async () => {
++  const { obs, cliente, libro, settle, release } = entorno();
++  await obs.intento(1, 1, () => obs.llamada('redactor', sonnet, async () => {
++    const r = await libro.reserve(1, 5);
++    assert(r);
++    await cliente.messages.create({ model: sonnet, system: WRITER_SYSTEM, messages: [], max_tokens: 1 });
++    await r.settle([fila]);
++    await r.release();
++  }));
++  expect(settle).toHaveBeenCalledOnce();
++  expect(release).toHaveBeenCalledOnce();
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, incidencias: ['doble_cierre', 'fila'], cargos: [], desfaseMicroEur: '4' });
++});
++
++test.each([['SEÑUELO', sonnet], [sonnet, 'SEÑUELO'], [haiku, sonnet], [sonnet, haiku]])(
++  'no publica modelos discordantes %s %s', async (solicitado, devuelto) => {
++    const { obs, create, modelo } = entorno();
++    const salida = { ...respuesta(), model: devuelto };
++    create.mockResolvedValueOnce(salida);
++    await obs.intento(1, 1, () => modelo(solicitado).complete(peticion));
++    const vista = obs.cerrarReplica(4n);
++    expect(vista).toMatchObject({ completo: false, cargos: [], lecturaRedactorSonnet: 'indeterminada' });
++    expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++  },
++);
++
++test.each([-1, 0.5, 2 ** 53, NaN])('un contador inválido %s no se transforma en cero', async n => {
++  const { obs, create, modelo, settle } = entorno();
++  const uso = respuesta(n);
++  create.mockResolvedValueOnce(uso);
++  // El precio cero admite cifras finitas inválidas. NaN produce un importe imposible de acreditar.
++  if (Number.isNaN(n)) {
++    await modeloConCaso();
++    expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [], incidencias: ['importe', 'uso'] });
++    return;
++  }
++  async function modeloConCaso() {
++    await obs.intento(1, 1, () => modelo(sonnet, { ...prices, output: 2, cacheRead: 0 }).complete(peticion));
++    expect(settle).toHaveBeenCalledOnce();
++  }
++  await modeloConCaso();
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [{ cache_read_input_tokens: null }] });
++});
++
++test.each([1e10 + 0.125, 1e21])('microeuros por encima del entero seguro %s', async eur => {
++  const { obs, modelo, settle } = entorno();
++  const exacto = BigInt(Math.trunc(eur)) * 1_000_000n + BigInt((eur % 1) * 1e6);
++  settle.mockImplementation(async () => obs.registrarCobro(exacto));
++  await obs.intento(1, 1, () => modelo(sonnet, { ...prices, input: 0, output: eur * 1e6, cacheRead: 0 }).complete(peticion));
++  expect(settle.mock.calls[0]![0][0]!.eur).toBe(eur);
++  expect(obs.cerrarReplica(exacto)).toMatchObject({ completo: true, totalMicroEur: String(exacto),
++    cargos: [{ microEur: String(exacto) }], porModeloEtapa: [{ microEur: String(exacto) }] });
++});
++
++function http(estado: number) {
++  return Anthropic.APIError.generate(estado, { error: 'SEÑUELO' }, 'SEÑUELO', new Headers({ 'retry-after': '0' }));
++}
++test('429 recuperado, otro estado, transporte y 429 agotados no se cuentan dos veces', async () => {
++  vi.useFakeTimers();
++  const { obs, ejecutar, create, reserve, settle, release } = entorno();
++  create.mockRejectedValueOnce(http(429)).mockRejectedValueOnce(http(500));
++  const ok = ejecutar();
++  await vi.runAllTimersAsync();
++  expect(await ok).toBe('');
++  const transporte = Error('SEÑUELO');
++  create.mockRejectedValueOnce(transporte);
++  await expect(ejecutar(2)).rejects.toBe(transporte);
++  create.mockRejectedValue(http(429));
++  const fallo = expect(ejecutar(3)).rejects.toMatchObject({ causa: { sitio: 'conexion', estadoHttp: 429 } });
++  await vi.runAllTimersAsync();
++  await fallo;
++  expect(reserve).toHaveBeenCalledTimes(7);
++  expect(create).toHaveBeenCalledTimes(7);
++  expect(release).toHaveBeenCalledTimes(6);
++  expect(settle).toHaveBeenCalledOnce();
++  const vista = obs.cerrarReplica(4n);
++  expect(vista.intentos.map(i => [i.clave, i.http429, i.estado])).toEqual([
++    [[1, 1, 1, 1], true, 'liberada'], [[1, 1, 1, 2], false, 'liberada'], [[1, 1, 1, 3], false, 'liquidada'],
++    [[2, 1, 1, 1], null, 'liberada'], [[3, 1, 1, 1], true, 'liberada'], [[3, 1, 1, 2], true, 'liberada'],
++    [[3, 1, 1, 3], true, 'liberada'],
++  ]);
++  expect(vista).toMatchObject({ completo: true, porModeloEtapa: [{ cargos: 1, http429: 4, fallosTransporte: 1 }] });
++  expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++});
++
++test('429, saldo denegado y reserva fallida nunca cuentan como transporte', async () => {
++  vi.useFakeTimers();
++  const { obs, ejecutar, create, reserve, release, settle } = entorno();
++  reserve.mockResolvedValueOnce({ settle, release }).mockResolvedValueOnce(null).mockRejectedValueOnce(Error('SEÑUELO'));
++  create.mockRejectedValueOnce(http(429));
++  const denegada = expect(ejecutar()).rejects.toThrow('Presupuesto de evaluación agotado');
++  await vi.runAllTimersAsync();
++  await denegada;
++  await expect(ejecutar(2)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'Error' } });
++  expect(create).toHaveBeenCalledOnce();
++  expect(release).toHaveBeenCalledOnce();
++  expect(settle).not.toHaveBeenCalled();
++  expect(obs.cerrarReplica(0n)).toMatchObject({ completo: false, intentos: [
++    { estado: 'liberada', http429: true }, { estado: 'denegada', http429: null }, { estado: 'fallida', http429: null },
++  ], porModeloEtapa: [{ http429: 1, fallosTransporte: 0, cargos: 0 }] });
++});
++
++test.each(['release', 'settle'])('fallo de %s bloquea ambos proveedores del libro adaptado', async modo => {
++  const { obs, ejecutar, create, release, settle, reserve } = entorno();
++  if (modo === 'release') {
++    create.mockRejectedValueOnce(http(403));
++    release.mockRejectedValueOnce(Error('SEÑUELO'));
++  } else {
++    settle.mockImplementationOnce(async () => { obs.registrarCobro(4n); throw Error('SEÑUELO'); });
++  }
++  await expect(ejecutar()).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'Error' } });
++  for (const model of [haiku, sonnet]) {
++    await expect(ejecutar(2, model)).rejects.toMatchObject({ causa: { sitio: 'gasto', clase: 'RegistroGastoBloqueado' } });
++  }
++  expect(reserve).toHaveBeenCalledOnce();
++  expect(create).toHaveBeenCalledOnce();
++  expect(release).toHaveBeenCalledTimes(Number(modo === 'release'));
++  expect(settle).toHaveBeenCalledTimes(Number(modo === 'settle'));
++  const total = modo === 'release' ? 0n : 4n;
++  const vista = obs.cerrarReplica(total);
++  expect(vista).toMatchObject({ completo: false, desfaseMicroEur: String(total), cargos: [],
++    intentos: [{ estado: 'fallida', http429: false }] });
++  expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++});
++
++test('una solicitud en vuelo aún no es un fallo de transporte y no retiene la respuesta', async () => {
++  const { obs, create, ejecutar } = entorno();
++  const dentro = Promise.withResolvers<void>();
++  const fin = Promise.withResolvers<ReturnType<typeof respuesta>>();
++  create.mockImplementationOnce(() => { dentro.resolve(); return fin.promise; });
++  const peticion = ejecutar();
++  await dentro.promise;
++  const enVuelo = obs.consultarReplica(0n);
++  fin.resolve(respuesta());
++  await peticion;
++  expect(enVuelo).toMatchObject({ completo: false, intentos: [{ estado: 'pendiente', http429: null }],
++    porModeloEtapa: [{ fallosTransporte: 0, http429: 0 }] });
++  expect(obs.cerrarReplica(4n).completo).toBe(true);
++});
++
++test('errores leyendo campos opcionales no alteran la respuesta ni el error original', async () => {
++  const { obs, create, ejecutar, settle } = entorno();
++  const salida = Object.defineProperty(respuesta(), 'model', { get() { throw Error('SEÑUELO'); } });
++  const error = Object.defineProperty(Error('SEÑUELO'), 'status', { get() { throw Error('SEÑUELO'); } });
++  create.mockResolvedValueOnce(salida).mockRejectedValueOnce(error);
++  expect(await ejecutar()).toBe('');
++  await expect(ejecutar(2)).rejects.toBe(error);
++  expect(settle).toHaveBeenCalledOnce();
++  const vista = obs.cerrarReplica(4n);
++  expect(vista.incidencias).toContain('observacion');
++  expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++});
++
++function cambiarModelo({ cliente, libro, obs }: ReturnType<typeof entorno>) {
++  const p = createAnthropicProvider({ beta, messages: {
++    create: params => cliente.messages.create({ ...params, model: haiku }),
++  } }, libro, { model: sonnet, prices, budget: 10 });
++  return (caso: number) => obs.intento(caso, 1, () => obs.llamada('redactor', sonnet, () => p.complete(peticion)));
++}
++
++test('rechaza la atribución por un modelo de petición distinto aunque la fila coincida', async () => {
++  const e = entorno();
++  const { obs } = e;
++  await cambiarModelo(e)(1);
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [], desfaseMicroEur: '4' });
++});
++
++test('ni una etapa libre ni un ordinal no numérico cruzan la frontera del informe', async () => {
++  const { obs, modelo } = entorno();
++  await obs.intento('SEÑUELO' as unknown as number, 1, () => modelo().complete(peticion));
++  await obs.intento(1, 2, () => obs.llamada('SEÑUELO' as 'plan', sonnet, async () => 'ok'));
++  const vista = obs.cerrarReplica(4n);
++  expect(vista.incidencias).toContain('etapa');
++  expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++  expect(vista).toMatchObject({ completo: false, cargos: [], totalMicroEur: '4' });
++});
++
++test('sin una reserva observable no se puede certificar una llamada', async () => {
++  const { obs } = entorno();
++  const llamada = () => obs.llamada('plan', haiku, async () => 12);
++  expect(await obs.intento(1, 1, llamada)).toBe(12);
++  expect(obs.cerrarReplica(0n)).toMatchObject({ completo: false, incidencias: ['reserva'] });
++  obs.iniciarReplica(2);
++  expect(await llamada()).toBe(12);
++  expect(obs.cerrarReplica(0n)).toMatchObject({ completo: false, incidencias: ['contexto'] });
++});
++
++test('sin emitir ni recibir usage no se atribuye aunque se liquide una fila', async () => {
++  const { obs, libro } = entorno();
++  await obs.intento(1, 1, () => obs.llamada('redactor', sonnet, async () => {
++    const r = await libro.reserve(1, 5);
++    assert(r);
++    await r.settle([fila]);
++  }));
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, incidencias: ['fila'], cargos: [],
++    intentos: [{ http429: null }], porModeloEtapa: [{ fallosTransporte: 0 }] });
++});
++
++test('sumas de tokens por encima del entero seguro y orden por los cuatro ordinales', async () => {
++  const { obs, modelo, create } = entorno();
++  create.mockResolvedValue(respuesta(Number.MAX_SAFE_INTEGER));
++  const llm = modelo(sonnet, { ...prices, output: 2, cacheRead: 0 });
++  for (const i of [2, 1]) await obs.intento(1, i, () => llm.complete(peticion));
++  expect(obs.cerrarReplica(8n)).toMatchObject({ completo: true,
++    cargos: [{ clave: [1, 1, 1, 1] }, { clave: [1, 2, 1, 1] }],
++    porModeloEtapa: [{ cache_read_input_tokens: { suma: '18014398509481982', positivos: 2 } }] });
++});
++
++test('dos casos de cada ejecución terminan en orden inverso y agrupan sin mezclar modelos', async () => {
++  const a = entorno(), b = entorno();
++  const puertas = Array.from({ length: 4 }, () => Promise.withResolvers<ReturnType<typeof respuesta>>());
++  const fin: number[] = [];
++  const tareas = [a, a, b, b].map(({ create, ejecutar }, i) => {
++    create.mockReturnValueOnce(puertas[i]!.promise);
++    return ejecutar(i % 2 + 1, i % 2 ? haiku : sonnet).then(() => fin.push(i));
++  });
++  for (const i of [3, 2, 1, 0]) {
++    puertas[i]!.resolve(respuesta(i + 1));
++    await tareas[i];
++  }
++  expect(fin).toEqual([3, 2, 1, 0]);
++  for (const [i, { obs }] of [a, b].entries()) {
++    const vista = obs.cerrarReplica(8n);
++    expect(vista).toMatchObject({ completo: true, porModeloEtapa: [
++      { modelo: sonnet, etapa: 'redactor', microEur: '4', cache_read_input_tokens: { suma: i * 2 + 1 } },
++      { modelo: haiku, etapa: 'redactor', microEur: '4', cache_read_input_tokens: { suma: i * 2 + 2 } },
++    ] });
++    expect(vista.intentos.map(x => x.clave)).toEqual([[1, 1, 1, 1], [2, 1, 1, 1]]);
++  }
++});
++
++test('la notificación posterior al cierre de la reserva se conserva pero no se reasigna', async () => {
++  const { obs, settle, ejecutar } = entorno();
++  const paso = Promise.withResolvers<void>();
++  let tarde: Promise<void> | undefined;
++  settle.mockImplementationOnce(async () => {
++    obs.registrarCobro(4n);
++    tarde = paso.promise.then(() => obs.registrarCobro(4n));
++  });
++  await ejecutar();
++  expect(obs.consultarReplica(4n).completo).toBe(true);
++  paso.resolve();
++  await tarde;
++  expect(obs.cerrarReplica(8n)).toMatchObject({ completo: false, incidencias: ['notificacion'],
++    totalMicroEur: '8', desfaseMicroEur: '4', cargos: [{ microEur: '4' }] });
++});
++
++test.each([99, 100, 599, 600])('solo reconoce estados HTTP confirmados, límite %i', async status => {
++  const { obs, create, ejecutar } = entorno();
++  const error = { status, message: 'SEÑUELO' };
++  create.mockRejectedValueOnce(error);
++  await expect(ejecutar()).rejects.toBe(error);
++  const dudoso = status === 99 || status === 600;
++  expect(obs.cerrarReplica(0n)).toMatchObject({ intentos: [{ http429: dudoso ? null : false }],
++    porModeloEtapa: [{ fallosTransporte: Number(dudoso) }] });
++});
++
++test('clases con estado privado, una sola delegación y liquidación incierta sin posterior compensación', async () => {
++  const obs = crearObservacionGasto();
++  obs.iniciarReplica(1);
++  const error = Error('SEÑUELO');
++  const filas = [fila];
++  class Reserva {
++    #veces = 0;
++    async settle(recibidas: readonly typeof fila[]) {
++      expect(recibidas).toBe(filas);
++      this.#veces++;
++      obs.registrarCobro(4n);
++    }
++    async release() { this.#veces++; throw error; }
++    veces() { return this.#veces; }
++  }
++  const reserva = new Reserva();
++  const libro = obs.libro({ reserve: async () => reserva, totalEur: vi.fn(), add: vi.fn() });
++  const cliente = obs.cliente({ messages: { create: async () => respuesta() }, beta });
++  await obs.intento(1, 1, () => obs.llamada('redactor', sonnet, async () => {
++    const r = await libro.reserve(1, 5);
++    assert(r);
++    await cliente.messages.create({ model: sonnet, system: WRITER_SYSTEM, messages: [], max_tokens: 1 });
++    await r.settle(filas);
++    await expect(r.release()).rejects.toBe(error);
++  }));
++  expect(reserva.veces()).toBe(2);
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, incidencias: ['doble_cierre', 'fila'], cargos: [], desfaseMicroEur: '4' });
++});
++
++test('valida el modelo al emitir, también si el cliente modifica su argumento o falla', async () => {
++  const e = entorno();
++  const { obs, create } = e;
++  const error = http(400);
++  create.mockRejectedValueOnce(error).mockImplementationOnce(async params => {
++    params.model = sonnet;
++    return respuesta();
++  });
++  const emitir = cambiarModelo(e);
++  await expect(emitir(1)).rejects.toMatchObject({ causa: { estadoHttp: 400 } });
++  await expect(create.mock.results[0]!.value).rejects.toBe(error);
++  expect(obs.consultarReplica(0n).incidencias).toContain('modelo');
++  await emitir(2);
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [], desfaseMicroEur: '4' });
++});
++
++test('la fila no puede acreditar un importe corregido por el doble del libro durante settle', async () => {
++  const { obs, ejecutar, create, settle } = entorno();
++  create.mockResolvedValueOnce(respuesta(0));
++  settle.mockImplementationOnce(async filas => {
++    expect(filas[0]!.eur).toBe(0.000003);
++    filas[0]!.eur = fila.eur;
++    obs.registrarCobro(4n);
++  });
++  await ejecutar();
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, incidencias: ['importe'], cargos: [] });
++});
++
++const sistemas = { plan: PLANNER_SYSTEM, verificador: VERIFIER_SYSTEM, redactor: WRITER_SYSTEM, implicacion: IMPLICACION_SYSTEM };
++type Etapa = keyof typeof sistemas;
++const bloque = (text: unknown) => ({ type: 'text', text });
++const parametros = { model: sonnet, messages: [], max_tokens: 4000 };
++
++async function emitir(args: unknown, etapa: Etapa = 'redactor') {
++  const { obs, libro, cliente, create } = entorno();
++  const salida = respuesta(10);
++  create.mockResolvedValueOnce(salida);
++  const proveedor = createAnthropicProvider({ beta, messages: { create() {
++    return Reflect.apply(cliente.messages.create, cliente.messages, [args]);
++  } } }, libro, { model: sonnet, prices, budget: 5 });
++  expect(await obs.intento(1, 1, () => obs.llamada(etapa, sonnet, () => proveedor.complete(peticion)))).toBe('');
++  await expect(create.mock.results[0]!.value).resolves.toBe(salida);
++  expect(create).toHaveBeenCalledOnce();
++  expect(create.mock.calls[0]![0]).toBe(args);
++  const vista = obs.consultarReplica(4n);
++  expect(obs.cerrarReplica(4n)).toEqual(vista);
++  expect(vista.intentos).toEqual([{ clave: [1, 1, 1, 1], etapa, modelo: sonnet, estado: 'liquidada', http429: false }]);
++  return vista;
++}
++
++function sinEtapa(vista: Awaited<ReturnType<typeof emitir>>) {
++  expect(vista.incidencias).toContain('etapa');
++  expect(vista).toMatchObject({ completo: false, cargos: [], totalMicroEur: '4', desfaseMicroEur: '4',
++    lecturaRedactorSonnet: 'indeterminada', porModeloEtapa: [{ cargos: 0, microEur: '0',
++      input_tokens: { suma: 0 }, cache_read_input_tokens: { suma: 0, positivos: 0 } }] });
++}
++
++test.each(Object.keys(sistemas) as Etapa[])('contrasta texto y bloque de cada envío con %s', async prevista => {
++  for (const [emitida, texto] of Object.entries(sistemas)) {
++    for (const system of [texto, [bloque(texto)], [{ ...bloque(texto), cache_control: { type: 'ephemeral' } }]]) {
++      const vista = await emitir({ ...parametros, system }, prevista);
++      if (prevista !== emitida) sinEtapa(vista);
++      else expect(vista).toMatchObject({ completo: true, incidencias: [], desfaseMicroEur: '0',
++        lecturaRedactorSonnet: prevista === 'redactor' ? 'positiva' : 'sin_cargos',
++        cargos: [{ etapa: prevista, cache_read_input_tokens: 10, microEur: '4' }] });
++    }
++  }
++});
++
++test('sin sistema, forma ambigua, propiedades heredadas y señuelo no permiten atribución', async () => {
++  const toString = vi.fn(() => WRITER_SYSTEM);
++  const texto = bloque(WRITER_SYSTEM);
++  sinEtapa(await emitir(parametros));
++  for (const system of [null, [], Array(1), [null], ['text'], [Object.create(texto)], [Object.assign([], texto)],
++    [{ type: 'image', text: WRITER_SYSTEM }], [{ text: WRITER_SYSTEM }], [bloque({ toString })], { toString },
++    WRITER_SYSTEM + ' ', [bloque(WRITER_SYSTEM + 'X')], [texto, bloque('')], [texto, texto],
++    [texto, bloque(PLANNER_SYSTEM)], [bloque(''), texto]]) {
++    sinEtapa(await emitir({ ...parametros, system }));
++  }
++  expect(toString).not.toHaveBeenCalled();
++});
++
++test('un acceso inseguro invalida la observación sin ejecutar accesores ni interferir con la entrega', async () => {
++  const get = vi.fn(() => { throw Error('SEÑUELO'); });
++  const texto = bloque(WRITER_SYSTEM);
++  const acceso = (objeto: object, campo: string) => Object.defineProperty(objeto, campo, { get });
++  for (const system of [acceso([texto], '0'), [acceso({ ...texto }, 'text')], [acceso({ ...texto }, 'type')],
++    new Proxy([texto], { getOwnPropertyDescriptor() { throw Error('SEÑUELO'); } })]) {
++    const vista = await emitir({ ...parametros, system });
++    sinEtapa(vista);
++    expect(vista.incidencias).toContain('observacion');
++  }
++  const vista = await emitir(acceso(acceso({ ...parametros }, 'system'), 'model'));
++  expect(vista.incidencias).toEqual(['etapa', 'fila', 'modelo', 'observacion']);
++  expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++  expect(get).not.toHaveBeenCalled();
++});
++
++test.each([true, false])('el cliente revierte el sistema antes de terminar, error de transporte %s', async falla => {
++  const { obs, libro } = entorno();
++  const args = { ...parametros, system: PLANNER_SYSTEM };
++  const error = Error('SEÑUELO'), salida = respuesta();
++  const extra = {};
++  const create = vi.fn(async function (this: unknown, ...recibidos: unknown[]) {
++    expect(this).toBe(messages);
++    expect(recibidos).toHaveLength(2);
++    expect(recibidos[0]).toBe(args);
++    expect(recibidos[1]).toBe(extra);
++    expect(args.system).toBe(PLANNER_SYSTEM);
++    args.system = WRITER_SYSTEM;
++    if (falla) throw error;
++    return salida;
++  });
++  const messages = { create };
++  const cliente = obs.cliente({ messages, beta });
++  expect(cliente.beta).toBe(beta);
++  const proveedor = createAnthropicProvider({ beta, messages: { create() {
++    return Reflect.apply(cliente.messages.create, cliente.messages, [args, extra]);
++  } } }, libro, { model: sonnet, prices, budget: 5 });
++  const resultado = obs.intento(1, 1, () => obs.llamada('redactor', sonnet, () => proveedor.complete(peticion)));
++  if (falla) await expect(resultado).rejects.toBe(error);
++  else expect(await resultado).toBe('');
++  expect(create).toHaveBeenCalledOnce();
++  expect(args.system).toBe(WRITER_SYSTEM);
++  const vista = obs.cerrarReplica(falla ? 0n : 4n);
++  expect(vista.incidencias).toContain('etapa');
++  expect(vista).toMatchObject({ completo: false, lecturaRedactorSonnet: 'indeterminada', cargos: [],
++    intentos: [{ estado: falla ? 'liberada' : 'liquidada', http429: falla ? null : false }],
++    porModeloEtapa: [{ fallosTransporte: Number(falla) }] });
++});
++
++test.each([1, 2])('429 recuperado, solo difiere el envío %i', async distinto => {
++  vi.useFakeTimers();
++  const { obs, create, modelo, reserve, release, settle } = entorno();
++  const datos = { ...peticion };
++  const visitas: string[] = [];
++  create.mockImplementation(async p => {
++    assert(Array.isArray(p.system));
++    const b = p.system[0]!;
++    visitas.push(b.text);
++    b.text = visitas.length === 1 && distinto === 2 ? PLANNER_SYSTEM : WRITER_SYSTEM;
++    if (visitas.length === 1) throw http(429);
++    return respuesta(10);
++  });
++  const tarea = obs.intento(1, 1, () => modelo().complete(datos));
++  if (distinto === 1) datos.system = PLANNER_SYSTEM;
++  await vi.runAllTimersAsync();
++  expect(await tarea).toBe('');
++  expect(visitas).toEqual(distinto === 1 ? [PLANNER_SYSTEM, WRITER_SYSTEM] : [WRITER_SYSTEM, PLANNER_SYSTEM]);
++  expect(create.mock.calls[0]![0]).toBe(create.mock.calls[1]![0]);
++  expect(reserve).toHaveBeenCalledTimes(2);
++  expect(release).toHaveBeenCalledOnce();
++  expect(settle).toHaveBeenCalledOnce();
++  const vista = obs.consultarReplica(4n);
++  expect(obs.cerrarReplica(4n)).toEqual(vista);
++  expect(vista.incidencias).toContain('etapa');
++  expect(vista).toMatchObject({ completo: false, lecturaRedactorSonnet: 'indeterminada', totalMicroEur: '4',
++    desfaseMicroEur: distinto === 1 ? '0' : '4', intentos: [
++      { clave: [1, 1, 1, 1], estado: 'liberada', etapa: 'redactor', http429: true },
++      { clave: [1, 1, 1, 2], estado: 'liquidada', etapa: 'redactor', http429: false },
++    ], porModeloEtapa: [{ http429: 1, fallosTransporte: 0 }] });
++  expect(vista.cargos).toMatchObject(distinto === 1 ? [{ clave: [1, 1, 1, 2], microEur: '4', cache_read_input_tokens: 10 }] : []);
++});
++
++test('incidencias de JS solo admiten códigos públicos y quedan en el contexto de origen', async () => {
++  const { obs, ejecutar } = entorno();
++  const marcador = 'MARCADOR_SINTETICO';
++  const toString = vi.fn(() => marcador);
++  const espias = (['log', 'error', 'warn', 'info', 'debug'] as const).map(k => vi.spyOn(console, k).mockImplementation(() => {}));
++  try {
++    for (const codigo of ['etapa', 'coste', 'replica_invalida', marcador, { toString }, null, 'modelo']) {
++      obs.iniciarReplica(1);
++      await ejecutar();
++      Reflect.apply(obs.incidencia, obs, [codigo]);
++      const vista = obs.consultarReplica(4n);
++      const permitido = ['etapa', 'coste', 'replica_invalida'].includes(codigo as string);
++      expect(vista).toMatchObject({ completo: false, lecturaRedactorSonnet: 'indeterminada',
++        incidencias: [permitido ? codigo : 'observacion'], totalMicroEur: '4', cargos: [{ microEur: '4' }] });
++      expect(JSON.stringify(vista)).not.toContain(marcador);
++      expect(obs.consultarReplica(4n)).toEqual(vista);
++      expect(obs.cerrarReplica(4n)).toEqual(vista);
++    }
++    await obs.intento(1, 1, async () => {
++      obs.iniciarReplica(2);
++      Reflect.apply(obs.incidencia, obs, [marcador]);
++    });
++    expect(obs.cerrarReplica(0n).incidencias).toEqual([]);
++    expect(toString).not.toHaveBeenCalled();
++    for (const espia of espias) expect(espia).not.toHaveBeenCalled();
++  } finally { for (const espia of espias) espia.mockRestore(); }
++});
++
++test.each([true, false])('colisión de clave, finalización inversa %s', async inversa => {
++  const { obs, ejecutar, create, settle } = entorno();
++  const pendiente = Promise.withResolvers<ReturnType<typeof respuesta>>();
++  const dentro = Promise.withResolvers<void>();
++  if (inversa) create.mockImplementationOnce(() => { dentro.resolve(); return pendiente.promise; });
++  const primero = ejecutar();
++  if (inversa) await dentro.promise;
++  else await primero;
++  const anterior = obs.consultarReplica(inversa ? 0n : 4n);
++  const copia = structuredClone(anterior);
++  expect(anterior.incidencias).toEqual(inversa ? ['pendiente'] : []);
++  await ejecutar();
++  if (inversa) {
++    expect(obs.consultarReplica(4n).incidencias).toEqual(['contexto', 'pendiente']);
++    pendiente.resolve(respuesta());
++    await primero;
++  }
++  expect(anterior).toEqual(copia);
++  expect(settle).toHaveBeenCalledTimes(2);
++  const vista = obs.consultarReplica(8n);
++  expect(vista).toMatchObject({ completo: false, lecturaRedactorSonnet: 'indeterminada', incidencias: ['contexto'],
++    totalMicroEur: '8', desfaseMicroEur: '0', porModeloEtapa: [{ cargos: 2, microEur: '8' }] });
++  for (const lista of [vista.intentos, vista.cargos]) expect(lista.map(x => x.clave)).toEqual([[1, 1, 1, 1], [1, 1, 1, 1]]);
++  expect(vista.cargos.map(x => x.microEur)).toEqual(['4', '4']);
++  const otra = obs.consultarReplica(8n);
++  vista.cargos[0]!.clave[0] = 3;
++  vista.incidencias.length = 0;
++  expect(obs.cerrarReplica(8n)).toEqual(otra);
++  expect(otra.incidencias).toEqual(['contexto']);
++});
++
++test('el caso sin reserva, las consultas y el reinicio de ordinales no duplican registros', async () => {
++  for (const { obs, ejecutar } of [entorno(), entorno()]) {
++    for (const replica of [1, 2]) {
++      obs.iniciarReplica(replica);
++      await ejecutar();
++      await obs.intento(1, 1, async () => {});
++      const vista = obs.consultarReplica(4n);
++      expect(vista).toMatchObject({ replica, completo: true, lecturaRedactorSonnet: 'positiva',
++        intentos: [{ clave: [1, 1, 1, 1] }] });
++      expect(obs.consultarReplica(4n)).toEqual(vista);
++      expect(obs.cerrarReplica(4n)).toEqual(vista);
++    }
++  }
++});
++
++test('se conserva el signo del desfase y un valor JS que no es bigint no entra en el total', async () => {
++  const { obs, ejecutar } = entorno();
++  await ejecutar();
++  Reflect.apply(obs.registrarCobro, obs, [3]);
++  obs.registrarCobro(-2n);
++  expect(obs.cerrarReplica(2n)).toMatchObject({ incidencias: ['importe', 'notificacion'], totalMicroEur: '2',
++    desfaseMicroEur: '-2', cargos: [{ microEur: '4' }], completo: false });
++});
++
++test('solo son válidos ordinales enteros seguros desde uno', () => {
++  const { obs } = entorno();
++  for (const n of [0, -1, 0.1, 2 ** 53]) {
++    obs.iniciarReplica(n);
++    expect(obs.cerrarReplica(0n)).toMatchObject({ replica: 0, completo: false, incidencias: ['contexto'] });
++  }
++});
++
++test('la ordenación detecta colisiones separadas por un caso independiente', async () => {
++  const { obs, ejecutar } = entorno();
++  for (const n of [2, 1, 2]) await ejecutar(n);
++  const vista = obs.cerrarReplica(12n);
++  expect(vista).toMatchObject({ totalMicroEur: '12', desfaseMicroEur: '0', incidencias: ['contexto'],
++    completo: false, lecturaRedactorSonnet: 'indeterminada' });
++  expect(vista.cargos.map(x => x.clave)).toEqual([[1, 1, 1, 1], [2, 1, 1, 1], [2, 1, 1, 1]]);
++});
++
++test('la promesa del SDK se devuelve intacta, sin iniciar el análisis', async () => {
++  const { obs } = entorno();
++  const salida = respuesta();
++  const parse = vi.fn(async () => salida);
++  const api = new APIPromise<typeof salida>({} as never, Promise.resolve({ options: {} }) as never, parse);
++  const then = vi.spyOn(api, 'then');
++  const cliente = obs.cliente({ messages: { create: () => api }, beta });
++  const recibida = cliente.messages.create(parametros);
++  expect(recibida).toBe(api);
++  expect(recibida).toBeInstanceOf(APIPromise);
++  expect(api.withResponse).toBeTypeOf('function');
++  expect(then).not.toHaveBeenCalled();
++  expect(parse).not.toHaveBeenCalled();
++  expect(await recibida).toBe(salida);
++  expect(then).toHaveBeenCalledOnce();
++  expect(parse).toHaveBeenCalledOnce();
++});
++
++test('excepción síncrona y receptor privado con argumentos adicionales', () => {
++  const { obs } = entorno();
++  const error = Error('SEÑUELO'), extra = {};
++  class Mensajes {
++    #error = error;
++    create(...args: unknown[]): never {
++      expect(args).toHaveLength(2);
++      expect(args[0]).toBe(parametros);
++      expect(args[1]).toBe(extra);
++      throw this.#error;
++    }
++  }
++  const cliente = obs.cliente({ messages: new Mensajes(), beta });
++  expect(() => Reflect.apply(cliente.messages.create, cliente.messages, [parametros, extra])).toThrow(error);
++});
++
++test('una fila idéntica en precio y datos sin charge no acredita consumo', async () => {
++  const { obs, libro, cliente, create } = entorno();
++  create.mockResolvedValueOnce(respuesta(10));
++  await obs.intento(1, 1, () => obs.llamada('redactor', sonnet, async () => {
++    const reserva = await libro.reserve(1, 5);
++    assert(reserva);
++    await cliente.messages.create({ ...parametros, system: WRITER_SYSTEM });
++    await reserva.settle([fila]);
++  }));
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [], desfaseMicroEur: '4',
++    lecturaRedactorSonnet: 'indeterminada' });
++});
++
++test.each(['estado', 'error', 'modelo', 'éxito'])('thenable de un consumo y estado inseguro %s', async modo => {
++  const { obs, ejecutar, create, release } = entorno();
++  const accesos: string[] = [];
++  const salida = respuesta(10);
++  const error = modo === 'estado' ? http(400) : Error('SEÑUELO');
++  let n = 0;
++  Object.defineProperty(error, 'status', { get() { accesos.push('estado'); return ++n === 3 ? 429 : 400; } });
++  if (modo === 'modelo') Object.defineProperty(salida, 'model', { get() { throw Error('SEÑUELO'); } });
++  const thenable = { get then() {
++    accesos.push('then');
++    return (ok: (r: typeof salida) => void, mal: (e: Error) => void) => {
++      accesos.push('consumo');
++      if (modo === 'estado' || modo === 'error') mal(error);
++      else ok(salida);
++    };
++  } };
++  create.mockImplementation(() => thenable as unknown as Promise<typeof salida>);
++  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  try {
++    if (modo === 'estado') await expect(ejecutar()).rejects.toMatchObject({ causa: { estadoHttp: 400 } });
++    else if (modo === 'error') await expect(ejecutar()).rejects.toBe(error);
++    else expect(await ejecutar()).toBe('');
++    expect(accesos).toEqual(['then', 'consumo', ...modo === 'estado' ? ['estado', 'estado'] : []]);
++    const fallo = modo === 'error' || modo === 'estado';
++    expect(create).toHaveBeenCalledOnce();
++    expect(release).toHaveBeenCalledTimes(Number(fallo));
++    const vista = obs.cerrarReplica(fallo ? 0n : 4n);
++    expect(vista.completo).toBe(modo === 'éxito');
++    if (fallo) expect(vista.intentos[0]!.http429).toBeNull();
++    if (modo !== 'éxito') expect(vista.incidencias).toContain('observacion');
++    expect(JSON.stringify([vista, log.mock.calls])).not.toContain('SEÑUELO');
++  } finally { log.mockRestore(); }
++});
++
++test('un callback que nace al emitir no confirma un pago aunque llegue durante settle', async () => {
++  const { obs, create, ejecutar, settle } = entorno();
++  const inicio = Promise.withResolvers<void>();
++  let ajeno: Promise<void>;
++  create.mockImplementationOnce(async () => {
++    ajeno = inicio.promise.then(() => obs.registrarCobro(4n));
++    return respuesta(10);
++  });
++  settle.mockImplementationOnce(async () => { inicio.resolve(); await ajeno; });
++  await ejecutar();
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [], totalMicroEur: '4',
++    incidencias: ['notificacion'], lecturaRedactorSonnet: 'indeterminada' });
++});
++
++test('sustituir la fila por una copia idéntica no conserva el vínculo del cargo', async () => {
++  const { obs, ejecutar, settle } = entorno();
++  settle.mockImplementationOnce(async filas => {
++    Reflect.set(filas, 0, { ...filas[0] });
++    obs.registrarCobro(4n);
++  });
++  await ejecutar();
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [], desfaseMicroEur: '4' });
++});
++
++test('la fila de Haiku no acredita a Sonnet aunque el intermediario emita Sonnet', async () => {
++  const { obs, libro, cliente, settle } = entorno();
++  const p = createAnthropicProvider({ beta, messages: {
++    create: params => cliente.messages.create({ ...params, model: sonnet }),
++  } }, libro, { model: haiku, prices, budget: 10 });
++  await obs.intento(1, 1, () => obs.llamada('redactor', sonnet, () => p.complete(peticion)));
++  expect(settle.mock.calls[0]![0][0]!.model).toBe(haiku);
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: false, cargos: [], desfaseMicroEur: '4',
++    incidencias: expect.arrayContaining(['modelo']) });
++});
++
++test.each(['inseguro', 'heredado', 'proxy', 'inválido'])('estado HTTP %s queda indeterminado sin ejecutar accesores', async modo => {
++  const { obs, ejecutar, create } = entorno();
++  const trampa = vi.fn(() => { throw Error('SEÑUELO'); });
++  const e = Error();
++  if (modo === 'inseguro') Object.defineProperty(e, 'status', { get: trampa });
++  if (modo === 'heredado') Object.setPrototypeOf(e, { status: 429 });
++  if (modo === 'inválido') Object.assign(e, { status: '429' });
++  const fallo = modo === 'proxy' ? new Proxy(e, { getOwnPropertyDescriptor: trampa, has: trampa }) : e;
++  create.mockRejectedValueOnce(fallo);
++  await expect(ejecutar()).rejects.toBe(fallo);
++  expect(trampa).not.toHaveBeenCalled();
++  expect(obs.cerrarReplica(0n)).toMatchObject({ completo: false, intentos: [{ http429: null }],
++    incidencias: ['observacion'], porModeloEtapa: [{ fallosTransporte: Number(modo === 'inválido') }] });
++});
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index ab02257..a4d7ff5 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -9,10 +9,11 @@ import { comprobarArbolEvaluacion, describirRespuesta, ejecutarEvaluacion, ejecu
+ import { answerFromDraft } from '../../eval/judge';
+ import { migrate } from '../../src/cache/migrate';
+ import { parseIsoDate, type IsoDate } from '../../src/domain/types';
+-import { createAnthropicProvider } from '../../src/llm/anthropic';
++import { createAnthropicProvider, type AnthropicClient } from '../../src/llm/anthropic';
+ import { createPgSpendStore } from '../../src/llm/budget';
+ import type { LlmProvider } from '../../src/llm/provider';
+-import { comprobarImplicacion } from '../../src/pipeline/implicacion';
++import { crearObservacionGasto } from '../../eval/gasto';
++import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../../src/pipeline/implicacion';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+ import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
+ import { SourceUnavailableError } from '../../src/sources/types';
+@@ -583,6 +584,8 @@ test.skipIf(!process.env.DATABASE_URL)('informa el coste liquidado de la evaluac
+   try {
+     await resultado;
+     await admin.query(`CREATE SCHEMA ${schema}`);
++    const contexto = await pool.query('SELECT current_schema() AS esquema');
++    expect(contexto.rows).toEqual([{ esquema: schema }]);
+     await migrate(pool, 'db/migrations');
+     let gastoMicroEur = 0n;
+     const spend = createPgSpendStore(pool, (micros: bigint) => { gastoMicroEur += micros; });
+@@ -612,10 +615,45 @@ test.skipIf(!process.env.DATABASE_URL)('informa el coste liquidado de la evaluac
+     const diferenciaEur = Number(((await spend.totalEur()) - saldoInicial).toFixed(6));
+     expect(diferenciaEur).toBe(0.000092);
+     expect(informe.costeEur).toBe(diferenciaEur);
++    const ajeno = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
++    try {
++      const observacionGasto = crearObservacionGasto();
++      const libro = observacionGasto.libro(createPgSpendStore(pool, x => {
++        gastoMicroEur += x;
++        observacionGasto.registrarCobro(x);
++      }));
++      const model = 'claude-haiku-5-5';
++      const cliente = observacionGasto.cliente({
++        messages: { async create() {
++          expect((await ajeno.query('SELECT * FROM llm_spend_reservations')).rowCount).toBe(1);
++          await createPgSpendStore(ajeno).add({ provider: 'fixture', model, inTok: 0, outTok: 0, eur: 0.01 });
++          return { content: [], stop_reason: 'end_turn', usage: {
++            input_tokens: 90, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
++          } };
++        } }, beta: { messages: { create: vi.fn() } },
++      });
++      const proveedor = createAnthropicProvider(cliente, libro, { model, budget: 5,
++        prices: { input: 1, output: 1.5, cacheRead: 1, cacheWrite: 1 } });
++      const limitado = limitarModeloEval(proveedor, model, async () => 0, undefined, observacionGasto);
++      const medido = await ejecutarEvaluacion({ ...opciones, observacionGasto,
++        presupuesto: { precios, topeEur: 5, gastoAcumuladoEur: () => libro.totalEur(),
++          gastoEvaluacionEur: () => Number(gastoMicroEur) / 1e6, gastoEvaluacionMicroEur: () => gastoMicroEur },
++        crearRunQuestion: () => async (pregunta, emitir) => {
++          for (let i = 0; i < 2; i++) await limitado.complete({ system: PLANNER_SYSTEM, messages: [], maxTokens: 2000 });
++          return runQuestion(pregunta, emitir);
++        },
++      });
++      expect(medido).toMatchObject({ costeEur: 0.000184, gastoModelo: { completo: true, totalMicroEur: '184',
++        cargos: [{ microEur: '92' }, { microEur: '92' }] } });
++      expect((await ajeno.query('SELECT * FROM llm_spend_reservations')).rowCount).toBe(0);
++      expect((await ajeno.query('SELECT * FROM llm_spend WHERE eur = 0.000092')).rowCount).toBe(3);
++      expect(await libro.totalEur()).toBeCloseTo(0.120276, 7);
++    } finally { await ajeno.end(); }
+   } finally {
+     await pool.end();
+     try {
+       await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
++      expect((await admin.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [schema])).rowCount).toBe(0);
+     } finally {
+       await admin.end();
+       await rm(dir, { recursive: true, force: true });
+@@ -1551,3 +1589,260 @@ test('el corte HTTP se atribuye al caso que lo recibe aunque otro termine antes'
+     expect(ejecutarCaso).toHaveBeenCalledTimes(2);
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
++
++function medidor(model = 'claude-sonnet-5-5') {
++  const obs = crearObservacionGasto();
++  const prices = { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 };
++  let micro = 2n ** 54n;
++  const libro = obs.libro({
++    totalEur: async () => 0, add: vi.fn(), reserve: async () => ({
++      release: vi.fn(), async settle([cargo]) {
++        const x = BigInt(Math.round(cargo!.eur * 1e6));
++        micro += x;
++        obs.registrarCobro(x);
++      },
++    }),
++  });
++  const usos: (number | null)[] = [];
++  const salidas: string[] = [];
++  const emitidos: [unknown, number][] = [];
++  const create = vi.fn<AnthropicClient['messages']['create']>(async p => {
++    emitidos.push([p.system, p.max_tokens]);
++    const text = salidas.shift() ?? 'SEÑUELO';
++    return { content: [{ type: 'text' as const, text, citations: null }],
++      stop_reason: text === 'rechazo' ? 'refusal' as const : 'end_turn' as const, usage: {
++        input_tokens: 1, output_tokens: 1, cache_read_input_tokens: usos.length ? usos.shift()! : 1,
++        cache_creation_input_tokens: 1,
++      } };
++  });
++  const cliente = obs.cliente({ messages: { create }, beta: { messages: { create: vi.fn() } } });
++  const contar = vi.fn<(p: Parameters<LlmProvider['complete']>[0]) => Promise<number>>(async () => 0);
++  const proveedor = createAnthropicProvider(cliente, libro, { prices, model, budget: 20 });
++  const limitar = (etapa?: 'busqueda') => limitarModeloEval(proveedor, model, contar, etapa, obs);
++  const presupuesto = { precios: { entrada: 1, salida: 1, cacheRead: 1, cacheWrite: 1 },
++    topeEur: 20, gastoAcumuladoEur: async () => 0, gastoEvaluacionMicroEur: () => micro,
++    gastoEvaluacionEur: () => Number(micro - 2n ** 54n) / 1e6 };
++  return { obs, llm: limitar(), limitar, presupuesto, usos, salidas, create, contar, emitidos };
++}
++
++const planGasto = { system: PLANNER_SYSTEM, maxTokens: 2000, messages: [] };
++const redactar = { system: WRITER_SYSTEM, maxTokens: 4000, messages: [] };
++
++test('dos planes, verificación inválida, rechazo pagado e implicación, una sola vez cada uno', async () => {
++  const { llm, obs, salidas, create } = medidor();
++  obs.iniciarReplica(1);
++  salidas.push('a', 'b', 'SEÑUELO', 'rechazo', '{"frases":[]}');
++  await obs.intento(1, 1, async () => {
++    for (const salida of ['a', 'b']) expect(await llm.complete(planGasto)).toBe(salida);
++    await expect(llm.complete({ ...planGasto, system: VERIFIER_SYSTEM, maxTokens: 1000 }))
++      .rejects.toMatchObject({ causa: { sitio: 'verificador_invalido' } });
++    await expect(llm.complete(redactar)).rejects.toThrow('rechazó');
++    expect(await llm.complete({ ...planGasto, system: IMPLICACION_SYSTEM,
++      messages: [{ role: 'user', content: '{"pregunta":"SEÑUELO","frases":[]}' }] })).toBe('{"frases":[]}');
++  });
++  const vista = obs.cerrarReplica(20n);
++  expect(vista.completo).toBe(true);
++  expect(create).toHaveBeenCalledTimes(5);
++  expect(vista.cargos.map(x => [x.clave, x.etapa])).toEqual([
++    [[1, 1, 1, 1], 'plan'], [[1, 1, 2, 1], 'plan'], [[1, 1, 3, 1], 'verificador'],
++    [[1, 1, 4, 1], 'redactor'], [[1, 1, 5, 1], 'implicacion'],
++  ]);
++  expect(JSON.stringify(vista)).not.toContain('SEÑUELO');
++});
++
++test('la búsqueda, advisor y cotas no cobran por contar ni por bloquear', async () => {
++  const { obs, llm, limitar, contar, create } = medidor();
++  obs.iniciarReplica(1);
++  await obs.intento(1, 1, async () => {
++    const grande = { ...redactar, messages: [{ role: 'user' as const, content: 'a'.repeat(100_000) }] };
++    contar.mockRejectedValueOnce(Error('SEÑUELO')).mockResolvedValueOnce(95001);
++    await expect(llm.complete(grande)).rejects.toMatchObject({ causa: { sitio: 'contador_tokens' } });
++    await expect(llm.complete(grande)).rejects.toMatchObject({ causa: { sitio: 'cota_entrada' } });
++    await expect(llm.complete({ ...redactar, advisor: true })).rejects.toMatchObject({ causa: { clase: 'advisor' } });
++    const busqueda = limitar('busqueda');
++    await expect(busqueda.complete(redactar)).rejects.toMatchObject({ causa: { sitio: 'etapa_busqueda' } });
++    await busqueda.complete(planGasto);
++  });
++  expect(create).toHaveBeenCalledOnce();
++  expect(obs.cerrarReplica(4n)).toMatchObject({ completo: true, lecturaRedactorSonnet: 'sin_cargos',
++    intentos: [{ clave: [1, 1, 1, 1], etapa: 'plan' }] });
++});
++
++test('un sistema parecido no se atribuye', async () => {
++  const { obs, llm } = medidor();
++  obs.iniciarReplica(1);
++  await expect(obs.intento(1, 1, () => llm.complete({ ...redactar, system: WRITER_SYSTEM + 'SEÑUELO' })))
++    .rejects.toMatchObject({ causa: { sitio: 'cota_salida' } });
++  expect(obs.cerrarReplica(0n)).toMatchObject({ completo: false, incidencias: ['etapa'], cargos: [] });
++});
++
++test.each([
++  ['claude-haiku-5-5', [1], 'sin_cargos', 4n], ['claude-sonnet-5-5', [0], 'cero', 3n],
++  ['claude-sonnet-5-5', [0, 1], 'positiva', 7n], ['claude-sonnet-5-5', [1, null], 'indeterminada', 7n],
++] as const)('lectura del redactor %s %j', async (model, lecturas, lectura, total) => {
++  const { obs, llm, usos } = medidor(model);
++  usos.push(...lecturas);
++  obs.iniciarReplica(1);
++  for (const [i] of lecturas.entries()) await obs.intento(i + 1, 1, () => llm.complete(redactar));
++  expect(obs.cerrarReplica(total)).toMatchObject({ lecturaRedactorSonnet: lectura, completo: lectura !== 'indeterminada' });
++});
++
++test('réplicas independientes en disco, conserva el gasto anterior al reintento de fuente', async () => {
++  const { dir, resultado, opciones, runQuestion } = await ejecutar(JSON.stringify(casoMuestra(0)));
++  const { obs, llm, presupuesto } = medidor();
++  const connector = fixtures.createFixtureConnector(dirFixtures);
++  let numero = 0;
++  try {
++    expect(await resultado).not.toHaveProperty('gastoModelo');
++    const base = { ...opciones, presupuesto, boe: { connector, consultas: [], bloqueo: () => undefined },
++      esperar: async () => {}, crearRunQuestion: () => runQuestion };
++    const previo = await ejecutarEvaluacion(base);
++    const ordinaria = vi.spyOn(obs, 'consultarReplica');
++    const una = await ejecutarEvaluacion({ ...base, observacionGasto: obs });
++    expect(una).toMatchObject({ huellaConfiguracion: previo.huellaConfiguracion, respuestas: previo.respuestas.map(
++      r => expect.objectContaining({ kind: r.kind })), gastoModelo: { completo: true, totalMicroEur: '0' } });
++    const lote = await ejecutarReplicas({ ...base, observacionGasto: obs, crearRunQuestion: (_, recibido) => {
++      expect(recibido).toBe(connector);
++      return async (p, emitir) => {
++        if (++numero <= 2) await llm.complete(redactar);
++        return numero === 1 ? abstencion('fuente_no_disponible') : runQuestion(p, emitir);
++      };
++    } }, 2);
++    expect(ordinaria).not.toHaveBeenCalled();
++    expect(lote.informes).toMatchObject([
++      { replica: 1, costeEur: 0.000008, reintentos: 1, gastoModelo: { replica: 1, totalMicroEur: '8', completo: true,
++        cargos: [{ clave: [1, 1, 1, 1] }, { clave: [1, 2, 1, 1] }] } },
++      { replica: 2, costeEur: 0, gastoModelo: { replica: 2, completo: true, cargos: [], lecturaRedactorSonnet: 'sin_cargos' } },
++    ]);
++    for (const informe of [previo, una, ...lote.informes]) {
++      const json = JSON.parse(await readFile(join(dir, informe.archivo), 'utf8'));
++      expect(json.gastoModelo).toEqual(informe.gastoModelo);
++      expect(json.huellaConfiguracion).toBe(previo.huellaConfiguracion);
++    }
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test.each(['delta', 'euros', 'contador', 'técnica'])('no acredita lectura con fallo de %s', async modo => {
++  const { dir, resultado, opciones, runQuestion } = await ejecutar(JSON.stringify(casoMuestra(0)));
++  const { obs, llm, presupuesto } = medidor();
++  try {
++    await resultado;
++    if (modo === 'delta') presupuesto.gastoEvaluacionMicroEur = () => 0n;
++    if (modo === 'contador') presupuesto.gastoEvaluacionMicroEur = () => { throw Error('SEÑUELO'); };
++    if (modo === 'euros') presupuesto.gastoEvaluacionEur = vi.fn().mockReturnValueOnce(0).mockReturnValue(0.000005);
++    const lote = await ejecutarReplicas({ ...opciones, presupuesto, observacionGasto: obs,
++      crearRunQuestion: () => async (p, emitir) => {
++        await llm.complete(redactar);
++        if (modo === 'técnica') throw Error('fallo del caso');
++        return runQuestion(p, emitir);
++      } }, 2);
++    expect(lote.informes[0].gastoModelo).toMatchObject({ completo: false, totalMicroEur: '4',
++      lecturaRedactorSonnet: 'indeterminada', cargos: [{ microEur: '4' }] });
++    if (modo === 'técnica') {
++      expect(lote.codigoSalida).toBe(2);
++      expect(lote.informes).toHaveLength(1);
++      expect(lote.informes[0].erroresPipeline).toHaveLength(1);
++    }
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test('espera al caso que sigue en vuelo aunque falle la cola y cierra antes de propagar el error', async () => {
++  const casos = [1, 2].map(n => JSON.stringify({ ...casoMuestra(0), id: 'caso-' + n, pregunta: 'P ' + n }));
++  const { dir, resultado, opciones, runQuestion } = await ejecutar(casos.join('\n'));
++  const { obs, llm, presupuesto } = medidor();
++  const cierre = vi.spyOn(obs, 'cerrarReplica');
++  const error = Error('bloqueo inaccesible');
++  let falla = false;
++  const conector = fixtures.createFixtureConnector(dirFixtures);
++  const dentro = Promise.withResolvers<void>(), permiso = Promise.withResolvers<void>();
++  try {
++    await resultado;
++    const evaluacion = ejecutarEvaluacion({ ...opciones, presupuesto, observacionGasto: obs, concurrencia: 2,
++      boe: { connector: conector, consultas: [], bloqueo: () => { if (falla) throw error; return undefined; } },
++      crearRunQuestion: () => async (p, emitir) => {
++        if (p.question === 'P 1') {
++          falla = true;
++          dentro.resolve();
++          await permiso.promise;
++          await llm.complete(planGasto);
++        }
++        return runQuestion(p, emitir);
++      } });
++    const rechazo = expect(evaluacion).rejects.toBe(error);
++    await dentro.promise;
++    await new Promise<void>(resolve => setImmediate(resolve));
++    const antes = cierre.mock.calls.length;
++    permiso.resolve();
++    await rechazo;
++    expect(antes).toBe(0);
++    expect(cierre).toHaveBeenCalledOnce();
++    expect(cierre.mock.results[0]!.value).toMatchObject({ totalMicroEur: '4', completo: false });
++  } finally { permiso.resolve(); await rm(dir, { recursive: true, force: true }); }
++});
++
++test.each([
++  { modo: 'estable', sistema: WRITER_SYSTEM, maximo: 4000 },
++  { modo: 'llamador', sistema: PLANNER_SYSTEM, maximo: 2000 },
++  { modo: 'contador', sistema: PLANNER_SYSTEM, maximo: 2000 },
++  { modo: 'sufijo', sistema: WRITER_SYSTEM + 'X', maximo: 4000 },
++  { modo: 'solo sistema', sistema: PLANNER_SYSTEM, maximo: 4000 },
++])('el envío acredita la etapa tras esperar la cota de entrada · $modo',
++  async ({ modo, sistema, maximo }) => {
++    const { obs, llm, contar, emitidos, presupuesto, salidas } = medidor();
++    obs.iniciarReplica(1);
++    salidas.push('resultado');
++    const grande = modo === 'contador';
++    const datos = { ...redactar, messages: grande ? [{ role: 'user' as const, content: 'x'.repeat(96_000) }] : [] };
++    const inicial = datos.system;
++    const estable = modo === 'estable';
++    contar.mockImplementation(async p => {
++      expect(p).toBe(datos);
++      expect(p.system).toBe(inicial);
++      p.system = sistema;
++      p.maxTokens = maximo;
++      return 123;
++    });
++    const tarea = obs.intento(1, 1, () => llm.complete(datos));
++    if (!estable && !grande) Object.assign(datos, { system: sistema, maxTokens: maximo });
++    expect(await tarea).toBe('resultado');
++    Object.assign(datos, redactar);
++    expect(datos.system).toBe(WRITER_SYSTEM);
++    expect(contar).toHaveBeenCalledTimes(Number(grande));
++    expect(emitidos).toEqual([[[{ type: 'text', text: sistema,
++      cache_control: { type: 'ephemeral' } }], maximo]]);
++    expect(presupuesto.gastoEvaluacionMicroEur() - 2n ** 54n).toBe(4n);
++    const vista = obs.consultarReplica(4n);
++    expect(obs.cerrarReplica(4n)).toEqual(vista);
++    expect(vista).toMatchObject({ completo: estable, totalMicroEur: '4', desfaseMicroEur: estable ? '0' : '4',
++      lecturaRedactorSonnet: estable ? 'positiva' : 'indeterminada',
++      intentos: [{ etapa: 'redactor', clave: [1, 1, 1, 1], estado: 'liquidada', http429: false }] });
++    expect(vista.cargos.map(c => [c.etapa, c.microEur])).toEqual(estable ? [['redactor', '4']] : []);
++    if (!estable) expect(vista.incidencias).toContain('etapa');
++  },
++);
++
++test.each([false, true])('el limitador conserva las lecturas y la petición, contador %s', async contar => {
++  for (const obs of [undefined, crearObservacionGasto()]) {
++    const orden: string[] = [];
++    let lecturas = 0;
++    const datos = {
++      get system() {
++        orden.push('system');
++        return ++lecturas === 1 || contar ? WRITER_SYSTEM : PLANNER_SYSTEM;
++      },
++      messages: [{ role: 'user' as const, content: contar ? 'x'.repeat(96000) : '' }], maxTokens: 4000,
++    };
++    const llm = limitarModeloEval({ async complete(p) {
++      expect(p).toBe(datos);
++      orden.push('envío');
++      return 'OK';
++    } }, 'claude-sonnet-5-5', async p => {
++      expect(p).toBe(datos);
++      orden.push('contador');
++      return 1;
++    }, undefined, obs);
++    const ejecutar = () => llm.complete(datos);
++    expect(await (obs ? obs.intento(1, 1, ejecutar) : ejecutar())).toBe('OK');
++    expect(orden).toEqual(['system', 'system', ...contar ? ['system', 'contador'] : [], 'envío', 'system', 'system']);
++  }
++});
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index 0712096..3465a1b 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -1,7 +1,9 @@
+ // NUEVO-PORQUE: fija el contrato de Anthropic, su configuración y el gasto sin usar la API.
+ import Anthropic from '@anthropic-ai/sdk';
+ import { expect, test, vi } from 'vitest';
+-import type { AnthropicClient } from '../../src/llm/anthropic';
++import { crearObservacionGasto } from '../../eval/gasto';
++import { WRITER_SYSTEM } from '../../src/pipeline/prompts';
++import { createAnthropicProvider, observeAnthropicSpend, type AnthropicClient } from '../../src/llm/anthropic';
+ import { createMemorySpendStore, type SpendReservation } from '../../src/llm/budget';
+ import { createFakeProvider } from '../../src/llm/fake';
+ import { limitarEntradaChat } from '../../src/server/limite-entrada';
+@@ -588,3 +590,144 @@ test.each(['exceso', 'fallo', 'ausencia', 'inválido', 'circular', 'función'])(
+     expect(await f.spend.totalEur()).toBe(anterior);
+   },
+ );
++
++const preciosPrueba = { input: 1, output: 1, cacheRead: 0.1, cacheWrite: 1.25 };
++const modeloPrueba = 'claude-sonnet-5-5';
++const datosPrueba = { system: WRITER_SYSTEM, messages: [], maxTokens: 4000 };
++const campos = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'] as const;
++function aplazar(n: number, ejecutar: () => void): void {
++  if (n) queueMicrotask(() => aplazar(n - 1, ejecutar));
++  else ejecutar();
++}
++
++function alterar(campo: string, modo: string, efectos: unknown[],
++  salida: { usage: Record<typeof campos[number], number> }, cliente: object, fallo: Error) {
++  const usage = salida.usage;
++  let accesos = 0;
++  const objeto = campo === 'status' ? fallo : campo === 'beta' ? cliente :
++    campos.some(c => c === campo) ? usage : salida;
++  if (modo === 'proxy') {
++    salida.usage = new Proxy(usage, {
++      get(t, k, r) { efectos.push(k); return Reflect.get(t, k, r); },
++      getOwnPropertyDescriptor() { throw fallo; }, has() { throw fallo; },
++    });
++  } else if (modo === 'ausente') Reflect.deleteProperty(objeto, campo);
++  else if (modo !== 'plano') {
++    const dato: unknown = campo === 'status' ? 429 : Object.getOwnPropertyDescriptor(objeto, campo)?.value;
++    Object.defineProperty(objeto, campo, { get() {
++      efectos.push(campo);
++      accesos++;
++      if (modo === String(accesos)) throw fallo;
++      return modo === 'alterna' && accesos > 1 ? 0 : dato;
++    } });
++  }
++}
++
++function verificarCliente(obs: ReturnType<typeof crearObservacionGasto> | undefined, cliente: AnthropicClient) {
++  return obs ? obs.cliente(cliente) : cliente;
++}
++
++function verificarLibro(obs: ReturnType<typeof crearObservacionGasto> | undefined, libro: Parameters<typeof createAnthropicProvider>[1]) {
++  return obs ? obs.libro(libro) : libro;
++}
++
++async function compararProveedor(ver: boolean, campo: string, modo: string, n = 0, model = modeloPrueba) {
++  const obs = ver ? crearObservacionGasto() : undefined;
++  const efectos: unknown[] = [];
++  let total = 0n, reservas = 0;
++  const usage = { input_tokens: 2, output_tokens: 1, cache_read_input_tokens: 25, cache_creation_input_tokens: 0 };
++  const texto = { type: 'text' as const, text: 'inicial', citations: null };
++  const salida = { model, usage, content: [texto], stop_reason: 'end_turn' as const };
++  const fallo = Error('SEÑUELO');
++  const cliente = { get beta() { efectos.push('beta'); return { messages: { create: vi.fn() } }; },
++    messages: { async create() {
++      efectos.push('envío');
++      if (campo === 'status') throw fallo;
++      if (campo === 'plano') aplazar(n, cambiar);
++      return salida;
++    } } };
++  function cambiar() { usage.cache_read_input_tokens = 0; usage.cache_creation_input_tokens = 2; }
++  alterar(campo, modo, efectos, salida, cliente, fallo);
++  const libro = { totalEur: vi.fn(), add: vi.fn(), async reserve(...args: number[]) {
++    efectos.push(args);
++    reservas++;
++    if (campo === 'reserva') aplazar(n, cambiar);
++    return { async release() { efectos.push('liberar'); }, async settle(filas: Parameters<SpendReservation['settle']>[0]) {
++      efectos.push(structuredClone(filas));
++      if (campo === 'cierre') aplazar(n, () => { texto.text = 'final'; });
++      if (Number.isFinite(filas[0]!.eur)) {
++        const pago = BigInt(Math.ceil(filas[0]!.eur * 1e6));
++        total += pago;
++        obs?.registrarCobro(pago);
++      }
++    } };
++  } };
++  let usados: number[] = [];
++  const longPricing = { prices: preciosPrueba, get threshold() {
++    if (reservas && modo === 'plano') {
++      usados = [usage.cache_read_input_tokens, usage.cache_creation_input_tokens];
++      usage.cache_read_input_tokens = 25;
++      usage.cache_creation_input_tokens = 0;
++    }
++    return 200000;
++  } };
++  const p = createAnthropicProvider(verificarCliente(obs, cliente), verificarLibro(obs, libro),
++    { model, prices: preciosPrueba, budget: 10, longPricing });
++  obs?.iniciarReplica(1);
++  const ejecutar = () => p.complete(datosPrueba);
++  try { efectos.push(await (obs ? obs.intento(1, 1, () => obs.llamada('redactor', model, ejecutar)) : ejecutar())); }
++  catch (e) { efectos.push(e === fallo ? 'original' : (e as LlmUnavailableError).causa); }
++  return { efectos: [efectos, usados, total], usados, vista: obs?.cerrarReplica(total) };
++}
++
++test.each([...campos, 'usage', 'model', 'status', 'beta'])('el observador no añade lecturas de %s', async campo => {
++  for (const modo of ['constante', 'alterna', '1', '2', 'ausente']) {
++    const control = await compararProveedor(false, campo, modo);
++    const observado = await compararProveedor(true, campo, modo);
++    expect(observado.efectos).toEqual(control.efectos);
++    const seguro = campo === 'beta' || (modo === 'ausente' && ['model', 'status'].includes(campo));
++    expect(observado.vista?.completo).toBe(seguro);
++    if (!seguro) expect(observado.vista?.lecturaRedactorSonnet).toBe('indeterminada');
++    if (campo === 'status') expect(observado.vista?.intentos[0]?.http429).toBeNull();
++    expect(JSON.stringify(observado.vista)).not.toContain('SEÑUELO');
++  }
++});
++
++test('la proyección no ejecuta trampas ni certifica un proxy', async () => {
++  const a = await compararProveedor(false, 'usage', 'proxy'), b = await compararProveedor(true, 'usage', 'proxy');
++  expect(b.efectos).toEqual(a.efectos);
++  expect(b.vista?.lecturaRedactorSonnet).toBe('indeterminada');
++});
++
++test.each(['reserva', 'plano', 'cierre'])('mismos turnos y primitivos aun por idéntico importe en %s', async campo => {
++  for (const n of [0, 1, 2, 3, 4]) {
++    const modelo = n % 2 ? 'claude-haiku-5-5' : modeloPrueba;
++    const a = await compararProveedor(false, campo, 'plano', n, modelo);
++    const b = await compararProveedor(true, campo, 'plano', n, modelo);
++    expect(b.efectos).toEqual(a.efectos);
++    expect(b.vista).toMatchObject({ completo: true, totalMicroEur: '6',
++      cargos: [{ cache_read_input_tokens: a.usados[0], cache_creation_input_tokens: a.usados[1] }] });
++  }
++});
++
++test('ni modificar la copia ni lanzar desde el observador altera el cargo largo, el rechazo o la respuesta', async () => {
++  const uso = { input_tokens: 2, output_tokens: 1, cache_read_input_tokens: 10, cache_creation_input_tokens: 2 };
++  const salida = { usage: { ...uso }, content: [], stop_reason: 'refusal' as const };
++  const settle = vi.fn<SpendReservation['settle']>(async () => {});
++  const libro = { totalEur: vi.fn(), add: vi.fn(), reserve: async () => ({ release: vi.fn(), settle }) };
++  const señales: string[] = [];
++  observeAnthropicSpend(libro, (_, señal) => {
++    señales.push(señal.kind);
++    if (señal.kind === 'charge') señal.usage.input_tokens = 9999;
++    throw Error('SEÑUELO');
++  });
++  const p = createAnthropicProvider({ messages: { create: async () => salida }, beta: { messages: { create: vi.fn() } } },
++    libro, { model: modeloPrueba, budget: 10, prices: preciosPrueba,
++      longPricing: { threshold: 13, prices: { input: 2, output: 4, cacheRead: 1, cacheWrite: 3 } } });
++  await expect(p.complete(datosPrueba)).rejects.toBeInstanceOf(LlmRefusalError);
++  expect(señales).toEqual(['response', 'charge', 'settled']);
++  expect(salida.usage).toEqual(uso);
++  const fila = settle.mock.calls[0]![0][0]!;
++  expect(Reflect.ownKeys(fila)).toEqual(['provider', 'model', 'inTok', 'outTok', 'eur']);
++  expect(fila).toEqual({ provider: 'anthropic', model: modeloPrueba, inTok: 2, outTok: 1, eur: 8e-6 + 16e-6 });
++});
