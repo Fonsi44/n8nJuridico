@@ -41,6 +41,9 @@ test("un informe nuevo nunca sobrescribe otro: añade -2, -3… antes de .md", a
   const ocupados = new Set(["a-sonnet.md", "a-sonnet-2.md"]);
   assert.equal(nombreLibre("b-sonnet.md", (n) => ocupados.has(n)), "b-sonnet.md");
   assert.equal(nombreLibre("a-sonnet.md", (n) => ocupados.has(n)), "a-sonnet-3.md");
+  // con otra extensión o sin ella también avanza (antes daba un bucle infinito con .json)
+  assert.equal(nombreLibre("p.invalida.json", (n) => n === "p.invalida.json"), "p.invalida-2.json");
+  assert.equal(nombreLibre("informe", (n) => n === "informe"), "informe-2");
 });
 
 test("un --commit explícito que no es código de Codex es una petición no admisible, no una auditoría superada (A16-05)", async () => {
@@ -87,4 +90,61 @@ test("peticion: la petición llega como dato y la respuesta exige primera línea
   assert.equal(leerRespuesta("vale\ntexto\nVEREDICTO: P1=0 P2=0 P3=0").valido, false);
   assert.equal(leerRespuesta("aceptado\ntexto sin veredicto").valido, false);
   assert.equal(leerRespuesta("  Aceptado\nVEREDICTO: P1=0 P2=0 P3=0").valido, false);
+});
+
+test("peticion: un «aceptado» con un P1 no es una respuesta válida (A18-5)", async () => {
+  const { leerRespuesta } = await import("./auditar-claude.mjs");
+  for (const primera of ["aceptado", "aceptado con condiciones"]) {
+    const r = leerRespuesta(`${primera}\ntexto\nVEREDICTO: P1=1 P2=0 P3=0`);
+    assert.equal(r.valido, false, primera);
+    assert.match(r.motivo, /P1/);
+  }
+  assert.equal(leerRespuesta("corregir\ntexto\nVEREDICTO: P1=2 P2=0 P3=0").valido, true);
+});
+
+test("peticion: salida JSON con coste, modelos y consulta al advisor acreditada por su uso", async () => {
+  const { leerSalidaJson } = await import("./auditar-claude.mjs");
+  const salida = JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "aceptado\nVEREDICTO: P1=0 P2=0 P3=0",
+    total_cost_usd: 1.25, modelUsage: { "claude-opus-5-5": { costUSD: 1 }, "claude-fable-5-2": { costUSD: 0.25 } } });
+  assert.deepEqual(leerSalidaJson(salida), { texto: "aceptado\nVEREDICTO: P1=0 P2=0 P3=0", coste: 1.25,
+    modelos: ["claude-fable-5-2", "claude-opus-5-5"], advisor: true, error: null });
+  const sinAdvisor = leerSalidaJson(JSON.stringify({ subtype: "success", is_error: false, result: "x", total_cost_usd: 0.5,
+    modelUsage: { "claude-opus-5-5": {} } }));
+  assert.equal(sinAdvisor.advisor, false);
+  assert.match(leerSalidaJson("no es json").error, /JSON/);
+  assert.match(leerSalidaJson(JSON.stringify({ subtype: "error_max_budget_usd", is_error: true, total_cost_usd: 3.1 })).error,
+    /error_max_budget_usd/);
+  assert.equal(leerSalidaJson(JSON.stringify({ subtype: "error_max_budget_usd", is_error: true, total_cost_usd: 3.1 })).coste, 3.1);
+});
+
+test("peticion: argumentos con JSON, tope por llamada y .env* denegado", async () => {
+  const { argumentosClaude, TOPE_LLAMADA_USD } = await import("./auditar-claude.mjs");
+  const a = argumentosClaude({ instruccion: "I", raiz: "/r" });
+  const valor = (flag) => a[a.indexOf(flag) + 1];
+  assert.equal(valor("--output-format"), "json");
+  assert.equal(valor("--max-budget-usd"), String(TOPE_LLAMADA_USD));
+  assert.deepEqual(JSON.parse(valor("--settings")).permissions.deny, ["Read(**/.env*)"]);
+});
+
+test("peticion: solo se anexan commits y ramas citados que git resuelve", async () => {
+  const { referenciasCitadas } = await import("./auditar-claude.mjs");
+  const texto = "Auditar c70e5aa y db6d8d8; huella ca94e69a944ea3df2b6cb4258a884340b16ed4910f340816a5f0c1e4fa573e4a. Rama codex/fechas-consulta-g, año 2026, c70e5aa otra vez.";
+  assert.deepEqual(referenciasCitadas(texto), { commits: ["c70e5aa", "db6d8d8"], ramas: ["codex/fechas-consulta-g"] });
+  assert.deepEqual(referenciasCitadas("nada"), { commits: [], ramas: [] });
+});
+
+test("peticion: el gasto del día suma solo las líneas de ese día y tolera líneas rotas", async () => {
+  const { gastoDelDia } = await import("./auditar-claude.mjs");
+  const lineas = [JSON.stringify({ dia: "20261214", coste: 1.5 }), "{roto", JSON.stringify({ dia: "20261213", coste: 9 }),
+    JSON.stringify({ dia: "20261214", coste: 0.25 }), ""].join("\n");
+  assert.equal(gastoDelDia(lineas, "20261214"), 1.75);
+  assert.equal(gastoDelDia("", "20261214"), 0);
+});
+
+test("peticion: la instrucción exige consultar al advisor y nombra los anexos", async () => {
+  const { instruccionPeticion } = await import("./auditar-claude.mjs");
+  const t = instruccionPeticion({ repo: "/r", anexos: ["anexos/c70e5aa.patch"] });
+  assert.match(t, /advisor/);
+  assert.match(t, /anexos\/c70e5aa\.patch/);
+  assert.doesNotMatch(instruccionPeticion({ repo: "/r", anexos: [] }), /anexos\//);
 });

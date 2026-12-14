@@ -33,6 +33,12 @@ coordinador.
 - `push --commit <sha>` audita un commit concreto, aunque ya esté subido. Si no es código de Codex, sale con 2: es
   una petición no admisible, no una auditoría superada (A16-05).
 
+## Peticiones del coordinador
+
+`peticion <archivo>` responde una petición con Opus 5.5 y advisor Fable 5.2. El criterio, los anexos de commits, el
+tope de gasto y el registro están en [[criterio-auditor]]. Está en pausa hasta que el propietario apruebe la primera
+llamada real medida (14/12).
+
 ## Límites
 
 - El gasto sale de la cuota del plan de Claude del propietario. Sonnet consume mucho menos que Opus, y Opus corre una
