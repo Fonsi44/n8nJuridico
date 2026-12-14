@@ -83,15 +83,12 @@ export function nombreLibre(nombre, existe) {
  * Argumentos de `claude -p` para responder una petición del coordinador (propietario, 14/12: Opus con advisor Fable).
  * Sin plugins, MCP, ganchos ni CLAUDE.md (heredarlos costó ~310 k tokens por llamada) y solo herramientas de lectura.
  */
-export const TOPE_LLAMADA_USD = 3;
-export const TOPE_DIARIO_USD = 15;
-
 export function argumentosClaude({ instruccion, raiz }) {
   // Read(**/.env*) también lo aplican Grep y Glob; los secretos quedan fuera aunque --add-dir abra el repo.
   return ["-p", instruccion, "--model", "claude-opus-5-5", "--advisor", "claude-fable-5-2",
     "--safe-mode", "--restricted", "--strict-mcp-config", "--no-session-persistence",
     "--tools", "Read,Grep,Glob", "--add-dir", raiz, "--output-format", "json",
-    "--max-budget-usd", String(TOPE_LLAMADA_USD), "--settings", JSON.stringify({ permissions: { deny: ["Read(**/.env*)"] } })];
+    "--settings", JSON.stringify({ permissions: { deny: ["Read(**/.env*)"] } })];
 }
 
 /**
@@ -100,11 +97,10 @@ export function argumentosClaude({ instruccion, raiz }) {
  */
 export function leerSalidaJson(stdout) {
   let r;
-  try { r = JSON.parse(stdout); } catch { return { texto: "", coste: null, modelos: [], advisor: false, error: "salida sin JSON" }; }
+  try { r = JSON.parse(stdout); } catch { return { texto: "", modelos: [], advisor: false, error: "salida sin JSON" }; }
   const modelos = Object.keys(r?.modelUsage ?? {}).sort();
-  const coste = typeof r?.total_cost_usd === "number" ? r.total_cost_usd : null;
   const error = r?.is_error || r?.subtype !== "success" ? `claude terminó con ${r?.subtype ?? "error"}` : null;
-  return { texto: typeof r?.result === "string" ? r.result.trim() : "", coste, modelos,
+  return { texto: typeof r?.result === "string" ? r.result.trim() : "", modelos,
     advisor: modelos.some((m) => /fable/.test(m)), error };
 }
 
@@ -115,13 +111,6 @@ export function referenciasCitadas(texto) {
     commits: unicos(/(?<![\w/])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![\w/])/g),
     ramas: unicos(/(?<![\w/])codex\/[a-z0-9][a-z0-9-]*/g),
   };
-}
-
-/** Suma el coste registrado en gasto.jsonl para un día AAAAMMDD; las líneas ilegibles no cuentan. */
-export function gastoDelDia(lineas, dia) {
-  return lineas.split("\n").reduce((suma, linea) => {
-    try { const r = JSON.parse(linea); return r.dia === dia && typeof r.coste === "number" ? suma + r.coste : suma; } catch { return suma; }
-  }, 0);
 }
 
 const PRIMERAS = ["aceptado", "aceptado con condiciones", "corregir", "pregunta"];

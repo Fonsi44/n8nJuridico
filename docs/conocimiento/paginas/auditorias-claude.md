@@ -35,9 +35,8 @@ coordinador.
 
 ## Peticiones del coordinador
 
-`peticion <archivo>` responde una petición con Opus 5.5 y advisor Fable 5.2. El criterio, los anexos de commits, el
-tope de gasto y el registro están en [[criterio-auditor]]. Está en pausa hasta que el propietario apruebe la primera
-llamada real medida (14/12).
+`peticion <archivo>` responde una petición con Opus 5.5 y advisor Fable 5.2, con la suscripción del propietario. El
+criterio y los anexos de commits están en [[criterio-auditor]].
 
 ## Límites
 

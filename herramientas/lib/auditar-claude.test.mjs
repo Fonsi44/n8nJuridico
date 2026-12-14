@@ -102,27 +102,25 @@ test("peticion: un «aceptado» con un P1 no es una respuesta válida (A18-5)", 
   assert.equal(leerRespuesta("corregir\ntexto\nVEREDICTO: P1=2 P2=0 P3=0").valido, true);
 });
 
-test("peticion: salida JSON con coste, modelos y consulta al advisor acreditada por su uso", async () => {
+test("peticion: salida JSON con los modelos usados y consulta al advisor acreditada por su uso", async () => {
   const { leerSalidaJson } = await import("./auditar-claude.mjs");
   const salida = JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "aceptado\nVEREDICTO: P1=0 P2=0 P3=0",
-    total_cost_usd: 1.25, modelUsage: { "claude-opus-5-5": { costUSD: 1 }, "claude-fable-5-2": { costUSD: 0.25 } } });
-  assert.deepEqual(leerSalidaJson(salida), { texto: "aceptado\nVEREDICTO: P1=0 P2=0 P3=0", coste: 1.25,
+    modelUsage: { "claude-opus-5-5": {}, "claude-fable-5-2": {} } });
+  assert.deepEqual(leerSalidaJson(salida), { texto: "aceptado\nVEREDICTO: P1=0 P2=0 P3=0",
     modelos: ["claude-fable-5-2", "claude-opus-5-5"], advisor: true, error: null });
-  const sinAdvisor = leerSalidaJson(JSON.stringify({ subtype: "success", is_error: false, result: "x", total_cost_usd: 0.5,
+  const sinAdvisor = leerSalidaJson(JSON.stringify({ subtype: "success", is_error: false, result: "x",
     modelUsage: { "claude-opus-5-5": {} } }));
   assert.equal(sinAdvisor.advisor, false);
   assert.match(leerSalidaJson("no es json").error, /JSON/);
-  assert.match(leerSalidaJson(JSON.stringify({ subtype: "error_max_budget_usd", is_error: true, total_cost_usd: 3.1 })).error,
-    /error_max_budget_usd/);
-  assert.equal(leerSalidaJson(JSON.stringify({ subtype: "error_max_budget_usd", is_error: true, total_cost_usd: 3.1 })).coste, 3.1);
+  assert.match(leerSalidaJson(JSON.stringify({ subtype: "error_during_execution", is_error: true })).error, /error_during_execution/);
 });
 
-test("peticion: argumentos con JSON, tope por llamada y .env* denegado", async () => {
-  const { argumentosClaude, TOPE_LLAMADA_USD } = await import("./auditar-claude.mjs");
+test("peticion: argumentos con salida JSON, sin tope de gasto y con .env* denegado", async () => {
+  const { argumentosClaude } = await import("./auditar-claude.mjs");
   const a = argumentosClaude({ instruccion: "I", raiz: "/r" });
   const valor = (flag) => a[a.indexOf(flag) + 1];
   assert.equal(valor("--output-format"), "json");
-  assert.equal(valor("--max-budget-usd"), String(TOPE_LLAMADA_USD));
+  assert.ok(!a.includes("--max-budget-usd")); // va con la suscripción del propietario: sin dinero de por medio (14/12)
   assert.deepEqual(JSON.parse(valor("--settings")).permissions.deny, ["Read(**/.env*)"]);
 });
 
@@ -131,14 +129,6 @@ test("peticion: solo se anexan commits y ramas citados que git resuelve", async 
   const texto = "Auditar c70e5aa y db6d8d8; huella ca94e69a944ea3df2b6cb4258a884340b16ed4910f340816a5f0c1e4fa573e4a. Rama codex/fechas-consulta-g, año 2026, c70e5aa otra vez.";
   assert.deepEqual(referenciasCitadas(texto), { commits: ["c70e5aa", "db6d8d8"], ramas: ["codex/fechas-consulta-g"] });
   assert.deepEqual(referenciasCitadas("nada"), { commits: [], ramas: [] });
-});
-
-test("peticion: el gasto del día suma solo las líneas de ese día y tolera líneas rotas", async () => {
-  const { gastoDelDia } = await import("./auditar-claude.mjs");
-  const lineas = [JSON.stringify({ dia: "20261214", coste: 1.5 }), "{roto", JSON.stringify({ dia: "20261213", coste: 9 }),
-    JSON.stringify({ dia: "20261214", coste: 0.25 }), ""].join("\n");
-  assert.equal(gastoDelDia(lineas, "20261214"), 1.75);
-  assert.equal(gastoDelDia("", "20261214"), 0);
 });
 
 test("peticion: la instrucción exige consultar al advisor y nombra los anexos", async () => {
