@@ -1,0 +1,16 @@
+{
+  "tarjeta": "G-MFA-REINSCRIPCION",
+  "rama": "codex/mfa-reinscripcion",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-mfa-reinscripcion",
+  "base_oid": "48d4f23fcb2987fae71ac0203c3800daa868409c",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "xhigh",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 809,
+  "lineas_diff": 779,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "00f71123fbe9d282333e740988ac1c0e0fc6053ac9956dd511579144f24ddbb7",
+  "fin_utc": "2026-12-14T00:04:33.022Z"
+}
