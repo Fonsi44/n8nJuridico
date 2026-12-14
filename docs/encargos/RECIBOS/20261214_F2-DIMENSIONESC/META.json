@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F2-DIMENSIONESC",
+  "rama": "codex/dimensiones",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-dimensiones",
+  "base_oid": "af2defc24a9cac1c6378fdbc41df7b16dc4bf6ca",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 3107,
+  "lineas_diff": 823,
+  "resultado_md": true,
+  "broker_cerrado": false,
+  "encargo_sha256": "5fbe62677787c21d0ac67a8025eccd02ee664db9b39c48c1ef001ea550c9a1aa",
+  "fin_utc": "2026-12-14T02:03:12.215Z"
+}

@@ -1,0 +1,16 @@
+{
+  "tarjeta": "D4-FIRMAC",
+  "rama": "codex/firma-pdf",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-firma-pdf",
+  "base_oid": "cf9920388c4ba5f5c5138cdb39fb0361acffc03e",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 7559,
+  "lineas_diff": 1362,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "bed8483d34bf6dbfa4677567d8c738957c1f9f92233f588ead8cf5f4cb74b565",
+  "fin_utc": "2026-12-14T04:09:20.240Z"
+}

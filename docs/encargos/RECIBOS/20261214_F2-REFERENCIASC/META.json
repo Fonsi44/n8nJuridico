@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F2-REFERENCIASC",
+  "rama": "codex/referencias",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-referencias",
+  "base_oid": "50a1d6fa8ccfe6cc05116b1524eeb10d3f9b880c",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 8140,
+  "lineas_diff": 927,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "273da942761d6d8839b1c708b15c910581db391dd96d688e5e5257a58302d3b9",
+  "fin_utc": "2026-12-14T03:53:45.356Z"
+}

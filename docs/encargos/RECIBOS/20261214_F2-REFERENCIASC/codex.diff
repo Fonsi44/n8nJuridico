@@ -1,0 +1,939 @@
+diff --git a/src/comprobador/referencias.ts b/src/comprobador/referencias.ts
+new file mode 100644
+index 0000000..03d2141
+--- /dev/null
++++ b/src/comprobador/referencias.ts
+@@ -0,0 +1,286 @@
++// NUEVO-PORQUE: localiza menciones del escrito conservando sus posiciones y alternativas.
++import { z } from 'zod';
++import { normalizeArticleNumber } from '../core/normalize';
++
++const campo = z.string().regex(/\S/u);
++const par = z.strictObject({ normaId: campo, blockId: campo });
++const articuloCatalogo = campo.refine(s => /^\d/u.test(s) && normalizeArticleNumber(s) !== null);
++const localizador = par.extend({ articulo: articuloCatalogo, alias: z.array(campo) });
++
++function coherente(catalogo: z.infer<typeof localizador>[]) {
++  const vistos = new Map<string, string>();
++  for (const { normaId, blockId, articulo, alias } of catalogo) {
++    const id = JSON.stringify([normaId, blockId]);
++    const valor = JSON.stringify([normalizeArticleNumber(articulo), [...new Set(alias.map(clave))].sort()]);
++    if (vistos.has(id) && vistos.get(id) !== valor) return false;
++    vistos.set(id, valor);
++  }
++  return true;
++}
++
++export const entradaReferencias = z.strictObject({ texto: z.string(), catalogo: z.array(localizador).refine(coherente) });
++export type EntradaReferencias = z.infer<typeof entradaReferencias>;
++
++const rango = { inicio: z.int().nonnegative(), fin: z.int().positive() };
++export const seleccionReferencia = par.extend(rango).refine(r => r.inicio < r.fin);
++export type SeleccionReferencia = z.infer<typeof seleccionReferencia>;
++
++export const hallazgoReferencia = z.strictObject({
++  ...rango, articulo: campo, apartado: z.string().regex(/^[1-9]\d*$/u).nullable(),
++  normaId: campo.nullable(), blockId: campo.nullable(),
++  estado: z.enum(['identificada', 'requiere_eleccion', 'no_localizada']),
++  candidatas: z.array(par),
++}).refine(r => r.inicio < r.fin).refine(r => {
++  const { candidatas, estado, normaId, blockId } = r;
++  if (!candidatas.every((p, i) => i === 0 || comparar(candidatas[i - 1]!, p) < 0)) return false;
++  if (estado === 'identificada') return candidatas.some(p => p.normaId === normaId && p.blockId === blockId);
++  return normaId === null && blockId === null && (estado === 'no_localizada') === (candidatas.length === 0);
++}).refine(r => {
++  if (articuloCatalogo.safeParse(r.articulo).success) return true;
++  const numero = leerNumero(r.articulo, 0);
++  return r.estado === 'no_localizada' && r.apartado === null && numero?.referencia?.articulo === r.articulo;
++});
++export type HallazgoReferencia = z.infer<typeof hallazgoReferencia>;
++
++type Numero = { inicio: number; fin: number; articulo: string; apartado: string | null };
++
++// La alternativa numerada precede a la de sigla + artículo. El último token
++// se consume entero para que ni un año truncado ni un alias corto lo sustituyan.
++const numerada = /(?:ley\s+org(?:á|a\u0301?)nica|\p{L}[\p{L}\p{M}\d]+)\s+\d+\s*\/\s*\d+[\p{L}\p{M}\p{N}_]*/iu;
++const inicioNumerada = new RegExp('^' + numerada.source, 'iu');
++const indicador = new RegExp(
++  String.raw`(?<![\p{L}\p{M}\p{N}_])(?:(${numerada.source})|(?:art[ií]culos?\s+|arts?(?:\.\s*|\s+)|(\p{L}[\p{L}\p{M}]+)\s+)(?=\d))`,
++  'giu',
++);
++
++const enlaceIntervalo = /^\s*[-–—‐‑a]\s*(?=\d)/iu;
++// Una terminación latina ajena al normalizador solo sirve para delimitar.
++// Se examinan palabras completas, nunca las primeras letras de una palabra.
++const latino = /^(?:bis|ter|quater|(?:quinqu|sex|sept|oct|nov|non|dec|vic|tric|quadrag|quinquag|sexag|septuag|octog|nonag|cent)ies)+$/u;
++const compuesto = /^(?:un|duo|tres?|quattuor|quater|quin|quinque|sex|septem|septen|octo|nov(?:o|em|en|e)|unde|duode)(?:dec|vic|tric|quadrag|quinquag|sexag|septuag|octog|nonag|cent)ies$/u;
++
++function esNumeral(palabra: string) {
++  const simple = palabra.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
++  return latino.test(simple) || compuesto.test(simple);
++}
++
++// En «bisa12» la a pertenece al enlace. En «bisx» no hay límite
++// de palabra y la cadena completa se evalúa como una sola unidad.
++function leerSufijo(cola: string) {
++  const marca = /^(?:\s*\.)?\s*[ºª°]/u.exec(cola)?.[0] ?? '';
++  const token = /^(?:\s*\.)?\s*([\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*?)(?=a\s*\d|[^\p{L}\p{M}\p{N}_]|$)/iu.exec(cola.slice(marca.length));
++  if (token && esNumeral(token[1]!)) return { longitud: marca.length + token[0].length, palabra: token[1]! };
++  if (marca) return { longitud: marca.length + (token?.[0].length ?? 0), palabra: null };
++  const resto = /^[\p{L}\p{M}\p{N}_]+/u.exec(cola);
++  return resto ? { longitud: resto[0].length, palabra: null } : null;
++}
++
++function leerExtremo(texto: string, inicio: number) {
++  const entero = /^\d+/u.exec(texto.slice(inicio));
++  if (!entero) return null;
++  let fin = inicio + entero[0].length;
++  let base = entero[0];
++  const apartados: string[] = [];
++  let dudoso = false;
++  let invalido = false;
++  for (;;) {
++    const cola = texto.slice(fin);
++    if (enlaceIntervalo.test(cola)) break;
++    const decimal = /^\.(\d+)/u.exec(cola);
++    if (decimal) {
++      fin += decimal[0].length;
++      apartados.push(decimal[1]!);
++      continue;
++    }
++    const sufijo = leerSufijo(cola);
++    if (!sufijo) break;
++    fin += sufijo.longitud;
++    if (!sufijo.palabra) {
++      invalido = true;
++      break;
++    }
++    base += sufijo.palabra;
++    dudoso = apartados.length > 0;
++  }
++  return {
++    inicio, fin, articulo: normalizeArticleNumber(base), apartado: apartados[0] ?? null,
++    dudoso: dudoso || apartados.length > 1, invalido: invalido || apartados.some(d => d.startsWith('0')),
++  };
++}
++
++function leerNumero(texto: string, inicio: number) {
++  const primero = leerExtremo(texto, inicio);
++  if (!primero) return null;
++  let { fin, invalido } = primero;
++  for (;;) {
++    const enlace = enlaceIntervalo.exec(texto.slice(fin));
++    if (!enlace) break;
++    const siguiente = leerExtremo(texto, fin + enlace[0].length)!;
++    fin = siguiente.fin;
++    invalido ||= siguiente.invalido;
++  }
++  if (invalido) return { fin, referencia: null };
++  if (fin > primero.fin || primero.dudoso || primero.articulo === null) {
++    return { fin, referencia: { inicio, fin, articulo: texto.slice(inicio, fin), apartado: null } };
++  }
++  const articulo = primero.articulo.replace('-', ' ');
++  return { fin, referencia: { inicio, fin, articulo, apartado: primero.apartado } };
++}
++
++function enumeracion(texto: string, inicio: number, plural: boolean) {
++  const numeros: Numero[] = [];
++  let fin = inicio;
++  let actual = leerNumero(texto, inicio);
++  while (actual) {
++    if (actual.referencia) numeros.push(actual.referencia);
++    fin = actual.fin;
++    if (!plural) break;
++    const separador = /^(?:\s*,\s*|\s+[yeou]\s+)/iu.exec(texto.slice(fin));
++    if (!separador) break;
++    actual = leerNumero(texto, fin + separador[0].length);
++  }
++  return { numeros, fin };
++}
++
++type Par = z.infer<typeof par>;
++
++function comparar(a: Par, b: Par) {
++  if (a.normaId === b.normaId && a.blockId === b.blockId) return 0;
++  if (a.normaId !== b.normaId) return a.normaId < b.normaId ? -1 : 1;
++  return a.blockId < b.blockId ? -1 : 1;
++}
++
++function clave(s: string) {
++  return s.normalize('NFC').trim().replace(/(\d)\s*\/\s*(?=\d)/gu, '$1/').replace(/\s+/gu, ' ').toLowerCase();
++}
++
++const grafiaSigla = /^\p{Lu}{2,}\p{Ll}*$/u;
++
++function indice(catalogo: EntradaReferencias['catalogo']) {
++  const articulos = new Map<string, Map<string, Par>>();
++  const nombres = new Map<string, Set<string>>();
++  const siglas = new Set<string>();
++  const minusculas = new Set<string>();
++  for (const { articulo, normaId, blockId, alias } of catalogo) {
++    const numero = normalizeArticleNumber(articulo)!;
++    const pares = articulos.get(numero) ?? new Map<string, Par>();
++    pares.set(JSON.stringify([normaId, blockId]), { normaId, blockId });
++    articulos.set(numero, pares);
++    for (const nombre of alias) {
++      const k = clave(nombre);
++      const normas = nombres.get(k) ?? new Set<string>();
++      nombres.set(k, normas.add(normaId));
++      const original = nombre.trim().normalize('NFC');
++      if (grafiaSigla.test(original)) siglas.add(k);
++      if (original === k) minusculas.add(k);
++    }
++  }
++  let longitud = 0;
++  for (const nombre of nombres.keys()) longitud = Math.max(longitud, nombre.length);
++  return { articulos, nombres, siglas, minusculas, longitud };
++}
++type Indice = ReturnType<typeof indice>;
++
++// undefined indica ausencia de designación. Un conjunto vacío corresponde
++// a una marca explícita desconocida y nunca da acceso a otros pares.
++type Designacion = { normas?: Set<string>; fin: number };
++
++// Una numeración fija el primer final posible. Los demás finales se miden
++// también en el original, aunque NFC o los espacios cambien la clave.
++function ventanaAlias(cola: string, datos: Indice, minimo: number) {
++  let ventana = clave(cola.slice(0, minimo));
++  let mejor = datos.nombres.has(ventana) ? { alias: ventana, fin: minimo } : null;
++  for (const token of cola.slice(minimo).matchAll(/\s+|[\p{L}\p{M}\p{N}_]+|\S/gu)) {
++    ventana += /^\s/u.test(token[0]) ? ' ' : clave(token[0]);
++    if (ventana.length > datos.longitud) break;
++    const fin = minimo + token.index + token[0].length;
++    if (datos.nombres.has(ventana) && !/^[\p{L}\p{M}\p{N}_]/u.test(cola.slice(fin))) {
++      mejor = { alias: ventana, fin };
++    }
++  }
++  return mejor;
++}
++
++function marcaDesconocida(cola: string, nexo: boolean) {
++  const palabra = /^[\p{L}\p{M}\p{N}_]+/u.exec(cola)?.[0];
++  if (!palabra) return null;
++  const forma = palabra.normalize('NFC');
++  // Sin nexo, la parte mixta debe conservar una inicial mayúscula propia.
++  if (/^\p{Lu}[\p{Lu}\d]+$/u.test(forma) || /^\p{Lu}{3,}\p{Ll}+$/u.test(forma)) return palabra;
++  return nexo && grafiaSigla.test(forma) ? palabra : null;
++}
++
++// Una fecha tras una palabra común no basta para atribuir una norma.
++function desconocidaNumerada(original: string, datos: Indice) {
++  const inicial = clave(original.split(/\s/u, 1)[0]!);
++  return inicial === 'ley' || datos.nombres.has(inicial) || marcaDesconocida(original, true) !== null;
++}
++
++function designacion(texto: string, fin: number, datos: Indice): Designacion {
++  const enlace = /^\s+(?:(de\s+la|del|de)\s+)?/iu.exec(texto.slice(fin));
++  if (!enlace) return { fin };
++  const inicio = fin + enlace[0].length;
++  const cola = texto.slice(inicio);
++  if (/^art(?:[ií]culo)?s?(?:\.|\s)/iu.test(cola)) return { fin };
++  const completa = inicioNumerada.exec(cola);
++  const nombre = ventanaAlias(cola, datos, completa?.[0].length ?? 0);
++  if (nombre) return { normas: datos.nombres.get(nombre.alias), fin: inicio + nombre.fin };
++  if (completa && desconocidaNumerada(completa[0], datos)) {
++    return { normas: new Set(), fin: inicio + completa[0].length };
++  }
++  const marca = marcaDesconocida(cola, Boolean(enlace[1]));
++  return marca ? { normas: new Set(), fin: inicio + marca.length } : { fin };
++}
++
++function localizar(numero: Numero, { normas }: Designacion, datos: Indice): HallazgoReferencia {
++  const claveArticulo = normalizeArticleNumber(numero.articulo);
++  const pares = claveArticulo === null ? undefined : datos.articulos.get(claveArticulo);
++  const candidatas = [...(pares?.values() ?? [])]
++    .filter(p => !normas || normas.has(p.normaId))
++    .sort(comparar);
++  const elegida = normas?.size === 1 && candidatas.length === 1 ? candidatas[0] : null;
++  return hallazgoReferencia.parse({
++    ...numero, candidatas,
++    estado: elegida ? 'identificada' : candidatas.length ? 'requiere_eleccion' : 'no_localizada',
++    ...(elegida ?? { normaId: null, blockId: null }),
++  });
++}
++
++// Una sigla de catálogo admite cualquier caja. Si se guardó en minúsculas, exigimos la marca en el escrito.
++function esSigla(token: string, datos: Indice) {
++  const nombre = clave(token);
++  return datos.siglas.has(nombre) || (datos.minusculas.has(nombre) && grafiaSigla.test(token.normalize('NFC')));
++}
++
++export function detectarReferencias(entrada: unknown): HallazgoReferencia[] {
++  const validada = entradaReferencias.safeParse(entrada);
++  if (!validada.success) throw new Error('Entrada de referencias no válida');
++  const { texto, catalogo } = validada.data;
++  const datos = indice(catalogo);
++  const resultado: HallazgoReferencia[] = [];
++  // Cursor local: una ley completa tiene prioridad sobre una posible sigla antepuesta.
++  const lector = new RegExp(indicador);
++  let marca;
++  while ((marca = lector.exec(texto))) {
++    const [, esNumerada, sigla] = marca;
++    if (esNumerada || (sigla && !esSigla(sigla, datos))) continue;
++    const { numeros, fin } = enumeracion(texto, lector.lastIndex, !sigla && /s/iu.test(marca[0]));
++    const norma = sigla ? { normas: datos.nombres.get(clave(sigla)), fin } : designacion(texto, fin, datos);
++    lector.lastIndex = norma.fin;
++    for (const numero of numeros) resultado.push(localizar(numero, norma, datos));
++  }
++  return resultado;
++}
++
++export function elegirReferencia(entrada: unknown, seleccion: unknown): HallazgoReferencia {
++  const validada = seleccionReferencia.safeParse(seleccion);
++  if (validada.success) {
++    const { inicio, fin, normaId, blockId } = validada.data;
++    const pendiente = detectarReferencias(entrada).find(r =>
++      r.inicio === inicio && r.fin === fin && r.estado === 'requiere_eleccion');
++    if (pendiente?.candidatas.some(p => p.normaId === normaId && p.blockId === blockId)) {
++      return hallazgoReferencia.parse({ ...pendiente, normaId, blockId, estado: 'identificada' });
++    }
++  }
++  throw new Error('Selección de referencia no válida');
++}
+diff --git a/tests/comprobador/referencias.test.ts b/tests/comprobador/referencias.test.ts
+new file mode 100644
+index 0000000..54e4c6f
+--- /dev/null
++++ b/tests/comprobador/referencias.test.ts
+@@ -0,0 +1,641 @@
++import { readFileSync } from 'node:fs';
++import { fc } from '@fast-check/vitest';
++import { expect, test } from 'vitest';
++import {
++  detectarReferencias, elegirReferencia, entradaReferencias, hallazgoReferencia, seleccionReferencia,
++} from '../../src/comprobador/referencias';
++import { parseFullText, parseMetadata } from '../../src/sources/boe/parse';
++
++const largo = { timeout: 35_000 };
++const fixture = (nombre: string) => readFileSync(`tests/fixtures/boe/${nombre}`, 'utf8');
++function norma(sigla: string) {
++  const { id, titulo } = parseMetadata(JSON.parse(fixture(sigla.toLowerCase() + '-metadatos.json')));
++  return { normaId: id, alias: [sigla, titulo.split(',')[0]!, titulo] };
++}
++const lau = norma('LAU');
++const par = { normaId: lau.normaId, blockId: 'a9' };
++const bis = { ...par, blockId: 'a9-2' };
++const sinIds = { normaId: null, blockId: null };
++
++test('9 y 9 bis son bloques distintos, 9.1 y 9.10 conservan el bloque de 9', largo, () => {
++  const catalogo = parseFullText(lau.normaId, fixture('lau-texto.xml'))
++    .filter(b => ['a9', 'a9-2'].includes(b.blockId))
++    .map(b => ({ normaId: b.normaId, blockId: b.blockId, articulo: b.titulo.slice(9), alias: lau.alias }));
++  const texto = 'art. 9; art. 9 bis LAU; art. 9.1 de la LAU; art. 9.10';
++  expect(detectarReferencias({ texto, catalogo })).toEqual([
++    { inicio: 5, fin: 6, articulo: '9', apartado: null, ...sinIds, estado: 'requiere_eleccion', candidatas: [par] },
++    { inicio: 13, fin: 18, articulo: '9 bis', apartado: null, ...bis, estado: 'identificada', candidatas: [bis] },
++    { inicio: 29, fin: 32, articulo: '9', apartado: '1', ...par, estado: 'identificada', candidatas: [par] },
++    { inicio: 49, fin: 53, articulo: '9', apartado: '10', ...sinIds, estado: 'requiere_eleccion', candidatas: [par] },
++  ]);
++});
++
++const a9 = { ...lau, ...par, articulo: '9' };
++const a9bis = { ...lau, ...bis, articulo: '9 bis' };
++const a10 = { ...lau, blockId: 'a10', articulo: '10' };
++const base = [a9, a9bis, a10];
++const buscar = (texto: string, catalogo = base) => detectarReferencias({ texto, catalogo });
++const pendiente = { ...sinIds, estado: 'requiere_eleccion', candidatas: [par] };
++const ninguna = { ...sinIds, estado: 'no_localizada', candidatas: [] };
++
++test.each(['9.1.2', '9 a 12', '9-12', '9.10.3.2', '9 A  12', '9 - 12'])('expresión completa %s sin resolver', articulo => {
++  expect(buscar('art. ' + articulo + ' LAU')).toEqual([
++    { inicio: 5, fin: 5 + articulo.length, articulo, apartado: null, ...ninguna },
++  ]);
++});
++
++test.each(['9.0', '9a', '9.00', '9.1a', '9bisx', '9é', '9_1', '9\u0301', '9.1.2x'])('descarta %s sin truncar', numero => {
++  expect(buscar('art. ' + numero + ' LAU')).toEqual([]);
++});
++
++test('punto final y una única opción sin norma', () => {
++  expect(buscar('art. 9.')).toEqual([{ inicio: 5, fin: 6, articulo: '9', apartado: null, ...pendiente }]);
++});
++
++test.each(['artículo', 'articulo', 'art', 'art.', 'artículos', 'articulos', 'arts', 'arts.'])(
++  'indicador completo %s con límites Unicode', indicador => {
++    const texto = 'ñ' + indicador + ' 9. 2' + indicador + ' 9. e\u0301' + indicador + ' 9. _' + indicador +
++      ' 9. «' + indicador.toUpperCase() + '\u00a0009.10 LAU».';
++    const inicio = texto.indexOf('009');
++    expect(buscar(texto)).toEqual([{ inicio, fin: inicio + 6, articulo: '9', apartado: '10',
++      ...par, estado: 'identificada', candidatas: [par] }]);
++  });
++
++test('sin indicador ni sigla no extrae importes, fechas, palabras ni partes de un número', () => {
++  expect(buscar('9.10 euros. 9/10/2025. Articulo9. art9. arts9. 9 LAU. carta 9. art. nada 9.')).toEqual([]);
++  expect(buscar('')).toEqual([]);
++});
++
++test.each(['bis', 'ter', 'quater', 'quinquies', 'sexies', 'septies', 'octies', 'novies', 'decies'])(
++  'sufijo %s pegado o separado, con apartado', sufijo => {
++    const articulo = '9 ' + sufijo;
++    for (const sep of ['', ' ', '\u00a0']) {
++      const texto = 'ART.09' + sep + sufijo.toUpperCase() + '.2 LAU';
++      expect(buscar(texto, [a9, { ...a9bis, articulo }])).toEqual([{
++        inicio: 4, fin: texto.indexOf(' LAU'), articulo, apartado: '2', ...bis, estado: 'identificada', candidatas: [bis],
++      }]);
++    }
++  });
++
++test.each([', ', ' y ', ' e ', ' o ', ' u ', ' Y\n'])('enumeración con %s y norma final solo para esa frase', sep => {
++  const texto = '🙂e\u0301 arts.9, 9 bis' + sep + '10 de la LAU. art.9.';
++  const lista = buscar(texto);
++  expect(lista.map(r => texto.slice(r.inicio, r.fin))).toEqual(['9', '9 bis', '10', '9']);
++  expect(lista.map(r => r.blockId)).toEqual(['a9', 'a9-2', 'a10', null]);
++  expect(lista[3]).toMatchObject(pendiente);
++});
++
++test('el singular no abre una enumeración', () => {
++  expect(buscar('art. 9, 10 LAU')).toMatchObject([pendiente]);
++});
++
++// Solo los metadatos proceden de estos fixtures. Los bloques ajenos a la LAU son sintéticos.
++const lec = { ...norma('LEC'), blockId: 'civil', articulo: '135' };
++const otras = ['LGT', 'LPAC', 'LOPDGDD'].map(sigla => ({ ...norma(sigla), blockId: sigla, articulo: '9' }));
++const catalogo = [...base, lec, ...otras];
++const identificar = ({ normaId, blockId }: typeof par) => ({
++  normaId, blockId, estado: 'identificada', candidatas: [{ normaId, blockId }],
++});
++
++test('sigla antepuesta, también en minúsculas y con espacios no separables', () => {
++  const texto = 'LEC 135.5; lec\u00a0135.5. XLEC 135.5. LECX 135.5';
++  expect(buscar(texto, catalogo)).toEqual([4, 15].map(inicio => ({
++    inicio, fin: inicio + 5, articulo: '135', apartado: '5', ...identificar(lec),
++  })));
++});
++
++test.each([a9, ...otras])('sigla, designación y título completo de $normaId', norma => {
++  for (const alias of norma.alias) {
++    for (const nexo of [' ', ' de ', ' de la ', ' del ']) {
++      const texto = 'art. 9' + nexo + alias.toLowerCase().normalize('NFD').replaceAll(' ', '\n\u00a0') + '.';
++      expect(buscar(texto, catalogo)).toMatchObject([identificar(norma)]);
++    }
++  }
++});
++
++test.each(['ZZ', 'LAUX', 'LAU2', 'Ley 29/19940', 'Ley 29/1994bis', 'LEY ORGÁNICA 88/2000', 'LEC'])(
++  'norma ajena o sin ese artículo %s excluye incluso la única opción', alias => {
++    expect(buscar('art. 9 de la ' + alias, [...base, lec])).toEqual([
++      { inicio: 5, fin: 6, articulo: '9', apartado: null, ...ninguna },
++    ]);
++  });
++
++test('alias completo más largo antes del filtrado por artículo, con límites y sin saltar palabras', () => {
++  const corta = { ...a9, alias: ['Ley', 'Código', 'AC'] };
++  const otra = { ...lec, articulo: '9', alias: ['Código Civil', 'Ley 29/1994', 'AC civil'] };
++  const opciones = [corta, otra];
++  expect(buscar('art. 9 del Co\u0301DIGO  Civil, art. 9 de la Ley 29/1994; art. 9 AC civil!', opciones))
++    .toMatchObject([identificar(otra), identificar(otra), identificar(otra)]);
++  expect(buscar('art. 9 Ley 39/2015', opciones)).toMatchObject([ninguna]);
++  expect(buscar('art. 9 Código Civil', [corta, { ...otra, articulo: '10' }])).toMatchObject([ninguna]);
++  for (const texto of ['art. 9 Códigos', 'art. 9 xCódigo', 'art. 9. Código', 'art. 9 se cita Código']) {
++    expect(buscar(texto, opciones)).toMatchObject([{ estado: 'requiere_eleccion' }]);
++  }
++});
++
++test('no confunde números sin catálogo ni tras una palabra común con una sigla antepuesta', () => {
++  expect(buscar('art. 9 LAU. art. 9.', [])).toMatchObject([ninguna, ninguna]);
++  expect(buscar('TOTAL 9. SALDO 9. Sin 9. 9. LEC 135.', [a9, { ...lec, alias: ['Sin', 'Ley 1/2000'] }])).toEqual([]);
++});
++
++test('pares únicos en orden por norma y bloque, incluso si comparten alias', () => {
++  const pares = [
++    { normaId: 'A', blockId: 'a' }, { normaId: 'A', blockId: 'b' }, { normaId: 'B', blockId: 'a' },
++  ];
++  const compartidas = pares.map(p => ({ ...p, articulo: '009', alias: ['XX'] })).reverse();
++  expect(buscar('art. 9 XX; XX 9; art. 9', [...compartidas, ...compartidas, a9])).toEqual(
++    [5, 14, 22].map((inicio, i) => ({ inicio, fin: inicio + 1, articulo: '9', apartado: null,
++      ...pendiente, candidatas: i === 2 ? [...pares, par] : pares })));
++});
++
++const entrada = { texto: 'art. 9', catalogo: [a9] };
++const seleccion = { inicio: 5, fin: 6, ...par };
++const hallazgo = { ...pendiente, inicio: 5, fin: 6, articulo: '9', apartado: null };
++
++test('esquemas estrictos y elección con una sola candidata', () => {
++  expect(entradaReferencias.parse(entrada)).toEqual(entrada);
++  expect(hallazgoReferencia.parse(hallazgo)).toEqual(hallazgo);
++  expect(seleccionReferencia.parse(seleccion)).toEqual(seleccion);
++  expect(detectarReferencias(entrada)).toEqual([hallazgo]);
++  const resuelta = { ...hallazgo, ...identificar(par) };
++  expect(elegirReferencia(entrada, seleccion)).toEqual(resuelta);
++  expect(hallazgoReferencia.parse(resuelta)).toEqual(resuelta);
++  expect(detectarReferencias(entrada)).toEqual([hallazgo]);
++});
++
++test('valida también el catálogo sin menciones y no expone datos del cliente', () => {
++  const texto = 'RESERVADO';
++  for (const invalida of [
++    null, {}, { texto: { estado: 'identificada' }, catalogo }, { texto, eleccion: seleccion, catalogo },
++    { texto, catalogo, RESERVADO: 5 }, { texto: [texto], catalogo }, { texto, catalogo: {} },
++    ...[{ articulo: '9.1' }, { articulo: 'Art. 9' }, { articulo: '9-bis' }, { articulo: '' }, { normaId: ' ' },
++      { blockId: '' }, { alias: [''] }, { alias: 'LAU' }, { puntuacion: 1 }, { estado: 'identificada' },
++      { articulo: '10' }, { alias: ['OTRA'] }].map(cambio => ({ texto, catalogo: [a9, { ...a9, ...cambio }] })),
++  ]) {
++    expect(entradaReferencias.safeParse(invalida).success).toBe(false);
++    expect(() => detectarReferencias(invalida)).toThrow(/^Entrada de referencias no válida$/);
++  }
++  expect(buscar('art. 9 LAU', [a9, { ...a9, articulo: '009', alias: [...lau.alias].reverse() }]))
++    .toMatchObject([identificar(par)]);
++});
++
++test('rechaza hallazgos incoherentes, rangos no enteros y campos externos', () => {
++  const civil = { normaId: lec.normaId, blockId: lec.blockId };
++  for (const cambio of [
++    { inicio: -1 }, { inicio: 6 }, { inicio: 7 }, { inicio: 0.1 }, { fin: 7.5 }, { articulo: '' },
++    { articulo: '9.1' }, { articulo: '9-bis' }, { apartado: '0' }, { apartado: '1a' }, { apartado: 1 },
++    { normaId: par.normaId }, { blockId: par.blockId }, { ...par }, { estado: 'identificada' },
++    { estado: 'no_localizada' }, { estado: 'aprobada' }, { puntuacion: 3 }, { candidatas: [] },
++    { candidatas: [par, par] }, { candidatas: [civil, par] }, { candidatas: [{ ...par, peso: 1 }] },
++    { ...civil, estado: 'identificada' }, { ...par, estado: 'identificada', candidatas: [] },
++    { ...ninguna, ...par }, { ...ninguna, articulo: '9-12', apartado: '1' }, { articulo: '9-12' },
++  ]) expect(hallazgoReferencia.safeParse({ ...hallazgo, ...cambio }).success).toBe(false);
++  expect(seleccionReferencia.safeParse({ ...seleccion, inicio: 0, fin: 1 }).success).toBe(true);
++});
++
++test('selección vinculada al par exacto y a la aparición pendiente', () => {
++  const error = /^Selección de referencia no válida$/;
++  for (const cambio of [
++    { inicio: -1 }, { inicio: 6 }, { inicio: 7 }, { inicio: 1.5 }, { fin: 6.1 },
++    { normaId: '' }, { blockId: ' ' }, { estado: 'identificada' }, { texto: 'RESERVADO' },
++  ]) {
++    const invalida = { ...seleccion, ...cambio };
++    expect(seleccionReferencia.safeParse(invalida).success).toBe(false);
++    expect(() => elegirReferencia(entrada, invalida)).toThrow(error);
++  }
++  for (const invalida of [null, {}, { ...seleccion, inicio: 4 }, { ...seleccion, fin: 7 }, { ...seleccion, ...bis },
++    { ...seleccion, normaId: lec.normaId }, { ...seleccion, inicio: 13, fin: 14 }]) {
++    expect(() => elegirReferencia(entrada, invalida)).toThrow(error);
++  }
++  for (const texto of ['art. 9 LAU', 'art. 9 de la XYZ', 'art. 9 Ley 39/2015', 'art. 9.1', 'art. 9 bis LAU']) {
++    expect(() => elegirReferencia({ ...entrada, texto }, seleccion)).toThrow(error);
++  }
++  expect(() => elegirReferencia({ ...entrada, catalogo: [] }, seleccion)).toThrow(error);
++  const repetida = { texto: 'art. 9; art. 9.10', catalogo };
++  expect(elegirReferencia(repetida, { ...par, inicio: 13, fin: 17 })).toEqual({
++    ...hallazgo, inicio: 13, fin: 17, apartado: '10', ...par, estado: 'identificada',
++    candidatas: [par, ...otras.map(({ normaId, blockId }) => ({ normaId, blockId }))],
++  });
++});
++
++test('la detección no lee ni el entorno ni el reloj', () => {
++  const lecturas = { entorno: 0, reloj: 0 };
++  const reloj = () => { lecturas.reloj++; return 0; };
++  const fecha = new Proxy(Date, {
++    apply() { reloj(); return ''; },
++    construct(target, args) {
++      if (!args.length) reloj();
++      return Reflect.construct(target, args);
++    },
++    get(target, key) { return key === 'now' ? reloj : Reflect.get(target, key); },
++  });
++  const cambios: [object, string, PropertyDescriptor][] = [
++    [process, 'env', { get() { lecturas.entorno++; return {}; } }],
++    [globalThis, 'Date', { value: fecha }],
++    [performance, 'now', { value: reloj }],
++  ];
++  const originales = cambios.map(([obj, key]) => Object.getOwnPropertyDescriptor(obj, key));
++  let resultado;
++  try {
++    for (const [obj, key, desc] of cambios) Object.defineProperty(obj, key, { configurable: true, ...desc });
++    resultado = detectarReferencias(entrada);
++  } finally {
++    cambios.forEach(([obj, key], i) => {
++      const original = originales[i];
++      if (original) Object.defineProperty(obj, key, original);
++      else Reflect.deleteProperty(obj, key);
++    });
++  }
++  expect(resultado).toEqual([hallazgo]);
++  expect(lecturas).toEqual({ entorno: 0, reloj: 0 });
++});
++
++const casos = { seed: 20261211 };
++const permutacion = fc.shuffledSubarray(catalogo, { minLength: catalogo.length });
++
++test('permutar el catálogo mantiene todas las apariciones y su orden de opciones', largo, () => {
++  const texto = 'art. 9; arts. 9, 9 bis y 10 LAU. LEC 135.5; art. 9.';
++  const esperado = buscar(texto, catalogo);
++  fc.assert(fc.property(permutacion, opciones => {
++    expect(buscar(texto, opciones)).toEqual(esperado);
++  }), casos);
++});
++
++test('solo admite pares de la lista de esa aparición y conserva las alternativas', largo, () => {
++  fc.assert(fc.property(fc.subarray(catalogo), fc.constantFrom(...catalogo), (opciones, { normaId, blockId }) => {
++    const datos = { texto: 'art. 9.10', catalogo: opciones };
++    const [referencia] = detectarReferencias(datos);
++    const elegir = () => elegirReferencia(datos, { inicio: 5, fin: 9, normaId, blockId });
++    if (referencia!.candidatas.some(p => p.normaId === normaId && p.blockId === blockId)) {
++      expect(elegir()).toEqual({ ...referencia, estado: 'identificada', normaId, blockId });
++    } else {
++      expect(elegir).toThrow('Selección de referencia no válida');
++    }
++  }), casos);
++});
++
++test('rangos UTF-16 sin solapes recuperan cada original incluso con repeticiones', largo, () => {
++  const numero = fc.constantFrom('009', '9', '9.10', '9.1', '9\u00a0BIS', '9bis', '9.1.2', '9 a 12', '9-12', '10');
++  const prefijo = fc.constantFrom('🙂', '\n', 'e\u0301', '  ', '🧑‍⚖️');
++  fc.assert(fc.property(fc.array(fc.tuple(prefijo, numero)), partes => {
++    const texto = partes.map(([antes, n]) => antes + ' art.' + n + ' LAU.').join('');
++    let fin = 0;
++    const originales = buscar(texto).map(r => {
++      expect(r.inicio).toBeGreaterThanOrEqual(fin);
++      fin = r.fin;
++      return texto.slice(r.inicio, r.fin);
++    });
++    expect(originales).toEqual(partes.map(([, n]) => n));
++  }), casos);
++});
++
++test('la designación no se corta en un prefijo de palabra ni de número', () => {
++  const corta = { ...a9, alias: ['Norma', 'Ley', 'Ley Orgánica', 'Ley 1/2000'] };
++  for (const final of ['Normas', 'Norma_', 'Norma1', 'Norma\u0302', 'según Norma', 'normal']) {
++    expect(buscar('art.9 ' + final, [corta])).toMatchObject([pendiente]);
++  }
++  for (const final of ['Ley 1/20001', 'Ley 12/2000', 'Ley Orgánica 1/2000', 'Ley Organica 1/2000',
++    'Ley Orga\u0301nica 1/2000', 'Ley\u00a0Orgánica\n10/2025', 'XYZ', 'XY2']) {
++    expect(buscar('art.9 ' + final, [corta])).toMatchObject([ninguna]);
++  }
++  expect(buscar('art.9 Ley', [corta])).toMatchObject([identificar(par)]);
++  expect(buscar('art.9 Ley 1/2000', [corta])).toMatchObject([identificar(par)]);
++});
++
++test('la apertura de la siguiente mención en mayúsculas no es una norma desconocida', () => {
++  expect(buscar('ART. 9\nART. 9 LAU')).toMatchObject([pendiente, identificar(par)]);
++});
++
++test('una sigla en el escrito identifica un alias aunque el catálogo use minúsculas', () => {
++  expect(buscar('LEC 135.5', [{ ...lec, alias: ['lec'] }])).toMatchObject([identificar(lec)]);
++});
++
++test('una sigla compartida no es inequívoca aunque solo esté ese artículo en una copia', () => {
++  expect(buscar('art. 9 LAU', [a9, { ...lec, alias: ['LAU'] }])).toMatchObject([pendiente]);
++});
++
++test('los intervalos con apartados se conservan completos sin ofrecer el primer artículo', () => {
++  for (const articulo of ['9.1-10.2', '9 a 12.3', '9-12-15']) {
++    expect(buscar('art. ' + articulo + ' LAU')).toEqual([
++      { inicio: 5, fin: 5 + articulo.length, articulo, apartado: null, ...ninguna },
++    ]);
++  }
++});
++
++test('en una enumeración cada número se valida independientemente', () => {
++  expect(buscar('arts. 9, 9.0 y 10 LAU')).toMatchObject([identificar(par), identificar(a10)]);
++  expect(buscar('arts. 9a, 9.1 LAU')).toMatchObject([{ ...identificar(par), apartado: '1' }]);
++});
++
++test('no se reutilizan candidatas porque un id o un alias contenga separadores', () => {
++  const alternativas = [
++    { ...a9, normaId: 'B', blockId: '1:2' }, { ...a9, normaId: 'B:1', blockId: '2' },
++    { ...a9, normaId: 'B', blockId: '0' },
++  ];
++  expect(buscar('art. 9 LAU', alternativas)[0]?.candidatas).toEqual([
++    { normaId: 'B', blockId: '0' }, { normaId: 'B', blockId: '1:2' }, { normaId: 'B:1', blockId: '2' },
++  ]);
++});
++
++test('la selección no intercambia normas y bloques entre menciones', () => {
++  const datos = { texto: 'arts. 9, 9 bis LAU. art. 9 bis; art. 9', catalogo };
++  const error = 'Selección de referencia no válida';
++  expect(() => elegirReferencia(datos, { ...par, inicio: 25, fin: 30 })).toThrow(error);
++  expect(() => elegirReferencia(datos, { ...par, inicio: 6, fin: 7 })).toThrow(error);
++  expect(elegirReferencia(datos, { ...bis, inicio: 25, fin: 30 })).toMatchObject(identificar(bis));
++});
++
++test('dos bloques de una misma norma requieren elegir el bloque, sin combinar ids', () => {
++  const segundo = { ...par, blockId: 'b' };
++  const datos = { texto: 'art. 9 LAU', catalogo: [a9, { ...a9, ...segundo }] };
++  const candidatas = [par, segundo];
++  expect(detectarReferencias(datos)).toEqual([{ ...hallazgo, candidatas }]);
++  const resuelta = elegirReferencia(datos, { ...seleccion, ...segundo });
++  expect(resuelta).toEqual({ ...hallazgo, ...segundo, estado: 'identificada', candidatas });
++  for (const cambio of [
++    { normaId: lec.normaId }, { blockId: 'ajeno' }, { apartado: 'a1' }, { candidatas: [segundo, par] },
++    { ...ninguna, articulo: '9.0' },
++  ]) expect(hallazgoReferencia.safeParse({ ...resuelta, ...cambio }).success).toBe(false);
++});
++
++test('espacios múltiples en el indicador, enumeración, enlace y sigla', () => {
++  const texto = 'artículo \n9  de  la   LAU. arts  9 ,  10   y   9 bis LAU. LEC  \t135.5';
++  expect(buscar(texto, catalogo).map(r => r.blockId)).toEqual(['a9', 'a9', 'a10', 'a9-2', 'civil']);
++  expect(buscar('arts. 9 LAU, 10. Art. 9  a 12.10')).toMatchObject([
++    identificar(par), { ...ninguna, articulo: '9  a 12.10' },
++  ]);
++  expect(buscar('art. 9\nARTÍCULO 9 LAU')).toMatchObject([pendiente, identificar(par)]);
++});
++
++test('el texto ajeno entre el número y una designación no modifica las opciones', () => {
++  for (const resto of ['según Ley 100/1998', 'según XYZ', 'XXnombre', 'XX.', 'XY,']) {
++    const esperada = resto.endsWith('.') || resto.endsWith(',') ? ninguna : pendiente;
++    expect(buscar('art. 9 ' + resto)).toMatchObject([esperada]);
++  }
++  const corta = { ...a9, alias: ['Ley', 'Ley Orgánica', 'Ley Organica', 'Ley 1/2'] };
++  for (const ley of ['Ley  1/2000', 'Ley Orgánica  7/2000', 'Ley Organica \n 1/2000']) {
++    expect(buscar('art. 9 ' + ley, [corta])).toMatchObject([ninguna]);
++  }
++  expect(buscar('art. 9 LAU', [{ ...a9, alias: ['  LAU '] }])).toMatchObject([identificar(par)]);
++});
++
++// Localizadores sintéticos de la reproducción de F2-REFERENCIAS.
++const l9 = { normaId: 'L', blockId: 'a9' };
++const l10 = { normaId: 'L', blockId: 'a10' };
++const lBis = { normaId: 'L', blockId: 'bis' };
++const m9 = { normaId: 'M', blockId: 'b' };
++const nombresL = ['LAU', 'Ley', 'Ley 29/1994'];
++const sintetico = [
++  { ...l9, articulo: '9', alias: nombresL },
++  { ...l10, articulo: '10', alias: nombresL },
++];
++const mixta = { ...m9, articulo: '9', alias: ['LECrim'] };
++const conBis = [...sintetico, { ...lBis, articulo: '9 bis', alias: nombresL }];
++const sinNorma = { ...pendiente, candidatas: [l9] };
++
++function tramo(inicio: number, original: string, resultado: typeof pendiente | ReturnType<typeof identificar> = ninguna,
++  articulo = original, apartado: string | null = null) {
++  return { original, esperado: { inicio, fin: inicio + original.length, articulo, apartado, ...resultado } };
++}
++
++function comprobarTramos(frase: string, tramos: ReturnType<typeof tramo>[], opciones = sintetico) {
++  for (const prefijo of ['', '🙂e\u0301\u00a0']) {
++    const texto = prefijo + frase;
++    const esperados = tramos.map(({ esperado: r }) => ({
++      ...r, inicio: prefijo.length + r.inicio, fin: prefijo.length + r.fin,
++    }));
++    for (const catalogo of [opciones, [...opciones].reverse()]) {
++      const datos = { texto, catalogo };
++      const lista = detectarReferencias(datos);
++      expect(lista).toStrictEqual(esperados);
++      let anterior = 0;
++      for (const [i, r] of lista.entries()) {
++        expect(r.inicio).toBeGreaterThanOrEqual(anterior);
++        expect(texto.slice(r.inicio, r.fin)).toBe(tramos[i]!.original);
++        anterior = r.fin;
++        const opcion = r.candidatas[0] ?? l9;
++        const elegir = (fin = r.fin) => elegirReferencia(datos, { inicio: r.inicio, fin, ...opcion });
++        const prefijoEntero = r.inicio + /^\d+/u.exec(texto.slice(r.inicio))![0].length;
++        if (prefijoEntero < r.fin) {
++          expect(() => elegir(prefijoEntero)).toThrow(new Error('Selección de referencia no válida'));
++        }
++        if (r.estado === 'requiere_eleccion') {
++          expect(elegir()).toStrictEqual({ ...r, ...opcion, estado: 'identificada' });
++        } else {
++          expect(elegir).toThrow(new Error('Selección de referencia no válida'));
++        }
++      }
++    }
++  }
++}
++
++const diez = (inicio: number) => tramo(inicio, '10', identificar(l10));
++const nueve = tramo(5, '9', identificar(l9));
++const libre = tramo(5, '9', sinNorma);
++const ajena = tramo(5, '9');
++const reproduccion: [string, ReturnType<typeof tramo>[]][] = [
++  ['art. 9 de la LECrim', [ajena]],
++  ['art. 9 de la LECRIM', [ajena]],
++  ['art. 9 LEY 9/2020', [ajena]],
++  ['LEY 9/2020', []],
++  ['art. 9 LEY 29/1994', [nueve]],
++  ['art. 9 LEY 9/2020 ART. 10 LAU', [ajena, diez(23)]],
++  ['art. 9 LEY 29/1994 ART. 10 LAU', [nueve, diez(24)]],
++  ['art.9 Ley', [tramo(4, '9', identificar(l9))]],
++  ['art. 9 LAU 10 art. 10 LAU', [nueve, diez(19)]],
++  ['art. 9 XXnombre', [libre]],
++  ['art. 9 termina aquí.', [libre]],
++  ['art. 9 tiene efectos.', [libre]],
++  ['art. 9.', [libre]],
++  ['art. 9. Termina aquí.', [libre]],
++  ['arts. 9 a 12 bis y 10 LAU', [tramo(6, '9 a 12 bis'), diez(19)]],
++  ['arts. 9 a 12 y 10 LAU', [tramo(6, '9 a 12'), diez(15)]],
++  ['arts. 9.1 a 12 bis.2 y 10 LAU', [tramo(6, '9.1 a 12 bis.2'), diez(23)]],
++  ['arts. 9 bis.1-12.2 y 10 LAU', [tramo(6, '9 bis.1-12.2'), diez(21)]],
++  ['art. 9-12bis y 10 LAU', [tramo(5, '9-12bis')]],
++  ['art. 9.° ter LAU', [tramo(5, '9.° ter', ninguna, '9 ter')]],
++  ['art. 9 ter LAU', [tramo(5, '9 ter')]],
++  ['art. 9.0', []], ['art. 9a', []], ['art. 9bisx', []],
++  ['art. 9.º bisx LAU', []],
++  ['arts. 9-12a y 10 LAU', [diez(14)]],
++  ['arts. 9 a 12.º bis.2 y 10 LAU', [tramo(6, '9 a 12.º bis.2'), diez(23)]],
++  ['art. 9.1.2', [tramo(5, '9.1.2')]],
++  ['art. 9 de la LAU y 100 euros.', [nueve]],
++  ['Saldo 9 euros. 9/10/2025. TOTAL 10.', []],
++];
++test.each(reproduccion)('consumo exacto de %s', (texto, esperados) => comprobarTramos(texto, esperados));
++
++test.each(['9.º bis', '9. BIS', '9 bis', '9ºbis', '9.ª bis', '9. º bis', '9.°\u00a0BIS'])('el sufijo de %s cambia el bloque', original => {
++  const texto = 'art. ' + original + ' LAU';
++  comprobarTramos(texto, [tramo(5, original, ninguna, '9 bis')]);
++  comprobarTramos(texto, [tramo(5, original, identificar(lBis), '9 bis')], conBis);
++  comprobarTramos('art. ' + original + '.10 LAU', [tramo(5, original + '.10', identificar(lBis), '9 bis', '10')], conBis);
++});
++
++test.each([['LECrim 9', 7], ['LECRIM 9', 7], ['lecrim 9', 7], ['art. 9 LECrim', 5], ['art. 9 de la LECrim', 5]] as const)(
++  'sigla mixta de catálogo en %s', (texto, inicio) => {
++    const esperado = [tramo(inicio, '9', identificar(m9))];
++    comprobarTramos(texto, esperado, [mixta]);
++    comprobarTramos(texto, esperado, [...sintetico, mixta]);
++  });
++
++test('la marca mixta tras nexo impide elegir una norma ajena', () => {
++  const texto = 'art. 9 de la LECrim';
++  expect(() => elegirReferencia({ texto, catalogo: sintetico }, { inicio: 5, fin: 6, ...l9 }))
++    .toThrow(new Error('Selección de referencia no válida'));
++});
++
++test.each(['ORGÁNICA', 'Orga\u0301nica', 'ORGANICA'])('Ley %s consume el número y el año', tipo => {
++  const opciones = sintetico.map(r => ({ ...r, alias: [...r.alias, 'Ley Orgánica', 'Ley Organica', 'LEY'] }));
++  const ley = 'LEY\u00a0' + tipo + '\n 9/2020';
++  comprobarTramos(ley, [], opciones);
++  comprobarTramos('art. 9 ' + ley, [ajena], opciones);
++  comprobarTramos('art. 9 ' + ley, [nueve], opciones.map(r => ({ ...r, alias: [...r.alias, claveLey(tipo)] })));
++});
++
++function claveLey(tipo: string) {
++  return 'Ley ' + tipo.normalize('NFC').toLowerCase() + ' 9/2020';
++}
++
++test('el final original del alias descompuesto no se relee ni tapa otro indicador', () => {
++  const opciones = sintetico.map(r => ({ ...r, alias: [...r.alias, 'Código LAU'] }));
++  comprobarTramos('art.9 Co\u0301digo  LAU 10 ART.10 LAU', [tramo(4, '9', identificar(l9)), diez(26)], opciones);
++  comprobarTramos('art.9 Ley Orga\u0301nica\u00a0 9/2020 art.10 LAU', [tramo(4, '9'), diez(32)], opciones);
++});
++
++test('las mayúsculas del escrito no convierten un nombre común del catálogo en sigla', () => {
++  const opciones = sintetico.map(r => ({ ...r, alias: [...r.alias, 'Sin', 'Código'] }));
++  comprobarTramos('SIN 9 euros. CÓDIGO 9. LEY 9.', [], opciones);
++});
++
++// Sonda de coordinación sobre B. Los índices corresponden al escrito sin prefijo.
++const sondaB: typeof reproduccion = [
++  ['art. 9 de la Ley 9 / 2020', [ajena]],
++  ['art. 9 de la Ley 9/2020', [ajena]],
++  ['art. 9 de la Ley Orgánica 9 / 2020', [ajena]],
++  ['art. 9 de la Ley 9 / 2020 art. 10 LAU', [ajena, diez(31)]],
++  ['art. 9 Ley 29 / 1994', [nueve]],
++  ['art. 9 º bis LAU', [tramo(5, '9 º bis', ninguna, '9 bis')]],
++  ['art. 9 .º bis LAU', [tramo(5, '9 .º bis', ninguna, '9 bis')]],
++  ['art. 9. undecies LAU', [tramo(5, '9. undecies')]],
++  ['art. 9 undecies LAU', [tramo(5, '9 undecies')]],
++  ['arts. 9–12 bis y 10 LAU', [tramo(6, '9–12 bis'), diez(17)]],
++  ['arts. 9-12 bis y 10 LAU', [tramo(6, '9-12 bis'), diez(17)]],
++  ['arts. 9.1—12 bis.2 y 10 LAU', [tramo(6, '9.1—12 bis.2'), diez(21)]],
++  ['art. 9 LECrim', [ajena]], ['art. 9 LECRIM', [ajena]], ['art. 9 de la LECrim', [ajena]],
++  ['art. 9 XXnombre', [libre]], ['art. 9. BIS LAU', [tramo(5, '9. BIS', ninguna, '9 bis')]],
++  ['art. 9 termina aquí.', [libre]], ['art. 9 ABCtexto', [ajena]], ['art. 9 del XXnombre', [ajena]],
++  ['art. 9 según ABCtexto', [libre]], ['art. 9 tiene efectos.', [libre]], ['art. 9.', [libre]],
++  ['art. 9 ABCtexto2', [libre]], ['art. 9 LECrim_', [libre]], ['art. 9 de la XYtexto2', [libre]],
++  ['art. 9 X', [libre]], ['art. 9. 12 bis LAU', [libre]], ['art. 9 sobre 8-12 LAU', [libre]],
++  ['art. 9 bisx LAU', [libre]], ['art. 9 noviesimo', [libre]],
++  ['art. 9 Ley 29 / 1994bis', [ajena]], ['art. 9 Ley 29/ 19940', [ajena]],
++  ['art. 9 Ley 129/ 1994', [ajena]], ['art. 9 Ley 29/1994_', [ajena]],
++  ['art. 9 según Ley 9 / 2020', [libre]], ['art. 9  a  LAU', [libre]],
++  ['9 º bis LAU. 9–12. Saldo 9.10 euros. 9/10/2025. _LAU 9. 1art. 9.', []],
++];
++test.each(sondaB)('sonda B y límites en %s', (texto, esperados) => comprobarTramos(texto, esperados));
++
++const mx = { normaId: 'M', blockId: 'x' };
++const nx = { normaId: 'N', blockId: 'x' };
++const numeradas = [['LO', '5', '2000'], ['RDL', '43', '2026'], ['ZX', '8', '2031']];
++test.each(numeradas)('designación completa de %s antes de resolver el artículo', (sigla, articulo, anio) => {
++  const nombre = sigla + ' ' + articulo + '/' + anio;
++  const completa = { ...mx, articulo, alias: [sigla, nombre] };
++  const corta = { ...nx, articulo, alias: [sigla] };
++  const inicio = 'art. ' + articulo + ' ';
++  const correcta = tramo(5, articulo, identificar(mx));
++  const ausente = tramo(5, articulo);
++  comprobarTramos(nombre, [], [completa]);
++  comprobarTramos(inicio + nombre, [correcta], [completa]);
++  comprobarTramos(inicio + nombre, [ausente], [corta]);
++  comprobarTramos(inicio + nombre, [ausente], [{ ...corta, alias: [] }]);
++  comprobarTramos(inicio + sigla, [tramo(5, articulo, identificar(nx))], [corta]);
++  const distinta = inicio + sigla + ' ' + (Number(articulo) + 1) + '/' + anio;
++  comprobarTramos(distinta, [ausente], [completa]);
++  const seleccionAjena = { inicio: 5, fin: 5 + articulo.length, ...mx };
++  expect(() => elegirReferencia({ texto: distinta, catalogo: [completa] }, seleccionAjena))
++    .toThrow(new Error('Selección de referencia no válida'));
++  comprobarTramos(inicio + nombre + '0', [ausente], [completa]);
++  comprobarTramos(inicio + nombre + 'x', [ausente], [completa]);
++  comprobarTramos(inicio + nombre, [ausente], [corta, { ...completa, articulo: '99' }]);
++  const compartida = { ...sinIds, estado: 'requiere_eleccion', candidatas: [mx, nx] };
++  comprobarTramos(inicio + nombre, [tramo(5, articulo, compartida)], [completa, { ...completa, ...nx }]);
++  for (const barra of [' / ', '/\n', '\u202f/', '\u00a0 / \n ']) {
++    const forma = nombre.replace('/', barra);
++    comprobarTramos(forma, [], [corta]);
++    const frase = inicio + forma + ' ART. 10 LAU';
++    comprobarTramos(frase, [correcta, diez(frase.indexOf('10 LAU'))], [completa, corta, ...sintetico]);
++    comprobarTramos(inicio + nombre, [correcta], [{ ...completa, alias: [forma] }, corta]);
++  }
++});
++
++test('la designación más larga puede extenderse más allá del año y mantiene su final original', () => {
++  const larga = { ...m9, articulo: '9', alias: ['Ley 29/1994, de Prueba'] };
++  comprobarTramos('art. 9 Ley 29 / 1994, de Prueba', [tramo(5, '9', identificar(m9))], [...sintetico, larga]);
++  const alias = ['Ley 29 \n/ 1994', 'LAU', 'Ley'];
++  comprobarTramos('art. 9 Ley 29/1994', [nueve], [...sintetico, { ...sintetico[0]!, alias }]);
++  expect(entradaReferencias.safeParse({ texto: '', catalogo: [
++    { ...larga, alias: ['ABC / XYZ'] }, { ...larga, alias: ['ABC/XYZ'] },
++  ] }).success).toBe(false);
++});
++
++test.each(['Orgánica', 'Orga\u0301nica', 'ORGANICA'])('barra y espacios de Ley %s', tipo => {
++  const nombre = 'Ley ' + tipo + '\n9\u00a0/\u202f2020';
++  const opciones = [...sintetico, { ...mixta, alias: [claveLey(tipo)] }];
++  comprobarTramos(nombre, [], opciones);
++  comprobarTramos('art. 9 ' + nombre, [ajena]);
++  comprobarTramos('art. 9 ' + nombre, [tramo(5, '9', identificar(m9))], opciones);
++});
++
++test.each(['9 º bis', '9 .º bis', '9\u00a0.\u202fª\nBIS', '9\n°\u00a0bis', '9 . bis'])(
++  'el ordinal y el sufijo de %s forman un solo extremo', original => {
++    comprobarTramos('art. ' + original + ' LAU', [tramo(5, original, identificar(lBis), '9 bis')], conBis);
++    comprobarTramos('art. ' + original + ' LAU', [tramo(5, original, ninguna, '9 bis')]);
++  });
++
++test.each(['9 undecies', '9. duodecies', '9 TERDECIES', '9.º quaterdecies', '9vicies', '9 triciés',
++  '9 bi\u0301s', '9 QUÁTER', '9 sépties', '9 bis ter', '9bisbis', '9 bis. undecies', '9 bis bis.2',
++  '9 quīnquiēs', '9 unvícies', '9 sexdecies', '9 novodecies', '9 quinquiesdecies'])(
++  'numeral dudoso íntegro %s sin elección ni alta en catálogo', original => {
++    const frase = 'art. ' + original + ' LAU art. 10 LAU';
++    comprobarTramos(frase, [tramo(5, original), diez(frase.indexOf('10'))], conBis);
++    expect(entradaReferencias.safeParse({ texto: '', catalogo: [{ ...mixta, articulo: original }] }).success).toBe(false);
++    expect(hallazgoReferencia.safeParse(tramo(5, original, sinNorma).esperado).success).toBe(false);
++  });
++
++test.each(['-', '–', '—', '‐', '‑', 'a'])('ambos extremos, enlace %s y reanudación', largo, signo => {
++  for (const enlace of [signo, ' \u00a0' + signo + '\n ']) {
++    for (const [primero, segundo, valido] of [
++      ['9', '12 bis', true], ['9.1', '12.º bis.2', true], ['9bis.1', '12.2', true],
++      ['9 undecies', '12', true], ['9', '12 duodecies', true], ['9a', '12', false],
++      ['9', '12a', false], ['9.0', '12', false], ['9', '12.0', false], ['9', '12.º bisx', false],
++    ] as const) {
++      const original = primero + enlace + segundo;
++      const frase = 'arts. ' + original + ' y 10 LAU art. 9 LAU';
++      comprobarTramos(frase, [
++        ...(valido ? [tramo(6, original)] : []), diez(frase.indexOf('10')),
++        tramo(frase.lastIndexOf('9'), '9', identificar(l9)),
++      ]);
++    }
++  }
++});
++
++test.each(['9bisa12 bis', '9 bisA12.2', '9.º bisa 12', '9 NONIES', '9.1 bis', '9.1 undecies', '9.10.2 ter'])(
++  'no deja elegir un prefijo cuando sigue %s', original => {
++    const frase = 'arts. ' + original + ' e 10 LAU';
++    comprobarTramos(frase, [tramo(6, original), diez(frase.indexOf('10 LAU'))], conBis);
++  });
++
++test.each(['9.º', '9.°', '9.ª', '9º', '9 . º'])('ordinal sin sufijo %s al final del escrito', original => {
++  comprobarTramos('art. ' + original, []);
++});
++
++test('distingue una fecha en la prosa de una sigla numerada', () => {
++  comprobarTramos('art. 9 desde 1/2020', [libre]);
++  comprobarTramos('art. 9 hasta 1 / 2020 art. 10 LAU', [libre, diez(27)]);
++  const opciones = sintetico.map(r => ({ ...r, alias: [...r.alias, 'ZX2', 'ZX2 8/2031', 'LO'] }));
++  comprobarTramos('art. 9 ZX2 8 / 2031', [nueve], opciones);
++  comprobarTramos('art. 9 ZX2 8 / 2032', [ajena], opciones);
++  comprobarTramos('art. 9 lo 6 / 2000', [ajena], opciones);
++});
