@@ -182,7 +182,7 @@ export function buildQueryString(q: SearchQuery): string {
 }
 
 const rangos = new Map([
-  ['Ley', 3], ['Real Decreto Legislativo', 3], ['Real Decreto-ley', 3],
+  ['Ley', 3], ['Ley Orgánica', 3], ['Real Decreto Legislativo', 3], ['Real Decreto-ley', 3],
   ['Real Decreto', 2], ['Orden', 1],
 ]);
 
