@@ -59,16 +59,29 @@ ${reglasProducto}
 
 export const REGLAS = reglas(NUCLEO);
 
-// D24: Codex trabaja siempre con este modelo; el esfuerzo depende de la complejidad del encargo.
+// D24 (propietario, 14/12): auditorías y revisiones con astra; los encargos, según su complejidad.
 export const MODELO_CODEX = "gpt-6.3-astra";
 const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhigh" };
+const MODELOS = { baja: "gpt-6.2-sol", media: "gpt-6.2-sol", alta: MODELO_CODEX, "muy alta": MODELO_CODEX };
 
-/** Esfuerzo según la línea «Complejidad: baja|media|alta|muy alta» del encargo; null si falta o no vale. */
-export function esfuerzoDe(texto) {
+/** Nivel de la única línea «Complejidad: baja|media|alta|muy alta» del encargo; null si falta o no vale. */
+function complejidadDe(texto) {
   const declaraciones = texto.match(/^Complejidad:[^\r\n]*/gm) ?? [];
   if (declaraciones.length !== 1) return null;
   const m = /^Complejidad:[ \t]*(muy alta|baja|media|alta)(?:[ \t]+(?:\([^\r\n]+\)|—[ \t]+\S.*))?[ \t]*$/.exec(declaraciones[0]);
-  return m ? ESFUERZOS[m[1]] : null;
+  return m ? m[1] : null;
+}
+
+/** Esfuerzo según la complejidad del encargo; null si falta o no vale. */
+export function esfuerzoDe(texto) {
+  const nivel = complejidadDe(texto);
+  return nivel ? ESFUERZOS[nivel] : null;
+}
+
+/** Modelo del encargo según su complejidad: sol para baja y media, astra para alta y muy alta. */
+export function modeloDe(texto) {
+  const nivel = complejidadDe(texto);
+  return nivel ? MODELOS[nivel] : null;
 }
 
 const areasWeb = ["web/lib/", "web/componentes/", "web/app/", "web/app/api/"];

@@ -4,7 +4,7 @@
 //   node herramientas/codex.mjs preparar <TARJETA> <slug>   worktree ../n8nJuridico-trabajo/<slug> + recibo con ENCARGO.md
 //   node herramientas/codex.mjs comprobar <TARJETA>         secciones, huecos, carril y archivos permitidos
 //   node herramientas/codex.mjs carriles                   comprueba las rutas versionadas
-//   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo gpt-6.3-astra; esfuerzo según «Complejidad:» (D24)   (en segundo plano)
+//   node herramientas/codex.mjs lanzar <TARJETA> [--timeout SEG]   modelo y esfuerzo según «Complejidad:» (D24)   (en segundo plano)
 //   node herramientas/codex.mjs estado                      trabajos del plugin
 //   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
 //   node herramientas/codex.mjs puntuar-web <web/ruta>…   exige el 85 % por archivo en HEAD
@@ -18,7 +18,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
-  archivosDe, esAuditoria, esWeb, comprobarCarriles, MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
+  archivosDe, esAuditoria, esWeb, comprobarCarriles, modeloDe, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { crearRelojDespierto, vigilarPlazo } from "./lib/reloj.mjs";
@@ -287,7 +287,7 @@ async function lanzar(tarjeta, args) {
   if (activos.length) fallar(`D22: el encargo debe ir sin MCP y hay activos (${activos.join(", ")}); revisa .codex/config.toml`);
   const script = companion();
   const promptRuta = path.join(dir, "PROMPT.md");
-  const modelo = MODELO_CODEX;              // D24: siempre el mismo modelo
+  const modelo = modeloDe(encargo);        // D24: sol para baja y media, astra para alta y muy alta
   const esfuerzo = esfuerzoDe(encargo);     // D24: según «Complejidad:» del encargo
   const orden = [script, "task", "--write", "--cwd", inicio.worktree, "--prompt-file", promptRuta,
     "--model", modelo, "--effort", esfuerzo];

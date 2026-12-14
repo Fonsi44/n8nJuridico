@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as pausa } from "node:timers/promises";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
-  SECCIONES_OBLIGATORIAS, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpActivos, esfuerzoDe, MODELO_CODEX,
+  SECCIONES_OBLIGATORIAS, modeloDe, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpActivos, esfuerzoDe, MODELO_CODEX,
 } from "./codex.mjs";
 
 const encargoBueno = [
@@ -69,7 +69,16 @@ test("D22: un encargo no carga ningún MCP; Codex usa CLI", () => {
   assert.deepEqual(mcpActivos([{ name: "projectmem", enabled: true }, { name: "context7", enabled: false }]), ["projectmem"]);
 });
 
-test("D24: el modelo es siempre gpt-6.3-astra", () => assert.equal(MODELO_CODEX, "gpt-6.3-astra"));
+test("D24: auditorías y revisiones siguen en gpt-6.3-astra", () => assert.equal(MODELO_CODEX, "gpt-6.3-astra"));
+
+test("D24: baja y media van a gpt-6.2-sol; alta y muy alta, a gpt-6.3-astra", () => {
+  assert.equal(modeloDe("# T\nComplejidad: baja (un archivo)\n"), "gpt-6.2-sol");
+  assert.equal(modeloDe("Complejidad: media"), "gpt-6.2-sol");
+  assert.equal(modeloDe("Complejidad: alta — varias piezas"), "gpt-6.3-astra");
+  assert.equal(modeloDe("Complejidad: muy alta"), "gpt-6.3-astra");
+  assert.equal(modeloDe("sin línea"), null);
+  assert.equal(modeloDe("Complejidad: baja\nComplejidad: alta"), null);
+});
 
 test("D24: el esfuerzo sale de la línea «Complejidad:» del encargo", () => {
   assert.equal(esfuerzoDe("# T\nComplejidad: baja (un archivo)\n"), "low");

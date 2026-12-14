@@ -35,7 +35,7 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
    Muta por la cola con `pnpm -C web mutar --mutate <rutas>` (relativas a web/, separadas por comas).
    El lanzador antepone las reglas, usa `codex-companion.mjs task --write --cwd <worktree> --prompt-file PROMPT.md`, apaga el broker
    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
-   Borra el resultado previo y solo acredita el escrito durante la ejecución. Modelo `gpt-6.3-astra` (D24).
+   Borra el resultado previo y solo acredita el escrito durante la ejecución. Modelo y esfuerzo por complejidad (D24).
    `Complejidad:` obligatoria, baja→low (un archivo), media→medium (varios, interfaces dadas),
    alta→high (diseño o integración), muy alta→xhigh (núcleo crítico o incertidumbre alta).
    Sin MCP (D22). `lanzar` rechaza activos en `codex mcp list --json`. En `.codex/config.toml` de cada
