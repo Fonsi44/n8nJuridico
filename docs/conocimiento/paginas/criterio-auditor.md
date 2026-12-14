@@ -11,11 +11,13 @@ de nuevo antes de apoyarse en ellas.
 - `node herramientas/auditar-claude.mjs peticion <archivo>` pasa la petición por la entrada estándar a Opus 5.5 con
   Fable 5.2 como advisor, sin plugins, MCP, ganchos ni CLAUDE.md, y solo con Read, Grep y Glob. `.env*` está
   denegado con `--settings`.
-- **Versión citada.** La CLI resuelve con git los commits (7-40 hex) y las ramas `codex/<slug>` que cita la petición
-  y los deja como `anexos/<ref>.patch` en el directorio aislado, hasta 10 de 400 KB cada uno. Claude lee la versión
-  citada sin tener Bash. No puede recalcular huellas sha256.
-- **Advisor.** La instrucción exige consultarlo antes de responder. Solo se acredita si su modelo aparece en
-  `modelUsage` del JSON de salida; si no aparece, la respuesta es inválida.
+- **Versión citada.** La CLI resuelve con git los commits (7-40 hex, también solo dígitos) y las ramas `codex/<slug>`
+  que cita la petición y los deja como `anexos/<ref>.patch` en el directorio aislado, hasta 10 de 400 KB cada uno. Cada
+  anexo de commit acaba con los archivos que difieren entre ese commit y HEAD. Las ramas citadas que no existen se le
+  nombran. Claude lee la versión citada sin tener Bash. No puede recalcular huellas sha256.
+- **Advisor.** Siempre Fable 5.2. La instrucción exige consultarlo antes de responder. Solo se acredita si
+  `modelUsage` del JSON de salida trae `claude-opus-5-5` y `claude-fable-5-2`, ambos con `outputTokens` > 0
+  (forma real comprobada el 14/12); si no, la respuesta es inválida.
 - **Respuesta.** La primera línea es `aceptado`, `aceptado con condiciones`, `corregir` o `pregunta`, y la última
   `VEREDICTO: P1=<n> P2=<n> P3=<n>`. Con un P1 no puede ser «aceptado» (A18-5). P1 afecta a seguridad, datos o
   funcionalidad para el usuario, P2 es un defecto acotado y P3 uno menor.

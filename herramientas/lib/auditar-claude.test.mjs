@@ -105,12 +105,21 @@ test("peticion: un «aceptado» con un P1 no es una respuesta válida (A18-5)", 
 test("peticion: salida JSON con los modelos usados y consulta al advisor acreditada por su uso", async () => {
   const { leerSalidaJson } = await import("./auditar-claude.mjs");
   const salida = JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "aceptado\nVEREDICTO: P1=0 P2=0 P3=0",
-    modelUsage: { "claude-opus-5-5": {}, "claude-fable-5-2": {} } });
+    modelUsage: { "claude-opus-5-5": { outputTokens: 3 }, "claude-fable-5-2": { outputTokens: 1 } } });
   assert.deepEqual(leerSalidaJson(salida), { texto: "aceptado\nVEREDICTO: P1=0 P2=0 P3=0",
     modelos: ["claude-fable-5-2", "claude-opus-5-5"], advisor: true, error: null });
   const sinAdvisor = leerSalidaJson(JSON.stringify({ subtype: "success", is_error: false, result: "x",
     modelUsage: { "claude-opus-5-5": {} } }));
   assert.equal(sinAdvisor.advisor, false);
+  // forma real de modelUsage (claude -p, 14/12): solo cuentan Opus 5.5 y Fable 5.2 exactos y con salida (A19-06)
+  const real = { inputTokens: 11019, outputTokens: 1975, cacheReadInputTokens: 0, canonicalModel: "claude-fable-5-2" };
+  const opus = { inputTokens: 6, outputTokens: 406, cacheReadInputTokens: 19785, canonicalModel: "claude-opus-5-5" };
+  const advisor = (modelUsage) => leerSalidaJson(JSON.stringify({ subtype: "success", is_error: false, result: "x", modelUsage })).advisor;
+  assert.equal(advisor({ "claude-opus-5-5": opus, "claude-fable-5-2": real }), true);
+  assert.equal(advisor({ "claude-opus-5-5": opus, "claude-sonnet-5-5": real }), false);
+  assert.equal(advisor({ "claude-opus-5-5": opus, "otro-fable": real }), false);
+  assert.equal(advisor({ "claude-opus-5-5": opus, "claude-fable-5-2": { ...real, outputTokens: 0 } }), false);
+  assert.equal(advisor({ "claude-fable-5-2": real }), false);
   assert.match(leerSalidaJson("no es json").error, /JSON/);
   assert.match(leerSalidaJson(JSON.stringify({ subtype: "error_during_execution", is_error: true })).error, /error_during_execution/);
 });
@@ -129,6 +138,8 @@ test("peticion: solo se anexan commits y ramas citados que git resuelve", async 
   const texto = "Auditar c70e5aa y db6d8d8; huella ca94e69a944ea3df2b6cb4258a884340b16ed4910f340816a5f0c1e4fa573e4a. Rama codex/fechas-consulta-g, año 2026, c70e5aa otra vez.";
   assert.deepEqual(referenciasCitadas(texto), { commits: ["c70e5aa", "db6d8d8"], ramas: ["codex/fechas-consulta-g"] });
   assert.deepEqual(referenciasCitadas("nada"), { commits: [], ramas: [] });
+  // un hash corto solo de dígitos también puede ser un commit: git decide si existe (A19-05)
+  assert.deepEqual(referenciasCitadas("Auditar 5689830 y 5797053.").commits, ["5689830", "5797053"]);
 });
 
 test("peticion: la instrucción exige consultar al advisor y nombra los anexos", async () => {
@@ -137,4 +148,6 @@ test("peticion: la instrucción exige consultar al advisor y nombra los anexos",
   assert.match(t, /advisor/);
   assert.match(t, /anexos\/c70e5aa\.patch/);
   assert.doesNotMatch(instruccionPeticion({ repo: "/r", anexos: [] }), /anexos\//);
+  // las referencias citadas que git no resuelve se nombran (A19-05)
+  assert.match(instruccionPeticion({ repo: "/r", anexos: [], ausentes: ["deadbeef1"] }), /deadbeef1/);
 });

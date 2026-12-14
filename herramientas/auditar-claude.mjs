@@ -78,18 +78,23 @@ function anexar(texto, aislado) {
   const { commits, ramas } = referenciasCitadas(texto);
   const resolver = (ref) => { try { return git("rev-parse", "--verify", "--quiet", ref); } catch { return null; } };
   const piezas = [
-    ...commits.map((c) => ({ nombre: c, sha: resolver(`${c}^{commit}`), mostrar: (sha) => ["show", "--stat", "--patch", sha] })),
+    ...commits.map((c) => ({ nombre: c, sha: resolver(`${c}^{commit}`), mostrar: (sha) => ["show", "--stat", "--patch", sha],
+      despues: (sha) => `\n## Archivos que difieren entre ${sha} y HEAD\n${git("diff", "--stat", sha, "HEAD") || "(ninguno)"}\n` })),
     ...ramas.map((r) => ({ nombre: r.replace("/", "-"), sha: resolver(`refs/heads/${r}`),
       mostrar: () => ["log", "--stat", "--patch", "--format=commit %H%n%s%n", `main..${r}`] })),
-  ].filter((p) => p.sha).slice(0, 10);
+  ];
+  // Los hex sin commit (fechas, huellas cortas) no se nombran; las ramas citadas que no existen, sí.
+  const ausentes = piezas.filter((p) => !p.sha && !commits.includes(p.nombre)).map((p) => p.nombre.replace("-", "/"));
   fs.mkdirSync(path.join(aislado, "anexos"));
-  return piezas.map((p) => {
-    const texto = execFileSync("git", ["-C", RAIZ, ...p.mostrar(p.sha)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const anexos = piezas.filter((p) => p.sha).slice(0, 10).map((p) => {
+    const texto = execFileSync("git", ["-C", RAIZ, ...p.mostrar(p.sha)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+      + (p.despues?.(p.sha) ?? "");
     const cuerpo = texto.length > MAX_ANEXO ? `${texto.slice(0, MAX_ANEXO)}\n[recortado a ${MAX_ANEXO} bytes de ${texto.length}]\n` : texto;
     const ruta = `anexos/${p.nombre}.patch`;
     fs.writeFileSync(path.join(aislado, ruta), cuerpo);
     return ruta;
   });
+  return { anexos, ausentes };
 }
 
 function peticion(archivo) {
@@ -104,9 +109,9 @@ function peticion(archivo) {
   const aislado = dirAislado();
   let r;
   try {
-    const anexos = anexar(texto, aislado);
+    const { anexos, ausentes } = anexar(texto, aislado);
     // La petición va por la entrada estándar, como dato; nunca dentro de la orden.
-    r = spawnSync("claude", argumentosClaude({ instruccion: instruccionPeticion({ repo: RAIZ, anexos }), raiz: RAIZ }),
+    r = spawnSync("claude", argumentosClaude({ instruccion: instruccionPeticion({ repo: RAIZ, anexos, ausentes }), raiz: RAIZ }),
       { cwd: aislado, input: texto, encoding: "utf8", timeout: 30 * 60_000, maxBuffer: 16 * 1024 * 1024 });
   } finally {
     fs.rmSync(aislado, { recursive: true, force: true });
