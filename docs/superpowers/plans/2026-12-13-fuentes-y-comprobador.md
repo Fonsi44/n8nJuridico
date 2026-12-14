@@ -58,7 +58,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   llega al aviso diario. Conservar el circuito de `boe_trozos` del chat. Para cerrar, registrar una pasada del
   flujo diario con sus códigos de salida, marca de la copia en origen e índice, recuento y una búsqueda por fecha.
   Contrastar las 68 normas de #0013 con la copia de referencia y explicar las diferencias. Sin datos de conexión.
-  La inspección del 14/12 encontró en `sincronizar.sh` la copia incremental y `indice:cargar`. Falta el índice histórico.
+  [Pasada manual e instalación del 14/12](../../evidencia/2026-12-14-boe-recarga.md), con respaldo. La carga
+  histórica tardó 172,839 s y terminó con código 0. Queda por observar la ejecución ordinaria de las 12:00.
 
 ## Fase 2 · Comprobador de escritos y artículo a fecha
 

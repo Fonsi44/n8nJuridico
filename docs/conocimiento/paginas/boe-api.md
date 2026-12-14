@@ -49,11 +49,11 @@ El conector de consulta usa 1 petición por segundo, sin reintento en 403 y con 
 - La ficha se pide en `/id/{id}/metadatos` y el texto en `/id/{id}/texto`. La revisión del listado
   y la ficha delimitan la descarga. Cada norma se guarda en una transacción y se omiten
   revisiones completas ya copiadas.
-- `pnpm boe:sincronizar` relee con `from=AAAAMMDD`. Usa un día de solape y solo
-  adelanta el punto de avance si completa el lote. La ficha nueva incluye las derogaciones.
-- Estas dos órdenes paran ante 403/429, SIGINT o SIGTERM (salida 2), reintentan timeout/5xx
-  hasta tres veces y devuelven un informe JSON por stdout. Por stderr imprimen los fallos
-  al producirse y las métricas cada 100 normas procesadas. Una ejecución incompleta devuelve 1.
+- `pnpm boe:sincronizar` usa `from=AAAAMMDD` con un día de solape. Solo avanza tras el lote completo. La ficha incluye las derogaciones.
+- Ambas paran ante 403/429, SIGINT o SIGTERM (salida 2), reintentan timeout/5xx hasta tres veces y devuelven JSON por stdout.
+  En stderr, cada fallo al ocurrir y métricas cada 100 normas. Salida 1 si el lote queda incompleto.
 - El chat busca títulos en `source_docs` y frases en `boe_trozos`. La mención al BOE remoto era errónea.
   De [68 fichas sin trozos](../../evidencia/2026-12-14-boe-cobertura.md), 28 solo tienen texto futuro y 40 carecen de versiones.
+- [Recarga diaria](../../evidencia/2026-12-14-boe-recarga.md). Tras la copia, `indice:cargar` y, si termina bien,
+  `indice:cargar-versiones` confirman por separado. El proveedor omite las filas con marca atrasada.
 - Las respuestas reales grabadas del 2026-12-12 están en `tests/fixtures/boe-real/`.

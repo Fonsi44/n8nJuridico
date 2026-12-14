@@ -1,6 +1,6 @@
 ---
 titulo: Trampas comprobadas al integrar encargos de Codex
-fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md, docs/encargos/RECIBOS/20261214_D3-HORAS-UI/REVISION.md, docs/encargos/RECIBOS/20261214_F2-DIMENSIONESB/REVISION.md, docs/encargos/RECIBOS/20261214_F2-REFERENCIASB/REVISION.md]
+fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md, docs/encargos/RECIBOS/20261214_D3-HORAS-UI/REVISION.md, docs/encargos/RECIBOS/20261214_F2-DIMENSIONESB/REVISION.md, docs/encargos/RECIBOS/20261214_F2-REFERENCIASB/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAB/REVISION.md, docs/encargos/RECIBOS/20261214_F4-LIMITE/REVISION.md]
 actualizado: 2026-12-14
 ---
 
@@ -56,4 +56,4 @@ después del refresco y contrasta la misma minuta en vista previa y exportación
 puede ser el prefijo de un sufijo, un intervalo o el número de una ley. Cambia espacios, ordinales,
 acentos y guiones. Intenta elegir el artículo erróneo incluso si la aplicación no lo elige sola.
 
-Ver [[encargos-codex]].
+D4-FIRMAB perdió una revisión al permutar claves de un objeto idéntico. Contrasta el constructor y el analizador. En F4-LIMITE, `structuredClone` convirtió Buffer en Uint8Array. Verifica los bytes a ambos lados de la copia. Ver [[encargos-codex]].

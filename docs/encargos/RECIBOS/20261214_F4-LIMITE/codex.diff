@@ -1,0 +1,519 @@
+diff --git a/src/llm/provider.ts b/src/llm/provider.ts
+index decd559..87e7f0c 100644
+--- a/src/llm/provider.ts
++++ b/src/llm/provider.ts
+@@ -17,9 +17,12 @@ export interface LlmProvider {
+ }
+ 
+ export interface LlmFailureCause {
+-  sitio: 'conexion' | 'gasto' | 'limite_salida';
++  sitio: 'conexion' | 'gasto' | 'limite_salida' | 'cota_entrada' | 'contador_tokens';
+   clase: string;
+   estadoHttp: number | null;
++  entradaEstimada?: number;
++  limite?: number;
++  tokensEntrada?: number;
+ }
+ 
+ export class LlmUnavailableError extends Error {
+diff --git a/src/server/deps.ts b/src/server/deps.ts
+index a2205e9..20f746e 100644
+--- a/src/server/deps.ts
++++ b/src/server/deps.ts
+@@ -9,6 +9,7 @@ import { createRunQuestion } from '../pipeline/run';
+ import { createLocalBoeConnector } from '../sources/boe/local';
+ import { createChatHandler } from './chat';
+ import { createPgConversations } from './conversations';
++import { limitarEntradaChat, type ContarEntradaChat } from './limite-entrada';
+ 
+ const MAX_EVIDENCIA = 8;
+ 
+@@ -61,14 +62,17 @@ export function crearConectorBoe(pool: pg.Pool, fetch: typeof globalThis.fetch)
+ }
+ 
+ /** Monta el handler del chat. Falla al montar (no al responder) si la configuración es inválida. */
+-export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof fetch }) {
++export function crearChatHandler(env: NodeJS.ProcessEnv, deps: { fetch: typeof fetch, contarEntrada?: ContarEntradaChat }) {
+   const { databaseUrl, poolMax, failedRatioThreshold } = leerConfig(env);
+   const verificador = leerVerificador(env);
+   const implicacion = leerImplicacion(env);
+   const pool = new pg.Pool({ connectionString: databaseUrl, max: poolMax });   // no conecta hasta la primera consulta
+   const spend = createPgSpendStore(pool);
+-  const llm = createProvider(env, { spend });
+-  const llmRedactor = createProvider(env, { spend, general: llm }, 'redactor');
++  const general = createProvider(env, { spend });
++  const redactor = createProvider(env, { spend, general }, 'redactor');
++  // createProvider ya validó el modelo general y, si hay otro proveedor, el de redacción.
++  const llm = limitarEntradaChat(general, env.LLM_MODEL!, deps.contarEntrada);
++  const llmRedactor = redactor === general ? llm : limitarEntradaChat(redactor, env.LLM_REDACTOR_MODEL!, deps.contarEntrada);
+   const boe = crearConectorBoe(pool, deps.fetch);
+   const runQuestion = createRunQuestion({
+     llm, llmRedactor, connectors: [boe], today: hoyEnMadrid, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA,
+diff --git a/src/server/limite-entrada.ts b/src/server/limite-entrada.ts
+new file mode 100644
+index 0000000..3912bb5
+--- /dev/null
++++ b/src/server/limite-entrada.ts
+@@ -0,0 +1,67 @@
++// NUEVO-PORQUE: limita cada entrada del chat antes de que el proveedor reserve gasto.
++import { isSharedArrayBuffer } from 'node:util/types';
++import { LlmUnavailableError, type LlmProvider } from '../llm/provider';
++import { PLANNER_SYSTEM } from '../pipeline/prompts';
++
++export type PeticionChat = Parameters<LlmProvider['complete']>[0];
++export type ContarEntradaChat = (modelo: string, peticion: PeticionChat) => Promise<number>;
++
++const limite = 95_000;
++
++function falloContador(clase: string, entradaEstimada?: number) {
++  return new LlmUnavailableError('No se pudieron contar los tokens de entrada', {
++    sitio: 'contador_tokens', clase, estadoHttp: null, limite,
++    ...(entradaEstimada === undefined ? {} : { entradaEstimada }),
++  });
++}
++
++// structuredClone mantiene compartida la memoria de estos valores incluso entre dos copias.
++function datoAislado(_clave: string, valor: unknown) {
++  if (isSharedArrayBuffer(ArrayBuffer.isView(valor) ? valor.buffer : valor)) throw new TypeError();
++  return valor;
++}
++
++function prepararEntrada(peticion: PeticionChat, modelo: string) {
++  try {
++    if (peticion.system === PLANNER_SYSTEM) return;
++    const propia = structuredClone(peticion);
++    // Misma cota en bytes y margen del proveedor que en eval/run.ts.
++    const entradaEstimada = Buffer.byteLength(JSON.stringify(propia, datoAislado)) + Buffer.byteLength(JSON.stringify(modelo)) + 1024;
++    const paraContar = entradaEstimada > limite ? structuredClone(propia) : undefined;
++    return { propia, entradaEstimada, paraContar };
++  } catch {
++    throw falloContador('instantanea_invalida');
++  }
++}
++
++async function comprobarRecuento(
++  contar: ContarEntradaChat | undefined, modelo: string, copia: PeticionChat, entradaEstimada: number,
++) {
++  if (!contar) throw falloContador('no_disponible', entradaEstimada);
++  let tokensEntrada: number;
++  try {
++    tokensEntrada = await contar(modelo, copia);
++  } catch {
++    throw falloContador('fallo_contador', entradaEstimada);
++  }
++  if (!Number.isSafeInteger(tokensEntrada) || tokensEntrada < 0) {
++    throw falloContador('recuento_invalido', entradaEstimada);
++  }
++  if (tokensEntrada > limite) {
++    throw new LlmUnavailableError('La entrada supera el límite de la consulta', {
++      sitio: 'cota_entrada', clase: 'tokens_contados', estadoHttp: null, entradaEstimada, limite, tokensEntrada,
++    });
++  }
++}
++
++export function limitarEntradaChat(llm: LlmProvider, modelo: string, contar?: ContarEntradaChat): LlmProvider {
++  return {
++    async complete(peticion) {
++      const entrada = prepararEntrada(peticion, modelo);
++      if (!entrada) return llm.complete(peticion);
++      const { propia, entradaEstimada, paraContar } = entrada;
++      if (paraContar) await comprobarRecuento(contar, modelo, paraContar, entradaEstimada);
++      return llm.complete(propia);
++    },
++  };
++}
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index 321fddc..0712096 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
+ import type { AnthropicClient } from '../../src/llm/anthropic';
+ import { createMemorySpendStore, type SpendReservation } from '../../src/llm/budget';
+ import { createFakeProvider } from '../../src/llm/fake';
++import { limitarEntradaChat } from '../../src/server/limite-entrada';
+ import {
+   ANTHROPIC_MODELOS_PERMITIDOS,
+   BudgetExceededError,
+@@ -558,3 +559,32 @@ test('Sonnet comparte el saldo consumido por Haiku', async () => {
+   await expect(redactor.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+   expect(f.create).toHaveBeenCalledTimes(1);
+ });
++
++test.each(['exceso', 'fallo', 'ausencia', 'inválido', 'circular', 'función'])(
++  'el corte por %s no reserva ni consume y mantiene el gasto anterior', { timeout: 35_000 }, async caso => {
++    const f = fixture();
++    const general = f.start();
++    await general.complete(args);
++    const anterior = await f.spend.totalEur();
++    expect(anterior).toBeGreaterThan(0);
++    f.reserve.mockClear();
++    f.create.mockClear();
++    f.settle.mockClear();
++    const p = { ...args, messages: [{ ...args.messages[0]!, content: 'a'.repeat(100_000) }] };
++    if (caso === 'circular') p.jsonSchema = { circular: p };
++    if (caso === 'función') p.jsonSchema = { valor: () => 'privado' };
++    const contar = vi.fn(async () => {
++      if (caso === 'fallo') throw new Error('privado');
++      return caso === 'inválido' ? -1 : 95_001;
++    });
++    const chat = limitarEntradaChat(general, env.LLM_MODEL, caso === 'ausencia' ? undefined : contar);
++    await expect(chat.complete(p)).rejects.toBeInstanceOf(LlmUnavailableError);
++    expect(contar).toHaveBeenCalledTimes(['exceso', 'fallo', 'inválido'].includes(caso) ? 1 : 0);
++    expect(f.reserve).not.toHaveBeenCalled();
++    expect(f.create).not.toHaveBeenCalled();
++    expect(f.createBeta).not.toHaveBeenCalled();
++    expect(f.settle).not.toHaveBeenCalled();
++    expect(f.release).not.toHaveBeenCalled();
++    expect(await f.spend.totalEur()).toBe(anterior);
++  },
++);
+diff --git a/tests/server/deps.test.ts b/tests/server/deps.test.ts
+index 8d3e5dc..158aae0 100644
+--- a/tests/server/deps.test.ts
++++ b/tests/server/deps.test.ts
+@@ -1,4 +1,8 @@
+ import { describe, expect, it, vi } from 'vitest';
++import * as anthropic from '../../src/llm/anthropic';
++import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
++import { WRITER_SYSTEM } from '../../src/pipeline/prompts';
++import type { LlmProvider } from '../../src/llm/provider';
+ import * as local from '../../src/sources/boe/local';
+ import * as pipeline from '../../src/pipeline/run';
+ import { crearChatHandler, hoyEnMadrid, leerConfig, leerEsfuerzoRedactor, leerImplicacion, leerVerificador } from '../../src/server/deps';
+@@ -53,6 +57,86 @@ describe('leerVerificador', () => {
+ });
+ 
+ describe('crearChatHandler', () => {
++  const grande: Parameters<LlmProvider['complete']>[0] = {
++    system: WRITER_SYSTEM, messages: [{ role: 'user', content: 'x'.repeat(200 * 1024) }], maxTokens: 4000,
++  };
++
++  it('sin contador bloquea la redacción grande antes de generar', { timeout: 35_000 }, async () => {
++    const complete = vi.fn(async () => 'generado');
++    using proveedor = vi.spyOn(anthropic, 'createAnthropicProvider').mockReturnValue({ complete });
++    using crearRepo = vi.spyOn(local, 'createLocalBoeConnector');
++    using crearOrquestador = vi.spyOn(pipeline, 'createRunQuestion');
++    crearChatHandler(env, { fetch: vi.fn() });
++    const pool = crearRepo.mock.calls[0]![0];
++    try {
++      expect(proveedor).toHaveBeenCalledOnce();
++      await expect(crearOrquestador.mock.calls[0]![0].llmRedactor!.complete(grande)).rejects.toMatchObject({
++        causa: { sitio: 'contador_tokens', clase: 'no_disponible' },
++      });
++      expect(complete).not.toHaveBeenCalled();
++    } finally {
++      await pool.end();
++    }
++  });
++
++  it.each([undefined, 'claude-haiku-5-5'])('comparte una protección con redactor %s', { timeout: 35_000 }, async modelo => {
++    const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue('redacción');
++    using proveedor = vi.spyOn(anthropic, 'createAnthropicProvider').mockReturnValue({ complete });
++    using crearRepo = vi.spyOn(local, 'createLocalBoeConnector');
++    using crearOrquestador = vi.spyOn(pipeline, 'createRunQuestion');
++    const contarEntrada = vi.fn().mockResolvedValueOnce(95_000).mockRejectedValueOnce(new Error('privado'));
++    crearChatHandler({ ...env, LLM_REDACTOR_MODEL: modelo }, { fetch: vi.fn(), contarEntrada });
++    const pool = crearRepo.mock.calls[0]![0];
++    try {
++      const { llm, llmRedactor } = crearOrquestador.mock.calls[0]![0];
++      expect(proveedor).toHaveBeenCalledOnce();
++      expect(llmRedactor).toBe(llm);
++      await expect(llmRedactor!.complete(grande)).resolves.toBe('redacción');
++      expect(contarEntrada).toHaveBeenCalledExactlyOnceWith(env.LLM_MODEL, grande);
++      await expect(llm.complete(grande)).rejects.toMatchObject({
++        causa: { sitio: 'contador_tokens', clase: 'fallo_contador' },
++      });
++      expect(contarEntrada.mock.calls).toStrictEqual([[env.LLM_MODEL, grande], [env.LLM_MODEL, grande]]);
++      expect(complete).toHaveBeenCalledExactlyOnceWith(grande);
++    } finally {
++      await pool.end();
++    }
++  });
++
++  it('cuenta con el modelo y el esfuerzo de cada proveedor', { timeout: 35_000 }, async () => {
++    const general = vi.fn<LlmProvider['complete']>().mockResolvedValue('verificación');
++    const redactor = vi.fn<LlmProvider['complete']>().mockResolvedValue('redacción');
++    using proveedor = vi.spyOn(anthropic, 'createAnthropicProvider')
++      .mockReturnValueOnce({ complete: general }).mockReturnValueOnce({ complete: redactor });
++    using crearRepo = vi.spyOn(local, 'createLocalBoeConnector');
++    using crearOrquestador = vi.spyOn(pipeline, 'createRunQuestion');
++    const contarEntrada = vi.fn().mockResolvedValue(1);
++    const modelo = 'claude-sonnet-5-5';
++    crearChatHandler({
++      ...env, LLM_REDACTOR_MODEL: modelo, ESFUERZO_REDACTOR: 'high',
++      ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK: '2', ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK: '10',
++    }, { fetch: vi.fn(), contarEntrada });
++    const pool = crearRepo.mock.calls[0]![0];
++    try {
++      const { llm, llmRedactor, esfuerzoRedactor, maxEvidence } = crearOrquestador.mock.calls[0]![0];
++      expect(proveedor.mock.calls.map(([, , config]) => config.model)).toEqual([env.LLM_MODEL, modelo]);
++      expect(llmRedactor).not.toBe(llm);
++      expect(esfuerzoRedactor).toBe('high');
++      expect(maxEvidence).toBe(8);
++      const verificar: Parameters<LlmProvider['complete']>[0] = {
++        ...grande, system: VERIFIER_SYSTEM, maxTokens: 1000, effort: 'low',
++      };
++      const redactar = { ...grande, effort: esfuerzoRedactor };
++      await expect(llm.complete(verificar)).resolves.toBe('verificación');
++      await expect(llmRedactor!.complete(redactar)).resolves.toBe('redacción');
++      expect(contarEntrada.mock.calls).toStrictEqual([[env.LLM_MODEL, verificar], [modelo, redactar]]);
++      expect(general).toHaveBeenCalledExactlyOnceWith(verificar);
++      expect(redactor).toHaveBeenCalledExactlyOnceWith(redactar);
++    } finally {
++      await pool.end();
++    }
++  });
++
+   it.each([1, 50])('monta el chat con el conector local y un máximo de %i conexiones', async max => {
+     using crearRepo = vi.spyOn(local, 'createLocalBoeConnector');
+     using crearOrquestador = vi.spyOn(pipeline, 'createRunQuestion');
+diff --git a/tests/server/limite-entrada.test.ts b/tests/server/limite-entrada.test.ts
+new file mode 100644
+index 0000000..bba4c06
+--- /dev/null
++++ b/tests/server/limite-entrada.test.ts
+@@ -0,0 +1,244 @@
++// NUEVO-PORQUE: comprueba la cota por petición sin red y su efecto en cada etapa del chat.
++import { expect, test, vi } from 'vitest';
++import { limitarModeloEval } from '../../eval/run';
++import { parseIsoDate, type Block, type NormaMeta } from '../../src/domain/types';
++import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmProvider } from '../../src/llm/provider';
++import { IMPLICACION_SYSTEM } from '../../src/pipeline/implicacion';
++import { defaultPlan } from '../../src/pipeline/plan';
++import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
++import { createRunQuestion } from '../../src/pipeline/run';
++import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
++import { limitarEntradaChat, type ContarEntradaChat, type PeticionChat } from '../../src/server/limite-entrada';
++import type { SourceConnector } from '../../src/sources/types';
++
++const modelo = 'claude-haiku-5-5';
++const limite = 95_000;
++const mensaje = 'No se pudieron contar los tokens de entrada';
++const espera = { timeout: 35_000 };
++
++function estimar(p: PeticionChat) {
++  return Buffer.byteLength(JSON.stringify(p)) + Buffer.byteLength(JSON.stringify(modelo)) + 1024;
++}
++
++function peticion(bytes = 95_001, multibyte = false): PeticionChat {
++  const p: PeticionChat = {
++    system: WRITER_SYSTEM, maxTokens: 4000, effort: 'high',
++    messages: [{ role: 'user', content: 'inicio' }, { role: 'assistant', content: 'respuesta' },
++      { role: 'user', content: multibyte ? '¿ñ€?'.repeat(8000) : '' }],
++    jsonSchema: { type: 'object', properties: { cita: { type: 'string' } } },
++  };
++  p.messages[2]!.content += 'x'.repeat(bytes - estimar(p));
++  return p;
++}
++
++test.each([
++  [94_999, 95_001], [95_000, 95_001], [95_001, 0],
++  [95_001, 94_999], [95_001, 95_000], [95_001, 95_001],
++] as const)('redacción con estimación %i y contador de prueba %i', espera, async (bytes, tokensEntrada) => {
++  for (const multibyte of [false, true]) {
++    const p = peticion(bytes, multibyte);
++    const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue('texto');
++    const contar = vi.fn<ContarEntradaChat>().mockResolvedValue(tokensEntrada);
++    const chat = limitarEntradaChat({ complete }, modelo, contar);
++    const original = structuredClone(p);
++    const promesa = chat.complete(p);
++    const excede = bytes > limite && tokensEntrada > limite;
++    if (excede) {
++      await expect(promesa).rejects.toMatchObject({
++        message: 'La entrada supera el límite de la consulta',
++        causa: { sitio: 'cota_entrada', clase: 'tokens_contados', estadoHttp: null, entradaEstimada: bytes, limite, tokensEntrada },
++      });
++    } else {
++      await expect(promesa).resolves.toBe('texto');
++    }
++    expect(contar.mock.calls).toStrictEqual(bytes > limite ? [[modelo, original]] : []);
++    expect(complete.mock.calls).toStrictEqual(excede ? [] : [[original]]);
++    if (bytes > limite && !excede) expect(contar).toHaveBeenCalledBefore(complete);
++
++    const generarEval = vi.fn<LlmProvider['complete']>().mockResolvedValue('texto');
++    const contarEval = vi.fn<(p: PeticionChat) => Promise<number>>().mockResolvedValue(tokensEntrada);
++    const control = limitarModeloEval({ complete: generarEval }, modelo, contarEval).complete(original);
++    if (excede) await expect(control).rejects.toMatchObject({ causa: { sitio: 'cota_entrada' } });
++    else await expect(control).resolves.toBe('texto');
++    expect(generarEval.mock.calls).toStrictEqual(complete.mock.calls);
++    expect(contarEval.mock.calls).toStrictEqual(contar.mock.calls.map(([, solicitud]) => [solicitud]));
++  }
++});
++
++test('solo el sistema exacto del planificador delega sin estimar', espera, async () => {
++  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue('plan');
++  const contar = vi.fn<ContarEntradaChat>().mockResolvedValue(95_001);
++  const chat = limitarEntradaChat({ complete }, modelo, contar);
++  const p = { ...peticion(200_000), system: PLANNER_SYSTEM, jsonSchema: { noSerializable: 1n } };
++  await expect(chat.complete(p)).resolves.toBe('plan');
++  expect(complete.mock.calls[0]![0]).toBe(p);
++  expect(contar).not.toHaveBeenCalled();
++  const similar = { ...peticion(200_000), system: PLANNER_SYSTEM + ' ' };
++  await expect(chat.complete(similar)).rejects.toBeInstanceOf(LlmUnavailableError);
++  expect(contar).toHaveBeenCalledExactlyOnceWith(modelo, similar);
++  expect(complete).toHaveBeenCalledOnce();
++});
++
++function alterar(p: PeticionChat) {
++  p.messages[0]!.content = 'cambio';
++  p.messages.push({ role: 'user', content: 'otro' });
++  const properties = p.jsonSchema?.properties;
++  if (properties && typeof properties === 'object' && 'cita' in properties) {
++    Object.assign(properties.cita ?? {}, { type: 'number' });
++  }
++  p.maxTokens = 1;
++  p.effort = 'low';
++}
++
++test.each(['llamador', 'contador'])('aísla cambios del %s durante la espera', espera, async origen => {
++  const p = peticion();
++  const inicial = structuredClone(p);
++  const diferido = Promise.withResolvers<number>();
++  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue('texto');
++  const alEntrar: PeticionChat[] = [];
++  const contar = vi.fn<ContarEntradaChat>((_modelo, copia) => {
++    alEntrar.push(structuredClone(copia));
++    return diferido.promise;
++  });
++  const pendiente = limitarEntradaChat({ complete }, modelo, contar).complete(p);
++  expect(alEntrar).toStrictEqual([inicial]);
++  expect(contar).toHaveBeenCalledExactlyOnceWith(modelo, inicial);
++  const delContador = contar.mock.calls[0]![1];
++  alterar(origen === 'llamador' ? p : delContador);
++  expect(origen === 'llamador' ? delContador : p).toStrictEqual(inicial);
++  expect(complete).not.toHaveBeenCalled();
++  diferido.resolve(95_000);
++  await expect(pendiente).resolves.toBe('texto');
++  expect(complete.mock.calls).toStrictEqual([[inicial]]);
++});
++
++const privado = Object.assign(new Error('texto privado'), { name: 'nombre privado', status: 403, headers: { dato: 'privado' } });
++
++async function comprobarFallo(promesa: Promise<string>, clase: string, entradaEstimada?: number) {
++  await expect(promesa).rejects.toBeInstanceOf(LlmUnavailableError);
++  await expect(promesa).rejects.toThrow(mensaje);
++  const error: unknown = await promesa.catch((e: unknown) => e);
++  if (!(error instanceof LlmUnavailableError)) throw new Error('Falta el error técnico');
++  expect(error.causa).toStrictEqual({
++    sitio: 'contador_tokens', clase, estadoHttp: null, limite,
++    ...(entradaEstimada === undefined ? {} : { entradaEstimada }),
++  });
++  expect(error.cause).toBeUndefined();
++  expect(error.message).toBe(mensaje);
++}
++
++test.each([-1, 0.1, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1])('descarta el recuento inválido %s', espera, async valor => {
++  const contar = vi.fn<ContarEntradaChat>().mockResolvedValue(valor);
++  const complete = vi.fn<LlmProvider['complete']>();
++  const p = peticion();
++  await comprobarFallo(limitarEntradaChat({ complete }, modelo, contar).complete(p), 'recuento_invalido', 95_001);
++  expect(contar).toHaveBeenCalledExactlyOnceWith(modelo, p);
++  expect(complete).not.toHaveBeenCalled();
++});
++
++test.each(['ausencia', 'excepción', 'rechazo'])('contador con %s', espera, async caso => {
++  const contar = vi.fn<ContarEntradaChat>(() => {
++    if (caso === 'excepción') throw privado;
++    return Promise.reject(privado);
++  });
++  const complete = vi.fn<LlmProvider['complete']>();
++  const falta = caso === 'ausencia';
++  const chat = limitarEntradaChat({ complete }, modelo, falta ? undefined : contar);
++  const p = peticion();
++  await comprobarFallo(chat.complete(p), falta ? 'no_disponible' : 'fallo_contador', 95_001);
++  expect(contar.mock.calls).toStrictEqual(falta ? [] : [[modelo, p]]);
++  expect(complete).not.toHaveBeenCalled();
++});
++
++test.each(['circular', 'función', 'lectura', 'memoria compartida', 'vista compartida'])('instantánea imposible por %s', espera, async caso => {
++  const p = peticion();
++  if (caso === 'circular') p.jsonSchema = { valor: p };
++  if (caso === 'función') p.jsonSchema = { valor: () => 'privado' };
++  if (caso === 'lectura') Object.defineProperty(p, 'system', { get() { throw privado; } });
++  if (caso === 'memoria compartida') p.jsonSchema = { valor: new SharedArrayBuffer(1) };
++  if (caso === 'vista compartida') p.jsonSchema = { valor: new Uint8Array(new SharedArrayBuffer(1)) };
++  const contar = vi.fn<ContarEntradaChat>();
++  const complete = vi.fn<LlmProvider['complete']>();
++  await comprobarFallo(limitarEntradaChat({ complete }, modelo, contar).complete(p), 'instantanea_invalida');
++  expect(contar).not.toHaveBeenCalled();
++  expect(complete).not.toHaveBeenCalled();
++});
++
++test.each([
++  new BudgetExceededError(), new LlmRefusalError(),
++  new LlmUnavailableError('generación', { sitio: 'conexion', clase: 'sin_servicio', estadoHttp: 503 }),
++])('propaga intacto el error de generación %#', espera, async error => {
++  const contar = vi.fn<ContarEntradaChat>().mockResolvedValue(0);
++  const complete = vi.fn<LlmProvider['complete']>().mockRejectedValue(error);
++  const p = peticion();
++  await expect(limitarEntradaChat({ complete }, modelo, contar).complete(p)).rejects.toBe(error);
++  expect(contar).toHaveBeenCalledExactlyOnceWith(modelo, p);
++  expect(complete).toHaveBeenCalledExactlyOnceWith(p);
++  expect(contar).toHaveBeenCalledBefore(complete);
++});
++
++const fecha = parseIsoDate('2026-12-11');
++const fragmento = 'El contrato de alquiler requiere consentimiento de las partes';
++
++function fuente(text: string): SourceConnector {
++  const norma: NormaMeta = {
++    source: 'boe', id: 'sintetica', titulo: 'Alquiler', rango: 'Ley', ambito: 'civil',
++    fechaVigencia: fecha, vigenciaAgotada: false, fechaDerogacion: null, anulada: false,
++    fechaActualizacion: fecha, url: 'https://example.invalid/', urlEli: null,
++  };
++  const bloque: Block = {
++    source: 'boe', normaId: norma.id, blockId: 'a1', titulo: 'Artículo 1. Alquiler',
++    versions: [{ idNorma: norma.id, fechaPublicacion: fecha, fechaVigencia: fecha, text }],
++  };
++  return {
++    source: 'boe', search: async () => [norma], getMetadata: async () => norma,
++    getIndex: async () => [bloque], getBlock: async () => bloque, getFullText: async () => [bloque],
++  };
++}
++
++const etapas = [
++  { nombre: 'verificación', sistema: VERIFIER_SYSTEM, previas: [PLANNER_SYSTEM] },
++  { nombre: 'redacción', sistema: WRITER_SYSTEM, previas: [PLANNER_SYSTEM, VERIFIER_SYSTEM] },
++  { nombre: 'implicación', sistema: IMPLICACION_SYSTEM, previas: [PLANNER_SYSTEM, VERIFIER_SYSTEM, WRITER_SYSTEM] },
++];
++
++for (const exceso of [true, false]) {
++  const sitio = exceso ? 'cota_entrada' : 'contador_tokens';
++  test.each(etapas)(`abstención por ${sitio} en $nombre`, espera, async ({ sistema, previas }) => {
++    const question = '¿Qué requiere el contrato de alquiler?';
++    const relleno = 'x'.repeat(100_000);
++    const implicacion = sistema === IMPLICACION_SYSTEM;
++    const texto = implicacion ? fragmento : fragmento + ' ' + relleno;
++    const borrador = (implicacion ? relleno + ' ' : '') + '«' + fragmento + '» [E1]';
++    const complete = vi.fn<LlmProvider['complete']>(async ({ system }) => {
++      if (system === PLANNER_SYSTEM) return JSON.stringify(defaultPlan(question, fecha));
++      if (system === VERIFIER_SYSTEM) return JSON.stringify({ responde: true, refs: ['E1'], motivo: 'literal', fragmento });
++      return borrador;
++    });
++    const contar = vi.fn<ContarEntradaChat>(async (_, p) => {
++      if (p.system !== sistema) return 100;
++      if (!exceso) throw privado;
++      return 95_001;
++    });
++    const ejecutar = createRunQuestion({
++      llm: limitarEntradaChat({ complete }, modelo, contar),
++      llmRedactor: limitarEntradaChat({ complete }, 'claude-sonnet-5-5', contar),
++      connectors: [fuente(texto)], today: () => fecha, failedRatioThreshold: 0.3, maxEvidence: 8,
++      verificador: true, implicacion: true,
++    });
++    const resultado = await ejecutar({ question, history: [] }, vi.fn());
++    const sistemas = sistema === WRITER_SYSTEM ? [VERIFIER_SYSTEM, WRITER_SYSTEM] : [sistema];
++    expect(contar.mock.calls.map(([m, p]) => [m, p.system])).toStrictEqual(
++      sistemas.map(s => [s === WRITER_SYSTEM ? 'claude-sonnet-5-5' : modelo, s]),
++    );
++    expect(complete.mock.calls.map(([p]) => p.system)).toStrictEqual(previas);
++    expect(resultado).toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible' });
++    if (resultado.kind !== 'abstention') throw new Error('Falta la abstención');
++    const [efectivo, solicitud] = contar.mock.calls.at(-1)!;
++    expect(resultado.causaTecnica).toStrictEqual({
++      sitio, estadoHttp: null, limite, clase: exceso ? 'tokens_contados' : 'fallo_contador',
++      entradaEstimada: Buffer.byteLength(JSON.stringify(solicitud)) + Buffer.byteLength(JSON.stringify(efectivo)) + 1024,
++      ...(exceso ? { tokensEntrada: 95_001 } : {}),
++    });
++  });
++}

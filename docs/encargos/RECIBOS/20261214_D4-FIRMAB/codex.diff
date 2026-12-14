@@ -1,0 +1,1345 @@
+diff --git a/web/componentes/redaccion/Exportar.tsx b/web/componentes/redaccion/Exportar.tsx
+index 13712d3..e23e45d 100644
+--- a/web/componentes/redaccion/Exportar.tsx
++++ b/web/componentes/redaccion/Exportar.tsx
+@@ -1,4 +1,5 @@
+-import { useRef, useState } from "react";
++import { useLayoutEffect, useRef, useState, type RefObject } from "react";
++import { ErrorDeImpresion, vistaEscrito } from "../../lib/redaccion/impresion";
+ import { z } from "zod";
+ import { ArrowDownToLine, FileText, FilePenLine } from "lucide-react";
+ import { Destinos } from "../integraciones/Destinos";
+@@ -17,10 +18,10 @@ type Props = {
+   nube: EstadoCopia;
+ };
+ 
+-function guardar(datos: Blob, formato: Formato) {
++function guardar(datos: Blob, formato: Formato, paraFirma = false) {
+   const enlace = document.createElement("a");
+   enlace.href = URL.createObjectURL(datos);
+-  enlace.download = "escrito." + formato;
++  enlace.download = paraFirma ? "escrito-para-firmar.pdf" : "escrito." + formato;
+   document.body.append(enlace);
+   enlace.click();
+   enlace.remove();
+@@ -31,11 +32,36 @@ function detalle(n: number) {
+   return n === 1 ? "1 nota al pie" : n + " notas al pie";
+ }
+ 
+-function useDescarga(id: string, escrito: Escrito) {
++function validarPdf(r: Response) {
++  const tipo = r.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
++  if (r.status !== 200 || tipo !== "application/pdf") throw Error();
++}
++
++async function leerRespuesta(r: Response, paraFirma: boolean) {
++  if (!r.ok) return error.parse(await r.json()).message;
++  if (paraFirma) validarPdf(r);
++  const datos = await r.blob();
++  if (paraFirma && !datos.size) throw Error();
++  return datos;
++}
++
++type Ventana = RefObject<HTMLDialogElement | null>;
++type Descarga = {
++  ventana: Ventana;
++  sesion: AbortSignal;
++  esperar: (pendiente: boolean) => void;
++};
++function useDescarga(id: string, escrito: Escrito, { ventana, sesion, esperar }: Descarga) {
+   const [aviso, avisar] = useState("");
+   const [estado, anunciar] = useState("");
+-  const [pendiente, esperar] = useState(false);
+   const actual = useRef<AbortController | null>(null);
++  useLayoutEffect(
++    () => () => {
++      actual.current?.abort();
++      esperar(false);
++    },
++    [esperar],
++  );
+   function limpiar() {
+     actual.current?.abort();
+     actual.current = null;
+@@ -43,10 +69,13 @@ function useDescarga(id: string, escrito: Escrito) {
+     anunciar("");
+     esperar(false);
+   }
+-  async function descargar(formato: Formato) {
+-    if (actual.current) return;
++  const disponible = () => !sesion.aborted && !actual.current && ventana.current?.open;
++  async function descargar(formato: Formato, paraFirma = false) {
++    if (!disponible()) return;
+     const control = new AbortController();
+     actual.current = control;
++    const signal = AbortSignal.any([sesion, control.signal]);
++    const vigente = () => !signal.aborted && actual.current === control && ventana.current?.open;
+     esperar(true);
+     avisar("");
+     anunciar("Preparando " + etiquetas[formato] + "…");
+@@ -55,45 +84,290 @@ function useDescarga(id: string, escrito: Escrito) {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({ escrito, formato }),
+-        signal: control.signal,
++        signal,
+       });
+-      if (!r.ok) {
+-        const fallo = error.parse(await r.json());
+-        if (control.signal.aborted) return;
+-        avisar(fallo.message);
++      if (!vigente()) return;
++      const datos = await leerRespuesta(r, paraFirma);
++      if (!vigente()) return;
++      if (typeof datos === "string") {
++        avisar(datos);
+         anunciar("");
+         return;
+       }
+-      const datos = await r.blob();
+-      if (control.signal.aborted) return;
+-      guardar(datos, formato);
+-      anunciar("Se ha iniciado la descarga de escrito." + formato + ".");
++      guardar(datos, formato, paraFirma);
++      anunciar(
++        paraFirma
++          ? "Se ha iniciado la descarga del PDF sin firmar."
++          : "Se ha iniciado la descarga de escrito." + formato + ".",
++      );
+     } catch {
+-      if (control.signal.aborted) return;
++      if (!vigente()) return;
+       avisar("No se pudo preparar la descarga. Conserve el escrito y vuelva a intentarlo.");
+       anunciar("");
+     } finally {
+-      if (actual.current === control) {
++      if (vigente()) {
+         actual.current = null;
+         esperar(false);
+       }
+     }
+   }
+-  return { aviso, estado, pendiente, limpiar, descargar };
++  return { aviso, estado, limpiar, descargar };
+ }
+ 
+-export function Exportar({ id, escrito, documento, ocupado, nube }: Props) {
+-  const ventana = useDialogo();
++function vista(documento: DocumentoEscrito) {
++  try {
++    return vistaEscrito(documento);
++  } catch (e) {
++    if (e instanceof ErrorDeImpresion) return e.message;
++    throw e;
++  }
++}
++function Revision({
++  partes,
++  volver,
++  confirmar,
++  pendiente,
++}: {
++  partes: ReturnType<typeof vista>;
++  volver: () => void;
++  confirmar: () => void;
++  pendiente: boolean;
++}) {
++  const titulo = useRef<HTMLHeadingElement>(null);
++  useLayoutEffect(() => {
++    titulo.current?.focus();
++  }, []);
++  return (
++    <>
++      <h3 ref={titulo} tabIndex={-1}>
++        PDF sin firmar
++      </h3>
++      {typeof partes === "string" ? (
++        <p role="alert" className="error">
++          {partes}
++        </p>
++      ) : (
++        <>
++          <p className="alcance-exportar">
++            Está revisando el texto, incluidos los cambios sin guardar. Se excluyen los adjuntos. La
++            fecha de la copia puede cambiar al exportar. Compruebe las referencias y la fecha en el
++            PDF descargado antes de firmarlo.
++          </p>
++          <section
++            className="prueba-copia"
++            aria-label="Texto y referencias"
++            tabIndex={0}
++            style={{ overflowWrap: "anywhere" }}
++          >
++            {partes.map((p, i) => (
++              <div key={i}>
++                {p.tipo === "titulo" || p.tipo === "apartado" ? (
++                  <strong>{p.texto}</strong>
++                ) : (
++                  <p>{p.texto}</p>
++                )}
++                {p.nota && (
++                  <p className="ayuda">
++                    {p.nota.numero}. {p.nota.referencia}
++                  </p>
++                )}
++              </div>
++            ))}
++          </section>
++          <p className="alcance-exportar">
++            El PDF se descarga sin firma. Ábralo en AutoFirma, revíselo, fírmelo con su certificado
++            y valide el resultado antes de entregarlo.
++          </p>
++        </>
++      )}
++      <div className="formatos-escrito">
++        <button onClick={volver}>Volver</button>
++        {typeof partes !== "string" && (
++          <button disabled={pendiente} onClick={confirmar}>
++            Confirmar y descargar PDF sin firmar
++          </button>
++        )}
++      </div>
++    </>
++  );
++}
++
++type Local = Descarga & {
++  id: string;
++  escrito: Escrito;
++  documento: DocumentoEscrito;
++  apartados: number;
++  bloqueado: boolean;
++};
++function Local({ id, escrito, documento, apartados, bloqueado, ...descarga }: Local) {
++  const { aviso, estado, limpiar, descargar } = useDescarga(id, escrito, descarga);
++  const [revision, revisar] = useState(false);
++  const preparar = useRef<HTMLButtonElement>(null);
++  const recuperar = useRef(false);
++  useLayoutEffect(() => {
++    if (!revision && recuperar.current) {
++      preparar.current?.focus();
++      recuperar.current = false;
++    }
++  }, [revision]);
++  function volver() {
++    limpiar();
++    recuperar.current = true;
++    revisar(false);
++  }
++  return (
++    <>
++      {revision ? (
++        <Revision
++          partes={vista(documento)}
++          volver={volver}
++          confirmar={() => descargar("pdf", true)}
++          pendiente={bloqueado}
++        />
++      ) : (
++        <>
++          <div className="resumen-exportar">
++            <h3>{documento.titulo}</h3>
++            <p>
++              {apartados === 1 ? "1 apartado" : apartados + " apartados"} ·{" "}
++              {detalle(documento.notas.length)}
++            </p>
++          </div>
++          <p className="alcance-exportar">
++            Descargará el escrito tal como lo ve, incluidos los cambios sin guardar. Los documentos
++            adjuntos quedan en el expediente.
++          </p>
++          <div className="formatos-escrito">
++            <button disabled={bloqueado} onClick={() => descargar("docx")}>
++              <FilePenLine size={24} aria-hidden="true" />
++              <span>
++                <strong>Exportar a Word</strong>
++                <small>Para seguir editando · .docx</small>
++              </span>
++              <ArrowDownToLine size={19} aria-hidden="true" />
++            </button>
++            <button disabled={bloqueado} onClick={() => descargar("pdf")}>
++              <FileText size={24} aria-hidden="true" />
++              <span>
++                <strong>Exportar a PDF</strong>
++                <small>Para imprimir en A4 · .pdf</small>
++              </span>
++              <ArrowDownToLine size={19} aria-hidden="true" />
++            </button>
++            <button
++              ref={preparar}
++              disabled={bloqueado}
++              onClick={() => {
++                limpiar();
++                revisar(true);
++              }}
++            >
++              <FilePenLine size={24} aria-hidden="true" />
++              <span>
++                <strong>Preparar para AutoFirma</strong>
++              </span>
++            </button>
++          </div>
++        </>
++      )}
++      <p role="status">{estado}</p>
++      {aviso && (
++        <p role="alert" className="error">
++          {aviso}
++        </p>
++      )}
++    </>
++  );
++}
++
++type Opciones = Props & {
++  ventana: Ventana;
++  sesion: AbortSignal;
++  apartados: number;
++  enCurso: boolean;
++  ocupar: (valor: boolean) => void;
++};
++function Opciones({
++  id,
++  escrito,
++  documento,
++  nube,
++  ocupado,
++  ventana,
++  sesion,
++  apartados,
++  enCurso,
++  ocupar,
++}: Opciones) {
+   const [medio, elegir] = useState("local");
+-  const [enCurso, ocupar] = useState(false);
++  const [pendiente, esperar] = useState(false);
+   const destino = nube.editores.find((s) => s.servicio === medio);
+-  const { aviso, estado, pendiente, limpiar, descargar } = useDescarga(id, escrito);
+-  const apartados = documento.apartados.filter((a) => a.tramos.some((t) => t.texto.trim() || t.cita));
++  const operacion = pendiente || enCurso;
++  const bloqueado = operacion || ocupado || !apartados;
++  // Solo la preparación local depende de estos valores. El selector y la
++  // copia conservan su instancia al pasar de un servicio a otro.
++  const clave =
++    medio === "local"
++      ? JSON.stringify([
++          id,
++          escrito,
++          vista(documento),
++          ocupado,
++          nube.acceso,
++          nube.compartido,
++          nube.version,
++        ])
++      : null;
++  return (
++    <>
++      {nube.editores.length > 0 && (
++        <Destinos
++          opciones={[{ nombre: "Descargar", servicio: "local" }, ...nube.editores]}
++          valor={medio}
++          elegir={elegir}
++          ocupada={operacion}
++        />
++      )}
++      {destino ? (
++        <Copia
++          id={id}
++          documento={documento}
++          estado={nube}
++          destino={destino}
++          ocupada={enCurso}
++          ocupar={ocupar}
++        />
++      ) : (
++        medio === "local" && (
++          <Local
++            key={clave}
++            {...{ id, escrito, documento, apartados, bloqueado, ventana, sesion, esperar }}
++          />
++        )
++      )}
++    </>
++  );
++}
++
++export function Exportar(props: Props) {
++  const { documento, ocupado, nube } = props;
++  const ventana = useDialogo();
++  const [enCurso, ocupar] = useState(false);
++  const [sesion, mostrar] = useState<{ numero: number; control: AbortController } | null>(null);
++  const numero = useRef(0);
++  const apartados = documento.apartados.filter((a) =>
++    a.tramos.some((t) => t.texto.trim() || t.cita),
++  );
+   return (
+     <>
+       <button
+         className="boton primario"
+-        onClick={ventana.abrir}
++        onClick={() => {
++          // El evento close anterior puede llegar después de showModal().
++          sesion?.control.abort();
++          mostrar({ numero: ++numero.current, control: new AbortController() });
++          ventana.abrir();
++        }}
+         disabled={ocupado || enCurso || !apartados.length}
+         aria-haspopup="dialog"
+       >
+@@ -103,68 +377,26 @@ export function Exportar({ id, escrito, documento, ocupado, nube }: Props) {
+         titulo="Exportar escrito"
+         referencia={ventana.referencia}
+         clase={
+-          nube.editores.length ? "ventana-exportar cuenta-dialogo ventana-copia" : "ventana-exportar"
++          nube.editores.length
++            ? "ventana-exportar cuenta-dialogo ventana-copia"
++            : "ventana-exportar"
+         }
+         alCerrar={() => {
+-          limpiar();
+-          elegir("local");
++          if (ventana.referencia.current?.open) return;
++          sesion?.control.abort();
++          mostrar(null);
+         }}
+       >
+-        {nube.editores.length > 0 && (
+-          <Destinos
+-            opciones={[{ nombre: "Descargar", servicio: "local" }, ...nube.editores]}
+-            valor={medio}
+-            elegir={elegir}
+-            ocupada={pendiente || enCurso}
+-          />
+-        )}
+-        {destino ? (
+-          <Copia
+-            id={id}
+-            documento={documento}
+-            estado={nube}
+-            destino={destino}
+-            ocupada={enCurso}
++        {sesion && (
++          <Opciones
++            key={sesion.numero}
++            {...props}
++            ventana={ventana.referencia}
++            apartados={apartados.length}
++            sesion={sesion.control.signal}
++            enCurso={enCurso}
+             ocupar={ocupar}
+           />
+-        ) : (
+-          <>
+-            <div className="resumen-exportar">
+-              <h3>{documento.titulo}</h3>
+-              <p>
+-                {apartados.length === 1 ? "1 apartado" : apartados.length + " apartados"} ·{" "}
+-                {detalle(documento.notas.length)}
+-              </p>
+-            </div>
+-            <p className="alcance-exportar">
+-              Descargará el escrito tal como lo ve, incluidos los cambios sin guardar. Los documentos
+-              adjuntos quedan en el expediente.
+-            </p>
+-            <div className="formatos-escrito">
+-              <button disabled={pendiente} onClick={() => descargar("docx")}>
+-                <FilePenLine size={24} aria-hidden="true" />
+-                <span>
+-                  <strong>Exportar a Word</strong>
+-                  <small>Para seguir editando · .docx</small>
+-                </span>
+-                <ArrowDownToLine size={19} aria-hidden="true" />
+-              </button>
+-              <button disabled={pendiente} onClick={() => descargar("pdf")}>
+-                <FileText size={24} aria-hidden="true" />
+-                <span>
+-                  <strong>Exportar a PDF</strong>
+-                  <small>Para imprimir en A4 · .pdf</small>
+-                </span>
+-                <ArrowDownToLine size={19} aria-hidden="true" />
+-              </button>
+-            </div>
+-            <p role="status">{estado}</p>
+-            {aviso && (
+-              <p role="alert" className="error">
+-                {aviso}
+-              </p>
+-            )}
+-          </>
+         )}
+       </Dialogo>
+     </>
+diff --git a/web/pruebas/firma.test.tsx b/web/pruebas/firma.test.tsx
+new file mode 100644
+index 0000000..d08606b
+--- /dev/null
++++ b/web/pruebas/firma.test.tsx
+@@ -0,0 +1,637 @@
++// @vitest-environment jsdom
++import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
++import { afterEach, beforeEach, expect, test, vi } from "vitest";
++import { Exportar } from "../componentes/redaccion/Exportar";
++import { readFileSync } from "node:fs";
++import { useState, type ComponentProps } from "react";
++import { nombreEnDestino, type OpcionEscrito } from "../lib/salidas/contrato";
++import { decodificar } from "../lib/chat/flujo";
++import { componer, insertar, reunirCitas, nuevoEscrito } from "../lib/redaccion/escrito";
++
++vi.mock("../componentes/redaccion/Copia", () => ({
++  // El alias de Copia no se resuelve en Vitest. El nombre pertenece al montaje
++  // y la revisión al destino, como en Copia y RevisionSalida.
++  Copia: function Copia({ destino }: { destino: OpcionEscrito }) {
++    const [nombre, nombrar] = useState("Escrito");
++    return (
++      <>
++        <label>
++          Nombre de la copia
++          <input value={nombre} onChange={(e) => nombrar(e.currentTarget.value)} />
++        </label>
++        <p>{nombreEnDestino(destino.servicio, nombre)}</p>
++        <RevisionDoble key={destino.servicio} />
++      </>
++    );
++  },
++}));
++function RevisionDoble() {
++  const [revisada, revisar] = useState(false);
++  return revisada ? (
++    <button>Autorizar copia</button>
++  ) : (
++    <button onClick={() => revisar(true)}>Revisar copia</button>
++  );
++}
++const pedir = vi.fn<typeof fetch>();
++const crear = vi.fn<(b: Blob) => string>(() => "blob:http://localhost/prueba");
++const revocar = vi.fn();
++const nombres: string[] = [];
++const pesada = { timeout: 35_000 };
++const preparar = "Preparar para AutoFirma";
++const confirmar = "Confirmar y descargar PDF sin firmar";
++
++const dialogo = HTMLDialogElement.prototype;
++const original = { showModal: dialogo.showModal, close: dialogo.close };
++beforeEach(() => {
++  vi.useFakeTimers();
++  pedir.mockReset();
++  nombres.length = 0;
++  vi.stubGlobal("fetch", pedir);
++  vi.stubGlobal(
++    "URL",
++    class extends URL {
++      static createObjectURL = crear;
++      static revokeObjectURL = revocar;
++    },
++  );
++  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
++    this: HTMLAnchorElement,
++  ) {
++    expect(this.isConnected).toBe(true);
++    expect(this.href).toBe("blob:http://localhost/prueba");
++    nombres.push(this.download);
++  });
++  dialogo.showModal = function () {
++    this.open = true;
++  };
++  dialogo.close = function () {
++    this.open = false;
++    this.dispatchEvent(new Event("close"));
++  };
++});
++afterEach(() => {
++  cleanup();
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  for (const [k, v] of Object.entries(original)) {
++    if (v) Reflect.set(dialogo, k, v);
++    else Reflect.deleteProperty(dialogo, k);
++  }
++  vi.unstubAllGlobals();
++  vi.clearAllMocks();
++});
++
++function ejemplo() {
++  const escrito = nuevoEscrito();
++  escrito.titulo = "Caso ficticio";
++  escrito.apartados[0][0].texto = "Cambio sin guardar";
++  return {
++    id: "asunto",
++    escrito,
++    documento: componer(escrito, []),
++    ocupado: false,
++    nube: { editores: [], acceso: "propio", compartido: false, version: null },
++  };
++}
++function abrir() {
++  fireEvent.click(screen.getByRole("button", { name: "Exportar" }));
++  return within(screen.getByRole("dialog", { name: "Exportar escrito" }));
++}
++function montar(props: ComponentProps<typeof Exportar> = ejemplo()) {
++  const vista = render(<Exportar {...props} />);
++  const d = abrir();
++  const boton = (name: string | RegExp) => d.getByRole<HTMLButtonElement>("button", { name });
++  const pulsar = (name: string | RegExp) => fireEvent.click(boton(name));
++  return { ...vista, d, boton, pulsar };
++}
++test("abrir y revisar para AutoFirma no descarga nada", pesada, () => {
++  const { pulsar, d } = montar();
++  expect(pedir).not.toHaveBeenCalled();
++  pulsar(preparar);
++  expect(d.getByRole("heading", { name: "PDF sin firmar" })).toBe(document.activeElement);
++  expect(d.getByText("Cambio sin guardar")).toBeTruthy();
++  expect(pedir).not.toHaveBeenCalled();
++  expect(crear).not.toHaveBeenCalled();
++});
++
++function pdf(tipo = "application/pdf", status = 200, cuerpo = "abc") {
++  return new Response(cuerpo, { status, headers: { "Content-Type": tipo } });
++}
++function diferir<T>() {
++  let resolver!: (v: T) => void;
++  let rechazar!: (error: Error) => void;
++  const promesa = new Promise<T>((r, fallo) => {
++    rechazar = fallo;
++    resolver = r;
++  });
++  return { promesa, resolver, rechazar };
++}
++function solicitud(i = 0) {
++  return pedir.mock.calls[i][1]!.signal!;
++}
++test("confirma una sola vez, conserva el blob y revoca el enlace al minuto", pesada, async () => {
++  const props = ejemplo();
++  const { pulsar, d, boton, rerender } = montar(props);
++  expect(d.getByText("1 apartado · Sin notas al pie")).toBeTruthy();
++  pulsar(preparar);
++  rerender(<Exportar {...structuredClone(props)} />);
++  const r = pdf("Application/PDF ; charset=binary");
++  const datos = new Blob(["x"]);
++  vi.spyOn(r, "blob").mockResolvedValue(datos);
++  const espera = diferir<Response>();
++  pedir.mockReturnValueOnce(espera.promesa);
++  act(() => {
++    pulsar(confirmar);
++    pulsar(confirmar);
++  });
++  expect(boton(confirmar).disabled).toBe(true);
++  expect(d.getByRole("status").textContent).toBe("Preparando PDF…");
++  expect(pedir).toHaveBeenCalledTimes(1);
++  expect(pedir).toHaveBeenCalledWith("/api/expedientes/asunto/exportar", {
++    method: "POST",
++    headers: { "Content-Type": "application/json" },
++    body: JSON.stringify({ escrito: props.escrito, formato: "pdf" }),
++    signal: expect.any(AbortSignal),
++  });
++  expect(solicitud().aborted).toBe(false);
++  await act(async () => espera.resolver(r));
++  expect(crear).toHaveBeenCalledTimes(1);
++  expect(crear.mock.calls[0].at(0)).toBe(datos);
++  expect(nombres).toEqual(["escrito-para-firmar.pdf"]);
++  expect(document.querySelector("a")).toBeNull();
++  expect(d.getByRole("status").textContent).toBe("Se ha iniciado la descarga del PDF sin firmar.");
++  vi.advanceTimersByTime(59999);
++  expect(revocar).not.toHaveBeenCalled();
++  vi.advanceTimersByTime(1);
++  expect(revocar).toHaveBeenCalledWith("blob:http://localhost/prueba");
++  expect(pedir).toHaveBeenCalledTimes(1);
++});
++
++test("revisión de varios apartados y notas sin datos privados", pesada, () => {
++  const props = ejemplo();
++  const id = "00000000-0000-4000-8000-000000000001";
++  const resultado = decodificar()(readFileSync("fixtures/chat-respuesta.sse"));
++  if (!resultado) throw Error();
++  const citas = reunirCitas([
++    {
++      id,
++      autor: "autor@ejemplo.test",
++      pregunta: "Pregunta privada",
++      resultado,
++    },
++  ]);
++  props.escrito.apartados[2][0].texto = "Fin";
++  props.escrito = insertar(props.escrito, { apartado: 0, tramo: 0, posicion: 99 }, citas[0].id);
++  props.documento = componer(props.escrito, citas);
++  const { d, pulsar, boton, rerender } = montar(props);
++  expect(d.getByText("2 apartados · 1 nota al pie")).toBeTruthy();
++  pulsar(preparar);
++  const fechadas = citas.map((c) => ({
++    ...c,
++    referencia: c.referencia + " · Copia actualizada el 9 de diciembre de 2026.",
++  }));
++  rerender(<Exportar {...props} documento={componer(props.escrito, fechadas)} />);
++  expect(d.queryByText(confirmar)).toBeNull();
++  props.escrito = insertar(props.escrito, { apartado: 2, tramo: 0, posicion: 99 }, citas[2].id);
++  props.documento = componer(props.escrito, citas);
++  rerender(<Exportar {...props} />);
++  expect(d.getByText("2 apartados · 2 notas al pie")).toBeTruthy();
++  pulsar(preparar);
++  const zona = d.getByRole("region", { name: "Texto y referencias" });
++  expect(zona.querySelector("strong")?.textContent).toBe("Caso ficticio");
++  expect(zona.querySelectorAll("strong")).toHaveLength(3);
++  expect(zona.tabIndex).toBe(0);
++  for (const texto of [
++    "Caso ficticio",
++    "Antecedentes",
++    "Cambio sin guardar",
++    "Conclusión",
++    "Fin",
++    "BOE-A-2026-20823",
++  ])
++    expect(zona.textContent).toContain(texto);
++  for (const n of props.documento.notas) {
++    expect(zona.textContent).toContain("«" + n.literal + "»");
++    expect(zona.textContent).toContain(n.numero + ". " + n.referencia);
++  }
++  for (const texto of [
++    id,
++    "Pregunta privada",
++    "autor@ejemplo.test",
++    props.documento.apartados[0].ayuda,
++    "Análisis",
++  ])
++    expect(zona.textContent).not.toContain(texto);
++  expect(d.getByText(/fecha de la copia puede cambiar/).textContent).toContain(
++    "referencias y la fecha",
++  );
++  expect(d.getByText(/en AutoFirma/).textContent).toMatch(/certificado.*valid/i);
++  pulsar("Volver");
++  expect(boton(preparar)).toBe(document.activeElement);
++  expect(pedir).not.toHaveBeenCalled();
++});
++test("el error de impresión permite volver, sin confirmación", pesada, () => {
++  const props = ejemplo();
++  props.escrito.apartados[0][0].texto = "x\n".repeat(2501);
++  props.documento = componer(props.escrito, []);
++  const { d, pulsar } = montar(props);
++  pulsar(preparar);
++  expect(d.getByRole("alert").textContent).toBe(
++    "El escrito tiene demasiados saltos de línea. Redúzcalos y vuelva a intentarlo.",
++  );
++  expect(d.queryByText(confirmar)).toBeNull();
++  pulsar("Volver");
++  expect(d.queryByRole("alert")).toBeNull();
++  expect(pedir).not.toHaveBeenCalled();
++});
++test("Word y PDF ordinarios conservan nombre y bloqueos", pesada, async () => {
++  const { d, pulsar, boton } = montar();
++  for (const [etiqueta, formato] of [
++    ["Word", "docx"],
++    ["PDF", "pdf"],
++  ]) {
++    pedir.mockResolvedValueOnce(pdf("application/octet-stream"));
++    await act(async () => {
++      pulsar(new RegExp("Exportar a " + etiqueta));
++    });
++    expect(nombres.at(-1)).toBe("escrito." + formato);
++    expect(d.getByRole("status").textContent).toBe(
++      "Se ha iniciado la descarga de escrito." + formato + ".",
++    );
++    expect(pedir.mock.calls.at(-1)?.[1]?.body).toBe(
++      JSON.stringify({ escrito: ejemplo().escrito, formato }),
++    );
++  }
++  pedir.mockReturnValueOnce(new Promise(() => {}));
++  pulsar(/Exportar a Word/);
++  expect(d.getByRole("status").textContent).toBe("Preparando Word…");
++  for (const nombre of [preparar, /Exportar a PDF/, /Exportar a Word/])
++    expect(boton(nombre).disabled).toBe(true);
++});
++function conEditores(): Props {
++  const props: Props = ejemplo();
++  props.nube.version = "v1";
++  props.nube.editores = [
++    { servicio: "docs", nombre: "Google Docs", activa: true, conectada: true },
++    { servicio: "word", nombre: "Word en OneDrive", activa: true, conectada: true },
++  ];
++  return props;
++}
++test("la nube conserva el nombre pero cada destino exige nueva revisión", pesada, () => {
++  const { d, pulsar } = montar(conEditores());
++  pulsar(preparar);
++  fireEvent.click(d.getByLabelText("Google Docs"));
++  expect(d.queryByText(preparar)).toBeNull();
++  expect(d.queryByText(confirmar)).toBeNull();
++  const campo = () => d.getByLabelText<HTMLInputElement>("Nombre de la copia");
++  fireEvent.change(campo(), { target: { value: "Informe de consulta" } });
++  expect(d.getByText("Informe de consulta")).toBeTruthy();
++  pulsar("Revisar copia");
++  expect(d.getByText("Autorizar copia")).toBeTruthy();
++  fireEvent.click(d.getByLabelText("Word en OneDrive"));
++  expect(campo().value).toBe("Informe de consulta");
++  expect(d.getByText("Informe de consulta.docx")).toBeTruthy();
++  expect(d.queryByText("Autorizar copia")).toBeNull();
++  expect(d.queryByText(preparar)).toBeNull();
++  expect(d.queryByText(confirmar)).toBeNull();
++  pulsar("Revisar copia");
++  fireEvent.click(d.getByLabelText("Google Docs"));
++  expect(d.queryByText("Autorizar copia")).toBeNull();
++  fireEvent.click(d.getByLabelText("Descargar"));
++  expect(d.queryByText(confirmar)).toBeNull();
++  pulsar(preparar);
++  expect(pedir).not.toHaveBeenCalled();
++});
++test("el radio seleccionado sigue conectado, marcado y con foco", pesada, () => {
++  const { d } = montar(conEditores());
++  for (const nombre of ["Google Docs", "Word en OneDrive", "Descargar"]) {
++    const radio = d.getByLabelText<HTMLInputElement>(nombre);
++    radio.focus();
++    fireEvent.click(radio);
++    expect(radio.isConnected, nombre).toBe(true);
++    expect(radio.checked).toBe(true);
++    expect(document.activeElement).toBe(radio);
++  }
++  expect(pedir).not.toHaveBeenCalled();
++});
++
++type Props = ComponentProps<typeof Exportar>;
++const cambios: [string, (p: Props) => void][] = [
++  [
++    "ocupado",
++    (p) => {
++      p.ocupado = true;
++    },
++  ],
++  [
++    "vacío",
++    (p) => {
++      p.escrito = nuevoEscrito();
++      p.documento = componer(p.escrito, []);
++    },
++  ],
++  [
++    "expediente",
++    (p) => {
++      p.id = "otro";
++    },
++  ],
++  [
++    "texto",
++    (p) => {
++      p.escrito.apartados[0][0].texto = "nuevo";
++    },
++  ],
++  [
++    "vista",
++    (p) => {
++      p.documento.titulo = "Otro";
++    },
++  ],
++  [
++    "acceso",
++    (p) => {
++      p.nube.acceso = "lectura";
++    },
++  ],
++  [
++    "compartido",
++    (p) => {
++      p.nube.compartido = true;
++    },
++  ],
++  [
++    "versión",
++    (p) => {
++      p.nube.version = "v2";
++    },
++  ],
++];
++test.each(cambios)(
++  "invalida antes y durante la petición al cambiar %s",
++  pesada,
++  async (nombre, cambiar) => {
++    const props = ejemplo();
++    const otro = ejemplo();
++    cambiar(otro);
++    const { pulsar, boton, d, rerender } = montar(props);
++    pulsar(preparar);
++    rerender(<Exportar {...otro} />);
++    expect(d.queryByText(confirmar)).toBeNull();
++    if (["ocupado", "vacío"].includes(nombre)) {
++      for (const n of [preparar, /Exportar a PDF/, /Exportar a Word/])
++        expect(boton(n).disabled).toBe(true);
++      expect(screen.getByText("Exportar").closest("button")?.disabled).toBe(true);
++    }
++    rerender(<Exportar {...props} />);
++    expect(pedir).not.toHaveBeenCalled();
++    pulsar(preparar);
++    const espera = diferir<Response>();
++    pedir.mockReturnValueOnce(espera.promesa);
++    pulsar(confirmar);
++    rerender(<Exportar {...otro} />);
++    expect(solicitud().aborted).toBe(true);
++    expect(d.queryByText(confirmar)).toBeNull();
++    rerender(<Exportar {...props} />);
++    expect(boton(preparar).disabled).toBe(false);
++    await act(async () => espera.resolver(pdf()));
++    expect(crear).not.toHaveBeenCalled();
++    expect(d.getByRole("status").textContent).toBe("");
++  },
++);
++test.each(["fetch", "blob", "Volver", "desmontar"])(
++  "descarta la respuesta anterior y respeta el bloqueo nuevo al cancelar en %s",
++  pesada,
++  async (fase) => {
++    const { pulsar, boton, d, unmount } = montar();
++    pulsar(preparar);
++    const primera = diferir<Response>(),
++      segunda = diferir<Response>(),
++      cuerpo = diferir<Blob>();
++    const r = pdf();
++    const leer = vi.spyOn(r, "blob").mockReturnValue(cuerpo.promesa);
++    pedir.mockReturnValueOnce(primera.promesa).mockReturnValueOnce(segunda.promesa);
++    pulsar(confirmar);
++    if (fase === "blob") {
++      await act(async () => primera.resolver(r));
++      expect(leer).toHaveBeenCalledOnce();
++    }
++    if (fase === "desmontar") unmount();
++    else if (fase === "Volver") pulsar("Volver");
++    else {
++      pulsar("Cerrar");
++      abrir();
++    }
++    expect(solicitud().aborted).toBe(true);
++    if (fase !== "desmontar") {
++      expect(d.queryByText(confirmar)).toBeNull();
++      pulsar(preparar);
++      pulsar(confirmar);
++    }
++    await act(async () => {
++      primera.resolver(r);
++      cuerpo.resolver(new Blob(["tarde"]));
++    });
++    if (fase !== "blob") expect(leer).not.toHaveBeenCalled();
++    expect(crear).not.toHaveBeenCalled();
++    if (fase === "desmontar") return;
++    expect(boton(confirmar).disabled).toBe(true);
++    expect(d.getByRole("status").textContent).toBe("Preparando PDF…");
++    expect(solicitud(1).aborted).toBe(false);
++    await act(async () => segunda.resolver(pdf()));
++    expect(nombres).toEqual(["escrito-para-firmar.pdf"]);
++  },
++);
++test("un rechazo tras Volver no publica un error en la revisión siguiente", pesada, async () => {
++  const { d, pulsar, boton } = montar();
++  const anterior = diferir<Response>();
++  const nueva = diferir<Response>();
++  pedir.mockReturnValueOnce(anterior.promesa).mockReturnValueOnce(nueva.promesa);
++  pulsar(preparar);
++  pulsar(confirmar);
++  pulsar("Volver");
++  pulsar(preparar);
++  pulsar(confirmar);
++  await act(async () => anterior.rechazar(Error("tardío")));
++  expect(d.queryByRole("alert")).toBeNull();
++  expect(d.getByRole("status").textContent).toBe("Preparando PDF…");
++  expect(boton(confirmar).disabled).toBe(true);
++  expect(solicitud(1).aborted).toBe(false);
++  await act(async () => nueva.resolver(pdf()));
++  expect(nombres).toEqual(["escrito-para-firmar.pdf"]);
++});
++
++function diferirCierre() {
++  dialogo.close = function () {
++    this.open = false;
++    setTimeout(() => this.dispatchEvent(new Event("close")), 0);
++  };
++}
++async function cerrarDurante(fase: string) {
++  diferirCierre();
++  const montaje = montar(conEditores());
++  const primera = diferir<Response>();
++  const cuerpo = diferir<Blob>();
++  const respuesta = pdf();
++  const leer = vi.spyOn(respuesta, "blob").mockReturnValue(cuerpo.promesa);
++  pedir.mockReturnValueOnce(primera.promesa);
++  montaje.pulsar(preparar);
++  montaje.pulsar(confirmar);
++  expect(pedir).toHaveBeenCalledOnce();
++  if (fase === "blob") {
++    await act(async () => primera.resolver(respuesta));
++    expect(leer).toHaveBeenCalledOnce();
++  } else expect(leer).not.toHaveBeenCalled();
++  expect(solicitud().aborted).toBe(false);
++  montaje.pulsar("Cerrar");
++  expect(screen.queryByRole("dialog")).toBeNull();
++  async function terminar(falla = false) {
++    await act(async () => {
++      if (falla) (fase === "blob" ? cuerpo : primera).rechazar(Error("tardío"));
++      else if (fase === "blob") cuerpo.resolver(new Blob(["anterior"]));
++      else primera.resolver(respuesta);
++    });
++    if (fase === "fetch") expect(leer).not.toHaveBeenCalled();
++    expect(crear).not.toHaveBeenCalled();
++    expect(nombres).toEqual([]);
++  }
++  return { ...montaje, terminar };
++}
++function entregarCierre() {
++  act(() => {
++    vi.advanceTimersByTime(0);
++  });
++}
++test.each(["fetch", "blob"])(
++  "reabrir durante %s cancela antes del evento y el cierre anterior deja las opciones utilizables",
++  pesada,
++  async (fase) => {
++    const { terminar, pulsar, boton, d } = await cerrarDurante(fase);
++    act(() => {
++      abrir();
++      // Antes de que React desmonte la preparación de la apertura anterior.
++      expect(solicitud().aborted).toBe(true);
++    });
++    expect(d.queryByText(confirmar)).toBeNull();
++    expect(boton(preparar).disabled).toBe(false);
++    await terminar();
++    entregarCierre();
++    expect(d.getByLabelText<HTMLInputElement>("Descargar").checked).toBe(true);
++    expect(d.getByRole("status").textContent).toBe("");
++    expect(d.queryByRole("alert")).toBeNull();
++    pulsar(preparar);
++    expect(boton(confirmar).disabled).toBe(false);
++    expect(pedir).toHaveBeenCalledOnce();
++  },
++);
++test.each(["fetch", "blob"])(
++  "el cierre diferido sin reapertura cancela durante %s",
++  pesada,
++  async (fase) => {
++    const { d, terminar } = await cerrarDurante(fase);
++    entregarCierre();
++    expect(solicitud().aborted).toBe(true);
++    expect(d.queryByText(confirmar)).toBeNull();
++    expect(d.queryByText("Preparando PDF…")).toBeNull();
++    await terminar();
++    expect(screen.queryByRole("dialog")).toBeNull();
++  },
++);
++test.each(["fetch", "blob"])(
++  "no descarga con el diálogo cerrado aunque termine %s antes del evento",
++  pesada,
++  async (fase) => {
++    const { terminar } = await cerrarDurante(fase);
++    await terminar();
++    entregarCierre();
++    expect(screen.queryByRole("dialog")).toBeNull();
++  },
++);
++test.each([
++  ["fetch", false],
++  ["fetch", true],
++  ["blob", false],
++  ["blob", true],
++] as const)(
++  "ni el cierre ni la continuación de %s (rechazo %s) alteran la segunda confirmación",
++  pesada,
++  async (fase, falla) => {
++    const { terminar, pulsar, boton, d } = await cerrarDurante(fase);
++    abrir();
++    expect(solicitud().aborted).toBe(true);
++    const segunda = diferir<Response>();
++    pedir.mockReturnValueOnce(segunda.promesa);
++    pulsar(preparar);
++    pulsar(confirmar);
++    expect(pedir).toHaveBeenCalledTimes(2);
++    await terminar(falla);
++    entregarCierre();
++    expect(boton(confirmar).disabled).toBe(true);
++    expect(d.getByRole("status").textContent).toBe("Preparando PDF…");
++    expect(d.queryByRole("alert")).toBeNull();
++    expect(solicitud(1).aborted).toBe(false);
++    const datos = new Blob(["segunda"]);
++    const r = pdf();
++    vi.spyOn(r, "blob").mockResolvedValue(datos);
++    await act(async () => segunda.resolver(r));
++    expect(crear).toHaveBeenCalledOnce();
++    expect(crear.mock.calls[0][0]).toBe(datos);
++    expect(nombres).toEqual(["escrito-para-firmar.pdf"]);
++  },
++);
++test("reabrir desde una nube vuelve a Descargar sin revisar", pesada, () => {
++  diferirCierre();
++  const { d, pulsar } = montar(conEditores());
++  fireEvent.click(d.getByLabelText("Google Docs"));
++  pulsar("Revisar copia");
++  pulsar("Cerrar");
++  abrir();
++  expect(d.getByLabelText<HTMLInputElement>("Descargar").checked).toBe(true);
++  entregarCierre();
++  expect(d.queryByText(confirmar)).toBeNull();
++  pulsar(preparar);
++  expect(pedir).not.toHaveBeenCalled();
++});
++
++const neutro = "No se pudo preparar la descarga. Conserve el escrito y vuelva a intentarlo.";
++const fallos: [string, () => Response, string][] = [
++  ...[400, 401, 403, 404, 422].map((status): [string, () => Response, string] => [
++    String(status),
++    () => Response.json({ message: "Aviso " + status }, { status }),
++    "Aviso " + status,
++  ]),
++  [
++    "red",
++    () => {
++      throw Error("interno");
++    },
++    neutro,
++  ],
++  ["JSON", () => pdf("text/html", 400), neutro],
++  ["esquema", () => Response.json({ message: 42 }, { status: 403 }), neutro],
++  ["tipo", () => pdf("application/pdfx"), neutro],
++  ["sin tipo", () => pdf(""), neutro],
++  ["parcial", () => pdf("application/pdf", 206), neutro],
++  ["vacío", () => pdf("application/pdf", 200, ""), neutro],
++];
++test.each(fallos)(
++  "avisa y permite confirmar de nuevo tras fallo %s",
++  pesada,
++  async (_, fallar, aviso) => {
++    const { d, pulsar } = montar();
++    pedir.mockImplementationOnce(async () => fallar()).mockResolvedValueOnce(pdf());
++    pulsar(preparar);
++    await act(async () => {
++      pulsar(confirmar);
++    });
++    expect(d.getByRole("alert").textContent).toBe(aviso);
++    expect(d.getByRole("status").textContent).toBe("");
++    expect(crear).not.toHaveBeenCalled();
++    await act(async () => {
++      pulsar(confirmar);
++    });
++    expect(d.queryByRole("alert")).toBeNull();
++    expect(nombres).toEqual(["escrito-para-firmar.pdf"]);
++  },
++);
+diff --git a/web/recorridos/exportacion.spec.ts b/web/recorridos/exportacion.spec.ts
+index 4b9b829..285d977 100644
+--- a/web/recorridos/exportacion.spec.ts
++++ b/web/recorridos/exportacion.spec.ts
+@@ -19,15 +19,22 @@ async function consultas(page: Page) {
+   await expect(
+     page.getByText("La evidencia verificada no basta para respaldar la respuesta."),
+   ).toBeVisible();
+-  const guardar = page.getByRole("button", { name: "Guardar en el expediente", exact: true });
++  const guardar = page.getByRole("button", {
++    name: "Guardar en el expediente",
++    exact: true,
++  });
+   await guardar.first().click();
+-  const dialogo = page.getByRole("dialog", { name: "Guardar en el expediente" });
++  const dialogo = page.getByRole("dialog", {
++    name: "Guardar en el expediente",
++  });
+   await dialogo.getByLabel("Nombre del expediente").fill("Piso de la plaza");
+   await dialogo.getByRole("button", { name: "Crear y guardar" }).click();
+   const abrir = page.getByRole("link", { name: "Abrir Piso de la plaza" });
+   await expect(abrir).toBeVisible();
+   await guardar.last().click();
+-  await dialogo.getByLabel("Expediente", { exact: true }).selectOption({ label: "Piso de la plaza" });
++  await dialogo
++    .getByLabel("Expediente", { exact: true })
++    .selectOption({ label: "Piso de la plaza" });
+   await dialogo.getByRole("button", { name: "Guardar consulta" }).click();
+   await expect(abrir).toHaveCount(2);
+   await abrir.last().click();
+@@ -37,21 +44,33 @@ async function consultas(page: Page) {
+ async function subirAnexo(page: Page) {
+   await page.getByRole("button", { name: "Subir documento", exact: true }).click();
+   const dialogo = page.getByRole("dialog", { name: "Subir documento" });
+-  await dialogo
+-    .getByLabel("Archivo", { exact: true })
+-    .setInputFiles({ name: "privado.pdf", mimeType: "application/pdf", buffer: await pdfDePrueba() });
++  await dialogo.getByLabel("Archivo", { exact: true }).setInputFiles({
++    name: "privado.pdf",
++    mimeType: "application/pdf",
++    buffer: await pdfDePrueba(),
++  });
+   await dialogo.getByLabel(/Título del documento/).fill("Anexo del alquiler");
+   await dialogo.getByRole("checkbox", { name: /público o propio/ }).check();
+   await dialogo.getByRole("button", { name: "Guardar documento" }).click();
+   await expect(page.getByText("Anexo del alquiler", { exact: true })).toBeVisible();
+ }
+ 
+-async function descargar(page: Page, formato: "pdf" | "docx", archivo = "escrito") {
++async function descargar(
++  page: Page,
++  formato: "pdf" | "docx",
++  archivo = "escrito",
++  paraFirma = false,
++) {
+   const etiqueta = formato === "pdf" ? "PDF" : "Word";
+   const [descarga, respuesta] = await Promise.all([
+     page.waitForEvent("download"),
+     page.waitForResponse((r) => r.url().endsWith("/exportar")),
+-    page.getByRole("button", { name: "Exportar a " + etiqueta }).click(),
++    paraFirma
++      ? page
++          .getByRole("dialog", { name: "Exportar escrito" })
++          .getByRole("button", { name: "Confirmar y descargar PDF sin firmar" })
++          .press("Enter")
++      : page.getByRole("button", { name: "Exportar a " + etiqueta }).click(),
+   ]);
+   expect(respuesta.status()).toBe(200);
+   expect(respuesta.headers()["cache-control"]).toContain("no-store");
+@@ -63,10 +82,14 @@ async function descargar(page: Page, formato: "pdf" | "docx", archivo = "escrito
+   expect(respuesta.headers()["content-disposition"]).toBe(
+     'attachment; filename="escrito.' + formato + '"',
+   );
+-  expect(descarga.suggestedFilename()).toBe("escrito." + formato);
++  expect(descarga.suggestedFilename()).toBe(
++    paraFirma ? "escrito-para-firmar.pdf" : "escrito." + formato,
++  );
+   const nombre = "test-results/vistas/" + archivo + "." + formato;
+   await descarga.saveAs(nombre);
+-  return readFile(nombre);
++  const bytes = await readFile(nombre);
++  expect(bytes.equals(await respuesta.body())).toBe(true);
++  return bytes;
+ }
+ test("de la pregunta con folios a la abstención, el expediente, su PDF y el escrito en Word y PDF", async ({
+   page,
+@@ -92,8 +115,8 @@ test("de la pregunta con folios a la abstención, el expediente, su PDF y el esc
+     .fill("Se cotejará el pacto con el contrato original antes de firmar.");
+   const nota = page.getByRole("list", { name: "Notas al pie" }).getByRole("listitem").first();
+   await expect(nota).toContainText("Copia actualizada el ");
+-  const sello = (await nota.innerText()).match(/Copia actualizada el [^.]+\./u)?.[0];
+-  expect(sello).toBeTruthy();
++  const fechaCopia = /Copia actualizada el [0-9]{1,2} de [a-z]+ de [0-9]{4}\./u;
++  await expect(nota).toContainText(fechaCopia);
+   await page.getByRole("button", { name: "Exportar", exact: true }).click();
+   const dialogo = page.getByRole("dialog", { name: "Exportar escrito" });
+   await expect(dialogo).toContainText(titulo);
+@@ -111,18 +134,79 @@ test("de la pregunta con folios a la abstención, el expediente, su PDF y el esc
+   expect(word.cuerpo).toContain("Se cotejará el pacto");
+   expect(word.cuerpo).not.toContain("abstención");
+   expect(word.notas).toContain("BOE-A-2026-20823");
+-  expect(word.notas).toContain(sello!);
+-  const pdf = await leerPdf(await descargar(page, "pdf"));
+-  expect(pdf).toHaveLength(1);
+-  const texto = pdf
+-    .flat()
+-    .map((x) => x.texto)
+-    .join(" ");
+-  expect(texto).toContain(titulo);
+-  expect(texto).toContain(sello!);
+-  expect(texto).toContain("Se cotejará el pacto");
+-  expect(texto).not.toContain("Piso de la plaza");
+-  expect(texto).not.toContain("Anexo del alquiler");
++  expect(word.notas).toMatch(fechaCopia);
++  async function comprobarPdf(bytes: Buffer) {
++    const pdf = await leerPdf(bytes);
++    expect(pdf).toHaveLength(1);
++    const texto = pdf
++      .flat()
++      .map((x) => x.texto)
++      .join(" ")
++      .replace(/\s+/gu, " ");
++    expect(texto).toContain(titulo);
++    expect(texto).toContain("La duración del arrendamiento será libremente pactada por las partes");
++    expect(texto).toContain("BOE-A-2026-20823");
++    expect(texto).toMatch(fechaCopia);
++    expect(texto).toContain("Se cotejará el pacto");
++    expect(texto).not.toContain("Piso de la plaza");
++    expect(texto).not.toContain("Anexo del alquiler");
++    expect(texto).not.toContain("privado.pdf");
++  }
++  await comprobarPdf(await descargar(page, "pdf"));
++  const preparar = dialogo.getByRole("button", {
++    name: "Preparar para AutoFirma",
++  });
++  await preparar.press("Enter");
++  await expect(dialogo.getByRole("heading", { name: "PDF sin firmar" })).toBeFocused();
++  await page.keyboard.press("Tab");
++  await expect(dialogo.getByRole("region", { name: "Texto y referencias" })).toBeFocused();
++  await page.keyboard.press("Tab");
++  await expect(dialogo.getByRole("button", { name: "Volver" })).toBeFocused();
++  await page.keyboard.press("Enter");
++  await expect(preparar).toBeFocused();
++  await preparar.press("Enter");
++  if (process.env.PRUEBA_CONEXIONES === "1") {
++    const destino = (name: string) => dialogo.getByRole("radio", { name });
++    const local = destino("Descargar");
++    await local.focus();
++    await expect(local).toBeFocused();
++    await expect(local).toBeChecked();
++    for (const [tecla, nombre] of [
++      ["ArrowRight", "Google Docs"],
++      ["ArrowRight", "Word en OneDrive"],
++      ["ArrowLeft", "Google Docs"],
++      ["ArrowLeft", "Descargar"],
++    ]) {
++      await page.keyboard.press(tecla);
++      await expect(destino(nombre)).toBeChecked();
++      await expect(destino(nombre)).toBeFocused();
++      await expect(
++        dialogo.getByRole("button", { name: "Confirmar y descargar PDF sin firmar" }),
++      ).toHaveCount(0);
++    }
++    await preparar.press("Enter");
++    await expect(dialogo.getByRole("heading", { name: "PDF sin firmar" })).toBeFocused();
++  }
++  await page.keyboard.press("Escape");
++  await expect(dialogo).toBeHidden();
++  await page.getByRole("button", { name: "Exportar", exact: true }).press("Enter");
++  await preparar.press("Enter");
++  await expect(dialogo).toContainText("BOE-A-2026-20823");
++  await expect(dialogo).toContainText("fecha de la copia puede cambiar");
++  for (const width of [1440, 1024, 390]) {
++    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
++    await captura(page, "firma-" + width);
++    await accesible(page);
++    expect(
++      await dialogo.evaluate((d) =>
++        [d, ...d.querySelectorAll(".prueba-copia")].every((e) => e.scrollWidth <= e.clientWidth),
++      ),
++    ).toBe(true);
++  }
++  await comprobarPdf(await descargar(page, "pdf", "escrito-para-firmar", true));
++  await expect(dialogo.getByRole("status")).toHaveText(
++    "Se ha iniciado la descarga del PDF sin firmar.",
++  );
+   await dialogo.getByRole("button", { name: "Cerrar" }).click();
+   await expect(page.getByText("Cambios sin guardar", { exact: true })).toBeVisible();
+ });
+@@ -131,7 +215,9 @@ test("la descarga requiere permiso, texto y citas de consultas que pertenecen al
+   request,
+ }) => {
+   await conCuenta(page);
+-  const exp = await page.request.post("/api/expedientes", { data: { nombre: "Un asunto privado" } });
++  const exp = await page.request.post("/api/expedientes", {
++    data: { nombre: "Un asunto privado" },
++  });
+   const ruta = "/api/expedientes/" + (await exp.json()).id + "/exportar";
+   const escrito = nuevoEscrito();
+   const data = { escrito, formato: "pdf" };
+@@ -141,9 +227,17 @@ test("la descarga requiere permiso, texto y citas de consultas que pertenecen al
+   await conCuenta({ request }, crypto.randomUUID() + "@ejemplo.test");
+   expect((await request.post(ruta, { data })).status()).toBe(404);
+   expect(
+-    (await page.request.post(ruta, { data, headers: { Origin: "https://ajeno.test" } })).status(),
++    (
++      await page.request.post(ruta, {
++        data,
++        headers: { Origin: "https://ajeno.test" },
++      })
++    ).status(),
+   ).toBe(403);
+-  escrito.apartados[1].unshift({ texto: "", cita: "00000000-0000-4000-8000-000000000000:1:1" });
++  escrito.apartados[1].unshift({
++    texto: "",
++    cita: "00000000-0000-4000-8000-000000000000:1:1",
++  });
+   const ajena = await page.request.post(ruta, { data });
+   expect(ajena.status()).toBe(400);
+   expect((await ajena.json()).message).toContain("Una cita ya no está en este expediente");
+@@ -152,7 +246,9 @@ test("si hay un carácter que el PDF no imprime el editor permite descargarlo en
+   page,
+ }) => {
+   await conCuenta(page);
+-  const exp = await page.request.post("/api/expedientes", { data: { nombre: "Otra consulta" } });
++  const exp = await page.request.post("/api/expedientes", {
++    data: { nombre: "Otra consulta" },
++  });
+   await page.goto("/expedientes/" + (await exp.json()).id + "/redaccion");
+   const abrir = page.getByRole("button", { name: "Exportar", exact: true });
+   await expect(abrir).toBeDisabled();

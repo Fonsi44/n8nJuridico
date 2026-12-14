@@ -1,0 +1,16 @@
+{
+  "tarjeta": "D4-FIRMAB",
+  "rama": "codex/firma-pdf",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-firma-pdf",
+  "base_oid": "10170af06ea98fdade01c6a8666ebce8b684edfe",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 816,
+  "lineas_diff": 1183,
+  "resultado_md": true,
+  "broker_cerrado": false,
+  "encargo_sha256": "61bcc6cac317bffcc73b8d8c3a1c8a466e14a9a1f16d6edb2c97cd9efe833e5b",
+  "fin_utc": "2026-12-14T01:07:11.467Z"
+}
