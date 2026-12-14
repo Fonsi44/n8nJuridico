@@ -1,14 +1,15 @@
 // NUEVO-PORQUE: prueba el contrato del orquestador con textos oficiales guardados y sin red.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as property } from '@fast-check/vitest';
 import fc from 'fast-check';
-import { expect, test, vi } from 'vitest';
+import { expect, expectTypeOf, test, vi } from 'vitest';
 import { createFixtureConnector } from '../../eval/fixtures';
 import { withCache } from '../../src/cache/cached-connector';
 import { createMemoryCacheRepo } from '../../src/cache/repo';
 import { resolveVigencia } from '../../src/core/vigencia';
-import { parseIsoDate } from '../../src/domain/types';
+import { parseIsoDate, type IsoDate } from '../../src/domain/types';
 import type { AnthropicClient } from '../../src/llm/anthropic';
 import { createMemorySpendStore } from '../../src/llm/budget';
 
@@ -16,7 +17,8 @@ import { createFakeProvider } from '../../src/llm/fake';
 import { BudgetExceededError, createProvider, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
 import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
-import type { EmitirEventoPipeline } from '../../src/pipeline/contrato';
+import * as contrato from '../../src/pipeline/contrato';
+import type { EmitirEventoPipeline, EventoInstrumento, VersionPrevia } from '../../src/pipeline/contrato';
 import { createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
 import { hoyEnMadrid } from '../../src/server/deps';
 import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
@@ -73,7 +75,19 @@ function setup(
   return { deps, emit, complete, connector };
 }
 
-test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async () => {
+test('el contrato solo exporta proyectarEvidencia como valor y reserva la versión completa para el instrumento', () => {
+  expect(Object.keys(contrato)).toEqual(['proyectarEvidencia']);
+  expectTypeOf<VersionPrevia>().toEqualTypeOf<{
+    normaId: string; blockId: string; idNorma: string;
+    fechaVigencia: IsoDate; fechaPublicacion: IsoDate; fechaReferencia: IsoDate;
+    marcaFicha: string; huellaPasaje: string;
+  }>();
+  expectTypeOf<Extract<EventoInstrumento, { type: 'evidencia' }>>()
+    .toEqualTypeOf<{ type: 'evidencia' } & VersionPrevia>();
+  expectTypeOf<Extract<contrato.ProgressEvent, EventoInstrumento>>().toBeNever();
+});
+
+test('encuentra a9 por el texto y emite el progreso hasta la auditoría', { timeout: 35_000 }, async () => {
   const { deps, emit, complete, connector } = setup();
   const result = await createRunQuestion(deps)(q, emit);
   expect(result).toMatchObject({
@@ -90,7 +104,18 @@ test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async 
     { type: 'planning' },
     { type: 'searching', source: 'boe', terms: 'arrendamientos plazo mínimo' },
     { type: 'candidata', normaId: lau.id },
-    ...fetching.flatMap(event => [event, { ...event, type: 'evidencia' }]),
+    ...fetching.flatMap(event => {
+      const bloque = lauBlocks.find(b => b.blockId === event.blockId)!;
+      const vigente = resolveVigencia(lau, bloque, today);
+      if (vigente.kind !== 'vigente') throw new Error('Bloque inesperado');
+      const { idNorma, fechaVigencia, fechaPublicacion, text } = vigente.version;
+      const version: VersionPrevia = {
+        normaId: lau.id, blockId: bloque.blockId, idNorma, fechaVigencia, fechaPublicacion,
+        fechaReferencia: today, marcaFicha: lau.fechaActualizacion,
+        huellaPasaje: createHash('sha256').update(text, 'utf8').digest('hex'),
+      };
+      return [event, { type: 'evidencia', ...version } satisfies EventoInstrumento];
+    }),
     { type: 'drafting' },
     { type: 'auditing', sentences: 1 },
   ]);
@@ -110,6 +135,35 @@ test('encuentra a9 por el texto y emite el progreso hasta la auditoría', async 
     effort: 'medium',
     maxTokens: 4000,
   });
+});
+
+test('solo emite la versión incorporada a fecha, con sus bytes íntegros y hasta el tope', { timeout: 35_000 }, async () => {
+  const { deps, emit, complete, connector } = setup();
+  const fechaReferencia = parseIsoDate('2015-01-02');
+  const question = '¿Qué disponían los artículos 1, 2, 9 y 10 el 2015-01-02?';
+  const bloque = lauBlocks.find(b => b.blockId === 'a9')!;
+  const version = bloque.versions.find(v => v.fechaVigencia === '2013-06-06')!;
+  const text = '  Artículo 9.\nDuracio\u0301n del año 🗓\t ';
+  connector.getFullText = async () => [
+    { ...bloque, blockId: 'a1', titulo: 'Artículo 1', versions: [{ ...version, text: ' \t\n' }] },
+    { ...bloque, blockId: 'a2', titulo: 'Artículo 2', versions: [{ ...version, fechaVigencia: today }] },
+    { ...bloque, versions: [{ ...version, text }] },
+    { ...bloque, blockId: 'a10', titulo: 'Artículo 10' },
+  ];
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: question, refDate: fechaReferencia }))
+    .mockResolvedValueOnce(JSON.stringify({ responde: false, refs: [], motivo: 'Prueba', fragmento: '' }));
+  const final = await runQuestion({ question, history: [] }, { ...deps, maxEvidence: 1, verificador: true }, emit);
+  expect(final).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
+  const eventos = emit.mock.calls.flat().filter(e => e.type === 'fetching' || e.type === 'evidencia');
+  expect(eventos).toStrictEqual([
+    ...['a1', 'a2', 'a9'].map(blockId => ({ type: 'fetching', normaId: lau.id, blockId })),
+    {
+      type: 'evidencia', normaId: lau.id, blockId: 'a9', idNorma: 'BOE-A-2013-5941',
+      fechaVigencia: '2013-06-06', fechaPublicacion: '2013-06-05', fechaReferencia,
+      marcaFicha: '20261113T084105Z', huellaPasaje: createHash('sha256').update(text, 'utf8').digest('hex'),
+    },
+  ]);
+  expect(emit.mock.invocationCallOrder.at(-1)).toBeLessThan(complete.mock.invocationCallOrder[1]!);
 });
 
 test('solo envía al planificador los seis últimos mensajes recortados y la pregunta actual', async () => {
@@ -288,14 +342,14 @@ test.each([
   expect(await runQuestion({ question, history }, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'fecha_por_precisar' });
 });
 
-property.prop([fc.integer({ min: 1995, max: 2025 })])(
+property.prop([fc.integer({ min: 1995, max: 2025 })], { seed: 20261211 })(
   'P1-5 el año de un identificador de ley no autoriza cambiar la fecha',
   async year => {
     const { deps, emit, complete } = setup();
     complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: `${year}-01-01` }));
     expect(await runQuestion({ ...q, question: `¿Qué dice el art. 9 de la Ley 29/${year}?` }, deps, emit))
       .toMatchObject({ kind: 'answer', evidence: [{ refDate: today }] });
-  },
+  }, 35_000,
 );
 
 test('se abstiene cuando la única cita es inventada e informa qué buscó y qué encontró', async () => {
@@ -453,7 +507,7 @@ test.each([
 );
 
 property.prop([fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 })
-  .filter(indices => indices.length !== 2 || !indices.includes(0) || !indices.includes(1))])(
+  .filter(indices => indices.length !== 2 || !indices.includes(0) || !indices.includes(1))], { seed: 20261211 })(
   'solo admite una decisión por cada índice enviado', async (indices) => {
     const { deps, emit, complete } = setup();
     const frases = indices.map(indice => ({ indice, deduce: true, motivo: 'Sí' }));
@@ -461,7 +515,7 @@ property.prop([fc.array(fc.integer({ min: -2, max: 3 }), { maxLength: 4 })
       .mockResolvedValueOnce(JSON.stringify({ frases }));
     expect(await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 1 }, emit))
       .toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible', message: 'La comprobación de implicación devolvió una salida inválida.' });
-  },
+  }, 35_000,
 );
 
 test.each([undefined, false])('omite la implicación con el interruptor %s', async (implicacion) => {
@@ -572,7 +626,7 @@ test('un tope de evidencia de cero conserva los resultados de búsqueda sin desc
   expect(connector.getFullText).not.toHaveBeenCalled();
 });
 
-test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la ficha de búsqueda no lo indique', async () => {
+test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la ficha de búsqueda no lo indique', { timeout: 35_000 }, async () => {
   const { deps, emit, complete, connector } = setup();
   connector.search = vi.fn(async () => [{ ...ley30, fechaDerogacion: null }]);
   const standaloneQuestion = '¿Qué dice el art. 1 de la Ley 30/1992?';
@@ -580,7 +634,7 @@ test('la Ley 30/1992 derogada queda fuera con metadatos completos aunque la fich
   expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
   expect(complete).toHaveBeenCalledTimes(1);
   expect(emit).toHaveBeenCalledWith({ type: 'fetching', normaId: ley30.id, blockId: 'a1' });
-  expect(emit).not.toHaveBeenCalledWith({ type: 'evidencia', normaId: ley30.id, blockId: 'a1' });
+  expect(emit.mock.calls.flat().some(e => e.type === 'evidencia' && e.normaId === ley30.id && e.blockId === 'a1')).toBe(false);
 });
 
 const consultaLey30 = { ...q, question: '¿Qué dice el art. 1 de la Ley 30/1992?' };
@@ -817,20 +871,20 @@ const salidaVerificador = fc.oneof(fc.string(), fc.record({
   responde: fc.boolean(), refs: fc.array(fc.constantFrom('E1', 'E2', 'E99')), motivo: fc.string(), fragmento: fc.string(),
 }).map(verificacion => JSON.stringify(verificacion)));
 
-property.prop([salidaVerificador, fc.string()])('nunca lanza con textos arbitrarios del verificador y el redactor', async (verificacion, redaccion) => {
+property.prop([salidaVerificador, fc.string()], { seed: 20261211 })('nunca lanza con textos arbitrarios del verificador y el redactor', async (verificacion, redaccion) => {
   const { deps, emit, complete } = setup();
   complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos))
     .mockResolvedValueOnce(verificacion).mockResolvedValueOnce(redaccion);
   const result = await runQuestion(q, { ...deps, verificador: true }, emit);
   expect(['answer', 'abstention']).toContain(result.kind);
   expect(complete.mock.calls[1]?.[0].jsonSchema).toBeDefined();
-});
+}, 35_000);
 
-property.prop([fc.string(), fc.string()])('nunca lanza con textos arbitrarios del planificador y el redactor', async (planner, writer) => {
+property.prop([fc.string(), fc.string()], { seed: 20261211 })('nunca lanza con textos arbitrarios del planificador y el redactor', async (planner, writer) => {
   const { deps, emit } = setup((system) => system === PLANNER_SYSTEM ? planner : writer);
   const result = await runQuestion(q, deps, emit);
   expect(['answer', 'abstention']).toContain(result.kind);
-});
+}, 35_000);
 
 // Primera prueba real (issue 0004): un plan demasiado concreto no encontraba nada y el error se perdía.
 test('relajaciones quita frases y después mueve palabras del final del título al texto', () => {

@@ -1,4 +1,5 @@
 // NUEVO-PORQUE: coordina las búsquedas, la vigencia y la auditoría antes de entregar una respuesta.
+import { createHash } from 'node:crypto';
 import { getNormaConTexto } from '../cache/cached-connector';
 import { auditDraft, type AuditResult } from '../core/audit';
 import { campoDeError, registrar } from '../core/registro';
@@ -173,7 +174,12 @@ async function collectEvidence(
     }
     if (vigencia.kind !== 'vigente' || !vigencia.version.text.trim()) continue;
     evidence.push({ ref: `E${evidence.length + 1}`, norma, block, version: vigencia.version, refDate });
-    emit({ type: 'evidencia', normaId: norma.id, blockId: block.blockId });
+    emit({
+      type: 'evidencia', normaId: norma.id, blockId: block.blockId, idNorma: vigencia.version.idNorma,
+      fechaVigencia: vigencia.version.fechaVigencia, fechaPublicacion: vigencia.version.fechaPublicacion,
+      fechaReferencia: refDate, marcaFicha: norma.fechaActualizacion,
+      huellaPasaje: createHash('sha256').update(vigencia.version.text, 'utf8').digest('hex'),
+    });
     if (evidence.length >= maxEvidence) break;
   }
 }

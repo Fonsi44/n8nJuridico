@@ -11,7 +11,8 @@ import { resolveVigencia } from '../src/core/vigencia';
 import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
 import { eurCost } from '../src/llm/budget';
 import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
-import type { FinalAnswer, RunQuestion } from '../src/pipeline/contrato';
+import type { FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
+import { proyectarEvidencia } from '../src/pipeline/contrato';
 import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
@@ -528,6 +529,7 @@ function veredictoVerificador(respuesta: FinalAnswer, opciones: Opciones): boole
 type TrazaBusqueda = {
   candidatasPipeline: string[];
   bloquesPrevios: string[];
+  versionesPrevias: VersionPrevia[];
 };
 
 type Tiempos = { reintentos: number; duracionMs: number };
@@ -551,10 +553,14 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
     const { respuesta, traza } = await ejecutar(() => intentoBoe.run({ transitorio: false, caseId: c.id }, async () => {
       boe?.reiniciarFallo?.();
-      const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [] };
+      const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
       const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
         if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
-        if (evento.type === 'evidencia') traza.bloquesPrevios.push(`${evento.normaId}#${evento.blockId}`);
+        if (evento.type === 'evidencia') {
+          const { clave, version } = proyectarEvidencia(evento);
+          traza.bloquesPrevios.push(clave);
+          traza.versionesPrevias.push(version);
+        }
       });
       const asistida = corregirFalloFuente(final, boe);
       repetir = boe !== undefined && boe.bloqueo() === undefined

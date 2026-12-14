@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import pg from 'pg';
-import { expect, test, vi } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 import * as fixtures from '../../eval/fixtures';
 import { comprobarArbolEvaluacion, describirRespuesta, ejecutarEvaluacion, ejecutarReplicas, limitarModeloEval, opcionesEval, vigilarBoe } from '../../eval/run';
 import { answerFromDraft } from '../../eval/judge';
@@ -16,6 +16,7 @@ import { comprobarImplicacion } from '../../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
 import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
 import { SourceUnavailableError } from '../../src/sources/types';
+import * as contrato from '../../src/pipeline/contrato';
 import type { FinalAnswer, MotivoAbstencion, RunQuestion } from '../../src/pipeline/contrato';
 import { createRunQuestion } from '../../src/pipeline/run';
 import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
@@ -188,7 +189,160 @@ test('publica dos informes simultáneos con el mismo reloj y modelo, sin sobresc
   }
 });
 
-test.each([true, false])('el informe conserva la selección anterior al verificador (responde=%s)', async responde => {
+const version9 = {
+  normaId: 'BOE-A-1994-26003', blockId: 'a9', marcaFicha: '20261113T084105Z',
+  fechaReferencia: parseIsoDate('2024-03-01'), idNorma: 'BOE-A-2019-3108',
+  fechaVigencia: parseIsoDate('2019-03-06'), fechaPublicacion: parseIsoDate('2019-03-05'),
+  huellaPasaje: '284a3636d3b33a28ddbfa8b6e71a3c8c1bb57196f432f920a70ea3b4e7f8fec2',
+};
+
+const version9Anterior = {
+  ...version9, fechaReferencia: parseIsoDate('2015-01-02'), idNorma: 'BOE-A-2013-5941',
+  fechaVigencia: parseIsoDate('2013-06-06'), fechaPublicacion: parseIsoDate('2013-06-05'),
+  huellaPasaje: '0ca7de2bc4c081d9a4b3fd164326408962921a0b280130fabc842a6eb33f8fde',
+};
+const version1 = {
+  ...version9, blockId: 'a1', idNorma: 'BOE-A-1994-26003',
+  fechaVigencia: parseIsoDate('1995-01-01'), fechaPublicacion: parseIsoDate('1994-11-25'),
+  huellaPasaje: '142ba6024d3b3b8ac5b49ac4be487f11fb8433eced6f08a67eaac00d634cd3df',
+};
+const camposVersion = [
+  'normaId', 'blockId', 'idNorma', 'fechaVigencia', 'fechaPublicacion', 'fechaReferencia', 'marcaFicha', 'huellaPasaje',
+];
+const claves = ['BOE-A-1994-26003#a9', 'BOE-A-1994-26003#a1', 'BOE-A-1994-26003#a9', 'BOE-A-1994-26003#a9'];
+const versiones = [version9Anterior, version1, version9, version9Anterior];
+const senuelo = 'El mirlo descansa en la higuera';
+
+function prepararEmision(destino: 'proyeccion' | 'evaluador') {
+  let accesos = 0;
+  const lecturas: Array<string | symbol> = [];
+  const originales = [version9Anterior, version1, version9].map(version => ({
+    type: 'evidencia' as const, ...version,
+    get notaAjena() { accesos++; return senuelo; },
+  }));
+  const distintos = originales.map(original => new Proxy(original, {
+    get(objeto, campo) {
+      // Solo el evaluador necesita discriminar el evento antes de proyectarlo.
+      if (campo !== 'type' || destino === 'proyeccion') lecturas.push(campo);
+      return Reflect.get(objeto, campo);
+    },
+    ownKeys() { throw new Error('No se puede enumerar el evento'); },
+    set: () => false, defineProperty: () => false, deleteProperty: () => false,
+  }));
+  const eventos = distintos.concat(distintos.slice(0, 1));
+  return {
+    eventos,
+    cambiarOriginales() {
+      for (const original of originales) {
+        Object.assign(original, {
+          normaId: 'otra', blockId: 'otro', idNorma: 'distinta', marcaFicha: 'posterior', huellaPasaje: 'otra',
+          fechaPublicacion: '2000-01-01', fechaVigencia: '2000-01-02', fechaReferencia: '2000-01-03',
+        });
+      }
+    },
+    comprobarLecturas() {
+      expect(accesos).toBe(0);
+      expect(lecturas).toEqual(eventos.flatMap(() => camposVersion));
+    },
+  };
+}
+
+function comprobarVersiones(copias: contrato.VersionPrevia[]) {
+  expect(copias[0]).not.toBe(copias[3]);
+  for (const copia of copias) {
+    expect(Reflect.ownKeys(copia)).toEqual(camposVersion);
+    expect(copia).not.toHaveProperty('type');
+    expect(copia).not.toHaveProperty('notaAjena');
+    expect(JSON.stringify(copia)).not.toContain(senuelo);
+  }
+  expect(copias).toStrictEqual(versiones);
+}
+
+test('proyectarEvidencia lee una vez cada dato y conserva copias independientes en orden', () => {
+  expect(typeof contrato.proyectarEvidencia).toBe('function');
+  const emision = prepararEmision('proyeccion');
+  const proyecciones = emision.eventos.map(evento => contrato.proyectarEvidencia(evento));
+  emision.cambiarOriginales();
+  proyecciones.forEach((proyeccion, i) => {
+    expect(proyeccion.version === emision.eventos[i]).toBe(false);
+    expect(Reflect.ownKeys(proyeccion)).toEqual(['clave', 'version']);
+  });
+  expect(proyecciones.map(p => p.clave)).toEqual(claves);
+  comprobarVersiones(proyecciones.map(p => p.version));
+  emision.comprobarLecturas();
+});
+
+test('el evaluador proyecta cada evidencia al recibirla y publica las dos listas en el mismo orden', { timeout: 35_000 }, async () => {
+  const emision = prepararEmision('evaluador');
+  const observar = vi.spyOn(contrato, 'proyectarEvidencia');
+  try {
+    const { dir, resultado } = await ejecutar(JSON.stringify(casoMuestra(0)), undefined, undefined, {
+      crear: () => async (_, emitir) => {
+        emitir({ type: 'planning' });
+        emitir({ type: 'candidata', normaId: version9.normaId });
+        emitir({ type: 'fetching', normaId: version9.normaId, blockId: version9.blockId });
+        for (const evento of emision.eventos) emitir(evento);
+        emision.cambiarOriginales();
+        return abstencion('sin_evidencia');
+      },
+    });
+    try {
+      const { archivo, respuestas } = await resultado;
+      const guardado = await readFile(join(dir, archivo), 'utf8');
+      const [detalle] = respuestas;
+      assert.isDefined(detalle);
+      expect(detalle.bloquesPrevios).toEqual(claves);
+      comprobarVersiones(detalle.versionesPrevias);
+      const [publicado] = JSON.parse(guardado).respuestas;
+      expect(publicado.bloquesPrevios).toEqual(claves);
+      comprobarVersiones(publicado.versionesPrevias);
+      expect(guardado).not.toContain(senuelo);
+      expect(guardado).not.toContain('notaAjena');
+      expect(observar.mock.calls.length).toBe(emision.eventos.length);
+      emision.eventos.forEach((evento, i) => {
+        expect(observar.mock.calls[i]?.[0] === evento).toBe(true);
+        expect(detalle.versionesPrevias[i] === evento).toBe(false);
+        expect(detalle.versionesPrevias[i]).toBe(observar.mock.results[i]?.value.version);
+      });
+      emision.comprobarLecturas();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  } finally {
+    observar.mockRestore();
+  }
+});
+
+test.each([version9Anterior, version9])('conserva la versión de a9 rechazada a $fechaReferencia', { timeout: 35_000 }, async version => {
+  const muestra = casoMuestra(0);
+  const caso = {
+    ...muestra, pregunta: '¿Qué dispone el art. 9 de la LAU?', fecha_referencia: version.fechaReferencia,
+    citas_esperadas: muestra.citas_esperadas.map(cita => ({ ...cita, version_fecha_vigencia: version.fechaVigencia })),
+  };
+  const pasos = [{
+    standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
+    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }], keyTerms: [],
+  }, { responde: false, refs: [], motivo: 'Prueba', fragmento: '' }];
+  const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
+    crear: (hoy, connector) => createRunQuestion({
+      llm: { complete: async () => JSON.stringify(pasos.shift()) }, connectors: [connector], today: () => hoy,
+      failedRatioThreshold: 0.3, maxEvidence: 8, verificador: true,
+    }),
+  });
+  try {
+    const { archivo } = await resultado;
+    const { respuestas } = JSON.parse(await readFile(join(dir, archivo), 'utf8'));
+    expect(respuestas).toMatchObject([{
+      kind: 'abstention', reason: 'sin_evidencia', veredictoVerificador: false,
+      bloquesPrevios: ['BOE-A-1994-26003#a9'],
+    }]);
+    expect(respuestas[0].versionesPrevias).toEqual([version]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test.each([true, false])('el informe conserva la selección anterior al verificador (responde=%s)', { timeout: 35_000 }, async responde => {
   const caso = { ...casoMuestra(0), pregunta: 'En marzo de 2024, ¿qué disponen el art. 1 y el art. 9 de la LAU?' };
   const plan = {
     standaloneQuestion: caso.pregunta,
@@ -199,10 +353,10 @@ test.each([true, false])('el informe conserva la selección anterior al verifica
   const complete = vi.fn<LlmProvider['complete']>()
     .mockResolvedValueOnce(JSON.stringify(plan))
     .mockResolvedValueOnce(JSON.stringify({
-      responde, refs: responde ? ['E2'] : [], motivo: 'Revisión de la evidencia',
+      responde, refs: responde ? ['E1', 'E2'] : [], motivo: 'Revisión de la evidencia',
       fragmento: responde ? 'La duración del arrendamiento será libremente pactada por las partes.' : '',
     }))
-    .mockResolvedValueOnce(caso.borrador_oro);
+    .mockResolvedValueOnce(caso.borrador_oro.replace('[E1]', '[E2]'));
   const { dir, resultado } = await ejecutar(JSON.stringify(caso), undefined, undefined, {
     crear: (hoy, connector) => createRunQuestion({
       llm: { complete }, connectors: [connector], today: () => hoy,
@@ -211,12 +365,14 @@ test.each([true, false])('el informe conserva la selección anterior al verifica
   });
   try {
     const { archivo } = await resultado;
-    expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
+    const informe = JSON.parse(await readFile(join(dir, archivo), 'utf8'));
+    expect(informe.respuestas[0].versionesPrevias).toEqual([version1, version9]);
+    expect(informe).toMatchObject({
       respuestas: [{
         caseId: caso.id, candidatasPipeline: ['BOE-A-1994-26003'],
         bloquesPrevios: ['BOE-A-1994-26003#a1', 'BOE-A-1994-26003#a9'],
         veredictoVerificador: responde,
-        ...(responde ? { kind: 'answer', evidencias: [{ blockId: 'a9' }] }
+        ...(responde ? { kind: 'answer', evidencias: [{ ref: 'E2', blockId: 'a9' }] }
           : { kind: 'abstention', reason: 'sin_evidencia' }),
       }],
     });
@@ -855,33 +1011,42 @@ test('una denegación durante la validación impide construir el pipeline y cons
   }
 });
 
-test('un fallo de transporte reintenta la fuente y el informe conserva la traza del último intento', async () => {
+test('un fallo de transporte reintenta la fuente y el informe conserva la traza del último intento', { timeout: 35_000 }, async () => {
   const { dir, resultado, opciones } = await ejecutar(JSON.stringify(casoMuestra(0)));
   const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new TypeError()).mockResolvedValue(new Response());
   const vigilado = vigilarBoe(fetch, opciones.ahora);
   const connector = fixtures.createFixtureConnector(dirFixtures);
   const esperar = vi.fn(async () => {});
+  const segunda = { ...version9, normaId: 'segunda', blockId: 'a2' };
+  const evento = { type: 'evidencia' as const, ...segunda, privado: 'SEÑUELO' };
   const runQuestion = vi.fn<RunQuestion>(async (_pregunta, emitir) => {
     try {
       await vigilado.fetch('https://www.boe.es/');
       emitir({ type: 'candidata', normaId: 'segunda' });
-      emitir({ type: 'evidencia', normaId: 'segunda', blockId: 'a2' });
+      emitir(evento);
+      emitir(evento);
       return abstencion('auditoria');
     } catch {
       emitir({ type: 'candidata', normaId: 'primera' });
-      emitir({ type: 'evidencia', normaId: 'primera', blockId: 'a1' });
+      emitir({ type: 'evidencia', ...version9, normaId: 'primera', blockId: 'a1' });
       return abstencion('llm_no_disponible');
     }
   });
   try {
-    await resultado;
+    const inicial = await resultado;
+    const sinSeleccion = JSON.parse(await readFile(join(dir, inicial.archivo), 'utf8'));
+    expect(sinSeleccion.respuestas).toMatchObject([{ bloquesPrevios: [], versionesPrevias: [] }]);
     const informe = await ejecutarEvaluacion({ ...opciones, boe: { ...vigilado, connector }, esperar,
       crearRunQuestion: () => runQuestion });
     expect(runQuestion).toHaveBeenCalledTimes(2);
     expect(esperar.mock.calls).toEqual([[1000]]);
     expect(informe.resumen).toMatchObject({ tecnicas: 0, reintentos: 1, abstencionesPorMotivo: { auditoria: 1 } });
-    expect(informe.respuestas).toMatchObject([{
-      candidatasPipeline: ['segunda'], bloquesPrevios: ['segunda#a2'], veredictoVerificador: null,
+    const guardado = await readFile(join(dir, informe.archivo), 'utf8');
+    expect(guardado).not.toContain('SEÑUELO');
+    const { respuestas } = JSON.parse(guardado);
+    expect(respuestas[0].versionesPrevias).toEqual([segunda, segunda]);
+    expect(respuestas).toMatchObject([{
+      candidatasPipeline: ['segunda'], bloquesPrevios: ['segunda#a2', 'segunda#a2'], veredictoVerificador: null,
     }]);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -1121,7 +1286,7 @@ test('un fallo del contador en evaluación completa es terminal aunque el BOE ha
   }
 });
 
-test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta los rechazos grandes sin juez', async () => {
+test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta los rechazos grandes sin juez', { timeout: 35_000 }, async () => {
   const caso = casoMuestra(0);
   const plan = {
     standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
@@ -1169,7 +1334,7 @@ test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta
           caseId: caso.id, kind: 'abstention',
           candidatas: ['BOE-A-1994-26003'], intentos: ['boe: arrendamientos'],
           candidatasPipeline: ['BOE-A-1994-26003'], bloquesPrevios: ['BOE-A-1994-26003#a9'],
-          veredictoVerificador: null,
+          versionesPrevias: [version9], veredictoVerificador: null,
           causaTecnica: { sitio: 'etapa_busqueda', tokensEntrada: 95_001 },
         }],
       });

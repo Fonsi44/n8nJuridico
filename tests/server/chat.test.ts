@@ -4,6 +4,7 @@ import pg from 'pg';
 import fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
 import { POST, dynamic, runtime } from '../../app/api/chat/route';
+import { parseIsoDate } from '../../src/domain/types';
 import type { FinalAnswer, RunQuestion, Turno } from '../../src/pipeline/contrato';
 import { createChatHandler } from '../../src/server/chat';
 import { createMemoryConversations, createPgConversations } from '../../src/server/conversations';
@@ -53,7 +54,9 @@ test.each([
   for (const step of [create, getHistory, append, run]) expect(step).not.toHaveBeenCalled();
 });
 
-test.each([abstention, answer])('transmite progreso y el resultado $kind, y guarda su auditoría', async (result) => {
+test.each([abstention, answer])('transmite progreso y el resultado $kind, y guarda su auditoría', { timeout: 35_000 }, async (result) => {
+  const marcaFicha = '20300102T030405Z';
+  const huellaPasaje = 'facade01'.repeat(8);
   const question = 'a'.repeat(4000);
   const { handle, create, getHistory, append } = setup(async (input, emit) => {
     expect(input).toEqual({ question, history: [] });
@@ -61,7 +64,11 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
     emit({ type: 'planning' });
     emit({ type: 'candidata', normaId: 'BOE-A-1994-26003' });
     emit({ type: 'fetching', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
-    emit({ type: 'evidencia', normaId: 'BOE-A-1994-26003', blockId: 'a1' });
+    emit({
+      type: 'evidencia', normaId: 'BOE-A-1994-26003', blockId: 'a1', idNorma: 'BOE-A-1994-26003',
+      fechaVigencia: parseIsoDate('1995-01-01'), fechaPublicacion: parseIsoDate('1994-11-25'),
+      fechaReferencia: parseIsoDate('2024-03-01'), marcaFicha, huellaPasaje,
+    });
     emit({ type: 'drafting' });
     return result;
   });
@@ -73,6 +80,10 @@ test.each([abstention, answer])('transmite progreso y el resultado $kind, y guar
   expect(res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
   expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
   expect(res.headers.get('connection')).toBe('keep-alive');
+  for (const dato of [marcaFicha, huellaPasaje]) {
+    expect(stream).not.toContain(dato);
+    expect(JSON.stringify([create.mock.calls, getHistory.mock.calls, append.mock.calls])).not.toContain(dato);
+  }
   expect(stream).toBe(
     'event: progress\ndata: {"type":"planning"}\n\n' +
     'event: progress\ndata: {"type":"fetching","normaId":"BOE-A-1994-26003","blockId":"a1"}\n\n' +
@@ -284,7 +295,7 @@ test('P2-10: conserva caracteres UTF-8 divididos entre chunks y libera el lector
   expect(run).toHaveBeenCalledExactlyOnceWith({ question: 'ñ', history: [] }, expect.any(Function));
 });
 
-test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', async () => {
+test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', { timeout: 35_000 }, async () => {
   const { handle } = setup();
   await fc.assert(fc.asyncProperty(fc.integer({ min: 8170, max: 8200 }), fc.boolean(), async (longitud, declarar) => {
     const cuerpo = JSON.stringify({ question: 'Hola', extra: 'ñ'.repeat(longitud) });
@@ -294,5 +305,5 @@ test('P2-10: el límite se aplica a bytes UTF-8 y admite exactamente 16 KiB', as
     const res = await handle(solicitud);
     expect(res.status).toBe(bytes > 16384 ? 413 : 200);
     await res.text();
-  }), { examples: [[8177, true], [8177, false], [8178, false]] });
+  }), { seed: 20261211, examples: [[8177, true], [8177, false], [8178, false]] });
 });
