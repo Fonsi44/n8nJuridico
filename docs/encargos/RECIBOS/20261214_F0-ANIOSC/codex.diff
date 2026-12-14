@@ -1,0 +1,276 @@
+diff --git a/src/pipeline/plan.ts b/src/pipeline/plan.ts
+index 1f8fbb7..a391cc4 100644
+--- a/src/pipeline/plan.ts
++++ b/src/pipeline/plan.ts
+@@ -48,28 +48,37 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
+   }
+ }
+ 
+-const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(?<anio>\d{4}))(?![\p{L}\p{N}/-])/gu;
+-const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|arts?\.\s*)(?:\d+(?:\s*,\s*|\s+[ye]\s+))*$/u;
+-const sufijoImporte = /^\s*(?:euros?(?![\p{L}\p{N}])|[€%])/u;
++const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4})(?:(\s+[ou]\s+\d+)?(,\d{1,2})?\s*(%|(?:eur(?:os?)?|€)(\s*\/\s*(?:días?|semanas?|mes(?:es)?|años?))?))?)(?![\p{L}\p{N}/-])/gu;
++const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|(?:arts?\.|artº)\s*)(?:\d+(?:\s*,\s*|\s+[yeaou]\s+))*$/u;
++const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|año|ejercicio|desde|durante|para)\s+$/u;
++const marcadorTemporal = /(?<![\p{L}\p{N}])(?:año|ejercicio)\s+del?\s+$/u;
++const cuantitativo = /(?<![\p{L}\p{N}])(?:del?|hasta|al\s+menos|como\s+máximo|como\s+mínimo)\s+$/u;
+ const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+ const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
+ 
+-function fechasExplicitas(texto: string): string[] {
++function cantidadAmbigua(antes: string, alternativa: boolean, conDecimalOPeriodo: boolean): boolean {
++  // La unidad compartida no basta para descartar el primer año de «2018 o 2019 euros».
++  if (alternativa) return marcadorTemporal.test(antes) || !cuantitativo.test(antes);
++  return !conDecimalOPeriodo && posibleAnio.test(antes);
++}
++
++function fechasExplicitas(texto: string): (string | null)[] {
+   const normalizado = texto.normalize('NFC').toLowerCase();
+-  const coincidencias = Array.from(normalizado.matchAll(temporal)).filter(({ 0: fragmento, groups, index }) =>
+-    groups?.anio === undefined || (!prefijoArticulo.test(normalizado.slice(0, index))
+-      && !sufijoImporte.test(normalizado.slice(index + fragmento.length))));
+-  return coincidencias.map(
+-    ([, iso, diaNumerico = '', mesNumerico = '', anioNumerico, diaLiteral = '', mesLiteral = '', anioLiteral, anio = '']) => {
+-      if (iso) return iso;
+-      if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico)}-${dosDigitos(diaNumerico)}`;
+-      if (anioLiteral) {
+-        const mes = meses.indexOf(mesLiteral.replace('setiembre', 'septiembre')) + 1;
+-        const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
+-        return diaLiteral ? `${anioMes}-${dosDigitos(diaLiteral)}` : anioMes;
+-      }
+-      return anio;
+-    });
++  return Array.from(normalizado.matchAll(temporal)).flatMap<string | null>(coincidencia => {
++    const [, iso, diaNumerico, mesNumerico, anioNumerico, diaLiteral, mesLiteral,
++      anioLiteral, anio, alternativa, decimal, unidad, periodo] = coincidencia;
++    if (iso) return iso;
++    if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico!)}-${dosDigitos(diaNumerico!)}`;
++    if (anioLiteral) {
++      const mes = meses.indexOf(mesLiteral!.replace('setiembre', 'septiembre')) + 1;
++      const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
++      return diaLiteral ? `${anioMes}-${dosDigitos(diaLiteral)}` : anioMes;
++    }
++    const antes = normalizado.slice(0, coincidencia.index);
++    if (prefijoArticulo.test(antes) || /€\s*$/u.test(antes)) return [];
++    if (!unidad) return anio!;
++    return cantidadAmbigua(antes, Boolean(alternativa), Boolean(decimal || periodo)) ? null : [];
++  });
+ }
+ 
+ export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: readonly string[]): IsoDate | null {
+@@ -77,7 +86,7 @@ export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUs
+   if (fechas.size > 1) return null;
+   const [fecha] = fechas;
+   if (fecha === undefined) return hoy;
+-  return propuesta.startsWith(fecha) ? propuesta : null;
++  return fecha !== null && propuesta.startsWith(fecha) ? propuesta : null;
+ }
+ 
+ const stopwords = new Set([
+diff --git a/tests/pipeline/plan.test.ts b/tests/pipeline/plan.test.ts
+index ddd9da0..6f4662a 100644
+--- a/tests/pipeline/plan.test.ts
++++ b/tests/pipeline/plan.test.ts
+@@ -50,11 +50,198 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
+     expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBe(esperado);
+   });
+ 
++  it.each([
++    ['SMI 2019 euros', '2019-01-01'],
++    ['¿sMi  2019EUR?', '2019-01-01'],
++    ['IVA 2012 %', '2012-06-30'],
++    ['iva\t2012%', '2012-06-30'],
++    ['en 2019 euros', '2019-01-01'],
++    ['AÑO   2012 %', '2012-01-01'],
++    ['desde 2015 €', '2015-01-01'],
++    ['1902 o 1903', '1902-01-01'],
++    ['1902 a 1910', '1910-01-01'],
++  ])('pide precisión incluso si la propuesta coincide con una lectura de %s', (texto, propuesta) => {
++    expect(validarFechaDelPlan(hoy, hoy, [texto])).toBeNull();
++    expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBeNull();
++    expect(validarFechaDelPlan(today, hoy, [texto, 'en 2026'])).toBeNull();
++  });
++
++  it.each([
++    'artº 1902', 'ARTº1902', 'artículos 1902 a 1910', 'artículos 1902 o 1903',
++    'arts. 9, 1902 a 1910 o 1920', '3000,50 euros', '3000 eur', '€3000',
++    'multa de 2019 euros', 'recargo del 2012 %', 'SMI de 2019 euros', 'en 2019,50 euros',
++    'en €2019', 'bien 2019 euros', 'contraIVA 2012 %',
++  ])('descarta %s sin ocultar una fecha independiente', texto => {
++    const fecha = parseIsoDate('2015-07-12');
++    expect(validarFechaDelPlan(fecha, hoy, [texto])).toBe(hoy);
++    expect(validarFechaDelPlan(fecha, hoy, [`${texto} en 2015`])).toBe(fecha);
++    expect(validarFechaDelPlan(hoy, hoy, [`En 2015, ${texto}`])).toBeNull();
++    expect(validarFechaDelPlan(fecha, hoy, [texto, '12/7/2015'])).toBe(fecha);
++    expect(validarFechaDelPlan(fecha, hoy, ['2015', texto, '2016'])).toBeNull();
++  });
++
++  it('mantiene los límites entre turnos y respeta las fechas completas', () => {
++    expect(validarFechaDelPlan(hoy, hoy, ['artº', '1902'])).toBeNull();
++    expect(validarFechaDelPlan(hoy, hoy, ['artículos 1902', 'o 1903'])).toBeNull();
++    expect(validarFechaDelPlan(hoy, hoy, ['€', '3000'])).toBeNull();
++    expect(validarFechaDelPlan(hoy, hoy, ['SMI', '2019 euros'])).toBe(hoy);
++    expect(validarFechaDelPlan(today, hoy, ['IVA 2026-12-11 %'])).toBe(today);
++    expect(validarFechaDelPlan(today, hoy, ['en 2026 euros', '2026-12-11'])).toBeNull();
++    expect(validarFechaDelPlan(hoy, hoy, ['3000,50'])).toBeNull();
++    expect(validarFechaDelPlan(hoy, hoy, ['3000 europeos'])).toBeNull();
++    expect(validarFechaDelPlan(hoy, hoy, ['contraartº 1902'])).toBeNull();
++    expect(validarFechaDelPlan(hoy, hoy, ['en 2015,3000 euros'])).toBeNull();
++    expect(validarFechaDelPlan(today, hoy, ['en 2026,3000 euros'])).toBe(today);
++    expect(validarFechaDelPlan(today, hoy, ['2026,2015'])).toBeNull();
++  });
++
++  const cifra = fc.integer({ min: 1000, max: 9999 });
++  const espacio = fc.constantFrom(' ', '  ', '\t', '\u00a0');
++  const separacion = fc.oneof(fc.constant(''), espacio);
++  const unidad = fc.constantFrom('euros', 'EURO', 'eur', '€', '%');
++
++  const moneda = fc.constantFrom('euros', 'EURO', 'eur', '€');
++  const distintos = fc.tuple(cifra, cifra).filter(([a, b]) => a !== b);
++  const propuesta = (anio: number) => parseIsoDate(`${anio}-07-12`);
++
++  function comprobarCantidad(texto: string, anio = 2015, otro = 2016) {
++    const fecha = propuesta(anio);
++    expect(validarFechaDelPlan(fecha, hoy, [texto])).toBe(hoy);
++    expect(validarFechaDelPlan(fecha, hoy, [`${texto} en ${anio}`])).toBe(fecha);
++    expect(validarFechaDelPlan(propuesta(otro), hoy, [`${texto} en ${anio}`])).toBeNull();
++    expect(validarFechaDelPlan(fecha, hoy, [texto, `12/7/${anio}`])).toBe(fecha);
++  }
++
++  it.each(['2018-01-01', '2019-01-01'])('no elige %s entre dos lecturas del SMI', fecha => {
++    expect(validarFechaDelPlan(parseIsoDate(fecha), hoy, ['SMI 2018 o 2019 euros'])).toBeNull();
++  });
++
++  it.each([
++    'SMI 2018 o 900 euros', 'SMI del ejercicio de 2018 o 2019 euros',
++    'año del 2018 u 8 €', 'ejercicio del 2018 o 1234567,25 €/mes', 'año de 2018 o 90 %',
++  ])('mantiene la ambigüedad de %s', texto => {
++    expect(validarFechaDelPlan(parseIsoDate('2018-01-01'), hoy, [texto])).toBeNull();
++    expect(validarFechaDelPlan(propuesta(2015), hoy, [`${texto} en 2015`])).toBeNull();
++  });
++
++  it.each([
++    ['multa de 2018 o 900 euros', '2018-01-01', hoy],
++    ['multa de 2018 o 900 euros en 2015', '2018-01-01', null],
++    ['multa de 2018 o 900 euros en 2015', '2015-07-12', '2015-07-12'],
++  ] as const)('consume los dos importes de %s con propuesta %s', (texto, fecha, esperado) => {
++    expect(validarFechaDelPlan(parseIsoDate(fecha), hoy, [texto])).toBe(esperado);
++  });
++
++  it.each([
++    'Alquiler de 3000 €/mes', '3000€/año', '3000 euros/mes', '3000,50 €/mes',
++    'en 3000 €/mes', '3000,5 EUR / DÍAS', '3000 euro/semanas', '3000 €/años', '3000 €/meses',
++    'multa de hasta 3000 euros', 'multa de 2018 o 2019 euros', 'SMI de 2018 u 2019 €',
++    'artículos 2018 u 2019', 'multa de hasta 2018 o 2019 euros',
++    'SMI 2018000 euros', 'multa de 2018 o 201912345678,50 EUR/mes', 'arts. 2018 u 900 euros',
++  ])('mantiene el año independiente de %s', texto => comprobarCantidad(texto));
++
++  it('no extiende la unidad a períodos parciales, fechas o turnos distintos', () => {
++    const fecha = propuesta(2015);
++    for (const texto of ['3000 €/mensual', '3000 €/meseta', '3000 euros/día2', '3000 %/mes']) {
++      expect(validarFechaDelPlan(fecha, hoy, [texto])).toBeNull();
++    }
++    expect(validarFechaDelPlan(fecha, hoy, ['hasta 2015'])).toBe(fecha);
++    expect(validarFechaDelPlan(propuesta(2016), hoy, ['hasta 2015'])).toBeNull();
++    expect(validarFechaDelPlan(fecha, hoy, ['multa de hasta 12/7/2015 euros'])).toBe(fecha);
++    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015 o 12/7/2016 euros'])).toBeNull();
++    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015', 'o 2016 euros'])).toBe(fecha);
++    expect(validarFechaDelPlan(fecha, hoy, ['2015 o 2016 euros'])).toBeNull();
++    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015 o 2016 €/mes'])).toBeNull();
++    expect(validarFechaDelPlan(fecha, hoy, ['SMI 2015 o 2016,50 euros'])).toBeNull();
++    expect(validarFechaDelPlan(fecha, hoy, ['en 2015 euros'])).toBeNull();
++  });
++
++  it('respeta el mes y el día aunque el año coincida con la propuesta', () => {
++    const fecha = parseIsoDate('2015-10-12');
++    for (const texto of ['3000 €/mes el 12/10/2015', 'multa de hasta 3000 euros el 12  de  octubre  del  2015']) {
++      expect(validarFechaDelPlan(fecha, hoy, [texto])).toBe(fecha);
++      expect(validarFechaDelPlan(parseIsoDate('2015-10-13'), hoy, [texto])).toBeNull();
++    }
++    const historial = ['arts. 9 , 1902 u 1903', 'en setiembre de 2015'];
++    expect(validarFechaDelPlan(fecha, hoy, historial)).toBeNull();
++    expect(validarFechaDelPlan(parseIsoDate('2015-09-10'), hoy, historial)).toBe('2015-09-10');
++  });
++
++  it('distingue años alternativos, importes coordinados y artículos', () => {
++    fc.assert(fc.property(distintos, fc.constantFrom('o', 'u', 'O', 'U'), espacio, espacio, unidad,
++      fc.constantFrom('SMI', 'sMi', 'en', 'IVA'), ([a, b], nexo, s, t, u, contexto) => {
++        const par = `${a}${s}${nexo}${t}${b}`;
++        for (const fecha of [propuesta(a), propuesta(b)]) {
++          expect(validarFechaDelPlan(fecha, hoy, [`${contexto}${t}${par}${s}${u}`])).toBeNull();
++          expect(validarFechaDelPlan(fecha, hoy, [par])).toBeNull();
++        }
++        comprobarCantidad(`multa de ${par}${s}${u}`, b, a);
++        comprobarCantidad(`arts. ${par}`, b, a);
++      }), { seed: 20261214 });
++  });
++
++  const periodo = fc.constantFrom('día', 'DÍAS', 'semana', 'semanas', 'mes', 'meses', 'año', 'años');
++  const decimal = fc.oneof(fc.constant(''), fc.integer({ min: 0, max: 99 }).map(n => `,${n}`));
++
++  it('clasifica el grupo por su contexto para cualquier longitud del segundo importe', () => {
++    const importe = fc.integer({ min: 1, max: 7 }).chain(n =>
++      fc.integer({ min: 10 ** (n - 1), max: 10 ** n - 1 }));
++    const tarifa = fc.tuple(moneda, separacion, separacion, periodo).map(([m, s, t, p]) => `${m}${s}/${t}${p}`);
++    const ambiguo = fc.constantFrom('SMI', 'SMI del ejercicio de', 'año de', 'AÑO  DEL', 'ejercicio del');
++    const cantidad = fc.constantFrom('multa de', 'SMI de', 'multa de hasta', 'recargo del');
++    fc.assert(fc.property(distintos, importe, fc.constantFrom('o', 'u', 'O', 'U'), espacio, espacio,
++      decimal, separacion, fc.oneof(unidad, tarifa), ambiguo, cantidad,
++      ([a, independiente], b, nexo, s, t, dec, sep, u, temporal, cuantitativo) => {
++        const grupo = `${s}${a}${t}${nexo}${s}${b}${dec}${sep}${u}`;
++        const fecha = propuesta(independiente);
++        for (const p of [propuesta(a), fecha]) {
++          expect(validarFechaDelPlan(p, hoy, [temporal + grupo])).toBeNull();
++          expect(validarFechaDelPlan(p, hoy, [`${temporal}${grupo} en ${independiente}`])).toBeNull();
++          expect(validarFechaDelPlan(p, hoy, [cuantitativo + grupo])).toBe(hoy);
++          expect(validarFechaDelPlan(p, hoy, [`${cuantitativo}${grupo} en ${independiente}`]))
++            .toBe(p === fecha ? fecha : null);
++        }
++      }), { seed: 20261214 });
++  });
++
++  it('consume la tarifa completa con sus espacios y decimales', () => {
++    fc.assert(fc.property(cifra, decimal, separacion, moneda, separacion, separacion, periodo, distintos,
++      (n, dec, s, u, t, v, p, [anio, otro]) => {
++        comprobarCantidad(`${n}${dec}${s}${u}${t}/${v}${p}`, anio, otro);
++      }), { seed: 20261214 });
++  });
++
++  it('conserva la fecha independiente de un límite cuantitativo', () => {
++    const limite = fc.constantFrom('hasta', 'al menos', 'como máximo', 'como mínimo', 'AL  MENOS', 'COMO  MÁXIMO', 'COMO  MÍNIMO');
++    fc.assert(fc.property(cifra, limite, espacio, separacion, unidad, distintos,
++      (n, l, s, sep, u, [anio, otro]) => {
++        comprobarCantidad(`multa de ${l}${s}${n}${sep}${u}`, anio, otro);
++        comprobarCantidad(`multa de ${l}${s}${n} o ${otro}${sep}${u}`, anio, otro);
++      }), { seed: 20261214 });
++  });
++
+   it('descarta cualquier número de cuatro cifras usado como artículo o importe', () => {
+-    const marcador = fc.constantFrom('artículo', 'artículos', 'art.', 'arts.', 'art', 'articulo', 'articulos');
+-    fc.assert(fc.property(fc.integer({ min: 1000, max: 9999 }), marcador, (numero, articulo) => {
+-      expect(validarFechaDelPlan(hoy, hoy, [`¿Qué dice el ${articulo} ${numero} del Código Civil?`])).toBe(hoy);
+-      expect(validarFechaDelPlan(hoy, hoy, [`multa de ${numero} euros`])).toBe(hoy);
++    const marcador = fc.constantFrom('artículo', 'artículos', 'art.', 'arts.', 'art', 'articulo', 'articulos', 'artº');
++    const enlace = fc.constantFrom('y', 'e', 'a', 'o');
++    const signo = fc.constantFrom('', '+', '-');
++    fc.assert(fc.property(cifra, cifra, marcador, enlace, espacio, separacion, signo, unidad,
++      (n, m, prefijo, nexo, s, sep, signo, u) => {
++        const referencia = `${prefijo}${s}${n}${s}${nexo}${s}${m}`;
++        const importe = `multa de ${signo}${n}${sep}${u}`;
++        for (const texto of [referencia, importe, `€${sep}${n}`, `${n},50${sep}${u}`]) {
++          expect(validarFechaDelPlan(today, hoy, [texto])).toBe(hoy);
++          expect(validarFechaDelPlan(today, hoy, [`${texto} en 2026`])).toBe(today);
++          expect(validarFechaDelPlan(hoy, hoy, [texto, 'en 2015'])).toBeNull();
++        }
++      }), { numRuns: 1000, seed: 20261214 });
++  });
++
++  it('no resuelve un año ambiguo por el valor de la cifra ni por la propuesta', () => {
++    const contexto = fc.constantFrom('SMI', 'iva', 'en', 'año', 'durante');
++    fc.assert(fc.property(cifra, contexto, espacio, separacion, unidad, (n, prefijo, s, sep, u) => {
++      const texto = `${prefijo}${s}${n}${sep}${u}`;
++      expect(validarFechaDelPlan(parseIsoDate(`${n}-01-01`), hoy, [texto])).toBeNull();
++      expect(validarFechaDelPlan(hoy, hoy, ['consulta', texto])).toBeNull();
+     }), { numRuns: 1000, seed: 20261214 });
+   });
+ });
