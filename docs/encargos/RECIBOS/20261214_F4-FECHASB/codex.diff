@@ -1,0 +1,549 @@
+diff --git a/src/pipeline/plan.ts b/src/pipeline/plan.ts
+index 0b13083..9c16b26 100644
+--- a/src/pipeline/plan.ts
++++ b/src/pipeline/plan.ts
+@@ -52,22 +52,110 @@ const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,
+ const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+ const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
+ 
+-function fechasExplicitas(texto: string): string[] {
+-  return Array.from(texto.normalize('NFC').toLowerCase().matchAll(temporal),
+-    ([, iso, diaNumerico = '', mesNumerico = '', anioNumerico, diaLiteral = '', mesLiteral = '', anioLiteral, anio = '']) => {
+-      if (iso) return iso;
+-      if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico)}-${dosDigitos(diaNumerico)}`;
+-      if (anioLiteral) {
+-        const mes = meses.indexOf(mesLiteral.replace('setiembre', 'septiembre')) + 1;
+-        const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
+-        return diaLiteral ? `${anioMes}-${dosDigitos(diaLiteral)}` : anioMes;
+-      }
+-      return anio;
+-    });
++interface Mencion {
++  valor: string;
++  tipo: 'año' | 'mes' | 'día';
++  inicio: number;
++  fin: number;
++}
++
++function mencion(coincidencia: RegExpExecArray): Mencion {
++  const [literal, iso, diaNumerico = '', mesNumerico = '', anioNumerico,
++    diaLiteral, mesLiteral = '', anioLiteral, anio = ''] = coincidencia;
++  const inicio = coincidencia.index;
++  const tramo = { inicio, fin: inicio + literal.length };
++  if (iso) return { ...tramo, tipo: 'día', valor: iso };
++  if (anioNumerico) {
++    return { ...tramo, tipo: 'día', valor: `${anioNumerico}-${dosDigitos(mesNumerico)}-${dosDigitos(diaNumerico)}` };
++  }
++  if (anioLiteral) {
++    const mes = meses.indexOf(mesLiteral.replace('setiembre', 'septiembre')) + 1;
++    const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
++    return diaLiteral
++      ? { ...tramo, tipo: 'día', valor: `${anioMes}-${dosDigitos(diaLiteral)}` }
++      : { ...tramo, tipo: 'mes', valor: anioMes };
++  }
++  return { ...tramo, tipo: 'año', valor: anio };
++}
++
++// Solo el detector temporal decide si lo que sigue a la locución es un año suelto.
++const locucion = /(?<![\p{L}\p{M}\p{N}_])(?:texto (?:refundido )?aprobado|ejercicio (?:(?:fiscal|económico|contable) )?cerrado) en /gu;
++
++function marcoInicial(texto: string, fecha: Mencion): boolean {
++  const entrada = texto.slice(0, fecha.inicio);
++  const encaja = fecha.tipo === 'mes'
++    ? entrada === 'en '
++    : fecha.tipo === 'día' && (entrada === 'a ' || entrada === 'a fecha de ');
++  return encaja && /^ ?, ?¿/u.test(texto.slice(fecha.fin));
++}
++
++// Sintagmas cerrados. «de recurso» pertenece a «plazo», y «del» solo
++// introduce el contexto en la posición de complemento del nombre.
++const materia = '(?:regla|plazo(?: de recurso)?|requisito|permiso|documento|tipo de permiso)';
++const materias = '(?:reglas|plazos(?: de recurso)?|requisitos|permisos|documentos|tipos de permisos)';
++const objeto = `qué (?:(?:${materia}|${materias}) )?`;
++const contenido = '(?:dice|decía|establece|establecía|prevé|preveía|exige|exigía|dispone|disponía|enumera|enumeraba|regula|regulaba|determina|determinaba|permite|permitía)';
++const sujeto = '(?:la norma|el artículo(?: de formulación de cuentas)?|el texto)';
++const rige = '(?:rige|regía|corresponde|correspondía|se aplica|se aplicaba)';
++const aplicacion = `qué (?:(?:${materia} )?${rige}|${materias} (?:rigen|regían|corresponden|correspondían|se aplican|se aplicaban))`;
++const estado = '(?:(?:es|era) aplicable|(?:está|estaba) vigente)';
++
++// Tras «Para el/un <contexto>,» la pregunta ha de incluir el predicado
++// completo. Dentro de la pregunta, el contexto puede aportar el sujeto.
++const conAntecedente = new RegExp(`^ ?, ?¿ ?(?:${aplicacion}|${objeto}${contenido} ${sujeto}|${estado} ${sujeto})$`, 'u');
++const conContextoFinal = new RegExp(
++  `^¿ ?(?:${objeto}${contenido} (?:el|el artículo del)|${aplicacion} (?:para|según) el|${estado} el) $`, 'u',
++);
++const reglaDelContexto = new RegExp(`^ ${rige}$`, 'u');
++
++type Contexto = Pick<Mencion, 'inicio' | 'fin'>;
++
++function corteFinal(texto: string, contexto: Contexto, inicioCorte: number): boolean {
++  const antes = texto.slice(0, contexto.inicio);
++  const despues = texto.slice(contexto.fin, inicioCorte);
++  if (/^para (?:el|un) $/u.test(antes)) return conAntecedente.test(despues);
++  if (/^¿ ?qué regla del $/u.test(antes)) return reglaDelContexto.test(despues);
++  return despues === '' && conContextoFinal.test(antes);
++}
++
++function consultaUnica(texto: string, fechas: Mencion[], contexto: Contexto): boolean {
++  const primera = fechas[0];
++  if (!primera || !/^[^¿?]*¿[^¿?]+\?$/u.test(texto)) return false;
++  const ultima = fechas.at(-1)!;
++  const corte = ultima.tipo === 'día' && texto.slice(ultima.fin).trim() === '?'
++    ? / a (?:fecha de )?$/u.exec(texto.slice(0, ultima.inicio)) : null;
++  if (marcoInicial(texto, primera)) {
++    return !corte && !/(?:^|[ ¿])(?:desde|entre|frente|hasta|o|comparación|contraste|hoy)[ ?,]/u.test(texto);
++  }
++  return corte !== null && corteFinal(texto, contexto, corte.index);
++}
++
++function referencias(mensaje: string): Mencion[] | null {
++  const texto = mensaje.normalize('NFC').toLowerCase().replace(/\s+/gu, ' ').trim();
++  const inicios = new Map<number, number>();
++  for (const m of texto.matchAll(locucion)) inicios.set(m.index + m[0].length, m.index);
++  const restantes: Mencion[] = [];
++  let ultimoContexto: Contexto | undefined;
++  for (const coincidencia of texto.matchAll(temporal)) {
++    const fecha = mencion(coincidencia);
++    const inicio = inicios.get(fecha.inicio);
++    if (fecha.tipo === 'año' && inicio !== undefined && !/^[\p{M}_]/u.test(texto.slice(fecha.fin, fecha.fin + 2))) {
++      ultimoContexto = { inicio, fin: fecha.fin };
++    } else {
++      restantes.push(fecha);
++    }
++  }
++  if (ultimoContexto && !consultaUnica(texto, restantes, ultimoContexto)) return null;
++  return restantes;
+ }
+ 
+ export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: readonly string[]): IsoDate | null {
+-  const fechas = new Set(mensajesUsuario.flatMap(fechasExplicitas));
++  const fechas = new Set<string>();
++  for (const mensaje of mensajesUsuario) {
++    const menciones = referencias(mensaje);
++    if (!menciones) return null;
++    for (const { valor } of menciones) fechas.add(valor);
++  }
+   if (fechas.size > 1) return null;
+   const [fecha] = fechas;
+   if (fecha === undefined) return hoy;
+diff --git a/tests/eval/bateria.test.ts b/tests/eval/bateria.test.ts
+index edcdc73..2f3e867 100644
+--- a/tests/eval/bateria.test.ts
++++ b/tests/eval/bateria.test.ts
+@@ -5,7 +5,7 @@ import { createFixtureConnector, leerBloquesDeControl } from '../../eval/fixture
+ import { answerFromDraft, coincideArticulo, judge, validateCase } from '../../eval/judge';
+ import { CaseSchema, type EvalCase } from '../../eval/schema';
+ import { resolveVigencia } from '../../src/core/vigencia';
+-import type { Evidence } from '../../src/domain/types';
++import { parseIsoDate, type Evidence } from '../../src/domain/types';
+ import type { FinalAnswer } from '../../src/pipeline/contrato';
+ import { validarFechaDelPlan } from '../../src/pipeline/plan';
+ import { hoyEnMadrid } from '../../src/server/deps';
+@@ -24,19 +24,27 @@ async function leerCasos(version: string): Promise<EvalCase[]> {
+   return (await leerLineas(version)).map((linea) => CaseSchema.parse(JSON.parse(linea)));
+ }
+ 
+-test.each(['evaluación', 'real'])('el filtro temporal de v1.1 cumple el criterio con reloj de %s', async (reloj) => {
++test.each(['evaluación', 'real', '1991-04-25', '2065-01-02'])('el filtro temporal de v1.1 cumple el criterio con reloj de %s', async (reloj) => {
+   const casos = await leerCasos('v1.1');
+   expect(casos).toHaveLength(105);
+-  const conVariasFechas = new Set(['temp-lsc-capital-original', 'temp-lsc-formulacion-anterior']);
+-  const hoy = hoyEnMadrid();
+-  for (const caso of casos) {
+-    if (reloj === 'real' && !conVariasFechas.has(caso.id)) continue;
++  // Líneas de v1.1 con fecha expresa en la pregunta o en turnos del usuario, contadas desde uno.
++  const conReferencia = new Set([1, 71, 81, 82, 83, 84, 85, 86, 88, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105]);
++  expect(conReferencia.size).toBe(25);
++  expect(casos.length - conReferencia.size).toBe(80);
++  expect(casos[96]?.id).toBe('temp-lsc-capital-original');
++  expect(casos[99]?.id).toBe('temp-lsc-formulacion-anterior');
++  const hoy = reloj === 'real' || reloj === 'evaluación' ? hoyEnMadrid() : parseIsoDate(reloj);
++  const resultados = new Map<string, ReturnType<typeof validarFechaDelPlan>>();
++  for (const [indice, caso] of casos.entries()) {
+     const anteriores = (caso.historial ?? []).filter(({ role }) => role === 'user').map(({ content }) => content).reverse();
+     const fecha = caso.fecha_referencia;
+     const fechaReloj = reloj === 'evaluación' ? fecha : hoy;
+-    const esperada = conVariasFechas.has(caso.id) ? null : fecha;
+-    expect.soft(validarFechaDelPlan(fecha, fechaReloj, [caso.pregunta, ...anteriores]), caso.id).toBe(esperada);
++    const resultado = validarFechaDelPlan(fecha, fechaReloj, [caso.pregunta, ...anteriores]);
++    resultados.set(caso.id, resultado);
++    expect.soft(resultado, caso.id).toBe(conReferencia.has(indice + 1) ? fecha : fechaReloj);
+   }
++  expect(resultados.get('temp-lsc-capital-original')).toBe('2012-02-01');
++  expect(resultados.get('temp-lsc-formulacion-anterior')).toBe('2017-03-02');
+ });
+ 
+ test.each(versiones)('la batería %s contiene el reparto prerregistrado y cinco canarios adicionales', async (version) => {
+diff --git a/tests/pipeline/plan.test.ts b/tests/pipeline/plan.test.ts
+index a996683..eb9b9eb 100644
+--- a/tests/pipeline/plan.test.ts
++++ b/tests/pipeline/plan.test.ts
+@@ -1,7 +1,10 @@
+ // NUEVO-PORQUE: fija el contrato del plan, su entrada tolerante y la salida estructurada.
++import { test as property } from '@fast-check/vitest';
++import fc from 'fast-check';
+ import { describe, expect, it } from 'vitest';
+ import { parseIsoDate } from '../../src/domain/types';
+-import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, SearchPlanSchema } from '../../src/pipeline/plan';
++import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, SearchPlanSchema, validarFechaDelPlan } from '../../src/pipeline/plan';
++import { hoyEnMadrid } from '../../src/server/deps';
+ 
+ const today = parseIsoDate('2026-12-11');
+ const search = { source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: ['plazo mínimo'] };
+@@ -117,3 +120,281 @@ describe('defaultPlan', () => {
+     expect(defaultPlan(words + ' vivienda', today).keyTerms).toEqual(['vivienda']);
+   });
+ });
++
++describe('validarFechaDelPlan', () => {
++  const real = hoyEnMadrid();
++  const mes = 'En setiembre de 2018, ¿qué permiso exigía el texto aprobado en 2007?';
++  const dia = 'Para un ejercicio fiscal cerrado en 2019, ¿qué regla regía a 12 de abril de 2021?';
++  const febrero = 'En febrero de 2012, ¿qué decía el texto refundido aprobado en 2010?';
++  const marzo = 'Para el ejercicio cerrado en 2016, ¿qué regía a 2 de marzo de 2017?';
++
++  it.each([
++    [mes, '2018-09-23', '2007-01-01'],
++    [dia, '2021-04-12', '2019-01-01'],
++    [febrero, '2012-02-01', '2010-01-01'],
++    [febrero, '2012-02-29', '2010-01-01'],
++    [marzo, '2017-03-02', '2016-01-01'],
++    ['En febrero de 2012,¿qué decía en febrero de 2012 el texto aprobado en 2010?', '2012-02-29', '2010-01-01'],
++    ['En octubre de 2019, ¿qué plazo daba el texto refundido aprobado en 2019?', '2019-10-04', '2019-01-01'],
++    ['A fecha de 2020-11-07, ¿qué deducción preveía el ejercicio cerrado en 2018?', '2020-11-07', '2018-01-01'],
++    ['¿Qué establecía el texto refundido aprobado en 2004 a 07/11/2020?', '2020-11-07', '2004-01-01'],
++    ['A 7.11.2020, ¿qué exigía el texto aprobado en 2022?', '2020-11-07', '2022-01-01'],
++    ['  EN  JUNIO del 1998 , ¿Qué regía para el EJERCICIO  ECONÓMICO  CERRADO EN  2003? '.normalize('NFD'),
++      '1998-06-11', '2003-05-01'],
++    ['Para el texto aprobado en 2004, ¿qué regía A  FECHA DE 07-11-2020 ?', '2020-11-07', '2004-01-01'],
++    ['¿Qué regla regía para el ejercicio contable cerrado en 2011 a 2020-11-07?', '2020-11-07', '2011-01-01'],
++    ['Para el ejercicio cerrado en 2011, ¿qué tipos de permisos regían a 2020-11-07?', '2020-11-07', '2011-01-01'],
++    ['¿Era aplicable el texto aprobado en 2004 a fecha de 2020-11-07?', '2020-11-07', '2004-01-01'],
++    ['En mayo de 2012, ¿qué decía el texto aprobado en 2001 para el ejercicio cerrado en 2011?', '2012-05-12', '2011-01-01'],
++  ])('conserva el día propuesto para %s (%s) y rechaza el contexto', (pregunta, fecha, contextual) => {
++    const propuesta = parseIsoDate(fecha);
++    const incidental = parseIsoDate(contextual);
++    for (const reloj of [real, propuesta, incidental]) {
++      expect(validarFechaDelPlan(propuesta, reloj, [pregunta])).toBe(propuesta);
++      expect(validarFechaDelPlan(incidental, reloj, [pregunta])).toBeNull();
++    }
++  });
++
++  it.each([
++    [mes, '2018-10-01'], [dia, '2021-04-13'], [febrero, '2012-03-01'], [marzo, '2017-03-03'],
++    ['¿Qué regula el texto refundido aprobado en 2007?', '2007-01-01'],
++    ['¿Qué se incluye en el ejercicio cerrado en 2019?', '2019-11-02'],
++    ['¿Qué decía el texto aprobado en 2007 para el ejercicio cerrado en 2007?', '2007-06-10'],
++  ])('rechaza %s con propuesta %s sin apoyo', (pregunta, fecha) => {
++    const propuesta = parseIsoDate(fecha);
++    for (const reloj of [real, propuesta]) expect(validarFechaDelPlan(propuesta, reloj, [pregunta])).toBeNull();
++  });
++
++  it.each([
++    'la reforma de 2007', 'el pretexto aprobado en 2007', 'el ñtexto aprobado en 2007',
++    'el texto no aprobado en 2007', 'el texto inicialmente aprobado en 2007', 'lo aprobado en 2007',
++    'el ejercicio abierto en 2007', 'el ejercicio fiscal no cerrado en 2007', 'el ejercicio social cerrado en 2007',
++    'el texto aprobado en enero de 2007', 'el texto aprobado en 2007-01-01', 'el texto aprobado en 2007_bis',
++  ])('no separa una coincidencia parcial en %s', contexto => {
++    conflicto(['2018-07-12', '2007-01-01'], 'En julio de 2018, ¿qué decía ' + contexto + '?');
++  });
++
++  function conflicto(fechas: string[], ...mensajes: string[]) {
++    const propuestas = fechas.map(parseIsoDate);
++    for (const propuesta of propuestas) {
++      for (const reloj of [real, ...propuestas]) {
++        expect(validarFechaDelPlan(propuesta, reloj, mensajes), mensajes.join(' | ')).toBeNull();
++      }
++    }
++  }
++
++  it.each([
++    '¿Qué decía el texto aprobado en 2007? ¿Se firmó a 12 de abril de 2021?',
++    '¿Se firmó el texto aprobado en 2007 a 12 de abril de 2021?',
++    '¿Qué contrato se firmó según el texto aprobado en 2007 a 12 de abril de 2021?',
++    '¿Qué contrato se firma según el texto aprobado en 2007 a 12 de abril de 2021?',
++    '¿Es cierto que se firmó el texto aprobado en 2007 a 2021-04-12?',
++    '¿Qué decía el texto aprobado en 2007 sobre el acuerdo firmado a 2021-04-12?',
++    '¿Qué decía el texto aprobado en 2007 y se firmó a 2021-04-12?',
++    '¿Qué decía el texto aprobado en 2007 y qué decía a 2021-04-12?',
++    '¿Qué decía el texto aprobado en 2007 a 2021-04-12 y a 2021-04-12?',
++    'Para el texto aprobado en 2007, ¿qué regía de enero a 2021-04-12?',
++    'En su carta dijo, ¿qué exigía el texto aprobado en 2007 a 2021-04-12?',
++    '¿Qué regía según el texto aprobado en 2007 en contraste a 2021-04-12?',
++    'A 2021-04-12, ¿qué decía el texto aprobado en 2007 frente a hoy?',
++    'A 2021-04-12, ¿qué decía el texto aprobado en 2007, ahora o entonces?',
++    'La testigo preguntó, ¿qué decía el texto aprobado en 2007 a 12 de abril de 2021?',
++    '¿Qué decía el texto aprobado en 2007 en comparación a 12 de abril de 2021?',
++    '¿Qué decía el texto aprobado en 2007 a 2021-04-12 o a 2021-04-12?',
++    'Para el texto aprobado en 2007 ¿qué regía a 12 de abril de 2021?',
++    'A 2021-04-12, ¿qué decía el texto aprobado en 2007? Fin.',
++    'Texto aprobado en 2007. A 2021-04-12, ¿qué decía?',
++    '¿Qué regía de la aprobación del texto aprobado en 2007 a 12 de abril de 2021?',
++    '¿Qué regía desde el texto aprobado en 2007 a 12 de abril de 2021?',
++    '¿Desde el texto aprobado en 2007 regía la misma regla a 12 de abril de 2021?',
++    '¿De la aprobación del texto aprobado en 2007 regía la misma regla a 12 de abril de 2021?',
++    '¿Qué decía el texto aprobado en 2007 a efectos del 12 de abril de 2021?',
++    'Para el texto aprobado en 2007, ¿qué regía a fecha de 12 de abril de 2021 o antes?',
++    'A 2021-04-12 por la tarde, ¿qué decía el texto aprobado en 2007?',
++    '¿Qué regía entre el texto aprobado en 2007 y el 12 de abril de 2021?',
++    '¿Qué regía para el texto aprobado en 2007 frente a 12 de abril de 2021?',
++    '¿Qué regía para el texto aprobado en 2007 o a 12 de abril de 2021?',
++    '¿Qué decía el texto aprobado en 2007 hasta 12 de abril de 2021?',
++    '¿Qué decía el texto aprobado en 2007 a 12 de abril de 2021 entonces?',
++    'Alguien preguntó por el texto aprobado en 2007, «¿qué regía a 12 de abril de 2021?»',
++    'Hoy es 2021-04-12. ¿Qué exigía el texto aprobado en 2007?',
++    'A 2021-04-12, ¿qué decía el texto aprobado en 2007? ¿Qué regía?',
++    'A 2021-04-12, ¿qué decía el texto aprobado en 2007 a 2021-04-12?',
++  ])('no deduce un único corte en %s', pregunta => {
++    conflicto(['2007-01-01', '2021-04-12'], pregunta);
++  });
++
++  it('no elige por orden, precisión ni proximidad', () => {
++    conflicto(['2018-01-01', '2007-01-01'], 'A 2018, ¿qué decía el texto aprobado en 2007?');
++    conflicto(['2018-01-01', '2007-01-01'], '¿Qué decía el texto aprobado en 2007 a 2018?');
++    conflicto(['2018-09-23', '2007-01-01'], '¿Qué decía el texto aprobado en 2007 a setiembre de 2018?');
++    conflicto(['2019-01-01', '2021-04-12'], '¿Cambió el plazo desde el ejercicio cerrado en 2019 a 12 de abril de 2021?');
++    conflicto(['2007-01-01', '2019-01-01'], '¿Qué decía el texto aprobado en 2007 para el ejercicio cerrado en 2019?');
++    conflicto(['2018-05-01', '2007-01-01'], 'Se firmó en mayo de 2018 el texto aprobado en 2007. ¿Qué rige?');
++    conflicto(['2021-04-12', '2019-01-01'], 'Hoy es 2021-04-12. ¿Qué exigía el texto aprobado en 2019?');
++    conflicto(['2019-01-01', '2021-04-12', '2022-05-15'],
++      'Para el ejercicio cerrado en 2019, ¿qué regía a 12 de abril de 2021 o a 15 de mayo de 2022?');
++    conflicto(['2018-09-23', '2007-01-01'], 'En setiembre de 2018, ¿qué decía el texto aprobado en 2007 y en 2007?');
++    conflicto(['2018-09-23', '2007-01-01'], 'En setiembre de 2018, ¿qué decía el texto aprobado en 2007? ¿Y ahora?');
++    conflicto(['2018-09-23', '2007-01-01'], 'Ella dijo: «' + mes + '»');
++    conflicto(['2018-09-23', '2007-01-01'], 'También en setiembre de 2018, ¿qué decía el texto aprobado en 2007?');
++    conflicto(['2018-09-23', '2007-01-01'], 'En setiembre de 2018 ¿qué decía el texto aprobado en 2007?');
++    conflicto(['2018-09-23', '2007-01-01'], 'A setiembre de 2018, ¿qué decía el texto aprobado en 2007?');
++    conflicto(['2018-09-23', '2007-01-01'], 'En 23 de setiembre de 2018, ¿qué decía el texto aprobado en 2007?');
++  });
++
++  it('clasifica cada ocurrencia en su turno antes de reunir el historial', () => {
++    conflicto(['2018-09-23', '2007-01-01'], mes, '¿Y en 2007?');
++    conflicto(['2018-09-23', '2007-01-01'], '¿Y en 2007?', mes);
++    conflicto(['2018-09-23', '2007-01-01'], 'En setiembre de 2018, ¿qué decía el texto aprobado', 'en 2007?');
++    conflicto(['2018-09-23', '2007-01-01'], '¿Qué decía el texto aprobado en 2007?', 'En setiembre de 2018, ¿qué regía?');
++    conflicto(['2018-09-23', '2018-01-01'], mes, '¿Y en 2018?');
++    conflicto(['2018-09-23', '2021-04-12'], mes, dia);
++    const propuesta = parseIsoDate('2018-09-23');
++    expect(validarFechaDelPlan(propuesta, real, ['¿Y ahora?', mes, 'En septiembre de 2018'])).toBe(propuesta);
++  });
++
++  it.each([
++    ['En 2018', '2018-08-03'], ['En marzo de 2018', '2018-03-15'], ['El 1 de marzo del 2018', '2018-03-01'],
++    ['1/3/2018, 2018-03-01 y 01.03.2018', '2018-03-01'], ['Texto aprobado en marzo de 2018', '2018-03-11'],
++    ['Ejercicio cerrado en 2018-03-05', '2018-03-05'], ['Texto no aprobado en 2007', '2007-04-01'],
++  ])('mantiene la regla ordinaria para %s', (mensaje, fecha) => {
++    const propuesta = parseIsoDate(fecha);
++    expect(validarFechaDelPlan(propuesta, real, [mensaje])).toBe(propuesta);
++  });
++
++  it.each([
++    'Ley 39/2015', 'Real Decreto 1/2010', 'Reglamento (UE) 2016/679', '¿Qué plazo tengo?',
++    'IDñ2007', '2007ñ', '10123', '01/02/3', 'Anexo 2', 'X-2007', '2007-IV',
++  ])(
++    'mantiene hoy sin fecha explícita en %s', mensaje => {
++      expect(validarFechaDelPlan(parseIsoDate('1990-01-01'), real, [mensaje])).toBe(real);
++    },
++  );
++
++  const anio = fc.integer({ min: 1900, max: 2099 });
++  property.prop([fc.tuple(anio, anio).filter(([a, b]) => a !== b)], { seed: 20261214 })(
++    'separa el año de aprobación o cierre con independencia del orden cronológico', ([a, b]) => {
++      const consulta = parseIsoDate(`${a}-06-15`);
++      const contexto = parseIsoDate(`${b}-06-15`);
++      for (const pregunta of [
++        `En junio de ${a}, ¿qué decía el texto aprobado en ${b}?`,
++        `Para el ejercicio cerrado en ${b}, ¿qué regía a 15 de junio de ${a}?`,
++      ]) {
++        expect(validarFechaDelPlan(consulta, contexto, [pregunta])).toBe(consulta);
++        expect(validarFechaDelPlan(contexto, consulta, [pregunta])).toBeNull();
++      }
++    }, 35_000,
++  );
++});
++
++describe('función del día de corte en una consulta contextual', () => {
++  const real = hoyEnMadrid();
++  function comprobar(admite: boolean, pregunta: string, fecha = '2021-04-12', anio = '2007', historial: string[] = []) {
++    const dia = parseIsoDate(fecha);
++    for (const propuesta of [dia, parseIsoDate(anio + '-01-01')]) {
++      for (const reloj of [propuesta, real]) {
++        expect(validarFechaDelPlan(propuesta, reloj, [pregunta, ...historial]), pregunta)
++          .toBe(admite && propuesta === dia ? dia : null);
++      }
++    }
++  }
++
++  const texto = 'el texto aprobado en 2007';
++  const para = 'Para el ejercicio cerrado en 2007, ¿';
++  const vencimiento = `permite ${texto} aplazar el vencimiento`;
++  const dia = '12 de abril de 2021';
++  it.each([
++    [false, `${para}es correcto aplazar el pago a ${dia}?`],
++    [false, `¿${vencimiento} a ${dia}?`],
++    [false, `¿Permite ${texto} trasladar la firma a fecha de ${dia}?`],
++    [false, `${para}es válida una escritura firmada a ${dia}?`],
++    [false, `¿Permite ${texto} fechar la factura a ${dia}?`],
++    [false, `¿Qué exige ${texto} para las deudas pendientes a ${dia}?`],
++    [false, `¿Qué establece ${texto} para las facturas emitidas a ${dia}?`],
++    [false, `Para un ejercicio cerrado en 2007, ¿es correcto cambiar la fecha de factura a ${dia}?`],
++    [false, `${para}es válido el aplazamiento de marzo a ${dia}?`],
++    [false, `Hoy, ${para}qué requisitos exige la norma a ${dia}?`],
++    [false, `¿Permite ${texto} cambiar el cierre del ejercicio cerrado en 2009 a ${dia}?`],
++    [false, `¿Qué decía ${texto} acerca del acuerdo firmado a 2021-04-12?`],
++    [false, `¿Qué decía ${texto} sobre la firma a fecha de ${dia}?`],
++    [false, `¿Qué decía ${texto} sobre el acuerdo firmado a 2021-04-12?`],
++    [true, `¿Qué permite ${texto} a ${dia}?`],
++    [true, `¿Qué permite ${texto} a fecha de ${dia}?`],
++    [true, `${para}qué plazo se aplica a ${dia}?`],
++    [true, `A ${dia}, ¿${vencimiento}?`],
++  ])('#0101 distingue la vigencia del hecho (%s) en %s', (ok, pregunta) => comprobar(ok, pregunta));
++
++  it('repetir el día del hecho en el historial no lo convierte en consulta', () => {
++    comprobar(false, `¿${vencimiento} a ${dia}?`, '2021-04-12', '2007', ['Hoy es 2021-04-12.']);
++  });
++
++  it.each([
++    [false, `Para ${texto}, ¿qué regía de setiembre a 2021-04-12?`],
++    [false, `Para ${texto}, ¿qué regía de septiembre a 2021-04-12?`],
++    [false, `Para ${texto}, ¿qué regía de enero a 2021-04-12?`],
++    [false, `¿Qué regía según ${texto} de su entrada en vigor a ${dia}?`],
++    [true, `Para ${texto}, ¿qué regía a 2021-04-12?`],
++    [true, `¿Qué regía según ${texto} a ${dia}?`],
++    [true, `¿Qué decía ${texto} a 2021-04-12?`],
++  ])('#0102 distingue consulta e intervalo (%s) en %s', (ok, pregunta) => comprobar(ok, pregunta));
++
++  it.each([
++    [true, `¿Qué decía el artículo d${texto} a fecha de ${dia}?`],
++    [true, `¿Qué plazo de recurso establecía ${texto} a ${dia}?`],
++    [true, `¿Qué regla d${texto} regía a fecha de ${dia}?`],
++    [true, `¿Qué decía ${texto} a fecha de ${dia}?`],
++    [false, `¿Qué regla d${texto} regía de su publicación a fecha de ${dia}?`],
++    [false, `¿Qué plazo de pago vencido establecía ${texto} a ${dia}?`],
++    [false, `¿La abogada preguntó qué decía el artículo d${texto} a ${dia}?`],
++    [false, `Preguntaron para ${texto}, ¿qué regía a ${dia}?`],
++    [false, `¿Qué plazo de recurso establecía ${texto} a ${dia} exactamente?`],
++  ])('#0103 exige el complemento en su posición (%s) en %s', (ok, pregunta) => comprobar(ok, pregunta));
++
++  const refundido = 'el texto refundido aprobado en 2014';
++  const antecedente = 'Para un ejercicio económico cerrado en 2014, ¿qué plazo se aplica';
++  const cierre = '17 de mayo de 2023?';
++  it.each([
++    [true, `¿Qué plazo de recurso establecía ${refundido} a ${cierre}`],
++    [false, `¿Qué plazo de recurso establecía ${refundido} para los recibos expedidos a ${cierre}`],
++    [true, `${antecedente} a fecha de ${cierre}`],
++    [false, `${antecedente} de su publicación a fecha de ${cierre}`],
++    [true, `A 17 de mayo de 2023, ¿permite ${refundido} posponer el cobro?`],
++    [false, `¿Permite ${refundido} posponer el cobro a ${cierre}`],
++    [true, `¿Qué decía el artículo d${refundido} a fecha de ${cierre}`],
++    [false, `¿Qué decía ${refundido} acerca del recibo expedido a fecha de ${cierre}`],
++  ])('mantiene la función con NFD y espacios duros (%s) en %s', (ok, pregunta) => {
++    comprobar(ok, pregunta.normalize('NFD').replaceAll(' ', '\u00a0 '), '2023-05-17', '2014');
++  });
++
++  property.prop({
++    consulta: fc.integer({ min: 1900, max: 2099 }), anio: fc.integer({ min: 1900, max: 2099 }),
++    contexto: fc.constantFrom('texto aprobado', 'texto refundido aprobado', 'ejercicio económico cerrado',
++      'ejercicio cerrado', 'ejercicio fiscal cerrado', 'ejercicio contable cerrado'),
++    espacio: fc.constantFrom(' ', ' \t', '\u2003\u00a0', '\n'), mayusculas: fc.boolean(),
++    corte: fc.constantFrom('a', 'a fecha de'), separador: fc.constantFrom('/', '.', '-', 'iso', 'literal'),
++  }, { seed: 101102103 })('solo el corte directo admite la propuesta al variar el orden y la grafía',
++    ({ consulta, anio, contexto, espacio, mayusculas, corte, separador }) => {
++      const fecha = `${consulta}-09-07`;
++      const literal = separador === 'iso' ? fecha : separador === 'literal' ? `7 de setiembre del ${consulta}`
++        : ['07', '9', consulta].join(separador);
++      const sujeto = `el ${contexto} en ${anio}`;
++      const fin = `${corte} ${literal}`;
++      const adaptar = (q: string) => (mayusculas ? q.toUpperCase().normalize('NFD') : q).replaceAll(' ', espacio);
++      const probar = (ok: boolean, q: string) => comprobar(ok, adaptar(q), fecha, String(anio));
++      probar(true, `${fin}, ¿qué regla regía para ${sujeto}?`);
++      probar(true, `¿qué regla regía para ${sujeto} ${fin}?`);
++      probar(true, `para ${sujeto} ,¿ qué plazo se aplica ${fin} ?`);
++      probar(false, `para ${sujeto}, ¿qué plazo se aplica de su publicación ${fin}?`);
++      probar(false, `¿qué regla regía para ${sujeto} con saldo pendiente ${fin}?`);
++    }, 35_000);
++
++  it('examina también los extremos en mensajes largos', { timeout: 35_000 }, () => {
++    const muchos = 'texto aprobado en 2007, '.repeat(4000);
++    const pregunta = `¿qué decía ${texto} a 2021-04-12?`;
++    comprobar(false, muchos + pregunta);
++    comprobar(false, `¿qué decía ${texto} ${muchos}a 2021-04-12?`);
++    comprobar(false, pregunta + ' a 2021-04-12?'.repeat(4000));
++    comprobar(true, `¿qué decía ${texto}${' '.repeat(100000)}a 2021-04-12?`);
++  });
++});
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index bccb6a8..5f3ee4e 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -303,6 +303,70 @@ test('con reloj real recupera la versión histórica cuando solo se menciona una
+   });
+ });
+ 
++const capital = 'En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?';
++const cuentas = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?';
++const permiso = 'En setiembre de 2018, ¿qué permiso exigía el texto aprobado en 2007?';
++const ejercicio = 'Para un ejercicio fiscal cerrado en 2019, ¿qué regla regía a 12 de abril de 2021?';
++
++const vencimiento = '¿Permite el texto aprobado en 2007 aplazar el vencimiento a 12 de abril de 2021?';
++const recurso = '¿Qué plazo de recurso establecía el texto aprobado en 2007 a 12 de abril de 2021?';
++const cortes: [string, boolean, Turno[]][] = [
++  [vencimiento, false, []],
++  [vencimiento, false, [{ role: 'user', content: 'Hoy es 2021-04-12.' }]],
++  ['A 12 de abril de 2021, ¿permite el texto aprobado en 2007 aplazar el vencimiento?', true, []],
++  ['¿Qué permite el texto aprobado en 2007 a fecha de 12 de abril de 2021?', true, []],
++  ['¿Qué decía el texto aprobado en 2007 acerca del acuerdo firmado a 2021-04-12?', false, []],
++  ['Para el texto aprobado en 2007, ¿qué regía de setiembre a 2021-04-12?', false, []],
++  ['¿Qué regía según el texto aprobado en 2007 de su entrada en vigor a 12 de abril de 2021?', false, []],
++  ['Para el texto aprobado en 2007, ¿qué regía a 2021-04-12?', true, []],
++  ['Para el ejercicio cerrado en 2007, ¿qué plazo se aplica a 12 de abril de 2021?', true, []],
++  ['¿Qué decía el artículo del texto aprobado en 2007 a fecha de 12 de abril de 2021?', true, []],
++  ['¿Qué regla del texto aprobado en 2007 regía a fecha de 12 de abril de 2021?', true, []],
++  [recurso, true, []],
++  [recurso, true, [{ role: 'assistant', content: 'En 2007.' }]],
++  [recurso, true, [{ role: 'user', content: 'El 12/4/2021.' }]],
++  [recurso, false, [{ role: 'user', content: '¿Y en 2007?' }]],
++  [recurso, false, [{ role: 'user', content: 'El 13/4/2021.' }]],
++];
++
++test.each([
++  ...cortes.flatMap(([pregunta, admite, historial]) =>
++    ['2021-04-12', '2007-01-01'].map((fecha): [string, string, string, boolean, Turno[]] =>
++      [pregunta, fecha, fecha, admite && fecha === '2021-04-12', historial])),
++  [capital, '2012-02-01', '2012-02-01', true, []],
++  [capital, '2012-02-01', '2010-01-01', false, []],
++  [cuentas, '2017-03-02', '2017-03-02', true, []],
++  [cuentas, '2017-03-02', '2016-01-01', false, []],
++  [permiso, '2018-09-23', '2018-09-23', true, []],
++  [ejercicio, '2021-04-12', '2021-04-12', true, []],
++  [permiso, '2018-09-23', '2007-05-01', false, []],
++  ['¿Qué regula el texto aprobado en 2007?', '2007-05-01', '2007-05-01', false, []],
++  [ejercicio, '2021-04-12', '2021-04-12', false, [{ role: 'user', content: '¿Y en 2019?' }]],
++  [permiso, '2018-09-23', '2018-09-23', true, [{ role: 'assistant', content: 'En 2007.' }]],
++] satisfies [string, string, string, boolean, Turno[]][])(
++  'solo busca con fecha de consulta inequívoca en %s (referencia %s, plan %s, busca %s, historial %j)',
++  async (question, referencia, refDate, buscar, history) => {
++    for (const reloj of [hoyEnMadrid(), parseIsoDate(referencia)]) {
++      const { deps, emit, complete, connector } = setup();
++      complete.mockResolvedValueOnce(JSON.stringify({
++        ...plan, standaloneQuestion: 'Reformulación en 2025', refDate, keyTerms: [],
++        searches: [{ source: 'boe', tituloWords: ['prueba'], textoPhrases: [] }],
++      }));
++      vi.mocked(connector.search).mockResolvedValue([]);
++      const resultado = await runQuestion({ question, history }, { ...deps, today: () => reloj }, emit);
++      expect(complete).toHaveBeenCalledTimes(1);
++      expect(complete).toHaveBeenCalledWith(expect.objectContaining({ system: PLANNER_SYSTEM }));
++      if (buscar) {
++        expect(resultado).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
++        expect(connector.search).toHaveBeenCalledTimes(1);
++      } else {
++        expect(resultado).toMatchObject({ kind: 'abstention', reason: 'fecha_por_precisar', tried: [] });
++        expect(connector.search).not.toHaveBeenCalled();
++      }
++    }
++  },
++);
++
+ test('con reloj real una pregunta sin fecha conserva hoy aunque el plan proponga 2014', async () => {
+   const { deps, emit, complete } = setup();
+   complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: fechaA01 }));
