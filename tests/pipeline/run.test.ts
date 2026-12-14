@@ -740,44 +740,47 @@ test('P2-8 sigue buscando si el artículo estricto tiene una redacción vacía',
   expect(connector.search).toHaveBeenCalledTimes(2);
 });
 
-test('P2-11 omite la pregunta del mensaje y la traza', async () => {
-  const { deps, emit, connector } = setup();
-  const error = Object.assign(new TypeError(q.question), { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' });
-  connector.search = vi.fn().mockRejectedValue(error);
-  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-  try {
-    expect(await runQuestion(q, deps, emit)).toMatchObject({
-      kind: 'abstention', message: 'No he podido completar la consulta.',
-    });
-    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
-      evento: 'error_inesperado', sitio: 'runQuestion', nombreError: 'TypeError',
-    }) + '\n');
-  } finally {
-    log.mockRestore();
-  }
-});
+for (const entrada of ['runQuestion', 'createRunQuestion'] as const) {
+  test.each([
+    { origen: 'modelo', fallo: new Error('MensajePrivado'), nombre: 'Error' },
+    { origen: 'búsqueda', fallo: new TypeError('MensajePrivado'), nombre: 'TypeError' },
+    { origen: 'lectura', fallo: new Error('MensajePrivado'), nombre: 'Error' },
+    { origen: 'texto', fallo: 'TextoPrivado', nombre: '[omitido]' },
+    { origen: 'objeto', fallo: { detalle: 'DatoPrivado' }, nombre: '[omitido]' },
+  ])(`${entrada} rechaza el fallo inesperado de $origen sin filtrar datos`, async ({ origen, fallo, nombre }) => {
+    const { deps, emit, complete, connector } = setup();
+    const consulta = { ...q, question: 'PreguntaPrivada' };
+    if (fallo instanceof Error) {
+      Object.assign(fallo, { name: 'NombrePrivado', detalle: 'DatoPrivado', cause: consulta.question });
+    }
+    if (origen === 'búsqueda') connector.search = vi.fn().mockRejectedValue(fallo);
+    else if (origen === 'lectura') connector.getFullText = vi.fn().mockRejectedValue(fallo);
+    else complete.mockRejectedValueOnce(fallo);
 
-test.each([
-  'fallo textual',
-  { detallePrivado: 'MARCA-DIAGNOSTICA-SINTETICA' },
-])('P2-11 admite valores lanzados sin un Error estándar', async (error) => {
-  const { deps, emit, complete } = setup();
-  complete.mockRejectedValueOnce(error);
-  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-  try {
-    expect(await runQuestion(q, deps, emit)).toMatchObject({ kind: 'abstention' });
-    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
-      evento: 'error_inesperado', sitio: 'runQuestion', nombreError: '[omitido]',
-    }) + '\n');
-  } finally {
-    log.mockRestore();
-  }
-});
+    const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      const resultado = entrada === 'runQuestion'
+        ? runQuestion(consulta, deps, emit)
+        : createRunQuestion(deps)(consulta, emit);
+      await expect(resultado).rejects.toThrow(/^Error interno del pipeline$/);
+      const salida = await resultado.catch((error: unknown) => error);
+      expect(salida).not.toBe(fallo);
+      expect(Object.getPrototypeOf(salida)).toBe(Error.prototype);
+      expect(salida).not.toHaveProperty('cause');
+      expect(Reflect.ownKeys(salida as Error)).toEqual(Reflect.ownKeys(new Error('interno')));
+      expect((salida as Error).stack).not.toMatch(/Privad[oa]/);
+      expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+        evento: 'error_inesperado', sitio: 'runQuestion', nombreError: nombre,
+      }) + '\n');
+    } finally {
+      log.mockRestore();
+    }
+  });
+}
 
 test.each([
   [new LlmUnavailableError('fallo interno'), 'llm_no_disponible', 'El modelo no responde'],
   [new BudgetExceededError('fallo interno'), 'presupuesto', 'Presupuesto de evaluación agotado'],
-  [new Error('fallo interno'), 'llm_no_disponible', 'No he podido completar la consulta'],
 ])('convierte %s en abstención %s', async (error, reason, message) => {
   const { deps, emit, complete } = setup();
   complete.mockRejectedValueOnce(error);
@@ -816,19 +819,10 @@ test('el rechazo del redactor conserva los intentos y las candidatas', async () 
   });
 });
 
-test('un fallo inesperado del conector produce un mensaje genérico', async () => {
-  const { deps, emit, connector } = setup();
-  connector.search = vi.fn().mockRejectedValue(new Error('privado'));
-  expect(await runQuestion(q, deps, emit)).toMatchObject({
-    kind: 'abstention', reason: 'llm_no_disponible', message: 'No he podido completar la consulta.',
-    tried: [{ source: 'boe', terms: 'arrendamientos plazo mínimo' }],
-  });
-});
-
-test('el error de un consumidor de progreso tampoco hace que runQuestion lance', async () => {
+test('un error del consumidor de progreso también rechaza la consulta', async () => {
   const { deps } = setup();
-  const result = await runQuestion(q, deps, () => { throw new Error('progreso cerrado'); });
-  expect(result).toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible' });
+  await expect(runQuestion(q, deps, () => { throw new Error('progreso cerrado'); }))
+    .rejects.toThrow(/^Error interno del pipeline$/);
 });
 
 const planConDosArticulos = {
@@ -1000,19 +994,6 @@ test('una búsqueda sin resultados se relaja hasta encontrar la norma', async ()
   const result = await createRunQuestion(deps)(q, emit);
   expect(result.kind).toBe('answer');
   expect(connector.search).toHaveBeenCalledTimes(2);
-});
-
-test('un error inesperado se registra en el log del servidor', async () => {
-  const connector = boe();
-  connector.getFullText = vi.fn(async () => { throw new Error('XML roto'); });
-  const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-  const { deps, emit } = setup(undefined, connector);
-  const result = await createRunQuestion(deps)(q, emit);
-  expect(result.kind).toBe('abstention');
-  expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
-    evento: 'error_inesperado', sitio: 'runQuestion', nombreError: 'Error',
-  }) + '\n');
-  log.mockRestore();
 });
 
 test('el esfuerzo del redactor es configurable y medium por defecto', async () => {

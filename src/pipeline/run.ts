@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { getNormaConTexto } from '../cache/cached-connector';
 import { auditDraft, type AuditResult } from '../core/audit';
-import { campoDeError, registrar } from '../core/registro';
+import { registrar } from '../core/registro';
 import { resolveVigencia, versionEnFecha } from '../core/vigencia';
 import type { Block, Evidence, IsoDate, NormaMeta } from '../domain/types';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg, type LlmFailureCause, type LlmProvider } from '../llm/provider';
@@ -339,8 +339,9 @@ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
   }
   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
-  registrar('error_inesperado', { sitio: 'runQuestion', nombreError: campoDeError(error) });
-  return abstain(state, 'llm_no_disponible', 'No he podido completar la consulta.');
+  const nombreError = error instanceof TypeError ? 'TypeError' : error instanceof Error ? 'Error' : '[omitido]';
+  registrar('error_inesperado', { sitio: 'runQuestion', nombreError });
+  throw new Error('Error interno del pipeline');
 }
 
 function proveedorRedactor(deps: RunDeps): LlmProvider {
