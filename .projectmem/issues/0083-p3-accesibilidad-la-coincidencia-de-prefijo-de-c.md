@@ -1,0 +1,3 @@
+# #0083 P3 accesibilidad. La coincidencia de prefijo de Cómo verificamos marca aria-current=page también para /metodo/confianza (Navegacion.tsx:11,18,26,47). Revisar página frente a sección en menú normal y compacto, incluido lector de pantalla. Fuera del corte local P3-CONFIANZA, sin modificar los menús. Confirmar en navegador antes de corregir.
+
+- 2026-12-14T09:27:17Z `issue`: P3 accesibilidad. La coincidencia de prefijo de Cómo verificamos marca aria-current=page también para /metodo/confianza (Navegacion.tsx:11,18,26,47). Revisar página frente a sección en menú normal y compacto, incluido lector de pantalla. Fuera del corte local P3-CONFIANZA, sin modificar los menús. Confirmar en navegador antes de corregir. [web/componentes/Navegacion.tsx:18]
