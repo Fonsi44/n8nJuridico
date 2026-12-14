@@ -1,0 +1,1043 @@
+diff --git a/eval/copia-oro.ts b/eval/copia-oro.ts
+new file mode 100644
+index 0000000..e44a2bf
+--- /dev/null
++++ b/eval/copia-oro.ts
+@@ -0,0 +1,115 @@
++// NUEVO-PORQUE: leer solo el desarrollo sellado y una vista común de la copia sin pasar por recuperación.
++import { createHash } from 'node:crypto';
++import { readFile } from 'node:fs/promises';
++import type { Pool } from 'pg';
++import { comprobarCopia, estrato, extraerOroArticulo, type CopiaOro, type IncidenciaOro } from './oro-articulo';
++import { CaseSchema } from './schema';
++
++interface Fila {
++  solicitado: string | null;
++  corte: string | null;
++  doc_id: string | null;
++  metadata: CopiaOro['norma'];
++  origen: string;
++  copia: string;
++  bloques: (CopiaOro['blocks'][number] & { posicion: number })[];
++}
++
++// Incluso sin ids o sin checkpoint se conserva una fila. PG compara el instante y
++// lo serializa en UTC antes de que el parser de timestamptz pueda perder microsegundos.
++const consulta = `SELECT p.solicitado, d.doc_id, d.metadata, d.source_updated_at AS origen, d.copy_updated_at AS copia,
++    CASE WHEN c.started_at > 'epoch'::timestamptz AND c.started_at <= now()
++      THEN to_char(c.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END AS corte,
++    ARRAY(SELECT jsonb_build_object('source', b.source, 'normaId', b.doc_id, 'blockId', b.block_id,
++                  'titulo', b.titulo, 'versions', b.versions, 'posicion', b.copy_position)
++          FROM source_blocks b
++          WHERE b.source = d.source AND b.doc_id = d.doc_id AND b.copy_position IS NOT NULL
++          ORDER BY b.copy_position) AS bloques
++  FROM (VALUES (1)) AS base(x)
++  LEFT JOIN unnest($1::text[]) WITH ORDINALITY AS p(solicitado, orden) ON true
++  LEFT JOIN boe_copy_checkpoint c ON c.singleton
++  LEFT JOIN source_docs d ON d.source = 'boe' AND d.doc_id = p.solicitado
++  ORDER BY p.orden`;
++
++function validarFila(id: string, f: Fila) {
++  if (f.doc_id === null) return 'ficha_ausente';
++  if (f.doc_id !== id) return 'ficha_inconsistente';
++  if (f.bloques.some((b, i) => b.posicion !== i)) return 'posicion_invalida';
++  return comprobarCopia(id, { norma: f.metadata, blocks: f.bloques, marcaOrigen: f.origen, marcaCopia: f.copia });
++}
++
++export async function leerCopiaOro(pool: Pool, ids: readonly string[]) {
++  const pedidos = [...new Set(ids)];
++  const incidencias: IncidenciaOro[] = [];
++  const copias: CopiaOro[] = [];
++  let filas: Fila[];
++  try {
++    filas = (await pool.query<Fila>(consulta, [pedidos])).rows;
++  } catch {
++    const codigo = 'lectura_fallida';
++    for (const normaId of pedidos) incidencias.push({ codigo, normaId });
++    if (!pedidos.length) incidencias.push({ codigo });
++    return { marcaCorte: null, copias, incidencias };
++  }
++  const marcaCorte = filas[0]!.corte;
++  if (!marcaCorte) incidencias.push({ codigo: 'corte_invalido' });
++  for (const f of filas) {
++    if (f.solicitado === null) continue;
++    const dato = validarFila(f.solicitado, f);
++    if (typeof dato === 'string') incidencias.push({ codigo: dato, normaId: f.solicitado });
++    else copias.push(dato);
++  }
++  return { marcaCorte, copias, incidencias };
++}
++
++function decodificar(bytes: Buffer) {
++  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
++}
++
++function comprobarSello(registro: Buffer, bytes: Buffer) {
++  const real = createHash('sha256').update(bytes).digest('hex');
++  try {
++    const secciones = decodificar(registro).split(/(?=^##[ \t])/mu).filter(s => /^## v1\.1\r?$/mu.test(s));
++    if (secciones.length === 1) {
++      const firmas = secciones[0]!.split(/\r?\n/u).filter(l => /^\s*sha256:/iu.test(l));
++      if (firmas.length === 1 && /^sha256:/u.test(firmas[0]!) && firmas[0]!.slice(7).trim().toLowerCase() === real) return real;
++    }
++  } catch {
++    throw new Error('sello_invalido');
++  }
++  throw new Error('sello_invalido');
++}
++
++function parsear(bytes: Buffer) {
++  try {
++    const ids = new Set<string>();
++    const lineas = decodificar(bytes).split(/\r?\n/u).filter(l => l.trim());
++    if (!lineas.length) throw new Error();
++    return lineas.map(linea => {
++      const datos: unknown = JSON.parse(linea, (_, v) => {
++        if (typeof v === 'string' && !v.isWellFormed()) throw new Error();
++        return v;
++      });
++      const c = CaseSchema.parse(datos);
++      if (ids.has(c.id)) throw new Error();
++      ids.add(c.id);
++      return c;
++    });
++  } catch {
++    throw new Error('bateria_invalida');
++  }
++}
++
++export async function prepararOroV11(pool: Pool) {
++  const [registro, bytes] = await Promise.all([
++    readFile(new URL('./PRERREGISTRO.md', import.meta.url)),
++    readFile(new URL('./cases/v1.1.jsonl', import.meta.url)),
++  ]).catch(() => { throw new Error('lectura_fallida'); });
++  const sha256Bateria = comprobarSello(registro, bytes);
++  const casos = parsear(bytes);
++  const ids = casos.filter(c => estrato(c) === 'ordinario').flatMap(c => c.citas_esperadas.map(x => x.norma_id));
++  const { marcaCorte, copias, incidencias } = await leerCopiaOro(pool, ids);
++  const oro = extraerOroArticulo(casos, copias);
++  oro.incidencias.push(...incidencias);
++  return { ...oro, valido: !oro.incidencias.length, bateria: 'v1.1' as const, sha256Bateria, marcaCorte };
++}
+diff --git a/eval/oro-articulo.ts b/eval/oro-articulo.ts
+new file mode 100644
+index 0000000..3240920
+--- /dev/null
++++ b/eval/oro-articulo.ts
+@@ -0,0 +1,346 @@
++// NUEVO-PORQUE: construir y contrastar el universo de artículos sin observar los brazos ni el índice.
++import { createHash } from 'node:crypto';
++import { isDeepStrictEqual } from 'node:util';
++import { z } from 'zod';
++import { sourceUpdateDate } from '../src/cache/repo';
++import { normalizeArticleNumber, normalizeText } from '../src/core/normalize';
++import { verifyQuote } from '../src/core/quotes';
++import { resolveVigencia, versionEnFecha } from '../src/core/vigencia';
++import { parseIsoDate, type Block, type IsoDate, type NormaMeta } from '../src/domain/types';
++import type { VersionPrevia } from '../src/pipeline/contrato';
++import { coincideArticulo } from './judge';
++import type { EvalCase } from './schema';
++
++export interface CopiaOro {
++  norma: NormaMeta & { derogada?: boolean };
++  blocks: Block[];
++  marcaOrigen: string;
++  marcaCopia: string;
++}
++
++export type IncidenciaOro = { codigo: string; normaId?: string; caso?: number; posicion?: number };
++const cadena = z.string().refine(s => s.isWellFormed());
++const clave = cadena.refine(s => s.trim().length > 0);
++const fecha = z.iso.date().transform(parseIsoDate);
++const marca = cadena.refine(s => sourceUpdateDate(s) !== null);
++const ficha = z.object({
++  source: z.literal('boe'), id: clave, titulo: clave, rango: cadena, ambito: cadena,
++  fechaVigencia: fecha.nullable(), vigenciaAgotada: z.boolean(), fechaDerogacion: fecha.nullable(),
++  anulada: z.boolean(), fechaActualizacion: marca, url: clave, urlEli: cadena.nullable(), derogada: z.boolean().optional(),
++});
++const bloque = z.object({
++  source: z.literal('boe'), normaId: clave, blockId: clave, titulo: cadena,
++  versions: z.array(z.object({ idNorma: clave, fechaPublicacion: fecha, fechaVigencia: fecha, text: cadena })),
++});
++
++// La frontera SQL y las entradas directas aplican la misma validación.
++export function comprobarCopia(normaId: string, datos: CopiaOro): CopiaOro | string {
++  const f = ficha.safeParse(datos.norma);
++  if (!f.success || f.data.id !== normaId || datos.marcaOrigen !== f.data.fechaActualizacion ||
++      datos.marcaCopia !== datos.marcaOrigen) return 'ficha_inconsistente';
++  const b = bloque.array().safeParse(datos.blocks);
++  if (!b.success || b.data.some(x => x.normaId !== normaId)) return 'bloque_invalido';
++  if (!b.data.length) return 'bloque_ausente';
++  if (new Set(b.data.map(x => x.blockId)).size !== b.data.length) return 'bloque_duplicado';
++  return { norma: f.data, blocks: b.data, marcaOrigen: datos.marcaOrigen, marcaCopia: datos.marcaCopia };
++}
++
++const digest = z.string().regex(/^[0-9a-f]{64}$/u);
++const acreditada = z.strictObject({
++  normaId: clave, blockId: clave, idNorma: clave, fechaPublicacion: fecha, fechaVigencia: fecha,
++  fechaReferencia: fecha, marcaFicha: marca, huellaPasaje: digest, vigenteDesde: fecha, vigenteHasta: fecha.nullable(),
++  fechaDerogacion: fecha.nullable(), derogada: z.boolean(), anulada: z.literal(false), vigenciaAgotada: z.boolean(),
++  huellaFicha: digest, huellaRubrica: digest,
++});
++type Version = VersionPrevia & z.infer<typeof acreditada>;
++const exigencia = z.strictObject({
++  normaId: clave, articulo: z.string().regex(/^\d+$/u), fechaEsperada: fecha, huella: digest,
++});
++type Exigencia = z.infer<typeof exigencia>;
++interface Articulo {
++  normaId: string;
++  articulo: string;
++  fechaEsperada: IsoDate;
++  posiciones: number[];
++  huellasLiterales: string[];
++  version: Version | null;
++  motivos: string[];
++}
++interface Caso {
++  id: string;
++  tipo: EvalCase['tipo'];
++  estrato: 'canario' | 'abstencion' | 'ordinario';
++  fechaReferencia: IsoDate;
++  exigencias: Exigencia[];
++  normas: string[];
++  articulos: Articulo[];
++}
++export interface OroArticulo {
++  valido: boolean;
++  casos: Caso[];
++  denominadores: ReturnType<typeof contar>;
++  incidencias: IncidenciaOro[];
++  bateria?: 'v1.1';
++  sha256Bateria?: string;
++  marcaCorte?: string | null;
++}
++
++function sha(texto: string) {
++  return createHash('sha256').update(texto, 'utf8').digest('hex');
++}
++
++function huellaFicha(n: CopiaOro['norma']) {
++  return sha(JSON.stringify([n.source, n.id, n.titulo, n.rango, n.ambito, n.fechaVigencia, n.vigenciaAgotada,
++    n.fechaDerogacion, n.anulada, n.fechaActualizacion, n.url, n.urlEli, n.derogada ?? false]));
++}
++
++export function estrato(c: EvalCase): Caso['estrato'] {
++  if (c.canario === true) return 'canario';
++  return c.respuesta_oro.abstencion_esperada ? 'abstencion' : 'ordinario';
++}
++
++function contrato(c: Caso) {
++  const citas = c.exigencias;
++  if (c.estrato === 'canario') return citas.length === 1 && exigencia.safeParse(citas[0]).success && citas[0]!.fechaEsperada === '9999-12-31' &&
++    c.fechaReferencia < citas[0]!.fechaEsperada;
++  if (c.estrato === 'abstencion') return citas.length === 0;
++  return citas.length > 0 && citas.every(x => x.fechaEsperada !== '9999-12-31');
++}
++
++// Las posiciones son índices de base cero en citas_esperadas. Una clave rota conserva su lugar.
++function agrupar(c: Caso) {
++  const grupos = new Map<string, Articulo>();
++  if (c.estrato !== 'ordinario') return [];
++  c.exigencias.forEach(({ normaId, articulo, fechaEsperada, huella }, i) => {
++    const canon = /^\d+$/u.test(articulo) ? normalizeArticleNumber(articulo) : null;
++    const k = JSON.stringify([normaId, canon ?? i, fechaEsperada]);
++    const a: Articulo = grupos.get(k) ?? {
++      normaId, articulo: canon ?? articulo, fechaEsperada, posiciones: [], huellasLiterales: [], motivos: [], version: null,
++    };
++    a.posiciones.push(i);
++    a.huellasLiterales.push(huella);
++    grupos.set(k, a);
++  });
++  return [...grupos.values()];
++}
++
++function universo(c: EvalCase): Caso {
++  const caso: Caso = {
++    id: c.id, tipo: c.tipo, estrato: estrato(c), fechaReferencia: c.fecha_referencia,
++    exigencias: c.citas_esperadas.map(x => ({
++      normaId: x.norma_id, articulo: x.articulo, fechaEsperada: x.version_fecha_vigencia,
++      huella: x.fragmento_literal.isWellFormed() ? sha(x.fragmento_literal) : '',
++    })),
++    normas: [], articulos: [],
++  };
++  caso.articulos = agrupar(caso);
++  caso.normas = [...new Set(caso.articulos.map(a => a.normaId))];
++  return caso;
++}
++
++function ceros() {
++  return { paresNorma: 0, articulos: 0, conjuntos: 0, ordinarios: 0, canarios: 0, abstenciones: 0 };
++}
++function contar(casos: Caso[]) {
++  const total = ceros();
++  const porTipo: Partial<Record<Caso['tipo'], typeof total>> = {};
++  for (const c of casos) {
++    for (const t of [total, porTipo[c.tipo] ??= ceros()]) {
++      t.paresNorma += c.normas.length;
++      t.articulos += c.articulos.length;
++      if (c.articulos.length) t.conjuntos++;
++      if (c.estrato === 'ordinario') t.ordinarios++;
++      else if (c.estrato === 'canario') t.canarios++;
++      else t.abstenciones++;
++    }
++  }
++  return { ...total, porTipo };
++}
++
++// Solo se comprueba el límite después de contar TODOS los candidatos del juez.
++function rotuloSimple(titulo: string) {
++  const partes = /^Artículo \d+(?:[.:](?: (\p{L}.*))?)?$/iu.exec(normalizeText(titulo));
++  if (!partes) return false;
++  const primera = partes[1]?.match(/^\p{L}+/u)?.[0];
++  return !primera || (!/^[ºª]/u.test(primera) && normalizeArticleNumber('1 ' + primera) === null);
++}
++
++function resolver(copia: CopiaOro, a: Articulo, ref: IsoDate) {
++  const candidatos = copia.blocks.filter(b => coincideArticulo(b, a.articulo));
++  const [b] = candidatos;
++  if (!b) return 'bloque_ausente';
++  if (candidatos.length !== 1) return 'bloque_ambiguo';
++  if (!rotuloSimple(b.titulo)) return 'rubrica_dudosa';
++  const n = copia.norma;
++  const r = resolveVigencia(n, b, ref);
++  const max = versionEnFecha(b.versions, ref);
++  if (max && b.versions.some(x => x.fechaVigencia === max.fechaVigencia && x.fechaPublicacion === max.fechaPublicacion &&
++      (x.idNorma !== max.idNorma || x.text !== max.text))) return 'empate_version';
++  if (r.kind !== 'vigente') return r.kind;
++  const version = acreditar(n, b, r.version, ref, a.fechaEsperada);
++  return typeof version === 'string' ? version : { version, texto: r.version.text };
++}
++
++function acreditar(n: CopiaOro['norma'], b: Block, v: Block['versions'][number], ref: IsoDate, esperada: IsoDate): Version | string {
++  if (!v.text.trim()) return 'texto_vacio';
++  if (v.fechaVigencia !== esperada) return 'fecha_incorrecta';
++  const hasta = b.versions.map(x => x.fechaVigencia).filter(f => f > v.fechaVigencia).sort()[0] ?? null;
++  if (ref < v.fechaVigencia || (hasta !== null && ref >= hasta)) return 'fuera_intervalo';
++  return {
++    normaId: n.id, blockId: b.blockId, idNorma: v.idNorma, fechaPublicacion: v.fechaPublicacion,
++    fechaVigencia: v.fechaVigencia, fechaReferencia: ref, marcaFicha: n.fechaActualizacion, huellaPasaje: sha(v.text),
++    vigenteDesde: v.fechaVigencia, vigenteHasta: hasta, fechaDerogacion: n.fechaDerogacion,
++    derogada: n.derogada ?? false, anulada: false, vigenciaAgotada: n.vigenciaAgotada,
++    huellaFicha: huellaFicha(n), huellaRubrica: sha(b.titulo),
++  };
++}
++
++function incompatibles(c: Caso, a: Articulo) {
++  return c.articulos.some(b => b !== a && a.normaId === b.normaId && a.articulo === b.articulo);
++}
++
++function comprobarArticulo(c: Caso, a: Articulo, copia: CopiaOro | string | undefined) {
++  if (a.posiciones.some(p => !exigencia.safeParse(c.exigencias[p]).success)) return 'clave_ilegible';
++  if (incompatibles(c, a)) return 'fechas_incompatibles';
++  if (a.fechaEsperada === '9999-12-31') return 'contrato_invalido';
++  if (!copia) return 'ficha_ausente';
++  if (typeof copia === 'string') return copia;
++  return resolver(copia, a, c.fechaReferencia);
++}
++
++function fuentes(casos: Caso[], copias: readonly CopiaOro[], incidencias: IncidenciaOro[]) {
++  const solicitadas = new Set(casos.flatMap(c => c.normas));
++  const mapa = new Map<string, CopiaOro | string>();
++  for (const copia of copias) {
++    const normaId = copia.norma.id;
++    if (!solicitadas.has(normaId)) {
++      incidencias.push({ codigo: 'copia_ajena', normaId });
++      continue;
++    }
++    mapa.set(normaId, mapa.has(normaId) ? 'copia_ambigua' : comprobarCopia(normaId, copia));
++  }
++  return mapa;
++}
++
++export function extraerOroArticulo(entradas: readonly EvalCase[], copias: readonly CopiaOro[]): OroArticulo {
++  const casos = entradas.map(universo);
++  const denominadores = contar(casos);
++  const incidencias: IncidenciaOro[] = [];
++  if (!casos.length) incidencias.push({ codigo: 'sin_casos' });
++  const mapa = fuentes(casos, copias, incidencias);
++  const ids = new Set<string>();
++  casos.forEach((c, caso) => {
++    if (ids.has(c.id)) incidencias.push({ codigo: 'id_duplicado', caso });
++    ids.add(c.id);
++    if (!contrato(c)) incidencias.push({ codigo: 'contrato_invalido', caso });
++    for (const a of c.articulos) {
++      const normaId = a.normaId;
++      const copia = mapa.get(normaId);
++      const resultado = comprobarArticulo(c, a, copia);
++      const fallo = typeof resultado === 'string';
++      const posiciones = fallo ? a.posiciones : a.posiciones.filter(p =>
++        !verifyQuote(entradas[caso]!.citas_esperadas[p]!.fragmento_literal, resultado.texto).ok);;
++      if (!fallo && !posiciones.length) {
++        a.version = resultado.version;
++        continue;
++      }
++      const codigo = fallo ? resultado : 'literal_incorrecto';
++      a.motivos.push(codigo);
++      for (const posicion of posiciones) incidencias.push({ codigo, caso, normaId, posicion });
++    }
++  });
++  return { valido: !incidencias.length, casos, denominadores, incidencias };
++}
++
++// Reconstruir agrupación y totales antes de comparar impide acreditar dos informes igualmente rotos.
++const casoValido = z.strictObject({
++  id: clave, tipo: z.enum(['LITERAL', 'SIN_RESPUESTA', 'PREMISA_FALSA', 'VARIOS_TURNOS', 'DEROGADO', 'TEMPORAL']),
++  estrato: z.enum(['ordinario', 'canario', 'abstencion']), fechaReferencia: fecha,
++  exigencias: exigencia.array(), normas: clave.array(), articulos: z.array(z.strictObject({
++    normaId: clave, articulo: clave, fechaEsperada: fecha, posiciones: z.array(z.int().nonnegative()),
++    huellasLiterales: digest.array(), motivos: z.tuple([]), version: acreditada,
++  })),
++});
++const cabecera = z.strictObject({
++  bateria: z.literal('v1.1'), sha256Bateria: digest,
++  marcaCorte: z.iso.datetime({ precision: 6 }).refine(s => s > '1970-01-01T00:00:00.000000Z'),
++});
++
++function versionCoherente(c: Caso, a: Articulo) {
++  const v = a.version!;
++  return v.normaId === a.normaId && v.fechaReferencia === c.fechaReferencia &&
++    v.fechaVigencia === a.fechaEsperada && v.vigenteDesde === v.fechaVigencia && v.vigenteDesde <= v.fechaReferencia &&
++    (v.vigenteHasta === null || v.fechaReferencia < v.vigenteHasta) &&
++    (v.fechaDerogacion === null ? !v.derogada : v.fechaReferencia < v.fechaDerogacion);
++}
++
++function validarCaso(c: Caso, ids: Set<string>, registros: Articulo[], ruta: string) {
++  const resultado = casoValido.safeParse(c);
++  if (!resultado.success) return ruta + '.' + resultado.error.issues[0]!.path.join('.') + ':formato';
++  if (ids.has(c.id) || !contrato(c)) return ruta + ':contrato';
++  ids.add(c.id);
++  const esperados = agrupar(c);
++  const normas = [...new Set(esperados.map(a => a.normaId))];
++  if (!isDeepStrictEqual(normas, c.normas)) return ruta + '.normas:incoherentes';
++  const recibidos = c.articulos.map(a => ({ ...a, version: null }));
++  if (!isDeepStrictEqual(esperados, recibidos)) return ruta + '.articulos:agrupacion';
++  for (const [i, a] of c.articulos.entries()) {
++    if (incompatibles(c, a) || !versionCoherente(c, a) || !consistente(registros, a)) {
++      return ruta + '.articulos.' + i + ':identidad';
++    }
++  }
++}
++
++function mismaRedaccion(a: Version, b: Version) {
++  if (a.vigenteDesde < b.vigenteDesde) return a.vigenteHasta !== null && a.vigenteHasta <= b.vigenteDesde;
++  if (b.vigenteDesde < a.vigenteDesde) return b.vigenteHasta !== null && b.vigenteHasta <= a.vigenteDesde;
++  return isDeepStrictEqual({ ...a, fechaReferencia: b.fechaReferencia }, b);
++}
++
++function compatibles(a: Articulo, b: Articulo) {
++  const x = a.version!;
++  const y = b.version!;
++  if (x.normaId !== y.normaId) return true;
++  if (x.huellaFicha !== y.huellaFicha || x.marcaFicha !== y.marcaFicha || x.fechaDerogacion !== y.fechaDerogacion ||
++      x.derogada !== y.derogada || x.vigenciaAgotada !== y.vigenciaAgotada) return false;
++  if (a.articulo !== b.articulo) return x.blockId !== y.blockId;
++  return x.blockId === y.blockId && x.huellaRubrica === y.huellaRubrica && mismaRedaccion(x, y);
++}
++
++function consistente(registros: Articulo[], a: Articulo) {
++  if (!registros.every(b => compatibles(a, b))) return false;
++  registros.push(a);
++  return true;
++}
++
++function validar(o: OroArticulo, lado: string) {
++  const { casos, denominadores, valido, incidencias, ...resto } = o;
++  if (valido !== true || !isDeepStrictEqual(incidencias, [])) return lado + ':invalido';
++  if (Object.keys(resto).length && !cabecera.safeParse(resto).success) return lado + ':cabecera';
++  if (!Array.isArray(casos) || !casos.length) return lado + ':sin_casos';
++  const ids = new Set<string>();
++  const registros: Articulo[] = [];
++  for (const [i, c] of casos.entries()) {
++    const error = validarCaso(c, ids, registros, lado + '.casos.' + i);
++    if (error) return error;
++  }
++  if (!isDeepStrictEqual(denominadores, contar(casos))) return lado + '.denominadores:incoherentes';
++}
++
++// Solo recorre estructuras ya validadas. Las rutas contienen índices y nombres de campos, nunca valores.
++function diferencias(a: unknown, b: unknown, ruta: string, motivos: string[]) {
++  if (isDeepStrictEqual(a, b)) return;
++  if (a && b && typeof a === 'object' && typeof b === 'object') {
++    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
++      diferencias(Reflect.get(a, k), Reflect.get(b, k), ruta + '.' + k, motivos);
++    }
++  } else motivos.push(ruta + ':diferencia');
++}
++
++export function cotejarOroArticulo(referencia: OroArticulo, observado: OroArticulo): { coincide: boolean; motivos: string[] } {
++  const motivos: string[] = [];
++  const error = validar(referencia, 'referencia') ?? validar(observado, 'observado');
++  if (error) motivos.push(error);
++  else diferencias(referencia, observado, 'oro', motivos);
++  return { coincide: !motivos.length, motivos };
++}
+diff --git a/tests/eval/copia-oro.db.test.ts b/tests/eval/copia-oro.db.test.ts
+new file mode 100644
+index 0000000..d9f9c86
+--- /dev/null
++++ b/tests/eval/copia-oro.db.test.ts
+@@ -0,0 +1,231 @@
++// NUEVO-PORQUE: verificar el sello y la instantánea MVCC en una copia sintética aislada.
++import { createHash, randomUUID } from 'node:crypto';
++import * as fs from 'node:fs/promises';
++import pg, { type Pool } from 'pg';
++import { expect, test as base, vi } from 'vitest';
++import { leerCopiaOro, prepararOroV11 } from '../../eval/copia-oro';
++import { cotejarOroArticulo as cotejar, type CopiaOro } from '../../eval/oro-articulo';
++import { migrate } from '../../src/cache/migrate';
++import { createPgBoeCopyRepo } from '../../src/cache/repo';
++import { parseIsoDate } from '../../src/domain/types';
++
++vi.mock('node:fs/promises', async importar => {
++  const real = await importar<typeof fs>();
++  return { ...real, readFile: vi.fn(real.readFile) };
++});
++
++const id = 'BOE-A-2002-100';
++const otro = 'BOE-A-2002-101';
++const marca = '20210304T121314Z';
++const iso = '2021-03-04T12:13:14.000Z';
++const inicio = parseIsoDate('2001-02-03');
++const literal = 'El ejemplo conserva este fragmento obligatorio en su totalidad.';
++const cita = { norma_id: id, articulo: '3', version_fecha_vigencia: inicio, fragmento_literal: literal };
++const caso = {
++  id: 'muestra', version_esquema: '1.0', tipo: 'LITERAL', fecha_referencia: '2011-01-02', pregunta: '¿Privada?',
++  respuesta_oro: { texto: '', abstencion_esperada: false }, respuesta_corrupta: '', borrador_oro: '',
++  citas_esperadas: [cita], terminos_clave: [],
++};
++const corte = '2024-01-02T00:00:00.123456Z';
++const siguiente = '2024-01-02T00:00:00.123457Z';
++function muestra(normaId: string, sello: string): CopiaOro {
++  const versions = [{ idNorma: 'BOE-A-2001-50', fechaVigencia: inicio, fechaPublicacion: inicio, text: literal + '\nÑ ' }];
++  const norma = {
++    source: 'boe' as const, id: normaId, titulo: 'Ley inventada', rango: 'Ley', ambito: 'Estatal',
++    fechaVigencia: inicio, vigenciaAgotada: false, fechaDerogacion: null, derogada: false, anulada: false,
++    fechaActualizacion: sello, url: 'https://www.boe.es/' + normaId, urlEli: null,
++  };
++  const b = { source: 'boe' as const, normaId, versions, blockId: 'z', titulo: 'Artículo 3. Prueba' };
++  return { norma, blocks: [b, { ...b, blockId: 'a', titulo: 'Artículo 4.' }], marcaOrigen: sello, marcaCopia: sello };
++}
++const uno = muestra(id, marca);
++const dos = muestra(otro, iso);
++
++async function enEsquema(ejecutar: (pool: Pool) => Promise<void>) {
++  const schema = 'oro_' + randomUUID().replaceAll('-', '');
++  const url = new URL(process.env.DATABASE_URL!);
++  url.searchParams.set('options', '-c search_path=' + schema);
++  // Una conexión para que SET LOCAL y la lectura pertenezcan a la misma transacción.
++  const pool = new pg.Pool({ connectionString: url.href, max: 1 });
++  try {
++    await pool.query('CREATE SCHEMA ' + schema);
++    await migrate(pool, 'db/migrations');
++    const repo = createPgBoeCopyRepo(pool);
++    for (const { norma, blocks } of [uno, dos]) await repo.guardar(norma, blocks);
++    await pool.query('INSERT INTO boe_copy_checkpoint(started_at) VALUES ($1)', [corte]);
++    await ejecutar(pool);
++  } finally {
++    vi.mocked(fs.readFile).mockReset();
++    vi.restoreAllMocks();
++    try {
++      await pool.query('DROP SCHEMA ' + schema + ' CASCADE');
++      const r = await pool.query('SELECT to_regnamespace($1) IS NULL AS limpio', [schema]);
++      expect(r.rows[0].limpio).toBe(true);
++    } finally {
++      await pool.end();
++    }
++  }
++}
++const test = base.skipIf(!process.env.DATABASE_URL);
++const linea = JSON.stringify(caso);
++const bytes = Buffer.from(linea + '\r\n');
++const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
++const seccion = '## v1.1\r\n';
++const sello = (b: Buffer) => seccion + 'sha256: ' + sha(b) + '\r\n';
++const casosUrl = new URL('../../eval/cases/v1.1.jsonl', import.meta.url);
++const registroUrl = new URL('../../eval/PRERREGISTRO.md', import.meta.url);
++
++function inyectar(b: Buffer<ArrayBuffer>, registro = Buffer.from(sello(b))) {
++  return vi.mocked(fs.readFile).mockClear().mockImplementation(async path => {
++    if (path instanceof URL && path.href === casosUrl.href) return b;
++    if (path instanceof URL && path.href === registroUrl.href) return registro;
++    throw new Error('ruta_inesperada');
++  });
++}
++test('solo dos lecturas fijas y un SELECT parametrizado de ids ordinarios únicos en orden', () => enEsquema(async pool => {
++  await pool.query("INSERT INTO source_blocks SELECT source, doc_id, 'cache', titulo, versions, now(), NULL FROM source_blocks WHERE block_id='z'");
++  expect((await pool.query('SELECT count(*) FROM boe_trozos')).rows[0].count).toBe('0');
++  const consultas = vi.spyOn(pool, 'query');
++  const canario = { ...caso, id: 'cebo', canario: true, citas_esperadas: [{ ...cita, norma_id: 'externa', version_fecha_vigencia: '9999-12-31' }] };
++  const abstencion = { ...caso, id: 'silencio', respuesta_oro: { texto: '', abstencion_esperada: true }, citas_esperadas: [] };
++  const datos = Buffer.from([canario, abstencion, { ...caso, citas_esperadas: [{ ...cita, norma_id: otro }, cita, cita] }]
++    .map(c => JSON.stringify(c)).join('\r\n') + '\n');
++  const lecturas = inyectar(datos, Buffer.from('## anterior\nsha256: PENDIENTE\n' + sello(datos) + '## posterior\nsha256: X\n'));
++  const r = await prepararOroV11(pool);
++  expect(lecturas.mock.calls.map(([url]) => String(url)).sort()).toEqual([casosUrl.href, registroUrl.href].sort());
++  expect(consultas).toHaveBeenCalledTimes(1);
++  expect(consultas).toHaveBeenCalledWith(expect.stringMatching(/^\s*SELECT\b/i), [[otro, id]]);
++  const sql = String(consultas.mock.calls[0]![0]);
++  expect(sql).toContain('$1');
++  expect(sql).not.toMatch(/;|boe_trozos|source_search|BOE-A-|fetched_at/i);
++  expect(r).toMatchObject({ valido: true, marcaCorte: corte, bateria: 'v1.1', sha256Bateria: sha(datos),
++    denominadores: { articulos: 2, paresNorma: 2, conjuntos: 1, abstenciones: 1, canarios: 1 } });
++  expect(cotejar(r, r).coincide).toBe(true);
++  expect(await leerCopiaOro(pool, [otro, id, otro])).toEqual({ marcaCorte: corte, copias: [dos, uno], incidencias: [] });
++  expect(await leerCopiaOro(pool, [])).toEqual({ marcaCorte: corte, copias: [], incidencias: [] });
++}));
++test('sello exacto y parseo estricto antes de abrir Postgres', () => enEsquema(async pool => {
++  const consultas = vi.spyOn(pool, 'query');
++  const ajeno = '## v1.10\nsha256: ' + sha(bytes);
++  const lineaSha = 'sha256: ' + sha(bytes);
++  for (const registro of ['', ajeno, seccion + ajeno, '## v1.1 extra\n' + lineaSha, seccion + 'sha256: PENDIENTE',
++    seccion + 'sha256: mal', sello(bytes) + seccion, sello(bytes) + lineaSha, sello(bytes) + 'sha256: PENDIENTE',
++    sello(bytes) + ' sha256: X', sello(Buffer.from(linea)), sello(Buffer.from(linea + '\n')), 'v1.1\n' + lineaSha,
++    'texto ## v1.1\n' + lineaSha, '## previa\ntexto ## v1.1\n' + lineaSha]) {
++    const lectura = inyectar(bytes, Buffer.from(registro));
++    await expect(prepararOroV11(pool)).rejects.toThrow('sello_invalido');
++    lectura.mockRestore();
++  }
++  for (const b of [Buffer.alloc(0), Buffer.from('\n  \n'), Buffer.from('{}'), Buffer.from('{'), Buffer.from(linea.replace('2011-01-02', '2011-02-29')),
++    Buffer.from(linea + '\n' + linea.replace('muestra', ' muestra ')), Buffer.concat([bytes, Buffer.of(255)]),
++    Buffer.from(linea.replace('Privada', '\\ud800'))]) {
++    const lectura = inyectar(b);
++    await expect(prepararOroV11(pool)).rejects.toThrow('bateria_invalida');
++    lectura.mockRestore();
++  }
++  const lectura = inyectar(bytes, Buffer.concat([Buffer.from(sello(bytes)), Buffer.of(255)]));
++  await expect(prepararOroV11(pool)).rejects.toThrow('sello_invalido');
++  lectura.mockRejectedValue(new Error('dato privado'));
++  await expect(prepararOroV11(pool)).rejects.toThrow('lectura_fallida');
++  expect(consultas).not.toHaveBeenCalled();
++}));
++async function transaccion(pool: Pool, accion: () => Promise<void>) {
++  await pool.query('BEGIN');
++  try {
++    await accion();
++  } finally {
++    await pool.query('ROLLBACK');
++  }
++}
++test('corte UTC de seis decimales, huso local, cambio de microsegundo y deriva de texto', () => enEsquema(async pool => {
++  inyectar(bytes);
++  await transaccion(pool, async () => {
++    await pool.query("SET LOCAL TIME ZONE 'UTC'");
++    const a = await prepararOroV11(pool);
++    expect(a.marcaCorte).toBe(corte);
++    await pool.query("SET LOCAL TIME ZONE 'America/Tegucigalpa'");
++    expect((await pool.query('SHOW timezone')).rows[0].TimeZone).toBe('America/Tegucigalpa');
++    const b = await prepararOroV11(pool);
++    expect(b).toEqual(a);
++    expect(cotejar(a, b)).toEqual({ coincide: true, motivos: [] });
++    await pool.query('UPDATE boe_copy_checkpoint SET started_at=$1', [siguiente]);
++    const d = await prepararOroV11(pool);
++    expect(d.marcaCorte).toBe(siguiente);
++    expect(cotejar(a, d).coincide).toBe(false);
++    expect(cotejar(a, { ...b, sha256Bateria: sha(Buffer.from('otro')) }).coincide).toBe(false);
++    const sin = { ...b } as import('../../eval/oro-articulo').OroArticulo;
++    delete sin.bateria;
++    delete sin.sha256Bateria;
++    delete sin.marcaCorte;
++    expect(cotejar(a, sin).coincide).toBe(false);
++    await pool.query("UPDATE source_blocks SET versions=jsonb_set(versions,'{0,text}',to_jsonb($1::text)) WHERE doc_id=$2", [literal + '\nÑ', id]);
++    const e = await prepararOroV11(pool);
++    expect(e.valido).toBe(true);
++    expect(e.marcaCorte).toBe(siguiente);
++    expect(cotejar(d, e).coincide).toBe(false);
++  });
++}));
++test('cortes inválidos no borran fichas ni expectativas', () => enEsquema(async pool => {
++  inyectar(bytes);
++  for (const instante of ["'epoch'", "'1969-12-31'", "'infinity'", "'-infinity'", "now()+interval '1 microsecond'", null]) {
++    await transaccion(pool, async () => {
++      await pool.query(instante ? 'UPDATE boe_copy_checkpoint SET started_at=' + instante : 'DELETE FROM boe_copy_checkpoint');
++      const r = await prepararOroV11(pool);
++      expect(r.valido).toBe(false);
++      expect(r.marcaCorte).toBeNull();
++      expect(r.incidencias).toContainEqual({ codigo: 'corte_invalido' });
++      expect(r.denominadores.articulos).toBe(1);
++    });
++  }
++}));
++test('distingue ausencias, incoherencia, huecos, duplicados y errores de lectura sin filtraciones', () => enEsquema(async pool => {
++  inyectar(Buffer.from(JSON.stringify({ ...caso, citas_esperadas: [cita, { ...cita, norma_id: otro }] })));
++  const pruebas = [
++    ["DELETE FROM source_docs WHERE doc_id=$1", 'ficha_ausente'],
++    ["DELETE FROM source_blocks WHERE doc_id=$1", 'bloque_ausente'],
++    ["UPDATE source_blocks SET copy_position=0 WHERE doc_id=$1", 'posicion_invalida'],
++    ["UPDATE source_blocks SET copy_position=copy_position+1 WHERE doc_id=$1", 'posicion_invalida'],
++    ["UPDATE source_blocks SET copy_position=2 WHERE doc_id=$1 AND block_id='a'", 'posicion_invalida'],
++    ["UPDATE source_blocks SET versions='{}' WHERE doc_id=$1", 'bloque_invalido'],
++    ["UPDATE source_blocks SET versions='[{}]' WHERE doc_id=$1", 'bloque_invalido'],
++    ["UPDATE source_blocks SET versions=jsonb_set(versions,'{0,fechaPublicacion}','\"2010-02-30\"') WHERE doc_id=$1", 'bloque_invalido'],
++    ...["source_updated_at='20201201T000000Z'", "copy_updated_at=NULL", "copy_updated_at='20201201T000000Z'",
++      "metadata=metadata-'rango'", "metadata=metadata||'{\"fechaActualizacion\":\"2021-03-04T12:13:14.000Z\"}'",
++      "metadata=metadata||'{\"derogada\":1}'", "metadata=metadata||'{\"id\":\"otra\"}'",
++      "metadata=metadata||'{\"source\":\"otra\"}'", "metadata=metadata||'{\"fechaVigencia\":\"2021-02-29\"}'",
++      "source_updated_at='x',copy_updated_at='x',metadata=metadata||'{\"fechaActualizacion\":\"x\"}'",
++    ].map(cambio => ['UPDATE source_docs SET ' + cambio + ' WHERE doc_id=$1', 'ficha_inconsistente']),
++  ];
++  for (const [sql, codigo] of pruebas) {
++    await transaccion(pool, async () => {
++      await pool.query(sql!, [id]);
++      const r = await prepararOroV11(pool);
++      expect(r.valido, sql).toBe(false);
++      expect(r.incidencias).toContainEqual({ codigo, normaId: id });
++      expect(r.denominadores.articulos).toBe(2);
++      expect(r.casos[0]!.articulos[1]!.version?.marcaFicha).toBe(iso);
++    });
++  }
++  await transaccion(pool, async () => {
++    await pool.query('DROP TABLE source_blocks');
++    const r = await prepararOroV11(pool);
++    expect(r.valido).toBe(false);
++    expect(r.incidencias.filter(i => i.codigo === 'lectura_fallida')).toEqual([
++      { codigo: 'lectura_fallida', normaId: id }, { codigo: 'lectura_fallida', normaId: otro },
++    ]);
++    expect(JSON.stringify(r)).not.toMatch(/source_blocks|postgres|Privada|fragmento obligatorio/);
++  });
++  await transaccion(pool, async () => {
++    await pool.query('DROP TABLE boe_copy_checkpoint');
++    expect(await leerCopiaOro(pool, [])).toEqual({ marcaCorte: null, copias: [], incidencias: [{ codigo: 'lectura_fallida' }] });
++  });
++  expect((await prepararOroV11(pool)).valido).toBe(true);
++}), 35_000);
++test('sello y JSONL con LF, espacios entre registros y menciones dentro de prosa', () => enEsquema(async pool => {
++  const b = Buffer.from(linea + '\n  \n' + linea.replace('muestra', 'segunda') + '\n');
++  inyectar(b, Buffer.from('## v1.1\n\nEl campo sha256: figura debajo.\nsha256: ' + sha(b).toUpperCase() + '\n'));
++  const r = await prepararOroV11(pool);
++  expect(r.sha256Bateria).toBe(sha(b));
++  expect(r.casos.map(c => c.id)).toEqual(['muestra', 'segunda']);
++  expect(r.valido).toBe(true);
++}));
+diff --git a/tests/eval/oro-articulo.test.ts b/tests/eval/oro-articulo.test.ts
+new file mode 100644
+index 0000000..ffb03b8
+--- /dev/null
++++ b/tests/eval/oro-articulo.test.ts
+@@ -0,0 +1,327 @@
++// NUEVO-PORQUE: demostrar con datos inventados la identidad completa sin observar la recuperación.
++import { createHash } from 'node:crypto';
++import fc from 'fast-check';
++import { expect, test } from 'vitest';
++import { cotejarOroArticulo as cotejar, extraerOroArticulo as extraer, type CopiaOro, type OroArticulo } from '../../eval/oro-articulo';
++import { CaseSchema } from '../../eval/schema';
++import { parseIsoDate as fecha, type Block, type BlockVersion } from '../../src/domain/types';
++
++const sha = (s: string) => createHash('sha256').update(Buffer.from(s, 'utf8')).digest('hex');
++const marca = '20260102T010203Z';
++const id = 'BOE-A-2001-123';
++const otro = 'BOE-A-2001-456';
++const inicio = fecha('2000-01-01');
++const fin = fecha('2015-04-04');
++const ref = fecha('2012-01-01');
++const literal = 'La muestra conserva el mismo fragmento en ambas redacciones.';
++const segundo = 'El depósito incluye además el cómputo de los días.';
++const v = { idNorma: 'BOE-A-2000-1', fechaVigencia: inicio, fechaPublicacion: fecha('1999-12-30'), text: literal + '\n' + segundo + ' ' };
++const futura = { ...v, fechaVigencia: fin, fechaPublicacion: fecha('2015-04-01'), text: literal + '\nB' };
++const cita = { norma_id: id, articulo: '12', version_fecha_vigencia: inicio, fragmento_literal: literal };
++const caso = CaseSchema.parse({
++  id: 'primero', version_esquema: '1.0', tipo: 'LITERAL', pregunta: '¿Pregunta privada?', fecha_referencia: ref,
++  respuesta_oro: { texto: '', abstencion_esperada: false }, respuesta_corrupta: '', borrador_oro: '',
++  terminos_clave: [], citas_esperadas: [cita],
++});
++const canario = { ...caso, id: 'cebo', canario: true, citas_esperadas: [{ ...cita, version_fecha_vigencia: fecha('9999-12-31') }] };
++const abstencion = { ...caso, id: 'silencio', respuesta_oro: { texto: '', abstencion_esperada: true }, citas_esperadas: [] };
++const norma: CopiaOro['norma'] = {
++  source: 'boe', id, titulo: 'Norma de prueba', rango: 'Ley', ambito: 'Estatal', fechaVigencia: inicio,
++  vigenciaAgotada: false, fechaDerogacion: null, anulada: false, fechaActualizacion: marca,
++  url: 'https://www.boe.es/buscar/act.php?id=' + id, urlEli: null,
++};
++const bloque: Block = { source: 'boe', normaId: id, blockId: 'a1-4', titulo: 'Artículo 012. Prueba', versions: [futura, v] };
++const copia: CopiaOro = { norma, blocks: [bloque], marcaOrigen: marca, marcaCopia: marca };
++const distinta = { ...copia, norma: { ...norma, id: otro }, blocks: [{ ...bloque, normaId: otro }] };
++const ver = (versions: BlockVersion[] = bloque.versions, b: Partial<Block> = {}, n: Partial<typeof norma> = {}) =>
++  extraer([caso], [{ ...copia, norma: { ...norma, ...n }, blocks: [{ ...bloque, versions, ...b }] }]);
++const articulo = (o: OroArticulo) => o.casos[0]!.articulos[0]!;
++const version = (o: OroArticulo) => articulo(o).version!;
++function invalido(o: OroArticulo, motivo?: string) {
++  expect(o.valido).toBe(false);
++  expect(o.incidencias.length).toBeGreaterThan(0);
++  if (motivo) expect(o.incidencias.map(i => i.codigo)).toContain(motivo);
++  expect(cotejar(o, o).coincide).toBe(false);
++}
++test('fija el universo antes de consultar y conserva el conjunto parcial y sus posiciones', () => {
++  const par = { ...caso, citas_esperadas: [cita, { ...cita, articulo: '32' }, cita, { ...cita, articulo: '012', fragmento_literal: segundo }] };
++  const ausente = { ...caso, id: 'falta', tipo: 'TEMPORAL' as const, citas_esperadas: [par.citas_esperadas[1]!] };
++  const casos = [par, canario, abstencion, ausente];
++  const r = extraer(casos, [copia]);
++  invalido(r, 'bloque_ausente');
++  expect(r.casos.map(c => [c.id, c.estrato, c.normas, c.articulos.length])).toEqual([
++    ['primero', 'ordinario', [id], 2], ['cebo', 'canario', [], 0], ['silencio', 'abstencion', [], 0], ['falta', 'ordinario', [id], 1],
++  ]);
++  expect(r.denominadores).toMatchObject({
++    paresNorma: 2, articulos: 3, conjuntos: 2, canarios: 1, abstenciones: 1, ordinarios: 2,
++    porTipo: { LITERAL: { paresNorma: 1, articulos: 2, conjuntos: 1, canarios: 1, abstenciones: 1, ordinarios: 1 },
++      TEMPORAL: { paresNorma: 1, articulos: 1, conjuntos: 1 } },
++  });
++  const sin = extraer(casos, []);
++  invalido(sin, 'ficha_ausente');
++  expect(sin.denominadores).toEqual(r.denominadores);
++  expect(articulo(r)).toMatchObject({ articulo: '12', normaId: id, fechaEsperada: inicio, posiciones: [0, 2, 3],
++    huellasLiterales: [sha(literal), sha(literal), sha(segundo)], motivos: [], version: { blockId: 'a1-4' } });
++  expect(r.casos[0]!.articulos[1]).toMatchObject({ version: null, motivos: ['bloque_ausente'] });
++  const completo = extraer(casos, [{ ...copia, blocks: [bloque, { ...bloque, blockId: 'z', titulo: 'Artículo 32.' }] }]);
++  expect(cotejar(completo, structuredClone(completo))).toEqual({ coincide: true, motivos: [] });
++});
++test('todas las repeticiones obligan y el error se localiza por posición', () => {
++  const r = extraer([{ ...caso, citas_esperadas: [cita, { ...cita, fragmento_literal: segundo }, cita] }], [
++    { ...copia, blocks: [{ ...bloque, versions: [{ ...v, text: literal }] }] },
++  ]);
++  invalido(r, 'literal_incorrecto');
++  expect(r.incidencias).toEqual([{ codigo: 'literal_incorrecto', caso: 0, posicion: 1, normaId: id }]);
++  expect(articulo(r)).toMatchObject({ posiciones: [0, 1, 2], version: null, motivos: ['literal_incorrecto'] });
++});
++test('incoherencias del contrato se conservan', () => {
++  for (const c of [
++    { ...caso, citas_esperadas: [] }, { ...abstencion, citas_esperadas: [cita] },
++    { ...canario, citas_esperadas: [cita] }, { ...canario, citas_esperadas: [] },
++    { ...canario, citas_esperadas: [...canario.citas_esperadas, ...canario.citas_esperadas] },
++    { ...canario, canario: false }, { ...canario, fecha_referencia: fecha('9999-12-31') },
++  ]) {
++    const r = extraer([c], []);
++    invalido(r, 'contrato_invalido');
++    expect(r.casos).toHaveLength(1);
++  }
++  invalido(extraer([], []));
++  invalido(extraer([caso, caso], [copia]));
++  for (const articulo of ['bis', '12 bis', ' 12', '12.1', 'Art. 12', '12-4', '']) {
++    const r = extraer([{ ...caso, citas_esperadas: [{ ...cita, articulo }] }], [copia]);
++    invalido(r, 'clave_ilegible');
++    expect(r.denominadores.articulos).toBe(1);
++  }
++  const r = extraer([{ ...caso, citas_esperadas: [cita, { ...cita, articulo: '012', version_fecha_vigencia: fin }] }], [copia]);
++  invalido(r, 'fechas_incompatibles');
++  expect(r.casos[0]!.articulos.map(a => a.version)).toEqual([null, null]);
++});
++test('claves por norma y bloque, procedencia no ambigua', () => {
++  const dos = { ...caso, citas_esperadas: [cita, { ...cita, norma_id: otro }] };
++  const r = extraer([dos], [distinta, copia]);
++  expect(r.casos[0]!.normas).toEqual([id, otro]);
++  expect(r.denominadores).toMatchObject({ paresNorma: 2, articulos: 2, conjuntos: 1 });
++  expect(cotejar(r, r).coincide).toBe(true);
++  for (const lista of [[copia, distinta], [copia, copia], [distinta], [{ ...copia, marcaOrigen: 'x' }],
++    [{ ...copia, marcaCopia: 'x' }], [{ ...copia, blocks: [bloque, bloque] }], [{ ...copia, blocks: [] }]]) {
++    invalido(extraer([caso], lista));
++  }
++  for (const b of [{ normaId: otro }, { blockId: ' ' }, { titulo: 'Artículo 1', blockId: 'a12' },
++    { source: 'otro' as 'boe' }, { titulo: 'Artículo 12. \ud800' }]) invalido(ver([v], b));
++  for (const n of [{ source: 'otro' as 'boe' }, { titulo: '\udfff' }, { fechaActualizacion: marca + ' ' }]) invalido(ver([v], {}, n));
++  for (const cambio of [{ text: ' ' }, { text: v.text + '\ud800' }, { idNorma: '' }, { fechaPublicacion: '2000-02-31' as typeof ref }]) {
++    invalido(ver([{ ...v, ...cambio }]));
++  }
++  invalido(extraer([{ ...caso, citas_esperadas: [{ ...cita, fragmento_literal: literal + '\ud800' }] }], [copia]));
++});
++test('rúbrica completa antes del literal, sin recortar miembros compuestos', () => {
++  for (const titulo of ['Artículo 12', 'Artículo 012', 'Artículo 12.', 'Artículo 12:', 'Artículo 12. Título', 'Artículo 12: Otro epígrafe', 'ARTÍCULO\u00a012.\u2009Ámbito']) {
++    expect(ver([v], { titulo }).valido, titulo).toBe(true);
++  }
++  for (const final of [' bis', '.1', '.º', '. bis. Título', ': ter', '. 1', ':\u20071', '.\u202fbis.', '. º', '. quater', '.Título', ':ter', '.- Título', '. ²', '. bis']) {
++    const r = ver([v], { titulo: 'Artículo 12' + final });
++    invalido(r);
++    expect(articulo(r).version).toBeNull();
++  }
++  for (const titulo of ['Artículo 12.1', 'Artículo 12: Ámbito']) {
++    invalido(extraer([caso], [{ ...copia, blocks: [bloque, { ...bloque, titulo, blockId: 'b', versions: [{ ...v, text: segundo }] }] }]), 'bloque_ambiguo');
++  }
++});
++test('intervalo semiabierto, baja independiente, retroactividad y selección sin rescatar literales', () => {
++  const aFecha = (fecha_referencia: typeof ref, version_fecha_vigencia = inicio) =>
++    ({ ...caso, id: fecha_referencia, fecha_referencia, citas_esperadas: [{ ...cita, version_fecha_vigencia }] });
++  invalido(extraer([aFecha(fecha('1999-12-31'))], [copia]), 'no_vigente_en_fecha');
++  const r = extraer([aFecha(inicio), aFecha(fecha('2015-04-03')), aFecha(fin, fin)], [copia]);
++  expect(cotejar(r, r).coincide).toBe(true);
++  expect(r.casos.map(c => c.articulos[0]!.version!.vigenteHasta)).toEqual([fin, fin, null]);
++  invalido(extraer([aFecha(fin)], [copia]), 'fecha_incorrecta');
++  invalido(ver([futura]), 'no_vigente_en_fecha');
++  invalido(ver([]), 'no_vigente_en_fecha');
++  for (const n of [{ anulada: true }, { derogada: true }, { fechaDerogacion: ref }, { fechaDerogacion: inicio }]) invalido(ver([v], {}, n));
++  expect(version(ver([v], {}, { derogada: true, fechaDerogacion: fin, vigenciaAgotada: true }))).toMatchObject({
++    derogada: true, fechaDerogacion: fin, vigenteHasta: null, vigenciaAgotada: true,
++  });
++  for (const baja of ['Derogado', 'Suprimido', 'Sin contenido']) invalido(ver([{ ...v, text: 'Artículo 12 (' + baja + ')' }]), 'articulo_derogado');
++  const posterior = { ...v, fechaPublicacion: fin, idNorma: otro };
++  expect(version(ver([v, posterior]))).toMatchObject({ idNorma: otro, fechaPublicacion: fin, vigenteDesde: inicio });
++  invalido(ver([v, { ...posterior, text: segundo }]), 'literal_incorrecto');
++  for (const cambio of [{ idNorma: otro }, { text: v.text.trimEnd() }]) invalido(ver([v, futura, { ...v, ...cambio }]), 'empate_version');
++});
++test('permutaciones y repeticiones idénticas conservan el resultado y las entradas', () => {
++  const vs = [v, futura, v, { ...futura, fechaVigencia: fecha('2030-01-01') }, { ...v, fechaPublicacion: fecha('1999-12-29') }];
++  const esperado = ver();
++  fc.assert(fc.property(fc.shuffledSubarray(vs, { minLength: vs.length }), versiones => {
++    const antes = structuredClone(versiones);
++    expect(ver(versiones)).toEqual(esperado);
++    expect(versiones).toEqual(antes);
++  }), { numRuns: 20 });
++});
++test('huellas íntegras en UTF-8 y ningún cuerpo ni referencia mutable', () => {
++  const entradas = structuredClone({ caso, copia });
++  const r = extraer([entradas.caso], [entradas.copia]);
++  entradas.caso.citas_esperadas.length = 0;
++  entradas.copia.blocks.length = 0;
++  expect(r).toEqual(ver());
++  expect(version(r)).toEqual({
++    normaId: id, blockId: 'a1-4', idNorma: v.idNorma, fechaPublicacion: v.fechaPublicacion, fechaVigencia: inicio,
++    vigenteDesde: inicio, vigenteHasta: fin, fechaReferencia: ref, fechaDerogacion: null, marcaFicha: marca,
++    derogada: false, anulada: false, vigenciaAgotada: false, huellaRubrica: sha(bloque.titulo), huellaPasaje: sha(v.text),
++    huellaFicha: sha(JSON.stringify(['boe', id, norma.titulo, 'Ley', 'Estatal', inicio, false, null, false, marca, norma.url, null, false])),
++  });
++  for (const s of [literal, segundo, caso.pregunta, sha(v.text.slice(0, -1)), sha('cabecera\n' + v.text)]) expect(JSON.stringify(r)).not.toContain(s);
++});
++test('coteja el contenido aunque las cabeceras coincidan', () => {
++  const a = ver();
++  const iso = '2026-01-02T01:02:03.000Z';
++  const cambios = [
++    ...[v.text.trimEnd(), v.text + '\n', v.text.normalize('NFD')].map(text => ver([{ ...v, text }, futura])),
++    ...[{ titulo: 'Otro' }, { url: norma.url + 'x' }, { vigenciaAgotada: true }, { fechaDerogacion: fin }, { urlEli: norma.url }].map(n => ver(bloque.versions, {}, n)),
++    ver(bloque.versions, { titulo: 'Artículo 12.' }), ver(bloque.versions, { blockId: 'real' }),
++    ver([{ ...v, idNorma: otro }, futura]), ver([{ ...v, fechaPublicacion: ref }, futura]), ver([v]),
++    extraer([caso], [{ ...copia, marcaCopia: iso, marcaOrigen: iso, norma: { ...norma, fechaActualizacion: iso } }]),
++    extraer([{ ...caso, fecha_referencia: inicio }], [copia]), extraer([{ ...caso, id: 'otro' }], [copia]),
++    extraer([{ ...caso, citas_esperadas: [{ ...cita, fragmento_literal: segundo }] }], [copia]),
++    extraer([{ ...caso, citas_esperadas: [{ ...cita, norma_id: otro }] }], [distinta]),
++    extraer([{ ...caso, citas_esperadas: [{ ...cita, version_fecha_vigencia: ref }] }], [{ ...copia, blocks: [{ ...bloque, versions: [{ ...v, fechaVigencia: ref }, futura] }] }]),
++  ];
++  for (const b of cambios) {
++    expect(b.valido).toBe(true);
++    const c = cotejar(a, b);
++    expect(c.coincide).toBe(false);
++    expect(c.motivos.join()).toContain('casos.0');
++  }
++});
++test('ninguna igualdad de totales o informes dañados acredita la identidad', () => {
++  const r = extraer([caso, { ...caso, id: 'otro', fecha_referencia: fin, citas_esperadas: [{ ...cita, version_fecha_vigencia: fin }] }], [copia]);
++  const movido = structuredClone(r);
++  const [a, b] = movido.casos.map(c => c.articulos[0]!);
++  [a!.version, b!.version] = [b!.version, a!.version];
++  expect(cotejar(r, movido).coincide).toBe(false);
++  expect(cotejar(r, { ...r, casos: [...r.casos].reverse() }).coincide).toBe(false);
++  const cambios: ((o: OroArticulo) => void)[] = [
++    o => o.casos.pop(), o => o.casos.push(o.casos[0]!), o => o.casos[0]!.normas.push(id),
++    o => o.casos[0]!.articulos.push(articulo(o)), o => articulo(o).posiciones.push(0), o => articulo(o).posiciones[0] = 1,
++    o => articulo(o).huellasLiterales[0] = 'mal', o => articulo(o).motivos.push('x'), o => articulo(o).version = null,
++    o => o.denominadores.paresNorma++, o => o.denominadores.porTipo.LITERAL!.articulos--,
++    o => o.incidencias.push({ codigo: 'error' }), o => o.valido = false, o => version(o).normaId = otro,
++    o => version(o).vigenteDesde = ref, o => version(o).vigenteHasta = ref, o => version(o).fechaReferencia = fin,
++    o => version(o).fechaDerogacion = ref, o => version(o).marcaFicha = 'mal', o => version(o).huellaPasaje = 'ABC',
++    o => version(o).idNorma = '', o => version(o).blockId = ' ', o => o.casos[0]!.estrato = 'canario',
++    o => o.bateria = 'v1.1', o => o.marcaCorte = null, o => o.sha256Bateria = sha('x'),
++  ];
++  for (const cambiar of cambios) {
++    const mal = structuredClone(r);
++    cambiar(mal);
++    expect(cotejar(mal, mal).coincide, String(cambiar)).toBe(false);
++    expect(cotejar(r, mal).motivos.length).toBeGreaterThan(0);
++  }
++});
++test('detecta solapes entre casos y canarios con designación ilegible', () => {
++  const r = extraer([caso, { ...caso, id: 'segundo', fecha_referencia: fin,
++    citas_esperadas: [{ ...cita, version_fecha_vigencia: fin }] }], [copia]);
++  expect(r.valido).toBe(true);
++  for (const hasta of [null, fecha('2020-01-01')]) {
++    version(r).vigenteHasta = hasta;
++    expect(cotejar(r, r).coincide).toBe(false);
++    const inverso = { ...r, casos: [...r.casos].reverse() };
++    expect(cotejar(inverso, inverso).coincide).toBe(false);
++  }
++  invalido(extraer([{ ...canario, citas_esperadas: [{ ...canario.citas_esperadas[0]!, articulo: 'ilegible' }] }], []));
++  const valida = extraer([canario], []);
++  expect(cotejar(valida, valida).coincide).toBe(true);
++  const otroCebo = extraer([{ ...canario, citas_esperadas: [{ ...canario.citas_esperadas[0]!, fragmento_literal: segundo }] }], []);
++  expect(cotejar(valida, otroCebo).coincide).toBe(false);
++});
++test('coherencia de los atributos comunes a la misma ficha, rúbrica y redacción', () => {
++  const r = extraer([caso, { ...caso, id: 'segundo', fecha_referencia: inicio }], [copia]);
++  expect(cotejar(r, r).coincide).toBe(true);
++  for (const cambio of [
++    { marcaFicha: '20260102T010204Z' }, { huellaFicha: sha('f') }, { huellaRubrica: sha('r') },
++    { huellaPasaje: sha('p') }, { blockId: 'otro' }, { fechaDerogacion: fin }, { vigenciaAgotada: true },
++    { idNorma: otro }, { fechaPublicacion: fin }, { vigenteHasta: null }, { derogada: true }, { anulada: true },
++  ]) {
++    const mal = structuredClone(r);
++    Object.assign(version(mal), cambio);
++    expect(cotejar(mal, mal).coincide, JSON.stringify(cambio)).toBe(false);
++  }
++  const doble = extraer([{ ...caso, citas_esperadas: [cita, { ...cita, articulo: '2' }] }],
++    [{ ...copia, blocks: [bloque, { ...bloque, blockId: 'dos', titulo: 'Artículo 2.' }] }]);
++  expect(cotejar(doble, doble).coincide).toBe(true);
++  version(doble).blockId = 'dos';
++  expect(cotejar(doble, doble).coincide).toBe(false);
++  const conBaja = ver([v], {}, { derogada: true, fechaDerogacion: fin });
++  expect(cotejar(conBaja, conBaja).coincide).toBe(true);
++  const inverso = extraer([{ ...caso, id: 'fin', fecha_referencia: fin,
++    citas_esperadas: [{ ...cita, version_fecha_vigencia: fin }] }, caso], [copia]);
++  expect(cotejar(inverso, inverso).coincide).toBe(true);
++});
++test('diagnóstico sin contenido y con localización por campo', () => {
++  const r = ver();
++  const otroInforme = ver([{ ...v, text: v.text + ' ' }, futura]);
++  expect(cotejar(r, otroInforme).motivos).toEqual(['oro.casos.0.articulos.0.version.huellaPasaje:diferencia']);
++  expect(cotejar(r, { ...r, casos: [] }).motivos).toEqual(['observado:sin_casos']);
++  expect(cotejar({ ...r, valido: false }, r).motivos).toEqual(['referencia:invalido']);
++  expect(cotejar(r, { ...r, bateria: 'v1.1' }).motivos).toEqual(['observado:cabecera']);
++  expect(cotejar(r, { ...r, casos: [...r.casos, ...r.casos] }).motivos).toEqual(['observado.casos.1:contrato']);
++  const mal = structuredClone(r);
++  mal.denominadores.conjuntos = 0;
++  expect(cotejar(r, mal).motivos).toEqual(['observado.denominadores:incoherentes']);
++  articulo(mal).posiciones[0] = 9;
++  expect(cotejar(r, mal).motivos).toEqual(['observado.casos.0.articulos:agrupacion']);
++  articulo(mal).posiciones[0] = 0;
++  version(mal).vigenteHasta = inicio;
++  expect(cotejar(r, mal).motivos).toEqual(['observado.casos.0.articulos.0:identidad']);
++  mal.casos[0]!.normas = [];
++  expect(cotejar(r, mal).motivos).toEqual(['observado.casos.0.normas:incoherentes']);
++  version(mal).blockId = '';
++  expect(cotejar(r, mal).motivos).toEqual(['observado.casos.0.articulos.0.version.blockId:formato']);
++  invalido(extraer([caso], [copia, distinta]), 'copia_ajena');
++  invalido(extraer([caso], [copia, copia]), 'copia_ambigua');
++  invalido(extraer([caso], [{ ...copia, blocks: [bloque, bloque] }]), 'bloque_duplicado');
++  invalido(ver([{ ...v, text: ' ' }]), 'texto_vacio');
++  invalido(ver([v], { titulo: 'Artículo 12.1' }), 'rubrica_dudosa');
++  invalido(ver([v], { normaId: otro }), 'bloque_invalido');
++  invalido(ver([v], {}, { fechaActualizacion: 'x' }), 'ficha_inconsistente');
++  invalido(extraer([], []), 'sin_casos');
++  invalido(extraer([caso, caso], [copia]), 'id_duplicado');
++});
++test('una ficha y un bloque deben ser los mismos incluso entre dos redacciones distintas', () => {
++  const entrada = { ...caso, id: 'otro', fecha_referencia: fin, citas_esperadas: [{ ...cita, version_fecha_vigencia: fin }] };
++  const observacion = extraer([caso, entrada], [copia]);
++  const baja = fecha('2019-10-01');
++  for (const cambio of [{ marcaFicha: '20260102T010204Z' }, { huellaFicha: sha('f') }, { huellaRubrica: sha('r') },
++    { blockId: 'otro' }, { fechaDerogacion: baja }, { vigenciaAgotada: true }]) {
++    const mal = structuredClone(observacion);
++    Object.assign(version(mal), cambio);
++    expect(cotejar(mal, mal).coincide, JSON.stringify(cambio)).toBe(false);
++  }
++  const conBaja = extraer([caso, entrada], [{ ...copia, norma: { ...norma, fechaDerogacion: baja } }]);
++  expect(cotejar(conBaja, conBaja).coincide).toBe(true);
++  version(conBaja).derogada = true;
++  expect(cotejar(conBaja, conBaja).coincide).toBe(false);
++});
++test('el cotejo rechaza sellos y cortes mal formados incluso si son iguales', () => {
++  const o = { ...ver(), bateria: 'v1.1' as const, sha256Bateria: sha('b'), marcaCorte: '1970-01-01T00:00:00.000001Z' };
++  expect(cotejar(o, o).coincide).toBe(true);
++  for (const cambio of [{ marcaCorte: '1970-01-01T00:00:00.000000Z' }, { marcaCorte: '2020-01-01T00:00:00.123Z' },
++    { marcaCorte: '1969-12-31T23:59:59.999999Z' }, { sha256Bateria: 'z' + sha('b') }, { sha256Bateria: sha('b') + 'z' }]) {
++    const mal = { ...o, ...cambio };
++    expect(cotejar(mal, mal).coincide).toBe(false);
++  }
++  for (const cambio of [{ fechaVigencia: ref, vigenteDesde: ref }, { vigenteDesde: fin, fechaVigencia: fin }, { fechaDerogacion: ref }]) {
++    const mal = ver();
++    Object.assign(version(mal), cambio);
++    expect(cotejar(mal, mal).coincide).toBe(false);
++  }
++});
++test('el canario no contamina el recuento y una expectativa sintética ordinaria invalida el conjunto', () => {
++  const r = extraer([canario], []);
++  expect(r.denominadores).toMatchObject({ canarios: 1, abstenciones: 0, ordinarios: 0, conjuntos: 0, articulos: 0, paresNorma: 0 });
++  const mezcla = extraer([{ ...caso, citas_esperadas: [cita, { ...canario.citas_esperadas[0]!, articulo: '99' }] }], [copia]);
++  expect(mezcla.incidencias).toContainEqual({ codigo: 'contrato_invalido', caso: 0 });
++  expect(mezcla.casos[0]!.articulos[1]!.motivos).toEqual(['contrato_invalido']);
++  expect(mezcla.denominadores.articulos).toBe(2);
++  invalido(extraer([{ ...canario, citas_esperadas: [cita] }], []), 'contrato_invalido');
++  const malo = extraer([{ ...caso, citas_esperadas: [cita, { ...cita, fragmento_literal: '\ud800' }] }], [copia]);
++  invalido(malo, 'clave_ilegible');
++});
