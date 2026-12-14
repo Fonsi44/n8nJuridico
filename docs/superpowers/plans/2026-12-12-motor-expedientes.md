@@ -93,13 +93,14 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   por el titular. Tras G-MFA-UI, G-MFA-RECUPERACION, G-MFA-REINSCRIPCION y la reparación de invitaciones del equipo.
 - **G-MFA-UI-RECUPERACIONB**: reparación de G-MFA-UI-RECUPERACION. Debe retirar los datos ante una confirmación
   incierta sin repetir el envío ni cancelar la sesión. Cada apertura del diálogo invalida las respuestas anteriores.
-  Verificarlo en el navegador. La continuación G-MFA-UI-RECUPERACIONC debe impedir diálogos simultáneos de
-  invitación y restablecimiento, detectar incluso los montajes transitorios del lote en reentrada y vaciar
-  también la clave manual al retirar la vista.
+  Verificarlo en el navegador.
+- **G-MFA-UI-RECUPERACIONC**: continuación de la B. Debe impedir diálogos simultáneos de invitación y
+  restablecimiento, detectar incluso los montajes transitorios del lote en reentrada y vaciar también la clave
+  manual al retirar la vista.
 - **G-MFA-QR-BASE**: el propietario pidió el 14/12 el QR en el alta del segundo factor. Prepara en archivos nuevos la
-  URI de TOTP, el QR local y la clave manual accesible. Contrastar la lectura con datos ficticios. La reparación
-  G-MFA-QR-BASEB debe vaciar el texto y el atributo retirados e impedir que reaparezcan tras abandonar la página
-  mientras React tiene oculta o suspendida la vista.
+  URI de TOTP, el QR local y la clave manual accesible. Contrastar la lectura con datos ficticios.
+- **G-MFA-QR-BASEB**: reparación de G-MFA-QR-BASE. Debe vaciar el texto y el atributo retirados e impedir que
+  reaparezcan tras abandonar la página mientras React tiene oculta o suspendida la vista.
 - **G-MFA-QR**: conecta el QR en `SegundoFactor.tsx` tras integrar las reparaciones de recuperación y de la base.
   G-MFA-QR-CORREO debe aportar antes, desde el servidor, el correo vinculado al mismo reto que permite recibir
   la clave, incluso en frío. Conservar el contrato anterior para los clientes que no lo solicitan. Comprobar alta,
