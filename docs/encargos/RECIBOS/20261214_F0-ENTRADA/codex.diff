@@ -1,0 +1,268 @@
+diff --git a/app/api/chat/route.ts b/app/api/chat/route.ts
+index 8413bef..4485ca3 100644
+--- a/app/api/chat/route.ts
++++ b/app/api/chat/route.ts
+@@ -1,4 +1,5 @@
+ // NUEVO-PORQUE: POST /api/chat (SSE). El handler se monta una vez, desde el entorno, en src/server/deps.ts.
++import { crearContadorEntrada } from '../../../src/llm/provider';
+ import { leerSolicitudChat } from '../../../src/server/chat';
+ import { crearChatHandler } from '../../../src/server/deps';
+ 
+@@ -11,7 +12,10 @@ export async function POST(request: Request) {
+   const solicitud = await leerSolicitudChat(request);
+   if (solicitud instanceof Response) return solicitud;
+   try {
+-    handler ??= crearChatHandler(process.env, { fetch });
++    handler ??= crearChatHandler(process.env, {
++      fetch,
++      contarEntrada: crearContadorEntrada(process.env.ANTHROPIC_API_KEY),
++    });
+   } catch {
+     // Configuración incompleta (clave, precios o base de datos): se dice sin detalles internos.
+     return Response.json({ message: 'Servicio sin configurar' }, { status: 503 });
+diff --git a/src/llm/provider.ts b/src/llm/provider.ts
+index 87e7f0c..a75e1c0 100644
+--- a/src/llm/provider.ts
++++ b/src/llm/provider.ts
+@@ -78,11 +78,27 @@ function configurarTarifaLarga(env: NodeJS.ProcessEnv) {
+   return { threshold, prices: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 } };
+ }
+ 
+-function crearCliente(apiKey: string | undefined): AnthropicClient {
++function crearCliente(apiKey: string | undefined): Anthropic {
+   if (!apiKey?.trim()) throw configuracion('ANTHROPIC_API_KEY', 'es obligatoria');
+   return new Anthropic({ apiKey, maxRetries: 0 });
+ }
+ 
++export function crearContadorEntrada(apiKey: string | undefined) {
++  const client = crearCliente(apiKey);
++  return async (modelo: string, { system, messages, effort, jsonSchema }: Parameters<LlmProvider['complete']>[0]) => {
++    const { input_tokens } = await client.messages.countTokens({
++      model: modelo,
++      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
++      messages,
++      output_config: {
++        effort: effort ?? 'medium',
++        ...(jsonSchema && { format: { type: 'json_schema', schema: jsonSchema } }),
++      },
++    });
++    return input_tokens;
++  };
++}
++
+ export function leerPreciosRedactor(env: NodeJS.ProcessEnv) {
+   const modelo = env.LLM_REDACTOR_MODEL;
+   if (modelo === undefined || modelo === env.LLM_MODEL) return undefined;
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index 0712096..ef98ae6 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -8,6 +8,7 @@ import { limitarEntradaChat } from '../../src/server/limite-entrada';
+ import {
+   ANTHROPIC_MODELOS_PERMITIDOS,
+   BudgetExceededError,
++  crearContadorEntrada,
+   createProvider,
+   LlmRefusalError,
+   LlmUnavailableError,
+@@ -186,6 +187,47 @@ test.each([undefined, '   '])('el proveedor real requiere una clave configurada
+     .toThrow('ANTHROPIC_API_KEY es obligatoria');
+ });
+ 
++test.each([
++  { modelo: 'claude-haiku-5-5', effort: undefined, jsonSchema: undefined },
++  { modelo: 'claude-sonnet-5-5', effort: 'high' as const, jsonSchema: { type: 'object', properties: {} } },
++])('cuenta la petición de $modelo con el transporte del SDK', async ({ modelo, effort, jsonSchema }) => {
++  const peticiones: Request[] = [];
++  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
++    peticiones.push(new Request(url, init));
++    return Response.json({ input_tokens: 123 });
++  });
++  try {
++    const contar = crearContadorEntrada('clave-sintetica');
++    expect(await contar(modelo, { ...args, effort, jsonSchema })).toBe(123);
++    expect(peticiones).toHaveLength(1);
++    const solicitud = peticiones[0]!;
++    expect(solicitud.method).toBe('POST');
++    expect(new URL(solicitud.url).pathname).toBe('/v1/messages/count_tokens');
++    expect(solicitud.headers.get('authorization')).toBe('Bearer clave-sintetica');
++    expect(await solicitud.json()).toStrictEqual({
++      model: modelo,
++      system: [{ type: 'text', text: args.system, cache_control: { type: 'ephemeral' } }],
++      messages: args.messages,
++      output_config: jsonSchema
++        ? { effort: 'high', format: { type: 'json_schema', schema: jsonSchema } }
++        : { effort: 'medium' },
++    });
++  } finally {
++    vi.unstubAllGlobals();
++  }
++});
++
++test('el contador propaga un 500 sin reintentar', async () => {
++  const transporte = vi.fn(async () => Response.json({ error: 'fallo' }, { status: 500 }));
++  vi.stubGlobal('fetch', transporte);
++  try {
++    await expect(crearContadorEntrada('clave-sintetica')(env.LLM_MODEL, args)).rejects.toMatchObject({ status: 500 });
++    expect(transporte).toHaveBeenCalledTimes(1);
++  } finally {
++    vi.unstubAllGlobals();
++  }
++});
++
+ test('la instancia del SDK desactiva los reintentos automáticos', async () => {
+   const post = vi.spyOn(Anthropic.prototype, 'post').mockImplementation(function (this: Anthropic) {
+     throw new Error(`Reintentos del SDK: ${this.maxRetries}`);
+diff --git a/tests/server/chat-route.test.ts b/tests/server/chat-route.test.ts
+new file mode 100644
+index 0000000..21c1d45
+--- /dev/null
++++ b/tests/server/chat-route.test.ts
+@@ -0,0 +1,147 @@
++// NUEVO-PORQUE: recorre POST con el limitador y el gasto reales en el esquema efímero.
++import type { Pool } from 'pg';
++import { afterEach, expect, vi } from 'vitest';
++import { createPgBoeCopyRepo } from '../../src/cache/repo';
++import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from '../../src/pipeline/prompts';
++import { blocks, cargar, lau, test } from '../indice/copia';
++
++const general = 'claude-haiku-5-5';
++const pregunta = '¿Qué plazo establece el artículo 9?';
++const cita = 'El plazo mínimo para la duración del contrato es de cinco años.';
++const clave = 'clave-sintetica';
++const solicitud = (question: string) => new Request('http://localhost/api/chat', {
++  method: 'POST', body: JSON.stringify({ question }),
++});
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++  vi.unstubAllEnvs();
++  vi.resetModules();
++});
++
++test('POST valida antes de inicializar y sanea la configuración fallida', async () => {
++  vi.stubEnv('ANTHROPIC_API_KEY', undefined);
++  const transporte = vi.fn(async () => Response.error());
++  vi.stubGlobal('fetch', transporte);
++  const { POST, runtime, dynamic } = await import('../../app/api/chat/route');
++  expect(runtime).toBe('nodejs');
++  expect(dynamic).toBe('force-dynamic');
++  expect((await POST(solicitud(''))).status).toBe(400);
++  const fallo = await POST(solicitud(pregunta));
++  expect(fallo.status).toBe(503);
++  expect(await fallo.json()).toStrictEqual({ message: 'Servicio sin configurar' });
++  expect(transporte).not.toHaveBeenCalled();
++});
++
++async function prepararArticulo(pool: Pool, modelo: string) {
++  const articulo = blocks.find(b => b.blockId === 'a9')!;
++  const version = { ...articulo.versions[0]!, text: cita };
++  const block = { ...articulo, versions: [version] };
++  const content = writerUserMessage(pregunta, [
++    { ref: 'E1', norma: lau, block, version, refDate: version.fechaVigencia },
++  ], '00000000');
++  const peticion = { system: WRITER_SYSTEM, messages: [{ role: 'user', content }], maxTokens: 4000, effort: 'medium' };
++  const bytes = Buffer.byteLength(JSON.stringify(peticion)) + Buffer.byteLength(JSON.stringify(modelo)) + 1024;
++  version.text += ' texto'.repeat(16_000).slice(0, 95_000 - bytes);
++  await createPgBoeCopyRepo(pool).guardar(lau, [block]);
++  await cargar(pool);
++}
++
++async function gasto(pool: Pool) {
++  const cargos = (await pool.query('SELECT * FROM llm_spend ORDER BY id')).rows;
++  const reservas = (await pool.query('SELECT * FROM llm_spend_reservations ORDER BY id')).rows;
++  return { cargos, reservas };
++}
++
++const casos = [
++  { bytes: 95_000, tokens: 95_001, rechazo: undefined },
++  { bytes: 95_001, tokens: 95_000, rechazo: undefined },
++  { bytes: 95_001, tokens: 95_001, rechazo: 'tokens_contados' },
++  { bytes: 95_001, tokens: -1, rechazo: 'recuento_invalido' },
++  { bytes: 95_001, tokens: null, rechazo: 'fallo_contador' },
++];
++
++for (const modelo of [general, 'claude-sonnet-5-5']) {
++  test.skipIf(!process.env.DATABASE_URL)(
++    `POST cuenta antes de reservar y liquida solo lo completado con ${modelo}`, { timeout: 35_000 },
++    async ({ pool }) => {
++      await prepararArticulo(pool, modelo);
++      vi.stubEnv('LLM_PROVIDER', 'anthropic');
++      vi.stubEnv('LLM_MODEL', general);
++      vi.stubEnv('LLM_REDACTOR_MODEL', modelo);
++      vi.stubEnv('ANTHROPIC_BUDGET_EUR', '100');
++      vi.stubEnv('ANTHROPIC_PRICE_IN_EUR_PER_MTOK', '1');
++      vi.stubEnv('ANTHROPIC_PRICE_OUT_EUR_PER_MTOK', '2');
++      vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_IN_EUR_PER_MTOK', '3');
++      vi.stubEnv('ANTHROPIC_REDACTOR_PRICE_OUT_EUR_PER_MTOK', '4');
++      vi.stubEnv('VERIFICADOR', 'off');
++      vi.stubEnv('IMPLICACION', 'off');
++      vi.stubEnv('ESFUERZO_REDACTOR', 'medium');
++      vi.stubEnv('ANTHROPIC_API_KEY', undefined);
++
++      let caso = casos[0]!;
++      const llamadas: string[] = [];
++      let alContar: Awaited<ReturnType<typeof gasto>> | undefined;
++      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
++        const peticion = new Request(url, init);
++        const { model, system, messages } = await peticion.json();
++        const ruta = new URL(peticion.url).pathname;
++        if (ruta === '/v1/messages/count_tokens') {
++          llamadas.push('contar ' + model);
++          alContar = await gasto(pool);
++          return caso.tokens === null
++            ? Response.json({ error: 'detalle-privado' }, { status: 500 })
++            : Response.json({ input_tokens: caso.tokens });
++        }
++        const planificar = system[0].text === PLANNER_SYSTEM;
++        llamadas.push(ruta + ' ' + model);
++        const [hoy, question] = messages[0].content.split('\n');
++        const text = planificar ? JSON.stringify({
++          standaloneQuestion: question, refDate: hoy.slice(7, 17), ambito: 'civil', normasCandidatas: [],
++          searches: [{ source: 'boe', tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: [] }],
++          keyTerms: ['plazo'],
++        }) : '«' + cita + '» [E1]';
++        return Response.json({
++          content: [{ type: 'text', text }], stop_reason: 'end_turn',
++          usage: { input_tokens: planificar ? 10 : 100, output_tokens: 20 },
++        });
++      });
++
++      const { POST } = await import('../../app/api/chat/route');
++      expect((await POST(solicitud(pregunta))).status).toBe(503);
++      vi.stubEnv('ANTHROPIC_API_KEY', clave);
++      for (caso of casos) {
++        llamadas.length = 0;
++        alContar = undefined;
++        const antes = await gasto(pool);
++        const respuesta = await POST(solicitud(pregunta + (caso.bytes === 95_001 ? '!' : '')));
++        const sse = await respuesta.text();
++        // Sin clave, las consultas siguientes solo funcionan si se reutiliza el handler.
++        vi.stubEnv('ANTHROPIC_API_KEY', undefined);
++        expect(respuesta.status).toBe(200);
++        expect(sse).toContain('event: final');
++        expect(sse).not.toContain(clave);
++        expect(sse).not.toContain('detalle-privado');
++        expect(llamadas).toEqual([
++          '/v1/messages ' + general,
++          ...(caso.bytes > 95_000 ? ['contar ' + modelo] : []),
++          ...(caso.rechazo ? [] : ['/v1/messages ' + modelo]),
++        ]);
++        const despues = await gasto(pool);
++        const plan = expect.objectContaining({ model: general, input_tokens: 10 });
++        const redaccion = expect.objectContaining({ model: modelo, input_tokens: 100 });
++        if (caso.bytes > 95_000) {
++          expect(alContar).toEqual({ cargos: [...antes.cargos, plan], reservas: [] });
++        }
++        if (caso.rechazo) {
++          expect(sse).toContain('"reason":"llm_no_disponible"');
++          expect(sse).toContain('"clase":"' + caso.rechazo + '"');
++          expect(sse).toContain('"entradaEstimada":95001');
++          expect(despues).toEqual(alContar);
++        } else {
++          expect(despues).toEqual({ cargos: [...antes.cargos, plan, redaccion], reservas: [] });
++        }
++      }
++    },
++  );
++}
