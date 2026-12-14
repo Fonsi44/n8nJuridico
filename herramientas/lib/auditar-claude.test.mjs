@@ -150,4 +150,6 @@ test("peticion: la instrucción exige consultar al advisor y nombra los anexos",
   assert.doesNotMatch(instruccionPeticion({ repo: "/r", anexos: [] }), /anexos\//);
   // las referencias citadas que git no resuelve se nombran (A19-05)
   assert.match(instruccionPeticion({ repo: "/r", anexos: [], ausentes: ["deadbeef1"] }), /deadbeef1/);
+  // con peticiones agrupadas, lo que pasa del tope de anexos se nombra en vez de perderse
+  assert.match(instruccionPeticion({ repo: "/r", anexos: ["anexos/a.patch"], sobrantes: ["c0ffee1"] }), /c0ffee1/);
 });

@@ -79,22 +79,25 @@ function anexar(texto, aislado) {
   const resolver = (ref) => { try { return git("rev-parse", "--verify", "--quiet", ref); } catch { return null; } };
   const piezas = [
     ...commits.map((c) => ({ nombre: c, sha: resolver(`${c}^{commit}`), mostrar: (sha) => ["show", "--stat", "--patch", sha],
-      despues: (sha) => `\n## Archivos que difieren entre ${sha} y HEAD\n${git("diff", "--stat", sha, "HEAD") || "(ninguno)"}\n` })),
+      antes: (sha) => `## Archivos que difieren entre ${sha} y HEAD\n${git("diff", "--stat", sha, "HEAD") || "(ninguno)"}\n\n` })),
     ...ramas.map((r) => ({ nombre: r.replace("/", "-"), sha: resolver(`refs/heads/${r}`),
       mostrar: () => ["log", "--stat", "--patch", "--format=commit %H%n%s%n", `main..${r}`] })),
   ];
   // Los hex sin commit (fechas, huellas cortas) no se nombran; las ramas citadas que no existen, sí.
   const ausentes = piezas.filter((p) => !p.sha && !commits.includes(p.nombre)).map((p) => p.nombre.replace("-", "/"));
   fs.mkdirSync(path.join(aislado, "anexos"));
-  const anexos = piezas.filter((p) => p.sha).slice(0, 10).map((p) => {
-    const texto = execFileSync("git", ["-C", RAIZ, ...p.mostrar(p.sha)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-      + (p.despues?.(p.sha) ?? "");
+  const resueltas = piezas.filter((p) => p.sha);
+  const sobrantes = resueltas.slice(10).map((p) => p.nombre);
+  const anexos = resueltas.slice(0, 10).map((p) => {
+    // La lista de archivos va delante: el recorte a MAX_ANEXO nunca se la come.
+    const texto = (p.antes?.(p.sha) ?? "")
+      + execFileSync("git", ["-C", RAIZ, ...p.mostrar(p.sha)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     const cuerpo = texto.length > MAX_ANEXO ? `${texto.slice(0, MAX_ANEXO)}\n[recortado a ${MAX_ANEXO} bytes de ${texto.length}]\n` : texto;
     const ruta = `anexos/${p.nombre}.patch`;
     fs.writeFileSync(path.join(aislado, ruta), cuerpo);
     return ruta;
   });
-  return { anexos, ausentes };
+  return { anexos, ausentes, sobrantes };
 }
 
 function peticion(archivo) {
@@ -109,9 +112,9 @@ function peticion(archivo) {
   const aislado = dirAislado();
   let r;
   try {
-    const { anexos, ausentes } = anexar(texto, aislado);
+    const { anexos, ausentes, sobrantes } = anexar(texto, aislado);
     // La petición va por la entrada estándar, como dato; nunca dentro de la orden.
-    r = spawnSync("claude", argumentosClaude({ instruccion: instruccionPeticion({ repo: RAIZ, anexos, ausentes }), raiz: RAIZ }),
+    r = spawnSync("claude", argumentosClaude({ instruccion: instruccionPeticion({ repo: RAIZ, anexos, ausentes, sobrantes }), raiz: RAIZ }),
       { cwd: aislado, input: texto, encoding: "utf8", timeout: 30 * 60_000, maxBuffer: 16 * 1024 * 1024 });
   } finally {
     fs.rmSync(aislado, { recursive: true, force: true });

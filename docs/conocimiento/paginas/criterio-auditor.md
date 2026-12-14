@@ -15,8 +15,8 @@ de nuevo antes de apoyarse en ellas.
   denegado con `--settings`.
 - **Versión citada.** La CLI resuelve con git los commits (7-40 hex, también solo dígitos) y las ramas `codex/<slug>`
   que cita la petición y los deja como `anexos/<ref>.patch` en el directorio aislado, hasta 10 de 400 KB cada uno. Cada
-  anexo de commit acaba con los archivos que difieren entre ese commit y HEAD. Las ramas citadas que no existen se le
-  nombran. Claude lee la versión citada sin tener Bash. No puede recalcular huellas sha256.
+  anexo de commit empieza con los archivos que difieren entre ese commit y HEAD. Se le nombran las ramas citadas que no
+  existen y las referencias que no caben en los 10 anexos. Claude lee la versión citada sin tener Bash. No puede recalcular huellas sha256.
 - **Advisor.** Siempre Fable 5.2. La instrucción exige consultarlo antes de responder. Solo se acredita si
   `modelUsage` del JSON de salida trae `claude-opus-5-5` y `claude-fable-5-2`, ambos con `outputTokens` > 0
   (forma real comprobada el 14/12); si no, la respuesta es inválida.
