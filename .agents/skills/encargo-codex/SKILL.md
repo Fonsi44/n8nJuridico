@@ -11,6 +11,8 @@ Detalle completo: `docs/conocimiento/paginas/encargos-codex.md`. Órdenes: `node
 2. `node herramientas/codex.mjs preparar <TARJETA> <slug>`.
 3. Rellena el `ENCARGO.md` del recibo:
    - `Complejidad: baja|media|alta|muy alta (motivo)`, que fija modelo y esfuerzo (D24).
+     «Muy alta» corre con esfuerzo high, como alta (D24, 14/12). Un encargo del chat que solo diagnostica o prepara
+     datos de prueba es «media» (va en sol).
    - `Skills:` con las que aplican (al menos superpowers:test-driven-development y verification-before-completion).
    - Antecedentes con la búsqueda hecha: `rg -i "<tema>" docs/` y `pjm search "<tema>"`.
    - Codex no tiene Context7 ni MCP (D22). Comprueba tú las versiones y las API (Context7, `npm view`)

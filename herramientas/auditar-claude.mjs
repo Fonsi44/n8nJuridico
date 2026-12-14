@@ -3,6 +3,8 @@
 // Uso: node herramientas/auditar-claude.mjs push [--commit <sha>]   un revisor Sonnet por integración de código sin
 //      subir (o solo la indicada)
 //      node herramientas/auditar-claude.mjs tanda --desde <commit>   auditoría Opus del rango <commit>..HEAD (una al día)
+//      node herramientas/auditar-claude.mjs peticion <archivo>   responde una petición del coordinador (Opus con
+//      advisor Fable, sin plugins ni MCP) en tmp_codex/mesa/respuestas/<mismo nombre>; sale con 1 si no es válida
 // Informe en docs/evidencia/auditorias-claude/. Sale con 1 si hay un P1, si falta el veredicto o si Claude falla:
 // entonces no se hace push y se abre una reparación. Claude corre fuera del repo (sin sus ganchos) y solo puede leer.
 import fs from "node:fs";
@@ -11,7 +13,8 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { directorioFueraDe, elegirCommits, instruccionRevisor, instruccionTanda, leerVeredicto, nombreLibre } from "./lib/auditar-claude.mjs";
+import { argumentosClaude, directorioFueraDe, elegirCommits, instruccionPeticion, instruccionRevisor, instruccionTanda,
+  leerRespuesta, leerVeredicto, nombreLibre } from "./lib/auditar-claude.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -27,10 +30,14 @@ function reciboDe(tarjeta) {
   return dir ? `docs/encargos/RECIBOS/${dir}` : null;
 }
 
-function preguntar(modelo, instruccion, minutos) {
+function dirAislado() {
   const candidatos = [os.tmpdir(), path.join(os.homedir(), ".cache", "n8njuridico")]
     .map((dir) => { fs.mkdirSync(dir, { recursive: true }); return fs.realpathSync(dir); });
-  const aislado = fs.mkdtempSync(path.join(directorioFueraDe(fs.realpathSync(RAIZ), candidatos), "auditar-claude-"));
+  return fs.mkdtempSync(path.join(directorioFueraDe(fs.realpathSync(RAIZ), candidatos), "auditar-claude-"));
+}
+
+function preguntar(modelo, instruccion, minutos) {
+  const aislado = dirAislado();
   const permitidas = ["Read", "Grep", "Glob", "Agent",
     ...["show", "log", "diff"].map((o) => `Bash(git -C ${RAIZ} ${o}:*)`), "Bash(rg:*)"];
   const r = spawnSync("claude", ["-p", instruccion, "--model", modelo, "--add-dir", RAIZ,
@@ -86,8 +93,24 @@ if (orden === "push") {
   const ruta = guardar(`${hoy()}-tanda-${desde.slice(0, 7)}-${hasta.slice(0, 7)}-opus.md`,
     `# Auditoría Opus de la tanda ${desde.slice(0, 7)}..${hasta.slice(0, 7)}`, texto);
   bloquea = informar(ruta, leerVeredicto(texto), fallo);
+} else if (orden === "peticion") {
+  if (!args[0]) { console.error("uso: peticion <archivo>"); process.exit(2); }
+  const destino = path.join(RAIZ, "tmp_codex/mesa/respuestas", path.basename(args[0]));
+  if (fs.existsSync(destino)) { console.error(`ya existe ${path.relative(RAIZ, destino)}`); process.exit(2); }
+  const aislado = dirAislado();
+  // La petición va por la entrada estándar, como dato; nunca dentro de la orden.
+  const r = spawnSync("claude", argumentosClaude({ instruccion: instruccionPeticion({ repo: RAIZ }), raiz: RAIZ }),
+    { cwd: aislado, input: fs.readFileSync(args[0], "utf8"), encoding: "utf8", timeout: 30 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+  fs.rmSync(aislado, { recursive: true, force: true });
+  const respuesta = leerRespuesta((r.stdout ?? "").trim());
+  if (r.status !== 0 || !respuesta.valido) {
+    console.error(`FALLO (salida ${r.status ?? r.signal}, respuesta ${respuesta.valido ? "válida" : "inválida"})\n${(r.stderr ?? "").slice(-2000)}`);
+    process.exit(1);
+  }
+  fs.writeFileSync(destino, `${r.stdout.trim()}\n`, { flag: "wx" });
+  console.log(`${respuesta.primera}  ${path.relative(RAIZ, destino)}`);
 } else {
-  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit>");
+  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit> | peticion <archivo>");
   process.exit(2);
 }
 process.exit(bloquea ? 1 : 0);

@@ -82,6 +82,16 @@ test("informa de ausencias en ambas direcciones y plan incorrecto", () => {
   assert.ok(cotejarPlanes(d, {}).some(e => e.includes("otro.md")));
 });
 
+test("una reparación sin alta en la tabla vale si su base (id menos 1 a 3 letras) está con el mismo plan", () => {
+  const d = ejemplo();
+  const plan = (extra) => ({ "plan.md": `- **T57B**, **F5-EURLEX**: base\n- **${extra}**: reparación` });
+  for (const id of ["F5-EURLEXB", "F5-EURLEXFC", "F5-EURLEXABC"]) assert.deepEqual(cotejarPlanes(d, plan(id)), [], id);
+  // base ausente, base de otro plan, cuatro letras, cifra o guion en el sufijo: siguen siendo error
+  for (const id of ["X01A", "H04-CARRILESB", "F5-EURLEXABCD", "F5-EURLEX2", "F5-EURLEX-B"]) {
+    assert.ok(cotejarPlanes(d, plan(id)).some(e => e.includes(id)), id);
+  }
+});
+
 test("tabla por orden declarado y después por id, sin mutar", () => {
   const d = ejemplo();
   const filas = tablaMarkdown(d).split("\n");

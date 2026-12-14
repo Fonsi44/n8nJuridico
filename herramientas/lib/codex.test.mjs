@@ -94,7 +94,7 @@ test("D24: el esfuerzo sale de la línea «Complejidad:» del encargo", () => {
   assert.equal(esfuerzoDe("# T\nComplejidad: baja (un archivo)\n"), "low");
   assert.equal(esfuerzoDe("Complejidad: media"), "medium");
   assert.equal(esfuerzoDe("Complejidad: alta — varias piezas"), "high");
-  assert.equal(esfuerzoDe("Complejidad: muy alta"), "xhigh");
+  assert.equal(esfuerzoDe("Complejidad: muy alta"), "high"); // D24 (14/12): por cuota, decisión del propietario
   assert.equal(esfuerzoDe("sin línea"), null);
   assert.equal(esfuerzoDe("Complejidad: enorme"), null);
 });

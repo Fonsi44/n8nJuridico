@@ -37,7 +37,7 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
    al terminar y deja en el recibo `PROMPT.md`, `codex_salida.log`, `RESULTADO.md`, `codex.diff` y `META.json`.
    Borra el resultado previo y solo acredita el escrito durante la ejecución. Modelo y esfuerzo por complejidad (D24).
    `Complejidad:` obligatoria, baja→low (un archivo), media→medium (varios, interfaces dadas),
-   alta→high (diseño o integración), muy alta→xhigh (núcleo crítico o incertidumbre alta).
+   alta→high (diseño o integración), muy alta→high, xhigh hasta el 14/12 (núcleo crítico).
    Sin MCP (D22). `lanzar` rechaza activos en `codex mcp list --json`. En `.codex/config.toml` de cada
    worktree de confianza usa `enabled = false` para cada MCP global y su `[plugins."…"]` si procede.
    Codex consulta projectmem con `pjm` desde el repo principal y manda las salidas grandes a `tmp_codex/salidas/`.

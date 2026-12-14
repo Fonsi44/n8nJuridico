@@ -65,7 +65,8 @@ export const REGLAS = reglas(NUCLEO);
 
 // D24 (propietario, 14/12): auditorías y revisiones con astra; los encargos, según su complejidad.
 export const MODELO_CODEX = "gpt-6.3-astra";
-const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "xhigh" };
+// D24 (14/12): «muy alta» con high como alta; vuelve a xhigh según el criterio escrito en D24.
+const ESFUERZOS = { baja: "low", media: "medium", alta: "high", "muy alta": "high" };
 const MODELOS = { baja: "gpt-6.2-sol", media: "gpt-6.2-sol", alta: MODELO_CODEX, "muy alta": MODELO_CODEX };
 
 /** Nivel de la única línea «Complejidad: baja|media|alta|muy alta» del encargo; null si falta o no vale. */

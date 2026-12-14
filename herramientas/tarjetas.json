@@ -111,7 +111,7 @@
     {"id": "F2-DETECTOR", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F2-CATALOGO", "F2-GRAMATICA"], "estado": "pendiente"},
     {"id": "F2-DIMENSIONES2", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F2-COMPARADOR", "F2-DETECTOR"], "estado": "pendiente"},
     {"id": "F2-DISPOSICIONES", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F2-DETECTOR"], "estado": "pendiente"},
-    {"id": "F4-ALCANCE", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F1-FUTURAS", "F1-INDICE", "F1-PROVEEDOR"], "estado": "en-curso"},
+    {"id": "F4-ALCANCE", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F1-FUTURAS", "F1-INDICE", "F1-PROVEEDOR"], "estado": "hecha"},
     {"id": "F4-HECHOS", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F1-FUTURAS", "F1-INDICE", "F1-PROVEEDOR"], "estado": "en-curso"},
     {"id": "F4-LIMITE", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F1-FUTURAS", "F1-INDICE", "F1-PROVEEDOR"], "estado": "hecha"},
     {"id": "F4-LIMITEB", "plan": "5", "carril": "A", "tanda": "3", "depende": ["F1-FUTURAS", "F1-INDICE", "F1-PROVEEDOR"], "estado": "hecha"},

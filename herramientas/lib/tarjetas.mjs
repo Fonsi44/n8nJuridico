@@ -100,6 +100,11 @@ function definiciones(contenido) {
   return ids;
 }
 
+/** Una reparación (base + 1 a 3 letras) puede definirse sin alta en la tabla si su base figura con el mismo plan. */
+function reparacionDe(id, plan, planes) {
+  return [1, 2, 3].some(n => /^[A-Z]+$/.test(id.slice(-n)) && planes.get(id.slice(0, -n)) === plan);
+}
+
 export function cotejarPlanes(datos, textos) {
   const errores = [];
   const planes = new Map(datos.tarjetas.map(t => [t.id, t.plan]));
@@ -111,7 +116,9 @@ export function cotejarPlanes(datos, textos) {
     }
     const ids = definiciones(textos[ruta]);
     for (const id of ids) {
-      if (planes.get(id) !== plan) errores.push(`${ruta}: ${id} no figura en la tabla con plan ${plan}`);
+      if (planes.get(id) !== plan && !reparacionDe(id, plan, planes)) {
+        errores.push(`${ruta}: ${id} no figura en la tabla con plan ${plan}`);
+      }
     }
     for (const t of datos.tarjetas) {
       if (t.plan === plan && !ids.has(t.id)) errores.push(`${ruta}: falta definir ${t.id}`);

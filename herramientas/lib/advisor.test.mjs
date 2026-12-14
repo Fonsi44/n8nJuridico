@@ -235,7 +235,7 @@ test("git commit consulta el índice del directorio de Bash y protege las rutas 
   writeFileSync(path.join(s.dir, "ordinario.txt"), "");
   ejecutarGit("add", "ordinario.txt");
   const commit = () => s.gancho("bash", bash('git commit -m "prueba"'), { cwd: s.dir });
-  assert.equal(commit(), undefined);
+  assert.equal(commit()?.permissionDecision, undefined); // permitido: sin denegación (puede llevar lecciones)
   for (const protegida of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md", "herramientas/a.mjs", ".codex/hooks.json"]) {
     const ruta = path.join(s.dir, protegida);
     mkdirSync(path.dirname(ruta), { recursive: true });
@@ -246,7 +246,7 @@ test("git commit consulta el índice del directorio de Bash y protege las rutas 
   }
   s.transcripcion(turno, ...consulta);
   ejecutarGit("add", "docs/DECISIONES.md");
-  assert.equal(commit(), undefined);
+  assert.equal(commit()?.permissionDecision, undefined); // permitido: sin denegación (puede llevar lecciones)
 });
 
 test("D32 anticipa git add y el commit automático usando el estado del repositorio", (t) => {
@@ -281,7 +281,7 @@ test("D32 anticipa git add y el commit automático usando el estado del reposito
   }
   for (const command of ["git add otro.txt && git commit -m x", "git add docs/ausente.md && git commit -m x",
     "git commit -m x && git add docs"]) {
-    assert.equal(s.gancho("herramienta", bash(command), { cwd: s.dir }), undefined, command);
+    assert.equal(s.gancho("herramienta", bash(command), { cwd: s.dir })?.permissionDecision, undefined, command);
   }
 });
 
@@ -489,7 +489,7 @@ esac
     orden(entrada.tool_input.command, "lanzar"));
   const ejecutar = (CAMBIOS, FECHA = "2026-12-13T12:44:26Z") => s.gancho("herramienta", entrada,
     { cwd: s.dir, tool_use_id: "lanzar" }, { ...entornoGit, PATH: s.dir + path.delimiter + entornoGit.PATH, CAMBIOS, FECHA });
-  assert.equal(ejecutar(""), undefined);
+  assert.equal(ejecutar("")?.permissionDecision, undefined); // permitido: sin denegación
   for (const marca of [" M", "M ", "??"]) assert.equal(ejecutar(marca + " " + ruta)?.permissionDecision, "deny");
   assert.equal(ejecutar("", "2026-12-13T12:44:28Z")?.permissionDecision, "deny");
   rmSync(path.join(s.dir, ruta));

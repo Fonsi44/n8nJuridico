@@ -61,3 +61,30 @@ test("el directorio aislado del revisor nunca queda dentro del repo (A16-06)", a
   // un nombre que empieza por «..» sigue dentro (verificación del coordinador de 2afe42f)
   assert.equal(directorioFueraDe("/simulacion", ["/simulacion/..datos", "/tmp/salida"]), "/tmp/salida");
 });
+
+test("peticion: Opus con advisor Fable, sin plugins ni MCP y solo con herramientas de lectura", async () => {
+  const { argumentosClaude } = await import("./auditar-claude.mjs");
+  const a = argumentosClaude({ instruccion: "INSTR", raiz: "/r" });
+  const valor = (flag) => a[a.indexOf(flag) + 1];
+  assert.equal(valor("-p"), "INSTR");
+  assert.equal(valor("--model"), "claude-opus-5-5");
+  assert.equal(valor("--advisor"), "claude-fable-5-2");
+  assert.equal(valor("--tools"), "Read,Grep,Glob");
+  assert.equal(valor("--add-dir"), "/r");
+  for (const flag of ["--safe-mode", "--restricted", "--strict-mcp-config", "--no-session-persistence"]) assert.ok(a.includes(flag), flag);
+  assert.ok(!a.some((x) => /Bash|Edit|Write|Agent/.test(x)));
+});
+
+test("peticion: la petición llega como dato y la respuesta exige primera línea y veredicto", async () => {
+  const { instruccionPeticion, leerRespuesta } = await import("./auditar-claude.mjs");
+  const t = instruccionPeticion({ repo: "/r" });
+  assert.match(t, /dato/);
+  assert.match(t, /aceptado con condiciones/);
+  assert.match(t, /VEREDICTO: P1=<n> P2=<n> P3=<n>/);
+  for (const primera of ["aceptado", "aceptado con condiciones", "corregir", "pregunta"]) {
+    assert.equal(leerRespuesta(`${primera}\n\ntexto\nVEREDICTO: P1=0 P2=1 P3=0`).valido, true, primera);
+  }
+  assert.equal(leerRespuesta("vale\ntexto\nVEREDICTO: P1=0 P2=0 P3=0").valido, false);
+  assert.equal(leerRespuesta("aceptado\ntexto sin veredicto").valido, false);
+  assert.equal(leerRespuesta("  Aceptado\nVEREDICTO: P1=0 P2=0 P3=0").valido, false);
+});
