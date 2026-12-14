@@ -10,10 +10,12 @@ la conclusión con una referencia calculada independientemente de la respuesta.
 
 El [protocolo](../../evidencia/2026-12-14-baterias-protocolo.md) propone dos mitades de igual tamaño,
 separadas por familias. Cada una contiene 480 preguntas respondibles, 120 que requieren abstención y
-12 canarios. Claude custodia el generador y el material reservado fuera del repositorio. Coordinación y
+12 canarios. El generador público exige pruebas y auditoría D33. El propietario conserva la semilla
+fuera de la máquina. La mitad ciega solo se genera tras congelar la configuración y parar Codex. Coordinación y
 los equipos de ajuste solo reciben desarrollo. La [comprobación aritmética](../../evidencia/2026-12-14-baterias-controles.md)
 permite auditar cuotas y fronteras sin construir preguntas.
 
+El [censo preliminar](../../evidencia/2026-12-14-baterias-censo.md) deja las cuotas pendientes de verificación.
 Antes del sello hacen falta la auditoría del diseño, el ensayo en desarrollo, la muestra validada,
 el cierre de fase 4 y la declaración y verificación del juez v4 y del programa de decisión.
 Se mide una vez con configuración congelada. Solo si pasan todos los criterios en la peor de tres
