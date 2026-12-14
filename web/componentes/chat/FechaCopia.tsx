@@ -5,17 +5,29 @@ import { Fuente } from "../Fuente";
 
 const estructura = z.object({ fecha: z.iso.date().nullable() });
 export function FechaCopia({ id }: { id?: string }) {
-  const [dato, poner] = useState<{ id?: string; sello: string | null }>();
+  const ruta = id ? "/api/copia/" + encodeURIComponent(id) : "/api/copia";
+  // Cada cambio de ruta empieza en espera, incluso al volver a la norma anterior.
+  return <Sello key={ruta} ruta={ruta} />;
+}
+
+function Sello({ ruta }: { ruta: string }) {
+  const [sello, poner] = useState<string | null>();
   useEffect(() => {
     const cancelar = new AbortController();
-    fetch("/api/copia" + (id ? "/" + encodeURIComponent(id) : ""), { signal: cancelar.signal })
-      .then((r) => r.json())
-      .then((obj) => poner({ id, sello: estructura.parse(obj).fecha }))
-      .catch(() => {
-        if (!cancelar.signal.aborted) poner({ id, sello: null });
-      });
+    const { signal } = cancelar;
+    async function consultar() {
+      try {
+        const respuesta = await fetch(ruta, { signal });
+        if (signal.aborted) return;
+        const fecha = respuesta.ok ? estructura.parse(await respuesta.json()).fecha : null;
+        if (!signal.aborted) poner(fecha);
+      } catch {
+        if (!signal.aborted) poner(null);
+      }
+    }
+    void consultar();
     return () => cancelar.abort();
-  }, [id]);
-  if (!dato || dato.id !== id) return <p className="ayuda">Actualizando la fecha de la copia…</p>;
-  return <Fuente sello={dato.sello} />;
+  }, [ruta]);
+  if (sello === undefined) return <p className="ayuda">Actualizando la fecha de la copia…</p>;
+  return <Fuente sello={sello} />;
 }
