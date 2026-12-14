@@ -1,0 +1,3 @@
+# #0110 G-MFA-UI-RECUPERACIONB P3 de privacidad. En d73001bd Chrome con alta en frío y datos sintéticos, el elemento desconectado y su nodo Text conservan la semilla al completar y al continuar. Las diez filas de códigos sí se retiran antes de navegar. No se observó exposición fuera de la referencia local de comprobación.
+
+- 2026-12-14T14:50:22Z `issue`: G-MFA-UI-RECUPERACIONB P3 de privacidad. En d73001bd Chrome con alta en frío y datos sintéticos, el elemento desconectado y su nodo Text conservan la semilla al completar y al continuar. Las diez filas de códigos sí se retiran antes de navegar. No se observó exposición fuera de la referencia local de comprobación. [web/componentes/cuenta/SegundoFactor.tsx:111-115]

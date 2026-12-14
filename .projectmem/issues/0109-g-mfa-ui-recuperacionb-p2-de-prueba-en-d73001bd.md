@@ -1,0 +1,3 @@
+# #0109 G-MFA-UI-RECUPERACIONB P2 de prueba. En d73001bd observarReentrada solo recorre addedNodes. Transpilando la función real en jsdom, una lista etiquetada que se anexa ya dentro de una sección y se retira antes de quitar el padre se montó y pasó inadvertida. Reproducido también con dos contenedores. No observé entrega real del lote en reentrada.
+
+- 2026-12-14T14:50:21Z `issue`: G-MFA-UI-RECUPERACIONB P2 de prueba. En d73001bd observarReentrada solo recorre addedNodes. Transpilando la función real en jsdom, una lista etiquetada que se anexa ya dentro de una sección y se retira antes de quitar el padre se montó y pasó inadvertida. Reproducido también con dos contenedores. No observé entrega real del lote en reentrada. [web/recorridos/cuenta.spec.ts:41-52]
