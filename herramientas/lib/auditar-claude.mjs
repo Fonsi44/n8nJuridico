@@ -1,6 +1,7 @@
 // NUEVO-PORQUE: propietario (14/12/2026): cerrar el ciclo sin Claude coordinador. Antes de cada push, un revisor
 // Claude Sonnet por integración de código; una vez al día, una auditoría Opus de la tanda. Reglas puras; la CLI es
 // ../auditar-claude.mjs.
+import path from "node:path";
 
 const TIPOS_CODIGO = /^(feat|fix|refactor|perf)(\(|:)/;
 const TARJETA = /^\w+\([^)]*\):\s*([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)[,: ]/;
@@ -12,6 +13,26 @@ export function commitsAuditables(log) {
     return { sha: sha.trim(), asunto, cuerpo };
   }).filter((c) => TIPOS_CODIGO.test(c.asunto) && /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/im.test(c.cuerpo))
     .map((c) => ({ sha: c.sha, asunto: c.asunto, tarjeta: TARJETA.exec(c.asunto)?.[1] ?? null }));
+}
+
+/**
+ * Commits que audita `push`. En el lote automático, que no haya ninguno es válido. Un `--commit` explícito que no sea
+ * código de Codex no es auditable: falla en vez de salir con éxito sin dictamen (A16-05).
+ */
+export function elegirCommits(log, explicito) {
+  const commits = commitsAuditables(log);
+  if (explicito && !commits.length) {
+    throw new Error("ese commit no es una integración de código de Codex (feat/fix/refactor/perf con Autor-codigo: codex)");
+  }
+  return commits;
+}
+
+/** Primer candidato fuera del repo; así Claude no carga los ganchos del proyecto (A16-06). */
+export function directorioFueraDe(raiz, candidatos) {
+  const dentro = (dir) => { const r = path.relative(raiz, dir); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
+  const fuera = candidatos.find((dir) => !dentro(dir));
+  if (!fuera) throw new Error(`todos los directorios temporales están dentro del repo: ${candidatos.join(", ")}`);
+  return fuera;
 }
 
 /** Lee la última línea no vacía: `VEREDICTO: P1=n P2=n P3=n`. Sin ella, inválido (y la CLI falla cerrada). */

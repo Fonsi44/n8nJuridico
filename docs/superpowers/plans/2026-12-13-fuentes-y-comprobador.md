@@ -35,8 +35,9 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F0-FUENTES** (hecha el 14/12 por coordinación Codex, común al Plan 3, pendiente de auditoría de Claude).
   [Condiciones por fuente](../../conocimiento/paginas/reutilizacion-fuentes.md) y
   [evidencia y restricciones](../../empresa/fuentes/2026-12-14-reutilizacion.md). Cerradas las doce preguntas de la
-  [primera tanda](../../empresa/fuentes/2026-12-13-tanda1-fuentes.md). Se abren las tres F5 dentro de los límites
-  de cada canal. Siguen reservados al propietario las altas, los convenios, el gasto y las autorizaciones.
+  [primera tanda](../../empresa/fuentes/2026-12-13-tanda1-fuentes.md). Las tres F5 y F0-BATERIAS se abren cuando
+  Claude la audite. Hasta entonces sigue `en-curso` en `tarjetas.json` (A16-07). Cada F5 queda dentro de los
+  límites de su canal. Siguen reservados al propietario las altas, los convenios, el gasto y las autorizaciones.
   Se revisaron la reutilización comercial, los límites, los formatos y robots de EUR-Lex, DGSJFP, Consejo de
   Estado, DGT, convenios y CENDOJ. Para F0-BATERIAS se revisaron también TEAC, exámenes oficiales con plantilla
   y Tribunal Constitucional. Solo se usarán las fuentes admitidas para cada fin.
@@ -143,7 +144,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   artículo y redactor Sonnet 5.5 frente a Haiku. La primera entrega conserva la procedencia y la huella de cada
   redacción previa al verificador. La tarjeta queda abierta hasta los tres ensayos independientes y sellados.
   El [embudo tras T66](../../evidencia/2026-12-14-embudo-t66.md) fija el orden de trabajo del 14/12.
-  Primero se ensaya el orden de artículos. F4-PALANCAS entera tiene un tope de 200 USD (170 €), con un máximo por palanca (D9). Solo las preguntas públicas de la
+  Primero se ensaya el orden de artículos. F4-PALANCAS entera tiene un tope de 200 USD (170 €). El de 35 € queda sustituido. Gasto real máximo por palanca:
+  artículo 10 €, Sonnet con su control 60 €, híbrida 15 € (D9, A16-08). Solo las preguntas públicas de la
   batería de desarrollo se pueden enviar al dominio global de OpenAI en la medición híbrida. Véanse D12 y E5-DESPLIEGUE.
   Reparación independiente pendiente de alta en la tabla de tarjetas. F4-FECHAS (A, después de F4-PALANCASC, #0089)
   distingue la fecha de consulta de los años de aprobación

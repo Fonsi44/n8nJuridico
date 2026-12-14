@@ -138,17 +138,47 @@ function auditado(destino) {
     throw error;
   }
   console.log(`AUDITADO_HASTA: ${hash}`);
-  const auditorias = recibosAuditoria(RAIZ).map((nombre) => {
+  // La marca ya está publicada: un recibo ilegible se avisa y no impide cerrar los demás (A16-04).
+  const auditorias = recibosAuditoria(RAIZ).flatMap((nombre) => {
     const dir = path.join(RECIBOS, nombre);
-    const inicio = JSON.parse(fs.readFileSync(path.join(dir, "INICIO.json"), "utf8"));
-    return { tarjeta: RECIBO_AUDITORIA.exec(nombre)[1], revision: fs.existsSync(path.join(dir, "REVISION.md")),
-      // cerrar() termina el proceso si la rama no está integrada: esas se dejan fuera antes.
-      worktree: fs.existsSync(inicio.worktree) && git(RAIZ, "branch", "--merged", "main", "--list", inicio.rama) !== "" };
+    try {
+      const archivo = path.join(dir, "INICIO.json");
+      if (!fs.existsSync(archivo)) return [];
+      const inicio = JSON.parse(fs.readFileSync(archivo, "utf8"));
+      return [{ dir, revision: fs.existsSync(path.join(dir, "REVISION.md")), inicio, ...estadoWorktree(inicio) }];
+    } catch (error) {
+      console.warn(`no reviso ${nombre}: ${error.message}`);
+      return [];
+    }
   });
-  for (const tarjeta of auditoriasPorCerrar(auditorias)) {
+  for (const objetivo of auditoriasPorCerrar(auditorias)) {
     // Un worktree con cambios no se borra: git se niega y queda el aviso.
-    try { cerrar(tarjeta); } catch (error) { console.warn(`no cierro ${tarjeta}: ${error.message}`); }
+    try { retirar(objetivo); } catch (error) { console.warn(`no cierro ${objetivo.worktree}: ${error.message}`); }
   }
+}
+
+function estadoWorktree({ worktree, rama }) {
+  const existe = fs.existsSync(worktree);
+  let ramaActual = null;
+  if (existe) {
+    try { ramaActual = git(worktree, "rev-parse", "--abbrev-ref", "HEAD"); } catch { ramaActual = null; }
+  }
+  return {
+    existe, ramaActual,
+    integrada: git(RAIZ, "branch", "--merged", "main", "--list", rama) !== "",
+    lanzando: existe && fs.existsSync(path.join(worktree, "tmp_codex", ".lanzar.lock")),
+  };
+}
+
+// Se comprueba justo antes de borrar: la rama integrada, el worktree en esa rama y sin lanzar en curso (A16-01).
+function retirar({ worktree, rama }) {
+  const estado = estadoWorktree({ worktree, rama });
+  if (!estado.integrada) throw new Error(`${rama} no está integrada en main`);
+  if (estado.existe && estado.ramaActual !== rama) throw new Error(`${worktree} está en ${estado.ramaActual}, no en ${rama}`);
+  if (estado.lanzando) throw new Error(`${worktree} tiene un lanzar en curso`);
+  if (estado.existe) git(RAIZ, "worktree", "remove", worktree);
+  git(RAIZ, "branch", "-d", rama);
+  console.log(`cerrado: ${worktree} y ${rama}`);
 }
 
 function carriles() {
@@ -324,11 +354,7 @@ function estado() {
 
 function cerrar(tarjeta) {
   const { inicio } = reciboDe(tarjeta);
-  const integrada = git(RAIZ, "branch", "--merged", "main", "--list", inicio.rama);
-  if (!integrada) fallar(`${inicio.rama} no está integrada en main; no la cierro`);
-  if (fs.existsSync(inicio.worktree)) git(RAIZ, "worktree", "remove", inicio.worktree);
-  git(RAIZ, "branch", "-d", inicio.rama);
-  console.log(`cerrado: ${inicio.worktree} y ${inicio.rama}`);
+  try { retirar(inicio); } catch (error) { fallar(`no cierro ${tarjeta}: ${error.message}`); }
 }
 
 function revisionParaIntegrar(tarjeta, dir) {

@@ -158,3 +158,14 @@ test("saber lint comprueba el bloque, los planes y las dependencias", t => {
   guardar("herramientas/tarjetas.json", JSON.stringify(datos));
   comprobar(1, /dependencia inexistente T99/);
 });
+
+test("la medición final y la beta dependen, aunque sea de forma transitiva, de la batería con juez calibrado (A16-02)", async () => {
+  const fsReal = await import("node:fs");
+  const { tarjetas } = JSON.parse(fsReal.readFileSync(new URL("../tarjetas.json", import.meta.url), "utf8"));
+  const porId = new Map(tarjetas.map((t) => [t.id, t]));
+  const antecesoras = (id, vistas = new Set()) => {
+    for (const d of porId.get(id)?.depende ?? []) if (!vistas.has(d)) { vistas.add(d); antecesoras(d, vistas); }
+    return vistas;
+  };
+  for (const destino of ["F6-V12", "E5-BETA"]) assert.ok(antecesoras(destino).has("F0-BATERIAS"), destino);
+});

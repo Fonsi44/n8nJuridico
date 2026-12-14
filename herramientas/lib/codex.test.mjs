@@ -761,14 +761,22 @@ test("una rama que ya tiene worktree conserva su carpeta, esté donde esté", as
   assert.equal(worktreeDeRama(lista, "codex/firm"), null);
 });
 
-test("auditado cierra solo las auditorías terminadas cuyo worktree sigue abierto", async () => {
+test("auditado retira solo el worktree del recibo revisado, en su rama y sin lanzar en curso (A16-01, A16-04)", async () => {
   const { auditoriasPorCerrar } = await import("./codex.mjs");
+  const inicio = (n) => ({ worktree: `/wt/a${n}`, rama: `codex/auditoria-a${n}` });
+  const listo = (n) => ({ dir: `/r/A${n}`, revision: true, inicio: inicio(n), existe: true, integrada: true,
+    ramaActual: `codex/auditoria-a${n}`, lanzando: false });
   const recibos = [
-    { tarjeta: "A14-AUDITORIA", revision: true, worktree: true },
-    { tarjeta: "A15-AUDITORIA", revision: false, worktree: true },
-    { tarjeta: "A13-AUDITORIA", revision: true, worktree: false },
+    listo(14),
+    { ...listo(15), revision: false },              // sin revisar
+    { ...listo(13), existe: false },                // ya retirado
+    { ...listo(12), integrada: false },             // rama sin integrar
+    { ...listo(11), ramaActual: "codex/otra" },     // el worktree cambió de rama
+    { ...listo(10), lanzando: true },               // hay un lanzar en curso
+    { ...listo(9), inicio: null },                  // sin INICIO.json
   ];
-  assert.deepEqual(auditoriasPorCerrar(recibos), ["A14-AUDITORIA"]);
+  // se identifica por recibo, no por tarjeta: otro recibo más reciente de la misma tarjeta no se toca
+  assert.deepEqual(auditoriasPorCerrar(recibos), [{ dir: "/r/A14", worktree: "/wt/a14", rama: "codex/auditoria-a14" }]);
 });
 
 test("leerTimeout acepta segundos positivos y rechaza vacío, sin valor, NaN, cero o negativo (#0072)", () => {

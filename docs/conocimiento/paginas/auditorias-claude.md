@@ -21,14 +21,16 @@ coordinador.
 ## Cómo corre Claude
 
 - Con `claude -p` y el plan del propietario. Corre en una carpeta temporal fuera del repo, que lee con `--add-dir`,
-  así que no carga los ganchos del proyecto: el Stop de D33 no lo hace entrar en un bucle.
+  así que no carga los ganchos del proyecto: el Stop de D33 no lo hace entrar en un bucle. Si `TMPDIR` cae dentro
+  del repo (Codex usa `tmp_codex`), pasa a `~/.cache/n8njuridico`; si ninguno está fuera, falla (A16-06).
 - Herramientas: lectura, `git -C <repo> show|log|diff`, `rg` y subagentes. Edit, Write y NotebookEdit están
   prohibidas.
 - El revisor recibe el commit, ENCARGO y RESULTADO, pero no REVISION.md: su lectura debe ser independiente de la de
   Codex.
 - La última línea del informe debe ser exactamente `VEREDICTO: P1=<n> P2=<n> P3=<n>`. Si falta, la orden falla cerrada.
 - Los informes quedan en `docs/evidencia/auditorias-claude/` y se comitean con los recibos. Nunca se pisan: si el nombre existe, se añade `-2`, `-3`…
-- `push --commit <sha>` audita un commit concreto, aunque ya esté subido.
+- `push --commit <sha>` audita un commit concreto, aunque ya esté subido. Si no es código de Codex, sale con 2: es
+  una petición no admisible, no una auditoría superada (A16-05).
 
 ## Límites
 

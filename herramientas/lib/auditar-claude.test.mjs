@@ -42,3 +42,20 @@ test("un informe nuevo nunca sobrescribe otro: añade -2, -3… antes de .md", a
   assert.equal(nombreLibre("b-sonnet.md", (n) => ocupados.has(n)), "b-sonnet.md");
   assert.equal(nombreLibre("a-sonnet.md", (n) => ocupados.has(n)), "a-sonnet-3.md");
 });
+
+test("un --commit explícito que no es código de Codex es una petición no admisible, no una auditoría superada (A16-05)", async () => {
+  const { elegirCommits } = await import("./auditar-claude.mjs");
+  const codigo = "a1\x1ffeat(x): T1-ALGO, algo\x1fAutor-codigo: codex\x1e";
+  const pruebas = "b2\x1ftest(x): solo tests\x1fAutor-codigo: codex\x1e";
+  assert.equal(elegirCommits(codigo, true).length, 1);
+  assert.deepEqual(elegirCommits(pruebas, false), []); // el lote automático sin nada que auditar sigue siendo válido
+  assert.throws(() => elegirCommits(pruebas, true), /no es una integración de código de Codex/);
+});
+
+test("el directorio aislado del revisor nunca queda dentro del repo (A16-06)", async () => {
+  const { directorioFueraDe } = await import("./auditar-claude.mjs");
+  assert.equal(directorioFueraDe("/repo", ["/repo/tmp_codex", "/home/u/.cache"]), "/home/u/.cache");
+  assert.equal(directorioFueraDe("/repo", ["/tmp"]), "/tmp");
+  assert.equal(directorioFueraDe("/repo", ["/repo-otro"]), "/repo-otro"); // mismo prefijo, otro directorio
+  assert.throws(() => directorioFueraDe("/repo", ["/repo", "/repo/a"]), /dentro del repo/);
+});

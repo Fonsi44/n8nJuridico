@@ -11,7 +11,7 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { commitsAuditables, instruccionRevisor, instruccionTanda, leerVeredicto, nombreLibre } from "./lib/auditar-claude.mjs";
+import { directorioFueraDe, elegirCommits, instruccionRevisor, instruccionTanda, leerVeredicto, nombreLibre } from "./lib/auditar-claude.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -28,7 +28,9 @@ function reciboDe(tarjeta) {
 }
 
 function preguntar(modelo, instruccion, minutos) {
-  const aislado = fs.mkdtempSync(path.join(os.tmpdir(), "auditar-claude-"));
+  const candidatos = [os.tmpdir(), path.join(os.homedir(), ".cache", "n8njuridico")]
+    .map((dir) => { fs.mkdirSync(dir, { recursive: true }); return fs.realpathSync(dir); });
+  const aislado = fs.mkdtempSync(path.join(directorioFueraDe(fs.realpathSync(RAIZ), candidatos), "auditar-claude-"));
   const permitidas = ["Read", "Grep", "Glob", "Agent",
     ...["show", "log", "diff"].map((o) => `Bash(git -C ${RAIZ} ${o}:*)`), "Bash(rg:*)"];
   const r = spawnSync("claude", ["-p", instruccion, "--model", modelo, "--add-dir", RAIZ,
@@ -63,9 +65,11 @@ const [orden, ...args] = process.argv.slice(2);
 let bloquea = false;
 if (orden === "push") {
   const i = args.indexOf("--commit");
-  const rango = i >= 0 && args[i + 1] ? ["-1", args[i + 1]] : ["origin/main..HEAD"];
+  const explicito = i >= 0 && Boolean(args[i + 1]);
+  const rango = explicito ? ["-1", args[i + 1]] : ["origin/main..HEAD"];
   const log = git("log", "--format=%H%x1f%s%x1f%b%x1e", ...rango);
-  const commits = commitsAuditables(log);
+  let commits;
+  try { commits = elegirCommits(log, explicito); } catch (error) { console.error(error.message); process.exit(2); }
   if (!commits.length) console.log("Ninguna integración de código sin subir.");
   for (const c of commits) {
     const recibo = reciboDe(c.tarjeta);

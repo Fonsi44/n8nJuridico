@@ -338,8 +338,15 @@ export function worktreeDeRama(porcelana, rama) {
 }
 
 /** Auditorías con REVISION.md y worktree aún abierto: `auditado` las cierra (se acumulaban, 14/12/2026). */
+/**
+ * Worktrees de auditoría que se pueden retirar, identificados por su recibo y no por la tarjeta (A16-01). Solo si el
+ * recibo tiene REVISION.md e INICIO.json (A16-04), el worktree existe, su rama está integrada, sigue en esa rama y no
+ * hay un lanzar en curso.
+ */
 export function auditoriasPorCerrar(recibos) {
-  return recibos.filter((r) => r.revision && r.worktree).map((r) => r.tarjeta);
+  return recibos
+    .filter((r) => r.revision && r.inicio && r.existe && r.integrada && r.ramaActual === r.inicio.rama && !r.lanzando)
+    .map((r) => ({ dir: r.dir, worktree: r.inicio.worktree, rama: r.inicio.rama }));
 }
 
 /** Segundos de `--timeout` (1800 si no se pasa). Sin valor, vacío o no positivo y finito, falla (#0072). */
