@@ -1,0 +1,3 @@
+# #0113 A17-01 P2, continuación de #0071. Un único reposo de tres horas entre 40 s y 0,5 s de actividad da 3.500 o 15.500 ms despiertos frente a 40.500. En la sonda no vence el plazo de 30 s. Sin reposo se cuentan bien los 40.500. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md.
+
+- 2026-12-14T15:01:41Z `issue`: A17-01 P2, continuación de #0071. Un único reposo de tres horas entre 40 s y 0,5 s de actividad da 3.500 o 15.500 ms despiertos frente a 40.500. En la sonda no vence el plazo de 30 s. Sin reposo se cuentan bien los 40.500. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md. [herramientas/lib/reloj.mjs:26-51]

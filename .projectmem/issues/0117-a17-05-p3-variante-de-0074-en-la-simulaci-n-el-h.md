@@ -1,0 +1,3 @@
+# #0117 A17-05 P3, variante de #0074. En la simulación el hijo termina con éxito a los 8 s para un límite de 6 antes de ejecutarse el temporizador. Lanzar señala vencimiento con rc 0 y pesado también devuelve 0. No se midió la frecuencia real. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md.
+
+- 2026-12-14T15:01:43Z `issue`: A17-05 P3, variante de #0074. En la simulación el hijo termina con éxito a los 8 s para un límite de 6 antes de ejecutarse el temporizador. Lanzar señala vencimiento con rc 0 y pesado también devuelve 0. No se midió la frecuencia real. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md. [herramientas/codex.mjs:267-272]

@@ -1,0 +1,3 @@
+# #0118 A17-06 P3, variante de #0072. El valor de prueba 1e306 es finito en segundos y desborda al pasarlo a milisegundos. La validación falla después de un arranque simulado. No se lanzó ni se constató residuo de un hijo real. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md.
+
+- 2026-12-14T15:01:43Z `issue`: A17-06 P3, variante de #0072. El valor de prueba 1e306 es finito en segundos y desborda al pasarlo a milisegundos. La validación falla después de un arranque simulado. No se lanzó ni se constató residuo de un hijo real. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md. [herramientas/lib/codex.mjs:353-361]

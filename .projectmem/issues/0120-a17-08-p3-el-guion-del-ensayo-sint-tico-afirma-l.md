@@ -1,0 +1,3 @@
+# #0120 A17-08 P3. El guion del ensayo sintético afirma limpieza con la lista de volúmenes fallida, sin salida y rc 1, usando un doble. Esto no demuestra residuos reales. El guion de la carga completa sí conserva el error. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md.
+
+- 2026-12-14T15:01:44Z `issue`: A17-08 P3. El guion del ensayo sintético afirma limpieza con la lista de volúmenes fallida, sin salida y rc 1, usando un doble. Esto no demuestra residuos reales. El guion de la carga completa sí conserva el error. Para Claude, reproducido por coordinación en 5c4b6f1. Ver RECIBOS/20261214_A17-AUDITORIA/RESULTADO.md. [docs/evidencia/2026-12-14-pgvector.md:89-107]
