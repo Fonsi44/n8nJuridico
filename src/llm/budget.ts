@@ -29,11 +29,59 @@ function micros(amount: number, up: boolean): bigint {
   return BigInt(fixed.replace('.', '')) + BigInt(difference);
 }
 
-export function createPgSpendStore(pool: Pool, onCharge?: (micros: bigint) => void): SpendStore {
-  function recordCharges(rows: { micros: string }[]) {
-    onCharge?.(rows.reduce((total, row) => total + BigInt(row.micros), 0n));
+interface ReservationIdentity {
+  id: string;
+  micros: string;
+  at: string;
+}
+
+interface PgSpendStore extends SpendStore {
+  /** Solo tras comprobar externamente el fin de la llamada y todos sus cargos ([] confirma coste cero). */
+  reconcile(reservation: ReservationIdentity, confirmation: {
+    completed: true;
+    confirmedCharges: readonly Charge[];
+  }): Promise<void>;
+}
+
+// UTC con seis decimales. Pasar por Date perdería los microsegundos de la reserva.
+const exactTime = `to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+export function createPgSpendStore(pool: Pool, onCharge?: (micros: bigint) => void): PgSpendStore {
+  async function settle({ id, micros: amount, at }: ReservationIdentity, charges: readonly Charge[]) {
+    if (!Array.isArray(charges)) throw new Error('Falta confirmar la llamada y sus cargos');
+    // La colección recibida no debe decidir qué cargos llegan al libro.
+    const length = charges.length;
+    const values = [];
+    for (let i = 0; i < length; i++) {
+      const { provider, model, inTok, outTok, eur } = charges[i]!;
+      values.push({ provider, model, inTok, outTok, micros: micros(eur, true).toString() });
+    }
+    // La fila de resultado depende del DELETE incluso si no hay cargos que insertar.
+    const { rows } = await pool.query<{ micros: string }>(
+      `WITH held AS (
+         DELETE FROM llm_spend_reservations
+         WHERE id::text = $1 AND micros::text = $2 AND ${exactTime} = $3
+         RETURNING id
+       ), posted AS (
+         INSERT INTO llm_spend (provider, model, input_tokens, output_tokens, eur)
+         SELECT e.provider, e.model, e."inTok", e."outTok", e.micros / 1000000
+         FROM held CROSS JOIN jsonb_to_recordset($4::jsonb)
+         AS e(provider text, model text, "inTok" int, "outTok" int, micros numeric)
+         RETURNING eur
+       )
+       SELECT (SELECT COALESCE(SUM(eur), 0) * 1000000 FROM posted)::bigint::text AS micros FROM held`,
+      [id, amount, at, JSON.stringify(values)],
+    );
+    if (!rows[0]) throw new Error('Reserva ausente');
+    onCharge?.(BigInt(rows[0].micros));
   }
   return {
+    async reconcile(reservation, confirmation) {
+      if (confirmation.completed !== true) {
+        throw new Error('Falta confirmar la llamada y sus cargos');
+      }
+      await settle(reservation, confirmation.confirmedCharges);
+    },
     async totalEur() {
       const { rows } = await pool.query<{ total: string }>('SELECT COALESCE(SUM(eur), 0) AS total FROM llm_spend');
       return Number(rows[0]?.total);
@@ -46,25 +94,25 @@ export function createPgSpendStore(pool: Pool, onCharge?: (micros: bigint) => vo
          RETURNING (eur * 1000000)::bigint::text AS micros`,
         [provider, model, inTok, outTok, eur],
       );
-      recordCharges(rows);
+      onCharge?.(BigInt(rows[0]!.micros));
     },
     async reserve(eur, budget) {
       const amount = micros(eur, true).toString();
       const limit = micros(budget, false).toString();
       const client = await pool.connect();
-      let id: string | undefined;
+      let held: ReservationIdentity | undefined;
       try {
         await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
         // La consulta siguiente obtiene su snapshot después de adquirir el bloqueo.
         await client.query('LOCK TABLE llm_spend_reservations IN SHARE ROW EXCLUSIVE MODE');
-        const { rows } = await client.query<{ id: string }>(
+        const { rows } = await client.query<ReservationIdentity>(
           `INSERT INTO llm_spend_reservations (micros)
            SELECT $1::numeric
            WHERE (SELECT COALESCE(SUM(eur), 0) * 1000000 FROM llm_spend)
                + (SELECT COALESCE(SUM(micros), 0) FROM llm_spend_reservations) + $1::numeric <= $2::numeric
-           RETURNING id`, [amount, limit],
+           RETURNING id::text, micros::text, ${exactTime} AS at`, [amount, limit],
         );
-        id = rows[0]?.id;
+        held = rows[0];
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
@@ -72,23 +120,12 @@ export function createPgSpendStore(pool: Pool, onCharge?: (micros: bigint) => vo
       } finally {
         client.release();
       }
-      if (!id) return null;
+      if (!held) return null;
+      const reservation = held;
       return {
-        async settle(charges) {
-          const values = charges.map(({ eur, ...entry }) => ({ ...entry, micros: micros(eur, true).toString() }));
-          const { rows } = await pool.query<{ micros: string }>(
-            `WITH held AS (DELETE FROM llm_spend_reservations WHERE id = $1 RETURNING id)
-             INSERT INTO llm_spend (provider, model, input_tokens, output_tokens, eur)
-             SELECT e.provider, e.model, e."inTok", e."outTok", e.micros / 1000000
-             FROM held CROSS JOIN jsonb_to_recordset($2::jsonb)
-             AS e(provider text, model text, "inTok" int, "outTok" int, micros numeric)
-             RETURNING (eur * 1000000)::bigint::text AS micros`,
-            [id, JSON.stringify(values)],
-          );
-          recordCharges(rows);
-        },
+        settle: (charges) => settle(reservation, charges),
         async release() {
-          await pool.query('DELETE FROM llm_spend_reservations WHERE id = $1', [id]);
+          await pool.query('DELETE FROM llm_spend_reservations WHERE id = $1', [reservation.id]);
         },
       };
     },

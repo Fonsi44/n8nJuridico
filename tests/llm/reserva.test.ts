@@ -100,7 +100,9 @@ test('mantiene la reserva durante la llamada y recupera el saldo después en mem
   await liquidacion({ ...spend }, { ...spend });
 });
 
-async function conPostgres(run: (a: SpendStore, b: SpendStore, pool: pg.Pool, admin: pg.Pool) => Promise<void>) {
+async function conPostgres(run: (
+  a: SpendStore, b: SpendStore, pool: pg.Pool, admin: pg.Pool, poolB: pg.Pool,
+) => Promise<void>) {
   const connectionString = process.env.DATABASE_URL;
   const admin = new pg.Pool({ connectionString });
   const schema = 't20_' + randomUUID().replaceAll('-', '');
@@ -110,7 +112,7 @@ async function conPostgres(run: (a: SpendStore, b: SpendStore, pool: pg.Pool, ad
   try {
     await admin.query(`CREATE SCHEMA ${schema}`);
     await migrate(poolA, 'db/migrations');
-    await run(createPgSpendStore(poolA), createPgSpendStore(poolB), poolA, admin);
+    await run(createPgSpendStore(poolA), createPgSpendStore(poolB), poolA, admin, poolB);
   } finally {
     await Promise.all([poolA.end(), poolB.end()]);
     try {
@@ -120,6 +122,343 @@ async function conPostgres(run: (a: SpendStore, b: SpendStore, pool: pg.Pool, ad
     }
   }
 }
+
+const pruebaPg = test.skipIf(!process.env.DATABASE_URL || process.env.N8N_VERIFICAR !== '1');
+const tope = 0.000100;
+const sinCargo = { completed: true, confirmedCharges: [] } as const;
+const confirmado = { completed: true, confirmedCharges: [{ ...cargo, eur: 0.000045 }] } as const;
+
+async function inventario(pool: pg.Pool) {
+  const { rows } = await pool.query<{ id: string; micros: string; at: string }>(`
+    SELECT id::text, micros::text, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
+    FROM llm_spend_reservations ORDER BY llm_spend_reservations.id`);
+  return rows;
+}
+
+pruebaPg.each([45, 110, 0])('tras perder la sesión concilia %i micros acreditados', async (importe) => {
+  await conPostgres(async (primero, segundo, pool, _, poolB) => {
+    assert(await primero.reserve(0.000060, tope));
+    // Destruye la única conexión del primer pool sin liquidar ni liberar.
+    (await pool.connect()).release(true);
+    const [fila] = await inventario(poolB);
+    assert(fila);
+    expect(fila.micros).toBe('60');
+    expect(await segundo.reserve(0.000041, tope)).toBeNull();
+    const aviso = vi.fn();
+    const store = createPgSpendStore(poolB, aviso);
+    await store.reconcile(fila, importe === 0 ? sinCargo : {
+      completed: true, confirmedCharges: [{ ...cargo, eur: importe / 1e6 }],
+    });
+    expect(await segundo.totalEur()).toBe(importe / 1e6);
+    expect((await poolB.query('SELECT id FROM llm_spend')).rows).toHaveLength(importe ? 1 : 0);
+    expect(await inventario(poolB)).toEqual([]);
+    await expect(store.reconcile(fila, confirmado)).rejects.toThrow(/^Reserva ausente$/);
+    expect(aviso.mock.calls).toEqual([[BigInt(importe)]]);
+    const libre = Math.max(100 - importe, 0);
+    expect(await segundo.reserve((libre + 1) / 1e6, tope)).toBeNull();
+    if (libre) assert(await segundo.reserve(libre / 1e6, tope));
+  });
+});
+
+pruebaPg.each(['toJSON', 'BigInt'])(
+  'la conciliación conserva el cargo acreditado e ignora el campo enumerable %s',
+  async (campo) => {
+    await conPostgres(async (primero, segundo, pool, _, poolB) => {
+      assert(await primero.reserve(0.000060, tope));
+      const [fila] = await inventario(pool);
+      assert(fila);
+      const acreditado = { provider: 'proveedor', model: 'modelo', inTok: 17, outTok: 9, eur: 0.000045 };
+      const toJSON = vi.fn(() => ({ ...acreditado, micros: '0' }));
+      const entrada = campo === 'toJSON' ? { ...acreditado, toJSON } : { ...acreditado, extra: 1n };
+      const onCharge = vi.fn();
+      await createPgSpendStore(poolB, onCharge).reconcile(fila, {
+        completed: true, confirmedCharges: [entrada],
+      });
+
+      expect(toJSON).not.toHaveBeenCalled();
+      const { rows } = await pool.query(`
+        SELECT provider, model, input_tokens, output_tokens, eur FROM llm_spend`);
+      expect(rows).toEqual([{
+        provider: acreditado.provider, model: acreditado.model,
+        input_tokens: acreditado.inTok, output_tokens: acreditado.outTok, eur: '0.000045',
+      }]);
+      expect(await inventario(pool)).toEqual([]);
+      expect(onCharge.mock.calls).toEqual([[45n]]);
+      expect(await segundo.reserve(0.000056, tope)).toBeNull();
+      assert(await segundo.reserve(0.000055, tope));
+    });
+  },
+);
+
+type Cargo = typeof cargo & { eur: number };
+class Cargos extends Array<Cargo> {
+  toJSON() { return []; }
+}
+
+const variantes = {
+  ordinaria: (lista) => lista,
+  subclase: (lista) => new Cargos(...lista),
+  mapa: (lista) => Object.assign(lista, { map: () => [] }),
+  especie: (lista) => Object.assign(lista, { constructor: { [Symbol.species]: Cargos } }),
+  iterador: (lista) => Object.assign(lista, { [Symbol.iterator]: () => [][Symbol.iterator]() }),
+  crecimiento: (lista) => {
+    const primero = lista[0];
+    if (primero) Object.defineProperty(lista, 0, {
+      get() {
+        lista.push(primero);
+        return primero;
+      },
+    });
+    return lista;
+  },
+  filas: (lista) => lista.map((fila) => ({ ...fila, toJSON: () => ({}), extra: 1n })),
+} satisfies Record<string, (lista: Cargo[]) => Cargo[]>;
+
+function fronteraSql() {
+  const fila = { id: '1', micros: '60', at: 't' };
+  const envios: unknown[] = [];
+  const aviso = vi.fn();
+  const pool = {
+    async connect() {
+      return { query: async () => ({ rows: [fila] }), release() {} };
+    },
+    async query(_sql: string, args: string[]) {
+      const filas: { micros: string }[] = JSON.parse(args[3]!);
+      envios.push(filas);
+      const total = filas.reduce((suma, f) => suma + BigInt(f.micros), 0n);
+      return { rows: [{ micros: total.toString() }] };
+    },
+  };
+  return { store: createPgSpendStore(pool as unknown as pg.Pool, aviso), fila, envios, aviso };
+}
+
+const faltaConfirmar = /^Falta confirmar la llamada y sus cargos$/;
+
+function alternante(primero: unknown, segundo: unknown) {
+  const leer = vi.fn(() => segundo).mockReturnValueOnce(primero);
+  return { leer, datos: { completed: true as const, get confirmedCharges() { return leer() as readonly Cargo[]; } } };
+}
+
+test('reconcile asienta la primera y única lectura de los cargos confirmados', async () => {
+  const { store, fila, envios, aviso } = fronteraSql();
+  const { leer, datos } = alternante(confirmado.confirmedCharges, []);
+  await store.reconcile(fila, datos);
+  expect(leer).toHaveBeenCalledTimes(1);
+  expect(envios).toStrictEqual([[{ ...cargo, micros: '45' }]]);
+  expect(aviso.mock.calls).toEqual([[45n]]);
+});
+
+test('reconcile rechaza la primera lectura inválida aunque la segunda sea válida', async () => {
+  const { store, fila, envios, aviso } = fronteraSql();
+  const { leer, datos } = alternante({}, confirmado.confirmedCharges);
+  await expect(store.reconcile(fila, datos)).rejects.toThrow(faltaConfirmar);
+  expect(leer).toHaveBeenCalledTimes(1);
+  expect(envios).toEqual([]);
+  expect(aviso).not.toHaveBeenCalled();
+});
+
+test.each([false, 1])('reconcile con completed=%s no lee cargos', async (completed) => {
+  const { store, fila, envios, aviso } = fronteraSql();
+  const leer = vi.fn(() => confirmado.confirmedCharges);
+  const datos = { completed, get confirmedCharges() { return leer(); } };
+  // @ts-expect-error Desde JavaScript puede llegar un valor distinto del literal true.
+  await expect(store.reconcile(fila, datos)).rejects.toThrow(faltaConfirmar);
+  expect(leer).not.toHaveBeenCalled();
+  expect(envios).toEqual([]);
+  expect(aviso).not.toHaveBeenCalled();
+});
+
+// Entradas de JavaScript que el tipo de la interfaz excluye.
+const noListas = [{}, { length: 0 }].map((dato) => ({ dato: dato as unknown as Cargo[] }));
+
+const vias = ['settle', 'reconcile'] as const;
+for (const via of vias) {
+  test.each(noListas)(`${via} rechaza $dato sin SQL ni aviso`, async ({ dato }) => {
+    const { store, fila, envios, aviso } = fronteraSql();
+    const reserva = await store.reserve(0.000060, tope);
+    assert(reserva);
+    const intento = via === 'settle'
+      ? reserva.settle(dato)
+      : store.reconcile(fila, { completed: true, confirmedCharges: dato });
+    await expect(intento).rejects.toThrow(faltaConfirmar);
+    expect(envios).toEqual([]);
+    expect(aviso).not.toHaveBeenCalled();
+  });
+
+  pruebaPg.each(noListas)(`${via} conserva la reserva tras rechazar $dato`, async ({ dato }) => {
+    await conPostgres(async (_, segundo, pool, _admin, poolB) => {
+      const aviso = vi.fn();
+      const store = createPgSpendStore(poolB, aviso);
+      const reserva = await store.reserve(0.000060, tope);
+      assert(reserva);
+      const [fila] = await inventario(pool);
+      assert(fila);
+      expect(fila.micros).toBe('60');
+      const intento = via === 'settle'
+        ? reserva.settle(dato)
+        : store.reconcile(fila, { completed: true, confirmedCharges: dato });
+      await expect(intento).rejects.toThrow(faltaConfirmar);
+      expect(await inventario(pool)).toEqual([fila]);
+      expect((await pool.query('SELECT id FROM llm_spend')).rows).toEqual([]);
+      expect(aviso).not.toHaveBeenCalled();
+
+      if (via === 'settle') {
+        await reserva.settle(confirmado.confirmedCharges);
+      } else {
+        const { leer, datos } = alternante(confirmado.confirmedCharges, []);
+        await store.reconcile(fila, datos);
+        expect(leer).toHaveBeenCalledTimes(1);
+      }
+      const { rows } = await pool.query('SELECT provider, model, input_tokens, output_tokens, eur FROM llm_spend');
+      expect(rows).toEqual([
+        { provider: 'fixture', model: 'fixture', input_tokens: 0, output_tokens: 0, eur: '0.000045' },
+      ]);
+      expect(await inventario(pool)).toEqual([]);
+      expect(aviso.mock.calls).toEqual([[45n]]);
+      expect(await segundo.reserve(0.000056, tope)).toBeNull();
+      assert(await segundo.reserve(0.000055, tope));
+    });
+  });
+
+  for (const [modo, alterar] of Object.entries(variantes)) {
+    test(`${via} conserva la proyección por índice en SQL (${modo})`, async () => {
+      const decimas = fc.integer({ min: 0, max: 1000 });
+      await fc.assert(fc.asyncProperty(fc.array(decimas, { maxLength: 10 }), async (valores) => {
+        const lista = valores.map((n) => ({
+          provider: 'p' + n, model: 'm' + n, inTok: n, outTok: n + 1, eur: n / 1e7,
+        }));
+        const esperado = lista.map(({ provider, model, inTok, outTok }, i) => ({
+          provider, model, inTok, outTok, micros: String(Math.ceil(valores[i]! / 10)),
+        }));
+        const { store, fila, envios } = fronteraSql();
+        const cargos = alterar(lista);
+        if (via === 'settle') {
+          const reserva = await store.reserve(0.000060, tope);
+          assert(reserva);
+          await reserva.settle(cargos);
+        } else {
+          await store.reconcile(fila, { completed: true, confirmedCharges: cargos });
+        }
+        expect(envios).toStrictEqual([esperado]);
+      }), { seed: 168, numRuns: 100, endOnFailure: true, examples: [[[450]], [[450, 450]], [[]], [[21, 0, 21, 9]]] });
+    });
+  }
+}
+
+pruebaPg.each(vias)('%s mantiene la reserva si falla la lectura y asienta la lista completa al reintentar', async (via) => {
+  await conPostgres(async (_, segundo, pool, _admin, poolB) => {
+    const aviso = vi.fn();
+    const store = createPgSpendStore(poolB, aviso);
+    const reserva = await store.reserve(0.000060, tope);
+    assert(reserva);
+    const [fila] = await inventario(pool);
+    assert(fila);
+    expect(fila.micros).toBe('60');
+    const liquidar = (lista: Cargo[]) => via === 'settle'
+      ? reserva.settle(lista)
+      : store.reconcile(fila, { completed: true, confirmedCharges: lista });
+    const a = { provider: 'p', model: 'm', inTok: 17, outTok: 9, eur: 0.0000141 };
+    const b = { provider: 'q', model: 'n', inTok: 2, outTok: 3, eur: 0.000030 };
+    const ilegible = variantes.mapa([a, b]);
+    Object.defineProperty(ilegible, 1, { get() { throw new Error('cargo ilegible'); } });
+    await expect(liquidar(ilegible)).rejects.toThrow('cargo ilegible');
+    expect(await inventario(pool)).toEqual([fila]);
+    expect((await pool.query('SELECT id FROM llm_spend')).rows).toEqual([]);
+    expect(aviso).not.toHaveBeenCalled();
+
+    await liquidar(variantes.iterador(variantes.subclase([a, b])));
+    const { rows } = await pool.query(`
+      SELECT provider, model, input_tokens, output_tokens, eur FROM llm_spend ORDER BY provider`);
+    expect(rows).toEqual([
+      { provider: 'p', model: 'm', input_tokens: 17, output_tokens: 9, eur: '0.000015' },
+      { provider: 'q', model: 'n', input_tokens: 2, output_tokens: 3, eur: '0.000030' },
+    ]);
+    expect(await inventario(pool)).toEqual([]);
+    expect(aviso.mock.calls).toEqual([[45n]]);
+    expect(await segundo.reserve(0.000056, tope)).toBeNull();
+    assert(await segundo.reserve(0.000055, tope));
+  });
+});
+
+pruebaPg('settle vacío consume una sola vez y la ausencia nunca notifica ni carga', async () => {
+  await conPostgres(async (_, segundo, pool) => {
+    const aviso = vi.fn();
+    const reserva = await createPgSpendStore(pool, aviso).reserve(tope, tope);
+    assert(reserva);
+    await reserva.settle([]);
+    expect(await inventario(pool)).toEqual([]);
+    await expect(reserva.settle([])).rejects.toThrow(/^Reserva ausente$/);
+    await expect(reserva.settle(confirmado.confirmedCharges)).rejects.toThrow(/^Reserva ausente$/);
+    expect(aviso.mock.calls).toEqual([[0n]]);
+    expect(await segundo.totalEur()).toBe(0);
+  });
+});
+
+pruebaPg('exige confirmación e identidad exacta hasta el microsegundo y respeta la reserva ajena', async () => {
+  await conPostgres(async (primero, segundo, pool, _, poolB) => {
+    assert(await primero.reserve(0.000060, tope));
+    await pool.query("UPDATE llm_spend_reservations SET at = '2001-01-01 00:00:00.123456+00'");
+    expect(await segundo.reserve(0.000041, tope)).toBeNull();
+    assert(await segundo.reserve(0.000040, tope));
+    const filas = await inventario(pool);
+    const [fila, ajena] = filas;
+    assert(fila && ajena);
+    const aviso = vi.fn();
+    const store = createPgSpendStore(poolB, aviso);
+    for (const cambio of [{ id: ajena.id }, { micros: '59' }, { at: '2001-01-01T00:00:00.123455Z' }]) {
+      await expect(store.reconcile({ ...fila, ...cambio }, confirmado)).rejects.toThrow(/^Reserva ausente$/);
+    }
+    // @ts-expect-error Una llamada aún en curso tampoco se puede conciliar desde JS.
+    await expect(store.reconcile(fila, { ...sinCargo, completed: false })).rejects.toThrow();
+    // @ts-expect-error La falta de cargos acreditados no equivale a confirmar cero.
+    await expect(store.reconcile(fila, { completed: true })).rejects.toThrow();
+    expect(await inventario(pool)).toEqual(filas);
+    expect(aviso).not.toHaveBeenCalled();
+    await store.reconcile(fila, sinCargo);
+    expect(await inventario(pool)).toEqual([ajena]);
+    expect(await primero.totalEur()).toBe(0);
+  });
+});
+
+pruebaPg('settle y conciliación concurrentes solo asientan y notifican una vez', async () => {
+  await conPostgres(async (_, segundo, pool, _admin, poolB) => {
+    const aviso = vi.fn();
+    const reserva = await createPgSpendStore(pool, aviso).reserve(0.000060, tope);
+    assert(reserva);
+    const [fila] = await inventario(poolB);
+    assert(fila);
+    const resultados = await Promise.allSettled([
+      reserva.settle(confirmado.confirmedCharges),
+      createPgSpendStore(poolB, aviso).reconcile(fila, confirmado),
+    ]);
+    expect(resultados).toHaveLength(2);
+    expect(resultados).toContainEqual({ status: 'fulfilled', value: undefined });
+    expect(resultados).toContainEqual({ status: 'rejected', reason: new Error('Reserva ausente') });
+    expect(aviso.mock.calls).toEqual([[45n]]);
+    expect(await segundo.totalEur()).toBe(0.000045);
+    expect(await inventario(pool)).toEqual([]);
+  });
+});
+
+pruebaPg('un error SQL en el segundo cargo revierte la conciliación completa', async () => {
+  await conPostgres(async (primero, _, pool, _admin, poolB) => {
+    assert(await primero.reserve(tope, tope));
+    const [fila] = await inventario(pool);
+    assert(fila);
+    const aviso = vi.fn();
+    const store = createPgSpendStore(poolB, aviso);
+    const primeroReal = { ...cargo, eur: 0.0000011 };
+    await expect(store.reconcile(fila, {
+      completed: true, confirmedCharges: [primeroReal, { ...cargo, eur: 10000 }],
+    })).rejects.toMatchObject({ code: '22003' });
+    expect(await inventario(pool)).toEqual([fila]);
+    expect(await primero.totalEur()).toBe(0);
+    expect(aviso).not.toHaveBeenCalled();
+    await store.reconcile(fila, { completed: true, confirmedCharges: [primeroReal, primeroReal] });
+    expect(await primero.totalEur()).toBe(0.000004);
+    expect(aviso.mock.calls).toEqual([[4n]]);
+  });
+});
 
 test.skipIf(!process.env.DATABASE_URL)('Postgres retiene y liquida la tarifa larga de Haiku', async () => {
   await conPostgres(async (primero, segundo, pool) => {
