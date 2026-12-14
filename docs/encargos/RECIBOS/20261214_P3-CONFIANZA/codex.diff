@@ -1,0 +1,1070 @@
+diff --git a/web/app/metodo/confianza/comite/route.ts b/web/app/metodo/confianza/comite/route.ts
+new file mode 100644
+index 0000000..fa9293d
+--- /dev/null
++++ b/web/app/metodo/confianza/comite/route.ts
+@@ -0,0 +1,13 @@
++import { textoComite } from "../../../../lib/metodo/confianza";
++
++export function GET(): Response {
++  return new Response(textoComite(), {
++    headers: {
++      "Content-Type": "text/plain; charset=utf-8",
++      "Content-Disposition": 'attachment; filename="cotejo-confianza.txt"',
++      "X-Content-Type-Options": "nosniff",
++      "Cache-Control": "private, no-store",
++      "X-Robots-Tag": "noindex, nofollow",
++    },
++  });
++}
+diff --git a/web/app/metodo/confianza/confianza.module.css b/web/app/metodo/confianza/confianza.module.css
+new file mode 100644
+index 0000000..5ec95b4
+--- /dev/null
++++ b/web/app/metodo/confianza/confianza.module.css
+@@ -0,0 +1,35 @@
++.ficha header,
++.ficha section {
++  border-bottom: 1px solid var(--regla);
++  padding-block-end: 1.75rem;
++}
++
++.ficha section p {
++  margin-top: 0.6rem;
++}
++
++.ficha section strong {
++  font: 700 1rem/1.5 var(--interfaz);
++}
++
++.descarga {
++  display: inline-block;
++  margin-top: 1.5rem;
++  padding: 0.75rem 1rem;
++  background: var(--hoja);
++  border: 1px solid currentColor;
++  border-radius: var(--radio);
++  font-weight: 700;
++}
++
++.ficha nav {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 1rem 1.5rem;
++  padding-top: 2rem;
++}
++
++.ficha a {
++  scroll-margin-block: 1rem;
++  text-decoration-line: underline;
++}
+diff --git a/web/app/metodo/confianza/page.tsx b/web/app/metodo/confianza/page.tsx
+new file mode 100644
+index 0000000..4c9f6c5
+--- /dev/null
++++ b/web/app/metodo/confianza/page.tsx
+@@ -0,0 +1,61 @@
++import type { Metadata } from "next";
++import Link from "next/link";
++import { Publica } from "../../../componentes/Publica";
++import { fichaConfianza } from "../../../lib/metodo/confianza";
++import estilos from "./confianza.module.css";
++
++export const metadata: Metadata = {
++  title: fichaConfianza.titulo,
++  description:
++    "Borrador para despachos sobre el segundo factor comprobado en local y los controles pendientes de verificación o aprobación.",
++  robots: { index: false, follow: false },
++};
++
++export default function Confianza() {
++  const { titulo, aviso, fecha, apartados } = fichaConfianza;
++  return (
++    <Publica>
++      <article className={`articulo ${estilos.ficha}`}>
++        <header>
++          <h1>{titulo}</h1>
++          <p>
++            <strong>{aviso}</strong>
++          </p>
++          <p>
++            Fecha de corte de la ficha · <time dateTime={fecha}>{fecha}</time>
++          </p>
++          <a
++            className={estilos.descarga}
++            href="/metodo/confianza/comite"
++            download="cotejo-confianza.txt"
++          >
++            Descargar ficha para el comité (TXT)
++          </a>
++        </header>
++        {apartados.map(({ id, titulo, estado, detalle }) => (
++          <section key={id} id={id} aria-labelledby={`titulo-${id}`}>
++            <h2 id={`titulo-${id}`}>{titulo}</h2>
++            <p>
++              <strong>{estado}</strong>
++            </p>
++            <p>{detalle}</p>
++          </section>
++        ))}
++        <nav aria-label="Método y borradores legales">
++          <Link prefetch={false} href="/metodo">
++            Cómo verificamos
++          </Link>
++          <Link prefetch={false} href="/legal/aviso">
++            Aviso legal (borrador)
++          </Link>
++          <Link prefetch={false} href="/legal/privacidad">
++            Privacidad (borrador)
++          </Link>
++          <Link prefetch={false} href="/legal/condiciones">
++            Condiciones (borrador)
++          </Link>
++        </nav>
++      </article>
++    </Publica>
++  );
++}
+diff --git a/web/app/metodo/page.tsx b/web/app/metodo/page.tsx
+index 48231fb..75bc44d 100644
+--- a/web/app/metodo/page.tsx
++++ b/web/app/metodo/page.tsx
+@@ -9,13 +9,13 @@ import "./metodo.css";
+ export const metadata = {
+   title: "Cómo verificamos",
+   description:
+-    "Qué contrasta Cotejo con la legislación estatal del BOE, cuándo se abstiene y qué exige revisión profesional.",
++    "Qué contrasta Cotejo con la legislación consolidada del BOE disponible en la copia local, cuándo se abstiene y qué exige revisión profesional.",
+ };
+ 
+ const pasos = [
+   [
+     "La pregunta y su fecha",
+-    "El asistente busca artículos relacionados con la pregunta en la legislación consolidada estatal del BOE. La fecha de referencia determina qué redacción se consulta. Si falta una fecha necesaria, puede pedir que la precise.",
++    "El asistente busca artículos relacionados con la pregunta en la legislación consolidada del BOE disponible en la copia local. La fecha del caso determina qué redacción se consulta. Si falta una fecha necesaria, puede pedir que la precise.",
+   ],
+   [
+     "La cita en su contexto",
+@@ -65,8 +65,12 @@ export default function Metodo() {
+           <h2>Qué queda fuera</h2>
+           <div>
+             <p>
+-              La coincidencia literal no acredita que la interpretación sea correcta. La búsqueda se
+-              limita a la legislación estatal y excluye la jurisprudencia.
++              Legislación consolidada del BOE disponible en la copia local. No incluye jurisprudencia.
++              La marca más reciente de la copia no demuestra que todas las normas estén actualizadas.
++            </p>
++            <p>
++              La coincidencia literal no acredita que la interpretación sea correcta. Aplicar la norma
++              al caso exige revisión profesional.
+             </p>
+             <p>
+               El texto consolidado es informativo. Para comprobar los efectos jurídicos, consulte la
+diff --git a/web/componentes/Publica.tsx b/web/componentes/Publica.tsx
+index 10b9b8a..2e55b35 100644
+--- a/web/componentes/Publica.tsx
++++ b/web/componentes/Publica.tsx
+@@ -31,6 +31,7 @@ export async function Publica({ children, sello: fechaNorma }: { children: React
+         <Fuente sello={sello} />
+         <nav aria-label="Información legal" className="linea">
+           <Link href="/metodo">Cómo verificamos</Link>
++          <a href="/metodo/confianza">Centro de confianza</a>
+           <Link href="/legal/aviso">Aviso legal</Link>
+           <Link href="/legal/privacidad">Privacidad</Link>
+           <Link href="/legal/condiciones">Condiciones</Link>
+diff --git a/web/lib/metodo/confianza.ts b/web/lib/metodo/confianza.ts
+new file mode 100644
+index 0000000..3835c45
+--- /dev/null
++++ b/web/lib/metodo/confianza.ts
+@@ -0,0 +1,117 @@
++import { z } from "zod";
++
++const texto = z.string().trim().min(1);
++const apartado = z.strictObject({
++  id: texto,
++  titulo: texto,
++  estado: z.enum([
++    "Comprobado en local",
++    "Pendiente de verificar",
++    "Pendiente de aprobación",
++  ]),
++  detalle: texto,
++});
++
++export const esquemaFichaConfianza = z.strictObject({
++  titulo: texto,
++  fecha: z.iso.date(),
++  aviso: texto,
++  apartados: z
++    .array(apartado)
++    .min(1)
++    .refine(
++      (lista) => new Set(lista.map(({ id }) => id)).size === lista.length,
++      "Cada apartado debe tener un identificador distinto.",
++    ),
++});
++
++export const fichaConfianza = esquemaFichaConfianza.parse({
++  titulo: "Centro de confianza",
++  fecha: "2026-12-14",
++  aviso: "Borrador para evaluación. No envíe expedientes ni datos personales.",
++  apartados: [
++    {
++      id: "ubicacion",
++      titulo: "Ubicación de los datos",
++      estado: "Pendiente de verificar",
++      detalle:
++        "Falta acreditar el destino de los datos al consultar legislación, almacenar documentos y generar respuestas mediante inferencia. Compruebe las regiones efectivas y las transferencias de cada función.",
++    },
++    {
++      id: "subencargados",
++      titulo: "Subencargados",
++      estado: "Pendiente de verificar",
++      detalle:
++        "Falta documentar la relación contractual con los subencargados. Pida la lista por servicio y compruebe qué datos recibe cada uno y con qué finalidad.",
++    },
++    {
++      id: "entrenamiento",
++      titulo: "Uso de datos y entrenamiento",
++      estado: "Pendiente de verificar",
++      detalle:
++        "Faltan las condiciones de uso de los datos por servicio. Revise si se utilizan para el entrenamiento de modelos y qué condiciones de conservación se aplican.",
++    },
++    {
++      id: "cifrado",
++      titulo: "Cifrado",
++      estado: "Pendiente de verificar",
++      detalle:
++        "El código local cifra las credenciales de integración. Para los expedientes, pida pruebas del cifrado en tránsito, en reposo y en las copias de seguridad.",
++    },
++    {
++      id: "acceso",
++      titulo: "Acceso a la cuenta",
++      estado: "Comprobado en local",
++      detalle:
++        "En el código local, la sesión de la cuenta se abre al confirmar el segundo factor. Falta verificar el despliegue y el inicio de sesión único del despacho. Solicite una demostración de ambos controles en el entorno de uso.",
++    },
++    {
++      id: "retencion",
++      titulo: "Conservación y borrado",
++      estado: "Pendiente de aprobación",
++      detalle:
++        "Falta aprobar los plazos de conservación y el procedimiento de borrado por clase de dato. Revise por separado consultas, expedientes, registros y copias de seguridad.",
++    },
++    {
++      id: "incidentes",
++      titulo: "Gestión de incidentes",
++      estado: "Pendiente de aprobación",
++      detalle:
++        "Falta aprobar el procedimiento ante incidentes. Compruebe quién investiga, cómo se contiene el daño y cómo se avisa al despacho.",
++    },
++    {
++      id: "contacto",
++      titulo: "Contacto",
++      estado: "Pendiente de aprobación",
++      detalle:
++        "Falta aprobar el canal de contacto. Confirme la identidad del responsable y la vía para comunicar una incidencia antes de compartir información.",
++    },
++    {
++      id: "revision",
++      titulo: "Revisión independiente",
++      estado: "Pendiente de verificar",
++      detalle:
++        "La prueba de intrusión independiente y las certificaciones están sin acreditar. Solicite los informes y compruebe el alcance, la fecha y las correcciones pendientes.",
++    },
++    {
++      id: "accesibilidad",
++      titulo: "Accesibilidad",
++      estado: "Pendiente de verificar",
++      detalle:
++        "El objetivo es WCAG 2.2 AA. Falta la revisión manual. Pruebe la navegación por teclado y descargue la ficha de texto para leerla sin conexión.",
++    },
++  ],
++});
++
++export function textoComite(): string {
++  const { titulo, aviso, fecha, apartados } = fichaConfianza;
++  const cabecera = [
++    titulo,
++    aviso,
++    "Fecha de corte de la ficha · " + fecha,
++  ].join("\n");
++  const secciones = apartados.map(({ titulo, estado, detalle }) =>
++    [titulo, estado, detalle].join("\n"),
++  );
++  return [cabecera, ...secciones].join("\n\n") + "\n";
++}
+diff --git a/web/pruebas/confianza-comite.test.ts b/web/pruebas/confianza-comite.test.ts
+new file mode 100644
+index 0000000..7543bf4
+--- /dev/null
++++ b/web/pruebas/confianza-comite.test.ts
+@@ -0,0 +1,98 @@
++import { expect, test, vi } from "vitest";
++
++// Referencia editorial independiente del esquema, la página y el serializador.
++const esperado = `Centro de confianza
++Borrador para evaluación. No envíe expedientes ni datos personales.
++Fecha de corte de la ficha · 2026-12-14
++
++Ubicación de los datos
++Pendiente de verificar
++Falta acreditar el destino de los datos al consultar legislación, almacenar documentos y generar respuestas mediante inferencia. Compruebe las regiones efectivas y las transferencias de cada función.
++
++Subencargados
++Pendiente de verificar
++Falta documentar la relación contractual con los subencargados. Pida la lista por servicio y compruebe qué datos recibe cada uno y con qué finalidad.
++
++Uso de datos y entrenamiento
++Pendiente de verificar
++Faltan las condiciones de uso de los datos por servicio. Revise si se utilizan para el entrenamiento de modelos y qué condiciones de conservación se aplican.
++
++Cifrado
++Pendiente de verificar
++El código local cifra las credenciales de integración. Para los expedientes, pida pruebas del cifrado en tránsito, en reposo y en las copias de seguridad.
++
++Acceso a la cuenta
++Comprobado en local
++En el código local, la sesión de la cuenta se abre al confirmar el segundo factor. Falta verificar el despliegue y el inicio de sesión único del despacho. Solicite una demostración de ambos controles en el entorno de uso.
++
++Conservación y borrado
++Pendiente de aprobación
++Falta aprobar los plazos de conservación y el procedimiento de borrado por clase de dato. Revise por separado consultas, expedientes, registros y copias de seguridad.
++
++Gestión de incidentes
++Pendiente de aprobación
++Falta aprobar el procedimiento ante incidentes. Compruebe quién investiga, cómo se contiene el daño y cómo se avisa al despacho.
++
++Contacto
++Pendiente de aprobación
++Falta aprobar el canal de contacto. Confirme la identidad del responsable y la vía para comunicar una incidencia antes de compartir información.
++
++Revisión independiente
++Pendiente de verificar
++La prueba de intrusión independiente y las certificaciones están sin acreditar. Solicite los informes y compruebe el alcance, la fecha y las correcciones pendientes.
++
++Accesibilidad
++Pendiente de verificar
++El objetivo es WCAG 2.2 AA. Falta la revisión manual. Pruebe la navegación por teclado y descargue la ficha de texto para leerla sin conexión.
++`;
++
++const opciones = { timeout: 35_000 };
++test(
++  "el comité recibe el texto completo en UTF-8 y un solo salto final",
++  opciones,
++  async () => {
++    const { GET } = await import("../app/metodo/confianza/comite/route");
++    const { textoComite } = await import("../lib/metodo/confianza");
++    const respuesta = GET();
++    expect(respuesta.status).toBe(200);
++    expect(Object.fromEntries(respuesta.headers)).toEqual({
++      "content-type": "text/plain; charset=utf-8",
++      "content-disposition": 'attachment; filename="cotejo-confianza.txt"',
++      "x-content-type-options": "nosniff",
++      "cache-control": "private, no-store",
++      "x-robots-tag": "noindex, nofollow",
++    });
++    expect(textoComite()).toBe(esperado);
++    const bytes = new Uint8Array(await respuesta.arrayBuffer());
++    expect(bytes).toEqual(new TextEncoder().encode(esperado));
++    const texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
++    expect(texto).toContain("evaluación");
++    expect(texto).toMatch(/[^\n]\n$/);
++    expect(texto).not.toMatch(/[<>\r]|https?:|javascript:/i);
++  },
++);
++
++test(
++  "la hora, los parámetros y las cookies de la visita no alteran la ficha",
++  opciones,
++  async () => {
++    vi.useFakeTimers({ toFake: ["Date"] });
++    try {
++      for (const anio of [2020, 2040]) {
++        vi.setSystemTime(new Date(anio, 0, 1));
++        vi.resetModules();
++        const { GET } = await import("../app/metodo/confianza/comite/route");
++        const visita = new Request(
++          "https://ejemplo.invalid/metodo/confianza/comite?dato=" + anio,
++          {
++            headers: { cookie: "sesion=privada" + anio },
++          },
++        );
++        const atender: (peticion: Request) => Response = GET;
++        expect(await atender(visita).text()).toBe(esperado);
++      }
++    } finally {
++      vi.useRealTimers();
++    }
++  },
++);
+diff --git a/web/pruebas/confianza.test.tsx b/web/pruebas/confianza.test.tsx
+new file mode 100644
+index 0000000..85f5e57
+--- /dev/null
++++ b/web/pruebas/confianza.test.tsx
+@@ -0,0 +1,251 @@
++// @vitest-environment jsdom
++import { cleanup, render, screen, within } from "@testing-library/react";
++import { Children, isValidElement, type ReactNode } from "react";
++import { afterEach, beforeEach, expect, test, vi } from "vitest";
++
++const verificar = "Pendiente de verificar";
++const aprobar = "Pendiente de aprobación";
++const inventario = [
++  [
++    "ubicacion",
++    "Ubicación de los datos",
++    verificar,
++    /consultar legislación.*almacenar documentos.*inferencia.*regiones efectivas.*transferencias/,
++  ],
++  [
++    "subencargados",
++    "Subencargados",
++    verificar,
++    /Falta.*relación contractual.*lista por servicio/,
++  ],
++  [
++    "entrenamiento",
++    "Uso de datos y entrenamiento",
++    verificar,
++    /Faltan.*uso de los datos por servicio.*si se utilizan.*entrenamiento.*conservación/,
++  ],
++  [
++    "cifrado",
++    "Cifrado",
++    verificar,
++    /código local cifra las credenciales de integración.*expedientes.*pida pruebas.*en tránsito, en reposo.*copias/,
++  ],
++  [
++    "acceso",
++    "Acceso a la cuenta",
++    "Comprobado en local",
++    /código local.*sesión.*al confirmar el segundo factor.*Falta verificar el despliegue.*inicio de sesión único del despacho/,
++  ],
++  [
++    "retencion",
++    "Conservación y borrado",
++    aprobar,
++    /Falta aprobar.*conservación.*borrado por clase de dato/,
++  ],
++  [
++    "incidentes",
++    "Gestión de incidentes",
++    aprobar,
++    /Falta aprobar el procedimiento ante incidentes.*avisa al despacho/,
++  ],
++  [
++    "contacto",
++    "Contacto",
++    aprobar,
++    /Falta aprobar el canal de contacto.*identidad del responsable/,
++  ],
++  [
++    "revision",
++    "Revisión independiente",
++    verificar,
++    /prueba de intrusión independiente y las certificaciones.*sin acreditar/,
++  ],
++  [
++    "accesibilidad",
++    "Accesibilidad",
++    verificar,
++    /objetivo es WCAG 2\.2 AA.*Falta la revisión manual.*teclado.*sin conexión/,
++  ],
++] as const;
++const aviso =
++  "Borrador para evaluación. No envíe expedientes ni datos personales.";
++const titulo = "Centro de confianza";
++
++afterEach(cleanup);
++
++// La ficha se valida al importarla. Cada prueba debe ejecutar esa validación.
++beforeEach(() => {
++  vi.resetModules();
++});
++const opciones = { timeout: 35_000 };
++const cargarPagina = () => import("../app/metodo/confianza/page");
++const cargarFicha = () => import("../lib/metodo/confianza");
++
++test(
++  "los enlaces de consulta no precargan páginas al leer la ficha",
++  opciones,
++  async () => {
++    const { default: Confianza } = await cargarPagina();
++    const articulo = Confianza().props.children;
++    const nav = Children.toArray(articulo.props.children).find(
++      (nodo) => isValidElement(nodo) && nodo.type === "nav",
++    );
++    if (!isValidElement<{ children: ReactNode }>(nav))
++      throw Error("Falta la navegación");
++    const enlaces = Children.toArray(nav.props.children);
++    expect(enlaces).toHaveLength(4);
++    for (const enlace of enlaces) {
++      expect(enlace).toMatchObject({ props: { prefetch: false } });
++    }
++  },
++);
++
++test(
++  "el artículo provisional ofrece la ficha y los tres borradores sin pedir datos",
++  opciones,
++  async () => {
++    const { default: Confianza, metadata } = await cargarPagina();
++    const { Publica } = await import("../componentes/Publica");
++    const { fichaConfianza } = await cargarFicha();
++    expect(metadata).toEqual({
++      title: titulo,
++      description:
++        "Borrador para despachos sobre el segundo factor comprobado en local y los controles pendientes de verificación o aprobación.",
++      robots: { index: false, follow: false },
++    });
++    const pagina = Confianza();
++    expect(pagina.type).toBe(Publica);
++    render(pagina.props.children);
++    const articulo = screen.getByRole("article");
++    expect(articulo.classList.contains("articulo")).toBe(true);
++    expect(fichaConfianza).toMatchObject({
++      titulo,
++      fecha: "2026-12-14",
++      aviso,
++    });
++    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(titulo);
++    const cabecera = within(articulo).getByText(aviso);
++    const fecha = screen.getByText("2026-12-14");
++    expect(fecha.tagName).toBe("TIME");
++    expect(fecha.getAttribute("datetime")).toBe("2026-12-14");
++    expect(fecha.parentElement?.textContent).toBe(
++      "Fecha de corte de la ficha · 2026-12-14",
++    );
++    const enlace = screen.getByRole("link", {
++      name: "Descargar ficha para el comité (TXT)",
++    });
++    expect(enlace.getAttribute("href")).toBe("/metodo/confianza/comite");
++    expect(enlace.getAttribute("download")).toBe("cotejo-confianza.txt");
++    const secuencia = [
++      cabecera,
++      fecha,
++      enlace,
++      screen.getAllByRole("region")[0],
++    ];
++    for (const [i, elemento] of secuencia.slice(1).entries()) {
++      expect(
++        secuencia[i].compareDocumentPosition(elemento) &
++          Node.DOCUMENT_POSITION_FOLLOWING,
++      ).toBeTruthy();
++    }
++    expect(
++      articulo.querySelector("form, input, button, script, iframe"),
++    ).toBeNull();
++    const relacionados = screen.getByRole("navigation", {
++      name: "Método y borradores legales",
++    });
++    expect(
++      within(relacionados)
++        .getAllByRole("link")
++        .map((a) => [a.textContent, a.getAttribute("href")]),
++    ).toEqual([
++      ["Cómo verificamos", "/metodo"],
++      ["Aviso legal (borrador)", "/legal/aviso"],
++      ["Privacidad (borrador)", "/legal/privacidad"],
++      ["Condiciones (borrador)", "/legal/condiciones"],
++    ]);
++  },
++);
++
++test(
++  "diez secciones identificadas mantienen el orden, la evidencia y sus límites",
++  opciones,
++  async () => {
++    const { default: Confianza } = await cargarPagina();
++    const { fichaConfianza } = await cargarFicha();
++    render(Confianza().props.children);
++    const regiones = screen.getAllByRole("region");
++    expect(regiones).toHaveLength(inventario.length);
++    expect(screen.getAllByRole("heading")).toHaveLength(11);
++    expect(fichaConfianza.apartados).toHaveLength(inventario.length);
++    for (const [i, [id, titulo, estado, limites]] of inventario.entries()) {
++      const seccion = regiones[i];
++      expect(seccion.tagName).toBe("SECTION");
++      expect(seccion.id).toBe(id);
++      expect(screen.getByRole("region", { name: titulo })).toBe(seccion);
++      const h2 = within(seccion).getByRole("heading", {
++        level: 2,
++        name: titulo,
++      });
++      expect(h2.id).toBe("titulo-" + id);
++      const apartado = fichaConfianza.apartados[i];
++      expect(apartado).toMatchObject({ id, titulo, estado });
++      expect(apartado.detalle).toMatch(limites);
++      expect(Array.from(seccion.children, (n) => n.textContent)).toEqual([
++        titulo,
++        estado,
++        apartado.detalle,
++      ]);
++    }
++    expect(screen.getByRole("article").textContent).not.toMatch(
++      /garantiza|certificad[oa]|auditoría superada|solo en Europa|no entrenamos|servicio disponible|SSO activo|cumplimos|aprobado|@|https?:/i,
++    );
++  },
++);
++
++test(
++  "el esquema exige la ficha completa, fecha posible y apartados únicos con estado conocido",
++  opciones,
++  async () => {
++    const { esquemaFichaConfianza, fichaConfianza } = await cargarFicha();
++    const valida = (dato: unknown) =>
++      esquemaFichaConfianza.safeParse(dato).success;
++    const ficha = fichaConfianza;
++    const primero = ficha.apartados[0];
++    expect(valida(ficha)).toBe(true);
++    expect(valida({ ...ficha, apartados: [primero] })).toBe(true);
++    const repetido = esquemaFichaConfianza.safeParse({
++      ...ficha,
++      apartados: [primero, { ...primero, titulo: "Otro título" }],
++    });
++    expect(repetido.error?.issues).toMatchObject([
++      {
++        path: ["apartados"],
++        message: "Cada apartado debe tener un identificador distinto.",
++      },
++    ]);
++    for (const dato of [
++      null,
++      {},
++      { ...ficha, otro: true },
++      { ...ficha, fecha: "2026-02-29" },
++      { ...ficha, fecha: "14/12/2026" },
++      { ...ficha, apartados: [] },
++    ])
++      expect(valida(dato)).toBe(false);
++    for (const campo of ["titulo", "aviso"]) {
++      for (const valor of ["", "  ", undefined])
++        expect(valida({ ...ficha, [campo]: valor })).toBe(false);
++    }
++    for (const cambio of [
++      { estado: "Aprobado" },
++      { otro: true },
++      { id: "" },
++      { titulo: " " },
++      { detalle: "\t" },
++    ])
++      expect(valida({ ...ficha, apartados: [{ ...primero, ...cambio }] })).toBe(
++        false,
++      );
++  },
++);
+diff --git a/web/pruebas/publica-metodo.test.tsx b/web/pruebas/publica-metodo.test.tsx
+new file mode 100644
+index 0000000..a59d06f
+--- /dev/null
++++ b/web/pruebas/publica-metodo.test.tsx
+@@ -0,0 +1,185 @@
++// @vitest-environment jsdom
++import { cleanup, render, screen, within } from "@testing-library/react";
++import { afterEach, expect, test, vi } from "vitest";
++import Metodo, { metadata } from "../app/metodo/page";
++import { Publica } from "../componentes/Publica";
++import { Preferencia } from "../componentes/Tema";
++import { actualizacion } from "../lib/boe/copia";
++
++vi.mock("../lib/boe/copia", () => ({ actualizacion: vi.fn() }));
++vi.mock("next/navigation", () => ({ usePathname: () => "/metodo" }));
++// El lector de mediciones es otro componente de servidor asíncrono.
++vi.mock("../componentes/Metricas", () => ({
++  Metricas: () => <section>Mediciones</section>,
++}));
++
++const opciones = { timeout: 35_000 };
++afterEach(() => {
++  cleanup();
++  vi.resetAllMocks();
++});
++
++test("el método distingue cobertura, fecha del caso y fecha de copia", () => {
++  const pagina = Metodo();
++  expect(pagina.type).toBe(Publica);
++  render(pagina.props.children);
++  const articulo = screen.getByRole("article");
++  expect(metadata.title).toBe("Cómo verificamos");
++  expect(metadata.description).toContain(
++    "legislación consolidada del BOE disponible en la copia local",
++  );
++  expect(metadata.description).toContain("revisión profesional");
++  expect(metadata.description + articulo.textContent).not.toMatch(/estatal/i);
++  const paso = screen.getByRole("heading", {
++    name: "La pregunta y su fecha",
++  }).nextElementSibling;
++  expect(paso?.textContent).toContain(
++    "legislación consolidada del BOE disponible en la copia local",
++  );
++  expect(paso?.textContent).toContain(
++    "La fecha del caso determina qué redacción se consulta",
++  );
++  const contexto = screen.getByRole("heading", {
++    name: "La cita en su contexto",
++  }).nextElementSibling;
++  expect(contexto?.textContent).toMatch(/fragmento citado.*F1.*otra fecha/);
++  const respaldo = screen.getByRole("heading", {
++    name: "Cuando falta respaldo",
++  }).nextElementSibling;
++  expect(respaldo?.textContent).toMatch(/retira las frases.*puede abstenerse/);
++  const alcance = screen.getByRole("heading", {
++    name: "Qué queda fuera",
++  }).nextElementSibling;
++  expect(alcance?.textContent).toContain(
++    "Legislación consolidada del BOE disponible en la copia local. No incluye jurisprudencia.",
++  );
++  expect(alcance?.textContent).toContain(
++    "La marca más reciente de la copia no demuestra que todas las normas estén actualizadas.",
++  );
++  expect(alcance?.textContent).toMatch(
++    /texto consolidado es informativo.*publicación oficial/,
++  );
++  expect(articulo.textContent?.match(/jurisprudencia/gi)).toHaveLength(1);
++  expect(articulo.textContent?.match(/informativo/gi)).toHaveLength(1);
++  expect(
++    screen
++      .getByRole("link", { name: "Consultar una norma" })
++      .getAttribute("href"),
++  ).toBe("/normas");
++  expect(
++    screen
++      .getByRole("link", { name: /cotejo del alquiler/ })
++      .getAttribute("href"),
++  ).toBe("/#ejemplo");
++  expect(
++    screen
++      .getByRole("img", { name: /Biblioteca Nacional de España/ })
++      .getAttribute("src"),
++  ).toContain("portico.jpg");
++  expect(screen.getByText("Mediciones")).toBeDefined();
++});
++
++async function marco(sello?: string) {
++  const vista = await Publica({ children: "Contenido de prueba", sello });
++  render(<Preferencia inicial="claro">{vista}</Preferencia>);
++}
++
++test(
++  "el pie conserva los enlaces y añade el centro sin cambiar la cabecera ni el salto",
++  opciones,
++  async () => {
++    await marco("2026-03-01");
++    expect(vi.mocked(actualizacion)).not.toHaveBeenCalled();
++    const cabecera = within(screen.getByRole("banner"));
++    expect(
++      cabecera
++        .getByRole("link", { name: "Cotejo, inicio" })
++        .getAttribute("href"),
++    ).toBe("/");
++    const nav = cabecera.getByRole("navigation", {
++      name: "Navegación principal",
++    });
++    for (const [nombre, destino] of [
++      ["Expedientes", "/#expedientes"],
++      ["Normas", "/normas"],
++      ["Cómo verificamos", "/metodo"],
++    ]) {
++      expect(
++        within(nav)
++          .getByRole("link", { name: nombre })
++          .getAttribute("href"),
++      ).toBe(destino);
++    }
++    expect(
++      within(nav).getByRole("combobox", { name: "Tema de la interfaz" }),
++    ).toBeDefined();
++    expect(
++      within(nav)
++        .getByRole("link", { name: "Abrir la mesa" })
++        .getAttribute("href"),
++    ).toBe("/mesa");
++    expect(nav.querySelector('a[href="/metodo/confianza"]')).toBeNull();
++    const principal = screen.getByRole("main");
++    expect(principal.id).toBe("contenido");
++    expect(principal.getAttribute("tabindex")).toBe("-1");
++    expect(principal.textContent).toBe("Contenido de prueba");
++    const pie = within(screen.getByRole("contentinfo"));
++    expect(pie.getByText("1 de marzo de 2026").getAttribute("datetime")).toBe(
++      "2026-03-01",
++    );
++    const legal = pie.getByRole("navigation", { name: "Información legal" });
++    expect(
++      within(legal)
++        .getByRole("link", { name: "Centro de confianza" })
++        .getAttribute("href"),
++    ).toBe("/metodo/confianza");
++    expect(
++      within(legal)
++        .getAllByRole("link")
++        .map((a) => [a.textContent, a.getAttribute("href")]),
++    ).toEqual([
++      ["Cómo verificamos", "/metodo"],
++      ["Centro de confianza", "/metodo/confianza"],
++      ["Aviso legal", "/legal/aviso"],
++      ["Privacidad", "/legal/privacidad"],
++      ["Condiciones", "/legal/condiciones"],
++      ["Créditos fotográficos", "/creditos"],
++    ]);
++  },
++);
++
++test(
++  "un sello vacío explícito no se sustituye por la fecha global",
++  opciones,
++  async () => {
++    await marco("");
++    expect(actualizacion).not.toHaveBeenCalled();
++    expect(screen.getByText(/Fecha de la copia no disponible/)).toBeDefined();
++  },
++);
++
++test(
++  "sin sello usa una vez la fecha disponible de la copia",
++  opciones,
++  async () => {
++    vi.mocked(actualizacion).mockResolvedValue("2024-02-29");
++    await marco();
++    expect(actualizacion).toHaveBeenCalledExactlyOnceWith();
++    expect(
++      screen.getByText("29 de febrero de 2024").getAttribute("datetime"),
++    ).toBe("2024-02-29");
++  },
++);
++
++test.each(["ausencia", "fallo"])(
++  "fecha de copia no disponible por %s",
++  opciones,
++  async (caso) => {
++    if (caso === "ausencia") vi.mocked(actualizacion).mockResolvedValue(null);
++    else vi.mocked(actualizacion).mockRejectedValue(new Error("sin conexión"));
++    await marco();
++    expect(actualizacion).toHaveBeenCalledExactlyOnceWith();
++    expect(screen.getByText(/Fecha de la copia no disponible/)).toBeDefined();
++    expect(document.querySelector("time")).toBeNull();
++  },
++);
+diff --git a/web/recorridos/confianza.spec.ts b/web/recorridos/confianza.spec.ts
+new file mode 100644
+index 0000000..0a7d0fd
+--- /dev/null
++++ b/web/recorridos/confianza.spec.ts
+@@ -0,0 +1,215 @@
++import { readFile } from "node:fs/promises";
++import { expect, test, type Locator, type Page } from "@playwright/test";
++import { accesible, captura } from "./utiles";
++
++const centro = "/metodo/confianza";
++const descarga = "Descargar ficha para el comité (TXT)";
++const legales = [
++  ["Aviso legal", "aviso"],
++  ["Privacidad", "privacidad"],
++  ["Condiciones", "condiciones"],
++] as const;
++
++async function vigilar(page: Page, baseURL: string | undefined) {
++  if (!baseURL) throw Error("Falta la URL local del recorrido.");
++  const origen = new URL(baseURL).origin;
++  const prohibidas: string[] = [];
++  await page.context().route("**/*", (ruta) => {
++    const url = new URL(ruta.request().url());
++    if (
++      url.origin !== origen ||
++      /^\/(?:api\/)?chat(?:\/|$)/.test(url.pathname)
++    ) {
++      prohibidas.push(url.origin + url.pathname);
++      return ruta.abort();
++    }
++    return ruta.continue();
++  });
++  return prohibidas;
++}
++
++async function tabular(page: Page, destino: Locator) {
++  await page.keyboard.press("Tab");
++  await expect(destino).toBeFocused();
++  await expect(destino).toBeInViewport({ ratio: 1 });
++  expect(
++    await destino.evaluate((el) => {
++      const estilo = getComputedStyle(el);
++      const r = el.getBoundingClientRect();
++      const centro = document.elementFromPoint(
++        r.left + r.width / 2,
++        r.top + r.height / 2,
++      );
++      return (
++        el.matches(":focus-visible") &&
++        estilo.outlineStyle !== "none" &&
++        parseFloat(estilo.outlineWidth) > 0 &&
++        el.contains(centro)
++      );
++    }),
++  ).toBe(true);
++}
++
++async function saltar(page: Page) {
++  await tabular(page, page.getByRole("link", { name: "Saltar al contenido" }));
++  await page.keyboard.press("Enter");
++  await expect(page).toHaveURL(/#contenido$/);
++  await expect(page.getByRole("main")).toBeFocused();
++}
++
++async function desdeMetodo(page: Page) {
++  await page.goto("/metodo");
++  await expect(page.getByText(/No incluye jurisprudencia/)).toBeVisible();
++  await expect(
++    page.getByText(/La marca más reciente de la copia/),
++  ).toBeVisible();
++  await expect(page.getByText(/La fecha del caso determina/)).toBeVisible();
++  await saltar(page);
++  await tabular(page, page.getByRole("link", { name: /cotejo del alquiler/ }));
++  await tabular(page, page.getByRole("link", { name: "Consultar una norma" }));
++  const pie = page
++    .getByRole("contentinfo")
++    .getByRole("navigation", { name: "Información legal" });
++  await tabular(page, pie.getByRole("link", { name: "Cómo verificamos" }));
++  await tabular(page, pie.getByRole("link", { name: "Centro de confianza" }));
++  await page.keyboard.press("Enter");
++  await expect(page).toHaveURL(centro);
++  await expect(page).toHaveTitle("Centro de confianza · Cotejo");
++  await expect(page.locator("html")).toHaveAttribute("lang", "es");
++}
++
++async function leerFicha(page: Page) {
++  const articulo = page.getByRole("article");
++  const titulo = articulo.getByRole("heading", { level: 1 });
++  const aviso = articulo.getByText(
++    "Borrador para evaluación. No envíe expedientes ni datos personales.",
++    { exact: true },
++  );
++  const corte = articulo
++    .locator("header p")
++    .filter({ has: page.locator("time") });
++  await expect(titulo).toHaveText("Centro de confianza");
++  await expect(aviso).toBeVisible();
++  await expect(corte).toHaveText("Fecha de corte de la ficha · 2026-12-14");
++  const bloques = [
++    [
++      await titulo.innerText(),
++      await aviso.innerText(),
++      await corte.innerText(),
++    ].join("\n"),
++  ];
++  const secciones = articulo.getByRole("region");
++  await expect(secciones).toHaveCount(10);
++  const verificar = "Pendiente de verificar";
++  const aprobar = "Pendiente de aprobación";
++  const estados = [
++    verificar,
++    verificar,
++    verificar,
++    verificar,
++    "Comprobado en local",
++    aprobar,
++    aprobar,
++    aprobar,
++    verificar,
++    verificar,
++  ];
++  for (const [i, estado] of estados.entries()) {
++    const seccion = secciones.nth(i);
++    const lineas = seccion.locator("h2, p");
++    await expect(lineas).toHaveCount(3);
++    await expect(seccion.getByText(estado, { exact: true })).toBeVisible();
++    for (const linea of await lineas.all()) await expect(linea).toBeVisible();
++    bloques.push((await lineas.allInnerTexts()).join("\n"));
++  }
++  return bloques.join("\n\n") + "\n";
++}
++
++async function descargar(page: Page) {
++  const visible = await leerFicha(page);
++  await saltar(page);
++  const enlace = page.getByRole("link", { name: descarga });
++  await tabular(page, enlace);
++  const esperando = page.waitForEvent("download");
++  await page.keyboard.press("Enter");
++  const fichero = await esperando;
++  expect(fichero.suggestedFilename()).toBe("cotejo-confianza.txt");
++  expect(await readFile(await fichero.path())).toEqual(
++    Buffer.from(visible, "utf8"),
++  );
++}
++
++for (const tema of ["claro", "oscuro"]) {
++  for (const width of [1440, 1024, 390, 320]) {
++    test(`centro sin cuenta, tema ${tema} a ${width} px`, async ({
++      page,
++      baseURL,
++    }) => {
++      const prohibidas = await vigilar(page, baseURL);
++      await page.setViewportSize({ width, height: width <= 390 ? 740 : 900 });
++      await page
++        .context()
++        .addCookies([{ name: "tema", value: tema, url: baseURL }]);
++      await desdeMetodo(page);
++      await expect(page.locator("html")).toHaveAttribute("data-tema", tema);
++      await accesible(page);
++      await captura(page, `confianza-${tema}-${width}`);
++      await descargar(page);
++      const nav = page.getByRole("navigation", {
++        name: "Método y borradores legales",
++      });
++      await tabular(page, nav.getByRole("link", { name: "Cómo verificamos" }));
++      for (const [titulo] of legales) {
++        await tabular(
++          page,
++          nav.getByRole("link", { name: titulo + " (borrador)" }),
++        );
++      }
++      expect(prohibidas).toEqual([]);
++    });
++  }
++}
++
++test("cada texto legal sigue en borrador y se rechaza una página desconocida", async ({
++  page,
++  baseURL,
++}) => {
++  const prohibidas = await vigilar(page, baseURL);
++  for (const [titulo, slug] of legales) {
++    await page.goto(centro);
++    await page.getByRole("link", { name: titulo + " (borrador)" }).click();
++    await expect(page).toHaveURL("/legal/" + slug);
++    await expect(page.getByRole("heading", { level: 1 })).toHaveText(titulo);
++    await expect(
++      page.getByText("Borrador pendiente de revisión del propietario"),
++    ).toBeVisible();
++  }
++  const respuesta = await page.goto("/legal/desconocido");
++  expect(respuesta?.status()).toBe(404);
++  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
++    "No se encontró la página",
++  );
++  expect(prohibidas).toEqual([]);
++});
++
++test("el despacho lee y descarga sin JavaScript", async ({
++  browser,
++  baseURL,
++}) => {
++  const contexto = await browser.newContext({
++    baseURL,
++    javaScriptEnabled: false,
++    serviceWorkers: "block",
++    viewport: { width: 320, height: 740 },
++  });
++  try {
++    const page = await contexto.newPage();
++    const prohibidas = await vigilar(page, baseURL);
++    await desdeMetodo(page);
++    await captura(page, "confianza-sin-js-320");
++    await descargar(page);
++    expect(prohibidas).toEqual([]);
++  } finally {
++    await contexto.close();
++  }
++});

@@ -1,0 +1,541 @@
+diff --git a/src/comprobador/gramatica.ts b/src/comprobador/gramatica.ts
+new file mode 100644
+index 0000000..1c1f504
+--- /dev/null
++++ b/src/comprobador/gramatica.ts
+@@ -0,0 +1,201 @@
++// NUEVO-PORQUE: una gramática común para citas, rúbricas y el normalizador de artículos.
++import { z } from 'zod';
++
++const sufijos = z.enum([
++  'bis', 'ter', 'quáter', 'quinquies', 'sexies', 'septies', 'octies', 'nonies',
++  'decies', 'undecies', 'duodecies', 'terdecies', 'quaterdecies', 'quindecies',
++  'sexdecies', 'septdecies', 'octodecies', 'novodecies', 'vicies',
++]);
++const posicion = z.int().nonnegative();
++const tramo = { inicio: posicion, fin: posicion };
++type Tramo = { inicio: number; fin: number };
++const noVacio = (t: Tramo) => t.inicio < t.fin;
++
++export const designacionArticulo = z.strictObject({
++  ...tramo,
++  numero: z.string().regex(/^(?:0|[1-9][0-9]*)$/u),
++  ordinal: z.enum(['º', '.º', 'ª']).nullable(),
++  sufijo: sufijos.nullable(),
++  apartado: z.string().regex(/^[0-9]+$/u).nullable(),
++  letra: z.string().regex(/^[a-zñ]$/u).nullable(),
++}).refine(noVacio);
++export type DesignacionArticulo = z.infer<typeof designacionArticulo>;
++
++const elemento = z.discriminatedUnion('tipo', [
++  z.strictObject({ tipo: z.literal('articulo'), articulo: designacionArticulo }),
++  z.strictObject({
++    ...tramo, tipo: z.literal('intervalo'), desde: designacionArticulo, hasta: designacionArticulo,
++  }).refine(e => e.inicio === e.desde.inicio && e.desde.fin < e.hasta.inicio && e.fin === e.hasta.fin),
++  z.strictObject({ ...tramo, tipo: z.literal('no_reconocida') }).refine(noVacio),
++]);
++type Elemento = z.infer<typeof elemento>;
++
++function posiciones(e: Elemento): Tramo {
++  return e.tipo === 'articulo' ? e.articulo : e;
++}
++
++export const lecturaDesignaciones = z.array(elemento).nonempty()
++  .refine(lista => lista.some(e => e.tipo !== 'no_reconocida'))
++  .refine(lista => lista.every((e, i) => {
++    const anterior = lista[i - 1];
++    return !anterior || posiciones(anterior).fin <= posiciones(e).inicio;
++  }));
++export type LecturaDesignaciones = z.infer<typeof lecturaDesignaciones>;
++
++function clave(numero: string, sufijo: string | null): string {
++  return sufijo === null ? numero : numero + '-' + sufijo;
++}
++
++export function claveArticulo(d: DesignacionArticulo): string {
++  return clave(d.numero, d.sufijo);
++}
++
++// Cada expresión empieza en el cursor. Solo se transforma la palabra comparada.
++function en(texto: string, inicio: number, patron: RegExp): string {
++  patron.lastIndex = inicio;
++  return patron.exec(texto)?.[0] ?? '';
++}
++
++function palabra(texto: string, inicio: number) {
++  const token = en(texto, inicio, /[\p{L}\p{M}]+(?:-\r?\n[\p{L}\p{M}]+)*/uy);
++  const valor = token.replace(/-\r?\n/gu, '').normalize('NFC').toLowerCase();
++  return { valor, fin: inicio + token.length };
++}
++
++function saltarEspacio(texto: string, inicio: number): number {
++  return inicio + en(texto, inicio, /\s+/uy).length;
++}
++
++function base(texto: string, inicio: number, compatible: boolean) {
++  const digitos = en(texto, inicio, /[0-9]+/uy);
++  if (!digitos) return null;
++  const numero = digitos.replace(/^0+(?=[0-9])/u, '');
++  const trasNumero = inicio + digitos.length;
++  const ordinal = en(texto, trasNumero, /\.º|[ºª]/uy);
++  const fin = trasNumero + ordinal.length;
++  const { valor, fin: trasPalabra } = palabra(texto, saltarEspacio(texto, fin));
++  const historico = compatible && (valor === 'quater' || valor === 'novies');
++  const sufijo = historico || Object.hasOwn(sufijos.enum, valor) ? valor : null;
++  return { inicio, fin: sufijo ? trasPalabra : fin, numero, ordinal: ordinal || null, sufijo };
++}
++
++function leerApartado(texto: string, fin: number) {
++  let inicio = fin + 1;
++  if (texto[fin] !== '.') {
++    const espacio = saltarEspacio(texto, fin);
++    if (espacio === fin) return null;
++    const token = palabra(texto, espacio);
++    if (token.valor !== 'apartado') return null;
++    inicio = saltarEspacio(texto, token.fin);
++    if (inicio === token.fin) return null;
++  }
++  const apartado = en(texto, inicio, /[0-9]+/uy);
++  return apartado ? { apartado, fin: inicio + apartado.length } : null;
++}
++
++function leerLetra(texto: string, fin: number): string | null {
++  const token = en(texto, fin, /\s+\p{L}\p{M}*\)/uy);
++  if (!token || fin + token.length !== texto.length) return null;
++  return token.trimStart().slice(0, -1).normalize('NFC').toLowerCase();
++}
++
++function designacion(texto: string, inicio: number, simple = false): DesignacionArticulo | null {
++  const d = base(texto, 0, false);
++  if (!d) return null;
++  const { apartado, fin } = (simple ? null : leerApartado(texto, d.fin)) ?? { apartado: null, fin: d.fin };
++  const letra = simple ? null : leerLetra(texto, fin);
++  if (!letra && fin !== texto.length) return null;
++  return designacionArticulo.safeParse({
++    ...d, inicio, fin: inicio + texto.length, apartado, letra,
++  }).data ?? null;
++}
++
++export function leerRubrica(titulo: string): DesignacionArticulo | null {
++  const rotulo = palabra(titulo, saltarEspacio(titulo, 0));
++  const inicio = saltarEspacio(titulo, rotulo.fin);
++  if (rotulo.valor !== 'artículo' || inicio === rotulo.fin) return null;
++  return designacion(titulo.slice(inicio).trimEnd(), inicio, true);
++}
++
++function trasPrefijo(texto: string): number {
++  const { valor, fin } = palabra(texto, 0);
++  if (valor === 'art' && texto[fin] === '.') return saltarEspacio(texto, fin + 1);
++  if (valor !== 'artículo' && valor !== 'art') return 0;
++  return /\s/u.test(texto.charAt(fin)) ? saltarEspacio(texto, fin) : 0;
++}
++
++export function normalizarArticuloCompatible(s: string): string | null {
++  const texto = s.trim();
++  const d = base(texto, trasPrefijo(texto), true);
++  return d?.fin === texto.length ? clave(d.numero, d.sufijo) : null;
++}
++
++// La frontera se comprueba en el documento, sin buscar el contexto de la norma.
++function corteInterno(t: string, i: number): boolean {
++  const corte = /(?<=[\p{L}\p{M}\p{N}_])(?=[\p{L}\p{M}\p{N}_])|(?=\p{M})|(?=-\r?\n\p{L})/uy;
++  corte.lastIndex = i;
++  return corte.test(t) || /[\uDC00-\uDFFF]/u.test(t.charAt(i));
++}
++
++function izquierda(t: string, i: number): boolean {
++  while (i > 0 && /\s/u.test(t.charAt(i - 1))) i--;
++  if (t[i - 1] === '/') return false;
++  if (t[i - 1] !== '.') return true;
++  // «art.9» sí puede preceder al campo, «9.1» y «9 bis.1» no.
++  const prefijo = /(?<=\bart\.)/iuy;
++  prefijo.lastIndex = i;
++  return prefijo.test(t);
++}
++
++function derecha(t: string, i: number): boolean {
++  const siguiente = saltarEspacio(t, i);
++  if (t[siguiente] === '/') return false;
++  if (t[siguiente] !== '.') {
++    const token = palabra(t, siguiente);
++    if (token.valor === 'apartado' || Object.hasOwn(sufijos.enum, token.valor)) return false;
++    return t[token.fin] !== ')' || !/^[a-zñ]$/u.test(token.valor);
++  }
++  const trasPunto = saltarEspacio(t, siguiente + 1);
++  if (/[0-9ºª]/u.test(t.charAt(trasPunto))) return false;
++  return !Object.hasOwn(sufijos.enum, palabra(t, trasPunto).valor);
++}
++
++function campoValido(t: string, desde: number, hasta: number): boolean {
++  if (!Number.isSafeInteger(desde) || !Number.isSafeInteger(hasta)) return false;
++  if (desde < 0 || hasta > t.length || desde >= hasta) return false;
++  return !corteInterno(t, desde) && !corteInterno(t, hasta) && izquierda(t, desde) && derecha(t, hasta);
++}
++
++function miembro(texto: string, inicio: number): Elemento {
++  const fin = inicio + texto.length;
++  const nexo = /\s[aA](?=\s)/u.exec(texto);
++  if (nexo) {
++    const desde = designacion(texto.slice(0, nexo.index).trimEnd(), inicio);
++    const segundo = saltarEspacio(texto, nexo.index + 2);
++    const hasta = designacion(texto.slice(segundo), inicio + segundo);
++    if (desde && hasta) return { tipo: 'intervalo', inicio, fin, desde, hasta };
++  } else {
++    const articulo = designacion(texto, inicio);
++    if (articulo) return { tipo: 'articulo', articulo };
++  }
++  return { tipo: 'no_reconocida', inicio, fin };
++}
++
++export function leerDesignaciones(texto: string, desde: number, hasta = texto.length): LecturaDesignaciones | null {
++  if (!campoValido(texto, desde, hasta)) return null;
++  const campo = texto.slice(desde, hasta);
++  if (campo.trim() !== campo) return null;
++  const lista: Elemento[] = [];
++  let inicio = 0;
++  let ultimo = false;
++  for (const sep of campo.matchAll(/,|(?<![^\s,])[yY](?![^\s,])/gu)) {
++    const parte = campo.slice(inicio, sep.index).trimEnd();
++    if (ultimo || !parte) return null;
++    lista.push(miembro(parte, desde + inicio));
++    inicio = saltarEspacio(campo, sep.index + 1);
++    ultimo = sep[0] !== ',';
++  }
++  if (inicio === campo.length) return null;
++  lista.push(miembro(campo.slice(inicio), desde + inicio));
++  return lecturaDesignaciones.safeParse(lista).data ?? null;
++}
+diff --git a/src/core/normalize.ts b/src/core/normalize.ts
+index beb07b2..ded6f8c 100644
+--- a/src/core/normalize.ts
++++ b/src/core/normalize.ts
+@@ -1,4 +1,6 @@
+ // NUEVO-PORQUE: centraliza la normalización de texto y números de artículo para cotejar citas.
++import { normalizarArticuloCompatible } from '../comprobador/gramatica';
++
+ /** Repite hasta que no queden etiquetas: al quitar «<br/>» de «<p<br/>>» aparece «<p >». */
+ export function sinEtiquetas(s: string): string {
+   for (let actual = s; ; ) {
+@@ -18,13 +20,5 @@ export function normalizeText(s: string): string {
+ }
+ 
+ export function normalizeArticleNumber(s: string): string | null {
+-  const match = /^(?:(?:artículo|art)\s+|art\.\s*)?([0-9]+)(?:\s*(bis|ter|quater|quinquies|sexies|septies|octies|novies|decies))?$/iu.exec(
+-    s.normalize('NFC').trim(),
+-  );
+-  const digits = match?.[1];
+-  if (digits === undefined) return null;
+-
+-  const number = digits.replace(/^0+(?=[0-9])/u, '');
+-  const suffix = match?.[2];
+-  return suffix === undefined ? number : `${number}-${suffix.toLowerCase()}`;
++  return normalizarArticuloCompatible(s);
+ }
+diff --git a/tests/comprobador/gramatica.test.ts b/tests/comprobador/gramatica.test.ts
+new file mode 100644
+index 0000000..2549b16
+--- /dev/null
++++ b/tests/comprobador/gramatica.test.ts
+@@ -0,0 +1,272 @@
++import { readFileSync } from 'node:fs';
++import { fc, test } from '@fast-check/vitest';
++import { expect } from 'vitest';
++import {
++  claveArticulo, designacionArticulo, lecturaDesignaciones, leerDesignaciones, leerRubrica,
++  normalizarArticuloCompatible, type DesignacionArticulo,
++} from '../../src/comprobador/gramatica';
++import { normalizeArticleNumber } from '../../src/core/normalize';
++import { parseFullText } from '../../src/sources/boe/parse';
++
++const sufijos = [
++  'bis', 'ter', 'quáter', 'quinquies', 'sexies', 'septies', 'octies', 'nonies', 'decies',
++  'undecies', 'duodecies', 'terdecies', 'quaterdecies', 'quindecies', 'sexdecies',
++  'septdecies', 'octodecies', 'novodecies', 'vicies',
++] as const;
++
++function simple(numero: string, inicio: number, fin: number, extra: Partial<DesignacionArticulo> = {}) {
++  return { inicio, fin, numero, ordinal: null, sufijo: null, apartado: null, letra: null, ...extra };
++}
++function articulo(...args: Parameters<typeof simple>) {
++  return { tipo: 'articulo', articulo: simple(...args) };
++}
++
++test.each(sufijos)('misma clave para el sufijo completo %s', (sufijo) => {
++  for (const ordinal of [null, 'º', '.º', 'ª'] as const) {
++    for (const espacio of ['', ' ', '\u00a0', '\n', '\t']) {
++      const campo = '009' + (ordinal ?? '') + espacio + sufijo.normalize('NFD').toUpperCase();
++      const leido = leerDesignaciones(campo, 0);
++      expect(leido).toEqual([articulo('9', 0, campo.length, { ordinal, sufijo })]);
++      const primero = leido?.[0];
++      if (primero?.tipo !== 'articulo') throw new Error(campo);
++      expect(claveArticulo(primero.articulo)).toBe('9-' + sufijo);
++      const titulo = ' ARTÍCULO\t' + campo + ' ';
++      const rubrica = leerRubrica(titulo);
++      expect(rubrica).toEqual(simple('9', 10, titulo.length - 1, { ordinal, sufijo }));
++      if (!rubrica) throw new Error(titulo);
++      expect(claveArticulo(rubrica)).toBe('9-' + sufijo);
++      expect(normalizeArticleNumber(campo)).toBe('9-' + sufijo);
++    }
++  }
++});
++
++test.each(['quater', 'novies'])('solo el adaptador conoce %s', (grafia) => {
++  expect(normalizarArticuloCompatible('art.9' + grafia)).toBe('9-' + grafia);
++  expect(leerDesignaciones('9 ' + grafia, 0)).toBeNull();
++  expect(leerRubrica('Artículo 9 ' + grafia)).toBeNull();
++});
++
++test('la letra no es un conector y el apartado conserva sus dígitos', () => {
++  expect(leerDesignaciones('9 y)', 0)).toEqual([articulo('9', 0, 4, { letra: 'y' })]);
++  expect(leerDesignaciones('9 a)', 0)).toEqual([articulo('9', 0, 4, { letra: 'a' })]);
++  expect(leerDesignaciones('9.1 a)', 0)).toEqual([articulo('9', 0, 6, { apartado: '1', letra: 'a' })]);
++  const campo = '000ª\tAPAR-\nTADO\u00a0002\nN\u0303)';
++  expect(leerDesignaciones(campo, 0)).toEqual([articulo('0', 0, campo.length,
++    { ordinal: 'ª', apartado: '002', letra: 'ñ' })]);
++  expect(claveArticulo(simple('9', 0, 6, { apartado: '1', letra: 'a' }))).toBe('9');
++});
++
++test('lista sin arrastre ni deduplicación', () => {
++  expect(leerDesignaciones('9, 10 y 12', 0)).toEqual([articulo('9', 0, 1), articulo('10', 3, 5), articulo('12', 8, 10)]);
++  expect(leerDesignaciones('9,9, 9', 0)).toEqual([articulo('9', 0, 1), articulo('9', 2, 3), articulo('9', 5, 6)]);
++  expect(leerDesignaciones('9 bis.1 a), 9 y 10 apartado 2', 0)).toEqual([
++    articulo('9', 0, 10, { sufijo: 'bis', apartado: '1', letra: 'a' }),
++    articulo('9', 12, 13), articulo('10', 16, 29, { apartado: '2' }),
++  ]);
++});
++
++const intervalo = { tipo: 'intervalo', inicio: 0, fin: 6, desde: simple('9', 0, 1), hasta: simple('12', 4, 6) };
++test('un intervalo conserva solo los dos extremos, incluso repetidos', () => {
++  expect(leerDesignaciones('9 a 12', 0)).toEqual([intervalo]);
++  expect(leerDesignaciones('9 A 9', 0)).toEqual([
++    { ...intervalo, fin: 5, hasta: simple('9', 4, 5) },
++  ]);
++  expect(leerDesignaciones('1, 9 ter\tA\n12ºbis.3 Y 4', 0)).toEqual([
++    articulo('1', 0, 1),
++    { tipo: 'intervalo', inicio: 3, fin: 19, desde: simple('9', 3, 8, { sufijo: 'ter' }),
++      hasta: simple('12', 11, 19, { ordinal: 'º', sufijo: 'bis', apartado: '3' }) },
++    articulo('4', 22, 23),
++  ]);
++});
++
++test.each([
++  ['9 falso, 10 y 12', '9 falso'], ['9, 10 y 12 falso', '12 falso'],
++  ['9, 10 inventado y 12', '10 inventado'], ['9, 10 a 11 falso y 12', '10 a 11 falso'],
++  ['9, \t10 falso a 11 \n, 12', '10 falso a 11'], ['9, 10 a 11 a 12 y 12', '10 a 11 a 12'],
++  ['9, 10 a, 12', '10 a'], ['9, 10 bisX, 12', '10 bisX'],
++])('conserva íntegro el miembro fallido en %j', (campo, fallo) => {
++  const texto = '📜 «' + campo + '»';
++  const inicio = texto.indexOf(fallo);
++  const lectura = leerDesignaciones(texto, 4, texto.length - 1);
++  expect(lectura).toHaveLength(3);
++  expect(lectura?.filter(e => e.tipo === 'no_reconocida')).toEqual([
++    { tipo: 'no_reconocida', inicio, fin: inicio + fallo.length },
++  ]);
++  const cortes = lectura?.map(e => {
++    const tramo = e.tipo === 'articulo' ? e.articulo : e;
++    return texto.slice(tramo.inicio, tramo.fin);
++  });
++  expect(cortes).toEqual(campo.split(/,| y /u).map(x => x.trim()));
++  expect(lectura?.filter(e => e.tipo === 'articulo').map(e => e.articulo.numero))
++    .toEqual(cortes?.filter(x => x !== fallo));
++});
++
++test.each([
++  '', ' ', '9,, 12', '9, , 12', ',9', '9,', '9, ', '9 y', '9 y ', '9 y y 10', '9, y 10',
++  '9 y 10, 11', '9 y 10 y 11', '9 falso, 10 falso', '9 a', '9 a 12 falso', '9 a a 12', '9–12',
++  '9a 12', '9 a12', '9y 12', '9 y12', '9/2020', 'Ley 9/2020', '9. undecies', '9.º inventado',
++  '9 bis ter', '9bisX', '9.1.2', 'Artículo 15 ter resto', 'Disposición adicional 9', '9.ª', '9°',
++  '9 º', '9ºº', '9.-', '9. 1', '9 .1', '9apartado 2', '9 apartado2', '9 apartado 2.3', '9.2 apartado 2',
++  '9a)', '9 bisb)', '9 é)', '9 A', '9 aa)', '9 a) b)', '9.2b)', '9 1', '9-\n1', '9 bi-s', '9 bi-\rs',
++  '9 bi-\n s', '9 bi\ns', '9 bi-\nsX', '٩', '9١', '９', '9 a 10 a 11',
++])('rechaza la unidad %j', (texto) => {
++  expect(leerDesignaciones(texto, 0)).toBeNull();
++});
++
++test('coordenadas de la sonda y consumo total', () => {
++  const t = '📜 «Arti\u0301culo 09.º\u00a0bis.2 a) de la LEC»';
++  expect(t.slice(14, 27)).toBe('09.º\u00a0bis.2 a)');
++  expect(leerDesignaciones(t, 14, 27)).toEqual([
++    articulo('9', 14, 27, { ordinal: '.º', sufijo: 'bis', apartado: '2', letra: 'a' }),
++  ]);
++  expect(leerDesignaciones(t, 14)).toBeNull();
++  expect(leerDesignaciones('9.1', 0)).toEqual([articulo('9', 0, 3, { apartado: '1' })]);
++  expect(leerDesignaciones('«9.1»', 1, 4)).toEqual([articulo('9', 1, 4, { apartado: '1' })]);
++  expect(leerDesignaciones('art.9.', 4, 5)).toEqual([articulo('9', 4, 5)]);
++  expect(leerDesignaciones('9 bis.1', 0)).toEqual([articulo('9', 0, 7, { sufijo: 'bis', apartado: '1' })]);
++  expect(leerDesignaciones('9 ter', 0)).toEqual([articulo('9', 0, 5, { sufijo: 'ter' })]);
++});
++
++test.each(['\n', '\r\n'])('solo se recompone el token completo con %j', salto => {
++  const t = '9 ter-' + salto + 'decies';
++  expect(leerDesignaciones(t, 0)).toEqual([articulo('9', 0, t.length, { sufijo: 'terdecies' })]);
++  expect(leerDesignaciones(t, 0, 5)).toBeNull();
++  expect(normalizarArticuloCompatible(t)).toBe('9-terdecies');
++});
++
++test.each([
++  ['9.1', 0, 1], ['9.1', 2], ['9.º bis', 0, 1], ['9 bis.1', 0, 5], ['9 bis.1', 6],
++  ['9/2020', 0, 1], ['9/2020', 2], ['9 / 2020', 0, 1], ['9 / 2020', 4],
++  ['9\u00a0/\u00a02020', 0, 1], ['9\u00a0/\u00a02020', 4], ['9/ 2020', 0, 1], ['9/ 2020', 3],
++  ['9\u0301', 0, 1], ['a\u03019', 2], ['9bisX', 0, 4], ['a9', 1], ['9a', 0, 1],
++  ['99', 1], ['99', 0, 1], ['9📜', 0, 2], ['📜9', 1], ['9𐐀', 0, 1], ['𐐀9', 2],
++  ['9', -1], ['9', 0, 2], ['9', 0.1], ['9', 0, 0.8], ['9', 0, 0], ['9', 1, 0],
++  ['9', NaN], ['9', 0, Infinity], ['9', 0, NaN], ['9', Number.MAX_SAFE_INTEGER + 1],
++] satisfies [string, number, number?][])('no recorta %j en [%s,%s)', (t: string, inicio: number, fin?: number) => {
++  expect(leerDesignaciones(t, inicio, fin)).toBeNull();
++});
++
++test.each(['9', 'art. 9', 'art 9', 'Articulo 9', 'Artículo9', 'Artículo nueve', 'Artículo 9.1',
++  'Artículo 9 a)', 'Artículo 9 y 10', 'Artículo 9 a 10', 'Artículo 15 ter resto', 'Artículo 9.',
++  'Artículo 9 apartado 2', 'Artículo 9, 10', 'Artículo', '', 'Artículos 9',
++])('no es rúbrica entera %j', t => expect(leerRubrica(t)).toBeNull());
++
++test('rúbricas con cortes, rótulo y clave independiente del bloque', () => {
++  expect(leerRubrica('ARTÍCULO 24')).toEqual(simple('24', 9, 11));
++  const titulo = ' Arti\u0301-\nculo 9 bi-\r\ns ';
++  expect(leerRubrica(titulo)).toEqual(simple('9', titulo.indexOf('9'), titulo.length - 1, { sufijo: 'bis' }));
++  const d = leerRubrica('Artículo 15 ter');
++  expect(d).toEqual(simple('15', 9, 15, { sufijo: 'ter' }));
++  if (d) expect(claveArticulo(d)).toBe('15-ter');
++});
++
++test('las 53 rúbricas de la LAU contrastan con la secuencia esperada', { timeout: 35_000 }, () => {
++  const bloques = parseFullText('BOE-A-1994-26003', readFileSync('tests/fixtures/boe/lau-texto.xml', 'utf8'));
++  expect(bloques).toHaveLength(90);
++  const titulos = bloques.map(b => b.titulo).filter(t => /^Artículo\s/u.test(t));
++  expect(titulos).toHaveLength(53);
++  const claves = Array.from({ length: 51 }, (_, i) => String(i + 1));
++  claves.splice(21, 0, '21-bis');
++  claves.splice(9, 0, '9-bis');
++  expect(titulos.map(t => {
++    const d = leerRubrica(t);
++    return d && claveArticulo(d);
++  })).toEqual(claves);
++  expect(titulos.map(normalizeArticleNumber)).toEqual(claves);
++});
++
++test.prop([fc.array(fc.tuple(fc.constantFrom('9', '000', '00900', '0009007199254740993'),
++  fc.constantFrom('º', 'ª', '.º', ''), fc.constantFrom('\t', '\n', '\u00a0', ' '),
++  fc.constantFrom('qua\u0301ter', 'QUÁTER', 'quá-\r\nter')), { minLength: 1, maxLength: 15 })],
++{ seed: 20261211 })('cada corte UTF-16 es el original', casos => {
++  let texto = '“📜 Arti\u0301culos ';
++  const desde = texto.length;
++  const esperados = casos.map(([n, ordinal, espacio, sufijo], i) => {
++    if (i) texto += ',\u00a0';
++    const inicio = texto.length;
++    const campo = n + ordinal + espacio + sufijo + '.02 Ñ)';
++    texto += campo;
++    return { campo, inicio, fin: texto.length, numero: BigInt(n).toString() };
++  });
++  const lectura = leerDesignaciones(texto + '”', desde, texto.length);
++  expect(lectura?.map(e => {
++    if (e.tipo !== 'articulo') throw new Error(texto);
++    const { inicio, fin, numero } = e.articulo;
++    return { campo: texto.slice(inicio, fin), inicio, fin, numero };
++  })).toEqual(esperados);
++});
++
++test('designación estricta, canónica y no vacía', () => {
++  const d = simple('9', 0, 1);
++  expect(designacionArticulo.parse(d)).toEqual(d);
++  for (const cambio of [
++    { inicio: -1 }, { inicio: 0.5 }, { fin: 0 }, { inicio: 2 }, { fin: 1.5 },
++    { fin: Number.MAX_SAFE_INTEGER + 1 }, { numero: 9 }, { numero: '' }, { numero: '09' }, { numero: '-1' },
++    { numero: '1x' }, { ordinal: '.ª' }, { sufijo: 'quater' }, { sufijo: 'novies' }, { sufijo: 'BIS' },
++    { apartado: '' }, { apartado: 'a1' }, { apartado: '1.2' }, { letra: 'A' }, { letra: 'aa' },
++    { letra: 'a)' }, { letra: 'á' }, { letra: undefined }, { extra: true },
++  ]) expect(designacionArticulo.safeParse({ ...d, ...cambio }).success).toBe(false);
++});
++
++test('esquema de lista e intervalo con tramos seguros, ordenados y sin solape', () => {
++  const a = articulo('9', 0, 1);
++  const b = articulo('12', 4, 6);
++  const fallo = { tipo: 'no_reconocida', inicio: 2, fin: 3 };
++  expect(lecturaDesignaciones.parse([a, fallo, b])).toEqual([a, fallo, b]);
++  expect(lecturaDesignaciones.parse([intervalo])).toEqual([intervalo]);
++  for (const lista of [
++    [], [fallo], [fallo, { ...fallo, inicio: 4, fin: 5 }], [a, a], [b, a], [intervalo, b],
++    [a, { ...fallo, inicio: 0 }], [a, { ...fallo, fin: 2 }], [a, { ...fallo, inicio: 4 }],
++    [a, { ...fallo, inicio: -1 }], [a, { ...fallo, fin: 3.2 }], [a, { ...fallo, clave: '2' }],
++    [a, { ...fallo, desde: a.articulo }], [{ ...a, tipo: 'otro' }], [{ ...a, fin: 9 }],
++    [{ ...intervalo, desde: b.articulo, hasta: a.articulo }], [{ ...intervalo, hasta: a.articulo, fin: 1 }],
++    [{ ...intervalo, inicio: 1 }], [{ ...intervalo, fin: 7 }], [{ ...intervalo, extra: 1 }],
++    [{ ...intervalo, desde: simple('9', 0, 4) }], [{ ...intervalo, desde: simple('9', 0, 5) }],
++  ]) expect(lecturaDesignaciones.safeParse(lista).success).toBe(false);
++});
++
++test.each(['9, y, 12', '9 y, 12', '9,y 10', '9,Y,12', '9 y 10,', '9 y 10 y', 'y 9, 10'])(
++  'separadores contiguos o sin miembro en %j', texto => expect(leerDesignaciones(texto, 0)).toBeNull(),
++);
++
++test.each(['9 bis', '9\u00a0QUA\u0301TER', '9 apartado 1', '9 a)', '9 Y)', '9. undecies', '9. 1'])(
++  'no aísla un entero de su componente inmediato en %j', texto => {
++    expect(leerDesignaciones(texto, 0, 1)).toBeNull();
++  },
++);
++
++test('cortes en un sufijo tras ordinal y en un apartado tras sufijo', () => {
++  expect(leerDesignaciones('9.º bis', 0, 3)).toBeNull();
++  expect(leerDesignaciones('9 bis apartado 2', 0, 5)).toBeNull();
++  expect(leerDesignaciones('9.1 Ñ)', 0, 3)).toBeNull();
++  expect(leerDesignaciones('art. 9 DE LA LEC', 5, 6)).toEqual([articulo('9', 5, 6)]);
++  expect(leerDesignaciones('9. Texto', 0, 1)).toEqual([articulo('9', 0, 1)]);
++});
++
++test('tramos contiguos sin solape y huecos internos del intervalo', () => {
++  const contiguos = [articulo('1', 0, 1), articulo('2', 1, 2)];
++  expect(lecturaDesignaciones.parse(contiguos)).toEqual(contiguos);
++  const campo = '9  \t ñ)  \na \t12';
++  expect(leerDesignaciones(campo, 0)).toEqual([{
++    tipo: 'intervalo', inicio: 0, fin: campo.length,
++    desde: simple('9', 0, campo.indexOf(')') + 1, { letra: 'ñ' }),
++    hasta: simple('12', campo.indexOf('12'), campo.length),
++  }]);
++});
++
++test.each(['a.9', 'artículo.9', 'ley 9', 'artX9', 'arts.9', 'x9', 'art-9', 'art:9', 'art9 ', '.9'])(
++  'el adaptador no salta prefijos ajenos %j', entrada => expect(normalizarArticuloCompatible(entrada)).toBeNull(),
++);
++
++test('el contexto separado no se incorpora y los límites inválidos no redondean', () => {
++  expect(leerDesignaciones('9 CC)', 0, 1)).toEqual([articulo('9', 0, 1)]);
++  expect(leerDesignaciones('9 x', 0, 1)).toEqual([articulo('9', 0, 1)]);
++  expect(leerDesignaciones('9 📜', 0, 1)).toEqual([articulo('9', 0, 1)]);
++  expect(leerDesignaciones('9, 10', 0, 5.2)).toBeNull();
++  expect(leerDesignaciones('9, 10', 0, 6)).toBeNull();
++  expect(leerDesignaciones('9, 10', 0.1, 5)).toBeNull();
++  expect(leerDesignaciones('9, 10', -5, 5)).toBeNull();
++  expect(leerDesignaciones('9, 10 ', 0)).toBeNull();
++  expect(leerDesignaciones(' 9, 10', 0)).toBeNull();
++  expect(leerDesignaciones('9, 10,', 0)).toBeNull();
++});
+diff --git a/tests/core/normalize.test.ts b/tests/core/normalize.test.ts
+index 267a174..907aea4 100644
+--- a/tests/core/normalize.test.ts
++++ b/tests/core/normalize.test.ts
+@@ -55,3 +55,25 @@ test.each([
+ test.each(['9 foo', 'art 9 bis x', 'Artículo'])('normalizeArticleNumber(%j) -> null', (entrada) => {
+   expect(normalizeArticleNumber(entrada)).toBeNull();
+ });
++
++test.each([
++  ['9.º bis', '9-bis'],
++  ['9 nonies', '9-nonies'],
++  ['9 qua\u0301ter', '9-quáter'],
++  ['  ART.09QUATER ', '9-quater'],
++  ['art 009 NOVIES', '9-novies'],
++  ['ARTI\u0301CULO 000ª', '0'],
++  ['art.0009007199254740993 VICIES', '9007199254740993-vicies'],
++  ['Ley 9/2020', null],
++  ['9 a 12', null],
++  ['9, 10 y 12', null],
++  ['9.1 a)', null],
++  ['9 apartado 2', null],
++  ['9 a)', null],
++  ['9 bis ter', null],
++  ['artículo9', null],
++  ['art9', null],
++  ['9. undecies', null],
++])('compatibilidad del artículo completo %j', (entrada, esperado) => {
++  expect(normalizeArticleNumber(entrada)).toBe(esperado);
++});

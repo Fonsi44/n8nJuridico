@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P3-CONFIANZA",
+  "rama": "codex/centro-confianza",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/centro-confianza",
+  "base_oid": "b1bae1d9253d06ece4d7bd9cd016b4601cff9d35",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 954,
+  "segundos_despierto": 954,
+  "lineas_diff": 988,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "dc409a003e13774ea12e622f5aef18e5396cd80dbe1ac0514fe98ad566739f4d",
+  "fin_utc": "2026-12-14T09:44:30.864Z"
+}
