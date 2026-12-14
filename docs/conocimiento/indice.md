@@ -3,6 +3,7 @@
 Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 
 - [[auditoria-cruzada]] — Auditoría cruzada, Codex audita a Claude (D33)
+- [[auditorias-claude]] — Auditorías de Claude pedidas por el coordinador Codex (Sonnet por push, Opus por tanda)
 - [[boe-api]] — API de legislación consolidada del BOE
 - [[calidad]] — Calidad del código con herramientas probadas (D27)
 - [[ci]] — Integración continua en GitHub Actions (T30)

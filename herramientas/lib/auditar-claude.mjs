@@ -1,0 +1,48 @@
+// NUEVO-PORQUE: propietario (14/12/2026): cerrar el ciclo sin Claude coordinador. Antes de cada push, un revisor
+// Claude Sonnet por integración de código; una vez al día, una auditoría Opus de la tanda. Reglas puras; la CLI es
+// ../auditar-claude.mjs.
+
+const TIPOS_CODIGO = /^(feat|fix|refactor|perf)(\(|:)/;
+const TARJETA = /^\w+\([^)]*\):\s*([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)[,: ]/;
+
+/** Commits de código de Codex en un `git log --format=%H%x1f%s%x1f%b%x1e`. */
+export function commitsAuditables(log) {
+  return log.split("\x1e").map((r) => r.trim()).filter(Boolean).map((registro) => {
+    const [sha, asunto = "", cuerpo = ""] = registro.split("\x1f");
+    return { sha: sha.trim(), asunto, cuerpo };
+  }).filter((c) => TIPOS_CODIGO.test(c.asunto) && /^Autor-codigo[ \t]*:[ \t]*codex[ \t]*$/im.test(c.cuerpo))
+    .map((c) => ({ sha: c.sha, asunto: c.asunto, tarjeta: TARJETA.exec(c.asunto)?.[1] ?? null }));
+}
+
+/** Lee la última línea no vacía: `VEREDICTO: P1=n P2=n P3=n`. Sin ella, inválido (y la CLI falla cerrada). */
+export function leerVeredicto(texto) {
+  const ultima = texto.trim().split("\n").at(-1)?.trim() ?? "";
+  const m = /^VEREDICTO: P1=(\d+) P2=(\d+) P3=(\d+)$/.exec(ultima);
+  return m ? { p1: Number(m[1]), p2: Number(m[2]), p3: Number(m[3]), valido: true } : { p1: 0, p2: 0, p3: 0, valido: false };
+}
+
+const COMUN = `Responde en español. Solo lectura: no edites, no comitees, no ejecutes tests pesados, migraciones ni nada con red.
+Nunca abras archivos .env*. Cita cada hallazgo con archivo:línea y la evidencia. P1 = rompe seguridad, datos o
+funcionalidad para el usuario; P2 = defecto real acotado; P3 = menor. No inventes: si no puedes comprobar algo, dilo.
+Termina con una única última línea exacta: VEREDICTO: P1=<n> P2=<n> P3=<n>`;
+
+/** Instrucción del revisor Sonnet de una integración: el código y el encargo, no la revisión de Codex. */
+export function instruccionRevisor({ repo, sha, tarjeta, recibo }) {
+  return `Eres auditor de código y seguridad del repo ${repo} (chat jurídico español verificable, TypeScript y Next.js,
+Postgres real). Audita el commit ${sha}${tarjeta ? ` (tarjeta ${tarjeta})` : ""}, integrado por Codex.
+Lee \`git -C ${repo} show ${sha}\`${recibo ? `, ${recibo}/ENCARGO.md y ${recibo}/RESULTADO.md` : ""} y la definición de la
+tarjeta en docs/superpowers/plans/. No leas REVISION.md: tu lectura debe ser independiente de la de Codex.
+Comprueba: cumple encargo y aceptación; autorización por recurso (404 a lo ajeno), secretos y datos de clientes;
+tests de comportamiento (no dobles que solo suben cobertura); migraciones contiguas y sin datos reales.
+${COMUN}`;
+}
+
+/** Instrucción de la auditoría Opus de una tanda: diseño y coherencia de todo el rango. */
+export function instruccionTanda({ repo, desde, hasta }) {
+  return `Eres el auditor jefe del repo ${repo} (chat jurídico español verificable). Audita la tanda ${desde}..${hasta}
+(\`git -C ${repo} log --oneline ${desde}..${hasta}\`), integrada por Codex. Busca lo que una revisión por commit no
+ve: decisiones de diseño contrarias a docs/superpowers/specs/ y a docs/DECISIONES.md, contratos rotos entre módulos,
+duplicación de una misma regla, deuda que bloqueará tarjetas siguientes y controles debilitados (ganchos, puerta del
+85 %, juez o baterías). Usa subagentes con model sonnet para leer en paralelo y quédate con sus conclusiones.
+${COMUN}`;
+}

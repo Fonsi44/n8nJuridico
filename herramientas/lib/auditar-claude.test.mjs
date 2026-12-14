@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { commitsAuditables, leerVeredicto, instruccionRevisor, instruccionTanda } from "./auditar-claude.mjs";
+
+const SEP = "\x1f";
+const linea = (sha, asunto, cuerpo = "") => [sha, asunto, cuerpo].join(SEP);
+
+test("solo se auditan los commits de código (feat, fix, refactor, perf) con el trailer de Codex", () => {
+  const log = [
+    linea("a1", "feat(cuenta): P1-INVITACION-UIB, mostrar", "Autor-codigo: codex"),
+    linea("b2", "docs(recibos): aprobar G-BARRIDO", "Autor-codigo: codex"),
+    linea("c3", "fix(pruebas): G-BARRIDO, serializar", "Autor-codigo: codex"),
+    linea("d4", "feat(herramientas): reloj despierto", ""),
+  ].join("\x1e");
+  assert.deepEqual(commitsAuditables(log).map((c) => c.sha), ["a1", "c3"]);
+  assert.equal(commitsAuditables(log)[0].tarjeta, "P1-INVITACION-UIB");
+  assert.equal(commitsAuditables("").length, 0);
+});
+
+test("el veredicto exige la línea final exacta; sin ella, falla cerrado", () => {
+  assert.deepEqual(leerVeredicto("…\nVEREDICTO: P1=0 P2=2 P3=1\n"), { p1: 0, p2: 2, p3: 1, valido: true });
+  assert.deepEqual(leerVeredicto("VEREDICTO: P1=1 P2=0 P3=0"), { p1: 1, p2: 0, p3: 0, valido: true });
+  assert.equal(leerVeredicto("todo bien").valido, false);
+  // un veredicto citado a mitad del texto no vale: debe ser la última línea no vacía
+  assert.equal(leerVeredicto("VEREDICTO: P1=0 P2=0 P3=0\nPero hay un P1 grave.").valido, false);
+});
+
+test("la instrucción del revisor da el código y el encargo, no la revisión de Codex", () => {
+  const t = instruccionRevisor({ repo: "/r", sha: "a1", tarjeta: "X-1", recibo: "docs/encargos/RECIBOS/20261214_X-1" });
+  assert.match(t, /git -C \/r show a1/);
+  assert.match(t, /ENCARGO\.md/);
+  assert.match(t, /No leas REVISION\.md/);
+  assert.match(t, /VEREDICTO: P1=<n> P2=<n> P3=<n>/);
+  const tanda = instruccionTanda({ repo: "/r", desde: "a0", hasta: "z9" });
+  assert.match(tanda, /a0\.\.z9/);
+  assert.match(tanda, /VEREDICTO: P1=<n> P2=<n> P3=<n>/);
+});
