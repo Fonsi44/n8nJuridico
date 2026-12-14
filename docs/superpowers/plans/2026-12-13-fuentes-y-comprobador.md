@@ -63,6 +63,10 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 2 · Comprobador de escritos y artículo a fecha
 
+> **Congelado (propietario, 14/12/2026):** F2-REFERENCIAS y F2-DIMENSIONES, con todas sus reparaciones, se detienen
+> tras cuatro vueltas (A-D) con defectos nuevos en cada una, hasta que el propietario y Claude replanteen su diseño.
+> Esperan F2-LITERALIDAD, F2-REVISION, D1-PLANTILLAS, I2-WORD, I2-NUBE-ESCRITOS, F6-V12 y P6-ENSAYO.
+
 - **F2-REFERENCIAS**: detectar referencias explícitas y abreviaturas de legislación estatal en un texto.
   «Art. 9» sin norma exige elección incluso con una candidata. Distinguir 9, 9 bis y 9.1 y conservar los rangos del original.
 - **F2-REFERENCIASB**: reparar la detección antes de consumirla en plantillas y en la revisión de escritos.
