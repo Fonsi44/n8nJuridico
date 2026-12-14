@@ -107,6 +107,8 @@ test("un encargo sin «Complejidad:» válida no está listo", () => {
 
 test("D22: las reglas mandan usar pjm desde el repo principal y context-mode para las salidas grandes", () => {
   assert.match(REGLAS, /context-mode es obligatorio/);
+  assert.match(REGLAS, /un solo bloque de código/);
+  assert.match(REGLAS, /filtra dentro del propio código/);
   assert.match(REGLAS, /ctx_execute/);
   assert.match(REGLAS, /cd \/Users\/fonsi\/Documents\/n8nJuridico && pjm (brief|search)/);
   assert.match(REGLAS, /tmp_codex\/salidas\//);

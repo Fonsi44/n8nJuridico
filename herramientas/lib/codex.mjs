@@ -40,6 +40,9 @@ const reglas = (reglasProducto) => `# Reglas del coordinador (valen para todo en
     Si además debe quedar en el recibo, redirígela a tmp_codex/salidas/<nombre>.txt. Nunca vuelques salidas enteras.
 8d. Los tests no dependen del .git del repositorio. Compruébalos también con GIT_DIR=/nonexistent.
 8e. Las herramientas de herramientas/ son Node puro y no importan TypeScript del producto.
+8f. Code mode (propietario, 14/12): cada llamada reenvía todo el contexto. Agrupa las órdenes de un paso
+    en un solo bloque de código, no una llamada por orden; y filtra dentro del propio código (contar, buscar,
+    resumir) para devolver solo la conclusión.
 ${reglasProducto}
 8h. Está prohibido llamar a la API de Anthropic.
 9. Antes de terminar ejecuta los tests y las comprobaciones que pida el encargo y copia su salida resumida.

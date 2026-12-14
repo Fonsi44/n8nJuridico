@@ -13,6 +13,9 @@ actualizado: 2026-12-14
   Si van por detrás, avisa y lanza en segundo plano `npm install -g context-mode@<npm>` y la actualización del
   plugin, como mucho cada 30 min (registro en `~/.cache/n8njuridico/ctx-actualizar.log`). Antes solo avisaba, y
   el 14/12 ambos seguían en la 2.2.14 con la 2.2.20 publicada. El check «copy» del doctor se ignora.
+- **Code mode de Codex**: astra 6.3 y sol 6.2 trabajan en `code_mode_only` (el modelo escribe JavaScript que llama a
+  las herramientas, cargadas bajo demanda), el patrón de «code execution with MCP» de Anthropic. La regla 8f de los
+  encargos y la mesa piden agrupar órdenes en un bloque y filtrar dentro de él.
 - **Consumo de Codex**: `node herramientas/consumo.mjs [--dia AAAA-MM-DD] [--desde HH:MM]`, por tipo de sesión. El
   14/12: 1.300 M de entrada, el 71 % del repo principal, con 121 k de contexto reenviado por llamada.
 
