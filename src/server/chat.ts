@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: valida las consultas y transmite el progreso y el resultado del pipeline.
 import { z } from 'zod';
+import { registrar } from '../core/registro';
 import type { RunQuestion } from '../pipeline/contrato';
 import type { Conversations } from './conversations';
 import { toSse } from './sse';
@@ -19,6 +20,14 @@ interface ChatDeps {
 
 const MAX_BODY_BYTES = 16 * 1024;
 type ChatBody = z.infer<typeof chatBody>;
+
+function registrarFallo(sitio: string) {
+  try {
+    registrar('error_inesperado', { sitio, clase: 'fallo' });
+  } catch {
+    // Un fallo de stderr no debe impedir la entrega del evento terminal.
+  }
+}
 
 function cuerpoExcesivo() {
   return Response.json({ message: 'El cuerpo no puede superar los 16 KiB' }, { status: 413 });
@@ -81,17 +90,28 @@ export function createChatHandler({ runQuestion, conversations, historyLimit = 6
         const emit = (event: string, data: unknown) => {
           if (!closed) controller.enqueue(encoder.encode(toSse(event, data)));
         };
+        let sitio = 'chat.createConversation';
         try {
           const id = conversationId ?? await conversations.createConversation();
+          sitio = 'chat.getHistory';
           const history = await conversations.getHistory(id, historyLimit);
+          sitio = 'chat.runQuestion';
           const answer = await runQuestion({ question, history }, (evento) => {
             if (evento.type === 'candidata' || evento.type === 'evidencia') return;
+            sitio = 'chat.stream';
             emit('progress', evento);
+            sitio = 'chat.runQuestion';
           });
+          sitio = 'chat.stream';
           const content = answer.kind === 'answer' ? answer.text : answer.message;
-          await conversations.appendExchange(id, question, content, answer);
+          try {
+            await conversations.appendExchange(id, question, content, answer);
+          } catch {
+            registrarFallo('chat.appendExchange');
+          }
           emit('final', { ...answer, conversationId: id });
         } catch {
+          registrarFallo(sitio);
           emit('error', { message: 'No se pudo completar la consulta' });
         } finally {
           if (!closed) controller.close();
