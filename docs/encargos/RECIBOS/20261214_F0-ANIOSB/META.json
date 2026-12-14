@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-ANIOSB",
+  "rama": "codex/f0-anios",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-anios",
+  "base_oid": "46299794e4059565971c57d57daeba7e264ea6c9",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 962,
+  "segundos_despierto": 962,
+  "lineas_diff": 202,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "451687852717d54195217b4a5b4416d97dfcf4490a42633325e88a55e020d781",
+  "fin_utc": "2026-12-14T22:48:55.807Z"
+}
