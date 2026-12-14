@@ -1,0 +1,1082 @@
+diff --git a/docs/evidencia/d4-portal-eipd-tecnica.md b/docs/evidencia/d4-portal-eipd-tecnica.md
+new file mode 100644
+index 0000000..67887a1
+--- /dev/null
++++ b/docs/evidencia/d4-portal-eipd-tecnica.md
+@@ -0,0 +1,78 @@
++# Preparaciones privadas del portal por asunto
++
++**EIPD propia pendiente**. Evidencia técnica del 14 de diciembre de 2026 sobre expedientes
++sintéticos de demostración. El único fin probado es guardar y consultar una solicitud o una
++referencia a un documento del asunto, y poder cancelar esa preparación. La confirmación
++se limita a la operación privada. Ningún estado habilita publicar, enviar o descargar.
++
++## Flujo y personas con acceso
++
++1. En `web/app/api/expedientes/[id]/portal/route.ts`, GET y POST obtienen la cuenta mediante
++   `conCuenta`. POST comprueba el origen y valida el cuerpo con `accionPortal`. Se exige una
++   confirmación por acción y un vencimiento UTC explícito por alta. El servidor genera el id.
++2. En `web/lib/despacho/portal.ts`, `conExpediente` mantiene bloqueados la pertenencia al
++   despacho y el expediente. Solo su creador con acceso vigente puede obtener el detalle.
++   El despacho procede del expediente y el autor de la sesión. En la misma transacción,
++   el servicio comprueba el alcance antes de reintentar o cancelar. Para entregar comprueba
++   el documento del asunto con bloqueo de lectura. El fichero permanece en el almacén local.
++3. Postgres aporta la hora después de los bloqueos. Una operación repetida con igual contenido,
++   vencimiento y alcance devuelve la misma preparación. Si cambió el alcance, el creador puede
++   cancelar la anterior con el alcance vigente mientras siga en plazo. La cancelación prevalece
++   sobre la caducidad y esta sobre el desfase. Vencer o cancelar conserva la fila.
++4. Cada transición escribe en `actividad` dentro de la transacción. Quienes pueden leer la ficha,
++   incluidos miembros asignados, ven el autor, la fecha y «Guardó una preparación privada del
++   portal.» o «Canceló una preparación privada del portal.». Pueden inferir que hubo una gestión.
++   El texto omite el título, el documento y el identificador de la preparación. Véanse
++   `web/lib/expedientes/permisos.ts` y `web/lib/expedientes/lectura.ts`.
++5. La respuesta de éxito contiene id, detalle, creación, vencimiento y estado, individualmente
++   o en una lista privada. El detalle existe en claro en la petición o respuesta autorizada
++   y en la memoria del proceso. `private, no-store` limita la caché HTTP. No se ha evaluado
++   la captura de pantallas, el dispositivo ni la configuración de trazas de un despliegue.
++
++## Almacenamiento y límites de protección
++
++En `web/migraciones/028_c_portal.sql` son visibles los UUID de preparación, despacho, expediente,
++autor, operación, acceso y documento opcional, el indicador de compartición y los instantes
++de creación, vencimiento y cancelación. La presencia del documento permite inferir la modalidad
++y enlazar registros. El tamaño del sobre también es observable.
++
++El sobre AES-256-GCM protege el tipo y el título de la solicitud o el tipo y la referencia
++al documento. Se deriva la subclave con HMAC-SHA256 y `portal/v1`. Se autentica la lista JSON
++ordenada de despacho, asunto, autor, preparación, operación, acceso, compartición, documento
++o nulo y vencimiento UTC. Creación y cancelación quedan fuera del contexto autenticado.
++Sus restricciones SQL no protegen contra toda manipulación por un administrador de la base.
++
++La clave local del asunto reside en `claves_documentos`, en la misma base que los sobres.
++El acceso conjunto a la clave y la tabla permite descifrar. Otras funciones comparten la
++clave o sus derivadas. Su pérdida afecta a más datos del asunto. La comprobación de existencia
++evita regenerarla desde el portal cuando hay datos protegidos. No comprueba la integridad de
++los demás servicios ni aporta custodia independiente, recuperación o rotación. Véanse
++`web/lib/documentos/registro.ts` y `web/lib/integraciones/cifrado.ts`.
++
++## Pruebas y resultados observados
++
++En `web/pruebas/despacho-portal.test.ts` se ejecutaron los manejadores y el servicio contra
++Postgres en un esquema aleatorio desechable. Para HTTP se sustituyó únicamente la lectura
++de sesión. No se probó el inicio de sesión en navegador.
++
++| Riesgo | Prueba del archivo y resultado |
++| --- | --- |
++| Cruce entre asuntos | «028 repetible» rechazó claves cruzadas, duplicados e intervalos inválidos. «leer en vacío» comprobó la cascada aislada y conservó el otro asunto. |
++| Acceso indebido | «sesión, origen» obtuvo 401, 403 y 400 sin altas. «404 antes de alcance» verificó la actividad completa del miembro, la denegación del detalle y la retirada del creador. |
++| Escritura obsoleta o repetida | «cambio concurrente» obtuvo 409. «doble alta» observó una fila y una actividad por transición. «estado en el límite» y «reintento caducado» comprobaron igualdad, caducidad y ausencia de reactivación. |
++| Exposición o alteración del contenido | «pedir y entregar por HTTP» verificó respuestas exactas, sobres y PDF intacto. «trasplante» obtuvo 503 sin lista parcial. «fallo de actividad» verificó la reversión de alta y cancelación. |
++| Pérdida de clave | «sin clave» y «un parte manual» obtuvieron 503 sin regeneración ni actividad nueva. Se ensayaron preparaciones, PDF, horas, correos, clientes y sus orígenes, fichas y decisiones de conflicto. Las pruebas «solo cuenta» distinguieron DOCX y reunión cifrados de columnas nulas. |
++
++## Decisiones y funciones pendientes
++
++El propietario debe resolver identificación y verificación del destinatario, política de acceso,
++duración y conservación, revisión legal y EIPD propia antes de abrir el portal o usar datos
++reales. El instante propuesto no establece un plazo legal ni una política de retención.
++
++Quedan fuera las interfaces interna y de cliente, el contrato de acceso por enlace caducable,
++su emisión y canje, la entrega y recepción externas, la revocación del acceso externo, los
++procedimientos de derechos, retención y borrado, incluidas las copias. La cascada ensayada
++solo demuestra integridad referencial. Falta la aprobación vinculada al contenido final por
++la puerta del motor. El contrato de `web/contratos/salidas.ts` cubre agenda y escrito y
++`web/config/motor.ts` carece de adaptador de portal. Esta evidencia no dictamina licitud
++ni acepta riesgo residual.
+diff --git a/web/app/api/expedientes/[id]/portal/route.ts b/web/app/api/expedientes/[id]/portal/route.ts
+new file mode 100644
+index 0000000..3e97cc8
+--- /dev/null
++++ b/web/app/api/expedientes/[id]/portal/route.ts
+@@ -0,0 +1,35 @@
++import {
++  accionPortal,
++  ConflictoPortal,
++  leerPortal,
++  operarPortal,
++} from "../../../../../lib/despacho/portal";
++import { conCuenta } from "../../../../../lib/expedientes/api";
++import { identificador } from "../../../../../lib/expedientes/contrato";
++import { cuerpo, fallo, json } from "../../../../../lib/http";
++
++type Ruta = { params: Promise<{ id: string }> };
++const invalida = () => fallo("Revise los datos de la preparación.");
++
++export function GET(req: Request, { params }: Ruta) {
++  return conCuenta(req, async (cuenta) => {
++    const id = identificador.safeParse((await params).id);
++    if (!id.success) return invalida();
++    return json(await leerPortal({ cuenta, expediente: id.data }));
++  });
++}
++
++export function POST(req: Request, { params }: Ruta) {
++  return conCuenta(req, async (cuenta) => {
++    const id = identificador.safeParse((await params).id);
++    const entrada = await cuerpo(req, accionPortal);
++    if (!id.success || !entrada) return invalida();
++    try {
++      return json(await operarPortal({ cuenta, expediente: id.data }, entrada));
++    } catch (e) {
++      if (e instanceof ConflictoPortal)
++        return fallo("Revise la preparación y su vencimiento.", 409);
++      throw e;
++    }
++  });
++}
+diff --git a/web/lib/despacho/portal.ts b/web/lib/despacho/portal.ts
+new file mode 100644
+index 0000000..a18a3ea
+--- /dev/null
++++ b/web/lib/despacho/portal.ts
+@@ -0,0 +1,245 @@
++import { createHmac, randomUUID } from "node:crypto";
++import type { PoolClient } from "pg";
++import { z } from "zod";
++import { tituloDocumento } from "../documentos/contrato";
++import { claveDe } from "../documentos/registro";
++import type { Asunto } from "../documentos/repositorio";
++import type { Carpeta } from "../expedientes/contrato";
++import { comprobarAlcance } from "../expedientes/escritura";
++import { conExpediente, registrar, RecursoAusente } from "../expedientes/permisos";
++import { cifrar, descifrar } from "../integraciones/cifrado";
++
++export class ConflictoPortal extends Error {}
++
++const uuid = z.uuid().toLowerCase();
++const alcance = {
++  accesoEsperado: uuid,
++  compartidoEsperado: z.boolean(),
++  confirmada: z.literal(true),
++};
++const vence = z.string().refine((valor) => new Date(valor).toJSON() === valor);
++const alta = { ...alcance, operacionId: uuid, vence };
++export const accionPortal = z.discriminatedUnion("accion", [
++  z.strictObject({ accion: z.literal("pedir"), ...alta, titulo: tituloDocumento }),
++  z.strictObject({ accion: z.literal("entregar"), ...alta, documentoId: uuid }),
++  z.strictObject({ accion: z.literal("cancelar"), ...alcance, id: uuid }),
++]);
++type Alta = Exclude<z.infer<typeof accionPortal>, { accion: "cancelar" }>;
++
++const detallePortal = z.discriminatedUnion("tipo", [
++  z.strictObject({ tipo: z.literal("pedir"), titulo: tituloDocumento }),
++  z.strictObject({ tipo: z.literal("entregar"), documentoId: uuid }),
++]);
++type Detalle = z.infer<typeof detallePortal>;
++type Alcance = Pick<Carpeta, "acceso" | "compartido">;
++type Metadatos = Alcance & {
++  id: string;
++  operacion_id: string;
++  documento_id: string | null;
++  vence: Date;
++};
++type Fila = Metadatos & { creada: Date; cancelada: Date | null; detalle_cifrado: Buffer };
++
++function cambio(anterior: Alcance, actual: Alcance) {
++  return anterior.acceso !== actual.acceso || anterior.compartido !== actual.compartido;
++}
++
++// Lectura, alta y cancelación comparten el mismo límite exclusivo.
++function haVencido(fin: Date, ahora: Date) {
++  return ahora >= fin;
++}
++
++export function estadoPortal(
++  fila: Pick<Fila, "cancelada" | "vence" | keyof Alcance>,
++  actual: Alcance,
++  ahora: Date,
++) {
++  if (fila.cancelada) return "cancelada";
++  if (haVencido(fila.vence, ahora)) return "caducada";
++  if (cambio(fila, actual)) return "desfasada";
++  return "privada";
++}
++
++const propio = "despacho_id=$1 AND expediente_id=$2 AND autor_id=$3";
++
++// La clave es común al asunto. Ni la visibilidad actual ni el autor limitan esta comprobación.
++async function hayDatosProtegidos(c: PoolClient, expediente: string) {
++  const { rows } = await c.query<{ existen: boolean }>(
++    `SELECT EXISTS (SELECT 1 FROM preparaciones_portal WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM documentos WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM correos WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM origenes_cliente WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM clientes WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM fichas_asunto WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM decisiones_conflicto WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM partes_horas WHERE expediente_id=$1)
++      OR EXISTS (SELECT 1 FROM borradores WHERE expediente_id=$1 AND docx_cifrado IS NOT NULL)
++      OR EXISTS (SELECT 1 FROM enlaces_salida WHERE expediente_id=$1 AND reunion_cifrada IS NOT NULL)
++      AS existen`,
++    [expediente],
++  );
++  return rows[0].existen;
++}
++
++async function contexto(c: PoolClient, ficha: Carpeta, autor: string) {
++  const {
++    rows: [fila],
++  } = await c.query<{ despacho_id: string; clave: Buffer | null }>(
++    `SELECT despacho_id, (SELECT clave FROM claves_documentos WHERE expediente_id=e.id FOR SHARE) AS clave
++     FROM expedientes e WHERE id=$1`,
++    [ficha.id],
++  );
++  if (!fila.clave && (await hayDatosProtegidos(c, ficha.id))) throw Error();
++  return { c, ficha, ids: [fila.despacho_id, ficha.id, autor.toLowerCase()], clave: fila.clave };
++}
++type Contexto = Awaited<ReturnType<typeof contexto>>;
++
++function subclave(clave: Buffer) {
++  return createHmac("sha256", clave).update("portal/v1").digest();
++}
++
++function autenticado(ctx: Contexto, fila: Metadatos) {
++  return JSON.stringify([
++    ...ctx.ids,
++    fila.id,
++    fila.operacion_id,
++    fila.acceso,
++    fila.compartido,
++    fila.documento_id,
++    fila.vence.toISOString(),
++  ]);
++}
++
++function abrir(ctx: Contexto, fila: Fila) {
++  if (!ctx.clave) throw Error();
++  const texto = descifrar(fila.detalle_cifrado, subclave(ctx.clave), autenticado(ctx, fila));
++  const detalle = detallePortal.parse(JSON.parse(texto));
++  if ((detalle.tipo === "entregar" ? detalle.documentoId : null) !== fila.documento_id)
++    throw Error();
++  return detalle;
++}
++
++function vista(ctx: Contexto, fila: Fila, detalle: Detalle, ahora: Date) {
++  return {
++    id: fila.id,
++    detalle,
++    creada: fila.creada.toISOString(),
++    vence: fila.vence.toISOString(),
++    estado: estadoPortal(fila, ctx.ficha, ahora),
++  };
++}
++
++async function reloj(c: PoolClient) {
++  const { rows } = await c.query<{ ahora: Date }>("SELECT clock_timestamp() AS ahora");
++  return rows[0].ahora;
++}
++
++export function leerPortal(a: Asunto) {
++  return conExpediente(a.cuenta, a.expediente, async (c, ficha) => {
++    if (!ficha.propio) throw new RecursoAusente();
++    const ctx = await contexto(c, ficha, a.cuenta.id);
++    const { rows } = await c.query<Fila>(
++      `SELECT * FROM preparaciones_portal WHERE ${propio} ORDER BY creada DESC, id ASC`,
++      ctx.ids,
++    );
++    const ahora = await reloj(c);
++    return { preparaciones: rows.map((fila) => vista(ctx, fila, abrir(ctx, fila), ahora)) };
++  });
++}
++
++async function cancelar(ctx: Contexto, id: string) {
++  const parametros = [...ctx.ids, id];
++  const {
++    rows: [fila],
++  } = await ctx.c.query<Fila>(
++    `SELECT * FROM preparaciones_portal WHERE ${propio} AND id=$4 FOR UPDATE`,
++    parametros,
++  );
++  if (!fila) throw new RecursoAusente();
++  const detalle = abrir(ctx, fila);
++  const ahora = await reloj(ctx.c);
++  if (!fila.cancelada) {
++    if (haVencido(fila.vence, ahora)) throw new ConflictoPortal();
++    await ctx.c.query(`UPDATE preparaciones_portal SET cancelada=$5 WHERE ${propio} AND id=$4`, [
++      ...parametros,
++      ahora,
++    ]);
++    fila.cancelada = ahora;
++    await registrar(ctx.c, ctx.ficha.id, ctx.ids[2], "Canceló una preparación privada del portal.");
++  }
++  return vista(ctx, fila, detalle, ahora);
++}
++
++async function guardar(ctx: Contexto, datos: Alta) {
++  const detalle: Detalle =
++    datos.accion === "pedir"
++      ? { tipo: "pedir", titulo: datos.titulo }
++      : { tipo: "entregar", documentoId: datos.documentoId };
++  const {
++    rows: [previa],
++  } = await ctx.c.query<Fila>(
++    `SELECT * FROM preparaciones_portal WHERE ${propio} AND operacion_id=$4`,
++    [...ctx.ids, datos.operacionId],
++  );
++  const ahora = await reloj(ctx.c);
++  if (previa) {
++    const original = abrir(ctx, previa);
++    if (
++      cambio(previa, ctx.ficha) ||
++      previa.vence.toISOString() !== datos.vence ||
++      JSON.stringify(original) !== JSON.stringify(detalle)
++    )
++      throw new ConflictoPortal();
++    return vista(ctx, previa, original, ahora);
++  }
++
++  const fin = new Date(datos.vence);
++  if (haVencido(fin, ahora)) throw new ConflictoPortal();
++  const meta = {
++    id: randomUUID(),
++    operacion_id: datos.operacionId,
++    acceso: ctx.ficha.acceso,
++    compartido: ctx.ficha.compartido,
++    documento_id: detalle.tipo === "entregar" ? detalle.documentoId : null,
++    vence: fin,
++  };
++  const clave = ctx.clave ?? (await claveDe(ctx.c, ctx.ficha.id));
++  const sobre = cifrar(JSON.stringify(detalle), subclave(clave), autenticado(ctx, meta));
++  const {
++    rows: [fila],
++  } = await ctx.c.query<Fila>(
++    `INSERT INTO preparaciones_portal
++      (despacho_id,expediente_id,autor_id,id,operacion_id,acceso,compartido,documento_id,creada,vence,detalle_cifrado)
++     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
++    [
++      ...ctx.ids,
++      meta.id,
++      meta.operacion_id,
++      meta.acceso,
++      meta.compartido,
++      meta.documento_id,
++      ahora,
++      fin,
++      sobre,
++    ],
++  );
++  await registrar(ctx.c, ctx.ficha.id, ctx.ids[2], "Guardó una preparación privada del portal.");
++  return vista(ctx, fila, detalle, ahora);
++}
++
++export function operarPortal(a: Asunto, entrada: unknown) {
++  return conExpediente(a.cuenta, a.expediente, async (c, ficha) => {
++    if (!ficha.propio) throw new RecursoAusente();
++    const datos = accionPortal.parse(entrada);
++    comprobarAlcance(ficha, datos);
++    if (datos.accion === "entregar") {
++      const documento = await c.query(
++        "SELECT 1 FROM documentos WHERE expediente_id=$1 AND id=$2 FOR SHARE",
++        [ficha.id, datos.documentoId],
++      );
++      if (!documento.rowCount) throw new RecursoAusente();
++    }
++    const ctx = await contexto(c, ficha, a.cuenta.id);
++    return datos.accion === "cancelar" ? cancelar(ctx, datos.id) : guardar(ctx, datos);
++  });
++}
+diff --git a/web/migraciones/028_c_portal.sql b/web/migraciones/028_c_portal.sql
+new file mode 100644
+index 0000000..af3aecc
+--- /dev/null
++++ b/web/migraciones/028_c_portal.sql
+@@ -0,0 +1,19 @@
++CREATE TABLE preparaciones_portal (
++  id uuid PRIMARY KEY,
++  despacho_id uuid NOT NULL,
++  expediente_id uuid NOT NULL,
++  autor_id uuid NOT NULL REFERENCES cuentas,
++  operacion_id uuid NOT NULL,
++  acceso uuid NOT NULL,
++  documento_id uuid,
++  compartido boolean NOT NULL,
++  creada timestamptz NOT NULL,
++  vence timestamptz NOT NULL,
++  cancelada timestamptz,
++  detalle_cifrado bytea NOT NULL,
++  FOREIGN KEY (despacho_id, expediente_id) REFERENCES expedientes(despacho_id, id) ON DELETE CASCADE,
++  FOREIGN KEY (expediente_id, documento_id) REFERENCES documentos(expediente_id, id),
++  UNIQUE (despacho_id, expediente_id, autor_id, operacion_id),
++  CHECK (vence > creada),
++  CHECK (cancelada IS NULL OR (creada <= cancelada AND cancelada < vence))
++);
+diff --git a/web/pruebas/despacho-portal.test.ts b/web/pruebas/despacho-portal.test.ts
+new file mode 100644
+index 0000000..eb07e97
+--- /dev/null
++++ b/web/pruebas/despacho-portal.test.ts
+@@ -0,0 +1,675 @@
++import { createHmac, randomUUID } from "node:crypto";
++import { afterAll, beforeAll, expect, test, vi } from "vitest";
++import { transaccion } from "../lib/bd/conexion";
++import { migrar } from "../lib/bd/migraciones";
++import { local } from "../lib/documentos/local";
++import { crearExpediente, modificarExpediente } from "../lib/expedientes/escritura";
++import { aleatorio, prepararEsquema } from "./aislamiento";
++import { conAsunto } from "./integraciones";
++import { pdfDePrueba } from "./archivos";
++
++import { cuentaActual, type Cuenta } from "../lib/cuenta/sesion";
++import { leerExpediente } from "../lib/expedientes/lectura";
++import { cifrar, descifrar } from "../lib/integraciones/cifrado";
++import { operarHoras } from "../lib/despacho/horas";
++import {
++  accionPortal,
++  ConflictoPortal,
++  estadoPortal,
++  leerPortal,
++  operarPortal,
++} from "../lib/despacho/portal";
++import { GET, POST } from "../app/api/expedientes/[id]/portal/route";
++import { readFile } from "node:fs/promises";
++import { join } from "node:path";
++
++vi.mock("../lib/cuenta/sesion", () => ({ cuentaActual: vi.fn() }));
++
++const pesada = { timeout: 35_000 };
++let limpiar: () => Promise<void>;
++beforeAll(async () => {
++  limpiar = await prepararEsquema(aleatorio());
++}, 35_000);
++afterAll(() => limpiar?.(), 35_000);
++
++const sql = (texto: string, valores: unknown[] = []) => transaccion((c) => c.query(texto, valores));
++const titulo = "Justificante reservado";
++const vence = "2099-12-31T23:59:59.999Z";
++const alcance = ({ acceso, compartido }: { acceso: string; compartido: boolean }) => ({
++  accesoEsperado: acceso,
++  compartidoEsperado: compartido,
++  confirmada: true,
++});
++type Caso = Awaited<ReturnType<typeof conAsunto>>;
++const pedir = ({ carpeta }: Caso) => ({
++  ...alcance(carpeta),
++  accion: "pedir",
++  operacionId: randomUUID(),
++  titulo,
++  vence,
++});
++const entregar = ({ carpeta }: Caso, documentoId: string) => ({
++  ...alcance(carpeta),
++  accion: "entregar",
++  operacionId: randomUUID(),
++  documentoId,
++  vence,
++});
++const cancelar = ({ carpeta }: Caso, id: string) => ({
++  ...alcance(carpeta),
++  accion: "cancelar",
++  id,
++});
++
++async function documento(caso: Caso) {
++  const bytes = await pdfDePrueba();
++  const { ficha } = await local.guardar(caso.asunto, { ...caso.alcance, titulo: null }, bytes);
++  return { ficha, bytes };
++}
++
++test("028 repetible, nulabilidad, claves, operación única e intervalos", pesada, async () => {
++  expect(await migrar()).toEqual([]);
++  const columnas = await sql(`SELECT column_name FROM information_schema.columns
++    WHERE table_schema=current_schema() AND table_name='preparaciones_portal' AND is_nullable='YES'
++    ORDER BY column_name`);
++  expect(columnas.rows.map((r) => r.column_name)).toEqual(["cancelada", "documento_id"]);
++  const a = await conAsunto();
++  const b = await conAsunto();
++  const otro = await crearExpediente(a.cuenta, { nombre: "Otro" });
++  const { ficha } = await documento(a);
++  const fila = {
++    id: randomUUID(),
++    op: randomUUID(),
++    autor: a.cuenta.id,
++    origen: a.carpeta.id,
++    expediente: a.carpeta.id,
++    doc: ficha.id,
++    fin: "2030-01-03",
++    cancelada: null as string | null,
++  };
++  function insertar(cambios: Partial<typeof fila>) {
++    const f = { ...fila, id: randomUUID(), op: randomUUID(), ...cambios };
++    return sql(
++      `INSERT INTO preparaciones_portal
++      (id,despacho_id,expediente_id,autor_id,operacion_id,acceso,documento_id,compartido,creada,vence,cancelada,detalle_cifrado)
++      SELECT $1,despacho_id,$2,$3,$4,acceso,$5,false,'2030-01-02',$6,$7,'prueba'
++      FROM expedientes WHERE id=$8`,
++      [f.id, f.expediente, f.autor, f.op, f.doc, f.fin, f.cancelada, f.origen],
++    );
++  }
++  await insertar(fila);
++  await insertar({ cancelada: "2030-01-02" });
++  await insertar({ op: fila.op, autor: b.cuenta.id });
++  for (const cambios of [{ id: fila.id }, { op: fila.op }])
++    await expect(insertar(cambios)).rejects.toMatchObject({ code: "23505" });
++  for (const cambios of [
++    { autor: randomUUID() },
++    { origen: b.carpeta.id },
++    { expediente: otro.id },
++    { doc: randomUUID() },
++  ])
++    await expect(insertar(cambios)).rejects.toMatchObject({ code: "23503" });
++  for (const cambios of [
++    { fin: "2030-01-02" },
++    { fin: "2030-01-01" },
++    { cancelada: "2030-01-01" },
++    { cancelada: fila.fin },
++  ])
++    await expect(insertar(cambios)).rejects.toMatchObject({ code: "23514" });
++});
++
++test(
++  "leer en vacío no crea clave, alta concurrente única y cascada aislada del asunto",
++  pesada,
++  async () => {
++    const a = await conAsunto();
++    const b = await conAsunto();
++    const otra = await operarPortal(b.asunto, pedir(b));
++    const ids = [a.carpeta.id];
++    const claves = () => sql("SELECT 1 FROM claves_documentos WHERE expediente_id=$1", ids);
++    expect(await leerPortal(a.asunto)).toEqual({ preparaciones: [] });
++    expect((await claves()).rowCount).toBe(0);
++    const datos = pedir(a);
++    const guardar = () => operarPortal(a.asunto, datos);
++    const [una, dos] = await Promise.all([guardar(), guardar()]);
++    expect(una).toEqual(dos);
++    expect((await claves()).rowCount).toBe(1);
++    expect(await leerPortal(a.asunto)).toEqual({ preparaciones: [una] });
++    await sql("DELETE FROM actividad WHERE expediente_id=$1", ids);
++    await sql("DELETE FROM claves_documentos WHERE expediente_id=$1", ids);
++    await sql("DELETE FROM expedientes WHERE id=$1", ids);
++    expect((await sql("SELECT 1 FROM preparaciones_portal WHERE id=$1", [una.id])).rowCount).toBe(
++      0,
++    );
++    expect(await leerPortal(b.asunto)).toEqual({ preparaciones: [otra] });
++  },
++);
++
++function api({ cuenta, expediente }: { cuenta: Cuenta | null; expediente: string }) {
++  const params = Promise.resolve({ id: expediente });
++  const url = "https://ejemplo.test/api/expedientes/" + expediente + "/portal";
++  return {
++    get() {
++      vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++      return GET(new Request(url), { params });
++    },
++    post(datos: unknown, origin = "https://ejemplo.test") {
++      vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++      return POST(
++        new Request(url, {
++          method: "POST",
++          headers: { origin, "content-type": "application/json" },
++          body: JSON.stringify(datos),
++        }),
++        { params },
++      );
++    },
++  };
++}
++
++const ausente = "No se encontró el elemento solicitado. Revise sus expedientes.";
++const invalida = "Revise los datos de la preparación.";
++const conflicto = "Revise la preparación y su vencimiento.";
++const interno = "No se ha podido abrir el expediente. Vuelva a intentarlo.";
++const guardo = "Guardó una preparación privada del portal.";
++const cancelo = "Canceló una preparación privada del portal.";
++const creada = "Creó el expediente privado.";
++
++async function respuesta(p: Promise<Response>, codigo: number, esperado: unknown) {
++  const r = await p;
++  expect(r.status).toBe(codigo);
++  expect(r.headers.get("cache-control")).toBe("private, no-store");
++  expect(r.headers.get("content-type")).toContain("application/json");
++  const cuerpo = await r.json();
++  expect(cuerpo).toEqual(typeof esperado === "string" ? { message: esperado } : esperado);
++  return cuerpo;
++}
++const eventos = async (a: Caso) =>
++  (await leerExpediente(a.cuenta, a.carpeta.id)).actividad.map((e) => e.detalle);
++async function instantanea(a: Caso) {
++  const leer = async (tabla: string) =>
++    (await sql(`SELECT * FROM ${tabla} WHERE expediente_id=$1 ORDER BY 1`, [a.carpeta.id])).rows;
++  return {
++    claves: await leer("claves_documentos"),
++    preparaciones: await leer("preparaciones_portal"),
++    actividad: await leer("actividad"),
++    documentos: await leer("documentos"),
++  };
++}
++
++test("sesión, origen, parámetros y cuerpos estrictos sin efectos", pesada, async () => {
++  const a = await conAsunto();
++  const previo = await instantanea(a);
++  const ruta = api(a.asunto);
++  const sin = api({ ...a.asunto, cuenta: null });
++  const mal = api({ ...a.asunto, expediente: "incorrecto" });
++  const datos = pedir(a);
++  await respuesta(sin.get(), 401, "Inicie sesión para acceder a la mesa.");
++  await respuesta(sin.post(datos), 401, "Inicie sesión para acceder a la mesa.");
++  await respuesta(
++    ruta.post(datos, "https://otro.test"),
++    403,
++    "Vuelva a abrir el expediente desde la mesa.",
++  );
++  await respuesta(mal.get(), 400, invalida);
++  await respuesta(mal.post(datos), 400, invalida);
++  const baja = cancelar(a, randomUUID());
++  const entrega = entregar(a, randomUUID());
++  const invalidos = [
++    null,
++    {},
++    { ...datos, accion: "publicar" },
++    { ...datos, titulo: " " },
++    { ...datos, titulo: "a".repeat(121) },
++    { ...datos, titulo: "a\u200bb" },
++    { ...datos, operacionId: "x" },
++    { ...datos, operacionId: undefined },
++    { ...datos, documentoId: randomUUID() },
++    { ...entrega, titulo },
++    { ...entrega, documentoId: "x" },
++    { ...baja, id: "x" },
++    { ...baja, vence },
++    { ...baja, operacionId: randomUUID() },
++    ...[
++      undefined,
++      "no",
++      "2025-02-29T00:00:00.000Z",
++      "2099-12-31T23:59:59Z",
++      "2099-12-31T23:59:59.999+00:00",
++    ].map((vence) => ({ ...datos, vence })),
++    ...[datos, baja, entrega].flatMap((d) => [
++      { ...d, confirmada: false },
++      { ...d, confirmada: undefined },
++      { ...d, accesoEsperado: "x" },
++      { ...d, accesoEsperado: undefined },
++      { ...d, compartidoEsperado: undefined },
++      { ...d, compartidoEsperado: 1 },
++      ...["bytes", "contacto", "usuario", "despacho", "estado", "enlace"].map((k) => ({
++        ...d,
++        [k]: "dato",
++      })),
++    ]),
++  ];
++  for (const entrada of invalidos) {
++    expect(accionPortal.safeParse(entrada).success).toBe(false);
++    await respuesta(ruta.post(entrada), 400, invalida);
++  }
++  await expect(operarPortal(a.asunto, { ...datos, extra: true })).rejects.toThrow();
++  await respuesta(ruta.post({ ...datos, vence: "2001-01-01T00:00:00.000Z" }), 409, conflicto);
++  await respuesta(ruta.post(entrega), 404, ausente);
++  await respuesta(ruta.post(baja), 404, ausente);
++  expect(await instantanea(a)).toEqual(previo);
++});
++
++test("estado en el límite exacto y precedencia sobre el desfase", () => {
++  const actual = { acceso: randomUUID(), compartido: false };
++  const fila = { ...actual, vence: new Date(1000), cancelada: null };
++  expect(estadoPortal(fila, actual, new Date(999))).toBe("privada");
++  expect(estadoPortal(fila, actual, new Date(1000))).toBe("caducada");
++  expect(estadoPortal(fila, actual, new Date(1001))).toBe("caducada");
++  for (const cambio of [
++    { ...actual, acceso: randomUUID() },
++    { ...actual, compartido: true },
++  ]) {
++    expect(estadoPortal(fila, cambio, new Date(999))).toBe("desfasada");
++    expect(estadoPortal(fila, cambio, new Date(1000))).toBe("caducada");
++    expect(estadoPortal({ ...fila, cancelada: new Date(999) }, cambio, new Date(1001))).toBe(
++      "cancelada",
++    );
++  }
++});
++
++async function sobre(id: string, fecha?: string) {
++  const {
++    rows: [r],
++  } = await sql(
++    `SELECT p.*, k.clave FROM preparaciones_portal p
++    JOIN claves_documentos k USING(expediente_id) WHERE p.id=$1`,
++    [id],
++  );
++  const clave = createHmac("sha256", r.clave).update("portal/v1").digest();
++  const contexto = JSON.stringify([
++    r.despacho_id,
++    r.expediente_id,
++    r.autor_id,
++    id,
++    r.operacion_id,
++    r.acceso,
++    r.compartido,
++    r.documento_id,
++    fecha ?? r.vence.toISOString(),
++  ]);
++  return { clave, contexto, bytes: r.detalle_cifrado as Buffer };
++}
++
++test(
++  "pedir y entregar por HTTP sin URL ni bytes, sobre autenticado, orden y reintentos",
++  pesada,
++  async () => {
++    const a = await conAsunto();
++    const original = await documento(a);
++    const id = original.ficha.id;
++    const datos = pedir(a);
++    const ruta = api({ ...a.asunto, expediente: a.carpeta.id.toUpperCase() });
++    const patron = {
++      id: expect.stringMatching(/^[a-f0-9-]{36}$/),
++      creada: expect.stringMatching(/\.\d{3}Z$/),
++      vence,
++      estado: "privada",
++    };
++    const una = await respuesta(
++      ruta.post({
++        ...datos,
++        titulo: "  " + titulo + " ",
++        accesoEsperado: datos.accesoEsperado.toUpperCase(),
++        operacionId: datos.operacionId.toUpperCase(),
++      }),
++      200,
++      { ...patron, detalle: { tipo: "pedir", titulo } },
++    );
++    expect(una.id).not.toBe(datos.operacionId);
++    await respuesta(ruta.post(datos), 200, una);
++    const entrega = entregar(a, id);
++    const dos = await respuesta(ruta.post({ ...entrega, documentoId: id.toUpperCase() }), 200, {
++      ...patron,
++      detalle: { tipo: "entregar", documentoId: id },
++    });
++    await respuesta(ruta.post(entrega), 200, dos);
++    for (const ficha of [una, dos]) {
++      const { clave, contexto, bytes } = await sobre(ficha.id);
++      expect(bytes.includes(titulo)).toBe(false);
++      expect(JSON.parse(descifrar(bytes, clave, contexto))).toEqual(ficha.detalle);
++    }
++    for (const cambio of [
++      { ...datos, titulo: "otro" },
++      { ...datos, vence: "2098-01-01T00:00:00.000Z" },
++      { ...entrega, operacionId: datos.operacionId },
++    ])
++      await respuesta(ruta.post(cambio), 409, conflicto);
++    const tercera = await operarPortal(a.asunto, pedir(a));
++    const empate = "2020-01-01T00:00:00.000Z";
++    await sql("UPDATE preparaciones_portal SET creada=$1 WHERE id IN ($2,$3)", [
++      empate,
++      una.id,
++      dos.id,
++    ]);
++    const orden = [una, dos]
++      .map((f) => ({ ...f, creada: empate }))
++      .sort((x, y) => x.id.localeCompare(y.id));
++    await respuesta(ruta.get(), 200, { preparaciones: [tercera, ...orden] });
++    expect(await local.abrir(a.asunto, id)).toEqual(original);
++    expect((await eventos(a)).slice(0, 3)).toEqual([guardo, guardo, guardo]);
++  },
++);
++
++test("doble alta y cancelación simultáneas, repetir no reactiva ni registra", pesada, async () => {
++  const a = await conAsunto();
++  const datos = pedir(a);
++  const operar = (entrada: unknown) => operarPortal(a.asunto, entrada);
++  const [una, dos] = await Promise.all([operar(datos), operar(datos)]);
++  expect(dos).toEqual(una);
++  const baja = cancelar(a, una.id);
++  const cancelada = { ...una, estado: "cancelada" };
++  expect(await Promise.all([operar(baja), operar(baja)])).toEqual([cancelada, cancelada]);
++  const previa = await instantanea(a);
++  await respuesta(api(a.asunto).post({ ...baja, id: una.id.toUpperCase() }), 200, cancelada);
++  expect(await operar(datos)).toEqual(cancelada);
++  expect(await instantanea(a)).toEqual(previa);
++  expect(await eventos(a)).toEqual([cancelo, guardo, creada]);
++});
++
++test("reintento caducado conserva la preparación, no se puede cancelar", pesada, async () => {
++  const a = await conAsunto();
++  const datos = pedir(a);
++  const ficha = await operarPortal(a.asunto, datos);
++  const antes = "2001-01-01T00:00:00.000Z";
++  const fin = "2002-01-01T00:00:00.000Z";
++  const { clave, contexto } = await sobre(ficha.id, fin);
++  await sql("UPDATE preparaciones_portal SET creada=$2,vence=$3,detalle_cifrado=$4 WHERE id=$1", [
++    ficha.id,
++    antes,
++    fin,
++    cifrar(JSON.stringify(ficha.detalle), clave, contexto),
++  ]);
++  const caducada = { ...ficha, creada: antes, vence: fin, estado: "caducada" };
++  const ruta = api(a.asunto);
++  await respuesta(ruta.post({ ...datos, vence: fin }), 200, caducada);
++  await respuesta(ruta.get(), 200, { preparaciones: [caducada] });
++  await respuesta(ruta.post(cancelar(a, ficha.id)), 409, conflicto);
++  await expect(operarPortal(a.asunto, datos)).rejects.toBeInstanceOf(ConflictoPortal);
++  expect(await eventos(a)).toEqual([guardo, creada]);
++});
++
++test(
++  "404 antes de alcance, 409 antes de reintento y cancelación con acceso vigente",
++  pesada,
++  async () => {
++    const a = await conAsunto();
++    const { cuenta: miembro } = await conAsunto();
++    const datos = pedir(a);
++    const original = await operarPortal(a.asunto, datos);
++    const baja = cancelar(a, original.id);
++    const id = a.carpeta.id;
++    const invitado = api({ cuenta: miembro, expediente: id });
++    await respuesta(invitado.get(), 404, ausente);
++    await respuesta(invitado.post(datos), 404, ausente);
++    await sql(
++      `INSERT INTO miembros(despacho_id,cuenta_id,rol)
++    SELECT despacho_id,$2,'miembro' FROM expedientes WHERE id=$1`,
++      [id, miembro.id],
++    );
++    await respuesta(invitado.get(), 404, ausente);
++    const actual = await modificarExpediente(a.cuenta, id, {
++      accion: "compartir",
++      compartido: true,
++      miembros: [miembro.id],
++    });
++    const renovado = alcance(actual);
++    await respuesta(invitado.get(), 404, ausente);
++    for (const d of [datos, baja, { ...datos, ...renovado }, { ...baja, ...renovado }])
++      await respuesta(invitado.post(d), 404, ausente);
++    const autor = api(a.asunto);
++    const cambio = {
++      message:
++        "Ha cambiado el acceso al expediente. No se ha guardado. Revise quién puede leerlo antes de volver a guardar.",
++      actual,
++    };
++    await respuesta(autor.post(datos), 409, cambio);
++    await respuesta(autor.post(baja), 409, cambio);
++    await respuesta(autor.get(), 200, { preparaciones: [{ ...original, estado: "desfasada" }] });
++    await respuesta(autor.post({ ...datos, ...renovado }), 409, conflicto);
++    await respuesta(autor.post({ ...baja, ...renovado }), 200, {
++      ...original,
++      estado: "cancelada",
++    });
++    await respuesta(autor.post({ ...datos, ...renovado }), 409, conflicto);
++    const ficha = await leerExpediente(miembro, id);
++    expect(ficha.actividad.map((x) => x.detalle)).toEqual([
++      cancelo,
++      "Compartió el expediente con el despacho. Miembros asignados · 1.",
++      guardo,
++      creada,
++    ]);
++    expect(JSON.stringify(ficha)).not.toContain(titulo);
++    await sql("DELETE FROM miembros WHERE cuenta_id=$1", [a.cuenta.id]);
++    await respuesta(autor.get(), 404, ausente);
++    await respuesta(autor.post(datos), 404, ausente);
++    await respuesta(autor.post(baja), 404, ausente);
++  },
++);
++
++test(
++  "cambio concurrente del acceso sin variar compartido invalida el reintento",
++  pesada,
++  async () => {
++    const a = await conAsunto();
++    const datos = pedir(a);
++    const original = await operarPortal(a.asunto, datos);
++    const ruta = api(a.asunto);
++    let pendiente: Promise<Response> | undefined;
++    const acceso = randomUUID();
++    await transaccion(async (c) => {
++      await c.query("UPDATE expedientes SET acceso=$1 WHERE id=$2", [acceso, a.carpeta.id]);
++      pendiente = ruta.post(datos);
++    });
++    await respuesta(Promise.resolve(pendiente!), 409, {
++      message:
++        "Ha cambiado el acceso al expediente. No se ha guardado. Revise quién puede leerlo antes de volver a guardar.",
++      actual: { ...a.carpeta, acceso },
++    });
++    await respuesta(ruta.post({ ...datos, accesoEsperado: acceso }), 409, conflicto);
++    await respuesta(ruta.post({ ...cancelar(a, original.id), accesoEsperado: acceso }), 200, {
++      ...original,
++      estado: "cancelada",
++    });
++  },
++);
++
++test("operaciones, documentos y cancelaciones se aíslan por asunto y autor", pesada, async () => {
++  const a = await conAsunto();
++  const b = await conAsunto();
++  const otro = await crearExpediente(a.cuenta, { nombre: "Segundo" });
++  const ruta = api({ cuenta: a.cuenta, expediente: otro.id });
++  for (const caso of [a, b]) {
++    const { ficha } = await documento(caso);
++    const privada = await operarPortal(caso.asunto, entregar(caso, ficha.id));
++    await respuesta(ruta.post({ ...entregar(caso, ficha.id), ...alcance(otro) }), 404, ausente);
++    await respuesta(ruta.post({ ...cancelar(caso, privada.id), ...alcance(otro) }), 404, ausente);
++  }
++  await respuesta(ruta.get(), 200, { preparaciones: [] });
++  const datos = pedir(a);
++  const propia = await operarPortal(a.asunto, datos);
++  await sql("UPDATE preparaciones_portal SET autor_id=$1 WHERE id=$2", [b.cuenta.id, propia.id]);
++  await respuesta(api(a.asunto).post(cancelar(a, propia.id)), 404, ausente);
++  expect((await leerPortal(a.asunto)).preparaciones).toHaveLength(1);
++  expect((await operarPortal(a.asunto, datos)).id).not.toBe(propia.id);
++});
++
++test(
++  "trasplante, detalle inválido o documento incoherente cierran la lectura completa",
++  pesada,
++  async () => {
++    const a = await conAsunto();
++    const ruta = api(a.asunto);
++    const datos = pedir(a);
++    const una = await operarPortal(a.asunto, datos);
++    const dos = await operarPortal(a.asunto, pedir(a));
++    const { clave, contexto } = await sobre(una.id);
++    const sobres = [
++      (await sobre(dos.id)).bytes,
++      ...[
++        { tipo: "pedir", titulo, extra: true },
++        { tipo: "entregar", documentoId: randomUUID() },
++      ].map((d) => cifrar(JSON.stringify(d), clave, contexto)),
++    ];
++    for (const bytes of sobres) {
++      await sql("UPDATE preparaciones_portal SET detalle_cifrado=$2 WHERE id=$1", [una.id, bytes]);
++      const previo = await instantanea(a);
++      await respuesta(ruta.get(), 503, interno);
++      await respuesta(ruta.post(datos), 503, interno);
++      await respuesta(ruta.post(cancelar(a, una.id)), 503, interno);
++      expect(await instantanea(a)).toEqual(previo);
++    }
++  },
++);
++
++test("fallo de actividad revierte alta, clave y cancelación", pesada, async () => {
++  const a = await conAsunto();
++  const ruta = api(a.asunto);
++  async function falla(datos: object) {
++    const previo = await instantanea(a);
++    await sql(
++      "ALTER TABLE actividad ADD CONSTRAINT impedir_portal CHECK (detalle NOT LIKE '%privada del portal.') NOT VALID",
++    );
++    try {
++      await respuesta(ruta.post(datos), 503, interno);
++      expect(await instantanea(a)).toEqual(previo);
++    } finally {
++      await sql("ALTER TABLE actividad DROP CONSTRAINT impedir_portal");
++    }
++  }
++  await falla(pedir(a));
++  const ficha = await operarPortal(a.asunto, pedir(a));
++  await falla(cancelar(a, ficha.id));
++});
++
++async function sinClave(a: Caso, ...entradas: object[]) {
++  const ruta = api(a.asunto);
++  await sql("DELETE FROM claves_documentos WHERE expediente_id=$1", [a.carpeta.id]);
++  const previo = await instantanea(a);
++  expect(previo.claves).toEqual([]);
++  for (const llamada of [ruta.get, ...entradas.map((d) => () => ruta.post(d))]) {
++    await respuesta(llamada(), 503, interno);
++    expect(await instantanea(a)).toEqual(previo);
++  }
++}
++
++test(
++  "sin clave del portal no se lee, repite, cancela ni crea otra preparación",
++  pesada,
++  async () => {
++    const a = await conAsunto();
++    const datos = pedir(a);
++    const ficha = await operarPortal(a.asunto, datos);
++    await sinClave(a, datos, cancelar(a, ficha.id), pedir(a));
++  },
++);
++
++test(
++  "sin clave de un PDF previo se conserva el fichero y se rechazan ambas altas",
++  pesada,
++  async () => {
++    const a = await conAsunto();
++    const { ficha } = await documento(a);
++    const previo = await instantanea(a);
++    expect(previo.preparaciones).toEqual([]);
++    const ruta = join(
++      process.env.WEB_ALMACEN_DIR!,
++      a.carpeta.id,
++      ficha.id,
++      previo.documentos[0].sha256,
++    );
++    const original = await readFile(ruta);
++    await sinClave(a, pedir(a), entregar(a, ficha.id));
++    expect(await readFile(ruta)).toEqual(original);
++  },
++);
++
++test("un parte manual previo sin clave también impide la primera preparación", pesada, async () => {
++  const a = await conAsunto();
++  await operarHoras(a.asunto, {
++    accion: "manual",
++    operacionId: randomUUID(),
++    concepto: "Sintético",
++    tarifa: "1",
++    fecha: "2026-03-29",
++    segundos: 1800,
++    accesoEsperado: a.carpeta.acceso,
++    compartidoEsperado: false,
++  });
++  const parte = () => sql("SELECT * FROM partes_horas WHERE expediente_id=$1", [a.carpeta.id]);
++  const anterior = (await parte()).rows;
++  expect(anterior[0].detalle_cifrado).toBeInstanceOf(Buffer);
++  await sinClave(a, pedir(a));
++  expect((await parte()).rows).toEqual(anterior);
++});
++
++const clientes = `INSERT INTO clientes(id,despacho_id,expediente_id,autor_id,huella,ficha_cifrada)
++  SELECT gen_random_uuid(),despacho_id,id,creador_id,repeat('a',64),'x' FROM expedientes WHERE id=$1`;
++const previos = {
++  correos: `INSERT INTO correos(despacho_id,expediente_id,autor_id,tamano,sha256)
++    SELECT despacho_id,id,creador_id,1,repeat('b',64) FROM expedientes WHERE id=$1`,
++  clientes,
++  origenes_cliente: `WITH nuevo AS (${clientes} RETURNING *) INSERT INTO origenes_cliente
++    (despacho_id,expediente_id,cliente_id,servicio,huella,origen_cifrado)
++    SELECT despacho_id,expediente_id,id,'manual',huella,'x' FROM nuevo`,
++  fichas_asunto: "INSERT INTO fichas_asunto VALUES ($1,gen_random_uuid(),'x')",
++  decisiones_conflicto: `INSERT INTO decisiones_conflicto(id,despacho_id,expediente_id,actor_id,evidencia_cifrada)
++    SELECT gen_random_uuid(),despacho_id,id,creador_id,'x' FROM expedientes WHERE id=$1`,
++};
++for (const [tabla, insertar] of Object.entries(previos)) {
++  test("sin clave previa en " + tabla + " se falla íntegramente", pesada, async () => {
++    const a = await conAsunto();
++    await sql(insertar, [a.carpeta.id]);
++    await sinClave(a, pedir(a));
++  });
++}
++
++async function opcional(a: Caso, reunion: boolean, cifrado: boolean) {
++  const bytes = cifrado ? Buffer.alloc(32) : null;
++  if (!reunion) {
++    await sql(
++      `INSERT INTO borradores(expediente_id,cuenta_id,escrito,docx_cifrado,huella_vista)
++      VALUES ($1,$2,'{}',$3,$4)`,
++      [a.carpeta.id, a.cuenta.id, bytes, cifrado ? "c".repeat(64) : null],
++    );
++    return;
++  }
++  const sujeto = randomUUID();
++  await sql("INSERT INTO identidades(proveedor,sujeto,cuenta_id) VALUES('google',$1,$2)", [
++    sujeto,
++    a.cuenta.id,
++  ]);
++  await sql(
++    `INSERT INTO enlaces_salida(despacho_id,expediente_id,cuenta_id,proveedor,sujeto,servicio,
++    origen,version_enviada,recibo,huella,confirmado,reunion_cifrada)
++    SELECT despacho_id,id,creador_id,'google',$2,'meet',gen_random_uuid(),gen_random_uuid(),
++      gen_random_uuid(),repeat('d',64),now(),$3 FROM expedientes WHERE id=$1`,
++    [a.carpeta.id, sujeto, bytes],
++  );
++}
++for (const reunion of [false, true]) {
++  test(
++    "solo cuenta con valor cifrado en " + (reunion ? "enlaces_salida" : "borradores"),
++    pesada,
++    async () => {
++      const a = await conAsunto();
++      await opcional(a, reunion, true);
++      await sinClave(a, pedir(a));
++      const b = await conAsunto();
++      await opcional(b, reunion, false);
++      expect(await leerPortal(b.asunto)).toEqual({ preparaciones: [] });
++      expect((await operarPortal(b.asunto, pedir(b))).estado).toBe("privada");
++    },
++  );
++}

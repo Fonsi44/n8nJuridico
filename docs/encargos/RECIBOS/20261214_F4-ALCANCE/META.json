@@ -1,0 +1,16 @@
+{
+  "tarjeta": "F4-ALCANCE",
+  "rama": "codex/alcance-chat",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-alcance-chat",
+  "base_oid": "046eff43c1c7ee610b49a11b58d6818005bf355c",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 861,
+  "lineas_diff": 546,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "fd8ede894216ac6c7ade002c3d3980b13312f29fad867d2caabfc6351a3d3869",
+  "fin_utc": "2026-12-14T00:58:30.395Z"
+}

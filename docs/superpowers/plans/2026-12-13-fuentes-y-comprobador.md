@@ -67,6 +67,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 - **F2-REFERENCIASB**: reparar la detección antes de consumirla en plantillas y en la revisión de escritos.
   Conservar íntegros intervalos y sufijos. Una ley con número y año no aporta por sí sola un artículo.
   Una designación explícita de norma ausente no permite elegir otra.
+- **F2-REFERENCIASC**: delimitar la designación numerada y los extremos de una mención antes de resolverla.
+  Preservar el tramo original y la mención siguiente. No dejar elegir un prefijo de un intervalo o sufijo dudoso.
 - **F2-DIMENSIONES**: identificación, tiempo y alcance por referencia, con los estados de §6. Tras F2-COMPARADOR,
   reutilizar su límite de vigencia. Mantener la literalidad sin comprobar hasta F2-LITERALIDAD. Ningún vacío se aprueba.
 - **F2-DIMENSIONESB**: reparar la identificación de rúbricas con sufijos y ordinales. Rechazar textos incompatibles
