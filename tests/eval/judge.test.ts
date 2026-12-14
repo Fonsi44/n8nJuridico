@@ -226,6 +226,31 @@ test.prop([fc.integer({ min: 0, max: 100 })])('solo aprueba con al menos el 80 %
   expect(resumen).toMatchObject({ cobertura: aprobados / 100, aprobadoDesarrollo: aprobados >= 80 });
 });
 
+test.each([false, true])('exige cero errores técnicos entre cien casos con enVivo=%s', (enVivo) => {
+  const { veredictos, casos } = banco(100, 100, 0);
+  const respuesta = answerFromDraft('', [], 0.3);
+  if (respuesta.kind !== 'abstention') throw new Error('El control debe abstenerse');
+  for (const erroresTecnicos of [0, 1, 2]) {
+    const tecnicos = casos.slice(0, erroresTecnicos).map(c => judge(c, { ...respuesta, reason: 'presupuesto' }));
+    expect(summarize([...tecnicos, ...veredictos.slice(erroresTecnicos)], casos, { enVivo })).toMatchObject({
+      total: 100, erroresTecnicos, codigoSalida: erroresTecnicos ? 2 : 0, aprobadoDesarrollo: erroresTecnicos === 0,
+    });
+  }
+});
+
+test('la deriva ordinaria respeta el 80 % exacto de cobertura y la de un canario invalida', () => {
+  const { veredictos, casos } = banco(125, 125, 0);
+  const deriva = casos.slice(100).map(c => c.id);
+  const evaluados = veredictos.slice(0, 100);
+  expect(summarize(evaluados, casos, { enVivo: true, deriva })).toMatchObject({
+    cobertura: 0.8, erroresTecnicos: 0, codigoSalida: 0,
+  });
+  const canario = { ...casoMuestra(0), id: 'canario-en-deriva', canario: true };
+  expect(summarize(evaluados, [...casos, canario], { enVivo: true, deriva: [...deriva, canario.id] })).toMatchObject({
+    cobertura: 0.8, erroresTecnicos: 0, codigoSalida: 2,
+  });
+});
+
 test('un canario sin veredicto invalida una réplica que supera todos los umbrales', () => {
   const { veredictos, casos } = banco(100, 100, 0);
   const canario = { ...casoMuestra(0), id: 'canario-ausente', canario: true };

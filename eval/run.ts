@@ -1,7 +1,7 @@
 // NUEVO-PORQUE: sella la entrada, valida los controles y ejecuta el pipeline inyectado.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
-import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as esperarMs } from 'node:timers/promises';
@@ -451,16 +451,41 @@ export function describirRespuesta(caseId: string, respuesta: FinalAnswer) {
   };
 }
 
-async function guardarInforme(salidaDir: string, archivo: string, contenido: string): Promise<void> {
+function falloArchivo(ruta: string, cause: unknown) {
+  return Object.assign(new Error(`${ruta}: ${String(cause)}`, { cause }), {
+    code: (cause as NodeJS.ErrnoException | null)?.code,
+  });
+}
+
+function propagarFallos(fallos: unknown[]) {
+  if (fallos.length === 1) throw fallos[0];
+  if (fallos.length > 1) throw new AggregateError(fallos, fallos.join('\n'));
+}
+
+async function guardarInforme(salidaDir: string, archivo: string, informe: object, publicados?: string[]): Promise<void> {
+  const destino = join(salidaDir, archivo);
+  const fallos: Error[] = [];
   await mkdir(salidaDir, { recursive: true });
   const temporal = join(salidaDir, `.${archivo}.${randomUUID()}.tmp`);
+  const fichero = await open(temporal, 'wx');
   try {
-    await writeFile(temporal, contenido, { flag: 'wx' });
+    try {
+      await fichero.writeFile(JSON.stringify(informe, null, 2) + '\n');
+    } finally {
+      await fichero.close();
+    }
     // El enlace publica un archivo completo y falla con EEXIST si el destino ya existe.
-    await link(temporal, join(salidaDir, archivo));
-  } finally {
-    await rm(temporal, { force: true });
+    await link(temporal, destino);
+    publicados?.push(destino);
+  } catch (error) {
+    fallos.push(falloArchivo(destino, error));
   }
+  try {
+    await rm(temporal, { force: true });
+  } catch (error) {
+    fallos.push(falloArchivo(temporal, error));
+  }
+  propagarFallos(fallos);
 }
 
 function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, presupuesto: Presupuesto, modelo: string) {
@@ -682,12 +707,43 @@ function resumirReplica(
   if (etapa === 'busqueda') {
     const resumen = resumirBusqueda(resultados, casos.length);
     return {
-      resumen: { ...resumen, codigoSalida: corteBoe || resumen.erroresTecnicos > casos.length * 0.02 ? 2 : 0 },
+      resumen: { ...resumen, codigoSalida: corteBoe || resumen.erroresTecnicos > 0 ? 2 : 0 },
       mensaje: corteBoe?.motivo,
     };
   }
   const resumen = summarize(veredictos, casos, opciones);
   return { resumen, mensaje: resumen.canarioAprobado ? 'Ejecución inválida: un canario aprobó' : corteBoe?.motivo };
+}
+
+async function publicarLote(salidaDir: string, informes: { archivo: string }[], pendientes: string[]) {
+  const publicados: string[] = [];
+  try {
+    for (const informe of informes) {
+      await guardarInforme(salidaDir, informe.archivo, informe, publicados);
+    }
+  } catch (error) {
+    // Solo se retiran los enlaces creados aquí. La recuperación sigue completa.
+    const fallos = [error];
+    for (const ruta of publicados) {
+      try {
+        await rm(ruta);
+      } catch (fallo) {
+        fallos.push(falloArchivo(ruta, fallo));
+      }
+    }
+    propagarFallos(fallos);
+  }
+  const fallos: Error[] = [];
+  for (const ruta of pendientes) {
+    try {
+      await rm(ruta);
+    } catch (error) {
+      fallos.push(falloArchivo(ruta, error));
+    }
+  }
+  if (fallos.length) {
+    throw new AggregateError(fallos, `Lote publicado. Falló la limpieza de pendientes:\n${fallos.join('\n')}`);
+  }
 }
 
 export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
@@ -707,6 +763,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   const lote = `${inicio.replaceAll(':', '-')}-${randomUUID()}`;
   await mkdir(salidaDir, { recursive: true });
 
+  const pendientes: string[] = [];
   const etapaArchivo = opciones.etapa === 'busqueda' ? '-busqueda' : '';
   async function ejecutarReplica(replica: number) {
     const gastoInicial = presupuesto?.gastoEvaluacionEur() ?? 0;
@@ -723,12 +780,20 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
     }, corteBoe);
     const archivo = `${lote}${etapaArchivo}-r${replica}.json`;
     const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
-    return {
+    const informe = {
       ...config, concurrencia, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
       respuestas: resultados.respuestas, erroresPipeline: resultados.erroresPipeline, reintentos: resultados.reintentos,
       veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
       duracionEstimadaSegundos, consultasBoe,
     };
+    if (replicas > 1) {
+      const pendiente = archivo + '.pendiente';
+      await guardarInforme(salidaDir, pendiente, {
+        ...informe, resumen: { ...informe.resumen, ...etiquetaLote(bateria, replicas, false) },
+      });
+      pendientes.push(join(salidaDir, pendiente));
+    }
+    return informe;
   }
 
   const informes: [Awaited<ReturnType<typeof ejecutarReplica>>, ...Awaited<ReturnType<typeof ejecutarReplica>>[]] = [
@@ -747,9 +812,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   const publicados: [ReturnType<typeof etiquetar>, ...ReturnType<typeof etiquetar>[]] = [
     etiquetar(primero), ...resto.map(etiquetar),
   ];
-  for (const informe of publicados) {
-    await guardarInforme(salidaDir, informe.archivo, JSON.stringify(informe, null, 2) + '\n');
-  }
+  await publicarLote(salidaDir, publicados, pendientes);
   return { informes: publicados, aprobado, ...etiqueta, codigoSalida, duracionEstimadaSegundos };
 }
 

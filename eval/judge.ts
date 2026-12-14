@@ -207,7 +207,7 @@ export function validateCase(c: EvalCase, goldAnswer: FinalAnswer, corruptAnswer
 }
 
 export function summarize(veredictos: Verdict[], casos: EvalCase[], {
-  enVivo = false, deriva = [], reintentos = 0, bloqueada = false,
+  deriva = [], reintentos = 0, bloqueada = false,
 }: { enVivo?: boolean; deriva?: string[]; reintentos?: number; bloqueada?: boolean } = {}) {
   const porId = new Map(veredictos.map((v) => [v.caseId, v]));
   const sinVeredicto = casos.filter((c) => !porId.has(c.id)).map((c) => c.id);
@@ -249,7 +249,7 @@ export function summarize(veredictos: Verdict[], casos: EvalCase[], {
   function evaluarPuerta() {
     const canarioSinVeredicto = casos.some((c) => c.canario && !porId.has(c.id));
     const invalida = bloqueada || canarioAprobado || canarioSinVeredicto
-      || erroresTecnicos > (enVivo ? casos.length * 0.02 : 0);
+      || erroresTecnicos > 0;
     const cumpleUmbrales = ordinarios.length >= 100 && cobertura >= 0.8 && tasaCitasCorrectas >= 0.95 && vigenciaFalsa === 0;
     const codigoSalida = invalida ? 2 : Number(!cumpleUmbrales);
     return codigoSalida;

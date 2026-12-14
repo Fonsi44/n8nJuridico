@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: prueba el sello y la validación del banco antes de invocar el pipeline.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -21,7 +22,17 @@ import type { FinalAnswer, MotivoAbstencion, RunQuestion } from '../../src/pipel
 import { createRunQuestion } from '../../src/pipeline/run';
 import { casoMuestra, dirFixtures, evidencia, muestraPath } from './datos';
 
-async function ejecutar(
+vi.mock(import('node:fs/promises'), async importar => {
+  const fs = await importar();
+  return { ...fs, rm: vi.fn(fs.rm) };
+});
+
+vi.mock(import('node:crypto'), async importar => {
+  const crypto = await importar();
+  return { ...crypto, randomUUID: vi.fn(crypto.randomUUID) };
+});
+
+async function prepararEvaluacion(
   contenido: string | null, sello?: string | null, modelo?: string,
   { crear, version }: { crear?: Parameters<typeof ejecutarEvaluacion>[0]['crearRunQuestion']; version?: string } = {},
 ) {
@@ -44,6 +55,11 @@ async function ejecutar(
     revisionGit: 'a'.repeat(40),
     ahora: () => new Date('2024-06-07T08:09:10Z'), modelo,
   };
+  return { dir, runQuestion, opciones };
+}
+
+async function ejecutar(...args: Parameters<typeof prepararEvaluacion>) {
+  const { dir, runQuestion, opciones } = await prepararEvaluacion(...args);
   const resultado = ejecutarEvaluacion(opciones);
   return { dir, resultado, runQuestion, opciones };
 }
@@ -574,16 +590,30 @@ test('estima el lote por maxTokens aunque el último informe comparable sea más
   }
 });
 
-test.skipIf(!process.env.DATABASE_URL)('informa el coste liquidado de la evaluación según el registro de Postgres', async () => {
-  const { dir, resultado, opciones, runQuestion } = await ejecutar(JSON.stringify(casoMuestra(0)));
+async function conEsquemaEval(dir: string, comprobar: (pool: pg.Pool) => Promise<void>) {
   const schema = `t20_eval_${createHash('sha256').update(dir).digest('hex').slice(0, 20)}`;
   const connectionString = process.env.DATABASE_URL;
   const admin = new pg.Pool({ connectionString });
   const pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
   try {
-    await resultado;
     await admin.query(`CREATE SCHEMA ${schema}`);
     await migrate(pool, 'db/migrations');
+    await comprobar(pool);
+  } finally {
+    await pool.end();
+    try {
+      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    } finally {
+      await admin.end();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+}
+
+test.skipIf(!process.env.DATABASE_URL)('informa el coste liquidado de la evaluación según el registro de Postgres', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(JSON.stringify(casoMuestra(0)));
+  await conEsquemaEval(dir, async pool => {
+    await resultado;
     let gastoMicroEur = 0n;
     const spend = createPgSpendStore(pool, (micros: bigint) => { gastoMicroEur += micros; });
     await createPgSpendStore(pool).add({ provider: 'fixture', model: 'fixture', inTok: 0, outTok: 0, eur: 0.1 });
@@ -612,15 +642,7 @@ test.skipIf(!process.env.DATABASE_URL)('informa el coste liquidado de la evaluac
     const diferenciaEur = Number(((await spend.totalEur()) - saldoInicial).toFixed(6));
     expect(diferenciaEur).toBe(0.000092);
     expect(informe.costeEur).toBe(diferenciaEur);
-  } finally {
-    await pool.end();
-    try {
-      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    } finally {
-      await admin.end();
-      await rm(dir, { recursive: true, force: true });
-    }
-  }
+  });
 });
 
 test('el conector usa fixtures aunque fetch falle', async () => {
@@ -780,24 +802,312 @@ test('la validación en vivo conserva la deriva separada y no evalúa ese caso',
   }
 });
 
-test('solo publica el lote v1.2 completo y tolera exactamente dos técnicas por cada cien casos', async () => {
-  const muestra = casoMuestra(0);
-  const casos = Array.from({ length: 100 }, (_, i) => ({ ...muestra, id: `publicar-${i}`, pregunta: String(i) }));
-  const { dir, resultado, opciones } = await ejecutar(casos.map((caso) => JSON.stringify(caso)).join('\n'), undefined, undefined, { version: 'v1.2' });
-  const connector = fixtures.createFixtureConnector(dirFixtures);
-  const oro = answerFromDraft(muestra.borrador_oro, [evidencia('E1')], 0.3);
-  let fallos = 2;
-  const crearRunQuestion = () => async ({ question }: { question: string }) => Number(question) < fallos ? abstencion('presupuesto') : oro;
-  const base = { ...opciones, crearRunQuestion, boe: { connector, consultas: [], bloqueo: () => undefined } };
+test.each([undefined, 'busqueda'] as const)('con etapa %s basta una técnica de cien para parar el lote en vivo', async (etapa) => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(100), undefined, undefined, { version: 'v1.2' });
+  const boe = { connector: fixtures.createFixtureConnector(dirFixtures), consultas: [], bloqueo: () => undefined };
   try {
     expect((await resultado).resumen).toMatchObject({ v1Aprobada: false, aprobadoDesarrollo: true });
-    const aprobada = await ejecutarReplicas(base, 3);
-    expect(aprobada).toMatchObject({ codigoSalida: 0, v1Aprobada: true, aprobadoDesarrollo: false });
-    expect(aprobada.informes.map(({ resumen }) => [resumen.v1Aprobada, resumen.tecnicas])).toEqual([[true, 2], [true, 2], [true, 2]]);
-    expect(JSON.parse(await readFile(join(dir, aprobada.informes[0].archivo), 'utf8')).resumen.v1Aprobada).toBe(true);
-    fallos = 3;
+    const base = { ...opciones, etapa, boe };
+    const limpio = await ejecutarReplicas(base, 3);
+    expect(limpio).toMatchObject({ codigoSalida: 0, v1Aprobada: !etapa, aprobadoDesarrollo: false });
+    expect(limpio.informes).toHaveLength(3);
+    for (const informe of limpio.informes) {
+      expect(informe.resumen).toMatchObject({ erroresTecnicos: 0, v1Aprobada: !etapa });
+      expect(JSON.parse(await readFile(join(dir, informe.archivo), 'utf8'))).toEqual(informe);
+    }
+    runQuestion.mockClear().mockResolvedValueOnce(abstencion('presupuesto'));
     const invalida = await ejecutarReplicas(base, 3);
     expect(invalida).toMatchObject({ codigoSalida: 2, v1Aprobada: false, aprobadoDesarrollo: false });
+    expect(invalida.informes).toHaveLength(1);
+    expect(invalida.informes[0].resumen).toMatchObject({ erroresTecnicos: 1, codigoSalida: 2 });
+    expect(runQuestion).toHaveBeenCalledTimes(100);
+    expect((await readdir(dir)).filter(f => f.endsWith('.pendiente'))).toEqual([]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+function presupuestoPrueba(gastoEvaluacionEur: () => number) {
+  return {
+    topeEur: 1000, precios: { entrada: 1, cacheRead: 1, cacheWrite: 1, salida: 1 },
+    gastoAcumuladoEur: async () => 0, gastoEvaluacionEur,
+  };
+}
+
+function leerPendientes(dir: string, excluir?: string) {
+  return readdirSync(dir).filter(f => f.endsWith('.pendiente') && join(dir, f) !== excluir).sort().map(f => {
+    const informe = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    expect(f).toBe(informe.archivo + '.pendiente');
+    return informe;
+  });
+}
+
+test.skipIf(!process.env.DATABASE_URL || process.env.N8N_VERIFICAR !== '1').each([2, 3])('al fallar r%i conserva las anteriores con sus cargos en Postgres', async (fallida) => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(100));
+  await conEsquemaEval(dir, async pool => {
+    const control = await resultado;
+    let micros = 0n;
+    const spend = createPgSpendStore(pool, cargo => { micros += cargo; });
+    let lecturas = 0;
+    let replica = 0;
+    const alEmpezar: ReturnType<typeof leerPendientes>[] = [];
+    const presupuesto = presupuestoPrueba(() => {
+      if (lecturas++ % 2 === 0) {
+        replica++;
+        alEmpezar.push(leerPendientes(dir));
+        if (replica === fallida) throw new Error('fallo fuera del caso');
+      }
+      return Number(micros) / 1_000_000;
+    });
+    const crearRunQuestion = (): RunQuestion => async (pregunta, emitir) => {
+      if (pregunta.question === 'Pregunta 0') {
+        await spend.add({ provider: 'fixture', model: 'r' + replica, inTok: 1, outTok: 1, eur: replica / 100 });
+      }
+      return runQuestion(pregunta, emitir);
+    };
+    await expect(ejecutarReplicas({ ...opciones, presupuesto, crearRunQuestion }, 3)).rejects.toThrow('fallo fuera del caso');
+    const pendientes = leerPendientes(dir);
+    expect(pendientes).toHaveLength(fallida - 1);
+    expect((await readdir(dir)).filter(f => f.endsWith('.json'))).toEqual([control.archivo]);
+    for (const [i, informe] of pendientes.entries()) {
+      const r = i + 1;
+      expect(alEmpezar[r]).toEqual(pendientes.slice(0, r));
+      const { rows } = await pool.query('SELECT eur FROM llm_spend WHERE model = $1', ['r' + r]);
+      expect(rows).toHaveLength(1);
+      expect(informe).toMatchObject({
+        lote: pendientes[0].lote, replica: r, replicas: 3, archivo: pendientes[0].lote + '-r' + r + '.json',
+        veredictos: control.veredictos, costeEur: Number(rows[0].eur),
+        resumen: { codigoSalida: 0, v1Aprobada: false, aprobadoDesarrollo: false },
+      });
+    }
+  });
+});
+
+test.each([0, 1, 2, 3, 4, 5, 6, 7])('agota la limpieza del lote publicado con máscara de fallos %i', async mascara => {
+  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(100), undefined, undefined, { version: 'v1.2' });
+  const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  try {
+    await writeFile(join(dir, 'otro-r1.json.pendiente'), 'ajeno');
+    const previos = (await readdir(dir)).map(nombre => [nombre, readFileSync(join(dir, nombre), 'utf8')] as const);
+    const intentos: string[] = [];
+    const causas = new Map<string, Error>();
+    let originales: ReturnType<typeof leerPendientes> = [];
+    vi.mocked(rm).mockImplementation(async (ruta, flags) => {
+      if (typeof ruta === 'string' && ruta.endsWith('.pendiente')) {
+        if (!intentos.length) {
+          originales = leerPendientes(dir, join(dir, 'otro-r1.json.pendiente'));
+          originales.forEach(({ archivo }, i) => {
+            if (mascara & (1 << i)) causas.set(join(dir, archivo + '.pendiente'), new Error(`EACCES réplica ${i + 1}`));
+          });
+        }
+        intentos.push(ruta);
+        const causa = causas.get(ruta);
+        if (causa) throw causa;
+      }
+      return real.rm(ruta, flags);
+    });
+
+    let fallo: unknown;
+    const lote = await ejecutarReplicas(opciones, 3).catch((error: unknown) => { fallo = error; });
+    expect(runQuestion).toHaveBeenCalledTimes(300);
+    expect(originales).toHaveLength(3);
+    expect(intentos.sort()).toEqual(originales.map(p => join(dir, p.archivo + '.pendiente')));
+    const nombres = previos.map(([nombre]) => nombre);
+    for (const [nombre, contenido] of previos) expect(readFileSync(join(dir, nombre), 'utf8')).toBe(contenido);
+    for (const [i, pendiente] of originales.entries()) {
+      const { archivo, resumen } = pendiente;
+      nombres.push(archivo);
+      if (causas.has(join(dir, archivo + '.pendiente'))) nombres.push(archivo + '.pendiente');
+      const definitivo = JSON.parse(readFileSync(join(dir, archivo), 'utf8'));
+      expect(definitivo).toEqual({ ...pendiente, resumen: { ...resumen, v1Aprobada: true } });
+      expect(definitivo).toMatchObject({ replica: i + 1, replicas: 3, resumen: { codigoSalida: 0, aprobadoDesarrollo: false } });
+      if (!mascara) expect(lote?.informes[i]).toEqual(definitivo);
+    }
+    expect((await readdir(dir)).sort()).toEqual(nombres.sort());
+    if (!mascara) {
+      expect(fallo).toBeUndefined();
+      expect(lote).toMatchObject({ codigoSalida: 0, aprobado: true, v1Aprobada: true, aprobadoDesarrollo: false });
+      return;
+    }
+    expect(fallo).toBeInstanceOf(AggregateError);
+    const { message, errors } = fallo as AggregateError;
+    expect(message).toMatch(/lote publicado/i);
+    expect(errors).toHaveLength(causas.size);
+    for (const [ruta, causa] of causas) {
+      const detalle = errors.find(error => error.cause === causa);
+      expect(detalle?.message).toContain(ruta);
+      expect(detalle?.message).toContain(causa.message);
+      expect(message).toContain(detalle.message);
+    }
+  } finally {
+    vi.mocked(rm).mockReset();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test.each([false, true])('al fallar la limpieza de r2 retira los enlaces propios aunque falle retirar r1=%s', async (fallaR1) => {
+  const { dir, resultado, opciones } = await ejecutar(bateriaConcurrente(100), undefined, undefined, { version: 'v1.2' });
+  const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  try {
+    await resultado;
+    const control = await ejecutarReplicas(opciones, 3);
+    expect(control.informes).toHaveLength(3);
+    for (const informe of control.informes) {
+      expect(JSON.parse(await readFile(join(dir, informe.archivo), 'utf8')).resumen.v1Aprobada).toBe(true);
+    }
+    const previos = await readdir(dir);
+    const limpieza = Object.assign(new Error('EACCES temporal'), { code: 'EACCES' });
+    const retirada = Object.assign(new Error('EACCES definitivo'), { code: 'EACCES' });
+    let temporal = '';
+    let enlazado = false;
+    vi.mocked(rm).mockImplementation(async (ruta, flags) => {
+      if (/-r2\.json\.[\da-f-]+\.tmp$/.test(String(ruta))) {
+        temporal = String(ruta);
+        const [, segundo] = leerPendientes(dir);
+        enlazado = JSON.parse(readFileSync(join(dir, segundo.archivo), 'utf8')).resumen.v1Aprobada;
+        throw limpieza;
+      }
+      if (fallaR1 && String(ruta).endsWith('-r1.json')) throw retirada;
+      return real.rm(ruta, flags);
+    });
+    const fallo = await ejecutarReplicas(opciones, 3).catch((error: unknown) => error);
+    expect(fallo).toBeInstanceOf(Error);
+    expect(enlazado).toBe(true);
+    const pendientes = leerPendientes(dir);
+    expect(pendientes).toHaveLength(3);
+    for (const [i, informe] of pendientes.entries()) {
+      expect(informe).toMatchObject({
+        replica: i + 1, veredictos: control.informes[0].veredictos,
+        resumen: { v1Aprobada: false, aprobadoDesarrollo: false },
+      });
+    }
+    const nuevos = (await readdir(dir)).filter(f => f.endsWith('.json') && !previos.includes(f));
+    expect(nuevos).toEqual(fallaR1 ? [pendientes[0].archivo] : []);
+    expect(String(fallo)).toContain(temporal);
+    if (fallaR1) {
+      expect(String(fallo)).toContain(join(dir, pendientes[0].archivo));
+      expect(fallo).toBeInstanceOf(AggregateError);
+      expect((fallo as AggregateError).errors.map(e => e.cause)).toEqual([limpieza, retirada]);
+    } else {
+      expect((fallo as Error).cause).toBe(limpieza);
+    }
+  } finally {
+    vi.mocked(rm).mockReset();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('conserva los errores de enlace y limpieza sin retirar el destino ajeno', async () => {
+  const { dir, resultado, opciones } = await ejecutar(bateriaConcurrente(1));
+  const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  try {
+    await resultado;
+    const id = '11111111-1111-4111-8111-111111111111';
+    const archivo = `2024-06-07T08-09-10.000Z-${id}-r2.json`;
+    const destino = join(dir, archivo);
+    const temporal = join(dir, `.${archivo}.${id}.tmp`);
+    await writeFile(destino, 'ajeno', { flag: 'wx' });
+    vi.mocked(randomUUID).mockReturnValue(id);
+    const limpieza = new Error('EACCES');
+    vi.mocked(rm).mockImplementation(async (ruta, flags) => {
+      if (ruta === temporal) throw limpieza;
+      return real.rm(ruta, flags);
+    });
+    const fallo = await ejecutarReplicas(opciones, 3).catch((error: unknown) => error);
+    expect(fallo).toBeInstanceOf(AggregateError);
+    expect(String(fallo)).toContain(destino);
+    expect(String(fallo)).toContain(temporal);
+    expect((fallo as AggregateError).errors).toMatchObject([{ cause: { code: 'EEXIST' } }, { cause: limpieza }]);
+    expect(await readFile(destino, 'utf8')).toBe('ajeno');
+    expect(leerPendientes(dir)).toHaveLength(3);
+  } finally {
+    vi.mocked(randomUUID).mockReset();
+    vi.mocked(rm).mockReset();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test.each(['.pendiente', ''])('la colisión en r2.json%s conserva el destino y los pendientes propios', async (sufijo) => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(100));
+  try {
+    const control = await resultado;
+    let gasto = 0;
+    let destino = '';
+    const crearRunQuestion = (): RunQuestion => async (pregunta, emitir) => {
+      if (pregunta.question === 'Pregunta 0') gasto++;
+      if (gasto === 2 && pregunta.question === 'Pregunta 0') {
+        const [primero] = leerPendientes(dir);
+        destino = join(dir, primero.lote + '-r2.json' + sufijo);
+        await writeFile(destino, 'previo', { flag: 'wx' });
+      }
+      return runQuestion(pregunta, emitir);
+    };
+    const presupuesto = presupuestoPrueba(() => gasto);
+    await expect(ejecutarReplicas({ ...opciones, crearRunQuestion, presupuesto }, 3)).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(await readFile(destino, 'utf8')).toBe('previo');
+    expect(gasto).toBe(sufijo ? 2 : 3);
+    expect((await readdir(dir)).filter(f => f.endsWith('.json') && join(dir, f) !== destino)).toEqual([control.archivo]);
+    const pendientes = leerPendientes(dir, destino);
+    expect(pendientes).toHaveLength(sufijo ? 1 : 3);
+    for (const [i, informe] of pendientes.entries()) {
+      expect(informe).toMatchObject({
+        replica: i + 1, veredictos: control.veredictos, costeEur: 1,
+        resumen: { v1Aprobada: false, aprobadoDesarrollo: false },
+      });
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('la escritura exclusiva conserva incluso un temporal preexistente', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(1));
+  try {
+    await resultado;
+    runQuestion.mockClear();
+    const id = '11111111-1111-4111-8111-111111111111';
+    const ruta = join(dir, `.2024-06-07T08-09-10.000Z-${id}-r1.json.pendiente.${id}.tmp`);
+    await writeFile(ruta, 'previo');
+    const uuid = vi.mocked(randomUUID).mockReturnValue(id);
+    try {
+      await expect(ejecutarReplicas(opciones, 3)).rejects.toMatchObject({ code: 'EEXIST' });
+    } finally {
+      uuid.mockReset();
+    }
+    expect(runQuestion).toHaveBeenCalledTimes(1);
+    expect(await readFile(ruta, 'utf8')).toBe('previo');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('si la ruta de salida es un archivo no inicia el lote ni lo altera', async () => {
+  const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(1));
+  try {
+    await resultado;
+    runQuestion.mockClear();
+    await expect(ejecutarReplicas({ ...opciones, salidaDir: opciones.casosPath }, 3)).rejects.toThrow();
+    expect(runQuestion).not.toHaveBeenCalled();
+    expect(await readFile(opciones.casosPath, 'utf8')).toBe(bateriaConcurrente(1));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('dos lotes simultáneos publican sus propios JSON y solo retiran sus pendientes', async () => {
+  const { dir, resultado, opciones } = await ejecutar(bateriaConcurrente(1));
+  try {
+    await resultado;
+    const ajeno = join(dir, 'otro-r1.json.pendiente');
+    await writeFile(ajeno, 'previo');
+    const lotes = await Promise.all([ejecutarReplicas(opciones, 2), ejecutarReplicas(opciones, 2)]);
+    const informes = lotes.flatMap(lote => lote.informes);
+    expect(new Set(informes.map(i => i.archivo)).size).toBe(4);
+    for (const informe of informes) {
+      expect(JSON.parse(await readFile(join(dir, informe.archivo), 'utf8'))).toEqual(informe);
+    }
+    expect((await readdir(dir)).filter(f => f.endsWith('.pendiente'))).toEqual(['otro-r1.json.pendiente']);
+    expect(await readFile(ajeno, 'utf8')).toBe('previo');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
