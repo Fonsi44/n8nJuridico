@@ -37,8 +37,13 @@ Plan: herramientas (sin documento de plan; reparación de H16-GANCHOS, 1f553cb)
    escribe en stderr `cerrojo huérfano de integrar (PID <n>) retirado`. Si es `"activo"`, falla como hoy.
    Instala manejadores de SIGINT, SIGTERM y SIGHUP que liberen el cerrojo y el directorio `.integrar.lock` y terminen con
    `128 + número de señal` (130, 143, 129). Quítalos en el `finally`.
-4. En `integrarTarjetas` (`codex.mjs:627-633`), escribe el PID en `.integrar.lock/pid` al crearlo. Si el directorio ya
-   existe y `estadoCerrojo` de ese `pid` da `"huerfano"`, retíralo con el mismo aviso; si da `"activo"`, falla como hoy.
+   La retirada de un huérfano no puede borrar un cerrojo recién tomado por otro proceso: tras el `wx`, relee el archivo
+   y comprueba que contiene tu PID (o retira el huérfano con un `rename` atómico a un nombre propio antes de borrarlo).
+   Di en RESULTADO dónde espera `integrar` la verificación (si es `spawnSync`, el manejador no corre hasta que vuelve el
+   hijo) y qué pasa con los hijos vivos al liberar por señal.
+4. En `integrarTarjetas` (`codex.mjs:627-633`), que solo se llama desde `integrar` (línea 606) y por tanto ya tiene
+   `n8n-integrando` tomado: un `.integrar.lock` existente es siempre un resto de una ejecución cortada. Bórralo con
+   aviso en stderr y créalo de nuevo. No escribas nada dentro: es el temporal que recibe `integrarLote`.
 5. Actualiza `docs/conocimiento/paginas/ganchos.md:56`: el cerrojo solo cuenta si su PID vive; un huérfano se retira
    con aviso; las señales lo liberan.
 
