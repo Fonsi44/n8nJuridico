@@ -41,7 +41,7 @@ actualizado: 2026-12-13
 | Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker`, `vitest` y `pnpm test` directos | deniega. Usa `node herramientas/pesado.mjs ejecutar -- pnpm test` en Bash. Los scripts `test`, `test:cobertura`, `mutar` y `verificar` también encolan por sí mismos |
 
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
-- **inicio** (SessionStart): comprueba context-mode (solo avisa de fallos, [[herramientas-contexto]]) e inyecta `pjm brief` (D22).
+- **inicio** (SessionStart): context-mode al día ([[herramientas-contexto]]), `pjm brief` y planes resumidos (D22).
   Tras compactar, reconstruye del repo los encargos `codex/*` activos, terminados sin revisión, commits y planes de `.projectmem/plan.md`.
 - **herramienta** (PreToolUse) deriva Bash a **bash** y aplica la tabla incluso en bypass. Ver [[gancho-advisor]] para D32 y fallos.
   Al editar o usar `codex.mjs` o `git commit`, muestra hasta 5 notas e incidencias abiertas de las rutas, sin bloquear.

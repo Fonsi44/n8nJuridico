@@ -82,6 +82,22 @@ export function regeneraIndice(ruta, raiz) {
 }
 
 /** D21/D22: respuesta de SessionStart. El brief va al contexto; al usuario solo se le enseñan los avisos. */
+/**
+ * Planes activos resumidos para el arranque de Claude (propietario, 14/12: las mismas mejoras para ambos): título,
+ * líneas de prioridad y tareas pendientes. El plan entero sigue en .projectmem/plan.md.
+ */
+export function planResumido(plan) {
+  const planes = [];
+  for (const linea of String(plan ?? "").split("\n")) {
+    if (linea.startsWith("### ")) planes.push({ titulo: linea.slice(4).trim(), prioridad: [], pendientes: 0 });
+    else if (!planes.length) continue;
+    else if (/^\s*- \[ \]/.test(linea)) planes.at(-1).pendientes++;
+    else if (/prioridad/i.test(linea) && linea.startsWith("**")) planes.at(-1).prioridad.push(linea.trim());
+  }
+  return planes.map((p) => [`- ${p.titulo}: ${p.pendientes} ${p.pendientes === 1 ? "pendiente" : "pendientes"}`,
+    ...p.prioridad.map((l) => "  " + l)].join("\n")).join("\n");
+}
+
 const SECCIONES_CODEX = ["Active warnings", "Open issues", "Recent decisions"];
 
 /**
@@ -132,6 +148,6 @@ export function estadoTrabajo({ worktrees, recibos, commits, planActivo }) {
     `En curso: ${ramas.length ? ramas.join(", ") : "ninguno"}`,
     `Por auditar (terminados sin REVISION.md): ${porAuditar.length ? porAuditar.join(", ") : "ninguno"}`,
     ...(commits.trim() ? ["Últimos commits:", ...commits.trim().split("\n").map((c) => `  ${c}`)] : []),
-    ...(planActivo.trim() ? ["Planes activos (.projectmem/plan.md):", planActivo.trim()] : []),
+    ...(planActivo.trim() ? ["Planes activos (resumen; el plan entero en .projectmem/plan.md):", planResumido(planActivo)] : []),
   ].join("\n");
 }

@@ -84,13 +84,13 @@ test("tras una compactación, el estado del trabajo sale del repo: encargos en c
       { nombre: "20261211_T12-BATERIA", meta: true, revision: false },
     ],
     commits: "8c971bc docs: estado\n0e9e814 feat: cableado",
-    planActivo: "- [ ] T12-JUEZC (en curso)",
+    planActivo: "### Plan 1 — Juez\n- [ ] T12-JUEZC (en curso)",
   });
   assert.match(texto, /En curso: codex\/juezc/);
   assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): 20261211_T12-BATERIA/);
   assert.doesNotMatch(texto, /Por auditar.*T09/);
   assert.match(texto, /8c971bc docs: estado/);
-  assert.match(texto, /T12-JUEZC \(en curso\)/);
+  assert.match(texto, /Plan 1 — Juez: 1 pendiente/); // 14/12: el plan llega resumido
 });
 
 test("sin encargos ni pendientes lo dice en una línea", () => {
@@ -153,4 +153,19 @@ test("Codex recibe del brief solo avisos activos, incidencias abiertas y decisio
   assert.doesNotMatch(r, /Possibly stale|evt_1|Stack gotchas|Score|none — no failed/);
   assert.match(briefCodex(brief.replace("   none — no failed attempts in 30 days", "   fallo repetido en x")), /fallo repetido/);
   assert.equal(briefCodex(""), "");
+});
+
+test("Claude recibe al arrancar los planes resumidos: título, prioridad y tareas pendientes (14/12)", async () => {
+  const { planResumido } = await import("./ganchos.mjs");
+  const plan = [
+    "### Plan 4 — Beta completa (propietario)", "", "«Quiero una beta…» texto largo", "- [ ] Segmento y marca",
+    "- [x] hecha", "### Plan 2 — Corpus y chat", "**Prioridad única (propietario, 14/12):** demostrar el chat",
+    "- [ ] #0009", "- [ ] P0 persistente", "**A. Cerrar**",
+  ].join("\n");
+  const r = planResumido(plan);
+  assert.match(r, /Plan 4 — Beta completa.*1 pendiente/);
+  assert.match(r, /Plan 2 — Corpus y chat.*2 pendientes/);
+  assert.match(r, /Prioridad única \(propietario, 14\/12\)/);
+  assert.doesNotMatch(r, /Quiero una beta|#0009|Cerrar/);
+  assert.equal(planResumido(""), "");
 });

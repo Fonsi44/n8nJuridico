@@ -16,7 +16,7 @@ plan: `docs/superpowers/plans/`. Mapa de la documentación: `docs/README.md`.
 - Skills siempre que apliquen (D23): las del repo están en `.agents/skills/` (Claude las ve por `.claude/skills`).
   Al encargar a Codex o lanzar un subagente, nombra en el briefing las skills que debe usar.
 - Fuentes web: robots.txt y límites de uso; nunca saltar 403 ni CAPTCHA. Secretos solo en `.env.local`.
-- context-mode obligatorio para todos (Claude, subagentes y Codex, D22); `graphify explain` solo para callers (`docs/conocimiento/paginas/herramientas-contexto.md`).
+- context-mode obligatorio para todos (D22): agrupar órdenes y filtrar en el código; `graphify explain` solo para callers (`docs/conocimiento/paginas/herramientas-contexto.md`).
 - Las normas con gancho están en `docs/conocimiento/paginas/ganchos.md` (`pnpm exec lefthook install` en cada clon).
   Nunca `--no-verify` ni `LEFTHOOK=0`.
 - Advisor (D32): consultarlo antes de interpretar resultados o decidir con datos, y a la tercera repetición de un error.
