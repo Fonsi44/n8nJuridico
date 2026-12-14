@@ -173,7 +173,8 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   integraciones de la web; las huellas de binarios y pesos, en su primer uso, E1.)
 - **E5-LEGAL**: comprobar que E0-LEGAL sigue vigente con el producto final (el trabajo legal general está en el plan de
   plataforma y lanzamiento, `2026-12-13-plataforma-y-lanzamiento.md`).
-- **E5-DESPLIEGUE** (consume P5-DESPLIEGUE del Plan 8, que es su dueño; aquí, el taller, el OCR y la puerta de salida): hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE), decidida (plan de empresa §23);
+- **E5-DESPLIEGUE** (consume P5-DESPLIEGUE del Plan 8, que es su dueño; aquí, el taller, el OCR y la puerta de salida): hoy la opción D (Mac con túnel, solo demos); para clientes, C (Hetzner + Claude vía Bedrock UE), decidida (plan de empresa §23); antes de la primera pregunta real, el propietario
+  crea un proyecto de OpenAI con residencia UE para los embeddings de consulta (D12) y Claude lo acredita;
   A (AWS Madrid) o E (Vercel + Neon) solo con nueva decisión del propietario, con el coste actualizado del plan de empresa §25 (C: 132,46 €/mes en Núremberg; 113,46 € es Helsinki/mes; la estimación
   de 25-45 € de la spec no incluía servidores separados) tras verificar la spec §12; copias con ventana de retención y restauración probada, secretos en
   gestor, observabilidad sin contenido.
