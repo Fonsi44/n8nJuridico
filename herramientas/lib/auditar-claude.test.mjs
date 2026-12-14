@@ -35,3 +35,10 @@ test("la instrucción del revisor da el código y el encargo, no la revisión de
   assert.match(tanda, /a0\.\.z9/);
   assert.match(tanda, /VEREDICTO: P1=<n> P2=<n> P3=<n>/);
 });
+
+test("un informe nuevo nunca sobrescribe otro: añade -2, -3… antes de .md", async () => {
+  const { nombreLibre } = await import("./auditar-claude.mjs");
+  const ocupados = new Set(["a-sonnet.md", "a-sonnet-2.md"]);
+  assert.equal(nombreLibre("b-sonnet.md", (n) => ocupados.has(n)), "b-sonnet.md");
+  assert.equal(nombreLibre("a-sonnet.md", (n) => ocupados.has(n)), "a-sonnet-3.md");
+});

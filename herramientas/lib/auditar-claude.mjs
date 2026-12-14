@@ -46,3 +46,12 @@ duplicación de una misma regla, deuda que bloqueará tarjetas siguientes y cont
 85 %, juez o baterías). Usa subagentes con model sonnet para leer en paralelo y quédate con sus conclusiones.
 ${COMUN}`;
 }
+
+/** Primer nombre libre: el propio, o con -2, -3… antes de .md. Un informe nunca pisa a otro (14/12/2026). */
+export function nombreLibre(nombre, existe) {
+  if (!existe(nombre)) return nombre;
+  for (let n = 2; ; n++) {
+    const candidato = nombre.replace(/\.md$/, `-${n}.md`);
+    if (!existe(candidato)) return candidato;
+  }
+}

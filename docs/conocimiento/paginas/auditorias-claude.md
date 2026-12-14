@@ -27,7 +27,7 @@ coordinador.
 - El revisor recibe el commit, ENCARGO y RESULTADO, pero no REVISION.md: su lectura debe ser independiente de la de
   Codex.
 - La última línea del informe debe ser exactamente `VEREDICTO: P1=<n> P2=<n> P3=<n>`. Si falta, la orden falla cerrada.
-- Los informes quedan en `docs/evidencia/auditorias-claude/` y se comitean con los recibos.
+- Los informes quedan en `docs/evidencia/auditorias-claude/` y se comitean con los recibos. Nunca se pisan: si el nombre existe, se añade `-2`, `-3`…
 - `push --commit <sha>` audita un commit concreto, aunque ya esté subido.
 
 ## Límites

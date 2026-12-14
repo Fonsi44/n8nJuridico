@@ -11,7 +11,7 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { commitsAuditables, instruccionRevisor, instruccionTanda, leerVeredicto } from "./lib/auditar-claude.mjs";
+import { commitsAuditables, instruccionRevisor, instruccionTanda, leerVeredicto, nombreLibre } from "./lib/auditar-claude.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -41,9 +41,16 @@ function preguntar(modelo, instruccion, minutos) {
 
 function guardar(nombre, cabecera, texto) {
   fs.mkdirSync(DESTINO, { recursive: true });
-  const ruta = path.join(DESTINO, nombre);
-  fs.writeFileSync(ruta, `${cabecera}\n\n${texto.trim()}\n`);
-  return path.relative(RAIZ, ruta);
+  // «wx» falla si otra sesión creó el mismo nombre entre la comprobación y la escritura: entonces se busca el siguiente.
+  for (;;) {
+    const ruta = path.join(DESTINO, nombreLibre(nombre, (n) => fs.existsSync(path.join(DESTINO, n))));
+    try {
+      fs.writeFileSync(ruta, `${cabecera}\n\n${texto.trim()}\n`, { flag: "wx" });
+      return path.relative(RAIZ, ruta);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+  }
 }
 
 function informar(ruta, veredicto, fallo) {
