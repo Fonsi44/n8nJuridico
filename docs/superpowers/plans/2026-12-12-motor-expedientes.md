@@ -91,11 +91,12 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
   Integrado el servidor el 14/12. La pantalla y la recuperación con varias membresías se comprueban por separado.
 - **G-MFA-UI-RECUPERACION**: mostrar los códigos de recuperación, ofrecer «usar un código» y el restablecimiento
   por el titular. Tras G-MFA-UI, G-MFA-RECUPERACION, G-MFA-REINSCRIPCION y la reparación de invitaciones del equipo.
-  La reparación G-MFA-UI-RECUPERACIONB debe retirar los datos ante una confirmación incierta sin repetir el envío
-  ni cancelar la sesión. Cada apertura del diálogo invalida las respuestas anteriores. Verificarlo en el navegador.
-  El propietario pidió el 14/12 dos entregas de la interfaz de alta, pendientes del alta en el tablero por Claude.
-  G-MFA-QR-BASE prepara en archivos nuevos la URI de TOTP, el QR local y la clave manual accesible. Contrastar la
-  lectura con datos ficticios. G-MFA-QR conecta el QR en `SegundoFactor.tsx` tras integrar B y BASE y disponer
+- **G-MFA-UI-RECUPERACIONB**: reparación de G-MFA-UI-RECUPERACION. Debe retirar los datos ante una confirmación
+  incierta sin repetir el envío ni cancelar la sesión. Cada apertura del diálogo invalida las respuestas anteriores.
+  Verificarlo en el navegador.
+- **G-MFA-QR-BASE**: el propietario pidió el 14/12 el QR en el alta del segundo factor. Prepara en archivos nuevos la
+  URI de TOTP, el QR local y la clave manual accesible. Contrastar la lectura con datos ficticios.
+- **G-MFA-QR**: conecta el QR en `SegundoFactor.tsx` tras integrar G-MFA-UI-RECUPERACIONB y G-MFA-QR-BASE y disponer
   del correo vinculado al reto incluso en frío. Comprobar alta, reinscripción y verificación ordinaria en Playwright.
 - **G-MFA-MULTI**: procedimiento de recuperación del segundo factor para quien pertenece a varios despachos.
 - **G-CONCILIACION**: marcas de petición y conciliación por periodo (faltantes informados, sobrantes y distintas invalidan), antes de G-PROXY.

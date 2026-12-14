@@ -154,12 +154,15 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | G-CONCILIACION | 3 | B | 2 | G-SALIDA | hecha |
 | G-IDEMPOTENCIA | 3 | B | 2 | G-AISLAMIENTO | hecha |
 | G-MFA | 3 | E | 2 | H13-STRYKER-WEB-PUERTA | hecha |
+| G-MFA-QR | 3 | E | 2 | G-MFA-QR-BASE, G-MFA-UI-RECUPERACIONB | pendiente |
+| G-MFA-QR-BASE | 3 | E | 2 | G-MFA-UI | pendiente |
 | G-MFA-RECORRIDOS | 3 | E | 2 | G-MFA-UI, G-MFA-UI-RECUPERACION | pendiente |
 | G-MFA-RECUPERACION | 3 | E | 2 | G-MFA | hecha |
 | G-MFA-RECUPERACIONB | 3 | E | 2 | G-MFA | hecha |
 | G-MFA-REINSCRIPCION | 3 | E | 2 | G-MFA-RECUPERACIONB | hecha |
 | G-MFA-UI | 3 | E | 2 | G-MFA | hecha |
 | G-MFA-UI-RECUPERACION | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-REINSCRIPCION, G-MFA-UI, P1-INVITACION-UI, P1-INVITACION-UIB | en-curso |
+| G-MFA-UI-RECUPERACIONB | 3 | E | 2 | G-MFA-RECUPERACION, G-MFA-REINSCRIPCION, G-MFA-UI, P1-INVITACION-UI, P1-INVITACION-UIB | en-curso |
 | G-PROXY | 3 | B | 2 | G-CONCILIACION, G-PROXY-AUTORIZACION, G-PROXY-TRABAJADOR | hecha |
 | G-PROXY-AUTORIZACION | 3 | B | 2 | G-CONCILIACION | hecha |
 | G-PROXY-TRABAJADOR | 3 | B | 2 | G-SALIDA | hecha |
