@@ -1,0 +1,85 @@
+# H16-GANCHOSB · El cerrojo de integrar no queda huérfano ni apaga D33
+
+Complejidad: media (dos cerrojos y sus lectores en tres archivos; el diseño está fijado aquí)
+Carril: 0
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion, superpowers:systematic-debugging
+Plan: herramientas (sin documento de plan; reparación de H16-GANCHOS, 1f553cb)
+
+## Antecedentes
+
+- #0161 (auditoría completa de Claude, 14/12), confirmado también por A19. `integrar` (`herramientas/codex.mjs:598-611`)
+  crea `.git/n8n-integrando` con `wx` y el PID, y solo lo borra en `finally` o en `process.once("exit")`. Node no
+  emite `exit` con SIGINT, SIGTERM ni SIGHUP por defecto, y SIGKILL tampoco. `integrarTarjetas` crea además el
+  directorio `tmp_codex/salidas/.integrar.lock` con `mkdirSync` (`codex.mjs:627-633`), que tampoco se libera.
+- Mientras exista `.git/n8n-integrando`: el gancho Stop no exige D33 (`herramientas/gancho.mjs:296`,
+  `herramientas/lib/ganchos.mjs:68`), `auditar` se niega (`codex.mjs:92`) y el siguiente `integrar` falla con EEXIST.
+  Nadie comprueba si el PID guardado sigue vivo. Un Ctrl‑C o un cierre de terminal en mitad de `integrar` deja D33
+  apagado hasta que alguien borra el archivo a mano.
+- `docs/conocimiento/paginas/ganchos.md:56` documenta el cerrojo: «Mientras `integrar` mantiene su PID en
+  `.git/n8n-integrando`, Stop omite la petición y `auditar` se niega».
+- Búsquedas: `rg -i "n8n-integrando|integrar.lock" docs/` → solo ganchos.md:56. `pjm search "cerrojo"` → #0161.
+- Sin librerías nuevas: solo Node (`process.kill(pid, 0)`, señales).
+
+## Lo que hay que hacer
+
+1. En `herramientas/lib/auditoria.mjs`, añade y exporta una función pura
+   `estadoCerrojo(contenido, vivo)` → `"libre" | "activo" | "huerfano"`:
+   `contenido` es el texto del archivo o `null` si no existe; `vivo(pid)` dice si el PID existe.
+   `null` → `"libre"`; un entero positivo con `vivo(pid) === true` → `"activo"`; cualquier otro caso (PID muerto,
+   vacío, basura) → `"huerfano"`.
+   Exporta también `pidVivo(pid)` basado en `process.kill(pid, 0)`: `true` si no lanza o lanza `EPERM`, `false` con
+   `ESRCH`.
+   Y `integracionActiva(raiz, vivo = pidVivo)`: lee `bloqueoIntegracion(raiz)` y devuelve `true` solo si el estado es
+   `"activo"`.
+2. `herramientas/gancho.mjs:296` y `herramientas/codex.mjs:92` usan `integracionActiva(RAIZ)` en vez de
+   `fs.existsSync(bloqueoIntegracion(RAIZ))`. Un cerrojo huérfano ya no apaga D33 ni bloquea `auditar`.
+3. En `integrar` (`codex.mjs:598-611`): antes de crear el cerrojo, si existe y su estado es `"huerfano"`, bórralo y
+   escribe en stderr `cerrojo huérfano de integrar (PID <n>) retirado`. Si es `"activo"`, falla como hoy.
+   Instala manejadores de SIGINT, SIGTERM y SIGHUP que liberen el cerrojo y el directorio `.integrar.lock` y terminen con
+   `128 + número de señal` (130, 143, 129). Quítalos en el `finally`.
+4. En `integrarTarjetas` (`codex.mjs:627-633`), escribe el PID en `.integrar.lock/pid` al crearlo. Si el directorio ya
+   existe y `estadoCerrojo` de ese `pid` da `"huerfano"`, retíralo con el mismo aviso; si da `"activo"`, falla como hoy.
+5. Actualiza `docs/conocimiento/paginas/ganchos.md:56`: el cerrojo solo cuenta si su PID vive; un huérfano se retira
+   con aviso; las señales lo liberan.
+
+## Comprobación previa
+
+Rojo observado por un auditor de Claude (14/12) reproduciendo el patrón de `codex.mjs:600-609` en un script aparte:
+tras `kill -TERM` y tras `kill -INT` el archivo queda, y un segundo arranque sale con rc 1 (EEXIST). Claude leyó
+`codex.mjs:598-611`, `627-633`, `gancho.mjs:292-302` y `lib/ganchos.mjs:62-72` y confirma que ninguno comprueba el
+PID. Cotejo: los cinco archivos permitidos cubren los dos cerrojos, sus dos lectores, las pruebas y la página; las
+órdenes de «## Tests» son las de la aceptación.
+
+## Archivos que puedes tocar
+
+herramientas/codex.mjs
+herramientas/gancho.mjs
+herramientas/lib/auditoria.mjs
+herramientas/lib/auditoria.test.mjs
+docs/conocimiento/paginas/ganchos.md
+
+## Tests
+
+- `herramientas/lib/auditoria.test.mjs`:
+  - `estadoCerrojo`: `null` → libre; `"123"` con vivo verdadero → activo; `"123"` con vivo falso → huerfano;
+    `""`, `"abc"`, `"-4"` → huerfano.
+  - `integracionActiva` con un repo git temporal (sin heredar `GIT_DIR`; quita las variables `GIT_*` del entorno de
+    los hijos como hace la fixture de `herramientas/lib/codex.test.mjs:159`): sin archivo → false; con el PID del
+    propio proceso → true; con un PID que no existe (lanza un `node -e ""`, espera a que termine y usa su PID) → false.
+  - Prueba de señales con un proceso real: un script hijo que importa de `auditoria.mjs` lo necesario y reproduce la
+    toma y liberación del paso 3 (o, mejor, una función exportada `tomarCerrojoIntegracion(ruta)` que use `integrar`)
+    toma el cerrojo en un directorio temporal y espera; el padre le envía SIGTERM y comprueba que el archivo ya no
+    existe y que el código de salida es 143. Repite con SIGINT (130).
+- Órdenes que deben salir a 0: `node --test herramientas/lib/auditoria.test.mjs`, `node --test herramientas/lib/*.test.mjs`
+  (todas; hoy 352) y `node herramientas/saber.mjs lint`.
+
+## Aceptación
+
+- Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
+- Solo cambian los archivos permitidos.
+- Un cerrojo con PID muerto ya no apaga D33 (`gancho.mjs`), no bloquea `auditar` y lo retira el siguiente `integrar`
+  con aviso; SIGINT, SIGTERM y SIGHUP liberan los dos cerrojos.
+- Ninguna prueba existente se modifica para que pase; si alguna tiene que cambiar, explícalo en RESULTADO.
+
+No hagas commit: lo hace el coordinador. No pares a preguntar: decide de forma conservadora y explícalo
+en tmp_codex/RESULTADO.md.
