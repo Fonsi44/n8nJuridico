@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PALANCASB",
+  "rama": "codex/palancas-traza",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-palancas-traza",
+  "base_oid": "86a6afbadfe4349bde82b46dc674f090678fdc3e",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1756,
+  "segundos_despierto": 1756,
+  "lineas_diff": 348,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "2d3dbc006f5da7f1c6bb77a69741f2e9371b66b15f551c9a8d8858ee682f0f42",
+  "fin_utc": "2026-12-14T08:23:53.369Z"
+}
