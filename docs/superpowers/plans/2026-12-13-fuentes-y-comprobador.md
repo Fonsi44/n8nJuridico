@@ -63,29 +63,46 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 2 · Comprobador de escritos y artículo a fecha
 
-> **Congelado (propietario, 14/12/2026):** F2-REFERENCIAS y F2-DIMENSIONES, con todas sus reparaciones, se detienen
-> tras cuatro vueltas (A-D) con defectos nuevos en cada una, hasta que el propietario y Claude replanteen su diseño.
-> Esperan F2-LITERALIDAD, F2-REVISION, D1-PLANTILLAS, I2-WORD, I2-NUBE-ESCRITOS, F6-V12 y P6-ENSAYO.
+> **Rediseño (propietario, 14/12/2026):** F2-REFERENCIAS(B-D) y F2-DIMENSIONES(B-D) se retiran tras cuatro vueltas sin
+> converger. Las sustituyen las seis tarjetas siguientes, con la lista cerrada de normas primero:
+> [spec](../specs/2026-12-14-comprobador-citas-design.md). Sus ramas quedan como referencia de casos difíciles.
 
-- **F2-REFERENCIAS**: detectar referencias explícitas y abreviaturas de legislación estatal en un texto.
-  «Art. 9» sin norma exige elección incluso con una candidata. Distinguir 9, 9 bis y 9.1 y conservar los rangos del original.
-- **F2-REFERENCIASB**: reparar la detección antes de consumirla en plantillas y en la revisión de escritos.
-  Conservar íntegros intervalos y sufijos. Una ley con número y año no aporta por sí sola un artículo.
-  Una designación explícita de norma ausente no permite elegir otra.
-- **F2-REFERENCIASC**: delimitar la designación numerada y los extremos de una mención antes de resolverla.
-  Preservar el tramo original y la mención siguiente. No dejar elegir un prefijo de un intervalo o sufijo dudoso.
-- **F2-DIMENSIONES**: identificación, tiempo y alcance por referencia, con los estados de §6. Tras F2-COMPARADOR,
-  reutilizar su límite de vigencia. Mantener la literalidad sin comprobar hasta F2-LITERALIDAD. Ningún vacío se aprueba.
-- **F2-DIMENSIONESB**: reparar la identificación de rúbricas con sufijos y ordinales. Rechazar textos incompatibles
-  para una misma versión de un bloque y validar el intervalo semiabierto de la redacción encontrada.
-- **F2-DIMENSIONESC**: distinguir la designación completa de la rúbrica sin atribuir continuaciones dudosas
-  al entero. Validar que el fin de vigencia de una derogación no sea posterior a la fecha consultada.
-- **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras la reparación F2-DIMENSIONESC.
+- **F2-REFERENCIAS**, **F2-REFERENCIASB**, **F2-REFERENCIASC**: retiradas (reglas sobre texto libre); las sustituyen
+  F2-CATALOGO, F2-GRAMATICA y F2-DETECTOR.
+- **F2-DIMENSIONES**, **F2-DIMENSIONESB**, **F2-DIMENSIONESC**: retiradas; las sustituye F2-DIMENSIONES2.
+- **F2-GRAMATICA**: única gramática de designación (artículo, ordinal, sufijo de la lista fija de la spec, apartado,
+  letra, enumeración e intervalo) en `src/comprobador/gramatica.ts`: `leerDesignaciones(texto, desde)` con posiciones
+  `[inicio,fin)` del original y `claveArticulo(d)` en el formato de `normalizeArticleNumber` («9», «9-bis»), que pasa a
+  delegar en ella sin romper sus tests. `leerRubrica(titulo)` lee «Artículo 15 ter» de `source_blocks.titulo`: el
+  `block_id` de la copia no sirve de clave («a1-2» es el artículo 15 ter de la LEC). Lo que no encaja entero, null.
+- **F2-CATALOGO**: `pnpm comprobador:catalogo` cuenta en `source_blocks` las citas con designación oficial por norma y
+  genera `src/comprobador/catalogo.json` (100-200 normas estatales más los códigos citados por nombre). Por norma:
+  `normaId`, designación, título corto, siglas y variantes cerradas. `cargarCatalogo()` lo valida con zod; las siglas
+  que comparten dos normas se marcan ambiguas. Claude propone siglas y títulos y el propietario revisa la lista antes de
+  medir (no antes de construir).
+- **F2-DETECTOR**: `detectarCitas(texto, catalogo)` en `src/comprobador/detector.ts` con los patrones cerrados de la spec.
+  Cada cita: `reconocida` (norma, artículo o intervalo, apartado y letra), `ambigua` (candidatas) o `no_reconocida`;
+  una enumeración da una cita por artículo. Nunca elige una norma que no esté escrita.
+- **F2-DIMENSIONES2**: `comprobarCita(cita, fecha)` en `src/comprobador/dimensiones.ts`: identificación por la rúbrica
+  leída con F2-GRAMATICA (`existe` o `articulo_inexistente`), vigencia a la fecha del escrito con `comparador.ts`,
+  apartado y letra «no comprobado». Lo que la copia no resuelve, `no_localizada`; ningún vacío se aprueba.
+- **F2-DISPOSICIONES**: «disposición adicional/transitoria/derogatoria/final» con ordinal o «única» en la gramática, el
+  detector y la lectura de rúbricas, con sus casos en la batería.
+- **F2-BATERIA**: dos baterías con mitad ciega: párrafos reales del BOE con citas completas (verdad propuesta por Sonnet,
+  tope 5 €, muestra revisada por el propietario) y 100 escritos propios con siglas y trampas (D35, muestra de 10). Regla
+  sellada en `eval/PRERREGISTRO.md` antes de medir; se publica la cobertura del catálogo junto a la detección.
+- **Foco de revisión de las seis** (cada ENCARGO prueba los que le tocan):
+  1. Texto pegado de un PDF: guion de corte de línea, salto de línea o espacio duro dentro de «art. 9 bis» y «Ley 1/ 2000».
+  2. Acentos descompuestos (NFD) y comillas tipográficas en «artículo», «quáter» y las siglas.
+  3. Mayúsculas completas: «ARTÍCULO 24 DE LA LEY DE ENJUICIAMIENTO CIVIL».
+  4. Una cita dentro de un texto literal entrecomillado de otra norma: se detecta y se marca, sin cambiar de norma.
+  5. Un escrito de 100 páginas: el tiempo crece de forma lineal, con un límite medido.
+- **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras F2-DIMENSIONES2.
 - **F2-REVISION**: reunir la detección y las cuatro dimensiones en una revisión versionada con huella,
   hallazgos y decisión humana. Informe DOCX/PDF y JSON (§6).
 - **F2-MARCAS**: marcas de cambios entre dos redacciones (Myers por tokens, sin dependencias), antes de F2-COMPARADOR.
 - **F2-COMPARADOR**: redacción a una fecha, comparación entre dos versiones con marcas accesibles y enlace oficial.
-- **Medición**: batería del comprobador sellada; 0 coincidencias falsas observadas y detección ≥ 95 % (§13).
+- **Medición**: F2-BATERIA ciega una sola vez; 0 coincidencias falsas observadas y detección ≥ 95 % dentro de alcance (§13).
 
 ## Fase 3 · Aviso de reforma y segunda lectura
 
