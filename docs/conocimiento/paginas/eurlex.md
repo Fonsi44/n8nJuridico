@@ -12,11 +12,11 @@ actualizado: 2026-12-14
   cuenta EU Login del propietario. Usuario y contraseña del servicio web nunca van al repositorio: se guardan en el
   Llavero (servicio `eurlex-webservice-n8njuridico`) y en `.env.local` (`EURLEX_USER`, `EURLEX_PASSWORD`);
   guardados el 2026-12-11. El comando con `read` debe ejecutarse en una terminal propia: con `!` no es interactivo.
-- **Sonda del 14/12:** CELLAR responde (200, 32016R0679 encontrado). El SOAP
-  (`https://eur-lex.europa.eu/EURLexWebService`, SOAP 1.2 con WS-Security UsernameToken en texto) devuelve 500
-  «Failed to assert identity with UsernameToken» con las credenciales de `.env.local`, que coinciden con las del
-  Llavero: el propietario debe revisar o regenerar la contraseña del servicio web en su cuenta de EUR-Lex. Sonda en
-  una sola petición, sin reintentos.
+- **Credenciales del SOAP (14/12):** usuario de EU Login y una **contraseña propia del servicio web de EUR-Lex**.
+  No valen ni la contraseña de EU Login ni sus «claves de acceso»: con ellas responde 500 «Failed to assert identity
+  with UsernameToken», y esos intentos no cuentan como fallos en EU Login. Con la contraseña del servicio web, una
+  búsqueda `DN = 32016R0679` devuelve 200 con 1 resultado (sonda del 14/12, SOAP 1.2 y UsernameToken en texto).
+  CELLAR SPARQL también responde.
 - Se implementa en el Plan 2 (D6), en la fase 3 del chat: solo después de que el chat cumpla la regla de la beta.
 
 Ver [[reutilizacion-fuentes]].
