@@ -12,9 +12,9 @@ import { setTimeout as pausa } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { textoAyuda } from "./lib/ayuda.mjs";
-import { crearRelojDespierto } from "./lib/reloj.mjs";
+import { crearRelojDespierto, vigilarPlazo } from "./lib/reloj.mjs";
 import {
-  decidirEstancado, esMiTurno, hayMargen, hayPlaza, parsearMemoryPressure, parsearTop, parsearVmStat,
+  decidirEstancado, esMiTurno, hayMargen, hayPlaza, leerMaxActivos, parsearMemoryPressure, parsearTop, parsearVmStat,
   procesosOptimos, siguienteTicket,
 } from "./lib/pesado.mjs";
 
@@ -23,7 +23,6 @@ const minuto = 60_000;
 const sondeo = 2000;
 const gracia = 10_000;
 const muestra = 5000;
-const maxActivos = Number(process.env.N8N_PESADO_MAX_ACTIVOS) || 2;
 const entornoC = { ...process.env, LC_ALL: "C" };
 const ejecutarMedicion = promisify(execFile);
 
@@ -152,7 +151,8 @@ function ticketsVivos() {
 
 function tomarTicket(nombre, opciones) {
   fs.mkdirSync(cola, { recursive: true, mode: 0o700 });
-  const ticket = { pid: process.pid, numero: null, exclusivo: opciones.exclusivo, enCurso: false, orden: opciones.orden };
+  const ticket = { pid: process.pid, numero: null, exclusivo: opciones.exclusivo, enCurso: false, orden: opciones.orden,
+    maxActivos: opciones.maxActivos };
   // Algoritmo de la panadería: se anuncia la elección antes de leer los números.
   // Los procesos que eligen a la vez pueden empatar. Su PID decide el orden.
   publicar(nombre, ticket);
@@ -168,6 +168,15 @@ async function esperar(ms, interrupcion) {
   });
 }
 
+const anterioresAvisados = new Set();
+function avisarClientesAnteriores(tickets) {
+  for (const { pid, maxActivos } of tickets) {
+    if (Number.isInteger(maxActivos) || anterioresAvisados.has(pid)) continue;
+    anterioresAvisados.add(pid);
+    console.error(`pesado: el pid ${pid} usa una versión anterior que no respeta el máximo de activos (#0070)`);
+  }
+}
+
 async function admitir(nombre, ticket, interrupcion) {
   while (!interrupcion.aborted) {
     if (esMiTurno(ticket, ticketsVivos(), () => true)) {
@@ -175,7 +184,8 @@ async function admitir(nombre, ticket, interrupcion) {
       if (interrupcion.aborted) break;
       const tickets = ticketsVivos();
       // Varios compartidos a la vez agotaban la CPU y los tests vencían sus plazos de 5 y 10 s (14/12/2026).
-      if (hayMargen(medidas) && esMiTurno(ticket, tickets, () => true) && hayPlaza(ticket, tickets, maxActivos)) {
+      avisarClientesAnteriores(tickets);
+      if (hayMargen(medidas) && esMiTurno(ticket, tickets, () => true) && hayPlaza(ticket, tickets, ticket.maxActivos)) {
         const procesos = cupoDisponible(medidas, tickets);
         if (procesos > 0) {
           publicar(nombre, { ...ticket, enCurso: true, procesos });
@@ -260,16 +270,10 @@ function msHastaLimite(opciones, inicio, ultimaActividad, ahora) {
 }
 
 // El tope y la inactividad cuentan solo tiempo despierto (lib/reloj.mjs): se lee al menos cada `muestra` ms.
-function activarTope(fin, despierto) {
+function activarTope(ms, despierto) {
   const control = new AbortController();
-  let reloj;
-  function programar() {
-    const restante = fin - despierto();
-    if (restante > 0) reloj = setTimeout(programar, Math.min(restante, muestra));
-    else control.abort(124);
-  }
-  programar();
-  return { signal: control.signal, cancelar: () => clearTimeout(reloj) };
+  const plazo = vigilarPlazo(ms, () => control.abort(124), { despierto, periodo: muestra });
+  return { signal: control.signal, cancelar: plazo.cancelar };
 }
 
 async function vigilar(grupo, estado, opciones, interrupcion, inicio, despierto) {
@@ -337,9 +341,10 @@ async function ejecutar(opciones) {
     };
     const { hijo, estado } = lanzar(opciones.orden, { detached: true, env, stdio: ["inherit", "pipe", "pipe"] });
     grupo = hijo.pid;
-    const despierto = crearRelojDespierto();
+    // Entre lecturas pasan hasta `muestra` ms más lo que tarde ps: el umbral de reposo deja margen (lib/reloj.mjs).
+    const despierto = crearRelojDespierto({ umbral: 3 * muestra });
     const inicio = despierto();
-    tope = activarTope(inicio + opciones.maxMin * minuto, despierto);
+    tope = activarTope(opciones.maxMin * minuto, despierto);
     publicar(nombre, { ...ticket, enCurso: true, procesos, grupo });
     reenviar(hijo.stdout, process.stdout, estado);
     reenviar(hijo.stderr, process.stderr, estado);
@@ -389,7 +394,8 @@ function leerMinutos(valor) {
 
 function leerOpciones(args, orden) {
   if (!orden[0]) throw new Error("falta la orden tras --");
-  const opciones = { exclusivo: false, estancadoMin: 20, maxMin: 90, orden };
+  const opciones = { exclusivo: false, estancadoMin: 20, maxMin: 90, orden,
+    maxActivos: leerMaxActivos(process.env.N8N_PESADO_MAX_ACTIVOS) };
   let sinEstancado = false;
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {

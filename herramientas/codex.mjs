@@ -17,11 +17,11 @@ import path from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
+import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
   archivosDe, esAuditoria, esWeb, comprobarCarriles, MODELO_CODEX, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { crearRelojDespierto } from "./lib/reloj.mjs";
+import { crearRelojDespierto, vigilarPlazo } from "./lib/reloj.mjs";
 import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
   bloqueoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
   pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
@@ -214,11 +214,6 @@ async function apagarProcesos(cwd, script, hijo) {
   return Boolean(sesion || hijo);
 }
 
-function opcion(args, nombre) {
-  const i = args.indexOf(nombre);
-  return i >= 0 ? args[i + 1] : undefined;
-}
-
 async function ejecutarCompanion(orden, { cwd, log, timeout, script, env }) {
   const hijo = spawn(process.execPath, orden, { cwd, env, stdio: ["ignore", log, log] });
   let vencido = false;
@@ -233,25 +228,27 @@ async function ejecutarCompanion(orden, { cwd, log, timeout, script, env }) {
   for (const senal of senales) process.on(senal, terminar);
   // El plazo cuenta solo tiempo despierto: con el Mac suspendido Node sigue contando (lib/reloj.mjs).
   const despierto = crearRelojDespierto();
-  const reloj = setInterval(() => {
-    if (despierto() >= timeout * 1000 && !vencido) { vencido = true; terminar(); }
-  }, 5000);
+  const plazo = vigilarPlazo(timeout * 1000, () => { vencido = true; terminar(); }, { despierto, periodo: 1000 });
   try {
     const fin = new Promise((resolver, rechazar) => {
       hijo.once("error", rechazar);
       hijo.once("close", (codigo, senal) => resolver(codigo ?? (128 + os.constants.signals[senal])));
     });
     const rc = await Promise.race([fin, falloDeCorte]);
-    clearInterval(reloj);
+    plazo.cancelar();
+    // Un cierre entre la última revisión y el plazo no se acredita como puntual (#0074).
+    if (!vencido && despierto() >= timeout * 1000) vencido = true;
     const brokerCerrado = await (limpieza ??= apagarProcesos(cwd, script));
     return { rc: rc || (corte ? 1 : 0), vencido, brokerCerrado, segundosDespierto: Math.round(despierto() / 1000) };
   } finally {
-    clearInterval(reloj);
+    plazo.cancelar();
     for (const senal of senales) process.off(senal, terminar);
   }
 }
 
 async function lanzar(tarjeta, args) {
+  let timeout;
+  try { timeout = leerTimeout(args); } catch (error) { fallar(error.message); } // antes de crear nada (#0072)
   const listo = comprobar(tarjeta);
   if (!listo) fallar("corrige el ENCARGO antes de lanzar");
   const { dir, inicio, encargo } = listo;
@@ -262,7 +259,6 @@ async function lanzar(tarjeta, args) {
   const promptRuta = path.join(dir, "PROMPT.md");
   const modelo = MODELO_CODEX;              // D24: siempre el mismo modelo
   const esfuerzo = esfuerzoDe(encargo);     // D24: según «Complejidad:» del encargo
-  const timeout = Number(opcion(args, "--timeout") ?? 1800);
   const orden = [script, "task", "--write", "--cwd", inicio.worktree, "--prompt-file", promptRuta,
     "--model", modelo, "--effort", esfuerzo];
 

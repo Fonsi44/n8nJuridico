@@ -341,3 +341,15 @@ export function worktreeDeRama(porcelana, rama) {
 export function auditoriasPorCerrar(recibos) {
   return recibos.filter((r) => r.revision && r.worktree).map((r) => r.tarjeta);
 }
+
+/** Segundos de `--timeout` (1800 si no se pasa). Sin valor, vacío o no positivo y finito, falla (#0072). */
+export function leerTimeout(args, porDefecto = 1800) {
+  const i = args.indexOf("--timeout");
+  if (i < 0) return porDefecto;
+  const crudo = args[i + 1];
+  const segundos = crudo === undefined || crudo.trim() === "" ? NaN : Number(crudo);
+  if (!Number.isFinite(segundos) || segundos <= 0) {
+    throw new RangeError(`--timeout requiere segundos positivos y finitos (recibido: ${crudo ?? "nada"})`);
+  }
+  return segundos;
+}

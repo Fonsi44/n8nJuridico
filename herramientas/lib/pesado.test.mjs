@@ -212,3 +212,40 @@ test("hayPlaza limita los trabajos compartidos en curso a la vez", async () => {
   // los que esperan no ocupan plaza, y mi propio ticket no cuenta
   assert.equal(hayPlaza(yo, [{ ...yo, enCurso: true }, enCurso(2), { pid: 3, enCurso: false, numero: 3 }], 2), true);
 });
+
+test("leerMaxActivos: vacío es 2; solo enteros positivos (#0073)", async () => {
+  const { leerMaxActivos } = await import("./pesado.mjs");
+  assert.equal(leerMaxActivos(undefined), 2);
+  assert.equal(leerMaxActivos(""), 2);
+  assert.equal(leerMaxActivos("3"), 3);
+  for (const malo of ["-1", "0", "2.5", "abc", "Infinity"]) assert.throws(() => leerMaxActivos(malo), RangeError, malo);
+});
+
+test("hayPlaza aplica el máximo menor de los tickets vivos, en los dos órdenes de llegada (#0070)", async () => {
+  const { hayPlaza } = await import("./pesado.mjs");
+  const t = (pid, maxActivos, enCurso = true) => ({ pid, numero: pid, enCurso, maxActivos });
+  // dos en curso con máximo 2: un tercero con máximo 10 no entra, llegue antes o después de ellos
+  assert.equal(hayPlaza(t(3, 10, false), [t(1, 2), t(2, 2), t(3, 10, false)], 10), false);
+  assert.equal(hayPlaza(t(1, 10, false), [t(1, 10, false), t(2, 2), t(3, 2)], 10), false);
+  // un ticket que espera con máximo 1 también fija la política común
+  assert.equal(hayPlaza(t(1, 2, false), [t(1, 2, false), t(2, 2), t(3, 1, false)], 2), false);
+  // un cliente anterior sin el campo ocupa plaza pero no rompe el mínimo (Math.min con undefined daría NaN)
+  assert.equal(hayPlaza(t(1, 2, false), [t(1, 2, false), { pid: 2, numero: 2, enCurso: true }], 2), true);
+  assert.equal(hayPlaza(t(1, 2, false), [t(1, 2, false), { pid: 2, numero: 2, enCurso: true }, t(3, 2)], 2), false);
+});
+
+test("un máximo de activos inválido falla antes de publicar el ticket (#0073)", async () => {
+  const dir = await fs.mkdtemp(path.join(process.env.TMPDIR ?? "/tmp", "pesado-max-"));
+  try {
+    const cli = fileURLToPath(new URL("../pesado.mjs", import.meta.url));
+    const resultado = spawnSync(process.execPath, [cli, "ejecutar", "--", process.execPath, "-e", "0"], {
+      env: { ...process.env, N8N_PESADO_DIR: dir, N8N_PESADO_TITULAR: "", N8N_PESADO_MAX_ACTIVOS: "-1" },
+      encoding: "utf8", timeout: 5000,
+    });
+    assert.notEqual(resultado.status, 0);
+    assert.match(resultado.stderr, /N8N_PESADO_MAX_ACTIVOS/);
+    assert.deepEqual(await fs.readdir(dir), []);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

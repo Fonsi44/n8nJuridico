@@ -56,8 +56,25 @@ function bloqueaTurno(miTicket, ticket) {
 }
 
 /** true si los trabajos compartidos en curso de otros (vivos) no llenan las `maximo` plazas. */
+/** Máximo de compartidos a la vez (N8N_PESADO_MAX_ACTIVOS): 2 si falta; si no, un entero positivo (#0073). */
+export function leerMaxActivos(valor) {
+  if (valor === undefined || valor === "") return 2;
+  const maximo = Number(valor);
+  if (!Number.isInteger(maximo) || maximo <= 0) {
+    throw new RangeError(`N8N_PESADO_MAX_ACTIVOS debe ser un entero positivo (recibido: ${valor})`);
+  }
+  return maximo;
+}
+
+/**
+ * ¿Queda plaza para un compartido más? La política es común: rige el máximo menor declarado en los tickets vivos
+ * (#0070). Un ticket de un cliente anterior, sin `maxActivos`, ocupa plaza pero no declara máximo; ese cliente no
+ * comprueba plazas al entrar, así que el límite solo se garantiza entre clientes de esta versión o posteriores.
+ */
 export function hayPlaza(miTicket, tickets, maximo) {
-  return tickets.filter((ticket) => ticket.pid !== miTicket.pid && ticket.enCurso).length < maximo;
+  const declarados = tickets.map((ticket) => ticket.maxActivos).filter(Number.isInteger);
+  const comun = Math.min(maximo, ...declarados);
+  return tickets.filter((ticket) => ticket.pid !== miTicket.pid && ticket.enCurso).length < comun;
 }
 
 export function esMiTurno(miTicket, tickets, pidVivo) {

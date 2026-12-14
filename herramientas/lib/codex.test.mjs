@@ -770,3 +770,13 @@ test("auditado cierra solo las auditorías terminadas cuyo worktree sigue abiert
   ];
   assert.deepEqual(auditoriasPorCerrar(recibos), ["A14-AUDITORIA"]);
 });
+
+test("leerTimeout acepta segundos positivos y rechaza vacío, sin valor, NaN, cero o negativo (#0072)", () => {
+  assert.equal(codex.leerTimeout(["A1"]), 1800);
+  assert.equal(codex.leerTimeout(["A1", "--timeout", "6"]), 6);
+  assert.equal(codex.leerTimeout(["A1", "--timeout", "2.5"]), 2.5);
+  for (const malo of [["--timeout"], ["--timeout", ""], ["--timeout", "abc"], ["--timeout", "0"], ["--timeout", "-3"],
+    ["--timeout", "Infinity"]]) {
+    assert.throws(() => codex.leerTimeout(["A1", ...malo]), RangeError, malo.join(" "));
+  }
+});
