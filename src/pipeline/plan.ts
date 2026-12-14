@@ -48,12 +48,18 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
   }
 }
 
-const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4}))(?![\p{L}\p{N}/-])/gu;
+const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(?<anio>\d{4}))(?![\p{L}\p{N}/-])/gu;
+const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|arts?\.\s*)(?:\d+(?:\s*,\s*|\s+[ye]\s+))*$/u;
+const sufijoImporte = /^\s*(?:euros?(?![\p{L}\p{N}])|[€%])/u;
 const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
 const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
 
 function fechasExplicitas(texto: string): string[] {
-  return Array.from(texto.normalize('NFC').toLowerCase().matchAll(temporal),
+  const normalizado = texto.normalize('NFC').toLowerCase();
+  const coincidencias = Array.from(normalizado.matchAll(temporal)).filter(({ 0: fragmento, groups, index }) =>
+    groups?.anio === undefined || (!prefijoArticulo.test(normalizado.slice(0, index))
+      && !sufijoImporte.test(normalizado.slice(index + fragmento.length))));
+  return coincidencias.map(
     ([, iso, diaNumerico = '', mesNumerico = '', anioNumerico, diaLiteral = '', mesLiteral = '', anioLiteral, anio = '']) => {
       if (iso) return iso;
       if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico)}-${dosDigitos(diaNumerico)}`;

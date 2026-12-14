@@ -1,9 +1,63 @@
 // NUEVO-PORQUE: fija el contrato del plan, su entrada tolerante y la salida estructurada.
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseIsoDate } from '../../src/domain/types';
-import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, SearchPlanSchema } from '../../src/pipeline/plan';
+import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, SearchPlanSchema, validarFechaDelPlan } from '../../src/pipeline/plan';
 
 const today = parseIsoDate('2026-12-11');
+
+describe('validarFechaDelPlan: números que no son fechas', () => {
+  const hoy = parseIsoDate('2026-12-14');
+  const articulo = '¿Qué dice el artículo 1902 del Código Civil?';
+  const multa = '¿Qué sanción corresponde a una multa de 3000 euros?';
+
+  it.each([
+    [articulo, hoy, hoy],
+    [articulo, '1902-01-01', hoy],
+    ['¿Qué establecen los artículos 1902 y 1903 del Código Civil?', hoy, hoy],
+    ['Según los arts. 1902, 1903 y 1904 CC', hoy, hoy],
+    ['¿Prescribe la acción del Art. 1964 CC?', hoy, hoy],
+    [multa, hoy, hoy],
+    ['Una deuda de 1500 €', hoy, hoy],
+    ['Un recargo del 2000 %', hoy, hoy],
+    ['¿Qué decía el artículo 1902 del Código Civil en 2015?', '2015-06-30', '2015-06-30'],
+    ['¿Qué decía el artículo 1902 del Código Civil en 2015?', hoy, null],
+    ['¿Qué decía el artículo 1 del Estatuto en 2015?', hoy, null],
+    ['Ley 39/2015, artículo 21', hoy, hoy],
+    // El papel de «1978» en el nombre de la Constitución corresponde a F4-FECHAS.
+    ['¿Qué dice el artículo 14 de la Constitución de 1978?', hoy, null],
+    ['¿Qué decía el artículo 9 el 1 de enero de 2021?', '2021-01-01', '2021-01-01'],
+  ] as const)('con %s y propuesta %s devuelve %s', (texto, propuesta, esperado) => {
+    expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBe(esperado);
+  });
+
+  it.each([articulo, multa])('también descarta el falso año de un mensaje anterior: %s', texto => {
+    expect(validarFechaDelPlan(hoy, hoy, ['¿Puedes ampliarlo?', texto])).toBe(hoy);
+  });
+
+  it.each([
+    ['ARTICULOS 9 e 1902', hoy, hoy],
+    ['arts. 9,1902', hoy, hoy],
+    ['multa de 3000euro', hoy, hoy],
+    ['multa de 3000€', hoy, hoy],
+    ['recargo del 2000%', hoy, hoy],
+    ['contraartículo 1902', hoy, null],
+    ['en 2015 europeos', hoy, null],
+    ['artículo 2015-07-12', '2015-07-12', '2015-07-12'],
+    ['multa de 12/7/2015 euros', '2015-07-12', '2015-07-12'],
+    ['artículo 1902 en marzo de 2015', '2015-03-20', '2015-03-20'],
+  ] as const)('distingue el contexto de %s con propuesta %s', (texto, propuesta, esperado) => {
+    expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBe(esperado);
+  });
+
+  it('descarta cualquier número de cuatro cifras usado como artículo o importe', () => {
+    const marcador = fc.constantFrom('artículo', 'artículos', 'art.', 'arts.', 'art', 'articulo', 'articulos');
+    fc.assert(fc.property(fc.integer({ min: 1000, max: 9999 }), marcador, (numero, articulo) => {
+      expect(validarFechaDelPlan(hoy, hoy, [`¿Qué dice el ${articulo} ${numero} del Código Civil?`])).toBe(hoy);
+      expect(validarFechaDelPlan(hoy, hoy, [`multa de ${numero} euros`])).toBe(hoy);
+    }), { numRuns: 1000, seed: 20261214 });
+  });
+});
 const search = { source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: ['plazo mínimo'] };
 const valid = {
   standaloneQuestion: '¿Cuál es el plazo mínimo de un alquiler de vivienda?',

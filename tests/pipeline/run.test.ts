@@ -233,6 +233,23 @@ const consultaA01 = {
 };
 const fechaA01 = parseIsoDate('2014-01-01');
 
+test.each([
+  ['¿Qué dice el artículo 1902 del Código Civil?', 'a1902'],
+  ['multa de 3000 euros', 'a9'],
+])('busca evidencia con la fecha de hoy para «%s»', async (question, blockId) => {
+  const { deps, emit, complete, connector } = setup();
+  if (blockId === 'a1902') {
+    const bloque = lauBlocks.find(b => b.blockId === 'a9')!;
+    connector.getFullText = async () => [{ ...bloque, blockId, titulo: 'Artículo 1902' }];
+  }
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, standaloneQuestion: question, refDate: today }));
+
+  const result = await runQuestion({ question, history: [] }, deps, emit);
+
+  expect(result).toMatchObject({ kind: 'answer', evidence: [{ block: { blockId }, refDate: today }] });
+  expect(connector.search).toHaveBeenCalled();
+});
+
 test('A01 P1-2 con reloj real se abstiene si el plan devuelve hoy para una pregunta de 2014', async () => {
   const { deps, emit, complete, connector } = setup();
   const hoy = hoyEnMadrid();
