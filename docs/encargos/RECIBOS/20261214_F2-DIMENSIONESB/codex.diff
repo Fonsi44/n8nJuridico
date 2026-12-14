@@ -1,0 +1,705 @@
+diff --git a/src/comprobador/dimensiones.ts b/src/comprobador/dimensiones.ts
+new file mode 100644
+index 0000000..a06d638
+--- /dev/null
++++ b/src/comprobador/dimensiones.ts
+@@ -0,0 +1,277 @@
++// NUEVO-PORQUE: separar identificación, vigencia histórica y alcance para una referencia ya delimitada.
++import { isDeepStrictEqual } from 'node:util';
++import { z } from 'zod';
++import { normalizeArticleNumber } from '../core/normalize';
++import { resolveVigencia } from '../core/vigencia';
++import { parseIsoDate, type IsoDate } from '../domain/types';
++import { vigenteHasta } from './comparador';
++
++const campo = z.string().regex(/\S/u);
++const fecha = z.iso.date().transform(parseIsoDate);
++const sincronizadaEn = z.iso.datetime().nullable();
++const posicion = {
++  inicio: z.int().nonnegative(), fin: z.int().positive(),
++  articulo: campo, apartado: z.string().regex(/^[1-9]\d*$/u).nullable(),
++};
++const rangoValido = (r: { inicio: number; fin: number }) => r.inicio < r.fin;
++
++export const referenciaDimension = z.strictObject({
++  ...posicion, normaId: campo.nullable(), blockId: campo.nullable(),
++  fecha: fecha.nullable(), cita: z.string().nullable(),
++}).refine(rangoValido);
++export type ReferenciaDimension = z.infer<typeof referenciaDimension>;
++
++const fuente = z.literal('boe');
++const par = z.strictObject({ normaId: campo, blockId: campo });
++const version = z.strictObject({ idNorma: campo, fechaVigencia: fecha, fechaPublicacion: fecha });
++const candidata = z.strictObject({
++  norma: z.strictObject({
++    source: fuente, id: campo, titulo: z.string(), rango: z.string(), ambito: z.string(),
++    fechaVigencia: fecha.nullable(), vigenciaAgotada: z.boolean(), fechaDerogacion: fecha.nullable(),
++    anulada: z.boolean(), derogada: z.boolean().optional(), fechaActualizacion: z.string(),
++    url: z.string(), urlEli: z.string().nullable(),
++  }),
++  bloque: z.strictObject({
++    source: fuente, ...par.shape, titulo: z.string(),
++    versions: z.array(version.extend({ text: z.string() })),
++  }),
++  marcaCopia: campo,
++});
++export const lecturaDimension = z.discriminatedUnion('estado', [
++  z.strictObject({ estado: z.literal('fuera_de_cobertura') }),
++  z.strictObject({ estado: z.literal('fuente_desactualizada') }),
++  z.strictObject({ estado: z.literal('error_de_lectura') }),
++  z.strictObject({ estado: z.literal('copia'), sincronizadaEn, candidatos: z.array(candidata) }),
++]);
++export type LecturaDimension = z.infer<typeof lecturaDimension>;
++
++const etiquetas = {
++  fuera_de_cobertura: 'Fuera de cobertura',
++  fuente_desactualizada: 'Fuente desactualizada',
++  error_de_lectura: 'Error de lectura',
++  sin_candidatas: 'Sin candidatas en la copia',
++  disponible: 'Copia disponible',
++} as const;
++type Alcance = keyof typeof etiquetas;
++const alcance = z.strictObject({
++  estado: z.enum(Object.keys(etiquetas) as Alcance[]), etiqueta: z.string(),
++}).refine(a => etiquetas[a.estado] === a.etiqueta);
++
++const sinIds = {
++  ...posicion, normaId: z.null(), blockId: z.null(), fuente: z.null(), marcaCopia: z.null(), version: z.null(),
++};
++type Par = z.infer<typeof par>;
++type Candidata = z.infer<typeof candidata>;
++
++function comparar(a: string, b: string) {
++  return a < b ? -1 : a > b ? 1 : 0;
++}
++function ordenar(a: Par, b: Par) {
++  return comparar(a.normaId, b.normaId) || comparar(a.blockId, b.blockId);
++}
++
++const identificacion = z.discriminatedUnion('estado', [
++  z.strictObject({ ...sinIds, estado: z.literal('no_localizada'), candidatas: z.tuple([]) }),
++  z.strictObject({
++    ...sinIds, estado: z.literal('requiere_eleccion'),
++    candidatas: z.array(par).min(1).refine(pares =>
++      pares.slice(1).every((p, i) => ordenar(pares[i]!, p) < 0)),
++  }),
++  z.strictObject({
++    ...posicion, ...par.shape, estado: z.literal('identificada'), candidatas: z.tuple([]),
++    fuente, marcaCopia: campo, version: version.nullable(),
++  }),
++]).refine(rangoValido);
++
++const sinRedaccion = {
++  vigenteDesde: z.null(), fechaPublicacion: z.null(), reformaPosterior: z.null(), sincronizadaEn,
++};
++const tiempo = z.discriminatedUnion('estado', [
++  z.strictObject({ estado: z.null(), etiqueta: z.null() }),
++  z.strictObject({
++    ...sinRedaccion, vigenteHasta: z.null(), fecha: fecha.nullable(),
++    estado: z.literal('fecha_incierta'), etiqueta: z.literal('Fecha incierta'),
++    motivo: z.enum(['fecha_ausente', 'norma_anulada', 'norma_derogada_sin_fecha', 'sin_versiones', 'sin_texto']),
++  }).refine(t => (t.fecha === null) === (t.motivo === 'fecha_ausente')),
++  z.strictObject({
++    ...sinRedaccion, vigenteHasta: z.null(), fecha, estado: z.literal('aun_no_vigente'),
++    etiqueta: z.literal('Aún no vigente'), motivo: z.literal('no_vigente_en_fecha'),
++  }),
++  z.strictObject({
++    ...sinRedaccion, vigenteHasta: fecha, fecha, estado: z.literal('derogado_en_esa_fecha'),
++    etiqueta: z.literal('Derogado en esa fecha'), motivo: z.enum(['norma_derogada', 'articulo_derogado']),
++  }),
++  z.strictObject({
++    estado: z.literal('redaccion_encontrada'), etiqueta: z.literal('Redacción encontrada'), motivo: z.null(),
++    fecha, vigenteDesde: fecha, vigenteHasta: fecha.nullable(), fechaPublicacion: fecha,
++    reformaPosterior: fecha.nullable(), sincronizadaEn,
++  }).refine(({ vigenteDesde, fecha, vigenteHasta, reformaPosterior }) => {
++    if (fecha < vigenteDesde || (vigenteHasta !== null && fecha >= vigenteHasta)) return false;
++    // Con reforma se cumple desde <= fecha < fin <= reforma, incluso si derogaron antes.
++    return reformaPosterior === null || (vigenteHasta !== null && vigenteHasta <= reformaPosterior);
++  }),
++]);
++
++export const resultadoDimension = z.strictObject({
++  version: z.literal(1), identificacion, tiempo, alcance, revisionNecesaria: z.literal(true),
++}).refine(({ identificacion: id, alcance, tiempo }) => {
++  if (id.estado !== 'no_localizada' && alcance.estado !== 'disponible') return false;
++  if ((id.estado === 'identificada') !== (tiempo.estado !== null)) return false;
++  if (tiempo.estado !== 'redaccion_encontrada') return id.version === null;
++  return id.version?.fechaVigencia === tiempo.vigenteDesde && id.version.fechaPublicacion === tiempo.fechaPublicacion;
++});
++export type ResultadoDimension = z.infer<typeof resultadoDimension>;
++
++function bloqueCoherente({ norma, bloque }: Candidata) {
++  if (norma.id !== bloque.normaId) return false;
++  const textos = new Map<string, string>();
++  for (const { idNorma, fechaVigencia, fechaPublicacion, text } of bloque.versions) {
++    const clave = JSON.stringify([idNorma, fechaVigencia, fechaPublicacion]);
++    const previo = textos.get(clave);
++    if (previo !== undefined && previo !== text) return false;
++    textos.set(clave, text);
++  }
++  return true;
++}
++
++// La ficha y la revisión son comunes a todos los bloques de una misma norma.
++function revisarCopia(candidatos: Candidata[]): Alcance {
++  if (!candidatos.length) return 'sin_candidatas';
++  const fichas = new Map<string, Candidata>();
++  const bloques = new Map<string, Candidata['bloque']>();
++  let estado: Alcance = 'disponible';
++  for (const c of candidatos) {
++    const { norma, bloque, marcaCopia } = c;
++    if (!bloqueCoherente(c)) return 'error_de_lectura';
++    const previa = fichas.get(norma.id);
++    if (previa && (previa.marcaCopia !== marcaCopia || !isDeepStrictEqual(previa.norma, norma))) {
++      return 'error_de_lectura';
++    }
++    fichas.set(norma.id, c);
++    const clave = JSON.stringify([norma.id, bloque.blockId]);
++    if (bloques.has(clave) && !isDeepStrictEqual(bloques.get(clave), bloque)) return 'error_de_lectura';
++    bloques.set(clave, bloque);
++    if (marcaCopia !== norma.fechaActualizacion) estado = 'fuente_desactualizada';
++  }
++  return estado;
++}
++
++function sufijoInicial(numero: string, resto: string) {
++  const palabra = /^\p{L}+/u.exec(resto)?.[0];
++  if (!palabra) return null;
++  const clave = normalizeArticleNumber(numero + palabra);
++  return clave === null ? null : { clave, resto: resto.slice(palabra.length).trimStart() };
++}
++
++function finDeDesignacion(numero: string, cola: string) {
++  if (!cola || cola.startsWith(':')) return true;
++  if (!cola.startsWith('.')) return false;
++  const rubrica = cola.slice(1).trimStart();
++  return !/^[\dº°]/u.test(rubrica) && !sufijoInicial(numero, rubrica);
++}
++
++function claveDeTitulo(titulo: string) {
++  const texto = titulo.normalize('NFC').trim();
++  const numero = /^(?:(?:artículo|art)\s+|art\.\s*)?\d+/iu.exec(texto)?.[0];
++  if (!numero) return null;
++  // El punto de «9.º bis» o «9. BIS» pertenece a la designación si le sigue un sufijo.
++  const resto = texto.slice(numero.length).trimStart().replace(/^\.\s*[º°]\s*/u, '');
++  const sufijo = sufijoInicial(numero, resto.replace(/^\.\s*/u, ''));
++  if (!finDeDesignacion(numero, sufijo?.resto ?? resto)) return null;
++  return sufijo?.clave ?? normalizeArticleNumber(numero);
++}
++
++function compatibles(ref: ReferenciaDimension, candidatos: Candidata[]) {
++  const clave = normalizeArticleNumber(ref.articulo);
++  const unicas = new Map<string, Candidata>();
++  if (clave === null) return [];
++  for (const c of candidatos) {
++    const { normaId, blockId, titulo } = c.bloque;
++    if (ref.normaId !== null && ref.normaId !== normaId) continue;
++    if (ref.blockId !== null && ref.blockId !== blockId) continue;
++    if (claveDeTitulo(titulo) === clave) unicas.set(JSON.stringify([normaId, blockId]), c);
++  }
++  return [...unicas.values()];
++}
++
++// La derogación puede acortar el intervalo sin ser una reforma del artículo.
++function siguienteReforma(bloque: Candidata['bloque'], desde: IsoDate) {
++  return bloque.versions.map(v => v.fechaVigencia).filter(f => f > desde).sort()[0] ?? null;
++}
++
++function resolverTiempo({ norma, bloque }: Candidata, fecha: IsoDate | null, sincronizadaEn: string | null) {
++  const sinTexto = {
++    fecha, sincronizadaEn, vigenteDesde: null, vigenteHasta: null, fechaPublicacion: null, reformaPosterior: null,
++  };
++  const incierta = (motivo: string) => ({
++    version: null, tiempo: { ...sinTexto, estado: 'fecha_incierta', etiqueta: 'Fecha incierta', motivo },
++  });
++  if (fecha === null) return incierta('fecha_ausente');
++  const v = resolveVigencia(norma, bloque, fecha);
++  switch (v.kind) {
++    case 'norma_anulada':
++    case 'norma_derogada_sin_fecha':
++      return incierta(v.kind);
++    case 'no_vigente_en_fecha':
++      if (!bloque.versions.length) return incierta('sin_versiones');
++      return { version: null, tiempo: {
++        ...sinTexto, estado: 'aun_no_vigente', etiqueta: 'Aún no vigente', motivo: v.kind,
++      } };
++    case 'norma_derogada':
++    case 'articulo_derogado':
++      return { version: null, tiempo: {
++        ...sinTexto, estado: 'derogado_en_esa_fecha', etiqueta: 'Derogado en esa fecha',
++        motivo: v.kind, vigenteHasta: v.desde,
++      } };
++    case 'vigente': {
++      const { version } = v;
++      if (!version.text.trim()) return incierta('sin_texto');
++      const { idNorma, fechaVigencia, fechaPublicacion } = version;
++      return {
++        version: { idNorma, fechaVigencia, fechaPublicacion },
++        tiempo: {
++          estado: 'redaccion_encontrada', etiqueta: 'Redacción encontrada', motivo: null,
++          fecha, sincronizadaEn, vigenteDesde: fechaVigencia, fechaPublicacion,
++          reformaPosterior: siguienteReforma(bloque, fechaVigencia),
++          vigenteHasta: vigenteHasta(bloque.versions, version.fechaVigencia, norma.fechaDerogacion),
++        },
++      };
++    }
++  }
++}
++
++function evaluar(ref: ReferenciaDimension, datos: LecturaDimension) {
++  const { inicio, fin, articulo, apartado, normaId } = ref;
++  const rango = { inicio, fin, articulo, apartado };
++  const estado = datos.estado === 'copia' ? revisarCopia(datos.candidatos) : datos.estado;
++  const base = { version: 1, revisionNecesaria: true, alcance: { estado, etiqueta: etiquetas[estado] } };
++  const opciones = datos.estado === 'copia' && estado === 'disponible' ? compatibles(ref, datos.candidatos) : [];
++  if (datos.estado === 'copia' && opciones.length === 1 && normaId !== null) {
++    const unica = opciones[0]!;
++    const { tiempo, version } = resolverTiempo(unica, ref.fecha, datos.sincronizadaEn);
++    return {
++      ...base, tiempo,
++      identificacion: {
++        ...rango, estado: 'identificada', normaId, blockId: unica.bloque.blockId, candidatas: [],
++        fuente: 'boe', marcaCopia: unica.marcaCopia, version,
++      },
++    };
++  }
++  const candidatas = opciones.map(({ bloque: { normaId, blockId } }) => ({ normaId, blockId })).sort(ordenar);
++  return {
++    ...base,
++    identificacion: {
++      ...rango, estado: candidatas.length ? 'requiere_eleccion' : 'no_localizada', normaId: null, blockId: null,
++      candidatas, fuente: null, marcaCopia: null, version: null,
++    },
++    tiempo: { estado: null, etiqueta: null },
++  };
++}
++
++export function comprobarDimensiones(referencia: unknown, lectura: unknown): ResultadoDimension {
++  const entrada = referenciaDimension.safeParse(referencia);
++  if (!entrada.success) throw new Error('Referencia inválida');
++  const origen = lecturaDimension.safeParse(lectura);
++  if (!origen.success) throw new Error('Lectura inválida');
++  return resultadoDimension.parse(evaluar(entrada.data, origen.data));
++}
+diff --git a/tests/comprobador/dimensiones.test.ts b/tests/comprobador/dimensiones.test.ts
+new file mode 100644
+index 0000000..cf24366
+--- /dev/null
++++ b/tests/comprobador/dimensiones.test.ts
+@@ -0,0 +1,416 @@
++import { readFileSync } from 'node:fs';
++import { fc, test } from '@fast-check/vitest';
++import { expect } from 'vitest';
++import { parseFullText, parseMetadata } from '../../src/sources/boe/parse';
++import {
++  comprobarDimensiones, lecturaDimension, referenciaDimension, resultadoDimension,
++} from '../../src/comprobador/dimensiones';
++
++const posicion = { inicio: 0, fin: 7, articulo: '9', apartado: '1' };
++const par = { normaId: 'N', blockId: 'a9' };
++const fecha = '2015-01-01';
++const ref = { ...posicion, ...par, fecha, cita: null };
++const sincronizadaEn = '2026-12-01T10:11:12.123Z';
++const marcaCopia = 'r1';
++const norma = {
++  source: 'boe', id: par.normaId, titulo: 'Ley', rango: 'Ley', ambito: 'Estatal',
++  fechaVigencia: null, vigenciaAgotada: false, fechaDerogacion: null, anulada: false,
++  fechaActualizacion: marcaCopia, url: '', urlEli: null,
++};
++const version = { idNorma: 'R', fechaVigencia: '2013-06-06', fechaPublicacion: '2013-06-05' };
++const texto = { ...version, text: 'Una redacción' };
++const bloque = { source: 'boe', ...par, titulo: 'Artículo 9', versions: [texto] };
++const candidata = { norma, bloque, marcaCopia };
++function copia(...candidatos: unknown[]) {
++  return { estado: 'copia', sincronizadaEn, candidatos };
++}
++const base = { version: 1, revisionNecesaria: true };
++const sinTiempo = { estado: null, etiqueta: null };
++const ausente = {
++  ...posicion, estado: 'no_localizada', normaId: null, blockId: null, candidatas: [],
++  fuente: null, marcaCopia: null, version: null,
++};
++const disponible = { estado: 'disponible', etiqueta: 'Copia disponible' };
++const error = { estado: 'error_de_lectura', etiqueta: 'Error de lectura' };
++const antigua = { estado: 'fuente_desactualizada', etiqueta: 'Fuente desactualizada' };
++const vacia = { estado: 'sin_candidatas', etiqueta: 'Sin candidatas en la copia' };
++
++function sinIdentificar(alcance: typeof disponible, identificacion: object = ausente) {
++  return { ...base, identificacion, tiempo: sinTiempo, alcance };
++}
++
++test.each([error, antigua, { estado: 'fuera_de_cobertura', etiqueta: 'Fuera de cobertura' }])(
++  'sin fuente utilizable conserva solo la posición y el alcance $estado', alcance => {
++    expect(comprobarDimensiones(ref, { estado: alcance.estado })).toStrictEqual(sinIdentificar(alcance));
++  },
++);
++
++test('designación desconocida con lista vacía nunca se aprueba', () => {
++  expect(comprobarDimensiones({ ...ref, normaId: 'otra' }, copia())).toStrictEqual(sinIdentificar(vacia));
++});
++
++test('valida la referencia sin normalizar el rango original ni revelar texto al fallar', () => {
++  expect(referenciaDimension.parse({ ...ref, fecha: '2024-02-29', cita: 'algo' }))
++    .toStrictEqual({ ...ref, fecha: '2024-02-29', cita: 'algo' });
++  for (const cambio of [
++    { inicio: -1 }, { inicio: 0.1 }, { fin: 7.5 }, { inicio: 7 }, { inicio: 8 },
++    { articulo: '' }, { articulo: '  ' }, { normaId: '' }, { blockId: ' ' },
++    { apartado: '0' }, { apartado: '-1' }, { apartado: '1.2' }, { apartado: 'x1' }, { apartado: '1x' },
++    { fecha: '2025-02-29' }, { fecha: '2024-2-29' }, { fecha: '2025-04-31' }, { cita: 1 },
++    { estado: 'identificada' }, { decision: 'aceptada' }, { aprobado: true }, { privado: 'escrito' },
++  ]) {
++    const entrada = { ...ref, ...cambio };
++    expect(referenciaDimension.safeParse(entrada).success).toBe(false);
++    expect(() => comprobarDimensiones(entrada, copia())).toThrow(/^Referencia inválida$/);
++  }
++});
++
++test('lectura BOE estricta, revisión presente e instante UTC o desconocido', () => {
++  expect(lecturaDimension.parse(copia(candidata))).toStrictEqual(copia(candidata));
++  expect(lecturaDimension.safeParse({ ...copia(), sincronizadaEn: null }).success).toBe(true);
++  for (const invalida of [
++    { estado: 'error_de_lectura', candidatos: [] }, { estado: 'fuera_de_cobertura', texto: 'x' },
++    { estado: 'fuente_desactualizada', tiempo: null }, { ...copia(), pasaje: 'x' },
++    ...['2024-02-30T00:00:00Z', fecha, '2026-12-01T10:11:12+01:00'].map(s => ({ ...copia(), sincronizadaEn: s })),
++    copia({ ...candidata, marcaCopia: ' ' }), copia({ ...candidata, copiaDerogada: false }),
++    ...[{ source: 'otra' }, { derogada: 1 }, { id: '' }, { extra: 'x' }, { anulada: undefined },
++      { fechaDerogacion: '2024-11-31' }].map(c => copia({ ...candidata, norma: { ...norma, ...c } })),
++    ...[{ source: 'otra' }, { blockId: '' }, { normaId: '' }, { extra: 'x' }, { versions: undefined },
++      { versions: [{ ...texto, pasaje: 'x' }] }, { versions: [{ ...texto, idNorma: '' }] },
++      { versions: [{ ...texto, fechaVigencia: '2014-02-29' }] },
++    ].map(c => copia({ ...candidata, bloque: { ...bloque, ...c } })),
++  ]) {
++    expect(lecturaDimension.safeParse(invalida).success).toBe(false);
++    expect(() => comprobarDimensiones(ref, invalida)).toThrow(/^Lectura inválida$/);
++  }
++});
++
++test('la salida es cerrada y obliga a revisión', () => {
++  const r = sinIdentificar(vacia);
++  for (const cambio of [
++    { version: 2 }, { revisionNecesaria: false }, { aprobado: true }, { porcentaje: 0 },
++    { identificacion: { ...ausente, normaId: 'N' } }, { identificacion: { ...ausente, cita: 'x' } },
++    { tiempo: { ...sinTiempo, motivo: null } }, { alcance: { ...vacia, etiqueta: 'Otra' } },
++  ]) expect(resultadoDimension.safeParse({ ...r, ...cambio }).success).toBe(false);
++});
++
++function otroBloque(blockId: string, titulo = bloque.titulo) {
++  return { ...candidata, bloque: { ...bloque, blockId, titulo } };
++}
++const otra = {
++  ...candidata, norma: { ...norma, id: 'A' },
++  bloque: { ...bloque, normaId: 'A', versions: [{ ...texto, idNorma: 'AJENA', text: 'otra cita' }] },
++};
++const sinFecha = { ...ref, fecha: null };
++const identificada = {
++  ...posicion, ...par, fuente: 'boe', marcaCopia, estado: 'identificada', candidatas: [], version: null,
++};
++const datosTiempo = {
++  fecha, vigenteDesde: null, vigenteHasta: null, fechaPublicacion: null, reformaPosterior: null, sincronizadaEn,
++};
++const incierta = { ...datosTiempo, estado: 'fecha_incierta', etiqueta: 'Fecha incierta' };
++const faltaFecha = { ...incierta, motivo: 'fecha_ausente', fecha: null };
++function resuelta(tiempo: object, cambios: object = {}) {
++  return { ...base, alcance: disponible, tiempo, identificacion: { ...identificada, ...cambios } };
++}
++function eleccion(...candidatas: (typeof par)[]) {
++  return sinIdentificar(disponible, { ...ausente, estado: 'requiere_eleccion', candidatas });
++}
++
++test('la coherencia de la instantánea precede al filtro y al desfase de revisión', () => {
++  const ajena = { ...otra, bloque };
++  const retrasada = { ...otra, marcaCopia: 'r0' };
++  const alterada = { ...candidata, bloque: { ...bloque, versions: [{ ...texto, text: 'otra' }] } };
++  const distintaFicha = { ...otroBloque('a8', 'Artículo 8'), norma: { ...norma, anulada: true } };
++  for (const lista of [
++    [ajena], [candidata, alterada], [alterada, candidata], [candidata, distintaFicha],
++    [retrasada, ajena], [ajena, retrasada], [retrasada, candidata, alterada],
++    [candidata, { ...candidata, marcaCopia: 'distinta' }],
++  ]) expect(comprobarDimensiones(ref, copia(...lista))).toStrictEqual(sinIdentificar(error));
++  for (const lista of [[retrasada], [retrasada, candidata], [candidata, retrasada]]) {
++    expect(comprobarDimensiones(ref, copia(...lista))).toStrictEqual(sinIdentificar(antigua));
++  }
++});
++
++test('exige norma explícita incluso si hay un solo par único, con o sin bloque indicado', () => {
++  for (const blockId of [null, par.blockId]) {
++    const referencia = { ...ref, normaId: null, blockId };
++    expect(comprobarDimensiones(referencia, copia(candidata))).toStrictEqual(eleccion(par));
++    expect(comprobarDimensiones(referencia, copia(candidata, structuredClone(candidata))))
++      .toStrictEqual(eleccion(par));
++  }
++  expect(comprobarDimensiones({ ...sinFecha, blockId: null }, copia(otra, candidata, candidata)))
++    .toStrictEqual(resuelta(faltaFecha));
++  expect(comprobarDimensiones(sinFecha, copia(candidata, otra))).toStrictEqual(resuelta(faltaFecha));
++});
++
++test('filtra ambos ids y ordena los pares únicos por norma y luego bloque sin usar la cita', () => {
++  const a = { normaId: 'A', blockId: 'a9' };
++  const b = { ...par, blockId: 'a10' };
++  const lista = [candidata, otra, otroBloque('a10'), otra];
++  for (const orden of [lista, lista.toReversed()]) {
++    const lectura = copia(...orden);
++    expect(comprobarDimensiones({ ...ref, cita: 'otra cita', normaId: null, blockId: null }, lectura))
++      .toStrictEqual(eleccion(a, b, par));
++    expect(comprobarDimensiones({ ...ref, normaId: null }, lectura)).toStrictEqual(eleccion(a, par));
++    expect(comprobarDimensiones({ ...ref, blockId: null }, lectura)).toStrictEqual(eleccion(b, par));
++    expect(comprobarDimensiones(sinFecha, lectura)).toStrictEqual(resuelta(faltaFecha));
++    for (const ids of [{ normaId: 'X' }, { blockId: 'X' }, { normaId: 'A', blockId: 'a10' }]) {
++      expect(comprobarDimensiones({ ...ref, ...ids }, lectura)).toStrictEqual(sinIdentificar(disponible));
++    }
++  }
++});
++
++test('solo coincide el artículo completo y se conservan literalmente rango y apartado', () => {
++  const rango = { inicio: 3, fin: 12, articulo: 'Art. 009', apartado: null };
++  for (const titulo of ['9', 'Artículo 009', 'Art. 9', 'art.9. Objeto', '9: Objeto', 'ART. 09:Objeto', '9.']) {
++    expect(comprobarDimensiones({ ...sinFecha, ...rango }, copia(otroBloque('a9', titulo))))
++      .toStrictEqual(resuelta(faltaFecha, rango));
++  }
++  for (const titulo of ['Artículo 9 bis. Otro', '9.1', 'Art. 9.10. Objeto', '9.1: Objeto', '9 ter', '90', '9 Otro']) {
++    expect(comprobarDimensiones(ref, copia(otroBloque('a9', titulo)))).toStrictEqual(sinIdentificar(disponible));
++  }
++  for (const articulo of ['9.1', '9.10', 'anexo']) {
++    const r = comprobarDimensiones({ ...ref, articulo }, copia(otroBloque('a9', articulo)));
++    expect(r).toStrictEqual(sinIdentificar(disponible, { ...ausente, articulo }));
++  }
++  const bis = { articulo: '9 bis', blockId: 'b' };
++  expect(comprobarDimensiones({ ...sinFecha, articulo: bis.articulo, blockId: null },
++    copia(candidata, otroBloque('b', 'Art. 09 BIS. Ámbito')))).toStrictEqual(resuelta(faltaFecha, bis));
++});
++
++test.each([
++  ['Artículo 9.º bis. Contenido', '9 bis'],
++  ['Artículo 9. BIS. Objeto', '9 bis'],
++  ['Artículo 9 bis. Objeto', '9 bis'],
++  ['Artículo 9.° ter', '9 ter'],
++  ['Artículo 9.°ter. Ejemplo', '9 ter'],
++  ['Art. 09 BIS', '9 bis'],
++  ['ART.009.ºQUATER: Objeto', 'Art. 09 quater'],
++  ['9. Rúbrica', '9'],
++])('rúbrica completa %s corresponde solo a %s', (titulo, articulo) => {
++  const blockId = 'a9-2';
++  const lectura = copia(otroBloque(blockId, titulo));
++  const rango = { ...posicion, inicio: 2, fin: 14, articulo };
++  const entrada = { ...ref, ...rango, fecha: '2015-01-02' };
++  expect(comprobarDimensiones({ ...entrada, blockId: null }, lectura))
++    .toStrictEqual(resuelta({ ...encontrada, fecha: entrada.fecha }, { ...rango, blockId, version }));
++  for (const ids of [{ normaId: 'otra', blockId }, { blockId: 'otro' }]) {
++    expect(comprobarDimensiones({ ...entrada, ...ids }, lectura))
++      .toStrictEqual(sinIdentificar(disponible, { ...ausente, ...rango }));
++  }
++  for (const otro of ['9', '9 bis', '9 ter', '9.1', '9.10'].filter(a => a !== articulo)) {
++    for (const id of [null, blockId]) {
++      expect(comprobarDimensiones({ ...ref, articulo: otro, blockId: id }, lectura))
++        .toStrictEqual(sinIdentificar(disponible, { ...ausente, articulo: otro }));
++    }
++  }
++});
++
++test.each([
++  'Artículo 9.º bis ter. Objeto', '9. bis ter', '9.°ter.1', '9 bis.10', '9.1', '9.10',
++  '9.º bis. ter. Objeto', '9. BIS-TER. Objeto', 'Preámbulo. Artículo 9',
++])('rúbrica dudosa o subnumerada %s no asigna una parte', titulo => {
++  for (const articulo of ['9', '9 bis', '9 ter']) {
++    expect(comprobarDimensiones({ ...ref, articulo }, copia(otroBloque(par.blockId, titulo))))
++      .toStrictEqual(sinIdentificar(disponible, { ...ausente, articulo }));
++  }
++});
++
++test('la salida rechaza elecciones vacías, duplicadas o desordenadas y tiempos sin identificar', () => {
++  const anterior = { ...par, normaId: 'A' };
++  for (const salida of [
++    eleccion(), eleccion(par, par), eleccion(par, anterior), { ...eleccion(par), alcance: vacia },
++    { ...eleccion(par), tiempo: faltaFecha }, resuelta(sinTiempo), resuelta(faltaFecha, { version }),
++    { ...resuelta(faltaFecha), alcance: antigua }, resuelta(faltaFecha, { candidatas: [par] }),
++  ]) expect(resultadoDimension.safeParse(salida).success).toBe(false);
++});
++
++const encontrada = {
++  ...datosTiempo, estado: 'redaccion_encontrada', etiqueta: 'Redacción encontrada', motivo: null,
++  vigenteDesde: version.fechaVigencia, fechaPublicacion: version.fechaPublicacion,
++};
++const anterior = {
++  ...datosTiempo, estado: 'aun_no_vigente', etiqueta: 'Aún no vigente', motivo: 'no_vigente_en_fecha',
++};
++const derogada = { ...datosTiempo, estado: 'derogado_en_esa_fecha', etiqueta: 'Derogado en esa fecha' };
++
++function conVersiones(versions: (typeof texto)[], ficha: object = {}) {
++  return copia({ ...candidata, norma: { ...norma, ...ficha }, bloque: { ...bloque, versions } });
++}
++
++test('la elección explícita acredita la versión del par elegido y conserva la sincronización desconocida', () => {
++  const lectura = { ...copia(candidata), sincronizadaEn: null };
++  expect(comprobarDimensiones({ ...ref, normaId: null, blockId: null }, lectura)).toStrictEqual(eleccion(par));
++  expect(comprobarDimensiones(ref, lectura)).toStrictEqual(resuelta({ ...encontrada, sincronizadaEn: null }, { version }));
++  expect(comprobarDimensiones({ ...ref, blockId: null }, copia(candidata))).toStrictEqual(resuelta(encontrada, { version }));
++});
++
++test('la fecha ausente prevalece y con fecha se resuelve primero la situación de la norma', () => {
++  const anulada = conVersiones([], { anulada: true, derogada: true });
++  expect(comprobarDimensiones(sinFecha, anulada)).toStrictEqual(resuelta(faltaFecha));
++  for (const [motivo, lectura] of [
++    ['norma_anulada', anulada],
++    ['norma_derogada_sin_fecha', conVersiones([], { derogada: true })],
++    ['sin_versiones', conVersiones([])],
++    ['sin_texto', conVersiones([{ ...texto, text: '' }])],
++    ['sin_texto', conVersiones([{ ...texto, text: ' \t\n ' }])],
++  ] as const) {
++    expect(comprobarDimensiones(ref, lectura)).toStrictEqual(resuelta({ ...incierta, motivo }));
++  }
++});
++
++const reforma = { idNorma: 'F', fechaVigencia: '2018-12-19', fechaPublicacion: '2018-12-18' };
++const futura = { ...reforma, text: 'Versión futura' };
++const limite = reforma.fechaVigencia;
++const fin = { vigenteHasta: limite, reformaPosterior: limite };
++
++const marcador = { ...texto, text: 'Artículo 9. (Derogado)' };
++test.each([
++  [texto, marcador], [marcador, texto], [{ ...texto, text: '' }, texto],
++  [texto, { ...texto, text: texto.text + ' ' }], [futura, { ...futura, text: '' }],
++])('contradicción de textos en una misma terna, caso %#', (a, b) => {
++  const lectura = conVersiones([a, b]);
++  expect(lecturaDimension.safeParse(lectura).success).toBe(true);
++  expect(comprobarDimensiones(ref, lectura)).toStrictEqual(sinIdentificar(error));
++  expect(comprobarDimensiones(sinFecha, lectura)).toStrictEqual(sinIdentificar(error));
++});
++
++test('contradicción interna prevalece sobre marcas obsoletas, fecha ausente y filtros', () => {
++  const conflicto = { ...candidata, bloque: { ...bloque, versions: [texto, futura, marcador] } };
++  const ajeno = { ...conflicto, bloque: { ...conflicto.bloque, blockId: 'a8', titulo: 'Artículo 8' } };
++  const obsoleta = { ...otra, marcaCopia: 'r0' };
++  for (const lista of [
++    [candidata, ajeno], [{ ...conflicto, marcaCopia: 'r0' }], [obsoleta, conflicto], [conflicto, obsoleta],
++  ]) {
++    for (const entrada of [ref, sinFecha]) {
++      expect(comprobarDimensiones(entrada, copia(...lista))).toStrictEqual(sinIdentificar(error));
++    }
++  }
++});
++
++test('la terna se compara por bloque y distingue disposición, vigencia y publicación', () => {
++  const distinto = { ...candidata, bloque: { ...bloque, blockId: 'b', versions: [marcador] } };
++  const empatada = { ...marcador, idNorma: 'A' };
++  for (const lectura of [
++    copia(distinto, candidata), conVersiones([texto, { ...texto }]),
++    conVersiones([texto, empatada]), conVersiones([empatada, texto]),
++    conVersiones([texto, { ...marcador, fechaVigencia: limite }]),
++    conVersiones([texto, { ...marcador, fechaPublicacion: '2013-06-04' }]),
++  ]) {
++    expect(comprobarDimensiones(ref, lectura).identificacion).toStrictEqual({ ...identificada, version });
++  }
++});
++
++test('inicio inclusivo, reforma futura, fin exclusivo y desempates independientes del orden', () => {
++  const versiones = [
++    { ...texto, idNorma: 'Z', fechaPublicacion: '2013-06-04' }, futura,
++    { ...texto, idNorma: 'A' }, texto, { ...futura, fechaVigencia: '2021-01-01' },
++  ];
++  for (const orden of [versiones, versiones.toReversed()]) {
++    const lectura = conVersiones(orden);
++    const evaluar = (fecha: string) => comprobarDimensiones({ ...ref, fecha, cita: futura.text }, lectura);
++    expect(evaluar('2013-06-05')).toStrictEqual(resuelta({ ...anterior, fecha: '2013-06-05' }));
++    for (const fecha of ['2013-06-06', '2013-06-07', '2018-12-18']) {
++      expect(evaluar(fecha)).toStrictEqual(resuelta({ ...encontrada, fecha, ...fin }, { version }));
++    }
++    for (const fecha of [limite, '2018-12-20']) {
++      expect(evaluar(fecha)).toStrictEqual(resuelta({
++        ...encontrada, fecha, vigenteDesde: limite, vigenteHasta: '2021-01-01',
++        reformaPosterior: '2021-01-01', fechaPublicacion: reforma.fechaPublicacion,
++      }, { version: reforma }));
++    }
++  }
++});
++
++test('la derogación de la norma adelanta el fin pero no la siguiente reforma', () => {
++  const fechaDerogacion = '2015-01-02';
++  const ficha = { fechaDerogacion, derogada: true, vigenciaAgotada: true };
++  const lectura = conVersiones([texto, futura], ficha);
++  expect(comprobarDimensiones(ref, lectura)).toStrictEqual(resuelta({
++    ...encontrada, vigenteHasta: fechaDerogacion, reformaPosterior: limite,
++  }, { version }));
++  for (const fecha of [fechaDerogacion, '2015-01-03', limite]) {
++    for (const copia of [lectura, conVersiones([], ficha)]) {
++      expect(comprobarDimensiones({ ...ref, fecha }, copia)).toStrictEqual(resuelta({
++        ...derogada, fecha, motivo: 'norma_derogada', vigenteHasta: fechaDerogacion,
++      }));
++    }
++  }
++});
++
++test('el marcador de derogación del artículo no acredita una versión', () => {
++  const lectura = conVersiones([texto, { ...futura, text: 'Artículo 9. (Derogado)' }]);
++  expect(comprobarDimensiones({ ...ref, fecha: '2018-12-18' }, lectura))
++    .toStrictEqual(resuelta({ ...encontrada, ...fin, fecha: '2018-12-18' }, { version }));
++  for (const fecha of [limite, '2018-12-20']) {
++    expect(comprobarDimensiones({ ...ref, fecha }, lectura)).toStrictEqual(resuelta({
++      ...derogada, fecha, motivo: 'articulo_derogado', vigenteHasta: limite,
++    }));
++  }
++});
++
++test('LAU a9 conserva el id de la norma y acredita la disposición de cada reforma', { timeout: 35_000 }, () => {
++  const leer = (archivo: string) => readFileSync('tests/fixtures/boe/' + archivo, 'utf8');
++  const norma = parseMetadata(JSON.parse(leer('lau-metadatos.json')));
++  const bloque = parseFullText(norma.id, leer('lau-texto.xml')).find(b => b.blockId === 'a9');
++  const normaId = 'BOE-A-1994-26003';
++  const marcaCopia = norma.fechaActualizacion;
++  for (const [fecha, idNorma, vigenteDesde, fechaPublicacion, vigenteHasta] of [
++    ['2015-01-01', 'BOE-A-2013-5941', '2013-06-06', '2013-06-05', '2018-12-19'],
++    ['2024-01-01', 'BOE-A-2019-3108', '2019-03-06', '2019-03-05', '2026-10-01'],
++  ] as const) {
++    const r = comprobarDimensiones({ ...ref, normaId, fecha }, copia({ norma, bloque, marcaCopia }));
++    expect(r).toStrictEqual(resuelta({
++      ...encontrada, fecha, vigenteDesde, fechaPublicacion, vigenteHasta, reformaPosterior: vigenteHasta,
++    }, { normaId, marcaCopia, version: { idNorma, fechaVigencia: vigenteDesde, fechaPublicacion } }));
++  }
++});
++
++test('permutar candidatas no cambia el dictamen ni permite que otra aporte su versión', { timeout: 35_000 }, () => {
++  const opciones = [otra, candidata, otroBloque('a10'), otroBloque('b', '9 bis'), candidata];
++  const permutaciones = fc.shuffledSubarray(opciones, { minLength: opciones.length, maxLength: opciones.length });
++  fc.assert(fc.property(permutaciones, orden => {
++    const lectura = copia(...orden);
++    expect(comprobarDimensiones({ ...ref, cita: 'otra cita' }, lectura)).toStrictEqual(resuelta(encontrada, { version }));
++    expect(comprobarDimensiones({ ...ref, normaId: null, blockId: null }, lectura))
++      .toStrictEqual(eleccion({ ...par, normaId: 'A' }, { ...par, blockId: 'a10' }, par));
++  }), { seed: 20261211 });
++});
++
++test.each([
++  [{ fecha: version.fechaVigencia }, true],
++  [{ fecha: '2013-06-05' }, false],
++  [{ fecha: '2018-12-18' }, true],
++  [{ fecha: limite }, false],
++  [{ fecha: '2018-12-20' }, false],
++  [{ vigenteHasta: version.fechaVigencia }, false],
++  [{ vigenteHasta: '2013-06-05' }, false],
++  [{ vigenteHasta: fecha, reformaPosterior: null }, false],
++  [{ reformaPosterior: '2013-06-05' }, false],
++  [{ reformaPosterior: version.fechaVigencia }, false],
++  [{ reformaPosterior: '2014-12-31' }, false],
++  [{ reformaPosterior: fecha }, false],
++  [{ reformaPosterior: '2015-01-02' }, false],
++  [{ vigenteHasta: null }, false],
++  [fin, true],
++  [{ vigenteHasta: '2015-01-02' }, true],
++  [{ reformaPosterior: null }, true],
++  [{ reformaPosterior: null, vigenteHasta: null }, true],
++] as const)('intervalo público con %j admite la redacción solo si corresponde (%s)', (cambio, valido) => {
++  const salida = comprobarDimensiones(ref, conVersiones([texto, futura]));
++  const tiempo = { ...salida.tiempo, ...cambio };
++  expect(resultadoDimension.safeParse({ ...salida, tiempo }).success).toBe(valido);
++});
++
++test('la salida vincula la evidencia a la redacción encontrada y su fecha', () => {
++  expect(resultadoDimension.parse(resuelta(encontrada, { version }))).toStrictEqual(resuelta(encontrada, { version }));
++  for (const salida of [
++    resuelta(encontrada), resuelta(encontrada, { version: reforma }), resuelta(anterior, { version }),
++    resuelta(encontrada, { version: { ...version, fechaPublicacion: fecha } }),
++    resuelta({ ...encontrada, campo: 'extra' }, { version }), resuelta(encontrada, { version: texto }),
++    resuelta({ ...encontrada, motivo: 'sin_texto' }, { version }), resuelta({ ...faltaFecha, fecha }),
++    resuelta({ ...incierta, motivo: 'sin_versiones', fecha: null }),
++    resuelta({ ...anterior, vigenteHasta: fecha }), resuelta({ ...derogada, motivo: 'norma_derogada' }),
++  ]) expect(resultadoDimension.safeParse(salida).success).toBe(false);
++});
