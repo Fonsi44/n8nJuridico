@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P1-SSO",
+  "rama": "codex/sso-vinculo",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-sso-vinculo",
+  "base_oid": "f224bb5bdbdc9be9f4006a722347dfe766b68d7f",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1733,
+  "segundos_despierto": 1733,
+  "lineas_diff": 1754,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "470ec0f9e90fbefb67ecc778f41ab667894e856eccc3f8eb286b4454842436b6",
+  "fin_utc": "2026-12-14T07:46:53.835Z"
+}
