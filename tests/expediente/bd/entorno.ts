@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 
-function mantenimiento() {
+export function mantenimiento() {
   const url = new URL(process.env.DATABASE_URL!);
   if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.host !== '127.0.0.1:5433'
     || url.search || url.hash) throw new Error('Se requiere el Postgres Docker de pruebas');
@@ -86,7 +86,13 @@ export async function crearEntorno({ conexiones = 1 }: { conexiones?: number } =
   }
 
   try {
-    await barrer(admin);
+    // Los roles son de todo el clúster. Cada barrido debe enumerarlos tras terminar el anterior.
+    await admin.query('SELECT pg_advisory_lock(185273099, 56)');
+    try {
+      await barrer(admin);
+    } finally {
+      await admin.query('SELECT pg_advisory_unlock(185273099, 56)');
+    }
     await admin.query(`CREATE DATABASE ${base}`);
     creada = true;
     // La contraseña se genera en el servidor y no aparece en el texto ni en los parámetros SQL.
