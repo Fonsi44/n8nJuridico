@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-LIMITEC",
+  "rama": "codex/limite-chat",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-wt-limite-chat",
+  "base_oid": "584f68289894eff206d3992751cca279f51f7009",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 766,
+  "segundos_despierto": 766,
+  "lineas_diff": 982,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e747b5e0d2fd569148a4fc66b31dd804c78a0c7473526caa426d3ff4175302e3",
+  "fin_utc": "2026-12-14T07:03:56.301Z"
+}

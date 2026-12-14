@@ -1,15 +1,37 @@
 # F4-PALANCAS · Procedencia de la redacción elegida antes del verificador
 
-integrar la rama: SÍ
-verificado: SÍ (193 y 1 omitida en la focal, 1710 y 1 omitida en producto, 91,79 % y 87,48 % conservadores)
+integrar la rama: NO
+verificado: SÍ (193 y 1 omitida en la focal, 1710 y 1 omitida en producto, fallo de integración por archivo)
 Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
 D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 
 ## Alcance
 
-Sin hallazgos bloqueantes P1, P2 o P3. Se integra la instrumentación prevista en el plan de
-fuentes y comprobador. F4-PALANCAS sigue abierta hasta los tres ensayos independientes y sellados.
+El fallo de la verificación por archivo sustituye al dictamen favorable de `584f682`.
+F4-PALANCAS sigue abierta hasta los tres ensayos independientes y sellados.
 Las propuestas de RESULTADO no autorizan un gasto, un cambio de modelo ni una afirmación de calidad.
+
+## Bloqueo de integración · P2
+
+En `f224bb5` ejecuté `node herramientas/codex.mjs integrar D4-FIRMAC F4-PALANCAS`.
+La verificación del producto y la web pasó con el árbol candidato `69543ae` y un 91,10 %
+global. La orden acabó con código 1. Stryker omitió `src/pipeline/contrato.ts`, que sólo
+declara tipos. El informe focal vacío ya lo anticipaba. Fue un error aceptar en su lugar el
+chequeo de tipos. La puerta exige datos válidos para cada fuente. Su último mensaje fue
+`F4-PALANCAS src/pipeline/contrato.ts: sin datos válidos en el informe Stryker`.
+
+El informe completo conservado en `tmp_codex/salidas/coord-relevo/lote-firma-palancas/`
+coincide con ambas fuentes ejecutables. En el pipeline hay 190 eliminados, 15 supervivientes
+y 2 agotados. En el evaluador son 582, 72 y 5, más 4 sin cobertura. Incluyendo todos los
+agotados en el denominador se obtienen 91,79 % y 87,78 %. Falta el tercer cociente.
+El intento dejó `main` en `f224bb5`. Deshice los dos commits locales de integración y
+separé ambos parches. Cada índice vuelve a coincidir byte a byte con su recibo.
+
+En F4-PALANCASB, definir junto al contrato la proyección del evento en la clave del bloque y
+los ocho datos permitidos. El evaluador debe consumir esa única proyección. Probar primero
+la exclusión de campos ajenos, la independencia de la copia y la correspondencia de ambas
+salidas. Conservar las seis rutas y exigir un informe con fuente y mutantes en cada una de
+las tres fuentes, sin alterar los controles. Sin otros hallazgos P1, P2 ni P3.
 
 - Base `cf99203`, seis rutas permitidas. META con salida 0, RESULTADO presente y ejecutor cerrado.
   El índice del worktree coincide por bytes con el parche de SHA-256
@@ -43,7 +65,7 @@ Las propuestas de RESULTADO no autorizan un gasto, un cambio de modelo ni una af
   Registros locales de coordinación en `tmp_codex/salidas/coord-f4pal-1` del worktree.
 - Contrasté los ocho informes finales del ejecutor. Solo el contrato carece de mutantes,
   por ser tipos. El informe vacío coincide con la instrumentación de una fuente y cero
-  mutantes. La prueba de tipos y el chequeo estricto cubren el contrato.
+  mutantes. La prueba de tipos y el chequeo estricto verifican sólo la compatibilidad estática.
 - Con las fuentes finales y sin solapar ubicaciones, mutadores ni sustituciones, el pipeline
   suma 353 mutantes en 1–157 y 158–283. Son 190 muertos, 14 supervivientes, 3 agotados
   y 146 errores de compilación. El evaluador suma 1054 en 1–217, 218–383, 384–508,
@@ -56,7 +78,7 @@ Las propuestas de RESULTADO no autorizan un gasto, un cambio de modelo ni una af
   dividir el pipeline fue interrumpido y queda fuera de las cuentas. Los informes focales
   se cotejaron por separado de la puerta de mutación de integración.
 
-Aprendido: nada nuevo
+Aprendido: [[trampas-encargos]]
 
 ## Commit
 

@@ -1,6 +1,6 @@
 ---
 titulo: Trampas comprobadas al integrar encargos de Codex
-fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md, docs/encargos/RECIBOS/20261214_D3-HORAS-UI/REVISION.md, docs/encargos/RECIBOS/20261214_F2-DIMENSIONESB/REVISION.md, docs/encargos/RECIBOS/20261214_F2-REFERENCIASB/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAB/REVISION.md, docs/encargos/RECIBOS/20261214_F4-LIMITE/REVISION.md, docs/encargos/RECIBOS/20261214_G-BARRIDO/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAC/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-UI-RECUPERACION/REVISION.md]
+fuentes: [herramientas/verificar.mjs, docs/encargos/RECIBOS/20261211_T29-REVISION/ENCARGO.md, docs/encargos/RECIBOS/20261211_T27-ADVISOR/ENCARGO.md, docs/encargos/RECIBOS/20261214_P1-INVITACION-UI/REVISION.md, herramientas/gancho.mjs, herramientas/lib/advisor.test.mjs, package.json, herramientas/lib/postgres.mjs, docs/encargos/RECIBOS/20261214_P1-INVITACION-UIB/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-REINSCRIPCION/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMA/REVISION.md, docs/encargos/RECIBOS/20261214_D3-HORAS-UI/REVISION.md, docs/encargos/RECIBOS/20261214_F2-DIMENSIONESB/REVISION.md, docs/encargos/RECIBOS/20261214_F2-REFERENCIASB/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAB/REVISION.md, docs/encargos/RECIBOS/20261214_F4-LIMITE/REVISION.md, docs/encargos/RECIBOS/20261214_G-BARRIDO/REVISION.md, docs/encargos/RECIBOS/20261214_D4-FIRMAC/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-UI-RECUPERACION/REVISION.md, docs/encargos/RECIBOS/20261214_F4-PALANCAS/REVISION.md, docs/encargos/RECIBOS/20261214_G-MFA-MULTI/REVISION.md]
 actualizado: 2026-12-14
 ---
 
@@ -13,8 +13,7 @@ temporal o recibe la salida inyectada. Prueba con `GIT_DIR=/nonexistent pnpm tes
 
 ## La lista de archivos incluye los tests que el cambio rompe
 
-Si un cambio obliga a actualizar un test existente, ese test va en la lista de archivos permitidos (T20 añadió una
-migración y no podía tocar `tests/cache/migrate.test.ts`).
+Incluye las pruebas que el cambio obligará a actualizar. T20 añadió una migración y dejó fuera `tests/cache/migrate.test.ts`.
 
 ## El código de base de datos se prueba contra Postgres real
 
@@ -44,7 +43,8 @@ En el núcleo, `pnpm mutar` encola Stryker. Para que la mutación focal use una 
 
 En G-MFA-REINSCRIPCION, cinco mutantes que agotaron el tiempo sobrevivieron al repetir. Compara
 los identificadores, las líneas y el código de los dos informes. Excluye del cálculo las esperas
-agotadas. Compara los nombres de los esquemas temporales antes y después de las pruebas de web.
+agotadas. Compara los nombres de los esquemas antes y después. En G-MFA-MULTI, 22 agotados dejaron 22 esquemas. Para repetir, usa un Postgres de pruebas desechable y coteja los mutantes por ubicación y sustitución.
+En F4-PALANCAS, Stryker omitió un contrato de tipos. Antes de aprobar, comprueba que cada fuente exigida aparece con mutantes puntuables y bytes actuales. Un informe vacío bloquea la integración aunque pase la comprobación de tipos.
 En P1-INVITACION-UIB, localizar el aviso en su formulario permitió probar hasta la retirada (6/6).
 
 En D4-FIRMA, Chrome quitó `open` y entregó `close` tras reabrir. Prueba con `fetch` y `blob()` pendientes.
