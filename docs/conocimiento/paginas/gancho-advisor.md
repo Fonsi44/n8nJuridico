@@ -6,7 +6,7 @@ actualizado: 2026-12-13
 
 ## Consulta vigente
 
-D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**` y `eval/PRERREGISTRO.md`.
+D32 exige advisor vigente para `pnpm eval`, `node herramientas/codex.mjs lanzar` y para editar o confirmar cambios en `docs/DECISIONES.md`, `docs/evidencia/**`, `eval/PRERREGISTRO.md`, `herramientas/**` y `.codex/**` (los dos últimos desde el 14/12: «amplía», tras pasar Claude varias decisiones de herramientas sin consultarlo).
 Edit, Write, MultiEdit y NotebookEdit resuelven rutas respecto al worktree. Para commits se revisa el índice y lo que añadirían `git add` en la misma orden o `git commit -a`.
 En Bash detecta destinos de escritura con redirecciones, `tee`, `sed -i` y rutas literales en `open` de Python.
 Emite la orden protegida en una llamada posterior a la consulta, tras recibir la respuesta del advisor.

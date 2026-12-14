@@ -272,8 +272,11 @@ function escribeBash(command, contexto, protegida, emergencia = false) {
   return false;
 }
 
+// D32 ampliado (propietario, 14/12: «amplía»): también herramientas y configuración de Codex, que son controles.
+const PREFIJOS_ADVISOR = ["docs/evidencia/", "herramientas/", ".codex/"];
+
 function esRutaProtegida(ruta) {
-  return RUTAS_ADVISOR.has(ruta) || ruta.startsWith("docs/evidencia/");
+  return RUTAS_ADVISOR.has(ruta) || PREFIJOS_ADVISOR.some((p) => ruta.startsWith(p));
 }
 
 function afectaCommit(command, contexto) {

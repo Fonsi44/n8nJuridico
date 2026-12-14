@@ -163,7 +163,8 @@ printf 'worktree %s\\000HEAD 0000000000000000000000000000000000000000\\000branch
     const campo = tool_name === "NotebookEdit" ? "notebook_path" : "file_path";
     const escritura = (ruta) => s.gancho("herramienta", { tool_name, tool_input: { [campo]: ruta } }, {}, env);
     for (const base of new Set([principal, path.resolve(raiz)])) {
-      for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md"]) {
+      for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md",
+        "herramientas/lib/x.mjs", ".codex/config.toml"]) { // 14/12: también herramientas y configuración de Codex
         const r = escritura(path.join(base, ruta));
         assert.equal(r?.permissionDecision, "deny", ruta);
         assert.match(r.permissionDecisionReason, /D32: consulta antes al advisor/);
@@ -171,6 +172,7 @@ printf 'worktree %s\\000HEAD 0000000000000000000000000000000000000000\\000branch
     }
     assert.equal(escritura(path.join(s.dir, "docs/DECISIONES.md"))?.permissionDecision, undefined);
     assert.equal(escritura(path.join(principal, "docs/evidencia-ajena/caso.md"))?.permissionDecision, undefined);
+    assert.equal(escritura(path.join(principal, "herramientas-ajenas/x.mjs"))?.permissionDecision, undefined);
     s.transcripcion(turno, ...consulta);
     assert.equal(escritura(path.join(principal, "docs/DECISIONES.md"))?.permissionDecision, undefined);
   });
@@ -222,7 +224,7 @@ test("el tercer fallo afecta a la sesión y una consulta reinicia el contador", 
   assert.equal(s.gancho("herramienta", accion), undefined);
 });
 
-test("git commit consulta el índice del directorio de Bash y protege las tres rutas D32", (t) => {
+test("git commit consulta el índice del directorio de Bash y protege las rutas D32", (t) => {
   const s = sesion(t);
   s.transcripcion(turno);
   const ejecutarGit = (...args) => {
@@ -234,7 +236,7 @@ test("git commit consulta el índice del directorio de Bash y protege las tres r
   ejecutarGit("add", "ordinario.txt");
   const commit = () => s.gancho("bash", bash('git commit -m "prueba"'), { cwd: s.dir });
   assert.equal(commit(), undefined);
-  for (const protegida of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md"]) {
+  for (const protegida of ["docs/DECISIONES.md", "docs/evidencia/sub/caso.md", "eval/PRERREGISTRO.md", "herramientas/a.mjs", ".codex/hooks.json"]) {
     const ruta = path.join(s.dir, protegida);
     mkdirSync(path.dirname(ruta), { recursive: true });
     writeFileSync(ruta, "");
@@ -256,7 +258,8 @@ test("D32 anticipa git add y el commit automático usando el estado del reposito
     return r.stdout;
   };
   git("init", "--quiet");
-  for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/a.md", "eval/PRERREGISTRO.md", "otro.txt"]) {
+  for (const ruta of ["docs/DECISIONES.md", "docs/evidencia/a.md", "eval/PRERREGISTRO.md", "otro.txt",
+    "herramientas/lib/x.mjs", ".codex/config.toml"]) {
     mkdirSync(path.dirname(path.join(s.dir, ruta)), { recursive: true });
     writeFileSync(path.join(s.dir, ruta), "cambio");
   }
@@ -270,6 +273,8 @@ test("D32 anticipa git add y el commit automático usando el estado del reposito
     "git commit -a -m x",
     `cd "${s.dir}" && git add docs/evidencia/a.md && git commit -q -m y`,
     "cd docs && git add evidencia/a.md && git commit -q -m y",
+    "git add herramientas/lib/x.mjs && git commit -m x", // 14/12: herramientas y .codex
+    "git add .codex && git commit -m x",
   ]) {
     assert.match(s.gancho("herramienta", bash(command), { cwd: s.dir })?.permissionDecisionReason ?? "",
       /D32: consulta antes al advisor/, command);
@@ -287,6 +292,8 @@ for (const command of [
   "printf prueba | tee -a eval/PRERREGISTRO.md",
   "cd docs && printf prueba > DECISIONES.md",
   "printf prueba > docs/evidencia/a.md",
+  "cat >> herramientas/lib/x.mjs <<EOF\nx\nEOF",
+  "python3 - <<EOF\nopen('.codex/config.toml','w')\nEOF",
 ]) {
   test(`D32 protege la escritura Bash: ${command.split("\n")[0]}`, (t) => {
     const s = sesion(t);
