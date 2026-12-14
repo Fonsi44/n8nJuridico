@@ -8,6 +8,8 @@ Va con la suscripción del propietario (sin API key): no hay dinero ni topes de 
 respuestas de 19:56 a 20:11 del 14/12 se dictaron leyendo el árbol de trabajo y no el commit citado: hay que auditarlas
 de nuevo antes de apoyarse en ellas.
 
+- **Agrupar** (propietario, 14/12): una petición por bloque de trabajo, con una sección por tema, nunca una por acción
+  ni dos a la vez. Es el canal único del coordinador para auditorías; `para-claude/` queda para lo que exige el chat.
 - `node herramientas/auditar-claude.mjs peticion <archivo>` pasa la petición por la entrada estándar a Opus 5.5 con
   Fable 5.2 como advisor, sin plugins, MCP, ganchos ni CLAUDE.md, y solo con Read, Grep y Glob. `.env*` está
   denegado con `--settings`.
