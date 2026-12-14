@@ -32,9 +32,11 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 0 · Verificaciones [X]
 
-- **F0-FUENTES** (Claude; dueño también para el Plan 3): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada),
-  DGSJFP y Consejo de Estado en el BOE, consultas de la DGT y convenios (REGCON); resultado en
-  `docs/conocimiento/paginas/reutilizacion-fuentes.md`.
+- **F0-FUENTES** (coordinador Codex desde el 14/12, por decisión del propietario; Claude audita; dueño también para el
+  Plan 3): condiciones de reutilización, robots, límites y formato de EUR-Lex (alta ya aceptada), DGSJFP y Consejo de
+  Estado en el BOE, consultas de la DGT, convenios (REGCON) y jurisprudencia del CENDOJ (si sus condiciones permiten
+  el uso comercial y cómo). Parte de la tanda 1 (`docs/empresa/fuentes/2026-12-13-tanda1-fuentes.md`) y cierra su
+  «Sin confirmar»; resultado en `docs/conocimiento/paginas/reutilizacion-fuentes.md`.
 - **F0-CONSOLIDACION** (coordinación, hecha el 14/12): [contraste y criterios de cita](../../evidencia/2026-12-14-boe-cobertura.md).
   Se atribuyeron por error las 68 ausencias de #0013 a normas futuras. En este corte son 28 con fragmentos
   posteriores a la fecha y 40 sin versiones guardadas. Si falta la disposición (#0015, p. ej. RDL 43/2026),
