@@ -4,7 +4,7 @@ Censo de desarrollo del 14/12/2026, solo lectura. Complementa el [censo prelimin
 
 ## Decisión pendiente
 
-La distribución propuesta de 16 DEROGADO por materia y mitad **no es viable con cuatro casos por norma** y el filtro actual. En penal y procesal hay tres normas derogadas con 28, 16 y 2 artículos candidatos. Suman 46, pero si cada norma queda entera en una mitad, el reparto más equilibrado con el tope de cuatro ofrece 4 y 6. El total bruto de diez tampoco se puede dividir en dos grupos de cinco.
+Si el propietario fijara un máximo de cuatro casos por norma y separación por norma, el filtro actual no permitiría obtener los 16 DEROGADO propuestos por materia y mitad. La conclusión depende de ambas hipótesis pendientes. En penal y procesal hay tres normas derogadas con 28, 16 y 2 artículos candidatos. Suman 46, pero si cada norma queda entera en una mitad, el reparto más equilibrado con el tope de cuatro ofrece 4 y 6. El total bruto de diez tampoco se puede dividir en dos grupos de cinco.
 
 Para llegar a 16 por mitad con esas normas habría que permitir al menos 16 casos de una misma norma. Una mitad contendría casos de una sola norma en ese cruce. Incluso con ese límite faltaría verificar el acto derogatorio, el efecto y que existan 16 cuestiones independientes. Varias preguntas sobre la misma fecha de derogación no lo demuestran. Separar artículos de una misma norma entre mitades mediría generalización a artículos de normas ya vistas y exigiría cambiar la definición de familia.
 
@@ -60,11 +60,38 @@ Antes de redactar reglas individuales comprobé una vía acotada para PREMISA_FA
 - SIN_RESPUESTA por fuente excluida requiere el inventario de cobertura versionado. Un fallo de búsqueda no acredita exclusión. Las preguntas con hechos ausentes requieren dos soluciones incompatibles igualmente compatibles con lo aportado.
 - Penal y procesal solo ofrece diez artículos con una cantidad estable bajo este filtro, frente a 32 premisas falsas previstas entre mitades. Faltan otras referencias computables. No contar como elegible ninguna de estas transformaciones hasta validarlas y revisar el protocolo. No hay prueba de que baste con reglas individuales exclusivamente para hechos ausentes.
 
+## Precisión del filtro y siguiente contraste
+
+El título de las tres candidatas al cruce penal y procesal con derogación menciona una cuestión del área. Una trata de medidas de embargo y prueba en procedimientos penales. Las otras dos combinan cuestiones jurisdiccionales con personal de Justicia y medidas procesales con organización. La coincidencia temática del título en las tres no prueba que cada uno de los 46 artículos regule esa materia. No se ha estimado la precisión por artículo ni la de las demás materias. Los recuentos son candidatos del filtro y pueden incluir falsos positivos.
+
+### Regla previa para el piloto de penal y procesal
+
+El piloto mide la precisión y el alcance de una señal de materia en artículos de normas con fecha de derogación. Conserva el corte, el ámbito, el rango, las exclusiones y la unidad de recuento de la consulta de capacidad. Para ampliar, se retira únicamente la exigencia de materia única del título. Se informa por separado del grupo inicial y de los candidatos adicionales. No se asigna ninguna mitad ni se producen preguntas.
+
+1. Una disposición computable es un artículo numerado con clave única de documento y bloque. Se examinan las versiones que superan el filtro de la consulta. Apartados, versiones y menciones repetidas no multiplican el artículo. Excluir si las versiones discrepan en materia o alguna carece de señal inequívoca. Mantener la norma de origen y todas sus versiones juntas en los recuentos de concentración.
+2. En cada versión, exigir en la rúbrica o en el comienzo del primer enunciado sustantivo una expresión completa de objeto procesal o penal. Para este piloto cerrar la lista a «procedimiento penal», «proceso penal», «acción penal», «responsabilidad penal», «recurso de apelación», «recurso de casación», «prisión provisional» y «juicio oral». Permitir mayúsculas y espacios normalizados. En la rúbrica exigir la expresión al inicio, en el enunciado permitir como único prefijo un artículo determinado. Retirar antes el número del artículo o apartado. Separar rúbrica y enunciado solo si hay delimitación inequívoca. Descartar en caso de duda.
+3. Excluir remisiones sin regulación propia, negaciones de aplicabilidad, reformas de otra norma, menciones incidentales y mezcla de materias. Revisar el objeto del artículo completo para resolver esas exclusiones. Una señal automática solo propone candidatos. La derogación efectiva y su fecha requieren otra comprobación independiente.
+4. Controles sintéticos previos. Admitir «Artículo 1. Juicio oral» con una regla propia de celebración y «El recurso de apelación se interpondrá ante el tribunal». Rechazar «Se comunicará al órgano responsable del proceso penal», «El recurso de casación se regula en otra ley» y «Responsabilidad penalizada». En frontera, dos versiones positivas de un mismo bloque cuentan una vez y una versión positiva junto a otra de objeto laboral se descarta. Dos apartados de un mismo bloque no suman dos.
+5. Exigir todos los controles correctos antes de contar. Revisar íntegramente los 46 candidatos iniciales y todos los positivos adicionales con segunda revisión independiente. Publicar solo agregados por grupo, documentos, bloques únicos, concentración, descartes por motivo y desacuerdos. Calcular falsos positivos del filtro inicial sobre 46 y del ampliado sobre sus positivos automáticos, dejando aparte los dudosos y mostrando también el peor supuesto que los cuenta como errores. Un denominador vacío queda sin estimación. Para considerar útil la ampliación exigir al menos una norma adicional con algún artículo confirmado por ambos revisores y ningún artículo dudoso admitido. Si no se completa la revisión, el resultado queda exploratorio. No extrapolar a otras materias ni inferir exhaustividad, cuotas viables o validez jurídica.
+
 ## Reproducción
 
-Ejecutar en una transacción de solo lectura sobre la misma copia de desarrollo. Las materias se numeran según la tabla. Para el universo, usar los CTE temas y m de la consulta y terminar con la siguiente agregación.
+Ejecutar en una transacción de solo lectura sobre la misma copia de desarrollo. Las materias se numeran según la tabla. Para reproducir el universo, ejecutar esta consulta completa.
 
 ```sql
+WITH temas(i,patron) AS (VALUES
+ (1,'civil|registro de la propiedad|hipotecari|arrendamiento|sucesiones'),
+ (2,'mercantil|sociedades de capital|concursal|comercio|sociedades anónimas'),
+ (3,'tributari|impuesto|fiscal|aduaner'),
+ (4,'laboral|trabajador|seguridad social|empleo|convenio colectivo'),
+ (5,'administrativ|administraciones públicas|sector público|función pública'),
+ (6,'penal|procesal|enjuiciamiento|jurisdicción|procedimiento judicial')),
+m AS MATERIALIZED (
+ SELECT doc_id,metadata->>'fechaDerogacion' baja,
+ metadata->>'ambito' ambito,metadata->>'rango' rango,
+ metadata->>'anulada' anulada, metadata->>'vigenciaAgotada' agotada,
+ array(select i from temas where lower(metadata->>'titulo') ~ patron) ids
+ FROM source_docs WHERE source='boe')
 select ambito,count(*),count(*) filter(where cardinality(ids)=0),
  count(*) filter(where cardinality(ids)>1),count(*) filter(where cardinality(ids)=1)
 from m group by 1;
