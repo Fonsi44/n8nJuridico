@@ -32,11 +32,12 @@ const reglas = (reglasProducto) => `# Reglas del coordinador (valen para todo en
 6. Temporales en tmp_codex/ (TMPDIR="$PWD/tmp_codex"). Nada fuera de este worktree.
 7. Fuentes web: respeta robots.txt y los límites de uso; nunca saltes un 403 ni un CAPTCHA. No llames a APIs de pago.
 8. Secretos: nunca en el repositorio; solo en .env.local, que no se versiona.
-8b. Sin MCP (D22): todo por CLI. Memoria del proyecto, únicamente para consulta y desde el repo principal (el worktree no
+8b. Solo un MCP, context-mode (D22, propietario, 14/12: obligatorio). El resto, por CLI. Memoria del proyecto, únicamente para consulta y desde el repo principal (el worktree no
     tiene los eventos): \`cd /Users/fonsi/Documents/n8nJuridico && pjm brief\`, \`... && pjm search "<tema>"\`,
     \`... && pjm precheck <archivo>\`. Decisiones y fallos van a RESULTADO.md; el coordinador los registra.
-8c. Salidas de más de ~20 líneas (tests, logs, JSON): redirígelas a tmp_codex/salidas/<nombre>.txt y lee solo
-    lo necesario con grep, head o tail. No vuelques salidas enteras.
+8c. context-mode es obligatorio para toda salida de más de ~20 líneas (tests, logs, JSON, diffs, archivos grandes):
+    ejecútala con ctx_execute o ctx_batch e imprime solo la conclusión; para buscar en lo ya indexado, ctx_search.
+    Si además debe quedar en el recibo, redirígela a tmp_codex/salidas/<nombre>.txt. Nunca vuelques salidas enteras.
 8d. Los tests no dependen del .git del repositorio. Compruébalos también con GIT_DIR=/nonexistent.
 8e. Las herramientas de herramientas/ son Node puro y no importan TypeScript del producto.
 ${reglasProducto}
@@ -229,8 +230,21 @@ export function lineasDiff(diff) {
 }
 
 /** D22: servidores MCP activos (salida de `codex mcp list --json`); un encargo trabaja sin ninguno. */
-export function mcpActivos(lista) {
-  return lista.filter((s) => s.enabled).map((s) => s.name);
+/**
+ * D22 con context-mode obligatorio (propietario, 14/12): el encargo carga solo context-mode, lanzado por
+ * herramientas/ctx-aislado.mjs (sin red exterior ni escritura fuera del worktree). Devuelve el problema o null.
+ */
+export function problemaMcp(lista) {
+  const activos = lista.filter((s) => s.enabled);
+  const otros = activos.filter((s) => s.name !== "context-mode").map((s) => s.name);
+  if (otros.length) return `D22: el encargo solo puede cargar context-mode y hay más activos (${otros.join(", ")})`;
+  const ctx = activos.find((s) => s.name === "context-mode");
+  if (!ctx) return "D22: context-mode es obligatorio y no está activo en el worktree";
+  const args = ctx.transport?.args ?? [];
+  if (!args.some((a) => String(a).endsWith("herramientas/ctx-aislado.mjs"))) {
+    return "D22: context-mode debe arrancar con herramientas/ctx-aislado.mjs, no sin aislar";
+  }
+  return null;
 }
 
 function procesosLinux() {

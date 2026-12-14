@@ -8,8 +8,12 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as pausa } from "node:timers/promises";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
-  SECCIONES_OBLIGATORIAS, modeloDe, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, REGLAS, mcpActivos, esfuerzoDe, MODELO_CODEX,
+  SECCIONES_OBLIGATORIAS, modeloDe, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, REGLAS, problemaMcp, esfuerzoDe, MODELO_CODEX,
 } from "./codex.mjs";
+
+// lanzar exige context-mode activo y aislado (D22, 14/12): el codex falso lo anuncia en `mcp list --json`.
+const MCP_AISLADO = JSON.stringify([{ name: "context-mode", enabled: true,
+  transport: { type: "stdio", command: "/n/bin/node", args: ["/repo/herramientas/ctx-aislado.mjs"] } }]);
 
 const encargoBueno = [
   "# T01-ESQUELETO · Esqueleto",
@@ -64,9 +68,15 @@ test("cuenta solo las líneas añadidas y quitadas del diff", () => {
   assert.equal(lineasDiff(diff), 3);
 });
 
-test("D22: un encargo no carga ningún MCP; Codex usa CLI", () => {
-  assert.deepEqual(mcpActivos([{ name: "context-mode", enabled: false }, { name: "playwright", enabled: false }]), []);
-  assert.deepEqual(mcpActivos([{ name: "projectmem", enabled: true }, { name: "context7", enabled: false }]), ["projectmem"]);
+test("D22: un encargo carga solo context-mode, y aislado (propietario, 14/12)", () => {
+  const aislado = { name: "context-mode", enabled: true,
+    transport: { type: "stdio", command: "/n/bin/node", args: ["/repo/herramientas/ctx-aislado.mjs"] } };
+  assert.equal(problemaMcp([aislado, { name: "playwright", enabled: false }]), null);
+  assert.match(problemaMcp([{ name: "playwright", enabled: false }]), /context-mode/);
+  assert.match(problemaMcp([{ ...aislado, enabled: false }]), /context-mode/);
+  assert.match(problemaMcp([aislado, { name: "projectmem", enabled: true }]), /projectmem/);
+  assert.match(problemaMcp([{ ...aislado, transport: { type: "stdio", command: "/n/bin/node",
+    args: ["/g/context-mode/server.mjs", "--agent", "codex"] } }]), /ctx-aislado/);
 });
 
 test("D24: auditorías y revisiones siguen en gpt-6.3-astra", () => assert.equal(MODELO_CODEX, "gpt-6.3-astra"));
@@ -95,7 +105,9 @@ test("un encargo sin «Complejidad:» válida no está listo", () => {
   assert.deepEqual(comprobarEncargo(`Complejidad: media\n${sinComplejidad}`), []);
 });
 
-test("D22: las reglas mandan usar pjm desde el repo principal y salidas grandes a archivo, sin MCP", () => {
+test("D22: las reglas mandan usar pjm desde el repo principal y context-mode para las salidas grandes", () => {
+  assert.match(REGLAS, /context-mode es obligatorio/);
+  assert.match(REGLAS, /ctx_execute/);
   assert.match(REGLAS, /cd \/Users\/fonsi\/Documents\/n8nJuridico && pjm (brief|search)/);
   assert.match(REGLAS, /tmp_codex\/salidas\//);
   assert.doesNotMatch(REGLAS, /project="n8njuridico"/);
@@ -291,7 +303,7 @@ for (const porSenal of [false, true]) {
     const f = repositorioTemporal(t);
     const { id, worktree, recibo } = f.tarjeta(1);
     const plugin = ".claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
-    f.escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
+    f.escribir("bin/codex", "#!/bin/sh\necho '" + MCP_AISLADO + "'\n", 0o755);
     f.escribir(`${plugin}/lib/broker-lifecycle.mjs`, `import fs from 'node:fs';
 export const loadBrokerSession = () => process.env.PRUEBA_SIN_PID ? null :
   ({ pid: Number(fs.readFileSync(process.env.HOME + '/broker.pid')) });
@@ -587,7 +599,7 @@ test("lanzar prepara solo las tres variables web en el worktree sin revelarlas",
   f.escribir(a.recibo + "/ENCARGO.md", encargoDe("A", "web/pruebas/x.test.ts"));
   f.escribir("wt1/web/pruebas/x.test.ts", "");
   f.escribir("origen", "WEB_DATABASE_URL=postgres://ejemplo/web\nWEB_BOE_DATABASE_URL=postgres://ejemplo/chat\nOTRA=ajena");
-  f.escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
+  f.escribir("bin/codex", "#!/bin/sh\necho '" + MCP_AISLADO + "'\n", 0o755);
   const plugin = ".claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
   f.escribir(plugin + "/lib/broker-lifecycle.mjs", "export const loadBrokerSession = () => null;");
   f.escribir(plugin + "/codex-companion.mjs", `import fs from 'node:fs';

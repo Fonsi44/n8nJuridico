@@ -1,0 +1,16 @@
+;; NUEVO-PORQUE: context-mode obligatorio en Codex (propietario, 14/12) sin salir del aislamiento de los encargos.
+;; ctx_execute corre fuera del sandbox de Codex: este perfil le quita la red exterior y la escritura fuera del
+;; directorio de trabajo, de su carpeta de datos y de los temporales. Lo aplica herramientas/ctx-aislado.mjs.
+(version 1)
+(allow default)
+(deny network-outbound (remote ip "*:*"))
+(allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (local unix-socket))
+(deny file-write*)
+(allow file-write*
+  (subpath (param "TRABAJO"))
+  (subpath (param "DATOS"))
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders")
+  (literal "/dev/null")
+  (literal "/dev/tty"))

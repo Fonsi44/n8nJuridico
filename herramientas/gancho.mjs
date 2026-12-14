@@ -8,7 +8,7 @@
 //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
 //   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
 //   node herramientas/gancho.mjs codex-inicio  SessionStart de Codex (.codex/hooks.json): `pjm brief` y estado (D18)
-//   node herramientas/gancho.mjs codex     PreToolUse Bash de Codex: solo D18 y la desactivación de D32 (D18)
+//   node herramientas/gancho.mjs codex     PreToolUse de Codex (Bash, ctx_execute, ctx_batch): solo D18 y D32 (D18)
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
 import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
 import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
-import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, protegeDesactivacion } from "./lib/normas.mjs";
+import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
 import { avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { bloqueoIntegracion, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
@@ -288,8 +288,9 @@ async function codexInicio() {
 }
 
 function codex(d) {
-  if (d.tool_name !== "Bash") return;
-  const r = evaluarBashCodex(d.tool_input ?? {}, { cwd: d.cwd || RAIZ, home: os.homedir() });
+  const command = ordenDeHerramientaCodex(d.tool_name, d.tool_input ?? {});
+  if (command === null) return;
+  const r = evaluarBashCodex({ command }, { cwd: d.cwd || RAIZ, home: os.homedir() });
   if (r) denegar(r.motivo);
 }
 

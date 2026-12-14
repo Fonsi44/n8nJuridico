@@ -216,3 +216,21 @@ test("Codex: solo las normas neutrales (D18 y la desactivación de D32), no las 
     assert.equal(evaluarBashCodex({ command }, contexto), null, command);
   }
 });
+
+test("Codex: context-mode no es una puerta trasera de D18 (ctx_execute y ctx_batch)", async () => {
+  const { ordenDeHerramientaCodex, evaluarBashCodex } = await import("./normas.mjs");
+  const contexto = { cwd: "/repo", home: "/home/x" };
+  const evalua = (tool_name, tool_input) => {
+    const command = ordenDeHerramientaCodex(tool_name, tool_input);
+    return command === null ? null : evaluarBashCodex({ command }, contexto)?.decision ?? "permite";
+  };
+  assert.equal(evalua("Bash", { command: "git push --force" }), "deny");
+  assert.equal(evalua("mcp__context_mode__ctx_execute", { language: "shell", code: "cd x && git reset --hard" }), "deny");
+  assert.equal(evalua("mcp__context_mode__ctx_execute", { language: "javascript",
+    code: "require('child_process').execSync('git commit --no-verify -m x')" }), "deny");
+  assert.equal(evalua("mcp__context_mode__ctx_batch", { commands: [{ label: "a", command: "git log" },
+    { label: "b", command: "LEFTHOOK=0 git commit -m x" }], queries: ["x"] }), "deny");
+  assert.equal(evalua("mcp__context_mode__ctx_execute", { language: "shell", code: "git log --oneline | head" }), "permite");
+  assert.equal(evalua("mcp__context_mode__ctx_search", { queries: ["git push --force"] }), null);
+  assert.equal(evalua("apply_patch", { input: "x" }), null);
+});

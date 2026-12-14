@@ -17,7 +17,7 @@ import path from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, mcpActivos, esfuerzoDe,
+import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, problemaMcp, esfuerzoDe,
   archivosDe, esAuditoria, esWeb, comprobarCarriles, modeloDe, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
@@ -283,8 +283,8 @@ async function lanzar(tarjeta, args) {
   if (!listo) fallar("corrige el ENCARGO antes de lanzar");
   const { dir, inicio, encargo } = listo;
   const mcp = JSON.parse(execFileSync("codex", ["mcp", "list", "--json"], { cwd: inicio.worktree, encoding: "utf8" }));
-  const activos = mcpActivos(mcp);
-  if (activos.length) fallar(`D22: el encargo debe ir sin MCP y hay activos (${activos.join(", ")}); revisa .codex/config.toml`);
+  const problema = problemaMcp(mcp);
+  if (problema) fallar(`${problema}; revisa .codex/config.toml`);
   const script = companion();
   const promptRuta = path.join(dir, "PROMPT.md");
   const modelo = modeloDe(encargo);        // D24: sol para baja y media, astra para alta y muy alta

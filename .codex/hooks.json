@@ -13,7 +13,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^Bash$",
+        "matcher": "^(Bash|mcp__context_mode__ctx_(execute|batch))$",
         "hooks": [
           {
             "type": "command",

@@ -8,6 +8,10 @@ import { parseEnv } from "node:util";
 import { SECCIONES_OBLIGATORIAS } from "./codex.mjs";
 import { evaluarBash } from "./normas.mjs";
 
+// lanzar exige context-mode activo y aislado (D22, 14/12): el codex falso lo anuncia en `mcp list --json`.
+const MCP_AISLADO = JSON.stringify([{ name: "context-mode", enabled: true,
+  transport: { type: "stdio", command: "/n/bin/node", args: ["/repo/herramientas/ctx-aislado.mjs"] } }]);
+
 const raiz = path.resolve(import.meta.dirname, "../..");
 const leer = (nombre) => fs.readFileSync(path.join(raiz, nombre), "utf8");
 const { scripts } = JSON.parse(leer("package.json"));
@@ -205,7 +209,7 @@ test("P2-15: lanzar elimina el resultado anterior y acredita solo uno de la ejec
     "Complejidad: media", "Carril: 0", ...SECCIONES_OBLIGATORIAS.flatMap((s) => [s, "herramientas/x.mjs"]), "No pares a preguntar",
   ].join("\n"));
   escribir(`${recibo}/INICIO.json`, JSON.stringify({ worktree: dir }));
-  escribir("bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
+  escribir("bin/codex", "#!/bin/sh\necho '" + MCP_AISLADO + "'\n", 0o755);
   escribir("bin/git", "#!/bin/sh\nexit 0\n", 0o755);
   const plugin = "casa/.claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
   escribir(`${plugin}/lib/broker-lifecycle.mjs`, "export const loadBrokerSession = () => null;");
@@ -274,7 +278,7 @@ test("lanzar genera el diff contra main tras rebasar un encargo", (t) => {
   git("commit", "-m", "Main vuelve a avanzar");
   git("switch", "codex/fixture");
   escribir(`${recibo}/INICIO.json`, JSON.stringify({ worktree: dir, rama: "codex/fixture", base_oid: baseAnterior }));
-  escribir("tmp_codex/bin/codex", "#!/bin/sh\necho '[]'\n", 0o755);
+  escribir("tmp_codex/bin/codex", "#!/bin/sh\necho '" + MCP_AISLADO + "'\n", 0o755);
   const casa = path.join(dir, "tmp_codex/casa");
   const plugin = "tmp_codex/casa/.claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
   escribir(`${plugin}/lib/broker-lifecycle.mjs`, "export const loadBrokerSession = () => null;");

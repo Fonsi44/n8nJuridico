@@ -11,13 +11,19 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
 `/openai/codex`, consultado el 14/12/2026.
 
 - **SessionStart** → `gancho.mjs codex-inicio`: inyecta `pjm brief` y el estado del repo. No comprueba context-mode.
-- **PreToolUse Bash** → `gancho.mjs codex`: aplica `evaluarBashCodex` (`herramientas/lib/normas.mjs`). Deniega git
+- **PreToolUse Bash, ctx_execute y ctx_batch** → `gancho.mjs codex`: saca la orden con `ordenDeHerramientaCodex`
+  (en `ctx_execute` de otro lenguaje, también sus literales) y aplica `evaluarBashCodex` (`herramientas/lib/normas.mjs`). Deniega git
   destructivo o sin ganchos (`--no-verify`, `LEFTHOOK=0`, `reset --hard` y push forzado; D18) y deniega escribir en el
   interruptor de D32. Reconoce git aunque lo precedan asignaciones (`LANG=C`), `env` con sus opciones, envoltorios
   (`command`, `exec`, `nohup`, `time`, `nice`), una ruta (`/usr/bin/git`) o una subcapa. Antes las asignaciones se
   lo saltaban (A16-03, #0095). Es la misma regla que en Claude.
-- **Lo que no se aplica a Codex.** context-mode, la cola por gancho y `run_in_background` para `lanzar` no existen en
-  Codex: con ellas el coordinador no podría lanzar. D32 tampoco, porque Codex no tiene advisor. Tampoco el Stop de D33.
+- **context-mode obligatorio para todos** (propietario, 14/12: «es obligatorio usar context-mode ya sea plugin o mcp»).
+  En Codex, el único MCP es context-mode con seis herramientas, arrancado por `herramientas/ctx-aislado.mjs` con el perfil
+  `ctx-aislado.sb` de `sandbox-exec`. Sin él, `ctx_execute` salía a internet: la sonda dio HTTP 200, cuando el aislamiento
+  de Codex corta la red. Con él no hay red exterior y solo se escribe en el trabajo, en una carpeta de datos propia por
+  directorio (`~/.cache/n8njuridico/ctx/`) y en temporales. Sí llega a Postgres local. `lanzar` exige ese único MCP aislado.
+- **Lo que no se aplica a Codex.** La cola por gancho y `run_in_background` para `lanzar` no existen en Codex: con
+  ellas el coordinador no podría lanzar. D32 tampoco, porque Codex no tiene advisor. Tampoco el Stop de D33.
   La cola, el 85 % y la verificación siguen en `codex.mjs` y en lefthook, que valen para cualquiera.
 
 ## Límites comprobados y pendientes

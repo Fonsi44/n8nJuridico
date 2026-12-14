@@ -1,6 +1,11 @@
-# NUEVO-PORQUE: D22. Los encargos a Codex van sin MCP: todo por CLI (pjm, rg, git), que gasta menos tokens.
-# D24: modelo fijo; el esfuerzo lo pasa codex.mjs según la complejidad del encargo.
+# NUEVO-PORQUE: D22. Los encargos a Codex van con un solo MCP, context-mode, obligatorio (propietario, 14/12) y
+# aislado por herramientas/ctx-aislado.mjs; el resto, por CLI (pjm, rg, git).
+# D24: el modelo y el esfuerzo de cada encargo los pasa codex.mjs según su complejidad. Estos valores rigen las
+# sesiones interactivas del repo (coordinador, redactor y revisiones): esfuerzo medio, nunca «persistent».
 model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+# Tope por salida de orden: lo que pase de aquí va por ctx_execute (regla 8c de los encargos).
+tool_output_token_limit = 2500
 
 # codex.mjs lanzar se niega si `codex mcp list` muestra algún servidor activo.
 
@@ -27,7 +32,10 @@ enabled = false
 enabled = false
 
 [mcp_servers.context-mode]
-enabled = false
+enabled = true
+command = "/Users/fonsi/.local/share/fnm/node-versions/v24.22.2/installation/bin/node"
+args = ["/Users/fonsi/Documents/n8nJuridico/herramientas/ctx-aislado.mjs"]
+enabled_tools = ["ctx_execute", "ctx_batch", "ctx_index", "ctx_search", "ctx_stats", "ctx_resume"]
 
 [mcp_servers.projectmem]
 enabled = false

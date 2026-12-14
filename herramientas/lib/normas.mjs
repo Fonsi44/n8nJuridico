@@ -57,6 +57,25 @@ export function evaluarBash({ command = "", run_in_background = false }) {
  * git destructivo o sin ganchos (D18) y la desactivación de D32. Sin context-mode, cola ni `run_in_background`,
  * que Codex no tiene. null si se permite.
  */
+const LITERAL = /(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
+
+/**
+ * Orden de shell que lleva una herramienta de Codex, o null si no ejecuta nada (D18 con context-mode obligatorio,
+ * propietario, 14/12). ctx_execute en otro lenguaje se revisa por sus literales de texto, donde iría la orden.
+ */
+export function ordenDeHerramientaCodex(tool_name, tool_input = {}) {
+  if (tool_name === "Bash") return String(tool_input.command ?? "");
+  if (tool_name === "mcp__context_mode__ctx_execute") {
+    const code = String(tool_input.code ?? "");
+    if (["shell", "bash", "sh", "zsh"].includes(String(tool_input.language ?? "shell"))) return code;
+    return [code, ...[...code.matchAll(LITERAL)].map((m) => m[2])].join("\n");
+  }
+  if (tool_name === "mcp__context_mode__ctx_batch") {
+    return (tool_input.commands ?? []).map((c) => String(c?.command ?? "")).join("\n");
+  }
+  return null;
+}
+
 export function evaluarBashCodex({ command = "" }, contexto) {
   const git = motivoGitPeligroso(sinHeredocs(command));
   if (git) return deniega(`Bloqueado: ${git}.`);
