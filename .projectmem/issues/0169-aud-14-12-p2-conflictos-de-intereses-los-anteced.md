@@ -1,0 +1,3 @@
+# #0169 AUD-14/12 P2. Conflictos de intereses: los antecedentes de cliente y asunto llevan documento y grupo a null (revision.ts:59,64), así que el DNI/CIF nunca coincide con clientes ni fichas; un nombre de una palabra no coincide con uno más largo (conflictos.ts:43); solo se miran los expedientes visibles al actor (revision.ts:79-91).
+
+- 2026-12-14T19:40:07Z `issue`: AUD-14/12 P2. Conflictos de intereses: los antecedentes de cliente y asunto llevan documento y grupo a null (revision.ts:59,64), así que el DNI/CIF nunca coincide con clientes ni fichas; un nombre de una palabra no coincide con uno más largo (conflictos.ts:43); solo se miran los expedientes visibles al actor (revision.ts:79-91). [web/lib/clientes/revision.ts:59]

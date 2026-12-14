@@ -1,3 +1,4 @@
 # #0152 AUD-14/12 P1. fechasExplicitas toma cualquier número de 4 cifras como año: «artículo 1902 del Código Civil» o «multa de 3000 euros» dan validarFechaDelPlan=null y abstención fecha_por_precisar (reproducido con tsx en main). Afecta a todo artículo >=1000 e importes 1000-9999; F4-FECHAS debe incluir este caso.
 
 - 2026-12-14T19:08:06Z `issue`: AUD-14/12 P1. fechasExplicitas toma cualquier número de 4 cifras como año: «artículo 1902 del Código Civil» o «multa de 3000 euros» dan validarFechaDelPlan=null y abstención fecha_por_precisar (reproducido con tsx en main). Afecta a todo artículo >=1000 e importes 1000-9999; F4-FECHAS debe incluir este caso. [src/pipeline/plan.ts:51]
+- 2026-12-14T19:53:17Z `fix`: F4-NUMEROS integrado en fd5ebe2: fechasExplicitas descarta el año aislado tras artículo/art./arts. y antes de euros, € o %; 268 pruebas, Stryker focal 95,41 %, 0 casos de v1.0/v1.1 cambian.

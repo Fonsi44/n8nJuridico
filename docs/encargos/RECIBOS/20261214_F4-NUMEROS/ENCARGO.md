@@ -45,7 +45,7 @@ Plan: docs/superpowers/plans/2026-12-13-fuentes-y-comprobador.md, F4-FECHAS (rep
 | 6 | ¿Qué sanción corresponde a una multa de 3000 euros? | 2026-12-14 | 2026-12-14 | null |
 | 7 | Una deuda de 1500 € | 2026-12-14 | 2026-12-14 | null |
 | 8 | Un recargo del 2000 % | 2026-12-14 | 2026-12-14 | null |
-| 9 | ¿Qué decía el artículo 1902 del Código Civil en 2015? | 2015-06-30 | 2015-06-30 | 2015-06-30 |
+| 9 | ¿Qué decía el artículo 1902 del Código Civil en 2015? | 2015-06-30 | 2015-06-30 | null (corregido: esta celda decía 2015-06-30 y estaba mal; main cuenta 1902 y 2015) |
 | 10 | ¿Qué decía el artículo 1902 del Código Civil en 2015? | 2026-12-14 | null | null |
 | 11 | ¿Qué decía el artículo 1 del Estatuto en 2015? | 2026-12-14 | null | null |
 | 12 | Ley 39/2015, artículo 21 | 2026-12-14 | 2026-12-14 | 2026-12-14 |
@@ -97,7 +97,7 @@ tests/pipeline/run.test.ts
 
 - Las órdenes de «## Tests» salen a 0 y su salida resumida está en tmp_codex/RESULTADO.md.
 - Solo cambian los archivos permitidos.
-- Las 14 filas del oráculo y las dos de historial dan exactamente el resultado esperado; las filas 9-14 no cambian
+- Las 14 filas del oráculo y las dos de historial dan exactamente el resultado esperado; las filas 10-14 no cambian
   respecto a main.
 - Ninguna prueba existente se modifica para que pase; si una prueba existente tiene que cambiar, detente y explícalo
   en RESULTADO en vez de cambiarla.

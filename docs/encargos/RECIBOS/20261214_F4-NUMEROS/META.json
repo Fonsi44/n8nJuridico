@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-NUMEROS",
+  "rama": "codex/numeros-fecha",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/numeros-fecha",
+  "base_oid": "cd413cfe01e544fa24f2663dfc2580d32fa5434a",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 802,
+  "segundos_despierto": 801,
+  "lineas_diff": 83,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "1d0bc1f8da77154085f35c1d2a7c507881168a2061c26e0feac7b873cffa5fe2",
+  "fin_utc": "2026-12-14T19:36:38.763Z"
+}
