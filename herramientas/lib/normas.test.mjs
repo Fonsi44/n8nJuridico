@@ -206,7 +206,8 @@ test("Codex: solo las normas neutrales (D18 y la desactivación de D32), no las 
   const { evaluarBashCodex } = await import("./normas.mjs");
   const contexto = { cwd: "/repo", home: "/home/x" };
   for (const command of ["git commit --no-verify -m x", "LEFTHOOK=0 git commit -m x", "git push --force", "git reset --hard HEAD~1",
-    "touch /home/x/.config/n8njuridico/advisor-off"]) {
+    "touch /home/x/.config/n8njuridico/advisor-off",
+    "LANG=C git reset --hard", "LC_ALL=C git commit --no-verify -m x"]) { // A16-03: con asignación de entorno delante
     assert.equal(evaluarBashCodex({ command }, contexto)?.decision, "deny", command);
   }
   // Lo propio de Claude no se aplica: lanzar sin run_in_background, vitest directo, salidas sin acotar.

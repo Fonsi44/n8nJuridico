@@ -13,7 +13,9 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
 - **SessionStart** → `gancho.mjs codex-inicio`: inyecta `pjm brief` y el estado del repo. No comprueba context-mode.
 - **PreToolUse Bash** → `gancho.mjs codex`: aplica `evaluarBashCodex` (`herramientas/lib/normas.mjs`). Deniega git
   destructivo o sin ganchos (`--no-verify`, `LEFTHOOK=0`, `reset --hard` y push forzado; D18) y deniega escribir en el
-  interruptor de D32.
+  interruptor de D32. Reconoce git aunque lo precedan asignaciones (`LANG=C`), `env` con sus opciones, envoltorios
+  (`command`, `exec`, `nohup`, `time`, `nice`), una ruta (`/usr/bin/git`) o una subcapa. Antes las asignaciones se
+  lo saltaban (A16-03, #0095). Es la misma regla que en Claude.
 - **Lo que no se aplica a Codex.** context-mode, la cola por gancho y `run_in_background` para `lanzar` no existen en
   Codex: con ellas el coordinador no podría lanzar. D32 tampoco, porque Codex no tiene advisor. Tampoco el Stop de D33.
   La cola, el 85 % y la verificación siguen en `codex.mjs` y en lefthook, que valen para cualquiera.

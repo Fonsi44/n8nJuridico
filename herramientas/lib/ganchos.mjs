@@ -6,15 +6,39 @@ export function archivosGrandes(archivos, maximo) {
     .map((a) => `${a.ruta} (${(a.bytes / 1024 / 1024).toFixed(1)} MiB)`);
 }
 
+const ENVOLTORIOS = new Set(["command", "exec", "nohup", "time", "nice", "env"]);
+const CON_ARGUMENTO = new Set(["-u", "-C", "-P", "-S", "-n"]); // opciones de env y nice que llevan valor
+
+/**
+ * Índice del primer token que es la orden: salta asignaciones (`LANG=C`), `env` con sus opciones y envoltorios
+ * como `command` o `nohup` (A16-03). Devuelve un motivo si una asignación es LEFTHOOK=0 o false.
+ */
+function inicioDeOrden(t) {
+  let i = 0;
+  while (i < t.length) {
+    if (/^LEFTHOOK=(0|false)\b/.test(t[i])) return "LEFTHOOK=0 salta los ganchos (D18)";
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t[i])) { i += 1; continue; }
+    if (ENVOLTORIOS.has(t[i])) {
+      i += 1;
+      while (t[i]?.startsWith("-")) i += CON_ARGUMENTO.has(t[i]) ? 2 : 1;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
 /** Motivo para bloquear una orden de shell con git destructivo o sin ganchos (D18); null si es segura. */
 export function motivoGitPeligroso(orden) {
   const sinComillas = orden.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
   for (const tramo of sinComillas.split(/[;&|\n]+/)) {
     // lefthook se salta con LEFTHOOK=0 o false delante de la orden: equivale a --no-verify (D18, D27).
     if (/^(export\s+|env\s+)?LEFTHOOK=(0|false)\b/.test(tramo.trim())) return "LEFTHOOK=0 salta los ganchos (D18)";
-    const t = tramo.trim().split(/\s+/);
-    if (t[0] !== "git") continue;
-    let i = 1;
+    const t = tramo.trim().replace(/^[({\s]+|[)}\s]+$/g, "").split(/\s+/);
+    const inicio = inicioDeOrden(t);
+    if (typeof inicio === "string") return inicio;
+    if (t[inicio]?.split("/").at(-1) !== "git") continue;
+    let i = inicio + 1;
     while (t[i]?.startsWith("-")) i += ["-C", "-c"].includes(t[i]) ? 2 : 1;   // opciones globales de git
     const [sub, ...args] = t.slice(i);
     if (args.includes("--no-verify")) return "--no-verify salta los ganchos (D18, D19)";

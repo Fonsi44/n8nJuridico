@@ -18,6 +18,20 @@ test("bloquea reset --hard, push forzado y saltarse los ganchos, con el flag don
   }
 });
 
+test("D18 reconoce git tras asignaciones de entorno, env, envoltorios, rutas y subcapas (A16-03)", () => {
+  for (const c of ["LANG=C git reset --hard", "LC_ALL=C GIT_PAGER=cat git commit --no-verify -m x",
+    "env LANG=C git push --force", "env -i PATH=/usr/bin git reset --hard", "env -u HOME git commit -n -m x",
+    "command git reset --hard", "exec git push -f", "nohup git push --force", "time git reset --hard",
+    "/usr/bin/git reset --hard", "(git reset --hard)", "{ git push --force; }", "cd x && LANG=C git reset --hard",
+    "A='con espacio' git reset --hard"]) {
+    assert.ok(motivoGitPeligroso(c), c);
+  }
+  for (const c of ["LANG=C git status", "env -i PATH=/usr/bin git log -n 3", "command git push origin main",
+    "(git status)", "LANG=C echo git reset --hard"]) {
+    assert.equal(motivoGitPeligroso(c), null, c);
+  }
+});
+
 test("deja pasar el uso normal, aunque el mensaje mencione los flags", () => {
   for (const c of ["git reset --soft HEAD~1", "git push origin main", "git push -u origin main",
     "git commit -m \"nunca --no-verify ni -n\"", "git log --oneline -n 5", "git status",
