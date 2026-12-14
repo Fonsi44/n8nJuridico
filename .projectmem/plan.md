@@ -36,6 +36,9 @@ todos los planes: `docs/PLANES.md`. Activo (propietario, 13/12: «sigue con el p
 
 ### Plan 2 — Corpus y chat (propietario, 2026-12-12: visto bueno a todo; ahora al servicio del Plan 4)
 
+**Prioridad única (propietario, 14/12):** demostrar que el chat funciona antes que nada; el resto de planes, en pausa
+hasta que Claude lo dé por demostrado (sección «PRIORIDAD ÚNICA» de `tmp_codex/mesa/COORDINADOR.md`).
+
 «Olvídate del plan de empresa, céntrate en todo lo que tiene que ver con el corpus y el chat, para ir ampliándolo y
 mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) y se ataca una palanca cada vez.
 
