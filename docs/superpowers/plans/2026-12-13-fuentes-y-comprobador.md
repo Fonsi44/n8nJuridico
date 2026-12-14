@@ -167,8 +167,17 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 ## Fase 6 · Medición pública
 
-- **F6-V12**: batería v1.2 ciega sellada y una sola medición con la configuración congelada (D20). Incluye la
-  validación del razonamiento de F0-BATERIAS, con el juez de otra familia ya calibrado.
+- **F6-CHAT**: primero, por la prioridad única del propietario (14/12: «sí, sepáralo en F6-CHAT y F6-V12
+  completa»). Demuestra el chat sobre el corpus del BOE ya cargado: mitad ciega de la batería de F0-BATERIAS y una
+  sola medición con la configuración congelada, con la «Regla de la beta» de `eval/PRERREGISTRO.md`. Depende solo
+  de F0-BATERIAS, de la fase 4 y de F6-JUEZ4.
+- **F6-JUEZ4**: juez v4 para F6-CHAT. Coteja la conclusión con el oro del caso (con el v3 aprueban a la vez una
+  conclusión y la contraria si las citas son literales, F4-HECHOS), exige que una abstención por falta de un hecho
+  lo nombre y recoge los arreglos pendientes del v4 (`src/core/audit.ts:28`, `eval/judge.ts:117-127`,
+  `src/core/vigencia.ts:22`). Se declara en el prerregistro antes de sellar la mitad ciega.
+- **F6-V12**: la medición completa, después de F6-CHAT: batería v1.2 ciega con el comprobador (fase 2), los avisos
+  (fase 3) y las fuentes nuevas (fase 5), y la validación del razonamiento de F0-BATERIAS con el juez de otra
+  familia ya calibrado (D20).
 - **F6-PUBLICAR**: datos de la página pública de medición (lote, fecha, denominadores, abstenciones, errores); la
   página la construye el Plan 8.
 

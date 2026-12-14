@@ -389,3 +389,20 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
   por estrato.
 - **Si no cumple**, no se ajusta el juez ni la batería para aprobar: se trabaja con la mitad de desarrollo y se sella
   una mitad ciega nueva. Si cumple, se dice «cumple la regla de la beta en la v1.2 ciega», con esa precisión.
+
+### Enmienda 1 de la regla de la beta (alcance F6-CHAT), antes de construir la batería (2026-12-14)
+
+- El propietario separó la medición: «sí, sepáralo en F6-CHAT y F6-V12 completa». La regla de la beta decide
+  **F6-CHAT**: el chat sobre el corpus del BOE ya cargado, con la mitad ciega de la batería de F0-BATERIAS. Los
+  criterios no cambian.
+- **El juez debe comprobar la conclusión.** F4-HECHOS mostró (registro de la mesa, 14/12 16:05) que con el juez v3
+  aprueban a la vez una conclusión y la contraria cuando las citas son literales, y que `sin_evidencia` aprueba sin
+  nombrar el dato que falta. Sin eso, la cobertura y P0 = 0 podrían cumplirse con respuestas equivocadas. F6-CHAT
+  exige el juez v4 de F6-JUEZ4, declarado aquí antes de sellar la mitad ciega: la conclusión se coteja con el oro
+  del caso y una abstención por falta de un hecho tiene que nombrarlo.
+- **Identidad**: la batería de F6-CHAT no se llama `v1.2` (para que no la marque `v1Aprobada`); su id se fija al
+  sellarla. La mitad ciega se gasta en su única medición: F6-V12 necesita otra, con su propio sello.
+- **Qué permite**: cumplir levanta la pausa de los demás planes. No autoriza afirmaciones comerciales, que siguen
+  esperando a la v1.2 ciega de F6-V12 (plan de empresa §12).
+- F6-V12 completa (comprobador, avisos, fuentes nuevas y validación del razonamiento) se mide después, con su
+  propia regla o una versión nueva de esta, sellada antes de su batería.
