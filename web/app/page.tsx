@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Fotografia } from "../componentes/Fotografia";
 import { ArrowDown, ArrowUpRight, Search } from "lucide-react";
 import { Publica } from "../componentes/Publica";
+import { AvanceAlquiler, InformeAlquiler } from "../componentes/CasoAlquiler";
+import { casoAlquiler } from "../lib/caso-alquiler";
 import { Ejemplo } from "../componentes/Ejemplo";
 import { Button } from "../componentes/ui/button";
 import { leerEjemplo } from "../lib/ejemplo";
@@ -9,7 +11,7 @@ import { leerEjemplo } from "../lib/ejemplo";
 export const metadata = {
   title: "Cotejo · Asistente jurídico con citas del BOE",
   description:
-    "Consulte legislación estatal con IA. Lea la cita literal en su artículo y compare redacciones de la ley en el BOE.",
+    "Consulte la legislación consolidada disponible en la copia del BOE y compare redacciones de un artículo",
 };
 
 function Busqueda() {
@@ -25,8 +27,8 @@ function Busqueda() {
       <div>
         <h2>¿Qué norma necesita?</h2>
         <p>
-          Consulte la legislación estatal consolidada del BOE por título, número o año. Elija un artículo
-          y compare su redacción en dos fechas.
+          La copia incluye normas estatales y autonómicas. Su cobertura es parcial. Busque por título,
+          número o año.
         </p>
         <form role="search" action="/normas" method="get" className="buscar-portada">
           <input
@@ -48,10 +50,36 @@ function Busqueda() {
     </section>
   );
 }
+
+const presentacion = "Consulte una norma y compare sus redacciones en la copia del BOE";
+
+function BaseJuridica() {
+  return (
+    <section className="continuar base-juridica">
+      <h2>Cotejo y su base jurídica</h2>
+      <div>
+        <p>
+          Aquí puede leer un pasaje y comparar redacciones. La cobertura de la copia es parcial.
+          Contraste la interpretación con otras fuentes, incluida la jurisprudencia.
+        </p>
+        <div className="linea">
+          <Link href="/metodo" prefetch={false}>
+            Límites de la demostración
+          </Link>
+          <Link href="/legal/privacidad" prefetch={false}>
+            Leer el borrador de privacidad
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default async function Portada() {
   const datos = await leerEjemplo().catch(() => undefined);
+  const caso = datos && casoAlquiler(datos);
   return (
-    <Publica sello={datos?.sello ?? undefined}>
+    <Publica sello={datos ? (datos.sello ?? "") : undefined}>
       <div className="presentacion">
         <header className="apertura">
           <Fotografia
@@ -65,7 +93,7 @@ export default async function Portada() {
           />
           <div className="titular">
             <h1>¿Dónde lo dice la ley?</h1>
-            <p>Consulte la legislación estatal con IA y coteje la respuesta con el BOE.</p>
+            {caso ? <AvanceAlquiler caso={caso} /> : <p>{presentacion}</p>}
             <div className="linea">
               <Button asChild size="lg">
                 {datos ? (
@@ -81,12 +109,22 @@ export default async function Portada() {
           </div>
         </header>
         {datos ? (
-          <Ejemplo datos={datos} />
+          <>
+            <Ejemplo datos={datos} />
+            {caso ? (
+              <InformeAlquiler caso={caso} />
+            ) : (
+              <p className="sin-ejemplo" role="status">
+                El informe de muestra no está disponible.
+              </p>
+            )}
+          </>
         ) : (
           <p className="sin-ejemplo" role="status">
             No se pudo cargar el ejemplo. Puede buscar una norma o volver a intentarlo en unos instantes.
           </p>
         )}
+        <BaseJuridica />
         <section className="continuar" id="expedientes">
           <h2>De la consulta al expediente.</h2>
           <div>

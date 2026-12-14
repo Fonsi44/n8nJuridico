@@ -19,7 +19,7 @@ import "./portada.css";
 
 export const metadata: Metadata = {
   title: { default: "Cotejo · Consulta jurídica", template: "%s · Cotejo" },
-  description: "Consulta legislación estatal consolidada y coteja las citas con su redacción en el BOE.",
+  description: "Consulte la legislación consolidada disponible en la copia del BOE y compare redacciones de un artículo",
 };
 
 export default async function Raiz({ children }: { children: React.ReactNode }) {
