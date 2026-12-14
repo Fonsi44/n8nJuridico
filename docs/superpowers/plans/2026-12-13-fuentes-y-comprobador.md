@@ -62,9 +62,14 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 - **F2-REFERENCIAS**: detectar referencias explícitas y abreviaturas de legislación estatal en un texto.
   «Art. 9» sin norma exige elección incluso con una candidata. Distinguir 9, 9 bis y 9.1 y conservar los rangos del original.
+- **F2-REFERENCIASB**: reparar la detección antes de consumirla en plantillas y en la revisión de escritos.
+  Conservar íntegros intervalos y sufijos. Una ley con número y año no aporta por sí sola un artículo.
+  Una designación explícita de norma ausente no permite elegir otra.
 - **F2-DIMENSIONES**: identificación, tiempo y alcance por referencia, con los estados de §6. Tras F2-COMPARADOR,
   reutilizar su límite de vigencia. Mantener la literalidad sin comprobar hasta F2-LITERALIDAD. Ningún vacío se aprueba.
-- **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras F2-DIMENSIONES.
+- **F2-DIMENSIONESB**: reparar la identificación de rúbricas con sufijos y ordinales. Rechazar textos incompatibles
+  para una misma versión de un bloque y validar el intervalo semiabierto de la redacción encontrada.
+- **F2-LITERALIDAD**: apartado, literalidad y resaltados del comprobador, tras la reparación F2-DIMENSIONESB.
 - **F2-REVISION**: reunir la detección y las cuatro dimensiones en una revisión versionada con huella,
   hallazgos y decisión humana. Informe DOCX/PDF y JSON (§6).
 - **F2-MARCAS**: marcas de cambios entre dos redacciones (Myers por tokens, sin dependencias), antes de F2-COMPARADOR.
