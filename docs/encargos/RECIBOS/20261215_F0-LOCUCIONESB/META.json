@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-LOCUCIONESB",
+  "rama": "codex/f0-locuciones",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-locuciones",
+  "base_oid": "39ce9daba43bd8253197a34be079ee5a07fd7e56",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 792,
+  "segundos_despierto": 792,
+  "lineas_diff": 74,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "c67666fd48964337afe76c96c70d378e57dcc862bc07b72e17053b708f9a8e68",
+  "fin_utc": "2026-12-15T03:10:56.790Z"
+}
