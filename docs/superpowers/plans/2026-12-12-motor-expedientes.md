@@ -140,8 +140,11 @@ taller Python (`taller/`, `uv`, Python 3.12) para Docling, OCRmyPDF/Tesseract, P
 - **E2-PDF**: texto nativo por página con posición (`unpdf`/`pdfjs-dist`) y detección de páginas escaneadas.
 - **E2-OCR**: OCRmyPDF + Tesseract `spa` en el taller; confianza por página. **Medición**: batería de OCR (corpus del
   propietario), comparación con RapidOCR; se fija el motor por la regla sellada.
-- **E2-FORMATOS**: DOCX (LibreOffice → PDF, o `mammoth` sin páginas), imágenes, EML/MSG con adjuntos como hijos, ZIP con
-  límites. Antimalware (ClamAV) y validación por contenido.
+- **E2-FORMATOS**: DOCX con conversión local a PDF (LibreOffice) para la lectura con procedencia por página.
+  Conserva una referencia inequívoca que identifique el PDF generado y lo vincule al DOCX original. Las
+  páginas citadas corresponden a esa representación. Sin conversión verificable, marca el DOCX como incompleto
+  y exclúyelo de la aprobación paginada. Imágenes, EML/MSG con adjuntos como hijos y ZIP con límites.
+  Antimalware (ClamAV) y validación por contenido.
 - **E2-REPRESENTACION**: representación permitida (spec §6.2): cuerpo y OCR local; metadatos, EXIF, comentarios,
   revisiones, capas ocultas y nombres de archivo excluidos; QR y firmas tratados en local; pasajes con id y mapa.
 - Aceptación de fase: un expediente real mixto del propietario se lee entero con procedencia por página.
