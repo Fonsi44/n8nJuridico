@@ -118,7 +118,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | H15-LECCIONES | herramientas | 0 | 0 |  | hecha |
 | H16-GANCHOS | herramientas | 0 | 0 | H15-LECCIONES | hecha |
 | H18-RUTAS-DINAMICAS | herramientas | 0 | 0 | H13-STRYKER-WEB-PUERTA | hecha |
-| H19-OPENCLAW | herramientas | 0 | 0 |  | pendiente |
+| H19-OPENCLAW | herramientas | 0 | 0 |  | retirada |
 | P1-INSTRUCCIONES | 8 | 0 | 0 |  | hecha |
 | P1-T67B | 8 | 0 | 0 |  | hecha |
 | D0-CONFLICTOS | 6 | coordinador | 1 |  | hecha |
