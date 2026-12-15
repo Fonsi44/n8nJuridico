@@ -1,0 +1,17 @@
+{
+  "tarjeta": "H13-STRYKER-WEB-PUERTAB",
+  "rama": "codex/h13-puerta-b",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/h13-puerta-b",
+  "base_oid": "20bbca01626943b0a4785e316b23ef9b7177217f",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 411,
+  "segundos_despierto": 411,
+  "lineas_diff": 98,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "37563181226b4990c1843b6c65c183317f7151aca0bbf6d742aad40551ca2b89",
+  "fin_utc": "2026-12-15T00:35:49.316Z"
+}
