@@ -250,6 +250,55 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
         comprobarCantidad(`${n}${dec}${s}${u}${t}/${v}${p}`, anio, otro);
       }), { seed: 20261214 });
   });
+  it.each([
+    ['3000 %/mensual', '3000-01-01'],
+    ['3000 %/mensual', '2018-07-12'],
+    ['3000 % /mensual', '3000-01-01'],
+    ['3000 % /mensual', '2018-07-12'],
+  ])('conserva la duda de «%s» con propuesta %s (#0186)', (texto, propuesta) => {
+    expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBeNull();
+  });
+
+  it.each(['€', 'EUR', 'euro', 'euros', '%'])('distingue la barra y el período después de %s (#0186)', unidad => {
+    const mismo = parseIsoDate('3000-01-01');
+    const independiente = parseIsoDate('2018-07-12');
+    const fechaTarifa = unidad === '%' ? { sola: null, conFecha: null } : { sola: hoy, conFecha: independiente };
+    for (const izquierda of ['', ' ', '\u202f']) {
+      for (const derecha of ['', ' ', '\t']) {
+        const importe = `3000 ${unidad}${izquierda}/${derecha}`;
+        for (const periodo of ['', 'mensual', 'trimestre', 'mesero', 'meses2', 'díaX', 'días-extra',
+          'semana/mes', 'semanas2', 'año2026', 'añosluz']) {
+          const texto = importe + periodo;
+          for (const pedida of [hoy, mismo]) {
+            expect(validarFechaDelPlan(pedida, hoy, [texto]), texto).toBeNull();
+          }
+          expect(validarFechaDelPlan(independiente, hoy, [texto, '12/7/2018']), texto).toBeNull();
+        }
+        for (const periodo of ['día', 'días', 'semana', 'semanas', 'mes', 'meses', 'año', 'años']) {
+          const tarifa = importe + periodo;
+          for (const pedida of [hoy, mismo]) {
+            expect(validarFechaDelPlan(pedida, hoy, [tarifa]), tarifa).toBe(fechaTarifa.sola);
+          }
+          expect(validarFechaDelPlan(independiente, hoy, [tarifa + '. Fecha 12/7/2018']))
+            .toBe(fechaTarifa.conFecha);
+        }
+        for (const cantidad of [`multa de ${importe}`, `hasta ${importe}`, `art. ${importe}`,
+          importe.replace('3000', '3000,25'), `multa del 2018 u ${importe.replace('3000', '3.000')}`]) {
+          expect(validarFechaDelPlan(independiente, hoy, [cantidad + 'mensual', '12/7/2018'])).toBe(independiente);
+        }
+        for (const dudoso of [`al cierre del ${importe}`, importe.replace('3000', '3000 o 900')]) {
+          expect(validarFechaDelPlan(mismo, hoy, [dudoso + 'mensual'])).toBeNull();
+        }
+      }
+    }
+  });
+
+  it('conserva los indicios temporales y cuantitativos del porcentaje sin barra', () => {
+    const fecha = parseIsoDate('2018-07-12');
+    expect(validarFechaDelPlan(fecha, hoy, ['3000 %'])).toBe(hoy);
+    expect(validarFechaDelPlan(fecha, hoy, ['al cierre de 3000 %'])).toBeNull();
+    expect(validarFechaDelPlan(fecha, hoy, ['multa de 3000 %', '12/07/2018'])).toBe(fecha);
+  });
 
   it('conserva la fecha independiente de un límite cuantitativo', () => {
     const limite = fc.constantFrom('hasta', 'al menos', 'como máximo', 'como mínimo', 'AL  MENOS', 'COMO  MÁXIMO', 'COMO  MÍNIMO');
@@ -284,9 +333,9 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
     });
   it.each([
     'smi', 'iva', 'en', 'año', 'ejercicio', 'desde', 'durante', 'para',
-    'año de', 'año del', 'ejercicio de', 'ejercicio del',
-    'a partir de', 'antes de', 'después de', 'a comienzos del', 'a finales de',
-    'al cierre del', 'en torno de', 'en el curso de',
+    ...['año', 'ejercicio', 'a partir', 'antes', 'después', 'a comienzos',
+      'a finales', 'al cierre', 'en torno', 'en el curso'].flatMap(locucion =>
+      ['de', 'del'].map(preposicion => `${locucion} ${preposicion}`)),
   ])('reconoce el marcador temporal completo «%s»', marcador => {
     fc.assert(fc.property(distintos, espacio, separacion, unidad, fc.boolean(),
       ([anio, otro], s, sep, u, mayusculas) => {
@@ -298,6 +347,7 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
           const cantidad = `${anio}${cola}${sep}${u}`;
           const texto = `${palabras}${s}${cantidad}`;
           expect(validarFechaDelPlan(pedida, hoy, [texto])).toBeNull();
+          expect(validarFechaDelPlan(pedida, hoy, [texto, `01/01/${anio}`])).toBeNull();
           expect(validarFechaDelPlan(independiente, hoy, [`${texto}. Fecha ${fechaCompleta}`])).toBeNull();
           expect(validarFechaDelPlan(independiente, hoy, [texto, fechaCompleta])).toBeNull();
           const esperado = cola ? null : hoy;

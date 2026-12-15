@@ -48,25 +48,30 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
   }
 }
 
-const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4})(?:(\s+[ou]\s+(?:\d{1,3}(?:[. \u2009\u00a0\u202f]\d{3})+|\d+))?(,\d{1,2})?\s*(%|(?:eur(?:os?)?|€)(\s*\/\s*(?:días?|semanas?|mes(?:es)?|años?))?))?)(?![\p{L}\p{N}/-])/gu;
+const temporal = /(?<![\p{L}\p{N}/-])(?:(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4}))(?![\p{L}\p{N}/-])|(\d{4})(?:(\s+[ou]\s+(?:\d{1,3}(?:[. \u2009\u00a0\u202f]\d{3})+|\d+))?(,\d{1,2})?\s*(%|eur(?:os?)?|€)(?![\p{L}\p{N}-])|(?![\p{L}\p{N}/-])))/gu;
+const periodoTarifa = /^\s*\/(?:\s*(días?|semanas?|mes(?:es)?|años?)(?![\p{L}\p{M}\p{N}/-]))?/u;
 const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|(?:arts?\.|artº)\s*)(?:\d+(?:\s*,\s*|\s+[yeaou]\s+))*$/u;
-const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|desde|durante|para|(?:año|ejercicio)(?:\s+del?)?|a\s+partir\s+de|antes\s+de|después\s+de|a\s+comienzos\s+del|a\s+finales\s+de|al\s+cierre\s+del|en\s+torno\s+de|en\s+el\s+curso\s+de)\s+$/u;
+const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|desde|durante|para|(?:año|ejercicio)(?:\s+del?)?|(?:a\s+(?:partir|comienzos|finales)|antes|después|al\s+cierre|en\s+(?:torno|el\s+curso))\s+del?)\s+$/u;
 // «de» o «del» solo indican cantidad si los rige una magnitud.
 const cuantitativo = /(?<![\p{L}\p{N}])(?:(?:multa|recargo|smi|alquiler|importe|salario|cuantía|precio|tipo)\s+del?|hasta|al\s+menos|como\s+máximo|como\s+mínimo)\s+$/u;
 const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
 const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
 
-function cantidadAmbigua(antes: string, alternativa: boolean, conDecimalOPeriodo: boolean): boolean {
+function cantidadAmbigua(antes: string, despues: string, unidad: string, alternativa?: string, decimal?: string): boolean {
   // La unidad compartida no basta para descartar el primer año de «2018 o 2019 euros».
   if (alternativa) return !cuantitativo.test(antes);
-  return !conDecimalOPeriodo && posibleAnio.test(antes);
+  if (decimal) return false;
+  const periodo = periodoTarifa.exec(despues);
+  if (unidad !== '%' && periodo?.[1]) return false;
+  // Una barra sin período conserva la duda aunque la unidad parezca suficiente por sí sola.
+  return posibleAnio.test(antes) || (periodo !== null && !cuantitativo.test(antes));
 }
 
 function fechasExplicitas(texto: string): (string | null)[] {
   const normalizado = texto.normalize('NFC').toLowerCase();
   return Array.from(normalizado.matchAll(temporal)).flatMap<string | null>(coincidencia => {
     const [, iso, diaNumerico, mesNumerico, anioNumerico, diaLiteral, mesLiteral,
-      anioLiteral, anio, alternativa, decimal, unidad, periodo] = coincidencia;
+      anioLiteral, anio, alternativa, decimal, unidad] = coincidencia;
     if (iso) return iso;
     if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico!)}-${dosDigitos(diaNumerico!)}`;
     if (anioLiteral) {
@@ -77,7 +82,8 @@ function fechasExplicitas(texto: string): (string | null)[] {
     const antes = normalizado.slice(0, coincidencia.index);
     if (prefijoArticulo.test(antes) || /€\s*$/u.test(antes)) return [];
     if (!unidad) return anio!;
-    return cantidadAmbigua(antes, Boolean(alternativa), Boolean(decimal || periodo)) ? null : [];
+    const despues = normalizado.slice(coincidencia.index + coincidencia[0].length);
+    return cantidadAmbigua(antes, despues, unidad, alternativa, decimal) ? null : [];
   });
 }
 
