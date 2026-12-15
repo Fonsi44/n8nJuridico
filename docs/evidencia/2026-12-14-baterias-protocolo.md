@@ -110,16 +110,20 @@ menos los demás costes. Incluir generación, ensayo, medición, reintentos y re
 
 ### Sesión reservada
 
-La mesa de custodia indicó el 15 de diciembre que la mitad ciega corresponde a una
-sesión de Codex que nunca trabaja en el chat. La instrucción consta en
-`tmp_codex/mesa-custodia/INSTRUCCIONES.md`. Antes de aprobar el generador,
-registrar la confirmación literal del propietario y la identidad concreta de la sesión
-o cuenta independiente designada (#0221). Ambas siguen pendientes.
+La separación por norma procede de D30 en [DECISIONES](../DECISIONES.md).
+La propuesta de la mesa de custodia del 15 de diciembre asigna la mitad ciega a una
+sesión de Codex que nunca trabaja en el chat. Siguen pendientes la confirmación
+literal del propietario en un documento versionado y la identidad concreta del
+custodio independiente (#0221 y #0247). Hasta entonces se prohíbe generar.
 
 Antes de aprobar la generación se requiere una cuenta de sistema separada o una máquina
 aislada que los afinadores no puedan leer, y una pausa acordada de sus sesiones durante
 la generación. La cuenta y la pausa están pendientes de decisión del propietario.
 Los permisos de directorio por sí solos permiten acceso desde procesos del mismo usuario.
+Antes de crear una semilla, el custodio comprueba el cierre de #0221 y #0247, la
+autorización expresa del propietario, el aislamiento y la pausa efectivos y la aprobación
+D33 de la versión y el commit exactos del generador. Un aviso en el registro de
+coordinación por sí solo carece de valor de autorización.
 No generar mientras falte aislamiento o no haya pasado el ensayo de la copia y el índice
 congelados. Si cambia alguna huella de entrada, invalidar la generación y repetir desde
 el ensayo, con nueva aprobación y sin reutilizar los casos para afinar.
