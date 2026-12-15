@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-LECTORB",
+  "rama": "codex/f0-lector",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-lector",
+  "base_oid": "3841056286e6c8c2e8e4e6728a7a8d9c42c6078c",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 677,
+  "segundos_despierto": 677,
+  "lineas_diff": 211,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "92caf3ca462981487604de964920081b537572cde37039d28b01d03afbd680dc",
+  "fin_utc": "2026-12-15T04:05:58.049Z"
+}
