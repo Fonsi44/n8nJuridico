@@ -1,0 +1,3 @@
+# #0259 P2 A22-04: integrar acepta una REVISION afirmativa en HEAD sin ligarla al árbol que integra; un cambio posterior en la misma ruta conserva HEAD, revisión y ruta (reproducido con identidad.sh de A22 para F0-CHATB, blobs 85d156d y 03c65c7). Ligar la revisión al árbol candidato.
+
+- 2026-12-15T08:48:30Z `issue`: P2 A22-04: integrar acepta una REVISION afirmativa en HEAD sin ligarla al árbol que integra; un cambio posterior en la misma ruta conserva HEAD, revisión y ruta (reproducido con identidad.sh de A22 para F0-CHATB, blobs 85d156d y 03c65c7). Ligar la revisión al árbol candidato. [herramientas/codex.mjs:411-467]

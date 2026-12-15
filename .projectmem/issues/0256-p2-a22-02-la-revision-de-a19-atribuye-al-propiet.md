@@ -1,0 +1,3 @@
+# #0256 P2 A22-02: la REVISION de A19 atribuye al propietario la aceptación del perfil de lanzar para encargos lanzados por Claude; #0162 solo lo acepta para el uso directo por CLI. Conciliar la atribución y verificar D22E en #0162. (A22, recibo docs/encargos/RECIBOS/20261215_A22-AUDITORIA/RESULTADO.md)
+
+- 2026-12-15T08:47:59Z `issue`: P2 A22-02: la REVISION de A19 atribuye al propietario la aceptación del perfil de lanzar para encargos lanzados por Claude; #0162 solo lo acepta para el uso directo por CLI. Conciliar la atribución y verificar D22E en #0162. (A22, recibo docs/encargos/RECIBOS/20261215_A22-AUDITORIA/RESULTADO.md) [docs/encargos/RECIBOS/20261214_A19-AUDITORIA/REVISION.md:11-15]
