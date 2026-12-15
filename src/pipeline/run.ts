@@ -340,7 +340,11 @@ function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
   if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
   const nombreError = error instanceof TypeError ? 'TypeError' : error instanceof Error ? 'Error' : '[omitido]';
-  registrar('error_inesperado', { sitio: 'runQuestion', nombreError });
+  try {
+    registrar('error_inesperado', { sitio: 'runQuestion', nombreError });
+  } catch {
+    // Conserva el error público aunque falle el registro.
+  }
   throw new Error('Error interno del pipeline');
 }
 

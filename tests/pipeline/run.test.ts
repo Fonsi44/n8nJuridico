@@ -742,22 +742,32 @@ test('P2-8 sigue buscando si el artículo estricto tiene una redacción vacía',
 
 for (const entrada of ['runQuestion', 'createRunQuestion'] as const) {
   test.each([
+    { origen: 'planning', fallo: new Error('MensajePrivado'), nombre: 'Error', fallaRegistro: true },
+    { origen: 'planning', fallo: new Error('MensajePrivado'), nombre: 'Error' },
+    { origen: 'modelo', fallo: new Error('MensajePrivado'), nombre: 'Error', fallaRegistro: true },
     { origen: 'modelo', fallo: new Error('MensajePrivado'), nombre: 'Error' },
     { origen: 'búsqueda', fallo: new TypeError('MensajePrivado'), nombre: 'TypeError' },
     { origen: 'lectura', fallo: new Error('MensajePrivado'), nombre: 'Error' },
     { origen: 'texto', fallo: 'TextoPrivado', nombre: '[omitido]' },
     { origen: 'objeto', fallo: { detalle: 'DatoPrivado' }, nombre: '[omitido]' },
-  ])(`${entrada} rechaza el fallo inesperado de $origen sin filtrar datos`, async ({ origen, fallo, nombre }) => {
+  ])(`${entrada} rechaza el fallo inesperado de $origen sin filtrar datos (stderr defectuoso: $fallaRegistro)`, async ({ origen, fallo, nombre, fallaRegistro }) => {
     const { deps, emit, complete, connector } = setup();
     const consulta = { ...q, question: 'PreguntaPrivada' };
     if (fallo instanceof Error) {
       Object.assign(fallo, { name: 'NombrePrivado', detalle: 'DatoPrivado', cause: consulta.question });
     }
-    if (origen === 'búsqueda') connector.search = vi.fn().mockRejectedValue(fallo);
+    if (origen === 'planning') emit.mockImplementation(() => { throw fallo; });
+    else if (origen === 'búsqueda') connector.search = vi.fn().mockRejectedValue(fallo);
     else if (origen === 'lectura') connector.getFullText = vi.fn().mockRejectedValue(fallo);
     else complete.mockRejectedValueOnce(fallo);
 
-    const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const falloRegistro = Object.assign(new Error('MensajePrivadoRegistro'), {
+      detalle: 'DatoPrivadoRegistro', cause: 'CausaPrivadaRegistro',
+    });
+    const log = vi.spyOn(process.stderr, 'write').mockImplementation(() => {
+      if (fallaRegistro) throw falloRegistro;
+      return true;
+    });
     try {
       const resultado = entrada === 'runQuestion'
         ? runQuestion(consulta, deps, emit)
@@ -768,10 +778,32 @@ for (const entrada of ['runQuestion', 'createRunQuestion'] as const) {
       expect(Object.getPrototypeOf(salida)).toBe(Error.prototype);
       expect(salida).not.toHaveProperty('cause');
       expect(Reflect.ownKeys(salida as Error)).toEqual(Reflect.ownKeys(new Error('interno')));
+      expect((salida as Error).message).toBe('Error interno del pipeline');
       expect((salida as Error).stack).not.toMatch(/Privad[oa]/);
+      if (origen === 'planning') {
+        expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'planning' });
+        expect(complete).not.toHaveBeenCalled();
+      }
       expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
         evento: 'error_inesperado', sitio: 'runQuestion', nombreError: nombre,
       }) + '\n');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  test(`${entrada} conserva la abstención tipada con stderr defectuoso`, async () => {
+    const { deps, emit, complete } = setup();
+    complete.mockRejectedValueOnce(new LlmUnavailableError('MensajePrivado'));
+    const log = vi.spyOn(process.stderr, 'write').mockImplementation(() => {
+      throw new Error('MensajePrivadoRegistro');
+    });
+    try {
+      const resultado = entrada === 'runQuestion'
+        ? runQuestion(q, deps, emit)
+        : createRunQuestion(deps)(q, emit);
+      await expect(resultado).resolves.toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible' });
+      expect(log).not.toHaveBeenCalled();
     } finally {
       log.mockRestore();
     }
