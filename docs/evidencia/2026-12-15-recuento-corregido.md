@@ -14,7 +14,10 @@ SHA-256 `3a842225142db30444e1528574ccda4edef2d5fccbc91ce8733f6bcc71626db4`. Dos 
 de cuerpo completa. De los tres bloques con coincidencia completa, dos tienen una sola redacción
 y uno admite contraste temporal. Otros cinco solo tienen señal parcial. De las redacciones
 elegibles, 1695 no cumplen el patrón y 1695 tienen cuerpo vacío, incluidas las anteriores.
-Ninguna de las ocho filas tiene marca de rúbrica repetida al comienzo del cuerpo.
+La alerta de rúbrica repetida carece de valor en estos ocho bloques. Sus títulos, como
+«Artículo 43», no llevan punto ni paréntesis. El filtro conserva el título entero como
+rúbrica y no detecta una posible repetición de la cabecera interna. El cero observado
+no acredita la ausencia de repeticiones. La revisión de los cuerpos sigue siendo necesaria.
 
 | Documento | Bloque | Redacciones | Coincidencia completa | Parcial | Vector |
 | --- | --- | ---: | --- | --- | --- |

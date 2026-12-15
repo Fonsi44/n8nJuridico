@@ -82,7 +82,7 @@ respuesta y reservar la comparación con el oráculo para desarrollo.
 
 ## Custodia y muestra
 
-Por orden del propietario del 15/12, la mesa del chat prepara el generador versionado y sus
+Por [D30](../DECISIONES.md), la mesa del chat prepara el generador versionado y sus
 pruebas sintéticas. La generación privada corresponde exclusivamente al custodio independiente
 cuando la mesa registre aprobación expresa tras D33, versión y commit. Esa aprobación no
 autoriza el sello ni la medición. En diseño, solo datos sintéticos y censo de capacidad.
@@ -102,13 +102,21 @@ Bloquean #0009 y F4-VERIFICADOR. El [antecedente](2026-12-12-busqueda-local.md) 
 fallos en algunas réplicas de 105 casos equivale por simple escala a unos 6–12 por réplica de 612. No es un pronóstico.
 Cerrar fase 4 y validar juez y programa de decisión. Congelar revisión, modelos, instrucciones,
 parámetros, verificador, copia e índice. Ensayar una réplica completa de desarrollo con los mismos
-controles de validez y cero errores técnicos antes de medir la ciega. Si falla, corregir, congelar
+controles de validez y cero errores técnicos antes de generar la ciega. Si falla, corregir, congelar
 de nuevo y repetir el ensayo. Cada ensayo consume presupuesto. Para 612 entradas de ensayo
 y 1836 de medición, incluso sin reintentos, el máximo medio es 60/2448 euros por entrada,
 menos los demás costes. Incluir generación, ensayo, medición, reintentos y repeticiones en los
 60 € de F6-CHAT. Reservar antes de cada llamada y detenerse si no se acredita saldo suficiente.
 
 ### Sesión reservada
+
+Antes de aprobar la generación se requiere una cuenta de sistema separada o una máquina
+aislada que los afinadores no puedan leer, y una pausa acordada de sus sesiones durante
+la generación. La cuenta y la pausa están pendientes de decisión del propietario.
+Los permisos de directorio por sí solos permiten acceso desde procesos del mismo usuario.
+No generar mientras falte aislamiento o no haya pasado el ensayo de la copia y el índice
+congelados. Si cambia alguna huella de entrada, invalidar la generación y repetir desde
+el ensayo, con nueva aprobación y sin reutilizar los casos para afinar.
 
 El custodio crea una semilla aleatoria de 256 bits y la conserva en privado. La lee sin
 argumentos, historial ni registros. Exigir destino explícito dentro de ~/n8nJuridico-custodia/
@@ -125,7 +133,9 @@ sintéticas. La mitad completa usa JSONL versionado, una entrada con su referenc
 orden de bytes UTF-8 del id, JSON canónico RFC 8785, LF tras cada registro incluido el último,
 sin BOM, tiempos ni rutas variables. Rechazar ids duplicados y entradas no canónicas. Cambiar
 una referencia debe cambiar la huella global. El custodio comunica en ambos registros su SHA-256
-global, versión y commit del generador. De lo privado solo se publican huellas SHA-256 en Git.
+global, versión y commit del generador. Publicar la concentración agregada por materia
+(número de normas distintas y máximo de casos por norma) sin identificadores ni detalles
+de casos cuando se publique el resumen autorizado. De lo privado solo se publican huellas SHA-256 en Git.
 
 Antes de medir, tras validar la muestra y declarar el juez, sellar en el prerregistro id distinto
 de v1.2, cuotas, juez v4 y huellas de semilla, generador, copia, índice, configuración, manifiestos

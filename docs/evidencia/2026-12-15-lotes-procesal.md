@@ -23,7 +23,7 @@ El séptimo campo avisa si el cuerpo empieza por la rúbrica de la columna de t�
 alguna versión. Revisar a mano todos los hallazgos, en especial esas coincidencias. Los
 dos últimos campos del lote cuentan redacciones sin patrón de cabecera y con cuerpo vacío
 (incluye las anteriores). El total histórico bloques_estables cuenta coincidencias en todas
-las versiones disponibles. **Solo estables_multiversion permite contraste temporal**.
+las versiones disponibles. El campo histórico estables_multiversion solo cuenta bloques estables con varias filas. Para estudiar contraste temporal aplicar el [control de inicios distintos](2026-12-15-vigencias.md).
 Informar aparte coincidencias_unicas. Los documentos son un inventario de señales.
 
 Antes y después de ambas consultas, cotejar las dos huellas completas y los recuentos de
@@ -144,7 +144,7 @@ assert not decisivo(lambda f: ("plazo_dias", 10), fechas)
 
 Desde la raíz, el envoltorio aporta la base efímera. Se espera un documento estable con un
 bloque estable de actuaciones y otro exclusivamente parcial de penal. El validador exige los
-18 aciertos en cada uno de los 32 lotes.
+18 aciertos en cada uno de los 32 lotes. La reproducción histórica también debe exigir el contenido exacto de ambos bloques. Para probar dos publicaciones con igual inicio ejecutar además el [control ampliado](2026-12-15-vigencias.md).
 
 ```sh
 set -eu
@@ -166,6 +166,15 @@ cat "$d/procesal.sql" >>"$d/sintetico.sql"
 rc=0
 timeout -k 8 280 node herramientas/verificar.mjs producto bash -c 'test "$N8N_VERIFICAR" = 1 && test -n "$DATABASE_URL" && psql -XAtq -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f "$1"' _ "$d/sintetico.sql" >"$d/sintetico.jsonl" 2>"$d/sintetico.err" || rc=$?
 python3 "$p" validar "$rc" < "$d/sintetico.jsonl"
+python3 - "$d/sintetico.jsonl" <<'PYTEST'
+import json, sys
+filas = [json.loads(l) for l in open(sys.argv[1])]
+if [d for f in filas for d in f[6]] != [
+    ["sintetico", "a", "actuaciones", None, [1], 1, False],
+    ["sintetico", "b", None, "penal", [1], 1, False],
+]:
+    raise SystemExit("bloques sintéticos incorrectos")
+PYTEST
 ```
 
 ## Ejecución en desarrollo
