@@ -49,6 +49,8 @@ seguridad, operación y pilotos, para abrir la beta completa.
   verificación), incremental como T63; antes de abrir los carriles C, D y E. Sin excepción para el código anterior
   (propietario, 13/12/2026: «nada puede aprobarte por debajo de 85%»): el carril que toca un archivo por debajo lo sube
   en el mismo encargo, y P3-DEUDA-WEB sube el resto antes de la beta.
+- **H13-STRYKER-WEB-PUERTAB** corrige #0163. Cada fuente web exigida debe aportar mutantes puntuables.
+  La puerta vuelve a medir las puntuaciones nulas de la caché y exige el 85 % por archivo.
 - **H06-PUERTOS** (carril E, dueño de `web/playwright.config.ts`): puertos de Playwright por carril (hoy 3100 y 3199 fijos en la configuración, los recorridos y la
   comprobación de origen), con una pasada base de los recorridos antes; hasta entonces, un solo carril de la web con
   Playwright a la vez.
