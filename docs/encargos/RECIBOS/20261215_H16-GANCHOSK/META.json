@@ -1,0 +1,17 @@
+{
+  "tarjeta": "H16-GANCHOSK",
+  "rama": "codex/h16-ganchosk",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/h16-ganchosk",
+  "base_oid": "0b47f6d1ccd359296d1ec1aa1d8f53bc21e9dad3",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1395,
+  "segundos_despierto": 802,
+  "lineas_diff": 625,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "d5c94fc9f2000be319e80f27c6e05a4322e5ef615f4a05d41f8eae256478159c",
+  "fin_utc": "2026-12-15T04:44:13.590Z"
+}
