@@ -1,0 +1,3 @@
+# #0237 P2 D32. pasosBash cambia el directorio incluso si el cortocircuito omite cd. En datos sintéticos, requiereAdvisor cambia de false a true para el mismo destino real al anteponer true || cd docs. Hallado al revisar H16-GANCHOSK. Analizar directorios posibles sin rebajar la protección.
+
+- 2026-12-15T05:49:46Z `issue`: P2 D32. pasosBash cambia el directorio incluso si el cortocircuito omite cd. En datos sintéticos, requiereAdvisor cambia de false a true para el mismo destino real al anteponer true || cd docs. Hallado al revisar H16-GANCHOSK. Analizar directorios posibles sin rebajar la protección. [herramientas/lib/normas.mjs:206]
