@@ -23,6 +23,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[mesa-redactor]] — Mesa del redactor (Codex redacta, Claude audita)
 - [[metodo-evaluacion]] — Método para medir y afirmar resultados (D20, D30, D32)
 - [[mutantes]] — Convertir los mutantes supervivientes en encargos (D27)
+- [[openclaw]] — OpenClaw dirige el proyecto (instalación y permisos)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
 - [[rag-ajenos]] — RAG jurídicos ajenos sobre el BOE y diarios oficiales (lecciones para la fase 2)
 - [[recuperacion]] — Recuperación de normas y artículos (evidencia y plan de medición)
