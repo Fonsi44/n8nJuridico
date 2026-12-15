@@ -1,0 +1,110 @@
+diff --git a/src/pipeline/plan.ts b/src/pipeline/plan.ts
+index c3efb7f..3015ecf 100644
+--- a/src/pipeline/plan.ts
++++ b/src/pipeline/plan.ts
+@@ -48,25 +48,30 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
+   }
+ }
+ 
+-const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4})(?:(\s+[ou]\s+(?:\d{1,3}(?:[. \u2009\u00a0\u202f]\d{3})+|\d+))?(,\d{1,2})?\s*(%|(?:eur(?:os?)?|€)(\s*\/\s*(?:días?|semanas?|mes(?:es)?|años?))?))?)(?![\p{L}\p{N}/-])/gu;
++const temporal = /(?<![\p{L}\p{N}/-])(?:(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4}))(?![\p{L}\p{N}/-])|(\d{4})(?:(\s+[ou]\s+(?:\d{1,3}(?:[. \u2009\u00a0\u202f]\d{3})+|\d+))?(,\d{1,2})?\s*(%(?!\/)|eur(?:os?)?|€)(?![\p{L}\p{N}-])|(?![\p{L}\p{N}/-])))/gu;
++const periodoTarifa = /^\s*\/(?:\s*(días?|semanas?|mes(?:es)?|años?)(?![\p{L}\p{M}\p{N}/-]))?/u;
+ const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|(?:arts?\.|artº)\s*)(?:\d+(?:\s*,\s*|\s+[yeaou]\s+))*$/u;
+-const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|desde|durante|para|(?:año|ejercicio)(?:\s+del?)?|a\s+partir\s+de|antes\s+de|después\s+de|a\s+comienzos\s+del|a\s+finales\s+de|al\s+cierre\s+del|en\s+torno\s+de|en\s+el\s+curso\s+de)\s+$/u;
++const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|desde|durante|para|(?:año|ejercicio)(?:\s+del?)?|(?:a\s+(?:partir|comienzos|finales)|antes|después|al\s+cierre|en\s+(?:torno|el\s+curso))\s+del?)\s+$/u;
+ // «de» o «del» solo indican cantidad si los rige una magnitud.
+ const cuantitativo = /(?<![\p{L}\p{N}])(?:(?:multa|recargo|smi|alquiler|importe|salario|cuantía|precio|tipo)\s+del?|hasta|al\s+menos|como\s+máximo|como\s+mínimo)\s+$/u;
+ const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+ const dosDigitos = (n: string | number) => String(n).padStart(2, '0');
+ 
+-function cantidadAmbigua(antes: string, alternativa: boolean, conDecimalOPeriodo: boolean): boolean {
++function cantidadAmbigua(antes: string, despues: string, unidad: string, alternativa?: string, decimal?: string): boolean {
+   // La unidad compartida no basta para descartar el primer año de «2018 o 2019 euros».
+   if (alternativa) return !cuantitativo.test(antes);
+-  return !conDecimalOPeriodo && posibleAnio.test(antes);
++  if (decimal) return false;
++  const periodo = unidad === '%' ? null : periodoTarifa.exec(despues);
++  if (periodo?.[1]) return false;
++  // Una barra sin período conserva la duda aunque la unidad parezca suficiente por sí sola.
++  return posibleAnio.test(antes) || (periodo !== null && !cuantitativo.test(antes));
+ }
+ 
+ function fechasExplicitas(texto: string): (string | null)[] {
+   const normalizado = texto.normalize('NFC').toLowerCase();
+   return Array.from(normalizado.matchAll(temporal)).flatMap<string | null>(coincidencia => {
+     const [, iso, diaNumerico, mesNumerico, anioNumerico, diaLiteral, mesLiteral,
+-      anioLiteral, anio, alternativa, decimal, unidad, periodo] = coincidencia;
++      anioLiteral, anio, alternativa, decimal, unidad] = coincidencia;
+     if (iso) return iso;
+     if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico!)}-${dosDigitos(diaNumerico!)}`;
+     if (anioLiteral) {
+@@ -77,7 +82,8 @@ function fechasExplicitas(texto: string): (string | null)[] {
+     const antes = normalizado.slice(0, coincidencia.index);
+     if (prefijoArticulo.test(antes) || /€\s*$/u.test(antes)) return [];
+     if (!unidad) return anio!;
+-    return cantidadAmbigua(antes, Boolean(alternativa), Boolean(decimal || periodo)) ? null : [];
++    const despues = normalizado.slice(coincidencia.index + coincidencia[0].length);
++    return cantidadAmbigua(antes, despues, unidad, alternativa, decimal) ? null : [];
+   });
+ }
+ 
+diff --git a/tests/pipeline/plan.test.ts b/tests/pipeline/plan.test.ts
+index 53cc7a1..57b79d6 100644
+--- a/tests/pipeline/plan.test.ts
++++ b/tests/pipeline/plan.test.ts
+@@ -250,6 +250,34 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
+         comprobarCantidad(`${n}${dec}${s}${u}${t}/${v}${p}`, anio, otro);
+       }), { seed: 20261214 });
+   });
++  it.each(['€', 'EUR', 'euros'])('exige un período completo después de %s y la barra (#0186)', moneda => {
++    const mismo = parseIsoDate('3000-01-01');
++    const independiente = parseIsoDate('2018-07-12');
++    for (const izquierda of ['', ' ', '\u202f']) {
++      for (const derecha of ['', ' ', '\t']) {
++        const importe = `3000 ${moneda}${izquierda}/${derecha}`;
++        for (const periodo of ['', 'mensual', 'trimestre', 'mesero', 'meses2', 'díaX', 'días-extra',
++          'semana/mes', 'semanas2', 'año2026', 'añosluz']) {
++          const texto = importe + periodo;
++          for (const pedida of [hoy, mismo]) {
++            expect(validarFechaDelPlan(pedida, hoy, [texto]), texto).toBeNull();
++          }
++          expect(validarFechaDelPlan(independiente, hoy, [texto, '12/7/2018']), texto).toBeNull();
++        }
++        for (const periodo of ['día', 'días', 'semana', 'semanas', 'mes', 'meses', 'año', 'años']) {
++          const tarifa = importe + periodo;
++          for (const pedida of [hoy, mismo]) {
++            expect(validarFechaDelPlan(pedida, hoy, [tarifa]), tarifa).toBe(hoy);
++          }
++          expect(validarFechaDelPlan(independiente, hoy, [tarifa + '. Fecha 12/7/2018'])).toBe(independiente);
++        }
++        for (const cantidad of [`multa de ${importe}`, `hasta ${importe}`, `art. ${importe}`,
++          importe.replace('3000', '3000,25'), `multa del 2018 u ${importe.replace('3000', '3.000')}`]) {
++          expect(validarFechaDelPlan(independiente, hoy, [cantidad + 'mensual', '12/7/2018'])).toBe(independiente);
++        }
++      }
++    }
++  });
+ 
+   it('conserva la fecha independiente de un límite cuantitativo', () => {
+     const limite = fc.constantFrom('hasta', 'al menos', 'como máximo', 'como mínimo', 'AL  MENOS', 'COMO  MÁXIMO', 'COMO  MÍNIMO');
+@@ -284,9 +312,9 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
+     });
+   it.each([
+     'smi', 'iva', 'en', 'año', 'ejercicio', 'desde', 'durante', 'para',
+-    'año de', 'año del', 'ejercicio de', 'ejercicio del',
+-    'a partir de', 'antes de', 'después de', 'a comienzos del', 'a finales de',
+-    'al cierre del', 'en torno de', 'en el curso de',
++    ...['año', 'ejercicio', 'a partir', 'antes', 'después', 'a comienzos',
++      'a finales', 'al cierre', 'en torno', 'en el curso'].flatMap(locucion =>
++      ['de', 'del'].map(preposicion => `${locucion} ${preposicion}`)),
+   ])('reconoce el marcador temporal completo «%s»', marcador => {
+     fc.assert(fc.property(distintos, espacio, separacion, unidad, fc.boolean(),
+       ([anio, otro], s, sep, u, mayusculas) => {
+@@ -298,6 +326,7 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
+           const cantidad = `${anio}${cola}${sep}${u}`;
+           const texto = `${palabras}${s}${cantidad}`;
+           expect(validarFechaDelPlan(pedida, hoy, [texto])).toBeNull();
++          expect(validarFechaDelPlan(pedida, hoy, [texto, `01/01/${anio}`])).toBeNull();
+           expect(validarFechaDelPlan(independiente, hoy, [`${texto}. Fecha ${fechaCompleta}`])).toBeNull();
+           expect(validarFechaDelPlan(independiente, hoy, [texto, fechaCompleta])).toBeNull();
+           const esperado = cola ? null : hoy;

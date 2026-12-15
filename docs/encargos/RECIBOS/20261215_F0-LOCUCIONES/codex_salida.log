@@ -1,0 +1,158 @@
+[codex] Starting Codex task thread.
+[codex] Thread ready (01a2777c-8066-7c02-9e09-2364fc2de065).
+[codex] Turn started (01a2777c-814d-7d52-83c0-02ed9a40e96b).
+[codex] Assistant message captured: Usaré las skills de TDD y verificación antes de completar el encargo.
+[codex] Calling context-mode/ctx_resume.
+[codex] Tool context-mode/ctx_resume completed.
+[codex] Calling context-mode/ctx_batch.
+[codex] Tool context-mode/ctx_batch completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_search.
+[codex] Tool context-mode/ctx_search failed.
+[codex] Calling context-mode/ctx_search.
+[codex] Tool context-mode/ctx_search completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Applying 1 file change(s).
+[codex] File changes completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Applying 1 file change(s).
+[codex] File changes completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Applying 1 file change(s).
+[codex] File changes completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute failed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Assistant message captured: Corregidas #0206 y #0186. Las locuciones temporales conservan la ambigüedad con «de» y «del»....
+[codex] Turn completed.
+Corregidas #0206 y #0186. Las locuciones temporales conservan la ambigüedad con «de» y «del». Una barra monetaria exige un período completo para que la tarifa sea un indicio inequívoco de cantidad.
+
+- Las dos regresiones quedaron en rojo antes del cambio. Después pasaron las 160 pruebas focales, los 2408 controles del oráculo y la verificación de producto con 2211 pruebas aprobadas y 3 omitidas.
+- Stryker mató 291 de 303 mutantes puntuables (**96,04 %**). Se cotejaron los 345 mutantes del inventario, incluidos 17 multilínea. El filtro focal se configuró en Vitest para activar correctamente los mutantes estáticos.
+
+[RESULTADO.md](/Users/fonsi/Documents/n8nJuridico-trabajo/f0-locuciones/tmp_codex/RESULTADO.md)

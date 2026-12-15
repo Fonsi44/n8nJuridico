@@ -1,0 +1,82 @@
+[codex] Starting Codex task thread.
+[codex] Thread ready (01a27778-7b3d-7f82-94dd-09ddeb075614).
+[codex] Turn started (01a27778-7c63-7af3-a898-706c13bff154).
+[codex] Assistant message captured: Usaré `superpowers:test-driven-development` para reproducir los tres P2 antes de cambiar el p...
+[codex] Calling context-mode/ctx_resume.
+[codex] Tool context-mode/ctx_resume completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Assistant message captured: F0-CUERPOD completado y listo para auditoría. Los tres P2 se reprodujeron en rojo y pasan en ...
+[codex] Turn completed.
+F0-CUERPOD completado y listo para auditoría. Los tres P2 se reprodujeron en rojo y pasan en verde en normal y beta.
+
+| Comprobación | Resultado |
+|---|---:|
+| Oráculos del SDK | 96/96 |
+| Pruebas focales | 512/512 |
+| Postgres efímero | 14/14 |
+| Verificación general | 2511 aprobadas, 3 omitidas |
+| Mutación | 88,73 % |
+| Inventario de mutantes | 256/256 |
+
+Los dos primeros tramos quedaron por debajo del umbral individual. El agregado supera el 85 %, sin contar el tiempo agotado como muerte.
+
+Ambos diffs pasan la comprobación. Sin commits ni llamadas a la API.
+
+Informe completo en `tmp_codex/RESULTADO.md`.
