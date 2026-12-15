@@ -130,7 +130,7 @@ fijó su lectura antes de recibir la revisión independiente de Claude por la CL
 | BOE-A-2020-17267 a2 | 1 | No | No | Crédito presupuestario para una sentencia |
 
 De los tres estables, dos tienen señal procesal confirmada en una norma laboral y uno
-es un falso positivo (1/3). Solo a192 tiene dos inicios, 1995-05-01 y 2010-05-04. Cambia
+es un falso positivo (1/3). Solo a192 tiene dos inicios entre los estables. Cambia
 el órgano, se mantienen los cinco días. El otro bloque con dos inicios, a93, es parcial.
 En los cinco parciales hay dos dudas y tres exclusiones. Ninguno de los ocho acredita
 acto derogatorio, efecto individual ni capacidad adicional para penal y procesal.

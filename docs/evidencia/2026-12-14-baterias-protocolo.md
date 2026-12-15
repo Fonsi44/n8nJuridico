@@ -110,6 +110,12 @@ menos los demás costes. Incluir generación, ensayo, medición, reintentos y re
 
 ### Sesión reservada
 
+La mesa de custodia indicó el 15 de diciembre que la mitad ciega corresponde a una
+sesión de Codex que nunca trabaja en el chat. La instrucción consta en
+`tmp_codex/mesa-custodia/INSTRUCCIONES.md`. Antes de aprobar el generador,
+registrar la confirmación literal del propietario y la identidad concreta de la sesión
+o cuenta independiente designada (#0221). Ambas siguen pendientes.
+
 Antes de aprobar la generación se requiere una cuenta de sistema separada o una máquina
 aislada que los afinadores no puedan leer, y una pausa acordada de sus sesiones durante
 la generación. La cuenta y la pausa están pendientes de decisión del propietario.

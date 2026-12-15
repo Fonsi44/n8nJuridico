@@ -5,6 +5,13 @@ Extiende el [protocolo existente](2026-12-14-baterias-protocolo.md). Se mantiene
 la custodia temporal, la muestra del propietario y la revisión previa de Claude. El instrumento y
 las métricas propuestas aquí requieren comprobación antes del sello. No se ha generado ninguna mitad.
 
+El validador de f02cba4 solo permite probar el contrato con ejemplos sintéticos.
+Su tipo `ReferenciaValidada` todavía no acredita una referencia para la batería.
+Antes de admitirla, exigir cierre efectivo del bloque derogado (#0215), cotejo de los
+actos con sus originales (#0216), anclas completas (#0219) y atestación de revisión
+independiente del lector (#0220). Probar con una recuperación errónea que la versión
+esperada permanece intacta y baja el grado del resultado (#0218).
+
 ## Qué contiene cada caso
 
 Separar la entrada pública (pregunta, fecha de referencia e historial) de la referencia privada.
