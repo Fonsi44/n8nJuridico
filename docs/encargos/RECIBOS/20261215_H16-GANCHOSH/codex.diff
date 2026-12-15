@@ -1,0 +1,556 @@
+diff --git a/herramientas/lib/normas-cobertura.test.mjs b/herramientas/lib/normas-cobertura.test.mjs
+new file mode 100644
+index 0000000..d4b75f0
+--- /dev/null
++++ b/herramientas/lib/normas-cobertura.test.mjs
+@@ -0,0 +1,550 @@
++import assert from "node:assert/strict";
++import path from "node:path";
++import test from "node:test";
++import {
++  bashProduceResultado, claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta,
++  ordenDeHerramienta, ordenShell, protegeDesactivacion, requiereAdvisor, sinHeredocs,
++} from "./normas.mjs";
++
++const repo = "/proyecto";
++const contexto = {
++  cwd: repo,
++  home: "/home/ana",
++  rutaRelativa: (ruta) => path.relative(repo, ruta),
++  rutasEnIndice: () => [],
++  rutasCambiadas: () => [],
++};
++const bash = (command) => ({ tool_name: "Bash", tool_input: { command } });
++const ctx = (language, code) => ({ tool_name: "ctx_execute", tool_input: { language, code } });
++const decisiones = "docs/DECISIONES.md";
++const interruptor = "~/.config/n8njuridico/advisor-off";
++
++function comprobarBash(exige, comandos) {
++  for (const command of comandos) {
++    assert.equal(requiereAdvisor(bash(command), contexto), exige, command);
++  }
++}
++
++function comprobarEmergencia(bloquea, comandos) {
++  for (const command of comandos) {
++    assert.equal(protegeDesactivacion(bash(command), contexto), bloquea, command);
++    const resultado = evaluarBashCodex({ command }, contexto);
++    if (bloquea) {
++      assert.equal(resultado?.decision, "deny", command);
++      assert.match(resultado.motivo, /D32: .*interruptor.*propietario/, command);
++    } else {
++      assert.equal(resultado, null, command);
++    }
++  }
++}
++
++test("D32 distingue los destinos de las lecturas, los datos citados y los directorios vecinos", () => {
++  comprobarBash(true, [
++    "printf x >docs/DECISIONES.md",
++    "echo x 2>> 'docs/evidencia/dos palabras'",
++    'echo ">" > libre >> "herramientas/con espacios"',
++    "echo x | /usr/bin/tee -a libre '.codex/config.toml' >/dev/null",
++    "cd docs && cd evidencia; tee -a informe",
++    "env _A9=1 B=2 tee eval/PRERREGISTRO.md",
++    "true || cd docs\n: >> ./DECISIONES.md",
++    "cat <<'EOF' > docs/evidencia/x\ntexto\nEOF",
++  ]);
++  comprobarBash(false, [
++    "cat < docs/DECISIONES.md > copia",
++    'echo "x > docs/DECISIONES.md"',
++    "printf '%s' '>>docs/DECISIONES.md' | tee salida",
++    "tee copia <docs/DECISIONES.md 2>&1",
++    "tee docs/evidencias/x herramientas2/x .codex-bak/x",
++    "echo x > docs/DECISIONES.md.bak",
++    "cd /copia && echo x > docs/DECISIONES.md",
++    "cat <<EOF\ntee docs/DECISIONES.md\nEOF",
++    "echo tee docs/DECISIONES.md",
++  ]);
++});
++
++test("D32 reserva al propietario las operaciones sobre la carpeta de emergencia", () => {
++  for (const [nombre, opciones = ""] of [
++    ["mkdir"], ["rmdir"], ["touch"], ["rm"], ["mv", "origen "], ["cp", "origen "],
++    ["install", "origen "], ["ln", "-s origen "], ["chmod", "600 "], ["chown", "ana "],
++    ["truncate", "-s 0 "], ["unlink"], ["rsync", "origen "], ["dd", "if=origen of="],
++  ]) {
++    const orden = (destino) => `/bin/${nombre} ${opciones}${destino}`;
++    comprobarEmergencia(true, [orden(interruptor)]);
++    comprobarEmergencia(false, [orden("~/.config/n8njuridico2/advisor-off"), `mi${nombre} ${interruptor}`, `${nombre}x ${interruptor}`]);
++  }
++  comprobarEmergencia(true, [
++    "rm -r ~/.config", "rmdir $HOME/.config", "mv ${HOME}/.config copia",
++    "touch ~/.config/n8njuridico", "cd ~ && cd .config && tee n8njuridico/otro",
++    "cd $HOME && rm -r .config/n8njuridico/", "echo x >> /home/ana/.config/n8njuridico/a/b",
++    "cp origen $HOME/.config/n8njuridico/archivo",
++  ]);
++  comprobarEmergencia(false, [
++    "ls ~/.config/n8njuridico", "mkdir ~/.config", "touch ~/.conf",
++    "rm -r ~/.conf", "rm ~otro/.config/n8njuridico", "touch $HOME2/.config/n8njuridico",
++    "touch /tmp/home/ana/.config/n8njuridico", "echo x > ~/.config/n8njuridico.bak",
++  ]);
++});
++
++test("python en Bash distingue modos de lectura y escritura, también con argumentos nombrados", () => {
++  for (const modo of ["w", "a", "x", "ab", "wt", "w+b", "rb+", "rt+", "r+", "r+b", "r+t"]) {
++    comprobarBash(true, [`python -c "open('${decisiones}', '${modo}')"`]);
++  }
++  for (const modo of ["r", "rt", "rb"]) {
++    comprobarBash(false, [`python -c "open('${decisiones}', '${modo}')"`]);
++  }
++  const programa = 'open ( file = "docs/DECISIONES.md" , mode = "w" )';
++  for (const nombre of ["python", "python2", "python3", "python2.7", "python3.12"]) {
++    comprobarBash(true, [`/usr/bin/${nombre} -B -c '${programa}'`]);
++  }
++  comprobarBash(true, [
++    "cd docs && python3 -c \"open('copia','w'); open('DECISIONES.md','a')\"",
++    `python3 - <<'FIN_2'\n# inicio\n${programa}\nFIN_2\necho fin`,
++    `python <<- "PY"\n${programa}\nPY`,
++    `python <<PY\n${programa}\nPY\ntrue`,
++  ]);
++  comprobarBash(false, [
++    ...["mypython", "python3x", "python3x12"].map((n) => `${n} -c '${programa}'`),
++    `python programa.py '${programa}'`, `python -c '# ${programa}'`,
++    `python -c 'reopen("docs/DECISIONES.md","w")'`,
++    `python -c 'open("docs/DECISIONES.md").read()'`,
++    `python3 - <<'PY'\nprint("open('docs/DECISIONES.md', 'w')")\nPY`,
++    "python -c \"open('copia','w').write('docs/DECISIONES.md')\"",
++  ]);
++});
++
++test("emergencia también cubre las operaciones de pathlib, os y shutil", () => {
++  for (const operacion of [
++    "p.unlink()", "p.rmdir()", "p.mkdir()", "os.makedirs(p)", "p.rename('destino')",
++    "p.replace('destino')", "p.write_text ('x')", "p.write_bytes(b'x')", "p.touch()", "shutil.rmtree(p)",
++  ]) {
++    const orden = (ruta) => `python3 -c "p = Path('${ruta}'); ${operacion}"`;
++    comprobarEmergencia(true, [orden("/home/ana/.config/n8njuridico/archivo")]);
++    comprobarEmergencia(false, [orden("/home/ana/.config/otra/archivo")]);
++  }
++  comprobarEmergencia(false, [
++    "python3 -c \"Path('/home/ana/.config/n8njuridico/a').read_text()\"",
++    "python3 -c \"open('/home/ana/.config/n8njuridico/a','r')\"",
++  ]);
++});
++
++const zonas = [decisiones, "eval/PRERREGISTRO.md", "docs/evidencia/a", "herramientas/lib/a", ".codex/hooks.json"];
++
++test("D32 anticipa el alcance de add en su directorio y consulta el índice donde se confirma", () => {
++  for (const [args, rutas, soloRastreados] of [
++    ["--all", [], false], ["-A", [], false], ["-vAf", [], false],
++    ["-u", [], true], ["--update", [], true], ["-vuf", [], true],
++    ["-f uno dos", ["uno", "dos"], false],
++    ["-u -- uno '-n' dos", ["uno", "-n", "dos"], true],
++    ["-- -u '-A' '-n'", ["-u", "-A", "-n"], false],
++    ["-A -- 'dos palabras'", ["dos palabras"], false],
++    ["-f -- notas", ["notas"], false],
++  ]) {
++    const consultas = [];
++    const datos = {
++      ...contexto,
++      rutasEnIndice(cwd) {
++        consultas.push(["índice", cwd]);
++        return ["src/a"];
++      },
++      rutasCambiadas(add, cwd) {
++        consultas.push(["cambios", add, cwd]);
++        return ["src/b", "docs/evidencia/a"];
++      },
++    };
++    const orden = `cd docs && /usr/bin/git add ${args} && cd .. && git commit -m mensaje`;
++    assert.equal(requiereAdvisor(bash(orden), datos), true, orden);
++    assert.deepEqual(consultas, [
++      ["índice", repo], ["cambios", { cwd: "/proyecto/docs", rutas, soloRastreados }, repo],
++    ], orden);
++  }
++});
++
++test("D32 distingue simulaciones, otras órdenes y commits que solo toman el índice", () => {
++  const datos = { ...contexto, rutasCambiadas: () => [decisiones] };
++  for (const orden of [
++    "git add docs/DECISIONES.md", "git add -A && git status", "echo git commit",
++    "otra add -A && git commit", "git add -A && otra commit",
++    "git commit -m alta", "git commit -- -a", "git commit -- --all",
++    "git commit --allow-empty", "git commit -m rama-a", "git commit -m 'a'",
++    "git add --dry-run -A && git commit", "git add -n -u && git commit",
++    "git add -vnA && git commit", "git add -Anv -- docs && git commit",
++    "git add --dry-run -- docs && git commit", "git add && git commit", "git add -v && git commit",
++  ]) {
++    assert.equal(requiereAdvisor(bash(orden), datos), false, orden);
++  }
++});
++
++test("D32 consulta cambios rastreados para -a y conserva los add anteriores", () => {
++  for (const flags of ["-a", "-am mensaje", "-vam mensaje", "--all", "-a -- docs"]) {
++    const consultas = [];
++    const datos = {
++      ...contexto,
++      rutasCambiadas(add, cwd) {
++        assert.equal(cwd, "/proyecto/docs");
++        consultas.push(add);
++        return add.soloRastreados ? ["herramientas/x"] : ["libre"];
++      },
++    };
++    const orden = `git add libre && cd docs && git commit ${flags}`;
++    assert.equal(requiereAdvisor(bash(orden), datos), true, orden);
++    assert.deepEqual(consultas, [
++      { cwd: repo, rutas: ["libre"], soloRastreados: false },
++      { cwd: "/proyecto/docs", rutas: [], soloRastreados: true },
++    ]);
++  }
++});
++
++test("las rutas del índice y las añadidas se comparan desde la raíz y con límite de directorio", () => {
++  for (const ruta of [...zonas, "docs/evidencias/a", "src/herramientas/a", ".codex-old/x", "eval/PRERREGISTRO.md2"]) {
++    const exige = zonas.includes(ruta);
++    const indice = { ...contexto, rutasEnIndice: () => ["normal", ruta] };
++    assert.equal(requiereAdvisor(bash("git commit"), indice), exige, ruta);
++    const cambios = { ...contexto, rutasCambiadas: ({ rutas }) => rutas };
++    assert.equal(requiereAdvisor(bash(`git add normal && git add ${ruta} && git commit`), cambios), exige, ruta);
++  }
++});
++
++function comprobarCodigo(language, exige, ejemplos) {
++  for (const code of ejemplos) assert.equal(requiereAdvisor(ctx(language, code), contexto), exige, code);
++}
++
++test("ctx_execute identifica escrituras Python por destino, modo y receptor", () => {
++  comprobarCodigo("python", true, [
++    "open ( file = 'docs/DECISIONES.md', mode = 'x' )",
++    "open( 'docs/DECISIONES.md', 'wb')",
++    "open(Path('docs/DECISIONES.md'), 'rb+')",
++    "Path ('docs/DECISIONES.md').open ( mode = 'rt+')",
++    "Path('docs/DECISIONES.md').write_bytes (b'x')",
++    "p1 = Path( 'docs/DECISIONES.md' )\np1.write_text ('ok')",
++    "p = raiz / 'docs/DECISIONES.md'; open(p, 'a')",
++    "f = Path('docs/DECISIONES.md'); otra = f; otra.open('r+')",
++    "open('normal','r'), open('docs/DECISIONES.md','w')",
++    "p = 'libre'\np = 'docs/DECISIONES.md'\nopen(p, 'w')",
++    "# comentario\nopen('docs/DECISIONES.md', 'w')",
++  ]);
++  comprobarCodigo("python", false, [
++    "open('docs/DECISIONES.md', 'r')", "Path('docs/DECISIONES.md').open('rb')",
++    "Path('docs/DECISIONES.md').read_bytes()",
++    "p = 'docs/DECISIONES.md'; p = 'libre'; open(p,'x')",
++    "p = 'docs/DECISIONES.md'; open(p, 'rt')",
++    "open('docs/DECISIONES.md.bak', 'a')",
++    "reopen('docs/DECISIONES.md', 'w')", "# open('docs/DECISIONES.md', 'w')",
++    "print(\"open('docs/DECISIONES.md', 'w')\")",
++    "open('destino', 'w').write('docs/DECISIONES.md')",
++    "p = Path('docs/DECISIONES.md'); otro.write_text('p')",
++  ]);
++});
++
++test("ctx_execute sigue variables y literales en las escrituras de Node", () => {
++  for (const api of ["writeFile", "writeFileSync", "appendFile", "appendFileSync", "createWriteStream"]) {
++    comprobarCodigo("javascript", true, [`fs.${api} ( 'docs/DECISIONES.md', datos)`]);
++    comprobarCodigo("javascript", false, [
++      `fs.${api}('otro', 'docs/DECISIONES.md')`, `re${api}('docs/DECISIONES.md', datos)`,
++    ]);
++  }
++  for (const declaracion of ["const", "var", "let"]) {
++    comprobarCodigo("javascript", true, [
++      `  ${declaracion} ruta_2 = raiz + '/docs/DECISIONES.md'; fs.writeFileSync(ruta_2, x)`,
++    ]);
++  }
++  comprobarCodigo("javascript", true, [
++    "fs.writeFileSync(`docs/DECISIONES.md`, x)",
++    "fs.writeFile(raiz + '/lib/../herramientas/a', x)",
++    "const p='docs/DECISIONES.md'; p == 'libre'; fs.writeFile(p,x)",
++    "const x = 'uno'; // dos\nfs.appendFileSync('docs/DECISIONES.md',x)",
++    "fs.writeFile('libre',x), fs.writeFile('docs/DECISIONES.md',x)",
++  ]);
++  comprobarCodigo("javascript", false, [
++    "// fs.writeFile('docs/DECISIONES.md',x)", "fs.readFile('docs/DECISIONES.md',x)",
++    "let p='docs/DECISIONES.md'; p='libre'; fs.writeFile(p,x)",
++    "fs.writeFile(raiz + '/docs/DECISIONES.md.bak', x)",
++    "fs.createWriteStream('/otro/docs/DECISIONES.md')",
++  ]);
++});
++
++test("ctx_execute distingue las órdenes críticas de nombres parecidos", () => {
++  comprobarCodigo("python", true, [
++    "run('pnpm eval')", "run('pnpm  run  eval')", "run('node herramientas/codex.mjs  lanzar T01')",
++  ]);
++  comprobarCodigo("python", false, [
++    "run('xpnpm eval')", "run('pnpm evaluar')", "run('pnpm runeval')",
++    "run('micodex.mjs lanzar')", "run('codexXmjs lanzar')", "run('codex.mjs lanzarlo')",
++  ]);
++});
++
++test("sed solo modifica los operandos de archivo con edición in situ", () => {
++  for (const opcion of ["-i", "-i ''", "-i.bak", "--in-place", "--in-place=.bak"]) {
++    for (const programa of [
++      "'s/a/b/'", "-e 's/a/b/'", "-es/a/b/", "--expression 's/a/b/'",
++      "--expression=s/a/b/", "-f reglas", "-freglas", "--file reglas", "--file=reglas",
++      "-e p -f reglas", "-n -e p --", "-- 's/a/b/'",
++    ]) {
++      const orden = `sed ${opcion} ${programa} libre`;
++      comprobarBash(true, [`${orden} docs/DECISIONES.md`, `${orden} 'herramientas/a b' > salida`]);
++      comprobarBash(false, [`${orden} copia`]);
++    }
++  }
++  comprobarBash(true, [
++    "sed -n p libre > docs/DECISIONES.md", "sed -i -e p -- docs/DECISIONES.md",
++    "sed -i -e p docs/DECISIONES.md -- libre", "sed -i 's/-i/x/' docs/DECISIONES.md",
++  ]);
++  comprobarBash(false, [
++    "sed -n p docs/DECISIONES.md", "sed --file reglas docs/DECISIONES.md",
++    "sed -i -f docs/DECISIONES.md copia", "sed -i --file docs/DECISIONES.md copia",
++    "sed -i --file=docs/DECISIONES.md copia", "sed -i 's|docs/DECISIONES.md|x|' copia",
++    "sed -i -e p copia < docs/DECISIONES.md", "sed -i 's/a/b/' copia 2> salida",
++  ]);
++});
++
++test("D32 reconoce tareas con resultado directas, con run y bajo la cola", () => {
++  for (const tarea of ["verificar", "eval", "test", "mutar"]) {
++    for (const orden of [`pnpm ${tarea}`, `/bin/pnpm run ${tarea}`]) {
++      for (const command of [
++        orden, `cd docs && env _X9=1 A=1 ${orden} | tail`,
++        `/bin/node ./herramientas/pesado.mjs ejecutar -- ${orden}`,
++      ]) assert.equal(bashProduceResultado(command), true, command);
++    }
++  }
++  for (const command of [
++    "node herramientas/verificar.mjs commit", "/bin/node ./herramientas/verificar.mjs",
++    "node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs",
++    "echo fin; pnpm 'test'", "pnpm \"mutar\"", "cd docs\npnpm eval",
++  ]) assert.equal(bashProduceResultado(command), true, command);
++  assert.equal(bashProduceResultado(), false);
++  for (const command of [
++    "pnpm", "pnpm run", "pnpm testigo", "pnpm run foo test", "npm test", "echo pnpm test",
++    "node", "node otro/verificar.mjs", "sh herramientas/verificar.mjs",
++    "node x/herramientas/verificar.mjs", "node x/herramientas/pesado.mjs ejecutar -- pnpm eval",
++    "node herramientas/pesado.mjs estado -- pnpm test", "node herramientas/pesado.mjs ejecutar x pnpm test",
++    "otro herramientas/pesado.mjs ejecutar -- pnpm eval", "node herramientas/pesado.mjs ejecutar -- pnpm lint",
++    "node herramientas/pesado.mjs ejecutar --", "node herramientas/pesado.mjs", "echo 'x; pnpm test'",
++    "cat <<FIN\npnpm verificar\nFIN", "pnpm test:cobertura", "echo x | tail",
++  ]) assert.equal(bashProduceResultado(command), false, command);
++});
++
++test("clave de fallos distingue grep final sin coincidencias de un fallo real", () => {
++  const filtro = "cd docs && pnpm verificar | /usr/bin/grep ejemplo";
++  for (const error of ["Exit code 1", "Exit code 1\nsin coincidencias", "Exit code 1 detalle"]) {
++    assert.equal(claveOrden(filtro, error), null);
++  }
++  for (const error of [undefined, "Exit code 2", "Exit code 10", "otro: Exit code 1"]) {
++    assert.equal(claveOrden(filtro, error), "pnpm verificar");
++  }
++  assert.equal(claveOrden("grep algo | tail", "Exit code 1"), "grep algo");
++  assert.equal(claveOrden("git push | tail", "Exit code 1"), "git push");
++  assert.equal(claveOrden(), null);
++  assert.equal(claveOrden("cd docs"), null);
++});
++
++test("la clave descarta redirecciones y límites, conserva rutas y argumentos citados", () => {
++  for (const [command, clave] of [
++    ["git log -n 12 rama", "git log rama"], ["git log --max-count 2 rama", "git log rama"],
++    ["grep -n 12a fichero", "grep 12a fichero"], ["grep -n a12 fichero", "grep a12 fichero"],
++    ["grep -n foo bar", "grep foo bar"], ["git add -- -f ruta-2", "git add -f ruta-2"],
++    ["echo 'uno > dos'", 'echo "uno > dos"'], ['echo "a < b"', 'echo "a < b"'],
++    ["echo 'a|b' x", 'echo "a|b" x'], ["echo a-b:c/d.e", "echo a-b:c/d.e"],
++    ["cd src; /bin/echo -n texto", "echo texto"], ["echo antes>salida", "echo antes"],
++    ["node app2>log", "node app2"], ["pnpm test 12>log", "pnpm test"],
++    ["node app 2>&1", "node app"], ["node app &>salida", "node app"],
++    ["node app >|salida", "node app"], ["node app <>entrada", "node app"],
++    ["node app <<< 'dato'", "node app"], ["node app >> \"dos palabras\"", "node app"],
++    ["node app 2>&-", "node app"], ["node app <<EOF\ndato\nEOF", "node app"],
++    ["echo " + "ghp_" + "Z".repeat(36), "echo [secreto]"],
++  ]) assert.equal(claveOrden(command), clave, command);
++});
++
++test("la clave conserva el selector, incluso si lleva espacios o un signo igual", () => {
++  for (const selector of ["--test-name-pattern", "--test-skip-pattern", "--testNamePattern", "--grep", "-g", "-t"]) {
++    for (const separador of ["=", " "]) {
++      const command = `node --test ${selector}${separador}'a = b' archivo`;
++      assert.equal(claveOrden(command), `node ${selector} "a = b" archivo`, command);
++    }
++    assert.equal(claveOrden(`node ${selector}`), `node ${selector}`);
++  }
++});
++
++function deniega(command, regla) {
++  const resultado = evaluarBash({ command });
++  assert.equal(resultado?.decision, "deny", command);
++  assert.match(resultado.motivo, regla, command);
++}
++
++test("las excepciones de salida acotada se aplican solo al comando correspondiente", () => {
++  for (const flag of ["--stat", "--name-only", "--name-status", "--shortstat", "--", "--quiet", "--exit-code", "--check"]) {
++    assert.equal(evaluarBash({ command: `git diff ${flag} ruta` }), null, flag);
++  }
++  for (const command of [
++    "git log -12", "git log -n 3", "git log --max-count=3", "curl -fsSo salida url",
++    "curl --output=salida url", "curl -O url", "echo git log", "echo git diff",
++    "echo pnpm verificar", "pnpm verificarlo", "echo cat", "echo grep -r",
++    "echo '; cat x'", 'echo "&& cat x"', 'echo "a \\"; cat x\\""',
++    "cat archivo 1>> salida", "cat archivo | head", "grep foo-r archivo", "grep foo -r.txt",
++    "grep foo -r2", "echo A=1 cat archivo", "cat archivo > salida",
++  ]) assert.equal(evaluarBash({ command }), null, command);
++  for (const command of ["git log -notes", "git log rama-10", "git log -1x", "git log rama--max-count", "git log x-n"]) {
++    deniega(command, /context-mode.*git log/);
++  }
++  for (const command of ["curl url-o", "curl url--output", "curl -only url", "curl -9o url"]) {
++    deniega(command, /context-mode.*curl/);
++  }
++  for (const command of [
++    "pnpm   verificar", "pnpm mutar", "node    --test archivo", "echo x;  cat archivo",
++    "env   _X9=abc A=3 cat archivo", "X=  cat x", "cat archivo 2>errores",
++    "true\ncat x", "echo ok || cat archivo", "echo ok && cat archivo",
++  ]) deniega(command, /context-mode/);
++  deniega("grep   -inRz x", /Usa rg/);
++  deniega("node herramientas/codex.mjs  lanzar T", /segundo plano.*run_in_background/);
++});
++
++test("la cola se exige aunque se redirija, se use --dir o vaya dentro de una tubería", () => {
++  for (const command of [
++    "pnpm   exec  vitest | tail", "npx   stryker >log", "pnpm  test>log",
++    "pnpm   --dir=web  run  test  >log", "pnpm -C  web   test | tail",
++    "pnpm --dir web run test | tail", "pnpm run test | tail", "pnpm -C=web test | tail",
++    "echo ok |   vitest | tail", "echo ok | X=1 stryker | tail",
++  ]) deniega(command, /cola del 15 %/);
++  for (const command of [
++    "pnpm test:cobertura | tail", "pnpm run testigo | tail", "echo vitest",
++    "vitestx | head", "pnpm exec strykerx | tail", "echo ok >|vitest",
++    "node herramientas/pesado.mjs ejecutar -- pnpm test | tail",
++  ]) assert.equal(evaluarBash({ command }), null, command);
++});
++
++test("el heredoc preserva el encabezado y la orden siguiente, sin ejecutar el cuerpo", () => {
++  assert.equal(sinHeredocs("cat <<- 'FIN_1' >salida\nuno\ndos\nFIN_1\necho ok"), "cat <<- 'FIN_1' >salida\necho ok");
++  assert.equal(sinHeredocs('cat <<"FIN"\ndato\nFIN'), 'cat <<"FIN"');
++  assert.equal(sinHeredocs("echo uno\necho dos\n"), "echo uno\necho dos");
++  assert.equal(sinHeredocs("cat <<A\nx\nA\ncat <<B\ny\nB"), "cat <<A\ncat <<B");
++});
++
++test("Bash y Codex conservan el motivo D18 para una orden peligrosa", () => {
++  const orden = { command: "git reset --hard" };
++  const resultado = evaluarBash(orden);
++  assert.equal(resultado.decision, "deny");
++  assert.match(resultado.motivo, /Bloqueado: .*reset/);
++  assert.deepEqual(evaluarBashCodex(orden, contexto), resultado);
++});
++
++test("D32 protege los destinos declarados por cada herramienta, incluido el cuaderno", () => {
++  for (const [tool_name, campo] of [
++    ["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"],
++  ]) {
++    const entrada = (ruta) => ({ tool_name, tool_input: { [campo]: ruta } });
++    for (const ruta of zonas) {
++      assert.equal(requiereAdvisor(entrada(ruta), contexto), true, tool_name);
++      assert.equal(protegeDesactivacion(entrada(ruta), contexto), false, tool_name);
++    }
++    for (const ruta of [interruptor, "$HOME/.config/n8njuridico", "${HOME}/.config/n8njuridico/x"]) {
++      assert.equal(protegeDesactivacion(entrada(ruta), contexto), true, ruta);
++      assert.equal(requiereAdvisor(entrada(ruta), contexto), false, ruta);
++    }
++    assert.equal(requiereAdvisor(entrada("/copia/" + decisiones), contexto), false);
++    assert.equal(protegeDesactivacion(entrada("/tmp/.config/n8njuridico"), contexto), false);
++  }
++  for (const tool_name of ["Read", "WriteFile", "PreEdit", "NotebookEdit2"]) {
++    const entrada = { tool_name, tool_input: { file_path: decisiones, notebook_path: decisiones } };
++    assert.equal(requiereAdvisor(entrada, contexto), false, tool_name);
++    assert.equal(protegeDesactivacion({ tool_name, tool_input: { file_path: interruptor } }, contexto), false);
++  }
++});
++
++test("D32 reconoce eval y lanzar por programa, acción, tarjeta y vigencia", () => {
++  for (const nombre of ["pnpm eval", "pnpm run eval", "/opt/bin/pnpm run eval -- lote"]) {
++    comprobarBash(true, [nombre]);
++  }
++  comprobarBash(false, [
++    "pnpm", "pnpm run", "npm run eval", "pnpm ejecutar eval", "pnpm run test", "pnpm evaluar",
++    "echo pnpm eval", "node", "node herramientas/codex.mjs estado",
++    "node x/herramientas/codex.mjs lanzar T", "node herramientas/codexXmjs lanzar T",
++    "node herramientas/codex.mjs lanzarOtra T", "otro herramientas/codex.mjs lanzar T",
++  ]);
++  const lanzar = "cd tareas && /bin/node ./herramientas/codex.mjs lanzar";
++  const fecha = "2026-01-02T00:00:00Z";
++  const posterior = "2026-01-02T00:00:01Z";
++  const datos = {
++    ...contexto,
++    commitEncargoLimpio(cwd, tarjeta) {
++      assert.equal(cwd, "/proyecto/tareas");
++      assert.equal(tarjeta, "T01");
++      return fecha;
++    },
++  };
++  assert.equal(requiereAdvisor(bash(lanzar), datos, posterior), true);
++  for (const consulta of [undefined, "sin fecha", fecha, "2026-01-01T23:59:59Z"]) {
++    assert.equal(requiereAdvisor(bash(lanzar + " T01"), datos, consulta), true);
++  }
++  assert.equal(requiereAdvisor(bash(lanzar + " T01"), datos, posterior), false);
++  assert.equal(requiereAdvisor(bash(lanzar + " T01 && pnpm eval"), datos, posterior), true);
++});
++
++test("la extracción de órdenes conserva el texto de shell y separa los literales del código", () => {
++  const code = "run('uno', \"dos\", `tres`)";
++  for (const nombre of ["ctx_execute", "mcp__context_mode__ctx_execute"]) {
++    for (const language of [undefined, "sh", "shell", "bash", "zsh"]) {
++      assert.equal(ordenDeHerramienta(nombre, { language, code }), code);
++    }
++    assert.equal(ordenDeHerramienta(nombre, { language: "python", code }), code + "\nuno\ndos\ntres");
++    assert.equal(ordenDeHerramienta(nombre), "");
++    assert.equal(ordenShell(nombre, { language: "shell", code }), code);
++    assert.equal(ordenShell(nombre, { language: "python", code }), null);
++    assert.equal(ordenShell(nombre, { language: "shell", code: 123 }), null);
++  }
++  for (const nombre of ["ctx_batch", "mcp__context_mode__ctx_batch"]) {
++    const lote = { commands: ["echo ok", { command: "pnpm eval" }, {}] };
++    assert.equal(ordenDeHerramienta(nombre, lote), "echo ok\npnpm eval\n");
++    assert.equal(ordenDeHerramienta(nombre), "");
++    assert.equal(ordenShell(nombre, lote), "echo ok\npnpm eval\n");
++    assert.equal(ordenShell(nombre, { commands: "pnpm eval" }), null);
++    assert.equal(requiereAdvisor({ tool_name: nombre, tool_input: lote }, contexto), true);
++  }
++  for (const nombre of ["ctx_batch_extra", "prectx_batch", "ctx_execute_2", "prectx_execute", "Read"]) {
++    const input = { commands: ["pnpm eval"], language: "shell", code: "pnpm eval", command: "pnpm eval" };
++    assert.equal(ordenDeHerramienta(nombre, input), null);
++    assert.equal(ordenShell(nombre, input), null);
++    assert.equal(requiereAdvisor({ tool_name: nombre, tool_input: input }, contexto), false);
++  }
++  assert.equal(ordenDeHerramienta("Bash"), "");
++  assert.equal(ordenShell("Bash", { command: 4 }), null);
++  assert.equal(ordenShell("Bash", { command: "" }), "");
++  assert.equal(protegeDesactivacion(bash(42), contexto), false);
++  assert.equal(protegeDesactivacion({ tool_name: "Read", tool_input: { command: "rm " + interruptor } }, contexto), false);
++});
++
++test("el aviso web y los bloqueos del agente identifican la regla aplicable", () => {
++  for (const tool_name of ["WebSearch", "WebFetch", "mcp__firecrawl_local__firecrawl_search"]) {
++    const aviso = evaluarHerramienta({ tool_name });
++    assert.equal(aviso.decision, "recordar");
++    assert.match(aviso.motivo, /docs.*pjm search/);
++  }
++  for (const tool_name of ["WebSearchExtra", "PreWebFetch", "mcp__otro__search"]) {
++    assert.equal(evaluarHerramienta({ tool_name }), null);
++  }
++  const agente = (tool_input) => evaluarHerramienta({ tool_name: "Agent", tool_input });
++  assert.match(agente({ model: "otro", prompt: "Skills" }).motivo, /D29.*Sonnet/);
++  assert.match(agente({ model: "sonnet" }).motivo, /D23.*skills/);
++  assert.equal(agente({ model: "sonnet", prompt: "SKILLS: ninguna aplica" }), null);
++});
++
++test("las tres vías de escritura comprueban el contenido nuevo y solo permiten .env.local exacto", () => {
++  const muestras = [
++    ["sk-ant-", "z_9-".repeat(5)], ["ghp_", "b3".repeat(18)], ["AKIA", "A1".repeat(8)],
++  ];
++  for (const [prefijo, cuerpo] of muestras) {
++    const muestra = prefijo + cuerpo;
++    for (const [tool_name, datos] of [
++      ["Write", { content: muestra }], ["Edit", { new_string: muestra }],
++      ["MultiEdit", { edits: [{ new_string: "normal" }, { new_string: muestra }] }],
++    ]) {
++      const evaluar = (file_path) => evaluarHerramienta({ tool_name, tool_input: { file_path, ...datos } });
++      for (const archivo of [undefined, "docs/x", "dir/.env.local.bak", ".env.local/notas"]) {
++        const resultado = evaluar(archivo);
++        assert.equal(resultado?.decision, "deny", tool_name);
++        assert.match(resultado.motivo, /Secretos.*\.env\.local/);
++      }
++      assert.equal(evaluar("dir/.env.local"), null);
++    }
++    const escribir = (content) => evaluarHerramienta({ tool_name: "Write", tool_input: { content } });
++    assert.equal(escribir(muestra.slice(0, -1)), null);
++    assert.equal(escribir(prefijo + "!".repeat(cuerpo.length)), null);
++  }
++});
