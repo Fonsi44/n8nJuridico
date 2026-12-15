@@ -1,0 +1,515 @@
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index 7541622..f679c29 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -13,16 +13,26 @@ import { createHash } from "node:crypto";
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
++import { execFile, execFileSync, fork, spawn, spawnSync } from "node:child_process";
++import { once } from "node:events";
+ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+-import { briefCodex, estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+-import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
+-import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
+-import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
+-import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
+-import { ayudaSiSePide } from "./lib/ayuda.mjs";
+-import { integracionActiva, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
++
++const nombre = process.argv[2];
++if (["herramienta", "bash", "codex"].includes(nombre)) {
++  process.exit(await supervisar(nombre));
++}
++
++// Instalar la escucha antes del primer import asíncrono. Solo el hijo carga
++// la política de PreToolUse. Sus errores y stderr quedan dentro del supervisor.
++const evento = !nombre && process.channel ? (await once(process, "message"))[0] : null;
++const { briefCodex, estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } = await import("./lib/ganchos.mjs");
++const { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } = await import("./lib/advisor.mjs");
++const { leccionesPara, rutasDeAccion } = await import("./lib/lecciones.mjs");
++const { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } = await import("./lib/normas.mjs");
++const { actualizacionesContextMode, avisosContextMode } = await import("./lib/salud.mjs");
++const { ayudaSiSePide } = await import("./lib/ayuda.mjs");
++const { integracionActiva, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } = await import("./lib/auditoria.mjs");
+ 
+ ayudaSiSePide(import.meta.url);
+ 
+@@ -31,10 +41,15 @@ const run = promisify(execFile);
+ const salida = (orden, args, ms) => run(orden, args, { timeout: ms, encoding: "utf8" }).then((r) => r.stdout, (e) => e.stdout || null);
+ const responder = (obj) => console.log(JSON.stringify(obj));
+ 
+-async function entrada() {
++async function entrada(preToolUse = false) {
+   let texto = "";
+-  for await (const trozo of process.stdin) texto += trozo;
+-  return texto.trim() ? JSON.parse(texto) : {};
++  for await (const trozo of process.stdin.setEncoding("utf8")) texto += trozo;
++  if (!preToolUse && !texto.trim()) return {};
++  const datos = JSON.parse(texto);
++  if (preToolUse && (!datos || typeof datos !== "object" || Array.isArray(datos))) {
++    throw new TypeError("Se esperaba un objeto");
++  }
++  return datos;
+ }
+ 
+ function versionPlugin() {
+@@ -213,39 +228,83 @@ async function comprobarAdvisor(d) {
+   }
+ }
+ 
++// Publicar el directorio ya poblado impide sustituir a un titular vivo.
++// El único fichero se llama como el supervisor, que sobrevive al evaluador.
++// Al recuperar se quita solo ese PID. rmdir nunca borra un sucesor no vacío.
++function reservar(archivo, titular) {
++  const cerrojo = archivo + ".lock";
++  fs.mkdirSync(path.dirname(archivo), { recursive: true });
++  const nuevo = fs.mkdtempSync(cerrojo + "-");
++  try {
++    fs.writeFileSync(path.join(nuevo, titular), "", { mode: 0o600 });
++    const limite = performance.now() + 500;
++    do {
++      try {
++        fs.renameSync(nuevo, cerrojo);
++        return path.join(cerrojo, titular);
++      } catch (error) {
++        if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
++      }
++      try {
++        const [pid] = fs.readdirSync(cerrojo);
++        if (!/^[1-9]\d*$/.test(pid)) return;
++        try { process.kill(Number(pid), 0); } catch (error) {
++          if (error.code !== "ESRCH") return;
++          fs.unlinkSync(path.join(cerrojo, pid));
++          continue;
++        }
++      } catch (error) {
++        if (error.code !== "ENOENT") throw error;
++        continue;
++      }
++      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
++    } while (performance.now() < limite);
++  } finally {
++    fs.rmSync(nuevo, { recursive: true, force: true });
++  }
++}
++
++function finalizarReserva(pendiente, archivo) {
++  try {
++    if (archivo) fs.renameSync(pendiente, archivo);
++    else fs.unlinkSync(pendiente);
++    fs.rmdirSync(path.dirname(pendiente));
++  } catch { /* Memoria opcional. Otro proceso ya puede haber tomado el turno. */ }
++}
++
++let sesionPendiente;
+ function avisoLecciones(d) {
++  let pendiente;
+   try {
+     const rutas = rutasDeAccion({ cwd: RAIZ, ...d }, RAIZ);
+     if (!rutas.length) return;
+     const eventos = fs.readFileSync(path.join(RAIZ, ".projectmem/events.jsonl"), "utf8");
+     const archivo = d.session_id && `${archivoFallos(d.session_id)}.lecciones`;
+-    // Dos PreToolUse simultáneos no deben anunciar los mismos ids.
+     if (archivo) {
+-      fs.mkdirSync(path.dirname(archivo), { recursive: true });
+-      fs.mkdirSync(archivo + ".lock");
++      pendiente = reservar(archivo, String(process.ppid));
++      if (!pendiente) return;
+     }
+-    try {
+-      const guardado = archivo && fs.existsSync(archivo) ? JSON.parse(fs.readFileSync(archivo, "utf8")) : [];
+-      // Compatibilidad con la lista de ids de H15. Sin transcripción conservamos lo visto.
+-      const anterior = Array.isArray(guardado) ? { compactacion: null, ids: guardado } : guardado;
+-      let compactacion = anterior.compactacion;
+-      if (d.transcript_path) {
+-        try { compactacion = ultimaCompactacion(transcripcion(d)) ?? compactacion; }
+-        catch { /* La transcripción puede no estar disponible todavía. */ }
+-      }
+-      const vistas = new Set(compactacion === anterior.compactacion ? anterior.ids : []);
+-      const lecciones = leccionesPara(eventos, rutas, { vistas });
+-      if (!lecciones.length) return;
+-      if (archivo) {
+-        for (const { id } of lecciones) vistas.add(id);
+-        fs.writeFileSync(archivo, JSON.stringify({ compactacion, ids: [...vistas] }), { mode: 0o600 });
+-      }
+-      const lista = lecciones.map(({ tipo, texto }) => `- [${tipo}] ${texto}`);
+-      return [`Lecciones de projectmem para ${rutas.join(", ")}:`, ...lista].join("\n");
+-    } finally {
+-      if (archivo) fs.rmdirSync(archivo + ".lock");
++    const guardado = archivo && fs.existsSync(archivo) ? JSON.parse(fs.readFileSync(archivo, "utf8")) : [];
++    const anterior = Array.isArray(guardado) ? { compactacion: null, ids: guardado } : guardado;
++    let compactacion = anterior.compactacion;
++    if (d.transcript_path) {
++      try { compactacion = ultimaCompactacion(transcripcion(d)) ?? compactacion; }
++      catch { /* La transcripción puede no estar disponible todavía. */ }
+     }
++    const vistas = new Set(compactacion === anterior.compactacion ? anterior.ids : []);
++    const lecciones = leccionesPara(eventos, rutas, { vistas });
++    if (!lecciones.length) return;
++    if (pendiente) {
++      for (const { id } of lecciones) vistas.add(id);
++      fs.writeFileSync(pendiente, JSON.stringify({ compactacion, ids: [...vistas] }));
++      sesionPendiente = d.session_id;
++    }
++    const lista = lecciones.map(({ tipo, texto }) => `- [${tipo}] ${texto}`);
++    return [`Lecciones de projectmem para ${rutas.join(", ")}:`, ...lista].join("\n");
+   } catch { /* La memoria es opcional y nunca bloquea una acción. */ }
++  finally {
++    if (pendiente && !sesionPendiente) finalizarReserva(pendiente);
++  }
+ }
+ 
+ async function bash(d) {
+@@ -270,13 +329,14 @@ async function herramienta(d) {
+   if (advisor.motivo) return denegar(advisor.motivo);
+   const r = evaluarHerramienta(d);
+   if (r?.decision === "deny") return denegar(r.motivo);
+-  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null, avisoLecciones(d)].filter(Boolean);
++  let precheck;
+   const ruta = d.tool_input?.file_path;
+   if (ruta && /^(Write|Edit|MultiEdit)$/.test(d.tool_name)) {
+     const pre = spawnSync("pjm", ["precheck", "-q", ruta], { cwd: RAIZ, encoding: "utf8", timeout: 5000, env: { ...process.env, NO_COLOR: "1" } });
+     const texto = (pre.stdout ?? "").replace(/\x1b\[[0-9;]*m/g, "").trim();
+-    if (/WARN|BLOCK/.test(texto)) avisos.push(`pjm precheck ${ruta}:\n${texto}`);
++    if (/WARN|BLOCK/.test(texto)) precheck = `pjm precheck ${ruta}:\n${texto}`;
+   }
++  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null, avisoLecciones(d), precheck].filter(Boolean);
+   if (avisos.length) contexto(avisos.join("\n\n"));
+ }
+ 
+@@ -322,6 +382,60 @@ function codex(d) {
+ }
+ 
+ const acciones = { inicio, bash, herramienta, fallo, edicion, cierre, "codex-inicio": codexInicio, codex };
+-const accion = acciones[process.argv[2]];
+-if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|fallo|edicion|cierre"); process.exit(2); }
+-await accion(await entrada());
++
++if (evento) {
++  await acciones[evento](await entrada(true));
++  process.send({ evaluado: true, sesionPendiente });
++  process.disconnect();
++} else {
++  const accion = acciones[nombre];
++  if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|fallo|edicion|cierre"); process.exit(2); }
++  await accion(await entrada());
++}
++
++async function supervisar(nombre) {
++  // performance.now() cuenta desde el arranque de Node. Ambos clientes dan 10 s.
++  const limite = 8000;
++  let hijo, resultado, reloj;
++  const salida = [];
++  try {
++    // Solo la primera resolución cuenta, incluso si close llega al vencer.
++    const correcto = await new Promise((resolve) => {
++      const cancelar = () => resolve(false);
++      reloj = setTimeout(cancelar, limite - performance.now());
++      hijo = fork(fileURLToPath(import.meta.url), [], {
++        detached: true, execArgv: [], stdio: [0, "pipe", "ignore", "ipc"],
++      });
++      hijo.on("error", cancelar);
++      hijo.stdout.on("error", cancelar);
++      hijo.stdout.on("data", (trozo) => salida.push(trozo));
++      hijo.on("message", (mensaje) => { resultado = mensaje; });
++      hijo.once("close", (codigo) => resolve(codigo === 0 && resultado?.evaluado === true));
++      hijo.send(nombre);
++    });
++    clearTimeout(reloj);
++    if (correcto && performance.now() < limite) {
++      await new Promise((resolve, reject) => {
++        process.stdout.on("error", reject);
++        process.stdout.write(Buffer.concat(salida), (error) => error ? reject(error) : resolve());
++      });
++      if (resultado.sesionPendiente) {
++        const archivo = `${archivoFallos(resultado.sesionPendiente)}.lecciones`;
++        finalizarReserva(path.join(archivo + ".lock", String(process.pid)), archivo);
++      }
++      return 0;
++    }
++  } catch { /* Fallo de arranque o comunicación. Nunca volcar la excepción. */ }
++  clearTimeout(reloj);
++  fs.writeSync(2, "PreToolUse: no se pudo completar la comprobación\n");
++  if (hijo?.pid) {
++    try { process.kill(-hijo.pid, "SIGKILL"); } catch {
++      try { hijo.kill("SIGKILL"); } catch { /* ya terminó */ }
++    }
++    // Dar a libuv ocasión de recoger el hijo, sin esperar exit ni close.
++    if (hijo.exitCode === null && hijo.signalCode === null) {
++      await new Promise((resolve) => setTimeout(resolve, 50));
++    }
++  }
++  return 2;
++}
+diff --git a/herramientas/lib/gancho-pretool.test.mjs b/herramientas/lib/gancho-pretool.test.mjs
+new file mode 100644
+index 0000000..7941bd9
+--- /dev/null
++++ b/herramientas/lib/gancho-pretool.test.mjs
+@@ -0,0 +1,263 @@
++import assert from "node:assert/strict";
++import { spawn, spawnSync } from "node:child_process";
++import { once } from "node:events";
++import { createHash } from "node:crypto";
++import { copyFileSync, symlinkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import test from "node:test";
++import { setTimeout as esperar } from "node:timers/promises";
++
++const raiz = path.resolve(import.meta.dirname, "../..");
++const gancho = path.join(raiz, "herramientas/gancho.mjs");
++
++function temporal(t) {
++  const base = path.join(raiz, "tmp_codex/salidas");
++  mkdirSync(base, { recursive: true });
++  const dir = mkdtempSync(path.join(base, "pretool-"));
++  t.after(() => rmSync(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++function ejecutar(accion, input, home) {
++  return spawnSync(process.execPath, [gancho, accion], {
++    input, encoding: "utf8", env: { ...process.env, HOME: home }, timeout: 12000, killSignal: "SIGKILL",
++  });
++}
++
++function bloqueo({ status, stderr, stdout }) {
++  assert.equal(status, 2);
++  assert.equal(stderr, "PreToolUse: no se pudo completar la comprobación\n");
++  assert.equal(stdout, "");
++}
++
++for (const accion of ["herramienta", "bash", "codex"]) {
++  test(`${accion} bloquea entradas inválidas sin revelar el contenido`, (t) => {
++    const dir = temporal(t);
++    for (const input of ["", " \n\t", "{", '{"ruta":"privada"', "null", "[]", "42", "false", '"texto"']) {
++      bloqueo(ejecutar(accion, input, dir));
++    }
++  });
++
++  test(`${accion} conserva la denegación D18`, (t) => {
++    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: "git reset --hard" } });
++    const r = ejecutar(accion, input, temporal(t));
++    assert.equal(r.status, 0);
++    assert.equal(r.stderr, "");
++    assert.deepEqual(JSON.parse(r.stdout), { hookSpecificOutput: {
++      hookEventName: "PreToolUse", permissionDecision: "deny",
++      permissionDecisionReason: "Bloqueado: git reset --hard descarta trabajo (D18).",
++    } });
++  });
++}
++
++test("codex permite una orden inocua sin emitir decisión", (t) => {
++  const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: "pwd" } });
++  const r = ejecutar("codex", input, temporal(t));
++  assert.equal(r.status, 0);
++  assert.equal(r.stdout, "");
++  assert.equal(r.stderr, "");
++});
++
++test("una excepción al evaluar una orden oculta la traza y bloquea", (t) => {
++  bloqueo(ejecutar("bash", '{"tool_input":{"command":{}}}', temporal(t)));
++});
++
++function existe(pid) {
++  try { process.kill(pid, 0); return true; } catch (error) {
++    if (error.code !== "ESRCH") throw error;
++    return false;
++  }
++}
++
++test("un fallo de carga queda aislado en las tres entradas", (t) => {
++  const dir = temporal(t);
++  const copia = path.join(dir, "gancho.mjs");
++  copyFileSync(gancho, copia); // Sin lib/: falla la resolución en el evaluador.
++  for (const accion of ["herramienta", "bash", "codex"]) {
++    bloqueo(spawnSync(process.execPath, [copia, accion], { input: "{}", encoding: "utf8", timeout: 12000 }));
++  }
++});
++
++for (const modo of ["sin cierre", "cierre al vencer", "error de arranque"]) {
++  test(`descarta salida parcial y responde una vez: ${modo}`, (t) => {
++    const doble = path.join(temporal(t), "doble.mjs");
++    writeFileSync(doble, `
++      import cp from "node:child_process";
++      import { syncBuiltinESMExports } from "node:module";
++      import { EventEmitter } from "node:events";
++      import { PassThrough } from "node:stream";
++      const hijo = new EventEmitter();
++      hijo.stdout = new PassThrough();
++      hijo.send = () => {
++        hijo.stdout.write("privado");
++        hijo.emit("message", { evaluado: true });
++        if (${modo === "error de arranque"}) hijo.emit("error", Error("privado"));
++      };
++      cp.fork = () => hijo;
++      syncBuiltinESMExports();
++      const programar = setTimeout;
++      globalThis.setTimeout = (fn, ms) => programar(() => {
++        fn();
++        if (${modo === "cierre al vencer"}) hijo.emit("close", 0);
++      }, 30);
++      if (${modo !== "cierre al vencer"}) setInterval(() => {}, 1000); // descriptor que sigue vivo
++    `);
++    bloqueo(spawnSync(process.execPath, ["--import", doble, gancho, "bash"], {
++      input: "{}", encoding: "utf8", timeout: 2000, killSignal: "SIGKILL",
++    }));
++  });
++}
++
++function entorno(t, cantidad = 1) {
++  const dir = temporal(t);
++  const copia = path.join(dir, "herramientas/gancho.mjs");
++  mkdirSync(path.dirname(copia));
++  copyFileSync(gancho, copia);
++  symlinkSync(import.meta.dirname, path.join(dir, "herramientas/lib"), "dir");
++  mkdirSync(path.join(dir, ".projectmem"));
++  const eventos = Array.from({ length: cantidad }, (_, i) =>
++    JSON.stringify({ type: "note", id: String(i), summary: "aviso-" + i, location: "ejemplo.txt" }));
++  writeFileSync(path.join(dir, ".projectmem/events.jsonl"), eventos.join("\n"));
++  const pjm = path.join(dir, "pjm");
++  writeFileSync(pjm, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
++  const env = { ...process.env, HOME: dir, PATH: dir + path.delimiter + process.env.PATH };
++  const datos = { session_id: "sesion", tool_name: "Edit", cwd: dir, tool_input: { file_path: "ejemplo.txt" } };
++  datos.transcript_path = path.join(dir, "transcripcion");
++  writeFileSync(datos.transcript_path, "{}");
++  const hash = createHash("sha256").update(datos.session_id).digest("hex");
++  const lock = path.join(dir, ".cache/n8njuridico/ganchos", hash + ".jsonl.lecciones.lock");
++  async function editar() {
++    const hijo = spawn(process.execPath, [copia, "herramienta"], { env });
++    let texto = "";
++    hijo.stdout.setEncoding("utf8").on("data", (s) => { texto += s; });
++    hijo.stdin.end(JSON.stringify(datos));
++    const [codigo] = await once(hijo, "close");
++    assert.equal(codigo, 0);
++    return texto;
++  }
++  return { dir, copia, pjm, env, datos, lock, editar };
++}
++
++test("una inicialización que termina con cero antes de evaluar no autoriza la acción", (t) => {
++  const dir = temporal(t);
++  const fallo = path.join(dir, "inicio.mjs");
++  writeFileSync(fallo, 'if (process.channel) { console.log("privado"); process.exit(0); }');
++  bloqueo(spawnSync(process.execPath, [gancho, "codex"], {
++    env: { ...process.env, NODE_OPTIONS: "--import=" + fallo }, input: "{}", encoding: "utf8", timeout: 12000,
++  }));
++});
++
++test("la salida ordinaria llega completa y en orden aunque exceda el búfer de la tubería", async (t) => {
++  const { editar, pjm } = entorno(t);
++  writeFileSync(pjm, `#!/usr/bin/env node
++console.log("WARN" + "á".repeat(90000));
++`);
++  const texto = JSON.parse(await editar()).hookSpecificOutput.additionalContext;
++  assert.equal(texto, "Lecciones de projectmem para ejemplo.txt:\n- [note] aviso-0\n\npjm precheck ejemplo.txt:\nWARN" + "á".repeat(90000));
++});
++
++test("un fallo tras preparar la salida tampoco consume la lección", async (t) => {
++  const { dir, copia, env, datos, editar } = entorno(t);
++  const fallo = path.join(dir, "fallo.mjs");
++  writeFileSync(fallo, 'console.log = () => { throw Error("privado"); };');
++  bloqueo(spawnSync(process.execPath, [copia, "herramienta"], {
++    env: { ...env, NODE_OPTIONS: "--import=" + fallo }, input: JSON.stringify(datos), encoding: "utf8", timeout: 12000,
++  }));
++  assert.match(await editar(), /aviso-0/);
++  assert.equal(await editar(), "");
++});
++
++test("recupera un cerrojo abandonado y conserva el de un titular vivo", async (t) => {
++  const { lock, editar } = entorno(t);
++  mkdirSync(lock, { recursive: true });
++  const activo = path.join(lock, String(process.pid));
++  writeFileSync(activo, "activo");
++  assert.equal(await editar(), "");
++  assert.equal(readFileSync(activo, "utf8"), "activo");
++  rmSync(activo);
++  const muerto = spawnSync(process.execPath, ["-e", ""]);
++  writeFileSync(path.join(lock, String(muerto.pid)), "pendiente");
++  assert.match(await editar(), /aviso-0/);
++  assert.equal(await editar(), "");
++});
++
++test("recupera también el directorio vacío de versiones anteriores", async (t) => {
++  const { lock, editar } = entorno(t);
++  mkdirSync(lock, { recursive: true });
++  assert.match(await editar(), /aviso-0/);
++  assert.equal(await editar(), "");
++});
++
++test("ediciones simultáneas deduplican por sesión, máximo cinco y reinicio tras compactar", async (t) => {
++  const { editar, dir, datos } = entorno(t, 6);
++  const mensajes = await Promise.all([editar(), editar(), editar()]);
++  const avisos = mensajes.map((s) => s.match(/aviso-\d/g) ?? []);
++  assert.deepEqual(avisos.map((a) => a.length).sort(), [0, 1, 5]);
++  assert.equal(new Set(avisos.flat()).size, 6);
++  writeFileSync(datos.transcript_path, JSON.stringify({ type: "user", uuid: "resumen",
++    message: { content: "This session is being continued from a previous conversation" } }));
++  assert.equal((await editar()).match(/aviso-\d/g)?.length, 5);
++});
++
++async function comprobarPlazo(t, edit) {
++  const { dir, copia, env, pjm, datos, editar } = entorno(t);
++  const marca = path.join(dir, "auxiliar");
++  const evaluador = path.join(dir, "evaluador");
++  const registro = path.join(dir, "registro.mjs");
++  writeFileSync(registro, `
++    import cp from "node:child_process";
++    import { syncBuiltinESMExports } from "node:module";
++    import { writeFileSync } from "node:fs";
++    const fork = cp.fork;
++    cp.fork = (...args) => {
++      const hijo = fork(...args);
++      writeFileSync(${JSON.stringify(evaluador)}, String(hijo.pid));
++      return hijo;
++    };
++    syncBuiltinESMExports();
++  `);
++  if (edit) writeFileSync(pjm, `#!/usr/bin/env node
++process.on("SIGTERM", () => {});
++process.getBuiltinModule("fs").writeFileSync(${JSON.stringify(marca)}, String(process.pid));
++setInterval(() => {}, 1000);
++`);
++  const inicio = performance.now();
++  const hijo = spawn(process.execPath, ["--import", registro, copia, "herramienta"], { env });
++  let stdout = "", stderr = "";
++  hijo.stdout.setEncoding("utf8").on("data", (s) => { stdout += s; });
++  hijo.stderr.setEncoding("utf8").on("data", (s) => { stderr += s; });
++  // Una marca aún vacía durante el rescate nunca debe convertirse en PID 0.
++  const pids = () => [evaluador, marca].filter(existsSync)
++    .map((f) => Number(readFileSync(f, "utf8"))).filter((pid) => Number.isSafeInteger(pid) && pid > 1);
++  try {
++    const fin = once(hijo, "close", { signal: AbortSignal.timeout(12000) });
++    if (edit) hijo.stdin.end(JSON.stringify(datos));
++    const [status] = await fin;
++    const ms = performance.now() - inicio;
++    t.diagnostic(`${Math.round(ms)} ms`);
++    assert.ok(ms >= 8000 && ms < 10000, `respuesta en ${ms} ms`);
++    bloqueo({ status, stdout, stderr });
++    if (edit) {
++      writeFileSync(pjm, "#!/bin/sh\nexit 0\n");
++      assert.match(await editar(), /aviso-0/);
++      assert.equal(await editar(), "");
++    }
++    const procesos = pids();
++    assert.equal(procesos.length, edit ? 2 : 1, "el rescate debe conocer al evaluador incluso sin pjm");
++    assert.equal(procesos[0], Number(readFileSync(evaluador, "utf8")));
++    assert.notEqual(procesos[0], hijo.pid);
++    for (let i = 0; i < 50 && procesos.some(existe); i++) await esperar(10);
++    assert.deepEqual([hijo.pid, ...procesos].filter(existe), []);
++  } finally {
++    hijo.stdin.destroy();
++    hijo.kill("SIGKILL");
++    for (const pid of pids()) {
++      try { process.kill(pid, "SIGKILL"); } catch (error) {
++        if (error.code !== "ESRCH") throw error;
++      }
++    }
++  }
++}
++
++test("el plazo incluye la espera de stdin sin EOF", (t) => comprobarPlazo(t, false));
++test("el plazo recoge al evaluador y al precheck que ignora SIGTERM", (t) => comprobarPlazo(t, true));
