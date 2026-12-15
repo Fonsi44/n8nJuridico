@@ -93,4 +93,62 @@ def decisivo(regla, valores):
 assert decisivo(lambda dias: dias >= 10, [9, 10])
 assert not decisivo(lambda dias: dias >= 10, [10, 11])
 assert not decisivo(lambda dias: True, [9, 10])
+
+def por_fecha(fecha):
+    version = "anterior" if fecha < "2020-01-01" else "nueva"
+    return version, ("plazo_dias", 10 if version == "anterior" else 15)
+
+
+fechas = ["2019-12-31", "2020-01-01"]
+assert [por_fecha(f) for f in fechas] == [
+    ("anterior", ("plazo_dias", 10)), ("nueva", ("plazo_dias", 15))
+]
+assert decisivo(lambda f: por_fecha(f)[1], fechas)
+assert not decisivo(lambda f: por_fecha(f)[1], ["2020-01-01", "2020-01-02"])
+assert not decisivo(lambda f: ("plazo_dias", 10), fechas)
+```
+
+## Ejecución en la copia de desarrollo
+
+Desde la raíz, el límite de tiempo se aplica dentro del contenedor directamente a psql.
+Cada sentencia conserva el límite de 60 segundos de la transacción de solo lectura.
+El estado de docker exec propaga el de timeout y también invalida el intento si falla Docker.
+
+```sh
+set -eu
+d=$(mktemp -d tmp_codex/salidas/fase0/censo.XXXXXXXX)
+echo "$d"
+p=docs/evidencia/2026-12-15-lotes-procesal.py
+git rev-parse HEAD > "$d/revision"
+python3 "$p" sql > "$d/procesal.sql"
+test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = af6bad2d377242726edcb561c8640b1f53c4ccba45d926aa2c3b3e45b0a21515
+test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = 7bd9b30b658fc4dcd7d1da5f338c8c5d5c892e53c05afe30e05a167c00b5b857
+rc=0
+docker exec -i -e PGCLIENTENCODING=UTF8 n8njuridico-db-1 timeout -k 8 280 psql -XAtq -v ON_ERROR_STOP=1 -U chat -d chat < "$d/procesal.sql" > "$d/salida.jsonl" 2> "$d/error" || rc=$?
+echo "$rc" > "$d/estado"
+python3 "$p" validar "$rc" < "$d/salida.jsonl" > "$d/validacion"
+shasum -a 256 "$d/salida.jsonl"
+```
+
+## Reproducción del ensayo sintético
+
+Desde la raíz en un directorio de salidas de prueba, sin conexión a la copia de desarrollo.
+El envoltorio aporta la base efímera. Las tablas temporales preceden a la transacción.
+
+```sh
+set -eu
+d="$PWD/tmp_codex/salidas/fase0"
+p=docs/evidencia/2026-12-15-lotes-procesal.py
+python3 "$p" sql > "$d/procesal.sql"
+cat > "$d/sintetico.sql" <<'EOF'
+CREATE TEMP TABLE source_docs (doc_id text,source text,metadata jsonb);
+CREATE TEMP TABLE source_blocks (doc_id text,block_id text,source text,titulo text,versions jsonb);
+INSERT INTO source_docs SELECT 'sintetico','boe','{"titulo":"Ley civil","fechaDerogacion":"2002-01-01","anulada":"false","vigenciaAgotada":"false","ambito":"Estatal","rango":"Ley"}'::jsonb;
+INSERT INTO source_blocks SELECT 'sintetico',id,'boe',titulo,jsonb_build_array(jsonb_build_object('fechaPublicacion','2001-01-01','fechaVigencia','2001-01-01','text',cuerpo || repeat(' sintético',12)))
+FROM (VALUES ('a','Artículo 1.','Vista oral'),('b','Artículo 2. Libertad provisional','Otra cuestión')) s(id,titulo,cuerpo);
+EOF
+cat "$d/procesal.sql" >>"$d/sintetico.sql"
+rc=0
+timeout -k 8 280 node herramientas/verificar.mjs producto bash -c 'test "$N8N_VERIFICAR" = 1 && test -n "$DATABASE_URL" && psql -XAtq -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f tmp_codex/salidas/fase0/sintetico.sql' >"$d/sintetico.jsonl" 2>"$d/sintetico.err" || rc=$?
+python3 "$p" validar "$rc" < "$d/sintetico.jsonl"
 ```

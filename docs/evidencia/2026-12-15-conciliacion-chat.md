@@ -32,3 +32,13 @@ await store.reconcile({ id, micros, at }, { completed: true, confirmedCharges })
 Cada elemento de confirmedCharges lleva provider, model, inTok, outTok y eur. Usar la lista completa aunque supere el máximo retenido. La lista vacía solo es válida con evidencia explícita de coste cero. Ante reserva ausente, identidad discordante, error de persistencia o respuesta de transacción incierta, volver a consultar el libro y detener la operación hasta explicar el estado. No borrar filas manualmente.
 
 6. Comprobar que solo desapareció la reserva conciliada, que el aumento de gasto coincide con la suma de cada cargo redondeado hacia arriba al microeuro y que las demás reservas conservan su importe. Registrar el resumen sin datos privados. Si queda una diferencia sin explicar, si se agotó el límite o si falta autorización, no reanudar.
+
+## Aviso para operación del chat
+
+El almacén de producción de src/server/deps.ts también retiene una reserva por intento al
+perder la conexión. La reserva reduce el saldo disponible y no caduca automáticamente.
+Ante un aviso de saldo agotado, distinguir las reservas pendientes del gasto confirmado.
+No liberar por antigüedad ni repetir llamadas para probar el saldo. Escalar al responsable del
+gasto con el identificador de reserva y el intervalo del intento, sin textos ni datos de clientes.
+La conciliación requiere acreditar el cargo de cada intento o confirmar externamente el coste
+cero. Las órdenes de evaluación de esta guía no autorizan escrituras en producción.

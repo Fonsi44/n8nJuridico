@@ -19,6 +19,17 @@ necesarias, fijada antes de redactar la pregunta. Para cada evidencia conservar 
 | Cita literal | Texto exacto no vacío y posiciones absolutas en bytes UTF-8 dentro del párrafo señalado. Decodificar estrictamente el intervalo y comparar sin plegar mayúsculas, espacios, tildes ni puntuación. |
 | Función | Qué hecho, condición, excepción, rectificación o efecto temporal acredita. Exigir todas las piezas necesarias. |
 
+Determinar la redacción aplicable de manera independiente. El lector devuelve todas las
+versiones de la clave exacta en la copia sellada, sin resolver la fecha ni consultar el índice.
+El validador reconstruye los intervalos a partir de las fechas documentadas de publicación,
+entrada en vigor, sustitución y fin de efectos. Comprueba los actos modificadores y derogatorios,
+incluidas excepciones y disposiciones transitorias. Exige una sola redacción aplicable al hecho,
+con inicio incluido y fin excluido. Si faltan datos determinantes, hay solapamiento o el efecto
+requiere interpretación no resuelta, descarta el soporte. Prohibido delegar en versionEnFecha,
+resolveVigencia o funciones de selección del producto. Control sintético obligatorio con dos
+redacciones y la víspera y el día del cambio. Forzar al buscador a devolver la anterior debe
+bajar su grado sin alterar la referencia independiente.
+
 En [versionText](../../src/sources/boe/parse.ts) el separador es LF y cada párrafo ya tiene espacios
 compactados. Una fila de tabla también puede ocupar una línea. Definimos el párrafo de evaluación
 como una línea no vacía de la redacción normalizada y conservamos su texto íntegro. La copia
@@ -42,8 +53,11 @@ peticiones del planificador, el orden de búsqueda y el contexto normal del reda
 
 ## Casos frontera que se deben cubrir
 
-Exigir y publicar recuentos por mitad para cada fila. Un cero bloquea la aceptación del diseño hasta
-revisar la viabilidad. Etiquetar casos dentro de los 600 ordinarios, sin duplicar ids ni partir familias.
+En desarrollo publicar recuentos de casos por fila y etiquetarlos dentro de los 600 ordinarios,
+sin duplicar ids ni partir familias. Para la futura mitad ciega solo contar en el censo las normas
+y bloques disponibles en el resto, sin seleccionar ni generar casos. Antes de congelar el diseño
+un cero en desarrollo o en el soporte del resto exige revisar la viabilidad. El soporte potencial
+no garantiza casos válidos. No rediseñar ni sustituir casos tras una apertura ciega.
 
 | Familia | Comprobación |
 | --- | --- |
@@ -82,7 +96,9 @@ etiqueta de frontera, con sus denominadores. Mantener tres réplicas y el peor v
 1. Norma entre cinco candidatas distintas en orden de primera aparición. Informar proporción de las
    normas necesarias y proporción de casos con todas.
 2. Artículo entre diez bloques distintos en orden de visita. Medir cobertura del conjunto completo
-   y nDCG@10. Para cada bloque dar grado 2 si aporta la versión esperada, 1 si es el artículo correcto
+   y nDCG@10. Solo cuenta la primera visita de cada par norma y bloque, incluso para el grado.
+   Si se observa primero la redacción antigua y después la aplicable, el grado queda en 1.
+   Para cada bloque dar grado 2 si aporta la versión esperada, 1 si es el artículo correcto
    sin la versión requerida y 0 en otro caso. Usar ganancia 2 elevado al grado menos 1 y descuento
    log2(posición + 1), con posiciones desde 1. El ideal contiene una entrada de grado 2 por bloque
    requerido hasta diez. Solo el grado 2 cuenta para cobertura. Las posiciones no visitadas valen cero.

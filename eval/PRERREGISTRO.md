@@ -430,7 +430,7 @@ se lanza en una sola invocación y no se integra nada en `main` hasta su último
 
 Desde el cambio 7357ab8 se exige **cero errores técnicos** en cada réplica, incluidos los canarios,
 tanto en búsqueda como en respuesta.
-Las referencias al 2 % de T44, T44B y las pruebas de búsqueda local y concurrencia describen el
+Las referencias al 2 % del juez v2, T44, T44B y las pruebas de búsqueda local y concurrencia describen el
 instrumento anterior. Se conservan para interpretar sus informes. Una ejecución nueva con el
 instrumento actual se identifica por revisión y no se mezcla con aquellas series. Esta nota no
 cambia la regla de la beta, su enmienda 2 ni el requisito de sellar el script de veredicto.
