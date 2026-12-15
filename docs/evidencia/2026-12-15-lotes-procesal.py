@@ -67,9 +67,13 @@ SELECT json_build_array({i},n,aciertos,
  (SELECT count(DISTINCT doc_id) FROM reales WHERE estable IS NOT NULL),
  (SELECT count(*) FROM reales WHERE estable IS NOT NULL),
  (SELECT count(*) FROM reales),
- coalesce((SELECT json_agg(json_build_array(r.doc_id,r.block_id,r.estable,r.parcial,m.ids,r.versiones)
+ coalesce((SELECT json_agg(json_build_array(r.doc_id,r.block_id,r.estable,r.parcial,m.ids,r.versiones,
+              EXISTS (SELECT 1 FROM normal z WHERE z.prueba IS NULL AND z.doc_id=r.doc_id
+                      AND z.block_id=r.block_id AND z.rubrica<>'' AND starts_with(z.cuerpo,z.rubrica)))
                            ORDER BY r.doc_id,r.block_id)
-           FROM reales r LEFT JOIN m ON m.doc_id=r.doc_id),'[]'::json))
+           FROM reales r LEFT JOIN m ON m.doc_id=r.doc_id),'[]'::json),
+ (SELECT count(*) FROM normal WHERE prueba IS NULL AND linea !~ '^artículo [0-9]+[.)]'),
+ (SELECT count(*) FROM normal WHERE prueba IS NULL AND cuerpo=''))
 FROM controles;"""
     yield "ROLLBACK;"
 
@@ -86,11 +90,14 @@ def familias(valor):
 def validar(lineas, estado):
     exigir(estado == 0, "falló psql")
     bloques, titulos, estables = set(), {}, set()
-    total = leidos = 0
+    total = leidos = unicas = sin_patron = vacias = alertas = 0
     for i, linea in enumerate(lineas):
         fila = json.loads(linea)
-        exigir(type(fila) is list and len(fila) == 7, "forma del lote")
-        numero, n, aciertos, documentos, cantidad, longitud, detalles = fila
+        exigir(type(fila) is list and len(fila) == 9, "forma del lote")
+        numero, n, aciertos, documentos, cantidad, longitud, detalles, sin, vac = fila
+        exigir(type(sin) is int and type(vac) is int and 0 <= sin <= vac, "pérdidas")
+        sin_patron += sin
+        vacias += vac
         exigir(all(type(v) is int for v in fila[:6]), "tipo de recuento")
         exigir(i < LOTES and numero == i, "orden o repetición de lote")
         exigir(n == aciertos == 18, "controles")
@@ -98,8 +105,10 @@ def validar(lineas, estado):
         docs = set()
         cuenta = 0
         for detalle in detalles:
-            exigir(type(detalle) is list and len(detalle) == 6, "forma del detalle")
-            doc, bloque, estable, parcial, ids, versiones = detalle
+            exigir(type(detalle) is list and len(detalle) == 7, "forma del detalle")
+            doc, bloque, estable, parcial, ids, versiones, alerta = detalle
+            exigir(type(alerta) is bool, "alerta de rúbrica")
+            alertas += int(alerta)
             exigir(type(versiones) is int and versiones > 0, "redacciones")
             exigir(all(type(v) is str and v.strip() for v in (doc, bloque)), "identidad")
             exigir(hashlib.md5(doc.encode()).digest()[0] % LOTES == i, "documento fuera de lote")
@@ -113,13 +122,16 @@ def validar(lineas, estado):
             if a:
                 docs.add(doc)
                 cuenta += 1
+                unicas += int(versiones == 1)
         exigir((len(docs), cuenta) == (documentos, cantidad), "totales")
         estables.update(docs)
         total += cuenta
         leidos += 1
     exigir(leidos == LOTES, "faltan lotes")
     return dict(documentos_estables=len(estables), bloques_estables=total,
-                solo_parciales=len(bloques) - total)
+                solo_parciales=len(bloques) - total, coincidencias_unicas=unicas,
+                estables_multiversion=total - unicas, sin_patron=sin_patron,
+                cuerpo_vacio=vacias, rubrica_repetida=alertas)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ necesarias, fijada antes de redactar la pregunta. Para cada evidencia conservar 
 | --- | --- |
 | Norma y artículo | Identificador BOE, identificador de bloque y rúbrica del artículo con número, sufijo y apartado si procede. Conservar también el identificador de la disposición cuando corresponda. Nunca emparejar solo por número. |
 | Versión | Identificador de la redacción, publicación, fecha de vigencia, intervalo de efectos, fecha a la que se pregunta y SHA-256 del texto UTF-8 de la copia congelada. Verificar aplicabilidad a esa fecha. |
+| Respaldo del acto | Para cada cambio o derogación, identificador BOE, URL oficial del XML del acto, SHA-256 del XML, pasaje, fecha y efecto. Rechazar si falta un campo, no hay copia del original cotejada o el efecto no coincide. |
 | Párrafo | Ordinal desde 1 dentro de la versión y posiciones inicial incluida y final excluida en bytes UTF-8 del texto. Contar líneas vacías al numerar, rechazarlas como soporte. |
 | Cita literal | Texto exacto no vacío y posiciones absolutas en bytes UTF-8 dentro del párrafo señalado. Decodificar estrictamente el intervalo y comparar sin plegar mayúsculas, espacios, tildes ni puntuación. |
 | Función | Qué hecho, condición, excepción, rectificación o efecto temporal acredita. Exigir todas las piezas necesarias. |
@@ -33,7 +34,7 @@ bajar su grado sin alterar la referencia independiente.
 La selección independiente comparte los datos de ingesta del producto. No detecta por sí
 sola un error en la copia. Exigir como soporte de cada acto modificador o derogatorio el
 identificador BOE, el pasaje oficial y su efecto fechado, con cotejo del XML oficial de origen
-antes de admitir la regla. Si falta ese respaldo, la referencia sigue sin acreditar.
+antes de admitir la regla. Requerir el XML del acto publicado por el BOE obtenido en la ingesta oficial y archivado con huella. Si la ingesta no lo conserva, dejar sin acreditar hasta disponer del original. Probar eliminación de cada campo, huella errónea y acto ausente. Si falta ese respaldo, la referencia sigue sin acreditar.
 
 En [versionText](../../src/sources/boe/parse.ts) el separador es LF y cada párrafo ya tiene espacios
 compactados. Una fila de tabla también puede ocupar una línea. Definimos el párrafo de evaluación

@@ -1,7 +1,7 @@
 # F0-BATERIAS · Comprobación de la ampliación procesal
 
 El intento del 14/12 terminó por tiempo de espera. Se descarta íntegro. Esta revisión responde al
-dictamen agrupado del 14/12, requiere nueva auditoría antes de ejecutar sobre la copia y conserva
+dictamen agrupado del 14/12, incorpora las condiciones de la auditoría agrupada 015534 y conserva
 el [SQL original](2026-12-14-ampliacion-procesal.sql) sin modificaciones. No aplica cuotas ni genera
 casos. D30 sigue vigente.
 
@@ -18,6 +18,17 @@ Los controles 15 a 18 cubren rúbrica incrustada común con dos cuerpos de otra 
 cuerpo positivo, dos positivos y una única línea sin cuerpo identificable. Se publicará el número
 de redacciones por bloque. Una versión única permite cotejar la señal, sin contraste temporal.
 El sexto elemento de cada detalle cuenta redacciones elegibles antes de agregar las familias.
+
+El séptimo campo avisa si el cuerpo empieza por la rúbrica de la columna de título en
+alguna versión. Revisar a mano todos los hallazgos, en especial esas coincidencias. Los
+dos últimos campos del lote cuentan redacciones sin patrón de cabecera y con cuerpo vacío
+(incluye las anteriores). El total histórico bloques_estables cuenta coincidencias en todas
+las versiones disponibles. **Solo estables_multiversion permite contraste temporal**.
+Informar aparte coincidencias_unicas. Los documentos son un inventario de señales.
+
+Antes y después de ambas consultas, cotejar las dos huellas completas y los recuentos de
+[identidad de copia](2026-12-15-recuento-procesal.md). Toda discrepancia invalida ambas salidas.
+El piloto requiere el archivo local histórico de la huella indicada. Si no está, detenerse.
 
 ## Criterio previo
 
@@ -47,8 +58,8 @@ completo ante cualquier rechazo o si falta el cierre satisfactorio de la transac
 
 | Artefacto | SHA-256 |
 | --- | --- |
-| Generador | 2f9ae51f39bb329b679af47fc661a65e50d7a8f717b627d425b738d3984ab93b |
-| Salida de la orden sql | d953c88424f06f2c981c2a6e59ef7327960f0dad8daa07530c85badb74a66de1 |
+| Generador | aeca20c5e773c5099ed87c849206d1613652f8647318f69b4e4bc77cb923dcd7 |
+| Salida de la orden sql | 171d9f768775d81751c53899cca8c15d0d5d2b86f5335248f18b288e08c4fba4 |
 
 ## Controles sin corpus
 
@@ -67,12 +78,19 @@ import runpy
 from copy import deepcopy
 
 validar = runpy.run_path("docs/evidencia/2026-12-15-lotes-procesal.py")["validar"]
-filas = [[i, 18, 18, 0, 0, 0, []] for i in range(32)]
-a = ["sintetico", "a", "actuaciones", None, [1], 1]
-b = ["sintetico", "b", None, "penal", [1], 1]
-filas[5] = [5, 18, 18, 1, 1, 2, [a, b]]
+filas = [[i, 18, 18, 0, 0, 0, [], 0, 0] for i in range(32)]
+a = ["sintetico", "a", "actuaciones", None, [1], 1, False]
+b = ["sintetico", "b", None, "penal", [1], 1, False]
+filas[5] = [5, 18, 18, 1, 1, 2, [a, b], 0, 1]
 assert validar(map(json.dumps, filas), 0) == {
-    "documentos_estables": 1, "bloques_estables": 1, "solo_parciales": 1}
+    "documentos_estables": 1, "bloques_estables": 1, "solo_parciales": 1,
+    "coincidencias_unicas": 1, "estables_multiversion": 0, "sin_patron": 0,
+    "cuerpo_vacio": 1, "rubrica_repetida": 0}
+doble = deepcopy(filas)
+doble[5][6][0][5:] = [2, True]
+r = validar(map(json.dumps, doble), 0)
+assert r["estables_multiversion"] == r["rubrica_repetida"] == 1
+assert r["coincidencias_unicas"] == 0
 
 
 def rechazo(datos, codigo=0):
@@ -87,7 +105,7 @@ rechazo(filas, 3)
 rechazo(filas[:-1])
 rechazo(filas + [filas[0]])
 for ruta, valor in [
-    ([5, 0], 4), ([5, 2], 13), ([5, 3], 2), ([5, 4], 2),
+    ([5, 7], 2), ([5, 8], False), ([5, 6, 0, 6], 1), ([5, 0], 4), ([5, 2], 13), ([5, 3], 2), ([5, 4], 2),
     ([5, 6], [a]), ([5, 6, 1, 1], "a"), ([5, 6, 0, 4], None),
     ([5, 6, 0, 4], [6]), ([5, 6, 0, 4], [2]), ([5, 6, 1, 2], "penal"),
     ([5, 6, 0, 0], "otro-documento"), ([5, 6, 0, 5], 0), ([5, 6, 0, 5], True),
@@ -135,8 +153,8 @@ echo "$d"
 p=docs/evidencia/2026-12-15-lotes-procesal.py
 git rev-parse HEAD > "$d/revision"
 python3 "$p" sql > "$d/procesal.sql"
-test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = 2f9ae51f39bb329b679af47fc661a65e50d7a8f717b627d425b738d3984ab93b
-test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = d953c88424f06f2c981c2a6e59ef7327960f0dad8daa07530c85badb74a66de1
+test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = aeca20c5e773c5099ed87c849206d1613652f8647318f69b4e4bc77cb923dcd7
+test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = 171d9f768775d81751c53899cca8c15d0d5d2b86f5335248f18b288e08c4fba4
 cat > "$d/sintetico.sql" <<'EOF'
 CREATE TEMP TABLE source_docs (doc_id text,source text,metadata jsonb);
 CREATE TEMP TABLE source_blocks (doc_id text,block_id text,source text,titulo text,versions jsonb);
@@ -162,8 +180,8 @@ echo "$d"
 p=docs/evidencia/2026-12-15-lotes-procesal.py
 git rev-parse HEAD > "$d/revision"
 python3 "$p" sql > "$d/procesal.sql"
-test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = 2f9ae51f39bb329b679af47fc661a65e50d7a8f717b627d425b738d3984ab93b
-test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = d953c88424f06f2c981c2a6e59ef7327960f0dad8daa07530c85badb74a66de1
+test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = aeca20c5e773c5099ed87c849206d1613652f8647318f69b4e4bc77cb923dcd7
+test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = 171d9f768775d81751c53899cca8c15d0d5d2b86f5335248f18b288e08c4fba4
 rc=0
 docker exec -i -e PGCLIENTENCODING=UTF8 n8njuridico-db-1 timeout -k 8 280 psql -XAtq -v ON_ERROR_STOP=1 -U chat -d chat < "$d/procesal.sql" > "$d/salida.jsonl" 2> "$d/error" || rc=$?
 echo "$rc" > "$d/estado"
@@ -184,7 +202,11 @@ d=$(mktemp -d tmp_codex/salidas/fase0/piloto.XXXXXXXX)
 echo "$d"
 python3 docs/evidencia/2026-12-15-revisar-piloto.py < tmp_codex/salidas/coord-relevo/penal52.jsonl > "$d/piloto.sql"
 test "$(shasum -a 256 "$d/piloto.sql" | cut -d' ' -f1)" = 58d649facc7221fc7d6e92d5887c1e5b1ed425f57597ab651c2f7914ef62439c
-docker exec -i -e PGCLIENTENCODING=UTF8 n8njuridico-db-1 timeout -k 8 280 psql -XAtq -v ON_ERROR_STOP=1 -U chat -d chat < "$d/piloto.sql" > "$d/salida"
+git rev-parse HEAD > "$d/revision"
+rc=0
+docker exec -i -e PGCLIENTENCODING=UTF8 n8njuridico-db-1 timeout -k 8 280 psql -XAtq -v ON_ERROR_STOP=1 -U chat -d chat < "$d/piloto.sql" > "$d/salida" 2> "$d/stderr" || rc=$?
+echo "$rc" > "$d/estado"
+test "$rc" = 0
 python3 - "$d/salida" <<'PY'
 from pathlib import Path
 import sys
@@ -196,5 +218,43 @@ for i, fila in enumerate(filas):
     if int(indice) != i or int(n) < 1 or titulo not in ("t","f") or cuerpo not in ("t","f"):
         raise ValueError("resultado inválido")
 PY
+shasum -a 256 "$d/salida"
+```
+
+## Evidencia sintética del dictamen 015534
+
+En 8fe26b9b356eb6b209b1a156fc8f7890ca359fd3 la reproducción de 4de9e6e terminó con
+estado 0 y SHA-256 de sintetico.jsonl
+`4c6e45c73b3d401b38d06c7a92f25478898e90933e11a30b6a3dba4653fe61c0`.
+Con el generador y SQL identificados arriba sobre 14a1905, estado 0, SHA-256
+`ee2ef5dc3a7b4663896245cc74146a899135b56a43995785b23b2000463d21d8`.
+Los 32 lotes superan sus 18 controles. La coincidencia única deja cero estables multiversión.
+
+El control del piloto en 14a1905 terminó con estado 0, SHA-256 de salida
+`93c03315d4f3f1ea7b708a586e8535bff6bf2411a29a2e58fedaf1362ac673e8`.
+El segundo control es cuerpo positivo, el tercero fija la pérdida por sufijo y el cuarto
+detecta una rúbrica repetida. Se sustituye únicamente la lista de claves y el origen de datos.
+Dos invocaciones accidentales de lectura del piloto durante la edición se invalidaron sin
+consultar resultados por faltar el cotejo de identidad y el commit previo.
+
+```sh
+set -eu
+d=$(mktemp -d tmp_codex/salidas/fase0/prueba-piloto.XXXXXXXX)
+echo "$d"
+python3 docs/evidencia/2026-12-15-revisar-piloto.py < tmp_codex/salidas/coord-relevo/penal52.jsonl > "$d/piloto.sql"
+cat > "$d/test.sql" <<'EOF'
+CREATE TEMP TABLE source_blocks (doc_id text,block_id text,source text,titulo text,versions jsonb);
+INSERT INTO source_blocks SELECT 's',id,'boe',titulo,jsonb_build_array(jsonb_build_object('fechaPublicacion','2001-01-01','fechaVigencia','2001-01-01','text',cuerpo || repeat(' sintético',12)))
+FROM (VALUES ('a','Artículo 1.',E'Artículo 1. Juicio oral.\nOtra cuestión'),('b','Artículo 2.',E'Artículo 2.\nJuicio oral'),('c','Artículo 3 bis.',E'Artículo 3 bis.\nJuicio oral'),('d','Artículo 4. Juicio oral',E'Artículo 4.\nJuicio oral')) s(id,titulo,cuerpo);
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+WITH d(inicial,doc_id,block_id) AS (VALUES (0,'s','a'),(1,'s','b'),(2,'s','c'),(3,'s','d')),
+EOF
+sed -n '/^regla(p) AS/,$p' "$d/piloto.sql" >> "$d/test.sql"
+git rev-parse HEAD > "$d/revision"
+rc=0
+timeout -k 8 280 node herramientas/verificar.mjs producto bash -c 'test "$N8N_VERIFICAR" = 1 && test -n "$DATABASE_URL" && psql -XAtq -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f "$1"' _ "$d/test.sql" >"$d/salida" 2>"$d/stderr" || rc=$?
+echo "$rc" > "$d/estado"
+test "$rc" = 0
+printf '0|1|t|f\n1|1|f|t\n2|1|f|f\n3|1|t|t\n' | cmp - "$d/salida"
 shasum -a 256 "$d/salida"
 ```
