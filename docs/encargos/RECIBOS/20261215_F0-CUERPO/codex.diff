@@ -1,0 +1,316 @@
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index d529ab5..97148a8 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -1,5 +1,5 @@
+ // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
+-import Anthropic from '@anthropic-ai/sdk';
++import Anthropic, { APIPromise } from '@anthropic-ai/sdk';
+ import { registrar } from '../core/registro';
+ import { eurCost, type SpendReservation, type SpendStore } from './budget';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
+@@ -45,20 +45,38 @@ function buildRequest(args: CompleteArgs, model: string): Anthropic.MessageCreat
+   };
+ }
+ 
++class UnreadableResponseBody extends Error {
++  constructor(readonly status: number) { super(); }
++}
++
++async function readResponse<T>(pending: Promise<T>): Promise<T> {
++  if (!(pending instanceof APIPromise)) return pending;
++  // Las cabeceras y el parseo del SDK pertenecen al mismo intento.
++  const raw = await pending.asResponse();
++  try {
++    return await pending;
++  } catch (error) {
++    if (raw.ok && raw.bodyUsed && error instanceof SyntaxError) {
++      throw new UnreadableResponseBody(raw.status);
++    }
++    throw error;
++  }
++}
++
+ async function request(
+   client: AnthropicClient,
+   params: Anthropic.MessageCreateParamsNonStreaming,
+   advisor: Advisor | undefined,
+ ) {
+-  if (!advisor) return { response: await client.messages.create(params) };
+-  const response = await client.beta.messages.create({
++  if (!advisor) return { response: await readResponse(client.messages.create(params)) };
++  const response = await readResponse(client.beta.messages.create({
+     ...params,
+     betas: ['advisor-tool-2026-03-01'],
+     tools: [{
+       type: 'advisor_20260301', name: 'advisor', model: advisor.model,
+       max_uses: advisor.maxUses, max_tokens: params.max_tokens,
+     }],
+-  });
++  }));
+   return { response, iterations: response.usage.iterations };
+ }
+ 
+@@ -83,12 +101,19 @@ function retryDelay(error: Anthropic.APIError, attempt: number): number {
+   return Math.ceil(Math.max(backoff, retryAfter || 0));
+ }
+ 
+-async function releaseReservation(reservation: SpendReservation, spend: SpendStore) {
++async function handleFailedReservation(error: unknown, reservation: SpendReservation, spend: SpendStore) {
++  // Ni un éxito ilegible ni una desconexión acreditan coste cero.
++  if (error instanceof UnreadableResponseBody) {
++    throw unavailable('El modelo no responde', {
++      sitio: 'conexion', clase: 'UnreadableResponseBody', estadoHttp: error.status,
++    });
++  }
++  if (error instanceof Anthropic.APIConnectionError) return;
+   try {
+     await reservation.release();
+-  } catch (error) {
++  } catch (releaseError) {
+     blocked.add(spend);
+-    throw spendFailure(errorClass(error));
++    throw spendFailure(errorClass(releaseError));
+   }
+ }
+ 
+@@ -185,10 +210,7 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
+         try {
+           result = await request(client, params, advisor);
+         } catch (error) {
+-          // Una desconexión no acredita coste cero. Su reserva queda pendiente de conciliación.
+-          if (!(error instanceof Anthropic.APIConnectionError)) {
+-            await releaseReservation(reservation, spend);
+-          }
++          await handleFailedReservation(error, reservation, spend);
+           await retryRequest(error, attempt);
+           continue;
+         }
+diff --git a/tests/llm/anthropic-cuerpo.test.ts b/tests/llm/anthropic-cuerpo.test.ts
+new file mode 100644
+index 0000000..a38214f
+--- /dev/null
++++ b/tests/llm/anthropic-cuerpo.test.ts
+@@ -0,0 +1,222 @@
++// NUEVO-PORQUE: un éxito HTTP sin JSON legible puede haber consumido presupuesto (#0188).
++import { randomUUID } from 'node:crypto';
++import { inspect } from 'node:util';
++import Anthropic from '@anthropic-ai/sdk';
++import pg from 'pg';
++import { assert, describe, expect, test, vi } from 'vitest';
++import { migrate } from '../../src/cache/migrate';
++import { createAnthropicProvider } from '../../src/llm/anthropic';
++import { createMemorySpendStore, createPgSpendStore } from '../../src/llm/budget';
++import { BudgetExceededError, LlmUnavailableError } from '../../src/llm/provider';
++
++const prices = { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 };
++const config = {
++  model: 'claude-haiku-5-5', prices, budget: 1,
++  advisor: { model: 'claude-sonnet-5-5', maxUses: 1, prices },
++};
++const headers = {
++  'content-type': 'application/json', 'request-id': 'privado-id', 'x-detalle': 'privado-cabecera',
++};
++const valido = {
++  content: [{ type: 'text', text: 'respuesta' }], stop_reason: 'end_turn',
++  usage: { input_tokens: 3, output_tokens: 2 },
++};
++
++function sdk(fetch: () => Promise<Response>) {
++  return new Anthropic({ apiKey: 'privado-clave', maxRetries: 0, fetch });
++}
++
++function ilegible(status = 200) {
++  return new Response('privado-cuerpo', { status, headers });
++}
++
++function corte() {
++  const stream = new ReadableStream({
++    start(controller) { controller.enqueue(new TextEncoder().encode('{"privado-cuerpo":')); },
++    pull(controller) { controller.error(new TypeError('privado-corte')); },
++  });
++  return new Response(stream, { headers });
++}
++
++function seguimiento() {
++  const pasos: string[] = [];
++  const settle = vi.fn(async () => { pasos.push('liquidar'); });
++  const reserve = vi.fn(async () => {
++    pasos.push('reservar');
++    return { settle, release: async () => { pasos.push('liberar'); } };
++  });
++  const spend = { reserve, add: vi.fn(), totalEur: vi.fn() };
++  return { pasos, spend, settle };
++}
++
++const rutas = [
++  { ruta: 'normal', advisor: false, micros: 100 },
++  // Dos salidas del ejecutor, una del asesor y un micro de redondeo.
++  { ruta: 'beta', advisor: true, micros: 301 },
++];
++
++describe.each(rutas)('$ruta', ({ advisor, micros }) => {
++  const args = { system: 'privado-sistema', messages: [], maxTokens: 100, advisor };
++
++  test.each([
++    { cuerpo: () => ilegible(), clase: 'UnreadableResponseBody', estadoHttp: 200, intentos: 1 },
++    { cuerpo: () => ilegible(201), clase: 'UnreadableResponseBody', estadoHttp: 201, intentos: 1 },
++    { cuerpo: corte, clase: 'APIConnectionError', estadoHttp: null, intentos: 3 },
++    { cuerpo: () => ilegible(500), clase: 'InternalServerError', estadoHttp: 500, intentos: 3 },
++  ])('$clase ($estadoHttp) protege los datos y respeta las reservas', async ({
++    cuerpo, clase, estadoHttp, intentos,
++  }) => {
++    const { pasos, spend, settle } = seguimiento();
++    const client = sdk(async () => { pasos.push('pedir'); return cuerpo(); });
++    const crear = vi.spyOn(advisor ? client.beta.messages : client.messages, 'create');
++    const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
++    try {
++      const result = createAnthropicProvider(client, spend, config).complete(args);
++      await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
++      const error = await result.catch((e: unknown) => e);
++      const causa = { sitio: 'conexion', clase, estadoHttp };
++      expect(error).toMatchObject({ message: 'El modelo no responde', causa });
++      expect(Object.getOwnPropertyNames(error).sort()).toEqual(['causa', 'message', 'stack']);
++      expect(inspect(error, { showHidden: true, depth: null })).not.toContain('privado-');
++      expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
++        evento: 'modelo_no_disponible', ...causa, estadoHttp: estadoHttp ?? '[omitido]',
++      }) + '\n');
++      const intento = estadoHttp === 500 ? ['reservar', 'pedir', 'liberar'] : ['reservar', 'pedir'];
++      expect(pasos).toEqual(Array(intentos).fill(intento).flat());
++      expect(crear).toHaveBeenCalledTimes(intentos);
++      expect(spend.reserve).toHaveBeenCalledWith(micros / 1e6, config.budget);
++      expect(settle).not.toHaveBeenCalled();
++      expect(spend.add).not.toHaveBeenCalled();
++    } finally {
++      log.mockRestore();
++    }
++  });
++
++  test('el corte agota el saldo de un intento antes de volver a pedir', async () => {
++    const spend = createMemorySpendStore();
++    const reserve = vi.spyOn(spend, 'reserve');
++    const fetch = vi.fn(async () => corte());
++    const provider = createAnthropicProvider(sdk(fetch), spend, { ...config, budget: micros / 1e6 });
++    await expect(provider.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
++    expect(fetch).toHaveBeenCalledTimes(1);
++    expect(reserve).toHaveBeenCalledTimes(2);
++    expect(await spend.totalEur()).toBe(0);
++  });
++
++  test('un fallo interno del SDK antes de consumir el cuerpo no acredita JSON ilegible', async () => {
++    const { pasos, spend } = seguimiento();
++    const fallo = new SyntaxError('antes de leer');
++    const client = sdk(async () => {
++      pasos.push('pedir');
++      const response = Response.json(valido);
++      Object.defineProperty(response, 'json', { get() { throw fallo; } });
++      return response;
++    });
++    await expect(createAnthropicProvider(client, spend, config).complete(args)).rejects.toBe(fallo);
++    expect(pasos).toEqual(['reservar', 'pedir', 'liberar']);
++  });
++
++  test('liquida el éxito válido una vez', async () => {
++    const { pasos, spend, settle } = seguimiento();
++    const client = sdk(async () => { pasos.push('pedir'); return Response.json(valido); });
++    await expect(createAnthropicProvider(client, spend, config).complete(args)).resolves.toBe('respuesta');
++    expect(pasos).toEqual(['reservar', 'pedir', 'liquidar']);
++    expect(settle).toHaveBeenCalledExactlyOnceWith([
++      { provider: 'anthropic', model: config.model, inTok: 3, outTok: 2, eur: 0.000002 },
++    ]);
++  });
++
++  test('propaga el SyntaxError de una promesa ordinaria', async () => {
++    const { pasos, spend } = seguimiento();
++    const fallo = new SyntaxError('interno');
++    const messages = { create: async () => { pasos.push('pedir'); throw fallo; } };
++    const provider = createAnthropicProvider({ messages, beta: { messages } }, spend, config);
++    await expect(provider.complete(args)).rejects.toBe(fallo);
++    expect(pasos).toEqual(['reservar', 'pedir', 'liberar']);
++  });
++
++  test.skipIf(!process.env.DATABASE_URL || process.env.N8N_VERIFICAR !== '1')(
++    'cuerpo ilegible con reserva en Postgres', async () => {
++      const connectionString = process.env.DATABASE_URL;
++      const schema = 'cuerpo_' + randomUUID().replaceAll('-', '');
++      const admin = new pg.Pool({ connectionString });
++      const pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
++      const spend = createPgSpendStore(pool);
++      const budget = (micros + 10) / 1e6;
++      async function reservas() {
++        return (await pool.query<{ id: string; micros: string; at: string }>(`
++          SELECT id::text, micros::text, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
++          FROM llm_spend_reservations`)).rows;
++      }
++      async function libro() {
++        return (await pool.query(`
++          SELECT provider, model, input_tokens, output_tokens, (eur * 1000000)::int AS micros
++          FROM llm_spend ORDER BY micros DESC
++        `)).rows;
++      }
++      try {
++        await admin.query(`CREATE SCHEMA ${schema}`);
++        await migrate(pool, 'db/migrations');
++        const intentos: Awaited<ReturnType<typeof reservas>>[] = [];
++        const client = sdk(async () => {
++          intentos.push(await reservas());
++          return intentos.length === 1 ? ilegible() : Response.json(valido);
++        });
++        const provider = createAnthropicProvider(client, spend, { ...config, budget });
++        await expect(provider.complete(args)).rejects.toBeInstanceOf(LlmUnavailableError);
++        const fila = intentos[0]?.[0];
++        assert(fila);
++        expect(fila.micros).toBe(String(micros));
++        expect(fila.at).toMatch(/\.\d{6}Z$/);
++        expect(await reservas()).toEqual([fila]);
++        await expect(provider.complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
++        expect(intentos).toEqual([[fila]]);
++        expect(await libro()).toEqual([]);
++        expect(await reservas()).toEqual([fila]);
++
++        const modelo = { provider: 'anthropic', model: config.model };
++        await spend.reconcile(fila, {
++          completed: true, confirmedCharges: [{ ...modelo, inTok: 7, outTok: 10, eur: 0.000010 }],
++        });
++        expect(await reservas()).toEqual([]);
++        const asiento = { ...modelo, input_tokens: 7, output_tokens: 10, micros: 10 };
++        expect(await libro()).toEqual([asiento]);
++        await expect(spend.reserve((micros + 1) / 1e6, budget)).resolves.toBeNull();
++        await expect(provider.complete(args)).resolves.toBe('respuesta');
++        expect(intentos).toHaveLength(2);
++        expect(intentos[1]).toMatchObject([{ micros: fila.micros }]);
++        expect(intentos[1]?.[0]?.id).not.toBe(fila.id);
++        expect(await reservas()).toEqual([]);
++        expect(await libro()).toEqual([
++          asiento, { ...modelo, input_tokens: 3, output_tokens: 2, micros: 2 },
++        ]);
++        expect(await spend.totalEur()).toBe(0.000012);
++      } finally {
++        try {
++          await pool.end();
++          await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
++        } finally {
++          await admin.end();
++        }
++      }
++    });
++});
++
++test('beta propaga el fallo interno al consultar iteraciones después de recibir los datos', async () => {
++  const { pasos, spend } = seguimiento();
++  const fallo = new SyntaxError('iteraciones');
++  const client = sdk(async () => {
++    pasos.push('pedir');
++    const response = Response.json(valido);
++    const leer = response.json.bind(response);
++    response.json = async () => {
++      const datos = await leer();
++      Object.defineProperty(datos.usage, 'iterations', { get() { throw fallo; } });
++      return datos;
++    };
++    return response;
++  });
++  const provider = createAnthropicProvider(client, spend, config);
++  await expect(provider.complete({ system: '', messages: [], maxTokens: 100, advisor: true })).rejects.toBe(fallo);
++  expect(pasos).toEqual(['reservar', 'pedir', 'liberar']);
++});
