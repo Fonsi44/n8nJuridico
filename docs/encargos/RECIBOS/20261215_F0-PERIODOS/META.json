@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-PERIODOS",
+  "rama": "codex/f0-periodos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-periodos",
+  "base_oid": "e4743b60bde353cf79afb709c8cb71b37de4f9a6",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 807,
+  "segundos_despierto": 807,
+  "lineas_diff": 71,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "f5f9fec73e0e0f1213e9ace53bb0f32e903bf07657b016d9c2c871200ae4f1cf",
+  "fin_utc": "2026-12-15T06:17:43.740Z"
+}

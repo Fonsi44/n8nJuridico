@@ -1,0 +1,110 @@
+[codex] Starting Codex task thread.
+[codex] Thread ready (01a2784d-3b78-7d43-a59d-24a6287d6591).
+[codex] Turn started (01a2784d-3c75-7c82-a390-16793382d189).
+[codex] Assistant message captured: Usaré las skills de TDD y verificación antes de completar el encargo. Primero reproduciré la ...
+[codex] Calling context-mode/ctx_resume.
+[codex] Tool context-mode/ctx_resume completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/pa...
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Command failed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/pa... (exit 1)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; python3 - <<'"'...
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; python3 - <<'"'... (exit 0)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/pa...
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/pa... (exit 0)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Applying 1 file change(s).
+[codex] File changes completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/pa...
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu...
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/pa... (exit 0)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Command failed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu... (exit 124)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu...
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Command failed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu... (exit 1)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu...
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu... (exit 0)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu...
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu... (exit 0)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu...
+[codex] Command failed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu... (exit 1)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; for t in 1-324 ...
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; for t in 1-324 ... (exit 0)
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu...
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu... (exit 0)
+[codex] Running command: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu...
+[codex] Command completed: /bin/zsh -lc 'export TMPDIR="$PWD/tmp_codex" GITHUB_ACTIONS=false N8N_LIVE=0; sh tmp_codex/mu... (exit 0)
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Calling context-mode/ctx_execute.
+[codex] Tool context-mode/ctx_execute completed.
+[codex] Assistant message captured: **#0236 corregido y listo para auditoría.** El saneamiento abarca desde la fábrica hasta el ú...
+[codex] Turn completed.
+**#0236 corregido y listo para auditoría.** El saneamiento abarca desde la fábrica hasta el último intento del caso, conservando el aislamiento de transitorios y la atribución exclusiva del primer bloqueo.
+
+- Rojo reproducido en las 24 pruebas nuevas.
+- Focal verde con 192 pruebas.
+- Verificación general con 2262 pases y 4 omisiones.
+- Mutación estricta del **87,38 % (644/737)**, sin huecos en el inventario.
+
+Dos tramos necesitaron repetición por timeout. El tramo 325–445 quedó individualmente por debajo del umbral, pero el acumulado lo supera.
+
+Recibo completo en `tmp_codex/RESULTADO.md`. Solo se modificaron los dos archivos permitidos. Sin commit.

@@ -1,0 +1,93 @@
+diff --git a/src/pipeline/plan.ts b/src/pipeline/plan.ts
+index 6b81d2f..01cfe1f 100644
+--- a/src/pipeline/plan.ts
++++ b/src/pipeline/plan.ts
+@@ -49,7 +49,7 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
+ }
+ 
+ const temporal = /(?<![\p{L}\p{N}/-])(?:(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4}))(?![\p{L}\p{N}/-])|(\d{4})(?:(\s+[ou]\s+(?:\d{1,3}(?:[. \u2009\u00a0\u202f]\d{3})+|\d+))?(,\d{1,2})?\s*(%|eur(?:os?)?|€)(?![\p{L}\p{N}-])|(?![\p{L}\p{N}/-])))/gu;
+-const periodoTarifa = /^\s*\/(?:\s*(días?|semanas?|mes(?:es)?|años?)(?![\p{L}\p{M}\p{N}/-]))?/u;
++const periodoTarifa = /^\s*\/(?:\s*(días?|semanas?|mes(?:es)?|años?)(?![\p{L}\p{M}\p{N}-]|\s*\/))?/u;
+ const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|(?:arts?\.|artº)\s*)(?:\d+(?:\s*,\s*|\s+[yeaou]\s+))*$/u;
+ const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|desde|durante|para|(?:año|ejercicio)(?:\s+del?)?|(?:a\s+(?:partir|comienzos|finales)|antes|después|al\s+cierre|en\s+(?:torno|el\s+curso))\s+del?)\s+$/u;
+ // «de» o «del» solo indican cantidad si los rige una magnitud.
+diff --git a/tests/pipeline/plan.test.ts b/tests/pipeline/plan.test.ts
+index d281eec..4491407 100644
+--- a/tests/pipeline/plan.test.ts
++++ b/tests/pipeline/plan.test.ts
+@@ -293,6 +293,75 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
+     }
+   });
+ 
++  const unidadesTarifa = ['€', 'EUR', 'euro', 'euros', '%'];
++  const periodosTarifa = ['día', 'días', 'semana', 'semanas', 'mes', 'meses', 'año', 'años'];
++  const hoyPeriodos = parseIsoDate('2026-12-14');
++  const posibleFecha = parseIsoDate('3000-01-01');
++  const fechaExplicita = propuesta(2015);
++  const turnoFecha = '12/07/2015';
++  const historialesTarifa = [
++    [posibleFecha, hoyPeriodos, []],
++    [fechaExplicita, fechaExplicita, [turnoFecha]],
++  ] as const;
++
++  it.each(unidadesTarifa)('reproduce el oráculo de períodos para %s (#0228)', unidad => {
++    for (const periodo of periodosTarifa) {
++      const tarifa = `3000 ${unidad}/${periodo}`;
++      for (const antes of ['', ' ', '\u202f', '\t']) {
++        for (const despues of ['', ' ', '\u00a0']) {
++          for (const [pedida, fechaTarifa, otrosTurnos] of historialesTarifa) {
++            for (const cola of ['', `${antes}/${despues}mes`]) {
++              const turnos = [tarifa + cola, ...otrosTurnos];
++              const esperada = cola || unidad === '%' ? null : fechaTarifa;
++              expect(validarFechaDelPlan(pedida, hoyPeriodos, turnos), JSON.stringify(turnos)).toBe(esperada);
++            }
++          }
++        }
++      }
++    }
++  });
++
++  const blancosTarifa = ['', ' ', '\u00a0', '\u202f', '\t'];
++  // Cada pareja de posiciones recorre las 25 combinaciones de blancos.
++  const blancosBarras = blancosTarifa.flatMap((antesPrimera, i) =>
++    blancosTarifa.map((despuesPrimera, j) => [
++      antesPrimera, despuesPrimera, blancosTarifa[(i + j) % 5], blancosTarifa[(i + 2 * j) % 5],
++    ] as const));
++
++  it.each(unidadesTarifa)('contrasta las parejas de períodos con espacios independientes para %s (#0228)', unidad => {
++    for (const primero of periodosTarifa) {
++      for (const segundo of periodosTarifa) {
++        for (const [antesPrimera, despuesPrimera, antesSegunda, despuesSegunda] of blancosBarras) {
++          const sufijo = `${unidad}${antesPrimera}/${despuesPrimera}${primero}`;
++          const doble = sufijo + `${antesSegunda}/${despuesSegunda}${segundo}`;
++          const simple = `3000 ${sufijo}`;
++          const ambigua = `3000 ${doble}`;
++          const fechaDe = (pedida: typeof fechaExplicita, ...turnos: string[]) =>
++            validarFechaDelPlan(pedida, hoyPeriodos, turnos);
++          expect({
++            unPeriodo: fechaDe(posibleFecha, simple),
++            unPeriodoConFecha: fechaDe(fechaExplicita, simple, turnoFecha),
++            dosPeriodos: fechaDe(posibleFecha, ambigua),
++            dosPeriodosConFecha: fechaDe(fechaExplicita, ambigua, turnoFecha),
++            dosPeriodosYFechaEnElMismoTurno: fechaDe(fechaExplicita, `${ambigua}. Fecha ${turnoFecha}`),
++            importe: fechaDe(posibleFecha, `multa de ${ambigua}`),
++            decimalConFecha: fechaDe(fechaExplicita, `3000,25 ${doble}`, turnoFecha),
++            alternativaConFecha: fechaDe(fechaExplicita, `multa de 1999 o 3000 ${doble}`, turnoFecha),
++          }, JSON.stringify([simple, ambigua])).toEqual({
++            unPeriodo: unidad === '%' ? null : hoyPeriodos,
++            unPeriodoConFecha: unidad === '%' ? null : fechaExplicita,
++            dosPeriodos: null,
++            dosPeriodosConFecha: null,
++            dosPeriodosYFechaEnElMismoTurno: null,
++            importe: hoyPeriodos,
++            decimalConFecha: fechaExplicita,
++            alternativaConFecha: fechaExplicita,
++          });
++        }
++      }
++    }
++  });
++
+   it('conserva los indicios temporales y cuantitativos del porcentaje sin barra', () => {
+     const fecha = parseIsoDate('2018-07-12');
+     expect(validarFechaDelPlan(fecha, hoy, ['3000 %'])).toBe(hoy);
