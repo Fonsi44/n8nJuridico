@@ -85,3 +85,13 @@ cmp "$d/despues" "$d/esperado"
 python3 "$p" validar "$rc" < "$d/salida.jsonl" > "$d/validacion"
 shasum -a 256 "$d/salida.jsonl"
 ```
+
+## Salida antes de interpretar
+
+[32 lotes](2026-12-15-vigencias.jsonl) de la revisión
+`8ecc8c1a9cb5405d782e33b8c5756852aea72c53`, estado 0. Ambas huellas de
+identidad antes y después coinciden con el [inventario](2026-12-15-recuento-corregido.md).
+Los nueve campos históricos se conservan en cada lote. El control de Postgres efímero
+pasó y las cinco alteraciones fueron rechazadas.
+
+SHA-256 de la salida `99e85bf721dcf6feb81ccb970e1924b5f5a62adea78f88d7d7547e5bc65def83`.
