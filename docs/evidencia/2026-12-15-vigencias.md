@@ -95,3 +95,41 @@ Los nueve campos históricos se conservan en cada lote. El control de Postgres e
 pasó y las cinco alteraciones fueron rechazadas.
 
 SHA-256 de la salida `99e85bf721dcf6feb81ccb970e1924b5f5a62adea78f88d7d7547e5bc65def83`.
+
+## Interpretación tras publicar 09405c5
+
+El cuerpo queda vacío en 1695 de 54 284 redacciones elegibles (3,12 %). Son las
+mismas que carecen del patrón de cabecera. La tasa mide la pérdida por formato en
+esta consulta. No estima el porcentaje de disposiciones procesales omitidas.
+
+Se revisaron las diez redacciones de los ocho bloques del inventario. Coordinación
+fijó su lectura antes de recibir la revisión independiente de Claude por la CLI
+(dictamen de custodia y censo del 15/12, 02:14:44). Las discrepancias quedan en duda.
+
+| Norma y bloque | Inicios | Coordinación | Claude | Uso |
+| --- | ---: | --- | --- | --- |
+| BOE-A-1995-8758 a191 | 1 | Sí | Sí | Objeto de la suplicación, laboral |
+| BOE-A-1995-8758 a192 | 2 | Sí | Sí | Anuncio y consignación, laboral |
+| BOE-A-1995-8758 a93 | 2 | Duda | Sí | Prueba pericial, señal parcial, duda |
+| BOE-A-2003-15800 a43 | 1 | Duda | Duda | Ejecución y presupuesto, duda |
+| BOE-A-2003-21104 a4, a50 y a75 | 1 cada uno | No | No | Aranceles y remisión |
+| BOE-A-2020-17267 a2 | 1 | No | No | Crédito presupuestario para una sentencia |
+
+De los tres estables, dos tienen señal procesal confirmada en una norma laboral y uno
+es un falso positivo (1/3). Solo a192 tiene dos inicios, 1995-05-01 y 2010-05-04. Cambia
+el órgano, se mantienen los cinco días. El otro bloque con dos inicios, a93, es parcial.
+En los cinco parciales hay dos dudas y tres exclusiones. Ninguno de los ocho acredita
+acto derogatorio, efecto individual ni capacidad adicional para penal y procesal.
+
+En el [piloto](2026-12-15-recuento-corregido.md) los 52 bloques tienen una única
+redacción elegible. De los seis adicionales solo dos conservan señal de cuerpo y
+corresponden a casación laboral. Los cuatro restantes dependían del título. Las dos
+lecturas accidentales, marcadas INVALIDO en tmp_codex/salidas/fase0, permanecen
+excluidas. piloto.CN5W2dT1 registró estado 0 y piloto.no0m3TFw carece de estado
+registrado. Solo se usó piloto.71K2E8YF de 9d54706 con el cotejo de identidad.
+
+Persiste el déficit de 16 DEROGADO por mitad en este cruce. Incluso la cota anterior
+de 24 señales antes de acreditar materia y derogación quedaba por debajo de las
+32 exigidas. El tope por norma no resuelve por sí solo esa diferencia. Se ha elevado
+al propietario la posible redistribución dentro de la materia. Se mantienen las
+cuotas y la separación por norma de D30. No se asignaron mitades.
