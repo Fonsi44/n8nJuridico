@@ -276,6 +276,47 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
       }), { numRuns: 1000, seed: 20261214 });
   });
 
+  it.each(['SMI del ejercicio de', 'SMI a partir de'])(
+    'mantiene la ambigüedad de «%s 2018 euros» (#0191)', marcador => {
+      const fecha = parseIsoDate('2018-01-01');
+      expect(validarFechaDelPlan(fecha, hoy, [`${marcador} 2018 euros`])).toBeNull();
+      expect(validarFechaDelPlan(fecha, hoy, [`${marcador} 2018 o 900 euros`])).toBeNull();
+    });
+  it.each([
+    'smi', 'iva', 'en', 'año', 'ejercicio', 'desde', 'durante', 'para',
+    'año de', 'año del', 'ejercicio de', 'ejercicio del',
+    'a partir de', 'antes de', 'después de', 'a comienzos del', 'a finales de',
+    'al cierre del', 'en torno de', 'en el curso de',
+  ])('reconoce el marcador temporal completo «%s»', marcador => {
+    fc.assert(fc.property(distintos, espacio, separacion, unidad, fc.boolean(),
+      ([anio, otro], s, sep, u, mayusculas) => {
+        const palabras = (mayusculas ? marcador.toUpperCase() : marcador).replaceAll(' ', s);
+        const pedida = propuesta(anio);
+        const independiente = propuesta(otro);
+        const fechaCompleta = `12/07/${otro}`;
+        for (const cola of ['', `${s}o${s}900`, `${s}U${s}1.500`]) {
+          const cantidad = `${anio}${cola}${sep}${u}`;
+          const texto = `${palabras}${s}${cantidad}`;
+          expect(validarFechaDelPlan(pedida, hoy, [texto])).toBeNull();
+          expect(validarFechaDelPlan(independiente, hoy, [`${texto}. Fecha ${fechaCompleta}`])).toBeNull();
+          expect(validarFechaDelPlan(independiente, hoy, [texto, fechaCompleta])).toBeNull();
+          const esperado = cola ? null : hoy;
+          expect(validarFechaDelPlan(pedida, hoy, [`x${palabras}${s}${cantidad}`])).toBe(esperado);
+          expect(validarFechaDelPlan(pedida, hoy, [`${palabras}x${s}${cantidad}`])).toBe(esperado);
+          expect(validarFechaDelPlan(pedida, hoy, [`${palabras}${cantidad}`])).toBe(hoy);
+        }
+        expect(validarFechaDelPlan(pedida, hoy, [`${palabras}${s}${anio}`])).toBe(pedida);
+        for (const importe of [`${anio},25 euros`, `${anio} €/mes`]) {
+          expect(validarFechaDelPlan(independiente, hoy, [`${palabras}${s}${importe}`, fechaCompleta]))
+            .toBe(independiente);
+        }
+      }), { seed: 20261214 });
+  });
+  it.each(['de', 'del'])('deja «%s» sin valor temporal ni cuantitativo por sí solo', preposicion => {
+    const fecha = parseIsoDate('2015-07-12');
+    expect(validarFechaDelPlan(fecha, hoy, [`${preposicion} 2018 euros el 12 de julio de 2015`])).toBe(fecha);
+    expect(validarFechaDelPlan(fecha, hoy, [`${preposicion} 2018 u 900 euros el 12 de julio de 2015`])).toBeNull();
+  });
   it('no resuelve un año ambiguo por el valor de la cifra ni por la propuesta', () => {
     const contexto = fc.constantFrom('SMI', 'iva', 'en', 'año', 'durante');
     fc.assert(fc.property(cifra, contexto, espacio, separacion, unidad, (n, prefijo, s, sep, u) => {

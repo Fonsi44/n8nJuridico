@@ -50,7 +50,7 @@ export function parsePlan(raw: string, today: IsoDate): SearchPlan | null {
 
 const temporal = /(?<![\p{L}\p{N}/-])(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})|(?:(\d{1,2})\s+de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+(\d{4})|(\d{4})(?:(\s+[ou]\s+(?:\d{1,3}(?:[. \u2009\u00a0\u202f]\d{3})+|\d+))?(,\d{1,2})?\s*(%|(?:eur(?:os?)?|€)(\s*\/\s*(?:días?|semanas?|mes(?:es)?|años?))?))?)(?![\p{L}\p{N}/-])/gu;
 const prefijoArticulo = /(?<![\p{L}\p{N}])(?:(?:art[ií]culos?|art)\s+|(?:arts?\.|artº)\s*)(?:\d+(?:\s*,\s*|\s+[yeaou]\s+))*$/u;
-const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|año|ejercicio|desde|durante|para)\s+$/u;
+const posibleAnio = /(?<![\p{L}\p{N}])(?:smi|iva|en|desde|durante|para|(?:año|ejercicio)(?:\s+del?)?|a\s+partir\s+de|antes\s+de|después\s+de|a\s+comienzos\s+del|a\s+finales\s+de|al\s+cierre\s+del|en\s+torno\s+de|en\s+el\s+curso\s+de)\s+$/u;
 // «de» o «del» solo indican cantidad si los rige una magnitud.
 const cuantitativo = /(?<![\p{L}\p{N}])(?:(?:multa|recargo|smi|alquiler|importe|salario|cuantía|precio|tipo)\s+del?|hasta|al\s+menos|como\s+máximo|como\s+mínimo)\s+$/u;
 const meses = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
