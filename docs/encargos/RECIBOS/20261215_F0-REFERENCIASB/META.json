@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-REFERENCIASB",
+  "rama": "codex/f0-referencias",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-referencias",
+  "base_oid": "1ef63f448a42ec75765597a86022a33c48042059",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1005,
+  "segundos_despierto": 1005,
+  "lineas_diff": 913,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "c161cefaf841ab4748a9fc50f5985ca7065fd55d2b1b7d24d25c09eb0e4caa7b",
+  "fin_utc": "2026-12-15T01:50:58.330Z"
+}
