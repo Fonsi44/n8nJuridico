@@ -111,19 +111,35 @@ menos los demás costes. Incluir generación, ensayo, medición, reintentos y re
 ### Sesión reservada
 
 La separación por norma procede de D30 en [DECISIONES](../DECISIONES.md).
-La propuesta de la mesa de custodia del 15 de diciembre asigna la mitad ciega a una
-sesión de Codex que nunca trabaja en el chat. Siguen pendientes la confirmación
-literal del propietario en un documento versionado y la identidad concreta del
-custodio independiente (#0221 y #0247). Hasta entonces se prohíbe generar.
-
-Antes de aprobar la generación se requiere una cuenta de sistema separada o una máquina
-aislada que los afinadores no puedan leer, y una pausa acordada de sus sesiones durante
-la generación. La cuenta y la pausa están pendientes de decisión del propietario.
+El 15 de diciembre de 2026 el propietario autorizó preparar el aislamiento con estas
+palabras. «Otra cuenta del sistema y pausa acordada durante la generación».
+Ante la pregunta «¿qué sesión o cuenta independiente designas para la mitad ciega?»,
+respondió «lexprepara» (#0221 y #0247). La sesión de custodia debe ejecutarse bajo
+esa cuenta y mantenerse ajena al afinado. Se comprobó que la cuenta existe y es
+distinta de la de coordinación. Quedan pendientes el ensayo de aislamiento, el horario
+de la pausa y la autorización para generar.
 Los permisos de directorio por sí solos permiten acceso desde procesos del mismo usuario.
 Antes de crear una semilla, el custodio comprueba el cierre de #0221 y #0247, la
 autorización expresa del propietario, el aislamiento y la pausa efectivos y la aprobación
 D33 de la versión y el commit exactos del generador. Un aviso en el registro de
 coordinación por sí solo carece de valor de autorización.
+
+Ensayo de aislamiento antes de generar
+
+1. El custodio trabaja desde la cuenta designada, con directorio personal y temporales
+   propios. Verifica que sus procesos, la copia desechable y el índice se ejecutan bajo
+   esa identidad y que la versión de entrada coincide con las huellas aprobadas.
+2. Ensayar con un directorio desechable distinto del de custodia y datos sintéticos.
+   El custodio debe poder leer el centinela. Desde las cuentas de afinado deben fallar
+   el listado y la lectura de ese centinela. Si hay acceso compartido a archivos, base,
+   volcados o trazas, corregirlo y repetir el ensayo antes de acordar el inicio.
+3. Acordar con el propietario inicio, alcance y reanudación. Exigir acuse de pausa de
+   cada sesión de afinado antes de crear la semilla. Ante falta de acuse o reanudación
+   prematura, bloquear la operación y la publicación de huellas.
+4. El custodio confirma el cierre de los procesos y la retirada de temporales antes
+   de la reanudación acordada. El acta compartida recoge el resultado de los controles,
+   la versión y las huellas autorizadas, sin credenciales, semilla ni casos.
+
 No generar mientras falte aislamiento o no haya pasado el ensayo de la copia y el índice
 congelados. Si cambia alguna huella de entrada, invalidar la generación y repetir desde
 el ensayo, con nueva aprobación y sin reutilizar los casos para afinar.
