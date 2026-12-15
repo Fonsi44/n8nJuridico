@@ -82,8 +82,11 @@ respuesta y reservar la comparación con el oráculo para desarrollo.
 
 ## Custodia y muestra
 
-Codex prepara el generador versionado en el repositorio y pruebas sintéticas. D33 lo audita
-antes de generar casos. Hasta congelar el sistema solo habrá desarrollo. Agrupar antes del sorteo
+Por orden del propietario del 15/12, la mesa del chat prepara el generador versionado y sus
+pruebas sintéticas. La generación privada corresponde exclusivamente al custodio independiente
+cuando la mesa registre aprobación expresa tras D33, versión y commit. Esa aprobación no
+autoriza el sello ni la medición. En diseño, solo datos sintéticos y censo de capacidad.
+Agrupar antes del sorteo
 todas las variantes de una norma, versiones, supuestos equivalentes, reformulaciones y referencias
 compartidas mediante componentes conexas. Fijar desarrollo con orden público y familias ya
 vistas al afinar. Comprobar capacidad del resto sin seleccionar ni generar la mitad ciega.
@@ -99,7 +102,7 @@ Bloquean #0009 y F4-VERIFICADOR. El [antecedente](2026-12-12-busqueda-local.md) 
 fallos en algunas réplicas de 105 casos equivale por simple escala a unos 6–12 por réplica de 612. No es un pronóstico.
 Cerrar fase 4 y validar juez y programa de decisión. Congelar revisión, modelos, instrucciones,
 parámetros, verificador, copia e índice. Ensayar una réplica completa de desarrollo con los mismos
-controles de validez y cero errores técnicos antes de crear la ciega. Si falla, corregir, congelar
+controles de validez y cero errores técnicos antes de medir la ciega. Si falla, corregir, congelar
 de nuevo y repetir el ensayo. Cada ensayo consume presupuesto. Para 612 entradas de ensayo
 y 1836 de medición, incluso sin reintentos, el máximo medio es 60/2448 euros por entrada,
 menos los demás costes. Incluir generación, ensayo, medición, reintentos y repeticiones en los
@@ -107,25 +110,38 @@ menos los demás costes. Incluir generación, ensayo, medición, reintentos y re
 
 ### Sesión reservada
 
-El propietario conserva una semilla aleatoria de 256 bits fuera de la máquina. Solo se publica
-su SHA-256. Antes de generar, parar todas las sesiones de Codex. Claude y el propietario operan
-sobre una base desechable y sin afinadores presentes. Inyectar la semilla en memoria, sin
-argumentos, historial ni registros. Ordenar las familias restantes por HMAC-SHA-256 de su id
-canónico, desempatar por id y asignar familias enteras. Comprobar cuotas e intersección vacía
-de familias, preguntas normalizadas y evidencias. Si falla, detenerse. Publicar concentración
-por materia. Antes de medir, sellar en el prerregistro id distinto de v1.2, composición, juez v4
-y huellas de semilla, generador, copia, índice, configuración, manifiestos y programa de decisión.
+El custodio crea una semilla aleatoria de 256 bits y la conserva en privado. La lee sin
+argumentos, historial ni registros. Exigir destino explícito dentro de ~/n8nJuridico-custodia/
+con permisos 700 y umask 077, también para temporales, trazas y manifiestos. Rechazar enlaces,
+escapes y sobrescritura. Trabajar con una base desechable aislada. Ningún afinador accede a
+esa carpeta. Comprobar con centinelas sintéticos que incluso ante fallos no salen secretos.
+
+Fijar copia, índice, configuración y entradas canónicas. Ordenar las componentes restantes por
+HMAC-SHA-256 con la semilla como clave y el id canónico UTF-8 como mensaje. Desempatar por
+bytes del id y asignar componentes enteras. Validar en privado cuotas e intersección vacía de
+familias, preguntas normalizadas y evidencias con desarrollo. Si falla, detener sin resorteo ni
+identificadores en el diagnóstico compartido. Exigir bytes idénticos al permutar las entradas
+sintéticas. La mitad completa usa JSONL versionado, una entrada con su referencia privada por id, en
+orden de bytes UTF-8 del id, JSON canónico RFC 8785, LF tras cada registro incluido el último,
+sin BOM, tiempos ni rutas variables. Rechazar ids duplicados y entradas no canónicas. Cambiar
+una referencia debe cambiar la huella global. El custodio comunica en ambos registros su SHA-256
+global, versión y commit del generador. De lo privado solo se publican huellas SHA-256 en Git.
+
+Antes de medir, tras validar la muestra y declarar el juez, sellar en el prerregistro id distinto
+de v1.2, cuotas, juez v4 y huellas de semilla, generador, copia, índice, configuración, manifiestos
+y programa de decisión. Verificar coincidencia con lo generado. Solo el custodio entrega la mitad
+ciega a la orden acordada de F6-CHAT. Solo devuelve un resumen agregado a la mesa.
 
 Una vez enviada la primera pregunta ciega la mitad queda consumida para cualquier ajuste. La
 única repetición permitida de una réplica inválida pertenece a esa misma medición y se hace
 con idéntica configuración y casos sin exponerlos a los afinadores. Tras el cierre o una fuga,
 cualquier nuevo intento exige otra mitad y otro sello.
 
-Antes de reabrir Codex, Claude verifica y registra la eliminación del volumen PostgreSQL temporal
+Al cerrar la operación, el custodio verifica y registra la eliminación del volumen PostgreSQL temporal
 (incluidos conversations, messages y search_cache), temporales, informes, volcados, registros
-del proceso y trazas. No usar la base compartida de context-mode en la sesión. Si se usa una
+del proceso y trazas. Nunca introducir datos privados en context-mode compartido. Si se usa una
 instancia efímera, destruir también su índice, base y diarios. Borrar copias y respaldos de esa
-sesión o dejarlos bajo custodia del propietario fuera del alcance de los afinadores. Conservar
+sesión o dejarlos bajo custodia independiente fuera del alcance de los afinadores. Conservar
 solo agregados, huellas y acta de limpieza en el proyecto. Nunca borrar la base normal.
 
 ## Decisión

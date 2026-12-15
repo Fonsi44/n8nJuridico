@@ -434,3 +434,13 @@ Las referencias al 2 % del juez v2, T44, T44B y las pruebas de búsqueda local y
 instrumento anterior. Se conservan para interpretar sus informes. Una ejecución nueva con el
 instrumento actual se identifica por revisión y no se mezcla con aquellas series. Esta nota no
 cambia la regla de la beta, su enmienda 2 ni el requisito de sellar el script de veredicto.
+
+### Custodia de F0-BATERIAS antes de generar la mitad ciega (15/12/2026)
+
+Aclaración de la composición en «Alcance» y en la enmienda 2 por orden del propietario.
+La semilla, los ids ciegos y su composición exacta quedan sellados por huella SHA-256.
+Los valores permanecen fuera del repositorio, en poder del custodio independiente.
+La generación privada requiere aprobación expresa del generador tras D33 con versión y
+commit. Se aplica el [protocolo de custodia](../docs/evidencia/2026-12-14-baterias-protocolo.md).
+El sello previo a la medición requiere la muestra validada por el propietario y el juez declarado.
+Esta aclaración conserva los criterios, los tamaños, las tolerancias y el límite de gasto.
