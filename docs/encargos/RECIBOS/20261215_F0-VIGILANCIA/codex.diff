@@ -1,0 +1,172 @@
+diff --git a/eval/run.ts b/eval/run.ts
+index f373319..d703e54 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -558,6 +558,7 @@ type TrazaBusqueda = {
+ };
+ 
+ type Tiempos = { reintentos: number; duracionMs: number };
++type CorteBoe = { motivo: string; caseId?: string } & Partial<Tiempos>;
+ type ResultadoCaso = Tiempos & {
+   detalle?: ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & { veredictoVerificador: boolean | null };
+   veredicto?: Verdict;
+@@ -568,7 +569,10 @@ type ResultadoCaso = Tiempos & {
+ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceConnector): Promise<ResultadoCaso> {
+   const { boe, etapa } = opciones;
+   // El bloqueo frena la cola global, pero no invalida respuestas independientes ya en vuelo.
+-  const bloqueoPropio = () => (boe?.casoBloqueado?.() ?? c.id) === c.id ? boe?.bloqueo() : undefined;
++  const bloqueoPropio = () => {
++    if (boe?.casoBloqueado && boe.casoBloqueado() !== c.id) return undefined;
++    return boe?.bloqueo();
++  };
+   const inicio = performance.now();
+   const progreso = { reintentos: 0 };
+   const tiempos = () => ({ ...progreso, duracionMs: Math.round(performance.now() - inicio) });
+@@ -620,7 +624,7 @@ function resumirDuraciones(ms: number[]) {
+ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+   const cola = validos.entries();
+   const casos: ResultadoCaso[] = [];
+-  let corteBoe: Incidencia | undefined;
++  let corteBoe: ResultadoCaso['corteBoe'];
+   async function trabajar() {
+     // next() asigna cada índice una sola vez, antes de ceder el control al pipeline.
+     while (!corteBoe && opciones.boe?.bloqueo() === undefined) {
+@@ -633,13 +637,17 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector:
+     }
+   }
+   await Promise.all(Array.from({ length: Math.min(opciones.concurrencia ?? 1, validos.length) }, trabajar));
++  // Espera al caso que recibió el corte antes de resolver el diagnóstico de réplica.
++  const bloqueo = opciones.boe?.bloqueo();
++  const corteReplica: CorteBoe | undefined = corteBoe
++    ?? (bloqueo === undefined ? undefined : { motivo: `BOE respondió HTTP ${bloqueo}` });
+   return {
+     veredictos: casos.flatMap(c => c.veredicto ?? []),
+     respuestas: casos.flatMap(c => c.detalle ?? []),
+     erroresPipeline: casos.flatMap(c => c.error ?? []),
+     reintentos: casos.reduce((total, c) => total + c.reintentos, 0),
+     duraciones: resumirDuraciones(casos.map(c => c.duracionMs)),
+-    corteBoe,
++    corteBoe: corteReplica,
+   };
+ }
+ 
+@@ -702,7 +710,7 @@ function resumirBusqueda(resultados: Awaited<ReturnType<typeof evaluarCasos>>, t
+ 
+ function resumirReplica(
+   etapa: Etapa | undefined, resultados: Awaited<ReturnType<typeof evaluarCasos>>, veredictos: Verdict[],
+-  casos: EvalCase[], opciones: NonNullable<Parameters<typeof summarize>[2]>, corteBoe?: Incidencia,
++  casos: EvalCase[], opciones: NonNullable<Parameters<typeof summarize>[2]>, corteBoe?: CorteBoe,
+ ) {
+   if (etapa === 'busqueda') {
+     const resumen = resumirBusqueda(resultados, casos.length);
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index c3bd859..a02be1f 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -1799,6 +1799,106 @@ function bateriaConcurrente(n: number) {
+     JSON.stringify({ ...casoMuestra(0), id: 'caso-' + i, pregunta: 'Pregunta ' + i })).join('\n');
+ }
+ 
++test.each([
++  [429, 1], [429, 3], [403, 1], [403, 3],
++])('HTTP %i antes de buscar invalida el lote con concurrencia %i', async (status, concurrencia) => {
++  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(4));
++  try {
++    const fetch = vi.fn(async () => new Response(null, { status }));
++    const vigilancia = vigilarBoe(fetch, opciones.ahora);
++    const motivo = `BOE respondió HTTP ${status}`;
++    await expect(vigilancia.fetch('https://www.boe.es/')).rejects.toThrow(motivo);
++    const esperar = vi.fn(async () => {});
++    const crearRunQuestion = vi.fn(() => runQuestion);
++
++    const lote = await ejecutarReplicas({ ...opciones, etapa: 'busqueda', concurrencia,
++      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
++      esperar, crearRunQuestion }, 3);
++
++    expect(crearRunQuestion).not.toHaveBeenCalled();
++    expect(runQuestion).not.toHaveBeenCalled();
++    expect(fetch).toHaveBeenCalledTimes(1);
++    expect(esperar).not.toHaveBeenCalled();
++    expect(lote).toMatchObject({ codigoSalida: 2, aprobado: false });
++    expect(lote.informes).toHaveLength(1);
++    const [informe] = lote.informes;
++    expect(informe).toMatchObject({
++      replica: 1, replicas: 3, etapa: 'busqueda', mensaje: motivo, reintentos: 0,
++      respuestas: [], erroresPipeline: [], veredictos: [],
++      resumen: { codigoSalida: 2, erroresTecnicos: 0, duracionMedianaMs: null, duracionP95Ms: null },
++    });
++    expect(informe.corteBoe).toEqual({ motivo });
++    expect((await readdir(dir)).filter(nombre => nombre.includes('-busqueda-r'))).toEqual([informe.archivo]);
++    expect(JSON.parse(await readFile(join(dir, informe.archivo), 'utf8'))).toEqual(JSON.parse(JSON.stringify(informe)));
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test('un corte HTTP externo con la cola en marcha conserva las búsquedas en vuelo', async () => {
++  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(4));
++  const iniciadas = Promise.withResolvers<void>();
++  const bloqueado = Promise.withResolvers<void>();
++  try {
++    const fetch = vi.fn(async () => new Response(null, { status: 403 }));
++    const vigilancia = vigilarBoe(fetch, opciones.ahora);
++    let activas = 0;
++    const ejecutarCaso = vi.fn<RunQuestion>(async (entrada, emitir) => {
++      if (++activas === 2) iniciadas.resolve();
++      await bloqueado.promise;
++      return runQuestion(entrada, emitir);
++    });
++    const pendiente = ejecutarReplicas({ ...opciones, etapa: 'busqueda', concurrencia: 2,
++      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
++      crearRunQuestion: () => ejecutarCaso }, 3);
++
++    await Promise.race([iniciadas.promise, pendiente]);
++    try {
++      await expect(vigilancia.fetch('https://www.boe.es/')).rejects.toThrow('HTTP 403');
++    } finally { bloqueado.resolve(); }
++    const lote = await pendiente;
++    expect(ejecutarCaso).toHaveBeenCalledTimes(2);
++    expect(fetch).toHaveBeenCalledTimes(1);
++    expect(lote.codigoSalida).toBe(2);
++    expect(lote.informes).toHaveLength(1);
++    const [informe] = lote.informes;
++    expect(informe.corteBoe).toEqual({ motivo: 'BOE respondió HTTP 403' });
++    expect(informe.respuestas).toMatchObject([
++      { caseId: 'caso-0', kind: 'answer' }, { caseId: 'caso-1', kind: 'answer' },
++    ]);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test.each([false, true])('la búsqueda completa el lote con vigilancia sana o un 503 recuperable (%s)', async (transitorio) => {
++  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(1));
++  try {
++    const fetch = vi.fn(async () => new Response(null, { status: 200 }));
++    if (transitorio) fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
++    const vigilancia = vigilarBoe(fetch, opciones.ahora);
++    const esperar = vi.fn(async () => {});
++    const ejecutarCaso = vi.fn<RunQuestion>(async (entrada, emitir) => {
++      try {
++        await vigilancia.fetch('https://www.boe.es/');
++      } catch {
++        return abstencion('llm_no_disponible');
++      }
++      return runQuestion(entrada, emitir);
++    });
++
++    const lote = await ejecutarReplicas({ ...opciones, etapa: 'busqueda',
++      boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
++      esperar, crearRunQuestion: () => ejecutarCaso }, 2);
++
++    expect(lote.codigoSalida).toBe(0);
++    expect(lote.informes).toHaveLength(2);
++    expect(fetch).toHaveBeenCalledTimes(transitorio ? 3 : 2);
++    expect(esperar.mock.calls).toEqual(transitorio ? [[1000]] : []);
++    expect(lote.informes.map(informe => informe.resumen.reintentos)).toEqual([transitorio ? 1 : 0, 0]);
++    for (const informe of lote.informes) {
++      expect(informe.corteBoe).toBeUndefined();
++      expect(informe.respuestas).toMatchObject([{ caseId: 'caso-0', kind: 'answer' }]);
++    }
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
+ test('cuatro en vuelo respetan orden, huella, duraciones y barrera entre réplicas', async () => {
+   const { dir, resultado, opciones, runQuestion } = await ejecutar(bateriaConcurrente(8));
+   try {
