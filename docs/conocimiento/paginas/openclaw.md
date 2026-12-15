@@ -45,8 +45,7 @@ actualizado: 2026-12-15
 - Copias de la configuración: `~/.openclaw/openclaw.json.bak` (antes del onboarding) y
   `~/.openclaw/openclaw.json.antes-permisos-20261215` (antes de cambiar los permisos).
 - Para quitar el servicio: `openclaw gateway uninstall`.
-- Para desinstalar: `npm uninstall -g openclaw` y borrar `~/.openclaw` y el wrapper. Antes, mira
-  `install/uninstall.md` en la documentación local.
+- Para desinstalar: `npm uninstall -g openclaw` y borrar `~/.openclaw` y el wrapper (ver `install/uninstall.md`).
 
 ## Pendiente
 
@@ -54,6 +53,6 @@ actualizado: 2026-12-15
   Comparten la cuota de ChatGPT.
 - También tiene que confirmar que el «extra usage» está desactivado y aprobar, si lo quiere, el parte diario. El
   latido está desactivado.
-- El piloto aislado antiguo (`../n8nJuridico-trabajo/direccion-openclaw`, sin comitear) usa el mismo puerto: no hay
-  que abrir su `Iniciar.command`.
+- La instalación privada del piloto (`~/.cache/n8njuridico/direccion-openclaw`) se borró el 15/12. Su código sin
+  comitear sigue en `../n8nJuridico-trabajo/direccion-openclaw`.
 - El prompt de configuración está en `tmp_codex/openclaw/PROMPT.md`, que es local y git lo ignora.
