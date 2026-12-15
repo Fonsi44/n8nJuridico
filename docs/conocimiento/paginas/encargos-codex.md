@@ -1,7 +1,7 @@
 ---
 titulo: Encargos a Codex (ciclo completo)
 fuentes: [AGENTS.md, herramientas/codex.mjs, herramientas/lib/codex.mjs, herramientas/lib/mutacion-web.mjs, web/stryker.config.json, herramientas/carriles.json, herramientas/lib/verificar.mjs, .codex/config.toml, docs/encargos/PLANTILLA_ENCARGO.md, /Users/fonsi/Documents/corpushonduras/09_HERRAMIENTAS/encargar_codex_aux/plantilla_encargo.md]
-actualizado: 2026-12-13
+actualizado: 2026-12-15
 ---
 
 Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra (D7) con las skills
@@ -47,11 +47,11 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
    página o en DECISIONES **después** de integrar. Se exige main limpio salvo recibos. `.projectmem/summary.md` no se versiona.
    El lint rechaza un recibo con otros archivos (scripts incluidos) o sin esa línea.
    Si NO: `preparar <TARJETA>B <mismo-slug>` reutiliza worktree y rama (se niega si son de otra tarjeta o hay cambios fuera de `tmp_codex/`, T59); el ENCARGO lleva los hallazgos.
-6. **Integrar**: `node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <rutas>]` comitea cada tarjeta con
-   su trailer, rebasa en cadena, verifica una vez la punta, exige el 85 % por archivo puntuable, avanza `main` y cierra. A mano solo tras un fallo de git o de D21
-   (nunca de la puerta por archivo), y también con el 85 % de cada archivo antes de `merge --ff-only` y `cerrar`.
-   Ambos `stryker.config.json` los reserva coordinación. Lotes mixtos pasan ambas puertas. Solo web admite omitir el informe del núcleo.
-   `node herramientas/codex.mjs puntuar-web web/<ruta>…` evalúa HEAD con la misma caché por huella web (incluye pruebas y configuración).
-   Decide `web/reports/mutation/mutation.json`. Si falta una ruta puntuable o baja del 85 %, se bloquea el lote.
+6. **Integrar**: `node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <rutas>]` crea commits con trailer,
+   rebasa en cadena, verifica la punta, exige 85 % por archivo puntuable, avanza `main` y cierra. Solo tras fallo de git o D21
+   cabe integrar a mano con el mismo 85 % por archivo antes de `merge --ff-only` y `cerrar`.
+   Coordinación reserva ambos `stryker.config.json`. Lotes mixtos pasan ambas puertas. Solo web puede omitir el informe del núcleo.
+   `node herramientas/codex.mjs puntuar-web web/<ruta>…` evalúa HEAD con caché por huella web (pruebas y configuración incluidas).
+   En `web/reports/mutation/mutation.json` bloquea una ruta exigida ausente, sin mutantes puntuables o bajo el 85 %. Se recalculan los nulos de caché.
 Pararlo: `node <companion> cancel <id>` (ids con `node herramientas/codex.mjs estado`), no matar el Bash.
 Véanse [[codex-broker-vivo]], [[auditoria-cruzada]] (D33) y [[trampas-encargos]].

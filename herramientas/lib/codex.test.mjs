@@ -634,7 +634,7 @@ for (const soloWeb of [true, false]) {
     const a = f.tarjeta(1);
     const ruta = "web/lib/chat/x.ts";
     f.escribir("wt1/" + ruta, "export {};");
-    f.escribir("web.json", JSON.stringify({ files: { "lib/chat/x.ts": { mutants: [] } } }));
+    f.escribir("web.json", JSON.stringify({ files: { "lib/chat/x.ts": { mutants: [{ status: "Killed" }] } } }));
     if (soloWeb) fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
     const r = f.ejecutar(["integrar", a.id, "--autor-claude", ruta], { PRUEBA_SIN_INFORME: "1" });
     assert.equal(r.status, soloWeb ? 0 : 1, r.stdout + r.stderr);
@@ -818,7 +818,12 @@ test("la configuración de Codex copiada al worktree no impide rebasar (skip-wor
   const os = await import("node:os");
   const path = await import("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-codex-"));
-  const g = (cwd, ...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, encoding: "utf8" }).trim();
+  // Solo los subprocesos de este repositorio temporal usan su propio índice y directorio Git.
+  const env = { ...process.env };
+  for (const variable of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).trim().split("\n")) {
+    delete env[variable];
+  }
+  const g = (cwd, ...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, env, encoding: "utf8" }).trim();
   const principal = path.join(dir, "main"); fs.mkdirSync(path.join(principal, ".codex"), { recursive: true });
   g(dir, "init", "-q", "-b", "main", principal);
   fs.writeFileSync(path.join(principal, ".codex/config.toml"), "v1\n"); fs.writeFileSync(path.join(principal, ".codex/hooks.json"), "{}\n");

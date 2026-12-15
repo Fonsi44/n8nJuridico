@@ -28,7 +28,7 @@ export function extraerPuntuaciones(informe) {
 
 export const puntuacionValida = (valor) => valor === null || (typeof valor === "number" && valor >= 0 && valor <= 100);
 
-export function comprobarPuntuaciones(rutas, puntuaciones) {
+export function comprobarPuntuaciones(rutas, puntuaciones, { exigirPuntuables = false } = {}) {
   const fallos = [];
   for (const { tarjeta, ruta } of rutas) {
     const nombre = `${tarjeta} ${ruta}`;
@@ -38,6 +38,7 @@ export function comprobarPuntuaciones(rutas, puntuaciones) {
       continue;
     }
     console.log(`${nombre}: ${puntuacion === null ? "sin mutantes puntuables" : `${puntuacion.toFixed(2)} %`}`);
+    if (exigirPuntuables && puntuacion === null) fallos.push(`${nombre}: sin mutantes puntuables`);
     if (puntuacion !== null && puntuacion < 85) fallos.push(`${nombre}: por debajo del 85 %`);
   }
   if (fallos.length) throw new Error(fallos.join("\n"));
@@ -53,17 +54,19 @@ export function puntuarWeb(rutas, huella, { leer, guardar, mutar }) {
   if (!rutas.length) return;
   const guardadas = leer(huella);
   const puntuaciones = Object.assign(Object.create(null), guardadas);
-  const faltan = [...new Set(rutas.map(({ ruta }) => ruta))].filter((ruta) => !puntuacionValida(puntuaciones[ruta]));
+  const faltan = [...new Set(rutas.map(({ ruta }) => ruta))]
+    .filter((ruta) => puntuaciones[ruta] === null || !puntuacionValida(puntuaciones[ruta]));
   if (faltan.length) {
     const relativas = faltan.map((ruta) => ruta.slice("web/".length));
     const informe = mutar(relativas.map(patronLiteral));
     const nuevas = extraerPuntuaciones(informe);
     for (const ruta of relativas) {
       if (Object.hasOwn(nuevas, ruta)) puntuaciones["web/" + ruta] = nuevas[ruta];
+      else delete puntuaciones["web/" + ruta];
     }
     guardar(huella, puntuaciones);
   }
-  comprobarPuntuaciones(rutas, puntuaciones);
+  comprobarPuntuaciones(rutas, puntuaciones, { exigirPuntuables: true });
 }
 
 export function verificarPuertas(cambios, nucleo, web) {
