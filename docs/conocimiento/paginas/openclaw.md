@@ -24,13 +24,9 @@ actualizado: 2026-12-15
   - Según el soporte de Anthropic, `claude -p` y las aplicaciones de terceros cuentan dentro del límite del plan.
     Esa página llama «paused» a los cambios anunciados.
   - Las condiciones de servicio no se han leído.
-- **Aprobaciones.**
-  - `tools.exec.mode = ask` y `strictInlineEval = true`: cada orden nueva de Codex espera la aprobación del
-    propietario.
-  - El 15/12, en modo `auto`, una escritura pasó con la aprobación del revisor automático. Por eso se pasó a `ask`.
-  - Las aprobaciones locales se guardan en `~/.openclaw/state/openclaw.sqlite` (allowlist y `on-miss`, con
-    denegación por defecto).
-  - Sin comprobar todavía: si el runtime Claude CLI pasa por estas aprobaciones.
+- **Aprobaciones.** Las de OpenClaw por defecto (perfil `full`, `tools.exec` sin fijar): el propietario quiere
+  OpenClaw en modo normal (15/12). La configuración del 15/12 por la mañana (modo `ask`) quedó en
+  `~/.openclaw.respaldo-20261215`.
 
 ## Pruebas del 15/12 (a través del servicio)
 
@@ -42,15 +38,14 @@ actualizado: 2026-12-15
 
 ## Deshacer
 
-- Copias de la configuración: `~/.openclaw/openclaw.json.bak` (antes del onboarding) y
-  `~/.openclaw/openclaw.json.antes-permisos-20261215` (antes de cambiar los permisos).
+- Copia de la instalación anterior: `~/.openclaw.respaldo-20261215`.
 - Para quitar el servicio: `openclaw gateway uninstall`.
 - Para desinstalar: `npm uninstall -g openclaw` y borrar `~/.openclaw` y el wrapper (ver `install/uninstall.md`).
 
 ## Pendiente
 
-- El propietario tiene que decir si OpenClaw reemplaza las mesas de `tmp_codex/` o trabaja a través de ellas.
-  Comparten la cuota de ChatGPT.
+- OpenClaw propone su organización de agentes y qué conservar de las mesas de `tmp_codex/` (prompt en
+  `tmp_codex/openclaw/PROMPT.md`).
 - También tiene que confirmar que el «extra usage» está desactivado y aprobar, si lo quiere, el parte diario. El
   latido está desactivado.
 - La instalación privada del piloto (`~/.cache/n8njuridico/direccion-openclaw`) se borró el 15/12. Su código sin
