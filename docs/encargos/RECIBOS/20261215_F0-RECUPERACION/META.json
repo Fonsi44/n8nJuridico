@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-RECUPERACION",
+  "rama": "codex/f0-recuperacion",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-recuperacion",
+  "base_oid": "f02cba48680ef0ebebe10e71a5d0ff3c1878b38d",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1048,
+  "segundos_despierto": 1048,
+  "lineas_diff": 407,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "ed5989e684a27d74ec71105646b7c331f8b4bcd7ae1ecbfcd3a76a693feaa88f",
+  "fin_utc": "2026-12-15T02:57:18.733Z"
+}
