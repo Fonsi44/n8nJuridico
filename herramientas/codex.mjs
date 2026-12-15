@@ -340,7 +340,7 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, mod
   const meta = {
     tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: base,
     modelo, esfuerzo,
-    exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), segundos_despierto: segundosDespierto, lineas_diff: lineasDiff(diff),
+    exit: rc, vencido, segundos: Math.round((Date.now() - t0) / 1000), segundos_despierto: segundosDespierto, lineas_diff: lineasDiff(diff.toString("utf8")),
     resultado_md: resultadoActual, broker_cerrado: brokerCerrado,
     encargo_sha256: createHash("sha256").update(encargo).digest("hex"), fin_utc: ahora(),
   };
@@ -354,8 +354,9 @@ function estado() {
 }
 
 // Una sola fuente para codex.diff: lo que lanzar guarda y lo que cerrar compara.
+// En bytes (Buffer), nunca como texto: un byte que no es UTF-8 se perdería al guardarlo y al compararlo (A20-01).
 function diffDelIndice(worktree, base) {
-  return execFileSync("git", ["-C", worktree, "diff", "--cached", base], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return execFileSync("git", ["-C", worktree, "diff", "--cached", base], { maxBuffer: 64 * 1024 * 1024 });
 }
 
 function cerrar(tarjeta) {
@@ -375,8 +376,8 @@ function cerrarDevuelto(tarjeta, dir, { worktree, rama, base_oid: base }, revisi
   const reciboDiff = path.join(dir, "codex.diff");
   const motivo = motivoParaNoCerrarDevuelto({
     revision,
-    diffRecibo: fs.existsSync(reciboDiff) ? fs.readFileSync(reciboDiff, "utf8") : null,
-    diffWorktree: estado.existe ? diffDelIndice(worktree, base) : "",
+    diffRecibo: fs.existsSync(reciboDiff) ? fs.readFileSync(reciboDiff) : null,
+    diffWorktree: estado.existe ? diffDelIndice(worktree, base) : Buffer.alloc(0),
     fueraDelIndice: porcelana.split("\n").filter((linea) => linea && linea[1] !== " ").length,
     ramaEnMain: git(RAIZ, "rev-list", "--count", `main..${rama}`) === "0",
     esUltimoRecibo: ultimo === dir,

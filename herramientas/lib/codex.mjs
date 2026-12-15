@@ -240,8 +240,9 @@ export function motivoParaNoCerrarDevuelto({ revision, diffRecibo, diffWorktree,
   if (!ramaEnMain) return "la rama tiene commits que no están en main";
   if (fueraDelIndice > 0) return `${fueraDelIndice} cambios fuera del índice, que el recibo no guarda`;
   if (diffRecibo === null) return "el recibo no tiene codex.diff";
-  if (/^Binary files /m.test(diffWorktree)) return "el diff tiene archivos binarios, que codex.diff no conserva";
-  if (diffWorktree !== diffRecibo) return "el diff del worktree es distinto del codex.diff del recibo";
+  const worktree = Buffer.from(diffWorktree), recibo = Buffer.from(diffRecibo);
+  if (/^Binary files /m.test(worktree.toString("latin1"))) return "el diff tiene archivos binarios, que codex.diff no conserva";
+  if (!worktree.equals(recibo)) return "el diff del worktree es distinto del codex.diff del recibo (se comparan bytes)";
   return null;
 }
 

@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { argumentosClaude, directorioFueraDe, elegirCommits, instruccionPeticion, instruccionRevisor,
-  instruccionTanda, leerRespuesta, leerSalidaJson, leerVeredicto, nombreLibre, referenciasCitadas } from "./lib/auditar-claude.mjs";
+  instruccionTanda, leerRespuesta, leerSalidaJson, leerVeredicto, nombreLibre, recortarAnexo, referenciasCitadas } from "./lib/auditar-claude.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -79,7 +79,8 @@ function anexar(texto, aislado) {
   const resolver = (ref) => { try { return git("rev-parse", "--verify", "--quiet", ref); } catch { return null; } };
   const piezas = [
     ...commits.map((c) => ({ nombre: c, sha: resolver(`${c}^{commit}`), mostrar: (sha) => ["show", "--stat", "--patch", sha],
-      antes: (sha) => `## Archivos que difieren entre ${sha} y HEAD\n${git("diff", "--stat", sha, "HEAD") || "(ninguno)"}\n\n` })),
+      antes: (sha) => `## Archivos que difieren entre ${sha} y la copia que lees\n${git("diff", "--stat", sha) || "(ninguno)"}\n`
+        + `Sin seguimiento: ${git("ls-files", "--others", "--exclude-standard").split("\n").filter(Boolean).join(", ") || "(ninguno)"}\n\n` })),
     ...ramas.map((r) => ({ nombre: r.replace("/", "-"), sha: resolver(`refs/heads/${r}`),
       mostrar: () => ["log", "--stat", "--patch", "--format=commit %H%n%s%n", `main..${r}`] })),
   ];
@@ -92,7 +93,7 @@ function anexar(texto, aislado) {
     // La lista de archivos va delante: el recorte a MAX_ANEXO nunca se la come.
     const texto = (p.antes?.(p.sha) ?? "")
       + execFileSync("git", ["-C", RAIZ, ...p.mostrar(p.sha)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    const cuerpo = texto.length > MAX_ANEXO ? `${texto.slice(0, MAX_ANEXO)}\n[recortado a ${MAX_ANEXO} bytes de ${texto.length}]\n` : texto;
+    const cuerpo = recortarAnexo(texto, MAX_ANEXO);
     const ruta = `anexos/${p.nombre}.patch`;
     fs.writeFileSync(path.join(aislado, ruta), cuerpo);
     return ruta;

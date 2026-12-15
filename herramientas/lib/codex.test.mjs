@@ -890,3 +890,23 @@ test("cerrar retira un devuelto idéntico a su recibo y deja intacto el que tien
   assert.match(r.stderr, /recibo posterior/);
   assert.equal(fs.existsSync(viejo.worktree), true);
 });
+
+test("cerrar compara bytes: un diff con Latin-1 guardado como texto no autoriza el cierre (A20-01)", (t) => {
+  const f = repositorioTemporal(t);
+  const tarjeta = f.tarjeta(4, { revision: false });
+  f.escribir(`${tarjeta.recibo}/REVISION.md`, "integrar la rama: NO\nverificado: NO\n");
+  fs.writeFileSync(path.join(tarjeta.worktree, "src/latin.txt"), Buffer.from([0x63, 0x61, 0xe9, 0x0a]));
+  f.git(tarjeta.worktree, "add", "-A");
+  const bytes = execFileSync("git", ["-C", tarjeta.worktree, "diff", "--cached", f.base], { env: f.env });
+  // un recibo antiguo, escrito como texto UTF-8: el byte 0xE9 se pierde
+  fs.writeFileSync(path.join(f.caja, `${tarjeta.recibo}/codex.diff`), bytes.toString("utf8"));
+  let r = f.ejecutar(["cerrar", tarjeta.id]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /distinto/);
+  assert.equal(fs.existsSync(tarjeta.worktree), true);
+  // con los bytes exactos, sí
+  fs.writeFileSync(path.join(f.caja, `${tarjeta.recibo}/codex.diff`), bytes);
+  r = f.ejecutar(["cerrar", tarjeta.id]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.existsSync(tarjeta.worktree), false);
+});

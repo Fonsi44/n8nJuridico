@@ -123,7 +123,8 @@ export function instruccionPeticion({ repo, anexos = [], ausentes = [], sobrante
   const lista = anexos.length
     ? `En tu directorio de trabajo están los commits y ramas citados, tal como git los resuelve: ${anexos.join(", ")}.
 Úsalos para leer la versión citada; el árbol de ${repo} puede ser posterior. Cada anexo de commit empieza con los
-archivos que difieren entre ese commit y HEAD: los que no salen ahí están igual en el árbol actual.`
+archivos que difieren entre ese commit y la copia que lees (árbol de trabajo, con cambios locales y archivos sin
+seguimiento): los que no salen ahí están igual en esa copia.`
     : `La petición no cita commits ni ramas que git resuelva: lees el árbol actual de ${repo}; dilo si eso no basta.`;
   const sinResolver = (ausentes.length ? `\nGit no resuelve estas referencias citadas: ${ausentes.join(", ")}.` : "")
     + (sobrantes.length ? `\nNo caben en los anexos (tope de 10) y no puedes leer su versión: ${sobrantes.join(", ")}; dilo.` : "");
@@ -146,4 +147,12 @@ export function leerRespuesta(texto) {
     : !veredicto.valido ? "sin veredicto en la última línea"
       : veredicto.p1 > 0 && primera.startsWith("aceptado") ? `«${primera}» con P1=${veredicto.p1}` : null;
   return { primera, veredicto, valido: motivo === null, motivo };
+}
+
+/** Recorta un anexo a `max` bytes UTF-8 sin partir caracteres y avisa del recorte (A20-04). */
+export function recortarAnexo(texto, max) {
+  const bytes = Buffer.byteLength(texto);
+  if (bytes <= max) return texto;
+  const corte = Buffer.from(texto).subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "");
+  return `${corte}\n[recortado a ${max} bytes de ${bytes}]\n`;
 }

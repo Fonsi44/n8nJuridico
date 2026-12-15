@@ -153,3 +153,20 @@ test("peticion: la instrucción exige consultar al advisor y nombra los anexos",
   // con peticiones agrupadas, lo que pasa del tope de anexos se nombra en vez de perderse
   assert.match(instruccionPeticion({ repo: "/r", anexos: ["anexos/a.patch"], sobrantes: ["c0ffee1"] }), /c0ffee1/);
 });
+
+test("peticion: el anexo se recorta por bytes UTF-8 sin partir caracteres (A20-04)", async () => {
+  const { recortarAnexo } = await import("./auditar-claude.mjs");
+  const largo = "á".repeat(300_000); // 600.000 bytes
+  const r = recortarAnexo(largo, 409_600);
+  assert.ok(Buffer.byteLength(r) <= 409_600 + 120, String(Buffer.byteLength(r)));
+  assert.ok(!r.includes("\uFFFD"));
+  assert.match(r, /recortado a 409600 bytes de 600000/);
+  assert.equal(recortarAnexo("corto", 409_600), "corto");
+});
+
+test("peticion: la instrucción dice que la lista compara con la copia que lee, no con HEAD (A20-03)", async () => {
+  const { instruccionPeticion } = await import("./auditar-claude.mjs");
+  const t = instruccionPeticion({ repo: "/r", anexos: ["anexos/a.patch"] });
+  assert.match(t, /copia que lees/);
+  assert.doesNotMatch(t, /y HEAD/);
+});
