@@ -1,0 +1,189 @@
+diff --git a/eval/referencias.ts b/eval/referencias.ts
+index d7bc631..441c22c 100644
+--- a/eval/referencias.ts
++++ b/eval/referencias.ts
+@@ -43,7 +43,8 @@ function crearContratos() {
+     huella, ordinal: z.int().positive(), parrafo: intervalo, cita: intervalo });
+   const sello = { ambito: z.literal('desarrollo'), instantanea: huella };
+   const cabecera = { ...comun, ...sello };
+-  const hechos = z.record(texto, texto);
++  // Zod omite __proto__ al construir el resultado de z.record.
++  const hechos = z.unknown().refine(mapa => !Object.hasOwn(Object(mapa), '__proto__')).pipe(z.record(texto, texto));
+   const soporte = { valor, pasajes: z.array(pasaje).min(1) };
+   const caso = { ...cabecera, regla: texto, hechos, fechaHecho: dia.nullable() };
+   const sinEvidencia = { ...cabecera, pasajes: z.tuple([]) };
+@@ -101,8 +102,16 @@ function exigir(ok: unknown, causa: string): asserts ok {
+   if (!ok) throw new Error(causa);
+ }
+ 
++function proteger<T>(causa: string, obtener: () => T): T {
++  try {
++    return obtener();
++  } catch {
++    throw new Error(causa);
++  }
++}
++
+ function analizar<T>(esquema: z.ZodType<T>, raw: unknown, causa: string): T {
+-  const resultado = esquema.safeParse(raw);
++  const resultado = proteger(causa, () => esquema.safeParse(raw));
+   exigir(resultado.success, causa);
+   return resultado.data;
+ }
+@@ -154,9 +163,10 @@ function elegir(versiones: Version[], p: Pasaje, fecha: string) {
+ }
+ 
+ function prosa(linea: string) {
++  const cabecera = linea.trimStart().normalize('NFC');
+   return linea.trim() && !/[\t|]/.test(linea) && !/^\s*(tabla|cuadro)\b/i.test(linea)
+     && !/^\s*[\d.,%€ +-]+$/.test(linea)
+-    && !/^(año|concepto|fecha|grupo|tramo|importe)\s+(importe|cuantía|tipo|valor|euros)(?![\p{L}\p{M}\p{N}_])/iu.test(linea.trimStart());
++    && !/^(año|concepto|fecha|grupo|tramo|importe)\s+(importe|cuantía|tipo|valor|euros)(?![\p{L}\p{M}\p{N}_])/iu.test(cabecera);
+ }
+ 
+ function cotejar(p: Pasaje, elegida: ReturnType<typeof elegir>) {
+@@ -300,9 +310,10 @@ export async function validarLote(entradas: readonly unknown[], referencias: rea
+   copia: LectorCopia): Promise<ReferenciaValidada[]> {
+   const { sello, publica, privada, revisada, norma, respuesta } = crearContratos();
+   const contexto = analizar(z.object(sello), copia, 'copia');
+-  const inventario = analizar(z.array(norma).min(1), copia.inventario, 'inventario');
+-  const fija = { ...contexto, respuesta, leer: copia.leer.bind(copia), reglas: copia.reglas,
+-    inventario, bloques: new Map<string, Version[]>() };
++  const inventario = analizar(z.array(norma).min(1), proteger('inventario', () => copia.inventario), 'inventario');
++  const leer = proteger('lectura', () => copia.leer.bind(copia));
++  const reglasRaw = proteger('regla', () => copia.reglas);
++  const fija = { ...contexto, respuesta, leer, inventario, reglas: reglasRaw, bloques: new Map<string, Version[]>() };
+   const publicas = indexar(entradas.map(raw => analizar(publica, raw, 'entrada')));
+   const privadas = indexar(referencias.map(raw => analizar(privada, raw, 'referencia')));
+   exigir(publicas.size === privadas.size, 'cantidad');
+diff --git a/tests/eval/referencias.test.ts b/tests/eval/referencias.test.ts
+index 9562a04..d25e42f 100644
+--- a/tests/eval/referencias.test.ts
++++ b/tests/eval/referencias.test.ts
+@@ -135,6 +135,77 @@ test('lector por claves, errores sin datos privados y sello en cada lectura', as
+   await expect(comprobar(ref, copia)).rejects.toThrow(/^lectura$/);
+ });
+ 
++async function esperarErrorSeguro(resultado: Promise<unknown>, mensaje: string) {
++  const error: unknown = await resultado.catch((motivo: unknown) => motivo);
++  expect(error).toBeInstanceOf(Error);
++  expect(error).toMatchObject({ name: 'Error', message: mensaje });
++  expect(Object.getOwnPropertyNames(error).sort()).toEqual(['message', 'stack']);
++  expect(error).not.toHaveProperty('stack', expect.stringContaining('CENTINELA'));
++}
++
++function lanzarDesdeLector(mensaje = 'CENTINELA-MENSAJE'): never {
++  const error = new Error(mensaje, { cause: 'CENTINELA-CAUSA' });
++  error.name = 'CENTINELA-NOMBRE';
++  Object.assign(error, { detalle: 'CENTINELA-DETALLE' });
++  throw error;
++}
++
++test.each([
++  ['ambito', 'copia'], ['instantanea', 'copia'], ['inventario', 'inventario'],
++  ['reglas', 'regla'], ['leer', 'lectura'],
++] as const)('acceso diferido al campo %s del lector', async (campo, causa) => {
++  const copia = lector();
++  Object.defineProperty(copia, campo, { get: lanzarDesdeLector });
++  await esperarErrorSeguro(comprobar(ref, copia), causa);
++});
++
++test.each(['envoltura', 'versión'])('protege la respuesta con lectura diferida en %s', async sitio => {
++  const copia = lector();
++  const respuesta = { ...sello, versiones: [{ ...actual }, vieja] };
++  if (sitio === 'envoltura') Object.defineProperty(respuesta, 'versiones', { get: lanzarDesdeLector });
++  else Object.defineProperty(respuesta.versiones[0]!, 'texto', { get: () => lanzarDesdeLector('vigencia') });
++  copia.leer.mockResolvedValueOnce(respuesta);
++  await esperarErrorSeguro(comprobar(ref, copia), 'copia');
++});
++
++test('distingue el rechazo del lector, la copia inválida y el cotejo posterior', async () => {
++  const copia = lector();
++  copia.leer.mockImplementationOnce(async () => lanzarDesdeLector('copia'));
++  await esperarErrorSeguro(comprobar(ref, copia), 'lectura');
++  copia.leer.mockResolvedValueOnce({ ...sello, versiones: [{ texto: 'CENTINELA' }] });
++  await esperarErrorSeguro(comprobar(ref, copia), 'copia');
++  for (const [soporte, versiones, causa] of [
++    [p, [], 'vigencia'],
++    [{ ...p, huella: 'f'.repeat(64) }, [actual, vieja], 'huella'],
++    [{ ...p, literal: 'CENTINELA' }, [actual, vieja], 'pasaje'],
++  ] as const) {
++    copia.leer.mockResolvedValueOnce({ ...sello, versiones: [...versiones] });
++    await esperarErrorSeguro(comprobar({ ...ref, pasajes: [soporte] }, copia), causa);
++  }
++});
++
++test.each([
++  ['B', null, 'referencia'], [null, 'B', 'regla'],
++  ['B', 'B', 'referencia'], ['B', 'C', 'referencia'],
++] as const)('rechaza __proto__ propio en hechos de referencia (%s) y regla (%s)', async (a, b, causa) => {
++  const mapa = (valor: string | null) => valor === null ? hechos : { ...hechos, ['__proto__']: valor };
++  const raw = { ...ref, hechos: mapa(a) };
++  const copia = lector({ ...regla, hechos: mapa(b) });
++  await esperarErrorSeguro(comprobar(raw, copia), causa);
++  await esperarErrorSeguro(validarLote([entrada], [raw], copia), causa);
++  expect(copia.leer).not.toHaveBeenCalled();
++});
++
++test('conserva claves ordinarias y coteja sus desacuerdos en ambas entradas públicas', async () => {
++  const raw = { ...ref, hechos: { ...hechos, profesion: 'B', constructor: 'C' } };
++  const copia = lector({ ...regla, hechos: raw.hechos });
++  expect(await comprobar(raw, copia)).toEqual(raw);
++  expect(await validarLote([entrada], [raw], copia)).toEqual([raw]);
++  const distinta = { ...raw, hechos: { ...raw.hechos, profesion: 'C' } };
++  await esperarErrorSeguro(comprobar(distinta, copia), 'hechos');
++  await esperarErrorSeguro(validarLote([entrada], [distinta], copia), 'hechos');
++});
++
+ test('regla cerrada sobre los mismos turnos, hechos y dos fechas del hecho', async () => {
+   const r = { ...regla, decision: 'aclarar', fechaHecho: null, campo: 'fechaHecho', filas: [fila(no, q), fila()] };
+   const aclarar = { ...base, hechos, regla: 'r1', decision: 'aclarar', campo: 'fechaHecho',
+@@ -505,6 +576,48 @@ test('la prosa con sangría mantiene bytes originales incluso antes de la cita',
+   expect(await comprobar(raw, lector(regla, [v]))).toEqual(raw);
+ });
+ 
++test.each(['Año Importe', 'Grupo Cuantía', 'Año Cuantía'])('clasifica en NFC y NFD la cabecera %s', async cabecera => {
++  for (const forma of ['NFC', 'NFD'] as const) {
++    for (const margen of ['', '  ']) {
++      for (const [sufijo, esCabecera] of [
++        ['', true], [':', true], ['é', false], ['\u0338', false], ['٢', false], ['_', false], ['𐐀', false],
++        ['\tprosa', true], ['| prosa', true],
++      ] as const) {
++        const linea = (margen + cabecera + sufijo).normalize(forma);
++        const v = version(true, linea);
++        const soporte = pasaje(v, linea);
++        const raw = { ...ref, pasajes: [soporte] };
++        const resultado = comprobar(raw, lector({ ...regla, filas: [fila(si, soporte)] }, [v]));
++        if (esCabecera) await expect(resultado, `${forma} ${JSON.stringify(linea)}`).rejects.toThrow(/^parrafo$/);
++        else await expect(resultado, `${forma} ${JSON.stringify(linea)}`).resolves.toEqual(raw);
++      }
++    }
++  }
++});
++
++test('la prosa NFD exige literal, intervalos y huella de sus bytes originales', async () => {
++  const crearSoporte = (forma: 'NFC' | 'NFD') => {
++    const margen = '  Año '.normalize(forma);
++    const literal = 'Cuantíaé válida.'.normalize(forma);
++    const linea = margen + literal;
++    const v = version(true, linea);
++    const soporte = pasaje(v, linea);
++    const cita = [soporte.parrafo[0]! + Buffer.byteLength(margen), soporte.parrafo[1]!];
++    return { v, soporte: { ...soporte, literal, cita } };
++  };
++  const { v, soporte } = crearSoporte('NFD');
++  const nfc = crearSoporte('NFC').soporte;
++  const raw = { ...ref, pasajes: [soporte] };
++  const copia = lector({ ...regla, filas: [fila(si, soporte)] }, [v]);
++  expect(await comprobar(raw, copia)).toEqual(raw);
++  for (const [campo, causa] of [
++    ['literal', 'pasaje'], ['cita', 'pasaje'], ['parrafo', 'parrafo'], ['huella', 'huella'],
++  ] as const) {
++    expect(nfc[campo]).not.toEqual(soporte[campo]);
++    await esperarErrorSeguro(comprobar({ ...ref, pasajes: [{ ...soporte, [campo]: nfc[campo] }] }, copia), causa);
++  }
++});
++
+ test.each(['', '  '])('clasifica las etiquetas completas y conserva el ancla con margen "%s"', async margen => {
+   for (const [sufijo, cabecera] of [
+     ['', true], [':', true], ['.', true], ['—', true], ['ada por el tribunal.', false],
