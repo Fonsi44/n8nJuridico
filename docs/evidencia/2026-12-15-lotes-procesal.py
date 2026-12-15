@@ -19,6 +19,19 @@ def reemplazo(texto, antes, despues):
     return texto.replace(antes, despues)
 
 
+def separar(consulta):
+    # Separar en la copia original, antes de convertir LF en espacios.
+    consulta = reemplazo(consulta, "lower(v->>'text')",
+        r"lower(substr(v->>'text', nullif(strpos(v->>'text', E'\n'),0)+1))")
+    consulta = reemplazo(consulta, "texto_n\n FROM", r"""texto_n,
+ trim(regexp_replace(lower(split_part(v->>'text',E'\n',1)),'[[:space:]]+',' ','g')) linea
+ FROM""")
+    inicio = consulta.index(" regexp_replace(case when left(texto_n")
+    fin = consulta.index(" cuerpo from partes", inicio)
+    return consulta[:inicio] + r""" regexp_replace(linea,'^artículo [0-9]+[.)] *','') cabecera,
+ regexp_replace(case when linea ~ '^artículo [0-9]+[.)]' then coalesce(texto_n,'') else '' end,'^[0-9]+[.)] +','')""" + consulta[fin:]
+
+
 def generar():
     ruta = Path(__file__).with_name("2026-12-14-ampliacion-procesal.sql")
     datos = ruta.read_bytes()
@@ -30,6 +43,22 @@ def generar():
     consulta = reemplazo(consulta, "bool_and(coalesce(rubrica ~ patron or cuerpo ~ patron,false))",
                           "bool_and(coalesce(cuerpo ~ patron,false))")
     consulta = reemplazo(consulta, "NULL,'penal',NULL)),", "NULL,NULL,'penal')),")
+    consulta = reemplazo(consulta, "NULL,NULL,'penal')),", """NULL,NULL,'penal'),
+ (15,false,'Otra materia','Arancel',NULL,'actuaciones'),
+ (16,false,'Vista oral','Otra materia',NULL,'actuaciones'),
+ (17,false,'Vista oral','Vista oral','actuaciones',NULL),
+ (18,false,'Vista oral',NULL,NULL,'actuaciones')),""")
+    consulta = reemplazo(consulta, "'text','Artículo 1. 1. '", r"""'text',case
+ when id=18 then 'Artículo 1. Vista oral. '
+ when id in (15,16,17) then E'Artículo 1. Vista oral.\n1. '
+ else E'Artículo 1.\n1. ' end""")
+    consulta = separar(consulta)
+    consulta = reemplazo(consulta, "bool_or(rubrica ~ patron or cuerpo ~ patron)",
+                          "bool_or(rubrica ~ patron or cabecera ~ patron or cuerpo ~ patron)")
+    consulta = reemplazo(consulta, "bool_or(rubrica ~ p or cuerpo ~ p)",
+                          "bool_or(rubrica ~ p or cabecera ~ p or cuerpo ~ p)")
+    consulta = reemplazo(consulta, "block_id,f,bool_and", "block_id,f,count(*) versiones,bool_and")
+    consulta = reemplazo(consulta, "block_id,\n string_agg", "block_id,max(versiones) versiones,\n string_agg")
     for i in range(LOTES):
         lote = reemplazo(consulta, " AND baja <= '2026-12-14'),",
                          f" AND baja <= '2026-12-14' AND get_byte(decode(md5(doc_id),'hex'),0)%32={i}),")
@@ -38,7 +67,7 @@ SELECT json_build_array({i},n,aciertos,
  (SELECT count(DISTINCT doc_id) FROM reales WHERE estable IS NOT NULL),
  (SELECT count(*) FROM reales WHERE estable IS NOT NULL),
  (SELECT count(*) FROM reales),
- coalesce((SELECT json_agg(json_build_array(r.doc_id,r.block_id,r.estable,r.parcial,m.ids)
+ coalesce((SELECT json_agg(json_build_array(r.doc_id,r.block_id,r.estable,r.parcial,m.ids,r.versiones)
                            ORDER BY r.doc_id,r.block_id)
            FROM reales r LEFT JOIN m ON m.doc_id=r.doc_id),'[]'::json))
 FROM controles;"""
@@ -64,13 +93,14 @@ def validar(lineas, estado):
         numero, n, aciertos, documentos, cantidad, longitud, detalles = fila
         exigir(all(type(v) is int for v in fila[:6]), "tipo de recuento")
         exigir(i < LOTES and numero == i, "orden o repetición de lote")
-        exigir(n == aciertos == 14, "controles")
+        exigir(n == aciertos == 18, "controles")
         exigir(type(detalles) is list and len(detalles) == longitud, "detalle ausente")
         docs = set()
         cuenta = 0
         for detalle in detalles:
-            exigir(type(detalle) is list and len(detalle) == 5, "forma del detalle")
-            doc, bloque, estable, parcial, ids = detalle
+            exigir(type(detalle) is list and len(detalle) == 6, "forma del detalle")
+            doc, bloque, estable, parcial, ids, versiones = detalle
+            exigir(type(versiones) is int and versiones > 0, "redacciones")
             exigir(all(type(v) is str and v.strip() for v in (doc, bloque)), "identidad")
             exigir(hashlib.md5(doc.encode()).digest()[0] % LOTES == i, "documento fuera de lote")
             exigir((doc, bloque) not in bloques, "bloque duplicado")

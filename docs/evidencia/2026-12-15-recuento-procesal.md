@@ -18,7 +18,12 @@ seis bloques estables y un bloque adicional con señal exclusivamente parcial. S
 | BOE-A-2003-21104 | a75 | resoluciones | — | [] |
 
 Este inventario precede a la doble revisión del [protocolo de ampliación](2026-12-14-ampliacion-procesal.md).
-No asigna materias, capacidad, cuotas ni casos. La estabilidad atañe a la señal automática del cuerpo.
+No asigna materias, capacidad, cuotas ni casos. La atribución inicial al cuerpo era errónea.
+En a43, a4, a50 y a75 la señal salía de la rúbrica incluida en la primera línea del texto.
+Solo a192 entre las seis filas marcadas estables tenía más de una redacción. Se retira la
+clasificación de estabilidad de esta salida. Se conserva para reproducir el error en 1ef63f4
+con el generador y la orden de aquella revisión. El recuento corregido requiere repetir el
+ensayo tras separar las líneas antes de normalizar espacios.
 
 ## Identidad de la copia
 

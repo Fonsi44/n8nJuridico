@@ -30,6 +30,11 @@ resolveVigencia o funciones de selección del producto. Control sintético oblig
 redacciones y la víspera y el día del cambio. Forzar al buscador a devolver la anterior debe
 bajar su grado sin alterar la referencia independiente.
 
+La selección independiente comparte los datos de ingesta del producto. No detecta por sí
+sola un error en la copia. Exigir como soporte de cada acto modificador o derogatorio el
+identificador BOE, el pasaje oficial y su efecto fechado, con cotejo del XML oficial de origen
+antes de admitir la regla. Si falta ese respaldo, la referencia sigue sin acreditar.
+
 En [versionText](../../src/sources/boe/parse.ts) el separador es LF y cada párrafo ya tiene espacios
 compactados. Una fila de tabla también puede ocupar una línea. Definimos el párrafo de evaluación
 como una línea no vacía de la redacción normalizada y conservamos su texto íntegro. La copia

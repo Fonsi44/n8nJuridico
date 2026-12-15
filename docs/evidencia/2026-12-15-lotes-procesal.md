@@ -5,6 +5,20 @@ dictamen agrupado del 14/12, requiere nueva auditoría antes de ejecutar sobre l
 el [SQL original](2026-12-14-ampliacion-procesal.sql) sin modificaciones. No aplica cuotas ni genera
 casos. D30 sigue vigente.
 
+## Corrección del dictamen 014131
+
+La edición de 1ef63f4 atribuía al cuerpo coincidencias de la rúbrica integrada en el texto.
+Separar la primera línea por LF antes de compactar espacios. Para computar cuerpo exigir
+encabezado de artículo numerado y LF. Usar lo posterior al primer LF y retirar el número de
+apartado inicial. La columna de título y la primera línea solo pueden contribuir señales
+parciales y exclusiones previas. En textos sin esa estructura se pierde sensibilidad.
+Persisten posibles rúbricas partidas en varias líneas. Revisar cada hallazgo sobre la copia.
+
+Los controles 15 a 18 cubren rúbrica incrustada común con dos cuerpos de otra materia, un solo
+cuerpo positivo, dos positivos y una única línea sin cuerpo identificable. Se publicará el número
+de redacciones por bloque. Una versión única permite cotejar la señal, sin contraste temporal.
+El sexto elemento de cada detalle cuenta redacciones elegibles antes de agregar las familias.
+
 ## Criterio previo
 
 La rúbrica común de un bloque puede aparecer aunque el cuerpo cambie de materia entre redacciones.
@@ -33,14 +47,14 @@ completo ante cualquier rechazo o si falta el cierre satisfactorio de la transac
 
 | Artefacto | SHA-256 |
 | --- | --- |
-| Generador | af6bad2d377242726edcb561c8640b1f53c4ccba45d926aa2c3b3e45b0a21515 |
-| Salida de la orden sql | 7bd9b30b658fc4dcd7d1da5f338c8c5d5c892e53c05afe30e05a167c00b5b857 |
+| Generador | 2f9ae51f39bb329b679af47fc661a65e50d7a8f717b627d425b738d3984ab93b |
+| Salida de la orden sql | d953c88424f06f2c981c2a6e59ef7327960f0dad8daa07530c85badb74a66de1 |
 
 ## Controles sin corpus
 
 Postgres efímero del envoltorio, dos tablas temporales y un documento sintético de título civil,
 con dos bloques de una versión. El primero empieza por «Vista oral». El segundo solo menciona
-«Libertad provisional» en la rúbrica. Se obtuvieron 14/14 controles en cada uno de los 32 lotes,
+«Libertad provisional» en la rúbrica. Se obtuvieron 18/18 controles en cada uno de los 32 lotes,
 un documento estable, un bloque estable de actuaciones y uno solo parcial de penal. No se conoce
 aún la duración en la copia completa.
 
@@ -53,10 +67,10 @@ import runpy
 from copy import deepcopy
 
 validar = runpy.run_path("docs/evidencia/2026-12-15-lotes-procesal.py")["validar"]
-filas = [[i, 14, 14, 0, 0, 0, []] for i in range(32)]
-a = ["sintetico", "a", "actuaciones", None, [1]]
-b = ["sintetico", "b", None, "penal", [1]]
-filas[5] = [5, 14, 14, 1, 1, 2, [a, b]]
+filas = [[i, 18, 18, 0, 0, 0, []] for i in range(32)]
+a = ["sintetico", "a", "actuaciones", None, [1], 1]
+b = ["sintetico", "b", None, "penal", [1], 1]
+filas[5] = [5, 18, 18, 1, 1, 2, [a, b]]
 assert validar(map(json.dumps, filas), 0) == {
     "documentos_estables": 1, "bloques_estables": 1, "solo_parciales": 1}
 
@@ -76,7 +90,7 @@ for ruta, valor in [
     ([5, 0], 4), ([5, 2], 13), ([5, 3], 2), ([5, 4], 2),
     ([5, 6], [a]), ([5, 6, 1, 1], "a"), ([5, 6, 0, 4], None),
     ([5, 6, 0, 4], [6]), ([5, 6, 0, 4], [2]), ([5, 6, 1, 2], "penal"),
-    ([5, 6, 0, 0], "otro-documento"),
+    ([5, 6, 0, 0], "otro-documento"), ([5, 6, 0, 5], 0), ([5, 6, 0, 5], True),
 ]:
     copia = deepcopy(filas)
     destino = copia
@@ -108,11 +122,38 @@ assert not decisivo(lambda f: por_fecha(f)[1], ["2020-01-01", "2020-01-02"])
 assert not decisivo(lambda f: ("plazo_dias", 10), fechas)
 ```
 
-## Ejecución en la copia de desarrollo
+## Reproducción sintética
 
-Desde la raíz, el límite de tiempo se aplica dentro del contenedor directamente a psql.
-Cada sentencia conserva el límite de 60 segundos de la transacción de solo lectura.
-El estado de docker exec propaga el de timeout y también invalida el intento si falla Docker.
+Desde la raíz, el envoltorio aporta la base efímera. Se espera un documento estable con un
+bloque estable de actuaciones y otro exclusivamente parcial de penal. El validador exige los
+18 aciertos en cada uno de los 32 lotes.
+
+```sh
+set -eu
+d=$(mktemp -d tmp_codex/salidas/fase0/sintetico.XXXXXXXX)
+echo "$d"
+p=docs/evidencia/2026-12-15-lotes-procesal.py
+git rev-parse HEAD > "$d/revision"
+python3 "$p" sql > "$d/procesal.sql"
+test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = 2f9ae51f39bb329b679af47fc661a65e50d7a8f717b627d425b738d3984ab93b
+test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = d953c88424f06f2c981c2a6e59ef7327960f0dad8daa07530c85badb74a66de1
+cat > "$d/sintetico.sql" <<'EOF'
+CREATE TEMP TABLE source_docs (doc_id text,source text,metadata jsonb);
+CREATE TEMP TABLE source_blocks (doc_id text,block_id text,source text,titulo text,versions jsonb);
+INSERT INTO source_docs SELECT 'sintetico','boe','{"titulo":"Ley civil","fechaDerogacion":"2002-01-01","anulada":"false","vigenciaAgotada":"false","ambito":"Estatal","rango":"Ley"}'::jsonb;
+INSERT INTO source_blocks SELECT 'sintetico',id,'boe',titulo,jsonb_build_array(jsonb_build_object('fechaPublicacion','2001-01-01','fechaVigencia','2001-01-01','text',E'Artículo 1.\n'||cuerpo || repeat(' sintético',12)))
+FROM (VALUES ('a','Artículo 1.','Vista oral'),('b','Artículo 2. Libertad provisional','Otra cuestión')) s(id,titulo,cuerpo);
+EOF
+cat "$d/procesal.sql" >>"$d/sintetico.sql"
+rc=0
+timeout -k 8 280 node herramientas/verificar.mjs producto bash -c 'test "$N8N_VERIFICAR" = 1 && test -n "$DATABASE_URL" && psql -XAtq -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f "$1"' _ "$d/sintetico.sql" >"$d/sintetico.jsonl" 2>"$d/sintetico.err" || rc=$?
+python3 "$p" validar "$rc" < "$d/sintetico.jsonl"
+```
+
+## Ejecución en desarrollo
+
+El límite de 280 segundos se aplica dentro del contenedor directamente a psql. Cada sentencia
+conserva el límite de 60 segundos de la transacción de solo lectura.
 
 ```sh
 set -eu
@@ -121,8 +162,8 @@ echo "$d"
 p=docs/evidencia/2026-12-15-lotes-procesal.py
 git rev-parse HEAD > "$d/revision"
 python3 "$p" sql > "$d/procesal.sql"
-test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = af6bad2d377242726edcb561c8640b1f53c4ccba45d926aa2c3b3e45b0a21515
-test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = 7bd9b30b658fc4dcd7d1da5f338c8c5d5c892e53c05afe30e05a167c00b5b857
+test "$(shasum -a 256 "$p" | cut -d' ' -f1)" = 2f9ae51f39bb329b679af47fc661a65e50d7a8f717b627d425b738d3984ab93b
+test "$(shasum -a 256 "$d/procesal.sql" | cut -d' ' -f1)" = d953c88424f06f2c981c2a6e59ef7327960f0dad8daa07530c85badb74a66de1
 rc=0
 docker exec -i -e PGCLIENTENCODING=UTF8 n8njuridico-db-1 timeout -k 8 280 psql -XAtq -v ON_ERROR_STOP=1 -U chat -d chat < "$d/procesal.sql" > "$d/salida.jsonl" 2> "$d/error" || rc=$?
 echo "$rc" > "$d/estado"
@@ -130,25 +171,30 @@ python3 "$p" validar "$rc" < "$d/salida.jsonl" > "$d/validacion"
 shasum -a 256 "$d/salida.jsonl"
 ```
 
-## Reproducción del ensayo sintético
+## Contraste del piloto del 14 de diciembre
 
-Desde la raíz en un directorio de salidas de prueba, sin conexión a la copia de desarrollo.
-El envoltorio aporta la base efímera. Las tablas temporales preceden a la transacción.
+Solo las 52 claves de la [extracción histórica](2026-12-14-contraste-penal.md), verificadas por
+huella. Los índices 0 a 5 son las señales adicionales y 6 a 51 el grupo por título. Conservar
+el orden del insumo. Para cada índice publicar número de versiones, señal de rúbrica y señal
+de cuerpo en todas las versiones, sin divulgar texto ni claves. Cualquier fallo invalida la salida.
 
 ```sh
 set -eu
-d="$PWD/tmp_codex/salidas/fase0"
-p=docs/evidencia/2026-12-15-lotes-procesal.py
-python3 "$p" sql > "$d/procesal.sql"
-cat > "$d/sintetico.sql" <<'EOF'
-CREATE TEMP TABLE source_docs (doc_id text,source text,metadata jsonb);
-CREATE TEMP TABLE source_blocks (doc_id text,block_id text,source text,titulo text,versions jsonb);
-INSERT INTO source_docs SELECT 'sintetico','boe','{"titulo":"Ley civil","fechaDerogacion":"2002-01-01","anulada":"false","vigenciaAgotada":"false","ambito":"Estatal","rango":"Ley"}'::jsonb;
-INSERT INTO source_blocks SELECT 'sintetico',id,'boe',titulo,jsonb_build_array(jsonb_build_object('fechaPublicacion','2001-01-01','fechaVigencia','2001-01-01','text',cuerpo || repeat(' sintético',12)))
-FROM (VALUES ('a','Artículo 1.','Vista oral'),('b','Artículo 2. Libertad provisional','Otra cuestión')) s(id,titulo,cuerpo);
-EOF
-cat "$d/procesal.sql" >>"$d/sintetico.sql"
-rc=0
-timeout -k 8 280 node herramientas/verificar.mjs producto bash -c 'test "$N8N_VERIFICAR" = 1 && test -n "$DATABASE_URL" && psql -XAtq -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f tmp_codex/salidas/fase0/sintetico.sql' >"$d/sintetico.jsonl" 2>"$d/sintetico.err" || rc=$?
-python3 "$p" validar "$rc" < "$d/sintetico.jsonl"
+d=$(mktemp -d tmp_codex/salidas/fase0/piloto.XXXXXXXX)
+echo "$d"
+python3 docs/evidencia/2026-12-15-revisar-piloto.py < tmp_codex/salidas/coord-relevo/penal52.jsonl > "$d/piloto.sql"
+test "$(shasum -a 256 "$d/piloto.sql" | cut -d' ' -f1)" = 58d649facc7221fc7d6e92d5887c1e5b1ed425f57597ab651c2f7914ef62439c
+docker exec -i -e PGCLIENTENCODING=UTF8 n8njuridico-db-1 timeout -k 8 280 psql -XAtq -v ON_ERROR_STOP=1 -U chat -d chat < "$d/piloto.sql" > "$d/salida"
+python3 - "$d/salida" <<'PY'
+from pathlib import Path
+import sys
+filas = Path(sys.argv[1]).read_text().splitlines()
+if len(filas) != 52:
+    raise ValueError("faltan filas")
+for i, fila in enumerate(filas):
+    indice, n, titulo, cuerpo = fila.split("|")
+    if int(indice) != i or int(n) < 1 or titulo not in ("t","f") or cuerpo not in ("t","f"):
+        raise ValueError("resultado inválido")
+PY
+shasum -a 256 "$d/salida"
 ```
