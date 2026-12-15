@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-VIGILANCIAE",
+  "rama": "codex/f0-vigilancia",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-vigilancia",
+  "base_oid": "9d547063707642397941ebea3327180f338236f0",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1167,
+  "segundos_despierto": 1167,
+  "lineas_diff": 755,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "f5ca91300bad678c9bca9164dabd4bcf8195724b3d727661800dc978144b13b9",
+  "fin_utc": "2026-12-15T03:54:14.327Z"
+}
