@@ -28,11 +28,12 @@ def sintetico(filas):
     exigir([d for fila in filas for d in fila[6]] == [
         ["sintetico", "a", "actuaciones", None, [1], 2, False],
         ["sintetico", "b", None, "penal", [1], 1, False],
+        ["sintetico", "c", "actuaciones", None, [1], 2, False],
     ], "faltan el estable o el parcial sintéticos")
     exigir([d for fila in filas for d in fila[10]] == [
-        ["sintetico", "a", 1], ["sintetico", "b", 1]
-    ], "dos publicaciones con el mismo inicio deben contar una vigencia")
-    exigir(sum(f[9] for f in filas) == 3, "denominador sintético")
+        ["sintetico", "a", 1], ["sintetico", "b", 1], ["sintetico", "c", 2]
+    ], "recuento incorrecto de inicios por bloque")
+    exigir(sum(f[9] for f in filas) == 5, "denominador sintético")
 
 
 def validar(lineas, estado, prueba):
@@ -57,6 +58,8 @@ def validar(lineas, estado, prueba):
     resumen["estables_varias_filas"] = resumen.pop("estables_multiversion")
     resumen["estables_varios_inicios"] = multiples
     resumen["elegibles"] = sum(f[9] for f in filas)
+    if prueba:
+        exigir(resumen["estables_varios_inicios"] == 1, "falta contraste temporal estable")
     return resumen
 
 

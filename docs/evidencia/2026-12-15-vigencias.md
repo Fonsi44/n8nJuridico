@@ -15,8 +15,10 @@ y huella antes de interpretar. No se repite el piloto ni se cambian cuotas.
 
 ## Controles en Postgres efímero
 
-Para #0204 exigir los dos bloques completos, incluido el grupo de cada uno, un inicio por
-bloque y tres redacciones. Alterar después la salida para comprobar que falla en cinco casos.
+Para #0204 y #0205 exigir tres bloques y cinco redacciones. El estable a tiene dos
+publicaciones con un inicio común. El parcial b tiene un inicio. El estable c tiene dos
+inicios distintos y debe contribuir una vez al agregado de contraste temporal. Comprobar
+que se rechaza también la sustitución de todos los recuentos por la constante uno.
 
 ```sh
 set -eu
@@ -30,6 +32,10 @@ cat >> "$d/sintetico.sql" <<'EOF'
 UPDATE source_blocks SET versions = versions ||
  jsonb_build_array((versions->0) || '{"fechaPublicacion":"2001-02-01"}'::jsonb)
  WHERE block_id='a';
+INSERT INTO source_blocks
+ SELECT doc_id,'c',source,'Artículo 3.',jsonb_build_array(versions->0,
+ (versions->0) || '{"fechaPublicacion":"2001-02-01","fechaVigencia":"2001-02-01"}'::jsonb)
+ FROM source_blocks WHERE block_id='a';
 EOF
 cat "$d/procesal.sql" >>"$d/sintetico.sql"
 rc=0
@@ -38,9 +44,12 @@ python3 "$p" sintetico "$rc" < "$d/sintetico.jsonl"
 python3 - "$p" "$d/sintetico.jsonl" <<'PY'
 import json, runpy, sys
 validar = runpy.run_path(sys.argv[1])["validar"]
-for modo in ("sin bloques", "dos inicios", "otro denominador", "otro grupo", "psql fallido"):
+for modo in ("todos a uno", "sin bloques", "dos inicios", "otro denominador", "otro grupo", "psql fallido"):
     filas = [json.loads(l) for l in open(sys.argv[2])]
     f = filas[5]
+    if modo == "todos a uno":
+        for clave in f[10]:
+            clave[2] = 1
     if modo == "sin bloques":
         f[3:7], f[10] = [0, 0, 0, []], []
     if modo == "dos inicios":
@@ -93,6 +102,11 @@ shasum -a 256 "$d/salida.jsonl"
 identidad antes y después coinciden con el [inventario](2026-12-15-recuento-corregido.md).
 Los nueve campos históricos se conservan en cada lote. El control de Postgres efímero
 pasó y las cinco alteraciones fueron rechazadas.
+
+En el control ampliado de #0205, Postgres efímero devolvió cinco redacciones elegibles,
+dos estables con varias filas y exactamente uno con varios inicios. Las seis alteraciones
+fallaron, incluida la constante uno. Se mantuvo la huella del SQL y se validaron otra vez
+los lotes guardados sin consultar de nuevo la copia.
 
 SHA-256 de la salida `99e85bf721dcf6feb81ccb970e1924b5f5a62adea78f88d7d7547e5bc65def83`.
 

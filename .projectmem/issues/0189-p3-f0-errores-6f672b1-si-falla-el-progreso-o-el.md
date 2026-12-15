@@ -1,0 +1,4 @@
+# #0189 P3. F0-ERRORES (6f672b1). Si falla el progreso o el modelo y stderr.write lanza al registrar, abstainOnError propaga la excepción de stderr y eval/run.ts:607 guarda su mensaje en vez del motivo fijo «Error interno del pipeline». Reproducido con runQuestion, emit que lanza en planning y stderr simulado. Falta aislar el registro como en chat.ts.
+
+- 2026-12-15T00:56:33Z `issue`: P3. F0-ERRORES (6f672b1). Si falla el progreso o el modelo y stderr.write lanza al registrar, abstainOnError propaga la excepción de stderr y eval/run.ts:607 guarda su mensaje en vez del motivo fijo «Error interno del pipeline». Reproducido con runQuestion, emit que lanza en planning y stderr simulado. Falta aislar el registro como en chat.ts. [src/pipeline/run.ts:343]
+- 2026-12-15T01:59:33Z `fix`: da37e58 protege el error público al fallar el registro. 145 pruebas focales y 252 de 268 mutantes muertos.
