@@ -51,6 +51,9 @@ export function createPgSpendStore(pool: Pool, onCharge?: (micros: bigint) => vo
     if (!Array.isArray(charges)) throw new Error('Falta confirmar la llamada y sus cargos');
     // La colección recibida no debe decidir qué cargos llegan al libro.
     const length = charges.length;
+    if (!Number.isInteger(length) || length < 0 || length > 0xffff_ffff) {
+      throw new Error('Falta confirmar la llamada y sus cargos');
+    }
     const values = [];
     for (let i = 0; i < length; i++) {
       const { provider, model, inTok, outTok, eur } = charges[i]!;
