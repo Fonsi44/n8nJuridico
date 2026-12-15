@@ -66,6 +66,15 @@ mostrará ambas formas con hechos de desarrollo para que el propietario valore e
 6. Los canarios exigen una referencia imposible. Comprobar antes del lote que el juez rechaza el
    borrador de oro, la cita corrupta y la abstención en cada uno. Si falla el control, detenerse.
 
+## Referencia por párrafo y medición de búsqueda
+
+El [contrato de recuperación del 15/12](2026-12-15-baterias-recuperacion.md) desarrolla los pasos
+2 y 5. Exige para cada evidencia el artículo, el párrafo y la cita literal esperados, con vigencia y
+posiciones comprobadas sobre la copia. Antes de aceptar el censo, comprobar en cada mitad la
+presencia de artículos con número ≥ 1000, importes, fechas y combinaciones que puedan confundirse.
+Son etiquetas transversales de los mismos 600 ordinarios. Separar las mediciones de búsqueda y
+respuesta y reservar la comparación con el oráculo para desarrollo.
+
 ## Custodia y muestra
 
 Codex prepara el generador versionado en el repositorio y pruebas sintéticas. D33 lo audita

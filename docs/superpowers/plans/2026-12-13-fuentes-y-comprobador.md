@@ -59,6 +59,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   **Auditoría de Claude (14/12): se devuelve y se parte en dos.** F0-BATERIAS queda como la batería del chat sobre
   el BOE para F6-CHAT (600 casos ciegos con conclusión calculada desde la copia, enmienda 2 de la regla de la beta).
   Las respuestas oficiales, el juez de otra familia, los pares sin oráculo y los lectores pasan a F0-RAZONAMIENTO.
+  El [contrato del 15/12](../../evidencia/2026-12-15-baterias-recuperacion.md) añade artículo,
+  párrafo y cita literal esperados y separa la búsqueda del diagnóstico con oráculo en desarrollo.
   Segunda auditoría (14/12, sobre c807b5d): criterios conformes; se devuelve por la custodia (temporal, con semilla
   del propietario), el generador en el repo, la viabilidad por cruce y los errores técnicos frente a #0009.
 - **F0-RAZONAMIENTO**: la validación del razonamiento jurídico de F0-BATERIAS (DGT y DGSJFP como referencia, juez
@@ -155,6 +157,8 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
   artículo y redactor Sonnet 5.5 frente a Haiku. La primera entrega conserva la procedencia y la huella de cada
   redacción previa al verificador. La tarjeta queda abierta hasta los tres ensayos independientes y sellados.
   El [embudo tras T66](../../evidencia/2026-12-14-embudo-t66.md) fija el orden de trabajo del 14/12.
+  El propietario añade el 15/12 las cinco [palancas de recuperación](../../evidencia/2026-12-15-cola-recuperacion.md)
+  a la cola de Fase 2. Se contrastan por separado y con su regla comiteada antes de medir cada una.
   Primero se ensaya el orden de artículos. F4-PALANCAS entera tiene un tope de 200 USD (170 €). El de 35 € queda sustituido. Gasto real máximo por palanca:
   artículo 10 €, Sonnet con su control 60 €, híbrida 15 € (D9, A16-08). Solo las preguntas públicas de la
   batería de desarrollo se pueden enviar al dominio global de OpenAI en la medición híbrida. Véanse D12 y E5-DESPLIEGUE.

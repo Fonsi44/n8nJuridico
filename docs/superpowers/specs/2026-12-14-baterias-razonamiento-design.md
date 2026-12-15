@@ -15,6 +15,11 @@ fuera de la máquina. La mitad ciega solo se genera tras congelar la configuraci
 los equipos de ajuste solo reciben desarrollo. La [comprobación aritmética](../../evidencia/2026-12-14-baterias-controles.md)
 permite auditar cuotas y fronteras sin construir preguntas.
 
+Desde el 15/12, por indicación del propietario, cada evidencia esperada identifica artículo,
+párrafo y cita literal de la versión aplicable. El [contrato de recuperación](../../evidencia/2026-12-15-baterias-recuperacion.md)
+separa el resultado de la búsqueda, la evidencia entregada al redactor y la respuesta con evidencia
+oráculo en desarrollo. Se aplica a esta misma batería. Las referencias privadas quedan fuera del chat.
+
 El [censo preliminar](../../evidencia/2026-12-14-baterias-censo.md) deja las cuotas pendientes de verificación.
 Antes del sello hacen falta la auditoría del diseño, el ensayo en desarrollo, la muestra validada,
 el cierre de fase 4 y la declaración y verificación del juez v4 y del programa de decisión.
