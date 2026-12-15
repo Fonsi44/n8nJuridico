@@ -1,0 +1,101 @@
+"""Generar SQL de solo lectura y validar la salida completa de psql. Sin conexión propia."""
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+ORIGINAL = "e43b65c4ccace683e5cc4de1f019beaa45b0afd997240a7d3e1b97dcd4ab994c"
+FAMILIAS = {"recursos", "actuaciones", "resoluciones", "penal"}
+LOTES = 32
+
+
+def exigir(condicion, motivo):
+    if not condicion:
+        raise ValueError(motivo)
+
+
+def reemplazo(texto, antes, despues):
+    exigir(texto.count(antes) == 1, antes)
+    return texto.replace(antes, despues)
+
+
+def generar():
+    ruta = Path(__file__).with_name("2026-12-14-ampliacion-procesal.sql")
+    datos = ruta.read_bytes()
+    exigir(hashlib.sha256(datos).hexdigest() == ORIGINAL, "origen distinto")
+    inicio, resto = datos.decode().split("WITH temas")
+    yield reemplazo(inicio, "BEGIN READ ONLY;", "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;")
+    consulta, _ = resto.split("select 'control' tipo")
+    consulta = "WITH temas" + consulta
+    consulta = reemplazo(consulta, "bool_and(coalesce(rubrica ~ patron or cuerpo ~ patron,false))",
+                          "bool_and(coalesce(cuerpo ~ patron,false))")
+    consulta = reemplazo(consulta, "NULL,'penal',NULL)),", "NULL,NULL,'penal')),")
+    for i in range(LOTES):
+        lote = reemplazo(consulta, " AND baja <= '2026-12-14'),",
+                         f" AND baja <= '2026-12-14' AND get_byte(decode(md5(doc_id),'hex'),0)%32={i}),")
+        yield lote + f"""
+SELECT json_build_array({i},n,aciertos,
+ (SELECT count(DISTINCT doc_id) FROM reales WHERE estable IS NOT NULL),
+ (SELECT count(*) FROM reales WHERE estable IS NOT NULL),
+ (SELECT count(*) FROM reales),
+ coalesce((SELECT json_agg(json_build_array(r.doc_id,r.block_id,r.estable,r.parcial,m.ids)
+                           ORDER BY r.doc_id,r.block_id)
+           FROM reales r LEFT JOIN m ON m.doc_id=r.doc_id),'[]'::json))
+FROM controles;"""
+    yield "ROLLBACK;"
+
+
+def familias(valor):
+    if valor is None:
+        return set()
+    exigir(type(valor) is str, "tipo de familia")
+    nombres = valor.split(",")
+    exigir(set(nombres) <= FAMILIAS and len(set(nombres)) == len(nombres), "familia inválida")
+    return set(nombres)
+
+
+def validar(lineas, estado):
+    exigir(estado == 0, "falló psql")
+    bloques, titulos, estables = set(), {}, set()
+    total = leidos = 0
+    for i, linea in enumerate(lineas):
+        fila = json.loads(linea)
+        exigir(type(fila) is list and len(fila) == 7, "forma del lote")
+        numero, n, aciertos, documentos, cantidad, longitud, detalles = fila
+        exigir(all(type(v) is int for v in fila[:6]), "tipo de recuento")
+        exigir(i < LOTES and numero == i, "orden o repetición de lote")
+        exigir(n == aciertos == 14, "controles")
+        exigir(type(detalles) is list and len(detalles) == longitud, "detalle ausente")
+        docs = set()
+        cuenta = 0
+        for detalle in detalles:
+            exigir(type(detalle) is list and len(detalle) == 5, "forma del detalle")
+            doc, bloque, estable, parcial, ids = detalle
+            exigir(all(type(v) is str and v.strip() for v in (doc, bloque)), "identidad")
+            exigir(hashlib.md5(doc.encode()).digest()[0] % LOTES == i, "documento fuera de lote")
+            exigir((doc, bloque) not in bloques, "bloque duplicado")
+            bloques.add((doc, bloque))
+            exigir(type(ids) is list and all(type(k) is int and 1 <= k <= 6 for k in ids), "título")
+            exigir(len(set(ids)) == len(ids) and set(ids) != {6}, "grupo inicial o repetido")
+            exigir(titulos.setdefault(doc, set(ids)) == set(ids), "título inconsistente")
+            a, b = familias(estable), familias(parcial)
+            exigir((a or b) and not a & b, "clasificación inconsistente")
+            if a:
+                docs.add(doc)
+                cuenta += 1
+        exigir((len(docs), cuenta) == (documentos, cantidad), "totales")
+        estables.update(docs)
+        total += cuenta
+        leidos += 1
+    exigir(leidos == LOTES, "faltan lotes")
+    return dict(documentos_estables=len(estables), bloques_estables=total,
+                solo_parciales=len(bloques) - total)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["sql"]:
+        print("\n".join(generar()))
+    elif len(sys.argv) == 3 and sys.argv[1] == "validar":
+        print(json.dumps(validar(sys.stdin, int(sys.argv[2]))))
+    else:
+        raise SystemExit("Uso: sql | validar CODIGO_PSQL")

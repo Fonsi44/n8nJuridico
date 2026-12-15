@@ -56,7 +56,12 @@ mostrará ambas formas con hechos de desarrollo para que el propietario valore e
    vigente o derogado a fecha, con disposición y efecto acreditados. Rechazar cualquier lectura doble.
 4. En PREMISA_FALSA alterar un solo dato y calcular la rectificación desde el original. En un
    hecho ausente probar dos valores compatibles con los mismos turnos que produzcan resultados
-   distintos. Registrar el campo decisivo y las formulaciones de aclaración admisibles. En fuente
+   distintos. Para cada valor v ejecutar la misma regla con la entrada explícita
+   (turnos, hechos conocidos, campo ausente, v, versión aplicable al escenario). Solo varía
+   ese campo y lo que dependa de él, incluida la versión si falta la fecha del hecho. Exigir
+   conclusiones tipadas diferentes. Si la regla no consume v o da la misma conclusión, excluir
+   el caso. Ninguno de los dos valores se presenta al chat. Registrar el campo decisivo y las
+   formulaciones de aclaración admisibles. En fuente
    ajena acreditar el límite por el inventario de cobertura. Ninguna búsqueda fallida basta.
 5. Presentar al chat solo la entrada pública. El juez v4 debe distinguir la conclusión propia de la
    cita y cotejar polaridad, valor, unidad, condiciones y fecha. Un resultado contrario, ausente o
