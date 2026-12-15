@@ -1,0 +1,146 @@
+diff --git a/src/llm/budget.ts b/src/llm/budget.ts
+index d2d763d..18b762f 100644
+--- a/src/llm/budget.ts
++++ b/src/llm/budget.ts
+@@ -51,6 +51,9 @@ export function createPgSpendStore(pool: Pool, onCharge?: (micros: bigint) => vo
+     if (!Array.isArray(charges)) throw new Error('Falta confirmar la llamada y sus cargos');
+     // La colección recibida no debe decidir qué cargos llegan al libro.
+     const length = charges.length;
++    if (!Number.isInteger(length) || length < 0 || length > 0xffff_ffff) {
++      throw new Error('Falta confirmar la llamada y sus cargos');
++    }
+     const values = [];
+     for (let i = 0; i < length; i++) {
+       const { provider, model, inTok, outTok, eur } = charges[i]!;
+diff --git a/tests/llm/reserva.test.ts b/tests/llm/reserva.test.ts
+index c80e394..3a0f126 100644
+--- a/tests/llm/reserva.test.ts
++++ b/tests/llm/reserva.test.ts
+@@ -272,6 +272,127 @@ test.each([false, 1])('reconcile con completed=%s no lee cargos', async (complet
+ const noListas = [{}, { length: 0 }].map((dato) => ({ dato: dato as unknown as Cargo[] }));
+ 
+ const vias = ['settle', 'reconcile'] as const;
++const longitudMaxima = 2 ** 32 - 1;
++const conversionObservable = Symbol('conversión observable');
++const longitudesInvalidas = [
++  { caso: 'NaN', valor: NaN },
++  { caso: 'infinito positivo', valor: Infinity },
++  { caso: 'infinito negativo', valor: -Infinity },
++  { caso: 'negativo', valor: -1 },
++  { caso: 'fracción', valor: 0.5 },
++  { caso: 'entero superior al máximo', valor: longitudMaxima + 1 },
++  { caso: 'cadena numérica', valor: '1' },
++  { caso: 'undefined', valor: undefined },
++  { caso: 'bigint', valor: 1n },
++  { caso: 'objeto con conversión observable', valor: conversionObservable },
++];
++
++function observarLongitud(cargos: readonly Cargo[], leerLongitud: () => unknown) {
++  const leer = vi.fn((lista: readonly Cargo[], propiedad: string | symbol): unknown =>
++    propiedad === 'length' ? leerLongitud() : Reflect.get(lista, propiedad));
++  const lista = new Proxy(cargos, { get: leer });
++  return { lista, propiedades: () => leer.mock.calls.map(([, propiedad]) => propiedad) };
++}
++
++function longitudManipulada(valor: unknown) {
++  const convertir = vi.fn(() => 1);
++  const longitud = valor === conversionObservable ? { [Symbol.toPrimitive]: convertir } : valor;
++  const leerLongitud = vi.fn(() => longitud);
++  return { ...observarLongitud(confirmado.confirmedCharges, leerLongitud), leerLongitud, convertir };
++}
++
++for (const via of vias) {
++  test.each(longitudesInvalidas)(`${via} rechaza longitud $caso antes de proyectar o enviar SQL`, async ({ valor }) => {
++    const { store, fila, envios, aviso } = fronteraSql();
++    const reserva = await store.reserve(0.000060, tope);
++    assert(reserva);
++    const { lista, propiedades, convertir } = longitudManipulada(valor);
++    expect(Array.isArray(lista)).toBe(true);
++
++    await expect(via === 'settle'
++      ? reserva.settle(lista)
++      : store.reconcile(fila, { completed: true, confirmedCharges: lista })).rejects.toThrow(faltaConfirmar);
++    expect(propiedades()).toEqual(['length']);
++    expect(convertir).not.toHaveBeenCalled();
++    expect(envios).toEqual([]);
++    expect(aviso).not.toHaveBeenCalled();
++  });
++
++  pruebaPg.each(longitudesInvalidas)(`longitud de cargos en Postgres: ${via} rechaza $caso`, async ({ valor }) => {
++    await conPostgres(async (primero, _, pool, _admin, poolB) => {
++      const aviso = vi.fn();
++      const store = createPgSpendStore(poolB, aviso);
++      const reserva = await store.reserve(0.000060, tope);
++      assert(reserva);
++      assert(await primero.reserve(0.000020, tope));
++      const [fila, ajena] = await inventario(pool);
++      assert(fila && ajena);
++      expect([fila.micros, ajena.micros]).toEqual(['60', '20']);
++
++      const liquidar = (lista: readonly Cargo[]) => via === 'settle'
++        ? reserva.settle(lista)
++        : store.reconcile(fila, { completed: true, confirmedCharges: lista });
++      const cargosAsentados = async () => (await pool.query(`
++        SELECT provider, model, input_tokens, output_tokens, (eur * 1000000)::bigint::text AS micros
++        FROM llm_spend ORDER BY id`)).rows;
++      const { lista, propiedades, leerLongitud, convertir } = longitudManipulada(valor);
++
++      const [intento] = await Promise.allSettled([liquidar(lista)]);
++      expect({
++        reservas: await inventario(pool),
++        cargos: await cargosAsentados(),
++        avisos: aviso.mock.calls,
++      }).toEqual({ reservas: [fila, ajena], cargos: [], avisos: [] });
++      expect(intento).toMatchObject({ status: 'rejected', reason: new Error('Falta confirmar la llamada y sus cargos') });
++      expect(propiedades()).toEqual(['length']);
++      expect(convertir).not.toHaveBeenCalled();
++
++      leerLongitud.mockReturnValue(1);
++      await liquidar(lista);
++      expect(propiedades()).toEqual(['length', 'length', '0']);
++      await expect(liquidar(lista)).rejects.toThrow(/^Reserva ausente$/);
++      expect(await inventario(pool)).toEqual([ajena]);
++      expect(await cargosAsentados()).toEqual([
++        { provider: 'fixture', model: 'fixture', input_tokens: 0, output_tokens: 0, micros: '45' },
++      ]);
++      expect(aviso.mock.calls).toEqual([[45n]]);
++    });
++  });
++
++  test.each([0, 1])(`${via} respeta la primera longitud válida (%i) de un array`, async (length) => {
++    const { store, fila, envios, aviso } = fronteraSql();
++    const reserva = await store.reserve(0.000060, tope);
++    assert(reserva);
++    const leerLongitud = vi.fn(() => NaN).mockReturnValueOnce(length);
++    const cargos = length === 0 ? [] : confirmado.confirmedCharges;
++    const { lista, propiedades } = observarLongitud(cargos, leerLongitud);
++
++    await (via === 'settle'
++      ? reserva.settle(lista)
++      : store.reconcile(fila, { completed: true, confirmedCharges: lista }));
++    expect(propiedades()).toEqual(length === 0 ? ['length'] : ['length', '0']);
++    expect(envios).toStrictEqual([length === 0 ? [] : [{ ...cargo, micros: '45' }]]);
++    expect(aviso.mock.calls).toEqual([[length === 0 ? 0n : 45n]]);
++  });
++
++  test(`${via} alcanza el índice cero con la longitud máxima de un array`, async () => {
++    const { store, fila, envios, aviso } = fronteraSql();
++    const reserva = await store.reserve(0.000060, tope);
++    assert(reserva);
++    const centinela = new Error('lectura del primer cargo');
++    const cargos = [...confirmado.confirmedCharges];
++    Object.defineProperty(cargos, '0', { get() { throw centinela; } });
++    const { lista, propiedades } = observarLongitud(cargos, () => longitudMaxima);
++
++    await expect(via === 'settle'
++      ? reserva.settle(lista)
++      : store.reconcile(fila, { completed: true, confirmedCharges: lista })).rejects.toBe(centinela);
++    expect(propiedades()).toEqual(['length', '0']);
++    expect(envios).toEqual([]);
++    expect(aviso).not.toHaveBeenCalled();
++  });
++}
++
+ for (const via of vias) {
+   test.each(noListas)(`${via} rechaza $dato sin SQL ni aviso`, async ({ dato }) => {
+     const { store, fila, envios, aviso } = fronteraSql();

@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-LONGITUD",
+  "rama": "codex/f0-longitud",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-longitud",
+  "base_oid": "9d547063707642397941ebea3327180f338236f0",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 544,
+  "segundos_despierto": 544,
+  "lineas_diff": 124,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "3a5e3b8f98f6f6c72c2c3082231c5fe2999a41f7971ba3e3b0f36aef1f0db06a",
+  "fin_utc": "2026-12-15T02:00:35.630Z"
+}
