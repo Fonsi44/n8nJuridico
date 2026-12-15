@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-CONEXION",
+  "rama": "codex/f0-conexion",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-conexion",
+  "base_oid": "35e6d3d7c96667e519aa5d11ec9e18218c214032",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 437,
+  "segundos_despierto": 437,
+  "lineas_diff": 184,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7ab66a407903d23ec15cd0f0728a8ade3dba5b6bd3074bc5030788b71f4f70f8",
+  "fin_utc": "2026-12-15T00:06:54.199Z"
+}

@@ -1,0 +1,286 @@
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index 8ac3195..d529ab5 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -1,7 +1,7 @@
+ // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
+ import Anthropic from '@anthropic-ai/sdk';
+ import { registrar } from '../core/registro';
+-import { eurCost, type SpendStore } from './budget';
++import { eurCost, type SpendReservation, type SpendStore } from './budget';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
+ 
+ type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
+@@ -83,6 +83,15 @@ function retryDelay(error: Anthropic.APIError, attempt: number): number {
+   return Math.ceil(Math.max(backoff, retryAfter || 0));
+ }
+ 
++async function releaseReservation(reservation: SpendReservation, spend: SpendStore) {
++  try {
++    await reservation.release();
++  } catch (error) {
++    blocked.add(spend);
++    throw spendFailure(errorClass(error));
++  }
++}
++
+ async function retryRequest(error: unknown, attempt: number): Promise<void> {
+   if (!(error instanceof Anthropic.APIError)) throw error;
+   const estadoHttp = error.status ?? null;
+@@ -176,11 +185,9 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
+         try {
+           result = await request(client, params, advisor);
+         } catch (error) {
+-          try {
+-            await reservation.release();
+-          } catch (releaseError) {
+-            blocked.add(spend);
+-            throw spendFailure(errorClass(releaseError));
++          // Una desconexión no acredita coste cero. Su reserva queda pendiente de conciliación.
++          if (!(error instanceof Anthropic.APIConnectionError)) {
++            await releaseReservation(reservation, spend);
+           }
+           await retryRequest(error, attempt);
+           continue;
+diff --git a/tests/llm/provider.test.ts b/tests/llm/provider.test.ts
+index ef98ae6..290fde9 100644
+--- a/tests/llm/provider.test.ts
++++ b/tests/llm/provider.test.ts
+@@ -1,8 +1,11 @@
+ // NUEVO-PORQUE: fija el contrato de Anthropic, su configuración y el gasto sin usar la API.
++import { randomUUID } from 'node:crypto';
+ import Anthropic from '@anthropic-ai/sdk';
+-import { expect, test, vi } from 'vitest';
++import pg from 'pg';
++import { assert, expect, test, vi } from 'vitest';
++import { migrate } from '../../src/cache/migrate';
+ import type { AnthropicClient } from '../../src/llm/anthropic';
+-import { createMemorySpendStore, type SpendReservation } from '../../src/llm/budget';
++import { createMemorySpendStore, createPgSpendStore, type SpendReservation } from '../../src/llm/budget';
+ import { createFakeProvider } from '../../src/llm/fake';
+ import { limitarEntradaChat } from '../../src/server/limite-entrada';
+ import {
+@@ -378,21 +381,32 @@ test('reintenta una conexión fallida y liquida solo la respuesta, con reservas
+   f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
+   await expect(f.start().complete(args)).resolves.toBe('unodos');
+   expect(f.reserve).toHaveBeenCalledTimes(2);
+-  expect(f.release).toHaveBeenCalledTimes(1);
++  expect(f.release).not.toHaveBeenCalled();
+   expect(f.settle).toHaveBeenCalledTimes(1);
+-  expect(f.release.mock.invocationCallOrder[0]).toBeLessThan(f.reserve.mock.invocationCallOrder[1]!);
++  expect(await f.spend.totalEur()).toBe(0.00315);
++  expect(f.reserve.mock.calls[0]).toEqual(f.reserve.mock.calls[1]);
++  await expect(f.spend.reserve(4.99685, 5)).resolves.toBeNull();
+   expect(f.reserve.mock.invocationCallOrder[1]).toBeLessThan(f.create.mock.invocationCallOrder[1]!);
+ });
+ 
+ test.each([
+-  [new Anthropic.APIConnectionError({ message: 'detalle privado' }), 'APIConnectionError', null],
+-  [new Anthropic.APIConnectionTimeoutError(), 'APIConnectionTimeoutError', null],
+-  ...[429, 500, 502, 503, 529].map(status => {
+-    const error = httpError(status);
+-    return [error, error.name, status] as const;
++  {
++    error: new Anthropic.APIConnectionError({ message: 'detalle privado', cause: new Error('credencial-prueba') }),
++    clase: 'APIConnectionError', estadoHttp: null,
++  },
++  {
++    error: new Anthropic.APIConnectionTimeoutError({ message: 'detalle privado' }),
++    clase: 'APIConnectionTimeoutError', estadoHttp: null,
++  },
++  ...[429, 500, 502, 503, 529].map(estadoHttp => {
++    const error = httpError(estadoHttp);
++    return { error, clase: error.name, estadoHttp };
+   }),
+-] as const)('agota tres intentos ante %s con causa segura y sin saldo retenido', async (error, clase, estadoHttp) => {
++])('agota tres intentos ante $clase ($estadoHttp) con causa segura', async ({ error, clase, estadoHttp }) => {
+   const f = fixture();
++  Object.defineProperty(error, 'request', {
++    value: { body: args, headers: { authorization: 'credencial-prueba' } }, enumerable: true, configurable: true,
++  });
+   f.create.mockRejectedValue(error);
+   const causa = { sitio: 'conexion', clase, estadoHttp };
+   const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+@@ -400,16 +414,26 @@ test.each([
+     const result = f.start().complete(args);
+     await expect(result).rejects.toBeInstanceOf(LlmUnavailableError);
+     await expect(result).rejects.toMatchObject({ message: 'El modelo no responde', causa });
++    const exposed = await result.catch((failure: unknown) => failure);
++    expect(exposed).not.toHaveProperty('cause');
++    expect(exposed).not.toHaveProperty('request');
++    expect(JSON.stringify(exposed)).not.toMatch(/detalle privado|credencial-prueba|Consulta|Instrucciones/);
+     expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+       evento: 'modelo_no_disponible', ...causa, estadoHttp: estadoHttp ?? '[omitido]',
+     }) + '\n');
+     expect(f.create).toHaveBeenCalledTimes(3);
+     expect(f.reserve).toHaveBeenCalledTimes(3);
+-    expect(f.release).toHaveBeenCalledTimes(3);
++    expect(f.release).toHaveBeenCalledTimes(estadoHttp === null ? 0 : 3);
+     expect(f.settle).not.toHaveBeenCalled();
+-    const entireBudget = await f.spend.reserve(5, 5);
+-    expect(entireBudget).not.toBeNull();
+-    await entireBudget?.release();
++    expect(await f.spend.totalEur()).toBe(0);
++    const held = estadoHttp === null
++      ? f.reserve.mock.calls.reduce((sum, [eur]) => sum + Math.ceil(eur * 1_000_000), 0)
++      : 0;
++    const available = 5_000_000 - held;
++    await expect(f.spend.reserve((available + 1) / 1_000_000, 5)).resolves.toBeNull();
++    const rest = await f.spend.reserve(available / 1_000_000, 5);
++    assert(rest);
++    await rest.release();
+   } finally {
+     log.mockRestore();
+   }
+@@ -428,22 +452,113 @@ test.each([400, 401, 403, 408, 501])('el HTTP %s termina sin reintento ni datos
+   expect(f.release).toHaveBeenCalledTimes(1);
+ });
+ 
+-test('la segunda reserva puede denegarse si se agotó el saldo entre intentos', async () => {
+-  const f = fixture();
+-  f.create.mockImplementationOnce(async () => {
+-    await f.spend.add({ provider: 'fixture', model: 'fixture', inTok: 0, outTok: 0, eur: 5 });
+-    throw new Anthropic.APIConnectionError({});
+-  });
++test('la reserva pendiente impide el reintento si solo cabe una llamada', async () => {
++  const f = fixture({ ANTHROPIC_BUDGET_EUR: '0.004' });
++  f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
+   await expect(f.start().complete(args)).rejects.toBeInstanceOf(BudgetExceededError);
+   expect(f.reserve).toHaveBeenCalledTimes(2);
+   expect(f.create).toHaveBeenCalledTimes(1);
+-  expect(f.release).toHaveBeenCalledTimes(1);
++  expect(f.release).not.toHaveBeenCalled();
+   expect(f.settle).not.toHaveBeenCalled();
++  expect(await f.spend.totalEur()).toBe(0);
++});
++
++test('beta retiene el timeout del SDK y liquida solo el reintento', async () => {
++  const f = fixture({ ...advisor, ANTHROPIC_BUDGET_EUR: '20' });
++  f.createBeta.mockRejectedValueOnce(new Anthropic.APIConnectionTimeoutError());
++  await expect(f.start().complete({ ...args, advisor: true })).resolves.toBe('unodos');
++  expect(f.createBeta).toHaveBeenCalledTimes(2);
++  expect(f.reserve).toHaveBeenCalledTimes(2);
++  expect(f.release).not.toHaveBeenCalled();
++  expect(f.settle).toHaveBeenCalledTimes(1);
++  expect(await f.spend.totalEur()).toBe(0.00315);
++});
++
++test.skipIf(!process.env.DATABASE_URL || process.env.N8N_VERIFICAR !== '1').each([
++  { tope: 8000, reintenta: true, acreditado: 90 },
++  { tope: 4000, reintenta: false, acreditado: 0 },
++])('conexión con reserva en Postgres y tope de $tope microeuros', async ({ tope, reintenta, acreditado }) => {
++  const connectionString = process.env.DATABASE_URL;
++  const schema = 'conexion_' + randomUUID().replaceAll('-', '');
++  const admin = new pg.Pool({ connectionString });
++  const pool = new pg.Pool({ connectionString, options: `-c search_path=${schema}` });
++  const spend = createPgSpendStore(pool);
++  const budget = tope / 1_000_000;
++  async function reservas() {
++    return (await pool.query<{ id: string; micros: string; at: string }>(`
++      SELECT id::text, micros::text, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
++      FROM llm_spend_reservations`)).rows;
++  }
++  async function libro() {
++    return (await pool.query(`
++      SELECT provider, model, input_tokens, output_tokens, (eur * 1000000)::int AS micros
++      FROM llm_spend ORDER BY micros DESC`)).rows;
++  }
++  async function comprobarSaldo(micros: number) {
++    await expect(spend.reserve((micros + 1) / 1_000_000, budget)).resolves.toBeNull();
++    const resto = await spend.reserve(micros / 1_000_000, budget);
++    assert(resto);
++    await resto.release();
++  }
++  try {
++    await admin.query(`CREATE SCHEMA ${schema}`);
++    await migrate(pool, 'db/migrations');
++    const intentos: Awaited<ReturnType<typeof reservas>>[] = [];
++    const create = vi.fn<AnthropicClient['messages']['create']>(async () => {
++      intentos.push(await reservas());
++      if (intentos.length === 1) throw new Anthropic.APIConnectionError({});
++      return response;
++    });
++    const client = { messages: { create }, beta: { messages: { create: vi.fn() } } };
++    const provider = createProvider({ ...env, ANTHROPIC_BUDGET_EUR: String(budget) }, { spend, client });
++    const result = provider.complete(args);
++    if (reintenta) await expect(result).resolves.toBe('unodos');
++    else await expect(result).rejects.toBeInstanceOf(BudgetExceededError);
++    expect(create).toHaveBeenCalledTimes(reintenta ? 2 : 1);
++    expect(intentos[0]).toHaveLength(1);
++    const primera = intentos[0]![0];
++    assert(primera);
++    expect(primera.at).toMatch(/\.\d{6}Z$/);
++    const entrada = Buffer.byteLength(JSON.stringify(create.mock.calls[0]![0])) + 512;
++    const retenido = Math.ceil(entrada * 1.125 + args.maxTokens * 4.5);
++    expect(primera.micros).toBe(String(retenido));
++    if (reintenta) {
++      expect(intentos[1]).toHaveLength(2);
++      expect(intentos[1]).toContainEqual(primera);
++      const segunda = intentos[1]!.find(r => r.id !== primera.id);
++      assert(segunda);
++      expect(segunda.micros).toBe(primera.micros);
++    }
++    const modelo = { provider: 'anthropic', model: env.LLM_MODEL };
++    const cargos = reintenta ? [{ ...modelo, input_tokens: 1000, output_tokens: 500, micros: 3150 }] : [];
++    const saldo = tope - (reintenta ? 3150 : 0);
++    expect(await reservas()).toEqual([primera]);
++    expect(await libro()).toEqual(cargos);
++    await comprobarSaldo(saldo - retenido);
++
++    const confirmacion = {
++      completed: true,
++      confirmedCharges: acreditado ? [{ ...modelo, inTok: 100, outTok: 0, eur: acreditado / 1_000_000 }] : [],
++    } as const;
++    await spend.reconcile(primera, confirmacion);
++    await expect(spend.reconcile(primera, confirmacion)).rejects.toThrow('Reserva ausente');
++    expect(await reservas()).toEqual([]);
++    if (acreditado) cargos.push({ ...modelo, input_tokens: 100, output_tokens: 0, micros: acreditado });
++    expect(await libro()).toEqual(cargos);
++    await comprobarSaldo(saldo - acreditado);
++  } finally {
++    try {
++      await pool.end();
++      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
++    } finally {
++      await admin.end();
++    }
++  }
+ });
+ 
+ test('un fallo al liberar retiene la reserva y bloquea el almacén', async () => {
+   const f = fixture();
+-  f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
++  f.create.mockRejectedValueOnce(httpError(500));
+   f.release.mockRejectedValueOnce(new Error('detalle privado'));
+   await expect(f.start().complete(args)).rejects.toMatchObject({
+     causa: { sitio: 'gasto', clase: 'Error', estadoHttp: null },
+diff --git a/tests/llm/reserva.test.ts b/tests/llm/reserva.test.ts
+index ee6de7e..c80e394 100644
+--- a/tests/llm/reserva.test.ts
++++ b/tests/llm/reserva.test.ts
+@@ -662,14 +662,14 @@ test.skipIf(!process.env.DATABASE_URL).each([1, 3])(
+         const [held] = rows;
+         assert(held);
+         ids.push(held.id);
+-        if (ids.length <= fallos) throw new Anthropic.APIConnectionError({});
++        if (ids.length <= fallos) throw Anthropic.APIError.generate(500, undefined, 'fallo', new Headers());
+         exitos++;
+         return { content: [], stop_reason: 'end_turn', usage: { input_tokens: 90, output_tokens: 1 } };
+       });
+       const result = f.provider(primero).complete(args);
+       if (fallos === 1) await expect(result).resolves.toBe('');
+       else await expect(result).rejects.toMatchObject({
+-        causa: { sitio: 'conexion', clase: 'APIConnectionError', estadoHttp: null },
++        causa: { sitio: 'conexion', clase: 'InternalServerError', estadoHttp: 500 },
+       });
+       expect(exitos).toBe(fallos === 1 ? 1 : 0);
+       expect(ids).toHaveLength(fallos === 1 ? 2 : 3);
+@@ -684,7 +684,7 @@ test.skipIf(!process.env.DATABASE_URL).each([1, 3])(
+ test.skipIf(!process.env.DATABASE_URL)('Postgres deniega el reintento si otro pool agotó el saldo tras la liberación', async () => {
+   await conPostgres(async (primero, segundo, pool) => {
+     const f = fixture();
+-    f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
++    f.create.mockRejectedValueOnce(Anthropic.APIError.generate(500, undefined, 'fallo', new Headers()));
+     const spend: SpendStore = {
+       ...primero,
+       async reserve(eur, budget) {

@@ -1,0 +1,89 @@
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index c3ed79a..c3bd859 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -883,6 +883,84 @@ test.skipIf(!process.env.DATABASE_URL || process.env.N8N_VERIFICAR !== '1').each
+   });
+ });
+ 
++test.skipIf(!process.env.DATABASE_URL || process.env.N8N_VERIFICAR !== '1').each([
++  { corte: 2, total: 55, saldo: 38 },
++  { corte: 3, total: 75, saldo: 18 },
++])('corte tras asentar cargos en r$corte concilia pendientes y libro', async ({ corte, total, saldo }) => {
++  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(100));
++  await conEsquemaEval(dir, async pool => {
++    let micros = 0n;
++    const spend = createPgSpendStore(pool, cargo => { micros += cargo; });
++    const tope = 100 / 1_000_000;
++    const reservas = async () => (await pool.query('SELECT id, micros::int FROM llm_spend_reservations')).rows;
++    assert.isNotNull(await spend.reserve(7 / 1_000_000, tope));
++    const ajena = await reservas();
++    expect(ajena).toEqual([{ id: expect.anything(), micros: 7 }]);
++
++    let replica = 0;
++    let lecturas = 0;
++    const llamadas: number[] = [];
++    const liquidadas: number[] = [];
++    const presupuesto = presupuestoPrueba(() => {
++      if (lecturas++ % 2 === 0) replica++;
++      else if (replica === corte && liquidadas.at(-1) === corte) throw new Error('corte al leer el gasto final');
++      return Number(micros) / 1_000_000;
++    });
++    const crearRunQuestion = (): RunQuestion => async (pregunta, emitir) => {
++      if (pregunta.question === 'Pregunta 0') {
++        llamadas.push(replica);
++        const reserva = await spend.reserve(60 / 1_000_000, tope);
++        assert.isNotNull(reserva);
++        const cargo = replica === corte ? 45 : replica * 10;
++        await reserva.settle([{ provider: 'fixture', model: 'r' + replica, inTok: 1, outTok: 1, eur: cargo / 1_000_000 }]);
++        liquidadas.push(replica);
++      }
++      return runQuestion(pregunta, emitir);
++    };
++    await expect(ejecutarReplicas({ ...opciones, presupuesto, crearRunQuestion }, 3))
++      .rejects.toThrow('corte al leer el gasto final');
++    const iniciadas = corte === 2 ? [1, 2] : [1, 2, 3];
++    expect(lecturas).toBe(corte * 2);
++    expect(llamadas).toEqual(iniciadas);
++    expect(liquidadas).toEqual(iniciadas);
++    expect(runQuestion).toHaveBeenCalledTimes(100 * corte);
++
++    const pendientes = leerPendientes(dir);
++    expect(pendientes).toHaveLength(corte - 1);
++    expect((await readdir(dir)).filter(f => f.endsWith('.json'))).toEqual([]);
++    const { rows } = await pool.query<{ model: string; micros: number; total: number }>(
++      'SELECT model, (eur * 1000000)::int AS micros, (SUM(eur) OVER () * 1000000)::int AS total FROM llm_spend ORDER BY model',
++    );
++    expect(rows).toEqual(iniciadas.map(r => ({ model: 'r' + r, micros: r === corte ? 45 : r * 10, total })));
++    const parcial = rows.at(-1);
++    assert.isDefined(parcial);
++    const costes = pendientes.map((informe, i) => {
++      const asiento = rows[i];
++      assert.isDefined(asiento);
++      expect(informe).toMatchObject({
++        lote: pendientes[0].lote, replica: i + 1, replicas: 3, archivo: pendientes[0].lote + '-r' + (i + 1) + '.json',
++        costeEur: asiento.micros / 1_000_000,
++        resumen: { codigoSalida: 0, v1Aprobada: false, aprobadoDesarrollo: false },
++      });
++      return Math.round(informe.costeEur * 1_000_000);
++    });
++    const cotejar = (aportes: number[]) => {
++      expect(aportes.reduce((suma, aporte) => suma + aporte, 0)).toBe(parcial.total);
++    };
++    expect(() => cotejar(costes)).toThrow(expect.objectContaining({
++      name: 'AssertionError', actual: total - 45, expected: total,
++    }));
++    cotejar([...costes, parcial.micros]);
++
++    expect(await reservas()).toEqual(ajena);
++    expect(await spend.reserve((saldo + 1) / 1_000_000, tope)).toBeNull();
++    const maxima = await spend.reserve(saldo / 1_000_000, tope);
++    assert.isNotNull(maxima);
++    await maxima.release();
++    expect(await reservas()).toEqual(ajena);
++  });
++});
++
+ test.each([0, 1, 2, 3, 4, 5, 6, 7])('agota la limpieza del lote publicado con máscara de fallos %i', async mascara => {
+   const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(100), undefined, undefined, { version: 'v1.2' });
+   const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
