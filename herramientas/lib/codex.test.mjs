@@ -837,3 +837,51 @@ test("la configuración de Codex copiada al worktree no impide rebasar (skip-wor
   assert.equal(g(wt, "ls-files", "-v", ".codex/config.toml").slice(0, 1), "H");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("la regla de cierre de un devuelto exige el último recibo, el mismo diff, nada fuera del índice y sin lanzar", () => {
+  const base = { revision: "x\nintegrar la rama: NO\nverificado: NO\n", diffRecibo: "diff A\n", diffWorktree: "diff A\n",
+    fueraDelIndice: 0, ramaEnMain: true, esUltimoRecibo: true, lanzando: false };
+  assert.equal(codex.motivoParaNoCerrarDevuelto(base), null);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, revision: "integrar la rama: SÍ\n" }), /no está devuelto/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, revision: "" }), /no está devuelto/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, diffRecibo: null }), /codex\.diff/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, diffWorktree: "diff B\n" }), /distinto/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, diffRecibo: "Binary files a and b differ\n",
+    diffWorktree: "Binary files a and b differ\n" }), /binario/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, fueraDelIndice: 2 }), /fuera del índice/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, ramaEnMain: false }), /commits/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, esUltimoRecibo: false }), /recibo posterior/);
+  assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, lanzando: true }), /lanzar/);
+});
+
+test("cerrar retira un devuelto idéntico a su recibo y deja intacto el que tiene trabajo de más o un recibo posterior", (t) => {
+  const f = repositorioTemporal(t);
+  const devolver = (n) => {
+    const tarjeta = f.tarjeta(n, { revision: false });
+    f.escribir(`${tarjeta.recibo}/REVISION.md`, "integrar la rama: NO\nverificado: NO\n");
+    f.git(tarjeta.worktree, "add", "-A");
+    f.escribir(`${tarjeta.recibo}/codex.diff`, execFileSync("git", ["-C", tarjeta.worktree, "diff", "--cached", f.base],
+      { env: f.env, encoding: "utf8" }));
+    return tarjeta;
+  };
+  const igual = devolver(1);
+  let r = f.ejecutar(["cerrar", igual.id]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.existsSync(igual.worktree), false);
+  assert.equal(f.git(f.repo, "branch", "--list", igual.rama), "");
+
+  const deMas = devolver(2);
+  f.escribir("wt2/src/extra.ts", "export const extra = 1;\n");
+  r = f.ejecutar(["cerrar", deMas.id]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /fuera del índice/);
+  assert.equal(fs.existsSync(path.join(deMas.worktree, "src/extra.ts")), true);
+
+  const viejo = devolver(3);
+  const posterior = "repo/docs/encargos/RECIBOS/20261213_T03-LOTEB";
+  f.escribir(`${posterior}/INICIO.json`, JSON.stringify({ tarjeta: "T03-LOTEB", worktree: viejo.worktree, rama: viejo.rama, base_oid: f.base }));
+  r = f.ejecutar(["cerrar", viejo.id]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /recibo posterior/);
+  assert.equal(fs.existsSync(viejo.worktree), true);
+});

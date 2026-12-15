@@ -229,6 +229,22 @@ export function elegirVersion(nombres) {
   }).at(-1);
 }
 
+/**
+ * Por qué no se puede retirar el worktree de un encargo devuelto, o null si se puede sin perder nada: su recibo es
+ * el último de ese worktree y guarda en codex.diff exactamente lo que hay (propietario, 15/12: 18 GB de devueltos).
+ */
+export function motivoParaNoCerrarDevuelto({ revision, diffRecibo, diffWorktree, fueraDelIndice, ramaEnMain, esUltimoRecibo, lanzando }) {
+  if (!/^integrar la rama: NO[ \t]*$/m.test(revision ?? "")) return "el encargo no está devuelto (falta «integrar la rama: NO»)";
+  if (!esUltimoRecibo) return "hay un recibo posterior que usa el mismo worktree";
+  if (lanzando) return "tiene un lanzar en curso";
+  if (!ramaEnMain) return "la rama tiene commits que no están en main";
+  if (fueraDelIndice > 0) return `${fueraDelIndice} cambios fuera del índice, que el recibo no guarda`;
+  if (diffRecibo === null) return "el recibo no tiene codex.diff";
+  if (/^Binary files /m.test(diffWorktree)) return "el diff tiene archivos binarios, que codex.diff no conserva";
+  if (diffWorktree !== diffRecibo) return "el diff del worktree es distinto del codex.diff del recibo";
+  return null;
+}
+
 export function lineasDiff(diff) {
   return diff.split("\n").filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
 }

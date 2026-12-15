@@ -8,7 +8,7 @@
 //   node herramientas/codex.mjs estado                      trabajos del plugin
 //   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
 //   node herramientas/codex.mjs puntuar-web <web/ruta>…   exige el 85 % por archivo en HEAD
-//   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama (solo si ya está integrada)
+//   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama si está integrada, o si está devuelta y su recibo guarda todo su diff
 //   node herramientas/codex.mjs auditar                     prepara un encargo D33 de solo lectura y muestra cómo lanzarlo
 //   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
 import fs from "node:fs";
@@ -19,7 +19,7 @@ import { setImmediate } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprobarEncargo, componerPrompt, motivoReutilizacion, nombreRecibo, elegirVersion, lineasDiff, problemaMcp, sincronizarConfigCodex, restaurarConfigCodex, esfuerzoDe,
-  archivosDe, esAuditoria, esWeb, comprobarCarriles, modeloDe, localizarProcesos, terminarProcesos } from "./lib/codex.mjs";
+  archivosDe, esAuditoria, esWeb, comprobarCarriles, modeloDe, localizarProcesos, terminarProcesos, motivoParaNoCerrarDevuelto } from "./lib/codex.mjs";
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { crearRelojDespierto, vigilarPlazo } from "./lib/reloj.mjs";
@@ -335,8 +335,7 @@ async function ejecutarEncargo({ tarjeta, dir, inicio, base, encargo, orden, mod
   const resultadoActual = Boolean(estado?.isFile() && estado.mtimeMs > t0);
   if (resultadoActual) fs.copyFileSync(resultado, entrega);
   git(inicio.worktree, "add", "-A"); // tmp_codex/ ya está en .gitignore
-  const diff = execFileSync("git", ["-C", inicio.worktree, "diff", "--cached", base],
-    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const diff = diffDelIndice(inicio.worktree, base);
   fs.writeFileSync(path.join(dir, "codex.diff"), diff);
   const meta = {
     tarjeta, rama: inicio.rama, worktree: inicio.worktree, base_oid: base,
@@ -354,9 +353,39 @@ function estado() {
   execFileSync("node", [companion(), "status", "--all"], { stdio: "inherit" });
 }
 
+// Una sola fuente para codex.diff: lo que lanzar guarda y lo que cerrar compara.
+function diffDelIndice(worktree, base) {
+  return execFileSync("git", ["-C", worktree, "diff", "--cached", base], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+}
+
 function cerrar(tarjeta) {
-  const { inicio } = reciboDe(tarjeta);
+  const { dir, inicio } = reciboDe(tarjeta);
+  const archivo = path.join(dir, "REVISION.md");
+  const revision = fs.existsSync(archivo) ? fs.readFileSync(archivo, "utf8") : "";
+  if (/^integrar la rama: NO[ \t]*$/m.test(revision)) return cerrarDevuelto(tarjeta, dir, inicio, revision);
   try { retirar(inicio); } catch (error) { fallar(`no cierro ${tarjeta}: ${error.message}`); }
+}
+
+// Un devuelto guarda su trabajo en codex.diff; se retira a la fuerza solo si el recibo lo conserva entero.
+function cerrarDevuelto(tarjeta, dir, { worktree, rama, base_oid: base }, revision) {
+  const estado = estadoWorktree({ worktree, rama });
+  const ultimo = inicios().filter((i) => i.worktree === worktree).map((i) => i.dir).sort().at(-1);
+  const porcelana = estado.existe
+    ? execFileSync("git", ["-C", worktree, "status", "--porcelain", "--untracked-files=all"], { encoding: "utf8" }) : "";
+  const reciboDiff = path.join(dir, "codex.diff");
+  const motivo = motivoParaNoCerrarDevuelto({
+    revision,
+    diffRecibo: fs.existsSync(reciboDiff) ? fs.readFileSync(reciboDiff, "utf8") : null,
+    diffWorktree: estado.existe ? diffDelIndice(worktree, base) : "",
+    fueraDelIndice: porcelana.split("\n").filter((linea) => linea && linea[1] !== " ").length,
+    ramaEnMain: git(RAIZ, "rev-list", "--count", `main..${rama}`) === "0",
+    esUltimoRecibo: ultimo === dir,
+    lanzando: estado.lanzando,
+  });
+  if (motivo) fallar(`no cierro ${tarjeta}: ${motivo}`);
+  if (estado.existe) git(RAIZ, "worktree", "remove", "--force", worktree);
+  git(RAIZ, "branch", "-D", rama);
+  console.log(`cerrado (devuelto; su trabajo queda en ${path.relative(RAIZ, reciboDiff)}): ${worktree} y ${rama}`);
 }
 
 function revisionParaIntegrar(tarjeta, dir) {
