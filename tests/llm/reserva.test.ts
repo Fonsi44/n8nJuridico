@@ -662,14 +662,14 @@ test.skipIf(!process.env.DATABASE_URL).each([1, 3])(
         const [held] = rows;
         assert(held);
         ids.push(held.id);
-        if (ids.length <= fallos) throw new Anthropic.APIConnectionError({});
+        if (ids.length <= fallos) throw Anthropic.APIError.generate(500, undefined, 'fallo', new Headers());
         exitos++;
         return { content: [], stop_reason: 'end_turn', usage: { input_tokens: 90, output_tokens: 1 } };
       });
       const result = f.provider(primero).complete(args);
       if (fallos === 1) await expect(result).resolves.toBe('');
       else await expect(result).rejects.toMatchObject({
-        causa: { sitio: 'conexion', clase: 'APIConnectionError', estadoHttp: null },
+        causa: { sitio: 'conexion', clase: 'InternalServerError', estadoHttp: 500 },
       });
       expect(exitos).toBe(fallos === 1 ? 1 : 0);
       expect(ids).toHaveLength(fallos === 1 ? 2 : 3);
@@ -684,7 +684,7 @@ test.skipIf(!process.env.DATABASE_URL).each([1, 3])(
 test.skipIf(!process.env.DATABASE_URL)('Postgres deniega el reintento si otro pool agotó el saldo tras la liberación', async () => {
   await conPostgres(async (primero, segundo, pool) => {
     const f = fixture();
-    f.create.mockRejectedValueOnce(new Anthropic.APIConnectionError({}));
+    f.create.mockRejectedValueOnce(Anthropic.APIError.generate(500, undefined, 'fallo', new Headers()));
     const spend: SpendStore = {
       ...primero,
       async reserve(eur, budget) {

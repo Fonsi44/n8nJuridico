@@ -1,7 +1,7 @@
 // NUEVO-PORQUE: adapta el SDK de Anthropic al contrato del chat y contabiliza cada respuesta.
 import Anthropic from '@anthropic-ai/sdk';
 import { registrar } from '../core/registro';
-import { eurCost, type SpendStore } from './budget';
+import { eurCost, type SpendReservation, type SpendStore } from './budget';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
 
 type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
@@ -81,6 +81,15 @@ function retryDelay(error: Anthropic.APIError, attempt: number): number {
   const retryAfter = Number.isNaN(seconds) ? Date.parse(header) - Date.now() : seconds * 1000;
   const backoff = 250 * 2 ** attempt * (1 + Math.random() / 2);
   return Math.ceil(Math.max(backoff, retryAfter || 0));
+}
+
+async function releaseReservation(reservation: SpendReservation, spend: SpendStore) {
+  try {
+    await reservation.release();
+  } catch (error) {
+    blocked.add(spend);
+    throw spendFailure(errorClass(error));
+  }
 }
 
 async function retryRequest(error: unknown, attempt: number): Promise<void> {
@@ -176,11 +185,9 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
         try {
           result = await request(client, params, advisor);
         } catch (error) {
-          try {
-            await reservation.release();
-          } catch (releaseError) {
-            blocked.add(spend);
-            throw spendFailure(errorClass(releaseError));
+          // Una desconexión no acredita coste cero. Su reserva queda pendiente de conciliación.
+          if (!(error instanceof Anthropic.APIConnectionError)) {
+            await releaseReservation(reservation, spend);
           }
           await retryRequest(error, attempt);
           continue;
