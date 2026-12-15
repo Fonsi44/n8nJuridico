@@ -1,0 +1,336 @@
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 943c417..e799fa5 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -1,18 +1,18 @@
+ ---
+ titulo: Ganchos de git y de Claude Code
+ fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/auditoria.mjs, herramientas/codex.mjs, herramientas/tarjetas.json, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+-actualizado: 2026-12-13
++actualizado: 2026-12-15
+ ---
+ 
+ ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
+-- En cada clon: `pnpm exec lefthook install`. `allowBuilds` en `pnpm-workspace.yaml` impide la instalación automática.
+-- Los ganchos de verificación ejecutan `node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs <modo>` (ver [[cola-pesados]]).
++- Por clon, `pnpm exec lefthook install` (`allowBuilds` impide la instalación automática).
++- Verificación por [[cola-pesados]] con `node herramientas/pesado.mjs ejecutar -- node herramientas/verificar.mjs <modo>`.
+ - **pre-commit** → `verificar.mjs commit`:
+   - tests de herramientas, `saber lint`, gitleaks y tope de 1 MiB sobre una copia del índice;
+   - documentación acoplada (D21): si el commit toca `herramientas/`, `lefthook.yml`, `commitlint.config.mjs`,
+     `.claude/`, `.codex/`, `.github/` o `.agents/` (salvo tests), tiene que tocar `docs/` o CLAUDE.md;
+   - actionlint para workflows, lychee `--offline` para Markdown y osv-scanner para cada `pnpm-lock.yaml` preparado en la raíz o en `web/`.
+-- **commit-msg** → commitlint (`config-conventional` con nuestros tipos; un asunto de tarjeta `T01-…: …` se acepta).
++- **commit-msg** → commitlint (`config-conventional`, tipos propios y asuntos `T01-…: …`).
+ - **pre-push** e `integrar` usan `verificar.mjs push` sobre copias de cada commit, con gitleaks hasta ese OID y osv-scanner en ambos lockfiles. Admiten cambios locales.
+   Sin huella o marca válida se verifica esa parte. `--forzar-producto` fuerza ambas.
+   - **Núcleo**. Todo salvo `docs/` y `web/`. Arranca Docker (`colima start`) para `pnpm verificar` con Postgres temporal, cobertura y Stryker al 85 %.
+@@ -21,7 +21,7 @@ actualizado: 2026-12-13
+     Para forzarla, ejecuta `node herramientas/verificar.mjs mutaciones-completas`.
+   - **Web**. Cuentan `web/`, `db/migrations/`, `herramientas/verificar.mjs` y `herramientas/lib/verificar.mjs`. Instalación congelada, tipos, lint, test y build (estos dos por la cola). Sin Playwright.
+     De `N8N_WEB_ENV` (por defecto `web/.env.local` del repo principal) solo se copian `WEB_DATABASE_URL` y `WEB_BOE_DATABASE_URL`. Se añade un `WEB_ALMACEN_DIR` temporal propio.
+-    La copia se borra al salir. Si se mata el proceso puede quedar en `tmp_codex/salidas/`. Al arrancar se borran las de más de un día.
++    Las copias en `tmp_codex/salidas/` se borran al salir o al arrancar si superan un día.
+ - **CI** (en cada push y PR, sin Stryker; Stryker semanal) → [[ci]].
+ - **pre-commit**, además: `pjm precheck --level warn` (solo avisa de fallos ya vistos en esos archivos).
+ - **post-commit / post-merge** → captura de eventos de projectmem y grafo de graphify, en segundo plano.
+@@ -32,7 +32,7 @@ actualizado: 2026-12-13
+ |---|---|---|
+ | context-mode obligatorio: nada de salidas grandes en el chat | Bash: `cat`, `curl` sin `-o`, `find` sin `-maxdepth`, `git log` sin `-n`, `git diff` sin `--stat` o rutas, tests y `pnpm verificar` sin redirigir ni filtrar | deniega |
+ | `rg` antes que `grep -r` | Bash | deniega |
+-| Git destructivo o sin ganchos (D18) | Bash | deniega |
++| Git destructivo o sin ganchos (D18), `--no-verif` equivale a `--no-verify` | Bash | deniega también en `bash -c` literal anidado (máximo 16 niveles, deniega el 17) |
+ | Encargos a Codex en segundo plano | Bash: `codex.mjs lanzar` sin `run_in_background` | deniega |
+ | Subagentes con Sonnet y sus skills en el briefing (D29, D23) | Agent | deniega |
+ | Secretos solo en `.env.local` | Write/Edit | deniega |
+diff --git a/herramientas/lib/ganchos.mjs b/herramientas/lib/ganchos.mjs
+index ad3aeaf..2cb2a13 100644
+--- a/herramientas/lib/ganchos.mjs
++++ b/herramientas/lib/ganchos.mjs
+@@ -28,23 +28,128 @@ function inicioDeOrden(t) {
+   return i;
+ }
+ 
+-/** Motivo para bloquear una orden de shell con git destructivo o sin ganchos (D18); null si es segura. */
+-export function motivoGitPeligroso(orden) {
+-  const sinComillas = orden.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+-  for (const tramo of sinComillas.split(/[;&|\n]+/)) {
+-    // lefthook se salta con LEFTHOOK=0 o false delante de la orden: equivale a --no-verify (D18, D27).
+-    if (/^(export\s+|env\s+)?LEFTHOOK=(0|false)\b/.test(tramo.trim())) return "LEFTHOOK=0 salta los ganchos (D18)";
+-    const t = tramo.trim().replace(/^[({\s]+|[)}\s]+$/g, "").split(/\s+/);
++function finDeHeredoc(texto, salto, { fin, tabs }) {
++  let inicio = salto + 1;
++  while (inicio <= texto.length) {
++    const siguiente = texto.indexOf("\n", inicio);
++    const linea = texto.slice(inicio, siguiente < 0 ? texto.length : siguiente);
++    if ((tabs ? linea.replace(/^\t+/, "") : linea) === fin) return inicio + linea.length;
++    inicio += linea.length + 1;
++  }
++  // normas.mjs puede haber quitado ya el cuerpo y su terminador.
++  return salto;
++}
++
++// Solo se quitan las comillas del nivel actual. Un separador citado forma parte del argumento.
++function* ordenesLiterales(texto) {
++  let palabras = [];
++  let palabra;
++  let comilla;
++  const pendientes = [];
++  let heredoc;
++  for (let i = 0; i <= texto.length; i++) {
++    const c = texto[i];
++    if (c === "\\" && comilla !== "'" && (!comilla || '"\\$\x60\n'.includes(texto[i + 1]))) {
++      if (texto[++i] !== "\n") palabra = (palabra ?? "") + texto[i];
++    } else if (comilla && c) {
++      if (c === comilla) comilla = undefined;
++      else palabra += c;
++    } else if (c === "'" || c === '"') {
++      palabra ??= "";
++      comilla = c;
++    } else if (c === "#" && palabra === undefined) {
++      while (i < texto.length && texto[i] !== "\n") i++;
++      i--;
++    } else if (!c || /[\s;&|()]/.test(c) || texto.startsWith("<<", i)) {
++      if (palabra !== undefined) {
++        if (heredoc) pendientes.push({ fin: palabra, tabs: heredoc === "<<-" });
++        else palabras.push(palabra);
++        heredoc = palabra = undefined;
++      }
++      if (c === "<") {
++        heredoc = texto.startsWith("<<-", i) ? "<<-" : "<<";
++        i += heredoc.length - 1;
++      } else if (!c || ";&|\n()".includes(c)) {
++        yield palabras;
++        palabras = [];
++        if (c === "\n") {
++          for (const cuerpo of pendientes) i = finDeHeredoc(texto, i, cuerpo);
++          pendientes.length = 0;
++        }
++      }
++    } else palabra = (palabra ?? "") + c;
++  }
++}
++
++function programaBash(t, i) {
++  let ejecutar = false;
++  while (t[i]?.startsWith("-")) {
++    const opcion = t[i++];
++    if (opcion === "--") break;
++    if (opcion.startsWith("--")) {
++      if (["--rcfile", "--init-file"].includes(opcion)) i++;
++      continue;
++    }
++    if (opcion.includes("c")) ejecutar = true;
++    if (/[oO]$/.test(opcion)) i++;
++  }
++  return ejecutar ? t[i] : undefined;
++}
++
++const VALORES_GIT = {
++  __proto__: null,
++  commit: ["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message",
++    "--template", "--author", "--date", "--fixup", "--squash", "--cleanup", "--trailer", "--pathspec-from-file"],
++  merge: ["-m", "-F", "-s", "-X", "--message", "--file", "--strategy", "--strategy-option", "--into-name"],
++  push: ["-o", "--push-option", "--repo", "--receive-pack", "--exec"],
++  reset: ["--pathspec-from-file"],
++};
++
++function motivoOpcionesGit(sub, args) {
++  const valores = VALORES_GIT[sub] ?? [];
++  for (let i = 0; i < args.length; i++) {
++    const a = args[i];
++    if (a === "--") break;
++    if (a === "--no-verify" || a === "--no-verif") return "--no-verify salta los ganchos (D18, D19)";
++    if (sub === "reset" && a === "--hard") return "git reset --hard descarta trabajo (D18)";
++    if (sub === "push" && a.startsWith("--force")) return "git push forzado (D18)";
++    if (a.startsWith("--")) {
++      if (valores.includes(a)) i++;
++    } else if (a.startsWith("-")) {
++      for (let j = 1; j < a.length; j++) {
++        if (valores.includes("-" + a[j])) {
++          if (j === a.length - 1) i++;
++          break;
++        }
++        if (sub === "push" && a[j] === "f") return "git push forzado (D18)";
++        if (sub === "commit" && a[j] === "n") return "git commit -n salta los ganchos (D18)";
++      }
++    }
++  }
++  return null;
++}
++
++/** Evaluación estática D18. Solo Bash con -c vuelve a interpretar un argumento como programa. */
++export function motivoGitPeligroso(orden, nivel = 0) {
++  for (const t of ordenesLiterales(orden)) {
++    if (t[0] === "{") t.shift();
++    if (t[0] === "export" && /^LEFTHOOK=(0|false)\b/.test(t[1])) return "LEFTHOOK=0 salta los ganchos (D18)";
+     const inicio = inicioDeOrden(t);
+     if (typeof inicio === "string") return inicio;
+-    if (t[inicio]?.split("/").at(-1) !== "git") continue;
++    const ejecutable = t[inicio]?.split("/").at(-1);
++    if (ejecutable === "bash") {
++      const programa = programaBash(t, inicio + 1);
++      if (programa === undefined) continue;
++      if (nivel >= 16) return "Límite de 16 programas Bash anidados (D18)";
++      const motivo = motivoGitPeligroso(programa, nivel + 1);
++      if (motivo) return motivo;
++    }
++    if (ejecutable !== "git") continue;
+     let i = inicio + 1;
+     while (t[i]?.startsWith("-")) i += ["-C", "-c"].includes(t[i]) ? 2 : 1;   // opciones globales de git
+     const [sub, ...args] = t.slice(i);
+-    if (args.includes("--no-verify")) return "--no-verify salta los ganchos (D18, D19)";
+-    if (sub === "reset" && args.includes("--hard")) return "git reset --hard descarta trabajo (D18)";
+-    if (sub === "push" && args.some((a) => a.startsWith("--force") || /^-[a-z]*f[a-z]*$/.test(a))) return "git push forzado (D18)";
+-    if (sub === "commit" && args.some((a) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(a))) return "git commit -n salta los ganchos (D18)";
++    const motivo = motivoOpcionesGit(sub, args);
++    if (motivo) return motivo;
+   }
+   return null;
+ }
+diff --git a/herramientas/lib/ganchos.test.mjs b/herramientas/lib/ganchos.test.mjs
+index ec2d790..34e8931 100644
+--- a/herramientas/lib/ganchos.test.mjs
++++ b/herramientas/lib/ganchos.test.mjs
+@@ -1,4 +1,5 @@
+ import { test } from "node:test";
++import { spawnSync } from "node:child_process";
+ import assert from "node:assert/strict";
+ import fc from "fast-check";
+ import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
+@@ -18,6 +19,109 @@ test("bloquea reset --hard, push forzado y saltarse los ganchos, con el flag don
+   }
+ });
+ 
++test("D18 inspecciona el programa literal de Bash, también tras envoltorios", () => {
++  for (const orden of [
++    "bash -c 'git reset --hard'", 'LANG=C env -u HOME /bin/bash -lec "git push -f"',
++    "command bash -x -c 'git commit -n' nombre", "bash -c \"bash -c 'git push --force'\"",
++    "bash -c 'LEFTHOOK=0 git commit'", "bash -c 'git status'; git reset --hard",
++    "bash -o pipefail -c 'git push --force'", "bash -c -- 'git reset --hard'",
++    "echo 'texto; git status' && bash -lc 'git commit --no-verif'",
++    "echo x # ignorar\ngit push -f", "cat <<EOF\ngit status\nEOF\ngit reset --hard",
++    "bash -c 'cat <<EOF\ntexto\nEOF\ngit push -f'", "echo x\\;y; git reset --hard",
++    "bash --login -c 'git reset --hard'", "bash --init-file x -c 'git reset --hard'",
++    'bash -c "git pu\\sh -f"', "cat <<FIN; echo ok\ntexto\nFIN\ngit reset --hard",
++    "cat <<-FIN\n\t\tFIN\ngit push -f\nFIN", "echo --no-verif; git -c a=b push -f",
++  ]) assert.match(motivoGitPeligroso(orden), /D18/, orden);
++});
++
++test("D18 reconoce la opción abreviada como argumento real de Git", () => {
++  for (const orden of ["git commit --no-verif", "git push '--no-verif'", "git merge --no-verif",
++    "git commit -m x --no-verif", "git commit -m -- --no-verif", "git commit -amtexto --no-verif",
++    "git commit --message=x --no-verif", "git -c a=b commit --no-verif"]) {
++    assert.match(motivoGitPeligroso(orden), /D18, D19/, orden);
++  }
++});
++
++test("D18 distingue texto, consultas, comentarios y cuerpos de heredoc", () => {
++  for (const orden of [
++    "bash -c 'git status'", "bash -lc 'git log -n 2'", "bash -c 'echo ok' 'git push -f'",
++    "bash script -c 'git reset --hard'", "bash --norc script 'git push -f'", "bash -c",
++    "bash -x script 'git push -f'", "bash -x 'git push -f'", "bash --norc 'git push -f'",
++    "bash 'git push -f'", "echo --no-verif", "git", "git clean -fdx", "git branch --force",
++    "git diff --hard", "git checkout -- .", "git stash drop", "git log -f", "git push ref",
++    "echo x\\\n; git status", "cat <<-EOF\nx\tEOF\ngit push -f\nEOF",
++    "bash -- -c 'git push -f'", "echo 'bash -c git; git push -f'", 'echo "x; git reset --hard"',
++    "echo x # comentario; git reset --hard", "# git push -f && git reset --hard",
++    "cat <<'EOF'\ngit reset --hard\nEOF", "cat <<-FIN\n\tgit push -f\n\tFIN\ngit status",
++    "bash -c 'cat <<EOF\ngit push -f\nEOF'", "echo x\\; git push -f",
++    "git commit -m --no-verif", "git commit --message '--no-verify'", "git commit -amno",
++    "git commit -m 'x; git push -f'", "git commit -m \"x; git reset --hard\"",
++    "git commit -m '-n'", "git commit -F --no-verify", "git commit --author --no-verif",
++    "git commit --message=--no-verif", "git push -o --no-verify", "git push --repo --force",
++    "git commit -- --no-verif", "git commit -- --no-verify", "git push -- -f", "git reset -- --hard",
++    "git commit --no-verification", "git commit --no-verify-text", "git push -n",
++  ]) assert.equal(motivoGitPeligroso(orden), null, orden);
++});
++
++test("D18 conserva límites de argumentos, escapes, delimitadores y opciones con valor", () => {
++  for (const orden of [
++    "git constructor --algo", "git commit -m mensaje{a,b} -m '--no-verif'",
++    "bash --rcfile archivo script -c 'git reset --hard'", "git push -ofoo",
++    "cat <<FIN\n\tFIN\ngit push -f\nFIN", "cat <<A <<B\ntexto\nA\ngit reset --hard\nB",
++    "echo '#'; echo x#x", "bash -c 'echo \"git push -f\"'", "git commit -m ''",
++    "git merge -m --no-verif", "git push --push-option --force", "git reset --pathspec-from-file --hard",
++  ]) assert.equal(motivoGitPeligroso(orden), null, orden);
++  for (const orden of [
++    "git commit -m mensaje{a,b} --no-verif", "git commit -m ${mensaje} -n",
++    "git commit -m '' -n", "git commit -m --no-verify -n", "git commit -mn -n",
++    "bash --norc -lc 'git push -f'", "bash --rcfile archivo -c 'git reset --hard'",
++    "bash -O extglob -c 'git push -f'", "bash -c \"echo \\\"git status\\\"; git reset --hard\"",
++    "echo x#y; git push -f", "echo 'x' # 'texto\ngit push -f", "git pu\\\nsh -f",
++    "cat <<-E\n\tE\ngit reset --hard", "cat <<E\nE\ngit push -f\nE", "git push -of -f",
++  ]) assert.match(motivoGitPeligroso(orden), /D18/, orden);
++});
++
++test("las opciones Git con valor consumen un único argumento y se sigue comprobando el resto", () => {
++  const casos = [
++    ["commit", "-m -F -C -c -t --message --file --reuse-message --reedit-message --template --author --date --fixup --squash --cleanup --trailer --pathspec-from-file"],
++    ["merge", "-m -F -s -X --message --file --strategy --strategy-option --into-name"],
++    ["push", "-o --push-option --repo --receive-pack --exec"],
++    ["reset", "--pathspec-from-file"],
++  ];
++  for (const [sub, opciones] of casos) {
++    for (const opcion of opciones.split(" ")) {
++      const orden = "git " + sub + " " + opcion + " --no-verif";
++      assert.equal(motivoGitPeligroso(orden), null, orden);
++      assert.match(motivoGitPeligroso(orden + " --no-verify"), /D19/, orden);
++    }
++  }
++});
++
++test("D18 no confunde el prefijo de una asignación ni sus valores con otras palabras", () => {
++  for (const orden of ["LEFTHOOK=01 git status", "LEFTHOOK=falseado git status", "XLEFTHOOK=0 git status",
++    "export LEFTHOOK=1", "export XLEFTHOOK=false", "export LEFTHOOK=00", "echo LEFTHOOK=false",
++    "git push origen", "git commit main", "git push foo", "git commit --amend", "git push --tags"]) {
++    assert.equal(motivoGitPeligroso(orden), null, orden);
++  }
++  for (const orden of ["export LEFTHOOK=false", "env -C dir bash -c 'git reset --hard'",
++    "nice -n 2 bash -c 'git push -f'", "_A9=1 git push -f", "env -P dir git push -f", "env -S x git push -f"]) {
++    assert.match(motivoGitPeligroso(orden), /D18/, orden);
++  }
++});
++
++test("D18 admite 16 programas Bash y deniega el siguiente sin desbordar la pila", { timeout: 2000 }, () => {
++  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", [
++    'import { motivoGitPeligroso } from "./ganchos.mjs";',
++    'let orden = "git status";',
++    'for (let i = 1; i <= 17; i++) {',
++    '  orden = "bash -c " + JSON.stringify(orden);',
++    '  if (i >= 16) console.log(motivoGitPeligroso(orden));',
++    '}',
++  ].join("\n")], { cwd: new URL(".", import.meta.url), encoding: "utf8", timeout: 1500, killSignal: "SIGKILL" });
++  assert.equal(hijo.status, 0, hijo.error?.message ?? hijo.stderr);
++  assert.match(hijo.stdout, /^null\n.*límite.*16.*D18/i);
++});
++
+ test("D18 reconoce git tras asignaciones de entorno, env, envoltorios, rutas y subcapas (A16-03)", () => {
+   for (const c of ["LANG=C git reset --hard", "LC_ALL=C GIT_PAGER=cat git commit --no-verify -m x",
+     "env LANG=C git push --force", "env -i PATH=/usr/bin git reset --hard", "env -u HOME git commit -n -m x",
+diff --git a/herramientas/lib/normas.test.mjs b/herramientas/lib/normas.test.mjs
+index e6edf83..f84089c 100644
+--- a/herramientas/lib/normas.test.mjs
++++ b/herramientas/lib/normas.test.mjs
+@@ -202,6 +202,21 @@ test("ctx_execute resuelve el destino dentro del worktree, sin confundir copias"
+   assert.equal(exige("docs/../docs/DECISIONES.md"), true);
+ });
+ 
++test("Claude y Codex comparten D18 en programas literales y opciones abreviadas", async () => {
++  const { evaluarBashCodex } = await import("./normas.mjs");
++  for (const evaluar of [evaluarBash, evaluarBashCodex]) {
++    const revisar = (command) => evaluar({ command }, { cwd: "/repo", home: "/home/x" });
++    for (const orden of ["bash -c 'git reset --hard'", "git commit --no-verif",
++      "cat <<EOF\ntexto\nEOF\nbash -lc 'git push -f'"]) {
++      assert.equal(revisar(orden)?.decision, "deny", orden);
++      assert.match(revisar(orden).motivo, /D18/);
++    }
++    for (const orden of ["bash -c 'git status'", "git commit -m '--no-verif'", "cat > a.md <<EOF\ngit push -f\nEOF"]) {
++      assert.equal(revisar(orden), null, orden);
++    }
++  }
++});
++
+ test("Codex: solo las normas neutrales (D18 y la desactivación de D32), no las de Claude", async () => {
+   const { evaluarBashCodex } = await import("./normas.mjs");
+   const contexto = { cwd: "/repo", home: "/home/x" };

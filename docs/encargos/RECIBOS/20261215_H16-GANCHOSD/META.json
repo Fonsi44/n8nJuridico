@@ -1,0 +1,17 @@
+{
+  "tarjeta": "H16-GANCHOSD",
+  "rama": "codex/h16-ganchosd",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/h16-ganchosd",
+  "base_oid": "6bfdc429b5d9ed0db3b40d5bd45266c7f27ccd2f",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 741,
+  "segundos_despierto": 741,
+  "lineas_diff": 260,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "72dce09387cb0786b0e794e5f7a03606f5566a3a83e6a825328a8d1aeb71b166",
+  "fin_utc": "2026-12-15T01:39:31.932Z"
+}
