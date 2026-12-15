@@ -1,3 +1,4 @@
 # #0207 P1. A20-01. En 20bbca0 cerrar un devuelto permite perder bytes al convertir tanto el parche como la comparación a UTF-8. Reproducido con Git temporal, café en Latin-1 se restaura con U+FFFD. Conservar y comparar bytes o denegar la conversión irreversible incluso con recibos antiguos. Remitido al autor por D33.
 
 - 2026-12-15T02:37:53Z `issue`: P1. A20-01. En 20bbca0 cerrar un devuelto permite perder bytes al convertir tanto el parche como la comparación a UTF-8. Reproducido con Git temporal, café en Latin-1 se restaura con U+FFFD. Conservar y comparar bytes o denegar la conversión irreversible incluso con recibos antiguos. Remitido al autor por D33. [herramientas/codex.mjs:337]
+- 2026-12-15T06:55:50Z `fix`: Corregido por Claude en be33d3c (A20, D33): ver el commit; pendiente de la comprobación del coordinador.
