@@ -1,11 +1,14 @@
 import { z } from "zod";
+import { registrarFalloHttp } from "./registro-servidor";
 
 export const privado = { "Cache-Control": "private, no-store" };
 export function json(valor: unknown, status = 200) {
   return Response.json(valor, { status, headers: privado });
 }
 export function fallo(message: string, status = 400) {
-  return json({ message }, status);
+  const respuesta = json({ message }, status);
+  if (respuesta.status >= 500) registrarFalloHttp(respuesta.status);
+  return respuesta;
 }
 
 export async function leerAcotado(peticion: Request | Response, limite: number) {
