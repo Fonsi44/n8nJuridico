@@ -20,7 +20,9 @@ interface Celda {
 const actual = new AsyncLocalStorage<Celda>();
 
 export function abrirObservacion(peticion: object) {
-  const celda: Celda = { peticion };
+  // Al borrar la identidad o los datos no debe reaparecer ningún valor heredado.
+  const celda = Object.create(null) as Celda;
+  celda.peticion = peticion;
   return {
     ejecutar<T>(llamar: () => T) { return actual.run(celda, llamar); },
     cerrar() {
