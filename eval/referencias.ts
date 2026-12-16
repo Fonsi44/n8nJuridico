@@ -1,6 +1,6 @@
 // NUEVO-PORQUE: oráculo independiente de desarrollo sobre una copia atestiguada.
 import { createHash } from 'node:crypto';
-import { isDeepStrictEqual as igual } from 'node:util';
+import { isDeepStrictEqual as igual, types } from 'node:util';
 import { z } from 'zod';
 
 function crearContratos() {
@@ -43,7 +43,7 @@ function crearContratos() {
     huella, ordinal: z.int().positive(), parrafo: intervalo, cita: intervalo });
   const sello = { ambito: z.literal('desarrollo'), instantanea: huella };
   const cabecera = { ...comun, ...sello };
-  const hechos = z.record(texto, texto);
+  const hechos = z.preprocess(copiarHechos, z.record(texto, texto));
   const soporte = { valor, pasajes: z.array(pasaje).min(1) };
   const caso = { ...cabecera, regla: texto, hechos, fechaHecho: dia.nullable() };
   const sinEvidencia = { ...cabecera, pasajes: z.tuple([]) };
@@ -101,8 +101,16 @@ function exigir(ok: unknown, causa: string): asserts ok {
   if (!ok) throw new Error(causa);
 }
 
+function proteger<T>(causa: string, obtener: () => T): T {
+  try {
+    return obtener();
+  } catch {
+    throw new Error(causa);
+  }
+}
+
 function analizar<T>(esquema: z.ZodType<T>, raw: unknown, causa: string): T {
-  const resultado = esquema.safeParse(raw);
+  const resultado = proteger(causa, () => esquema.safeParse(raw));
   exigir(resultado.success, causa);
   return resultado.data;
 }
@@ -154,9 +162,10 @@ function elegir(versiones: Version[], p: Pasaje, fecha: string) {
 }
 
 function prosa(linea: string) {
+  const cabecera = linea.trimStart().normalize('NFC');
   return linea.trim() && !/[\t|]/.test(linea) && !/^\s*(tabla|cuadro)\b/i.test(linea)
     && !/^\s*[\d.,%€ +-]+$/.test(linea)
-    && !/^(año|concepto|fecha|grupo|tramo|importe)\s+(importe|cuantía|tipo|valor|euros)(?![\p{L}\p{M}\p{N}_])/iu.test(linea.trimStart());
+    && !/^(año|concepto|fecha|grupo|tramo|importe)\s+(importe|cuantía|tipo|valor|euros)(?![\p{L}\p{M}\p{N}_])/iu.test(cabecera);
 }
 
 function cotejar(p: Pasaje, elegida: ReturnType<typeof elegir>) {
@@ -300,9 +309,10 @@ export async function validarLote(entradas: readonly unknown[], referencias: rea
   copia: LectorCopia): Promise<ReferenciaValidada[]> {
   const { sello, publica, privada, revisada, norma, respuesta } = crearContratos();
   const contexto = analizar(z.object(sello), copia, 'copia');
-  const inventario = analizar(z.array(norma).min(1), copia.inventario, 'inventario');
-  const fija = { ...contexto, respuesta, leer: copia.leer.bind(copia), reglas: copia.reglas,
-    inventario, bloques: new Map<string, Version[]>() };
+  const inventario = analizar(z.array(norma).min(1), proteger('inventario', () => copia.inventario), 'inventario');
+  const leer = proteger('lectura', () => copia.leer.bind(copia));
+  const reglasRaw = proteger('regla', () => copia.reglas);
+  const fija = { ...contexto, respuesta, leer, inventario, reglas: reglasRaw, bloques: new Map<string, Version[]>() };
   const publicas = indexar(entradas.map(raw => analizar(publica, raw, 'entrada')));
   const privadas = indexar(referencias.map(raw => analizar(privada, raw, 'referencia')));
   exigir(publicas.size === privadas.size, 'cantidad');
@@ -329,4 +339,57 @@ export async function validarLote(entradas: readonly unknown[], referencias: rea
 export async function validarReferencia(entrada: EntradaPublica, raw: unknown, copia: LectorCopia): Promise<ReferenciaValidada> {
   const [ref] = await validarLote([entrada], [raw], copia);
   return ref!;
+}
+
+const marcasDeInstancia = [
+  Array.isArray, types.isMap, types.isSet, types.isDate, types.isWeakMap, types.isWeakSet,
+  types.isRegExp, types.isPromise, types.isNativeError, types.isBoxedPrimitive,
+  types.isAnyArrayBuffer, types.isArrayBufferView, types.isArgumentsObject, types.isGeneratorObject,
+  types.isMapIterator, types.isSetIterator, types.isModuleNamespaceObject, types.isExternal,
+];
+
+function esPrototipoDeInstancia(prototipo: object): boolean {
+  const descriptor = Object.getOwnPropertyDescriptor(prototipo, 'constructor');
+  if (!descriptor || !Object.hasOwn(descriptor, 'value')) return false;
+  const constructor: unknown = descriptor.value;
+  if (typeof constructor !== 'function') return false;
+  // El Object nativo tiene la misma representación en todos los contextos.
+  return Function.prototype.toString.call(constructor) !== Function.prototype.toString.call(Object)
+    || Object.getOwnPropertyDescriptor(constructor, 'prototype')?.value !== prototipo;
+}
+
+function esMapaDeHechos(mapa: unknown): mapa is object {
+  if (typeof mapa !== 'object' || mapa === null || types.isProxy(mapa)) return false;
+  if (marcasDeInstancia.some(tieneMarca => tieneMarca(mapa))) return false;
+  for (let prototipo: object | null = Object.getPrototypeOf(mapa); prototipo !== null;
+    prototipo = Object.getPrototypeOf(prototipo)) {
+    if (types.isProxy(prototipo) || esPrototipoDeInstancia(prototipo)) return false;
+  }
+  return true;
+}
+
+function copiarHechos(mapa: unknown): Record<string, string> | undefined {
+  if (!esMapaDeHechos(mapa)) return undefined;
+  // Zod consulta constructor y omite __proto__ al analizar un registro.
+  const descriptores = Object.getOwnPropertyDescriptors(mapa);
+  const copia: Record<string, string> = Object.create(null);
+  for (const clave of Reflect.ownKeys(descriptores)) {
+    const descriptor = Reflect.get(descriptores, clave) as PropertyDescriptor;
+    if (clave === '__proto__' || !Object.hasOwn(descriptor, 'value')) return undefined;
+    if (!descriptor.enumerable) continue;
+    if (typeof clave !== 'string' || typeof descriptor.value !== 'string') return undefined;
+    copia[clave] = descriptor.value;
+  }
+  // Solo tras descartar proxies, accesores y valores enumerables que no sean texto.
+  // Algunos nativos sin prototipo conservan su tipo al clonarse. Comparamos en el
+  // entorno del clon, sin pretender detectar todo estado privado de clases arbitrarias.
+  // El cotejo usa exclusivamente la copia de los descriptores.
+  try {
+    if (Object.getPrototypeOf(structuredClone(mapa)) !== Object.getPrototypeOf(structuredClone({}))) {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return copia;
 }

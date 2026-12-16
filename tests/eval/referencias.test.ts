@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: controles de desarrollo sobre una copia jurídica inventada.
-import { createHash } from 'node:crypto';
+import { createHash, createSecretKey } from 'node:crypto';
+import { runInNewContext, runInThisContext } from 'node:vm';
 import { expect, test, vi } from 'vitest';
 import { CaseSchema } from '../../eval/schema';
 import { leerEntradaPublica, validarLote, validarReferencia } from '../../eval/referencias';
@@ -78,13 +79,11 @@ test('historial estricto y límites inclusivos', () => {
   }
 });
 
-test('víspera y frontera inclusiva independientes del buscador', async () => {
+test('aplica la redacción de la víspera y la del día del cambio', async () => {
   const historica = { ...ref, valor: no, pasajes: [q], fechaHecho: antes };
   expect(await comprobar(historica, lector({ ...regla, fechaHecho: antes, filas: [fila(no, q)] }))).toEqual(historica);
   const copia = lector();
   const validada = await comprobar(ref, copia);
-  const buscar = () => vieja;
-  expect(buscar().redaccion).toBe('v1');
   expect(validada).toEqual(ref);
   expect(copia.leer.mock.calls).toEqual([[clave.norma, clave.bloque]]);
 });
@@ -133,6 +132,234 @@ test('lector por claves, errores sin datos privados y sello en cada lectura', as
   }
   copia.leer.mockRejectedValueOnce(new Error('CENTINELA'));
   await expect(comprobar(ref, copia)).rejects.toThrow(/^lectura$/);
+});
+
+async function esperarErrorSeguro(resultado: Promise<unknown>, mensaje: string) {
+  const error: unknown = await resultado.catch((motivo: unknown) => motivo);
+  expect(error).toBeInstanceOf(Error);
+  expect(error).toMatchObject({ name: 'Error', message: mensaje });
+  expect(Object.getOwnPropertyNames(error).sort()).toEqual(['message', 'stack']);
+  expect(error).not.toHaveProperty('stack', expect.stringContaining('CENTINELA'));
+}
+
+function lanzarDesdeLector(mensaje = 'CENTINELA-MENSAJE'): never {
+  const error = new Error(mensaje, { cause: 'CENTINELA-CAUSA' });
+  error.name = 'CENTINELA-NOMBRE';
+  Object.assign(error, { detalle: 'CENTINELA-DETALLE' });
+  throw error;
+}
+
+test.each([
+  ['ambito', 'copia'], ['instantanea', 'copia'], ['inventario', 'inventario'],
+  ['reglas', 'regla'], ['leer', 'lectura'],
+] as const)('acceso diferido al campo %s del lector', async (campo, causa) => {
+  const copia = lector();
+  Object.defineProperty(copia, campo, { get: lanzarDesdeLector });
+  await esperarErrorSeguro(comprobar(ref, copia), causa);
+});
+
+test.each(['envoltura', 'versión'])('protege la respuesta con lectura diferida en %s', async sitio => {
+  const copia = lector();
+  const respuesta = { ...sello, versiones: [{ ...actual }, vieja] };
+  if (sitio === 'envoltura') Object.defineProperty(respuesta, 'versiones', { get: lanzarDesdeLector });
+  else Object.defineProperty(respuesta.versiones[0]!, 'texto', { get: () => lanzarDesdeLector('vigencia') });
+  copia.leer.mockResolvedValueOnce(respuesta);
+  await esperarErrorSeguro(comprobar(ref, copia), 'copia');
+});
+
+test('distingue el rechazo del lector, la copia inválida y el cotejo posterior', async () => {
+  const copia = lector();
+  copia.leer.mockImplementationOnce(async () => lanzarDesdeLector('copia'));
+  await esperarErrorSeguro(comprobar(ref, copia), 'lectura');
+  copia.leer.mockResolvedValueOnce({ ...sello, versiones: [{ texto: 'CENTINELA' }] });
+  await esperarErrorSeguro(comprobar(ref, copia), 'copia');
+  for (const [soporte, versiones, causa] of [
+    [p, [], 'vigencia'],
+    [{ ...p, huella: 'f'.repeat(64) }, [actual, vieja], 'huella'],
+    [{ ...p, literal: 'CENTINELA' }, [actual, vieja], 'pasaje'],
+  ] as const) {
+    copia.leer.mockResolvedValueOnce({ ...sello, versiones: [...versiones] });
+    await esperarErrorSeguro(comprobar({ ...ref, pasajes: [soporte] }, copia), causa);
+  }
+});
+
+test.each([
+  ['B', null, 'referencia'], [null, 'B', 'regla'],
+  ['B', 'B', 'referencia'], ['B', 'C', 'referencia'],
+] as const)('rechaza __proto__ propio en hechos de referencia (%s) y regla (%s)', async (a, b, causa) => {
+  const mapa = (valor: string | null) => valor === null ? hechos : { ...hechos, ['__proto__']: valor };
+  const raw = { ...ref, hechos: mapa(a) };
+  const copia = lector({ ...regla, hechos: mapa(b) });
+  await esperarErrorSeguro(comprobar(raw, copia), causa);
+  await esperarErrorSeguro(validarLote([entrada], [raw], copia), causa);
+  expect(copia.leer).not.toHaveBeenCalled();
+});
+
+test.each(['referencia', 'regla', 'ambos'] as const)('no ejecuta accesores de hechos en %s', async lado => {
+  for (const validar of [comprobar, (raw: unknown, copia: ReturnType<typeof lector>) => validarLote([entrada], [raw], copia)]) {
+    for (const accesor of ['constructor', 'centinela', 'corriente', 'setter'] as const) {
+      let lecturas = 0;
+      let escrituras = 0;
+      const mapa = (valor: string) => {
+        const datos = { profesion: 'C' };
+        if (accesor === 'setter') {
+          return Object.defineProperty(datos, 'profesion', {
+            set() { escrituras++; },
+          });
+        }
+        return Object.defineProperty(datos, accesor === 'corriente' ? 'profesion' : 'constructor', {
+          enumerable: true,
+          get() {
+            lecturas++;
+            if (accesor === 'centinela') lanzarDesdeLector();
+            if (accesor === 'constructor') {
+              Object.defineProperty(datos, '__proto__', { value: valor, enumerable: true });
+            }
+            return 'C';
+          },
+        });
+      };
+      const ordinario = { profesion: 'C', ...(accesor === 'constructor' ? { constructor: 'C' } : {}) };
+      const raw = { ...ref, hechos: lado === 'regla' ? ordinario : mapa('B') };
+      const copia = lector({ ...regla, hechos: lado === 'referencia' ? ordinario : mapa('D') });
+      await esperarErrorSeguro(validar(raw, copia), lado === 'regla' ? 'regla' : 'referencia');
+      expect({ lecturas, escrituras }).toEqual({ lecturas: 0, escrituras: 0 });
+      expect(copia.leer).not.toHaveBeenCalled();
+    }
+  }
+});
+test('conserva claves ordinarias y coteja sus desacuerdos en ambas entradas públicas', async () => {
+  const raw = { ...ref, hechos: { ...hechos, profesion: 'B', constructor: 'C', prototype: 'P',
+    toString: 'T', hasOwnProperty: 'H' } };
+  const copia = lector({ ...regla, hechos: raw.hechos });
+  expect(await comprobar(raw, copia)).toEqual(raw);
+  expect(await validarLote([entrada], [raw], copia)).toEqual([raw]);
+  for (const clave of ['profesion', 'constructor', 'prototype', 'toString', 'hasOwnProperty']) {
+    const distinta = { ...raw, hechos: { ...raw.hechos, [clave]: 'D' } };
+    await esperarErrorSeguro(comprobar(distinta, copia), 'hechos');
+    await esperarErrorSeguro(validarLote([entrada], [distinta], copia), 'hechos');
+  }
+});
+test('coteja mapas vacíos y de prototipo nulo sin copiar hechos heredados', async () => {
+  let lecturas = 0;
+  const prototipo = { get constructor() { lecturas++; return lanzarDesdeLector(); }, profesion: 'heredada' };
+  for (const propios of [{}, { ...hechos, constructor: 'C' }]) {
+    const esperado = { ...ref, hechos: propios };
+    const raw = { ...ref, hechos: Object.create(prototipo, Object.getOwnPropertyDescriptors(propios)) };
+    const copia = lector({ ...regla, hechos: Object.assign(Object.create(null), propios) });
+    expect(await comprobar(raw, copia)).toEqual(esperado);
+    expect(await validarLote([entrada], [raw], copia)).toEqual([esperado]);
+  }
+  expect(lecturas).toBe(0);
+});
+test('coteja solo datos propios enumerables cuando se hereda un constructor de texto', async () => {
+  const mapa = Object.assign(Object.create({ constructor: 'CENTINELA' }), hechos);
+  Object.defineProperty(mapa, 'oculto', { value: 'CENTINELA' });
+  const raw = { ...ref, hechos: mapa };
+  expect(await comprobar(raw)).toEqual(ref);
+  expect(await validarLote([entrada], [raw], lector())).toEqual([ref]);
+});
+test('rechaza mapas que convertirían datos ajenos a JSON en hechos vacíos', async () => {
+  class DatosInternos {}
+  const instancia = new DatosInternos();
+  Object.setPrototypeOf(instancia, Object.create(DatosInternos.prototype));
+  const prestado = Object.create({ constructor: Object });
+  for (const mapa of [new Date(0), new Map(), [], null, 'CENTINELA', () => 'CENTINELA', instancia,
+    prestado, { [Symbol('hecho')]: 'C' }, { constructor: () => 'C' }]) {
+    const raw = { ...ref, hechos: mapa };
+    const copia = lector({ ...regla, hechos: {} });
+    await esperarErrorSeguro(comprobar(raw, copia), 'referencia');
+    await esperarErrorSeguro(validarLote([entrada], [raw], copia), 'referencia');
+  }
+});
+
+const formasDeHechos = [
+  { familia: 'JSON', expresion: 'JSON.parse(\'{"profesion":"C"}\')', valido: true },
+  { familia: 'Map', expresion: 'new Map([["profesion", "CENTINELA"]])', valido: false },
+  { familia: 'Set', expresion: 'new Set(["CENTINELA"])', valido: false },
+  { familia: 'Date', expresion: 'new Date(0)', valido: false },
+];
+const escenariosDeHechos = [
+  { contexto: 'local', ejecutar: runInThisContext },
+  { contexto: 'vm', ejecutar: runInNewContext },
+].flatMap(entorno => formasDeHechos.flatMap(forma => [0, 1, 2, null].map(capas => ({
+  ...entorno, ...forma, capas,
+}))));
+test.each(escenariosDeHechos)('hechos $familia en $contexto con capas $capas', async escenario => {
+  const moldear = (): object => {
+    const mapa = escenario.ejecutar(escenario.expresion) as object;
+    if (escenario.capas === null) return Object.setPrototypeOf(mapa, null);
+    for (let i = 0; i < escenario.capas; i++) {
+      Object.setPrototypeOf(mapa, Object.create(Object.getPrototypeOf(mapa)));
+    }
+    return mapa;
+  };
+  await cotejarMapas(moldear, escenario.valido ? { profesion: 'C' } : undefined);
+});
+
+async function cotejarMapas(moldear: () => object, validos?: Record<string, string>) {
+  const propios = validos ?? {};
+  const esperado = { ...ref, hechos: propios };
+  for (const lado of ['referencia', 'regla', 'ambos']) {
+    const raw = { ...ref, hechos: lado === 'regla' ? propios : moldear() };
+    const copia = lector({ ...regla, hechos: lado === 'referencia' ? propios : moldear() });
+    const individual = () => comprobar(raw, copia);
+    const lote = () => validarLote([entrada], [raw], copia);
+    if (validos) {
+      expect(await individual()).toEqual(esperado);
+      expect(await lote()).toEqual([esperado]);
+    } else {
+      const causa = lado === 'regla' ? 'regla' : 'referencia';
+      await esperarErrorSeguro(individual(), causa);
+      await esperarErrorSeguro(lote(), causa);
+      expect(copia.leer).not.toHaveBeenCalled();
+    }
+  }
+}
+
+test.each([
+  ['URLSearchParams', () => new URLSearchParams('a=B')],
+  ['WeakRef', () => new WeakRef({})],
+  ['Intl.Collator', () => new Intl.Collator()],
+  ['iterador de array', () => [][Symbol.iterator]()],
+  ['WebAssembly.Module', () => new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0))],
+  ['WebAssembly.Memory', () => new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true })],
+  ['KeyObject', () => createSecretKey(Buffer.alloc(16))],
+] as const)('rechaza %s sin su prototipo aunque parezca vacío', async (_, crear) => {
+  for (const capas of [0, 1, 2]) {
+    let base = null;
+    for (let i = 0; i < capas; i++) base = Object.create(base);
+    await cotejarMapas(() => Object.setPrototypeOf(crear(), base));
+  }
+});
+
+test.each([runInThisContext, runInNewContext])('admite registros ordinarios y solo coteja datos propios en %s', async ejecutar => {
+  await cotejarMapas(() => ejecutar('Object.create({ profesion: "heredada" })'), {});
+  for (const base of ['null', 'Object.create(null)', 'Object.create(Object.create(null))']) {
+    await cotejarMapas(() => ejecutar(`Object.create(${base})`), {});
+    await cotejarMapas(() => ejecutar(`Object.assign(Object.create(${base}), { profesion: "C" })`), { profesion: 'C' });
+  }
+});
+
+test.each(['regenerado', 'cíclico', 'centinela'])('evita toda trampa de un Proxy %s', async modo => {
+  for (const capas of [0, 1, 2]) {
+    let consultas = 0;
+    const trampas: ProxyHandler<object> = {
+      get() { consultas++; return lanzarDesdeLector(); },
+      ownKeys() { consultas++; return lanzarDesdeLector(); },
+      getOwnPropertyDescriptor() { consultas++; return lanzarDesdeLector(); },
+      getPrototypeOf(): object {
+        consultas++;
+        if (modo === 'centinela' || consultas > 4) return lanzarDesdeLector();
+        return modo === 'regenerado' ? new Proxy({}, trampas) : proxy;
+      },
+    };
+    const proxy = new Proxy({}, trampas);
+    let mapa = proxy;
+    for (let i = 0; i < capas; i++) mapa = Object.create(mapa);
+    await cotejarMapas(() => mapa);
+    expect(consultas).toBe(0);
+  }
 });
 
 test('regla cerrada sobre los mismos turnos, hechos y dos fechas del hecho', async () => {
@@ -503,6 +730,48 @@ test('la prosa con sangría mantiene bytes originales incluso antes de la cita',
   const soporte = { ...pasaje(v, linea), literal: 'Sí.', cita: [16, 20] };
   const raw = { ...ref, pasajes: [soporte] };
   expect(await comprobar(raw, lector(regla, [v]))).toEqual(raw);
+});
+
+test.each(['Año Importe', 'Grupo Cuantía', 'Año Cuantía'])('clasifica en NFC y NFD la cabecera %s', async cabecera => {
+  for (const forma of ['NFC', 'NFD'] as const) {
+    for (const margen of ['', '  ']) {
+      for (const [sufijo, esCabecera] of [
+        ['', true], [':', true], ['é', false], ['\u0338', false], ['٢', false], ['_', false], ['𐐀', false],
+        ['\tprosa', true], ['| prosa', true],
+      ] as const) {
+        const linea = (margen + cabecera + sufijo).normalize(forma);
+        const v = version(true, linea);
+        const soporte = pasaje(v, linea);
+        const raw = { ...ref, pasajes: [soporte] };
+        const resultado = comprobar(raw, lector({ ...regla, filas: [fila(si, soporte)] }, [v]));
+        if (esCabecera) await expect(resultado, `${forma} ${JSON.stringify(linea)}`).rejects.toThrow(/^parrafo$/);
+        else await expect(resultado, `${forma} ${JSON.stringify(linea)}`).resolves.toEqual(raw);
+      }
+    }
+  }
+});
+
+test('la prosa NFD exige literal, intervalos y huella de sus bytes originales', async () => {
+  const crearSoporte = (forma: 'NFC' | 'NFD') => {
+    const margen = '  Año '.normalize(forma);
+    const literal = 'Cuantíaé válida.'.normalize(forma);
+    const linea = margen + literal;
+    const v = version(true, linea);
+    const soporte = pasaje(v, linea);
+    const cita = [soporte.parrafo[0]! + Buffer.byteLength(margen), soporte.parrafo[1]!];
+    return { v, soporte: { ...soporte, literal, cita } };
+  };
+  const { v, soporte } = crearSoporte('NFD');
+  const nfc = crearSoporte('NFC').soporte;
+  const raw = { ...ref, pasajes: [soporte] };
+  const copia = lector({ ...regla, filas: [fila(si, soporte)] }, [v]);
+  expect(await comprobar(raw, copia)).toEqual(raw);
+  for (const [campo, causa] of [
+    ['literal', 'pasaje'], ['cita', 'pasaje'], ['parrafo', 'parrafo'], ['huella', 'huella'],
+  ] as const) {
+    expect(nfc[campo]).not.toEqual(soporte[campo]);
+    await esperarErrorSeguro(comprobar({ ...ref, pasajes: [{ ...soporte, [campo]: nfc[campo] }] }, copia), causa);
+  }
 });
 
 test.each(['', '  '])('clasifica las etiquetas completas y conserva el ancla con margen "%s"', async margen => {
