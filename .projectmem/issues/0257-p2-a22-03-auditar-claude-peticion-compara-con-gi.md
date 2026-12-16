@@ -1,3 +1,4 @@
 # #0257 P2 A22-03: auditar-claude peticion compara con git diff --stat, que abrevia rutas: dos archivos distintos dan la misma lista y la instrucción afirma que lo ausente es igual. Usar --name-status -z --no-renames y avisar si la lista está recortada. (A22, recibo docs/encargos/RECIBOS/20261215_A22-AUDITORIA/RESULTADO.md)
 
 - 2026-12-15T08:47:59Z `issue`: P2 A22-03: auditar-claude peticion compara con git diff --stat, que abrevia rutas: dos archivos distintos dan la misma lista y la instrucción afirma que lo ausente es igual. Usar --name-status -z --no-renames y avisar si la lista está recortada. (A22, recibo docs/encargos/RECIBOS/20261215_A22-AUDITORIA/RESULTADO.md) [herramientas/auditar-claude.mjs:81-96, herramientas/lib/auditar-claude.mjs:125-127]
+- 2026-12-16T11:38:13Z `attempt`: A23-02 (P2) lo confirma de nuevo: dos rutas uno/ y dos/ dan la misma representación en el resumen; sigue abierto. (failed)
