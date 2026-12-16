@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-DIAGNOSTICO",
+  "rama": "codex/f4-diagnostico",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-diagnostico",
+  "base_oid": "2d068d4459a3d7852b6bae3514c4102296cc3237",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1801,
+  "segundos_despierto": 1800,
+  "lineas_diff": 329,
+  "resultado_md": false,
+  "broker_cerrado": true,
+  "encargo_sha256": "f9b25be4012dad9777e5872053a6a816bcec5c92aafbb5c2aad720a273e392d7",
+  "fin_utc": "2026-12-16T19:31:38.920Z"
+}
