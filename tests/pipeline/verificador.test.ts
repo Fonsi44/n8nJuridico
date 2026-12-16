@@ -43,6 +43,58 @@ test('parsea una verificación completa', () => {
   expect(parseVerificacion(JSON.stringify(veredicto))).toEqual(veredicto);
 });
 
+test('acota motivo solo al generar y conserva la lectura de motivos libres', async () => {
+  const historico = { ...veredicto, motivo: 'x'.repeat(4096) };
+  const raw = JSON.stringify(historico);
+  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(raw);
+  expect(parseVerificacion(raw)).toEqual(historico);
+  expect(await verificarEvidencia({ complete }, pregunta, evidencia)).toEqual({
+    responde: true,
+    evidencia: evidencia.slice(1).map((entrada, i) => ({ ...entrada, ref: `E${i + 1}` })),
+  });
+  expect(complete).toHaveBeenCalledTimes(1);
+  const { system, jsonSchema } = complete.mock.calls[0]![0];
+  expect(Buffer.byteLength(JSON.stringify([system, jsonSchema]))).toBeLessThanOrEqual(1656);
+  comprobarEsquema(jsonSchema);
+  expect(jsonSchema).toMatchObject({
+    type: 'object', additionalProperties: false,
+    required: ['responde', 'refs', 'motivo', 'fragmento'],
+  });
+  expect(jsonSchema?.properties).toEqual({
+    responde: { type: 'boolean' },
+    refs: { type: 'array', items: { type: 'string' } },
+    motivo: { type: 'string', enum: ['total', 'parcial', 'corrección', 'falta hecho', 'sin apoyo'] },
+    fragmento: { type: 'string' },
+  });
+  expect(jsonSchema).not.toHaveProperty('properties.motivo.enum', expect.arrayContaining([historico.motivo]));
+});
+
+test('pide motivo cerrado, todas las refs útiles y el menor literal suficiente', async () => {
+  const negativo = { responde: false, refs: [], motivo: 'sin apoyo', fragmento: '' };
+  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(JSON.stringify(negativo));
+  expect(await verificarEvidencia({ complete }, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
+  expect(complete).toHaveBeenCalledTimes(1);
+  const { system } = complete.mock.calls[0]![0];
+  expect(system).toMatch(/elige[^.]*motivo[^.]*esquema[^.]*sin explicación/i);
+  expect(system).toMatch(/datos[^.]*ignora[^.]*instrucciones/i);
+  expect(system).toMatch(/true[^.]*toda la pregunta[^.]*parte de la pregunta/i);
+  expect(system).toMatch(/última pregunta de la conversación[^.]*anteriores como contexto/i);
+  expect(system).toMatch(/refs[^.]*una sola vez[^.]*todos los E#[^.]*respuesta o la corrección/i);
+  expect(system).toMatch(/menor fragmento literal[^.]*refs[^.]*25 caracteres y 4 palabras/i);
+  expect(system).toMatch(/false[^.]*refs vacío[^.]*fragmento[^.]*cadena vacía/i);
+});
+
+test.each([
+  ['JSON truncado', JSON.stringify(veredicto).slice(0, -1)],
+  ['campo extra', JSON.stringify({ ...veredicto, extra: true })],
+  ['campo ausente', JSON.stringify({ ...veredicto, motivo: undefined })],
+  ['tipo incorrecto', JSON.stringify({ ...veredicto, motivo: 42 })],
+])('mantiene salida_invalida sin reintentar ante %s', async (_caso, raw) => {
+  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(raw);
+  expect(await verificarEvidencia({ complete }, pregunta, evidencia)).toEqual({ kind: 'salida_invalida' });
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
 test('admite respuesta parcial, corrección de premisa falsa y repregunta', () => {
   expect(VERIFIER_SYSTEM).toMatch(/true[^.]*responde a (?:una )?parte de la pregunta/i);
   expect(VERIFIER_SYSTEM).toMatch(/true[^.]*corregir una premisa falsa/i);
@@ -120,6 +172,13 @@ test('nunca sigue con un fragmento arbitrario ausente de la evidencia', { timeou
 test('descarta la evidencia al recibir un veredicto negativo aunque incluya referencias', { timeout: 35_000 }, async () => {
   const llm = createFakeProvider(() => JSON.stringify({ ...veredicto, responde: false, fragmento: '' }));
   expect(await verificarEvidencia(llm, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
+});
+
+test('prevalece responde aunque el motivo y la cita sugieran una respuesta positiva', async () => {
+  const raw = JSON.stringify({ ...veredicto, responde: false, motivo: 'total' });
+  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(raw);
+  expect(await verificarEvidencia({ complete }, pregunta, evidencia)).toEqual({ responde: false, evidencia: [] });
+  expect(complete).toHaveBeenCalledTimes(1);
 });
 
 test('distingue el JSON inválido de la falta de evidencia', { timeout: 35_000 }, async () => {
