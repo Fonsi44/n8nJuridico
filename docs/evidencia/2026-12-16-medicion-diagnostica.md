@@ -56,7 +56,7 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   réplicas de hoy, pero no con el histórico: con dos réplicas, el orden de palancas queda **indeterminado** hasta una
   terna válida.
 - **Error técnico**: es la misma clase que el del 12/12 (`turn-lrjsp-prorroga`, `verificador_invalido` /
-  `salida_invalida`; #0009). Dos de las últimas cinco réplicas son inválidas por él: es lo primero que hay que
+  `salida_invalida`; #0009). Dos de las últimas cinco réplicas eran inválidas por él (tres de seis tras la segunda terna): es lo primero que hay que
   arreglar para que una terna salga limpia.
 - Coste real: 0,41 € (0,20 € y 0,21 €).
 
@@ -90,3 +90,28 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - `6772f137` cambia el prompt del verificador, así que sus pérdidas y los P0 se informan aparte, sin decidir nada con
   ellos. Si el verificador sale primero en el embudo, antes de tratarlo como palanca se revisa ese commit como
   posible regresión.
+
+## Resultado de la segunda terna (lote `51cfcc1d`, commit `da02c3d6`, 16/12)
+
+| Réplica | Válida | Cobertura | Indebidas | Citas | P0 | Técnicos |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| r1 | **no** | 61,3 % (46/75) | 25 | 100 % (138/138) | 3 | 1 (`temp-lau-a38-octubre-ocho`, `verificador_invalido`) |
+| r2 y r3 | no se ejecutaron | — | — | — | — | — |
+
+- Se aplica la regla escrita antes: el lote se cortó por `verificador_invalido` y **no se relanza**. Lo siguiente es
+  #0009. No hay terna válida ni orden de palancas. La cobertura de una réplica inválida no indica mejora.
+- Mismo instrumento: las 13 claves de cabecera coinciden con `4aaece4b`. Solo cambia `huellaConfiguracion`, porque
+  incluye `revisionGit` (`eval/run.ts:650-668`). El sello del embudo congelado (`acf17b76…`) no cambia.
+- Embudo de la réplica inválida, solo descriptivo: fecha 2, norma 3, artículo 8, verificador 2 y auditoría 10.
+- **El arreglo no eliminó el error.** Van 3 errores en unos 600 casos, cada uno en un caso distinto (`turn-lrjsp-prorroga`,
+  `sin-rgpd-captura` y `temp-lau-a38-octubre-ocho`), así que no depende del caso. Con 2 en 500 antes y 1 en 100
+  después no se sabe si la tasa ha cambiado. A un 0,5 % por caso, una terna limpia sale en torno al 22 % de las veces
+  y una pareja control-variante limpia, cerca del 5 %: el bucle de experimentos está bloqueado por este error.
+- Origen: `parseVerificacion` (`src/pipeline/verificador.ts:30-37`) devuelve null si la salida no es JSON o no cumple el
+  esquema estricto (por ejemplo, salida cortada por el tope de 1000 tokens o campos de más). No se guarda la salida
+  cruda ni el motivo de parada (#0009), así que la causa no se conoce.
+- **Sospecha de regresión (no probada).** `sin-lrjsp-firmas` y `der-lsc-nueva-empresa` se aprobaron en las cinco
+  réplicas anteriores y aquí dan P0 (afirmó sin fundamento). `sin-lsc-firma` ya daba P0 en dos de cinco. Coincide con
+  el cambio del prompt del verificador en `6772f137` (fragmento mínimo), pero una réplica no basta: el 12/12 hubo 4 P0
+  en tres réplicas.
+- Coste real: 0,19 € (0,60 € entre las dos medidas del día).
