@@ -1,7 +1,7 @@
 # F0-CUERPOH · Revisión de coordinación
 
 integrar la rama: SÍ
-verificado: SÍ (716 focales, 2717 generales con una omitida, regla de estado, sonda del delegado y cotejo de los cuatro informes)
+verificado: SÍ (resultado técnico con salvedad de procedencia en #0061, 716 focales, 2717 generales con una omitida, regla de estado, sonda del delegado y cotejo de los cuatro informes)
 Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
 D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 
@@ -12,6 +12,8 @@ El 16/12, por la condición 4 de la auditoría de bloque 144636, repetí la veri
 Los resultados previos corresponden al árbol del encargo basado en 825a3b3. El ejecutor contó 2714 pasadas y cuatro omitidas. Coordinación contó 2717 y una omitida. No se identificó qué cambió en las tres omisiones entre ejecuciones. Ambos sumaban 2718. Entre esa base y el padre del commit integrado se incorporaron otras pruebas, incluidas 121 líneas nuevas en tests/llm/reserva.test.ts. La repetición sobre f568c14 es la referencia para el código integrado.
 
 ## Hallazgos
+
+**Rectificación de coordinación por auditoría 160125.** La repetición de 144636-4 usó la caché de CUERPOI, copiada de LECTORE, cuyo ejecutor declaró descargas automáticas. Repetí desde cero en git archive f568c14 con 762 focales y 2885 generales superadas, una omitida. En la nueva copia comprobé la igualdad del lockfile y del storeDir con los del repositorio principal y usé pnpm install --offline --frozen-lockfile. Tanto la focal como pnpm verificar --sin-mutantes dieron rc 0. Esta repetición no acredita la procedencia de las instalaciones anteriores. Sigue abierta #0061.
 
 El índice coincide con el diff, incluidos los dos ajustes heredados de G. Sin errores en git diff --check ni en el índice. La promesa simple resuelta conserva la reserva ante un fallo posterior. Los rechazos comparten una lectura validada de status. La conexión conserva su política y su nombre personalizado queda fuera del diagnóstico. Cubiertos #0193, #0241 y #0242.
 

@@ -1,11 +1,13 @@
 # F0-CUERPOI · Revisión de coordinación
 
 integrar la rama: SÍ
-verificado: SÍ (dos oráculos, 920 focales, 3043 generales más una omitida, mutación por archivo 107/120)
+verificado: SÍ (resultado técnico con salvedad de procedencia en #0061, dos oráculos, 920 focales, 3043 generales más una omitida, mutación por archivo 107/120)
 Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
 D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 
 ## Hallazgos
+
+**Rectificación de coordinación por auditoría 160125.** El ejecutor instaló offline con una copia del almacén de LECTORE. Ese almacén pudo contener descargas automáticas declaradas en E. No se conoce qué paquetes se descargaron. Repetí la verificación conjunta de E, GB e I en git archive ccac2620. Pasaron 1139 focales y 3176 generales, con una omitida. En la nueva copia comprobé la igualdad del lockfile y del storeDir con los del repositorio principal y usé pnpm install --offline --frozen-lockfile. Tanto la focal como pnpm verificar --sin-mutantes dieron rc 0. Esta repetición no acredita la procedencia de las instalaciones anteriores. Sigue abierta #0061.
 
 El ejecutor terminó con 143 y dejó RESULTADO parcial. Índice idéntico al parche, espacios limpios y SHA-256 de fuente y prueba coincidentes con el recibo. La repetición de coordinación sin red en cola común pasó ambos oráculos, las focales y, al repetir tras agotar el tiempo, la verificación general. Los cuatro fallos de tiempo de los ganchos de base de datos del autor no se reprodujeron en la pasada completa.
 

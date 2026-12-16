@@ -2,3 +2,4 @@
 
 - 2026-12-15T02:39:36Z `issue`: P3. En f02cba4, hechos usa z.record y omite silenciosamente la clave propia «__proto__» de una entrada JSON. Dos mapas con sujeto A y distinto valor B/C en esa clave pasan validarReferencia y se devuelve solo sujeto. El mismo desacuerdo con la clave «profesion» falla por hechos. Se acepta una referencia que no coincide con los hechos atestados y se pierde el dato. Rechazar las claves que no se conserven al analizar. [eval/referencias.ts:46]
 - 2026-12-16T14:19:30Z `fix`: F0-LECTORE 5a4957fe, preservación de __proto__ propia.
+- 2026-12-16T15:34:03Z `fix`: Rectificación del asiento de F0-LECTORE 5a4957fe. validarReferencia rechaza la clave propia __proto__ para evitar su pérdida silenciosa.

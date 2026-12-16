@@ -1,11 +1,13 @@
 # F0-LECTORE · Revisión de coordinación
 
 integrar la rama: SÍ
-verificado: SÍ (oráculo, 114 focales, 2405 generales con una omitida y los seis tramos de mutación)
+verificado: SÍ (resultado técnico con salvedad de procedencia en #0061, oráculo, 114 focales, 2405 generales con una omitida y los seis tramos de mutación)
 Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
 D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 
 ## Hallazgos
+
+**Rectificación de coordinación por auditoría 160125.** La revisión inicial omitió las descargas declaradas y describió erróneamente la clave propia __proto__. La clave se rechaza. Repetí la verificación conjunta de E, GB e I en git archive ccac2620. Pasaron 1139 focales y 3176 generales, con una omitida. En la nueva copia comprobé la igualdad del lockfile y del storeDir con los del repositorio principal y usé pnpm install --offline --frozen-lockfile. Tanto la focal como pnpm verificar --sin-mutantes dieron rc 0. Esta repetición no acredita la procedencia de las instalaciones anteriores. Sigue abierta #0061.
 
 **Rectificación de coordinación del 16/12, posterior a la integración.** El ejecutor declaró en RESULTADO que pnpm descartó la copia local e inició descargas automáticas de npm al detectar un almacén incompatible. Incumplió la condición de trabajo sin red. Pasó después a modo sin conexión. La aprobación técnica y las pruebas de coordinación no acreditan el cumplimiento de esa condición. Queda abierta #0061.
 
@@ -13,7 +15,7 @@ El ejecutor salió con 143 y dejó RESULTADO parcial tras el primer tramo. El í
 
 Los 32 supervivientes señalan pruebas pendientes sobre igualdad y extremos de vigencia (127–159), encabezados y límites de pasaje (166–186), identidad y diagnóstico de evidencias (206–316) y defensas del mapa (362–380). La prueba de D32 pendiente es P3. Conviene añadir a los tres nativos de las líneas 320–332 del test una propiedad propia enumerable con profesión. La guarda del clon sí se ejecuta con claves propias.
 
-Se mantiene el descarte de Proxy previo al acceso. Los tres nativos sin prototipo se distinguen de un objeto ordinario en el entorno de clonación. La copia de descriptores preserva las claves propias, incluidos los datos de __proto__. Los controles de otros entornos siguen válidos. La ampliación subsana el contraejemplo de D.
+Se mantiene el descarte de Proxy previo al acceso. Los tres nativos sin prototipo se distinguen de un objeto ordinario en el entorno de clonación. La copia de descriptores rechaza cualquier clave propia __proto__ antes de que Zod pueda omitirla. Solo copia datos propios enumerables de texto. Los controles de otros entornos siguen válidos. La ampliación subsana el contraejemplo de D.
 
 Aprendido: nada nuevo
 

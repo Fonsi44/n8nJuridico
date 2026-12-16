@@ -1,11 +1,13 @@
 # F4-PALANCASGB · Revisión de coordinación
 
 integrar la rama: SÍ
-verificado: SÍ (105 focales, 2404 generales con una omitida y mutación completa del archivo en la cola compartida)
+verificado: SÍ (resultado técnico con salvedad de procedencia en #0061, 105 focales, 2404 generales con una omitida y mutación completa del archivo en la cola compartida)
 Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
 D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 
 ## Hallazgos
+
+**Rectificación de coordinación por auditoría 160125.** La revisión inicial omitió los intentos fallidos por DNS declarados por el ejecutor. Repetí la verificación conjunta de E, GB e I en git archive ccac2620. Pasaron 1139 focales y 3176 generales, con una omitida. En la nueva copia comprobé la igualdad del lockfile y del storeDir con los del repositorio principal y usé pnpm install --offline --frozen-lockfile. Tanto la focal como pnpm verificar --sin-mutantes dieron rc 0. Esta repetición no acredita la procedencia de las instalaciones anteriores. Sigue abierta #0061.
 
 **Rectificación de coordinación del 16/12, posterior a la integración.** El ejecutor declaró en RESULTADO un intento de reinstalación automática fallido por DNS. Restauró las dependencias locales e impuso el modo sin conexión. No hay constancia de descargas completadas en ese intento. Las pruebas posteriores no acreditan el aislamiento de la ejecución original. Queda abierta #0061.
 
