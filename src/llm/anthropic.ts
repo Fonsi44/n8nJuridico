@@ -83,7 +83,8 @@ async function request(
       max_uses: advisor.maxUses, max_tokens: params.max_tokens,
     }],
   }, options), attempt);
-  return { response, iterations: response.usage.iterations };
+  const usage = response.usage;
+  return { response, beta: { usage, iterations: usage?.iterations } };
 }
 
 function unavailable(message: string, causa: LlmFailureCause): LlmUnavailableError {
@@ -103,8 +104,16 @@ function errorClass(error: unknown) {
   }
 }
 
+function retryAfterHeader(error: Pick<Anthropic.APIError, 'headers'>): string {
+  try {
+    return error.headers?.get('retry-after') ?? '';
+  } catch {
+    return '';
+  }
+}
+
 function retryDelay(error: Pick<Anthropic.APIError, 'headers'>, attempt: number): number {
-  const header = error.headers?.get('retry-after') ?? '';
+  const header = retryAfterHeader(error);
   const seconds = Number(header);
   const retryAfter = Number.isNaN(seconds) ? Date.parse(header) - Date.now() : seconds * 1000;
   const backoff = 250 * 2 ** attempt * (1 + Math.random() / 2);
@@ -172,12 +181,18 @@ function pricesForPrompt(input: number, prices: Prices, longPricing?: LongPricin
   return longPricing && input > longPricing.threshold ? longPricing.prices : prices;
 }
 
+function tokenCount(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError();
+  return value;
+}
+
 function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: LongPricing) {
-  const inTok = usage.input_tokens;
-  const outTok = usage.output_tokens;
-  const cacheRead = usage.cache_read_input_tokens ?? 0;
-  const cacheWrite = usage.cache_creation_input_tokens ?? 0;
-  const prices = pricesForPrompt(inTok + cacheRead + cacheWrite, basePrices, longPricing);
+  const inTok = tokenCount(usage.input_tokens);
+  const outTok = tokenCount(usage.output_tokens);
+  const cacheRead = tokenCount(usage.cache_read_input_tokens ?? 0);
+  const cacheWrite = tokenCount(usage.cache_creation_input_tokens ?? 0);
+  const input = tokenCount(inTok + cacheRead + cacheWrite);
+  const prices = pricesForPrompt(input, basePrices, longPricing);
   const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
     cacheRead, cacheWrite, prices.cacheRead, prices.cacheWrite,
   );
@@ -207,9 +222,10 @@ function estimate(params: Anthropic.MessageCreateParamsNonStreaming, config: Con
 }
 
 function chargesFor(result: Awaited<ReturnType<typeof request>>, config: Config, advisor: Advisor | undefined) {
-  const charges = [charge(config.model, result.response.usage, config.prices, config.longPricing)];
-  if (advisor) {
-    for (const iteration of result.iterations ?? []) {
+  const usage = result.beta ? result.beta.usage : result.response.usage;
+  const charges = [charge(config.model, usage, config.prices, config.longPricing)];
+  if (advisor && result.beta) {
+    for (const iteration of result.beta.iterations ?? []) {
       if (iteration.type === 'advisor_message') charges.push(charge(iteration.model, iteration, advisor.prices));
     }
   }
