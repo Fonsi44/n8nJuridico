@@ -1,0 +1,736 @@
+diff --git a/eval/plan-congelado.ts b/eval/plan-congelado.ts
+new file mode 100644
+index 0000000..c2b99f2
+--- /dev/null
++++ b/eval/plan-congelado.ts
+@@ -0,0 +1,240 @@
++// NUEVO-PORQUE: congelar el transporte de P entre brazos sin sacar respuestas del intento.
++import { createHash } from 'node:crypto';
++import { isDeepStrictEqual, types } from 'node:util';
++import { z } from 'zod';
++import type { LlmProvider } from '../src/llm/provider';
++import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
++import { PLANNER_SYSTEM } from '../src/pipeline/prompts';
++import { ErrorOrdenArticulo, type RunQuestion } from '../src/pipeline/run';
++import { exigir, huella, huellaJson, id } from './articulo';
++import { comprobarParArticulo, crearBrazoArticulo, type TrazaArticulo } from './par-articulo';
++import { limitarModeloEval } from './run';
++
++const positivo = z.int().positive();
++const clavePlan = z.strictObject({
++  huellaBateria: huella, replica: positivo, posicion: positivo, intento: positivo, id,
++  modelo: z.literal('claude-haiku-5-5'), etapa: z.literal('busqueda'), fecha: z.iso.date(),
++});
++type Clave = z.infer<typeof clavePlan>;
++type Pregunta = Parameters<RunQuestion>[0];
++type Brazo = TrazaArticulo['brazo'];
++type Args = Parameters<typeof crearBrazoArticulo>;
++type Peticion = Parameters<LlmProvider['complete']>[0];
++export type EntradaPlan = Pregunta & { clave: Clave };
++export type ContadoresPorBrazo = Readonly<Record<Brazo, Parameters<typeof limitarModeloEval>[2]>>;
++type Ordinal = { ordinal: number; huellaPeticion: string; huellaRespuesta: string };
++type Par = {
++  posicion: number; huellaIdentidad: string; huellaEntrada: string; huellaPlan: string | null;
++  control: TrazaArticulo['fin']; articulo: TrazaArticulo['fin']; ordinales: Ordinal[];
++};
++export type ResumenPlanes = { valido: boolean; pares: Par[]; incidencias: ('incompleta' | 'fallo')[] };
++type Registro = {
++  clave: Clave; pregunta: Pregunta; crudas: string[]; ordinales: Ordinal[];
++  reservado?: Brazo; control?: TrazaArticulo; par?: Par;
++};
++
++// Zod añade metadatos ejecutables no enumerables. Solo se omiten en el objeto original.
++const standard = Object.getOwnPropertyDescriptor(PLAN_JSON_SCHEMA, '~standard');
++function validarCampo(x: object, k: PropertyKey) {
++  const d = Object.getOwnPropertyDescriptor(x,k)!;
++  if (x === PLAN_JSON_SCHEMA && k === '~standard') {
++    exigir(d.value === standard?.value && isDeepStrictEqual(d,standard));
++    return;
++  }
++  exigir(typeof k === 'string' && d.enumerable && 'value' in d);
++  validarDatos(d.value);
++}
++
++function validarDatos(x: unknown): void {
++  if (typeof x === 'string' || typeof x === 'boolean' || Number.isFinite(x) || x === null) return;
++  exigir(typeof x === 'object' && !types.isProxy(x));
++  const lista = Array.isArray(x);
++  exigir(Object.getPrototypeOf(x) === (lista ? Array.prototype : Object.prototype));
++  for (const k of Reflect.ownKeys(x)) {
++    if (lista && k === 'length') continue;
++    validarCampo(x,k);
++  }
++}
++
++function copia<T>(valor: T): T {
++  validarDatos(valor);
++  return structuredClone(valor);
++}
++const esquema = copia(PLAN_JSON_SCHEMA);
++
++function registros(entradas: readonly EntradaPlan[]): Registro[] {
++  try {
++    const datos = z.array(z.strictObject({
++      clave: clavePlan, question: z.string(),
++      history: z.array(z.strictObject({ role: z.enum(['user','assistant']), content: z.string() })),
++    })).nonempty().parse(copia(entradas));
++    const primera = datos[0]!.clave;
++    const ids = new Set<string>();
++    let anterior = 0;
++    return datos.map(({ clave, question, history }) => {
++      exigir(clave.replica === primera.replica && clave.huellaBateria === primera.huellaBateria);
++      exigir(!ids.has(clave.id) && clave.posicion > anterior);
++      anterior = clave.posicion;
++      ids.add(clave.id);
++      return { clave, pregunta: { question, history }, crudas: [], ordinales: [] };
++    });
++  } catch {
++    throw new ErrorOrdenArticulo();
++  }
++}
++
++function peticionPlan({ pregunta, clave }: Registro): Peticion {
++  const messages = pregunta.history.slice(-6).map(({ role, content }) => ({ role, content: content.slice(0,2000) }));
++  messages.push({ role: 'user', content: `Hoy es ${clave.fecha}.\n${pregunta.question}` });
++  return { system: PLANNER_SYSTEM, messages, maxTokens: 2000, effort: 'low', jsonSchema: esquema };
++}
++
++function transporte(r: Registro, brazo: Brazo, proveedor: LlmProvider, contar: ContadoresPorBrazo[Brazo],
++  vigente: () => void, fallar: () => never) {
++  const esperada = peticionPlan(r);
++  let consumidos = 0;
++  let estado: 'libre' | 'autorizado' | 'esperando' | 'fin' = 'libre';
++  // Un permiso por llamada de makePlan. Solo el proveedor bajo el limitador lo consume.
++  const interno: LlmProvider = { async complete(p) {
++    try {
++      vigente();
++      exigir(estado === 'autorizado');
++      estado = 'esperando';
++      const solicitud = copia(p);
++      exigir(isDeepStrictEqual(solicitud, esperada));
++      const huellaPeticion = huellaJson(solicitud);
++      const i = consumidos++;
++      if (brazo === 'control') {
++        const raw = await proveedor.complete(solicitud);
++        vigente();
++        exigir(typeof raw === 'string');
++        r.crudas.push(raw);
++        r.ordinales.push({ ordinal: i+1, huellaPeticion, huellaRespuesta: createHash('sha256').update(raw).digest('hex') });
++      }
++      exigir(r.ordinales[i]?.huellaPeticion === huellaPeticion);
++      return r.crudas[i]!;
++    } catch {
++      return fallar();
++    }
++  } };
++  const limitado = limitarModeloEval(interno, r.clave.modelo, async p => {
++    try { return await contar(p); } catch { throw new Error(); }
++  }, 'busqueda');
++  const llm: LlmProvider = { async complete(p) {
++    try {
++      vigente();
++      exigir(estado === 'libre');
++      const solicitud = copia(p);
++      if (solicitud.system !== PLANNER_SYSTEM) {
++        exigir(consumidos > 0);
++        estado = 'fin';
++        // Propagar al pipeline el corte o el error de conteo del limitador.
++        return limitado.complete(solicitud);
++      }
++      const i = consumidos;
++      exigir(i < 2 && isDeepStrictEqual(solicitud, esperada));
++      estado = 'autorizado';
++      const raw = await limitado.complete(solicitud);
++      vigente();
++      exigir(consumidos === i+1 && raw === r.crudas[i]);
++      estado = 'libre';
++      return raw;
++    } catch {
++      return fallar();
++    }
++  } };
++  function finalizar() {
++    exigir(estado === 'libre' || estado === 'fin');
++    estado = 'fin';
++    exigir(consumidos > 0 && consumidos === r.ordinales.length);
++  }
++  return { llm, finalizar };
++}
++
++export function crearPlanesReplica(entradas: readonly EntradaPlan[], contarTokens: ContadoresPorBrazo) {
++  const lista = registros(entradas);
++  let fase: Brazo | 'fallo' | 'cerrada' = 'control';
++  let cierre: ResumenPlanes | undefined;
++
++  function liberar() {
++    for (const r of lista) r.crudas.length = 0;
++  }
++  function invalidar() {
++    fase = 'fallo';
++    liberar();
++  }
++  function fallar(): never {
++    invalidar();
++    throw new ErrorOrdenArticulo();
++  }
++
++  function reservar(k: Clave, nombre: Brazo, q: Pregunta) {
++    exigir(nombre === 'control' || nombre === 'articulo');
++    const r = lista.find(x => x.clave.posicion === k.posicion);
++    exigir(r && fase === nombre && r.reservado !== nombre && isDeepStrictEqual(r.clave,k));
++    exigir(isDeepStrictEqual(r.pregunta,copia(q)));
++    r.reservado = nombre;
++    return r;
++  }
++
++  function brazo(pool: Args[0], deps: Args[1], nombre: Brazo, clave: Clave, guardar: Args[3]): RunQuestion {
++    let k: Clave;
++    try { k = copia(clave); } catch { return fallar(); }
++    return async (q,emitir) => {
++      try {
++        const r = reservar(k,nombre,q);
++        const vigente = () => exigir(fase === nombre && r.reservado === nombre);
++        const base = { ...deps };
++        const hoy = base.today();
++        exigir(hoy === k.fecha && (!base.llmRedactor || base.verificador));
++        const t = transporte(r,nombre,base.llm,contarTokens[nombre],vigente,fallar);
++        const recibidas: TrazaArticulo[] = [];
++        const ejecutar = crearBrazoArticulo(pool, { ...base, llm: t.llm, today: () => hoy }, nombre, async traza => {
++          vigente();
++          t.finalizar();
++          exigir(!recibidas.length);
++          recibidas.push(structuredClone(traza));
++          await guardar(traza);
++        }, 'busqueda');
++        const respuesta = await ejecutar(structuredClone(r.pregunta),emitir);
++        vigente();
++        const traza = recibidas[0];
++        exigir(traza);
++        if (traza.fin === 'invalida') {
++          invalidar();
++          exigir(respuesta.kind !== 'answer' && String(respuesta.causaTecnica?.sitio) === 'contador_tokens');
++          return respuesta;
++        }
++        if (nombre === 'control') r.control = traza;
++        else {
++          const control = r.control!;
++          comprobarParArticulo(control, traza);
++          r.par = {
++            posicion: k.posicion, huellaIdentidad: huellaJson(r.clave), huellaEntrada: control.huellaEntrada,
++            huellaPlan: control.huellaPlan, control: control.fin, articulo: traza.fin, ordinales: r.ordinales,
++          };
++          r.crudas.length = 0;
++        }
++        return respuesta;
++      } catch {
++        return fallar();
++      }
++    };
++  }
++
++  function cerrarControl() {
++    if (fase !== 'control' || lista.some(r => !r.control)) fallar();
++    fase = 'articulo';
++  }
++  function cerrar(): ResumenPlanes {
++    if (!cierre) {
++      const pares = lista.flatMap(r => r.par ? [r.par] : []);
++      const valido = fase === 'articulo' && pares.length === lista.length;
++      cierre = { valido, pares, incidencias: valido ? [] : [fase === 'fallo' ? 'fallo' : 'incompleta'] };
++      fase = 'cerrada';
++      liberar();
++    }
++    return structuredClone(cierre);
++  }
++  return { brazo, cerrarControl, cerrar };
++}
+diff --git a/tests/eval/plan-congelado.test.ts b/tests/eval/plan-congelado.test.ts
+new file mode 100644
+index 0000000..de85c41
+--- /dev/null
++++ b/tests/eval/plan-congelado.test.ts
+@@ -0,0 +1,484 @@
++// NUEVO-PORQUE: probar el transporte del plan sin red con ambos brazos reales.
++import { createHash } from 'node:crypto';
++import pg from 'pg';
++import { afterEach, expect, test, vi } from 'vitest';
++import * as evaluador from '../../eval/run';
++import * as par from '../../eval/par-articulo';
++import { crearPlanesReplica, type EntradaPlan } from '../../eval/plan-congelado';
++import { buscarEnIndice } from '../../src/indice/proveedor';
++import type { LlmProvider } from '../../src/llm/provider';
++import { defaultPlan, PLAN_JSON_SCHEMA } from '../../src/pipeline/plan';
++import { PLANNER_SYSTEM } from '../../src/pipeline/prompts';
++import type { RunDeps, RunQuestion } from '../../src/pipeline/run';
++import { evidencia } from './datos';
++
++vi.mock('../../src/indice/proveedor', () => ({ buscarEnIndice: vi.fn() }));
++afterEach(() => { vi.restoreAllMocks(); });
++const pool = new pg.Pool();
++const { norma, version, refDate } = evidencia('E1');
++const clave = {
++  huellaBateria: 'f'.repeat(64), replica: 1, posicion: 2, intento: 1,
++  id: 'señuelo', modelo: 'claude-haiku-5-5', etapa: 'busqueda', fecha: refDate,
++} as const;
++const otra = { ...clave, posicion: 9, id: 'segunda' };
++const q = { question: 'duración señuelo', history: [{ role: 'user' as const, content: 'señuelo' }] };
++const entrada = { clave, ...q };
++const plan = {
++  standaloneQuestion: 'señuelo autónomo', ambito: 'civil', refDate, normasCandidatas: [],
++  searches: [{ source: 'boe', tituloWords: ['alquiler'], textoPhrases: [] }], keyTerms: ['duración'],
++};
++const valida = '  ```json\n' + JSON.stringify(plan) + '\n``` ';
++const sha = (s: string) => createHash('sha256').update(s).digest('hex');
++const hash = (x: unknown) => sha(JSON.stringify(x));
++type Peticion = Parameters<LlmProvider['complete']>[0];
++const error = 'Intento de orden de artículos inválido';
++
++function entorno(entradas: EntradaPlan[] = [entrada]) {
++  const texto = (id: string) => 'La duración del arrendamiento ' + id;
++  vi.mocked(buscarEnIndice).mockResolvedValue({ version: 1, resultados: [{
++    normaId: norma.id, blockId: 'dos', parte: 1, pasaje: 'privado', vigenteDesde: version.fechaVigencia,
++    vigenteHasta: null, marcaCopia: norma.fechaActualizacion, copiaDerogada: false,
++    version: version.fechaVigencia + '~' + sha(texto('dos')).slice(0,12),
++  }] });
++  const complete = vi.fn<LlmProvider['complete']>().mockResolvedValue(valida);
++  const search = vi.fn(async () => [norma]);
++  const deps: RunDeps = {
++    llm: { complete }, today: () => refDate, maxEvidence: 2, failedRatioThreshold: 0.3, verificador: true,
++    connectors: [{
++      source: 'boe', search, getMetadata: async () => norma, getIndex: vi.fn(), getBlock: vi.fn(),
++      getFullText: async normaId => ['uno','dos'].map(blockId => ({
++        source: 'boe', normaId, blockId, titulo: 'Artículo 9', versions: [{ ...version, text: texto(blockId) }],
++      })),
++    }],
++  };
++  const contador = () => vi.fn<(p: Peticion) => Promise<number>>().mockResolvedValue(95001);
++  const contadores = { control: contador(), articulo: contador() };
++  const sesion = crearPlanesReplica(entradas, contadores);
++  const guardar = vi.fn<(t: par.TrazaArticulo) => Promise<void>>().mockResolvedValue(undefined);
++  const ejecutar = (nombre: par.TrazaArticulo['brazo'], k: EntradaPlan['clave'] = clave, pregunta: Parameters<RunQuestion>[0] = q) =>
++    sesion.brazo(pool, deps, nombre, k, guardar)(pregunta, vi.fn());
++  return { ...sesion, ejecutar, complete, search, contadores, deps, guardar };
++}
++
++test.each([[valida], ['  señuelo ', valida], ['no', '  tampoco ']].map(pasos => ({ pasos })))(
++  'solo paga P en control y conserva $pasos', async ({ pasos }) => {
++    const e = entorno();
++    for (const raw of pasos) e.complete.mockResolvedValueOnce(raw);
++    for (const brazo of ['control','articulo'] as const) {
++      if (brazo === 'articulo') e.cerrarControl();
++      expect(await e.ejecutar(brazo)).toMatchObject({ causaTecnica: { sitio: 'etapa_busqueda' } });
++      expect(e.complete).toHaveBeenCalledTimes(pasos.length);
++      expect(e.contadores[brazo]).not.toHaveBeenCalled();
++    }
++    const trazas = e.guardar.mock.calls.map(([t]) => t);
++    expect(trazas.map(t => t.seleccion.map(s => s.blockId))).toEqual([['uno','dos'],['dos','uno']]);
++    expect(trazas[0]!.bolsas).toEqual(trazas[1]!.bolsas);
++    const peticion = { system: PLANNER_SYSTEM, messages: [...q.history, { role: 'user', content: `Hoy es ${refDate}.\n${q.question}` }],
++      maxTokens: 2000, effort: 'low', jsonSchema: PLAN_JSON_SCHEMA };
++    const resumen = e.cerrar();
++    expect(resumen).toEqual({ valido: true, incidencias: [], pares: [{
++      posicion: 2, huellaIdentidad: hash(clave), huellaEntrada: hash(q),
++      huellaPlan: hash(pasos.includes(valida) ? plan : defaultPlan(q.question, refDate)),
++      control: 'busqueda', articulo: 'busqueda',
++      ordinales: pasos.map((raw,i) => ({ ordinal: i+1, huellaPeticion: hash(peticion), huellaRespuesta: sha(raw) })),
++    }] });
++    expect(JSON.stringify([trazas,resumen])).not.toMatch(/señuelo|tampoco/);
++  });
++
++test('plan nulo, dos posiciones iguales y orden original', async () => {
++  const fecha = { ...q, question: 'Fecha 2001-01-01' };
++  const e = entorno([{ clave, ...fecha }, { clave: otra, ...fecha }]);
++  for (const nombre of ['control','articulo'] as const) {
++    if (nombre === 'articulo') e.cerrarControl();
++    for (const k of [otra,clave]) expect(await e.ejecutar(nombre,k,fecha)).toMatchObject({ reason: 'fecha_por_precisar' });
++  }
++  expect(e.complete).toHaveBeenCalledTimes(2);
++  expect(e.search).not.toHaveBeenCalled();
++  expect(e.cerrar()).toMatchObject({ valido: true, pares: [
++    { posicion: 2, huellaPlan: null, control: 'normal' }, { posicion: 9, huellaPlan: null, articulo: 'normal' },
++  ] });
++});
++
++test('la primera variante espera también al último control', async () => {
++  const e = entorno([entrada, { ...entrada, clave: otra }]);
++  await e.ejecutar('control');
++  await expect(e.ejecutar('articulo')).rejects.toThrow(error);
++  await expect(e.ejecutar('control',otra)).rejects.toThrow(error);
++  expect(e.complete).toHaveBeenCalledTimes(1);
++  expect(e.cerrar().valido).toBe(false);
++});
++
++test.each(['ok','control','articulo'] as const)('P largo gratis y conteo independiente de V, fallo en %s', async fallo => {
++  const larga = { ...q, question: 'x'.repeat(100000) };
++  const e = entorno([{ clave, ...larga }]);
++  e.complete.mockResolvedValue(JSON.stringify({ ...plan, standaloneQuestion: larga.question }));
++  if (fallo !== 'ok') e.contadores[fallo].mockRejectedValue(Object.assign(Error('señuelo'), { name: 'señuelo' }));
++  for (const b of ['control','articulo'] as const) {
++    if (b === 'articulo') e.cerrarControl();
++    const r = await e.ejecutar(b,clave,larga);
++    expect(e.contadores[b]).toHaveBeenCalledTimes(1);
++    expect(e.complete).toHaveBeenCalledTimes(1);
++    expect(e.complete.mock.calls[0]![0].system).toBe(PLANNER_SYSTEM);
++    expect(r).toMatchObject({ causaTecnica: { sitio: fallo === b ? 'contador_tokens' : 'etapa_busqueda' } });
++    expect(JSON.stringify(r)).not.toContain('señuelo');
++    if (fallo === b) break;
++  }
++  if (fallo !== 'control') expect(e.contadores.control.mock.calls).not.toEqual(e.contadores.articulo.mock.calls);
++  expect(e.cerrar().valido).toBe(fallo === 'ok');
++});
++
++test('rechaza claves y baterías inconsistentes', () => {
++  expect(() => entorno([])).toThrow(error);
++  for (const cambio of [
++    { huellaBateria: 'A'.repeat(64) }, { huellaBateria: 'a'.repeat(63) }, { id: ' ' }, { modelo: 'otro' },
++    { etapa: 'completa' }, { fecha: '2021-02-29' }, { posicion: 0 }, { replica: -1 }, { intento: 1.5 },
++    { intento: Number.MAX_SAFE_INTEGER+1 }, { extra: 'x' },
++  ]) expect(() => entorno([{ ...entrada, clave: { ...clave, ...cambio } } as EntradaPlan])).toThrow(error);
++  for (const cambio of [{ id: clave.id }, { replica: 2 }, { posicion: 1 }, { posicion: 2 }, { huellaBateria: 'a'.repeat(64) }])
++    expect(() => entorno([entrada, { ...entrada, clave: { ...otra, ...cambio } }])).toThrow(error);
++});
++
++test('comprueba clave, fecha, pregunta y turnos incluso fuera de la ventana', async () => {
++  const history = Array.from({ length: 7 }, () => ({ ...q.history[0]!, content: 'a'.repeat(2001) }));
++  const larga = { ...q, history };
++  for (const cambio of ['fecha','posicion','id','intento','pregunta',0,6]) {
++    const e = entorno([{ ...larga, clave }]);
++    const copia = structuredClone(larga);
++    const k: EntradaPlan['clave'] = { ...clave };
++    if (cambio === 'fecha') e.deps.today = () => version.fechaVigencia;
++    if (cambio === 'posicion') k.posicion++;
++    if (cambio === 'intento') k.intento++;
++    if (cambio === 'id') k.id = 'otra';
++    if (cambio === 'pregunta') copia.question += '!';
++    if (typeof cambio === 'number') copia.history[cambio]!.content += '!';
++    await expect(e.ejecutar('control', k, copia)).rejects.toThrow(error);
++    expect(e.complete).not.toHaveBeenCalled();
++    expect(e.cerrar().valido).toBe(false);
++  }
++});
++
++test('copia el registro, la petición del proveedor y la traza antes de ceder control', async () => {
++  const larga = { ...q, history: Array.from({ length: 8 }, (_,i) => ({ ...q.history[0]!, content: String(i).repeat(2001) })) };
++  const registro = structuredClone({ ...larga, clave });
++  const e = entorno([registro]);
++  registro.history[0]!.content = 'cambio';
++  const mutable = structuredClone(larga);
++  const k: EntradaPlan['clave'] = { ...clave };
++  const run = e.brazo(pool,e.deps,'control',k,e.guardar);
++  k.id = 'otro';
++  const pendiente = run(mutable, vi.fn());
++  mutable.history.at(-1)!.content = 'otro';
++  mutable.question = 'otra';
++  await pendiente;
++  const p = e.complete.mock.calls[0]![0];
++  const huellaPeticion = hash(p);
++  expect(p.messages).toHaveLength(7);
++  expect(p.messages[0]!.content).toEqual('2'.repeat(2000));
++  expect(Reflect.ownKeys(p.jsonSchema!)).not.toContain('~standard');
++  p.messages.reverse();
++  p.jsonSchema!.properties = {};
++  e.guardar.mock.calls[0]![0].bolsas.length = 0;
++  e.cerrarControl();
++  await e.ejecutar('articulo',clave,larga);
++  expect(e.cerrar()).toMatchObject({ valido: true, pares: [{ huellaEntrada: hash(larga), ordinales: [{ huellaPeticion }] }] });
++});
++
++test.each(['duplicar','abrir','cerrar'] as const)('reserva hasta completar guardar y descarta la continuación al %s', async modo => {
++  const e = entorno();
++  let liberar!: () => void;
++  e.guardar.mockImplementation(() => new Promise(resolve => { liberar = resolve; }));
++  const pendiente = e.ejecutar('control');
++  await vi.waitFor(() => expect(e.guardar).toHaveBeenCalled());
++  if (modo === 'duplicar') await expect(e.ejecutar('control')).rejects.toThrow(error);
++  if (modo === 'abrir') expect(e.cerrarControl).toThrow(error);
++  const cierre = e.cerrar();
++  liberar();
++  await expect(pendiente).rejects.toThrow(error);
++  expect(cierre.valido).toBe(false);
++  expect(cierre.incidencias.length).toBeGreaterThan(0);
++  expect(e.cerrar()).toEqual(cierre);
++  expect(e.complete).toHaveBeenCalledTimes(1);
++});
++
++test('no sustituye controles ni acepta cierres o consumos repetidos', async () => {
++  const parcial = entorno([entrada,{ ...entrada, clave: otra }]);
++  await parcial.ejecutar('control');
++  expect(parcial.cerrarControl).toThrow(error);
++  expect(parcial.cerrar().valido).toBe(false);
++  for (const modo of ['abrir','repetir','pendiente','cerrado']) {
++    const e = entorno();
++    await e.ejecutar('control');
++    e.cerrarControl();
++    if (modo === 'abrir') expect(e.cerrarControl).toThrow(error);
++    if (modo === 'repetir' || modo === 'cerrado') await e.ejecutar('articulo');
++    if (modo === 'cerrado') expect(e.cerrar().valido).toBe(true);
++    if (modo === 'repetir' || modo === 'cerrado') await expect(e.ejecutar('articulo')).rejects.toThrow(error);
++    expect(e.cerrar().valido).toBe(modo === 'cerrado');
++  }
++});
++
++test.each(['proveedor','guardar','fuente','par','tipo'] as const)('no reintenta tras fallo de %s', async sitio => {
++  const e = entorno();
++  const fallo = Error('señuelo');
++  if (sitio === 'proveedor') e.complete.mockRejectedValue(fallo);
++  if (sitio === 'tipo') e.complete.mockResolvedValue({} as string);
++  if (sitio === 'guardar') e.guardar.mockRejectedValue(fallo);
++  if (sitio === 'fuente') e.search.mockRejectedValue(fallo);
++  if (sitio === 'par') {
++    await e.ejecutar('control');
++    e.cerrarControl();
++    e.deps.maxEvidence = 1;
++  }
++  await expect(e.ejecutar(sitio === 'par' ? 'articulo' : 'control')).rejects.toThrow(error);
++  await expect(e.ejecutar('control')).rejects.toThrow(error);
++  expect(e.complete).toHaveBeenCalledTimes(1);
++  const r = e.cerrar();
++  expect(r.valido).toBe(false);
++  expect(JSON.stringify(r)).not.toContain('señuelo');
++});
++
++function alterar(modo: string, copia: Peticion, ajeno: () => void) {
++  if (modo === 'getter') Object.defineProperty(copia.messages[0]!, 'content', { get: ajeno });
++  if (modo === 'toJSON') copia.jsonSchema!.toJSON = ajeno;
++  if (modo === 'oculta') Object.defineProperty(copia, 'otra', { value: true });
++  if (modo === 'simbolo') Object.defineProperty(copia, Symbol(), { value: true });
++  if (modo === 'standard') Object.defineProperty(copia.jsonSchema!, '~standard', { get: ajeno });
++  if (modo === 'esquema') Object.assign(copia.jsonSchema!.properties as object, { refDate: {} });
++  if (modo === 'orden') copia.messages.reverse();
++  if (modo === 'esfuerzo') copia.effort = 'high';
++}
++
++const limitar = evaluador.limitarModeloEval;
++test.each(['extra','tercera','cruda','menos','esquema','getter','toJSON','oculta','simbolo','orden','esfuerzo','standard'])(
++  'rechaza una divergencia de transporte en la variante (%s)', async modo => {
++    const e = entorno();
++    if (modo === 'tercera' || modo === 'menos') e.complete.mockResolvedValueOnce('???');
++    await e.ejecutar('control');
++    e.cerrarControl();
++    const ajeno = vi.fn();
++    vi.spyOn(evaluador,'limitarModeloEval').mockImplementation((lector,...resto) => {
++      const real = limitar(lector,...resto);
++      let n = 0;
++      return { async complete(p) {
++        if (p.system !== PLANNER_SYSTEM) return real.complete(p);
++        n++;
++        const copia = structuredClone(p);
++        alterar(modo,copia,ajeno);
++        const raw = await real.complete(copia);
++        if (modo === 'extra' || (modo === 'tercera' && n === 2)) await real.complete(copia);
++        if (modo === 'menos') return valida;
++        return modo === 'cruda' ? raw + ' ' : raw;
++      } };
++    });
++    await expect(e.ejecutar('articulo')).rejects.toThrow(error);
++    expect(ajeno).not.toHaveBeenCalled();
++    expect(e.complete).toHaveBeenCalledTimes(modo === 'tercera' || modo === 'menos' ? 2 : 1);
++    expect(e.cerrar().valido).toBe(false);
++  });
++
++test('un redactor separado queda detrás del corte de V', async () => {
++  const e = entorno();
++  const complete = vi.fn();
++  e.deps.llmRedactor = { complete };
++  await e.ejecutar('control');
++  e.cerrarControl();
++  await e.ejecutar('articulo');
++  expect(e.cerrar().valido).toBe(true);
++  expect(complete).not.toHaveBeenCalled();
++  const sinV = entorno();
++  sinV.deps.verificador = false;
++  sinV.deps.llmRedactor = { complete };
++  await expect(sinV.ejecutar('control')).rejects.toThrow(error);
++  expect(complete).not.toHaveBeenCalled();
++});
++
++test('sin V corta R por el proveedor general', async () => {
++  const e = entorno();
++  e.deps.verificador = false;
++  expect(await e.ejecutar('control')).toMatchObject({ causaTecnica: { sitio: 'etapa_busqueda' } });
++  expect(e.complete).toHaveBeenCalledTimes(1);
++});
++
++test('un brazo desconocido no puede reabrir una sesión cerrada', async () => {
++  const e = entorno();
++  expect(e.cerrar()).toEqual({ valido: false, pares: [], incidencias: ['incompleta'] });
++  await expect(e.ejecutar('cerrada' as 'control')).rejects.toThrow(error);
++  expect(e.complete).not.toHaveBeenCalled();
++});
++
++test('una clave con accesor invalida sin leerlo', () => {
++  const e = entorno();
++  const get = vi.fn();
++  const ajena = Object.defineProperty({ ...clave }, 'id', { get });
++  expect(() => e.brazo(pool,e.deps,'control',ajena,e.guardar)).toThrow(error);
++  expect(get).not.toHaveBeenCalled();
++  expect(e.cerrar().incidencias).toEqual(['fallo']);
++});
++
++test('un cierre mientras responde el proveedor impide la segunda P', async () => {
++  const e = entorno();
++  e.complete.mockImplementationOnce(async () => {
++    expect(e.cerrar().valido).toBe(false);
++    return '???';
++  });
++  await expect(e.ejecutar('control')).rejects.toThrow(error);
++  expect(e.complete).toHaveBeenCalledTimes(1);
++  expect(e.guardar).not.toHaveBeenCalled();
++  expect(e.cerrar().pares).toEqual([]);
++});
++
++const crearBrazo = par.crearBrazoArticulo;
++
++function interceptar(intervenir: (llm: LlmProvider, p: Peticion) => Promise<void>) {
++  vi.spyOn(par,'crearBrazoArticulo').mockImplementationOnce((pool, deps, nombre, guardar, etapa) => {
++    const llm = { async complete(p: Peticion) {
++      if (p.system === PLANNER_SYSTEM) await intervenir(deps.llm,p);
++      return deps.llm.complete(p);
++    } };
++    return crearBrazo(pool,{ ...deps, llm },nombre,guardar,etapa);
++  });
++}
++
++test.each(['tercera','despues','prototipo','orden','maximo','fecha','atributo','serializador','noP'])(
++  'impide que llegue al proveedor una solicitud ajena de P (%s)', async modo => {
++    const e = entorno();
++    const ajeno = vi.fn();
++    const recibidos: unknown[] = [];
++    interceptar(async (llm,p) => {
++      const copia = structuredClone(p);
++      if (modo === 'tercera') {
++        await llm.complete(p);
++        await llm.complete(p);
++      }
++      if (modo === 'despues') {
++        await llm.complete(p);
++        await llm.complete({ ...p, system: 'V' }).catch(() => undefined);
++      }
++      if (modo === 'prototipo') Object.setPrototypeOf(copia, { toJSON: ajeno });
++      if (modo === 'orden') copia.messages.reverse();
++      if (modo === 'maximo') copia.maxTokens++;
++      if (modo === 'fecha') copia.messages[1]!.content += '!';
++      if (modo === 'atributo') Object.defineProperty(copia, 'extra', { value: 'extra' });
++      if (modo === 'serializador') Object.defineProperty(copia.jsonSchema!, 'toJSON', { value: ajeno });
++      if (modo === 'noP') copia.system = 'V';
++      await llm.complete(copia).catch(err => recibidos.push(err));
++      throw Error(error);
++    });
++    await expect(e.ejecutar('control')).rejects.toThrow(error);
++    expect(recibidos).toEqual([Error(error)]);
++    expect(ajeno).not.toHaveBeenCalled();
++    expect(e.complete).toHaveBeenCalledTimes(modo === 'tercera' ? 2 : modo === 'despues' ? 1 : 0);
++    expect(e.cerrar().valido).toBe(false);
++  });
++
++test.each(['oculta','doble','antes','diferente'] as const)('el transporte bajo el limitador impide una P %s', async modo => {
++  const e = entorno();
++  vi.spyOn(evaluador,'limitarModeloEval').mockImplementation((interno,...args) => {
++    const real = limitar(interno,...args);
++    return { async complete(p) {
++      if (modo === 'antes') await interno.complete(p);
++      if (modo === 'oculta') Object.defineProperty(p, 'extra', { value: 1 });
++      if (modo === 'diferente') p.messages[0]!.content = 'ajeno';
++      const raw = await real.complete(p);
++      if (modo === 'doble') await interno.complete(p);
++      return raw;
++    } };
++  });
++  await expect(e.ejecutar('control')).rejects.toThrow(error);
++  expect(e.complete).toHaveBeenCalledTimes(modo === 'doble' || modo === 'antes' ? 1 : 0);
++});
++
++test.each(['cero','parcial','sin traza','doble traza'] as const)('exige secuencia y traza completas (%s)', async modo => {
++  const e = entorno();
++  if (modo === 'parcial') e.complete.mockResolvedValueOnce('ininterpretable');
++  await e.ejecutar('control');
++  e.cerrarControl();
++  vi.spyOn(par,'crearBrazoArticulo').mockImplementationOnce((pool,deps,nombre,guardar,etapa) => {
++    const llm = { async complete(p: Peticion) {
++      if (p.system !== PLANNER_SYSTEM) return deps.llm.complete(p);
++      if (modo === 'parcial') await deps.llm.complete(p);
++      if (modo === 'cero' || modo === 'parcial') return valida;
++      return deps.llm.complete(p);
++    } };
++    return crearBrazo(pool, { ...deps, llm }, nombre, async t => {
++      if (modo !== 'sin traza') await guardar(t);
++      if (modo === 'doble traza') await guardar(t);
++    }, etapa);
++  });
++  await expect(e.ejecutar('articulo')).rejects.toThrow(error);
++  expect(e.cerrar().valido).toBe(false);
++});
++
++test('la sesión fallida por contador rechaza la siguiente posición', async () => {
++  const e = entorno([entrada, { ...entrada, clave: otra }]);
++  e.complete.mockResolvedValue(JSON.stringify({ ...plan, standaloneQuestion: 'x'.repeat(100000) }));
++  e.contadores.control.mockRejectedValue(Error('señuelo'));
++  expect(await e.ejecutar('control')).toMatchObject({ causaTecnica: { sitio: 'contador_tokens' } });
++  await expect(e.ejecutar('control',otra)).rejects.toThrow(error);
++  expect(e.cerrar().incidencias).toEqual(['fallo']);
++});
++
++test('dos posiciones en paralelo no intercambian secuencias aunque coincida la petición', async () => {
++  const e = entorno([entrada,{ ...entrada, clave: otra }]);
++  e.complete.mockResolvedValueOnce('primera inválida').mockResolvedValueOnce(valida);
++  await Promise.all([e.ejecutar('control'), e.ejecutar('control',otra)]);
++  e.cerrarControl();
++  await Promise.all([e.ejecutar('articulo',otra),e.ejecutar('articulo')]);
++  expect(e.complete).toHaveBeenCalledTimes(3);
++  const r = e.cerrar();
++  expect(r.valido).toBe(true);
++  expect(r.pares.map(p => p.ordinales.map(o => o.huellaRespuesta))).toEqual([
++    [sha('primera inválida'),sha(valida)], [sha(valida)],
++  ]);
++});
++
++test('un proveedor que entrega bytes no puede forzar el segundo ordinal', async () => {
++  const e = entorno();
++  e.complete.mockResolvedValueOnce(Buffer.from('señuelo') as unknown as string);
++  await expect(e.ejecutar('control')).rejects.toThrow(error);
++  expect(e.complete).toHaveBeenCalledTimes(1);
++});
++
++test('ninguna P puede solaparse con otra P del mismo intento', async () => {
++  const e = entorno();
++  interceptar(async (llm,p) => {
++    await Promise.all([llm.complete(p),llm.complete(p)]);
++  });
++  await expect(e.ejecutar('control')).rejects.toThrow(error);
++  expect(e.complete.mock.calls.length).toBeLessThanOrEqual(1);
++  expect(e.cerrar().valido).toBe(false);
++});
++
++test('el proveedor privado queda cerrado antes de entregar una traza sin evidencia', async () => {
++  const e = entorno();
++  e.search.mockResolvedValue([]);
++  let repetir!: () => Promise<string>;
++  interceptar(async (llm,p) => { repetir = () => llm.complete(p); });
++  e.guardar.mockImplementation(async () => { await repetir(); });
++  await expect(e.ejecutar('control')).rejects.toThrow(error);
++  expect(e.complete).toHaveBeenCalledTimes(1);
++  expect(e.cerrar().valido).toBe(false);
++});
++
++test('si cierra dentro del limitador no alcanza al proveedor', async () => {
++  const e = entorno();
++  vi.spyOn(evaluador,'limitarModeloEval').mockImplementation((interno,...args) => {
++    const real = limitar(interno,...args);
++    return { async complete(p) {
++      e.cerrar();
++      return real.complete(p);
++    } };
++  });
++  await expect(e.ejecutar('control')).rejects.toThrow(error);
++  expect(e.complete).not.toHaveBeenCalled();
++});
++
++test('sin evidencia admite la abstención normal con la misma P', async () => {
++  const e = entorno();
++  e.search.mockResolvedValue([]);
++  await e.ejecutar('control');
++  e.cerrarControl();
++  await e.ejecutar('articulo');
++  expect(e.cerrar()).toMatchObject({ valido: true, pares: [{ control: 'normal', articulo: 'normal' }] });
++  expect(e.complete).toHaveBeenCalledTimes(1);
++});

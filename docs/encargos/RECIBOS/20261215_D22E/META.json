@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D22E",
+  "rama": "codex/d22e",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d22e",
+  "base_oid": "13627993bf5c0ad67c3932d92b1967fc7d56c335",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 494,
+  "segundos_despierto": 494,
+  "lineas_diff": 225,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7b91b631f9b46fe88b67659e5bbda3041e743dd05d657e48c59765137f942372",
+  "fin_utc": "2026-12-15T07:10:55.403Z"
+}

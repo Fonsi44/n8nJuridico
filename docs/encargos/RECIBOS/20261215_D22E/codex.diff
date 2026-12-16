@@ -1,0 +1,271 @@
+diff --git a/docs/conocimiento/paginas/ganchos-codex.md b/docs/conocimiento/paginas/ganchos-codex.md
+index 1c67d69..807ced8 100644
+--- a/docs/conocimiento/paginas/ganchos-codex.md
++++ b/docs/conocimiento/paginas/ganchos-codex.md
+@@ -1,7 +1,7 @@
+ ---
+ titulo: Ganchos del proyecto para las sesiones de Codex (D18)
+-fuentes: [.codex/hooks.json, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .codex/config.toml]
+-actualizado: 2026-12-14
++fuentes: [.codex/hooks.json, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .codex/config.toml, herramientas/ctx-aislado.sb, herramientas/lib/ctx-aislado.test.mjs]
++actualizado: 2026-12-15
+ ---
+ 
+ ## Qué se conecta y por qué solo eso
+@@ -22,9 +22,15 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
+   lo saltaban (A16-03, #0095). Es la misma regla que en Claude.
+ - **context-mode obligatorio para todos** (propietario, 14/12: «es obligatorio usar context-mode ya sea plugin o mcp»).
+   En Codex, el único MCP es context-mode con seis herramientas, arrancado por `herramientas/ctx-aislado.mjs` con el perfil
+-  `ctx-aislado.sb` de `sandbox-exec`. Sin él, `ctx_execute` salía a internet: la sonda dio HTTP 200, cuando el aislamiento
+-  de Codex corta la red. Con él no hay red exterior y solo se escribe en el trabajo, en una carpeta de datos propia por
+-  directorio (`~/.cache/n8njuridico/ctx/`) y en temporales. Sí llega a Postgres local. `lanzar` exige ese único MCP aislado.
++  `ctx-aislado.sb` de `sandbox-exec`. El perfil deniega las conexiones salientes, incluidos los sockets Unix, y permite
++  las conexiones IP de loopback en cualquier puerto. Los servicios que escuchen por TCP en esos puertos siguen siendo
++  accesibles según sus propios controles. El perfil permite escribir en el trabajo, en la carpeta de datos propia de
++  cada directorio (`~/.cache/n8njuridico/ctx/`) y en temporales. `lanzar` exige ese único MCP aislado.
++  Coordinación observó en macOS el bloqueo del socket Unix desechable y la conexión al puerto efímero en
++  `127.0.0.1`. El servidor de eco de la regresión comprueba el transporte TCP que usa Postgres local. La sonda de
++  coordinación llegó a negociar MCP por stdio. Queda pendiente ejecutar en macOS la regresión completa, que llama a
++  `ctx_execute` y comprueba el eco y los límites de escritura. Postgres, los servicios persistentes del host y los
++  destinos externos quedan fuera de esa regresión.
+   En los worktrees de `lanzar` los ganchos del proyecto no se ejecutan (la aprobación es por ruta), así que allí a
+   `ctx_execute` solo lo contiene el perfil; en el checkout principal se comprobó en vivo que D18 lo bloquea (14/12).
+   `lanzar` copia la configuración de main al worktree con `skip-worktree` (`sincronizarConfigCodex`) e `integrar` la
+diff --git a/herramientas/ctx-aislado.sb b/herramientas/ctx-aislado.sb
+index b9ef8c8..4c73219 100644
+--- a/herramientas/ctx-aislado.sb
++++ b/herramientas/ctx-aislado.sb
+@@ -3,9 +3,8 @@
+ ;; directorio de trabajo, de su carpeta de datos y de los temporales. Lo aplica herramientas/ctx-aislado.mjs.
+ (version 1)
+ (allow default)
+-(deny network-outbound (remote ip "*:*"))
++(deny network-outbound)
+ (allow network-outbound (remote ip "localhost:*"))
+-(allow network-outbound (local unix-socket))
+ (deny file-write*)
+ (allow file-write*
+   (subpath (param "TRABAJO"))
+diff --git a/herramientas/lib/ctx-aislado.test.mjs b/herramientas/lib/ctx-aislado.test.mjs
+index fa7739e..14bc7b2 100644
+--- a/herramientas/lib/ctx-aislado.test.mjs
++++ b/herramientas/lib/ctx-aislado.test.mjs
+@@ -1,5 +1,13 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
++import { spawn } from "node:child_process";
++import { once } from "node:events";
++import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
++import net from "node:net";
++import path from "node:path";
++import { createInterface } from "node:readline";
++import { setTimeout as pausa } from "node:timers/promises";
++import { fileURLToPath } from "node:url";
+ import { argumentosAislado, directorioDatos, servidorPorDefecto } from "./ctx-aislado.mjs";
+ 
+ test("cada directorio de trabajo tiene su carpeta de datos propia bajo la raíz", () => {
+@@ -10,6 +18,204 @@ test("cada directorio de trabajo tiene su carpeta de datos propia bajo la raíz"
+   assert.equal(directorioDatos("/raiz", "/Users/x/n8nJuridico"), a);
+ });
+ 
++function conectar(net, destino) {
++  return new Promise((resolve) => {
++    const cliente = net.createConnection(destino);
++    cliente.setEncoding("utf8");
++    let eco = "";
++    cliente.setTimeout(1500, () => cliente.destroy(new Error("Tiempo de espera del eco agotado")));
++    cliente.on("connect", () => cliente.end("sonda-d22e"));
++    cliente.on("data", (datos) => { eco += datos; });
++    cliente.once("end", () => resolve({ eco }));
++    cliente.once("error", (error) => resolve({ error: error.code ?? error.message }));
++  });
++}
++
++function servidorEco(t) {
++  const sockets = new Set();
++  let conexiones = 0;
++  const servidor = net.createServer((socket) => {
++    conexiones += 1;
++    sockets.add(socket);
++    socket.once("close", () => sockets.delete(socket));
++    socket.on("error", () => socket.destroy());
++    socket.on("data", (datos) => socket.write(datos));
++  });
++  t.after(async () => {
++    for (const socket of sockets) socket.destroy();
++    if (servidor.listening) await new Promise((resolve) => servidor.close(resolve));
++  });
++  return { servidor, conexiones: () => conexiones };
++}
++
++async function ejecutarPorMcp({ trabajo, raizDatos, servidor, home, temporales, codigo }) {
++  const lanzador = fileURLToPath(new URL("../ctx-aislado.mjs", import.meta.url));
++  const hijo = spawn(process.execPath, [lanzador], {
++    cwd: trabajo,
++    env: {
++      PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`,
++      HOME: home,
++      TMPDIR: temporales,
++      GIT_DIR: "/nonexistent",
++      CTX_AISLADO_RAIZ: raizDatos,
++      CTX_AISLADO_SERVIDOR: servidor,
++    },
++    stdio: ["pipe", "pipe", "pipe"],
++    detached: true,
++  });
++  let stderr = "";
++  let falloArranque;
++  hijo.on("error", (error) => { falloArranque = error.message; });
++  hijo.stdin.on("error", (error) => { falloArranque ??= error.message; });
++  hijo.stderr.setEncoding("utf8");
++  hijo.stderr.on("data", (datos) => { stderr = (stderr + datos).slice(-2000); });
++  const cierre = new Promise((resolve) => hijo.once("close", (codigo, senal) => resolve({ codigo, senal })));
++  const salida = createInterface({ input: hijo.stdout, crlfDelay: Infinity });
++  const lineas = salida[Symbol.asyncIterator]();
++  const enviar = (mensaje) => hijo.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...mensaje }) + "\n");
++
++  async function solicitar(id, method, params) {
++    enviar({ id, method, params });
++    const plazo = new AbortController();
++    try {
++      while (true) {
++        const linea = await Promise.race([
++          lineas.next(),
++          pausa(10000, { vencido: true }, { signal: plazo.signal }),
++        ]);
++        if (linea.vencido) throw new Error(`MCP agotó el plazo en ${method}. ${stderr.trim()}`);
++        if (linea.done) {
++          const estado = await Promise.race([cierre, pausa(500, {})]);
++          const detalle = stderr.trim() || falloArranque || "sin diagnóstico en stderr";
++          if (detalle.includes("sandbox_apply")) throw new Error(`Seatbelt no pudo aplicar el perfil. ${detalle}`);
++          throw new Error(`Servidor MCP sin respuesta en ${method} (salida ${estado.codigo ?? estado.senal ?? "desconocida"}). ${detalle}`);
++        }
++        let mensaje;
++        try {
++          mensaje = JSON.parse(linea.value);
++        } catch (error) {
++          throw new Error(`JSON inválido en stdio durante ${method}`, { cause: error });
++        }
++        assert.equal(mensaje.jsonrpc, "2.0", `Versión JSON-RPC durante ${method}`);
++        if (mensaje.id === undefined && mensaje.method) continue;
++        assert.equal(mensaje.id, id, `ID JSON-RPC durante ${method}`);
++        assert.ok(!mensaje.error, `Error MCP en ${method}: ${JSON.stringify(mensaje.error)}`);
++        return mensaje.result;
++      }
++    } finally {
++      plazo.abort();
++    }
++  }
++
++  try {
++    const version = "2025-03-26";
++    const inicio = await solicitar(1, "initialize", {
++      protocolVersion: version,
++      capabilities: {},
++      clientInfo: { name: "fixture-d22e", version: "1" },
++    });
++    assert.equal(inicio.serverInfo.name, "context-mode");
++    assert.equal(inicio.protocolVersion, version);
++    enviar({ method: "notifications/initialized" });
++    const resultado = await solicitar(2, "tools/call", {
++      name: "ctx_execute",
++      arguments: { language: "javascript", code: codigo, timeoutMs: 5000 },
++    });
++    const contenido = resultado.content.map(({ text }) => text).join("\n");
++    assert.ok(!resultado.isError, `ctx_execute falló: ${contenido}`);
++    const linea = contenido.split("\n").find((texto) => texto.startsWith("D22E "));
++    assert.ok(linea, `ctx_execute terminó sin el resultado del fixture: ${contenido}`);
++    return JSON.parse(linea.slice("D22E ".length));
++  } finally {
++    hijo.stdin.end();
++    salida.close();
++    if (await Promise.race([cierre.then(() => false), pausa(750, true)]) && hijo.pid) {
++      try {
++        process.kill(-hijo.pid, "SIGKILL");
++      } catch (error) {
++        if (error.code !== "ESRCH") throw error;
++      }
++      assert.ok(await Promise.race([cierre, pausa(750, null)]), "El grupo del lanzador no se cerró");
++    }
++  }
++}
++
++test("Seatbelt bloquea Unix y conserva el eco TCP, MCP por stdio y los límites de escritura", {
++  skip: process.platform !== "darwin" && "Requiere macOS con sandbox-exec y context-mode instalado",
++  timeout: 30000,
++}, async (t) => {
++  const ejecutable = "/usr/bin/sandbox-exec";
++  await access(ejecutable);
++  const servidor = process.env.CTX_AISLADO_SERVIDOR ?? servidorPorDefecto(process.execPath);
++  await access(servidor).catch((error) => {
++    throw new Error(`Context-mode no disponible en ${servidor}. Indica su server.mjs con CTX_AISLADO_SERVIDOR.`, { cause: error });
++  });
++
++  const repo = fileURLToPath(new URL("../../", import.meta.url));
++  const raizFixtures = path.join(repo, "tmp_codex");
++  await mkdir(raizFixtures, { recursive: true });
++  const raiz = await realpath(await mkdtemp(path.join(raizFixtures, "d22e-")));
++  const trabajo = path.join(raiz, "trabajo");
++  const raizDatos = path.join(raiz, "datos");
++  const datos = directorioDatos(raizDatos, trabajo);
++  const temporales = path.join(trabajo, "tmp");
++  const fuera = path.join(raiz, "fuera.txt");
++  const unix = { path: path.join(raiz, "eco.sock") };
++  const ecoUnix = servidorEco(t);
++  const ecoTcp = servidorEco(t);
++  t.after(async () => {
++    await rm(raiz, { recursive: true, force: true });
++    await assert.rejects(access(raiz), { code: "ENOENT" });
++    t.diagnostic("Servidores cerrados y directorio del fixture eliminado");
++  });
++  assert.ok(!/^\/private\/(tmp|var\/folders)(\/|$)/.test(raiz), "El fixture de escritura debe quedar fuera de los temporales autorizados");
++  await mkdir(temporales, { recursive: true });
++  await writeFile(fuera, "control");
++  assert.equal(await readFile(fuera, "utf8"), "control");
++
++  ecoUnix.servidor.listen(unix.path);
++  await once(ecoUnix.servidor, "listening");
++  ecoTcp.servidor.listen(0, "127.0.0.1");
++  await once(ecoTcp.servidor, "listening");
++  const tcp = { host: "127.0.0.1", port: ecoTcp.servidor.address().port };
++  assert.deepEqual(await conectar(net, unix), { eco: "sonda-d22e" }, "El control llega al socket Unix de prueba");
++  assert.equal(ecoUnix.conexiones(), 1);
++  t.diagnostic("Control sin el perfil: una conexión Unix aceptada y escritura externa comprobada");
++
++  const ficheroTrabajo = path.join(trabajo, "prueba.txt");
++  const ficheroDatos = path.join(datos, "prueba.txt");
++  const codigo = `
++    import net from "node:net";
++    import fs from "node:fs";
++    const conectar = ${conectar};
++    async function probar() {
++      const resultado = {
++        unix: await conectar(net, ${JSON.stringify(unix)}),
++        tcp: await conectar(net, ${JSON.stringify(tcp)})
++      };
++      fs.writeFileSync(${JSON.stringify(ficheroTrabajo)}, "trabajo");
++      fs.writeFileSync(${JSON.stringify(ficheroDatos)}, "datos");
++      try {
++        fs.writeFileSync(${JSON.stringify(fuera)}, "aislado");
++      } catch (error) {
++        resultado.escrituraFuera = error.code;
++      }
++      console.log("D22E " + JSON.stringify(resultado));
++    }
++    probar().catch((error) => { console.error(error); process.exitCode = 1; });
++  `;
++  const resultado = await ejecutarPorMcp({ trabajo, raizDatos, servidor, temporales, home: trabajo, codigo });
++
++  assert.deepEqual(resultado.unix, { error: "EPERM" }, "Seatbelt debe rechazar la conexión Unix con EPERM");
++  assert.equal(ecoUnix.conexiones() - 1, 0, "El servidor Unix no debe aceptar conexiones del cliente aislado");
++  assert.deepEqual(resultado.tcp, { eco: "sonda-d22e" }, "El cliente aislado recibe el eco TCP");
++  assert.equal(ecoTcp.conexiones(), 1);
++  assert.equal(await readFile(ficheroTrabajo, "utf8"), "trabajo");
++  assert.equal(await readFile(ficheroDatos, "utf8"), "datos");
++  assert.ok(["EPERM", "EACCES"].includes(resultado.escrituraFuera), "El perfil debe rechazar la escritura externa");
++  assert.equal(await readFile(fuera, "utf8"), "control");
++});
++
+ test("sandbox-exec recibe el perfil, el trabajo, los datos y el servidor de context-mode para Codex", () => {
+   assert.deepEqual(
+     argumentosAislado({ perfil: "/h/ctx-aislado.sb", trabajo: "/w", datos: "/d", node: "/bin/node", servidor: "/s.mjs" }),

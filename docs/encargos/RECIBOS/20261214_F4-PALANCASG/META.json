@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PALANCASG",
+  "rama": "codex/plan-articulo-compartido",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/plan-articulo-compartido",
+  "base_oid": "db6d8d8b8db2de3709986b88dc63575a5e4fd915",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 647,
+  "segundos_despierto": 647,
+  "lineas_diff": 724,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "b82e2e6bea4197699e3e217575d64f485daaba2002c074a80122629597389a3c",
+  "fin_utc": "2026-12-14T19:13:37.777Z"
+}
