@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-DIAGPRUEBAS",
+  "rama": "codex/f4-diagpruebas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-diagpruebas",
+  "base_oid": "665bc1cd5e8d1b01a6708ec34dad93b4cc401d04",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 470,
+  "segundos_despierto": 470,
+  "lineas_diff": 27,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "fcc4e435134ec7afb69d9ecd0fd1581551752403267220043890c783762cacbc",
+  "fin_utc": "2026-12-16T21:17:04.108Z"
+}

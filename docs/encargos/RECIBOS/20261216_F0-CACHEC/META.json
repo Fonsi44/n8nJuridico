@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-CACHEC",
+  "rama": "codex/f0-cachec",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-cachec",
+  "base_oid": "1b5836f892a04cbdf08846a0e1d200369225306e",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1080,
+  "segundos_despierto": 1080,
+  "lineas_diff": 365,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "9135e18e7810831054511f38ec3a7fa9c22bbe97897bf8825487c57ba81aba95",
+  "fin_utc": "2026-12-16T21:15:18.509Z"
+}

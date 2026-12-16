@@ -1,0 +1,38 @@
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index fa61887f..3d680e77 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -1666,6 +1666,33 @@ test('un fallo de proyección impide publicar y no se convierte en error del pip
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
+ 
++test.each([1, 3])('un fallo transitorio de proyección aborta el lote de %i réplica(s) al primer intento', async replicas => {
++  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(1));
++  const fallo = Object.assign(new Error('proyección transitoria'), { code: 'EIO' });
++  const claves: string[] = [];
++  try {
++    const antes = (await readdir(dir)).sort();
++    runQuestion.mockResolvedValue(conCausa({
++      toJSON(clave: string) {
++        claves.push(clave);
++        if (claves.length === 1) throw fallo;
++        return pareja;
++      },
++    }));
++    const prefijo = join(dir, '2024-06-07T08-09-10.000Z-');
++    const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
++    const sufijo = replicas === 1 ? '-r1.json' : '-r1.json.pendiente';
++    const mensaje = new RegExp(`^${RegExp.escape(prefijo)}${uuid}${RegExp.escape(`${sufijo}: ${String(fallo)}`)}$`, 'u');
++
++    const resultado = replicas === 1 ? ejecutarEvaluacion(opciones) : ejecutarReplicas(opciones, 3);
++    await expect(resultado).rejects.toMatchObject({ code: fallo.code, message: expect.stringMatching(mensaje) });
++    await expect(resultado).rejects.toSatisfy((error: Error) => error.cause === fallo);
++    expect(claves).toEqual(['causaTecnica']);
++    expect(runQuestion).toHaveBeenCalledTimes(1);
++    expect((await readdir(dir)).sort()).toEqual(antes);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
+ function planVerificador(caso: ReturnType<typeof casoMuestra>) {
+   return JSON.stringify({
+     standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
