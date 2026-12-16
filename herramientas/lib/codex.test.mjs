@@ -859,7 +859,28 @@ test("la regla de cierre de un devuelto exige el último recibo, el mismo diff, 
   assert.match(codex.motivoParaNoCerrarDevuelto({ ...base, lanzando: true }), /lanzar/);
 });
 
-test("cerrar retira un devuelto idéntico a su recibo y deja intacto el que tiene trabajo de más o un recibo posterior", (t) => {
+test("A22-01: un índice normalizado no permite perder CRLF del disco", (t) => {
+  const f = repositorioTemporal(t);
+  const x = f.tarjeta(5, { revision: false });
+  f.git(x.worktree, "config", "core.autocrlf", "input");
+  const ruta = path.join(x.worktree, "src/dato.txt");
+  const fisico = Buffer.from("a\r\nb\r\n");
+  fs.writeFileSync(ruta, fisico);
+  f.git(x.worktree, "add", "-A");
+  const cmd = (...a) => execFileSync("git", ["-C", x.worktree, ...a], { env: f.env });
+  assert.deepEqual(cmd("show", ":src/dato.txt"), Buffer.from("a\nb\n"));
+  fs.writeFileSync(path.join(f.caja, x.recibo, "codex.diff"), cmd("diff", "--cached", f.base));
+  for (const salto of ["\n", "\r\n"]) {
+    f.escribir(x.recibo + "/REVISION.md", "integrar la rama: NO" + salto + "verificado: NO" + salto);
+    const r = f.ejecutar(["cerrar", x.id]);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /conservar rama y worktree/);
+    assert.deepEqual(fs.readFileSync(ruta), fisico);
+    assert.notEqual(f.git(f.repo, "branch", "--list", x.rama), "");
+  }
+});
+
+test("cerrar conserva incluso el devuelto idéntico y distingue trabajo adicional o posterior (A22-01)", (t) => {
   const f = repositorioTemporal(t);
   const devolver = (n) => {
     const tarjeta = f.tarjeta(n, { revision: false });
@@ -871,9 +892,10 @@ test("cerrar retira un devuelto idéntico a su recibo y deja intacto el que tien
   };
   const igual = devolver(1);
   let r = f.ejecutar(["cerrar", igual.id]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(fs.existsSync(igual.worktree), false);
-  assert.equal(f.git(f.repo, "branch", "--list", igual.rama), "");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /conservar rama y worktree/);
+  assert.equal(fs.existsSync(igual.worktree), true);
+  assert.notEqual(f.git(f.repo, "branch", "--list", igual.rama), "");
 
   const deMas = devolver(2);
   f.escribir("wt2/src/extra.ts", "export const extra = 1;\n");
@@ -904,9 +926,11 @@ test("cerrar compara bytes: un diff con Latin-1 guardado como texto no autoriza 
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /distinto/);
   assert.equal(fs.existsSync(tarjeta.worktree), true);
-  // con los bytes exactos, sí
+  // con los bytes exactos, el veto de conservación sigue siendo obligatorio
   fs.writeFileSync(path.join(f.caja, `${tarjeta.recibo}/codex.diff`), bytes);
   r = f.ejecutar(["cerrar", tarjeta.id]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(fs.existsSync(tarjeta.worktree), false);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /conservar rama y worktree/);
+  assert.equal(fs.existsSync(tarjeta.worktree), true);
+  assert.deepEqual(fs.readFileSync(path.join(tarjeta.worktree, "src/latin.txt")), Buffer.from([0x63, 0x61, 0xe9, 0x0a]));
 });

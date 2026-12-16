@@ -8,7 +8,7 @@
 //   node herramientas/codex.mjs estado                      trabajos del plugin
 //   node herramientas/codex.mjs integrar <TARJETA>… [--autor-claude <ruta,ruta>]   verifica una vez e integra el lote
 //   node herramientas/codex.mjs puntuar-web <web/ruta>…   exige el 85 % por archivo en HEAD
-//   node herramientas/codex.mjs cerrar <TARJETA>            quita worktree y rama si está integrada, o si está devuelta y su recibo guarda todo su diff
+//   node herramientas/codex.mjs cerrar <TARJETA>            quita solo una rama integrada, sin forzar ni retirar devueltos
 //   node herramientas/codex.mjs auditar                     prepara un encargo D33 de solo lectura y muestra cómo lanzarlo
 //   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
 import fs from "node:fs";
@@ -363,11 +363,11 @@ function cerrar(tarjeta) {
   const { dir, inicio } = reciboDe(tarjeta);
   const archivo = path.join(dir, "REVISION.md");
   const revision = fs.existsSync(archivo) ? fs.readFileSync(archivo, "utf8") : "";
-  if (/^integrar la rama: NO[ \t]*$/m.test(revision)) return cerrarDevuelto(tarjeta, dir, inicio, revision);
+  if (/^integrar la rama: NO[ \t]*\r?$/m.test(revision)) return cerrarDevuelto(tarjeta, dir, inicio, revision);
   try { retirar(inicio); } catch (error) { fallar(`no cierro ${tarjeta}: ${error.message}`); }
 }
 
-// Un devuelto guarda su trabajo en codex.diff; se retira a la fuerza solo si el recibo lo conserva entero.
+// A22-01: conservar los diagnósticos anteriores; la igualdad del diff no acredita los bytes del disco.
 function cerrarDevuelto(tarjeta, dir, { worktree, rama, base_oid: base }, revision) {
   const estado = estadoWorktree({ worktree, rama });
   const ultimo = inicios().filter((i) => i.worktree === worktree).map((i) => i.dir).sort().at(-1);
@@ -384,9 +384,7 @@ function cerrarDevuelto(tarjeta, dir, { worktree, rama, base_oid: base }, revisi
     lanzando: estado.lanzando,
   });
   if (motivo) fallar(`no cierro ${tarjeta}: ${motivo}`);
-  if (estado.existe) git(RAIZ, "worktree", "remove", "--force", worktree);
-  git(RAIZ, "branch", "-D", rama);
-  console.log(`cerrado (devuelto; su trabajo queda en ${path.relative(RAIZ, reciboDiff)}): ${worktree} y ${rama}`);
+  fallar('no cierro ' + tarjeta + ': conservar rama y worktree devueltos; se requiere revisión manual');
 }
 
 function revisionParaIntegrar(tarjeta, dir) {

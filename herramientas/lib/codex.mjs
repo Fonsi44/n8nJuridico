@@ -230,8 +230,8 @@ export function elegirVersion(nombres) {
 }
 
 /**
- * Por qué no se puede retirar el worktree de un encargo devuelto, o null si se puede sin perder nada: su recibo es
- * el último de ese worktree y guarda en codex.diff exactamente lo que hay (propietario, 15/12: 18 GB de devueltos).
+ * Motivo de rechazo previo o null si el recibo coincide con el índice.
+ * No autoriza retirar: el índice puede diferir del disco (A22-01).
  */
 export function motivoParaNoCerrarDevuelto({ revision, diffRecibo, diffWorktree, fueraDelIndice, ramaEnMain, esUltimoRecibo, lanzando }) {
   if (!/^integrar la rama: NO[ \t]*$/m.test(revision ?? "")) return "el encargo no está devuelto (falta «integrar la rama: NO»)";
