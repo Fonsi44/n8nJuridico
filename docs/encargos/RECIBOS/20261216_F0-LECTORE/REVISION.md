@@ -17,6 +17,8 @@ Los 32 supervivientes señalan pruebas pendientes sobre igualdad y extremos de v
 
 Se mantiene el descarte de Proxy previo al acceso. Los tres nativos sin prototipo se distinguen de un objeto ordinario en el entorno de clonación. La copia de descriptores rechaza cualquier clave propia __proto__ antes de que Zod pueda omitirla. Solo copia datos propios enumerables de texto. Los controles de otros entornos siguen válidos. La ampliación subsana el contraejemplo de D.
 
+Auditoría local en tmp_codex/mesa/respuestas/20261216-160125-bloque-lector-palancas-proveedor.md. Repetición con el almacén del principal en tmp_codex/salidas/mesa16/limpioI.log. El cierre de la rectificación consta en tmp_codex/mesa/respuestas/20261216-172341-bloque-huella.md. Sigue pendiente el control general de #0061.
+
 Aprendido: nada nuevo
 
 ## Commit

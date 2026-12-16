@@ -19,6 +19,8 @@ Mutación de coordinación sobre la misma fuente. Tras vencer dos órdenes repet
 
 Faltan pruebas que discriminen la lista vacía de estados reintentables al instrumentar el módulo (36), el cálculo del límite del temporizador (37), el acceso sin guarda cuando falta usage (87), la igualdad en el límite del temporizador (171) y max_tokens cero (248). Al partir 1–89 en 1–60 y 61–89 sobreviven los mismos tres cambios. Ambos subtramos dieron rc 1 y se excluyen del cómputo para evitar duplicados.
 
+Auditoría local en tmp_codex/mesa/respuestas/20261216-160125-bloque-lector-palancas-proveedor.md. Repetición con el almacén del principal en tmp_codex/salidas/mesa16/limpioI.log. El cierre de la rectificación consta en tmp_codex/mesa/respuestas/20261216-172341-bloque-huella.md. Sigue pendiente el control general de #0061.
+
 Aprendido: nada nuevo
 
 ## Commit

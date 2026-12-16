@@ -17,6 +17,8 @@ Sobreviven los mismos 23 casos de GB. Las condiciones del corte (136) y del siti
 
 Repetí en una copia limpia de 571f2789 con el parche del recibo, lockfile idéntico y el almacén acreditado del repositorio principal. Instalación offline congelada. Pasaron 128 focales y 3041 generales con una omitida. Registro local en tmp_codex/salidas/mesa16/limpioGC.log.
 
+El 87,96 % corresponde a la entrega (tmp_codex/salidas/mesa16/mutgc.log). En la copia limpia se completaron las pruebas citadas arriba. La sonda y la mutación suplementarias agotaron el tiempo con rc 124, la última en 113/371 (tmp_codex/salidas/mesa16/limpiomutgc.log). Las tres omisiones adicionales del autor siguen sin identificar. El control de integración sobre facab112 dio 88,02 % bruto sin agotados (tmp_codex/salidas/mesa16/gc.integrar). Fuente y prueba idénticas a la copia limpia. Auditoría local en tmp_codex/mesa/respuestas/20261216-172341-bloque-huella.md.
+
 Aprendido: nada nuevo
 
 ## Commit

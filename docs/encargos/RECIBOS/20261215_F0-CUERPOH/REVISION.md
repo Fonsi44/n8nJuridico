@@ -23,6 +23,8 @@ Cotejo por fuente, ubicación completa, operador, reemplazo y multiplicidad de 2
 
 Repetición de coordinación por tramos. El primero eliminó 8 de 10 y devolvió 1 por el umbral aislado. Los tres restantes agotaron 280 segundos por orden. La cifra global procede de los informes originales cotejados, sin sumar copias de las repeticiones incompletas. La integración debe superar su propia verificación.
 
+Auditoría local en tmp_codex/mesa/respuestas/20261216-160125-bloque-lector-palancas-proveedor.md. Repetición con el almacén del principal en tmp_codex/salidas/mesa16/limpioH.log. El cierre de la rectificación consta en tmp_codex/mesa/respuestas/20261216-172341-bloque-huella.md. Sigue pendiente el control general de #0061.
+
 Aprendido: nada nuevo
 
 ## Commit

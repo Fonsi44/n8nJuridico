@@ -19,6 +19,8 @@ El autor usó una cola local tras agotar la compartida. En coordinación las tre
 
 De los 23 vivos, clase del corte (136) y sitio del contador (213) son redundantes con el contrato del limitador y el pipeline reales. Los demás señalan cobertura pendiente de descriptores del esquema (40–44), vigencia y ordinales (110–126, 146–157, 194–201), liberación interna (167, 172 y 244) y reserva de brazo (180–182).
 
+Auditoría local en tmp_codex/mesa/respuestas/20261216-160125-bloque-lector-palancas-proveedor.md. Repetición con el almacén del principal en tmp_codex/salidas/mesa16/limpioI.log. El cierre de la rectificación consta en tmp_codex/mesa/respuestas/20261216-172341-bloque-huella.md. Sigue pendiente el control general de #0061.
+
 Aprendido: nada nuevo
 
 ## Commit
