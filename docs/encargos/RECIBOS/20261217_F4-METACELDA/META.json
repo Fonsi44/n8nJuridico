@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-METACELDA",
+  "rama": "codex/f4-metacelda",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-metacelda",
+  "base_oid": "22348cb375d53b22f20dca2a0cd80aaf52fa4ec3",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 341,
+  "segundos_despierto": 340,
+  "lineas_diff": 65,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "65d4a8e97ac34b95973ea0e1d4750313e1b5deb9a3e1df96ed69124b6c069110",
+  "fin_utc": "2026-12-16T23:13:48.537Z"
+}

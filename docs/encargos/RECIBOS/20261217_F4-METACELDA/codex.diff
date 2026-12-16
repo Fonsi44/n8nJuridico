@@ -1,0 +1,89 @@
+diff --git a/src/llm/observacion.ts b/src/llm/observacion.ts
+index 016746d5..318968ac 100644
+--- a/src/llm/observacion.ts
++++ b/src/llm/observacion.ts
+@@ -20,7 +20,9 @@ interface Celda {
+ const actual = new AsyncLocalStorage<Celda>();
+ 
+ export function abrirObservacion(peticion: object) {
+-  const celda: Celda = { peticion };
++  // Al borrar la identidad o los datos no debe reaparecer ningún valor heredado.
++  const celda = Object.create(null) as Celda;
++  celda.peticion = peticion;
+   return {
+     ejecutar<T>(llamar: () => T) { return actual.run(celda, llamar); },
+     cerrar() {
+diff --git a/tests/llm/observacion.test.ts b/tests/llm/observacion.test.ts
+index fc3d1b8f..6b63af91 100644
+--- a/tests/llm/observacion.test.ts
++++ b/tests/llm/observacion.test.ts
+@@ -1,4 +1,5 @@
+ // NUEVO-PORQUE: comprueba la identidad, el aislamiento y el cierre sin depender del proveedor.
++import { spawnSync } from 'node:child_process';
+ import { expect, test, vi } from 'vitest';
+ import { abrirObservacion, depositarObservacion } from '../../src/llm/observacion';
+ 
+@@ -71,3 +72,63 @@ test('dos llamadas con la misma identidad terminan en orden inverso y una escrit
+   expect(segunda.cerrar()).toBeUndefined();
+   expect(primera.cerrar()).toStrictEqual({ stop_reason: 'max_tokens', output_tokens: Number.MAX_SAFE_INTEGER });
+ });
++
++test('la celda no hereda datos ni recupera la identidad consumida o cerrada', () => {
++  const codigo = `
++    import assert from 'node:assert/strict';
++    import { abrirObservacion, depositarObservacion } from './src/llm/observacion.ts';
++
++    const p = {};
++    const prototipo = Object.prototype;
++    const previos = ['peticion', 'datos'].map(clave =>
++      [clave, Object.getOwnPropertyDescriptor(prototipo, clave)]);
++    const resultados = {};
++    try {
++      const atributos = { configurable: true, writable: true, enumerable: false };
++      Object.defineProperties(prototipo, {
++        peticion: { ...atributos, value: p },
++        datos: { ...atributos, value: { stop_reason: 'max_tokens', output_tokens: 77 } },
++      });
++
++      const vacia = abrirObservacion(p);
++      resultados.sinDeposito = vacia.cerrar();
++      vacia.ejecutar(() => depositarObservacion(p, 'end_turn', 19));
++      resultados.trasCierre = vacia.cerrar();
++
++      const legitima = abrirObservacion(p);
++      legitima.ejecutar(() => depositarObservacion(p, null, 0));
++      resultados.primero = legitima.cerrar();
++
++      for (const [caso, parada] of [['conflicto', null], ['trasInvalido', 'otro']]) {
++        const celda = abrirObservacion(p);
++        celda.ejecutar(() => {
++          depositarObservacion(p, parada, 0);
++          depositarObservacion(p, 'max_tokens', 37);
++        });
++        resultados[caso] = celda.cerrar();
++      }
++    } finally {
++      for (const [clave, descriptor] of previos) {
++        if (descriptor) Object.defineProperty(prototipo, clave, descriptor);
++        else delete prototipo[clave];
++      }
++    }
++
++    process.stdout.write('comprobando');
++    assert.deepStrictEqual(resultados, {
++      sinDeposito: undefined,
++      trasCierre: undefined,
++      primero: { stop_reason: null, output_tokens: 0 },
++      conflicto: undefined,
++      trasInvalido: undefined,
++    });
++  `;
++  const hijo = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', codigo], {
++    cwd: new URL('../../', import.meta.url),
++    encoding: 'utf8',
++    timeout: 5000,
++  });
++  if (hijo.error) throw hijo.error;
++  expect(hijo.stdout, `El hijo no llegó a las aserciones: ${hijo.stderr}`).toBe('comprobando');
++  expect(hijo.status, hijo.stderr).toBe(0);
++}, 10_000);
