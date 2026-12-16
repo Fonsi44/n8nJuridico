@@ -20,7 +20,7 @@ Cotejé los inventarios con los informes del autor y ejecuté el último tramo d
 Trato todos los vivos como pruebas pendientes, sin alegar equivalencia. En anthropic faltan límites de espera y mensajes de error (39,115,163,171,197), construcción y suma de desglose (218,231), llamada en 304 y límite de tokens en 370. En run faltan controles de configuración, validación de tokens, mensajes y selección de etapa (78,136,140,153,163,165), formatos y huellas (261,268,270,279,287,306), clasificación y valores por defecto (370,377,384,394,406,448,495,538,581), guarda de causa y rechazo de archivo sin campo propio (687,705), saldo, coste, batería, literales y modos de lote (751,759,763,774,822,855,869). Ningún vivo en la hoja nueva.
 
 ## Commit
-F4-METADATOS: registrar parada y tokens de verificaciones inválidas
+feat(eval): F4-METADATOS, registrar parada y tokens del verificador
 
 Para distinguir una posible truncación de un fallo de formato, vincular solo
 escalares del proveedor a la verificación del intento seleccionado y conservar
