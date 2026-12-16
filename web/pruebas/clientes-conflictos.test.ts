@@ -31,6 +31,11 @@ const positivos: [Interviniente, Interviniente[], string[]][] = [
   [representante, [parte("Sol Prado", { papel: "contrario" })], ["nombre", "representante"]],
   [parte("Eco", { documento: "01" }), [parte("Eco", { documento: "02" })], ["nombre"]],
   [parte("Ángela Prado"), [parte("Prado Angela")], ["nombre"]],
+  // Un único término normalizado también basta si aparece entero en el otro nombre.
+  [parte("Sol"), [prado], ["nombre"]],
+  [prado, [parte("Sol")], ["nombre"]],
+  [prado, [parte("Sol Sol")], ["nombre"]],
+  [parte("Sól SOL SL"), [prado], ["nombre"]],
   [parte("Ana Sol"), [parte("Ana Sol Mar")], ["nombre"]],
   [parte("Ana Sol Mar"), [parte("Sol Ana")], ["nombre"]],
   [parte("Ａna---Sol_Sol 27"), [parte("27 ANA SOL")], ["nombre"]],
@@ -42,8 +47,8 @@ const positivos: [Interviniente, Interviniente[], string[]][] = [
 const negativos: [Interviniente, Interviniente[]][] = [
   [prado, []],
   [prado, [parte("Sol Mar")]],
-  [prado, [parte("Sol Sol")]],
-  [parte("Sol"), [prado]],
+  [parte("Sol"), [parte("Prado Solana")]],
+  [parte("Prado Solana"), [parte("Sol")]],
   [parte("Ana Sol Mar"), [parte("Ana Sol Luz")]],
   [parte("Solana"), [parte("Sol")]],
   [parte("Grupo Norte", { papel: "otro" }), [parte("Sur", { grupo: "Grupo Norte" })]],
@@ -53,8 +58,10 @@ const negativos: [Interviniente, Interviniente[]][] = [
   [parte("Sol 1"), [parte("Sol 2")]],
   [representante, [porDocumento, porGrupo]],
   [completa, [parte("Luna")]],
-  ...["SL", "SA", "SLU"].map((forma): [Interviniente, Interviniente[]] =>
-    [parte("Sol" + forma), [parte("Sol")]]),
+  ...["SL", "SA", "SLU"].flatMap((forma): [Interviniente, Interviniente[]][] => [
+    [parte("Sol" + forma), [parte("Sol")]],
+    [parte("Sol " + forma), [parte("Luna " + forma)]],
+  ]),
   ...["0A1", "00_A1", "00+A1", "00:A1"].map((documento): [Interviniente, Interviniente[]] =>
     [parte("Sol", { documento }), [porDocumento]]),
 ];

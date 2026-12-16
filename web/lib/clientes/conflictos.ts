@@ -40,7 +40,7 @@ function incluido(a: Set<string>, b: Set<string>) {
 
 function coincideNombre(a: Set<string>, b: Set<string>) {
   const [menor, mayor] = a.size <= b.size ? [a, b] : [b, a];
-  return (menor.size === mayor.size || menor.size >= 2) && incluido(menor, mayor);
+  return incluido(menor, mayor);
 }
 
 function coincideGrupo(a: Set<string>, valor: string | null) {

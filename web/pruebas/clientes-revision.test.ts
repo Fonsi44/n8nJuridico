@@ -303,6 +303,29 @@ test("un miembro en dos despachos no ve ni incorpora antecedentes reservados o d
   expect(await t.filas()).toHaveLength(1);
 });
 
+test("una palabra completa de una ficha autorizada avisa por nombre y su cambio invalida la revisión", async () => {
+  const { cuenta, id, q, filas } = await caso();
+  const otro = await crearExpediente(cuenta, { nombre: "Archivo sintético" });
+  const pasado = { cuenta, expediente: otro.id };
+  const peticion = consulta(otro);
+  const anterior = await ficha(pasado, peticion, null, "Sol Prado");
+  const pedido: Consulta = {
+    ...q,
+    interviniente: { papel: "cliente", nombre: "Sol", documento: null, grupo: null },
+  };
+  const comprobar = () => respuesta(post(cuenta, id, { accion: "comprobar", ...pedido }), 200);
+
+  const vista = await comprobar();
+  expect(vista).toEqual({ aviso: posible("nombre"), revision: huella });
+
+  await ficha(pasado, peticion, anterior.version, "Solana Prado");
+  const actual = await comprobar();
+  expect(actual).toEqual({ aviso: obligatorio, revision: huella });
+  expect(actual.revision).not.toBe(vista.revision);
+  await respuesta(post(cuenta, id, { accion: "decidir", ...decidir(pedido, vista.revision) }), 409);
+  expect(await filas()).toHaveLength(0);
+}, 30_000);
+
 test("antecedente autorizado antiguo y cerrado, cambios de versión y retirada de la asignación", async () => {
   const t = await caso();
   const m = await caso();
