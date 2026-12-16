@@ -1,7 +1,7 @@
 ---
 titulo: Ganchos del proyecto para las sesiones de Codex (D18)
-fuentes: [.codex/hooks.json, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .codex/config.toml]
-actualizado: 2026-12-14
+fuentes: [.codex/hooks.json, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .codex/config.toml, herramientas/ctx-aislado.sb, herramientas/lib/ctx-aislado.test.mjs]
+actualizado: 2026-12-16
 ---
 
 ## Qué se conecta y por qué solo eso
@@ -22,9 +22,15 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
   lo saltaban (A16-03, #0095). Es la misma regla que en Claude.
 - **context-mode obligatorio para todos** (propietario, 14/12: «es obligatorio usar context-mode ya sea plugin o mcp»).
   En Codex, el único MCP es context-mode con seis herramientas, arrancado por `herramientas/ctx-aislado.mjs` con el perfil
-  `ctx-aislado.sb` de `sandbox-exec`. Sin él, `ctx_execute` salía a internet: la sonda dio HTTP 200, cuando el aislamiento
-  de Codex corta la red. Con él no hay red exterior y solo se escribe en el trabajo, en una carpeta de datos propia por
-  directorio (`~/.cache/n8njuridico/ctx/`) y en temporales. Sí llega a Postgres local. `lanzar` exige ese único MCP aislado.
+  `ctx-aislado.sb` de `sandbox-exec`. El perfil deniega las conexiones salientes, incluidos los sockets Unix, y permite
+  las conexiones IP de loopback en cualquier puerto. Los servicios que escuchen por TCP en esos puertos siguen siendo
+  accesibles según sus propios controles. El perfil permite escribir en el trabajo, en la carpeta de datos propia de
+  cada directorio (`~/.cache/n8njuridico/ctx/`) y en temporales. `lanzar` exige ese único MCP aislado.
+  Coordinación observó en macOS el bloqueo del socket Unix desechable y la conexión al puerto efímero en
+  `127.0.0.1`. El servidor de eco de la regresión comprueba el transporte TCP que usa Postgres local. La sonda de
+  coordinación llegó a negociar MCP por stdio. El 16/12 se ejecutó en macOS la regresión de cinco casos, que llama a
+  `ctx_execute` y comprueba el eco y los límites de escritura. Postgres, los servicios persistentes del host y los
+  destinos externos quedan fuera de esa regresión.
   En los worktrees de `lanzar` los ganchos del proyecto no se ejecutan (la aprobación es por ruta), así que allí a
   `ctx_execute` solo lo contiene el perfil; en el checkout principal se comprobó en vivo que D18 lo bloquea (14/12).
   `lanzar` copia la configuración de main al worktree con `skip-worktree` (`sincronizarConfigCodex`) e `integrar` la
@@ -48,3 +54,5 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
 - **Pendiente.** Comprobar si `apply_patch` llega al gancho y con qué forma.
 
 Prueba manual: `echo '<json>' | node herramientas/gancho.mjs codex`. Ver [[ganchos]] y [[mesa-redactor]].
+
+**A22-01:** Si la revisión indica que la rama se devuelve, `cerrar` conserva la rama y el worktree aunque coincidan los diffs. El índice puede normalizar finales de línea. Para resolver una devolución, detener escritores, contrastar todos los nombres, tipos, permisos y bytes físicos con una recuperación independiente, incluidos archivos ignorados, y obtener autorización de retirada. Si falta evidencia, conservar. No forzar ni borrar manualmente. El cierre normal solo procede tras nueva revisión e integración verificada.
