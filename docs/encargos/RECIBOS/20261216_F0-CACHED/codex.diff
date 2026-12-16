@@ -1,0 +1,523 @@
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index 70248236..d409d2b8 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -8,7 +8,7 @@ import { eurCost, type SpendReservation, type SpendStore } from './budget';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
+ 
+ type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
+-  & Partial<Pick<Anthropic.Usage, 'cache_read_input_tokens' | 'cache_creation_input_tokens'>>;
++  & Partial<Pick<Anthropic.Usage, 'cache_read_input_tokens' | 'cache_creation_input_tokens' | 'cache_creation'>>;
+ type Response = Pick<Anthropic.Message, 'content' | 'stop_reason'>
+   & Partial<Pick<Anthropic.Message, 'stop_details'>> & { usage: Usage };
+ type BetaResponse = Pick<Anthropic.Beta.BetaMessage, 'content' | 'stop_reason'>
+@@ -96,7 +96,7 @@ function spendFailure(clase: 'Error' | 'DatabaseError' | 'RegistroGastoBloqueado
+   return unavailable('No se pudo registrar el gasto del modelo', { sitio: 'gasto', clase, estadoHttp: null });
+ }
+ 
+-function blockSpend(spend: SpendStore, error: unknown) {
++function blockSpend(spend: SpendStore, error?: unknown) {
+   blocked.add(spend);
+   return spendFailure(errorClass(error));
+ }
+@@ -211,6 +211,25 @@ function tokenCount(value: number): number {
+   return value;
+ }
+ 
++function cacheCounter(detail: object, descriptor: PropertyDescriptor): number {
++  if (Object.hasOwn(descriptor, 'value')) return tokenCount(descriptor.value);
++  if (!Object.hasOwn(descriptor, 'get') || typeof descriptor.get !== 'function') throw new TypeError();
++  return tokenCount(Reflect.apply(descriptor.get, detail, []));
++}
++
++function validateCacheCreation(detail: unknown, total: number) {
++  if (detail == null) return;
++  if (typeof detail !== 'object' || types.isProxy(detail) || Array.isArray(detail)) throw new TypeError();
++  // El primer getter puede borrar o sustituir el segundo contador.
++  const short = Object.getOwnPropertyDescriptor(detail, 'ephemeral_5m_input_tokens');
++  const long = Object.getOwnPropertyDescriptor(detail, 'ephemeral_1h_input_tokens');
++  if (!short || !long) throw new TypeError();
++  const fiveMinutes = cacheCounter(detail, short);
++  const hour = cacheCounter(detail, long);
++  // Pedimos ephemeral sin ttl (5 min). No tenemos tarifa acreditada para 1 h.
++  if (tokenCount(fiveMinutes + hour) !== total || hour !== 0) throw new RangeError();
++}
++
+ function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: LongPricing) {
+   const inTok = tokenCount(usage.input_tokens);
+   const outTok = tokenCount(usage.output_tokens);
+@@ -221,6 +240,12 @@ function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: L
+   const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
+     cacheRead, cacheWrite, prices.cacheRead, prices.cacheWrite,
+   );
++  // El cálculo completo conserva su diagnóstico. Solo se aísla el desglose nuevo.
++  try {
++    validateCacheCreation(usage.cache_creation, cacheWrite);
++  } catch {
++    throw new Error();
++  }
+   return { provider: 'anthropic', model, inTok, outTok, eur };
+ }
+ 
+@@ -314,8 +339,7 @@ async function settleResponse(
+     const extra = result.advisor ? advisorCharges(result.response, iterations, result.advisor.prices) : [];
+     charges = [primary, ...extra];
+   } catch {
+-    blocked.add(spend);
+-    throw spendFailure('Error');
++    throw blockSpend(spend);
+   }
+   try {
+     await reservation.settle(charges);
+diff --git a/tests/llm/anthropic-cuerpo.test.ts b/tests/llm/anthropic-cuerpo.test.ts
+index 8ae916f7..f257e927 100644
+--- a/tests/llm/anthropic-cuerpo.test.ts
++++ b/tests/llm/anthropic-cuerpo.test.ts
+@@ -383,7 +383,40 @@ const campos = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cac
+ const invalidos = [
+   -1, 0.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, '1', true, { valueOf: coercion },
+ ];
++function creacion(cinco: number, hora = 0) {
++  return { ephemeral_5m_input_tokens: cinco, ephemeral_1h_input_tokens: hora };
++}
++
++const desgloseInvalido: [string, unknown, number?][] = [
++  ['total menor', creacion(3), 2],
++  ['total mayor', creacion(2), 3],
++  ['hora sin tarifa', creacion(0, 3), 3],
++  ['mixto sin tarifa', creacion(2, 1), 3],
++  ['suma insegura', creacion(Number.MAX_SAFE_INTEGER, 1), 1],
++  ['vacío', {}],
++  ['cadena', '0'],
++  ['array con campos', Object.assign([], creacion(0))],
++  ['falta hora', { ephemeral_5m_input_tokens: 0 }],
++  ['faltan minutos', { ephemeral_1h_input_tokens: 0 }],
++  ['hora heredada', Object.assign(Object.create(creacion(0)), { ephemeral_5m_input_tokens: 0 })],
++  ['minutos heredados', Object.assign(Object.create(creacion(0)), { ephemeral_1h_input_tokens: 0 })],
++  ['negativo', creacion(-1, 1)],
++  ['hora negativa', creacion(1, -1)],
++  ['fracciones', creacion(0.5, 0.5), 1],
++  ['minutos nulos', { ...creacion(0), ephemeral_5m_input_tokens: null }],
++  ['hora nula', { ...creacion(0), ephemeral_1h_input_tokens: null }],
++  ['minutos en texto', { ...creacion(0), ephemeral_5m_input_tokens: '0' }],
++  ['hora en texto', { ...creacion(0), ephemeral_1h_input_tokens: '0' }],
++  ['coerción', { ...creacion(0), ephemeral_5m_input_tokens: { valueOf: coercion } }],
++];
+ const filasInvalidas = [
++  ...desgloseInvalido.map(([caso, cache_creation, total = 0]) => ({
++    caso, fila: { ...consumo, cache_creation, cache_creation_input_tokens: total },
++  })),
++  { caso: 'lectura nula y creación inválida', fila: { ...consumo, cache_read_input_tokens: null, cache_creation_input_tokens: -1 } },
++  { caso: 'creación nula y lectura inválida', fila: { ...consumo, cache_creation_input_tokens: null, cache_read_input_tokens: -1 } },
++  { caso: 'sin total', fila: { ...consumo, cache_creation: creacion(1) } },
++  { caso: 'total nulo', fila: { ...consumo, cache_creation_input_tokens: null, cache_creation: creacion(1) } },
+   ...campos.flatMap(campo => invalidos.map((valor, indice) => ({
+     caso: campo + ' #' + indice, fila: { ...consumo, [campo]: valor },
+   }))),
+@@ -434,8 +467,14 @@ function lecturaUnica(datos: object) {
+ }
+ 
+ test.each([false, true])('una lectura por contador y uso con asesor %s', async advisor => {
+-  const extra = lecturaUnica({ ...consumo, cache_read_input_tokens: 2, cache_creation_input_tokens: 3 });
+-  const principal = lecturaUnica({ ...consumo, cache_read_input_tokens: 4, cache_creation_input_tokens: 1 });
++  const detalleExtra = lecturaUnica(creacion(3));
++  const detalle = lecturaUnica(creacion(1));
++  const extra = lecturaUnica({
++    ...consumo, cache_read_input_tokens: 2, cache_creation_input_tokens: 3, cache_creation: detalleExtra.fila,
++  });
++  const principal = lecturaUnica({
++    ...consumo, cache_read_input_tokens: 4, cache_creation_input_tokens: 1, cache_creation: detalle.fila,
++  });
+   const iterations = [{ type: 'message', ...consumo }, Object.assign(extra.fila, asesor)];
+   const respuesta = lecturaUnica({ usage: Object.assign(principal.fila, { iterations }) });
+   const { client } = directo(Object.assign(respuesta.fila, { content: valido.content, stop_reason: null }));
+@@ -447,7 +486,11 @@ test.each([false, true])('una lectura por contador y uso con asesor %s', async a
+   await expect(provider.complete({ ...peticion, advisor })).resolves.toBe('respuesta');
+   respuesta.comprobar();
+   principal.comprobar();
+-  if (advisor) extra.comprobar();
++  detalle.comprobar();
++  if (advisor) {
++    extra.comprobar();
++    detalleExtra.comprobar();
++  }
+   expect(settle).toHaveBeenCalledExactlyOnceWith([
+     { provider: 'anthropic', model: config.model, inTok: 10, outTok: 1, eur: 15 / 1e6 + 5 / 1e6 },
+     ...(advisor ? [{ provider: 'anthropic', model: asesor.model, inTok: 10, outTok: 1, eur: 24 / 1e6 + 21 / 1e6 }] : []),
+@@ -497,6 +540,220 @@ async function saldo(store: ReturnType<typeof createMemorySpendStore>, retenido:
+   await prueba.release();
+ }
+ 
++test.each([0, null, undefined, 1400])('saldo de #0279 con total %s del asesor', async total => {
++  const { memoria, spend, settle, release } = libro();
++  const fila = { ...respaldo, cache_creation_input_tokens: total, cache_creation: creacion(1400) };
++  const fetch = vi.fn(async () => Response.json({
++    ...valido, content: [...valido.content, exito], usage: { ...consumo, iterations: [fila] },
++  }));
++  const budget = 2.0048;
++  const provider = createAnthropicProvider(sdk(fetch), spend, { ...conTarifa, budget });
++  const llamar = () => provider.complete({ ...beta, maxTokens: 250 });
++  if (total === 1400) {
++    await expect(llamar()).resolves.toBe('respuesta');
++    await expect(llamar()).rejects.toBeInstanceOf(BudgetExceededError);
++    expect(spend.reserve).toHaveBeenCalledTimes(2);
++    expect(settle).toHaveBeenCalledExactlyOnceWith([
++      { provider: 'anthropic', model: config.model, inTok: 10, outTok: 1, eur: 15e-6 },
++      { provider: 'anthropic', model: respaldo.model, inTok: 10, outTok: 1, eur: 1415e-6 },
++    ]);
++    await saldo(memoria, 0, 1430);
++  } else {
++    await comprobarBloqueo(llamar, () => saldo(memoria, 2_004_462));
++    expect(spend.reserve).toHaveBeenCalledExactlyOnceWith(2.004462, budget);
++    expect(settle).not.toHaveBeenCalled();
++  }
++  expect(fetch).toHaveBeenCalledTimes(1);
++  expect(release).not.toHaveBeenCalled();
++});
++
++describe.each(['normal', 'beta', 'asesor'])('orden del cálculo en %s', ruta => {
++  const normal = ruta === 'normal';
++  const objetivo = ruta === 'asesor' ? 'asesor' : 'principal';
++  const modelos = normal ? [config.model] : [config.model, respaldo.model];
++  const principal = ['principal:precio', 'principal:desglose'];
++  const completa = normal ? principal : [...principal, 'asesor:precio', 'asesor:desglose'];
++
++  test.each(['suma de lectura', 'suma de creación', 'última tarifa', 'desglose', 'éxito'])('%s', async caso => {
++    const desborda = caso.startsWith('suma');
++    const traza: string[] = [];
++    let recibida = false;
++    function precios(cargo: string) {
++      return {
++        ...tarifa,
++        get cacheWrite() {
++          if (recibida) {
++            traza.push(cargo + ':precio');
++            if (cargo === objetivo && caso === 'última tarifa') {
++              throw new pg.DatabaseError('privado-tarifa', 0, 'error');
++            }
++          }
++          return tarifa.cacheWrite;
++        },
++      };
++    }
++    function uso(cargo: string) {
++      const probado = cargo === objetivo;
++      const lectura = probado && caso === 'suma de lectura';
++      return {
++        input_tokens: probado && desborda ? Number.MAX_SAFE_INTEGER : 1,
++        output_tokens: 0,
++        cache_read_input_tokens: lectura ? 1 : 0,
++        cache_creation_input_tokens: lectura ? 0 : 1,
++        get cache_creation() {
++          traza.push(cargo + ':desglose');
++          if (probado && caso !== 'éxito') throw new Error('privado-desglose');
++          return creacion(1);
++        },
++      };
++    }
++    const fila = Object.assign(uso('asesor'), { type: 'advisor_message', model: respaldo.model });
++    const usage = Object.assign(uso('principal'), { iterations: normal ? [] : [fila] });
++    const content = normal ? valido.content : [...valido.content, exito];
++    const respuesta = { ...valido, usage, content };
++    const { client, create } = directo(respuesta);
++    create.mockImplementation(async () => {
++      recibida = true;
++      return respuesta;
++    });
++    const { memoria, spend, settle, release } = libro();
++    const provider = createAnthropicProvider(client, spend, {
++      ...config, budget: 10, prices: precios('principal'), advisor: { ...config.advisor, prices: precios('asesor') },
++    });
++    const llamar = () => provider.complete(normal ? peticion : beta);
++    if (caso === 'éxito') {
++      await expect(llamar()).resolves.toBe('respuesta');
++      expect(traza).toEqual(completa);
++      expect(settle).toHaveBeenCalledExactlyOnceWith(modelos.map(model => ({
++        provider: 'anthropic', model, inTok: 1, outTok: 0, eur: 2e-6,
++      })));
++      await saldo(memoria, 0, 2 * modelos.length);
++    } else {
++      const esperada = ruta === 'asesor' ? [...principal] : [];
++      if (!desborda) esperada.push(objetivo + ':precio');
++      if (caso === 'desglose') esperada.push(objetivo + ':desglose');
++      const clase = caso === 'última tarifa' && ruta !== 'asesor' ? 'DatabaseError' : 'Error';
++      await comprobarBloqueo(llamar, async () => {
++        recibida = false;
++        await saldo(memoria, normal ? 726 : reservaBeta);
++      }, clase);
++      expect(settle).not.toHaveBeenCalled();
++      expect(traza).toEqual(esperada);
++    }
++    expect(create).toHaveBeenCalledTimes(1);
++    expect(spend.reserve).toHaveBeenCalledTimes(1);
++    expect(release).not.toHaveBeenCalled();
++  });
++});
++
++describe.each(['normal', 'beta', 'asesor'])('diagnóstico del consumo en %s', ruta => {
++  const historicos = ruta === 'asesor' ? campos : ['usage', ...campos];
++  const nuevos = ['cache_creation', 'ephemeral_5m_input_tokens', 'ephemeral_1h_input_tokens'];
++  const orden = [...historicos, ...nuevos];
++  const falloPg = new pg.DatabaseError('privado-consumo', 0, 'error');
++  const casos = orden.flatMap(campo => {
++    const previo = ruta !== 'asesor' && historicos.includes(campo);
++    return [
++      { campo, fallo: 'DatabaseError', clase: previo ? 'DatabaseError' : 'Error' },
++      { campo, fallo: 'normal', clase: 'Error' },
++      ...(previo ? [] : [{ campo, fallo: 'opaco', clase: 'Error' }]),
++    ];
++  });
++
++  test.each(casos)('$campo lanza $fallo y se registra $clase', async ({ campo, fallo, clase }) => {
++    const consultar = vi.fn(() => { throw new Error('privado-inspección'); });
++    const error = fallo === 'normal' ? new Error('privado-normal')
++      : fallo === 'opaco' ? new Proxy(falloPg, { getPrototypeOf: consultar, get: consultar }) : falloPg;
++    const lecturas: string[] = [];
++    function observar(objeto: object, valores: Record<string, unknown>) {
++      for (const [clave, valor] of Object.entries(valores)) {
++        Object.defineProperty(objeto, clave, { get() {
++          lecturas.push(clave);
++          if (clave === campo) throw error;
++          return valor;
++        } });
++      }
++    }
++
++    const detalle = {};
++    observar(detalle, creacion(3));
++    const fila = ruta === 'asesor' ? { ...respaldo } : {};
++    observar(fila, {
++      ...consumo, cache_read_input_tokens: 2, cache_creation_input_tokens: 3, cache_creation: detalle,
++    });
++    const respuesta = { content: [exito], usage: { ...consumo, iterations: [fila] } };
++    if (ruta !== 'asesor') {
++      observar(fila, { iterations: [respaldo] });
++      observar(respuesta, { usage: fila });
++    }
++    const { client, create } = directo(respuesta);
++    const datos = libro();
++    const provider = createAnthropicProvider(client, datos.spend, { ...conTarifa, budget: 10 });
++    const normal = ruta === 'normal';
++    const llamar = () => provider.complete(normal ? peticion : beta);
++    await comprobarBloqueo(llamar, async () => {
++      expect(lecturas).toEqual(orden.slice(0, orden.indexOf(campo) + 1));
++      expect(consultar).not.toHaveBeenCalled();
++      comprobarEnvios({ ...datos, create, llamar }, 1, false);
++      await saldo(datos.memoria, normal ? 726 : reservaBeta);
++    }, clase);
++  });
++});
++
++describe.each(['normal', 'beta', 'asesor'])('lectura de la creación en %s', ruta => {
++  test.each(['cache_creation', 'ephemeral_5m_input_tokens', 'ephemeral_1h_input_tokens'])(
++    'el getter de %s falla como dato del proveedor', async campo => {
++      const leer = vi.fn(() => { throw new pg.DatabaseError('privado-dato', 0, 'error'); });
++      const fila = { ...respaldo, cache_creation_input_tokens: 0, cache_creation: creacion(0) };
++      Object.defineProperty(campo === 'cache_creation' ? fila : fila.cache_creation, campo, { get: leer });
++      const iterations = vi.fn(() => { throw new Error('privado-iterations'); });
++      const usage = ruta === 'asesor' ? { ...consumo, iterations: [respaldo, fila] }
++        : Object.defineProperty(fila, 'iterations', { get: iterations });
++      const { client, create } = directo({ ...valido, usage });
++      const { memoria, spend, settle, release } = libro();
++      const provider = createAnthropicProvider(client, spend, { ...conTarifa, budget: 10 });
++      const args = ruta === 'normal' ? peticion : beta;
++      const retenido = ruta === 'normal' ? 726 : reservaBeta;
++      await comprobarBloqueo(() => provider.complete(args), () => saldo(memoria, retenido));
++      expect(leer).toHaveBeenCalledTimes(1);
++      expect(iterations).not.toHaveBeenCalled();
++      expect(create).toHaveBeenCalledTimes(1);
++      expect(spend.reserve).toHaveBeenCalledTimes(1);
++      expect(settle).not.toHaveBeenCalled();
++      expect(release).not.toHaveBeenCalled();
++    },
++  );
++});
++
++test.each([
++  { datos: { cache_creation: null, cache_creation_input_tokens: 3 }, coste: 20 },
++  { datos: { cache_creation: creacion(0) }, coste: 17 },
++  { datos: { cache_creation: creacion(0), cache_creation_input_tokens: null }, coste: 17 },
++  { datos: { cache_creation: creacion(0), cache_creation_input_tokens: 0 }, coste: 17 },
++  { datos: { cache_creation: creacion(3), cache_creation_input_tokens: 3 }, coste: 20 },
++  { datos: { cache_creation: creacion(4), cache_creation_input_tokens: 4 }, coste: 36 },
++])('umbral de 15 tokens con lectura y creación #%#', async ({ datos, coste }) => {
++  const usage = { ...consumo, cache_read_input_tokens: 2, ...datos };
++  const { client } = directo({ ...valido, usage });
++  const { memoria, spend } = libro();
++  const provider = createAnthropicProvider(client, spend, {
++    ...conTarifa, longPricing: { threshold: 15, prices: { input: 2, output: 4, cacheRead: 2, cacheWrite: 2 } },
++  });
++  await expect(provider.complete(peticion)).resolves.toBe('respuesta');
++  await saldo(memoria, 0, coste);
++});
++
++test('dos creaciones del asesor se redondean por separado sin éxitos visibles', async () => {
++  const fila = { ...respaldo, cache_creation_input_tokens: 1, cache_creation: creacion(1) };
++  const { client } = directo({ ...valido, usage: { ...consumo, iterations: [fila, { ...fila }] } });
++  const { memoria, spend } = libro();
++  const provider = createAnthropicProvider(client, spend, {
++    ...conTarifa, budget: 10, advisor: { ...config.advisor, maxUses: 2, prices: { ...tarifa, cacheWrite: 0.25 } },
++  });
++  await expect(provider.complete(beta)).resolves.toBe('respuesta');
++  await saldo(memoria, 0, 47);
++});
++
+ async function conLibro(pgTemporal: boolean, probar: (datos: ReturnType<typeof libro>) => Promise<void>) {
+   if (!pgTemporal) return probar(libro());
+   const connectionString = process.env.DATABASE_URL;
+@@ -628,6 +885,144 @@ function comprobarEnvios(datos: ReturnType<typeof proveedorBeta>, envios: number
+   })));
+ }
+ 
++async function bloqueoBeta(datos: ReturnType<typeof proveedorBeta>) {
++  await comprobarBloqueo(datos.llamar, async () => {
++    comprobarEnvios(datos, 1, false);
++    await saldo(datos.memoria, reservaBeta);
++  });
++}
++
++describe.each(['principal', 'asesor'])('primera observación de caché en %s', ruta => {
++  function preparar(cache_creation: unknown) {
++    const detalle = { cache_creation_input_tokens: 0, cache_creation };
++    const principal = ruta === 'principal' ? detalle : {};
++    const fila = ruta === 'asesor' ? detalle : {};
++    return proveedorBeta([exito], { ...consumo, ...principal, iterations: [{ ...respaldo, ...fila }] });
++  }
++
++  const hora = 'ephemeral_1h_input_tokens';
++  const minutos = 'ephemeral_5m_input_tokens';
++  test.each(['borrado', 'reasignación', 'redefinición'])('conserva el dato propio tras %s', async cambio => {
++    const detalle = Object.setPrototypeOf(creacion(0, 1400), creacion(0));
++    const sustituto = vi.fn(() => 0);
++    const leer = vi.fn(() => {
++      if (cambio === 'borrado') Reflect.deleteProperty(detalle, hora);
++      else if (cambio === 'reasignación') detalle[hora] = 0;
++      else Object.defineProperty(detalle, hora, { get: sustituto });
++      return 0;
++    });
++    Object.defineProperty(detalle, minutos, { get: leer });
++    await bloqueoBeta(preparar(detalle));
++    expect(leer).toHaveBeenCalledTimes(1);
++    expect(sustituto).not.toHaveBeenCalled();
++  });
++
++  test.each(['dato', 'getter'])('conserva el getter de hora sustituido por %s', async cambio => {
++    const pasos: string[] = [];
++    const sustituto = vi.fn(() => 0);
++    const detalle = {
++      get ephemeral_5m_input_tokens() {
++        pasos.push('minutos');
++        Object.defineProperty(this, hora, cambio === 'dato' ? { value: 0 } : { get: sustituto });
++        return 0;
++      },
++      get ephemeral_1h_input_tokens() {
++        pasos.push('hora');
++        return 1400;
++      },
++    };
++    await bloqueoBeta(preparar(detalle));
++    expect(pasos).toEqual(['minutos', 'hora']);
++    expect(sustituto).not.toHaveBeenCalled();
++  });
++
++  test.each(['dato', 'getter'])('liquida con %s propio y hora cero', async modo => {
++    const detalle = creacion(0);
++    const pasos: string[] = [];
++    if (modo === 'getter') {
++      for (const campo of [minutos, hora]) {
++        const get = function (this: unknown) {
++          'use strict';
++          if (this !== detalle) throw new Error('receptor');
++          pasos.push(campo);
++          return 0;
++        };
++        Object.defineProperty(detalle, campo, { get: Object.assign(get, { call: null, apply: null }) });
++      }
++    }
++    const datos = preparar(Object.freeze(detalle));
++    await expect(datos.llamar()).resolves.toBe('');
++    expect(pasos).toEqual(modo === 'getter' ? [minutos, hora] : []);
++    comprobarEnvios(datos, 1, true);
++    await saldo(datos.memoria, 0, 30);
++  });
++
++  test('comprueba ambas propiedades antes del primer getter', async () => {
++    const leer = vi.fn(() => 0);
++    await bloqueoBeta(preparar(Object.defineProperty({}, minutos, { get: leer })));
++    expect(leer).not.toHaveBeenCalled();
++  });
++
++  test.each(['setter', 'inválido'])('cortocircuito con primer contador %s', async modo => {
++    const leer = vi.fn(() => 0);
++    const set = vi.fn();
++    const detalle = Object.defineProperty({}, hora, { get: leer });
++    Object.defineProperty(detalle, minutos, modo === 'setter' ? { set } : { value: -1 });
++    await bloqueoBeta(preparar(detalle));
++    expect(set).not.toHaveBeenCalled();
++    expect(leer).not.toHaveBeenCalled();
++  });
++
++  test.each([false, 0, '', 0n, Symbol(), Object.assign(() => 0, creacion(0))])(
++    'rechaza primitivo o función #%#', async valor => { await bloqueoBeta(preparar(valor)); },
++  );
++
++  test.each(['transparente', 'revocado'])('rechaza Proxy %s sin trampas', async modo => {
++    const trampa = vi.fn();
++    const { proxy, revoke } = Proxy.revocable(creacion(0), {
++      get(target, key, receiver) { trampa(); return Reflect.get(target, key, receiver); },
++      getOwnPropertyDescriptor(target, key) { trampa(); return Reflect.getOwnPropertyDescriptor(target, key); },
++      getPrototypeOf(target) { trampa(); return Reflect.getPrototypeOf(target); },
++    });
++    if (modo === 'revocado') revoke();
++    await bloqueoBeta(preparar(proxy));
++    expect(trampa).not.toHaveBeenCalled();
++  });
++});
++
++describe('204013-P3-2', () => {
++  test('iterations crece al leer type sin perder índices', async () => {
++    const iterations: object[] = [{
++      ...respaldo, get type() { iterations.push(respaldo); return respaldo.type; },
++    }];
++    await bloqueoBeta(proveedorBeta([exito], { ...consumo, iterations }));
++    expect(iterations).toHaveLength(2);
++  });
++
++  test('modelo numérico no cero en advisor_message', async () => {
++    await bloqueoBeta(proveedorBeta([exito], { ...consumo, iterations: [{ ...respaldo, model: 1 }] }));
++  });
++
++  test('rechazo opaco del cuerpo después de asResponse conserva identidad y reserva', async () => {
++    const leer = vi.fn(() => { throw new Error('privado-trampa'); });
++    const original = new Proxy({}, { getPrototypeOf: leer });
++    const asResponse = vi.fn(async () => ({}));
++    const create = vi.fn(() => Object.assign(Promise.reject(original), { asResponse }));
++    const messages = { create };
++    const { memoria, spend, settle, release } = libro();
++    const provider = createAnthropicProvider({ messages, beta: { messages } }, spend, { ...conTarifa, budget: 10 });
++    const error = await provider.complete(beta).catch((e: unknown) => e);
++    expect(error === original).toBe(true);
++    expect(asResponse).toHaveBeenCalledTimes(1);
++    expect(leer).toHaveBeenCalledTimes(1);
++    expect(create).toHaveBeenCalledTimes(1);
++    expect(spend.reserve).toHaveBeenCalledTimes(1);
++    expect(settle).not.toHaveBeenCalled();
++    expect(release).not.toHaveBeenCalled();
++    await saldo(memoria, reservaBeta);
++  });
++});
++
+ const conexion = new Anthropic.APIConnectionError({ message: 'privado-conexión' });
+ 
+ describe.each([false, true])('primer cumplimiento con asesor %s', advisor => {
+@@ -952,7 +1347,9 @@ test.each([
+   expect(release).not.toHaveBeenCalled();
+ });
+ 
+-test.each([null, undefined, ['message', 'compaction', 'fallback_message'].map(type => ({ type, ...consumo }))].map(iterations => ({ iterations })))(
++test.each([null, undefined, ['message', 'compaction', 'fallback_message'].map(type => ({
++  type, ...consumo, get cache_creation() { throw new Error('sin cargo propio'); },
++}))].map(iterations => ({ iterations })))(
+   'sin éxito basta el consumo principal #%#', async ({ iterations }) => {
+     const { client } = directo({ ...valido, usage: { ...consumo, iterations } });
+     const { spend, settle } = libro();
