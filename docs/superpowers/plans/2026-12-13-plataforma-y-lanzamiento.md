@@ -98,6 +98,7 @@ seguridad, operación y pilotos, para abrir la beta completa.
 
 - **G-SSO** — Las pruebas de P1-SSOC deben usar el reloj de Postgres para emitir credenciales sintéticas y
   comprobar los límites de vigencia. Mantener el rechazo tras la revocación y al caducar durante un bloqueo.
+  Precondición: P1-SSOC integrada en 006b9e63; no depende de P1-SSO completa, que sigue abierta.
 
 ## Fase 2 · Cobro
 

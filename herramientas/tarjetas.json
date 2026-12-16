@@ -127,7 +127,7 @@
     {"id": "I3-PWA", "plan": "7", "carril": "D", "tanda": "3", "depende": ["E0-LEGAL", "G-AISLAMIENTO", "G-APROBACION", "G-CLAVES", "G-COLA", "G-MFA", "G-PROXY", "G-REGISTROS", "G-SALIDA", "H13-STRYKER-WEB-PUERTA", "P1-CONTRATOS"], "estado": "pendiente"},
     {"id": "P1-CONTRATOS", "plan": "8", "carril": "0", "tanda": "3", "depende": ["F1-INDICE", "F1-PROVEEDOR"], "estado": "pendiente"},
     {"id": "P1-SSO", "plan": "8", "carril": "E", "tanda": "3", "depende": ["G-MFA", "H13-STRYKER-WEB-PUERTA"], "estado": "pendiente"},
-    {"id": "G-SSO", "plan": "8", "carril": "E", "tanda": "3", "depende": ["P1-SSO"], "estado": "en-curso"},
+    {"id": "G-SSO", "plan": "8", "carril": "E", "tanda": "3", "depende": [], "estado": "en-curso"},
     {"id": "P3-CONFIANZA", "plan": "8", "carril": "E", "tanda": "3", "depende": ["H13-STRYKER-WEB-PUERTA"], "estado": "pendiente"},
     {"id": "P3-WEB", "plan": "8", "carril": "E", "tanda": "3", "depende": ["H13-STRYKER-WEB-PUERTA"], "estado": "pendiente"},
     {"id": "P4-LEGAL", "plan": "8", "carril": "coordinador", "tanda": "3", "depende": ["E0-LEGAL"], "estado": "pendiente"},
