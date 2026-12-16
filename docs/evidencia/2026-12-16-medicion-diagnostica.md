@@ -45,8 +45,9 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 | r3 | no se ejecutó | — | — | — | — | — |
 
 - **Sin lo peor de 3**: el programa cortó tras la réplica 2, que es inválida. Las cifras no permiten afirmar ninguna
-  mejora ni empeoramiento. La única réplica válida de hoy (52 %) cae entre las válidas del 12/12 (53,3 % y 58,7 %),
-  y aquel día hubo 12 puntos de diferencia entre réplicas del mismo commit. El instrumento coincide con el del 12/12:
+  mejora ni empeoramiento. La única réplica válida de hoy (52 %, 39 de 75) queda un acierto por debajo de la peor válida
+  del 12/12 (40 de 75; la otra, 44 de 75). Esta nota decía que «caía entre» ellas y que hubo 12 puntos de dispersión,
+  y era incorrecto (#0275): los 12 puntos incluían la réplica inválida, y entre las válidas hay 5,3. El instrumento coincide con el del 12/12:
   mismo juez, batería, sha256, modelo, esfuerzo, verificador, implicación, umbral y precios.
 - **Embudo de las abstenciones indebidas** (de coord-resto; la nota lo atribuía a `2026-12-14-embudo-t66.py` y era incorrecto: es su adaptador `2026-12-16-embudo-replicas.py`), por fecha, norma,
   artículo, verificador y auditoría: r1 2/2/8/5/11 y r2 2/2/8/1/14. En las dos réplicas la primera causa es la
@@ -64,8 +65,9 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - Se mide el HEAD de `main` tras `6772f137` (F4-VERIFICADORC, que acota la salida del verificador: el motivo pasa a
   una lista cerrada y se pide el fragmento mínimo; el tope de 1000 tokens no cambia). Desde `d6d2a5d3` es el único
   cambio en `src/`, `eval/` y `tests/fixtures/`. Mismo instrumento: v1.1 (`7f80f13d…`), `juez-v3`, Haiku. Misma orden.
-- Es una **línea base nueva**: no se compara con el 12/12 ni con la r1 de hoy para hablar de mejora, porque entre
-  réplicas del mismo commit hubo 12 puntos de dispersión.
+- Es una **línea base nueva**: no se compara con el 12/12 ni con la r1 de hoy para hablar de mejora. Entre las réplicas
+  válidas del mismo commit hubo 5,3 puntos (40 y 44 de 75). Aquí se decía 12, que incluía una réplica inválida, y era
+  incorrecto.
 - Una terna limpia **no acredita** el arreglo del verificador. Con la tasa observada (2 errores en unos 500 casos),
   cerca del 30 % de las ternas saldrían limpias sin cambiar nada, y #0009 sigue abierto.
 - Si vuelve a cortarse por `verificador_invalido`, no se relanza. Lo siguiente es #0009 (guardar la salida inválida
@@ -80,5 +82,11 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   lanzar. Es el adaptador de coord-resto, que reproduce el lote `4aaece4b` (r1 2/2/8/5/11). Se ejecuta con
   `<lote> <sha del commit>`. La versión `c42d106f…` comiteada en de93d3dd daba por inválida una réplica a la que le
   faltara cualquier veredicto, y era incorrecto (#0276): como `eval/judge.ts:250`, solo la invalida un canario sin
-  veredicto, mientras que la deriva ordinaria ya cuenta como error técnico.
+  veredicto. Esta línea decía también que la deriva ordinaria cuenta como error técnico, y era incorrecto: el juez la
+  excluye (`eval/judge.ts:239`); sí cuenta como error una ausencia sin deriva. Manda la validez del informe
+  (`codigoSalida` distinto de 2) junto con el `valida` del script congelado. Si discrepan, se informa y no se
+  ordenan palancas.
 - Si dos causas empatan en cabeza dentro de una réplica, ninguna cuenta como la primera de esa réplica.
+- `6772f137` cambia el prompt del verificador, así que sus pérdidas y los P0 se informan aparte, sin decidir nada con
+  ellos. Si el verificador sale primero en el embudo, antes de tratarlo como palanca se revisa ese commit como
+  posible regresión.
