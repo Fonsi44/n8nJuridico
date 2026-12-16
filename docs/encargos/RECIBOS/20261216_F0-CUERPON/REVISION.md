@@ -17,7 +17,13 @@ En tmp_codex/salidas/mesa16 del principal, pruebasn.sh y pruebasn.log recogen la
 
 n.py cotejó fuente e inventario de los tres tramos conservados en n16.reportes. Coinciden los 357 mutantes. 175 errores de compilación, 171 muertos, diez vivos y un agotado. Descontados tres muertos solo por tiempo, 168/182 netos (92,31 %). Descontando además los tres sin motivo explícito, 165/182 (90,66 %).
 
-Supervivientes de anthropic.ts, por línea del informe. Faltan pruebas focales para estados HTTP reintentables (37), límites del temporizador (38 y 196), mensaje de diagnóstico (170), cambio de longitud manteniendo los índices originales (255), modelo vacío (284) y cero tokens (340). En 114 tanto la cadena vacía como el reemplazo sin fecha utilizable conducen a espera de respaldo. En 162 el retorno implícito sigue siendo falsy en los consumidores. En 278 la comprobación de filas se repite al iniciar su recorrido, sin lectura intermedia del proveedor. Los tres últimos son equivalentes en estos caminos.
+Supervivientes de anthropic.ts, por línea del informe. Faltan pruebas focales para estados HTTP reintentables (37), límites del temporizador (38 y 196), mensaje de diagnóstico (170), cambio de longitud manteniendo los índices originales (255), modelo de tipo distinto de cadena que se evalúa como verdadero (284, mutante que sustituye la comprobación de tipo por false) y cero tokens (340). En 114 tanto la cadena vacía como el reemplazo sin fecha utilizable conducen a espera de respaldo. En 162 el retorno implícito sigue siendo falsy en los consumidores. En 278 la comprobación de filas se repite al iniciar su recorrido, sin lectura intermedia del proveedor. Los tres últimos son equivalentes en estos caminos.
+
+### Seguimiento del bloque 204013 sobre 738a4dc4
+
+La auditoría posterior señaló #0279 (P2 preexistente). N comprueba que haya filas suficientes, pero no concilia el desglose de creación de caché de cada uso con su total. F0-CACHE aborda esa incoherencia. La sonda local mesa16/sonda204013.cjs reproduce otro límite (P3). Si el getter de usage lanza pg.DatabaseError, se registra gasto/DatabaseError en la base y gasto/Error ante el mismo fallo al leer el tipo de la fila. En ambos casos hubo un envío, ninguna liquidación ni liberación y bloqueo del siguiente intento.
+
+En 278 el mutante elimina la llamada completa a rows(). Entre ella y el recorrido de 280 solo se crea un array local. No hay un segundo acceso del proveedor que pueda reponer una fila en ese intervalo en el entorno ordinario del SDK. Quedan pendientes las pruebas de 255 y 284 y la trampa de prototipo al recibir el cuerpo. La huella anterior se puede reproducir con git diff da02c3d6 738a4dc4 -- src/llm/anthropic.ts tests/llm/anthropic-cuerpo.test.ts | shasum -a 256.
 
 Aprendido: D34
 
