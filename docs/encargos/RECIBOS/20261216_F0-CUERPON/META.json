@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-CUERPON",
+  "rama": "codex/f0-cuerpo-n",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-cuerpo-n",
+  "base_oid": "da02c3d602c37aaa9f1f1b2813015cb24529f3f5",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 852,
+  "segundos_despierto": 852,
+  "lineas_diff": 816,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "4e1329a13c861cac35b7761c004176f3a674b4e433c95059356ce1296e59eef3",
+  "fin_utc": "2026-12-16T19:14:16.823Z"
+}
