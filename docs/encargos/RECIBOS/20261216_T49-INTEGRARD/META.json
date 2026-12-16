@@ -1,0 +1,17 @@
+{
+  "tarjeta": "T49-INTEGRARD",
+  "rama": "codex/t49-integrard",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/t49-integrard",
+  "base_oid": "f9c77920cbcc1e813ebb43d1cb903027f5c062dd",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1013,
+  "segundos_despierto": 1012,
+  "lineas_diff": 494,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "4951ef01c5313dc6999bcd6389e316a9d8b002b4f802e2a1f9b9e55b43412efd",
+  "fin_utc": "2026-12-16T14:50:35.190Z"
+}

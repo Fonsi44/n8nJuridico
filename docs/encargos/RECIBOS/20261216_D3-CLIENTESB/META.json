@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D3-CLIENTESB",
+  "rama": "codex/d3-clientesb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d3-clientesb",
+  "base_oid": "a9523ff8412b2b6a17daf4d50238b2a024053e72",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 338,
+  "segundos_despierto": 338,
+  "lineas_diff": 61,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "1c0ce3e2249c317617bc8b29748302ae4c26f5b3d5dd17feca02c0d4fcde7a1e",
+  "fin_utc": "2026-12-16T14:28:24.244Z"
+}
