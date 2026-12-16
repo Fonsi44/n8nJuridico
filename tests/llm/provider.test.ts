@@ -276,7 +276,7 @@ test('envía el sistema cacheable y effort explícito, concatena texto y registr
     system: [{ type: 'text', text: args.system, cache_control: { type: 'ephemeral' } }],
     messages: args.messages,
     output_config: { effort: 'medium' },
-  });
+  }, { maxRetries: 0 });
   expect(f.createBeta).not.toHaveBeenCalled();
   expect(f.settle).toHaveBeenCalledExactlyOnceWith([{
     provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 500, eur: 0.00315,
@@ -353,7 +353,7 @@ test('envía la herramienta advisor y registra sus iteraciones a sus propios pre
     output_config: { effort: 'medium' },
     betas: ['advisor-tool-2026-03-01'],
     tools: [{ type: 'advisor_20260301', name: 'advisor', model: 'claude-sonnet-5-5', max_uses: 2, max_tokens: 500 }],
-  });
+  }, { maxRetries: 0 });
   expect(f.settle).toHaveBeenCalledExactlyOnceWith([
     { provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 1000, outTok: 1100, eur: 0.00585 },
     { provider: 'anthropic', model: 'claude-sonnet-5-5', inTok: 400, outTok: 200, eur: 0.002852 },
