@@ -104,14 +104,17 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   incluye `revisionGit` (`eval/run.ts:650-668`). El sello del embudo congelado (`acf17b76…`) no cambia.
 - Embudo de la réplica inválida, solo descriptivo: fecha 2, norma 3, artículo 8, verificador 2 y auditoría 10.
 - **El arreglo no eliminó el error.** Van 3 errores en unos 600 casos, cada uno en un caso distinto (`turn-lrjsp-prorroga`,
-  `sin-rgpd-captura` y `temp-lau-a38-octubre-ocho`), así que no depende del caso. Con 2 en 500 antes y 1 en 100
+  `sin-rgpd-captura` y `temp-lau-a38-octubre-ocho`). Aquí se decía «así que no depende del caso», y era incorrecto:
+  que ocurra en casos distintos no demuestra que no dependa del caso (coord-resto). Con 2 en 500 antes y 1 en 100
   después no se sabe si la tasa ha cambiado. A un 0,5 % por caso, una terna limpia sale en torno al 22 % de las veces
   y una pareja control-variante limpia, cerca del 5 %: el bucle de experimentos está bloqueado por este error.
 - Origen: `parseVerificacion` (`src/pipeline/verificador.ts:30-37`) devuelve null si la salida no es JSON o no cumple el
   esquema estricto (por ejemplo, salida cortada por el tope de 1000 tokens o campos de más). No se guarda la salida
   cruda ni el motivo de parada (#0009), así que la causa no se conoce.
 - **Sospecha de regresión (no probada).** `sin-lrjsp-firmas` y `der-lsc-nueva-empresa` se aprobaron en las cinco
-  réplicas anteriores y aquí dan P0 (afirmó sin fundamento). `sin-lsc-firma` ya daba P0 en dos de cinco. Coincide con
+  réplicas anteriores y aquí dan P0 (afirmó sin fundamento). `sin-lsc-firma` ya daba P0 en dos de cinco y usó evidencia previa distinta, así que queda fuera de la sospecha. En los
+  otros dos, coord-chat comprobó que el cambio de abstención a respuesta se da con los mismos ocho bloques, versiones,
+  orden y huellas que en `4aaece4b` r2. Coincide con
   el cambio del prompt del verificador en `6772f137` (fragmento mínimo), pero una réplica no basta: el 12/12 hubo 4 P0
   en tres réplicas.
 - Coste real: 0,19 € (0,60 € entre las dos medidas del día).
