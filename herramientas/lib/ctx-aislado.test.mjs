@@ -19,6 +19,18 @@ test("cada directorio de trabajo tiene su carpeta de datos propia bajo la raíz"
   assert.equal(directorioDatos("/raiz", "/Users/x/n8nJuridico"), a);
 });
 
+// macOS limita la ruta de un socket Unix a 104 bytes con el nulo final (EINVAL si se pasa). #0263: el primer
+// directorio donde quepa y se pueda crear, porque TMPDIR se hereda y puede ser largo.
+const MAX_SOCKET = 103;
+async function directorioSocket(candidatos) {
+  for (const base of candidatos) {
+    const dir = await mkdtemp(path.join(base, "d22e-sock-")).then(realpath, () => null);
+    if (dir && Buffer.byteLength(path.join(dir, "eco.sock")) <= MAX_SOCKET) return dir;
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+  throw new Error(`Ningún directorio deja la ruta del socket en ${MAX_SOCKET} bytes: ${candidatos.join(", ")}`);
+}
+
 function conectar(net, destino) {
   return new Promise((resolve) => {
     const cliente = net.createConnection(destino);
@@ -78,12 +90,11 @@ async function ejecutarPorMcp({ trabajo, raizDatos, servidor, home, temporales, 
   async function solicitar(id, method, params) {
     enviar({ id, method, params });
     const plazo = new AbortController();
+    // #0265: un solo plazo por solicitud; las notificaciones MCP no lo renuevan.
+    const vencimiento = pausa(10000, { vencido: true }, { signal: plazo.signal });
     try {
       while (true) {
-        const linea = await Promise.race([
-          lineas.next(),
-          pausa(10000, { vencido: true }, { signal: plazo.signal }),
-        ]);
+        const linea = await Promise.race([lineas.next(), vencimiento]);
         if (linea.vencido) throw new Error(`MCP agotó el plazo en ${method}. ${stderr.trim()}`);
         if (linea.done) {
           const estado = await Promise.race([cierre, pausa(500, {})]);
@@ -161,8 +172,7 @@ test("Seatbelt bloquea Unix y conserva el eco TCP, MCP por stdio y los límites 
   const datos = directorioDatos(raizDatos, trabajo);
   const temporales = path.join(trabajo, "tmp");
   const fuera = path.join(raiz, "fuera.txt");
-  // macOS limita la ruta de un socket Unix a 104 bytes: el árbol copiado de verificar.mjs la superaba (EINVAL).
-  const dirSocket = await realpath(await mkdtemp(path.join(os.tmpdir(), "d22e-sock-")));
+  const dirSocket = await directorioSocket([os.tmpdir(), "/tmp", raiz]);
   const unix = { path: path.join(dirSocket, "eco.sock") };
   const ecoUnix = servidorEco(t);
   const ecoTcp = servidorEco(t);
