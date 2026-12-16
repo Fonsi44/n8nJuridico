@@ -22,6 +22,10 @@ Cotejé los inventarios con los informes del autor y ejecuté el último tramo d
 
 Trato todos los vivos como pruebas pendientes, sin alegar equivalencia. En anthropic faltan límites de espera y mensajes de error (39,115,163,171,197), construcción y suma de desglose (218,231), llamada en 304 y límite de tokens en 370. En run faltan controles de configuración, validación de tokens, mensajes y selección de etapa (78,136,140,153,163,165), formatos y huellas (261,268,270,279,287,306), clasificación y valores por defecto (370,377,384,394,406,448,495,538,581), guarda de causa y rechazo de archivo sin campo propio (687,705), saldo, coste, batería, literales y modos de lote (751,759,763,774,822,855,869). Ningún vivo en la hoja nueva.
 
+## Evidencia complementaria de coordinación (#0285)
+
+El 89,19 % neto de eval/run.ts depende del tramo 651–901 completado localmente por coordinación. El recibo por sí solo no acredita esa cifra. El resultado provisional del autor alcanza 833 de 1185 mutantes. Los 352 restantes corresponden al informe local `tmp_codex/salidas/mesa16/met16.reportes/r651-901.json`, SHA-256 `9c40e468c06053deba39cb00904a3ab65897d04634083954792cec03b771b0d5`. El informe queda fuera del repositorio. La comprobación de integración posterior en 869257b9 dio 92,12 % bruto en esa fuente con otra ejecución.
+
 ## Commit
 feat(eval): F4-METADATOS, registrar parada y tokens del verificador
 
