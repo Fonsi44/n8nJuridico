@@ -108,7 +108,7 @@ function transporte(r: Registro, brazo: Brazo, proveedor: LlmProvider, contar: C
       if (brazo === 'control') {
         const raw = await proveedor.complete(solicitud);
         vigente();
-        exigir(typeof raw === 'string');
+        exigir(typeof raw === 'string' && raw.isWellFormed());
         r.crudas.push(raw);
         r.ordinales.push({ ordinal: i+1, huellaPeticion, huellaRespuesta: createHash('sha256').update(raw).digest('hex') });
       }

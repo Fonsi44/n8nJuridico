@@ -484,6 +484,54 @@ test('dos posiciones en paralelo no intercambian secuencias aunque coincida la p
   ]);
 });
 
+const malformadas = [
+  '\ud800centinela', 'cen\ud801tinela', 'centinela\ud800',
+  '\udc00centinela', 'cen\udc00tinela', 'centinela\udc00',
+  'cen\ud800\ud801tinela', 'cen\udc00\udc01tinela', 'cen\udc00\ud800tinela',
+  valida.replace('autónomo', 'cen\ud800tinela'),
+];
+
+test.each(malformadas.flatMap(raw => [1,2].map(ordinal => ({ raw, ordinal }))))(
+  'invalida la respuesta UTF-16 mal formada en P $ordinal (caso %#)', async ({ raw, ordinal }) => {
+    const e = entorno([entrada, { ...entrada, clave: otra }]);
+    if (ordinal === 2) e.complete.mockResolvedValueOnce('reintentar');
+    e.complete.mockResolvedValueOnce(raw);
+    await expect(e.ejecutar('control')).rejects.toMatchObject({ message: error });
+    expect(e.complete).toHaveBeenCalledTimes(ordinal);
+    await expect(e.ejecutar('control',otra)).rejects.toMatchObject({ message: error });
+    await expect(e.ejecutar('articulo')).rejects.toMatchObject({ message: error });
+    expect(e.complete).toHaveBeenCalledTimes(ordinal);
+    expect(e.guardar).not.toHaveBeenCalled();
+    expect(e.cerrar()).toEqual({ valido: false, incidencias: ['fallo'], pares: [] });
+  });
+
+test.each(['\ud800\udc00', '\ufffd'])('conserva los bytes UTF-8 de P y del reintento (caso %#)', async signo => {
+  const texto = ' e\u0301' + signo + ' ';
+  for (const pasos of [[valida.replace('autónomo', texto)], [texto, valida]]) {
+    const e = entorno();
+    for (const raw of pasos) e.complete.mockResolvedValueOnce(raw);
+    await e.ejecutar('control');
+    e.cerrarControl();
+    await e.ejecutar('articulo');
+    expect(e.complete).toHaveBeenCalledTimes(pasos.length);
+    const resumen = e.cerrar();
+    expect(resumen).toMatchObject({ valido: true, incidencias: [], pares: [{
+      huellaPlan: hash(pasos.length === 1 ? { ...plan, standaloneQuestion: 'señuelo ' + texto } : plan),
+      ordinales: pasos.map((raw,i) => ({ ordinal: i+1, huellaRespuesta: sha(raw) })),
+    }] });
+  }
+});
+
+test('rechaza un objeto sin ejecutar su propia comprobación UTF-16', async () => {
+  const e = entorno();
+  const isWellFormed = vi.fn(() => true);
+  e.complete.mockResolvedValueOnce({ isWellFormed } as unknown as string);
+  await expect(e.ejecutar('control')).rejects.toMatchObject({ message: error });
+  expect(isWellFormed).not.toHaveBeenCalled();
+  expect(e.complete).toHaveBeenCalledTimes(1);
+  expect(e.guardar).not.toHaveBeenCalled();
+});
+
 test('un proveedor que entrega bytes no puede forzar el segundo ordinal', async () => {
   const e = entorno();
   e.complete.mockResolvedValueOnce(Buffer.from('señuelo') as unknown as string);
