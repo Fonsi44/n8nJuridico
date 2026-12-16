@@ -1,0 +1,719 @@
+diff --git a/eval/run.ts b/eval/run.ts
+index bc8dc098..a0f66ed7 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -10,6 +10,7 @@ import { verifyQuote } from '../src/core/quotes';
+ import { resolveVigencia } from '../src/core/vigencia';
+ import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
+ import { eurCost } from '../src/llm/budget';
++import { abrirObservacion } from '../src/llm/observacion';
+ import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
+ import type { FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
+ import { proyectarEvidencia } from '../src/pipeline/contrato';
+@@ -38,12 +39,22 @@ type Etapa = 'busqueda';
+ class FalloBoeTransitorio extends Error {}
+ class LecturaBoeAusente extends Error {}
+ 
++type Instantanea = ReturnType<ReturnType<typeof abrirObservacion>['cerrar']>;
++
++function falloVerificador(motivo: MotivoVerificacionInvalida, datos: Instantanea) {
++  if (motivo === 'indeterminado') return { motivo, estado: 'indeterminado' } as const;
++  if (!datos) return { motivo, estado: 'no_disponible' } as const;
++  return { motivo, estado: 'disponible', ...datos } as const;
++}
++
++type FalloVerificador = ReturnType<typeof falloVerificador>;
++
+ // El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
+ const intentoBoe = new AsyncLocalStorage<{
+   transitorio: boolean;
+   caseId: string;
+   verificaciones: number;
+-  primerFallo?: MotivoVerificacionInvalida;
++  primerFallo?: FalloVerificador;
+ }>();
+ 
+ interface BoeEvaluacion {
+@@ -156,18 +167,25 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens
+       });
+     }
+     await limitarEntrada(peticion, modelo, contarTokens, etapa);
+-    const salida = await llm.complete(peticion);
+-    return comprobarSalida(peticion, salida);
++    const celda = abrirObservacion(peticion);
++    let salida: string;
++    let datos: Instantanea;
++    try {
++      salida = await celda.ejecutar(() => llm.complete(peticion));
++    } finally {
++      datos = celda.cerrar();
++    }
++    return comprobarSalida(peticion, salida, datos);
+   } };
+ }
+ 
+-async function comprobarSalida(peticion: Peticion, salida: string): Promise<string> {
++async function comprobarSalida(peticion: Peticion, salida: string, datos: Instantanea): Promise<string> {
+   if (peticion.system === VERIFIER_SYSTEM) {
+     const resultado = analizarVerificacion(salida);
+     const intento = intentoBoe.getStore();
+     if (intento) intento.verificaciones++;
+     if (!resultado.ok) {
+-      if (intento) intento.primerFallo ??= resultado.motivo;
++      if (intento) intento.primerFallo ??= falloVerificador(resultado.motivo, datos);
+       throw falloModeloEval('El verificador devolvió una salida inválida', { sitio: 'verificador_invalido', clase: 'salida_invalida' });
+     }
+   }
+@@ -574,7 +592,7 @@ type TrazaBusqueda = {
+ 
+ type Tiempos = { reintentos: number; duracionMs: number };
+ type ResultadoCaso = Tiempos & {
+-  motivoVerificador?: MotivoVerificacionInvalida;
++  fallo?: FalloVerificador;
+   detalle?: ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & { veredictoVerificador: boolean | null };
+   veredicto?: Verdict;
+   error?: Incidencia & Tiempos;
+@@ -592,7 +610,7 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
+   const ejecutar = reintentar(opciones, progreso, () => repetir);
+   try {
+     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+-    const { respuesta, traza, motivoVerificador } = await ejecutar(() => intentoBoe.run({
++    const { respuesta, traza, fallo } = await ejecutar(() => intentoBoe.run({
+       transitorio: false, caseId: c.id, verificaciones: 0,
+     }, async () => {
+       boe?.reiniciarFallo?.();
+@@ -610,8 +628,8 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
+         && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+       // Solo una observación permite atribuir el fallo a esta respuesta.
+       const intento = intentoBoe.getStore()!;
+-      const motivoVerificador = intento.verificaciones === 1 ? intento.primerFallo : undefined;
+-      return { respuesta: asistida, traza, motivoVerificador };
++      const fallo = intento.verificaciones === 1 ? intento.primerFallo : undefined;
++      return { respuesta: asistida, traza, fallo };
+     }));
+     const medicion = tiempos();
+     const detalle = {
+@@ -620,10 +638,10 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
+     };
+     const bloqueo = bloqueoPropio();
+     if (bloqueo !== undefined) {
+-      return { ...medicion, motivoVerificador, detalle: etapa ? detalle : undefined,
++      return { ...medicion, fallo, detalle: etapa ? detalle : undefined,
+         corteBoe: { ...medicion, caseId: c.id, motivo: `BOE respondió HTTP ${bloqueo}` } };
+     }
+-    return { ...medicion, motivoVerificador, detalle, veredicto: etapa ? undefined : judge(c, respuesta) };
++    return { ...medicion, fallo, detalle, veredicto: etapa ? undefined : judge(c, respuesta) };
+   } catch (error) {
+     const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error), ...tiempos() };
+     if (bloqueoPropio() !== undefined) return { ...incidencia, corteBoe: incidencia };
+@@ -678,8 +696,9 @@ function tieneCausaPropia(detalle: object): detalle is { causaTecnica?: unknown
+ // Después del juez y del resumen, solo el detalle propio pasa a contener el JSON
+ // que compartirán el pendiente y el definitivo. El contenedor da a toJSON su clave real.
+ function proyectarCausas(casos: ResultadoCaso[], destino: string) {
++  const fallosVerificador: FalloVerificador[] = [];
+   const diagnostico = { json_ilegible: 0, esquema_invalido: 0, indeterminado: 0 };
+-  for (const { detalle, motivoVerificador } of casos) {
++  for (const { detalle, fallo } of casos) {
+     if (!detalle || !tieneCausaPropia(detalle)) continue;
+     try {
+       const plano = JSON.parse(JSON.stringify({ causaTecnica: detalle.causaTecnica }));
+@@ -690,13 +709,15 @@ function proyectarCausas(casos: ResultadoCaso[], destino: string) {
+       const causa = plano.causaTecnica;
+       detalle.causaTecnica = causa;
+       if (esFalloVerificador(causa)) {
+-        diagnostico[motivoVerificador ?? 'indeterminado']++;
++        const fila = fallo ?? falloVerificador('indeterminado', undefined);
++        diagnostico[fila.motivo]++;
++        fallosVerificador.push(fila);
+       }
+     } catch (error) {
+       throw falloArchivo(destino, error);
+     }
+   }
+-  return diagnostico;
++  return { diagnosticoVerificador: diagnostico, fallosVerificador };
+ }
+ 
+ function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: string, modelo: string, sha256Fixtures?: string) {
+@@ -837,13 +858,13 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
+     const archivo = `${lote}${etapaArchivo}-r${replica}.json`;
+     const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
+     const pendiente = archivo + '.pendiente';
+-    const diagnosticoVerificador = proyectarCausas(resultados.casos, join(salidaDir, replicas > 1 ? pendiente : archivo));
++    const diagnosticos = proyectarCausas(resultados.casos, join(salidaDir, replicas > 1 ? pendiente : archivo));
+     const informe = {
+       ...config, concurrencia, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
+       respuestas: resultados.respuestas, erroresPipeline: resultados.erroresPipeline, reintentos: resultados.reintentos,
+       veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
+       duracionEstimadaSegundos, consultasBoe,
+-      diagnosticoVerificador,
++      ...diagnosticos,
+     };
+     if (replicas > 1) {
+       await guardarInforme(salidaDir, pendiente, {
+diff --git a/src/llm/anthropic.ts b/src/llm/anthropic.ts
+index d409d2b8..f8996467 100644
+--- a/src/llm/anthropic.ts
++++ b/src/llm/anthropic.ts
+@@ -5,6 +5,7 @@ import * as cjsErrors from '@anthropic-ai/sdk/core/error.js';
+ import pg from 'pg';
+ import { registrar } from '../core/registro';
+ import { eurCost, type SpendReservation, type SpendStore } from './budget';
++import { depositarObservacion } from './observacion';
+ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
+ 
+ type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
+@@ -342,18 +343,23 @@ async function settleResponse(
+     throw blockSpend(spend);
+   }
+   try {
++    const tokens = primary.outTok;
+     await reservation.settle(charges);
++    return tokens;
+   } catch (error) {
+     throw blockSpend(spend, error);
+   }
+ }
+ 
+-function getText(response: Response | BetaResponse): string {
+-  if (response.stop_reason === 'refusal') {
++function getText(response: Response | BetaResponse, args: object, tokens: number): string {
++  const parada = response.stop_reason;
++  if (parada === 'refusal') {
+     const category = response.stop_details?.category;
+     throw new LlmRefusalError(category ? `El modelo rechazó la petición (${category})` : 'El modelo rechazó la petición');
+   }
+-  return response.content.map(block => block.type === 'text' ? block.text : '').join('');
++  const texto = response.content.map(block => block.type === 'text' ? block.text : '').join('');
++  depositarObservacion(args, parada, tokens);
++  return texto;
+ }
+ 
+ export function createAnthropicProvider(client: AnthropicClient, spend: SpendStore, config: Config): LlmProvider {
+@@ -387,8 +393,8 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
+           continue;
+         }
+ 
+-        await settleResponse(result, config, spend, reservation);
+-        return getText(result.response);
++        const tokens = await settleResponse(result, config, spend, reservation);
++        return getText(result.response, args, tokens);
+       }
+     },
+   };
+diff --git a/src/llm/observacion.ts b/src/llm/observacion.ts
+new file mode 100644
+index 00000000..016746d5
+--- /dev/null
++++ b/src/llm/observacion.ts
+@@ -0,0 +1,42 @@
++// NUEVO-PORQUE: enlaza la liquidación y la validación de una sola llamada sin alterar el contrato del modelo.
++import { AsyncLocalStorage } from 'node:async_hooks';
++
++function paradaValida(valor: unknown) {
++  return valor === null || valor === 'end_turn' || valor === 'max_tokens' || valor === 'stop_sequence'
++    || valor === 'tool_use' || valor === 'pause_turn' || valor === 'model_context_window_exceeded';
++}
++
++function validar(stop_reason: unknown, output_tokens: unknown) {
++  if (paradaValida(stop_reason) && typeof output_tokens === 'number' && Number.isSafeInteger(output_tokens) && output_tokens >= 0) {
++    return { stop_reason, output_tokens };
++  }
++}
++
++interface Celda {
++  peticion?: object;
++  datos?: ReturnType<typeof validar>;
++}
++
++const actual = new AsyncLocalStorage<Celda>();
++
++export function abrirObservacion(peticion: object) {
++  const celda: Celda = { peticion };
++  return {
++    ejecutar<T>(llamar: () => T) { return actual.run(celda, llamar); },
++    cerrar() {
++      const datos = celda.datos;
++      delete celda.peticion;
++      delete celda.datos;
++      return datos;
++    },
++  };
++}
++
++export function depositarObservacion(peticion: object, parada: unknown, tokens: unknown) {
++  const celda = actual.getStore();
++  if (!celda) return;
++  // La primera entrega consume la identidad aun si sus datos no son válidos.
++  // Cualquier otra entrega invalida el resultado, incluso si es idéntica.
++  celda.datos = celda.peticion === peticion ? validar(parada, tokens) : undefined;
++  delete celda.peticion;
++}
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index 3d680e77..a1ada622 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -13,6 +13,7 @@ import { migrate } from '../../src/cache/migrate';
+ import { parseIsoDate, type IsoDate } from '../../src/domain/types';
+ import { createAnthropicProvider } from '../../src/llm/anthropic';
+ import { createPgSpendStore } from '../../src/llm/budget';
++import { depositarObservacion } from '../../src/llm/observacion';
+ import type { LlmProvider } from '../../src/llm/provider';
+ import { comprobarImplicacion } from '../../src/pipeline/implicacion';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+@@ -1257,15 +1258,59 @@ const marcaPrivada = 'PRIVADO_diagnostico';
+ const salidaValida = JSON.stringify({ responde: false, refs: [], motivo: marcaPrivada, fragmento: '' });
+ const peticionVerificador = { system: VERIFIER_SYSTEM, messages: [{ role: 'user' as const, content: 'x' }], maxTokens: 1000 };
+ 
+-function comprobarDiagnostico(texto: string, json_ilegible = 0, esquema_invalido = 0, indeterminado = 0) {
++function objetoInforme(valor: unknown): asserts valor is Record<string, unknown> {
++  assert(valor !== null && typeof valor === 'object' && !Array.isArray(valor));
++}
++
++function causaPublicada(detalle: Record<string, unknown>) {
++  if (!Object.hasOwn(detalle, 'causaTecnica')) return false;
++  const c = detalle.causaTecnica;
++  return c !== null && typeof c === 'object'
++    && Object.hasOwn(c, 'sitio') && 'sitio' in c && c.sitio === 'verificador_invalido'
++    && Object.hasOwn(c, 'clase') && 'clase' in c && c.clase === 'salida_invalida';
++}
++
++const paradas = ['end_turn', 'max_tokens', 'stop_sequence', 'tool_use', 'pause_turn', 'model_context_window_exceeded', null];
++
++function agruparFallos(filas: unknown[]) {
++  const cuenta = { json_ilegible: 0, esquema_invalido: 0, indeterminado: 0 };
++  for (const fila of filas) {
++    objetoInforme(fila);
++    const { motivo, estado, stop_reason, output_tokens } = fila;
++    assert(motivo === 'json_ilegible' || motivo === 'esquema_invalido' || motivo === 'indeterminado');
++    cuenta[motivo]++;
++    if (estado === 'disponible') {
++      expect(motivo).not.toBe('indeterminado');
++      expect(paradas).toContain(stop_reason);
++      assert(typeof output_tokens === 'number' && Number.isSafeInteger(output_tokens) && output_tokens >= 0);
++      expect(fila).toStrictEqual({ motivo, estado, stop_reason, output_tokens });
++    } else {
++      expect(fila).toStrictEqual({ motivo, estado: motivo === 'indeterminado' ? 'indeterminado' : 'no_disponible' });
++    }
++  }
++  return cuenta;
++}
++
++function conciliar(texto: string) {
+   expect(texto.includes(marcaPrivada)).toBe(false);
+-  const informe = JSON.parse(texto);
+-  const d = informe.diagnosticoVerificador;
+-  expect(d).toStrictEqual({ json_ilegible, esquema_invalido, indeterminado });
+-  const causas = informe.respuestas.filter(({ causaTecnica }: { causaTecnica?: { sitio: string; clase: string } }) =>
+-    causaTecnica != null && Object.hasOwn(causaTecnica, 'sitio') && Object.hasOwn(causaTecnica, 'clase')
+-    && causaTecnica.sitio === 'verificador_invalido' && causaTecnica.clase === 'salida_invalida');
+-  expect(d.json_ilegible + d.esquema_invalido + d.indeterminado).toBe(causas.length);
++  const informe: unknown = JSON.parse(texto);
++  objetoInforme(informe);
++  const { respuestas, fallosVerificador, diagnosticoVerificador } = informe;
++  assert(Array.isArray(respuestas) && Array.isArray(fallosVerificador));
++  const detalles = respuestas.map((valor: unknown) => {
++    objetoInforme(valor);
++    return valor;
++  });
++  const causas = detalles.filter(causaPublicada);
++  expect(fallosVerificador).toHaveLength(causas.length);
++  expect(agruparFallos(fallosVerificador)).toStrictEqual(diagnosticoVerificador);
++  return { informe, detalles, fallosVerificador, diagnosticoVerificador };
++}
++
++function comprobarDiagnostico(texto: string, json_ilegible = 0, esquema_invalido = 0, indeterminado = 0) {
++  const { fallosVerificador, diagnosticoVerificador } = conciliar(texto);
++  expect(diagnosticoVerificador).toStrictEqual({ json_ilegible, esquema_invalido, indeterminado });
++  return fallosVerificador;
+ }
+ 
+ function terminal(clase = 'salida_invalida'): FinalAnswer {
+@@ -1273,8 +1318,11 @@ function terminal(clase = 'salida_invalida'): FinalAnswer {
+     causaTecnica: { sitio: 'verificador_invalido', clase, estadoHttp: null } } as unknown as FinalAnswer;
+ }
+ 
+-async function observar(raw: string) {
+-  const modelo = limitarModeloEval({ complete: async () => raw }, 'fixture', async () => 1);
++async function observar(raw: string, tokens?: number, parada: string | null = 'end_turn') {
++  const modelo = limitarModeloEval({ complete: async peticion => {
++    if (tokens !== undefined) depositarObservacion(peticion, parada, tokens);
++    return raw;
++  } }, 'fixture', async () => 1);
+   const entrega = modelo.complete(peticionVerificador);
+   if (raw === salidaValida) {
+     expect(await entrega === raw).toBe(true);
+@@ -1286,6 +1334,40 @@ async function observar(raw: string) {
+   }
+ }
+ 
++test('solo la lectura histórica tras complete reconoce al verificador sin perder receptor, identidad ni orden', async () => {
++  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
++  const traza: string[] = [];
++  const peticion = {
++    ...peticionVerificador,
++    get system() { traza.push('system'); return VERIFIER_SYSTEM; },
++  };
++  const doble: LlmProvider = {
++    complete(args) {
++      expect(this === doble && args === peticion).toBe(true);
++      traza.push('identidad');
++      depositarObservacion(args, 'stop_sequence', 4);
++      queueMicrotask(() => traza.push('micro'));
++      return {
++        get then() {
++          traza.push('get');
++          return (resolver: (texto: string) => void) => { traza.push('then'); resolver(marcaPrivada); };
++        },
++      } as unknown as Promise<string>;
++    },
++  };
++  try {
++    const llm = limitarModeloEval(doble, 'fixture', async () => 1);
++    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
++      await expect(llm.complete(peticion)).rejects.toThrow('salida inválida');
++      return terminal();
++    } });
++    expect(traza).toEqual(['system', 'system', 'system', 'identidad', 'get', 'micro', 'then', 'system']);
++    expect(comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1)).toStrictEqual([
++      { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'stop_sequence', output_tokens: 4 },
++    ]);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
+ test('solo concilia causas publicadas y unívocas, incluso fuera del denominador', async () => {
+   const canario = JSON.stringify({ ...casoMuestra(0), id: 'canario', canario: true, borrador_oro: '' });
+   const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(8) + '\n' + canario);
+@@ -1297,7 +1379,7 @@ test('solo concilia causas publicadas y unívocas, incluso fuera del denominador
+     await observar('{');
+     const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+       const n = i++;
+-      for (const raw of pasos[n]!) await observar(raw);
++      for (const raw of pasos[n]!) await observar(raw, n === 8 ? undefined : n);
+       if (n === 5) return terminal('otra');
+       if (n === 6) throw new Error('fallo del pipeline');
+       if (n === 7) return abstencion('sin_evidencia');
+@@ -1306,7 +1388,11 @@ test('solo concilia causas publicadas y unívocas, incluso fuera del denominador
+     expect(i).toBe(9);
+     expect(informe.erroresPipeline).toHaveLength(1);
+     expect(informe.respuestas).toHaveLength(8);
+-    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 0, 1, 5);
++    const filas = comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 0, 1, 5);
++    expect(filas).toStrictEqual([
++      ...Array.from({ length: 5 }, () => ({ motivo: 'indeterminado', estado: 'indeterminado' })),
++      { motivo: 'esquema_invalido', estado: 'no_disponible' },
++    ]);
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
+ 
+@@ -1322,22 +1408,26 @@ test('dos casos intercalados aíslan sus observaciones y descartan las del inten
+       crearRunQuestion: () => async ({ question }) => {
+         if (question.endsWith('0')) {
+           if (++intentos === 1) {
+-            await observar('{}');
++            await observar('{}', 901);
+             return abstencion('fuente_no_disponible');
+           }
+-          await observar('{');
++          await observar('{', 37, 'max_tokens');
+           primero.resolve();
+           await segundo.promise;
+         } else {
+           await primero.promise;
+-          await observar('null');
++          await observar('null', 0, null);
+           segundo.resolve();
+         }
+         return terminal();
+       },
+     });
+     expect(informe.reintentos).toBe(1);
+-    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1, 1);
++    const filas = comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1, 1);
++    expect(filas).toStrictEqual([
++      { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: 37 },
++      { motivo: 'esquema_invalido', estado: 'disponible', stop_reason: null, output_tokens: 0 },
++    ]);
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
+ 
+@@ -1364,10 +1454,10 @@ test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segund
+   let pendiente = '';
+   try {
+     const lote = await ejecutarReplicas({ ...opciones, crearRunQuestion: () => async (entrada, emitir) => {
+-      if (++n === 1) await observar('{');
++      if (++n === 1) await observar('{', 87);
+       if (n !== 101) return runQuestion(entrada, emitir);
+       pendiente = JSON.stringify(leerPendientes(dir)[0]);
+-      await observar('{}');
++      await observar('{}', 19);
+       return terminal();
+     } }, 3);
+     expect(n).toBe(200);
+@@ -1376,7 +1466,10 @@ test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segund
+     expect((await readdir(dir)).filter(f => f.endsWith('.json'))).toHaveLength(2);
+     comprobarDiagnostico(pendiente);
+     for (const r of lote.informes) {
+-      comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, r.replica - 1);
++      const filas = comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, r.replica - 1);
++      expect(filas).toStrictEqual(r.replica === 1 ? [] : [
++        { motivo: 'esquema_invalido', estado: 'disponible', stop_reason: 'end_turn', output_tokens: 19 },
++      ]);
+     }
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
+@@ -1417,8 +1510,13 @@ const historico = {
+ };
+ 
+ function normalizarInforme(texto: string) {
+-  const informe = JSON.parse(texto);
++  const { informe, detalles } = conciliar(texto);
++  delete informe.fallosVerificador;
+   delete informe.diagnosticoVerificador;
++  assert(typeof informe.lote === 'string' && typeof informe.inicio === 'string');
++  objetoInforme(informe.resumen);
++  const primero = detalles[0]!;
++  objetoInforme(primero.causaTecnica);
+   expect(typeof informe.lote).toBe('string');
+   expect(informe.lote.startsWith(informe.inicio.replaceAll(':', '-') + '-')).toBe(true);
+   expect(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u.test(informe.lote.slice(25))).toBe(true);
+@@ -1426,9 +1524,9 @@ function normalizarInforme(texto: string) {
+   informe.lote = historico.lote;
+   informe.archivo = historico.archivo;
+   for (const [obj, campo] of [
+-    [informe.respuestas[0], 'duracionMs'], [informe.resumen, 'duracionMedianaMs'], [informe.resumen, 'duracionP95Ms'],
++    [primero, 'duracionMs'], [informe.resumen, 'duracionMedianaMs'], [informe.resumen, 'duracionP95Ms'],
+   ] as const) {
+-    expect(Object.hasOwn(obj, campo) && Number.isSafeInteger(obj[campo]) && obj[campo] >= 0).toBe(true);
++    expect(Object.hasOwn(obj, campo) && typeof obj[campo] === 'number' && Number.isSafeInteger(obj[campo]) && obj[campo] >= 0).toBe(true);
+     obj[campo] = 0;
+   }
+   return informe;
+@@ -1500,19 +1598,17 @@ for (const etapa of [undefined, 'busqueda'] as const) {
+         Object.defineProperty(respuesta, 'kind', {
+           get: () => ++lecturas === 3 ? kind : 'abstention',
+         });
+-        const { respuestas, diagnosticoVerificador } = JSON.parse(await publicarAbstencion(respuesta, etapa));
+-        expect(respuestas).toHaveLength(1);
+-        expect(Object.hasOwn(respuestas[0], 'kind')).toBe(kind !== undefined);
+-        expect(respuestas[0].kind).toBe(kind);
+-        expect(Object.hasOwn(respuestas[0], 'causaTecnica')).toBe(publicada !== undefined);
+-        expect(respuestas[0].causaTecnica).toStrictEqual(publicada);
+-        let esperado = 0;
+-        for (const detalle of respuestas) {
+-          if (!Object.hasOwn(detalle, 'causaTecnica')) continue;
+-          const c = detalle.causaTecnica;
+-          if (c != null && Object.hasOwn(c, 'sitio') && c.sitio === 'verificador_invalido'
+-            && Object.hasOwn(c, 'clase') && c.clase === 'salida_invalida') esperado++;
+-        }
++        const { detalles, diagnosticoVerificador, fallosVerificador } = conciliar(await publicarAbstencion(respuesta, etapa));
++        expect(detalles).toHaveLength(1);
++        const detalle = detalles[0]!;
++        expect(Object.hasOwn(detalle, 'kind')).toBe(kind !== undefined);
++        expect(detalle.kind).toBe(kind);
++        expect(Object.hasOwn(detalle, 'causaTecnica')).toBe(publicada !== undefined);
++        expect(detalle.causaTecnica).toStrictEqual(publicada);
++        const esperado = detalles.filter(causaPublicada).length;
++        expect(fallosVerificador).toStrictEqual(Array.from({ length: parejas }, () => ({
++          motivo: 'indeterminado', estado: 'indeterminado',
++        })));
+         expect(esperado).toBe(parejas);
+         expect(diagnosticoVerificador).toStrictEqual({
+           json_ilegible: 0, esquema_invalido: 0, indeterminado: esperado,
+@@ -1578,7 +1674,11 @@ test('una lectura de clase concilia el archivo completo con la sonda histórica'
+     comprobarDiagnostico(texto, 0, 0, 1);
+     const anterior = normalizarInforme(texto);
+     expect(isDeepStrictEqual(anterior, historico)).toBe(true);
+-    delete anterior.respuestas[0].causaTecnica.estadoHttp;
++    assert(Array.isArray(anterior.respuestas));
++    const detalle: unknown = anterior.respuestas[0];
++    objetoInforme(detalle);
++    objetoInforme(detalle.causaTecnica);
++    delete detalle.causaTecnica.estadoHttp;
+     expect(isDeepStrictEqual(anterior, historico)).toBe(false);
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
+@@ -1685,7 +1785,7 @@ test.each([1, 3])('un fallo transitorio de proyección aborta el lote de %i rép
+     const mensaje = new RegExp(`^${RegExp.escape(prefijo)}${uuid}${RegExp.escape(`${sufijo}: ${String(fallo)}`)}$`, 'u');
+ 
+     const resultado = replicas === 1 ? ejecutarEvaluacion(opciones) : ejecutarReplicas(opciones, 3);
+-    await expect(resultado).rejects.toMatchObject({ code: fallo.code, message: expect.stringMatching(mensaje) });
++    await expect(resultado).rejects.toMatchObject({ code: 'EIO', message: expect.stringMatching(mensaje) });
+     await expect(resultado).rejects.toSatisfy((error: Error) => error.cause === fallo);
+     expect(claves).toEqual(['causaTecnica']);
+     expect(runQuestion).toHaveBeenCalledTimes(1);
+@@ -1716,12 +1816,15 @@ test('el limitador conserva el informe histórico, lee then una vez y nunca regi
+         throw Object.assign(new SyntaxError(marcaPrivada), { name: marcaPrivada });
+       });
+       let lecturas = 0;
+-      const complete = vi.fn<LlmProvider['complete']>().mockResolvedValueOnce(plan).mockImplementationOnce(() => ({
+-        get then() {
+-          if (++lecturas > 1) throw new Error(marcaPrivada);
+-          return (resolver: (s: string) => void) => resolver(raw);
+-        },
+-      } as unknown as Promise<string>));
++      const complete = vi.fn<LlmProvider['complete']>().mockResolvedValueOnce(plan).mockImplementationOnce(peticion => {
++        depositarObservacion(peticion, 'tool_use', 25);
++        return {
++          get then() {
++            if (++lecturas > 1) throw new Error(marcaPrivada);
++            return (resolver: (s: string) => void) => resolver(raw);
++          },
++        } as unknown as Promise<string>;
++      });
+       const llm = limitarModeloEval({ complete }, 'fixture', async () => 1);
+       const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: (hoy, connector) => createRunQuestion({
+         llm, connectors: [connector], today: () => hoy, failedRatioThreshold: 0.3, maxEvidence: 8, verificador: true,
+@@ -1743,7 +1846,9 @@ test('el limitador conserva el informe histórico, lee then una vez y nunca regi
+     expect(consola.some(c => c.mock.calls.length > 0)).toBe(false);
+     comprobarDiagnostico(textos[0]!, 1);
+     comprobarDiagnostico(textos[1]!, 0, 1);
+-    comprobarDiagnostico(textos[2]!, 0, 0, 1);
++    expect(comprobarDiagnostico(textos[2]!, 0, 0, 1)).toStrictEqual([
++      { motivo: 'indeterminado', estado: 'indeterminado' },
++    ]);
+   } finally {
+     for (const c of consola) c.mockRestore();
+     validar.mockRestore();
+diff --git a/tests/llm/anthropic-cuerpo.test.ts b/tests/llm/anthropic-cuerpo.test.ts
+index f257e927..54f52ca3 100644
+--- a/tests/llm/anthropic-cuerpo.test.ts
++++ b/tests/llm/anthropic-cuerpo.test.ts
+@@ -8,6 +8,7 @@ import { assert, describe, expect, test, vi } from 'vitest';
+ import { migrate } from '../../src/cache/migrate';
+ import { type AnthropicClient, createAnthropicProvider } from '../../src/llm/anthropic';
+ import { createMemorySpendStore, createPgSpendStore } from '../../src/llm/budget';
++import { abrirObservacion } from '../../src/llm/observacion';
+ import { BudgetExceededError, LlmUnavailableError } from '../../src/llm/provider';
+ 
+ const prices = { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 };
+@@ -437,6 +438,50 @@ function directo(respuesta: object) {
+   return { create, client: { messages, beta: { messages } } as unknown as AnthropicClient };
+ }
+ 
++test.each([
++  { parada: null, tokens: 0 }, { parada: 'max_tokens', tokens: 37 }, { parada: 'end_turn', tokens: 19 },
++])('observa el cargo primario antes de cederlo a settle con $parada y $tokens', async ({ parada, tokens }) => {
++  const uso = lecturaUnica({ input_tokens: 2, output_tokens: tokens });
++  const respuesta = lecturaUnica({ usage: uso.fila, stop_reason: parada, content: valido.content });
++  const { client } = directo(respuesta.fila);
++  const { spend, settle } = libro();
++  settle.mockImplementationOnce(cargos => { cargos[0].outTok = 900; });
++  const proveedor = createAnthropicProvider(client, spend, config);
++  const celda = abrirObservacion(peticion);
++  expect(await celda.ejecutar(() => proveedor.complete(peticion))).toBe('respuesta');
++  expect(celda.cerrar()).toStrictEqual({ stop_reason: parada, output_tokens: tokens });
++  expect(settle).toHaveBeenCalledTimes(1);
++  respuesta.comprobar();
++  uso.comprobar();
++});
++
++test.each(['rechazo', 'liquidación', 'texto', 'clon', 'parada ajena', 'doble'])(
++  'no deposita una pareja utilizable ante %s', async caso => {
++    const convertir = vi.fn(() => { throw new Error('privado'); });
++    const { client } = directo({
++      ...valido,
++      stop_reason: caso === 'rechazo' ? 'refusal' : caso === 'parada ajena' ? { [Symbol.toPrimitive]: convertir } : 'end_turn',
++      get content() {
++        if (caso === 'texto') throw new Error('sin texto');
++        return valido.content;
++      },
++    });
++    const { spend, settle } = libro();
++    if (caso === 'liquidación') settle.mockImplementationOnce(() => { throw new Error('privado'); });
++    const proveedor = createAnthropicProvider(client, spend, config);
++    const celda = abrirObservacion(peticion);
++    const llamada = () => proveedor.complete(caso === 'clon' ? { ...peticion } : peticion);
++    const entrega = celda.ejecutar(llamada);
++    if (caso === 'rechazo') await expect(entrega).rejects.toThrow('rechazó');
++    else if (caso === 'liquidación') await expect(entrega).rejects.toThrow('registrar el gasto');
++    else if (caso === 'texto') await expect(entrega).rejects.toThrow('sin texto');
++    else await expect(entrega).resolves.toBe('respuesta');
++    if (caso === 'doble') await celda.ejecutar(llamada);
++    expect(celda.cerrar()).toBeUndefined();
++    expect(convertir).not.toHaveBeenCalled();
++  },
++);
++
+ const asesor = { type: 'advisor_message', model: 'asesor-real' };
+ describe.each(['normal', 'beta', 'asesor'])('uso inválido en %s', ruta => {
+   test.each(filasInvalidas)('$caso', async ({ fila }) => {
+diff --git a/tests/llm/observacion.test.ts b/tests/llm/observacion.test.ts
+new file mode 100644
+index 00000000..fc3d1b8f
+--- /dev/null
++++ b/tests/llm/observacion.test.ts
+@@ -0,0 +1,73 @@
++// NUEVO-PORQUE: comprueba la identidad, el aislamiento y el cierre sin depender del proveedor.
++import { expect, test, vi } from 'vitest';
++import { abrirObservacion, depositarObservacion } from '../../src/llm/observacion';
++
++const peticion = {};
++const trampa = vi.fn(() => { throw new Error('privado'); });
++const ajeno = { [Symbol.toPrimitive]: trampa, toString: trampa };
++
++test.each(['max_tokens', 'end_turn', 'stop_sequence', 'tool_use', 'pause_turn', 'model_context_window_exceeded', null])(
++  'solo devuelve escalares de una entrega con parada %s', parada => {
++    const celda = abrirObservacion(peticion);
++    const promesa = Promise.resolve('privado');
++    expect(celda.ejecutar(() => {
++      depositarObservacion(peticion, parada, 0);
++      return promesa;
++    })).toBe(promesa);
++    expect(celda.cerrar()).toStrictEqual({ stop_reason: parada, output_tokens: 0 });
++    expect(celda.cerrar()).toBeUndefined();
++  },
++);
++
++test.each([undefined, 'refusal', 'otro', '', false, ajeno, ['end_turn']])('descarta parada ajena %#', parada => {
++  const celda = abrirObservacion(peticion);
++  celda.ejecutar(() => depositarObservacion(peticion, parada, 1));
++  expect(celda.cerrar()).toBeUndefined();
++  expect(trampa).not.toHaveBeenCalled();
++});
++
++test.each([-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '1', null, ajeno])('descarta tokens ajenos %#', tokens => {
++  const celda = abrirObservacion(peticion);
++  celda.ejecutar(() => depositarObservacion(peticion, null, tokens));
++  expect(celda.cerrar()).toBeUndefined();
++  expect(trampa).not.toHaveBeenCalled();
++});
++
++test('sin contexto, con clon o con más de una entrega no atribuye la pareja', () => {
++  const celda = abrirObservacion(peticion);
++  depositarObservacion(peticion, null, 2);
++  expect(celda.cerrar()).toBeUndefined();
++  const clon = abrirObservacion(peticion);
++  clon.ejecutar(() => depositarObservacion({ ...peticion }, null, 2));
++  expect(clon.cerrar()).toBeUndefined();
++  for (const paradas of [['end_turn', 'end_turn'], ['otro', null], [null, 'otro', 'max_tokens']]) {
++    const doble = abrirObservacion(peticion);
++    doble.ejecutar(() => {
++      for (const parada of paradas) depositarObservacion(peticion, parada, 2);
++    });
++    expect(doble.cerrar()).toBeUndefined();
++  }
++});
++
++test('dos llamadas con la misma identidad terminan en orden inverso y una escritura tardía queda fuera', async () => {
++  const primera = abrirObservacion(peticion);
++  const segunda = abrirObservacion(peticion);
++  const turno = Promise.withResolvers<void>();
++  const pendiente = primera.ejecutar(async () => {
++    await turno.promise;
++    depositarObservacion(peticion, 'max_tokens', Number.MAX_SAFE_INTEGER);
++  });
++  const tardia = segunda.ejecutar(async () => {
++    await Promise.resolve();
++    depositarObservacion(peticion, null, 2);
++    await turno.promise;
++    depositarObservacion(peticion, 'tool_use', 9);
++  });
++  await Promise.resolve();
++  const datos = segunda.cerrar();
++  turno.resolve();
++  await Promise.all([pendiente, tardia]);
++  expect(datos).toStrictEqual({ stop_reason: null, output_tokens: 2 });
++  expect(segunda.cerrar()).toBeUndefined();
++  expect(primera.cerrar()).toStrictEqual({ stop_reason: 'max_tokens', output_tokens: Number.MAX_SAFE_INTEGER });
++});
