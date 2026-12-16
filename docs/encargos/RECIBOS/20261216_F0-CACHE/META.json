@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F0-CACHE",
+  "rama": "codex/f0-cache",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f0-cache",
+  "base_oid": "258ec5119c5d40a41e88a4b3af7ac31bba379d68",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1254,
+  "segundos_despierto": 1254,
+  "lineas_diff": 162,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "000de6359984cb8dcd8164f983f1365258f54bcc1a409d6810f413fc115bf1dc",
+  "fin_utc": "2026-12-16T20:07:32.030Z"
+}
