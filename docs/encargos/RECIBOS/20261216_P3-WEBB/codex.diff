@@ -1,0 +1,224 @@
+diff --git a/web/app/metodo/muestra-alquiler/word/route.ts b/web/app/metodo/muestra-alquiler/word/route.ts
+new file mode 100644
+index 0000000..77cc884
+--- /dev/null
++++ b/web/app/metodo/muestra-alquiler/word/route.ts
+@@ -0,0 +1,27 @@
++import { Document, Packer, Paragraph } from "docx";
++import { casoAlquiler, textoInforme } from "../../../../lib/caso-alquiler";
++import { leerEjemplo } from "../../../../lib/ejemplo";
++
++export const dynamic = "force-dynamic";
++
++export async function GET() {
++  const datos = await leerEjemplo().catch(() => undefined);
++  const caso = datos && casoAlquiler(datos);
++  if (!caso) return new Response(null, { status: 404 });
++
++  const documento = new Document({
++    sections: [{
++      children: textoInforme(caso).split("\n").map((linea) => new Paragraph(linea)),
++    }],
++  });
++  const cuerpo = await Packer.toBuffer(documento);
++  return new Response(new Uint8Array(cuerpo), {
++    headers: {
++      "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
++      "Content-Disposition": 'attachment; filename="informe-alquiler.docx"',
++      "X-Content-Type-Options": "nosniff",
++      "Cache-Control": "private, no-store",
++      "X-Robots-Tag": "noindex, nofollow",
++    },
++  });
++}
+diff --git a/web/componentes/CasoAlquiler.tsx b/web/componentes/CasoAlquiler.tsx
+index 07e64d7..cb707f8 100644
+--- a/web/componentes/CasoAlquiler.tsx
++++ b/web/componentes/CasoAlquiler.tsx
+@@ -1,3 +1,4 @@
++import Link from "next/link";
+ import {
+   advertencia,
+   credito,
+@@ -89,6 +90,14 @@ export function InformeAlquiler({ caso }: Propiedades) {
+         >
+           Descargar informe de muestra (TXT)
+         </a>
++        <Link
++          className="boton"
++          href="/metodo/muestra-alquiler/word"
++          download="informe-alquiler.docx"
++          prefetch={false}
++        >
++          Descargar informe de muestra (Word)
++        </Link>
+         <p>
+           Ejemplo fijo de la grabación. El informe se mantiene al explorar otras frases, versiones o la
+           abstención.
+diff --git a/web/pruebas/caso-alquiler-word.test.ts b/web/pruebas/caso-alquiler-word.test.ts
+new file mode 100644
+index 0000000..5705f69
+--- /dev/null
++++ b/web/pruebas/caso-alquiler-word.test.ts
+@@ -0,0 +1,130 @@
++// @vitest-environment jsdom
++import { readFileSync } from "node:fs";
++import { Pool } from "pg";
++import { afterEach, expect, test, vi } from "vitest";
++import { GET, dynamic } from "../app/metodo/muestra-alquiler/word/route";
++import * as copia from "../lib/boe/copia";
++import * as normas from "../lib/boe/normas";
++import { advertencia, casoAlquiler, sinRuta, sinSello, textoInforme } from "../lib/caso-alquiler";
++import { decodificar } from "../lib/chat/flujo";
++import { foliar } from "../lib/chat/folios";
++import * as ejemplo from "../lib/ejemplo";
++import { aleatorio } from "./aislamiento";
++import { leerWord } from "./exportados";
++
++const respuesta = decodificar()(readFileSync("fixtures/chat-respuesta.sse"));
++if (respuesta?.kind !== "answer") throw Error("Falta la grabación");
++const { version } = foliar(respuesta)[0].evidencia;
++const id = "BOE-A-1994-26003";
++const bloque = { id: "a9", titulo: "Artículo 9", versiones: [version] };
++const oficial = "https://www.boe.es/buscar/act.php?id=BOE-A-1994-26003#a9";
++const ruta = "/normas/BOE-A-1994-26003?bloque=a9&redaccion=2026-10-08&fijada=BOE-A-2026-20823#articulo";
++
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++async function informe(respuesta: Response) {
++  expect(respuesta.status).toBe(200);
++  expect(Object.fromEntries(respuesta.headers)).toEqual({
++    "cache-control": "private, no-store",
++    "content-disposition": 'attachment; filename="informe-alquiler.docx"',
++    "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
++    "x-content-type-options": "nosniff",
++    "x-robots-tag": "noindex, nofollow",
++  });
++  const { cuerpo } = await leerWord(Buffer.from(await respuesta.arrayBuffer()));
++  const xml = new DOMParser().parseFromString(cuerpo, "application/xml");
++  expect(xml.documentElement.localName).toBe("document");
++  return Array.from(xml.getElementsByTagName("w:p"), (p) =>
++    Array.from(p.getElementsByTagName("w:t"), (t) => t.textContent).join(""),
++  ).join("\n");
++}
++
++test("empaqueta el mismo informe fijo y prescinde de los parámetros del visitante", async () => {
++  const leer = vi.spyOn(normas, "leerBloque").mockResolvedValue(bloque);
++  const sello = vi.spyOn(copia, "actualizacion").mockResolvedValue("2026-12-14");
++  const datos = await ejemplo.leerEjemplo();
++  const caso = datos && casoAlquiler(datos);
++  if (!caso) throw Error("Falta la ficha de prueba");
++  leer.mockClear();
++  sello.mockClear();
++  const solicitar: (request: Request) => Promise<Response> = GET;
++  const texto = await informe(await solicitar(new Request(
++    "http://localhost/metodo/muestra-alquiler/word?texto=ajeno&id=BOE-A-2000-1&url=https://example.com",
++  )));
++  expect(dynamic).toBe("force-dynamic");
++  expect(leer).toHaveBeenCalledExactlyOnceWith(id, bloque.id);
++  expect(sello).toHaveBeenCalledWith(id);
++  expect(texto).toBe(textoInforme(caso));
++  expect(texto).toContain(ruta);
++  expect(texto).toContain(advertencia);
++});
++
++test.each(["ausente", "inválida", "error"])("devuelve 404 sin adjunto para una muestra %s", async (modo) => {
++  vi.spyOn(normas, "leerBloque").mockResolvedValue(modo === "ausente" ? undefined : bloque);
++  vi.spyOn(copia, "actualizacion").mockResolvedValue("2026-12-14");
++  if (modo === "inválida") {
++    const datos = await ejemplo.leerEjemplo();
++    if (!datos) throw Error("Falta la grabación");
++    vi.spyOn(ejemplo, "leerEjemplo").mockResolvedValue({ ...datos, refDate: "2026-12-11" });
++  }
++  if (modo === "error") vi.mocked(normas.leerBloque).mockRejectedValue(Error("Detalle interno"));
++  const salida = await GET();
++  expect(salida.status).toBe(404);
++  expect(salida.headers.has("content-disposition")).toBe(false);
++  expect(await salida.text()).not.toContain("Detalle interno");
++});
++
++test.each(["sin sello", "otra publicación"])("conserva la cita y su enlace oficial con %s", async (modo) => {
++  vi.spyOn(normas, "leerBloque").mockResolvedValue(modo === "otra publicación"
++    ? { ...bloque, versiones: [{ ...version, fechaPublicacion: "2026-10-06" }] }
++    : bloque);
++  vi.spyOn(copia, "actualizacion").mockResolvedValue(modo === "sin sello" ? null : "2026-12-14");
++  const texto = await informe(await GET());
++  expect(texto).toContain("«o de siete años si el arrendador fuese persona jurídica»");
++  expect(texto).toContain(oficial);
++  if (modo === "sin sello") {
++    expect(texto).toContain(sinSello);
++    expect(texto).toContain(ruta);
++  } else {
++    expect(texto).toContain(sinRuta);
++    expect(texto).not.toContain(ruta);
++  }
++});
++
++test("exporta la ficha leyendo la copia real en un esquema aislado de Postgres", async () => {
++  const esquema = aleatorio();
++  const base = new URL(process.env.WEB_DATABASE_URL!);
++  const pool = new Pool({ connectionString: base.href, connectionTimeoutMillis: 4000, statement_timeout: 5000 });
++  let creado = false;
++  try {
++    await pool.query(`CREATE SCHEMA "${esquema}"`);
++    creado = true;
++    await pool.query(`
++      CREATE TABLE "${esquema}".source_docs (source text, doc_id text, copy_updated_at text);
++      CREATE TABLE "${esquema}".source_blocks (source text, doc_id text, block_id text, titulo text, versions jsonb)
++    `);
++    await pool.query(`INSERT INTO "${esquema}".source_docs VALUES ('boe', $1, $2)`, [id, "20261214"]);
++    await pool.query(`INSERT INTO "${esquema}".source_blocks VALUES ('boe', $1, $2, $3, $4)`, [
++      id, bloque.id, bloque.titulo, JSON.stringify(bloque.versiones),
++    ]);
++    base.searchParams.set("options", `-c search_path=${esquema} -c default_transaction_read_only=on`);
++    vi.stubEnv("WEB_BOE_DATABASE_URL", base.href);
++    const texto = await informe(await GET());
++    expect(texto).toContain("Actualización de la copia de la norma · 14 de diciembre de 2026");
++    expect(texto).toContain(ruta);
++    expect(texto).toContain(oficial);
++  } finally {
++    try {
++      await copia.cerrarCopia();
++    } finally {
++      try {
++        if (creado) await pool.query(`DROP SCHEMA "${esquema}" CASCADE`);
++      } finally {
++        await pool.end();
++      }
++    }
++  }
++}, 30_000);
+diff --git a/web/pruebas/portada-publica.test.tsx b/web/pruebas/portada-publica.test.tsx
+index cea924b..3d7a609 100644
+--- a/web/pruebas/portada-publica.test.tsx
++++ b/web/pruebas/portada-publica.test.tsx
+@@ -204,6 +204,18 @@ function contenido(enlace: HTMLElement) {
+   return texto;
+ }
+ 
++test("la ficha enlaza la descarga Word junto al TXT sin precarga", async () => {
++  const { vista } = await abrir();
++  const ficha = within(vista.getByRole("region", { name: titulo }));
++  const nombre = "Descargar informe de muestra (Word)";
++  const enlace = ficha.getByRole("link", { name: nombre });
++  const rutaWord = "/metodo/muestra-alquiler/word";
++  expect(enlace.getAttribute("href")).toBe(rutaWord);
++  expect(enlace.getAttribute("download")).toBe("informe-alquiler.docx");
++  expect(enlace.parentElement).toBe(ficha.getByRole("link", { name: descarga }).parentElement);
++  expect(enlaces).toHaveBeenCalledWith(nombre, rutaWord, false);
++});
++
+ test("la sección y el TXT conservan el borrador, los límites, la procedencia y todas las dudas", async () => {
+   const { vista } = await abrir();
+   const region = vista.getByRole("region", { name: titulo });
+@@ -308,6 +320,7 @@ test.each(["ausente", "rechazo", "inválida"])("alternativa con grabación %s",
+     vista.getByText("Consulte una norma y compare sus redacciones en la copia del BOE"),
+   ).toBeDefined();
+   expect(main.querySelector("a[download]")).toBeNull();
++  expect(vista.queryByRole("link", { name: /Descargar informe de muestra/ })).toBeNull();
+   expect(vista.queryByText(cita)).toBeNull();
+   expect(vista.queryByRole("region", { name: titulo })).toBeNull();
+   expect(

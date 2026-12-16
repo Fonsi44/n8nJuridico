@@ -1,0 +1,45 @@
+diff --git a/web/app/normas/page.tsx b/web/app/normas/page.tsx
+index 3c9a59c..efcff9e 100644
+--- a/web/app/normas/page.tsx
++++ b/web/app/normas/page.tsx
+@@ -118,7 +118,10 @@ export default async function Buscar({
+       <div className={datos.success ? "buscador con-resultados" : "buscador"}>
+         <div className="busqueda-titulo">
+           <h1>Buscar normas</h1>
+-          <p>Consulte por título la legislación estatal consolidada del BOE.</p>
++          <p>
++            Busque por título en la copia de legislación consolidada del BOE, que incluye normas
++            estatales y autonómicas con cobertura parcial.
++          </p>
+           <form className="formulario-buscar" role="search" action="/normas" method="get">
+             <input
+               type="search"
+diff --git a/web/recorridos/normas.spec.ts b/web/recorridos/normas.spec.ts
+index 3b834cf..27e22e1 100644
+--- a/web/recorridos/normas.spec.ts
++++ b/web/recorridos/normas.spec.ts
+@@ -1,6 +1,24 @@
+ import { test, expect } from "@playwright/test";
+ import { accesible, captura, conCuenta } from "./utiles";
+ 
++test("alcance de la copia y búsqueda pública por título", async ({ page }) => {
++  await page.goto("/normas");
++  const cabecera = page.locator(".busqueda-titulo");
++  await expect(cabecera.getByRole("heading", { name: "Buscar normas", level: 1 })).toBeVisible();
++  await expect(cabecera.locator("p")).toContainText(
++    /normas estatales y autonómicas con cobertura parcial/,
++  );
++  await page
++    .getByRole("searchbox", { name: "Título de la norma" })
++    .fill("Ley 29/1994 Arrendamientos Urbanos");
++  await page.getByRole("button", { name: "Buscar", exact: true }).click();
++  await expect(page.getByRole("heading", { name: "Resultados por título" })).toBeVisible();
++  await expect(page.getByRole("link", { name: /^Ley 29\/1994, de 24/ })).toHaveAttribute(
++    "href",
++    "/normas/BOE-A-1994-26003",
++  );
++});
++
+ test("del título al índice y del artículo al cambio de redacción", async ({ page }) => {
+   await page.goto("/mesa");
+   await page.getByRole("link", { name: "Buscar normas" }).click();

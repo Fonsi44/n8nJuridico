@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P3-WEBB",
+  "rama": "codex/p3-webb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/p3-webb",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 508,
+  "segundos_despierto": 508,
+  "lineas_diff": 179,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "b540aec27538cbcb2f2828947fa6f73f973ab17dea57a9acbd7a5ebfa12a16ea",
+  "fin_utc": "2026-12-16T12:04:43.778Z"
+}

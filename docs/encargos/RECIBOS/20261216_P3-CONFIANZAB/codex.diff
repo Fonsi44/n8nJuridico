@@ -1,0 +1,189 @@
+diff --git a/web/app/publica.css b/web/app/publica.css
+index c0de02d..9d83030 100644
+--- a/web/app/publica.css
++++ b/web/app/publica.css
+@@ -75,8 +75,8 @@
+ .ver-navegacion {
+   display: none;
+ }
+-.enlace-metodo[aria-current],
+-.navegacion-compacta a[aria-current] {
++.enlace-metodo[data-seccion-activa],
++.navegacion-compacta a[data-seccion-activa] {
+   text-decoration: underline;
+   text-underline-offset: 0.38em;
+   font-weight: 700;
+diff --git a/web/componentes/Navegacion.tsx b/web/componentes/Navegacion.tsx
+index efd833d..1ce86e8 100644
+--- a/web/componentes/Navegacion.tsx
++++ b/web/componentes/Navegacion.tsx
+@@ -15,7 +15,14 @@ export function Navegacion({ precios }: { precios: boolean }) {
+   const menu = useDialogo();
+   const ruta = usePathname();
+   const enlaces = precios ? [...rutas, { nombre: "Precios", href: "/precios" }] : rutas;
+-  const activo = (href: string) => ruta === href || ruta.startsWith(href + "/");
++  function marcado(href: string) {
++    const paginaActual = ruta === href;
++    const seccionActiva = paginaActual || ruta.startsWith(href + "/");
++    return {
++      "aria-current": paginaActual ? ("page" as const) : undefined,
++      "data-seccion-activa": seccionActiva ? "" : undefined,
++    };
++  }
+   return (
+     <>
+       {enlaces.map(({ nombre, href }) => (
+@@ -23,7 +30,7 @@ export function Navegacion({ precios }: { precios: boolean }) {
+           className="accion enlace-metodo"
+           key={href}
+           href={href}
+-          aria-current={activo(href) ? "page" : undefined}
++          {...marcado(href)}
+         >
+           {nombre}
+         </Link>
+@@ -44,7 +51,7 @@ export function Navegacion({ precios }: { precios: boolean }) {
+             className="entre"
+             key={href}
+             href={href}
+-            aria-current={activo(href) ? "page" : undefined}
++            {...marcado(href)}
+             onClick={menu.cerrar}
+           >
+             {nombre}
+diff --git a/web/pruebas/publica-metodo.test.tsx b/web/pruebas/publica-metodo.test.tsx
+index a59d06f..af73e01 100644
+--- a/web/pruebas/publica-metodo.test.tsx
++++ b/web/pruebas/publica-metodo.test.tsx
+@@ -1,13 +1,15 @@
+ // @vitest-environment jsdom
+ import { cleanup, render, screen, within } from "@testing-library/react";
+ import { afterEach, expect, test, vi } from "vitest";
++import { usePathname } from "next/navigation";
+ import Metodo, { metadata } from "../app/metodo/page";
++import { Navegacion } from "../componentes/Navegacion";
+ import { Publica } from "../componentes/Publica";
+ import { Preferencia } from "../componentes/Tema";
+ import { actualizacion } from "../lib/boe/copia";
+ 
+ vi.mock("../lib/boe/copia", () => ({ actualizacion: vi.fn() }));
+-vi.mock("next/navigation", () => ({ usePathname: () => "/metodo" }));
++vi.mock("next/navigation", () => ({ usePathname: vi.fn(() => "/metodo") }));
+ // El lector de mediciones es otro componente de servidor asíncrono.
+ vi.mock("../componentes/Metricas", () => ({
+   Metricas: () => <section>Mediciones</section>,
+@@ -19,6 +21,43 @@ afterEach(() => {
+   vi.resetAllMocks();
+ });
+ 
++test("Cómo verificamos no es la página actual en el centro de confianza", () => {
++  vi.mocked(usePathname).mockReturnValue("/metodo/confianza");
++  const { container } = render(<Navegacion precios={false} />);
++  const enlaces = container.querySelectorAll('a[href="/metodo"]');
++  expect(enlaces).toHaveLength(2);
++  for (const enlace of enlaces) {
++    expect(enlace.getAttribute("aria-current")).toBeNull();
++    expect(enlace.getAttribute("data-seccion-activa")).toBe("");
++  }
++});
++
++test.each([
++  ["/metodo", "/metodo", "/metodo"],
++  ["/metodologia", null, null],
++  ["/normas", "/normas", "/normas"],
++  ["/normas/B1", null, "/normas"],
++  ["/normativas", null, null],
++  ["/precios", "/precios", "/precios"],
++  ["/precios/detalle", null, "/precios"],
++  ["/precios-publicos", null, null],
++  ["/", null, null],
++])("marca página y sección en ambos menús para %s", (ruta, pagina, seccion) => {
++  vi.mocked(usePathname).mockReturnValue(ruta);
++  const { container } = render(<Navegacion precios />);
++  const destinos = ["/#expedientes", "/normas", "/metodo", "/precios"];
++
++  for (const selector of [".enlace-metodo", "dialog a"]) {
++    const enlaces = Array.from(container.querySelectorAll(selector));
++    expect(enlaces.map((enlace) => enlace.getAttribute("href"))).toEqual(destinos);
++    for (const enlace of enlaces) {
++      const destino = enlace.getAttribute("href");
++      expect(enlace.getAttribute("aria-current")).toBe(destino === pagina ? "page" : null);
++      expect(enlace.getAttribute("data-seccion-activa")).toBe(destino === seccion ? "" : null);
++    }
++  }
++});
++
+ test("el método distingue cobertura, fecha del caso y fecha de copia", () => {
+   const pagina = Metodo();
+   expect(pagina.type).toBe(Publica);
+diff --git a/web/recorridos/confianza.spec.ts b/web/recorridos/confianza.spec.ts
+index 0a7d0fd..27b1994 100644
+--- a/web/recorridos/confianza.spec.ts
++++ b/web/recorridos/confianza.spec.ts
+@@ -139,6 +139,66 @@ async function descargar(page: Page) {
+   );
+ }
+ 
++for (const width of [1440, 390]) {
++  test(`la navegación pública distingue página y sección a ${width} px`, async ({
++    page,
++    baseURL,
++  }) => {
++    const prohibidas = await vigilar(page, baseURL);
++    await page.setViewportSize({ width, height: 900 });
++    await desdeMetodo(page);
++    for (const ruta of [centro, "/metodo"]) {
++      if (ruta === "/metodo") await page.goto(ruta);
++
++      const nav = page.getByRole("navigation", { name: "Navegación principal" });
++      const abrir = nav.getByRole("button", { name: "Abrir navegación" });
++      const dialogo = page.getByRole("dialog", { name: "Navegación" });
++      const compacto = width === 390;
++      if (compacto) {
++        await expect(nav.getByRole("link", { name: "Cómo verificamos" })).toHaveCount(0);
++        await abrir.click();
++        await expect(dialogo.getByRole("button", { name: "Cerrar" })).toBeFocused();
++      } else {
++        await expect(abrir).toBeHidden();
++      }
++
++      const menu = compacto ? dialogo : nav;
++      for (const [nombre, destino] of [
++        ["Expedientes", "/#expedientes"],
++        ["Normas", "/normas"],
++        ["Cómo verificamos", "/metodo"],
++      ]) {
++        const enlace = menu.getByRole("link", { name: nombre, exact: true });
++        await expect(enlace).toBeVisible();
++        await expect(enlace).toHaveAttribute("href", destino);
++        if (destino === "/metodo") {
++          await expect(enlace).toHaveAttribute("data-seccion-activa", "");
++          await expect(enlace).toHaveCSS("text-decoration-line", "underline");
++        }
++        if (destino === ruta) {
++          await expect(enlace).toHaveAttribute("aria-current", "page");
++        } else {
++          await expect(enlace).not.toHaveAttribute("aria-current");
++        }
++      }
++
++      if (compacto) {
++        await tabular(page, menu.getByRole("link", { name: "Expedientes" }));
++        await page.keyboard.press("Escape");
++        await expect(dialogo).toBeHidden();
++        await expect(abrir).toBeFocused();
++        if (ruta === "/metodo") {
++          await page.keyboard.press("Enter");
++          await dialogo.getByRole("link", { name: "Cómo verificamos" }).click();
++          await expect(dialogo).toBeHidden();
++          await expect(abrir).toBeFocused();
++        }
++      }
++    }
++    expect(prohibidas).toEqual([]);
++  });
++}
++
+ for (const tema of ["claro", "oscuro"]) {
+   for (const width of [1440, 1024, 390, 320]) {
+     test(`centro sin cuenta, tema ${tema} a ${width} px`, async ({

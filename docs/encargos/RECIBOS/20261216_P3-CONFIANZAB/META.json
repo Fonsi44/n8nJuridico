@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P3-CONFIANZAB",
+  "rama": "codex/p3-confianzab",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/p3-confianzab",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 487,
+  "segundos_despierto": 487,
+  "lineas_diff": 118,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "91d733eb9baf12950c97a7a7b1c5538c5d4c7851b450889a1b7a143872bcc28c",
+  "fin_utc": "2026-12-16T12:04:18.950Z"
+}

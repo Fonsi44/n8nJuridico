@@ -1,0 +1,850 @@
+diff --git a/web/app/api/expedientes/[id]/borrador/route.ts b/web/app/api/expedientes/[id]/borrador/route.ts
+index 538d0f2c..402836d8 100644
+--- a/web/app/api/expedientes/[id]/borrador/route.ts
++++ b/web/app/api/expedientes/[id]/borrador/route.ts
+@@ -1,9 +1,9 @@
+ import { z } from "zod";
+-import { conCuenta } from "@/lib/expedientes/api";
+-import { identificador } from "@/lib/expedientes/contrato";
+-import { cuerpo, fallo, json } from "@/lib/http";
+-import { leerBorrador, guardarBorrador, borrarBorrador } from "@/lib/redaccion/borradores";
+-import { peticionBorrador, CitaAusente } from "@/lib/redaccion/escrito";
++import { conCuenta } from "../../../../../lib/expedientes/api";
++import { identificador } from "../../../../../lib/expedientes/contrato";
++import { cuerpo, fallo, json } from "../../../../../lib/http";
++import { leerBorrador, guardarBorrador, borrarBorrador } from "../../../../../lib/redaccion/borradores";
++import { peticionBorrador, CitaAusente } from "../../../../../lib/redaccion/escrito";
+ 
+ type Ruta = { params: Promise<{ id: string }> };
+ const descarte = z.strictObject({ version: z.uuid() });
+diff --git a/web/app/api/expedientes/[id]/escrito/route.ts b/web/app/api/expedientes/[id]/escrito/route.ts
+index 1c0eb2f0..847a1cd7 100644
+--- a/web/app/api/expedientes/[id]/escrito/route.ts
++++ b/web/app/api/expedientes/[id]/escrito/route.ts
+@@ -1,12 +1,12 @@
+-import { motorDisponible } from "@/config/motor";
+-import { cuerpo, fallo, json } from "@/lib/http";
+-import { conCuenta } from "@/lib/expedientes/api";
+-import { identificador } from "@/lib/expedientes/contrato";
+-import { integracionActiva } from "@/lib/integraciones/activas";
+-import { editorDe } from "@/lib/salidas/escrito";
+-import { peticionEscrito } from "@/lib/salidas/contrato";
+-import { errorDeSalida } from "@/lib/salidas/error-http";
+-import { operarEscrito } from "@/lib/salidas/operar";
++import { motorDisponible } from "../../../../../config/motor";
++import { cuerpo, fallo, json } from "../../../../../lib/http";
++import { conCuenta } from "../../../../../lib/expedientes/api";
++import { identificador } from "../../../../../lib/expedientes/contrato";
++import { integracionActiva } from "../../../../../lib/integraciones/activas";
++import { editorDe } from "../../../../../lib/salidas/escrito";
++import { peticionEscrito } from "../../../../../lib/salidas/contrato";
++import { errorDeSalida } from "../../../../../lib/salidas/error-http";
++import { operarEscrito } from "../../../../../lib/salidas/operar";
+ 
+ type Ruta = { params: Promise<{ id: string }> };
+ export function POST(req: Request, { params }: Ruta) {
+diff --git a/web/componentes/redaccion/Hoja.tsx b/web/componentes/redaccion/Hoja.tsx
+index f90c6816..8167db40 100644
+--- a/web/componentes/redaccion/Hoja.tsx
++++ b/web/componentes/redaccion/Hoja.tsx
+@@ -17,6 +17,7 @@ type Props = {
+   cursor: Cursor;
+   quitar: (apartado: number, tramo: number) => void;
+   lleno: boolean;
++  citasAusentes: (number | undefined)[][];
+ };
+ function Cita({ cita, quitar }: { cita: CitaNumerada; quitar: () => void }) {
+   return (
+@@ -63,6 +64,7 @@ function Apartado({
+   seleccionar,
+   quitar,
+   lleno,
++  citasAusentes,
+   i,
+ }: Props & { i: number }) {
+   const abrir = useVerFolios();
+@@ -116,6 +118,19 @@ function Apartado({
+             onChange={(e) => escribir(j, e.currentTarget)}
+           />
+           {t.cita && <Cita cita={t.cita} quitar={() => quitar(i, j)} />}
++          {citasAusentes[i][j] !== undefined && (
++            <div className="cita-escrito">
++              <span>Cita no disponible</span>
++              <button
++                type="button"
++                className="icono"
++                aria-label={"Quitar cita no disponible " + citasAusentes[i][j]}
++                onClick={() => quitar(i, j)}
++              >
++                <X size={17} />
++              </button>
++            </div>
++          )}
+         </Fragment>
+       ))}
+     </section>
+diff --git a/web/componentes/redaccion/Redactor.tsx b/web/componentes/redaccion/Redactor.tsx
+index 20211cf9..b34fb81d 100644
+--- a/web/componentes/redaccion/Redactor.tsx
++++ b/web/componentes/redaccion/Redactor.tsx
+@@ -23,7 +23,15 @@ import { useEdicion } from "./edicion";
+ 
+ const inicio = { apartado: 1, tramo: 0, posicion: 0 };
+ type Edicion = ReturnType<typeof useEdicion>;
+-function Acciones({ edicion: e, reiniciar }: { edicion: Edicion; reiniciar: () => void }) {
++function Acciones({
++  edicion: e,
++  reiniciar,
++  hayAusentes,
++}: {
++  edicion: Edicion;
++  reiniciar: () => void;
++  hayAusentes: boolean;
++}) {
+   const ventana = useDialogo();
+   return (
+     <>
+@@ -49,7 +57,7 @@ function Acciones({ edicion: e, reiniciar }: { edicion: Edicion; reiniciar: () =
+               <Trash2 size={17} />
+             </button>
+           )}
+-          <button className="boton" disabled={!e.cambios} onClick={() => e.enviar(false)}>
++          <button className="boton" disabled={!e.cambios || hayAusentes} onClick={() => e.enviar(false)}>
+             <Save size={17} />
+             Guardar borrador
+           </button>
+@@ -60,6 +68,12 @@ function Acciones({ edicion: e, reiniciar }: { edicion: Edicion; reiniciar: () =
+         <span role="status">{e.pendiente ? "Actualizando el borrador…" : e.estado}</span>
+         <span className="ayuda">Solo visible para usted</span>
+       </div>
++      {hayAusentes && (
++        <p role="alert" className="error">
++          Una o más citas ya no están disponibles. Quítelas para guardar o
++          exportar el escrito.
++        </p>
++      )}
+       {e.aviso && (
+         <p role="alert" className="error">
+           {e.aviso}
+@@ -122,8 +136,18 @@ export function Redactor({
+       ),
+     [],
+   );
+-  const documento = componer(escrito, datos.citas);
+-  const lleno = documento.notas.length >= limiteCitas;
++  const documento = componer(escrito, datos.citas, "editor");
++  let referencias = 0;
++  let ausentes = 0;
++  const citasAusentes = escrito.apartados.map((partes, i) =>
++    partes.map((tramo, j) => {
++      if (!tramo.cita) return;
++      referencias++;
++      if (!documento.apartados[i].tramos[j].cita) return ++ausentes;
++    }),
++  );
++  const lleno = referencias >= limiteCitas;
++  const hayAusentes = ausentes > 0;
+   function elegir(id: string) {
+     if (lleno || pendiente) return;
+     cambiar(insertar(escrito, cursor, id));
+@@ -159,23 +183,31 @@ export function Redactor({
+           </Link>
+           <div className="entre cabecera-redactor">
+             <h1>Redactar escrito</h1>
+-            <Exportar
+-              id={datos.id}
+-              escrito={escrito}
+-              documento={documento}
+-              ocupado={pendiente}
+-              nube={{
+-                editores,
+-                acceso: datos.acceso,
+-                compartido: datos.compartido,
+-                version: edicion.cambios ? null : edicion.version,
+-              }}
+-            />
++            {!hayAusentes && (
++              <Exportar
++                id={datos.id}
++                escrito={escrito}
++                documento={documento}
++                ocupado={pendiente}
++                nube={{
++                  editores,
++                  acceso: datos.acceso,
++                  compartido: datos.compartido,
++                  version: edicion.cambios ? null : edicion.version,
++                }}
++              />
++            )}
+           </div>
+           <fieldset disabled={pendiente}>
+             <legend className="solo-lector">Editor de escrito privado</legend>
+-            <Acciones edicion={edicion} reiniciar={() => seleccionar(inicio)} />
+-            <Hoja {...{ documento, escrito, cambiar, cursor, seleccionar, quitar, lleno }} />
++            <Acciones
++              edicion={edicion}
++              reiniciar={() => seleccionar(inicio)}
++              hayAusentes={hayAusentes}
++            />
++            <Hoja
++              {...{ documento, escrito, cambiar, cursor, seleccionar, quitar, lleno, citasAusentes }}
++            />
+           </fieldset>
+         </div>
+       </div>
+diff --git a/web/lib/redaccion/escrito.ts b/web/lib/redaccion/escrito.ts
+index 03984502..b96c707e 100644
+--- a/web/lib/redaccion/escrito.ts
++++ b/web/lib/redaccion/escrito.ts
+@@ -124,13 +124,20 @@ export function retirar(e: Escrito, apartado: number, tramo: number): Escrito {
+     partes.splice(tramo, 2, { ...siguiente, texto: anterior.texto + siguiente.texto });
+   return nuevo;
+ }
+-export function componer(e: Escrito, citas: CitaGuardada[]) {
++export function componer(
++  e: Escrito,
++  citas: CitaGuardada[],
++  modo: "estricto" | "editor" = "estricto",
++) {
+   const estilo = plantillas[e.plantilla];
+   const indice = new Map(citas.map((c) => [c.id, c]));
+   const notas: CitaNumerada[] = [];
+   function numerar(id: string) {
+     const guardada = indice.get(id);
+-    if (!guardada) throw new CitaAusente();
++    if (!guardada) {
++      if (modo === "estricto") throw new CitaAusente();
++      return;
++    }
+     const cita = { ...guardada, numero: notas.length + 1 };
+     notas.push(cita);
+     return cita;
+diff --git a/web/pruebas/redactor-version-huella.test.tsx b/web/pruebas/redactor-version-huella.test.tsx
+new file mode 100644
+index 00000000..3cb93655
+--- /dev/null
++++ b/web/pruebas/redactor-version-huella.test.tsx
+@@ -0,0 +1,622 @@
++// @vitest-environment jsdom
++import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
++import { afterEach, expect, test, vi } from "vitest";
++import { randomUUID, webcrypto } from "node:crypto";
++import { readFileSync, writeSync } from "node:fs";
++import { DELETE, GET, PUT } from "../app/api/expedientes/[id]/borrador/route";
++import { POST } from "../app/api/expedientes/[id]/escrito/route";
++import { motorDisponible } from "../config/motor";
++import type { PropuestaSalida } from "../contratos/salidas";
++import { Redactor } from "../componentes/redaccion/Redactor";
++import { cerrarWeb, enWeb, transaccion } from "../lib/bd/conexion";
++import { decodificar } from "../lib/chat/flujo";
++import { guardarTurno, reservar } from "../lib/chat/historial";
++import { cuentaActual } from "../lib/cuenta/sesion";
++import { modificarExpediente } from "../lib/expedientes/escritura";
++import { perfilDe } from "../lib/mesa";
++import { leerBorrador } from "../lib/redaccion/borradores";
++import {
++  CitaAusente,
++  componer,
++  escrito as validar,
++  limiteCitas,
++  nuevoEscrito,
++} from "../lib/redaccion/escrito";
++import * as impresion from "../lib/redaccion/impresion";
++import { huellaFinal } from "../lib/salidas/huella";
++import { aleatorio, prepararEsquema } from "./aislamiento";
++import { terminada } from "./ejemplo-motor";
++import { conAsunto, permisoDePrueba } from "./integraciones";
++
++vi.mock("../lib/cuenta/sesion", () => ({ cuentaActual: vi.fn() }));
++vi.mock("../config/motor", () => ({ motorDisponible: vi.fn() }));
++// Exportar es real. El diálogo de copia no se abre en este recorrido y usa alias de Next.
++vi.mock("../componentes/redaccion/Copia", () => ({
++  Copia: () => {
++    throw Error("No se esperaba abrir la copia en nube.");
++  },
++}));
++vi.mock("../componentes/Escritorio", () => ({
++  Escritorio: ({ children, folios }: { children: React.ReactNode; folios: React.ReactNode }) => (
++    <>
++      {children}
++      {folios}
++    </>
++  ),
++}));
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++  vi.unstubAllEnvs();
++  vi.resetAllMocks();
++});
++
++const ausente = () => randomUUID() + ":1:1";
++const boton = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
++const guardar = "Guardar borrador";
++const exportar = "Exportar";
++
++function citaDePrueba() {
++  const id = ausente();
++  return {
++    id,
++    literal: "Literal vigente",
++    referencia: "Referencia vigente",
++    folio: 1,
++    rotulo: "Norma",
++    norma: "BOE-A-2026-20823",
++    ruta: "https://ejemplo.test/",
++    pregunta: "Consulta",
++    avisos: [],
++  };
++}
++
++test("el compositor exige las citas por defecto y el editor conserva tramos y numeración", () => {
++  const escrito = nuevoEscrito();
++  const cita = citaDePrueba();
++  const id = cita.id;
++  escrito.apartados[1] = [
++    { texto: "Primero", cita: id },
++    { texto: "Entre", cita: ausente() },
++    { texto: "Después", cita: id },
++    { texto: "Final" },
++  ];
++  const copia = structuredClone(escrito);
++  for (const apartado of escrito.apartados) {
++    apartado.forEach(Object.freeze);
++    Object.freeze(apartado);
++  }
++  Object.freeze(escrito.apartados);
++  Object.freeze(escrito);
++  expect(() => componer(escrito, [cita])).toThrow(CitaAusente);
++  const documento = componer(escrito, [cita], "editor");
++  expect(documento.apartados[1].tramos).toEqual([
++    { texto: "Primero", cita: { ...cita, numero: 1 } },
++    { texto: "Entre", cita: undefined },
++    { texto: "Después", cita: { ...cita, numero: 2 } },
++    { texto: "Final", cita: undefined },
++  ]);
++  expect(documento.notas).toEqual([
++    { ...cita, numero: 1 },
++    { ...cita, numero: 2 },
++  ]);
++  expect(escrito).toEqual(copia);
++});
++
++test("el cupo admite 40 citas entre apartados y rechaza referencias mal formadas", () => {
++  const e = nuevoEscrito();
++  const tramo = { texto: "", cita: ausente() };
++  e.apartados[0].unshift(...Array(39).fill(tramo));
++  e.apartados[1].unshift(tramo);
++  e.apartados[2][0].texto = "a".repeat(50_000);
++  expect(validar.safeParse(e).success).toBe(true);
++  e.apartados[1].unshift(tramo);
++  expect(validar.safeParse(e).success).toBe(false);
++  e.apartados[1].shift();
++  e.apartados[1][1].texto = "b";
++  expect(validar.safeParse(e).success).toBe(false);
++  e.apartados[1][1].texto = "";
++  for (const cita of [
++    "x" + tramo.cita,
++    tramo.cita + "x",
++    "a:1:1",
++    randomUUID() + "::1",
++    randomUUID() + ":1:",
++  ]) {
++    e.apartados[1][0] = { texto: "", cita };
++    expect(validar.safeParse(e).success).toBe(false);
++  }
++});
++
++test("tras quitar la referencia ausente se puede insertar una vigente en el cursor y quitarla", async () => {
++  const escrito = nuevoEscrito();
++  escrito.apartados[0] = [{ texto: "Una ", cita: ausente() }, { texto: "consulta" }];
++  const datos = {
++    escrito,
++    version: randomUUID(),
++    id: randomUUID(),
++    acceso: randomUUID(),
++    nombre: "Expediente",
++    compartido: false,
++    citas: [citaDePrueba()],
++  };
++  const perfil = { correo: "prueba@ejemplo.test", consultas: [], disponibles: 1, expedientes: [] };
++  render(<Redactor datos={datos} perfil={perfil} editores={[]} />);
++  const titulo = screen.getByLabelText<HTMLTextAreaElement>("Título del escrito");
++  expect(titulo.placeholder).toBe("Informe de consulta");
++  fireEvent.change(titulo, { target: { value: "Mi\n\tescrito" } });
++  expect(titulo.value).toBe("Mi escrito");
++  const plantilla = screen.getByRole("combobox", { name: "Plantilla" });
++  fireEvent.change(plantilla, { target: { value: "solicitud" } });
++  expect(titulo.placeholder).toBe("Escrito de solicitud");
++  expect(
++    screen.getByPlaceholderText("Fundamente la solicitud en las normas correspondientes."),
++  ).toBeTruthy();
++  fireEvent.change(plantilla, { target: { value: "comunicacion" } });
++  expect(titulo.placeholder).toBe("Comunicación");
++  const campo = screen.getByLabelText<HTMLTextAreaElement>("Destinatario");
++  campo.scrollIntoView = vi.fn();
++  expect(campo.rows).toBe(3);
++  expect(campo.maxLength).toBe(50_000);
++  fireEvent.click(boton("Quitar cita no disponible 1"));
++  await waitFor(() => expect(document.activeElement).toBe(campo));
++  expect(campo.value).toBe("Una consulta");
++  expect(campo.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
++  expect(screen.queryByText("Notas al pie")).toBeNull();
++  fireEvent.click(boton("Añadir cita en Motivo"));
++  expect(boton("Insertar cita 1 en Motivo").disabled).toBe(false);
++  fireEvent.focus(campo);
++  campo.setSelectionRange(3, 3);
++  fireEvent.click(boton("Añadir cita en Destinatario"));
++  fireEvent.click(boton("Insertar cita 1 en Destinatario"));
++  const siguiente = screen.getByLabelText<HTMLTextAreaElement>("Destinatario, continuación 1");
++  siguiente.scrollIntoView = vi.fn();
++  await waitFor(() => expect(document.activeElement).toBe(siguiente));
++  expect(siguiente.selectionStart).toBe(0);
++  expect(siguiente.rows).toBe(2);
++  expect(siguiente.placeholder).toBe("Continúe el escrito…");
++  expect(campo.value).toBe("Una");
++  expect(siguiente.value).toBe(" consulta");
++  expect(screen.getByRole("link", { name: "Volver a la cita 1" }).getAttribute("href")).toBe(
++    "#literal-1",
++  );
++  expect(document.getElementById("literal-1")?.textContent).toContain("Literal vigente");
++  fireEvent.click(boton("Quitar cita 1"));
++  await waitFor(() => expect(document.activeElement).toBe(campo));
++  expect(campo.value).toBe("Una consulta");
++  expect(campo.selectionStart).toBe(3);
++  expect(screen.queryByText("Notas al pie")).toBeNull();
++});
++
++const origen = "http://localhost:3100";
++const rutaDe = (id: string) => ({ params: Promise.resolve({ id }) });
++function solicitar(id: string, method: "PUT" | "POST" | "DELETE", datos: unknown) {
++  const recurso = method === "POST" ? "escrito" : "borrador";
++  const req = new Request(`${origen}/api/expedientes/${id}/${recurso}`, {
++    method,
++    headers: { origin: origen, "content-type": "application/json" },
++    body: JSON.stringify(datos),
++  });
++  return { PUT, POST, DELETE }[method](req, rutaDe(id));
++}
++
++async function exigirError(respuesta: Response, estado: number, message: string) {
++  expect(respuesta.status).toBe(estado);
++  expect(await respuesta.json()).toEqual({ message });
++}
++
++const mensajeCita = "Una cita ya no está en este expediente. Revise las consultas guardadas.";
++const conflicto =
++  "El borrador ha cambiado en otra pestaña. Conserve sus cambios antes de volver a abrirlo.";
++
++test("descartar un borrador incompleto requiere confirmación y conserva el texto ante conflicto", async () => {
++  const escrito = nuevoEscrito();
++  escrito.apartados[1] = [{ texto: "Texto recuperable", cita: ausente() }, { texto: "" }];
++  const datos = {
++    escrito,
++    version: randomUUID(),
++    id: randomUUID(),
++    acceso: randomUUID(),
++    nombre: "Expediente",
++    compartido: false,
++    citas: [],
++  };
++  const perfil = { correo: "prueba@ejemplo.test", consultas: [], disponibles: 1, expedientes: [] };
++  const eliminar = vi
++    .fn()
++    .mockResolvedValueOnce(Response.json({ message: conflicto }, { status: 409 }))
++    .mockResolvedValueOnce(Response.json({ borrado: true }));
++  vi.stubGlobal("fetch", eliminar);
++  render(<Redactor datos={datos} perfil={perfil} editores={[]} />);
++  const dialogo = screen.getByText("Confirmar eliminación").closest("dialog")!;
++  dialogo.showModal = () => {
++    dialogo.open = true;
++  };
++  dialogo.close = () => {
++    dialogo.open = false;
++  };
++  fireEvent.click(boton("Eliminar borrador"));
++  fireEvent.click(boton("Cancelar"));
++  expect(dialogo.open).toBe(false);
++  expect(eliminar).not.toHaveBeenCalled();
++  fireEvent.click(boton("Eliminar borrador"));
++  fireEvent.click(boton("Confirmar eliminación"));
++  expect(dialogo.open).toBe(false);
++  expect(screen.getByText("Actualizando el borrador…").getAttribute("role")).toBe("status");
++  expect((await screen.findByText(conflicto)).getAttribute("role")).toBe("alert");
++  expect(screen.getByDisplayValue("Texto recuperable")).toBeTruthy();
++  expect(boton(guardar).disabled).toBe(true);
++  expect(eliminar).toHaveBeenCalledWith(
++    "/api/expedientes/" + datos.id + "/borrador",
++    expect.objectContaining({ method: "DELETE", body: JSON.stringify({ version: datos.version }) }),
++  );
++  fireEvent.click(boton("Eliminar borrador"));
++  fireEvent.click(boton("Confirmar eliminación"));
++  await screen.findByText("Borrador eliminado");
++  expect(screen.queryByRole("alert")).toBeNull();
++  expect(screen.queryByRole("button", { name: "Eliminar borrador" })).toBeNull();
++  expect(screen.queryByText("Cita no disponible")).toBeNull();
++  expect(boton(guardar).disabled).toBe(true);
++});
++
++function ordenDe(version: string, acceso: string) {
++  return {
++    accion: "revisar",
++    servicio: "word",
++    version,
++    nombre: "Consulta",
++    accesoEsperado: acceso,
++    compartidoEsperado: false,
++    huella_vista: "0".repeat(64),
++  };
++}
++
++async function simularMotor(usuario_id: string, expediente_id: string) {
++  const { rows } = await transaccion((c) =>
++    c.query<{ despacho_id: string }>("SELECT despacho_id FROM expedientes WHERE id=$1", [
++      expediente_id,
++    ]),
++  );
++  const contexto = { usuario_id, expediente_id, despacho_id: rows[0].despacho_id };
++  const vista = terminada();
++  vista.expediente_id = vista.progreso.expediente_id = expediente_id;
++  vista.despacho_id = contexto.despacho_id;
++  vista.revision!.aprobacion!.usuario_id = usuario_id;
++  const autorizar = vi.fn().mockResolvedValue(contexto);
++  const consultar = vi.fn().mockResolvedValue(vista);
++  const revisar = vi.fn(async (p: PropuestaSalida) => ({
++    contexto: p.contexto,
++    referencia: p.solicitud.referencia,
++    revision_id: randomUUID(),
++    huella_final: huellaFinal(p),
++    vence: new Date(Date.now() + 60_000).toISOString(),
++  }));
++  const confirmar = vi.fn();
++  vi.mocked(motorDisponible, { partial: true, deep: true }).mockReturnValue({
++    servicio: { autorizar, consultar },
++    salidas: { revisar, confirmar },
++  });
++  return { contexto, autorizar, consultar, revisar, confirmar };
++}
++
++test("las rutas validan sesión, origen, identificador y cuerpo antes de operar", async () => {
++  const id = randomUUID();
++  const orden = ordenDe(randomUUID(), randomUUID());
++  const datos = { escrito: nuevoEscrito(), version: null };
++  vi.mocked(cuentaActual).mockResolvedValue(null);
++  expect((await solicitar(id, "PUT", datos)).status).toBe(401);
++  expect((await solicitar(id, "POST", orden)).status).toBe(401);
++  vi.mocked(cuentaActual).mockResolvedValue({ id: randomUUID(), correo: "prueba@ejemplo.test" });
++  for (const [method, handler] of [
++    ["PUT", PUT],
++    ["POST", POST],
++  ] as const) {
++    const req = new Request(origen, { method, headers: { origin: "https://otro.test" } });
++    expect((await handler(req, rutaDe(id))).status).toBe(403);
++  }
++  await exigirError(
++    await solicitar("mal", "PUT", datos),
++    400,
++    "Revise el identificador de expediente.",
++  );
++  await exigirError(
++    await solicitar(id, "PUT", {}),
++    400,
++    "Revise la longitud, los caracteres y las citas del escrito.",
++  );
++  await exigirError(
++    await solicitar(id, "DELETE", {}),
++    400,
++    "Indique la versión que desea eliminar.",
++  );
++  const invalida = "Revise la versión del escrito, el nombre de la copia y el destino.";
++  await exigirError(await solicitar("mal", "POST", orden), 400, invalida);
++  await exigirError(await solicitar(id, "POST", {}), 400, invalida);
++  vi.stubEnv("WEB_ONEDRIVE_WORD", "0");
++  await exigirError(await solicitar(id, "POST", orden), 404, "No disponible.");
++  expect(motorDisponible).not.toHaveBeenCalled();
++  vi.stubEnv("WEB_ONEDRIVE_WORD", "1");
++  await exigirError(
++    await solicitar(id, "POST", orden),
++    503,
++    "La puerta de salida del motor está pendiente de conexión.",
++  );
++});
++
++async function esquemaRegistrado() {
++  const esquema = aleatorio();
++  writeSync(2, `Esquema propio ${esquema}\n`);
++  const fin = await prepararEsquema(esquema);
++  return async () => {
++    try {
++      await fin();
++      const restos = await enWeb((c) =>
++        c.query("SELECT 1 FROM pg_namespace WHERE nspname=$1", [esquema]),
++      );
++      expect(restos.rowCount).toBe(0);
++      writeSync(2, `Ausente en pg_namespace ${esquema}\n`);
++    } finally {
++      await cerrarWeb();
++    }
++  };
++}
++
++test("el borrador admite HEAD y exige la versión vigente para sustituir o borrar", async () => {
++  const fin = await esquemaRegistrado();
++  try {
++    const {
++      cuenta,
++      carpeta: { id },
++    } = await conAsunto();
++    vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++    const escrito = nuevoEscrito();
++    const alta = await solicitar(id, "PUT", { escrito, version: null });
++    expect(alta.status).toBe(200);
++    const { version } = await alta.json();
++    const lectura = await GET(new Request(origen, { method: "HEAD" }), rutaDe(id));
++    expect(lectura.status).toBe(200);
++    expect(await lectura.json()).toMatchObject({ version, escrito });
++    await exigirError(
++      await solicitar(id, "PUT", { escrito, version: randomUUID() }),
++      409,
++      conflicto,
++    );
++    await exigirError(await solicitar(id, "DELETE", { version: randomUUID() }), 409, conflicto);
++    const borrado = await solicitar(id, "DELETE", { version });
++    expect(borrado.status).toBe(200);
++    expect(await borrado.json()).toEqual({ borrado: true });
++    expect((await leerBorrador(cuenta, id)).version).toBeNull();
++  } finally {
++    await fin();
++  }
++});
++
++test("recupera un borrador de Postgres y solo persiste las retiradas al guardar", async () => {
++  const fin = await esquemaRegistrado();
++  try {
++    const {
++      cuenta,
++      carpeta: { id, acceso, compartido },
++    } = await conAsunto();
++    const ajena = (await conAsunto()).cuenta;
++    const reserva = await reservar(cuenta.id);
++    const resultado = decodificar()(readFileSync("fixtures/chat-respuesta.sse"));
++    if (typeof reserva === "string" || !resultado) throw Error("Falta la consulta de prueba.");
++    await guardarTurno(reserva, "Consulta", resultado);
++    await modificarExpediente(cuenta, id, {
++      accion: "guardar",
++      turno: reserva.turno,
++      compartidoEsperado: compartido,
++      accesoEsperado: acceso,
++    });
++    const [vigente] = (await leerBorrador(cuenta, id)).citas;
++    const historico = nuevoEscrito();
++    historico.apartados[0] = [{ texto: "Antes ", cita: ausente() }, { texto: "del encabezado." }];
++    historico.apartados[1] = [
++      { texto: "Antes de la vigente. ", cita: vigente.id },
++      { texto: "Entre las citas. ", cita: ausente() },
++      { texto: "Después de la última." },
++    ];
++    const version = randomUUID();
++    await transaccion((c) =>
++      c.query(
++        "INSERT INTO borradores(expediente_id,cuenta_id,version,escrito) VALUES ($1,$2,$3,$4::jsonb)",
++        [id, cuenta.id, version, JSON.stringify(historico)],
++      ),
++    );
++    const leer = () => leerBorrador(cuenta, id);
++    const datos = await leer();
++    const perfil = await perfilDe(cuenta);
++    const editores = [{ nombre: "Word", servicio: "word" as const, activa: true, conectada: true }];
++    const vista = render(<Redactor {...{ datos, perfil, editores }} />);
++    const campo = (i: number, j: number) =>
++      document.querySelector<HTMLTextAreaElement>(`#texto-${i}-${j}`)!;
++    const aviso =
++      "Una o más citas ya no están disponibles. Quítelas para guardar o exportar el escrito.";
++    const verificarBloqueo = () => {
++      expect(screen.getByRole("alert").textContent).toBe(aviso);
++      expect(boton(guardar).disabled).toBe(true);
++      expect(screen.queryByRole("button", { name: exportar, hidden: true })).toBeNull();
++      expect(screen.queryByText("Exportar escrito")).toBeNull();
++    };
++    verificarBloqueo();
++    expect(screen.getByRole("link", { name: datos.nombre }).getAttribute("href")).toBe(
++      "/expedientes/" + id,
++    );
++    expect(screen.getAllByText("Cita no disponible")).toHaveLength(2);
++    for (const [i, j, ordinal] of [
++      [0, 0, 1],
++      [1, 1, 2],
++    ]) {
++      const marca = campo(i, j).nextElementSibling as HTMLElement;
++      expect(marca.textContent).toContain("Cita no disponible");
++      expect(
++        within(marca)
++          .getByRole("button", { name: "Quitar cita no disponible " + ordinal })
++          .getAttribute("type"),
++      ).toBe("button");
++      expect(marca.nextElementSibling).toBe(campo(i, j + 1));
++      expect(campo(i, j).value).toBe(historico.apartados[i][j].texto);
++      expect(campo(i, j + 1).value).toBe(historico.apartados[i][j + 1].texto);
++    }
++    expect(campo(1, 0).nextElementSibling?.textContent).toContain(vigente.literal);
++    expect(
++      within(screen.getByRole("list", { name: "Notas al pie" })).getAllByRole("listitem"),
++    ).toHaveLength(1);
++    expect(screen.getByRole("link", { name: "Ir a la nota 1" }).getAttribute("href")).toBe(
++      "#nota-1",
++    );
++    expect(document.getElementById("nota-1")?.textContent).toContain(vigente.referencia);
++    vi.stubGlobal("crypto", webcrypto);
++    vi.stubEnv("WEB_ONEDRIVE_WORD", "1");
++    vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++    const motor = await simularMotor(cuenta.id, id);
++    const orden = ordenDe(version, acceso);
++    await exigirError(
++      await solicitar(id, "POST", orden),
++      409,
++      "Revise la autorización en Conexiones.",
++    );
++    await permisoDePrueba(cuenta.id, "word");
++    await exigirError(await solicitar(id, "POST", orden), 409, mensajeCita);
++    expect(motor.autorizar).toHaveBeenCalledWith(cuenta.id, id);
++    expect(motor.consultar).toHaveBeenCalledWith(motor.contexto);
++    expect(motor.revisar).not.toHaveBeenCalled();
++    expect(motor.confirmar).not.toHaveBeenCalled();
++    await exigirError(
++      await solicitar(id, "PUT", { escrito: historico, version }),
++      400,
++      mensajeCita,
++    );
++    fireEvent.change(campo(0, 0), { target: { value: "Principio " } });
++    verificarBloqueo();
++    campo(0, 0).scrollIntoView = vi.fn();
++    fireEvent.click(boton("Quitar cita no disponible 1"));
++    verificarBloqueo();
++    expect(screen.queryByRole("button", { name: "Quitar cita no disponible 2" })).toBeNull();
++    await waitFor(() => {
++      expect(document.activeElement).toBe(campo(0, 0));
++      expect(campo(0, 0).selectionStart).toBe("Principio ".length);
++    });
++    expect(await leer()).toMatchObject({ escrito: historico, version });
++    expect(screen.getAllByText("Cita no disponible")).toHaveLength(1);
++    campo(1, 1).scrollIntoView = vi.fn();
++    fireEvent.click(boton("Quitar cita no disponible 1"));
++    await waitFor(() => {
++      expect(document.activeElement).toBe(campo(1, 1));
++      expect(campo(1, 1).selectionStart).toBe("Entre las citas. ".length);
++    });
++    expect(screen.queryByRole("alert")).toBeNull();
++    expect(boton(guardar).disabled).toBe(false);
++    expect(boton(exportar).disabled).toBe(false);
++    expect(await leer()).toMatchObject({ escrito: historico, version });
++
++    const ruta = rutaDe(id);
++    const transportar = vi.fn(async (url: string, init: RequestInit) => {
++      expect(url).toBe("/api/expedientes/" + id + "/borrador");
++      expect(init.method).toBe("PUT");
++      expect(JSON.parse(String(init.body)).version).toBe(version);
++      const headers = new Headers(init.headers);
++      headers.set("origin", origen);
++      return PUT(new Request(origen + url, { ...init, headers }), ruta);
++    });
++    vi.stubGlobal("fetch", transportar);
++    fireEvent.click(boton(guardar));
++    await screen.findByText("Borrador guardado");
++    expect(transportar).toHaveBeenCalledTimes(1);
++    const peticion = new Request(origen + "/api/expedientes/" + id + "/borrador");
++    const reabierto = await GET(peticion, ruta);
++    expect(reabierto.status).toBe(200);
++    const esperado = structuredClone(historico);
++    esperado.apartados[0] = [{ texto: "Principio del encabezado." }];
++    esperado.apartados[1].splice(1, 2, {
++      texto: "Entre las citas. Después de la última.",
++    });
++    const guardado = await reabierto.json();
++    expect(guardado.escrito).toEqual(esperado);
++    expect(guardado.version).not.toBe(version);
++    expect(guardado.citas).toContainEqual(vigente);
++    const nueva = {
++      ...orden,
++      version: guardado.version,
++      huella_vista: await impresion.huellaVista(componer(esperado, guardado.citas)),
++    };
++    async function enviar(peticion: typeof nueva, calculos: number) {
++      const espia = vi.spyOn(impresion, "huellaVista");
++      try {
++        const respuesta = await solicitar(id, "POST", peticion);
++        expect(espia).toHaveBeenCalledTimes(calculos);
++        return respuesta;
++      } finally {
++        espia.mockRestore();
++      }
++    }
++
++    async function exigirRechazo(peticion: typeof nueva, calculos: number) {
++      await exigirError(
++        await enviar(peticion, calculos),
++        409,
++        "Revise y apruebe los datos actuales del expediente y el contenido final.",
++      );
++      expect(motor.revisar).not.toHaveBeenCalled();
++      expect(motor.confirmar).not.toHaveBeenCalled();
++      expect(await leer()).toEqual(guardado);
++    }
++
++    await exigirRechazo({ ...nueva, version }, 0);
++
++    const huella = nueva.huella_vista;
++    const alterada = (huella[0] === "0" ? "1" : "0") + huella.slice(1);
++    expect(alterada).toMatch(/^[0-9a-f]{64}$/);
++    await exigirRechazo({ ...nueva, huella_vista: alterada }, 1);
++
++    const revision = await enviar(nueva, 1);
++    expect(revision.status).toBe(200);
++    expect(await revision.json()).toMatchObject({ estado: "revisar", modo: "crear" });
++    expect(motor.revisar).toHaveBeenCalledTimes(1);
++    expect(motor.revisar).toHaveBeenCalledWith(
++      expect.objectContaining({
++        contexto: motor.contexto,
++        solicitud: expect.objectContaining({ version: guardado.version }),
++      }),
++    );
++    expect(motor.confirmar).not.toHaveBeenCalled();
++    vi.mocked(cuentaActual).mockResolvedValue(ajena);
++    expect((await solicitar(id, "POST", nueva)).status).toBe(404);
++    expect(
++      (await solicitar(id, "PUT", { escrito: esperado, version: guardado.version })).status,
++    ).toBe(404);
++    expect(motor.revisar).toHaveBeenCalledTimes(1);
++    expect(motor.confirmar).not.toHaveBeenCalled();
++    expect((await GET(peticion, ruta)).status).toBe(404);
++
++    const alLimite = nuevoEscrito();
++    alLimite.apartados[0] = [
++      { texto: "Ausente", cita: ausente() },
++      ...Array.from({ length: limiteCitas - 1 }, () => ({
++        texto: "",
++        cita: vigente.id,
++      })),
++      { texto: "Final" },
++    ];
++    vista.unmount();
++    render(<Redactor datos={{ ...datos, escrito: alLimite }} {...{ perfil, editores }} />);
++    expect(
++      screen
++        .getAllByRole<HTMLButtonElement>("button", { name: /^Añadir cita en / })
++        .every((b) => b.disabled),
++    ).toBe(true);
++    const insertar = screen.getByRole<HTMLButtonElement>("button", {
++      name: /^Insertar cita 1 en /,
++    });
++    expect(insertar.disabled).toBe(true);
++    campo(0, 0).scrollIntoView = vi.fn();
++    fireEvent.click(boton("Quitar cita no disponible 1"));
++    expect(insertar.disabled).toBe(false);
++  } finally {
++    vi.unstubAllEnvs();
++    vi.unstubAllGlobals();
++    await fin();
++  }
++}, 30_000);

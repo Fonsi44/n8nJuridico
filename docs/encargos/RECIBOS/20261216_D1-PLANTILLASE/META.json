@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D1-PLANTILLASE",
+  "rama": "codex/d1-plantillase",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d1-plantillase",
+  "base_oid": "f9c77920cbcc1e813ebb43d1cb903027f5c062dd",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1800,
+  "segundos_despierto": 1800,
+  "lineas_diff": 744,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "843918d94e32923e23ccd9f54e00331a3e880504aefe4a344b6441c24174b6bc",
+  "fin_utc": "2026-12-16T15:03:53.780Z"
+}

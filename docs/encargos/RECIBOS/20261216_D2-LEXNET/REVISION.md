@@ -13,6 +13,10 @@ La primera pasada del adaptador dio 41 eliminados, tres expiraciones y un error 
 
 Propuesta del 01/09/2026 solo con calendario sintético. La ruta se abstiene sin calendario. No acredita recepción oficial ni calendario real. Sin coincidencias del cálculo en el cliente.
 
+## Compatibilidad con G-REGISTROSB
+
+Al reunir las seis ramas con 8363f37f falló la expectativa de silencio total en agenda-lexnet.test.ts. Se reprodujo en una copia de 3a6887db con 979 de 980 pruebas verdes. La coordinación exige ahora dos llamadas exactas a console.error con el evento fallo_http y estado 503, una por cada fallo inducido, y ninguna otra salida. Se conserva el rechazo de contenido privado. El ajuste solo afecta a la prueba y se declara en la autoría de integración. La repetición sobre la misma copia con el ajuste dio 980/980, tipos y lint verdes.
+
 Aprendido: nada nuevo
 
 ## Commit

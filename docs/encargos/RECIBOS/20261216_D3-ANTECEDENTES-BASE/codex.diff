@@ -1,0 +1,1063 @@
+diff --git a/web/lib/clientes/datos-antecedente.ts b/web/lib/clientes/datos-antecedente.ts
+new file mode 100644
+index 00000000..d45763a6
+--- /dev/null
++++ b/web/lib/clientes/datos-antecedente.ts
+@@ -0,0 +1,137 @@
++import { Temporal } from "temporal-polyfill";
++import { z } from "zod";
++import { dia } from "../agenda/contrato";
++import { interviniente } from "./conflictos";
++
++export class AntecedenteInvalido extends Error {
++  constructor() {
++    super("Revise los datos del antecedente.");
++  }
++}
++
++export class IndiceIncompleto extends Error {
++  constructor() {
++    super("No se pudo completar el cotejo.");
++  }
++}
++
++const materia = z.enum(["civil", "mercantil", "laboral", "administrativo", "otra"]);
++export type Materia = z.infer<typeof materia>;
++export const plazoAntecedente = z.int().min(5).max(10);
++const nif = z
++  .string()
++  .length(9)
++  .regex(/^[A-Z0-9]+$/)
++  .regex(/[0-9]/);
++
++// Hay que inspeccionar los extremos antes del trim de interviniente.
++const nombre = z
++  .string()
++  .max(120)
++  .regex(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}@\uFFFD]+$/u)
++  .pipe(interviniente.shape.nombre);
++export const nombreCanonico = z.string().refine((s) => {
++  const validado = nombre.safeParse(s);
++  return validado.success && validado.data === s;
++});
++
++const persona = z.strictObject({ nombre: nombreCanonico, nif: nif.nullable() });
++const guardado = z.strictObject({
++  nombre: nombreCanonico,
++  nif: nif.nullable(),
++  contrarios: persona.array().max(100),
++  materia,
++  alta: dia,
++  fin: dia,
++  abogado: nombreCanonico,
++});
++export type Persona = z.infer<typeof persona>;
++export type DatosAntecedente = z.infer<typeof guardado>;
++export type Preparado = { datos: DatosAntecedente; vence: string };
++
++const si = z.literal(true);
++function confirmado<T extends z.ZodType>(valor: T) {
++  return z.strictObject({ valor, confirmado: si });
++}
++
++const nifConfirmado = z.union([
++  confirmado(nif).transform((c) => c.valor),
++  z.strictObject({ sinNif: si, confirmado: si }).transform(() => null),
++]);
++const contrario = z
++  .strictObject({
++    nombre: confirmado(nombre),
++    nif: nifConfirmado,
++    relacionConfirmada: si,
++  })
++  .transform((p) => ({ nombre: p.nombre.valor, nif: p.nif }));
++
++const declaracionConfirmada = z.strictObject({
++  nif: nifConfirmado,
++  contrarios: z.union([
++    confirmado(contrario.array().min(1).max(100)).transform((c) => c.valor),
++    z.strictObject({ sinContrarios: si, confirmado: si }).transform(() => []),
++  ]),
++  materia: confirmado(materia),
++  alta: confirmado(dia),
++  fin: confirmado(dia),
++  abogado: confirmado(nombre),
++  ley1010: confirmado(z.boolean()),
++});
++
++export function vencimiento(fin: string, anos: number): string {
++  try {
++    const fecha = Temporal.PlainDate.from(dia.parse(fin));
++    const aniversario = fecha.add({ years: plazoAntecedente.parse(anos) }, { overflow: "constrain" });
++    return dia.parse(aniversario.toString());
++  } catch {
++    throw new AntecedenteInvalido();
++  }
++}
++
++export function prepararAntecedente(
++  nombreCliente: unknown,
++  declaracion: unknown,
++  anos: number,
++  hoy: string,
++): Preparado | null {
++  try {
++    const cliente = nombre.parse(nombreCliente);
++    const d = declaracionConfirmada.parse(declaracion);
++    const alta = d.alta.valor;
++    const fin = d.fin.valor;
++    const vence = vencimiento(fin, anos);
++    if (alta > fin || fin > dia.parse(hoy) || (anos === 10 && !d.ley1010.valor)) {
++      throw new AntecedenteInvalido();
++    }
++    if (vence <= hoy) return null;
++    return {
++      datos: {
++        nombre: cliente,
++        nif: d.nif,
++        contrarios: d.contrarios,
++        materia: d.materia.valor,
++        alta,
++        fin,
++        abogado: d.abogado.valor,
++      },
++      vence,
++    };
++  } catch {
++    throw new AntecedenteInvalido();
++  }
++}
++
++export function validarGuardado(valor: unknown, vence: string): DatosAntecedente {
++  try {
++    const datos = guardado.parse(valor);
++    // El vencimiento autenticado refleja el plazo histórico, no la política de hoy.
++    const anos = Temporal.PlainDate.from(dia.parse(vence)).year - Temporal.PlainDate.from(datos.fin).year;
++    if (datos.alta > datos.fin || vencimiento(datos.fin, anos) !== vence) {
++      throw new IndiceIncompleto();
++    }
++    return datos;
++  } catch {
++    throw new IndiceIncompleto();
++  }
++}
+diff --git a/web/lib/clientes/proteccion-antecedente.ts b/web/lib/clientes/proteccion-antecedente.ts
+new file mode 100644
+index 00000000..751cb22a
+--- /dev/null
++++ b/web/lib/clientes/proteccion-antecedente.ts
+@@ -0,0 +1,180 @@
++import { createHash, createHmac, timingSafeEqual } from "node:crypto";
++import { z } from "zod";
++import { dia } from "../agenda/contrato";
++import { cifrar, descifrar } from "../integraciones/cifrado";
++import { interviniente, type Interviniente } from "./conflictos";
++import {
++  IndiceIncompleto,
++  nombreCanonico,
++  plazoAntecedente,
++  validarGuardado,
++  type DatosAntecedente,
++  type Preparado,
++} from "./datos-antecedente";
++
++const uuid = z.uuid().lowercase();
++const bloque = z.instanceof(Buffer).refine((b) => b.length === 32);
++const identidadValida = z.strictObject({ despacho: uuid, id: uuid, expediente: uuid, cliente: uuid });
++export type Identidad = z.infer<typeof identidadValida>;
++
++const carga = z.strictObject({ datos: z.unknown(), vence: dia });
++const filaValida = z.strictObject({
++  id: uuid,
++  origen: z
++    .string()
++    .length(64)
++    .regex(/^[0-9a-f]+$/),
++  vence: dia,
++  sobre: z.instanceof(Buffer).refine((b) => b.length >= 30 && b[0] === 1),
++  sello: bloque,
++});
++export type FilaAntecedente = z.infer<typeof filaValida>;
++
++const coincidencia = z
++  .strictObject({
++    aviso: z.literal("posible conflicto"),
++    alta: dia,
++    fin: dia,
++    abogado: nombreCanonico,
++  })
++  .refine((c) => c.alta <= c.fin);
++export type Coincidencia = z.infer<typeof coincidencia>;
++
++const permiso = z.tuple([z.enum(["alta", "cotejo"]), uuid]);
++const consulta = z
++  .strictObject({
++    papel: interviniente.shape.papel,
++    nombre: nombreCanonico,
++    documento: z
++      .string()
++      .refine((s) => s === s.trim())
++      .nullable(),
++    grupo: nombreCanonico.nullable(),
++  })
++  .pipe(interviniente);
++
++const vista = z
++  .strictObject({
++    despacho: uuid,
++    cuentaId: uuid,
++    permisos: permiso
++      .array()
++      .min(1)
++      .max(2)
++      .refine((p) => p.length !== 2 || (p[0][0] === "alta" && p[1][0] === "cotejo")),
++    anos: plazoAntecedente,
++    version: uuid,
++    consulta,
++    filas: filaValida.array(),
++    coincidencias: coincidencia.array(),
++  })
++  .refine((v) => v.coincidencias.length <= v.filas.length);
++
++export type ContextoRevision = {
++  despacho: string;
++  cuentaId: string;
++  permisos: ["alta" | "cotejo", string][];
++  anos: number;
++  version: string;
++  consulta: Interviniente;
++  filas: FilaAntecedente[];
++  coincidencias: Coincidencia[];
++};
++
++const dominio = "clientes/antecedentes/v1";
++type Uso = "datos" | "origen" | "sello" | "revision";
++
++function mac(clave: Buffer, mensaje: unknown[]) {
++  return createHmac("sha256", clave).update(JSON.stringify(mensaje), "utf8").digest();
++}
++
++function derivar(raiz: Buffer, despacho: string, uso: Uso) {
++  return mac(raiz, [dominio, despacho, uso]);
++}
++
++function contexto(despacho: string, id: string, origen: string, vence: string) {
++  return JSON.stringify([dominio, despacho, id, origen, vence]);
++}
++
++function huella(sobre: Buffer) {
++  return createHash("sha256").update(sobre).digest("hex");
++}
++
++function protegerOperacion<T>(raiz: Buffer, operacion: () => T): T {
++  try {
++    bloque.parse(raiz);
++    return operacion();
++  } catch {
++    throw new IndiceIncompleto();
++  }
++}
++
++export function protegerAntecedente(
++  raiz: Buffer,
++  identidad: Identidad,
++  preparado: Preparado,
++): FilaAntecedente {
++  return protegerOperacion(raiz, () => {
++    const { despacho, id, expediente, cliente } = identidadValida.parse(identidad);
++    const { datos, vence } = carga.parse(preparado);
++    const texto = JSON.stringify(validarGuardado(datos, vence));
++    const origen = mac(derivar(raiz, despacho, "origen"), [expediente, cliente]).toString("hex");
++    const aad = contexto(despacho, id, origen, vence);
++    const sobre = cifrar(texto, derivar(raiz, despacho, "datos"), aad);
++    const sello = mac(derivar(raiz, despacho, "sello"), [aad, huella(sobre)]);
++    return { id, origen, vence, sobre, sello };
++  });
++}
++
++// Recibe solo filas ya validadas. Autentica la caducidad sin abrir el contenido.
++function autenticar(raiz: Buffer, despacho: string, fila: FilaAntecedente) {
++  const aad = contexto(despacho, fila.id, fila.origen, fila.vence);
++  const resumen = huella(fila.sobre);
++  const esperado = mac(derivar(raiz, despacho, "sello"), [aad, resumen]);
++  if (!timingSafeEqual(esperado, fila.sello)) throw new IndiceIncompleto();
++  return { aad, resumen };
++}
++
++export function verificarSello(raiz: Buffer, despacho: string, fila: FilaAntecedente): void {
++  protegerOperacion(raiz, () => {
++    autenticar(raiz, uuid.parse(despacho), filaValida.parse(fila));
++  });
++}
++
++export function abrirAntecedente(raiz: Buffer, despacho: string, fila: FilaAntecedente): DatosAntecedente {
++  return protegerOperacion(raiz, () => {
++    const f = filaValida.parse(fila);
++    const { aad } = autenticar(raiz, uuid.parse(despacho), f);
++    const texto = descifrar(f.sobre, derivar(raiz, despacho, "datos"), aad);
++    const datos = validarGuardado(JSON.parse(texto), f.vence);
++    if (JSON.stringify(datos) !== texto) throw new IndiceIncompleto();
++    return datos;
++  });
++}
++
++// Vincula la vista recibida. La selección, el cotejo y los permisos corresponden al servidor.
++export function firmarRevision(raiz: Buffer, entrada: ContextoRevision): string {
++  return protegerOperacion(raiz, () => {
++    const { despacho, cuentaId, permisos, anos, version, consulta, filas, coincidencias } =
++      vista.parse(entrada);
++    const pregunta = [consulta.papel, consulta.nombre, consulta.documento, consulta.grupo];
++    const origenes = new Set<string>();
++    const resumenes = filas.map((f, i) => {
++      if ((i > 0 && filas[i - 1].id >= f.id) || origenes.has(f.origen)) throw new IndiceIncompleto();
++      origenes.add(f.origen);
++      const { resumen } = autenticar(raiz, despacho, f);
++      return [f.id, f.origen, f.vence, resumen];
++    });
++    return mac(derivar(raiz, despacho, "revision"), [
++      dominio,
++      despacho,
++      cuentaId,
++      permisos,
++      anos,
++      version,
++      pregunta,
++      resumenes,
++      coincidencias,
++    ]).toString("hex");
++  });
++}
+diff --git a/web/pruebas/clientes-datos-antecedente.test.ts b/web/pruebas/clientes-datos-antecedente.test.ts
+new file mode 100644
+index 00000000..b432d4f9
+--- /dev/null
++++ b/web/pruebas/clientes-datos-antecedente.test.ts
+@@ -0,0 +1,308 @@
++import { expect, test } from "vitest";
++import {
++  AntecedenteInvalido,
++  IndiceIncompleto,
++  prepararAntecedente,
++  validarGuardado,
++  vencimiento,
++} from "../lib/clientes/datos-antecedente";
++
++const nombre = "Órbita Inventada";
++const abogado = "Letrada Sintética";
++const alta = "2023-02-15";
++const fin = "2024-02-29";
++const vence = "2030-02-28";
++const nif = "ABCDEF1GH";
++const confirmar = <T>(valor: T) => ({ valor, confirmado: true });
++const ausencia = { sinNif: true, confirmado: true };
++const ninguno = { sinContrarios: true, confirmado: true };
++
++function parte() {
++  return { nombre: confirmar("Luna Ficticia"), nif: confirmar(nif), relacionConfirmada: true };
++}
++
++function declaracion() {
++  return {
++    nif: confirmar(nif),
++    contrarios: confirmar([parte()]),
++    materia: confirmar("civil"),
++    alta: confirmar(alta),
++    fin: confirmar(fin),
++    abogado: confirmar(abogado),
++    ley1010: confirmar(false),
++  };
++}
++
++function datos() {
++  return {
++    nombre,
++    nif,
++    contrarios: [{ nombre: parte().nombre.valor, nif }],
++    materia: "civil",
++    alta,
++    fin,
++    abogado,
++  };
++}
++
++function rechaza(accion: () => unknown, guardado = false) {
++  const tipo = guardado ? IndiceIncompleto : AntecedenteInvalido;
++  const mensaje = guardado ? "No se pudo completar el cotejo." : "Revise los datos del antecedente.";
++  try {
++    accion();
++  } catch (e) {
++    expect(
++      e instanceof tipo &&
++        e instanceof Error &&
++        e.message === mensaje &&
++        !("cause" in e) &&
++        Object.keys(e).length === 0 &&
++        ![nombre, abogado, nif, "privado"].some((s) => e.stack?.includes(s)),
++    ).toBe(true);
++    return;
++  }
++  throw Error("Faltó rechazar la entrada");
++}
++
++function invalida(cambios: Record<string, unknown>) {
++  rechaza(() => prepararAntecedente(nombre, { ...declaracion(), ...cambios }, 6, fin));
++}
++
++function igual(a: unknown, b: unknown) {
++  expect(JSON.stringify(a) === JSON.stringify(b)).toBe(true);
++}
++
++test("proyecta solo los datos confirmados y conserva el orden y los homónimos sin alias", () => {
++  const d = declaracion();
++  d.contrarios.valor.push(parte());
++  const salida = prepararAntecedente(nombre, d, 6, fin);
++  d.contrarios.valor[0].nombre.valor = "Otra";
++  d.contrarios.valor.pop();
++  d.abogado.valor = "Otro";
++  const persona = datos().contrarios[0];
++  const esperado = { ...datos(), contrarios: [persona, persona] };
++  igual(salida, { datos: esperado, vence });
++  igual(validarGuardado(esperado, vence), esperado);
++  igual(
++    validarGuardado(
++      { fin, nombre, nif, materia: "civil", alta, abogado, contrarios: [{ nif, nombre: persona.nombre }] },
++      vence,
++    ),
++    datos(),
++  );
++});
++
++test("cada confirmación y cada relación son individuales, literales y cerradas", () => {
++  const d = declaracion();
++  const p = parte();
++  for (const [k, campo] of Object.entries(d)) {
++    invalida({ [k]: { valor: campo.valor } });
++    invalida({ [k]: { confirmado: true } });
++  }
++  invalida({ contrarios: confirmar([{ nombre: p.nombre, nif: p.nif }]) });
++  invalida({ contrarios: confirmar([{ ...p, nombre: { valor: nombre } }]) });
++  invalida({ contrarios: confirmar([{ ...p, nif: { valor: nif } }]) });
++  invalida({ nif: { sinNif: true } });
++  invalida({ contrarios: { sinContrarios: true } });
++  for (const valor of [undefined, null, false, 1, "true"]) {
++    for (const [k, campo] of Object.entries(d)) {
++      invalida({ [k]: valor });
++      invalida({ [k]: { ...campo, confirmado: valor } });
++    }
++    for (const k of ["nombre", "nif"] as const) {
++      invalida({ contrarios: confirmar([p, { ...p, [k]: valor }]) });
++      invalida({ contrarios: confirmar([{ ...p, [k]: { ...p[k], confirmado: valor } }]) });
++    }
++    invalida({ contrarios: confirmar([{ ...p, relacionConfirmada: valor }]) });
++    invalida({ nif: { ...ausencia, confirmado: valor } });
++    invalida({ contrarios: { ...ninguno, confirmado: valor } });
++    invalida({ nif: { ...ausencia, sinNif: valor } });
++    invalida({ contrarios: { ...ninguno, sinContrarios: valor } });
++    invalida({ contrarios: confirmar([{ ...p, nif: { ...ausencia, confirmado: valor } }]) });
++  }
++  for (const k of ["nombre", "nombreCliente", "correo", "hoy", "anos", "actor", "justificacion"]) {
++    invalida({ [k]: "privado" });
++  }
++  for (const [k, campo] of Object.entries(d)) invalida({ [k]: { ...campo, extra: true } });
++  for (const k of ["nombre", "nif"] as const) {
++    invalida({ contrarios: confirmar([{ ...p, [k]: { ...p[k], extra: true } }]) });
++  }
++  invalida({ contrarios: confirmar([{ ...p, extra: true }]) });
++  invalida({ nif: { ...ausencia, valor: nif } });
++  invalida({ contrarios: { ...ninguno, valor: [p] } });
++  invalida({ contrarios: confirmar([{ ...p, nif: { ...ausencia, valor: nif } }]) });
++  for (const valor of [null, 0, 1, "false", "true", undefined]) invalida({ ley1010: confirmar(valor) });
++  for (const valor of [null, undefined, "", "penal", "Civil", 1]) invalida({ materia: confirmar(valor) });
++});
++
++test("distingue ausencias acreditadas y limita listas completas sin truncar", () => {
++  const d = { ...declaracion(), nif: ausencia, contrarios: ninguno };
++  const vacio = { ...datos(), nif: null, contrarios: [] };
++  igual(prepararAntecedente(nombre, d, 6, fin), { datos: vacio, vence });
++  igual(validarGuardado(vacio, vence), vacio);
++  for (const n of [0, 1, 100, 101]) {
++    const lista = Array.from({ length: n }, (_, i) => ({
++      ...parte(),
++      nombre: confirmar("Astro " + i),
++      nif: ausencia,
++    }));
++    const proyectado = { ...vacio, contrarios: lista.map((p) => ({ nombre: p.nombre.valor, nif: null })) };
++    const entrada = { ...d, contrarios: confirmar(lista) };
++    if (n === 0 || n > 100) invalida({ contrarios: entrada.contrarios });
++    else igual(prepararAntecedente(nombre, entrada, 6, fin), { datos: proyectado, vence });
++    if (n > 100) rechaza(() => validarGuardado(proyectado, vence), true);
++    else igual(validarGuardado(proyectado, vence), proyectado);
++  }
++  invalida({ contrarios: confirmar(null) });
++  invalida({ contrarios: confirmar([parte(), null]) });
++});
++
++test("valida la forma del NIF de ambas personas incluso al leer", () => {
++  for (const valor of [
++    "12345678",
++    "1234567890",
++    "ABCDEFGHI",
++    "1234-6789",
++    "12345678a",
++    "12345678@",
++    "123456789\n",
++    "12345678 ",
++    " 123456789",
++    "12345678Ñ",
++    123456789,
++    null,
++  ]) {
++    invalida({ nif: confirmar(valor) });
++    invalida({ contrarios: confirmar([{ ...parte(), nif: confirmar(valor) }]) });
++    if (valor !== null) {
++      rechaza(() => validarGuardado({ ...datos(), nif: valor }, vence), true);
++      rechaza(() => validarGuardado({ ...datos(), contrarios: [{ nombre, nif: valor }] }, vence), true);
++    }
++  }
++  for (const valor of ["000000000", "1AAAAAAAA", "AAAAAAAA9"]) {
++    igual(prepararAntecedente(nombre, { ...declaracion(), nif: confirmar(valor) }, 6, fin)?.datos.nif, valor);
++  }
++});
++
++test("no repara ni completa la proyección almacenada", () => {
++  for (const k of Object.keys(datos())) {
++    rechaza(() => validarGuardado({ ...datos(), [k]: undefined }, vence), true);
++  }
++  for (const cambio of [
++    { correo: "privado" },
++    { contrarios: [{ nombre }] },
++    { contrarios: [{ nombre, nif, extra: true }] },
++    { materia: "penal" },
++    { alta: "2024-03-01" },
++    { alta: "0000-01-01" },
++    { fin: "2023-02-29" },
++  ]) {
++    rechaza(() => validarGuardado({ ...datos(), ...cambio }, vence), true);
++  }
++});
++
++test("comprueba las tres cadenas originales antes de recortar y exige lectura literal", () => {
++  const x = "Muestra Inventada";
++  for (const s of [
++    x + "\n",
++    "\t" + x,
++    x + "\u2029",
++    x + "\u2028",
++    x + "\u202e",
++    x + "\ud800",
++    "\udfff" + x,
++    x + "@dominio.invalid",
++    x + "\u0000x",
++    x + "\r",
++    "\r\n" + x,
++    "\u2066" + x,
++    x + "\u2069",
++    x + "\u200b",
++    x + "\ufffd",
++    "  ",
++    "SL., SA",
++    "",
++    "a".repeat(121),
++    " " + "a".repeat(120),
++    null,
++  ]) {
++    rechaza(() => prepararAntecedente(s, declaracion(), 6, fin));
++    invalida({ abogado: confirmar(s) });
++    invalida({ contrarios: confirmar([{ ...parte(), nombre: confirmar(s) }]) });
++    comprobarLecturaInvalida(s);
++  }
++  for (const s of ["A", "B".repeat(120), "Válida \u{10400}", "  Árbol  Azul "]) {
++    const d = {
++      ...declaracion(),
++      abogado: confirmar(s),
++      contrarios: confirmar([{ ...parte(), nombre: confirmar(s) }]),
++    };
++    const esperado = {
++      ...datos(),
++      nombre: s.trim(),
++      abogado: s.trim(),
++      contrarios: [{ nombre: s.trim(), nif }],
++    };
++    igual(prepararAntecedente(s, d, 6, fin)?.datos, esperado);
++    igual(validarGuardado(esperado, vence), esperado);
++    if (s !== s.trim()) comprobarLecturaInvalida(s);
++  }
++});
++
++function comprobarLecturaInvalida(s: unknown) {
++  for (const cambio of [{ nombre: s }, { abogado: s }, { contrarios: [{ nombre: s, nif }] }]) {
++    rechaza(() => validarGuardado({ ...datos(), ...cambio }, vence), true);
++  }
++}
++
++test("calcula aniversarios civiles y exige justificación individual solo para diez años", () => {
++  const fechas = ["2029-02-28", vence, "2031-02-28", "2032-02-29", "2033-02-28", "2034-02-28"];
++  for (const [i, fecha] of fechas.entries()) {
++    const anos = i + 5;
++    igual(vencimiento(fin, anos), fecha);
++    const d = { ...declaracion(), ley1010: confirmar(anos === 10) };
++    igual(prepararAntecedente(nombre, d, anos, fin), { datos: datos(), vence: fecha });
++    igual(validarGuardado(datos(), fecha), datos());
++  }
++  for (const materia of ["civil", "mercantil", "laboral", "administrativo", "otra"]) {
++    const d = { ...declaracion(), materia: confirmar(materia), ley1010: confirmar(true) };
++    igual(prepararAntecedente(nombre, d, 9, fin)?.datos, { ...datos(), materia });
++  }
++  rechaza(() => prepararAntecedente(nombre, declaracion(), 10, fin));
++  igual(vencimiento("1999-12-31", 5), "2004-12-31");
++  igual(vencimiento("2000-01-01", 6), "2006-01-01");
++});
++
++test("rechaza días, plazos y aniversarios inválidos", () => {
++  for (const dia of ["0000-01-01", "2023-02-29", "2024-04-31", "2024-01-01\n", "2024-1-01", ""]) {
++    rechaza(() => vencimiento(dia, 5));
++    rechaza(() => prepararAntecedente(nombre, declaracion(), 6, dia));
++    invalida({ alta: confirmar(dia) });
++    invalida({ fin: confirmar(dia) });
++    rechaza(() => validarGuardado(datos(), dia), true);
++  }
++  for (const n of [4, 11, 6.5, "6", NaN, undefined]) {
++    rechaza(() => vencimiento(fin, n as number));
++    rechaza(() => prepararAntecedente(nombre, declaracion(), n as number, fin));
++  }
++  rechaza(() => vencimiento("9999-12-31", 5));
++  for (const fecha of ["2030-02-27", "2030-03-01", "2028-02-29", "2035-02-28"]) {
++    rechaza(() => validarGuardado(datos(), fecha), true);
++  }
++});
++
++test("valida todo antes de descartar vencidos e incluye ambos extremos del intervalo del asunto", () => {
++  invalida({ alta: confirmar("2024-03-01") });
++  rechaza(() => prepararAntecedente(nombre, declaracion(), 6, "2024-02-28"));
++  const d = { ...declaracion(), alta: confirmar(fin) };
++  const hoy = "2030-02-27";
++  igual(prepararAntecedente(nombre, d, 6, hoy), { datos: { ...datos(), alta: fin }, vence });
++  igual(validarGuardado({ ...datos(), alta: fin }, vence), { ...datos(), alta: fin });
++  for (const fecha of [vence, "2030-03-01"]) {
++    igual(prepararAntecedente(nombre, d, 6, fecha), null);
++    rechaza(() => prepararAntecedente("privado@", d, 6, fecha));
++    rechaza(() => prepararAntecedente(nombre, { ...d, nif: null }, 6, fecha));
++    rechaza(() => prepararAntecedente(nombre, { ...d, alta: confirmar(vence) }, 6, fecha));
++  }
++  rechaza(() => prepararAntecedente(nombre, d, 10, "2035-01-01"));
++});
+diff --git a/web/pruebas/clientes-proteccion-antecedente.test.ts b/web/pruebas/clientes-proteccion-antecedente.test.ts
+new file mode 100644
+index 00000000..a93c5a59
+--- /dev/null
++++ b/web/pruebas/clientes-proteccion-antecedente.test.ts
+@@ -0,0 +1,414 @@
++import { createHash, createHmac } from "node:crypto";
++import { expect, test } from "vitest";
++import { IndiceIncompleto, type Preparado } from "../lib/clientes/datos-antecedente";
++import {
++  abrirAntecedente,
++  firmarRevision,
++  protegerAntecedente,
++  verificarSello,
++  type Coincidencia,
++  type ContextoRevision,
++  type FilaAntecedente,
++  type Identidad,
++} from "../lib/clientes/proteccion-antecedente";
++import { cifrar, descifrar } from "../lib/integraciones/cifrado";
++
++const uuid = (n: number) => "abcdefab-0123-4567-89ab-" + n.toString(16).padStart(12, "0");
++const despacho = uuid(1);
++const identidad: Identidad = { despacho, id: uuid(2), expediente: uuid(3), cliente: uuid(4) };
++const raiz = Buffer.alloc(32, 17);
++const otra = Buffer.alloc(32, 18);
++const datos = {
++  nombre: "Astro Inventado",
++  nif: null,
++  contrarios: [
++    { nombre: "Satélite Sintético", nif: "1AAAAAAAA" },
++    { nombre: "Estrella", nif: null },
++  ],
++  materia: "civil",
++  alta: "2023-02-15",
++  fin: "2024-02-29",
++  abogado: "Letrado Ficticio",
++} satisfies Preparado["datos"];
++const vence = "2030-02-28";
++const preparado = { datos, vence };
++const aviso: Coincidencia = {
++  aviso: "posible conflicto",
++  alta: datos.alta,
++  fin: datos.fin,
++  abogado: datos.abogado,
++};
++const dominio = "clientes/antecedentes/v1";
++const json = JSON.stringify;
++const mac = (k: Buffer, x: unknown) => createHmac("sha256", k).update(json(x), "utf8").digest();
++const clave = (uso: string, d = despacho) => mac(raiz, [dominio, d, uso]);
++const hash = (b: Buffer) => createHash("sha256").update(b).digest("hex");
++function fuente(i: Identidad) {
++  return mac(clave("origen", i.despacho), [i.expediente, i.cliente]).toString("hex");
++}
++
++const origen = fuente(identidad);
++const cabecera = { id: identidad.id, origen, vence };
++function contexto(f: typeof cabecera) {
++  return json([dominio, despacho, f.id, f.origen, f.vence]);
++}
++function sellar(sobre: Buffer, f = cabecera) {
++  const sello = mac(clave("sello"), [contexto(f), hash(sobre)]);
++  return { ...f, sobre, sello };
++}
++function fila(texto = json(datos), f = cabecera) {
++  return sellar(cifrar(texto, clave("datos"), contexto(f)), f);
++}
++
++function vista(): ContextoRevision {
++  return {
++    despacho,
++    cuentaId: uuid(5),
++    permisos: [
++      ["alta", uuid(6)],
++      ["cotejo", uuid(7)],
++    ],
++    anos: 6,
++    version: uuid(8),
++    consulta: { papel: "contrario", nombre: "Nombre de Prueba", documento: null, grupo: null },
++    filas: [],
++    coincidencias: [],
++  };
++}
++
++function oraculo(v: ContextoRevision) {
++  const q = v.consulta;
++  return mac(clave("revision", v.despacho), [
++    dominio,
++    v.despacho,
++    v.cuentaId,
++    v.permisos,
++    v.anos,
++    v.version,
++    [q.papel, q.nombre, q.documento, q.grupo],
++    v.filas.map((f) => [f.id, f.origen, f.vence, hash(f.sobre)]),
++    v.coincidencias.map((c) => ({ aviso: c.aviso, alta: c.alta, fin: c.fin, abogado: c.abogado })),
++  ]).toString("hex");
++}
++
++function rechaza(accion: () => unknown) {
++  try {
++    accion();
++  } catch (e) {
++    expect(
++      e instanceof IndiceIncompleto &&
++        e.message === "No se pudo completar el cotejo." &&
++        !("cause" in e) &&
++        Object.keys(e).length === 0 &&
++        ![datos.nombre, datos.abogado, origen, raiz.toString("hex"), "privado"].some((s) =>
++          e.stack?.includes(s),
++        ),
++    ).toBe(true);
++    return;
++  }
++  throw Error("Faltó rechazar la entrada");
++}
++
++function filaInvalida(f: unknown, d = despacho, k: Buffer = raiz) {
++  rechaza(() => verificarSello(k, d, f as FilaAntecedente));
++  rechaza(() => abrirAntecedente(k, d, f as FilaAntecedente));
++  rechaza(() => firmarRevision(k, { ...vista(), despacho: d, filas: [f as FilaAntecedente] }));
++}
++
++test("contrasta las cuatro derivaciones, el contexto y la serialización sin propagar campos", () => {
++  const invertidos = datos.contrarios.map(({ nombre, nif }) => ({ nif, nombre }));
++  const entrada = {
++    vence,
++    datos: { ...Object.fromEntries(Object.entries(datos).reverse()), contrarios: invertidos },
++  };
++  const f = protegerAntecedente(raiz, identidad, entrada as Preparado);
++  const g = protegerAntecedente(raiz, identidad, preparado);
++  expect(Object.keys(f).join() === "id,origen,vence,sobre,sello").toBe(true);
++  expect(f.id === identidad.id && f.vence === vence && f.origen === origen && g.origen === origen).toBe(true);
++  expect(Buffer.isBuffer(f.sobre) && Buffer.isBuffer(f.sello) && !f.sobre.equals(g.sobre)).toBe(true);
++  expect(f.sello.equals(sellar(f.sobre).sello)).toBe(true);
++  expect(descifrar(f.sobre, clave("datos"), contexto(cabecera)) === json(datos)).toBe(true);
++  expect(json(abrirAntecedente(raiz, despacho, fila())) === json(datos)).toBe(true);
++  expect(json(abrirAntecedente(raiz, despacho, f)) === json(datos)).toBe(true);
++  for (const k of ["despacho", "expediente", "cliente", "id"] as const) {
++    const i = { ...identidad, [k]: uuid(12) };
++    const h = protegerAntecedente(raiz, i, preparado);
++    expect(h.origen === fuente(i) && (h.origen === origen) === (k === "id")).toBe(true);
++    expect(json(abrirAntecedente(raiz, i.despacho, h)) === json(datos)).toBe(true);
++  }
++  expect(protegerAntecedente(otra, identidad, preparado).origen !== origen).toBe(true);
++});
++
++const uuidMal = [
++  despacho.toUpperCase(),
++  despacho + "\n",
++  " " + despacho,
++  "abcdefab-0123-4567-09ab-000000000001",
++  "x",
++];
++test("valida las raíces, identificadores y la carga completa antes de proteger", () => {
++  const f = fila();
++  for (const k of [Buffer.alloc(31), Buffer.alloc(33), new Uint8Array(32), "a".repeat(32), null]) {
++    rechaza(() => protegerAntecedente(k as Buffer, identidad, preparado));
++    filaInvalida(f, despacho, k as Buffer);
++    rechaza(() => firmarRevision(k as Buffer, vista()));
++  }
++  for (const id of uuidMal) {
++    for (const campo of Object.keys(identidad)) {
++      rechaza(() => protegerAntecedente(raiz, { ...identidad, [campo]: id }, preparado));
++    }
++    filaInvalida(fila(json(datos), { ...cabecera, id }));
++  }
++  const conExtra = { ...identidad, correo: "privado" };
++  rechaza(() => protegerAntecedente(raiz, conExtra, preparado));
++  for (const p of [
++    null,
++    { ...preparado, extra: true },
++    { ...preparado, vence: "2030-03-01" },
++    { datos: { ...datos, extra: true }, vence },
++    { datos: { ...datos, nombre: " A" }, vence },
++  ]) {
++    rechaza(() => protegerAntecedente(raiz, identidad, p as Preparado));
++  }
++});
++
++test("vincula el sello a la raíz, despacho, id, vencimiento, origen y cada tramo GCM", () => {
++  const f = fila();
++  filaInvalida(f, uuid(13));
++  filaInvalida(f, despacho, otra);
++  for (const cambio of [
++    { id: uuid(13) },
++    { vence: "2031-02-28" },
++    { origen: "f".repeat(64) },
++    { despacho },
++    { sello: Buffer.alloc(31) },
++    { sello: Buffer.alloc(33) },
++    { sello: new Uint8Array(f.sello) },
++    { sobre: new Uint8Array(f.sobre) },
++    { sobre: f.sobre.toString("hex") },
++    { sello: f.sello.toString("hex") },
++    { sello: mac(clave("datos"), [contexto(f), hash(f.sobre)]) },
++  ])
++    filaInvalida({ ...f, ...cambio });
++  for (const i of [1, 13, 29]) {
++    const sobre = Buffer.from(f.sobre);
++    sobre[i] ^= 1;
++    filaInvalida({ ...f, sobre });
++    const resellada = sellar(sobre);
++    verificarSello(raiz, despacho, resellada);
++    rechaza(() => abrirAntecedente(raiz, despacho, resellada));
++  }
++  for (const cambio of [{ id: uuid(13) }, { vence: "2031-02-28" }, { origen: "f".repeat(64) }]) {
++    const trasplante = sellar(f.sobre, { ...cabecera, ...cambio });
++    verificarSello(raiz, despacho, trasplante);
++    rechaza(() => abrirAntecedente(raiz, despacho, trasplante));
++  }
++});
++
++test("verifica forma además de HMAC y no abre el sobre para verificar o firmar", () => {
++  for (const o of [origen.toUpperCase(), "g".repeat(64), origen.slice(1), origen + "0", origen + "\n"]) {
++    filaInvalida(fila(json(datos), { ...cabecera, origen: o }));
++  }
++  for (const v of ["2030-02-29", "0000-01-01"]) filaInvalida(fila(json(datos), { ...cabecera, vence: v }));
++  filaInvalida(sellar(Buffer.alloc(29, 1)));
++  filaInvalida(sellar(Buffer.alloc(30, 2)));
++  const f = sellar(Buffer.alloc(30, 1));
++  verificarSello(raiz, despacho, f);
++  const v = { ...vista(), filas: [f] };
++  expect(firmarRevision(raiz, v) === oraculo(v)).toBe(true);
++  rechaza(() => abrirAntecedente(raiz, despacho, f));
++  const malUso = sellar(cifrar(json(datos), clave("sello"), contexto(cabecera)));
++  rechaza(() => abrirAntecedente(raiz, despacho, malUso));
++});
++
++test("un texto autenticado todavía puede ser inválido o carecer de representación canónica", () => {
++  const textos = [
++    "{privado",
++    "null",
++    " " + json(datos),
++    json(datos) + "\n",
++    '{"nombre":"privado",' + json(datos).slice(1),
++    json(Object.fromEntries(Object.entries(datos).reverse())),
++    json({ ...datos, contrarios: [{ nif: null, nombre: datos.nombre }] }),
++    json({ ...datos, correo: "privado" }),
++    json({ ...datos, materia: "penal" }),
++    json({ ...datos, alta: vence }),
++    json({ ...datos, fin: "2024-02-27" }),
++    json(datos).replace("Astro", "\\u0041stro"),
++  ];
++  for (const s of [
++    "X\n",
++    "\tX",
++    "X\u2029",
++    "X\u2028",
++    "X\u202e",
++    "X\ud800",
++    "\udfffX",
++    "X@dominio.invalid",
++    "X\ufffd",
++    " X",
++  ]) {
++    textos.push(
++      json({ ...datos, nombre: s }),
++      json({ ...datos, abogado: s }),
++      json({ ...datos, contrarios: [{ nombre: s, nif: null }] }),
++    );
++  }
++  for (const t of textos) {
++    const f = fila(t);
++    verificarSello(raiz, despacho, f);
++    rechaza(() => abrirAntecedente(raiz, despacho, f));
++  }
++});
++
++function comprobarCambios(v: ContextoRevision, cambios: Partial<ContextoRevision>[]) {
++  const firma = firmarRevision(raiz, v);
++  expect(firma === oraculo(v) && firma === firmarRevision(raiz, v)).toBe(true);
++  for (const cambio of cambios) {
++    const otraVista = { ...v, ...cambio };
++    const nueva = firmarRevision(raiz, otraVista);
++    expect(nueva === oraculo(otraVista) && nueva !== firma).toBe(true);
++  }
++}
++
++test("la revisión vacía distingue la autorización, política, versión y tupla completa", () => {
++  const v = vista();
++  const q = v.consulta;
++  comprobarCambios(v, [
++    { despacho: uuid(20) },
++    { cuentaId: uuid(21) },
++    { permisos: [v.permisos[0]] },
++    { permisos: [v.permisos[1]] },
++    { permisos: [["alta", uuid(22)], v.permisos[1]] },
++    { permisos: [v.permisos[0], ["cotejo", uuid(22)]] },
++    { anos: 5 },
++    { anos: 10 },
++    { version: uuid(23) },
++    { consulta: { ...q, papel: "representante" } },
++    { consulta: { ...q, nombre: "Otra Persona" } },
++    { consulta: { ...q, documento: "X01" } },
++    { consulta: { ...q, grupo: "Otra Empresa" } },
++  ]);
++  expect(firmarRevision(raiz, v) !== firmarRevision(otra, v)).toBe(true);
++});
++
++function varias() {
++  const segunda = { ...cabecera, id: uuid(10), origen: "b".repeat(64) };
++  return { ...vista(), filas: [fila(), fila(json(datos), segunda)], coincidencias: [aviso] };
++}
++
++test("firma filas sin coincidencia, recifrados y avisos repetidos sin depender del orden de claves", () => {
++  const v = varias();
++  const [a, b] = v.filas;
++  const { abogado, fin, alta } = aviso;
++  const { nombre, grupo, documento, papel } = v.consulta;
++  const reordenada = {
++    ...v,
++    consulta: { grupo, documento, nombre, papel },
++    coincidencias: [{ abogado, fin, alta, aviso: aviso.aviso }],
++  };
++  const antes = json(reordenada);
++  expect(firmarRevision(raiz, reordenada) === oraculo(v) && json(reordenada) === antes).toBe(true);
++  comprobarCambios(v, [
++    { filas: [a] },
++    { filas: [fila(), b] },
++    { filas: [a, fila(json(datos), { id: b.id, origen: b.origen, vence })] },
++    { filas: [a, sellar(b.sobre, { id: uuid(11), origen: b.origen, vence })] },
++    { filas: [a, sellar(b.sobre, { id: b.id, origen: b.origen, vence: "2031-02-28" })] },
++    { filas: [a, sellar(b.sobre, { id: b.id, origen: "a".repeat(64), vence })] },
++    { coincidencias: [] },
++    { coincidencias: [aviso, aviso] },
++    { coincidencias: [{ ...aviso, alta: fin }] },
++    { coincidencias: [{ ...aviso, fin: alta }] },
++    { coincidencias: [{ ...aviso, abogado: "Otra Letrada" }] },
++  ]);
++});
++
++function rechazarCambios(v: ContextoRevision, cambios: Record<string, unknown>[]) {
++  for (const cambio of cambios) rechaza(() => firmarRevision(raiz, { ...v, ...cambio }));
++}
++
++test("rechaza contexto y permisos incompletos, repetidos o desordenados", () => {
++  const v = vista();
++  const [a, c] = v.permisos;
++  for (const id of uuidMal) {
++    rechazarCambios(v, [{ despacho: id }, { cuentaId: id }, { version: id }, { permisos: [["alta", id]] }]);
++  }
++  for (const permisos of [
++    [],
++    [c, a],
++    [a, a],
++    [c, ["cotejo", uuid(31)]],
++    [a, ["alta", uuid(32)]],
++    [a, c, a],
++    [["leer", uuid(1)]],
++    [[...a, true]],
++    [["alta"]],
++  ]) {
++    rechazarCambios(v, [{ permisos }]);
++  }
++  for (const anos of [4, 11, 6.5, "6", NaN]) rechazarCambios(v, [{ anos }]);
++  rechazarCambios(v, [{ extra: true }, { filas: null }, { coincidencias: [aviso] }]);
++});
++
++test("exige un interviniente ya validado sin perder información al recortar", () => {
++  const v = vista();
++  for (const cambio of [
++    { papel: "desconocido" },
++    { extra: true },
++    { documento: "..." },
++    { grupo: "SL" },
++    { documento: " X" },
++    { grupo: "A " },
++    { nombre: "SL" },
++    { documento: undefined },
++  ]) {
++    rechazarCambios(v, [{ consulta: { ...v.consulta, ...cambio } }]);
++  }
++  for (const s of [
++    "X\n",
++    "\tX",
++    "X\u2029",
++    "X\u2028",
++    "X\u202e",
++    "X\ud800",
++    "\udfffX",
++    "X@dominio.invalid",
++    "X\ufffd",
++    " X",
++    "X".repeat(121),
++  ]) {
++    rechazarCambios(v, [
++      { consulta: { ...v.consulta, nombre: s } },
++      { consulta: { ...v.consulta, grupo: s } },
++    ]);
++  }
++});
++
++test("rechaza listas alteradas incluso en la última fila y avisos inválidos", () => {
++  const v = varias();
++  const [a, b] = v.filas;
++  for (const filas of [
++    [b, a],
++    [a, a],
++    [a, sellar(b.sobre, { ...cabecera, id: b.id })],
++    [a, sellar(b.sobre, { ...cabecera, origen: b.origen })],
++    [a, { ...b, sello: Buffer.alloc(32) }],
++    [a, { ...b, extra: true }],
++  ]) {
++    rechazarCambios(v, [{ filas }]);
++  }
++  for (const cambio of [
++    { aviso: "conflicto" },
++    { alta: vence },
++    { alta: "0000-01-01" },
++    { fin: "2023-02-29" },
++    { abogado: " A" },
++    { abogado: "X@" },
++    { abogado: "X\ufffd" },
++    { extra: 1 },
++  ]) {
++    rechazarCambios(v, [{ coincidencias: [aviso, { ...aviso, ...cambio }] }]);
++  }
++  rechazarCambios(v, [{ coincidencias: [aviso, aviso, aviso] }]);
++});
