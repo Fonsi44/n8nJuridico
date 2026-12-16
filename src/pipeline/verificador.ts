@@ -27,14 +27,30 @@ export const VERIFICACION_JSON_SCHEMA = z.toJSONSchema(VerificacionSchema.extend
   motivo: z.enum(['total', 'parcial', 'corrección', 'falta hecho', 'sin apoyo']),
 }), { io: 'input' });
 
-export function parseVerificacion(raw: string): z.infer<typeof VerificacionSchema> | null {
+export type MotivoVerificacionInvalida = 'json_ilegible' | 'esquema_invalido' | 'indeterminado';
+
+export function analizarVerificacion(raw: string):
+  | { ok: true; data: z.infer<typeof VerificacionSchema> }
+  | { ok: false; motivo: MotivoVerificacionInvalida } {
   try {
-    const candidato: unknown = JSON.parse(raw);
+    let candidato: unknown;
+    try {
+      candidato = JSON.parse(raw);
+    } catch (error) {
+      // El propio instanceof puede lanzar si la excepción es un Proxy revocado.
+      if (typeof raw === 'string' && error instanceof SyntaxError) return { ok: false, motivo: 'json_ilegible' };
+      return { ok: false, motivo: 'indeterminado' };
+    }
     const resultado = VerificacionSchema.safeParse(candidato);
-    return resultado.success ? resultado.data : null;
+    return resultado.success ? { ok: true, data: resultado.data } : { ok: false, motivo: 'esquema_invalido' };
   } catch {
-    return null;
+    return { ok: false, motivo: 'indeterminado' };
   }
+}
+
+export function parseVerificacion(raw: string): z.infer<typeof VerificacionSchema> | null {
+  const resultado = analizarVerificacion(raw);
+  return resultado.ok ? resultado.data : null;
 }
 
 export async function verificarEvidencia(

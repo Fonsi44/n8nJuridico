@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import pg from 'pg';
 import { assert, expect, test, vi } from 'vitest';
 import * as fixtures from '../../eval/fixtures';
@@ -15,7 +16,7 @@ import { createPgSpendStore } from '../../src/llm/budget';
 import type { LlmProvider } from '../../src/llm/provider';
 import { comprobarImplicacion } from '../../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
-import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
+import { VerificacionSchema, VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
 import { SourceUnavailableError } from '../../src/sources/types';
 import * as contrato from '../../src/pipeline/contrato';
 import type { FinalAnswer, MotivoAbstencion, RunQuestion } from '../../src/pipeline/contrato';
@@ -1252,6 +1253,477 @@ test('bloquea la entrada sobredimensionada, el advisor y los máximos no presupu
   expect(complete).toHaveBeenCalledTimes(2);
 });
 
+const marcaPrivada = 'PRIVADO_diagnostico';
+const salidaValida = JSON.stringify({ responde: false, refs: [], motivo: marcaPrivada, fragmento: '' });
+const peticionVerificador = { system: VERIFIER_SYSTEM, messages: [{ role: 'user' as const, content: 'x' }], maxTokens: 1000 };
+
+function comprobarDiagnostico(texto: string, json_ilegible = 0, esquema_invalido = 0, indeterminado = 0) {
+  expect(texto.includes(marcaPrivada)).toBe(false);
+  const informe = JSON.parse(texto);
+  const d = informe.diagnosticoVerificador;
+  expect(d).toStrictEqual({ json_ilegible, esquema_invalido, indeterminado });
+  const causas = informe.respuestas.filter(({ causaTecnica }: { causaTecnica?: { sitio: string; clase: string } }) =>
+    causaTecnica != null && Object.hasOwn(causaTecnica, 'sitio') && Object.hasOwn(causaTecnica, 'clase')
+    && causaTecnica.sitio === 'verificador_invalido' && causaTecnica.clase === 'salida_invalida');
+  expect(d.json_ilegible + d.esquema_invalido + d.indeterminado).toBe(causas.length);
+}
+
+function terminal(clase = 'salida_invalida'): FinalAnswer {
+  return { ...abstencion('llm_no_disponible'),
+    causaTecnica: { sitio: 'verificador_invalido', clase, estadoHttp: null } } as unknown as FinalAnswer;
+}
+
+async function observar(raw: string) {
+  const modelo = limitarModeloEval({ complete: async () => raw }, 'fixture', async () => 1);
+  const entrega = modelo.complete(peticionVerificador);
+  if (raw === salidaValida) {
+    expect(await entrega === raw).toBe(true);
+  } else {
+    await expect(entrega).rejects.toMatchObject({
+      message: 'El verificador devolvió una salida inválida',
+      causa: { sitio: 'verificador_invalido', clase: 'salida_invalida', estadoHttp: null },
+    });
+  }
+}
+
+test('solo concilia causas publicadas y unívocas, incluso fuera del denominador', async () => {
+  const canario = JSON.stringify({ ...casoMuestra(0), id: 'canario', canario: true, borrador_oro: '' });
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(8) + '\n' + canario);
+  const pasos = [
+    [], ['{', '{}'], [salidaValida], ['{}', salidaValida], ['{', '{'], ['{'], ['{}'], ['{}'], ['null'],
+  ];
+  let i = 0;
+  try {
+    await observar('{');
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+      const n = i++;
+      for (const raw of pasos[n]!) await observar(raw);
+      if (n === 5) return terminal('otra');
+      if (n === 6) throw new Error('fallo del pipeline');
+      if (n === 7) return abstencion('sin_evidencia');
+      return terminal();
+    } });
+    expect(i).toBe(9);
+    expect(informe.erroresPipeline).toHaveLength(1);
+    expect(informe.respuestas).toHaveLength(8);
+    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 0, 1, 5);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('dos casos intercalados aíslan sus observaciones y descartan las del intento transitorio', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(2));
+  const primero = Promise.withResolvers<void>();
+  const segundo = Promise.withResolvers<void>();
+  let intentos = 0;
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
+      boe: { connector: fixtures.createFixtureConnector(dirFixtures), consultas: [], bloqueo: () => undefined },
+      esperar: async () => {},
+      crearRunQuestion: () => async ({ question }) => {
+        if (question.endsWith('0')) {
+          if (++intentos === 1) {
+            await observar('{}');
+            return abstencion('fuente_no_disponible');
+          }
+          await observar('{');
+          primero.resolve();
+          await segundo.promise;
+        } else {
+          await primero.promise;
+          await observar('null');
+          segundo.resolve();
+        }
+        return terminal();
+      },
+    });
+    expect(informe.reintentos).toBe(1);
+    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1, 1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test.each([undefined, 'busqueda'] as const)('con corte BOE cuenta solo el detalle publicado en etapa %s', async etapa => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  let corte: number | undefined;
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, etapa,
+      boe: { connector: fixtures.createFixtureConnector(dirFixtures), consultas: [], bloqueo: () => corte },
+      crearRunQuestion: () => async () => {
+        await observar('{');
+        corte = 403;
+        return terminal();
+      },
+    });
+    expect(informe.resumen.codigoSalida).toBe(2);
+    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), etapa ? 1 : 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segunda', async () => {
+  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(100));
+  let n = 0;
+  let pendiente = '';
+  try {
+    const lote = await ejecutarReplicas({ ...opciones, crearRunQuestion: () => async (entrada, emitir) => {
+      if (++n === 1) await observar('{');
+      if (n !== 101) return runQuestion(entrada, emitir);
+      pendiente = JSON.stringify(leerPendientes(dir)[0]);
+      await observar('{}');
+      return terminal();
+    } }, 3);
+    expect(n).toBe(200);
+    expect(lote.codigoSalida).toBe(2);
+    expect(lote.informes.map(r => r.resumen.codigoSalida)).toEqual([0, 2]);
+    expect((await readdir(dir)).filter(f => f.endsWith('.json'))).toHaveLength(2);
+    comprobarDiagnostico(pendiente);
+    for (const r of lote.informes) {
+      comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, r.replica - 1);
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+// Sonda de coordinación en ef525e88. Se fija también el reloj de entrada.
+const historico = {
+  juez: 'juez-v3', bateria: 'casos',
+  sha256Bateria: '766e0be31a92c3e1dc6662af06975f71c316a3693c79464108c8daef675a9261',
+  sha256Fixtures: 'e068efebaa9be60a2a97a6ec75d09dce2fd44be329c0c347fada57b08376454e',
+  fuente: 'fixtures', revisionGit: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', umbral: 0.3, modelo: 'sin-modelo',
+  sha256CambiosGit: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  esfuerzoRedactor: 'medium', verificador: true, implicacion: false, concurrencia: 1,
+  fecha: '2026-12-16', inicio: '2026-12-16T19:34:18.914Z',
+  lote: '2026-12-16T19-34-18.914Z-63fdd287-8a6b-421c-8f11-91766045e4d5', replica: 1, replicas: 1,
+  archivo: '2026-12-16T19-34-18.914Z-63fdd287-8a6b-421c-8f11-91766045e4d5-r1.json',
+  huellaConfiguracion: 'f303987cd1003fbe715cad8e8e1959b22c7ff75ff43de8d8174ef40f5eca1f60',
+  respuestas: [{
+    caseId: 'ejemplo-lau-9', kind: 'abstention', reason: 'llm_no_disponible', text: 'prueba',
+    causaTecnica: { sitio: 'verificador_invalido', clase: 'salida_invalida', estadoHttp: null },
+    intentos: [], candidatas: [], candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [],
+    reintentos: 0, duracionMs: 0, veredictoVerificador: null,
+  }],
+  erroresPipeline: [], reintentos: 0,
+  veredictos: [{
+    caseId: 'ejemplo-lau-9', p0: [], ejes: { citas: 0, literalidad: 2, version: 2, abstencion: 0, contenido: 0 },
+    citasEmitidas: 0, abstencion: 'llm_no_disponible', citasCorrectas: 0, aprobado: false,
+  }],
+  resumen: {
+    total: 1, respondibles: 1, aprobados: 0, cobertura: 0, p0: 0, abstencionesCorrectas: 0,
+    abstencionesIndebidas: 0, erroresTecnicos: 1, sinVeredicto: [], tasaCitasCorrectas: 0,
+    vigenciaFalsa: 0, canarioAprobado: false, v1Aprobada: false, aprobadoDesarrollo: false,
+    tecnicas: 1, reintentos: 0, abstencionesPorMotivo: {
+      sin_evidencia: 0, auditoria: 0, fecha_por_precisar: 0, llm_no_disponible: 1, fuente_no_disponible: 0, presupuesto: 0,
+    },
+    codigoSalida: 2, duracionMedianaMs: 0, duracionP95Ms: 0,
+  },
+  rechazados: [], deriva: [],
+};
+
+function normalizarInforme(texto: string) {
+  const informe = JSON.parse(texto);
+  delete informe.diagnosticoVerificador;
+  expect(typeof informe.lote).toBe('string');
+  expect(informe.lote.startsWith(informe.inicio.replaceAll(':', '-') + '-')).toBe(true);
+  expect(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u.test(informe.lote.slice(25))).toBe(true);
+  expect(informe.archivo === informe.lote + '-r1.json').toBe(true);
+  informe.lote = historico.lote;
+  informe.archivo = historico.archivo;
+  for (const [obj, campo] of [
+    [informe.respuestas[0], 'duracionMs'], [informe.resumen, 'duracionMedianaMs'], [informe.resumen, 'duracionP95Ms'],
+  ] as const) {
+    expect(Object.hasOwn(obj, campo) && Number.isSafeInteger(obj[campo]) && obj[campo] >= 0).toBe(true);
+    obj[campo] = 0;
+  }
+  return informe;
+}
+
+function conCausa(causaTecnica: unknown): FinalAnswer {
+  return { ...abstencion('llm_no_disponible'), message: 'prueba', causaTecnica } as FinalAnswer;
+}
+
+test('describirRespuesta lee el detalle de la abstención en orden histórico', () => {
+  const lecturas: string[] = [];
+  const respuesta: FinalAnswer = {
+    get kind() { lecturas.push('kind'); return 'abstention' as const; },
+    get reason() { lecturas.push('reason'); return 'auditoria' as const; },
+    get message() { lecturas.push('message'); return 'original'; },
+    get causaTecnica() { lecturas.push('causaTecnica'); return undefined; },
+    get tried() { lecturas.push('tried'); return []; },
+    get candidates() { lecturas.push('candidates'); return []; },
+    get notices(): never { throw new Error('lectura ajena al detalle'); },
+  };
+  expect(describirRespuesta('c', respuesta)).toStrictEqual({
+    caseId: 'c', kind: 'abstention', reason: 'auditoria', text: 'original', intentos: [], candidatas: [],
+  });
+  expect(lecturas).toEqual(['kind', 'kind', 'reason', 'message', 'causaTecnica', 'tried', 'candidates']);
+});
+
+test('describirRespuesta no consulta la causa de una respuesta normal', () => {
+  const respuesta = answerFromDraft(casoMuestra(0).borrador_oro, [evidencia('E1')], 0.3);
+  Object.defineProperty(respuesta, 'causaTecnica', {
+    get() { throw new Error('lectura de causa en una respuesta normal'); },
+  });
+  expect(describirRespuesta('c', respuesta).kind).toBe('answer');
+});
+
+async function publicarAbstencion(respuesta: FinalAnswer, etapa?: 'busqueda') {
+  const { dir, opciones } = await prepararEvaluacion(JSON.stringify(casoMuestra(0)));
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, etapa, crearRunQuestion: () => async () => respuesta });
+    return await readFile(join(dir, informe.archivo), 'utf8');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+test('auditoría publica el mensaje original aunque la lectura de la causa lo cambie', async () => {
+  let lecturas = 0;
+  const texto = await publicarAbstencion({
+    kind: 'abstention', reason: 'auditoria', tried: [], candidates: [], notices: [],
+    get message() { return lecturas ? 'nuevo' : 'original'; },
+    get causaTecnica() { lecturas++; return undefined; },
+  });
+  expect(lecturas).toBe(1);
+  expect(JSON.parse(texto).respuestas[0].text).toBe('original');
+  comprobarDiagnostico(texto);
+});
+
+for (const etapa of [undefined, 'busqueda'] as const) {
+  for (const kind of ['abstention', 'answer', undefined] as const) {
+    const pareja = { sitio: 'verificador_invalido', clase: 'salida_invalida', estadoHttp: null };
+    const otra = { ...pareja, clase: 'otra' };
+    test.each([
+      ['directa', pareja, pareja, 1],
+      ['toJSON', { toJSON: () => pareja }, pareja, 1],
+      ['nula', null, null, 0],
+      ['otra clase', otra, otra, 0],
+      ['omitida', undefined, undefined, 0],
+    ] as const)(`concilia la pareja publicada en ${etapa ?? 'ordinaria'} con kind ${kind} y causa %s`,
+      async (_, causa, publicada, parejas) => {
+        let lecturas = 0;
+        const respuesta = conCausa(causa);
+        Object.defineProperty(respuesta, 'kind', {
+          get: () => ++lecturas === 3 ? kind : 'abstention',
+        });
+        const { respuestas, diagnosticoVerificador } = JSON.parse(await publicarAbstencion(respuesta, etapa));
+        expect(respuestas).toHaveLength(1);
+        expect(Object.hasOwn(respuestas[0], 'kind')).toBe(kind !== undefined);
+        expect(respuestas[0].kind).toBe(kind);
+        expect(Object.hasOwn(respuestas[0], 'causaTecnica')).toBe(publicada !== undefined);
+        expect(respuestas[0].causaTecnica).toStrictEqual(publicada);
+        let esperado = 0;
+        for (const detalle of respuestas) {
+          if (!Object.hasOwn(detalle, 'causaTecnica')) continue;
+          const c = detalle.causaTecnica;
+          if (c != null && Object.hasOwn(c, 'sitio') && c.sitio === 'verificador_invalido'
+            && Object.hasOwn(c, 'clase') && c.clase === 'salida_invalida') esperado++;
+        }
+        expect(esperado).toBe(parejas);
+        expect(diagnosticoVerificador).toStrictEqual({
+          json_ilegible: 0, esquema_invalido: 0, indeterminado: esperado,
+        });
+      });
+  }
+
+  test.each([
+    ['ausente', abstencion('llm_no_disponible'), undefined],
+    ['undefined', conCausa(undefined), undefined],
+    ['null directo', conCausa(null), null],
+    ['null proyectado', conCausa({ toJSON: () => null }), null],
+    ['omitida al proyectar', conCausa({ toJSON: () => undefined }), undefined],
+  ] as const)(`causa %s en evaluación ${etapa ?? 'ordinaria'}`, async (_, respuesta, publicada) => {
+    const texto = await publicarAbstencion(respuesta, etapa);
+    const { respuestas, resumen, veredictos, erroresPipeline } = JSON.parse(texto);
+    expect(erroresPipeline).toEqual([]);
+    expect(Object.hasOwn(respuestas[0], 'causaTecnica')).toBe(publicada !== undefined);
+    expect(respuestas[0].causaTecnica).toBe(publicada);
+    expect(resumen).toMatchObject({ total: 1, tecnicas: 1, erroresTecnicos: 1, reintentos: 0, codigoSalida: 2 });
+    if (etapa) {
+      expect(resumen.peticionesGrandesRechazadas).toBe(0);
+      expect(veredictos).toEqual([]);
+    } else {
+      expect(veredictos).toEqual(historico.veredictos);
+    }
+    comprobarDiagnostico(texto);
+  });
+}
+
+test.each([[95_000, 0], [95_001, 1]])('búsqueda resume el corte de %i antes de publicar la pareja', async (entradaEstimada, rechazadas) => {
+  const publicada = { ...pareja, estadoHttp: null };
+  const toJSON = vi.fn(() => publicada);
+  const texto = await publicarAbstencion(conCausa({
+    sitio: 'etapa_busqueda', clase: 'etapa_parcial', entradaEstimada, toJSON,
+  }), 'busqueda');
+  const { respuestas, resumen } = JSON.parse(texto);
+  expect(toJSON.mock.calls).toEqual([['causaTecnica']]);
+  expect(resumen).toMatchObject({ tecnicas: 0, erroresTecnicos: 0, peticionesGrandesRechazadas: rechazadas });
+  expect(respuestas[0].causaTecnica).toStrictEqual(publicada);
+  comprobarDiagnostico(texto, 0, 0, 1);
+});
+
+test('una lectura de clase concilia el archivo completo con la sonda histórica', async () => {
+  const { dir, opciones } = await prepararEvaluacion(JSON.stringify(casoMuestra(0)));
+  let clases = 0;
+  let causas = 0;
+  let sitios = 0;
+  const causa = Object.freeze({
+    get sitio() { sitios++; return 'verificador_invalido'; },
+    get clase() { return ++clases === 1 ? 'salida_invalida' : 'otra'; }, estadoHttp: null,
+  });
+  const respuesta = Object.defineProperty(conCausa(undefined), 'causaTecnica', {
+    get() { causas++; return causa; },
+  });
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, ahora: () => new Date(historico.inicio),
+      crearRunQuestion: () => async () => respuesta });
+    const texto = await readFile(join(dir, informe.archivo), 'utf8');
+    expect(clases).toBe(1);
+    // corregirFalloFuente consulta sitio antes de la proyección.
+    expect([causas, sitios]).toEqual([2, 2]);
+    comprobarDiagnostico(texto, 0, 0, 1);
+    const anterior = normalizarInforme(texto);
+    expect(isDeepStrictEqual(anterior, historico)).toBe(true);
+    delete anterior.respuestas[0].causaTecnica.estadoHttp;
+    expect(isDeepStrictEqual(anterior, historico)).toBe(false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+const pareja = { sitio: 'verificador_invalido', clase: 'salida_invalida' };
+test('concilia solo la pareja propia publicada y conserva omisión, null y campos de cota', async () => {
+  const claves: string[] = [];
+  function proyectar(valor: unknown) {
+    return Object.freeze({ ...pareja, toJSON(clave: string) { claves.push(clave); return valor; } });
+  }
+  const cota = { entradaEstimada: 123, limite: 95_000, tokensEntrada: 107, estadoHttp: 429 };
+  const causas = [
+    Object.assign(Object.create({ sitio: pareja.sitio }), { clase: pareja.clase }),
+    Object.assign(Object.create({ clase: pareja.clase }), { sitio: pareja.sitio }),
+    Object.defineProperty({ ...pareja }, 'sitio', { enumerable: false }),
+    Object.defineProperty({ ...pareja }, 'clase', { enumerable: false }),
+    { toJSON: proyectar(pareja).toJSON }, proyectar({ ...pareja, sitio: 'otra' }), proyectar(undefined),
+    proyectar(null), null, undefined, { ...pareja, ...cota, ausente: undefined }, proyectar('texto'),
+  ];
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(causas.length));
+  let i = 0;
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => conCausa(causas[i++]) });
+    const texto = await readFile(join(dir, informe.archivo), 'utf8');
+    comprobarDiagnostico(texto, 0, 0, 2);
+    expect(claves).toEqual(Array(5).fill('causaTecnica'));
+    const publicados = JSON.parse(texto).respuestas.map((r: object) =>
+      Object.hasOwn(r, 'causaTecnica') ? Reflect.get(r, 'causaTecnica') : 'omitida');
+    expect(isDeepStrictEqual(publicados, [
+      { clase: pareja.clase }, { sitio: pareja.sitio }, { clase: pareja.clase }, { sitio: pareja.sitio },
+      pareja, { ...pareja, sitio: 'otra' }, 'omitida', null, null, 'omitida', { ...pareja, ...cota }, 'texto',
+    ])).toBe(true);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('pendiente y definitivo comparten la proyección aunque el llamante mute la causa', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  const claves: string[] = [];
+  const causa = { ...pareja, toJSON(k: string) { claves.push(k); return this; } };
+  const respuesta = { ...abstencion('sin_evidencia'), causaTecnica: causa } as unknown as FinalAnswer;
+  let n = 0;
+  let pendiente = '';
+  try {
+    const lote = await ejecutarReplicas({ ...opciones, crearRunQuestion: () => async () => {
+      if (++n === 1) return respuesta;
+      pendiente = JSON.stringify(leerPendientes(dir)[0]);
+      causa.clase = 'otra';
+      return terminal('otra');
+    } }, 3);
+    expect(n).toBe(2);
+    expect(claves).toEqual(['causaTecnica']);
+    expect(Reflect.get(respuesta, 'causaTecnica') === causa).toBe(true);
+    comprobarDiagnostico(pendiente, 0, 0, 1);
+    for (const r of lote.informes) {
+      comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, 0, r.replica === 1 ? 1 : 0);
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('fuente y resumen de búsqueda usan la causa original antes de proyectarla', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  const claves: string[] = [];
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, etapa: 'busqueda',
+      boe: { connector: fixtures.createFixtureConnector(dirFixtures), consultas: [], bloqueo: () => undefined,
+        falloTransitorio: () => true },
+      crearRunQuestion: () => async () => conCausa({
+        sitio: 'etapa_busqueda', clase: 'etapa_parcial', entradaEstimada: 99_000,
+        toJSON(k: string) { claves.push(k); return pareja; },
+      }),
+    });
+    expect(claves).toEqual(['causaTecnica']);
+    expect(informe.resumen).toMatchObject({ tecnicas: 0, peticionesGrandesRechazadas: 1, reintentos: 0 });
+    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 0, 0, 1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('un fallo de proyección impide publicar y no se convierte en error del pipeline', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  const fallo = new Error('proyección');
+  try {
+    await expect(ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () =>
+      conCausa({ toJSON() { throw fallo; } }) })).rejects.toMatchObject({ cause: fallo });
+    expect((await readdir(dir)).some(f => f.endsWith('.json'))).toBe(false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+function planVerificador(caso: ReturnType<typeof casoMuestra>) {
+  return JSON.stringify({
+    standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
+    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }],
+    keyTerms: ['duración', 'arrendamiento'],
+  });
+}
+
+test('el limitador conserva el informe histórico, lee then una vez y nunca registra la salida ni la excepción', async () => {
+  const caso = casoMuestra(0);
+  const { dir, opciones } = await prepararEvaluacion(JSON.stringify(caso));
+  const plan = planVerificador(caso);
+  const consola = (['error', 'warn', 'log', 'info', 'debug'] as const).map(metodo =>
+    vi.spyOn(console, metodo).mockImplementation(() => {}));
+  const validar = vi.spyOn(VerificacionSchema, 'safeParse');
+  const historicos = new Set<string>();
+  const textos: string[] = [];
+  try {
+    for (const raw of ['{' + marcaPrivada, JSON.stringify({ [marcaPrivada]: true }), 'null', salidaValida]) {
+      if (raw === 'null') validar.mockImplementationOnce(() => {
+        throw Object.assign(new SyntaxError(marcaPrivada), { name: marcaPrivada });
+      });
+      let lecturas = 0;
+      const complete = vi.fn<LlmProvider['complete']>().mockResolvedValueOnce(plan).mockImplementationOnce(() => ({
+        get then() {
+          if (++lecturas > 1) throw new Error(marcaPrivada);
+          return (resolver: (s: string) => void) => resolver(raw);
+        },
+      } as unknown as Promise<string>));
+      const llm = limitarModeloEval({ complete }, 'fixture', async () => 1);
+      const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: (hoy, connector) => createRunQuestion({
+        llm, connectors: [connector], today: () => hoy, failedRatioThreshold: 0.3, maxEvidence: 8, verificador: true,
+      }) });
+      expect(complete.mock.calls.length).toBe(2);
+      expect(lecturas).toBe(1);
+      const texto = await readFile(join(dir, informe.archivo), 'utf8');
+      if (raw === salidaValida) {
+        comprobarDiagnostico(texto);
+        expect(informe.respuestas[0]?.veredictoVerificador).toBe(false);
+        continue;
+      }
+      textos.push(texto);
+      historicos.add(JSON.stringify(normalizarInforme(texto)));
+    }
+    // Dos candidatos inválidos y la validación independiente del éxito en limitador y pipeline.
+    expect(validar.mock.calls.length).toBe(4);
+    expect(historicos.size).toBe(1);
+    expect(consola.some(c => c.mock.calls.length > 0)).toBe(false);
+    comprobarDiagnostico(textos[0]!, 1);
+    comprobarDiagnostico(textos[1]!, 0, 1);
+    comprobarDiagnostico(textos[2]!, 0, 0, 1);
+  } finally {
+    for (const c of consola) c.mockRestore();
+    validar.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test.each([
   { sitio: 'cota_entrada', clase: 'tokens_contados', llamadas: 1 },
   { sitio: 'contador_tokens', clase: 'Error', llamadas: 1 },
@@ -1260,13 +1732,8 @@ test.each([
   { sitio: 'implicacion_invalida', clase: 'salida_invalida', llamadas: 3 },
 ])('el informe conserva la causa técnica $sitio del envoltorio', async ({ sitio, clase, llamadas }) => {
   const caso = casoMuestra(0);
-  const plan = {
-    standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
-    normasCandidatas: [], searches: [{ source: 'boe', tituloWords: ['arrendamientos'], textoPhrases: [] }],
-    keyTerms: ['duración', 'arrendamiento'],
-  };
   const complete = vi.fn<LlmProvider['complete']>()
-    .mockResolvedValueOnce(JSON.stringify(plan))
+    .mockResolvedValueOnce(planVerificador(caso))
     .mockResolvedValueOnce(sitio === 'verificador_invalido' ? '{' : caso.borrador_oro)
     .mockResolvedValueOnce('{');
   const limitado = limitarModeloEval({ complete }, 'fixture', async () => {
@@ -1289,7 +1756,9 @@ test.each([
   try {
     const { archivo } = await resultado;
     expect(complete).toHaveBeenCalledTimes(llamadas);
-    expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
+    const texto = await readFile(join(dir, archivo), 'utf8');
+    comprobarDiagnostico(texto, sitio === 'verificador_invalido' ? 1 : 0);
+    expect(JSON.parse(texto)).toMatchObject({
       respuestas: [{ caseId: caso.id, kind: 'abstention', reason: 'llm_no_disponible', causaTecnica: {
         sitio, clase, estadoHttp: null, ...(sitio === 'cota_entrada' && { tokensEntrada: 95_001, limite: 95_000 }),
       } }],

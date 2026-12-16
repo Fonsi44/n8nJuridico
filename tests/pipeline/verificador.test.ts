@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { parseIsoDate, type Evidence } from '../../src/domain/types';
 import type { LlmProvider } from '../../src/llm/provider';
 import { createFakeProvider } from '../../src/llm/fake';
-import { parseVerificacion, VERIFICACION_JSON_SCHEMA, VERIFIER_SYSTEM, verificarEvidencia } from '../../src/pipeline/verificador';
+import { analizarVerificacion, VerificacionSchema, parseVerificacion, VERIFICACION_JSON_SCHEMA, VERIFIER_SYSTEM, verificarEvidencia } from '../../src/pipeline/verificador';
 import { parseMetadata } from '../../src/sources/boe/parse';
 
 const norma = parseMetadata(JSON.parse(readFileSync(new URL('../fixtures/boe/lau-metadatos.json', import.meta.url), 'utf8')));
@@ -37,6 +37,66 @@ test('el esquema de la API queda cerrado y exige los cuatro campos', () => {
   expect(VERIFICACION_JSON_SCHEMA.required).toEqual(expect.arrayContaining(Object.keys(veredicto)));
   expect(VERIFICACION_JSON_SCHEMA).toHaveProperty('properties.refs.items.type', 'string');
   expect(VERIFICACION_JSON_SCHEMA).toHaveProperty('properties.fragmento.type', 'string');
+});
+
+test('analiza una vez cada paso y conserva la proyección histórica sin exponer la entrada', () => {
+  const invalida = { ok: false, motivo: 'esquema_invalido' };
+  const negativo = { ...veredicto, responde: false, refs: [], fragmento: '' };
+  for (const [raw, esperado] of [
+    ['{', { ok: false, motivo: 'json_ilegible' }],
+    ['{}', invalida], ['null', invalida],
+    [JSON.stringify({ ...veredicto, responde: 1 }), invalida],
+    [JSON.stringify({ ...veredicto, clavePrivada: true }), invalida],
+    [JSON.stringify(veredicto), { ok: true, data: veredicto }],
+    [JSON.stringify(negativo), { ok: true, data: negativo }],
+  ] as const) {
+    for (const proyectar of [false, true]) {
+      const leer = vi.spyOn(JSON, 'parse');
+      const validar = vi.spyOn(VerificacionSchema, 'safeParse');
+      try {
+        const obtenido = proyectar ? parseVerificacion(raw) : analizarVerificacion(raw);
+        const lecturas = [leer.mock.calls.length, validar.mock.calls.length];
+        expect(lecturas).toEqual([1, raw === '{' ? 0 : 1]);
+        const valor = proyectar ? ('data' in esperado ? esperado.data : null) : esperado;
+        expect(JSON.stringify(obtenido) === JSON.stringify(valor)).toBe(true);
+      } finally {
+        leer.mockRestore();
+        validar.mockRestore();
+      }
+    }
+  }
+});
+
+test('solo clasifica SyntaxError del JSON sobre cadena y no inspecciona excepciones opacas', () => {
+  const opaco = Proxy.revocable({}, {});
+  opaco.revoke();
+  let lecturas = 0;
+  const error = new Proxy(new SyntaxError(), { get() { lecturas++; throw new Error(); } });
+  for (const fallo of [opaco.proxy, new TypeError(), error]) {
+    const validar = vi.spyOn(VerificacionSchema, 'safeParse').mockImplementation(() => { throw fallo; });
+    try {
+      expect(analizarVerificacion('{}')).toEqual({ ok: false, motivo: 'indeterminado' });
+      expect(parseVerificacion('{}')).toBeNull();
+    } finally { validar.mockRestore(); }
+    const leer = vi.spyOn(JSON, 'parse').mockImplementationOnce(() => { throw fallo; });
+    try {
+      const motivo = fallo === error ? 'json_ilegible' : 'indeterminado';
+      expect(analizarVerificacion('{}')).toEqual({ ok: false, motivo });
+    } finally { leer.mockRestore(); }
+  }
+  expect(lecturas).toBe(0);
+  expect(analizarVerificacion(undefined as unknown as string)).toEqual({ ok: false, motivo: 'indeterminado' });
+});
+
+test('mantiene la validación del literal y de E9 después de aceptar el esquema', async () => {
+  for (const ref of ['E2', 'E9']) {
+    const raw = JSON.stringify({ ...veredicto, refs: [ref] });
+    expect(analizarVerificacion(raw).ok).toBe(true);
+    const resultado = await verificarEvidencia(createFakeProvider(() => raw), pregunta, evidencia);
+    expect(resultado).toEqual(ref === 'E2'
+      ? { responde: true, evidencia: [{ ...evidencia[1], ref: 'E1' }] }
+      : { responde: false, evidencia: [] });
+  }
 });
 
 test('parsea una verificación completa', () => {

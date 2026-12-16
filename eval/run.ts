@@ -16,7 +16,7 @@ import { proyectarEvidencia } from '../src/pipeline/contrato';
 import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
-import { parseVerificacion, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
+import { analizarVerificacion, type MotivoVerificacionInvalida, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
 import { SourceUnavailableError, type SourceConnector } from '../src/sources/types';
 import { createFixtureConnector, leerBloquesDeControl, leerFixtures } from './fixtures';
 import { answerFromDraft, coincideArticulo, judge, summarize, validateCase, type Verdict } from './judge';
@@ -39,7 +39,12 @@ class FalloBoeTransitorio extends Error {}
 class LecturaBoeAusente extends Error {}
 
 // El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
-const intentoBoe = new AsyncLocalStorage<{ transitorio: boolean; caseId: string }>();
+const intentoBoe = new AsyncLocalStorage<{
+  transitorio: boolean;
+  caseId: string;
+  verificaciones: number;
+  primerFallo?: MotivoVerificacionInvalida;
+}>();
 
 interface BoeEvaluacion {
   connector: SourceConnector;
@@ -157,8 +162,14 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens
 }
 
 async function comprobarSalida(peticion: Peticion, salida: string): Promise<string> {
-  if (peticion.system === VERIFIER_SYSTEM && parseVerificacion(salida) === null) {
-    throw falloModeloEval('El verificador devolvió una salida inválida', { sitio: 'verificador_invalido', clase: 'salida_invalida' });
+  if (peticion.system === VERIFIER_SYSTEM) {
+    const resultado = analizarVerificacion(salida);
+    const intento = intentoBoe.getStore();
+    if (intento) intento.verificaciones++;
+    if (!resultado.ok) {
+      if (intento) intento.primerFallo ??= resultado.motivo;
+      throw falloModeloEval('El verificador devolvió una salida inválida', { sitio: 'verificador_invalido', clase: 'salida_invalida' });
+    }
   }
   if (peticion.system === IMPLICACION_SYSTEM) {
     // Reutiliza el contrato de implicación sobre la respuesta ya pagada.
@@ -434,9 +445,13 @@ async function validarBateria(
 export function describirRespuesta(caseId: string, respuesta: FinalAnswer) {
   if (respuesta.kind === 'abstention') {
     // Búsquedas y normas candidatas: sin ellas no se distingue un fallo del cableado de uno de la búsqueda en vivo.
-    return {
+    const detalle = {
       caseId, kind: respuesta.kind, reason: respuesta.reason, text: respuesta.message,
-      ...(respuesta.causaTecnica && { causaTecnica: respuesta.causaTecnica }),
+    };
+    const causaTecnica = respuesta.causaTecnica;
+    return {
+      ...detalle,
+      ...(causaTecnica !== undefined && { causaTecnica }),
       intentos: respuesta.tried.map(({ source, terms }) => `${source}: ${terms}`),
       candidatas: respuesta.candidates.map(({ id }) => id),
     };
@@ -559,6 +574,7 @@ type TrazaBusqueda = {
 
 type Tiempos = { reintentos: number; duracionMs: number };
 type ResultadoCaso = Tiempos & {
+  motivoVerificador?: MotivoVerificacionInvalida;
   detalle?: ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & { veredictoVerificador: boolean | null };
   veredicto?: Verdict;
   error?: Incidencia & Tiempos;
@@ -576,7 +592,9 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
   const ejecutar = reintentar(opciones, progreso, () => repetir);
   try {
     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
-    const { respuesta, traza } = await ejecutar(() => intentoBoe.run({ transitorio: false, caseId: c.id }, async () => {
+    const { respuesta, traza, motivoVerificador } = await ejecutar(() => intentoBoe.run({
+      transitorio: false, caseId: c.id, verificaciones: 0,
+    }, async () => {
       boe?.reiniciarFallo?.();
       const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
       const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
@@ -590,7 +608,10 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
       const asistida = corregirFalloFuente(final, boe);
       repetir = boe !== undefined && boe.bloqueo() === undefined
         && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
-      return { respuesta: asistida, traza };
+      // Solo una observación permite atribuir el fallo a esta respuesta.
+      const intento = intentoBoe.getStore()!;
+      const motivoVerificador = intento.verificaciones === 1 ? intento.primerFallo : undefined;
+      return { respuesta: asistida, traza, motivoVerificador };
     }));
     const medicion = tiempos();
     const detalle = {
@@ -599,10 +620,10 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
     };
     const bloqueo = bloqueoPropio();
     if (bloqueo !== undefined) {
-      return { ...medicion, detalle: etapa ? detalle : undefined,
+      return { ...medicion, motivoVerificador, detalle: etapa ? detalle : undefined,
         corteBoe: { ...medicion, caseId: c.id, motivo: `BOE respondió HTTP ${bloqueo}` } };
     }
-    return { ...medicion, detalle, veredicto: etapa ? undefined : judge(c, respuesta) };
+    return { ...medicion, motivoVerificador, detalle, veredicto: etapa ? undefined : judge(c, respuesta) };
   } catch (error) {
     const incidencia = { caseId: c.id, motivo: error instanceof Error ? error.message : String(error), ...tiempos() };
     if (bloqueoPropio() !== undefined) return { ...incidencia, corteBoe: incidencia };
@@ -634,6 +655,7 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
   }
   await Promise.all(Array.from({ length: Math.min(opciones.concurrencia ?? 1, validos.length) }, trabajar));
   return {
+    casos,
     veredictos: casos.flatMap(c => c.veredicto ?? []),
     respuestas: casos.flatMap(c => c.detalle ?? []),
     erroresPipeline: casos.flatMap(c => c.error ?? []),
@@ -641,6 +663,40 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
     duraciones: resumirDuraciones(casos.map(c => c.duracionMs)),
     corteBoe,
   };
+}
+
+function esFalloVerificador(causa: { sitio?: unknown; clase?: unknown } | null) {
+  return causa !== null && typeof causa === 'object'
+    && Object.hasOwn(causa, 'sitio') && Object.hasOwn(causa, 'clase')
+    && causa.sitio === 'verificador_invalido' && causa.clase === 'salida_invalida';
+}
+
+function tieneCausaPropia(detalle: object): detalle is { causaTecnica?: unknown } {
+  return Object.hasOwn(detalle, 'causaTecnica');
+}
+
+// Después del juez y del resumen, solo el detalle propio pasa a contener el JSON
+// que compartirán el pendiente y el definitivo. El contenedor da a toJSON su clave real.
+function proyectarCausas(casos: ResultadoCaso[], destino: string) {
+  const diagnostico = { json_ilegible: 0, esquema_invalido: 0, indeterminado: 0 };
+  for (const { detalle, motivoVerificador } of casos) {
+    if (!detalle || !tieneCausaPropia(detalle)) continue;
+    try {
+      const plano = JSON.parse(JSON.stringify({ causaTecnica: detalle.causaTecnica }));
+      if (!Object.hasOwn(plano, 'causaTecnica')) {
+        delete detalle.causaTecnica;
+        continue;
+      }
+      const causa = plano.causaTecnica;
+      detalle.causaTecnica = causa;
+      if (esFalloVerificador(causa)) {
+        diagnostico[motivoVerificador ?? 'indeterminado']++;
+      }
+    } catch (error) {
+      throw falloArchivo(destino, error);
+    }
+  }
+  return diagnostico;
 }
 
 function configuracionLote(opciones: Opciones, bateria: string, sha256Bateria: string, modelo: string, sha256Fixtures?: string) {
@@ -690,7 +746,7 @@ function etiquetaLote(bateria: string, replicas: number, aprobado: boolean) {
 function resumirBusqueda(resultados: Awaited<ReturnType<typeof evaluarCasos>>, total: number) {
   const fallos = resultados.respuestas.filter((respuesta) => respuesta.kind === 'abstention');
   const peticionesGrandesRechazadas = fallos.filter(({ causaTecnica }) =>
-    causaTecnica !== undefined && esCorteDeBusqueda(causaTecnica.sitio)
+    causaTecnica != null && esCorteDeBusqueda(causaTecnica.sitio)
     && 'entradaEstimada' in causaTecnica && Number(causaTecnica.entradaEstimada) > LIMITE_ENTRADA_TOKENS,
   ).length;
   const tecnicas = fallos.filter(({ reason, causaTecnica }) =>
@@ -780,14 +836,16 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
     }, corteBoe);
     const archivo = `${lote}${etapaArchivo}-r${replica}.json`;
     const consultasBoe = boe && [...consultasValidacion!, ...boe.consultas.slice(desde)];
+    const pendiente = archivo + '.pendiente';
+    const diagnosticoVerificador = proyectarCausas(resultados.casos, join(salidaDir, replicas > 1 ? pendiente : archivo));
     const informe = {
       ...config, concurrencia, fecha, inicio, lote, replica, replicas, archivo, huellaConfiguracion, estimacion: estimacionFinal, costeEur,
       respuestas: resultados.respuestas, erroresPipeline: resultados.erroresPipeline, reintentos: resultados.reintentos,
       veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
       duracionEstimadaSegundos, consultasBoe,
+      diagnosticoVerificador,
     };
     if (replicas > 1) {
-      const pendiente = archivo + '.pendiente';
       await guardarInforme(salidaDir, pendiente, {
         ...informe, resumen: { ...informe.resumen, ...etiquetaLote(bateria, replicas, false) },
       });
