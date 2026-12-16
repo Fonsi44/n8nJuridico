@@ -1,0 +1,202 @@
+diff --git a/docs/conocimiento/paginas/herramientas-contexto.md b/docs/conocimiento/paginas/herramientas-contexto.md
+index 3c56a17..4928795 100644
+--- a/docs/conocimiento/paginas/herramientas-contexto.md
++++ b/docs/conocimiento/paginas/herramientas-contexto.md
+@@ -1,7 +1,7 @@
+ ---
+ titulo: Ahorro de contexto: context-mode y graphify
+-fuentes: [herramientas/linea.mjs, https://code.claude.com/docs/en/statusline, .graphifyrc, .graphifyignore, lefthook.yml, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/CLI.md]
+-actualizado: 2026-12-14
++fuentes: [herramientas/consumo.mjs, herramientas/linea.mjs, https://code.claude.com/docs/en/statusline, .graphifyrc, .graphifyignore, lefthook.yml, /Users/fonsi/Documents/corpushonduras/00_CONTROL/coordinacion/CLI.md]
++actualizado: 2026-12-16
+ ---
+ 
+ ## context-mode (plugin `context-mode@context-mode` y CLI global, 2.2.20 el 14/12)
+@@ -16,8 +16,13 @@ actualizado: 2026-12-14
+ - **Code mode de Codex**: astra 6.3 y sol 6.2 trabajan en `code_mode_only` (el modelo escribe JavaScript que llama a
+   las herramientas, cargadas bajo demanda), el patrón de «code execution with MCP» de Anthropic. La regla 8f de los
+   encargos y la mesa piden agrupar órdenes en un bloque y filtrar dentro de él.
+-- **Consumo de Codex**: `node herramientas/consumo.mjs [--dia AAAA-MM-DD] [--desde HH:MM]`, por tipo de sesión. El
+-  14/12: 1.300 M de entrada, el 71 % del repo principal, con 121 k de contexto reenviado por llamada.
++- **Consumo de Codex** con `node herramientas/consumo.mjs [--dia AAAA-MM-DD] [--desde HH:MM]`, por tipo de sesión.
++  Sin hora suma los totales completos de los registros del día local elegido. Con hora lee las fechas de los
++  eventos de esos registros, cuenta las llamadas desde el corte local inclusive y resta el último acumulado
++  anterior al corte del último observado en el intervalo. Si la primera muestra fechada cae en el intervalo,
++  usa base cero y le atribuye el acumulado entero, que puede incluir consumo previo si la sesión empezó antes.
++  Las fechas ausentes o inválidas quedan fuera del cálculo temporal. Una sesión entra en el informe si tiene
++  llamadas o muestras acumuladas fechadas en el intervalo. Se conservan los metadatos de clasificación.
+ 
+ ## Línea de estado (`herramientas/linea.mjs`, `statusLine` en `.claude/settings.json`)
+ - Primera línea: modelo · rama · commits sin subir · contexto (tokens y % hasta la compactación automática,
+diff --git a/herramientas/consumo.mjs b/herramientas/consumo.mjs
+index b470b9f..ea90c1e 100644
+--- a/herramientas/consumo.mjs
++++ b/herramientas/consumo.mjs
+@@ -19,15 +19,17 @@ const hoy = new Date();
+ const dia = valor("--dia") ?? `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
+ if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) { console.error("--dia debe ser AAAA-MM-DD"); process.exit(2); }
+ const desde = valor("--desde");
+-if (desde && !/^\d{2}:\d{2}$/.test(desde)) { console.error("--desde debe ser HH:MM"); process.exit(2); }
++const corte = desde === undefined ? undefined : Date.parse(`${dia}T${desde}:00`);
++if (args.includes("--desde") && (!/^\d{2}:\d{2}$/.test(desde ?? "") || !Number.isFinite(corte))) {
++  console.error("--desde debe ser HH:MM");
++  process.exit(2);
++}
+ const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+ const dir = path.join(os.homedir(), ".codex", "sessions", ...dia.split("-"));
+-const corte = desde ? new Date(`${dia}T${desde}:00`).getTime() : 0;
+ const sesiones = [];
+ for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl")) : []) {
+   const ruta = path.join(dir, f);
+-  if (fs.statSync(ruta).mtimeMs < corte) continue;
+-  const s = resumirSesion(fs.readFileSync(ruta, "utf8").split("\n"));
++  const s = resumirSesion(fs.readFileSync(ruta, "utf8").split("\n"), corte);
+   if (s) sesiones.push({ ...s, clase: clasificarSesion(s, raiz) });
+ }
+ const m = (n) => (n / 1e6).toFixed(1) + " M";
+diff --git a/herramientas/lib/consumo.mjs b/herramientas/lib/consumo.mjs
+index 3bc5e0b..97abe23 100644
+--- a/herramientas/lib/consumo.mjs
++++ b/herramientas/lib/consumo.mjs
+@@ -3,21 +3,32 @@ import path from "node:path";
+ 
+ const LLAMADAS = new Set(["function_call", "custom_tool_call", "local_shell_call"]);
+ 
+-/** Resumen de una sesión de Codex a partir de las líneas de su rollout; null si no consumió nada. */
+-export function resumirSesion(lineas) {
+-  let cwd = "", modelo = "", esfuerzo = "", total = null, llamadas = 0;
++/** Resume el rollout completo o la actividad desde un corte inclusivo en milisegundos. */
++export function resumirSesion(lineas, corte) {
++  let cwd = "", modelo = "", esfuerzo = "", base, total, llamadas = 0;
+   for (const l of lineas) {
+     let j;
+     try { j = JSON.parse(l); } catch { continue; }
+     const p = j.payload ?? {};
+     if (j.type === "session_meta") cwd = p.cwd ?? cwd;
+     if (j.type === "turn_context") { modelo = p.model ?? modelo; esfuerzo = p.effort ?? esfuerzo; }
+-    if (p.type === "token_count" && p.info?.total_token_usage) total = p.info.total_token_usage;
++    const acumulado = p.type === "token_count" ? p.info?.total_token_usage : undefined;
++    if (corte !== undefined) {
++      if (typeof j.timestamp !== "string") continue;
++      const fecha = Date.parse(j.timestamp);
++      if (Number.isNaN(fecha)) continue;
++      if (fecha < corte) {
++        if (acumulado) base = acumulado;
++        continue;
++      }
++    }
++    if (acumulado) total = acumulado;
+     if (j.type === "response_item" && LLAMADAS.has(p.type)) llamadas++;
+   }
+-  if (!total) return null;
+-  return { cwd, modelo, esfuerzo, entrada: total.input_tokens ?? 0, cacheada: total.cached_input_tokens ?? 0,
+-    salida: total.output_tokens ?? 0, llamadas };
++  if (!total && (corte === undefined || !llamadas)) return null;
++  const consumo = (campo) => total ? (total[campo] ?? 0) - (base?.[campo] ?? 0) : 0;
++  return { cwd, modelo, esfuerzo, entrada: consumo("input_tokens"), cacheada: consumo("cached_input_tokens"),
++    salida: consumo("output_tokens"), llamadas };
+ }
+ 
+ /** Clase de la sesión según su directorio: el repo principal, un worktree de encargo u otro proyecto. */
+diff --git a/herramientas/lib/consumo.test.mjs b/herramientas/lib/consumo.test.mjs
+index 44c1507..f2f5b80 100644
+--- a/herramientas/lib/consumo.test.mjs
++++ b/herramientas/lib/consumo.test.mjs
+@@ -1,8 +1,22 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
++import { execFileSync } from "node:child_process";
++import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
+ import { resumirSesion, clasificarSesion, agrupar } from "./consumo.mjs";
+ 
+ const linea = (o) => JSON.stringify(o);
++const muestra = (timestamp, input_tokens, cached_input_tokens, output_tokens) => linea({
++  timestamp, type: "event_msg", payload: { type: "token_count", info: {
++    total_token_usage: { input_tokens, cached_input_tokens, output_tokens },
++  } },
++});
++const llamada = (timestamp, type = "function_call") => linea({ timestamp, type: "response_item", payload: { type } });
++const antes = "2026-12-14T09:00:00Z";
++const corte = "2026-12-14T12:00:00Z";
++const despues = "2026-12-14T13:00:00Z";
++const corteMs = Date.parse(corte);
+ const sesion = (cwd, effort, entradas) => [
+   linea({ type: "session_meta", payload: { cwd } }),
+   linea({ type: "turn_context", payload: { model: "gpt-6.3-astra", effort } }),
+@@ -27,6 +41,74 @@ test("clasifica por directorio: repo principal, worktree de encargo u otro proye
+   assert.equal(clasificarSesion({ cwd: "/u/n8nJuridico-wt-catalogo-boe" }, raiz), "encargo");
+   assert.equal(clasificarSesion({ cwd: "/u/corpushonduras" }, raiz), "otro proyecto");
+ });
++test("resta el último acumulado previo y cuenta las llamadas desde el corte inclusive", () => {
++  const lineas = [
++    linea({ timestamp: antes, type: "session_meta", payload: { cwd: "/r" } }),
++    linea({ timestamp: antes, type: "turn_context", payload: { model: "modelo", effort: "medium" } }),
++    muestra("2026-12-14T08:00:00Z", 8e6, 5e6, 2e5),
++    muestra(antes, 9e6, 6e6, 4e5),
++    llamada(antes),
++    llamada(corte, "custom_tool_call"),
++    muestra(corte, 95e5, 65e5, 5e5),
++    llamada(despues, "local_shell_call"),
++    llamada(despues, "message"),
++    muestra(despues, 10e6, 67e5, 6e5),
++    llamada(undefined),
++    llamada("inválida"),
++    muestra(undefined, 20e6, 10e6, 8e5),
++    muestra("inválida", 30e6, 12e6, 9e5),
++  ];
++  const resumen = resumirSesion(lineas, corteMs);
++  assert.deepEqual(resumen, {
++    cwd: "/r", modelo: "modelo", esfuerzo: "medium", entrada: 1e6, cacheada: 7e5, salida: 2e5, llamadas: 2,
++  });
++  assert.equal(agrupar([{ ...resumen, clase: "principal" }]).principal.porLlamada, 5e5);
++  assert.deepEqual(resumirSesion(lineas), {
++    cwd: "/r", modelo: "modelo", esfuerzo: "medium", entrada: 30e6, cacheada: 12e6, salida: 9e5, llamadas: 5,
++  });
++});
++test("exige actividad fechada y usa base cero cuando falta un acumulado anterior", () => {
++  assert.equal(resumirSesion([muestra(antes, 9e6), llamada(antes), muestra(undefined, 10e6),
++    muestra("inválida", 10e6), llamada("inválida"), llamada(2027)], corteMs), null);
++  assert.deepEqual(resumirSesion([muestra(undefined, 9e6), muestra(corte, 1e6)], corteMs), {
++    cwd: "", modelo: "", esfuerzo: "", entrada: 1e6, cacheada: 0, salida: 0, llamadas: 0,
++  });
++  assert.deepEqual(resumirSesion([muestra(antes, 9e6, 6e6, 4e5), llamada(corte)], corteMs), {
++    cwd: "", modelo: "", esfuerzo: "", entrada: 0, cacheada: 0, salida: 0, llamadas: 1,
++  });
++});
++test("el CLI usa la hora local y los eventos de JSONL aunque el mtime sea anterior", () => {
++  const temporales = path.resolve("tmp_codex");
++  mkdirSync(temporales, { recursive: true });
++  const home = mkdtempSync(path.join(temporales, "consumo-"));
++  try {
++    const dir = path.join(home, ".codex", "sessions", "2026", "12", "14");
++    const ejecutable = fileURLToPath(new URL("../consumo.mjs", import.meta.url));
++    const raiz = path.dirname(path.dirname(ejecutable));
++    mkdirSync(dir, { recursive: true });
++    const cruzada = path.join(dir, "cruzada.jsonl");
++    writeFileSync(cruzada, [
++      linea({ timestamp: antes, type: "session_meta", payload: { cwd: raiz } }),
++      muestra(antes, 9e6, 6e6, 4e5), llamada(antes),
++      llamada(corte), muestra(corte, 10e6, 67e5, 6e5),
++    ].join("\n"));
++    utimesSync(cruzada, new Date(antes), new Date(antes));
++    writeFileSync(path.join(dir, "anterior.jsonl"), muestra(antes, 2e6, 0, 0));
++    writeFileSync(path.join(dir, "posterior.jsonl"), [muestra(despues, 2e6, 0, 3e5), llamada(despues)].join("\n"));
++    const cli = (...args) => execFileSync(process.execPath, [ejecutable, "--dia", "2026-12-14", ...args], {
++      encoding: "utf8", env: { ...process.env, HOME: home, TZ: "Europe/Madrid" },
++    });
++    const intervalo = cli("--desde", "13:00");
++    assert.match(intervalo, /desde las 13:00: 2 sesiones/);
++    assert.match(intervalo, /principal: 1 sesiones, entrada 1\.0 M, salida 0\.2 M, 1 llamadas, 1000 k por llamada/);
++    assert.match(intervalo, /otro proyecto: 1 sesiones, entrada 2\.0 M, salida 0\.3 M, 1 llamadas, 2000 k por llamada/);
++    const dia = cli();
++    assert.match(dia, /2026-12-14: 3 sesiones/);
++    assert.match(dia, /principal: 1 sesiones, entrada 10\.0 M, salida 0\.6 M, 2 llamadas, 5000 k por llamada/);
++  } finally {
++    rmSync(home, { recursive: true, force: true });
++  }
++});
+ 
+ test("agrupa por clase y calcula el contexto medio por llamada", () => {
+   const g = agrupar([

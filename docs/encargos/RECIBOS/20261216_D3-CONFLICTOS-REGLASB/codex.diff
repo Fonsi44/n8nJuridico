@@ -1,0 +1,87 @@
+diff --git a/web/lib/clientes/conflictos.ts b/web/lib/clientes/conflictos.ts
+index 80b4445..6cda33e 100644
+--- a/web/lib/clientes/conflictos.ts
++++ b/web/lib/clientes/conflictos.ts
+@@ -40,7 +40,7 @@ function incluido(a: Set<string>, b: Set<string>) {
+ 
+ function coincideNombre(a: Set<string>, b: Set<string>) {
+   const [menor, mayor] = a.size <= b.size ? [a, b] : [b, a];
+-  return (menor.size === mayor.size || menor.size >= 2) && incluido(menor, mayor);
++  return incluido(menor, mayor);
+ }
+ 
+ function coincideGrupo(a: Set<string>, valor: string | null) {
+diff --git a/web/pruebas/clientes-conflictos.test.ts b/web/pruebas/clientes-conflictos.test.ts
+index 6cb28e1..70d53cd 100644
+--- a/web/pruebas/clientes-conflictos.test.ts
++++ b/web/pruebas/clientes-conflictos.test.ts
+@@ -31,6 +31,11 @@ const positivos: [Interviniente, Interviniente[], string[]][] = [
+   [representante, [parte("Sol Prado", { papel: "contrario" })], ["nombre", "representante"]],
+   [parte("Eco", { documento: "01" }), [parte("Eco", { documento: "02" })], ["nombre"]],
+   [parte("Ángela Prado"), [parte("Prado Angela")], ["nombre"]],
++  // Un único término normalizado también basta si aparece entero en el otro nombre.
++  [parte("Sol"), [prado], ["nombre"]],
++  [prado, [parte("Sol")], ["nombre"]],
++  [prado, [parte("Sol Sol")], ["nombre"]],
++  [parte("Sól SOL SL"), [prado], ["nombre"]],
+   [parte("Ana Sol"), [parte("Ana Sol Mar")], ["nombre"]],
+   [parte("Ana Sol Mar"), [parte("Sol Ana")], ["nombre"]],
+   [parte("Ａna---Sol_Sol 27"), [parte("27 ANA SOL")], ["nombre"]],
+@@ -42,8 +47,8 @@ const positivos: [Interviniente, Interviniente[], string[]][] = [
+ const negativos: [Interviniente, Interviniente[]][] = [
+   [prado, []],
+   [prado, [parte("Sol Mar")]],
+-  [prado, [parte("Sol Sol")]],
+-  [parte("Sol"), [prado]],
++  [parte("Sol"), [parte("Prado Solana")]],
++  [parte("Prado Solana"), [parte("Sol")]],
+   [parte("Ana Sol Mar"), [parte("Ana Sol Luz")]],
+   [parte("Solana"), [parte("Sol")]],
+   [parte("Grupo Norte", { papel: "otro" }), [parte("Sur", { grupo: "Grupo Norte" })]],
+@@ -53,8 +58,10 @@ const negativos: [Interviniente, Interviniente[]][] = [
+   [parte("Sol 1"), [parte("Sol 2")]],
+   [representante, [porDocumento, porGrupo]],
+   [completa, [parte("Luna")]],
+-  ...["SL", "SA", "SLU"].map((forma): [Interviniente, Interviniente[]] =>
+-    [parte("Sol" + forma), [parte("Sol")]]),
++  ...["SL", "SA", "SLU"].flatMap((forma): [Interviniente, Interviniente[]][] => [
++    [parte("Sol" + forma), [parte("Sol")]],
++    [parte("Sol " + forma), [parte("Luna " + forma)]],
++  ]),
+   ...["0A1", "00_A1", "00+A1", "00:A1"].map((documento): [Interviniente, Interviniente[]] =>
+     [parte("Sol", { documento }), [porDocumento]]),
+ ];
+diff --git a/web/pruebas/clientes-revision.test.ts b/web/pruebas/clientes-revision.test.ts
+index 1dec33d..b6c9326 100644
+--- a/web/pruebas/clientes-revision.test.ts
++++ b/web/pruebas/clientes-revision.test.ts
+@@ -303,6 +303,29 @@ test("un miembro en dos despachos no ve ni incorpora antecedentes reservados o d
+   expect(await t.filas()).toHaveLength(1);
+ });
+ 
++test("una palabra completa de una ficha autorizada avisa por nombre y su cambio invalida la revisión", async () => {
++  const { cuenta, id, q, filas } = await caso();
++  const otro = await crearExpediente(cuenta, { nombre: "Archivo sintético" });
++  const pasado = { cuenta, expediente: otro.id };
++  const peticion = consulta(otro);
++  const anterior = await ficha(pasado, peticion, null, "Sol Prado");
++  const pedido: Consulta = {
++    ...q,
++    interviniente: { papel: "cliente", nombre: "Sol", documento: null, grupo: null },
++  };
++  const comprobar = () => respuesta(post(cuenta, id, { accion: "comprobar", ...pedido }), 200);
++
++  const vista = await comprobar();
++  expect(vista).toEqual({ aviso: posible("nombre"), revision: huella });
++
++  await ficha(pasado, peticion, anterior.version, "Solana Prado");
++  const actual = await comprobar();
++  expect(actual).toEqual({ aviso: obligatorio, revision: huella });
++  expect(actual.revision).not.toBe(vista.revision);
++  await respuesta(post(cuenta, id, { accion: "decidir", ...decidir(pedido, vista.revision) }), 409);
++  expect(await filas()).toHaveLength(0);
++}, 30_000);
++
+ test("antecedente autorizado antiguo y cerrado, cambios de versión y retirada de la asignación", async () => {
+   const t = await caso();
+   const m = await caso();

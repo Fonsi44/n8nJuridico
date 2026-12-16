@@ -1,0 +1,17 @@
+{
+  "tarjeta": "H06-PUERTOS",
+  "rama": "codex/h06-puertos",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/h06-puertos",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1800,
+  "segundos_despierto": 1800,
+  "lineas_diff": 151,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "bee723c378078bcdcecb40f5a19193eeaa99a699bd7608cb6e8bdecae7796cca",
+  "fin_utc": "2026-12-16T12:26:08.238Z"
+}

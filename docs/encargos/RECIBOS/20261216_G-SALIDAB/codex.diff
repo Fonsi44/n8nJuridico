@@ -1,0 +1,117 @@
+diff --git a/tests/salida/arquitectura.test.ts b/tests/salida/arquitectura.test.ts
+index 10da6c2..b2e292d 100644
+--- a/tests/salida/arquitectura.test.ts
++++ b/tests/salida/arquitectura.test.ts
+@@ -1,5 +1,5 @@
+ import { readdirSync, readFileSync } from 'node:fs';
+-import { join } from 'node:path';
++import { dirname, join } from 'node:path';
+ import ts from 'typescript';
+ import { expect, test } from 'vitest';
+ import { excepciones } from '../../src/salida/excepciones-transitorias';
+@@ -12,6 +12,29 @@ function esModulo(n: ts.StringLiteralLike) {
+   return padre.expression.kind === ts.SyntaxKind.ImportKeyword || padre.expression.getText() === 'require';
+ }
+ 
++function soloTipos(n: ts.StringLiteralLike) {
++  const padre = n.parent;
++  if (ts.isImportDeclaration(padre)) {
++    const clausula = padre.importClause;
++    const nombres = clausula?.namedBindings;
++    return clausula?.isTypeOnly || (!clausula?.name && nombres && ts.isNamedImports(nombres)
++      && nombres.elements.length > 0 && nombres.elements.every(e => e.isTypeOnly));
++  }
++  if (ts.isExportDeclaration(padre)) {
++    const nombres = padre.exportClause;
++    return padre.isTypeOnly || (nombres && ts.isNamedExports(nombres)
++      && nombres.elements.length > 0 && nombres.elements.every(e => e.isTypeOnly));
++  }
++  return ts.isExternalModuleReference(padre) && ts.isImportEqualsDeclaration(padre.parent)
++    && padre.parent.isTypeOnly;
++}
++
++function apuntaALlmHeredado(ruta: string, modulo: string) {
++  if (!modulo.startsWith('./') && !modulo.startsWith('../')) return false;
++  // La resolución bundler también admite los sufijos JS y JSX para estos módulos TS.
++  return /^src\/llm\/(?:provider|anthropic)(?:\.[jt]sx?)?$/.test(join(dirname(ruta), modulo));
++}
++
+ // Solo las importaciones nombradas permiten descartar el acceso al constructor.
+ function accesoAlConstructor(padre: ts.Node) {
+   if (!ts.isImportDeclaration(padre)) return true;
+@@ -24,9 +47,13 @@ function analizar(ruta: string, codigo: string) {
+   const fuente = ts.createSourceFile(ruta, codigo, ts.ScriptTarget.Latest, true);
+   let cliente = false;
+   let constructor = false;
++  let accesoHeredado = false;
+   function visitar(n: ts.Node) {
+     if (ts.isStringLiteralLike(n) && esModulo(n)) {
+       if (/^(?:@anthropic-ai\/sdk|openai)(?:\/|$)/.test(n.text)) cliente = true;
++      if (ruta.startsWith('src/expediente/') && apuntaALlmHeredado(ruta, n.text) && !soloTipos(n)) {
++        accesoHeredado = true;
++      }
+       if (/(?:^|\/)contenido-aprobado(?:\.[cm]?[jt]s)?$/.test(n.text) && accesoAlConstructor(n.parent)) {
+         constructor = true;
+       }
+@@ -34,18 +61,20 @@ function analizar(ruta: string, codigo: string) {
+     ts.forEachChild(n, visitar);
+   }
+   visitar(fuente);
+-  return { cliente, constructor, api: /api\.(?:openai|anthropic)\.com/i.test(codigo) };
++  return { cliente, constructor, accesoHeredado, api: /api\.(?:openai|anthropic)\.com/i.test(codigo) };
+ }
+ 
+ function revisar(archivos: Map<string, string>, permitidos: readonly string[]) {
+   const clientes = new Set<string>();
+   const fallos: string[] = [];
+   for (const [ruta, codigo] of archivos) {
+-    const { cliente, constructor, api } = analizar(ruta, codigo);
++    const { cliente, constructor, accesoHeredado, api } = analizar(ruta, codigo);
+     // Una excepción sigue siendo necesaria si importa un cliente o llama directamente a la API.
+     if (cliente || api) clientes.add(ruta);
+-    if ((cliente || api) && !ruta.startsWith('src/salida/') && !permitidos.includes(ruta)) fallos.push(ruta);
+-    if (constructor && ruta !== 'src/expediente/dominio/aprobacion.ts') fallos.push(ruta);
++    const clienteNoPermitido = (cliente || api) && !ruta.startsWith('src/salida/') && !permitidos.includes(ruta);
++    if (accesoHeredado || clienteNoPermitido || (constructor && ruta !== 'src/expediente/dominio/aprobacion.ts')) {
++      fallos.push(ruta);
++    }
+   }
+   return [...fallos, ...permitidos.filter(ruta => !clientes.has(ruta))];
+ }
+@@ -77,6 +106,36 @@ test.each([
+   expect(revisar(new Map([[ruta, codigo]]), [])).toEqual([ruta]);
+ });
+ 
++test.each([
++  ['src/expediente/consulta.ts', "import { crearContadorEntrada } from '../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "export { crearContadorEntrada } from '../../llm/provider.js'"],
++  ['src/expediente/dominio/consulta.ts', "import('../../llm/anthropic.ts')"],
++  ['src/expediente/dominio/consulta.ts', "import('../../llm/anthropic.jsx')"],
++  ['src/expediente/dominio/consulta.ts', "import('../../llm/anthropic.tsx')"],
++  ['src/expediente/dominio/consulta.ts', "require('../../llm/anthropic')"],
++  ['src/expediente/dominio/consulta.ts', "import proveedor = require('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "import { type ChatMsg, crearContadorEntrada } from '../../llm/provider'"],
++])('señala al consumidor %s con %s', (ruta, codigo) => {
++  expect(revisar(new Map([[ruta, codigo]]), [])).toEqual([ruta]);
++});
++
++test.each([
++  ['src/expediente/dominio/consulta.ts', "import type { ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "import { type ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "export type { ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "export { type ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "import type proveedor = require('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "type Proveedor = typeof import('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "import { consulta } from '../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "enviar('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "import { crearPuerta } from '../../salida/puerta'"],
++  ['src/expediente/dominio/aprobacion.ts', "import { crearContenidoAprobado } from '../../salida/contenido-aprobado'"],
++  ['src/salida/puerta.ts', "import OpenAI from 'openai'"],
++  ['src/chat/consulta.ts', "import { crearContadorEntrada } from '../llm/provider'"],
++])('permite a %s usar %s', (ruta, codigo) => {
++  expect(revisar(new Map([[ruta, codigo]]), [])).toEqual([]);
++});
++
+ test('un destino literal no cuenta como importación ni justifica una excepción', () => {
+   const ruta = 'src/llm/ejemplo.ts';
+   const ejemplo = new Map([[ruta, "enviar('openai');"]]);

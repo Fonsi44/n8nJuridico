@@ -1,0 +1,17 @@
+{
+  "tarjeta": "G-REGISTROSB",
+  "rama": "codex/g-registrosb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/g-registrosb",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1353,
+  "segundos_despierto": 1353,
+  "lineas_diff": 203,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "4950ab0546b9562c3621716b2e6e65b90c8c5b6797369c7f84a25eb8b0080e15",
+  "fin_utc": "2026-12-16T12:17:24.054Z"
+}

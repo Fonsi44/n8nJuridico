@@ -1,0 +1,17 @@
+{
+  "tarjeta": "I2-CORREOB",
+  "rama": "codex/i2-correob",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/i2-correob",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 173,
+  "segundos_despierto": 172,
+  "lineas_diff": 28,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "48fa730098cd1e2f92f942bd5c6185898b492fdd449a445e238bebe979b5e511",
+  "fin_utc": "2026-12-16T11:58:53.226Z"
+}

@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D1-PLANTILLASB",
+  "rama": "codex/d1-plantillasb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d1-plantillasb",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 740,
+  "segundos_despierto": 740,
+  "lineas_diff": 388,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "2195420549cbf5cfe24ff3715c1116c2b51452c32d133aa75df693aab2c8b99d",
+  "fin_utc": "2026-12-16T12:08:08.518Z"
+}

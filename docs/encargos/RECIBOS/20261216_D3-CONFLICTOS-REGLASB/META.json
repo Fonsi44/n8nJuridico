@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D3-CONFLICTOS-REGLASB",
+  "rama": "codex/d3-conflictos-reglasb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d3-conflictos-reglasb",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 751,
+  "segundos_despierto": 751,
+  "lineas_diff": 40,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "3c8c0c4679eee18b06ea7cdaa7574476a83062f71e7384689c18c487883e31a1",
+  "fin_utc": "2026-12-16T12:07:17.425Z"
+}

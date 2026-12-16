@@ -1,0 +1,17 @@
+{
+  "tarjeta": "P2-CUOTASB",
+  "rama": "codex/p2-cuotasb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/p2-cuotasb",
+  "base_oid": "c60d378df99d50fef27e7dfbd5dfa36157bcc0f7",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1800,
+  "segundos_despierto": 1800,
+  "lineas_diff": 299,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e5c7bd588497b2b647b921bd081f7b54683329834414eba8ba782ad061e59d40",
+  "fin_utc": "2026-12-16T12:25:53.280Z"
+}

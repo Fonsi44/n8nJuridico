@@ -1,0 +1,1562 @@
+diff --git a/docs/conocimiento/paginas/ganchos.md b/docs/conocimiento/paginas/ganchos.md
+index 943c417..cc8f5eb 100644
+--- a/docs/conocimiento/paginas/ganchos.md
++++ b/docs/conocimiento/paginas/ganchos.md
+@@ -1,7 +1,7 @@
+ ---
+ titulo: Ganchos de git y de Claude Code
+ fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/auditoria.mjs, herramientas/codex.mjs, herramientas/tarjetas.json, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
+-actualizado: 2026-12-13
++actualizado: 2026-12-15
+ ---
+ 
+ ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
+@@ -36,23 +36,24 @@ actualizado: 2026-12-13
+ | Encargos a Codex en segundo plano | Bash: `codex.mjs lanzar` sin `run_in_background` | deniega |
+ | Subagentes con Sonnet y sus skills en el briefing (D29, D23) | Agent | deniega |
+ | Secretos solo en `.env.local` | Write/Edit | deniega |
+-| `pjm precheck` antes de tocar un archivo | Write/Edit | lo ejecuta y pasa el aviso |
++| `pjm precheck` previo | Write/Edit | lo ejecuta y pasa el aviso |
+ | Buscar en `docs/` y en `pjm search` antes de la web | WebSearch, WebFetch y Firecrawl | recuerda |
+-| Lo pesado va por la cola del 15 % (H01; ver [[cola-pesados]]) | Bash: `stryker`, `vitest` y `pnpm test` directos | deniega. Usa `node herramientas/pesado.mjs ejecutar -- pnpm test` en Bash. Los scripts `test`, `test:cobertura`, `mutar` y `verificar` también encolan por sí mismos |
++| Cola del 15 % (H01, [[cola-pesados]]) | Bash: `stryker`, `vitest` y `pnpm test` directos | deniega. Usa `node herramientas/pesado.mjs ejecutar -- pnpm test`. `test`, `test:cobertura`, `mutar` y `verificar` ya encolan |
+ 
+ ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
+-- **inicio** (SessionStart): context-mode al día ([[herramientas-contexto]]), `pjm brief` y planes resumidos con su prioridad (D22).
+-  Tras compactar, reconstruye del repo los encargos `codex/*` activos, terminados sin revisión, commits y planes de `.projectmem/plan.md`.
+-- **herramienta** (PreToolUse) deriva Bash a **bash** y aplica la tabla incluso en bypass. Ver [[gancho-advisor]] para D32 y fallos.
+-  Al editar o usar `codex.mjs` o `git commit`, muestra hasta 5 notas e incidencias abiertas de las rutas, sin bloquear.
+-  Cada id se muestra una vez por sesión y vuelve a aparecer tras un resumen de compactación.
+-- **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
+-  Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
+-- **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
+-- **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`.
+-  Pide `node herramientas/codex.mjs auditar` si D33 supera 50 pendientes o quedan tandas cerradas sin cubrir.
+-  `auditar` enumera en `Tandas:` del ENCARGO las tandas sin cubrir con todas las tarjetas `hecha` o `retirada`.
++- **inicio** (SessionStart) context-mode al día ([[herramientas-contexto]]), `pjm brief` y planes por prioridad (D22).
++  Tras compactar recupera `codex/*` activos o sin revisión, commits y planes de `.projectmem/plan.md`.
++- PreToolUse aplica la tabla aun en bypass. **herramienta** deriva Bash a **bash**. Ver [[gancho-advisor]].
++  Ambas y **codex** tienen 8 s desde el arranque para stdin, evaluación, IPC, stdout, stderr y limpieza (clientes 10 s).
++  Señalizan y verifican la desaparición de cada grupo aun sin líder. Fallo o timeout bloquean con 2 aun sin stderr.
++  Editar, `codex.mjs` y `git commit` muestran hasta 5 notas e incidencias abiertas por rutas, una vez por sesión hasta compactar.
++  Solo tras entrega íntegra, acuse y cierre el dueño (PID+UUID) envía rename. Si muere antes se reavisa, luego rige el historial.
++- **D32** solo avisa con `~/.config/n8njuridico/advisor-off` (gestión manual del propietario).
++  Protege archivo y carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
++- **edicion** (PostToolUse Edit|Write): reindexa cambios en `docs/conocimiento/paginas/`.
++- **cierre** (Stop): bloquea una vez si falta documentación D21 o falla `saber lint`.
++  D33 pide `node herramientas/codex.mjs auditar` con más de 50 pendientes o tandas cerradas sin cubrir. `Tandas:` del ENCARGO enumera las pendientes con todas las tarjetas `hecha` o `retirada`.
+   Las cubre la línea exacta `verificado: SÍ` en REVISION.md ([[encargos-codex]]).
+   Con PID vivo en `.git/n8n-integrando`, Stop omite D33 y `auditar` se niega.
+   `integrar` avisa al retirar huérfanos. Las señales liberan ambos cerrojos.
+-Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`. Codex: [[ganchos-codex]].
++Prueba con JSON por stdin. Ver [[ganchos-codex]].
+diff --git a/herramientas/gancho.mjs b/herramientas/gancho.mjs
+index 7541622..2308e20 100644
+--- a/herramientas/gancho.mjs
++++ b/herramientas/gancho.mjs
+@@ -9,32 +9,65 @@
+ //   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
+ //   node herramientas/gancho.mjs codex-inicio  SessionStart de Codex (.codex/hooks.json): `pjm brief` y estado (D18)
+ //   node herramientas/gancho.mjs codex     PreToolUse de Codex (Bash, ctx_execute, ctx_batch): solo D18 y D32 (D18)
+-import { createHash } from "node:crypto";
++import { createHash, randomUUID } from "node:crypto";
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
++import { execFile, execFileSync, fork, spawn, spawnSync } from "node:child_process";
++import { once } from "node:events";
+ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+-import { briefCodex, estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
+-import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
+-import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
+-import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
+-import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
+-import { ayudaSiSePide } from "./lib/ayuda.mjs";
+-import { integracionActiva, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
++
++const nombre = process.argv[2];
++if (["herramienta", "bash", "codex"].includes(nombre)) {
++  process.exit(await supervisar(nombre));
++}
++
++// Instalar la escucha antes del primer import asíncrono. Solo el hijo carga
++// la política de PreToolUse. Sus errores y stderr quedan dentro del supervisor.
++const inicioPrivado = !nombre && process.channel ? (await once(process, "message"))[0] : null;
++if (inicioPrivado?.publicar) {
++  // Incluso la escritura síncrona a un terminal queda bajo el reloj del
++  // supervisor. Sin acuse y cierre limpio no hay entrega ordinaria.
++  process.stdout.once("error", () => process.exit(2));
++  process.stdout.once("close", () => process.exit(2));
++  await promisify(process.stdout.write.bind(process.stdout))(inicioPrivado.publicar);
++  await promisify(process.send.bind(process))({ publicado: true });
++  process.exit(0);
++}
++const evento = inicioPrivado?.evento;
++const { briefCodex, estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } = await import("./lib/ganchos.mjs");
++const { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } = await import("./lib/advisor.mjs");
++const { leccionesPara, rutasDeAccion } = await import("./lib/lecciones.mjs");
++const { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } = await import("./lib/normas.mjs");
++const { actualizacionesContextMode, avisosContextMode } = await import("./lib/salud.mjs");
++const { ayudaSiSePide } = await import("./lib/ayuda.mjs");
++const { integracionActiva, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } = await import("./lib/auditoria.mjs");
+ 
+ ayudaSiSePide(import.meta.url);
+ 
+ const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+ const run = promisify(execFile);
+ const salida = (orden, args, ms) => run(orden, args, { timeout: ms, encoding: "utf8" }).then((r) => r.stdout, (e) => e.stdout || null);
+-const responder = (obj) => console.log(JSON.stringify(obj));
++let bytesRespuesta = 0;
++function responder(obj) {
++  const texto = JSON.stringify(obj);
++  if (evento) {
++    if (bytesRespuesta) throw new Error("Respuesta duplicada");
++    bytesRespuesta = Buffer.byteLength(texto) + 1;
++  }
++  console.log(texto);
++}
+ 
+-async function entrada() {
++async function entrada(preToolUse = false) {
+   let texto = "";
+-  for await (const trozo of process.stdin) texto += trozo;
+-  return texto.trim() ? JSON.parse(texto) : {};
++  for await (const trozo of process.stdin.setEncoding("utf8")) texto += trozo;
++  if (!preToolUse && !texto.trim()) return {};
++  const datos = JSON.parse(texto);
++  if (preToolUse && (!datos || typeof datos !== "object" || Array.isArray(datos))) {
++    throw new TypeError("Se esperaba un objeto");
++  }
++  return datos;
+ }
+ 
+ function versionPlugin() {
+@@ -213,39 +246,86 @@ async function comprobarAdvisor(d) {
+   }
+ }
+ 
++// Cada directorio se publica ya poblado. El nombre exclusivo identifica el
++// inodo de esta adquisición. Recuperar exige desvincularlo antes de sustituir
++// el directorio. Ni rename ni unlink operan nunca sobre el nombre del sucesor.
++function reservar(archivo, titular) {
++  const cerrojo = archivo + ".lock";
++  fs.mkdirSync(path.dirname(archivo), { recursive: true });
++  const nuevo = fs.mkdtempSync(cerrojo + "-");
++  try {
++    fs.writeFileSync(path.join(nuevo, titular), "", { mode: 0o600 });
++    const limite = performance.now() + 500;
++    do {
++      try {
++        fs.renameSync(nuevo, cerrojo);
++        return path.join(cerrojo, titular);
++      } catch (error) {
++        if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
++      }
++      try {
++        const [generacion] = fs.readdirSync(cerrojo);
++        // También se recuperan reservas antiguas que solo llevan PID.
++        const pid = /^([1-9]\d*)(?:\.[a-f0-9-]{36})?$/.exec(generacion)?.[1];
++        if (!pid) return;
++        try { process.kill(Number(pid), 0); } catch (error) {
++          if (error.code !== "ESRCH") return;
++          fs.unlinkSync(path.join(cerrojo, generacion));
++          continue;
++        }
++      } catch (error) {
++        if (error.code !== "ENOENT") throw error;
++        continue;
++      }
++      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
++    } while (performance.now() < limite);
++  } finally {
++    fs.rmSync(nuevo, { recursive: true, force: true });
++  }
++}
++
++function liberarReserva(pendiente) {
++  try {
++    fs.unlinkSync(pendiente);
++    fs.rmdirSync(path.dirname(pendiente));
++  } catch { /* Memoria opcional. Otro proceso ya puede haber tomado el turno. */ }
++}
++
++let sesionPendiente;
+ function avisoLecciones(d) {
++  let pendiente;
+   try {
+     const rutas = rutasDeAccion({ cwd: RAIZ, ...d }, RAIZ);
+     if (!rutas.length) return;
+     const eventos = fs.readFileSync(path.join(RAIZ, ".projectmem/events.jsonl"), "utf8");
+     const archivo = d.session_id && `${archivoFallos(d.session_id)}.lecciones`;
+-    // Dos PreToolUse simultáneos no deben anunciar los mismos ids.
+     if (archivo) {
+-      fs.mkdirSync(path.dirname(archivo), { recursive: true });
+-      fs.mkdirSync(archivo + ".lock");
++      pendiente = reservar(archivo, inicioPrivado.titular);
++      if (!pendiente) return;
+     }
+-    try {
+-      const guardado = archivo && fs.existsSync(archivo) ? JSON.parse(fs.readFileSync(archivo, "utf8")) : [];
+-      // Compatibilidad con la lista de ids de H15. Sin transcripción conservamos lo visto.
+-      const anterior = Array.isArray(guardado) ? { compactacion: null, ids: guardado } : guardado;
+-      let compactacion = anterior.compactacion;
+-      if (d.transcript_path) {
+-        try { compactacion = ultimaCompactacion(transcripcion(d)) ?? compactacion; }
+-        catch { /* La transcripción puede no estar disponible todavía. */ }
+-      }
+-      const vistas = new Set(compactacion === anterior.compactacion ? anterior.ids : []);
+-      const lecciones = leccionesPara(eventos, rutas, { vistas });
+-      if (!lecciones.length) return;
+-      if (archivo) {
+-        for (const { id } of lecciones) vistas.add(id);
+-        fs.writeFileSync(archivo, JSON.stringify({ compactacion, ids: [...vistas] }), { mode: 0o600 });
+-      }
+-      const lista = lecciones.map(({ tipo, texto }) => `- [${tipo}] ${texto}`);
+-      return [`Lecciones de projectmem para ${rutas.join(", ")}:`, ...lista].join("\n");
+-    } finally {
+-      if (archivo) fs.rmdirSync(archivo + ".lock");
++    const guardado = archivo && fs.existsSync(archivo) ? JSON.parse(fs.readFileSync(archivo, "utf8")) : [];
++    const anterior = Array.isArray(guardado) ? { compactacion: null, ids: guardado } : guardado;
++    let compactacion = anterior.compactacion;
++    if (d.transcript_path) {
++      try { compactacion = ultimaCompactacion(transcripcion(d)) ?? compactacion; }
++      catch { /* La transcripción puede no estar disponible todavía. */ }
++    }
++    const vistas = new Set(compactacion === anterior.compactacion ? anterior.ids : []);
++    const lecciones = leccionesPara(eventos, rutas, { vistas });
++    if (!lecciones.length) return;
++    if (pendiente) {
++      for (const { id } of lecciones) vistas.add(id);
++      // r+ abre solo el fichero ya existente. Si lo desvinculan después
++      // de abrir, el descriptor sigue apuntando al inodo retirado.
++      fs.writeFileSync(pendiente, JSON.stringify({ compactacion, ids: [...vistas] }), { flag: "r+" });
++      sesionPendiente = d.session_id;
+     }
++    const lista = lecciones.map(({ tipo, texto }) => `- [${tipo}] ${texto}`);
++    return [`Lecciones de projectmem para ${rutas.join(", ")}:`, ...lista].join("\n");
+   } catch { /* La memoria es opcional y nunca bloquea una acción. */ }
++  finally {
++    if (pendiente && !sesionPendiente) liberarReserva(pendiente);
++  }
+ }
+ 
+ async function bash(d) {
+@@ -270,13 +350,14 @@ async function herramienta(d) {
+   if (advisor.motivo) return denegar(advisor.motivo);
+   const r = evaluarHerramienta(d);
+   if (r?.decision === "deny") return denegar(r.motivo);
+-  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null, avisoLecciones(d)].filter(Boolean);
++  let precheck;
+   const ruta = d.tool_input?.file_path;
+   if (ruta && /^(Write|Edit|MultiEdit)$/.test(d.tool_name)) {
+     const pre = spawnSync("pjm", ["precheck", "-q", ruta], { cwd: RAIZ, encoding: "utf8", timeout: 5000, env: { ...process.env, NO_COLOR: "1" } });
+     const texto = (pre.stdout ?? "").replace(/\x1b\[[0-9;]*m/g, "").trim();
+-    if (/WARN|BLOCK/.test(texto)) avisos.push(`pjm precheck ${ruta}:\n${texto}`);
++    if (/WARN|BLOCK/.test(texto)) precheck = `pjm precheck ${ruta}:\n${texto}`;
+   }
++  const avisos = [advisor.aviso, r?.decision === "recordar" ? r.motivo : null, avisoLecciones(d), precheck].filter(Boolean);
+   if (avisos.length) contexto(avisos.join("\n\n"));
+ }
+ 
+@@ -322,6 +403,130 @@ function codex(d) {
+ }
+ 
+ const acciones = { inicio, bash, herramienta, fallo, edicion, cierre, "codex-inicio": codexInicio, codex };
+-const accion = acciones[process.argv[2]];
+-if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|fallo|edicion|cierre"); process.exit(2); }
+-await accion(await entrada());
++
++if (evento) {
++  await acciones[evento](await entrada(true));
++  process.send({ evaluado: true, sesionPendiente, bytesRespuesta });
++  process.disconnect();
++} else {
++  const accion = acciones[nombre];
++  if (!accion) { console.error("uso: node herramientas/gancho.mjs inicio|bash|herramienta|fallo|edicion|cierre"); process.exit(2); }
++  await accion(await entrada());
++}
++
++// Cada fase recibe el mismo límite absoluto del intento, medido desde el
++// arranque de Node. Un error o el reloj pueden ganar aunque nunca llegue close.
++async function supervisar(evento) {
++  const limite = 8000;
++  const publicarHasta = limite - 800;
++  const cerrarHasta = limite - 300;
++  const titular = process.pid + "." + randomUUID();
++
++  async function confirmar(sesion) {
++    const archivo = `${archivoFallos(sesion)}.lecciones`;
++    const directorio = archivo + ".lock";
++    const pendiente = path.join(directorio, titular);
++    const restante = cerrarHasta - performance.now();
++    if (restante <= 0) throw new Error("Plazo agotado");
++    let reloj;
++    try {
++      // Solo el dueño somete rename. Compite con unlink del mismo UUID
++      // en la recuperación. El reloj sigue activo durante ambas E/S.
++      await Promise.race([
++        new Promise((_, reject) => { reloj = setTimeout(reject, restante); }),
++        fs.promises.rename(pendiente, archivo).then(() => fs.promises.rmdir(directorio))
++          .catch(() => { /* Caché opcional. El historial efectivo decide. */ }),
++      ]);
++    } finally {
++      clearTimeout(reloj);
++    }
++  }
++
++  async function limpiar(hijo) {
++    const grupo = -hijo.pid;
++    const hasta = Math.min(limite - 30, performance.now() + 300);
++    let fallo;
++    let enviado = false;
++    try { enviado = process.kill(grupo, "SIGKILL"); }
++    catch (error) {
++      if (error.code !== "ESRCH") fallo = "señal";
++    }
++    // Tras entregar la señal, iniciar el sondeo en el siguiente intervalo,
++    // también si solo quedaban auxiliares. exit y close no prueban ausencia.
++    if (enviado) {
++      do {
++        if (performance.now() >= hasta) break;
++        await new Promise((resolve) => setTimeout(resolve, 5));
++      } while (hijo.exitCode === null && hijo.signalCode === null);
++    }
++    for (;;) {
++      // Darwin puede devolver EPERM mientras desaparece el último miembro.
++      let motivo = "persistencia";
++      try { process.kill(grupo, 0); }
++      catch (error) {
++        if (error.code === "ESRCH") return fallo;
++        motivo = "sondeo";
++      }
++      if (performance.now() >= hasta) return fallo ?? motivo;
++      await new Promise((resolve) => setTimeout(resolve, 5));
++    }
++  }
++
++  async function fase(mensaje, entrada, salida, hasta) {
++    if (performance.now() >= hasta) throw new Error("Plazo agotado");
++    let reloj, hijo;
++    try {
++      const resultado = await new Promise((resolve, reject) => {
++        reloj = setTimeout(reject, hasta - performance.now());
++        hijo = fork(fileURLToPath(import.meta.url), [], {
++          detached: true, execArgv: [], serialization: "advanced",
++          // Las precargas del evaluador nunca escriben en los canales del cliente.
++          env: mensaje.evento ? process.env : { ...process.env, NODE_OPTIONS: "" },
++          stdio: [entrada, salida, "ignore", "ipc"],
++        });
++        let acuse;
++        const trozos = [];
++        hijo.on("error", reject);
++        hijo.stdout?.on("error", reject);
++        hijo.stdout?.on("data", (trozo) => trozos.push(trozo));
++        hijo.on("message", (datos) => {
++          if (acuse) reject();
++          acuse = datos;
++        });
++        hijo.once("close", (codigo) => {
++          if (codigo !== 0 || !acuse) return reject();
++          resolve({ acuse, texto: Buffer.concat(trozos) });
++        });
++        hijo.send({ ...mensaje, titular });
++      });
++      if (performance.now() >= hasta) throw new Error("Plazo agotado");
++      return resultado;
++    } finally {
++      clearTimeout(reloj);
++      // El grupo es exclusivo del fork. Recogerlo antes del diagnóstico,
++      // incluso si el líder ya salió dejando un auxiliar con descriptores.
++      if (hijo?.pid) {
++        const fallo = await limpiar(hijo);
++        if (fallo) throw new Error("limpieza", { cause: fallo });
++      }
++    }
++  }
++
++  try {
++    const { acuse, texto } = await fase({ evento }, 0, "pipe", publicarHasta);
++    if (!acuse.evaluado || texto.length !== acuse.bytesRespuesta) throw new Error("Respuesta incompleta");
++    if (texto.length) {
++      const entrega = await fase({ publicar: texto }, "ignore", 1, publicarHasta);
++      if (!entrega.acuse.publicado) throw new Error("Sin confirmación");
++      if (acuse.sesionPendiente) await confirmar(acuse.sesionPendiente);
++    }
++    return 0;
++  } catch (error) {
++    const detalle = error?.message === "limpieza" ? " (limpieza: " + error.cause + ")" : "";
++    // Código decidido. Ni EPIPE ni un consumidor detenido pueden cambiarlo.
++    try {
++      await fase({ publicar: "PreToolUse: no se pudo completar la comprobación" + detalle + "\n" }, "ignore", 2, cerrarHasta);
++    } catch { /* Diagnóstico de mejor esfuerzo. */ }
++    return 2;
++  }
++}
+diff --git a/herramientas/lib/gancho-pretool.test.mjs b/herramientas/lib/gancho-pretool.test.mjs
+new file mode 100644
+index 0000000..28af682
+--- /dev/null
++++ b/herramientas/lib/gancho-pretool.test.mjs
+@@ -0,0 +1,1160 @@
++import { AsyncLocalStorage } from "node:async_hooks";
++import assert from "node:assert/strict";
++import { spawn, spawnSync } from "node:child_process";
++import { once } from "node:events";
++import { createHash } from "node:crypto";
++import { copyFileSync, symlinkSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import test from "node:test";
++import { setTimeout as esperar } from "node:timers/promises";
++
++const raiz = path.resolve(import.meta.dirname, "../..");
++const gancho = path.join(raiz, "herramientas/gancho.mjs");
++
++function temporal(t) {
++  const base = path.join(raiz, "tmp_codex/salidas");
++  mkdirSync(base, { recursive: true });
++  const dir = mkdtempSync(path.join(base, "pretool-"));
++  t.after(() => {
++    // Conservar el diagnóstico si el rescate no pudo acreditar el cierre.
++    if (!readdirSync(dir).some(nombre => nombre.startsWith("intento-"))) {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++  return dir;
++}
++
++// Cada invocación, también cada reintento, tiene su propio registro y rescate.
++// El límite y la cancelación se heredan también entre intentos anidados.
++const ambitos = new AsyncLocalStorage();
++
++function intento(t, opciones) {
++  const padre = ambitos.getStore();
++  const tarea = Promise.resolve().then(() => ejecutarIntento(t, opciones, padre));
++  // Registrar también el desenlace si la barrera exterior deja de esperarlo.
++  padre?.tareas.push(tarea);
++  if (padre) tarea.catch(() => {});
++  return tarea;
++}
++
++async function ejecutarIntento(t, {
++  dir, copia = gancho, accion = "herramienta", input, env = { ...process.env, HOME: dir },
++  stdout, stderr, preparar = "", barrera, esperaHuerfano = false, cancelar, detenerAlta = false,
++}, padre) {
++  const inicio = performance.now();
++  const limite = Math.min(inicio + 12000, padre?.limite ?? Infinity);
++  const controlador = new AbortController();
++  const signal = AbortSignal.any([controlador.signal, cancelar, padre?.signal].filter(Boolean));
++  signal.throwIfAborted();
++  const tareas = [];
++  const ruta = mkdtempSync(path.join(dir, "intento-"));
++  const registro = path.join(ruta, "registro.mjs");
++  const grupos = path.join(ruta, "grupos");
++  const auxiliar = path.join(ruta, "auxiliar");
++  // El EOF del descriptor heredado sólo cierra el canal. El alta es una
++  // línea completa, escrita antes de cargar el cuerpo o crear descendencia.
++  const alta = path.join(ruta, "alta.cjs");
++  const bajas = path.join(ruta, "bajas");
++  const tiempos = path.join(ruta, "tiempos");
++  writeFileSync(alta, `
++    const fs = require("node:fs");
++    const supervisor = Number(process.env.SUPERVISOR_PRUEBA);
++    const pausa = ${JSON.stringify(path.join(ruta, "antes-alta"))};
++    if (${detenerAlta}) {
++      fs.writeFileSync(pausa, String(process.pid));
++      while (!fs.existsSync(pausa + ".seguir")) {
++        if (process.ppid !== supervisor || performance.now() >= 1500) process.exit(3);
++        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
++      }
++    }
++    if (process.ppid !== supervisor || performance.now() >= 1500) process.exit(3);
++    const archivo = ${JSON.stringify(grupos)};
++    fs.appendFileSync(archivo, process.pid + "\\n");
++    if (!fs.readFileSync(archivo, "utf8").endsWith(process.pid + "\\n")) process.exit(3);
++    fs.closeSync(4);
++  `);
++  writeFileSync(registro, `
++    import cp from "node:child_process";
++    import { syncBuiltinESMExports } from "node:module";
++    import fs from "node:fs";
++    const cronologia = { inicio: performance.now(), fases: [], ausentes: [] };
++    const original = cp.fork;
++    cp.fork = (...args) => {
++      args[2].stdio.push(3);
++      args[2].execArgv.unshift("--require", ${JSON.stringify(alta)});
++      args[2].env = { ...args[2].env, SUPERVISOR_PRUEBA: String(process.pid) };
++      const fase = cronologia.fases.at(-1);
++      const hijo = original(...args);
++      const tipo = args[2].stdio[1] === 2 ? "diagnóstico" : args[2].stdio[1] === 1 ? "publicación" : "evaluador";
++      if (fase) Object.assign(fase, { tipo, grupo: hijo.pid, arranque: performance.now() });
++      return hijo;
++    };
++    syncBuiltinESMExports();
++    ${preparar}
++    const temporizador = globalThis.setTimeout;
++    globalThis.setTimeout = (fn, ms, ...args) => {
++      if (ms === 5) return temporizador(fn, ms, ...args); // sondeo de limpieza
++      const fase = { hasta: performance.now() + ms };
++      cronologia.fases.push(fase);
++      return temporizador((...datos) => {
++        fase.vence = performance.now();
++        fn(...datos);
++      }, ms, ...args);
++    };
++    const sonda = process.kill;
++    process.kill = (pid, s) => {
++      try { return sonda(pid, s); }
++      catch (e) {
++        if (pid < 0 && s === 0 && e.code === "ESRCH") {
++          const fin = performance.now();
++          cronologia.ausentes.push([-pid, fin]);
++          const fase = cronologia.fases.findLast(f => f.grupo === -pid);
++          if (fase) fase.extincion = fin;
++          fs.appendFileSync(${JSON.stringify(bajas)}, -pid + "\\n");
++        }
++        throw e;
++      }
++    };
++    process.on("exit", codigo => {
++      fs.writeFileSync(${JSON.stringify(tiempos)}, JSON.stringify({ ...cronologia, codigo, fin: performance.now() }));
++    });
++  `);
++  const leer = (f) => existsSync(f) ? readFileSync(f, "utf8").split("\n").map(Number)
++    .filter((pid) => Number.isSafeInteger(pid) && pid > 1) : [];
++  const hijo = spawn(process.execPath, ["--import", registro, copia, accion], {
++    detached: true, stdio: ["pipe", "pipe", "pipe", "pipe"], env: { ...env, AUXILIAR: auxiliar },
++  });
++  const inventario = hijo.stdio[3];
++  inventario.resume();
++  const reloj = setTimeout(() => controlador.abort(), limite - 1200 - performance.now());
++  const altas = () => registros(grupos);
++  const idsGrupo = () => [hijo.pid, ...altas()].filter(pid => pid > 1);
++  const rescate = crearInventario(idsGrupo, process.kill, () => registros(bajas));
++  const procesos = () => {
++    const ids = idsGrupo();
++    return [...ids, ...ids.map(pid => -pid), ...leer(auxiliar), ...leer(auxiliar + ".grupo")];
++  };
++  const vivos = () => {
++    const activos = rescate.vivos();
++    return [...activos.filter(pid => existe(pid)), ...activos.map(pid => -pid),
++      ...[...leer(auxiliar), ...leer(auxiliar + ".grupo")].filter(pid => existe(pid))];
++  };
++  const salida = { stdout: "", stderr: "" };
++  const drenajes = [];
++  for (const [canal, modo] of [["stdout", stdout], ["stderr", stderr]]) {
++    const flujo = hijo[canal];
++    if (modo === "cerrada") flujo.destroy();
++    else {
++      flujo.setEncoding("utf8");
++      if (modo === "llena") {
++        flujo.pause();
++        drenajes.push(() => flujo.resume());
++      }
++      flujo.on("data", (s) => { salida[canal] += s; });
++    }
++  }
++  hijo.stdin.on("error", () => {}); // el doble de arranque puede cerrar antes de leer
++  let cerrado = false;
++  hijo.once("close", () => { cerrado = true; });
++  try {
++    const fin = once(hijo, "exit");
++    const cierre = once(hijo, "close");
++    const drenar = fin.then(() => drenajes.forEach((reanudar) => reanudar()));
++    const cancelarEspera = new Promise((_, reject) => {
++      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
++    });
++    const control = ambitos.run({ signal, limite, tareas }, () =>
++      Promise.resolve().then(() => barrera?.({ hijo, ruta, auxiliar, signal })));
++    tareas.push(control);
++    const respuesta = Promise.all([fin, cierre, drenar]).then(([[status]]) =>
++      ({ status, ms: Math.round(performance.now() - inicio) }));
++    const completo = Promise.all([respuesta, control]);
++    if (input !== undefined) hijo.stdin.end(input);
++    const [{ status, ms }] = await Promise.race([completo, cancelarEspera]);
++    if (esperaHuerfano) await hasta(() => !vivos().length, signal);
++    const presentes = vivos();
++    t.diagnostic(`${accion} rc=${status} ${ms} ms, stdout/stderr ${Buffer.byteLength(salida.stdout)}/${Buffer.byteLength(salida.stderr)}, PID/grupos ${procesos()}, vivos antes de rescatar [${presentes}]`);
++    assert.ok(ms < 10000, `respuesta en ${ms} ms`);
++    assert.deepEqual(presentes, []);
++    const interno = existsSync(tiempos) ? JSON.parse(readFileSync(tiempos, "utf8")) : null;
++    return { status, ...salida, ms, interno, grupos: altas(), auxiliares: leer(auxiliar) };
++  } finally {
++    clearTimeout(reloj);
++    controlador.abort();
++    hijo.stdin.destroy();
++    hijo.stdout.destroy();
++    hijo.stderr.destroy();
++    const previos = vivos();
++    const { enviados } = rescate;
++    while ((!cerrado || !inventario.readableEnded || vivos().length) && performance.now() < limite - 50) {
++      rescate.rescatar();
++      await esperar(5);
++    }
++    await recoger(tareas, limite);
++    assert.ok(inventario.readableEnded, "inventario cerrado tras las altas de grupos");
++    const quedan = vivos();
++    if (previos.length || cancelar?.aborted) {
++      t.diagnostic(`rescate a los ${Math.round(performance.now() - inicio)} ms, antes [${previos}], grupos señalizados [${[...enviados]}], vivos [${quedan}]`);
++    }
++    assert.ok(cerrado, "supervisor recogido antes de borrar temporales");
++    assert.deepEqual(quedan, []);
++    rmSync(ruta, { recursive: true, force: true });
++    t.diagnostic(`recogida completa a los ${Math.round(performance.now() - inicio)} ms, ${tareas.length} tareas`);
++    assert.ok(performance.now() < limite, "rescate dentro del presupuesto exterior");
++  }
++}
++
++async function recoger(tareas, limite) {
++  let reloj;
++  try {
++    const vence = new Promise((_, reject) => {
++      reloj = setTimeout(() => reject(Error("tareas sin recoger")), limite - performance.now());
++    });
++    // Una barrera en su finally aún puede registrar descendientes.
++    for (let i = 0; i < tareas.length;) {
++      const lote = tareas.slice(i);
++      i += lote.length;
++      await Promise.race([Promise.allSettled(lote), vence]);
++    }
++  } finally {
++    clearTimeout(reloj);
++  }
++}
++
++function comprobarPlazo(t, r, saturada = false) {
++  const { inicio, fases, ausentes, codigo, fin } = r.interno;
++  t.diagnostic(JSON.stringify(r.interno));
++  assert.equal(codigo, r.status);
++  assert.ok(inicio < fin && fin < 8000, `plazo interno agotado en ${fin} ms`);
++  assert.deepEqual(ausentes.map(([pid]) => pid), r.grupos);
++  assert.ok(ausentes.every(([, ms]) => ms >= inicio && ms <= fin));
++  assert.ok(fases.some(fase => fase.vence >= 7000 && fase.vence <= fin));
++  if (saturada) {
++    const [evaluador, diagnostico] = fases;
++    assert.equal(diagnostico?.tipo, "diagnóstico", "falta la fase de diagnóstico");
++    assert.equal(evaluador.tipo, "evaluador");
++    assert.notEqual(evaluador.grupo, diagnostico.grupo);
++    assert.deepEqual([evaluador.grupo, diagnostico.grupo], r.grupos);
++    assert.equal(diagnostico.error, "EAGAIN");
++    assert.ok(evaluador.extincion <= diagnostico.saturacion && diagnostico.saturacion <= diagnostico.arranque);
++    for (const fase of [evaluador, diagnostico]) {
++      assert.ok(inicio <= fase.arranque && fase.arranque < fase.vence && fase.vence <= fase.extincion && fase.extincion <= fin);
++      assert.ok(ausentes.some(([pid, ms]) => pid === fase.grupo && ms === fase.extincion));
++    }
++  }
++}
++
++function ejecutar(t, accion, input, dir) {
++  return intento(t, { accion, input, dir });
++}
++
++function bloqueo({ status, stderr, stdout }) {
++  assert.equal(status, 2);
++  assert.equal(stderr, "PreToolUse: no se pudo completar la comprobación\n");
++  assert.equal(stdout, "");
++}
++
++for (const accion of ["herramienta", "bash", "codex"]) {
++  test(`${accion} bloquea entradas inválidas sin revelar el contenido`, async (t) => {
++    const dir = temporal(t);
++    for (const input of ["", " \n\t", "{", '{"ruta":"privada"', "null", "[]", "42", "false", '"texto"']) {
++      bloqueo(await ejecutar(t, accion, input, dir));
++    }
++  });
++
++  test(`${accion} conserva la denegación D18`, async (t) => {
++    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: "git reset --hard" } });
++    const r = await ejecutar(t, accion, input, temporal(t));
++    assert.equal(r.status, 0);
++    assert.equal(r.stderr, "");
++    assert.deepEqual(JSON.parse(r.stdout), { hookSpecificOutput: {
++      hookEventName: "PreToolUse", permissionDecision: "deny",
++      permissionDecisionReason: "Bloqueado: git reset --hard descarta trabajo (D18).",
++    } });
++  });
++}
++
++test("codex permite una orden inocua sin emitir decisión", async (t) => {
++  const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: "pwd" } });
++  const r = await ejecutar(t, "codex", input, temporal(t));
++  assert.equal(r.status, 0);
++  assert.equal(r.stdout, "");
++  assert.equal(r.stderr, "");
++});
++
++test("una excepción al evaluar una orden oculta la traza y bloquea", async (t) => {
++  bloqueo(await ejecutar(t, "bash", '{"tool_input":{"command":{}}}', temporal(t)));
++});
++
++function registros(archivo) {
++  if (!existsSync(archivo)) return [];
++  return readFileSync(archivo, "utf8").split("\n").slice(0, -1).map(Number)
++    .filter(pid => Number.isSafeInteger(pid) && pid > 1);
++}
++
++function crearInventario(idsGrupo, enviar, bajas = () => []) {
++  const retirados = new Set();
++  function vivos() {
++    const historial = idsGrupo();
++    // Incluye los ESRCH ya observados por el supervisor antes de caer.
++    for (const pid of bajas()) retirados.add(pid);
++    return historial.filter(pid => {
++      if (retirados.has(pid)) return false;
++      if (existe(-pid, enviar)) return true;
++      retirados.add(pid);
++      return false;
++    });
++  }
++  const enviados = new Set();
++  return {
++    enviados,
++    vivos,
++    rescatar() {
++      for (const pid of vivos()) {
++        if (enviados.has(pid)) continue;
++        try { enviar(-pid, "SIGKILL"); } catch (error) {
++          if (error.code !== "ESRCH") throw error;
++        }
++        enviados.add(pid);
++      }
++    },
++  };
++}
++
++function existe(pid, enviar = process.kill) {
++  try { enviar(pid, 0); return true; } catch (error) {
++    // Darwin puede devolver EPERM durante la salida. El arnés mantiene
++    // el PID o grupo en el registro hasta acreditar ESRCH.
++    if (error.code === "EPERM") return true;
++    if (error.code !== "ESRCH") throw error;
++    return false;
++  }
++}
++
++test("un fallo de carga queda aislado en las tres entradas", async (t) => {
++  const dir = temporal(t);
++  const copia = path.join(dir, "gancho.mjs");
++  copyFileSync(gancho, copia); // Sin lib/: falla la resolución en el evaluador.
++  for (const accion of ["herramienta", "bash", "codex"]) {
++    bloqueo(await intento(t, { dir, copia, accion, input: "{}" }));
++  }
++});
++
++for (const modo of ["sin cierre", "cierre al vencer", "error de arranque"]) {
++  test(`descarta salida parcial y responde una vez: ${modo}`, async (t) => {
++    const preparar = `
++      import { EventEmitter } from "node:events";
++      import { PassThrough } from "node:stream";
++      const hijo = new EventEmitter();
++      hijo.stdout = new PassThrough();
++      hijo.send = () => {
++        hijo.stdout.write("privado");
++        hijo.emit("message", { evaluado: true });
++        if (${modo === "error de arranque"}) hijo.emit("error", Error("privado"));
++      };
++      const lanzar = cp.fork;
++      cp.fork = (...args) => args[2].stdio[0] === 0 ? hijo : lanzar(...args);
++      syncBuiltinESMExports();
++      const programar = setTimeout;
++      globalThis.setTimeout = (fn, ms) => {
++        globalThis.setTimeout = programar;
++        return programar(() => {
++          fn();
++          if (${modo === "cierre al vencer"}) hijo.emit("close", 0);
++        }, 30);
++      };
++      if (${modo !== "cierre al vencer"}) setInterval(() => {}, 1000); // descriptor que sigue vivo
++    `;
++    bloqueo(await intento(t, { dir: temporal(t), accion: "bash", preparar, input: "{}" }));
++  });
++}
++
++function entorno(t, cantidad = 1) {
++  const dir = temporal(t);
++  const copia = path.join(dir, "herramientas/gancho.mjs");
++  mkdirSync(path.dirname(copia));
++  copyFileSync(gancho, copia);
++  symlinkSync(import.meta.dirname, path.join(dir, "herramientas/lib"), "dir");
++  mkdirSync(path.join(dir, ".projectmem"));
++  const eventos = Array.from({ length: cantidad }, (_, i) =>
++    JSON.stringify({ type: "note", id: String(i), summary: "aviso-" + i, location: "ejemplo.txt" }));
++  writeFileSync(path.join(dir, ".projectmem/events.jsonl"), eventos.join("\n"));
++  const pjm = path.join(dir, "precheck");
++  writeFileSync(path.join(dir, "pjm"), '#!/bin/sh\necho $$ > "$AUXILIAR"\nexec "$HOME/precheck" "$@"\n', { mode: 0o755 });
++  writeFileSync(pjm, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
++  const env = { ...process.env, HOME: dir, PATH: dir + path.delimiter + process.env.PATH };
++  const datos = { session_id: "sesion", tool_name: "Edit", cwd: dir, tool_input: { file_path: "ejemplo.txt" } };
++  datos.transcript_path = path.join(dir, "transcripcion");
++  writeFileSync(datos.transcript_path, "{}");
++  const hash = createHash("sha256").update(datos.session_id).digest("hex");
++  const lock = path.join(dir, ".cache/n8njuridico/ganchos", hash + ".jsonl.lecciones.lock");
++  const probar = (opciones) => intento(t, { dir, copia, env, input: JSON.stringify(datos), ...opciones });
++  async function editar(opciones) {
++    const r = await probar(opciones);
++    assert.equal(r.status, 0);
++    return r.stdout;
++  }
++  return { dir, copia, pjm, env, datos, lock, editar, probar };
++}
++
++test("una inicialización que termina con cero antes de evaluar no autoriza la acción", async (t) => {
++  const { dir, probar, editar, env } = entorno(t);
++  const fallo = path.join(dir, "inicio.mjs");
++  writeFileSync(fallo, 'if (process.channel) { console.log("privado"); process.exit(0); }');
++  bloqueo(await probar({ accion: "codex", env: { ...env, NODE_OPTIONS: "--import=" + fallo } }));
++  await recupera(editar);
++});
++
++test("la salida ordinaria llega completa y en orden aunque exceda el búfer de la tubería", async (t) => {
++  const { editar, pjm } = entorno(t);
++  writeFileSync(pjm, `#!/usr/bin/env node
++console.log("WARN" + "á".repeat(450000));
++`);
++  const texto = JSON.parse(await editar()).hookSpecificOutput.additionalContext;
++  assert.equal(texto, "Lecciones de projectmem para ejemplo.txt:\n- [note] aviso-0\n\npjm precheck ejemplo.txt:\nWARN" + "á".repeat(450000));
++  writeFileSync(pjm, "#!/bin/sh\nexit 0\n");
++  assert.equal(await editar(), "");
++});
++
++test("un fallo tras preparar la salida tampoco consume la lección", async (t) => {
++  const { dir, copia, env, datos, editar } = entorno(t);
++  const fallo = path.join(dir, "fallo.mjs");
++  writeFileSync(fallo, 'console.log = () => { throw Error("privado"); };');
++  bloqueo(await intento(t, { dir, copia, env: { ...env, NODE_OPTIONS: "--import=" + fallo }, input: JSON.stringify(datos) }));
++  assert.match(await editar(), /aviso-0/);
++  assert.equal(await editar(), "");
++});
++
++test("recupera un cerrojo abandonado y conserva el de un titular vivo", async (t) => {
++  const { lock, editar } = entorno(t);
++  mkdirSync(lock, { recursive: true });
++  const activo = path.join(lock, String(process.pid));
++  writeFileSync(activo, "activo");
++  assert.equal(await editar(), "");
++  assert.equal(readFileSync(activo, "utf8"), "activo");
++  rmSync(activo);
++  const muerto = spawnSync(process.execPath, ["-e", ""], { timeout: 12000, killSignal: "SIGKILL" });
++  writeFileSync(path.join(lock, String(muerto.pid)), "pendiente");
++  assert.match(await editar(), /aviso-0/);
++  assert.equal(await editar(), "");
++});
++
++test("recupera también el directorio vacío de versiones anteriores", async (t) => {
++  const { lock, editar } = entorno(t);
++  mkdirSync(lock, { recursive: true });
++  assert.match(await editar(), /aviso-0/);
++  assert.equal(await editar(), "");
++});
++
++test("ediciones simultáneas deduplican por sesión, máximo cinco y reinicio tras compactar", async (t) => {
++  const { editar, dir, datos } = entorno(t, 6);
++  const mensajes = await Promise.all([editar(), editar(), editar()]);
++  const avisos = mensajes.map((s) => s.match(/aviso-\d/g) ?? []);
++  assert.deepEqual(avisos.map((a) => a.length).sort(), [0, 1, 5]);
++  assert.equal(new Set(avisos.flat()).size, 6);
++  writeFileSync(datos.transcript_path, JSON.stringify({ type: "user", uuid: "resumen",
++    message: { content: "This session is being continued from a previous conversation" } }));
++  assert.equal((await editar()).match(/aviso-\d/g)?.length, 5);
++});
++
++async function recupera(editar) {
++  assert.match(await editar(), /aviso-0/);
++  assert.equal(await editar(), "");
++}
++
++async function esperarBarrera(puerta, signal) {
++  signal.throwIfAborted();
++  const cancelar = () => puerta.reject(signal.reason);
++  signal.addEventListener("abort", cancelar, { once: true });
++  try {
++    await puerta.promise;
++  } finally {
++    signal.removeEventListener("abort", cancelar);
++  }
++}
++
++async function hasta(condicion, signal) {
++  while (!condicion()) await esperar(10, null, { signal });
++}
++
++function colgar(pjm) {
++  writeFileSync(pjm, `#!/usr/bin/env node
++process.on("SIGTERM", () => {});
++setInterval(() => {}, 1000);
++`);
++}
++
++test("una salida truncada dentro del evaluador no se publica ni confirma", async (t) => {
++  const { dir, env, editar, probar } = entorno(t);
++  const truncar = path.join(dir, "truncar.mjs");
++  writeFileSync(truncar, 'if (process.channel) console.log = (s) => process.stdout.write(s.slice(0, 10));');
++  bloqueo(await probar({ env: { ...env, NODE_OPTIONS: "--import=" + truncar } }));
++  await recupera(editar);
++});
++
++test("un huérfano anterior a la reserva conserva la identidad original", async (t) => {
++  const { dir, lock, env, editar, probar } = entorno(t);
++  const marca = path.join(dir, "antes");
++  const pausa = path.join(dir, "pausa.mjs");
++  writeFileSync(pausa, `
++    import fs from "node:fs";
++    if (process.channel) {
++      const leer = fs.readFileSync;
++      fs.readFileSync = (...args) => {
++        const texto = leer(...args);
++        if (String(args[0]).endsWith("events.jsonl")) {
++          const padre = process.ppid;
++          fs.writeFileSync(${JSON.stringify(marca)}, String(padre));
++          while (process.ppid === padre && performance.now() < 9000)
++            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
++        }
++        return texto;
++      };
++    }
++  `);
++  let titular;
++  await probar({ env: { ...env, NODE_OPTIONS: "--import=" + pausa }, esperaHuerfano: true,
++    async barrera({ hijo, signal }) {
++      await hasta(() => existsSync(marca) && readFileSync(marca, "utf8"), signal);
++      titular = String(hijo.pid);
++      assert.equal(readFileSync(marca, "utf8"), titular);
++      if (hijo.exitCode === null && hijo.signalCode === null) hijo.kill("SIGKILL");
++    },
++  });
++  if (existsSync(lock)) assert.deepEqual(readdirSync(lock).map(id => id.split(".")[0]), [titular]);
++  await recupera(editar);
++});
++
++test("plazos reales y rescate", { concurrency: true }, async (t) => {
++  const casos = [];
++  for (const modo of ["abierta", "precheck", "cerrada", "llena", "sin close"]) {
++    const caso = { abierta: "stdin abierta", precheck: "pjm que ignora SIGTERM", "sin close": "evaluador sin close" };
++    casos.push(t.test("bloqueo con " + (caso[modo] ?? "stderr " + modo), async (t) => {
++      const { probar, editar, pjm } = entorno(t);
++      const auxiliar = ["precheck", "cerrada", "llena"].includes(modo);
++      if (auxiliar) colgar(pjm);
++      const preparar = modo === "llena" ? `
++        function llenar() {
++          process.stderr._handle.setBlocking(false);
++          try { for (;;) fs.writeSync(2, Buffer.alloc(65536, 120)); }
++          catch (e) { if (e.code !== "EAGAIN") throw e; }
++          try { for (;;) fs.writeSync(2, "x"); }
++          catch (e) {
++            if (e.code !== "EAGAIN") throw e;
++            return { error: e.code, saturacion: performance.now() };
++          } finally {
++            process.stderr._handle.setBlocking(true);
++          }
++        }
++        llenar();
++        // La lectura anticipada de Node puede haber liberado un bloque.
++        // Volver a comprobar EAGAIN justo al lanzar el diagnóstico.
++        const lanzar = cp.fork;
++        cp.fork = (...args) => {
++          if (args[2].stdio[1] === 2) Object.assign(cronologia.fases.at(-1), llenar());
++          return lanzar(...args);
++        };
++        syncBuiltinESMExports();
++      ` : modo === "sin close" ? `
++        const lanzar = cp.fork;
++        cp.fork = (...args) => {
++          const hijo = lanzar(...args);
++          if (args[2].stdio[0] !== 0) return hijo;
++          const emitir = hijo.emit.bind(hijo);
++          hijo.emit = (nombre, ...datos) => nombre === "close" || emitir(nombre, ...datos);
++          return hijo;
++        };
++        syncBuiltinESMExports();
++      ` : "";
++      const r = await probar({ preparar, stderr: modo, ...(modo === "abierta" && { input: undefined }) });
++      comprobarPlazo(t, r, modo === "llena");
++      assert.ok(r.grupos.length >= 1);
++      assert.equal(r.auxiliares.length, Number(modo !== "abierta"));
++      if (["cerrada", "llena"].includes(modo)) {
++        assert.equal(r.status, 2);
++        assert.equal(r.stdout, "");
++        if (modo === "llena") {
++          assert.match(r.stderr, /^x+$/);
++          const soloEvaluador = { ...r, grupos: r.grupos.slice(0, 1), interno: {
++            ...r.interno, fases: r.interno.fases.slice(0, 1), ausentes: r.interno.ausentes.slice(0, 1),
++          } };
++          assert.throws(() => comprobarPlazo(t, soloEvaluador, true), /diagnóstico/);
++        }
++      } else bloqueo(r);
++      writeFileSync(pjm, "#!/bin/sh\nexit 0\n");
++      await recupera(editar);
++    }));
++  }
++  for (const stdout of ["llena", "cerrada"]) {
++    casos.push(t.test(`stdout ${stdout} deja el aviso recuperable`, async (t) => {
++      const { probar, editar, pjm, lock } = entorno(t);
++      writeFileSync(pjm, '#!/usr/bin/env node\nconsole.log("WARN" + String.fromCharCode(1).repeat(950000));\n');
++      const r = await probar({ stdout, async barrera({ hijo, signal }) {
++        if (stdout === "cerrada") return;
++        await hasta(() => hijo.stdout.readableLength > 0, signal);
++        const reserva = path.join(lock, readdirSync(lock).find(id => id.startsWith(hijo.pid + ".")));
++        assert.ok(existsSync(reserva), "pendiente al recibir los primeros " + hijo.stdout.readableLength + " bytes");
++        const publicada = JSON.parse(await editar()).hookSpecificOutput.additionalContext;
++        assert.match(publicada, /WARN/);
++        assert.doesNotMatch(publicada, /aviso-0/);
++        assert.ok(existsSync(reserva));
++      } });
++      assert.equal(r.status, 2);
++      if (stdout === "llena") {
++        comprobarPlazo(t, r);
++        assert.ok(r.stdout.length > 0);
++        assert.throws(() => JSON.parse(r.stdout));
++        assert.equal(r.stdout.split("hookSpecificOutput").length, 2);
++      } else assert.equal(r.stdout, "");
++      writeFileSync(pjm, "#!/bin/sh\nexit 0\n");
++      await recupera(editar);
++    }));
++  }
++  casos.push(t.test("el reloj sigue activo durante la confirmación", async (t) => {
++    const { probar, editar, lock } = entorno(t);
++    const r = await probar({ preparar: `
++      fs.promises.rename = () => new Promise(() => {});
++    ` });
++    assert.equal(r.status, 2);
++    assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /aviso-0/);
++    comprobarPlazo(t, r);
++    assert.deepEqual(estado(lock).ids, []);
++    await recupera(editar);
++  }));
++  for (const numero of [1, 2]) {
++    casos.push(t.test(`rescate del reintento ${numero} suspendido`, async (t) => {
++      const { probar, editar, pjm } = entorno(t);
++      bloqueo(await probar({ input: "{" }));
++      if (numero === 2) assert.match(await editar(), /aviso-0/);
++      colgar(pjm);
++      let temporal, pid;
++      await assert.rejects(editar({ async barrera({ hijo, ruta, auxiliar, signal }) {
++        await hasta(() => existsSync(auxiliar) && readFileSync(auxiliar, "utf8"), signal);
++        temporal = ruta;
++        pid = Number(readFileSync(auxiliar, "utf8"));
++        hijo.kill("SIGSTOP");
++      } }), { name: "AbortError" });
++      assert.ok(pid > 1 && !existe(pid));
++      assert.equal(existsSync(temporal), false);
++    }));
++  }
++  await Promise.all(casos);
++});
++
++// Precarga también en las fases privadas, sin cambiar el código del gancho.
++function instrumentar(dir, nombre, programa) {
++  const archivo = path.join(dir, nombre + ".mjs");
++  writeFileSync(archivo, 'import fs from "node:fs"; import cp from "node:child_process";\n' + programa);
++  return `
++    const lanzar = cp.fork;
++    cp.fork = (...args) => {
++      args[2].execArgv.push("--import", ${JSON.stringify(archivo)});
++      return lanzar(...args);
++    };
++    syncBuiltinESMExports();
++  `;
++}
++
++function puerta(dir, nombre, operacion, despues = false) {
++  const marca = path.join(dir, nombre);
++  const soltar = () => writeFileSync(marca + ".seguir", "");
++  const parar = `
++    function parar() {
++      fs.writeFileSync(${JSON.stringify(marca)}, String(process.pid));
++      while (!fs.existsSync(${JSON.stringify(marca + ".seguir")})) {
++        if (performance.now() > 9000) process.exit(3);
++        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
++      }
++    }
++  `;
++  // En J la frontera estaba en el auxiliar. En L la misma puerta
++  // rodea el envío asíncrono del supervisor y su resultado efectivo.
++  const preparar = instrumentar(dir, nombre, `
++    ${parar}
++    const original = fs.${operacion};
++    fs.${operacion} = (...args) => {
++      if (!String(args[0]).includes(".lecciones.lock/") &&
++          !String(args[0]).endsWith(".lecciones.lock-")) return original(...args);
++      if (!${despues}) parar();
++      const valor = original(...args);
++      if (${despues}) parar();
++      return valor;
++    };
++  `) + (operacion === "renameSync" ? `
++    ${parar}
++    const renombrar = fs.promises.rename;
++    fs.promises.rename = async (...args) => {
++      if (!${despues}) parar();
++      await renombrar(...args);
++      if (${despues}) parar();
++    };
++  ` : "");
++  async function esperarMarca(signal) {
++    await hasta(() => existsSync(marca) && readFileSync(marca, "utf8"), signal);
++    return Number(readFileSync(marca, "utf8"));
++  }
++  return { preparar, soltar, esperarMarca };
++}
++
++function estado(lock) {
++  const archivo = lock.slice(0, -5);
++  return {
++    pendientes: existsSync(lock) ? readdirSync(lock).map((id) => [id, readFileSync(path.join(lock, id), "utf8")]) : [],
++    ids: existsSync(archivo) ? JSON.parse(readFileSync(archivo, "utf8")).ids : [],
++  };
++}
++
++for (const operacion of ["writeFileSync", "renameSync", "unlinkSync"]) {
++  test("generación sustituida antes de " + operacion, async (t) => {
++    const { dir, datos, lock, probar } = entorno(t);
++    mkdirSync(path.dirname(lock), { recursive: true });
++    writeFileSync(lock.slice(0, -5), JSON.stringify({ compactacion: null, ids: ["previo"] }));
++    const a = puerta(dir, "antigua", operacion);
++    const b = puerta(dir, "nueva", "writeFileSync", true);
++    const input = JSON.stringify(operacion === "unlinkSync" ? { ...datos, tool_input: { file_path: "otra.txt" } } : datos);
++    let sucesor;
++    const anterior = await probar({ input, preparar: a.preparar, esperaHuerfano: true, async barrera({ hijo, signal }) {
++      const antiguo = await a.esperarMarca(signal);
++      const [[id]] = estado(lock).pendientes;
++      assert.equal(id.split(".")[0], String(hijo.pid));
++      const fin = once(hijo, "exit", { signal });
++      hijo.kill("SIGKILL");
++      await fin;
++      sucesor = await probar({ preparar: b.preparar, async barrera({ hijo, signal }) {
++        await b.esperarMarca(signal);
++        const previo = estado(lock);
++        assert.equal(previo.pendientes.length, 1);
++        assert.equal(previo.pendientes[0][0].split(".")[0], String(hijo.pid));
++        assert.deepEqual(JSON.parse(previo.pendientes[0][1]).ids, ["previo", "0"]);
++        assert.deepEqual(previo.ids, ["previo"]);
++        a.soltar();
++        await hasta(() => !existe(antiguo), signal);
++        assert.deepEqual(estado(lock), previo);
++        assert.match(id, /^\d+\.[\da-f-]{36}$/);
++        b.soltar();
++      } });
++    } });
++    assert.equal(anterior.status, null);
++    if (operacion === "renameSync") assert.match(JSON.parse(anterior.stdout).hookSpecificOutput.additionalContext, /aviso-0/);
++    assert.equal(sucesor.status, 0);
++    assert.match(sucesor.stdout, /aviso-0/);
++    assert.deepEqual(estado(lock), { pendientes: [], ids: ["previo", "0"] });
++    assert.ok(!existsSync(lock));
++  });
++}
++
++for (const falla of [0, 1, 2]) {
++  test(falla ? "barrera rota por participante " + falla : "avisos distintos con adquisición serial y publicación fallida",
++    (t) => concurrentes(t, falla));
++}
++
++async function concurrentes(t, falla) {
++  const { dir, datos, lock, probar, editar } = entorno(t);
++  writeFileSync(datos.transcript_path, [
++    { type: "server_tool_use", name: "advisor", id: "srvtoolu_prueba", input: {} },
++    { type: "advisor_tool_result", tool_use_id: "srvtoolu_prueba",
++      content: { type: "advisor_redacted_result", encrypted_content: "sintético" } },
++  ].map(bloque => JSON.stringify({ type: "assistant", message: { role: "assistant", content: [bloque] } })).join("\n"));
++  const rutas = ["herramientas/codex.mjs", "herramientas/lib/codex.mjs"];
++  writeFileSync(path.join(dir, ".projectmem/events.jsonl"), rutas.map((location, i) =>
++    JSON.stringify({ type: "note", id: String(i), summary: "aviso-" + i, location })).join("\n"));
++  const entrada = (i) => JSON.stringify({ ...datos, tool_input: { file_path: rutas[i] } });
++  const a = puerta(dir, "primera", "writeFileSync", true);
++  const b = puerta(dir, "segunda", "mkdtempSync");
++  const control = new AbortController();
++  const cancelar = control.signal;
++  const temporales = [], procesos = [], asentadas = [];
++  function romper() {
++    control.abort();
++    throw Error("participante fallido");
++  }
++  let primero;
++  const listo = Promise.withResolvers();
++  const terminado = Promise.withResolvers();
++  const solapados = Promise.withResolvers();
++  const uno = probar({ cancelar, input: entrada(0), preparar: a.preparar, async barrera({ hijo, signal, ruta }) {
++    temporales.push(ruta);
++    procesos.push(hijo.pid);
++    try {
++      await a.esperarMarca(signal);
++      primero = hijo.pid;
++      listo.resolve();
++      await esperarBarrera(solapados, signal);
++      if (falla === 1) romper();
++      a.soltar();
++    } finally { asentadas.push([1, existsSync(ruta), signal.aborted]); }
++  } }).finally(() => { if (!falla) terminado.resolve(); });
++  const dos = (async () => {
++    await Promise.race([esperarBarrera(listo, cancelar), uno]);
++    return probar({ cancelar, input: entrada(1), preparar: b.preparar, stdout: "cerrada", async barrera({ signal, hijo, ruta }) {
++      temporales.push(ruta);
++      procesos.push(hijo.pid);
++      try {
++        await b.esperarMarca(signal);
++        assert.ok(existe(primero));
++        if (falla === 2) romper();
++        solapados.resolve();
++        await esperarBarrera(terminado, signal);
++        assert.deepEqual(estado(lock), { pendientes: [], ids: ["0"] });
++        assert.ok(!existsSync(lock));
++        b.soltar();
++      } finally { asentadas.push([2, existsSync(ruta), signal.aborted]); }
++    } });
++  })();
++  uno.catch(() => control.abort());
++  dos.catch(() => control.abort());
++  const resultados = await Promise.allSettled([uno, dos]);
++  if (falla) {
++    t.diagnostic("barreras [número, temporal presente, cancelada] " + JSON.stringify(asentadas));
++    assert.deepEqual(asentadas.sort(), [[1, true, true], [2, true, true]]);
++    assert.ok(resultados.every(r => r.status === "rejected" && r.reason.name === "AbortError"));
++    assert.deepEqual(procesos.filter(pid => existe(pid)), []);
++    assert.deepEqual(temporales.filter(x => existsSync(x)), []);
++    return;
++  }
++  const [r1, r2] = await Promise.all([uno, dos]);
++  assert.equal(r1.status, 0);
++  assert.deepEqual(r1.stdout.match(/aviso-\d/g), ["aviso-0"]);
++  bloqueo(r2);
++  const tras = estado(lock);
++  assert.deepEqual(tras.ids, ["0"]);
++  assert.deepEqual(JSON.parse(tras.pendientes[0][1]).ids, ["0", "1"]);
++  const input = JSON.stringify({ ...datos, tool_name: "Bash", tool_input: { command: "node herramientas/codex.mjs ayuda" } });
++  assert.deepEqual((await editar({ input })).match(/aviso-\d/g), ["aviso-1"]);
++  assert.deepEqual(estado(lock), { pendientes: [], ids: ["0", "1"] });
++  assert.equal(await editar({ input }), "");
++}
++
++for (const stdout of [undefined, "cerrada"]) {
++  test("grupo sin líder con stdout " + (stdout ?? "normal"), async (t) => {
++    const { dir, probar } = entorno(t);
++    const centinela = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { detached: true, stdio: "ignore" });
++    t.after(async () => {
++      if (existe(centinela.pid)) {
++        const fin = once(centinela, "close", { signal: AbortSignal.timeout(1000) });
++        centinela.kill("SIGKILL");
++        await fin;
++      }
++    });
++    const registro = path.join(dir, "sondas");
++    const preparar = instrumentar(dir, "grupo", `
++      if (process.stdin.isTTY !== true) process.once("message", (m) => {
++        if (!m.evento) return;
++        const hijo = cp.spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
++        fs.writeFileSync(process.env.AUXILIAR + ".grupo", String(hijo.pid));
++        hijo.unref();
++      });
++    `) + `
++      const enviar = process.kill;
++      const anotar = (...datos) => fs.appendFileSync(${JSON.stringify(registro)}, JSON.stringify(datos) + "\\n");
++      const vivo = pid => { try { enviar(pid, 0); return true; } catch (e) { if (e.code !== "ESRCH") throw e; return false; } };
++      const auxiliar = () => Number(fs.readFileSync(process.env.AUXILIAR + ".grupo", "utf8"));
++      let grupo;
++      process.kill = (pid, s) => {
++        if (pid < 0 && !grupo) {
++          grupo = pid;
++          anotar("cierre", vivo(-pid), vivo(pid), vivo(auxiliar()));
++        }
++        try { return enviar(pid, s); } catch (e) {
++          if (pid === grupo && s === 0) anotar("sonda", e.code);
++          throw e;
++        }
++      };
++      process.on("exit", () => anotar("fin", vivo(grupo), vivo(auxiliar()), performance.now()));
++    `;
++    const r = await probar({ preparar, stdout });
++    t.diagnostic("diagnóstico " + JSON.stringify(r.stderr));
++    if (stdout) bloqueo(r);
++    else assert.equal(r.status, 0);
++    const observaciones = readFileSync(registro, "utf8").trim().split("\n").map(JSON.parse);
++    t.diagnostic(JSON.stringify(observaciones));
++    const fin = observaciones.at(-1);
++    assert.deepEqual(observaciones[0], ["cierre", false, true, true]);
++    for (const transitoria of observaciones.slice(1, -2)) {
++      assert.deepEqual(transitoria, ["sonda", "EPERM"]);
++    }
++    assert.deepEqual(observaciones.at(-2), ["sonda", "ESRCH"]);
++    assert.deepEqual(fin.slice(0, 3), ["fin", false, false]);
++    assert.ok(fin[3] < 8000);
++    assert.ok(existe(-centinela.pid));
++  });
++}
++
++for (const fallo of ["señal", "sonda", "persistencia"]) {
++  test("grupo inerte con fallo de " + fallo, async (t) => {
++    const { probar } = entorno(t, 0);
++    const r = await probar({ preparar: `
++      const enviar = process.kill;
++      let grupo;
++      process.kill = (pid, s) => {
++        grupo ??= pid;
++        if (pid === grupo && pid < 0) {
++          if (s === 0 && "${fallo}" === "persistencia") return true;
++          if ((s === 0 ? "sonda" : "señal") === "${fallo}") throw Object.assign(Error(), { code: "EPERM" });
++        }
++        return enviar(pid, s);
++      };
++    ` });
++    assert.equal(r.status, 2);
++    assert.ok(r.stderr.includes("limpieza: " + (fallo === "sonda" ? "sondeo" : fallo)));
++    assert.equal(r.stdout, "");
++  });
++}
++
++test("cancelación anidada tras exit y close exteriores", async (t) => {
++  const { probar, pjm } = entorno(t);
++  colgar(pjm);
++  const control = new AbortController();
++  const rutas = [], procesos = [], rechazos = [];
++  const observar = (e) => rechazos.push(e);
++  process.on("unhandledRejection", observar);
++  t.after(() => process.off("unhandledRejection", observar));
++  const inicio = performance.now();
++  let cancelado, interior;
++  await assert.rejects(probar({ input: undefined, cancelar: control.signal, async barrera({ hijo, ruta, signal }) {
++    rutas.push(ruta);
++    procesos.push(hijo.pid);
++    const finalizado = Promise.all([once(hijo, "exit", { signal }), once(hijo, "close", { signal })]);
++    finalizado.catch(() => {});
++    const registrado = Promise.withResolvers();
++    interior = assert.rejects(probar({ async barrera({ hijo, auxiliar, ruta, signal }) {
++      await hasta(() => existsSync(auxiliar) && readFileSync(auxiliar, "utf8"), signal);
++      const pid = Number(readFileSync(auxiliar, "utf8"));
++      process.kill(pid, "SIGSTOP");
++      hijo.kill("SIGSTOP");
++      rutas.push(ruta);
++      procesos.push(hijo.pid, pid);
++      registrado.resolve();
++      await esperar(30000, null, { signal });
++    } }), { name: "AbortError" });
++    await Promise.race([esperarBarrera(registrado, signal), interior]);
++    t.diagnostic("anidado registrado");
++    hijo.stdin.end("{}");
++    await finalizado;
++    for (const dir of rutas) procesos.push(...readFileSync(path.join(dir, "grupos"), "utf8").trim().split("\n").map(x => -Number(x)));
++    assert.ok(existe(procesos[2]));
++    cancelado = performance.now();
++    t.diagnostic("exit y close observados, cancelando");
++    const espera = esperarBarrera(Promise.withResolvers(), signal);
++    control.abort();
++    await espera;
++  } }), { name: "AbortError" });
++  await interior;
++  assert.equal(rutas.length, 2);
++  assert.deepEqual(procesos.filter(pid => existe(pid)), []);
++  assert.deepEqual(rutas.filter(x => existsSync(x)), []);
++  assert.ok(performance.now() - inicio < 12000 && performance.now() - cancelado < 2000);
++  await esperar(0);
++  assert.deepEqual(rechazos, []);
++});
++
++for (const confirmado of [false, true]) {
++  test("muerte sin sucesor " + (confirmado ? "tras confirmar" : "antes de confirmar"), async (t) => {
++    const { dir, lock, probar, editar } = entorno(t, 2);
++    mkdirSync(path.dirname(lock), { recursive: true });
++    writeFileSync(lock.slice(0, -5), JSON.stringify({ compactacion: null, ids: ["1"] }));
++    const puertaA = puerta(dir, "confirmar", "renameSync", confirmado);
++    const r = await probar({ preparar: puertaA.preparar, esperaHuerfano: true, async barrera({ hijo, signal }) {
++      const pid = await puertaA.esperarMarca(signal);
++      const fin = once(hijo, "exit", { signal });
++      hijo.kill("SIGKILL");
++      assert.deepEqual(await fin, [null, "SIGKILL"]);
++      puertaA.soltar();
++      await hasta(() => !existe(pid), signal);
++    } });
++    assert.equal(r.status, null);
++    assert.deepEqual(JSON.parse(r.stdout).hookSpecificOutput.additionalContext.match(/aviso-\d/g), ["aviso-0"]);
++    t.diagnostic("publicado aviso-0, SIGKILL, historial " + JSON.stringify(estado(lock).ids));
++    assert.deepEqual(estado(lock).ids, confirmado ? ["1", "0"] : ["1"]);
++    if (!confirmado) assert.deepEqual((await editar()).match(/aviso-\d/g), ["aviso-0"]);
++    assert.equal(await editar(), "");
++    assert.deepEqual(estado(lock), { pendientes: [], ids: ["1", "0"] });
++  });
++}
++
++for (const trasAlta of [false, true]) {
++  test("rescate entre spawn y retorno de fork " + (trasAlta ? "después del alta" : "antes del alta"), async (t) => {
++    const { dir, probar } = entorno(t);
++    const inicio = performance.now();
++    const control = new AbortController();
++    const marca = path.join(dir, "observador");
++    const observador = marca + ".cjs";
++    // Este registro privado sobrevive a la retirada del directorio del intento.
++    writeFileSync(observador, `
++      const cp = require("node:child_process");
++      const fs = require("node:fs");
++      const marca = ${JSON.stringify(marca)};
++      const crear = cp.ChildProcess.prototype.spawn;
++      cp.ChildProcess.prototype.spawn = function (opciones) {
++        fs.writeFileSync(marca + ".intento", String(process.pid));
++        const resultado = crear.call(this, opciones);
++        fs.writeFileSync(marca + ".aux", String(this.pid));
++        return resultado;
++      };
++      fs.writeFileSync(marca, String(process.pid));
++    `);
++    const preparar = instrumentar(dir, "cuerpo", `
++      const marca = ${JSON.stringify(marca)};
++      import path from "node:path";
++      const archivo = path.join(path.dirname(process.env.AUXILIAR), "grupos");
++      const altas = fs.existsSync(archivo) ? fs.readFileSync(archivo, "utf8") : "";
++      fs.writeFileSync(marca + ".cuerpo", JSON.stringify([process.pid, altas]));
++      while (!fs.existsSync(marca + ".permitir")) {
++        if (performance.now() > 9000) process.exit(3);
++        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
++      }
++      cp.spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
++      setInterval(()=>{},1000);
++    `) + `
++      const crear = cp.ChildProcess.prototype.spawn;
++      cp.ChildProcess.prototype.spawn = function (opciones) {
++        opciones.args.splice(1, 0, "--require", ${JSON.stringify(observador)});
++        crear.call(this, opciones);
++        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15000);
++        throw Error("barrera agotada");
++      };
++    `;
++    const ajeno = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { detached: true, stdio: "ignore" });
++    const leer = f => existsSync(f) ? readFileSync(f, "utf8") : "";
++    const sinActividad = () => {
++      for (const sufijo of [".cuerpo", ".intento", ".aux"]) assert.ok(!existsSync(marca + sufijo), sufijo);
++    };
++    let grupo, auxiliar, ruta, intervalo = false;
++    try {
++      await assert.rejects(probar({ preparar, cancelar: control.signal, detenerAlta: true, async barrera(ctx) {
++        ruta = ctx.ruta;
++        const altas = path.join(ruta, "grupos");
++        const pausa = path.join(ruta, "antes-alta");
++        await hasta(() => leer(pausa) || leer(marca + ".cuerpo"), ctx.signal);
++        grupo = Number(leer(marca));
++        assert.ok(grupo > 1 && existe(grupo) && existe(-grupo));
++        t.diagnostic(`líder ${grupo}, centinela ${ajeno.pid}, alta previa [${leer(altas).trim()}]`);
++        assert.equal(leer(pausa), String(grupo), "barrera previa al alta");
++        assert.ok(!existsSync(altas));
++        sinActividad();
++        if (trasAlta) {
++          writeFileSync(pausa + ".seguir", "");
++          await hasta(() => leer(marca + ".cuerpo"), ctx.signal);
++          assert.equal(leer(altas), grupo + "\n");
++          assert.deepEqual(JSON.parse(leer(marca + ".cuerpo")), [grupo, grupo + "\n"]);
++          assert.ok(!existsSync(marca + ".intento"));
++          writeFileSync(marca + ".permitir", "");
++          await hasta(() => leer(marca + ".aux"), ctx.signal);
++          auxiliar = Number(leer(marca + ".aux"));
++          assert.ok(auxiliar > 1 && existe(auxiliar) && existe(-grupo));
++        }
++        const fin = once(ctx.hijo, "exit", { signal: ctx.signal });
++        ctx.hijo.kill("SIGKILL");
++        assert.deepEqual(await fin, [null, "SIGKILL"]);
++        await hasta(() => ctx.hijo.stdio[3].readableEnded, ctx.signal);
++        if (trasAlta) {
++          assert.equal(leer(altas), grupo + "\n");
++          assert.ok(existe(grupo) && existe(-grupo) && existe(auxiliar));
++        } else {
++          await hasta(() => !existe(grupo) && !existe(-grupo), ctx.signal);
++          assert.ok(!existsSync(altas));
++          sinActividad();
++          assert.ok(performance.now() - inicio < 3000, "salida autónoma antes del alta");
++        }
++        t.diagnostic(`EOF a los ${Math.round(performance.now() - inicio)} ms, alta [${leer(altas).trim()}], auxiliar ${auxiliar ?? "ninguno"}`);
++        intervalo = true;
++        control.abort();
++      } }), { name: "AbortError" });
++      assert.ok(intervalo);
++      assert.deepEqual([grupo, -grupo, auxiliar].filter(pid => pid && existe(pid)), []);
++      if (!trasAlta) sinActividad();
++      assert.ok(existe(ajeno.pid) && existe(-ajeno.pid));
++      assert.ok(!existsSync(ruta));
++      assert.ok(performance.now() - inicio < 12000);
++      t.diagnostic("observador sin residuos, centinela vivo, salvaguarda sin intervenir");
++    } finally {
++      grupo ??= Number(leer(marca));
++      auxiliar ??= Number(leer(marca + ".aux"));
++      if (grupo > 1 && existe(-grupo)) {
++        t.diagnostic("salvaguarda externa " + grupo);
++        try { process.kill(-grupo, "SIGKILL"); } catch (e) {
++          if (e.code !== "ESRCH") throw e;
++        }
++      }
++      if (existe(ajeno.pid)) {
++        const fin = once(ajeno, "close", { signal: AbortSignal.timeout(1000) });
++        ajeno.kill("SIGKILL");
++        await fin;
++      }
++      if (grupo > 1) {
++        await hasta(() => !existe(grupo) && !existe(-grupo) && !(auxiliar > 1 && existe(auxiliar)), AbortSignal.timeout(2000));
++      }
++    }
++  });
++}
++
++test("primer envío excluye el PGID extinguido aunque se reutilice", (t) => {
++  const historial = [101, 202];
++  const llamadas = [];
++  let reutilizado = false;
++  function doble(pid, señal) {
++    llamadas.push([pid, señal]);
++    if (señal === 0 && pid === -101 && !reutilizado) throw Object.assign(Error(), { code: "ESRCH" });
++    if (señal === 0 && pid === -202) throw Object.assign(Error(), { code: "EPERM" });
++    return true;
++  }
++  const inventario = crearInventario(() => historial, doble);
++  assert.deepEqual(inventario.vivos(), [202]);
++  reutilizado = true;
++  inventario.rescatar();
++  inventario.rescatar();
++  t.diagnostic(JSON.stringify(llamadas));
++  assert.deepEqual(historial, [101, 202]);
++  assert.deepEqual(llamadas.filter(([pid]) => pid === -101), [[-101, 0]]);
++  assert.deepEqual(llamadas.filter(([, señal]) => señal !== 0), [[-202, "SIGKILL"]]);
++});
++
++test("sondeo transitorio hasta ESRCH", async (t) => {
++  const { probar } = entorno(t, 0);
++  const r = await probar({ preparar: `
++    const enviar = process.kill;
++    let intentos = 0;
++    process.kill = (pid, s) => {
++      if (pid < 0 && s === 0 && ++intentos <= 2) throw Object.assign(Error(), { code: "EPERM" });
++      return enviar(pid, s);
++    };
++  ` });
++  assert.equal(r.status, 0, r.stderr);
++});
++
++test("el oráculo rechaza 8050 ms internos aunque el cliente reciba antes de 9 s", async (t) => {
++  const { probar } = entorno(t);
++  await assert.rejects(async () => {
++    const r = await probar({ input: undefined, preparar: `
++      const salir = process.exit;
++      process.exit = code => {
++        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, 8050 - performance.now()));
++        salir(code);
++      };
++    ` });
++    comprobarPlazo(t, r);
++  }, /plazo interno/);
++});
++
++test("la recogida vence aun con exit y close y conserva el temporal de una tarea inerte", async (t) => {
++  const { probar } = entorno(t);
++  const soltar = Promise.withResolvers();
++  let ruta, cerrado = false;
++  const padre = { tareas: [], limite: performance.now() + 2400 };
++  const seguro = setTimeout(soltar.resolve, 4000);
++  const intentoInerte = ambitos.run(padre, () => probar({ async barrera(ctx) {
++    ruta = ctx.ruta;
++    await once(ctx.hijo, "close", { signal: ctx.signal });
++    cerrado = true;
++    await soltar.promise; // Doble que incumple deliberadamente la cancelación.
++  } }));
++  try {
++    await assert.rejects(intentoInerte, /tareas sin recoger/);
++    assert.ok(cerrado && existsSync(ruta));
++  } finally {
++    clearTimeout(seguro);
++    soltar.resolve();
++    await esperar(0);
++    if (cerrado) rmSync(ruta, { recursive: true, force: true });
++  }
++});

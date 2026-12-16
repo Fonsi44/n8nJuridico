@@ -1,0 +1,85 @@
+diff --git a/web/INTEGRACIONES.md b/web/INTEGRACIONES.md
+index 805864e..0a706e5 100644
+--- a/web/INTEGRACIONES.md
++++ b/web/INTEGRACIONES.md
+@@ -14,7 +14,7 @@ El [estado por integración](#estado-por-integración) distingue los recorridos
+   envió a verificación. Se aceptó la política de datos de las APIs de Google con confirmación del propietario.
+ - Cliente OAuth web «Cotejo web local». Orígenes `http://127.0.0.1:3100` y `http://localhost:3100`; redirecciones
+   `…/api/auth/callback/google` en ambos. Se añadió `localhost` porque Auth.js construye el retorno con ese nombre.
+-- APIs habilitadas: Drive, Calendar, Gmail, People y Tasks.
++- Inventario histórico de APIs habilitadas en Google Cloud: Drive, Calendar, Gmail, People y Tasks. La habilitación de Gmail en la consola es independiente de las opciones de Cotejo.
+ - La web envía `Referrer-Policy: strict-origin` solo con Drive encendido (la clave está restringida por referente; con `no-referrer` Google la rechazaba).
+ - Picker API habilitada. Clave de API de navegador «Cotejo Picker navegador», restringida a Google Picker API y a los
+   referentes `http://localhost:3100/*` y `http://127.0.0.1:3100/*`; en `.env.local` como `WEB_GOOGLE_PICKER_KEY`.
+@@ -43,7 +43,8 @@ El [estado por integración](#estado-por-integración) distingue los recorridos
+ | Google Picker (importar de Drive) | Código y conexión hechos; **Picker abre y lista Drive tras corregir el referente**; apagado por defecto (`WEB_GOOGLE_DRIVE`) | Conexión real con `drive.file` guardada cifrada; el Picker abre y lista Drive (antes: marco sin sesión por las cookies de terceros de Brave y «clave de desarrollador no válida» por el referente vacío). Importación sin probar: no se eligió ningún archivo porque el Drive del propietario solo contiene documentos personales y de clientes |
+ | OneDrive personal | Selector oficial v8, OAuth y descarga preparados, apagados por defecto (WEB_ONEDRIVE) | Comprobados localmente el formulario, el aviso, el bloqueo sin conexión, la autorización del asunto y la persistencia. Sin ensayo en cuenta real. El alcance del proveedor permite leer más de un archivo. OneDrive empresarial requiere SharePoint y queda fuera de esta configuración. |
+ | Google Calendar y Outlook | Agenda y recordatorio local disponibles. Preparados la propuesta y el control de versiones para el motor. Salidas apagadas. | Verificados el calendario civil, los permisos, la preparación de altas y cambios y el bloqueo sin motor. Sin envío ni confirmación de las cuentas externas. |
+-| Correo de Gmail y Outlook | Importación de un .eml disponible. Lectura delegada de un mensaje por identificador tras bandera. | Verificados el original, los adjuntos, el acceso y la retirada del permiso durante una operación. Sin consulta real del buzón. |
++| Importación local de correo | Disponible con el almacén configurado. Para Gmail, descargue el original .eml desde el proveedor y seleccione el archivo. La lectura delegada de Gmail se retiró. | Verificados el original, los adjuntos y el acceso al expediente. |
++| Correo de Outlook | Lectura delegada de un mensaje por Message-ID, apagada por defecto (`WEB_OUTLOOK`). El .eml local también está disponible. | Verificada localmente la retirada del permiso durante una operación. Sin consulta real del buzón. |
+ | Google Docs y Word en OneDrive | Preparación desde el borrador privado. Salidas apagadas. | Verificados el DOCX, las notas, la huella y la invalidación al editar. Pendiente el motor y la conversión o carga real. |
+ | Contactos de Google y Outlook | Alta manual disponible. Búsqueda individual tras bandera. | Comprobados los permisos, el aislamiento de fichas y la selección caducable. Pendiente la consulta a cada proveedor. |
+ | Google Tasks y Microsoft To Do | Tareas con fecha y estado preparadas para el motor. Salidas apagadas. | Verificados el cambio de día, la reapertura, los permisos y la revisión. Pendientes las listas reales. |
+@@ -120,18 +121,21 @@ La importación local usa el archivo .eml elegido por el usuario. Está disponib
+ 
+ El original completo y las copias de los documentos se cifran con la clave del asunto. El índice no incluye cabeceras del correo. La vista de lectura devuelve texto, remitente declarado y enlaces a los adjuntos del propio expediente. El HTML se convierte localmente en texto y no se cargan imágenes externas. Las pruebas se realizaron con archivos propios de la batería local, sin acceder a buzones. El alcance real de la lectura delegada requiere evaluación separada.
+ 
+-## Gmail y correo de Outlook
++## Gmail
++
++Descargue el original .eml desde Gmail con «Descargar mensaje» y selecciónelo en «Importar correo» con el almacén configurado. Cotejo retiró el permiso de lectura delegada de Gmail. La conexión de lectura sigue retirada aunque se suministre la antigua variable `WEB_GMAIL`.
++
++## Correo de Outlook
+ 
+ El servicio de entrada recibe el valor de la cabecera Message-ID de un único mensaje. No ofrece navegación del buzón ni sincronización en segundo plano. La dirección del servidor es fija y el filtro se compone en el servidor a partir de un identificador acotado. Si hay más de una coincidencia, otra página o un original sin esa cabecera exacta, se rechaza la importación. Al guardar se conservan el identificador de recurso del proveedor y la fecha. Los adjuntos siguen ligados a esa procedencia y al mismo expediente.
+ 
+-- `WEB_GMAIL` activa la opción Gmail. El [permiso restringido](https://developers.google.com/workspace/gmail/api/auth/scopes) es `gmail.readonly`. La [búsqueda](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) se limita a `rfc822msgid` y la [descarga](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get) al original en formato raw. El permiso de metadatos de Gmail no permite esa consulta ni la recuperación de los adjuntos.
+-- `WEB_OUTLOOK` activa Correo de Outlook. El permiso delegado es `Mail.Read`. El servidor pide [identificadores inmutables](https://learn.microsoft.com/en-us/graph/outlook-immutable-id), [filtra por internetMessageId](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0) y solicita el [original MIME](https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0). No solicita enviar ni modificar mensajes.
++Correo de Outlook está apagado por defecto y se controla mediante `WEB_OUTLOOK`. Requiere autorización específica de la identidad de Microsoft vinculada, con el permiso delegado `Mail.Read`. El servidor pide [identificadores inmutables](https://learn.microsoft.com/en-us/graph/outlook-immutable-id), [filtra por internetMessageId](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0) y solicita el [original MIME](https://learn.microsoft.com/en-us/graph/api/message-get?view=graph-rest-1.0). No solicita enviar ni modificar mensajes.
+ 
+-Ambos permisos abarcan la lectura del buzón. Permanecen desactivados de origen. Se reutilizan las redirecciones de la sección de conexiones, sin cambiar las consolas. La habilitación de Gmail figura en el registro previo de Google Cloud. Faltan los consentimientos de lectura de prueba, la revocación y el recorrido con un mensaje propio sin datos de terceros. No existen grabaciones autorizadas de estas API. Las pruebas locales se limitan a las solicitudes, los permisos, la validación del original y la incorporación al expediente.
++El permiso abarca la lectura del buzón. La integración reutiliza las redirecciones de la sección de conexiones. También puede descargar el .eml desde Outlook e importarlo localmente con el almacén configurado. Quedan pendientes las comprobaciones con el proveedor. Las pruebas locales se limitan a las solicitudes, los permisos, la validación del original y la incorporación al expediente.
+ 
+ ### Permiso durante las descargas
+ 
+-Gmail, Outlook, Drive y OneDrive vuelven a comprobar la versión del permiso y el acceso al expediente antes de cada lectura y bajo bloqueo en la transacción de alta. Una petición ya en curso puede terminar tras retirar el permiso. El resultado pendiente no se incorpora si cambió el acceso. La caducidad que cuenta para el original de OneDrive es la del permiso temporal de Graph. De este último solo se usa la fecha en memoria durante la operación.
++Correo de Outlook, Google Drive y OneDrive vuelven a comprobar la versión del permiso y el acceso al expediente antes de cada lectura y bajo bloqueo en la transacción de alta. Una petición ya en curso puede terminar tras retirar el permiso. El resultado pendiente no se incorpora si cambió el acceso. La caducidad que cuenta para el original de OneDrive es la del permiso temporal de Graph. De este último solo se usa la fecha en memoria durante la operación.
+ 
+ ## Escritos en Google Docs y Word en OneDrive
+ 
+@@ -189,7 +193,7 @@ La desconexión bloquea temporalmente las demás operaciones del listado y el ca
+ 
+ ### Revisar un permiso sin perder lo escrito
+ 
+-Los formularios de Google Drive y OneDrive, Gmail y Outlook, y ambas libretas de contactos enlazan a la fila del servicio en una pestaña aparte. El enlace contiene únicamente la ruta de Conexiones y un fragmento como `#servicio-drive`. Se abre sin referente y sin acceso a la ventana original. El foco pasa al servicio y, si está disponible, Tab lleva a su acción. Los datos del formulario permanecen en la pestaña del expediente. Hay que volver a marcar la confirmación de uso.
++Los formularios de Google Drive, OneDrive, Correo de Outlook y ambas libretas de contactos enlazan a la fila del servicio en una pestaña aparte. El enlace contiene únicamente la ruta de Conexiones y un fragmento como `#servicio-drive`. Se abre sin referente y sin acceso a la ventana original. El foco pasa al servicio y, si está disponible, Tab lleva a su acción. Los datos del formulario permanecen en la pestaña del expediente. Hay que volver a marcar la confirmación de uso.
+ 
+ Si falta el permiso de archivos, la respuesta local 409 mantiene abierto el diálogo y muestra cómo continuar. Iniciar una autorización requiere una acción expresa en Conexiones. Escape cancela la espera de la comprobación local. El diálogo cede el foco al selector del proveedor solo al disponer del permiso. La ventana provisional que necesita OneDrive se cierra si falta el permiso o se cancela la espera.
+ 
+diff --git a/web/README.md b/web/README.md
+index 36ae15e..9b48a09 100644
+--- a/web/README.md
++++ b/web/README.md
+@@ -207,17 +207,17 @@ En la agenda, `WEB_GOOGLE_CALENDAR` y `WEB_OUTLOOK_CALENDAR` controlan las dos p
+ 
+ ### Un correo en el expediente
+ 
+-La migración 016 añade mensajes, procedencias y la relación ordenada entre adjuntos y documentos. En «Correo», elija «Importar correo» y seleccione un archivo .eml. En Gmail se obtiene con «Descargar mensaje». En Outlook web use la descarga del mensaje en formato .eml. Elija solo un correo público o propio sin datos de terceros, incluidas las cabeceras, los destinatarios y los adjuntos. El título es opcional y visible en el índice. La aplicación no autentica al remitente ni garantiza la fecha que figura en el mensaje.
++La migración 016 añade mensajes, procedencias y la relación ordenada entre adjuntos y documentos. Con el almacén configurado, elija «Importar correo» en «Correo» y seleccione el archivo .eml original. Descárguelo desde Gmail con «Descargar mensaje» o desde Outlook web en formato .eml. Cotejo retiró el permiso de lectura delegada de Gmail. La conexión de lectura sigue retirada aunque se suministre la antigua variable `WEB_GMAIL`. Elija solo un correo público o propio sin datos de terceros, incluidas las cabeceras, los destinatarios y los adjuntos. El título es opcional y visible en el índice. La aplicación no autentica al remitente ni garantiza la fecha que figura en el mensaje.
+ 
+ El límite por mensaje completo es el menor entre 10 MB y `WEB_LIMITE_DOCUMENTO_MB`. Cada expediente admite hasta 50 mensajes. Un mensaje admite hasta 200.000 caracteres de texto y diez adjuntos PDF, DOCX, JPEG o PNG, incluidas las imágenes incorporadas. Un adjunto incompatible o un correo anidado impide la incorporación de todo el lote. Los adjuntos consumen el cupo normal de documentos. El mismo archivo, identificado por su SHA-256 dentro del asunto, solo se almacena una vez. La lectura de un mensaje existente mantiene el máximo de 10 MB aunque se reduzca el límite de entrada.
+ 
+ El repositorio comprueba el permiso al abrir cada mensaje o documento y antes y después de preparar las altas. Si se rechaza la confirmación, otra transacción comprueba los registros persistidos y permite retirar únicamente los cifrados nuevos sin registro. Si el proceso termina abruptamente o la base sigue inaccesible, se pueden conservar cifrados sin registrar. Antes de retirar cualquier fichero habría que conciliar el directorio con las tablas de documentos y correos. La eliminación verificable del motor sigue siendo requisito para tratar datos reales.
+ 
+-### Seleccionar desde un buzón
++### Seleccionar un mensaje de Outlook
+ 
+-`WEB_GMAIL` y `WEB_OUTLOOK` están apagadas. Cada opción requiere una autorización de lectura independiente de la misma identidad vinculada al iniciar sesión. Ambos permisos permiten leer el buzón completo. Mantenga las opciones desactivadas mientras falten la validación del alcance y las pruebas autorizadas descritas en [Integraciones](INTEGRACIONES.md#gmail-y-correo-de-outlook).
++El correo de Outlook está apagado por defecto (`WEB_OUTLOOK`). Requiere una autorización específica de lectura de la identidad de Microsoft vinculada al iniciar sesión. El permiso `Mail.Read` abarca la lectura del buzón. Consulte el alcance y las comprobaciones locales en [Integraciones](INTEGRACIONES.md#correo-de-outlook).
+ 
+-En el recorrido previsto, el usuario elige un correo en su proveedor y copia el valor de Message-ID, entre ángulos. Gmail lo muestra en «Mostrar original» y Outlook web en «Ver detalles del mensaje». En «Importar correo» se elige el proveedor y se introduce ese valor. Los identificadores complejos que el filtro no pueda representar requieren la vía local .eml. La aplicación no muestra listados de mensajes del proveedor. El índice local conserva el servicio y el original sigue los permisos del expediente.
++En Outlook web, abra «Ver detalles del mensaje» y copie el valor de Message-ID, entre ángulos. La opción de Outlook en «Importar correo» usa ese valor para buscar un único mensaje. Los identificadores complejos que el filtro no pueda representar requieren la vía local .eml. La aplicación no muestra listados de mensajes del proveedor. El índice local conserva el servicio y el original sigue los permisos del expediente.
+ 
+ Para revisar las opciones de la interfaz sin red se usa `PRUEBA_CONEXIONES=1 node herramientas/pesado.mjs ejecutar -- pnpm -C web e2e buzon.spec.ts correos.spec.ts integraciones.spec.ts`. Es un interruptor de la batería local, sin credenciales de los proveedores.
+ 

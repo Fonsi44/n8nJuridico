@@ -1,0 +1,17 @@
+{
+  "tarjeta": "H09-TARJETASB",
+  "rama": "codex/h09-tarjetasb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/h09-tarjetasb",
+  "base_oid": "fe4f2cd4eff6eb0dfcb99f498730333241028f4c",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "low",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 305,
+  "segundos_despierto": 305,
+  "lineas_diff": 23,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "3d8143ad31a00f2279a3f25c81637e8d8436dff86579ce689c9053f5aa49dbb3",
+  "fin_utc": "2026-12-16T11:51:02.768Z"
+}

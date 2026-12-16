@@ -1,0 +1,17 @@
+{
+  "tarjeta": "CONSUMOB",
+  "rama": "codex/consumob",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/consumob",
+  "base_oid": "fe4f2cd4eff6eb0dfcb99f498730333241028f4c",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 516,
+  "segundos_despierto": 516,
+  "lineas_diff": 130,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "4232ff1656f775c368b50fa7ed2c8af884d0dc5ff2d79ce623713d39d11ec775",
+  "fin_utc": "2026-12-16T11:54:31.386Z"
+}

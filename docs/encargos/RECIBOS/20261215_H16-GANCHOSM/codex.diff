@@ -1,0 +1,173 @@
+diff --git a/herramientas/lib/normas-cobertura.test.mjs b/herramientas/lib/normas-cobertura.test.mjs
+index e5d2048..ef9a3cb 100644
+--- a/herramientas/lib/normas-cobertura.test.mjs
++++ b/herramientas/lib/normas-cobertura.test.mjs
+@@ -145,16 +145,20 @@ function escenarioGit({ indice = [], rastreadas = [], nuevas = [], externas = []
+     rutasEnIndice(cwd) {
+       consultas.push(["índice", cwd]);
+       assert.equal(raiz(cwd), repo);
+-      return indice;
++      return [...indice.toSorted(), ""];
+     },
+     rutasCambiadas(add, dirCommit) {
+       const { cwd, rutas, soloRastreados } = add;
+       const base = raiz(cwd);
+-      const cambios = base === repo ? [...indice, ...rastreadas] : externas;
+-      if (base === repo && !soloRastreados) cambios.push(...nuevas);
+       const destinos = rutas.map((ruta) => path.relative(base, path.resolve(cwd, ruta)));
+-      const resultado = base !== raiz(dirCommit) ? [] : cambios.filter((archivo) =>
+-        !destinos.length || destinos.some((d) => !d || archivo === d || archivo.startsWith(d + "/")));
++      const coincide = (archivo) =>
++        !destinos.length || destinos.some((d) => !d || archivo === d || archivo.startsWith(d + "/"));
++      const seguidas = base === repo ? [...new Set([...indice, ...rastreadas])] : externas;
++      const sinSeguimiento = base === repo && !soloRastreados ? nuevas : [];
++      // status emite primero las rastreadas y después las nuevas, cada grupo ordenado.
++      const resultado = base !== raiz(dirCommit) ? [] : [
++        ...seguidas.filter(coincide).toSorted(), ...sinSeguimiento.filter(coincide).toSorted(), "",
++      ];
+       consultas.push(["cambios", add, dirCommit, resultado]);
+       return resultado;
+     },
+@@ -162,6 +166,21 @@ function escenarioGit({ indice = [], rastreadas = [], nuevas = [], externas = []
+   return { datos, consultas };
+ }
+ 
++function comprobarConsultas(consultas, esperadas, orden) {
++  const ordenarRutas = ([tipo, ...args]) => tipo === "cambios"
++    ? [tipo, args[0], args[1], args[2].toSorted()]
++    : [tipo, ...args];
++  assert.deepEqual(consultas.map(ordenarRutas), esperadas.map(ordenarRutas), orden);
++}
++test("D32 distingue las salidas del adaptador de Git", () => {
++  const vacio = escenarioGit({}).datos;
++  assert.deepEqual(vacio.rutasEnIndice(repo), [""]);
++  const { datos } = escenarioGit({ indice: ["src/a", decisiones], rastreadas: ["docs/DECISIONES.md.bak"] });
++  assert.deepEqual(datos.rutasEnIndice("/proyecto/docs"), [decisiones, "src/a", ""]);
++  const add = { cwd: "/proyecto/docs", rutas: ["ausente"], soloRastreados: false };
++  assert.deepEqual(datos.rutasCambiadas(add, repo), [""]);
++  assert.deepEqual(datos.rutasCambiadas(add, "/otro"), []);
++});
+ test("D32 filtra add desde docs y consulta el índice donde se confirma", () => {
+   const todas = ["src/a", "docs/evidencia/a", "docs/evidencias/b", "docs/notas",
+     "docs/uno", "docs/dos", "docs/-n", "docs/-u", "docs/-A", "docs/dos palabras", "herramientas/x"];
+@@ -181,8 +200,8 @@ test("D32 filtra add desde docs y consulta el índice donde se confirma", () =>
+     const { datos, consultas } = escenarioGit({ indice: ["src/a"], rastreadas: todas.slice(1) });
+     const orden = `cd docs && /usr/bin/git add ${args} && cd .. && git commit -m mensaje`;
+     assert.equal(requiereAdvisor(bash(orden), datos), exige, orden);
+-    assert.deepEqual(consultas, [
+-      ["índice", repo], ["cambios", { cwd: "/proyecto/docs", rutas, soloRastreados }, repo, esperadas],
++    comprobarConsultas(consultas, [
++      ["índice", repo], ["cambios", { cwd: "/proyecto/docs", rutas, soloRastreados }, repo, [...esperadas, ""]],
+     ], orden);
+   }
+ });
+@@ -190,37 +209,49 @@ test("D32 filtra add desde docs y consulta el índice donde se confirma", () =>
+ test("D32 separa repositorios y distingue archivos nuevos de rastreados", () => {
+   for (const [paso, cwd, rutas, soloRastreados, resultado, exige] of [
+     ["cd /otro && git add docs", "/otro", ["docs"], false, [], false],
+-    ["git add docs", repo, ["docs"], false, ["docs/notas", decisiones], true],
+-    ["git add -u docs", repo, ["docs"], true, ["docs/notas"], false],
+-    ["git add -A", repo, [], false, ["docs/notas", decisiones], true],
+-    ["git add -u", repo, [], true, ["docs/notas"], false],
++    ["git add docs", repo, ["docs"], false, ["docs/notas", decisiones, ""], true],
++    ["git add -u docs", repo, ["docs"], true, ["docs/notas", ""], false],
++    ["git add -A", repo, [], false, ["docs/notas", decisiones, ""], true],
++    ["git add -u", repo, [], true, ["docs/notas", ""], false],
+   ]) {
+     const { datos, consultas } = escenarioGit({
+       rastreadas: ["docs/notas"], nuevas: [decisiones], externas: [decisiones],
+     });
+     const orden = `${paso} && cd /proyecto && git commit -m prueba`;
+     assert.equal(requiereAdvisor(bash(orden), datos), exige, orden);
+-    assert.deepEqual(consultas, [
++    comprobarConsultas(consultas, [
+       ["índice", repo], ["cambios", { cwd, rutas, soloRastreados }, repo, resultado],
+     ], orden);
+   }
+ });
+ 
+-test("D32 no anticipa cambios para simulaciones ni para commits del índice", () => {
++test("D32 no consulta Git para órdenes sin commit", () => {
++  for (const orden of ["git add docs/DECISIONES.md", "git add -A && git status", "echo git commit"]) {
++    const { datos, consultas } = escenarioGit({ indice: [decisiones] });
++    assert.equal(requiereAdvisor(bash(orden), datos), false, orden);
++    assert.deepEqual(consultas, [], orden);
++  }
++});
++test("D32 solo consulta el índice para commits sin cambios anticipados", () => {
+   for (const orden of [
+-    "git add docs/DECISIONES.md", "git add -A && git status", "echo git commit",
+     "git commit -m alta", "git commit -- -a", "git commit -- --all",
+     "git commit --allow-empty", "git commit -m rama-a", "git commit -m 'a'",
+-    "git add --dry-run -A && git commit", "git add -n -u && git commit",
+-    "git add -vnA && git commit", "git add -Anv -- docs && git commit",
+-    "git add --dry-run -- docs && git commit",
+   ]) {
+     const { datos, consultas } = escenarioGit({ indice: ["normal"], rastreadas: [decisiones, "-a", "--all"] });
+     assert.equal(requiereAdvisor(bash(orden), datos), false, orden);
+-    assert.ok(consultas.every(([tipo]) => tipo === "índice"), orden);
++    assert.deepEqual(consultas, [["índice", repo]], orden);
++  }
++});
++test("D32 consulta el índice previo tras cada simulación de add", () => {
++  for (const args of ["--dry-run -A", "-n -u", "-vnA", "-Anv -- docs", "--dry-run -- docs"]) {
++    for (const [indice, exige] of [[["normal"], false], [["normal", decisiones], true]]) {
++      const { datos, consultas } = escenarioGit({ indice, rastreadas: ["docs/evidencia/a"] });
++      const orden = `git add ${args} && cd docs && git commit`;
++      assert.equal(requiereAdvisor(bash(orden), datos), exige, orden);
++      assert.deepEqual(consultas, [["índice", "/proyecto/docs"]], orden);
++    }
+   }
+ });
+-
+ test("D32 consulta cambios rastreados para -a y conserva los add anteriores", () => {
+   for (const flags of ["-a", "-am mensaje", "-vam mensaje", "--all"]) {
+     for (const [rastreadas, nuevas, exige] of [
+@@ -230,10 +261,10 @@ test("D32 consulta cambios rastreados para -a y conserva los add anteriores", ()
+       const { datos, consultas } = escenarioGit({ rastreadas, nuevas });
+       const orden = `git add libre && cd docs && git commit ${flags}`;
+       assert.equal(requiereAdvisor(bash(orden), datos), exige, orden);
+-      assert.deepEqual(consultas, [
++      comprobarConsultas(consultas, [
+         ["índice", "/proyecto/docs"],
+-        ["cambios", { cwd: repo, rutas: ["libre"], soloRastreados: false }, "/proyecto/docs", ["libre"]],
+-        ["cambios", { cwd: "/proyecto/docs", rutas: [], soloRastreados: true }, "/proyecto/docs", rastreadas],
++        ["cambios", { cwd: repo, rutas: ["libre"], soloRastreados: false }, "/proyecto/docs", ["libre", ""]],
++        ["cambios", { cwd: "/proyecto/docs", rutas: [], soloRastreados: true }, "/proyecto/docs", [...rastreadas, ""]],
+       ], orden);
+     }
+   }
+@@ -606,20 +637,24 @@ test("las tres vías de escritura comprueban el contenido nuevo y solo permiten
+   ];
+   for (const [prefijo, cuerpo] of muestras) {
+     const muestra = prefijo + cuerpo;
+-    for (const [tool_name, datos] of [
+-      ["Write", { content: muestra }], ["Edit", { new_string: muestra }],
+-      ["MultiEdit", { edits: [{ new_string: "normal" }, { new_string: muestra }] }],
++    const corta = muestra.slice(0, -1);
++    const signos = prefijo + "!".repeat(cuerpo.length);
++    for (const [tool_name, entrada] of [
++      ["Write", (contenido) => ({ content: contenido })],
++      ["Edit", (contenido) => ({ new_string: contenido })],
++      ["MultiEdit", (contenido) => ({ edits: [{ new_string: "normal" }, { new_string: contenido }] })],
+     ]) {
+-      const evaluar = (file_path) => evaluarHerramienta({ tool_name, tool_input: { file_path, ...datos } });
++      const evaluar = (file_path, contenido) => evaluarHerramienta({
++        tool_name, tool_input: { file_path, ...entrada(contenido) },
++      });
+       for (const archivo of ["docs/x", "dir/.env.local.bak", ".env.local/notas"]) {
+-        const resultado = evaluar(archivo);
++        const resultado = evaluar(archivo, muestra);
+         assert.equal(resultado?.decision, "deny", tool_name);
+         assert.match(resultado.motivo, /Secretos.*\.env\.local/);
+       }
+-      assert.equal(evaluar("dir/.env.local"), null);
++      assert.equal(evaluar("dir/.env.local", muestra), null, tool_name);
++      assert.equal(evaluar("docs/x", corta), null, tool_name);
++      assert.equal(evaluar("docs/x", signos), null, tool_name);
+     }
+-    const escribir = (content) => evaluarHerramienta({ tool_name: "Write", tool_input: { file_path: "docs/x", content } });
+-    assert.equal(escribir(muestra.slice(0, -1)), null);
+-    assert.equal(escribir(prefijo + "!".repeat(cuerpo.length)), null);
+   }
+ });
