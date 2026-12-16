@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-VERIFPRUEBAS",
+  "rama": "codex/f4-verifpruebas",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-verifpruebas",
+  "base_oid": "c1f93beeec4ba4ec5f0c8909a976faf9a224037b",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 287,
+  "segundos_despierto": 286,
+  "lineas_diff": 34,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "6d7e6f13f349d2f8952d9906cc3a33c0006c0e6d3e8f471cf9eee3bbc55e6e8a",
+  "fin_utc": "2026-12-16T22:05:18.207Z"
+}
