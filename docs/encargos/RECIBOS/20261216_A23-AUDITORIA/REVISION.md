@@ -10,8 +10,8 @@ Rango 5797053..4ecf93e, 85 commits listados. Revisado por Claude coordinador (D3
 - Auditoría de solo lectura, sin cambios que integrar: exit 0, 469 s, RESULTADO presente, `lineas_diff` 0.
   Veredicto: P1=1, P2=2, P3=6.
 - A23 partió de 4ecf93e. Los commits 34a2c65, 01f9d2f, fa69af9, 7ffc450 y ac3584f del 16/12 quedan fuera de su rango.
-- **A23-01 (P1, #0255).** La reproducción `tmp_codex/salidas/cierre.mjs` del worktree de A23 llama solo a
-  `motivoParaNoCerrarDevuelto`, que en HEAD sigue devolviendo `null` en el caso CRLF. Desde 34a2c65,
+- **A23-01 (P1, #0255).** Según el RESULTADO de A23 (sobre 4ecf93e), su reproducción `cierre.mjs` llama solo a
+  `motivoParaNoCerrarDevuelto`, que devuelve `null` en el caso CRLF; 34a2c65 no cambia ese predicado. Desde 34a2c65,
   `cerrarDevuelto` (`herramientas/codex.mjs:387`) ya no retira nunca un devuelto y falla pidiendo revisión
   manual. Cubre el caso CRLF y la variante de textconv. El test «cerrar conserva incluso el devuelto idéntico…
   (A22-01)» pasa (suite 397/397). Es una reparación probable, no verificada: la verificación corresponde al
@@ -31,5 +31,5 @@ docs(encargos): A23-AUDITORIA, revisión de coordinación
 
 Por qué: D33 hasta 4ecf93e. El P1 A23-01 impide avanzar la marca hasta que el auditor verifique 34a2c65.
 Qué: revisión con los hallazgos asignados a #0255-#0258 y #0211, y la reparación probable del P1 identificada.
-Prueba: cierre.mjs de A23 reproduce motivo null en CRLF. En HEAD, cerrarDevuelto falla siempre y el test
-A22-01 pasa con la suite 397/397.
+Prueba: según el RESULTADO de A23, cierre.mjs da motivo null en CRLF sobre 4ecf93e. En HEAD, cerrarDevuelto
+falla siempre y el test A22-01 pasa con la suite 397/397.
