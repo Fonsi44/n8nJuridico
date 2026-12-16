@@ -8,7 +8,7 @@ import { eurCost, type SpendReservation, type SpendStore } from './budget';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
 
 type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
-  & Partial<Pick<Anthropic.Usage, 'cache_read_input_tokens' | 'cache_creation_input_tokens'>>;
+  & Partial<Pick<Anthropic.Usage, 'cache_read_input_tokens' | 'cache_creation_input_tokens' | 'cache_creation'>>;
 type Response = Pick<Anthropic.Message, 'content' | 'stop_reason'>
   & Partial<Pick<Anthropic.Message, 'stop_details'>> & { usage: Usage };
 type BetaResponse = Pick<Anthropic.Beta.BetaMessage, 'content' | 'stop_reason'>
@@ -96,7 +96,7 @@ function spendFailure(clase: 'Error' | 'DatabaseError' | 'RegistroGastoBloqueado
   return unavailable('No se pudo registrar el gasto del modelo', { sitio: 'gasto', clase, estadoHttp: null });
 }
 
-function blockSpend(spend: SpendStore, error: unknown) {
+function blockSpend(spend: SpendStore, error?: unknown) {
   blocked.add(spend);
   return spendFailure(errorClass(error));
 }
@@ -211,6 +211,25 @@ function tokenCount(value: number): number {
   return value;
 }
 
+function cacheCounter(detail: object, descriptor: PropertyDescriptor): number {
+  if (Object.hasOwn(descriptor, 'value')) return tokenCount(descriptor.value);
+  if (!Object.hasOwn(descriptor, 'get') || typeof descriptor.get !== 'function') throw new TypeError();
+  return tokenCount(Reflect.apply(descriptor.get, detail, []));
+}
+
+function validateCacheCreation(detail: unknown, total: number) {
+  if (detail == null) return;
+  if (typeof detail !== 'object' || types.isProxy(detail) || Array.isArray(detail)) throw new TypeError();
+  // El primer getter puede borrar o sustituir el segundo contador.
+  const short = Object.getOwnPropertyDescriptor(detail, 'ephemeral_5m_input_tokens');
+  const long = Object.getOwnPropertyDescriptor(detail, 'ephemeral_1h_input_tokens');
+  if (!short || !long) throw new TypeError();
+  const fiveMinutes = cacheCounter(detail, short);
+  const hour = cacheCounter(detail, long);
+  // Pedimos ephemeral sin ttl (5 min). No tenemos tarifa acreditada para 1 h.
+  if (tokenCount(fiveMinutes + hour) !== total || hour !== 0) throw new RangeError();
+}
+
 function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: LongPricing) {
   const inTok = tokenCount(usage.input_tokens);
   const outTok = tokenCount(usage.output_tokens);
@@ -221,6 +240,12 @@ function charge(model: string, usage: Usage, basePrices: Prices, longPricing?: L
   const eur = eurCost(inTok, outTok, prices.input, prices.output) + eurCost(
     cacheRead, cacheWrite, prices.cacheRead, prices.cacheWrite,
   );
+  // El cálculo completo conserva su diagnóstico. Solo se aísla el desglose nuevo.
+  try {
+    validateCacheCreation(usage.cache_creation, cacheWrite);
+  } catch {
+    throw new Error();
+  }
   return { provider: 'anthropic', model, inTok, outTok, eur };
 }
 
@@ -314,8 +339,7 @@ async function settleResponse(
     const extra = result.advisor ? advisorCharges(result.response, iterations, result.advisor.prices) : [];
     charges = [primary, ...extra];
   } catch {
-    blocked.add(spend);
-    throw spendFailure('Error');
+    throw blockSpend(spend);
   }
   try {
     await reservation.settle(charges);
