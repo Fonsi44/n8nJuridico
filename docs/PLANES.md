@@ -235,7 +235,8 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | P3-WEB | 8 | E | 3 | H13-STRYKER-WEB-PUERTA | pendiente |
 | P4-LEGAL | 8 | coordinador | 3 | E0-LEGAL | pendiente |
 | D2-LEXNET-RECEPCION | 6 | C | 4 | D2-LEXNET, G-REGISTROS | pendiente |
-| D3-ANTECEDENTES | 6 | C | 4 | D3-CLIENTES | pendiente |
+| D3-ANTECEDENTES | 6 | C | 4 | D3-CLIENTES, D3-ANTECEDENTES-BASE | pendiente |
+| D3-ANTECEDENTES-BASE | 6 | C | 4 | D3-CLIENTES | pendiente |
 | D3-CLIENTES | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-CONFLICTOS-REGLAS, H13-STRYKER-WEB-PUERTA | hecha |
 | D3-CONFLICTOS-REGLAS | 6 | C | 4 | D0-CONFLICTOS, H13-STRYKER-WEB-PUERTA | hecha |
 | D3-FACTURAS | 6 | C | 4 | D0-CONFLICTOS, D0-VERIFACTU, D3-VERIFACTU, H13-STRYKER-WEB-PUERTA | pendiente |
