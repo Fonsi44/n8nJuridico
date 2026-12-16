@@ -9,14 +9,15 @@ Codex implementa sin consultar a Claude (D11). Claude prepara, audita e integra 
 
 - Núcleo en Postgres Docker temporal (127.0.0.1:5433). Por la cola, `pnpm verificar --sin-mutantes`
   y `pnpm mutar --mutate <rutas>` del encargo. Stryker global en CI semanal ([[calidad]]).
-  Pre-push separa núcleo y web. Al reusar huellas muestra OID y repite controles.
+  Pre-push separa huellas de núcleo y web. Al reusarlas muestra el OID y repite los controles del repo.
   Si faltan puntuaciones del núcleo, `integrar` usa `--forzar-producto`.
-- Suite, Stryker y `verificar` comparten cola (`--exclusivo` para uso único). Los hijos heredan el menor cupo
-  del 85 % de núcleos menos reservas, CPU y RAM (1024 MB/proceso), con 15 % de margen.
-- La tanda agrupa y `depende` ordena. Lint de tabla (`node herramientas/tarjetas.mjs siguientes|comprobar|tabla`).
+- Suite, Stryker y `verificar` comparten cola (`--exclusivo` para turno único). Los hijos heredan el mínimo
+  entre 85 % de núcleos menos reservas, CPU libre y RAM libre (1024 MB/proceso), con margen del 15 %.
+- Tanda agrupa, `depende` ordena. Lint de tabla (`node herramientas/tarjetas.mjs siguientes|comprobar|tabla`).
   Rige el plan del ID completo. Solo sin alta se hereda el plan base por sufijo.
-1. **Preparar** tras el commit: `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea el worktree
-   `../n8nJuridico-trabajo/esqueleto` (rama `codex/esqueleto`; los anteriores al 14/12 siguen en `../n8nJuridico-wt-<slug>`) y el recibo con `ENCARGO.md`.
+1. **Preparar** tras comitear en HEAD. `node herramientas/codex.mjs preparar T01-ESQUELETO esqueleto` crea
+   `../n8nJuridico-trabajo/esqueleto` (rama `codex/esqueleto`, antes del 14/12 en `../n8nJuridico-wt-<slug>`)
+   y el recibo con `ENCARGO.md` desde la plantilla.
 2. **Rellenar** el ENCARGO: antecedentes con su búsqueda, pasos del plan, archivos permitidos,
    tests con órdenes exactas, aceptación. Preflight: criterios sin contradicciones, ninguna
    orden de más de 5 min, datos de ejemplo de menos de 25 KB, rutas fuera del worktree absolutas.
