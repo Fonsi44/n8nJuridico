@@ -143,6 +143,15 @@ no tienen spec propia: diseño **aprobado por el propietario el 13/12/2026** («
 
 - **F4-VERIFICADOR**: guardar la salida inválida y corregir su causa (#0009) tras F4-LIMITEC, que también
   toca el verificador.
+  F4-VERIFICADORC (`6772f137`) acotó la salida del verificador sin eliminar el error: en la segunda terna diagnóstica
+  del 16/12 volvió a aparecer. El diagnóstico de #0009 va en estas tarjetas, todas integradas:
+- **F4-DIAGNOSTICO**: contar por réplica las verificaciones inválidas, separando JSON ilegible, esquema inválido e
+  indeterminado (`1b5836f8`, letra D).
+- **F4-DIAGPRUEBAS**: detectar un segundo intento tras fallar la proyección de la causa técnica (`3963a287`).
+- **F4-VERIFPRUEBAS**: fijar con pruebas las instrucciones, el esquema y el límite del verificador (`1f9137b9`).
+- **F4-METADATOS**: registrar el motivo de parada y los tokens de cada fallo terminal (`869257b9`).
+- **F4-METACELDA**: impedir que una observación herede los datos o la identidad de otra llamada (`692fde73`).
+- **F4-METAPRUEBAS**: comprobar la atribución en el informe pendiente y en el definitivo de la réplica (`697c56ed`).
 - **F4-HECHOS**: el P0 `sin-lsc-firma` y su familia. En casos concretos a los que falta un hecho, o que aplican una
   regla general al caso, el chat responde con una cita válida en vez de abstenerse o pedir el hecho. Diagnóstico
   sintético primero, sin abrir la batería; después la corrección con su regla sellada (regla de la beta: P0 = 0).
