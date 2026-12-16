@@ -44,5 +44,11 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
   Se solicita caché de cinco minutos. Cualquier cantidad positiva de una hora carece de tarifa acreditada aquí.
   Si el desglose falla o hay creación de una hora, conserva la reserva, bloquea el almacén y evita tanto la liquidación
   parcial como otro envío. Esta regla procede del recibo F0-CACHED. D34 exige formular la regla tras dos devoluciones.
+- **Verificaciones inválidas en evaluación**. Desde 869257b9, cada fila de `fallosVerificador` con estado
+  `disponible` incluye la parada del proveedor (`stop_reason`) y los tokens de salida del cargo principal
+  (`output_tokens`) antes de liquidar. La atribución exige una sola verificación del intento elegido y una entrega
+  identificada. Sin pareja válida se registra `no_disponible`. Una parada nula admitida y cero tokens son datos.
+  `max_tokens` permite investigar un corte por límite. El motivo del fallo se cuenta aparte. Las réplicas anteriores
+  carecen de esta información. Véase el recibo F4-METADATOS.
 - **Clave**: en el Llavero (servicio `anthropic-api-key-n8njuridico`), copiada a `.env.local` (chmod 600, fuera de git).
   Precios de Haiku con 1 $ = 1 € a propósito: sobreestiman el gasto y el tope salta antes.

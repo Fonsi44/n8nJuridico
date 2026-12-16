@@ -1,6 +1,9 @@
 # F4-METADATOS
 
 integrar la rama: SÍ
+verificado: SÍ (1409 focales, 3601 generales y una omitida, mutación neta mínima del 89,19 %)
+Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
+D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 Aprendido: [[plataforma-claude]]
 
 ## Alcance y dictamen
