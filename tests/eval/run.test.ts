@@ -11,10 +11,10 @@ import { comprobarArbolEvaluacion, describirRespuesta, ejecutarEvaluacion, ejecu
 import { answerFromDraft } from '../../eval/judge';
 import { migrate } from '../../src/cache/migrate';
 import { parseIsoDate, type IsoDate } from '../../src/domain/types';
-import { createAnthropicProvider } from '../../src/llm/anthropic';
-import { createPgSpendStore } from '../../src/llm/budget';
+import { createAnthropicProvider, type AnthropicClient } from '../../src/llm/anthropic';
+import { createPgSpendStore, type SpendReservation } from '../../src/llm/budget';
 import { depositarObservacion } from '../../src/llm/observacion';
-import type { LlmProvider } from '../../src/llm/provider';
+import { LlmUnavailableError, type LlmProvider } from '../../src/llm/provider';
 import { comprobarImplicacion } from '../../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
 import { VerificacionSchema, VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
@@ -1446,6 +1446,81 @@ test.each([undefined, 'busqueda'] as const)('con corte BOE cuenta solo el detall
     expect(informe.resumen.codigoSalida).toBe(2);
     comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), etapa ? 1 : 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('atribuye por caso los metadatos del proveedor en el pendiente y el definitivo', async () => {
+  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(2));
+  const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  const pendientes: { ruta: string; texto: string }[] = [];
+  try {
+    const content = [{ type: 'text' as const, text: marcaPrivada, citations: null }];
+    const crear = vi.fn<AnthropicClient['messages']['create']>()
+      .mockResolvedValueOnce({ content, stop_reason: 'max_tokens', usage: { input_tokens: 2, output_tokens: 37 } })
+      .mockResolvedValueOnce({ content, stop_reason: 'end_turn', usage: { input_tokens: 2, output_tokens: 19 } });
+    const release = vi.fn();
+    const reservas = [37, 19].map(tokens => ({
+      release,
+      settle: vi.fn<SpendReservation['settle']>(async cargos => {
+        expect(cargos).toStrictEqual([{
+          provider: 'anthropic', model: 'claude-haiku-5-5', inTok: 2, outTok: tokens, eur: (2 + 5 * tokens) / 1_000_000,
+        }]);
+        cargos[0]!.outTok = 900; // El proveedor debe haber capturado los tokens antes de liquidar.
+      }),
+    }));
+    let reservadas = 0;
+    const proveedor = createAnthropicProvider({
+      messages: { create: crear }, beta: { messages: { create: vi.fn() } },
+    }, {
+      totalEur: vi.fn(), add: vi.fn(), reserve: async () => reservas[reservadas++] ?? null,
+    }, {
+      model: 'claude-haiku-5-5', budget: 10, prices: { input: 1, output: 5, cacheRead: 1, cacheWrite: 1 },
+    });
+    const modelo = limitarModeloEval(proveedor, 'fixture', async () => 1);
+    runQuestion.mockImplementation(async ({ question }) => {
+      try {
+        await modelo.complete({ ...peticionVerificador, messages: [{ role: 'user', content: question }] });
+      } catch (error) {
+        assert(error instanceof LlmUnavailableError);
+        return conCausa(error.causa);
+      }
+      throw new Error('El limitador aceptó la salida ilegible');
+    });
+    vi.mocked(rm).mockImplementation(async (ruta, flags) => {
+      if (typeof ruta === 'string' && ruta.endsWith('.pendiente')) {
+        pendientes.push({ ruta, texto: await readFile(ruta, 'utf8') });
+      }
+      return real.rm(ruta, flags);
+    });
+
+    const resultado = await ejecutarReplicas(opciones, 3);
+    expect(resultado.codigoSalida).toBe(2);
+    expect(resultado.informes).toHaveLength(1);
+    const [primero] = resultado.informes;
+    expect(primero.resumen.codigoSalida).toBe(2);
+    expect(crear).toHaveBeenCalledTimes(2);
+    expect(reservadas).toBe(2);
+    for (const reserva of reservas) expect(reserva.settle).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+
+    const { lote, archivo } = primero;
+    expect(archivo).toBe(lote + '-r1.json');
+    expect(pendientes.map(p => p.ruta)).toStrictEqual([join(dir, archivo + '.pendiente')]);
+    const definitivo = await readFile(join(dir, archivo), 'utf8');
+    const esperadas = [
+      { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: 37 },
+      { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'end_turn', output_tokens: 19 },
+    ];
+    for (const texto of [pendientes[0]!.texto, definitivo]) {
+      expect(comprobarDiagnostico(texto, 2, 0, 0)).toStrictEqual(esperadas);
+      const { informe, detalles } = conciliar(texto);
+      expect(informe).toMatchObject({ lote, archivo, replica: 1, replicas: 3, resumen: { codigoSalida: 2 } });
+      expect(detalles.map(d => d.caseId)).toStrictEqual(['caso-0', 'caso-1']);
+      expect(detalles.filter(causaPublicada)).toHaveLength(2);
+    }
+  } finally {
+    vi.mocked(rm).mockReset();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segunda', async () => {
