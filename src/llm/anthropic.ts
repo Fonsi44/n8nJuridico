@@ -5,6 +5,7 @@ import * as cjsErrors from '@anthropic-ai/sdk/core/error.js';
 import pg from 'pg';
 import { registrar } from '../core/registro';
 import { eurCost, type SpendReservation, type SpendStore } from './budget';
+import { depositarObservacion } from './observacion';
 import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type LlmFailureCause, type LlmProvider } from './provider';
 
 type Usage = Pick<Anthropic.Usage, 'input_tokens' | 'output_tokens'>
@@ -342,18 +343,23 @@ async function settleResponse(
     throw blockSpend(spend);
   }
   try {
+    const tokens = primary.outTok;
     await reservation.settle(charges);
+    return tokens;
   } catch (error) {
     throw blockSpend(spend, error);
   }
 }
 
-function getText(response: Response | BetaResponse): string {
-  if (response.stop_reason === 'refusal') {
+function getText(response: Response | BetaResponse, args: object, tokens: number): string {
+  const parada = response.stop_reason;
+  if (parada === 'refusal') {
     const category = response.stop_details?.category;
     throw new LlmRefusalError(category ? `El modelo rechazó la petición (${category})` : 'El modelo rechazó la petición');
   }
-  return response.content.map(block => block.type === 'text' ? block.text : '').join('');
+  const texto = response.content.map(block => block.type === 'text' ? block.text : '').join('');
+  depositarObservacion(args, parada, tokens);
+  return texto;
 }
 
 export function createAnthropicProvider(client: AnthropicClient, spend: SpendStore, config: Config): LlmProvider {
@@ -387,8 +393,8 @@ export function createAnthropicProvider(client: AnthropicClient, spend: SpendSto
           continue;
         }
 
-        await settleResponse(result, config, spend, reservation);
-        return getText(result.response);
+        const tokens = await settleResponse(result, config, spend, reservation);
+        return getText(result.response, args, tokens);
       }
     },
   };

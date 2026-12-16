@@ -8,6 +8,7 @@ import { assert, describe, expect, test, vi } from 'vitest';
 import { migrate } from '../../src/cache/migrate';
 import { type AnthropicClient, createAnthropicProvider } from '../../src/llm/anthropic';
 import { createMemorySpendStore, createPgSpendStore } from '../../src/llm/budget';
+import { abrirObservacion } from '../../src/llm/observacion';
 import { BudgetExceededError, LlmUnavailableError } from '../../src/llm/provider';
 
 const prices = { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 };
@@ -436,6 +437,50 @@ function directo(respuesta: object) {
   const messages = { create };
   return { create, client: { messages, beta: { messages } } as unknown as AnthropicClient };
 }
+
+test.each([
+  { parada: null, tokens: 0 }, { parada: 'max_tokens', tokens: 37 }, { parada: 'end_turn', tokens: 19 },
+])('observa el cargo primario antes de cederlo a settle con $parada y $tokens', async ({ parada, tokens }) => {
+  const uso = lecturaUnica({ input_tokens: 2, output_tokens: tokens });
+  const respuesta = lecturaUnica({ usage: uso.fila, stop_reason: parada, content: valido.content });
+  const { client } = directo(respuesta.fila);
+  const { spend, settle } = libro();
+  settle.mockImplementationOnce(cargos => { cargos[0].outTok = 900; });
+  const proveedor = createAnthropicProvider(client, spend, config);
+  const celda = abrirObservacion(peticion);
+  expect(await celda.ejecutar(() => proveedor.complete(peticion))).toBe('respuesta');
+  expect(celda.cerrar()).toStrictEqual({ stop_reason: parada, output_tokens: tokens });
+  expect(settle).toHaveBeenCalledTimes(1);
+  respuesta.comprobar();
+  uso.comprobar();
+});
+
+test.each(['rechazo', 'liquidación', 'texto', 'clon', 'parada ajena', 'doble'])(
+  'no deposita una pareja utilizable ante %s', async caso => {
+    const convertir = vi.fn(() => { throw new Error('privado'); });
+    const { client } = directo({
+      ...valido,
+      stop_reason: caso === 'rechazo' ? 'refusal' : caso === 'parada ajena' ? { [Symbol.toPrimitive]: convertir } : 'end_turn',
+      get content() {
+        if (caso === 'texto') throw new Error('sin texto');
+        return valido.content;
+      },
+    });
+    const { spend, settle } = libro();
+    if (caso === 'liquidación') settle.mockImplementationOnce(() => { throw new Error('privado'); });
+    const proveedor = createAnthropicProvider(client, spend, config);
+    const celda = abrirObservacion(peticion);
+    const llamada = () => proveedor.complete(caso === 'clon' ? { ...peticion } : peticion);
+    const entrega = celda.ejecutar(llamada);
+    if (caso === 'rechazo') await expect(entrega).rejects.toThrow('rechazó');
+    else if (caso === 'liquidación') await expect(entrega).rejects.toThrow('registrar el gasto');
+    else if (caso === 'texto') await expect(entrega).rejects.toThrow('sin texto');
+    else await expect(entrega).resolves.toBe('respuesta');
+    if (caso === 'doble') await celda.ejecutar(llamada);
+    expect(celda.cerrar()).toBeUndefined();
+    expect(convertir).not.toHaveBeenCalled();
+  },
+);
 
 const asesor = { type: 'advisor_message', model: 'asesor-real' };
 describe.each(['normal', 'beta', 'asesor'])('uso inválido en %s', ruta => {

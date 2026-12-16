@@ -13,6 +13,7 @@ import { migrate } from '../../src/cache/migrate';
 import { parseIsoDate, type IsoDate } from '../../src/domain/types';
 import { createAnthropicProvider } from '../../src/llm/anthropic';
 import { createPgSpendStore } from '../../src/llm/budget';
+import { depositarObservacion } from '../../src/llm/observacion';
 import type { LlmProvider } from '../../src/llm/provider';
 import { comprobarImplicacion } from '../../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
@@ -1257,15 +1258,59 @@ const marcaPrivada = 'PRIVADO_diagnostico';
 const salidaValida = JSON.stringify({ responde: false, refs: [], motivo: marcaPrivada, fragmento: '' });
 const peticionVerificador = { system: VERIFIER_SYSTEM, messages: [{ role: 'user' as const, content: 'x' }], maxTokens: 1000 };
 
-function comprobarDiagnostico(texto: string, json_ilegible = 0, esquema_invalido = 0, indeterminado = 0) {
+function objetoInforme(valor: unknown): asserts valor is Record<string, unknown> {
+  assert(valor !== null && typeof valor === 'object' && !Array.isArray(valor));
+}
+
+function causaPublicada(detalle: Record<string, unknown>) {
+  if (!Object.hasOwn(detalle, 'causaTecnica')) return false;
+  const c = detalle.causaTecnica;
+  return c !== null && typeof c === 'object'
+    && Object.hasOwn(c, 'sitio') && 'sitio' in c && c.sitio === 'verificador_invalido'
+    && Object.hasOwn(c, 'clase') && 'clase' in c && c.clase === 'salida_invalida';
+}
+
+const paradas = ['end_turn', 'max_tokens', 'stop_sequence', 'tool_use', 'pause_turn', 'model_context_window_exceeded', null];
+
+function agruparFallos(filas: unknown[]) {
+  const cuenta = { json_ilegible: 0, esquema_invalido: 0, indeterminado: 0 };
+  for (const fila of filas) {
+    objetoInforme(fila);
+    const { motivo, estado, stop_reason, output_tokens } = fila;
+    assert(motivo === 'json_ilegible' || motivo === 'esquema_invalido' || motivo === 'indeterminado');
+    cuenta[motivo]++;
+    if (estado === 'disponible') {
+      expect(motivo).not.toBe('indeterminado');
+      expect(paradas).toContain(stop_reason);
+      assert(typeof output_tokens === 'number' && Number.isSafeInteger(output_tokens) && output_tokens >= 0);
+      expect(fila).toStrictEqual({ motivo, estado, stop_reason, output_tokens });
+    } else {
+      expect(fila).toStrictEqual({ motivo, estado: motivo === 'indeterminado' ? 'indeterminado' : 'no_disponible' });
+    }
+  }
+  return cuenta;
+}
+
+function conciliar(texto: string) {
   expect(texto.includes(marcaPrivada)).toBe(false);
-  const informe = JSON.parse(texto);
-  const d = informe.diagnosticoVerificador;
-  expect(d).toStrictEqual({ json_ilegible, esquema_invalido, indeterminado });
-  const causas = informe.respuestas.filter(({ causaTecnica }: { causaTecnica?: { sitio: string; clase: string } }) =>
-    causaTecnica != null && Object.hasOwn(causaTecnica, 'sitio') && Object.hasOwn(causaTecnica, 'clase')
-    && causaTecnica.sitio === 'verificador_invalido' && causaTecnica.clase === 'salida_invalida');
-  expect(d.json_ilegible + d.esquema_invalido + d.indeterminado).toBe(causas.length);
+  const informe: unknown = JSON.parse(texto);
+  objetoInforme(informe);
+  const { respuestas, fallosVerificador, diagnosticoVerificador } = informe;
+  assert(Array.isArray(respuestas) && Array.isArray(fallosVerificador));
+  const detalles = respuestas.map((valor: unknown) => {
+    objetoInforme(valor);
+    return valor;
+  });
+  const causas = detalles.filter(causaPublicada);
+  expect(fallosVerificador).toHaveLength(causas.length);
+  expect(agruparFallos(fallosVerificador)).toStrictEqual(diagnosticoVerificador);
+  return { informe, detalles, fallosVerificador, diagnosticoVerificador };
+}
+
+function comprobarDiagnostico(texto: string, json_ilegible = 0, esquema_invalido = 0, indeterminado = 0) {
+  const { fallosVerificador, diagnosticoVerificador } = conciliar(texto);
+  expect(diagnosticoVerificador).toStrictEqual({ json_ilegible, esquema_invalido, indeterminado });
+  return fallosVerificador;
 }
 
 function terminal(clase = 'salida_invalida'): FinalAnswer {
@@ -1273,8 +1318,11 @@ function terminal(clase = 'salida_invalida'): FinalAnswer {
     causaTecnica: { sitio: 'verificador_invalido', clase, estadoHttp: null } } as unknown as FinalAnswer;
 }
 
-async function observar(raw: string) {
-  const modelo = limitarModeloEval({ complete: async () => raw }, 'fixture', async () => 1);
+async function observar(raw: string, tokens?: number, parada: string | null = 'end_turn') {
+  const modelo = limitarModeloEval({ complete: async peticion => {
+    if (tokens !== undefined) depositarObservacion(peticion, parada, tokens);
+    return raw;
+  } }, 'fixture', async () => 1);
   const entrega = modelo.complete(peticionVerificador);
   if (raw === salidaValida) {
     expect(await entrega === raw).toBe(true);
@@ -1285,6 +1333,40 @@ async function observar(raw: string) {
     });
   }
 }
+
+test('solo la lectura histórica tras complete reconoce al verificador sin perder receptor, identidad ni orden', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  const traza: string[] = [];
+  const peticion = {
+    ...peticionVerificador,
+    get system() { traza.push('system'); return VERIFIER_SYSTEM; },
+  };
+  const doble: LlmProvider = {
+    complete(args) {
+      expect(this === doble && args === peticion).toBe(true);
+      traza.push('identidad');
+      depositarObservacion(args, 'stop_sequence', 4);
+      queueMicrotask(() => traza.push('micro'));
+      return {
+        get then() {
+          traza.push('get');
+          return (resolver: (texto: string) => void) => { traza.push('then'); resolver(marcaPrivada); };
+        },
+      } as unknown as Promise<string>;
+    },
+  };
+  try {
+    const llm = limitarModeloEval(doble, 'fixture', async () => 1);
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+      await expect(llm.complete(peticion)).rejects.toThrow('salida inválida');
+      return terminal();
+    } });
+    expect(traza).toEqual(['system', 'system', 'system', 'identidad', 'get', 'micro', 'then', 'system']);
+    expect(comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1)).toStrictEqual([
+      { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'stop_sequence', output_tokens: 4 },
+    ]);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
 
 test('solo concilia causas publicadas y unívocas, incluso fuera del denominador', async () => {
   const canario = JSON.stringify({ ...casoMuestra(0), id: 'canario', canario: true, borrador_oro: '' });
@@ -1297,7 +1379,7 @@ test('solo concilia causas publicadas y unívocas, incluso fuera del denominador
     await observar('{');
     const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
       const n = i++;
-      for (const raw of pasos[n]!) await observar(raw);
+      for (const raw of pasos[n]!) await observar(raw, n === 8 ? undefined : n);
       if (n === 5) return terminal('otra');
       if (n === 6) throw new Error('fallo del pipeline');
       if (n === 7) return abstencion('sin_evidencia');
@@ -1306,7 +1388,11 @@ test('solo concilia causas publicadas y unívocas, incluso fuera del denominador
     expect(i).toBe(9);
     expect(informe.erroresPipeline).toHaveLength(1);
     expect(informe.respuestas).toHaveLength(8);
-    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 0, 1, 5);
+    const filas = comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 0, 1, 5);
+    expect(filas).toStrictEqual([
+      ...Array.from({ length: 5 }, () => ({ motivo: 'indeterminado', estado: 'indeterminado' })),
+      { motivo: 'esquema_invalido', estado: 'no_disponible' },
+    ]);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -1322,22 +1408,26 @@ test('dos casos intercalados aíslan sus observaciones y descartan las del inten
       crearRunQuestion: () => async ({ question }) => {
         if (question.endsWith('0')) {
           if (++intentos === 1) {
-            await observar('{}');
+            await observar('{}', 901);
             return abstencion('fuente_no_disponible');
           }
-          await observar('{');
+          await observar('{', 37, 'max_tokens');
           primero.resolve();
           await segundo.promise;
         } else {
           await primero.promise;
-          await observar('null');
+          await observar('null', 0, null);
           segundo.resolve();
         }
         return terminal();
       },
     });
     expect(informe.reintentos).toBe(1);
-    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1, 1);
+    const filas = comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1, 1);
+    expect(filas).toStrictEqual([
+      { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: 37 },
+      { motivo: 'esquema_invalido', estado: 'disponible', stop_reason: null, output_tokens: 0 },
+    ]);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -1364,10 +1454,10 @@ test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segund
   let pendiente = '';
   try {
     const lote = await ejecutarReplicas({ ...opciones, crearRunQuestion: () => async (entrada, emitir) => {
-      if (++n === 1) await observar('{');
+      if (++n === 1) await observar('{', 87);
       if (n !== 101) return runQuestion(entrada, emitir);
       pendiente = JSON.stringify(leerPendientes(dir)[0]);
-      await observar('{}');
+      await observar('{}', 19);
       return terminal();
     } }, 3);
     expect(n).toBe(200);
@@ -1376,7 +1466,10 @@ test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segund
     expect((await readdir(dir)).filter(f => f.endsWith('.json'))).toHaveLength(2);
     comprobarDiagnostico(pendiente);
     for (const r of lote.informes) {
-      comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, r.replica - 1);
+      const filas = comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, r.replica - 1);
+      expect(filas).toStrictEqual(r.replica === 1 ? [] : [
+        { motivo: 'esquema_invalido', estado: 'disponible', stop_reason: 'end_turn', output_tokens: 19 },
+      ]);
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
@@ -1417,8 +1510,13 @@ const historico = {
 };
 
 function normalizarInforme(texto: string) {
-  const informe = JSON.parse(texto);
+  const { informe, detalles } = conciliar(texto);
+  delete informe.fallosVerificador;
   delete informe.diagnosticoVerificador;
+  assert(typeof informe.lote === 'string' && typeof informe.inicio === 'string');
+  objetoInforme(informe.resumen);
+  const primero = detalles[0]!;
+  objetoInforme(primero.causaTecnica);
   expect(typeof informe.lote).toBe('string');
   expect(informe.lote.startsWith(informe.inicio.replaceAll(':', '-') + '-')).toBe(true);
   expect(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u.test(informe.lote.slice(25))).toBe(true);
@@ -1426,9 +1524,9 @@ function normalizarInforme(texto: string) {
   informe.lote = historico.lote;
   informe.archivo = historico.archivo;
   for (const [obj, campo] of [
-    [informe.respuestas[0], 'duracionMs'], [informe.resumen, 'duracionMedianaMs'], [informe.resumen, 'duracionP95Ms'],
+    [primero, 'duracionMs'], [informe.resumen, 'duracionMedianaMs'], [informe.resumen, 'duracionP95Ms'],
   ] as const) {
-    expect(Object.hasOwn(obj, campo) && Number.isSafeInteger(obj[campo]) && obj[campo] >= 0).toBe(true);
+    expect(Object.hasOwn(obj, campo) && typeof obj[campo] === 'number' && Number.isSafeInteger(obj[campo]) && obj[campo] >= 0).toBe(true);
     obj[campo] = 0;
   }
   return informe;
@@ -1500,19 +1598,17 @@ for (const etapa of [undefined, 'busqueda'] as const) {
         Object.defineProperty(respuesta, 'kind', {
           get: () => ++lecturas === 3 ? kind : 'abstention',
         });
-        const { respuestas, diagnosticoVerificador } = JSON.parse(await publicarAbstencion(respuesta, etapa));
-        expect(respuestas).toHaveLength(1);
-        expect(Object.hasOwn(respuestas[0], 'kind')).toBe(kind !== undefined);
-        expect(respuestas[0].kind).toBe(kind);
-        expect(Object.hasOwn(respuestas[0], 'causaTecnica')).toBe(publicada !== undefined);
-        expect(respuestas[0].causaTecnica).toStrictEqual(publicada);
-        let esperado = 0;
-        for (const detalle of respuestas) {
-          if (!Object.hasOwn(detalle, 'causaTecnica')) continue;
-          const c = detalle.causaTecnica;
-          if (c != null && Object.hasOwn(c, 'sitio') && c.sitio === 'verificador_invalido'
-            && Object.hasOwn(c, 'clase') && c.clase === 'salida_invalida') esperado++;
-        }
+        const { detalles, diagnosticoVerificador, fallosVerificador } = conciliar(await publicarAbstencion(respuesta, etapa));
+        expect(detalles).toHaveLength(1);
+        const detalle = detalles[0]!;
+        expect(Object.hasOwn(detalle, 'kind')).toBe(kind !== undefined);
+        expect(detalle.kind).toBe(kind);
+        expect(Object.hasOwn(detalle, 'causaTecnica')).toBe(publicada !== undefined);
+        expect(detalle.causaTecnica).toStrictEqual(publicada);
+        const esperado = detalles.filter(causaPublicada).length;
+        expect(fallosVerificador).toStrictEqual(Array.from({ length: parejas }, () => ({
+          motivo: 'indeterminado', estado: 'indeterminado',
+        })));
         expect(esperado).toBe(parejas);
         expect(diagnosticoVerificador).toStrictEqual({
           json_ilegible: 0, esquema_invalido: 0, indeterminado: esperado,
@@ -1578,7 +1674,11 @@ test('una lectura de clase concilia el archivo completo con la sonda histórica'
     comprobarDiagnostico(texto, 0, 0, 1);
     const anterior = normalizarInforme(texto);
     expect(isDeepStrictEqual(anterior, historico)).toBe(true);
-    delete anterior.respuestas[0].causaTecnica.estadoHttp;
+    assert(Array.isArray(anterior.respuestas));
+    const detalle: unknown = anterior.respuestas[0];
+    objetoInforme(detalle);
+    objetoInforme(detalle.causaTecnica);
+    delete detalle.causaTecnica.estadoHttp;
     expect(isDeepStrictEqual(anterior, historico)).toBe(false);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
@@ -1685,7 +1785,7 @@ test.each([1, 3])('un fallo transitorio de proyección aborta el lote de %i rép
     const mensaje = new RegExp(`^${RegExp.escape(prefijo)}${uuid}${RegExp.escape(`${sufijo}: ${String(fallo)}`)}$`, 'u');
 
     const resultado = replicas === 1 ? ejecutarEvaluacion(opciones) : ejecutarReplicas(opciones, 3);
-    await expect(resultado).rejects.toMatchObject({ code: fallo.code, message: expect.stringMatching(mensaje) });
+    await expect(resultado).rejects.toMatchObject({ code: 'EIO', message: expect.stringMatching(mensaje) });
     await expect(resultado).rejects.toSatisfy((error: Error) => error.cause === fallo);
     expect(claves).toEqual(['causaTecnica']);
     expect(runQuestion).toHaveBeenCalledTimes(1);
@@ -1716,12 +1816,15 @@ test('el limitador conserva el informe histórico, lee then una vez y nunca regi
         throw Object.assign(new SyntaxError(marcaPrivada), { name: marcaPrivada });
       });
       let lecturas = 0;
-      const complete = vi.fn<LlmProvider['complete']>().mockResolvedValueOnce(plan).mockImplementationOnce(() => ({
-        get then() {
-          if (++lecturas > 1) throw new Error(marcaPrivada);
-          return (resolver: (s: string) => void) => resolver(raw);
-        },
-      } as unknown as Promise<string>));
+      const complete = vi.fn<LlmProvider['complete']>().mockResolvedValueOnce(plan).mockImplementationOnce(peticion => {
+        depositarObservacion(peticion, 'tool_use', 25);
+        return {
+          get then() {
+            if (++lecturas > 1) throw new Error(marcaPrivada);
+            return (resolver: (s: string) => void) => resolver(raw);
+          },
+        } as unknown as Promise<string>;
+      });
       const llm = limitarModeloEval({ complete }, 'fixture', async () => 1);
       const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: (hoy, connector) => createRunQuestion({
         llm, connectors: [connector], today: () => hoy, failedRatioThreshold: 0.3, maxEvidence: 8, verificador: true,
@@ -1743,7 +1846,9 @@ test('el limitador conserva el informe histórico, lee then una vez y nunca regi
     expect(consola.some(c => c.mock.calls.length > 0)).toBe(false);
     comprobarDiagnostico(textos[0]!, 1);
     comprobarDiagnostico(textos[1]!, 0, 1);
-    comprobarDiagnostico(textos[2]!, 0, 0, 1);
+    expect(comprobarDiagnostico(textos[2]!, 0, 0, 1)).toStrictEqual([
+      { motivo: 'indeterminado', estado: 'indeterminado' },
+    ]);
   } finally {
     for (const c of consola) c.mockRestore();
     validar.mockRestore();
