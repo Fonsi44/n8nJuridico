@@ -5,6 +5,12 @@ verificado: SÍ (716 focales, 2717 generales con una omitida, regla de estado, s
 Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
 D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 
+## Verificación posterior a la integración
+
+El 16/12, por la condición 4 de la auditoría de bloque 144636, repetí la verificación en una copia de git archive f568c14, sin red, con pnpm install --offline --frozen-lockfile y Postgres temporal. La focal de anthropic-cuerpo, provider y reserva pasó 762/762. pnpm verificar --sin-mutantes pasó 2885 con una omitida en 91 archivos. Ambas órdenes salieron con código 0. La integración original registró 106 Killed, 2 Survived y 4 Timeout, un 96,43 % bruto sobre 112 puntuables y un 94,64 % si solo se cuentan los muertos.
+
+Los resultados previos corresponden al árbol del encargo basado en 825a3b3. El ejecutor contó 2714 pasadas y cuatro omitidas. Coordinación contó 2717 y una omitida. No se identificó qué cambió en las tres omisiones entre ejecuciones. Ambos sumaban 2718. Entre esa base y el padre del commit integrado se incorporaron otras pruebas, incluidas 121 líneas nuevas en tests/llm/reserva.test.ts. La repetición sobre f568c14 es la referencia para el código integrado.
+
 ## Hallazgos
 
 El índice coincide con el diff, incluidos los dos ajustes heredados de G. Sin errores en git diff --check ni en el índice. La promesa simple resuelta conserva la reserva ante un fallo posterior. Los rechazos comparten una lectura validada de status. La conexión conserva su política y su nombre personalizado queda fuera del diagnóstico. Cubiertos #0193, #0241 y #0242.

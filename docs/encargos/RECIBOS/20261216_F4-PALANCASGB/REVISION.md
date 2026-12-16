@@ -7,6 +7,8 @@ D32 sustituido por revisión independiente de Codex (propietario, 14/12)
 
 ## Hallazgos
 
+**Rectificación de coordinación del 16/12, posterior a la integración.** El ejecutor declaró en RESULTADO un intento de reinstalación automática fallido por DNS. Restauró las dependencias locales e impuso el modo sin conexión. No hay constancia de descargas completadas en ese intento. Las pruebas posteriores no acreditan el aislamiento de la ejecución original. Queda abierta #0061.
+
 El índice coincide con el diff, sin errores de espacios. Los cinco casos de regresión cubren los dos P2 de G. Cada transporte acredita el rechazo del limitador real y la réplica invalida antes de invocar el guardado. Se conserva la abstención por contador y se rechaza el segundo intento incluso en reentrada síncrona.
 
 P3 de D32. Las respuestas con sustitutos UTF-16 aislados distintos pueden tener la misma huella de resumen por la sustitución al codificar en UTF-8. Reproducido con D800 y D801. El cotejo directo en ejecución sigue distinguiendo las respuestas. Solicitado seguimiento.

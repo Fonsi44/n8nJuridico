@@ -1,3 +1,4 @@
 # #0212 P3. F0-REFERENCIASC admite cabeceras con Unicode descompuesto. Con anclas y SHA-256 correctos, validarReferencia rechaza «  Año Importe» y «  Grupo Cuantía» en NFC pero acepta las dos en NFD. La ingesta compactText solo compacta espacios, por lo que un encabezado de tabla puede quedar como prosa. Clasificar una copia normalizada a NFC y conservar el texto original para huella y posiciones.
 
 - 2026-12-15T02:39:35Z `issue`: P3. F0-REFERENCIASC admite cabeceras con Unicode descompuesto. Con anclas y SHA-256 correctos, validarReferencia rechaza «  Año Importe» y «  Grupo Cuantía» en NFC pero acepta las dos en NFD. La ingesta compactText solo compacta espacios, por lo que un encabezado de tabla puede quedar como prosa. Clasificar una copia normalizada a NFC y conservar el texto original para huella y posiciones. [eval/referencias.ts:159]
+- 2026-12-16T14:19:30Z `fix`: F0-LECTORE 5a4957fe, cabeceras Unicode descompuestas rechazadas.
