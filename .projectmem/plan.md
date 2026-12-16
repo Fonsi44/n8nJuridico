@@ -43,6 +43,8 @@ hasta que cumpla la «Regla de la beta» de `eval/PRERREGISTRO.md`. Fases (14/12
 híbrida, redactor, verificador); 3 F6-CHAT en la mitad ciega y, solo si cumple, EUR-Lex y después la DGT.
 F4-FECHAS aparcada. A la segunda devolución de una tarjeta, parar y rediseñar.
 
+**48 h solo chat (propietario, 16/12, del 16/12 17:45 al 18/12 17:45):** «todas, 48 horas solo chat y medir ya». Las dos mesas trabajan solo para el chat; Fase 0 congelada salvo lo que invalide la medición (#0230); regla de parada a la segunda devolución; un experimento cada vez; medición diagnóstica de la v1.1 con lo peor de 3 ([nota](../docs/evidencia/2026-12-16-medicion-diagnostica.md)). Referencia del 12/12, peor réplica: cobertura 46,7 %.
+
 «Olvídate del plan de empresa, céntrate en todo lo que tiene que ver con el corpus y el chat, para ir ampliándolo y
 mejorándolo.» Cada mejora se mide con su regla comiteada antes (lo peor de 3) y se ataca una palanca cada vez.
 
