@@ -47,7 +47,9 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 - **Verificaciones inválidas en evaluación**. Desde 869257b9, cada fila de `fallosVerificador` con estado
   `disponible` incluye la parada del proveedor (`stop_reason`) y los tokens de salida del cargo principal
   (`output_tokens`) antes de liquidar. La atribución exige una sola verificación del intento elegido y una entrega
-  identificada. Sin pareja válida se registra `no_disponible`. Una parada nula admitida y cero tokens son datos.
+  identificada. Si el motivo es `json_ilegible` o `esquema_invalido` y falta la pareja válida, el estado es
+  `no_disponible`. Si el motivo es `indeterminado`, por ejemplo cuando falta una verificación única, el estado
+  también es `indeterminado`. Una parada nula admitida y cero tokens son datos.
   `max_tokens` permite investigar un corte por límite. El motivo del fallo se cuenta aparte. Las réplicas anteriores
   carecen de esta información. Véase el recibo F4-METADATOS.
 - **Clave**: en el Llavero (servicio `anthropic-api-key-n8njuridico`), copiada a `.env.local` (chmod 600, fuera de git).
