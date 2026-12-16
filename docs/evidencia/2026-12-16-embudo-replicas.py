@@ -174,7 +174,7 @@ def contar(r):
     exigir(indebidas == s['abstencionesIndebidas'], 'indebidas')
     exigir(c['aciertos'] == s['aprobados'] and c['aciertos']/75 == s['cobertura'], 'aprobados')
     exigir(sum(c[k] for k in ('aciertos','rechazadas','tecnicas','ausentes')) + indebidas == 75, 'partición')
-    return dict(replica=r['replica'], valida=not (canario or errores or faltan or r['erroresPipeline'] or s['codigoSalida']==2),
+    return dict(replica=r['replica'], valida=not (canario or errores or (faltan & canarios) or r['erroresPipeline'] or s['codigoSalida']==2),
                 aciertos=c['aciertos'], cobertura=s['cobertura'], indebidas=indebidas, citas=citas,
                 correctas=correctas, emitidas=emitidas, p0=p0, errores=errores, canario=canario,
                 sin_veredicto=len(faltan), deriva=len(deriva), tecnicas_en_75=c['tecnicas'], rechazadas=c['rechazadas'],

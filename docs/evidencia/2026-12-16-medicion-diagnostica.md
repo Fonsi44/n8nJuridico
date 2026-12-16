@@ -76,7 +76,9 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     menos 5.
   - Si tampoco, el orden queda indeterminado y se empieza por el artículo (primera causa histórica, 120 de 393).
 - Cualquier otro corte (BOE, proveedor o gasto) tampoco se relanza sin el propietario.
-- El embudo lo calcula `docs/evidencia/2026-12-16-embudo-replicas.py` (sha256 `c42d106f…83cf6`), congelado antes de
+- El embudo lo calcula `docs/evidencia/2026-12-16-embudo-replicas.py` (sha256 `acf17b76…13d5d`), congelado antes de
   lanzar. Es el adaptador de coord-resto, que reproduce el lote `4aaece4b` (r1 2/2/8/5/11). Se ejecuta con
-  `<lote> <sha del commit>`.
+  `<lote> <sha del commit>`. La versión `c42d106f…` comiteada en de93d3dd daba por inválida una réplica a la que le
+  faltara cualquier veredicto, y era incorrecto (#0276): como `eval/judge.ts:250`, solo la invalida un canario sin
+  veredicto, mientras que la deriva ordinaria ya cuenta como error técnico.
 - Si dos causas empatan en cabeza dentro de una réplica, ninguna cuenta como la primera de esa réplica.
