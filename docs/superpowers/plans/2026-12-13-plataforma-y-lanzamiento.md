@@ -96,6 +96,9 @@ seguridad, operación y pilotos, para abrir la beta completa.
 - **P1-SSO**: MFA sobre G-MFA del Plan 3 y SSO con SAML u OIDC, con pruebas de revocación (partida de P1-CUENTA para que
   cada tarjeta tenga una sola tanda).
 
+- **G-SSO** — Las pruebas de P1-SSOC deben usar el reloj de Postgres para emitir credenciales sintéticas y
+  comprobar los límites de vigencia. Mantener el rechazo tras la revocación y al caducar durante un bloqueo.
+
 ## Fase 2 · Cobro
 
 - **P2-CUOTAS**: saldo mensual por despacho, registro de devoluciones y avisos al 80 % y al 100 % (§9 y §27).

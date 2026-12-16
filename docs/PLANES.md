@@ -225,6 +225,7 @@ Los demás documentos enlazan aquí y no repiten orden, carril ni estado.
 | F4-VERIFICADOR | 5 | A | 3 | F1-FUTURAS, F1-INDICE, F1-PROVEEDOR, F4-LIMITEC | pendiente |
 | G-MFA-MULTI | 3 | E | 3 | G-MFA, G-MFA-RECUPERACION | pendiente |
 | G-SALIDA-MIGRAR | 3 | A | 3 | F4-LIMITE, F4-LIMITEB, G-SALIDA, G-SALIDA-RED | pendiente |
+| G-SSO | 8 | E | 3 | P1-SSO | en-curso |
 | G-WEB-MIGRACION | 3 | C | 3 | E1-ALMACEN, H13-STRYKER-WEB-PUERTA | pendiente |
 | I2-CORREO | 7 | D | 3 | H13-STRYKER-WEB-PUERTA, I0-GOOGLE | hecha |
 | I3-PWA | 7 | D | 3 | E0-LEGAL, G-AISLAMIENTO, G-APROBACION, G-CLAVES, G-COLA, G-MFA, G-PROXY, G-REGISTROS, G-SALIDA, H13-STRYKER-WEB-PUERTA, P1-CONTRATOS | pendiente |
