@@ -1,0 +1,26 @@
+# F0-LECTORE · Revisión de coordinación
+
+integrar la rama: SÍ
+verificado: SÍ (oráculo, 114 focales, 2405 generales con una omitida y los seis tramos de mutación)
+Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
+D32 sustituido por revisión independiente de Codex (propietario, 14/12)
+
+## Hallazgos
+
+El ejecutor salió con 143 y dejó RESULTADO parcial tras el primer tramo. El índice coincide con el diff acumulado y las dos comprobaciones de espacios pasan. Repetí las pruebas en la cola compartida y ejecuté los seis tramos sobre la fuente entregada. Cotejé los 702 mutantes del inventario por fuente, ruta, posición inicial y final, operador, reemplazo y multiplicidad. Cero diferencias. Excluidos 220 CompileError. Resultado de 450/482 (93,36 %) sin descuentos por tiempo.
+
+Los 32 supervivientes señalan pruebas pendientes sobre igualdad y extremos de vigencia (127–159), encabezados y límites de pasaje (166–186), identidad y diagnóstico de evidencias (206–316) y defensas del mapa (362–380). La prueba de D32 pendiente es P3. Conviene añadir a los tres nativos de las líneas 320–332 del test una propiedad propia enumerable con profesión. La guarda del clon sí se ejecuta con claves propias.
+
+Se mantiene el descarte de Proxy previo al acceso. Los tres nativos sin prototipo se distinguen de un objeto ordinario en el entorno de clonación. La copia de descriptores preserva las claves propias, incluidos los datos de __proto__. Los controles de otros entornos siguen válidos. La ampliación subsana el contraejemplo de D.
+
+Aprendido: nada nuevo
+
+## Commit
+
+feat(eval): F0-LECTORE, validar referencias y rechazar hechos con estado nativo
+
+El lector podía dar por vacío un mapa que conservaba estado interno tras quitarle
+el prototipo. Coteja el tipo del clon y conserva la copia de descriptores, la
+validación temporal y los diagnósticos acotados del lector.
+
+Oráculo del lector, pruebas individuales y de lote, verificación general y mutación.

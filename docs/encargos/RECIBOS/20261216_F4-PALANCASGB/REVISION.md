@@ -1,0 +1,28 @@
+# F4-PALANCASGB · Revisión de coordinación
+
+integrar la rama: SÍ
+verificado: SÍ (105 focales, 2404 generales con una omitida y mutación completa del archivo en la cola compartida)
+Revisado por Codex coordinador (D7 relajado, pendiente de auditoría de Claude)
+D32 sustituido por revisión independiente de Codex (propietario, 14/12)
+
+## Hallazgos
+
+El índice coincide con el diff, sin errores de espacios. Los cinco casos de regresión cubren los dos P2 de G. Cada transporte acredita el rechazo del limitador real y la réplica invalida antes de invocar el guardado. Se conserva la abstención por contador y se rechaza el segundo intento incluso en reentrada síncrona.
+
+P3 de D32. Las respuestas con sustitutos UTF-16 aislados distintos pueden tener la misma huella de resumen por la sustitución al codificar en UTF-8. Reproducido con D800 y D801. El cotejo directo en ejecución sigue distinguiendo las respuestas. Solicitado seguimiento.
+
+El autor usó una cola local tras agotar la compartida. En coordinación las tres órdenes agotaron inicialmente el tiempo. Repetí en la cola compartida y las tres salieron con 0. Cotejé los dos informes contra la fuente y el inventario por posición completa, operador, reemplazo y multiplicidad. Coinciden los 369 mutantes, con 153 CompileError y 25 RuntimeError excluidos. 168/191 eliminados (87,96 %), sin tiempos agotados en los informes.
+
+De los 23 vivos, clase del corte (136) y sitio del contador (213) son redundantes con el contrato del limitador y el pipeline reales. Los demás señalan cobertura pendiente de descriptores del esquema (40–44), vigencia y ordinales (110–126, 146–157, 194–201), liberación interna (167, 172 y 244) y reserva de brazo (180–182).
+
+Aprendido: nada nuevo
+
+## Commit
+
+feat(eval): F4-PALANCASGB, compartir el plan y acreditar el corte de cada brazo
+
+La comparación podía admitir una señal ajena al limitador o iniciar otro control
+durante el guardado de un fallo. Congela el plan por posición, verifica el origen
+del corte y cierra la réplica antes de ceder el control al guardado.
+
+Pruebas del plan y del par de artículo, verificación general y mutación completa.
