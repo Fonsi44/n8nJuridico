@@ -1,0 +1,652 @@
+diff --git a/src/salida/autorizaciones.ts b/src/salida/autorizaciones.ts
+index e73547cb..ffc89e49 100644
+--- a/src/salida/autorizaciones.ts
++++ b/src/salida/autorizaciones.ts
+@@ -1,6 +1,7 @@
+ // NUEVO-PORQUE: conservar las marcas del periodo y admitir un único consumo por petición.
+-import { z } from 'zod';
+-import type { AutorizacionPeriodo, MarcaPeticion } from './conciliacion';
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { esquemaMarca, type AutorizacionPeriodo, type MarcaPeticion } from './conciliacion';
++import type { Destino } from './registro';
+ 
+ export interface RegistroAutorizaciones {
+   autorizar(marca: MarcaPeticion): Promise<void>;
+@@ -8,21 +9,32 @@ export interface RegistroAutorizaciones {
+   instantanea(): Promise<readonly AutorizacionPeriodo[]>;
+ }
+ 
+-const esquema = z.strictObject({
+-  id: z.uuid().lowercase(),
+-  destino: z.enum(['anthropic', 'openai']),
+-  sha256: z.hash('sha256').lowercase(),
+-  bytes: z.int().nonnegative(),
+-});
++const seleccion = new AsyncLocalStorage<Set<Destino>>();
++
++export async function consumirEnSeleccion(
++  destinos: readonly Destino[], consumir: RegistroAutorizaciones['consumir'], id: string,
++) {
++  const permitidos = new Set(destinos);
++  try {
++    return await seleccion.run(permitidos, consumir, id);
++  } finally {
++    // Las tareas hijas que sobrevivan al consumidor no conservan ningún permiso.
++    permitidos.clear();
++  }
++}
+ 
+ export class RegistroAutorizacionesEnMemoria implements RegistroAutorizaciones {
+   readonly #historial = new Map<string, AutorizacionPeriodo>();
+   readonly #pendientes = new Set<string>();
+ 
+-  constructor(private readonly vigentePorId: (id: string) => boolean) {}
++  readonly #esquema;
++
++  constructor(private readonly vigentePorId: (id: string) => boolean, permitidos?: readonly Destino[]) {
++    this.#esquema = esquemaMarca(permitidos);
++  }
+ 
+   async autorizar(marca: MarcaPeticion): Promise<void> {
+-    const resultado = esquema.safeParse(marca);
++    const resultado = this.#esquema.safeParse(marca);
+     if (!resultado.success) throw new Error('Marca inválida');
+     const copia = Object.freeze(resultado.data);
+     if (this.vigentePorId(copia.id) !== true || this.#historial.has(copia.id)) {
+@@ -34,8 +46,10 @@ export class RegistroAutorizacionesEnMemoria implements RegistroAutorizaciones {
+ 
+   async consumir(id: string): Promise<MarcaPeticion | null> {
+     const entrada = this.#historial.get(id);
++    const permitidos = seleccion.getStore();
++    if (!entrada || (permitidos && !permitidos.has(entrada.marca.destino))) return null;
+     // Retirar antes de consultar impide la reentrada y la reactivación tras una denegación.
+-    if (!entrada || !this.#pendientes.delete(id)) return null;
++    if (!this.#pendientes.delete(id)) return null;
+     try {
+       if (this.vigentePorId(id) !== true) return null;
+     } catch {
+diff --git a/src/salida/conciliacion.ts b/src/salida/conciliacion.ts
+index 3edbe3b3..aee77625 100644
+--- a/src/salida/conciliacion.ts
++++ b/src/salida/conciliacion.ts
+@@ -1,6 +1,6 @@
+ // NUEVO-PORQUE: cotejar por intento las dos instantáneas de un periodo cerrado.
+ import { z } from 'zod';
+-import type { Destino } from './registro';
++import { seleccionarDestinos, type Destino } from './registro';
+ 
+ export type MarcaPeticion = Readonly<{
+   id: string;
+@@ -17,14 +17,22 @@ export type Dictamen = {
+   distintas: string[];
+ };
+ 
+-const marca = z.strictObject({
+-  id: z.uuid().lowercase(),
+-  destino: z.enum(['anthropic', 'openai']),
+-  sha256: z.hash('sha256').lowercase(),
+-  bytes: z.int().nonnegative(),
+-});
+-const permisos = z.array(z.strictObject({ marca, consumida: z.boolean() }));
+-const vistas = z.array(marca);
++export function esquemaMarca(permitidos?: readonly Destino[]) {
++  return z.strictObject({
++    id: z.uuid().lowercase(),
++    destino: z.enum(seleccionarDestinos(permitidos)),
++    sha256: z.hash('sha256').lowercase(),
++    bytes: z.int().nonnegative(),
++  });
++}
++
++function esquemasPeriodo(permitidos?: readonly Destino[]) {
++  const marca = esquemaMarca(permitidos);
++  return {
++    permisos: z.array(z.strictObject({ marca, consumida: z.boolean() })),
++    vistas: z.array(marca),
++  };
++}
+ 
+ function cotejarMarcas(
+   id: string, autorizadas: readonly AutorizacionPeriodo[], observadas: readonly MarcaPeticion[], resultado: Dictamen,
+@@ -69,8 +77,10 @@ function comparar(autorizaciones: AutorizacionPeriodo[], observaciones: MarcaPet
+ export function conciliar(
+   autorizaciones: readonly AutorizacionPeriodo[],
+   observaciones: readonly MarcaPeticion[],
++  permitidos?: readonly Destino[],
+ ): Dictamen {
+   try {
++    const { permisos, vistas } = esquemasPeriodo(permitidos);
+     return comparar(permisos.parse(autorizaciones), vistas.parse(observaciones));
+   } catch {
+     throw new Error('No se pudo conciliar el periodo');
+@@ -80,11 +90,13 @@ export function conciliar(
+ export async function conciliarPeriodo(
+   autorizaciones: () => Promise<readonly AutorizacionPeriodo[]>,
+   observaciones: () => Promise<readonly MarcaPeticion[]>,
++  permitidos?: readonly Destino[],
+ ): Promise<Dictamen> {
+   try {
++    const { permisos, vistas } = esquemasPeriodo(permitidos);
+     // Zod copia también cada marca antes de que la segunda fuente pueda modificarla.
+     const copia = vistas.parse(await observaciones());
+-    return conciliar(await autorizaciones(), copia);
++    return comparar(permisos.parse(await autorizaciones()), copia);
+   } catch {
+     throw new Error('No se pudo conciliar el periodo');
+   }
+diff --git a/src/salida/proxy.ts b/src/salida/proxy.ts
+index 25047621..5fd3009d 100644
+--- a/src/salida/proxy.ts
++++ b/src/salida/proxy.ts
+@@ -1,7 +1,8 @@
+ // NUEVO-PORQUE: cotejar el cuerpo de cada petición y observarla antes de iniciar el transporte.
+ import { createHash } from 'node:crypto';
++import { consumirEnSeleccion } from './autorizaciones';
+ import type { MarcaPeticion } from './conciliacion';
+-import type { Destino } from './registro';
++import { seleccionarDestinos, type Destino, type DestinoHistorico } from './registro';
+ 
+ export interface RegistroObservaciones {
+   observar(m: MarcaPeticion): Promise<void>;
+@@ -9,8 +10,12 @@ export interface RegistroObservaciones {
+   resultado(id: string, r: 'confirmado' | 'incierto'): Promise<void>;
+ }
+ 
+-type Dependencias = {
+-  destinos: Readonly<Record<Destino, string>>;
++type Mapa = Readonly<Partial<Record<Destino, string>>>;
++type Configuracion =
++  | { permitidos?: undefined; destinos: Readonly<Record<DestinoHistorico, string>> }
++  | { permitidos: readonly Destino[]; destinos: Mapa };
++
++type Dependencias = Configuracion & {
+   consumir: (id: string) => Promise<MarcaPeticion | null>;
+   observaciones: RegistroObservaciones;
+   vigentePorId: (id: string) => boolean;
+@@ -18,7 +23,7 @@ type Dependencias = {
+   transportar: (url: string, cuerpo: Uint8Array) => Promise<{ estado: number }>;
+ };
+ 
+-function ruta(destinos: Dependencias['destinos'], clave: Destino): string {
++function ruta(destinos: Mapa, clave: Destino): string {
+   if (!Object.hasOwn(destinos, clave)) throw new Error('Falta el destino');
+   const u = destinos[clave];
+   if (typeof u !== 'string' || !URL.canParse(u)) throw new Error('URL inválida');
+@@ -39,9 +44,12 @@ function cotejar(permiso: MarcaPeticion | null, id: string, destino: Destino, by
+   return Object.freeze({ id, destino, bytes, sha256 });
+ }
+ 
+-export function crearProxy({ destinos, consumir, observaciones, vigentePorId: consultarVigencia, transportar }: Dependencias) {
+-  if (Reflect.ownKeys(destinos).length !== 2) throw new Error('Mapa de destinos inválido');
+-  const rutas = Object.freeze({ anthropic: ruta(destinos, 'anthropic'), openai: ruta(destinos, 'openai') });
++export function crearProxy({
++  destinos, permitidos, consumir, observaciones, vigentePorId: consultarVigencia, transportar,
++}: Dependencias) {
++  const seleccion = seleccionarDestinos(permitidos);
++  if (Reflect.ownKeys(destinos).length !== seleccion.length) throw new Error('Mapa de destinos inválido');
++  const rutas = seleccion.map(destino => ({ destino, url: ruta(destinos, destino) }));
+ 
+   function vigentePorId(id: string) {
+     try {
+@@ -61,14 +69,13 @@ export function crearProxy({ destinos, consumir, observaciones, vigentePorId: co
+     }
+   }
+ 
+-  return async (id: string, destino: string, cuerpo: Uint8Array): Promise<void> => {
+-    if ((destino !== 'anthropic' && destino !== 'openai') || !Object.hasOwn(rutas, destino)) {
+-      throw new Error('Destino inválido');
+-    }
+-    const url = rutas[destino];
++  return async (id: string, solicitado: string, cuerpo: Uint8Array): Promise<void> => {
++    const elegida = rutas.find(r => r.destino === solicitado);
++    if (!elegida) throw new Error('Destino inválido');
++    const { destino, url } = elegida;
+     const bytesPrivados = Uint8Array.from(cuerpo);
+     try {
+-      const permiso = await consumir(id);
++      const permiso = await consumirEnSeleccion(seleccion, consumir, id);
+       const marca = cotejar(permiso, id, destino, bytesPrivados);
+       await observaciones.observar(marca);
+     } catch {
+diff --git a/src/salida/puerta.ts b/src/salida/puerta.ts
+index b227eef2..8a3cbf37 100644
+--- a/src/salida/puerta.ts
++++ b/src/salida/puerta.ts
+@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
+ import { createHash, randomUUID } from 'node:crypto';
+ import type { RegistroAutorizaciones } from './autorizaciones';
+ import { esEmitido, type ContenidoAprobado } from './contenido-aprobado';
+-import type { Destino, Registro } from './registro';
++import { seleccionarDestinos, type Destino, type DestinoHistorico, type Registro } from './registro';
+ 
+ // El puerto devuelve el coste de la llamada completada.
+-type Enviar = (destino: Destino, texto: string) => Promise<number>;
++type Enviar<D extends Destino = Destino> = (destino: D, texto: string) => Promise<number>;
++type Vigente = (c: ContenidoAprobado) => boolean;
++type Puerta = (contenido: ContenidoAprobado, destino: Destino) => Promise<void>;
+ 
+ type Peticion = {
+   contenido: ContenidoAprobado;
+@@ -21,9 +23,16 @@ export function vigentePorId(id: string): boolean {
+   return !!actual?.id && actual.id === id && esEmitido(actual.contenido) && actual.vigenteContenido() === true;
+ }
+ 
+-export function crearPuerta(enviar: Enviar, registro: Registro, vigente: (c: ContenidoAprobado) => boolean) {
+-  return async (contenido: ContenidoAprobado, destino: Destino): Promise<void> => {
+-    if (destino !== 'anthropic' && destino !== 'openai') throw new Error('Destino inválido');
++export function crearPuerta(enviar: Enviar<DestinoHistorico>, registro: Registro, vigente: Vigente): Puerta;
++export function crearPuerta(
++  enviar: Enviar, registro: Registro, vigente: Vigente, permitidos?: readonly Destino[],
++): Puerta;
++export function crearPuerta<D extends Destino>(
++  enviar: Enviar<D>, registro: Registro, vigente: Vigente, permitidos?: readonly D[],
++) {
++  const destinos = seleccionarDestinos(permitidos);
++  return async (contenido: ContenidoAprobado, destino: D): Promise<void> => {
++    if (!destinos.includes(destino)) throw new Error('Destino inválido');
+     if (!esEmitido(contenido) || vigente(contenido) !== true) throw new Error('Contenido no aprobado');
+     const actual: Peticion = { contenido, destino, vigenteContenido: () => vigente(contenido) === true };
+     let coste: number;
+diff --git a/src/salida/registro.ts b/src/salida/registro.ts
+index 3c99b225..52dd06e7 100644
+--- a/src/salida/registro.ts
++++ b/src/salida/registro.ts
+@@ -1,6 +1,21 @@
+ import { copiarHuellas, type Huellas } from '../expediente/dominio/huellas';
+ 
+-export type Destino = 'anthropic' | 'openai';
++const historicos = ['anthropic', 'openai'] as const;
++const europeos = ['bedrock-ue', 'contador-ue', 'embeddings-ue'] as const;
++export type DestinoHistorico = typeof historicos[number];
++export type Destino = DestinoHistorico | typeof europeos[number];
++const familias: readonly (readonly Destino[])[] = [historicos, europeos];
++
++export function seleccionarDestinos(permitidos: readonly Destino[] = historicos): readonly Destino[] {
++  if (!Array.isArray(permitidos)) throw new Error('Selección de destinos inválida');
++  const copia = [...permitidos];
++  if (!copia.length || new Set(copia).size !== copia.length ||
++      !familias.some(familia => copia.every(d => familia.includes(d)))) {
++    throw new Error('Selección de destinos inválida');
++  }
++  return Object.freeze(copia);
++}
++
+ export type Salida = Readonly<{ destino: Destino; huellas: Huellas; bytes: number; coste: number }>;
+ 
+ export interface Registro {
+diff --git a/tests/salida/autorizaciones.test.ts b/tests/salida/autorizaciones.test.ts
+index 9b5c2b35..36c70ebd 100644
+--- a/tests/salida/autorizaciones.test.ts
++++ b/tests/salida/autorizaciones.test.ts
+@@ -8,6 +8,24 @@ const marca: MarcaPeticion = {
+ };
+ const otra = { ...marca, id: '3bba5652-406f-47ff-897c-426af3d4c589', destino: 'anthropic', bytes: 9 } as const;
+ 
++test('solo reserva y consume la marca del subconjunto elegido al construir', async () => {
++  const europea = { ...marca, destino: 'contador-ue' } as const;
++  const seleccion: MarcaPeticion['destino'][] = ['contador-ue'];
++  const registro = new RegistroAutorizacionesEnMemoria(() => true, seleccion);
++  seleccion[0] = 'openai';
++  await registro.autorizar(europea);
++  expect(await registro.consumir(marca.id)).toEqual(europea);
++  expect(await registro.consumir(marca.id)).toBeNull();
++  const historico = new RegistroAutorizacionesEnMemoria(() => true);
++  await expect(historico.autorizar(europea)).rejects.toThrow('Marca inválida');
++  expect(await historico.consumir(marca.id)).toBeNull();
++  for (const destino of ['anthropic', 'openai', 'embeddings-ue', 'bedrock-ue'] as const) {
++    await expect(registro.autorizar({ ...otra, destino })).rejects.toThrow('Marca inválida');
++    expect(await registro.consumir(otra.id)).toBeNull();
++  }
++  expect(await registro.instantanea()).toEqual([{ marca: europea, consumida: true }]);
++});
++
+ test('solo admite la forma exacta, en minúsculas y sin metadatos de cliente', async () => {
+   const registro = new RegistroAutorizacionesEnMemoria(() => true);
+   for (const cambio of [
+@@ -34,7 +52,7 @@ test('exige vigencia estricta al autorizar y no reserva el id de una marca recha
+   expect(await registro.instantanea()).toEqual([{ marca, consumida: false }]);
+ });
+ 
+-test('entrega una sola vez en paralelo y nunca recicla un UUID', async () => {
++test('entrega una sola vez en paralelo y nunca recicla un UUID', { timeout: 5000 }, async () => {
+   const registro = new RegistroAutorizacionesEnMemoria(() => true);
+   expect(await registro.consumir(marca.id)).toBeNull();
+   await registro.autorizar(marca);
+diff --git a/tests/salida/conciliacion.test.ts b/tests/salida/conciliacion.test.ts
+index 287ee72a..d6b2b4f5 100644
+--- a/tests/salida/conciliacion.test.ts
++++ b/tests/salida/conciliacion.test.ts
+@@ -94,6 +94,33 @@ test('ordena y deduplica cada categoría sin modificar entradas ni ocultar ausen
+ });
+ 
+ const error = new Error('No se pudo conciliar el periodo');
++
++test('fija el subconjunto antes de invocar las fuentes del periodo', { timeout: 5000 }, async () => {
++  const europea = { ...a, destino: 'contador-ue' } as const;
++  const seleccion: MarcaPeticion['destino'][] = ['contador-ue'];
++  const pendientes = Promise.withResolvers<MarcaPeticion[]>();
++  const leer = async () => [autorizar(europea)];
++  const periodo = conciliarPeriodo(leer, () => {
++    seleccion[0] = 'bedrock-ue';
++    return pendientes.promise;
++  }, seleccion);
++  seleccion[0] = 'openai';
++  pendientes.resolve([europea]);
++  await expect(periodo).resolves.toStrictEqual(limpio);
++  await expect(conciliarPeriodo(leer, async () => [europea])).rejects.toThrow(error);
++});
++
++test('distingue destino con idénticos id, longitud y huella, y rechaza marcas fuera de selección', () => {
++  const contador = { ...a, destino: 'contador-ue' } as const;
++  const modelo = { ...a, destino: 'bedrock-ue' } as const;
++  expect(conciliar([autorizar(contador)], [modelo], ['bedrock-ue', 'contador-ue']))
++    .toStrictEqual({ ...fallo, distintas: [a.id] });
++  for (const ajena of [a, modelo]) {
++    expect(() => conciliar([autorizar(ajena)], [], ['contador-ue'])).toThrow(error);
++    expect(() => conciliar([], [ajena], ['contador-ue'])).toThrow(error);
++  }
++  expect(() => conciliar([autorizar(contador)], [contador])).toThrow(error);
++});
+ const privado = 'CUERPO-SINTETICO-RESERVADO';
+ const invalidas = [
+   { id: a.id.toUpperCase() }, { id: a.id.slice(1) }, { id: a.id.replace('-8000', '-0000') },
+@@ -123,7 +150,7 @@ test('rechaza listas inválidas y huecos sin interpretarlos como ausencia', () =
+   }
+ });
+ 
+-test('espera al proxy y copia su lista y marcas antes de pedir el estado de consumo', async () => {
++test('espera al proxy y copia su lista y marcas antes de pedir el estado de consumo', { timeout: 5000 }, async () => {
+   const proxy = Promise.withResolvers<MarcaPeticion[]>();
+   const puerta = Promise.withResolvers<AutorizacionPeriodo[]>();
+   const inicio = Promise.withResolvers<void>();
+diff --git a/tests/salida/proxy.test.ts b/tests/salida/proxy.test.ts
+index 7c76b21d..12766eb7 100644
+--- a/tests/salida/proxy.test.ts
++++ b/tests/salida/proxy.test.ts
+@@ -9,7 +9,7 @@ import { RegistroAutorizacionesEnMemoria } from '../../src/salida/autorizaciones
+ import { conciliar, conciliarPeriodo, type MarcaPeticion } from '../../src/salida/conciliacion';
+ import { crearProxy, type RegistroObservaciones } from '../../src/salida/proxy';
+ import { crearEnvioPorProxy, crearPuerta, vigentePorId } from '../../src/salida/puerta';
+-import { RegistroEnMemoria } from '../../src/salida/registro';
++import { type Destino, RegistroEnMemoria } from '../../src/salida/registro';
+ 
+ const rutas = { anthropic: 'https://destino-a.invalid/', openai: 'https://destino-b.invalid/' };
+ const texto = 'TEXTO_SINTÉTICO 📝';
+@@ -55,6 +55,175 @@ function preparar(transporte: Dependencias['transportar'] = async () => ({ estad
+ 
+ type Ensayo = ReturnType<typeof preparar>;
+ 
++const europeos = ['contador-ue', 'bedrock-ue', 'embeddings-ue'] as const;
++
++const idComun = '2fe610dd-8259-423a-ba9f-450f9b4844ce';
++
++async function conMarca(destino: Destino, vigente = () => true) {
++  const e = preparar();
++  const marca = { id: idComun, destino, bytes: cuerpo.length, sha256: createHash('sha256').update(cuerpo).digest('hex') };
++  const autorizaciones = new RegistroAutorizacionesEnMemoria(vigente, destino === 'openai' ? undefined : [destino]);
++  await autorizaciones.autorizar(marca);
++  const consumir = vi.fn((id: string) => autorizaciones.consumir(id));
++  const deps = { ...e.deps, consumir, vigentePorId: vigente };
++  function exclusivo(d: Destino, consumidor: Dependencias['consumir'] = consumir) {
++    const permitidos = [d];
++    const proxy = crearProxy({ ...deps, consumir: consumidor, destinos: { [d]: rutas.openai }, permitidos });
++    permitidos[0] = d === destino ? 'anthropic' : destino;
++    return () => proxy(idComun, d, cuerpo);
++  }
++  return { ...e, deps, autorizaciones, marca, consumir, exclusivo };
++}
++
++test.each([
++  ['openai', 'contador-ue'], ['contador-ue', 'openai'],
++  ['openai', 'anthropic'], ['contador-ue', 'bedrock-ue'],
++] as const)('la marca %s sobrevive al proxy exclusivo %s', async (destino, ajeno) => {
++  const vigente = vi.fn(() => true);
++  const e = await conMarca(destino, vigente);
++  await expect(e.exclusivo(ajeno)()).rejects.toThrow('Petición no autorizada');
++  expect(e.consumir.mock.calls).toEqual([[idComun]]);
++  expect(e.observar).not.toHaveBeenCalled();
++  expect(e.resultado).not.toHaveBeenCalled();
++  expect(e.transportar).not.toHaveBeenCalled();
++  expect(await e.autorizaciones.instantanea()).toEqual([{ marca: e.marca, consumida: false }]);
++  expect(vigente).toHaveBeenCalledTimes(1);
++  const legitimo = e.exclusivo(destino);
++  await legitimo();
++  await expect(legitimo()).rejects.toThrow('Petición no autorizada');
++  expect(await e.autorizaciones.instantanea()).toEqual([{ marca: e.marca, consumida: true }]);
++  expect(e.observar.mock.calls).toEqual([[e.marca]]);
++  expect(e.resultado.mock.calls).toEqual([[idComun, 'confirmado']]);
++  expect(e.transportar).toHaveBeenCalledTimes(1);
++});
++
++test('dos proxies solapados conservan su selección al reanudar el mismo id', async () => {
++  const e = await conMarca('openai');
++  const primero = Promise.withResolvers<void>();
++  const segundo = Promise.withResolvers<void>();
++  const ajeno = e.exclusivo('contador-ue', async id => {
++    await primero.promise;
++    return e.consumir(id);
++  })();
++  const legitimo = e.exclusivo('openai', async id => {
++    await segundo.promise;
++    return e.consumir(id);
++  })();
++  primero.resolve();
++  await expect(ajeno).rejects.toThrow('Petición no autorizada');
++  expect(await e.autorizaciones.instantanea()).toEqual([{ marca: e.marca, consumida: false }]);
++  segundo.resolve();
++  await legitimo;
++  expect(e.transportar).toHaveBeenCalledTimes(1);
++});
++
++test('dos consumos legítimos concurrentes y la reentrada en vigencia solo permiten un envío', async () => {
++  const vigente = vi.fn(() => true);
++  const e = await conMarca('openai', vigente);
++  const salida = Promise.withResolvers<void>();
++  const proxy = e.exclusivo('openai', async id => {
++    await salida.promise;
++    return e.consumir(id);
++  });
++  let reentrada: Promise<MarcaPeticion | null> | undefined;
++  vigente.mockImplementationOnce(() => {
++    reentrada = e.autorizaciones.consumir(idComun);
++    return true;
++  });
++  const intentos = Promise.allSettled([proxy(), proxy()]);
++  salida.resolve();
++  expect((await intentos).map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
++  expect(await reentrada).toBeNull();
++  expect(e.observar).toHaveBeenCalledTimes(1);
++  expect(e.resultado).toHaveBeenCalledTimes(1);
++  expect(e.transportar).toHaveBeenCalledTimes(1);
++});
++
++test.each(['revocación', 'excepción'])('la %s en vigencia retira el permiso sin marcarlo consumido', async motivo => {
++  const vigente = vi.fn(() => true);
++  const e = await conMarca('openai', vigente);
++  vigente.mockImplementationOnce(() => {
++    if (motivo === 'excepción') throw new Error('Vigencia desconocida');
++    return false;
++  });
++  const proxy = e.exclusivo('openai');
++  await expect(proxy()).rejects.toThrow('Petición no autorizada');
++  await expect(proxy()).rejects.toThrow('Petición no autorizada');
++  expect(await e.autorizaciones.instantanea()).toEqual([{ marca: e.marca, consumida: false }]);
++  expect(e.observar).not.toHaveBeenCalled();
++  expect(e.transportar).not.toHaveBeenCalled();
++});
++
++test('tras el rechazo se restaura el ámbito exterior y caduca el de las tareas hijas', async () => {
++  const e = await conMarca('openai');
++  const salida = Promise.withResolvers<void>();
++  let tardio: Promise<MarcaPeticion | null> | undefined;
++  const interior = e.exclusivo('openai', async id => {
++    tardio = salida.promise.then(() => e.autorizaciones.consumir(id));
++    throw new Error('Fallo del adaptador');
++  });
++  const exterior = e.exclusivo('contador-ue', async id => {
++    await expect(interior()).rejects.toThrow('Petición no autorizada');
++    return e.consumir(id);
++  });
++  await expect(exterior()).rejects.toThrow('Petición no autorizada');
++  expect(await e.autorizaciones.instantanea()).toEqual([{ marca: e.marca, consumida: false }]);
++  salida.resolve();
++  expect(await tardio).toBeNull();
++  expect(await e.autorizaciones.consumir(idComun)).toEqual(e.marca);
++  expect(await e.autorizaciones.consumir(idComun)).toBeNull();
++});
++
++test.each(europeos)('solo sale %s con permiso explícito en todo el recorrido', { timeout: 5000 }, async destino => {
++  const e = preparar(async () => ({ estado: 201 }));
++  const permitidos: Destino[] = [destino];
++  const url = `https://operacion.invalid/${destino}`;
++  const destinos = { [destino]: url };
++  const autorizaciones = new RegistroAutorizacionesEnMemoria(vigentePorId, permitidos);
++  const consumir = vi.fn((id: string) => autorizaciones.consumir(id));
++  const proxy = crearProxy({ ...e.deps, destinos, permitidos, consumir });
++  const enviar = crearEnvioPorProxy({ serializar: () => cuerpo, autorizaciones, proxy, coste: e.coste });
++  const puerta = crearPuerta(enviar, e.registro, e.a.vigente, permitidos);
++  destinos[destino] = rutas.openai;
++  permitidos.splice(0, 1, 'openai');
++  for (const otro of [...europeos, 'anthropic', 'openai'] as const) {
++    if (otro === destino) continue;
++    await expect(puerta(e.c, otro)).rejects.toThrow('Destino inválido');
++    await expect(proxy('id', otro, cuerpo)).rejects.toThrow('Destino inválido');
++  }
++  expect(consumir).not.toHaveBeenCalled();
++  await puerta(e.c, destino);
++  expect(e.transportar.mock.calls).toStrictEqual([[url, Uint8Array.from(cuerpo)]]);
++  expect(e.transportar).toHaveResolvedWith({ estado: 201 });
++  expect(e.registro.entradas).toEqual([{ destino, huellas, bytes: Buffer.byteLength(texto), coste: 0.03 }]);
++  const id = consumir.mock.calls[0]![0];
++  const marca = { id, destino, bytes: cuerpo.length, sha256: createHash('sha256').update(cuerpo).digest('hex') };
++  expect(await autorizaciones.instantanea()).toEqual([{ marca, consumida: true }]);
++  expect(await e.observaciones.instantanea()).toEqual([marca]);
++  expect(e.resultado.mock.calls).toEqual([[id, 'confirmado']]);
++  const leer = () => autorizaciones.instantanea();
++  await expect(conciliarPeriodo(leer, e.observaciones.instantanea, [destino])).resolves.toMatchObject({ conforme: true });
++});
++
++test('el mapa europeo exige la selección, todas sus claves propias y ninguna adicional', () => {
++  const { deps } = preparar();
++  const destinos = { 'contador-ue': rutas.openai };
++  const permitidos = ['contador-ue'] as const;
++  // @ts-expect-error Sin selección explícita siguen siendo obligatorias las dos claves históricas.
++  expect(() => crearProxy({ ...deps, destinos })).toThrow('Mapa de destinos inválido');
++  for (const lista of [[], ['contador-ue', 'contador-ue'], ['openai', 'contador-ue'], ['otro']]) {
++    expect(() => crearProxy({ ...deps, destinos, permitidos: lista as Destino[] }))
++      .toThrow('Selección de destinos inválida');
++  }
++  for (const mapa of [{}, { ...destinos, 'bedrock-ue': rutas.anthropic }, { ...destinos, [Symbol()]: '' }]) {
++    expect(() => crearProxy({ ...deps, destinos: mapa, permitidos })).toThrow('Mapa de destinos inválido');
++  }
++  const heredado = Object.assign(Object.create(destinos), { 'bedrock-ue': rutas.anthropic });
++  expect(() => crearProxy({ ...deps, destinos: heredado, permitidos })).toThrow('Falta el destino');
++  expect(() => crearProxy({ ...deps, destinos: { 'contador-ue': 'http://x.invalid/' }, permitidos }))
++    .toThrow('URL no permitida');
++});
++
+ async function cotejar({ autorizaciones, observaciones, resultado }: Ensayo, conforme: boolean, faltantes: string[] = []) {
+   const autorizadas = await autorizaciones.instantanea();
+   const observadas = await observaciones.instantanea();
+@@ -155,7 +324,7 @@ test('dos peticiones al mismo destino tienen marcas medidas, inmutables y sin co
+   }
+ });
+ 
+-test('copia el Buffer compartido antes de esperar el consumo y conserva cada byte', async () => {
++test('copia el Buffer compartido antes de esperar el consumo y conserva cada byte', { timeout: 5000 }, async () => {
+   const e = preparar();
+   const compartido = Buffer.from(cuerpo);
+   e.proxy.mockImplementationOnce((id, destino) => {
+@@ -315,7 +484,7 @@ test.each(['éxito', 'fallo al confirmar', 'fallo al anotar incertidumbre'])(
+   },
+ );
+ 
+-test.each([200, 302])('POST local con estado %i recibe los bytes una vez y no sigue Location', async estado => {
++test.each([200, 302])('POST local con estado %i recibe los bytes una vez y no sigue Location', { timeout: 5000 }, async estado => {
+   const host = '127.0.0.1';
+   const recibidas: unknown[] = [];
+   const servidor = createServer((req, res) => {
+diff --git a/tests/salida/puerta.test.ts b/tests/salida/puerta.test.ts
+index fc0aed5a..d06085db 100644
+--- a/tests/salida/puerta.test.ts
++++ b/tests/salida/puerta.test.ts
+@@ -7,7 +7,7 @@ import { RegistroAutorizacionesEnMemoria } from '../../src/salida/autorizaciones
+ import { conciliar, type MarcaPeticion } from '../../src/salida/conciliacion';
+ import type { ContenidoAprobado } from '../../src/salida/contenido-aprobado';
+ import { crearEnvioPorProxy, crearPuerta, vigentePorId } from '../../src/salida/puerta';
+-import { RegistroEnMemoria } from '../../src/salida/registro';
++import { type Destino, type DestinoHistorico, RegistroEnMemoria, seleccionarDestinos } from '../../src/salida/registro';
+ 
+ const texto = 'Seudónimo 📝';
+ const huellas = { pasaje: sha256(texto), diccionario: sha256('d'), politica: sha256('p'),
+@@ -21,6 +21,52 @@ function preparar() {
+   return { a, registro, enviar, puerta, c: a.emitir('id') };
+ }
+ 
++test('la firma sin selección admite un puerto exclusivamente histórico', async () => {
++  const { c, registro, a } = preparar();
++  const envios: [DestinoHistorico, string][] = [];
++  async function enviar(destino: DestinoHistorico, contenido: string): Promise<number> {
++    envios.push([destino, contenido]);
++    return 0.02;
++  }
++  const puerta = crearPuerta(enviar, registro, a.vigente);
++  await puerta(c, 'anthropic');
++  await puerta(c, 'openai');
++  expect(envios).toEqual([['anthropic', texto], ['openai', texto]]);
++  // @ts-expect-error Un puerto histórico no puede enviar a un destino europeo.
++  crearPuerta(enviar, registro, a.vigente, ['contador-ue']);
++});
++
++test('el modo histórico admite un subconjunto y nunca habilita operaciones europeas por defecto', async () => {
++  const { puerta, c, enviar, registro, a } = preparar();
++  for (const destino of ['contador-ue', 'bedrock-ue', 'embeddings-ue'] as const) {
++    await expect(puerta(c, destino)).rejects.toThrow('Destino inválido');
++  }
++  const unica = crearPuerta(enviar, registro, a.vigente, ['openai']);
++  await expect(unica(c, 'anthropic')).rejects.toThrow('Destino inválido');
++  await unica(c, 'openai');
++  expect(enviar.mock.calls).toEqual([['openai', texto]]);
++});
++
++test('la selección por defecto y los subconjuntos son copias congeladas', () => {
++  expect(seleccionarDestinos()).toEqual(['anthropic', 'openai']);
++  const origen: Destino[] = ['contador-ue', 'embeddings-ue'];
++  const seleccion = seleccionarDestinos(origen);
++  origen.pop();
++  expect(seleccion).toEqual(['contador-ue', 'embeddings-ue']);
++  expect(Object.isFrozen(seleccion)).toBe(true);
++});
++
++test('rechaza selecciones vacías, duplicadas, desconocidas o de familias mezcladas', () => {
++  const { a, enviar, registro } = preparar();
++  for (const lista of [[], ['openai', 'openai'], ['contador-ue', 'contador-ue'], ['desconocido'],
++    ['contador-ue', 'openai'], ['anthropic', 'embeddings-ue'], ['bedrock-ue', 'otro'], Array(1), 'openai', null]) {
++    const seleccion = lista as Destino[];
++    expect(() => crearPuerta(enviar, registro, a.vigente, seleccion)).toThrow('Selección de destinos inválida');
++    expect(() => new RegistroAutorizacionesEnMemoria(vigentePorId, seleccion)).toThrow('Selección de destinos inválida');
++    expect(() => conciliar([], [], seleccion)).toThrow('No se pudo conciliar el periodo');
++  }
++});
++
+ test('la marca exige identidad real aunque el comprobador diga que sí', async () => {
+   const { enviar, registro, c } = preparar();
+   const puerta = crearPuerta(enviar, registro, () => true);
+@@ -135,7 +181,7 @@ test('sustituir la aprobación durante la serialización impide insertar la marc
+   expect(registro.entradas).toEqual([]);
+ });
+ 
+-test('autoriza la copia binaria antes del proxy, espera el éxito y registra el coste al final', async () => {
++test('autoriza la copia binaria antes del proxy, espera el éxito y registra el coste al final', { timeout: 5000 }, async () => {
+   const { c, puerta, autorizaciones, original, serializar, proxy, coste, registro, vigente } = prepararProxy();
+   const bytes = Uint8Array.from(original);
+   const orden: string[] = [];
+@@ -199,7 +245,7 @@ test('una nueva petición del mismo texto recibe otro UUID y otra autorización'
+   expect(historial.map(a => a.consumida)).toEqual([true, true]);
+ });
+ 
+-test('dos aprobaciones simultáneas del mismo texto conservan su identidad y su propio id', async () => {
++test('dos aprobaciones simultáneas del mismo texto conservan su identidad y su propio id', { timeout: 5000 }, async () => {
+   const { c, a, registro, enviar, proxy, autorizaciones } = prepararProxy();
+   const segunda = preparar();
+   expect(segunda.c).not.toBe(c);

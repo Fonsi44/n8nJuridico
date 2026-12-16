@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D2-LEXNET-CONFIG",
+  "rama": "codex/d2-lexnet-config",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d2-lexnet-config",
+  "base_oid": "25d81b36ef31523f0a955755826755cfea395b53",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 427,
+  "segundos_despierto": 427,
+  "lineas_diff": 9,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "d481492703b883db64aabfec3891aabd71c6b07b03fd30a29cd07b3dfc250e75",
+  "fin_utc": "2026-12-16T13:14:19.628Z"
+}

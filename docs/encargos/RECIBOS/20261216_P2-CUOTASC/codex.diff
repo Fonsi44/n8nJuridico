@@ -1,0 +1,480 @@
+diff --git a/web/app/api/chat/route.ts b/web/app/api/chat/route.ts
+index 445643c9..5673b50a 100644
+--- a/web/app/api/chat/route.ts
++++ b/web/app/api/chat/route.ts
+@@ -1,7 +1,7 @@
+ import { z } from "zod";
+ import { solicitud } from "../../../lib/chat/contrato";
+ import { decodificar, ErrorConsulta } from "../../../lib/chat/flujo";
+-import { guardarTurno, reservar, type Reserva } from "../../../lib/chat/historial";
++import { devolverReserva, guardarTurno, reservar, type Reserva } from "../../../lib/chat/historial";
+ import { cuentaActual } from "../../../lib/cuenta/sesion";
+ import { cuerpo, fallo, privado, mismoOrigen } from "../../../lib/http";
+ 
+@@ -76,7 +76,9 @@ export async function POST(peticion: Request) {
+       return fallo("No se ha encontrado esa conversación. Abra una consulta nueva.", 404);
+     if (reserva === "cuota")
+       return fallo("Ha alcanzado la cuota de hoy. Puede consultar de nuevo mañana.", 429);
+-    return reenviar(destino, reserva, entrada.question, peticion.signal);
++    const respuesta = await reenviar(destino, reserva, entrada.question, peticion.signal);
++    if (respuesta.status === 502) await devolverReserva(reserva);
++    return respuesta;
+   } catch {
+     return fallo("No se ha podido validar su cuenta. Vuelva a intentarlo.", 503);
+   }
+diff --git a/web/lib/chat/historial.ts b/web/lib/chat/historial.ts
+index d7e1d76c..8c90c50e 100644
+--- a/web/lib/chat/historial.ts
++++ b/web/lib/chat/historial.ts
+@@ -57,6 +57,7 @@ async function resolver(cliente: PoolClient, cuenta: string, id?: string) {
+ export type Reserva = {
+   id: string;
+   cuenta: string;
++  dia: string;
+   turno: string;
+   remota?: string;
+   disponibles: number;
+@@ -67,23 +68,40 @@ export function reservar(cuenta: string, id?: string) {
+     if (!propia) return "ajena" as const;
+     const limite = cuotaDiaria();
+     if (!limite) return "cuota" as const;
+-    const uso = await c.query<{ consultas: number }>(
++    const uso = await c.query<{ consultas: number; dia: string }>(
+       `
+      INSERT INTO consumo(cuenta_id,dia,consultas) VALUES($1,${dia},1)
+      ON CONFLICT(cuenta_id,dia) DO UPDATE SET consultas=consumo.consultas+1
+-     WHERE consumo.consultas<$2 RETURNING consultas`,
++     WHERE consumo.consultas<$2 RETURNING consultas,to_char(dia,'YYYY-MM-DD') AS dia`,
+       [cuenta, limite],
+     );
+     if (!uso.rowCount) return "cuota" as const;
+     return {
+       ...propia,
+       cuenta,
++      dia: uso.rows[0].dia,
+       turno: randomUUID(),
+       disponibles: limite - uso.rows[0].consultas,
+     } satisfies Reserva;
+   });
+ }
+ 
++export async function devolverReserva(reserva: Reserva): Promise<void> {
++  await transaccion(async (c) => {
++    const clave = [reserva.cuenta, reserva.dia];
++    const { rows } = await c.query<{ consultas: number }>(
++      "SELECT consultas FROM consumo WHERE cuenta_id=$1 AND dia=$2 FOR UPDATE",
++      clave,
++    );
++    if (!rows[0]) throw Error("No se encontró el consumo de la reserva.");
++    if (rows[0].consultas === 1) {
++      await c.query("DELETE FROM consumo WHERE cuenta_id=$1 AND dia=$2", clave);
++    } else {
++      await c.query("UPDATE consumo SET consultas=consultas-1 WHERE cuenta_id=$1 AND dia=$2", clave);
++    }
++  });
++}
++
+ export async function guardarTurno(reserva: Reserva, pregunta: string, resultado: Final) {
+   const { id, cuenta, remota } = reserva;
+   await transaccion(async (c) => {
+diff --git a/web/pruebas/cuota-restitucion.test.ts b/web/pruebas/cuota-restitucion.test.ts
+new file mode 100644
+index 00000000..8ea6d8e7
+--- /dev/null
++++ b/web/pruebas/cuota-restitucion.test.ts
+@@ -0,0 +1,395 @@
++import { randomBytes, randomUUID } from "node:crypto";
++import { readFileSync } from "node:fs";
++import { afterEach, beforeEach, expect, test, vi } from "vitest";
++import { POST } from "../app/api/chat/route";
++import * as conexion from "../lib/bd/conexion";
++import { transaccion } from "../lib/bd/conexion";
++import * as chat from "../lib/chat/historial";
++import { devolverReserva, historial, leerConversacion, reservar, type Reserva } from "../lib/chat/historial";
++import { huella, nombreSesion } from "../lib/cuenta/mfa";
++import { aleatorio, prepararEsquema } from "./aislamiento";
++
++const cuenta = randomUUID();
++const otra = randomUUID();
++const cookie = randomBytes(32).toString("base64url");
++const destino = "http://127.0.0.1:3199/api/chat";
++const hoy = "(now() AT TIME ZONE 'Europe/Madrid')::date";
++const sse = { "Content-Type": "text/event-stream; charset=utf-8" };
++const nucleo = vi.fn<typeof fetch>();
++const reservarReal = reservar;
++const transaccionReal = transaccion;
++const reservas: Reserva[] = [];
++
++vi.mock("next/headers", () => ({
++  cookies: async () => ({
++    get: (nombre: string) => nombre === nombreSesion ? { value: cookie } : undefined,
++  }),
++}));
++
++beforeEach(async () => {
++  reservas.length = 0;
++  vi.spyOn(chat, "reservar").mockImplementation(async (...args) => {
++    const resultado = await reservarReal(...args);
++    if (typeof resultado !== "string") reservas.push(resultado);
++    return resultado;
++  });
++  vi.stubEnv("WEB_CUOTA_DIARIA", "2");
++  vi.stubEnv("CHAT_API_URL", destino);
++  vi.stubGlobal("fetch", nucleo.mockReset());
++  const limpiar = await prepararEsquema(aleatorio());
++  try {
++    await transaccion(async (c) => {
++      await c.query(
++        "INSERT INTO cuentas(id,correo,clave) VALUES($1,'a@example.test','x'),($2,'b@example.test','x')",
++        [cuenta, otra],
++      );
++      await c.query(
++        "INSERT INTO sesiones(huella,cuenta_id,vence) VALUES($1,$2,now()+interval '1 hour')",
++        [huella(cookie), cuenta],
++      );
++    });
++  } catch (error) {
++    await limpiar();
++    throw error;
++  }
++  return limpiar;
++});
++
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++  vi.unstubAllEnvs();
++});
++
++function enviar(conversationId?: string, question = "¿Qué plazo hay?", origen = "https://mesa.test") {
++  return POST(new Request("https://mesa.test/api/chat", {
++    method: "POST",
++    headers: { "Content-Type": "application/json", Origin: origen },
++    body: JSON.stringify({ question, conversationId }),
++  }));
++}
++
++async function usos(id = cuenta) {
++  return transaccion(async (c) => (await c.query<{ dia: string; consultas: number }>(
++    "SELECT to_char(dia,'YYYY-MM-DD') AS dia, consultas FROM consumo WHERE cuenta_id=$1 ORDER BY dia",
++    [id],
++  )).rows);
++}
++
++function uso({ dia }: Reserva) {
++  return { dia, consultas: 1 };
++}
++
++// now() es estable dentro de la transacción que lee el historial.
++async function historialConDia() {
++  let dia: string | undefined;
++  const espia = vi.spyOn(conexion, "transaccion").mockImplementationOnce((operacion) =>
++    transaccionReal(async (c) => {
++      dia = (await c.query(`SELECT to_char(${hoy},'YYYY-MM-DD') AS dia`)).rows[0].dia;
++      return operacion(c);
++    }),
++  );
++  try {
++    const saldo = await historial(cuenta);
++    expect(dia).toBeDefined();
++    return { dia, saldo };
++  } finally {
++    espia.mockRestore();
++  }
++}
++
++async function turnos() {
++  return transaccion(async (c) => (await c.query("SELECT id,conversacion_id,pregunta FROM turnos")).rows);
++}
++
++const rechazo = "No se pudo consultar. Inténtelo más tarde.";
++test.each([
++  ["fallo de red", () => Promise.reject(Error("red")), "El servicio de consulta no responde. Vuelva a intentarlo."],
++  ["HTTP 503", () => new Response("fallo", { status: 503, headers: sse }), rechazo],
++  ["tipo incorrecto", () => new Response("texto"), rechazo],
++  ["sin cuerpo", () => new Response(null, { headers: sse }), rechazo],
++] as const)("502 por %s devuelve el último uso antes de responder", async (_, respuesta, message) => {
++  nucleo.mockImplementationOnce(async () => respuesta());
++  const res = await enviar();
++  expect(res.status).toBe(502);
++  expect(nucleo).toHaveBeenCalledExactlyOnceWith(destino, {
++    method: "POST",
++    body: JSON.stringify({ question: "¿Qué plazo hay?" }),
++    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
++    cache: "no-store",
++    redirect: "error",
++    signal: expect.any(AbortSignal),
++  });
++  expect(res.headers.get("cache-control")).toBe("private, no-store");
++  expect(await usos()).toEqual([]);
++  expect(await res.json()).toEqual({ message });
++  expect(await turnos()).toEqual([]);
++});
++
++async function simultaneas(segunda: Response) {
++  const llegaron = Promise.withResolvers<void>();
++  const liberar = Promise.withResolvers<void>();
++  let entradas = 0;
++  nucleo.mockImplementation(async () => {
++    const orden = ++entradas;
++    if (orden === 2) llegaron.resolve();
++    await liberar.promise;
++    return orden === 1 ? new Response(null, { status: 503 }) : segunda;
++  });
++  const peticiones = [enviar(), enviar()];
++  try {
++    // Un cierre prematuro del POST tampoco debe dejar esperando la barrera.
++    await Promise.race([llegaron.promise, ...peticiones]);
++    expect(entradas).toBe(2);
++    const propias = reservas.filter((r) => r.cuenta === cuenta);
++    expect(propias).toHaveLength(2);
++    const [a, b] = propias;
++    const mismoDia = a.dia === b.dia;
++    expect(await usos()).toEqual(mismoDia
++      ? [{ dia: a.dia, consultas: 2 }]
++      : [uso(a), uso(b)].sort((x, y) => x.dia.localeCompare(y.dia)));
++    expect(propias.map((r) => r.disponibles).sort()).toEqual(mismoDia ? [0, 1] : [1, 1]);
++  } finally {
++    liberar.resolve();
++    await Promise.allSettled(peticiones);
++  }
++  return Promise.all(peticiones);
++}
++
++const grabacion = readFileSync("fixtures/chat-respuesta.sse", "utf8");
++
++test("un 502 concurrente conserva el uso y el turno SSE y respeta la otra cuenta", async () => {
++  const ajena = await reservar(otra);
++  if (typeof ajena === "string") throw Error(ajena);
++  const respuestas = await simultaneas(new Response(grabacion, { headers: sse }));
++  const [valida, fallo] = respuestas.sort((a, b) => a.status - b.status);
++  expect(fallo.status).toBe(502);
++  expect(valida.status).toBe(200);
++  const aceptada = reservas.find((r) => r.cuenta === cuenta && r.turno === valida.headers.get("x-turno"));
++  if (!aceptada) throw Error("Falta la reserva del turno aceptado");
++  expect(valida.headers.get("x-consultas-disponibles")).toBe(String(aceptada.disponibles));
++  expect(valida.headers.get("content-type")).toBe(sse["Content-Type"]);
++  expect(valida.headers.get("cache-control")).toBe("private, no-store");
++  expect(await valida.text()).toBe(grabacion);
++  expect(await turnos()).toEqual([{
++    id: valida.headers.get("x-turno"),
++    conversacion_id: valida.headers.get("x-conversacion"),
++    pregunta: "¿Qué plazo hay?",
++  }]);
++  expect(await usos()).toEqual([uso(aceptada)]);
++  const { dia, saldo } = await historialConDia();
++  expect(saldo).toEqual({
++    disponibles: dia === aceptada.dia ? 1 : 2,
++    consultas: [{ id: valida.headers.get("x-conversacion"), titulo: "¿Qué plazo hay?" }],
++  });
++  expect(await usos(otra)).toEqual([uso(ajena)]);
++}, 30_000);
++
++test("dos 502 concurrentes devuelven los dos únicos usos", async () => {
++  const respuestas = await simultaneas(new Response("no es SSE"));
++  expect(respuestas.map((r) => r.status)).toEqual([502, 502]);
++  expect(await usos()).toEqual([]);
++  expect(await turnos()).toEqual([]);
++}, 30_000);
++
++test("un fallo al devolver produce 503 sin reintentar ni perder el uso", async () => {
++  await transaccion((c) => c.query(`
++    CREATE SEQUENCE intentos;
++    CREATE FUNCTION impedir_devolucion() RETURNS trigger LANGUAGE plpgsql AS $$
++    BEGIN
++      IF TG_OP = 'DELETE' OR NEW.consultas < OLD.consultas THEN
++        PERFORM nextval('intentos');
++        RAISE EXCEPTION 'fallo de prueba';
++      END IF;
++      RETURN NEW;
++    END $$;
++    CREATE TRIGGER impedir BEFORE DELETE OR UPDATE ON consumo
++      FOR EACH ROW EXECUTE FUNCTION impedir_devolucion();
++  `));
++  nucleo.mockRejectedValueOnce(Error("red"));
++  const res = await enviar();
++  expect(res.status).toBe(503);
++  expect(res.headers.get("cache-control")).toBe("private, no-store");
++  expect(await res.json()).toEqual({ message: "No se ha podido validar su cuenta. Vuelva a intentarlo." });
++  const intentos = await transaccion((c) => c.query("SELECT last_value::int, is_called FROM intentos"));
++  expect(intentos.rows).toEqual([{ last_value: 1, is_called: true }]);
++  expect(await usos()).toEqual([uso(reservas[0])]);
++  expect(await turnos()).toEqual([]);
++});
++
++const errorValido = 'event: error\ndata: {"message":"interrumpido"}\n\n';
++const progreso = 'event: progress\ndata: {"type":"planning"}\n\n';
++const roto = 'event: progress\ndata: {"type":\n\n';
++
++async function leerTrozoATrozo(trozos: string[]) {
++  const bytes = trozos.map((texto) => new TextEncoder().encode(texto));
++  const flujo = new ReadableStream<Uint8Array>({
++    start(controlador) {
++      for (const trozo of bytes) controlador.enqueue(trozo);
++      controlador.close();
++    },
++  });
++  nucleo.mockResolvedValueOnce(new Response(flujo, { headers: sse }));
++  const res = await enviar();
++  expect(res.status).toBe(200);
++  const lector = res.body!.getReader();
++  try {
++    for (const valor of bytes) expect(await lector.read()).toEqual({ done: false, value: valor });
++    expect((await lector.read()).done).toBe(true);
++  } finally {
++    await Promise.allSettled([lector.cancel()]);
++    lector.releaseLock();
++  }
++  return res;
++}
++
++test("JSON roto antes del terminal rechaza la lectura del 200 y conserva el uso", async () => {
++  await expect(leerTrozoATrozo([roto])).rejects.toThrow(SyntaxError);
++  expect(await usos()).toEqual([uso(reservas[0])]);
++  expect(await turnos()).toEqual([]);
++}, 30_000);
++
++test("un error tras empezar el SSE conserva el uso sin guardar turno", async () => {
++  await leerTrozoATrozo([progreso, errorValido]);
++  expect(await usos()).toEqual([uso(reservas[0])]);
++  expect(await turnos()).toEqual([]);
++}, 30_000);
++
++test("tras error se transmite el siguiente marco roto sin crear turno", async () => {
++  await leerTrozoATrozo([errorValido, roto]);
++  expect(await usos()).toEqual([uso(reservas[0])]);
++  expect(await turnos()).toEqual([]);
++}, 30_000);
++
++test("tras final se transmite el siguiente marco roto sin duplicar turno", async () => {
++  const res = await leerTrozoATrozo([grabacion, roto]);
++  expect(await usos()).toEqual([uso(reservas[0])]);
++  expect(await turnos()).toMatchObject([{ id: res.headers.get("x-turno") }]);
++}, 30_000);
++
++test("se admite espacio entre el tipo SSE y sus parámetros", async () => {
++  nucleo.mockResolvedValueOnce(new Response(grabacion, {
++    headers: { "Content-Type": "text/event-stream ; charset=utf-8" },
++  }));
++  const res = await enviar();
++  expect(res.status).toBe(200);
++  expect(await res.text()).toBe(grabacion);
++  expect(await turnos()).toMatchObject([{ id: res.headers.get("x-turno") }]);
++  expect(await usos()).toEqual([uso(reservas[0])]);
++}, 30_000);
++
++test("al cruzar medianoche se restituye el primer día aunque ya se haya usado el segundo", async () => {
++  const primera = { cuenta, dia: "2026-12-31", id: randomUUID(), turno: randomUUID(), disponibles: 1 };
++  const segunda = { dia: "2027-01-01", consultas: 2 };
++  await transaccion((c) => c.query(
++    "INSERT INTO consumo(cuenta_id,dia,consultas) VALUES ($1,$2,1),($1,$3,2)",
++    [cuenta, primera.dia, segunda.dia],
++  ));
++  expect(await usos()).toEqual([{ dia: primera.dia, consultas: 1 }, segunda]);
++  await devolverReserva(primera);
++  expect(await usos()).toEqual([segunda]);
++  await expect(devolverReserva(primera)).rejects.toThrow("No se encontró el consumo de la reserva.");
++  expect(await usos()).toEqual([segunda]);
++});
++
++test("la devolución usa el día de la reserva y falla si la fila ya no existe", async () => {
++  const reserva = await reservar(cuenta);
++  if (typeof reserva === "string") throw Error(reserva);
++  expect(await usos()).toEqual([uso(reserva)]);
++  const { rows } = await transaccion((c) => c.query<{ dia: string }>(
++    `INSERT INTO consumo(cuenta_id,dia,consultas) VALUES($2,$1::date - 1,1)
++     RETURNING to_char(dia,'YYYY-MM-DD') AS dia`,
++    [reserva.dia, cuenta],
++  ));
++  const anterior = { ...reserva, dia: rows[0].dia };
++  expect(await usos()).toEqual([uso(anterior), uso(reserva)]);
++  await devolverReserva(anterior);
++  expect(await usos()).toEqual([uso(reserva)]);
++  await expect(devolverReserva(anterior)).rejects.toThrow("No se encontró el consumo de la reserva.");
++  expect(await usos()).toEqual([uso(reserva)]);
++});
++
++test("la conversación ajena se rechaza antes del límite y el 429 tampoco devuelve usos", async () => {
++  const ajena = randomUUID();
++  await transaccion((c) => c.query(
++    "INSERT INTO conversaciones(id,cuenta_id,remota,titulo) VALUES ($1,$2,$3,'ajena')",
++    [ajena, otra, randomUUID()],
++  ));
++  // Ambos POST encuentran el límite incluso si entre ellos cambia el día en Madrid.
++  await transaccion((c) => c.query(
++    `INSERT INTO consumo(cuenta_id,dia,consultas) VALUES ($1,${hoy},2),($1,${hoy}+1,2)`,
++    [cuenta],
++  ));
++  const saturadas = await usos();
++  expect(saturadas.map((fila) => fila.consultas)).toEqual([2, 2]);
++  const inexistente = await enviar(ajena);
++  expect(inexistente.status).toBe(404);
++  expect(await inexistente.json()).toEqual({ message: "No se ha encontrado esa conversación. Abra una consulta nueva." });
++  const agotada = await enviar();
++  expect(agotada.status).toBe(429);
++  expect(await agotada.json()).toEqual({ message: "Ha alcanzado la cuota de hoy. Puede consultar de nuevo mañana." });
++  expect(nucleo).not.toHaveBeenCalled();
++  expect(await usos()).toEqual(saturadas);
++  expect(await turnos()).toEqual([]);
++});
++
++test("en una conversación propia el reintento tras un 502 gasta solo el turno válido", async () => {
++  const id = randomUUID();
++  const remota = randomUUID();
++  await transaccion((c) => c.query(
++    "INSERT INTO conversaciones(id,cuenta_id,remota,titulo) VALUES ($1,$2,$3,'propia')",
++    [id, cuenta, remota],
++  ));
++  nucleo.mockRejectedValueOnce(Error("red"))
++    .mockResolvedValueOnce(new Response(grabacion, { headers: sse }));
++  expect((await enviar(remota)).status).toBe(502);
++  expect(await usos()).toEqual([]);
++  expect((await historial(cuenta)).disponibles).toBe(2);
++  const res = await enviar(id);
++  expect(res.headers.get("x-conversacion")).toBe(id);
++  expect(res.headers.get("x-consultas-disponibles")).toBe("1");
++  expect(await res.text()).toBe(grabacion);
++  for (const [, opciones] of nucleo.mock.calls) {
++    expect(opciones?.body).toBe(JSON.stringify({ question: "¿Qué plazo hay?", conversationId: remota }));
++  }
++  expect(await leerConversacion(cuenta, id)).toMatchObject([{ id: res.headers.get("x-turno") }]);
++  expect(await leerConversacion(otra, id)).toEqual([]);
++  expect(reservas).toHaveLength(2);
++  expect(reservas[1].turno).toBe(res.headers.get("x-turno"));
++  expect(await usos()).toEqual([uso(reservas[1])]);
++});
++
++test("solo el destino local admitido llega al control de origen", async () => {
++  const consultar = () => enviar(undefined, "consulta", "https://otra.test");
++  expect(process.env.WEB_ESQUEMA_PRUEBA).toBeTruthy();
++  expect((await consultar()).status).toBe(403);
++  for (const url of ["http://[", ...["ftp", "xhttps", "httpsx"].map((p) => destino.replace("http", p))]) {
++    vi.stubEnv("CHAT_API_URL", url);
++    expect((await consultar()).status, url).toBe(503);
++  }
++  expect(chat.reservar).not.toHaveBeenCalled();
++  expect(nucleo).not.toHaveBeenCalled();
++  expect(await usos()).toEqual([]);
++});
++
++test("los rechazos previos al envío no cambian el consumo", async () => {
++  const previa = await reservar(cuenta);
++  if (typeof previa === "string") throw Error(previa);
++  vi.stubEnv("CHAT_API_URL", "http://127.0.0.1:3199/otro");
++  expect((await enviar()).status).toBe(503);
++  vi.stubEnv("CHAT_API_URL", destino);
++  const origen = await enviar(undefined, "consulta", "https://otra.test");
++  expect(origen.status).toBe(403);
++  expect(await origen.json()).toEqual({ message: "Abra la mesa para enviar su consulta." });
++  const vacia = await enviar(undefined, "");
++  expect(vacia.status).toBe(400);
++  expect(await vacia.json()).toEqual({ message: "Escriba una pregunta de hasta 4.000 caracteres." });
++  vi.stubEnv("WEB_CUOTA_DIARIA", "0");
++  expect((await enviar()).status).toBe(429);
++  await transaccion((c) => c.query("DELETE FROM sesiones WHERE cuenta_id=$1", [cuenta]));
++  const sesion = await enviar();
++  expect(sesion.status).toBe(401);
++  expect(await sesion.json()).toEqual({ message: "Inicie sesión para enviar su consulta." });
++  expect(nucleo).not.toHaveBeenCalled();
++  expect(await usos()).toEqual([uso(previa)]);
++});

@@ -1,0 +1,219 @@
+diff --git a/tests/salida/arquitectura.test.ts b/tests/salida/arquitectura.test.ts
+index 10da6c20..814762cb 100644
+--- a/tests/salida/arquitectura.test.ts
++++ b/tests/salida/arquitectura.test.ts
+@@ -1,9 +1,16 @@
+ import { readdirSync, readFileSync } from 'node:fs';
+-import { join } from 'node:path';
++import { dirname, join, resolve } from 'node:path';
+ import ts from 'typescript';
+ import { expect, test } from 'vitest';
+ import { excepciones } from '../../src/salida/excepciones-transitorias';
+ 
++const config = ts.getParsedCommandLineOfConfigFile(resolve('tsconfig.json'), {}, {
++  ...ts.sys,
++  onUnRecoverableConfigFileDiagnostic: d => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n')); },
++});
++if (!config || config.errors.length) throw new Error('No se pudo interpretar tsconfig.json');
++const opciones = config.options;
++
+ function esModulo(n: ts.StringLiteralLike) {
+   const padre = n.parent;
+   if (ts.isImportDeclaration(padre) || ts.isExportDeclaration(padre)) return padre.moduleSpecifier === n;
+@@ -12,6 +19,32 @@ function esModulo(n: ts.StringLiteralLike) {
+   return padre.expression.kind === ts.SyntaxKind.ImportKeyword || padre.expression.getText() === 'require';
+ }
+ 
++function soloNombresDeTipo(nombres: ts.NamedImportBindings | ts.NamedExportBindings | undefined) {
++  if (!nombres || !(ts.isNamedImports(nombres) || ts.isNamedExports(nombres))) return false;
++  return nombres.elements.length > 0 && nombres.elements.every(e => e.isTypeOnly);
++}
++
++function soloTipos(n: ts.StringLiteralLike) {
++  const padre = n.parent;
++  if (ts.isImportDeclaration(padre)) {
++    const clausula = padre.importClause;
++    if (!clausula) return false;
++    return clausula.isTypeOnly || (!clausula.name && soloNombresDeTipo(clausula.namedBindings));
++  }
++  if (ts.isExportDeclaration(padre)) {
++    return padre.isTypeOnly || soloNombresDeTipo(padre.exportClause);
++  }
++  return ts.isExternalModuleReference(padre) && ts.isImportEqualsDeclaration(padre.parent)
++    && padre.parent.isTypeOnly;
++}
++
++const heredados = new Set([resolve('src/llm/provider.ts'), resolve('src/llm/anthropic.ts')]);
++
++function apuntaALlmHeredado(ruta: string, modulo: string, host: ts.ModuleResolutionHost) {
++  const destino = ts.resolveModuleName(modulo, resolve(ruta), opciones, host).resolvedModule?.resolvedFileName;
++  return destino !== undefined && heredados.has(resolve(destino));
++}
++
+ // Solo las importaciones nombradas permiten descartar el acceso al constructor.
+ function accesoAlConstructor(padre: ts.Node) {
+   if (!ts.isImportDeclaration(padre)) return true;
+@@ -20,13 +53,17 @@ function accesoAlConstructor(padre: ts.Node) {
+     e => (e.propertyName ?? e.name).text === 'crearContenidoAprobado');
+ }
+ 
+-function analizar(ruta: string, codigo: string) {
++function analizar(ruta: string, codigo: string, host: ts.ModuleResolutionHost) {
+   const fuente = ts.createSourceFile(ruta, codigo, ts.ScriptTarget.Latest, true);
+   let cliente = false;
+   let constructor = false;
++  let accesoHeredado = false;
+   function visitar(n: ts.Node) {
+     if (ts.isStringLiteralLike(n) && esModulo(n)) {
+       if (/^(?:@anthropic-ai\/sdk|openai)(?:\/|$)/.test(n.text)) cliente = true;
++      if (ruta.startsWith('src/expediente/') && !soloTipos(n) && apuntaALlmHeredado(ruta, n.text, host)) {
++        accesoHeredado = true;
++      }
+       if (/(?:^|\/)contenido-aprobado(?:\.[cm]?[jt]s)?$/.test(n.text) && accesoAlConstructor(n.parent)) {
+         constructor = true;
+       }
+@@ -34,18 +71,25 @@ function analizar(ruta: string, codigo: string) {
+     ts.forEachChild(n, visitar);
+   }
+   visitar(fuente);
+-  return { cliente, constructor, api: /api\.(?:openai|anthropic)\.com/i.test(codigo) };
++  return { cliente, constructor, accesoHeredado, api: /api\.(?:openai|anthropic)\.com/i.test(codigo) };
+ }
+ 
+-function revisar(archivos: Map<string, string>, permitidos: readonly string[]) {
++function clientePermitido(ruta: string, permitidos: readonly string[]) {
++  return ruta.startsWith('src/salida/') || permitidos.includes(ruta);
++}
++
++function revisar(archivos: Map<string, string>, permitidos: readonly string[], host: ts.ModuleResolutionHost = ts.sys) {
+   const clientes = new Set<string>();
+   const fallos: string[] = [];
+   for (const [ruta, codigo] of archivos) {
+-    const { cliente, constructor, api } = analizar(ruta, codigo);
++    const { cliente, constructor, accesoHeredado, api } = analizar(ruta, codigo, host);
+     // Una excepción sigue siendo necesaria si importa un cliente o llama directamente a la API.
+-    if (cliente || api) clientes.add(ruta);
+-    if ((cliente || api) && !ruta.startsWith('src/salida/') && !permitidos.includes(ruta)) fallos.push(ruta);
+-    if (constructor && ruta !== 'src/expediente/dominio/aprobacion.ts') fallos.push(ruta);
++    const usaCliente = cliente || api;
++    if (usaCliente) clientes.add(ruta);
++    const clienteNoPermitido = usaCliente && !clientePermitido(ruta, permitidos);
++    if (accesoHeredado || clienteNoPermitido || (constructor && ruta !== 'src/expediente/dominio/aprobacion.ts')) {
++      fallos.push(ruta);
++    }
+   }
+   return [...fallos, ...permitidos.filter(ruta => !clientes.has(ruta))];
+ }
+@@ -74,13 +118,108 @@ test.each([
+   "import * as salida from './contenido-aprobado'",
+ ])('detecta una ruta nueva con %s', codigo => {
+   const ruta = 'src/indice/nueva-salida.ts';
+-  expect(revisar(new Map([[ruta, codigo]]), [])).toEqual([ruta]);
++  expect(revisarEjemplo(ruta, codigo)).toEqual([ruta]);
++});
++
++function hostEnMemoria(arbol: Map<string, string>): ts.ModuleResolutionHost {
++  const ficheros = new Map<string, string>();
++  const directorios = new Set<string>();
++  for (const [ruta, codigo] of arbol) {
++    const archivo = resolve(ruta);
++    ficheros.set(archivo, codigo);
++    for (let dir = dirname(archivo); !directorios.has(dir); dir = dirname(dir)) {
++      directorios.add(dir);
++    }
++  }
++  return {
++    fileExists: ruta => ficheros.has(resolve(ruta)),
++    readFile: ruta => ficheros.get(resolve(ruta)),
++    directoryExists: ruta => directorios.has(resolve(ruta)),
++  };
++}
++
++function revisarEjemplo(ruta: string, codigo: string) {
++  const arbol = new Map([
++    ['src/llm/provider.ts', ''],
++    ['src/llm/anthropic.ts', ''],
++    ['src/expediente/llm/provider.ts', ''],
++    ['src/salida/puerta.ts', ''],
++    ['src/salida/contenido-aprobado.ts', ''],
++    [ruta, codigo],
++  ]);
++  return revisar(arbol, [], hostEnMemoria(arbol));
++}
++
++for (const nombre of ['provider', 'anthropic']) {
++  const consulta = 'src/expediente/consulta.ts';
++  const profunda = 'src/expediente/dominio/consulta.ts';
++  const heredado = `src/llm/${nombre}.ts`;
++  const homonimo = `src/llm/${nombre}.tsx`;
++  const conSufijo = `../llm/${nombre}.tsx`;
++
++  test.each([
++    { ruta: consulta, modulo: `../llm\\${nombre}`, crear: (m: string) => `import { crearContadorEntrada } from ${m}` },
++    { ruta: profunda, modulo: `..\\..\\llm\\${nombre}.js`, crear: (m: string) => `export * from ${m}` },
++    { ruta: profunda, modulo: `../../llm\\${nombre}`, crear: (m: string) => `import(${m})` },
++  ])('detecta $modulo desde $ruta', ({ ruta, modulo, crear }) => {
++    const arbol = new Map([[ruta, crear(JSON.stringify(modulo))], [heredado, '']]);
++    const host = hostEnMemoria(arbol);
++    const resuelto = ts.resolveModuleName(modulo, resolve(ruta), opciones, host).resolvedModule;
++    expect(resuelto?.resolvedFileName).toBe(resolve(heredado));
++    expect(revisar(arbol, [], host)).toEqual([ruta]);
++  });
++
++  test.each([
++    { presentes: [heredado, homonimo], destino: homonimo, esperado: [] },
++    { presentes: [heredado], destino: heredado, esperado: [consulta] },
++    { presentes: [], destino: undefined, esperado: [] },
++  ])(`resuelve ${conSufijo} a $destino`, ({ presentes, destino, esperado }) => {
++    const codigo = `import { formatear } from ${JSON.stringify(conSufijo)}`;
++    const arbol = new Map([[consulta, codigo]]);
++    for (const ruta of presentes) arbol.set(ruta, 'export function formatear() {}');
++    const host = hostEnMemoria(arbol);
++    const resuelto = ts.resolveModuleName(conSufijo, resolve(consulta), opciones, host).resolvedModule;
++    expect(resuelto?.resolvedFileName).toBe(destino && resolve(destino));
++    expect(revisar(arbol, [], host)).toEqual(esperado);
++  });
++}
++
++test.each([
++  ['src/expediente/consulta.ts', "import { crearContadorEntrada } from '../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "export { crearContadorEntrada } from '../../llm/provider.js'"],
++  ['src/expediente/dominio/consulta.ts', "import('../../llm/anthropic.ts')"],
++  ['src/expediente/dominio/consulta.ts', "import('../../llm/anthropic.jsx')"],
++  ['src/expediente/dominio/consulta.ts', "import('../../llm/anthropic.tsx')"],
++  ['src/expediente/dominio/consulta.ts', "require('../../llm/anthropic')"],
++  ['src/expediente/dominio/consulta.ts', "import proveedor = require('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "import { type ChatMsg, crearContadorEntrada } from '../../llm/provider'"],
++])('señala al consumidor %s con %s', (ruta, codigo) => {
++  expect(revisarEjemplo(ruta, codigo)).toEqual([ruta]);
++});
++
++test.each([
++  ['src/expediente/dominio/consulta.ts', "import type { ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "import { type ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "export type { ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "export { type ChatMsg } from '../../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "import type proveedor = require('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "type Proveedor = typeof import('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "import { consulta } from '../llm/provider'"],
++  ['src/expediente/dominio/consulta.ts', "enviar('../../llm/provider')"],
++  ['src/expediente/dominio/consulta.ts', "import { crearPuerta } from '../../salida/puerta'"],
++  ['src/expediente/dominio/aprobacion.ts', "import { crearContenidoAprobado } from '../../salida/contenido-aprobado'"],
++  ['src/salida/puerta.ts', "import OpenAI from 'openai'"],
++  ['src/chat/consulta.ts', "import { crearContadorEntrada } from '../llm/provider'"],
++])('permite a %s usar %s', (ruta, codigo) => {
++  expect(revisarEjemplo(ruta, codigo)).toEqual([]);
+ });
+ 
+ test('un destino literal no cuenta como importación ni justifica una excepción', () => {
+   const ruta = 'src/llm/ejemplo.ts';
+   const ejemplo = new Map([[ruta, "enviar('openai');"]]);
+-  expect(revisar(ejemplo, [])).toEqual([]);
+-  expect(revisar(ejemplo, [ruta])).toEqual([ruta]);
+-  expect(revisar(new Map(), [ruta])).toEqual([ruta]);
++  const host = hostEnMemoria(ejemplo);
++  expect(revisar(ejemplo, [], host)).toEqual([]);
++  expect(revisar(ejemplo, [ruta], host)).toEqual([ruta]);
++  const vacio = new Map<string, string>();
++  expect(revisar(vacio, [ruta], hostEnMemoria(vacio))).toEqual([ruta]);
+ });

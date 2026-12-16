@@ -1,0 +1,120 @@
+diff --git a/web/pruebas/cuenta-sso.test.ts b/web/pruebas/cuenta-sso.test.ts
+index a1d734d9..1400fa3d 100644
+--- a/web/pruebas/cuenta-sso.test.ts
++++ b/web/pruebas/cuenta-sso.test.ts
+@@ -115,13 +115,17 @@ async function emitir(v: Vinculo) {
+   if (!nonce) throw Error("Falta el intento.");
+   return nonce;
+ }
+-function firmar(
++async function firmar(
+   v: Vinculo,
+   nonce: string,
+   cambios = {},
+   clave = par.privateKey,
+-  vence: number | string = "5m",
++  vence?: number,
++  ahoraPostgres?: Date,
+ ) {
++  const ahora: Date =
++    ahoraPostgres ?? (await sql("SELECT clock_timestamp() AS ahora"))[0].ahora;
++  const emitido = Math.trunc(ahora.getTime() / 1000);
+   return new SignJWT({
+     iss: v.c.emisor,
+     aud: v.c.clienteId,
+@@ -130,10 +134,35 @@ function firmar(
+     ...cambios,
+   })
+     .setProtectedHeader({ alg: "RS256", kid: v.c.kid })
+-    .setIssuedAt()
+-    .setExpirationTime(vence)
++    .setIssuedAt(emitido)
++    .setExpirationTime(vence ?? emitido + 300)
+     .sign(clave);
+ }
++test("la emisión local sigue el segundo de Postgres tras el cambio de segundo del host", async () => {
++  const { miembro: v } = await datos();
++  const nonce = aleatoria();
++  const segundoHost = Math.trunc(Date.now() / 1000) * 1000;
++  const ahoraPostgres = new Date(segundoHost - 30);
++  const emision = segundoHost - 1000;
++  const token = await firmar(
++    v,
++    nonce,
++    {},
++    par.privateKey,
++    undefined,
++    ahoraPostgres,
++  );
++
++  expect(
++    (await verificarOidc(v.c, token, nonce, new Date(emision - 1))) === null,
++  ).toBe(true);
++  expect(
++    (await verificarOidc(v.c, token, nonce, new Date(emision))) === v.indice,
++  ).toBe(true);
++  expect(
++    (await verificarOidc(v.c, token, nonce, ahoraPostgres)) === v.indice,
++  ).toBe(true);
++});
+ const retirar = (actor: Vinculo, id: string) =>
+   navegador.run(actor.persona.cookie, () => revocarVinculoSso(id));
+ const intentos = async (v: Vinculo) =>
+@@ -362,18 +391,19 @@ test(
+     ]) {
+       const c = { ...v.c, ...cambio };
+       const n = await emitir(v);
++      const [{ ahora }] = await sql("SELECT clock_timestamp() AS ahora");
+       const token = await firmar(
+         { ...v, c },
+         n,
+         { email: v.persona.correo },
+         cambio.clavePublica ? nueva.privateKey : par.privateKey,
++        undefined,
++        ahora,
+       );
+-      const indice = await verificarOidc(c, token, n, new Date());
++      const indice = await verificarOidc(c, token, n, ahora);
+       expect(indice !== null && indice !== v.indice).toBe(true);
+       if (!cambio.claveIndice)
+-        expect((await verificarOidc(v.c, token, n, new Date())) === null).toBe(
+-          true,
+-        );
++        expect((await verificarOidc(v.c, token, n, ahora)) === null).toBe(true);
+       expect(await comprobarIntentoSso(c, n, token)).toBe(false);
+       expect(await intentos(v)).toBe(0);
+       expect(await existe(v)).toBe(true);
+@@ -793,22 +823,20 @@ test(
+       let consumo!: Promise<boolean>;
+       await intercalar(async (c, lanzar) => {
+         await c.query("SELECT id FROM pausa_sso WHERE id=1 FOR UPDATE");
+-        const reloj = async () =>
+-          Number(
+-            (
+-              await c.query(
+-                "SELECT extract(epoch FROM clock_timestamp()) AS ahora",
+-              )
+-            ).rows[0].ahora,
+-          );
+-        const exp = Math.floor(await reloj()) + 2;
+-        const t = await firmar(v, n, {}, par.privateKey, exp);
++        const reloj = async (): Promise<Date> =>
++          (await c.query("SELECT clock_timestamp() AS ahora")).rows[0].ahora;
++        const ahora = await reloj();
++        const exp = Math.trunc(ahora.getTime() / 1000) + 2;
++        const t = await firmar(v, n, {}, par.privateKey, exp, ahora);
+         consumo = lanzar(comprobarIntentoSso(v.c, n, t));
+         await bloqueo(c, "intentos_sso", undefined, "DELETE");
+-        expect((await reloj()) < exp).toBe(true);
++        expect((await reloj()).getTime() < exp * 1000).toBe(true);
+         await expect
+-          .poll(reloj, { interval: 20, timeout: 4000 })
+-          .toBeGreaterThanOrEqual(exp);
++          .poll(async () => (await reloj()).getTime(), {
++            interval: 20,
++            timeout: 4000,
++          })
++          .toBeGreaterThanOrEqual(exp * 1000);
+       });
+       expect(await consumo).toBe(false);
+       expect(await intentos(v)).toBe(0);

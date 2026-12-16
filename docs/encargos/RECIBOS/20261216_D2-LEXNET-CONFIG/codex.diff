@@ -1,0 +1,34 @@
+diff --git a/web/next.config.ts b/web/next.config.ts
+index 79ab011a..face253b 100644
+--- a/web/next.config.ts
++++ b/web/next.config.ts
+@@ -1,11 +1,14 @@
++import { resolve } from "node:path";
+ import type { NextConfig } from "next";
+ 
++const raiz = resolve(process.cwd(), "..");
++
+ const configuracion: NextConfig = {
+   serverExternalPackages: ["pdfjs-dist", "sharp", "yauzl", "pdfkit", "fontkit", "docx"],
+   poweredByHeader: false,
+   devIndicators: false,
+-  turbopack: { root: process.cwd() },
+-  outputFileTracingRoot: process.cwd(),
++  turbopack: { root: raiz },
++  outputFileTracingRoot: raiz,
+   experimental: { cpus: 2 },
+ };
+ export default configuracion;
+diff --git a/web/tsconfig.json b/web/tsconfig.json
+index e67fce53..9dc93545 100644
+--- a/web/tsconfig.json
++++ b/web/tsconfig.json
+@@ -1,7 +1,7 @@
+ {
+   "compilerOptions": {
+     "target": "ES2022",
+-    "paths": { "@/*": ["./*"] },
++    "paths": { "@/*": ["./*"], "zod": ["./node_modules/zod"] },
+     "lib": ["dom", "dom.iterable", "esnext"],
+     "strict": true,
+     "allowJs": false,

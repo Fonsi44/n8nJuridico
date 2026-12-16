@@ -1,0 +1,17 @@
+{
+  "tarjeta": "G-SSO",
+  "rama": "codex/g-sso",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/g-sso",
+  "base_oid": "25d81b36ef31523f0a955755826755cfea395b53",
+  "modelo": "gpt-6.2-sol",
+  "esfuerzo": "medium",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 278,
+  "segundos_despierto": 278,
+  "lineas_diff": 70,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "08da1d1dddf8826ed0573cf12e5b9b2fcd32411120dde7aa684aec4ae5efce3c",
+  "fin_utc": "2026-12-16T13:11:57.049Z"
+}

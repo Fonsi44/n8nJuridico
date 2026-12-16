@@ -1,0 +1,17 @@
+{
+  "tarjeta": "G-SALIDA-RED-DESTINOSB",
+  "rama": "codex/g-salida-red-destinosb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/g-salida-red-destinosb",
+  "base_oid": "78f8ca69a426a362cbb1f2c8e040a1fcc3542221",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 446,
+  "segundos_despierto": 446,
+  "lineas_diff": 413,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "c0f72caa41f72f75aba7035ffaa51a9f9d8b13419ba4dbc7aa1d7665655a0811",
+  "fin_utc": "2026-12-16T13:17:36.004Z"
+}

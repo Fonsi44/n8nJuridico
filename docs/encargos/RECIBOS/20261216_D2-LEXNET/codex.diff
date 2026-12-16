@@ -1,0 +1,443 @@
+diff --git a/web/app/api/expedientes/[id]/lexnet/route.ts b/web/app/api/expedientes/[id]/lexnet/route.ts
+new file mode 100644
+index 00000000..17c6360c
+--- /dev/null
++++ b/web/app/api/expedientes/[id]/lexnet/route.ts
+@@ -0,0 +1,24 @@
++import { z } from "zod";
++import { proponerLexnet, solicitudLexnet } from "../../../../../lib/agenda/lexnet";
++import { DocumentoInvalido } from "../../../../../lib/documentos/repositorio";
++import { conCuenta } from "../../../../../lib/expedientes/api";
++import { CambioDeAcceso } from "../../../../../lib/expedientes/escritura";
++import { cuerpo, fallo, json } from "../../../../../lib/http";
++
++type Ruta = { params: Promise<{ id: string }> };
++
++export function POST(peticion: Request, { params }: Ruta) {
++  return conCuenta(peticion, async (cuenta) => {
++    const expediente = z.uuid().safeParse((await params).id).data;
++    const entrada = await cuerpo(peticion, solicitudLexnet);
++    if (!expediente || !entrada) return fallo("Revise el expediente y los datos de la comunicación.");
++    try {
++      // Pendientes las publicaciones verificadas de festivos por sede y año.
++      return json(await proponerLexnet({ cuenta, expediente }, entrada, []));
++    } catch (error) {
++      if (error instanceof CambioDeAcceso || (error instanceof DocumentoInvalido && error.estado === 409))
++        return fallo("Revise el acceso al expediente y la integridad del original.", 409);
++      throw error;
++    }
++  });
++}
+diff --git a/web/lib/agenda/lexnet.ts b/web/lib/agenda/lexnet.ts
+new file mode 100644
+index 00000000..ba1567f9
+--- /dev/null
++++ b/web/lib/agenda/lexnet.ts
+@@ -0,0 +1,99 @@
++import { z } from "zod";
++import { calcularPlazo, type ResultadoPlazo } from "../../../src/plazos/calculo";
++import { identificador, type Calendario } from "../../../src/plazos/calendario";
++import { repositorioDocumentos } from "../documentos";
++import type { Asunto } from "../documentos/repositorio";
++import { comprobarAlcance } from "../expedientes/escritura";
++import { conExpediente, RecursoAusente } from "../expedientes/permisos";
++
++const reglaVersion = "LEC-D0-20261213";
++
++const origen = z.discriminatedUnion("tipo", [
++  z.strictObject({ tipo: z.literal("documento"), id: z.uuid(), formato: z.literal("pdf") }),
++  z.strictObject({
++    tipo: z.literal("correo"),
++    id: z.uuid(),
++    formato: z.literal("eml"),
++    adjuntoId: z.uuid().optional(),
++  }),
++]);
++
++export const solicitudLexnet = z
++  .strictObject({
++    origen,
++    accesoEsperado: z.uuid(),
++    compartidoEsperado: z.boolean(),
++    originalRevisado: z.boolean(),
++    soloAviso: z.boolean(),
++    revision162: z.enum(["confirmada", "pendiente"]),
++    comunicacionEfectiva: z.iso.date().nullable(),
++    jurisdiccion: z.enum(["civil", "social", "penal", "contencioso", "administrativa"]),
++    unidad: z.enum(["dias", "meses", "anios"]),
++    cantidad: z.int().positive(),
++    urgente: z.boolean(),
++    ccaa: identificador,
++    municipio: identificador,
++    sedeConfirmada: z.boolean(),
++  })
++  .refine((s) => s.origen.tipo === "documento" || s.soloAviso || !!s.origen.adjuntoId);
++
++type Solicitud = z.infer<typeof solicitudLexnet>;
++
++function verificarAlcance({ cuenta, expediente }: Asunto, datos: Solicitud) {
++  return conExpediente(cuenta, expediente, async (_, ficha) => comprobarAlcance(ficha, datos));
++}
++
++async function cotejarOrigen(asunto: Asunto, fuente: Solicitud["origen"]) {
++  const repo = repositorioDocumentos();
++  if (fuente.tipo === "documento") {
++    const ficha = await repo.ficha(asunto, fuente.id);
++    if (ficha.formato !== "pdf") throw new RecursoAusente();
++    await repo.cotejar(asunto, "documento", fuente.id);
++    return;
++  }
++
++  await repo.cotejar(asunto, "correo", fuente.id);
++  if (!fuente.adjuntoId) return;
++  const contenido = await repo.abrirCorreo(asunto, fuente.id);
++  const adjunto = contenido.adjuntos.find((a) => a.id === fuente.adjuntoId);
++  if (adjunto?.formato !== "pdf") throw new RecursoAusente();
++  await repo.cotejar(asunto, "documento", adjunto.id);
++}
++
++export async function proponerLexnet(
++  asunto: Asunto,
++  entrada: unknown,
++  calendarios: Readonly<Calendario>,
++): Promise<ResultadoPlazo> {
++  const datos = solicitudLexnet.safeParse(entrada).data;
++  if (!datos) return { estado: "no_calculable", motivo: "entrada_invalida" };
++
++  // Cada operación del repositorio adquiere su propio bloqueo del expediente.
++  await verificarAlcance(asunto, datos);
++  await cotejarOrigen(asunto, datos.origen);
++  await verificarAlcance(asunto, datos);
++
++  if (
++    datos.soloAviso ||
++    !datos.originalRevisado ||
++    datos.revision162 !== "confirmada" ||
++    !datos.comunicacionEfectiva
++  ) {
++    return { estado: "no_calculable", motivo: "regla_no_verificada" };
++  }
++
++  const { comunicacionEfectiva, jurisdiccion, unidad, cantidad, urgente, ccaa, municipio, sedeConfirmada } =
++    datos;
++  return calcularPlazo({
++    comunicacionEfectiva,
++    jurisdiccion,
++    unidad,
++    cantidad,
++    urgente,
++    ccaa,
++    municipio,
++    sedeConfirmada,
++    reglaVersion,
++    calendarios,
++  });
++}
+diff --git a/web/pruebas/agenda-lexnet.test.ts b/web/pruebas/agenda-lexnet.test.ts
+new file mode 100644
+index 00000000..ff65007f
+--- /dev/null
++++ b/web/pruebas/agenda-lexnet.test.ts
+@@ -0,0 +1,302 @@
++import { createHash, randomUUID } from "node:crypto";
++import { writeFile } from "node:fs/promises";
++import { join } from "node:path";
++import { afterAll, beforeAll, expect, test, vi } from "vitest";
++import { POST } from "../app/api/expedientes/[id]/lexnet/route";
++import { proponerLexnet, solicitudLexnet } from "../lib/agenda/lexnet";
++import { transaccion } from "../lib/bd/conexion";
++import { cuentaActual } from "../lib/cuenta/sesion";
++import { repositorioDocumentos } from "../lib/documentos";
++import { DocumentoInvalido } from "../lib/documentos/repositorio";
++import { crearExpediente } from "../lib/expedientes/escritura";
++import { RecursoAusente } from "../lib/expedientes/permisos";
++import { aleatorio, prepararEsquema } from "./aislamiento";
++import { imagenDePrueba, pdfDePrueba } from "./archivos";
++import { conAsunto } from "./integraciones";
++import { mensajePropio } from "./mensaje";
++
++vi.mock("../lib/cuenta/sesion", () => ({ cuentaActual: vi.fn() }));
++
++const repo = repositorioDocumentos();
++const boletin = { fuente: "prueba", version: "v", confirmado: true, fechas: [] };
++const sede = { ccaa: "X", municipio: "Y" };
++const calendario = [
++  { anio: 2026, ...sede, version: "v", nacional: boletin, autonomico: boletin, local: boletin },
++];
++const pendiente = { estado: "no_calculable", motivo: "regla_no_verificada" };
++const incompleto = { estado: "no_calculable", motivo: "calendario_incompleto" };
++const propuesta = {
++  estado: "propuesta",
++  reglaVersion: "LEC-D0-20261213",
++  requiereConfirmacion: true,
++  vencimiento: "2026-09-01",
++  presentacionSiguiente: { fecha: "2026-09-02", hora: "15:00", articulo: "LEC 135.5" },
++};
++
++let limpiar: (() => Promise<void>) | undefined;
++beforeAll(async () => {
++  limpiar = await prepararEsquema(aleatorio());
++}, 30_000);
++afterAll(() => limpiar?.(), 30_000);
++
++async function alta() {
++  const { cuenta, asunto, alcance } = await conAsunto();
++  vi.mocked(cuentaActual).mockResolvedValue(cuenta);
++  const entrada = {
++    accesoEsperado: alcance.accesoEsperado,
++    compartidoEsperado: alcance.compartidoEsperado,
++    originalRevisado: true,
++    soloAviso: false,
++    revision162: "confirmada",
++    comunicacionEfectiva: "2026-07-31",
++    jurisdiccion: "civil",
++    unidad: "dias",
++    cantidad: 1,
++    urgente: false,
++    ...sede,
++    sedeConfirmada: true,
++  };
++  async function documento(bytes: Buffer) {
++    const { ficha } = await repo.guardar(asunto, { ...alcance, titulo: null }, bytes);
++    return { ...entrada, origen: { tipo: "documento", id: ficha.id, formato: "pdf" } };
++  }
++  async function correo(bytes: Buffer, indice = 0) {
++    const datos = { ...alcance, titulo: null, sinTerceros: true as const };
++    const { ficha } = await repo.guardarCorreo(asunto, datos, bytes);
++    const { adjuntos } = await repo.abrirCorreo(asunto, ficha.id);
++    const origen = { tipo: "correo", id: ficha.id, formato: "eml", adjuntoId: adjuntos[indice]?.id };
++    return { ...entrada, origen };
++  }
++  function pedir(datos: unknown, id = asunto.expediente, origin = "https://mesa.test") {
++    const req = new Request("https://mesa.test/api/expedientes/" + id + "/lexnet", {
++      method: "POST",
++      headers: { origin, "content-type": "application/json" },
++      body: JSON.stringify(datos),
++    });
++    return POST(req, { params: Promise.resolve({ id }) });
++  }
++  return { asunto, documento, correo, pedir };
++}
++
++async function comprobar(respuesta: Response, estado: number) {
++  expect(respuesta.status).toBe(estado);
++  expect(respuesta.headers.get("cache-control")).toBe("private, no-store");
++  return respuesta.json();
++}
++
++function registros() {
++  return transaccion(async (c) => {
++    const { rows } = await c.query(`
++      SELECT (SELECT array_agg(xmin::text ORDER BY id) FROM tareas) tareas,
++        (SELECT array_agg(xmin::text ORDER BY id) FROM actividad) actividad,
++        (SELECT array_agg(xmin::text ORDER BY id) FROM documentos) documentos,
++        (SELECT array_agg(xmin::text ORDER BY id) FROM correos) correos,
++        (SELECT array_agg(xmin::text ORDER BY correo_id,orden) FROM adjuntos_correo) adjuntos,
++        (SELECT array_agg(xmin::text ORDER BY id) FROM expedientes) expedientes`);
++    return rows;
++  });
++}
++
++test("el PDF cotejado produce una propuesta solo con calendario sintético y repetir no escribe", async () => {
++  const { asunto, documento, pedir } = await alta();
++  const datos = await documento(await pdfDePrueba());
++  const antes = await registros();
++  const cotejar = vi.spyOn(repo, "cotejar");
++  const resultado = await proponerLexnet(asunto, datos, calendario);
++  expect(resultado).toMatchObject(propuesta);
++  expect(cotejar).toHaveBeenCalledWith(asunto, "documento", datos.origen.id);
++  expect(await proponerLexnet(asunto, datos, calendario)).toEqual(resultado);
++  expect(await comprobar(await pedir(datos), 200)).toEqual(incompleto);
++  expect(await registros()).toEqual(antes);
++}, 30_000);
++
++test("revisión profesional previa y abstenciones propias del cálculo", async () => {
++  const { asunto, documento } = await alta();
++  const datos = await documento(await pdfDePrueba());
++  for (const cambio of [
++    { originalRevisado: false },
++    { comunicacionEfectiva: null },
++    { revision162: "pendiente" },
++    { soloAviso: true },
++    { jurisdiccion: "penal" },
++  ]) {
++    expect(await proponerLexnet(asunto, { ...datos, ...cambio }, calendario)).toEqual(pendiente);
++  }
++  expect(await proponerLexnet(asunto, { ...datos, sedeConfirmada: false }, calendario)).toEqual({
++    estado: "no_calculable",
++    motivo: "sede_no_confirmada",
++  });
++  expect(await proponerLexnet(asunto, { ...datos, municipio: "Z" }, calendario)).toEqual(incompleto);
++  expect(await proponerLexnet(asunto, { ...datos, urgente: true }, calendario)).toMatchObject({
++    vencimiento: "2026-08-03",
++  });
++}, 30_000);
++
++test("el correo exige cotejar mensaje y PDF relacionado, sin revelar el original ni escribir", async () => {
++  const { asunto, correo, pedir } = await alta();
++  const mensaje = mensajePropio([await imagenDePrueba(), await pdfDePrueba()]);
++  const datos = await correo(mensaje, 1);
++  const antes = await registros();
++  const registrosLog = (["log", "warn", "error", "info", "debug"] as const).map((nivel) =>
++    vi.spyOn(console, nivel).mockImplementation(() => undefined),
++  );
++  const cotejar = vi.spyOn(repo, "cotejar");
++  const abrir = vi.spyOn(repo, "abrirCorreo");
++  const resultado = await proponerLexnet(asunto, datos, calendario);
++  expect(resultado).toMatchObject(propuesta);
++  expect(cotejar).toHaveBeenCalledWith(asunto, "correo", datos.origen.id);
++  expect(abrir).toHaveBeenCalledWith(asunto, datos.origen.id);
++  expect(cotejar).toHaveBeenCalledWith(asunto, "documento", datos.origen.adjuntoId);
++  const correcto = await comprobar(await pedir(datos), 200);
++  expect(correcto).toEqual(incompleto);
++  expect(await registros()).toEqual(antes);
++  abrir.mockRejectedValueOnce(Error("detalle-reservado"));
++  const fallo = await comprobar(await pedir(datos), 503);
++  abrir.mockRejectedValueOnce(new DocumentoInvalido("detalle-reservado", 500));
++  expect(await comprobar(await pedir(datos), 503)).toEqual(fallo);
++  const texto = JSON.stringify([resultado, correcto, fallo, registrosLog.map((s) => s.mock.calls)]);
++  expect(texto).not.toMatch(
++    /ejemplo\.test|Revisión del anexo|Revisar el anexo|nombre-original-privado|Message-ID|detalle-reservado|JVBER/i,
++  );
++  for (const registro of registrosLog) expect(registro).not.toHaveBeenCalled();
++}, 30_000);
++
++test("el aviso sin adjunto solo permite abstenerse después de cotejar el eml autorizado", async () => {
++  const { asunto, correo, pedir } = await alta();
++  const datos = await correo(mensajePropio());
++  const aviso = { ...datos, soloAviso: true };
++  const cotejar = vi.spyOn(repo, "cotejar");
++  expect(await proponerLexnet(asunto, aviso, calendario)).toEqual(pendiente);
++  expect(cotejar).toHaveBeenCalledWith(asunto, "correo", datos.origen.id);
++  expect(await comprobar(await pedir(aviso), 200)).toEqual(pendiente);
++  cotejar.mockClear();
++  expect(await comprobar(await pedir(datos), 400)).toEqual({ message: expect.stringMatching(/\S/) });
++  expect(await proponerLexnet(asunto, datos, calendario)).toEqual({
++    estado: "no_calculable",
++    motivo: "entrada_invalida",
++  });
++  expect(cotejar).not.toHaveBeenCalled();
++  vi.mocked(cuentaActual).mockResolvedValue((await conAsunto()).cuenta);
++  await comprobar(await pedir(aviso), 404);
++}, 30_000);
++
++test("un adjunto ajeno al mensaje o que no sea PDF queda fuera incluso si se marca aviso", async () => {
++  const { asunto, correo, pedir } = await alta();
++  const otro = await correo(mensajePropio([await pdfDePrueba()]));
++  const imagen = await correo(mensajePropio([await imagenDePrueba()]));
++  const datos = { ...imagen, origen: { ...imagen.origen, adjuntoId: otro.origen.adjuntoId } };
++  await expect(proponerLexnet(asunto, datos, calendario)).rejects.toBeInstanceOf(RecursoAusente);
++  await comprobar(await pedir({ ...datos, soloAviso: true }), 404);
++  await comprobar(await pedir(imagen), 404);
++}, 30_000);
++
++test("una ficha de imagen declarada PDF se rechaza antes de leer los bytes", async () => {
++  const { documento, pedir } = await alta();
++  const datos = await documento(await imagenDePrueba());
++  const cotejar = vi.spyOn(repo, "cotejar");
++  await comprobar(await pedir(datos), 404);
++  expect(cotejar).not.toHaveBeenCalled();
++}, 30_000);
++
++test("el esquema estricto impide abrir ZIP, XML, datos inválidos y campos de autoridad", async () => {
++  const { documento, pedir } = await alta();
++  const datos = await documento(await pdfDePrueba());
++  for (const jurisdiccion of ["civil", "social", "penal", "contencioso", "administrativa"])
++    for (const unidad of ["dias", "meses", "anios"])
++      expect(solicitudLexnet.safeParse({ ...datos, jurisdiccion, unidad }).success).toBe(true);
++  const ficha = vi.spyOn(repo, "ficha");
++  const cotejar = vi.spyOn(repo, "cotejar");
++  const abrir = vi.spyOn(repo, "abrirCorreo");
++  for (const cambio of [
++    ...["despacho", "cuenta", "resultado", "calendarios", "reglaVersion", "fechaEnvio"].map(
++      (clave) => ({ [clave]: calendario }),
++    ),
++    ...["zip", "xml"].flatMap((formato) => [
++      { origen: { ...datos.origen, formato } },
++      { origen: { ...datos.origen, tipo: "correo", formato, adjuntoId: randomUUID() } },
++      { origen: { ...datos.origen, tipo: formato } },
++    ]),
++    { origen: { ...datos.origen, adjuntoId: randomUUID() } },
++    { origen: { ...datos.origen, id: "x" } },
++    { origen: { tipo: "correo", id: randomUUID(), formato: "eml", adjuntoId: "x" } },
++    { origen: { tipo: "correo", id: "x", formato: "eml", adjuntoId: randomUUID() } },
++    { origen: { tipo: "correo", id: randomUUID(), formato: "eml", soloAviso: true }, soloAviso: true },
++    { accesoEsperado: "x" },
++    { compartidoEsperado: 1 },
++    { revision162: "si" },
++    { comunicacionEfectiva: "2026-02-29" },
++    { ccaa: " X" },
++    { municipio: "" },
++    { cantidad: 0 },
++    { cantidad: 1.5 },
++    { unidad: "horas" },
++    { jurisdiccion: "otra" },
++  ]) {
++    const invalida = { ...datos, ...cambio };
++    expect(solicitudLexnet.safeParse(invalida).success).toBe(false);
++    await comprobar(await pedir(invalida), 400);
++  }
++  await comprobar(await pedir(datos, "x"), 400);
++  expect(ficha).not.toHaveBeenCalled();
++  expect(cotejar).not.toHaveBeenCalled();
++  expect(abrir).not.toHaveBeenCalled();
++}, 30_000);
++
++test("el origen HTTP, sesión, ruta, despacho y alcance se validan antes del cotejo", async () => {
++  const { asunto, documento, pedir } = await alta();
++  const datos = await documento(await pdfDePrueba());
++  const segunda = await crearExpediente(asunto.cuenta, { nombre: "Otra carpeta" });
++  const cotejar = vi.spyOn(repo, "cotejar");
++  await comprobar(await pedir(datos, asunto.expediente, "https://otro.test"), 403);
++  const conflicto = await comprobar(await pedir({ ...datos, accesoEsperado: randomUUID() }), 409);
++  expect(conflicto).toEqual({ message: expect.stringMatching(/\S/) });
++  await comprobar(await pedir({ ...datos, compartidoEsperado: !datos.compartidoEsperado }), 409);
++  await comprobar(await pedir({ ...datos, accesoEsperado: segunda.acceso }, segunda.id), 404);
++  await comprobar(await pedir(datos, randomUUID()), 404);
++  vi.mocked(cuentaActual).mockResolvedValue((await conAsunto()).cuenta);
++  await comprobar(await pedir(datos), 404);
++  vi.mocked(cuentaActual).mockResolvedValue(null);
++  await comprobar(await pedir(datos), 401);
++  expect(cotejar).not.toHaveBeenCalled();
++}, 30_000);
++
++test("vuelve a comprobar el alcance al terminar el cotejo, también para avisos", async () => {
++  const { asunto, documento, correo, pedir } = await alta();
++  const pdf = await documento(await pdfDePrueba());
++  const aviso = { ...(await correo(mensajePropio())), soloAviso: true };
++  const cotejar = repo.cotejar;
++  const verificacion = vi.spyOn(repo, "cotejar");
++  verificacion.mockImplementationOnce(async (...args) => {
++    const resultado = await cotejar(...args);
++    await transaccion((c) =>
++      c.query("UPDATE expedientes SET acceso=gen_random_uuid() WHERE id=$1", [asunto.expediente]),
++    );
++    return resultado;
++  });
++  await comprobar(await pedir(aviso), 409);
++  const { rows } = await transaccion((c) =>
++    c.query("SELECT acceso FROM expedientes WHERE id=$1", [asunto.expediente]),
++  );
++  verificacion.mockImplementationOnce(async (...args) => {
++    const resultado = await cotejar(...args);
++    await transaccion((c) => c.query("DELETE FROM miembros WHERE cuenta_id=$1", [asunto.cuenta.id]));
++    return resultado;
++  });
++  await comprobar(await pedir({ ...pdf, accesoEsperado: rows[0].acceso }), 404);
++  expect(verificacion).toHaveBeenCalledTimes(2);
++}, 30_000);
++
++test("un original cifrado manipulado impide tanto la propuesta como la abstención por aviso", async () => {
++  const { asunto, documento, correo, pedir } = await alta();
++  const pdf = await pdfDePrueba();
++  const eml = mensajePropio();
++  for (const [datos, bytes] of [
++    [await documento(pdf), pdf],
++    [{ ...(await correo(eml)), soloAviso: true }, eml],
++  ] as const) {
++    const huella = createHash("sha256").update(bytes).digest("hex");
++    await writeFile(join(process.env.WEB_ALMACEN_DIR!, asunto.expediente, datos.origen.id, huella), "x");
++    const error = await comprobar(await pedir(datos), 409);
++    expect(JSON.stringify(error)).not.toContain(huella);
++  }
++}, 30_000);

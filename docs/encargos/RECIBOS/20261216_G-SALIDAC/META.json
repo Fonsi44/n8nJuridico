@@ -1,0 +1,17 @@
+{
+  "tarjeta": "G-SALIDAC",
+  "rama": "codex/g-salidac",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/g-salidac",
+  "base_oid": "78f8ca69a426a362cbb1f2c8e040a1fcc3542221",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 401,
+  "segundos_despierto": 401,
+  "lineas_diff": 163,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "5b771a3088064ff8e79c09b7beb8a41b5b8a2f9c3aa1ac8eeac191752cf7dad0",
+  "fin_utc": "2026-12-16T13:16:47.517Z"
+}
