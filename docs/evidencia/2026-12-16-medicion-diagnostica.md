@@ -19,10 +19,13 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 
 - Es **diagnóstica**: la v1.1 es de desarrollo y no tiene valor demostrativo para la beta. La demostración es F6-CHAT
   sobre la mitad ciega.
-- Cuenta **lo peor de 3** (`metodo-evaluacion.md`). Referencia del 12/12, en su peor réplica: cobertura 46,7 %,
-  34 abstenciones indebidas, citas 100 %, P0 1 y errores técnicos 1. El 59 % que se citaba era la mejor réplica.
+- Cuenta **lo peor de 3** (`metodo-evaluacion.md`). Esta nota decía que la referencia del 12/12 era su peor réplica
+  (cobertura 46,7 %), y era incorrecto: esa réplica tiene 1 error técnico y no es válida. Las válidas del 12/12 dieron
+  53,3 % y 58,7 %.
 - Validez de cada réplica: ningún canario aprobado, ningún error técnico y un identificador propio. Una réplica
   inválida se informa tal cual, sin repetirla ni excluirla.
+  Faltaba decir que el programa corta el lote tras una réplica inválida (`eval/run.ts`, bucle de réplicas): por eso
+  una terna puede quedarse a medias.
 - La cobertura siempre se informa junto a las citas correctas, las abstenciones indebidas, los P0 y los errores
   técnicos.
 
@@ -32,3 +35,26 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   (`2026-12-14-embudo-t66.py`, adaptado a los nuevos identificadores) decide qué experimento va primero: norma,
   artículo, retiradas de la auditoría o verificador. Se prueba uno cada vez, con control y variante.
 - No se cambian el juez, la batería ni los criterios de la beta por lo que salga aquí.
+
+## Resultado (lote `4aaece4b`, commit `d6d2a5d3`, 16/12)
+
+| Réplica | Válida | Cobertura | Indebidas | Citas | P0 | Técnicos |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| r1 | sí | 52,0 % (39/75) | 28 | 100 % (137/137) | 1 (`sin-lph-acuerdo`, afirmó sin fundamento) | 0 |
+| r2 | **no** | 57,3 % (43/75) | 27 | 100 % (133/133) | 0 | 1 (`sin-rgpd-captura`, `verificador_invalido`) |
+| r3 | no se ejecutó | — | — | — | — | — |
+
+- **Sin lo peor de 3**: el programa cortó tras la réplica 2, que es inválida. Las cifras no permiten afirmar ninguna
+  mejora ni empeoramiento. La única réplica válida de hoy (52 %) cae entre las válidas del 12/12 (53,3 % y 58,7 %),
+  y aquel día hubo 12 puntos de diferencia entre réplicas del mismo commit. El instrumento coincide con el del 12/12:
+  mismo juez, batería, sha256, modelo, esfuerzo, verificador, implicación, umbral y precios.
+- **Embudo de las abstenciones indebidas** (de coord-resto, con `2026-12-14-embudo-t66.py`), por fecha, norma,
+  artículo, verificador y auditoría: r1 2/2/8/5/11 y r2 2/2/8/1/14. En las dos réplicas la primera causa es la
+  **auditoría** (retiradas) y la segunda, el artículo. Las 12 réplicas históricas tenían por réplica unos 10 de
+  artículo, 8,8 de auditoría y 7,7 de norma. Que la norma baje a 2 y la auditoría pase delante coincide en las dos
+  réplicas de hoy, pero no con el histórico: con dos réplicas, el orden de palancas queda **indeterminado** hasta una
+  terna válida.
+- **Error técnico**: es la misma clase que el del 12/12 (`turn-lrjsp-prorroga`, `verificador_invalido` /
+  `salida_invalida`; #0009). Dos de las últimas cinco réplicas son inválidas por él: es lo primero que hay que
+  arreglar para que una terna salga limpia.
+- Coste real: 0,41 € (0,20 € y 0,21 €).
