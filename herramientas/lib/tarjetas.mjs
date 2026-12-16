@@ -116,7 +116,7 @@ export function cotejarPlanes(datos, textos) {
     }
     const ids = definiciones(textos[ruta]);
     for (const id of ids) {
-      if (planes.get(id) !== plan && !reparacionDe(id, plan, planes)) {
+      if (planes.get(id) !== plan && (planes.has(id) || !reparacionDe(id, plan, planes))) {
         errores.push(`${ruta}: ${id} no figura en la tabla con plan ${plan}`);
       }
     }

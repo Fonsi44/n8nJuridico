@@ -87,9 +87,28 @@ test("una reparación sin alta en la tabla vale si su base (id menos 1 a 3 letra
   const plan = (extra) => ({ "plan.md": `- **T57B**, **F5-EURLEX**: base\n- **${extra}**: reparación` });
   for (const id of ["F5-EURLEXB", "F5-EURLEXFC", "F5-EURLEXABC"]) assert.deepEqual(cotejarPlanes(d, plan(id)), [], id);
   // base ausente, base de otro plan, cuatro letras, cifra o guion en el sufijo: siguen siendo error
-  for (const id of ["X01A", "H04-CARRILESB", "F5-EURLEXABCD", "F5-EURLEX2", "F5-EURLEX-B"]) {
+  for (const id of ["X01A", "H04-CARRILESB", "F5-EURLEXABCD", "F5-EURLEX2", "F5-EURLEXA2", "F5-EURLEX-B"]) {
     assert.ok(cotejarPlanes(d, plan(id)).some(e => e.includes(id)), id);
   }
+});
+
+test("una reparación registrada solo puede definirse en su propio plan", () => {
+  const datos = {
+    planes: { primero: "primero.md", segundo: "segundo.md" },
+    tarjetas: [
+      { id: "F5-EURLEX", plan: "primero" },
+      { id: "F5-EURLEXB", plan: "segundo" },
+    ],
+  };
+  const textos = {
+    "primero.md": "- **F5-EURLEX**: base\n- **F5-EURLEXC**: reparación sin alta",
+    "segundo.md": "- **F5-EURLEXB**: reparación registrada",
+  };
+  assert.deepEqual(cotejarPlanes(datos, textos), []);
+  textos["primero.md"] += "\n- **F5-EURLEXB**: reparación duplicada";
+  assert.deepEqual(cotejarPlanes(datos, textos), [
+    "primero.md: F5-EURLEXB no figura en la tabla con plan primero",
+  ]);
 });
 
 test("tabla por orden declarado y después por id, sin mutar", () => {
