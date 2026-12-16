@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { build } from "esbuild";
+import { puertosPrueba } from "../../lib/puertos";
 
 async function compilar() {
   const resultado = await build({
@@ -25,7 +26,7 @@ export async function montar(
   const { css, js } = await componentes;
   const errores: string[] = [];
   page.on("pageerror", (e) => errores.push(e.message));
-  await page.goto("http://127.0.0.1:3199/estado");
+  await page.goto(puertosPrueba(process.env.WEB_CARRIL).estado);
   await page.setContent(
     '<!doctype html><html lang="es" data-escena="' +
       escena +

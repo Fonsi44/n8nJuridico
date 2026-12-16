@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { setTimeout as pausa } from "node:timers/promises";
 import { z } from "zod";
+import { puertosPrueba } from "../lib/puertos.ts";
 
 const entrada = z.strictObject({
   question: z.string().min(1).max(4000),
@@ -40,4 +41,4 @@ const servidor = createServer(async (req, res) => {
     res.writeHead(400).end();
   }
 });
-servidor.listen(3199, "127.0.0.1");
+servidor.listen(puertosPrueba(process.env.WEB_CARRIL).grabaciones, "127.0.0.1");

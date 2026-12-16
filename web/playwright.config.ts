@@ -1,10 +1,12 @@
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
+import { puertosPrueba } from "./lib/puertos.ts";
 
 const nubes = process.env.PRUEBA_CONEXIONES === "1" ? "1" : "0";
 const esquema = "web_prueba_" + randomBytes(12).toString("hex");
-const url = "http://[::1]:3100";
+const carril = process.env.WEB_CARRIL ?? "0";
+const puertos = puertosPrueba(carril);
 export default defineConfig({
   testDir: "./recorridos",
   metadata: { esquema },
@@ -14,7 +16,7 @@ export default defineConfig({
   timeout: 35000,
   use: {
     channel: "chrome",
-    baseURL: url,
+    baseURL: puertos.baseURL,
     locale: "es-ES",
     viewport: { width: 1440, height: 960 },
     screenshot: "only-on-failure",
@@ -23,14 +25,16 @@ export default defineConfig({
   webServer: [
     {
       command: "node recorridos/grabaciones.mjs",
-      url: "http://127.0.0.1:3199/estado",
+      url: puertos.estado,
+      env: { WEB_CARRIL: carril },
       reuseExistingServer: false,
     },
     {
-      command: "pnpm exec next start -H ::1 -p 3100",
-      url: url + "/",
+      command: `pnpm exec next start -H ::1 -p ${puertos.web}`,
+      url: puertos.baseURL,
       reuseExistingServer: false,
       env: {
+        WEB_CARRIL: carril,
         WEB_ESQUEMA_PRUEBA: esquema,
         WEB_TOKEN_KEY: randomBytes(32).toString("base64"),
         WEB_MFA_KEY: randomBytes(32).toString("base64"),
@@ -59,7 +63,7 @@ export default defineConfig({
         WEB_OUTLOOK: nubes,
         WEB_PREGUNTAR_DOCUMENTO: "0",
         WEB_CUOTA_DIARIA: "2",
-        CHAT_API_URL: "http://127.0.0.1:3199/api/chat",
+        CHAT_API_URL: puertos.chat,
         NEXT_TELEMETRY_DISABLED: "1",
       },
     },
