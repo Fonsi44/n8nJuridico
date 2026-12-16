@@ -1,7 +1,7 @@
 ---
 titulo: Plataforma de Claude para el chat (solo Haiku 5.5)
 fuentes: [https://platform.claude.com/docs/en/build-with-claude/prompt-caching, https://platform.claude.com/docs/en/build-with-claude/citations.md]
-actualizado: 2026-12-11
+actualizado: 2026-12-16
 ---
 
 Comprobado en la documentación oficial de la skill `claude-api` (caché del 2026-11-03).
@@ -37,5 +37,12 @@ Comprobado en la documentación oficial de la skill `claude-api` (caché del 202
 - **Evidencia como dato**: envolverla en etiquetas con id aleatorio para que no se lea como instrucciones.
 - **Proveedor (T07)**: `src/llm/`. Reintentos del SDK desactivados (evitan contar dos veces un gasto); si no se puede
   anotar el gasto, no se hacen más llamadas; la caché se cobra con sus precios (lectura 0,1×, escritura 1,25× del de entrada).
+- **Desglose de caché (#0279)**. Regla local de `src/llm/anthropic.ts` en c1f93bee. Para cada cargo del modelo principal
+  o del asesor, completa el cálculo histórico antes de leer `cache_creation`. Si falta o es nulo, conserva el cálculo.
+  Si existe, toma los dos descriptores propios de cinco minutos y una hora antes de ejecutar sus accesores.
+  Exige enteros seguros no negativos cuya suma segura coincida con `cache_creation_input_tokens` (cero por defecto).
+  Se solicita caché de cinco minutos. Cualquier cantidad positiva de una hora carece de tarifa acreditada aquí.
+  Si el desglose falla o hay creación de una hora, conserva la reserva, bloquea el almacén y evita tanto la liquidación
+  parcial como otro envío. Esta regla procede del recibo F0-CACHED. D34 exige formular la regla tras dos devoluciones.
 - **Clave**: en el Llavero (servicio `anthropic-api-key-n8njuridico`), copiada a `.env.local` (chmod 600, fuera de git).
   Precios de Haiku con 1 $ = 1 € a propósito: sobreestiman el gasto y el tope salta antes.

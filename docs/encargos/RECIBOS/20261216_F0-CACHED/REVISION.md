@@ -17,7 +17,13 @@ META no vencida y salida 0. Solo proveedor y prueba de cuerpo sobre 7cc424c3. SH
 
 Repetí 1220 focales y pnpm verificar --sin-mutantes con 3565 verdes y una omitida. Ejecutor 3562 y cuatro omitidas de las mismas 3566, sin desglose de las tres diferencias. Seis informes cotejados con la fuente e inventario por posición, operador y reemplazo. 403 exactos, 196 errores de compilación, 196 muertos, diez vivos y un agotado. Descuento tres muertos solo por tiempo de Vitest. Neto 193/207 (93,24 %), incluso excluyendo otros tres sin motivo explícito 190/207 (91,79 %). Ningún superviviente en charge. Permanecen las líneas enumeradas en RESULTADO, incluida 230 donde un cambio de suma no distingue una hora cero y la hora positiva ya se rechaza.
 
-Aprendido: D34
+## Aclaración tras la revisión de bloque de las 22:55
+
+En el informe 214-274, el mutante 13 de la línea 217, ArrayDeclaration, sustituye los argumentos vacíos de Reflect.apply por ["Stryker was here"]. Los accesores probados ignoran los argumentos. Un getter que devuelve arguments.length distingue 0 de 1 en una sonda local. Es un hueco de cobertura y cuenta como superviviente. La justificación de la hora cero solo corresponde al mutante 40 de la línea 230, ArithmeticOperator, que resta en vez de sumar.
+
+D34 exige formular una regla general tras dos devoluciones. El detalle técnico consta en el encargo y en el registro de la mesa del 16/12 a las 22:19:02. Se documenta en la página del proveedor.
+
+Aprendido: [[plataforma-claude]]
 
 ## Commit
 
