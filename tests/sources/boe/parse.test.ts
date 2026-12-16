@@ -1,6 +1,7 @@
 // NUEVO-PORQUE: fija la transformación de las respuestas reales del BOE a evidencia.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { NormaMeta } from '../../../src/domain/types';
 import {
   buildQueryString, parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch, rankNormas,
 } from '../../../src/sources/boe/parse';
@@ -141,6 +142,52 @@ it('aplica los tres criterios en orden y conserva los empates', () => {
   expect(norms[0]?.id).toBe('autonómica');
 });
 
+describe('orden de búsqueda de Ley Orgánica', () => {
+  it('sitúa la Ley Orgánica de la ficha del BOE delante de una Orden', () => {
+    const organica = parseMetadata(JSON.parse(fixture('lopdgdd-metadatos.json')));
+    expect(organica).toMatchObject({
+      id: 'BOE-A-2018-16673', rango: 'Ley Orgánica', ambito: 'Estatal', vigenciaAgotada: false,
+    });
+    const normas = [{ ...organica, id: 'orden', rango: 'Orden' }, organica];
+    const antes = normas.map(norma => ({ ...norma }));
+    expect(rankNormas(normas).map(norma => norma.id)).toEqual(['BOE-A-2018-16673', 'orden']);
+    expect(normas).toEqual(antes);
+  });
+
+  it('aplica la clase 3 solo a la etiqueta exacta y conserva los empates', () => {
+    const norma = (id: string, rango: string, vigenciaAgotada = false, ambito = 'Estatal'): NormaMeta => ({
+      source: 'boe', id, titulo: 'Ley Orgánica de navegación fluvial', rango, ambito, vigenciaAgotada,
+      fechaVigencia: null, fechaDerogacion: null, anulada: false,
+      fechaActualizacion: '20261211T000000Z', url: '', urlEli: null,
+    });
+    const organica = norma('lo', 'Ley Orgánica');
+    const ley = norma('ley', 'Ley');
+    const legislativo = norma('rdleg', 'Real Decreto Legislativo');
+    const decretoLey = norma('rdl', 'Real Decreto-ley');
+    const decreto = norma('rd', 'Real Decreto');
+    const orden = norma('orden', 'Orden');
+    const resolucion = norma('otra', 'Resolución');
+    const municipal = norma('municipal', 'Ley Orgánica Municipal');
+    const agotada = norma('agotada', 'Ley Orgánica', true);
+    const autonomica = norma('aut', 'Ley Orgánica', false, 'Autonómico');
+    const casos = [
+      [[resolucion, decreto, orden, organica, ley, legislativo, decretoLey],
+        ['lo', 'ley', 'rdleg', 'rdl', 'rd', 'orden', 'otra']],
+      [[decretoLey, ley, organica, legislativo, resolucion, orden, decreto],
+        ['rdl', 'ley', 'lo', 'rdleg', 'rd', 'orden', 'otra']],
+      [[autonomica, agotada, resolucion, organica, decreto],
+        ['lo', 'rd', 'otra', 'agotada', 'aut']],
+      [[ley, legislativo, decretoLey, organica, municipal, resolucion, orden],
+        ['ley', 'rdleg', 'rdl', 'lo', 'orden', 'municipal', 'otra']],
+    ] as const;
+    for (const [entrada, ids] of casos) {
+      const normas = [...entrada];
+      const antes = normas.map(norma => ({ ...norma }));
+      expect(rankNormas(normas).map(norma => norma.id)).toEqual(ids);
+      expect(normas).toEqual(antes);
+    }
+  });
+});
 // Casos añadidos por la auditoría con Stryker (D27): respuestas de error del BOE en XML.
 describe('XML de error o incompleto del BOE', () => {
   const envolver = (codigo: string, data = '<data><bloque id="a1" tipo="precepto" titulo="Artículo 1"><version id_norma="X" fecha_publicacion="20000101" fecha_vigencia="20000101"><p class="articulo">Artículo 1.</p></version></bloque></data>') =>

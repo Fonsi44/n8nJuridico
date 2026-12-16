@@ -14,6 +14,21 @@ const tituloWords = ['arrendamientos', 'urbanos'];
 const frase = 'arrendatario podra desistir del contrato';
 const consulta = { tituloWords, textoPhrases: [] };
 const espia = () => vi.fn(async () => new Response(fixture('busqueda-sin-resultados.json')));
+test.skipIf(!process.env.DATABASE_URL)('ordena Ley Orgánica en la clase de Ley antes de aplicar el límite', { timeout: 35_000 }, async ({ pool }) => {
+  const repo = createPgBoeCopyRepo(pool);
+  for (const [id, rango] of [['Z', 'Ley Orgánica'], ['C', 'Real Decreto'], ['B', 'Ley'], ['A', 'Orden']] as const) {
+    await repo.guardar({
+      ...lau, id, rango, titulo: 'Prueba de navegación fluvial', ambito: 'Estatal', vigenciaAgotada: false,
+    }, []);
+  }
+  await cargar(pool);
+  const fetch = espia();
+  const boe = crearConectorBoe(pool, fetch);
+  const consultaFluvial = { tituloWords: ['navegación', 'fluvial'], textoPhrases: [] };
+  expect((await boe.search(consultaFluvial, 4)).map(norma => norma.id)).toEqual(['B', 'Z', 'C', 'A']);
+  expect((await boe.search(consultaFluvial, 2)).map(norma => norma.id)).toEqual(['B', 'Z']);
+  expect(fetch).not.toHaveBeenCalled();
+});
 test.skipIf(!process.env.DATABASE_URL)('pregunta completa sin peticiones ni caché de búsquedas', async ({ pool }) => {
   const fetch = espia();
   const boe = crearConectorBoe(pool, fetch);
