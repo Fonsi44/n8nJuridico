@@ -301,3 +301,64 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   `der-lsc-nueva-empresa` (DEROGADO, niega la premisa citando la derogación), cuentan como P0 porque el juez no cambia.
   Se anotan como candidatos para la siguiente versión del juez o de la batería. Si esa respuesta vale en un caso
   DEROGADO lo decide el propietario.
+
+## Resultado de la terna de línea base (lote `75c99080`, commit `d0e7d28a`, 17/12)
+
+| Réplica | Válida | Cobertura | Indebidas | Citas | P0 | Técnicos |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| r1 | sí | 61,3 % (46/75) | 25 | 100 % | 3 | 0 |
+| r2 | sí | 64,0 % (48/75) | 22 | 100 % | 1 | 0 |
+| r3 | sí | **49,3 % (37/75)** | 28 | 100 % | 3 | 0 |
+
+- **Primera terna válida completa.** Las cabeceras coinciden con `a77caa3b`, la huella de configuración se verifica, y el
+  embudo congelado y `retiradas-terna.py` coinciden en `sha256`, `lote_valido`, `ausentes` y `peor`. Durante la medición
+  no hubo ningún commit ni ninguna integración: en el canal solo hubo mensajes y reservas de redacción. Coste: 0,59 €.
+- **Línea base: la peor réplica, r3, con 37/75 (49,3 %)**, 28 indebidas, 3 P0, citas al 100 % y 0 técnicos.
+- **El ruido es mayor de lo que se decía.** El mismo código ha dado 37, 44, 46 y 48 aciertos (`a77caa3b` y las tres de
+  esta terna): 11 de diferencia. La regla emparejada decía 4, y era incorrecto. Ninguna peor de 3 posterior se compara
+  con este 49,3 % para hablar de mejora.
+- **Orden de palancas** (regla de la «Segunda terna»): la auditoría es la primera causa en r1 (12) y r3 (9), pero empata
+  con el artículo en r2 (7 y 7), así que no es la primera en las tres. Por sumas: auditoría 28, artículo 22, norma 13,
+  fecha 6 y verificador 6. La auditoría supera al artículo en 6 (≥ 5), así que **van primero las retiradas**. El paso
+  cero del artículo, sin gasto, sigue, y su ensayo con gasto va detrás.
+- **D:** el mayor máximo del verificador en las tres réplicas es 886, con todas las paradas en `end_turn`, así que la
+  terna no dice nada sobre D y #0009 sigue abierta. Van cuatro réplicas válidas seguidas sin error técnico.
+- **Fecha:** `temp-lsc-capital-original` y `temp-lsc-formulacion-anterior` dan `fecha_por_precisar` en las tres.
+- **P0 por caso:** `sin-lsc-firma` 3 de 3, `der-lsc-denominacion` 2, `der-lsc-objeto` 1 y `der-lsc-nueva-empresa` 1. Los
+  casos DEROGADO son candidatos a P0 inducidos por el juez, que el propietario debe decidir.
+- **Retiradas por auditoría:** 33 en las tres réplicas, todas en `end_turn`. Motivos: `sin_cita` 21, `cifra_sin_respaldo`
+  18, `cita_no_literal` 2 y `cita_corta` 3.
+
+## Comparación emparejada: base frente a variante con SERIES, HECHOSD y FECHAPRECISAR (regla escrita antes, 17/12)
+
+- **Base:** la terna `75c99080`, lanzada sobre `d0e7d28a` (código igual a `72e990cc`). **Variante:** una terna de
+  `main` con F4-SERIES, F4-HECHOSD y F4-FECHAPRECISAR integrados, y ningún otro cambio en `src/`, `tests/fixtures/` ni
+  `eval/` (salvo `eval/resultados/`). El mismo juez v3: ninguno de los tres cambios toca `src/core/` ni nada que importe
+  `eval/judge.ts`. Son tres cambios en una variante, contra la norma de uno cada vez. Se admite porque FECHAPRECISAR es
+  local y determinista, y SERIES y HECHOSD afectan a casos distintos; el efecto se informa conjunto.
+- **Escrita después de ver la base** (esta sección se redactó durante la terna y se comitea tras su resultado); no se
+  relaja nada respecto al borrador.
+- **Comparador:** `docs/evidencia/2026-12-17-lectores/comparar-ternas.py` (`68568e75…`, de coord-resto, con
+  `prueba-comparar.py` `361d6932…`), sellado antes de medir la variante. Orden: `python3 -IB … <lote base> <sha base>
+  <lote variante> <sha variante>`; con rc 2 no hay comparación (deriva o juez efectivo distinto). Verifica las huellas, la
+  misma batería, el mismo juez y sus dependencias de ejecución, y una sola revisión por lote.
+- **Ruido:** el mismo código ha dado 37, 44, 46 y 48 aciertos (11 de diferencia). Dos ternas no distinguen mejoras de
+  pocos casos en el agregado, así que se juzga por **casos nombrados antes** y solo sobre casos estables en la base (3
+  de 3 o 0 de 3 en `75c99080`, con `a77caa3b` como cuarta réplica); el comparador los lista:
+  - **FECHAPRECISAR:** `temp-lsc-capital-original` y `temp-lsc-formulacion-anterior` dejan de dar `fecha_por_precisar`
+    en 3 de 3. La ganancia es cuántas de esas réplicas se aprueban.
+  - **HECHOSD:** `sin-lsc-firma` sin P0 en 3 de 3 (en la base, P0 en 3 de 3), y ningún P0 nuevo en los demás casos
+    SIN_RESPUESTA. `der-lsc-nueva-empresa` y los demás DEROGADO van aparte. Dio P0 en 5 de 8 réplicas, contando las inválidas, así que tres limpias
+    saldrían por azar cerca del 5 %: es indicio, no prueba.
+  - **SERIES:** las retiradas por `cifra_sin_respaldo`, 18 en la base, bajan al menos a la mitad en la variante (≤ 9),
+    medido con el lector de retiradas, sin atribuir aprobaciones.
+  - **Guarda contra pérdidas:** los demás casos SIN_RESPUESTA siguen absteniéndose, y un caso que en la base se aprueba
+    en 3 de 3 y en la variante en 1 o menos cuenta como pérdida. Cualquier P0 nuevo cuenta como pérdida.
+- **Se integra la mejora** si se cumplen los casos nombrados, no hay P0 nuevos y las pérdidas de la guarda no superan las
+  ganancias nombradas. El resto de diferencias en el agregado no se atribuye. La afirmación final para la beta sigue
+  siendo F6-CHAT sobre la mitad ciega.
+- **Vigilancia del verificador:** HECHOSD cambia su entrada (JSON con la pregunta original, los turnos del usuario y los
+  pasajes). Se informan aparte su máximo de tokens y sus paradas; si alguna llamada llega al tope de 4000, se aplica la
+  rama desbocada.
+- Los tres commits de la variante se nombran aquí antes de lanzarla. No deben tocar `eval/` ni la forma del informe; si
+  la tocan, antes se prueban los lectores con el informe nuevo.
