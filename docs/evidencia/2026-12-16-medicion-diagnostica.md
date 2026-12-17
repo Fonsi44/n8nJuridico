@@ -161,8 +161,13 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   percentiles de tokens de salida del verificador, sin texto. La rama del esquema queda aparcada. La rama de los bloqueos
   de gasto no se activa, porque el único error técnico es del verificador. CACHED admite un `cache_creation` ausente
   (`anthropic.ts:222`) y CUERPON solo afecta al asesor, que la evaluación no usa (`eval/run.ts:164`).
-- **La sospecha de regresión se debilita:** `sin-lrjsp-firmas` y `der-lsc-nueva-empresa`, que dieron P0 en `51cfcc1d`,
-  se aprueban aquí.
+- **La sospecha de regresión queda sin resolver.** Esta nota decía que «se debilita», y era incorrecto (#0289):
+  `sin-lrjsp-firmas` y `der-lsc-nueva-empresa` se aprueban aquí, pero con otra entrada (0 bloques en el primero y 8 sin
+  ninguna clave común con `51cfcc1d` en el segundo), así que no aíslan el efecto de VERIFICADORC.
+- **Causa confirmada en la documentación oficial** (platform.claude.com, vía Context7): en Haiku 5.5 el razonamiento
+  va activo por defecto y cuenta dentro de `max_tokens` («Thinking is on by default and counts toward `max_tokens`,
+  so leave room for it»), y una llamada puede parar por `max_tokens` tras el bloque de razonamiento, sin texto. No hay
+  ningún parámetro `thinking` en `src/llm/`. El esquema de salida no admite `maxLength` ni `maxItems`.
 - Van 4 réplicas inválidas de 7: 2 errores en unos 500 casos antes de VERIFICADORC y 2 en unos 200 después. No demuestra
   que haya empeorado, ni lo descarta.
 - Embudo de la réplica inválida, solo descriptivo: fecha 2, norma 2, artículo 4, verificador 1 y auditoría 10.
