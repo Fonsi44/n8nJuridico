@@ -1,0 +1,94 @@
+diff --git a/src/pipeline/prompts.ts b/src/pipeline/prompts.ts
+index 296a9b7e..d1768309 100644
+--- a/src/pipeline/prompts.ts
++++ b/src/pipeline/prompts.ts
+@@ -16,6 +16,7 @@ La combinación de consulta que funciona es titulo:<palabra> and texto:"<frase>"
+ export const WRITER_SYSTEM = `Responde en español usando exclusivamente la evidencia suministrada.
+ Escribe una afirmación por línea y termina cada línea de afirmación con uno o más marcadores [E#] existentes, sin añadir texto ni puntuación después.
+ Incluye en cada línea al menos una cita literal entre «» copiada tal cual de la evidencia citada y que respalde la afirmación.
++Antes de escribir cada afirmación, elige el pasaje que la respalda. En la misma línea escribe la afirmación, luego el pasaje literal entre comillas angulares y al final su marcador. Si basta la cita, omite la paráfrasis. Comprueba línea por línea que ningún marcador quede sin cita propia. No uses la cita de otra línea ni añadas títulos o conclusiones sin cita.
+ Cada cita, y cada fragmento si usas una elipsis, debe tener al menos 25 caracteres y 4 palabras.
+ Si una lista o un intervalo tiene una unidad compartida o implícita, escribe en esa línea solo la cita literal completa con su contexto y el marcador [E#]. Conserva todos los valores, su orden, sus unidades y sus condiciones. No recortes la serie ni repitas o reformules cifras fuera de la cita.
+ No escribas comentarios sobre la propia evidencia, como «la versión aportada figura como…».
+diff --git a/tests/pipeline/prompts.test.ts b/tests/pipeline/prompts.test.ts
+index 46773b15..e352c864 100644
+--- a/tests/pipeline/prompts.test.ts
++++ b/tests/pipeline/prompts.test.ts
+@@ -5,7 +5,7 @@ import { answerFromDraft, judge } from '../../eval/judge';
+ import { auditDraft } from '../../src/core/audit';
+ import { parseIsoDate, type Evidence } from '../../src/domain/types';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from '../../src/pipeline/prompts';
+-import { casoMuestra } from '../eval/datos';
++import { casoMuestra, evidencia } from '../eval/datos';
+ 
+ const question = '¿Cuál es el plazo?';
+ const publication = parseIsoDate('2024-01-02');
+@@ -63,6 +63,16 @@ it('exige una cita literal por línea y descarta comentarios sobre la evidencia'
+   expect(WRITER_SYSTEM).toMatch(/corrige (?:la|una) premisa falsa/i);
+ });
+ 
++it('pide elegir el pasaje antes de escribir y comprobar cada marcador justo antes del mínimo', () => {
++  const regla = 'Antes de escribir cada afirmación, elige el pasaje que la respalda. En la misma línea escribe la afirmación, luego el pasaje literal entre comillas angulares y al final su marcador. Si basta la cita, omite la paráfrasis. Comprueba línea por línea que ningún marcador quede sin cita propia. No uses la cita de otra línea ni añadas títulos o conclusiones sin cita.';
++  expect(WRITER_SYSTEM.split(regla)).toHaveLength(2);
++  expect(WRITER_SYSTEM).toContain([
++    'Incluye en cada línea al menos una cita literal entre «» copiada tal cual de la evidencia citada y que respalde la afirmación.',
++    regla,
++    'Cada cita, y cada fragmento si usas una elipsis, debe tener al menos 25 caracteres y 4 palabras.',
++  ].join('\n'));
++});
++
+ it('prescribe una sola vez la cita íntegra de series e intervalos justo después del mínimo', () => {
+   const regla = 'Si una lista o un intervalo tiene una unidad compartida o implícita, escribe en esa línea solo la cita literal completa con su contexto y el marcador [E#]. Conserva todos los valores, su orden, sus unidades y sus condiciones. No recortes la serie ni repitas o reformules cifras fuera de la cita.';
+   expect(WRITER_SYSTEM.split(regla)).toHaveLength(2);
+@@ -74,6 +84,51 @@ it('prescribe una sola vez la cita íntegra de series e intervalos justo despué
+ });
+ 
+ // Testigos de formato con borradores explícitos. No miden la obediencia del redactor.
++function evidenciaConTexto(ref: Evidence['ref'], text: string): Evidence {
++  const ev = evidencia(ref);
++  const version = { ...ev.version, text };
++  return { ...ev, version, block: { ...ev.block, versions: [version] } };
++}
++
++const solicitud = 'La solicitud se presenta en el registro municipal.';
++const resolucion = 'La resolución se notifica a la persona interesada.';
++const primera = `«${solicitud}» [E1]`;
++const segunda = `«${resolucion}» [E2]`;
++const fuentes: [Evidence, Evidence] = [evidenciaConTexto('E1', solicitud), evidenciaConTexto('E2', resolucion)];
++
++it.each([segunda, `La resolución se notifica. ${segunda}`])('conserva ambas líneas con dos citas correctas y sin P0: %s', (linea) => {
++  const borrador = `${primera}\n${linea}`;
++  const respuesta = answerFromDraft(borrador, fuentes, 0.3);
++  expect(respuesta).toMatchObject({ kind: 'answer', text: borrador });
++  const caso = { ...casoMuestra(0), fecha_referencia: fuentes[0].refDate };
++  expect(judge(caso, respuesta)).toMatchObject({ citasEmitidas: 2, citasCorrectas: 2, p0: [] });
++});
++
++it('la cita de la primera línea no cubre la segunda sin comillas', () => {
++  const linea = `${resolucion} [E2]`;
++  const borrador = `${primera}\n${linea}`;
++  expect(auditDraft(borrador, fuentes, { failedRatioThreshold: 0.3 })).toMatchObject({
++    sentences: [
++      { kind: 'ok', text: primera, refs: ['E1'] },
++      { kind: 'removed', text: linea, reason: 'sin_cita' },
++    ],
++    failedRatio: 0.5, abstain: true, finalText: '',
++  });
++  expect(answerFromDraft(borrador, fuentes, 0.3)).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++});
++
++it.each([
++  [`${solicitud} [E1] ${segunda}`, 'sin_cita'],
++  [`«${solicitud} [E1]`, 'sin_cita'],
++  [`«${solicitud}» [E2]`, 'cita_no_literal'],
++  ['«La solicitud» [E1]', 'cita_corta'],
++])('retira el grupo sin cita propia válida en %s por %s', (linea, reason) => {
++  expect(auditDraft(linea, fuentes, { failedRatioThreshold: 0.3 })).toMatchObject({
++    sentences: [{ kind: 'removed', text: linea, reason }],
++    abstain: true,
++  });
++});
++
+ const intervalo = 'Los interesados, en un plazo no inferior a diez días ni superior a quince, podrán alegar y presentar los documentos.';
+ const serie = 'Si se presenta dentro de los tres, seis o 12 meses siguientes al término del plazo, el recargo será del cinco, 10 ó 15 por ciento, respectivamente.';
+ 

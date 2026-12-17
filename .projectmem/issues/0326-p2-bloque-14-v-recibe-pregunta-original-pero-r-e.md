@@ -1,0 +1,3 @@
+# #0326 P2 Bloque 14. V recibe pregunta original pero R e implicación reciben la autónoma. Si P convierte tarjeta roja en verde, R puede contestar sobre verde e implicación aceptar. Probar distorsión y preservar hechos de la consulta y turnos de usuario al responder y comprobar.
+
+- 2026-12-17T09:46:06Z `issue`: P2 Bloque 14. V recibe pregunta original pero R e implicación reciben la autónoma. Si P convierte tarjeta roja en verde, R puede contestar sobre verde e implicación aceptar. Probar distorsión y preservar hechos de la consulta y turnos de usuario al responder y comprobar. [src/pipeline/run.ts:403]
