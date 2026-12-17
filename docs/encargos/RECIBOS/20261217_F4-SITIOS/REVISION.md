@@ -36,3 +36,7 @@ feat(eval): F4-SITIOS, resumir las salidas por sitio en cada réplica
 Cruzar las paradas por límite con los bytes visibles sin publicar texto.
 Normalizar el cero en memoria y disco. Pasan 169 pruebas focales y la
 suite general. Mutación neta del 89,10 %.
+
+## Comprobación conjunta posterior a la integración
+
+El registro local `tmp_codex/salidas/mesa16/sitint17.integrar` tiene OID Git `1b6b4f4fb747aeed4a64d7d845ad48698270b302` (git hash-object). Cubre 86812a86 y 1acd4271 con 3707 pruebas aprobadas y una omitida. La línea 10754 recoge otra ejecución de mutación sobre eval/run.ts, con 733 muertos y 4 agotados explícitos. El dictamen individual mantiene el recuento conservador por tramos del anexo. Las dos ejecuciones no acreditan el mismo resultado por mutante.
