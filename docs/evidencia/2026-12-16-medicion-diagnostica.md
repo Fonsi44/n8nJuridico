@@ -399,3 +399,51 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   la nota, y del comparador se usa la tabla por caso.
 - Esta terna puede mostrar si bajan las retiradas por cifras. Con 11 aciertos de ruido, no puede probar una subida de la
   cobertura agregada.
+
+## Resultado de la terna de F4-SERIES (lote `ea1bea78`, commit `305d1f25`, 17/12; veredicto pendiente)
+
+| | Réplicas (aciertos de 75) | Peor | P0 | Citas | Técnicos |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Base `75c99080` | 46, 48, 37 | 49,3 % | 7 | 100 % | 0 |
+| Variante SERIES `ea1bea78` | 58, 49, 45 | 60,0 % | 7 | 100 % | 0 |
+
+- Las tres réplicas son válidas (código 1). Las cabeceras y la huella coinciden, los dos lectores coinciden en `sha256`,
+  `lote_valido`, `ausentes` y `peor`, y el comparador da rc 0. La terna arrancó a las 09:17:31; el criterio #0312 quedó
+  en el canal a las 09:17:08, antes. Durante r3 entró un commit de recibos de coord-chat (`d023fefb`, 09:54), sin código
+  (`git diff --name-only 305d1f25 d023fefb -- src/ eval/ tests/` vacío). Pasó el gancho dentro de la pausa, que lo
+  prohibía: se anota como incumplimiento. Coste: 0,58 €.
+- **Corrección:** uno de los cuatro candidatos congelados, `can-lgt-prescripcion-version-futura`, es un canario y no
+  puede ganarse (aprobarlo invalida la réplica, `eval/judge.ts:251`). El criterio no excluía canarios, y era incorrecto
+  (#0317): quedan 3 candidatos válidos.
+- **Casos nombrados:** de los 3, se gana 1, `temp-lgt-recargo-original` (3 de 3). No se ganan `pre-lec-recurso` (1 de 3)
+  ni `turn-lau-reparacion` (0 de 3).
+- **Guarda:** recalculada con `veredictos[].aprobado` de los tres informes, sin valores por defecto (#0317: la tabla del
+  comparador omitía los 21 casos con abstención esperada). De los 43 casos aprobados en los cuatro informes del mismo
+  código, ninguno queda en 1 de 3 o menos; quedan en 2 de 3 `lit-et-forma`, `lit-lsc-onerosidad`,
+  `lit-rgpd-confidencialidad`, `lit-rgpd-menores`, `pre-lsc-capital`, `pre-rgpd-acceso` y `sin-lrjsp-firmas`. Ningún P0
+  nuevo decide: `sin-lrjsp-firmas` sale en 1 de 3 y ya tuvo P0 en `51cfcc1d`. `sin-lsc-firma` sigue en 3 de 3.
+- **Cotejo #0312** (coord-chat; 433 de 433 citas literales en la variante, 462 de 462 en la base):
+  - en la variante hay una pérdida por serie o intervalo, `lit-lau-anticipo` r3, que atribuye al pacto el límite del
+    art. 36.5 LAU, cuando el límite es del valor: cuenta como caso perdido;
+  - la base tiene también una, `lit-et-fiestas` r1 («dos pueden ser fiestas locales» vuelve opcional «dos serán
+    locales»);
+  - en los dos brazos hay errores de condición que el juez v3 aprueba (`pre-lsc-capital` r1, `temp-lsc-capital-euro`). No
+    los trae SERIES: son candidatos para la siguiente versión del juez. El revisor dictamina si son una serie o un
+    intervalo en el sentido de #0312. Si alguno cuenta en la variante, habría 2 o más perdidos frente a 1 ganado y la
+    regla manda revertir `cf271372`. Si cuentan también en la base, es un límite de la regla y se dice así, sin
+    compensarlo.
+- **Retiradas por cifra en las abstenciones atribuidas:** 18 frases en 10 casos en la base, frente a 9 frases en 6 casos
+  con SERIES. Cumple el umbral (≤ 9), justo en el límite, y es un indicio sin atribución causal. La caída de `sin_cita`
+  (10, 1 y 10 frente a 0, 2 y 3) no se atribuye a SERIES, porque varía mucho entre réplicas.
+- **Decisión: pendiente del dictamen del revisor.** Por ahora hay 1 caso ganado y 1 perdido por #0312, sin P0 que decida.
+  La cobertura no se acredita como mejora (ruido de 11 aciertos), aunque dos de las tres réplicas superan el máximo sin
+  SERIES (48). El 45 de r3 incluye `lit-lau-anticipo`, que el juez aprueba y es erróneo. Hasta cerrar el veredicto, no
+  se integra en `main` ningún arreglo nuevo, aunque ya se puedan lanzar.
+- **D se ejercitó y bastó:** el máximo del verificador es 1019, con todas las paradas en `end_turn` y `noDisponible` a 0.
+  Van siete réplicas válidas seguidas sin error técnico.
+- **Orden de palancas en esta terna:** artículo 18 y auditoría 16. La diferencia es 2 (< 5), así que, por la regla, va
+  primero el artículo.
+- **Regla para la próxima variante, escrita ya:** la mejora acumulada, frente al código sin cambios y no la de cada
+  arreglo, queda acreditada si las tres réplicas superan 48, el máximo sin cambios observado, y con el mismo cotejo de
+  contenido en los dos brazos. Cada arreglo se mide al integrarse, por separado: HECHOSE y la selección de artículos
+  cambian todos los casos y juntos no se podrían atribuir.
