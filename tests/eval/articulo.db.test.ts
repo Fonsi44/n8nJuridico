@@ -131,7 +131,9 @@ conBase('invierte un empate por proximidad, reduce partes y entrega la redacció
   ] as const) {
     const paso = await ejecutar(pool, variante, fecha);
     trazas.push(paso.traza);
-    expect(paso.texto).toContain('«' + version.text + '»');
+    const { evidencia } = JSON.parse(paso.texto);
+    expect(evidencia).toHaveLength(1);
+    expect(evidencia[0].texto).toBe(version.text);
     expect(paso.previas).toMatchObject([{ normaId: norma.id, blockId: bloque, huellaPasaje: sha(version.text),
       fechaReferencia: fecha, fechaVigencia: version.fechaVigencia, marcaFicha: norma.fechaActualizacion }]);
   }

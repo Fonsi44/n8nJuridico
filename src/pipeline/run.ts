@@ -389,7 +389,9 @@ export async function runQuestion(
     if (evidence.length === 0) return abstainWithoutEvidence(state, available);
 
     if (deps.verificador) {
-      const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
+      const resultado = await verificarEvidencia(
+        deps.llm, q.question, evidence, q.history.slice(-6).filter(t => t.role === 'user').map(t => t.content),
+      );
       if ('kind' in resultado) return abstain(state, 'llm_no_disponible', 'El verificador devolvió una salida inválida.');
       if (!resultado.responde) return abstain(state, 'sin_evidencia', 'La evidencia encontrada no responde a la pregunta');
       evidence = resultado.evidencia;
