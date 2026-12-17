@@ -12,7 +12,8 @@ import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
 import { eurCost } from '../src/llm/budget';
 import { abrirObservacion } from '../src/llm/observacion';
 import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
-import type { FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
+import type { EmitirEventoPipeline, FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
+import { abrirRetiradas, type DiagnosticoRetiradas } from '../src/pipeline/run';
 import { proyectarEvidencia } from '../src/pipeline/contrato';
 import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
@@ -87,32 +88,45 @@ function contarParada(paradas: ReturnType<typeof muestrasSitio>['paradas'], para
   }
 }
 
-function registrarSalida(sitios: MuestrasReplica | undefined, system: string, salida: string, datos: Instantanea) {
-  if (!sitios) return;
+type RedactorIntento = { salidas: number; parada?: NonNullable<Instantanea>['stop_reason'] };
+
+function registrarSalida(intento: Intento | undefined, system: string, salida: string, datos: Instantanea) {
+  if (!intento?.sitios) return;
+  const { sitios, redactor } = intento;
   const sitio = sitioSalida(sitios, system);
   if (!sitio) return;
+  const esRedactor = sitio === sitios.redactor;
+  if (esRedactor) {
+    redactor.salidas++;
+    redactor.parada = undefined;
+  }
   const bytes = Buffer.byteLength(salida, 'utf8');
   sitio.bytesVisibles.push(bytes);
   if (!datos) {
     sitio.paradas.noDisponible++;
     return;
   }
+  const parada = datos.stop_reason;
+  if (esRedactor && redactor.salidas === 1) redactor.parada = parada;
   sitio.tokens.push(datos.output_tokens);
-  contarParada(sitio.paradas, datos.stop_reason);
-  if (datos.stop_reason === 'max_tokens') {
+  contarParada(sitio.paradas, parada);
+  if (parada === 'max_tokens') {
     sitio.bytesVisiblesMaxTokens.push(bytes);
     if (bytes === 0) sitio.maxTokensSinTexto++;
   }
 }
 
 // El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
-const intentoBoe = new AsyncLocalStorage<{
+interface Intento {
   transitorio: boolean;
   caseId: string;
   verificaciones: number;
   sitios: MuestrasReplica | undefined;
+  redactor: RedactorIntento;
   primerFallo?: FalloVerificador;
-}>();
+}
+
+const intentoBoe = new AsyncLocalStorage<Intento>();
 
 interface BoeEvaluacion {
   connector: SourceConnector;
@@ -239,7 +253,7 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens
 async function comprobarSalida(peticion: Peticion, salida: string, datos: Instantanea): Promise<string> {
   const system = peticion.system;
   const intento = intentoBoe.getStore();
-  registrarSalida(intento?.sitios, system, salida, datos);
+  registrarSalida(intento, system, salida, datos);
   if (system === VERIFIER_SYSTEM) {
     const resultado = analizarVerificacion(salida);
     if (intento?.sitios) {
@@ -651,10 +665,26 @@ type TrazaBusqueda = {
   versionesPrevias: VersionPrevia[];
 };
 
+function diagnosticarAuditoria(captura: DiagnosticoRetiradas | undefined, { salidas, parada }: RedactorIntento) {
+  if (!captura) {
+    return { origen: 'indeterminado', frases: null, retiradas: null, motivos: null,
+      redactor: { estado: 'indeterminado' } } as const;
+  }
+  const { origen, frases, retiradas, motivos } = captura;
+  const redactor = salidas > 1 ? { estado: 'indeterminado' } as const
+    : parada === undefined ? { estado: 'no_disponible' } as const
+    : { estado: 'disponible', stop_reason: parada } as const;
+  return { origen, frases, retiradas, motivos, redactor };
+}
+
 type Tiempos = { reintentos: number; duracionMs: number };
+type Detalle = ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & {
+  veredictoVerificador: boolean | null;
+  diagnosticoAuditoria?: ReturnType<typeof diagnosticarAuditoria>;
+};
 type ResultadoCaso = Tiempos & {
   fallo?: FalloVerificador;
-  detalle?: ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & { veredictoVerificador: boolean | null };
+  detalle?: Detalle;
   veredicto?: Verdict;
   error?: Incidencia & Tiempos;
   corteBoe?: Incidencia & Tiempos;
@@ -673,37 +703,48 @@ async function evaluarCaso(
   const ejecutar = reintentar(opciones, progreso, () => repetir);
   try {
     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
-    const { respuesta, traza, fallo } = await ejecutar(() => intentoBoe.run({
-      transitorio: false, caseId: c.id, verificaciones: 0, sitios,
+    const { respuesta, traza, fallo, captura, redactor } = await ejecutar(() => intentoBoe.run({
+      transitorio: false, caseId: c.id, verificaciones: 0, sitios, redactor: { salidas: 0 },
     }, async () => {
       const intento = intentoBoe.getStore()!;
       try {
         boe?.reiniciarFallo?.();
         const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
-        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
+        const emit: EmitirEventoPipeline = (evento) => {
           if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
           if (evento.type === 'evidencia') {
             const { clave, version } = proyectarEvidencia(evento);
             traza.bloquesPrevios.push(clave);
             traza.versionesPrevias.push(version);
           }
-        });
+        };
+        let final: FinalAnswer | undefined;
+        let captura: DiagnosticoRetiradas | undefined;
+        const canal = abrirRetiradas(emit);
+        try {
+          final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, emit);
+        } finally {
+          captura = canal.cerrar(final);
+        }
         const asistida = corregirFalloFuente(final, boe);
         repetir = boe !== undefined && boe.bloqueo() === undefined
           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
         // Solo una observación permite atribuir el fallo a esta respuesta.
         const fallo = intento.verificaciones === 1 ? intento.primerFallo : undefined;
-        return { respuesta: asistida, traza, fallo };
+        return { respuesta: asistida, traza, fallo, captura, redactor: intento.redactor };
       } finally {
         // Las tareas pendientes pueden conservar el contexto después de este intento.
         intento.sitios = undefined;
       }
     }));
     const medicion = tiempos();
-    const detalle = {
+    const detalle: Detalle = {
       ...describirRespuesta(c.id, respuesta), ...traza, ...medicion,
       veredictoVerificador: veredictoVerificador(respuesta, opciones),
     };
+    if (detalle.kind === 'abstention' && detalle.reason === 'auditoria') {
+      detalle.diagnosticoAuditoria = diagnosticarAuditoria(captura, redactor);
+    }
     const bloqueo = bloqueoPropio();
     if (bloqueo !== undefined) {
       return { ...medicion, fallo, detalle: etapa ? detalle : undefined,
