@@ -474,16 +474,28 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Desplazamiento general** (HECHOSE cambia la entrada del verificador en todos los casos):
   - se lee la causa «verificador» del embudo, que en la base suma 2 (1, 1 y 0);
   - **suelo:** si las tres réplicas quedan por debajo de 45, el mínimo con SERIES, cuenta como empeoramiento. Por azar,
-    con el código sin cambios, eso ocurre 1 de cada 20 veces.
+    es una regla operativa: el «1 de cada 20» que se citaba es una cota entre dos ternas intercambiables, no la
+    probabilidad de quedar tres veces por debajo de 45 con la base ya observada (revisor);
+  - **la causa «verificador» decide** si su suma en la terna llega a 7 o más: la mayor suma observada en una terna es 6
+    (`75c99080`: 1, 1 y 4), y en la base es 2.
 - **P0:** ningún caso SIN_RESPUESTA pasa a P0 en 2 o más de 3. P0 nuevo que decide: un caso sin P0 en ningún informe v1.1
   guardado que lo da en al menos 2 de 3; uno suelto se informa con su contraste de evidencia.
 - **Verificador:** se informan aparte su máximo de tokens, sus paradas y cualquier `verificador_invalido`. Si una llamada
   llega a 4000, rama desbocada. Si hay un error técnico del verificador, se revisa primero como regresión de HECHOSE.
 - **Repreguntas (bloque 14, Opus):** se desglosan la cobertura y las indebidas en los 10 casos con historial, en las dos
   ternas, por el riesgo de repreguntas elípticas. Lo calcula coord-chat.
-- **Qué se decide, escrito ya:**
+- **HECHOSE, según su diff:** el verificador recibe ahora la pregunta original (`q.question`, en lugar de la pregunta
+  reformulada) y hasta los seis últimos turnos del usuario. Su instrucción añade que, si para decidir un caso concreto
+  falta un hecho necesario, responda false («falta hecho»), y que no exija hechos reales en preguntas generales.
+- **Qué se decide, escrito ya** (completado antes del lanzamiento, a petición del revisor y del advisor):
   - si falla la guarda, hay un P0 nuevo que decide o se cruza el suelo, coord-chat **revierte** `d1b6ad19`;
   - si pasa y `sin-lsc-firma` queda en 0 de 3 por el verificador, HECHOSE se queda como indicio favorable;
+  - si `sin-lsc-firma` queda sin P0 pero alguna de sus abstenciones no viene del verificador (`veredictoVerificador`
+    nulo, por búsqueda o auditoría), el beneficio no se acredita y se **revierte**;
+  - un caso SIN_RESPUESTA que en la base (`ea1bea78`) da P0 en 1 de 3 o menos y en la variante en 2 o más de 3 **decide**
+    como empeoramiento, aunque haya tenido P0 antes: se **revierte**;
+  - si el lote se corta por `verificador_invalido`, tras siete réplicas válidas seguidas, se **revierte**; si se corta por
+    otra causa, se informa tal cual y no se relanza;
   - si pasa pero `sin-lsc-firma` sigue con P0, también se **revierte**: es un cambio global del verificador sin beneficio
     medido, y ensuciaría la base de SINCITA y CORTEARTICULO. F4-HECHOS se aparca, porque E era su última letra. Antes de
     aparcarla, se contrasta la tasa de P0 de `sin-lsc-firma` antes y después de `6772f137`, como hipótesis.
