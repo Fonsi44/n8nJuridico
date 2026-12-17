@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-RETIRADASF",
+  "rama": "codex/f4-retiradas-f",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-retiradas-f",
+  "base_oid": "c776258cb2a6e2ab271720996a8d09bbb7ea3f5d",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 335,
+  "segundos_despierto": 335,
+  "lineas_diff": 158,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "72a2254de19f307694d3f2d02fde5a2344905a0965335445eb941a010d4e6962",
+  "fin_utc": "2026-12-17T05:22:44.497Z"
+}
