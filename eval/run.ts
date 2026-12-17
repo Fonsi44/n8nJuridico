@@ -18,7 +18,7 @@ import { proyectarEvidencia } from '../src/pipeline/contrato';
 import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
-import { analizarVerificacion, type MotivoVerificacionInvalida, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
+import { analizarVerificacion, MAX_TOKENS_VERIFICADOR, type MotivoVerificacionInvalida, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
 import { SourceUnavailableError, type SourceConnector } from '../src/sources/types';
 import { createFixtureConnector, leerBloquesDeControl, leerFixtures } from './fixtures';
 import { answerFromDraft, coincideArticulo, judge, summarize, validateCase, type Verdict } from './judge';
@@ -31,7 +31,7 @@ const VERSION_BATERIA = /^v\d+\.\d+$/u;
 const ESPERAS_REINTENTO_MS = [1000, 2000];
 const LIMITE_ENTRADA_TOKENS = 95_000;
 const MAX_TOKENS = {
-  [PLANNER_SYSTEM]: 2000, [WRITER_SYSTEM]: 4000, [VERIFIER_SYSTEM]: 1000, [IMPLICACION_SYSTEM]: 2000,
+  [PLANNER_SYSTEM]: 2000, [WRITER_SYSTEM]: 4000, [VERIFIER_SYSTEM]: MAX_TOKENS_VERIFICADOR, [IMPLICACION_SYSTEM]: 2000,
 };
 type Peticion = Parameters<LlmProvider['complete']>[0];
 type ContarTokens = (peticion: Peticion) => Promise<number>;

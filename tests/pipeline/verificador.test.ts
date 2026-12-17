@@ -202,7 +202,7 @@ test('pide una verificación estructurada y renumera en el orden de la evidencia
   expect(complete).toHaveBeenCalledExactlyOnceWith({
     system: VERIFIER_SYSTEM,
     messages: [{ role: 'user', content: expect.stringMatching(/<evidencia id="[^"]+">\n\[E1\][\s\S]+\[E3\][\s\S]+¿Cuál es el plazo\?$/) }],
-    effort: 'low', maxTokens: 1000, jsonSchema: VERIFICACION_JSON_SCHEMA,
+    effort: 'low', maxTokens: 4000, jsonSchema: VERIFICACION_JSON_SCHEMA,
   });
   expect(VERIFIER_SYSTEM).toContain('datos');
 });
