@@ -184,28 +184,45 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - F4-PERCENTILES, F4-SITIOS y F4-UNION: registran, por sitio de llamada y por intento, la parada, los tokens y las
     retiradas, sin texto.
 - El instrumento no cambia: `eval/judge.ts`, `eval/cases/` y `eval/PRERREGISTRO.md` siguen sin cambios desde `7ade87ec`.
-  v1.1 (`7f80f13d…`), `juez-v3` y Haiku. Cota simulada: 3,80 €, dentro del tope (D3).
+  v1.1 (`7f80f13d…`), `juez-v3` y Haiku. Cota: 9,63 € con reintentos (detalle abajo), dentro del tope (D3).
 - **Validez:** el código de salida 1 es una réplica válida que no llega a los umbrales; el 2 es inválida.
 - **Lectura fija**, en este orden y desde la raíz, con los lectores de coord-resto versionados en
   `docs/evidencia/2026-12-17-lectores/`:
   1. `node docs/evidencia/2026-12-17-lectores/huella-configuracion.mjs eval/resultados/<lote>-r1.json` (`c9a4fed0…`),
      que comprueba la huella de configuración (#0290);
   2. `python3 -IB docs/evidencia/2026-12-17-lectores/embudo-individual.py <lote> <sha completo>` (`942cb310…`);
-  3. `python3 -IB docs/evidencia/2026-12-17-lectores/retiradas-individual.py <lote> <sha completo>` (`afd3932e…`).
+  3. `python3 -IB docs/evidencia/2026-12-17-lectores/retiradas-individual.py <lote> <sha completo>` (`3608b157…`). La
+     versión `afd3932e…` comiteada antes solo aceptaba rechazos sin recuento, y tras RETIRADASF (`2614ca2c`) los hay con
+     recuento: era incorrecta y se sustituye antes de medir.
   Los lectores individuales exigen exactamente una réplica declarada y el archivo `<lote>-r1.json`; no pudieron
   probarse con los lotes anteriores, que declaraban tres. Si un lector falla al leer el resultado, el fallo se informa
   tal cual y el lector no se toca con las cifras delante.
 - **Dónde se lee el margen:** `tokensSalidaVerificador` y `salidasPorSitio` del informe (parada y tokens por sitio:
   verificador, planificador, redactor y auditoría). El criterio es el de F4-VERIFICADORD: 4000 es una holgura
   provisional y el definitivo será el máximo observado más un margen, sin dar por suficiente un máximo truncado.
-  El dato que decide si la réplica dice algo de D es cuántas llamadas del verificador pasan de 1000 tokens y terminan
-  bien. Si el informe no permite contarlas, o son cero, la réplica no dice nada sobre D.
+  El criterio de D es observable en `salidasPorSitio.verificador` (`eval/run.ts:767-785`): `tokens.maximo`, los
+  percentiles y `paradas` por motivo. Esta regla pedía antes contar las verificaciones de más de 1000 tokens que terminan
+  bien, y el informe no tiene ese contador (auditoría del bloque 12, P2):
+  - **D se ejercitó y bastó** solo si `tokens.maximo` > 1000 y < 4000, todas las paradas son `end_turn` (las demás,
+    incluidas `max_tokens`, `nula` y `model_context_window_exceeded`, a 0) y `noDisponible` = 0. Que no haya ninguna
+    parada por `max_tokens` no basta, porque hay otras paradas posibles (coord-chat);
+  - si `tokens.maximo` ≤ 1000 o es nulo, la réplica no dice nada sobre D;
+  - si `paradas.max_tokens` > 0, o `tokens.maximo` = 4000 aunque termine en `end_turn`, el tope no basta: rama de salida
+    desbocada (abajo);
+  - cualquier otra parada distinta de `end_turn` se informa aparte, sin atribuirla a D.
+- La configuración fija la exigen los lectores (`embudo-individual.py:30`): `implicacion` = false, de modo que ningún
+  motivo de implicación es válido, `verificador` = true y `esfuerzoRedactor` =
+  medium. La cota simulada de 3,80 € no incluía los reintentos tras un fallo transitorio del verificador o del
+  redactor (`eval/run.ts:643-650` y `729-731`). La cota conservadora con ellos es 3,800460 + 2 × 105 × 2 × 0,013875 =
+  9,63 €, que cabe en el tope (D3); el gasto real lo sigue acotando la reserva por llamada.
 - **Es diagnóstica:** de las últimas 7 réplicas, solo 3 salieron válidas, así que una réplica limpia no acredita el
   arreglo.
 - **Qué se decide:**
   - si una llamada del verificador llega a 4000, se pasa a la rama de salida desbocada: razonamiento o esfuerzo como
     palanca propia, con control y variante;
   - si otra etapa para por `max_tokens`, se abre su regla general de presupuesto;
+  - si hay un error técnico ajeno al verificador, se revisa primero como posible regresión de la instrumentación
+    nueva en `src/pipeline` (RETIRADAS, SITIOS y UNION), porque es su primera ejecución real;
   - las abstenciones por auditoría se atribuyen con el lector de retiradas, y esa atribución fija el diseño de la palanca
     de las retiradas;
   - si sale válida y sin ningún `max_tokens`, lo siguiente es la terna de línea base, con su propia regla;

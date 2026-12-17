@@ -25,12 +25,17 @@ def diagnostico(d):
         exigir('stop_reason' not in red,'parada sin estado')
         parada=estado
     o,n,k,m=(d[c] for c in ('origen','frases','retiradas','motivos'))
-    if o in ('rechazo','indeterminado'):
+    if o=='indeterminado' or (o=='rechazo' and n is k is m is None):
         exigir(n is k is m is None and (o!='indeterminado' or estado==o),'sin recuento')
         return dict(grupo=o,parada=parada,frases=None,retiradas=None,aprobadas=None,motivos=None)
-    exigir(o=='auditoria' and type(m) is dict and set(m)==set(MOTIVOS),'origen o motivos')
+    exigir(o in ('auditoria','rechazo') and type(m) is dict and set(m)==set(MOTIVOS),'origen o motivos')
     exigir(all(type(v) is int and v>=0 for v in (n,k,*m.values())),'contadores')
-    exigir(m['implicacion']==0 and sum(m.values())==k<=n and (k==n or 10*k>3*n),'umbral')
+    exigir(sum(m.values())==k<=n,'recuento')
+    # La configuración sellada desactiva implicación en embudo-individual.py.
+    exigir(m['implicacion']==0,'implicación desactivada')
+    if o=='rechazo':
+        return dict(grupo=o,parada=parada,frases=n,retiradas=k,aprobadas=n-k,motivos=m.copy())
+    exigir(k==n or 10*k>3*n,'umbral')
     grupo='sin_lineas' if not n else 'ninguna_aprobada' if k==n else 'supera_umbral'
     return dict(grupo=grupo,parada=parada,frases=n,retiradas=k,aprobadas=n-k,motivos=m)
 
@@ -45,7 +50,7 @@ def resumen(r):
     exigir(len(a)==C['contar'](r)['causas']['auditoria'],'embudo')
     return dict(total=len(filas),atribuidas=len(a),grupos=Counter(f['grupo'] for f in a),
                 paradas=Counter(f['parada'] for f in a),
-                motivos_observados=sum((Counter(f['motivos']) for f in a if f['motivos'] is not None),Counter()),
+                motivos_observados=sum((Counter(f['motivos']) for f in a if f['motivos'] is not None and f['grupo']!='rechazo'),Counter()),
                 casos=filas)
 
 if __name__=='__main__':
