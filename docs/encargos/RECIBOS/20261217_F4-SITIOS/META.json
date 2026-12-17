@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-SITIOS",
+  "rama": "codex/f4-sitios",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-sitios",
+  "base_oid": "90dfa80540f21a87f4f706a9fc5b3b7ef93ff0f5",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1802,
+  "segundos_despierto": 1801,
+  "lineas_diff": 267,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "3f1f90a0ca83cffe505744d86623e9fe3c54554275654d954c256ff18a027caa",
+  "fin_utc": "2026-12-17T03:27:12.938Z"
+}

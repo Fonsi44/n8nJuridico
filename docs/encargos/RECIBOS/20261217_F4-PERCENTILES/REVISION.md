@@ -32,6 +32,12 @@ Informes locales en tmp_codex/salidas/mesa16/p17rep, SHA-256 por archivo.
     30336afcdbe5d555e8290cf7e5a3f09c4432ccc1b198eed54028b3c8ff27cfd4  m714-800.json
     9d8b93bcc841d4b7e2abd4e5be226e23137f14ed9089d8e4c9161925b4523229  m801-931.json
 
+## Contraste con Sonnet del 17 de diciembre
+
+El informe [de Sonnet](../../../evidencia/auditorias-claude/20261217-90dfa80-sonnet.md) señala que el resultado provisional llega solo a la línea 422. La revisión de coordinación en 23abcb5a ya incluía el resto. Al volver a comprobar el P2, las 14 huellas de los informes coincidieron con las de esta revisión y las 14 copias de la fuente coincidieron byte por byte con `git show 90dfa805:eval/run.ts`. El recuento vuelve a dar 1207 mutantes y 678 de 763 computables. El umbral del 85 % se aplica a la fuente completa.
+
+El P3 trata del contador privado tras cerrar el intento. Su última lectura ocurre antes del cierre en `eval/run.ts:644-649`. La prueba de `tests/eval/run.test.ts:1427-1450` deja terminar dos llamadas tardías y comprueba que la muestra de la réplica sigue siendo única. No observa directamente el contador una vez cerrado.
+
 ## Commit
 
 feat(eval): F4-PERCENTILES, resumir tokens de salida del verificador por réplica
