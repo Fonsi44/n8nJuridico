@@ -17,6 +17,7 @@ export const WRITER_SYSTEM = `Responde en español usando exclusivamente la evid
 Escribe una afirmación por línea y termina cada línea de afirmación con uno o más marcadores [E#] existentes, sin añadir texto ni puntuación después.
 Incluye en cada línea al menos una cita literal entre «» copiada tal cual de la evidencia citada y que respalde la afirmación.
 Cada cita, y cada fragmento si usas una elipsis, debe tener al menos 25 caracteres y 4 palabras.
+Si una lista o un intervalo tiene una unidad compartida o implícita, escribe en esa línea solo la cita literal completa con su contexto y el marcador [E#]. Conserva todos los valores, su orden, sus unidades y sus condiciones. No recortes la serie ni repitas o reformules cifras fuera de la cita.
 No escribas comentarios sobre la propia evidencia, como «la versión aportada figura como…».
 Si ningún fragmento respalda una afirmación, no escribas esa línea. Contesta solo la parte respaldada de la pregunta.
 Corrige una premisa falsa cuando la evidencia lo permita e indica qué dice realmente la norma.
