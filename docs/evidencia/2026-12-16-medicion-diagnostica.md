@@ -240,7 +240,8 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   lanzó encargos: en el canal solo hubo lecturas y reservas de redacción, y no entró ningún commit.
 - **D no se ejercitó:** el máximo del verificador es 757 tokens (p50 107, p90 441, p99 757), con las 97 paradas en
   `end_turn`. Como es ≤ 1000, la réplica no dice nada sobre D, y #0009 sigue abierta. Su texto visible es como mucho de
-  361 bytes, así que la cola de tokens es casi toda razonamiento, no el fragmento copiado.
+  361 bytes. Esta línea decía que la cola de tokens es «casi toda razonamiento», y era una inferencia sin medir (#0308):
+  los máximos de tokens y de bytes no se emparejan por llamada, así que no miden la fracción de razonamiento.
 - **Ningún sitio paró por `max_tokens`.** Planificador: máximo 1483 de 2000 (es el margen más justo); redactor: 1989 de
   4000. Sin ramas de presupuesto. La regla definitiva de presupuesto debe ser una sola para todos los sitios.
 - **Cobertura sin cambio medible:** las réplicas válidas hasta hoy dan 40, 44, 39 y 44 de 75.
@@ -248,9 +249,13 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   orden entre artículo y auditoría no es estable. Se mantiene la palanca del artículo, que ya está en marcha.
 - **Retiradas por auditoría** (lector de retiradas): las 8 terminan en `end_turn`, así que queda descartada la hipótesis
   del borrador cortado. Motivos: `cifra_sin_respaldo` 11, `sin_cita` 3, `cita_no_literal` 1 y `cita_corta` 1. En 7 de
-  las 8 la evidencia estaba completa. Con el umbral de 0,3, un borrador de 2 o 3 frases no sobrevive a una sola retirada:
-  le pasa a 3 de los 6 casos «supera_umbral». Hipótesis para la palanca de retiradas: hay que saber si la regla de cifras
-  rechaza cifras que sí están en la norma o si el redactor las inventa, porque los remedios son opuestos. El umbral y la
+  las 8 estaban completos los bloques y las fechas antes del verificador (#0309: no después de su filtro). Con el umbral de 0,3, un borrador de 2 o 3 frases no sobrevive a una sola retirada:
+  le pasa a 3 de los 6 casos «supera_umbral». Hipótesis para la palanca de retiradas: la cifra puede estar inventada, ser un falso positivo de la regla o
+  estar en la norma pero fuera del fragmento citado, que es lo que exige `audit.ts:67` (#0309). Los remedios son
+  distintos. Las once retiradas reales no se pueden clasificar, porque no se guarda el texto retirado (`eval/run.ts:558`).
+  Una sonda sin modelo de coord-chat (`tmp_codex/mesa/coordinador/a77-chat/sonda.cjs`) reproduce cinco falsos positivos
+  con la cita completa: la regla no reconoce números escritos con letra («quince» frente a «15 días») ni «por ciento»
+  frente a «%». El umbral y la
   regla no se tocan en `main`: va como experimento, con los P0 medidos.
 - **`der-lsc-nueva-empresa` vuelve a dar P0:** en 2 de las 3 réplicas tras VERIFICADORC, frente a 0 de 5 antes. La
   sospecha de regresión sigue sin resolver y necesita el contraste de evidencia.
@@ -260,3 +265,35 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   07:17:45). Coste real: 0,20 €.
 - **Siguiente paso:** la terna de línea base, con su propia regla comiteada antes. Necesita un lector de retiradas para
   tres réplicas, probado junto al embudo congelado con este informe triplicado y sellado antes de lanzar.
+
+## Terna de línea base (regla escrita antes de lanzarla, 17/12)
+
+- Se mide el HEAD de `main` con `pnpm eval --bateria v1.1 --replicas 3`, en el primer hueco tras F4-PALANCASUE. Si
+  algún encargo cambia `src/`, `tests/fixtures/` o `eval/` (salvo `eval/resultados/`) desde `72e990cc`, se nombra aquí
+  antes de lanzar; la guarda aborta si hay código sin nombrar. Mismo instrumento (v1.1 `7f80f13d…`, `juez-v3`, Haiku). La
+  cota del programa es 3 × 3,80 €, dentro del tope (D3); el coste real esperado ronda los 0,6 €.
+- **Validez:** el código de salida 1 es una terna válida bajo umbral y el 2, inválida. El programa corta el lote tras la
+  primera réplica inválida; entonces se informa tal cual, sin línea base, y no se relanza en el mismo commit.
+- **Lectura fija**, desde la raíz y en este orden:
+  1. `node docs/evidencia/2026-12-17-lectores/huella-configuracion.mjs eval/resultados/<lote>-r*.json` (`c9a4fed0…`);
+  2. `python3 -I docs/evidencia/2026-12-16-embudo-replicas.py <lote> <sha completo>`, el embudo congelado de tres
+     réplicas (`acf17b76…`);
+  3. `python3 -IB docs/evidencia/2026-12-17-lectores/retiradas-terna.py <lote> <sha completo>` (`36ca84b5…`, de
+     coord-resto, con su prueba `prueba-terna.py` versionada al lado), que usa el lector individual v2 de la misma
+     carpeta.
+  Antes de sellar, esta cadena se ejecutó con las copias canónicas sobre `a77caa3b` triplicado: los dos lectores dan
+  rc 0 y coinciden en `sha256`, `lote_valido`, `ausentes` y `peor`. Si discrepan en la terna real, se informa y no se
+  ordenan palancas.
+- **La «peor» réplica** es la del embudo congelado: la de menos aciertos (`embudo-replicas.py:250`; si empatan, todas
+  ellas). La línea base son sus métricas, informadas juntas: cobertura, citas, indebidas, P0 por caso y técnicos.
+- **D con las tres réplicas:** el criterio de la réplica única, aplicado al mayor de los `tokens.maximo` del verificador
+  y a la suma de sus `paradas`. Si el lote se corta, se aplica a las réplicas que existan. Si se activa la rama
+  desbocada, manda sobre el orden de palancas.
+- **Para qué sirve:** las réplicas válidas del mismo commit ya varían cinco aciertos (39, 40, 44 y 44 de 75). Una terna
+  posterior no se compara con esta para hablar de mejora; la mejora la acredita una comparación emparejada de control y
+  variante. El orden de palancas solo decide qué experimento con gasto va primero; el paso cero del artículo, que no
+  tiene gasto, termina en cualquier caso.
+- **P0 inducidos por el juez:** cuando el juez exige abstención y el chat responde con citas correctas, como
+  `der-lsc-nueva-empresa` (DEROGADO, niega la premisa citando la derogación), cuentan como P0 porque el juez no cambia.
+  Se anotan como candidatos para la siguiente versión del juez o de la batería. Si esa respuesta vale en un caso
+  DEROGADO lo decide el propietario.

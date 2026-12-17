@@ -1,0 +1,4 @@
+# #0304 P3. Regla 72e990cc atribuye 9,63 € a reintentos por fallo transitorio de modelo. En esta CLI crearConectorBoe descarta vigilancia.fetch (src/server/deps.ts:59), única vía que marca transitorio. Un fallo de modelo solo no repite. Cota del runner 3,800460 €. Avisado y reconocido antes del resultado a las 07:17:29.
+
+- 2026-12-17T06:29:36Z `issue`: P3. Regla 72e990cc atribuye 9,63 € a reintentos por fallo transitorio de modelo. En esta CLI crearConectorBoe descarta vigilancia.fetch (src/server/deps.ts:59), única vía que marca transitorio. Un fallo de modelo solo no repite. Cota del runner 3,800460 €. Avisado y reconocido antes del resultado a las 07:17:29. [docs/evidencia/2026-12-16-medicion-diagnostica.md:215]
+- 2026-12-17T06:34:28Z `fix`: Documentado en 9f213068 como aclaración posterior al sellado: en la CLI local no hay reintentos transitorios; la cota del programa es 3,80 €.

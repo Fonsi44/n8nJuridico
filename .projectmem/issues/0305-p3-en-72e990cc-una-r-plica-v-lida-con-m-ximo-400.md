@@ -1,0 +1,4 @@
+# #0305 P3. En 72e990cc una réplica válida con máximo 4000, solo end_turn y cero max_tokens activa a la vez salida desbocada y terna de línea base (líneas 210 y 228). Precedencia aclarada en canal 07:17:45 tras el inicio y antes del resultado. Documentarla como aclaración posterior al sellado. No afecta al máximo 757 observado.
+
+- 2026-12-17T06:29:37Z `issue`: P3. En 72e990cc una réplica válida con máximo 4000, solo end_turn y cero max_tokens activa a la vez salida desbocada y terna de línea base (líneas 210 y 228). Precedencia aclarada en canal 07:17:45 tras el inicio y antes del resultado. Documentarla como aclaración posterior al sellado. No afecta al máximo 757 observado. [docs/evidencia/2026-12-16-medicion-diagnostica.md:210]
+- 2026-12-17T06:34:28Z `fix`: Documentado en 9f213068: si coinciden la rama desbocada y la terna, manda la desbocada (fijado en el canal a las 07:17:45, antes del resultado).
