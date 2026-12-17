@@ -86,19 +86,18 @@ export function crearCanalRetiradas() {
       },
       implicacion(cantidad) {
         if (!recuento) return;
-        if (!Number.isSafeInteger(cantidad) || cantidad < 0) return descartar();
-        const retiradas = recuento.retiradas + cantidad;
-        if (!Number.isSafeInteger(retiradas)) return descartar();
+        if (recuento.origen !== 'auditoria' || !Number.isSafeInteger(cantidad) || cantidad < 0
+          || cantidad > recuento.frases - recuento.retiradas) return descartar();
         recuento.origen = 'implicacion';
         recuento.motivos.implicacion = cantidad;
-        recuento.retiradas = retiradas;
+        recuento.retiradas += cantidad;
       },
       vincular(final) {
         if (recuento) entregas?.set(final, recuento);
       },
       rechazo(final) {
         entregas?.set(final, recuento
-          ? { ...recuento, origen: 'rechazo' }
+          ? { ...recuento, origen: 'rechazo', motivos: { ...recuento.motivos } }
           : { origen: 'rechazo', frases: null, retiradas: null, motivos: null });
       },
     };

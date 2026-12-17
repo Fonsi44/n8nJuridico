@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 import { parseIsoDate } from '../../src/domain/types';
 import { createFakeProvider } from '../../src/llm/fake';
 import { LlmRefusalError } from '../../src/llm/provider';
@@ -203,9 +203,26 @@ test('cerrar desde kind impide leer reason aunque la frase devuelva removed', ()
 const orden = ['length', '0', 'kind', 'reason', '1', 'kind'];
 const cortes = ['cierre', 'reapertura', 'aperturas', 'tomas'];
 
+function comprobarRecuento(
+  datos: retiradas.DiagnosticoRetiradas | undefined,
+  frases: number, sinCita: number, implicacion: number, origen = 'implicacion',
+) {
+  expect(datos).toStrictEqual({
+    origen, frases, retiradas: sinCita + implicacion,
+    motivos: {
+      sin_marcador: 0, ref_inexistente: 0, no_vigente: 0, sin_cita: sinCita,
+      cita_no_literal: 0, cita_corta: 0, cifra_sin_respaldo: 0, implicacion,
+    },
+  });
+  assert(datos?.motivos);
+  expect(Object.values(datos.motivos).reduce((suma, n) => suma + n, 0)).toBe(datos.retiradas);
+  expect(datos.retiradas).toBeLessThanOrEqual(datos.frases);
+}
+
 test.each([
   ...orden.slice(0, 4).flatMap(punto => cortes.map(corte => ({ punto, corte }))),
-  { punto: 'fin', corte: 'sin interrupción' },
+  { punto: 'fin', corte: 'vincular' },
+  { punto: 'fin', corte: 'rechazo' },
 ])('lecturas hasta $punto por $corte', async ({ punto, corte }) => {
   const canal = retiradas.crearCanalRetiradas();
   const emit = vi.fn<EmitirEventoPipeline>();
@@ -227,13 +244,15 @@ test.each([
       }
     }
   }
+  const privado = vi.fn((): never => { throw new Error('Lectura privada'); });
   const frases = new Proxy([{
     get kind() { registrar('kind'); return 'removed' as const; },
     get reason() { registrar('reason'); return 'sin_cita' as const; },
-    text: 'PRIVADO',
+    get text() { return privado(); },
   }, {
     get kind() { registrar('kind'); return 'ok' as const; },
-    refs: [], text: 'PRIVADO',
+    get refs() { return privado(); },
+    get text() { return privado(); },
   }], {
     get(target, key, receiver) {
       if (key === Symbol.iterator) throw new Error('Iterador ajeno');
@@ -244,8 +263,12 @@ test.each([
   captura.auditoria(frases);
   if (punto === 'fin') {
     expect(lecturas).toStrictEqual(orden);
-    captura.vincular(final);
-    expect(apertura.cerrar(final)).toMatchObject({ frases: 2, retiradas: 1, motivos: { sin_cita: 1 } });
+    captura.implicacion(1);
+    if (corte === 'rechazo') captura.rechazo(final);
+    else captura.vincular(final);
+    comprobarRecuento(apertura.cerrar(final), 2, 1, 1, corte === 'rechazo' ? 'rechazo' : 'implicacion');
+    expect(lecturas).toStrictEqual(orden);
+    expect(privado).not.toHaveBeenCalled();
     return;
   }
   const esperadas = orden.slice(0, orden.indexOf(punto) + 1);
@@ -260,6 +283,7 @@ test.each([
   captura.vincular(final);
   expect(lecturas).toStrictEqual(esperadas);
   expect(nueva.cerrar(final)).toStrictEqual(rechazo);
+  expect(privado).not.toHaveBeenCalled();
 });
 
 test.each([null, 0, false, '', NaN])('cerrar con %s consume la entrega y devuelve undefined', async valor => {
@@ -293,9 +317,9 @@ function prepararCaptura() {
     actual!.auditoria([]);
     actual!.implicacion(0);
     actual!.vincular(final);
-    expect(nueva.cerrar(final)).toMatchObject({ origen: 'implicacion', frases: 0, retiradas: 0 });
+    comprobarRecuento(nueva.cerrar(final), 0, 0, 0);
   }
-  return { apertura, captura, comprobarDescarte };
+  return { canal, emit, apertura, captura, final, comprobarDescarte };
 }
 
 test.each([...invalidos, 2 ** 32, 'cierre', 'retención', 'primitivo'])(
@@ -368,11 +392,108 @@ test('el máximo de length permite leer el primer índice y el cierre detiene el
   expect(indice.mock.calls).toStrictEqual([['0']]);
 });
 
-test('la cantidad admite enteros seguros más allá del límite de length', () => {
-  const { apertura, captura } = prepararCaptura();
-  const final = {} as pipeline.FinalAnswer;
-  captura.auditoria([]);
-  captura.implicacion(2 ** 32);
+const aprobada = { kind: 'ok' as const, refs: [], text: '' };
+const retirada = { kind: 'removed' as const, reason: 'sin_cita' as const, text: '' };
+const mezcla = [retirada, aprobada, aprobada];
+
+test('el rechazo de una aprobada conserva todos los motivos a cero tras la implicación', () => {
+  const { apertura, captura, final } = prepararCaptura();
+  captura.auditoria([aprobada]);
+  captura.rechazo(final);
+  captura.implicacion(1);
+  comprobarRecuento(apertura.cerrar(final), 1, 0, 0, 'rechazo');
+});
+
+test.each(['antes', 'después'] as const)('cada rechazo conserva el recuento de %s de la implicación', momento => {
+  const { apertura, captura, final } = prepararCaptura();
+  const otro = {} as pipeline.FinalAnswer;
+  captura.auditoria([retirada, aprobada]);
+  captura.rechazo(final);
+  captura.implicacion(1);
+  captura.rechazo(otro);
+  const primero = momento === 'antes';
+  comprobarRecuento(apertura.cerrar(primero ? final : otro), 2, 1, primero ? 0 : 1, 'rechazo');
+});
+
+test.each([
+  { frases: [aprobada], cantidad: 1, sinCita: 0 },
+  { frases: [], cantidad: 0, sinCita: 0 },
+  { frases: [retirada], cantidad: 0, sinCita: 1 },
+  ...[0, 1, 2].map(cantidad => ({ frases: mezcla, cantidad, sinCita: 1 })),
+])('implicación dentro del límite de aprobadas (%#)', ({ frases, cantidad, sinCita }) => {
+  const { apertura, captura, final } = prepararCaptura();
+  captura.auditoria(frases);
+  captura.implicacion(cantidad);
   captura.vincular(final);
-  expect(apertura.cerrar(final)).toMatchObject({ retiradas: 2 ** 32, motivos: { implicacion: 2 ** 32 } });
+  comprobarRecuento(apertura.cerrar(final), frases.length, sinCita, cantidad);
+});
+
+test('solo la auditoría vigente admite una implicación', () => {
+  const { apertura, captura, final } = prepararCaptura();
+  captura.implicacion(-1);
+  captura.auditoria([aprobada]);
+  captura.implicacion(1);
+  captura.auditoria(mezcla);
+  captura.implicacion(2);
+  captura.vincular(final);
+  comprobarRecuento(apertura.cerrar(final), 3, 1, 2);
+});
+
+const imposibles = [
+  { frases: [aprobada, aprobada], cantidades: [1, 1] },
+  { frases: [], cantidades: [2 ** 32] },
+  { frases: [aprobada], cantidades: [0, 0] },
+  { frases: [aprobada], cantidades: [0, 1] },
+  { frases: [aprobada], cantidades: [1, 0] },
+  { frases: mezcla, cantidades: [3] },
+  { frases: [retirada], cantidades: [1] },
+];
+
+test.each(imposibles)('descarta la implicación imposible $cantidades', ({ frases, cantidades }) => {
+  const { apertura, captura, final } = prepararCaptura();
+  captura.auditoria(frases);
+  for (const cantidad of cantidades) captura.implicacion(cantidad);
+  captura.vincular(final);
+  expect(apertura.cerrar(final)).toBeUndefined();
+});
+
+test.each(['vincular', 'rechazo'] as const)('el descarte revoca también la entrega previa por %s', entrega => {
+  for (const { frases, cantidades } of imposibles) {
+    const { apertura, captura, final } = prepararCaptura();
+    captura.auditoria(frases);
+    captura[entrega](final);
+    for (const cantidad of cantidades) captura.implicacion(cantidad);
+    expect(apertura.cerrar(final)).toBeUndefined();
+  }
+});
+
+test.each(imposibles)('el descarte por $cantidades solo revoca su propia apertura', ({ frases, cantidades }) => {
+  const { canal, emit, apertura, captura, final } = prepararCaptura();
+  const otro = vi.fn<EmitirEventoPipeline>();
+  const paralela = canal.abrir(otro);
+  const concurrente = canal.tomar(otro)!;
+  concurrente.auditoria(mezcla);
+  captura.auditoria(frases);
+  for (const cantidad of cantidades) captura.implicacion(cantidad);
+
+  const leer = vi.fn(() => 'ok' as const);
+  const posteriores = [{ ...aprobada, get kind() { return leer(); } }];
+  captura.auditoria(posteriores);
+  expect(leer).not.toHaveBeenCalled();
+  const nueva = canal.abrir(emit);
+  const actual = canal.tomar(emit);
+  assert.isDefined(actual);
+  actual.auditoria([aprobada]);
+  captura.auditoria(posteriores);
+  captura.implicacion(2);
+  captura.vincular(final);
+  captura.rechazo(final);
+  expect(leer).not.toHaveBeenCalled();
+  expect(apertura.cerrar(final)).toBeUndefined();
+  actual.implicacion(1);
+  actual.vincular(final);
+  concurrente.implicacion(0);
+  concurrente.vincular(final);
+  comprobarRecuento(nueva.cerrar(final), 1, 0, 1);
+  comprobarRecuento(paralela.cerrar(final), 3, 1, 0);
 });
