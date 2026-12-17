@@ -1,0 +1,747 @@
+diff --git a/eval/copia-articulo.ts b/eval/copia-articulo.ts
+new file mode 100644
+index 00000000..a7be0a72
+--- /dev/null
++++ b/eval/copia-articulo.ts
+@@ -0,0 +1,231 @@
++// NUEVO-PORQUE: cotejar el oro y las observaciones de búsqueda con una copia congelada.
++import { createHash } from 'node:crypto';
++import { isDeepStrictEqual as iguales } from 'node:util';
++import { z } from 'zod';
++import { verifyQuote } from '../src/core/quotes';
++import { resolveVigencia, versionEnFecha } from '../src/core/vigencia';
++import { parseIsoDate, type Block, type BlockVersion, type IsoDate, type NormaMeta } from '../src/domain/types';
++import type { VersionPrevia } from '../src/pipeline/contrato';
++import { bolsaBase, comprobarBolsa, comprobarPosicion, exigir, huella, huellaJson, id, posicion } from './articulo';
++import { coincideArticulo } from './judge';
++import type { TrazaArticulo } from './par-articulo';
++import { CaseSchema, type EvalCase } from './schema';
++
++type Norma = NormaMeta & { derogada?: boolean };
++type Copia = readonly { norma: Norma; bloques: Block[] }[];
++type Entrada = { caso: EvalCase; copia: Copia; traza: TrazaArticulo; versionesPrevias: VersionPrevia[] };
++type Bolsa = TrazaArticulo['bolsas'][number];
++
++const fecha = z.iso.date().transform(parseIsoDate);
++const fuente = z.literal('boe');
++const ficha = z.object({
++  source: fuente, id, titulo: z.string(), rango: z.string(), ambito: z.string(),
++  fechaVigencia: fecha.nullable(), vigenciaAgotada: z.boolean(), fechaDerogacion: fecha.nullable(),
++  anulada: z.boolean(), fechaActualizacion: id, url: z.string(), urlEli: z.string().nullable(),
++  derogada: z.boolean().optional(),
++});
++const bloque = z.object({
++  source: fuente, normaId: id, blockId: id, titulo: z.string(),
++  versions: z.array(z.object({ idNorma: id, fechaPublicacion: fecha, fechaVigencia: fecha, text: z.string() })),
++});
++const observaciones = z.array(z.strictObject({
++  normaId: id, blockId: id, fechaReferencia: fecha, marcaFicha: id, huellaPasaje: huella,
++  idNorma: id, fechaPublicacion: fecha, fechaVigencia: fecha,
++})).max(8);
++const intento = z.strictObject({
++  etapa: z.literal('busqueda'), brazo: z.enum(['control', 'articulo']), maxEvidence: z.literal(8),
++  fin: z.enum(['normal', 'busqueda']), desenlace: z.enum(['fecha', 'abstencion', 'corte']),
++  huellaEntrada: huella, huellaPlan: huella.nullable(), busquedas: z.array(huella),
++  candidatas: z.array(id).max(5), bolsas: z.array(bolsaBase), conTerminos: z.boolean(),
++  seleccion: observaciones, seleccionadas: z.int(),
++  preferencias: z.array(z.strictObject({ normaId: id, ids: z.array(id) })),
++  consulta: z.strictObject({ huella, total: z.int().min(0).max(50), posiciones: z.array(posicion) }).nullable(),
++});
++
++export class ErrorSeleccionNoVigente extends Error {
++  readonly codigo = 'seleccion_no_vigente';
++  constructor() { super('Selección no vigente'); }
++}
++
++// No propagar los diagnósticos de los esquemas ni los valores de entrada.
++function validar<T>(operacion: () => T): T {
++  try {
++    return operacion();
++  } catch {
++    throw new Error('Cotejo de artículo inválido');
++  }
++}
++
++// Solo se materializan las normas citadas o visitadas. El orden del mapa es el de la copia.
++function lector(copia: Copia) {
++  exigir(Array.isArray(copia));
++  const leidas = new Map<string, { norma: Norma; bloques: Map<string, Block> }>();
++  return (normaId: string) => {
++    const previa = leidas.get(normaId);
++    if (previa) return previa;
++    const filas = copia.filter(f => f.norma.id === normaId);
++    exigir(filas.length === 1);
++    const norma = ficha.parse(filas[0]!.norma);
++    const bloques = new Map<string, Block>();
++    for (const b of z.array(bloque).parse(filas[0]!.bloques)) {
++      exigir(b.normaId === normaId && !bloques.has(b.blockId));
++      bloques.set(b.blockId, b);
++    }
++    const fila = { norma, bloques };
++    leidas.set(normaId, fila);
++    return fila;
++  };
++}
++
++function sinEmpate(b: Block, v: BlockVersion) {
++  for (const otra of b.versions) {
++    if (otra.fechaVigencia === v.fechaVigencia && otra.fechaPublicacion === v.fechaPublicacion) {
++      exigir(otra.text === v.text && otra.idNorma === v.idNorma);
++    }
++  }
++}
++
++function identidad(n: Norma, b: Block, v: BlockVersion, fechaReferencia: IsoDate): VersionPrevia {
++  return {
++    normaId: n.id, blockId: b.blockId, marcaFicha: n.fechaActualizacion, fechaReferencia,
++    idNorma: v.idNorma, fechaVigencia: v.fechaVigencia, fechaPublicacion: v.fechaPublicacion,
++    huellaPasaje: createHash('sha256').update(v.text, 'utf8').digest('hex'),
++  };
++}
++
++function derivarOro(c: EvalCase, leer: ReturnType<typeof lector>): VersionPrevia[] {
++  if (c.canario) return [];
++  if (c.tipo === 'SIN_RESPUESTA' || c.tipo === 'DEROGADO') return [];
++  exigir(c.citas_esperadas.length);
++  const oro: VersionPrevia[] = [];
++  for (const cita of c.citas_esperadas) {
++    const { norma, bloques } = leer(cita.norma_id);
++    const candidatas = [...bloques.values()].filter(b => coincideArticulo(b, cita.articulo));
++    exigir(candidatas.length === 1);
++    const b = candidatas[0]!;
++    const v = resolveVigencia(norma, b, c.fecha_referencia);
++    exigir(v.kind === 'vigente' && v.version.fechaVigencia === cita.version_fecha_vigencia);
++    sinEmpate(b, v.version);
++    exigir(verifyQuote(cita.fragmento_literal, v.version.text).ok);
++    const ref = identidad(norma, b, v.version, c.fecha_referencia);
++    if (!oro.some(r => iguales(r, ref))) oro.push(ref);
++  }
++  return oro;
++}
++
++export function oroArticulo(caso: EvalCase, copia: Copia): VersionPrevia[] {
++  return validar(() => derivarOro(CaseSchema.parse(caso), lector(copia)));
++}
++
++function cotejarFicha(b: Bolsa, n: Norma, ref: IsoDate) {
++  const baja = n.derogada === true;
++  exigir(b.refDate === ref && b.marcaFicha === n.fechaActualizacion);
++  exigir(b.anulada === n.anulada && b.fechaDerogacion === n.fechaDerogacion && b.copiaDerogada === baja);
++  exigir(b.huellaFicha === huellaJson([
++    n.source, n.id, n.titulo, n.rango, n.ambito, n.fechaVigencia, n.vigenciaAgotada, n.fechaDerogacion,
++    n.anulada, n.fechaActualizacion, n.url, n.urlEli, baja,
++  ]));
++}
++
++function versionBolsa(n: Norma, b: Block, ref: IsoDate) {
++  const v = versionEnFecha(b.versions, ref);
++  if (!v) return null;
++  sinEmpate(b, v);
++  const { idNorma, fechaPublicacion, fechaVigencia, huellaPasaje } = identidad(n, b, v, ref);
++  const siguientes = b.versions.map(x => x.fechaVigencia).filter(f => f > fechaVigencia);
++  return { idNorma, fechaPublicacion, fechaVigencia, huellaPasaje, hasta: siguientes.sort()[0] ?? null };
++}
++
++function validarIntento(t: TrazaArticulo, eventos: VersionPrevia[]) {
++  exigir(iguales(t.seleccion, eventos) && t.seleccionadas === eventos.length);
++  const corte = eventos.length > 0;
++  exigir(t.fin === (corte ? 'busqueda' : 'normal'));
++  exigir(t.desenlace === (corte ? 'corte' : t.huellaPlan === null ? 'fecha' : 'abstencion'));
++  if (t.huellaPlan === null) exigir(!t.busquedas.length && !t.candidatas.length);
++  else exigir(t.busquedas.length);
++  exigir(iguales(t.candidatas, t.bolsas.map(b => b.normaId)));
++  exigir(new Set(t.candidatas).size === t.candidatas.length);
++  exigir(t.bolsas.length || !t.conTerminos);
++  validarPreferencias(t);
++}
++
++function validarPreferencias(t: TrazaArticulo) {
++  const variante = t.brazo === 'articulo';
++  exigir((t.consulta !== null) === (variante && t.conTerminos && t.bolsas.some(b => b.bolsa.length)));
++  const preferencias = variante ? t.candidatas.map(normaId => ({ normaId, ids: [] as string[] })) : [];
++  if (t.consulta) {
++    let ultimo = 0;
++    for (const p of t.consulta.posiciones) {
++      exigir(p.puesto > ultimo && p.puesto <= t.consulta.total);
++      ultimo = p.puesto;
++      const i = t.candidatas.indexOf(p.normaId);
++      comprobarPosicion(t.bolsas[i]!, p);
++      const ids = preferencias[i]!.ids;
++      exigir(!ids.includes(p.blockId));
++      ids.push(p.blockId);
++    }
++  }
++  exigir(iguales(t.preferencias, preferencias));
++}
++
++// Una versión anterior solo prueba la infracción si su identidad completa existe en la copia.
++function noVigente(n: Norma, b: Block, ref: IsoDate, seleccion: VersionPrevia) {
++  const v = b.versions.find(x => x.fechaVigencia === seleccion.fechaVigencia &&
++    x.fechaPublicacion === seleccion.fechaPublicacion);
++  exigir(v && v.text.trim() && iguales(identidad(n, b, v, ref), seleccion));
++  sinEmpate(b, v);
++  const resuelta = resolveVigencia(n, b, ref);
++  exigir(resuelta.kind !== 'norma_derogada_sin_fecha');
++  return resuelta.kind !== 'vigente' || !iguales(resuelta.version, v);
++}
++
++function cotejarMiembro(norma: Norma, bloques: Map<string, Block>, m: Bolsa['bolsa'][number], ref: IsoDate) {
++  const b = bloques.get(m.blockId);
++  exigir(b && m.huellaRubrica === huellaJson([b.source, b.normaId, b.blockId, b.titulo]));
++  exigir(iguales(m.version, versionBolsa(norma, b, ref)));
++  const v = resolveVigencia(norma, b, ref);
++  exigir(m.elegible === (v.kind === 'vigente' && v.version.text.trim().length > 0));
++  return b;
++}
++
++function cotejo({ caso, copia, traza, versionesPrevias }: Entrada) {
++  const c = CaseSchema.parse(caso);
++  const leer = lector(copia);
++  const oro = derivarOro(c, leer);
++  const t = intento.parse(traza);
++  validarIntento(t, observaciones.parse(versionesPrevias));
++  const ref = c.fecha_referencia;
++  let cursor = 0;
++  let infraccion = false;
++  const ordenCopia = t.bolsas.map((bolsa, i) => {
++    exigir(cursor < t.maxEvidence);
++    const { normaId } = bolsa;
++    const { norma, bloques } = leer(normaId);
++    cotejarFicha(bolsa, norma, ref);
++    comprobarBolsa(bolsa);
++    const restantes = new Map(bolsa.bolsa.map(m => [m.blockId, m]));
++    const primeros = (t.preferencias[i]?.ids ?? []).map(id => restantes.get(id)!);
++    for (const m of primeros) restantes.delete(m.blockId);
++    for (const m of [...primeros, ...restantes.values()]) {
++      const b = cotejarMiembro(norma, bloques, m, ref);
++      const s = t.seleccion[cursor];
++      // Reconstruir en orden, admitiendo únicamente la anomalía de vigencia documentada.
++      if (s?.normaId === normaId && s.blockId === m.blockId) {
++        if (noVigente(norma, b, ref, s)) infraccion = true;
++        cursor++;
++      } else {
++        exigir(!m.elegible || cursor === t.maxEvidence);
++      }
++    }
++    return { normaId, bloques: [...bloques.keys()] };
++  });
++  exigir(cursor === t.seleccion.length);
++  return { oro, ordenCopia, infraccion };
++}
++
++export function cotejarArticulo(entrada: Entrada) {
++  const { oro, ordenCopia, infraccion } = validar(() => cotejo(entrada));
++  // Una discrepancia posterior también invalida la traza, antes de atribuir pérdidas.
++  if (infraccion) throw new ErrorSeleccionNoVigente();
++  return { oro, ordenCopia };
++}
+diff --git a/tests/eval/copia-articulo.test.ts b/tests/eval/copia-articulo.test.ts
+new file mode 100644
+index 00000000..3994799f
+--- /dev/null
++++ b/tests/eval/copia-articulo.test.ts
+@@ -0,0 +1,504 @@
++import { createHash } from 'node:crypto';
++import { expect, test } from 'vitest';
++import { cotejarArticulo, oroArticulo } from '../../eval/copia-articulo';
++import type { TrazaArticulo } from '../../eval/par-articulo';
++import type { EvalCase } from '../../eval/schema';
++import { parseIsoDate, type Block, type NormaMeta } from '../../src/domain/types';
++import type { VersionPrevia } from '../../src/pipeline/contrato';
++
++const inicio = parseIsoDate('2020-03-01');
++const ayer = parseIsoDate('2020-02-29');
++const futuro = parseIsoDate('2021-01-01');
++const literal = 'La resolución íntegra se entregará en papel oficial.';
++const texto = '  ' + literal + '\n';
++const sha = (s: string) => createHash('sha256').update(s).digest('hex');
++const hash = (x: unknown) => sha(JSON.stringify(x));
++const actual = { idNorma: 'D', fechaVigencia: inicio, fechaPublicacion: ayer, text: texto };
++const anterior = { ...actual, fechaVigencia: ayer, text: 'Una redacción anterior con contenido diferente.' };
++const posterior = { ...actual, fechaVigencia: futuro, text: 'Posterior' };
++
++function ficha(id: string): NormaMeta & { derogada?: boolean } {
++  return { id, source: 'boe', titulo: 'Título', rango: 'Ley', ambito: 'Estatal', fechaVigencia: ayer,
++    fechaDerogacion: null, anulada: false, vigenciaAgotada: false, fechaActualizacion: 'm1', url: '', urlEli: null };
++}
++
++function bloque(normaId: string, blockId: string, numero: string): Block {
++  return { source: 'boe', normaId, blockId, titulo: 'Artículo ' + numero + '. Título',
++    versions: [{ ...posterior }, { ...anterior }, { ...actual }] };
++}
++
++function casoBase(): EvalCase {
++  return { id: 'prueba', version_esquema: '1.0', tipo: 'LITERAL', pregunta: 'secreto', fecha_referencia: inicio,
++    respuesta_oro: { texto: '', abstencion_esperada: false }, respuesta_corrupta: '', borrador_oro: '',
++    terminos_clave: [], citas_esperadas: [{ norma_id: 'N', articulo: '1', version_fecha_vigencia: inicio,
++      fragmento_literal: literal }] };
++}
++
++function identidad(normaId: string, blockId: string, v = actual): VersionPrevia {
++  return { normaId, blockId, idNorma: v.idNorma, fechaVigencia: v.fechaVigencia, fechaPublicacion: v.fechaPublicacion,
++    fechaReferencia: inicio, marcaFicha: 'm1', huellaPasaje: sha(v.text) };
++}
++
++function datos() {
++  const uno = bloque('N', 'u', '1');
++  const diez = bloque('N', 'd', '10');
++  const bis = bloque('N', 'b', '1 bis');
++  const norma = ficha('N');
++  const copia = [{ norma, bloques: [diez, bis, uno] }];
++  const caso = casoBase();
++  return { caso, copia, norma, uno, diez, bis, oro: () => oroArticulo(caso, copia) };
++}
++
++test('resuelve por número completo, valida todos los literales y deduplica sin alterar la copia', () => {
++  const d = datos();
++  const cita = d.caso.citas_esperadas[0]!;
++  d.caso.citas_esperadas.push({ ...cita }, { ...cita, articulo: '1-bis' });
++  const antes = structuredClone([d.caso, d.copia]);
++  expect(d.oro()).toStrictEqual([identidad('N', 'u'), identidad('N', 'b')]);
++  expect([d.caso, d.copia]).toStrictEqual(antes);
++  d.caso.citas_esperadas[1]!.fragmento_literal = anterior.text;
++  expect(d.oro).toThrow();
++});
++
++test('la fecha gana al literal, la última publicación desempata y admite duplicados idénticos', () => {
++  const d = datos();
++  d.uno.versions.unshift({ ...actual, fechaPublicacion: inicio, text: anterior.text });
++  expect(d.oro).toThrow();
++  d.caso.citas_esperadas[0]!.fragmento_literal = anterior.text;
++  d.uno.versions.push({ ...d.uno.versions[0]! });
++  expect(d.oro()).toEqual([identidad('N', 'u', d.uno.versions[0])]);
++  d.caso.citas_esperadas[0]!.version_fecha_vigencia = ayer;
++  expect(d.oro).toThrow();
++});
++
++type Datos = ReturnType<typeof datos>;
++const erroresOro: Record<string, (d: Datos) => void> = {
++  'sin citas': d => { d.caso.citas_esperadas = []; },
++  'sin norma': d => { d.copia.pop(); },
++  'norma duplicada': d => { d.copia.push(d.copia[0]!); },
++  'sin artículo exacto': d => { d.copia[0]!.bloques.pop(); },
++  'dos rúbricas': d => { d.bis.titulo = d.uno.titulo; },
++  'id duplicado': d => { d.diez.blockId = 'b'; },
++  'bloque ajeno': d => { d.diez.normaId = 'M'; },
++  'versión futura': d => { d.uno.versions = [posterior]; },
++  'empate de texto': d => { d.uno.versions.push({ ...actual, text: literal }); },
++  'empate de disposición': d => { d.uno.versions.push({ ...actual, idNorma: 'Z' }); },
++  'supresión': d => { d.uno.versions[2]!.text = 'Artículo 1. (Suprimido)'; },
++  'anulación': d => { d.norma.anulada = true; },
++  'baja sin fecha': d => { d.norma.derogada = true; },
++  'baja inclusiva': d => { d.norma.fechaDerogacion = inicio; },
++  'fecha de caso inválida': d => { Object.assign(d.caso, { fecha_referencia: '2021-02-29' }); },
++  'publicación inválida': d => { Object.assign(d.uno.versions[0]!, { fechaPublicacion: 'secreto' }); },
++  'inicio inválido': d => { Object.assign(d.uno.versions[1]!, { fechaVigencia: '2020-00-01' }); },
++  'marca vacía': d => { d.norma.fechaActualizacion = ' '; },
++  'fragmento insuficiente': d => { d.caso.citas_esperadas[0]!.fragmento_literal = 'papel'; },
++};
++for (const [nombre, cambiar] of Object.entries(erroresOro)) {
++  test('invalida sin datos privados en el error por ' + nombre, () => {
++    const d = datos();
++    cambiar(d);
++    expect(d.oro).toThrow(/^Cotejo de artículo inválido$/);
++  });
++}
++
++test('la baja posterior permite la versión de la fecha exacta', () => {
++  const d = datos();
++  d.norma.fechaDerogacion = futuro;
++  d.norma.derogada = true;
++  expect(d.oro()).toEqual([identidad('N', 'u')]);
++});
++
++function entrada() {
++  const { caso, copia, diez, uno } = datos();
++  const ajena = ficha('A');
++  const extra = bloque('A', 'u', '7');
++  copia.push({ norma: ajena, bloques: [extra] });
++  const fichaBolsa = (n: typeof ajena) => ({
++    normaId: n.id, marcaFicha: 'm1', refDate: inicio, copiaDerogada: n.derogada === true,
++    anulada: n.anulada, fechaDerogacion: n.fechaDerogacion,
++    huellaFicha: hash(['boe', n.id, 'Título', 'Ley', 'Estatal', ayer, false, n.fechaDerogacion, n.anulada,
++      'm1', '', null, n.derogada === true]),
++  });
++  const miembro = (b: Block) => ({
++    blockId: b.blockId, elegible: true, huellaRubrica: hash(['boe', b.normaId, b.blockId, b.titulo]),
++    version: { idNorma: 'D', fechaVigencia: inicio, fechaPublicacion: ayer, hasta: futuro, huellaPasaje: sha(texto) },
++  });
++  diez.versions = [posterior];
++  const traza: TrazaArticulo = {
++    brazo: 'control', etapa: 'busqueda', fin: 'busqueda', desenlace: 'corte', maxEvidence: 8,
++    huellaEntrada: hash({ question: caso.pregunta, history: [] }), huellaPlan: sha('p'), busquedas: [sha('b')],
++    candidatas: ['A', 'N'], conTerminos: false, consulta: null, preferencias: [],
++    bolsas: [{ ...fichaBolsa(ajena), bolsa: [miembro(extra)] },
++      { ...fichaBolsa(copia[0]!.norma), bolsa: [miembro(uno), { ...miembro(diez), elegible: false, version: null }] }],
++    seleccion: [identidad('A', 'u'), identidad('N', 'u')], seleccionadas: 2,
++  };
++  const versionesPrevias = structuredClone(traza.seleccion);
++  const a = traza.bolsas[0]!;
++  const m = a.bolsa[0]!;
++  const n = traza.bolsas[1]!;
++  const sincronizar = () => Object.assign(a, fichaBolsa(ajena));
++  const args = { caso, copia, traza, versionesPrevias };
++  return { ...args, a, n, m, extra, ajena, diez, sincronizar, cotejo: () => cotejarArticulo(args) };
++}
++
++test('restituye todos los ordinales originales en orden de visita y conserva las entradas', () => {
++  const d = entrada();
++  const entradas = [d.traza, d.caso, d.copia, d.versionesPrevias];
++  const antes = structuredClone(entradas);
++  expect(d.cotejo()).toStrictEqual({ oro: [identidad('N', 'u')],
++    ordenCopia: [{ normaId: 'A', bloques: ['u'] }, { normaId: 'N', bloques: ['d', 'b', 'u'] }] });
++  expect(entradas).toEqual(antes);
++});
++
++function tecnico(fn: () => unknown) {
++  expect(fn).toThrow(/^Cotejo de artículo inválido$/);
++}
++
++for (const estrato of ['canario', 'SIN_RESPUESTA', 'DEROGADO'] as const) {
++  test('aparta y aun así comprueba toda selección en ' + estrato, () => {
++    const d = entrada();
++    if (estrato === 'canario') d.caso.canario = true;
++    else d.caso.tipo = estrato;
++    d.caso.citas_esperadas[0]!.norma_id = 'ausente';
++    expect(d.cotejo().oro).toEqual([]);
++    d.extra.versions[2]!.text = texto.normalize('NFD');
++    tecnico(d.cotejo);
++  });
++}
++
++const cambios: VersionPrevia = { normaId: 'N', blockId: 'd', fechaReferencia: ayer, marcaFicha: 'm2',
++  fechaVigencia: ayer, fechaPublicacion: inicio, idNorma: 'otra', huellaPasaje: sha(literal) };
++for (const [campo, valor] of Object.entries(cambios)) {
++  test('coteja ' + campo + ' en ambas observaciones y contra la copia', () => {
++    const d = entrada();
++    Object.assign(d.versionesPrevias[0]!, { [campo]: valor });
++    tecnico(d.cotejo);
++    Object.assign(d.traza.seleccion[0]!, { [campo]: valor });
++    tecnico(d.cotejo);
++    Object.assign(d.versionesPrevias[0]!, identidad('A', 'u'));
++    tecnico(d.cotejo);
++  });
++}
++
++type Entrada = ReturnType<typeof entrada>;
++const fallos: Record<string, (d: Entrada) => void> = {
++  'ausencia de eventos': d => { d.versionesPrevias.pop(); },
++  'orden de eventos': d => { d.versionesPrevias.reverse(); },
++  'orden de ambas trazas': d => { d.versionesPrevias.reverse(); d.traza.seleccion.reverse(); },
++  'omisión en ambas': d => { d.traza.seleccion.pop(); d.traza.seleccionadas--; d.versionesPrevias.pop(); },
++  'fecha de bolsa': d => { d.a.refDate = ayer; },
++  'marca': d => { d.a.marcaFicha = 'm2'; },
++  'baja': d => { d.a.copiaDerogada = true; },
++  'anulación': d => { d.a.anulada = true; },
++  'fecha de baja': d => { d.a.fechaDerogacion = futuro; },
++  'ficha': d => { d.ajena.rango += ' '; },
++  'rúbrica sin seleccionar': d => { d.diez.titulo += ' '; },
++  'versión sin seleccionar': d => { d.diez.versions.push(actual); },
++  'bloque inexistente': d => { d.n.bolsa[1]!.blockId = 'otro'; },
++  'bloque repetido': d => { d.n.bolsa.push(d.n.bolsa[1]!); },
++  'norma inexistente': d => { d.copia.pop(); },
++  'bloque de otra norma': d => { d.extra.normaId = 'N'; },
++  'espacio final': d => { d.extra.versions[2]!.text += ' '; },
++  'empate': d => { d.extra.versions.push({ ...actual, text: literal }); },
++  'hasta': d => { d.m.version!.hasta = null; },
++  'redacción': d => { d.m.version!.idNorma = 'otra'; },
++  'versión ausente': d => { d.m.version = null; },
++  'elegibilidad': d => { d.m.elegible = false; },
++  'sin texto útil': d => { d.extra.versions[2]!.text = '  '; },
++  'rechazo': d => { d.traza.fin = 'invalida'; },
++  'sin corte': d => { d.traza.desenlace = 'fallo'; },
++  'sin plan': d => { d.traza.huellaPlan = 'pendiente'; },
++  'sin búsqueda': d => { d.traza.busquedas = []; },
++  'contador': d => { d.traza.seleccionadas--; },
++  'candidatas': d => { d.traza.candidatas.reverse(); },
++  'preferencia en control': d => { d.traza.preferencias.push({ normaId: 'A', ids: [] }); },
++  'límite': d => { d.traza.maxEvidence = 9; },
++  'etapa': d => { d.traza.etapa = 'completa'; },
++};
++for (const [motivo, cambiar] of Object.entries(fallos)) {
++  test('discrepancia técnica por ' + motivo, () => {
++    const d = entrada();
++    cambiar(d);
++    tecnico(d.cotejo);
++  });
++}
++
++test('sin versión a fecha y texto blanco no son elegibles, hasta es el mínimo inicio posterior', () => {
++  const d = entrada();
++  d.extra.versions.unshift({ ...actual, fechaVigencia: parseIsoDate('2022-01-01') });
++  d.extra.versions[3]!.text = ' \n ';
++  d.m.version!.huellaPasaje = sha(' \n ');
++  d.m.elegible = false;
++  tecnico(d.cotejo);
++  d.traza.seleccion.shift();
++  d.versionesPrevias.shift();
++  d.traza.seleccionadas--;
++  expect(d.cotejo().oro).toEqual([identidad('N', 'u')]);
++  d.m.elegible = true;
++  tecnico(d.cotejo);
++});
++
++test('valida también bolsa entera sin selección y sin hasta', () => {
++  const d = entrada();
++  d.ajena.fechaDerogacion = inicio;
++  d.sincronizar();
++  d.extra.versions.shift();
++  d.m.version!.hasta = null;
++  d.m.elegible = false;
++  d.traza.seleccion.shift();
++  d.versionesPrevias.shift();
++  d.traza.seleccionadas--;
++  expect(d.cotejo().ordenCopia).toHaveLength(2);
++  d.m.version!.huellaPasaje = sha(literal);
++  tecnico(d.cotejo);
++});
++
++for (const causa of ['anulada', 'derogada', 'suprimida', 'anterior']) {
++  test('solo atribuye selección no vigente si consta y es concluyente por ' + causa, () => {
++    const d = entrada();
++    d.caso.canario = true;
++    d.m.elegible = false;
++    if (causa === 'anulada') d.ajena.anulada = true;
++    if (causa === 'derogada') d.ajena.fechaDerogacion = inicio;
++    if (causa === 'suprimida') {
++      const textoBaja = 'Artículo 7. (Suprimido)';
++      d.extra.versions[2]!.text = textoBaja;
++      d.m.version!.huellaPasaje = sha(textoBaja);
++      d.traza.seleccion[0]!.huellaPasaje = sha(textoBaja);
++    }
++    if (causa === 'anterior') {
++      d.m.elegible = true;
++      d.traza.seleccion[0] = identidad('A', 'u', anterior);
++    }
++    d.sincronizar();
++    d.versionesPrevias[0] = { ...d.traza.seleccion[0]! };
++    expect(d.cotejo).toThrow(expect.objectContaining({ codigo: 'seleccion_no_vigente' }));
++    d.traza.fin = 'invalida';
++    tecnico(d.cotejo);
++    d.traza.fin = 'busqueda';
++    d.versionesPrevias[1]!.marcaFicha = 'otra';
++    tecnico(d.cotejo);
++    d.versionesPrevias[1]!.marcaFicha = 'm1';
++    d.n.bolsa[1]!.huellaRubrica = sha('otra');
++    tecnico(d.cotejo);
++  });
++}
++
++test('baja sin fecha no permite atribuir infracción', () => {
++  const d = entrada();
++  d.ajena.derogada = true;
++  d.sincronizar();
++  d.m.elegible = false;
++  tecnico(d.cotejo);
++});
++
++test('corte sin evidencias, ruta fecha y variante sin términos', () => {
++  const d = entrada();
++  Object.assign(d.traza, { brazo: 'articulo', preferencias: [{ normaId: 'A', ids: [] }, { normaId: 'N', ids: [] }] });
++  expect(d.cotejo().oro).toHaveLength(1);
++  Object.assign(d.traza, { bolsas: [], candidatas: [], preferencias: [], seleccion: [], seleccionadas: 0 });
++  d.versionesPrevias.splice(0);
++  tecnico(d.cotejo);
++  Object.assign(d.traza, { fin: 'normal', desenlace: 'abstencion' });
++  expect(d.cotejo().ordenCopia).toEqual([]);
++  Object.assign(d.traza, { huellaPlan: null, busquedas: [], desenlace: 'fecha' });
++  expect(d.cotejo().ordenCopia).toEqual([]);
++});
++
++function variante() {
++  const d = entrada();
++  const bis = d.copia[0]!.bloques[1]!;
++  d.n.bolsa.push({ ...d.n.bolsa[0]!, blockId: 'b', huellaRubrica: hash(['boe', 'N', 'b', bis.titulo]) });
++  d.traza.brazo = 'articulo';
++  d.traza.conTerminos = true;
++  d.traza.preferencias = [{ normaId: 'A', ids: [] }, { normaId: 'N', ids: ['b'] }];
++  const posicion = { normaId: 'N', blockId: 'b', parte: 1, vigenteDesde: inicio, vigenteHasta: futuro,
++    marcaCopia: 'm1', copiaDerogada: false, version: inicio + '~' + sha(texto).slice(0, 12),
++    huellaParte: sha('parte'), puesto: 2 };
++  d.traza.consulta = { huella: sha('consulta'), total: 2, posiciones: [posicion] };
++  d.traza.seleccion.splice(1, 0, identidad('N', 'b'));
++  d.versionesPrevias.splice(1, 0, identidad('N', 'b'));
++  d.traza.seleccionadas++;
++  return d;
++}
++
++test('la variante adelanta una sola vez y conserva la lista original', () => {
++  const d = variante();
++  expect(d.cotejo().ordenCopia[1]!.bloques).toEqual(['d', 'b', 'u']);
++  d.traza.seleccion.reverse();
++  d.versionesPrevias.reverse();
++  tecnico(d.cotejo);
++});
++
++test('valida posiciones, límites, unicidad y preferencias antes de atribuir', () => {
++  const d = variante();
++  const consulta = d.traza.consulta!;
++  const p = consulta.posiciones[0]!;
++  p.puesto = 3;
++  tecnico(d.cotejo);
++  p.puesto = 2;
++  consulta.posiciones.unshift({ ...p, puesto: 1 });
++  tecnico(d.cotejo);
++  consulta.posiciones[0]!.blockId = 'u';
++  d.traza.preferencias[1]!.ids.unshift('u');
++  consulta.posiciones[0]!.puesto = 2;
++  tecnico(d.cotejo);
++  consulta.posiciones.shift();
++  tecnico(d.cotejo);
++  d.traza.preferencias[1]!.ids.shift();
++  p.marcaCopia = 'otra';
++  tecnico(d.cotejo);
++  d.traza.consulta = null;
++  tecnico(d.cotejo);
++});
++
++test('comprueba incluso los miembros sin plaza y rechaza visitas después del límite', () => {
++  const d = entrada();
++  for (let i = 1; i <= 8; i++) {
++    const b = bloque('A', String(i), String(i));
++    d.copia[1]!.bloques.push(b);
++    d.a.bolsa.push({ ...d.m, blockId: b.blockId, huellaRubrica: hash(['boe', 'A', b.blockId, b.titulo]) });
++  }
++  d.traza.seleccion = d.a.bolsa.slice(0, 8).map(m => identidad('A', m.blockId));
++  d.versionesPrevias.splice(0, 2, ...structuredClone(d.traza.seleccion));
++  d.traza.seleccionadas = 8;
++  tecnico(d.cotejo);
++  d.traza.candidatas.pop();
++  d.traza.bolsas.pop();
++  expect(d.cotejo().ordenCopia[0]!.bloques).toHaveLength(9);
++  d.a.bolsa[8]!.huellaRubrica = sha('cambio');
++  tecnico(d.cotejo);
++});
++
++test('no confunde una referencia inventada, ausente de la bolsa o ambigua con pérdida', () => {
++  const d = entrada();
++  d.ajena.anulada = true;
++  d.sincronizar();
++  d.m.elegible = false;
++  d.a.bolsa.pop();
++  tecnico(d.cotejo);
++  d.a.bolsa.push(d.m);
++  d.traza.seleccion[0] = identidad('A', 'u', anterior);
++  d.versionesPrevias[0] = identidad('A', 'u', anterior);
++  d.extra.versions.push({ ...anterior, idNorma: 'ambigua' });
++  tecnico(d.cotejo);
++  d.extra.versions.pop();
++  d.traza.seleccion[0]!.huellaPasaje = sha(literal);
++  d.versionesPrevias[0]!.huellaPasaje = sha(literal);
++  tecnico(d.cotejo);
++});
++
++test('rechaza un blanco aunque se propague su huella exacta en bolsa y observaciones', () => {
++  const d = entrada();
++  d.extra.versions[2]!.text = ' ';
++  d.m.elegible = false;
++  d.m.version!.huellaPasaje = d.traza.seleccion[0]!.huellaPasaje = d.versionesPrevias[0]!.huellaPasaje = sha(' ');
++  tecnico(d.cotejo);
++});
++
++test('la ruta sin plan excluye búsquedas, términos y visitas', () => {
++  const d = entrada();
++  Object.assign(d.traza, { huellaPlan: null, desenlace: 'fecha', fin: 'normal', seleccion: [], seleccionadas: 0 });
++  d.versionesPrevias.splice(0);
++  d.a.bolsa = d.n.bolsa = [];
++  d.traza.busquedas = [];
++  tecnico(d.cotejo);
++  d.traza.bolsas = [];
++  d.traza.candidatas = [];
++  d.traza.conTerminos = true;
++  tecnico(d.cotejo);
++  d.traza.conTerminos = false;
++  d.traza.busquedas = [sha('busqueda')];
++  tecnico(d.cotejo);
++});
++
++test('dos visitas de una misma norma son incoherentes aun sin selecciones', () => {
++  const d = entrada();
++  d.n.bolsa = [];
++  d.traza.candidatas.push('N');
++  d.traza.bolsas.push(d.n);
++  d.traza.seleccion.pop();
++  d.versionesPrevias.pop();
++  d.traza.seleccionadas--;
++  tecnico(d.cotejo);
++});
++
++test('coteja la ficha y la fecha de visita incluso con una bolsa vacía', () => {
++  const d = entrada();
++  d.a.bolsa = [];
++  d.traza.seleccion.shift();
++  d.versionesPrevias.shift();
++  d.traza.seleccionadas--;
++  d.ajena.derogada = true;
++  d.ajena.fechaDerogacion = futuro;
++  d.sincronizar();
++  expect(d.cotejo().ordenCopia[0]).toEqual({ normaId: 'A', bloques: ['u'] });
++  d.a.anulada = true;
++  tecnico(d.cotejo);
++  d.sincronizar();
++  d.a.copiaDerogada = false;
++  tecnico(d.cotejo);
++  d.sincronizar();
++  d.a.refDate = ayer;
++  tecnico(d.cotejo);
++});
++
++test('exige un cierre compatible aunque cada valor sea admisible aisladamente', () => {
++  const d = entrada();
++  d.traza.fin = 'normal';
++  tecnico(d.cotejo);
++  d.traza.fin = 'busqueda';
++  d.traza.desenlace = 'abstencion';
++  tecnico(d.cotejo);
++  d.traza.desenlace = 'corte';
++  const extra = identidad('N', 'b');
++  d.traza.seleccion.push(extra);
++  d.traza.seleccionadas++;
++  d.versionesPrevias.push({ ...extra });
++  tecnico(d.cotejo);
++});
++
++test('el empate de una redacción sin plaza invalida aunque ambas huellas sean posibles', () => {
++  const d = entrada();
++  d.diez.versions = [{ ...actual, text: ' ' }, { ...actual, text: '  ' }];
++  d.n.bolsa[1]!.version = { ...d.m.version!, huellaPasaje: sha('  '), hasta: null };
++  tecnico(d.cotejo);
++  d.diez.versions.shift();
++  expect(d.cotejo().oro).toHaveLength(1);
++});
++
++test('no se puede omitir el primer miembro no elegible ni confundirlo con el siguiente', () => {
++  const d = entrada();
++  d.n.bolsa.reverse();
++  expect(d.cotejo().oro).toHaveLength(1);
++  d.n.bolsa[0]!.huellaRubrica = sha('cambio');
++  tecnico(d.cotejo);
++});
++
++test('solo admite posiciones estrictamente crecientes aun con preferencias y selección coherentes', () => {
++  const d = variante();
++  const consulta = d.traza.consulta!;
++  const p = consulta.posiciones[0]!;
++  consulta.total = 3;
++  consulta.posiciones.push({ ...p, blockId: 'u', puesto: 3 });
++  d.traza.preferencias[1]!.ids.push('u');
++  expect(d.cotejo().oro).toHaveLength(1);
++  p.puesto = 3;
++  tecnico(d.cotejo);
++  p.puesto = 1;
++  consulta.posiciones[1]!.puesto = 2;
++  d.traza.conTerminos = false;
++  tecnico(d.cotejo);
++  d.traza.conTerminos = true;
++  d.a.bolsa = [];
++  d.traza.seleccion.shift();
++  d.versionesPrevias.shift();
++  d.traza.seleccionadas--;
++  expect(d.cotejo().oro).toHaveLength(1);
++});
++
++test('desempata también para identificar la selección cuando hay dos publicaciones', () => {
++  const d = entrada();
++  d.extra.versions.unshift({ ...actual, fechaPublicacion: parseIsoDate('2019-01-01') });
++  expect(d.cotejo().oro).toHaveLength(1);
++});
