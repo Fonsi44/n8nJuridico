@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PALANCASQ",
+  "rama": "codex/f4-palancas-q",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-palancas-q",
+  "base_oid": "5fffefac507ca2e1cf4c51c7cf84640856a83f63",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1261,
+  "segundos_despierto": 1261,
+  "lineas_diff": 657,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "541e5bde7ff7b57f341d9031ccc824ebc31dd89d4a3436769afb4bc7d707e977",
+  "fin_utc": "2026-12-17T01:49:42.627Z"
+}

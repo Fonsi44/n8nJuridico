@@ -1,0 +1,59 @@
+# F4-PALANCASQB · Clasificar bolsas y decidir si una permuta puede completar el caso
+
+Complejidad: alta
+Carril: A
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+
+## Antecedentes
+
+Reparación acumulativa tras D32 NO de Q, 17/12 02:51:59. Coordinación facilita desde el principal docs/encargos/RECIBOS/20261217_F4-PALANCASQ/codex.diff SHA256 6c41a0ac2c7f9602229efa339e3d330a6598a7570cc54dc78566d41460f9c93b, su RESULTADO.md y tmp_codex/salidas/mesa16/F4-PALANCASQ.d32.md y sondaQ17.ts. Verifica identidad y compatibilidad y recupera solo los dos archivos permitidos del diff. Conserva el acumulado, corrigiendo expresamente la expectativa imposible de cinco visitas en una búsqueda.
+
+F4-PALANCAS, plan 5 fase 4. Solo desarrollo sintético tras fin de la pausa y comprobación a listo por coordinación. Exige versión 4 sellada de docs/evidencia/2026-12-14-cribado-articulo.md antes de trabajar. Sus apartados Universo, Paso cero, Comparación y Gasto fijan orden, cifras, denominadores y parada. Lee también docs/evidencia/2026-12-16-medicion-diagnostica.md, docs/DECISIONES.md (D3, D32, D33), docs/conocimiento/paginas/metodo-evaluacion.md y trampas-encargos.md del mismo directorio. Antecedentes #0180, eval/articulo.ts, eval/par-articulo.ts y eval/plan-congelado.ts. No ejecutes ensayos, no modifiques el juez, verificador, planificación ni búsqueda. Sin CLI de gasto, conexiones a servicios, bases reales, copias reales ni proveedores reales. Solo dobles inventados.
+
+Desde la primera orden y en cada shell ejecuta `export COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm_config_offline=true`. Solo almacén local acreditado del repositorio principal. No copies cachés de worktrees hermanos. Solo si es necesario instala con `pnpm install --offline --frozen-lockfile` y ese almacén. Sin caché acreditada suficiente, informa bloqueo (#0061). Sin red, proveedor real, credenciales ni gasto.
+
+## Lo que hay que hacer
+
+Conserva eval/cribado-articulo.ts con NUEVO-PORQUE: y su prueba tests/eval/cribado-articulo.test.ts. Valida las entradas en el límite de confianza. Ante datos incoherentes, invalida sin conclusión ni sustitución de casos. No registres texto, preguntas, términos, planes ni salidas crudas.
+
+1. Exporta clasificarArticulo({ traza, fecha, versionesPrevias, oro, ordenCopia }) determinista sin E/S. traza es TrazaArticulo de eval/par-articulo.ts, fecha es IsoDate del caso, versionesPrevias y oro son listas independientes de VersionPrevia (src/pipeline/contrato.ts:21-32), ordenCopia una lista de { normaId, bloques: string[] } en orden de visita con todos los ids originales en orden de entrada. La comprobación de la copia y deduplicación del oro tras todos los literales es externa. Rechaza duplicados, fechas distintas, campos ausentes y colisiones por concatenación. Usa tuplas en orden fijo de ocho campos. Oro vacío solo para estratos sin puntuación, sin éxito ni recuperabilidad.
+2. Valida el control sin fabricar una variante. Aplica las invariantes de eval/par-articulo.ts:47-55,117-130,152-176 antes de contar. Solo busqueda, maxEvidence 8, sin consulta ni preferencias en control. Sin plan solo la ruta fecha. Comprueba huellas, cierre, cardinalidad, candidatos y bolsas en orden uno a uno, comprobarBolsa y correspondencia con ordenCopia. La variante llega después de comprobarParArticulo, aplica ids preferidos válidos únicos de cada norma y resto estable. Sin acceso al índice. Reconstruye selección y exige igualdad exacta y en orden con seleccion y versionesPrevias, no solo el total. Exige corte y fin busqueda con selección. Un rechazo no es pérdida.
+3. Devuelve { filas, grupos, recuperable, todasNormas, completo, parcial, aciertosEntrada, aciertosBase, aciertos } con aciertos como listas de VersionPrevia de oro, parcial significa alguno sin completar. Para cada miembro incluso sin plaza, filas con normaId, blockId, ordinalCopia, puestoBase, puestoBrazo, elegible, rangoElegible, plazas y puestoGlobal. Ordinales desde 1, null si no aplica. Plazas al entrar = 8 menos lo seleccionado antes. Sobre los mismos elegibles cuenta aparte en orden de copia, base y brazo, sin repetir búsqueda.
+4. grupos contiene por referencia { version, grupo } en orden del oro. Precedencia de la sección Paso cero, códigos sin_norma, fuera_bolsa, no_elegible, sin_plaza, seleccionada. Si figura una versión incompatible invalida. Solo sin_plaza acredita corte. Un incompleto es recuperable si todas sus referencias son elegibles y las exigidas por norma caben simultáneamente en sus plazas al entrar. No basta que cada una quepa por separado.
+
+5. Regla común de admisibilidad. Antes de calcular filas y grupos en cualquier brazo, incluso sin oro ni plazas, rechaza con ErrorOrdenArticulo sin datos privados toda contradicción con estas invariantes del productor. En src/pipeline/run.ts:67-68,148-158 se toman hasta tres resultados por búsqueda y se visitan hasta cinco normas. Exige candidatas.length <= Math.min(5, 3 * busquedas.length) además de las restricciones de Q. Usa intentos registrados, no hashes únicos.
+6. Según src/pipeline/select.ts:45-58, excluye de toda bolsa base cada blockId exactamente igual a firma o preambulo, incluso si es inelegible o ajeno al oro. Ambos pueden estar en ordenCopia. No los elimines silenciosamente ni prohíbas otros identificadores que solo contengan esos términos. Si conTerminos es false (eval/par-articulo.ts:67 y eval/articulo.ts:35), la única selección no vacía procede del filtro por número. Comprueba que cada bolsa base completa sea subsecuencia de los ids de su propia norma en ordenCopia, con ordinales estrictamente crecientes. Permite saltos, vacíos y reinicio por norma. Hazlo antes de preferencias, sin imponer orden de copia a una bolsa puntuada con términos ni al orden permutado.
+
+## Comprobación previa
+
+Repetí en memoria con node -r tsx/cjs y typescript.transpileModule la fuente del diff de Q y sondaQ17.ts sobre control(), marcando rc 1 si se considera recuperable una alteración. Tres resultados sin_plaza y recuperable true, aciertosEntrada 0, 0 y 1 respectivamente. Rc 1. Reproduce los tres rojos en las pruebas permitidas. Primero anteponer C, D y E con bolsas y copias vacías a las dos candidatas de una sola búsqueda. Segundo sustituir B/2 por B/firma en bolsa, oro y copia conservando selección. Tercero conTerminos false con copia B en orden 2,1,3 y bolsa 1,2,3. Los tres deben lanzar antes de clasificar.
+
+## Archivos que puedes tocar
+
+- eval/cribado-articulo.ts
+- tests/eval/cribado-articulo.test.ts
+- tmp_codex/RESULTADO.md
+
+## Tests
+
+TDD. Además del control de la sonda prueba la variante articulo de Q:331-339. Una búsqueda admite tres y rechaza cuatro y cinco. Dos admiten cinco y rechazan seis, con bolsas, preferencias y copias consistentes. Prueba firma y preambulo en ambos brazos, fuera de selección y sin plazas, en copia sola como positivo y un id de nombre parecido admisible. Cubre inversión solo de inelegibles, subsecuencia con huecos y reinicio por norma, orden distinto con términos y sin términos, y última bolsa vacía. Mantén controles válidos independientes que distingan los tres rechazos.
+
+Monta con dobles un control íntegro con siete seleccionados de la primera norma y tres elegibles de la segunda. Con oro solo en el segundo de esos tres debe salir sin_plaza, rango 2, plazas 1 y recuperable. Con dos exigidos en esa norma deja de serlo. Cambia el orden de entrada y luego preferencias por separado. Prueba los cinco grupos, no elegible intercalado, fecha sin plan, traza imposible, huecos, repetidos, noveno indebido y discordancia individual en los ocho campos de cada selección incluyendo las ajenas al oro.
+
+Conserva las pruebas acumuladas. Postgres efímero mediante el verificador. Toda prueba nueva que abra Pg exige `N8N_VERIFICAR=1` y `DATABASE_URL`. Cada orden por separado. Mantén siempre la cola compartida, también al reintentar. No abras otra cola local. Conserva gestor, permisos y todas las variables de la cola, incluidas `N8N_PESADO_DIR`, `N8N_PESADO_TITULAR` y `N8N_PESADO_PROCESOS`. Ante EPERM en context-mode, usa la terminal ordinaria autorizada y conserva salidas grandes en `tmp_codex/salidas/` para analizarlas con context-mode. Si sigue impidiendo verificar, indica el bloqueo en RESULTADO.
+
+```sh
+export COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm_config_offline=true GITHUB_ACTIONS=false N8N_LIVE=0
+test ! -e .env.local && test ! -L .env.local && test ! -e web/.env.local && test ! -L web/.env.local || exit 3
+timeout -k 8 280 node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm test tests/eval/cribado-articulo.test.ts tests/eval/par-articulo.test.ts tests/eval/plan-congelado.test.ts
+timeout -k 8 280 env GIT_DIR=/nonexistent pnpm verificar --sin-mutantes
+timeout -k 8 280 node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm mutar --mutate eval/cribado-articulo.ts
+git diff --check
+git diff --cached --check
+```
+
+Si necesitas tramos, cubre toda la fuente sin huecos con el mismo focal y cola. Coteja inventario por posición, operador, reemplazo y multiplicidad. Excluye del numerador muertes solo por timeout, manteniendo agotados en denominador.
+
+## Aceptación
+
+Focal y verificación verdes. Mutación neta ≥ 85 % por fuente con inventario no vacío. En tmp_codex/RESULTADO.md incluye Bloqueado, Cambiado, Encontrado y Órdenes ejecutadas, rojo y verde, tiempos, rc, límites y conciliación de archivos. Ninguna prueba sintética acredita mejora jurídica ni autoriza medición. No hagas commit. No pares a preguntar.
