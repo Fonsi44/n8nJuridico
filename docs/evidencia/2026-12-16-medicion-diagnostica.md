@@ -369,3 +369,33 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   rama desbocada.
 - Los tres commits de la variante se nombran aquí antes de lanzarla. No deben tocar `eval/` ni la forma del informe; si
   la tocan, antes se prueban los lectores con el informe nuevo.
+
+### Variante efectiva: solo F4-SERIES (precisión antes de lanzarla, 17/12)
+
+- FECHAPRECISAR queda aparcado sin integrar: `tests/eval/bateria.test.ts:27-38` exige que sus dos casos den `null`, así
+  que es una contradicción del instrumento (#0316), no un defecto del producto. HECHOSD se devolvió y HECHOSE va aparte.
+- La variante es `main` con **F4-SERIES** (`cf271372`): frente a la base, solo cambia una línea de
+  `src/pipeline/prompts.ts`, la instrucción del redactor para que cite completas las series y los intervalos. No toca
+  `src/core/` ni nada que importe `eval/judge.ts`. La guarda aborta si hay más diferencias en `src/`, `tests/fixtures/`
+  o `eval/` (salvo `eval/resultados/`).
+- Se aplican solo los criterios de SERIES y de la guarda: las retiradas por `cifra_sin_respaldo` en las abstenciones
+  atribuidas pasan de 18 a 9 o menos; no aparece ningún P0 nuevo; y los casos perdidos no superan a los ganados, con las
+  unidades de arriba. Los criterios de HECHOSD y FECHAPRECISAR no se aplican.
+- **Qué se decide, con SERIES ya en `main`:** si falla la guarda (P0 nuevo que decide o más casos perdidos que ganados),
+  coord-chat revierte `cf271372`. Si la guarda pasa pero no se cumple el umbral de retiradas, SERIES se queda y no se
+  anuncia como mejora.
+- **Casos nombrados, congelados ahora con los cuatro informes del mismo código** (`a77caa3b` y los tres de `75c99080`):
+  - candidatos a ganar: los aprobados en 0 de 4 con alguna retirada por `cifra_sin_respaldo`: `can-lgt-prescripcion-version-futura`,
+    `pre-lec-recurso`, `temp-lgt-recargo-original` y `turn-lau-reparacion`. Se gana uno si la variante lo aprueba en al
+    menos 2 de 3;
+  - guarda: los 43 casos aprobados en 4 de 4. Se pierde uno si la variante lo aprueba en 1 o menos de 3.
+- **P0 nuevo que decide:** un caso sin P0 en ningún informe v1.1 guardado que lo da en al menos 2 de 3. En 12 de los 47
+  informes v1.1 aparece algún P0 fuera de los cuatro casos de la base, así que un P0 suelto sale por azar: se informa con
+  su contraste de evidencia y no decide.
+- **Sustitución de motivos:** se informan también el total de abstenciones por auditoría y los demás motivos. Si baja
+  `cifra_sin_respaldo` pero suben `sin_cita` o `cita_no_literal` en el mismo número, no cuenta como ganancia.
+- **Comparador:** `comparar-ternas.py` se probó en seco con la base contra una copia de sí misma: rc 0, 0 ganados, 0
+  perdidos y 0 P0 nuevos. Su criterio propio («ganado si aumentan las aprobaciones») es más laxo que este: manda el de
+  la nota, y del comparador se usa la tabla por caso.
+- Esta terna puede mostrar si bajan las retiradas por cifras. Con 11 aciertos de ruido, no puede probar una subida de la
+  cobertura agregada.
