@@ -174,3 +174,40 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - Embudo de la réplica inválida, solo descriptivo: fecha 2, norma 2, artículo 4, verificador 1 y auditoría 10.
 - Coste real: 0,20 €. La siguiente medición será de **una réplica** (`--replicas 1`), con su regla comiteada antes, para
   leer el margen de tokens tras el arreglo; no otra terna para cazar un fallo raro.
+
+## Medición de una réplica tras F4-VERIFICADORD (regla escrita antes de lanzarla, 17/12)
+
+- Se mide el HEAD de `main` con `pnpm eval --bateria v1.1 --replicas 1`. Desde `7ade87ec` cambiaron en `src/` y `eval/`:
+  - F4-VERIFICADORD (`b4aa18f8`): el límite del verificador pasa a 4000 tokens, para dejar sitio al razonamiento;
+  - F4-RETIRADASD y F4-RETIRADASF: solo añaden un colector de retiradas y rechazos por intento; las decisiones de
+    abstención no cambian (diff de `1acd4271` y `2614ca2c`);
+  - F4-PERCENTILES, F4-SITIOS y F4-UNION: registran, por sitio de llamada y por intento, la parada, los tokens y las
+    retiradas, sin texto.
+- El instrumento no cambia: `eval/judge.ts`, `eval/cases/` y `eval/PRERREGISTRO.md` siguen sin cambios desde `7ade87ec`.
+  v1.1 (`7f80f13d…`), `juez-v3` y Haiku. Cota simulada: 3,80 €, dentro del tope (D3).
+- **Validez:** el código de salida 1 es una réplica válida que no llega a los umbrales; el 2 es inválida.
+- **Lectura fija**, en este orden y desde la raíz, con los lectores de coord-resto versionados en
+  `docs/evidencia/2026-12-17-lectores/`:
+  1. `node docs/evidencia/2026-12-17-lectores/huella-configuracion.mjs eval/resultados/<lote>-r1.json` (`c9a4fed0…`),
+     que comprueba la huella de configuración (#0290);
+  2. `python3 -IB docs/evidencia/2026-12-17-lectores/embudo-individual.py <lote> <sha completo>` (`942cb310…`);
+  3. `python3 -IB docs/evidencia/2026-12-17-lectores/retiradas-individual.py <lote> <sha completo>` (`afd3932e…`).
+  Los lectores individuales exigen exactamente una réplica declarada y el archivo `<lote>-r1.json`; no pudieron
+  probarse con los lotes anteriores, que declaraban tres. Si un lector falla al leer el resultado, el fallo se informa
+  tal cual y el lector no se toca con las cifras delante.
+- **Dónde se lee el margen:** `tokensSalidaVerificador` y `salidasPorSitio` del informe (parada y tokens por sitio:
+  verificador, planificador, redactor y auditoría). El criterio es el de F4-VERIFICADORD: 4000 es una holgura
+  provisional y el definitivo será el máximo observado más un margen, sin dar por suficiente un máximo truncado.
+  El dato que decide si la réplica dice algo de D es cuántas llamadas del verificador pasan de 1000 tokens y terminan
+  bien. Si el informe no permite contarlas, o son cero, la réplica no dice nada sobre D.
+- **Es diagnóstica:** de las últimas 7 réplicas, solo 3 salieron válidas, así que una réplica limpia no acredita el
+  arreglo.
+- **Qué se decide:**
+  - si una llamada del verificador llega a 4000, se pasa a la rama de salida desbocada: razonamiento o esfuerzo como
+    palanca propia, con control y variante;
+  - si otra etapa para por `max_tokens`, se abre su regla general de presupuesto;
+  - las abstenciones por auditoría se atribuyen con el lector de retiradas, y esa atribución fija el diseño de la palanca
+    de las retiradas;
+  - si sale válida y sin ningún `max_tokens`, lo siguiente es la terna de línea base, con su propia regla;
+  - la cobertura y las demás métricas se informan juntas, como línea base nueva, sin compararlas para hablar de mejora.
+- Cualquier corte se informa tal cual y no se relanza en el mismo commit.
