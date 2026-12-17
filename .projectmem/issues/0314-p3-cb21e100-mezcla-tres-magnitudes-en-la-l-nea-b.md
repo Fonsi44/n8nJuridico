@@ -1,0 +1,4 @@
+# #0314 P3. cb21e100 mezcla tres magnitudes en la línea base de SERIES. En 75c99080 hay 33 abstenciones con reason auditoria y 55 frases retiradas (21+16+18), 19 por cifra. El lector suma motivos solo de las 28 atribuidas a auditoría por el embudo, 44 frases y 18 por cifra. Precisar ese subconjunto al aplicar el umbral de 9.
+
+- 2026-12-17T07:38:56Z `issue`: P3. cb21e100 mezcla tres magnitudes en la línea base de SERIES. En 75c99080 hay 33 abstenciones con reason auditoria y 55 frases retiradas (21+16+18), 19 por cifra. El lector suma motivos solo de las 28 atribuidas a auditoría por el embudo, 44 frases y 18 por cifra. Precisar ese subconjunto al aplicar el umbral de 9. [docs/evidencia/2026-12-16-medicion-diagnostica.md:329]
+- 2026-12-17T07:58:33Z `fix`: dc320851 distingue las 33 abstenciones y 55 frases de las 28 atribuidas y 44 frases. Recuento propio por lector confirmado, corte ≤9 en 18 atribuidas por cifra.
