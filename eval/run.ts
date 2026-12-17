@@ -49,9 +49,60 @@ function falloVerificador(motivo: MotivoVerificacionInvalida, datos: Instantanea
 
 type FalloVerificador = ReturnType<typeof falloVerificador>;
 
-interface TokensVerificador {
-  muestras: number[];
-  noDisponibles: number;
+function muestrasSitio() {
+  return {
+    tokens: [] as number[], bytesVisibles: [] as number[], bytesVisiblesMaxTokens: [] as number[],
+    maxTokensSinTexto: 0,
+    paradas: {
+      end_turn: 0, max_tokens: 0, stop_sequence: 0, tool_use: 0, pause_turn: 0,
+      model_context_window_exceeded: 0, nula: 0, noDisponible: 0,
+    },
+  };
+}
+
+function muestrasReplica() {
+  return {
+    planificador: muestrasSitio(), verificador: muestrasSitio(), redactor: muestrasSitio(), auditoria: muestrasSitio(),
+  };
+}
+
+type MuestrasReplica = ReturnType<typeof muestrasReplica>;
+
+function sitioSalida(sitios: MuestrasReplica, system: string) {
+  if (system === VERIFIER_SYSTEM) return sitios.verificador;
+  if (system === PLANNER_SYSTEM) return sitios.planificador;
+  if (system === WRITER_SYSTEM) return sitios.redactor;
+  if (system === IMPLICACION_SYSTEM) return sitios.auditoria;
+}
+
+function contarParada(paradas: ReturnType<typeof muestrasSitio>['paradas'], parada: string | null) {
+  switch (parada) {
+    case 'end_turn': paradas.end_turn++; break;
+    case 'max_tokens': paradas.max_tokens++; break;
+    case 'stop_sequence': paradas.stop_sequence++; break;
+    case 'tool_use': paradas.tool_use++; break;
+    case 'pause_turn': paradas.pause_turn++; break;
+    case 'model_context_window_exceeded': paradas.model_context_window_exceeded++; break;
+    case null: paradas.nula++; break;
+  }
+}
+
+function registrarSalida(sitios: MuestrasReplica | undefined, system: string, salida: string, datos: Instantanea) {
+  if (!sitios) return;
+  const sitio = sitioSalida(sitios, system);
+  if (!sitio) return;
+  const bytes = Buffer.byteLength(salida, 'utf8');
+  sitio.bytesVisibles.push(bytes);
+  if (!datos) {
+    sitio.paradas.noDisponible++;
+    return;
+  }
+  sitio.tokens.push(datos.output_tokens);
+  contarParada(sitio.paradas, datos.stop_reason);
+  if (datos.stop_reason === 'max_tokens') {
+    sitio.bytesVisiblesMaxTokens.push(bytes);
+    if (bytes === 0) sitio.maxTokensSinTexto++;
+  }
 }
 
 // El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
@@ -59,7 +110,7 @@ const intentoBoe = new AsyncLocalStorage<{
   transitorio: boolean;
   caseId: string;
   verificaciones: number;
-  tokens: TokensVerificador | undefined;
+  sitios: MuestrasReplica | undefined;
   primerFallo?: FalloVerificador;
 }>();
 
@@ -186,13 +237,13 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens
 }
 
 async function comprobarSalida(peticion: Peticion, salida: string, datos: Instantanea): Promise<string> {
-  if (peticion.system === VERIFIER_SYSTEM) {
+  const system = peticion.system;
+  const intento = intentoBoe.getStore();
+  registrarSalida(intento?.sitios, system, salida, datos);
+  if (system === VERIFIER_SYSTEM) {
     const resultado = analizarVerificacion(salida);
-    const intento = intentoBoe.getStore();
-    if (intento?.tokens) {
+    if (intento?.sitios) {
       intento.verificaciones++;
-      if (datos) intento.tokens.muestras.push(datos.output_tokens);
-      else intento.tokens.noDisponibles++;
       if (!resultado.ok) intento.primerFallo ??= falloVerificador(resultado.motivo, datos);
     }
     if (!resultado.ok) {
@@ -610,7 +661,7 @@ type ResultadoCaso = Tiempos & {
 };
 
 async function evaluarCaso(
-  opciones: Opciones, c: EvalCase, connector: SourceConnector, tokens: TokensVerificador,
+  opciones: Opciones, c: EvalCase, connector: SourceConnector, sitios: MuestrasReplica,
 ): Promise<ResultadoCaso> {
   const { boe, etapa } = opciones;
   // El bloqueo frena la cola global, pero no invalida respuestas independientes ya en vuelo.
@@ -623,7 +674,7 @@ async function evaluarCaso(
   try {
     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
     const { respuesta, traza, fallo } = await ejecutar(() => intentoBoe.run({
-      transitorio: false, caseId: c.id, verificaciones: 0, tokens,
+      transitorio: false, caseId: c.id, verificaciones: 0, sitios,
     }, async () => {
       const intento = intentoBoe.getStore()!;
       try {
@@ -645,7 +696,7 @@ async function evaluarCaso(
         return { respuesta: asistida, traza, fallo };
       } finally {
         // Las tareas pendientes pueden conservar el contexto después de este intento.
-        intento.tokens = undefined;
+        intento.sitios = undefined;
       }
     }));
     const medicion = tiempos();
@@ -673,8 +724,9 @@ function resumirDuraciones(ms: number[]) {
   return { duracionMedianaMs, duracionP95Ms: ms[Math.ceil(n * 0.95) - 1] ?? null };
 }
 
-function resumirTokensVerificador({ muestras, noDisponibles }: TokensVerificador) {
-  const ordenadas = muestras.toSorted((a, b) => a - b);
+function resumirMuestras(muestras: number[], noDisponibles = 0) {
+  // JSON representa -0 como 0. Solo se normaliza la copia para las estadísticas.
+  const ordenadas = muestras.map(n => n === 0 ? 0 : n).sort((a, b) => a - b);
   const disponibles = ordenadas.length;
   const percentil = (p: number) => ordenadas[Math.ceil(disponibles * p / 100) - 1] ?? null;
   return {
@@ -683,8 +735,18 @@ function resumirTokensVerificador({ muestras, noDisponibles }: TokensVerificador
   };
 }
 
+function resumirSitio(sitio: ReturnType<typeof muestrasSitio>) {
+  return {
+    tokens: resumirMuestras(sitio.tokens, sitio.paradas.noDisponible),
+    bytesVisibles: resumirMuestras(sitio.bytesVisibles),
+    paradas: sitio.paradas,
+    maxTokensSinTexto: sitio.maxTokensSinTexto,
+    bytesVisiblesMaxTokens: resumirMuestras(sitio.bytesVisiblesMaxTokens),
+  };
+}
+
 async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
-  const tokens: TokensVerificador = { muestras: [], noDisponibles: 0 };
+  const sitios = muestrasReplica();
   const cola = validos.entries();
   const casos: ResultadoCaso[] = [];
   let corteBoe: Incidencia | undefined;
@@ -694,19 +756,23 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
       const siguiente = cola.next();
       if (siguiente.done) return;
       const [i, caso] = siguiente.value;
-      const resultado = await evaluarCaso(opciones, caso, connector, tokens);
+      const resultado = await evaluarCaso(opciones, caso, connector, sitios);
       casos[i] = resultado;
       corteBoe ??= resultado.corteBoe;
     }
   }
   await Promise.all(Array.from({ length: Math.min(opciones.concurrencia ?? 1, validos.length) }, trabajar));
+  const salidasPorSitio = {
+    planificador: resumirSitio(sitios.planificador), verificador: resumirSitio(sitios.verificador),
+    redactor: resumirSitio(sitios.redactor), auditoria: resumirSitio(sitios.auditoria),
+  };
   return {
     casos,
     veredictos: casos.flatMap(c => c.veredicto ?? []),
     respuestas: casos.flatMap(c => c.detalle ?? []),
     erroresPipeline: casos.flatMap(c => c.error ?? []),
     reintentos: casos.reduce((total, c) => total + c.reintentos, 0),
-    tokensSalidaVerificador: resumirTokensVerificador(tokens),
+    tokensSalidaVerificador: salidasPorSitio.verificador.tokens, salidasPorSitio,
     duraciones: resumirDuraciones(casos.map(c => c.duracionMs)),
     corteBoe,
   };
@@ -894,6 +960,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
       veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
       duracionEstimadaSegundos, consultasBoe,
       tokensSalidaVerificador: resultados.tokensSalidaVerificador,
+      salidasPorSitio: resultados.salidasPorSitio,
       ...diagnosticos,
     };
     if (replicas > 1) {

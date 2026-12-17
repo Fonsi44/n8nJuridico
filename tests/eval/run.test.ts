@@ -1374,6 +1374,128 @@ function muestraUnica(n: number) {
   return { disponibles: 1, noDisponibles: 0, maximo: n, p50: n, p90: n, p95: n, p99: n };
 }
 
+const sinParadas = {
+  end_turn: 0, max_tokens: 0, stop_sequence: 0, tool_use: 0, pause_turn: 0,
+  model_context_window_exceeded: 0, nula: 0, noDisponible: 0,
+};
+const sitioVacio = {
+  tokens: sinTokens, bytesVisibles: sinTokens, paradas: sinParadas, maxTokensSinTexto: 0, bytesVisiblesMaxTokens: sinTokens,
+};
+const sitiosVacios = { planificador: sitioVacio, verificador: sitioVacio, redactor: sitioVacio, auditoria: sitioVacio };
+
+function dosMuestras(menor: number, mayor: number) {
+  return { ...muestraUnica(mayor), disponibles: 2, p50: menor };
+}
+
+async function comprobarSitios(dir: string, informe: Awaited<ReturnType<typeof ejecutarEvaluacion>>, esperado: unknown) {
+  const texto = await readFile(join(dir, informe.archivo), 'utf8');
+  expect(JSON.stringify(informe).includes(marcaPrivada)).toBe(false);
+  expect(informe.salidasPorSitio).toStrictEqual(esperado);
+  expect(conciliar(texto).informe.salidasPorSitio).toStrictEqual(esperado);
+}
+
+test('normaliza -0 solo en las estadísticas de una salida ilegible', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+      await observar('', -0, 'max_tokens');
+      return terminal();
+    } });
+    expect(informe.fallosVerificador).toStrictEqual([
+      { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: -0 },
+    ]);
+    const disco = JSON.parse(await readFile(join(dir, informe.archivo), 'utf8')) as typeof informe;
+    for (const copia of [informe, disco]) {
+      for (const resumen of [copia.tokensSalidaVerificador, copia.salidasPorSitio?.verificador.tokens]) {
+        for (const clave of ['maximo', 'p50', 'p90', 'p95', 'p99'] as const) {
+          expect(Object.is(resumen[clave], +0)).toBe(true);
+        }
+        expect(resumen).toStrictEqual(muestraUnica(0));
+      }
+    }
+    await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+      tokens: muestraUnica(0), bytesVisibles: muestraUnica(0), paradas: { ...sinParadas, max_tokens: 1 },
+      maxTokensSinTexto: 1, bytesVisiblesMaxTokens: muestraUnica(0),
+    } });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test.each([0, 24])('cruza max_tokens con %i bytes aunque las marginales sean idénticas', async bytes => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  const largo = marcaPrivada.padEnd(24, 'x');
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+      await observar(bytes ? largo : '', 37, 'max_tokens');
+      await observar(bytes ? '' : largo, 19);
+      return terminal();
+    } });
+    await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+      tokens: dosMuestras(19, 37), bytesVisibles: dosMuestras(0, 24),
+      paradas: { ...sinParadas, max_tokens: 1, end_turn: 1 },
+      maxTokensSinTexto: bytes ? 0 : 1, bytesVisiblesMaxTokens: muestraUnica(bytes),
+    } });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('separa dos planes, verificaciones, redacción y auditoría inválida sin duplicar la comprobación local', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  const respuestas = [
+    ['stop_sequence', 11, ' 😀'], ['tool_use', 12, ''], ['pause_turn', 31, ' '],
+    ['model_context_window_exceeded', 41, marcaPrivada],
+  ] as const;
+  let i = 0;
+  const llm = limitarModeloEval({ complete: async peticion => {
+    const [parada, tokens, texto] = respuestas[i++]!;
+    depositarObservacion(peticion, parada, tokens);
+    return texto;
+  } }, 'fixture', async () => 1);
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+      const plan = { ...peticionVerificador, system: PLANNER_SYSTEM, maxTokens: 2000 };
+      await llm.complete(plan);
+      await llm.complete(plan);
+      await observar(salidaValida, 21, null);
+      await observar('');
+      await observar(' ', 22, 'max_tokens');
+      await llm.complete({ ...peticionVerificador, system: WRITER_SYSTEM, maxTokens: 4000 });
+      await expect(comprobarImplicacion(llm, 'x', ['y'])).rejects.toThrow('implicación');
+      throw new Error('posterior');
+    } });
+    expect(i).toBe(4);
+    expect(informe.erroresPipeline).toHaveLength(1);
+    const longitud = Buffer.byteLength(salidaValida);
+    await comprobarSitios(dir, informe, {
+      planificador: { ...sitioVacio, tokens: dosMuestras(11, 12), bytesVisibles: dosMuestras(0, 5),
+        paradas: { ...sinParadas, stop_sequence: 1, tool_use: 1 } },
+      verificador: {
+        tokens: { ...dosMuestras(21, 22), noDisponibles: 1 },
+        bytesVisibles: { ...muestraUnica(longitud), disponibles: 3, p50: 1 },
+        paradas: { ...sinParadas, nula: 1, noDisponible: 1, max_tokens: 1 },
+        maxTokensSinTexto: 0, bytesVisiblesMaxTokens: muestraUnica(1),
+      },
+      redactor: { ...sitioVacio, tokens: muestraUnica(31), bytesVisibles: muestraUnica(1),
+        paradas: { ...sinParadas, pause_turn: 1 } },
+      auditoria: { ...sitioVacio, tokens: muestraUnica(41), bytesVisibles: muestraUnica(Buffer.byteLength(marcaPrivada)),
+        paradas: { ...sinParadas, model_context_window_exceeded: 1 } },
+    });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('ordena 101 longitudes inversas con cortes, ceros y repeticiones', async () => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+      for (let n = 100; n >= 0; n--) await observar(' '.repeat(n === 1 ? 0 : n), 7, 'max_tokens');
+      return terminal();
+    } });
+    const bytes = { disponibles: 101, noDisponibles: 0, maximo: 100, p50: 50, p90: 90, p95: 95, p99: 99 };
+    await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+      tokens: { ...muestraUnica(7), disponibles: 101 }, bytesVisibles: bytes, paradas: { ...sinParadas, max_tokens: 101 },
+      maxTokensSinTexto: 2, bytesVisiblesMaxTokens: bytes,
+    } });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test.each([
   [100, 49, 89, 94, 98],
   [101, 50, 90, 95, 99],
@@ -1415,6 +1537,12 @@ test.each([0, 2])('sin datos disponibles con %i salidas sin instantánea excluye
     expect(informe.erroresPipeline).toEqual([]);
     const esperado = { ...sinTokens, noDisponibles: n };
     expect(informe.tokensSalidaVerificador).toStrictEqual(esperado);
+    await comprobarSitios(dir, informe, { ...sitiosVacios,
+      planificador: { ...sitioVacio, tokens: muestraUnica(500), bytesVisibles: muestraUnica(4),
+        paradas: { ...sinParadas, end_turn: 1 } },
+      verificador: { ...sitioVacio, tokens: esperado, bytesVisibles: n ? dosMuestras(1, Buffer.byteLength(salidaValida)) : sinTokens,
+        paradas: { ...sinParadas, noDisponible: n } },
+    });
     expect(conciliar(await readFile(join(dir, informe.archivo), 'utf8')).informe.tokensSalidaVerificador).toStrictEqual(esperado);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
@@ -1448,6 +1576,10 @@ test('dos evaluaciones en paralelo cierran cada intento al devolver y al lanzar'
       expect(informe.erroresPipeline).toHaveLength(1);
       expect(tardias).toHaveLength(2);
       expect(informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(tokens));
+      await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+        ...sitioVacio, tokens: muestraUnica(tokens), bytesVisibles: muestraUnica(Buffer.byteLength(salidaValida)),
+        paradas: { ...sinParadas, end_turn: 1 },
+      } });
     } finally { await rm(dir, { recursive: true, force: true }); }
   }
   await Promise.all([evaluar(0), evaluar(13)]);
@@ -1514,6 +1646,12 @@ test('dos casos intercalados suman tokens del reintento sin atribuir su fallo al
     expect(informe.tokensSalidaVerificador).toStrictEqual({
       disponibles: 3, noDisponibles: 0, maximo: 901, p50: 37, p90: 901, p95: 901, p99: 901,
     });
+    await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+      tokens: { ...muestraUnica(901), disponibles: 3, p50: 37 },
+      bytesVisibles: { ...muestraUnica(4), disponibles: 3, p50: 2 },
+      paradas: { ...sinParadas, end_turn: 1, max_tokens: 1, nula: 1 },
+      maxTokensSinTexto: 0, bytesVisiblesMaxTokens: muestraUnica(1),
+    } });
     const filas = comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1, 1);
     expect(filas).toStrictEqual([
       { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: 37 },
@@ -1536,6 +1674,10 @@ test.each([undefined, 'busqueda'] as const)('con corte BOE cuenta solo el detall
     });
     expect(informe.resumen.codigoSalida).toBe(2);
     expect(informe.tokensSalidaVerificador).toStrictEqual({ ...sinTokens, noDisponibles: 1 });
+    await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+      ...sitioVacio, tokens: { ...sinTokens, noDisponibles: 1 }, bytesVisibles: muestraUnica(1),
+      paradas: { ...sinParadas, noDisponible: 1 },
+    } });
     comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), etapa ? 1 : 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
@@ -1550,7 +1692,7 @@ test.each([['max_tokens', 37], ['end_turn', 19]] as const)(
     };
     type Respuesta = Awaited<ReturnType<AnthropicClient['messages']['create']>>;
     const respuesta: Respuesta = {
-      content: [{ type: 'text', text: marcaPrivada, citations: null }],
+      content: [{ type: 'text', text: marcaPrivada.padEnd(24, 'x'), citations: null }],
       get usage() {
         traza.push('usage');
         return { input_tokens: 2, get output_tokens() { traza.push('tokens'); return tokens; } };
@@ -1593,6 +1735,11 @@ test.each([['max_tokens', 37], ['end_turn', 19]] as const)(
         { motivo: 'json_ilegible', estado: 'disponible', stop_reason: parada, output_tokens: tokens },
       ]);
       expect(conciliar(texto).informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(tokens));
+      await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+        ...sitioVacio, tokens: muestraUnica(tokens), bytesVisibles: muestraUnica(24),
+        paradas: { ...sinParadas, [parada]: 1 },
+        bytesVisiblesMaxTokens: parada === 'max_tokens' ? muestraUnica(24) : sinTokens,
+      } });
     } finally { await rm(dir, { recursive: true, force: true }); }
   },
 );
@@ -1602,7 +1749,7 @@ test('atribuye por caso los metadatos del proveedor en el pendiente y el definit
   const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
   const pendientes: { ruta: string; texto: string }[] = [];
   try {
-    const content = [{ type: 'text' as const, text: marcaPrivada, citations: null }];
+    const content = [{ type: 'text' as const, text: marcaPrivada.padEnd(24, 'x'), citations: null }];
     const crear = vi.fn<AnthropicClient['messages']['create']>()
       .mockResolvedValueOnce({ content, stop_reason: 'max_tokens', usage: { input_tokens: 2, output_tokens: 37 } })
       .mockResolvedValueOnce({ content, stop_reason: 'end_turn', usage: { input_tokens: 2, output_tokens: 19 } });
@@ -1669,6 +1816,10 @@ test('atribuye por caso los metadatos del proveedor en el pendiente y el definit
       expect(comprobarDiagnostico(texto, 2, 0, 0)).toStrictEqual(esperadas);
       const { informe, detalles } = conciliar(texto);
       expect(informe.tokensSalidaVerificador).toStrictEqual(tokens);
+      expect(informe.salidasPorSitio).toStrictEqual({ ...sitiosVacios, verificador: {
+        tokens, bytesVisibles: dosMuestras(24, 24), paradas: { ...sinParadas, max_tokens: 1, end_turn: 1 },
+        maxTokensSinTexto: 0, bytesVisiblesMaxTokens: muestraUnica(24),
+      } });
       expect(informe).toMatchObject({ lote, archivo, replica: 1, replicas: 3, resumen: { codigoSalida: 2 } });
       expect(detalles.map(d => d.caseId)).toStrictEqual(['caso-0', 'caso-1']);
       expect(detalles.filter(causaPublicada)).toHaveLength(2);
@@ -1699,6 +1850,12 @@ test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segund
     expect(conciliar(pendiente).informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(87));
     expect(lote.informes.map(r => r.tokensSalidaVerificador)).toStrictEqual([muestraUnica(87), muestraUnica(19)]);
     for (const r of lote.informes) {
+      const esperado = { ...sitiosVacios, verificador: {
+        ...sitioVacio, tokens: muestraUnica(r.replica === 1 ? 87 : 19), bytesVisibles: muestraUnica(r.replica),
+        paradas: { ...sinParadas, end_turn: 1 },
+      } };
+      if (r.replica === 1) expect(conciliar(pendiente).informe.salidasPorSitio).toStrictEqual(esperado);
+      await comprobarSitios(dir, r, esperado);
       const filas = comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, r.replica - 1);
       expect(filas).toStrictEqual(r.replica === 1 ? [] : [
         { motivo: 'esquema_invalido', estado: 'disponible', stop_reason: 'end_turn', output_tokens: 19 },
@@ -1747,6 +1904,7 @@ function normalizarInforme(texto: string) {
   delete informe.fallosVerificador;
   delete informe.diagnosticoVerificador;
   delete informe.tokensSalidaVerificador;
+  delete informe.salidasPorSitio;
   assert(typeof informe.lote === 'string' && typeof informe.inicio === 'string');
   objetoInforme(informe.resumen);
   const primero = detalles[0]!;
@@ -2772,6 +2930,10 @@ test('el corte HTTP se atribuye al caso que lo recibe aunque otro termine antes'
       crearRunQuestion: () => ejecutarCaso });
     expect(informe.corteBoe).toMatchObject({ caseId: 'caso-1', motivo: 'BOE respondió HTTP 403', duracionMs: expect.any(Number) });
     expect(informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(42));
+    await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
+      ...sitioVacio, tokens: muestraUnica(42), bytesVisibles: muestraUnica(Buffer.byteLength(salidaValida)),
+      paradas: { ...sinParadas, end_turn: 1 },
+    } });
     expect(informe.respuestas).toMatchObject([{ caseId: 'caso-0', kind: 'answer' }]);
     expect(ejecutarCaso).toHaveBeenCalledTimes(2);
   } finally { await rm(dir, { recursive: true, force: true }); }
