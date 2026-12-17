@@ -1,0 +1,3 @@
+# #0311 P3. bbcb9487 explica los cinco falsos positivos por no reconocer quince ni por ciento. src/core/audit.ts:21,28,53 sí equipara quince días a 15 días y cinco por ciento a 5 %. El problema es la unidad compartida o elíptica, por ejemplo cinco, 10 ó 15 por ciento solo enlaza la unidad con 15.
+
+- 2026-12-17T06:47:39Z `issue`: P3. bbcb9487 explica los cinco falsos positivos por no reconocer quince ni por ciento. src/core/audit.ts:21,28,53 sí equipara quince días a 15 días y cinco por ciento a 5 %. El problema es la unidad compartida o elíptica, por ejemplo cinco, 10 ó 15 por ciento solo enlaza la unidad con 15. [docs/evidencia/2026-12-16-medicion-diagnostica.md:257]

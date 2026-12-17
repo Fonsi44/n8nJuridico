@@ -254,8 +254,10 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   estar en la norma pero fuera del fragmento citado, que es lo que exige `audit.ts:67` (#0309). Los remedios son
   distintos. Las once retiradas reales no se pueden clasificar, porque no se guarda el texto retirado (`eval/run.ts:558`).
   Una sonda sin modelo de coord-chat (`tmp_codex/mesa/coordinador/a77-chat/sonda.cjs`) reproduce cinco falsos positivos
-  con la cita completa: la regla no reconoce números escritos con letra («quince» frente a «15 días») ni «por ciento»
-  frente a «%». El umbral y la
+  con la cita completa. Esta nota decía que la regla no reconoce números escritos con letra ni «por ciento», y era
+  incorrecto (#0311): `audit.ts:21,28,53` reconoce «quince días» y «cinco por ciento». Falla cuando la unidad es
+  compartida o elíptica: «diez días ni superior a quince», donde «quince» no lleva su propio «días», o «cinco, 10 ó 15
+  por ciento», donde «cinco» comparte el «por ciento». El umbral y la
   regla no se tocan en `main`: va como experimento, con los P0 medidos.
 - **`der-lsc-nueva-empresa` vuelve a dar P0:** en 2 de las 3 réplicas tras VERIFICADORC, frente a 0 de 5 antes. La
   sospecha de regresión sigue sin resolver y necesita el contraste de evidencia.
