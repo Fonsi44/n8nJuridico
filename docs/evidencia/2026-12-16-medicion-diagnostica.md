@@ -100,8 +100,9 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 
 - Se aplica la regla escrita antes: el lote se cortó por `verificador_invalido` y **no se relanza**. Lo siguiente es
   #0009. No hay terna válida ni orden de palancas. La cobertura de una réplica inválida no indica mejora.
-- Mismo instrumento: las 13 claves de cabecera coinciden con `4aaece4b`. Solo cambia `huellaConfiguracion`, porque
-  incluye `revisionGit` (`eval/run.ts:650-668`). El sello del embudo congelado (`acf17b76…`) no cambia.
+- Mismo instrumento: de las 13 claves de cabecera, 12 tienen el mismo valor que en `4aaece4b`; cambia `revisionGit`,
+  y por eso cambia `huellaConfiguracion`, que la incluye (`eval/run.ts:650-668`). Esta línea decía que coincidían las 13
+  y que solo cambiaba la huella, y era impreciso (A25-02). El sello del embudo congelado (`acf17b76…`) no cambia.
 - Embudo de la réplica inválida, solo descriptivo: fecha 2, norma 3, artículo 8, verificador 2 y auditoría 10.
 - **El arreglo no eliminó el error.** Van 3 errores en unos 600 casos, cada uno en un caso distinto (`turn-lrjsp-prorroga`,
   `sin-rgpd-captura` y `temp-lau-a38-octubre-ocho`). Aquí se decía «así que no depende del caso», y era incorrecto:

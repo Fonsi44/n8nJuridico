@@ -1,0 +1,17 @@
+{
+  "tarjeta": "A25-AUDITORIA",
+  "rama": "codex/auditoria-a25",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/auditoria-a25",
+  "base_oid": "f42a73e9867f571a942dbf4464585ea5273ae7aa",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 704,
+  "segundos_despierto": 704,
+  "lineas_diff": 0,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e345ddc45f503b1353c8e1d4ceb1e99f94a3ada7814d1a929939eeb7c3024e4c",
+  "fin_utc": "2026-12-17T01:44:32.069Z"
+}

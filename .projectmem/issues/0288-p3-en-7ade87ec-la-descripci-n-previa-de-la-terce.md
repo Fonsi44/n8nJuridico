@@ -1,0 +1,5 @@
+# #0288 P3. En 7ade87ec la descripción previa de la tercera terna atribuye bloqueo al desglose ausente. CACHED admite cache_creation nulo o ausente (anthropic.ts:222) y CUERPON exige filas para éxitos del asesor, excluido en esta terna (eval/run.ts:164). Aclarar al informar resultados sin modificar la regla sellada. Claude avisado 02:10:18.
+
+- 2026-12-17T01:22:52Z `issue`: P3. En 7ade87ec la descripción previa de la tercera terna atribuye bloqueo al desglose ausente. CACHED admite cache_creation nulo o ausente (anthropic.ts:222) y CUERPON exige filas para éxitos del asesor, excluido en esta terna (eval/run.ts:164). Aclarar al informar resultados sin modificar la regla sellada. Claude avisado 02:10:18. [docs/evidencia/2026-12-16-medicion-diagnostica.md:128]
+- 2026-12-17T01:27:05Z `fix`: 5fffefac aclara en el resultado que CACHED admite cache_creation ausente y CUERPON solo afecta al asesor excluido. Verificado en anthropic.ts:222 y eval/run.ts:164. Regla previa intacta.
+- 2026-12-17T01:45:18Z `fix`: Corregido en 5fffefac: el resultado de la tercera terna distingue CACHED (admite cache_creation ausente) de CUERPON (solo el asesor, excluido en la evaluación).

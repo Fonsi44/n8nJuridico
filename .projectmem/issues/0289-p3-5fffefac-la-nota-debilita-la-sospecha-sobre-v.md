@@ -1,0 +1,5 @@
+# #0289 P3. 5fffefac: la nota debilita la sospecha sobre VERIFICADORC por dos aprobados sin informar que no se repitieron las entradas de 51cfcc1d. En e4846168 sin-lrjsp-firmas no tuvo bloques ni veredicto y der-lsc-nueva-empresa no compartió ninguna de las ocho claves anteriores. Los aprobados describen el sistema completo, no contrastan la sospecha bajo igual evidencia de las líneas 114-119.
+
+- 2026-12-17T01:27:21Z `issue`: P3. 5fffefac: la nota debilita la sospecha sobre VERIFICADORC por dos aprobados sin informar que no se repitieron las entradas de 51cfcc1d. En e4846168 sin-lrjsp-firmas no tuvo bloques ni veredicto y der-lsc-nueva-empresa no compartió ninguna de las ocho claves anteriores. Los aprobados describen el sistema completo, no contrastan la sospecha bajo igual evidencia de las líneas 114-119. [docs/evidencia/2026-12-16-medicion-diagnostica.md:164]
+- 2026-12-17T01:34:23Z `fix`: 19a182e2 distingue las entradas de ambos casos. Comprobados cero bloques del primero y cero claves compartidas del segundo.
+- 2026-12-17T01:45:19Z `fix`: Corregido en 19a182e2: la sospecha de regresión queda sin resolver.

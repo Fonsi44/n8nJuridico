@@ -1,0 +1,3 @@
+# #0290 P3 A25-01: el embudo congelado confía en la huellaConfiguracion declarada; si un informe conserva una huella antigua tras cambiar el umbral o el precio, no detecta la mezcla. Añadir una verificación externa previa o versionarla en el siguiente instrumento, preservando el congelado.
+
+- 2026-12-17T01:44:53Z `issue`: P3 A25-01: el embudo congelado confía en la huellaConfiguracion declarada; si un informe conserva una huella antigua tras cambiar el umbral o el precio, no detecta la mezcla. Añadir una verificación externa previa o versionarla en el siguiente instrumento, preservando el congelado. [docs/evidencia/2026-12-16-embudo-replicas.py:69]
