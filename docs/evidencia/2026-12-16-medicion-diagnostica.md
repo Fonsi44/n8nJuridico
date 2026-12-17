@@ -543,3 +543,27 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   `pre-rgpd-acceso`). Una terna no podría mostrar su ganancia, así que no se gasta una solo en ella. Van primero la criba
   del verificador (el P0 es constante y es requisito de la beta) y CORTEARTICULOB (el artículo es la primera causa, 18),
   esta con su guarda.
+- **Completado (#0329, revisor):** en los 10 casos con historial, las indebidas son 1, 4 y 2 en la base y 2, 1 y 3 con
+  HECHOSE. El verificador llega como mucho a 830, 958 y 963 tokens, con 292 paradas en `end_turn` y ninguna inválida.
+  `sin-lph-acuerdo` r1 da P0 con `true` y unos `bloquesPrevios` distintos de los de las tres réplicas de SERIES, donde
+  daba `false`.
+
+## Criba F4-CRIBAVERIF (regla escrita antes de ejecutarla, 17/12)
+
+- Compara el texto y el esquema del verificador anteriores a `6772f137` con los actuales, ambos con tope de 4000, sobre
+  las entradas congeladas de coord-chat (`tmp_codex/salidas/mesa16/entradasV.json`, `66614f27…`): `sin-lsc-firma`,
+  `temp-lsc-capital-euro` y `turn-lsc-informacion`, con 10 rondas emparejadas y sin reintentos. Son 60 llamadas solo del
+  verificador, con un tope exacto de 0,8325 € (60 × 13 875 microeuros), reserva D3 por llamada y nunca durante una terna.
+  El contraste se atribuye al conjunto de texto y esquema, no al texto por separado.
+- Decide el **veredicto efectivo**, el que queda tras comprobar las referencias y la cita como hace el pipeline; el que
+  declara el modelo y las salidas inválidas se registran aparte. Una inválida no cuenta como `true` ni como `false`; con
+  más de 2 inválidas de un brazo en un caso, ese caso es no concluyente.
+- **(a) Contraste entre brazos en `sin-lsc-firma`:** el conjunto de C es la causa si el brazo anterior da `false` en 4 o
+  más de 10 **y** el actual en 1 o menos. Con una tasa del 50 % en el anterior, esto se cumple el 83 % de las veces; si
+  los dos brazos fueran iguales (un 10 % de `false`), el 1 %. El umbral que se fijó a las 11:40 en el canal (7 o más de
+  10) era incorrecto: antes de C el verificador dio `false` en 13 de 26, y con esa tasa 7 de 10 solo se alcanza el 17 %
+  de las veces. **(b)** El brazo anterior es apto solo si los dos casos de guarda siguen en `true` en 9 o más de 10.
+  **(c)** Con (a) y (b), el siguiente encargo es restaurar el texto y el esquema anteriores con el tope de 4000, medido
+  con su terna. Esa terna no puede exigir 0 de 3 en `sin-lsc-firma`: el P0 volvería a cerca de la mitad de las réplicas,
+  y decidirá con la causa «verificador». **(d)** Si falla (b), o el anterior da `false` en 1 o menos, se descarta
+  restaurar. Cualquier otro resultado es no concluyente: ni se restaura ni se descarta.
