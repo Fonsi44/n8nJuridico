@@ -289,7 +289,9 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **D con las tres réplicas:** el criterio de la réplica única, aplicado al mayor de los `tokens.maximo` del verificador
   y a la suma de sus `paradas`. Si el lote se corta, se aplica a las réplicas que existan. Si se activa la rama
   desbocada, manda sobre el orden de palancas.
-- **Para qué sirve:** las réplicas válidas del mismo commit ya varían cinco aciertos (39, 40, 44 y 44 de 75). Una terna
+- **Para qué sirve:** entre las réplicas válidas que comparten commit (las dos del 12/12) hay 4 aciertos de diferencia
+  (40 y 44 de 75). Esta línea decía que las cuatro válidas (39, 40, 44 y 44) eran del mismo commit, y era incorrecto:
+  39 es de `d6d2a5d3`, 44 de `72e990cc` y el par de 40 y 44 del 12/12 (coord-resto). Una terna
   posterior no se compara con esta para hablar de mejora; la mejora la acredita una comparación emparejada de control y
   variante. El orden de palancas solo decide qué experimento con gasto va primero; el paso cero del artículo, que no
   tiene gasto, termina en cualquier caso.
