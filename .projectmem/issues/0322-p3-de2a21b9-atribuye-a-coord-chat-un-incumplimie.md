@@ -1,0 +1,4 @@
+# #0322 P3. de2a21b9 atribuye a coord-chat un incumplimiento de la pausa durante r3. El canal de Claude declara TERMINADA a las 09:52:51 y los tres informes tienen esa hora. coord-chat avisa de ocupar índice a las 09:54:37 y d023fefb tiene ambas fechas 09:54:43 +0100, después del fin. El criterio #0312 figura a las 09:17:04.
+
+- 2026-12-17T09:08:04Z `issue`: P3. de2a21b9 atribuye a coord-chat un incumplimiento de la pausa durante r3. El canal de Claude declara TERMINADA a las 09:52:51 y los tres informes tienen esa hora. coord-chat avisa de ocupar índice a las 09:54:37 y d023fefb tiene ambas fechas 09:54:43 +0100, después del fin. El criterio #0312 figura a las 09:17:04. [docs/evidencia/2026-12-16-medicion-diagnostica.md:412]
+- 2026-12-17T09:13:54Z `fix`: 4f7ac0a2 rectifica atribución. Canal y mtime local r3 09:52:51, índice 09:54:37 y git 09:54:43. Commit posterior a la pausa.

@@ -409,9 +409,9 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 
 - Las tres réplicas son válidas (código 1). Las cabeceras y la huella coinciden, los dos lectores coinciden en `sha256`,
   `lote_valido`, `ausentes` y `peor`, y el comparador da rc 0. La terna arrancó a las 09:17:31; el criterio #0312 quedó
-  en el canal a las 09:17:08, antes. Durante r3 entró un commit de recibos de coord-chat (`d023fefb`, 09:54), sin código
-  (`git diff --name-only 305d1f25 d023fefb -- src/ eval/ tests/` vacío). Pasó el gancho dentro de la pausa, que lo
-  prohibía: se anota como incumplimiento. Coste: 0,58 €.
+  en el canal a las 09:17:08, antes. Después de la terna (que terminó a las 09:52:51) entró un commit de recibos de coord-chat (`d023fefb`,
+  09:54:43), sin código. Esta nota decía que entró durante r3 y que incumplía la pausa, y era incorrecto (#0322): fue
+  posterior al fin de la pausa. Coste: 0,58 €.
 - **Corrección:** uno de los cuatro candidatos congelados, `can-lgt-prescripcion-version-futura`, es un canario y no
   puede ganarse (aprobarlo invalida la réplica, `eval/judge.ts:251`). El criterio no excluía canarios, y era incorrecto
   (#0317): quedan 3 candidatos válidos.
