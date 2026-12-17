@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-HECHOSD",
+  "rama": "codex/f4-hechos-d",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-hechos-d",
+  "base_oid": "d0e7d28a59b2c55ea568c238d75c9dc7761be1e1",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1801,
+  "segundos_despierto": 1800,
+  "lineas_diff": 293,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "b34bc57088a98f400057ec84cff8ecff77c9bf4817631e186c8e13b66a6e889b",
+  "fin_utc": "2026-12-17T08:04:16.145Z"
+}
