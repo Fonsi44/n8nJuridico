@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-CRIBAVERIF",
+  "rama": "codex/f4-cribaverif",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-cribaverif",
+  "base_oid": "edafb109e131c9180c612519f53d8d07126f1b05",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1801,
+  "segundos_despierto": 1800,
+  "lineas_diff": 366,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "dc92d374f1ddf1861c95cf7b60bc49438166179bc2ea980dbd9e695432a67d83",
+  "fin_utc": "2026-12-17T11:24:41.551Z"
+}
