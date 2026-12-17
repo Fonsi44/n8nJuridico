@@ -118,3 +118,27 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   el cambio del prompt del verificador en `6772f137` (fragmento mínimo), pero una réplica no basta: el 12/12 hubo 4 P0
   en tres réplicas.
 - Coste real: 0,19 € (0,60 € entre las dos medidas del día).
+
+## Tercera terna (regla escrita antes de lanzarla, 17/12)
+
+- Se mide el HEAD de `main`. Desde `da02c3d6` cambiaron en `src/` y `eval/`:
+  - F4-DIAGNOSTICOD y F4-METADATOS: contadores por réplica y, en cada fallo del verificador, el motivo de parada y los
+    tokens;
+  - F4-METACELDA;
+  - F0-CUERPON y F0-CACHED, que bloquean el gasto si el desglose del proveedor falta o se contradice.
+- El instrumento no cambia: `eval/judge.ts`, `eval/cases/` y `eval/PRERREGISTRO.md` siguen sin cambios desde
+  `da02c3d6`. v1.1 (`7f80f13d…`), `juez-v3`, Haiku, la misma orden y el embudo congelado `acf17b76…`. El embudo se probó
+  con un informe que llevaba las claves nuevas.
+- **Objetivo:** conocer la causa de `verificador_invalido` y, si la terna sale válida, tener la línea base. Coste: unos
+  0,6 €, dentro del tope (D3). No se guarda la salida cruda.
+- **Dónde se lee la causa:** `eval/resultados/<lote>-r<n>.json`, en `diagnosticoVerificador` (JSON ilegible, esquema
+  inválido o indeterminado) y en `fallosVerificador` (motivo, parada y tokens de cada fallo).
+- **Qué se decide según lo que salga.** Un solo fallo es un dato, así que la tarjeta que se abra es una hipótesis:
+  - parada por tope de tokens: regla general del presupuesto de salida del verificador, para que el esquema quepa
+    siempre sin aflojar la validación;
+  - parada normal con JSON o esquema inválido: regla general del contrato entre el esquema pedido y el validado;
+  - dato ausente o indeterminado: guardar la salida cruda del verificador en un archivo local no versionado;
+  - error técnico por los bloqueos de gasto nuevos (CUERPON o CACHED): se revisan como posible regresión antes que nada;
+  - terna válida: el orden de las palancas sale de la regla de la «Segunda terna».
+- Cualquier corte se informa tal cual. No se relanza en el mismo commit; la siguiente medición va tras el arreglo que
+  indique la causa.
