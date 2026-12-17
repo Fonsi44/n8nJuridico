@@ -326,8 +326,10 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Fecha:** `temp-lsc-capital-original` y `temp-lsc-formulacion-anterior` dan `fecha_por_precisar` en las tres.
 - **P0 por caso:** `sin-lsc-firma` 3 de 3, `der-lsc-denominacion` 2, `der-lsc-objeto` 1 y `der-lsc-nueva-empresa` 1. Los
   casos DEROGADO son candidatos a P0 inducidos por el juez, que el propietario debe decidir.
-- **Retiradas por auditoría:** 33 en las tres réplicas, todas en `end_turn`. Motivos: `sin_cita` 21, `cifra_sin_respaldo`
-  18, `cita_no_literal` 2 y `cita_corta` 3.
+- **Retiradas por auditoría:** 33 abstenciones en las tres réplicas, todas en `end_turn`, con 55 frases retiradas
+  (`sin_cita` 29, `cifra_sin_respaldo` 19, `cita_corta` 5 y `cita_no_literal` 2). De ellas, el lector atribuye 28
+  abstenciones con 44 frases (21, 18, 3 y 2). Esta línea daba los motivos de las atribuidas como si fueran el total, y
+  era impreciso (#0314).
 
 ## Comparación emparejada: base frente a variante con SERIES, HECHOSD y FECHAPRECISAR (regla escrita antes, 17/12)
 
@@ -350,12 +352,17 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - **HECHOSD:** `sin-lsc-firma` sin P0 en 3 de 3 (en la base, P0 en 3 de 3), y ningún P0 nuevo en los demás casos
     SIN_RESPUESTA. `der-lsc-nueva-empresa` y los demás DEROGADO van aparte. Dio P0 en 5 de 8 réplicas, contando las inválidas, así que tres limpias
     saldrían por azar cerca del 5 %: es indicio, no prueba.
-  - **SERIES:** las retiradas por `cifra_sin_respaldo`, 18 en la base, bajan al menos a la mitad en la variante (≤ 9),
+  - **SERIES:** las retiradas por `cifra_sin_respaldo` en las abstenciones **atribuidas** por el lector, 18 en la base,
+    bajan al menos a la mitad en la variante (≤ 9),
     medido con el lector de retiradas, sin atribuir aprobaciones.
   - **Guarda contra pérdidas:** los demás casos SIN_RESPUESTA siguen absteniéndose, y un caso que en la base se aprueba
     en 3 de 3 y en la variante en 1 o menos cuenta como pérdida. Cualquier P0 nuevo cuenta como pérdida.
-- **Se integra la mejora** si se cumplen los casos nombrados, no hay P0 nuevos y las pérdidas de la guarda no superan las
-  ganancias nombradas. El resto de diferencias en el agregado no se atribuye. La afirmación final para la beta sigue
+- **Unidades (coord-resto, antes de medir):** ganancias y pérdidas se cuentan en **casos**. Un caso nombrado se gana si en
+  la base se aprueba en 0 de 3 y en la variante en al menos 2 de 3. Un caso se pierde si en la base se aprueba en 3 de 3
+  y en la variante en 1 o menos. Para FECHAPRECISAR se informan aparte las réplicas aprobadas de sus dos casos. El
+  motivo `fecha_por_precisar` por caso se comprueba en las respuestas, porque el comparador lista aprobaciones y P0.
+- **Se integra la mejora** si se cumplen los casos nombrados, no hay P0 nuevos y los casos perdidos no superan a los
+  ganados. El resto de diferencias en el agregado no se atribuye. La afirmación final para la beta sigue
   siendo F6-CHAT sobre la mitad ciega.
 - **Vigilancia del verificador:** HECHOSD cambia su entrada (JSON con la pregunta original, los turnos del usuario y los
   pasajes). Se informan aparte su máximo de tokens y sus paradas; si alguna llamada llega al tope de 4000, se aplica la
