@@ -20,7 +20,7 @@ import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeli
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
 import * as contrato from '../../src/pipeline/contrato';
 import type { EmitirEventoPipeline, EventoInstrumento, VersionPrevia } from '../../src/pipeline/contrato';
-import { createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
+import { abrirRetiradas, createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
 import { hoyEnMadrid } from '../../src/server/deps';
 import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
 import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
@@ -492,7 +492,9 @@ test('recompone la respuesta y sus evidencias al alcanzar exactamente el umbral 
   ] });
   const { deps, emit, complete, consulta, historicalPlan } = setupHistorical([draft, 'sin respaldo', segunda, tercera].join('\n'), salida);
   const text = `${draft}\n${tercera}`;
+  const limite = abrirRetiradas(emit);
   const result = await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.5 }, emit);
+  expect(limite.cerrar(result)).toBeUndefined();
   expect(result).toMatchObject({
     kind: 'answer', text, evidence: [{ ref: 'E1' }],
     audit: { finalText: text, failedRatio: 0.5, abstain: false },
@@ -505,8 +507,12 @@ test('recompone la respuesta y sus evidencias al alcanzar exactamente el umbral 
     { indice: 1, texto: segunda, citas: [{ refs: ['E2'], citas: ['«La presente Ley establece y regula las bases del régimen jurídico»'] }] },
     { indice: 2, texto: tercera, citas: [{ refs: ['E1'], citas: [`«${citaProrroga}»`] }] },
   ] });
-  expect(await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.49 }, emit))
-    .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  const inferior = abrirRetiradas(emit);
+  const final = await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.49 }, emit);
+  expect(final).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  expect(inferior.cerrar(final)).toStrictEqual({
+    origen: 'implicacion', frases: 4, retiradas: 2, motivos: { ...ceros, sin_marcador: 1, implicacion: 1 },
+  });
 });
 
 test.each([
@@ -1320,4 +1326,93 @@ test('resuelve una vez cada miembro del ensayo y solo los recorridos en el chat'
   } finally {
     resolver.mockRestore();
   }
+});
+
+const ceros = {
+  sin_marcador: 0, ref_inexistente: 0, no_vigente: 0, sin_cita: 0,
+  cita_no_literal: 0, cita_corta: 0, cifra_sin_respaldo: 0, implicacion: 0,
+};
+
+test.each([
+  { texto: 'PRIVADO', frases: 1, retiradas: 1, motivos: { ...ceros, sin_marcador: 1 } },
+  { texto: '«Cita PRIVADO inventada de longitud suficiente» [E1]', frases: 1, retiradas: 1,
+    motivos: { ...ceros, cita_no_literal: 1 } },
+  { texto: '', frases: 0, retiradas: 0, motivos: ceros },
+  { texto: `PRIVADO\n\n${draft}\nPRIVADO`, frases: 3, retiradas: 2, motivos: { ...ceros, sin_marcador: 2 } },
+  { texto: draft, frases: 1, retiradas: 0, motivos: ceros },
+])('capturar retiradas conserva la interfaz pública para "$texto"', async ({ texto, frases, retiradas, motivos }) => {
+  const script = (system: string) => system === PLANNER_SYSTEM ? JSON.stringify(plan) : texto;
+  const base = setup(script);
+  const control = await runQuestion(q, base.deps, base.emit);
+  const { deps, emit, complete, connector } = setup(script);
+  const propiedades = Object.getOwnPropertyDescriptors(emit);
+  const canal = abrirRetiradas(emit);
+  const final = await runQuestion(q, deps, emit);
+  const datos = canal.cerrar(final);
+  expect(Object.getOwnPropertyDescriptors(emit)).toStrictEqual(propiedades);
+  expect(Reflect.ownKeys(final)).toStrictEqual(Reflect.ownKeys(control));
+  expect(Object.getOwnPropertyDescriptors(final)).toStrictEqual(Object.getOwnPropertyDescriptors(control));
+  expect(JSON.stringify(final)).toBe(JSON.stringify(control));
+  expect(emit.mock.calls).toStrictEqual(base.emit.mock.calls);
+  expect(emit.mock.calls.at(-1)).toStrictEqual([{ type: 'auditing', sentences: frases }]);
+  // El delimitador de la evidencia incluye ocho dígitos aleatorios por redacción.
+  const llamadas = (mock: typeof complete) => JSON.stringify(mock.mock.calls, (clave, valor) =>
+    clave === 'content' && typeof valor === 'string'
+      ? valor.replace(/(<\/?evidencia id=")[0-9a-f]{8}">/gu, '$1ID">') : valor);
+  expect(llamadas(complete)).toBe(llamadas(base.complete));
+  for (const metodo of ['search', 'getMetadata', 'getFullText'] as const) {
+    expect(vi.mocked(connector[metodo]).mock.calls).toStrictEqual(vi.mocked(base.connector[metodo]).mock.calls);
+  }
+  if (texto === draft) {
+    expect(final.kind).toBe('answer');
+    expect(datos).toBeUndefined();
+  } else {
+    expect(final).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+    expect(datos).toStrictEqual({ origen: 'auditoria', frases, retiradas, motivos });
+    expect(JSON.stringify(datos)).not.toContain('PRIVADO');
+  }
+});
+
+test.each(['plan', 'implicacion', 'tecnico', 'invalida'])('retiradas ante %s', async caso => {
+  const { deps, emit, complete } = setup();
+  if (caso !== 'plan') complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(`${draft}\nPRIVADO`);
+  if (caso === 'invalida') complete.mockResolvedValueOnce('PRIVADO');
+  else complete.mockRejectedValueOnce(caso === 'tecnico'
+    ? new LlmUnavailableError('PRIVADO') : new LlmRefusalError('PRIVADO'));
+  const canal = abrirRetiradas(emit);
+  const final = await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 0.5 }, emit);
+  const datos = canal.cerrar(final);
+  expect(complete).toHaveBeenCalledTimes(caso === 'plan' ? 1 : 3);
+  if (caso === 'tecnico' || caso === 'invalida') {
+    expect(final).toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible' });
+    expect(datos).toBeUndefined();
+  } else {
+    expect(final).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+    expect(datos).toStrictEqual(caso === 'plan'
+      ? { origen: 'rechazo', frases: null, retiradas: null, motivos: null }
+      : { origen: 'rechazo', frases: 2, retiradas: 1, motivos: { ...ceros, sin_marcador: 1 } });
+    expect(JSON.stringify(datos)).not.toContain('PRIVADO');
+  }
+});
+
+test('cerrar con la redacción suspendida no transfiere sus retiradas a la reapertura', async () => {
+  const { deps, emit, complete } = setup();
+  const inicio = Promise.withResolvers<void>();
+  const redaccion = Promise.withResolvers<string>();
+  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockImplementationOnce(() => {
+    inicio.resolve();
+    return redaccion.promise;
+  });
+  const anterior = abrirRetiradas(emit);
+  const pendiente = runQuestion(q, deps, emit);
+  await inicio.promise;
+  expect(anterior.cerrar()).toBeUndefined();
+  const nueva = abrirRetiradas(emit);
+  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce('');
+  const actual = await runQuestion(q, deps, emit);
+  redaccion.resolve('PRIVADO');
+  const tardia = await pendiente;
+  expect(tardia).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
+  expect(anterior.cerrar(tardia)).toBeUndefined();
+  expect(nueva.cerrar(actual)).toStrictEqual({ origen: 'auditoria', frases: 0, retiradas: 0, motivos: ceros });
 });

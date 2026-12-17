@@ -12,9 +12,13 @@ import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, Prog
 import { comprobarImplicacion } from './implicacion';
 import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
+import { crearCanalRetiradas, type ColectorRetiradas } from './retiradas';
 import { selectBlocks } from './select';
 import { verificarEvidencia } from './verificador';
 
+const { abrir: abrirRetiradas, tomar: tomarRetiradas } = crearCanalRetiradas();
+export { abrirRetiradas };
+export type { DiagnosticoRetiradas } from './retiradas';
 export type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno };
 
 export interface EntradaOrden {
@@ -306,8 +310,10 @@ function abstainWithoutEvidence(state: SearchState, available: boolean): FinalAn
 
 async function auditarRespuesta(
   draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: EmitirEventoPipeline,
+  colector?: ColectorRetiradas,
 ): Promise<AuditResult | { kind: 'salida_invalida' }> {
   const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
+  colector?.auditoria(audit.sentences);
   emit({ type: 'auditing', sentences: audit.sentences.length });
   if (audit.abstain || deps.implicacion !== true) return audit;
 
@@ -315,6 +321,7 @@ async function auditarRespuesta(
   const resultado = await comprobarImplicacion(deps.llm, pregunta, aprobadas.map(({ text }) => text));
   if (resultado.kind === 'salida_invalida') return resultado;
   const conservadas = new Set(aprobadas.filter((_, indice) => !resultado.rechazadas.has(indice)));
+  colector?.implicacion(aprobadas.length - conservadas.size);
   const sentences = audit.sentences.filter(frase => frase.kind === 'removed' || conservadas.has(frase));
   const failedRatio = (audit.sentences.length - conservadas.size) / audit.sentences.length;
   const debeAbstenerse = conservadas.size === 0 || failedRatio > deps.failedRatioThreshold;
@@ -332,13 +339,23 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
   };
 }
 
-function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
+function abstenerPorAuditoria(state: SearchState, colector?: ColectorRetiradas): FinalAnswer {
+  const final = abstain(state, 'auditoria');
+  colector?.vincular(final);
+  return final;
+}
+
+function abstainOnError(error: unknown, state: SearchState, colector?: ColectorRetiradas): FinalAnswer {
   if (error instanceof ErrorOrdenArticulo) throw error;
   if (error instanceof BudgetExceededError) {
     return abstain(state, 'presupuesto', undefined, { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null });
   }
   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
-  if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
+  if (error instanceof LlmRefusalError) {
+    const final = abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
+    colector?.rechazo(final);
+    return final;
+  }
   const nombreError = error instanceof TypeError ? 'TypeError' : error instanceof Error ? 'Error' : '[omitido]';
   try {
     registrar('error_inesperado', { sitio: 'runQuestion', nombreError });
@@ -359,6 +376,7 @@ function huellaPlan(plan: SearchPlan | null) {
 export async function runQuestion(
   q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
 ): Promise<FinalAnswer> {
+  const colector = tomarRetiradas(emit);
   const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
   try {
     emit({ type: 'planning' });
@@ -384,12 +402,12 @@ export async function runQuestion(
       maxTokens: 4000,
       effort: deps.esfuerzoRedactor ?? 'medium',
     });
-    const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit);
+    const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit, colector);
     if ('kind' in audit) return abstain(state, 'llm_no_disponible', 'La comprobación de implicación devolvió una salida inválida.');
-    if (audit.abstain) return abstain(state, 'auditoria');
+    if (audit.abstain) return abstenerPorAuditoria(state, colector);
     return answer(audit, evidence);
   } catch (error) {
-    return abstainOnError(error, state);
+    return abstainOnError(error, state, colector);
   }
 }
 
