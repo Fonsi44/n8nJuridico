@@ -1,0 +1,703 @@
+diff --git a/eval/balance-articulo.ts b/eval/balance-articulo.ts
+new file mode 100644
+index 00000000..f2034e02
+--- /dev/null
++++ b/eval/balance-articulo.ts
+@@ -0,0 +1,235 @@
++// NUEVO-PORQUE: medir la réplica v4 por identidad después del cotejo externo de copia y eventos.
++import { isDeepStrictEqual, types } from 'node:util';
++import { z } from 'zod';
++import { parseIsoDate } from '../src/domain/types';
++import type { VersionPrevia } from '../src/pipeline/contrato';
++import { ErrorOrdenArticulo } from '../src/pipeline/run';
++import { exigir, huella, huellaJson, id } from './articulo';
++import { comprobarParArticulo, type TrazaArticulo } from './par-articulo';
++import { CaseSchema, type EvalCase } from './schema';
++
++type Par = { id: string; oro: readonly VersionPrevia[]; control: TrazaArticulo; articulo: TrazaArticulo };
++type Entrada = { casos: readonly EvalCase[]; pares: readonly Par[] };
++type Referencia = { id: string; version: VersionPrevia };
++
++const fecha = z.iso.date().transform(parseIsoDate);
++const versiones = z.array(z.strictObject({
++  normaId: id, blockId: id, idNorma: id, fechaVigencia: fecha, fechaPublicacion: fecha,
++  fechaReferencia: fecha, marcaFicha: id, huellaPasaje: huella,
++}));
++
++// El comprobador valida una copia interna. Impedir que otra lectura cambie los datos validados.
++function datosPlanos(x: unknown): void {
++  exigir(typeof x !== 'function');
++  if (x === null || typeof x !== 'object') return;
++  exigir(!types.isProxy(x));
++  const lista = Array.isArray(x);
++  exigir(Object.getPrototypeOf(x) === (lista ? Array.prototype : Object.prototype));
++  for (const k of Reflect.ownKeys(x)) {
++    if (lista && k === 'length') continue;
++    const d = Object.getOwnPropertyDescriptor(x, k)!;
++    exigir(typeof k === 'string' && d.enumerable);
++    exigir('value' in d);
++    datosPlanos(d.value);
++  }
++}
++
++function identidad(v: VersionPrevia) {
++  return JSON.stringify([v.normaId, v.blockId, v.idNorma, v.fechaVigencia, v.fechaPublicacion,
++    v.fechaReferencia, v.marcaFicha, v.huellaPasaje]);
++}
++
++function contrastarBloque(v: VersionPrevia, bolsas: TrazaArticulo['bolsas']) {
++  const b = bolsas.find(x => x.normaId === v.normaId);
++  if (!b) return;
++  exigir(v.marcaFicha === b.marcaFicha);
++  const miembro = b.bolsa.find(x => x.blockId === v.blockId);
++  if (!miembro) return;
++  const m = miembro.version;
++  exigir(m && m.idNorma === v.idNorma && m.huellaPasaje === v.huellaPasaje);
++  exigir(m.fechaVigencia === v.fechaVigencia && m.fechaPublicacion === v.fechaPublicacion);
++}
++
++function comprobarOro(oro: VersionPrevia[], bolsas: TrazaArticulo['bolsas'], referencia: string) {
++  const bloques = new Set<string>();
++  const fichas = new Map<string, string>();
++  for (const v of oro) {
++    exigir(v.fechaReferencia === referencia && v.fechaVigencia <= referencia);
++    const marca = fichas.get(v.normaId);
++    exigir(marca === undefined || marca === v.marcaFicha);
++    fichas.set(v.normaId, v.marcaFicha);
++    const clave = JSON.stringify([v.normaId, v.blockId]);
++    exigir(!bloques.has(clave));
++    bloques.add(clave);
++    contrastarBloque(v, bolsas);
++  }
++}
++
++// Cada bloque requiere una cita propia. Las citas adicionales pueden repetir bloque.
++function comprobarCitas(c: EvalCase, oro: VersionPrevia[]) {
++  const disponibles = new Map<string, number>();
++  for (const cita of c.citas_esperadas) {
++    const clave = JSON.stringify([cita.norma_id, cita.version_fecha_vigencia]);
++    disponibles.set(clave, (disponibles.get(clave) ?? 0) + 1);
++  }
++  const cubiertas = new Set<string>();
++  for (const v of oro) {
++    const clave = JSON.stringify([v.normaId, v.fechaVigencia]);
++    const cantidad = disponibles.get(clave) ?? 0;
++    exigir(cantidad > 0);
++    disponibles.set(clave, cantidad - 1);
++    cubiertas.add(clave);
++  }
++  exigir(cubiertas.size === disponibles.size);
++}
++
++const busquedaVacia = huellaJson({ source: 'boe', terms: '' });
++
++function comprobarBusqueda(t: TrazaArticulo, referencia: string) {
++  const utiles = t.busquedas.filter(h => h !== busquedaVacia).length;
++  exigir(t.candidatas.length <= Math.min(5, 3 * utiles));
++  for (const b of t.bolsas) {
++    exigir(b.refDate === referencia);
++    // Una bolsa por norma y fecha. Sin versión no hay texto que comparar.
++    const elegibilidad = new Map<string, boolean>();
++    for (const { blockId, version, elegible } of b.bolsa) {
++      exigir(blockId !== 'firma' && blockId !== 'preambulo');
++      if (!version) continue;
++      const previa = elegibilidad.get(version.huellaPasaje);
++      exigir(previa === undefined || previa === elegible);
++      elegibilidad.set(version.huellaPasaje, elegible);
++    }
++  }
++}
++
++function validarPar(c: EvalCase, par: Par) {
++  exigir(c.id === par.id);
++  // Coteja la base completa de ambos brazos y reconstruye cada selección con sus preferencias.
++  comprobarParArticulo(par.control, par.articulo);
++  const entrada = huellaJson({
++    question: c.pregunta,
++    history: (c.historial ?? []).map(({ role, content }) => ({ role, content })),
++  });
++  for (const t of [par.control, par.articulo]) {
++    exigir(t.huellaEntrada === entrada);
++    exigir(t.etapa === 'busqueda' && t.maxEvidence === 8);
++    comprobarBusqueda(t, c.fecha_referencia);
++    exigir(t.seleccion.every(v => v.fechaReferencia === c.fecha_referencia));
++  }
++  const oro = versiones.parse(par.oro);
++  comprobarOro(oro, par.control.bolsas, c.fecha_referencia);
++  return oro;
++}
++
++function resumen() {
++  return {
++    completos: [] as string[], parciales: [] as string[], sinAcierto: [] as string[],
++    conAlguna: [] as string[], conTodasLasNormas: [] as string[], incompletosConNormas: [] as string[],
++  };
++}
++
++function contar(r: ReturnType<typeof resumen>, caso: string, oro: VersionPrevia[], t: TrazaArticulo) {
++  const seleccion = new Set(t.seleccion.map(identidad));
++  const aciertos = oro.filter(v => seleccion.has(identidad(v))).length;
++  const completo = aciertos === oro.length;
++  const conNormas = oro.every(v => t.candidatas.includes(v.normaId));
++  if (completo) r.completos.push(caso);
++  else if (aciertos) r.parciales.push(caso);
++  else r.sinAcierto.push(caso);
++  if (aciertos) r.conAlguna.push(caso);
++  if (conNormas) r.conTodasLasNormas.push(caso);
++  if (conNormas && !completo) r.incompletosConNormas.push(caso);
++  return { seleccion, completo, conNormas };
++}
++
++function cambios() {
++  return { cambiosSeleccion: [] as string[], cambiosDesenlace: [] as string[] };
++}
++
++function estrato(c: EvalCase) {
++  if (c.canario) return 'canarios';
++  if (c.tipo === 'SIN_RESPUESTA' || c.tipo === 'DEROGADO') return 'negativos';
++  return 'ordinarios';
++}
++
++function movimientos() {
++  return {
++    recuperadas: [] as Referencia[], perdidas: [] as Referencia[],
++    conservadas: [] as Referencia[], ausentes: [] as Referencia[],
++  };
++}
++
++function clasificar(r: ReturnType<typeof movimientos>, caso: string, oro: VersionPrevia[],
++  control: Set<string>, articulo: Set<string>) {
++  for (const version of oro) {
++    const clave = identidad(version);
++    const antes = control.has(clave);
++    const ahora = articulo.has(clave);
++    const destino = antes ? (ahora ? r.conservadas : r.perdidas) : (ahora ? r.recuperadas : r.ausentes);
++    destino.push({ id: caso, version });
++  }
++}
++
++function validar({ casos, pares }: Entrada) {
++  exigir(Array.isArray(casos) && casos.length === 105);
++  exigir(Array.isArray(pares) && pares.length === 105);
++  const ids = new Set<string>();
++  const total = { canarios: 0, negativos: 0, ordinarios: 0 };
++  const lote: { par: Par; oro: VersionPrevia[]; grupo: ReturnType<typeof estrato> }[] = [];
++  for (const [i, original] of casos.entries()) {
++    const c = CaseSchema.parse(original);
++    exigir(c.id === original.id && !ids.has(c.id));
++    ids.add(c.id);
++    const par = pares[i]!;
++    const oro = validarPar(c, par);
++    const grupo = estrato(c);
++    total[grupo]++;
++    exigir(grupo === 'ordinarios' ? oro.length > 0 : oro.length === 0);
++    if (grupo === 'ordinarios') comprobarCitas(c, oro);
++    lote.push({ par, oro, grupo });
++  }
++  exigir(isDeepStrictEqual(total, { canarios: 5, negativos: 25, ordinarios: 75 }));
++  return lote;
++}
++
++function registrarCambios(r: ReturnType<typeof cambios>, { id, control, articulo }: Par) {
++  if (!isDeepStrictEqual(control.seleccion, articulo.seleccion)) r.cambiosSeleccion.push(id);
++  if (control.desenlace !== articulo.desenlace) r.cambiosDesenlace.push(id);
++}
++
++function calcular(entrada: Entrada) {
++  const excluidos = { canarios: cambios(), negativos: cambios() };
++  const control = resumen();
++  const articulo = resumen();
++  const referencias = movimientos();
++  const ganancias: string[] = [];
++  const perdidasCasos: string[] = [];
++  const gananciasConNormas: string[] = [];
++  for (const { grupo, par, oro } of validar(entrada)) {
++    if (grupo !== 'ordinarios') {
++      registrarCambios(excluidos[grupo], par);
++      continue;
++    }
++    const a = contar(control, par.id, oro, par.control);
++    const b = contar(articulo, par.id, oro, par.articulo);
++    clasificar(referencias, par.id, oro, a.seleccion, b.seleccion);
++    if (!a.completo && b.completo) {
++      ganancias.push(par.id);
++      if (a.conNormas) gananciasConNormas.push(par.id);
++    }
++    if (a.completo && !b.completo) perdidasCasos.push(par.id);
++  }
++  const saldo = ganancias.length - perdidasCasos.length;
++  const pasa = saldo > 0 && gananciasConNormas.length > 0 && referencias.perdidas.length === 0;
++  return { control, articulo, ...referencias, ...excluidos, ganancias, perdidasCasos, gananciasConNormas, saldo, pasa };
++}
++
++/** Un par inválido aborta la réplica. Solo un balance íntegro tiene un valor de pasa. */
++export function balanceArticulo(entrada: Entrada) {
++  try {
++    datosPlanos(entrada);
++    return calcular(entrada);
++  } catch {
++    throw new ErrorOrdenArticulo();
++  }
++}
+diff --git a/tests/eval/balance-articulo.test.ts b/tests/eval/balance-articulo.test.ts
+new file mode 100644
+index 00000000..f24e0307
+--- /dev/null
++++ b/tests/eval/balance-articulo.test.ts
+@@ -0,0 +1,456 @@
++// NUEVO-PORQUE: contrastar el balance v4 con pares sintéticos íntegros.
++import { expect, test, vi } from 'vitest';
++import { parseIsoDate } from '../../src/domain/types';
++import type { VersionPrevia } from '../../src/pipeline/contrato';
++import { ErrorOrdenArticulo } from '../../src/pipeline/run';
++import { huellaJson } from '../../eval/articulo';
++import type { TrazaArticulo } from '../../eval/par-articulo';
++import type { EvalCase } from '../../eval/schema';
++import { balanceArticulo } from '../../eval/balance-articulo';
++
++const fecha = parseIsoDate('2025-02-01');
++const inicio = parseIsoDate('2024-01-02');
++const normaId = 'N';
++const marcaFicha = 'ficha';
++const huella = huellaJson('sintética');
++
++function version(n: number, norma = normaId): VersionPrevia {
++  return {
++    normaId: norma, blockId: String(n), idNorma: 'origen', fechaVigencia: inicio,
++    fechaPublicacion: inicio, fechaReferencia: fecha, marcaFicha, huellaPasaje: huellaJson(n),
++  };
++}
++
++function caso(i: number): EvalCase {
++  return {
++    id: 'c' + i, version_esquema: '1.0', pregunta: 'privada ' + i,
++    tipo: i < 75 || (i >= 100 && i < 104) ? 'LITERAL' : i === 75 ? 'DEROGADO' : 'SIN_RESPUESTA',
++    fecha_referencia: fecha, canario: i >= 100,
++    respuesta_oro: { texto: 'privado', abstencion_esperada: i >= 75 },
++    respuesta_corrupta: 'privada', borrador_oro: 'privado', citas_esperadas: [],
++    terminos_clave: ['privado'],
++  };
++}
++
++// Una novena identidad puede entrar solo a costa de la octava.
++function brazo(c: EvalCase, lado: TrazaArticulo['brazo'], visitar: boolean, preferida?: number): TrazaArticulo {
++  const base: TrazaArticulo = {
++    brazo: lado, etapa: 'busqueda', maxEvidence: 8, huellaEntrada: huellaJson({ question: c.pregunta, history: [] }),
++    huellaPlan: huella, busquedas: [huella], candidatas: [], conTerminos: false, bolsas: [],
++    preferencias: [], consulta: null, seleccion: [], seleccionadas: 0, fin: 'normal', desenlace: 'abstencion',
++  };
++  if (!visitar) return base;
++  const orden = [1,2,3,4,5,6,7,8,9];
++  const bolsa = orden.map(n => ({
++    blockId: String(n), elegible: true, huellaRubrica: huella,
++    version: { idNorma: 'origen', fechaVigencia: inicio, fechaPublicacion: inicio, hasta: null, huellaPasaje: huellaJson(n) },
++  }));
++  const ids = preferida ? [String(preferida)] : [];
++  const posiciones = preferida ? [{
++    normaId, blockId: String(preferida), puesto: 1, parte: 1, huellaParte: huella, copiaDerogada: false,
++    marcaCopia: marcaFicha, vigenteDesde: inicio, vigenteHasta: null,
++    version: inicio + '~' + huellaJson(preferida).slice(0, 12),
++  }] : [];
++  const seleccion = preferida ? [preferida, ...orden.filter(n => n !== preferida)] : orden;
++  return {
++    ...base, candidatas: [normaId], conTerminos: true,
++    bolsas: [{ normaId, refDate: fecha, marcaFicha, copiaDerogada: false, anulada: false,
++      fechaDerogacion: null, huellaFicha: huella, bolsa }],
++    preferencias: lado === 'articulo' ? [{ normaId, ids }] : [],
++    consulta: lado === 'articulo' ? { huella, total: posiciones.length, posiciones } : null,
++    seleccion: seleccion.slice(0, 8).map(n => version(n)), seleccionadas: 8,
++    fin: 'busqueda', desenlace: 'corte',
++  };
++}
++
++function lote(cambios: Record<number, number> = { 0: 9 }) {
++  const casos = Array.from({ length: 105 }, (_, i) => caso(i));
++  const oros = [
++    [version(9)], [version(1)], [version(1), version(8), version(10)],
++    [version(8)], [version(1), version(9, 'otra')], [version(9)],
++  ];
++  const pares = casos.map((c, i) => {
++    const oro = oros[i] ?? (i < 75 ? [version(1)] : []);
++    c.citas_esperadas = oro.map(v => ({
++      norma_id: v.normaId, articulo: v.blockId, version_fecha_vigencia: inicio, fragmento_literal: 'privado',
++    }));
++    const visitar = i < oros.length || i >= 75;
++    return { id: c.id, oro, control: brazo(c, 'control', visitar), articulo: brazo(c, 'articulo', visitar, cambios[i]) };
++  });
++  return { casos, pares };
++}
++
++function ref(i: number, n: number, norma?: string) {
++  return { id: 'c' + i, version: version(n, norma) };
++}
++
++test('ganancia limpia, universos por brazo y partición exhaustiva por caso e identidad', () => {
++  const entrada = lote({ 0: 9, 75: 9, 100: 2, 104: 9 });
++  const antes = structuredClone(entrada);
++  const r = balanceArticulo(entrada);
++  expect(entrada).toEqual(antes);
++  const resto = entrada.casos.slice(6, 75).map(c => c.id);
++  const comunes = {
++    parciales: ['c2', 'c4'], conTodasLasNormas: ['c0','c1','c2','c3','c5'],
++  };
++  expect(r.control).toEqual({
++    ...comunes, completos: ['c1','c3'], sinAcierto: ['c0','c5', ...resto],
++    conAlguna: ['c1','c2','c3','c4'], incompletosConNormas: ['c0','c2','c5'],
++  });
++  expect(r.articulo).toEqual({
++    ...comunes, completos: ['c0','c1','c3'], sinAcierto: ['c5', ...resto],
++    conAlguna: ['c0','c1','c2','c3','c4'], incompletosConNormas: ['c2','c5'],
++  });
++  expect(r).toMatchObject({
++    pasa: true, saldo: 1, ganancias: ['c0'], perdidasCasos: [], gananciasConNormas: ['c0'],
++    canarios: { cambiosSeleccion: ['c100','c104'], cambiosDesenlace: [] },
++    negativos: { cambiosSeleccion: ['c75'], cambiosDesenlace: [] },
++  });
++  expect(r.recuperadas).toEqual([ref(0,9)]);
++  expect(r.perdidas).toEqual([]);
++  expect(r.conservadas).toEqual([ref(1,1), ref(2,1), ref(2,8), ref(3,8), ref(4,1)]);
++  expect(r.ausentes).toEqual([ref(2,10), ref(4,9,'otra'), ref(5,9), ...resto.map((_, i) => ref(i+6,1))]);
++  const todas = [...r.recuperadas, ...r.perdidas, ...r.conservadas, ...r.ausentes];
++  expect(todas).toHaveLength(entrada.pares.flatMap(p => p.oro).length);
++  expect(JSON.stringify(r)).not.toMatch(/privad|pregunta|huellaPlan|terminos|consulta|pasaje"/);
++});
++
++test('la pérdida de una referencia de un parcial que sigue parcial veta incluso una ganancia neta', () => {
++  const r = balanceArticulo(lote({ 0: 9, 2: 9 }));
++  expect(r).toMatchObject({ saldo: 1, ganancias: ['c0'], perdidasCasos: [], pasa: false });
++  expect(r.articulo.parciales).toEqual(r.control.parciales);
++  expect(r.perdidas).toEqual([ref(2,8)]);
++  expect(r.conservadas).toContainEqual(ref(3,8));
++});
++
++test('empate, pérdida de completo y compensación son balances válidos desfavorables', () => {
++  expect(balanceArticulo(lote({}))).toMatchObject({ saldo: 0, ganancias: [], perdidas: [], pasa: false });
++  expect(balanceArticulo(lote({ 3: 9 }))).toMatchObject({ saldo: -1, perdidasCasos: ['c3'], pasa: false });
++  expect(balanceArticulo(lote({ 0: 9, 3: 9 }))).toMatchObject({
++    saldo: 0, ganancias: ['c0'], perdidasCasos: ['c3'], perdidas: [ref(3,8)], pasa: false,
++  });
++});
++
++test('toda ganancia por permuta conserva las candidatas del control, incluso desde parcial', () => {
++  const entrada = lote({ 0: 9, 2: 9, 4: 9, 5: 9 });
++  entrada.pares[2]!.oro = [version(1), version(9)];
++  entrada.casos[2]!.citas_esperadas = [entrada.casos[1]!.citas_esperadas[0]!, entrada.casos[0]!.citas_esperadas[0]!];
++  const r = balanceArticulo(entrada);
++  expect(r.ganancias).toEqual(['c0','c2','c5']);
++  expect(r.gananciasConNormas).toEqual(r.ganancias);
++  for (const id of r.ganancias) expect(r.control.incompletosConNormas).toContain(id);
++  expect(r.articulo.parciales).toEqual(['c4']);
++  expect(r.saldo).toBe(3);
++  expect(r.pasa).toBe(true);
++});
++
++test('una bolsa visitada vacía cuenta como candidata y la vigencia puede empezar ese día', () => {
++  const entrada = lote();
++  const par = entrada.pares[6]!;
++  par.oro[0]!.fechaVigencia = fecha;
++  entrada.casos[6]!.citas_esperadas[0]!.version_fecha_vigencia = fecha;
++  for (const t of [par.control, par.articulo]) {
++    t.candidatas.push(normaId);
++    t.bolsas.push({ ...entrada.pares[0]!.control.bolsas[0]!, bolsa: [] });
++  }
++  par.articulo.preferencias.push({ normaId, ids: [] });
++  const r = balanceArticulo(entrada);
++  expect(r.control.incompletosConNormas).toContain('c6');
++  expect(r.articulo.sinAcierto).toContain('c6');
++  expect(r.ausentes).toContainEqual({ id: par.id, version: par.oro[0] });
++  entrada.casos[6]!.fecha_referencia = inicio;
++  par.oro[0]!.fechaReferencia = par.oro[0]!.fechaVigencia = inicio;
++  entrada.casos[6]!.citas_esperadas[0]!.version_fecha_vigencia = inicio;
++  expect(() => balanceArticulo(entrada)).toThrow(ErrorOrdenArticulo);
++});
++
++test('dos normas pueden compartir identificador de bloque con distintas fichas', () => {
++  const entrada = lote();
++  entrada.pares[4]!.oro[1]!.marcaFicha = 'otra ficha';
++  const r = balanceArticulo(entrada);
++  expect(r.control.parciales).toContain('c4');
++  expect(r.control.conTodasLasNormas).not.toContain('c4');
++});
++
++type Entrada = ReturnType<typeof lote>;
++
++const vacia = huellaJson({ source: 'boe', terms: '' });
++const util = huellaJson({ source: 'boe', terms: 'término' });
++
++function conCandidatas(busquedas: string[], cantidad: number) {
++  const e = lote();
++  const par = e.pares[6]!;
++  for (const t of [par.control, par.articulo]) {
++    t.busquedas = [...busquedas];
++    for (const normaId of 'ABCDEF'.slice(0, cantidad)) {
++      t.candidatas.push(normaId);
++      t.bolsas.push({ ...e.pares[0]!.control.bolsas[0]!, normaId, bolsa: [] });
++      if (t === par.articulo) t.preferencias.push({ normaId, ids: [] });
++    }
++  }
++  return e;
++}
++
++test.each([
++  { intentos: [huella], maximo: 3 },
++  { intentos: [vacia], maximo: 0 },
++  { intentos: [vacia, util], maximo: 3 },
++  { intentos: [util, util], maximo: 5 },
++  { intentos: [util, huella], maximo: 5 },
++])('c6 admite hasta $maximo candidatas para $intentos', ({ intentos, maximo }) => {
++  const e = conCandidatas(intentos, maximo);
++  expect(balanceArticulo(e)).toMatchObject({ pasa: true, saldo: 1 });
++  for (const t of [e.pares[6]!.control, e.pares[6]!.articulo]) expect(t.busquedas).toEqual(intentos);
++  expect(() => balanceArticulo(conCandidatas(intentos, maximo + 1))).toThrow(new ErrorOrdenArticulo());
++});
++
++test('c6 exige una sola marca de ficha incluso sin visitar la norma y con citas suficientes', () => {
++  const e = lote();
++  const citas = e.casos[6]!.citas_esperadas;
++  const otra = version(2);
++  e.pares[6]!.oro.push(otra);
++  citas.push({ ...citas[0]!, articulo: '2' });
++  expect(balanceArticulo(e)).toMatchObject({ pasa: true, saldo: 1 });
++  otra.marcaFicha = 'otra';
++  expect(() => balanceArticulo(e)).toThrow(new ErrorOrdenArticulo());
++});
++
++test.each(['firma', 'preambulo'])('excluye %s aun sin versión ni plaza en un canario', blockId => {
++  const e = lote();
++  const p = e.pares[104]!;
++  for (const t of [p.control, p.articulo]) {
++    Object.assign(t.bolsas[0]!.bolsa[8]!, { blockId, version: null, elegible: false });
++  }
++  expect(() => balanceArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('igual texto de la misma norma exige igual elegibilidad incluso tras la última plaza', () => {
++  const e = lote();
++  const p = e.pares[99]!;
++  for (const t of [p.control, p.articulo]) {
++    const bolsa = t.bolsas[0]!.bolsa;
++    bolsa[8]!.version!.huellaPasaje = bolsa[0]!.version!.huellaPasaje;
++    bolsa[8]!.version!.fechaVigencia = fecha;
++  }
++  expect(balanceArticulo(e).pasa).toBe(true);
++  for (const t of [p.control, p.articulo]) t.bolsas[0]!.bolsa[8]!.elegible = false;
++  expect(() => balanceArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('no mezcla elegibilidad entre normas ni infiere la ruta por los términos', () => {
++  const e = lote();
++  const p = e.pares[104]!;
++  for (const t of [p.control, p.articulo]) {
++    const b = t.bolsas[0]!;
++    const primero = b.bolsa[0]!;
++    t.candidatas.unshift('otra');
++    t.bolsas.unshift({ ...b, normaId: 'otra', anulada: true, huellaFicha: huellaJson('otra'),
++      bolsa: [{ ...primero, elegible: false }, { ...primero, blockId: '2', version: null, elegible: false }] });
++  }
++  p.articulo.preferencias.unshift({ normaId: 'otra', ids: [] });
++  expect(balanceArticulo(e).pasa).toBe(true);
++});
++
++test.each(['control', 'articulo'] as const)('contrasta la ficha y la selección de %s en el último excluido', lado => {
++  const cambiar: ((t: TrazaArticulo) => void)[] = [
++    t => { t.bolsas[0]!.huellaFicha = huellaJson('otra'); },
++    t => { t.bolsas[0]!.fechaDerogacion = '2030-01-01'; },
++    t => { t.bolsas[0]!.bolsa[8]!.huellaRubrica = huellaJson('otra'); },
++    t => { t.bolsas[0]!.bolsa[8]!.version!.hasta = '2030-01-01'; },
++    t => { t.seleccion[0]!.marcaFicha = 'otra'; },
++    t => { t.seleccion.reverse(); },
++    t => { t.preferencias.push({ normaId, ids: [] }); },
++  ];
++  for (const alterar of cambiar) {
++    const e = lote({ 0: 9, 104: 9 });
++    alterar(e.pares[104]![lado]);
++    expect(() => balanceArticulo(e)).toThrow(ErrorOrdenArticulo);
++  }
++});
++
++test('D32 P1 rechaza los dos brazos intercambiados entre c1 y c2 aun con ids y oros intactos', () => {
++  const e = lote({ 0: 9, 2: 9 });
++  expect(balanceArticulo(e).pasa).toBe(false);
++  const a = e.pares[1]!, b = e.pares[2]!;
++  for (const lado of ['control', 'articulo'] as const) {
++    [a[lado], b[lado]] = [b[lado], a[lado]];
++  }
++  expect(() => balanceArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('D32 P2 rechaza sustituir el oro de otra por la novena identidad de N en c4', () => {
++  const e = lote({ 4: 9 });
++  expect(balanceArticulo(e).pasa).toBe(false);
++  e.pares[4]!.oro[1] = version(9);
++  expect(() => balanceArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++function conHistorial(i: number) {
++  const e = lote();
++  const c = e.casos[i]!;
++  const history = Array.from({ length: 8 }, (_, j) => ({
++    role: j % 2 ? 'assistant' as const : 'user' as const, content: ' turno privado ' + j + ' ',
++  }));
++  c.historial = history.map(t => ({ content: t.content, role: t.role }));
++  c.pregunta = ' ¿Privada? ';
++  const firma = huellaJson({ question: c.pregunta, history });
++  e.pares[i]!.control.huellaEntrada = e.pares[i]!.articulo.huellaEntrada = firma;
++  return e;
++}
++
++test.each([0, 99, 104])('vincula pregunta e historial íntegros a los brazos del caso %i', i => {
++  const e = conHistorial(i);
++  expect(balanceArticulo(e).pasa).toBe(true);
++  const cambios: ((c: EvalCase) => void)[] = [
++    c => { c.historial![7]!.role = 'user'; },
++    c => { c.historial![6]!.content += 'x'; },
++    c => { c.historial!.reverse(); },
++    c => { c.historial![0]!.content = 'otro primer turno'; },
++    c => { c.historial![7]!.content = c.historial![7]!.content.trim(); },
++    c => { c.pregunta += 'x'; },
++    c => { c.pregunta = c.pregunta.trim(); },
++  ];
++  for (const cambiar of cambios) {
++    const copia = structuredClone(e);
++    cambiar(copia.casos[i]!);
++    expect(() => balanceArticulo(copia)).toThrow(ErrorOrdenArticulo);
++  }
++});
++
++test('entradas idénticas admiten la misma huella con historial ausente o vacío', () => {
++  const e = lote();
++  e.casos[1]!.historial = [];
++  e.casos[1]!.pregunta = e.casos[0]!.pregunta;
++  for (const lado of ['control', 'articulo'] as const) {
++    e.pares[1]![lado].huellaEntrada = e.pares[0]![lado].huellaEntrada;
++  }
++  expect(balanceArticulo(e).pasa).toBe(true);
++});
++
++test('varias citas por bloque, varios bloques por tupla y citas futuras en excluidos', () => {
++  const e = lote();
++  const citas = e.casos[2]!.citas_esperadas;
++  citas[0]!.articulo = 'artículo 37 bis';
++  citas.push({ ...citas[0]! });
++  for (const i of [75, 100, 104]) {
++    e.casos[i]!.citas_esperadas.push({ ...citas[0]!, version_fecha_vigencia: parseIsoDate('2031-02-01') });
++  }
++  const antes = structuredClone(e);
++  const r = balanceArticulo(e);
++  expect(r.conservadas.filter(v => v.id === 'c2')).toHaveLength(2);
++  expect(r.ausentes.filter(v => v.id === 'c2')).toHaveLength(1);
++  expect(e).toEqual(antes);
++});
++
++test('compara norma y vigencia juntas, sin depender del orden de las citas', () => {
++  const e = lote();
++  const citas = e.casos[4]!.citas_esperadas;
++  const otraFecha = parseIsoDate('2024-06-01');
++  e.pares[4]!.oro[1]!.fechaVigencia = otraFecha;
++  citas[1]!.version_fecha_vigencia = otraFecha;
++  citas.reverse();
++  expect(balanceArticulo(e).pasa).toBe(true);
++  citas[0]!.version_fecha_vigencia = inicio;
++  citas[1]!.version_fecha_vigencia = otraFecha;
++  expect(() => balanceArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('ni imprime ni expone datos privados ni cambia entradas al invalidar', () => {
++  const e = conHistorial(104);
++  const espias = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}));
++  try {
++    expect(JSON.stringify(balanceArticulo(e))).not.toMatch(/privad/i);
++    e.casos[104]!.pregunta += ' privada';
++    const antes = structuredClone(e);
++    expect(() => balanceArticulo(e)).toThrow(new ErrorOrdenArticulo());
++    expect(e).toEqual(antes);
++    for (const espia of espias) expect(espia).not.toHaveBeenCalled();
++  } finally {
++    for (const espia of espias) espia.mockRestore();
++  }
++});
++const alteraciones: [string, (e: Entrada) => void][] = [
++  ['id de par repetido con huella y oro correctos', e => { e.pares[104]!.id = e.pares[103]!.id; }],
++  ['identidad repetida aun con suficientes citas', e => {
++    e.pares[2]!.oro[1] = version(1);
++  }],
++  ['vigencia coincidente con cita pero discordante con bolsa', e => {
++    e.pares[1]!.oro[0]!.fechaVigencia = fecha;
++    e.casos[1]!.citas_esperadas[0]!.version_fecha_vigencia = fecha;
++  }],
++  ['vigencia futura aun con cita coincidente', e => {
++    const futura = parseIsoDate('2026-01-01');
++    e.pares[6]!.oro[0]!.fechaVigencia = futura;
++    e.casos[6]!.citas_esperadas[0]!.version_fecha_vigencia = futura;
++  }],
++  ['ordinario sin citas', e => { e.casos[74]!.citas_esperadas = []; }],
++  ['tupla sin oro', e => e.casos[1]!.citas_esperadas.push({ ...e.casos[4]!.citas_esperadas[1]! })],
++  ['tupla sin cita', e => e.casos[4]!.citas_esperadas.pop()],
++  ['vigencia de cita incorrecta', e => { e.casos[6]!.citas_esperadas[0]!.version_fecha_vigencia = fecha; }],
++  ['más bloques que citas en una tupla', e => e.casos[2]!.citas_esperadas.pop()],
++  ['sobran citas de otra norma pero faltan de N', e => {
++    e.pares[4]!.oro.push(version(9));
++    const citas = e.casos[4]!.citas_esperadas;
++    citas.push({ ...citas[1]! });
++  }],
++  ['faltan ambos', e => { e.casos.pop(); e.pares.pop(); }],
++  ['par extra', e => e.pares.push(e.pares[0]!)],
++  ['caso extra', e => e.casos.push(caso(105))],
++  ['hueco', e => { delete e.pares[3]; }],
++  ['casos y pares duplicados', e => { e.casos[1] = e.casos[0]!; e.pares[1] = e.pares[0]!; }],
++  ['par duplicado', e => { e.pares[1] = e.pares[0]!; }],
++  ['orden', e => e.pares.reverse()],
++  ['caso inválido', e => { e.casos[0]!.pregunta = ''; }],
++  ['canario pasa a negativo', e => { e.casos[104]!.canario = false; }],
++  ['canario pasa a ordinario', e => { e.casos[100]!.canario = false; e.pares[100]!.oro = [version(1)]; }],
++  ['negativo pasa a ordinario', e => { e.casos[75]!.tipo = 'LITERAL'; e.pares[75]!.oro = [version(1)]; }],
++  ['oro vacío', e => { e.pares[74]!.oro = []; }],
++  ['ordinario sin oro ni citas aunque coincidan los dos conjuntos vacíos', e => {
++    e.pares[74]!.oro = [];
++    e.casos[74]!.citas_esperadas = [];
++  }],
++  ['oro en canario', e => e.pares[104]!.oro.push(version(1))],
++  ['oro en negativo', e => e.pares[75]!.oro.push(version(1))],
++  ['oro repetido', e => e.pares[1]!.oro.push(version(1))],
++  ['dos versiones del mismo bloque fuera de bolsa', e => e.pares[6]!.oro.push({ ...version(1), idNorma: 'otra' })],
++  ['oro sin candidata con huella inválida', e => { e.pares[6]!.oro[0]!.huellaPasaje = 'privado'; }],
++  ['oro con texto', e => Object.assign(e.pares[6]!.oro[0]!, { texto: 'privado' })],
++  ['fecha de oro sin candidata', e => { e.pares[6]!.oro[0]!.fechaReferencia = inicio; }],
++  ['vigencia futura', e => { e.pares[6]!.oro[0]!.fechaVigencia = parseIsoDate('2026-01-01'); }],
++  ['marca de la norma sin bloque', e => { e.pares[2]!.oro[2]!.marcaFicha = 'otra'; }],
++  ['versión fuera de las ocho plazas', e => { e.pares[5]!.oro[0]!.idNorma = 'otra'; }],
++  ['sin versión en bolsa', e => {
++    for (const t of [e.pares[5]!.control, e.pares[5]!.articulo]) {
++      Object.assign(t.bolsas[0]!.bolsa[8]!, { version: null, elegible: false });
++    }
++  }],
++  ['plazas', e => { e.pares[6]!.control.maxEvidence = e.pares[6]!.articulo.maxEvidence = 7; }],
++  ['etapa', e => { e.pares[6]!.control.etapa = e.pares[6]!.articulo.etapa = 'completa'; }],
++  ['fecha de bolsa y selección del último excluido', e => { e.casos[104]!.fecha_referencia = inicio; }],
++  ['consulta del último excluido', e => { e.pares[104]!.articulo.consulta = null; }],
++  ['selección del último excluido', e => { e.pares[104]!.control.seleccion[0]!.blockId = 'otro'; }],
++  ['fecha de selección', e => { e.pares[104]!.articulo.seleccion[0]!.fechaReferencia = inicio; }],
++  ['par invocable', e => { e.pares[104] = Object.assign(() => null, e.pares[104]!); }],
++  ['método de selección sustituido', e => Object.assign(e.pares[0]!.articulo.seleccion, { map: () => [] })],
++  ['lista de casos impostora', e => { Object.assign(e, { casos: { ...e.casos, length: 105 } }); }],
++  ['dato oculto', e => Object.defineProperty(e.pares[0]!, 'extra', { value: 'privado' })],
++  ['símbolo', e => Object.assign(e.pares[0]!, { [Symbol()]: 'privado' })],
++  ['prototipo ajeno', e => Object.setPrototypeOf(e.pares[0]!, { extra: 'privado' })],
++  ['id normalizado', e => { e.casos[0]!.id = ' c0'; }],
++  ['lista de pares impostora', e => { Object.assign(e, { pares: { ...e.pares, length: 105 } }); }],
++  ['accesor', e => Object.defineProperty(e.pares[0]!, 'oro', { get: () => [version(9)] })],
++  ['proxy', e => { e.pares = new Proxy(e.pares, {}); }],
++];
++test.each(alteraciones)('invalida sin balance ni datos crudos por %s', (_, cambiar) => {
++  const entrada = lote();
++  cambiar(entrada);
++  expect(() => balanceArticulo(entrada)).toThrow(ErrorOrdenArticulo);
++});
++
++test.each(['idNorma', 'marcaFicha', 'fechaPublicacion', 'fechaVigencia', 'huellaPasaje'] as const)(
++  'invalida discordancia de %s con el bloque seleccionado', campo => {
++    const e = lote();
++    Object.assign(e.pares[1]!.oro[0]!, { [campo]: campo === 'huellaPasaje' ? huella : '2023-01-01' });
++    expect(() => balanceArticulo(e)).toThrow(ErrorOrdenArticulo);
++  },
++);
