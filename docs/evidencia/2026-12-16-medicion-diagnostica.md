@@ -485,7 +485,8 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Repreguntas (bloque 14, Opus):** se desglosan la cobertura y las indebidas en los 10 casos con historial, en las dos
   ternas, por el riesgo de repreguntas elípticas. Lo calcula coord-chat.
 - **HECHOSE, según su diff:** el verificador recibe ahora la pregunta original (`q.question`, en lugar de la pregunta
-  reformulada) y hasta los seis últimos turnos del usuario. Su instrucción añade que, si para decidir un caso concreto
+  reformulada) y los mensajes del usuario que haya entre los seis últimos de la conversación (`run.ts:393`; tres si
+  se alternan con el chat). Esta línea decía «los seis últimos turnos del usuario», y era impreciso (revisor). Su instrucción añade que, si para decidir un caso concreto
   falta un hecho necesario, responda false («falta hecho»), y que no exija hechos reales en preguntas generales.
 - **Qué se decide, escrito ya** (completado antes del lanzamiento, a petición del revisor y del advisor):
   - si falla la guarda, hay un P0 nuevo que decide o se cruza el suelo, coord-chat **revierte** `d1b6ad19`;
@@ -501,3 +502,44 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     aparcarla, se contrasta la tasa de P0 de `sin-lsc-firma` antes y después de `6772f137`, como hipótesis.
 - La cobertura agregada no se compara para hablar de mejora. Para la mejora acumulada frente al código sin cambios vale
   la regla ya escrita: las tres réplicas por encima de 48, con el mismo cotejo de contenido en los dos brazos.
+
+## Resultado de la terna de F4-HECHOSE (lote `16f93923`, commit `53c77c7e`, 17/12)
+
+| | Réplicas (aciertos de 75) | Suma | P0 | Indebidas | Citas | Técnicos |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Base SERIES `ea1bea78` | 58, 49, 45 | 152 | 7 (4 sin DEROGADO) | 53 | 100 % | 0 |
+| SERIES + HECHOSE `16f93923` | 51, 52, 49 | 152 | 5 (4 sin DEROGADO) | 59 | 100 % | 0 |
+
+- Las tres réplicas son válidas (código 1). Las cabeceras y la huella coinciden, los dos lectores coinciden en `sha256`,
+  `lote_valido`, `ausentes` y `peor`, y el comparador da rc 0. La terna terminó a las 11:27:57; el único commit
+  cercano, `5007f1a9` (11:29), es posterior. Coste: 0,56 €.
+- **Decisión, por la regla escrita antes: se revierte HECHOSE** (`4e4ad388` revierte `d1b6ad19`; el código queda igual
+  que en `305d1f25`, así que `ea1bea78` sigue siendo la base). Lo deciden dos condiciones independientes:
+  - `sin-lsc-firma` sigue con P0 en 3 de 3, y el verificador responde `true` las tres veces: HECHOSE no actúa donde
+    debía;
+  - la causa «verificador» del embudo suma 10 (4, 5 y 1), por encima del umbral de 7, frente a 2 en la base.
+
+  La guarda (0 perdidos de 36), el suelo y los P0 nuevos pasan, pero ninguna rama permite que eso salve el cambio.
+- Las tres réplicas superan 48, pero con un código que se revierte y sin el cotejo de contenido en los dos brazos: no
+  acredita ninguna mejora. Lo que queda en `main` es SERIES, cuya terna no cumple ese criterio (45). Visto a posteriori
+  y solo como indicio, 5 de las 6 réplicas con SERIES superan el máximo sin ella.
+- **Repreguntas (coord-chat):** en los 10 casos con historial, la base aprueba 8, 6 y 6, y HECHOSE 7, 8 y 6, sin P0 en
+  ninguno. Cambian `turn-lrjsp-prorroga` (de 2 a 0), `turn-lpac-silencio` (de 0 a 2) y `turn-rgpd-acceso` (de 2 a 3).
+- **F4-HECHOS queda aparcada:** E era su última letra.
+- **Hipótesis para el siguiente arreglo, sin causalidad demostrada.** Contando solo los informes v1.1 que traen
+  veredicto de `sin-lsc-firma`, por revisión (`git merge-base --is-ancestor 6772f137 <revisionGit>`):
+  - sin F4-VERIFICADORC, P0 en 11 de 26; en los 15 restantes, 13 son abstenciones con el verificador en `false` y 2 por
+    auditoría;
+  - con VERIFICADORC, P0 en 12 de 12: 9 de 9 con su texto y 3 de 3 con el de HECHOSE.
+
+  Antes de C el verificador respondía `false` a ese caso; desde C responde `true`. Pero HECHOSE ya dio la instrucción
+  explícita de «falta hecho» y el verificador siguió en `true`. **No se fija ningún candidato:** lo decide una criba del
+  verificador sobre ese caso, que compare el texto y el esquema anteriores (C cambió el motivo libre por una lista
+  cerrada) con los actuales, ambos con el tope de 4000. Debe hacer unas 10 repeticiones e incluir casos de guarda que
+  deban seguir en `true`. Pasa por el proveedor con reserva de gasto (D3) y su coste se estima antes. No corre durante
+  una terna. F4-VERIFPRUEBAS fija ese texto, así que el encargo debe tocar esa prueba.
+- **Qué se mide después.** SINCITA no tiene casos candidatos en la base: ninguno de los casos con retirada por
+  `sin_cita` en `ea1bea78` se aprueba en 0 de 3 (son `lit-et-forma`, `lit-et-vacaciones`, `lit-lsc-junta` y
+  `pre-rgpd-acceso`). Una terna no podría mostrar su ganancia, así que no se gasta una solo en ella. Van primero la criba
+  del verificador (el P0 es constante y es requisito de la beta) y CORTEARTICULOB (el artículo es la primera causa, 18),
+  esta con su guarda.
