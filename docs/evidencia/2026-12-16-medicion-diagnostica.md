@@ -228,3 +228,35 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - si sale válida y sin ningún `max_tokens`, lo siguiente es la terna de línea base, con su propia regla;
   - la cobertura y las demás métricas se informan juntas, como línea base nueva, sin compararlas para hablar de mejora.
 - Cualquier corte se informa tal cual y no se relanza en el mismo commit.
+
+## Resultado de la réplica única (lote `a77caa3b`, commit `72e990cc`, 17/12)
+
+| Réplica | Válida | Cobertura | Indebidas | Citas | P0 | Técnicos |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| r1 | sí (código 1) | 58,7 % (44/75) | 25 | 100 % (141/141) | 2 (`sin-lsc-firma`, `der-lsc-nueva-empresa`) | 0 |
+
+- Lectura fija: la huella de configuración se verifica y los tres lectores terminan con rc 0. La cabecera coincide con
+  `e4846168` salvo la revisión, y el `revisionGit` es el SHA guardado al lanzar. Durante la medición nadie integró ni
+  lanzó encargos: en el canal solo hubo lecturas y reservas de redacción, y no entró ningún commit.
+- **D no se ejercitó:** el máximo del verificador es 757 tokens (p50 107, p90 441, p99 757), con las 97 paradas en
+  `end_turn`. Como es ≤ 1000, la réplica no dice nada sobre D, y #0009 sigue abierta. Su texto visible es como mucho de
+  361 bytes, así que la cola de tokens es casi toda razonamiento, no el fragmento copiado.
+- **Ningún sitio paró por `max_tokens`.** Planificador: máximo 1483 de 2000 (es el margen más justo); redactor: 1989 de
+  4000. Sin ramas de presupuesto. La regla definitiva de presupuesto debe ser una sola para todos los sitios.
+- **Cobertura sin cambio medible:** las réplicas válidas hasta hoy dan 40, 44, 39 y 44 de 75.
+- **Embudo:** fecha 2, norma 2, artículo 11, verificador 2 y auditoría 8. Esta vez el artículo va primero, así que el
+  orden entre artículo y auditoría no es estable. Se mantiene la palanca del artículo, que ya está en marcha.
+- **Retiradas por auditoría** (lector de retiradas): las 8 terminan en `end_turn`, así que queda descartada la hipótesis
+  del borrador cortado. Motivos: `cifra_sin_respaldo` 11, `sin_cita` 3, `cita_no_literal` 1 y `cita_corta` 1. En 7 de
+  las 8 la evidencia estaba completa. Con el umbral de 0,3, un borrador de 2 o 3 frases no sobrevive a una sola retirada:
+  le pasa a 3 de los 6 casos «supera_umbral». Hipótesis para la palanca de retiradas: hay que saber si la regla de cifras
+  rechaza cifras que sí están en la norma o si el redactor las inventa, porque los remedios son opuestos. El umbral y la
+  regla no se tocan en `main`: va como experimento, con los P0 medidos.
+- **`der-lsc-nueva-empresa` vuelve a dar P0:** en 2 de las 3 réplicas tras VERIFICADORC, frente a 0 de 5 antes. La
+  sospecha de regresión sigue sin resolver y necesita el contraste de evidencia.
+- **Aclaraciones posteriores al sellado, antes del resultado** (#0304 y #0305): en esta CLI el BOE es local
+  (`src/server/deps.ts:59`) y no hay reintentos transitorios, así que la cota del programa es de 3,80 € y los 9,63 €
+  cubren conectores que sí reintentan. Y si se activan a la vez la rama desbocada y la terna, manda la desbocada (canal,
+  07:17:45). Coste real: 0,20 €.
+- **Siguiente paso:** la terna de línea base, con su propia regla comiteada antes. Necesita un lector de retiradas para
+  tres réplicas, probado junto al embudo congelado con este informe triplicado y sellado antes de lanzar.
