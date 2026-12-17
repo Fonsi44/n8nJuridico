@@ -400,7 +400,7 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - Esta terna puede mostrar si bajan las retiradas por cifras. Con 11 aciertos de ruido, no puede probar una subida de la
   cobertura agregada.
 
-## Resultado de la terna de F4-SERIES (lote `ea1bea78`, commit `305d1f25`, 17/12; veredicto pendiente)
+## Resultado de la terna de F4-SERIES (lote `ea1bea78`, commit `305d1f25`, 17/12)
 
 | | Réplicas (aciertos de 75) | Peor | P0 | Citas | Técnicos |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -435,10 +435,13 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Retiradas por cifra en las abstenciones atribuidas:** 18 frases en 10 casos en la base, frente a 9 frases en 6 casos
   con SERIES. Cumple el umbral (≤ 9), justo en el límite, y es un indicio sin atribución causal. La caída de `sin_cita`
   (10, 1 y 10 frente a 0, 2 y 3) no se atribuye a SERIES, porque varía mucho entre réplicas.
-- **Decisión: pendiente del dictamen del revisor.** Por ahora hay 1 caso ganado y 1 perdido por #0312, sin P0 que decida.
+- **Dictamen del revisor (10:02):** `pre-lsc-capital` y `temp-lsc-capital-euro` son errores de condición, sin serie ni
+  intervalo con unidad compartida (art. 4.1 LSC): no suman pérdidas por #0312. Se registran aparte, sin atribución causal.
+- **Decisión: SERIES se queda en `main`.** Hay 1 caso ganado y 1 perdido por #0312, sin pérdidas en la guarda y sin P0
+  que decida.
   La cobertura no se acredita como mejora (ruido de 11 aciertos), aunque dos de las tres réplicas superan el máximo sin
-  SERIES (48). El 45 de r3 incluye `lit-lau-anticipo`, que el juez aprueba y es erróneo. Hasta cerrar el veredicto, no
-  se integra en `main` ningún arreglo nuevo, aunque ya se puedan lanzar.
+  SERIES (48). El 45 de r3 incluye `lit-lau-anticipo`, que el juez aprueba y es erróneo. Con el veredicto cerrado, los
+  arreglos siguientes ya pueden integrarse, y cada uno se mide por separado.
 - **D se ejercitó y bastó:** el máximo del verificador es 1019, con todas las paradas en `end_turn` y `noDisponible` a 0.
   Van siete réplicas válidas seguidas sin error técnico.
 - **Orden de palancas en esta terna:** artículo 18 y auditoría 16. La diferencia es 2 (< 5), así que, por la regla, va
