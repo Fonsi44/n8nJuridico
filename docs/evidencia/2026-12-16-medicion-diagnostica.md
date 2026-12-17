@@ -142,3 +142,29 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - terna válida: el orden de las palancas sale de la regla de la «Segunda terna».
 - Cualquier corte se informa tal cual. No se relanza en el mismo commit; la siguiente medición va tras el arreglo que
   indique la causa.
+
+## Resultado de la tercera terna (lote `e4846168`, commit `7ade87ec`, 17/12)
+
+| Réplica | Válida | Cobertura | Indebidas | Citas | P0 | Técnicos |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| r1 | **no** | 64,0 % (48/75) | 19 | 100 % | 1 (`sin-lsc-firma`) | 1 (`der-lsc-denominacion`, `verificador_invalido`) |
+| r2 y r3 | no se ejecutaron | — | — | — | — | — |
+
+- **Causa de este fallo:** `diagnosticoVerificador` da 1 `json_ilegible`. En `fallosVerificador` consta
+  `stop_reason: max_tokens` con `output_tokens: 1000`: la salida se cortó en el tope y el JSON quedó incompleto. Es un
+  solo fallo y los tres anteriores no tienen este dato, así que no se extrapola a ellos.
+- **No se sabe todavía qué llenó los 1000 tokens.** Puede ser un tope justo o una salida desbocada, porque no se
+  registran los tokens de las verificaciones válidas. Tampoco se sabe si el esfuerzo (`effort: 'low'`,
+  `src/llm/anthropic.ts:44`) gasta parte del tope; hay que confirmarlo en la documentación oficial.
+- **Se aplica la rama del tope, como hipótesis:** la siguiente tarjeta es la regla general del presupuesto de salida
+  del verificador, sin aflojar la validación ni añadir reintentos. Antes debe registrar, por réplica, el máximo y los
+  percentiles de tokens de salida del verificador, sin texto. La rama del esquema queda aparcada. La rama de los bloqueos
+  de gasto no se activa, porque el único error técnico es del verificador. CACHED admite un `cache_creation` ausente
+  (`anthropic.ts:222`) y CUERPON solo afecta al asesor, que la evaluación no usa (`eval/run.ts:164`).
+- **La sospecha de regresión se debilita:** `sin-lrjsp-firmas` y `der-lsc-nueva-empresa`, que dieron P0 en `51cfcc1d`,
+  se aprueban aquí.
+- Van 4 réplicas inválidas de 7: 2 errores en unos 500 casos antes de VERIFICADORC y 2 en unos 200 después. No demuestra
+  que haya empeorado, ni lo descarta.
+- Embudo de la réplica inválida, solo descriptivo: fecha 2, norma 2, artículo 4, verificador 1 y auditoría 10.
+- Coste real: 0,20 €. La siguiente medición será de **una réplica** (`--replicas 1`), con su regla comiteada antes, para
+  leer el margen de tokens tras el arreglo; no otra terna para cazar un fallo raro.
