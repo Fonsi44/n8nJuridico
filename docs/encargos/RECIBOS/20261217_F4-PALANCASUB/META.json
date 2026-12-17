@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PALANCASUB",
+  "rama": "codex/f4-palancas-ub",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-palancas-ub",
+  "base_oid": "81931a8fdf192c7213727d3da04ff0c4faa1cc7c",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1019,
+  "segundos_despierto": 1019,
+  "lineas_diff": 894,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "23d5b82721cb2882220bcaa2ca6a4ecb4de90196097dcb9f8c10df8b469ff1f2",
+  "fin_utc": "2026-12-17T05:16:15.496Z"
+}
