@@ -1,0 +1,63 @@
+# F4-RETIRADASB · Contar frases retiradas en abstenciones sin cambiar la respuesta pública
+
+Complejidad: alta
+Carril: A
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+
+## Antecedentes
+
+Reparación acumulativa tras D32 NO de RETIRADAS, 17/12 03:12:20. Coordinación facilita desde el principal docs/encargos/RECIBOS/20261217_F4-RETIRADAS/codex.diff SHA256 61027727716a9f85ce2cf9517e841fe685009a361030df217fc1723a5df644ce, RESULTADO.md del recibo y tmp_codex/salidas/mesa16/F4-RETIRADAS.d32.md y sondaRet17.cjs. Comprueba identidad y compatibilidad. Recupera solo los cuatro archivos de código y pruebas permitidos del diff. Conserva el acumulado, trasladando pruebas de manipulación directa a instancias aisladas y convirtiendo la atribución indebida del test 91-109 en regresión negativa del canal real.
+
+#0009, petición 17/12 02:33:58 y división 02:34:52. Primera parte independiente de SITIOS. El informe de evaluación se conectará en F4-UNION. Lee src/core/audit.ts, src/pipeline/contrato.ts y run.ts, docs/conocimiento/paginas/metodo-evaluacion.md y trampas-encargos.md, docs/evidencia/2026-12-16-medicion-diagnostica.md (tercera terna), docs/DECISIONES.md (D3, D32, D33) y REVISION.md de docs/encargos/RECIBOS/20261216_F4-METAPRUEBAS. A las 02:35:22 la otra mesa contó 49 abstenciones etiquetadas auditoria sin los motivos de retirada. No infieras cortes ni atribuyas el rechazo a un modelo o sitio.
+
+Desde la primera orden y en cada shell ejecuta `export COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm_config_offline=true`. Solo almacén local acreditado del repositorio principal. No copies cachés de worktrees hermanos. Solo si es necesario instala con `pnpm install --offline --frozen-lockfile` y ese almacén. Sin caché acreditada suficiente, informa bloqueo (#0061). Sin red, proveedor real, credenciales ni gasto.
+
+## Lo que hay que hacer
+
+1. Conserva src/pipeline/retiradas.ts con NUEVO-PORQUE. Canal interno optativo exclusivamente para evaluación. Exporta únicamente desde src/pipeline/run.ts la apertura abrirRetiradas(emit: EmitirEventoPipeline) que devuelve { cerrar(final?: FinalAnswer): DiagnosticoRetiradas | undefined }. Usa un WeakMap privado con la identidad del emisor único por intento, sin invocarlo, envolverlo ni leer propiedades. En runQuestion toma una sola vez al inicio el colector interno de ese emisor, si lo hay, y pásalo por parámetros internos. Fuera de una apertura explícita no captures ni recorras nada adicional. Sin propiedades en respuestas o funciones, sin eventos, callbacks externos, estado global de última llamada, registros ni cambios públicos. Elimina la asociación al cerrar, incluso sin respuesta. Un cierre repetido, tardío o ajeno nunca recupera datos ni afecta otro ciclo. Si compiten dos aperturas o ejecuciones sobre la misma identidad viva, invalida la atribución. No reactives colectores viejos.
+2. Vincula dentro del colector el resumen con la identidad exacta de la abstención producida en runQuestion. Solo el primer cierre con esa misma respuesta puede devolverlo. Exporta el tipo DiagnosticoRetiradas, objeto exacto { origen, frases, retiradas, motivos }. origen es 'auditoria', 'implicacion' o 'rechazo'. motivos es un objeto de contadores enteros inicializados en cero con claves fijas sin_marcador, ref_inexistente, no_vigente, sin_cita, cita_no_literal, cita_corta, cifra_sin_respaldo e implicacion. Para rechazo anterior a auditDraft los tres campos de cifras y motivos son null, nunca ceros inventados. Conserva solo números y etiquetas cerradas, sin guardar respuesta en claro en la celda (usa identidad débil), frases, motivos libres, citas, errores, identificadores ni borrador.
+3. En auditarRespuesta tras auditDraft cuenta audit.sentences.length y cada removed por reason de la unión cerrada SentenceVerdict, sin retener textos ni releer el borrador. Una auditoría vacía da cero frases y cero retiradas. Si se abstiene aquí usa origen auditoria. Si se abstiene tras comprobarImplicacion válida usa origen implicacion. Añade a motivos.implicacion exactamente aprobadas.length - conservadas.size sin volver a contar las retiradas deterministas. retiradas suma los ocho motivos. No cuentes aprobadas omitidas al abstenerse ni uses failedRatio para reconstruir recuentos.
+4. Si el catch devuelve auditoria por LlmRefusalError, marca rechazo, sin deducirlo del mensaje. Si auditDraft ya terminó conserva sus recuentos, sin inventar rechazos de frases por implicación. Ningún otro resultado deja diagnóstico. Preserva el mismo error o retorno, orden de eventos y microtareas, llamadas, umbrales, juez, respuesta pública y contratos. Sin tocar eval, observación del proveedor, gasto ni ejecutar ensayos.
+
+5. En retiradas.ts exporta la factoría crearCanalRetiradas y tipos. Cada invocación crea su propio WeakMap y devuelve apertura y toma privadas de esa instancia. En run.ts instancia una sola vez a nivel de módulo y conserva allí la toma sin exportarla. Del canal real solo expón abrirRetiradas y el cierre de cada apertura. Ningún acceso externo a colectores reales, su prototipo compartido, vinculación, lectura, escritura o registro. Usa cierres léxicos para encapsular el estado. No basta ocultar en TypeScript ni marcar private. Un canal de prueba con el mismo emisor jamás interviene en el real. La toma interna solo entrega métodos de captura, nunca leer. Solo cerrar puede recuperar el resumen, una única vez.
+6. Cierre incluso prematuro, sin final, con clon o con identidad ajena y toda colisión de aperturas o tomas revocan también las referencias ya entregadas. Antes de recorrer frases, mirar propiedades, contar, vincular o almacenar comprueba vigencia de la captura. Tras invalidación no queda resumen accesible. Al cerrar un ciclo viejo no elimines otro, aunque reutilice el emisor. La finalización tardía de la primera ejecución nunca captura para la segunda.
+
+## Comprobación previa
+
+Repetí en memoria sondaRet17.cjs contra retiradas.ts del diff mediante typescript.transpileModule. Con una abstención anterior y sin ejecutar runQuestion, abrir, tomar, introducir una retirada y vincular permitieron obtener 1 en cerrar y otra vez 1 en leer. Después del cierre auditoria leyó una vez el getter kind. Deben ser imposibles la toma externa y la lectura directa del canal real y quedar cero accesos tras invalidar.
+
+
+
+En 19a182e2 ejecuté node --import tsx tmp_codex/mesa/redactor/retiradas-rojo.ts con runQuestion real y el conector de prueba de tests/pipeline/run.test.ts. Rc 1. Línea sin marcador y cita inventada devuelven auditoria con el mismo evento de una frase, vacío da cero. En los tres falta diagnosticoAuditoria en describirRespuesta. Aquí prueba en rojo la apertura interna ausente y la distinción de los dos motivos con los mismos casos. El informe seguirá pendiente hasta UNION.
+
+## Archivos que puedes tocar
+
+- src/pipeline/run.ts
+- src/pipeline/retiradas.ts
+- tests/pipeline/run.test.ts
+- tests/pipeline/retiradas.test.ts
+- tmp_codex/RESULTADO.md
+
+## Tests
+
+TDD. Comprueba las exportaciones efectivas de ambos módulos y la forma de la apertura real en JavaScript. Reproduce una respuesta previa real, abre después y prueba que ni el cierre ni una factoría ajena con el mismo emisor pueden atribuirle datos del canal real. Prueba también el positivo con runQuestion y su cierre auténtico sin interferencia de otra instancia. En canales aislados conserva la cobertura de nueve frases y ocho motivos. Retén una toma y usa getters espía después de cierre y de cada colisión, exige cero lecturas y sin escritura o vinculación tardía. Incluye ejecución suspendida, cierre anticipado, reapertura del mismo emisor y finalización tardía. En tests/pipeline/retiradas.test.ts verifica objetos exactos, los motivos cerrados, identidad errónea y clon, cierres sin final y repetidos, colisión, reuso tras cierre, entregas tardías y aislamiento intercalado. En tests/pipeline/run.test.ts compara runQuestion real con y sin captura, mismos eventos, claves propias, descriptores públicos, JSON y llamadas. Prueba los tres casos de la comprobación, repetición de motivo, éxito, error técnico, rechazo en plan y en implicación y salida de implicación inválida. En el caso de cuatro líneas existente cerca de :495 exige con umbral 0.49 cuatro frases, dos retiradas (una sin_marcador, otra implicacion), con 0.5 ninguna captura. Verifica ausencia de marcas sintéticas en los diagnósticos. No sustituyas estas pruebas de integración por dobles del canal.
+
+Conserva las pruebas acumuladas. Postgres efímero mediante el verificador. Toda prueba nueva que abra Pg exige `N8N_VERIFICAR=1` y `DATABASE_URL`. Cada orden por separado. Mantén siempre la cola compartida, también al reintentar. No abras otra cola local. Conserva gestor, permisos y todas las variables de la cola, incluidas `N8N_PESADO_DIR`, `N8N_PESADO_TITULAR` y `N8N_PESADO_PROCESOS`. Ante EPERM en context-mode, usa la terminal ordinaria autorizada y conserva salidas grandes en `tmp_codex/salidas/` para analizarlas con context-mode. Si sigue impidiendo verificar, indica el bloqueo en RESULTADO.
+
+```sh
+export COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm_config_offline=true GITHUB_ACTIONS=false N8N_LIVE=0
+test ! -e .env.local && test ! -L .env.local && test ! -e web/.env.local && test ! -L web/.env.local || exit 3
+timeout -k 8 280 node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm test tests/pipeline/run.test.ts tests/pipeline/retiradas.test.ts
+timeout -k 8 280 env GIT_DIR=/nonexistent pnpm verificar --sin-mutantes
+timeout -k 8 280 node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm mutar --mutate src/pipeline/retiradas.ts
+timeout -k 8 280 node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm mutar --mutate "src/pipeline/run.ts:1-200"
+git diff --check
+git diff --cached --check
+```
+
+
+Antes de mutar escribe RESULTADO provisional y actualiza cada tramo. Repite el rango sobre src/pipeline/run.ts sin huecos hasta última línea real, ajustando límites tras el diff. Subdivide si hace falta. Coteja inventario por posición, operador, reemplazo y multiplicidad. Excluye del numerador muertes solo por timeout, incluidos los agotados de Vitest contabilizados como Killed, manteniéndolos en denominador.
+
+## Aceptación
+
+Focal y verificación verdes. Mutación neta ≥ 85 % por fuente. En tmp_codex/RESULTADO.md incluye Bloqueado, Cambiado, Encontrado y Órdenes ejecutadas, rojo y verde, tiempos, rc, cobertura de tramos y límites de interpretación. No hagas commit. No pares a preguntar.
