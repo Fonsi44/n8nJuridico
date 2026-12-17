@@ -1,0 +1,64 @@
+# F4-PALANCASSC · Medir el saldo y las pérdidas por identidad en los pares de búsqueda
+
+Complejidad: alta
+Carril: A
+Skills: superpowers:test-driven-development, superpowers:verification-before-completion
+
+## Antecedentes
+
+Reparación acumulativa tras segundo NO, 17/12 03:28:42. Coordinación facilita desde el principal docs/encargos/RECIBOS/20261217_F4-PALANCASSB/codex.diff SHA256 5976525f31bf53b75b38635a9d2fdb3d1075fff422836586f40657ae177de791, RESULTADO.md del recibo, tmp_codex/salidas/mesa16/F4-PALANCASSB.d32.md, sondaSB17.ts y tmp_codex/mesa/coordinador/regla-qs17.md. Comprueba identidad y compatibilidad y recupera solo los dos archivos permitidos del diff. Conserva todas las regresiones incluidas las de la primera entrega. Corrige los datos imposibles de los positivos, convirtiendo también esos originales en negativos. Sin importar los otros encargos en curso.
+
+F4-PALANCAS, plan 5 fase 4. Solo desarrollo sintético tras fin de la pausa y comprobación a listo por coordinación. Exige versión 4 sellada de docs/evidencia/2026-12-14-cribado-articulo.md antes de trabajar. Sus apartados Universo, Paso cero, Comparación y Gasto fijan orden, cifras, denominadores y parada. Lee también docs/evidencia/2026-12-16-medicion-diagnostica.md, docs/DECISIONES.md (D3, D32, D33), docs/conocimiento/paginas/metodo-evaluacion.md y trampas-encargos.md del mismo directorio. Antecedentes #0180, eval/articulo.ts, eval/par-articulo.ts y eval/plan-congelado.ts. No ejecutes ensayos, no modifiques el juez, verificador, planificación ni búsqueda. Sin CLI de gasto, conexiones a servicios, bases reales, copias reales ni proveedores reales. Solo dobles inventados.
+
+Desde la primera orden y en cada shell ejecuta `export COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm_config_offline=true`. Solo almacén local acreditado del repositorio principal. No copies cachés de worktrees hermanos. Solo si es necesario instala con `pnpm install --offline --frozen-lockfile` y ese almacén. Sin caché acreditada suficiente, informa bloqueo (#0061). Sin red, proveedor real, credenciales ni gasto.
+
+## Lo que hay que hacer
+
+Conserva eval/balance-articulo.ts con NUEVO-PORQUE: y su prueba tests/eval/balance-articulo.test.ts. Valida las entradas en el límite de confianza. Ante datos incoherentes, invalida sin conclusión ni sustitución de casos. No registres texto, preguntas, términos, planes ni salidas crudas.
+
+1. Exporta balanceArticulo({ casos, pares }) puro. casos es la secuencia completa de EvalCase de eval/schema.ts. pares son { id, oro, control, articulo } en el mismo orden, con oro VersionPrevia[] verificado y deduplicado y los dos brazos TrazaArticulo de eval/par-articulo.ts. Opera después del cotejo externo con copia y eventos. No importa módulos nuevos de otros encargos. Valida 105 casos distintos, 105 pares únicos alineados, sin huecos ni extras y el reparto exacto de v4. Aparta primero los cinco canarios incluso si también son negativos, después los 25 SIN_RESPUESTA o DEROGADO. Exige oro no vacío en cada uno de los 75 restantes y vacío en los apartados. Exige en ambos brazos etapa busqueda, ocho plazas y fecha del caso en todas las bolsas y selecciones, también en oro. Llama a comprobarParArticulo para cada par, incluso excluidos. Ante incoherencia invalida sin devolver balance favorable ni parcial.
+2. Compara identidad por los ocho campos tipados de src/pipeline/contrato.ts:21-32 con tupla fija, asociada al caso. Rechaza duplicado de oro dentro del caso, no entre casos. Una versión discordante de un mismo bloque no cuenta como ausencia ordinaria. Para cada brazo devuelve completos, parciales (alguno sin todos), sinAcierto, conAlguna, conTodasLasNormas y de esos incompletos, todos como listas de id sin repetir. Candidatas visitadas se obtienen de candidatas, no de seleccion. Clasifica cada identidad exigida en recuperadas, perdidas, conservadas o ausentes mediante dos conjuntos. Publica { id, version } sin pasajes. Separa cambios de selección y desenlace por id de canarios y negativos sin incluirlos en ganancias.
+3. Devuelve además ganancias y perdidasCasos por id, saldo de completos, gananciasConNormas (incompleto con todas las normas candidatas en control a completo), y pasa booleano. Exige simultáneamente saldo > 0, gananciasConNormas no vacío y cero referencias acertadas que desaparecen, aunque fueran de un parcial y aunque haya aumento neto. Sin dictamen jurídico. Una selección no vigente se trata antes de esta función por el cotejo externo. No mezcles un par inválido con un resultado válido desfavorable.
+
+4. En validarPar de S vincula ambos brazos al caso en las 105 posiciones, incluidos canarios y negativos. Recalcula con huellaJson de eval/articulo.ts exactamente como crearBrazoArticulo en eval/par-articulo.ts:82, usando { question: c.pregunta, history: (c.historial ?? []).map(({ role, content }) => ({ role, content })) }. Compara con huellaEntrada de cada brazo. Sin trim, truncado, normalización, fecha ni campos extra. No exijas huellas distintas para preguntas e historiales iguales.
+5. Para cada ordinario exige igualdad en ambos sentidos entre los conjuntos de tuplas [norma_id, version_fecha_vigencia] de citas_esperadas y [normaId, fechaVigencia] del oro. Sin colisiones de concatenación ni comparación de columnas separadas. Un bloque puede respaldar varias citas y varios bloques compartir tupla. No puede haber más identidades de oro que citas en una misma tupla. Conserva la unicidad por identidad completa. Nunca equipares articulo con blockId ni normaId con idNorma. Excluidos con oro vacío mantienen su regla aunque tengan citas sintéticas. Estos controles necesarios no sustituyen a R, que coteja rúbrica, fragmento y versión completa contra la copia. Ante discrepancia lanza ErrorOrdenArticulo sin datos privados y sin saldo, ni siquiera desfavorable.
+
+Regla de segunda devolución. Antes de calcular nada valida simultáneamente todas las condiciones necesarias del productor observables en esta entrada, para ambos brazos, incluidos excluidos, sin plaza, inelegibles y oro no visitado. Ante contradicción invalida técnicamente sin datos privados. No corrijas entradas ni cambies firmas, v4 o denominadores. Una sola ficha por norma en cada caso, también entre bloques distintos del oro. Contrasta marcaFicha, fechas, versión y demás campos comunes entre todas las representaciones presentes. Con la misma norma, fecha y huella de texto de versión presente exige la misma elegibilidad, incluso entre bloques distintos. Ver src/core/vigencia.ts:27-50 y src/pipeline/run.ts:209-210,236-241. No equipares versiones ausentes por el mero null ni generalices entre normas. Ninguna bolsa puede contener firma ni preambulo. Para el límite de candidatas cuenta solo búsquedas potencialmente útiles. Según src/domain/types.ts, src/pipeline/run.ts:148-158 y eval/par-articulo.ts:93, conserva en la traza cada huellaJson({ source: 'boe', terms: '' }) pero exclúyela del multiplicador. Exige candidatas.length <= Math.min(5, 3 * utiles) incluso si hay cero útiles. Cuenta repeticiones de huellas no vacías. Prueba en ambos brazos una vacía sola con cero y una candidata, vacía más útil con tres y cuatro, y dos útiles incluso repetidas con cinco y seis. No supongas que una huella opaca acredita resultados. Conserva controles de unicidad, preferencias, selección y fechas.
+
+En comprobarOro, contrastarBloque y validarPar de SB aplica la regla incluso antes de la salida por norma ausente de las bolsas. Una segunda versión de otro bloque de la misma norma con otra marcaFicha invalida aunque ambas citas encajen. En las 105 posiciones comprueba los dos sentidos del vínculo oro y citas y ambas trazas completas antes de saldo o pérdidas. Contrasta la base y sus preferencias y selección según eval/par-articulo.ts y src/pipeline/run.ts. No atribuyas a la variante la obligación de conservar el orden final de control. Sin ordinales de copia no inventes la ruta ni el orden. El cotejo que requiere copia o plan queda para R y el ensamblaje.
+
+## Comprobación previa
+
+Repetí en memoria con node -r tsx/cjs y typescript.transpileModule la fuente del diff y la sonda de la segunda devolución, rc 1 ante aceptación. En sondaSB17.ts, añade al par de c6 en ambos brazos cuatro candidatas con bolsas vacías para una búsqueda, con preferencias correspondientes, o añade al oro otro bloque con marcaFicha distinta de la misma norma y su cita correspondiente. En ambos casos SB devolvió pasa true y saldo +1. Deben invalidar antes del recuento.
+
+## Archivos que puedes tocar
+
+- eval/balance-articulo.ts
+- tests/eval/balance-articulo.test.ts
+- tmp_codex/RESULTADO.md
+
+## Tests
+
+TDD. Reproduce las dos aceptaciones indebidas, incluso con norma no visitada, y controles con marca común, tres candidatas en una búsqueda y cinco en dos. Prueba cuatro en una, seis en dos, firma y preambulo, contradicción de elegibilidad con la misma huella, metadatos de ficha y selección divergentes en cada brazo, incluido excluido sin impacto en el saldo.
+
+Conserva las pruebas anteriores. Añade ambos rojos exactos. Con historial no vacío prueba alteraciones de role, content, orden, primer turno anterior a los seis últimos, pregunta y espacios, también en excluidos. Ausente y [] equivalen. Prueba falta y exceso de tuplas, vigencia equivocada, fechas cruzadas entre normas, exceso de identidades para una cita, citas repetidas para un bloque, bloques distintos con misma tupla y suficientes citas, artículo distinto del id interno y canario con cita futura. Comprueba que ni se alteran entradas ni se imprimen datos privados.
+
+Mantén el contrato de S. Crea 105 casos sintéticos con pares íntegros, sin simular comprobarParArticulo. Contrasta ganancia limpia con la misma ganancia más pérdida de una referencia de un parcial que sigue parcial, empate, pérdida de completo y referencia compartida entre casos. Prueba que toda ganancia legítima de completo ya tenía sus normas candidatas, sin fabricar pares imposibles para saltarse esa invariante. Prueba controles de orden, duplicado, reparto, canario negativo, candidato ausente, exclusiones, fecha y versión alteradas, consulta y selección manipuladas en el último excluido. Verifica las cuatro listas y conservación de totales.
+
+Conserva las pruebas acumuladas. Postgres efímero mediante el verificador. Toda prueba nueva que abra Pg exige `N8N_VERIFICAR=1` y `DATABASE_URL`. Cada orden por separado. Mantén siempre la cola compartida, también al reintentar. No abras otra cola local. Conserva gestor, permisos y todas las variables de la cola, incluidas `N8N_PESADO_DIR`, `N8N_PESADO_TITULAR` y `N8N_PESADO_PROCESOS`. Ante EPERM en context-mode, usa la terminal ordinaria autorizada y conserva salidas grandes en `tmp_codex/salidas/` para analizarlas con context-mode. Si sigue impidiendo verificar, indica el bloqueo en RESULTADO.
+
+```sh
+export COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm_config_offline=true GITHUB_ACTIONS=false N8N_LIVE=0
+test ! -e .env.local && test ! -L .env.local && test ! -e web/.env.local && test ! -L web/.env.local || exit 3
+timeout -k 8 280 node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm test tests/eval/balance-articulo.test.ts tests/eval/par-articulo.test.ts tests/eval/plan-congelado.test.ts
+timeout -k 8 280 env GIT_DIR=/nonexistent pnpm verificar --sin-mutantes
+timeout -k 8 280 node herramientas/verificar.mjs producto env GIT_DIR=/nonexistent pnpm mutar --mutate eval/balance-articulo.ts
+git diff --check
+git diff --cached --check
+```
+
+Si necesitas tramos, cubre toda la fuente sin huecos con el mismo focal y cola. Coteja inventario por posición, operador, reemplazo y multiplicidad. Excluye del numerador muertes solo por timeout, manteniendo agotados en denominador.
+
+## Aceptación
+
+Focal y verificación verdes. Mutación neta ≥ 85 % por fuente con inventario no vacío. En tmp_codex/RESULTADO.md incluye Bloqueado, Cambiado, Encontrado y Órdenes ejecutadas, rojo y verde, tiempos, rc, límites y conciliación de archivos. Ninguna prueba sintética acredita mejora jurídica ni autoriza medición. No hagas commit. No pares a preguntar.

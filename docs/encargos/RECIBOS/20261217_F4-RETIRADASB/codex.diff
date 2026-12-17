@@ -1,0 +1,517 @@
+diff --git a/src/pipeline/retiradas.ts b/src/pipeline/retiradas.ts
+new file mode 100644
+index 00000000..4e946d25
+--- /dev/null
++++ b/src/pipeline/retiradas.ts
+@@ -0,0 +1,99 @@
++// NUEVO-PORQUE: medir retiradas en evaluación sin incorporar el borrador ni el diagnóstico al contrato público.
++import type { SentenceVerdict } from '../core/audit';
++import type { EmitirEventoPipeline, FinalAnswer } from './contrato';
++
++type Motivo = Extract<SentenceVerdict, { kind: 'removed' }>['reason'] | 'implicacion';
++type Recuento = {
++  origen: 'auditoria' | 'implicacion' | 'rechazo';
++  frases: number;
++  retiradas: number;
++  motivos: Record<Motivo, number>;
++};
++export type DiagnosticoRetiradas = Recuento
++  | { origen: 'rechazo'; frases: null; retiradas: null; motivos: null };
++
++export interface ColectorRetiradas {
++  auditoria(frases: readonly SentenceVerdict[]): void;
++  implicacion(cantidad: number): void;
++  vincular(final: FinalAnswer): void;
++  rechazo(final: FinalAnswer): void;
++}
++
++interface Ciclo {
++  tomar(): ColectorRetiradas | undefined;
++  revocar(): void;
++}
++
++export function crearCanalRetiradas() {
++  const abiertos = new WeakMap<EmitirEventoPipeline, Ciclo>();
++
++  function abrir(emit: EmitirEventoPipeline) {
++    const previo = abiertos.get(emit);
++    if (previo) {
++      previo.revocar();
++      return { cerrar: () => undefined };
++    }
++
++    let tomada = false;
++    let recuento: Recuento | undefined;
++    let entregas: WeakMap<FinalAnswer, DiagnosticoRetiradas> | undefined = new WeakMap();
++
++    function revocar() {
++      entregas = undefined;
++      recuento = undefined;
++    }
++
++    const captura: ColectorRetiradas = {
++      auditoria(frases) {
++        if (!entregas) return;
++        const motivos = {
++          sin_marcador: 0, ref_inexistente: 0, no_vigente: 0, sin_cita: 0,
++          cita_no_literal: 0, cita_corta: 0, cifra_sin_respaldo: 0, implicacion: 0,
++        };
++        let retiradas = 0;
++        for (const frase of frases) {
++          if (frase.kind === 'removed') {
++            motivos[frase.reason]++;
++            retiradas++;
++          }
++        }
++        recuento = { origen: 'auditoria', frases: frases.length, retiradas, motivos };
++      },
++      implicacion(cantidad) {
++        if (!recuento) return;
++        recuento.origen = 'implicacion';
++        recuento.motivos.implicacion = cantidad;
++        recuento.retiradas += cantidad;
++      },
++      vincular(final) {
++        if (recuento) entregas?.set(final, recuento);
++      },
++      rechazo(final) {
++        entregas?.set(final, recuento
++          ? { ...recuento, origen: 'rechazo' }
++          : { origen: 'rechazo', frases: null, retiradas: null, motivos: null });
++      },
++    };
++
++    const ciclo: Ciclo = {
++      revocar,
++      tomar() {
++        if (tomada) revocar();
++        tomada = true;
++        return entregas && captura;
++      },
++    };
++    abiertos.set(emit, ciclo);
++    return {
++      cerrar(final?: FinalAnswer): DiagnosticoRetiradas | undefined {
++        if (abiertos.get(emit) !== ciclo) return;
++        abiertos.delete(emit);
++        const datos = final && entregas?.get(final);
++        revocar();
++        return datos;
++      },
++    };
++  }
++
++  return { abrir, tomar: (emit: EmitirEventoPipeline) => abiertos.get(emit)?.tomar() };
++}
+diff --git a/src/pipeline/run.ts b/src/pipeline/run.ts
+index e1866bc7..7715e72c 100644
+--- a/src/pipeline/run.ts
++++ b/src/pipeline/run.ts
+@@ -12,9 +12,13 @@ import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, Prog
+ import { comprobarImplicacion } from './implicacion';
+ import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
+ import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
++import { crearCanalRetiradas, type ColectorRetiradas } from './retiradas';
+ import { selectBlocks } from './select';
+ import { verificarEvidencia } from './verificador';
+ 
++const { abrir: abrirRetiradas, tomar: tomarRetiradas } = crearCanalRetiradas();
++export { abrirRetiradas };
++export type { DiagnosticoRetiradas } from './retiradas';
+ export type { FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno };
+ 
+ export interface EntradaOrden {
+@@ -306,8 +310,10 @@ function abstainWithoutEvidence(state: SearchState, available: boolean): FinalAn
+ 
+ async function auditarRespuesta(
+   draft: string, pregunta: string, evidence: Evidence[], deps: RunDeps, emit: EmitirEventoPipeline,
++  colector?: ColectorRetiradas,
+ ): Promise<AuditResult | { kind: 'salida_invalida' }> {
+   const audit = auditDraft(draft, evidence, { failedRatioThreshold: deps.failedRatioThreshold });
++  colector?.auditoria(audit.sentences);
+   emit({ type: 'auditing', sentences: audit.sentences.length });
+   if (audit.abstain || deps.implicacion !== true) return audit;
+ 
+@@ -315,6 +321,7 @@ async function auditarRespuesta(
+   const resultado = await comprobarImplicacion(deps.llm, pregunta, aprobadas.map(({ text }) => text));
+   if (resultado.kind === 'salida_invalida') return resultado;
+   const conservadas = new Set(aprobadas.filter((_, indice) => !resultado.rechazadas.has(indice)));
++  colector?.implicacion(aprobadas.length - conservadas.size);
+   const sentences = audit.sentences.filter(frase => frase.kind === 'removed' || conservadas.has(frase));
+   const failedRatio = (audit.sentences.length - conservadas.size) / audit.sentences.length;
+   const debeAbstenerse = conservadas.size === 0 || failedRatio > deps.failedRatioThreshold;
+@@ -332,13 +339,23 @@ function answer(audit: AuditResult, evidence: Evidence[]): FinalAnswer {
+   };
+ }
+ 
+-function abstainOnError(error: unknown, state: SearchState): FinalAnswer {
++function abstenerPorAuditoria(state: SearchState, colector?: ColectorRetiradas): FinalAnswer {
++  const final = abstain(state, 'auditoria');
++  colector?.vincular(final);
++  return final;
++}
++
++function abstainOnError(error: unknown, state: SearchState, colector?: ColectorRetiradas): FinalAnswer {
+   if (error instanceof ErrorOrdenArticulo) throw error;
+   if (error instanceof BudgetExceededError) {
+     return abstain(state, 'presupuesto', undefined, { sitio: 'gasto', clase: 'presupuesto_agotado', estadoHttp: null });
+   }
+   if (error instanceof LlmUnavailableError) return abstain(state, 'llm_no_disponible', undefined, error.causa);
+-  if (error instanceof LlmRefusalError) return abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
++  if (error instanceof LlmRefusalError) {
++    const final = abstain(state, 'auditoria', 'El modelo rechazó redactar la respuesta.');
++    colector?.rechazo(final);
++    return final;
++  }
+   const nombreError = error instanceof TypeError ? 'TypeError' : error instanceof Error ? 'Error' : '[omitido]';
+   try {
+     registrar('error_inesperado', { sitio: 'runQuestion', nombreError });
+@@ -359,6 +376,7 @@ function huellaPlan(plan: SearchPlan | null) {
+ export async function runQuestion(
+   q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
+ ): Promise<FinalAnswer> {
++  const colector = tomarRetiradas(emit);
+   const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
+   try {
+     emit({ type: 'planning' });
+@@ -384,12 +402,12 @@ export async function runQuestion(
+       maxTokens: 4000,
+       effort: deps.esfuerzoRedactor ?? 'medium',
+     });
+-    const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit);
++    const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit, colector);
+     if ('kind' in audit) return abstain(state, 'llm_no_disponible', 'La comprobación de implicación devolvió una salida inválida.');
+-    if (audit.abstain) return abstain(state, 'auditoria');
++    if (audit.abstain) return abstenerPorAuditoria(state, colector);
+     return answer(audit, evidence);
+   } catch (error) {
+-    return abstainOnError(error, state);
++    return abstainOnError(error, state, colector);
+   }
+ }
+ 
+diff --git a/tests/pipeline/retiradas.test.ts b/tests/pipeline/retiradas.test.ts
+new file mode 100644
+index 00000000..9b615833
+--- /dev/null
++++ b/tests/pipeline/retiradas.test.ts
+@@ -0,0 +1,188 @@
++import { expect, test, vi } from 'vitest';
++import { parseIsoDate } from '../../src/domain/types';
++import { createFakeProvider } from '../../src/llm/fake';
++import { LlmRefusalError } from '../../src/llm/provider';
++import type { EmitirEventoPipeline } from '../../src/pipeline/contrato';
++import * as retiradas from '../../src/pipeline/retiradas';
++import * as pipeline from '../../src/pipeline/run';
++import { abrirRetiradas, runQuestion } from '../../src/pipeline/run';
++
++const rechazo = { origen: 'rechazo', frases: null, retiradas: null, motivos: null };
++
++function rechazar(emit: EmitirEventoPipeline) {
++  return runQuestion({ question: 'PRIVADO', history: [] }, {
++    llm: createFakeProvider(() => { throw new LlmRefusalError('PRIVADO'); }),
++    today: () => parseIsoDate('2026-12-11'),
++    connectors: [], failedRatioThreshold: 0.3, maxEvidence: 8,
++  }, emit);
++}
++
++test('la apertura solo usa la identidad del emisor y el primer cierre exige la respuesta original', async () => {
++  const eventos: unknown[] = [];
++  const emit = new Proxy<EmitirEventoPipeline>(evento => { eventos.push(evento); }, {
++    get: () => { throw new Error('lectura del emisor'); },
++    defineProperty: () => false,
++  });
++  const canal = abrirRetiradas(emit);
++  expect(eventos).toStrictEqual([]);
++  const final = await rechazar(emit);
++  expect(canal.cerrar(final)).toStrictEqual(rechazo);
++  expect(canal.cerrar(final)).toBeUndefined();
++  expect(eventos).toStrictEqual([{ type: 'planning' }]);
++});
++
++test.each(['sin final', 'clon', 'ajena'])('el cierre con %s consume el turno aunque se reutilice el emisor', async modo => {
++  const emit = vi.fn<EmitirEventoPipeline>();
++  const anterior = abrirRetiradas(emit);
++  const final = await rechazar(emit);
++  const ajena = await rechazar(vi.fn());
++  expect(anterior.cerrar(modo === 'sin final' ? undefined : modo === 'clon' ? { ...final } : ajena)).toBeUndefined();
++  expect(anterior.cerrar(final)).toBeUndefined();
++  const actual = abrirRetiradas(emit);
++  expect(anterior.cerrar(final)).toBeUndefined();
++  const otra = await rechazar(emit);
++  expect(anterior.cerrar(otra)).toBeUndefined();
++  expect(actual.cerrar(otra)).toStrictEqual(rechazo);
++});
++
++test('dos aperturas invalidan incluso una entrega ya disponible', async () => {
++  const emit = vi.fn<EmitirEventoPipeline>();
++  const uno = abrirRetiradas(emit);
++  const final = await rechazar(emit);
++  const dos = abrirRetiradas(emit);
++  expect(dos.cerrar(final)).toBeUndefined();
++  expect(uno.cerrar(final)).toBeUndefined();
++  const tres = abrirRetiradas(emit);
++  expect(tres.cerrar(await rechazar(emit))).toStrictEqual(rechazo);
++});
++
++test('dos ejecuciones invalidan ambas atribuciones', async () => {
++  for (const indice of [0, 1]) {
++    const emit = vi.fn<EmitirEventoPipeline>();
++    const canal = abrirRetiradas(emit);
++    const finales = await Promise.all([rechazar(emit), rechazar(emit)]);
++    expect(canal.cerrar(finales[indice])).toBeUndefined();
++  }
++});
++
++test('un intento iniciado antes de abrir o ya cerrado no entrega en el siguiente ciclo', async () => {
++  const emit = vi.fn<EmitirEventoPipeline>();
++  const sinCaptura = rechazar(emit);
++  const primero = abrirRetiradas(emit);
++  expect(primero.cerrar(await sinCaptura)).toBeUndefined();
++  const segundo = abrirRetiradas(emit);
++  const pendiente = rechazar(emit);
++  expect(segundo.cerrar()).toBeUndefined();
++  const tercero = abrirRetiradas(emit);
++  const tardia = await pendiente;
++  expect(segundo.cerrar(tardia)).toBeUndefined();
++  expect(tercero.cerrar(tardia)).toBeUndefined();
++});
++
++test('entregas intercaladas permanecen aisladas al cerrar en orden inverso', async () => {
++  const a = vi.fn<EmitirEventoPipeline>();
++  const b = vi.fn<EmitirEventoPipeline>();
++  const uno = abrirRetiradas(a);
++  const pendiente = rechazar(a);
++  const dos = abrirRetiradas(b);
++  const final = await rechazar(b);
++  expect(dos.cerrar(final)).toStrictEqual(rechazo);
++  expect(uno.cerrar(await pendiente)).toStrictEqual(rechazo);
++});
++
++test('el colector reduce la unión completa a contadores sin leer el texto ni las referencias', async () => {
++  const emit = vi.fn<EmitirEventoPipeline>();
++  const final = await rechazar(emit);
++  const aislado = retiradas.crearCanalRetiradas();
++  const canal = aislado.abrir(emit);
++  const colector = aislado.tomar(emit)!;
++  expect(Reflect.ownKeys(colector).sort()).toEqual(['auditoria', 'implicacion', 'rechazo', 'vincular']);
++  const razones = [
++    'sin_marcador', 'ref_inexistente', 'no_vigente', 'sin_cita', 'cita_no_literal', 'cita_corta',
++    'cifra_sin_respaldo', 'cifra_sin_respaldo',
++  ] as const;
++  colector.auditoria([
++    ...razones.map(reason => ({
++      kind: 'removed' as const, reason, get text(): string { throw new Error('PRIVADO'); },
++    })),
++    { kind: 'ok', refs: ['PRIVADO'], text: 'PRIVADO' },
++  ]);
++  colector.vincular(final);
++  const datos = canal.cerrar(final);
++  expect(datos).toStrictEqual({
++    origen: 'auditoria', frases: 9, retiradas: 8,
++    motivos: {
++      sin_marcador: 1, ref_inexistente: 1, no_vigente: 1, sin_cita: 1,
++      cita_no_literal: 1, cita_corta: 1, cifra_sin_respaldo: 2, implicacion: 0,
++    },
++  });
++  expect(JSON.stringify(datos)).not.toContain('PRIVADO');
++});
++
++test('si se abre dos veces antes de empezar, ninguna apertura puede atribuirse el intento', async () => {
++  const emit = vi.fn<EmitirEventoPipeline>();
++  const primera = abrirRetiradas(emit);
++  const segunda = abrirRetiradas(emit);
++  const final = await rechazar(emit);
++  expect(segunda.cerrar(final)).toBeUndefined();
++  expect(primera.cerrar(final)).toBeUndefined();
++});
++
++test('solo run expone la apertura real y esta solo ofrece cerrar', () => {
++  expect(Object.keys(pipeline).sort()).toEqual([
++    'ErrorOrdenArticulo', 'abrirRetiradas', 'createRunQuestion', 'relajaciones', 'runQuestion',
++  ]);
++  expect(Object.keys(retiradas)).toEqual(['crearCanalRetiradas']);
++  const apertura = abrirRetiradas(vi.fn());
++  expect(Reflect.ownKeys(apertura)).toEqual(['cerrar']);
++  expect(Object.getPrototypeOf(apertura)).toBe(Object.prototype);
++  expect(apertura.cerrar()).toBeUndefined();
++});
++
++test('una respuesta anterior no admite atribución posterior ni desde otra instancia', async () => {
++  const emit = vi.fn<EmitirEventoPipeline>();
++  const previa = await rechazar(emit);
++  const real = abrirRetiradas(emit);
++  const otro = retiradas.crearCanalRetiradas();
++  const ajeno = otro.abrir(emit);
++  const captura = otro.tomar(emit)!;
++  captura.auditoria([{ kind: 'removed', reason: 'sin_marcador', text: 'PRIVADO' }]);
++  captura.vincular(previa);
++  expect(real.cerrar(previa)).toBeUndefined();
++  const actual = abrirRetiradas(emit);
++  const final = await rechazar(emit);
++  expect(ajeno.cerrar(previa)?.retiradas).toBe(1);
++  expect(actual.cerrar(final)).toStrictEqual(rechazo);
++});
++
++test.each(['sin final', 'clon', 'ajena', 'aperturas', 'tomas'])(
++  'revoca incluso la toma retenida tras %s', async modo => {
++    const canal = retiradas.crearCanalRetiradas();
++    const emit = vi.fn<EmitirEventoPipeline>();
++    const final = await rechazar(emit);
++    const otra = await rechazar(emit);
++    const apertura = canal.abrir(emit);
++    const captura = canal.tomar(emit)!;
++    captura.auditoria([]);
++    captura.vincular(final);
++    if (modo === 'aperturas') expect(canal.abrir(emit).cerrar(final)).toBeUndefined();
++    else if (modo === 'tomas') expect(canal.tomar(emit)).toBeUndefined();
++    else expect(apertura.cerrar(modo === 'clon' ? { ...final } : modo === 'ajena' ? otra : undefined)).toBeUndefined();
++
++    const leer = vi.fn();
++    captura.auditoria([{ get kind() { leer(); return 'removed' as const; },
++      get reason() { leer(); return 'sin_cita' as const; }, text: 'PRIVADO' }]);
++    expect(leer).not.toHaveBeenCalled();
++    captura.implicacion(1);
++    captura.vincular(final);
++    captura.rechazo(final);
++    expect(apertura.cerrar(final)).toBeUndefined();
++    expect(canal.tomar(emit)).toBeUndefined();
++
++    const nueva = canal.abrir(emit);
++    canal.tomar(emit)!.rechazo(otra);
++    captura.rechazo(otra);
++    expect(apertura.cerrar(otra)).toBeUndefined();
++    expect(nueva.cerrar(otra)).toStrictEqual(rechazo);
++  },
++);
+diff --git a/tests/pipeline/run.test.ts b/tests/pipeline/run.test.ts
+index d6f28bdc..39ad0a80 100644
+--- a/tests/pipeline/run.test.ts
++++ b/tests/pipeline/run.test.ts
+@@ -20,7 +20,7 @@ import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeli
+ import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
+ import * as contrato from '../../src/pipeline/contrato';
+ import type { EmitirEventoPipeline, EventoInstrumento, VersionPrevia } from '../../src/pipeline/contrato';
+-import { createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
++import { abrirRetiradas, createRunQuestion, relajaciones, runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
+ import { hoyEnMadrid } from '../../src/server/deps';
+ import { parseBlock, parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
+ import { SourceUnavailableError, type SourceConnector } from '../../src/sources/types';
+@@ -492,7 +492,9 @@ test('recompone la respuesta y sus evidencias al alcanzar exactamente el umbral
+   ] });
+   const { deps, emit, complete, consulta, historicalPlan } = setupHistorical([draft, 'sin respaldo', segunda, tercera].join('\n'), salida);
+   const text = `${draft}\n${tercera}`;
++  const limite = abrirRetiradas(emit);
+   const result = await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.5 }, emit);
++  expect(limite.cerrar(result)).toBeUndefined();
+   expect(result).toMatchObject({
+     kind: 'answer', text, evidence: [{ ref: 'E1' }],
+     audit: { finalText: text, failedRatio: 0.5, abstain: false },
+@@ -505,8 +507,12 @@ test('recompone la respuesta y sus evidencias al alcanzar exactamente el umbral
+     { indice: 1, texto: segunda, citas: [{ refs: ['E2'], citas: ['«La presente Ley establece y regula las bases del régimen jurídico»'] }] },
+     { indice: 2, texto: tercera, citas: [{ refs: ['E1'], citas: [`«${citaProrroga}»`] }] },
+   ] });
+-  expect(await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.49 }, emit))
+-    .toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++  const inferior = abrirRetiradas(emit);
++  const final = await runQuestion(consulta, { ...deps, implicacion: true, failedRatioThreshold: 0.49 }, emit);
++  expect(final).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++  expect(inferior.cerrar(final)).toStrictEqual({
++    origen: 'implicacion', frases: 4, retiradas: 2, motivos: { ...ceros, sin_marcador: 1, implicacion: 1 },
++  });
+ });
+ 
+ test.each([
+@@ -1321,3 +1327,92 @@ test('resuelve una vez cada miembro del ensayo y solo los recorridos en el chat'
+     resolver.mockRestore();
+   }
+ });
++
++const ceros = {
++  sin_marcador: 0, ref_inexistente: 0, no_vigente: 0, sin_cita: 0,
++  cita_no_literal: 0, cita_corta: 0, cifra_sin_respaldo: 0, implicacion: 0,
++};
++
++test.each([
++  { texto: 'PRIVADO', frases: 1, retiradas: 1, motivos: { ...ceros, sin_marcador: 1 } },
++  { texto: '«Cita PRIVADO inventada de longitud suficiente» [E1]', frases: 1, retiradas: 1,
++    motivos: { ...ceros, cita_no_literal: 1 } },
++  { texto: '', frases: 0, retiradas: 0, motivos: ceros },
++  { texto: `PRIVADO\n\n${draft}\nPRIVADO`, frases: 3, retiradas: 2, motivos: { ...ceros, sin_marcador: 2 } },
++  { texto: draft, frases: 1, retiradas: 0, motivos: ceros },
++])('capturar retiradas conserva la interfaz pública para "$texto"', async ({ texto, frases, retiradas, motivos }) => {
++  const script = (system: string) => system === PLANNER_SYSTEM ? JSON.stringify(plan) : texto;
++  const base = setup(script);
++  const control = await runQuestion(q, base.deps, base.emit);
++  const { deps, emit, complete, connector } = setup(script);
++  const propiedades = Object.getOwnPropertyDescriptors(emit);
++  const canal = abrirRetiradas(emit);
++  const final = await runQuestion(q, deps, emit);
++  const datos = canal.cerrar(final);
++  expect(Object.getOwnPropertyDescriptors(emit)).toStrictEqual(propiedades);
++  expect(Reflect.ownKeys(final)).toStrictEqual(Reflect.ownKeys(control));
++  expect(Object.getOwnPropertyDescriptors(final)).toStrictEqual(Object.getOwnPropertyDescriptors(control));
++  expect(JSON.stringify(final)).toBe(JSON.stringify(control));
++  expect(emit.mock.calls).toStrictEqual(base.emit.mock.calls);
++  expect(emit.mock.calls.at(-1)).toStrictEqual([{ type: 'auditing', sentences: frases }]);
++  // El delimitador de la evidencia incluye ocho dígitos aleatorios por redacción.
++  const llamadas = (mock: typeof complete) => JSON.stringify(mock.mock.calls, (clave, valor) =>
++    clave === 'content' && typeof valor === 'string'
++      ? valor.replace(/(<\/?evidencia id=")[0-9a-f]{8}">/gu, '$1ID">') : valor);
++  expect(llamadas(complete)).toBe(llamadas(base.complete));
++  for (const metodo of ['search', 'getMetadata', 'getFullText'] as const) {
++    expect(vi.mocked(connector[metodo]).mock.calls).toStrictEqual(vi.mocked(base.connector[metodo]).mock.calls);
++  }
++  if (texto === draft) {
++    expect(final.kind).toBe('answer');
++    expect(datos).toBeUndefined();
++  } else {
++    expect(final).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++    expect(datos).toStrictEqual({ origen: 'auditoria', frases, retiradas, motivos });
++    expect(JSON.stringify(datos)).not.toContain('PRIVADO');
++  }
++});
++
++test.each(['plan', 'implicacion', 'tecnico', 'invalida'])('retiradas ante %s', async caso => {
++  const { deps, emit, complete } = setup();
++  if (caso !== 'plan') complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce(`${draft}\nPRIVADO`);
++  if (caso === 'invalida') complete.mockResolvedValueOnce('PRIVADO');
++  else complete.mockRejectedValueOnce(caso === 'tecnico'
++    ? new LlmUnavailableError('PRIVADO') : new LlmRefusalError('PRIVADO'));
++  const canal = abrirRetiradas(emit);
++  const final = await runQuestion(q, { ...deps, implicacion: true, failedRatioThreshold: 0.5 }, emit);
++  const datos = canal.cerrar(final);
++  expect(complete).toHaveBeenCalledTimes(caso === 'plan' ? 1 : 3);
++  if (caso === 'tecnico' || caso === 'invalida') {
++    expect(final).toMatchObject({ kind: 'abstention', reason: 'llm_no_disponible' });
++    expect(datos).toBeUndefined();
++  } else {
++    expect(final).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++    expect(datos).toStrictEqual(caso === 'plan'
++      ? { origen: 'rechazo', frases: null, retiradas: null, motivos: null }
++      : { origen: 'rechazo', frases: 2, retiradas: 1, motivos: { ...ceros, sin_marcador: 1 } });
++    expect(JSON.stringify(datos)).not.toContain('PRIVADO');
++  }
++});
++
++test('cerrar con la redacción suspendida no transfiere sus retiradas a la reapertura', async () => {
++  const { deps, emit, complete } = setup();
++  const inicio = Promise.withResolvers<void>();
++  const redaccion = Promise.withResolvers<string>();
++  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockImplementationOnce(() => {
++    inicio.resolve();
++    return redaccion.promise;
++  });
++  const anterior = abrirRetiradas(emit);
++  const pendiente = runQuestion(q, deps, emit);
++  await inicio.promise;
++  expect(anterior.cerrar()).toBeUndefined();
++  const nueva = abrirRetiradas(emit);
++  complete.mockResolvedValueOnce(JSON.stringify(plan)).mockResolvedValueOnce('');
++  const actual = await runQuestion(q, deps, emit);
++  redaccion.resolve('PRIVADO');
++  const tardia = await pendiente;
++  expect(tardia).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++  expect(anterior.cerrar(tardia)).toBeUndefined();
++  expect(nueva.cerrar(actual)).toStrictEqual({ origen: 'auditoria', frases: 0, retiradas: 0, motivos: ceros });
++});
