@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-NORMATITULO",
+  "rama": "codex/norma-titulo",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/norma-titulo",
+  "base_oid": "fbafb87009ce51c2b09cc1dbdc1475a1c24c3a49",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1800,
+  "segundos_despierto": 1800,
+  "lineas_diff": 288,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "e4f955fd1ffa5a72f9f50649b740ad5cb4716a0d319e051f7ce3336fcbde7007",
+  "fin_utc": "2026-12-17T12:13:15.076Z"
+}
