@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-VERIFICADORD",
+  "rama": "codex/f4-verificador-d",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-verificador-d",
+  "base_oid": "c776258cb2a6e2ab271720996a8d09bbb7ea3f5d",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 1404,
+  "segundos_despierto": 1403,
+  "lineas_diff": 64,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7a77788fb0874847050f88018f04134d6641d2a8ddb618f2c4c438a01e8473d4",
+  "fin_utc": "2026-12-17T05:40:31.507Z"
+}
