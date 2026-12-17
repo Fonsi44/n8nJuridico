@@ -1,0 +1,757 @@
+diff --git a/eval/cribado-articulo.ts b/eval/cribado-articulo.ts
+new file mode 100644
+index 00000000..f8bbf5bc
+--- /dev/null
++++ b/eval/cribado-articulo.ts
+@@ -0,0 +1,228 @@
++// NUEVO-PORQUE: aislar las pérdidas por corte y la capacidad de una permuta sin repetir la búsqueda.
++import { isDeepStrictEqual, types } from 'node:util';
++import { z } from 'zod';
++import { parseIsoDate, type IsoDate } from '../src/domain/types';
++import type { VersionPrevia } from '../src/pipeline/contrato';
++import { ErrorOrdenArticulo } from '../src/pipeline/run';
++import { bolsaBase, comprobarBolsa, comprobarPosicion, exigir, huella, id, posicion } from './articulo';
++import type { TrazaArticulo } from './par-articulo';
++
++type Copia = { normaId: string; bloques: string[] };
++type Entrada = {
++  traza: TrazaArticulo;
++  fecha: IsoDate;
++  versionesPrevias: VersionPrevia[];
++  oro: VersionPrevia[];
++  ordenCopia: Copia[];
++};
++type Bolsa = TrazaArticulo['bolsas'][number];
++type Miembro = Bolsa['bolsa'][number];
++type Grupo = 'sin_norma' | 'fuera_bolsa' | 'no_elegible' | 'sin_plaza' | 'seleccionada';
++
++const limite = 8;
++const fechaIso = z.iso.date().transform(parseIsoDate);
++const previa = z.strictObject({
++  normaId: id, blockId: id, idNorma: id, fechaVigencia: fechaIso, fechaPublicacion: fechaIso,
++  fechaReferencia: fechaIso, marcaFicha: id, huellaPasaje: huella,
++});
++const esquema = z.strictObject({
++  fecha: fechaIso, oro: z.array(previa), versionesPrevias: z.array(previa),
++  ordenCopia: z.array(z.strictObject({ normaId: id, bloques: z.array(id) })),
++  traza: z.strictObject({
++    etapa: z.literal('busqueda'), maxEvidence: z.literal(limite), brazo: z.enum(['control', 'articulo']),
++    fin: z.enum(['normal', 'busqueda']), desenlace: z.enum(['fecha', 'abstencion', 'corte']),
++    huellaEntrada: huella, huellaPlan: huella.nullable(), busquedas: z.array(huella), conTerminos: z.boolean(),
++    candidatas: z.array(id).max(5), bolsas: z.array(bolsaBase),
++    seleccion: z.array(previa), seleccionadas: z.int(),
++    preferencias: z.array(z.strictObject({ normaId: id, ids: z.array(id) })),
++    consulta: z.strictObject({
++      huella, total: z.int().min(0).max(50), posiciones: z.array(posicion).max(50),
++    }).nullable(),
++  }),
++});
++
++// Antes de que el esquema lea propiedades, descartar accesores, campos heredados y listas dispersas.
++function validarDatos(x: unknown): void {
++  if (x === null || typeof x !== 'object') return;
++  exigir(!types.isProxy(x));
++  const lista = Array.isArray(x);
++  exigir(Object.getPrototypeOf(x) === (lista ? Array.prototype : Object.prototype));
++  const claves = Reflect.ownKeys(x);
++  if (lista) exigir(claves.length === x.length + 1);
++  for (const k of claves) {
++    if (lista && k === 'length') continue;
++    const d = Object.getOwnPropertyDescriptor(x, k)!;
++    exigir(typeof k === 'string' && d.enumerable && 'value' in d);
++    validarDatos(d.value);
++  }
++}
++
++function validarCierre(t: TrazaArticulo) {
++  exigir(t.seleccionadas === t.seleccion.length);
++  const corte = t.seleccionadas > 0;
++  exigir(t.fin === (corte ? 'busqueda' : 'normal'));
++  if (t.huellaPlan === null) {
++    exigir(t.desenlace === 'fecha' && !corte && !t.busquedas.length && !t.candidatas.length);
++  } else {
++    exigir(t.busquedas.length && t.desenlace === (corte ? 'corte' : 'abstencion'));
++  }
++  exigir(t.bolsas.length || !t.conTerminos);
++  // El esquema limita a cinco visitas. Cada intento aporta como máximo tres, aunque repita huella.
++  exigir(t.candidatas.length <= 3 * t.busquedas.length);
++  exigir(new Set(t.candidatas).size === t.candidatas.length);
++  exigir(isDeepStrictEqual(t.candidatas, t.bolsas.map(b => b.normaId)));
++}
++
++// La variante ya pasó comprobarParArticulo. Cotejar también aquí los ids con las posiciones recibidas.
++function validarOrden(t: TrazaArticulo) {
++  if (t.brazo === 'control') {
++    exigir(t.consulta === null && !t.preferencias.length);
++    return;
++  }
++  const necesarias = t.conTerminos && t.bolsas.some(b => b.bolsa.length > 0);
++  exigir(necesarias === (t.consulta !== null));
++  const esperadas = t.candidatas.map(normaId => ({ normaId, ids: [] as string[] }));
++  let ultimo = 0;
++  if (t.consulta) {
++    for (const p of t.consulta.posiciones) {
++      exigir(p.puesto > ultimo && p.puesto <= t.consulta.total);
++      ultimo = p.puesto;
++      const i = t.candidatas.indexOf(p.normaId);
++      exigir(i >= 0);
++      comprobarPosicion(t.bolsas[i]!, p);
++      esperadas[i]!.ids.push(p.blockId);
++    }
++  }
++  exigir(isDeepStrictEqual(t.preferencias, esperadas));
++}
++
++function tupla(v: VersionPrevia) {
++  return [v.normaId, v.blockId, v.idNorma, v.fechaVigencia, v.fechaPublicacion,
++    v.fechaReferencia, v.marcaFicha, v.huellaPasaje] as const;
++}
++
++function proyectar(b: Bolsa, m: Miembro): VersionPrevia {
++  const { idNorma, fechaVigencia, fechaPublicacion, huellaPasaje } = m.version!;
++  return {
++    normaId: b.normaId, blockId: m.blockId, idNorma, huellaPasaje,
++    fechaVigencia: parseIsoDate(fechaVigencia), fechaPublicacion: parseIsoDate(fechaPublicacion),
++    fechaReferencia: parseIsoDate(b.refDate), marcaFicha: b.marcaFicha,
++  };
++}
++
++function adelantar(base: Miembro[], ids: string[]) {
++  const resto = new Map(base.map(m => [m.blockId, m]));
++  const primeros = ids.map(id => {
++    const miembro = resto.get(id);
++    exigir(miembro);
++    resto.delete(id);
++    return miembro;
++  });
++  return [...primeros, ...resto.values()];
++}
++
++function validarBase(b: Bolsa, copia: Copia, conTerminos: boolean) {
++  comprobarBolsa(b);
++  exigir(copia.normaId === b.normaId);
++  const ordinal = new Map(copia.bloques.map((id, i) => [id, i + 1]));
++  exigir(ordinal.size === copia.bloques.length);
++  // Sin términos solo puede quedar el filtro por número, que conserva el orden de copia.
++  let anterior = 0;
++  for (const { blockId } of b.bolsa) {
++    exigir(blockId !== 'firma' && blockId !== 'preambulo');
++    const puesto = ordinal.get(blockId);
++    exigir(puesto);
++    if (!conTerminos) exigir(puesto > anterior);
++    anterior = puesto;
++  }
++  return ordinal;
++}
++
++function reconstruir(b: Bolsa, ordinal: Map<string, number>, ids: string[], seleccion: VersionPrevia[]) {
++  const plazas = limite - seleccion.length;
++  exigir(plazas > 0);
++  const filas = b.bolsa.map(({ blockId, elegible }, i) => {
++    const ordinalCopia = ordinal.get(blockId)!;
++    return {
++      normaId: b.normaId, blockId, ordinalCopia, puestoBase: i + 1, puestoBrazo: 0, elegible,
++      rangoElegible: null as number | null, plazas, puestoGlobal: null as number | null,
++    };
++  });
++  const miembros = new Map(b.bolsa.map((m, i) => [m.blockId, { miembro: m, fila: filas[i]! }]));
++  let rango = 0;
++  for (const [i, m] of adelantar(b.bolsa, ids).entries()) {
++    const { fila } = miembros.get(m.blockId)!;
++    fila.puestoBrazo = i + 1;
++    if (!m.elegible) continue;
++    fila.rangoElegible = ++rango;
++    if (rango <= plazas) fila.puestoGlobal = seleccion.push(proyectar(b, m));
++  }
++  const elegibles = filas.filter(f => f.elegible);
++  const base = new Set(elegibles.slice(0, plazas).map(f => f.blockId));
++  elegibles.sort((a, b) => a.ordinalCopia - b.ordinalCopia);
++  const entrada = new Set(elegibles.slice(0, plazas).map(f => f.blockId));
++  return { b, ordinal, plazas, filas, miembros, base, entrada };
++}
++
++type Visita = ReturnType<typeof reconstruir>;
++
++function clasificar(v: VersionPrevia, visita: Visita | undefined): Grupo {
++  if (!visita) return 'sin_norma';
++  exigir(visita.ordinal.has(v.blockId) && visita.b.marcaFicha === v.marcaFicha);
++  const m = visita.miembros.get(v.blockId);
++  if (!m) return 'fuera_bolsa';
++  if (m.miembro.version) exigir(isDeepStrictEqual(tupla(v), tupla(proyectar(visita.b, m.miembro))));
++  if (!m.fila.elegible) return 'no_elegible';
++  return m.fila.puestoGlobal === null ? 'sin_plaza' : 'seleccionada';
++}
++
++function resumir(oro: VersionPrevia[], fecha: IsoDate, visitas: Map<string, Visita>) {
++  const exigidos = new Map<string, Set<string>>();
++  const marcas = new Map<string, string>();
++  const grupos = oro.map(version => {
++    const { normaId, blockId, marcaFicha } = version;
++    exigir(version.fechaReferencia === fecha && version.fechaVigencia <= fecha);
++    exigir((marcas.get(normaId) ?? marcaFicha) === marcaFicha);
++    marcas.set(normaId, marcaFicha);
++    const bloques = exigidos.get(normaId) ?? new Set<string>();
++    exigir(!bloques.has(blockId));
++    exigidos.set(normaId, bloques.add(blockId));
++    return { version, grupo: clasificar(version, visitas.get(normaId)) };
++  });
++  const aciertos = grupos.filter(g => g.grupo === 'seleccionada').map(g => g.version);
++  const completo = oro.length > 0 && aciertos.length === oro.length;
++  const parcial = aciertos.length > 0 && !completo;
++  const todasNormas = oro.length > 0 && grupos.every(g => g.grupo !== 'sin_norma');
++  const recuperable = !completo && todasNormas &&
++    grupos.every(g => g.grupo === 'seleccionada' || g.grupo === 'sin_plaza') &&
++    [...exigidos].every(([id, bloques]) => bloques.size <= visitas.get(id)!.plazas);
++  const aciertosEntrada = oro.filter(v => visitas.get(v.normaId)?.entrada.has(v.blockId));
++  const aciertosBase = oro.filter(v => visitas.get(v.normaId)?.base.has(v.blockId));
++  const filas = [...visitas.values()].flatMap(v => v.filas);
++  return { filas, grupos, recuperable, todasNormas, completo, parcial, aciertosEntrada, aciertosBase, aciertos };
++}
++
++export function clasificarArticulo(entrada: Entrada) {
++  try {
++    validarDatos(entrada);
++    const { traza: t, fecha, versionesPrevias, oro, ordenCopia } = esquema.parse(entrada);
++    validarCierre(t);
++    exigir(ordenCopia.length === t.bolsas.length);
++    const ordinales = t.bolsas.map((b, i) => {
++      exigir(b.refDate === fecha);
++      return validarBase(b, ordenCopia[i]!, t.conTerminos);
++    });
++    validarOrden(t);
++    const seleccion: VersionPrevia[] = [];
++    const visitas = new Map<string, Visita>();
++    for (const [i, b] of t.bolsas.entries()) {
++      visitas.set(b.normaId, reconstruir(b, ordinales[i]!, t.preferencias[i]?.ids ?? [], seleccion));
++    }
++    const prevista = seleccion.map(tupla);
++    exigir(isDeepStrictEqual(prevista, t.seleccion.map(tupla)));
++    exigir(isDeepStrictEqual(prevista, versionesPrevias.map(tupla)));
++    return resumir(oro, fecha, visitas);
++  } catch {
++    throw new ErrorOrdenArticulo();
++  }
++}
+diff --git a/tests/eval/cribado-articulo.test.ts b/tests/eval/cribado-articulo.test.ts
+new file mode 100644
+index 00000000..81b23ed7
+--- /dev/null
++++ b/tests/eval/cribado-articulo.test.ts
+@@ -0,0 +1,517 @@
++// NUEVO-PORQUE: aislar el corte de ocho evidencias con bolsas y versiones inventadas.
++import { expect, test } from 'vitest';
++import { clasificarArticulo } from '../../eval/cribado-articulo';
++import { comprobarParArticulo, type TrazaArticulo } from '../../eval/par-articulo';
++import { parseIsoDate } from '../../src/domain/types';
++import type { VersionPrevia } from '../../src/pipeline/contrato';
++import { ErrorOrdenArticulo } from '../../src/pipeline/run';
++
++const fecha = parseIsoDate('2026-03-01');
++const inicio = parseIsoDate('2024-02-01');
++const hash = 'a'.repeat(64);
++
++function version(normaId: string, blockId: string): VersionPrevia {
++  return {
++    normaId, blockId, idNorma: 'origen', fechaVigencia: inicio, fechaPublicacion: inicio,
++    fechaReferencia: fecha, marcaFicha: 'marca', huellaPasaje: hash,
++  };
++}
++
++function bolsa(normaId: string, bloques: string[]): TrazaArticulo['bolsas'][number] {
++  return {
++    normaId, refDate: fecha, marcaFicha: 'marca', copiaDerogada: false, anulada: false,
++    fechaDerogacion: null, huellaFicha: hash,
++    bolsa: bloques.map(blockId => ({
++      blockId, huellaRubrica: hash, elegible: true,
++      version: { idNorma: 'origen', fechaVigencia: inicio, fechaPublicacion: inicio, hasta: null, huellaPasaje: hash },
++    })),
++  };
++}
++
++function control() {
++  const a = ['1', '2', '3', '4', '5', '6', '7'];
++  const b = ['1', '2', '3'];
++  const seleccion = [...a.map(id => version('A', id)), version('B', '1')];
++  const traza: TrazaArticulo = {
++    etapa: 'busqueda', brazo: 'control', fin: 'busqueda', desenlace: 'corte', maxEvidence: 8,
++    huellaEntrada: hash, huellaPlan: hash, busquedas: [hash], candidatas: ['A', 'B'],
++    bolsas: [bolsa('A', a), bolsa('B', b)], conTerminos: true, consulta: null, preferencias: [],
++    seleccionadas: 8, seleccion,
++  };
++  return {
++    traza, fecha, versionesPrevias: structuredClone(seleccion), oro: [version('B', '2')],
++    ordenCopia: [{ normaId: 'A', bloques: a }, { normaId: 'B', bloques: b }],
++  };
++}
++
++test('la única plaza de B admite la segunda referencia por permuta, pero nunca dos juntas', () => {
++  const entrada = control();
++  const r = clasificarArticulo(entrada);
++  expect(r.filas).toHaveLength(10);
++  expect(r.filas[8]).toEqual({
++    normaId: 'B', blockId: '2', ordinalCopia: 2, puestoBase: 2, puestoBrazo: 2, elegible: true,
++    rangoElegible: 2, plazas: 1, puestoGlobal: null,
++  });
++  expect(r).toMatchObject({
++    grupos: [{ version: entrada.oro[0], grupo: 'sin_plaza' }], recuperable: true, todasNormas: true,
++    completo: false, parcial: false, aciertosEntrada: [], aciertosBase: [], aciertos: [],
++  });
++  entrada.oro.push(version('B', '3'));
++  expect(clasificarArticulo(entrada).recuperable).toBe(false);
++  entrada.oro[1] = version('B', '1');
++  expect(clasificarArticulo(entrada)).toMatchObject({ recuperable: false, parcial: true, completo: false });
++});
++
++type Entrada = ReturnType<typeof control>;
++
++function variante() {
++  const entrada = control();
++  const t = entrada.traza;
++  t.brazo = 'articulo';
++  t.preferencias = [{ normaId: 'A', ids: [] }, { normaId: 'B', ids: ['3'] }];
++  t.consulta = { huella: hash, total: 4, posiciones: [{
++    normaId: 'B', blockId: '3', puesto: 2, parte: 1, marcaCopia: 'marca', copiaDerogada: false,
++    vigenteDesde: inicio, vigenteHasta: null, version: inicio + '~' + hash.slice(0, 12), huellaParte: hash,
++  }] };
++  t.seleccion[7] = version('B', '3');
++  entrada.versionesPrevias = structuredClone(t.seleccion);
++  comprobarParArticulo(control().traza, t);
++  return entrada;
++}
++
++test('separa orden de entrada, base y preferencias estables incluso sin plaza', () => {
++  for (const e of [control(), variante()]) {
++    const uno = version('B', '1');
++    const dos = version('B', '2');
++    const tres = version('B', '3');
++    e.oro = [tres, dos, uno];
++    e.ordenCopia[1]!.bloques = ['extra', '2', '1', '3'];
++    const antes = structuredClone(e);
++    const r = clasificarArticulo(e);
++    const preferida = e.traza.brazo === 'articulo';
++    expect(e).toEqual(antes);
++    expect(r.aciertosEntrada).toEqual([dos]);
++    expect(r.aciertosBase).toEqual([uno]);
++    expect(r.aciertos).toEqual([preferida ? tres : uno]);
++    const filas = r.filas.slice(7);
++    const puestos = preferida ? [2, 3, 1] : [1, 2, 3];
++    expect(filas.map(f => f.ordinalCopia)).toEqual([3, 2, 4]);
++    expect(filas.map(f => f.puestoBase)).toEqual([1, 2, 3]);
++    expect(filas.map(f => f.puestoBrazo)).toEqual(puestos);
++    expect(filas.map(f => f.rangoElegible)).toEqual(puestos);
++    expect(filas.map(f => f.puestoGlobal)).toEqual(preferida ? [null, null, 8] : [8, null, null]);
++    expect(r.grupos.map(g => g.grupo)).toEqual(preferida
++      ? ['seleccionada', 'sin_plaza', 'sin_plaza'] : ['sin_plaza', 'sin_plaza', 'seleccionada']);
++  }
++});
++
++test('precedencia de los cinco grupos y rango sin contar un intercalado no elegible', () => {
++  const e = control();
++  e.traza.bolsas[1]!.bolsa[1]!.elegible = false;
++  e.ordenCopia[1]!.bloques = ['2', '4', '3', '1'];
++  e.oro = [version('B', '3'), version('B', '2'), version('B', '4'), version('C', '1'), version('A', '1')];
++  const r = clasificarArticulo(e);
++  expect(r.grupos).toEqual(['sin_plaza', 'no_elegible', 'fuera_bolsa', 'sin_norma', 'seleccionada']
++    .map((grupo, i) => ({ grupo, version: e.oro[i] })));
++  expect(r).toMatchObject({ recuperable: false, parcial: true, completo: false, todasNormas: false });
++  expect(r.aciertosEntrada).toEqual([e.oro[0], e.oro[4]]);
++  expect(r.aciertosBase).toEqual([e.oro[4]]);
++  expect(r.filas[8]).toMatchObject({ elegible: false, puestoBrazo: 2, rangoElegible: null, puestoGlobal: null });
++  expect(r.filas[9]).toMatchObject({ rangoElegible: 2, puestoGlobal: null });
++  e.oro = [version('B', '2')];
++  e.traza.bolsas[1]!.bolsa[1]!.version = null;
++  expect(clasificarArticulo(e)).toMatchObject({ recuperable: false, todasNormas: true, grupos: [{ grupo: 'no_elegible' }] });
++  e.oro = [version('B', '4')];
++  expect(clasificarArticulo(e)).toMatchObject({ recuperable: false, todasNormas: true });
++});
++
++test('cabe una permuta simultánea con otra norma satisfecha y no se marca recuperable un completo', () => {
++  const e = control();
++  e.oro.push(version('A', '7'));
++  expect(clasificarArticulo(e)).toMatchObject({ recuperable: true, parcial: true });
++  e.oro[0] = version('B', '1');
++  e.oro.push(version('A', '1'));
++  expect(clasificarArticulo(e)).toMatchObject({
++    recuperable: false, parcial: false, completo: true, todasNormas: true,
++    aciertos: e.oro, aciertosBase: e.oro, aciertosEntrada: e.oro,
++  });
++  e.oro = [];
++  expect(clasificarArticulo(e)).toMatchObject({
++    recuperable: false, parcial: false, completo: false, todasNormas: false, grupos: [], aciertos: [],
++  });
++});
++
++function sinSeleccion() {
++  const e = control();
++  Object.assign(e.traza, {
++    fin: 'normal', desenlace: 'fecha', huellaPlan: null, busquedas: [], candidatas: [], bolsas: [],
++    conTerminos: false, seleccion: [], seleccionadas: 0,
++  });
++  e.versionesPrevias = [];
++  e.ordenCopia = [];
++  return e;
++}
++
++test('fecha sin plan y abstención tras búsqueda sin elegibles', () => {
++  const e = sinSeleccion();
++  expect(clasificarArticulo(e)).toMatchObject({ filas: [], grupos: [{ grupo: 'sin_norma' }], recuperable: false });
++  Object.assign(e.traza, { huellaPlan: hash, busquedas: [hash], desenlace: 'abstencion' });
++  expect(clasificarArticulo(e).filas).toEqual([]);
++  e.traza.candidatas.push('B');
++  e.traza.bolsas.push(bolsa('B', []));
++  e.ordenCopia.push({ normaId: 'B', bloques: ['2'] });
++  expect(clasificarArticulo(e).grupos[0]!.grupo).toBe('fuera_bolsa');
++  e.traza.brazo = 'articulo';
++  e.traza.preferencias = [{ normaId: 'B', ids: [] }];
++  expect(clasificarArticulo(e).aciertos).toEqual([]);
++});
++
++test('las tuplas no confunden delimitadores ni dependen del orden de claves', () => {
++  const e = sinSeleccion();
++  e.oro = [version('a|b', 'c'), version('a', 'b|c')];
++  expect(clasificarArticulo(e).grupos).toHaveLength(2);
++  const c = control();
++  c.versionesPrevias[0] = Object.fromEntries(Object.entries(c.versionesPrevias[0]!).reverse()) as VersionPrevia;
++  expect(clasificarArticulo(c).recuperable).toBe(true);
++  c.ordenCopia[0]!.bloques[0] = c.traza.bolsas[0]!.bolsa[0]!.blockId = c.traza.seleccion[0]!.blockId = '1|x';
++  c.versionesPrevias = structuredClone(c.traza.seleccion);
++  c.versionesPrevias[0]!.blockId = '1';
++  c.versionesPrevias[0]!.idNorma = 'x|origen';
++  expect(() => clasificarArticulo(c)).toThrow(ErrorOrdenArticulo);
++});
++
++const cambios: VersionPrevia = {
++  normaId: 'otra', blockId: 'otro', idNorma: 'otra', fechaVigencia: fecha, fechaPublicacion: fecha,
++  fechaReferencia: inicio, marcaFicha: 'otra', huellaPasaje: 'b'.repeat(64),
++};
++
++for (const campo of Object.keys(cambios) as (keyof VersionPrevia)[]) {
++  test(`comprueba ${campo} en cada puesto de ambas selecciones, también fuera del oro`, () => {
++    for (const lista of ['traza', 'versionesPrevias']) {
++      for (let i = 0; i < 8; i++) {
++        const e = control();
++        const vs = lista === 'traza' ? e.traza.seleccion : e.versionesPrevias;
++        Object.assign(vs[i]!, { [campo]: cambios[campo] });
++        expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++      }
++    }
++  });
++  test(`no admite que falte ${campo} en el oro`, () => {
++    const e = control();
++    Reflect.deleteProperty(e.oro[0]!, campo);
++    expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  });
++  if (campo !== 'normaId' && campo !== 'blockId') {
++    test(`invalida ${campo} incompatible incluso sin plaza o elegibilidad`, () => {
++      const e = control();
++      Object.assign(e.oro[0]!, { [campo]: cambios[campo] });
++      expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++      e.traza.bolsas[1]!.bolsa[1]!.elegible = false;
++      expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++    });
++  }
++}
++
++const invalidas: Record<string, (e: Entrada, t: TrazaArticulo) => void> = {
++  etapa: (_, t) => { t.etapa = 'completa'; },
++  limite: (_, t) => { t.maxEvidence = 9; },
++  brazo: (_, t) => { t.brazo = 'articulo'; },
++  rechazo: (_, t) => { t.fin = 'invalida'; },
++  fallo: (_, t) => { t.desenlace = 'fallo'; },
++  respuesta: (_, t) => { t.desenlace = 'respuesta'; },
++  cierre: (_, t) => { t.fin = 'normal'; },
++  abstencion: (_, t) => { t.desenlace = 'abstencion'; t.fin = 'normal'; },
++  pendiente: (_, t) => { t.huellaPlan = 'pendiente'; },
++  busquedas: (_, t) => { t.busquedas = []; },
++  entrada: (_, t) => { t.huellaEntrada = 'x'; },
++  huellaBusqueda: (_, t) => { t.busquedas.push('x'); },
++  huellaFicha: (_, t) => { t.bolsas[0]!.huellaFicha = 'x'; },
++  huellaRubrica: (_, t) => { t.bolsas[1]!.bolsa[2]!.huellaRubrica = 'x'; },
++  preferencias: (_, t) => { t.preferencias = [{ normaId: 'A', ids: [] }]; },
++  consulta: (_, t) => { t.consulta = { huella: hash, total: 0, posiciones: [] }; },
++  fecha: e => { e.fecha = inicio; },
++  otraFecha: (_, t) => { t.bolsas[1]!.refDate = inicio; },
++  fechaImposible: e => { Object.assign(e, { fecha: '2026-02-30' }); },
++  faltaBolsa: (_, t) => { t.bolsas.pop(); },
++  faltaCandidata: (_, t) => { t.candidatas.pop(); },
++  visita: (_, t) => { t.candidatas.reverse(); },
++  faltaCopia: e => { e.ordenCopia.pop(); },
++  sobraCopia: e => { e.ordenCopia.push({ normaId: 'C', bloques: [] }); },
++  ordenCopia: e => { e.ordenCopia.reverse(); },
++  candidataRepetida: (e, t) => {
++    t.candidatas[1] = t.bolsas[1]!.normaId = e.ordenCopia[1]!.normaId = 'A';
++    e.versionesPrevias[7]!.normaId = t.seleccion[7]!.normaId = 'A';
++  },
++  bloqueRepetido: (_, t) => { t.bolsas[1]!.bolsa[2]!.blockId = '2'; },
++  copiaRepetida: e => { e.ordenCopia[0]!.bloques.push('extra', 'extra'); },
++  bloqueAusente: e => { e.ordenCopia[1]!.bloques.pop(); },
++  oroSinCopia: e => { e.oro.push(version('B', '4')); },
++  oroRepetido: e => { e.oro.push(version('B', '2')); },
++  oroDistinto: e => { e.oro.push(version('C', '1'), { ...version('C', '1'), idNorma: 'otro' }); },
++  oroFuturo: e => { e.oro.push({ ...version('C', '1'), fechaVigencia: parseIsoDate('2027-01-01') }); },
++  oroOtraFicha: e => { e.oro.push(version('C', '1'), { ...version('C', '2'), marcaFicha: 'otra' }); },
++  imposible: (_, t) => { t.bolsas[1]!.anulada = true; },
++  caducada: (_, t) => { t.bolsas[1]!.bolsa[2]!.version!.hasta = fecha; },
++  sinVersion: (_, t) => { t.bolsas[1]!.bolsa[2]!.version = null; },
++  hueco: e => { Reflect.deleteProperty(e.oro, 0); },
++  huecoBolsa: (_, t) => { Reflect.deleteProperty(t.bolsas[1]!.bolsa, 2); },
++  huecoCopia: e => { e.ordenCopia[1]!.bloques.length++; },
++  huecoPrevia: e => { Reflect.deleteProperty(e.versionesPrevias, 1); },
++  heredado: e => { e.oro[0] = Object.create(e.oro[0]!); },
++  lectura: e => { Object.defineProperty(e.oro[0], 'marcaFicha', { get: () => 'marca' }); },
++  datosExtra: (_, t) => { Object.assign(t, { texto: 'inventado' }); },
++  recuento: (_, t) => { t.seleccionadas--; },
++  previaMenos: e => { e.versionesPrevias.pop(); },
++  orden: (e, t) => { t.seleccion.reverse(); e.versionesPrevias.reverse(); },
++  corta: (e, t) => { t.seleccionadas--; t.seleccion.pop(); e.versionesPrevias.pop(); },
++  novena: (e, t) => { t.seleccionadas++; t.seleccion.push(version('B', '2')); e.versionesPrevias.push(version('B', '2')); },
++  trasAgotar: (e, t) => {
++    t.candidatas.push('C');
++    t.bolsas.push(bolsa('C', []));
++    e.ordenCopia.push({ normaId: 'C', bloques: [] });
++  },
++};
++for (const [motivo, cambiar] of Object.entries(invalidas)) {
++  test(`invalida el control sin conclusión por ${motivo}`, () => {
++    const e = control();
++    cambiar(e, e.traza);
++    expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  });
++}
++
++test('no ejecuta accesores ni divulga su contenido', () => {
++  const e = control();
++  let leido = false;
++  Object.defineProperty(e.oro[0], 'marcaFicha', { get() { leido = true; throw Error('privado'); } });
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  expect(leido).toBe(false);
++});
++
++test('impide combinaciones imposibles sin selección', () => {
++  for (const cambio of [
++    { busquedas: [hash] }, { conTerminos: true }, { huellaPlan: hash, busquedas: [hash] },
++    { desenlace: 'abstencion' }, { desenlace: 'corte', fin: 'busqueda' }, { fin: 'busqueda' },
++    { candidatas: ['B'], bolsas: [bolsa('B', [])] },
++  ]) {
++    const e = sinSeleccion();
++    Object.assign(e.traza, cambio);
++    if (e.traza.bolsas.length) e.ordenCopia.push({ normaId: 'B', bloques: ['2'] });
++    expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  }
++});
++
++const variantesInvalidas: Record<string, (t: TrazaArticulo) => void> = {
++  ausente: t => { t.preferencias.pop(); },
++  norma: t => { t.preferencias[0]!.normaId = 'B'; },
++  inexistente: t => { t.preferencias[1]!.ids.push('4'); },
++  repetida: t => { t.preferencias[1]!.ids.push('3'); },
++  discrepancia: t => { t.preferencias[1]!.ids.push('2'); },
++  sinConsulta: t => { t.consulta = null; },
++  sinTerminos: t => { t.conTerminos = false; },
++  total: t => { t.consulta!.total = 1; },
++  ajena: t => { t.consulta!.posiciones[0]!.normaId = 'C'; },
++  incompatible: t => { t.consulta!.posiciones[0]!.marcaCopia = 'otra'; },
++  mismoPuesto: t => {
++    t.consulta!.posiciones.push({ ...t.consulta!.posiciones[0]!, blockId: '1' });
++    t.preferencias[1]!.ids.push('1');
++  },
++  mismoBloque: t => {
++    t.consulta!.posiciones.push({ ...t.consulta!.posiciones[0]!, puesto: 3 });
++    t.preferencias[1]!.ids.push('3');
++  },
++};
++for (const [motivo, cambiar] of Object.entries(variantesInvalidas)) {
++  test(`invalida la variante por ${motivo}`, () => {
++    const e = variante();
++    cambiar(e.traza);
++    expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  });
++}
++
++test('articulo sin términos cuenta intentos, aunque se repita la huella', () => {
++  const e = sinSeleccion();
++  Object.assign(e.traza, { huellaPlan: hash, busquedas: [hash], desenlace: 'abstencion', brazo: 'articulo' });
++  for (const id of ['A', 'B', 'C', 'D', 'E', 'F']) {
++    e.traza.candidatas.push(id);
++    e.traza.bolsas.push(bolsa(id, []));
++    e.traza.preferencias.push({ normaId: id, ids: [] });
++    e.ordenCopia.push({ normaId: id, bloques: ['2'] });
++    if (id === 'C') expect(clasificarArticulo(e).todasNormas).toBe(true);
++    if (id === 'D' || id === 'E') expect.soft(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++    if (id === 'E') {
++      e.traza.busquedas.push(hash);
++      expect(clasificarArticulo(e).todasNormas).toBe(true);
++    }
++  }
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('control con siete más uno exige intentos suficientes para todas las visitas', () => {
++  const e = control();
++  const t = e.traza;
++  for (const id of ['C', 'D', 'E', 'F']) {
++    t.candidatas.unshift(id);
++    t.bolsas.unshift(bolsa(id, []));
++    e.ordenCopia.unshift({ normaId: id, bloques: [] });
++    if (id === 'C') expect(clasificarArticulo(e).recuperable).toBe(true);
++    if (id === 'D' || id === 'E') expect.soft(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++    if (id === 'E') {
++      t.busquedas.push(hash);
++      expect(clasificarArticulo(e).recuperable).toBe(true);
++    }
++  }
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++for (const crear of [control, variante]) {
++  test.each(['firma', 'preambulo'])(`${crear.name} rechaza %s incluso fuera del corte`, id => {
++    const e = crear();
++    const segundo = e.traza.bolsas[1]!.bolsa[1]!;
++    const copia = e.ordenCopia[1]!.bloques;
++    segundo.blockId = e.oro[0]!.blockId = copia[1] = id;
++    expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++    segundo.elegible = false;
++    e.oro = [];
++    expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  });
++
++  test(`${crear.name} permite exclusiones solo en copia e ids parecidos en bolsa`, () => {
++    const e = crear();
++    const copia = e.ordenCopia[1]!.bloques;
++    e.traza.bolsas[1]!.bolsa[1]!.blockId = e.oro[0]!.blockId = copia[1] = 'firma-preambulo';
++    copia.unshift('preambulo');
++    copia.push('firma');
++    expect(clasificarArticulo(e).recuperable).toBe(true);
++  });
++
++  test(`${crear.name} admite orden puntuado y exige subsecuencia sin términos`, () => {
++    const e = crear();
++    e.ordenCopia[1]!.bloques = ['2', '1', '3'];
++    expect(clasificarArticulo(e).aciertosEntrada).toEqual(e.oro);
++    const base = control();
++    base.traza.conTerminos = false;
++    if (e.traza.brazo === 'articulo') {
++      base.traza.brazo = 'articulo';
++      base.traza.preferencias = base.traza.candidatas.map(normaId => ({ normaId, ids: [] }));
++    }
++    expect(clasificarArticulo(base).recuperable).toBe(true);
++    base.ordenCopia[1]!.bloques = ['2', '1', '3'];
++    expect(() => clasificarArticulo(base)).toThrow(ErrorOrdenArticulo);
++  });
++}
++
++test('sin términos reinicia ordinales por norma, permite huecos y valida incluso los inelegibles', () => {
++  const e = control();
++  e.traza.conTerminos = false;
++  e.oro = [];
++  e.ordenCopia[0]!.bloques.unshift('preambulo');
++  e.ordenCopia[1]!.bloques = ['1', 'otro', '2', '3', 'firma'];
++  for (const miembro of e.traza.bolsas[1]!.bolsa.slice(1)) miembro.elegible = false;
++  expect(clasificarArticulo(e).filas.slice(-3).map(f => f.ordinalCopia)).toEqual([1, 3, 4]);
++  e.ordenCopia[1]!.bloques = ['1', 'otro', '3', '2', 'firma'];
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('una sola evidencia basta para exigir corte y quedan siete plazas en B', () => {
++  const e = control();
++  const t = e.traza;
++  t.bolsas[0]!.bolsa.length = 1;
++  t.bolsas[1]!.bolsa = [];
++  t.seleccionadas = t.seleccion.length = e.versionesPrevias.length = 1;
++  t.conTerminos = false;
++  e.oro = [version('A', '1')];
++  expect(clasificarArticulo(e).filas).toEqual([{
++    normaId: 'A', blockId: '1', elegible: true, ordinalCopia: 1, puestoBase: 1,
++    puestoBrazo: 1, rangoElegible: 1, plazas: 8, puestoGlobal: 1,
++  }]);
++  t.bolsas[1]!.bolsa = bolsa('B', ['2']).bolsa;
++  t.bolsas[1]!.bolsa[0]!.elegible = false;
++  expect(clasificarArticulo(e).filas[1]!.plazas).toBe(7);
++  t.fin = 'normal';
++  t.desenlace = 'abstencion';
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('dos plazas libres permiten dos referencias, las preferencias se aplican antes del resto estable', () => {
++  const e = variante();
++  const t = e.traza;
++  t.bolsas[0]!.bolsa.pop();
++  t.seleccion.splice(6, 1);
++  t.seleccion.push(version('B', '2'));
++  e.versionesPrevias = structuredClone(t.seleccion);
++  e.oro.push(version('B', '3'));
++  const consulta = t.consulta!;
++  consulta.posiciones.push({ ...consulta.posiciones[0]!, puesto: 4, blockId: '2' });
++  t.preferencias[1]!.ids.push('2');
++  const r = clasificarArticulo(e);
++  expect(r).toMatchObject({ completo: true, aciertos: e.oro, aciertosBase: [e.oro[0]], aciertosEntrada: [e.oro[0]] });
++  expect(r.filas.slice(6).map(f => f.puestoGlobal)).toEqual([null, 8, 7]);
++  t.preferencias[1]!.ids = [];
++  consulta.posiciones = [];
++  consulta.total = 0;
++  t.seleccion[6] = version('B', '1');
++  e.versionesPrevias = structuredClone(t.seleccion);
++  expect(clasificarArticulo(e)).toMatchObject({ parcial: true, recuperable: true });
++});
++
++test('rechaza proxies y campos ocultos sin leerlos', () => {
++  const e = control();
++  e.oro[0] = new Proxy(e.oro[0]!, {});
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  e.oro[0] = version('B', '2');
++  Object.defineProperty(e.oro[0], 'idNorma', { enumerable: false });
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('una norma satisfecha no compensa la falta de elegibilidad o de capacidad de otra', () => {
++  const e = control();
++  e.oro.push(version('A', '1'), version('B', '1'));
++  expect(clasificarArticulo(e)).toMatchObject({ parcial: true, recuperable: false, todasNormas: true });
++  e.oro.pop();
++  e.traza.bolsas[1]!.bolsa[1]!.elegible = false;
++  expect(clasificarArticulo(e)).toMatchObject({ parcial: true, recuperable: false, todasNormas: true });
++});
++
++test('valida fechas y marcas aun sin versión que comparar', () => {
++  const e = sinSeleccion();
++  e.oro[0]!.fechaVigencia = fecha;
++  expect(clasificarArticulo(e).grupos[0]!.grupo).toBe('sin_norma');
++  e.oro[0]!.fechaReferencia = inicio;
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  e.oro[0] = version('B', '2');
++  Object.assign(e.traza, {
++    huellaPlan: hash, busquedas: [hash], desenlace: 'abstencion', conTerminos: true,
++    candidatas: ['B'], bolsas: [bolsa('B', [])], brazo: 'articulo', preferencias: [{ normaId: 'B', ids: [] }],
++  });
++  e.ordenCopia.push({ normaId: 'B', bloques: ['2'] });
++  expect(clasificarArticulo(e).grupos[0]!.grupo).toBe('fuera_bolsa');
++  e.traza.bolsas[0]!.refDate = inicio;
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  e.traza.bolsas[0]!.refDate = fecha;
++  e.oro[0]!.marcaFicha = 'otra';
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('coteja la primera norma y admite una bolsa vacía junto a otra con preferencias', () => {
++  const e = variante();
++  const t = e.traza;
++  t.consulta!.posiciones.unshift({ ...t.consulta!.posiciones[0]!, puesto: 1, normaId: 'A', blockId: '1' });
++  t.preferencias[0]!.ids.push('1');
++  expect(clasificarArticulo(e).filas[0]!.puestoGlobal).toBe(1);
++  t.candidatas.unshift('C');
++  t.bolsas.unshift(bolsa('C', []));
++  t.preferencias.unshift({ normaId: 'C', ids: [] });
++  e.ordenCopia.unshift({ normaId: 'C', bloques: [] });
++  expect(clasificarArticulo(e).filas).toHaveLength(10);
++  e.ordenCopia[0]!.normaId = 'otra';
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});
++
++test('rechaza propiedades adicionales en listas y claves simbólicas', () => {
++  const e = control();
++  Object.assign(e.oro, { extra: 'dato' });
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++  e.oro = [version('B', '2')];
++  Object.assign(e.oro[0]!, { [Symbol()]: 'dato' });
++  expect(() => clasificarArticulo(e)).toThrow(ErrorOrdenArticulo);
++});

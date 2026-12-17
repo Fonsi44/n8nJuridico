@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-PERCENTILES",
+  "rama": "codex/f4-percentiles",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-percentiles",
+  "base_oid": "f42a73e9867f571a942dbf4464585ea5273ae7aa",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1802,
+  "segundos_despierto": 1801,
+  "lineas_diff": 235,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "fdd0489625fd4b925c600e9754de996277abeca87c893bca508c8a7f6e97c19c",
+  "fin_utc": "2026-12-17T02:00:17.124Z"
+}
