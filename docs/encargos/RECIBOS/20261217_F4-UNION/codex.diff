@@ -1,0 +1,433 @@
+diff --git a/eval/run.ts b/eval/run.ts
+index 4272faca..6335faa3 100644
+--- a/eval/run.ts
++++ b/eval/run.ts
+@@ -12,7 +12,8 @@ import type { Block, Evidence, IsoDate, NormaMeta } from '../src/domain/types';
+ import { eurCost } from '../src/llm/budget';
+ import { abrirObservacion } from '../src/llm/observacion';
+ import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
+-import type { FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
++import type { EmitirEventoPipeline, FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
++import { abrirRetiradas, type DiagnosticoRetiradas } from '../src/pipeline/run';
+ import { proyectarEvidencia } from '../src/pipeline/contrato';
+ import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
+ import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
+@@ -87,32 +88,45 @@ function contarParada(paradas: ReturnType<typeof muestrasSitio>['paradas'], para
+   }
+ }
+ 
+-function registrarSalida(sitios: MuestrasReplica | undefined, system: string, salida: string, datos: Instantanea) {
+-  if (!sitios) return;
++type RedactorIntento = { salidas: number; parada?: NonNullable<Instantanea>['stop_reason'] };
++
++function registrarSalida(intento: Intento | undefined, system: string, salida: string, datos: Instantanea) {
++  if (!intento?.sitios) return;
++  const { sitios, redactor } = intento;
+   const sitio = sitioSalida(sitios, system);
+   if (!sitio) return;
++  const esRedactor = sitio === sitios.redactor;
++  if (esRedactor) {
++    redactor.salidas++;
++    redactor.parada = undefined;
++  }
+   const bytes = Buffer.byteLength(salida, 'utf8');
+   sitio.bytesVisibles.push(bytes);
+   if (!datos) {
+     sitio.paradas.noDisponible++;
+     return;
+   }
++  const parada = datos.stop_reason;
++  if (esRedactor && redactor.salidas === 1) redactor.parada = parada;
+   sitio.tokens.push(datos.output_tokens);
+-  contarParada(sitio.paradas, datos.stop_reason);
+-  if (datos.stop_reason === 'max_tokens') {
++  contarParada(sitio.paradas, parada);
++  if (parada === 'max_tokens') {
+     sitio.bytesVisiblesMaxTokens.push(bytes);
+     if (bytes === 0) sitio.maxTokensSinTexto++;
+   }
+ }
+ 
+ // El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
+-const intentoBoe = new AsyncLocalStorage<{
++interface Intento {
+   transitorio: boolean;
+   caseId: string;
+   verificaciones: number;
+   sitios: MuestrasReplica | undefined;
++  redactor: RedactorIntento;
+   primerFallo?: FalloVerificador;
+-}>();
++}
++
++const intentoBoe = new AsyncLocalStorage<Intento>();
+ 
+ interface BoeEvaluacion {
+   connector: SourceConnector;
+@@ -239,7 +253,7 @@ export function limitarModeloEval(llm: LlmProvider, modelo: string, contarTokens
+ async function comprobarSalida(peticion: Peticion, salida: string, datos: Instantanea): Promise<string> {
+   const system = peticion.system;
+   const intento = intentoBoe.getStore();
+-  registrarSalida(intento?.sitios, system, salida, datos);
++  registrarSalida(intento, system, salida, datos);
+   if (system === VERIFIER_SYSTEM) {
+     const resultado = analizarVerificacion(salida);
+     if (intento?.sitios) {
+@@ -651,10 +665,26 @@ type TrazaBusqueda = {
+   versionesPrevias: VersionPrevia[];
+ };
+ 
++function diagnosticarAuditoria(captura: DiagnosticoRetiradas | undefined, { salidas, parada }: RedactorIntento) {
++  if (!captura) {
++    return { origen: 'indeterminado', frases: null, retiradas: null, motivos: null,
++      redactor: { estado: 'indeterminado' } } as const;
++  }
++  const { origen, frases, retiradas, motivos } = captura;
++  const redactor = salidas > 1 ? { estado: 'indeterminado' } as const
++    : parada === undefined ? { estado: 'no_disponible' } as const
++    : { estado: 'disponible', stop_reason: parada } as const;
++  return { origen, frases, retiradas, motivos, redactor };
++}
++
+ type Tiempos = { reintentos: number; duracionMs: number };
++type Detalle = ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & {
++  veredictoVerificador: boolean | null;
++  diagnosticoAuditoria?: ReturnType<typeof diagnosticarAuditoria>;
++};
+ type ResultadoCaso = Tiempos & {
+   fallo?: FalloVerificador;
+-  detalle?: ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & { veredictoVerificador: boolean | null };
++  detalle?: Detalle;
+   veredicto?: Verdict;
+   error?: Incidencia & Tiempos;
+   corteBoe?: Incidencia & Tiempos;
+@@ -673,37 +703,48 @@ async function evaluarCaso(
+   const ejecutar = reintentar(opciones, progreso, () => repetir);
+   try {
+     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
+-    const { respuesta, traza, fallo } = await ejecutar(() => intentoBoe.run({
+-      transitorio: false, caseId: c.id, verificaciones: 0, sitios,
++    const { respuesta, traza, fallo, captura, redactor } = await ejecutar(() => intentoBoe.run({
++      transitorio: false, caseId: c.id, verificaciones: 0, sitios, redactor: { salidas: 0 },
+     }, async () => {
+       const intento = intentoBoe.getStore()!;
+       try {
+         boe?.reiniciarFallo?.();
+         const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
+-        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
++        const emit: EmitirEventoPipeline = (evento) => {
+           if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
+           if (evento.type === 'evidencia') {
+             const { clave, version } = proyectarEvidencia(evento);
+             traza.bloquesPrevios.push(clave);
+             traza.versionesPrevias.push(version);
+           }
+-        });
++        };
++        let final: FinalAnswer | undefined;
++        let captura: DiagnosticoRetiradas | undefined;
++        const canal = abrirRetiradas(emit);
++        try {
++          final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, emit);
++        } finally {
++          captura = canal.cerrar(final);
++        }
+         const asistida = corregirFalloFuente(final, boe);
+         repetir = boe !== undefined && boe.bloqueo() === undefined
+           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+         // Solo una observación permite atribuir el fallo a esta respuesta.
+         const fallo = intento.verificaciones === 1 ? intento.primerFallo : undefined;
+-        return { respuesta: asistida, traza, fallo };
++        return { respuesta: asistida, traza, fallo, captura, redactor: intento.redactor };
+       } finally {
+         // Las tareas pendientes pueden conservar el contexto después de este intento.
+         intento.sitios = undefined;
+       }
+     }));
+     const medicion = tiempos();
+-    const detalle = {
++    const detalle: Detalle = {
+       ...describirRespuesta(c.id, respuesta), ...traza, ...medicion,
+       veredictoVerificador: veredictoVerificador(respuesta, opciones),
+     };
++    if (detalle.kind === 'abstention' && detalle.reason === 'auditoria') {
++      detalle.diagnosticoAuditoria = diagnosticarAuditoria(captura, redactor);
++    }
+     const bloqueo = bloqueoPropio();
+     if (bloqueo !== undefined) {
+       return { ...medicion, fallo, detalle: etapa ? detalle : undefined,
+diff --git a/tests/eval/run.test.ts b/tests/eval/run.test.ts
+index 09b5474a..a9a5efb7 100644
+--- a/tests/eval/run.test.ts
++++ b/tests/eval/run.test.ts
+@@ -1515,6 +1515,39 @@ test.each([
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
+ 
++test.each([
++  ['end_turn', -1, 1, 'ñ', false],
++  ['otra', 3, 1, 'ñ', false],
++  ['max_tokens', 7, 2, 'ñ', false],
++  ['max_tokens', -1, 1, '', false],
++  ['max_tokens', 7, 1, 'ñ', true],
++] as const)('celda del verificador con parada %s, tokens %i y %i depósito(s)', async (parada, cantidad, n, texto, valida) => {
++  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
++  const modelo = limitarModeloEval({ complete: async peticion => {
++    for (let i = 0; i < n; i++) depositarObservacion(peticion, parada, cantidad);
++    return texto;
++  } }, 'fixture', async () => 1);
++  try {
++    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
++      await expect(modelo.complete(peticionVerificador)).rejects.toThrow('salida inválida');
++      return terminal();
++    } });
++    const tokens = valida ? muestraUnica(7) : { ...sinTokens, noDisponibles: 1 };
++    const bytesVisibles = muestraUnica(Buffer.byteLength(texto));
++    await comprobarSitios(dir, informe, { ...sitiosVacios, verificador: {
++      tokens, bytesVisibles, maxTokensSinTexto: 0, bytesVisiblesMaxTokens: valida ? bytesVisibles : sinTokens,
++      paradas: { ...sinParadas, [valida ? 'max_tokens' : 'noDisponible']: 1 },
++    } });
++    const disco = conciliar(await readFile(join(dir, informe.archivo), 'utf8')).informe;
++    for (const copia of [informe, disco]) {
++      expect(copia.tokensSalidaVerificador).toStrictEqual(tokens);
++      expect(copia.fallosVerificador).toStrictEqual([valida
++        ? { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: 7 }
++        : { motivo: 'json_ilegible', estado: 'no_disponible' }]);
++    }
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
+ test.each([0, 2])('sin datos disponibles con %i salidas sin instantánea excluye rechazos y otras etapas', async n => {
+   const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+   const llm = limitarModeloEval({ complete: async peticion => {
+@@ -2185,6 +2218,215 @@ test.each([1, 3])('un fallo transitorio de proyección aborta el lote de %i rép
+   } finally { await rm(dir, { recursive: true, force: true }); }
+ });
+ 
++const motivosCero = {
++  sin_marcador: 0, ref_inexistente: 0, no_vigente: 0, sin_cita: 0,
++  cita_no_literal: 0, cita_corta: 0, cifra_sin_respaldo: 0, implicacion: 0,
++};
++const sinMarcador = {
++  origen: 'auditoria', frases: 1, retiradas: 1, motivos: { ...motivosCero, sin_marcador: 1 },
++};
++const sinParada = { estado: 'no_disponible' };
++const incierta = { estado: 'indeterminado' };
++const disponible = (stop_reason: string | null) => ({ estado: 'disponible', stop_reason });
++
++async function comprobarAuditorias(
++  dir: string, informe: Awaited<ReturnType<typeof ejecutarEvaluacion>>, esperadas: unknown[],
++) {
++  expect(JSON.stringify(informe).includes(marcaPrivada)).toBe(false);
++  const { detalles } = conciliar(await readFile(join(dir, informe.archivo), 'utf8'));
++  for (const filas of [informe.respuestas, detalles]) {
++    expect(filas).toHaveLength(esperadas.length);
++    filas.forEach((fila, i) => {
++      if (esperadas[i] === undefined) {
++        expect(fila).not.toHaveProperty('diagnosticoAuditoria');
++      } else {
++        expect(fila).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
++        expect.soft(Reflect.get(fila, 'diagnosticoAuditoria')).toStrictEqual(esperadas[i]);
++      }
++    });
++  }
++}
++
++test('auditoría sin marcador con una salida sin celda del redactor', async () => {
++  const caso = casoMuestra(0);
++  const { dir, opciones } = await prepararEvaluacion(JSON.stringify(caso));
++  const llm = limitarModeloEval({ complete: async p => p.system === PLANNER_SYSTEM
++    ? planVerificador(caso) : marcaPrivada }, 'fixture', async () => 1);
++  try {
++    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: (hoy, connector) => createRunQuestion({
++      llm, connectors: [connector], today: () => hoy, failedRatioThreshold: 0.3, maxEvidence: 8, verificador: false,
++    }) });
++    await comprobarAuditorias(dir, informe, [{ ...sinMarcador, redactor: sinParada }]);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++type SalidaCliente = Awaited<ReturnType<AnthropicClient['messages']['create']>>;
++
++function salidaCliente(text: string, stop_reason: SalidaCliente['stop_reason']): SalidaCliente {
++  return { content: [{ type: 'text', text, citations: null }], stop_reason, usage: { input_tokens: 2, output_tokens: 7 } };
++}
++
++function modeloAuditoria(...salidas: SalidaCliente[]) {
++  const proveedor = createAnthropicProvider({
++    messages: { create: async () => {
++      const respuesta = salidas.shift();
++      assert(respuesta);
++      return respuesta;
++    } },
++    beta: { messages: { create: vi.fn() } },
++  }, {
++    totalEur: vi.fn(), add: vi.fn(), reserve: async () => ({ release: vi.fn(), settle: vi.fn() }),
++  }, {
++    model: 'claude-haiku-5-5', budget: 10, prices: { input: 1, output: 5, cacheRead: 1, cacheWrite: 1 },
++  });
++  return limitarModeloEval(proveedor, 'fixture', async () => 1);
++}
++
++type CrearEval = Parameters<typeof ejecutarEvaluacion>[0]['crearRunQuestion'];
++function ejecutarAuditoria(
++  [hoy, connector]: Parameters<CrearEval>, llm: LlmProvider, implicacion = false,
++) {
++  return createRunQuestion({
++    llm, connectors: [connector], today: () => hoy, failedRatioThreshold: 0.49, maxEvidence: 8,
++    verificador: false, implicacion,
++  });
++}
++
++const planLau = () => salidaCliente(planVerificador(casoMuestra(0)), 'stop_sequence');
++const peticionRedactor = { ...peticionVerificador, system: WRITER_SYSTEM, maxTokens: 4000 };
++const sinCaptura = { origen: 'indeterminado', frases: null, retiradas: null, motivos: null, redactor: incierta };
++
++test('auditoría cruza dos casos intercalados por réplica y conserva la segunda incluso con código 2', async () => {
++  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(3));
++  const pausas = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
++  const vueltas = [0, 0, 0];
++  const finales: number[] = [];
++  try {
++    const lote = await ejecutarReplicas({ ...opciones, concurrencia: 2,
++      crearRunQuestion: (...args) => async (q, emit) => {
++        const i = Number(q.question.at(-1));
++        const replica = vueltas[i]!++;
++        if (i === 2) return abstencion(replica ? 'llm_no_disponible' : 'sin_evidencia');
++        const texto = replica && i ? marcaPrivada + ' [E8]' : marcaPrivada;
++        const modelo = modeloAuditoria(planLau(), salidaCliente(texto, i || replica ? 'end_turn' : 'max_tokens'));
++        const final = await ejecutarAuditoria(args, modelo)(q, emit);
++        if (i) pausas[replica]!.resolve();
++        else await pausas[replica]!.promise;
++        finales.push(i);
++        return final;
++      },
++    }, 3);
++    expect(finales).toEqual([1, 0, 1, 0]);
++    expect(lote.codigoSalida).toBe(2);
++    expect(lote.informes.map(r => r.resumen.codigoSalida)).toEqual([1, 2]);
++    const normal = { ...sinMarcador, redactor: disponible('end_turn') };
++    await comprobarAuditorias(dir, lote.informes[0], [
++      { ...sinMarcador, redactor: disponible('max_tokens') }, normal, undefined,
++    ]);
++    await comprobarAuditorias(dir, lote.informes[1]!, [
++      normal, { ...normal, motivos: { ...motivosCero, ref_inexistente: 1 } }, undefined,
++    ]);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test('auditoría separa cero, rechazo, implicación y respuestas con quitadas sin publicar borradores', async () => {
++  const buena = casoMuestra(0).borrador_oro;
++  const mixto = [buena, marcaPrivada, 'Otra ' + buena, 'Tercera ' + buena].join('\n');
++  const decisiones = JSON.stringify({ frases: [2, 1, 0].map(indice => ({ indice, deduce: indice !== 1, motivo: marcaPrivada })) });
++  const rechazo = salidaCliente(marcaPrivada, 'refusal');
++  const series = [
++    [planLau(), salidaCliente('', 'max_tokens')],
++    [planLau(), salidaCliente(marcaPrivada, null)],
++    [rechazo],
++    [planLau(), salidaCliente(mixto, 'end_turn'), rechazo],
++    [planLau(), salidaCliente(mixto, 'max_tokens'), salidaCliente(decisiones, 'end_turn')],
++    [planLau(), salidaCliente(mixto, 'end_turn')],
++  ];
++  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(series.length));
++  const consola = (['error', 'warn', 'log', 'info', 'debug'] as const).map(m =>
++    vi.spyOn(console, m).mockImplementation(() => {}));
++  try {
++    let i = 0;
++    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: (...args) => {
++      const salidas = series[i++]!;
++      return ejecutarAuditoria(args, modeloAuditoria(...salidas), salidas.length === 3);
++    } });
++    await comprobarAuditorias(dir, informe, [
++      { origen: 'auditoria', frases: 0, retiradas: 0, motivos: motivosCero, redactor: disponible('max_tokens') },
++      { ...sinMarcador, redactor: disponible(null) },
++      { origen: 'rechazo', frases: null, retiradas: null, motivos: null, redactor: sinParada },
++      { ...sinMarcador, origen: 'rechazo', frases: 4, redactor: disponible('end_turn') },
++      { origen: 'implicacion', frases: 4, retiradas: 2, motivos: { ...motivosCero, sin_marcador: 1, implicacion: 1 },
++        redactor: disponible('max_tokens') },
++      undefined,
++    ]);
++    const disco = conciliar(await readFile(join(dir, informe.archivo), 'utf8'));
++    for (const respuestas of [disco.detalles, informe.respuestas]) {
++      expect(respuestas.at(-1)).toMatchObject({ kind: 'answer', quitadas: ['sin_marcador'] });
++    }
++    expect(informe.salidasPorSitio.auditoria.paradas).toStrictEqual({ ...sinParadas, end_turn: 1 });
++    expect(informe.salidasPorSitio.redactor.maxTokensSinTexto).toBe(1);
++    for (const espia of consola) expect(JSON.stringify(espia.mock.calls).includes(marcaPrivada)).toBe(false);
++  } finally {
++    for (const espia of consola) espia.mockRestore();
++    await rm(dir, { recursive: true, force: true });
++  }
++});
++
++test('auditoría no atribuye salidas repetidas ni capturas ajenas o posteriores a un fallo', async () => {
++  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(5));
++  const liberar = Promise.withResolvers<void>();
++  let tardia: Promise<FinalAnswer>;
++  let ajena: FinalAnswer;
++  try {
++    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: (...args) => async (q, emit) => {
++      const modelo = modeloAuditoria(planLau(), salidaCliente(marcaPrivada, 'end_turn'), salidaCliente('', 'end_turn'));
++      const real = ejecutarAuditoria(args, modelo);
++      if (q.question === 'Pregunta 0') {
++        tardia = liberar.promise.then(() => real(q, emit));
++        throw new Error('fallo controlado');
++      }
++      if (q.question === 'Pregunta 1') {
++        liberar.resolve();
++        ajena = await tardia;
++        const final = await real(q, emit);
++        await modelo.complete(peticionRedactor);
++        return final;
++      }
++      if (q.question === 'Pregunta 2') {
++        await real(q, emit);
++        return ajena;
++      }
++      if (q.question === 'Pregunta 3') return abstencion('auditoria');
++      return real(q, emit);
++    } });
++    expect(informe.erroresPipeline).toMatchObject([{ motivo: 'fallo controlado' }]);
++    expect(informe.salidasPorSitio.redactor.tokens.disponibles).toBe(4);
++    await comprobarAuditorias(dir, informe, [
++      { ...sinMarcador, redactor: incierta }, sinCaptura, sinCaptura, { ...sinMarcador, redactor: disponible('end_turn') },
++    ]);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
++test('auditoría usa solo la captura y la parada del reintento de fuente', async () => {
++  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
++  let intento = 0;
++  try {
++    const informe = await ejecutarEvaluacion({ ...opciones, esperar: async () => {},
++      boe: { connector: fixtures.createFixtureConnector(dirFixtures), consultas: [], bloqueo: () => undefined },
++      crearRunQuestion: (...args) => async (q, emit) => {
++        const primero = intento++ === 0;
++        const salida = primero ? salidaCliente('', 'max_tokens') : salidaCliente(marcaPrivada, 'end_turn');
++        const final = await ejecutarAuditoria(args, modeloAuditoria(planLau(), salida))(q, emit);
++        return primero ? abstencion('fuente_no_disponible') : final;
++      },
++    });
++    expect(informe.resumen.reintentos).toBe(1);
++    expect(informe.salidasPorSitio.redactor.paradas).toStrictEqual({ ...sinParadas, end_turn: 1, max_tokens: 1 });
++    await comprobarAuditorias(dir, informe, [{ ...sinMarcador, redactor: disponible('end_turn') }]);
++  } finally { await rm(dir, { recursive: true, force: true }); }
++});
++
+ function planVerificador(caso: ReturnType<typeof casoMuestra>) {
+   return JSON.stringify({
+     standaloneQuestion: caso.pregunta, ambito: 'civil', refDate: caso.fecha_referencia,
+@@ -2706,7 +2948,13 @@ test('la búsqueda completa las tres réplicas, conserva las búsquedas y cuenta
+     expect(lote.informes).toHaveLength(3);
+     expect(complete.mock.calls.map(([p]) => p.system)).toEqual(Array(3).fill(PLANNER_SYSTEM));
+     expect(contar).toHaveBeenCalledTimes(3);
+-    for (const { archivo } of lote.informes) {
++    for (const informe of lote.informes) {
++      const { archivo } = informe;
++      await comprobarSitios(dir, informe, { ...sitiosVacios, planificador: {
++        ...sitioVacio, bytesVisibles: muestraUnica(Buffer.byteLength(JSON.stringify(plan))),
++        tokens: { ...sinTokens, noDisponibles: 1 }, paradas: { ...sinParadas, noDisponible: 1 },
++      } });
++      await comprobarAuditorias(dir, informe, [undefined]);
+       expect(archivo).toMatch(/-busqueda-r[123]\.json$/u);
+       expect(JSON.parse(await readFile(join(dir, archivo), 'utf8'))).toMatchObject({
+         etapa: 'busqueda', etapaParcial: true, veredictos: [],
