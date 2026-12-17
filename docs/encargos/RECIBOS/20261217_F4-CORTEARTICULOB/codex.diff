@@ -1,0 +1,181 @@
+diff --git a/src/pipeline/select.ts b/src/pipeline/select.ts
+index fbc3e7a2..2f9f76f8 100644
+--- a/src/pipeline/select.ts
++++ b/src/pipeline/select.ts
+@@ -42,6 +42,16 @@ function textAtDate(block: Block, refDate: IsoDate): string {
+   return versionEnFecha(block.versions, refDate)?.text.toLowerCase() ?? '';
+ }
+ 
++const ARTICLE_HEADING = new RegExp(String.raw`^\s*art[ií]culo\s+${NUMBER}\.([\s\p{L}].*)`, 'u');
++
++function hasWholeTerm(heading: string, term: string): boolean {
++  for (let at = heading.indexOf(term); at !== -1; at = heading.indexOf(term, at + 1)) {
++    if (!/[\p{L}\p{M}\p{N}\p{Pc}]$/u.test(heading.slice(0, at))
++      && !/^[\p{L}\p{M}\p{N}\p{Pc}]/u.test(heading.slice(at + term.length))) return true;
++  }
++  return false;
++}
++
+ export function selectBlocks(blocks: Block[], plan: SearchPlan, question: string, refDate: IsoDate, max: number): Block[] {
+   if (max <= 0) return [];
+   const eligible = blocks.filter(({ blockId }) => blockId !== 'preambulo' && blockId !== 'firma');
+@@ -52,10 +62,14 @@ export function selectBlocks(blocks: Block[], plan: SearchPlan, question: string
+   const terms = [...new Set(plan.keyTerms.map(term => term.trim().toLowerCase()).filter(Boolean))];
+   return eligible.map(block => {
+     const text = textAtDate(block, refDate);
+-    return { block, score: terms.filter(term => text.includes(term)).length };
++    const matches = terms.filter(term => text.includes(term));
++    const [firstLine] = text.split(/[\r\n\u2028\u2029]/u, 1);
++    const heading = firstLine?.match(ARTICLE_HEADING)?.[1] ?? '';
++    const headingScore = matches.filter(term => hasWholeTerm(heading, term)).length;
++    return { block, score: matches.length, headingScore };
+   })
+     .filter(({ score }) => score > 0)
+-    .sort((a, b) => b.score - a.score)
++    .sort((a, b) => b.score - a.score || b.headingScore - a.headingScore)
+     .slice(0, max)
+     .map(({ block }) => block);
+ }
+diff --git a/tests/pipeline/select.test.ts b/tests/pipeline/select.test.ts
+index 98af7509..0c4a371a 100644
+--- a/tests/pipeline/select.test.ts
++++ b/tests/pipeline/select.test.ts
+@@ -56,6 +56,115 @@ test('puntúa la redacción disponible en la fecha pedida y sus desempates de vi
+     .toEqual([applicable, laterPublication, laterId]);
+ });
+ 
++test('desempata antes de ambos cortes y conserva candidatos, orden de entrada e identidad', () => {
++  const body = Array.from({ length: 10 }, (_, i) =>
++    block(String(i), '', version(`Artículo ${i + 1}. Objeto.\nGarantías y garantías.`)));
++  const heading = block('final', '', version('Artículo 22 bis. Garantías.'));
++  const blocks = [...body, heading];
++  const original = structuredClone(blocks);
++  const ranked = select(blocks, '', ['garantías'], blocks.length);
++  expect(ranked).toEqual([heading, ...body]);
++  expect(ranked.every(candidate => blocks.includes(candidate))).toBe(true);
++  expect(select(blocks, '', ['garantías'], 8)).toEqual([heading, ...body.slice(0, 7)]);
++  expect(select(blocks, '', ['garantías'], 1)).toEqual([heading]);
++  expect(blocks).toEqual(original);
++});
++
++test('manda la puntuación primaria y después el número de términos distintos en la rúbrica', () => {
++  const one = block('a', '', version('Artículo 1. Pago, pago y pago.\nPlazo mínimo.'));
++  const tied = block('b', '', version('Artículo 2. Plazo mínimo.\nPago.'));
++  const two = block('c', '', version('ARTÍCULO 3. Pago y plazo mínimo.'));
++  const primary = block('d', '', version('Artículo 4. Objeto.\nImpago, plazo mínimo y mora.'));
++  const terms = [' PAGO ', 'pago', 'plazo mínimo', 'mora'];
++  expect(select([one, tied, two, primary], '', terms)).toEqual([primary, two, one, tied]);
++});
++
++test('la rúbrica procede solo de la versión elegida en la fecha de consulta', () => {
++  const old = 'Artículo 1. Registro.';
++  const body = 'Artículo 1. Objeto.\nRegistro.';
++  const first = block('a', old, version(old, '2019-01-01'), version(body), version(old, '2021-01-01'));
++  const second = block('b', '', version(body, '2019-01-01'), version(old));
++  const blocks = [first, second];
++  const plan = { ...defaultPlan('', date), keyTerms: ['registro'] };
++  expect(selectBlocks(blocks, plan, '', date, 1)).toEqual([second]);
++  expect(selectBlocks(blocks, plan, '', parseIsoDate('2019-12-31'), 1)).toEqual([first]);
++});
++
++test('exige un encabezado de artículo con número y punto en la primera línea', () => {
++  const texts = [
++    'Objeto.\nArtículo 7. Pago.', 'Véase el artículo 7. Pago.', 'Artículo 7 Pago.',
++    'Artículo 7.\nPago.', 'Artículo 7. Objeto.\rPago.', 'Artículo único. Pago.',
++    'Capítulo 7. Pago.', 'Artículo 7 bis. Objeto.\nPago.', 'Artículo 7x. Pago.',
++  ];
++  const others = texts.map((text, i) => block(String(i), 'Artículo 7. Pago.', version(text)));
++  const valid = block('v', '', version('Artículo 7 ter. Pago.'));
++  expect(select([...others, valid], '', ['pago'], texts.length + 1)).toEqual([valid, ...others]);
++});
++
++test.each([
++  ['Artículo 22 bis.Garantías.', 'garantías'],
++  ['ARTÍCULO 4.ÁMBITOS.', 'ámbitos'],
++  ['Artículo 7 ter.𝒜mbito.', '𝒜mbito'],
++])('admite una letra inmediata al punto en «%s»', (text, term) => {
++  const body = block('a', '', version('Artículo 1. Objeto.\n' + term));
++  const heading = block('b', '', version(text));
++  expect(select([body, heading], '', [term], 1)).toEqual([heading]);
++});
++
++test('ni apartados, ni puntos sucesivos, ni saltos de línea abren una rúbrica', () => {
++  const texts = [
++    'Artículo 22.1. Garantías.', 'Artículo 22.٢ Garantías.', 'Artículo 22.. Garantías.',
++    'Artículo 22...Garantías.', 'Artículo 22.-Garantías.', 'Artículo 22.\r\nGarantías.',
++    'Artículo 22.\u2028Garantías.', 'Artículo 22.\u2029Garantías.', 'Artículo\n22. Garantías.',
++  ];
++  const ambiguous = texts.map((text, i) => block(String(i), '', version(text)));
++  const body = block('a', '', version('Artículo 1. Objeto.\nGarantías.'));
++  const blocks = [body, ...ambiguous];
++  expect(select(blocks, '', ['garantías'], blocks.length)).toEqual(blocks);
++});
++
++test('un máximo negativo no devuelve candidatos aunque haya varios', () => {
++  const blocks = [block('a', '', version('Pago')), block('b', '', version('Pago'))];
++  expect(select(blocks, '', ['pago'], -1)).toEqual([]);
++});
++
++test('sin versión a fecha no hay candidato y sin encabezado solo puntúa el texto', () => {
++  const missing = block('a', 'Artículo 1. Here.');
++  const future = block('b', '', version('Artículo 2. Here.', '2021-01-01'));
++  const plain = block('c', '', version('Here.'));
++  const heading = block('d', '', version('Artículo 4. Here.'));
++  expect(select([missing, future, plain, heading], '', ['here'])).toEqual([heading, plain]);
++});
++
++test('ni la etiqueta ni el número ni el sufijo forman parte de la rúbrica', () => {
++  const body = block('a', '', version('Véase el artículo 22 bis.'));
++  const label = block('b', '', version('Artículo 22 bis. Objeto.'));
++  const heading = block('c', '', version('Artículo 4. Aplicación del artículo 22 bis.'));
++  expect(select([body, label, heading], '', ['artículo', '22', 'bis'])).toEqual([heading, body, label]);
++});
++
++test.each([
++  ['fin', 'ñfin fin界 𝒜fin fin𝒜 fin3 2fin fin\u0301'],
++  ['plazo fijo', 'aplazo fijo y plazo fijos'],
++  ['a.b', 'axb'],
++  ['[tasa]+', 'tasa'],
++  ['(pago', 'pago'],
++])('busca «%s» literalmente con límites Unicode y admite apariciones completas posteriores', (term, partial) => {
++  const decoy = block('a', '', version(`Artículo 1. ${partial}.\n${term}`));
++  const later = block('b', '', version(`Artículo 2. x${term}, «${term}».`));
++  const exact = block('c', '', version(`Artículo 3. ${term}`));
++  expect(select([decoy, later, exact], '', [term])).toEqual([later, exact, decoy]);
++});
++
++test('el desempate por rúbrica no altera referencias explícitas de la pregunta o del plan', () => {
++  const a = block('a', 'Artículo 5', version('Objeto.'));
++  const b = block('b', 'Artículo 6', version('Artículo 6. Pago.'));
++  const question = 'Artículos 5 y 6';
++  const plan = { ...defaultPlan(question, date), keyTerms: ['pago'] };
++  expect(select([a, b], question, plan.keyTerms, 1)).toEqual([a]);
++  expect(selectBlocks([a, b], plan, '', date, 2)).toEqual([a, b]);
++});
++
+ test('reconoce ceros iniciales, sufijos, abreviaturas y varias menciones explícitas', () => {
+   const a9 = block('a9', 'Artículo 9', version('Vivienda'));
+   const bis = block('a9-2', 'Artículo 9 bis', version('Renta'));
+@@ -68,6 +177,22 @@ test('reconoce ceros iniciales, sufijos, abreviaturas y varias menciones explíc
+   expect(select(blocks, '¿art. 11?', ['plazo'])).toEqual([]);
+ });
+ 
++test('una referencia explícita conserva los títulos en letra aunque otra rúbrica puntúe más', () => {
++  const cardinals = [
++    'uno dos tres cuatro cinco seis siete ocho nueve diez',
++    'once doce trece catorce quince dieciséis diecisiete dieciocho diecinueve',
++    'veinte veintiuno veintidós veintitrés veinticuatro veinticinco veintiséis veintisiete veintiocho veintinueve',
++  ].join(' ');
++  const ordinals = 'primero segundo tercero cuarto quinto sexto séptimo octavo noveno décimo';
++  const other = block('otro', 'Artículo 30', version('Artículo 30. Garantías.'));
++  for (const names of [cardinals, ordinals]) {
++    for (const [index, name] of names.split(' ').entries()) {
++      const written = block(name, ` Artículo ${name}. `, version('Objeto.'));
++      expect(select([other, written], `Artículo ${index + 1}`, ['garantías'])).toEqual([written]);
++    }
++  }
++});
++
+ test('encuentra el artículo dieciocho de la LPH con una referencia numérica', () => {
+   const article = parseBlock('BOE-A-1960-10906', fixture('lph-adieciocho.xml'));
+   expect(article.titulo).toBe('Artículo dieciocho');

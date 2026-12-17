@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-CORTEARTICULOB",
+  "rama": "codex/f4-cortearticulob",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/f4-cortearticulob",
+  "base_oid": "5007f1a952b6c7775afe39c2b07a45a18dcb4e9c",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 510,
+  "segundos_despierto": 510,
+  "lineas_diff": 143,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "963fba2f86eef4f29018dd8cbdea0e26898a0c16710c10ec0f4036a55b5b299e",
+  "fin_utc": "2026-12-17T10:39:38.026Z"
+}
