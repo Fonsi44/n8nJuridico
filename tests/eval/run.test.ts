@@ -1368,6 +1368,91 @@ test('solo la lectura histórica tras complete reconoce al verificador sin perde
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+const sinTokens = { disponibles: 0, noDisponibles: 0, maximo: null, p50: null, p90: null, p95: null, p99: null };
+
+function muestraUnica(n: number) {
+  return { disponibles: 1, noDisponibles: 0, maximo: n, p50: n, p90: n, p95: n, p99: n };
+}
+
+test.each([
+  [100, 49, 89, 94, 98],
+  [101, 50, 90, 95, 99],
+])('ordena numéricamente %i verificaciones válidas y toma el rango superior', async (n, p50, p90, p95, p99) => {
+  const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(n));
+  let tokens = n;
+  try {
+    const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async (entrada, emitir) => {
+      await observar(salidaValida, --tokens);
+      return runQuestion(entrada, emitir);
+    } });
+    expect(tokens).toBe(0);
+    expect(informe.tokensSalidaVerificador).toStrictEqual({
+      disponibles: n, noDisponibles: 0, maximo: n - 1, p50, p90, p95, p99,
+    });
+    comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test.each([0, 2])('sin datos disponibles con %i salidas sin instantánea excluye rechazos y otras etapas', async n => {
+  const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+  const llm = limitarModeloEval({ complete: async peticion => {
+    depositarObservacion(peticion, 'end_turn', 500);
+    if (peticion === peticionVerificador) throw new Error('transporte');
+    return 'plan';
+  } }, 'fixture', async () => 1);
+  try {
+    await observar(salidaValida, 999);
+    const informe = await ejecutarEvaluacion({ ...opciones, etapa: 'busqueda', crearRunQuestion: () => async () => {
+      await llm.complete({ ...peticionVerificador, system: PLANNER_SYSTEM, maxTokens: 2000 });
+      await expect(llm.complete({ ...peticionVerificador, maxTokens: 1 })).rejects.toThrow('cota');
+      await expect(llm.complete(peticionVerificador)).rejects.toThrow('transporte');
+      if (n) {
+        await observar(salidaValida);
+        await observar('{');
+      }
+      return terminal();
+    } });
+    expect(informe.erroresPipeline).toEqual([]);
+    const esperado = { ...sinTokens, noDisponibles: n };
+    expect(informe.tokensSalidaVerificador).toStrictEqual(esperado);
+    expect(conciliar(await readFile(join(dir, informe.archivo), 'utf8')).informe.tokensSalidaVerificador).toStrictEqual(esperado);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('dos evaluaciones en paralelo cierran cada intento al devolver y al lanzar', async () => {
+  const barrera = Promise.withResolvers<void>();
+  let listas = 0;
+  async function evaluar(tokens: number) {
+    const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(3));
+    const tardias: Promise<string>[] = [];
+    const liberar = Promise.withResolvers<void>();
+    const llm = limitarModeloEval({ complete: async peticion => {
+      await liberar.promise;
+      depositarObservacion(peticion, 'end_turn', 900);
+      return salidaValida;
+    } }, 'fixture', async () => 1);
+    try {
+      const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async (entrada, emitir) => {
+        if (entrada.question === 'Pregunta 2') {
+          liberar.resolve();
+          await Promise.all(tardias);
+        } else {
+          tardias.push(llm.complete(peticionVerificador));
+          if (entrada.question === 'Pregunta 1') throw new Error('posterior');
+          await observar(salidaValida, tokens);
+          if (++listas === 2) barrera.resolve();
+          await barrera.promise;
+        }
+        return runQuestion(entrada, emitir);
+      } });
+      expect(informe.erroresPipeline).toHaveLength(1);
+      expect(tardias).toHaveLength(2);
+      expect(informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(tokens));
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  }
+  await Promise.all([evaluar(0), evaluar(13)]);
+});
+
 test('solo concilia causas publicadas y unívocas, incluso fuera del denominador', async () => {
   const canario = JSON.stringify({ ...casoMuestra(0), id: 'canario', canario: true, borrador_oro: '' });
   const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(8) + '\n' + canario);
@@ -1386,6 +1471,9 @@ test('solo concilia causas publicadas y unívocas, incluso fuera del denominador
       return terminal();
     } });
     expect(i).toBe(9);
+    expect(informe.tokensSalidaVerificador).toStrictEqual({
+      disponibles: 10, noDisponibles: 1, maximo: 7, p50: 3, p90: 6, p95: 7, p99: 7,
+    });
     expect(informe.erroresPipeline).toHaveLength(1);
     expect(informe.respuestas).toHaveLength(8);
     const filas = comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 0, 1, 5);
@@ -1396,7 +1484,7 @@ test('solo concilia causas publicadas y unívocas, incluso fuera del denominador
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('dos casos intercalados aíslan sus observaciones y descartan las del intento transitorio', async () => {
+test('dos casos intercalados suman tokens del reintento sin atribuir su fallo al resultado', async () => {
   const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(2));
   const primero = Promise.withResolvers<void>();
   const segundo = Promise.withResolvers<void>();
@@ -1423,6 +1511,9 @@ test('dos casos intercalados aíslan sus observaciones y descartan las del inten
       },
     });
     expect(informe.reintentos).toBe(1);
+    expect(informe.tokensSalidaVerificador).toStrictEqual({
+      disponibles: 3, noDisponibles: 0, maximo: 901, p50: 37, p90: 901, p95: 901, p99: 901,
+    });
     const filas = comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), 1, 1);
     expect(filas).toStrictEqual([
       { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: 37 },
@@ -1444,9 +1535,67 @@ test.each([undefined, 'busqueda'] as const)('con corte BOE cuenta solo el detall
       },
     });
     expect(informe.resumen.codigoSalida).toBe(2);
+    expect(informe.tokensSalidaVerificador).toStrictEqual({ ...sinTokens, noDisponibles: 1 });
     comprobarDiagnostico(await readFile(join(dir, informe.archivo), 'utf8'), etapa ? 1 : 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test.each([['max_tokens', 37], ['end_turn', 19]] as const)(
+  'conserva las lecturas y microtareas del proveedor para %s', async (parada, tokens) => {
+    const { dir, opciones } = await prepararEvaluacion(bateriaConcurrente(1));
+    const traza: string[] = [];
+    const peticion = {
+      ...peticionVerificador,
+      get system() { traza.push('system'); return VERIFIER_SYSTEM; },
+    };
+    type Respuesta = Awaited<ReturnType<AnthropicClient['messages']['create']>>;
+    const respuesta: Respuesta = {
+      content: [{ type: 'text', text: marcaPrivada, citations: null }],
+      get usage() {
+        traza.push('usage');
+        return { input_tokens: 2, get output_tokens() { traza.push('tokens'); return tokens; } };
+      },
+      get stop_reason() { traza.push('stop'); return parada; },
+    };
+    const proveedor = createAnthropicProvider({
+      messages: { create: () => ({
+        get then() {
+          traza.push('get');
+          return (recibir: (r: Respuesta) => unknown) => {
+            traza.push('envio');
+            queueMicrotask(() => traza.push('micro'));
+            return Promise.resolve().then(() => { traza.push('then'); return recibir(respuesta); });
+          };
+        },
+      } as unknown as Promise<Respuesta>) },
+      beta: { messages: { create: vi.fn() } },
+    }, {
+      totalEur: vi.fn(), add: vi.fn(), reserve: async () => {
+        traza.push('reserva');
+        return { release: vi.fn(), settle: async cargos => { traza.push('settle'); cargos[0]!.outTok = 900; } };
+      },
+    }, {
+      model: 'claude-haiku-5-5', budget: 10, prices: { input: 1, output: 5, cacheRead: 1, cacheWrite: 1 },
+    });
+    const modelo = limitarModeloEval({ complete(args) {
+      if (args === peticion) traza.push('identidad');
+      return proveedor.complete(args);
+    } }, 'fixture', async () => 1);
+    try {
+      const informe = await ejecutarEvaluacion({ ...opciones, crearRunQuestion: () => async () => {
+        await expect(modelo.complete(peticion)).rejects.toThrow('salida inválida');
+        return terminal();
+      } });
+      expect(traza).toEqual(['system', 'system', 'system', 'identidad', 'system', 'reserva', 'get', 'envio',
+        'micro', 'then', 'usage', 'tokens', 'settle', 'stop', 'system']);
+      const texto = await readFile(join(dir, informe.archivo), 'utf8');
+      expect(comprobarDiagnostico(texto, 1)).toStrictEqual([
+        { motivo: 'json_ilegible', estado: 'disponible', stop_reason: parada, output_tokens: tokens },
+      ]);
+      expect(conciliar(texto).informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(tokens));
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  },
+);
 
 test('atribuye por caso los metadatos del proveedor en el pendiente y el definitivo', async () => {
   const { dir, opciones, runQuestion } = await prepararEvaluacion(bateriaConcurrente(2));
@@ -1498,6 +1647,9 @@ test('atribuye por caso los metadatos del proveedor en el pendiente y el definit
     const [primero] = resultado.informes;
     expect(primero.resumen.codigoSalida).toBe(2);
     expect(crear).toHaveBeenCalledTimes(2);
+    expect(crear.mock.calls.map(([p]) => p.messages)).toStrictEqual([
+      [{ role: 'user', content: 'Pregunta 0' }], [{ role: 'user', content: 'Pregunta 1' }],
+    ]);
     expect(reservadas).toBe(2);
     for (const reserva of reservas) expect(reserva.settle).toHaveBeenCalledTimes(1);
     expect(release).not.toHaveBeenCalled();
@@ -1510,9 +1662,13 @@ test('atribuye por caso los metadatos del proveedor en el pendiente y el definit
       { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'max_tokens', output_tokens: 37 },
       { motivo: 'json_ilegible', estado: 'disponible', stop_reason: 'end_turn', output_tokens: 19 },
     ];
+    const tokens = { disponibles: 2, noDisponibles: 0, maximo: 37, p50: 19, p90: 37, p95: 37, p99: 37 };
+    expect(primero.tokensSalidaVerificador).toStrictEqual(tokens);
+    expect(primero.fallosVerificador).toStrictEqual(esperadas);
     for (const texto of [pendientes[0]!.texto, definitivo]) {
       expect(comprobarDiagnostico(texto, 2, 0, 0)).toStrictEqual(esperadas);
       const { informe, detalles } = conciliar(texto);
+      expect(informe.tokensSalidaVerificador).toStrictEqual(tokens);
       expect(informe).toMatchObject({ lote, archivo, replica: 1, replicas: 3, resumen: { codigoSalida: 2 } });
       expect(detalles.map(d => d.caseId)).toStrictEqual(['caso-0', 'caso-1']);
       expect(detalles.filter(causaPublicada)).toHaveLength(2);
@@ -1540,6 +1696,8 @@ test('reinicia el diagnóstico en cada réplica y detiene el lote tras la segund
     expect(lote.informes.map(r => r.resumen.codigoSalida)).toEqual([0, 2]);
     expect((await readdir(dir)).filter(f => f.endsWith('.json'))).toHaveLength(2);
     comprobarDiagnostico(pendiente);
+    expect(conciliar(pendiente).informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(87));
+    expect(lote.informes.map(r => r.tokensSalidaVerificador)).toStrictEqual([muestraUnica(87), muestraUnica(19)]);
     for (const r of lote.informes) {
       const filas = comprobarDiagnostico(await readFile(join(dir, r.archivo), 'utf8'), 0, r.replica - 1);
       expect(filas).toStrictEqual(r.replica === 1 ? [] : [
@@ -1588,6 +1746,7 @@ function normalizarInforme(texto: string) {
   const { informe, detalles } = conciliar(texto);
   delete informe.fallosVerificador;
   delete informe.diagnosticoVerificador;
+  delete informe.tokensSalidaVerificador;
   assert(typeof informe.lote === 'string' && typeof informe.inicio === 'string');
   objetoInforme(informe.resumen);
   const primero = detalles[0]!;
@@ -2605,12 +2764,14 @@ test('el corte HTTP se atribuye al caso que lo recibe aunque otro termine antes'
         return abstencion('fuente_no_disponible');
       }
       await denegado.promise;
+      await observar(salidaValida, 42);
       return runQuestion(entrada, emitir);
     });
     const informe = await ejecutarEvaluacion({ ...opciones, concurrencia: 2,
       boe: { ...vigilancia, connector: fixtures.createFixtureConnector(dirFixtures) },
       crearRunQuestion: () => ejecutarCaso });
     expect(informe.corteBoe).toMatchObject({ caseId: 'caso-1', motivo: 'BOE respondió HTTP 403', duracionMs: expect.any(Number) });
+    expect(informe.tokensSalidaVerificador).toStrictEqual(muestraUnica(42));
     expect(informe.respuestas).toMatchObject([{ caseId: 'caso-0', kind: 'answer' }]);
     expect(ejecutarCaso).toHaveBeenCalledTimes(2);
   } finally { await rm(dir, { recursive: true, force: true }); }

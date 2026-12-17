@@ -49,11 +49,17 @@ function falloVerificador(motivo: MotivoVerificacionInvalida, datos: Instantanea
 
 type FalloVerificador = ReturnType<typeof falloVerificador>;
 
+interface TokensVerificador {
+  muestras: number[];
+  noDisponibles: number;
+}
+
 // El conector se comparte, pero un fallo de transporte solo afecta al intento que lo originó.
 const intentoBoe = new AsyncLocalStorage<{
   transitorio: boolean;
   caseId: string;
   verificaciones: number;
+  tokens: TokensVerificador | undefined;
   primerFallo?: FalloVerificador;
 }>();
 
@@ -183,9 +189,13 @@ async function comprobarSalida(peticion: Peticion, salida: string, datos: Instan
   if (peticion.system === VERIFIER_SYSTEM) {
     const resultado = analizarVerificacion(salida);
     const intento = intentoBoe.getStore();
-    if (intento) intento.verificaciones++;
+    if (intento?.tokens) {
+      intento.verificaciones++;
+      if (datos) intento.tokens.muestras.push(datos.output_tokens);
+      else intento.tokens.noDisponibles++;
+      if (!resultado.ok) intento.primerFallo ??= falloVerificador(resultado.motivo, datos);
+    }
     if (!resultado.ok) {
-      if (intento) intento.primerFallo ??= falloVerificador(resultado.motivo, datos);
       throw falloModeloEval('El verificador devolvió una salida inválida', { sitio: 'verificador_invalido', clase: 'salida_invalida' });
     }
   }
@@ -599,7 +609,9 @@ type ResultadoCaso = Tiempos & {
   corteBoe?: Incidencia & Tiempos;
 };
 
-async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceConnector): Promise<ResultadoCaso> {
+async function evaluarCaso(
+  opciones: Opciones, c: EvalCase, connector: SourceConnector, tokens: TokensVerificador,
+): Promise<ResultadoCaso> {
   const { boe, etapa } = opciones;
   // El bloqueo frena la cola global, pero no invalida respuestas independientes ya en vuelo.
   const bloqueoPropio = () => (boe?.casoBloqueado?.() ?? c.id) === c.id ? boe?.bloqueo() : undefined;
@@ -611,25 +623,30 @@ async function evaluarCaso(opciones: Opciones, c: EvalCase, connector: SourceCon
   try {
     const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
     const { respuesta, traza, fallo } = await ejecutar(() => intentoBoe.run({
-      transitorio: false, caseId: c.id, verificaciones: 0,
+      transitorio: false, caseId: c.id, verificaciones: 0, tokens,
     }, async () => {
-      boe?.reiniciarFallo?.();
-      const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
-      const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
-        if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
-        if (evento.type === 'evidencia') {
-          const { clave, version } = proyectarEvidencia(evento);
-          traza.bloquesPrevios.push(clave);
-          traza.versionesPrevias.push(version);
-        }
-      });
-      const asistida = corregirFalloFuente(final, boe);
-      repetir = boe !== undefined && boe.bloqueo() === undefined
-        && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
-      // Solo una observación permite atribuir el fallo a esta respuesta.
       const intento = intentoBoe.getStore()!;
-      const fallo = intento.verificaciones === 1 ? intento.primerFallo : undefined;
-      return { respuesta: asistida, traza, fallo };
+      try {
+        boe?.reiniciarFallo?.();
+        const traza: TrazaBusqueda = { candidatasPipeline: [], bloquesPrevios: [], versionesPrevias: [] };
+        const final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, (evento) => {
+          if (evento.type === 'candidata') traza.candidatasPipeline.push(evento.normaId);
+          if (evento.type === 'evidencia') {
+            const { clave, version } = proyectarEvidencia(evento);
+            traza.bloquesPrevios.push(clave);
+            traza.versionesPrevias.push(version);
+          }
+        });
+        const asistida = corregirFalloFuente(final, boe);
+        repetir = boe !== undefined && boe.bloqueo() === undefined
+          && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
+        // Solo una observación permite atribuir el fallo a esta respuesta.
+        const fallo = intento.verificaciones === 1 ? intento.primerFallo : undefined;
+        return { respuesta: asistida, traza, fallo };
+      } finally {
+        // Las tareas pendientes pueden conservar el contexto después de este intento.
+        intento.tokens = undefined;
+      }
     }));
     const medicion = tiempos();
     const detalle = {
@@ -656,7 +673,18 @@ function resumirDuraciones(ms: number[]) {
   return { duracionMedianaMs, duracionP95Ms: ms[Math.ceil(n * 0.95) - 1] ?? null };
 }
 
+function resumirTokensVerificador({ muestras, noDisponibles }: TokensVerificador) {
+  const ordenadas = muestras.toSorted((a, b) => a - b);
+  const disponibles = ordenadas.length;
+  const percentil = (p: number) => ordenadas[Math.ceil(disponibles * p / 100) - 1] ?? null;
+  return {
+    disponibles, noDisponibles, maximo: ordenadas.at(-1) ?? null,
+    p50: percentil(50), p90: percentil(90), p95: percentil(95), p99: percentil(99),
+  };
+}
+
 async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+  const tokens: TokensVerificador = { muestras: [], noDisponibles: 0 };
   const cola = validos.entries();
   const casos: ResultadoCaso[] = [];
   let corteBoe: Incidencia | undefined;
@@ -666,7 +694,7 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
       const siguiente = cola.next();
       if (siguiente.done) return;
       const [i, caso] = siguiente.value;
-      const resultado = await evaluarCaso(opciones, caso, connector);
+      const resultado = await evaluarCaso(opciones, caso, connector, tokens);
       casos[i] = resultado;
       corteBoe ??= resultado.corteBoe;
     }
@@ -678,6 +706,7 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
     respuestas: casos.flatMap(c => c.detalle ?? []),
     erroresPipeline: casos.flatMap(c => c.error ?? []),
     reintentos: casos.reduce((total, c) => total + c.reintentos, 0),
+    tokensSalidaVerificador: resumirTokensVerificador(tokens),
     duraciones: resumirDuraciones(casos.map(c => c.duracionMs)),
     corteBoe,
   };
@@ -864,6 +893,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
       respuestas: resultados.respuestas, erroresPipeline: resultados.erroresPipeline, reintentos: resultados.reintentos,
       veredictos, resumen: { ...resumen, ...resultados.duraciones }, rechazados: validacion.rechazados, deriva: validacion.deriva, corteBoe, mensaje,
       duracionEstimadaSegundos, consultasBoe,
+      tokensSalidaVerificador: resultados.tokensSalidaVerificador,
       ...diagnosticos,
     };
     if (replicas > 1) {
