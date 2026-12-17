@@ -184,7 +184,6 @@ interface Redaccion {
 
 function observar({ guion, caso, evidencia, con, sin }: Ensayo) {
   const redaccion: Redaccion = {};
-  let autonoma: string;
   const registro: Pick<Fila, 'traza' | 'reformulacion' | 'veredicto'> = {
     traza: '', reformulacion: 'sin_verificador', veredicto: 'ausente',
   };
@@ -195,29 +194,22 @@ function observar({ guion, caso, evidencia, con, sin }: Ensayo) {
     switch (p.system) {
       case PLANNER_SYSTEM:
         assert.equal(contenido, `Hoy es ${guion.fecha}.\n${caso.pregunta}`);
-        autonoma = JSON.parse(salida).standaloneQuestion;
-        assert.equal(typeof autonoma, 'string');
         registro.traza += 'P';
         break;
       case VERIFIER_SYSTEM:
-        assert.deepEqual(JSON.parse(contenido), {
-          pregunta: caso.pregunta,
-          turnosUsuario: (caso.historial ?? []).slice(-6).filter(t => t.role === 'user').map(t => t.content),
-          evidencia: evidencia.map(({ ref, norma, block, version }) => ({
-            ref, norma: norma.titulo, bloque: block.titulo, vigenteDesde: version.fechaVigencia,
-            url: norma.url, texto: version.text,
-          })),
-        });
-        assert([caso.pregunta, con, sin].includes(autonoma));
-        registro.traza += 'V';
-        registro.reformulacion = autonoma === caso.pregunta ? 'igual' : autonoma === con ? 'inventa' : 'omite';
-        registro.veredicto = clasificar(salida, evidencia);
-        break;
       case WRITER_SYSTEM: {
         const id = contenido.match(/^<evidencia id="([^"]+)">/u)![1]!;
-        assert.equal(contenido, writerUserMessage(autonoma, evidencia, id));
-        registro.traza += 'R';
-        redaccion.auditoria = auditDraft(salida, evidencia, { failedRatioThreshold: 0.3 });
+        assert.equal(contenido, writerUserMessage(guion.autonoma, evidencia, id));
+        if (p.system === WRITER_SYSTEM) {
+          registro.traza += 'R';
+          redaccion.auditoria = auditDraft(salida, evidencia, { failedRatioThreshold: 0.3 });
+          break;
+        }
+        registro.traza += 'V';
+        const pregunta = contenido.split('\n').at(-1);
+        assert([caso.pregunta, con, sin].includes(pregunta!));
+        registro.reformulacion = pregunta === caso.pregunta ? 'igual' : pregunta === con ? 'inventa' : 'omite';
+        registro.veredicto = clasificar(salida, evidencia);
         break;
       }
       case IMPLICACION_SYSTEM: {
@@ -226,7 +218,7 @@ function observar({ guion, caso, evidencia, con, sin }: Ensayo) {
         assert.equal(redaccion.auditoria.abstain, false);
         const texto = redaccion.auditoria.finalText;
         assert.deepEqual(JSON.parse(contenido), {
-          pregunta: autonoma, frases: [{ indice: 0, texto, citas: vincularCitas(texto).grupos }],
+          pregunta: guion.autonoma, frases: [{ indice: 0, texto, citas: vincularCitas(texto).grupos }],
         });
         redaccion.deduce = JSON.parse(salida).frases[0].deduce;
       }

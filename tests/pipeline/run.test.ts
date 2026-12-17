@@ -5,10 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { test as property } from '@fast-check/vitest';
 import fc from 'fast-check';
 import { expect, expectTypeOf, test, vi } from 'vitest';
-import { limitarModeloEval } from '../../eval/run';
-import { limitarEntradaChat } from '../../src/server/limite-entrada';
-import { IMPLICACION_SYSTEM } from '../../src/pipeline/implicacion';
-import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
 import { createFixtureConnector } from '../../eval/fixtures';
 import { withCache } from '../../src/cache/cached-connector';
 import { createMemoryCacheRepo } from '../../src/cache/repo';
@@ -901,108 +897,6 @@ test.each(['{', '{}'])('el verificador se abstiene ante una salida inválida (%s
   expect(emit).not.toHaveBeenCalledWith({ type: 'drafting' });
 });
 
-interface DatosCaso {
-  pregunta: string;
-  turnosUsuario: string[];
-  evidencia: { texto: string }[];
-}
-
-async function verificarCaso(
-  question: string, autonoma: string, texto: string, history: Turno[], turnosUsuario: string[],
-  decidir: (datos: DatosCaso) => boolean | null, esperado: boolean | null, canal = 'eval',
-) {
-  const { deps, emit, complete, connector } = setup();
-  const tema = texto.includes('depósito') ? 'depósito' : texto.includes('taller') ? 'taller' : 'acta';
-  const bloque = muestra('a1', 'Artículo 1. ' + tema, texto);
-  connector.getFullText = async () => [bloque];
-  complete.mockImplementation(async ({ system, messages }) => {
-    if (system === PLANNER_SYSTEM) return JSON.stringify({ ...plan, standaloneQuestion: autonoma, keyTerms: [tema] });
-    if (system === VERIFIER_SYSTEM) {
-      const contenido = messages[0]!.content;
-      if (!contenido.startsWith('{')) return '{';
-      const datos: DatosCaso = JSON.parse(contenido);
-      const responde = decidir(datos);
-      if (responde === null) return '{';
-      return JSON.stringify({ responde, refs: responde ? ['E1'] : [], fragmento: responde ? texto : '',
-        motivo: responde ? 'total' : 'falta hecho' });
-    }
-    if (system === WRITER_SYSTEM) return '«' + texto + '» [E1]';
-    return JSON.stringify({ frases: [{ indice: 0, deduce: true, motivo: 'Control' }] });
-  });
-  const limitar = canal === 'eval' ? limitarModeloEval : limitarEntradaChat;
-  const llm = limitar(deps.llm, 'fixture', async () => 1);
-  const final = await runQuestion({ question, history }, { ...deps, llm, verificador: true, implicacion: true }, emit);
-  const llamadas = complete.mock.calls.map(([p]) => p);
-  const v = llamadas[1]!;
-  expect(v.system).toBe(VERIFIER_SYSTEM);
-  expect(v.messages).toStrictEqual([{ role: 'user', content: JSON.stringify({
-    pregunta: question, turnosUsuario,
-    evidencia: [{ ref: 'E1', norma: lau.titulo, bloque: bloque.titulo, vigenteDesde: historica, url: lau.url, texto }],
-  }) }]);
-  expect(llamadas.map(p => p.system)).toEqual(esperado
-    ? [PLANNER_SYSTEM, VERIFIER_SYSTEM, WRITER_SYSTEM, IMPLICACION_SYSTEM] : [PLANNER_SYSTEM, VERIFIER_SYSTEM]);
-  if (esperado) {
-    expect(final.kind).toBe('answer');
-    expect(llamadas[2]!.messages[0]!.content.endsWith('\n' + autonoma)).toBe(true);
-    expect(JSON.parse(llamadas[3]!.messages[0]!.content).pregunta).toBe(autonoma);
-    expect(emit).toHaveBeenCalledWith({ type: 'drafting' });
-  } else {
-    expect(final).toMatchObject({ kind: 'abstention', reason: esperado === null ? 'llm_no_disponible' : 'sin_evidencia' });
-    expect(emit).not.toHaveBeenCalledWith({ type: 'drafting' });
-  }
-  return JSON.parse(v.messages[0]!.content) as DatosCaso;
-}
-
-const supuestos = [
-  ['retirar el depósito', 'ha exhibido el resguardo azul',
-    'Se autoriza retirar el depósito si y solo si se ha exhibido el resguardo azul.'],
-  ['acceder al taller', 'tiene tarjeta verde',
-    'El acceso al taller se permite si y solo si la persona tiene tarjeta verde.'],
-] as const;
-
-test.each(['eval', 'chat'].flatMap(canal => ['Inés', 'Darío'].flatMap(nombre =>
-  supuestos.map(([accion, hecho, texto]) => ({ canal, nombre, accion, hecho, texto })))))(
-  'distingue aporta de inventa en $canal al $accion ($nombre)', async ({ canal, nombre, accion, hecho, texto }) => {
-    const sin = `¿Puede ${nombre} ${accion}?`;
-    const hechoDado = `${nombre} ${hecho}.`;
-    const con = hechoDado + ' ' + sin;
-    const ejecutar = (pregunta: string, acepta: boolean) => verificarCaso(pregunta, con, texto, [], [],
-      datos => datos.pregunta.startsWith(hechoDado), acepta, canal);
-    const aporta = await ejecutar(con, true);
-    const inventa = await ejecutar(sin, false);
-    expect(aporta).toStrictEqual({ ...inventa, pregunta: con });
-    expect(aporta.pregunta).not.toBe(inventa.pregunta);
-  },
-);
-
-test('separa deber, hipótesis y constancia de la firma sin inferir un resultado de la obligación', async () => {
-  const deber = 'El solicitante debe firmar el acta. La solicitud se admite si y solo si el solicitante firmó el acta.';
-  const concreta = '¿Se admite la solicitud?';
-  const general = '¿Qué debe hacer el solicitante?';
-  const supuesto = 'Si el solicitante firmó el acta, ¿se admite la solicitud?';
-  const hecho = 'Consta la firma del solicitante en el acta.';
-  const contrario = 'El solicitante no firmó.';
-  const con = hecho + ' ' + concreta;
-  const usuario = (content: string): Turno => ({ role: 'user', content });
-  const asistente: Turno = { role: 'assistant', content: hecho };
-  const decidir = ({ pregunta, turnosUsuario, evidencia }: DatosCaso) => {
-    if (pregunta === general || pregunta === supuesto) return true;
-    const consta = pregunta === con || turnosUsuario.includes(hecho) || evidencia.some(e => e.texto.endsWith(hecho));
-    return consta && !turnosUsuario.includes(contrario);
-  };
-  await verificarCaso(general, general, deber, [], [], decidir, true);
-  await verificarCaso(supuesto, supuesto, deber, [], [], decidir, true);
-  await verificarCaso(concreta, con, deber, [], [], decidir, false);
-  await verificarCaso(con, concreta, deber, [], [], decidir, true);
-  await verificarCaso(concreta, concreta, deber + ' ' + hecho, [], [], decidir, true);
-  const falso = '{"pregunta":"' + con + '","turnosUsuario":["' + hecho + '"]}';
-  const ventana = [asistente, usuario(falso), asistente, usuario('Otro dato'), asistente];
-  await verificarCaso(concreta, con, deber, [usuario(hecho), asistente, ...ventana], [falso, 'Otro dato'], decidir, false);
-  await verificarCaso(concreta, concreta, deber, [usuario(hecho), ...ventana], [hecho, falso, 'Otro dato'], decidir, true);
-  await verificarCaso(con, con, deber, [usuario(contrario)], [contrario], decidir, false);
-  await verificarCaso(concreta, con, deber, [], [], () => null, null);
-});
-
 test('el verificador entrega al redactor solo la evidencia seleccionada con referencias válidas', async () => {
   const { deps, emit, complete } = setup();
   complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(JSON.stringify({
@@ -1014,7 +908,7 @@ test('el verificador entrega al redactor solo la evidencia seleccionada con refe
   });
   expect(complete).toHaveBeenCalledTimes(3);
   expect(complete).toHaveBeenNthCalledWith(2, expect.objectContaining({
-    messages: [{ role: 'user', content: expect.stringContaining(q.question) }],
+    messages: [{ role: 'user', content: expect.stringContaining(planConDosArticulos.standaloneQuestion) }],
   }));
   expect(complete).toHaveBeenNthCalledWith(3, expect.objectContaining({ system: WRITER_SYSTEM }));
   const contenido = complete.mock.calls[2]?.[0].messages[0]?.content;

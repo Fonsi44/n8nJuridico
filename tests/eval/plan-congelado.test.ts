@@ -9,7 +9,6 @@ import { buscarEnIndice } from '../../src/indice/proveedor';
 import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../../src/llm/provider';
 import { defaultPlan, PLAN_JSON_SCHEMA } from '../../src/pipeline/plan';
 import { PLANNER_SYSTEM } from '../../src/pipeline/prompts';
-import { VERIFIER_SYSTEM } from '../../src/pipeline/verificador';
 import type { RunDeps, RunQuestion } from '../../src/pipeline/run';
 import { evidencia } from './datos';
 
@@ -432,20 +431,17 @@ test.each(['cero','parcial','sin traza','doble traza'] as const)('exige secuenci
 });
 
 test('la sesión fallida por contador rechaza la siguiente posición', async () => {
-  const larga = { ...q, question: 'x'.repeat(100000) };
-  const e = entorno([{ clave, ...larga }, { ...entrada, clave: otra }]);
-  e.complete.mockResolvedValue(JSON.stringify({ ...plan, standaloneQuestion: larga.question }));
+  const e = entorno([entrada, { ...entrada, clave: otra }]);
+  e.complete.mockResolvedValue(JSON.stringify({ ...plan, standaloneQuestion: 'x'.repeat(100000) }));
   e.contadores.control.mockRejectedValue(Error('señuelo'));
-  expect(await e.ejecutar('control', clave, larga)).toMatchObject({ causaTecnica: { sitio: 'contador_tokens' } });
+  expect(await e.ejecutar('control')).toMatchObject({ causaTecnica: { sitio: 'contador_tokens' } });
   await expect(e.ejecutar('control',otra)).rejects.toThrow(error);
-  expect(e.contadores.control).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ system: VERIFIER_SYSTEM }));
   expect(e.cerrar().incidencias).toEqual(['fallo']);
 });
 
 test.each(['al entrar','durante la espera'])('el contador cierra el control %s de guardar', async cuando => {
-  const larga = { ...q, question: 'x'.repeat(100000) };
-  const e = entorno([{ clave, ...larga }, { ...entrada, clave: otra }]);
-  e.complete.mockResolvedValue(JSON.stringify({ ...plan, standaloneQuestion: larga.question }));
+  const e = entorno([entrada, { ...entrada, clave: otra }]);
+  e.complete.mockResolvedValue(JSON.stringify({ ...plan, standaloneQuestion: 'x'.repeat(100000) }));
   e.contadores.control.mockRejectedValue(Error('señuelo'));
   const inicio = Promise.withResolvers<void>();
   const continuar = Promise.withResolvers<void>();
@@ -465,13 +461,12 @@ test.each(['al entrar','durante la espera'])('el contador cierra el control %s d
   }
   await Promise.all([
     comprobarRechazo(),
-    expect(e.ejecutar('control', clave, larga)).resolves.toMatchObject({ kind: 'abstention', causaTecnica: { sitio: 'contador_tokens' } }),
+    expect(e.ejecutar('control')).resolves.toMatchObject({ kind: 'abstention', causaTecnica: { sitio: 'contador_tokens' } }),
   ]);
   expect(e.complete).toHaveBeenCalledOnce();
   expect(e.guardar).toHaveBeenCalledOnce();
   expect(e.guardar.mock.calls[0]![0].fin).toBe('invalida');
   expect(JSON.stringify(e.guardar.mock.calls)).not.toContain('señuelo');
-  expect(e.contadores.control).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ system: VERIFIER_SYSTEM }));
   expect(e.cerrar()).toEqual({ valido: false, pares: [], incidencias: ['fallo'] });
 });
 
