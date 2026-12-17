@@ -409,7 +409,7 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 
 - Las tres réplicas son válidas (código 1). Las cabeceras y la huella coinciden, los dos lectores coinciden en `sha256`,
   `lote_valido`, `ausentes` y `peor`, y el comparador da rc 0. La terna arrancó a las 09:17:31; el criterio #0312 quedó
-  en el canal a las 09:17:08, antes. Después de la terna (que terminó a las 09:52:51) entró un commit de recibos de coord-chat (`d023fefb`,
+  en el canal a las 09:17:04, antes. Después de la terna (que terminó a las 09:52:51) entró un commit de recibos de coord-chat (`d023fefb`,
   09:54:43), sin código. Esta nota decía que entró durante r3 y que incumplía la pausa, y era incorrecto (#0322): fue
   posterior al fin de la pausa. Coste: 0,58 €.
 - **Corrección:** uno de los cuatro candidatos congelados, `can-lgt-prescripcion-version-futura`, es un canario y no
@@ -450,3 +450,42 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   arreglo, queda acreditada si las tres réplicas superan 48, el máximo sin cambios observado, y con el mismo cotejo de
   contenido en los dos brazos. Cada arreglo se mide al integrarse, por separado: HECHOSE y la selección de artículos
   cambian todos los casos y juntos no se podrían atribuir.
+
+## Terna de F4-HECHOSE (regla escrita antes de lanzarla, 17/12)
+
+- **Base:** la terna de SERIES `ea1bea78`, sobre `305d1f25`. **Variante:** `main` con F4-HECHOSE (`d1b6ad19`). Frente a la
+  base solo cambian tres archivos:
+  - `src/pipeline/run.ts`;
+  - `src/pipeline/verificador.ts`: la entrada del verificador pasa a JSON, con la pregunta original, los turnos del
+    usuario y los pasajes;
+  - `eval/diagnostico-hechos.ts`, que no importan ni el ejecutor ni la línea de órdenes ni el juez.
+
+  La guarda aborta si `git diff --name-only 305d1f25 HEAD -- src/ tests/fixtures/ eval/ ':(exclude)eval/resultados'` no
+  da exactamente esos tres. El juez y la batería son los mismos y no se toca nada en `src/core/`. HECHOSE no cambia cómo
+  se escriben los veredictos, y `VERIFIER_SYSTEM` sigue contando el sitio del verificador (`eval/run.ts:73` y `257`).
+- **Lectura fija:** la de la terna de línea base (huella, embudo congelado y `retiradas-terna.py`), más `comparar-ternas.py`
+  de base frente a variante con su tabla por caso. Manda el criterio de esta nota.
+- **Caso nombrado:** `sin-lsc-firma` da P0 en 20 de los 50 informes v1.1 guardados, y en 9 de 9 desde la segunda terna
+  del 16/12. HECHOSE acierta si da P0 en 0 de 3 **y** la abstención viene del verificador con evidencia delante
+  (`veredictoVerificador`). Si es `sin_evidencia` de la búsqueda, no dice nada de HECHOSE.
+- **Guarda estable:** los 36 casos que no son canarios y se aprueban en 3 de 3 con SERIES y en 4 de 4 sin SERIES. Se
+  pierde uno si la variante lo aprueba en 1 o menos de 3, calculado con `veredictos[].aprobado`, sin valores por
+  defecto. **La guarda falla con 2 o más casos perdidos.**
+- **Desplazamiento general** (HECHOSE cambia la entrada del verificador en todos los casos):
+  - se lee la causa «verificador» del embudo, que en la base suma 2 (1, 1 y 0);
+  - **suelo:** si las tres réplicas quedan por debajo de 45, el mínimo con SERIES, cuenta como empeoramiento. Por azar,
+    con el código sin cambios, eso ocurre 1 de cada 20 veces.
+- **P0:** ningún caso SIN_RESPUESTA pasa a P0 en 2 o más de 3. P0 nuevo que decide: un caso sin P0 en ningún informe v1.1
+  guardado que lo da en al menos 2 de 3; uno suelto se informa con su contraste de evidencia.
+- **Verificador:** se informan aparte su máximo de tokens, sus paradas y cualquier `verificador_invalido`. Si una llamada
+  llega a 4000, rama desbocada. Si hay un error técnico del verificador, se revisa primero como regresión de HECHOSE.
+- **Repreguntas (bloque 14, Opus):** se desglosan la cobertura y las indebidas en los 10 casos con historial, en las dos
+  ternas, por el riesgo de repreguntas elípticas. Lo calcula coord-chat.
+- **Qué se decide, escrito ya:**
+  - si falla la guarda, hay un P0 nuevo que decide o se cruza el suelo, coord-chat **revierte** `d1b6ad19`;
+  - si pasa y `sin-lsc-firma` queda en 0 de 3 por el verificador, HECHOSE se queda como indicio favorable;
+  - si pasa pero `sin-lsc-firma` sigue con P0, también se **revierte**: es un cambio global del verificador sin beneficio
+    medido, y ensuciaría la base de SINCITA y CORTEARTICULO. F4-HECHOS se aparca, porque E era su última letra. Antes de
+    aparcarla, se contrasta la tasa de P0 de `sin-lsc-firma` antes y después de `6772f137`, como hipótesis.
+- La cobertura agregada no se compara para hablar de mejora. Para la mejora acumulada frente al código sin cambios vale
+  la regla ya escrita: las tres réplicas por encima de 48, con el mismo cotejo de contenido en los dos brazos.
