@@ -690,3 +690,47 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **`sin-lsc-firma` se queda sin arreglo candidato.** Es un requisito de la beta y queda pendiente del propietario. No
   se lanza otro experimento con esto: HECHOSE ya dio la pregunta original al verificador, y su 3 de 3 en `true` ni lo
   confirma ni lo refuta.
+
+## Resultado de la terna de F4-NORMATITULO (lote `b64091cb`, commit `5a370b26`, 18/12)
+
+- **Lote y validez.** Lote `2026-12-18T08-37-16.596Z-b64091cb-c236-4ac9-a769-278568ba6dd8`, sobre `5a370b26`, con
+  `sha256CambiosGit` vacío.
+  - Huellas de los informes: r1 `965a5750…`, r2 `a26ce2f8…` y r3 `da2a1501…`.
+  - Las tres réplicas son válidas según `contar`, con 0 errores técnicos y sin deriva.
+  - Coste: 0,569 € (0,1859 + 0,1978 + 0,1851). El `eval` sale con código 1, que es una réplica válida bajo el umbral
+    global.
+  - Durante la terna, el vigilante de procesos no vio ninguna prueba ni ningún cambio en `main`.
+- **Aciertos: 54, 49 y 57 de 75**, frente a 58, 49 y 45 en la base. El peor pasa de 45 a 49 (comparador). No se atribuye
+  esa diferencia: el ruido es de 11 aciertos y el comparador avisa de que la fuente viva no garantiza el mismo
+  contenido. El criterio de mejora acumulada no está versionado y no se aplica.
+
+| Medida (lector `norma-casos.py`, `8b3e77d9…`) | Base `ea1bea78` | Variante `b64091cb` |
+|---|---|---|
+| Pérdidas por norma de los 4 nombrados | 6 (1, 2 y 3) | **0** |
+| Pérdidas por norma en total | 7, 7 y 8 | 4, 4 y 4 |
+| Pérdidas por artículo (abstenciones y rechazadas) | 4, 11 y 11 | 10, 10 y 8 |
+
+- **(a) se cumple**, con 0 nombrados frente a un umbral de 1 o menos.
+- **Guarda.** De los 36 estables, no se pierde ninguno. Solo `temp-lsc-capital-euro` baja a 2 de 3.
+- **P0.** No hay ningún P0 nuevo: los de la variante son de casos con P0 en el historial (`sin-lsc-firma` 3 de 3,
+  `der-lsc-objeto`, `der-lsc-nueva-empresa` y `sin-lrjsp-firmas`, 1 cada uno).
+- **Suelo.** No se cruza, porque las tres réplicas están en 45 o más.
+- **Decisión según la regla:** NORMATITULO (`05b6a7e7`) se queda como mejora en su etapa. No se afirma nada de la
+  cobertura agregada.
+- **Descriptivo, sin decisión:**
+  - **Los nombrados** (base → variante, en aprobaciones de 3):
+    - `pre-lsc-capital`: 2 → 3;
+    - `pre-lrjsp-amistad`: 1 → 3;
+    - `lit-lsc-deposito`: 0 → 1. Las dos réplicas que no se aprueban tienen ya la norma y pierden por artículo;
+    - `lit-lsc-formulacion`: 2 → 2. Su réplica no aprobada es por auditoría, no por norma.
+  - **Las pérdidas por norma de la variante** son de casos que ya las tenían en las réplicas guardadas:
+    `temp-rgpd-declaracion`, `temp-lau-a38-octubre-uno` y `-ocho`, `lit-lrjsp-recusacion`, `lit-lpac-notificacion` y
+    `turn-lpac-silencio`. No aparece ningún caso nuevo.
+  - **Los 12 casos que bajan en el comparador** tienen la misma primera candidata en la base y en la variante, así que
+    no hay señal de que una norma ajena entre en primer lugar. Sus pérdidas son por artículo, auditoría o verificador.
+    Entre ellos están `temp-lgt-recargo-original` (3 → 2), `pre-lec-recurso` (1 → 0) y `temp-lsc-capital-euro`
+    (3 → 2).
+  - **Artículo:** pasa de 26 a 28 pérdidas. Se informa sin interpretarlo.
+  - **Consulta extra al BOE:** `consultasBoe` sale vacío en los tres informes, así que no se puede informar con este
+    informe.
+- **La base pasa a ser `b64091cb`.**
