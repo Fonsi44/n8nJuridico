@@ -46,11 +46,9 @@ function textAtDate(block: Block, refDate: IsoDate): string {
 export interface PuntuacionSeleccion {
   /** B: dentro de la norma, pesa cada término por log(bloques / bloques que lo contienen). Reordena, no descarta. */
   descontarComunes?: boolean;
-  /** A: un término casa si cada palabra de contenido aparece como palabra, en singular o plural, sin tildes. */
+  /** A: un término casa si cada palabra de cuatro letras o más aparece como palabra, en singular o plural, sin tildes. */
   porPalabras?: boolean;
 }
-
-const PALABRAS_VACIAS = new Set(['del', 'las', 'los', 'por', 'para', 'con', 'sin', 'que', 'una', 'unos', 'unas', 'sus', 'les']);
 
 function palabras(texto: string): string[] {
   return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -69,7 +67,8 @@ function casarLiteral(texto: string) {
 function casarPorPalabras(texto: string) {
   const presentes = new Set(palabras(texto).flatMap(formas));
   return (termino: string) => {
-    const contenido = palabras(termino).filter(p => p.length >= 3 && !PALABRAS_VACIAS.has(p));
+    // Las palabras de menos de cuatro letras (de, del, los, por…) no distinguen; sin ninguna, el término casa literal.
+    const contenido = palabras(termino).filter(p => p.length >= 4);
     if (contenido.length === 0) return texto.includes(termino);
     return contenido.every(p => formas(p).some(forma => presentes.has(forma)));
   };

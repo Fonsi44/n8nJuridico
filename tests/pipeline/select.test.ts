@@ -159,6 +159,24 @@ test('porPalabras compara palabras enteras y deja la coincidencia literal a los 
   expect(puntuar(blocks, ['mes'], { porPalabras: true })).toEqual([]);
   expect(puntuar(blocks, ['de la'], { porPalabras: true })).toEqual(['r']);
   expect(puntuar(blocks, ['renta del plazo'], { porPalabras: true })).toEqual(['r']);
+  expect(puntuar(blocks, ['plazo de contacto'], { porPalabras: true })).toEqual([]);
+  expect(puntuar([block('l', '', version('La ley orgánica'))], ['leyes orgánicas'], { porPalabras: true })).toEqual(['l']);
+});
+
+test('un término sin palabras no casa con un bloque sin texto y los términos se recortan y pasan a minúsculas', () => {
+  const vacio = block('v', '', version(''));
+  expect(puntuar([vacio], ['¿?'], { porPalabras: true })).toEqual([]);
+  expect(puntuar([block('x', '', version('vivienda'))], [' VIVIENDA '])).toEqual(['x']);
+});
+
+test('descontarComunes desempata un mismo peso por el número de términos antes que por el orden', () => {
+  const blocks = [
+    block('gamma', '', version('gamma')),
+    block('ab', '', version('alfa y beta')),
+    block('a', '', version('alfa')),
+    block('b', '', version('beta')),
+  ];
+  expect(puntuar(blocks, ['alfa', 'beta', 'gamma'], { descontarComunes: true })).toEqual(['ab', 'gamma', 'a', 'b']);
 });
 
 test('las dos variantes juntas cuentan la frecuencia con la misma coincidencia por palabras', () => {
@@ -181,4 +199,26 @@ test('las variantes no tocan la vía de números de artículo', () => {
   for (const puntuacion of [undefined, { porPalabras: true, descontarComunes: true }]) {
     expect(selectBlocks([otro, nueve], plan, '¿Qué dice el artículo 9?', date, 8, puntuacion)).toEqual([nueve]);
   }
+});
+
+const escritos = [
+  ...['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
+    'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve',
+    'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis',
+    'veintisiete', 'veintiocho', 'veintinueve'].map((palabra, i) => [palabra, i + 1] as const),
+  ...['primero', 'segundo', 'tercero', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo', 'noveno', 'décimo']
+    .map((palabra, i) => [palabra, i + 1] as const),
+];
+
+test.each(escritos)('el artículo %s responde a la cita del número %i', (palabra, numero) => {
+  const escrito = block('e', `Artículo ${palabra}`, version('texto'));
+  const otro = block('o', `Artículo ${numero + 100}`, version('texto'));
+  expect(select([otro, escrito], `¿Qué dice el artículo ${numero}?`, [])).toEqual([escrito]);
+});
+
+test('porPalabras exige una raíz de tres letras antes de quitar la -s o la -es', () => {
+  const blocks = [block('caso', '', version('El caso')), block('mi', '', version('Mi parecer'))];
+  expect(puntuar(blocks, ['casa'], { porPalabras: true })).toEqual([]);
+  expect(puntuar(blocks, ['mies'], { porPalabras: true })).toEqual([]);
+  expect(puntuar(blocks, ['casos'], { porPalabras: true })).toEqual(['caso']);
 });
