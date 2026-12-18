@@ -1,0 +1,3 @@
+# #0382 P3 D33 64f5061: la salida guarda process.cwd(), una ruta absoluta local, en un JSON pensado para versionarse en un repo público (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-38a63ab-d5cb8ab-opus.md) [d33 16b026ea2849e9fa]
+
+- 2026-12-18T21:16:15Z `issue`: P3 D33 64f5061: la salida guarda process.cwd(), una ruta absoluta local, en un JSON pensado para versionarse en un repo público (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-38a63ab-d5cb8ab-opus.md) [d33 16b026ea2849e9fa] [docs/evidencia/2026-12-18-lectores/reejecucion/reejecutar_v2.ts:123]

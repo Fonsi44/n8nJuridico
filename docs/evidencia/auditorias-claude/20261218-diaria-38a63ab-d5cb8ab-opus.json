@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "desde": "38a63ab82549a1d95d00d6af1fd9113e1076e545",
+  "hasta": "d5cb8ab879349e03477021702e1ee030166b2212",
+  "head": "035a9418afc66db8b077356b9e4224a31a50c4c3",
+  "commits": [
+    "bae4b8b24e6e7f9c261b37002e91e408436589a8",
+    "33451a7ecb013ec3cf3b5dbcba6c88cfba0a88ae",
+    "0e3f39e0d504478847e93cfd89864b7b13181e0f",
+    "dcebb2cfaf6b8e59988160aadb2714999ec3c619",
+    "64f5061dc8e436fc1a2eccaf51051e8c6532affe",
+    "e4a6bf385ca13af40857f11df1e38d8bf15bc7d7",
+    "663440ad262638183eeaa1e6a33a9f475001de3e",
+    "d94bf158fa74290d49bf93d4f1a6e244ba52c1de",
+    "e54da6fbb1d8c47165119ced3e3fea6701dd3ab0",
+    "8648d32542f86a0381c91c77413f8585b15f88c7",
+    "e5d5354b1d99c4acb5975aec82bde25dc9e17664",
+    "d5cb8ab879349e03477021702e1ee030166b2212"
+  ],
+  "arreglos": [],
+  "noLeidos": {
+    "bae4b8b24e6e7f9c261b37002e91e408436589a8": [
+      "docs/evidencia/2026-12-18-lectores/reejecucion/e975eb40/evaluar-e975.json",
+      "docs/evidencia/2026-12-18-lectores/reejecucion/e975eb40/reejec-e975.json"
+    ]
+  },
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 34,
+      "outputTokens": 17036,
+      "cacheReadInputTokens": 882643,
+      "cacheCreationInputTokens": 93673,
+      "webSearchRequests": 0,
+      "costUSD": 1.2534816000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 10448,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 89244,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-fable-5-2": {
+      "inputTokens": 81273,
+      "outputTokens": 20039,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 1.4517440000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "a3c01300966cd7a12c05963fa53c7b575ab28d97da6943c6ec6487e69b9815eb",
+  "motivo": null,
+  "registradas": [
+    "cb2193c73aa5d636",
+    "34d2ed1750646f19",
+    "3d815e2fae887025",
+    "16b026ea2849e9fa",
+    "6c5fdef279329e0b",
+    "d3d3e1dd65b04898",
+    "1fc97f1c2ba6bcab",
+    "72dc5ce9923deb7f"
+  ],
+  "enCurso": null
+}

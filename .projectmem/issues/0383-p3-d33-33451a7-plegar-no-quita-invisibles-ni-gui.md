@@ -1,0 +1,3 @@
+# #0383 P3 D33 33451a7: plegar no quita invisibles ni guiones Unicode: un nivel con guion U+2010 o con un carácter de anchura cero no se detecta (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-38a63ab-d5cb8ab-opus.md) [d33 6c5fdef279329e0b]
+
+- 2026-12-18T21:16:16Z `issue`: P3 D33 33451a7: plegar no quita invisibles ni guiones Unicode: un nivel con guion U+2010 o con un carácter de anchura cero no se detecta (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-38a63ab-d5cb8ab-opus.md) [d33 6c5fdef279329e0b] [herramientas/lib/auditar-claude.mjs:245]

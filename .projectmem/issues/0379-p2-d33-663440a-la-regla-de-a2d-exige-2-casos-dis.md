@@ -1,0 +1,3 @@
+# #0379 P2 D33 663440a: la regla de A2d exige 2 casos distintos, pero evaluar_a2d.py, sellado, decide «adoptar» sin esa condición y su prueba fija lo contrario (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-38a63ab-d5cb8ab-opus.md) [d33 cb2193c73aa5d636]
+
+- 2026-12-18T21:16:15Z `issue`: P2 D33 663440a: la regla de A2d exige 2 casos distintos, pero evaluar_a2d.py, sellado, decide «adoptar» sin esa condición y su prueba fija lo contrario (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-38a63ab-d5cb8ab-opus.md) [d33 cb2193c73aa5d636] [docs/evidencia/2026-12-16-medicion-diagnostica.md:970]
