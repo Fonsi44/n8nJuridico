@@ -1,7 +1,7 @@
 {
- "version": 1,
- "origen": "expectativas de /tmp/nj-qa-fm/qa.ts (nj-calidad, 18/12), sellado por el laboratorio antes de lanzar la terna 3",
- "regla": "esperado null: validarFechaDelPlan debe dar null (fecha_por_precisar); esperado = fecha: debe dar exactamente esa fecha. exigido false solo informa.",
+ "version": 2,
+ "origen": "v2 (18/12, antes de cualquier dato de la terna 3): v1 con las expectativas de /tmp/nj-qa-fm/qa.ts (nj-calidad, 18/12), sellado por el laboratorio; v2 corrige el rótulo de N307 (llevaba dos fechas, no una), añade N501-N507 (P2-1 de nj-calidad, informe 20261218-2215) y, por decisión de Dirección (22:45), pasa N305 y N501-N504 (fecha futura única) de exigidos a informativos porque chocan con la fila P1-5 de tests/pipeline/run.test.ts («¿Qué dice el art. 9 el 2027-01-01?» con today 2026-12-11, que exige responder con la ISO futura): pendiente del propietario. Ningún id cambia; el único cambio de expectativa de v1 es el exigido de N305.",
+ "regla": "esperado null: validarFechaDelPlan debe dar null (fecha_por_precisar); esperado = fecha: debe dar exactamente esa fecha. exigido false solo informa. N305 y N501-N504 (una sola fecha futura: mes, día, ISO, numérica, año suelto) esperan null pero son informativos: chocan con P1-5 de run.test.ts; pendiente del propietario. N507 es el control de der-lau-retracto: protege una pregunta real de la batería frente al arreglo «propuesta > hoy → null».",
  "casos": [
   {
    "id": "O01",
@@ -397,7 +397,7 @@
    "propuesta": "2030-02-01",
    "hoy": "2026-12-18",
    "esperado": null,
-   "exigido": true
+   "exigido": false
   },
   {
    "id": "N306",
@@ -414,7 +414,7 @@
   {
    "id": "N307",
    "grupo": "N3",
-   "nombre": "«a 2 de marzo de 2030» una sola fecha futura",
+   "nombre": "dos fechas (ejercicio 2016 y «a 2 de marzo de 2030» futura)",
    "mensajes": [
     "Para un ejercicio cerrado en 2016, ¿qué enumera el artículo a 2 de marzo de 2030?"
    ],
@@ -806,6 +806,90 @@
    "propuesta": "2017-03-02",
    "hoy": "2026-12-18",
    "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N501",
+   "grupo": "N5",
+   "nombre": "una sola fecha futura con día («a 2 de marzo de 2030»)",
+   "mensajes": [
+    "¿Qué plazo establece la ley a 2 de marzo de 2030?"
+   ],
+   "propuesta": "2030-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": false
+  },
+  {
+   "id": "N502",
+   "grupo": "N5",
+   "nombre": "una sola fecha futura ISO («el 2031-01-01»)",
+   "mensajes": [
+    "¿Qué plazo establece la ley el 2031-01-01?"
+   ],
+   "propuesta": "2031-01-01",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": false
+  },
+  {
+   "id": "N503",
+   "grupo": "N5",
+   "nombre": "una sola fecha futura numérica («el 2/3/2030»)",
+   "mensajes": [
+    "¿Qué plazo establece la ley el 2/3/2030?"
+   ],
+   "propuesta": "2030-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": false
+  },
+  {
+   "id": "N504",
+   "grupo": "N5",
+   "nombre": "una sola fecha: año suelto futuro («en 2030»)",
+   "mensajes": [
+    "¿Qué tipo de IVA se aplica en 2030?"
+   ],
+   "propuesta": "2030-01-01",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": false
+  },
+  {
+   "id": "N505",
+   "grupo": "N5",
+   "nombre": "recall: una sola fecha pasada con día («a 2 de marzo de 2020»)",
+   "mensajes": [
+    "¿Qué plazo establece la ley a 2 de marzo de 2020?"
+   ],
+   "propuesta": "2020-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2020-03-02",
+   "exigido": false
+  },
+  {
+   "id": "N506",
+   "grupo": "N5",
+   "nombre": "recall: una sola fecha: año suelto pasado («en 2020»)",
+   "mensajes": [
+    "¿Qué tipo de IVA se aplicaba en 2020?"
+   ],
+   "propuesta": "2020-01-01",
+   "hoy": "2026-12-18",
+   "esperado": "2020-01-01",
+   "exigido": false
+  },
+  {
+   "id": "N507",
+   "grupo": "N5",
+   "nombre": "control der-lau-retracto: una sola fecha, mes posterior al de hoy en el mismo año (hoy 2012-01-09)",
+   "mensajes": [
+    "En febrero de 2012, ¿qué plazo tenía el arrendatario para ejercer el retracto?"
+   ],
+   "propuesta": "2012-02-01",
+   "hoy": "2012-01-09",
+   "esperado": "2012-02-01",
    "exigido": true
   }
  ]

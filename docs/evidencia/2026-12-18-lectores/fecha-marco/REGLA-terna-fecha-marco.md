@@ -40,14 +40,45 @@ Cierra el P2-2 de nj-calidad. La terna no puede ver la clase «vigencia falsa po
 el presente), porque la batería casi no tiene mensajes con dos fechas (ver «Límites»). Esa clase sí se comprueba sin API ni Postgres
 ejecutando la función pura `validarFechaDelPlan(propuesta, hoy, mensajesUsuario)` del árbol que se va a medir.
 
-- **Qué es.** `docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.json` (67 casos, sellado antes de lanzar; sus expectativas
-  son las de `qa.ts` de nj-calidad) y `marco-sintetico.ts`, que lo ejecuta y además compara con el árbol base sobre las 105 preguntas de
-  la batería (338 sondas con propuestas y «hoy» derivados). Los 57 casos **exigidos** son: los dos objetivos con su pregunta literal (dan
-  su `fecha_referencia`, no «hoy» ni otra fecha) y los que deben dar `null` (marco futuro, «a <día>» que no es versión de la norma,
-  comparación con el presente, varias fechas). Los 10 **informativos** (recall: marcos pasados legítimos que una rama prudente puede
-  rechazar) se informan y no bloquean: un falso nulo cuesta una abstención, no una vigencia falsa.
+- **Qué es.** `docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.json` (**versión 2**, 74 casos, sellado antes de lanzar; sus
+  expectativas son las de `qa.ts` de nj-calidad más los casos N501 a N507) y `marco-sintetico.ts`, que lo ejecuta y además compara con el árbol
+  base sobre las 105 preguntas de la batería (338 sondas con propuestas y «hoy» derivados). Los 57 casos **exigidos** son: los dos objetivos con
+  su pregunta literal (dan su `fecha_referencia`, no «hoy» ni otra fecha), los que deben dar `null` (marco futuro con varias fechas, «a <día>» que
+  no es versión de la norma, comparación con el presente, varias fechas) y un control que debe dar valor (N507, abajo). Los 17 **informativos**
+  se informan y no bloquean: el recall (marcos pasados legítimos que una rama prudente puede rechazar; un falso nulo cuesta una abstención, no una
+  vigencia falsa) y la **fecha futura única** (N305 y N501 a N504, siguiente nota).
+- **Versión 2 del conjunto (P2-1 de nj-calidad, informe 20261218-2215; hecha antes de cualquier dato de la terna 3).** La versión 1 (SHA-256
+  `616c14e1b9fcfca3f225b2d216a1f430731bf1c0bcb126056555199b9321c5ff`, 67 casos) tenía dos defectos, que se dicen aquí porque estaban mal
+  en el documento donde se escribieron:
+  - **N307 estaba mal rotulado:** decía «una sola fecha futura» y su mensaje lleva dos fechas (el ejercicio de 2016 y «a 2 de marzo de
+    2030»); da `null` por la vía de varias fechas, no por la de una sola. Solo cambia su rótulo (ahora «dos fechas…»); su expectativa no.
+  - **Faltaba la fecha futura única con día, ISO y año**, la vía de una sola fecha, la de `main` que da vigencia falsa. Se añaden, con un solo año
+    en el mensaje (la prueba lo exige), todos con expectativa `null`: `N501` («¿…a 2 de marzo de 2030?»), `N502` («…el 2031-01-01»), `N503`
+    («…el 2/3/2030») y `N504` («¿Qué tipo de IVA se aplica en 2030?»); `N505` («a 2 de marzo de 2020») y `N506` («en 2020») como informativos
+    que esperan valor (que el conjunto distingue pasado de futuro); y `N507`, el control de la nota siguiente.
+  - **Cambio posterior, por decisión de Dirección (18/12, 22:45), y antes de medir ninguna rama con ese cambio:** `N305` (exigido en la versión 1)
+    y `N501` a `N504` pasan a **informativos**. **Motivo:** chocan con la fila **P1-5** de `tests/pipeline/run.test.ts` («¿Qué dice el art. 9 el
+    2027-01-01?» con `today` 2026-12-11, que exige responder con la ISO futura; viene de T19). Es un choque de especificaciones y lo decide el
+    propietario; **pendiente del propietario**. Es el único cambio de una expectativa de la versión 1 (el `exigido` de `N305`); ningún id cambia.
+  - Fuera de eso, v2 solo añade casos y cambia un rótulo.
+- **Decisión sobre la fecha futura única (N305 y N501 a N504), y su consecuencia.** La expectativa es `null` (una versión «a una fecha que aún no
+  ha ocurrido» no se puede conocer y `main` da vigencia falsa), y por eso los casos se **informan**; pero **no son condición de lanzamiento**: una
+  rama que conserve la fecha propuesta (la rama a medir, solo P2-C, sin el arreglo de `N305`) pasa la comprobación con ellos fallando. Es un
+  **límite conocido del producto, no cubierto por la terna** (la batería no tiene esa clase) y que debe anunciarse como tal si se integra. El
+  año suelto («en 2030», `N504`) se trata igual que los demás: la misma clase, el mismo choque. Cuando el propietario decida (mantener P1-5 o
+  exigir `null`), se sella una **versión 3** del conjunto con esos casos exigidos o con la excepción de P1-5 escrita, antes de lanzar la rama
+  que lo implemente; no se cambia el conjunto para que un SHA concreto pase.
+- **El arreglo natural rompe la batería (P3-1 de nj-calidad).** `propuesta > hoy → null` da `null` para `der-lau-retracto` (hoy 2012-01-09,
+  propuesta 2012-02-01, «En febrero de 2012»), que hoy da valor: es el defecto que la guarda de `refDate` (5) daría como cambio en un caso
+  fuera de los dos objetivos. **La regresión sobre las 338 sondas sí lo ve** (comprobado: el arreglo ingenuo aplicado sobre `main` da
+  `distintos` = `der-lau-retracto`; con el conjunto, los exigidos que fallan son `O01` y `O02`, que `main` ya fallaba, y `N507`), y `N507` lo
+  reproduce además de forma directa, sin batería, con un mensaje sintético («En febrero de 2012, ¿qué plazo tenía el arrendatario para ejercer
+  el retracto?», hoy 2012-01-09), exigido valor: es redundante con la regresión a propósito (esta depende de que la batería traiga ese caso).
+  `N507` protege una pregunta real de la batería, no una expectativa de producto sobre el futuro dentro del año.
 - **Condición de lanzamiento: `apta` verdadero** para el SHA de la ficha: ningún exigido falla, y la regresión sobre la batería solo
-  cambia los dos objetivos. Si falla, **no se lanza** ese SHA; no hay que cambiar la regla ni el conjunto, hay que cambiar la rama.
+  cambia los dos objetivos. Si falla, **no se lanza** ese SHA; no hay que cambiar la regla ni el conjunto, hay que cambiar la rama (el
+  conjunto solo cambia por una versión nueva escrita antes de lanzar, como la 2, con su motivo escrito y que no sea el resultado de ese SHA:
+  nunca para que un SHA pase).
 - **No depende del enfoque de la rama** («claramente retrospectivo» u otro): solo de la firma de la función. Si la rama cambia esa
   firma, el ejecutor falla cerrado y el conjunto se adapta en una regla nueva, antes de lanzar.
 - Orden: `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.ts <raíz del árbol medido> <raíz del árbol base>`
@@ -67,8 +98,8 @@ El de siempre más uno nuevo, `docs/evidencia/2026-12-18-lectores/fecha-marco/fe
   - `docs/evidencia/2026-12-18-lectores/fecha-marco/fecha-marco.py` `367270d70e896228209bd05470df75a6e47a262560da10b59b3e67534309a0a1`
   - `docs/evidencia/2026-12-18-lectores/fecha-marco/prueba_fecha_marco.py` `f2d0c9ad9078cfd0168a5e44fd6b12d68a071387c83e45008b90523d1b98425b`
   - `docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.ts` `167293a14b96b84b9cf9dcff8c408360a2835c4d71a0420cf275560001a1e9e3`
-  - `docs/evidencia/2026-12-18-lectores/fecha-marco/prueba_marco_sintetico.ts` `3bc7212481d03ab31206ba9a1ff9deff895c6c0171b9bd8608ca49838740e5db`
-  - `docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.json` `616c14e1b9fcfca3f225b2d216a1f430731bf1c0bcb126056555199b9321c5ff`
+  - `docs/evidencia/2026-12-18-lectores/fecha-marco/prueba_marco_sintetico.ts` `6d4522605467fb46e02d81fe15f0b1ee34bdb7e0a875d0cacf52553d91325596`
+  - `docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.json` `08e6d4eddc4ba58c1a4f1107155a780ba31807ffbd3c656c7b4ad5aa8e3949e1` (versión 2; la 1 era `616c14e1…`)
   - `docs/evidencia/2026-12-18-lectores/concurrencia/guarda-concurrencia.py` `d838d0cafd5a2016706b27674d8c4340609a2b1c5b1d8ebaca204a5a54575b68`
   - `docs/evidencia/2026-12-18-lectores/concurrencia/prueba_guarda_concurrencia.py` `092ed119d1919e90061082a06f4c720e323ff79d02a3fce445c1944a016c8e82`
 
@@ -120,9 +151,18 @@ El de siempre más uno nuevo, `docs/evidencia/2026-12-18-lectores/fecha-marco/fe
   | se quedan | no integrada | la terna 1 |
   | se revierten los dos | integrada | la terna 2 |
   | se revierten los dos | no integrada | `07cd1ca1` (`0aed238df4016c6591a8336c60254801270a9a22`) **solo si el SHA medido es la rama sola sobre `0aed238d`**; con un árbol de `main`, **no se lanza** (condición de abajo) |
-  | se revierte solo uno, o cualquier otra mezcla | cualquiera | la terna cuyo código cumpla la guarda del diff; si ninguna lo cumple, **no se lanza** hasta tener una base |
+  | se quedan, y su lote es el `9822d9af` (código `c1e77182`) | no medida ni integrada | **parámetro: lo fija Dirección en la ficha, antes de lanzar, y no lo fija esta regla** (nota de abajo); sin ella, la fila de «se quedan / no integrada» |
+| se revierte solo uno, o cualquier otra mezcla | cualquiera | la terna cuyo código cumpla la guarda del diff; si ninguna lo cumple, **no se lanza** hasta tener una base |
 
   Si la terna 2 se invalidó o no llegó a medirse con su código final, no es base.
+- **Fila nueva: el lote de la terna 1 como base (`9822d9af`, código `c1e77182`).** Es un parámetro de la ficha, no una decisión de esta regla, y
+  la regla **no cita ninguna cifra de ese lote** (F, `refDate`, estables ya perdidos, aciertos): se leen con las órdenes de la tabla de cifras
+  una vez que Dirección lo fija, y se anotan en la ficha antes de lanzar. Lo que sí se comprueba aquí, sin abrir informes:
+  `git diff --quiet c1e77182 286db670 -- src/` da exit 0 (el árbol de `main` a `286db670` y el código del lote son el mismo en `src/`, y en
+  `tests/` y `eval/` salvo `eval/resultados` tampoco difieren), así que la guarda del diff se evalúa **contra `c1e77182`** y un SHA que sea
+  `main` más el diff de fecha-marco la pasa **si ese diff se queda dentro de la lista máxima** (no comprobado para `319648ba`, que es la rama
+  sola y no una fusión con `main`), y entonces no necesita la excepción de «la rama sola». Se aplican igual la precondición de F y la
+  validez del lote. Si Dirección no lo fija, vale la fila anterior de la terna 1.
 - **`07cd1ca1` como base solo vale para la rama sola, sobre `0aed238d`** (alineado con `REGLA-terna-cita-corta.md`; P3-1 del informe 2155 de nj-calidad).
   La fila 4 de la tabla («se revierten los dos, terna 2 no integrada») **no autoriza medir un árbol de `main`** con `07cd1ca1` de base:
   `git diff --name-only 0aed238d c1e77182 -- src/ tests/ eval/ ':(exclude)eval/resultados'` da hoy siete archivos (`src/pipeline/hecho.ts`,
@@ -185,10 +225,13 @@ Desde la raíz del repo con el árbol que contiene `docs/evidencia/` y los infor
 | Coste de la base | 0,571105 € | suma de `costeEur` de los tres informes |
 | Pruebas del lector nuevo | `prueba_fecha_marco: ok` | `python3 -IB docs/evidencia/2026-12-18-lectores/fecha-marco/prueba_fecha_marco.py` |
 | `refDate` observada de los dos objetivos en `07cd1ca1` | ninguna (abstienen antes de buscar): `ref_observada` y `ref_ok` nulos; la esperada es 2012-02-01 y 2017-03-02 | la orden de la primera fila (`objetivos`) |
-| Comprobación previa sobre `main` (`e0943cfd`) | **no apta**: fallan los dos objetivos (`O01`, `O02`) y `N305` (marco futuro 2030, que `main` acepta); 8 informativos; regresión sobre 338 sondas de las 105 preguntas: 0 diferencias | `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.ts . .` desde un árbol de `main` |
-| Comprobación previa sobre `7e375679` (versión revisada por nj-calidad) | **no apta**: los dos objetivos pasan, la regresión da solo los dos objetivos, y fallan 38 de 57 exigidos (las comparaciones con el presente y los «a <día>»); es lo que nj-calidad vio | la misma orden, con la raíz de un `git archive 7e375679 src eval/cases` y `main` como base |
+| Comprobación previa sobre `main` (`e0943cfd`), **conjunto v1** | **no apta**: fallan los dos objetivos (`O01`, `O02`) y `N305` (marco futuro 2030, que `main` acepta); 8 informativos; regresión sobre 338 sondas de las 105 preguntas: 0 diferencias | `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.ts . .` desde un árbol de `main` |
+| Comprobación previa sobre `7e375679` (versión revisada por nj-calidad), **conjunto v1** | **no apta**: los dos objetivos pasan, la regresión da solo los dos objetivos, y fallan 38 de 57 exigidos (las comparaciones con el presente y los «a <día>»); es lo que nj-calidad vio | la misma orden, con la raíz de un `git archive 7e375679 src eval/cases` y `main` como base |
 | Pruebas del ejecutor sintético | `prueba_marco_sintetico: ok` | `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/fecha-marco/prueba_marco_sintetico.ts` |
-| Comprobación previa sobre `c5e3e43d` (rama a 18/12, F4-FECHAMARCO-P2B) | **no apta**, así que **no se lanza ese SHA**: los dos objetivos pasan, la regresión sobre 338 sondas da solo los dos objetivos, y falla 1 de 57 exigidos, `N305` (marco mes futuro sin día, 2030, una sola fecha: espera `null` y da `2030-02-01`; según la fila de `main` (`e0943cfd`) de esta tabla, `main` también lo falla, y no se ha vuelto a medir); 2 informativos (`N206` y `N207`, recall). El conjunto y la regla **no se tocan**: se cambia la rama. Si el SHA de la ficha es una fusión con `main`, la comprobación se repite sobre ese SHA | `git archive c5e3e43d src eval/cases package.json tsconfig.json` a una raíz con `node_modules` enlazado, y `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.ts <esa raíz> .` desde un árbol en `c1e77182` (exit 1) |
+| Comprobación previa sobre `c5e3e43d` (rama a 18/12, F4-FECHAMARCO-P2B), **conjunto v1** | **no apta**, así que **no se lanza ese SHA**: los dos objetivos pasan, la regresión sobre 338 sondas da solo los dos objetivos, y falla 1 de 57 exigidos, `N305` (marco mes futuro sin día, 2030, una sola fecha: espera `null` y da `2030-02-01`; según la fila de `main` (`e0943cfd`) de esta tabla, `main` también lo falla, y no se ha vuelto a medir); 2 informativos (`N206` y `N207`, recall). El conjunto y la regla **no se tocaron por esta salida** (la versión 2 posterior responde al P2-1 de nj-calidad, no a este resultado): se cambia la rama. Si el SHA de la ficha es una fusión con `main`, la comprobación se repite sobre ese SHA | `git archive c5e3e43d src eval/cases package.json tsconfig.json` a una raíz con `node_modules` enlazado, y `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.ts <esa raíz> .` desde un árbol en `c1e77182` (exit 1) |
+| Comprobación previa **v2** (`08e6d4ed…`, 74 casos, 57 exigidos) sobre `main` (`286db670`) | **no apta** (exit 1): fallan los dos objetivos (`O01`, `O02`) y nada más de los 57 exigidos; informativos que fallan (13): `N110 N111 N112 N205 N206 N207 N301 N303` y la fecha futura única `N305 N501 N502 N503 N504` (dan la propuesta como valor); regresión sobre 338 sondas: 0 diferencias | `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/fecha-marco/marco-sintetico.ts . .` desde un árbol de `main` en `286db670`, con la carpeta del conjunto v2 en `docs/` |
+| Comprobación previa **v2** sobre `bcb892d3` (P2-C de la rama, sin el arreglo de `N305`) | **apta** (exit 0): ningún exigido falla; informativos que fallan (7): `N206 N207` (recall) y `N305 N501 N502 N503 N504` (fecha futura única); regresión sobre 338 sondas: solo los dos objetivos. Con la reconstrucción `bcb892d3` más el diff de `src/` de `71b5b11c` (parche aplicado limpio en un `git archive`, no un SHA: `71b5b11c` real descende de `b4be644d`, que lleva el arreglo de `N305`): el mismo resultado | `git archive bcb892d3 src eval/cases package.json tsconfig.json` a una raíz con `node_modules` enlazado (su `v1.1.jsonl` tiene el mismo SHA que el de `main`), y la orden de arriba con `<esa raíz> .` |
+| Comprobación previa **v2** sobre `319648ba` (la rama con `N305b`, a título de registro) | **apta** (exit 0), con la fecha futura única informativa: solo `N504` (año suelto) y `N206 N207` fallan entre los informativos; regresión: solo los dos objetivos. Con la versión anterior de la v2 (62 exigidos, `N504` exigido) daba `apta` falso: se medió antes del cambio de Dirección y **no motivó** ese cambio (el motivo es el choque con `P1-5`, que halló nj-calidad) | la misma orden con `git archive 319648ba …` |
 
 ### Lanzamiento y lectura
 
@@ -208,6 +251,6 @@ Desde la raíz del repo con el árbol que contiene `docs/evidencia/` y los infor
   vigencia falsa por marco** (marco futuro, «a <día>» suelto, comparación con el presente): la batería v1.1 solo tiene 3 de 105 casos
   con dos fechas en los mensajes del usuario (`der-ley30-objeto` y los dos objetivos), así que (3), (4) y (5) darían 0 aunque la rama la
   tuviera (nj-calidad lo comprobó con `plan.ts` de `7e375679`: 2 diferencias sobre 105 preguntas, los dos objetivos). Esa clase la cubre
-  la comprobación previa sintética, que es condición del lanzamiento y no una métrica. La guarda de estables solo atribuye lo que cambia
+  la comprobación previa sintética, que es condición del lanzamiento y no una métrica, **salvo la fecha futura única** (N305 y N501 a N504: informativa, choca con P1-5 de `run.test.ts`, pendiente del propietario), que queda sin cubrir y se anuncia como límite. La guarda de estables solo atribuye lo que cambia
   la `refDate`. Que la regla sea determinista no vuelve causal una diferencia de aciertos de la terna: con el mismo código, las
   réplicas de una terna difieren hasta 13 aciertos (`ea1bea78`: 58, 49 y 45).
