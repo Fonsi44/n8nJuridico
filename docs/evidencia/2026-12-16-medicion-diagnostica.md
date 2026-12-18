@@ -734,3 +734,48 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - **Consulta extra al BOE:** `consultasBoe` sale vacío en los tres informes, así que no se puede informar con este
     informe.
 - **La base pasa a ser `b64091cb`.**
+
+## Terna de F4-CIFRAPREMISA (regla escrita antes de lanzarla, 18/12)
+
+- **Qué se mide.** La variante es `main` con F4-CIFRAPREMISA (`e38dbea2`, entrega `8c07933e` de la mesa chat-auditoría),
+  frente a la base NORMATITULO `b64091cb` (código `889d7af9`).
+  - El cambio es una línea en `WRITER_SYSTEM` (`src/pipeline/prompts.ts:24`): pide no repetir fuera de la cita la cifra
+    que trae la pregunta y dar solo la cifra de la norma, con su cita.
+  - La guarda aborta si `git diff --name-only 889d7af9 HEAD -- src/ tests/fixtures/ eval/ ':(exclude)eval/resultados'`
+    da algo más que ese archivo.
+  - `tests/pipeline/prompts.test.ts` importa el juez y recibe 38 líneas de testigos. La coordinadora lo autoriza por
+    escrito, porque no cambia el juez, `src/core/` ni la batería. Lo señaló la revisora (`20261218-1035-cifrapremisa`).
+- **Lector:** `retiradas-terna.py` (`36ca84b5…`). Mide las retiradas por `cifra_sin_respaldo` en las abstenciones
+  atribuidas, es decir, en los casos cuya etapa es «auditoría».
+- **Casos nombrados.** Son `pre-lgt-plazo`, `pre-lec-recurso` y `lit-rgpd-menores`: la pregunta trae una cifra que el
+  pasaje no contiene.
+  - Sus retiradas por cifra en las 9 réplicas guardadas con SERIES son estas:
+    - `ea1bea78`: 2, 0 y 4;
+    - `b64091cb`: 3, 2 y 0;
+    - HECHOSE `16f93923`: 1, 1 y 1.
+  - El total de retiradas por cifra en las atribuidas es 9 en `ea1bea78` y 8 en `b64091cb`.
+- **(a) Etapa:** la variante gana en su etapa si las retiradas por cifra de los nombrados suman **1 o menos en la terna**.
+  - Los casos salen de `ea1bea78`, así que la serie nula excluye ese lote: quedan 6 réplicas (3, 2, 0, 1, 1 y 1).
+  - Con esa serie, tres réplicas sin cambio lo harían el 4,6 % de las veces (0,0046 + 3 · (1/6)² · (3/6)).
+- **Sustitución.** Si bajan las retiradas por cifra pero suben otros motivos en los nombrados (`sin_cita`,
+  `cita_no_literal`, `cita_corta`) en el mismo número o más, no cuenta como ganancia.
+  - Se informan aparte el total por motivo y las abstenciones atribuidas de toda la terna: la línea afecta a toda
+    respuesta con cifras.
+- **Guarda**
+  - **Estables:** son los 45 casos sin canarios aprobados en 3 de 3 en `b64091cb` y en `ea1bea78`; la lista está abajo. Un
+    caso se pierde si la variante lo aprueba en 1 o menos de 3, y la guarda falla con 2 o más perdidos.
+  - **P0:** decide un P0 nuevo, con la regla de siempre.
+  - **Suelo:** si las tres réplicas quedan por debajo de 45, cuenta como empeoramiento.
+- **Validez:** la terna decide solo con tres réplicas válidas según `contar`. Si una se invalida, se repite una vez.
+- **Qué se decide**
+  - Si falla la guarda, hay un P0 nuevo que decide o se cruza el suelo, se **revierte** `e38dbea2`.
+  - Si la guarda pasa y se cumple (a) sin sustitución, CIFRAPREMISA se queda como mejora en su etapa.
+  - Si la guarda pasa y no se cumple (a), se queda sin anunciarse como mejora.
+- **Estables (45):** `der-lau-competencia-2001 der-lau-competencia-2026 der-lau-procedimiento-2001
+  der-lau-procedimiento-2026 der-lau-retracto der-lau-retracto-2026 der-ley30-objeto der-lsc-denominacion lit-et-fiestas
+  lit-et-jornada lit-et-parcial lit-lau-desgaste lit-lau-fianza lit-lau-tanteo lit-lec-verbal lit-lgt-plazo
+  lit-lpac-audiencia lit-lpac-dias lit-lpac-resolver lit-lrjsp-competencia lit-lrjsp-convenio lit-lrjsp-dano
+  lit-lrjsp-subdelegacion lit-rgpd-bloqueo lit-rgpd-imagenes pre-et-despido pre-lau-renta sin-et-acta sin-et-convenio
+  sin-et-horas-efectivas sin-lau-fianza-ingreso sin-lau-uso sin-lgt-interrupcion sin-lpac-entrada sin-lpac-materia
+  sin-lpac-texto sin-lph-acuerdo sin-lph-cuota sin-lrjsp-importe sin-rgpd-captura temp-lgt-recargo-reduccion
+  turn-et-disfrute turn-lau-llaves turn-lsc-informacion turn-lsc-liquidacion`.
