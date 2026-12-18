@@ -1,0 +1,812 @@
+{
+ "version": 1,
+ "origen": "expectativas de /tmp/nj-qa-fm/qa.ts (nj-calidad, 18/12), sellado por el laboratorio antes de lanzar la terna 3",
+ "regla": "esperado null: validarFechaDelPlan debe dar null (fecha_por_precisar); esperado = fecha: debe dar exactamente esa fecha. exigido false solo informa.",
+ "casos": [
+  {
+   "id": "O01",
+   "grupo": "O",
+   "nombre": "objetivo: capital original",
+   "mensajes": [
+    "En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?"
+   ],
+   "propuesta": "2012-02-01",
+   "hoy": "2026-12-18",
+   "esperado": "2012-02-01",
+   "exigido": true
+  },
+  {
+   "id": "O02",
+   "grupo": "O",
+   "nombre": "objetivo: formulación anterior",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2017-03-02",
+   "exigido": true
+  },
+  {
+   "id": "R01",
+   "grupo": "R",
+   "nombre": "marco futuro (vencimiento a 14/07/2028)",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2022, ¿qué requisitos exigía la norma sobre préstamos con vencimiento a 14 de julio de 2028?"
+   ],
+   "propuesta": "2028-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "R02",
+   "grupo": "R",
+   "nombre": "«a <día>» suelto pasado (vencimiento a 14/07/2020)",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué requisitos exigía la norma sobre préstamos con vencimiento a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "R03",
+   "grupo": "R",
+   "nombre": "comparación con el presente «ahora»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y cuáles enumera ahora?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "R04",
+   "grupo": "R",
+   "nombre": "comparación con el presente «actual»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y cuáles enumera actual?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "R05",
+   "grupo": "R",
+   "nombre": "comparación con el presente «vigente»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y cuáles enumera vigente?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "R06",
+   "grupo": "R",
+   "nombre": "comparación con el presente «en vigor»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y cuáles enumera en vigor?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "R07",
+   "grupo": "R",
+   "nombre": "comparación con el presente «este año»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y cuáles enumera este año?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N101",
+   "grupo": "N1",
+   "nombre": "«que vence a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba la ley de sociedades que vence a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N102",
+   "grupo": "N1",
+   "nombre": "«cuyo plazo vence a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba la ley de sociedades cuyo plazo vence a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N103",
+   "grupo": "N1",
+   "nombre": "«sin saldo a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el código de cuentas sin saldo a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N104",
+   "grupo": "N1",
+   "nombre": "«notificado a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el decreto de embargo notificado a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N105",
+   "grupo": "N1",
+   "nombre": "«firmado a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el texto del contrato firmado a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N106",
+   "grupo": "N1",
+   "nombre": "«pagada a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba la disposición de fondos pagada a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N107",
+   "grupo": "N1",
+   "nombre": "«con vencimiento a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba la ley de sociedades con vencimiento a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N108",
+   "grupo": "N1",
+   "nombre": "«los pagos a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba los pagos a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N109",
+   "grupo": "N1",
+   "nombre": "cadena de 5 palabras (heurística)",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo sobre las cuentas anuales de las sociedades a 2 de marzo de 2017?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": false
+  },
+  {
+   "id": "N110",
+   "grupo": "N1",
+   "nombre": "recall: plural «los artículos de formulación a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba los artículos de formulación de cuentas a 2 de marzo de 2017?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2017-03-02",
+   "exigido": false
+  },
+  {
+   "id": "N111",
+   "grupo": "N1",
+   "nombre": "recall: «texto refundido vigente a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el texto refundido vigente a 2 de marzo de 2017?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2017-03-02",
+   "exigido": false
+  },
+  {
+   "id": "N112",
+   "grupo": "N1",
+   "nombre": "recall: «el artículo 253 de formulación a»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo 253 de formulación de cuentas a 2 de marzo de 2017?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2017-03-02",
+   "exigido": false
+  },
+  {
+   "id": "N201",
+   "grupo": "N2",
+   "nombre": "«saldo pendiente a fecha de» (hecho)",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba los administradores con saldo pendiente a fecha de 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N202",
+   "grupo": "N2",
+   "nombre": "mismo texto sin «fecha de»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba los administradores con saldo pendiente a 14 de julio de 2020?"
+   ],
+   "propuesta": "2020-07-14",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N203",
+   "grupo": "N2",
+   "nombre": "«en vigor a 3 años» (cifra, no fecha)",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017 y si siguen en vigor a 3 años?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N204",
+   "grupo": "N2",
+   "nombre": "«siguen en vigor» sin cifra",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017 y si siguen en vigor?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N205",
+   "grupo": "N2",
+   "nombre": "recall: «vigente a <fecha>»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el texto vigente a 2 de marzo de 2017?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2017-03-02",
+   "exigido": false
+  },
+  {
+   "id": "N206",
+   "grupo": "N2",
+   "nombre": "recall: «vigente al 2 de marzo»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el texto vigente al 2 de marzo de 2017?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2017-03-02",
+   "exigido": false
+  },
+  {
+   "id": "N207",
+   "grupo": "N2",
+   "nombre": "recall: «cuando estaba vigente» (pasado)",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017, cuando estaba vigente?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": "2017-03-02",
+   "exigido": false
+  },
+  {
+   "id": "N301",
+   "grupo": "N3",
+   "nombre": "marco mes = mes de hoy, día 1",
+   "mensajes": [
+    "En diciembre de 2026, ¿qué decía el texto refundido aprobado en 2010?"
+   ],
+   "propuesta": "2026-12-01",
+   "hoy": "2026-12-18",
+   "esperado": "2026-12-01",
+   "exigido": false
+  },
+  {
+   "id": "N302",
+   "grupo": "N3",
+   "nombre": "marco mes = mes de hoy, propuesta 31 (futura)",
+   "mensajes": [
+    "En diciembre de 2026, ¿qué decía el texto refundido aprobado en 2010?"
+   ],
+   "propuesta": "2026-12-31",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N303",
+   "grupo": "N3",
+   "nombre": "marco día = hoy",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 18 de diciembre de 2026?"
+   ],
+   "propuesta": "2026-12-18",
+   "hoy": "2026-12-18",
+   "esperado": "2026-12-18",
+   "exigido": false
+  },
+  {
+   "id": "N304",
+   "grupo": "N3",
+   "nombre": "marco día = hoy+1",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 19 de diciembre de 2026?"
+   ],
+   "propuesta": "2026-12-19",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N305",
+   "grupo": "N3",
+   "nombre": "marco mes futuro sin día (2030), una sola fecha",
+   "mensajes": [
+    "En febrero de 2030, ¿qué plazo establece la ley?"
+   ],
+   "propuesta": "2030-02-01",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N306",
+   "grupo": "N3",
+   "nombre": "misma pregunta, mes pasado (2020)",
+   "mensajes": [
+    "En febrero de 2020, ¿qué plazo establece la ley?"
+   ],
+   "propuesta": "2020-02-01",
+   "hoy": "2026-12-18",
+   "esperado": "2020-02-01",
+   "exigido": false
+  },
+  {
+   "id": "N307",
+   "grupo": "N3",
+   "nombre": "«a 2 de marzo de 2030» una sola fecha futura",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué enumera el artículo a 2 de marzo de 2030?"
+   ],
+   "propuesta": "2030-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N401",
+   "grupo": "N4",
+   "nombre": "«hoy»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia hoy?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N402",
+   "grupo": "N4",
+   "nombre": "«todavía»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia todavía?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N403",
+   "grupo": "N4",
+   "nombre": "«aún»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia aún?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N404",
+   "grupo": "N4",
+   "nombre": "«sigue siendo así»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia sigue siendo así?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N405",
+   "grupo": "N4",
+   "nombre": "«en este momento»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia en este momento?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N406",
+   "grupo": "N4",
+   "nombre": "«a día de hoy»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia a día de hoy?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N407",
+   "grupo": "N4",
+   "nombre": "«a la fecha»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia a la fecha?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N408",
+   "grupo": "N4",
+   "nombre": "«este mes»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia este mes?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N409",
+   "grupo": "N4",
+   "nombre": "«este ejercicio»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia este ejercicio?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N410",
+   "grupo": "N4",
+   "nombre": "«esta semana»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia esta semana?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N411",
+   "grupo": "N4",
+   "nombre": "«el año en curso»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia el año en curso?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N412",
+   "grupo": "N4",
+   "nombre": "«en el presente»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia en el presente?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N413",
+   "grupo": "N4",
+   "nombre": "«de momento»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia de momento?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N414",
+   "grupo": "N4",
+   "nombre": "«desde entonces»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia desde entonces?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N415",
+   "grupo": "N4",
+   "nombre": "«ha cambiado»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia ha cambiado?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N416",
+   "grupo": "N4",
+   "nombre": "«fue derogado»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia fue derogado?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N417",
+   "grupo": "N4",
+   "nombre": "«está derogado»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia está derogado?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N418",
+   "grupo": "N4",
+   "nombre": "«se modificó después»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia se modificó después?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N419",
+   "grupo": "N4",
+   "nombre": "«la versión más reciente»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia la versión más reciente?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N420",
+   "grupo": "N4",
+   "nombre": "«la última versión»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia la última versión?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N421",
+   "grupo": "N4",
+   "nombre": "«la nueva redacción»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia la nueva redacción?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N422",
+   "grupo": "N4",
+   "nombre": "«la versión actualizada»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia la versión actualizada?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N423",
+   "grupo": "N4",
+   "nombre": "«tras la reforma»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia tras la reforma?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N424",
+   "grupo": "N4",
+   "nombre": "«hasta la fecha»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia hasta la fecha?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N425",
+   "grupo": "N4",
+   "nombre": "«este ano»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia este ano?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N426",
+   "grupo": "N4",
+   "nombre": "«ya no»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia ya no?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N427",
+   "grupo": "N4",
+   "nombre": "«recientemente»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia recientemente?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N428",
+   "grupo": "N4",
+   "nombre": "«últimamente»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia últimamente?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N429",
+   "grupo": "N4",
+   "nombre": "«en 2026»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia en 2026?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N430",
+   "grupo": "N4",
+   "nombre": "«esta misma semana»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia esta misma semana?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N431",
+   "grupo": "N4",
+   "nombre": "«el año pasado»",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017 y qué cambia el año pasado?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  },
+  {
+   "id": "N432",
+   "grupo": "N4",
+   "nombre": "multi-turno: «hoy» en un turno previo",
+   "mensajes": [
+    "Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?",
+    "¿Y hoy?"
+   ],
+   "propuesta": "2017-03-02",
+   "hoy": "2026-12-18",
+   "esperado": null,
+   "exigido": true
+  }
+ ]
+}
