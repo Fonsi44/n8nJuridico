@@ -279,6 +279,14 @@ prueba.prop([
   const cuentas = (ids: string[]) => ids.map(id => literales(porId.get(id)!, keyTerms));
   expect(desempate.toSorted()).toEqual(actual.toSorted());
   expect(cuentas(desempate)).toEqual(cuentas(actual));
+  // Dentro de cada empate literal, de más a menos términos casados por palabras.
+  const terms = [...new Set(keyTerms.map(t => t.trim().toLowerCase()).filter(Boolean))];
+  const porPalabras = (id: string) => terms.filter(t => puntuar([porId.get(id)!], [t], { porPalabras: true }).length === 1).length;
+  desempate.slice(1).forEach((id, i) => {
+    if (literales(porId.get(id)!, keyTerms) === literales(porId.get(desempate[i]!)!, keyTerms)) {
+      expect(porPalabras(desempate[i]!)).toBeGreaterThanOrEqual(porPalabras(id));
+    }
+  });
   if (new Set(cuentas(actual)).size === actual.length) expect(desempate).toEqual(actual);
   expect(puntuar(blocks, keyTerms, { porPalabras: 'desempate' }, max)).toEqual(desempate.slice(0, max));
 });
