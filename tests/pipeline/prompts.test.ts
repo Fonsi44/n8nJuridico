@@ -216,3 +216,46 @@ it('escapa caracteres del atributo de un id explícito', () => {
   expect(message).toContain('<evidencia id="&quot;&amp;&lt;&gt;">');
   expect(message).toContain('</evidencia id="&quot;&amp;&lt;&gt;">');
 });
+
+const reglaMayusculas = 'Copia cada cita con sus mayúsculas y minúsculas originales, aunque empiece en mitad de tu frase. Cita solo el texto de la evidencia, nunca su encabezado (título, bloque, versión ni URL).';
+
+it('pide una sola vez copiar las mayúsculas y no citar el encabezado, justo después de no comentar la evidencia', () => {
+  expect(WRITER_SYSTEM.split(reglaMayusculas)).toHaveLength(2);
+  expect(WRITER_SYSTEM).toContain([
+    'No escribas comentarios sobre la propia evidencia, como «la versión aportada figura como…».',
+    reglaMayusculas,
+  ].join('\n'));
+});
+
+// Testigos con las líneas retiradas de e975eb40 (clases f y g del clasificador) y los pasajes exactos de la caché.
+// Están en verde antes del cambio del prompt; no miden la obediencia del redactor.
+const fianzaLau = 'El saldo de la fianza en metálico que deba ser restituido al arrendatario al final del arriendo, devengará el interés legal, transcurrido un mes desde la entrega de las llaves por el mismo sin que se hubiere hecho efectiva dicha restitución.';
+const derechosLopd = 'Los derechos reconocidos en los artículos 15 a 22 del Reglamento (UE) 2016/679, podrán ejercerse directamente o por medio de representante legal o voluntario.';
+const silencioLpac = 'En los casos de desestimación por silencio administrativo, la resolución expresa posterior al vencimiento del plazo se adoptará por la Administración sin vinculación alguna al sentido del silencio.';
+
+it.each([
+  ['turn-lau-llaves r1', fianzaLau, 'La norma se refiere al saldo de la fianza en metálico que debe devolverse al arrendatario al final del arriendo. «el saldo de la fianza en metálico que deba ser restituido al arrendatario al final del arriendo» [E1]'],
+  ['lit-rgpd-representacion r2', derechosLopd, 'Los derechos de acceso y rectificación están comprendidos en la norma, porque el artículo 12.1 se refiere a «los derechos reconocidos en los artículos 15 a 22 del Reglamento (UE) 2016/679» [E1]'],
+  ['turn-lpac-silencio r2', silencioLpac, 'La Administración no queda vinculada al sentido desestimatorio del silencio al dictar la resolución expresa posterior: «en los casos de desestimación por silencio administrativo, la resolución expresa posterior al vencimiento del plazo se adoptará por la Administración sin vinculación alguna al sentido del silencio» [E1]'],
+])('%s: retira la cita con la inicial en minúscula y conserva la que copia la mayúscula', (_caso, texto, linea) => {
+  const ev = evidence(texto);
+  expect(auditDraft(linea, [ev], { failedRatioThreshold: 0.3 }).sentences).toEqual([
+    { kind: 'removed', text: linea, reason: 'cita_no_literal' },
+  ]);
+  const corregida = linea.replace(/«(\p{Ll})/u, (_, letra: string) => `«${letra.toUpperCase()}`);
+  expect(corregida).not.toBe(linea);
+  const respuesta = answerFromDraft(corregida, [ev], 0.3);
+  expect(respuesta).toMatchObject({ kind: 'answer', text: corregida });
+  const caso = { ...casoMuestra(0), fecha_referencia: ev.refDate };
+  expect(judge(caso, respuesta)).toMatchObject({ citasEmitidas: 1, citasCorrectas: 1, p0: [] });
+});
+
+it('temp-lgt-recargo-original r1: retira la cita del encabezado que writerUserMessage antepone al texto', () => {
+  const ev = evidence(literal);
+  expect(writerUserMessage(question, [ev], id)).toContain(`versión vigente desde ${effective}`);
+  const linea = `«versión vigente desde ${effective}» [E1]`;
+  expect(auditDraft(linea, [ev], { failedRatioThreshold: 0.3 }).sentences).toEqual([
+    { kind: 'removed', text: linea, reason: 'cita_no_literal' },
+  ]);
+  expect(answerFromDraft(`«${literal}» [E1]`, [ev], 0.3)).toMatchObject({ kind: 'answer' });
+});

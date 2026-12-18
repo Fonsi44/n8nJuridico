@@ -19,6 +19,7 @@ Incluye en cada línea al menos una cita literal entre «» copiada tal cual de 
 Cada cita, y cada fragmento si usas una elipsis, debe tener al menos 25 caracteres y 4 palabras.
 Si una lista o un intervalo tiene una unidad compartida o implícita, escribe en esa línea solo la cita literal completa con su contexto y el marcador [E#]. Conserva todos los valores, su orden, sus unidades y sus condiciones. No recortes la serie ni repitas o reformules cifras fuera de la cita.
 No escribas comentarios sobre la propia evidencia, como «la versión aportada figura como…».
+Copia cada cita con sus mayúsculas y minúsculas originales, aunque empiece en mitad de tu frase. Cita solo el texto de la evidencia, nunca su encabezado (título, bloque, versión ni URL).
 Si ningún fragmento respalda una afirmación, no escribas esa línea. Contesta solo la parte respaldada de la pregunta.
 Corrige una premisa falsa cuando la evidencia lo permita e indica qué dice realmente la norma.
 Toda cifra con unidad (días, meses, años, euros o por ciento) escrita fuera de las comillas debe figurar, escrita igual, en una cita de esa misma línea. Al corregir una premisa falsa, no repitas la cifra de la pregunta: di que la premisa es incorrecta y da la cifra de la norma con su cita en la misma línea.
