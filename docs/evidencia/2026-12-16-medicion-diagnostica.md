@@ -1236,3 +1236,16 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     `evaluar-titulo-v4.json` (`17291aff…`).
 - **Receta de la variante:** `git diff 02594aa5^ 6d3e6eaa | git apply` sobre el `revisionGit` de cada terna. El diff
   solo toca `palabrasSignificativas` en `src/pipeline/run.ts` y `tests/pipeline/run.test.ts`.
+
+## Regla de la terna 1: A2d activo y HECHOPREGUNTA (18/12, antes de lanzarla y sin datos de la terna)
+
+- **Texto:** [`REGLA-terna-a2d-hechopregunta.md`](2026-12-18-lectores/a2d-hecho/REGLA-terna-a2d-hechopregunta.md), sha256
+  `57806216492fe9dba3a711dcbec0f9c38d11c4170d3df4842a4fcd1e61375d15`. Autor: nj-laboratorio. Base `07cd1ca1`. Decide con lo
+  peor de 3: A2d por los pares perdidos en la etapa «artículo» (gana si la peor réplica pierde 8 o menos; base 8, 9 y 11) y
+  HECHOPREGUNTA por sus dos casos. Tiene un tope de 3 ternas de revert.
+- **Lectores sellados con la regla** (en `2026-12-18-lectores/a2d-hecho/`): `articulo-casos.py` `ece5ca44…`,
+  `azar-articulo.py` `a47f54a9…`, `disparos-hecho.ts` `c1842ce1…`, `p0-historial.py` `39ad195d…` y `guarda-historica.py`
+  `daf99ab7…`. Prueba: `tests/eval/hecho-veredicto.test.ts` `8918c946…`.
+- **Revisión:** nj-calidad, dos pasadas. La primera dio 3 P2, que corrigió el autor; la segunda, «apta para comitear y lanzar»,
+  con 4 P3 menores. Dirección pasó 872/872 pruebas de pipeline, `tsc` 0 y `hecho-veredicto` 2/2; los disparos aparecen solo en
+  `sin-et-acta` y `sin-lsc-firma`.
