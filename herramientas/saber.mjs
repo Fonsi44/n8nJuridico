@@ -31,11 +31,13 @@ function limites(fallos) {
   }
 }
 
-// D25: docs/ y CLAUDE.md dicen solo lo vigente; el porqué de un cambio va en el commit. Los recibos quedan fuera.
+// D25: docs/ y CLAUDE.md dicen solo lo vigente; el porqué de un cambio va en el commit. Los recibos y los dictámenes
+// de auditoría quedan fuera: son salida literal de otro agente, no prosa del repo (propietario, 18/12).
+const LITERALES = new Set(["docs/encargos/RECIBOS", "docs/evidencia/auditorias-claude"]);
 function historial(fallos) {
   const md = (dir) => fs.readdirSync(path.join(RAIZ, dir), { withFileTypes: true }).flatMap((e) => {
     const r = path.join(dir, e.name);
-    if (e.isDirectory()) return r === "docs/encargos/RECIBOS" ? [] : md(r);
+    if (e.isDirectory()) return LITERALES.has(r) ? [] : md(r);
     return e.name.endsWith(".md") ? [r] : [];
   });
   for (const r of ["CLAUDE.md", ...md("docs")]) {

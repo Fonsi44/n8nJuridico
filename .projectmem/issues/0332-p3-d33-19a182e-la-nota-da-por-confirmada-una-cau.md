@@ -1,0 +1,3 @@
+# #0332 P3 D33 19a182e: la nota da por «confirmada» una causa que la documentación no prueba y que la misma nota declara desconocida en :157 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-f42a73e-771c745-opus.md) [d33 2421349e2ed2daf4]
+
+- 2026-12-18T15:40:39Z `issue`: P3 D33 19a182e: la nota da por «confirmada» una causa que la documentación no prueba y que la misma nota declara desconocida en :157 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-f42a73e-771c745-opus.md) [d33 2421349e2ed2daf4] [docs/evidencia/2026-12-16-medicion-diagnostica.md:168]

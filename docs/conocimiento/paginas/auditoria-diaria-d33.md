@@ -50,3 +50,5 @@ día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si 
    `~/.local/state/n8njuridico/` (launchd no crea el directorio de los registros) y la carga.
 
 Ver [[auditorias-claude]] y [[auditoria-cruzada]].
+- El dictamen se versiona literal en `docs/evidencia/auditorias-claude/`, que `saber lint` excluye de la regla de
+  historial (D25), igual que los recibos (propietario, 18/12).

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "desde": "f42a73e9867f571a942dbf4464585ea5273ae7aa",
+  "hasta": "771c7452ff35ce15694e46ef0dbab1a245ea6515",
+  "head": "48358c7214f60bbe4262b763fa3c628268cc7e46",
+  "commits": [
+    "2df3033c4a37036493bed2eb449ab2f3463a4721",
+    "19a182e2d1cf10e1c37872a45ba1fc3e3f19c7bb",
+    "3a233e6c29c772d7e8db39198f094496fb770a65",
+    "6a354c13638c5f88d07d5fb90dd74f8e4a45b457",
+    "771c7452ff35ce15694e46ef0dbab1a245ea6515"
+  ],
+  "arreglos": [],
+  "noLeidos": {
+    "6a354c13638c5f88d07d5fb90dd74f8e4a45b457": [
+      "docs/encargos/RECIBOS/20261217_A25-AUDITORIA/codex.diff",
+      "docs/encargos/RECIBOS/20261217_A25-AUDITORIA/codex_salida.log"
+    ],
+    "771c7452ff35ce15694e46ef0dbab1a245ea6515": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASS/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASS/codex_salida.log"
+    ]
+  },
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 48,
+      "outputTokens": 15564,
+      "cacheReadInputTokens": 1810508,
+      "cacheCreationInputTokens": 100560,
+      "webSearchRequests": 0,
+      "costUSD": 1.4695756000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 8196,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 97734,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-fable-5-2": {
+      "inputTokens": 89095,
+      "outputTokens": 16380,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 1.36796,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "2035be839860f8bb703326ee9e0d064dcbbb0f9cad418159d6fbb2d97b24ce75",
+  "motivo": null,
+  "registradas": [
+    "2421349e2ed2daf4",
+    "821b8084527a5830"
+  ],
+  "enCurso": null
+}
