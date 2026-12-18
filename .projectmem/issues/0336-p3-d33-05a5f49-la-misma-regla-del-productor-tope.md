@@ -1,0 +1,3 @@
+# #0336 P3 D33 05a5f49: la misma regla del productor (tope de candidatas, firma y preambulo, subsecuencia) se encarga por separado en cribado, copia y balance, sin módulo común (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-771c745-96e982e-opus.md) [d33 9601dd94572b6987]
+
+- 2026-12-18T15:56:59Z `issue`: P3 D33 05a5f49: la misma regla del productor (tope de candidatas, firma y preambulo, subsecuencia) se encarga por separado en cribado, copia y balance, sin módulo común (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-771c745-96e982e-opus.md) [d33 9601dd94572b6987] [docs/encargos/RECIBOS/20261217_F4-PALANCASQB/ENCARGO.md:24]

@@ -1,0 +1,3 @@
+# #0334 P3 D33 ab1e791: se aprueba la integración con «Sin P1 ni P2» aunque la factoría incumple la regla del encargo de que retiradas sea la suma de los ocho motivos (#0295) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-771c745-96e982e-opus.md) [d33 3259ae76eeb305c0]
+
+- 2026-12-18T15:56:58Z `issue`: P3 D33 ab1e791: se aprueba la integración con «Sin P1 ni P2» aunque la factoría incumple la regla del encargo de que retiradas sea la suma de los ocho motivos (#0295) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-771c745-96e982e-opus.md) [d33 3259ae76eeb305c0] [docs/encargos/RECIBOS/20261217_F4-RETIRADASD/REVISION.md:13]

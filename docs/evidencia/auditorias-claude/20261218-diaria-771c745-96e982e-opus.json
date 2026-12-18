@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "desde": "771c7452ff35ce15694e46ef0dbab1a245ea6515",
+  "hasta": "96e982e31941b6b84e1ad05807c5c0272ad124cb",
+  "head": "48358c7214f60bbe4262b763fa3c628268cc7e46",
+  "commits": [
+    "05a5f49dc7042eeb2cec932567695396d7ef6c53",
+    "ad524f0715b71aa1d35c44ec51214ad10dfd71c0",
+    "25de8a6bd74667cd0f9de4c01914ce3d1e92bb0d",
+    "5a37b452024038d85803eea5e1b6398241875f3a",
+    "7b57513c66b27d0bcd58934fd7c4a12a8f58342f",
+    "ab1e791745262815608ad464c8318970491fe584",
+    "ebe3840a76d91f41e4c224ef43b55b81342616e7",
+    "243d04ae5cbe5c4423b80569b90e1e08563f1f3f",
+    "d781abc0c8ec18bdee91206adf725b65fe6be573",
+    "96e982e31941b6b84e1ad05807c5c0272ad124cb"
+  ],
+  "arreglos": [],
+  "noLeidos": {
+    "05a5f49dc7042eeb2cec932567695396d7ef6c53": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASQ/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASQ/codex_salida.log"
+    ],
+    "ad524f0715b71aa1d35c44ec51214ad10dfd71c0": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASR/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASR/codex_salida.log"
+    ],
+    "25de8a6bd74667cd0f9de4c01914ce3d1e92bb0d": [
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADAS/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADAS/codex_salida.log"
+    ],
+    "5a37b452024038d85803eea5e1b6398241875f3a": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASRB/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASRB/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASB/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASB/codex_salida.log"
+    ],
+    "7b57513c66b27d0bcd58934fd7c4a12a8f58342f": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASQC/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASQC/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASRC/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASRC/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASSC/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASSC/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASC/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASC/codex_salida.log"
+    ],
+    "ab1e791745262815608ad464c8318970491fe584": [
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASD/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASD/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-SITIOS/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-SITIOS/codex_salida.log"
+    ],
+    "ebe3840a76d91f41e4c224ef43b55b81342616e7": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASQD/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASQD/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASRD/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASRD/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASSD/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASSD/codex_salida.log"
+    ],
+    "96e982e31941b6b84e1ad05807c5c0272ad124cb": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASU/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASU/codex_salida.log"
+    ]
+  },
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 30,
+      "outputTokens": 13428,
+      "cacheReadInputTokens": 2034992,
+      "cacheCreationInputTokens": 209415,
+      "webSearchRequests": 0,
+      "costUSD": 2.3509984,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 7435,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 209415,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "9cec04f9ec9ef447ded0cd2dd31ddc95f1341cf6493f08b2b2ea1eefec05bd73",
+  "motivo": null,
+  "registradas": [
+    "3259ae76eeb305c0",
+    "899eaef36637d112",
+    "9601dd94572b6987",
+    "7f60ea74a567c17e"
+  ],
+  "enCurso": null
+}
