@@ -956,3 +956,19 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Descriptivo.** A y A+B meten el oro en 15 y 16 pares, entre ellos `lit-rgpd-representacion`, `lit-lsc-deposito` y
   `pre-et-indefinido`. A pierde siempre `lit-lgt-sancion`, así que un arreglo más estrecho de A podría servir.
 - ARTICULOB sigue en main apagada y no cambia el producto.
+
+## A2d fuera de muestra (regla escrita antes de la próxima terna, 18/12)
+
+- **Qué se valida.** La variante A2d de `selectBlocks` (`porPalabras: 'desempate'`) está en la entrega `60ec1379` de la
+  mesa chat-artículo, apagada por defecto: las palabras solo desempatan dentro del empate literal.
+  - Se diseñó mirando `e975eb40`, donde mete el oro en 5 pares sin sacar ninguno. Esa terna no cuenta.
+  - Se valida con la reejecución sin API de la **siguiente terna v1.1 con `planEfectivo`**.
+- **Scripts sellados** en `docs/evidencia/2026-12-18-lectores/reejecucion/`:
+  - `reejecutar_v2.ts` (`57dfd8e4…`): el sellado `7f434efa` más A2d y una sonda que falla cerrado;
+  - `evaluar_a2d.py` (`ea71ddc5…`) y su prueba `prueba_evaluar_a2d.py` (`358b5ca1…`), que da ok.
+- **Regla:** sobre los pares que reproducen, se **adopta** A2d si no saca ningún oro de un par aprobado y mete el oro
+  en al menos 3 pares, de cualquier caso.
+  - Si reproducen menos del 90 % (reproducidas / con_plan), no es concluyente.
+  - Cualquier otro resultado es «ninguna».
+  - «Sacar» es conservador.
+- **Si se adopta,** A2d se activa en `run.ts` con su propia terna, lo peor de 3 y la guarda de estables.
