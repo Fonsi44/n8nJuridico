@@ -34,7 +34,7 @@ test.each(['evaluación', 'real'])('el filtro temporal de v1.1 cumple el criteri
     const anteriores = (caso.historial ?? []).filter(({ role }) => role === 'user').map(({ content }) => content).reverse();
     const fecha = caso.fecha_referencia;
     const fechaReloj = reloj === 'evaluación' ? fecha : hoy;
-    const esperada = conVariasFechas.has(caso.id) ? null : fecha;
+    const esperada = fecha;
     expect.soft(validarFechaDelPlan(fecha, fechaReloj, [caso.pregunta, ...anteriores]), caso.id).toBe(esperada);
   }
 });

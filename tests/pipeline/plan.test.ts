@@ -510,3 +510,537 @@ describe('defaultPlan', () => {
     expect(defaultPlan(words + ' vivienda', today).keyTerms).toEqual(['vivienda']);
   });
 });
+
+// F4-FECHAMARCO (#0316): una fecha introducida como marco («En febrero de 2012,», «a 2 de marzo de 2017») fija la
+// referencia aunque la pregunta traiga además el año de aprobación o de cierre de algo («aprobado en 2010»,
+// «cerrado en 2016»). Las preguntas son las de temp-lsc-capital-original y temp-lsc-formulacion-anterior; los
+// contraejemplos, los de la REVISION de F4-FECHAPRECISAR.
+describe('validarFechaDelPlan: fecha marco frente al año de aprobación o de cierre', () => {
+  const hoy = parseIsoDate('2026-12-18');
+  const capital = 'En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?';
+  const formulacion = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?';
+
+  it.each([
+    [capital, '2012-02-01'],
+    [formulacion, '2017-03-02'],
+  ])('acepta la fecha marco de «%s»', (texto, fecha) => {
+    expect(validarFechaDelPlan(parseIsoDate(fecha), hoy, [texto])).toBe(fecha);
+  });
+
+  it('exige que la propuesta empiece por la fecha marco', () => {
+    expect(validarFechaDelPlan(parseIsoDate('2010-07-03'), hoy, [capital])).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate('2016-12-31'), hoy, [formulacion])).toBeNull();
+    expect(validarFechaDelPlan(hoy, hoy, [capital])).toBeNull();
+  });
+
+  it.each([
+    // REVISION de F4-FECHAPRECISAR, P1: el día del contrato o del pago no es la fecha de referencia.
+    'Para un ejercicio cerrado en 2022, ¿qué requisitos exigía la norma sobre contratos celebrados el 2028-07-14?',
+    'Para un ejercicio cerrado en 2022, ¿qué requisitos exigía la norma sobre pagos efectuados el 2028-07-14?',
+    'En febrero de 2012, ¿qué requisitos exigía la norma sobre contratos celebrados el 2028-07-14?',
+    // Un año de aprobación posterior al marco apunta a otra versión.
+    'En febrero de 2012, ¿qué decía la ley aprobada en 2015?',
+    // Dos marcos distintos, o un marco y otra fecha que no es de aprobación ni de cierre.
+    'En febrero de 2012, ¿qué decía el texto refundido a 2 de marzo de 2017?',
+    'En febrero de 2012, ¿qué mínimo fijaba el texto refundido en 2010?',
+    // La comparación con hoy deja la fecha por precisar.
+    'En febrero de 2012, ¿cuál era el mínimo del texto refundido aprobado en 2010? ¿Y hoy?',
+    'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017 y cuáles enumera actualmente?',
+  ])('sigue sin fecha en «%s»', (texto) => {
+    for (const propuesta of ['2012-02-01', '2015-01-01', '2017-03-02', '2022-01-01', '2028-07-14', '2010-01-01']) {
+      expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBeNull();
+    }
+  });
+
+  it.each([
+    ['¿En febrero de 2012 cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?', '2012-02-01'],
+    ['Para una SL, en febrero de 2012, ¿cuál era el mínimo del texto refundido aprobado en 2010?', '2012-02-01'],
+    ['En  febrero de 2012, ¿cuál era el mínimo del texto refundido aprobado  en  2010?', '2012-02-01'],
+    ['Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a  2 de marzo de 2017?', '2017-03-02'],
+  ])('reconoce el marco y el año de aprobación con otros signos y espacios: «%s»', (texto, fecha) => {
+    expect(validarFechaDelPlan(parseIsoDate(fecha), hoy, [texto])).toBe(fecha);
+  });
+
+  it.each([
+    // La fecha de constitución o de un acto no es marco aunque vaya tras «en» o tras una «a» anterior.
+    'La sociedad constituida en febrero de 2012 y el texto refundido aprobado en 2010, ¿qué mínimo fijaban?',
+    'En la sociedad constituida el 3 de marzo de 2012, ¿qué mínimo fijaba el texto refundido aprobado en 2010?',
+    'Para un ejercicio cerrado en 2016, ¿qué documentos debía presentar a la junta el 2 de marzo de 2017?',
+    // Sin día, «a marzo de 2017» no es marco.
+    'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a marzo de 2017?',
+    // Una fecha con día o mes que no es marco no se trata como año de aprobación, aunque sea anterior.
+    'En febrero de 2012, ¿qué mínimo fijaba el texto refundido publicado el 3 de julio de 2010?',
+    // Un «aprobado en» anterior no convierte en atributo otro año.
+    'En febrero de 2012, ¿qué decía el texto aprobado en julio sobre la ley de 2010?',
+    // El año de aprobación ha de ser anterior al marco, y no basta con que lo sea uno de varios.
+    'En febrero de 2012, ¿qué mínimo fijaba el texto refundido aprobado en 2012?',
+    'En febrero de 2012, ¿qué mínimo fijaba el texto refundido aprobado en 2010 frente al de 2005?',
+    // La comparación con la actualidad, con espacios dobles.
+    'En febrero de 2012, ¿cuál era el mínimo del texto refundido aprobado en 2010, y en  la  actualidad?',
+  ])('no hay marco válido en «%s»', (texto) => {
+    for (const propuesta of ['2005-01-01', '2010-01-01', '2012-02-01', '2012-03-03', '2017-03-02']) {
+      expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBeNull();
+    }
+  });
+
+  it('basta con que un turno del usuario compare con la actualidad', () => {
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), hoy, [capital, '¿Y en la actualidad?'])).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), hoy, ['¿Y en la actualidad?', capital])).toBeNull();
+  });
+
+  it('la fecha marco vale también con otro turno retrospectivo; un turno que no lo es, o una fecha sin cerrar la pregunta, no', () => {
+    const capitalConAprobacion = 'En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?';
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), hoy, [capitalConAprobacion, '¿Y cuál era el de la ley anterior?'])).toBe('2012-02-01');
+    // F4-FECHAMARCO-P2B: ante la duda, null. «Me refiero…» no es una pregunta en pasado, y un mensaje con fecha ha de acabar en fecha.
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), hoy, [capitalConAprobacion, 'Me refiero al texto refundido aprobado en 2010.'])).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), hoy,
+      ['En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL?', '¿Y cuál era el del texto refundido aprobado en 2010?'])).toBeNull();
+  });
+});
+
+// F4-FECHAMARCO-P2: los dos P2 de la revisión independiente de 635f0cb0 contradecían «sin vigencias falsas» (#0316).
+// P2-1: un «a <día> de <mes> de <año>» solo es marco si va tras «a fecha de» o tras una norma o versión, y un marco
+// posterior a hoy nunca lo es. P2-2: la comparación con el presente no se salta con «ahora», «actual», «vigente»,
+// «en vigor» ni «este año».
+describe('validarFechaDelPlan: marco con día y comparación con el presente (P2 de 635f0cb0)', () => {
+  const hoy = parseIsoDate('2026-12-18');
+  const cerrado2016 = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba';
+
+  it('P2-1: un vencimiento futuro no es marco aunque lo proponga el planificador', () => {
+    const texto = 'Para un ejercicio cerrado en 2022, ¿qué requisitos exigía la norma sobre préstamos con vencimiento a 14 de julio de 2028?';
+    expect(validarFechaDelPlan(parseIsoDate('2028-07-14'), hoy, [texto])).toBeNull();
+  });
+
+  it('P2-1: un vencimiento pasado tampoco es marco, porque «a <día>» no sigue a una norma o versión', () => {
+    const texto = 'Para un ejercicio cerrado en 2016, ¿qué requisitos exigía la norma sobre préstamos con vencimiento a 14 de julio de 2020?';
+    for (const propuesta of ['2016-12-31', '2020-07-14', '2026-12-18']) {
+      expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBeNull();
+    }
+  });
+
+  it.each([
+    'los pagos a 14 de julio de 2020',
+    'el contrato firmado con la sociedad a 14 de julio de 2020',
+    'la junta a 14 de julio de 2020',
+  ])('P2-1: «%s» no es marco', (cola) => {
+    const texto = `Para un ejercicio cerrado en 2016, ¿qué obligaciones tenían ${cola}?`;
+    expect(validarFechaDelPlan(parseIsoDate('2020-07-14'), hoy, [texto])).toBeNull();
+  });
+
+  it.each([
+    ['el artículo de formulación de cuentas a 2 de marzo de 2017'],
+    ['el artículo a 2 de marzo de 2017'],
+    ['la norma a 2 de marzo de 2017'],
+    ['la ley a 2 de marzo de 2017'],
+    ['el texto refundido a 2 de marzo de 2017'],
+    ['la versión del artículo a 2 de marzo de 2017'],
+    ['la redacción del precepto a 2 de marzo de 2017'],
+    ['el reglamento a 2 de marzo de 2017'],
+    ['el decreto a 2 de marzo de 2017'],
+    ['el código a 2 de marzo de 2017'],
+    ['la normativa a 2 de marzo de 2017'],
+    ['el texto vigente a 2 de marzo de 2017'],
+    ['el artículo en vigor a 2 de marzo de 2017'],
+    ['el texto a fecha de 2 de marzo de 2017'],
+  ])('P2-1: sigue habiendo marco en «%s»', (cola) => {
+    expect(validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy, [`${cerrado2016} ${cola}?`])).toBe('2017-03-02');
+  });
+
+  it('P2-1: el marco puede ser hoy, pero no un día ni un mes posterior', () => {
+    const antes = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a';
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-18'), hoy, [`${antes} 18 de diciembre de 2026?`])).toBe('2026-12-18');
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-19'), hoy, [`${antes} 19 de diciembre de 2026?`])).toBeNull();
+    const mes = (m: string) => `En ${m}, ¿qué decía el texto refundido aprobado en 2010?`;
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-01'), hoy, [mes('diciembre de 2026')])).toBe('2026-12-01');
+    expect(validarFechaDelPlan(parseIsoDate('2027-01-01'), hoy, [mes('enero de 2027')])).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate('2028-03-01'), hoy, [mes('marzo de 2028')])).toBeNull();
+  });
+
+  it.each([
+    'ahora',
+    'actual',
+    'actuales',
+    'vigente',
+    'vigentes',
+    'en vigor',
+    'este año',
+    'hoy',
+    'actualmente',
+    'en la actualidad',
+  ])('P2-2: comparar con «%s» deja la fecha por precisar', (termino) => {
+    const texto = `${cerrado2016} el artículo a 2 de marzo de 2017 y cuáles enumera ${termino}?`;
+    for (const propuesta of ['2016-12-31', '2017-03-02', '2026-12-18']) {
+      expect(validarFechaDelPlan(parseIsoDate(propuesta), hoy, [texto])).toBeNull();
+    }
+  });
+
+  it('P2-2: el contraejemplo de la revisión, con «ahora», sigue sin fecha', () => {
+    const texto = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017 y cuáles enumera ahora?';
+    expect(validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy, [texto])).toBeNull();
+  });
+
+  it('P2-2: «vigente» seguido de una coma o del final también compara con el presente', () => {
+    const texto = 'En febrero de 2012, ¿cuál era el mínimo vigente, en el texto refundido aprobado en 2010?';
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), hoy, [texto])).toBeNull();
+  });
+
+  it('P2-2: las palabras que solo contienen el término no comparan con el presente', () => {
+    const texto = 'Para un ejercicio cerrado en 2016 con ahorro actualización vigentismo, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017?';
+    expect(validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy, [texto])).toBe('2017-03-02');
+  });
+
+  it('controles: «hoy» compara, y sin comparación ni futuro el marco sigue valiendo', () => {
+    expect(validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy,
+      [`${cerrado2016} el artículo de formulación de cuentas a 2 de marzo de 2017 y cuáles enumera hoy?`])).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy,
+      [`${cerrado2016} el artículo de formulación de cuentas a 2 de marzo de 2017?`])).toBe('2017-03-02');
+  });
+});
+
+// Mutantes de las regex de F4-FECHAMARCO-P2 (NORMAS §10): espacios, límites de palabra, anclas y la lista corta de la cola.
+describe('validarFechaDelPlan: los límites exactos del marco con día y de la comparación con el presente', () => {
+  const hoy = parseIsoDate('2026-12-18');
+  const c2016 = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba';
+  const marco = (texto: string) => validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy, [texto]);
+
+  it.each([
+    ['«a fecha de» con espacios dobles', `${c2016} el texto a  fecha  de  2 de marzo de 2017?`],
+    ['la norma con sus complementos y espacios dobles', `${c2016} el  texto  refundido  de  formulación  de  cuentas  a  2 de marzo de 2017?`],
+    ['«en vigor» con espacios dobles', `${c2016} el  artículo  en  vigor  a  2 de marzo de 2017?`],
+    ['«vigente a fecha de» con espacios dobles', `${c2016} el texto vigente  a  fecha  de  2 de marzo de 2017?`],
+    ['«vigente a fecha de» con espacios simples', `${c2016} el texto vigente a fecha de 2 de marzo de 2017?`],
+    ['la norma refundida', `${c2016} la ley refundida a 2 de marzo de 2017?`],
+    ['dos complementos «de <palabra>»', `${c2016} la norma de cuentas de sociedades a 2 de marzo de 2017?`],
+    ['complementos con artículo', `${c2016} la norma de la sociedad del grupo a 2 de marzo de 2017?`],
+    ['sin tildes', `${c2016} el articulo a 2 de marzo de 2017?`],
+    ['«del»', `${c2016} el texto del reglamento a 2 de marzo de 2017?`],
+    ['«versión» sola', `${c2016} la versión a 2 de marzo de 2017?`],
+    ['«redacción» sola', `${c2016} la redacción a 2 de marzo de 2017?`],
+    ['«version» sin tilde', `${c2016} la version a 2 de marzo de 2017?`],
+    ['«redaccion» sin tilde', `${c2016} la redaccion a 2 de marzo de 2017?`],
+    ['«codigo» sin tilde', `${c2016} el codigo a 2 de marzo de 2017?`],
+    ['plural «normas»', `${c2016} las normas a 2 de marzo de 2017?`],
+    ['plural «leyes»', `${c2016} las leyes a 2 de marzo de 2017?`],
+  ])('hay marco: %s', (_nombre, texto) => {
+    expect(marco(texto)).toBe('2017-03-02');
+  });
+
+  it.each([
+    ['más de cuatro palabras tras «sobre»', `${c2016} el artículo sobre las cuentas anuales de las sociedades a 2 de marzo de 2017?`],
+    ['«por» corta la cadena', `${c2016} la norma sobre préstamos por vencimiento a 2 de marzo de 2017?`],
+    ['«para» corta la cadena', `${c2016} la norma sobre préstamos para vencimiento a 2 de marzo de 2017?`],
+    ['«con» corta la cadena', `${c2016} la norma sobre préstamos con vencimiento a 2 de marzo de 2017?`],
+    ['una «a» anterior no basta si la fecha va tras otra preposición', `${c2016} la norma a la que se refería la junta el 2 de marzo de 2017?`],
+    ['una norma ajena a la fecha, en otra frase', `${c2016} la norma? ¿Y los pagos a 2 de marzo de 2017?`],
+    ['una palabra que solo termina como un sustantivo de norma', `${c2016} la ley y el reley a 2 de marzo de 2017?`],
+    ['«a fecha» sin «de»', `${c2016} lo que decía a fecha 2 de marzo de 2017?`],
+  ])('no hay marco: %s', (_nombre, texto) => {
+    expect(marco(texto)).toBeNull();
+  });
+
+  it('las palabras que solo empiezan o terminan como un término de comparación no comparan', () => {
+    const texto = 'Para un ejercicio cerrado en 2016 con ahorro actualización vigentismo hoyo inactual desvigente prehoy preahora '
+      + 'este añadido, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017?';
+    expect(marco(texto)).toBe('2017-03-02');
+  });
+
+  it.each([
+    ['en  la  actualidad'],
+    ['este  año'],
+    ['en  vigor'],
+    ['vigente  en la ley'],
+    ['vigente, y'],
+  ])('comparar con «%s» deja la fecha por precisar', (termino) => {
+    expect(marco(`${c2016} el artículo a 2 de marzo de 2017 y cuáles enumera ${termino}?`)).toBeNull();
+  });
+
+  it('«vigente» sin «a <fecha>» detrás compara con el presente, y con una fecha detrás, no', () => {
+    expect(marco(`${c2016} el texto vigente a 2 de marzo de 2017 y el vigente?`)).toBeNull();
+    expect(marco(`${c2016} el texto vigente a la fecha de 2 de marzo de 2017?`)).toBeNull();
+  });
+
+  it('el mes del marco es el de hoy o anterior, y el día se compara entero', () => {
+    const mes = (m: string) => `En ${m}, ¿qué decía el texto refundido aprobado en 2010?`;
+    expect(validarFechaDelPlan(parseIsoDate('2026-11-01'), hoy, [mes('noviembre de 2026')])).toBe('2026-11-01');
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-17'), parseIsoDate('2026-12-18'),
+      [`${c2016} el artículo a 17 de diciembre de 2026?`])).toBe('2026-12-17');
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-18'), parseIsoDate('2026-12-17'),
+      [`${c2016} el artículo a 18 de diciembre de 2026?`])).toBeNull();
+  });
+});
+
+// F4-FECHAMARCO-P2B: la segunda revisión (nj-calidad, 7e375679) encontró la misma clase abierta. En vez de más listas
+// negras, el marco con día se acepta solo tras un título de norma o versión de una lista cerrada, y solo si todos los
+// mensajes son claramente retrospectivos. Ante la duda, null: lo que hace main, pedir la fecha.
+describe('validarFechaDelPlan: marco con día solo tras un título cerrado y solo en un texto retrospectivo', () => {
+  const hoy = parseIsoDate('2026-12-18');
+  const c16 = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba';
+  const base = `${c16} el artículo de formulación de cuentas a 2 de marzo de 2017`;
+  const marco = (...mensajes: string[]) => validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy, mensajes);
+
+  it.each([
+    'la ley de sociedades que vence a 14 de julio de 2020',
+    'la ley de sociedades cuyo plazo vence a 14 de julio de 2020',
+    'el código de cuentas sin saldo a 14 de julio de 2020',
+    'el decreto de embargo notificado a 14 de julio de 2020',
+    'el texto del contrato firmado a 14 de julio de 2020',
+    'la disposición de fondos pagada a 14 de julio de 2020',
+    'la ley de sociedades con vencimiento a 14 de julio de 2020',
+    'los administradores con saldo pendiente a fecha de 14 de julio de 2020',
+    'el artículo sobre las cuentas anuales de las sociedades a 14 de julio de 2020',
+    'el artículo de cuentas de las sociedades de capital a 14 de julio de 2020',
+    'la disposición de fondos a 14 de julio de 2020',
+  ])('P2-A: «%s» no es la versión de una norma', (cola) => {
+    expect(validarFechaDelPlan(parseIsoDate('2020-07-14'), hoy, [`${c16} ${cola}?`])).toBeNull();
+  });
+
+  it.each([
+    ['el artículo de formulación de cuentas a 2 de marzo de 2017'],
+    ['los artículos de formulación de cuentas a 2 de marzo de 2017'],
+    ['el artículo 253 de formulación de cuentas a 2 de marzo de 2017'],
+    ['el texto refundido vigente a 2 de marzo de 2017'],
+    ['el texto vigente a 2 de marzo de 2017'],
+    ['la ley del impuesto de sociedades a 2 de marzo de 2017'],
+    ['el artículo de la ley a 2 de marzo de 2017'],
+    ['la ley a fecha de 2 de marzo de 2017'],
+    ['el artículo de formulación de cuentas a fecha de 2 de marzo de 2017'],
+  ])('P2-A: sigue habiendo marco en «%s»', (cola) => {
+    expect(marco(`${c16} ${cola}?`)).toBe('2017-03-02');
+  });
+
+  it.each([
+    'todavía', 'aún', 'sigue siendo así', 'en este momento', 'a día de hoy', 'a la fecha', 'este mes', 'este ejercicio',
+    'esta semana', 'el año en curso', 'en el presente', 'de momento', 'desde entonces', 'ha cambiado', 'fue derogado',
+    'está derogado', 'se modificó después', 'la versión más reciente', 'la última versión', 'la nueva redacción',
+    'la versión actualizada', 'tras la reforma', 'hasta la fecha', 'este ano', 'ya no', 'recientemente', 'últimamente',
+    'en 2026', 'esta misma semana', 'el año pasado', 'hoy',
+  ])('P2-B: «qué cambia %s» tras el marco deja la fecha por precisar', (señal) => {
+    expect(marco(`${base} y qué cambia ${señal}?`)).toBeNull();
+  });
+
+  it.each([
+    ['una señal de presente al final, sin conjunción', `${c16} el artículo de formulación de cuentas a 2 de marzo de 2017 todavía?`],
+    ['una segunda pregunta', `${base}? ¿Sigue igual?`],
+    ['otra interrogativa con presente', 'Para un ejercicio cerrado en 2016, ¿qué documentos exige el artículo de formulación de cuentas y cuáles enumeraba a 2 de marzo de 2017?'],
+    ['un presente antes del verbo pasado', 'Para un ejercicio cerrado en 2016, ¿cuál es el plazo y cuál era el artículo de formulación de cuentas a 2 de marzo de 2017?'],
+    ['una pregunta en presente', 'Para un ejercicio cerrado en 2016, ¿qué documentos enumera el artículo de formulación de cuentas a 2 de marzo de 2017?'],
+    ['una pregunta sin interrogativa', 'Para un ejercicio cerrado en 2016, dime los documentos que enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017.'],
+    ['una subordinada tras el verbo', 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo que regula las cuentas a 2 de marzo de 2017?'],
+    ['una coma tras el verbo', 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba, el artículo de formulación de cuentas a 2 de marzo de 2017?'],
+    ['una conjunción antes de la interrogativa', 'Para un ejercicio cerrado en 2016, sabiendo que se modificó, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?'],
+    ['un título ambiguo («disposición»)', `${c16} la disposición a 2 de marzo de 2017?`],
+    ['un verbo que no está en la lista de pasados', 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeró el artículo de formulación de cuentas a 2 de marzo de 2017?'],
+    ['más de tres palabras entre la interrogativa y el verbo', 'Para un ejercicio cerrado en 2016, ¿qué documentos mercantiles contables anuales enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?'],
+    ['un texto que no acaba en la fecha', `${c16} el artículo de formulación de cuentas a 2 de marzo de 2017 de la sociedad?`],
+  ])('P2-B: %s deja la fecha por precisar', (_nombre, texto) => {
+    expect(marco(texto)).toBeNull();
+  });
+
+  it('P2-B: todos los turnos del usuario han de ser retrospectivos', () => {
+    expect(marco(`${base}?`, '¿Y quién debía firmar las cuentas?')).toBe('2017-03-02');
+    expect(marco(`${base}?`, '¿Y hoy?')).toBeNull();
+    expect(marco(`${base}?`, '¿Y sigue igual?')).toBeNull();
+    expect(marco(`${base}?`, 'Me refiero a la versión anterior.')).toBeNull();
+    expect(marco('¿Y sigue igual?', `${base}?`)).toBeNull();
+  });
+
+  it('P3-1: la propuesta posterior a hoy tampoco vale aunque el marco sea del mes en curso', () => {
+    const texto = 'En diciembre de 2026, ¿qué decía el texto refundido aprobado en 2010?';
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-01'), hoy, [texto])).toBe('2026-12-01');
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-18'), hoy, [texto])).toBe('2026-12-18');
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-19'), hoy, [texto])).toBeNull();
+    expect(validarFechaDelPlan(parseIsoDate('2026-12-31'), hoy, [texto])).toBeNull();
+  });
+
+  it('P3-4: «vigente a» solo exime una fecha completa, no una cifra', () => {
+    expect(marco(`${c16} el artículo a 2 de marzo de 2017 y si siguen en vigor a 3 años?`)).toBeNull();
+    expect(marco(`${c16} el texto vigente a 2 de marzo de 2017?`)).toBe('2017-03-02');
+  });
+
+  it('los dos casos objetivo siguen dando su fecha', () => {
+    const capital = 'En febrero de 2012, ¿cuál era el mínimo legal de capital de una SL en el texto refundido aprobado en 2010?';
+    const formulacion = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?';
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), parseIsoDate('2012-02-01'), [capital])).toBe('2012-02-01');
+    expect(validarFechaDelPlan(parseIsoDate('2012-02-01'), hoy, [capital])).toBe('2012-02-01');
+    expect(marco(formulacion)).toBe('2017-03-02');
+  });
+});
+
+// Mutantes de P2B (NORMAS §10): cada pieza de esRetrospectivo y de comparaConHoy se prueba donde decide ella sola.
+describe('validarFechaDelPlan: piezas de la puerta retrospectiva y de la comparación con hoy', () => {
+  const hoy = parseIsoDate('2026-12-18');
+  const c16 = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba';
+  const fecha = (propuesta: string, ...mensajes: string[]) => validarFechaDelPlan(parseIsoDate(propuesta), hoy, mensajes);
+  const marco = (...mensajes: string[]) => fecha('2017-03-02', ...mensajes);
+  // La señal va entre el verbo y el título: la puerta retrospectiva no la ve y decide solo comparaConHoy.
+  const conSeñal = (señal: string) => `${c16} ${señal} el artículo a 2 de marzo de 2017?`;
+
+  it.each([
+    'hoy', 'Hoy', 'HOY', 'ahora', 'actual', 'actuales', 'actualmente', 'en la actualidad', 'en  la  actualidad',
+    'este año', 'este  año', 'vigente', 'vigentes', 'en vigor', 'en  vigor',
+  ])('comparaConHoy: «%s» entre el verbo y el título deja la fecha por precisar', (señal) => {
+    expect(marco(conSeñal(señal))).toBeNull();
+  });
+
+  it.each(['hoyo', 'inactual', 'prehoy', 'ahorro', 'actualización', 'vigentismo', 'preahora', 'desvigente', 'este añadido', 'enla actualidad'])(
+    'comparaConHoy: «%s» solo contiene el término y no compara', (palabra) => {
+      expect(marco(conSeñal(palabra))).toBe('2017-03-02');
+    });
+
+  it.each([
+    ['con día de un dígito', 'vigente a 2 de marzo de 2017', '2017-03-02'],
+    ['con día de dos dígitos', 'vigente a 14 de julio de 2017', '2017-07-14'],
+    ['con «a fecha de»', 'vigente a fecha de 14 de julio de 2017', '2017-07-14'],
+    ['con espacios dobles', 'vigente  a  fecha  de  14  de  julio  de  2017', '2017-07-14'],
+    ['en vigor con espacios dobles', 'en  vigor  a  14  de  julio  de  2017', '2017-07-14'],
+  ])('comparaConHoy: «vigente a <día> de» %s fija la versión', (_nombre, cola, propuesta) => {
+    expect(fecha(propuesta, `${c16} el texto ${cola}?`)).toBe(propuesta);
+  });
+
+  it('comparaConHoy: basta con un turno que compare, aunque otro sea limpio', () => {
+    const limpio = '¿Y quién debía firmar las cuentas?';
+    expect(marco(conSeñal('hoy'), limpio)).toBeNull();
+    expect(marco(limpio, conSeñal('hoy'))).toBeNull();
+    expect(marco(conSeñal('hoyo'), limpio)).toBe('2017-03-02');
+  });
+
+  it.each([
+    ['cuánto', 'cuánto tiempo exigía'], ['cuánta', 'cuánta información exigía'], ['cuántos', 'cuántos libros exigía'],
+    ['cuántas', 'cuántas cuentas exigía'], ['cuáles', 'cuáles requisitos exigía'], ['cómo', 'cómo regulaba'],
+    ['quién', 'quién exigía'], ['quiénes', 'quiénes firmaban'], ['dónde', 'dónde exigía'], ['cuándo', 'cuándo exigía'],
+    ['qué', 'qué exigía'], ['cuál', 'cuál era'],
+  ])('esRetrospectivo: la interrogativa «%s» abre una pregunta en pasado', (_palabra, inicio) => {
+    const texto = `Para un ejercicio cerrado en 2016, ¿${inicio} el artículo de formulación de cuentas a 2 de marzo de 2017?`;
+    // «firmaban» no está en la lista de pasados: es la prueba negativa de la lista cerrada.
+    expect(marco(texto)).toBe(inicio.includes('firmaban') ? null : '2017-03-02');
+  });
+
+  it('esRetrospectivo: entre la interrogativa y el verbo caben tres palabras, no cuatro', () => {
+    const entre = (n: number) => `Para un ejercicio cerrado en 2016, ¿qué ${'documentos '.repeat(n)}enumeraba el artículo a 2 de marzo de 2017?`;
+    expect(marco(entre(0))).toBe('2017-03-02');
+    expect(marco(entre(3))).toBe('2017-03-02');
+    expect(marco(entre(4))).toBeNull();
+  });
+
+  it.each([
+    ['dos signos de cierre', `${c16} el artículo a 2 de marzo de 2017??`],
+    ['dos preguntas', `${c16} el artículo a 2 de marzo de 2017? ¿Y el anterior?`],
+  ])('esRetrospectivo: %s dejan la fecha por precisar', (_nombre, texto) => {
+    expect(marco(texto)).toBeNull();
+  });
+
+  it.each([
+    ['con espacio antes del cierre', `${c16} el artículo a 2 de marzo de 2017 ?`],
+    ['con signos de cierre dobles', `${c16} el artículo a 2 de marzo de 2017?!`],
+    ['con punto y salto de línea', `${c16} el artículo a 2 de marzo de 2017.\n`],
+    ['con varios espacios', `${c16} el artículo a 2 de marzo de 2017  ?  `],
+  ])('esRetrospectivo: el final %s sigue siendo la fecha', (_nombre, texto) => {
+    expect(marco(texto)).toBe('2017-03-02');
+  });
+
+  it.each([
+    ['con «¿Y»', '¿Y quién debía firmar las cuentas?'],
+    ['con «Y» sin signo', 'Y quién debía firmar las cuentas?'],
+    ['con espacios', '  ¿  Y   quién debía firmar las cuentas?'],
+    ['con «y» en minúscula', '¿y quién debía firmar las cuentas?'],
+  ])('esRetrospectivo: la «y» inicial de una repregunta no cuenta (%s)', (_nombre, repregunta) => {
+    expect(marco(`${c16} el artículo a 2 de marzo de 2017?`, repregunta)).toBe('2017-03-02');
+  });
+
+  it('esRetrospectivo: una «y» que no abre la repregunta une cláusulas', () => {
+    expect(marco('Para una SL y su filial con ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo a 2 de marzo de 2017?')).toBeNull();
+    expect(marco(`${c16} el artículo a 2 de marzo de 2017?`, '¿Y quién debía firmar y presentar las cuentas?')).toBeNull();
+    expect(marco(`${c16} el artículo a 2 de marzo de 2017?`, '¿Y y quién debía firmar las cuentas?')).toBeNull();
+  });
+
+  it('un mensaje sin cifras no necesita acabar en fecha, y uno con cifras sí', () => {
+    expect(marco(`${c16} el artículo a 2 de marzo de 2017?`, '¿Y quién debía firmar las cuentas?')).toBe('2017-03-02');
+    expect(marco(`${c16} el artículo a 2 de marzo de 2017?`, '¿Y quién debía firmar 3 cuentas?')).toBeNull();
+  });
+
+  it('la propuesta de hoy vale y la de mañana no, en un marco de día', () => {
+    const texto = `${c16} el artículo a 18 de diciembre de 2026?`;
+    expect(fecha('2026-12-18', texto)).toBe('2026-12-18');
+    expect(fecha('2026-12-19', texto)).toBeNull();
+  });
+});
+
+// P2-C (revisión 21:25): una repregunta en pasado que pide una versión posterior no hereda la fecha marco.
+describe('validarFechaDelPlan: la repregunta que pide otra versión no hereda el marco (P2-C)', () => {
+  const hoy = parseIsoDate('2026-12-18');
+  const base = 'Para un ejercicio cerrado en 2016, ¿qué documentos enumeraba el artículo de formulación de cuentas a 2 de marzo de 2017?';
+  const marco = (...mensajes: string[]) => validarFechaDelPlan(parseIsoDate('2017-03-02'), hoy, mensajes);
+
+  it('control: una repregunta sin señal temporal conserva el marco', () => {
+    expect(marco(base, '¿Y qué requisitos exigía?')).toBe('2017-03-02');
+  });
+
+  it.each([
+    '¿Y qué establecía tras la reforma?',
+    '¿Y qué establecía después?',
+    '¿Y qué establecía la nueva redacción?',
+    '¿Y cuál era la última versión?',
+    '¿Y cuál era la versión más reciente?',
+    '¿Y qué decía desde entonces?',
+    '¿Y qué establecía todavía?',
+    '¿Y qué establecía este mes?',
+  ])('«%s» deja la fecha por precisar', (repregunta) => {
+    expect(marco(base, repregunta)).toBeNull();
+  });
+
+  const señales = [
+    'tras', 'después', 'despues', 'luego', 'posterior', 'posteriores', 'posteriormente', 'siguiente', 'siguientes', 'sucesiva',
+    'sucesivos', 'más tarde', 'a continuación', 'desde entonces', 'desde ahí', 'desde ese momento', 'desde aquel',
+    'a partir de entonces', 'a partir de ahí', 'nueva', 'nuevos', 'reformada', 'reformados', 'actualizada', 'reciente',
+    'recientes', 'recientemente', 'la última versión', 'la última redacción', 'la última reforma',     'la última actualización', 'las últimas versiones', 'las últimas redacciones', 'las últimas modificaciones', 'últimamente', 'todavía', 'aún', 'ya no', 'de momento', 'hasta la fecha', 'a la fecha',
+    'en el presente', 'en presente', 'en curso', 'este mes', 'este trimestre', 'este semestre', 'esta semana', 'este ejercicio',
+    'el mes pasado', 'el año pasado', 'la semana pasada',
+    'en este momento', 'esta misma semana', 'este ano', 'este año', 'estos días', 'ayer', 'hace poco', 'el pasado mes', 'el pasado año',
+    'antes', 'la versión anterior', 'las versiones anteriores', 'la redacción original', 'la versión definitiva', 'el texto modificado',
+    'el texto derogado', 'la reforma', 'las reformas', 'la modificación', 'las modificaciones', 'los cambios', 'el cambio', 'la enmienda',
+    'la redacción anterior', 'las redacciones anteriores', 'las últimas actualizaciones', 'este día', 'estos días', 'estos meses',
+    'estos trimestres', 'estos semestres', 'estas semanas', 'estos ejercicios', 'estos años', 'estos anos', 'ese mes', 'esos momentos',
+    'esa semana', 'esas semanas', 'ese momento', 'estas mismas semanas', 'estos mismos días', 'desde ese momento',
+  ];
+
+  it.each(señales)('señal «%s»: una repregunta sin fecha que la lleva deja la fecha por precisar', (señal) => {
+    expect(marco(base, `¿Y qué establecía ${señal}?`)).toBeNull();
+  });
+
+  it.each(señales.filter(señal => señal.includes(' ')))('señal «%s» con espacios dobles', (señal) => {
+    expect(marco(base, `¿Y qué establecía ${señal.replaceAll(' ', '  ')}?`)).toBeNull();
+  });
+
+  it.each(['¿Y qué establecía DESPUÉS?', '¿Y qué establecía despue\u0301s?', '¿Y qué establecía TODAVI\u0301A?', '¿Y qué establecía Esta Semana?'])(
+    'la señal se lee sin distinguir mayúsculas ni formas de acento: «%s»',
+    (repregunta) => {
+      expect(marco(base, repregunta)).toBeNull();
+    },
+  );
+
+  it.each([
+    'trasladar', 'atrás', 'luegos', 'posteriori', 'siguientemente', 'nuevamente', 'ayuntamiento', 'ultimátum',
+    'la última cuenta', 'el último párrafo', 'este plazo', 'el mes anterior', 'la ley anterior', 'el texto anterior', 'la semana', 'curso', 'presentes', 'de momentos',
+  ])('sin señal: «%s» no cuenta como otra versión', (palabra) => {
+    expect(marco(base, `¿Y qué establecía ${palabra}?`)).toBe('2017-03-02');
+  });
+
+  it.each([
+    '¿Y cuál era la última versión del texto refundido aprobado en 2010?',
+    '¿Y qué establecía todavía el texto aprobado en 2010?',
+    '¿Y qué establecía tras la reforma el texto aprobado en 2010?',
+  ])('la señal también se lee en una repregunta con año de aprobación: «%s»', (repregunta) => {
+    expect(marco(base, repregunta)).toBeNull();
+  });
+
+  it('una repregunta con año de aprobación y sin señal conserva el marco', () => {
+    expect(marco(base, '¿Y qué requisitos exigía el texto aprobado en 2010?')).toBe('2017-03-02');
+  });
+
+  it('la señal solo se lee en los mensajes sin fecha', () => {
+    const conFecha = 'Para un ejercicio cerrado en 2016, ¿qué establecía tras la reforma el artículo de formulación de cuentas a 2 de marzo de 2017?';
+    expect(marco(conFecha)).toBe('2017-03-02');
+    expect(marco(conFecha, '¿Y qué establecía después?')).toBeNull();
+    expect(marco('¿Y qué establecía después?', conFecha)).toBeNull();
+  });
+});

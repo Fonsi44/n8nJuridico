@@ -67,31 +67,99 @@ function cantidadAmbigua(antes: string, despues: string, unidad: string, alterna
   return posibleAnio.test(antes) || (periodo !== null && !cuantitativo.test(antes));
 }
 
-function fechasExplicitas(texto: string): (string | null)[] {
+// F4-FECHAMARCO (#0316). Una fecha es marco si introduce la consulta: «En febrero de 2012,» al empezar una frase o
+// «a 2 de marzo de 2017» con día. Con día, solo tras el título de una norma o versión de una lista cerrada, con a lo
+// sumo dos complementos «de <palabra>» («el artículo de formulación de cuentas a», «el texto refundido vigente a»):
+// una cadena libre («que vence a», «sin saldo a») no fija la versión. «a fecha de» exige ese título delante.
+// Un año suelto tras «aprobado en» o «cerrado en» solo identifica el texto o el ejercicio. Con un marco que no sea
+// posterior a hoy y solo años así, anteriores a él, la fecha de referencia es el marco, y solo si todos los mensajes
+// del usuario son claramente retrospectivos (esRetrospectivo): ante la duda, null, que es pedir la fecha.
+type Fecha = { fecha: string; marco: boolean; atributo: boolean };
+const marcoConMes = /(?:^|[¿¡,.;:]\s*)en\s+$/u;
+const tituloDeNorma = 'art[ií]culos?|normas?|ley(?:es)?|textos?|versi(?:[oó]n|ones)|redacci(?:[oó]n|ones)|reglamentos?|decretos?|c[oó]digos?|normativa';
+const marcoConDia = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:${tituloDeNorma})(?:\s+\d+)?(?:\s+(?:refundid|consolidad)[oa]s?)?(?:\s+(?:vigentes?|en\s+vigor))?`
+  + String.raw`(?:\s+del?(?:\s+(?:la|el|los|las))?\s+\p{L}+){0,2}\s+a(?:\s+fecha\s+de)?\s+$`, 'u');
+const anioDeAtributo = /(?<![\p{L}\p{N}])(?:aprobad|cerrad)[oa]s?\s+en\s+$/u;
+// «vigente» o «en vigor» seguidos de «a <día> de» fijan la versión de entonces, no la comparan con el presente.
+const comparaConHoy = /(?<![\p{L}\p{N}])(?:hoy|ahora|actual(?:es|mente)?|en\s+la\s+actualidad|este\s+año|(?:vigentes?|en\s+vigor)(?!\s+a\s+(?:fecha\s+de\s+)?\d{1,2}\s+de\s))(?![\p{L}\p{N}])/u;
+// P2-C. Una repregunta que pide otra versión («tras la reforma», «la última versión», «la versión anterior», «desde
+// entonces», «este mes», «ayer») no habla del marco: la fecha queda por precisar. Lista cerrada de señales, leída en
+// todo mensaje que no lleve el marco; la lista no es exhaustiva y lo que no esté en ella conserva el marco.
+const pideOtraVersion = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:`
+  + String.raw`tras|despu[eé]s|luego|antes|ayer|hace|posterior(?:es|mente)?|(?:versi(?:[oó]n|ones)|redacci(?:[oó]n|ones))\s+anterior(?:es)?|siguientes?|sucesiv[oa]s?|`
+  + String.raw`m[aá]s\s+tarde|a\s+continuaci[oó]n|desde\s+(?:entonces|ah[ií]|aquel)|a\s+partir\s+de\s+(?:entonces|ah[ií])|`
+  + String.raw`nuev[oa]s?|original(?:es)?|definitiv[oa]s?|(?:reformad|actualizad|modificad|derogad)[oa]s?|reformas?|enmiendas?|cambios?|`
+  + String.raw`modificaci(?:[oó]n|ones)|reciente(?:s|mente)?|[uú]ltim[oa]s?\s+(?:versi(?:[oó]n|ones)|redacci(?:[oó]n|ones)|actualizaci(?:[oó]n|ones))|[uú]ltimamente|todav[ií]a|a[uú]n|ya\s+no|de\s+momento|`
+  + String.raw`hasta\s+la\s+fecha|a\s+la\s+fecha|en\s+(?:el\s+)?(?:presente|curso)|pasad[oa]s?|`
+  + String.raw`(?:est[aeo]s?|es[eao]s?)\s+(?:mism[oa]s?\s+)?(?:mes(?:es)?|trimestres?|semestres?|semanas?|ejercicios?|a[nñ]os?|d[ií]as?|momentos?)`
+  + String.raw`)(?![\p{L}\p{N}])`, 'u');
+
+// Un texto es retrospectivo si tiene una sola interrogativa, la sigue como mucho tres palabras y un verbo en pasado de
+// una lista cerrada, y tras el verbo no hay comas ni conjunciones ni nada después de la última cifra. Las formas
+// de presente no se detectan una a una: lo que no encaja en esa forma no es retrospectivo.
+const interrogativo = /(?<![\p{L}\p{N}])(?:qué|cuál(?:es)?|cuánt[oa]s?|cómo|quién(?:es)?|dónde|cuándo)(?![\p{L}\p{N}])/gu;
+const conjuncion = String.raw`(?:y|e|o|u|pero|sino|aunque|mientras|cuando|si|que|porque|pues|además|también)(?![\p{L}\p{N}])`;
+const verbosEnPasado = 'era|eran|estaba|estaban|había|habían|tenía|tenían|decía|decían|exigía|exigían|establecía|establecían|fijaba|fijaban|'
+  + 'preveía|preveían|regulaba|regulaban|enumeraba|enumeraban|disponía|disponían|señalaba|señalaban|requería|requerían|permitía|'
+  + 'permitían|prohibía|obligaba|contemplaba|imponía|recogía|incluía|determinaba|reconocía|consideraba|suponía|correspondía|podía|debía';
+const conConjuncion = new RegExp(String.raw`(?<![\p{L}\p{N}])${conjuncion}`, 'u');
+const hastaElVerbo = new RegExp(String.raw`^(?:\s+\p{L}+){0,3}?\s+(?:${verbosEnPasado})(?![\p{L}\p{N}])(.*)$`, 'su');
+
+function esRetrospectivo(mensaje: string): boolean {
+  const texto = mensaje.normalize('NFC').toLowerCase();
+  const interrogativos = Array.from(texto.matchAll(interrogativo));
+  if (interrogativos.length !== 1 || (texto.match(/\?/gu) ?? []).length > 1) return false;
+  const { index, 0: palabra } = interrogativos[0]!;
+  const tras = hastaElVerbo.exec(texto.slice(index + palabra.length));
+  // Una repregunta empieza a menudo por «¿Y …?»: esa «y» inicial no une dos cláusulas.
+  if (tras === null || conConjuncion.test(texto.replace(/^\s*¿?\s*y\s+/u, '')) || /[,;:]/u.test(tras[1]!)) return false;
+  return !/\d/u.test(texto) || /\d[\s?!.]*$/u.test(texto);
+}
+
+function fechaLiteral(coincidencia: RegExpMatchArray): string | undefined {
+  const [, iso, diaNumerico, mesNumerico, anioNumerico, diaLiteral, mesLiteral, anioLiteral] = coincidencia;
+  if (iso) return iso;
+  if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico!)}-${dosDigitos(diaNumerico!)}`;
+  if (!anioLiteral) return undefined;
+  const mes = meses.indexOf(mesLiteral!.replace('setiembre', 'septiembre')) + 1;
+  const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
+  return diaLiteral ? `${anioMes}-${dosDigitos(diaLiteral)}` : anioMes;
+}
+
+/** Fechas explícitas del texto; null si una cifra puede ser un año o una cantidad. */
+function fechasExplicitas(texto: string): (Fecha | null)[] {
   const normalizado = texto.normalize('NFC').toLowerCase();
-  return Array.from(normalizado.matchAll(temporal)).flatMap<string | null>(coincidencia => {
-    const [, iso, diaNumerico, mesNumerico, anioNumerico, diaLiteral, mesLiteral,
-      anioLiteral, anio, alternativa, decimal, unidad] = coincidencia;
-    if (iso) return iso;
-    if (anioNumerico) return `${anioNumerico}-${dosDigitos(mesNumerico!)}-${dosDigitos(diaNumerico!)}`;
-    if (anioLiteral) {
-      const mes = meses.indexOf(mesLiteral!.replace('setiembre', 'septiembre')) + 1;
-      const anioMes = `${anioLiteral}-${dosDigitos(mes)}`;
-      return diaLiteral ? `${anioMes}-${dosDigitos(diaLiteral)}` : anioMes;
-    }
+  return Array.from(normalizado.matchAll(temporal)).flatMap<Fecha | null>(coincidencia => {
+    const [anio, alternativa, decimal, unidad] = coincidencia.slice(8);
     const antes = normalizado.slice(0, coincidencia.index);
+    const literal = fechaLiteral(coincidencia);
+    const marco = (fecha: string) => marcoConMes.test(antes) || (fecha.length === 10 && marcoConDia.test(antes));
+    if (literal) return { fecha: literal, marco: marco(literal), atributo: false };
     if (prefijoArticulo.test(antes) || /€\s*$/u.test(antes)) return [];
-    if (!unidad) return anio!;
+    if (!unidad) return { fecha: anio!, marco: false, atributo: anioDeAtributo.test(antes) };
     const despues = normalizado.slice(coincidencia.index + coincidencia[0].length);
     return cantidadAmbigua(antes, despues, unidad, alternativa, decimal) ? null : [];
   });
 }
 
+/** El primer marco, si la propuesta no es posterior a hoy, las demás fechas son años de aprobación o de cierre
+ * anteriores a él, nadie pregunta por hoy y todos los mensajes del usuario son retrospectivos. */
+function fechaMarco(encontradas: readonly Fecha[], propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: readonly string[]): string | null {
+  const marco = encontradas.find(f => f.marco)?.fecha;
+  if (!marco || propuesta > hoy || !mensajesUsuario.every(esRetrospectivo)
+    || mensajesUsuario.some(m => comparaConHoy.test(m.normalize('NFC').toLowerCase()))
+    || mensajesUsuario.some(m => !fechasExplicitas(m).some(f => f?.marco) && pideOtraVersion.test(m.normalize('NFC').toLowerCase()))) return null;
+  return encontradas.every(({ fecha, atributo }) => fecha === marco || (atributo && fecha < marco.slice(0, 4))) ? marco : null;
+}
+
 export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUsuario: readonly string[]): IsoDate | null {
-  const fechas = new Set(mensajesUsuario.flatMap(fechasExplicitas));
-  if (fechas.size > 1) return null;
-  const [fecha] = fechas;
-  if (fecha === undefined) return hoy;
+  const encontradas = mensajesUsuario.flatMap(fechasExplicitas);
+  if (encontradas.length === 0) return hoy;
+  const validas = encontradas.filter(f => f !== null);
+  if (validas.length < encontradas.length) return null;
+  const fechas = new Set(validas.map(({ fecha }) => fecha));
+  const fecha = fechas.size === 1 ? validas[0]!.fecha : fechaMarco(validas, propuesta, hoy, mensajesUsuario);
   return fecha !== null && propuesta.startsWith(fecha) ? propuesta : null;
 }
 
