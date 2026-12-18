@@ -972,6 +972,8 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     `oros_metidos` que devuelve `evaluar_a2d.py`, y prevalece sobre su campo `decision`.
   - Se informan aparte, sin que decidan, los oros sacados de pares no aprobados.
   - Se anota el commit del árbol desde el que corre `reejecutar_v2.ts`.
+  - Estas tres condiciones entraron en `663440ad`, antes de ningún dato, aunque el mensaje de ese commit no lo dice:
+    dos commits simultáneos de la coordinadora mezclaron sus cambios.
   - Si reproducen menos del 90 % (reproducidas / con_plan), no es concluyente.
   - Cualquier otro resultado es «ninguna».
   - «Sacar» es conservador.
