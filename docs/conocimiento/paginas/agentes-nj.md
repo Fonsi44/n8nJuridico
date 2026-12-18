@@ -13,7 +13,7 @@ actualizado: 2026-12-18
   - lanza las ternas.
 
   OpenClaw queda en pausa, con su configuración y sus perfiles intactos ([[openclaw]]).
-- Todos usan `model: sonnet` y `effort: high`, y ninguno puede lanzar otros agentes (`disallowedTools: Agent`).
+- Todos usan `model: sonnet` y `effort: medium` por defecto; Dirección fija el esfuerzo de cada encargo según la tarea (propietario, 19/12), y ninguno puede lanzar otros agentes (`disallowedTools: Agent`).
 
 ## Papeles y restricciones por configuración
 - **nj-motor:** cambios de código del chat con TDD, en su worktree y su rama `claude/<slug>`.
