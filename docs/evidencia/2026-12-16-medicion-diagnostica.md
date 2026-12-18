@@ -995,6 +995,11 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     ganancia es que el oro llegue a las 8 evidencias, no solo que su norma sea candidata.
   - **No concluyente:** si reproduce menos del 90 %.
   - **Pendiente:** sin oros sacados pero sin llegar al umbral. Se acumula con la terna siguiente, porque en
-    `e975eb40` cada caso salió en 1 de 3 réplicas. Con oros sacados, se descarta.
+    `e975eb40` cada caso salió en 1 de 3 réplicas.
+    - Se acumulan **2 ternas como máximo**, y el umbral se cuenta sobre la unión de sus pares.
+    - Un oro sacado en cualquiera de las dos descarta la variante.
+    - Si tras la segunda no se llega al umbral, la decisión es «ninguna» (P2-2 de la revisora, `20261218-1750`).
+  - La decisión la da `evaluar_titulo.py` v2, que se sellará antes de la terna con los estados adoptar, pendiente,
+    ninguna y no concluyente. El v1 sellado en `87f35d4e` decidía con `norma_del_oro_entra` y no vale para decidir.
   - Se informan las consultas por título que se dejan de hacer: hay planes de 2 palabras que se quedan en 1 (P3 de la
     revisora, `20261218-1655`).
