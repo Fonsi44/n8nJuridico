@@ -270,6 +270,28 @@ export function leerMarcaAuditoria(raiz, head, { inicializar = false } = {}) {
   return marca;
 }
 
+/**
+ * Escribe `hash` como marca con un cerrojo «wx» y un renombrado atómico. Falla sin tocarla si otra sesión tiene el
+ * cerrojo o si la marca dejó de ser `marca` desde que se leyó. Lo usan «codex.mjs auditado» y la auditoría diaria.
+ */
+export function escribirMarca(raiz, head, marca, hash) {
+  const archivo = path.join(raiz, MARCA_AUDITORIA);
+  const temporal = `${archivo}.lock`;
+  const fd = fs.openSync(temporal, "wx");
+  try {
+    try {
+      if (leerMarcaAuditoria(raiz, head) !== marca) throw new Error("AUDITADO_HASTA cambió; vuelve a ejecutar auditado");
+      fs.writeFileSync(fd, `${hash}\n`);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temporal, archivo);
+  } catch (error) {
+    fs.rmSync(temporal, { force: true });
+    throw error;
+  }
+}
+
 export function commitsDelRango(raiz, marca, head) {
   const campos = git(raiz, "log", "--reverse", "--topo-order", "--no-show-signature",
     "--format=%x00%H%x00%s%x00%b", "--name-only", "--no-renames", "--diff-merges=first-parent",

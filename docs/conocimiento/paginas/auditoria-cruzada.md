@@ -1,7 +1,7 @@
 ---
 titulo: Auditoría cruzada, Codex audita a Claude (D33)
 fuentes: [herramientas/lib/auditoria.mjs, herramientas/codex.mjs, docs/DECISIONES.md]
-actualizado: 2026-12-11
+actualizado: 2026-12-18
 ---
 
 - `node herramientas/codex.mjs auditar` inicializa `docs/encargos/AUDITADO_HASTA` con el commit raíz
@@ -20,6 +20,8 @@ actualizado: 2026-12-11
   `verificado: SÍ` en el `REVISION.md` del recibo de auditoría. Ejecuta
   `node herramientas/codex.mjs auditado <hash>` para avanzar la marca. El rango del `ENCARGO.md`
   del recibo debe incluir el destino y cubrir todos los pendientes hasta ese commit.
+  La marca la escribe `escribirMarca` (`lib/auditoria.mjs`): cerrojo `wx`, relectura de la marca y renombrado
+  atómico. Si otra sesión tiene el cerrojo o la marca cambió, falla sin tocarla.
   Solo se acreditan los commits **listados** en ese `ENCARGO.md`, no todo el rango. Un encargo terminado
   (`META.json`) sin `REVISION.md` no cuenta como «en curso» en el gancho de cierre.
 

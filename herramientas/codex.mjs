@@ -23,9 +23,9 @@ import { leerTimeout, auditoriasPorCerrar, rutaWorktree, worktreeDeRama, comprob
 import { prepararEntornoWeb, entornoSinVariablesWeb, directorioVerificados, huellaProducto, huellaWeb } from "./lib/verificar.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { crearRelojDespierto, vigilarPlazo } from "./lib/reloj.mjs";
-import { MARCA_AUDITORIA, RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
+import { RECIBO_AUDITORIA, leerMarcaAuditoria, commitsDelRango, esAncestro,
   bloqueoIntegracion, integracionActiva, tomarCerrojoIntegracion, recibosAuditoria, leerAuditorias, tandasPendientes,
-  pendientesDeAuditar, encargoAuditoria, exigirVerificacion } from "./lib/auditoria.mjs";
+  pendientesDeAuditar, encargoAuditoria, exigirVerificacion, escribirMarca } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -123,21 +123,7 @@ function auditado(destino) {
     (desde, hasta) => esAncestro(RAIZ, desde, hasta)
       ? commitsDelRango(RAIZ, desde, hasta).map((commit) => commit.hash)
       : []);
-  const archivo = path.join(RAIZ, MARCA_AUDITORIA);
-  const temporal = `${archivo}.lock`;
-  const fd = fs.openSync(temporal, "wx");
-  try {
-    try {
-      if (leerMarcaAuditoria(RAIZ, head) !== marca) throw new Error("AUDITADO_HASTA cambió; vuelve a ejecutar auditado");
-      fs.writeFileSync(fd, `${hash}\n`);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(temporal, archivo);
-  } catch (error) {
-    fs.rmSync(temporal, { force: true });
-    throw error;
-  }
+  escribirMarca(RAIZ, head, marca, hash);
   console.log(`AUDITADO_HASTA: ${hash}`);
   // La marca ya está publicada: un recibo ilegible se avisa y no impide cerrar los demás (A16-04).
   const auditorias = recibosAuditoria(RAIZ).flatMap((nombre) => {
