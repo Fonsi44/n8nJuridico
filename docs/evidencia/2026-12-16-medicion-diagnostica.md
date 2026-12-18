@@ -967,7 +967,11 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - `reejecutar_v2.ts` (`57dfd8e4…`): el sellado `7f434efa` más A2d y una sonda que falla cerrado;
   - `evaluar_a2d.py` (`ea71ddc5…`) y su prueba `prueba_evaluar_a2d.py` (`358b5ca1…`), que da ok.
 - **Regla:** sobre los pares que reproducen, se **adopta** A2d si no saca ningún oro de un par aprobado y mete el oro
-  en al menos 3 pares, de cualquier caso.
+  en al menos 3 pares de **al menos 2 casos distintos**.
+  - La condición de los 2 casos la añadió la revisora antes de los datos, en `20261218-1630`. Se lee de la lista
+    `oros_metidos` que devuelve `evaluar_a2d.py`, y prevalece sobre su campo `decision`.
+  - Se informan aparte, sin que decidan, los oros sacados de pares no aprobados.
+  - Se anota el commit del árbol desde el que corre `reejecutar_v2.ts`.
   - Si reproducen menos del 90 % (reproducidas / con_plan), no es concluyente.
   - Cualquier otro resultado es «ninguna».
   - «Sacar» es conservador.
