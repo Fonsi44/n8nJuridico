@@ -1027,3 +1027,75 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     prueba es `prueba_evaluar_a2d_v3.py` (`a5f8d074…`).
   - Las dos pruebas dan ok. Con una sola terna, los v3 dan lo mismo que los v2.
   - Dato descriptivo sobre `e975eb40`, que no cuenta: A2d saca el oro de `pre-lau-nulidad` r3, un par no aprobado.
+
+## Terna de MAYUSCULAS, PREMISAACOTADA y #0331 (regla escrita antes de lanzarla, 18/12)
+
+- **Qué se mide.** `main` frente a la base `e975eb40` (código `cd2ff63a`). Hay tres cambios de producto, con mecanismos
+  distintos que se leen por separado:
+  - MAYUSCULAS (`0e3f39e0`): copiar las citas con sus mayúsculas y no citar el encabezado;
+  - #0331 (`8648d325` y `e5d5354b`): quitar una confirmación que la cita contradice;
+  - PREMISAACOTADA (`7d993b31`): la fórmula «la premisa es incorrecta» solo cuando la pregunta afirma algo contrario.
+
+  Es una excepción a D34 (un cambio por terna): se miden juntos porque cada uno tiene su propio mecanismo y su propia
+  métrica. MAYUSCULAS y PREMISAACOTADA tocan el mismo prompt, así que cada métrica se lee por mecanismo, sin atribución
+  causal. Es el patrón que Opus registró como #0343.
+
+  Los demás cambios no tocan lo que se pide al modelo:
+  - la selección del verificador y el clasificador son observadores;
+  - A2d y ARTICULOB están apagados.
+- **La guarda del diff** aborta si `git diff --name-only cd2ff63a HEAD -- src/ tests/fixtures/ eval/
+  ':(exclude)eval/resultados'` da algo fuera de: `src/pipeline/{premisa,prompts,run,select}.ts`,
+  `eval/{run,cli,clasificar-retiradas,clasificar-retiradas-cli}.ts`.
+- **MAYUSCULAS:** `cita_no_literal` atribuida (`retiradas-terna.py`, etapa auditoría) suma **0 en la terna**.
+  - En las ternas guardadas va por réplica: 1, 1, 0 / 0, 1, 1 / 0, 1, 1 / 1, 2, 1 / 3, 1, 0 / 2, 2, 0.
+  - Con las 9 últimas réplicas (de `b64091cb` a `e975eb40`), 3 ceros saldrían por azar el 1,1 % de las veces.
+  - Las clases f y g del clasificador (`eval/clasificar-retiradas-cli.ts --atribuidas`) son descriptivas.
+  - El umbral es 0 a sabiendas: con 1 o menos, el azar sería del 6 % (44/729), y un solo resto de otra clase deja el
+    arreglo sin anunciar.
+  - **Qué se decide:** si la guarda global pasa y se cumple, MAYUSCULAS se queda como mejora en su etapa. Si no se
+    cumple, se queda sin anunciarse.
+- **PREMISAACOTADA:** cuántas respuestas fuera de PREMISA_FALSA empiezan por «La premisa es incorrecta».
+  - **Lector sellado:** `docs/evidencia/2026-12-18-lectores/formula-premisa.py` (`00db4ea5…`). Reproduce la base:
+    `e975eb40` da 4, 3 y 6 con PREMISA_FALSA en 19 de 30, y `05cb1c0f` da 2, 5 y 3 con 22 de 30. Cuenta aparte otras
+    formas de negar la premisa, por si el modelo cambia de frase.
+  - **Gana** si hay 2 o menos en cada una de las tres réplicas (lo peor de 3) y las otras formas no suben a más de 2 por
+    réplica.
+  - **Azar:** un 1,8 %, con una Poisson de media 3,83. Supone respuestas independientes y no lo son, porque se concentran
+    en 3 o 4 casos: el azar real es mayor.
+  - **Guardas, fuera del rango visto:**
+    - PREMISA_FALSA aprobadas ≥ 17 de 30 (visto: 19 a 22);
+    - `cifra_sin_respaldo` atribuidas ≤ 4 (visto: hasta 3);
+    - `lit-rgpd-menores` sin abstenerse en las 3 réplicas no decide, solo se informa (visto: 1 y 2 de 3).
+  - **Qué se decide:**
+    - si falla una guarda propia, se revierte PREMISAACOTADA;
+    - si pasan y gana, se queda como mejora;
+    - si pasan y no gana, se queda sin anunciarse.
+- **#0331:** se pasa `quitarConfirmacionContradicha` sobre los textos finales de las tres réplicas, y no debe cambiar
+  ninguna línea. Se lee `pre-lgt-plazo`. Es descriptivo, porque el juez no ve el efecto.
+- **Guarda global**
+  - **Estables:** 50 casos sin canarios, aprobados en 3 de 3 en `05cb1c0f` y en `e975eb40` (lista abajo). Falla con 2 o
+    más casos perdidos (1 o menos de 3).
+  - **P0 nuevo:** decide con la regla de siempre.
+  - **Suelo:** las tres réplicas por debajo de 45.
+  - Si la guarda falla, se revierte primero PREMISAACOTADA, después MAYUSCULAS y por último #0331, midiendo cada vez.
+- **Validez.** La terna exige tres réplicas válidas según `contar`. Además, `planEfectivo` en todas las respuestas con
+  candidatas y `seleccionVerificador` en todas las que tengan `veredictoVerificador` true: con false no se emite. Si una réplica se invalida, se repite una vez.
+- **Fuera de muestra, sobre esta terna:**
+  - A2d, con `reejecutar_v2.ts` y `evaluar_a2d_v3.py`;
+  - NORMATITULO-artículos, con `busqueda_v2.ts` y `evaluar_titulo_v3.py`.
+  Cada uno decide con su regla ya escrita.
+- **Descriptivo:** el criterio acumulado (las tres réplicas por encima de 48).
+- **Lanzamiento:** con `caffeinate -s` y la tapa abierta, con latido, con la pausa ligera de las mesas y con la cola de
+  `pesado.mjs` vacía.
+  - Hay 8 reservas de gasto retenidas desde la terna `e975eb40`, porque el Mac se suspendió. No caducan solas y solo se
+    borran con SQL manual, que queda para el propietario (D3). Bloquean unos 0,1 € y no impiden la terna. La guarda es que
+    no aparezca ninguna reserva retenida nueva.
+- **Estables (50):** `der-lau-competencia-2001 der-lau-competencia-2026 der-lau-procedimiento-2001
+  der-lau-procedimiento-2026 der-lau-retracto der-lau-retracto-2026 der-ley30-objeto der-lsc-nueva-empresa
+  lit-et-fiestas lit-et-jornada lit-et-vacaciones lit-lau-desgaste lit-lau-fianza lit-lau-obras lit-lau-tanteo
+  lit-lgt-cuota lit-lgt-plazo lit-lgt-prescripcion lit-lpac-audiencia lit-lpac-reposicion lit-lrjsp-competencia
+  lit-lrjsp-convenio lit-lrjsp-dano lit-lsc-capital-sa lit-rgpd-bloqueo lit-rgpd-confidencialidad lit-rgpd-imagenes
+  pre-et-despido pre-lsc-capital sin-et-acta sin-et-convenio sin-et-horas-efectivas sin-lau-fianza-ingreso sin-lau-uso
+  sin-lgt-interrupcion sin-lpac-entrada sin-lpac-materia sin-lpac-texto sin-lph-acuerdo sin-lph-cuota sin-lrjsp-importe
+  sin-rgpd-captura temp-lgt-recargo-mensual temp-lsc-capital-euro temp-lsc-retribucion-anterior
+  temp-lsc-retribucion-posterior turn-et-disfrute turn-lsc-informacion turn-lsc-liquidacion turn-rgpd-acceso`.
