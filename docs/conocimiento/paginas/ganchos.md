@@ -1,7 +1,7 @@
 ---
 titulo: Ganchos de git y de Claude Code
 fuentes: [herramientas/lib/normas.mjs, lefthook.yml, commitlint.config.mjs, herramientas/verificar.mjs, herramientas/lib/verificar.mjs, web/package.json, package.json, stryker.config.json, herramientas/gancho.mjs, herramientas/lib/ganchos.mjs, herramientas/lib/auditoria.mjs, herramientas/codex.mjs, herramientas/tarjetas.json, herramientas/lib/lecciones.mjs, herramientas/lib/advisor.mjs, .claude/settings.json, .github/workflows/verificar.yml, herramientas/pesado.mjs, .github/workflows/mutaciones.yml]
-actualizado: 2026-12-13
+actualizado: 2026-12-18
 ---
 
 ## git (lefthook, `lefthook.yml`; nunca `--no-verify` ni `LEFTHOOK=0`)
@@ -45,8 +45,8 @@ actualizado: 2026-12-13
   Tras compactar, reconstruye del repo los encargos `codex/*` activos, terminados sin revisión, commits y planes de `.projectmem/plan.md`.
 - **herramienta** (PreToolUse) deriva Bash a **bash** y aplica la tabla incluso en bypass. Ver [[gancho-advisor]] para D32 y fallos.
   Al editar o usar `codex.mjs` o `git commit`, muestra hasta 5 notas e incidencias abiertas de las rutas, sin bloquear.
-  Cada id se muestra una vez por sesión y vuelve a aparecer tras un resumen de compactación.
-- **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso. Solo el propietario lo gestiona a mano.
+  Cada id sale una vez por sesión; vuelve tras compactar.
+- **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso.
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
 - **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`.
@@ -55,4 +55,5 @@ actualizado: 2026-12-13
   Las cubre la línea exacta `verificado: SÍ` en REVISION.md ([[encargos-codex]]).
   Con PID vivo en `.git/n8n-integrando`, Stop omite D33 y `auditar` se niega.
   `integrar` avisa al retirar huérfanos. Las señales liberan ambos cerrojos.
+- **hora** (UserPromptSubmit, SubagentStart): inyecta `TZ=Europe/Madrid date`
 Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`. Codex: [[ganchos-codex]].

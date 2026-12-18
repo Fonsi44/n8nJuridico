@@ -76,6 +76,28 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "TZ=Europe/Madrid date \"+Fecha y hora reales (Europe/Madrid, del reloj del sistema): %A %d/%m/%Y %H:%M:%S %Z. Usa esta, no la de memoria.\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf %s \"{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"SubagentStart\\\",\\\"additionalContext\\\":\\\"$(TZ=Europe/Madrid date \"+Fecha y hora reales (Europe/Madrid, del reloj del sistema): %A %d/%m/%Y %H:%M:%S %Z. Usa esta, no la de memoria.\")\\\"}}\"",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
