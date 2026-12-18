@@ -15,7 +15,7 @@ import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../
 import type { EmitirEventoPipeline, FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
 import { abrirRetiradas, type DiagnosticoRetiradas, type PlanEfectivo, type RunDeps } from '../src/pipeline/run';
 import { proyectarEvidencia } from '../src/pipeline/contrato';
-import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
+import { historialParaPlan, PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../src/pipeline/prompts';
 import { analizarVerificacion, MAX_TOKENS_VERIFICADOR, type MotivoVerificacionInvalida, VERIFIER_SYSTEM } from '../src/pipeline/verificador';
@@ -621,7 +621,7 @@ function cotaCasoMicroEur(c: EvalCase, opciones: Opciones, presupuesto: Presupue
     const precioEntrada = Math.max(tarifa.entrada, tarifa.cacheRead, tarifa.cacheWrite);
     return Math.ceil(eurCost(entrada, MAX_TOKENS[sistema], precioEntrada, tarifa.salida) * 1_000_000);
   };
-  const messages = (c.historial ?? []).slice(-6).map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+  const messages = historialParaPlan(c.historial ?? []);
   messages.push({ role: 'user', content: `Hoy es ${c.fecha_referencia}.\n${c.pregunta}` });
   const entradaPlan = entradaEstimada({
     system: PLANNER_SYSTEM, messages, effort: 'low', maxTokens: MAX_TOKENS[PLANNER_SYSTEM], jsonSchema: PLAN_JSON_SCHEMA,

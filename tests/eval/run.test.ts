@@ -2818,6 +2818,24 @@ test.each([404, 410])('HTTP %i en un artículo esperado se registra como deriva'
   }
 });
 
+test('la cota del plan cuenta enteros los turnos del usuario y corta a 2000 los del asistente (#0328)', async () => {
+  const largo = 'a'.repeat(3000);
+  const estimar = async (historial: { role: 'user' | 'assistant'; content: string }[]) => {
+    const { dir, resultado, opciones } = await ejecutar(JSON.stringify({ ...casoMuestra(0), historial }));
+    const precios = { entrada: 1, cacheRead: 0.1, cacheWrite: 1.25, salida: 5 };
+    const presupuesto = { topeEur: 10, precios, gastoAcumuladoEur: async () => 0, gastoEvaluacionEur: () => 0 };
+    try {
+      await resultado;
+      return (await ejecutarEvaluacion({ ...opciones, presupuesto })).estimacion!.costeEstimadoEur;
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+  const usuarioEntero = await estimar([{ role: 'user', content: largo }]);
+  expect(usuarioEntero).toBeGreaterThan(await estimar([{ role: 'user', content: largo.slice(0, 2000) }]));
+  expect(await estimar([{ role: 'assistant', content: largo }])).toBe(await estimar([{ role: 'assistant', content: largo.slice(0, 2000) }]));
+});
+
 test('presupuesta tarifa máxima de entrada y respeta el saldo exacto en microeuros', async () => {
   const turnos = [{ role: 'user', content: 'a'.repeat(12_000) },
     ...Array.from({ length: 6 }, () => ({ role: 'assistant', content: '¿'.repeat(2500) }))];
