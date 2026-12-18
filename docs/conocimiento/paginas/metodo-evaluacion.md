@@ -49,3 +49,5 @@ Aprobado por el propietario («sí, aplica las propuestas 1 a 6»; propuesta 6 d
 - La regla de decisión se audita (D33) **antes** de lanzar el brazo, no durante.
 - Al corregir una afirmación, barre todas sus repeticiones (evidencia, prerregistro y plan), no solo la línea citada,
   y publica el programa de todo reparto o tasa con su denominador (A09: tres rondas por eso).
+- Antes de sellar una regla, ensaya toda la cadena de lectores con un lote guardado de la misma configuración de lanzamiento
+  (concurrencia, juez, batería): el embudo congelado solo lee lotes a concurrencia 1 (terna 3, 18/12).

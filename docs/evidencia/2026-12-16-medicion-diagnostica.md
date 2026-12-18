@@ -1319,3 +1319,27 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   conserva en la etiqueta local `terna1-c1e77182`; el `main` anterior, en `respaldo-main-20261218-2200` (creada a las 21:50).
 - **Decisión de la regla:** A2d y HECHOPREGUNTA se quedan en `main` y se anuncian como mejora **solo de su etapa**; no se revierte
   nada y no hace falta otra terna de esta regla. Salidas crudas de los lectores: `tmp_codex/salidas/terna1b/lectura/`.
+
+## Resultado de la terna 3: fecha-marco (lote `66b31d05`, código `0b70e596`, 19/12)
+
+- **Lanzamiento:** 23:24 a 00:02, concurrencia 1 (corrección de la regla antes de datos: el embudo congelado no lee lotes a 10),
+  `revisionGit` `f4f768cc` (la ficha encima de `0b70e596`: `git diff --name-only 0b70e596 f4f768cc -- src tests eval` vacío). Ficha
+  [`FICHA-terna3.md`](2026-12-18-lectores/fecha-marco/FICHA-terna3.md); regla `3e6aded5`, 11 sellos iguales. Gasto 0,6417 €
+  (llm_spend de 13,7950 a 14,4367); reservas retenidas 9, las de la base. Es la primera de las 2 ternas del tope de la regla.
+- **Validez:** tres réplicas válidas (embudo), `lote_valido` true, 0 errores técnicos; guarda del diff frente a `c1e77182`:
+  `src/pipeline/plan.ts`, `tests/eval/bateria.test.ts`, `tests/pipeline/plan.test.ts` (la lista máxima).
+- **Decisión de la regla (`fecha-marco.py --decidir 9822d9af 66b31d05`): `integrar`**, sin motivos en contra. F pasa de 2, 2 y 2 a
+  **0, 0 y 0**; fuera y vigencia falsa, 0 en las tres; `ref_distintas` vacío; los dos objetivos con la `refDate` de la batería observada en las
+  tres réplicas (`ref_ok` true: 2012-02-01 y 2017-03-02; en r3, `temp-lsc-capital-original` se abstiene por `sin_evidencia` con
+  `refDate` nula y la fecha se lee de `ref_observada`); P0 en los objetivos, 0; P0 nuevo que decide: ninguno (`p0-historial.py`);
+  suelo 59, 57 y 63. `0b70e596` se queda en `main` y se anuncia como mejora **solo de su etapa** (los dos casos ya no se abstienen
+  por la fecha).
+- **Se informa, sin decidir:** dos casos ganan `refDate` sin tenerla en la base (`temp-lau-a38-octubre-uno`,
+  `temp-lgt-recargo-original`; la condición 5 lo informa y no falla). Estable perdido `pre-lsc-capital` (aprobado en 1 de 3; en la
+  base, 3 de 3), **no atribuible**: su `refDate` no cambió (límite de la guarda, escrito antes de datos). Los dos objetivos se
+  aprueban en 3 de 6 pares (base 0 de 6); la regla no atribuye aciertos.
+- **El total no cambia:** aciertos 59, 57 y 63 (base 59, 60 y 57); peor réplica 57 de 75 por tercera terna seguida; cobertura de la
+  peor 0,760; citas correctas 1,0, con abstenciones indebidas 7, 13 y 8 (base 9, 11 y 14), P0 1, 1 y 3 y 0 errores técnicos. La regla de la beta no se cumple.
+- **Límites:** la fecha futura única (N305, N501-N504) sigue sin cubrir y pendiente del propietario (choca con `run.test.ts` P1-5).
+  Carga real antes y al acabar: [`carga-terna3.md`](2026-12-18-lectores/fecha-marco/carga-terna3.md). Salidas crudas:
+  `tmp_codex/salidas/terna3/lectura/`.
