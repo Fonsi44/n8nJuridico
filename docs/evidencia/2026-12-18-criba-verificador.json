@@ -1,0 +1,586 @@
+{
+  "filas": [
+    {
+      "ronda": 1,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 1,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 1,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": false
+    },
+    {
+      "ronda": 1,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 1,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 1,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 2,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 2,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": false
+    },
+    {
+      "ronda": 2,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 2,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 2,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 2,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 3,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 3,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 3,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 3,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 3,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 3,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 4,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 4,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 4,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 4,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 4,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 4,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 5,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 5,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": false,
+      "efectivo": false
+    },
+    {
+      "ronda": 5,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 5,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 5,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 5,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 6,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 6,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 6,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 6,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 6,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 6,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 7,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 7,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 7,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 7,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 7,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 7,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 8,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": false,
+      "efectivo": false
+    },
+    {
+      "ronda": 8,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 8,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 8,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 8,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 8,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 9,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 9,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 9,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 9,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 9,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 9,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 10,
+      "caseId": "sin-lsc-firma",
+      "brazo": "actual",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": false,
+      "efectivo": false
+    },
+    {
+      "ronda": 10,
+      "caseId": "sin-lsc-firma",
+      "brazo": "anterior",
+      "huellaMensaje": "73f1b44c1e637c605ebdf4c92100760259b3e73e8965fce38542d48980d56fd8",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 10,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "actual",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 10,
+      "caseId": "temp-lsc-capital-euro",
+      "brazo": "anterior",
+      "huellaMensaje": "c1563d72db9f8b314b1bc4910fbd44e4ca639dfb4054f2104a071c6517af9d3a",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 10,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "actual",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "cdfd2a4af01afb79c5c53e0f7e23f7852cb5bf10bacc54ff355f4f6a68d2e08f",
+      "declarado": true,
+      "efectivo": true
+    },
+    {
+      "ronda": 10,
+      "caseId": "turn-lsc-informacion",
+      "brazo": "anterior",
+      "huellaMensaje": "c18bef5a367370250a17fe6f547eef1c5828215fddababc1569671dc22f57dfd",
+      "huellaContrato": "362be5ad283c83c384e346915f301b093ce509cdc48c7900464615dc648befa0",
+      "declarado": true,
+      "efectivo": true
+    }
+  ],
+  "resumen": {
+    "sin-lsc-firma": {
+      "anterior": {
+        "true": 9,
+        "false": 1,
+        "invalidas": 0
+      },
+      "actual": {
+        "true": 7,
+        "false": 3,
+        "invalidas": 0
+      },
+      "estado": "concluyente"
+    },
+    "temp-lsc-capital-euro": {
+      "anterior": {
+        "true": 9,
+        "false": 1,
+        "invalidas": 0
+      },
+      "actual": {
+        "true": 10,
+        "false": 0,
+        "invalidas": 0
+      },
+      "estado": "concluyente"
+    },
+    "turn-lsc-informacion": {
+      "anterior": {
+        "true": 10,
+        "false": 0,
+        "invalidas": 0
+      },
+      "actual": {
+        "true": 10,
+        "false": 0,
+        "invalidas": 0
+      },
+      "estado": "concluyente"
+    }
+  },
+  "decision": "descartar"
+}

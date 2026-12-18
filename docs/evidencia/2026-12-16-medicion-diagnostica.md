@@ -645,3 +645,41 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     agregada (11 aciertos de ruido).
   - Si la guarda pasa y no se cumple (a), se queda sin anunciarse como mejora.
 - Durante la terna se aplica la pausa de pruebas de las mesas, y la guarda de carga de siempre.
+
+## Resultado de la criba F4-CRIBAVERIF (programa `285eae5f`, regla `a50bf831`, 18/12)
+
+- **Salida.** La salida está en `docs/evidencia/2026-12-18-criba-verificador.json`, con SHA-256
+  `ec0c17b16fe4e1b36a80a4d1239f1e638fa04a1b8cdeab44dcefb3a241ef9b78`. La ejecución dio rc 0, sin stderr.
+  - Las 60 filas están completas y no hay ninguna inválida.
+  - Cada brazo tiene una sola `huellaContrato`: `362be5ad…` en el anterior y `cdfd2a4a…` en el actual. Cada caso y
+    brazo tiene una sola `huellaMensaje`.
+  - Gasto real: 0,0436 € en 60 filas del libro de Postgres, de 08:19 a 08:21 UTC. En total van 10,224 € de 50.
+
+| Caso | Anterior `true` / `false` | Actual `true` / `false` |
+|---|---|---|
+| `sin-lsc-firma` | 9 / 1 | 7 / 3 |
+| `temp-lsc-capital-euro` (guarda) | 9 / 1 | 10 / 0 |
+| `turn-lsc-informacion` (guarda) | 10 / 0 | 10 / 0 |
+
+- **Decisión según la regla: (d), se descarta restaurar** el texto y el esquema anteriores a `6772f137`. Las guardas
+  pasan (b), pero el brazo anterior da `false` en 1 de 10 en `sin-lsc-firma`. Si su tasa real fuera del 50 %, saldría 1
+  o menos de 10 el 1,1 % de las veces; si fuera del 30 %, el 14,9 % (binomial, `comb` de Python).
+- **Qué son los `false` del anterior:** el modelo declaró `true` las dos veces (en `sin-lsc-firma` y en
+  `temp-lsc-capital-euro`), pero el efectivo quedó en `false`. Fallaron el cotejo de referencias y cita, y el modelo no
+  se abstuvo.
+- **El brazo actual no se interpreta.** Sus 3 de 10 en `false` frente a 1 de 10 no distinguen nada, así que no se puede
+  afirmar que el texto actual se abstenga más. Solo se describe: los 3 son abstenciones declaradas (`declarado`
+  `false`), un mecanismo distinto del del brazo anterior.
+- **Límite: la criba no reproduce lo que recibe el pipeline.** En los 7 informes v1.1 guardados que descienden de
+  `b4aa18f8` (tope de 4000, sin HECHOSE), el verificador da `true` 7 de 7 veces en `sin-lsc-firma`. Con un 30 % de
+  `false`, eso saldría el 8,2 % de las veces (0,7^7).
+  - Hay una diferencia comprobada en el código: `run.ts:430` pasa `plan.standaloneQuestion` y la criba pasa la
+    pregunta original (`criba-verificador.ts:82-87`).
+  - No está confirmada como causa, porque los informes no guardan la pregunta autónoma.
+  - Hay además otras diferencias: el identificador del mensaje es fijo en la criba y aleatorio en `prompts.ts:34`, y
+    la evidencia solo se cotejó con r1.
+  - La criba descarta que el texto anterior sea el arreglo, pero no explica el P0.
+- **La hipótesis de la nota** (antes de C, 13 de 26 `false`, y C como causa) queda sin apoyo con esta entrada.
+- **`sin-lsc-firma` se queda sin arreglo candidato.** Es un requisito de la beta y queda pendiente del propietario. No
+  se lanza otro experimento con esto: HECHOSE ya dio la pregunta original al verificador, y su 3 de 3 en `true` ni lo
+  confirma ni lo refuta.
