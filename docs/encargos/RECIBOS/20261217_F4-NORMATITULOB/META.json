@@ -1,0 +1,17 @@
+{
+  "tarjeta": "F4-NORMATITULOB",
+  "rama": "codex/norma-titulob",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/norma-titulob",
+  "base_oid": "3d26ce5d83f31b409634b34bc80e1a434daf3dae",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 547,
+  "segundos_despierto": 546,
+  "lineas_diff": 313,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "9a10c1c7de1642a845db2a23a48563c8ab561e0719b6a0142a074a41aec937eb",
+  "fin_utc": "2026-12-17T12:30:47.985Z"
+}

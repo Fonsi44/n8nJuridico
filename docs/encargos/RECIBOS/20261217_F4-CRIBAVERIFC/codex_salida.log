@@ -1,0 +1,6 @@
+[codex] Starting Codex task thread.
+[codex] Thread ready (01a283fc-6a9e-7b22-b0c9-baf623c5bb0c).
+[codex] Turn started (01a283fc-6b92-7911-b80a-b7214089d483).
+[codex] Codex error: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.
+[codex] Turn failed.
+The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.

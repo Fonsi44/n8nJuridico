@@ -1,0 +1,41 @@
+diff --git a/web/pruebas/errores-web.test.ts b/web/pruebas/errores-web.test.ts
+index 14f72c41..08c718d6 100644
+--- a/web/pruebas/errores-web.test.ts
++++ b/web/pruebas/errores-web.test.ts
+@@ -25,6 +25,11 @@ function sumidero() {
+   return vi.spyOn(console, "error").mockImplementation(() => {});
+ }
+ 
++function comprobarFalloPosterior(salida: ReturnType<typeof sumidero>) {
++  expect(fallo("control_privado", 503).status).toBe(503);
++  expect(salida.mock.calls).toEqual([[JSON.stringify({ evento: "fallo_http", estadoHttp: 503 })]]);
++}
++
+ async function capturar(tipo: string) {
+   const { onRequestError } = await import("../instrumentation");
+   type Contexto = Parameters<Instrumentation.onRequestError>[2];
+@@ -34,6 +39,8 @@ async function capturar(tipo: string) {
+     {
+       routerKind: "App Router",
+       routePath: "/ruta_privada/[id]",
++      // Los casos negativos usan a propósito valores fuera del contrato de Next.js
++      // para comprobar la lista permitida en tiempo de ejecución.
+       routeType: tipo as Contexto["routeType"],
+       revalidateReason: undefined,
+     },
+@@ -115,6 +122,7 @@ test("los límites de lectura y los rechazos de JSON conservan la privacidad del
+   expect(await leerAcotado(declarada, limite)).toEqual(Buffer.from(datos));
+   expect(declarada.body?.locked).toBe(false);
+   expect(salida).not.toHaveBeenCalled();
++  comprobarFalloPosterior(salida);
+ });
+ 
+ test("las comprobaciones de origen no registran URL ni cabeceras", () => {
+@@ -135,6 +143,7 @@ test("las comprobaciones de origen no registran URL ni cabeceras", () => {
+     expect(mismoOrigen(new Request(url, { headers: { origin: url } }))).toBe(protocolo === "http");
+   }
+   expect(salida).not.toHaveBeenCalled();
++  comprobarFalloPosterior(salida);
+ });
+ 
+ test.each(["render", "route", "action", "proxy"])("Next.js solo registra el tipo %s", async (sitio) => {

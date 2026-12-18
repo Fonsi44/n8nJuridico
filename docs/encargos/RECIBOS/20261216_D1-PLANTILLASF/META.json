@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D1-PLANTILLASF",
+  "rama": "codex/d1-plantillasf",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d1-plantillasf",
+  "base_oid": "c2eaa75d917f132e10d5ad4bb1eb770d10046b1d",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 143,
+  "vencido": true,
+  "segundos": 1801,
+  "segundos_despierto": 1800,
+  "lineas_diff": 925,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "884a7206831096ace8e1221c15a639442f92ae39d177022a3e9ee19ff9d8196f",
+  "fin_utc": "2026-12-16T17:01:27.178Z"
+}

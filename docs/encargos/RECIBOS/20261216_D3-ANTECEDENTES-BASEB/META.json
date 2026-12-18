@@ -1,0 +1,17 @@
+{
+  "tarjeta": "D3-ANTECEDENTES-BASEB",
+  "rama": "codex/d3-antecedentes-baseb",
+  "worktree": "/Users/fonsi/Documents/n8nJuridico-trabajo/d3-antecedentes-baseb",
+  "base_oid": "c2eaa75d917f132e10d5ad4bb1eb770d10046b1d",
+  "modelo": "gpt-6.3-astra",
+  "esfuerzo": "high",
+  "exit": 0,
+  "vencido": false,
+  "segundos": 966,
+  "segundos_despierto": 966,
+  "lineas_diff": 1045,
+  "resultado_md": true,
+  "broker_cerrado": true,
+  "encargo_sha256": "7cb86730b16a5358ee43a1a39c41d59872f5a1701781370ff6777dab5b2d6f7d",
+  "fin_utc": "2026-12-16T16:47:35.613Z"
+}

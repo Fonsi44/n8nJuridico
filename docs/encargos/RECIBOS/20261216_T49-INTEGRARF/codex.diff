@@ -1,0 +1,853 @@
+diff --git a/herramientas/codex.mjs b/herramientas/codex.mjs
+index c1b74a28..9d559c54 100644
+--- a/herramientas/codex.mjs
++++ b/herramientas/codex.mjs
+@@ -11,6 +11,7 @@
+ //   node herramientas/codex.mjs cerrar <TARJETA>            quita solo una rama integrada, sin forzar ni retirar devueltos
+ //   node herramientas/codex.mjs auditar                     prepara un encargo D33 de solo lectura y muestra cómo lanzarlo
+ //   node herramientas/codex.mjs auditado <hash>             avanza AUDITADO_HASTA si un recibo A<nn>-AUDITORIA verificado cubre el avance
++import { isUtf8 } from "node:buffer";
+ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+@@ -419,10 +420,106 @@ function revisionParaIntegrar(tarjeta, dir) {
+ }
+ 
+ const RESUMEN = ".projectmem/summary.md";
+-const cambiosEn = (cwd, base, punta) => git(cwd, "diff", "--name-only", "--no-renames", "-z", base, punta).split("\0").filter(Boolean);
++// Git termina cada nombre con NUL. Los espacios y saltos de línea pertenecen a la ruta.
++const configuracionOperativa = (ruta) => ruta === ".codex/config.toml" || ruta === ".codex/hooks.json";
++
++function listaGit(tarjeta, salida) {
++  if (!isUtf8(salida)) throw new Error(`${tarjeta}: nombre de Git con codificación UTF-8 inválida`);
++  if (salida.length && salida.at(-1) !== 0) throw new Error(`${tarjeta}: lista de nombres de Git sin NUL final`);
++  return salida.toString("utf8").split("\0").slice(0, -1);
++}
++
++function nombresGit(tarjeta, cwd, ...args) {
++  return listaGit(tarjeta, execFileSync("git", ["-C", cwd, ...args, ...(args.includes("-z") ? [] : ["-z"])], {
++    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
++    maxBuffer: 64 * 1024 * 1024,
++  }));
++}
++
++// La conversión de entrada puede ocultar diferencias (p. ej. CRLF con autocrlf=input).
++function coincideConIndice(tarjeta, cwd, ruta, modo, oid) {
++  let archivo = cwd;
++  for (const parte of ruta.split("/").slice(0, -1)) {
++    archivo = path.join(archivo, parte);
++    if (!fs.lstatSync(archivo, { throwIfNoEntry: false })?.isDirectory()) return false;
++  }
++  archivo = path.join(cwd, ruta);
++  const estado = fs.lstatSync(archivo, { throwIfNoEntry: false });
++  if (!estado) return false;
++  const enlace = modo === "120000";
++  if (enlace) {
++    if (!estado.isSymbolicLink()) return false;
++  } else {
++    if (!estado.isFile() || modo !== (estado.mode & 0o100 ? "100755" : "100644")) return false;
++    // --all distingue la ausencia del atributo de un controlador llamado "unspecified".
++    const atributos = nombresGit(tarjeta, cwd, "check-attr", "-z", "--all", "--", ruta);
++    if (atributos.length % 3 || atributos.some((valor, i) => i % 3 === 1 && valor === "filter")) {
++      throw new Error("filtro o atributos indeterminados");
++    }
++  }
++  const args = enlace ? ["blob", oid] : ["--filters", `--path=${ruta}`, oid];
++  const salida = spawnSync("git", ["-C", cwd, "cat-file", ...args], {
++    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" }, maxBuffer: 64 * 1024 * 1024,
++  });
++  if (salida.status !== 0 || salida.stderr.length) {
++    throw new Error(salida.error?.message ?? (salida.stderr.toString() || "falló cat-file"));
++  }
++  const bytes = enlace ? fs.readlinkSync(archivo, "buffer") : fs.readFileSync(archivo);
++  return bytes.equals(salida.stdout);
++}
++
++function comprobarMarcadas(tarjeta, cwd, anterior, restaurarResumen) {
++  for (const entrada of nombresGit(tarjeta, cwd, "ls-files", "-v", "--stage")) {
++    if (!/^[a-zS] /.test(entrada)) continue;
++    const campos = /^([a-zS]) (\d{6}) ([0-9a-f]+) 0\t(.+)$/s.exec(entrada);
++    if (!campos) throw new Error(`${tarjeta}: entrada marcada indeterminada ${JSON.stringify(entrada)}`);
++    const [, marca, modo, oid, ruta] = campos;
++    if ((restaurarResumen && ruta === RESUMEN) || (/[Ss]/.test(marca) && configuracionOperativa(ruta))) continue;
++    try {
++      if (coincideConIndice(tarjeta, cwd, ruta, modo, oid)) continue;
++    } catch (error) {
++      throw new Error(`${tarjeta}: no se pudo comprobar ${JSON.stringify(ruta)}. ${error.message}`);
++    }
++    const motivo = anterior ? "el reintento requiere un worktree limpio. " : "";
++    throw new Error(`${tarjeta}: ${motivo}cambio local oculto en ${JSON.stringify(ruta)}`);
++  }
++}
++
++const cambiosEn = (tarjeta, cwd, ...revision) =>
++  nombresGit(tarjeta, cwd, "diff", "--name-only", "--no-renames", ...revision);
++
++function alcanceDe(tarjeta, dir) {
++  const archivo = path.join(dir, "ENCARGO.md");
++  if (!fs.existsSync(archivo)) throw new Error(`${tarjeta}: falta ${archivo}`);
++  const texto = fs.readFileSync(archivo, "utf8");
++  const secciones = texto.match(/^## Archivos que puedes tocar[ \t]*\r?$/gm);
++  const permitidas = new Set(archivosDe(texto));
++  if (secciones?.length !== 1 || !permitidas.size) {
++    throw new Error(`${tarjeta}: ENCARGO.md requiere una única sección «Archivos que puedes tocar» no vacía`);
++  }
++  return permitidas;
++}
++
++function cotejar(tarjeta, permitidas, rutas) {
++  const problemas = [];
++  const ajenas = [];
++  for (const ruta of rutas) {
++    if (configuracionOperativa(ruta)) {
++      problemas.push(`${tarjeta}: ${JSON.stringify(ruta)} es configuración operativa`);
++    }
++    if (ruta === "stryker.config.json" || ruta === "web/stryker.config.json") {
++      problemas.push(`${tarjeta}: ${JSON.stringify(ruta)} está reservado al coordinador`);
++    } else if (!permitidas.has(ruta)) {
++      ajenas.push(JSON.stringify(ruta));
++    }
++  }
++  if (ajenas.length) problemas.push(`${tarjeta}: fuera de alcance en ENCARGO.md: ${ajenas.join(", ")}`);
++  if (problemas.length) throw new Error(problemas.join("\n"));
++}
+ 
+ function prepararIntegracion(tarjeta, main, autorClaude, temporal, indice) {
+   const { dir, inicio: { worktree, rama } } = reciboDe(tarjeta);
++  const permitidas = alcanceDe(tarjeta, dir);
+   const mensaje = revisionParaIntegrar(tarjeta, dir);
+   const comun = (cwd) => git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
+   if (!rama.startsWith("codex/") || comun(worktree) !== comun(RAIZ) || git(worktree, "symbolic-ref", "--short", "HEAD") !== rama) {
+@@ -430,45 +527,75 @@ function prepararIntegracion(tarjeta, main, autorClaude, temporal, indice) {
+   }
+   const head = git(worktree, "rev-parse", "HEAD");
+   const anterior = !esAncestro(RAIZ, head, main);
+-  if (anterior && git(worktree, "log", "-1", "--format=%B").split(/\n\nAutor-codigo: codex(?:\n|$)/)[0] !== mensaje) {
++  const mensajePrevio = anterior && git(worktree, "log", "-1", "--format=%B");
++  if (anterior && mensajePrevio.split(/\n\nAutor-codigo: codex(?:\n|$)/)[0] !== mensaje) {
+     throw new Error(`${tarjeta}: hay commits previos sin integrar en ${rama}`);
+   }
+   const base = anterior ? git(worktree, "rev-parse", "HEAD^") : head;
+-  const rutas = new Set([
+-    ...cambiosEn(worktree, base, head),
+-    ...git(worktree, "diff", "--name-only", "--no-renames", "-z", "HEAD").split("\0"),
+-    ...git(worktree, "ls-files", "--others", "--exclude-standard", "-z").split("\0"),
++  // HEAD y el archivo local pueden coincidir aunque add -A destruiría otro blob preparado.
++  const preparadas = new Set(cambiosEn(tarjeta, worktree, "--cached", "HEAD"));
++  const restaurarResumen = Boolean(git(worktree, "ls-tree", "--name-only", "HEAD", "--", RESUMEN));
++  comprobarMarcadas(tarjeta, worktree, anterior, restaurarResumen);
++  const locales = new Set([
++    ...cambiosEn(tarjeta, worktree, "HEAD"),
++    ...nombresGit(tarjeta, worktree, "ls-files", "--others", "--exclude-standard"),
+   ]);
+-  for (const config of ["stryker.config.json", "web/stryker.config.json"]) {
+-    if (rutas.has(config)) throw new Error(`${tarjeta}: ${config} está reservado al coordinador`);
+-  }
+-  const autoria = autorClaude.filter((ruta) => rutas.has(ruta) && ruta !== RESUMEN);
++  if (restaurarResumen) {
++    preparadas.delete(RESUMEN);
++    locales.delete(RESUMEN);
++  }
++  // El resumen incluido en el commit previo sí se coteja. La autoría corresponde a ese commit.
++  const rutas = anterior ? new Set(cambiosEn(tarjeta, worktree, base, head)) : locales;
++  cotejar(tarjeta, permitidas, new Set([...rutas, ...preparadas, ...locales]));
++  const autoria = autorClaude.filter((ruta) => rutas.has(ruta));
+   const trailers = ["Autor-codigo: codex"];
+   if (autoria.length) trailers.push(`Autor-claude: ${autoria.join(", ")}`);
+   const texto = `${mensaje}\n\n${trailers.join("\n")}\n`;
++  if (anterior && (preparadas.size || locales.size || mensajePrevio !== texto.trim())) {
++    const detalle = preparadas.size ? " Hay cambios preparados en el índice." : "";
++    const pendientes = [...new Set([...preparadas, ...locales])].map((ruta) => JSON.stringify(ruta));
++    throw new Error(`${tarjeta}: el reintento requiere el mismo commit y un worktree limpio.${detalle} ${pendientes.join(", ")}`);
++  }
+   const archivo = path.join(temporal, `mensaje-${indice}.txt`);
+   fs.writeFileSync(archivo, texto);
+   const validacion = spawnSync("pnpm", ["exec", "commitlint", "--edit", archivo], { cwd: worktree, stdio: "inherit" });
+   if (validacion.status !== 0) throw new Error(`${tarjeta}: falla commitlint (${validacion.error?.message ?? validacion.status})`);
+-  return { tarjeta, rama, worktree, base, anterior, archivo, texto, autoria };
++  return { tarjeta, rama, worktree, base, anterior, archivo, texto, autoria, permitidas, restaurarResumen };
+ }
+ 
+ function aplicarTarjeta(plan, punta) {
+   const { tarjeta, worktree, base, anterior, archivo, texto } = plan;
+-  restaurarConfigCodex(git, worktree); // la copia de lanzar no entra en el commit ni bloquea el rebase
+-  // En las ramas actuales summary.md está ignorado. Solo restaura si la rama lo versiona.
+-  if (git(worktree, "ls-tree", "--name-only", "HEAD", "--", RESUMEN)) {
+-    git(worktree, "restore", "--source=HEAD", "--staged", "--worktree", "--", RESUMEN);
+-  }
+-  git(worktree, "add", "-A");
++  // Conservar también la preparación parcial y las marcas skip-worktree si se rechaza.
++  const indice = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index");
++  const original = fs.existsSync(indice) ? fs.readFileSync(indice) : null;
+   try {
++    if (plan.restaurarResumen) {
++      git(worktree, "restore", "--source=HEAD", "--staged", "--", RESUMEN);
++      git(worktree, "add", "-A", "--", ".", `:(exclude)${RESUMEN}`);
++    } else {
++      git(worktree, "add", "-A");
++    }
++    const preparadas = cambiosEn(tarjeta, worktree, "--cached", "HEAD");
++    cotejar(tarjeta, plan.permitidas, preparadas);
+     if (!anterior) git(worktree, "commit", "--cleanup=verbatim", "--file", archivo);
+-    else if (git(worktree, "diff", "--cached", "--name-only") || git(worktree, "log", "-1", "--format=%B") !== texto.trim()) {
++    else if (preparadas.length || git(worktree, "log", "-1", "--format=%B") !== texto.trim()) {
+       throw new Error("el reintento requiere el mismo commit y un worktree limpio");
+     }
+   } catch (error) {
+-    throw new Error(`${tarjeta}: falla el commit. ${error.message}`);
++    const rechazo = `${tarjeta}: falla el commit. ${error.message}`;
++    try {
++      if (original) fs.writeFileSync(indice, original);
++      else fs.rmSync(indice, { force: true });
++    } catch (fallo) {
++      const accion = original ? "reponer" : "retirar";
++      throw new Error(`${rechazo}\n${tarjeta}: queda pendiente ${accion} el índice ${indice}. ${fallo.message}`);
++    }
++    throw new Error(rechazo);
+   }
++  // El índice ya excluye las copias operativas. No tocar sus bytes ni crear
++  // archivos ausentes hasta que exista el commit o se acepte el reintento.
++  restaurarConfigCodex(git, worktree);
++  if (plan.restaurarResumen) git(worktree, "restore", "--worktree", "--", RESUMEN);
+   // Solo rebasa el commit de esta tarjeta. Un reintento puede elegir un subconjunto del lote anterior.
+   try {
+     git(worktree, "rebase", "--onto", punta, base);
+@@ -671,7 +798,9 @@ async function integrarLote(tarjetas, main, rutas, temporal) {
+   const cambios = [];
+   for (const plan of planes) {
+     const siguiente = aplicarTarjeta(plan, punta);
+-    cambios.push({ tarjeta: plan.tarjeta, rutas: cambiosEn(RAIZ, punta, siguiente) });
++    const reales = cambiosEn(plan.tarjeta, RAIZ, punta, siguiente);
++    cotejar(plan.tarjeta, plan.permitidas, reales);
++    cambios.push({ tarjeta: plan.tarjeta, rutas: reales });
+     punta = siguiente;
+   }
+   mutacion.verificarPuertas(cambios,
+diff --git a/herramientas/lib/codex.test.mjs b/herramientas/lib/codex.test.mjs
+index 5bf0ed16..f4af7e71 100644
+--- a/herramientas/lib/codex.test.mjs
++++ b/herramientas/lib/codex.test.mjs
+@@ -168,11 +168,14 @@ function repositorioTemporal(t) {
+   git(repo, "init", "-q", "-b", "main");
+   git(repo, "config", "user.name", "Prueba T49");
+   git(repo, "config", "user.email", "t49@example.invalid");
++  escribir("repo/docs/web/origen.md", "original\n");
+   escribir("repo/.gitignore", "tmp_codex/\n");
+   escribir("repo/.projectmem/summary.md", "resumen original\n");
+   escribir("bin/pnpm", `#!/bin/sh
+ case "$*" in
+   'exec commitlint --edit '*)
++    if [ "$PRUEBA_ALTA" = 1 ]; then echo tardía > tardia.md; fi
++    if [ -n "$PRUEBA_CONFIG" ]; then echo tardía > "$PRUEBA_CONFIG"; fi
+     head -n 1 "$4" | grep -Eq '^T[0-9]{2}-[A-Z]+: .+' || { echo 'commitlint: asunto inválido' >&2; exit 1; }
+     ;;
+   '-C web install --frozen-lockfile') exit 0 ;;
+@@ -219,7 +222,7 @@ process.exit(1);
+   git(repo, "add", "-A");
+   git(repo, "commit", "-qm", "base");
+   const base = git(repo, "rev-parse", "HEAD");
+-  const tarjeta = (n, { asunto = `T0${n}-LOTE: incorporar cambio`, revision = true } = {}) => {
++  const tarjeta = (n, { asunto = `T0${n}-LOTE: incorporar cambio`, revision = true, extras = [] } = {}) => {
+     const id = `T0${n}-LOTE`;
+     const worktree = path.join(caja, `wt${n}`);
+     const rama = `codex/lote${n}`;
+@@ -228,13 +231,14 @@ process.exit(1);
+     escribir(`${recibo}/INICIO.json`, JSON.stringify({ tarjeta: id, worktree, rama, base_oid: base }));
+     escribir(`${recibo}/META.json`, JSON.stringify({ tarjeta: id, exit: 0, lineas_diff: 2 }));
+     escribir(`${recibo}/RESULTADO.md`, "## Cambiado\nSe añadió un archivo.\n");
+-    escribir(`${recibo}/ENCARGO.md`, encargoBueno);
++    const lista = [`src/f${n}.ts`, ...extras].map((ruta) => "`" + ruta + "`").join("\n");
++    escribir(`${recibo}/ENCARGO.md`, encargoDe("A", lista));
+     if (revision) escribir(`${recibo}/REVISION.md`, `integrar la rama: SÍ\n\n## Commit\n\n${asunto}\n\nCuerpo ${n}.\n\n## Hallazgos\n\nAprendido: nada nuevo\n`);
+     escribir(`wt${n}/src/f${n}.ts`, `export const valor${n} = ${n};\n`);
+     escribir(`wt${n}/.projectmem/summary.md`, "resumen cambiado\n");
+     return { id, worktree, rama, recibo };
+   };
+-  const ejecutar = (args, variables = {}) => spawnSync(process.execPath, ["herramientas/codex.mjs", ...args], {
++  const ejecutar = (args, variables = {}, opcionesNode = []) => spawnSync(process.execPath, [...opcionesNode, "herramientas/codex.mjs", ...args], {
+     cwd: repo, env: { ...env, ...variables }, encoding: "utf8", timeout: 15_000,
+   });
+   return { caja, repo, env, escribir, git, base, tarjeta, ejecutar };
+@@ -247,12 +251,504 @@ function informeDe(estadoSegundo = "Timeout") {
+   } });
+ }
+ 
++const tiempoIntegracion = { timeout: 30_000 };
++
++function comprobarRechazo(f, tarjeta, resultado, motivo, main = f.base) {
++  assert.equal(resultado.status, 1, resultado.stdout + resultado.stderr);
++  assert.ok(resultado.stderr.includes(tarjeta.id), resultado.stderr);
++  assert.match(resultado.stderr, motivo);
++  assert.equal(f.git(f.repo, "rev-parse", "main"), main);
++  assert.equal(fs.existsSync(path.join(f.caja, "verificaciones")), false);
++  assert.equal(fs.existsSync(tarjeta.worktree), true);
++  assert.equal(fs.existsSync(path.join(f.caja, tarjeta.recibo, "REVISION.md")), true);
++}
++
++// No usar status ni refrescar el índice entre las dos capturas.
++function estadoTarjeta(f, a) {
++  const git = (...args) => f.git(a.worktree, "--no-optional-locks", ...args);
++  const indice = git("rev-parse", "--path-format=absolute", "--git-path", "index");
++  const archivos = (dir) => Object.fromEntries(fs.readdirSync(dir, { recursive: true })
++    .map((ruta) => {
++      const archivo = path.join(dir, ruta);
++      const { mode } = fs.lstatSync(archivo);
++      const tipo = mode & fs.constants.S_IFMT;
++      const bytes = tipo === fs.constants.S_IFLNK ? fs.readlinkSync(archivo, "buffer") :
++        tipo === fs.constants.S_IFREG ? fs.readFileSync(archivo) : null;
++      return [ruta, { mode, bytes }];
++    }));
++  return {
++    indice, bytes: fs.existsSync(indice) ? fs.readFileSync(indice) : null,
++    marcas: git("ls-files", "-v", "--stage", "-z"),
++    rama: git("symbolic-ref", "HEAD"), head: git("rev-parse", "HEAD"), main: git("rev-parse", "main"),
++    locales: archivos(a.worktree), recibo: archivos(path.join(f.caja, a.recibo)),
++  };
++}
++
++function vigilarOperaciones(f) {
++  f.escribir("bin/git", `#!/bin/sh
++if [ "$PRUEBA_INDICE" = 1 ] && [ "$3" = cat-file ]; then
++  echo "fallo deliberado de Git" >&2
++  exit 42
++fi
++case "$3" in
++  add|restore|commit|rebase|checkout|update-index|merge|worktree) echo "$*" >> "$HOME/operaciones" ;;
++esac
++PATH="\${PATH#*:}" exec git "$@"
++`, 0o755);
++}
++
++const marcados = ["assume", "skip", "ambas"].flatMap((marca) =>
++  ["local", "baja", "limpio"].map((estado) => estado + " " + marca));
++for (const caso of ["blob", "retirada", "alta", "ajena", "local", "nueva", "autoría", "resumen", ...marcados, "CRLF assume", "limpio assume CRLF"]) {
++  test("reintento previo — " + caso, tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    const config = ".codex/config.toml";
++    const hooks = ".codex/hooks.json";
++    const resumen = ".projectmem/summary.md";
++    for (const ruta of [config, hooks]) f.escribir("repo/" + ruta, "original");
++    f.git(f.repo, "add", config, hooks);
++    f.git(f.repo, "commit", "-qm", "configuración del proyecto");
++    const a = f.tarjeta(1, { extras: ["nueva.md"] });
++    const git = (...args) => f.git(a.worktree, ...args);
++    const fuente = "src/f1.ts";
++    git("add", fuente);
++    git("commit", "-qm", "T01-LOTE: incorporar cambio", "-m", "Cuerpo 1.", "-m", "Autor-codigo: codex");
++    git("update-index", "--skip-worktree", config, hooks);
++    f.escribir("wt1/" + config, Buffer.from([0xff, 0]));
++    fs.unlinkSync(path.join(a.worktree, hooks));
++    if (caso === "resumen") git("add", resumen);
++    else git("restore", "--", resumen);
++    const [estado, marca] = caso.split(" ");
++    if (marca === "assume" || marca === "ambas") git("update-index", "--assume-unchanged", fuente);
++    if (marca === "skip" || marca === "ambas") git("update-index", "--skip-worktree", fuente);
++    if (marca) assert.equal(git("ls-files", "-v", fuente)[0], { assume: "h", skip: "S", ambas: "s" }[marca]);
++    if (caso.includes("CRLF")) {
++      git("config", "core.autocrlf", estado === "limpio" ? "true" : "input");
++      const lf = fs.readFileSync(path.join(a.worktree, fuente), "utf8");
++      assert.equal(lf, "export const valor1 = 1;\n");
++      f.escribir("wt1/" + fuente, lf.replace("\n", "\r\n"));
++      assert.equal(git("hash-object", fuente), git("rev-parse", ":" + fuente));
++    }
++    if (estado === "local") f.escribir("wt1/" + fuente, "local");
++    if (estado === "baja") fs.unlinkSync(path.join(a.worktree, fuente));
++    if (caso === "nueva") f.escribir("wt1/nueva.md", "nueva");
++    const oculta = ["blob", "retirada", "alta", "ajena"].includes(caso);
++    const ruta = caso === "ajena" ? "ajena.md" : caso === "alta" ? "nueva.md" : fuente;
++    if (oculta) {
++      if (caso === "retirada") git("rm", "--cached", fuente);
++      else {
++        f.escribir("wt1/" + ruta, "B");
++        git("add", ruta);
++        if (ruta === fuente) git("restore", "--source=HEAD", "--worktree", "--", fuente);
++        else fs.unlinkSync(path.join(a.worktree, ruta));
++        assert.equal(git("show", ":" + ruta), "B");
++      }
++      // Tras rm --cached Git muestra una baja y trata el archivo repuesto como nuevo.
++      assert.equal(git("diff", "--name-only", "HEAD"), caso === "retirada" ? fuente : "");
++      if (caso === "retirada") assert.equal(fs.readFileSync(path.join(a.worktree, fuente), "utf8").trim(), git("show", "HEAD:" + fuente));
++      assert.equal(git("diff", "--cached", "--name-only", "HEAD"), ruta);
++    }
++    f.escribir("informe.json", informeDe());
++    vigilarOperaciones(f);
++    const antes = estadoTarjeta(f, a);
++    const args = caso === "autoría" ? ["--autor-claude", fuente] : [];
++    const r = f.ejecutar(["integrar", a.id, ...args]);
++    if (caso === "resumen" || estado === "limpio") {
++      assert.equal(r.status, 0, r.stderr);
++      assert.equal(f.git(f.repo, "show", "main:" + resumen), "resumen original");
++      assert.equal(fs.existsSync(a.worktree), false);
++      return;
++    }
++    const motivo = caso === "ajena" ? /fuera de alcance.*ajena\.md/ :
++      oculta ? /reintento requiere.*preparad/ : /reintento requiere/;
++    comprobarRechazo(f, a, r, motivo, antes.main);
++    if (marca) assert.ok(r.stderr.includes(fuente), r.stderr);
++    assert.equal(fs.existsSync(path.join(f.caja, "operaciones")), false);
++    assert.deepEqual(estadoTarjeta(f, a), antes);
++    if (oculta && caso !== "retirada") assert.equal(git("show", ":" + ruta), "B");
++  });
++}
++
++for (const fallo of [false, true]) {
++  test("reintento literal — " + (fallo ? "error de Git" : "mismo tamaño"), tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    const ruta = "docs/[abc] con espacios.md";
++    const a = f.tarjeta(1, { extras: [ruta] });
++    const git = (...args) => f.git(a.worktree, ...args);
++    f.escribir("wt1/" + ruta, "original");
++    git("add", "src/f1.ts", ruta);
++    git("commit", "-qm", "T01-LOTE: incorporar cambio", "-m", "Cuerpo 1.", "-m", "Autor-codigo: codex");
++    git("update-index", "--skip-worktree", ruta);
++    const archivo = path.join(a.worktree, ruta);
++    const { atime, mtime } = fs.statSync(archivo);
++    f.escribir("wt1/" + ruta, "distinto");
++    fs.utimesSync(archivo, atime, mtime);
++    f.escribir("informe.json", informeDe());
++    vigilarOperaciones(f);
++    const antes = estadoTarjeta(f, a);
++    const r = f.ejecutar(["integrar", a.id], { PRUEBA_INDICE: fallo ? "1" : "" });
++    comprobarRechazo(f, a, r, fallo ? /fallo deliberado de Git/ : /reintento requiere/);
++    assert.ok(r.stderr.includes(ruta), r.stderr);
++    assert.equal(fs.existsSync(path.join(f.caja, "operaciones")), false);
++    assert.equal(fs.existsSync(path.join(f.repo, "tmp_codex/salidas/.integrar.lock")), false);
++    assert.deepEqual(estadoTarjeta(f, a), antes);
++  });
++}
++
++for (const ausente of [false, true]) {
++  const operacion = ausente ? "rmSync" : "writeFileSync";
++  test("recuperación fallida — " + operacion, tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    // Sin índice, Git enumera las rutas de HEAD como bajas. Evitar el veto de Stryker.
++    if (ausente) {
++      f.git(f.repo, "rm", "stryker.config.json", "web/stryker.config.json");
++      f.git(f.repo, "commit", "-qm", "base sin configuraciones");
++    }
++    const a = f.tarjeta(1, { extras: ausente ? f.git(f.repo, "ls-files").split("\n") : [] });
++    const git = (...args) => f.git(a.worktree, ...args);
++    if (ausente) fs.unlinkSync(git("rev-parse", "--path-format=absolute", "--git-path", "index"));
++    else git("add", "src/f1.ts");
++    f.escribir("wt1/src/f1.ts", "parte local");
++    f.escribir("repo/.git/hooks/pre-commit", `#!/bin/sh
++echo "rechazo original T49" >&2
++touch "$HOME/rechazado"
++exit 1
++`, 0o755);
++    const antes = estadoTarjeta(f, a);
++    assert.equal(antes.bytes === null, ausente);
++    f.escribir("fallo.mjs", `import fs from "node:fs";
++const original = fs.${operacion};
++fs.${operacion} = (ruta, ...args) => {
++  if (ruta === ${JSON.stringify(antes.indice)} && fs.existsSync(process.env.HOME + "/rechazado")) {
++    fs.appendFileSync(process.env.HOME + "/intento", "${operacion}");
++    throw new Error("avería secundaria ${operacion}");
++  }
++  return original(ruta, ...args);
++};
++`);
++    const r = f.ejecutar(["integrar", a.id], {}, ["--import", "../fallo.mjs"]);
++    assert.ok(fs.existsSync(path.join(f.caja, "intento")), r.stderr);
++    assert.equal(fs.readFileSync(path.join(f.caja, "intento"), "utf8"), operacion);
++    comprobarRechazo(f, a, r, /falla el commit.*[\s\S]*rechazo original T49/, antes.main);
++    assert.ok(r.stderr.includes("avería secundaria " + operacion), r.stderr);
++    assert.ok(r.stderr.includes(antes.indice), r.stderr);
++    assert.match(r.stderr, /pendiente/i);
++    const despues = estadoTarjeta(f, a);
++    assert.notDeepEqual(despues.bytes, antes.bytes);
++    assert.equal(git("show", ":src/f1.ts"), "parte local");
++    assert.deepEqual(despues, { ...antes, bytes: despues.bytes, marcas: despues.marcas });
++  });
++}
++
++for (const caso of ["ajena", "permitida", "skip", "baja", "CRLF", "B/A", "B/C", "B/B", "modo", "tipo", "filtro", "binario", "eol"]) {
++  test("primera entrega marcada — " + caso, tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    const ruta = "otra.md";
++    const config = ".codex/hooks.json";
++    f.escribir("repo/" + ruta, caso === "binario" ? Buffer.from([255, 0, 32]) : "A\n");
++    if (caso === "eol") f.escribir("repo/.git/info/attributes", "otra.md eol=crlf\n");
++    f.escribir("repo/" + config, "original");
++    f.git(f.repo, "add", ruta, config);
++    f.git(f.repo, "commit", "-qm", "base de la entrega");
++    const a = f.tarjeta(1, { extras: caso === "ajena" ? [config] : [config, ruta] });
++    const git = (...args) => f.git(a.worktree, ...args);
++    git("update-index", "--skip-worktree", config);
++    f.escribir("wt1/" + config, "copia privada");
++    git("config", "core.autocrlf", "input");
++    if (caso.startsWith("B/")) {
++      f.escribir("wt1/" + ruta, "B\n");
++      git("add", ruta);
++      assert.equal(git("show", ":" + ruta), "B");
++      assert.equal(git("show", "HEAD:" + ruta), "A");
++    }
++    const skip = caso === "skip";
++    git("update-index", skip ? "--skip-worktree" : "--assume-unchanged", ruta);
++    assert.equal(git("ls-files", "-v", ruta)[0], skip ? "S" : "h");
++    if (caso === "baja") fs.unlinkSync(path.join(a.worktree, ruta));
++    else if (caso === "modo") fs.chmodSync(path.join(a.worktree, ruta), 0o755);
++    else if (caso === "tipo") {
++      fs.unlinkSync(path.join(a.worktree, ruta));
++      fs.symlinkSync("inexistente", path.join(a.worktree, ruta));
++    } else if (caso === "filtro") {
++      git("config", "filter.prueba.smudge", 'touch "$HOME/ejecutado" && cat');
++      f.escribir("repo/.git/info/attributes", "otra.md filter=prueba\n");
++    } else if (caso === "binario") f.escribir("wt1/" + ruta, Buffer.from([254, 0, 32]));
++    else f.escribir("wt1/" + ruta, caso === "CRLF" || caso === "eol" ? "A\r\n" : (caso.split("/")[1] ?? "C") + "\n");
++    f.escribir("informe.json", informeDe());
++    vigilarOperaciones(f);
++    const antes = estadoTarjeta(f, a);
++    const r = f.ejecutar(["integrar", a.id]);
++    if (caso === "B/B" || caso === "eol") {
++      assert.equal(r.status, 0, r.stderr);
++      assert.equal(f.git(f.repo, "show", "main:" + ruta), caso === "eol" ? "A" : "B");
++      assert.equal(f.git(f.repo, "show", "main:" + config), "original");
++      assert.equal(fs.existsSync(a.worktree), false);
++      return;
++    }
++    assert.equal(fs.existsSync(path.join(f.caja, "ejecutado")), false);
++    comprobarRechazo(f, a, r, caso === "filtro" ? /otra\.md.*filtro/ : /cambio local oculto.*otra\.md/, antes.main);
++    assert.equal(fs.existsSync(path.join(f.caja, "operaciones")), false);
++    assert.deepEqual(estadoTarjeta(f, a), antes);
++  });
++}
++
++for (const ruta of [".codex/hooks.json", ".codex/config.toml"]) {
++  for (const caso of ["preparada", "árbol A", "reintento", "commit previo", "solo operativa"]) {
++    test(`configuración listada — ${ruta} — ${caso}`, tiempoIntegracion, (t) => {
++      const f = repositorioTemporal(t);
++      f.escribir("repo/" + ruta, "original");
++      f.git(f.repo, "add", ruta);
++      f.git(f.repo, "commit", "-qm", "configuración del proyecto");
++      const a = f.tarjeta(1, { extras: [ruta] });
++      const git = (...args) => f.git(a.worktree, ...args);
++      const preparar = () => {
++        f.escribir("wt1/" + ruta, "contenido privado");
++        git("add", ruta);
++      };
++      if (caso === "commit previo") preparar();
++      if (caso === "reintento" || caso === "commit previo") {
++        git("add", "src/f1.ts");
++        git("commit", "-qm", "T01-LOTE: incorporar cambio", "-m", "Cuerpo 1.", "-m", "Autor-codigo: codex");
++      }
++      if (caso !== "solo operativa" && caso !== "commit previo") preparar();
++      git("update-index", "--skip-worktree", ruta);
++      f.escribir("wt1/" + ruta, caso === "árbol A" ? "original" : "copia privada");
++      f.escribir("informe.json", informeDe());
++      vigilarOperaciones(f);
++      const antes = estadoTarjeta(f, a);
++      const r = f.ejecutar(["integrar", a.id]);
++      if (caso === "solo operativa") {
++        assert.equal(r.status, 0, r.stderr);
++        assert.equal(f.git(f.repo, "show", "main:" + ruta), "original");
++        assert.equal(fs.existsSync(a.worktree), false);
++        return;
++      }
++      comprobarRechazo(f, a, r, /configuración operativa/, antes.main);
++      assert.ok(r.stderr.includes(ruta), r.stderr);
++      assert.doesNotMatch(r.stderr + r.stdout, /contenido privado|copia privada/);
++      assert.equal(fs.existsSync(path.join(f.caja, "operaciones")), false);
++      assert.deepEqual(estadoTarjeta(f, a), antes);
++    });
++  }
++}
++
++test("configuración listada — alta tardía en el índice final", tiempoIntegracion, (t) => {
++  const f = repositorioTemporal(t);
++  const ruta = ".codex/hooks.json";
++  const a = f.tarjeta(1, { extras: [ruta] });
++  fs.mkdirSync(path.join(a.worktree, ".codex"), { recursive: true });
++  f.escribir("informe.json", informeDe());
++  const antes = estadoTarjeta(f, a);
++  const r = f.ejecutar(["integrar", a.id], { PRUEBA_CONFIG: ruta });
++  comprobarRechazo(f, a, r, /falla el commit.*configuración operativa/);
++  assert.ok(r.stderr.includes(ruta), r.stderr);
++  assert.deepEqual(estadoTarjeta(f, a), {
++    ...antes, locales: {
++      ...antes.locales, [ruta]: { mode: antes.locales["src/f1.ts"].mode, bytes: Buffer.from("tardía\n") },
++    },
++  });
++});
++
++for (const caso of ["pendientes", "mensaje incompatible", "commit fallido", "configuración preparada", "origen ajeno"]) {
++  test("frontera — " + caso, tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    const config = ".codex/config.toml";
++    const hooks = ".codex/hooks.json";
++    const resumen = ".projectmem/summary.md";
++    for (const ruta of [config, hooks]) f.escribir("repo/" + ruta, "original");
++    f.git(f.repo, "add", config, hooks);
++    f.git(f.repo, "commit", "-qm", "configuración del proyecto");
++    const main = f.git(f.repo, "rev-parse", "main");
++    const a = f.tarjeta(1, { extras: ["docs/destino.md"] });
++    const git = (...args) => f.git(a.worktree, ...args);
++    const archivo = (ruta) => path.join(a.worktree, ruta);
++    if (caso === "pendientes" || caso === "mensaje incompatible") {
++      git("add", "src/f1.ts");
++      git("commit", "-qm", "T01-LOTE: incorporar cambio", "-m", "Cuerpo 1.", "-m", "Autor-codigo: codex");
++    }
++    if (caso === "pendientes" || caso === "commit fallido") {
++      f.escribir("wt1/src/f1.ts", "parte preparada");
++      git("add", "src/f1.ts");
++      f.escribir("wt1/src/f1.ts", "parte local");
++    }
++    if (caso === "commit fallido") {
++      f.escribir("repo/.git/hooks/pre-commit", "#!/bin/sh\necho 'rechazo del hook' >&2\nexit 1\n", 0o755);
++    }
++    if (caso === "configuración preparada") {
++      f.escribir("wt1/" + hooks, "preparado");
++      git("add", hooks);
++    }
++    if (caso === "origen ajeno") git("mv", "docs/web/origen.md", "docs/destino.md");
++    git("update-index", "--skip-worktree", config, hooks);
++    git("add", resumen);
++    f.escribir("wt1/" + config, Buffer.from([0xff, 0, 10]));
++    if (caso === "commit fallido") fs.unlinkSync(archivo(hooks));
++    else f.escribir("wt1/" + hooks, "operativo");
++    if (caso === "mensaje incompatible") fs.unlinkSync(archivo(resumen));
++    else f.escribir("wt1/" + resumen, Buffer.from([0xe9, 0, 13, 10]));
++    const antes = estadoTarjeta(f, a);
++    if (caso !== "commit fallido") vigilarOperaciones(f);
++    f.escribir("informe.json", informeDe());
++    const args = caso === "mensaje incompatible" ? ["--autor-claude", "src/f1.ts"] : [];
++    const r = f.ejecutar(["integrar", a.id, ...args]);
++    const motivos = {
++      pendientes: /reintento requiere/,
++      "mensaje incompatible": /reintento requiere/,
++      "commit fallido": /rechazo del hook/,
++      "configuración preparada": /fuera de alcance.*\.codex\/hooks\.json/,
++      "origen ajeno": /fuera de alcance.*docs\/web\/origen\.md/,
++    };
++    comprobarRechazo(f, a, r, motivos[caso], main);
++    if (caso !== "commit fallido") assert.equal(fs.existsSync(path.join(f.caja, "operaciones")), false);
++    assert.deepEqual(estadoTarjeta(f, a), antes);
++  });
++}
++
++test("veto conjunto — configuraciones reservadas y rutas ajenas", tiempoIntegracion, (t) => {
++  const f = repositorioTemporal(t);
++  const reservadas = ["stryker.config.json", "web/stryker.config.json"];
++  const a = f.tarjeta(1, { extras: reservadas });
++  for (const ruta of [...reservadas, "ajena.md", " ajena.md "]) f.escribir("wt1/" + ruta, "{}");
++  const r = f.ejecutar(["integrar", a.id]);
++  comprobarRechazo(f, a, r, /reservado/);
++  assert.match(r.stderr, /fuera de alcance/);
++  for (const ruta of [...reservadas, "ajena.md", " ajena.md "]) assert.ok(r.stderr.includes(JSON.stringify(ruta)), r.stderr);
++});
++
++for (const fase of ["candidatura", "índice", "rebase", "literal"]) {
++  test("identidad — " + fase, tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    const ruta = " nota \uFFFD.md ";
++    const a = f.tarjeta(1, { extras: [ruta] });
++    f.escribir("wt1/" + ruta, "nota");
++    f.escribir("informe.json", informeDe());
++    // Delega en Git salvo una salida -z. Un único byte inválido se confundiría con la ruta autorizada.
++    f.escribir("bin/git", `#!/bin/sh
++if [ "$FASE" = índice ] && [ "$3" = add ]; then touch "$HOME/preparado"; fi
++case "$FASE:$*" in
++  candidatura:*"ls-files --others --exclude-standard -z"|índice:*"diff --name-only --no-renames --cached HEAD -z"|rebase:"-C $HOME/repo diff --name-only --no-renames "*)
++    if [ "$FASE" = índice ] && [ ! -f "$HOME/preparado" ]; then PATH="\${PATH#*:}" exec git "$@"; fi
++    printf ' nota \\377.md \\000'
++    exit 0 ;;
++esac
++PATH="\${PATH#*:}" exec git "$@"
++`, 0o755);
++    const r = f.ejecutar(["integrar", a.id], { FASE: fase });
++    if (fase === "literal") {
++      assert.equal(r.status, 0, r.stderr);
++      assert.equal(f.git(f.repo, "show", "main:" + ruta), "nota");
++    } else {
++      comprobarRechazo(f, a, r, /UTF-8/);
++      assert.ok(!r.stderr.includes(ruta), r.stderr);
++    }
++  });
++}
++
++test("alcance — acepta espacios y cierra la tarjeta", tiempoIntegracion, (t) => {
++  const f = repositorioTemporal(t);
++  const config = ".codex/config.toml";
++  f.escribir("repo/" + config, "original");
++  f.git(f.repo, "add", config);
++  f.git(f.repo, "commit", "-qm", "configuración del proyecto");
++  const ruta = "docs/nota con espacios.md";
++  const a = f.tarjeta(1, { extras: [ruta] });
++  f.git(a.worktree, "update-index", "--skip-worktree", config);
++  f.escribir("wt1/" + config, "copia operativa");
++  f.escribir("wt1/" + ruta, "nota");
++  f.escribir("informe.json", informeDe());
++  const r = f.ejecutar(["integrar", a.id, "--autor-claude", ruta]);
++  assert.equal(r.status, 0, r.stderr);
++  assert.equal(f.git(f.repo, "show", "main:" + ruta), "nota");
++  assert.equal(f.git(f.repo, "show", "main:" + config), "original");
++  assert.equal(fs.existsSync(a.worktree), false);
++});
++
++for (const caso of ["alta", "retirada", "renombrado", "índice", "reintento"]) {
++  test("alcance — " + caso, tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    const a = f.tarjeta(1, { extras: [caso === "renombrado" ? "docs/web/origen.md" : "nota.md"] });
++    const git = (...args) => f.git(a.worktree, ...args);
++    f.escribir("informe.json", informeDe());
++    if (caso === "alta") {
++      f.escribir("wt1/ nota.md", "espacio inicial");
++      f.escribir("wt1/otra.md", "otra");
++    }
++    if (caso === "retirada") fs.unlinkSync(path.join(a.worktree, "docs/web/origen.md"));
++    if (caso === "renombrado") git("mv", "docs/web/origen.md", "docs/destino.md");
++    if (caso === "reintento") {
++      git("add", "src/f1.ts");
++      git("commit", "-qm", "T01-LOTE: incorporar cambio", "-m", "Cuerpo 1.", "-m", "Autor-codigo: codex");
++      f.escribir(a.recibo + "/ENCARGO.md", encargoDe("A", "otra.md"));
++    }
++    if (caso === "índice") {
++      git("add", "src/f1.ts");
++      f.escribir("wt1/src/f1.ts", "parte local");
++    }
++    const head = git("rev-parse", "HEAD");
++    const indice = git("ls-files", "--stage");
++    const r = f.ejecutar(["integrar", a.id, ...(caso === "alta" ? ["--autor-claude", "otra.md"] : [])],
++      { PRUEBA_ALTA: caso === "índice" ? "1" : "" });
++    comprobarRechazo(f, a, r, /fuera de alcance/);
++    const ajenas = { alta: [" nota.md", "otra.md"], retirada: ["docs/web/origen.md"], renombrado: ["docs/destino.md"],
++      índice: ["tardia.md"], reintento: ["src/f1.ts"] };
++    for (const ruta of ajenas[caso]) assert.ok(r.stderr.includes(JSON.stringify(ruta)), r.stderr);
++    assert.equal(git("rev-parse", "HEAD"), head);
++    assert.equal(git("ls-files", "--stage"), indice);
++    if (caso === "índice") {
++      assert.equal(fs.readFileSync(path.join(a.worktree, "src/f1.ts"), "utf8"), "parte local");
++      assert.equal(fs.readFileSync(path.join(a.worktree, ".projectmem/summary.md"), "utf8"), "resumen cambiado\n");
++    }
++  });
++}
++
++for (const caso of ["sin fichero", "ausente", "vacía", "repetida"]) {
++  test("alcance — sección " + caso, tiempoIntegracion, (t) => {
++    const f = repositorioTemporal(t);
++    const a = f.tarjeta(1);
++    const archivo = a.recibo + "/ENCARGO.md";
++    const titulo = "## Archivos que puedes tocar";
++    if (caso === "sin fichero") fs.unlinkSync(path.join(f.caja, archivo));
++    else f.escribir(archivo, { ausente: "## Tests", vacía: titulo + "\n-\n## Tests\nsrc/f1.ts",
++      repetida: titulo + "\nsrc/f1.ts\n" + titulo + "\notra.md" }[caso]);
++    f.escribir("informe.json", informeDe());
++    comprobarRechazo(f, a, f.ejecutar(["integrar", a.id]), /ENCARGO\.md/);
++    assert.equal(f.git(f.repo, "rev-parse", a.rama), f.base);
++  });
++}
++
++test("alcance — segunda tarjeta inválida antes de preparar la primera", tiempoIntegracion, (t) => {
++  const f = repositorioTemporal(t);
++  const a = f.tarjeta(1);
++  const b = f.tarjeta(2);
++  f.escribir("informe.json", informeDe());
++  f.escribir("wt2/extra.md", "extra");
++  comprobarRechazo(f, b, f.ejecutar(["integrar", a.id, b.id]), /extra\.md/);
++  for (const tarjeta of [a, b]) {
++    assert.equal(f.git(f.repo, "rev-parse", tarjeta.rama), f.base);
++    assert.equal(f.git(tarjeta.worktree, "diff", "--cached"), "");
++    assert.equal(fs.readFileSync(path.join(tarjeta.worktree, ".projectmem/summary.md"), "utf8"), "resumen cambiado\n");
++  }
++});
++
++test("alcance — el rebase sigue un renombrado de main a una ruta ajena", tiempoIntegracion, (t) => {
++  const f = repositorioTemporal(t);
++  const a = f.tarjeta(1, { extras: ["docs/web/origen.md"] });
++  f.escribir("informe.json", informeDe());
++  f.escribir("wt1/docs/web/origen.md", "cambio local\n");
++  f.git(f.repo, "mv", "docs/web/origen.md", "docs/ajena.md");
++  f.git(f.repo, "commit", "-qm", "renombrar");
++  const main = f.git(f.repo, "rev-parse", "main");
++  comprobarRechazo(f, a, f.ejecutar(["integrar", a.id]), /docs\/ajena\.md/, main);
++  assert.equal(f.git(a.worktree, "show", "HEAD:docs/ajena.md"), "cambio local");
++  assert.equal(f.git(a.worktree, "status", "--porcelain"), "");
++});
++
+ for (const escenario of ["éxito", "falla verificar", "puntuación insuficiente", "mensaje inválido", "revisión ausente", "conflicto"]) {
+-  test(`integrar dos tarjetas — ${escenario}`, (t) => {
++  test(`integrar dos tarjetas — ${escenario}`, tiempoIntegracion, (t) => {
+     const f = repositorioTemporal(t);
+     const una = f.tarjeta(1);
+     const dos = f.tarjeta(2, { asunto: escenario === "mensaje inválido" ? "asunto inválido" : undefined,
+-      revision: escenario !== "revisión ausente" });
++      revision: escenario !== "revisión ausente", extras: escenario === "conflicto" ? ["src/f1.ts"] : [] });
+     if (escenario === "conflicto") f.escribir("wt2/src/f1.ts", "export const valor1 = 999;\n");
+     f.escribir("informe.json", informeDe(escenario === "puntuación insuficiente" ? "NoCoverage" : undefined));
+     const args = ["integrar", una.id, dos.id, "--autor-claude", "src/f1.ts,src/f2.ts"];
+@@ -304,6 +800,7 @@ for (const porSenal of [false, true]) {
+   test(`lanzar corta ${corte} al hijo, al bróker y a su nieto resistente`, { timeout: 15_000 }, async (t) => {
+     const f = repositorioTemporal(t);
+     const { id, worktree, recibo } = f.tarjeta(1);
++    f.escribir(recibo + "/ENCARGO.md", encargoBueno);
+     const plugin = ".claude/plugins/cache/openai-codex/codex/1.0.0/scripts";
+     f.escribir("bin/codex", "#!/bin/sh\necho '" + MCP_AISLADO + "'\n", 0o755);
+     f.escribir(`${plugin}/lib/broker-lifecycle.mjs`, `import fs from 'node:fs';
+@@ -373,9 +870,9 @@ setInterval(() => {}, 1000);
+ }
+ 
+ for (const caso of ["documental", "sin puntuaciones", "con puntuaciones", "recibo modificado"]) {
+-  test(`integrar T51 — ${caso}`, (t) => {
++  test(`integrar T51 — ${caso}`, tiempoIntegracion, (t) => {
+     const f = repositorioTemporal(t);
+-    const una = f.tarjeta(1);
++    const una = f.tarjeta(1, { extras: ["docs/nota.md"] });
+     let ruta = "src/f1.ts";
+     if (caso === "documental") {
+       fs.unlinkSync(path.join(una.worktree, ruta));
+@@ -629,10 +1126,10 @@ test("lanzar prepara solo las tres variables web en el worktree sin revelarlas",
+ });
+ 
+ for (const soloWeb of [true, false]) {
+-  test("integrar sin mutation.json " + (soloWeb ? "acepta solo web" : "protege el núcleo"), (t) => {
++  test("integrar sin mutation.json " + (soloWeb ? "acepta solo web" : "protege el núcleo"), tiempoIntegracion, (t) => {
+     const f = repositorioTemporal(t);
+-    const a = f.tarjeta(1);
+     const ruta = "web/lib/chat/x.ts";
++    const a = f.tarjeta(1, { extras: [ruta] });
+     f.escribir("wt1/" + ruta, "export {};");
+     f.escribir("web.json", JSON.stringify({ files: { "lib/chat/x.ts": { mutants: [{ status: "Killed" }] } } }));
+     if (soloWeb) fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
+@@ -704,7 +1201,7 @@ test("Stop lee las tandas, el bloqueo y la revisión del recibo en disco", (t) =
+   assert.equal(cierre(), "");
+ });
+ 
+-test("integrar libera el bloqueo también al salir por falta de recibo", (t) => {
++test("integrar libera el bloqueo también al salir por falta de recibo", tiempoIntegracion, (t) => {
+   const f = repositorioTemporal(t);
+   const r = f.ejecutar(["integrar", "T00"]);
+   assert.match(r.stderr, /no hay recibo/);
+@@ -712,10 +1209,10 @@ test("integrar libera el bloqueo también al salir por falta de recibo", (t) =>
+ });
+ 
+ for (const mixto of [false, true]) {
+-  test(`integrar bloquea una web bajo el 85 % (mixto: ${mixto}) y puntuar-web reutiliza la punta`, (t) => {
++  test(`integrar bloquea una web bajo el 85 % (mixto: ${mixto}) y puntuar-web reutiliza la punta`, tiempoIntegracion, (t) => {
+     const f = repositorioTemporal(t);
+-    const a = f.tarjeta(1);
+     const ruta = "web/lib/chat/x.ts";
++    const a = f.tarjeta(1, { extras: [ruta] });
+     if (!mixto) fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
+     f.escribir("wt1/" + ruta, "export {};");
+     f.escribir("informe.json", informeDe());
+@@ -734,7 +1231,7 @@ for (const mixto of [false, true]) {
+ }
+ 
+ for (const config of ["stryker.config.json", "web/stryker.config.json"]) {
+-  test("integrar rechaza cambios reales a " + config, (t) => {
++  test("integrar rechaza cambios reales a " + config, tiempoIntegracion, (t) => {
+     const f = repositorioTemporal(t);
+     const a = f.tarjeta(1);
+     f.escribir("wt1/" + config, '{"mutate":[]}');
+@@ -756,9 +1253,9 @@ test("puntuar-web distingue una ruta excluida de una ruta inexistente en HEAD",
+   assert.ok(!fs.existsSync(path.join(f.caja, "pasadas")));
+ });
+ 
+-test("sin informe nuevo la puerta web falla incluso si la punta trae un informe antiguo", (t) => {
++test("sin informe nuevo la puerta web falla incluso si la punta trae un informe antiguo", tiempoIntegracion, (t) => {
+   const f = repositorioTemporal(t);
+-  const a = f.tarjeta(1);
++  const a = f.tarjeta(1, { extras: ["web/lib/chat/x.ts", "web/reports/mutation/mutation.json"] });
+   fs.unlinkSync(path.join(a.worktree, "src/f1.ts"));
+   f.escribir("wt1/web/lib/chat/x.ts", "export {};");
+   f.escribir("wt1/web/reports/mutation/mutation.json", '{"files":{"lib/chat/x.ts":{"mutants":[]}}}');
