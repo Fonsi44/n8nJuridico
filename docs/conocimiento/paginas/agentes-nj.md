@@ -25,6 +25,11 @@ actualizado: 2026-12-18
   - Conservan `Bash` para reproducir lo revisado, así que no escribir en el repo depende de su instrucción.
   - nj-auditoria audita también a Claude y lo declara (propietario, 18/12).
 - **nj-publicacion:** solo `Read`, `Grep` y `Glob`. Dictamina el expediente de un push y nunca empuja.
+- **Tres más, aprobados por el propietario el 18/12 (23:27):**
+  - **nj-herramientas** (Sonnet): `herramientas/`, ganchos, `lefthook.yml` y `.claude/settings.json`, con TDD en su worktree; relajar un control exige el visto bueno del propietario.
+  - **nj-terna** (Sonnet): ficha, comprobación previa, ensayo en seco de toda la cadena de lectores con un lote de la misma configuración, y lectura con la regla. No lanza `pnpm eval`.
+  - **nj-d33** (**Opus**): la auditoría diaria D33, en solo lectura, en lugar de `auditar-claude.mjs diaria` por la CLI de claude.
+- **Advisor (propietario, 18/12):** una sola consulta por tarea, con todo junto; nadie repite la consulta que otro agente ya hizo.
 
 ## Cómo se lanzan
 - Con la herramienta Agent: `subagent_type: nj-<papel>`, `model: 'sonnet'` (D29) y un briefing que nombra sus skills
