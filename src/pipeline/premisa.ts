@@ -39,21 +39,31 @@ export function cifras(texto: string): string[] {
 const unidad = (cifra: string) => cifra.slice(cifra.indexOf(' ') + 1);
 
 // Marcadores de confirmación al principio de la línea, con su signo. «Si,» sin tilde es un condicional.
-const CONFIRMACION = /^(?:Sí, la premisa es (?:correcta|cierta|exacta)|La premisa es (?:correcta|cierta|exacta)|Es (?:correcto|cierto|exacto)|Así es|Efectivamente|Sí)[:,.]\s*/u;
+const CONFIRMACION = /^(?:Sí, la premisa es (?:correcta|cierta|exacta)|La premisa es (?:correcta|cierta|exacta)|Es (?:correcto|cierto|exacto)|Correcto|Cierto|Exacto|Así es|Efectivamente|Sí)[:,.]\s*/u;
 
 /**
- * Quita el marcador de confirmación si la pregunta trae una cifra con unidad que las citas de la línea no contienen
- * y esas citas traen otra cifra de la misma unidad. Si no, devuelve la línea igual.
+ * Las citas contradicen la pregunta si, en alguna unidad, la pregunta trae cifras, las citas también y no comparten
+ * ninguna. Con «Llevo 3 años… ¿son cinco años?» y una cita de cinco años, la cifra incidental no dispara.
+ */
+function contradice(pregunta: string, linea: string): boolean {
+  const citadas = cifras(Array.from(linea.matchAll(/«([^»]*)»/gu), ([, cita]) => cita).join(' '));
+  const preguntadas = cifras(pregunta);
+  return preguntadas.some(cifra => citadas.some(citada => unidad(citada) === unidad(cifra))
+    && !preguntadas.some(otra => unidad(otra) === unidad(cifra) && citadas.includes(otra)));
+}
+
+/**
+ * Quita el marcador de confirmación, y los que le sigan («Sí, es correcto:»), si la pregunta trae una cifra con
+ * unidad que las citas de la línea contradicen. Si no, devuelve la línea igual.
  */
 export function quitarConfirmacionContradicha(pregunta: string, linea: string): string {
-  const marcador = CONFIRMACION.exec(linea);
-  if (!marcador) return linea;
-  const citadas = cifras(Array.from(linea.matchAll(/«([^»]*)»/gu), ([, cita]) => cita).join(' '));
-  const contradicha = cifras(pregunta).some(cifra => !citadas.includes(cifra)
-    && citadas.some(citada => unidad(citada) === unidad(cifra)));
-  if (!contradicha) return linea;
-  const resto = linea.slice(marcador[0].length);
-  return resto.charAt(0).toLocaleUpperCase('es') + resto.slice(1);
+  if (!CONFIRMACION.test(linea) || !contradice(pregunta, linea)) return linea;
+  let resto = linea;
+  for (let marcador = CONFIRMACION.exec(resto); marcador; marcador = CONFIRMACION.exec(resto)) {
+    const siguiente = resto.slice(marcador[0].length);
+    resto = siguiente.charAt(0).toLocaleUpperCase('es') + siguiente.slice(1);
+  }
+  return resto;
 }
 
 /** Aplica la regla a cada frase aprobada y rehace el texto final con ellas, como lo compone el auditor. */
