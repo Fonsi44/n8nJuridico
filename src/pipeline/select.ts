@@ -42,7 +42,46 @@ function textAtDate(block: Block, refDate: IsoDate): string {
   return versionEnFecha(block.versions, refDate)?.text.toLowerCase() ?? '';
 }
 
-export function selectBlocks(blocks: Block[], plan: SearchPlan, question: string, refDate: IsoDate, max: number): Block[] {
+/** Variantes de puntuación para la reejecución sin API. Apagadas por defecto: sin ellas la selección no cambia. */
+export interface PuntuacionSeleccion {
+  /** B: dentro de la norma, pesa cada término por log(bloques / bloques que lo contienen). Reordena, no descarta. */
+  descontarComunes?: boolean;
+  /** A: un término casa si cada palabra de contenido aparece como palabra, en singular o plural, sin tildes. */
+  porPalabras?: boolean;
+}
+
+const PALABRAS_VACIAS = new Set(['del', 'las', 'los', 'por', 'para', 'con', 'sin', 'que', 'una', 'unos', 'unas', 'sus', 'les']);
+
+function palabras(texto: string): string[] {
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** La palabra y sus formas sin la -s o la -es final, si queda una raíz de al menos tres letras. */
+function formas(palabra: string): string[] {
+  return [palabra, ...['s', 'es'].flatMap(fin =>
+    palabra.endsWith(fin) && palabra.length - fin.length >= 3 ? [palabra.slice(0, -fin.length)] : [])];
+}
+
+function casarLiteral(texto: string) {
+  return (termino: string) => texto.includes(termino);
+}
+
+function casarPorPalabras(texto: string) {
+  const presentes = new Set(palabras(texto).flatMap(formas));
+  return (termino: string) => {
+    const contenido = palabras(termino).filter(p => p.length >= 3 && !PALABRAS_VACIAS.has(p));
+    if (contenido.length === 0) return texto.includes(termino);
+    return contenido.every(p => formas(p).some(forma => presentes.has(forma)));
+  };
+}
+
+function pesos(casados: readonly { casa: readonly boolean[] }[], terms: readonly string[], descontar: boolean): number[] {
+  return terms.map((_, i) => descontar ? Math.log(casados.length / casados.filter(({ casa }) => casa[i]).length) : 1);
+}
+
+export function selectBlocks(
+  blocks: Block[], plan: SearchPlan, question: string, refDate: IsoDate, max: number, puntuacion: PuntuacionSeleccion = {},
+): Block[] {
   if (max <= 0) return [];
   const eligible = blocks.filter(({ blockId }) => blockId !== 'preambulo' && blockId !== 'firma');
   const explicit = articleNumbers(question);
@@ -50,12 +89,16 @@ export function selectBlocks(blocks: Block[], plan: SearchPlan, question: string
   if (numbers.size > 0) return eligible.filter(block => matchesArticle(block, numbers)).slice(0, max);
 
   const terms = [...new Set(plan.keyTerms.map(term => term.trim().toLowerCase()).filter(Boolean))];
-  return eligible.map(block => {
-    const text = textAtDate(block, refDate);
-    return { block, score: terms.filter(term => text.includes(term)).length };
-  })
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score)
+  const casar = puntuacion.porPalabras ? casarPorPalabras : casarLiteral;
+  const casados = eligible.map(block => ({ block, casa: terms.map(casar(textAtDate(block, refDate))) }));
+  const peso = pesos(casados, terms, puntuacion.descontarComunes === true);
+  return casados.map(({ block, casa }) => ({
+    block,
+    cuenta: casa.filter(Boolean).length,
+    score: peso.reduce((total, p, i) => casa[i] ? total + p : total, 0),
+  }))
+    .filter(({ cuenta }) => cuenta > 0)
+    .sort((a, b) => b.score - a.score || b.cuenta - a.cuenta)
     .slice(0, max)
     .map(({ block }) => block);
 }

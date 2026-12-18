@@ -101,3 +101,84 @@ test('no confunde números sin mención de artículo y admite un máximo vacío'
   expect(select(blocks, '¿art. 9?', ['vivienda'], 0)).toEqual([]);
   expect(select(blocks, '¿Vivienda?', ['vivienda'], -1)).toEqual([]);
 });
+
+function puntuar(blocks: Block[], keyTerms: string[], puntuacion?: Parameters<typeof selectBlocks>[5], max = 8) {
+  return selectBlocks(blocks, { ...defaultPlan('', date), keyTerms }, '', date, max, puntuacion)
+    .map(({ blockId }) => blockId);
+}
+
+test('descontarComunes antepone el término raro de la norma al que repiten casi todos sus bloques', () => {
+  const blocks = [
+    block('x1', '', version('Ley de arrendamientos urbanos: vivienda')),
+    block('x2', '', version('arrendamientos urbanos, vivienda')),
+    block('oro', '', version('Derecho de adquisición preferente')),
+    block('x3', '', version('Arrendamientos urbanos')),
+    block('x4', '', version('Objeto')),
+  ];
+  const terms = ['arrendamientos urbanos', 'vivienda', 'adquisición preferente'];
+  expect(puntuar(blocks, terms, undefined, 2)).toEqual(['x1', 'x2']);
+  expect(puntuar(blocks, terms, {}, 2)).toEqual(['x1', 'x2']);
+  expect(puntuar(blocks, terms, { descontarComunes: false }, 2)).toEqual(['x1', 'x2']);
+  expect(puntuar(blocks, terms, { descontarComunes: true }, 2)).toEqual(['oro', 'x1']);
+  expect(puntuar(blocks, terms, { descontarComunes: true })).toEqual(['oro', 'x1', 'x2', 'x3']);
+});
+
+test('descontarComunes reordena sin descartar y empata por número de términos y orden de la norma', () => {
+  const blocks = [
+    block('a1', '', version('ley')),
+    block('a2', '', version('ley y fianza')),
+    block('a3', '', version('ley')),
+    block('a4', '', version('ley, plazo y renta')),
+    block('a5', '', version('ley y plazo')),
+  ];
+  expect(puntuar(blocks, ['ley', 'fianza', 'plazo', 'renta'], { descontarComunes: true }))
+    .toEqual(['a4', 'a2', 'a5', 'a1', 'a3']);
+  expect(puntuar(blocks, ['ley', 'fianza', 'plazo', 'renta'])).toEqual(['a4', 'a2', 'a5', 'a1', 'a3']);
+  expect(puntuar(blocks, ['ley'], { descontarComunes: true })).toEqual(['a1', 'a2', 'a3', 'a4', 'a5']);
+});
+
+test('porPalabras casa cada palabra de contenido en singular o plural, sin tildes ni mayúsculas', () => {
+  const oro = block('oro', '', version('Los DERECHOS de acceso, rectificación y supresión podrán ejercerse por representante'));
+  const intereses = block('int', '', version('Los intereses de demora y tres meses'));
+  const otro = block('otro', '', version('Objeto de la ley'));
+  const blocks = [otro, oro, intereses];
+  const terms = ['derecho de acceso', 'Derecho de Rectificacion'];
+  expect(puntuar(blocks, terms)).toEqual([]);
+  expect(puntuar(blocks, terms, { porPalabras: true })).toEqual(['oro']);
+  expect(puntuar(blocks, ['interés de demora'], { porPalabras: true })).toEqual(['int']);
+  expect(puntuar(blocks, ['mes'], { porPalabras: true })).toEqual(['int']);
+  expect(puntuar(blocks, ['acceso supresión'], { porPalabras: true })).toEqual(['oro']);
+});
+
+test('porPalabras compara palabras enteras y deja la coincidencia literal a los términos sin contenido', () => {
+  const contacto = block('c', '', version('Datos de contacto. Me consta'));
+  const renta = block('r', '', version('Plazo de la renta'));
+  const blocks = [contacto, renta];
+  expect(puntuar(blocks, ['acto'])).toEqual(['c']);
+  expect(puntuar(blocks, ['acto'], { porPalabras: true })).toEqual([]);
+  expect(puntuar(blocks, ['mes'], { porPalabras: true })).toEqual([]);
+  expect(puntuar(blocks, ['de la'], { porPalabras: true })).toEqual(['r']);
+  expect(puntuar(blocks, ['renta del plazo'], { porPalabras: true })).toEqual(['r']);
+});
+
+test('las dos variantes juntas cuentan la frecuencia con la misma coincidencia por palabras', () => {
+  const blocks = [
+    block('x1', '', version('Arrendamiento urbano de vivienda')),
+    block('x2', '', version('arrendamientos urbanos, vivienda')),
+    block('oro', '', version('Los derechos de adquisición preferente')),
+    block('x3', '', version('arrendamientos urbanos')),
+  ];
+  const terms = ['arrendamientos urbanos', 'vivienda', 'derecho de adquisición preferente'];
+  expect(puntuar(blocks, terms, { porPalabras: true }, 2)).toEqual(['x1', 'x2']);
+  expect(puntuar(blocks, terms, { descontarComunes: true }, 2)).toEqual(['x2', 'x1']);
+  expect(puntuar(blocks, terms, { porPalabras: true, descontarComunes: true }, 2)).toEqual(['oro', 'x1']);
+});
+
+test('las variantes no tocan la vía de números de artículo', () => {
+  const nueve = block('a9', 'Artículo 9', version('objeto'));
+  const otro = block('a1', 'Artículo 1', version('plazo mínimo de la vivienda'));
+  const plan = { ...defaultPlan('artículo 9', date), keyTerms: ['vivienda'] };
+  for (const puntuacion of [undefined, { porPalabras: true, descontarComunes: true }]) {
+    expect(selectBlocks([otro, nueve], plan, '¿Qué dice el artículo 9?', date, 8, puntuacion)).toEqual([nueve]);
+  }
+});
