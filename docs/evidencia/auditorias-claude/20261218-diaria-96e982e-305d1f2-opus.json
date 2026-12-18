@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "desde": "96e982e31941b6b84e1ad05807c5c0272ad124cb",
+  "hasta": "305d1f25908d93805c1f7ff5eaa08a4d06848e19",
+  "head": "1fc092ad9bcc1390418ad41529217f0c898697ac",
+  "commits": [
+    "27fc07ca8172e17830bcf727ebb96f75a449c209",
+    "a7cbd5a5d9622a3444062cf9ff0a32dec3738126",
+    "b040530dcf0c21a813cc9e14f9292066bb67f586",
+    "6d592d9d620f5a57b991bfc9bba60ea1f8c2b639",
+    "72e990ccac2ddda2f497c71362b7edf8f1c8d4d9",
+    "9f21306838666f1ab7bc7cfbd0f53173cecc516c",
+    "cf0752f168fee57988a32e74aacbaf3a3bc67361",
+    "bbcb94870813f9ad18cdca4fc0385e3dd7c5d689",
+    "46b3f28a4be58fe1d392ed22d47253a38920fb12",
+    "d3afd5147a111757e9b8d40177cea48eca025ec6",
+    "4a431cf476fe6b83dc7ea96f8a34fad5b99ee1e1",
+    "ffed5ff6c79edb2abd8fe2ed903b26639ed92886",
+    "cb21e100a59c533ba85d4c9a77662dcb69c68fdc",
+    "dc320851af33adb676f455765345a7f62b799cdd",
+    "305d1f25908d93805c1f7ff5eaa08a4d06848e19"
+  ],
+  "arreglos": [],
+  "noLeidos": {
+    "27fc07ca8172e17830bcf727ebb96f75a449c209": [
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASE/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-RETIRADASE/codex_salida.log"
+    ],
+    "a7cbd5a5d9622a3444062cf9ff0a32dec3738126": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASUB/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASUB/codex_salida.log"
+    ],
+    "b040530dcf0c21a813cc9e14f9292066bb67f586": [
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASUC/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-PALANCASUC/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-VERIFICADORD/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-VERIFICADORD/codex_salida.log"
+    ],
+    "9f21306838666f1ab7bc7cfbd0f53173cecc516c": [
+      "eval/resultados/2026-12-17T06-16-58.430Z-a77caa3b-42a4-4642-91b9-0662eca04d4c-r1.json"
+    ],
+    "cb21e100a59c533ba85d4c9a77662dcb69c68fdc": [
+      "eval/resultados/2026-12-17T06-55-28.431Z-75c99080-d6e1-497c-9d69-be940db1cdc0-r1.json",
+      "eval/resultados/2026-12-17T06-55-28.431Z-75c99080-d6e1-497c-9d69-be940db1cdc0-r2.json",
+      "eval/resultados/2026-12-17T06-55-28.431Z-75c99080-d6e1-497c-9d69-be940db1cdc0-r3.json"
+    ]
+  },
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 50,
+      "outputTokens": 19537,
+      "cacheReadInputTokens": 3550720,
+      "cacheCreationInputTokens": 195611,
+      "webSearchRequests": 0,
+      "costUSD": 2.656303,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 11549,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 192388,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-fable-5-2": {
+      "inputTokens": 182374,
+      "outputTokens": 30404,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 2.6751519999999998,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "53fbc006b1f931de2c4543731783cacf1998b3dd6b2d68d267c2e6565cc52042",
+  "motivo": null,
+  "registradas": [
+    "389a1efa8a3b2f81",
+    "e7340ea5cce5b24d",
+    "f1c6542df408a9c8",
+    "566b2075cc144603",
+    "ea89982a4620d8a7",
+    "0b826100ff424f9d",
+    "9079013f2d88b566",
+    "3ad4be1c7054c464",
+    "442deba0fa133706"
+  ],
+  "enCurso": null
+}

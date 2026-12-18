@@ -1,0 +1,3 @@
+# #0346 P3 D33 bbcb948: la evidencia de los cinco falsos positivos depende de una sonda en tmp_codex, que está en .gitignore y no se puede reproducir (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-96e982e-305d1f2-opus.md) [d33 9079013f2d88b566]
+
+- 2026-12-18T16:07:20Z `issue`: P3 D33 bbcb948: la evidencia de los cinco falsos positivos depende de una sonda en tmp_codex, que está en .gitignore y no se puede reproducir (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-96e982e-305d1f2-opus.md) [d33 9079013f2d88b566] [docs/evidencia/2026-12-16-medicion-diagnostica.md:256]

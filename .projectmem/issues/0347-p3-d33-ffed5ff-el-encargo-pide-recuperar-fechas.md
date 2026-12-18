@@ -1,0 +1,3 @@
+# #0347 P3 D33 ffed5ff: el encargo pide recuperar fechas que tests/eval/bateria.test.ts:27-38 exige nulas, y ese test no está entre los archivos permitidos (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-96e982e-305d1f2-opus.md) [d33 3ad4be1c7054c464]
+
+- 2026-12-18T16:07:20Z `issue`: P3 D33 ffed5ff: el encargo pide recuperar fechas que tests/eval/bateria.test.ts:27-38 exige nulas, y ese test no está entre los archivos permitidos (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-96e982e-305d1f2-opus.md) [d33 3ad4be1c7054c464] [docs/encargos/RECIBOS/20261217_F4-FECHAPRECISAR/ENCARGO.md:27]

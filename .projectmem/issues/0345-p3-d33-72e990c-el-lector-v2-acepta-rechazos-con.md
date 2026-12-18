@@ -1,0 +1,3 @@
+# #0345 P3 D33 72e990c: el lector v2 acepta rechazos con recuento sin prueba versionada; las 8 pruebas verdes citadas no están en el repo (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-96e982e-305d1f2-opus.md) [d33 0b826100ff424f9d]
+
+- 2026-12-18T16:07:20Z `issue`: P3 D33 72e990c: el lector v2 acepta rechazos con recuento sin prueba versionada; las 8 pruebas verdes citadas no están en el repo (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-96e982e-305d1f2-opus.md) [d33 0b826100ff424f9d] [docs/evidencia/2026-12-17-lectores/retiradas-individual.py:28]
