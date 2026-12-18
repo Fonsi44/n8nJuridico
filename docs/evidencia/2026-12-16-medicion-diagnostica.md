@@ -1254,3 +1254,20 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   excepción a D34 que concede el propietario (`evt_0860fd17d2e34c9883f1`); la firma de HECHOPREGUNTA en 2 de 3 la lee un lector
   sellado; se lanza con la cola vacía y la carga registrada. Estaba mal que el informe no guardara el mensaje: sí guarda `text`
   (`eval/run.ts:574`). nj-calidad: «apta para comitear y lanzar», con 4 P3.
+
+## Relanzamiento de la terna 1 (18/12, noche, antes de lanzarla y sin datos de la terna)
+
+- **El lanzamiento anterior no es una terna.** OpenClaw la lanzó a las 20:37 sobre `02b51925` y se paró a las 20:43 por un
+  SIGINT, por orden del propietario («paralo todo»), a mitad de la réplica 1. No dejó informes ni archivos `.pendiente`, y
+  nadie leyó nada de ella (`tmp_codex/mesas-claude/enlace/ESTADO-FINAL-OPENCLAW.md`, apartado 1). No se invalidó por un
+  error técnico: no consume la «repetición única» de una réplica inválida ni ninguna de las 3 ternas del tope de la regla.
+  Se relanza entera, con la regla sin cambios (sha256 `4e3db959…`, comprobado ahora) y los 13 lectores con su sello.
+- **Base de reservas retenidas: 9, no 8.** La guarda «ninguna reserva de gasto retenida nueva» se cuenta desde 9 filas
+  (0,0279 €): las 8 de `e975eb40` (de 12:06 a 13:49) y una de las 20:43:30, la del SIGINT. Orden:
+  `node_modules/.bin/tsx --env-file=.env.local tmp_codex/salidas/terna1b/reservas.mts` (fecha y `micros` de cada fila).
+- **Gasto previsto:** unos 0,57 € (la base `07cd1ca1` costó 0,571 €). Van 13,16 € de un tope de 50 € (D3): `llm_spend` tiene
+  19.522 filas y 13,1564 € (`tmp_codex/salidas/terna1b/filas.mts`, misma orden con `tsx --env-file=.env.local`).
+- **Condiciones comprobadas antes del commit:** la guarda del diff da `src/pipeline/hecho.ts` y `src/pipeline/run.ts`;
+  concurrencia 1 (valor por defecto de `opcionesEval`, sin variable de entorno que la cambie); cola de `pesado.mjs` vacía;
+  corriente conectada y tapa abierta. La carga justo antes de lanzar y al acabar queda en `tmp_codex/salidas/terna1b/` y se
+  comitea con los informes. Lanza Dirección, la sesión de Claude Code que coordina desde el 18/12 por la noche.
