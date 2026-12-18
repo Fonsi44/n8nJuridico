@@ -45,6 +45,16 @@ describe('hechoConvertidoEnDeber: casos nombrados', () => {
     ['Para ese contrato, dime qué día ingresó el propietario la fianza.', '¿Debe el propietario depositar la fianza?'],
     // sin pregunta o sin autónoma
     ['Firmaron todos.', '¿Deben firmar?'],
+    // P2-1 de la revisora: si el usuario ya pregunta por el deber, la autónoma de deber no cambia lo preguntado
+    ['¿Firmaron las cuentas? Si no, ¿deben firmarlas?', '¿Deben firmar los administradores las cuentas anuales?'],
+    ['¿Se celebró la junta sin convocatoria? ¿Puede impugnarse?', '¿Puede impugnarse una junta celebrada sin convocatoria?'],
+    // P3: hechos de la norma (vigencia, publicación, derogación) aunque la autónoma pregunte por la validez
+    ['¿Entró en vigor la reforma de 2019?', '¿Es válida hoy la reforma de 2019 de la Ley de Arrendamientos Urbanos?'],
+    ['¿Se publicó la reforma en el BOE?', '¿Es válida la reforma publicada en el BOE?'],
+    ['¿Se derogó el artículo 9?', '¿Es válido todavía el artículo 9?'],
+    ['¿Se modificó el artículo 38 en 2023?', '¿Puede aplicarse el artículo 38 modificado?'],
+    ['¿Entraron en vigor las dos reformas?', '¿Es válida la última reforma?'],
+    ['¿Se promulgó la ley en 2015?', '¿Es válida la ley de 2015?'],
     // «¿Cómo…», «¿Dónde…» o «¿Cuándo…» no son verbos en pasado aunque lleven tilde
     ['¿Cómo se firman las cuentas anuales?', '¿Deben firmar todos los administradores las cuentas?'],
     ['¿Cuándo se firman las cuentas?', '¿Deben firmarse las cuentas en un plazo?'],
