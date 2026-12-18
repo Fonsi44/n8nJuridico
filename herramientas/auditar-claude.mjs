@@ -9,7 +9,8 @@
 //      D33 «Opus por la CLI»: audita un tramo de los
 //      commits de Claude pendientes desde AUDITADO_HASTA y deja el dictamen en tmp_codex/salidas/auditoria-d33/; no
 //      escribe en el repo. Sale con 1 si el dictamen no vale o tiene un P1
-//      node herramientas/auditar-claude.mjs avanzar --dictamen <ruta.json>   comprueba el dictamen, registra en pjm cada
+//      node herramientas/auditar-claude.mjs avanzar --dictamen <ruta.json> --explicacion-leida   comprueba el dictamen,
+//      muestra los avisos de su explicación y, solo con --explicacion-leida, registra en pjm cada
 //      P2 y P3 y avanza AUDITADO_HASTA hasta el final del tramo; sin ningún P1, o no avanza
 // Informe en docs/evidencia/auditorias-claude/. Sale con 1 si hay un P1, si falta el veredicto o si Claude falla:
 // entonces no se hace push y se abre una reparación. Claude corre fuera del repo (sin sus ganchos) y solo puede leer.
@@ -23,7 +24,7 @@ import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { argumentosClaude, directorioFueraDe, elegirCommits, instruccionPeticion, instruccionRevisor,
   instruccionTanda, leerRespuesta, leerSalidaJson, leerVeredicto, nombreLibre, recortarAnexo, referenciasCitadas,
   cuerpoDictamen, documentoDictamen, elegirTramo, incidenciasPjm, instruccionDiaria, leerDictamen, opcionesTramo,
-  opusAcreditado, verificarDictamen, decidirCopia, esNoLeido, pathspecLectura, componerAnexo,
+  opusAcreditado, verificarDictamen, decidirCopia, avisosExplicacion, esNoLeido, pathspecLectura, componerAnexo,
   MAX_ANEXO_DIARIA } from "./lib/auditar-claude.mjs";
 import { commitsDelRango, escribirMarca, esAncestro, integracionActiva, leerMarcaAuditoria,
   pendientesDeAuditar } from "./lib/auditoria.mjs";
@@ -235,7 +236,7 @@ function diaria(args) {
 /** Avanza la marca con un dictamen de `diaria`: antes, cada P2 y P3 a projectmem, sin repetir los ya registrados. */
 function avanzar(args) {
   const i = args.indexOf("--dictamen");
-  if (i < 0 || !args[i + 1]) salir(2, "uso: avanzar --dictamen <ruta.json>");
+  if (i < 0 || !args[i + 1]) salir(2, "uso: avanzar --dictamen <ruta.json> --explicacion-leida");
   if (integracionActiva(RAIZ)) salir(2, "integrar en curso: espera a que termine antes de avanzar la marca");
   // Un solo avanzar a la vez: dos con el mismo dictamen registrarían dos veces en pjm (P2-2 de la revisora).
   fs.mkdirSync(SALIDA_DIARIA, { recursive: true });
@@ -260,6 +261,10 @@ function avanzar(args) {
   const pendientes = hastaEnHead ? pendientesDeAuditar(commitsDelRango(RAIZ, marca, hasta)).pendientes.map((c) => c.hash) : [];
   const v = verificarDictamen(meta, texto, { marca, pendientes, hastaEnHead, sha256Texto: huella(texto) });
   if (!v.valido) salir(1, `FALLO (${v.motivo})  la marca no avanza`);
+  // La explicación no se analiza: alguien debe leerla antes de mover la marca (P2-1 de la revisora, 18/12).
+  console.log(`Dictamen: ${path.relative(RAIZ, rutaMd)}`);
+  for (const aviso of avisosExplicacion(texto)) console.log(`Aviso: la explicación nombra un nivel: ${aviso}`);
+  if (!args.includes("--explicacion-leida")) salir(2, "lee la explicación y repite con --explicacion-leida; la marca no avanza");
   // La evidencia queda versionada antes de citarla en pjm y de avanzar la marca.
   fs.mkdirSync(DESTINO, { recursive: true });
   const copiar = (origen) => {
@@ -324,7 +329,7 @@ if (orden === "push") {
   if (!args[0]) { console.error("uso: peticion <archivo>"); process.exit(2); }
   peticion(args[0]);
 } else {
-  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit> | diaria [--max-commits <n>] [--max-bytes <n>] [--arreglos <sha,…>] | avanzar --dictamen <ruta.json> | peticion <archivo>");
+  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit> | diaria [--max-commits <n>] [--max-bytes <n>] [--arreglos <sha,…>] | avanzar --dictamen <ruta.json> --explicacion-leida | peticion <archivo>");
   process.exit(2);
 }
 process.exit(bloquea ? 1 : 0);

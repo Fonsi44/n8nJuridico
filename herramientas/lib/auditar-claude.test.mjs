@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commitsAuditables, leerVeredicto, instruccionRevisor, instruccionTanda } from "./auditar-claude.mjs";
 import { elegirTramo, incidenciasPjm, instruccionDiaria, leerDictamen, MAX_ANEXO_DIARIA, MODELO as OPUS,
-  opusAcreditado, verificarDictamen, documentoDictamen, cuerpoDictamen, opcionesTramo, decidirCopia,
+  opusAcreditado, verificarDictamen, avisosExplicacion, documentoDictamen, cuerpoDictamen, opcionesTramo, decidirCopia,
   esNoLeido, pathspecLectura, componerAnexo, TOPE_BYTES_TRAMO } from "./auditar-claude.mjs";
 
 const SEP = "\x1f";
@@ -425,6 +425,14 @@ test("diaria: debe haber exactamente una línea VEREDICTO, la última", () => {
   const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
   const dos = leerDictamen(texto([...rev, "VEREDICTO: P1=1 P2=0 P3=0"], "P1=0 P2=0 P3=0"), [A, B]);
   assert.deepEqual([dos.valido, dos.motivo], [false, "hay más de una línea VEREDICTO"]);
+  // con una sola, mal colocada, el mensaje lo dice (P3-2 de la revisora)
+  const unaSola = leerDictamen([...rev, "VEREDICTO: P1=0 P2=0 P3=0", "COMMIT aaaaaaa revisado"].join("\n"), [A, B]);
+  assert.deepEqual([unaSola.valido, unaSola.motivo], [false, "el VEREDICTO debe ser la última línea del bloque"]);
+  // un separador mal escrito no es un separador, y el mensaje lo dice
+  for (const falso of ["### EXPLICACIÓN", "**Explicación**", "--- Explicacion ---"]) {
+    const r = leerDictamen([texto(rev, "P1=0 P2=0 P3=0"), falso, "texto libre"].join("\n"), [A, B]);
+    assert.deepEqual([r.valido, r.motivo], [false, `separador no válido: ${falso} (debe ser exactamente «--- EXPLICACIÓN ---»)`], falso);
+  }
   const malFormada = leerDictamen(texto([...rev, "veredicto: todo bien"], "P1=0 P2=0 P3=0"), [A, B]);
   assert.deepEqual([malFormada.valido, malFormada.motivo], [false, "línea no admitida: veredicto: todo bien"]);
   assert.equal(leerDictamen(texto(rev, "P1=0 P2=0 P3=0"), [A, B]).valido, true);
@@ -464,4 +472,19 @@ test("diaria: un hallazgo o un VEREDICTO con su forma exacta bajo el separador, 
   const arriba = [...rev, hallazgo];
   const r = leerDictamen(conExplicacion(arriba, "P1=1 P2=0 P3=0", ["Detalle:", hallazgo, "VEREDICTO: P1=1 P2=0 P3=0"]), [A, B]);
   assert.deepEqual([r.valido, r.hallazgos.length], [true, 1]);
+});
+
+test("diaria: los avisos de la explicación son las líneas que nombran un nivel, plegadas, para que alguien las lea", () => {
+  const texto = ["COMMIT aaaaaaa revisado", "VEREDICTO: P1=0 P2=0 P3=0", "--- EXPLICACIÓN ---", "Todo correcto.",
+    "Hallazgo P1: filtra secretos", "Revisé src/p1.ts.", "р1 cirílica", "P\u200b2 con invisible", "El paso p10 y app1 no."].join("\n");
+  assert.deepEqual(avisosExplicacion(texto), ["Hallazgo P1: filtra secretos", "Revisé src/p1.ts.", "р1 cirílica", "P\u200b2 con invisible"]);
+  // un separador con sangría también abre la explicación
+  assert.deepEqual(avisosExplicacion("VEREDICTO: P1=0 P2=0 P3=0\n  --- EXPLICACIÓN ---\n  Hay un P2 en a.ts"), ["Hay un P2 en a.ts"]);
+  // sin separador no hay explicación ni avisos; el bloque analizado nunca da avisos
+  assert.deepEqual(avisosExplicacion("COMMIT aaaaaaa revisado\n- P1 | aaaaaaa | a.ts:1 | grave\nVEREDICTO: P1=1 P2=0 P3=0"), []);
+});
+
+test("diaria: la instrucción prohíbe envolver la respuesta en ``` y usar encabezados Markdown", () => {
+  const i = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/a.patch"] });
+  assert.match(i, /No la envuelvas en ``` ni uses encabezados Markdown \(#\)/);
 });

@@ -34,8 +34,9 @@ día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si 
    - Bajo el separador, una línea con la forma exacta de hallazgo o de `VEREDICTO` que no esté también arriba falla
      cerrado («hallazgo fuera del bloque analizado»): es la forma canónica en el lugar equivocado.
    - **Riesgo que queda.** Un hallazgo descrito con otras palabras solo en la explicación no cuenta: la instrucción pide
-     que todo hallazgo vaya arriba, en su línea. Quien ejecuta `avanzar` debe leer la explicación antes.
-3. **`avanzar --dictamen <ruta.json>`** lo ejecuta el coordinador.
+     que todo hallazgo vaya arriba, en su línea. Por eso `avanzar` imprime la ruta del `.md` y, como aviso, las líneas
+     de la explicación que nombran un nivel (plegadas, sin eximir rutas), y no escribe nada sin `--explicacion-leida`.
+3. **`avanzar --dictamen <ruta.json> --explicacion-leida`** lo ejecuta el coordinador, tras leer la explicación.
    - Comprueba que el tramo empieza en la marca actual, que su final es antecesor de HEAD, que cubre todos los
      pendientes hasta él, que el texto casa con su huella, que Opus consta en `modelUsage` y que no hay ningún P1.
    - Registra cada P2 y P3 con `pjm log` («dueño: Claude» y «[d33 <clave>]» en el texto). Solo corre un `avanzar` a

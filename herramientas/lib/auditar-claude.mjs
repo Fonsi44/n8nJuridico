@@ -232,7 +232,7 @@ export const SEPARADOR_EXPLICACION = "--- EXPLICACIÓN ---";
 
 // El formato va al final de la instrucción de diaria: es lo último que lee Opus antes de responder.
 const FORMATO_DIARIA = `Tu respuesta empieza por el bloque analizado, sin encabezados ni bloques de código, y su primera línea es un
-COMMIT. Ese bloque solo admite estas líneas:
+COMMIT. No la envuelvas en \`\`\` ni uses encabezados Markdown (#). Ese bloque solo admite estas líneas:
 - «COMMIT <sha7> revisado», una por cada commit del tramo;
 - «- P<n> | <sha7> | <archivo:línea> | <resumen en una línea>», una por hallazgo;
 - al final, una sola línea «VEREDICTO: P1=<n> P2=<n> P3=<n>», cuyo recuento casa con esos hallazgos.
@@ -277,7 +277,7 @@ export function leerDictamen(texto, commits) {
   const hallazgos = [];
   for (const [indice, linea] of lineas.entries()) {
     if (LINEA_VEREDICTO.test(linea)) {
-      if (indice !== lineas.length - 1) return fallo("hay más de una línea VEREDICTO");
+      if (indice !== lineas.length - 1) return fallo(veredictoMalColocado(lineas, indice));
       continue;
     }
     const commit = LINEA_COMMIT.exec(linea);
@@ -304,6 +304,27 @@ export function leerDictamen(texto, commits) {
       + ` (P1=${cuenta("P1")} P2=${cuenta("P2")} P3=${cuenta("P3")})`);
   }
   return { valido: true, motivo: null, hallazgos, veredicto };
+}
+
+/** Por qué un VEREDICTO no es la última línea del bloque: hay otro, el separador está mal escrito o sobra algo detrás. */
+function veredictoMalColocado(lineas, indice) {
+  if (lineas.filter((linea) => LINEA_VEREDICTO.test(linea)).length > 1) return "hay más de una línea VEREDICTO";
+  const siguiente = lineas[indice + 1];
+  if (/explicaci[oó]n/iu.test(siguiente)) return `separador no válido: ${siguiente} (debe ser exactamente «${SEPARADOR_EXPLICACION}»)`;
+  return "el VEREDICTO debe ser la última línea del bloque";
+}
+
+// Solo para avisar a quien ejecuta avanzar; no decide nada (P2-1 de la revisora, 18/12). Plegado como en baefa415, con
+// invisibles, marcas combinantes y guiones Unicode, y sin eximir rutas: un aviso de más no bloquea.
+const NOMBRA_NIVEL = /(?<![\p{L}\p{N}_])p\s*-?\s*[123](?![\p{L}\p{N}_])/iu;
+const plegar = (linea) => linea.normalize("NFKC").replace(/[\p{Cf}\p{M}]/gu, "").replace(/\p{Pd}/gu, "-")
+  .replace(/[РрΡρ]/gu, "p");
+
+/** Líneas de la explicación que nombran un nivel: quien avanza la marca debe leerlas. Sin separador, ninguna. */
+export function avisosExplicacion(texto) {
+  const lineas = texto.split("\n").map((linea) => linea.trim());
+  const inicio = lineas.indexOf(SEPARADOR_EXPLICACION);
+  return inicio < 0 ? [] : lineas.slice(inicio + 1).filter((linea) => linea && NOMBRA_NIVEL.test(plegar(linea)));
 }
 
 /** Opus acreditado por su uso en `modelUsage`, no por lo que diga el texto. */

@@ -107,7 +107,7 @@ test("diaria deja el dictamen fuera del árbol versionado y no toca la marca", (
 test("avanzar copia el dictamen, registra cada P2 y P3 con dueño y avanza la marca; repetirla no duplica", (t) => {
   const { git, head, ejecutar, marca, llamadasPjm, rutaDe, repo } = repoDiario(t);
   const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1;P3:src/b.ts:1" }));
-  const r = ejecutar(["avanzar", "--dictamen", json]);
+  const r = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(marca(), head);
   const versionado = `docs/evidencia/auditorias-claude/${path.basename(json, ".json")}.md`;
@@ -118,7 +118,7 @@ test("avanzar copia el dictamen, registra cada P2 y P3 con dueño y avanza la ma
   assert.deepEqual(llamadas.map((a) => [a[0], a.at(-2), a.at(-1)]), [["log", "--at", "src/a.ts:1"], ["log", "--at", "src/b.ts:1"]]);
   assert.match(llamadas[0][1], new RegExp(`^P2 D33 \\w{7}: hallazgo de prueba \\(dueño: Claude; auditoría ${versionado}\\) \\[d33 [0-9a-f]{16}\\]$`));
   assert.match(git("status", "--porcelain", "--untracked-files=all"), /^\?\? docs\/evidencia\/auditorias-claude\/.+\.md$/m);
-  const otra = ejecutar(["avanzar", "--dictamen", json]);
+  const otra = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.notEqual(otra.status, 0);
   assert.match(otra.stderr, /la marca está en/);
   assert.equal(llamadasPjm().length, 2);
@@ -128,7 +128,7 @@ test("con un P1, diaria sale con 1 y avanzar no copia, no registra ni mueve la m
   const { repo, marcaInicial, ejecutar, marca, llamadasPjm, rutaDe } = repoDiario(t);
   const d = ejecutar(["diaria"], { FALSO_HALLAZGOS: "P1:src/a.ts:1;P2:src/b.ts:1" });
   assert.equal(d.status, 1);
-  const r = ejecutar(["avanzar", "--dictamen", rutaDe(d)]);
+  const r = ejecutar(["avanzar", "--dictamen", rutaDe(d), "--explicacion-leida"]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /P1=1: la marca no avanza/);
   assert.equal(marca(), marcaInicial);
@@ -139,12 +139,12 @@ test("con un P1, diaria sale con 1 y avanzar no copia, no registra ni mueve la m
 test("si pjm falla a mitad, la marca no avanza y al repetir solo se registra lo que faltaba", (t) => {
   const { head, marcaInicial, ejecutar, marca, llamadasPjm, rutaDe } = repoDiario(t);
   const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1;P3:src/b.ts:1" }));
-  const fallo = ejecutar(["avanzar", "--dictamen", json], { PJM_FALLA_EN: "2" });
+  const fallo = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"], { PJM_FALLA_EN: "2" });
   assert.equal(fallo.status, 1);
   assert.match(fallo.stderr, /pjm log falló/);
   assert.equal(marca(), marcaInicial);
   assert.equal(llamadasPjm().length, 1);
-  const r = ejecutar(["avanzar", "--dictamen", json]);
+  const r = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(marca(), head);
   assert.deepEqual(llamadasPjm().map((a) => a.at(-1)), ["src/a.ts:1", "src/b.ts:1"]);
@@ -213,14 +213,14 @@ test("avanzar rechaza un final de tramo fuera de HEAD o por detrás de la marca 
   const lado = git("rev-parse", "HEAD");
   git("switch", "-q", "main");
   escribirMeta(repo, json, { ...meta, hasta: lado });
-  const fuera = ejecutar(["avanzar", "--dictamen", json]);
+  const fuera = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(fuera.status, 1);
   assert.match(fuera.stderr, /el final del tramo no está entre la marca y HEAD/);
   // por detrás de la marca: la marca ya está en HEAD y el tramo acabaría antes
   const [primero] = meta.commits;
   fs.writeFileSync(path.join(repo, MARCA), `${head}\n`);
   escribirMeta(repo, json, { ...meta, desde: head, hasta: primero });
-  const atras = ejecutar(["avanzar", "--dictamen", json]);
+  const atras = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(atras.status, 1);
   assert.match(atras.stderr, /el final del tramo no está entre la marca y HEAD/);
   assert.equal(marca(), head);
@@ -231,7 +231,7 @@ test("avanzar no corre dos veces a la vez: con su cerrojo tomado falla sin regis
   const { repo, marcaInicial, ejecutar, marca, llamadasPjm, rutaDe } = repoDiario(t);
   const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1" }));
   fs.writeFileSync(path.join(repo, "tmp_codex/salidas/auditoria-d33/avanzar.lock"), "123\n");
-  const r = ejecutar(["avanzar", "--dictamen", json]);
+  const r = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /otro avanzar en curso/);
   assert.equal(marca(), marcaInicial);
@@ -241,21 +241,21 @@ test("avanzar no corre dos veces a la vez: con su cerrojo tomado falla sin regis
 test("si avanzar muere tras un pjm log, el reintento falla cerrado y no lo duplica (P2-2)", (t) => {
   const { repo, ejecutar, marca, marcaInicial, llamadasPjm, rutaDe } = repoDiario(t);
   const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1;P3:src/b.ts:1" }));
-  const muerto = ejecutar(["avanzar", "--dictamen", json], { PJM_MATA_PADRE: "1" });
+  const muerto = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"], { PJM_MATA_PADRE: "1" });
   assert.notEqual(muerto.status, 0);
   assert.equal(llamadasPjm().length, 1);
   const meta = leerMeta(repo, json);
   assert.equal(typeof meta.enCurso, "string");
   assert.ok(llamadasPjm()[0][1].endsWith(`[d33 ${meta.enCurso}]`), llamadasPjm()[0][1]);
   fs.rmSync(path.join(repo, "tmp_codex/salidas/auditoria-d33/avanzar.lock"), { force: true });
-  const reintento = ejecutar(["avanzar", "--dictamen", json]);
+  const reintento = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(reintento.status, 1);
   assert.match(reintento.stderr, new RegExp(`a medias.*${meta.enCurso}`));
   assert.equal(llamadasPjm().length, 1);
   assert.equal(marca(), marcaInicial);
   // tras comprobarla a mano en pjm, se anota como registrada y avanzar termina sin repetirla
   escribirMeta(repo, json, { ...meta, enCurso: null, registradas: [...meta.registradas, meta.enCurso] });
-  const fin = ejecutar(["avanzar", "--dictamen", json]);
+  const fin = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(fin.status, 0, fin.stderr);
   assert.equal(llamadasPjm().length, 2);
 });
@@ -276,7 +276,7 @@ test("avanzar espera si hay un integrar en curso", (t) => {
   const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1" }));
   const comun = git("rev-parse", "--path-format=absolute", "--git-common-dir");
   fs.writeFileSync(path.join(comun, "n8n-integrando"), `${process.pid}\n`);
-  const r = ejecutar(["avanzar", "--dictamen", json]);
+  const r = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /integrar en curso/);
   assert.equal(marca(), marcaInicial);
@@ -290,7 +290,25 @@ test("la explicación tras el separador, con P1 y rutas, no impide diaria ni ava
   assert.match(arriba.stderr, /línea no admitida: Revisé src\/a\.ts sin novedad\./);
   const d = ejecutar(["diaria"], { FALSO_EXPLICACION: "Revisé src/p1.ts; nada llega a P1 ni a «**P1**»." });
   assert.equal(d.status, 0, d.stderr);
-  const r = ejecutar(["avanzar", "--dictamen", rutaDe(d)]);
+  const r = ejecutar(["avanzar", "--dictamen", rutaDe(d), "--explicacion-leida"]);
   assert.equal(r.status, 0, r.stderr);
+  assert.equal(marca(), head);
+});
+
+test("avanzar no escribe nada sin --explicacion-leida e imprime el dictamen y los avisos de su explicación (P2-1)", (t) => {
+  const { repo, marcaInicial, head, ejecutar, marca, llamadasPjm, rutaDe } = repoDiario(t);
+  const d = ejecutar(["diaria"], { FALSO_HALLAZGOS: "P3:src/a.ts:1", FALSO_EXPLICACION: "Hallazgo P1: filtra secretos" });
+  const json = rutaDe(d);
+  const sinLeer = ejecutar(["avanzar", "--dictamen", json]);
+  assert.equal(sinLeer.status, 2);
+  assert.match(sinLeer.stdout, new RegExp(`Dictamen: ${json.replace(/\.json$/, ".md").replace(/[.]/g, "\\.")}`));
+  assert.match(sinLeer.stdout, /Aviso: la explicación nombra un nivel: Hallazgo P1: filtra secretos/);
+  assert.match(sinLeer.stderr, /lee la explicación y repite con --explicacion-leida; la marca no avanza/);
+  assert.equal(marca(), marcaInicial);
+  assert.equal(llamadasPjm().length, 0);
+  assert.equal(fs.existsSync(path.join(repo, "docs/evidencia")), false);
+  const leida = ejecutar(["avanzar", "--dictamen", json, "--explicacion-leida"]);
+  assert.equal(leida.status, 0, leida.stderr);
+  assert.match(leida.stdout, /Aviso: la explicación nombra un nivel/);
   assert.equal(marca(), head);
 });
