@@ -1003,3 +1003,20 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     ninguna y no concluyente. El v1 sellado en `87f35d4e` decidía con `norma_del_oro_entra` y no vale para decidir.
   - Se informan las consultas por título que se dejan de hacer: hay planes de 2 palabras que se quedan en 1 (P3 de la
     revisora, `20261218-1655`).
+
+## Evaluadores v2 sellados antes de la próxima terna (18/12)
+
+- **NORMATITULO-artículos.** En `docs/evidencia/2026-12-18-lectores/titulo/` se sellan:
+  - `busqueda_v2.ts` (`adfbaf1f…`), que además registra las consultas de cada par;
+  - `evaluar_titulo_v2.py` (`4af5df87…`);
+  - `prueba_evaluar_titulo_v2.py` (`abbc3a82…`), que da ok.
+
+  La decisión del script sigue ya la regla: adoptar, pendiente, ninguna o no concluyente. Informa también de las
+  consultas por título que se dejan de hacer. Sobre `e975eb40`, que no cuenta, da «adoptar», con 1 consulta por título
+  dejada.
+- **A2d.** En `docs/evidencia/2026-12-18-lectores/reejecucion/` se sellan `evaluar_a2d_v2.py` (`7a63d2df…`) y
+  `prueba_evaluar_a2d_v2.py` (`9eb12dd9…`), que da ok.
+
+  La decisión del script exige ya los 2 casos distintos. Sobre `e975eb40`, que no cuenta, da «adoptar», con 5 pares de
+  4 casos.
+- Los v1 sellados antes no valen para decidir.
