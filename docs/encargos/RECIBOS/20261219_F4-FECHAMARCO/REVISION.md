@@ -4,7 +4,9 @@ integrar la rama: SÍ
 
 Entrega de nj-motor (18/12): ramas `claude/fecha-marco` (P2B, `c5e3e43d`) y `claude/fecha-marco-p2c` (`84159323`: P2-C y sus
 pruebas, sin N305). Integrada en main como `0b70e596`, con el diff de `main...84159323` en `src/pipeline/plan.ts`,
-`tests/pipeline/plan.test.ts` y `tests/eval/bateria.test.ts` (#0316). Medida antes con su terna: `integrar`.
+`tests/pipeline/plan.test.ts` y `tests/eval/bateria.test.ts` (#0316). Entró en main a las 23:07 como candidato provisional
+(se revertía si no ganaba) y la terna lo confirmó: `integrar`. Antes decía «medida antes con su terna», y estaba mal (nj-auditoria, P2-1).
+Base de la terna: lote `9822d9af` (código `c1e77182`); informes en `c912d866`; lectura auditada (00:40): se sostiene.
 
 ## Evidencia y límites
 

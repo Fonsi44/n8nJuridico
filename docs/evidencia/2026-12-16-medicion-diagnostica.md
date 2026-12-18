@@ -1335,11 +1335,13 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   suelo 59, 57 y 63. `0b70e596` se queda en `main` y se anuncia como mejora **solo de su etapa** (los dos casos ya no se abstienen
   por la fecha).
 - **Se informa, sin decidir:** dos casos ganan `refDate` sin tenerla en la base (`temp-lau-a38-octubre-uno`,
-  `temp-lgt-recargo-original`; la condición 5 lo informa y no falla). Estable perdido `pre-lsc-capital` (aprobado en 1 de 3; en la
-  base, 3 de 3), **no atribuible**: su `refDate` no cambió (límite de la guarda, escrito antes de datos). Los dos objetivos se
+  `temp-lgt-recargo-original`; traen la fecha de la batería, 2026-10-01 y 2005-04-04; la condición 5 lo informa y no falla);
+  `temp-lgt-recargo-original` pasa de abstenerse en 3 de 3 a aprobar en 3 de 3, sin atribuirlo. Estable perdido `pre-lsc-capital` (aprobado en 1 de 3; en la
+  base, 3 de 3), **no atribuible**: su `refDate` no cambió (en r3 es nula por abstención, con `versionesPrevias` en 2026-12-11, igual que la
+  base; límite de la guarda, escrito antes de datos). Los dos objetivos se
   aprueban en 3 de 6 pares (base 0 de 6); la regla no atribuye aciertos.
-- **El total no cambia:** aciertos 59, 57 y 63 (base 59, 60 y 57); peor réplica 57 de 75 por tercera terna seguida; cobertura de la
+- **El total no cambia:** aciertos 59, 57 y 63 (base 59, 60 y 57); peor réplica 57 de 75 en cuatro lotes seguidos (`eb1d8e3f`, `07cd1ca1`, `9822d9af` y `66b31d05`; antes decía «tercera terna», y estaba mal); cobertura de la
   peor 0,760; citas correctas 1,0, con abstenciones indebidas 7, 13 y 8 (base 9, 11 y 14), P0 1, 1 y 3 y 0 errores técnicos. La regla de la beta no se cumple.
 - **Límites:** la fecha futura única (N305, N501-N504) sigue sin cubrir y pendiente del propietario (choca con `run.test.ts` P1-5).
-  Carga real antes y al acabar: [`carga-terna3.md`](2026-12-18-lectores/fecha-marco/carga-terna3.md). Salidas crudas:
+  Advisor consultado antes de interpretar (Dirección, 00:07) y lectura auditada por nj-auditoria (00:40): se sostiene. Carga real antes y al acabar: [`carga-terna3.md`](2026-12-18-lectores/fecha-marco/carga-terna3.md). Salidas crudas:
   `tmp_codex/salidas/terna3/lectura/`.
