@@ -1408,6 +1408,26 @@ test('proyecta el empate a fecha y el menor final posterior, sin compartir plan,
   expect(complete.mock.calls[1]![0].messages[0]!.content).toContain(text.trim());
 });
 
+test('el empate literal entre bloques lo decide el número de términos que casan por palabras (A2d)', async () => {
+  const { deps, emit, connector } = setup();
+  // Ambos casan literalmente solo «vivienda»; el segundo casa además «plazo mínimo» como «plazos mínimos».
+  const solo = muestra('solo', 'Artículo 1', 'La vivienda.');
+  const mas = muestra('mas', 'Artículo 2', 'La vivienda y los plazos mínimos.');
+  connector.getFullText = async () => [solo, mas];
+  deps.maxEvidence = 1;
+  await runQuestion(q, deps, emit);
+  expect(emit.mock.calls.flat().filter(e => e.type === 'evidencia').map(e => e.blockId)).toEqual(['mas']);
+});
+
+test('A2d no mete un bloque que solo casa por palabras, sin ningún término literal', async () => {
+  const { deps, emit, connector } = setup();
+  const literal = muestra('literal', 'Artículo 1', 'La vivienda.');
+  const palabras = muestra('palabras', 'Artículo 2', 'Los plazos mínimos.');
+  connector.getFullText = async () => [literal, palabras];
+  await runQuestion(q, deps, emit);
+  expect(emit.mock.calls.flat().filter(e => e.type === 'evidencia').map(e => e.blockId)).toEqual(['literal']);
+});
+
 test('respeta número explícito, sufijo y pregunta autónoma incluso con términos vacíos', async () => {
   for (const [question, ids] of [['Artículo 1', ['primero']], ['Otra', ['a1-2']], ['Artículo 8', []]] as const) {
     const { deps, complete, emit } = ensayo();

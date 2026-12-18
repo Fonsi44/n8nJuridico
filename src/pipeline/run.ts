@@ -336,7 +336,7 @@ async function collectEvidence(
   if (!pair) return;
   const { norma, blocks } = pair;
   const { refDate } = plan;
-  const base = selectBlocks(blocks, plan, question, refDate, blocks.length);
+  const base = selectBlocks(blocks, plan, question, refDate, blocks.length, { porPalabras: 'desempate' });
   const { ordenar } = state;
   const { orden, resoluciones } = ordenar
     ? await enEnsayo(() => permutar(ordenar, base, id, norma, plan))
