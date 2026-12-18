@@ -1,0 +1,3 @@
+# #0372 P2 D33 cd2ff63: la reejecución sellada no fija el commit del selectBlocks que mide y guarda solo la ruta del árbol, y 9c75fb6 cambia después la variante A (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 64220445f0b4fa68]
+
+- 2026-12-18T18:02:10Z `issue`: P2 D33 cd2ff63: la reejecución sellada no fija el commit del selectBlocks que mide y guarda solo la ruta del árbol, y 9c75fb6 cambia después la variante A (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 64220445f0b4fa68] [docs/evidencia/2026-12-18-lectores/reejecucion/reejecutar.ts:117]

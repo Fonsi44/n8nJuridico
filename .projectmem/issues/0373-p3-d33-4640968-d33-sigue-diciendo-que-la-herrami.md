@@ -1,0 +1,3 @@
+# #0373 P3 D33 4640968: D33 sigue diciendo que la herramienta aún no avanza AUDITADO_HASTA por la vía Opus, y este commit la hace avanzar sin actualizar la decisión (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 d141a82b71afb1d2]
+
+- 2026-12-18T18:02:10Z `issue`: P3 D33 4640968: D33 sigue diciendo que la herramienta aún no avanza AUDITADO_HASTA por la vía Opus, y este commit la hace avanzar sin actualizar la decisión (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 d141a82b71afb1d2] [docs/DECISIONES.md:35]

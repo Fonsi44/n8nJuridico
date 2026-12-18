@@ -1,0 +1,3 @@
+# #0374 P3 D33 4640968: el aislamiento de Opus abre el repo entero con add-dir y solo deniega .env, así que no leer REVISION ni los datos no leídos depende solo de la instrucción (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 7c1dfbbffb4b9723]
+
+- 2026-12-18T18:02:10Z `issue`: P3 D33 4640968: el aislamiento de Opus abre el repo entero con add-dir y solo deniega .env, así que no leer REVISION ni los datos no leídos depende solo de la instrucción (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 7c1dfbbffb4b9723] [herramientas/lib/auditar-claude.mjs:95]

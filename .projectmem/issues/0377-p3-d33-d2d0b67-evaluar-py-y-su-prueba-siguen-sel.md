@@ -1,0 +1,3 @@
+# #0377 P3 D33 d2d0b67: evaluar.py y su prueba siguen sellados junto a evaluar_v2.py, con cargar_oro y NOMBRADOS copiados y otro desempate (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 d8624470d30a08a0]
+
+- 2026-12-18T18:02:11Z `issue`: P3 D33 d2d0b67: evaluar.py y su prueba siguen sellados junto a evaluar_v2.py, con cargar_oro y NOMBRADOS copiados y otro desempate (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 d8624470d30a08a0] [docs/evidencia/2026-12-16-medicion-diagnostica.md:864]

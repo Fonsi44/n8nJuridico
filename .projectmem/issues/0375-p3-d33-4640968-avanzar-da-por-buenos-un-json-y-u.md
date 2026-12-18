@@ -1,0 +1,3 @@
+# #0375 P3 D33 4640968: avanzar da por buenos un json y un md editables en tmp_codex, y la huella y modelUsage salen del mismo archivo que pretenden validar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 68764c8633da1772]
+
+- 2026-12-18T18:02:10Z `issue`: P3 D33 4640968: avanzar da por buenos un json y un md editables en tmp_codex, y la huella y modelUsage salen del mismo archivo que pretenden validar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-1992322-cc6aab5-opus.md) [d33 68764c8633da1772] [herramientas/auditar-claude.mjs:250]
