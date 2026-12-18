@@ -105,6 +105,20 @@ const stopwords = new Set([
   'tener', 'tiene', 'tienen', 'todas', 'todos', 'usted', 'ustedes', 'varias', 'varios',
 ]);
 
+type TurnoPlan = { role: 'user' | 'assistant'; content: string };
+
+/**
+ * Turnos que ve el planificador (#0328).
+ * - Los del usuario van enteros: el chat ya los limita a 4000 caracteres (server/chat.ts) y
+ *   `validarFechaDelPlan` los lee enteros, así que una fecha o una negación tras un corte se perderían
+ *   para el plan pero no para la validación.
+ * - Las respuestas del asistente se cortan a 2000 caracteres.
+ * - El verificador no recibe turnos; solo la pregunta autónoma.
+ */
+export function historialParaPlan(history: readonly TurnoPlan[]): TurnoPlan[] {
+  return history.slice(-6).map(({ role, content }) => ({ role, content: role === 'user' ? content : content.slice(0, 2000) }));
+}
+
 export function defaultPlan(question: string, today: IsoDate): SearchPlan {
   const words = question.normalize('NFC').toLowerCase().match(/\p{L}{5,}/gu) ?? [];
   const keyTerms = [...new Set(words.filter((word) => !stopwords.has(word)))];

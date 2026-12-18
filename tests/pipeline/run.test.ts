@@ -168,7 +168,7 @@ test('solo emite la versión incorporada a fecha, con sus bytes íntegros y hast
   expect(emit.mock.invocationCallOrder.at(-1)).toBeLessThan(complete.mock.invocationCallOrder[1]!);
 });
 
-test('solo envía al planificador los seis últimos mensajes recortados y la pregunta actual', async () => {
+test('solo envía al planificador los seis últimos mensajes, con el asistente recortado, y la pregunta actual', async () => {
   const { deps, emit, complete } = setup();
   const history: Turno[] = Array.from({ length: 8 }, (_, index) => ({
     role: index % 2 === 0 ? 'user' : 'assistant',
@@ -176,7 +176,7 @@ test('solo envía al planificador los seis últimos mensajes recortados y la pre
   }));
   await runQuestion({ ...q, history }, deps, emit);
   expect(complete.mock.calls[0]?.[0].messages).toEqual([
-    ...history.slice(2).map(({ role, content }) => ({ role, content: content.slice(0, 2000) })),
+    ...history.slice(2).map(({ role, content }) => ({ role, content: role === 'user' ? content : content.slice(0, 2000) })),
     { role: 'user', content: expect.stringContaining(q.question) },
   ]);
   expect(complete.mock.calls[1]?.[0].messages[0]?.content).not.toContain('á'.repeat(50));

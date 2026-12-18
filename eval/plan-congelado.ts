@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual, types } from 'node:util';
 import { z } from 'zod';
 import { LlmUnavailableError, type LlmProvider } from '../src/llm/provider';
-import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
+import { historialParaPlan, PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { PLANNER_SYSTEM } from '../src/pipeline/prompts';
 import { ErrorOrdenArticulo, type RunQuestion } from '../src/pipeline/run';
 import { exigir, huella, huellaJson, id } from './articulo';
@@ -84,7 +84,7 @@ function registros(entradas: readonly EntradaPlan[]): Registro[] {
 }
 
 function peticionPlan({ pregunta, clave }: Registro): Peticion {
-  const messages = pregunta.history.slice(-6).map(({ role, content }) => ({ role, content: content.slice(0,2000) }));
+  const messages = historialParaPlan(pregunta.history);
   messages.push({ role: 'user', content: `Hoy es ${clave.fecha}.\n${pregunta.question}` });
   return { system: PLANNER_SYSTEM, messages, maxTokens: 2000, effort: 'low', jsonSchema: esquema };
 }

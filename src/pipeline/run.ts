@@ -10,7 +10,7 @@ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
 import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
 import { comprobarImplicacion } from './implicacion';
-import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
+import { defaultPlan, historialParaPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
 import { crearCanalRetiradas, type ColectorRetiradas } from './retiradas';
 import { selectBlocks } from './select';
@@ -102,7 +102,7 @@ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvi
   observar?: RunDeps['observarPlanEval'], observarEfectivo?: RunDeps['observarPlanEfectivoEval'],
 ): Promise<SearchPlan | null> {
   const history = q.history.slice(-6);
-  const messages: ChatMsg[] = history.map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+  const messages: ChatMsg[] = historialParaPlan(history);
   messages.push({ role: 'user', content: `Hoy es ${today}.\n${q.question}` });
   const request = { system: PLANNER_SYSTEM, messages, maxTokens: 2000, effort: 'low', jsonSchema: PLAN_JSON_SCHEMA } as const;
 

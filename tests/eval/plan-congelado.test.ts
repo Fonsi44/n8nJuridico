@@ -173,7 +173,7 @@ test('copia el registro, la petición del proveedor y la traza antes de ceder co
   const p = e.complete.mock.calls[0]![0];
   const huellaPeticion = hash(p);
   expect(p.messages).toHaveLength(7);
-  expect(p.messages[0]!.content).toEqual('2'.repeat(2000));
+  expect(p.messages[0]!.content).toEqual('2'.repeat(2001));
   expect(Reflect.ownKeys(p.jsonSchema!)).not.toContain('~standard');
   p.messages.reverse();
   p.jsonSchema!.properties = {};

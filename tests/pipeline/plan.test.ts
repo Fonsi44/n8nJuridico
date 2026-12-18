@@ -2,9 +2,30 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseIsoDate } from '../../src/domain/types';
-import { defaultPlan, parsePlan, PLAN_JSON_SCHEMA, SearchPlanSchema, validarFechaDelPlan } from '../../src/pipeline/plan';
+import {
+  defaultPlan, historialParaPlan, parsePlan, PLAN_JSON_SCHEMA, SearchPlanSchema, validarFechaDelPlan,
+} from '../../src/pipeline/plan';
 
 const today = parseIsoDate('2026-12-11');
+
+describe('historialParaPlan (#0328)', () => {
+  const largo = 'x'.repeat(2500);
+
+  it('conserva enteros los turnos del usuario y corta a 2000 los del asistente', () => {
+    expect(historialParaPlan([
+      { role: 'user', content: `${largo} en 2021` },
+      { role: 'assistant', content: largo },
+    ])).toEqual([
+      { role: 'user', content: `${largo} en 2021` },
+      { role: 'assistant', content: 'x'.repeat(2000) },
+    ]);
+  });
+
+  it('pasa solo los seis últimos turnos, en orden', () => {
+    const turnos = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? 'assistant' as const : 'user' as const, content: `t${i}` }));
+    expect(historialParaPlan(turnos).map(({ content }) => content)).toEqual(['t2', 't3', 't4', 't5', 't6', 't7']);
+  });
+});
 
 describe('validarFechaDelPlan: números que no son fechas', () => {
   const hoy = parseIsoDate('2026-12-14');
