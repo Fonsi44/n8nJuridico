@@ -1181,3 +1181,39 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   cerrado. Es el P2-1 de la revisora. Su prueba pasa.
 - La reejecución usará como base el `revisionGit` de `07cd1ca1`, no `86802f59`.
 - El sello va tarde: la terna ya se había lanzado, pero no se había leído ninguna réplica.
+
+## Resultado de la terna tras revertir PREMISAACOTADA (lote `07cd1ca1`, commit `0aed238d`, 18/12)
+
+- **Lote y validez**
+  - Lote `2026-12-18T17-09-59.840Z-07cd1ca1-8ec2-490c-86c9-8675f46d0569`, sobre `0aed238d`, con `sha256CambiosGit`
+    vacío en las tres réplicas. Juez v3, sin deriva ni errores técnicos; los informes están en `fb313c07`.
+  - La guarda del diff contra `0aed238d` da 0 archivos.
+  - `planEfectivo` está en las 103 respuestas con candidatas de cada réplica. `seleccionVerificador` está en las 71 con
+    el verificador true de cada réplica. Lo traen además 3, 3 y 2 abstenciones por auditoría, que no tienen veredicto.
+  - Coste: 0,571 €.
+- **Aciertos:** 59, 58 y 57 de 75. No se atribuye.
+- **Guarda global: pasa.**
+  - No se pierde ninguno de los 50 estables: solo `lit-lsc-capital-sa` y `sin-lpac-entrada` bajan a 2 de 3.
+  - **P0 nuevo:** no decide ninguno, con la regla de siempre: un caso sin P0 en ningún informe v1.1 que lo dé en al
+    menos 2 de 3.
+    - `sin-lsc-firma` da 3 de 3, `der-lsc-objeto` 2 de 3, `sin-lpac-entrada` 1 de 3 y `sin-lrjsp-firmas` 1 de 3.
+    - Todos tienen historial; el de `sin-lpac-entrada` está en `96f79f5a`, con juez v2.
+  - El suelo no se cruza.
+- **Decisiones según la regla `3aba8b8b`:**
+  - **PREMISAACOTADA queda revertida.** Reintroducirla exigiría una regla nueva y su terna.
+  - **MAYUSCULAS no cumple su umbral.** `cita_no_literal` atribuida da 1, 0 y 0 (`temp-lsc-formulacion-posterior` r1),
+    y el umbral era 0. Se queda en `main` sin anunciarse. No se acumula con `eb1d8e3f`.
+  - **#0331** se queda sin anunciarse, porque su efecto es descriptivo.
+- **Descriptivo:**
+  - La fórmula de la premisa fuera de PREMISA_FALSA vuelve a 4, 7 y 6, como se preveía al regresar la línea de
+    CIFRAPREMISA, con 0 de otras formas.
+  - PREMISA_FALSA aprobadas: 23 de 30, igual que con PREMISAACOTADA, así que la subida de 19 a 23 no era suya.
+  - `lit-rgpd-menores` se abstiene en 1 de 3.
+  - `cifra_sin_respaldo` atribuidas: 0, 1 y 2.
+- **Límites:**
+  - `der-lsc-nueva-empresa` vuelve a 3 de 3, lo que apunta a ruido en la terna anterior. No cambia la decisión: la regla
+    revierte y mide, y no reintroduce.
+  - Con PREMISAACOTADA (`eb1d8e3f`) y sin ella (`07cd1ca1`), los aciertos quedan en la misma franja: 58, 60 y 57 frente
+    a 59, 58 y 57.
+- **Esta terna es la base** de A2d activo, de la línea de cita_corta y el marcador, y de la segunda terna de
+  NORMATITULO-artículos.
