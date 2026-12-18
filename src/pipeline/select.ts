@@ -46,7 +46,11 @@ function textAtDate(block: Block, refDate: IsoDate): string {
 export interface PuntuacionSeleccion {
   /** B: dentro de la norma, pesa cada término por log(bloques / bloques que lo contienen). Reordena, no descarta. */
   descontarComunes?: boolean;
-  /** A: un término casa si cada palabra de cuatro letras o más aparece como palabra, en singular o plural, sin tildes. */
+  /**
+   * A: un término casa si cada palabra de cuatro letras o más aparece como palabra, en singular o plural, sin tildes.
+   * Límites conocidos (P3 de la revisora): el plural en -ces no casa con su singular en -z (luces/luz, jueces/juez),
+   * y las palabras de menos de cuatro letras (ley, mes, IVA) se ignoran dentro de un término de varias palabras.
+   */
   porPalabras?: boolean;
 }
 

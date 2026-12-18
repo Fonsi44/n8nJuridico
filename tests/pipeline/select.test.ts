@@ -1,5 +1,6 @@
 // NUEVO-PORQUE: verifica la selección determinista por artículo y por redacción aplicable.
 import { readFileSync } from 'node:fs';
+import { fc, test as prueba } from '@fast-check/vitest';
 import { expect, test } from 'vitest';
 import { parseIsoDate, type Block, type BlockVersion } from '../../src/domain/types';
 import { defaultPlan } from '../../src/pipeline/plan';
@@ -221,4 +222,28 @@ test('porPalabras exige una raíz de tres letras antes de quitar la -s o la -es'
   expect(puntuar(blocks, ['casa'], { porPalabras: true })).toEqual([]);
   expect(puntuar(blocks, ['mies'], { porPalabras: true })).toEqual([]);
   expect(puntuar(blocks, ['casos'], { porPalabras: true })).toEqual(['caso']);
+});
+
+/** Copia literal de la puntuación por términos anterior a las variantes (vía sin número de artículo). */
+function seleccionAnterior(blocks: Block[], keyTerms: string[], max: number) {
+  const terms = [...new Set(keyTerms.map(term => term.trim().toLowerCase()).filter(Boolean))];
+  return blocks.filter(({ blockId }) => blockId !== 'preambulo' && blockId !== 'firma').map(b => {
+    const text = (b.versions[0]?.text ?? '').toLowerCase();
+    return { b, score: terms.filter(term => text.includes(term)).length };
+  })
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, max)
+    .map(({ b }) => b.blockId);
+}
+
+const palabra = fc.constantFrom('plazo', 'año', 'arrendamiento', 'de', 'los', 'renta', 'fianza', 'vivienda', 'Plazo', 'años');
+prueba.prop([
+  fc.array(fc.array(palabra, { maxLength: 8 }), { minLength: 1, maxLength: 12 }),
+  fc.array(fc.array(palabra, { minLength: 1, maxLength: 3 }).map(p => p.join(' ')), { maxLength: 5 }),
+  fc.integer({ min: 1, max: 10 }),
+], { numRuns: 500 })('sin opciones selecciona igual que la puntuación anterior', (textos, keyTerms, max) => {
+  const blocks = textos.map((t, i) => block(`a${i}`, `Artículo ${i}`, version(t.join(' '))));
+  expect(puntuar(blocks, keyTerms, undefined, max)).toEqual(seleccionAnterior(blocks, keyTerms, max));
+  expect(puntuar(blocks, keyTerms, {}, max)).toEqual(seleccionAnterior(blocks, keyTerms, max));
 });
