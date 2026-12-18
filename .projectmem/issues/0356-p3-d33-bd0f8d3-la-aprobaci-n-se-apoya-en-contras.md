@@ -1,0 +1,3 @@
+# #0356 P3 D33 bd0f8d3: la aprobación se apoya en contraste.ts y punto.ts de tmp_codex/, que .gitignore excluye: no se puede reproducir desde el repo (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 2284492e00290fc1]
+
+- 2026-12-18T16:19:53Z `issue`: P3 D33 bd0f8d3: la aprobación se apoya en contraste.ts y punto.ts de tmp_codex/, que .gitignore excluye: no se puede reproducir desde el repo (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 2284492e00290fc1] [docs/encargos/RECIBOS/20261217_F4-CORTEARTICULOB/REVISION.md:17]

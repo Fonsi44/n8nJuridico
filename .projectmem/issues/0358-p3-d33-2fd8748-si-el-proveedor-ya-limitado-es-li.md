@@ -1,0 +1,3 @@
+# #0358 P3 D33 2fd8748: si el proveedor «ya limitado» es limitarModeloEval, rechazará todo el brazo «anterior», cuyo system no está en MAX_TOKENS (eval/run.ts:262-264) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 2d9333df9510a4e3]
+
+- 2026-12-18T16:19:53Z `issue`: P3 D33 2fd8748: si el proveedor «ya limitado» es limitarModeloEval, rechazará todo el brazo «anterior», cuyo system no está en MAX_TOKENS (eval/run.ts:262-264) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 2d9333df9510a4e3] [docs/encargos/RECIBOS/20261217_F4-CRIBAVERIF/ENCARGO.md:25]

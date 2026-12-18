@@ -1,0 +1,3 @@
+# #0355 P3 D33 edafb10: el fallo se atribuye a HECHOSE, pero sigue en main tras el revert, porque verificarEvidencia ignora el motivo (src/pipeline/verificador.ts:69) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 389a3ef34d436328]
+
+- 2026-12-18T16:19:52Z `issue`: P3 D33 edafb10: el fallo se atribuye a HECHOSE, pero sigue en main tras el revert, porque verificarEvidencia ignora el motivo (src/pipeline/verificador.ts:69) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 389a3ef34d436328] [.projectmem/issues/0325-p2-hechose-d1b6ad19-el-sistema-exige-abstenci-n.md:1]

@@ -1,0 +1,3 @@
+# #0351 P3 D33 53c77c7: la regla prerregistrada queda con una frase rota («Por azar, es una regla operativa») y la causa verificador ≥ 7 «decide» sin estar en la lista de qué se revierte (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 03833eac801482c8]
+
+- 2026-12-18T16:19:52Z `issue`: P3 D33 53c77c7: la regla prerregistrada queda con una frase rota («Por azar, es una regla operativa») y la causa verificador ≥ 7 «decide» sin estar en la lista de qué se revierte (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 03833eac801482c8] [docs/evidencia/2026-12-16-medicion-diagnostica.md:476]

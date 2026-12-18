@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "desde": "305d1f25908d93805c1f7ff5eaa08a4d06848e19",
+  "hasta": "2fd874858fd9c08f9a9d26c038869d570f60322b",
+  "head": "18c8127530fbb774a69c8ec7180aa1d5ba9ab984",
+  "commits": [
+    "d023fefb882155f2aadf22713756045a808e0f0d",
+    "de2a21b9fde2b3a5a9d27fc391775e2bc9406d55",
+    "6f3ff05e69c8a40337138fd4397a32748d8805fe",
+    "4f7ac0a2bddc988d20a4f85c30210822d5c6e194",
+    "1e756e2043898b74fc680576228f8a13f721f6e0",
+    "226b06a78c3478da3d378e76c1ea7d835a855505",
+    "6af59f535f2088f8994753d237965cbf9d0977f1",
+    "112dd0678ad5b8287c7be80d0ca9c63e62721620",
+    "53c77c7ee5c7fb338af9efaffab666d9777b3f63",
+    "5007f1a952b6c7775afe39c2b07a45a18dcb4e9c",
+    "4e4ad388f64fef24bd4f260067ca80bb30a68500",
+    "95506862178ff40d8d03ea4a8adae738484e5e27",
+    "edafb109e131c9180c612519f53d8d07126f1b05",
+    "bd0f8d33a0f721a624567cf4c06027001097c066",
+    "2fd874858fd9c08f9a9d26c038869d570f60322b"
+  ],
+  "arreglos": [],
+  "noLeidos": {
+    "d023fefb882155f2aadf22713756045a808e0f0d": [
+      "docs/encargos/RECIBOS/20261217_F4-HECHOSD/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-HECHOSD/codex_salida.log"
+    ],
+    "de2a21b9fde2b3a5a9d27fc391775e2bc9406d55": [
+      "eval/resultados/2026-12-17T08-17-32.948Z-ea1bea78-a7ba-44c2-8c5b-322f49643ccd-r1.json",
+      "eval/resultados/2026-12-17T08-17-32.948Z-ea1bea78-a7ba-44c2-8c5b-322f49643ccd-r2.json",
+      "eval/resultados/2026-12-17T08-17-32.948Z-ea1bea78-a7ba-44c2-8c5b-322f49643ccd-r3.json"
+    ],
+    "6af59f535f2088f8994753d237965cbf9d0977f1": [
+      "docs/encargos/RECIBOS/20261217_F4-HECHOSE/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-HECHOSE/codex_salida.log"
+    ],
+    "5007f1a952b6c7775afe39c2b07a45a18dcb4e9c": [
+      "docs/encargos/RECIBOS/20261217_F4-CORTEARTICULO/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-CORTEARTICULO/codex_salida.log"
+    ],
+    "95506862178ff40d8d03ea4a8adae738484e5e27": [
+      "eval/resultados/2026-12-17T09-53-03.054Z-16f93923-cf9d-4c39-84f2-5b15c365bfd8-r1.json",
+      "eval/resultados/2026-12-17T09-53-03.054Z-16f93923-cf9d-4c39-84f2-5b15c365bfd8-r2.json",
+      "eval/resultados/2026-12-17T09-53-03.054Z-16f93923-cf9d-4c39-84f2-5b15c365bfd8-r3.json"
+    ],
+    "edafb109e131c9180c612519f53d8d07126f1b05": [
+      "docs/encargos/RECIBOS/20261217_F4-SINCITA/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-SINCITA/codex_salida.log"
+    ],
+    "bd0f8d33a0f721a624567cf4c06027001097c066": [
+      "docs/encargos/RECIBOS/20261217_F4-CORTEARTICULOB/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-CORTEARTICULOB/codex_salida.log"
+    ]
+  },
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 42,
+      "outputTokens": 25101,
+      "cacheReadInputTokens": 2353449,
+      "cacheCreationInputTokens": 171295,
+      "webSearchRequests": 0,
+      "costUSD": 2.3345318,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 17662,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 168393,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-fable-5-2": {
+      "inputTokens": 151360,
+      "outputTokens": 26258,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 2.2611999999999997,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "db69e9cf22cb37e7620b6b8947ab9f6002571f09c7a420c23b304fdce9efc09c",
+  "motivo": null,
+  "registradas": [
+    "e8dfe76628c708a4",
+    "b70ac9a7c185b271",
+    "03833eac801482c8",
+    "b6142499d2921087",
+    "c1d625b1c1cb575b",
+    "c31ea9087b4467b4",
+    "389a3ef34d436328",
+    "2284492e00290fc1",
+    "1151b949cc0aee18",
+    "2d9333df9510a4e3"
+  ],
+  "enCurso": null
+}

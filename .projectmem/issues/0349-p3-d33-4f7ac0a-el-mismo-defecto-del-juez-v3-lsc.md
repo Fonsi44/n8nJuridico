@@ -1,0 +1,3 @@
+# #0349 P3 D33 4f7ac0a: el mismo defecto del juez v3 (LSC 4.1) queda en dos incidencias, #0319 como P2 y #0321 como P3, y no citan las mismas réplicas (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 e8dfe76628c708a4]
+
+- 2026-12-18T16:19:52Z `issue`: P3 D33 4f7ac0a: el mismo defecto del juez v3 (LSC 4.1) queda en dos incidencias, #0319 como P2 y #0321 como P3, y no citan las mismas réplicas (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-305d1f2-2fd8748-opus.md) [d33 e8dfe76628c708a4] [.projectmem/issues/0321-p3-juez-v3-17-12-dictamen-del-revisor-aprueba-er.md:1]
