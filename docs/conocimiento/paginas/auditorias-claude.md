@@ -1,7 +1,7 @@
 ---
 titulo: Auditorías de Claude pedidas por el coordinador Codex (Sonnet por push, Opus por tanda)
 fuentes: [herramientas/auditar-claude.mjs, herramientas/lib/auditar-claude.mjs]
-actualizado: 2026-12-14
+actualizado: 2026-12-18
 ---
 
 ## El ciclo cerrado (propietario, 14/12/2026)
@@ -33,6 +33,10 @@ coordinador.
 - `push --commit <sha>` audita un commit concreto, aunque ya esté subido. Si no es código de Codex, sale con 2: es
   una petición no admisible, no una auditoría superada (A16-05).
 
+## Auditoría diaria D33
+
+La auditoría diaria de los commits de Claude con Opus, que avanza `AUDITADO_HASTA`, está en [[auditoria-diaria-d33]].
+
 ## Peticiones del coordinador
 
 `peticion <archivo>` responde una petición con Opus 5.5 y advisor Fable 5.2, con la suscripción del propietario. El
@@ -42,8 +46,8 @@ criterio y los anexos de commits están en [[criterio-auditor]].
 
 - El gasto sale de la cuota del plan de Claude del propietario. Sonnet consume mucho menos que Opus, y Opus corre una
   vez al día.
-- La auditoría completa de Claude coordinador (serie A) y la de D33 siguen siendo necesarias. La marca `AUDITADO_HASTA` no avanza
-  con estas auditorías.
+- `push`, `tanda` y `peticion` no avanzan la marca `AUDITADO_HASTA`. Solo la avanzan `codex.mjs auditado`, con un
+  recibo `A<nn>-AUDITORIA` verificado, y `avanzar --dictamen`, con un dictamen de `diaria`.
 - Si la sesión de Codex no puede arrancar `claude` (por ejemplo, porque el aislamiento le impide leer la sesión
   iniciada), el coordinador no hace push y lo anota como `PENDIENTE DEL PROPIETARIO`.
 

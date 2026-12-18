@@ -1,0 +1,40 @@
+---
+titulo: Auditoría diaria D33 con Opus por la CLI (diaria y avanzar --dictamen)
+fuentes: [herramientas/auditar-claude.mjs, herramientas/lib/auditar-claude.mjs, herramientas/lib/auditoria.mjs, herramientas/launchd/com.n8njuridico.auditoria-d33.plist.plantilla]
+actualizado: 2026-12-18
+---
+
+## Por qué (propietario, 18/12/2026)
+
+Sin cuota de Codex, el propietario eligió «Opus por la CLI»: una sesión independiente de Claude Opus audita una vez al
+día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si no hay ningún P1).
+
+1. **`diaria [--max-commits <n>] [--max-bytes <n>] [--arreglos <sha,…>]`** audita un tramo, sin escribir en el
+   repo versionado.
+   - Toma los commits de Claude pendientes desde `AUDITADO_HASTA`, los mismos que cuenta el gancho de cierre
+     (`commitsDelRango` y `pendientesDeAuditar`), con HEAD fijado al empezar.
+   - El tramo tiene como mucho 15 commits y 600 KB de anexos (coordinadora, 18/12). Si un anexo pasa de 400 KB, el
+     tramo acaba antes de él; si es el primero, falla cerrado para auditarlo a mano.
+   - Los datos generados no se leen: de `eval/resultados/**` y de `codex.diff` y `codex_salida.log` de los recibos
+     va solo el numstat, y los metadatos los anotan en `noLeidos`.
+   - Con un P1 ya arreglado, `--arreglos` anexa aparte esos commits, posteriores al tramo, y Opus cuenta el P1 solo
+     si sigue sin arreglar. La marca llega solo hasta el final del tramo; los arreglos se auditan después.
+   - Opus corre aislado (`argumentosClaude`: solo Read, Grep y Glob, sin plugins, MCP ni sesión persistente) y sin
+     leer RESULTADO.md, REVISION.md ni otros dictámenes: su lectura debe ser independiente del autor.
+   - El dictamen queda en `tmp_codex/salidas/auditoria-d33/`: el texto en `.md` y, en `.json`, los metadatos que
+     escribe la herramienta (rango, commits, `modelUsage` y huella del texto).
+   - Sale con 1 si el dictamen no vale o tiene un P1, y con 2 si hay un `integrar` en curso.
+2. **Formato del dictamen.** Una línea `COMMIT <sha7> revisado` por commit del tramo y una línea
+   `- P<n> | <sha7> | <archivo:línea> | <resumen>` por hallazgo, más el `VEREDICTO` final. Falla cerrado si falta un
+   commit, si un hallazgo está mal formado o es de otro commit, o si el recuento no casa con el `VEREDICTO`.
+3. **`avanzar --dictamen <ruta.json>`** lo ejecuta el coordinador.
+   - Comprueba que el tramo empieza en la marca actual, que su final es antecesor de HEAD, que cubre todos los
+     pendientes hasta él, que el texto casa con su huella, que Opus consta en `modelUsage` y que no hay ningún P1.
+   - Registra cada P2 y P3 con `pjm log` («dueño: Claude» en el texto) y anota cada uno en el `.json`: repetir la
+     orden tras un fallo no duplica incidencias.
+   - Escribe la marca con el mismo cerrojo que `codex.mjs auditado` (`escribirMarca`, en `lib/auditoria.mjs`).
+     Nunca pasa del último commit auditado.
+4. **Programación.** `herramientas/launchd/com.n8njuridico.auditoria-d33.plist.plantilla` lanza `diaria` a las 6:30.
+   Es una plantilla sin rutas personales ni claves; el coordinador sustituye los marcadores y la carga.
+
+Ver [[auditorias-claude]] y [[auditoria-cruzada]].

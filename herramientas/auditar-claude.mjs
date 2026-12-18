@@ -5,16 +5,28 @@
 //      node herramientas/auditar-claude.mjs tanda --desde <commit>   auditoría Opus del rango <commit>..HEAD (una al día)
 //      node herramientas/auditar-claude.mjs peticion <archivo>   responde una petición del coordinador (Opus con
 //      advisor Fable, sin plugins ni MCP) en tmp_codex/mesa/respuestas/<mismo nombre>; sale con 1 si no es válida
+//      node herramientas/auditar-claude.mjs diaria [--max-commits <n>] [--max-bytes <n>] [--arreglos <sha,…>]
+//      D33 «Opus por la CLI»: audita un tramo de los
+//      commits de Claude pendientes desde AUDITADO_HASTA y deja el dictamen en tmp_codex/salidas/auditoria-d33/; no
+//      escribe en el repo. Sale con 1 si el dictamen no vale o tiene un P1
+//      node herramientas/auditar-claude.mjs avanzar --dictamen <ruta.json>   comprueba el dictamen, registra en pjm cada
+//      P2 y P3 y avanza AUDITADO_HASTA hasta el final del tramo; sin ningún P1, o no avanza
 // Informe en docs/evidencia/auditorias-claude/. Sale con 1 si hay un P1, si falta el veredicto o si Claude falla:
 // entonces no se hace push y se abre una reparación. Claude corre fuera del repo (sin sus ganchos) y solo puede leer.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 import { argumentosClaude, directorioFueraDe, elegirCommits, instruccionPeticion, instruccionRevisor,
-  instruccionTanda, leerRespuesta, leerSalidaJson, leerVeredicto, nombreLibre, recortarAnexo, referenciasCitadas } from "./lib/auditar-claude.mjs";
+  instruccionTanda, leerRespuesta, leerSalidaJson, leerVeredicto, nombreLibre, recortarAnexo, referenciasCitadas,
+  cuerpoDictamen, documentoDictamen, elegirTramo, incidenciasPjm, instruccionDiaria, leerDictamen, opcionesTramo,
+  opusAcreditado, verificarDictamen, decidirCopia, esNoLeido, pathspecLectura, componerAnexo,
+  MAX_ANEXO_DIARIA } from "./lib/auditar-claude.mjs";
+import { commitsDelRango, escribirMarca, esAncestro, integracionActiva, leerMarcaAuditoria,
+  pendientesDeAuditar } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -134,6 +146,131 @@ function peticion(archivo) {
   console.log(`${respuesta.primera}  ${path.relative(RAIZ, destino)}  (modelos: ${salida.modelos.join(", ")})`);
 }
 
+const SALIDA_DIARIA = path.join(RAIZ, "tmp_codex/salidas/auditoria-d33");
+const huella = (texto) => createHash("sha256").update(texto).digest("hex");
+
+/** D33 diaria: audita el primer tramo pendiente con Opus aislado y deja el dictamen fuera del repo versionado. */
+function diaria(args) {
+  if (integracionActiva(RAIZ)) salir(2, "integrar en curso: la auditoría diaria espera a que termine");
+  const head = git("rev-parse", "HEAD");
+  const marca = leerMarcaAuditoria(RAIZ, head);
+  const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
+  if (!pendientes.length) { console.log("nada que auditar"); return false; }
+  const mostrar = (...a) => execFileSync("git", ["-C", RAIZ, "show", ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const archivos = new Map(pendientes.map((c) => [c.hash, c.archivos]));
+  const archivosDe = (hash) => archivos.get(hash) ?? mostrar("--name-only", "--format=", hash).split("\n").filter(Boolean);
+  const parches = new Map();
+  // Los datos generados no se leen: del commit va su numstat y el parche del resto.
+  const anexoDe = (hash) => {
+    if (!parches.has(hash)) {
+      const noLeidos = archivosDe(hash).filter(esNoLeido);
+      parches.set(hash, componerAnexo({
+        parche: mostrar("--stat", "--patch", "--format=commit %H%n%s%n%n%b", hash, ...pathspecLectura()),
+        numstatNoLeidos: noLeidos.length ? mostrar("--numstat", "--format=", hash, "--", ...noLeidos) : "",
+      }));
+    }
+    return parches.get(hash);
+  };
+  let opciones;
+  let tramo;
+  try {
+    opciones = opcionesTramo(args);
+    tramo = elegirTramo(pendientes, (hash) => Buffer.byteLength(anexoDe(hash)), opciones);
+  } catch (error) { salir(1, `FALLO (${error.message})`); }
+  // Los arreglos de un P1 van aparte: descendientes del final del tramo, solo para juzgar si el P1 sigue.
+  const arreglos = (opciones.arreglos ?? []).map((corto) => {
+    let sha;
+    try { sha = git("rev-parse", "--verify", `${corto}^{commit}`); } catch { salir(2, `--arreglos: ${corto} no es un commit`); }
+    if (sha === tramo.hasta || !esAncestro(RAIZ, tramo.hasta, sha) || !esAncestro(RAIZ, sha, head)) {
+      salir(2, `--arreglos: ${corto} debe ser posterior al tramo (${tramo.hasta.slice(0, 7)}) y anterior a HEAD`);
+    }
+    if (Buffer.byteLength(anexoDe(sha)) > MAX_ANEXO_DIARIA) salir(1, `FALLO (el arreglo ${corto} no cabe en un anexo)`);
+    return sha;
+  });
+  const aislado = dirAislado();
+  let r;
+  try {
+    fs.mkdirSync(path.join(aislado, "anexos"));
+    fs.mkdirSync(path.join(aislado, "arreglos"));
+    const escribirAnexo = (carpeta) => (hash) => {
+      const ruta = `${carpeta}/${hash.slice(0, 7)}.patch`;
+      fs.writeFileSync(path.join(aislado, ruta), anexoDe(hash));
+      return ruta;
+    };
+    const anexos = tramo.commits.map(escribirAnexo("anexos"));
+    const deArreglos = arreglos.map(escribirAnexo("arreglos"));
+    const instruccion = instruccionDiaria({ repo: RAIZ, desde: marca, hasta: tramo.hasta, anexos, arreglos: deArreglos });
+    r = spawnSync("claude", argumentosClaude({ instruccion, raiz: RAIZ }),
+      { cwd: aislado, encoding: "utf8", timeout: 60 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+  } finally {
+    fs.rmSync(aislado, { recursive: true, force: true });
+  }
+  const salida = leerSalidaJson(r.stdout ?? "");
+  let modelUsage = {};
+  try { modelUsage = JSON.parse(r.stdout ?? "").modelUsage ?? {}; } catch { modelUsage = {}; }
+  const dictamen = leerDictamen(salida.texto, tramo.commits);
+  const motivo = r.status !== 0 ? `claude salió con ${r.status ?? r.signal}` : salida.error
+    ?? (!opusAcreditado(modelUsage) ? "Opus no consta en modelUsage" : dictamen.motivo);
+  fs.mkdirSync(SALIDA_DIARIA, { recursive: true });
+  const nombre = nombreLibre(`${hoy()}-diaria-${marca.slice(0, 7)}-${tramo.hasta.slice(0, 7)}-opus.md`,
+    (n) => fs.existsSync(path.join(SALIDA_DIARIA, n)) || fs.existsSync(path.join(SALIDA_DIARIA, n.replace(/\.md$/, ".json"))));
+  const rutaMd = path.join(SALIDA_DIARIA, nombre);
+  const cabecera = `# Auditoría diaria D33 (Opus) de ${marca.slice(0, 7)}..${tramo.hasta.slice(0, 7)}`;
+  fs.writeFileSync(rutaMd, documentoDictamen(cabecera, salida.texto), { flag: "wx" });
+  const noLeidos = Object.fromEntries(tramo.commits.map((hash) => [hash, archivosDe(hash).filter(esNoLeido)])
+    .filter(([, rutas]) => rutas.length));
+  const meta = { version: 1, desde: marca, hasta: tramo.hasta, head, commits: tramo.commits, arreglos, noLeidos,
+    modelUsage, sha256Texto: huella(salida.texto), motivo, registradas: [] };
+  const rutaJson = rutaMd.replace(/\.md$/, ".json");
+  fs.writeFileSync(rutaJson, `${JSON.stringify(meta, null, 2)}\n`, { flag: "wx" });
+  if (motivo !== null) {
+    fs.writeFileSync(rutaJson.replace(/\.json$/, ".claude.json"), r.stdout ?? "", { flag: "wx" });
+    salir(1, `FALLO (${motivo})  ${path.relative(RAIZ, rutaJson)}`);
+  }
+  const { p1, p2, p3 } = dictamen.veredicto;
+  console.log(`P1=${p1} P2=${p2} P3=${p3}  ${path.relative(RAIZ, rutaJson)}`);
+  return p1 > 0;
+}
+
+/** Avanza la marca con un dictamen de `diaria`: antes, cada P2 y P3 a projectmem, sin repetir los ya registrados. */
+function avanzar(args) {
+  const i = args.indexOf("--dictamen");
+  if (i < 0 || !args[i + 1]) salir(2, "uso: avanzar --dictamen <ruta.json>");
+  if (integracionActiva(RAIZ)) salir(2, "integrar en curso: espera a que termine antes de avanzar la marca");
+  const rutaJson = path.resolve(args[i + 1]);
+  const meta = JSON.parse(fs.readFileSync(rutaJson, "utf8"));
+  const rutaMd = rutaJson.replace(/\.json$/, ".md");
+  const texto = cuerpoDictamen(fs.readFileSync(rutaMd, "utf8"));
+  const head = git("rev-parse", "HEAD");
+  const marca = leerMarcaAuditoria(RAIZ, head);
+  const hasta = /^[0-9a-f]{40}$/.test(meta.hasta ?? "") ? meta.hasta : null;
+  const hastaEnHead = hasta !== null && esAncestro(RAIZ, marca, hasta) && esAncestro(RAIZ, hasta, head);
+  const pendientes = hastaEnHead ? pendientesDeAuditar(commitsDelRango(RAIZ, marca, hasta)).pendientes.map((c) => c.hash) : [];
+  const v = verificarDictamen(meta, texto, { marca, pendientes, hastaEnHead, sha256Texto: huella(texto) });
+  if (!v.valido) salir(1, `FALLO (${v.motivo})  la marca no avanza`);
+  // La evidencia queda versionada antes de citarla en pjm y de avanzar la marca.
+  fs.mkdirSync(DESTINO, { recursive: true });
+  const copiar = (origen) => {
+    const destino = path.join(DESTINO, path.basename(origen));
+    const contenido = fs.readFileSync(origen, "utf8");
+    const existente = fs.existsSync(destino) ? fs.readFileSync(destino, "utf8") : null;
+    if (decidirCopia(contenido, existente) === "escribir") fs.writeFileSync(destino, contenido, { flag: "wx" });
+    return path.relative(RAIZ, destino);
+  };
+  const versionado = copiar(rutaMd);
+  const clave = (h) => huella([h.nivel, h.commit, h.ubicacion, h.resumen].join("\n")).slice(0, 16);
+  for (const incidencia of incidenciasPjm(v.hallazgos, { ruta: versionado, registradas: meta.registradas, clave })) {
+    const r = spawnSync("pjm", incidencia.args, { cwd: RAIZ, encoding: "utf8" });
+    if (r.status !== 0) salir(1, `pjm log falló (${r.status ?? r.signal}); la marca no avanza. Repite avanzar: no duplica las ya registradas`);
+    meta.registradas.push(incidencia.clave);
+    fs.writeFileSync(rutaJson, `${JSON.stringify(meta, null, 2)}\n`);
+  }
+  // Los metadatos, ya con todas las incidencias, se versionan antes que la marca: nunca va por delante de la evidencia.
+  fs.writeFileSync(path.join(DESTINO, path.basename(rutaJson)), fs.readFileSync(rutaJson, "utf8"));
+  escribirMarca(RAIZ, head, marca, hasta);
+  console.log(`AUDITADO_HASTA: ${hasta}  ${versionado}`);
+}
+
 const [orden, ...args] = process.argv.slice(2);
 let bloquea = false;
 if (orden === "push") {
@@ -159,11 +296,15 @@ if (orden === "push") {
   const ruta = guardar(`${hoy()}-tanda-${desde.slice(0, 7)}-${hasta.slice(0, 7)}-opus.md`,
     `# Auditoría Opus de la tanda ${desde.slice(0, 7)}..${hasta.slice(0, 7)}`, texto);
   bloquea = informar(ruta, leerVeredicto(texto), fallo);
+} else if (orden === "diaria") {
+  bloquea = diaria(args);
+} else if (orden === "avanzar") {
+  avanzar(args);
 } else if (orden === "peticion") {
   if (!args[0]) { console.error("uso: peticion <archivo>"); process.exit(2); }
   peticion(args[0]);
 } else {
-  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit> | peticion <archivo>");
+  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit> | diaria [--max-commits <n>] [--max-bytes <n>] [--arreglos <sha,…>] | avanzar --dictamen <ruta.json> | peticion <archivo>");
   process.exit(2);
 }
 process.exit(bloquea ? 1 : 0);

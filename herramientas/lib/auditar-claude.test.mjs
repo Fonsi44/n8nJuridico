@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commitsAuditables, leerVeredicto, instruccionRevisor, instruccionTanda } from "./auditar-claude.mjs";
+import { elegirTramo, incidenciasPjm, instruccionDiaria, leerDictamen, MAX_ANEXO_DIARIA, MODELO as OPUS,
+  opusAcreditado, verificarDictamen, documentoDictamen, cuerpoDictamen, opcionesTramo, decidirCopia,
+  esNoLeido, pathspecLectura, componerAnexo, TOPE_BYTES_TRAMO } from "./auditar-claude.mjs";
 
 const SEP = "\x1f";
 const linea = (sha, asunto, cuerpo = "") => [sha, asunto, cuerpo].join(SEP);
@@ -169,4 +172,197 @@ test("peticion: la instrucción dice que la lista compara con la copia que lee, 
   const t = instruccionPeticion({ repo: "/r", anexos: ["anexos/a.patch"] });
   assert.match(t, /copia que lees/);
   assert.doesNotMatch(t, /y HEAD/);
+});
+
+// ── Auditoría diaria D33 ─────────────────────────────────────────────────────────────────────────────────────────
+
+const sha = (c) => c.repeat(40);
+const [A, B, C] = ["a", "b", "c"].map(sha);
+const texto = (lineas, veredicto) => [...lineas, `VEREDICTO: ${veredicto}`].join("\n");
+
+test("diaria: el tramo acaba antes del primer parche que no cabe entero y falla cerrado si ni el primero cabe", () => {
+  const pendientes = [A, B, C].map((hash) => ({ hash }));
+  const tamanos = { [A]: 10, [B]: 20, [C]: 30 };
+  assert.deepEqual(elegirTramo(pendientes, (h) => tamanos[h], { maxCommits: 2 }), { commits: [A, B], hasta: B });
+  assert.deepEqual(elegirTramo(pendientes, (h) => tamanos[h], { maxBytes: 30 }), { commits: [A, B], hasta: B });
+  assert.deepEqual(elegirTramo(pendientes, (h) => (h === B ? MAX_ANEXO_DIARIA + 1 : 1)), { commits: [A], hasta: A });
+  assert.deepEqual(elegirTramo(pendientes, () => MAX_ANEXO_DIARIA, { maxBytes: 3 * MAX_ANEXO_DIARIA }), { commits: [A, B, C], hasta: C });
+  // con el tope por defecto (600 KB) no caben dos anexos de 400 KB
+  assert.deepEqual(elegirTramo(pendientes, () => MAX_ANEXO_DIARIA), { commits: [A], hasta: A });
+  assert.deepEqual(elegirTramo([], () => 1), { commits: [], hasta: null });
+  assert.throws(() => elegirTramo(pendientes, () => MAX_ANEXO_DIARIA + 1), /aaaaaaa no cabe/);
+});
+
+test("diaria: la instrucción no habla de Codex, prohíbe la revisión del autor y nombra los anexos", () => {
+  const i = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/aaaaaaa.patch", "anexos/bbbbbbb.patch"] });
+  assert.doesNotMatch(i, /codex/i);
+  assert.match(i, /no leas RESULTADO\.md, REVISION\.md/);
+  assert.match(i, /anexos\/aaaaaaa\.patch, anexos\/bbbbbbb\.patch/);
+  assert.match(i, /COMMIT <sha7> revisado/);
+  assert.match(i, /- P<n> \| <sha7> \| <archivo:línea> \| <resumen/);
+  assert.match(i, /VEREDICTO: P1=<n> P2=<n> P3=<n>$/);
+  // el ejemplo de la instrucción es un dictamen válido para su propio tramo
+  const ejemplo = i.slice(i.indexOf("Ejemplo:\n") + 9, i.indexOf("\nSi un anexo empieza"));
+  assert.equal(leerDictamen(ejemplo, ["1a2b3c4".padEnd(40, "0"), "5d6e7f8".padEnd(40, "0")]).valido, true);
+});
+
+test("diaria: el dictamen exige un COMMIT revisado por commit y un recuento que case con el VEREDICTO", () => {
+  const revisados = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
+  const bueno = leerDictamen(texto([...revisados, "- P2 | bbbbbbb | src/x.ts:3 | regla duplicada", "Explicación."],
+    "P1=0 P2=1 P3=0"), [A, B]);
+  assert.deepEqual(bueno, { valido: true, motivo: null, veredicto: { p1: 0, p2: 1, p3: 0, valido: true },
+    hallazgos: [{ nivel: "P2", commit: B, ubicacion: "src/x.ts:3", resumen: "regla duplicada" }] });
+  assert.match(leerDictamen(texto([revisados[0]], "P1=0 P2=0 P3=0"), [A, B]).motivo, /bbbbbbb/);
+  assert.match(leerDictamen(texto(revisados, "P1=0 P2=1 P3=0"), [A, B]).motivo, /no casa/);
+  // un P1 escrito en la forma de hallazgo cuenta aunque el VEREDICTO diga 0
+  assert.match(leerDictamen(texto([...revisados, "- P1 | aaaaaaa | a.ts:1 | rompe"], "P1=0 P2=0 P3=0"), [A, B]).motivo, /no casa/);
+  assert.match(leerDictamen(texto([...revisados, "- P3 sin barras"], "P1=0 P2=0 P3=1"), [A, B]).motivo, /mal formado/);
+  assert.match(leerDictamen(texto([...revisados, "- P3 | ccccccc | c.ts:1 | ajeno"], "P1=0 P2=0 P3=1"), [A, B]).motivo, /fuera del tramo/);
+  assert.equal(leerDictamen(revisados.join("\n"), [A, B]).motivo, "sin veredicto en la última línea");
+  assert.equal(leerDictamen(texto(["COMMIT a revisado", revisados[1]], "P1=0 P2=0 P3=0"), [A, B]).valido, false);
+  assert.equal(leerDictamen(texto(revisados, "P1=0 P2=0 P3=0"), [A, B]).valido, true);
+});
+
+test("diaria: Opus se acredita por su uso en modelUsage", () => {
+  assert.equal(opusAcreditado({ [OPUS]: { outputTokens: 1 } }), true);
+  assert.equal(opusAcreditado({ [OPUS]: { outputTokens: 0 } }), false);
+  assert.equal(opusAcreditado({ "claude-sonnet-5-5": { outputTokens: 9 } }), false);
+  assert.equal(opusAcreditado(undefined), false);
+});
+
+test("diaria: la marca solo avanza con el tramo exacto desde la marca, Opus, la huella y sin P1", () => {
+  const cuerpo = texto(["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado", "- P3 | aaaaaaa | a.ts:1 | menor"], "P1=0 P2=0 P3=1");
+  const meta = { version: 1, desde: C, hasta: B, commits: [A, B], modelUsage: { [OPUS]: { outputTokens: 5 } }, sha256Texto: "h", motivo: null };
+  const contexto = { marca: C, pendientes: [A, B], hastaEnHead: true, sha256Texto: "h" };
+  assert.deepEqual(verificarDictamen(meta, cuerpo, contexto), { valido: true, motivo: null,
+    hallazgos: [{ nivel: "P3", commit: A, ubicacion: "a.ts:1", resumen: "menor" }] });
+  const motivo = (m, c = contexto, t = cuerpo) => verificarDictamen(m, t, c).motivo;
+  assert.match(motivo({ ...meta, version: 2 }), /desconocidos/);
+  assert.match(motivo({ ...meta, motivo: "claude salió con 1" }), /falló al guardarse: claude salió con 1/);
+  assert.match(motivo({ ...meta, motivo: undefined }), /falló al guardarse/);
+  assert.match(motivo(meta, { ...contexto, marca: A }), /la marca está en aaaaaaa/);
+  assert.match(motivo(meta, { ...contexto, hastaEnHead: false }), /antecesor de HEAD/);
+  assert.match(motivo(meta, { ...contexto, sha256Texto: "otra" }), /huella/);
+  assert.match(motivo({ ...meta, modelUsage: {} }), /Opus/);
+  assert.match(motivo(meta, { ...contexto, pendientes: [A, B, C] }), /no cubre/);
+  assert.match(motivo(meta, contexto, "sin veredicto"), /sin veredicto/);
+  const conP1 = texto(["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado", "- P1 | bbbbbbb | b.ts:2 | grave"], "P1=1 P2=0 P3=0");
+  const r = verificarDictamen(meta, conP1, contexto);
+  assert.equal(r.valido, false);
+  assert.match(r.motivo, /P1=1: la marca no avanza/);
+  assert.equal(r.hallazgos.length, 1);
+});
+
+test("diaria: un pjm log por cada P2 y P3, con dueño, sin repetir los ya registrados", () => {
+  const hallazgos = [
+    { nivel: "P1", commit: A, ubicacion: "a.ts:1", resumen: "grave" },
+    { nivel: "P2", commit: A, ubicacion: "a.ts:2", resumen: "acotado" },
+    { nivel: "P3", commit: B, ubicacion: "b.ts:3", resumen: "menor" },
+  ];
+  const clave = (h) => `${h.nivel}-${h.ubicacion}`;
+  assert.deepEqual(incidenciasPjm(hallazgos, { ruta: "d.md", clave }), [
+    { clave: "P2-a.ts:2", args: ["log", "P2 D33 aaaaaaa: acotado (dueño: Claude; auditoría d.md)", "--at", "a.ts:2"] },
+    { clave: "P3-b.ts:3", args: ["log", "P3 D33 bbbbbbb: menor (dueño: Claude; auditoría d.md)", "--at", "b.ts:3"] },
+  ]);
+  assert.deepEqual(incidenciasPjm(hallazgos, { ruta: "d.md", clave, registradas: ["P2-a.ts:2"] }).map((i) => i.clave), ["P3-b.ts:3"]);
+});
+
+test("diaria: el texto de Opus se recupera tal cual del Markdown del dictamen, para comprobar su huella", () => {
+  const cuerpo = "COMMIT aaaaaaa revisado\n\nExplicación.\nVEREDICTO: P1=0 P2=0 P3=0";
+  const documento = documentoDictamen("# Auditoría diaria", cuerpo);
+  assert.equal(documento, `# Auditoría diaria\n\n${cuerpo}\n`);
+  assert.equal(cuerpoDictamen(documento), cuerpo);
+  assert.equal(cuerpoDictamen("sin separación"), "");
+});
+
+test("diaria: --max-commits y --max-bytes admiten solo enteros positivos; --arreglos, commits separados por comas", () => {
+  assert.deepEqual(opcionesTramo([]), {});
+  assert.deepEqual(opcionesTramo(["--max-commits", "5", "--max-bytes", "1000"]), { maxCommits: 5, maxBytes: 1000 });
+  for (const nombre of ["--max-commits", "--max-bytes"]) {
+    for (const malo of [[nombre], [nombre, "0"], [nombre, "1.5"], [nombre, "x"]]) {
+      assert.throws(() => opcionesTramo(malo), new RegExp(`${nombre} necesita un entero positivo`));
+    }
+  }
+  assert.deepEqual(opcionesTramo(["--arreglos", "abcdef1,1234567"]), { arreglos: ["abcdef1", "1234567"] });
+  for (const malo of [["--arreglos"], ["--arreglos", "abc"], ["--arreglos", "abcdef1,"], ["--arreglos", "HEAD"]]) {
+    assert.throws(() => opcionesTramo(malo), /--arreglos necesita commits/);
+  }
+});
+
+test("diaria: tope de 600 KB por tramo; los informes y la salida de Codex van solo con numstat", () => {
+  assert.equal(TOPE_BYTES_TRAMO, 600 * 1024);
+  for (const ruta of ["eval/resultados/x-r1.json", "eval/resultados/sub/y.json",
+    "docs/encargos/RECIBOS/20261217_F4-X/codex.diff", "docs/encargos/RECIBOS/20261217_F4-X/codex_salida.log"]) {
+    assert.equal(esNoLeido(ruta), true, ruta);
+  }
+  for (const ruta of ["eval/run.ts", "docs/encargos/RECIBOS/20261217_F4-X/ENCARGO.md", "docs/encargos/RECIBOS/a/b/codex.diff",
+    "x/eval/resultados/a.json", "docs/encargos/RECIBOS/20261217_F4-X/codex.diff.bak"]) {
+    assert.equal(esNoLeido(ruta), false, ruta);
+  }
+  assert.deepEqual(pathspecLectura(), ["--", ".", ":(exclude,glob)eval/resultados/**",
+    ":(exclude,glob)docs/encargos/RECIBOS/*/codex.diff", ":(exclude,glob)docs/encargos/RECIBOS/*/codex_salida.log"]);
+  assert.equal(componerAnexo({ parche: "P", numstatNoLeidos: " \n" }), "P");
+  assert.equal(componerAnexo({ parche: "P", numstatNoLeidos: "3\t0\teval/resultados/a.json\n" }),
+    "## Archivos de datos no leídos (solo numstat: añadidas, borradas, ruta)\n3\t0\teval/resultados/a.json\n\nP");
+});
+
+test("diaria: con arreglos, la instrucción los nombra y prohíbe darlos por revisados", () => {
+  const sin = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/aaaaaaa.patch"] });
+  assert.doesNotMatch(sin, /arreglo posteriores/);
+  const con = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/aaaaaaa.patch"], arreglos: ["arreglos/ccccccc.patch"] });
+  assert.match(con, /commits de arreglo posteriores al tramo: arreglos\/ccccccc\.patch/);
+  assert.match(con, /un P1 cuenta solo si sigue sin arreglar tras ellos/);
+  assert.match(con, /No escribas «COMMIT …\nrevisado» para ellos/);
+  assert.match(con, /VEREDICTO: P1=<n> P2=<n> P3=<n>$/);
+});
+
+test("diaria: la copia versionada del dictamen es idempotente y nunca pisa otro", () => {
+  assert.equal(decidirCopia("a", null), "escribir");
+  assert.equal(decidirCopia("a", "a"), "igual");
+  assert.throws(() => decidirCopia("a", "b"), /ya existe otro dictamen/);
+});
+
+test("diaria: el dictamen solo cuenta líneas exactas, al principio de la línea y sin prefijos ambiguos", () => {
+  const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
+  const valido = (lineas, veredicto = "P1=0 P2=0 P3=0", commits = [A, B]) => leerDictamen(texto(lineas, veredicto), commits);
+  // con sangría cuenta; con texto delante o detrás, no
+  assert.equal(valido(["  COMMIT aaaaaaa revisado", rev[1]]).valido, true);
+  assert.equal(valido(["Nota: COMMIT aaaaaaa revisado", rev[1]]).motivo, "sin «COMMIT … revisado» para aaaaaaa");
+  assert.equal(valido(["COMMIT aaaaaaa revisado del todo", rev[1]]).motivo, "sin «COMMIT … revisado» para aaaaaaa");
+  assert.equal(valido([]).motivo, "sin «COMMIT … revisado» para aaaaaaa, bbbbbbb");
+  // un prefijo que casa con dos commits del tramo no acredita a ninguno
+  const [A1, A2] = ["aaaaaaa1", "aaaaaaa2"].map((p) => p.padEnd(40, "0"));
+  assert.equal(valido(["COMMIT aaaaaaa revisado"], undefined, [A1, A2]).motivo, "sin «COMMIT … revisado» para aaaaaaa, aaaaaaa");
+  assert.equal(valido(["COMMIT aaaaaaa1 revisado", "COMMIT aaaaaaa2 revisado"], undefined, [A1, A2]).valido, true);
+  // un hallazgo citado en prosa no es un hallazgo; uno sin espacio tras el guion es un hallazgo mal formado
+  assert.equal(valido([...rev, "Esto no es - P1 | aaaaaaa | a.ts:1 | nada"]).valido, true);
+  assert.match(valido([...rev, "-P1 | aaaaaaa | a.ts:1 | grave"]).motivo, /^hallazgo mal formado: -P1/);
+  assert.equal(valido([...rev, `- P3 ${"x".repeat(200)}`], "P1=0 P2=0 P3=1").motivo, `hallazgo mal formado: - P3 ${"x".repeat(115)}`);
+  // la ubicación y el resumen se recortan
+  assert.deepEqual(valido([...rev, "- P2 | aaaaaaa | a.ts:1   | resumen"], "P1=0 P2=1 P3=0").hallazgos,
+    [{ nivel: "P2", commit: A, ubicacion: "a.ts:1", resumen: "resumen" }]);
+  // el recuento se compara nivel a nivel, también P3
+  assert.equal(valido(rev, "P1=0 P2=0 P3=1").motivo,
+    "el VEREDICTO (P1=0 P2=0 P3=1) no casa con los hallazgos (P1=0 P2=0 P3=0)");
+  assert.deepEqual(valido(["no"], undefined), { valido: false, motivo: "sin «COMMIT … revisado» para aaaaaaa, bbbbbbb", hallazgos: [], veredicto: null });
+});
+
+test("diaria: un dictamen que no casa nunca es válido y no devuelve hallazgos", () => {
+  const meta = { version: 1, desde: C, hasta: B, commits: [A, B], modelUsage: { [OPUS]: { outputTokens: 5 } }, sha256Texto: "h", motivo: null };
+  const contexto = { marca: C, pendientes: [A, B], hastaEnHead: true, sha256Texto: "h" };
+  assert.deepEqual(verificarDictamen(meta, "sin veredicto", contexto), { valido: false, motivo: "sin veredicto en la última línea", hallazgos: [] });
+  assert.deepEqual(verificarDictamen(null, "", contexto), { valido: false, motivo: "metadatos de dictamen desconocidos", hallazgos: [] });
+  assert.deepEqual(verificarDictamen({ ...meta, desde: A }, "", contexto),
+    { valido: false, motivo: "el dictamen empieza en aaaaaaa y la marca está en ccccccc", hallazgos: [] });
+});
+
+test("diaria: mensajes con sha7, arreglos separados por comas y cuerpo del dictamen sin cabecera", () => {
+  assert.throws(() => elegirTramo([{ hash: A }], () => MAX_ANEXO_DIARIA + 1),
+    { message: `el parche de aaaaaaa no cabe en un anexo de ${MAX_ANEXO_DIARIA} bytes: audítalo a mano` });
+  const con = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/a.patch"], arreglos: ["arreglos/c.patch", "arreglos/d.patch"] });
+  assert.match(con, /posteriores al tramo: arreglos\/c\.patch, arreglos\/d\.patch\./);
+  const sin = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/a.patch"] });
+  assert.match(sin, /no afirmes nada de su contenido\.\nResponde en español/);
+  assert.equal(cuerpoDictamen("\n\nsolo texto\n"), "solo texto");
+  assert.throws(() => opcionesTramo(["--arreglos", "zzabcdef1"]), /--arreglos necesita commits/);
 });
