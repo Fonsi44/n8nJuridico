@@ -1,0 +1,64 @@
+{
+ "lote": "2026-12-18T16-26-10.572Z-eb1d8e3f-44f1-4bb6-a4cf-d7a54348fe23",
+ "filas": 315,
+ "con_plan": 309,
+ "reproducidas": 309,
+ "fraccion_reproduce": 1.0,
+ "decision": "adoptar",
+ "oros_sacados_de_aprobados": [],
+ "oros_sacados_de_no_aprobados": [],
+ "oros_metidos": [
+  [
+   "lit-lec-verbal",
+   1
+  ],
+  [
+   "pre-et-despido",
+   1
+  ],
+  [
+   "turn-rgpd-acceso",
+   1
+  ],
+  [
+   "temp-lsc-capital-formacion",
+   1
+  ],
+  [
+   "temp-rgpd-apercibimiento",
+   1
+  ],
+  [
+   "lit-rgpd-confidencialidad",
+   2
+  ],
+  [
+   "turn-lpac-expediente",
+   2
+  ],
+  [
+   "lit-lpac-registro",
+   3
+  ],
+  [
+   "lit-lec-verbal",
+   3
+  ],
+  [
+   "temp-rgpd-apercibimiento",
+   3
+  ]
+ ],
+ "casos_metidos": [
+  "lit-lec-verbal",
+  "lit-lpac-registro",
+  "lit-rgpd-confidencialidad",
+  "pre-et-despido",
+  "temp-lsc-capital-formacion",
+  "temp-rgpd-apercibimiento",
+  "turn-lpac-expediente",
+  "turn-rgpd-acceso"
+ ],
+ "pares_cambiados": 172,
+ "aprobadas_con_oro_sin_reproducir": []
+}

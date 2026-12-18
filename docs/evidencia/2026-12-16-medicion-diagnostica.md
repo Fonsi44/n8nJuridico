@@ -1151,3 +1151,25 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   CIFRAPREMISA. Se informa sin decidir.
 - **Lanzamiento** como el anterior: `caffeinate -s`, latido, pausa ligera y cola vacía. Las 8 reservas retenidas siguen
   ahí y la guarda es que no aparezca ninguna nueva.
+
+## Resultado fuera de muestra de A2d y de NORMATITULO-artículos sobre `eb1d8e3f` (18/12)
+
+- **Órdenes.** La mesa chat-artículo usó los scripts sellados de `docs/evidencia/2026-12-18-lectores/`.
+  - **Base:** un worktree desacoplado en `86802f59`, que es el `revisionGit` de las tres réplicas.
+  - **Variante:** la base con el diff de `02594aa5` y `6d3e6eaa`, que solo toca `palabrasSignificativas`.
+  - **Salidas,** en `docs/evidencia/2026-12-18-lectores/fuera-de-muestra-eb1d8e3f/`: `evaluar-a2d-eb1d.json` y
+    `evaluar-titulo-eb1d.json`.
+- **A2d: «adoptar».**
+  - Reproducen 309 de 309 pares.
+  - No saca ningún oro, ni de pares aprobados ni de no aprobados.
+  - Mete el oro en 10 pares de 8 casos: `lit-lec-verbal`, `lit-lpac-registro`, `lit-rgpd-confidencialidad`,
+    `pre-et-despido`, `temp-lsc-capital-formacion`, `temp-rgpd-apercibimiento`, `turn-lpac-expediente` y
+    `turn-rgpd-acceso`.
+  - Cambia 172 pares.
+  - Según su regla, A2d se activa en `run.ts` con su propia terna, con lo peor de 3 y la guarda de estables. Va después
+    de la terna del revert, que mide un solo cambio.
+- **NORMATITULO-artículos: «pendiente».**
+  - Reproducen 309 de 309 pares.
+  - El oro no llega a las 8 evidencias en ningún par, y no se saca ningún oro.
+  - Se dejan 2 consultas de 844, ninguna por título.
+  - Se acumula con la siguiente terna nueva, y no con `e975eb40`.
