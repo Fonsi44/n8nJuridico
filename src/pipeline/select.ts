@@ -50,8 +50,10 @@ export interface PuntuacionSeleccion {
    * A: un término casa si cada palabra de cuatro letras o más aparece como palabra, en singular o plural, sin tildes.
    * Límites conocidos (P3 de la revisora): el plural en -ces no casa con su singular en -z (luces/luz, jueces/juez),
    * y las palabras de menos de cuatro letras (ley, mes, IVA) se ignoran dentro de un término de varias palabras.
+   * A2d ('desempate'): entran y se ordenan los bloques como en la literal, y solo el empate literal se resuelve por
+   * el número de términos que casan por palabras. Nunca mete un bloque sin término literal.
    */
-  porPalabras?: boolean;
+  porPalabras?: boolean | 'desempate';
 }
 
 function palabras(texto: string): string[] {
@@ -92,16 +94,21 @@ export function selectBlocks(
   if (numbers.size > 0) return eligible.filter(block => matchesArticle(block, numbers)).slice(0, max);
 
   const terms = [...new Set(plan.keyTerms.map(term => term.trim().toLowerCase()).filter(Boolean))];
-  const casar = puntuacion.porPalabras ? casarPorPalabras : casarLiteral;
-  const casados = eligible.map(block => ({ block, casa: terms.map(casar(textAtDate(block, refDate))) }));
+  const casar = puntuacion.porPalabras === true ? casarPorPalabras : casarLiteral;
+  const desempatar = puntuacion.porPalabras === 'desempate';
+  const casados = eligible.map(block => {
+    const texto = textAtDate(block, refDate);
+    return { block, casa: terms.map(casar(texto)), desempate: desempatar ? terms.filter(casarPorPalabras(texto)).length : 0 };
+  });
   const peso = pesos(casados, terms, puntuacion.descontarComunes === true);
-  return casados.map(({ block, casa }) => ({
+  return casados.map(({ block, casa, desempate }) => ({
     block,
+    desempate,
     cuenta: casa.filter(Boolean).length,
     score: peso.reduce((total, p, i) => casa[i] ? total + p : total, 0),
   }))
     .filter(({ cuenta }) => cuenta > 0)
-    .sort((a, b) => b.score - a.score || b.cuenta - a.cuenta)
+    .sort((a, b) => b.score - a.score || b.cuenta - a.cuenta || b.desempate - a.desempate)
     .slice(0, max)
     .map(({ block }) => block);
 }

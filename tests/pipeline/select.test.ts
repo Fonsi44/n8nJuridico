@@ -247,3 +247,45 @@ prueba.prop([
   expect(puntuar(blocks, keyTerms, undefined, max)).toEqual(seleccionAnterior(blocks, keyTerms, max));
   expect(puntuar(blocks, keyTerms, {}, max)).toEqual(seleccionAnterior(blocks, keyTerms, max));
 });
+
+test('porPalabras desempate ordena el empate literal por términos casados por palabras, sin meter bloques sin literal', () => {
+  const blocks = [
+    block('a1', '', version('plazo de la renta')),
+    block('a2', '', version('plazo de los derechos de acceso')),
+    block('a3', '', version('derechos de acceso y de rectificación')),
+    block('a4', '', version('plazo, fianza y renta')),
+  ];
+  const terms = ['plazo', 'derecho de acceso', 'fianza'];
+  expect(puntuar(blocks, terms)).toEqual(['a4', 'a1', 'a2']);
+  expect(puntuar(blocks, terms, { porPalabras: 'desempate' })).toEqual(['a4', 'a2', 'a1']);
+  expect(puntuar(blocks, terms, { porPalabras: true })).toEqual(['a2', 'a4', 'a1', 'a3']);
+});
+
+/** Términos casados literalmente, como la puntuación anterior. */
+function literales(b: Block, keyTerms: string[]) {
+  const text = (b.versions[0]?.text ?? '').toLowerCase();
+  return [...new Set(keyTerms.map(t => t.trim().toLowerCase()).filter(Boolean))].filter(t => text.includes(t)).length;
+}
+
+prueba.prop([
+  fc.array(fc.array(palabra, { maxLength: 8 }), { minLength: 1, maxLength: 12 }),
+  fc.array(fc.array(palabra, { minLength: 1, maxLength: 3 }).map(p => p.join(' ')), { maxLength: 5 }),
+  fc.integer({ min: 1, max: 10 }),
+], { numRuns: 500 })('desempate solo reordena dentro de cada empate literal', (textos, keyTerms, max) => {
+  const blocks = textos.map((t, i) => block(`a${i}`, `Artículo ${i}`, version(t.join(' '))));
+  const porId = new Map(blocks.map(b => [b.blockId, b]));
+  const actual = puntuar(blocks, keyTerms, undefined, blocks.length);
+  const desempate = puntuar(blocks, keyTerms, { porPalabras: 'desempate' }, blocks.length);
+  const cuentas = (ids: string[]) => ids.map(id => literales(porId.get(id)!, keyTerms));
+  expect(desempate.toSorted()).toEqual(actual.toSorted());
+  expect(cuentas(desempate)).toEqual(cuentas(actual));
+  if (new Set(cuentas(actual)).size === actual.length) expect(desempate).toEqual(actual);
+  expect(puntuar(blocks, keyTerms, { porPalabras: 'desempate' }, max)).toEqual(desempate.slice(0, max));
+});
+
+test('desempate no toca la vía de números de artículo', () => {
+  const nueve = block('a9', 'Artículo 9', version('objeto'));
+  const otro = block('a1', 'Artículo 1', version('plazo mínimo de la vivienda'));
+  const plan = { ...defaultPlan('artículo 9', date), keyTerms: ['vivienda'] };
+  expect(selectBlocks([otro, nueve], plan, '¿Qué dice el artículo 9?', date, 8, { porPalabras: 'desempate' })).toEqual([nueve]);
+});
