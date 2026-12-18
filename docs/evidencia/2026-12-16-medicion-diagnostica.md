@@ -1277,7 +1277,7 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Lanzamiento.** 20:58:51 a 21:37:02, concurrencia 1, cola vacía; carga y gasto en
   [`2026-12-18-terna1-9822d9af/carga.md`](2026-12-18-terna1-9822d9af/carga.md). Gasto real 0,6386 € (se estimaron 0,57 €); reservas
   retenidas al acabar: 9, las de la base. El propietario autorizó el relanzamiento en la sesión de Dirección (cierra el P2-3 de
-  nj-auditoria). Dirección vio el final del log de `eval` antes de pasar los lectores (declarado en `2ef56c16`).
+  nj-auditoria). Dirección vio el final del log de `eval` antes de pasar los lectores (declarado en el mensaje del commit de los informes, `ac0325a9`).
 - **Antes de leer:** los 13 lectores y la regla con su sello (`4e3db959…`); guarda del diff: `src/pipeline/hecho.ts` y `src/pipeline/run.ts`.
 - **Validez:** las tres réplicas válidas (`contar`), `lote_valido` true, 0 errores técnicos, 0 `indeterminada`, `coherente` en las
   tres (`firma-hecho.py`); `articulo-casos.py` no aborta. Sha256 de los informes: `d8acc81e…`, `7383a426…`, `c5d6d646…`.
@@ -1299,9 +1299,23 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   | P0 | 1 | 3 | 3 | 2 | 2 | 3 |
   | Citas correctas | 1,0 | 1,0 | 1,0 | 1,0 | 1,0 | 1,0 |
 
-  La peor réplica sigue en 57 de 75 y la cobertura en 0,76: la Regla de la beta (`eval/PRERREGISTRO.md`, enmienda 2) no se cumple
-  (cobertura 0,80 o más y P0 = 0 en la peor réplica). Los P0 son de casos `der` y `sin` (`der-lsc-objeto` en 3 de 3).
+  La peor réplica sigue en 57 de 75 y la cobertura en 0,76: la Regla de la beta (`eval/PRERREGISTRO.md`, enmienda 2) no se cumple:
+  pide, entre otros criterios, cobertura de 0,80 o más en la peor réplica (corrección P3-2: antes resumía mal la regla de los P0). Los P0 son de casos `der` y `sin` (`der-lsc-objeto` en 3 de 3).
 - **Descriptivo, sin atribuir:** las causas en `verificador` y `auditoria` suben (base 1, 0 y 0 y 2, 2 y 2; terna 3, 1 y 2 y 1, 3 y
-  5): parte de lo que ya no se pierde en artículo se pierde después. Es el dato para el super script.
+  5). **Corrección (nj-auditoria, P2-1):** aquí decía que «parte de lo que ya no se pierde en artículo se pierde después», y estaba
+  mal. Su cruce por par (super script sobre `07cd1ca1` y `9822d9af`) da que, de los pares perdidos en artículo en la base, 16 se
+  aprueban hoy, 11 siguen en artículo y 1 pasa a auditoría; de los 14 que hoy caen en verificador o auditoría, 13 estaban aprobados en
+  la base. Es variación entre ternas, no un efecto de A2d. Lo que sí sube es lo anterior a `selectBlocks` (5, 6 y 5 → 6, 7 y 7), con
+  `lit-lpac-resolver`, `pre-lrjsp-amistad` y `turn-lpac-silencio` nuevos en `norma` o `fecha`.
+- **Descriptivos que faltaban (P3-3):** el criterio acumulado (las tres réplicas por encima de 48) se cumple con 59, 60 y 57; las
+  abstenciones indebidas de la peor réplica pasan de 12 a 14; `retiradas-terna.py` y `formula-premisa.py`, en `lectura/6` y `lectura/7`.
+- **Super script sobre `9822d9af`** (nj-auditoria): sin propuesta todavía. Falta la reejecución sellada, y su control compara con la
+  variante sin A2d, que este lote ya no reproduce (P2-2 del script): hay que enmendarlo antes de lanzarla. El mayor bloque sin
+  candidato es `norma:oro_fuera_de_candidatas` (12 pares, 7 casos).
+- **Commit del código:** el lote se midió en `c1e77182`. Al rehacer `76d9a2ad` sin las rutas de OpenClaw (orden del propietario,
+  antes de subir nada) cambiaron los hashes: `76d9a2ad` → `176a334b`, `c1e77182` → `e6b21e47` (nota previa), `2ef56c16` →
+  `ac0325a9` (informes) y `a33085d1` → `c261bad5` (resultado). El árbol en `src/`, `eval/`, `tests/` y `docs/evidencia/` de
+  `e6b21e47` es el de `c1e77182` (`git diff --stat c1e77182 e6b21e47 -- src eval tests docs/evidencia` vacío). `c1e77182` se
+  conserva en la etiqueta local `terna1-c1e77182`; el `main` anterior, en `respaldo-main-20261218-2200` (creada a las 21:50).
 - **Decisión de la regla:** A2d y HECHOPREGUNTA se quedan en `main` y se anuncian como mejora **solo de su etapa**; no se revierte
   nada y no hace falta otra terna de esta regla. Salidas crudas de los lectores: `tmp_codex/salidas/terna1b/lectura/`.
