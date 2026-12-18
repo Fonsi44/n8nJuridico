@@ -556,10 +556,12 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   verificador, con un tope exacto de 0,8325 € (60 × 13 875 microeuros), reserva D3 por llamada y nunca durante una terna.
   El contraste se atribuye al conjunto de texto y esquema, no al texto por separado.
 - Decide el **veredicto efectivo**, el que queda tras comprobar las referencias y la cita como hace el pipeline; el que
-  declara el modelo y las salidas inválidas se registran aparte. Una inválida no cuenta como `true` ni como `false`; con
-  más de 2 inválidas de un brazo en un caso, ese caso es no concluyente.
+  declara el modelo y las salidas inválidas se registran aparte. Una inválida no cuenta como `true` ni como `false`; si
+  cualquier celda, de cualquier brazo y caso, tiene más de 2 inválidas, toda la criba es no concluyente, aunque falle
+  (b): las inválidas mandan (precisión del canal del 17/12 a las 12:16).
 - **(a) Contraste entre brazos en `sin-lsc-firma`:** el conjunto de C es la causa si el brazo anterior da `false` en 4 o
-  más de 10 **y** el actual en 1 o menos. Con una tasa del 50 % en el anterior, esto se cumple el 83 % de las veces; si
+  más de 10 **y** el actual en 1 o menos. Con una tasa del 50 % en el anterior, esto se cumple el 83 % de las veces si el actual da 0 % de `false`, sin inválidas
+  y con rondas independientes (el 61 % si el actual da un 10 %: 0,828 × 0,736; antes faltaban estas condiciones, #0330); si
   los dos brazos fueran iguales (un 10 % de `false`), el 1 %. El umbral que se fijó a las 11:40 en el canal (7 o más de
   10) era incorrecto: antes de C el verificador dio `false` en 13 de 26, y con esa tasa 7 de 10 solo se alcanza el 17 %
   de las veces. **(b)** El brazo anterior es apto solo si los dos casos de guarda siguen en `true` en 9 o más de 10.
@@ -567,3 +569,37 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   con su terna. Esa terna no puede exigir 0 de 3 en `sin-lsc-firma`: el P0 volvería a cerca de la mitad de las réplicas,
   y decidirá con la causa «verificador». **(d)** Si falla (b), o el anterior da `false` en 1 o menos, se descarta
   restaurar. Cualquier otro resultado es no concluyente: ni se restaura ni se descarta.
+- **Aborto y salida.** Si la ejecución aborta a medias o una llamada falla por transporte (no hay reintentos), las
+  filas pagadas se pierden y el tope solo vale por proceso, así que **no se relanza sin el propietario** (D3): la criba
+  queda no concluyente. La tabla de las 60 llamadas se guarda en `docs/evidencia/2026-12-18-criba-verificador.json` y
+  su SHA-256 se anota en el resultado. Si una celda queda a la vez en «no concluyente» por inválidas y en «descartar»,
+  manda «no concluyente».
+- **Programa**
+  - Es la rama `codex/f4-cribaverifb`, en el commit `285eae5f`. Lo corrigió un subagente, porque Codex no tiene cuota.
+  - Copia las 62 instantáneas antes de la primera llamada, que era el defecto de B.
+  - Huellas SHA-256:
+    - `criba-verificador.ts`: `198527aa…`;
+    - `criba-verificador-proveedor.ts`: `2e1ddb67…`;
+    - `criba-verificador-cli.ts`: `0e4c680b…`.
+  - Prueba repetida por la coordinadora:
+    `pnpm exec vitest run tests/eval/criba-verificador.test.ts tests/eval/criba-verificador-proveedor.test.ts tests/pipeline/verificador.test.ts`.
+    Da rc 0 y 170 de 170.
+  - Orden, desde ese worktree:
+    `pnpm exec tsx --env-file=.env.local eval/criba-verificador-cli.ts <raíz>/tmp_codex/salidas/mesa16/entradasV.json`.
+  - El gasto pasa por el libro de Postgres (`createPgSpendStore`).
+- **Brazos**
+  - El texto anterior está literalmente en el verificador de `2514cdd9`, que es `6772f137^`.
+  - Las huellas de contrato de los dos brazos se comprueban antes de llamar.
+- **Entradas**
+  - Se cotejan con el informe r1 de `ea1bea78` (`cc11f47c…`): norma, bloque, `idNorma`, las tres fechas y la huella del
+    pasaje. Son 168 campos de 3 casos, sin diferencias.
+  - El título de la norma y la URL no se cotejan, porque `versionesPrevias` no los guarda.
+  - Las preguntas de `sin-lsc-firma` y `temp-lsc-capital-euro` son idénticas a las de v1.1. La de
+    `turn-lsc-informacion` es la autónoma explícita que fija el ENCARGO de C (187 caracteres, frente a los 72 de la
+    repregunta).
+- **Reserva**
+  - Se calcula sin llamar, con `estimate` de `src/llm/anthropic.ts`. Cuenta un byte como un token, suma 512 y aplica el
+    mayor precio de entrada, que es el de escritura en caché: 0,125 €/Mtok. La salida va a 0,50 €/Mtok, con un tope de
+    4000 tokens.
+  - La petición mayor tiene 26 817 bytes, medida con un doble. La reserva queda en unos 5 500 µ€ por llamada, menos de
+    los 13 875 previstos: el tope no corta la criba.
