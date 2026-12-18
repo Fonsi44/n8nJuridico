@@ -1,0 +1,27 @@
+{
+ "pares": 618,
+ "reproducen": 618,
+ "fraccion_reproduce": 1.0,
+ "decision": "ninguna",
+ "por_lote": {
+  "2026-12-18T16-26-10.572Z-eb1d8e3f-44f1-4bb6-a4cf-d7a54348fe23": {
+   "pares": 309,
+   "reproducen": 309
+  },
+  "2026-12-18T17-09-59.840Z-07cd1ca1-8ec2-490c-86c9-8675f46d0569": {
+   "pares": 309,
+   "reproducen": 309
+  }
+ },
+ "norma_del_oro_entra": [],
+ "oro_llega_a_las_8": [],
+ "oros_sacados_de_aprobados": [],
+ "consultas": {
+  "base": 1671,
+  "variante": 1669,
+  "dejadas": 2,
+  "nuevas": 0,
+  "por_titulo_dejadas": 0,
+  "pares_con_consultas_por_titulo_dejadas": []
+ }
+}

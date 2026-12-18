@@ -1217,3 +1217,22 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     a 59, 58 y 57.
 - **Esta terna es la base** de A2d activo, de la línea de cita_corta y el marcador, y de la segunda terna de
   NORMATITULO-artículos.
+
+## Resultado de NORMATITULO-artículos tras su segunda terna (`eb1d8e3f` y `07cd1ca1`, 18/12)
+
+- **Órdenes.** La mesa chat-artículo usó `busqueda_v2.ts` (`adfbaf1f`) en dos árboles:
+  - un worktree desacoplado en `0aed238d`, que es el `revisionGit` de `07cd1ca1`;
+  - el mismo árbol con el diff de `02594aa5` y `6d3e6eaa`.
+  - Después, `evaluar_titulo_v4.py` (sha256 `5117f866524e…`, prueba `94399539e09b…`) con los dos pares.
+- **Decisión: «ninguna».**
+  - Reproducen 618 de 618 pares.
+  - El oro no llega a las 8 evidencias en ningún par, y no se saca ningún oro.
+  - En `07cd1ca1` la salida de la variante es idéntica a la de la base (sha256 `1c09b8b5…`): no cambia ningún par.
+  - Según la regla `87f35d4e`, `02594aa5` y `6d3e6eaa` no se integran. La rama queda descartada.
+- **Salidas versionadas** (P2 y P3 de la revisora):
+  - En `fuera-de-muestra-eb1d8e3f/`, además de los dos evaluadores, las salidas crudas: `reejec2-eb1d.json`
+    (`9e6c54bf…`), `titulo2-base-eb1d.json` (`29f6b94a…`) y `titulo2-variante-eb1d.json` (`bb3c6858…`).
+  - En `fuera-de-muestra-07cd1ca1/`: `titulo2-base-07cd.json`, `titulo2-variante-07cd.json` y
+    `evaluar-titulo-v4.json` (`17291aff…`).
+- **Receta de la variante:** `git diff 02594aa5^ 6d3e6eaa | git apply` sobre el `revisionGit` de cada terna. El diff
+  solo toca `palabrasSignificativas` en `src/pipeline/run.ts` y `tests/pipeline/run.test.ts`.
