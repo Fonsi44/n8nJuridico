@@ -141,21 +141,59 @@ async function findEvidence(
   return available;
 }
 
+function palabrasSignificativas(texto: string): string[] {
+  const normalizado = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return (normalizado.match(/[\p{L}\p{N}]+/gu) ?? []).filter(p => p !== 'de' && p !== 'del');
+}
+
+function priorizarTitulo(mixtas: NormaMeta[], primera: NormaMeta | undefined, palabras: string[]): NormaMeta[] {
+  if (!primera || mixtas.some(norma => norma.id === primera.id)) return mixtas;
+  const titulo = palabrasSignificativas(primera.titulo);
+  const coincide = titulo.some((_, inicio) => palabras.every((p, i) => titulo[inicio + i] === p));
+  return coincide ? [primera, ...mixtas] : mixtas;
+}
+
 async function searchForEvidence(
   query: SearchPlan['searches'][number], connector: SourceConnector | undefined, plan: SearchPlan, question: string,
   maxEvidence: number, state: SearchState, emit: EmitirEventoPipeline,
 ): Promise<boolean> {
   const { source, tituloWords, textoPhrases } = query;
-  let conResultados = false;
-  for (const step of relajaciones(tituloWords, textoPhrases)) {
-    if (conResultados && step.tituloWords.length < tituloWords.length) break;
+  const palabras = palabrasSignificativas(tituloWords.join(' '));
+  // undefined indica que no se ha consultado. null conserva el fallo para el paso ordinario.
+  let porTitulo: NormaMeta[] | null | undefined;
+
+  async function consultar(step: Consulta) {
     const terms = [...step.tituloWords, ...step.textoPhrases].join(' ');
     state.tried.push({ source, terms });
     emit({ type: 'searching', source, terms });
-    if (!connector) return false;
-    if (terms === '') return true;
-    const results = await buscar(connector, step, state.observarFallo);
-    if (!results) return false;
+    if (!connector) return null;
+    if (terms === '') return [];
+    return buscar(connector, step, state.observarFallo);
+  }
+
+  function admiteComplemento(step: Consulta, cantidad: number) {
+    return source === 'boe' && maxEvidence > 0 && porTitulo === undefined
+      && cantidad > 0 && cantidad < NORMS_PER_SEARCH
+      && step.tituloWords.length === tituloWords.length && palabras.length >= 2
+      && palabrasSignificativas(step.textoPhrases.join(' ')).length > 0;
+  }
+
+  async function resolverPaso(step: Consulta) {
+    if (step.textoPhrases.length === 0 && porTitulo !== undefined) return porTitulo;
+    const mixtas = await consultar(step);
+    if (!mixtas || !admiteComplemento(step, mixtas.length)) return mixtas;
+    porTitulo = await consultar({ tituloWords, textoPhrases: [] });
+    const primera = porTitulo?.[0];
+    // Añadir una candidata previa haría contar su evidencia como útil para esta mixta.
+    if (primera && state.candidates.has(primera.id)) return mixtas;
+    return priorizarTitulo(mixtas, primera, palabras);
+  }
+
+  let conResultados = false;
+  for (const step of relajaciones(tituloWords, textoPhrases)) {
+    if (conResultados && step.tituloWords.length < tituloWords.length) break;
+    const results = await resolverPaso(step);
+    if (!connector || !results) return false;
     conResultados ||= results.length > 0;
     const usable = await collectCandidates(results.slice(0, NORMS_PER_SEARCH), connector, plan, question, maxEvidence, state, emit);
     if (usable || reachedLimit(state, maxEvidence)) break;

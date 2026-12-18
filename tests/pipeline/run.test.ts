@@ -16,6 +16,7 @@ import { createMemorySpendStore } from '../../src/llm/budget';
 
 import { createFakeProvider } from '../../src/llm/fake';
 import { BudgetExceededError, createProvider, LlmRefusalError, LlmUnavailableError } from '../../src/llm/provider';
+import * as planificador from '../../src/pipeline/plan';
 import { defaultPlan, PLAN_JSON_SCHEMA, type SearchPlan } from '../../src/pipeline/plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
 import * as contrato from '../../src/pipeline/contrato';
@@ -1077,6 +1078,266 @@ const redaccion = (text: string, fechaVigencia = historica) => ({
 });
 const muestra = (blockId: string, titulo = 'Artículo 1', text = 'La vivienda en régimen de alquiler.') => ({
   source: 'boe' as const, normaId: lau.id, blockId, titulo, versions: [redaccion(text)],
+});
+
+const mixta = { source: 'boe', tituloWords: ['Protección de Río'], textoPhrases: ['caudal'] } satisfies SearchPlan['searches'][number];
+const principal = { ...lau, id: 'principal', titulo: 'Ley de PROTECCIÓN del rio, reformada' };
+const secundaria = { ...lau, id: 'secundaria', titulo: 'Reglamento complementario' };
+const tercera = { ...lau, id: 'tercera', titulo: 'Reglamento adicional' };
+
+function busquedaMixta(searches: SearchPlan['searches'] = [mixta]) {
+  const { deps, emit, complete, connector } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, searches }));
+  const search = vi.fn<SourceConnector['search']>().mockResolvedValue([]);
+  connector.search = search;
+  connector.getMetadata = vi.fn(async (id: string) => ({ ...lau, id }));
+  connector.getFullText = vi.fn(async (id: string) =>
+    Array.from({ length: id === secundaria.id ? 8 : 1 }, (_, i) => ({ ...muestra(`bloque${i}`), normaId: id })));
+  const eventos = () => emit.mock.calls.map(([evento]) => evento);
+  const candidatas = () => eventos().filter(e => e.type === 'candidata').map(e => e.normaId);
+  return { deps, emit, complete, connector, search, eventos, candidatas };
+}
+
+test('la primera por título entra antes de que la mixta agote las ocho evidencias', async () => {
+  const { deps, emit, complete, search, eventos } = busquedaMixta();
+  const mixtas = [Object.freeze(secundaria)];
+  const titulo = [Object.freeze(principal), tercera];
+  Object.freeze(mixtas);
+  Object.freeze(titulo);
+  search.mockResolvedValueOnce(mixtas).mockResolvedValueOnce(titulo);
+  await runQuestion(q, deps, emit);
+  expect(eventos().filter(e => e.type === 'evidencia').map(e => e.normaId))
+    .toEqual([principal.id, ...Array(7).fill(secundaria.id)]);
+  expect(search.mock.calls).toEqual([
+    [{ tituloWords: mixta.tituloWords, textoPhrases: ['caudal'] }, 3],
+    [{ tituloWords: mixta.tituloWords, textoPhrases: [] }, 3],
+  ]);
+  expect(eventos().slice(1, 4)).toEqual([
+    { type: 'searching', source: 'boe', terms: 'Protección de Río caudal' },
+    { type: 'searching', source: 'boe', terms: 'Protección de Río' },
+    { type: 'candidata', normaId: principal.id },
+  ]);
+  expect(complete).toHaveBeenCalledTimes(2);
+});
+
+test('tras quitar una frase antepone la primera y conserva ambas mixtas en orden', async () => {
+  const { deps, emit, search, candidatas } = busquedaMixta([
+    { ...mixta, tituloWords: ['plan', 'DEL', 'río'], textoPhrases: ['caudal', 'nivel'] },
+  ]);
+  search.mockResolvedValueOnce([]).mockResolvedValueOnce([tercera, secundaria])
+    .mockResolvedValueOnce([{ ...principal, titulo: 'Plan local. Plan de RÍO' }]);
+  await runQuestion(q, deps, emit);
+  expect(search.mock.calls.map(([consulta]) => consulta.textoPhrases)).toEqual([['caudal', 'nivel'], ['caudal'], []]);
+  expect(candidatas()).toEqual([principal.id, tercera.id, secundaria.id]);
+});
+
+test.each([
+  ['dispersas', 'Protección especial del río'],
+  ['parcial al final', 'Protección de ríos'],
+  ['parcial al inicio', 'Desprotección del río'],
+  ['permutadas', 'Río de protección'],
+  ['incompletas', 'Protección'],
+  ['sin palabras', '...'],
+])('no adelanta una norma por palabras %s ni mira la segunda', async (_, titulo) => {
+  const { deps, emit, search, candidatas } = busquedaMixta();
+  search.mockResolvedValueOnce([secundaria]).mockResolvedValueOnce([{ ...tercera, titulo }, principal]);
+  await runQuestion(q, deps, emit);
+  expect(search).toHaveBeenCalledTimes(2);
+  expect(candidatas()).toEqual([secundaria.id]);
+});
+
+test('si ya estaba segunda por id, la deja en su sitio y conserva sus metadatos mixtos', async () => {
+  const { deps, emit, search, candidatas, connector } = busquedaMixta();
+  const existente = { ...principal, titulo: 'Ficha mixta' };
+  connector.getFullText = async () => [];
+  search.mockResolvedValueOnce([tercera, existente]).mockResolvedValueOnce([principal]);
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ candidates: [tercera, existente] });
+  expect(candidatas()).toEqual([tercera.id, principal.id]);
+});
+
+test.each([
+  { tituloWords: ['de', 'del río'], textoPhrases: ['caudal'] },
+  { tituloWords: ['¿?', '...'], textoPhrases: ['caudal'] },
+  { tituloWords: ['nivel', 'río'], textoPhrases: [] },
+  { tituloWords: ['nivel', 'río'], textoPhrases: [' ', '¿?!'] },
+  { tituloWords: ['nivel', 'río'], textoPhrases: ['de DEL'] },
+  { tituloWords: ['nivel', 'río'], textoPhrases: ['de', 'del'] },
+])('sin suficiente título o texto significativo solo usa la mixta $tituloWords / $textoPhrases', async consulta => {
+  const { deps, emit, search } = busquedaMixta([{ ...mixta, ...consulta }]);
+  search.mockResolvedValueOnce([secundaria]);
+  await runQuestion(q, deps, emit);
+  expect(search.mock.calls).toEqual([[consulta, 3]]);
+});
+
+test('con tres mixtas no adelanta el título', async () => {
+  const { deps, emit, search, candidatas } = busquedaMixta();
+  search.mockResolvedValueOnce([tercera, principal, secundaria]);
+  await runQuestion(q, deps, emit);
+  expect(search).toHaveBeenCalledTimes(1);
+  expect(candidatas()).toEqual([tercera.id, principal.id, secundaria.id]);
+});
+
+test('sin mixtas mantiene el orden normal, incluso al trasladar una palabra del título', async () => {
+  const tituloWords = ['nivel', 'río', 'norte'];
+  const textoPhrases = ['caudal', 'alto'];
+  const { deps, emit, search } = busquedaMixta([{ ...mixta, tituloWords, textoPhrases }]);
+  search.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([secundaria]);
+  await runQuestion(q, deps, emit);
+  expect(search.mock.calls).toEqual([
+    [{ tituloWords, textoPhrases }, 3],
+    [{ tituloWords, textoPhrases: ['caudal'] }, 3],
+    [{ tituloWords, textoPhrases: [] }, 3],
+    [{ tituloWords: ['nivel', 'río'], textoPhrases: ['norte'] }, 3],
+  ]);
+});
+
+test('sin evidencia reutiliza toda la lista por título una sola vez, después de las demás frases', async () => {
+  const { deps, emit, search, eventos, connector } = busquedaMixta([{ ...mixta, textoPhrases: ['nivel', 'alto'] }]);
+  connector.getFullText = async () => [];
+  const ultima = { ...tercera, id: 'última' };
+  const otra = { ...tercera, id: 'otra' };
+  search.mockResolvedValueOnce([secundaria]).mockResolvedValueOnce([principal, otra, ultima, { ...tercera, id: 'extra' }])
+    .mockResolvedValueOnce([tercera, secundaria]);
+  const tried = ['Protección de Río nivel alto', 'Protección de Río', 'Protección de Río nivel']
+    .map(terms => ({ source: 'boe', terms }));
+  expect(await runQuestion(q, deps, emit)).toMatchObject({
+    reason: 'sin_evidencia', tried, candidates: [principal, secundaria, tercera, otra, ultima],
+  });
+  expect(search.mock.calls.map(([consulta]) => consulta.textoPhrases)).toEqual([['nivel', 'alto'], [], ['nivel']]);
+  expect(eventos().filter(e => e.type === 'searching')).toEqual(tried.map(intento => ({ type: 'searching', ...intento })));
+});
+
+test('el resultado vacío por título también se reutiliza sin repetir búsqueda ni evento', async () => {
+  const { deps, emit, search, eventos, connector } = busquedaMixta();
+  connector.getFullText = async () => [];
+  search.mockResolvedValueOnce([secundaria]);
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ reason: 'sin_evidencia', candidates: [secundaria] });
+  expect(search).toHaveBeenCalledTimes(2);
+  expect(eventos().filter(e => e.type === 'searching')).toHaveLength(2);
+});
+
+test('cada búsqueda tiene su complemento y el límite global corta antes de la sexta candidata', async () => {
+  const { deps, emit, search, candidatas } = busquedaMixta([mixta, mixta, mixta]);
+  deps.maxEvidence = 20;
+  const cuarta = { ...principal, id: 'cuarta' };
+  const quinta = { ...principal, id: 'quinta' };
+  search.mockResolvedValueOnce([tercera, secundaria]).mockResolvedValueOnce([principal])
+    .mockResolvedValueOnce([quinta, { ...tercera, id: 'sexta' }]).mockResolvedValueOnce([cuarta]);
+  await runQuestion(q, deps, emit);
+  expect(candidatas()).toEqual([principal.id, tercera.id, secundaria.id, cuarta.id, quinta.id]);
+  expect(search).toHaveBeenCalledTimes(4);
+});
+
+test('maxEvidence detiene las mixtas y las siguientes búsquedas tras el primer resultado por título', async () => {
+  const { deps, emit, search, candidatas } = busquedaMixta([mixta, mixta]);
+  deps.maxEvidence = 1;
+  search.mockResolvedValueOnce([secundaria]).mockResolvedValueOnce([principal]);
+  await runQuestion(q, deps, emit);
+  expect(candidatas()).toEqual([principal.id]);
+  expect(search).toHaveBeenCalledTimes(2);
+});
+
+test.each([true, false])('el fallo por título se observa una vez y respeta la evidencia mixta (%s)', async util => {
+  const { deps, emit, search, connector, eventos } = busquedaMixta();
+  const observar = vi.fn();
+  deps.observarFalloBusquedaEval = observar;
+  if (!util) connector.getFullText = async () => [];
+  search.mockResolvedValueOnce([secundaria]).mockRejectedValueOnce(new SourceUnavailableError('boe', 503));
+  const result = await runQuestion(q, deps, emit);
+  if (!util) expect(result).toMatchObject({ reason: 'fuente_no_disponible', candidates: [secundaria] });
+  expect(eventos().filter(e => e.type === 'evidencia')).toHaveLength(util ? 8 : 0);
+  expect(search).toHaveBeenCalledTimes(2);
+  expect(observar).toHaveBeenCalledExactlyOnceWith();
+});
+
+test('propaga errores inesperados del complemento antes de leer candidatas', async () => {
+  const { deps, emit, search, candidatas } = busquedaMixta();
+  const error = Error('fallo inesperado');
+  search.mockResolvedValueOnce([secundaria]).mockRejectedValueOnce(error);
+  await expect(runQuestion(q, deps, emit)).rejects.toThrow(/^Error interno del pipeline$/);
+  expect(candidatas()).toEqual([]);
+});
+
+test('con tope cero conserva las mixtas sin anteponer ni leer normas', async () => {
+  const { deps, emit, search, connector } = busquedaMixta();
+  deps.maxEvidence = 0;
+  search.mockResolvedValueOnce([secundaria]).mockResolvedValueOnce([principal]);
+  expect(await runQuestion(q, deps, emit)).toMatchObject({ candidates: [secundaria, principal] });
+  expect(connector.getFullText).not.toHaveBeenCalled();
+});
+
+test('la secuencia acepta números y letras Unicode con signos entre palabras', async () => {
+  const { deps, emit, search, candidatas } = busquedaMixta([{ ...mixta, tituloWords: ['(ΔΕΛΤΑ).*42'] }]);
+  search.mockResolvedValueOnce([secundaria]).mockResolvedValueOnce([{ ...principal, titulo: 'Sector δέλτα-42' }]);
+  await runQuestion(q, deps, emit);
+  expect(candidatas()).toEqual([principal.id, secundaria.id]);
+});
+
+test('el complemento solo se ofrece al BOE aunque otro conector resuelva la búsqueda', async () => {
+  const { deps, emit, search, connector } = busquedaMixta();
+  // El esquema público solo admite BOE. Simulamos un plan ya validado para otra fuente.
+  const source = 'otra' as SourceConnector['source'];
+  connector.source = source;
+  deps.connectors.unshift(boe());
+  const parse = vi.spyOn(planificador, 'parsePlan').mockReturnValueOnce({ ...plan, searches: [{ ...mixta, source }] });
+  try {
+    search.mockResolvedValueOnce([secundaria]);
+    await runQuestion(q, deps, emit);
+    expect(search).toHaveBeenCalledTimes(1);
+  } finally {
+    parse.mockRestore();
+  }
+});
+
+test('un fallo del complemento permite todavía relajar frases sin volver a consultar el título', async () => {
+  const { deps, emit, search, connector, candidatas } = busquedaMixta([{ ...mixta, textoPhrases: ['nivel', 'alto'] }]);
+  connector.getFullText = async id => id === tercera.id ? [{ ...muestra('uno'), normaId: id }] : [];
+  search.mockResolvedValueOnce([secundaria]).mockRejectedValueOnce(new SourceUnavailableError('boe', 503))
+    .mockResolvedValueOnce([tercera]);
+  await runQuestion(q, deps, emit);
+  expect(search.mock.calls.map(([consulta]) => consulta.textoPhrases)).toEqual([['nivel', 'alto'], [], ['nivel']]);
+  expect(candidatas()).toEqual([secundaria.id, tercera.id]);
+});
+
+test('si una sola mixta aporta evidencia, no pasa a la siguiente frase aunque quede cupo', async () => {
+  const { deps, emit, search, candidatas } = busquedaMixta([{ ...mixta, textoPhrases: ['nivel', 'alto'] }]);
+  search.mockResolvedValueOnce([tercera]).mockResolvedValueOnce([]);
+  await runQuestion(q, deps, emit);
+  expect(search.mock.calls.map(([consulta]) => consulta.textoPhrases)).toEqual([['nivel', 'alto'], []]);
+  expect(candidatas()).toEqual([tercera.id]);
+});
+
+test.each([
+  { caso: 'solo en el título, no corta la relajación', mixtas: [secundaria], nuevas: [tercera.id] },
+  { caso: 'también en la mixta, sigue contando como útil', mixtas: [secundaria, principal], nuevas: [] },
+])('con una evidencia previa de la principal y siete plazas libres, si aparece $caso', async ({ mixtas, nuevas }) => {
+  const { deps, emit, search, connector, candidatas, eventos } = busquedaMixta([secondSearch, mixta]);
+  connector.getFullText = vi.fn(async (id: string) =>
+    id === secundaria.id ? [] : [{ ...muestra('uno'), normaId: id }]);
+  // La segunda también coincide, pero solo puede entrar en el paso ordinario por título.
+  search.mockResolvedValueOnce([principal]).mockResolvedValueOnce(mixtas)
+    .mockResolvedValueOnce([principal, { ...tercera, titulo: principal.titulo }]);
+  await runQuestion(q, deps, emit);
+  expect(search.mock.calls).toEqual([
+    [{ tituloWords: secondSearch.tituloWords, textoPhrases: secondSearch.textoPhrases }, 3],
+    [{ tituloWords: mixta.tituloWords, textoPhrases: mixta.textoPhrases }, 3],
+    [{ tituloWords: mixta.tituloWords, textoPhrases: [] }, 3],
+  ]);
+  expect(eventos().filter(e => e.type === 'searching')).toHaveLength(3);
+  expect(candidatas()).toEqual([principal.id, secundaria.id, ...nuevas]);
+  expect(connector.getFullText).toHaveBeenCalledTimes(2 + nuevas.length);
+  expect(eventos().filter(e => e.type === 'evidencia').map(e => e.normaId)).toEqual([principal.id, ...nuevas]);
+});
+
+test('la evidencia de otra búsqueda no impide recorrer las tres primeras del título en su turno', async () => {
+  const { deps, emit, search, connector, candidatas } = busquedaMixta([secondSearch, mixta]);
+  connector.getFullText = async id => id === principal.id ? [{ ...muestra('uno'), normaId: id }] : [];
+  const ultima = { ...tercera, id: 'última' };
+  search.mockResolvedValueOnce([principal]).mockResolvedValueOnce([secundaria])
+    .mockResolvedValueOnce([tercera, secundaria, ultima, { ...tercera, id: 'extra' }]);
+  await runQuestion(q, deps, emit);
+  expect(search).toHaveBeenCalledTimes(3);
+  expect(candidatas()).toEqual([principal.id, secundaria.id, tercera.id, ultima.id]);
 });
 
 function ensayo() {
