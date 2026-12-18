@@ -1271,3 +1271,37 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   concurrencia 1 (valor por defecto de `opcionesEval`, sin variable de entorno que la cambie); cola de `pesado.mjs` vacía;
   corriente conectada y tapa abierta. La carga justo antes de lanzar y al acabar queda en `tmp_codex/salidas/terna1b/` y se
   comitea con los informes. Lanza Dirección, la sesión de Claude Code que coordina desde el 18/12 por la noche.
+
+## Resultado de la terna 1: A2d activo y HECHOPREGUNTA (lote `9822d9af`, commit `c1e77182`, 18/12)
+
+- **Lanzamiento.** 20:58:51 a 21:37:02, concurrencia 1, cola vacía; carga y gasto en
+  [`2026-12-18-terna1-9822d9af/carga.md`](2026-12-18-terna1-9822d9af/carga.md). Gasto real 0,6386 € (se estimaron 0,57 €); reservas
+  retenidas al acabar: 9, las de la base. El propietario autorizó el relanzamiento en la sesión de Dirección (cierra el P2-3 de
+  nj-auditoria). Dirección vio el final del log de `eval` antes de pasar los lectores (declarado en `2ef56c16`).
+- **Antes de leer:** los 13 lectores y la regla con su sello (`4e3db959…`); guarda del diff: `src/pipeline/hecho.ts` y `src/pipeline/run.ts`.
+- **Validez:** las tres réplicas válidas (`contar`), `lote_valido` true, 0 errores técnicos, 0 `indeterminada`, `coherente` en las
+  tres (`firma-hecho.py`); `articulo-casos.py` no aborta. Sha256 de los informes: `d8acc81e…`, `7383a426…`, `c5d6d646…`.
+- **A2d gana en su etapa.** Pares perdidos en artículo: 6, 4 y 4 (base 8, 9 y 11); la peor réplica, 6, cumple el umbral de 8 o menos.
+  Descriptivos: suma 14 (base 28); aprobados de los 8 nombrados 8, 7 y 7 (suma 22; base 19); siguen en las tres réplicas
+  `lit-lec-ejecucion`, `lit-lgt-sancion` y `pre-lau-nulidad`.
+- **HECHOPREGUNTA gana.** `sin-lsc-firma` sin P0 en 3 de 3, con la firma en las tres (`firma_en_al_menos_2` true); `sin-et-acta`
+  aprobado en 3 de 3 (estable, ausente de `estables_no_aprobados`); ningún disparo ni firma fuera de los dos casos.
+- **Guarda global pasa.** Estables perdidos (aprobados en 1 o menos de 3): 0. Los no aprobados lo son en una sola réplica cada uno
+  (r2: `der-lsc-nueva-empresa`, `lit-lgt-cuota`, `temp-lsc-retribucion-anterior`; r3: `lit-lau-obras`, `sin-lpac-texto`,
+  `turn-rgpd-acceso`). P0 nuevo que decide: ninguno (`p0-historial.py`). Suelo: 59, 60 y 57 aciertos, por encima de 45.
+- **El total no cambia.** Lo peor de 3, frente a la base `07cd1ca1` (embudo congelado sobre los dos lotes):
+
+  | | base r1 | base r2 | base r3 | terna r1 | terna r2 | terna r3 |
+  |---|---|---|---|---|---|---|
+  | Aciertos (de 75) | 59 | 58 | 57 | 59 | 60 | 57 |
+  | Cobertura | 0,787 | 0,773 | 0,760 | 0,787 | 0,800 | 0,760 |
+  | Abstenciones indebidas | 10 | 12 | 12 | 9 | 11 | 14 |
+  | P0 | 1 | 3 | 3 | 2 | 2 | 3 |
+  | Citas correctas | 1,0 | 1,0 | 1,0 | 1,0 | 1,0 | 1,0 |
+
+  La peor réplica sigue en 57 de 75 y la cobertura en 0,76: la Regla de la beta (`eval/PRERREGISTRO.md`, enmienda 2) no se cumple
+  (cobertura 0,80 o más y P0 = 0 en la peor réplica). Los P0 son de casos `der` y `sin` (`der-lsc-objeto` en 3 de 3).
+- **Descriptivo, sin atribuir:** las causas en `verificador` y `auditoria` suben (base 1, 0 y 0 y 2, 2 y 2; terna 3, 1 y 2 y 1, 3 y
+  5): parte de lo que ya no se pierde en artículo se pierde después. Es el dato para el super script.
+- **Decisión de la regla:** A2d y HECHOPREGUNTA se quedan en `main` y se anuncian como mejora **solo de su etapa**; no se revierte
+  nada y no hace falta otra terna de esta regla. Salidas crudas de los lectores: `tmp_codex/salidas/terna1b/lectura/`.
