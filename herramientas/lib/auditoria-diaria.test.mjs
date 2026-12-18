@@ -19,7 +19,9 @@ const hallazgos = (process.env.FALSO_HALLAZGOS ?? "").split(";").filter(Boolean)
 const cuenta = (n) => hallazgos.filter((h) => h.nivel === n).length;
 const texto = [...anexos.map((a) => \`COMMIT \${a} revisado\`),
   ...hallazgos.map((h) => \`- \${h.nivel} | \${anexos[0]} | \${h.ubicacion} | hallazgo de prueba\`),
-  \`VEREDICTO: P1=\${cuenta("P1")} P2=\${cuenta("P2")} P3=\${cuenta("P3")}\`].join("\\n");
+  ...(process.env.FALSO_PROSA ? [process.env.FALSO_PROSA] : []),
+  \`VEREDICTO: P1=\${cuenta("P1")} P2=\${cuenta("P2")} P3=\${cuenta("P3")}\`,
+  ...(process.env.FALSO_EXPLICACION ? ["--- EXPLICACIÓN ---", process.env.FALSO_EXPLICACION] : [])].join("\\n");
 if (process.env.FALSO_COPIA) fs.cpSync(".", process.env.FALSO_COPIA, { recursive: true });
 process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: texto,
   modelUsage: { [process.env.FALSO_MODELO ?? "claude-opus-5-5"]: { outputTokens: 10 } } }));
@@ -279,4 +281,16 @@ test("avanzar espera si hay un integrar en curso", (t) => {
   assert.match(r.stderr, /integrar en curso/);
   assert.equal(marca(), marcaInicial);
   assert.equal(llamadasPjm().length, 0);
+});
+
+test("la explicación tras el separador, con P1 y rutas, no impide diaria ni avanzar; la prosa arriba, sí", (t) => {
+  const { head, ejecutar, marca, rutaDe } = repoDiario(t);
+  const arriba = ejecutar(["diaria"], { FALSO_PROSA: "Revisé src/a.ts sin novedad." });
+  assert.equal(arriba.status, 1);
+  assert.match(arriba.stderr, /línea no admitida: Revisé src\/a\.ts sin novedad\./);
+  const d = ejecutar(["diaria"], { FALSO_EXPLICACION: "Revisé src/p1.ts; nada llega a P1 ni a «**P1**»." });
+  assert.equal(d.status, 0, d.stderr);
+  const r = ejecutar(["avanzar", "--dictamen", rutaDe(d)]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(marca(), head);
 });

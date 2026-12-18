@@ -42,9 +42,11 @@ export function leerVeredicto(texto) {
   return m ? { p1: Number(m[1]), p2: Number(m[2]), p3: Number(m[3]), valido: true } : { p1: 0, p2: 0, p3: 0, valido: false };
 }
 
-const COMUN = `Responde en español. Solo lectura: no edites, no comitees, no ejecutes tests pesados, migraciones ni nada con red.
+const REGLAS = `Responde en español. Solo lectura: no edites, no comitees, no ejecutes tests pesados, migraciones ni nada con red.
 Nunca abras archivos .env*. Cita cada hallazgo con archivo:línea y la evidencia. P1 = rompe seguridad, datos o
-funcionalidad para el usuario; P2 = defecto real acotado; P3 = menor. No inventes: si no puedes comprobar algo, dilo.
+funcionalidad para el usuario; P2 = defecto real acotado; P3 = menor. No inventes: si no puedes comprobar algo, dilo.`;
+// push, tanda y peticion reciben el mismo texto de siempre; diaria cambia solo la última frase por su propio formato.
+const COMUN = `${REGLAS}
 Termina con una única última línea exacta: VEREDICTO: P1=<n> P2=<n> P3=<n>`;
 
 /** Instrucción del revisor Sonnet de una integración: el código y el encargo, no la revisión de Codex. */
@@ -212,7 +214,7 @@ export function instruccionDiaria({ repo, desde, hasta, anexos, arreglos = [] })
 También están los commits de arreglo posteriores al tramo: ${arreglos.join(", ")}. Léelos solo para saber si un
 defecto del tramo ya está arreglado: un P1 cuenta solo si sigue sin arreglar tras ellos. No escribas «COMMIT …
 revisado» para ellos ni les atribuyas hallazgos: se auditarán después, como pendientes.` : "";
-  return instruccionTramo({ repo, desde, hasta, anexos }) + conArreglos + `\n${COMUN}`;
+  return `${instruccionTramo({ repo, desde, hasta, anexos })}${conArreglos}\n${REGLAS}\n${FORMATO_DIARIA}`;
 }
 
 function instruccionTramo({ repo, desde, hasta, anexos }) {
@@ -223,56 +225,72 @@ Tu lectura debe ser independiente: no leas RESULTADO.md, REVISION.md ni docs/evi
 Comprueba en cada commit: que hace lo que dice su mensaje y con prueba reproducible; decisiones contrarias a
 docs/DECISIONES.md y docs/superpowers/specs/; controles debilitados (ganchos, puerta del 85 %, juez, baterías);
 secretos o datos personales; duplicación de una misma regla; contratos rotos entre módulos.
-Formato obligatorio, además de tu explicación:
-- una línea exacta «COMMIT <sha7> revisado» por cada commit del tramo;
-- una línea por hallazgo, exacta: «- P<n> | <sha7> | <archivo:línea> | <resumen en una línea>».
-Cada hallazgo va en esa forma y solo en ella; el recuento del VEREDICTO debe casar con esas líneas. No escribas P1, P2
-ni P3 en ninguna otra línea (ni en negrita, ni numerados, ni en la explicación): la auditoría fallaría. Cita cada
-commit por su sha7 y, si un commit nombra niveles o tarjetas como «P2-1» o «P1-SSOC», descríbelos con palabras. Ejemplo:
+Si un anexo empieza por «Archivos de datos no leídos», esos archivos no se te dan: no afirmes nada de su contenido.`;
+}
+
+export const SEPARADOR_EXPLICACION = "--- EXPLICACIÓN ---";
+
+// El formato va al final de la instrucción de diaria: es lo último que lee Opus antes de responder.
+const FORMATO_DIARIA = `Tu respuesta empieza por el bloque analizado, sin encabezados ni bloques de código, y su primera línea es un
+COMMIT. Ese bloque solo admite estas líneas:
+- «COMMIT <sha7> revisado», una por cada commit del tramo;
+- «- P<n> | <sha7> | <archivo:línea> | <resumen en una línea>», una por hallazgo;
+- al final, una sola línea «VEREDICTO: P1=<n> P2=<n> P3=<n>», cuyo recuento casa con esos hallazgos.
+Cualquier otra línea en ese bloque hace fallar la auditoría. Todo hallazgo va arriba, en su línea: un hallazgo que solo
+esté en la explicación no cuenta. Cita cada commit por su sha7. Cita las rutas completas, tal como están en el repo.
+La evidencia de cada hallazgo y lo que no puedas comprobar van en la explicación.
+Si quieres explicar algo, sigue con una línea exacta «${SEPARADOR_EXPLICACION}» y escribe debajo con libertad. Ejemplo:
 COMMIT 1a2b3c4 revisado
 COMMIT 5d6e7f8 revisado
 - P2 | 5d6e7f8 | src/pipeline/run.ts:92 | el corte de turnos se repite en dos módulos
 VEREDICTO: P1=0 P2=1 P3=0
-Si un anexo empieza por «Archivos de datos no leídos», esos archivos no se te dan: no afirmes nada de su contenido.`;
-}
+${SEPARADOR_EXPLICACION}
+En 5d6e7f8 la misma regla vive en dos sitios; no llega a P1 porque no cambia lo que ve el usuario.`;
 
 const LINEA_COMMIT = /^COMMIT ([0-9a-f]{7,40}) revisado$/;
 const LINEA_HALLAZGO = /^- (P[123]) \| ([0-9a-f]{7,40}) \| ([^|]+?) \| (\S.*)$/;
-// Cualquier línea que nombre un nivel es un hallazgo y debe tener la forma exacta; si no, falla cerrado (P1-1, 18/12).
-// Se busca sobre la línea plegada: NFKC (pliega «Ｐ») y las p cirílicas y griegas, que NFKC no pliega. «P 1», «P-1» y
-// «p1» también nombran un nivel; «app1» o «p10», no. Las fronteras son Unicode: \b de JS solo conoce ASCII (18/12).
-const NOMBRA_NIVEL = /(?<![\p{L}\p{N}_])p\s*-?\s*[123](?![\p{L}\p{N}_])/iu;
-const plegar = (linea) => linea.normalize("NFKC").replace(/[РрΡρ]/gu, "p");
-const ES_VEREDICTO = /^VEREDICTO: P1=\d+ P2=\d+ P3=\d+$/;
+const LINEA_VEREDICTO = /^VEREDICTO: P1=\d+ P2=\d+ P3=\d+$/;
 // Ruta relativa con línea o rango opcional: nunca empieza por «-» (sería una opción para pjm) ni sube con «..».
 const UBICACION = /^(?!-)(?!.*\.\.)[\w./-]+(?::\d+(?:-\d+)?)?$/;
 
 /**
- * Dictamen válido: un «COMMIT … revisado» por cada commit del tramo, hallazgos bien formados de commits del tramo y
- * un recuento que casa con el VEREDICTO. Si no, falla cerrado.
+ * Dictamen válido (coordinadora, 18/12). El bloque analizado, hasta el separador de explicación si lo hay, solo admite
+ * tres formas de línea: «COMMIT … revisado» por cada commit del tramo, hallazgos exactos de commits del tramo y una sola
+ * línea VEREDICTO al final, cuyo recuento casa con los hallazgos. Cualquier otra línea falla cerrado. Lo que sigue al
+ * separador es explicación libre: se guarda, pero no decide nada.
  */
 export function leerDictamen(texto, commits) {
   const fallo = (motivo) => ({ valido: false, motivo, hallazgos: [], veredicto: null });
-  const veredicto = leerVeredicto(texto);
-  if (!veredicto.valido) return fallo("sin veredicto en la última línea");
-  const lineas = texto.split("\n").map((linea) => linea.trim());
-  if (lineas.filter((linea) => /^veredicto/i.test(plegar(linea))).length !== 1) return fallo("hay más de una línea VEREDICTO");
+  const todas = texto.split("\n").map((linea) => linea.trim());
+  const separadores = todas.filter((linea) => linea === SEPARADOR_EXPLICACION).length;
+  if (separadores > 1) return fallo("hay más de un separador de explicación");
+  const lineas = todas.slice(0, separadores ? todas.indexOf(SEPARADOR_EXPLICACION) : todas.length).filter(Boolean);
   const del = (corto) => commits.filter((sha) => sha.startsWith(corto));
-  const revisados = new Set(lineas.flatMap((linea) => {
-    const m = LINEA_COMMIT.exec(linea);
-    return m && del(m[1]).length === 1 ? del(m[1]) : [];
-  }));
+  const revisados = new Set();
+  const hallazgos = [];
+  for (const [indice, linea] of lineas.entries()) {
+    if (LINEA_VEREDICTO.test(linea)) {
+      if (indice !== lineas.length - 1) return fallo("hay más de una línea VEREDICTO");
+      continue;
+    }
+    const commit = LINEA_COMMIT.exec(linea);
+    if (commit) {
+      // Un prefijo que casa con dos commits no acredita a ninguno; uno que no casa con ninguno es un error.
+      if (!del(commit[1]).length) return fallo(`COMMIT fuera del tramo: ${commit[1]}`);
+      if (del(commit[1]).length === 1) revisados.add(del(commit[1])[0]);
+      continue;
+    }
+    const m = LINEA_HALLAZGO.exec(linea);
+    if (!m) return fallo(`línea no admitida: ${linea.slice(0, 120)}`);
+    if (!UBICACION.test(m[3].trim())) return fallo(`ubicación no válida: ${m[3].trim()}`);
+    const [deTramo] = del(m[2]);
+    if (del(m[2]).length !== 1) return fallo(`hallazgo de un commit fuera del tramo: ${m[2]}`);
+    hallazgos.push({ nivel: m[1], commit: deTramo, ubicacion: m[3].trim(), resumen: m[4].trim() });
+  }
+  const veredicto = leerVeredicto(lineas.join("\n"));
+  if (!veredicto.valido) return fallo("sin VEREDICTO al final del bloque analizado");
   const faltan = commits.filter((sha) => !revisados.has(sha));
   if (faltan.length) return fallo(`sin «COMMIT … revisado» para ${faltan.map((sha) => sha.slice(0, 7)).join(", ")}`);
-  const hallazgos = [];
-  for (const linea of lineas.filter((l) => NOMBRA_NIVEL.test(plegar(l)) && !ES_VEREDICTO.test(l))) {
-    const m = LINEA_HALLAZGO.exec(linea);
-    if (!m) return fallo(`hallazgo mal formado: ${linea.slice(0, 120)}`);
-    if (!UBICACION.test(m[3].trim())) return fallo(`ubicación no válida: ${m[3].trim()}`);
-    const [commit] = del(m[2]);
-    if (del(m[2]).length !== 1) return fallo(`hallazgo de un commit fuera del tramo: ${m[2]}`);
-    hallazgos.push({ nivel: m[1], commit, ubicacion: m[3].trim(), resumen: m[4].trim() });
-  }
   const cuenta = (nivel) => hallazgos.filter((h) => h.nivel === nivel).length;
   if (cuenta("P1") !== veredicto.p1 || cuenta("P2") !== veredicto.p2 || cuenta("P3") !== veredicto.p3) {
     return fallo(`el VEREDICTO (P1=${veredicto.p1} P2=${veredicto.p2} P3=${veredicto.p3}) no casa con los hallazgos`

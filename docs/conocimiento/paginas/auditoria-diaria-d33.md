@@ -24,14 +24,15 @@ día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si 
    - El dictamen queda en `tmp_codex/salidas/auditoria-d33/`: el texto en `.md` y, en `.json`, los metadatos que
      escribe la herramienta (rango, commits, `modelUsage` y huella del texto).
    - Sale con 1 si el dictamen no vale o tiene un P1, y con 2 si hay un `integrar` en curso.
-2. **Formato del dictamen.** Una línea `COMMIT <sha7> revisado` por commit del tramo y una línea
-   `- P<n> | <sha7> | <archivo:línea> | <resumen>` por hallazgo, más el `VEREDICTO` final. Falla cerrado si falta un
-   commit, si el recuento no casa con el `VEREDICTO`, si hay más de una línea `VEREDICTO` o si cualquier otra línea
-   nombra un nivel: «Hallazgo P1:», «**P1**», «1. P1», «p1», «P 1», «P-1», «Ｐ1» o «Р1» cirílica (se pliega con NFKC
-   y las p cirílicas y griegas). La ubicación debe ser una ruta con línea opcional que no empiece por «-».
-   - **Riesgo que queda.** Un P1 descrito sin nombrar el nivel («nivel uno», «grave») o con un homógrafo fuera del
-     mapa no lo atrapa ningún analizador de texto. Y un dictamen que cite una tarjeta como «P1-SSOC» falla cerrado,
-     aunque no haya P1: la instrucción pide citar por sha7 (9 de los 79 pendientes del 18/12 nombran un nivel).
+2. **Formato del dictamen (coordinadora, 18/12).** Dos bloques. El analizado, primero, solo admite tres formas de
+   línea: `COMMIT <sha7> revisado` por cada commit del tramo, `- P<n> | <sha7> | <archivo:línea> | <resumen>` por
+   hallazgo y una sola `VEREDICTO: P1=… P2=… P3=…`, al final. Después, opcional, la línea `--- EXPLICACIÓN ---` y la
+   explicación libre, que se guarda en el `.md` pero no se analiza ni decide nada.
+   - Falla cerrado ante cualquier otra línea en el bloque analizado, dos separadores, un `VEREDICTO` que no sea el
+     último, un commit sin su `COMMIT … revisado` o fuera del tramo, un recuento que no casa o una ubicación que no sea
+     una ruta con línea (sin «-» delante ni «..»). No hay lista de formas prohibidas: la prosa no se analiza.
+   - **Riesgo que queda.** Un hallazgo escrito solo en la explicación no cuenta: la instrucción pide que todo hallazgo
+     vaya arriba, en su línea. Quien ejecuta `avanzar` debe leer la explicación antes.
 3. **`avanzar --dictamen <ruta.json>`** lo ejecuta el coordinador.
    - Comprueba que el tramo empieza en la marca actual, que su final es antecesor de HEAD, que cubre todos los
      pendientes hasta él, que el texto casa con su huella, que Opus consta en `modelUsage` y que no hay ningún P1.

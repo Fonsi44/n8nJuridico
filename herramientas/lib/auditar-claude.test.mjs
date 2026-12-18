@@ -200,15 +200,18 @@ test("diaria: la instrucción no habla de Codex, prohíbe la revisión del autor
   assert.match(i, /anexos\/aaaaaaa\.patch, anexos\/bbbbbbb\.patch/);
   assert.match(i, /COMMIT <sha7> revisado/);
   assert.match(i, /- P<n> \| <sha7> \| <archivo:línea> \| <resumen/);
-  assert.match(i, /VEREDICTO: P1=<n> P2=<n> P3=<n>$/);
+  assert.match(i, /--- EXPLICACIÓN ---/);
+  assert.match(i, /un hallazgo que solo\s+esté en la explicación no cuenta/);
   // el ejemplo de la instrucción es un dictamen válido para su propio tramo
-  const ejemplo = i.slice(i.indexOf("Ejemplo:\n") + 9, i.indexOf("\nSi un anexo empieza"));
+  // el ejemplo, con su explicación tras el separador, va al final de la instrucción
+  const ejemplo = i.slice(i.indexOf("Ejemplo:\n") + 9);
+  assert.match(ejemplo, /--- EXPLICACIÓN ---\n.*P1/);
   assert.equal(leerDictamen(ejemplo, ["1a2b3c4".padEnd(40, "0"), "5d6e7f8".padEnd(40, "0")]).valido, true);
 });
 
 test("diaria: el dictamen exige un COMMIT revisado por commit y un recuento que case con el VEREDICTO", () => {
   const revisados = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
-  const bueno = leerDictamen(texto([...revisados, "- P2 | bbbbbbb | src/x.ts:3 | regla duplicada", "Explicación."],
+  const bueno = leerDictamen(texto([...revisados, "- P2 | bbbbbbb | src/x.ts:3 | regla duplicada"],
     "P1=0 P2=1 P3=0"), [A, B]);
   assert.deepEqual(bueno, { valido: true, motivo: null, veredicto: { p1: 0, p2: 1, p3: 0, valido: true },
     hallazgos: [{ nivel: "P2", commit: B, ubicacion: "src/x.ts:3", resumen: "regla duplicada" }] });
@@ -216,9 +219,9 @@ test("diaria: el dictamen exige un COMMIT revisado por commit y un recuento que 
   assert.match(leerDictamen(texto(revisados, "P1=0 P2=1 P3=0"), [A, B]).motivo, /no casa/);
   // un P1 escrito en la forma de hallazgo cuenta aunque el VEREDICTO diga 0
   assert.match(leerDictamen(texto([...revisados, "- P1 | aaaaaaa | a.ts:1 | rompe"], "P1=0 P2=0 P3=0"), [A, B]).motivo, /no casa/);
-  assert.match(leerDictamen(texto([...revisados, "- P3 sin barras"], "P1=0 P2=0 P3=1"), [A, B]).motivo, /mal formado/);
+  assert.match(leerDictamen(texto([...revisados, "- P3 sin barras"], "P1=0 P2=0 P3=1"), [A, B]).motivo, /no admitida/);
   assert.match(leerDictamen(texto([...revisados, "- P3 | ccccccc | c.ts:1 | ajeno"], "P1=0 P2=0 P3=1"), [A, B]).motivo, /fuera del tramo/);
-  assert.equal(leerDictamen(revisados.join("\n"), [A, B]).motivo, "sin veredicto en la última línea");
+  assert.equal(leerDictamen(revisados.join("\n"), [A, B]).motivo, "sin VEREDICTO al final del bloque analizado");
   assert.equal(leerDictamen(texto(["COMMIT a revisado", revisados[1]], "P1=0 P2=0 P3=0"), [A, B]).valido, false);
   assert.equal(leerDictamen(texto(revisados, "P1=0 P2=0 P3=0"), [A, B]).valido, true);
 });
@@ -313,7 +316,7 @@ test("diaria: con arreglos, la instrucción los nombra y prohíbe darlos por rev
   assert.match(con, /commits de arreglo posteriores al tramo: arreglos\/ccccccc\.patch/);
   assert.match(con, /un P1 cuenta solo si sigue sin arreglar tras ellos/);
   assert.match(con, /No escribas «COMMIT …\nrevisado» para ellos/);
-  assert.match(con, /VEREDICTO: P1=<n> P2=<n> P3=<n>$/);
+  assert.match(con, /no cambia lo que ve el usuario\.$/);
 });
 
 test("diaria: la copia versionada del dictamen es idempotente y nunca pisa otro", () => {
@@ -327,30 +330,30 @@ test("diaria: el dictamen solo cuenta líneas exactas, al principio de la línea
   const valido = (lineas, veredicto = "P1=0 P2=0 P3=0", commits = [A, B]) => leerDictamen(texto(lineas, veredicto), commits);
   // con sangría cuenta; con texto delante o detrás, no
   assert.equal(valido(["  COMMIT aaaaaaa revisado", rev[1]]).valido, true);
-  assert.equal(valido(["Nota: COMMIT aaaaaaa revisado", rev[1]]).motivo, "sin «COMMIT … revisado» para aaaaaaa");
-  assert.equal(valido(["COMMIT aaaaaaa revisado del todo", rev[1]]).motivo, "sin «COMMIT … revisado» para aaaaaaa");
+  assert.equal(valido(["Nota: COMMIT aaaaaaa revisado", rev[1]]).motivo, "línea no admitida: Nota: COMMIT aaaaaaa revisado");
+  assert.equal(valido(["COMMIT aaaaaaa revisado del todo", rev[1]]).motivo, "línea no admitida: COMMIT aaaaaaa revisado del todo");
   assert.equal(valido([]).motivo, "sin «COMMIT … revisado» para aaaaaaa, bbbbbbb");
   // un prefijo que casa con dos commits del tramo no acredita a ninguno
   const [A1, A2] = ["aaaaaaa1", "aaaaaaa2"].map((p) => p.padEnd(40, "0"));
   assert.equal(valido(["COMMIT aaaaaaa revisado"], undefined, [A1, A2]).motivo, "sin «COMMIT … revisado» para aaaaaaa, aaaaaaa");
   assert.equal(valido(["COMMIT aaaaaaa1 revisado", "COMMIT aaaaaaa2 revisado"], undefined, [A1, A2]).valido, true);
-  // cualquier P<n> fuera de la forma exacta de hallazgo o del VEREDICTO falla cerrado (P1-1 de la revisora)
-  assert.match(valido([...rev, "Esto no es - P1 | aaaaaaa | a.ts:1 | nada"]).motivo, /^hallazgo mal formado: Esto no es/);
-  assert.match(valido([...rev, "-P1 | aaaaaaa | a.ts:1 | grave"]).motivo, /^hallazgo mal formado: -P1/);
-  assert.equal(valido([...rev, `- P3 ${"x".repeat(200)}`], "P1=0 P2=0 P3=1").motivo, `hallazgo mal formado: - P3 ${"x".repeat(115)}`);
+  // en el bloque analizado, cualquier otra línea falla cerrado
+  assert.equal(valido([...rev, "Esto no es - P1 | aaaaaaa | a.ts:1 | nada"]).motivo, "línea no admitida: Esto no es - P1 | aaaaaaa | a.ts:1 | nada");
+  assert.equal(valido([...rev, "-P1 | aaaaaaa | a.ts:1 | grave"]).motivo, "línea no admitida: -P1 | aaaaaaa | a.ts:1 | grave");
+  assert.equal(valido([...rev, `- P3 ${"x".repeat(200)}`], "P1=0 P2=0 P3=1").motivo, `línea no admitida: - P3 ${"x".repeat(115)}`);
   // la ubicación y el resumen se recortan
   assert.deepEqual(valido([...rev, "- P2 | aaaaaaa | a.ts:1   | resumen"], "P1=0 P2=1 P3=0").hallazgos,
     [{ nivel: "P2", commit: A, ubicacion: "a.ts:1", resumen: "resumen" }]);
   // el recuento se compara nivel a nivel, también P3
   assert.equal(valido(rev, "P1=0 P2=0 P3=1").motivo,
     "el VEREDICTO (P1=0 P2=0 P3=1) no casa con los hallazgos (P1=0 P2=0 P3=0)");
-  assert.deepEqual(valido(["no"], undefined), { valido: false, motivo: "sin «COMMIT … revisado» para aaaaaaa, bbbbbbb", hallazgos: [], veredicto: null });
+  assert.deepEqual(valido(["no"], undefined), { valido: false, motivo: "línea no admitida: no", hallazgos: [], veredicto: null });
 });
 
 test("diaria: un dictamen que no casa nunca es válido y no devuelve hallazgos", () => {
   const meta = { version: 1, desde: C, hasta: B, commits: [A, B], modelUsage: { [OPUS]: { outputTokens: 5 } }, sha256Texto: "h", motivo: null };
   const contexto = { marca: C, pendientes: [A, B], hastaEnHead: true, sha256Texto: "h" };
-  assert.deepEqual(verificarDictamen(meta, "sin veredicto", contexto), { valido: false, motivo: "sin veredicto en la última línea", hallazgos: [] });
+  assert.deepEqual(verificarDictamen(meta, "sin veredicto", contexto), { valido: false, motivo: "línea no admitida: sin veredicto", hallazgos: [] });
   assert.deepEqual(verificarDictamen(null, "", contexto), { valido: false, motivo: "metadatos de dictamen desconocidos", hallazgos: [] });
   assert.deepEqual(verificarDictamen({ ...meta, desde: A }, "", contexto),
     { valido: false, motivo: "el dictamen empieza en aaaaaaa y la marca está en ccccccc", hallazgos: [] });
@@ -367,16 +370,15 @@ test("diaria: mensajes con sha7, arreglos separados por comas y cuerpo del dicta
   assert.throws(() => opcionesTramo(["--arreglos", "zzabcdef1"]), /--arreglos necesita commits/);
 });
 
-test("diaria: un P1 escrito de otra forma no deja pasar el dictamen (P1-1 de la revisora)", () => {
+test("diaria: en el bloque analizado, un P1 escrito de cualquier otra forma no deja pasar el dictamen", () => {
   const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
   for (const linea of ["Hallazgo P1: aaaaaaa src/x.ts:3 filtra secretos", "**P1** | aaaaaaa | src/x.ts:3 | filtra secretos",
-    "1. P1 | aaaaaaa | src/x.ts:3 | filtra secretos", "No hay ningún P2 en este tramo.", "Severidad (P3): menor"]) {
+    "1. P1 | aaaaaaa | src/x.ts:3 | filtra secretos", "No hay ningún P2 en este tramo.", "Severidad (P3): menor",
+    "hallazgo p1: grave", "Prioridad P 1: grave", "P-1: grave", "Ｐ1: grave", "Р1: grave", "Es un P1.", "Revisé src/p1.ts."]) {
     const r = leerDictamen(texto([...rev, linea], "P1=0 P2=0 P3=0"), [A, B]);
     assert.equal(r.valido, false, linea);
-    assert.equal(r.motivo, `hallazgo mal formado: ${linea}`);
+    assert.equal(r.motivo, `línea no admitida: ${linea}`);
   }
-  // «P10» o «AP1» no son niveles
-  assert.equal(leerDictamen(texto([...rev, "El apartado P10 y la clave AP1 no son hallazgos."], "P1=0 P2=0 P3=0"), [A, B]).valido, true);
 });
 
 test("diaria: la ubicación de un hallazgo es una ruta con línea, nunca una opción para pjm", () => {
@@ -390,31 +392,62 @@ test("diaria: la ubicación de un hallazgo es una ruta con línea, nunca una opc
   }
 });
 
-test("diaria: la instrucción prohíbe escribir P1, P2 o P3 fuera de las líneas de hallazgo", () => {
+test("diaria: la instrucción separa el bloque analizado de la explicación y pide los hallazgos arriba", () => {
   const i = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/a.patch"] });
-  assert.match(i, /No escribas P1, P2\s+ni P3 en ninguna otra línea/);
-  assert.match(i, /Cita cada\s+commit por su sha7 y, si un commit nombra niveles o tarjetas como «P2-1» o «P1-SSOC», descríbelos con palabras/);
+  assert.match(i, /solo admite estas líneas/);
+  assert.match(i, /Todo hallazgo va arriba, en su línea/);
+  assert.match(i, /Cita las rutas completas/);
+  assert.match(i, /empieza por el bloque analizado/);
 });
 
-test("diaria: un nivel escrito con minúscula, espacio, guion, ancho completo o letra cirílica también falla cerrado", () => {
+const SEPARADOR = "--- EXPLICACIÓN ---";
+const conExplicacion = (lineas, veredicto, explicacion) => [texto(lineas, veredicto), SEPARADOR, ...explicacion].join("\n");
+
+test("diaria: la explicación tras el separador no se analiza, ni para bien ni para mal", () => {
   const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
-  for (const linea of ["hallazgo p1: aaaaaaa src/x.ts:3 filtra secretos", "Prioridad P 1: filtra secretos", "P-1: filtra secretos",
-    "Ｐ1: filtra secretos", "Р1: filtra secretos", "Ρ2 (griega): menor"]) {
-    const r = leerDictamen(texto([...rev, linea], "P1=0 P2=0 P3=0"), [A, B]);
-    assert.equal(r.valido, false, linea);
-    assert.equal(r.motivo, `hallazgo mal formado: ${linea}`);
-  }
-  // un nombre de archivo o una palabra con p y cifra pegadas no es un nivel
-  assert.equal(leerDictamen(texto([...rev, "Revisé app1.ts y el paso p10 sin novedad."], "P1=0 P2=0 P3=0"), [A, B]).valido, true);
+  // prosa con niveles, rutas o un VEREDICTO debajo del separador no decide nada
+  const libre = conExplicacion(rev, "P1=0 P2=0 P3=0", ["Hay un P1 descrito en prosa, «**P1**», Р1.", "Revisé src/p1.ts.",
+    "- P1 | aaaaaaa | src/x.ts:3 | escrito abajo", "VEREDICTO: P1=1 P2=0 P3=0", "COMMIT ccccccc revisado"]);
+  assert.deepEqual(leerDictamen(libre, [A, B]), { valido: true, motivo: null, hallazgos: [], veredicto: { p1: 0, p2: 0, p3: 0, valido: true } });
+  // un hallazgo solo debajo no cuenta: si el VEREDICTO lo cuenta, no casa
+  assert.match(leerDictamen(conExplicacion(rev, "P1=1 P2=0 P3=0", ["- P1 | aaaaaaa | src/x.ts:3 | escrito abajo"]), [A, B]).motivo, /no casa/);
+  // el VEREDICTO debe estar arriba, al final del bloque analizado
+  assert.equal(leerDictamen([...rev, SEPARADOR, "VEREDICTO: P1=0 P2=0 P3=0"].join("\n"), [A, B]).motivo,
+    "sin VEREDICTO al final del bloque analizado");
+  // dos separadores fallan cerrado
+  assert.equal(leerDictamen(conExplicacion(rev, "P1=0 P2=0 P3=0", ["texto", SEPARADOR, "más"]), [A, B]).motivo,
+    "hay más de un separador de explicación");
+  // un separador con sangría también es separador
+  assert.equal(leerDictamen([texto(rev, "P1=0 P2=0 P3=0"), `  ${SEPARADOR}`, "libre P1"].join("\n"), [A, B]).valido, true);
+  // prosa arriba, sin separador, falla
+  assert.equal(leerDictamen(texto([...rev, "Revisé los anexos."], "P1=0 P2=0 P3=0"), [A, B]).motivo, "línea no admitida: Revisé los anexos.");
 });
 
 test("diaria: debe haber exactamente una línea VEREDICTO, la última", () => {
   const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
-  const dos = leerDictamen(texto([...rev, "VEREDICTO: P1=1 P2=0 P3=0", "Explicación."], "P1=0 P2=0 P3=0"), [A, B]);
+  const dos = leerDictamen(texto([...rev, "VEREDICTO: P1=1 P2=0 P3=0"], "P1=0 P2=0 P3=0"), [A, B]);
   assert.deepEqual([dos.valido, dos.motivo], [false, "hay más de una línea VEREDICTO"]);
   const malFormada = leerDictamen(texto([...rev, "veredicto: todo bien"], "P1=0 P2=0 P3=0"), [A, B]);
-  assert.deepEqual([malFormada.valido, malFormada.motivo], [false, "hay más de una línea VEREDICTO"]);
+  assert.deepEqual([malFormada.valido, malFormada.motivo], [false, "línea no admitida: veredicto: todo bien"]);
   assert.equal(leerDictamen(texto(rev, "P1=0 P2=0 P3=0"), [A, B]).valido, true);
-  // «veredicto» a mitad de una frase no es una línea VEREDICTO
-  assert.equal(leerDictamen(texto([...rev, "Mi veredicto se apoya en los anexos."], "P1=0 P2=0 P3=0"), [A, B]).valido, true);
+  // una línea VEREDICTO vacía arriba y otra válida al final: también son dos
+  assert.equal(leerDictamen(texto([...rev, "VEREDICTO:"], "P1=0 P2=0 P3=0"), [A, B]).motivo, "línea no admitida: VEREDICTO:");
+});
+
+test("diaria: un «COMMIT … revisado» de un commit fuera del tramo falla cerrado", () => {
+  const r = leerDictamen(texto(["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado", "COMMIT ccccccc revisado"], "P1=0 P2=0 P3=0"), [A, B]);
+  assert.deepEqual([r.valido, r.motivo], [false, "COMMIT fuera del tramo: ccccccc"]);
+});
+
+test("diaria: la instrucción manda la evidencia y lo que no se pueda comprobar a la explicación", () => {
+  const i = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/a.patch"] });
+  assert.match(i, /La evidencia de cada hallazgo y lo que no puedas comprobar van en la explicación/);
+});
+
+test("diaria: el bloque analizado admite líneas en blanco y recuentos de dos cifras", () => {
+  const rev = ["COMMIT aaaaaaa revisado", "", "COMMIT bbbbbbb revisado", ""];
+  assert.equal(leerDictamen(texto(rev, "P1=0 P2=0 P3=0"), [A, B]).valido, true);
+  const muchos = ["P1", "P2", "P3"].flatMap((nivel) => Array.from({ length: 10 }, (_, i) => `- ${nivel} | aaaaaaa | src/a.ts:${i + 1} | caso ${i}`));
+  const r = leerDictamen(texto([...rev, ...muchos], "P1=10 P2=10 P3=10"), [A, B]);
+  assert.deepEqual([r.valido, r.hallazgos.length], [true, 30]);
 });
