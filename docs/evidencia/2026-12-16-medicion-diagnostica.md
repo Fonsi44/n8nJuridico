@@ -758,6 +758,12 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **(a) Etapa:** la variante gana en su etapa si las retiradas por cifra de los nombrados suman **1 o menos en la terna**.
   - Los casos salen de `ea1bea78`, así que la serie nula excluye ese lote: quedan 6 réplicas (3, 2, 0, 1, 1 y 1).
   - Con esa serie, tres réplicas sin cambio lo harían el 4,6 % de las veces (0,0046 + 3 · (1/6)² · (3/6)).
+    La serie incluye HECHOSE (`16f93923`), que se excluyó en NORMATITULO; aquí vale porque HECHOSE no tocó el
+    redactor. Sin ese lote saldría el 3,7 %.
+  - **(a) solo cuenta con ganancia real:** las aprobaciones de los 3 nombrados no bajan de 3 de 9 (las de la base) y no
+    aparece en ellos ninguna abstención de otra etapa que no estuviera en la base. Si no, desaparecer las retiradas
+    (por ejemplo, con un borrador vacío) no cuenta, y CIFRAPREMISA se queda sin anunciarse como mejora (P2-1 de la
+    revisora, `20261218-1050`).
 - **Sustitución.** Si bajan las retiradas por cifra pero suben otros motivos en los nombrados (`sin_cita`,
   `cita_no_literal`, `cita_corta`) en el mismo número o más, no cuenta como ganancia.
   - Se informan aparte el total por motivo y las abstenciones atribuidas de toda la terna: la línea afecta a toda
