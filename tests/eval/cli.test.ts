@@ -103,3 +103,27 @@ test.each(['0', '-1', '1.2', '1e2', '9007199254740992'])('rechaza PG_POOL_MAX=%s
   await expect(import('../../eval/cli')).rejects.toThrow('PG_POOL_MAX');
   expect(dobles.pool).not.toHaveBeenCalled();
 });
+
+test('la CLI entrega el observador del plan solo cuando la evaluación lo pasa', async () => {
+  vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
+  dobles.crearConector.mockReturnValue(dobles.conector);
+  const observar = vi.fn();
+  dobles.ejecutar.mockImplementation(async (opciones) => {
+    opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector, observar);
+    opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector);
+    return { informes: [{ resumen: {}, archivo: 'fixture.json' }], codigoSalida: 0 };
+  });
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const codigoPrevio = process.exitCode;
+  try {
+    await import('../../eval/cli');
+    expect(dobles.montarPipeline).toHaveBeenCalledTimes(2);
+    const [conObservador, sinObservador] = dobles.montarPipeline.mock.calls.map(([deps]) => deps);
+    expect(conObservador.observarPlanEfectivoEval).toBe(observar);
+    expect(sinObservador).not.toHaveProperty('observarPlanEfectivoEval');
+    expect(conObservador).toMatchObject({ connectors: [dobles.conector] });
+    expect(observar).not.toHaveBeenCalled();
+  } finally {
+    process.exitCode = codigoPrevio;
+  }
+});
