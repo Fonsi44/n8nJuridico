@@ -117,7 +117,7 @@ it('el cotejo íntegro detecta una paráfrasis falsa fuera de la cita con indepe
   expect(esCitaIntegra(linea, evidence(serie))).toBe(false);
 });
 
-const reglaCifraAjena = 'Toda cifra con unidad (días, meses, años, euros o por ciento) escrita fuera de las comillas debe figurar también en una cita de esa misma línea. Al corregir una premisa falsa, no repitas la cifra de la pregunta: di que la premisa es incorrecta y da la cifra de la norma con su cita en la misma línea.';
+const reglaCifraAjena = 'Toda cifra con unidad (días, meses, años, euros o por ciento) escrita fuera de las comillas debe figurar, escrita igual, en una cita de esa misma línea. Al corregir una premisa falsa, no repitas la cifra de la pregunta: di que la premisa es incorrecta y da la cifra de la norma con su cita en la misma línea.';
 
 it('prohíbe una sola vez repetir cifras ajenas a la cita justo después de corregir la premisa', () => {
   expect(WRITER_SYSTEM.split(reglaCifraAjena)).toHaveLength(2);
@@ -132,6 +132,26 @@ it('prohíbe una sola vez repetir cifras ajenas a la cita justo después de corr
 const plazoLgt = 'Prescribirán a los cuatro años los siguientes derechos: a) El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.';
 const apelacionLec = 'Las sentencias dictadas en toda clase de juicio, los autos definitivos y aquéllos otros que la ley expresamente señale, serán apelables, con excepción de las sentencias dictadas en los juicios verbales por razón de la cuantía cuando ésta no supere los 3.000 euros.';
 const menoresLopd = 'El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela, con el alcance que determinen los titulares de la patria potestad o tutela.';
+
+// Líneas literales retiradas del recibo de T33-CIFRAS (borradores del 11/12, anteriores a SERIES):
+// la cifra de la norma va fuera de la cita y el fragmento citado no la contiene.
+it.each([
+  ['h2 pre-lgt-plazo línea 2', 'El derecho de la Administración a determinar la deuda tributaria mediante liquidación prescribe a los cuatro años: «El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación» [E1]'],
+  ['h2 lit-lgt-prescripcion línea 2', 'El plazo de cuatro años se aplica al derecho de la Administración para determinar la deuda tributaria, conforme a «El derecho de la Administración para determinar la deuda tributaria mediante la oportuna liquidación.» [E1]'],
+])('T33 %s: retira la cifra de la norma si la cita elegida no la contiene', (_linea, linea) => {
+  expect(auditDraft(linea, [evidence(plazoLgt)], { failedRatioThreshold: 0.3 }).sentences).toEqual([
+    { kind: 'removed', text: linea, reason: 'cifra_sin_respaldo' },
+  ]);
+  const citaConCifra = linea.replace(/«[^»]*»/u, `«${plazoLgt}»`);
+  expect(answerFromDraft(citaConCifra, [evidence(plazoLgt)], 0.3)).toMatchObject({ kind: 'answer', text: citaConCifra });
+});
+
+it('retira «14 años» fuera de una cita que lo escribe en letra', () => {
+  const linea = 'Hacen falta 14 años: «El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito» [E1]';
+  expect(auditDraft(linea, [evidence(menoresLopd)], { failedRatioThreshold: 0.3 }).sentences).toEqual([
+    { kind: 'removed', text: linea, reason: 'cifra_sin_respaldo' },
+  ]);
+});
 
 it.each([
   ['pre-lgt-plazo', plazoLgt, 'La premisa es incorrecta: el plazo no es de diez años, sino que «Prescribirán a los cuatro años los siguientes derechos:» [E1]'],
