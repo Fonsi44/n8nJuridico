@@ -1,0 +1,3 @@
+# #0338 P3 D33 (dictamen f42a73e..ab1e791, no usado para avanzar; revisora 20261218-1740): 5a37b45 copia la regla de segunda devolución en QC y SC y su fuente en tmp_codex no está versionada (docs/encargos/RECIBOS/20261217_F4-PALANCASQC/ENCARGO.md:27). Dueño: Claude.
+
+- 2026-12-18T15:59:59Z `issue`: P3 D33 (dictamen f42a73e..ab1e791, no usado para avanzar; revisora 20261218-1740): 5a37b45 copia la regla de segunda devolución en QC y SC y su fuente en tmp_codex no está versionada (docs/encargos/RECIBOS/20261217_F4-PALANCASQC/ENCARGO.md:27). Dueño: Claude. [docs/encargos/RECIBOS/20261217_F4-PALANCASQC/ENCARGO.md:27]
