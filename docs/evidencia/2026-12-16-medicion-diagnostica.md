@@ -875,6 +875,20 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - **Pares que no reproducen.** Si menos del 90 % de los pares reproduce el control, la reejecución no es concluyente.
     Los aprobados con oro que no reproducen se informan aparte y no bloquean.
   - Después, la variante adoptada va a su propia terna, con lo peor de 3.
+  - **Precisión antes de ejecutar la reejecución.** La reejecución aún no se ha ejecutado sobre `e975eb40`, aunque los
+    datos ya existen.
+    - La decide `evaluar_v2.py` (`4718507a…`), con su prueba `prueba_evaluar_v2.py` (`9601c6df…`). Los dos están
+      sellados en la misma carpeta y la prueba da ok.
+    - Devuelve una sola decisión: «no concluyente», «ninguna», B, A o AB.
+    - Un par cuenta como **cambiado** si reproduce y su conjunto de evidencias es distinto del de `bloquesPrevios`; un
+      cambio solo de orden no cuenta.
+    - **Reproduce** es reproducidas / con_plan, sin las respuestas que no traen plan. Si es menor que 0,90, la decisión es
+      «no concluyente».
+    - Los nombrados son los 5 casos de la regla: `temp-lau-a38-original`, `lit-et-prueba`, `lit-lsc-deposito`,
+      `pre-et-indefinido` y `lit-rgpd-representacion`. Cuentan por pares (caso, réplica) de `e975eb40`. Otro mensaje
+      hablaba de 7 casos y era incorrecto.
+    - «Sacar» es conservador: basta con que un par aprobado que reproduce pierda cualquier oro.
+    - Orden: `python3 -I docs/evidencia/2026-12-18-lectores/reejecucion/evaluar_v2.py <salida.json>`.
 - **Estables (47):** `der-lau-competencia-2001 der-lau-competencia-2026 der-lau-procedimiento-2001
   der-lau-procedimiento-2026 der-lau-retracto der-lau-retracto-2026 der-ley30-objeto lit-et-fiestas lit-et-jornada
   lit-et-parcial lit-et-vacaciones lit-lau-desgaste lit-lau-fianza lit-lau-tanteo lit-lgt-plazo lit-lpac-audiencia
