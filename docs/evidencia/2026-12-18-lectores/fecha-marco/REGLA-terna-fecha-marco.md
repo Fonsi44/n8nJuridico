@@ -56,16 +56,24 @@ ejecutando la función pura `validarFechaDelPlan(propuesta, hoy, mensajesUsuario
     en el mensaje (la prueba lo exige), todos con expectativa `null`: `N501` («¿…a 2 de marzo de 2030?»), `N502` («…el 2031-01-01»), `N503`
     («…el 2/3/2030») y `N504` («¿Qué tipo de IVA se aplica en 2030?»); `N505` («a 2 de marzo de 2020») y `N506` («en 2020») como informativos
     que esperan valor (que el conjunto distingue pasado de futuro); y `N507`, el control de la nota siguiente.
-  - **Cambio posterior, por decisión de Dirección (18/12, 22:45), y antes de medir ninguna rama con ese cambio:** `N305` (exigido en la versión 1)
-    y `N501` a `N504` pasan a **informativos**. **Motivo:** chocan con la fila **P1-5** de `tests/pipeline/run.test.ts` («¿Qué dice el art. 9 el
-    2027-01-01?» con `today` 2026-12-11, que exige responder con la ISO futura; viene de T19). Es un choque de especificaciones y lo decide el
-    propietario; **pendiente del propietario**. Es el único cambio de una expectativa de la versión 1 (el `exigido` de `N305`); ningún id cambia.
+  - **Cambio posterior, por decisión de Dirección (18/12, 22:45-22:46), antes de cualquier dato de una terna de fecha-marco:** `N305` (exigido en
+    la versión 1) y `N501` a `N504` pasan a **informativos**. **Motivo de `N305` y `N501` a `N503`:** chocan con la fila **P1-5** de
+    `tests/pipeline/run.test.ts` («¿Qué dice el art. 9 el 2027-01-01?» con `today` 2026-12-11, que exige responder con la ISO futura). La fila
+    nació en T19 (`23e4907f`) esperando `today`; la ISO futura la puso T34 (`fda44393`, «la fecha de la pregunta manda»). Es un choque de
+    especificaciones y lo decide el propietario; **pendiente del propietario**. **Motivo de `N504`** (año suelto, ampliación de nj-laboratorio que
+    Dirección confirma): **no choca con P1-5**; es una decisión de alcance: `main` y la rama a medir dan valor ahí, el defecto es anterior a
+    fecha-marco y no es lo que esta terna mide.
+  - **Orden observado (corrección de nj-auditoria, 23:03; antes decía «antes de medir ninguna rama con ese cambio», y estaba mal):** a las 22:38
+    nj-laboratorio midió `319648ba` con la v2 previa (`N504` exigido: `apta` false); a las 22:45 nj-calidad halló el choque con P1-5 y Dirección
+    decidió la rebaja; a las 22:45:49 se generaron las salidas con la v2 comiteada. No se puede fijar qué se supo primero.
+  - **Efecto en la rama a medir (P2-3 de nj-auditoria):** con la v1 (`N305` exigido) la rama solo P2-C no sería apta; con la v2 lo es. No es bajar
+    la barra para esa rama: Dirección sacó de fecha-marco el arreglo de `N305` entero, por el choque con P1-5. Es el único cambio de una expectativa de la versión 1 (el `exigido` de `N305`); ningún id cambia.
   - Fuera de eso, v2 solo añade casos y cambia un rótulo.
 - **Decisión sobre la fecha futura única (N305 y N501 a N504), y su consecuencia.** La expectativa es `null` (una versión «a una fecha que aún no
   ha ocurrido» no se puede conocer y `main` da vigencia falsa), y por eso los casos se **informan**; pero **no son condición de lanzamiento**: una
   rama que conserve la fecha propuesta (la rama a medir, solo P2-C, sin el arreglo de `N305`) pasa la comprobación con ellos fallando. Es un
   **límite conocido del producto, no cubierto por la terna** (la batería no tiene esa clase) y que debe anunciarse como tal si se integra. El
-  año suelto («en 2030», `N504`) se trata igual que los demás: la misma clase, el mismo choque. Cuando el propietario decida (mantener P1-5 o
+  año suelto («en 2030», `N504`) es la misma clase de daño, informativo por alcance (no por P1-5; ver arriba). Cuando el propietario decida (mantener P1-5 o
   exigir `null`), se sella una **versión 3** del conjunto con esos casos exigidos o con la excepción de P1-5 escrita, antes de lanzar la rama
   que lo implemente; no se cambia el conjunto para que un SHA concreto pase.
 - **El arreglo natural rompe la batería (P3-1 de nj-calidad).** `propuesta > hoy → null` da `null` para `der-lau-retracto` (hoy 2012-01-09,
