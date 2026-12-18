@@ -1,3 +1,4 @@
+import path from "node:path";
 import { setTimeout as pausa } from "node:timers/promises";
 import { bashProduceResultado, ordenShell, requiereAdvisor } from "./normas.mjs";
 
@@ -103,6 +104,14 @@ export async function resolverAdvisor(d, contexto, { leer, esperar = pausa, ahor
     if (estado.vigente || estado.timestamp !== anterior.timestamp) requiereConsulta = exige();
   }
   return { ultimaConsulta: estado.ultimaConsulta, requiereConsulta, errorIndice };
+}
+
+// Un subagente escribe su transcripción en <sesión>/subagents/agent-<id>.jsonl, junto a la de la sesión. Un id con
+// caracteres fuera de [A-Za-z0-9_-] no tiene ruta: el gancho la trata como ausente y deniega.
+export function rutaTranscripcionSubagente({ transcript_path, agent_id }) {
+  if (typeof transcript_path !== "string" || typeof agent_id !== "string" || !/^[A-Za-z0-9_-]+$/.test(agent_id)) return null;
+  const sesion = path.join(path.dirname(transcript_path), path.basename(transcript_path, ".jsonl"));
+  return path.join(sesion, "subagents", `agent-${agent_id}.jsonl`);
 }
 
 export function advisorVigente(lineasJsonl) {

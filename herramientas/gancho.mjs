@@ -17,9 +17,9 @@ import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { briefCodex, estadoTrabajo, motivoCierre, regeneraIndice, respuestaInicio } from "./lib/ganchos.mjs";
-import { estadoAdvisor, resolverAdvisor, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
+import { estadoAdvisor, resolverAdvisor, rutaTranscripcionSubagente, tercerFallo, ultimaCompactacion } from "./lib/advisor.mjs";
 import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
-import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
+import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion, requiereAdvisor } from "./lib/normas.mjs";
 import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
 
@@ -105,8 +105,53 @@ async function inicio() {
 const denegar = (motivo) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: motivo } });
 const contexto = (texto) => responder({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: texto } });
 
+// En un subagente (trae agent_id) solo vale su propia transcripción: la consulta del padre no le sirve y, si falta la
+// suya, se lee vacía para que D32 deniegue en vez de dejar pasar con aviso (propietario, 18/12).
 function transcripcion(d) {
-  return fs.readFileSync(d.transcript_path, "utf8");
+  if (d.agent_id === undefined) return fs.readFileSync(d.transcript_path, "utf8");
+  const ruta = rutaTranscripcionSubagente(d);
+  if (!ruta) return "";
+  try { return fs.readFileSync(ruta, "utf8"); } catch { return ""; }
+}
+
+// Ruta real, sin enlaces simbólicos (de su antepasado existente más cercano).
+function rutaReal(ruta) {
+  let actual = path.resolve(ruta);
+  const resto = [];
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(actual), ...resto); } catch {
+      const padre = path.dirname(actual);
+      if (padre === actual) return path.resolve(ruta);
+      resto.unshift(path.basename(actual));
+      actual = padre;
+    }
+  }
+}
+
+// Lo que un subagente no hace nunca, aunque haya consultado: lanzar pnpm eval o codex.mjs lanzar, y escribir o comitear
+// rutas protegidas del checkout principal (allí solo escribe Dirección). Fuera de RAIZ todo cuenta como no protegido.
+function motivoSubagente(d, contexto) {
+  if (d.agent_id === undefined) return null;
+  // Lanzar se detecta como en el hilo principal: requiereAdvisor sin ninguna ruta protegida solo puede dar verdadero
+  // por pnpm eval o codex.mjs lanzar. Tiene sus mismos límites (envoltorios de shell), escritos en gancho-advisor.md.
+  const fuera = (ruta) => path.join("..fuera-del-principal", path.basename(ruta));
+  const sinProtegidas = { ...contexto, rutaRelativa: fuera, rutasEnIndice: () => [], rutasCambiadas: () => [] };
+  if (requiereAdvisor(d, sinProtegidas, null)) return "D32: pnpm eval y codex.mjs lanzar solo los lanza Dirección, no un subagente";
+  const raiz = rutaReal(RAIZ);
+  const dentro = (ruta) => {
+    const r = rutaReal(ruta);
+    return r === raiz || r.startsWith(raiz + path.sep);
+  };
+  const soloPrincipal = {
+    ...contexto,
+    rutaRelativa: (ruta) => dentro(ruta) ? path.relative(raiz, rutaReal(ruta)) : fuera(ruta),
+    rutasEnIndice: (dir) => dentro(dir) ? contexto.rutasEnIndice(dir) : [],
+    rutasCambiadas: (add, dirCommit) => dentro(add.cwd) ? contexto.rutasCambiadas(add, dirCommit) : [],
+  };
+  if (requiereAdvisor(d, soloPrincipal, null)) {
+    return "D32: un subagente no escribe ni comitea rutas protegidas del checkout principal; trabaja en su worktree";
+  }
+  return null;
 }
 
 function archivoFallos(sessionId) {
@@ -183,6 +228,12 @@ async function comprobarAdvisor(d) {
     return { motivo: "D32: solo el propietario puede modificar advisor-off o su carpeta" };
   }
   try {
+    const motivo = motivoSubagente(d, contexto);
+    if (motivo) return { motivo };
+  } catch {
+    if (d.agent_id !== undefined) return { motivo: "D32: no se pudo comprobar la acción del subagente" };
+  }
+  try {
     fs.lstatSync(path.join(home, ".config/n8njuridico/advisor-off"));
     return { aviso: "D32: control del advisor en modo aviso por advisor-off." };
   } catch (error) {
@@ -192,6 +243,7 @@ async function comprobarAdvisor(d) {
   try {
     estado = await resolverAdvisor(d, contexto, { leer: () => transcripcion(d) });
   } catch {
+    if (d.agent_id !== undefined) return { motivo: "D32: no se pudo comprobar la consulta del subagente" };
     return { aviso: "D32: transcripción ausente o ilegible. Se permite continuar." };
   }
   try {
@@ -208,6 +260,7 @@ async function comprobarAdvisor(d) {
     if (estado.requiereConsulta) return { motivo: "D32: consulta antes al advisor" };
     return {};
   } catch {
+    if (d.agent_id !== undefined) return { motivo: "D32: no se pudo comprobar el estado del subagente" };
     return { aviso: "D32: no se pudo comprobar el estado de los fallos o del índice. Se permite continuar." };
   }
 }

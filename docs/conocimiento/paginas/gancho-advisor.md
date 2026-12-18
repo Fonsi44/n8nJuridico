@@ -1,7 +1,7 @@
 ---
 titulo: Gancho del advisor y contador de fallos (D32, T27, T35)
 fuentes: [herramientas/lib/advisor.mjs, herramientas/gancho.mjs, herramientas/lib/normas.mjs, .claude/settings.json]
-actualizado: 2026-12-13
+actualizado: 2026-12-18
 ---
 
 ## Consulta vigente
@@ -27,6 +27,12 @@ Para `lanzar TARJETA` también sirve la última respuesta válida si su fecha es
 posterior al último commit del `ENCARGO.md` del recibo más reciente de esa tarjeta, aunque
 haya mensajes o avisos posteriores. Si falta la fecha, falla Git o hay cambios pendientes
 en el encargo, se exige vigencia ordinaria. La excepción solo cubre ese lanzamiento.
+
+## Subagentes (propietario, 18/12)
+
+Con `agent_id` solo vale la transcripción del subagente (`<sesión>/subagents/agent-<id>.jsonl`), no la del padre; si falta, no se lee o el id sale de `[A-Za-z0-9_-]`, cuenta como vacía y deniega lo protegido.
+**Criterio:** un subagente nunca es más permisivo que la sesión sin consulta, salvo lo protegido fuera del checkout principal con consulta propia, que pasa. Además se le niegan `pnpm eval` y `codex.mjs lanzar` (el mismo detector del hilo principal) y lo protegido del principal, también por un enlace.
+Antes escribí aquí «nunca lanza ni escribe en el principal»: estaba mal. Comparte los huecos del hilo principal (`git -C`, `cp`, envoltorios de `pnpm eval`, mayúsculas) y puede falsificar su transcripción.
 
 ## Control de ctx_execute
 

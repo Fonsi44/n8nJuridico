@@ -30,6 +30,7 @@ actualizado: 2026-12-18
   - **nj-herramientas** (Sonnet): `herramientas/`, ganchos, `lefthook.yml` y `.claude/settings.json`, con TDD en su worktree; relajar un control exige el visto bueno del propietario.
   - **nj-terna** (Sonnet): ficha, comprobación previa, ensayo en seco de toda la cadena de lectores con un lote de la misma configuración, y lectura con la regla. No lanza `pnpm eval`.
   - **nj-d33** (**Opus**): la auditoría diaria D33, en solo lectura, en lugar de `auditar-claude.mjs diaria` por la CLI de claude.
+    **Aún no se puede lanzar con Opus:** el gancho D29 exige `model: 'sonnet'` al lanzar; falta su excepción estrecha y que `avanzar` lea su dictamen.
 - **Advisor (propietario, 18/12):** una sola consulta por tarea, con todo junto; nadie repite la consulta que otro agente ya hizo.
 
 ## Cómo se lanzan
@@ -45,6 +46,6 @@ actualizado: 2026-12-18
 - Los ganchos de `.claude/settings.json` también se disparan dentro de los subagentes (documentación oficial).
 - **Advisor:** los agentes sí lo tienen, aun con `tools:` cerrado (sonda del 18/12 en nj-calidad y nj-publicacion).
   Antes escribí aquí que no lo tenían: estaba mal.
-- **D32 no cuenta su consulta:** con advisor consultado, el gancho les deniega escribir o comitear en `docs/evidencia/` y
-  `herramientas/` (agente sin-txt y nj-laboratorio, 18/12). El arreglo, con visto bueno del propietario: que cuente la
-  consulta de la propia transcripción del subagente. `pnpm eval`, `advisor-off` y las rutas protegidas de `main`, denegados.
+- **D32 y su consulta:** hasta el 18/12 el gancho leía la transcripción de la sesión principal y les denegaba
+  `docs/evidencia/` y `herramientas/` aunque consultaran (agente sin-txt y nj-laboratorio). Ahora lee la suya, con el
+  criterio y los límites de [[gancho-advisor]] (antes decía «siempre denegados»: estaba mal).

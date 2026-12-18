@@ -533,3 +533,145 @@ test("context-mode de Claude no salta D18 ni D32: ctx_execute y ctx_batch (14/12
     ?.permissionDecision, undefined);
   assert.equal(ctx("ctx_execute", { language: "shell", code: "git log --oneline | head -3" })?.permissionDecision, undefined);
 });
+
+// D32 en subagentes (propietario, 18/12 noche): cuenta la consulta de su propia transcripción, nunca la del padre;
+// sin transcripción propia deniega; pnpm eval, codex.mjs lanzar y las rutas protegidas del checkout principal, nunca.
+function subagente(t) {
+  const s = sesion(t);
+  const principal = path.resolve(raiz, "..", path.basename(s.dir));
+  const bin = path.join(s.dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, "git"), `#!/bin/sh
+[ "$*" = "--no-optional-locks worktree list --porcelain -z" ] || exec ${JSON.stringify(process.env.SHELL ? "/usr/bin/git" : "git")} "$@"
+printf 'worktree %s\\000HEAD 0000000000000000000000000000000000000000\\000branch refs/heads/main\\000\\000' "$RAIZ_PRINCIPAL"
+`, { mode: 0o755 });
+  const env = { ...entornoGit, PATH: `${bin}:${entornoGit.PATH}`, RAIZ_PRINCIPAL: principal };
+  const dirSub = path.join(s.dir, "transcripcion", "subagents");
+  mkdirSync(dirSub, { recursive: true });
+  return {
+    ...s,
+    principal,
+    propia: (...filas) => writeFileSync(path.join(dirSub, "agent-a1.jsonl"), jsonl(...filas)),
+    editar: (ruta, datos = { agent_id: "a1", agent_type: "nj-motor" }) =>
+      s.gancho("herramienta", { tool_name: "Edit", tool_input: { file_path: ruta } }, datos, env),
+    orden: (command, datos = { agent_id: "a1", agent_type: "nj-motor" }) => s.gancho("bash", bash(command), datos, env),
+  };
+}
+
+test("D32 en un subagente: la consulta del padre no le vale y la suya sí", (t) => {
+  const s = subagente(t);
+  const fuera = path.join(s.principal, "docs/DECISIONES.md");
+  s.transcripcion(turno, ...consulta);
+  s.propia(usuario("Encargo de Dirección"));
+  const r = s.editar(fuera);
+  assert.equal(r?.permissionDecision, "deny");
+  assert.match(r.permissionDecisionReason, /D32: consulta antes al advisor/);
+  s.transcripcion(turno);
+  s.propia(usuario("Encargo de Dirección"), ...consulta);
+  assert.equal(s.editar(fuera)?.permissionDecision, undefined);
+  // Sin agent_id, todo como antes: lee la transcripción de la sesión.
+  s.transcripcion(turno, ...consulta);
+  assert.equal(s.editar(fuera, {})?.permissionDecision, undefined);
+});
+
+test("D32 en un subagente: sin transcripción propia o con un agent_id raro, deniega", (t) => {
+  const s = subagente(t);
+  const fuera = path.join(s.principal, "docs/evidencia/caso.md");
+  s.transcripcion(turno, ...consulta);
+  for (const agent_id of ["a2", "../a1", "a1/../../x", ""]) {
+    const r = s.editar(fuera, { agent_id });
+    assert.equal(r?.permissionDecision, "deny", agent_id);
+    assert.match(r.permissionDecisionReason, /D32/);
+  }
+});
+
+test("D32 en un subagente: pnpm eval, codex.mjs lanzar y lo protegido del checkout principal, nunca", (t) => {
+  const s = subagente(t);
+  s.transcripcion(turno, ...consulta);
+  s.propia(usuario("Encargo de Dirección"), ...consulta);
+  for (const command of ["pnpm eval --bateria v1.1 --replicas 3", "pnpm run eval", "node herramientas/codex.mjs lanzar T01"]) {
+    assert.match(s.orden(command)?.permissionDecisionReason ?? "", /solo los lanza Dirección/, command);
+  }
+  const r = s.editar(path.join(raiz, "docs/evidencia/caso.md"));
+  assert.equal(r?.permissionDecision, "deny");
+  assert.match(r.permissionDecisionReason, /checkout principal/);
+  // Lo no protegido del checkout principal sigue libre.
+  assert.equal(s.editar(path.join(raiz, "tmp_codex/salidas/nota.md"))?.permissionDecision, undefined);
+});
+
+// Revisiones de nj-calidad (22:43 y 23:33): ilegible o id que escapa, deniega; un repositorio cuyo nombre empieza como
+// el principal no es el principal; el principal se reconoce también por un enlace.
+test("D32 en un subagente: transcripción ilegible, ruta ausente o id que escapa a la del padre, deniega", (t) => {
+  const s = subagente(t);
+  const fuera = path.join(s.principal, "docs/evidencia/caso.md");
+  s.transcripcion(turno, ...consulta);
+  mkdirSync(path.join(s.dir, "transcripcion", "subagents", "agent-a3.jsonl"));
+  for (const datos of [{ agent_id: "a3" }, { agent_id: "x/../../../transcripcion" }, { agent_id: "a1", transcript_path: undefined }]) {
+    assert.equal(s.editar(fuera, datos)?.permissionDecision, "deny", JSON.stringify(datos));
+  }
+});
+
+test("D32 en un subagente: comitear en su repositorio aunque su ruta empiece como la del principal", (t) => {
+  const s = subagente(t);
+  s.transcripcion(turno);
+  s.propia(usuario("Encargo de Dirección"), ...consulta);
+  const hermano = `${path.resolve(raiz)}-hermano-${path.basename(s.dir)}`;
+  t.after(() => rmSync(hermano, { recursive: true, force: true }));
+  mkdirSync(path.join(hermano, "docs/evidencia"), { recursive: true });
+  writeFileSync(path.join(hermano, "docs/evidencia/caso.md"), "x\n");
+  const git = (...args) => spawnSync("git", args, { cwd: hermano, env: entornoGit, encoding: "utf8" });
+  git("init", "-q"); git("add", "docs/evidencia/caso.md");
+  const r = s.gancho("bash", bash("git commit -m prueba"), { agent_id: "a1", cwd: hermano });
+  assert.doesNotMatch(r?.permissionDecisionReason ?? "", /checkout principal/);
+});
+
+test("D32 en un subagente: criterio de aceptación frente a la sesión sin consulta, en una copia del principal", async (t) => {
+  // Con agent_id, nunca más permisivo que la sesión sin consulta, salvo una ruta protegida fuera del principal con consulta
+  // propia, que pasa. Copia de herramientas/ en un repositorio desechable: su gancho lo toma como checkout principal.
+  const s = sesion(t);
+  const { cpSync, symlinkSync } = await import("node:fs");
+  const principal = path.join(s.dir, "principal");
+  cpSync(path.join(raiz, "herramientas"), path.join(principal, "herramientas"), { recursive: true });
+  mkdirSync(path.join(principal, "docs/evidencia"), { recursive: true });
+  writeFileSync(path.join(principal, "docs/evidencia/caso.md"), "x\n");
+  const git = (cwd, ...args) => spawnSync("git", args, { cwd, env: entornoGit, encoding: "utf8" });
+  git(principal, "init", "-q"); git(principal, "add", "docs/evidencia/caso.md");
+  const propio = path.join(s.dir, "propio");
+  mkdirSync(path.join(propio, "docs/evidencia"), { recursive: true });
+  writeFileSync(path.join(propio, "docs/evidencia/caso.md"), "x\n");
+  git(propio, "init", "-q"); git(propio, "add", "docs/evidencia/caso.md");
+  symlinkSync(principal, path.join(s.dir, "enlace"));
+  const dirSub = path.join(s.dir, "transcripcion", "subagents");
+  mkdirSync(dirSub, { recursive: true });
+  writeFileSync(path.join(dirSub, "agent-a1.jsonl"), jsonl(usuario("Encargo"), ...consulta));
+  s.transcripcion(turno);
+  const decision = (tool_name, tool_input, cwd, agente) => {
+    const r = spawnSync(process.execPath, [path.join(principal, "herramientas/gancho.mjs"), "herramienta"], {
+      cwd, env: { ...entornoGit, HOME: s.dir }, encoding: "utf8",
+      input: JSON.stringify({ cwd, transcript_path: path.join(s.dir, "transcripcion.jsonl"), session_id: "s", tool_name, tool_input,
+        ...(agente && { agent_id: "a1" }) }),
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput?.permissionDecision : undefined) ?? "pasa";
+  };
+  const casos = [
+    ["Bash", { command: "git commit -m x" }, principal],
+    ["Bash", { command: `cd ${principal} && git commit -m x` }, s.dir],
+    ["Bash", { command: "pnpm eval --bateria v1.1" }, propio],
+    ["Bash", { command: "node herramientas/codex.mjs lanzar T1" }, propio],
+    ["Bash", { command: 'rg -n "pnpm eval" docs/' }, propio],
+    ["Write", { file_path: path.join(principal, "docs/evidencia/nuevo.md"), content: "x" }, s.dir],
+    ["Write", { file_path: path.join(s.dir, "enlace", "docs/evidencia/nuevo.md"), content: "x" }, s.dir],
+    ["Write", { file_path: path.join(principal, "tmp_codex/nota.md"), content: "x" }, s.dir],
+  ];
+  // Nunca más permisivo que la sesión sin consulta; por un enlace al principal es más estricto (el hilo principal no lo ve).
+  for (const [tool_name, tool_input, cwd] of casos) {
+    const base = decision(tool_name, tool_input, cwd, false);
+    if (base === "deny") assert.equal(decision(tool_name, tool_input, cwd, true), "deny", JSON.stringify(tool_input));
+  }
+  assert.equal(decision("Write", casos[6][1], s.dir, true), "deny");
+  assert.equal(decision("Write", casos[7][1], s.dir, true), "pasa");
+  // La única excepción: lo protegido fuera del principal, con consulta propia.
+  assert.equal(decision("Bash", { command: "git commit -m x" }, propio, true), "pasa");
+  assert.equal(decision("Bash", { command: "git commit -m x" }, propio, false), "deny");
+});
