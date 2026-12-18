@@ -58,17 +58,12 @@ export function faltaDocumentacion(rutas) {
   return acoplado && !rutas.some((r) => r.startsWith("docs/") || r === "CLAUDE.md");
 }
 
-const TECHO_PENDIENTES_D33 = 50;
-
-export function motivoCierre({ rutas, lintOk, yaBloqueado, pendientes = 0, tandasSinCubrir = [], integrando = false }) {
+// El aviso de la auditoría D33 se retiró (propietario, 18/12): la hace nj-d33 por encargo, no codex.mjs auditar.
+export function motivoCierre({ rutas, lintOk, yaBloqueado }) {
   if (yaBloqueado) return null;
   const motivos = [];
   if (faltaDocumentacion(rutas)) motivos.push("hay cambios sin comitear en herramientas, ganchos o config sin su documentación (docs/ o DECISIONES)");
   if (!lintOk) motivos.push("falla node herramientas/saber.mjs lint");
-  if (!integrando && pendientes > 0 && (tandasSinCubrir.length || pendientes > TECHO_PENDIENTES_D33)) {
-    const causa = tandasSinCubrir.length ? `tandas cerradas sin cubrir: ${tandasSinCubrir.join(", ")}` : `superado el techo de ${TECHO_PENDIENTES_D33}`;
-    motivos.push(`D33 (${causa}), pendientes de Claude: ${pendientes}. Ejecuta node herramientas/codex.mjs auditar`);
-  }
   if (motivos.length) return {
     decision: "block",
     reason: `Antes de cerrar: ${motivos.join("; ")}. Registra también lo aprendido en projectmem.`,

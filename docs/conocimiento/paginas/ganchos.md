@@ -49,11 +49,6 @@ actualizado: 2026-12-18
 - **Emergencia D32**. `~/.config/n8njuridico/advisor-off` deja D32 en modo aviso.
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
-- **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`.
-  Pide `node herramientas/codex.mjs auditar` si D33 supera 50 pendientes o quedan tandas cerradas sin cubrir.
-  `auditar` enumera en `Tandas:` del ENCARGO las tandas sin cubrir con todas las tarjetas `hecha` o `retirada`.
-  Las cubre la línea exacta `verificado: SÍ` en REVISION.md ([[encargos-codex]]).
-  Con PID vivo en `.git/n8n-integrando`, Stop omite D33 y `auditar` se niega.
-  `integrar` avisa al retirar huérfanos. Las señales liberan ambos cerrojos.
-- **hora** (UserPromptSubmit, SubagentStart): inyecta `TZ=Europe/Madrid date`
+- **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`. Ya no pide la auditoría D33
+  (propietario, 18/12): la hace nj-d33 por encargo de Dirección ([[auditoria-diaria-d33]]); el push la sigue exigiendo.
 Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`. Codex: [[ganchos-codex]].

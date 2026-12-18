@@ -696,7 +696,7 @@ test("Stop lee las tandas, el bloqueo y la revisión del recibo en disco", (t) =
   const dir = "repo/docs/encargos/RECIBOS/20261213_A13-AUDITORIA";
   tabla("hecha");
   f.escribir(dir + "/ENCARGO.md", "Tandas: 2");
-  assert.match(JSON.parse(cierre()).reason, /codex.mjs auditar/);
+  assert.equal(cierre(), ""); // Stop ya no pide la auditoría D33 (propietario, 18/12).
   f.escribir("repo/.git/n8n-integrando", String(process.pid));
   assert.equal(cierre(), "");
   fs.unlinkSync(path.join(f.repo, ".git/n8n-integrando"));

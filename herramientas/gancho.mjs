@@ -6,7 +6,7 @@
 //   node herramientas/gancho.mjs herramienta  PreToolUse Agent|Write|Edit|web: Sonnet y skills, secretos, pjm precheck
 //   node herramientas/gancho.mjs fallo     PostToolUseFailure Bash: fallos repetidos (D32)
 //   node herramientas/gancho.mjs edicion   PostToolUse Edit|Write: regenera el índice del conocimiento
-//   node herramientas/gancho.mjs cierre    Stop: documentación, lint y auditorías D33 pendientes
+//   node herramientas/gancho.mjs cierre    Stop: documentación y lint
 //   node herramientas/gancho.mjs codex-inicio  SessionStart de Codex (.codex/hooks.json): `pjm brief` y estado (D18)
 //   node herramientas/gancho.mjs codex     PreToolUse de Codex (Bash, ctx_execute, ctx_batch): solo D18 y D32 (D18)
 import { createHash } from "node:crypto";
@@ -22,7 +22,6 @@ import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
 import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion } from "./lib/normas.mjs";
 import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
-import { integracionActiva, tandasPendientes, leerMarcaAuditoria, commitsDelRango, pendientesDeAuditar } from "./lib/auditoria.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -290,19 +289,7 @@ function cierre(d) {
   const estado = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: RAIZ, encoding: "utf8" }).stdout ?? "";
   const rutas = estado.split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").at(-1));
   const lintOk = spawnSync("node", ["herramientas/saber.mjs", "lint"], { cwd: RAIZ }).status === 0;
-  let pendientes, integrando;
-  let tandasSinCubrir = [];
-  try {
-    integrando = integracionActiva(RAIZ);
-    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).trim();
-    const marca = leerMarcaAuditoria(RAIZ, head);
-    pendientes = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head)).pendientes.length;
-    if (pendientes && !integrando) tandasSinCubrir = tandasPendientes(RAIZ);
-  } catch (error) {
-    responder({ decision: "block", reason: `No se pudo comprobar la auditoría D33: ${error.message}` });
-    return;
-  }
-  const respuesta = motivoCierre({ rutas, lintOk, pendientes, tandasSinCubrir, integrando });
+  const respuesta = motivoCierre({ rutas, lintOk });
   if (respuesta) responder(respuesta);
 }
 
