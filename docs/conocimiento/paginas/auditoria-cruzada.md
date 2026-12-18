@@ -13,9 +13,10 @@ actualizado: 2026-12-18
   para rutas que contengan comas. El encargo lista las rutas de Claude que debe auditar. Si alguna
   ruta declarada está vacía o falta en el commit, se audita el commit completo.
 - Quedan fuera los marcados solo con el trailer de autoría `Autor-codigo: codex` y los que solo tocan
-  memoria regenerada (excepto `.projectmem/plan.md`, que edita Claude), entregas o revisiones de Codex,
-  recibos de auditoría o la marca. Los cambios de `ENCARGO.md` de encargos ordinarios se auditan,
-  igual que los commits que mezclan rutas excluidas con cambios auditables.
+  memoria regenerada, entregas de Codex en sus recibos, recibos de auditoría o la marca. Se auditan, porque son
+  decisiones de Claude desde el 18/12 (D7), `.projectmem/plan.md`, las incidencias de `.projectmem/issues/` y el
+  `ENCARGO.md` y el `REVISION.md` de los encargos ordinarios, igual que los commits que mezclan rutas excluidas con
+  cambios auditables.
 - El autor corrige y el auditor verifica el arreglo. Registra la confirmación en una línea
   `verificado: SÍ` en el `REVISION.md` del recibo de auditoría. Ejecuta
   `node herramientas/codex.mjs auditado <hash>` para avanzar la marca. El rango del `ENCARGO.md`

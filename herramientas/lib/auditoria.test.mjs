@@ -104,8 +104,9 @@ test("excluye metadatos y trabajo de Codex, conserva decisiones y su orden", () 
     commit("11", [".projectmem/plan.md"]),
   ];
   const { pendientes, excluidos } = auditoria.pendientesDeAuditar(commits);
-  assert.deepEqual(pendientes.map((c) => c.hash), ["5", "6", "8", "10", "11"]);
-  assert.deepEqual(excluidos.map((c) => c.hash), ["1", "2", "3", "4", "7", "9"]);
+  // «3» (REVISION.md con META.json, sin trailer) cuenta desde el 18/12: la REVISION es una decisión de Claude.
+  assert.deepEqual(pendientes.map((c) => c.hash), ["3", "5", "6", "8", "10", "11"]);
+  assert.deepEqual(excluidos.map((c) => c.hash), ["1", "2", "4", "7", "9"]);
   assert.ok(excluidos.every((c) => c.motivo));
 });
 
@@ -166,4 +167,38 @@ test("tandas cerradas solo se cubren con declaración y verificación exactas", 
   }
   const revision = "Dictamen\nverificado: SÍ\n";
   assert.deepEqual(auditoria.tandasSinCubrir(tabla, [{ encargo, revision }, { encargo: "Sin declaración", revision }]), ["R"]);
+});
+
+// P2-1 de la revisora (20261218-1740): desde el 18/12 Claude escribe las REVISION y cierra las incidencias de pjm.
+test("cuentan como pendientes las REVISION de los recibos de trabajo y las incidencias de projectmem", () => {
+  const commit = (archivos, cuerpo = "") => ({ hash: "h", asunto: "docs(encargos): x", cuerpo, archivos });
+  const pendiente = (archivos, cuerpo) => auditoria.pendientesDeAuditar([commit(archivos, cuerpo)]).pendientes.length === 1;
+  for (const ruta of ["docs/encargos/RECIBOS/20261218_F4-TRAZAPLAN/REVISION.md", "docs/encargos/RECIBOS/20261218_0328-HISTORIAL/ENCARGO.md",
+    ".projectmem/issues/0328-p3-bloque-14-p-recorta-turnos-a-2000-caracteres.md", ".projectmem/plan.md"]) {
+    assert.equal(pendiente([ruta]), true, ruta);
+  }
+  for (const ruta of ["docs/encargos/RECIBOS/20261218_F4-TRAZAPLAN/RESULTADO.md", "docs/encargos/RECIBOS/20261218_F4-TRAZAPLAN/codex.diff",
+    "docs/encargos/RECIBOS/20261218_A25-AUDITORIA/REVISION.md", ".projectmem/PROJECT_MAP.md", ".projectmem/summary.md",
+    "docs/encargos/AUDITADO_HASTA"]) {
+    assert.equal(pendiente([ruta]), false, ruta);
+  }
+  // un recibo de Codex, con su trailer, sigue fuera aunque traiga REVISION
+  assert.equal(pendiente(["docs/encargos/RECIBOS/20261218_F4-TRAZAPLAN/REVISION.md"], "Cuerpo.\n\nAutor-codigo: codex"), false);
+});
+
+test("los siete commits de Claude del 18/12 que la marca dejaba fuera cuentan como pendientes (hashes reales)", (t) => {
+  const raiz = fileURLToPath(new URL("../../", import.meta.url));
+  const reales = ["7cf4183", "25d468c", "0aec329", "dcebb2c", "38a63ab", "d5cb8ab", "e21c881"];
+  const existe = (sha) => { try { execFileSync("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: raiz, stdio: "ignore" }); return true; } catch { return false; } };
+  if (!reales.every(existe)) { t.skip("esta copia no tiene la historia del 18/12"); return; }
+  for (const sha of reales) {
+    const commits = auditoria.commitsDelRango(raiz, `${sha}~1`, sha);
+    const { pendientes, excluidos } = auditoria.pendientesDeAuditar(commits);
+    assert.equal(pendientes.length, 1, `${sha}: ${excluidos.map((c) => c.motivo).join(", ")}`);
+  }
+  // y uno de Codex de ese mismo día sigue fuera por su trailer
+  if (existe("05b6a7e")) {
+    const { excluidos } = auditoria.pendientesDeAuditar(auditoria.commitsDelRango(raiz, "05b6a7e~1", "05b6a7e"));
+    assert.deepEqual(excluidos.map((c) => c.motivo), ["trailer Autor-codigo: codex"]);
+  }
 });

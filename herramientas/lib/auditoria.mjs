@@ -15,14 +15,18 @@ function trailersFinales(cuerpo) {
   return trailers.every((linea) => /^[\w-]+[ \t]*:/.test(linea)) ? trailers : [];
 }
 
+// Desde el 18/12 (D7) Claude escribe las REVISION y cierra las incidencias de pjm: son decisiones de Claude y D33 las
+// audita (P2-1 de la revisora, 20261218-1740). Los recibos de Codex con su trailer siguen fuera en pendientesDeAuditar.
+const ARCHIVOS_DE_CLAUDE_EN_RECIBO = new Set(["ENCARGO.md", "REVISION.md"]);
+
 function motivoRuta(ruta) {
   if (ruta === MARCA_AUDITORIA) return "marca de auditoría";
-  if (ruta === ".projectmem/plan.md") return null;
+  if (ruta === ".projectmem/plan.md" || ruta.startsWith(".projectmem/issues/")) return null;
   if (ruta.startsWith(".projectmem/")) return "memoria regenerada";
   const recibo = RECIBO.exec(ruta);
   if (!recibo) return null;
   if (RECIBO_AUDITORIA.test(recibo[1])) return "recibo de auditoría";
-  return recibo[2] === "ENCARGO.md" ? null : "recibo de trabajo de Codex";
+  return ARCHIVOS_DE_CLAUDE_EN_RECIBO.has(recibo[2]) ? null : "recibo de trabajo de Codex";
 }
 
 export function pendientesDeAuditar(commits) {
