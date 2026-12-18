@@ -1,3 +1,4 @@
 # #0327 P3 Bloque 14. Las 136 filas del observador reciben historial vacío. Probar también el corte de turnos en el observador, además del doble del pipeline.
 
 - 2026-12-17T09:46:52Z `issue`: P3 Bloque 14. Las 136 filas del observador reciben historial vacío. Probar también el corte de turnos en el observador, además del doble del pipeline. [eval/diagnostico-hechos.ts:205]
+- 2026-12-18T08:17:30Z `attempt`: Aparcada por la coordinadora (18/12): arreglarla exige editar eval/diagnostico-hechos.ts, que importa ./judge (línea 17) y es instrumento, prohibido a las mesas. El observador sigue pasando history: [] (líneas 275 y 291). La opción palabrasUsuario de #0326 nace apagada y no lo rompe; si se enciende en el observador, sus asserts byte a byte de R e I (writerUserMessage(guion.autonoma, …), pregunta: guion.autonoma) tendrán que cambiar en una versión nueva del instrumento. [eval/diagnostico-hechos.ts:275] (partial)
