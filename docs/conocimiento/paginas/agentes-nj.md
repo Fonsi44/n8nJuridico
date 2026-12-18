@@ -1,0 +1,43 @@
+---
+titulo: Agentes nj de Claude Code (relevo de OpenClaw)
+fuentes: [.claude/agents/, https://code.claude.com/docs/en/sub-agents.md]
+actualizado: 2026-12-18
+---
+
+## Qué son
+- El 18/12 el propietario pidió montar en Claude Code los seis agentes fijos de OpenClaw («sí, móntalo en claude code»).
+  Viven como subagentes del proyecto en `.claude/agents/nj-*.md`.
+- La sesión principal de Claude Code hace de Dirección:
+  - los lanza en paralelo y en segundo plano;
+  - integra sus entregas en `main` y hace el push;
+  - lanza las ternas.
+
+  OpenClaw queda en pausa, con su configuración y sus perfiles intactos ([[openclaw]]).
+- Todos usan `model: sonnet` y `effort: high`, y ninguno puede lanzar otros agentes (`disallowedTools: Agent`).
+
+## Papeles y restricciones por configuración
+- **nj-motor:** cambios de código del chat con TDD, en su worktree y su rama `claude/<slug>`.
+- **nj-fuentes:** diagnóstico sobre la copia local del BOE. Sin red (`WebFetch` y `WebSearch` denegados).
+- **nj-laboratorio:** reglas de medición, lectores y el «super script», probados con informes sintéticos. Sin red.
+- **nj-calidad** y **nj-auditoria:** revisión independiente.
+  - Lista cerrada (`tools:`): `Bash`, `Read`, `Grep`, `Glob`, `Skill` y context-mode. Con `disallowedTools` heredaban Gmail, Slack y artifacts.
+  - Conservan `Bash` para reproducir lo revisado, así que no escribir en el repo depende de su instrucción.
+  - nj-auditoria audita también a Claude y lo declara (propietario, 18/12).
+- **nj-publicacion:** solo `Read`, `Grep` y `Glob`. Dictamina el expediente de un push y nunca empuja.
+
+## Cómo se lanzan
+- Con la herramienta Agent: `subagent_type: nj-<papel>`, `model: 'sonnet'` (D29) y un briefing que nombra sus skills
+  (D23). El briefing trae la base, el objetivo, el plazo, las rutas y las pruebas; si falta algo, el agente devuelve
+  BLOQUEADO.
+- Un agente lanzado se continúa con `SendMessage` y conserva su historial.
+- **Un agente nuevo tarda un poco en estar disponible.** Recién escrito el archivo, Agent devolvió «Agent type
+  'nj-publicacion' not found». Unos minutos después, en la misma sesión y sin reiniciar, el arnés ya listaba los seis.
+  (Antes escribí aquí que hacía falta reiniciar: estaba mal.)
+
+## Ganchos
+- Los ganchos de `.claude/settings.json` también se disparan dentro de los subagentes (documentación oficial).
+- **Advisor:** los agentes sí lo tienen, aun con `tools:` cerrado (sonda del 18/12 en nj-calidad y nj-publicacion).
+  Antes escribí aquí que no lo tenían: estaba mal.
+- **D32 no cuenta su consulta:** con advisor consultado, el gancho les deniega escribir o comitear en `docs/evidencia/` y
+  `herramientas/` (agente sin-txt y nj-laboratorio, 18/12). El arreglo, con visto bueno del propietario: que cuente la
+  consulta de la propia transcripción del subagente. `pnpm eval`, `advisor-off` y las rutas protegidas de `main`, denegados.
