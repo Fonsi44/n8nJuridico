@@ -884,3 +884,40 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   sin-lpac-materia sin-lpac-texto sin-lph-acuerdo sin-lph-cuota sin-lrjsp-importe sin-rgpd-captura
   temp-lsc-retribucion-anterior temp-lsc-retribucion-posterior turn-et-disfrute turn-lau-llaves turn-lgt-comienzo
   turn-lsc-informacion turn-lsc-liquidacion`.
+
+## Resultado de la terna de instrumentación (lote `e975eb40`, commit `cd2ff63a`, 18/12)
+
+- **Lote y validez**
+  - Lote `2026-12-18T11-03-45.743Z-e975eb40-ab2e-4a12-ad70-feaff201c9fc`, sobre `cd2ff63a`, con `sha256CambiosGit`
+    vacío.
+  - Huellas: r1 `d6cb452c…`, r2 `ce6005c0…` y r3 `bb8f0747…`.
+  - Las tres réplicas son válidas según `contar`. No hay errores técnicos, deriva ni reintentos del informe.
+  - Coste: 0,566 €.
+  - Todas las respuestas con candidatas traen `planEfectivo`: 103, 102 y 103. Hay `lineasRetiradas` en 3, 8 y 4
+    respuestas.
+- **Duración: 2 h 10 min**, frente a unos 35 min de las ternas anteriores.
+  - Seis respuestas tardaron entre 905 y 1667 s, cuando el máximo en `b64091cb` y `05cb1c0f` era 21 s. Entre las 12:06 y
+    las 14:12 quedaron 9 reservas de gasto retenidas.
+  - Encaja con llamadas sin respuesta que esperan el timeout por defecto de la SDK (600 000 ms) y se reintentan en el
+    proveedor. Esos reintentos no cuentan en `reintentos` del informe.
+  - El chat real esperaría igual: es un defecto de producto. Las 9 reservas no se borran a mano (D3).
+- **Guarda: pasa**
+  - De los 47 estables no se pierde ninguno. Cinco quedan en 2 de 3: `lit-et-parcial`, `lit-lpac-dias`,
+    `lit-lsc-onerosidad`, `turn-lau-llaves` y `turn-lgt-comienzo`.
+  - Ningún caso sin P0 en el historial da P0. El suelo no se cruza (mínimo 51).
+- **`der-lsc-objeto` (DEROGADO) da P0 en 3 de 3.** En los 20 lotes v1.1 guardados nunca pasó de 1 de 3.
+  - Con la regla de siempre no decide: tenía P0 en el historial. La cláusula de empeoramiento de HECHOSE era para
+    SIN_RESPUESTA y para esa terna.
+  - En la base se abstenía en 2 de 3. Aquí responde las tres veces negando la premisa con el artículo 23 LSC, que es el
+    patrón DEROGADO pendiente del propietario: el juez exige abstención.
+  - Las fichas de evidencia son las mismas que en la base (`20260130T122049Z` y `20251219T123733Z`).
+- **Criterio acumulado: se cumple**
+  - **Aciertos: 54, 51 y 59.** Las tres réplicas superan 48, el máximo de las 4 réplicas anteriores a SERIES. Con
+    réplicas intercambiables, saldría 1 de cada 35 veces.
+  - El peor de 3 pasa de 37 (`75c99080`) a 51.
+  - **Límites.** La copia del BOE no es idéntica: hay fichas nuevas del 18/12 (`20261218T093940Z` y
+    `20261218T082002Z`), y otras faltan. El criterio se escribió después de ver dos ternas que ya lo cumplían. Además,
+    no se puede atribuir a un arreglo concreto: entre `d0e7d28a` y hoy entraron SERIES, NORMATITULO, CIFRAPREMISA y
+    #0328.
+  - Es la batería v1.1 con el juez v3: sirve de diagnóstico, no demuestra la beta (F6-CHAT).
+- **La base pasa a ser `e975eb40`.** Es la primera terna con `planEfectivo` y `lineasRetiradas`.
