@@ -10,6 +10,7 @@ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
 import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
 import { comprobarImplicacion } from './implicacion';
+import { hechoConvertidoEnDeber, mensajeHechoDelCaso } from './hecho';
 import { corregirConfirmaciones } from './premisa';
 import { defaultPlan, historialParaPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
@@ -442,6 +443,23 @@ function huellaPlan(plan: SearchPlan | null) {
   return plan === null ? null : createHash('sha256').update(JSON.stringify(plan), 'utf8').digest('hex');
 }
 
+/** La evidencia que pasa al redactor, o la abstención: el verificador y, después, la pregunta de hecho (sin-lsc-firma). */
+async function evidenciaParaRedactar(
+  pregunta: string, plan: SearchPlan, evidence: Evidence[], deps: RunDeps, state: SearchState,
+): Promise<Evidence[] | FinalAnswer> {
+  let seleccion = evidence;
+  if (deps.verificador) {
+    const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
+    if ('kind' in resultado) return abstain(state, 'llm_no_disponible', 'El verificador devolvió una salida inválida.');
+    if (!resultado.responde) return abstain(state, 'sin_evidencia', 'La evidencia encontrada no responde a la pregunta');
+    seleccion = resultado.evidencia;
+    await observarSeleccion(seleccion, deps.observarSeleccionEval);
+  }
+  // Si P convierte una pregunta de hecho en una de deber, la norma no responde a lo preguntado.
+  if (hechoConvertidoEnDeber(pregunta, plan.standaloneQuestion)) return abstain(state, 'sin_evidencia', mensajeHechoDelCaso(seleccion));
+  return seleccion;
+}
+
 export async function runQuestion(
   q: { question: string; history: Turno[] }, deps: RunDeps, emit: EmitirEventoPipeline,
 ): Promise<FinalAnswer> {
@@ -457,13 +475,9 @@ export async function runQuestion(
     let { evidence } = state;
     if (evidence.length === 0) return abstainWithoutEvidence(state, available);
 
-    if (deps.verificador) {
-      const resultado = await verificarEvidencia(deps.llm, plan.standaloneQuestion, evidence);
-      if ('kind' in resultado) return abstain(state, 'llm_no_disponible', 'El verificador devolvió una salida inválida.');
-      if (!resultado.responde) return abstain(state, 'sin_evidencia', 'La evidencia encontrada no responde a la pregunta');
-      evidence = resultado.evidencia;
-      await observarSeleccion(evidence, deps.observarSeleccionEval);
-    }
+    const paraRedactar = await evidenciaParaRedactar(q.question, plan, evidence, deps, state);
+    if (!Array.isArray(paraRedactar)) return paraRedactar;
+    evidence = paraRedactar;
 
     emit({ type: 'drafting' });
     const draft = await proveedorRedactor(deps).complete({

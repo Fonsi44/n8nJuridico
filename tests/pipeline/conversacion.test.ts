@@ -6,7 +6,7 @@ import { createFakeProvider } from '../../src/llm/fake';
 import type { ChatMsg } from '../../src/llm/provider';
 type Vista = { system: string; messages: ChatMsg[] };
 import type { SearchPlan } from '../../src/pipeline/plan';
-import { PLANNER_SYSTEM } from '../../src/pipeline/prompts';
+import { PLANNER_SYSTEM, WRITER_SYSTEM } from '../../src/pipeline/prompts';
 import { runQuestion, type RunDeps, type Turno } from '../../src/pipeline/run';
 import { parseFullText, parseIndex, parseMetadata, parseSearch } from '../../src/sources/boe/parse';
 import type { SourceConnector } from '../../src/sources/types';
@@ -89,4 +89,22 @@ test('#0331 una confirmación cuya cifra coincide con la cita se conserva', asyn
   const { deps, emit } = ensayar(() => plan(question, today), {}, borrador);
 
   expect(await runQuestion({ question, history: [] }, deps, emit)).toMatchObject({ kind: 'answer', text: borrador });
+});
+
+test('sin-lsc-firma: si el planificador convierte una pregunta de hecho en una de deber, el chat se abstiene y lo explica', async () => {
+  const question = '¿Firmaron las partes el contrato de alquiler? Solo tenemos un borrador sin firmas.';
+  const { deps, emit, vistoPor } = ensayar(() => plan('¿Deben firmar las partes el contrato de arrendamiento?', today));
+
+  const final = await runQuestion({ question, history: [] }, deps, emit);
+  expect(final).toMatchObject({ kind: 'abstention', reason: 'sin_evidencia' });
+  expect(final.kind === 'abstention' && final.message).toMatch(/^La pregunta pide un hecho de su caso, y la norma no puede acreditar si ocurrió/);
+  expect(final.kind === 'abstention' && final.message).toMatch(/La norma encontrada regula lo que se exige, no si se cumplió: .+ \(Ley 29\/1994/);
+  expect(vistoPor(WRITER_SYSTEM)).toEqual([]);
+});
+
+test('sin-lsc-firma: si la autónoma conserva la pregunta de hecho, el chat responde como siempre', async () => {
+  const question = '¿Firmaron las partes el contrato de alquiler?';
+  const { deps, emit } = ensayar(() => plan('¿Firmaron las partes el contrato de arrendamiento de vivienda?', today));
+
+  expect(await runQuestion({ question, history: [] }, deps, emit)).toMatchObject({ kind: 'answer', text: cita });
 });
