@@ -26,15 +26,20 @@ día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si 
    - Sale con 1 si el dictamen no vale o tiene un P1, y con 2 si hay un `integrar` en curso.
 2. **Formato del dictamen.** Una línea `COMMIT <sha7> revisado` por commit del tramo y una línea
    `- P<n> | <sha7> | <archivo:línea> | <resumen>` por hallazgo, más el `VEREDICTO` final. Falla cerrado si falta un
-   commit, si un hallazgo está mal formado o es de otro commit, o si el recuento no casa con el `VEREDICTO`.
+   commit, si el recuento no casa con el `VEREDICTO` o si cualquier otra línea nombra P1, P2 o P3 («Hallazgo P1:»,
+   «**P1**», «1. P1»…). La ubicación debe ser una ruta con línea opcional que no empiece por «-».
 3. **`avanzar --dictamen <ruta.json>`** lo ejecuta el coordinador.
    - Comprueba que el tramo empieza en la marca actual, que su final es antecesor de HEAD, que cubre todos los
      pendientes hasta él, que el texto casa con su huella, que Opus consta en `modelUsage` y que no hay ningún P1.
-   - Registra cada P2 y P3 con `pjm log` («dueño: Claude» en el texto) y anota cada uno en el `.json`: repetir la
-     orden tras un fallo no duplica incidencias.
+   - Registra cada P2 y P3 con `pjm log` («dueño: Claude» y «[d33 <clave>]» en el texto). Solo corre un `avanzar` a
+     la vez (`tmp_codex/salidas/auditoria-d33/avanzar.lock`). La clave se anota en `enCurso` antes de llamar a pjm:
+     si el proceso muere ahí, el reintento falla cerrado hasta que se compruebe en pjm y se pase a `registradas`.
+   - Si la marca se mueve entre `diaria` y `avanzar`, el dictamen deja de valer (empieza en otra marca) y hay que
+     repetir `diaria`: se pierde esa auditoría, pero nunca se acredita un rango distinto del auditado.
    - Escribe la marca con el mismo cerrojo que `codex.mjs auditado` (`escribirMarca`, en `lib/auditoria.mjs`).
      Nunca pasa del último commit auditado.
 4. **Programación.** `herramientas/launchd/com.n8njuridico.auditoria-d33.plist.plantilla` lanza `diaria` a las 6:30.
-   Es una plantilla sin rutas personales ni claves; el coordinador sustituye los marcadores y la carga.
+   Es una plantilla sin rutas personales ni claves; el coordinador sustituye los marcadores, crea
+   `~/.local/state/n8njuridico/` (launchd no crea el directorio de los registros) y la carga.
 
 Ver [[auditorias-claude]] y [[auditoria-cruzada]].

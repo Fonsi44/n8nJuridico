@@ -10,6 +10,7 @@
     __HOME__        carpeta personal
   Solo lanza «diaria», que no escribe en el repo versionado: el dictamen queda en tmp_codex/salidas/auditoria-d33/.
   Si hay un «integrar» en curso, sale con 2 sin auditar. La marca la avanza el coordinador con «avanzar --dictamen».
+  Antes de cargarla: mkdir -p __HOME__/.local/state/n8njuridico (launchd no crea el directorio de los registros).
 -->
 <plist version="1.0">
 <dict>

@@ -22,7 +22,8 @@ const texto = [...anexos.map((a) => \`COMMIT \${a} revisado\`),
   \`VEREDICTO: P1=\${cuenta("P1")} P2=\${cuenta("P2")} P3=\${cuenta("P3")}\`].join("\\n");
 if (process.env.FALSO_COPIA) fs.cpSync(".", process.env.FALSO_COPIA, { recursive: true });
 process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: texto,
-  modelUsage: { "claude-opus-5-5": { outputTokens: 10 } } }));
+  modelUsage: { [process.env.FALSO_MODELO ?? "claude-opus-5-5"]: { outputTokens: 10 } } }));
+process.exitCode = Number(process.env.FALSO_SALIDA ?? 0);
 `;
 
 // pjm falso: anota cada llamada y falla en la llamada número PJM_FALLA_EN, si se indica.
@@ -31,6 +32,7 @@ import fs from "node:fs";
 const previas = fs.existsSync(process.env.REGISTRO_PJM) ? fs.readFileSync(process.env.REGISTRO_PJM, "utf8").split("\\n").filter(Boolean).length : 0;
 if (Number(process.env.PJM_FALLA_EN) === previas + 1) process.exit(3);
 fs.appendFileSync(process.env.REGISTRO_PJM, JSON.stringify(process.argv.slice(2)) + "\\n");
+if (process.env.PJM_MATA_PADRE) process.kill(process.ppid, "SIGKILL");
 `;
 
 function repoDiario(t) {
@@ -112,7 +114,7 @@ test("avanzar copia el dictamen, registra cada P2 y P3 con dueño y avanza la ma
   const llamadas = llamadasPjm();
   assert.equal(llamadas.length, 2);
   assert.deepEqual(llamadas.map((a) => [a[0], a.at(-2), a.at(-1)]), [["log", "--at", "src/a.ts:1"], ["log", "--at", "src/b.ts:1"]]);
-  assert.match(llamadas[0][1], new RegExp(`^P2 D33 \\w{7}: hallazgo de prueba \\(dueño: Claude; auditoría ${versionado}\\)$`));
+  assert.match(llamadas[0][1], new RegExp(`^P2 D33 \\w{7}: hallazgo de prueba \\(dueño: Claude; auditoría ${versionado}\\) \\[d33 [0-9a-f]{16}\\]$`));
   assert.match(git("status", "--porcelain", "--untracked-files=all"), /^\?\? docs\/evidencia\/auditorias-claude\/.+\.md$/m);
   const otra = ejecutar(["avanzar", "--dictamen", json]);
   assert.notEqual(otra.status, 0);
@@ -192,4 +194,89 @@ test("--arreglos anexa aparte los commits posteriores al tramo y rechaza los que
   const inexistente = ejecutar(["diaria", "--arreglos", "abcdef1"]);
   assert.equal(inexistente.status, 2);
   assert.match(inexistente.stderr, /abcdef1 no es un commit/);
+});
+
+const leerMeta = (repo, json) => JSON.parse(fs.readFileSync(path.join(repo, json), "utf8"));
+const escribirMeta = (repo, json, meta) => fs.writeFileSync(path.join(repo, json), JSON.stringify(meta));
+
+test("avanzar rechaza un final de tramo fuera de HEAD o por detrás de la marca (P2-1)", (t) => {
+  const { repo, git, head, marcaInicial, ejecutar, marca, llamadasPjm, rutaDe } = repoDiario(t);
+  const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P3:src/a.ts:1" }));
+  const meta = leerMeta(repo, json);
+  // fuera de HEAD: un commit de otra rama
+  git("switch", "-q", "-c", "lado", marcaInicial);
+  fs.writeFileSync(path.join(repo, "lado.txt"), "x\n");
+  git("add", "lado.txt");
+  git("commit", "-qm", "docs: lado");
+  const lado = git("rev-parse", "HEAD");
+  git("switch", "-q", "main");
+  escribirMeta(repo, json, { ...meta, hasta: lado });
+  const fuera = ejecutar(["avanzar", "--dictamen", json]);
+  assert.equal(fuera.status, 1);
+  assert.match(fuera.stderr, /el final del tramo no está entre la marca y HEAD/);
+  // por detrás de la marca: la marca ya está en HEAD y el tramo acabaría antes
+  const [primero] = meta.commits;
+  fs.writeFileSync(path.join(repo, MARCA), `${head}\n`);
+  escribirMeta(repo, json, { ...meta, desde: head, hasta: primero });
+  const atras = ejecutar(["avanzar", "--dictamen", json]);
+  assert.equal(atras.status, 1);
+  assert.match(atras.stderr, /el final del tramo no está entre la marca y HEAD/);
+  assert.equal(marca(), head);
+  assert.equal(llamadasPjm().length, 0);
+});
+
+test("avanzar no corre dos veces a la vez: con su cerrojo tomado falla sin registrar ni mover la marca (P2-2)", (t) => {
+  const { repo, marcaInicial, ejecutar, marca, llamadasPjm, rutaDe } = repoDiario(t);
+  const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1" }));
+  fs.writeFileSync(path.join(repo, "tmp_codex/salidas/auditoria-d33/avanzar.lock"), "123\n");
+  const r = ejecutar(["avanzar", "--dictamen", json]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /otro avanzar en curso/);
+  assert.equal(marca(), marcaInicial);
+  assert.equal(llamadasPjm().length, 0);
+});
+
+test("si avanzar muere tras un pjm log, el reintento falla cerrado y no lo duplica (P2-2)", (t) => {
+  const { repo, ejecutar, marca, marcaInicial, llamadasPjm, rutaDe } = repoDiario(t);
+  const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1;P3:src/b.ts:1" }));
+  const muerto = ejecutar(["avanzar", "--dictamen", json], { PJM_MATA_PADRE: "1" });
+  assert.notEqual(muerto.status, 0);
+  assert.equal(llamadasPjm().length, 1);
+  const meta = leerMeta(repo, json);
+  assert.equal(typeof meta.enCurso, "string");
+  assert.ok(llamadasPjm()[0][1].endsWith(`[d33 ${meta.enCurso}]`), llamadasPjm()[0][1]);
+  fs.rmSync(path.join(repo, "tmp_codex/salidas/auditoria-d33/avanzar.lock"), { force: true });
+  const reintento = ejecutar(["avanzar", "--dictamen", json]);
+  assert.equal(reintento.status, 1);
+  assert.match(reintento.stderr, new RegExp(`a medias.*${meta.enCurso}`));
+  assert.equal(llamadasPjm().length, 1);
+  assert.equal(marca(), marcaInicial);
+  // tras comprobarla a mano en pjm, se anota como registrada y avanzar termina sin repetirla
+  escribirMeta(repo, json, { ...meta, enCurso: null, registradas: [...meta.registradas, meta.enCurso] });
+  const fin = ejecutar(["avanzar", "--dictamen", json]);
+  assert.equal(fin.status, 0, fin.stderr);
+  assert.equal(llamadasPjm().length, 2);
+});
+
+test("diaria falla cerrado si claude sale con error o si Opus no consta en modelUsage", (t) => {
+  const { ejecutar, rutaDe } = repoDiario(t);
+  const error = ejecutar(["diaria"], { FALSO_SALIDA: "3" });
+  assert.equal(error.status, 1);
+  assert.match(error.stderr, /^FALLO \(claude salió con 3\)/m);
+  const sonnet = ejecutar(["diaria"], { FALSO_MODELO: "claude-sonnet-5-5" });
+  assert.equal(sonnet.status, 1);
+  assert.match(sonnet.stderr, /^FALLO \(Opus no consta en modelUsage\)/m);
+  assert.ok(rutaDe(sonnet));
+});
+
+test("avanzar espera si hay un integrar en curso", (t) => {
+  const { git, marcaInicial, ejecutar, marca, llamadasPjm, rutaDe } = repoDiario(t);
+  const json = rutaDe(ejecutar(["diaria"], { FALSO_HALLAZGOS: "P2:src/a.ts:1" }));
+  const comun = git("rev-parse", "--path-format=absolute", "--git-common-dir");
+  fs.writeFileSync(path.join(comun, "n8n-integrando"), `${process.pid}\n`);
+  const r = ejecutar(["avanzar", "--dictamen", json]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /integrar en curso/);
+  assert.equal(marca(), marcaInicial);
+  assert.equal(llamadasPjm().length, 0);
 });

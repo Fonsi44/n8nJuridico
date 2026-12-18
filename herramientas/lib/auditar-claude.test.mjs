@@ -241,7 +241,7 @@ test("diaria: la marca solo avanza con el tramo exacto desde la marca, Opus, la 
   assert.match(motivo({ ...meta, motivo: "claude salió con 1" }), /falló al guardarse: claude salió con 1/);
   assert.match(motivo({ ...meta, motivo: undefined }), /falló al guardarse/);
   assert.match(motivo(meta, { ...contexto, marca: A }), /la marca está en aaaaaaa/);
-  assert.match(motivo(meta, { ...contexto, hastaEnHead: false }), /antecesor de HEAD/);
+  assert.match(motivo(meta, { ...contexto, hastaEnHead: false }), /no está entre la marca y HEAD/);
   assert.match(motivo(meta, { ...contexto, sha256Texto: "otra" }), /huella/);
   assert.match(motivo({ ...meta, modelUsage: {} }), /Opus/);
   assert.match(motivo(meta, { ...contexto, pendientes: [A, B, C] }), /no cubre/);
@@ -261,8 +261,8 @@ test("diaria: un pjm log por cada P2 y P3, con dueño, sin repetir los ya regist
   ];
   const clave = (h) => `${h.nivel}-${h.ubicacion}`;
   assert.deepEqual(incidenciasPjm(hallazgos, { ruta: "d.md", clave }), [
-    { clave: "P2-a.ts:2", args: ["log", "P2 D33 aaaaaaa: acotado (dueño: Claude; auditoría d.md)", "--at", "a.ts:2"] },
-    { clave: "P3-b.ts:3", args: ["log", "P3 D33 bbbbbbb: menor (dueño: Claude; auditoría d.md)", "--at", "b.ts:3"] },
+    { clave: "P2-a.ts:2", args: ["log", "P2 D33 aaaaaaa: acotado (dueño: Claude; auditoría d.md) [d33 P2-a.ts:2]", "--at", "a.ts:2"] },
+    { clave: "P3-b.ts:3", args: ["log", "P3 D33 bbbbbbb: menor (dueño: Claude; auditoría d.md) [d33 P3-b.ts:3]", "--at", "b.ts:3"] },
   ]);
   assert.deepEqual(incidenciasPjm(hallazgos, { ruta: "d.md", clave, registradas: ["P2-a.ts:2"] }).map((i) => i.clave), ["P3-b.ts:3"]);
 });
@@ -334,8 +334,8 @@ test("diaria: el dictamen solo cuenta líneas exactas, al principio de la línea
   const [A1, A2] = ["aaaaaaa1", "aaaaaaa2"].map((p) => p.padEnd(40, "0"));
   assert.equal(valido(["COMMIT aaaaaaa revisado"], undefined, [A1, A2]).motivo, "sin «COMMIT … revisado» para aaaaaaa, aaaaaaa");
   assert.equal(valido(["COMMIT aaaaaaa1 revisado", "COMMIT aaaaaaa2 revisado"], undefined, [A1, A2]).valido, true);
-  // un hallazgo citado en prosa no es un hallazgo; uno sin espacio tras el guion es un hallazgo mal formado
-  assert.equal(valido([...rev, "Esto no es - P1 | aaaaaaa | a.ts:1 | nada"]).valido, true);
+  // cualquier P<n> fuera de la forma exacta de hallazgo o del VEREDICTO falla cerrado (P1-1 de la revisora)
+  assert.match(valido([...rev, "Esto no es - P1 | aaaaaaa | a.ts:1 | nada"]).motivo, /^hallazgo mal formado: Esto no es/);
   assert.match(valido([...rev, "-P1 | aaaaaaa | a.ts:1 | grave"]).motivo, /^hallazgo mal formado: -P1/);
   assert.equal(valido([...rev, `- P3 ${"x".repeat(200)}`], "P1=0 P2=0 P3=1").motivo, `hallazgo mal formado: - P3 ${"x".repeat(115)}`);
   // la ubicación y el resumen se recortan
@@ -365,4 +365,32 @@ test("diaria: mensajes con sha7, arreglos separados por comas y cuerpo del dicta
   assert.match(sin, /no afirmes nada de su contenido\.\nResponde en español/);
   assert.equal(cuerpoDictamen("\n\nsolo texto\n"), "solo texto");
   assert.throws(() => opcionesTramo(["--arreglos", "zzabcdef1"]), /--arreglos necesita commits/);
+});
+
+test("diaria: un P1 escrito de otra forma no deja pasar el dictamen (P1-1 de la revisora)", () => {
+  const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
+  for (const linea of ["Hallazgo P1: aaaaaaa src/x.ts:3 filtra secretos", "**P1** | aaaaaaa | src/x.ts:3 | filtra secretos",
+    "1. P1 | aaaaaaa | src/x.ts:3 | filtra secretos", "No hay ningún P2 en este tramo.", "Severidad (P3): menor"]) {
+    const r = leerDictamen(texto([...rev, linea], "P1=0 P2=0 P3=0"), [A, B]);
+    assert.equal(r.valido, false, linea);
+    assert.equal(r.motivo, `hallazgo mal formado: ${linea}`);
+  }
+  // «P10» o «AP1» no son niveles
+  assert.equal(leerDictamen(texto([...rev, "El apartado P10 y la clave AP1 no son hallazgos."], "P1=0 P2=0 P3=0"), [A, B]).valido, true);
+});
+
+test("diaria: la ubicación de un hallazgo es una ruta con línea, nunca una opción para pjm", () => {
+  const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
+  const con = (ubicacion) => leerDictamen(texto([...rev, `- P2 | aaaaaaa | ${ubicacion} | algo`], "P1=0 P2=1 P3=0"), [A, B]);
+  for (const buena of ["src/pipeline/run.ts:92", "herramientas/lib/a-b.mjs:1-4", "docs/DECISIONES.md", "eval/run.ts"]) {
+    assert.equal(con(buena).valido, true, buena);
+  }
+  for (const mala of ["--help", "-x", "src/x.ts:3 --at", "src/x.ts; rm", "../fuera.ts:1", "src/x.ts:"]) {
+    assert.equal(con(mala).motivo, `ubicación no válida: ${mala}`, mala);
+  }
+});
+
+test("diaria: la instrucción prohíbe escribir P1, P2 o P3 fuera de las líneas de hallazgo", () => {
+  const i = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/a.patch"] });
+  assert.match(i, /No escribas P1, P2\s+ni P3 en ninguna otra línea/);
 });

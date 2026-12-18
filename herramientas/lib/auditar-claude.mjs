@@ -226,7 +226,8 @@ secretos o datos personales; duplicación de una misma regla; contratos rotos en
 Formato obligatorio, además de tu explicación:
 - una línea exacta «COMMIT <sha7> revisado» por cada commit del tramo;
 - una línea por hallazgo, exacta: «- P<n> | <sha7> | <archivo:línea> | <resumen en una línea>».
-Cada hallazgo va en esa forma y solo en ella; el recuento del VEREDICTO debe casar con esas líneas. Ejemplo:
+Cada hallazgo va en esa forma y solo en ella; el recuento del VEREDICTO debe casar con esas líneas. No escribas P1, P2
+ni P3 en ninguna otra línea (ni en negrita, ni numerados, ni en la explicación): la auditoría fallaría. Ejemplo:
 COMMIT 1a2b3c4 revisado
 COMMIT 5d6e7f8 revisado
 - P2 | 5d6e7f8 | src/pipeline/run.ts:92 | el corte de turnos se repite en dos módulos
@@ -236,7 +237,11 @@ Si un anexo empieza por «Archivos de datos no leídos», esos archivos no se te
 
 const LINEA_COMMIT = /^COMMIT ([0-9a-f]{7,40}) revisado$/;
 const LINEA_HALLAZGO = /^- (P[123]) \| ([0-9a-f]{7,40}) \| ([^|]+?) \| (\S.*)$/;
-const PARECE_HALLAZGO = /^[-*]\s*P[123]\b/;
+// Cualquier línea que nombre un nivel es un hallazgo y debe tener la forma exacta; si no, falla cerrado (P1-1, 18/12).
+const NOMBRA_NIVEL = /\bP[123]\b/;
+const ES_VEREDICTO = /^VEREDICTO: P1=\d+ P2=\d+ P3=\d+$/;
+// Ruta relativa con línea o rango opcional: nunca empieza por «-» (sería una opción para pjm) ni sube con «..».
+const UBICACION = /^(?!-)(?!.*\.\.)[\w./-]+(?::\d+(?:-\d+)?)?$/;
 
 /**
  * Dictamen válido: un «COMMIT … revisado» por cada commit del tramo, hallazgos bien formados de commits del tramo y
@@ -255,9 +260,10 @@ export function leerDictamen(texto, commits) {
   const faltan = commits.filter((sha) => !revisados.has(sha));
   if (faltan.length) return fallo(`sin «COMMIT … revisado» para ${faltan.map((sha) => sha.slice(0, 7)).join(", ")}`);
   const hallazgos = [];
-  for (const linea of lineas.filter((l) => PARECE_HALLAZGO.test(l))) {
+  for (const linea of lineas.filter((l) => NOMBRA_NIVEL.test(l) && !ES_VEREDICTO.test(l))) {
     const m = LINEA_HALLAZGO.exec(linea);
     if (!m) return fallo(`hallazgo mal formado: ${linea.slice(0, 120)}`);
+    if (!UBICACION.test(m[3].trim())) return fallo(`ubicación no válida: ${m[3].trim()}`);
     const [commit] = del(m[2]);
     if (del(m[2]).length !== 1) return fallo(`hallazgo de un commit fuera del tramo: ${m[2]}`);
     hallazgos.push({ nivel: m[1], commit, ubicacion: m[3].trim(), resumen: m[4].trim() });
@@ -283,7 +289,7 @@ export function verificarDictamen(meta, texto, { marca, pendientes, hastaEnHead,
   const motivo = meta?.version !== 1 ? "metadatos de dictamen desconocidos"
     : meta.motivo !== null ? `la auditoría falló al guardarse: ${meta.motivo}`
     : meta.desde !== marca ? `el dictamen empieza en ${String(meta.desde).slice(0, 7)} y la marca está en ${marca.slice(0, 7)}`
-      : !hastaEnHead ? "el final del tramo no es antecesor de HEAD"
+      : !hastaEnHead ? "el final del tramo no está entre la marca y HEAD"
         : meta.sha256Texto !== sha256Texto ? "el texto del dictamen no casa con su huella"
           : !opusAcreditado(meta.modelUsage) ? "Opus no consta en modelUsage"
             : pendientes.find((hash) => !meta.commits.includes(hash)) ? "hay commits pendientes del tramo que el dictamen no cubre"
@@ -295,12 +301,15 @@ export function verificarDictamen(meta, texto, { marca, pendientes, hastaEnHead,
   return { valido: true, motivo: null, hallazgos: dictamen.hallazgos };
 }
 
-/** Una incidencia de projectmem por cada P2 y P3, con dueño en el texto; las ya registradas no se repiten. */
+/**
+ * Una incidencia de projectmem por cada P2 y P3, con dueño en el texto; las ya registradas no se repiten. La clave va
+ * al final del texto («[d33 <clave>]») para poder buscarla en pjm si un avanzar muere a medias.
+ */
 export function incidenciasPjm(hallazgos, { ruta, registradas = [], clave }) {
   return hallazgos.filter((h) => h.nivel !== "P1").map((h) => ({ ...h, clave: clave(h) }))
     .filter((h) => !registradas.includes(h.clave))
     .map((h) => ({ clave: h.clave, args: ["log",
-      `${h.nivel} D33 ${h.commit.slice(0, 7)}: ${h.resumen} (dueño: Claude; auditoría ${ruta})`, "--at", h.ubicacion] }));
+      `${h.nivel} D33 ${h.commit.slice(0, 7)}: ${h.resumen} (dueño: Claude; auditoría ${ruta}) [d33 ${h.clave}]`, "--at", h.ubicacion] }));
 }
 
 /** El dictamen en Markdown: una línea de cabecera, una línea en blanco y el texto de Opus tal cual. */

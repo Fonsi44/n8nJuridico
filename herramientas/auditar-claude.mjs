@@ -237,8 +237,20 @@ function avanzar(args) {
   const i = args.indexOf("--dictamen");
   if (i < 0 || !args[i + 1]) salir(2, "uso: avanzar --dictamen <ruta.json>");
   if (integracionActiva(RAIZ)) salir(2, "integrar en curso: espera a que termine antes de avanzar la marca");
+  // Un solo avanzar a la vez: dos con el mismo dictamen registrarían dos veces en pjm (P2-2 de la revisora).
+  fs.mkdirSync(SALIDA_DIARIA, { recursive: true });
+  const cerrojo = path.join(SALIDA_DIARIA, "avanzar.lock");
+  try { fs.writeFileSync(cerrojo, `${process.pid}\n`, { flag: "wx" }); } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    salir(1, `otro avanzar en curso (${path.relative(RAIZ, cerrojo)}); si no hay ninguno, bórralo y repite`);
+  }
+  process.on("exit", () => fs.rmSync(cerrojo, { force: true }));
   const rutaJson = path.resolve(args[i + 1]);
   const meta = JSON.parse(fs.readFileSync(rutaJson, "utf8"));
+  if (meta.enCurso) {
+    salir(1, `una incidencia quedó a medias (clave ${meta.enCurso}): búscala en pjm («[d33 ${meta.enCurso}]»), pásala a registradas `
+      + `en ${path.relative(RAIZ, rutaJson)} si está, quita enCurso y repite`);
+  }
   const rutaMd = rutaJson.replace(/\.json$/, ".md");
   const texto = cuerpoDictamen(fs.readFileSync(rutaMd, "utf8"));
   const head = git("rev-parse", "HEAD");
@@ -260,9 +272,17 @@ function avanzar(args) {
   const versionado = copiar(rutaMd);
   const clave = (h) => huella([h.nivel, h.commit, h.ubicacion, h.resumen].join("\n")).slice(0, 16);
   for (const incidencia of incidenciasPjm(v.hallazgos, { ruta: versionado, registradas: meta.registradas, clave })) {
+    // La clave se anota antes de llamar a pjm: si el proceso muere entre medias, el reintento no la repite a ciegas.
+    meta.enCurso = incidencia.clave;
+    fs.writeFileSync(rutaJson, `${JSON.stringify(meta, null, 2)}\n`);
     const r = spawnSync("pjm", incidencia.args, { cwd: RAIZ, encoding: "utf8" });
-    if (r.status !== 0) salir(1, `pjm log falló (${r.status ?? r.signal}); la marca no avanza. Repite avanzar: no duplica las ya registradas`);
+    if (r.status !== 0) {
+      meta.enCurso = null;
+      fs.writeFileSync(rutaJson, `${JSON.stringify(meta, null, 2)}\n`);
+      salir(1, `pjm log falló (${r.status ?? r.signal}); la marca no avanza. Repite avanzar: no duplica las ya registradas`);
+    }
     meta.registradas.push(incidencia.clave);
+    meta.enCurso = null;
     fs.writeFileSync(rutaJson, `${JSON.stringify(meta, null, 2)}\n`);
   }
   // Los metadatos, ya con todas las incidencias, se versionan antes que la marca: nunca va por delante de la evidencia.
