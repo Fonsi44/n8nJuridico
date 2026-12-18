@@ -936,3 +936,23 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     #0328.
   - Es la batería v1.1 con el juez v3: sirve de diagnóstico, no demuestra la beta (F6-CHAT).
 - **La base pasa a ser `e975eb40`.** Es la primera terna con `planEfectivo` y `lineasRetiradas`.
+
+## Resultado de la reejecución de ARTICULOB sobre `e975eb40` (scripts sellados en `d2d0b679`, 18/12)
+
+- **Órdenes.** La mesa chat-artículo ejecutó `reejecutar.ts` (`7f434efa…`) desde el worktree de `claude/articulo-b` y
+  `evaluar_v2.py` (`4718507a…`) desde la raíz.
+- **Salidas,** en `docs/evidencia/2026-12-18-lectores/reejecucion/e975eb40/`:
+  - `reejec-e975.json`, `5845a1b8…`;
+  - `evaluar-e975.json`, `dd293abb…`.
+- **Control:** reproducen 309 de 309 pares con plan, así que la reejecución es concluyente.
+- **Decisión: ninguna.** Ninguna variante se adopta, porque las tres sacan oros de pares aprobados que reproducen:
+
+  | Variante | Oros sacados | Nombrados metidos | Pares cambiados |
+  |---|---|---|---|
+  | B | 4 (`lit-lgt-plazo` r1, `lit-et-prueba` r2, `lit-lec-ejecucion` r3 y `lit-lec-verbal` r3) | 1 | 194 |
+  | A | 4 (`lit-lgt-sancion` r1, r2 y r3, y `temp-lau-a38-octubre-ocho` r3) | 4 | 254 |
+  | A+B | 4 (los mismos que A) | 6 | 264 |
+
+- **Descriptivo.** A y A+B meten el oro en 15 y 16 pares, entre ellos `lit-rgpd-representacion`, `lit-lsc-deposito` y
+  `pre-et-indefinido`. A pierde siempre `lit-lgt-sancion`, así que un arreglo más estrecho de A podría servir.
+- ARTICULOB sigue en main apagada y no cambia el producto.

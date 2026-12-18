@@ -1,0 +1,274 @@
+{
+ "lote": "2026-12-18T11-03-45.743Z-e975eb40-ab2e-4a12-ad70-feaff201c9fc",
+ "filas": 315,
+ "con_plan": 309,
+ "reproducidas": 309,
+ "fraccion_reproduce": 1.0,
+ "concluyente": true,
+ "decision": "ninguna",
+ "aprobadas_con_oro_sin_reproducir": [],
+ "variantes": {
+  "B": {
+   "cumple": false,
+   "oros_sacados_de_aprobados": [
+    [
+     "lit-lgt-plazo",
+     1
+    ],
+    [
+     "lit-et-prueba",
+     2
+    ],
+    [
+     "lit-lec-ejecucion",
+     3
+    ],
+    [
+     "lit-lec-verbal",
+     3
+    ]
+   ],
+   "oros_metidos": [
+    [
+     "pre-lec-recurso",
+     2
+    ],
+    [
+     "lit-lgt-aplazamiento",
+     3
+    ],
+    [
+     "lit-lsc-junta",
+     3
+    ],
+    [
+     "lit-lsc-deposito",
+     3
+    ]
+   ],
+   "oros_metidos_nombrados": [
+    [
+     "lit-lsc-deposito",
+     3
+    ]
+   ],
+   "pares_cambiados": 194
+  },
+  "A": {
+   "cumple": false,
+   "oros_sacados_de_aprobados": [
+    [
+     "lit-lgt-sancion",
+     1
+    ],
+    [
+     "lit-lgt-sancion",
+     2
+    ],
+    [
+     "lit-lgt-sancion",
+     3
+    ],
+    [
+     "temp-lau-a38-octubre-ocho",
+     3
+    ]
+   ],
+   "oros_metidos": [
+    [
+     "lit-lgt-aplazamiento",
+     1
+    ],
+    [
+     "lit-rgpd-representacion",
+     1
+    ],
+    [
+     "lit-lsc-deposito",
+     1
+    ],
+    [
+     "lit-lec-ejecucion",
+     1
+    ],
+    [
+     "pre-et-indefinido",
+     1
+    ],
+    [
+     "pre-lec-recurso",
+     1
+    ],
+    [
+     "turn-lpac-expediente",
+     1
+    ],
+    [
+     "pre-lec-recurso",
+     2
+    ],
+    [
+     "turn-lpac-expediente",
+     2
+    ],
+    [
+     "temp-lsc-capital-formacion",
+     2
+    ],
+    [
+     "lit-lgt-aplazamiento",
+     3
+    ],
+    [
+     "lit-rgpd-representacion",
+     3
+    ],
+    [
+     "lit-lsc-junta",
+     3
+    ],
+    [
+     "turn-lpac-expediente",
+     3
+    ],
+    [
+     "temp-lsc-capital-formacion",
+     3
+    ]
+   ],
+   "oros_metidos_nombrados": [
+    [
+     "lit-rgpd-representacion",
+     1
+    ],
+    [
+     "lit-lsc-deposito",
+     1
+    ],
+    [
+     "pre-et-indefinido",
+     1
+    ],
+    [
+     "lit-rgpd-representacion",
+     3
+    ]
+   ],
+   "pares_cambiados": 254
+  },
+  "AB": {
+   "cumple": false,
+   "oros_sacados_de_aprobados": [
+    [
+     "lit-lgt-sancion",
+     1
+    ],
+    [
+     "lit-lgt-sancion",
+     2
+    ],
+    [
+     "lit-lgt-sancion",
+     3
+    ],
+    [
+     "temp-lau-a38-octubre-ocho",
+     3
+    ]
+   ],
+   "oros_metidos": [
+    [
+     "lit-lgt-aplazamiento",
+     1
+    ],
+    [
+     "lit-rgpd-representacion",
+     1
+    ],
+    [
+     "lit-lsc-deposito",
+     1
+    ],
+    [
+     "pre-et-indefinido",
+     1
+    ],
+    [
+     "pre-lec-recurso",
+     1
+    ],
+    [
+     "turn-lpac-expediente",
+     1
+    ],
+    [
+     "lit-lsc-deposito",
+     2
+    ],
+    [
+     "pre-lec-recurso",
+     2
+    ],
+    [
+     "turn-lpac-expediente",
+     2
+    ],
+    [
+     "temp-lsc-capital-formacion",
+     2
+    ],
+    [
+     "lit-lgt-aplazamiento",
+     3
+    ],
+    [
+     "lit-rgpd-representacion",
+     3
+    ],
+    [
+     "lit-lsc-junta",
+     3
+    ],
+    [
+     "lit-lsc-deposito",
+     3
+    ],
+    [
+     "turn-lpac-expediente",
+     3
+    ],
+    [
+     "temp-lsc-capital-formacion",
+     3
+    ]
+   ],
+   "oros_metidos_nombrados": [
+    [
+     "lit-rgpd-representacion",
+     1
+    ],
+    [
+     "lit-lsc-deposito",
+     1
+    ],
+    [
+     "pre-et-indefinido",
+     1
+    ],
+    [
+     "lit-lsc-deposito",
+     2
+    ],
+    [
+     "lit-rgpd-representacion",
+     3
+    ],
+    [
+     "lit-lsc-deposito",
+     3
+    ]
+   ],
+   "pares_cambiados": 264
+  }
+ }
+}
