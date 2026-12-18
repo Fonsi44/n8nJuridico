@@ -978,3 +978,23 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - Cualquier otro resultado es «ninguna».
   - «Sacar» es conservador.
 - **Si se adopta,** A2d se activa en `run.ts` con su propia terna, lo peor de 3 y la guarda de estables.
+
+## NORMATITULO-artículos fuera de muestra (regla escrita antes de la próxima terna, 18/12)
+
+- **Qué se valida.** La entrega `02594aa5` de chat-artículo: `palabrasSignificativas` (`src/pipeline/run.ts`) ignora
+  también «el», «la», «los» y «las», para que `priorizarTitulo` anteponga la norma cuyo nombre oficial los lleva.
+  - Los casos salen de `e975eb40`, así que esa terna no cuenta.
+  - No está apagado por defecto: **no se integra** hasta que lo decida esta regla.
+- **Scripts sellados** en `docs/evidencia/2026-12-18-lectores/titulo/`:
+  - `busqueda.ts` (`d5d419ff…`);
+  - `evaluar_titulo.py` (`ea65a4de…`);
+  - `prueba_evaluar_titulo.py` (`50618d11…`), que da ok.
+- **Árboles.** La base es el commit de la terna. La variante es ese commit más solo `02594aa5`. Se anotan los dos.
+- **Regla**, con los campos de la salida de `evaluar_titulo.py`; prevalece sobre su campo `decision`:
+  - **Adoptar:** `oros_sacados_de_aprobados` vacío y `oro_llega_a_las_8` en al menos 2 pares de al menos 2 casos. La
+    ganancia es que el oro llegue a las 8 evidencias, no solo que su norma sea candidata.
+  - **No concluyente:** si reproduce menos del 90 %.
+  - **Pendiente:** sin oros sacados pero sin llegar al umbral. Se acumula con la terna siguiente, porque en
+    `e975eb40` cada caso salió en 1 de 3 réplicas. Con oros sacados, se descarta.
+  - Se informan las consultas por título que se dejan de hacer: hay planes de 2 palabras que se quedan en 1 (P3 de la
+    revisora, `20261218-1655`).
