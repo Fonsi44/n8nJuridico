@@ -243,14 +243,18 @@ Desde la raíz del repo con el árbol que contiene `docs/evidencia/` y los infor
 
 ### Lanzamiento y lectura
 
-- Como la terna 2: `GITHUB_ACTIONS=false nohup caffeinate -s pnpm eval --bateria v1.1 --replicas 3 --concurrencia 10`, con la guarda de concurrencia de abajo (la terna 1 va a concurrencia 1), con la cola de `pesado.mjs`
-  vacía y la ficha comiteada. Se comitean primero los tres informes.
+- **Corrección (Dirección, 18/12 23:20, antes de datos; antes decía «--concurrencia 10», y no era legible):** se lanza a **concurrencia 1**,
+  `GITHUB_ACTIONS=false nohup caffeinate -s pnpm eval --bateria v1.1 --replicas 3`, con la cola de `pesado.mjs` vacía y la ficha comiteada. Motivo:
+  el embudo congelado (`2026-12-16-embudo-replicas.py`, `acf17b76`), que da la validez, exige `concurrencia == 1` (`validar`; su orden por
+  línea de órdenes usa `n=1`) y aborta con «configuración» ante un lote a 10: comprobado con el lote guardado `68040639` (concurrencia 10,
+  juez v3, verificador). Un lector sellado no se cambia, así que la concurrencia 10 espera a una regla con un embudo que la acepte. La guarda
+  de concurrencia de abajo no aplica a 1. Se comitean primero los tres informes.
 - **Antes de lanzar:** la comprobación previa sintética (arriba) da `apta` para el SHA de la ficha, y su salida se anota en la ficha.
 - **Lectura, en este orden:** embudo de réplicas (validez); la guarda del diff con la ficha; `python3 -IB
   docs/evidencia/2026-12-18-lectores/fecha-marco/fecha-marco.py --decidir <base 8 hex> <nueva 8 hex> <informes de los dos lotes>`
   (veredicto `no_lanzar`, `invalida`, `no_integrar` o `integrar`, con los motivos); `p0-historial.py`; y como descriptivos los
   aciertos y las etapas. Consultar al advisor antes de interpretar.
-- **Concurrencia:** se lanza con `--concurrencia 10` y con la guarda de concurrencia de `REGLA-terna-cita-corta.md`: un 429 no recuperado, o
+- **Concurrencia (sin efecto en esta terna, que va a 1: ver la corrección de arriba):** con `--concurrencia 10` iría con la guarda de concurrencia de `REGLA-terna-cita-corta.md`: un 429 no recuperado, o
   errores técnicos por encima del 1 % por réplica, invalidan la terna y se vuelve a concurrencia 1. La secuencia de repetición y la decisión sobre
   exactamente 1 error técnico son las escritas allí, y la guarda la lee `docs/evidencia/2026-12-18-lectores/concurrencia/guarda-concurrencia.py`
   (sus hashes, arriba). En cada lectura se anotan la duración de la réplica y el p95 por caso. Las diferencias de calidad no se atribuyen a la concurrencia.
