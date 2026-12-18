@@ -737,7 +737,8 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 
 ## Terna de F4-CIFRAPREMISA (regla escrita antes de lanzarla, 18/12)
 
-- **Qué se mide.** La variante es `main` con F4-CIFRAPREMISA (`e38dbea2`, entrega `8c07933e` de la mesa chat-auditoría),
+- **Qué se mide.** La variante es `main` con F4-CIFRAPREMISA (`e38dbea2` más `ab0d22fa`, que es la entrega corregida
+  `461e7269` de la mesa chat-auditoría: precisa «escrita igual»),
   frente a la base NORMATITULO `b64091cb` (código `889d7af9`).
   - El cambio es una línea en `WRITER_SYSTEM` (`src/pipeline/prompts.ts:24`): pide no repetir fuera de la cita la cifra
     que trae la pregunta y dar solo la cifra de la norma, con su cita.
@@ -768,7 +769,7 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - **Suelo:** si las tres réplicas quedan por debajo de 45, cuenta como empeoramiento.
 - **Validez:** la terna decide solo con tres réplicas válidas según `contar`. Si una se invalida, se repite una vez.
 - **Qué se decide**
-  - Si falla la guarda, hay un P0 nuevo que decide o se cruza el suelo, se **revierte** `e38dbea2`.
+  - Si falla la guarda, hay un P0 nuevo que decide o se cruza el suelo, se **revierten** `ab0d22fa` y `e38dbea2`.
   - Si la guarda pasa y se cumple (a) sin sustitución, CIFRAPREMISA se queda como mejora en su etapa.
   - Si la guarda pasa y no se cumple (a), se queda sin anunciarse como mejora.
 - **Estables (45):** `der-lau-competencia-2001 der-lau-competencia-2026 der-lau-procedimiento-2001
