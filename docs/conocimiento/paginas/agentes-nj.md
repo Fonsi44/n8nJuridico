@@ -21,6 +21,7 @@ actualizado: 2026-12-18
 - **nj-laboratorio:** reglas de medición, lectores y el «super script», probados con informes sintéticos. Sin red.
 - **nj-calidad** y **nj-auditoria:** revisión independiente.
   - Lista cerrada (`tools:`): `Bash`, `Read`, `Grep`, `Glob`, `Skill` y context-mode. Con `disallowedTools` heredaban Gmail, Slack y artifacts.
+    `tools:` no cierra lo que entra por `ToolSearch` ni los MCP que el arnés añade (sonda 22:15): se niegan en `disallowedTools`.
   - Conservan `Bash` para reproducir lo revisado, así que no escribir en el repo depende de su instrucción.
   - nj-auditoria audita también a Claude y lo declara (propietario, 18/12).
 - **nj-publicacion:** solo `Read`, `Grep` y `Glob`. Dictamina el expediente de un push y nunca empuja.
