@@ -833,3 +833,54 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     juez lo aprueba: es el defecto del juez #0331, y de las 5 aprobaciones de los nombrados, 1 no es buena.
   - `cita_no_literal` sigue en 4 y aparece en `lit-rgpd-menores` r2.
 - **La base pasa a ser `05cb1c0f`.**
+
+## Terna de instrumentación (regla escrita antes de lanzarla, 18/12)
+
+- **Qué se mide.** `main` en `e21c881b` frente a la base CIFRAPREMISA `05cb1c0f` (código `59b66df9`). Entran tres
+  cambios:
+  - TRAZAPLAN (`7a1696f2` y `3521fbbd`), que publica `planEfectivo`;
+  - #0328 (`a6f0ff6d` y `8ae38388`), que deja enteros los turnos del usuario que ve el planificador;
+  - TEXTOSRETIRADOS (`1992322e`), que publica `lineasRetiradas`.
+
+  Ninguno cambia lo que se pide al modelo en la batería: #0328 da 0 peticiones distintas, y los otros dos son
+  observadores. No se espera ningún cambio de producto, así que la terna **solo tiene guarda**.
+- **Guarda.**
+  - Son los 47 estables, sin canarios, aprobados en 3 de 3 en `05cb1c0f` y en `b64091cb` (lista abajo). Falla con 2
+    o más casos perdidos (1 o menos de 3).
+  - También fallan un P0 nuevo que decida, con la regla de siempre, o un **suelo** cruzado: las tres réplicas por
+    debajo de 45.
+  - Si falla, se revierte primero TEXTOSRETIRADOS, después #0328 y por último TRAZAPLAN, midiendo cada vez.
+- **Validez.** La terna exige tres réplicas válidas según `contar`. Si una se invalida, se repite una vez. Se exige
+  además que todas las respuestas con candidatas traigan `planEfectivo`.
+- **Criterio acumulado** (la mejora desde antes de SERIES):
+  - **Base pre-SERIES:** las 4 réplicas del mismo código, 75c99080 (46, 48 y 37) y a77caa3b (44). Su máximo es 48.
+  - **Se cumple si** las tres réplicas de esta terna superan 48, es decir, si quedan por encima de las cuatro.
+  - **Azar:** con réplicas intercambiables, eso pasaría 1 vez de C(7,3) = 35 (2,9 %).
+  - **Límite: el contenido del BOE no es idéntico.** Las fichas `marcaFicha` difieren entre lotes: aparecen
+    `20261217T081933Z` y `20261217T074706Z` desde `b64091cb`, y faltan otras. El criterio mide el chat junto con la
+    copia local tal como está, no el chat solo.
+  - Las ternas `b64091cb` y `05cb1c0f` ya lo cumplirían, pero se vieron antes de escribir esto y no cuentan.
+- **Reejecución sin API de ARTICULOB** con los `planEfectivo` de esta terna.
+  - **Scripts sellados** en `docs/evidencia/2026-12-18-lectores/reejecucion/`: reejecutar.ts `7f434efa53108c95…`; evaluar.py `8674ac27789e560f…`; prueba_evaluar.py `e09eed8758eee673…`. Se ejecutan desde el worktree de
+    `claude/articulo-b`.
+  - **Se adopta una variante** (A, B o A+B) si no saca ningún oro de un par aprobado que reproduzca y mete el oro en al
+    menos 2 de los pares nombrados que reproduzcan. Los nombrados son:
+    - `temp-lau-a38-original` r1, r2 y r3;
+    - `lit-et-prueba`;
+    - `lit-lsc-deposito`;
+    - `pre-et-indefinido`;
+    - `lit-rgpd-representacion`.
+  - **Empate:** si varias variantes cumplen, se elige la que mete más oros nombrados. Si siguen empatadas, la que
+    cambia menos pares en total. Si el empate sigue, B antes que A, y A antes que A+B.
+  - **Pares que no reproducen.** Si menos del 90 % de los pares reproduce el control, la reejecución no es concluyente.
+    Los aprobados con oro que no reproducen se informan aparte y no bloquean.
+  - Después, la variante adoptada va a su propia terna, con lo peor de 3.
+- **Estables (47):** `der-lau-competencia-2001 der-lau-competencia-2026 der-lau-procedimiento-2001
+  der-lau-procedimiento-2026 der-lau-retracto der-lau-retracto-2026 der-ley30-objeto lit-et-fiestas lit-et-jornada
+  lit-et-parcial lit-et-vacaciones lit-lau-desgaste lit-lau-fianza lit-lau-tanteo lit-lgt-plazo lit-lpac-audiencia
+  lit-lpac-dias lit-lrjsp-competencia lit-lrjsp-convenio lit-lrjsp-dano lit-lsc-capital-sa lit-lsc-onerosidad
+  lit-rgpd-bloqueo lit-rgpd-confidencialidad lit-rgpd-imagenes pre-et-despido pre-lsc-capital sin-et-acta
+  sin-et-convenio sin-et-horas-efectivas sin-lau-fianza-ingreso sin-lau-uso sin-lgt-interrupcion sin-lpac-entrada
+  sin-lpac-materia sin-lpac-texto sin-lph-acuerdo sin-lph-cuota sin-lrjsp-importe sin-rgpd-captura
+  temp-lsc-retribucion-anterior temp-lsc-retribucion-posterior turn-et-disfrute turn-lau-llaves turn-lgt-comienzo
+  turn-lsc-informacion turn-lsc-liquidacion`.
