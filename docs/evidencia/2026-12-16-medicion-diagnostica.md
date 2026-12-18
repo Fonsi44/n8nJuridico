@@ -1020,3 +1020,10 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   La decisión del script exige ya los 2 casos distintos. Sobre `e975eb40`, que no cuenta, da «adoptar», con 5 pares de
   4 casos.
 - Los v1 sellados antes no valen para decidir.
+- **Evaluadores v3**, sellados antes de la segunda terna.
+  - `evaluar_titulo_v3.py` (`c490b440…`) acumula varias ternas por la clave (lote, caso, réplica) y decide sobre la
+    unión, como pide la regla. Su prueba es `prueba_evaluar_titulo_v3.py` (`ecc9b793…`).
+  - `evaluar_a2d_v3.py` (`38b06215…`) informa además de los oros sacados de pares no aprobados, sin que eso decida. Su
+    prueba es `prueba_evaluar_a2d_v3.py` (`a5f8d074…`).
+  - Las dos pruebas dan ok. Con una sola terna, los v3 dan lo mismo que los v2.
+  - Dato descriptivo sobre `e975eb40`, que no cuenta: A2d saca el oro de `pre-lau-nulidad` r3, un par no aprobado.
