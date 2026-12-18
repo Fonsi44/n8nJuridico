@@ -786,3 +786,50 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   sin-et-horas-efectivas sin-lau-fianza-ingreso sin-lau-uso sin-lgt-interrupcion sin-lpac-entrada sin-lpac-materia
   sin-lpac-texto sin-lph-acuerdo sin-lph-cuota sin-lrjsp-importe sin-rgpd-captura temp-lgt-recargo-reduccion
   turn-et-disfrute turn-lau-llaves turn-lsc-informacion turn-lsc-liquidacion`.
+
+## Resultado de la terna de F4-CIFRAPREMISA (lote `05cb1c0f`, commit `59b66df9`, 18/12)
+
+- **Lote y validez**
+  - Lote `2026-12-18T09-44-02.518Z-05cb1c0f-c5d7-441b-97e9-7940815ccf2d` sobre `59b66df9`, con
+    `sha256CambiosGit` vacío.
+  - Huellas: r1 `5f5db22e…`, r2 `71d3bf2a…` y r3 `b6035d5a…`.
+  - Las tres réplicas son válidas según `contar`. No hay errores técnicos, deriva ni reintentos.
+  - Cuesta 0,559 €.
+  - La regla `de69c39b` (10:40) es anterior al lote (10:44).
+  - Durante la terna, la pausa permitió pruebas de vitest de un solo archivo de tres mesas; no hubo stryker ni
+    `verificar`.
+- **Aciertos:** 53, 55 y 50 de 75, frente a 54, 49 y 57 en la base. El peor pasa de 49 a 50. No se atribuye.
+
+| Medida (`retiradas-terna.py`) | Base `b64091cb` | Variante `05cb1c0f` |
+|---|---|---|
+| Retiradas por cifra en los 3 nombrados | 5 (3, 2 y 0) | **2** (0, 0 y 2) |
+| Retiradas por cifra en todas las atribuidas | 8 (3, 4 y 1) | 3 (0, 1 y 2) |
+| Abstenciones atribuidas | 14 (5, 7 y 2) | 9 (3, 2 y 4) |
+| Aprobaciones de los nombrados | 3 de 9 | 5 de 9 |
+
+- **(a) no se cumple:** 2 retiradas, con un umbral de 1 o menos. Son `pre-lgt-plazo` r3 y `lit-rgpd-menores` r3.
+- **Guarda**
+  - De los 45 estables no se pierde ninguno.
+  - Seis bajan a 2 de 3, cada uno en una réplica:
+    - `der-lsc-denominacion`: P0 en r3;
+    - `lit-lec-verbal`: artículo;
+    - `lit-lpac-resolver`: artículo;
+    - `lit-lrjsp-subdelegacion`: auditoría;
+    - `pre-lau-renta`: auditoría;
+    - `temp-lgt-recargo-reduccion`: artículo.
+  - Como calibración, 8 de los 53 casos en 3 de 3 de `ea1bea78` bajaron en `b64091cb` sin ningún cambio de
+    redactor.
+- **P0**
+  - No hay ningún P0 nuevo que decida.
+  - `der-lsc-denominacion` (estable) da un P0 suelto en r3 (`afirmo_sin_fundamento`) y en r1 y r2 se abstiene. Ya tuvo
+    2 en `75c99080`. El comparador lo lista como nuevo frente a la base.
+- **Suelo:** no se cruza; el mínimo es 50.
+- **Decisión según la regla:** CIFRAPREMISA se queda, sin anunciarse como mejora.
+- **Descriptivo, sin decisión**
+  - Bajan el total de retiradas por cifra (8 → 3; en las ternas guardadas con SERIES, 9 y 8) y las abstenciones
+    atribuidas. Son cifras elegidas después de mirar.
+  - En el texto, las aprobadas de `pre-lec-recurso` corrigen la premisa con «3.000 euros» citado.
+  - `pre-lgt-plazo` r1 corrige con «cuatro años» citado. En r2, en cambio, responde «Sí, la premisa es correcta» y el
+    juez lo aprueba: es el defecto del juez #0331, y de las 5 aprobaciones de los nombrados, 1 no es buena.
+  - `cita_no_literal` sigue en 4 y aparece en `lit-rgpd-menores` r2.
+- **La base pasa a ser `05cb1c0f`.**
