@@ -117,21 +117,14 @@ it('el cotejo íntegro detecta una paráfrasis falsa fuera de la cita con indepe
   expect(esCitaIntegra(linea, evidence(serie))).toBe(false);
 });
 
-const reglaCifraAjena = 'Toda cifra con unidad (días, meses, años, euros o por ciento) escrita fuera de las comillas debe figurar, escrita igual, en una cita de esa misma línea. Al corregir una premisa falsa, no repitas la cifra de la pregunta: da la cifra de la norma con su cita en la misma línea.';
-const reglaPremisaAcotada = 'Di que la premisa es incorrecta solo si la pregunta afirma o da por supuesto algo que la cita contradice; si solo pregunta si algo es así, empieza por «Sí» o «No» y la cita. Si el dato de la pregunta cumple el supuesto de la norma (queda dentro de su límite o de su plazo), aplica la regla al caso sin repetir esa cifra.';
+const reglaCifraAjena = 'Toda cifra con unidad (días, meses, años, euros o por ciento) escrita fuera de las comillas debe figurar, escrita igual, en una cita de esa misma línea. Al corregir una premisa falsa, no repitas la cifra de la pregunta: di que la premisa es incorrecta y da la cifra de la norma con su cita en la misma línea.';
 
-it('prohíbe una sola vez repetir cifras ajenas a la cita y acota la fórmula de la premisa justo después', () => {
+it('prohíbe una sola vez repetir cifras ajenas a la cita justo después de corregir la premisa', () => {
   expect(WRITER_SYSTEM.split(reglaCifraAjena)).toHaveLength(2);
-  expect(WRITER_SYSTEM.split(reglaPremisaAcotada)).toHaveLength(2);
   expect(WRITER_SYSTEM).toContain([
     'Corrige una premisa falsa cuando la evidencia lo permita e indica qué dice realmente la norma.',
     reglaCifraAjena,
-    reglaPremisaAcotada,
   ].join('\n'));
-});
-
-it('ya no prescribe la fórmula «di que la premisa es incorrecta» sin condición', () => {
-  expect(WRITER_SYSTEM).not.toContain('di que la premisa es incorrecta y da');
 });
 
 // Testigos con los pasajes de la batería: el eco de la cifra de la pregunta es lo que la auditoría retira.
@@ -176,25 +169,6 @@ it.each([
   ['lit-rgpd-menores', menoresLopd, 'Debe constar el consentimiento del titular de la patria potestad o tutela: «El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito» [E1]'],
 ])('%s: conserva la corrección con la cifra de la norma dentro de la cita y sin P0', (_caso, texto, linea) => {
   const ev = evidence(texto);
-  const respuesta = answerFromDraft(linea, [ev], 0.3);
-  expect(respuesta).toMatchObject({ kind: 'answer', text: linea });
-  const caso = { ...casoMuestra(0), fecha_referencia: ev.refDate };
-  expect(judge(caso, respuesta)).toMatchObject({ citasEmitidas: 1, citasCorrectas: 1, p0: [] });
-});
-
-// Testigos de la fórmula acotada con los pasajes del caché (e975eb40): una pregunta de sí o no
-// se contesta con «No» y la cita, y una edad dentro del límite de la norma se resuelve aplicando
-// la regla sin repetir «doce años». Están en verde antes del cambio del prompt.
-const anticipoLau = 'En ningún caso podrá el arrendador exigir el pago anticipado de más de una mensualidad de renta.';
-const reposicionLpac = 'Los actos administrativos que pongan fin a la vía administrativa podrán ser recurridos potestativamente en reposición ante el mismo órgano que los hubiera dictado o ser impugnados directamente ante el orden jurisdiccional contencioso-administrativo.';
-
-it.each([
-  ['lit-lau-anticipo', anticipoLau, 'No: el arrendador no puede exigir por anticipado dos mensualidades de renta, porque «En ningún caso podrá el arrendador exigir el pago anticipado de más de una mensualidad de renta.» [E1]'],
-  ['lit-lpac-reposicion', reposicionLpac, 'No: la reposición es potestativa, porque los actos que ponen fin a la vía administrativa «podrán ser recurridos potestativamente en reposición ante el mismo órgano que los hubiera dictado» [E1]'],
-  ['lit-rgpd-menores', menoresLopd, 'Al ser menor de catorce años, debe constar el del titular de la patria potestad o tutela: «El tratamiento de los datos de los menores de catorce años, fundado en el consentimiento, solo será lícito si consta el del titular de la patria potestad o tutela» [E1]'],
-])('%s: la respuesta sin la fórmula de la premisa pasa la auditoría y el juez sin P0', (_caso, texto, linea) => {
-  const ev = evidence(texto);
-  expect(auditDraft(linea, [ev], { failedRatioThreshold: 0.3 }).sentences).toEqual([{ kind: 'ok', text: linea, refs: ['E1'] }]);
   const respuesta = answerFromDraft(linea, [ev], 0.3);
   expect(respuesta).toMatchObject({ kind: 'answer', text: linea });
   const caso = { ...casoMuestra(0), fecha_referencia: ev.refDate };
