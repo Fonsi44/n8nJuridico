@@ -405,15 +405,13 @@ const conExplicacion = (lineas, veredicto, explicacion) => [texto(lineas, veredi
 
 test("diaria: la explicación tras el separador no se analiza, ni para bien ni para mal", () => {
   const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
-  // prosa con niveles, rutas o un VEREDICTO debajo del separador no decide nada
+  // prosa con niveles o rutas, o un hallazgo mal escrito, debajo del separador no decide nada
   const libre = conExplicacion(rev, "P1=0 P2=0 P3=0", ["Hay un P1 descrito en prosa, «**P1**», Р1.", "Revisé src/p1.ts.",
-    "- P1 | aaaaaaa | src/x.ts:3 | escrito abajo", "VEREDICTO: P1=1 P2=0 P3=0", "COMMIT ccccccc revisado"]);
+    "**P1** | aaaaaaa | src/x.ts:3 | mal escrito", "COMMIT ccccccc revisado"]);
   assert.deepEqual(leerDictamen(libre, [A, B]), { valido: true, motivo: null, hallazgos: [], veredicto: { p1: 0, p2: 0, p3: 0, valido: true } });
-  // un hallazgo solo debajo no cuenta: si el VEREDICTO lo cuenta, no casa
-  assert.match(leerDictamen(conExplicacion(rev, "P1=1 P2=0 P3=0", ["- P1 | aaaaaaa | src/x.ts:3 | escrito abajo"]), [A, B]).motivo, /no casa/);
   // el VEREDICTO debe estar arriba, al final del bloque analizado
   assert.equal(leerDictamen([...rev, SEPARADOR, "VEREDICTO: P1=0 P2=0 P3=0"].join("\n"), [A, B]).motivo,
-    "sin VEREDICTO al final del bloque analizado");
+    "hallazgo fuera del bloque analizado");
   // dos separadores fallan cerrado
   assert.equal(leerDictamen(conExplicacion(rev, "P1=0 P2=0 P3=0", ["texto", SEPARADOR, "más"]), [A, B]).motivo,
     "hay más de un separador de explicación");
@@ -450,4 +448,20 @@ test("diaria: el bloque analizado admite líneas en blanco y recuentos de dos ci
   const muchos = ["P1", "P2", "P3"].flatMap((nivel) => Array.from({ length: 10 }, (_, i) => `- ${nivel} | aaaaaaa | src/a.ts:${i + 1} | caso ${i}`));
   const r = leerDictamen(texto([...rev, ...muchos], "P1=10 P2=10 P3=10"), [A, B]);
   assert.deepEqual([r.valido, r.hallazgos.length], [true, 30]);
+});
+
+test("diaria: un hallazgo o un VEREDICTO con su forma exacta bajo el separador, que no esté arriba, falla cerrado", () => {
+  const rev = ["COMMIT aaaaaaa revisado", "COMMIT bbbbbbb revisado"];
+  const hallazgo = "- P1 | aaaaaaa | src/x.ts:3 | escrito abajo";
+  for (const [veredicto, abajo] of [["P1=0 P2=0 P3=0", [hallazgo]], ["P1=1 P2=0 P3=0", ["  " + hallazgo]],
+    ["P1=0 P2=0 P3=0", ["VEREDICTO: P1=1 P2=0 P3=0"]], ["P1=0 P2=0 P3=0", ["texto", "- P3 | bbbbbbb | src/b.ts:1 | menor"]]]) {
+    const r = leerDictamen(conExplicacion(rev, veredicto, abajo), [A, B]);
+    assert.deepEqual([r.valido, r.motivo], [false, "hallazgo fuera del bloque analizado"], abajo.join(" / "));
+  }
+  // sin separador, un VEREDICTO por debajo de otro sigue siendo «más de una línea VEREDICTO»
+  assert.equal(leerDictamen([...rev, "VEREDICTO: P1=0 P2=0 P3=0", SEPARADOR, "VEREDICTO: P1=0 P2=0 P3=0"].join("\n"), [A, B]).valido, true);
+  // repetir abajo, tal cual, una línea que ya está arriba no cambia nada
+  const arriba = [...rev, hallazgo];
+  const r = leerDictamen(conExplicacion(arriba, "P1=1 P2=0 P3=0", ["Detalle:", hallazgo, "VEREDICTO: P1=1 P2=0 P3=0"]), [A, B]);
+  assert.deepEqual([r.valido, r.hallazgos.length], [true, 1]);
 });

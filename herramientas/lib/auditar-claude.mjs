@@ -257,14 +257,21 @@ const UBICACION = /^(?!-)(?!.*\.\.)[\w./-]+(?::\d+(?:-\d+)?)?$/;
  * Dictamen válido (coordinadora, 18/12). El bloque analizado, hasta el separador de explicación si lo hay, solo admite
  * tres formas de línea: «COMMIT … revisado» por cada commit del tramo, hallazgos exactos de commits del tramo y una sola
  * línea VEREDICTO al final, cuyo recuento casa con los hallazgos. Cualquier otra línea falla cerrado. Lo que sigue al
- * separador es explicación libre: se guarda, pero no decide nada.
+ * separador es explicación libre: se guarda y no se analiza, salvo un hallazgo o VEREDICTO exacto que no esté arriba.
  */
 export function leerDictamen(texto, commits) {
   const fallo = (motivo) => ({ valido: false, motivo, hallazgos: [], veredicto: null });
   const todas = texto.split("\n").map((linea) => linea.trim());
   const separadores = todas.filter((linea) => linea === SEPARADOR_EXPLICACION).length;
   if (separadores > 1) return fallo("hay más de un separador de explicación");
-  const lineas = todas.slice(0, separadores ? todas.indexOf(SEPARADOR_EXPLICACION) : todas.length).filter(Boolean);
+  const corte = separadores ? todas.indexOf(SEPARADOR_EXPLICACION) : todas.length;
+  const lineas = todas.slice(0, corte).filter(Boolean);
+  // Una línea con la forma canónica de hallazgo o de VEREDICTO bajo el separador, que no esté también arriba, es un
+  // hallazgo mal colocado: falla cerrado en vez de no contar (coordinadora, 18/12). No es una lista de formas prohibidas.
+  const arriba = new Set(lineas);
+  if (todas.slice(corte + 1).some((linea) => (LINEA_HALLAZGO.test(linea) || LINEA_VEREDICTO.test(linea)) && !arriba.has(linea))) {
+    return fallo("hallazgo fuera del bloque analizado");
+  }
   const del = (corto) => commits.filter((sha) => sha.startsWith(corto));
   const revisados = new Set();
   const hallazgos = [];

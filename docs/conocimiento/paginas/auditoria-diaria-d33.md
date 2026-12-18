@@ -31,8 +31,10 @@ día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si 
    - Falla cerrado ante cualquier otra línea en el bloque analizado, dos separadores, un `VEREDICTO` que no sea el
      último, un commit sin su `COMMIT … revisado` o fuera del tramo, un recuento que no casa o una ubicación que no sea
      una ruta con línea (sin «-» delante ni «..»). No hay lista de formas prohibidas: la prosa no se analiza.
-   - **Riesgo que queda.** Un hallazgo escrito solo en la explicación no cuenta: la instrucción pide que todo hallazgo
-     vaya arriba, en su línea. Quien ejecuta `avanzar` debe leer la explicación antes.
+   - Bajo el separador, una línea con la forma exacta de hallazgo o de `VEREDICTO` que no esté también arriba falla
+     cerrado («hallazgo fuera del bloque analizado»): es la forma canónica en el lugar equivocado.
+   - **Riesgo que queda.** Un hallazgo descrito con otras palabras solo en la explicación no cuenta: la instrucción pide
+     que todo hallazgo vaya arriba, en su línea. Quien ejecuta `avanzar` debe leer la explicación antes.
 3. **`avanzar --dictamen <ruta.json>`** lo ejecuta el coordinador.
    - Comprueba que el tramo empieza en la marca actual, que su final es antecesor de HEAD, que cubre todos los
      pendientes hasta él, que el texto casa con su huella, que Opus consta en `modelUsage` y que no hay ningún P1.
