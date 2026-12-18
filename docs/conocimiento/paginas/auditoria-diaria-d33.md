@@ -15,8 +15,9 @@ día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si 
      (`commitsDelRango` y `pendientesDeAuditar`), con HEAD fijado al empezar.
    - El tramo tiene como mucho 15 commits y 600 KB de anexos (coordinadora, 18/12). Si un anexo pasa de 400 KB, el
      tramo acaba antes de él; si es el primero, falla cerrado para auditarlo a mano.
-   - Los datos generados no se leen: de `eval/resultados/**` y de `codex.diff` y `codex_salida.log` de los recibos
-     va solo el numstat, y los metadatos los anotan en `noLeidos`.
+   - Los datos generados no se leen: de `eval/resultados/**`, de `codex.diff` y `codex_salida.log` de los recibos y
+     de los `.json` bajo `docs/evidencia/**` (propietario, 18/12) va solo el numstat, y los metadatos los anotan en
+     `noLeidos`. Los `.md`, `.py` y `.ts` de `docs/evidencia/` se siguen auditando enteros.
    - Con un P1 ya arreglado, `--arreglos` anexa aparte esos commits, posteriores al tramo, y Opus cuenta el P1 solo
      si sigue sin arreglar. La marca llega solo hasta el final del tramo; los arreglos se auditan después.
    - Opus corre aislado (`argumentosClaude`: solo Read, Grep y Glob, sin plugins, MCP ni sesión persistente) y sin

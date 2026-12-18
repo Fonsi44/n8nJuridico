@@ -187,11 +187,13 @@ export function elegirTramo(pendientes, tamano, { maxCommits = TOPE_COMMITS_TRAM
 }
 
 /**
- * Datos generados que no se leen: los informes de la evaluación y la salida de Codex en los recibos. Del commit solo
- * va su numstat, y los metadatos los anotan como «no leídos» (coordinadora, 18/12).
+ * Datos generados que no se leen: los informes de la evaluación, la salida de Codex en los recibos y los JSON de datos
+ * de docs/evidencia (propietario, 18/12: un JSON de reejecución de 17.581 líneas superaba el anexo). Del commit solo va
+ * su numstat, y los metadatos los anotan como «no leídos». Los .md, .py y .ts de docs/evidencia se siguen leyendo.
  */
-export const NO_LEIDOS = ["eval/resultados/**", "docs/encargos/RECIBOS/*/codex.diff", "docs/encargos/RECIBOS/*/codex_salida.log"];
-const NO_LEIDO = /^(eval\/resultados\/.+|docs\/encargos\/RECIBOS\/[^/]+\/(codex\.diff|codex_salida\.log))$/;
+export const NO_LEIDOS = ["eval/resultados/**", "docs/encargos/RECIBOS/*/codex.diff", "docs/encargos/RECIBOS/*/codex_salida.log",
+  "docs/evidencia/**/*.json"];
+const NO_LEIDO = /^(eval\/resultados\/.+|docs\/encargos\/RECIBOS\/[^/]+\/(codex\.diff|codex_salida\.log)|docs\/evidencia\/(.+\/)?[^/]*\.json)$/;
 
 export function esNoLeido(ruta) {
   return NO_LEIDO.test(ruta);

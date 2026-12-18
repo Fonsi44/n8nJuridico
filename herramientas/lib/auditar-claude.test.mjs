@@ -1,9 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { commitsAuditables, leerVeredicto, instruccionRevisor, instruccionTanda } from "./auditar-claude.mjs";
 import { elegirTramo, incidenciasPjm, instruccionDiaria, leerDictamen, MAX_ANEXO_DIARIA, MODELO as OPUS,
   opusAcreditado, verificarDictamen, avisosExplicacion, documentoDictamen, cuerpoDictamen, opcionesTramo, decidirCopia,
-  esNoLeido, pathspecLectura, componerAnexo, TOPE_BYTES_TRAMO } from "./auditar-claude.mjs";
+  esNoLeido, NO_LEIDOS, pathspecLectura, componerAnexo, TOPE_BYTES_TRAMO } from "./auditar-claude.mjs";
 
 const SEP = "\x1f";
 const linea = (sha, asunto, cuerpo = "") => [sha, asunto, cuerpo].join(SEP);
@@ -303,7 +307,8 @@ test("diaria: tope de 600 KB por tramo; los informes y la salida de Codex van so
     assert.equal(esNoLeido(ruta), false, ruta);
   }
   assert.deepEqual(pathspecLectura(), ["--", ".", ":(exclude,glob)eval/resultados/**",
-    ":(exclude,glob)docs/encargos/RECIBOS/*/codex.diff", ":(exclude,glob)docs/encargos/RECIBOS/*/codex_salida.log"]);
+    ":(exclude,glob)docs/encargos/RECIBOS/*/codex.diff", ":(exclude,glob)docs/encargos/RECIBOS/*/codex_salida.log",
+    ":(exclude,glob)docs/evidencia/**/*.json"]);
   assert.equal(componerAnexo({ parche: "P", numstatNoLeidos: " \n" }), "P");
   assert.equal(componerAnexo({ parche: "P", numstatNoLeidos: "3\t0\teval/resultados/a.json\n" }),
     "## Archivos de datos no leídos (solo numstat: añadidas, borradas, ruta)\n3\t0\teval/resultados/a.json\n\nP");
@@ -487,4 +492,74 @@ test("diaria: los avisos de la explicación son las líneas que nombran un nivel
 test("diaria: la instrucción prohíbe envolver la respuesta en ``` y usar encabezados Markdown", () => {
   const i = instruccionDiaria({ repo: "/r", desde: A, hasta: B, anexos: ["anexos/a.patch"] });
   assert.match(i, /No la envuelvas en ``` ni uses encabezados Markdown \(#\)/);
+});
+
+// Decisión del propietario (18/12): los JSON de datos de docs/evidencia/** tampoco se pasan a Opus, solo su numstat.
+// El anexo de bae4b8b (reejec-e975.json, 17.581 líneas) superaba el tope y atascaba la auditoría.
+const JSON_EVIDENCIA = ["docs/evidencia/2026-12-18-lectores/reejecucion/e975eb40/reejec-e975.json",
+  "docs/evidencia/2026-12-18-lectores/reejecucion/e975eb40/evaluar-e975.json", "docs/evidencia/a.json",
+  "docs/evidencia/x/y/z/b.json", "docs/evidencia/sub/.json"];
+
+test("diaria: un .json bajo docs/evidencia, incluso anidado, es dato no leído", () => {
+  for (const ruta of JSON_EVIDENCIA) assert.equal(esNoLeido(ruta), true, ruta);
+  assert.ok(NO_LEIDOS.includes("docs/evidencia/**/*.json"));
+  assert.ok(pathspecLectura().includes(":(exclude,glob)docs/evidencia/**/*.json"));
+});
+
+test("diaria: los .md, .py y .ts de docs/evidencia se leen enteros", () => {
+  for (const ruta of ["docs/evidencia/2026-12-16-medicion-diagnostica.md", "docs/evidencia/2026-12-16-embudo-replicas.py",
+    "docs/evidencia/2026-12-17-lectores/lector.ts", "docs/evidencia/a/b/c/notas.md", "docs/evidencia/a/b/c/ayuda.py"]) {
+    assert.equal(esNoLeido(ruta), false, ruta);
+  }
+});
+
+test("diaria: eval/resultados y los recibos de Codex siguen sin leerse, y un .json fuera de esas rutas, sí", () => {
+  for (const ruta of ["eval/resultados/a-r1.json", "eval/resultados/sub/b.json", "eval/resultados/leeme.md",
+    "docs/encargos/RECIBOS/20261217_F4-X/codex.diff", "docs/encargos/RECIBOS/20261217_F4-X/codex_salida.log"]) {
+    assert.equal(esNoLeido(ruta), true, ruta);
+  }
+  for (const ruta of ["package.json", "eval/cases/v1.1.json", "eval/cases/sub/caso.json", "docs/otro/datos.json",
+    "docs/evidencia.json", "docs/evidencia", "docs/evidenciaX/a.json", "x/docs/evidencia/a.json",
+    "docs/evidencia/a.json.bak", "docs/evidencia/a.jsonl", "docs/evidencia/a.JSON", "docs/evidencia/dir.json/leeme.md",
+    "docs/encargos/evidencia/a.json", "tests/fixtures/docs/evidencia/a.json"]) {
+    assert.equal(esNoLeido(ruta), false, ruta);
+  }
+});
+
+test("diaria: con git real, el pathspec y esNoLeido coinciden y el anexo lleva el JSON solo como numstat", () => {
+  const caja = fs.mkdtempSync(path.join(os.tmpdir(), "noleidos-"));
+  try {
+    const env = { ...process.env, HOME: caja };
+    for (const variable of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).trim().split("\n")) delete env[variable];
+    const git = (...args) => execFileSync("git", args, { cwd: caja, env, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.name", "Prueba");
+    git("config", "user.email", "prueba@example.invalid");
+    const rutas = [...JSON_EVIDENCIA, "docs/evidencia/dir.json/leeme.md", "docs/evidencia/informe.md", "docs/evidencia/embudo.py",
+      "docs/evidencia/lector.ts", "docs/evidencia/a.jsonl", "package.json", "eval/cases/v1.1.json", "eval/resultados/x.json",
+      "docs/encargos/RECIBOS/20261217_F4-X/codex.diff", "docs/encargos/RECIBOS/20261217_F4-X/ENCARGO.md"];
+    for (const ruta of rutas) {
+      fs.mkdirSync(path.dirname(path.join(caja, ruta)), { recursive: true });
+      fs.writeFileSync(path.join(caja, ruta), `CONTENIDO-DE ${ruta}\n`);
+    }
+    git("add", "-A");
+    git("commit", "-q", "-m", "datos");
+    const leidos = git("show", "--name-only", "--format=", "HEAD", ...pathspecLectura()).split("\n").filter(Boolean).sort();
+    assert.deepEqual(leidos, rutas.filter((ruta) => !esNoLeido(ruta)).sort());
+    const noLeidos = rutas.filter(esNoLeido);
+    assert.ok(noLeidos.length >= JSON_EVIDENCIA.length + 2);
+    const anexo = componerAnexo({
+      parche: git("show", "--stat", "--patch", "--format=commit %H%n%s", "HEAD", ...pathspecLectura()),
+      numstatNoLeidos: git("show", "--numstat", "--format=", "HEAD", "--", ...noLeidos),
+    });
+    for (const ruta of JSON_EVIDENCIA) {
+      assert.ok(anexo.includes(`1\t0\t${ruta}\n`), `numstat de ${ruta}`);
+      assert.ok(!anexo.includes(`CONTENIDO-DE ${ruta}\n`), `el parche no debe llevar ${ruta}`);
+    }
+    for (const ruta of ["docs/evidencia/informe.md", "docs/evidencia/embudo.py", "docs/evidencia/lector.ts", "package.json", "eval/cases/v1.1.json"]) {
+      assert.ok(anexo.includes(`CONTENIDO-DE ${ruta}\n`), `el parche debe llevar ${ruta}`);
+    }
+  } finally {
+    fs.rmSync(caja, { recursive: true, force: true });
+  }
 });
