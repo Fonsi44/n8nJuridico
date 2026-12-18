@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as property } from '@fast-check/vitest';
 import fc from 'fast-check';
-import { expect, expectTypeOf, test, vi } from 'vitest';
+import { assert, expect, expectTypeOf, test, vi } from 'vitest';
 import { createFixtureConnector } from '../../eval/fixtures';
 import { withCache } from '../../src/cache/cached-connector';
 import { createMemoryCacheRepo } from '../../src/cache/repo';
@@ -1732,4 +1732,46 @@ test('cerrar con la redacción suspendida no transfiere sus retiradas a la reape
   expect(tardia).toMatchObject({ kind: 'abstention', reason: 'auditoria' });
   expect(anterior.cerrar(tardia)).toBeUndefined();
   expect(nueva.cerrar(actual)).toStrictEqual({ origen: 'auditoria', frases: 0, retiradas: 0, motivos: ceros });
+});
+
+const verificacionA9 = { responde: true, refs: ['E99', 'E2'], motivo: 'Artículo 9', fragmento: fragmentoVerificador };
+
+async function seleccionar(observar?: RunDeps['observarSeleccionEval'], verificacion: object = verificacionA9) {
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos)).mockResolvedValueOnce(JSON.stringify(verificacion));
+  const final = await runQuestion(q, { ...deps, verificador: true, ...(observar && { observarSeleccionEval: observar }) }, emit);
+  const peticiones = JSON.stringify(complete.mock.calls).replace(/id=\\"[a-f0-9]{8}/g, 'id');
+  return { final, emit, peticiones };
+}
+
+test('entrega la selección del verificador en el orden E1…En con la clave y la huella de cada bloque', async () => {
+  const capturas: unknown[] = [];
+  const { final, emit } = await seleccionar(seleccion => {
+    capturas.push(structuredClone(seleccion));
+    (seleccion as { blockId: string }[]).length = 0;
+  });
+  const a9 = emit.mock.calls.flat().find(e => e.type === 'evidencia' && e.blockId === 'a9');
+  assert(a9?.type === 'evidencia');
+  expect(capturas).toStrictEqual([[{ normaId: lau.id, blockId: 'a9', huellaPasaje: a9.huellaPasaje }]]);
+  expect(final).toMatchObject({ kind: 'answer', evidence: [{ ref: 'E1', block: { blockId: 'a9' } }] });
+});
+
+test('observar la selección no cambia peticiones, eventos ni respuesta', async () => {
+  const control = await seleccionar();
+  const observada = await seleccionar(vi.fn());
+  expect(observada.peticiones).toBe(control.peticiones);
+  expect(observada.emit.mock.calls).toStrictEqual(control.emit.mock.calls);
+  expect(observada.final).toStrictEqual(control.final);
+});
+
+test.each([
+  ['el verificador apagado', false],
+  ['el verificador sin respuesta', true],
+])('no entrega selección con %s', async (_nombre, verificador) => {
+  const observar = vi.fn();
+  const { deps, emit, complete } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify(planConDosArticulos))
+    .mockResolvedValueOnce(JSON.stringify({ responde: false, refs: [], motivo: 'Materia distinta', fragmento: '' }));
+  await runQuestion(q, { ...deps, verificador, observarSeleccionEval: observar }, emit);
+  expect(observar).not.toHaveBeenCalled();
 });

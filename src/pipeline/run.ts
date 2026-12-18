@@ -45,12 +45,16 @@ export interface PlanEfectivo {
   searches: Pick<SearchPlan['searches'][number], 'source' | 'tituloWords' | 'textoPhrases'>[];
 }
 
+/** Bloques que el verificador entrega al redactor, en el orden de sus marcadores E1…En. */
+export type SeleccionVerificador = { normaId: string; blockId: string; huellaPasaje: string }[];
+
 export interface RunDeps {
   // Instrumentación interna de evaluación. Nunca se activa desde el chat.
   ordenArticulosEval?: (entrada: EntradaOrden) => Promise<readonly string[]>;
   observarFalloBusquedaEval?: () => void | Promise<void>;
   observarPlanEval?: (huella: string | null) => void | Promise<void>;
   observarPlanEfectivoEval?: (plan: PlanEfectivo) => void | Promise<void>;
+  observarSeleccionEval?: (seleccion: SeleccionVerificador) => void | Promise<void>;
   llm: LlmProvider;
   llmRedactor?: LlmProvider;
   connectors: SourceConnector[];
@@ -253,6 +257,18 @@ function identidadEnFecha({ versions }: Block, fecha: IsoDate) {
     huellaPasaje: createHash('sha256').update(text, 'utf8').digest('hex') };
 }
 
+function huellaPasaje(texto: string): string {
+  return createHash('sha256').update(texto, 'utf8').digest('hex');
+}
+
+/** Copia propia para el instrumento: el redactor recibe la evidencia tal cual. */
+async function observarSeleccion(evidence: readonly Evidence[], observar?: RunDeps['observarSeleccionEval']) {
+  if (!observar) return;
+  const seleccion = evidence.map(({ norma, block, version }) =>
+    ({ normaId: norma.id, blockId: block.blockId, huellaPasaje: huellaPasaje(version.text) }));
+  await enEnsayo(() => observar(seleccion));
+}
+
 async function enEnsayo<T>(operacion: () => T | Promise<T>): Promise<T> {
   try {
     return await operacion();
@@ -338,7 +354,7 @@ async function collectEvidence(
       type: 'evidencia', normaId: norma.id, blockId: block.blockId, idNorma: vigencia.version.idNorma,
       fechaVigencia: vigencia.version.fechaVigencia, fechaPublicacion: vigencia.version.fechaPublicacion,
       fechaReferencia: refDate, marcaFicha: norma.fechaActualizacion,
-      huellaPasaje: createHash('sha256').update(vigencia.version.text, 'utf8').digest('hex'),
+      huellaPasaje: huellaPasaje(vigencia.version.text),
     });
     if (evidence.length >= maxEvidence) break;
   }
@@ -446,6 +462,7 @@ export async function runQuestion(
       if ('kind' in resultado) return abstain(state, 'llm_no_disponible', 'El verificador devolvió una salida inválida.');
       if (!resultado.responde) return abstain(state, 'sin_evidencia', 'La evidencia encontrada no responde a la pregunta');
       evidence = resultado.evidencia;
+      await observarSeleccion(evidence, deps.observarSeleccionEval);
     }
 
     emit({ type: 'drafting' });

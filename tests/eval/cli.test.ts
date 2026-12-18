@@ -127,3 +127,27 @@ test('la CLI entrega el observador del plan solo cuando la evaluación lo pasa',
     process.exitCode = codigoPrevio;
   }
 });
+
+test('la CLI entrega el observador de la selección solo cuando la evaluación lo pasa', async () => {
+  vi.stubEnv('DATABASE_URL', 'postgres://fixture@localhost/fixture');
+  dobles.crearConector.mockReturnValue(dobles.conector);
+  const plan = vi.fn();
+  const seleccion = vi.fn();
+  dobles.ejecutar.mockImplementation(async (opciones) => {
+    opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector, plan, seleccion);
+    opciones.crearRunQuestion(parseIsoDate('2026-12-11'), opciones.boe.connector);
+    return { informes: [{ resumen: {}, archivo: 'fixture.json' }], codigoSalida: 0 };
+  });
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const codigoPrevio = process.exitCode;
+  try {
+    await import('../../eval/cli');
+    const [conObservador, sinObservador] = dobles.montarPipeline.mock.calls.map(([deps]) => deps);
+    expect(conObservador.observarSeleccionEval).toBe(seleccion);
+    expect(conObservador.observarPlanEfectivoEval).toBe(plan);
+    expect(sinObservador).not.toHaveProperty('observarSeleccionEval');
+    expect(seleccion).not.toHaveBeenCalled();
+  } finally {
+    process.exitCode = codigoPrevio;
+  }
+});

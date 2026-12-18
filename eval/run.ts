@@ -13,7 +13,7 @@ import { eurCost } from '../src/llm/budget';
 import { abrirObservacion } from '../src/llm/observacion';
 import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
 import type { EmitirEventoPipeline, FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
-import { abrirRetiradas, type DiagnosticoRetiradas, type PlanEfectivo, type RunDeps } from '../src/pipeline/run';
+import { abrirRetiradas, type DiagnosticoRetiradas, type PlanEfectivo, type RunDeps, type SeleccionVerificador } from '../src/pipeline/run';
 import { proyectarEvidencia } from '../src/pipeline/contrato';
 import { historialParaPlan, PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
@@ -127,7 +127,7 @@ interface Intento {
   redactor: RedactorIntento;
   primerFallo?: FalloVerificador;
   // Abierta solo durante el intento y con la batería pública: una llamada tardía no encuentra dónde escribir.
-  trazaPlan?: { plan?: PlanEfectivo };
+  trazaPlan?: { plan?: PlanEfectivo; seleccion?: SeleccionVerificador };
 }
 
 function observarPlanEfectivo(plan: PlanEfectivo) {
@@ -135,9 +135,19 @@ function observarPlanEfectivo(plan: PlanEfectivo) {
   if (traza) traza.plan = structuredClone(plan);
 }
 
+function observarSeleccion(seleccion: SeleccionVerificador) {
+  const traza = intentoBoe.getStore()?.trazaPlan;
+  if (traza) traza.seleccion = structuredClone(seleccion);
+}
+
 function montarPregunta(opciones: Opciones, c: EvalCase, connector: SourceConnector, trazarPlan: boolean) {
-  return trazarPlan ? opciones.crearRunQuestion(c.fecha_referencia, connector, observarPlanEfectivo)
+  return trazarPlan ? opciones.crearRunQuestion(c.fecha_referencia, connector, observarPlanEfectivo, observarSeleccion)
     : opciones.crearRunQuestion(c.fecha_referencia, connector);
+}
+
+/** Solo lo que el intento llegó a observar: sin batería pública la traza no existe y no sale ningún campo. */
+function trazaPublicada(traza: Intento['trazaPlan']): Pick<Detalle, 'planEfectivo' | 'seleccionVerificador'> {
+  return { ...(traza?.plan && { planEfectivo: traza.plan }), ...(traza?.seleccion && { seleccionVerificador: traza.seleccion }) };
 }
 
 /** Cada intento estrena su traza: un reintento sin plan no hereda el del intento anterior. */
@@ -308,7 +318,10 @@ interface Opciones {
   concurrencia?: number;
   casosPath: string;
   prerregistroPath: string;
-  crearRunQuestion: (hoy: IsoDate, fixtures: SourceConnector, observarPlanEfectivoEval?: RunDeps['observarPlanEfectivoEval']) => RunQuestion;
+  crearRunQuestion: (
+    hoy: IsoDate, fixtures: SourceConnector, observarPlanEfectivoEval?: RunDeps['observarPlanEfectivoEval'],
+    observarSeleccionEval?: RunDeps['observarSeleccionEval'],
+  ) => RunQuestion;
   umbral: number;
   salidaDir: string;
   ahora: () => Date;
@@ -703,6 +716,7 @@ type Detalle = ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos &
   veredictoVerificador: boolean | null;
   diagnosticoAuditoria?: ReturnType<typeof diagnosticarAuditoria>;
   planEfectivo?: PlanEfectivo;
+  seleccionVerificador?: SeleccionVerificador;
 };
 type ResultadoCaso = Tiempos & {
   fallo?: FalloVerificador;
@@ -725,7 +739,7 @@ async function evaluarCaso(
   const ejecutar = reintentar(opciones, progreso, () => repetir);
   try {
     const runQuestion = montarPregunta(opciones, c, connector, trazarPlan);
-    const { respuesta, traza, fallo, captura, redactor, planEfectivo } = await ejecutar(() => intentoBoe.run({
+    const { respuesta, traza, fallo, captura, redactor, publicada } = await ejecutar(() => intentoBoe.run({
       transitorio: false, caseId: c.id, verificaciones: 0, sitios, redactor: { salidas: 0 },
       ...abrirTrazaPlan(trazarPlan),
     }, async () => {
@@ -754,7 +768,7 @@ async function evaluarCaso(
           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
         // Solo una observación permite atribuir el fallo a esta respuesta.
         const fallo = intento.verificaciones === 1 ? intento.primerFallo : undefined;
-        return { respuesta: asistida, traza, fallo, captura, redactor: intento.redactor, planEfectivo: intento.trazaPlan?.plan };
+        return { respuesta: asistida, traza, fallo, captura, redactor: intento.redactor, publicada: trazaPublicada(intento.trazaPlan) };
       } finally {
         // Las tareas pendientes pueden conservar el contexto después de este intento.
         intento.sitios = undefined;
@@ -764,7 +778,7 @@ async function evaluarCaso(
     const medicion = tiempos();
     const detalle: Detalle = {
       ...describirRespuesta(c.id, respuesta), ...traza, ...medicion,
-      veredictoVerificador: veredictoVerificador(respuesta, opciones), ...(planEfectivo && { planEfectivo }),
+      veredictoVerificador: veredictoVerificador(respuesta, opciones), ...publicada,
     };
     if (detalle.kind === 'abstention' && detalle.reason === 'auditoria') {
       detalle.diagnosticoAuditoria = diagnosticarAuditoria(captura, redactor);
