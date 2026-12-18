@@ -631,7 +631,14 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - `pre-lrjsp-amistad` pesa 8 de esas 16, y en `ea1bea78` r2 se perdió como respuesta rechazada, fuera del análisis de
     coord-resto: sin traza del planificador no se sabe si el título era el bueno.
 - **(a) Etapa:** la variante gana en su etapa si las pérdidas por norma de los casos nombrados suman **1 o menos en la
-  terna**. Con la serie de arriba, tres réplicas sin cambio lo harían el 4,2 % de las veces.
+  terna**, contando todas las réplicas.
+  - **La serie** son las 11 réplicas v1.1 guardadas desde el 16/12, inválidas incluidas, de los lotes `4aaece4b`,
+    `51cfcc1d`, `e4846168`, `a77caa3b`, `75c99080` y `ea1bea78`. Se excluye HECHOSE (`16f93923`), que es otra variante.
+  - **Con esa serie**, tres réplicas sin cambio lo harían el 4,2 % de las veces (56/1331, con reposición).
+  - **Sin `ea1bea78`**, de donde salen los casos, las 8 réplicas restantes dan el 8,6 % (44/512): es la cifra honesta.
+    El umbral no cambia.
+- **Validez:** la terna decide solo con tres réplicas válidas según `contar`. El lector no lo comprueba, así que lo
+  exige esta regla. Si el lote se corta por una inválida, la lectura es solo descriptiva y no decide; se repite una vez.
 - **Guarda**
   - Son los 36 estables de la regla de HECHOSE: se pierde uno si la variante lo aprueba en 1 o menos de 3, y la guarda
     falla con 2 o más perdidos.
