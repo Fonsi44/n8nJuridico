@@ -497,3 +497,101 @@ test.each(imposibles)('el descarte por $cantidades solo revoca su propia apertur
   comprobarRecuento(nueva.cerrar(final), 1, 0, 1);
   comprobarRecuento(paralela.cerrar(final), 3, 1, 0);
 });
+
+// Con textos, la apertura conserva en orden el texto y el motivo de cada línea retirada por la auditoría.
+function abrirConTextos() {
+  const canal = retiradas.crearCanalRetiradas();
+  const emit = vi.fn<EmitirEventoPipeline>();
+  const apertura = canal.abrir(emit, { textos: true });
+  return { canal, emit, apertura, captura: canal.tomar(emit)!, final: {} as pipeline.FinalAnswer };
+}
+
+const privadaOk = {
+  kind: 'ok' as const,
+  get refs(): string[] { throw new Error('PRIVADO'); },
+  get text(): string { throw new Error('PRIVADO'); },
+};
+
+test('con textos guarda en orden el motivo y el texto de cada retirada y nunca lee las aprobadas', () => {
+  const { apertura, captura, final } = abrirConTextos();
+  captura.auditoria([
+    { kind: 'removed', reason: 'cifra_sin_respaldo', text: 'El plazo es de diez años «Prescribirán a los cuatro años» [E1]' },
+    privadaOk,
+    { kind: 'removed', reason: 'cita_corta', text: 'Se celebra «por escrito o de palabra» [E1]' },
+  ]);
+  captura.implicacion(1);
+  captura.vincular(final);
+  expect(apertura.cerrar(final)).toStrictEqual({
+    origen: 'implicacion', frases: 3, retiradas: 3,
+    motivos: {
+      sin_marcador: 0, ref_inexistente: 0, no_vigente: 0, sin_cita: 0,
+      cita_no_literal: 0, cita_corta: 1, cifra_sin_respaldo: 1, implicacion: 1,
+    },
+    lineasRetiradas: [
+      { motivo: 'cifra_sin_respaldo', texto: 'El plazo es de diez años «Prescribirán a los cuatro años» [E1]' },
+      { motivo: 'cita_corta', texto: 'Se celebra «por escrito o de palabra» [E1]' },
+    ],
+  });
+});
+
+test.each([undefined, {}, { textos: false }])('sin textos (%o) no lee el texto ni añade el campo', (opciones) => {
+  const canal = retiradas.crearCanalRetiradas();
+  const emit = vi.fn<EmitirEventoPipeline>();
+  const apertura = canal.abrir(emit, opciones);
+  const captura = canal.tomar(emit)!;
+  const final = {} as pipeline.FinalAnswer;
+  captura.auditoria([{ kind: 'removed', reason: 'sin_cita', get text(): string { throw new Error('PRIVADO'); } }, privadaOk]);
+  captura.vincular(final);
+  const datos = apertura.cerrar(final);
+  expect(datos).not.toHaveProperty('lineasRetiradas');
+  expect(datos).toMatchObject({ origen: 'auditoria', frases: 2, retiradas: 1 });
+});
+
+test('el rechazo con textos conserva las líneas retiradas', () => {
+  const { apertura, captura, final } = abrirConTextos();
+  captura.auditoria([{ kind: 'removed', reason: 'sin_cita', text: 'Línea sin cita [E1]' }, privadaOk]);
+  captura.rechazo(final);
+  expect(apertura.cerrar(final)).toMatchObject({
+    origen: 'rechazo', lineasRetiradas: [{ motivo: 'sin_cita', texto: 'Línea sin cita [E1]' }],
+  });
+});
+
+// Tras un descarte, la apertura queda libre y el colector viejo no conserva recuento con el que dañar la nueva.
+function comprobarAperturaLibre(
+  canal: ReturnType<typeof retiradas.crearCanalRetiradas>, emit: EmitirEventoPipeline,
+  viejo: retiradas.ColectorRetiradas, final: pipeline.FinalAnswer,
+) {
+  const nueva = canal.abrir(emit, { textos: true });
+  const actual = canal.tomar(emit)!;
+  viejo.implicacion(-1);
+  actual.rechazo(final);
+  expect(nueva.cerrar(final)).toStrictEqual(rechazo);
+}
+
+test.each([...invalidos.filter(valor => typeof valor !== 'string'), undefined, {}])('un texto retirado que no es cadena (%o) consume la apertura', (texto) => {
+  const { canal, emit, captura, final } = abrirConTextos();
+  captura.auditoria([{ kind: 'removed', reason: 'sin_cita', text: texto as string }]);
+  captura.vincular(final);
+  // Sin cerrar antes: solo el descarte libera la apertura para la siguiente.
+  comprobarAperturaLibre(canal, emit, captura, final);
+});
+
+test('con textos, un motivo inválido en la última frase consume la apertura sin dejar recuento', () => {
+  const { canal, emit, captura, final } = abrirConTextos();
+  captura.auditoria([{ kind: 'removed', reason: 'implicacion' as 'sin_cita', text: 'Línea [E1]' }]);
+  comprobarAperturaLibre(canal, emit, captura, final);
+});
+
+test('un texto inválido leído tras cerrar y reabrir no descarta la apertura nueva', () => {
+  const { canal, emit, apertura, captura, final } = abrirConTextos();
+  let nueva: ReturnType<typeof canal.abrir> | undefined;
+  captura.auditoria([{
+    kind: 'removed', reason: 'sin_cita',
+    get text() { apertura.cerrar(); nueva = canal.abrir(emit, { textos: true }); return 42 as unknown as string; },
+  }]);
+  assert(nueva);
+  canal.tomar(emit)!.rechazo(final);
+  captura.vincular(final);
+  captura.implicacion(-1);
+  expect(nueva.cerrar(final)).toStrictEqual(rechazo);
+});

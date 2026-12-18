@@ -693,7 +693,9 @@ function diagnosticarAuditoria(captura: DiagnosticoRetiradas | undefined, { sali
   const redactor = salidas > 1 ? { estado: 'indeterminado' } as const
     : parada === undefined ? { estado: 'no_disponible' } as const
     : { estado: 'disponible', stop_reason: parada } as const;
-  return { origen, frases, retiradas, motivos, redactor };
+  // Hermano de motivos: los lectores sellados exigen que motivos conserve sus claves.
+  const lineas = 'lineasRetiradas' in captura ? captura.lineasRetiradas : undefined;
+  return { origen, frases, retiradas, motivos, redactor, ...(lineas && { lineasRetiradas: lineas }) };
 }
 
 type Tiempos = { reintentos: number; duracionMs: number };
@@ -741,7 +743,7 @@ async function evaluarCaso(
         };
         let final: FinalAnswer | undefined;
         let captura: DiagnosticoRetiradas | undefined;
-        const canal = abrirRetiradas(emit);
+        const canal = abrirRetiradas(emit, { textos: trazarPlan });
         try {
           final = await runQuestion({ question: c.pregunta, history: c.historial ?? [] }, emit);
         } finally {

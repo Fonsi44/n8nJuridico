@@ -2,12 +2,17 @@
 import type { SentenceVerdict } from '../core/audit';
 import type { EmitirEventoPipeline, FinalAnswer } from './contrato';
 
-type Motivo = Extract<SentenceVerdict, { kind: 'removed' }>['reason'] | 'implicacion';
+type Retirada = Extract<SentenceVerdict, { kind: 'removed' }>;
+type MotivoAuditoria = Retirada['reason'];
+type Motivo = MotivoAuditoria | 'implicacion';
+// Solo las retiradas de la auditoría tienen texto; la implicación solo deja su recuento.
+type LineaRetirada = { motivo: MotivoAuditoria; texto: string };
 type Recuento = {
   origen: 'auditoria' | 'implicacion' | 'rechazo';
   frases: number;
   retiradas: number;
   motivos: Record<Motivo, number>;
+  lineasRetiradas?: readonly LineaRetirada[];
 };
 export type DiagnosticoRetiradas = Recuento
   | { origen: 'rechazo'; frases: null; retiradas: null; motivos: null };
@@ -35,7 +40,8 @@ function motivoValido(motivos: object, motivo: unknown) {
 export function crearCanalRetiradas() {
   const abiertos = new WeakMap<EmitirEventoPipeline, Ciclo>();
 
-  function abrir(emit: EmitirEventoPipeline) {
+  // Sin textos, el colector nunca lee el texto de ninguna frase.
+  function abrir(emit: EmitirEventoPipeline, { textos = false }: { textos?: boolean } = {}) {
     const previo = abiertos.get(emit);
     if (previo) {
       previo.revocar();
@@ -57,6 +63,31 @@ export function crearCanalRetiradas() {
       revocar();
     }
 
+    // Sin textos no hay lista: la ausencia del campo distingue el modo sin lectura.
+    function nuevasLineas(): LineaRetirada[] | undefined {
+      return textos ? [] : undefined;
+    }
+
+    // Cuenta una retirada y, si se piden textos, guarda su línea. Falso si la lectura revocó o descartó el ciclo.
+    function leerRetirada(frase: Retirada, motivos: Record<MotivoAuditoria, number>, lineas?: LineaRetirada[]) {
+      const motivo = frase.reason;
+      if (!entregas) return false;
+      if (!motivoValido(motivos, motivo)) {
+        descartar();
+        return false;
+      }
+      motivos[motivo]++;
+      if (!lineas) return true;
+      const texto = frase.text;
+      if (!entregas) return false;
+      if (typeof texto !== 'string') {
+        descartar();
+        return false;
+      }
+      lineas.push({ motivo, texto });
+      return true;
+    }
+
     const captura: ColectorRetiradas = {
       auditoria(frases) {
         if (!entregas) return;
@@ -65,6 +96,7 @@ export function crearCanalRetiradas() {
           cita_no_literal: 0, cita_corta: 0, cifra_sin_respaldo: 0,
         };
         let retiradas = 0;
+        const lineas = nuevasLineas();
         // Cada lectura puede revocar este ciclo. Una reapertura tiene sus propias entregas.
         const total = frases.length;
         if (!entregas) return;
@@ -75,14 +107,14 @@ export function crearCanalRetiradas() {
           const kind = frase.kind;
           if (!entregas) return;
           if (kind === 'removed') {
-            const motivo = frase.reason;
-            if (!entregas) return;
-            if (!motivoValido(motivos, motivo)) return descartar();
-            motivos[motivo]++;
+            if (!leerRetirada(frase, motivos, lineas)) return;
             retiradas++;
           }
         }
-        recuento = { origen: 'auditoria', frases: total, retiradas, motivos: { ...motivos, implicacion: 0 } };
+        recuento = {
+          origen: 'auditoria', frases: total, retiradas, motivos: { ...motivos, implicacion: 0 },
+          ...(lineas && { lineasRetiradas: lineas }),
+        };
       },
       implicacion(cantidad) {
         if (!recuento) return;
