@@ -1135,3 +1135,19 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     `b64091cb`, y pérdidas por norma.
   - Durante la terna, `avanzar` de D33 modificó `docs/encargos/AUDITADO_HASTA`. No toca `src/` ni `eval/`, y los tres
     informes tienen `sha256CambiosGit` vacío.
+
+## Terna tras revertir PREMISAACOTADA (regla escrita antes de lanzarla, 18/12)
+
+- **Qué se mide.** `main` con PREMISAACOTADA revertida (`4ff1dcf9`), frente a la base `e975eb40`. Siguen MAYUSCULAS y
+  #0331.
+- **Guarda:** la misma que en la terna anterior, con los mismos 50 estables, el P0 nuevo y el suelo.
+- **Si la guarda pasa:**
+  - PREMISAACOTADA queda revertida;
+  - MAYUSCULAS se decide con su métrica en esta terna: `cita_no_literal` atribuida igual a 0;
+  - #0331 se describe con su pasada.
+- **Si la guarda falla,** se revierte MAYUSCULAS (`0e3f39e0`) y se mide. El tope es de 3 ternas en total para esta
+  cadena; después, el resultado se lleva al propietario.
+- **Descriptivo:** la fórmula de la premisa (`formula-premisa.py`) volverá a subir, porque regresa la línea de
+  CIFRAPREMISA. Se informa sin decidir.
+- **Lanzamiento** como el anterior: `caffeinate -s`, latido, pausa ligera y cola vacía. Las 8 reservas retenidas siguen
+  ahí y la guarda es que no aparezca ninguna nueva.
