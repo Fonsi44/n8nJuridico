@@ -1173,3 +1173,11 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - El oro no llega a las 8 evidencias en ningún par, y no se saca ningún oro.
   - Se dejan 2 consultas de 844, ninguna por título.
   - Se acumula con la siguiente terna nueva, y no con `e975eb40`.
+
+## Sello de `evaluar_titulo_v4.py` (18/12, con la terna del revert en marcha y ninguna réplica leída)
+
+- La terna del revert (`07cd1ca1`) es la segunda y última de NORMATITULO-artículos, según la regla `87f35d4e`.
+- `evaluar_titulo_v4.py` aplica ese límite: con 2 ternas, lo que no sea «adoptar» es «ninguna»; con más de 2, falla
+  cerrado. Es el P2-1 de la revisora. Su prueba pasa.
+- La reejecución usará como base el `revisionGit` de `07cd1ca1`, no `86802f59`.
+- El sello va tarde: la terna ya se había lanzado, pero no se había leído ninguna réplica.
