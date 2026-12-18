@@ -1484,7 +1484,63 @@ test('comunica null solo al no precisar fecha y no ordena', async () => {
   expect(ordenArticulosEval).not.toHaveBeenCalled();
 });
 
-test.each(['ordenArticulosEval','observarPlanEval'] as const)('aísla fallos síncronos y asíncronos de %s', async nombre => {
+test('entrega una copia propia del plan efectivo, sin otras claves y junto a la huella', async () => {
+  const efectivo = {
+    ...plan, keyTerms: ['b', 'a', 'b'], standaloneQuestion: 'Pregunta autónoma',
+    searches: [{ source: 'boe', tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: ['plazo', 'plazo'] },
+      { source: 'boe', tituloWords: [], textoPhrases: ['fianza'] }],
+  };
+  const montar = () => setup(system => system === PLANNER_SYSTEM ? JSON.stringify(efectivo) : draft);
+  const control = montar();
+  await runQuestion(q, control.deps, control.emit);
+  const { deps, emit, connector } = montar();
+  const huella = vi.fn();
+  const capturas: unknown[] = [];
+  deps.observarPlanEval = huella;
+  deps.observarPlanEfectivoEval = capturado => {
+    capturas.push(structuredClone(capturado));
+    capturado.keyTerms.length = 0;
+    capturado.searches[0]!.tituloWords.push('alterado');
+    capturado.searches.pop();
+    capturado.standaloneQuestion = 'alterada';
+  };
+  await runQuestion(q, deps, emit);
+  expect(capturas).toStrictEqual([{
+    keyTerms: ['b', 'a', 'b'], standaloneQuestion: 'Pregunta autónoma',
+    searches: [{ source: 'boe', tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: ['plazo', 'plazo'] },
+      { source: 'boe', tituloWords: [], textoPhrases: ['fianza'] }],
+  }]);
+  expect(Object.keys(capturas[0]!)).toEqual(['keyTerms', 'standaloneQuestion', 'searches']);
+  expect(huella).toHaveBeenCalledExactlyOnceWith(sha(JSON.stringify(efectivo)));
+  expect(vi.mocked(connector.search).mock.calls).toStrictEqual(vi.mocked(control.connector.search).mock.calls);
+  expect(vi.mocked(connector.search).mock.calls[0]).toStrictEqual(
+    [{ tituloWords: ['arrendamientos', 'urbanos'], textoPhrases: ['plazo', 'plazo'] }, 3]);
+  expect(emit.mock.calls).toStrictEqual(control.emit.mock.calls);
+});
+
+test('el plan de respaldo también se entrega una vez y la captura no cambia llamadas, eventos ni respuesta', async () => {
+  const ejecutar = async (observar?: RunDeps['observarPlanEfectivoEval']) => {
+    const { deps, emit, complete } = setup(system => system === PLANNER_SYSTEM ? 'basura' : draft);
+    const final = await runQuestion(q, { ...deps, observarPlanEfectivoEval: observar }, emit);
+    const peticiones = JSON.stringify(complete.mock.calls).replace(/id=\\"[a-f0-9]{8}/g, 'id');
+    return { final, eventos: emit.mock.calls, peticiones, llamadas: complete.mock.calls.length };
+  };
+  const observar = vi.fn();
+  const control = await ejecutar();
+  expect(await ejecutar(observar)).toStrictEqual(control);
+  expect(control.llamadas).toBe(3);
+  const { keyTerms, standaloneQuestion, searches } = defaultPlan(q.question, today);
+  expect(observar).toHaveBeenCalledExactlyOnceWith({ keyTerms, standaloneQuestion, searches });
+});
+
+test('sin fecha precisa no entrega el plan', async () => {
+  const { deps, emit } = setup();
+  const observarPlanEfectivoEval = vi.fn();
+  expect(await runQuestion(consultaA01, { ...deps, observarPlanEfectivoEval }, emit)).toMatchObject({ reason: 'fecha_por_precisar' });
+  expect(observarPlanEfectivoEval).not.toHaveBeenCalled();
+});
+
+test.each(['ordenArticulosEval','observarPlanEval','observarPlanEfectivoEval'] as const)('aísla fallos síncronos y asíncronos de %s', async nombre => {
   const fallo = () => { throw new BudgetExceededError('privado'); };
   for (const callback of [fallo, async () => fallo()]) {
     const { deps, emit, complete, connector } = ensayo();

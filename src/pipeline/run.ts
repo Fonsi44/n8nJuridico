@@ -37,11 +37,19 @@ export class ErrorOrdenArticulo extends Error {
   constructor() { super('Intento de orden de artículos inválido'); }
 }
 
+/** Términos y búsquedas del plan que usa findEvidence. Copia propia para el instrumento de evaluación. */
+export interface PlanEfectivo {
+  keyTerms: string[];
+  standaloneQuestion: string;
+  searches: Pick<SearchPlan['searches'][number], 'source' | 'tituloWords' | 'textoPhrases'>[];
+}
+
 export interface RunDeps {
   // Instrumentación interna de evaluación. Nunca se activa desde el chat.
   ordenArticulosEval?: (entrada: EntradaOrden) => Promise<readonly string[]>;
   observarFalloBusquedaEval?: () => void | Promise<void>;
   observarPlanEval?: (huella: string | null) => void | Promise<void>;
+  observarPlanEfectivoEval?: (plan: PlanEfectivo) => void | Promise<void>;
   llm: LlmProvider;
   llmRedactor?: LlmProvider;
   connectors: SourceConnector[];
@@ -85,8 +93,13 @@ function reachedLimit(state: SearchState, maxEvidence: number): boolean {
   return state.candidates.size >= MAX_NORMS || (state.evidence.length > 0 && state.evidence.length >= maxEvidence);
 }
 
+function copiarPlan({ keyTerms, standaloneQuestion, searches }: SearchPlan): PlanEfectivo {
+  return { keyTerms: [...keyTerms], standaloneQuestion,
+    searches: searches.map(({ source, tituloWords, textoPhrases }) => ({ source, tituloWords: [...tituloWords], textoPhrases: [...textoPhrases] })) };
+}
+
 async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvider, today: IsoDate,
-  observar?: RunDeps['observarPlanEval'],
+  observar?: RunDeps['observarPlanEval'], observarEfectivo?: RunDeps['observarPlanEfectivoEval'],
 ): Promise<SearchPlan | null> {
   const history = q.history.slice(-6);
   const messages: ChatMsg[] = history.map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
@@ -99,6 +112,7 @@ async function makePlan(q: { question: string; history: Turno[] }, llm: LlmProvi
   const refDate = validarFechaDelPlan(plan.refDate, today, [q.question, ...previous]);
   const efectivo = refDate === null ? null : { ...plan, refDate };
   if (observar) await enEnsayo(() => observar(huellaPlan(efectivo)));
+  if (observarEfectivo && efectivo) await enEnsayo(() => observarEfectivo(copiarPlan(efectivo)));
   return efectivo;
 }
 
@@ -418,7 +432,7 @@ export async function runQuestion(
   const state: SearchState = { tried: [], candidates: new Map(), evidence: [], readFailed: false, undatedRepeal: false };
   try {
     emit({ type: 'planning' });
-    const plan = await makePlan(q, deps.llm, deps.today(), deps.observarPlanEval);
+    const plan = await makePlan(q, deps.llm, deps.today(), deps.observarPlanEval, deps.observarPlanEfectivoEval);
     state.ordenar = deps.ordenArticulosEval;
     state.observarFallo = deps.observarFalloBusquedaEval;
     if (plan === null) return abstain(state, 'fecha_por_precisar');

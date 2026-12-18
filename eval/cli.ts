@@ -67,8 +67,9 @@ try {
   const entrada = Number(process.env.ANTHROPIC_PRICE_IN_EUR_PER_MTOK);
   const lote = await ejecutarReplicas({
     casosPath: `eval/cases/${bateria}.jsonl`, prerregistroPath: 'eval/PRERREGISTRO.md',
-    crearRunQuestion: (hoy, connector) => createRunQuestion({
+    crearRunQuestion: (hoy, connector, observarPlanEfectivoEval) => createRunQuestion({
       llm, llmRedactor, connectors: [connector], today: () => hoy, failedRatioThreshold, maxEvidence: MAX_EVIDENCIA, verificador, implicacion, esfuerzoRedactor,
+      ...(observarPlanEfectivoEval && { observarPlanEfectivoEval }),
     }),
     umbral: failedRatioThreshold, salidaDir: 'eval/resultados', ahora, boe,
     revisionGit, modelo, modeloRedactor: redactor?.modelo, esfuerzoRedactor, verificador, implicacion, etapa, concurrencia,

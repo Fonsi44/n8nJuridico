@@ -3228,3 +3228,119 @@ test('el corte HTTP se atribuye al caso que lo recibe aunque otro termine antes'
     expect(ejecutarCaso).toHaveBeenCalledTimes(2);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+type ObservarPlan = NonNullable<Parameters<Parameters<typeof ejecutarReplicas>[0]['crearRunQuestion']>[2]>;
+const planCanario = (marca: string) => ({
+  keyTerms: [`CANARIO-${marca}-t`, `CANARIO-${marca}-t`], standaloneQuestion: `CANARIO-${marca}-q`,
+  searches: [{ source: 'boe' as const, tituloWords: [`CANARIO-${marca}-w`], textoPhrases: [`CANARIO-${marca}-f`, 'b'] }],
+});
+
+function sinPlanes(informe: { respuestas: object[] }) {
+  return JSON.stringify({ ...informe, respuestas: informe.respuestas.map(r => ({ ...r, planEfectivo: undefined })) });
+}
+
+test('la batería pública sellada publica el plan del último intento de cada caso y réplica', { timeout: 60_000 }, async () => {
+  await mkdir(join('tmp_codex', 'salidas'), { recursive: true });
+  const dir = await mkdtemp(join('tmp_codex', 'salidas', 'plan-'));
+  const preguntas = (await readFile('eval/cases/v1.1.jsonl', 'utf8')).split('\n').filter(Boolean)
+    .map(linea => JSON.parse(linea) as { id: string; pregunta: string });
+  const [reintentoSinPlan, reintentoConPlan, tardio, mutado] = preguntas;
+  const llamadas = new Map<string, number>();
+  const respuesta = () => answerFromDraft('', [], 0.3);
+  const comun = async (id: string, n: number, observar?: ObservarPlan) => {
+    await observar?.(planCanario(`${id}-n${n}`));
+    await new Promise(fin => setTimeout(fin, n % 3));
+    return respuesta();
+  };
+  type Conducta = (n: number, observar?: ObservarPlan) => Promise<FinalAnswer>;
+  const conductas = new Map<string, Conducta>([
+    [reintentoSinPlan!.id, async (n, observar) => {
+      if (n === 1) {
+        await observar?.(planCanario(`${reintentoSinPlan!.id}-previo`));
+        return abstencion('fuente_no_disponible');
+      }
+      return n === 2 ? respuesta() : comun(reintentoSinPlan!.id, n, observar);
+    }],
+    [reintentoConPlan!.id, async (n, observar) =>
+      n === 1 ? abstencion('fuente_no_disponible') : comun(reintentoConPlan!.id, n, observar)],
+    // Se dispara después de que el intento devuelva su respuesta y lo cierre.
+    [tardio!.id, async (_n, observar) => {
+      setTimeout(() => void observar?.(planCanario(`${tardio!.id}-tardio`)), 0);
+      return respuesta();
+    }],
+    [mutado!.id, async (n, observar) => {
+      const plan = planCanario(`${mutado!.id}-n${n}`);
+      await observar?.(plan);
+      plan.keyTerms.push('alterado');
+      plan.searches[0]!.tituloWords.length = 0;
+      setTimeout(() => { plan.standaloneQuestion = 'alterada'; }, 0);
+      return respuesta();
+    }],
+  ]);
+  const crearRunQuestion = vi.fn((_hoy: IsoDate, _connector: unknown, observar?: ObservarPlan): RunQuestion => async ({ question }) => {
+    const n = (llamadas.get(question) ?? 0) + 1;
+    llamadas.set(question, n);
+    const { id } = preguntas.find(p => p.pregunta === question)!;
+    await new Promise(fin => setTimeout(fin, (n * 7 + question.length) % 5));
+    return (conductas.get(id) ?? ((m: number, o?: ObservarPlan) => comun(id, m, o)))(n, observar);
+  });
+  const opciones = {
+    casosPath: 'eval/cases/v1.1.jsonl', prerregistroPath: 'eval/PRERREGISTRO.md', salidaDir: dir, umbral: 0.3,
+    revisionGit: 'a'.repeat(40), ahora: () => new Date('2024-06-07T08:09:10Z'), concurrencia: 4, esperar: async () => {},
+    boe: { connector: fixtures.createFixtureConnector(dirFixtures), consultas: [], bloqueo: () => undefined },
+  };
+  try {
+    const lote = await ejecutarReplicas({ ...opciones, crearRunQuestion }, 2);
+    expect(crearRunQuestion.mock.calls.every(([, , observar]) => typeof observar === 'function')).toBe(true);
+    expect(lote.informes.map(i => i.reintentos)).toEqual([2, 0]);
+    const esperado = (replica: number, id: string) => {
+      const caso = preguntas.find(p => p.id === id)!;
+      if (caso === tardio || (caso === reintentoSinPlan && replica === 1)) return undefined;
+      const n = replica + Number(caso === reintentoSinPlan || caso === reintentoConPlan);
+      return planCanario(`${id}-n${n}`);
+    };
+    for (const informe of lote.informes) {
+      const publicado = JSON.parse(await readFile(join(dir, informe.archivo), 'utf8'));
+      expect(publicado.respuestas).toHaveLength(preguntas.length);
+      for (const respuesta of publicado.respuestas) {
+        const plan = esperado(informe.replica, respuesta.caseId);
+        if (plan === undefined) expect(respuesta).not.toHaveProperty('planEfectivo');
+        else expect(respuesta.planEfectivo).toStrictEqual(plan);
+      }
+      expect(sinPlanes(publicado)).not.toContain('CANARIO');
+      expect(JSON.stringify(publicado)).not.toMatch(/previo|tardio|alterad/u);
+    }
+    llamadas.clear();
+    const sinCaptura = await ejecutarReplicas({ ...opciones, salidaDir: await mkdtemp(join(dir, 'control-')),
+      crearRunQuestion: (hoy, connector) => crearRunQuestion(hoy, connector) }, 2);
+    expect(sinCaptura.informes.map(i => i.veredictos)).toStrictEqual(lote.informes.map(i => i.veredictos));
+    expect(sinCaptura.informes.flatMap(i => i.respuestas).some(r => 'planEfectivo' in r)).toBe(false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  ['un nombre distinto con los bytes públicos', undefined],
+  ['una batería privada llamada v1.1', 'v1.1'],
+] as const)('sin la batería pública exacta no hay observador ni campo: %s', { timeout: 60_000 }, async (_nombre, version) => {
+  const publica = await readFile('eval/cases/v1.1.jsonl', 'utf8');
+  const contenido = version === undefined ? publica : publica.replace('"pregunta":"', '"pregunta":"Privada. ');
+  expect(contenido === publica).toBe(version === undefined);
+  const crear = vi.fn((_hoy: IsoDate, _connector: unknown, observar?: ObservarPlan): RunQuestion => async () => {
+    await observar?.(planCanario('privado'));
+    return answerFromDraft('', [], 0.3);
+  });
+  const { dir, opciones } = await prepararEvaluacion(contenido, undefined, undefined, { crear, version });
+  try {
+    const lote = await ejecutarReplicas({ ...opciones, concurrencia: 4 }, 2);
+    expect(crear).toHaveBeenCalled();
+    expect(crear.mock.calls.every(llamada => llamada.length === 2)).toBe(true);
+    expect(lote.informes.flatMap(i => i.respuestas).some(r => 'planEfectivo' in r)).toBe(false);
+    for (const archivo of await readdir(dir)) {
+      expect(await readFile(join(dir, archivo), 'utf8')).not.toContain('CANARIO');
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

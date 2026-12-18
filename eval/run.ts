@@ -13,7 +13,7 @@ import { eurCost } from '../src/llm/budget';
 import { abrirObservacion } from '../src/llm/observacion';
 import { LlmUnavailableError, type LlmFailureCause, type LlmProvider } from '../src/llm/provider';
 import type { EmitirEventoPipeline, FinalAnswer, RunQuestion, VersionPrevia } from '../src/pipeline/contrato';
-import { abrirRetiradas, type DiagnosticoRetiradas } from '../src/pipeline/run';
+import { abrirRetiradas, type DiagnosticoRetiradas, type PlanEfectivo, type RunDeps } from '../src/pipeline/run';
 import { proyectarEvidencia } from '../src/pipeline/contrato';
 import { PLAN_JSON_SCHEMA } from '../src/pipeline/plan';
 import { comprobarImplicacion, IMPLICACION_SYSTEM } from '../src/pipeline/implicacion';
@@ -29,6 +29,8 @@ export const MAX_EVIDENCIA = 8;
 const JUEZ = 'juez-v3';
 const VERSION_BATERIA = /^v\d+\.\d+$/u;
 const ESPERAS_REINTENTO_MS = [1000, 2000];
+// Solo los bytes públicos de v1.1 pueden publicar su plan. Cualquier otra batería queda sin observador.
+const SHA_V11_PUBLICA = '7f80f13d908984c78cf44561e20aafae5bfb106e15b3d3d22123e63f26df3d2f';
 const LIMITE_ENTRADA_TOKENS = 95_000;
 const MAX_TOKENS = {
   [PLANNER_SYSTEM]: 2000, [WRITER_SYSTEM]: 4000, [VERIFIER_SYSTEM]: MAX_TOKENS_VERIFICADOR, [IMPLICACION_SYSTEM]: 2000,
@@ -124,6 +126,23 @@ interface Intento {
   sitios: MuestrasReplica | undefined;
   redactor: RedactorIntento;
   primerFallo?: FalloVerificador;
+  // Abierta solo durante el intento y con la batería pública: una llamada tardía no encuentra dónde escribir.
+  trazaPlan?: { plan?: PlanEfectivo };
+}
+
+function observarPlanEfectivo(plan: PlanEfectivo) {
+  const traza = intentoBoe.getStore()?.trazaPlan;
+  if (traza) traza.plan = structuredClone(plan);
+}
+
+function montarPregunta(opciones: Opciones, c: EvalCase, connector: SourceConnector, trazarPlan: boolean) {
+  return trazarPlan ? opciones.crearRunQuestion(c.fecha_referencia, connector, observarPlanEfectivo)
+    : opciones.crearRunQuestion(c.fecha_referencia, connector);
+}
+
+/** Cada intento estrena su traza: un reintento sin plan no hereda el del intento anterior. */
+function abrirTrazaPlan(trazarPlan: boolean): Pick<Intento, 'trazaPlan'> {
+  return trazarPlan ? { trazaPlan: {} } : {};
 }
 
 const intentoBoe = new AsyncLocalStorage<Intento>();
@@ -289,7 +308,7 @@ interface Opciones {
   concurrencia?: number;
   casosPath: string;
   prerregistroPath: string;
-  crearRunQuestion: (hoy: IsoDate, fixtures: SourceConnector) => RunQuestion;
+  crearRunQuestion: (hoy: IsoDate, fixtures: SourceConnector, observarPlanEfectivoEval?: RunDeps['observarPlanEfectivoEval']) => RunQuestion;
   umbral: number;
   salidaDir: string;
   ahora: () => Date;
@@ -681,6 +700,7 @@ type Tiempos = { reintentos: number; duracionMs: number };
 type Detalle = ReturnType<typeof describirRespuesta> & TrazaBusqueda & Tiempos & {
   veredictoVerificador: boolean | null;
   diagnosticoAuditoria?: ReturnType<typeof diagnosticarAuditoria>;
+  planEfectivo?: PlanEfectivo;
 };
 type ResultadoCaso = Tiempos & {
   fallo?: FalloVerificador;
@@ -691,7 +711,7 @@ type ResultadoCaso = Tiempos & {
 };
 
 async function evaluarCaso(
-  opciones: Opciones, c: EvalCase, connector: SourceConnector, sitios: MuestrasReplica,
+  opciones: Opciones, c: EvalCase, connector: SourceConnector, sitios: MuestrasReplica, trazarPlan: boolean,
 ): Promise<ResultadoCaso> {
   const { boe, etapa } = opciones;
   // El bloqueo frena la cola global, pero no invalida respuestas independientes ya en vuelo.
@@ -702,9 +722,10 @@ async function evaluarCaso(
   let repetir = false;
   const ejecutar = reintentar(opciones, progreso, () => repetir);
   try {
-    const runQuestion = opciones.crearRunQuestion(c.fecha_referencia, connector);
-    const { respuesta, traza, fallo, captura, redactor } = await ejecutar(() => intentoBoe.run({
+    const runQuestion = montarPregunta(opciones, c, connector, trazarPlan);
+    const { respuesta, traza, fallo, captura, redactor, planEfectivo } = await ejecutar(() => intentoBoe.run({
       transitorio: false, caseId: c.id, verificaciones: 0, sitios, redactor: { salidas: 0 },
+      ...abrirTrazaPlan(trazarPlan),
     }, async () => {
       const intento = intentoBoe.getStore()!;
       try {
@@ -731,16 +752,17 @@ async function evaluarCaso(
           && asistida.kind === 'abstention' && asistida.reason === 'fuente_no_disponible';
         // Solo una observación permite atribuir el fallo a esta respuesta.
         const fallo = intento.verificaciones === 1 ? intento.primerFallo : undefined;
-        return { respuesta: asistida, traza, fallo, captura, redactor: intento.redactor };
+        return { respuesta: asistida, traza, fallo, captura, redactor: intento.redactor, planEfectivo: intento.trazaPlan?.plan };
       } finally {
         // Las tareas pendientes pueden conservar el contexto después de este intento.
         intento.sitios = undefined;
+        intento.trazaPlan = undefined;
       }
     }));
     const medicion = tiempos();
     const detalle: Detalle = {
       ...describirRespuesta(c.id, respuesta), ...traza, ...medicion,
-      veredictoVerificador: veredictoVerificador(respuesta, opciones),
+      veredictoVerificador: veredictoVerificador(respuesta, opciones), ...(planEfectivo && { planEfectivo }),
     };
     if (detalle.kind === 'abstention' && detalle.reason === 'auditoria') {
       detalle.diagnosticoAuditoria = diagnosticarAuditoria(captura, redactor);
@@ -786,7 +808,7 @@ function resumirSitio(sitio: ReturnType<typeof muestrasSitio>) {
   };
 }
 
-async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector) {
+async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: SourceConnector, trazarPlan: boolean) {
   const sitios = muestrasReplica();
   const cola = validos.entries();
   const casos: ResultadoCaso[] = [];
@@ -797,7 +819,7 @@ async function evaluarCasos(opciones: Opciones, validos: EvalCase[], connector: 
       const siguiente = cola.next();
       if (siguiente.done) return;
       const [i, caso] = siguiente.value;
-      const resultado = await evaluarCaso(opciones, caso, connector, sitios);
+      const resultado = await evaluarCaso(opciones, caso, connector, sitios, trazarPlan);
       casos[i] = resultado;
       corteBoe ??= resultado.corteBoe;
     }
@@ -965,6 +987,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   const { casosPath, prerregistroPath, salidaDir, ahora, presupuesto, boe } = opciones;
   const bateria = basename(casosPath, '.jsonl');
   const { casos, sha256Bateria } = await leerBateriaSellada(casosPath, prerregistroPath, bateria);
+  const trazarPlan = bateria === 'v1.1' && sha256Bateria === SHA_V11_PUBLICA;
   const modelo = opciones.modelo ?? 'sin-modelo';
   if (!/^[\w.-]+$/u.test(modelo)) throw new Error('Identificador de modelo inválido');
   const estimacion = await estimarLote(opciones, casos, replicas, modelo);
@@ -981,7 +1004,7 @@ export async function ejecutarReplicas(opciones: Opciones, replicas: number) {
   async function ejecutarReplica(replica: number) {
     const gastoInicial = presupuesto?.gastoEvaluacionEur() ?? 0;
     const desde = boe?.consultas.length;
-    const resultados = await evaluarCasos(opciones, validacion.corteBoe ? [] : validacion.validos, connector);
+    const resultados = await evaluarCasos(opciones, validacion.corteBoe ? [] : validacion.validos, connector, trazarPlan);
     const corteBoe = validacion.corteBoe ?? resultados.corteBoe;
     const costeEur = presupuesto === undefined ? undefined
       : Math.round((presupuesto.gastoEvaluacionEur() - gastoInicial) * 1_000_000) / 1_000_000;
