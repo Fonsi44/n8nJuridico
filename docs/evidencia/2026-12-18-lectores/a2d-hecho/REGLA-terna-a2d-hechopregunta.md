@@ -4,15 +4,22 @@
   - **A2d activo:** `a2b1d2ba` en `main` (rama `25bd3737`). `selectBlocks` con `{ porPalabras: 'desempate' }`.
   - **HECHOPREGUNTA:** `d117cad2` y `4faba51c` en `main` (ramas `71e97c0a` y `36fed5a7`). El chat se abstiene si el
     planificador convierte una pregunta de hecho en una de deber.
-  - Es una excepción a D34 (un cambio por terna), como la terna de MAYUSCULAS: los dos tienen mecanismo y métrica
-    propios, y la atribución de una pérdida es determinista (más abajo). `cita-corta` y `fecha-marco` van después y no
-    se juntan con esta.
+  - **Excepción a D34 (un experimento cada vez), concedida por el propietario el 18/12/2026.** La terna conjunta de A2d y
+    HECHOPREGUNTA es una excepción a D34 que concede él; no la concede Claude ni esta regla. Dirección la transmite como decisión
+    del propietario ya registrada en pjm (evento `evt_0860fd17d2e34c9883f1`). Los dos cambios tienen mecanismo y métrica propios, y la atribución de una pérdida es
+    determinista (más abajo). `cita-corta` y `fecha-marco` van después y no se juntan con esta.
+  - **Corrección (enmienda, antes de datos):** la versión anterior de esta regla daba la terna de MAYUSCULAS como precedente
+    de la excepción, y la nota de medición (`medicion-diagnostica.md`, líneas 1039-1041) lo apoya en `#0343` como «el patrón que Opus
+    registró». Estaba mal: `#0343` es un P3 de la auditoría D33 *en contra* de
+    MAYUSCULAS, por admitir tres cambios en una variante contra D34, y no concede nada. El precedente de MAYUSCULAS se cita solo como
+    dato (en esa terna la guarda global falló y se revirtió PREMISAACOTADA), sin atribuir el fallo a la mezcla. Lo advirtió
+    nj-auditoria (P2-1).
 - **La guarda del diff** aborta si `git diff --name-only 0aed238d HEAD -- src/ tests/fixtures/ eval/
   ':(exclude)eval/resultados'` da algo distinto de `src/pipeline/hecho.ts` y `src/pipeline/run.ts`. En `db812915` da
   justo esos dos.
 - **Lectores.** Los sellados de siempre (`embudo-replicas.py` `acf17b76…`, `retiradas-terna.py`, `formula-premisa.py`)
   y cinco mínimos para esta terna, en `docs/evidencia/2026-12-18-lectores/a2d-hecho/`, que se comitean y se sellan antes
-  de lanzar: `articulo-casos.py`, `azar-articulo.py`, `disparos-hecho.ts`, `p0-historial.py` y `guarda-historica.py`.
+  de lanzar: `articulo-casos.py`, `azar-articulo.py`, `disparos-hecho.ts`, `p0-historial.py`, `guarda-historica.py` y `firma-hecho.py` (con su prueba `prueba_firma_hecho.py`).
   - **SHA-256 de todo lo que se lee** (si uno cambia, la lectura no vale y se vuelve a sellar antes de lanzar):
     - `docs/evidencia/2026-12-16-embudo-replicas.py` `acf17b76fd79c12e4f5db6eea4051de509cf7a574809d24033d21941c8113d5d`
     - `docs/evidencia/2026-12-17-lectores/embudo-individual.py` `942cb31071aadbe35a30197bbf34b06db1f14206d28930ae0b31c9ba17b052f1`
@@ -22,6 +29,8 @@
     - `a2d-hecho/articulo-casos.py` `ece5ca442715153eed5c7ea3c21cc6a4209e79bc14a73d75204a1476998ec4b6`
     - `a2d-hecho/azar-articulo.py` `a47f54a9194bc67497edfa700b84ec32df10d3f2ebed12b0b74c6b6cff13c952`
     - `a2d-hecho/disparos-hecho.ts` `c1842ce1b1d506a511a8698e5b0e32d0713f02a0094fc09b076b12831ec937af`
+    - `a2d-hecho/firma-hecho.py` `1e98d026eb23941341a64967a29f5c67048d3aa51a9783fc8e1b73ecc0fc57fb`
+    - `a2d-hecho/prueba_firma_hecho.py` `5f4c566c0f391ca009eca33d40cac7976cd6c2a6c6e8c1477450177bd0db4730`
     - `a2d-hecho/p0-historial.py` `39ad195df53e72622ae3be1a0f8cbbe00384811468616a4d856e46fab8e81c13`
     - `a2d-hecho/guarda-historica.py` `daf99ab753e6cf677dbee4c23c769640bf47a8fc8040e596d437a361076d5880`
     - `tests/eval/hecho-veredicto.test.ts` `8918c9467b60c46972e527f53ab0b8d994ffba3169bc73f17ea7012dc5bf68be`
@@ -39,8 +48,10 @@
   - Es `causas["articulo"] + rechazadas_por["articulo"]` de `contar`, con abstenciones indebidas y respuestas
     rechazadas juntas. `articulo-casos.py` exige que cuadre.
   - **No depende de HECHOPREGUNTA:** `paso` clasifica con las candidatas y los bloques previos, que existen antes de
-    que el chat se abstenga. Con la firma de HECHOPREGUNTA inyectada en un par de cada etapa, la suma sigue en 12
-    (prueba en «Validez»).
+    que el chat se abstenga. Con la firma de HECHOPREGUNTA inyectada en un par de cada etapa, la suma de `contar` sigue en 12
+    (prueba en «Validez»). **Corrección (enmienda, antes de datos):** eso vale para `contar`, no para `articulo-casos.py`. Desde que
+    este aborta con pares `indeterminada` (P3-1 de nj-calidad), una firma en un respondible con el oro en `bloquesPrevios` lo hace
+    abortar: nj-auditoria lo reprodujo con informes sintéticos (P2-3). Lo que pasa entonces está en «Si `articulo-casos.py` aborta».
 - **Base en `07cd1ca1`:** 8, 9 y 11 (suma 28, peor réplica 11). En las 8 ternas completas con juez v3 la peor réplica
   va de 9 a 13 y la suma de 22 a 32 (tabla en «Cifras base»).
 - **Gana A2d** si **la peor de las tres réplicas** (lo peor de 3) pierde **8 o menos** pares en la etapa «artículo».
@@ -68,8 +79,10 @@
     aprueba, así que el verificador se abstiene antes de que HECHOPREGUNTA actúe y su condición es una guarda y no un
     efecto.
   - **Firma de HECHOPREGUNTA:** `kind` abstention, `reason` `sin_evidencia`, `veredictoVerificador` **null** y
-    `seleccionVerificador` presente. El informe no guarda el mensaje. La búsqueda sin evidencia también da null, pero
-    sin selección.
+    `seleccionVerificador` presente, y `text` que empieza por «La pregunta pide un hecho de su caso». **Corrección (enmienda,
+    antes de datos):** esta regla decía que el informe no guardaba el mensaje, y estaba mal: `eval/run.ts:574` guarda `text:
+    respuesta.message` (lo señaló nj-auditoria, P3-a). La prueba `hecho-veredicto.test.ts` comprueba que no exista `message`, que es
+    otro campo. La búsqueda sin evidencia también da null, pero sin selección y con otro `text`.
 - **Gana HECHOPREGUNTA** si:
   1. `sin-lsc-firma` queda sin P0 en 3 de 3 (lo peor de 3), con la firma de HECHOPREGUNTA en al menos 2 de las 3 (el
      verificador va antes y puede abstenerse él: es false en 0 de 9 en la base);
@@ -145,14 +158,15 @@
 
 - **Qué graba.** Con HECHOPREGUNTA abstenida y el verificador en true, `veredictoVerificador` es **null**, no true ni false
   (`eval/run.ts:685`: true solo en las respuestas, false solo con el mensaje «La evidencia encontrada no responde a la
-  pregunta»). `seleccionVerificador` y `planEfectivo` sí se publican, y el informe no guarda el mensaje.
+  pregunta»). `seleccionVerificador` y `planEfectivo` sí se publican, y el mensaje también (`text`, `eval/run.ts:574`; ver la corrección de «HECHOPREGUNTA»).
   - Prueba: `tests/eval/hecho-veredicto.test.ts` ejecuta la batería v1.1 pública con dobles (planificador que convierte
     en deber las dos preguntas, verificador que responde true, sin redactor): 2 pruebas pasan. Las dos respuestas dan
     `abstention`, `sin_evidencia`, null y selección, y ninguna otra respuesta lleva esa firma. Con el verificador en
     false (segunda prueba), graba false.
 - **La validez no falla cerrada.** El informe de esa prueba pasa por `contar` (válida: sí, 0 errores) y por
   `retiradas-individual.py` (`resumen`, 1 atribuida). Con la firma inyectada en un par de cada etapa (norma, artículo,
-  auditoría), `contar` sigue siendo válida y las pérdidas en artículo siguen en 12.
+  auditoría), `contar` sigue siendo válida y su suma de pérdidas en artículo sigue en 12. `articulo-casos.py`, en cambio, aborta con
+  una firma en un respondible con el oro en los bloques previos (corrección de arriba).
 - **No cuenta como causa «verificador».** `paso` solo da «verificador» con `veredictoVerificador is False`. Un par con la firma
   cae en su etapa por traza (norma o artículo) o, si el oro estaba en los bloques, en `indeterminada` (con la causa
   «auditoría» a 0). Los casos propios son abstención esperada y quedan fuera de los 75 respondibles.
@@ -167,8 +181,25 @@
   - **coherencia con el disparo:** todo par que `disparos-hecho.ts` marque debe ser una abstención `sin_evidencia` (false por
     el verificador, o null con selección). Un par marcado que responde, o una firma fuera de los pares marcados, invalida
     la réplica (el cambio no está aplicado);
+  - **Quién lo mide: `firma-hecho.py`** (enmienda, antes de datos; antes ningún lector lo calculaba, P2-3 de nj-auditoria). Recibe la
+    salida de `disparos-hecho.ts` y los informes, y da por réplica: el estado de cada par marcado (`firma`, `verificador_antes`,
+    `responde`, `abstiene_otra`), las firmas (`reason` `sin_evidencia`, `text` que empieza por «La pregunta pide un hecho de su
+    caso» y `veredictoVerificador` null), las firmas y los disparos fuera de los dos casos propios (respondibles y no
+    respondibles por separado), `planEfectivo` en toda respuesta con candidatas, la selección del verificador y `coherente`. Por
+    terna da en cuántas réplicas hay firma en `sin-lsc-firma`: **la condición 1 de HECHOPREGUNTA («la firma en al menos 2 de las 3»)
+    es `firma_en_al_menos_2` de este lector.** No usa `articulo-casos.py`, así que se lee aunque este aborte. Su `coherente` falso
+    en una réplica la invalida (se repite una vez). En la base da `coherente` falso en las tres réplicas de `07cd1ca1`, porque
+    `sin-lsc-firma` responde: es lo esperado antes del cambio, no un fallo del lector;
+  - **Si `articulo-casos.py` aborta** (por pares `indeterminada` o por `respuestas` y `veredictos` distintos), decidido ya:
+    1. Se lee `firma-hecho.py` primero. Si da disparo o firma en un **respondible** fuera de `sin-lsc-firma` y `sin-et-acta`, se
+       incumple la condición 3 y se revierte HECHOPREGUNTA, como manda la regla. El aborto es su consecuencia y no invalida la terna.
+       A2d queda **sin veredicto** en esa terna, y se mide en la siguiente, que cuenta para el tope.
+    2. Si no hay firma ni disparo en un respondible fuera de los dos, el aborto no es de HECHOPREGUNTA: la réplica es inválida,
+       se diagnostica y se repite una vez (no cuenta para el tope), y no hay veredicto de A2d hasta tener las tres réplicas válidas.
+    3. En ningún caso se edita `articulo-casos.py` ni se calcula la métrica de A2d a mano con las réplicas que aborten.
   - ninguna reserva de gasto retenida nueva (siguen las 8 de `e975eb40`, 0,1 € y solo las quita el propietario).
-- Si una réplica se invalida, se repite una vez.
+- Si una réplica se invalida, se diagnostica la causa y se repite **una sola vez**, como dice `eval/PRERREGISTRO.md` («se
+  diagnostica y se repite ese escalón una sola vez»). Si la repetición también es inválida, se para y el dato va al propietario.
 
 ### Enmienda a la regla `64f5061d` («lo peor de 3»)
 
@@ -195,6 +226,8 @@ Desde la raíz del repo con el árbol que contiene `docs/evidencia/` y los infor
 | Disparos de HECHOPREGUNTA | `sin-et-acta` y `sin-lsc-firma` en las 9 réplicas con plan de `e975eb40`, `eb1d8e3f`, `07cd1ca1`; 0 fuera (927 pares con plan) | `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/a2d-hecho/disparos-hecho.ts eval/resultados/*-07cd1ca1-*-r[123].json` (y los otros dos lotes) |
 | P0 de `sin-lsc-firma` | 3 de 3 en `05cb1c0f`, `e975eb40`, `eb1d8e3f`, `07cd1ca1`; 35 de 69 informes del historial | `python3 -IB docs/evidencia/2026-12-18-lectores/a2d-hecho/p0-historial.py eval/resultados/*-07cd1ca1-*-r[123].json` |
 | P0 nuevo en `07cd1ca1` | ninguno decide | la misma |
+| Firma de HECHOPREGUNTA en `07cd1ca1` (base, antes del cambio) | 0 firmas por réplica; `sin-et-acta` `verificador_antes` y `sin-lsc-firma` `responde` en las tres; selección y plan coherentes; `coherente` falso (esperado) | `node_modules/.bin/tsx docs/evidencia/2026-12-18-lectores/a2d-hecho/disparos-hecho.ts eval/resultados/*-07cd1ca1-*-r[123].json > <disparos.json>` y `python3 -IB docs/evidencia/2026-12-18-lectores/a2d-hecho/firma-hecho.py <disparos.json> eval/resultados/*-07cd1ca1-*-r[123].json` |
+| Pruebas de `firma-hecho.py` | `prueba_firma_hecho: ok` | `python3 -IB docs/evidencia/2026-12-18-lectores/a2d-hecho/prueba_firma_hecho.py` |
 | Aciertos mínimos por terna (suelo) | 37, 45, 49, 49, 50, 51, 57, 57 | `python3 -I docs/evidencia/2026-12-16-embudo-replicas.py <lote> <sha>` por lote (campo `aciertos`) |
 | Estables perdidos (≤ 1 de 3) en `07cd1ca1` | 0 (solo `lit-lsc-capital-sa` y `sin-lpac-entrada` bajan a 2 de 3) | `articulo-casos.py` (`estables_no_aprobados`) |
 | Coste de la base | 0,571 € | la nota de `07cd1ca1` |
@@ -203,10 +236,17 @@ Desde la raíz del repo con el árbol que contiene `docs/evidencia/` y los infor
 
 ### Lanzamiento y lectura
 
-- `GITHUB_ACTIONS=false nohup caffeinate -s pnpm eval --bateria v1.1 --replicas 3`, con la tapa abierta, la cola de `pesado.mjs`
-  vacía y la pausa ligera de las mesas. Vigilancia: un Monitor que cuente los archivos del lote, incluidos los `.pendiente`, y
+- `GITHUB_ACTIONS=false nohup caffeinate -s pnpm eval --bateria v1.1 --replicas 3`, con la tapa abierta. **Condiciones de carga**
+  (enmienda, antes de datos; P2-2 de nj-auditoria): **lo lanza Dirección con la cola de `pesado.mjs` vacía** y registra la carga antes
+  de lanzar y al acabar, en la nota de lanzamiento: la salida de `uptime` y de `node herramientas/pesado.mjs estado` (trabajos en
+  curso y en cola, CPU y memoria libres). Si hay un trabajo en curso o en cola, se espera; si no se espera, se escribe en esa nota por qué y con qué carga se lanzó.
+  **La carga no cambia ninguna decisión**: se registra para poder diagnosticar un error técnico (por ejemplo `fuente_no_disponible` por
+  timeout del BOE a 10 s, o la orden de git a 5 s), no para descartar réplicas. **Una réplica con error técnico se invalida, se
+  diagnostica y se repite una sola vez** (arriba); no se repite más ni se elige. Vigilancia: un Monitor que cuente los archivos del lote, incluidos los `.pendiente`, y
   las filas de `llm_spend`. Al acabar, comitear primero los tres informes (`eval` cancela con archivos sin seguimiento).
-- **Lectura, en este orden:** embudo de réplicas (validez), `articulo-casos.py`, `disparos-hecho.ts`, `p0-historial.py`,
+- **Lectura, en este orden:** embudo de réplicas (validez), `disparos-hecho.ts` guardado en un archivo, `firma-hecho.py` con ese archivo
+  (`python3 -IB docs/evidencia/2026-12-18-lectores/a2d-hecho/firma-hecho.py <disparos.json> <informes...>`), `articulo-casos.py`
+  (si aborta, «Si `articulo-casos.py` aborta»), `p0-historial.py`,
   `retiradas-terna.py` y `formula-premisa.py` (descriptivos) y la guarda del diff. Consultar al advisor antes de interpretar.
 - **Descriptivo:** el criterio acumulado (las tres réplicas por encima de 48) y la cobertura junto a las citas correctas, las
   abstenciones indebidas, los P0 y los errores técnicos.

@@ -1249,3 +1249,8 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Revisión:** nj-calidad, dos pasadas. La primera dio 3 P2, que corrigió el autor; la segunda, «apta para comitear y lanzar»,
   con 4 P3 menores. Dirección pasó 872/872 pruebas de pipeline, `tsc` 0 y `hecho-veredicto` 2/2; los disparos aparecen solo en
   `sin-et-acta` y `sin-lsc-firma`.
+- **Enmienda antes de datos (18/12):** la regla pasa a `4e3db9598d91ba3b2907259ee8470ce03f87a9e202ff3b0273ddfedf48d8b52d`, con
+  el lector `firma-hecho.py` (`1e98d026…`) y su prueba. Cierra los P2 de nj-auditoria (AUD-DIR-TERNA1): la terna conjunta es una
+  excepción a D34 que concede el propietario (`evt_0860fd17d2e34c9883f1`); la firma de HECHOPREGUNTA en 2 de 3 la lee un lector
+  sellado; se lanza con la cola vacía y la carga registrada. Estaba mal que el informe no guardara el mensaje: sí guarda `text`
+  (`eval/run.ts:574`). nj-calidad: «apta para comitear y lanzar», con 4 P3.
