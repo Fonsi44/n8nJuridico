@@ -10,6 +10,7 @@ import { BudgetExceededError, LlmRefusalError, LlmUnavailableError, type ChatMsg
 import { SourceUnavailableError, type SourceConnector } from '../sources/types';
 import type { EmitirEventoPipeline, FinalAnswer, Intento, MotivoAbstencion, ProgressEvent, RunQuestion, Turno } from './contrato';
 import { comprobarImplicacion } from './implicacion';
+import { corregirConfirmaciones } from './premisa';
 import { defaultPlan, historialParaPlan, parsePlan, PLAN_JSON_SCHEMA, validarFechaDelPlan, type SearchPlan } from './plan';
 import { PLANNER_SYSTEM, WRITER_SYSTEM, writerUserMessage } from './prompts';
 import { crearCanalRetiradas, type ColectorRetiradas } from './retiradas';
@@ -457,7 +458,7 @@ export async function runQuestion(
     const audit = await auditarRespuesta(draft, plan.standaloneQuestion, evidence, deps, emit, colector);
     if ('kind' in audit) return abstain(state, 'llm_no_disponible', 'La comprobación de implicación devolvió una salida inválida.');
     if (audit.abstain) return abstenerPorAuditoria(state, colector);
-    return answer(audit, evidence);
+    return answer(corregirConfirmaciones(q.question, audit), evidence);
   } catch (error) {
     return abstainOnError(error, state, colector);
   }

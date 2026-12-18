@@ -37,13 +37,13 @@ function plan(standaloneQuestion: string, refDate: string): SearchPlan {
 }
 
 /** Un planificador honrado: solo puede usar lo que el pipeline le enseña. */
-function ensayar(planificar: (visto: string) => SearchPlan, opciones: Partial<RunDeps> = {}) {
+function ensayar(planificar: (visto: string) => SearchPlan, opciones: Partial<RunDeps> = {}, borrador = cita) {
   const llamadas: Vista[] = [];
   const llm = createFakeProvider((request) => {
     llamadas.push(request);
     const visto = request.messages.map(({ content }) => content).join('\n');
     if (request.system === PLANNER_SYSTEM) return JSON.stringify(planificar(visto));
-    return cita;
+    return borrador;
   });
   const deps: RunDeps = { llm, connectors: [boe], today: () => today, failedRatioThreshold: 0.3, maxEvidence: 8, ...opciones };
   const vistoPor = (system: string) => llamadas.filter(l => l.system === system).map(l => l.messages.map(m => m.content).join('\n'));
@@ -73,4 +73,20 @@ test('#0328 una negación del usuario tras el carácter 2000 llega al planificad
 
   await runQuestion({ question: '¿Y el plazo mínimo?', history }, deps, emit);
   expect(vistoPor(PLANNER_SYSTEM)[0]).toContain(negacion);
+});
+
+test('#0331 el chat no confirma una premisa cuya cifra contradice su cita: quita solo el marcador', async () => {
+  const question = '¿Es cierto que el plazo mínimo del alquiler de vivienda es de diez años?';
+  const borrador = `Sí, la premisa es correcta: ${cita.charAt(0).toLowerCase()}${cita.slice(1)}`;
+  const { deps, emit } = ensayar(() => plan(question, today), {}, borrador);
+
+  expect(await runQuestion({ question, history: [] }, deps, emit)).toMatchObject({ kind: 'answer', text: cita });
+});
+
+test('#0331 una confirmación cuya cifra coincide con la cita se conserva', async () => {
+  const question = '¿Es cierto que el plazo mínimo del alquiler de vivienda es de cinco años?';
+  const borrador = `Sí, la premisa es correcta: ${cita.charAt(0).toLowerCase()}${cita.slice(1)}`;
+  const { deps, emit } = ensayar(() => plan(question, today), {}, borrador);
+
+  expect(await runQuestion({ question, history: [] }, deps, emit)).toMatchObject({ kind: 'answer', text: borrador });
 });
