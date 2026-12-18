@@ -14,8 +14,10 @@ type Clase =
   | 'c_marcador_equivocado' // la cita es literal en otra evidencia, no en la de su marcador
   | 'd_cita_suelta' // hay una cita después del último marcador
   | 'e_no_figura' // la cita no es literal en ningún texto suministrado ni en sus otras versiones
-  | 'f_mayusculas' // la cita solo es literal sin distinguir mayúsculas
+  | 'f_mayusculas' // la cita solo es literal sin distinguir mayúsculas, en la evidencia de su marcador
+  | 'fc_marcador_y_mayusculas' // sin distinguir mayúsculas, solo casa en otra evidencia
   | 'g_encabezado' // la cita copia el encabezado de la evidencia, que no es texto citable
+  | 'm_marcador' // sin numeración conocida: todas las citas son literales en algún pasaje; falla el marcador o una cita suelta
   | 'no_reproduce'; // el cotejo de la auditoría no da cita_no_literal con estos textos
 type Clasificacion = { clase: Clase; cita?: string; refs?: string[]; en?: string[] };
 
@@ -23,20 +25,40 @@ function literal(cita: string, texto: string | undefined): boolean {
   return texto !== undefined && verifyQuote(cita, texto).ok;
 }
 
+/** Causa de una cita que no es literal en ningún pasaje. Con refs distingue si las mayúsculas casan en su marcador. */
+function sinCoincidenciaExacta(cita: string, fuentes: readonly Fuente[], refs?: string[]): Clasificacion {
+  const conRefs = refs ? { refs } : {};
+  const otraVersion = fuentes.filter(f => f.otrasVersiones.some(t => literal(cita, t))).map(f => f.ref);
+  if (otraVersion.length > 0) return { clase: 'a_otra_version', cita, ...conRefs, en: otraVersion };
+  const sinMayusculas = fuentes.filter(f => literal(cita.toLowerCase(), f.texto.toLowerCase())).map(f => f.ref);
+  const propias = refs ? sinMayusculas.filter(ref => refs.includes(ref)) : sinMayusculas;
+  if (propias.length > 0) return { clase: 'f_mayusculas', cita, ...conRefs, en: propias };
+  if (sinMayusculas.length > 0) return { clase: 'fc_marcador_y_mayusculas', cita, ...conRefs, en: sinMayusculas };
+  // writerUserMessage antepone «…, versión vigente desde AAAA-MM-DD, URL» al texto de cada evidencia.
+  if (/versión vigente desde \d{4}-\d{2}-\d{2}/u.test(cita)) return { clase: 'g_encabezado', cita, ...conRefs };
+  return { clase: 'e_no_figura', cita, ...conRefs };
+}
+
 function clasificarGrupo(citas: string[], refs: string[], porRef: ReadonlyMap<string, Fuente>, fuentes: readonly Fuente[]): Clasificacion {
   for (const cita of citas) {
     if (refs.some(ref => literal(cita, porRef.get(ref)?.texto))) continue;
     const enOtras = fuentes.filter(f => !refs.includes(f.ref) && literal(cita, f.texto)).map(f => f.ref);
     if (enOtras.length > 0) return { clase: 'c_marcador_equivocado', cita, refs, en: enOtras };
-    const otraVersion = fuentes.filter(f => f.otrasVersiones.some(t => literal(cita, t))).map(f => f.ref);
-    if (otraVersion.length > 0) return { clase: 'a_otra_version', cita, refs, en: otraVersion };
-    const sinMayusculas = fuentes.filter(f => literal(cita.toLowerCase(), f.texto.toLowerCase())).map(f => f.ref);
-    if (sinMayusculas.length > 0) return { clase: 'f_mayusculas', cita, refs, en: sinMayusculas };
-    // writerUserMessage antepone «…, versión vigente desde AAAA-MM-DD, URL» al texto de cada evidencia.
-    if (/versión vigente desde \d{4}-\d{2}-\d{2}/u.test(cita)) return { clase: 'g_encabezado', cita, refs };
-    return { clase: 'e_no_figura', cita, refs };
+    return sinCoincidenciaExacta(cita, fuentes, refs);
   }
   return { clase: 'b_marcador_sin_cita', refs };
+}
+
+/**
+ * Con el verificador activo, E1…En numeran su selección, que el informe no guarda: se ignora el marcador.
+ * La primera cita que no es literal en ningún pasaje decide; si todas lo son, la causa es del marcador (m).
+ */
+export function clasificarSinNumeracion(linea: string, fuentes: readonly Fuente[]): Clasificacion {
+  for (const cita of vincularCitas(linea).grupos.flatMap(({ citas }) => citas ?? [])) {
+    if (fuentes.some(f => literal(cita, f.texto))) continue;
+    return sinCoincidenciaExacta(cita, fuentes);
+  }
+  return { clase: 'm_marcador' };
 }
 
 /** Repite el orden de la auditoría tras la vigencia: el primer grupo que falla decide y después la cita suelta. */
@@ -90,7 +112,7 @@ type Respuesta = {
   caseId: string; versionesPrevias?: Previa[];
   diagnosticoAuditoria?: { lineasRetiradas?: Linea[] };
 };
-export type Informe = { lote: string; replica: number; respuestas: Respuesta[] };
+export type Informe = { lote: string; replica: number; verificador?: boolean; respuestas: Respuesta[] };
 
 type Fila = Linea & Partial<Clasificacion | { clase: 'no_reconstruible' }>
   & { lote: string; replica: number; caseId: string; breves?: ReturnType<typeof citasBreves> };
@@ -100,7 +122,9 @@ function filasDeRespuesta(informe: Informe, r: Respuesta, lineas: readonly Linea
     const base = { lote: informe.lote, replica: informe.replica, caseId: r.caseId, motivo, texto };
     if (motivo === 'cita_corta') return { ...base, breves: citasBreves(texto) };
     if (motivo !== 'cita_no_literal') return base;
-    return { ...base, ...(fuentes ? clasificarCitaNoLiteral(texto, fuentes) : { clase: 'no_reconstruible' as const }) };
+    if (!fuentes) return { ...base, clase: 'no_reconstruible' as const };
+    const clasificar = informe.verificador === true ? clasificarSinNumeracion : clasificarCitaNoLiteral;
+    return { ...base, ...clasificar(texto, fuentes) };
   });
 }
 
@@ -113,14 +137,30 @@ function contar(filas: readonly Fila[]) {
   return recuento;
 }
 
+const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+function replicaValida(x: unknown): x is { replica: number; casos: Record<string, { etapa: string }> } {
+  return esObjeto(x) && Number.isInteger(x.replica) && esObjeto(x.casos)
+    && Object.values(x.casos).every(c => esObjeto(c) && typeof c.etapa === 'string');
+}
+
+/** Réplica y caso de las abstenciones que retiradas-terna.py atribuye a la auditoría, como «réplica|caseId». */
+export function atribuidas(salida: unknown): Set<string> {
+  const replicas = esObjeto(salida) ? salida.replicas : undefined;
+  if (!Array.isArray(replicas) || !replicas.every(replicaValida)) throw new Error('salida de retiradas-terna.py mal formada');
+  return new Set(replicas.flatMap(({ replica, casos }) =>
+    Object.entries(casos).flatMap(([caseId, { etapa }]) => (etapa === 'auditoria' ? [`${replica}|${caseId}`] : []))));
+}
+
 export type LeerVersiones = (previas: readonly Previa[]) => Promise<ReadonlyMap<string, readonly string[]>>;
 
-export async function clasificarInformes(informes: readonly Informe[], leer: LeerVersiones) {
+/** Con filtro, solo las respuestas cuya «réplica|caseId» figura en él; sin filtro, todas las que traen textos. */
+export async function clasificarInformes(informes: readonly Informe[], leer: LeerVersiones, filtro?: ReadonlySet<string>) {
   const filas: Fila[] = [];
   for (const informe of informes) {
     for (const r of informe.respuestas) {
       const lineas = r.diagnosticoAuditoria?.lineasRetiradas;
-      if (!lineas) continue;
+      if (!lineas || filtro?.has(`${informe.replica}|${r.caseId}`) === false) continue;
       const previas = r.versionesPrevias ?? [];
       filas.push(...filasDeRespuesta(informe, r, lineas, reconstruirFuentes(previas, await leer(previas))));
     }

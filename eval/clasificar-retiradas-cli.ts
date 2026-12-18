@@ -1,14 +1,19 @@
 // NUEVO-PORQUE: orden de eval/clasificar-retiradas.ts; solo E/S: lee informes y la caché local y escribe JSON.
-// Uso: pnpm exec tsx --env-file-if-exists=.env.local eval/clasificar-retiradas-cli.ts <informe.json>…
+// Uso: pnpm exec tsx --env-file-if-exists=.env.local eval/clasificar-retiradas-cli.ts [--atribuidas <salida.json>] <informe.json>…
+// --atribuidas recibe la salida JSON de retiradas-terna.py y limita el recuento a las abstenciones que atribuye.
+// Con el verificador activo, «en» da posiciones de versionesPrevias (E1 = primera), no los marcadores del redactor.
 // Lee de la caché local (DATABASE_URL) el texto de cada pasaje; la huellaPasaje del informe decide la versión.
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { clasificarInformes, clave, type Informe, type Previa } from './clasificar-retiradas';
+import { atribuidas, clasificarInformes, clave, type Informe, type Previa } from './clasificar-retiradas';
 
 const cliente = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await cliente.connect();
 try {
-  const informes = await Promise.all(process.argv.slice(2).map(async ruta => JSON.parse(await readFile(ruta, 'utf8')) as Informe));
+  const argumentos = process.argv.slice(2);
+  const conFiltro = argumentos[0] === '--atribuidas';
+  const filtro = conFiltro ? atribuidas(JSON.parse(await readFile(argumentos[1] ?? '', 'utf8'))) : undefined;
+  const informes = await Promise.all(argumentos.slice(conFiltro ? 2 : 0).map(async ruta => JSON.parse(await readFile(ruta, 'utf8')) as Informe));
   const leer = async (previas: readonly Previa[]) => {
     const versiones = new Map<string, string[]>();
     for (const previa of previas) {
@@ -18,7 +23,7 @@ try {
     }
     return versiones;
   };
-  console.log(JSON.stringify(await clasificarInformes(informes, leer), null, 2));
+  console.log(JSON.stringify(await clasificarInformes(informes, leer, filtro), null, 2));
 } finally {
   await cliente.end();
 }
