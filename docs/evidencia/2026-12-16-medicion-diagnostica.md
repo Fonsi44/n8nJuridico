@@ -909,12 +909,13 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   - Coste: 0,566 €.
   - Todas las respuestas con candidatas traen `planEfectivo`: 103, 102 y 103. Hay `lineasRetiradas` en 3, 8 y 4
     respuestas.
-- **Duración: 2 h 10 min**, frente a unos 35 min de las ternas anteriores.
-  - Seis respuestas tardaron entre 905 y 1667 s, cuando el máximo en `b64091cb` y `05cb1c0f` era 21 s. Entre las 12:06 y
-    las 14:12 quedaron 9 reservas de gasto retenidas.
-  - Encaja con llamadas sin respuesta que esperan el timeout por defecto de la SDK (600 000 ms) y se reintentan en el
-    proveedor. Esos reintentos no cuentan en `reintentos` del informe.
-  - El chat real esperaría igual: es un defecto de producto. Las 9 reservas no se borran a mano (D3).
+- **Duración: 2 h 10 min**, frente a unos 35 min de las ternas anteriores. **La causa fue el reposo del Mac** con la
+  tapa cerrada: `pmset` registra «Clamshell Sleep» a las 12:06:23 y, después, reposos de mantenimiento de 900 s. Los
+  huecos de `llm_spend` coinciden con ellos.
+  - Esta línea atribuía la duración al timeout de 600 s de la SDK, y era incorrecto (revisora,
+    `20261218-1450`): no hubo errores técnicos ni reintentos.
+  - La terna es válida, pero las duraciones de r1 no miden la latencia.
+  - Las ternas se lanzan desde ahora con `caffeinate -s` y la tapa abierta.
 - **Guarda: pasa**
   - De los 47 estables no se pierde ninguno. Cinco quedan en 2 de 3: `lit-et-parcial`, `lit-lpac-dias`,
     `lit-lsc-onerosidad`, `turn-lau-llaves` y `turn-lgt-comienzo`.
