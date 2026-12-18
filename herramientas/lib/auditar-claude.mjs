@@ -227,7 +227,8 @@ Formato obligatorio, además de tu explicación:
 - una línea exacta «COMMIT <sha7> revisado» por cada commit del tramo;
 - una línea por hallazgo, exacta: «- P<n> | <sha7> | <archivo:línea> | <resumen en una línea>».
 Cada hallazgo va en esa forma y solo en ella; el recuento del VEREDICTO debe casar con esas líneas. No escribas P1, P2
-ni P3 en ninguna otra línea (ni en negrita, ni numerados, ni en la explicación): la auditoría fallaría. Ejemplo:
+ni P3 en ninguna otra línea (ni en negrita, ni numerados, ni en la explicación): la auditoría fallaría. Cita cada
+commit por su sha7 y, si un commit nombra niveles o tarjetas como «P2-1» o «P1-SSOC», descríbelos con palabras. Ejemplo:
 COMMIT 1a2b3c4 revisado
 COMMIT 5d6e7f8 revisado
 - P2 | 5d6e7f8 | src/pipeline/run.ts:92 | el corte de turnos se repite en dos módulos
@@ -238,7 +239,10 @@ Si un anexo empieza por «Archivos de datos no leídos», esos archivos no se te
 const LINEA_COMMIT = /^COMMIT ([0-9a-f]{7,40}) revisado$/;
 const LINEA_HALLAZGO = /^- (P[123]) \| ([0-9a-f]{7,40}) \| ([^|]+?) \| (\S.*)$/;
 // Cualquier línea que nombre un nivel es un hallazgo y debe tener la forma exacta; si no, falla cerrado (P1-1, 18/12).
-const NOMBRA_NIVEL = /\bP[123]\b/;
+// Se busca sobre la línea plegada: NFKC (pliega «Ｐ») y las p cirílicas y griegas, que NFKC no pliega. «P 1», «P-1» y
+// «p1» también nombran un nivel; «app1» o «p10», no. Las fronteras son Unicode: \b de JS solo conoce ASCII (18/12).
+const NOMBRA_NIVEL = /(?<![\p{L}\p{N}_])p\s*-?\s*[123](?![\p{L}\p{N}_])/iu;
+const plegar = (linea) => linea.normalize("NFKC").replace(/[РрΡρ]/gu, "p");
 const ES_VEREDICTO = /^VEREDICTO: P1=\d+ P2=\d+ P3=\d+$/;
 // Ruta relativa con línea o rango opcional: nunca empieza por «-» (sería una opción para pjm) ni sube con «..».
 const UBICACION = /^(?!-)(?!.*\.\.)[\w./-]+(?::\d+(?:-\d+)?)?$/;
@@ -252,6 +256,7 @@ export function leerDictamen(texto, commits) {
   const veredicto = leerVeredicto(texto);
   if (!veredicto.valido) return fallo("sin veredicto en la última línea");
   const lineas = texto.split("\n").map((linea) => linea.trim());
+  if (lineas.filter((linea) => /^veredicto/i.test(plegar(linea))).length !== 1) return fallo("hay más de una línea VEREDICTO");
   const del = (corto) => commits.filter((sha) => sha.startsWith(corto));
   const revisados = new Set(lineas.flatMap((linea) => {
     const m = LINEA_COMMIT.exec(linea);
@@ -260,7 +265,7 @@ export function leerDictamen(texto, commits) {
   const faltan = commits.filter((sha) => !revisados.has(sha));
   if (faltan.length) return fallo(`sin «COMMIT … revisado» para ${faltan.map((sha) => sha.slice(0, 7)).join(", ")}`);
   const hallazgos = [];
-  for (const linea of lineas.filter((l) => NOMBRA_NIVEL.test(l) && !ES_VEREDICTO.test(l))) {
+  for (const linea of lineas.filter((l) => NOMBRA_NIVEL.test(plegar(l)) && !ES_VEREDICTO.test(l))) {
     const m = LINEA_HALLAZGO.exec(linea);
     if (!m) return fallo(`hallazgo mal formado: ${linea.slice(0, 120)}`);
     if (!UBICACION.test(m[3].trim())) return fallo(`ubicación no válida: ${m[3].trim()}`);

@@ -26,8 +26,12 @@ día lo que Claude decide e implementa, con la regla de D33 (la marca avanza si 
    - Sale con 1 si el dictamen no vale o tiene un P1, y con 2 si hay un `integrar` en curso.
 2. **Formato del dictamen.** Una línea `COMMIT <sha7> revisado` por commit del tramo y una línea
    `- P<n> | <sha7> | <archivo:línea> | <resumen>` por hallazgo, más el `VEREDICTO` final. Falla cerrado si falta un
-   commit, si el recuento no casa con el `VEREDICTO` o si cualquier otra línea nombra P1, P2 o P3 («Hallazgo P1:»,
-   «**P1**», «1. P1»…). La ubicación debe ser una ruta con línea opcional que no empiece por «-».
+   commit, si el recuento no casa con el `VEREDICTO`, si hay más de una línea `VEREDICTO` o si cualquier otra línea
+   nombra un nivel: «Hallazgo P1:», «**P1**», «1. P1», «p1», «P 1», «P-1», «Ｐ1» o «Р1» cirílica (se pliega con NFKC
+   y las p cirílicas y griegas). La ubicación debe ser una ruta con línea opcional que no empiece por «-».
+   - **Riesgo que queda.** Un P1 descrito sin nombrar el nivel («nivel uno», «grave») o con un homógrafo fuera del
+     mapa no lo atrapa ningún analizador de texto. Y un dictamen que cite una tarjeta como «P1-SSOC» falla cerrado,
+     aunque no haya P1: la instrucción pide citar por sha7 (9 de los 79 pendientes del 18/12 nombran un nivel).
 3. **`avanzar --dictamen <ruta.json>`** lo ejecuta el coordinador.
    - Comprueba que el tramo empieza en la marca actual, que su final es antecesor de HEAD, que cubre todos los
      pendientes hasta él, que el texto casa con su huella, que Opus consta en `modelUsage` y que no hay ningún P1.
