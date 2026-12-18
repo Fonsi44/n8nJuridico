@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "desde": "cc6aab5d72aa8856b5d4c133026c17ca15dd5191",
+  "hasta": "38a63ab82549a1d95d00d6af1fd9113e1076e545",
+  "head": "db812915d44a5ef3244d67680f060fe14d1ef1bc",
+  "commits": [
+    "38a63ab82549a1d95d00d6af1fd9113e1076e545"
+  ],
+  "arreglos": [],
+  "noLeidos": {},
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 12,
+      "outputTokens": 2078,
+      "cacheReadInputTokens": 52926,
+      "cacheCreationInputTokens": 6243,
+      "webSearchRequests": 0,
+      "costUSD": 0.1021372,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 497,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 6243,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "45ffbe79d8d067710e37f7538c01d4d7b07777e576a633aeba7ab43d1709beee",
+  "motivo": null,
+  "registradas": []
+}
