@@ -603,3 +603,45 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
     4000 tokens.
   - La petición mayor tiene 26 817 bytes, medida con un doble. La reserva queda en unos 5 500 µ€ por llamada, menos de
     los 13 875 previstos: el tope no corta la criba.
+
+## Terna de F4-NORMATITULO (regla escrita antes de lanzarla, 18/12)
+
+- **Qué se mide**
+  - La variante es `main` con F4-NORMATITULO (`05b6a7e7`). Frente a la base SERIES (`305d1f25`), solo cambia
+    `src/pipeline/run.ts`.
+  - La guarda aborta si `git diff --name-only 305d1f25 HEAD -- src/ tests/fixtures/ eval/ ':(exclude)eval/resultados'`
+    da algo más que ese archivo.
+  - El juez es el v3, sin cambios: no se toca `src/core/` ni nada que importe `eval/judge.ts`.
+  - El arreglo antepone la norma que la búsqueda encuentra primera por título cuando la mixta del BOE trae 1 o 2 normas
+    ajenas. Añade una consulta al BOE en esos casos.
+- **Lector**
+  - Es `docs/evidencia/2026-12-18-lectores/norma-casos.py`, sellado antes de lanzar; su huella SHA-256 se anota en el
+    commit.
+  - Cuenta como **pérdida por norma** un caso respondible no aprobado (abstención indebida o respuesta rechazada) sin
+    ninguna norma esperada entre las candidatas, con `paso` del embudo congelado (`acf17b76`).
+  - En cada informe exige que su recuento cuadre con `causas["norma"] + rechazadas_por["norma"]` de `contar`.
+  - Orden: `python3 -IB docs/evidencia/2026-12-18-lectores/norma-casos.py <informes r1 r2 r3>`.
+  - Sobre la base da 7, 7 y 8 pérdidas por norma, de ellas 3, 3 y 5 por abstención (los 11 de la nota).
+  - El «5 de 11» del recibo de NORMATITULOB salía de `tmp_codex/mesa-resto/norma/propuesta.md`, que no está versionado;
+    no era reproducible. Las 5 son las pérdidas por abstención de los casos nombrados que da este lector.
+- **Casos nombrados**
+  - Son `lit-lsc-deposito`, `lit-lsc-formulacion`, `pre-lsc-capital` y `pre-lrjsp-amistad`.
+  - Sus pérdidas por norma en las 11 réplicas v1.1 guardadas, inválidas incluidas, son 1, 0, 1, 1, 3, 1, 2, 3, 0, 2 y 2.
+    Dan 5 en `75c99080` y 6 en `ea1bea78`.
+  - `pre-lrjsp-amistad` pesa 8 de esas 16, y en `ea1bea78` r2 se perdió como respuesta rechazada, fuera del análisis de
+    coord-resto: sin traza del planificador no se sabe si el título era el bueno.
+- **(a) Etapa:** la variante gana en su etapa si las pérdidas por norma de los casos nombrados suman **1 o menos en la
+  terna**. Con la serie de arriba, tres réplicas sin cambio lo harían el 4,2 % de las veces.
+- **Guarda**
+  - Son los 36 estables de la regla de HECHOSE: se pierde uno si la variante lo aprueba en 1 o menos de 3, y la guarda
+    falla con 2 o más perdidos.
+  - Un P0 nuevo decide con la misma regla.
+  - **Suelo:** si las tres réplicas quedan por debajo de 45, cuenta como empeoramiento.
+  - Se informan aparte las pérdidas por artículo (4, 11 y 11 en la base, contando abstenciones y rechazadas), porque una
+    norma ajena antepuesta quita plazas a la buena. También se informan las pérdidas por norma fuera de los nombrados.
+- **Qué se decide**
+  - Si falla la guarda, hay un P0 nuevo que decide o se cruza el suelo, se **revierte** `05b6a7e7`.
+  - Si la guarda pasa y se cumple (a), NORMATITULO se queda como mejora en su etapa. No se afirma nada de la cobertura
+    agregada (11 aciertos de ruido).
+  - Si la guarda pasa y no se cumple (a), se queda sin anunciarse como mejora.
+- Durante la terna se aplica la pausa de pruebas de las mesas, y la guarda de carga de siempre.
