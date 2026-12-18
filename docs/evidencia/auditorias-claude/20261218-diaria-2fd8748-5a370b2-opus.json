@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "desde": "2fd874858fd9c08f9a9d26c038869d570f60322b",
+  "hasta": "5a370b26efb06295b3ace84f03fd11b2fa20f08f",
+  "head": "86802f59a84f44fdb15edd038d49d152e4504d2c",
+  "commits": [
+    "fbafb87009ce51c2b09cc1dbdc1475a1c24c3a49",
+    "e8b04c7f02e2e1060a538a8f494a2d981a7f40a9",
+    "3d26ce5d83f31b409634b34bc80e1a434daf3dae",
+    "52e565c82d1e05e8e9bd1fc90699d940fabefaa3",
+    "16c0dcac6af7bb0f621651aa210e0372183da603",
+    "1466160e5a59e13bbcf1a137b31d37c1c3ddf258",
+    "7e20835562ff93823a7cf530ca33575e1112c2af",
+    "a25103a26810bd0bd588f0a9d561b79ca43a9882",
+    "bef23c1b73572585800a87c0594061095d7409ba",
+    "a50bf83125147e5acb3b8a3d51a332f3f82b6f88",
+    "bc9baa897689e24b43e14a30670611ac4234d1f8",
+    "ee66103e6cfdb844d73872a2d33fdf74e22c44e4",
+    "3f6fc08c16d8bbac41f53e9965ffc1595bcb6dbe",
+    "411c15d7595ba373541cb6b2dbc74d16496abddb",
+    "5a370b26efb06295b3ace84f03fd11b2fa20f08f"
+  ],
+  "arreglos": [],
+  "noLeidos": {
+    "3d26ce5d83f31b409634b34bc80e1a434daf3dae": [
+      "docs/encargos/RECIBOS/20261217_F4-CRIBAVERIF/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-CRIBAVERIF/codex_salida.log"
+    ],
+    "52e565c82d1e05e8e9bd1fc90699d940fabefaa3": [
+      "docs/encargos/RECIBOS/20261217_F4-NORMATITULO/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-NORMATITULO/codex_salida.log"
+    ],
+    "16c0dcac6af7bb0f621651aa210e0372183da603": [
+      "docs/encargos/RECIBOS/20261217_F4-CRIBAVERIFB/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-CRIBAVERIFB/codex_salida.log"
+    ],
+    "bef23c1b73572585800a87c0594061095d7409ba": [
+      "docs/encargos/RECIBOS/20261216_D1-PLANTILLASF/codex.diff",
+      "docs/encargos/RECIBOS/20261216_D1-PLANTILLASF/codex_salida.log",
+      "docs/encargos/RECIBOS/20261216_D3-ANTECEDENTES-BASEB/codex.diff",
+      "docs/encargos/RECIBOS/20261216_D3-ANTECEDENTES-BASEB/codex_salida.log",
+      "docs/encargos/RECIBOS/20261216_G-REGISTROSC/codex.diff",
+      "docs/encargos/RECIBOS/20261216_G-REGISTROSC/codex_salida.log",
+      "docs/encargos/RECIBOS/20261216_T49-INTEGRARF/codex.diff",
+      "docs/encargos/RECIBOS/20261216_T49-INTEGRARF/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-CRIBAVERIFC/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-CRIBAVERIFC/codex_salida.log",
+      "docs/encargos/RECIBOS/20261217_F4-NORMATITULOB/codex.diff",
+      "docs/encargos/RECIBOS/20261217_F4-NORMATITULOB/codex_salida.log"
+    ]
+  },
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 38,
+      "outputTokens": 19000,
+      "cacheReadInputTokens": 2775468,
+      "cacheCreationInputTokens": 209089,
+      "webSearchRequests": 0,
+      "costUSD": 2.6011776,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 12185,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 206829,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-fable-5-2": {
+      "inputTokens": 193598,
+      "outputTokens": 32284,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 2.840144,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "f2aa7d67bef0176b21cdf5a1aaed584b2c39190733e431d8ef97d2473cdacf46",
+  "motivo": null,
+  "registradas": [
+    "2a4ec3590b41318a",
+    "ed66d6ab2bd772cd",
+    "96d6f23f0d98f00a",
+    "c36b451552f801d7",
+    "c484fd945e32f0c5",
+    "1d7060ae3e245e78",
+    "89ba419921afa192",
+    "fc708ab631873ef8"
+  ],
+  "enCurso": null
+}

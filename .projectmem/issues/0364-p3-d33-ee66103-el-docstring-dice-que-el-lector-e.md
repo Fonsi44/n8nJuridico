@@ -1,0 +1,3 @@
+# #0364 P3 D33 ee66103: el docstring dice que el lector exige tres réplicas válidas, pero leer() no comprueba ni el número ni el campo valida (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 1d7060ae3e245e78]
+
+- 2026-12-18T16:35:48Z `issue`: P3 D33 ee66103: el docstring dice que el lector exige tres réplicas válidas, pero leer() no comprueba ni el número ni el campo valida (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 1d7060ae3e245e78] [docs/evidencia/2026-12-18-lectores/norma-casos.py:6]

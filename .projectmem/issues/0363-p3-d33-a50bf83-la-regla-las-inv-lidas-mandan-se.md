@@ -1,0 +1,3 @@
+# #0363 P3 D33 a50bf83: la regla «las inválidas mandan» se repite dos veces en la misma sección, que sigue fechada el 17/12 aunque se reescribió el 18/12 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 c484fd945e32f0c5]
+
+- 2026-12-18T16:35:48Z `issue`: P3 D33 a50bf83: la regla «las inválidas mandan» se repite dos veces en la misma sección, que sigue fechada el 17/12 aunque se reescribió el 18/12 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 c484fd945e32f0c5] [docs/evidencia/2026-12-16-medicion-diagnostica.md:575]

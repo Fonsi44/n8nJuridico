@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "desde": "5a370b26efb06295b3ace84f03fd11b2fa20f08f",
+  "hasta": "1992322e427124987318f2834dae5d57a41fb2da",
+  "head": "86802f59a84f44fdb15edd038d49d152e4504d2c",
+  "commits": [
+    "889d7af9f0e80024e17a3d62e35e091d32f8d3c5",
+    "e38dbea24ad77a3b1cd6e099f65746c65d84eed5",
+    "f77327e570f31e4cf5cd92627934582be6829f74",
+    "ab0d22fa9b5a0634bc980fb079d8ce23647783b6",
+    "2d3b781cdeea946e146daeda446b097ac6dab2e6",
+    "de69c39bc9a38207ea85f4382a1faf263c4cc095",
+    "59b66df985e6f5ef473a1e71d7a742a18cca6645",
+    "f7d678099f7f095d03473eb9eec199f10a977156",
+    "7a1696f28435e70ca430580ee486e953baca71da",
+    "3521fbbd901206ea102554e530ed51eae792db0b",
+    "7cf41835e0282c48305de6fb4a5fe2e40d4ff422",
+    "a6f0ff6d84ccfbde24eabef477bf89fbe06e813e",
+    "8ae383881bb4b4af721c5a2e8c0dce7ef2a8f5d3",
+    "25d468c3ebf237722b0dc9bfd6d42f5d6997c66d",
+    "1992322e427124987318f2834dae5d57a41fb2da"
+  ],
+  "arreglos": [],
+  "noLeidos": {
+    "59b66df985e6f5ef473a1e71d7a742a18cca6645": [
+      "eval/resultados/2026-12-18T08-37-16.596Z-b64091cb-c236-4ac9-a769-278568ba6dd8-r1.json",
+      "eval/resultados/2026-12-18T08-37-16.596Z-b64091cb-c236-4ac9-a769-278568ba6dd8-r2.json",
+      "eval/resultados/2026-12-18T08-37-16.596Z-b64091cb-c236-4ac9-a769-278568ba6dd8-r3.json"
+    ],
+    "f7d678099f7f095d03473eb9eec199f10a977156": [
+      "eval/resultados/2026-12-18T09-44-02.518Z-05cb1c0f-c5d7-441b-97e9-7940815ccf2d-r1.json",
+      "eval/resultados/2026-12-18T09-44-02.518Z-05cb1c0f-c5d7-441b-97e9-7940815ccf2d-r2.json",
+      "eval/resultados/2026-12-18T09-44-02.518Z-05cb1c0f-c5d7-441b-97e9-7940815ccf2d-r3.json"
+    ]
+  },
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 52,
+      "outputTokens": 17758,
+      "cacheReadInputTokens": 1474497,
+      "cacheCreationInputTokens": 86962,
+      "webSearchRequests": 0,
+      "costUSD": 1.3399243999999997,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 9215,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 84949,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-fable-5-2": {
+      "inputTokens": 76584,
+      "outputTokens": 17124,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 1.2976320000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "sha256Texto": "5286eaf1c1d52a856b042a328e3a2bd9dd7734fd72c799ef5dd2749846f9b5fb",
+  "motivo": null,
+  "registradas": [
+    "dde2b8109822f87b",
+    "db4a4460c57e0cd3",
+    "d4b28d97616aec49",
+    "5c7dc980b45cc954",
+    "c1ef859914a6a191"
+  ],
+  "enCurso": null
+}

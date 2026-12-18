@@ -1,0 +1,3 @@
+# #0360 P2 D33 3f6fc08: se concluye que el texto anterior no es el arreglo con un instrumento que, según la propia nota, no reproduce lo que recibe el pipeline (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 ed66d6ab2bd772cd]
+
+- 2026-12-18T16:35:47Z `issue`: P2 D33 3f6fc08: se concluye que el texto anterior no es el arreglo con un instrumento que, según la propia nota, no reproduce lo que recibe el pipeline (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 ed66d6ab2bd772cd] [docs/evidencia/2026-12-16-medicion-diagnostica.md:688]

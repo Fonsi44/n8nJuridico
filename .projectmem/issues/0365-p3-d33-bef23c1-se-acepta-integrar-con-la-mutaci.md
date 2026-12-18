@@ -1,0 +1,3 @@
+# #0365 P3 D33 bef23c1: se acepta integrar con la mutación que declara el autor, sin repetirla, en un commit que dice solo versionar recibos (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 89ba419921afa192]
+
+- 2026-12-18T16:35:48Z `issue`: P3 D33 bef23c1: se acepta integrar con la mutación que declara el autor, sin repetirla, en un commit que dice solo versionar recibos (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 89ba419921afa192] [docs/encargos/RECIBOS/20261217_F4-NORMATITULOB/REVISION.md:32]

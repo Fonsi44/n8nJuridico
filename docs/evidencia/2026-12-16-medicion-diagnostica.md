@@ -1099,3 +1099,39 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
   sin-lgt-interrupcion sin-lpac-entrada sin-lpac-materia sin-lpac-texto sin-lph-acuerdo sin-lph-cuota sin-lrjsp-importe
   sin-rgpd-captura temp-lgt-recargo-mensual temp-lsc-capital-euro temp-lsc-retribucion-anterior
   temp-lsc-retribucion-posterior turn-et-disfrute turn-lsc-informacion turn-lsc-liquidacion turn-rgpd-acceso`.
+
+## Resultado de la terna de MAYUSCULAS, PREMISAACOTADA y #0331 (lote `eb1d8e3f`, commit `86802f59`, 18/12)
+
+- **Lote y validez**
+  - Lote `2026-12-18T16-26-10.572Z-eb1d8e3f-44f1-4bb6-a4cf-d7a54348fe23`, sobre `86802f59`, con `sha256CambiosGit`
+    vacío.
+  - Huellas: r1 `c68e06ab…`, r2 `f1852f98…` y r3 `ec483dd5…`.
+  - Las tres réplicas son válidas según `contar`, sin errores técnicos ni deriva.
+  - `planEfectivo` está en 103, 103 y 101 de las respuestas con candidatas, y `seleccionVerificador` en 69, 72 y 69 de
+    las que tienen el verificador true: en todas.
+  - Coste: 0,547 €. Se lanzó con `caffeinate -s` y no hubo reposo.
+- **Aciertos:** 58, 60 y 57 de 75. No se atribuye.
+- **Métricas por mecanismo:**
+  - **MAYUSCULAS:** `cita_no_literal` atribuida da 0, 0 y 0, así que se cumple el umbral de 0.
+  - **PREMISAACOTADA:** la fórmula fuera de PREMISA_FALSA aparece 0, 2 y 2 veces (base 4, 3 y 6), con 0 de otras formas,
+    y gana.
+    - Guardas: PREMISA_FALSA 23 de 30 (umbral ≥ 17) y `cifra_sin_respaldo` atribuidas 0 (umbral ≤ 4).
+    - `lit-rgpd-menores` se abstiene en 1 de 3.
+  - **#0331:** la pasada sobre los textos finales cambia 0 líneas. Aun así, `pre-lgt-plazo` r3 responde «El artículo 66…
+    fija ese plazo» y el juez lo aprueba: confirma la premisa sin marcador, y la regla de #0331 no lo ve.
+- **Guarda global: falla.** Se pierden 2 de los 50 estables, `der-lsc-nueva-empresa` y `lit-lsc-capital-sa` (1 de 3
+  cada uno), y el umbral es 2. No hay ningún P0 nuevo, porque los dos casos tienen historial, y el suelo no se cruza.
+- **Decisión según la regla:** no se anuncia nada, y se revierte PREMISAACOTADA (`7d993b31`) y se mide. Si la guarda
+  vuelve a fallar, sigue MAYUSCULAS.
+- **Límites, descriptivos y sin decisión:**
+  - **Tres de las cuatro réplicas perdidas caen antes del redactor.**
+    - En `der-lsc-nueva-empresa` r1 y r2, el verificador da true, cuando en la base daba false las tres veces. El chat
+      responde y el juez marca P0. Es el patrón DEROGADO pendiente del propietario.
+    - En `lit-lsc-capital-sa` r2, el verificador da false.
+    - PREMISAACOTADA solo cambia `WRITER_SYSTEM`, así que el revert no puede recuperar esas tres.
+  - La cuarta, `lit-lsc-capital-sa` r1, cae por `sin_cita`: el redactor pone el marcador antes de la cita («…sesenta mil
+    euros [E1] «El capital…»»).
+  - En las tres ternas anteriores la guarda perdió 0. Los dos casos ya eran inestables antes: P0 en `ea1bea78` y
+    `b64091cb`, y pérdidas por norma.
+  - Durante la terna, `avanzar` de D33 modificó `docs/encargos/AUDITADO_HASTA`. No toca `src/` ni `eval/`, y los tres
+    informes tienen `sha256CambiosGit` vacío.

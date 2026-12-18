@@ -1,0 +1,3 @@
+# #0368 P3 D33 ab0d22f: el prompt repite en prosa la regla de cifras de src/core/audit.ts:28 y no coincide con ella, porque exige «escrita igual» y la auditoría equipara cuatro y 4 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-5a370b2-1992322-opus.md) [d33 db4a4460c57e0cd3]
+
+- 2026-12-18T16:42:16Z `issue`: P3 D33 ab0d22f: el prompt repite en prosa la regla de cifras de src/core/audit.ts:28 y no coincide con ella, porque exige «escrita igual» y la auditoría equipara cuatro y 4 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-5a370b2-1992322-opus.md) [d33 db4a4460c57e0cd3] [src/pipeline/prompts.ts:24]

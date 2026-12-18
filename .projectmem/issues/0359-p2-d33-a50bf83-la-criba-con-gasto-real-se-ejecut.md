@@ -1,0 +1,3 @@
+# #0359 P2 D33 a50bf83: la criba con gasto real se ejecuta desde la rama codex/f4-cribaverifb (285eae5f), no integrada, con proveedor y CLI fuera del alcance de los encargos, sin recibo y sin la puerta del 85 % (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 2a4ec3590b41318a]
+
+- 2026-12-18T16:35:47Z `issue`: P2 D33 a50bf83: la criba con gasto real se ejecuta desde la rama codex/f4-cribaverifb (285eae5f), no integrada, con proveedor y CLI fuera del alcance de los encargos, sin recibo y sin la puerta del 85 % (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-2fd8748-5a370b2-opus.md) [d33 2a4ec3590b41318a] [docs/evidencia/2026-12-16-medicion-diagnostica.md:578]

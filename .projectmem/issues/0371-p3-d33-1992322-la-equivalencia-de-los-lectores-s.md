@@ -1,0 +1,3 @@
+# #0371 P3 D33 1992322: la equivalencia de los lectores se prueba con tmp_codex/mesas-claude/chat-auditoria/lectores-lineas.py, que no existe y vive en una carpeta ignorada por git (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-5a370b2-1992322-opus.md) [d33 c1ef859914a6a191]
+
+- 2026-12-18T16:42:16Z `issue`: P3 D33 1992322: la equivalencia de los lectores se prueba con tmp_codex/mesas-claude/chat-auditoria/lectores-lineas.py, que no existe y vive en una carpeta ignorada por git (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261218-diaria-5a370b2-1992322-opus.md) [d33 c1ef859914a6a191] [eval/run.ts:698]
