@@ -21,7 +21,7 @@ coordinador.
 ## Cómo corre Claude
 
 - Con `claude -p` y el plan del propietario. Corre en una carpeta temporal fuera del repo, que lee con `--add-dir`,
-  así que no carga los ganchos del proyecto: el Stop de D33 no lo hace entrar en un bucle. Si `TMPDIR` cae dentro
+  así que no carga los ganchos del proyecto: el Stop de D33 (retirado el 18/12) no lo hacía entrar en un bucle. Si `TMPDIR` cae dentro
   del repo (Codex usa `tmp_codex`), pasa a `~/.cache/n8njuridico`; si ninguno está fuera, falla (A16-06). «Dentro» se decide por componentes de ruta, no por prefijo:
   `..datos` dentro del repo sigue dentro.
 - Herramientas: lectura, `git -C <repo> show|log|diff`, `rg` y subagentes. Edit, Write y NotebookEdit están

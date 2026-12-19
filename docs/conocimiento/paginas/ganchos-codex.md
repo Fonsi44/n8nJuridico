@@ -36,7 +36,7 @@ como `Bash` con `tool_input: {command}` y acepta `permissionDecision: "deny"` co
   `lanzar` copia la configuración de main al worktree con `skip-worktree` (`sincronizarConfigCodex`) e `integrar` la
   devuelve a la versión comiteada antes de rebasar (`restaurarConfigCodex`): sin eso, el rebase fallaba.
 - **Lo que no se aplica a Codex.** La cola por gancho y `run_in_background` para `lanzar` no existen en Codex: con
-  ellas el coordinador no podría lanzar. D32 tampoco, porque Codex no tiene advisor. Tampoco el Stop de D33.
+  ellas el coordinador no podría lanzar. D32 tampoco, porque Codex no tiene advisor. Tampoco el Stop de D33 (retirado el 18/12).
   La cola, el 85 % y la verificación siguen en `codex.mjs` y en lefthook, que valen para cualquiera.
 
 ## Límites comprobados y pendientes
