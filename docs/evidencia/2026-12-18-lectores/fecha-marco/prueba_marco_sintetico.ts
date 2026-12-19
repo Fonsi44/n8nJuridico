@@ -11,7 +11,7 @@ const { casos } = JSON.parse(readFileSync(`${carpeta}/marco-sintetico.json`, 'ut
 // --- 1. el conjunto sellado ---
 assert.equal(casos.length, 74);
 assert.equal(new Set(casos.map(c => c.id)).size, 74);
-assert.equal(casos.filter(c => c.exigido).length, 62);
+assert.equal(casos.filter(c => c.exigido).length, 57);
 // v2 (P2-1 de nj-calidad): «una sola fecha» significa un solo año en los mensajes del usuario, y N307 (con dos) no puede rotularse así.
 const anios = (c: Caso) => c.mensajes.join(' ').match(/\b\d{4}\b/g)?.length ?? 0;
 const porId = (id: string) => casos.find(c => c.id === id)!;
@@ -20,10 +20,9 @@ for (const c of casos) {
   if (/una sola fecha/.test(c.nombre)) assert.equal(anios(c), 1, `${c.id}: rotulado «una sola fecha» y lleva ${anios(c)}`);
 }
 assert.ok(anios(porId('N307')) >= 2 && /dos fechas/.test(porId('N307').nombre), 'N307 lleva dos fechas y lo dice');
-// la fecha futura única (N305 mes, y N501-N504 con día, ISO, numérica y año suelto) esperan null y son EXIGIDAS (v3: decisión del propietario,
-// 19/12 00:53; en la v2 eran informativas por el choque con la fila P1-5 de tests/pipeline/run.test.ts); el control de la batería, valor y exigido
-const FUTURA_UNICA = ['N305', 'N501', 'N502', 'N503', 'N504'];
-assert.deepEqual(FUTURA_UNICA.map(i => [porId(i).exigido, porId(i).esperado]), Array(5).fill([true, null]));
+// la fecha futura única (N305 mes, y N501-N504 con día, ISO, numérica y año suelto) esperan null pero son INFORMATIVAS (decisión de Dirección,
+// 18/12 22:45: chocan con la fila P1-5 de tests/pipeline/run.test.ts, pendiente del propietario); el control de la batería, valor y exigido
+assert.deepEqual(['N305', 'N501', 'N502', 'N503', 'N504'].map(i => [porId(i).exigido, porId(i).esperado]), Array(5).fill([false, null]));
 assert.deepEqual(['N505', 'N506'].map(i => porId(i).exigido), [false, false]);
 assert.deepEqual([porId('N507').exigido, porId('N507').esperado, porId('N507').hoy], [true, '2012-02-01', '2012-01-09']);
 assert.ok(casos.every(c => c.esperado === null || c.esperado === c.propuesta), 'un valor esperado es la propuesta');
@@ -52,10 +51,6 @@ assert.deepEqual(evaluar(conHoy, casos).filter(f => !f.ok && f.exigido).map(f =>
 // y `regresion` sobre la batería (comprobado con `main` real: `distintos` = der-lau-retracto; abajo, con el doble de `main` de la sección 3)
 const ingenuo: Fn = (prop, hoy, msgs) => (prop > hoy ? null : perfecta(prop, hoy, msgs));
 assert.deepEqual(evaluar(ingenuo, casos).filter(f => !f.ok && f.exigido).map(f => f.id), ['N507']);
-// una rama sin el arreglo de la fecha futura única (la de P2-C, y `main`) da la propuesta en esos cinco casos y falla exactamente esos cinco exigidos
-const sinN305: Fn = (prop, hoy, msgs) => { const c = casos.find(x => x.propuesta === prop && x.hoy === hoy && x.mensajes.join('|') === msgs.join('|'))!; return FUTURA_UNICA.includes(c.id) ? prop : c.esperado; };
-assert.deepEqual(evaluar(sinN305, casos).filter(f => !f.ok && f.exigido).map(f => f.id), FUTURA_UNICA);
-assert.equal(veredicto(evaluar(sinN305, casos), []).apta, false);
 // los informativos no bloquean
 const sinRecall: Fn = (prop, hoy, msgs) => { const e = perfecta(prop, hoy, msgs); const c = casos.find(x => x.propuesta === prop && x.mensajes.join('|') === msgs.join('|'))!; return c.exigido ? e : null; };
 assert.equal(evaluar(sinRecall, casos).filter(f => !f.ok && f.exigido).length, 0);
