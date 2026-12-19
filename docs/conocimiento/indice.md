@@ -28,6 +28,7 @@ Generado por `node herramientas/saber.mjs indice`. No editar a mano.
 - [[openclaw]] — OpenClaw dirige el proyecto (instalación y permisos)
 - [[plataforma-claude]] — Plataforma de Claude para el chat (solo Haiku 5.5)
 - [[rag-ajenos]] — RAG jurídicos ajenos sobre el BOE y diarios oficiales (lecciones para la fase 2)
+- [[ramas-cierre]] — Cierre de ramas y worktrees ya integrados
 - [[recuperacion]] — Recuperación de normas y artículos (evidencia y plan de medición)
 - [[redactar-encargos]] — Cómo redacta Codex un encargo en la mesa
 - [[reutilizacion-fuentes]] — Reutilización comercial de las fuentes

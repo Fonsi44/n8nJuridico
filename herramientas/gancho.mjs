@@ -22,6 +22,7 @@ import { leccionesPara, rutasDeAccion } from "./lib/lecciones.mjs";
 import { claveOrden, evaluarBash, evaluarBashCodex, evaluarHerramienta, ordenDeHerramienta, ordenDeHerramientaCodex, protegeDesactivacion, requiereAdvisor } from "./lib/normas.mjs";
 import { actualizacionesContextMode, avisosContextMode } from "./lib/salud.mjs";
 import { ayudaSiSePide } from "./lib/ayuda.mjs";
+import { lanzarCierre, raizPrincipal } from "./lib/ramas.mjs";
 
 ayudaSiSePide(import.meta.url);
 
@@ -85,6 +86,8 @@ function actualizarContextMode(ordenes) {
 }
 
 async function inicio() {
+  // Red de seguridad (19/12): cierra en segundo plano las ramas ya integradas; un fallo aquí nunca estorba al inicio (#0153).
+  try { lanzarCierre({ raiz: raizPrincipal(RAIZ) }); } catch { /* sin barrido */ }
   const [doctor, cli, npm, brief] = await Promise.all([
     salida("context-mode", ["doctor", "--agents", "claude-code", "--no-input", "-q", "--json"], 10000),
     salida("context-mode", ["--version"], 5000),
