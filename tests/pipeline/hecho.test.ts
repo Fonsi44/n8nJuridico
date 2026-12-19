@@ -1,6 +1,8 @@
 // NUEVO-PORQUE: sin-lsc-firma, el planificador convertía «¿Firmaron…?» en «¿Deben firmar…?» y el chat contestaba el deber.
 import { describe, expect, it } from 'vitest';
 import { hechoConvertidoEnDeber, mensajeHechoDelCaso } from '../../src/pipeline/hecho';
+import { HECHOS_DEL_CASO, JURIDICAS } from './hecho-corpus';
+import { hechoConvertidoEnDeber as hechoEnMain } from './hecho-main-0aafe959';
 
 const FIRMA = '¿Firmaron todos los administradores las cuentas efectivamente depositadas? Solo tenemos el balance sin firma ni certificación.';
 const ACTA = '¿Firmó la trabajadora el mutuo acuerdo de extinción el viernes? La empresa solo enseña un impreso con las dos líneas de firma en blanco.';
@@ -283,6 +285,21 @@ describe('hechoConvertidoEnDeber: objeto de norma de los verbos de la norma', ()
 
   it.each(casos)('con objeto «%s» dispara', objeto => {
     for (const pregunta of formas(objeto)) expect(hechoConvertidoEnDeber(pregunta, '¿Es válida la norma?'), pregunta).toBe(true);
+  });
+});
+
+// Las filas del corpus etiquetado (hecho-corpus.test.ts lleva la comparación completa) también en esta suite, para que la
+// mutación focal de hecho.ts, que no ejecuta el corpus, ejerza cada alternativa de las listas cerradas.
+describe('hechoConvertidoEnDeber: filas del corpus', () => {
+  const AUTONOMA = '¿Deben las partes cumplir la obligación?';
+
+  it.each(JURIDICAS)('jurídica: «%s» (%s) no dispara, ni con espacios dobles', pregunta => {
+    expect(hechoConvertidoEnDeber(pregunta, AUTONOMA)).toBe(false);
+    expect(hechoConvertidoEnDeber(pregunta.replaceAll(' ', '  '), AUTONOMA)).toBe(false);
+  });
+
+  it.each(HECHOS_DEL_CASO)('hecho del caso: «%s» (%s) dispara si disparaba en main', pregunta => {
+    if (hechoEnMain(pregunta, AUTONOMA)) expect(hechoConvertidoEnDeber(pregunta, AUTONOMA)).toBe(true);
   });
 });
 
