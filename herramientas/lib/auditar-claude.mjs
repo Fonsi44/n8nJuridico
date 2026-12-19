@@ -405,3 +405,56 @@ export function opcionesTramo(args) {
   }
   return { ...entero("--max-commits"), ...entero("--max-bytes"), ...(arreglos === undefined ? {} : { arreglos: arreglos.split(",") }) };
 }
+
+// ── nj-auditoria hace la D33 (propietario, 19/12/2026): sin la CLI de claude ───────────────────────────────────────
+// `tramo` entrega el anexo del tramo pendiente; `avanzar --dictamen-md` acepta el dictamen de texto del agente. La ruta
+// nueva no acredita el modelo ni quién escribió el texto: ampara la decisión del propietario. Solo se alcanza con
+// `--dictamen-md`; `verificarDictamen` (el JSON de `diaria`) sigue exigiendo Opus en modelUsage.
+
+/** Índice del tramo para el agente: la lista de hashes, el formato del dictamen y la ruta de cada anexo. */
+export function documentoTramo({ repo, desde, hasta, commits, anexos }) {
+  const lista = commits.map((hash, i) => `${i + 1}. ${hash} → ${anexos[i]}`).join("\n");
+  return `# Tramo D33 pendiente: ${desde.slice(0, 7)}..${hasta.slice(0, 7)} (${commits.length} commits)\n\n`
+    + `Commits, en orden (el dictamen debe cubrirlos todos, sin huecos):\n${lista}\n\n`
+    + `${instruccionDiaria({ repo, desde, hasta, anexos })}\n`;
+}
+
+/**
+ * Dictamen de texto de nj-auditoria. Los commits que dice haber revisado deben ser exactamente los primeros pendientes,
+ * en su orden y sin repetir: de ahí sale el tramo, y la marca nunca pasa del último revisado. Reutiliza `leerDictamen`.
+ */
+export function verificarDictamenAgente(texto, { pendientes }) {
+  const falla = (motivo) => ({ valido: false, motivo, commits: [], hasta: null, hallazgos: [] });
+  if (!pendientes.length) return falla("nada pendiente de auditar");
+  const hashes = pendientes.map((c) => c.hash);
+  const corte = texto.split("\n").map((l) => l.trim());
+  const arriba = corte.slice(0, corte.includes(SEPARADOR_EXPLICACION) ? corte.indexOf(SEPARADOR_EXPLICACION) : corte.length);
+  const prefijos = arriba.map((l) => LINEA_COMMIT.exec(l)?.[1]).filter(Boolean);
+  if (!prefijos.length) return falla("ningún COMMIT … revisado");
+  const resueltos = [];
+  for (const prefijo of prefijos) {
+    const casan = hashes.filter((h) => h.startsWith(prefijo));
+    if (!casan.length) return falla(`COMMIT fuera del tramo: ${prefijo}`);
+    if (casan.length > 1) return falla(`COMMIT ambiguo: ${prefijo}`);
+    resueltos.push(casan[0]);
+  }
+  const esperado = hashes.slice(0, resueltos.length);
+  if (resueltos.some((h, i) => h !== esperado[i])) {
+    return falla(`el dictamen no cubre exactamente los primeros pendientes (${esperado.map((h) => h.slice(0, 7)).join(", ")})`);
+  }
+  const dictamen = leerDictamen(texto, resueltos);
+  if (!dictamen.valido) return falla(dictamen.motivo);
+  if (dictamen.veredicto.p1 > 0) return { ...falla(`P1=${dictamen.veredicto.p1}: la marca no avanza`), hallazgos: dictamen.hallazgos };
+  return { valido: true, motivo: null, commits: resueltos, hasta: resueltos.at(-1), hallazgos: dictamen.hallazgos };
+}
+
+/** Nombre versionado del dictamen del agente: lleva la huella corta, porque `decidirCopia` falla si el nombre ya es otro. */
+export function nombreDictamenAgente({ fecha, desde, hasta, sha256Texto }) {
+  return `${fecha}-diaria-${desde.slice(0, 7)}-${hasta.slice(0, 7)}-${sha256Texto.slice(0, 7)}-nj-auditoria.md`;
+}
+
+/** Metadatos de un dictamen del agente: el mismo esquema que escribe `diaria`, con `registradas` para reintentar sin duplicar. */
+export function metaDictamenAgente({ desde, head, commits, sha256Texto }) {
+  return { version: 1, origen: "nj-auditoria", desde, hasta: commits.at(-1), head, commits, arreglos: [], noLeidos: {},
+    modelUsage: null, sha256Texto, motivo: null, registradas: [] };
+}

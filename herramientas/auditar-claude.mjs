@@ -9,6 +9,10 @@
 //      D33 «Opus por la CLI»: audita un tramo de los
 //      commits de Claude pendientes desde AUDITADO_HASTA y deja el dictamen en tmp_codex/salidas/auditoria-d33/; no
 //      escribe en el repo. Sale con 1 si el dictamen no vale o tiene un P1
+//      node herramientas/auditar-claude.mjs tramo [--max-commits <n>] [--max-bytes <n>]   SIN la CLI de claude: deja en
+//      tmp_codex/salidas/auditoria-d33/ el índice y un anexo por commit del tramo pendiente, para nj-auditoria (propietario, 19/12)
+//      node herramientas/auditar-claude.mjs avanzar --dictamen-md <ruta.md> --explicacion-leida   igual, con el dictamen
+//      de texto de nj-auditoria: debe cubrir exactamente los primeros pendientes; el tramo sale de ahí
 //      node herramientas/auditar-claude.mjs avanzar --dictamen <ruta.json> --explicacion-leida   comprueba el dictamen,
 //      muestra los avisos de su explicación y, solo con --explicacion-leida, registra en pjm cada
 //      P2 y P3 y avanza AUDITADO_HASTA hasta el final del tramo; sin ningún P1, o no avanza
@@ -25,7 +29,7 @@ import { argumentosClaude, directorioFueraDe, elegirCommits, instruccionPeticion
   instruccionTanda, leerRespuesta, leerSalidaJson, leerVeredicto, nombreLibre, recortarAnexo, referenciasCitadas,
   cuerpoDictamen, documentoDictamen, elegirTramo, incidenciasPjm, instruccionDiaria, leerDictamen, opcionesTramo,
   opusAcreditado, verificarDictamen, decidirCopia, avisosExplicacion, esNoLeido, pathspecLectura, componerAnexo,
-  MAX_ANEXO_DIARIA } from "./lib/auditar-claude.mjs";
+  MAX_ANEXO_DIARIA, documentoTramo, verificarDictamenAgente, nombreDictamenAgente, metaDictamenAgente } from "./lib/auditar-claude.mjs";
 import { commitsDelRango, escribirMarca, esAncestro, integracionActiva, leerMarcaAuditoria,
   pendientesDeAuditar } from "./lib/auditoria.mjs";
 
@@ -150,13 +154,8 @@ function peticion(archivo) {
 const SALIDA_DIARIA = path.join(RAIZ, "tmp_codex/salidas/auditoria-d33");
 const huella = (texto) => createHash("sha256").update(texto).digest("hex");
 
-/** D33 diaria: audita el primer tramo pendiente con Opus aislado y deja el dictamen fuera del repo versionado. */
-function diaria(args) {
-  if (integracionActiva(RAIZ)) salir(2, "integrar en curso: la auditoría diaria espera a que termine");
-  const head = git("rev-parse", "HEAD");
-  const marca = leerMarcaAuditoria(RAIZ, head);
-  const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
-  if (!pendientes.length) { console.log("nada que auditar"); return false; }
+/** Anexo y tramo de los pendientes: lo comparten `diaria` y `tramo`. Los datos generados van solo por numstat. */
+function calcularTramo(args, pendientes) {
   const mostrar = (...a) => execFileSync("git", ["-C", RAIZ, "show", ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const archivos = new Map(pendientes.map((c) => [c.hash, c.archivos]));
   const archivosDe = (hash) => archivos.get(hash) ?? mostrar("--name-only", "--format=", hash).split("\n").filter(Boolean);
@@ -178,6 +177,17 @@ function diaria(args) {
     opciones = opcionesTramo(args);
     tramo = elegirTramo(pendientes, (hash) => Buffer.byteLength(anexoDe(hash)), opciones);
   } catch (error) { salir(1, `FALLO (${error.message})`); }
+  return { mostrar, archivosDe, anexoDe, opciones, tramo };
+}
+
+/** D33 diaria: audita el primer tramo pendiente con Opus aislado y deja el dictamen fuera del repo versionado. */
+function diaria(args) {
+  if (integracionActiva(RAIZ)) salir(2, "integrar en curso: la auditoría diaria espera a que termine");
+  const head = git("rev-parse", "HEAD");
+  const marca = leerMarcaAuditoria(RAIZ, head);
+  const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
+  if (!pendientes.length) { console.log("nada que auditar"); return false; }
+  const { mostrar, archivosDe, anexoDe, opciones, tramo } = calcularTramo(args, pendientes);
   // Los arreglos de un P1 van aparte: descendientes del final del tramo, solo para juzgar si el P1 sigue.
   const arreglos = (opciones.arreglos ?? []).map((corto) => {
     let sha;
@@ -233,10 +243,36 @@ function diaria(args) {
   return p1 > 0;
 }
 
-/** Avanza la marca con un dictamen de `diaria`: antes, cada P2 y P3 a projectmem, sin repetir los ya registrados. */
+/** D33 por nj-auditoria: deja el índice y un anexo por commit del tramo pendiente; no llama a la CLI de claude. */
+function tramoParaAgente(args) {
+  if (integracionActiva(RAIZ)) salir(2, "integrar en curso: espera a que termine");
+  const head = git("rev-parse", "HEAD");
+  const marca = leerMarcaAuditoria(RAIZ, head);
+  const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
+  if (!pendientes.length) { console.log("nada que auditar"); return; }
+  const { anexoDe, tramo } = calcularTramo(args, pendientes);
+  const carpeta = path.join(SALIDA_DIARIA, `${hoy()}-tramo-${marca.slice(0, 7)}-${tramo.hasta.slice(0, 7)}`);
+  fs.mkdirSync(path.join(carpeta, "anexos"), { recursive: true });
+  const anexos = tramo.commits.map((hash) => {
+    const ruta = path.join("anexos", `${hash.slice(0, 7)}.patch`);
+    fs.writeFileSync(path.join(carpeta, ruta), anexoDe(hash));
+    return path.join(carpeta, ruta);
+  });
+  const indice = path.join(carpeta, "INDICE.md");
+  fs.writeFileSync(indice, documentoTramo({ repo: RAIZ, desde: marca, hasta: tramo.hasta, commits: tramo.commits, anexos }));
+  console.log(`Tramo ${marca.slice(0, 7)}..${tramo.hasta.slice(0, 7)}: ${tramo.commits.length} de ${pendientes.length} pendientes  ${path.relative(RAIZ, indice)}`);
+  for (const hash of tramo.commits) console.log(hash);
+}
+
+/** Avanza la marca con un dictamen de `diaria` (--dictamen) o de nj-auditoria (--dictamen-md): antes, cada P2 y P3 a projectmem. */
 function avanzar(args) {
-  const i = args.indexOf("--dictamen");
-  if (i < 0 || !args[i + 1]) salir(2, "uso: avanzar --dictamen <ruta.json> --explicacion-leida");
+  const iJson = args.indexOf("--dictamen");
+  const iMd = args.indexOf("--dictamen-md");
+  const i = iMd >= 0 ? iMd : iJson;
+  if ((iMd >= 0 && iJson >= 0) || i < 0 || !args[i + 1]) {
+    salir(2, "uso: avanzar (--dictamen <ruta.json> | --dictamen-md <ruta.md>) --explicacion-leida");
+  }
+  const deAgente = iMd >= 0;
   if (integracionActiva(RAIZ)) salir(2, "integrar en curso: espera a que termine antes de avanzar la marca");
   // Un solo avanzar a la vez: dos con el mismo dictamen registrarían dos veces en pjm (P2-2 de la revisora).
   fs.mkdirSync(SALIDA_DIARIA, { recursive: true });
@@ -246,35 +282,55 @@ function avanzar(args) {
     salir(1, `otro avanzar en curso (${path.relative(RAIZ, cerrojo)}); si no hay ninguno, bórralo y repite`);
   }
   process.on("exit", () => fs.rmSync(cerrojo, { force: true }));
-  const rutaJson = path.resolve(args[i + 1]);
-  const meta = JSON.parse(fs.readFileSync(rutaJson, "utf8"));
+  const head = git("rev-parse", "HEAD");
+  const marca = leerMarcaAuditoria(RAIZ, head);
+  let rutaJson; let rutaMd; let texto; let meta; let v; let hasta; let cabecera = null;
+  if (deAgente) {
+    // El dictamen del agente es solo texto: el tramo sale de los COMMIT que revisó, que deben ser los primeros pendientes.
+    rutaMd = path.resolve(args[i + 1]);
+    texto = fs.readFileSync(rutaMd, "utf8").trim();
+    const { pendientes } = pendientesDeAuditar(commitsDelRango(RAIZ, marca, head));
+    v = verificarDictamenAgente(texto, { pendientes });
+    if (!v.valido) salir(1, `FALLO (${v.motivo})  la marca no avanza`);
+    hasta = v.hasta;
+    const nombre = nombreDictamenAgente({ fecha: hoy(), desde: marca, hasta, sha256Texto: huella(texto) });
+    cabecera = `# Auditoría diaria D33 (nj-auditoria) de ${marca.slice(0, 7)}..${hasta.slice(0, 7)}`;
+    rutaJson = path.join(SALIDA_DIARIA, nombre.replace(/\.md$/, ".json"));
+    // Un reintento (otro día, misma huella) recupera lo ya registrado; con otra huella o marca, el nombre es otro.
+    meta = fs.existsSync(rutaJson) ? JSON.parse(fs.readFileSync(rutaJson, "utf8"))
+      : metaDictamenAgente({ desde: marca, head, commits: v.commits, sha256Texto: huella(texto) });
+  } else {
+    rutaJson = path.resolve(args[i + 1]);
+    meta = JSON.parse(fs.readFileSync(rutaJson, "utf8"));
+    rutaMd = rutaJson.replace(/\.json$/, ".md");
+    texto = cuerpoDictamen(fs.readFileSync(rutaMd, "utf8"));
+    hasta = /^[0-9a-f]{40}$/.test(meta.hasta ?? "") ? meta.hasta : null;
+  }
   if (meta.enCurso) {
     salir(1, `una incidencia quedó a medias (clave ${meta.enCurso}): búscala en pjm («[d33 ${meta.enCurso}]»), pásala a registradas `
       + `en ${path.relative(RAIZ, rutaJson)} si está, quita enCurso y repite`);
   }
-  const rutaMd = rutaJson.replace(/\.json$/, ".md");
-  const texto = cuerpoDictamen(fs.readFileSync(rutaMd, "utf8"));
-  const head = git("rev-parse", "HEAD");
-  const marca = leerMarcaAuditoria(RAIZ, head);
-  const hasta = /^[0-9a-f]{40}$/.test(meta.hasta ?? "") ? meta.hasta : null;
-  const hastaEnHead = hasta !== null && esAncestro(RAIZ, marca, hasta) && esAncestro(RAIZ, hasta, head);
-  const pendientes = hastaEnHead ? pendientesDeAuditar(commitsDelRango(RAIZ, marca, hasta)).pendientes.map((c) => c.hash) : [];
-  const v = verificarDictamen(meta, texto, { marca, pendientes, hastaEnHead, sha256Texto: huella(texto) });
-  if (!v.valido) salir(1, `FALLO (${v.motivo})  la marca no avanza`);
+  if (!deAgente) {
+    const hastaEnHead = hasta !== null && esAncestro(RAIZ, marca, hasta) && esAncestro(RAIZ, hasta, head);
+    const pendientes = hastaEnHead ? pendientesDeAuditar(commitsDelRango(RAIZ, marca, hasta)).pendientes.map((c) => c.hash) : [];
+    v = verificarDictamen(meta, texto, { marca, pendientes, hastaEnHead, sha256Texto: huella(texto) });
+    if (!v.valido) salir(1, `FALLO (${v.motivo})  la marca no avanza`);
+  }
   // La explicación no se analiza: alguien debe leerla antes de mover la marca (P2-1 de la revisora, 18/12).
   console.log(`Dictamen: ${path.relative(RAIZ, rutaMd)}`);
   for (const aviso of avisosExplicacion(texto)) console.log(`Aviso: la explicación nombra un nivel: ${aviso}`);
   if (!args.includes("--explicacion-leida")) salir(2, "lee la explicación y repite con --explicacion-leida; la marca no avanza");
   // La evidencia queda versionada antes de citarla en pjm y de avanzar la marca.
   fs.mkdirSync(DESTINO, { recursive: true });
-  const copiar = (origen) => {
-    const destino = path.join(DESTINO, path.basename(origen));
-    const contenido = fs.readFileSync(origen, "utf8");
+  const copiar = (contenido, nombre) => {
+    const destino = path.join(DESTINO, nombre);
     const existente = fs.existsSync(destino) ? fs.readFileSync(destino, "utf8") : null;
     if (decidirCopia(contenido, existente) === "escribir") fs.writeFileSync(destino, contenido, { flag: "wx" });
     return path.relative(RAIZ, destino);
   };
-  const versionado = copiar(rutaMd);
+  const versionado = deAgente ? copiar(documentoDictamen(cabecera, texto), path.basename(rutaJson).replace(/\.json$/, ".md"))
+    : copiar(fs.readFileSync(rutaMd, "utf8"), path.basename(rutaMd));
+  if (deAgente) fs.writeFileSync(rutaJson, `${JSON.stringify(meta, null, 2)}\n`);
   const clave = (h) => huella([h.nivel, h.commit, h.ubicacion, h.resumen].join("\n")).slice(0, 16);
   for (const incidencia of incidenciasPjm(v.hallazgos, { ruta: versionado, registradas: meta.registradas, clave })) {
     // La clave se anota antes de llamar a pjm: si el proceso muere entre medias, el reintento no la repite a ciegas.
@@ -323,13 +379,15 @@ if (orden === "push") {
   bloquea = informar(ruta, leerVeredicto(texto), fallo);
 } else if (orden === "diaria") {
   bloquea = diaria(args);
+} else if (orden === "tramo") {
+  tramoParaAgente(args);
 } else if (orden === "avanzar") {
   avanzar(args);
 } else if (orden === "peticion") {
   if (!args[0]) { console.error("uso: peticion <archivo>"); process.exit(2); }
   peticion(args[0]);
 } else {
-  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit> | diaria [--max-commits <n>] [--max-bytes <n>] [--arreglos <sha,…>] | avanzar --dictamen <ruta.json> --explicacion-leida | peticion <archivo>");
+  console.error("uso: node herramientas/auditar-claude.mjs push | tanda --desde <commit> | diaria [--max-commits <n>] [--max-bytes <n>] [--arreglos <sha,…>] | tramo [--max-commits <n>] [--max-bytes <n>] | avanzar (--dictamen <ruta.json> | --dictamen-md <ruta.md>) --explicacion-leida | peticion <archivo>");
   process.exit(2);
 }
 process.exit(bloquea ? 1 : 0);

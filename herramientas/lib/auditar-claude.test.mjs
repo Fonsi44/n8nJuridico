@@ -7,7 +7,8 @@ import path from "node:path";
 import { commitsAuditables, leerVeredicto, instruccionRevisor, instruccionTanda } from "./auditar-claude.mjs";
 import { elegirTramo, incidenciasPjm, instruccionDiaria, leerDictamen, MAX_ANEXO_DIARIA, MODELO as OPUS,
   opusAcreditado, verificarDictamen, avisosExplicacion, documentoDictamen, cuerpoDictamen, opcionesTramo, decidirCopia,
-  esNoLeido, NO_LEIDOS, pathspecLectura, componerAnexo, TOPE_BYTES_TRAMO } from "./auditar-claude.mjs";
+  esNoLeido, NO_LEIDOS, pathspecLectura, componerAnexo, TOPE_BYTES_TRAMO, documentoTramo, verificarDictamenAgente,
+  nombreDictamenAgente, metaDictamenAgente } from "./auditar-claude.mjs";
 
 const SEP = "\x1f";
 const linea = (sha, asunto, cuerpo = "") => [sha, asunto, cuerpo].join(SEP);
@@ -562,4 +563,66 @@ test("diaria: con git real, el pathspec y esNoLeido coinciden y el anexo lleva e
   } finally {
     fs.rmSync(caja, { recursive: true, force: true });
   }
+});
+
+// ── nj-auditoria hace la D33 (propietario, 19/12/2026): `tramo` entrega el anexo y `avanzar --dictamen-md` lo acepta ──
+const H = ["a1b2c3d4".repeat(5), "b2c3d4e5".repeat(5), "c3d4e5f6".repeat(5)];
+const dictamenAgente = ({ hallazgo = "", comm = H.slice(0, 2), p1 = 0 } = {}) => [...comm.map((h) => `COMMIT ${h.slice(0, 7)} revisado`),
+  ...hallazgo ? [hallazgo] : [], `VEREDICTO: P1=${p1} P2=${hallazgo.startsWith("- P2") ? 1 : 0} P3=0`, "--- EXPLICACIÓN ---", "Alcance: todo."].join("\n");
+const pend = (hs) => hs.map((hash) => ({ hash }));
+
+test("tramo: el índice lleva la lista de hashes en orden y el formato del dictamen, y cada anexo su sección", () => {
+  const desde = "d".repeat(40);
+  const doc = documentoTramo({ repo: "/r", desde, hasta: H[1], commits: [H[0], H[1]], anexos: ["anexos/a.patch", "anexos/b.patch"] });
+  assert.ok(doc.startsWith(`# Tramo D33 pendiente: ${"d".repeat(7)}..${H[1].slice(0, 7)} (2 commits)`));
+  assert.ok(doc.indexOf(H[0]) < doc.indexOf(H[1]));
+  assert.match(doc, /VEREDICTO: P1=<n> P2=<n> P3=<n>/);
+  assert.ok(doc.includes("anexos/a.patch") && doc.includes("anexos/b.patch"));
+  assert.ok(doc.includes(`${desde}..${H[1]}`));
+});
+
+test("dictamen del agente: el tramo es el prefijo de los pendientes y llega hasta el último commit revisado", () => {
+  const v = verificarDictamenAgente(dictamenAgente({ hallazgo: "- P2 | a1b2c3d | src/x.ts:3 | algo" }), { pendientes: pend(H) });
+  assert.equal(v.valido, true);
+  assert.deepEqual(v.commits, H.slice(0, 2));
+  assert.equal(v.hasta, H[1]);
+  assert.equal(v.hallazgos.length, 1);
+});
+
+test("dictamen del agente: un hueco, otro orden, un duplicado o un commit ajeno fallan cerrados por su causa", () => {
+  const caso = (comm) => verificarDictamenAgente(dictamenAgente({ comm }), { pendientes: pend(H) });
+  for (const comm of [[H[1]], [H[1], H[0]], [H[0], H[0]], [H[0], H[2]]]) {
+    const v = caso(comm);
+    assert.equal(v.valido, false);
+    assert.match(v.motivo, /no cubre exactamente/);
+  }
+  assert.match(caso(["f".repeat(40)]).motivo, /COMMIT fuera del tramo/);
+  assert.match(verificarDictamenAgente("VEREDICTO: P1=0 P2=0 P3=0", { pendientes: pend(H) }).motivo, /ningún COMMIT/);
+});
+
+test("dictamen del agente: un P1 no avanza y el motivo lo dice", () => {
+  const texto = dictamenAgente({ hallazgo: "- P1 | a1b2c3d | a.ts:1 | roto", p1: 1 });
+  const v = verificarDictamenAgente(texto, { pendientes: pend(H) });
+  assert.equal(v.valido, false);
+  assert.match(v.motivo, /P1=1/);
+});
+
+test("dictamen del agente: prefijo ambiguo, sin pendientes, hallazgo ajeno y prosa fallan cerrados por su causa", () => {
+  const dos = ["a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4", "a1b2c3d4ffffffffffffffffffffffffffffffff"];
+  assert.match(verificarDictamenAgente("COMMIT a1b2c3d revisado\nVEREDICTO: P1=0 P2=0 P3=0", { pendientes: pend(dos) }).motivo, /ambiguo/);
+  assert.match(verificarDictamenAgente(dictamenAgente(), { pendientes: [] }).motivo, /nada pendiente/);
+  assert.match(verificarDictamenAgente(dictamenAgente({ hallazgo: "- P2 | c3d4e5f | src/x.ts:3 | algo" }), { pendientes: pend(H) }).motivo,
+    /hallazgo de un commit fuera del tramo/);
+  assert.match(verificarDictamenAgente(dictamenAgente({ hallazgo: "prosa libre" }), { pendientes: pend(H) }).motivo, /línea no admitida/);
+});
+
+test("dictamen del agente: el nombre versionado lleva marca, final y huella corta del texto", () => {
+  const n = nombreDictamenAgente({ fecha: "20261219", desde: "d".repeat(40), hasta: H[1], sha256Texto: "0123456789abcdef".repeat(4) });
+  assert.equal(n, `20261219-diaria-${"d".repeat(7)}-${H[1].slice(0, 7)}-0123456-nj-auditoria.md`);
+});
+
+test("dictamen del agente: los metadatos casan con la huella, anotan su origen y empiezan sin incidencias", () => {
+  const meta = metaDictamenAgente({ desde: "d".repeat(40), head: H[2], commits: H.slice(0, 2), sha256Texto: "abc" });
+  assert.deepEqual(meta, { version: 1, origen: "nj-auditoria", desde: "d".repeat(40), hasta: H[1], head: H[2], commits: H.slice(0, 2),
+    arreglos: [], noLeidos: {}, modelUsage: null, sha256Texto: "abc", motivo: null, registradas: [] });
 });

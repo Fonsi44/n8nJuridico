@@ -13,7 +13,7 @@ actualizado: 2026-12-18
   - lanza las ternas.
 
   OpenClaw queda en pausa, con su configuración y sus perfiles intactos ([[openclaw]]).
-- Todos usan `model: sonnet` y un esfuerzo por defecto según su papel (`high` en nj-fuentes, nj-laboratorio, nj-auditoria y nj-d33; `medium` en el resto),
+- Todos usan `model: sonnet` y un esfuerzo por defecto según su papel (`high` en nj-fuentes, nj-laboratorio y nj-auditoria; `medium` en el resto),
   y Dirección lo ajusta en cada encargo según la tarea (propietario, 19/12), y ninguno puede lanzar otros agentes (`disallowedTools: Agent`).
 
 ## Papeles y restricciones por configuración
@@ -25,12 +25,13 @@ actualizado: 2026-12-18
     `tools:` no cierra lo que entra por `ToolSearch` ni los MCP que el arnés añade (sonda 22:15): se niegan en `disallowedTools`.
   - Conservan `Bash` para reproducir lo revisado, así que no escribir en el repo depende de su instrucción.
   - nj-auditoria audita también a Claude y lo declara (propietario, 18/12).
+  - nj-auditoria hace la auditoría diaria D33 por tandas (propietario, 19/12): Dirección le da el tramo de `auditar-claude.mjs tramo`
+    y, con su dictamen, ejecuta `avanzar --dictamen-md` ([[auditoria-diaria-d33]]). Ningún gancho la exige.
 - **nj-publicacion:** solo `Read`, `Grep` y `Glob`. Dictamina el expediente de un push y nunca empuja.
-- **Tres más, aprobados por el propietario el 18/12 (23:27):**
+- **Dos más, aprobados por el propietario el 18/12 (23:27):**
   - **nj-herramientas** (Sonnet): `herramientas/`, ganchos, `lefthook.yml` y `.claude/settings.json`, con TDD en su worktree; relajar un control exige el visto bueno del propietario.
   - **nj-terna** (Sonnet): ficha, comprobación previa, ensayo en seco de toda la cadena de lectores con un lote de la misma configuración, y lectura con la regla. No lanza `pnpm eval`.
-  - **nj-d33** (**Opus**): la auditoría diaria D33, en solo lectura, en lugar de `auditar-claude.mjs diaria` por la CLI de claude.
-    **Aún no se puede lanzar con Opus:** el gancho D29 exige `model: 'sonnet'` al lanzar; falta su excepción estrecha y que `avanzar` lea su dictamen.
+  - **nj-d33** se retiró el 19/12: la D33 la hace nj-auditoria, sin la CLI de claude.
 - **Advisor (propietario, 18/12):** una sola consulta por tarea, con todo junto; nadie repite la consulta que otro agente ya hizo.
 
 ## Cómo se lanzan

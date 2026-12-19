@@ -47,7 +47,7 @@ criterio y los anexos de commits están en [[criterio-auditor]].
 - El gasto sale de la cuota del plan de Claude del propietario. Sonnet consume mucho menos que Opus, y Opus corre una
   vez al día.
 - `push`, `tanda` y `peticion` no avanzan la marca `AUDITADO_HASTA`. Solo la avanzan `codex.mjs auditado`, con un
-  recibo `A<nn>-AUDITORIA` verificado, y `avanzar --dictamen`, con un dictamen de `diaria`.
+  recibo `A<nn>-AUDITORIA` verificado, y `avanzar --dictamen` (de `diaria`) o `avanzar --dictamen-md` (de nj-auditoria, [[auditoria-diaria-d33]]).
 - Si la sesión de Codex no puede arrancar `claude` (por ejemplo, porque el aislamiento le impide leer la sesión
   iniciada), el coordinador no hace push y lo anota como `PENDIENTE DEL PROPIETARIO`.
 
