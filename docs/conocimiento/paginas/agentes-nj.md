@@ -53,7 +53,7 @@ actualizado: 2026-12-18
 
 ## Consumo y agentes fijos (propietario, 19/12 03:39)
 - 53 encargos de la noche del 18/12: 426 M tokens de entrada (97 % lectura de caché), 3,1 M de salida, 2492 turnos.
-  Antes escribí 844 M y estaba mal: contaba dos veces los turnos repetidos del streaming.
+  Antes escribí 844 M (mal: doble cuenta del streaming). Caro: las llamadas; leer y probar en un `ctx_batch`.
 - Agentes fijos: uno por rol siempre activo, que autocompacta cerca del tope de contexto como la sesión de Dirección;
   Dirección le pasa la tarea siguiente con SendMessage al terminar la anterior. Registro en `tmp_codex/mesas-claude/AGENTES-FIJOS.md`.
   Sin conectores de claude.ai (`disableClaudeAiConnectors`) y caché de subagentes a 1 h (`subagentPromptCacheTtl`, por defecto 5 min).
