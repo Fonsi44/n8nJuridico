@@ -89,15 +89,15 @@ def nivel1():
     assert not ev([fila(1, malas=1), fila(2, malas=1), fila(3)])['vetos']
     assert any(v.startswith('citas') for v in ev([fila(1, malas=1), fila(2, malas=1), fila(3, malas=1)])['vetos'])
     # P0 por réplica, fecha total, coste
-    assert not ev(dict(p0=1))['vetos'] and any(v.startswith('P0') for v in ev(dict(p0=2))['vetos'])
-    base_p0 = dict(p0=2)                                                                    # base [2,2,2]: suma 6, peor 2
-    assert not ev(dict(p0=2), base_p0)['vetos'] and not ev([fila(1, p0=2), fila(2, p0=2), fila(3, p0=0)], base_p0)['vetos']
-    assert any(v.startswith('P0') for v in ev([fila(1, p0=3), fila(2, p0=0), fila(3, p0=0)], base_p0)['vetos'])      # peor réplica 3 > 2, suma menor
-    assert any(v.startswith('P0') for v in ev([fila(1, p0=2), fila(2, p0=2), fila(3, p0=3)], base_p0)['vetos'])      # suma 7 > 6
-    base_real = [fila(1, p0=1), fila(2, p0=1), fila(3, p0=0)]                                # la base real 1/1/0: suma 2, peor 1
-    assert any(v.startswith('P0') for v in D.evaluar_numeros(base_real, terna(p0=1), 1.0, 1.0)['vetos'])         # suma 3 > 2 con la peor igual
-    assert not D.evaluar_numeros(base_real, [fila(1, p0=0), fila(2, p0=1), fila(3, p0=1)], 1.0, 1.0)['vetos']   # suma 2, peor 1
-    assert any(v.startswith('P0') for v in ev([fila(1, p0=1), fila(2, p0=1), fila(3, p0=1)], dict(p0=0))['vetos'])   # base sin P0: cualquiera vetaría
+    # P0 (a) suma > base + 6 y (b) máximo > 3; la base real es 1/1/0 (suma 2)
+    base_real = [fila(1, p0=1), fila(2, p0=1), fila(3, p0=0)]
+    P = lambda c, b=base_real: [v for v in D.evaluar_numeros(b, c, 1.0, 1.0)['vetos'] if v.startswith('P0')]
+    assert not P([fila(1, p0=3), fila(2, p0=3), fila(3, p0=2)]) and not P(terna(p0=2))                  # suma 8 = 2 + 6: no veta; el máximo 3 tampoco
+    assert P([fila(1, p0=3), fila(2, p0=3), fila(3, p0=3)])                                             # suma 9 > 8
+    assert P([fila(1, p0=4), fila(2, p0=0), fila(3, p0=0)])                                             # máximo 4 > 3 con suma baja
+    assert not P([fila(1, p0=3), fila(2, p0=0), fila(3, p0=0)])
+    cero = [fila(k, p0=0) for k in (1, 2, 3)]
+    assert P(terna(p0=3), cero) and not P(terna(p0=2), cero)                                            # base sin P0: suma 9 > 6; suma 6 no
     assert any('fecha' in v for v in ev([fila(1, fecha=2), fila(2, fecha=2), fila(3)])['vetos']) and not ev([fila(1, fecha=3), fila(2), fila(3)])['vetos']
     assert not ev(dict(), coste=1.35)['vetos'] and not ev(dict(), coste=1.35)['decide_propietario'] and not ev(dict(), coste=1.3501)['vetos'] \
         and any('coste' in v for v in ev(dict(), coste=1.3501)['decide_propietario'])
@@ -280,6 +280,20 @@ def nivel2():
     r = decidir_en(t5, [(LOTE_C, CAND)])
     x = r['lanzamientos'][0]
     assert x['estado'] == 'valido' and x['p0_nuevo'] == ['lit-lgt-cuota'] and any(v.startswith('P0 nuevo: lit-lgt-cuota') for v in x['vetos']), r
+    # (a7) contraejemplo de nj-calidad: `sin-lsc-firma` (sin P0 en la base) con P0 en 3 de 3 réplicas => veto (d); en 2 de 3, (d) no actúa
+    def p0_caso(n, caso='sin-lsc-firma'):
+        def aj(r):
+            if r['replica'] <= n:
+                next(v for v in r['veredictos'] if v['caseId'] == caso)['p0'] = ['afirmo_sin_fundamento']
+                r['resumen']['p0'] += 1
+        return aj
+    t7 = raiz()
+    lote(t7, ajuste=p0_caso(3))
+    x = decidir_en(t7, [(LOTE_C, CAND)])['lanzamientos'][0]
+    assert x['estado'] == 'valido' and x['p0_caso_sin_base'] == ['sin-lsc-firma'] and any(v.startswith('P0 en 3 de 3') for v in x['vetos']), x
+    lote(t7, LOTE_D, ajuste=p0_caso(2))
+    x = decidir_en(t7, [(LOTE_D, CAND)])['lanzamientos'][0]
+    assert x['p0_caso_sin_base'] == [] and not any(v.startswith('P0 en 3 de 3') for v in x['vetos']), x
     # (a6) P3: dos errores técnicos en total (1+1) => lote inválido por el embudo (`valida = not errores`, embudo-replicas-v3.py:185), no por la guarda
     def dos_errores(r):
         r['resumen']['erroresTecnicos'] = 1 if r['replica'] in (1, 2) else 0

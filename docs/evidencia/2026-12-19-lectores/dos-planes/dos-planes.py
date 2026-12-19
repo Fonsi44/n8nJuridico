@@ -36,7 +36,11 @@ ABSTENCIONES_SUMA = 6                # veto: la suma de las 3 réplicas baja 5 o
 CITAS_MIN = 0.99                     # veto: precisión de citas por réplica
 CITAS_MALAS_MAX = 2                  # veto: más de 2 citas incorrectas en total (la base: 0 en 11 lotes)
 CANDIDATO = '8bcf1c5f6fab20b470729a9b5946076697822695'   # único commit que se lanza; 53214edb (NO APTA) y cualquier otro: no_lanzar o lote inválido
-# P0: sin umbral absoluto; veta si la suma de las 3 réplicas supera la de la base o si la peor réplica supera a la peor de la base, sin exención por historial
+# P0 (corrección antes de datos, decisión de Dirección 03:51; la regla de las 03:40, suma o peor réplica por encima de la base, vetaba el 100 % de ternas sin cambio):
+# (a) suma de las 3 réplicas > suma de la base + P0_SUMA_MARGEN, (b) alguna réplica > P0_MAX, (c) P0 nuevo, (d) caso con P0 en P0_CASO_REPLICAS de las 3 réplicas y en 0 de las 3 de la base.
+P0_SUMA_MARGEN = 6
+P0_MAX = 3
+P0_CASO_REPLICAS = 3                 # (d): con 2 de 3 la falsa alarma medida era del 99 %; con 3 de 3, 61 % (casi todo `sin-lsc-firma`, defecto conocido de lotes viejos)
 HECHO_MAX = 3                        # veto: más de 3 abstenciones por hecho en casos respondibles, en total (la base: 0)
 HECHO_PREFIJO = 'La pregunta pide un hecho de su caso'   # texto de la abstención de la puerta de hecho (`NO_ACREDITA`, src/pipeline/hecho.ts)
 FECHA_MAX = 3                        # veto: más de 3 `fecha_por_precisar` en total (la base: 0 de 6 réplicas)
@@ -213,8 +217,8 @@ def evaluar_numeros(base, cand, coste_base, coste_cand):
     if any(f['citas'] < CITAS_MIN for f in cand) or malas > CITAS_MALAS_MAX:
         vetos.append(f'citas: precisión por réplica {[round(f["citas"], 4) for f in cand]}, {malas} incorrectas')
     p0_b, p0_c = [f['p0'] for f in base], [f['p0'] for f in cand]
-    if sum(p0_c) > sum(p0_b) or max(p0_c) > max(p0_b):
-        vetos.append(f'P0: {p0_c} por réplica frente a {p0_b} en la base (suma {sum(p0_c)} frente a {sum(p0_b)}, peor réplica {max(p0_c)} frente a {max(p0_b)})')
+    if sum(p0_c) > sum(p0_b) + P0_SUMA_MARGEN or max(p0_c) > P0_MAX:
+        vetos.append(f'P0: {p0_c} por réplica frente a {p0_b} en la base (suma {sum(p0_c)}, máximo permitido {sum(p0_b) + P0_SUMA_MARGEN}; por réplica, máximo {P0_MAX})')
     if fecha > FECHA_MAX:
         vetos.append(f'fecha_por_precisar: {fecha} en la terna (máximo {FECHA_MAX})')
     decide = []
@@ -389,9 +393,14 @@ def evaluar_lote(emb, guarda, lista50, datos_b, filas_b, base, cand, p0, permiti
     r['vetos'] += vetos_hecho(hecho)
     if p0['p0_nuevo']:
         r['vetos'].append('P0 nuevo: ' + ', '.join(p0['p0_nuevo']))
+    p0_caso = lambda ds: collections.Counter(v['caseId'] for d in ds for v in d['veredictos'] if v['p0'])
+    en_base, en_cand = p0_caso(datos_b), p0_caso(datos_c)
+    p0_caso_nuevo = sorted(i for i, n in en_cand.items() if n >= P0_CASO_REPLICAS and not en_base[i])
+    if p0_caso_nuevo:
+        r['vetos'].append(f'P0 en {P0_CASO_REPLICAS} de 3 réplicas de un caso sin P0 en la base: ' + ', '.join(p0_caso_nuevo))
     contrastes = {str(b['replica']): emb.contraste(b, c) for b in datos_b for c in datos_c if b['replica'] == c['replica']}
     return {**salida, 'estado': 'valido', **r, 'estables38_perdidos': perdidos38, 'estables50_perdidos_nuevos': perdidos50,
-            'p0_en_terna': p0['p0_en_terna'], 'p0_nuevo': p0['p0_nuevo'], 'abstenciones_hecho': hecho, 'cand': cifras(filas_c),
+            'p0_en_terna': p0['p0_en_terna'], 'p0_nuevo': p0['p0_nuevo'], 'p0_caso_sin_base': p0_caso_nuevo, 'abstenciones_hecho': hecho, 'cand': cifras(filas_c),
             'plan_secundario': [{'replica': d['replica'], 'con_plan': sum('planSecundario' in x for x in d['respuestas']),
                                  'usado': sum(bool(x.get('planSecundario', {}).get('usado')) for x in d['respuestas'])} for d in datos_c],
             'coste_eur': [round(coste_b, 6), round(coste_c, 6)], 'preguntas': [preguntas_b, preguntas_c],
@@ -419,7 +428,7 @@ def decidir(emb, guarda, lista50, base, cands, permitidos, ensayo=False, diferen
     veredicto, motivo = combinar(lotes)
     return {'veredicto': veredicto, 'motivo': motivo, 'ensayo': ensayo, 'base_lote': lote_b, 'concurrencia': CONCURRENCIA,
             'umbrales': {'integrar': [DA_INTEGRAR, DR_INTEGRAR], 'repetir': [DA_REPETIR, DR_REPETIR], 'suelo': SUELO,
-                         'indebidas': INDEBIDAS_VETO, 'abstenciones': [ABSTENCIONES_MIN, ABSTENCIONES_SUMA], 'citas': CITAS_MIN, 'citas_malas_max': CITAS_MALAS_MAX, 'p0': 'suma y peor réplica no superan a la base',
+                         'indebidas': INDEBIDAS_VETO, 'abstenciones': [ABSTENCIONES_MIN, ABSTENCIONES_SUMA], 'citas': CITAS_MIN, 'citas_malas_max': CITAS_MALAS_MAX, 'p0': {'suma_mas': P0_SUMA_MARGEN, 'maximo': P0_MAX, 'caso_replicas': P0_CASO_REPLICAS},
                          'fecha': FECHA_MAX, 'hecho': HECHO_MAX, 'estables': ESTABLES_MAX, 'coste': COSTE_MAX},
             'base': cifras(filas_b), 'lanzamientos': lotes}
 
