@@ -51,7 +51,9 @@ actualizado: 2026-12-18
   `docs/evidencia/` y `herramientas/` aunque consultaran (agente sin-txt y nj-laboratorio). Ahora lee la suya, con el
   criterio y los límites de [[gancho-advisor]] (antes decía «siempre denegados»: estaba mal).
 
-## Consumo (medido el 19/12)
-- 53 encargos: 844 M tokens de entrada; contextos de hasta 0,97 M por turnos largos y por reanudar con SendMessage
-  (reinyecta las herramientas diferidas de los conectores). Remedio: `disableClaudeAiConnectors`, `maxTurns` y
-  `autoCompactWindow: 300000` en cada agente; arreglos y verificaciones, a un agente nuevo con briefing corto.
+## Consumo y agentes fijos (propietario, 19/12 03:39)
+- 53 encargos de la noche del 18/12: 426 M tokens de entrada (97 % lectura de caché), 3,1 M de salida, 2492 turnos.
+  Antes escribí 844 M y estaba mal: contaba dos veces los turnos repetidos del streaming.
+- Agentes fijos: uno por rol siempre activo, que autocompacta cerca del tope de contexto como la sesión de Dirección;
+  Dirección le pasa la tarea siguiente con SendMessage al terminar la anterior. Registro en `tmp_codex/mesas-claude/AGENTES-FIJOS.md`.
+  Sin conectores de claude.ai en el proyecto (`disableClaudeAiConnectors`).

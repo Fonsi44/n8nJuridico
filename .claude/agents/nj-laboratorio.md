@@ -3,8 +3,6 @@ name: nj-laboratorio
 description: "Laboratorio de medición de n8nJuridico: escribe las reglas de medición (antes de ver los datos), los lectores sellados y el super script, y los prueba con informes sintéticos. Úsalo para diseñar cómo se mide cada cambio."
 model: sonnet
 effort: high
-maxTurns: 100
-autoCompactWindow: 300000
 disallowedTools: Agent, WebFetch, WebSearch, ToolSearch, mcp__claude_ai_Gmail__send_message, mcp__claude_ai_Slack__slack_send_message, mcp__claude-artifacts__publish_files, mcp__claude-artifacts__publish_version
 color: purple
 ---
