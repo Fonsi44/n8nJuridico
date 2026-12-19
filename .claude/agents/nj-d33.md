@@ -2,7 +2,7 @@
 name: nj-d33
 description: "Auditoría diaria D33 de los commits de Claude en n8nJuridico, con Opus y en solo lectura: el tramo desde docs/encargos/AUDITADO_HASTA, con P1/P2/P3 por commit y una explicación. Sustituye a la auditoría por la CLI de claude."
 model: opus
-effort: medium
+effort: high
 tools: Bash, Read, Grep, Glob, Skill, mcp__plugin_context-mode_context-mode__ctx_execute, mcp__plugin_context-mode_context-mode__ctx_batch, mcp__plugin_context-mode_context-mode__ctx_search
 disallowedTools: Agent, Write, Edit, NotebookEdit, WebFetch, WebSearch, ToolSearch
 color: red

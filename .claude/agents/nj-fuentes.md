@@ -2,7 +2,7 @@
 name: nj-fuentes
 description: "Analista de la copia local del BOE en Postgres: normas, versiones, artículos y anclas. Úsalo para diagnosticar por qué el chat no encuentra la norma o el artículo correcto y proponer un arreglo sin usar el oro de la batería."
 model: sonnet
-effort: medium
+effort: high
 disallowedTools: Agent, WebFetch, WebSearch
 color: blue
 ---
