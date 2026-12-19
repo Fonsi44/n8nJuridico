@@ -122,7 +122,9 @@ describe('validarFechaDelPlan: números que no son fechas', () => {
   const unidad = fc.constantFrom('euros', 'EURO', 'eur', '€', '%');
 
   const moneda = fc.constantFrom('euros', 'EURO', 'eur', '€');
-  const distintos = fc.tuple(cifra, cifra).filter(([a, b]) => a !== b);
+  // N305: un año posterior al de hoy, solo en la conversación, deja la fecha por precisar; estos pares son de años no futuros.
+  const anioNoFuturo = fc.integer({ min: 1000, max: 2026 });
+  const distintos = fc.tuple(anioNoFuturo, anioNoFuturo).filter(([a, b]) => a !== b);
   const propuesta = (anio: number) => parseIsoDate(`${anio}-07-12`);
 
   function comprobarCantidad(texto: string, anio = 2015, otro = 2016) {
@@ -1042,5 +1044,59 @@ describe('validarFechaDelPlan: la repregunta que pide otra versión no hereda el
     expect(marco(conFecha)).toBe('2017-03-02');
     expect(marco(conFecha, '¿Y qué establecía después?')).toBeNull();
     expect(marco('¿Y qué establecía después?', conFecha)).toBeNull();
+  });
+});
+
+// N305 (propietario, 19/12): con una sola fecha futura en la conversación el chat se abstiene y pide la fecha. «Futura» es
+// un año posterior al de hoy; cualquier fecha del año de hoy, aunque sea posterior a hoy, conserva su valor.
+describe('validarFechaDelPlan: una sola fecha de un año posterior al de hoy deja la fecha por precisar (N305)', () => {
+  const hoy = parseIsoDate('2026-12-18');
+  const fecha = (propuesta: string, mensajes: readonly string[], hoyDe = hoy) => validarFechaDelPlan(parseIsoDate(propuesta), hoyDe, mensajes);
+
+  it.each([
+    ['N305: mes futuro sin día', '2030-02-01', 'En febrero de 2030, ¿qué plazo establece la ley?'],
+    ['mes del año siguiente', '2027-01-01', 'En enero de 2027, ¿qué plazo establece la ley?'],
+    ['día futuro tras una norma', '2030-03-02', '¿Qué dirá el artículo a 2 de marzo de 2030?'],
+    ['día futuro sin norma', '2030-03-02', '¿Qué plazo fijará la ley el 2 de marzo de 2030?'],
+    ['ISO futura', '2031-01-01', '¿Qué plazo fijará la ley el 2031-01-01?'],
+    ['ISO del año siguiente', '2027-01-01', '¿Qué dice el art. 9 el 2027-01-01?'],
+    ['fecha numérica futura', '2031-01-02', '¿Qué plazo fijará la ley el 2/1/2031?'],
+    ['año suelto futuro', '2030-01-01', '¿Qué tipo de IVA se aplica en 2030?'],
+    ['año suelto del año siguiente', '2027-01-01', '¿Qué dirá la ley en 2027?'],
+  ])('%s', (_nombre, propuesta, mensaje) => {
+    expect(fecha(propuesta, [mensaje])).toBeNull();
+  });
+
+  it('la misma fecha futura repetida en varios turnos sigue siendo una sola', () => {
+    expect(fecha('2030-01-01', ['En 2030, ¿qué tipo de IVA se aplica?', '¿Y en 2030 para el art. 9?'])).toBeNull();
+    expect(fecha('2030-01-01', ['En 2030, ¿qué tipo de IVA se aplica?', '¿Y el art. 9?'])).toBeNull();
+  });
+
+  it('controles: cualquier fecha del año de hoy conserva su valor, también la posterior a hoy', () => {
+    expect(fecha('2026-12-01', ['En diciembre de 2026, ¿qué plazo establece la ley?'])).toBe('2026-12-01');
+    expect(fecha('2026-12-19', ['En diciembre de 2026, ¿qué plazo establece la ley?'])).toBe('2026-12-19');
+    expect(fecha('2026-12-31', ['¿Qué plazo fijará la ley el 2026-12-31?'])).toBe('2026-12-31');
+    expect(fecha('2026-12-31', ['¿Qué plazo fijará la ley el 31/12/2026?'])).toBe('2026-12-31');
+    expect(fecha('2026-01-01', ['¿Qué tipo de IVA se aplica en 2026?'])).toBe('2026-01-01');
+    expect(fecha('2026-12-30', ['¿Qué plazo fijará la ley el 30 de diciembre de 2026?'])).toBe('2026-12-30');
+  });
+
+  it('controles: las fechas pasadas conservan su valor', () => {
+    expect(fecha('2025-12-31', ['¿Qué decía la ley el 2025-12-31?'])).toBe('2025-12-31');
+    expect(fecha('2021-03-01', ['En marzo de 2021, ¿qué decía la ley?'])).toBe('2021-03-01');
+    expect(fecha('2021-01-01', ['¿Qué decía el art. 9 en 2021?'])).toBe('2021-01-01');
+  });
+
+  it('der-lau-retracto: con hoy a 2012-01-09 y la propuesta de febrero de 2012, el año de hoy vale', () => {
+    const enero = parseIsoDate('2012-01-09');
+    const pregunta = '¿Condicionaba un artículo 40 vigente de la LAU el retracto arrendaticio de una demanda presentada en 2012?';
+    expect(fecha('2012-02-01', [pregunta], enero)).toBe('2012-02-01');
+    expect(fecha('2012-02-01', ['En febrero de 2012, ¿qué decía la LAU?'], enero)).toBe('2012-02-01');
+    expect(fecha('2013-01-01', ['¿Qué decía la LAU en 2013?'], enero)).toBeNull();
+  });
+
+  it('límites de año: 1 de enero y 31 de diciembre', () => {
+    expect(fecha('2026-01-01', ['¿Qué decía la ley en 2026?'], parseIsoDate('2026-01-01'))).toBe('2026-01-01');
+    expect(fecha('2027-01-01', ['¿Qué dirá la ley en 2027?'], parseIsoDate('2026-12-31'))).toBeNull();
   });
 });

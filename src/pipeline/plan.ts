@@ -159,7 +159,10 @@ export function validarFechaDelPlan(propuesta: IsoDate, hoy: IsoDate, mensajesUs
   const validas = encontradas.filter(f => f !== null);
   if (validas.length < encontradas.length) return null;
   const fechas = new Set(validas.map(({ fecha }) => fecha));
-  const fecha = fechas.size === 1 ? validas[0]!.fecha : fechaMarco(validas, propuesta, hoy, mensajesUsuario);
+  // N305: una sola fecha, sea un año suelto o lleve mes, día o ISO, de un año posterior al de hoy deja la fecha por precisar.
+  // Cualquier fecha del año de hoy, aunque sea posterior a hoy, conserva su valor.
+  const unica = validas[0]!.fecha;
+  const fecha = fechas.size === 1 ? (unica.slice(0, 4) > hoy.slice(0, 4) ? null : unica) : fechaMarco(validas, propuesta, hoy, mensajesUsuario);
   return fecha !== null && propuesta.startsWith(fecha) ? propuesta : null;
 }
 

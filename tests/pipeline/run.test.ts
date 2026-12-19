@@ -335,7 +335,6 @@ test.each([
   ['¿Qué decía el art. 9 el 1 de setiembre de 2021?', [], '2021-09-01', '2021-09-01'],
   ['¿Qué decía el art. 9 en 2021?', [], '2021-01-01', '2021-01-01'],
   ['¿Qué decía el art. 9 en marzo de 2021?', [], '2021-03-19', '2021-03-19'],
-  ['¿Qué dice el art. 9 el 2027-01-01?', [], '2027-01-01', '2027-01-01'],
   ['¿Y el art. 9?', [{ role: 'user', content: 'En 2021, ¿qué decía la ley?' }], '2021-01-01', '2021-01-01'],
   ['¿Y el art. 9?', [{ role: 'assistant', content: 'La fecha es 2021-01-01.' }], '2021-01-01', today],
   [`¿Y el art. 9 el ${today}?`, [{ role: 'user', content: `¿Qué decía la ley el ${today}?` }], today, today],
@@ -359,6 +358,17 @@ test.each([
   const { deps, emit, complete } = setup();
   complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate }));
   expect(await runQuestion({ question, history }, deps, emit)).toMatchObject({ kind: 'abstention', reason: 'fecha_por_precisar' });
+});
+
+// N305 (propietario, 19/12): una sola fecha de un año posterior al de hoy (2026-12-11) pide la fecha aunque el plan concuerde.
+test('P1-5 una sola fecha de un año posterior al de hoy pide precisar aunque el plan concuerde', async () => {
+  const { deps, emit, complete, connector } = setup();
+  complete.mockResolvedValueOnce(JSON.stringify({ ...plan, refDate: '2027-01-01' }));
+  expect(await runQuestion({ question: '¿Qué dice el art. 9 el 2027-01-01?', history: [] }, deps, emit)).toMatchObject({
+    kind: 'abstention', reason: 'fecha_por_precisar', tried: [],
+  });
+  expect(connector.search).not.toHaveBeenCalled();
+  expect(complete).toHaveBeenCalledTimes(1);
 });
 
 property.prop([fc.integer({ min: 1995, max: 2025 })], { seed: 20261211 })(
