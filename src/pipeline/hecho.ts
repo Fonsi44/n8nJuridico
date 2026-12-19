@@ -10,23 +10,35 @@ const PREGUNTA_DE_DEBER = /¿\s*(?:deben?|deberán?|debía|es\s+(?:obligatori[oa
 
 // Los hechos de la propia norma (entró en vigor, se publicó, se derogó…) sí los responde la norma (P3 de la revisora),
 // en pretérito simple, perfecto («¿Ha entrado…?», «¿Se ha derogado…?») y pasiva («¿Ha sido modificada…?»,
-// «¿Quedó derogada…?»; P2-2 de nj-auditoria, 19/12). Sin «^»: cada pregunta de `preguntas` empieza en su «¿».
-const HECHOS_DE_LA_NORMA = [
-  /¿\s*(?:se\s+)?(?:entr(?:ó|aron)\s+en\s+vigor|public(?:ó|aron)|derog(?:ó|aron)|modific(?:ó|aron)|promulg(?:ó|aron))(?!\p{L})/iu,
-  /¿\s*(?:se\s+)?(?:ha|han|había|habían)\s+(?:entrado\s+en\s+vigor|publicado|derogado|modificado|promulgado)(?!\p{L})/iu,
-  /¿\s*(?:(?:ha|han|había|habían)\s+sido|quedó|quedaron)\s+(?:publicad|derogad|modificad|promulgad)[oa]s?(?!\p{L})/iu,
-];
-const esHechoDeLaNorma = (pregunta: string) => HECHOS_DE_LA_NORMA.some(patron => patron.test(pregunta));
+// «¿Quedó derogada…?»; P2-2 de nj-auditoria, 19/12), pero solo si lo que entra en vigor, se publica o se deroga es una norma:
+// «¿Se ha modificado el contrato de trabajo?» o «¿Se publicó la convocatoria?» son hechos del caso (P2-1, segunda pasada).
+// Sin «^» en los patrones de pregunta: cada pregunta de `preguntas` empieza en su «¿».
+const VERBO_DE_LA_NORMA = /¿\s*(?:se\s+)?(?:entr(?:ó|aron)(?:\s+ya)?\s+en\s+vigor|public(?:ó|aron)|derog(?:ó|aron)|modific(?:ó|aron)|promulg(?:ó|aron)|(?:ha|han|había|habían)\s+entrado(?:\s+ya)?\s+en\s+vigor|(?:ha|han|había|habían)\s+(?:publicado|derogado|modificado|promulgado)|(?:(?:ha|han|había|habían)\s+sido|quedó|quedaron)\s+(?:publicad|derogad|modificad|promulgad)[oa]s?)(?!\p{L})/iu;
+// El objeto va pegado al verbo: adverbio, determinante, a lo sumo una palabra («las dos reformas», «el nuevo real decreto») y el
+// nombre de la norma. «Orden» a secas no cuenta (la orden de un juez, de pago): solo «orden ministerial».
+const OBJETO_DE_NORMA = /^\s+(?:(?:ya|recientemente|finalmente|oficialmente|definitivamente)\s+)?(?:en\s+el\s+(?:boe|bolet[ií]n\s+oficial)\s+)?(?:(?:el|la|los|las|un|una|dicho|dicha|este|esta|ese|esa|su|sus)\s+)?(?:(?:\p{L}+|\d+)\s+)?(?:leyes|ley|real\s+decreto|decreto|art[ií]culos?|apartados?|reformas?|normas?|normativa|reglamentos?|boe|disposici[oó]n|disposiciones|directivas?|c[oó]digo|estatuto|constituci[oó]n|[oó]rden(?:es)?\s+ministerial(?:es)?|texto\s+refundido)(?!\p{L})/iu;
+// Las siglas de las normas («la LAU», «el ET») van en mayúsculas: sin el indicador «i», que haría de \p{Lu} cualquier letra.
+const SIGLA_DE_NORMA = /^\s+(?:(?:ya|recientemente)\s+)?(?:(?:el|la|los|las)\s+)?\p{Lu}{2,5}(?!\p{L})/u;
+
+function esHechoDeLaNorma(pregunta: string): boolean {
+  const verbo = VERBO_DE_LA_NORMA.exec(pregunta);
+  if (verbo === null) return false;
+  const resto = pregunta.slice(verbo.index + verbo[0].length);
+  return OBJETO_DE_NORMA.test(resto) || SIGLA_DE_NORMA.test(resto);
+}
 
 // Cuestiones de plazos (caducidad, prescripción, vencimiento, cómputo): son jurídicas, las responde la norma, aunque
 // el verbo vaya en pasado (P2-1 de nj-auditoria, 19/12). Verbos que ya son de plazo en cualquier pregunta:
-const VERBO_SIEMPRE_DE_PLAZO = /^(?:caduc|prescrib|venc|transcurr|expir|preclu)/iu;
-// «prescribir» también es lo que hace un médico: «¿Prescribió el médico la baja?» es un hecho del caso.
-const PRESCRIBE_EL_MEDICO = /^\s+(?:el|la)\s+(?:m[eé]dic[oa]|doctor|facultativ)/iu;
-// Los demás verbos solo si el plazo es su sujeto, pegado al verbo: «¿Terminó el plazo?», «¿Pasaron más de tres meses?»,
-// «¿Empezó a correr la prescripción?». «¿Terminó el contratista la obra en el plazo pactado?» es un hecho del caso.
-const SUJETO_DE_PLAZO = /^\s+(?:ya\s+)?(?:a\s+(?:correr|contar)\s+)?(?:(?:el|la|los|las|un|una)\s+)?(?:(?:más|menos)\s+de\s+)?(?:(?:\p{L}+|\d+)\s+)?(?:plazos?|prescripci[oó]n|caducidad|vencimiento|d[ií]as?|semanas?|mes(?:es)?|años?)(?!\p{L})/iu;
-const VERBO_DE_PLAZO_SI_ES_SUJETO = /^(?:pas|termin|acab|finaliz|empez|comenz|inici|corr)/iu;
+const VERBO_SIEMPRE_DE_PLAZO = /^(?:caduc|prescrib|transcurr|preclu)/iu;
+// «prescribir» también es lo que hace un médico: «¿Prescribió su médico de cabecera la baja?» es un hecho del caso.
+const PRESCRIBE_EL_MEDICO = /^\s+(?:(?:ayer|hoy|ya|entonces)\s+)?(?:(?:el|la|un|una|su|mi|tu|ese|esa|este|esta)\s+)?(?:m[eé]dic[oa]|doctor[a]?|facultativ[oa]|especialista|psiquiatra|dentista|pediatra)(?!\p{L})/iu;
+// Los demás verbos solo si el plazo o la cantidad de tiempo es su sujeto, pegado al verbo, y la pregunta acaba ahí, sigue con
+// un complemento del plazo («de preaviso», «de 20 días», «para recurrir», «legal») o con un complemento de tiempo («desde…»):
+// «¿Terminó el plazo de preaviso?», «¿Pasaron más de tres meses desde la notificación?». «¿Pasó tres meses el trabajador de
+// baja?» (el tiempo es allí un complemento) o «¿Se cumplió el plazo que pactaron las partes?» y «¿Se cumplió el plazo de
+// entrega de la obra pactado con el contratista?» (el plazo de un caso concreto) son hechos del caso.
+const SUJETO_DE_PLAZO = /^\s+(?:ya\s+)?(?:a\s+(?:correr|contar)\s+)?(?:(?:el|la|los|las|un|una)\s+)?(?:(?:más|menos)\s+de\s+)?(?:(?:\p{L}+|\d+)\s+)?(?:plazos?|prescripci[oó]n|caducidad|vencimiento|t[eé]rminos?|d[ií]as?|semanas?|mes(?:es)?|años?)(?!\p{L})(?:\s+(?:de|del)\s+(?:(?:el|la|los|las|un|una)\s+)?(?:\p{L}+|\d+)(?:\s+(?:d[ií]as?|semanas?|mes(?:es)?|años?))?|\s+para\s+\p{L}+(?:ar|er|ir)(?:\s+(?:(?:el|la|los|las|un|una)\s+)?\p{L}+)?|\s+(?:legal(?:es)?|h[aá]bil(?:es)?|natural(?:es)?|procesal(?:es)?)){0,3}(?=\s*(?:[?.]|$)|\s+(?:desde|tras|despu[eé]s|antes|contados?|a\s+partir|hasta)(?!\p{L}))/iu;
+const VERBO_DE_PLAZO_SI_ES_SUJETO = /^(?:pas|termin|acab|finaliz|empez|comenz|inici|corr|venc|expir)/iu;
 // «Cumplió» y compañeros, con sujeto y complemento, son hechos del caso («¿Cumplió el administrador el plazo?»): solo
 // son de plazo en reflexiva («¿Se cumplió el plazo?»).
 const VERBO_REFLEXIVO_DE_PLAZO = /^(?:cumpl|agot|interrump|suspend|reanud)/iu;
