@@ -16,8 +16,8 @@ Base de la terna: lote `9822d9af` (código `c1e77182`); informes en `c912d866`; 
   pruebas en el árbol fusionado, comprobación previa apta, fusión limpia.
 - nj-auditoria: la rebaja de N305 a informativo se sostiene en su raíz (2303), con el texto corregido.
 - Antes de lanzar: `pnpm verificar --sin-mutantes` sobre `0b70e596` rc 0 (4562 pruebas); mutación focal de `plan.ts` 98,53 %.
-- **Límite:** N305 (una sola fecha futura, mes, día o ISO) queda fuera: su arreglo (`319648ba`) choca con
-  `tests/pipeline/run.test.ts` P1-5. Lo decide el propietario.
+- N305 (una sola fecha futura): el propietario decidió el 19/12 (01:38) que el chat responda con la versión que estará
+  vigente según lo publicado, como fija P1-5; no es un límite. Antes decía «queda fuera… lo decide el propietario»; ya está decidido.
 - El total no cambia (peor réplica 57 de 75); un estable perdido no atribuible (`pre-lsc-capital`).
 
 Aprendido: [[metodo-evaluacion]]
