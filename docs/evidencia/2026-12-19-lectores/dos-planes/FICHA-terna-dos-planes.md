@@ -55,4 +55,4 @@ Se lanza desde el worktree `/Users/fonsi/Documents/n8nJuridico-trabajo/dos-plane
 
 ## sha256
 
-`REGLA-terna-dos-planes.md` `5b05fc6e4cf14c27ad9505411ec407d83044295b029ff5c193271a4c55db8e0d`. Los de los lectores (`dos-planes.py`, `embudo-replicas-v3.py`, `azar-dos-planes.py`, `prueba_dos_planes.py`) van en la entrega del laboratorio y los comprueba el lector (`SHA_EMBUDO`).
+`REGLA-terna-dos-planes.md` `649b614ca5dfd654299eb698e360f58764a4305c60e688d2e317d1a02566788c`. Los de los lectores (`dos-planes.py`, `embudo-replicas-v3.py`, `azar-dos-planes.py`, `prueba_dos_planes.py`) van en la entrega del laboratorio y los comprueba el lector (`SHA_EMBUDO`).
