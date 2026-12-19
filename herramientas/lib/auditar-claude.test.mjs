@@ -626,3 +626,32 @@ test("dictamen del agente: los metadatos casan con la huella, anotan su origen y
   assert.deepEqual(meta, { version: 1, origen: "nj-auditoria", desde: "d".repeat(40), hasta: H[1], head: H[2], commits: H.slice(0, 2),
     arreglos: [], noLeidos: {}, modelUsage: null, sha256Texto: "abc", motivo: null, registradas: [] });
 });
+
+test("tramo: la lista numerada, su encabezado y el recuento tienen su forma exacta", () => {
+  const doc = documentoTramo({ repo: "/r", desde: "d".repeat(40), hasta: H[1], commits: [H[0], H[1]], anexos: ["a.patch", "b.patch"] });
+  assert.ok(doc.includes(`# Tramo D33 pendiente: ddddddd..${H[1].slice(0, 7)} (2 commits)\n\nCommits, en orden (el dictamen debe cubrirlos todos, sin huecos):\n`
+    + `1. ${H[0]} → a.patch\n2. ${H[1]} → b.patch\n\nEres el auditor D33`));
+});
+
+test("dictamen del agente: el final es el último de tres, y los metadatos también", () => {
+  const v = verificarDictamenAgente(dictamenAgente({ comm: H }), { pendientes: pend(H) });
+  assert.equal(v.hasta, H[2]);
+  assert.deepEqual(v.commits, H);
+  assert.equal(metaDictamenAgente({ desde: "d", head: "h", commits: H, sha256Texto: "x" }).hasta, H[2]);
+});
+
+test("dictamen del agente: sin separador vale, con sangría vale y un COMMIT bajo el separador no cuenta", () => {
+  const sin = "COMMIT a1b2c3d revisado\nCOMMIT b2c3d4e revisado\nVEREDICTO: P1=0 P2=0 P3=0";
+  assert.equal(verificarDictamenAgente(sin, { pendientes: pend(H) }).valido, true);
+  assert.equal(verificarDictamenAgente(`  COMMIT a1b2c3d revisado  \nVEREDICTO: P1=0 P2=0 P3=0`, { pendientes: pend(H) }).valido, true);
+  const bajo = `${dictamenAgente()}\nCOMMIT c3d4e5f revisado`;
+  const v = verificarDictamenAgente(bajo, { pendientes: pend(H) });
+  assert.equal(v.valido, true);
+  assert.deepEqual(v.commits, H.slice(0, 2));
+});
+
+test("dictamen del agente: un fallo devuelve la forma completa y el motivo nombra los primeros pendientes", () => {
+  const v = verificarDictamenAgente(dictamenAgente({ comm: [H[1], H[0]] }), { pendientes: pend(H) });
+  assert.deepEqual(v, { valido: false, commits: [], hasta: null, hallazgos: [],
+    motivo: `el dictamen no cubre exactamente los primeros pendientes (${H[0].slice(0, 7)}, ${H[1].slice(0, 7)})` });
+});
