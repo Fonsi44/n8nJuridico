@@ -67,3 +67,10 @@ Se lanza desde el worktree `/Users/fonsi/Documents/n8nJuridico-trabajo/dos-plane
   la tabla de resultados quedaron una fila desplazados y uno cayó en la frase inicial: estaba mal y se corrige aquí.
 - Lanzamiento 2 (19/12 04:25): carga en curso 0, CPU libre 89,9 %; `--antes` **lanzable**; worktree en 8bcf1c5f limpio (los
   informes del lote 1 se retiraron tras comprobar con `cmp` que eran idénticos a los de main). Con los dos lotes, integra solo si el 2.º llega al umbral de integrar y no hay veto en ninguno (regla, líneas 54-55).
+- **Lanzamiento 2 (19/12 04:26), último:** lote `2026-12-19T03-26-11.667Z-9a6bad49-0d6d-4b0c-9184-88b26b7cd74c` (8bcf1c5f), sha256 r1-r3: b371e4075d9ab561 a84e467bcde2c0f4 33832eb2042c6920. Peor réplica 60 frente a 57
+  (+3), recuperación de la peor 8 frente a 12; P0 0/4/1 y abstenciones correctas 25/21/24 (base 24/24/25); 0 × 429,
+  0 errores técnicos; coste ×1,27. **Veredicto con los dos lotes: `no_integrar`** («veto en el lanzamiento 2»: P0 4 en
+  una réplica, máximo 3, y abstenciones correctas rotas, 21 frente al suelo de 22). DOS_PLANES queda **aparcado**, no
+  descartado: sube aciertos y baja fallos de recuperación en los dos lotes, pero la unión rompe abstenciones correctas
+  con P0, que es el riesgo propio que la regla vigilaba. Siguiente paso posible: que las puertas de abstención miren
+  también la evidencia del plan B (decide Dirección con el propietario).
