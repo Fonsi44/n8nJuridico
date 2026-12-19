@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fc from "fast-check";
 import { archivosGrandes, motivoGitPeligroso, faltaDocumentacion, motivoCierre, ramasEnCurso, regeneraIndice, respuestaInicio, estadoTrabajo } from "./ganchos.mjs";
 
 test("señala los archivos de más de 1 MiB", () => {
@@ -99,7 +98,7 @@ test("sin encargos ni pendientes lo dice en una línea", () => {
   assert.match(texto, /Por auditar \(terminados sin REVISION\.md\): ninguno/);
 });
 
-test("Stop ya no pide la auditoría D33 (propietario, 18/12: la hace nj-d33); documentación y lint siguen", () => {
+test("Stop ya no pide la auditoría D33 (propietario, 18/12: la hace nj-auditoria); documentación y lint siguen", () => {
   for (const extra of [{ pendientes: 51 }, { pendientes: 2, tandasSinCubrir: ["2"] }, { pendientes: 500, integrando: true }]) {
     const estado = { rutas: [], lintOk: true, yaBloqueado: false, ...extra };
     assert.equal(motivoCierre(estado), null, JSON.stringify(extra));

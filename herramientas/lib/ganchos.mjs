@@ -58,7 +58,7 @@ export function faltaDocumentacion(rutas) {
   return acoplado && !rutas.some((r) => r.startsWith("docs/") || r === "CLAUDE.md");
 }
 
-// El aviso de la auditoría D33 se retiró (propietario, 18/12): la hace nj-d33 por encargo, no codex.mjs auditar.
+// El aviso de la auditoría D33 se retiró (propietario, 18/12): la hace nj-auditoria por encargo, no codex.mjs auditar.
 export function motivoCierre({ rutas, lintOk, yaBloqueado }) {
   if (yaBloqueado) return null;
   const motivos = [];

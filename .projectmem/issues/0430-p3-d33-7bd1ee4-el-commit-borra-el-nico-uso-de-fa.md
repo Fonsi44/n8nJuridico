@@ -1,0 +1,3 @@
+# #0430 P3 D33 7bd1ee4: el commit borra el único uso de fast-check en el archivo (fc.assert) y deja import fc sin usar; eslint.config.mjs:25 ignora herramientas y nada lo detecta (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-b0dc679-8c64991-ffb885f-nj-auditoria.md) [d33 5e8e1c29f009157d]
+
+- 2026-12-19T01:26:06Z `issue`: P3 D33 7bd1ee4: el commit borra el único uso de fast-check en el archivo (fc.assert) y deja import fc sin usar; eslint.config.mjs:25 ignora herramientas y nada lo detecta (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-b0dc679-8c64991-ffb885f-nj-auditoria.md) [d33 5e8e1c29f009157d] [herramientas/lib/ganchos.test.mjs:3]

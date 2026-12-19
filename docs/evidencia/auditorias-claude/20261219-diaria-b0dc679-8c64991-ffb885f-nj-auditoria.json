@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "origen": "nj-auditoria",
+  "desde": "b0dc6797172576daf07a7ad2a649092ed6e680b1",
+  "hasta": "8c64991f32c2b5a459b2124ee5607d3d8d2f6485",
+  "head": "0aafe9591462a561a9e32c65b30427db207bc714",
+  "commits": [
+    "199bdcb57359b641e19c142b8f57fdeefd7eac02",
+    "286db6700b2ad89ec6cf24b7aa9e0d4cf5147243",
+    "1218dc303964a8c40e27d5cf3765288030a00752",
+    "701fe9f8cd99d5701f40df9eae229f8566e28c60",
+    "0b70e596dd16eb02078e8bd2e01834de061a7daf",
+    "871041c77369e84b6f426c78d5965b917a6a96aa",
+    "f4f768ccb9f59b6b84ceed98e3167b793c9b16a8",
+    "c912d866ceefd2d136890990437ff69da4266aa3",
+    "7b0590efdfa9a27bb73419c194c2b9a749a6ba9e",
+    "7bd1ee497cb064b52fda59d986f2285cdfbc4abc",
+    "35524c43bdc86bf36a194d763a0fb2ce522efc87",
+    "ca531d9b4683f546890db3842c20ffd2a59dba62",
+    "cb697b17e601c33e667230d6371071165aa04cb9",
+    "31a736a51b2ee64d90c8bf58825fe05d22e072c3",
+    "9b3012de177fbb0ea2214d9b3aa51cbbe2a67643",
+    "8c64991f32c2b5a459b2124ee5607d3d8d2f6485"
+  ],
+  "arreglos": [],
+  "noLeidos": {},
+  "modelUsage": null,
+  "sha256Texto": "ffb885fff73f8d09213a71416d31ab20aa75fd2c414c668d594eaf56181df2b7",
+  "motivo": null,
+  "registradas": [
+    "fcd94a5af17233a4",
+    "c73613a918e9bf4b",
+    "d8978f709e45738c",
+    "67a7323e8cda73e2",
+    "c0dfdbcf10d4ab64",
+    "5e8e1c29f009157d",
+    "33b74b1d28314a64",
+    "a05e94fd45f8fac7",
+    "b0850168ec46dbf8"
+  ],
+  "enCurso": null
+}

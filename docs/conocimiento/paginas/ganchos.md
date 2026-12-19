@@ -50,6 +50,6 @@ actualizado: 2026-12-18
   Protege el archivo y su carpeta ante escrituras detectables de Bash, Edit, Write, MultiEdit y NotebookEdit, aun sin transcripción. Rutas dinámicas y scripts externos requieren permisos del sistema.
 - **edicion** (PostToolUse Edit|Write): si cambia una página de `docs/conocimiento/paginas/`, regenera el índice.
 - **cierre** (Stop): bloquea una vez si falta documentación acoplada o falla `saber lint`. Ya no pide la auditoría D33
-  (propietario, 18/12): la hace nj-d33 por encargo; ningún gancho la exige ya (antes escribí «el push la sigue exigiendo», y estaba mal).
+  (propietario, 18/12): la hace nj-auditoria por encargo; ningún gancho la exige ya (antes escribí «el push la sigue exigiendo», y estaba mal).
 - **hora** (UserPromptSubmit, SubagentStart): inyecta `TZ=Europe/Madrid date`
 Prueba: `echo '<json>' | node herramientas/gancho.mjs <evento>`. Codex: [[ganchos-codex]].

@@ -24,7 +24,7 @@ Auditas sin editar:
   No presupongas el dictamen del autor.
 - **Devuelve** P1, P2 y P3, cada uno con su ubicación y su prueba, y lo que no pudiste comprobar. No firmes un SÍ sin
   objeto ni evidencia suficiente.
-- No sustituyes al advisor ni a la auditoría diaria D33, que hace nj-d33 (Opus) por encargo de la Dirección.
+- No sustituyes al advisor. La auditoría diaria D33 también es tuya, por tandas y por encargo de la Dirección (nj-d33 se retiró el 19/12).
 
 ## Reglas comunes de los agentes nj
 
