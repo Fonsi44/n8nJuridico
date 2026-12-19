@@ -85,9 +85,10 @@ function actualizarContextMode(ordenes) {
   return true;
 }
 
-async function inicio() {
+async function inicio(d = {}) {
   // Red de seguridad (19/12): cierra en segundo plano las ramas ya integradas; un fallo aquí nunca estorba al inicio (#0153).
-  try { lanzarCierre({ raiz: raizPrincipal(RAIZ) }); } catch { /* sin barrido */ }
+  // Las rutas de la sesión (este checkout, CLAUDE_PROJECT_DIR, el cwd del evento y el del gancho) protegen su worktree.
+  try { lanzarCierre({ raiz: raizPrincipal(RAIZ), sesiones: [RAIZ, process.env.CLAUDE_PROJECT_DIR, d.cwd, process.cwd()] }); } catch { /* sin barrido */ }
   const [doctor, cli, npm, brief] = await Promise.all([
     salida("context-mode", ["doctor", "--agents", "claude-code", "--no-input", "-q", "--json"], 10000),
     salida("context-mode", ["--version"], 5000),

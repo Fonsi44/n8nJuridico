@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
-  cerrarRamas, esRegenerable, estadoRamas, inspeccionar, integrarRama, lanzarCierre, leerDisposicion, listarWorktrees, raizPrincipal,
+  anotarInforme, cerrarRamas, esRegenerable, estadoRamas, inspeccionar, integrarRama, lanzarCierre, leerDisposicion, listarWorktrees, raizPrincipal,
   procesosCwd, registrarIntegracion, textoCierre, textoEstado, veredicto,
 } from "./ramas.mjs";
 import { bloqueoIntegracion } from "./auditoria.mjs";
@@ -29,7 +29,7 @@ function repo(t) {
     git(raiz, "config", k, v);
   }
   fs.writeFileSync(path.join(raiz, ".gitignore"),
-    "tmp_codex/\nnode_modules/\n.env.local\n.projectmem/events.jsonl\n.projectmem/.current_issue\n");
+    "tmp_codex/\nnode_modules/\n.stryker-tmp/\n.env.local\n.projectmem/events.jsonl\n.projectmem/.current_issue\n");
   fs.writeFileSync(path.join(raiz, "base.txt"), "base\n");
   git(raiz, "add", ".");
   git(raiz, "commit", "-q", "-m", "base");
@@ -58,10 +58,12 @@ const opciones = (extra = {}) => ({ ahora: antiguo(), procesos: [], cwdActual: "
 
 test("regenerables: lo que se rehace solo y nada más", () => {
   for (const ruta of ["node_modules/", "web/node_modules/", "coverage/", "reports/", ".stryker-tmp/", "graphify-out/",
-    ".next/", "web/.next/", ".cache/", "tsconfig.tsbuildinfo", ".projectmem/summary.md", "next-env.d.ts", "web/next-env.d.ts"]) {
+    ".next/", "web/.next/", ".cache/", "tsconfig.tsbuildinfo", ".projectmem/summary.md", "next-env.d.ts", "web/next-env.d.ts",
+    ".stryker-tmp/sandbox-x/.env.example", "node_modules/p/.env.sample", "coverage/.env.template", "web/.next/.env.dist"]) {
     assert.equal(esRegenerable(ruta), true, ruta);
   }
-  for (const ruta of [".env.local", "web/.env.local", "notas.txt", "tmp_codex/", ".projectmem/.current_issue", "mi-node_modules/", "src/next-env.d.tsx"]) {
+  for (const ruta of [".env.local", "web/.env.local", "notas.txt", "tmp_codex/", ".projectmem/.current_issue", "mi-node_modules/", "src/next-env.d.tsx",
+    "node_modules/.env.local", "web/node_modules/p/.env", ".next/.env.production", "coverage/.envrc"]) {
     assert.equal(esRegenerable(ruta), false, ruta);
   }
 });
@@ -199,12 +201,14 @@ test("veredicto: solo es cerrable lo limpio, integrado, sin lock ni uso ni activ
     assert.equal(v.cerrable, false);
     assert.match(v.motivos.join("\n"), patron);
   };
-  bloquea({ pendientes: [{ hash: "abc", asunto: "x" }] }, /1 commit.*sin integrar por contenido/);
+  bloquea({ pendientes: [{ hash: "abc", asunto: "x" }], contenidoEnMain: false }, /1 commits sin integrar por contenido/);
+  bloquea({ contenidoEnMain: false }, /árbol de la rama no está en main \(¿integrada y revertida, o retocada después\?\)/);
   bloquea({ sucios: ["?? a"] }, /cambios sin comitear \(1\)/);
   bloquea({ ignorados: [".env.local"] }, /ignorados no regenerables: \.env\.local/);
   bloquea({ lock: true }, /\.lanzar\.lock/);
   bloquea({ bloqueado: true }, /git worktree lock/);
   bloquea({ rama: null }, /sin rama/);
+  assert.deepEqual(veredicto({ ...base, rama: null, contenidoEnMain: false }, { inactividadMin: 120 }).motivos, ["HEAD desprendido (sin rama)"]);
   bloquea({ enUso: true }, /proceso/);
   bloquea({ enUso: null }, /no se pudo comprobar los procesos/);
   bloquea({ actividadMin: 5 }, /actividad hace 5 min/);
@@ -214,7 +218,7 @@ test("veredicto: solo es cerrable lo limpio, integrado, sin lock ni uso ni activ
   const arbol = { ...base, pendientes: [{ hash: "a", asunto: "x" }], contenidoEnMain: true };
   assert.deepEqual(veredicto(arbol, { inactividadMin: 120 }), { cerrable: true, motivos: [] }); // merge-tree manda
   // Una rama descartada por Dirección se cierra con commits pendientes, pero no con cambios, lock ni uso.
-  const descartada = { ...base, pendientes: [{ hash: "a", asunto: "x" }], disposicion: { estado: "descartada", motivo: "superada" } };
+  const descartada = { ...base, pendientes: [{ hash: "a", asunto: "x" }], contenidoEnMain: false, disposicion: { estado: "descartada", motivo: "superada" } };
   assert.deepEqual(veredicto(descartada, { inactividadMin: 120 }), { cerrable: true, motivos: [] });
   assert.equal(veredicto({ ...descartada, sucios: ["?? a"] }, { inactividadMin: 120 }).cerrable, false);
   assert.equal(veredicto({ ...descartada, enUso: true }, { inactividadMin: 120 }).cerrable, false);
@@ -269,6 +273,7 @@ test("cerrar sin --aplicar solo dice qué haría: no toca el disco", (t) => {
   assert.match(texto, /uno/);
   assert.match(texto, /archivaría tmp_codex \(1 archivos/);
   assert.match(texto, /archivaría 1 eventos propios/);
+  assert.match(texto, /crearía la etiqueta archivo\/claude\/uno/);
   assert.match(texto, /retiraría el worktree y borraría claude\/uno/);
 });
 
@@ -464,6 +469,7 @@ test("las ramas claude/ y codex/ sin worktree y ya integradas también se borran
   cerrarRamas(r.raiz, opciones({ aplicar: true }));
   assert.equal(git(r.raiz, "branch", "--list", "claude/vieja", "codex/vieja"), "");
   assert.equal(git(r.raiz, "branch", "--list", "claude/pend", "otra/ajena").split("\n").length, 2);
+  assert.equal(git(r.raiz, "tag", "--list", "archivo/*").split("\n").sort().join(","), "archivo/claude/vieja,archivo/codex/vieja");
   assert.deepEqual(cerrarRamas(r.raiz, opciones({ aplicar: true })).resultados, []);
 });
 
@@ -550,19 +556,19 @@ test("integrar deja escrito qué rama entró en qué commit de main", (t) => {
 
 test("textoCierre: el texto exacto de cada caso, en ensayo y aplicado", () => {
   const res = { resultados: [
-    { slug: "a", rama: "claude/a", cerrable: true, hecho: true, etiqueta: "archivo/claude/a", tgz: "/x/a.tgz", motivos: [], acciones: [] },
+    { slug: "a", rama: "claude/a", cerrable: true, hecho: true, tip: "aaa111", etiqueta: "archivo/claude/a", tgz: "/x/a.tgz", motivos: [], acciones: [] },
     { slug: "b", rama: "claude/b", cerrable: true, hecho: false, error: "se rompió", motivos: [], acciones: [] },
     { slug: "c", rama: "claude/c", cerrable: true, hecho: false, motivos: [], acciones: ["hace uno", "hace dos"] },
     { slug: "d", rama: null, cerrable: false, hecho: false, motivos: ["m1", "m2"], acciones: [] },
-    { slug: "e", rama: "claude/e", cerrable: true, hecho: true, motivos: [], acciones: [] },
+    { slug: "e", rama: "claude/e", cerrable: true, hecho: true, tip: "eee555", motivos: [], acciones: [] },
   ] };
   assert.equal(textoCierre(res, { aplicar: true }), [
     "CIERRE",
-    "cerrado: a (claude/a), etiqueta archivo/claude/a, tmp_codex en /x/a.tgz",
+    "cerrado: a (claude/a) punta aaa111, etiqueta archivo/claude/a, tmp_codex en /x/a.tgz",
     "FALLO b: se rompió",
     "cerraría c (claude/c):", "  - hace uno", "  - hace dos",
     "abierto d (HEAD suelto): m1; m2",
-    "cerrado: e (claude/e)",
+    "cerrado: e (claude/e) punta eee555",
     "5 worktrees; 2 cerrados; 1 abiertos",
   ].join("\n"));
   assert.match(textoCierre(res, { aplicar: false }), /^ENSAYO \(sin --aplicar no se toca nada\)\n/);
@@ -598,7 +604,7 @@ test("las acciones del ensayo son exactamente las que se harían, en orden", (t)
   assert.deepEqual(sin.acciones, []);
 });
 
-test("cerrar solo toca lo que hace falta: sin etiqueta, sin carpeta de eventos y con la punta anotada", (t) => {
+test("cerrar deja la etiqueta de archivo en toda rama que borra, sin carpeta de eventos si no hay y con la punta anotada", (t) => {
   const r = repo(t);
   const ruta = crear(r, "uno");
   const punta = git(ruta, "rev-parse", "HEAD");
@@ -607,8 +613,9 @@ test("cerrar solo toca lo que hace falta: sin etiqueta, sin carpeta de eventos y
   const res = cerrarRamas(r.raiz, opciones({ aplicar: true }));
   const uno = res.resultados.find((x) => x.slug === "uno");
   assert.equal(uno.tip, punta);
-  assert.equal(uno.etiqueta, undefined);
-  assert.equal(git(r.raiz, "tag", "--list"), "");
+  assert.equal(uno.etiqueta, "archivo/claude/uno");
+  assert.equal(git(r.raiz, "rev-parse", "archivo/claude/uno^{commit}"), punta);
+  assert.equal(git(r.raiz, "tag", "--list"), "archivo/claude/uno");
   assert.equal(fs.existsSync(archivo(r)), false);
   const dos = res.resultados.find((x) => x.slug === "dos");
   assert.equal(dos.hecho, false);
@@ -681,13 +688,13 @@ test("estadoRamas sin lista de procesos la pide al sistema (lsof) y sigue pudien
 
 test("lanzarCierre: el límite de espera es exactamente esperaMin minutos", (t) => {
   const r = repo(t);
-  const informe = path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.txt");
+  const informe = path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.jsonl");
   fs.mkdirSync(path.dirname(informe), { recursive: true });
   fs.writeFileSync(informe, "x");
   const marca = 1_800_000_000;
   fs.utimesSync(informe, marca, marca);
   let n = 0;
-  const lanzar = () => { n += 1; return { unref() {} }; };
+  const lanzar = () => { n += 1; return { on() { return this; }, unref() {} }; };
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 10, ahora: marca * 1000 + 10 * 60_000 - 1 }), false);
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 10, ahora: marca * 1000 + 10 * 60_000 }), true);
   assert.equal(n, 1);
@@ -882,7 +889,7 @@ test("textoEstado enseña por worktree lo que lo retiene y un resumen", (t) => {
 test("lanzarCierre arranca ramas.mjs aparte y como mucho una vez cada N minutos", (t) => {
   const r = repo(t);
   const llamadas = [];
-  const lanzar = (orden, args, opts) => { llamadas.push({ orden, args, opts }); return { unref() {} }; };
+  const lanzar = (orden, args, opts) => { llamadas.push({ orden, args, opts }); return { on() { return this; }, unref() {} }; };
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 10 }), true);
   assert.equal(llamadas[0].orden, process.execPath);
   assert.deepEqual(llamadas[0].args.slice(1), ["cerrar", "--aplicar", "--informe"]);
@@ -890,7 +897,7 @@ test("lanzarCierre arranca ramas.mjs aparte y como mucho una vez cada N minutos"
   assert.equal(llamadas[0].opts.detached, true);
   assert.equal(llamadas[0].opts.cwd, r.raiz);
   assert.equal(llamadas[0].opts.stdio, "ignore");
-  const informe = path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.txt");
+  const informe = path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.jsonl");
   fs.mkdirSync(path.dirname(informe), { recursive: true });
   fs.writeFileSync(informe, "x");
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 10 }), false);
@@ -899,6 +906,258 @@ test("lanzarCierre arranca ramas.mjs aparte y como mucho una vez cada N minutos"
   fs.utimesSync(informe, vieja, vieja);
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 10 }), true);
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar: () => { throw new Error("sin spawn"); }, esperaMin: 0 }), false);
+});
+
+// Rama con un merge que aporta contenido propio (EVIL.txt): `git cherry` no ve los merges y main tiene A y B por cherry-pick.
+function ramaConMerge(t, { conCherry = true } = {}) {
+  const r = repo(t);
+  git(r.raiz, "checkout", "-q", "-b", "lado");
+  fs.writeFileSync(path.join(r.raiz, "b.txt"), "b\n");
+  git(r.raiz, "add", "b.txt"); git(r.raiz, "commit", "-q", "-m", "lado b");
+  const shaB = git(r.raiz, "rev-parse", "HEAD");
+  git(r.raiz, "checkout", "-q", "main");
+  const ruta = crear(r, "m");
+  const shaA = comitear(ruta, "a.txt", "a\n");
+  git(ruta, "merge", "--no-ff", "--no-commit", "lado");
+  fs.writeFileSync(path.join(ruta, "EVIL.txt"), "propio\n");
+  git(ruta, "add", "EVIL.txt");
+  git(ruta, "commit", "-q", "-m", "merge con trabajo propio");
+  if (conCherry) {
+    comitear(r.raiz, "otra.txt", "o\n"); // main avanza: sin ello el cherry-pick repetiría el mismo hash
+    git(r.raiz, "cherry-pick", shaA, shaB);
+  }
+  return { r, ruta };
+}
+
+// Rama cuyo patch entró en main por cherry-pick y main lo revirtió después (cherry da «-»; el árbol ya no lo tiene).
+function ramaRevertida(t, { nueva = false } = {}) {
+  const r = repo(t);
+  const ruta = crear(r, "rv");
+  const sha = comitear(ruta, "p.txt", "p\n");
+  comitear(r.raiz, "otra.txt", "o\n"); // main avanza: sin ello el cherry-pick repetiría el mismo hash
+  git(r.raiz, "cherry-pick", sha);
+  git(r.raiz, "revert", "--no-edit", "HEAD");
+  if (nueva) comitear(ruta, "q.txt", "q\n");
+  return { r, ruta };
+}
+
+test("P1-1: una rama con un merge que aporta contenido propio no se da por integrada aunque cherry solo vea «-»", (t) => {
+  const { r, ruta } = ramaConMerge(t);
+  assert.equal(git(r.raiz, "cherry", "main", "claude/m").split("\n").filter((l) => l.startsWith("+")).length, 0);
+  const e = mirar(r, "m");
+  assert.equal(e.pendientes.length, 0);
+  assert.equal(e.contenidoEnMain, false);
+  const v = veredicto(e, { inactividadMin: 0 });
+  assert.equal(v.cerrable, false);
+  assert.match(v.motivos.join("\n"), /árbol de la rama no está en main/);
+  const res = cerrarRamas(r.raiz, opciones({ aplicar: true }));
+  assert.equal(res.resultados.find((x) => x.rama === "claude/m").hecho, false);
+  assert.equal(fs.existsSync(path.join(ruta, "EVIL.txt")), true);
+  assert.equal(git(r.raiz, "branch", "--list", "claude/m").length > 0, true);
+  assert.equal(git(r.raiz, "tag", "--list"), "");
+});
+
+test("P1-1: integrar se niega con merges propios sin integrar, no toca main, no registra y no cierra", (t) => {
+  for (const conCherry of [true, false]) {
+    const { r, ruta } = ramaConMerge(t, { conCherry });
+    const antes = git(r.raiz, "rev-parse", "HEAD");
+    const res = integrarRama(r.raiz, "claude/m", opciones({ inactividadMin: 0 }));
+    assert.equal(res.ok, false);
+    assert.match(res.error, /merges propios/);
+    assert.equal(git(r.raiz, "rev-parse", "HEAD"), antes);
+    assert.equal(fs.existsSync(path.join(r.raiz, "tmp_codex", "ramas-integradas.jsonl")), false);
+    assert.equal(fs.existsSync(ruta), true);
+    assert.equal(fs.existsSync(path.join(ruta, "EVIL.txt")), true);
+  }
+});
+
+test("P2-3: lo integrado y luego revertido en main no cuenta como integrado, salvo disposición de Dirección", (t) => {
+  const { r } = ramaRevertida(t);
+  const e = mirar(r, "rv");
+  assert.equal(e.pendientes.length, 0); // cherry da «-»: el patch está en la historia de main
+  assert.equal(e.contenidoEnMain, false); // pero el árbol de main ya no lo tiene
+  const v = veredicto(e, { inactividadMin: 0 });
+  assert.equal(v.cerrable, false);
+  assert.match(v.motivos.join(""), /árbol de la rama no está en main \(¿integrada y revertida/);
+  const [d] = estadoRamas(r.raiz, opciones({ disposicion: { "claude/rv": { estado: "descartada", motivo: "se revirtió por su terna" } } }));
+  assert.equal(d.cerrable, true);
+});
+
+test("P2-3: integrar aplica lo nuevo pero no registra ni cierra si el árbol sigue sin estar en main", (t) => {
+  const { r, ruta } = ramaRevertida(t, { nueva: true });
+  const res = integrarRama(r.raiz, "claude/rv", opciones({ inactividadMin: 0 }));
+  assert.equal(res.ok, false);
+  assert.equal(res.integrados.length, 1);
+  assert.match(res.error, /sigue sin estar en main/);
+  assert.equal(fs.readFileSync(path.join(r.raiz, "q.txt"), "utf8"), "q\n");
+  assert.equal(fs.existsSync(path.join(r.raiz, "tmp_codex", "ramas-integradas.jsonl")), false);
+  assert.equal(fs.existsSync(ruta), true);
+});
+
+test("P2-1: una rama sin worktree cuya punta avanza durante el cierre no se borra", (t) => {
+  const r = repo(t);
+  git(r.raiz, "branch", "claude/h", "main");
+  const ruta = crear(r, "uno");
+  escribir(ruta, "tmp_codex/n.md", "x"); // obliga a llamar a tar antes de llegar a la rama sin worktree
+  let nuevo = null;
+  const tar = (args) => {
+    execFileSync("tar", args, { stdio: "ignore" });
+    if (args[0] !== "-czf") return;
+    nuevo = git(r.raiz, "commit-tree", "-p", "claude/h", "-m", "avanza", git(r.raiz, "rev-parse", "claude/h^{tree}"));
+    git(r.raiz, "update-ref", "refs/heads/claude/h", nuevo);
+  };
+  const h = cerrarRamas(r.raiz, opciones({ aplicar: true, tar })).resultados.find((x) => x.rama === "claude/h");
+  assert.equal(h.hecho, false);
+  assert.match(h.error, /claude\/h/);
+  assert.equal(git(r.raiz, "rev-parse", "claude/h"), nuevo);
+});
+
+test("P2-1: una rama que gana un worktree durante el cierre no se borra (update-ref no lo impediría)", (t) => {
+  const r = repo(t);
+  git(r.raiz, "branch", "claude/h", "main");
+  const ruta = crear(r, "uno");
+  escribir(ruta, "tmp_codex/n.md", "x");
+  const nuevoWt = path.join(r.base, "trabajo", "nuevo");
+  const tar = (args) => {
+    execFileSync("tar", args, { stdio: "ignore" });
+    if (args[0] === "-czf") git(r.raiz, "worktree", "add", "-q", nuevoWt, "claude/h");
+  };
+  const h = cerrarRamas(r.raiz, opciones({ aplicar: true, tar })).resultados.find((x) => x.rama === "claude/h");
+  assert.equal(h.hecho, false);
+  assert.match(h.error, /tiene un worktree/);
+  assert.equal(fs.existsSync(nuevoWt), true);
+  assert.equal(git(r.raiz, "branch", "--list", "claude/h").length > 0, true);
+});
+
+test("P2-2: el informe se añade como jsonl con fecha, sin sobrescribir, con la rama y el sha de lo cerrado", (t) => {
+  const r = repo(t);
+  escribir(crear(r, "uno"), "tmp_codex/n.md", "x");
+  git(r.raiz, "branch", "claude/h", "main");
+  const tipH = git(r.raiz, "rev-parse", "claude/h");
+  const res = cerrarRamas(r.raiz, opciones({ aplicar: true }));
+  anotarInforme(r.raiz, res, { aplicar: true, fecha: "2026-12-19T03:00:00.000Z" });
+  anotarInforme(r.raiz, { resultados: [{ slug: "x", rama: "claude/x", cerrable: true, hecho: false, error: "se rompió" }, { slug: "y", rama: "claude/y", cerrable: false, hecho: false }], ocupado: true }, { aplicar: true });
+  const lineas = fs.readFileSync(path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  anotarInforme(r.raiz, { integrando: true, resultados: [] }, { aplicar: false });
+  assert.deepEqual(fs.readFileSync(path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.jsonl"), "utf8").trim().split("\n").slice(2).map((l) => { const x = JSON.parse(l); return [x.integrando, x.ocupado, x.aplicar]; }), [[true, false, false]]);
+  assert.equal(lineas.length, 2);
+  assert.equal(lineas[0].fecha, "2026-12-19T03:00:00.000Z");
+  assert.equal(lineas[0].aplicar, true);
+  assert.equal(lineas[0].ocupado, false);
+  assert.deepEqual(lineas[0].cerrados.map((c) => c.rama).sort(), ["claude/h", "claude/uno"]);
+  const h = lineas[0].cerrados.find((c) => c.rama === "claude/h");
+  assert.equal(h.tip, tipH);
+  assert.equal(h.etiqueta, "archivo/claude/h");
+  assert.equal(lineas[0].abiertos, 0);
+  assert.equal(lineas[0].integrando, false);
+  assert.match(lineas[0].cerrados.find((c) => c.rama === "claude/uno").tgz, /uno\.tgz$/);
+  assert.equal(lineas[0].cerrados.find((c) => c.rama === "claude/uno").slug, "uno");
+  assert.match(lineas[1].fecha, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  assert.equal(lineas[1].ocupado, true);
+  assert.deepEqual(lineas[1].fallos, [{ slug: "x", rama: "claude/x", error: "se rompió" }]);
+  assert.equal(lineas[1].abiertos, 1);
+});
+
+test("P3-1: lanzarCierre pasa las sesiones al cierre y engancha el evento error del hijo", (t) => {
+  const r = repo(t);
+  const llamadas = [];
+  const eventos = [];
+  const lanzar = (orden, args) => {
+    llamadas.push(args);
+    return { on(evento, fn) { eventos.push([evento, typeof fn]); return this; }, unref() {} };
+  };
+  assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, sesiones: ["/a/b", undefined, "/a/b", "", "/c"] }), true);
+  assert.deepEqual(llamadas[0].slice(1), ["cerrar", "--aplicar", "--informe", "--sesion", "/a/b", "--sesion", "/c"]);
+  assert.deepEqual(eventos, [["error", "function"]]);
+});
+
+test("P3-1: un fallo asíncrono del spawn no tumba el proceso del gancho", () => {
+  const guion = `import { lanzarCierre } from ${JSON.stringify(new URL("./ramas.mjs", import.meta.url).href)};
+    lanzarCierre({ raiz: "/no/existe/ramas-xyz", esperaMin: 0 }); setTimeout(() => process.exit(0), 800);`;
+  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", guion], { encoding: "utf8", env: ENTORNO });
+  assert.equal(hijo.status, 0, hijo.stderr);
+});
+
+test("P3-3: assume-unchanged y skip-worktree ocultan cambios a status pero cuentan como sucios", (t) => {
+  const r = repo(t);
+  for (const [slug, orden, letra] of [["ocultoa", "--assume-unchanged", "h"], ["ocultob", "--skip-worktree", "S"]]) {
+    const ruta = crear(r, slug);
+    git(ruta, "update-index", orden, "base.txt");
+    fs.appendFileSync(path.join(ruta, "base.txt"), "cambio oculto\n");
+    assert.equal(git(ruta, "status", "--porcelain"), ""); // status no lo ve
+    const e = mirar(r, slug);
+    assert.equal(e.sucios.length, 1);
+    assert.equal(e.sucios[0], `${letra} (oculto a git status) base.txt`);
+    assert.equal(veredicto(e, { inactividadMin: 0 }).cerrable, false);
+  }
+});
+
+test("P3-3: un .env* dentro de un directorio regenerable sigue siendo del worktree", (t) => {
+  const r = repo(t);
+  const ruta = crear(r, "uno");
+  escribir(ruta, "node_modules/p/.env.local", "SECRETO=1\n");
+  escribir(ruta, "node_modules/p/index.js", "1"); // regenerable: no cuenta
+  assert.deepEqual(mirar(r, "uno").ignorados, ["node_modules/p/.env.local"]);
+  escribir(r.raiz, "node_modules/p/.env.local", "SECRETO=1\n"); // idéntico al del principal: no es propio
+  assert.deepEqual(mirar(r, "uno").ignorados, []);
+  // Las plantillas copiadas a un sandbox y lo que ya archiva tmp_codex no son secretos del worktree.
+  escribir(ruta, ".stryker-tmp/sandbox-x/.env.example", "A=\n");
+  escribir(ruta, "node_modules/q/.env.template", "A=\n");
+  escribir(ruta, "tmp_codex/salidas/s/.env", "A=1\n");
+  assert.deepEqual(mirar(r, "uno").ignorados, []);
+  escribir(ruta, ".stryker-tmp/sandbox-x/web/.env.production", "A=1\n");
+  assert.deepEqual(mirar(r, "uno").ignorados, [".stryker-tmp/sandbox-x/web/.env.production"]);
+});
+
+test("P3-4: el worktree de la sesión se protege por cualquiera de las rutas de sesión que se den", (t) => {
+  const r = repo(t);
+  const a = crear(r, "a");
+  const b = crear(r, "b");
+  crear(r, "c");
+  const lista = estadoRamas(r.raiz, opciones({ cwdActual: ["/otro", path.join(a, "src"), b] }));
+  assert.deepEqual(lista.filter((e) => e.actual).map((e) => e.slug).sort(), ["a", "b"]);
+});
+
+test("P3-2: con un cerrojo huérfano, varios procesos a la vez no actúan dos a la vez", async (t) => {
+  const guion = `import { cerrarRamas } from ${JSON.stringify(new URL("./ramas.mjs", import.meta.url).href)};
+    const res = cerrarRamas(process.argv[1], { aplicar: true, ahora: Date.now() + 86400000, procesos: [], cwdActual: "/" });
+    console.log(JSON.stringify({ hechos: res.resultados.filter((x) => x.hecho).length, errores: res.resultados.filter((x) => x.error).length }));`;
+  for (let ronda = 0; ronda < 6; ronda += 1) {
+    const r = repo(t);
+    const ruta = crear(r, "uno");
+    escribir(ruta, "tmp_codex/n.md", "x");
+    const muerto = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+    fs.writeFileSync(path.join(r.raiz, ".git", "n8n-cerrando-ramas"), muerto);
+    const salidas = await Promise.all(Array.from({ length: 12 }, () => new Promise((resolve) => {
+      const hijo = spawn(process.execPath, ["--input-type=module", "-e", guion, r.raiz], { env: ENTORNO });
+      let salida = "";
+      hijo.stdout.on("data", (d) => { salida += d; });
+      hijo.on("close", (codigo) => resolve({ codigo, salida }));
+    })));
+    const datos = salidas.map((s) => (s.salida.trim() ? JSON.parse(s.salida) : { hechos: 0, errores: 0 }));
+    assert.deepEqual(salidas.map((s) => s.codigo), Array(12).fill(0), `ronda ${ronda}`);
+    assert.ok(datos.reduce((n, d) => n + d.hechos, 0) <= 1, `ronda ${ronda}: dos procesos actuaron a la vez`);
+    assert.equal(datos.reduce((n, d) => n + d.errores, 0), 0, `ronda ${ronda}: un proceso falló a medias`);
+  }
+});
+
+test("CLI: --sesion protege el worktree de la sesión y --informe añade una línea por ejecución", (t) => {
+  const r = repo(t);
+  const ruta = crear(r, "uno");
+  const correr = (...args) => spawnSync(process.execPath, [RAMAS_MJS, ...args], { cwd: r.raiz, encoding: "utf8", env: ENTORNO });
+  const estado = correr("estado", "--sesion", path.join(ruta, "web"), "--inactividad-min", "0");
+  assert.equal(estado.status, 0, estado.stderr);
+  assert.match(estado.stdout, /es el worktree desde el que se ejecuta/);
+  const cerrar = correr("cerrar", "--aplicar", "--informe", "--inactividad-min", "0");
+  assert.equal(cerrar.status, 0, cerrar.stderr);
+  const informe = path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.jsonl");
+  assert.equal(fs.readFileSync(informe, "utf8").trim().split("\n").length, 1);
+  assert.equal(correr("cerrar", "--aplicar", "--informe", "--inactividad-min", "0").status, 0);
+  const lineas = fs.readFileSync(informe, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lineas.length, 2);
+  assert.equal(lineas[0].cerrados[0].rama, "claude/uno");
+  assert.match(lineas[0].cerrados[0].tip, /^[0-9a-f]{40}$/);
+  assert.deepEqual(lineas[1].cerrados, []);
 });
 
 test("CLI: --help, estado y cerrar en ensayo sobre un repo desechable", (t) => {

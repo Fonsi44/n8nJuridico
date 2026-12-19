@@ -1,11 +1,11 @@
 // NUEVO-PORQUE: 19/12. Las ramas y worktrees se quedaban abiertos. Antes los cerraba `codex.mjs integrar` con
 // `git branch --merged`; desde el 18/12 Dirección integra por cherry-pick o `git apply`, el hash cambia y `--merged`
-// no ve nunca la rama integrada. Aquí se mira el CONTENIDO (merge-tree y cherry) y se cierra sin perder nada.
+// no ve nunca la rama integrada. Aquí se mira el CONTENIDO (registro y merge-tree; cherry solo informa) y se cierra sin perder nada.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { integracionActiva, pidVivo } from "./auditoria.mjs";
+import { integracionActiva, tomarCerrojoIntegracion } from "./auditoria.mjs";
 
 export const MINUTOS_INACTIVIDAD = 120;
 const PRINCIPAL = "main";
@@ -31,6 +31,8 @@ export function esRegenerable(ruta) {
   const limpia = ruta.replace(/\/+$/, "");
   const tramos = limpia.split("/");
   const nombre = tramos.at(-1);
+  // Un secreto no se rehace: vale en cualquier ruta, también dentro de node_modules. Una plantilla copiada sí es regenerable.
+  if (nombre.startsWith(".env")) return /\.(example|sample|template|dist)$/.test(nombre);
   return limpia === ".projectmem/summary.md" || tramos.some((t) => REGENERABLES_DIR.has(t)) || REGENERABLES_ARCHIVO.has(nombre)
     || nombre.endsWith(".tsbuildinfo");
 }
@@ -67,6 +69,7 @@ export function procesosCwd() {
   }
 }
 
+const rutaReal = (ruta) => { try { return fs.realpathSync(ruta); } catch { return ruta; } };
 const mtime = (ruta) => { try { return fs.statSync(ruta).mtimeMs; } catch { return 0; } };
 
 function recorrerTmp(dir) {
@@ -139,6 +142,7 @@ function registroDe(raiz, rama) {
   return entradas.findLast((r) => r.rama === rama && r.punta === punta) ?? null;
 }
 
+// Solo informa (y da los commits que aplicar en `integrar`): git cherry no ve los merges ni distingue lo revertido.
 function pendientesPorContenido(raiz, rama) {
   const salida = gitONulo(raiz, "cherry", "-v", PRINCIPAL, rama);
   if (salida === null) return [{ hash: "?", asunto: "no se pudo comparar con main" }];
@@ -148,7 +152,8 @@ function pendientesPorContenido(raiz, rama) {
   });
 }
 
-// merge-tree manda: si fusionar la rama en main deja el árbol de main, no queda nada por integrar.
+// merge-tree manda: si fusionar la rama en main deja el árbol de main, no queda nada por integrar. Un conflicto, un
+// árbol distinto (retoques posteriores, un revert) o un fallo la dejan abierta.
 function arbolContenido(raiz, rama) {
   try {
     const arbol = git(raiz, "merge-tree", "--write-tree", PRINCIPAL, rama).split("\n")[0].trim();
@@ -156,20 +161,23 @@ function arbolContenido(raiz, rama) {
   } catch { return false; } // conflicto o fallo: no es cerrable
 }
 
+// Los .env* de cualquier ruta se buscan aparte: con --directory un node_modules entero sale como una sola entrada.
 function ignoradosPropios(raiz, ruta) {
   const listar = (...extra) => (gitONulo(ruta, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", ...extra) ?? "").split("\0").filter(Boolean);
   const propio = (p) => !esRegenerable(p) && !GESTIONADOS.has(p.replace(/\/+$/, ""));
   // Con --directory un directorio entero ignorado sale como una sola entrada: los que no se regeneran se abren.
-  return listar("--directory").filter(propio).flatMap((p) => p.endsWith("/") ? listar("--", p).filter(propio) : [p])
+  const sueltos = listar("--directory").filter(propio).flatMap((p) => p.endsWith("/") ? listar("--", p).filter(propio) : [p]);
+  const envs = listar("--", ":(glob)**/.env*").filter((p) => propio(p) && !p.startsWith("tmp_codex/")); // tmp_codex ya se archiva entero
+  return [...new Set([...sueltos, ...envs])]
     .filter((p) => { try { return !fs.readFileSync(path.join(ruta, p)).equals(fs.readFileSync(path.join(raiz, p))); } catch { return true; } });
 }
 
 /** Todo lo observable de un worktree. `procesos` = cwd de los procesos vivos (null si no se pudo listar). */
 export function inspeccionar(raiz, wt, { ahora = Date.now(), procesos = null, cwdActual = null, disposicion = {}, eventosRaiz } = {}) {
   const existe = fs.existsSync(wt.ruta);
-  const real = existe ? fs.realpathSync(wt.ruta) : wt.ruta;
+  const real = rutaReal(wt.ruta);
   const e = { slug: path.basename(wt.ruta), ruta: wt.ruta, rama: wt.rama, existe, bloqueado: wt.bloqueado, disposicion: disposicion[wt.rama] ?? null };
-  e.actual = cwdActual !== null && dentro(cwdActual, real);
+  e.actual = [].concat(cwdActual ?? []).some((c) => dentro(rutaReal(c), real));
   e.enUso = procesos === null ? null : procesos.some((p) => dentro(p, real));
   e.sucios = []; e.ignorados = []; e.lock = false; e.actividadMin = null;
   e.tmp = { archivos: 0, bytes: 0, ultima: 0 };
@@ -180,14 +188,16 @@ export function inspeccionar(raiz, wt, { ahora = Date.now(), procesos = null, cw
     const marcas = [mtime(wt.ruta), e.tmp.ultima, mtime(path.join(wt.ruta, ".projectmem", "events.jsonl")),
       ...(gitdir ? ["HEAD", "index", "logs/HEAD"].map((f) => mtime(path.join(gitdir, f))) : [])];
     e.actividadMin = (ahora - Math.max(...marcas)) / 60_000;
-    e.sucios = lineas(gitONulo(wt.ruta, "status", "--porcelain", "--untracked-files=all") ?? "?? (git status falló)");
+    // assume-unchanged (h) y skip-worktree (S) esconden cambios a `git status`: `ls-files -v` los delata.
+    const ocultos = lineas(gitONulo(wt.ruta, "ls-files", "-v") ?? "").filter((l) => !l.startsWith("H ")).map((l) => `${l[0]} (oculto a git status) ${l.slice(2)}`);
+    e.sucios = [...lineas(gitONulo(wt.ruta, "status", "--porcelain", "--untracked-files=all") ?? "?? (git status falló)"), ...ocultos];
     e.ignorados = ignoradosPropios(raiz, wt.ruta);
     e.lock = fs.existsSync(path.join(wt.ruta, "tmp_codex", ".lanzar.lock"));
   }
   e.pendientes = wt.rama ? pendientesPorContenido(raiz, wt.rama) : [];
   e.registro = registroDe(raiz, wt.rama);
   e.registrada = e.registro !== null;
-  e.contenidoEnMain = !e.registrada && e.pendientes.length > 0 && arbolContenido(raiz, wt.rama);
+  e.contenidoEnMain = wt.rama !== null && !e.registrada && arbolContenido(raiz, wt.rama);
   e.eventos = eventosPropios(raiz, wt.ruta, eventosRaiz ?? eventosDePrincipal(raiz));
   return e;
 }
@@ -198,8 +208,9 @@ export function veredicto(e, { inactividadMin = MINUTOS_INACTIVIDAD } = {}) {
   if (e.rama === null) motivos.push("HEAD desprendido (sin rama)");
   if (e.bloqueado) motivos.push("bloqueado con git worktree lock");
   if (e.actual) motivos.push("es el worktree desde el que se ejecuta");
-  if (e.pendientes.length > 0 && !e.registrada && !e.contenidoEnMain && !e.disposicion) {
-    motivos.push(`${e.pendientes.length} commits sin integrar por contenido`);
+  if (e.rama !== null && !e.registrada && !e.contenidoEnMain && !e.disposicion) {
+    motivos.push(e.pendientes.length > 0 ? `${e.pendientes.length} commits sin integrar por contenido`
+      : "el árbol de la rama no está en main (¿integrada y revertida, o retocada después?): marcar o disposición");
   }
   if (e.sucios.length > 0) motivos.push(`cambios sin comitear (${e.sucios.length})`);
   if (e.ignorados.length > 0) motivos.push(`ignorados no regenerables: ${e.ignorados.join(", ")}`);
@@ -214,7 +225,7 @@ export function veredicto(e, { inactividadMin = MINUTOS_INACTIVIDAD } = {}) {
 
 function acciones(e) {
   const hechas = [];
-  if (e.disposicion) hechas.push(`crearía la etiqueta archivo/${e.rama}`);
+  hechas.push(`crearía la etiqueta archivo/${e.rama}`);
   if (e.tmp.archivos > 0) hechas.push(`archivaría tmp_codex (${e.tmp.archivos} archivos, ${humano(e.tmp.bytes)})`);
   if (e.eventos.nuevos.length > 0) hechas.push(`archivaría ${e.eventos.nuevos.length} eventos propios`);
   hechas.push(`retiraría el worktree y borraría ${e.rama}`);
@@ -241,7 +252,7 @@ export function textoEstado(lista) {
     salida.push(`${e.slug} (${e.rama ?? "HEAD suelto"}): ${e.cerrable ? "cerrable" : "abierto"}`);
     for (const m of e.motivos) salida.push(`  - ${m}`);
     if (e.registrada) salida.push(`  integrada por registro (main ${e.registro.main.slice(0, 7)})`);
-    if (e.contenidoEnMain) salida.push(`  integrada por árbol (${e.pendientes.length} commits «+» por cherry)`);
+    if (e.contenidoEnMain && e.pendientes.length > 0) salida.push(`  integrada por árbol (${e.pendientes.length} commits «+» por cherry)`);
     if (e.disposicion) salida.push(`  disposición de Dirección: ${e.disposicion.estado}${e.disposicion.motivo ? ` (${e.disposicion.motivo})` : ""}`);
     if (e.tmp.archivos > 0) salida.push(`  tmp_codex: ${e.tmp.archivos} archivos, ${humano(e.tmp.bytes)}`);
     if (e.eventos.nuevos.length > 0) {
@@ -297,8 +308,7 @@ function archivarTmp(raiz, e, tar) {
   return destino;
 }
 
-function etiquetar(raiz, rama) {
-  const punta = git(raiz, "rev-parse", `refs/heads/${rama}^{commit}`).trim();
+function etiquetar(raiz, rama, punta) {
   for (let n = 1; ; n += 1) {
     const nombre = n === 1 ? `archivo/${rama}` : `archivo/${rama}-${n}`;
     const actual = gitONulo(raiz, "rev-parse", "-q", "--verify", `refs/tags/${nombre}^{commit}`)?.trim();
@@ -308,40 +318,37 @@ function etiquetar(raiz, rama) {
 }
 
 function integrada(raiz, rama) {
-  return registroDe(raiz, rama) !== null || pendientesPorContenido(raiz, rama).length === 0 || arbolContenido(raiz, rama);
+  return registroDe(raiz, rama) !== null || arbolContenido(raiz, rama);
+}
+
+// update-ref con la punta evaluada borra solo si nadie la movió; a diferencia de `branch -D`, no mira los worktrees: se mira aquí.
+function borrarRama(raiz, rama, punta) {
+  if (listarWorktrees(raiz).some((w) => w.rama === rama)) throw new Error(`${rama} tiene un worktree: no la borro`);
+  git(raiz, "update-ref", "-d", `refs/heads/${rama}`, punta);
 }
 
 function cerrarUno(raiz, e, { tar, disposicion }) {
+  const tip = git(raiz, "rev-parse", `refs/heads/${e.rama}`).trim(); // antes de mirar: si se mueve después, update-ref lo niega
   const fresco = inspeccionar(raiz, { ruta: e.ruta, rama: e.rama, bloqueado: e.bloqueado }, { ...e.contexto, disposicion });
   const v = veredicto(fresco, e.contexto);
   if (!v.cerrable) return { hecho: false, cerrable: false, motivos: v.motivos.map((m) => `cambió antes de cerrar: ${m}`) };
-  const resultado = { hecho: false, tip: git(raiz, "rev-parse", `refs/heads/${e.rama}`).trim() };
-  if (fresco.disposicion) resultado.etiqueta = etiquetar(raiz, e.rama);
+  const resultado = { hecho: false, tip, etiqueta: etiquetar(raiz, e.rama, tip) };
   if (fresco.eventos.nuevos.length > 0) archivarEventos(raiz, fresco.slug, fresco.eventos.nuevos);
   if (fresco.tmp.archivos > 0) resultado.tgz = archivarTmp(raiz, fresco, tar);
   if (fresco.existe) git(raiz, "worktree", "remove", fresco.ruta); // nunca --force
   else git(raiz, "worktree", "prune");
-  // Se vuelve a mirar justo antes de borrar la rama (A16-01): una etiqueta de archivo ya guarda lo descartado.
-  if (!fresco.disposicion && !integrada(raiz, e.rama)) throw new Error(`${e.rama} cambió: no la borro`);
-  git(raiz, "branch", "-D", e.rama);
+  borrarRama(raiz, e.rama, tip);
   resultado.hecho = true;
   return resultado;
 }
 
+// El mismo cerrojo con PID y tomas anunciadas que usa integrar: dos procesos con un cerrojo huérfano no lo retiran a la vez.
 function cerrojoCierre(raiz) {
   const ruta = path.join(git(raiz, "rev-parse", "--path-format=absolute", "--git-common-dir").trim(), "n8n-cerrando-ramas");
-  for (let intento = 0; intento < 2; intento += 1) {
-    try {
-      fs.writeFileSync(ruta, String(process.pid), { flag: "wx" });
-      return () => { try { if (fs.readFileSync(ruta, "utf8") === String(process.pid)) fs.rmSync(ruta); } catch { /* ya no está */ } };
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      const pid = Number(fs.readFileSync(ruta, "utf8").trim());
-      if (pidVivo(pid)) return null;
-      fs.rmSync(ruta, { force: true }); // su dueño murió
-    }
+  try { return tomarCerrojoIntegracion(ruta, `${ruta}.tmp`); } catch (error) {
+    if (error.code === "EEXIST") return null;
+    throw error;
   }
-  return null;
 }
 
 function procesar(raiz, opciones) {
@@ -361,13 +368,12 @@ function procesar(raiz, opciones) {
     ? [...new Set([...Object.keys(disposicion), ...lineas(gitONulo(raiz, "for-each-ref", "--format=%(refname:short)", "refs/heads/claude", "refs/heads/codex") ?? "")])]
     : [soloRama];
   for (const rama of huerfanas) {
-    if (ramasConWorktree.has(rama) || rama === PRINCIPAL || gitONulo(raiz, "rev-parse", "-q", "--verify", `refs/heads/${rama}`) === null) continue;
-    const dispuesta = disposicion[rama] ?? null;
-    if (!dispuesta && !integrada(raiz, rama)) continue;
+    const tip = puntaDe(raiz, rama);
+    if (ramasConWorktree.has(rama) || rama === PRINCIPAL || tip === null) continue;
+    if (!disposicion[rama] && !integrada(raiz, rama)) continue;
     resultados.push({
       slug: rama, ruta: null, rama, cerrable: true, motivos: [], hecho: false,
-      acciones: [...(dispuesta ? [`crearía la etiqueta archivo/${rama}`] : []), `borraría ${rama}`],
-      sinWorktree: true, dispuesta,
+      acciones: [`crearía la etiqueta archivo/${rama}`, `borraría ${rama}`], sinWorktree: true, tip,
     });
   }
   if (!aplicar) return { resultados };
@@ -375,8 +381,8 @@ function procesar(raiz, opciones) {
     if (!r.cerrable) continue;
     try {
       if (r.sinWorktree) {
-        if (r.dispuesta) r.etiqueta = etiquetar(raiz, r.rama);
-        git(raiz, "branch", "-D", r.rama);
+        r.etiqueta = etiquetar(raiz, r.rama, r.tip);
+        borrarRama(raiz, r.rama, r.tip);
         r.hecho = true;
       } else {
         Object.assign(r, cerrarUno(raiz, { ...lista.find((e) => e.rama === r.rama), contexto }, { tar, disposicion }));
@@ -425,13 +431,20 @@ export function integrarRama(raiz, rama, opciones = {}) {
   const liberar = cerrojoCierre(raiz);
   if (!liberar) return { ok: false, error: "otro cierre en curso" };
   try {
-    const pendientes = pendientesPorContenido(raiz, rama);
-    const integrados = pendientes.length > 0 && !arbolContenido(raiz, rama) ? pendientes.map((p) => p.hash) : [];
+    const yaEnArbol = arbolContenido(raiz, rama);
+    // cherry no ve los merges: lo que un merge aporta por sí mismo no se puede aplicar commit a commit.
+    if (!yaEnArbol && Number(git(raiz, "rev-list", "--merges", "--count", `${PRINCIPAL}..${rama}`).trim()) > 0) {
+      return { ok: false, error: `${rama} tiene merges propios sin integrar: aplícalos a mano (cherry no los ve)` };
+    }
+    const integrados = yaEnArbol ? [] : pendientesPorContenido(raiz, rama).map((p) => p.hash);
     if (integrados.length > 0) {
       try { git(raiz, "cherry-pick", ...integrados); } catch (error) {
         gitONulo(raiz, "cherry-pick", "--abort");
         return { ok: false, error: `conflicto al aplicar ${rama} en main (abortado, main intacta): ${String(error.stderr ?? error.message).trim().split("\n")[0]}` };
       }
+    }
+    if (!yaEnArbol && !arbolContenido(raiz, rama)) {
+      return { ok: false, integrados, error: `tras aplicar ${integrados.length} commits el árbol de ${rama} sigue sin estar en main (¿integrada y revertida?): no la registro ni la cierro` };
     }
     const registro = registrarIntegracion(raiz, rama); // antes de cerrar: si algo corta, queda dicho qué entró en qué commit
     const { resultados } = procesar(raiz, { ...opciones, aplicar: true, soloRama: rama, disposicion: {} });
@@ -444,7 +457,7 @@ export function textoCierre(res, { aplicar }) {
   if (res.integrando) return "integración en curso: no cierro nada";
   const salida = [aplicar ? "CIERRE" : "ENSAYO (sin --aplicar no se toca nada)"];
   for (const r of res.resultados) {
-    if (r.hecho) salida.push(`cerrado: ${r.slug} (${r.rama})${r.etiqueta ? `, etiqueta ${r.etiqueta}` : ""}${r.tgz ? `, tmp_codex en ${r.tgz}` : ""}`);
+    if (r.hecho) salida.push(`cerrado: ${r.slug} (${r.rama}) punta ${r.tip}${r.etiqueta ? `, etiqueta ${r.etiqueta}` : ""}${r.tgz ? `, tmp_codex en ${r.tgz}` : ""}`);
     else if (r.error) salida.push(`FALLO ${r.slug}: ${r.error}`);
     else if (r.cerrable) salida.push(`cerraría ${r.slug} (${r.rama}):`, ...r.acciones.map((a) => `  - ${a}`));
     else salida.push(`abierto ${r.slug} (${r.rama ?? "HEAD suelto"}): ${r.motivos.join("; ")}`);
@@ -455,13 +468,34 @@ export function textoCierre(res, { aplicar }) {
   return salida.join("\n");
 }
 
-/** Gancho `inicio`: arranca el cierre aparte y sin esperarlo, como mucho una vez cada `esperaMin` minutos. */
-export function lanzarCierre({ raiz, lanzar = spawn, esperaMin = 10, ahora = Date.now() }) {
-  const informe = path.join(raiz, "tmp_codex", "ramas-cierre-informe.txt");
-  if (ahora - mtime(informe) < esperaMin * 60_000) return false;
+const rutaInforme = (raiz) => path.join(raiz, "tmp_codex", "ramas-cierre-informe.jsonl");
+
+/** Añade una línea con fecha al informe (nunca lo sobrescribe): qué rama y qué sha se cerró, qué falló y cuántos quedan abiertos. */
+export function anotarInforme(raiz, res, { aplicar, fecha = new Date().toISOString() }) {
+  const { resultados } = res;
+  const linea = {
+    fecha, aplicar, ocupado: res.ocupado === true, integrando: res.integrando === true,
+    cerrados: resultados.filter((r) => r.hecho).map(({ slug, rama, tip, etiqueta, tgz }) => ({ slug, rama, tip, etiqueta, tgz })),
+    fallos: resultados.filter((r) => r.error).map(({ slug, rama, error }) => ({ slug, rama, error })),
+    abiertos: resultados.filter((r) => !r.cerrable).length,
+  };
+  fs.mkdirSync(path.dirname(rutaInforme(raiz)), { recursive: true });
+  fs.appendFileSync(rutaInforme(raiz), `${JSON.stringify(linea)}\n`);
+  return linea;
+}
+
+/**
+ * Gancho `inicio`: arranca el cierre aparte y sin esperarlo, como mucho una vez cada `esperaMin` minutos.
+ * `sesiones` = rutas de la sesión que lo lanza (su worktree no se cierra aunque ningún proceso lo tenga de cwd).
+ */
+export function lanzarCierre({ raiz, lanzar = spawn, esperaMin = 10, ahora = Date.now(), sesiones = [] }) {
+  if (ahora - mtime(rutaInforme(raiz)) < esperaMin * 60_000) return false;
   try {
     const programa = fileURLToPath(new URL("../ramas.mjs", import.meta.url));
-    lanzar(process.execPath, [programa, "cerrar", "--aplicar", "--informe"], { cwd: raiz, detached: true, stdio: "ignore" }).unref();
+    const rutas = [...new Set(sesiones.filter(Boolean))].flatMap((sesion) => ["--sesion", sesion]);
+    // Sin manejador, un fallo asíncrono del spawn (EAGAIN, EMFILE) tumbaría el proceso del gancho.
+    lanzar(process.execPath, [programa, "cerrar", "--aplicar", "--informe", ...rutas], { cwd: raiz, detached: true, stdio: "ignore" })
+      .on("error", () => {}).unref();
     return true;
   } catch { return false; }
 }
