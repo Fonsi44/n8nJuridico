@@ -23,6 +23,8 @@ BASE8 = '7ec9b0c7'
 SEMILLA = sorted(glob.glob(str(REPO / f'eval/resultados/*-{BASE8}-*-r[123].json')))
 LOTE_B = '2026-12-19T00-15-20.084Z-7ec9b0c7-afe1-4716-b851-a31eda6088ea'
 REV_B = '2b6435945a917572361a999e47b6ed7a197de2bc'
+CAND = '8bcf1c5f6fab20b470729a9b5946076697822695'
+SHA_NO_APTA = '53214edb3be4da4d0ac9b8149a0557f5af70958c'
 LOTE_C = '2026-12-19T03-30-00.000Z-aaaaaaaa-1111-4222-8333-444444444444'
 LOTE_D = '2026-12-19T03-40-00.000Z-bbbbbbbb-1111-4222-8333-444444444444'
 ARCHIVOS = ['eval/cli.ts', 'eval/run.ts', 'src/pipeline/run.ts', 'src/server/deps.ts', 'tests/eval/cli.test.ts',
@@ -87,15 +89,27 @@ def nivel1():
     assert not ev([fila(1, malas=1), fila(2, malas=1), fila(3)])['vetos']
     assert any(v.startswith('citas') for v in ev([fila(1, malas=1), fila(2, malas=1), fila(3, malas=1)])['vetos'])
     # P0 por réplica, fecha total, coste
-    assert any(v.startswith('P0') for v in ev(dict(p0=4))['vetos']) and not ev(dict(p0=3))['vetos']
+    assert not ev(dict(p0=1))['vetos'] and any(v.startswith('P0') for v in ev(dict(p0=2))['vetos'])
+    base_p0 = dict(p0=2)                                                                    # base [2,2,2]: suma 6, peor 2
+    assert not ev(dict(p0=2), base_p0)['vetos'] and not ev([fila(1, p0=2), fila(2, p0=2), fila(3, p0=0)], base_p0)['vetos']
+    assert any(v.startswith('P0') for v in ev([fila(1, p0=3), fila(2, p0=0), fila(3, p0=0)], base_p0)['vetos'])      # peor réplica 3 > 2, suma menor
+    assert any(v.startswith('P0') for v in ev([fila(1, p0=2), fila(2, p0=2), fila(3, p0=3)], base_p0)['vetos'])      # suma 7 > 6
+    base_real = [fila(1, p0=1), fila(2, p0=1), fila(3, p0=0)]                                # la base real 1/1/0: suma 2, peor 1
+    assert any(v.startswith('P0') for v in D.evaluar_numeros(base_real, terna(p0=1), 1.0, 1.0)['vetos'])         # suma 3 > 2 con la peor igual
+    assert not D.evaluar_numeros(base_real, [fila(1, p0=0), fila(2, p0=1), fila(3, p0=1)], 1.0, 1.0)['vetos']   # suma 2, peor 1
+    assert any(v.startswith('P0') for v in ev([fila(1, p0=1), fila(2, p0=1), fila(3, p0=1)], dict(p0=0))['vetos'])   # base sin P0: cualquiera vetaría
     assert any('fecha' in v for v in ev([fila(1, fecha=2), fila(2, fecha=2), fila(3)])['vetos']) and not ev([fila(1, fecha=3), fila(2), fila(3)])['vetos']
-    assert not ev(dict(), coste=1.35)['vetos'] and any('coste' in v for v in ev(dict(), coste=1.3501)['vetos'])
+    assert not ev(dict(), coste=1.35)['vetos'] and not ev(dict(), coste=1.35)['decide_propietario'] and not ev(dict(), coste=1.3501)['vetos'] \
+        and any('coste' in v for v in ev(dict(), coste=1.3501)['decide_propietario'])
     # abstenciones correctas: ninguna réplica por debajo de 22 y la suma no baja 5 o más
     assert any('abstenciones' in v for v in ev([fila(1, abst=21), fila(2), fila(3)])['vetos'])
     assert not ev([fila(1, abst=22), fila(2, abst=23), fila(3, abst=24)])['vetos']            # suma -4 (72 frente a 72? base 72)
     assert not ev([fila(1, abst=22), fila(2, abst=22), fila(3, abst=23)])['vetos']                           # suma 67 frente a 72: -5
     assert any('abstenciones' in v for v in ev([fila(1, abst=22), fila(2, abst=22), fila(3, abst=22)])['vetos'])   # suma 66: -6
     # combinar: todas las ramas
+    cara = {'estado': 'valido', 'nivel': 'integrar', 'vetos': [], 'decide_propietario': ['coste por pregunta: 1.4']}
+    assert D.combinar([cara])[0] == 'decide_propietario'
+    assert D.combinar([{**cara, 'nivel': 'no'}])[0] == 'no_integrar' and D.combinar([{**cara, 'vetos': ['x']}])[0] == 'no_integrar'
     v = lambda nivel='no', vetos=(): {'estado': 'valido', 'nivel': nivel, 'vetos': list(vetos)}
     inv = lambda causa='otra': {'estado': 'invalida', 'causa': causa}
     assert D.combinar([v('integrar')])[0] == 'integrar' and D.combinar([v('repetir')])[0] == 'repetir' and D.combinar([v('no')])[0] == 'no_integrar'
@@ -148,10 +162,17 @@ def nivel1():
     # `--antes` con diff doble y lista: fuera de lista, lista con archivo que no cambia, y el archivo obligado ausente
     emb_falso = type('E', (), {})()
     emb_falso.leer = lambda *a: (_ for _ in ()).throw(ValueError('ruta'))
-    r = D.antes(emb_falso, (LOTE_B, REV_B), 'b' * 40, frozenset({'src/pipeline/run.ts', 'x'}), lambda a, b: ['src/pipeline/run.ts', 'y'])
+    r = D.antes(emb_falso, (LOTE_B, REV_B), CAND, frozenset({'src/pipeline/run.ts', 'x'}), lambda a, b: ['src/pipeline/run.ts', 'y'])
     assert r['veredicto'] == 'no_lanzar' and any('del candidato: y' in m for m in r['motivos']) and any('no cambia: x' in m for m in r['motivos'])
-    r = D.antes(emb_falso, (LOTE_B, REV_B), 'b' * 40, frozenset({'src/pipeline/run.ts'}), lambda a, b: [])
+    r = D.antes(emb_falso, (LOTE_B, REV_B), CAND, frozenset({'src/pipeline/run.ts'}), lambda a, b: [])
     assert any('no cambia src/pipeline/run.ts' in m for m in r['motivos'])
+    # P1: el candidato exacto; 53214edb (NO APTA) toca los mismos archivos y debe dar no_lanzar
+    mismos = lambda a, b: list(ARCHIVOS)
+    r = D.antes(emb_falso, (LOTE_B, REV_B), CAND, frozenset(ARCHIVOS), mismos)
+    assert not any(m.startswith('candidato') for m in r['motivos'])
+    for malo in (SHA_NO_APTA, 'b' * 40, REV_B):
+        r = D.antes(emb_falso, (LOTE_B, REV_B), malo, frozenset(ARCHIVOS), mismos)
+        assert r['veredicto'] == 'no_lanzar' and any(m.startswith('candidato') for m in r['motivos']), r
     # P0 sin enmascarar: el historial que se usa es el que devuelve p0-historial para los informes de TODOS los lanzamientos
     raiz = Path(tempfile.mkdtemp(prefix='p0-'))
     inf = {}
@@ -205,7 +226,10 @@ def nivel2():
 
     def lote(t, nuevo=LOTE_C, dos=True, ajuste=None):
         def aj(r):
+            r['revisionGit'] = CAND
             if dos:
+                for x in r['respuestas']:
+                    x['planSecundario'] = {'plan': None, 'usado': False}
                 r['dosPlanes'] = True
                 # forma de un lote encendido: dos salidas del planificador por pregunta (en la base, una)
                 r['salidasPorSitio']['planificador']['tokens']['disponibles'] = 2 * len(r['respuestas'])
@@ -226,27 +250,52 @@ def nivel2():
     # (a) un lote encendido idéntico a la base en lo medido: válido, sin vetos, nivel `no` => no_integrar
     t = raiz()
     lote(t)
-    r = decidir_en(t, [(LOTE_C, REV_B)])
+    r = decidir_en(t, [(LOTE_C, CAND)])
     x = r['lanzamientos'][0]
     assert r['veredicto'] == 'no_integrar' and x['estado'] == 'valido' and x['vetos'] == [] and x['nivel'] == 'no', r
     assert x['diferencia_aciertos_peor'] == 0 and x['reduccion_recuperacion_peor'] == 0 and x['coste_ratio'] == 1.0, x
     assert x['abstenciones_hecho']['en_respondibles_total'] == 0 and [h['total'] for h in x['abstenciones_hecho']['por_replica']] == [1, 1, 1], x   # sin-lsc-firma
-    assert x['planes_caidos'] == [0, 0, 0] and x['plan_secundario'][0]['con_plan'] == 0, x
+    assert x['planes_caidos'] == [0, 0, 0] and x['plan_secundario'][0]['con_plan'] == x['preguntas'][1] // 3, x
     assert x['estables38_perdidos'] == [] and x['p0_nuevo'] == [] and x['abstenciones_correctas'] == [[24, 24, 25], [24, 24, 25]], x
-    assert decidir_en(t, [(LOTE_C, REV_B), (LOTE_C, REV_B)])['veredicto'] == 'no_lanzar'          # los dos lanzamientos no pueden ser el mismo lote
+    assert decidir_en(t, [(LOTE_C, CAND), (LOTE_C, CAND)])['veredicto'] == 'no_lanzar'          # los dos lanzamientos no pueden ser el mismo lote
     # (a2) el mismo lote como base y como terna sin --ensayo: no_lanzar; con --ensayo se lee con los topes de la base y sin dosPlanes
     assert decidir_en(t, [(LOTE_B, REV_B)])['veredicto'] == 'no_lanzar'
     r = decidir_en(t, [(LOTE_B, REV_B)], ensayo=True)
     assert r['veredicto'] == 'no_integrar' and r['ensayo'] is True and r['lanzamientos'][0]['vetos'] == [], r
+    # (a3) P1: el lote consta con 53214edb (mismos 8 archivos) => no_lanzar, aunque el lote sea bueno
+    r = decidir_en(t, [(LOTE_C, SHA_NO_APTA)])
+    assert r['veredicto'] == 'no_lanzar' and 'candidato' in r['motivos'][0], r
+    # (a4) P1: lote dosPlanes con 0 respuestas con planSecundario => inválido, nunca integrar
+    t4 = raiz()
+    lote(t4, ajuste=lambda r: [x.pop('planSecundario') for x in r['respuestas']])
+    r = decidir_en(t4, [(LOTE_C, CAND)])
+    assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['estado'] == 'invalida' and 'planSecundario' in r['lanzamientos'][0]['motivos'][0], r
+    # (a5) P2-2: un P0 en 2 réplicas de un caso sin historial vetan por «P0 nuevo» (mata `if p0['p0_nuevo']:` -> `if False:`)
+    def p0_nuevo(r):
+        if r['replica'] in (1, 2):
+            next(v for v in r['veredictos'] if v['caseId'] == 'lit-lgt-cuota')['p0'] = ['afirmo_sin_fundamento']
+            r['resumen']['p0'] += 1
+    t5 = raiz()
+    lote(t5, ajuste=p0_nuevo)
+    r = decidir_en(t5, [(LOTE_C, CAND)])
+    x = r['lanzamientos'][0]
+    assert x['estado'] == 'valido' and x['p0_nuevo'] == ['lit-lgt-cuota'] and any(v.startswith('P0 nuevo: lit-lgt-cuota') for v in x['vetos']), r
+    # (a6) P3: dos errores técnicos en total (1+1) => lote inválido por el embudo (`valida = not errores`, embudo-replicas-v3.py:185), no por la guarda
+    def dos_errores(r):
+        r['resumen']['erroresTecnicos'] = 1 if r['replica'] in (1, 2) else 0
+    t6 = raiz()
+    lote(t6, ajuste=dos_errores)
+    r = decidir_en(t6, [(LOTE_C, CAND)])
+    assert r['lanzamientos'][0]['estado'] == 'invalida' and r['veredicto'] == 'repetir', r
     # (b) sin dosPlanes en el informe: no es la terna medida => inválida (repetir)
     t = raiz()
     lote(t, dos=False)
-    r = decidir_en(t, [(LOTE_C, REV_B)])
+    r = decidir_en(t, [(LOTE_C, CAND)])
     assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'otra' and 'dosPlanes' in r['lanzamientos'][0]['motivos'][0], r
     # (c) archivos fuera de la lista del candidato (o prohibidos)
     t = raiz()
     lote(t)
-    r = decidir_en(t, [(LOTE_C, REV_B)], diferentes=lambda a, b: ARCHIVOS + ['src/core/x.ts'])
+    r = decidir_en(t, [(LOTE_C, CAND)], diferentes=lambda a, b: ARCHIVOS + ['src/core/x.ts'])
     assert r['lanzamientos'][0]['causa'] == 'otra' and 'src/core/x.ts' in r['lanzamientos'][0]['motivos'][0], r
     # (d) 429 / errores técnicos: guarda, un_error; con dos lanzamientos inválidos, no_integrar
     def con429(r):
@@ -258,12 +307,12 @@ def nivel2():
             r['resumen']['erroresTecnicos'] = 1
     t = raiz()
     lote(t, ajuste=con429)
-    r = decidir_en(t, [(LOTE_C, REV_B)])
+    r = decidir_en(t, [(LOTE_C, CAND)])
     assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'guarda', r
     lote(t, LOTE_D, ajuste=un_error)
-    r = decidir_en(t, [(LOTE_C, REV_B), (LOTE_D, REV_B)])
+    r = decidir_en(t, [(LOTE_C, CAND), (LOTE_D, CAND)])
     assert r['veredicto'] == 'no_integrar' and r['lanzamientos'][1]['causa'] == 'un_error', r
-    r = decidir_en(t, [(LOTE_D, REV_B)])
+    r = decidir_en(t, [(LOTE_D, CAND)])
     assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'un_error', r
     # (d4) un plan caído por API sin rastro en el resultado: 1 => un_error; 2 => guarda
     def cae(n):
@@ -273,12 +322,12 @@ def nivel2():
         return aj
     t = raiz()
     lote(t, ajuste=cae(1))
-    r = decidir_en(t, [(LOTE_C, REV_B)])
+    r = decidir_en(t, [(LOTE_C, CAND)])
     assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'un_error' and r['lanzamientos'][0]['planes_caidos'] == [0, 1, 0], r
     lote(t, LOTE_D, ajuste=cae(2))
-    r = decidir_en(t, [(LOTE_D, REV_B)])
+    r = decidir_en(t, [(LOTE_D, CAND)])
     assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'guarda', r
-    r = decidir_en(t, [(LOTE_C, REV_B), (LOTE_D, REV_B)])
+    r = decidir_en(t, [(LOTE_C, CAND), (LOTE_D, CAND)])
     assert r['veredicto'] == 'no_integrar', r
     # (e) un lote con la FORMA de DOS_PLANES: 10 candidatas y 12 bloques en un par no aprobado por el artículo. El v2 y el v3 con
     #     los topes de la base no lo leen; el v3 con los topes de DOS_PLANES sí, con las mismas causas que la base.
@@ -309,25 +358,25 @@ def nivel2():
     lote(t, ajuste=doce_bloques)
     os.chdir(t)
     try:
-        d_c, _ = v3.leer(LOTE_C, REV_B, 10)
+        d_c, _ = v3.leer(LOTE_C, CAND, 10)
         for emb_malo, args in ((v2, ()), (v3, ()), (v3, (5, 8))):
             lanza(lambda: [emb_malo.contar(x, *args) for x in d_c], esperado=ValueError)
         filas = [v3.contar(x, 10, 12) for x in d_c]
         assert [f['causas'] for f in filas] == [v2.contar(x)['causas'] for x in d_base] and [f['aciertos'] for f in filas] == [59, 64, 57]
         assert v3.detalle(d_c[0], 12) is None or True                                         # sin `versionesPrevias`: no aborta
-        r = decidir_en(t, [(LOTE_C, REV_B)])
+        r = decidir_en(t, [(LOTE_C, CAND)])
     finally:
         os.chdir(antes_dir)
     assert r['lanzamientos'][0]['estado'] == 'valido' and r['veredicto'] == 'no_integrar' and r['lanzamientos'][0]['vetos'] == [], r
     # y con los topes de la base (--ensayo) el mismo lote es inválido: el ensayo no puede leer un lote encendido
-    r = decidir_en(t, [(LOTE_C, REV_B)], ensayo=True)
+    r = decidir_en(t, [(LOTE_C, CAND)], ensayo=True)
     assert r['lanzamientos'][0]['estado'] == 'invalida' and 'no se puede leer' in r['lanzamientos'][0]['motivos'][0], r
     # (f) la CLI, en un proceso aparte, sobre una raíz sin git: falla cerrado
     t = raiz()
     lote(t)
     os.chdir(t)
     try:
-        p = subprocess.run([sys.executable, '-I', '-B', str(AQUI / 'dos-planes.py'), '--antes', LOTE_B, REV_B, 'b' * 40, '--archivos', ','.join(ARCHIVOS)],
+        p = subprocess.run([sys.executable, '-I', '-B', str(AQUI / 'dos-planes.py'), '--antes', LOTE_B, REV_B, CAND, '--archivos', ','.join(ARCHIVOS)],
                            capture_output=True, text=True)
     finally:
         os.chdir(antes_dir)

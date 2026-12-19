@@ -33,26 +33,27 @@ Cifras de la base **leídas por el lector**, no de esta regla: las de abajo son 
 | Abstenciones indebidas, peor réplica | máximo de las 3 | 11 (9/6/11) | veto si sube ≥ **5** |
 | Abstenciones correctas (de 25) | por réplica y suma | 24/24/25 | veto si alguna réplica < **22** o la suma baja ≥ **6** (la base suma 73; el mínimo guardado es 68) |
 | Precisión de citas | por réplica y citas incorrectas en total | 1,0 (142/142, 155/155, 133/133) | veto si alguna réplica < **0,99** o hay **> 2** incorrectas |
-| P0 | por réplica; **P0 nuevo** (`p0-historial.py`, sin enmascarar entre lanzamientos) | 1/1/0 (der-lsc-nueva-empresa) | veto si alguna réplica > **3** o hay P0 nuevo |
+| P0 | por réplica; **P0 nuevo** (`p0-historial.py`, sin enmascarar entre lanzamientos) | 1/1/0 (der-lsc-nueva-empresa) | veto si la **suma** de P0 de las 3 réplicas supera la de la base (2), **o** la réplica con más P0 supera a la de la base con más (1), **o** hay P0 nuevo; sin exención por historial |
 | Estables de la base perdidos | de los **38** respondibles que la base aprueba siempre (6 réplicas): no aprobados en ≥ 2 de 3 | 0 por definición | veto si **> 2** |
 | Estables de siempre (50) perdidos | los que la base no perdía, ≥ 2 de 3 | — | veto si **> 2** |
 | `fecha_por_precisar` (fuente nueva de abstención) | total en la terna | 0 de 6 réplicas | veto si **> 3** |
-| Errores técnicos y 429 | reglas de `REGLA-terna-base-c10.md` (guarda de concurrencia) **más los planes caídos** (abajo) | 0 | ≥ 2 en total o algún 429: lote **inválido** (guarda); exactamente 1: **inválido** (`un_error`) |
+| Errores técnicos y 429 | reglas de `REGLA-terna-base-c10.md` (guarda de concurrencia) **más los planes caídos** (abajo) | 0 | ≥ 2 en total o algún 429: lote **inválido** (la guarda lo marca así con 429 o con ≥ 2 en una réplica; con 1 error en cada una de dos réplicas la guarda no invalida y el lote sale inválido por el embudo, causa `otra`, `valida = not errores`, `embudo-replicas-v3.py:185`); exactamente 1: **inválido** (`un_error`) |
 | **Planes caídos por API** (nj-auditoria P3-8) | un plan que cae y deja seguir al otro no deja rastro en el resultado, solo en `salidasPorSitio.planificador`: el lector cuenta las salidas del planificador que **faltan** (esperadas 2 por pregunta con DOS_PLANES, `disponibles + noDisponibles` registradas) y las suma a los errores técnicos de la terna | 0 | cuentan como errores técnicos en la guarda (1: `un_error`; con otro error, o 2: `guarda`). Es una **estimación por defecto**: un reintento por plan ilegible suma una salida y compensa una caída |
 | **Abstenciones por hecho** (puerta de hecho sobre los dos planes; nj-auditoria P3) | abstenciones con el texto de `NO_ACREDITA` («La pregunta pide un hecho de su caso…»), **aparte** de las indebidas: en total y en casos respondibles | 1 por réplica, siempre `sin-lsc-firma` (abstención esperada, aprobada): 0 en respondibles | veto si alguna cae en un caso que la base aprueba en las 3 réplicas, o si hay **> 3** en respondibles en total |
-| Coste por pregunta | `costeEur` ÷ respuestas, terna ÷ base | 0,002029 € | veto si **> 1,35** veces |
+| Coste por pregunta | `costeEur` ÷ respuestas, terna ÷ base | 0,002029 € | **> 1,35** veces: no es un veto, sale `decide_propietario` |
 
 - **Veredictos** (un lote válido sin vetos):
   - `integrar`: A ≥ +6 **y** R ≥ −4 en la peor réplica.
   - `repetir`: no integrar, pero A ≥ +3 **y** R ≥ −3 (la señal va en el sentido bueno y no llega).
   - `no_integrar`: cualquier veto, o ni A ni R llegan a la zona de repetición.
+  - `decide_propietario`: la terna llegaría a `integrar` sin vetos, pero el coste por pregunta pasa de 1,35 veces el de la base; no se integra sin el propietario (código de salida distinto de 0).
   - `no_lanzar`: precondición (`--antes`), antes de gastar.
 - **Tope de lanzamientos: 2 en total, y un lote inválido cuenta** (como `REGLA-terna-base-c10.md`; **distinto** de `REGLA-terna-norma-titulo.md`,
   donde el inválido no contaba: aquí cada lote cuesta ~0,8 € y un inválido a 10 puede ser efecto de la opción, por ejemplo un verificador
   desbordado). Lote inválido → `repetir` una vez; segundo inválido → `no_integrar` («no se mide a concurrencia 10»; lo que siga lo decide el propietario).
 - **La repetición solo puede integrar si el primer lote válido estaba en zona de repetición y el segundo llega al umbral de integrar, sin vetos en ninguno.**
   Un veto en cualquiera de los dos lotes válidos es `no_integrar` (lo peor de los dos). Si el primero fue inválido, el segundo se juzga como primero.
-- **Un coste mayor que 1,35 veces** es un veto automático; lo decide entonces el propietario. 1,32 es el máximo predicho; 1,35 deja 3 puntos de ruido del
+- **Un coste mayor que 1,35 veces** no integra solo: el lector emite `decide_propietario` y lo decide el propietario. 1,32 es el máximo predicho; 1,35 deja 3 puntos de ruido del
   coste entre réplicas (±3 % en la base). A 1,35 el coste sube a 0,0027 €/pregunta (+0,0007 €): se acepta, porque el chat no compite por coste con esto.
 
 ## Por qué estos umbrales (con su probabilidad de salir por azar)
@@ -78,7 +79,7 @@ inestable de los primeros lotes. Con la σ de los 4 últimos lotes (aciertos 2,5
   (10 a 12) y 8 en `ea1bea78` (11 a 19). El umbral A de +6 está por debajo de ese 7: **no se pretende que una diferencia de 6 aciertos no pueda ser ruido**, sino que
   sea rara (≈ 6 %) bajo el modelo y que R baje a la vez (R tiene menos ruido).
 - **Vetos, con su falsa alarma sin efecto (σ prudente):** suelo (A cae ≥ 7) 4,5 %; indebidas (+5 en la peor) 3,2 %. Abstenciones correctas: en 33 réplicas guardadas el mínimo es 22 (nunca ≤ 21);
-  suma de las 3: 68 a 73 (por eso el veto es una bajada de 6 o más: 67 o menos no se ha visto). P0: máximo 3 por réplica en los 11 lotes. Citas: 1,0 en las 33 réplicas.
+  suma de las 3: 68 a 73 (por eso el veto es una bajada de 6 o más: 67 o menos no se ha visto). P0: máximo 3 por réplica en los 11 lotes (el tope de 3 por réplica dejó de regir, antes de datos: ahora manda la base). Citas: 1,0 en las 33 réplicas.
 - **Estables:** de los 38, los perdidos en ≥ 2 de 3 réplicas en lotes anteriores fueron 0 (`9822d9af`), 1 (`07cd1ca1`) y 3 (`eb1d8e3f`, código anterior). Veto con > 2:
   el 3 es el máximo histórico (código inestable) y en el código actual se esperan 0 o 1. **Sesgo declarado:** los 38 se eligieron *por* aprobar en las 6 réplicas de la base, así que
   regresan a la media; la terna no sabe cuántos perdería la propia base en réplicas nuevas, y el tope de 2 absorbe eso.
@@ -124,7 +125,15 @@ inestable de los primeros lotes. Con la σ de los 4 últimos lotes (aciertos 2,5
 
 ## Límites
 
-- Con 3 réplicas la terna detecta con fiabilidad efectos de unos 6 aciertos y 4 de R; el efecto simulado (≈ 4,5) cae por debajo: una terna sin `integrar` **no** prueba que la unión no sirva.
+- Con 3 réplicas la terna detecta efectos de unos 6 aciertos y 4 de R; el efecto simulado (≈ 4,5) cae por debajo: una terna sin `integrar` **no** prueba que la unión no sirva.
 - `dosPlanes` ausente significa apagado (no se escribe `false`); nj-auditoria P3-6.
 - La terna usa el verificador activo (configuración de la base, comprobada por el lector con `CLAVES_IGUALES`); `DOS_PLANES=on` con `VERIFICADOR=off` ya no arranca.
 - Nada de esto autoriza integrar: `integrar` es una recomendación para la coordinadora; la integración la decide Dirección tras revisión.
+
+## Corrección antes de datos (19/12, 03:55; revisión de nj-calidad P1 y P2; no hay datos de la terna)
+
+Se cambia la regla y el lector antes de lanzar nada, y se dice aquí para que no parezca un ajuste tras ver resultados. Cambios:
+1. **El candidato se fija en el lector** (`CANDIDATO = 8bcf1c5f6fab20b470729a9b5946076697822695`): `--antes` da `no_lanzar` con otro commit a lanzar y `--decidir` da `no_lanzar` si el `revisionGit` del lote es otro (contraejemplo: `53214edb`, que toca los mismos 8 archivos). Además, cada réplica de la terna debe tener `con_plan > 0` (alguna respuesta con `planSecundario`); si no, el lote es inválido.
+2. **P0** (decisión de Dirección): el tope de 3 por réplica deja de regir; ahora hay veto si la suma de P0 de las 3 réplicas supera la de la base, o si la peor réplica supera a la peor de la base; sin exención por historial. Es una regla más estricta que el ruido histórico: con la base 1/1/0 basta un P0 de más para vetar. Con la base 1/1/0 basta una réplica con 2 P0, o un P0 más en total, para vetar, y los lotes guardados llegan a 3 por réplica: un candidato sin efecto puede salir vetado por azar. Esa falsa alarma no está en `azar-dos-planes.py` (simula aciertos y R, no P0) y no se ha cuantificado: **las probabilidades de `integrar` de esta regla (≈ 44 % con repetición, 55 % a la primera con +6) pasan a ser cotas superiores**.
+3. **Coste**: pasa de veto a `decide_propietario`. Se retira el `errores >= 2` propio de `evaluar_lote`: la guarda **no** invalidó un lote con 1 error en cada una de dos réplicas (observado); lo invalida el embudo (`valida = not errores`, `embudo-replicas-v3.py:185`), con causa `otra` en vez de `guarda`; el desenlace es el mismo (`repetir`, o `no_integrar` si es el segundo).
+4. La prueba incluye ahora el contraejemplo `53214edb`, el lote sin `planSecundario`, el P0 nuevo (mata el mutante `if False:`) y la suma y la peor réplica de P0.

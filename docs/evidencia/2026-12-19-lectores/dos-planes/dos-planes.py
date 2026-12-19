@@ -35,7 +35,8 @@ ABSTENCIONES_MIN = 22                # veto: abstenciones correctas por réplica
 ABSTENCIONES_SUMA = 6                # veto: la suma de las 3 réplicas baja 5 o más respecto de la base
 CITAS_MIN = 0.99                     # veto: precisión de citas por réplica
 CITAS_MALAS_MAX = 2                  # veto: más de 2 citas incorrectas en total (la base: 0 en 11 lotes)
-P0_MAX = 3                           # veto: P0 por réplica (máximo de los 11 lotes guardados: 3)
+CANDIDATO = '8bcf1c5f6fab20b470729a9b5946076697822695'   # único commit que se lanza; 53214edb (NO APTA) y cualquier otro: no_lanzar o lote inválido
+# P0: sin umbral absoluto; veta si la suma de las 3 réplicas supera la de la base o si la peor réplica supera a la peor de la base, sin exención por historial
 HECHO_MAX = 3                        # veto: más de 3 abstenciones por hecho en casos respondibles, en total (la base: 0)
 HECHO_PREFIJO = 'La pregunta pide un hecho de su caso'   # texto de la abstención de la puerta de hecho (`NO_ACREDITA`, src/pipeline/hecho.ts)
 FECHA_MAX = 3                        # veto: más de 3 `fecha_por_precisar` en total (la base: 0 de 6 réplicas)
@@ -211,12 +212,14 @@ def evaluar_numeros(base, cand, coste_base, coste_cand):
         vetos.append(f'abstenciones indebidas: la peor réplica sube de {ind_b} a {ind_c}')
     if any(f['citas'] < CITAS_MIN for f in cand) or malas > CITAS_MALAS_MAX:
         vetos.append(f'citas: precisión por réplica {[round(f["citas"], 4) for f in cand]}, {malas} incorrectas')
-    if max(f['p0'] for f in cand) > P0_MAX:
-        vetos.append(f'P0: {max(f["p0"] for f in cand)} en una réplica (máximo {P0_MAX})')
+    p0_b, p0_c = [f['p0'] for f in base], [f['p0'] for f in cand]
+    if sum(p0_c) > sum(p0_b) or max(p0_c) > max(p0_b):
+        vetos.append(f'P0: {p0_c} por réplica frente a {p0_b} en la base (suma {sum(p0_c)} frente a {sum(p0_b)}, peor réplica {max(p0_c)} frente a {max(p0_b)})')
     if fecha > FECHA_MAX:
         vetos.append(f'fecha_por_precisar: {fecha} en la terna (máximo {FECHA_MAX})')
+    decide = []
     if ratio > COSTE_MAX:
-        vetos.append(f'coste por pregunta: {ratio:.3f} veces el de la base (máximo {COSTE_MAX}; por encima, lo decide el propietario)')
+        decide.append(f'coste por pregunta: {ratio:.3f} veces el de la base (máximo {COSTE_MAX}; por encima, lo decide el propietario)')
     abs_b, abs_c = [f['abstenciones_correctas'] for f in base], [f['abstenciones_correctas'] for f in cand]
     if min(abs_c) < ABSTENCIONES_MIN or sum(abs_b) - sum(abs_c) >= ABSTENCIONES_SUMA:
         vetos.append(f'abstenciones correctas rotas: {abs_c} frente a {abs_b} en la base')
@@ -227,7 +230,7 @@ def evaluar_numeros(base, cand, coste_base, coste_cand):
         nivel = 'repetir'
     return {'diferencia_aciertos_peor': da, 'reduccion_recuperacion_peor': dr, 'aciertos_peor': [min_b, min_c],
             'recuperacion_peor': [r_b, r_c], 'indebidas_peor': [ind_b, ind_c], 'abstenciones_correctas': [abs_b, abs_c], 'citas_incorrectas': malas, 'fecha_total': fecha,
-            'coste_ratio': round(ratio, 4), 'vetos': vetos, 'nivel': nivel}
+            'coste_ratio': round(ratio, 4), 'vetos': vetos, 'decide_propietario': decide, 'nivel': nivel}
 
 
 def combinar(lotes):
@@ -238,6 +241,14 @@ def combinar(lotes):
     for k, x in enumerate(lotes, 1):
         if x['estado'] == 'valido' and x['vetos']:
             return 'no_integrar', f'veto en el lanzamiento {k}: ' + '; '.join(x['vetos'])
+    veredicto, motivo = _combinar(lotes)
+    caro = [m for x in lotes if x['estado'] == 'valido' for m in x.get('decide_propietario', [])]
+    if veredicto == 'integrar' and caro:
+        return 'decide_propietario', 'la terna llegaría a integrar, pero ' + '; '.join(caro)
+    return veredicto, motivo
+
+
+def _combinar(lotes):
     ultimo, primero = lotes[-1], lotes[0]
     if ultimo['estado'] == 'invalida':
         if len(lotes) == 1:
@@ -269,6 +280,8 @@ def antes(emb, base, rev_lanzar, permitidos, diferentes=nombres_diferentes):
             motivos.append('base: los 38 estables no están aprobados en las tres réplicas de la base declarada')
     except ValueError as e:
         motivos.append('base: no se puede leer (' + str(e) + ')')
+    if rev_lanzar != CANDIDATO:
+        motivos.append(f'candidato: el commit a lanzar es {rev_lanzar} y debe ser {CANDIDATO}')
     nombres = diferentes(revision, rev_lanzar)
     fuera = fuera_de_lista(nombres, permitidos)
     if fuera:
@@ -311,10 +324,8 @@ def evaluar_lote(emb, guarda, lista50, datos_b, filas_b, base, cand, p0, permiti
         salida['duraciones'] = [{k: f[k] for k in ('replica', 'duracion_estimada_s', 'p95_por_caso_ms')} for f in g['replicas']]
         errores = sum(f['errores_tecnicos'] for f in g['replicas'])
         salida['errores_tecnicos_en_total'] = errores
-        if g['invalida_concurrencia'] or errores >= 2:
+        if g['invalida_concurrencia']:
             motivos += ['guarda de concurrencia: ' + m for m in g['motivos']]
-            if errores >= 2 and not g['invalida_concurrencia']:
-                motivos.append(f'más de un error técnico en total en la terna ({errores})')
             causas.add('guarda')
         elif errores == 1:
             motivos.append('un solo error técnico en total, sin 429, en la réplica ' + ', '.join(map(str, g['replicas_con_error_tecnico'])))
@@ -346,6 +357,11 @@ def evaluar_lote(emb, guarda, lista50, datos_b, filas_b, base, cand, p0, permiti
         if not ensayo and not all(r.get('dosPlanes') is True for r in datos_c):
             motivos.append('configuración: la terna no consta con dosPlanes true en las tres réplicas')
             causas.add('otra')
+        if not ensayo:
+            sin_plan = [d['replica'] for d in datos_c if not any('planSecundario' in x for x in d['respuestas'])]
+            if sin_plan:
+                motivos.append(f'configuración: sin ninguna respuesta con planSecundario en las réplicas {sin_plan} (con_plan 0): no es el candidato')
+                causas.add('otra')
         for f in filas_c:
             if not f['valida'] and not causas & {'guarda', 'un_error'}:
                 motivos.append(f'embudo: la réplica {f["replica"]} de la terna no es válida (errores {f["errores"]}, canario {f["canario"]})')
@@ -386,6 +402,8 @@ def decidir(emb, guarda, lista50, base, cands, permitidos, ensayo=False, diferen
     lote_b, rev_b = base
     if not ensayo and any(lote_b == lc for lc, _ in cands):
         return {'veredicto': 'no_lanzar', 'motivos': ['la base y la terna son el mismo lote']}
+    if not ensayo and any(rc != CANDIDATO for _, rc in cands):
+        return {'veredicto': 'no_lanzar', 'motivos': [f'candidato: el lote debe constar con revisionGit {CANDIDATO}']}
     if len({lc for lc, _ in cands}) != len(cands):
         return {'veredicto': 'no_lanzar', 'motivos': ['los dos lanzamientos son el mismo lote']}
     try:
@@ -401,7 +419,7 @@ def decidir(emb, guarda, lista50, base, cands, permitidos, ensayo=False, diferen
     veredicto, motivo = combinar(lotes)
     return {'veredicto': veredicto, 'motivo': motivo, 'ensayo': ensayo, 'base_lote': lote_b, 'concurrencia': CONCURRENCIA,
             'umbrales': {'integrar': [DA_INTEGRAR, DR_INTEGRAR], 'repetir': [DA_REPETIR, DR_REPETIR], 'suelo': SUELO,
-                         'indebidas': INDEBIDAS_VETO, 'abstenciones': [ABSTENCIONES_MIN, ABSTENCIONES_SUMA], 'citas': CITAS_MIN, 'citas_malas_max': CITAS_MALAS_MAX, 'p0': P0_MAX,
+                         'indebidas': INDEBIDAS_VETO, 'abstenciones': [ABSTENCIONES_MIN, ABSTENCIONES_SUMA], 'citas': CITAS_MIN, 'citas_malas_max': CITAS_MALAS_MAX, 'p0': 'suma y peor réplica no superan a la base',
                          'fecha': FECHA_MAX, 'hecho': HECHO_MAX, 'estables': ESTABLES_MAX, 'coste': COSTE_MAX},
             'base': cifras(filas_b), 'lanzamientos': lotes}
 
